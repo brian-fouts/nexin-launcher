@@ -150,7 +150,7 @@ export function deckDetails(): Record<string, Sprite> {
 
 // ------------------------------------------------------------------------------------------------ rails
 /** Wall kinds: a plain rail, a bounce wall (chrome, cyan-white edge strips), a pen rail (team stripe on top). */
-export type RailKind = "rail" | "bounce" | "pen0" | "pen1" | "pen2" | "pen3";
+export type RailKind = "rail" | "bounce" | "gate" | "pen0" | "pen1" | "pen2" | "pen3";
 /** Neighbour mask bits: N 1, E 2, S 4, W 8. */
 export const N = 1, E = 2, S_ = 4, W = 8;
 const HALF = 3.5; // owner rule 37: the rail is the 6 px wall bar (WALL_W) plus its 0.5 px antialiased edge, centred
@@ -197,8 +197,10 @@ const railH = (e: number) => (e <= 0 ? 0 : e < 1.1 ? e * 1.6 : 1.76 + Math.min(e
 /** The rail body for a mask, kind and variant: lit, with rivets every 16 px, bright bevel top, rim light. */
 export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
   const n = [0, 0, 1], c = [0, 0, 0], t = [0, 0, 0, 0];
-  const bounce = kind === "bounce", pen = kind.startsWith("pen") ? TEAMS[+kind.slice(3)] : null;
-  const side = hex(bounce ? "#8d959e" : DECK.rail), top = hex(bounce ? "#c4cbd3" : "#6f747b"), bev = hex(bounce ? "#e6edf3" : DECK.railTop);
+  const bounce = kind === "bounce", gate = kind === "gate", pen = kind.startsWith("pen") ? TEAMS[+kind.slice(3)] : null;
+  // a one-way wall: a red rail (the owner's "1-way-wall" reference: red-edged chevron rails)
+  const side = hex(bounce ? "#8d959e" : gate ? "#7a2620" : DECK.rail), top = hex(bounce ? "#c4cbd3" : gate ? "#b23a2c" : "#6f747b");
+  const bev = hex(bounce ? "#e6edf3" : gate ? "#ec7a5e" : DECK.railTop);
   const em = hex(EMISSIVE.neutral), stripe = pen ? hex(pen.body) : null;
   const horizontal = (mask & (E | W)) !== 0 && (mask & (N | S_)) === 0;
   return sprite(-3, -3, TILE + 6, TILE + 6, (x, y, o) => {
@@ -606,3 +608,16 @@ export function switchBase(): Img {
 
 /** Colour of every team and the neutral flag, by index (-1 / NEUTRAL index = neutral). */
 export const flagColor = (team: number) => (TEAMS[team]?.body ?? NEUTRAL.body);
+
+/** A one-way wall's chevrons (owner What's next 2026-12-13): three red arrowheads along the rail, pointing the way
+ *  ships and shots may cross. Drawn at the tile's origin for way (dx, dy), in world px. */
+export function gateChevrons(g: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number) {
+  g.save();
+  g.translate(x + TILE / 2, y + TILE / 2);
+  g.rotate(Math.atan2(dy, dx));
+  g.lineWidth = 2.2; g.lineJoin = "miter"; g.strokeStyle = "#ff5a3c"; g.shadowColor = "rgba(255,80,50,.8)"; g.shadowBlur = 3;
+  for (const o of [-10, 0, 10]) { // across the rail (its length runs along local y)
+    g.beginPath(); g.moveTo(-3, o - 4); g.lineTo(2, o); g.lineTo(-3, o + 4); g.stroke();
+  }
+  g.restore();
+}

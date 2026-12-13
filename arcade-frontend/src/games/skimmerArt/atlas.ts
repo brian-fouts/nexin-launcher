@@ -10,7 +10,7 @@ import { HULL_PX, SCALE, SHIP_R, TEAMS, NEUTRAL, pieceDir } from "./ships";
 import { LASER_LEN, RING_R, CURSOR_PX } from "./fx";
 import {
   PS, TILE, BELT, CARRY, BELT_PERIOD, NB8, PORTAL_HUES, beltOffset, conveyorChannel, lipKey, lipSprite, penGrating,
-  platesIn, railBody, railFooting, railShadow, DECK, type RailKind, type Sprite,
+  platesIn, railBody, railFooting, railShadow, gateChevrons, N, E, S_, W, DECK, type RailKind, type Sprite,
 } from "./platform";
 import { GALAXY } from "./galaxy";
 
@@ -462,6 +462,9 @@ function stamp(g: CanvasRenderingContext2D, c: { cv: HTMLCanvasElement; ox: numb
 export interface ArenaMap { grid: string[]; tile?: number; stands: number[][]; neutral?: number[] | null; capture_r: number }
 const isHole = (ch: string) => ch === "o" || ch === "~";
 const isWall = (ch: string) => ch === "#" || ch === "%";
+/** A one-way wall (E/N/S/W): drawn as a red rail with chevrons; walls join it like another wall. */
+const GATE_WAYS: Record<string, [number, number]> = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] };
+const isRail = (ch: string) => isWall(ch) || ch in GATE_WAYS;
 const CONV = ">v<^";
 /** The arena's live pieces, found once (typed arrays: no allocation per frame). */
 export interface ArenaIndex { conv: Int32Array; portals: Int32Array; switches: Int32Array }
@@ -571,7 +574,7 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   m.stands.forEach(([sx, sy], t) => ring(sx, sy, COLS[t] ?? COLS[0]));
   if (m.neutral) ring(m.neutral[0], m.neutral[1], NEUTRAL.body);
   // pens, conveyor channels, teleporter pads, wall footings, then rail shadows (all on deck: no shadow on space)
-  const wallMask4 = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
+  const wallMask4 = (cx: number, cy: number) => (isRail(at(cx, cy - 1)) ? 1 : 0) | (isRail(at(cx + 1, cy)) ? 2 : 0) | (isRail(at(cx, cy + 1)) ? 4 : 0) | (isRail(at(cx - 1, cy)) ? 8 : 0);
   // + diagonal bits (thick walls): the diagonal is wall and so are both its sides
   const wallMask = (cx: number, cy: number) => {
     const m4 = wallMask4(cx, cy), w = (dx: number, dy: number) => isWall(at(cx + dx, cy + dy));
@@ -614,6 +617,14 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     const mk = wallMask(cx, cy), pn = ch === "#" ? penNear(cx, cy) : -1;
     const kind: RailKind = ch === "%" ? "bounce" : pn >= 0 ? (`pen${pn}` as RailKind) : "rail";
     stamp(g, cached(pa, `rail.${kind}.${mk}`, () => railBody(mk, kind)), X(cx), Y(cy)); // one variant: runs stay continuous
+  }
+  // ---- one-way walls: a red rail across the way (its full tile, like the server's gate_bar), chevrons on top
+  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+    const way = GATE_WAYS[at(cx, cy)];
+    if (!way) continue;
+    const mk = way[0] ? N | S_ : E | W;
+    stamp(g, cached(pa, `rail.gate.${mk}`, () => railBody(mk, "gate")), X(cx), Y(cy));
+    gateChevrons(g, X(cx), Y(cy), way[0], way[1]);
   }
   // ---- flag stands (pedestal + a dashed deck ring at the capture radius), the neutral stand, switch bases
   const stand = (sx: number, sy: number) => {

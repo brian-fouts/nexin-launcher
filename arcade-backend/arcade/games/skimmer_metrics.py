@@ -41,6 +41,8 @@ def route_path(ar, a, b):
             if not ar.passable(nx, ny) or (dx and dy and (not ar.passable(cx + dx, cy) or
                                                           not ar.passable(cx, cy + dy))):
                 continue
+            if ar.gate_against(cy * ar.cols + cx, dx, dy) or ar.gate_against(ny * ar.cols + nx, dx, dy):
+                continue  # one-way walls: only their way
             if d + w < best.get((nx, ny), 1e9) - 1e-9:
                 best[(nx, ny)] = d + w
                 prev[(nx, ny)] = (cx, cy)
@@ -63,6 +65,8 @@ def geo(ar, a, closed=()):
         for dx, dy, w in STEPS:
             nx, ny = cx + dx, cy + dy
             if not ok(nx, ny) or (dx and dy and (not ok(cx + dx, cy) or not ok(cx, cy + dy))):
+                continue
+            if ar.gate_against(cy * ar.cols + cx, dx, dy) or ar.gate_against(ny * ar.cols + nx, dx, dy):
                 continue
             if d + w < best.get((nx, ny), 1e9) - 1e-9:
                 best[(nx, ny)] = d + w
@@ -279,7 +283,7 @@ def metrics(name):
     tiles = [(x, y) for y in range(rows) for x in range(cols)]
     opens = [t for t in tiles if ar.passable(*t)]
     # gate 1: mirrored + reachable from both stands (normal field: portals and currents allowed)
-    m["mirrored"] = [r[::-1].translate(str.maketrans("12st<>[]", "21ts><][")) for r in grid] == list(grid)
+    m["mirrored"] = [r[::-1].translate(str.maketrans("12st<>[]EW", "21ts><][WE")) for r in grid] == list(grid)
     f0, f1 = ar.field(s0, False), ar.field(s1, False)
     m["unreachable"] = [t for t in opens if f0[t[1] * cols + t[0]] >= 1e9 or f1[t[1] * cols + t[0]] >= 1e9]
     # gate 2: the geometric route

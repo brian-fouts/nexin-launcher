@@ -379,7 +379,10 @@ def test_settings_fall_back_to_defaults():
     assert sk.Game({"arena": "random"}, random.Random(1)).arena.name in sk.ARENA_NAMES
     spec = catalog.GAMES["skimmer-skirmish"]
     assert [f for f in spec.schema if f["key"] == "arena"][0]["choices"] == sk.ARENA_NAMES + ["random"]
-    assert {f["key"]: f["default"] for f in spec.schema} == sk.SCHEMA_DEFAULTS
+    defaults = {f["key"]: f["default"] for f in spec.schema}
+    assert defaults.pop("mode") == "capture the flag" and defaults == sk.SCHEMA_DEFAULTS
+    modes = [f for f in spec.schema if f["key"] == "mode"][0]["choices"]
+    assert [sk.MODE_CHOICES[m] for m in modes] == ["ctf", "deathmatch"]  # Switches arrives with its own step
     assert spec.env_prefix == "SKIMMER_SKIRMISH" and spec.players == (1, 12)
 
 
@@ -1863,7 +1866,7 @@ def test_tile_legend_and_the_crossing_pieces():
     assert len(ar.portal) == 4
     assert ar.neutral == (24 * TILE, 14.5 * TILE)  # the middle of its two tiles, on the mirror line
     assert len(ar.obelisks) == 2
-    assert [r[::-1].translate(str.maketrans("12st<>[]", "21ts><][")) for r in ar.grid] == ar.grid  # mirrored
+    assert [r[::-1].translate(str.maketrans("12st<>[]EW", "21ts><][WE")) for r in ar.grid] == ar.grid  # mirrored
     for t in (0, 1):
         for p in ar.spawns[t]:
             assert sk.dist(*p, *ar.stand[t]) <= sk.BASE_ZONE
@@ -2413,13 +2416,13 @@ def test_captures_formula_is_rules_v2():
 
 def test_v2_pieces_follow_the_teaching_table(v2_metrics):
     a1, a2 = (v2_metrics[n]["pieces"] for n in V2)
-    # arena 1: walls, low walls, conveyors, 1-2 bounce walls a side, pens; no teleporters, no neutral stand
+    # arena 1: walls, low walls, conveyors, 1-2 bounce walls a side, pens, one-way walls; no teleporters, no neutral
     assert a1["low_walls"] and a1["currents"] and 1 <= a1["wards_per_side"] <= 2
     assert a1["portal_pairs"] == 0 and not a1["neutral"]
     # arena 2 adds only teleporters (1-2 pairs) and the neutral stand
     assert 1 <= a2["portal_pairs"] <= 2 and a2["neutral"] and 1 <= a2["wards_per_side"] <= 2
     g1, g2 = ("".join(sk.ARENAS[n]["grid"]) for n in V2)
-    assert set(g1) == set("~#.o><%12st[]*")
+    assert set(g1) == set("~#.o><%12st[]*EW")  # + one-way walls (owner What's next, 2026-12-13)
     assert set(g2) - set(g1) <= set(sk.PORTALS) | {sk.NEUTRAL}
     assert set(g1) <= set(g2)  # nothing taken away either
     # both: 3 switch spots, one on the mirror line and a mirrored pair, each >= 8 tiles from both stands
@@ -2880,3 +2883,148 @@ def test_v2_walls_are_single_lines(name):
              if sol(x, y) and sol(x + 1, y) and sol(x, y + 1) and sol(x + 1, y + 1)]
     assert not thick
     assert all(len(ar.bars[i]) <= 2 for i in ar.bars)
+
+
+# one-way walls (owner What's next 2026-12-13): a wall column at x = 10 with an east-only gate at row 5
+GATE_BOX = [row[:10] + ("E" if i == 5 else "#") + row[11:] if 1 <= i <= 10 else row for i, row in enumerate(BOX)]
+
+
+def test_one_way_wall_lets_ships_through_its_way_only():
+    g, a, b = boxed(GATE_BOX)
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 8.5 * TILE, 5.5 * TILE)
+    ride(g, a, 60, 1.0, 0.0)  # east: straight through
+    assert a.x > 11 * TILE
+    ride(g, a, 120, -1.0, 0.0)  # back west: stopped at the bar's east face
+    assert a.x == pytest.approx(10.5 * TILE + sk.WALL_W / 2 + sk.R) and a.vx == 0
+    # stopped on its far side even from a stand-still next to the bar, and never pushed back through it
+    at(a, 10.5 * TILE + 4, 5.5 * TILE)
+    ride(g, a, 30, -1.0, 0.0)
+    assert a.x >= 10.5 * TILE + sk.WALL_W / 2 + sk.R - 1e-6
+
+
+def test_one_way_wall_stops_shots_against_its_way_and_all_sight():
+    ar = boxed(GATE_BOX)[0].arena
+    y = 5.5 * TILE
+    assert ar.ray(8 * TILE, y, 13 * TILE, y, True) is None  # with its way: passes
+    t = ar.ray(13 * TILE, y, 8 * TILE, y, True)
+    assert t is not None and 13 * TILE - 5 * TILE * t == pytest.approx(10.5 * TILE + sk.WALL_W / 2)
+    assert not ar.los(13 * TILE, y, 8 * TILE, y) and not ar.los(8 * TILE, y, 13 * TILE, y)  # a rail to sight
+    assert ar.clear_line(8 * TILE, y, 13 * TILE, y) and not ar.clear_line(13 * TILE, y, 8 * TILE, y)
+    # a real bolt fired west at it stops; fired east it flies on
+    g, a, b = boxed(GATE_BOX)
+    at(b, 999 * TILE, 999 * TILE)
+    at(a, 13 * TILE, y)
+    hold(g, a, fire=1, ax=a.x - 300, ay=y)
+    g.step(DT)
+    bolt = next(x for x in g.bolts if x["o"] == "a")
+    for _ in range(10):
+        g.step(DT)
+    assert bolt not in g.bolts
+
+
+def test_one_way_wall_bots_never_route_the_wrong_way():
+    ar = boxed(GATE_BOX)[0].arena
+    west, east = (5, 5), (15, 5)
+    assert ar.field(east)[west[1] * ar.cols + west[0]] < 20  # west -> east: through the gate
+    assert ar.field(west)[east[1] * ar.cols + east[0]] >= 1e9  # east -> west: no way back (the column is closed)
+    assert ar.route((5.5 * TILE, 5.5 * TILE), (15.5 * TILE, 5.5 * TILE)) < 20
+
+
+def test_one_way_wall_joins_the_wall_line_and_mirrors():
+    ar = boxed(GATE_BOX)[0].arena
+    assert ar.bars[4 * ar.cols + 10][-1][1] + ar.bars[4 * ar.cols + 10][-1][3] == 5 * TILE  # the wall above reaches it
+    assert sk.gate_bar(10, 5, (1, 0)) == (10.5 * TILE - 3, 5 * TILE, 6.0, TILE)
+    assert "E".translate(MAPS.MIRROR) == "W"
+
+
+# ------------------------------------------------------------------------------- Deathmatch (owner What's next 2026-12-13)
+def dm_game(n=4):
+    g = game(arena="Orbital Yards", mode="deathmatch")
+    for i in range(n):
+        g.add_player(f"p{i}", f"P{i}")
+    for s in g.skiffs.values():
+        s.shield = 0.0
+    return g, [g.skiffs[f"p{i}"] for i in range(n)]
+
+
+def test_deathmatch_setting_and_kill_limit_formula():
+    assert sk.settings_ok({"mode": "deathmatch"})["mode"] == "deathmatch"
+    assert "mode" not in sk.settings_ok({"mode": "capture the flag"})
+    assert "mode" not in sk.settings_ok({"mode": ["deathmatch"]})  # S3: a bad value falls back, never crashes
+    # the average ship's kills in 10 minutes, one per life cycle (15 s mean life + the respawn wait)
+    assert sk.kill_limit(5) == 30 and sk.kill_limit(0) == 40 and sk.kill_limit(30) == 13
+    g, _ = dm_game()
+    assert g.kill_limit == 30 and g.flags == [] and g.static()["kill_limit"] == 30
+
+
+def test_deathmatch_every_other_ship_is_an_enemy():
+    g, (a, b, c, d) = dm_game()
+    assert sorted(s.side for s in (a, b, c, d)) == [0, 1, 2, 3]
+    assert a.team == c.team  # the same pen, still enemies
+    at(a, 400, 300)
+    at(c, 500, 300)
+    t, who = g._enemy_hit(a.side, 400, 300, 600, 300, sk.R)
+    assert who is c
+    g._kill(c, a, "bolt")
+    assert a.kills == 1 and not g.result
+
+
+def test_deathmatch_first_to_the_kill_limit_wins():
+    g, (a, b, *_) = dm_game()
+    a.kills = g.kill_limit - 1
+    g._kill(b, a, "bolt")
+    assert g.result == f"P0 won with {g.kill_limit} kills"
+    board = g.summary()
+    assert len(board["teams"]) == 1 and board["teams"][0]["players"][0]["n"] == "P0"
+    assert board["teams"][0]["note"] == f"first to {g.kill_limit} kills"
+
+
+def test_deathmatch_clock_backstop():
+    g, (a, b, c, d) = dm_game()
+    a.kills, b.kills = 4, 4
+    g.time_left = 0.01
+    g.step(DT)
+    assert g.result == "Draw at 4 kills"
+    g, (a, b, c, d) = dm_game()
+    a.kills, b.kills = 4, 6
+    g.time_left = 0.01
+    g.step(DT)
+    assert g.result == "P1 won with 6 kills"
+
+
+def test_deathmatch_spawns_out_of_every_enemy_sight():
+    g, (a, b, c, d) = dm_game()
+    for k, s in enumerate((b, c, d)):  # the three camp different spots
+        at(s, *g.dm_spots()[k * 5])
+    for _ in range(20):
+        x, y = g.safe_spot(a)
+        assert not any(g.arena.los(e.x, e.y, x, y) for e in (b, c, d))
+    a.alive, a.respawn = False, 0.0
+    g._tick_skiff(a, DT)
+    assert a.alive and a.home in g.dm_spots() and g.in_base(a)
+
+
+def test_deathmatch_view_shows_you_as_0_and_all_else_as_1():
+    g, (a, b, c, d) = dm_game()
+    for s, x in zip((a, b, c, d), (400, 440, 480, 520)):
+        at(s, x, 300)
+    b.kills, c.kills = 3, 5
+    v = g.view("p1")
+    tm = {p["id"]: p["tm"] for p in v["s"]}
+    assert tm == {"p0": 1, "p1": 0, "p2": 1, "p3": 1}
+    assert v["me"]["tm"] == 0 and v["score"] == [3, 5] and v["kl"] == g.kill_limit and v["fl"] == []
+    assert {r["id"]: r["tm"] for r in v["board"]}["p1"] == 0
+    w = g.view(None)  # a watcher: each ship in its pen team's dye, the top two scores
+    assert {p["tm"] for p in w["s"]} <= {0, 1} and w["score"] == [5, 3]
+
+
+def test_deathmatch_bots_hunt_and_score():
+    g = game(arena="Orbital Yards", mode="deathmatch", pen_start=True, respawn_wait=0)
+    for _ in range(4):
+        g.add_bot()
+    g.begin()
+    for _ in range(int(120 / DT)):
+        g.step(DT)
+    assert len({s.side for s in g.skiffs.values()}) == 4
+    assert sum(s.kills for s in g.skiffs.values()) > 0

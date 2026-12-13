@@ -15,7 +15,7 @@ import { Hud } from "./hud";
 import {
   DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
-  manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
+  manaFrac, scoreText, dmScoreText, DEATHMATCH, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, penLabelPos, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
@@ -34,7 +34,7 @@ interface Static {
   capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; bolt_cd?: number; bolt_speed?: number; hp: number; respawn: number;
   causes: Causes;
   specials?: Record<string, SpecialInfo>; special_ids?: string[]; ric_speed?: number; seeker_speed?: number; grenade_speed?: number;
-  mode?: string; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
+  mode?: string; kill_limit?: number; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
 }
 /** Placeholder colours per portal pair (step 10's art replaces them): a pair shares its colour and letter. */
 const PORTAL_COLORS = ["#b78cff", "#5fd3c6", "#ffb35c", "#ff7aa8"];
@@ -233,7 +233,7 @@ export default function skimmer(c: GameCtx): GameClient {
     m2.beginPath(); m2.rect(X(miniBox.x), Y(miniBox.y), miniBox.w * f.s, miniBox.h * f.s); m2.clip();
     m2.drawImage(miniMap, X(0), Y(0), st.w * f.s, st.h * f.s);
     // stands, then flags you can place (home, or on your screen), then the dots, then the ships on your screen
-    st.stands.forEach(([sx, sy], t) => { m2.strokeStyle = FRINGE[t] ?? "#ccc"; m2.lineWidth = 1; m2.strokeRect(X(sx) - 3, Y(sy) - 3, 6, 6); });
+    if (st.mode !== DEATHMATCH) st.stands.forEach(([sx, sy], t) => { m2.strokeStyle = FRINGE[t] ?? "#ccc"; m2.lineWidth = 1; m2.strokeRect(X(sx) - 3, Y(sy) - 3, 6, 6); });
     for (const fl of g.fl ?? []) if (fl.x != null && fl.st !== "carried") { m2.fillStyle = bannerDye(fl.tm); m2.fillRect(X(fl.x) - 2, Y(fl.y) - 2, 4, 4); }
     for (const d of g.d ?? []) {
       const x = X((d[2] + 0.5) * st.tile), y = Y((d[3] + 0.5) * st.tile);
@@ -265,7 +265,8 @@ export default function skimmer(c: GameCtx): GameClient {
   shell.bar.el.append(board);
   const rowEls: HTMLDivElement[] = [];
   const paintBoard = (g: any, teams: string[]) => {
-    const head = scoreText(g.score, teams);
+    const dm = st?.mode === DEATHMATCH;
+    const head = dm ? dmScoreText(g.score, st?.kill_limit ?? 0, !g.me) : scoreText(g.score, teams);
     if (boardHead.textContent !== head) boardHead.textContent = head;
     const rows = g.board as any[];
     while (rowEls.length < rows.length) {
@@ -275,7 +276,7 @@ export default function skimmer(c: GameCtx): GameClient {
     }
     for (let i = 0; i < rowEls.length; i++) {
       const r = rows[i], d = rowEls[i];
-      const t = r ? `${r.n}  ${r.c} · ${r.k}/${r.d}` : ""; // server bot names already end in "(bot)"
+      const t = r ? (dm ? `${r.n}  ${r.k}/${r.d}` : `${r.n}  ${r.c} · ${r.k}/${r.d}`) : ""; // server bot names already end in "(bot)"
       if (d.textContent !== t) d.textContent = t;
       const col = r ? (r.id === g.me?.id ? "#ffffff" : FRINGE[r.tm] ?? "#ccc") : "";
       if (d.style.color !== col) d.style.color = col;
@@ -831,7 +832,11 @@ export default function skimmer(c: GameCtx): GameClient {
   function hudPaint(g: any) {
     const me = g.me;
     const teams = st?.teams ?? TEAM_NAMES;
-    const res: any[] = [
+    const dm = st?.mode === DEATHMATCH;
+    const res: any[] = dm ? [
+      { key: "score", icon: "☠", value: `${g.score[0]}/${st?.kill_limit ?? 0}`, title: dmScoreText(g.score, st?.kill_limit ?? 0, !me) },
+      { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (then most kills wins; a tie is a draw)" },
+    ] : [
       { key: "score", icon: "🏳", value: `${g.score[0]}-${g.score[1]}`, title: scoreText(g.score, teams) },
       { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (most captures wins; a tie is a draw)" },
     ];
@@ -980,7 +985,7 @@ export default function skimmer(c: GameCtx): GameClient {
           if (fl.st === "home") home[fl.tm === NEUTRAL ? 2 : fl.tm] = true;
           else if (fl.st === "dropped" && fl.x != null) drawToken(g2, plat, tm, fl.x, fl.y, tsec, camArt);
         }
-        st.stands.forEach(([sx, sy], t) => drawStand(g2, plat!, t, sx, sy, home[t], tsec, camArt));
+        if (st.mode !== DEATHMATCH) st.stands.forEach(([sx, sy], t) => drawStand(g2, plat!, t, sx, sy, home[t], tsec, camArt));
         if (st.neutral) drawStand(g2, plat, NEUTRAL_FLAG, st.neutral[0], st.neutral[1], home[2], tsec, camArt);
       } else for (const fl of g.fl) drawBanner(g2, fl, now);
       drawObelisks(g2, g.ob, now);

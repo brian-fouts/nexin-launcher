@@ -88,6 +88,8 @@ GAMES = {g.slug: g for g in [
     # bad values fall back to these defaults server side (skimmer.settings_ok, S3). No time limit setting: every match is
     # 10 minutes, most captures wins (owner rule 26)
     GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
+        {"key": "mode", "type": "choice", "label": "Mode (deathmatch: every ship for itself, first to the kill limit)",
+         "choices": ["capture the flag", "deathmatch"], "default": "capture the flag"},
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Orbital Yards", "Relay Station", "random"],
          "default": "Orbital Yards"},
         {"key": "neutral", "type": "boolean", "label": "Neutral flag (on arenas with a neutral flag stand: scores 1 at your stand)",

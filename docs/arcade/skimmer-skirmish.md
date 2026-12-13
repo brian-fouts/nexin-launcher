@@ -1035,6 +1035,19 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       (skimmerLogic.SFX: laser, ricochet, missile, grenade toss/burst, blast, kill, hit, teleporter, pen release,
       flag taken/returned/captured, beacon, a belt hum as you get on); credits in public/sfx/CREDITS.txt. Then one-way
       walls, then Deathmatch; 3-4 teams deferred.
+      One-way walls (map letters E/W/N/S, the way you may cross; skimmer_maps.GATES, E<->W mirrored): a thin red rail
+      across its tile with red chevrons. Ships and shots cross it the arrow's way only; a ship is stopped only once
+      past its middle, so it never pops back. Sight and blasts stop at it like a rail. Bots route the arrow's way only.
+      Placed as each base's back doors: rows 12 and 22, col 17, E (exits from the spawn corridors), plus a
+      cover post at Orbital row 12, col 25 that keeps the longest open lane at 12 tiles. All map gates hold.
+      Deathmatch (lobby Mode "deathmatch"; skimmer.DM): every ship for itself on the same arenas, no banners. Each
+      ship has its own side (friend or foe); its team only picks its holding pen. Spawn (safe from spawn-camping, by
+      sightlines): of both bases' spawn spots, both stands and the 3 switch spots, one no living enemy has a clear line
+      to, farthest from the nearest enemy (if all are seen, the farthest); the shield and Loadout zone are around it.
+      Kill limit by formula: kill_limit = max(5, round(600 / (LIFE_L 15 s + respawn wait))): the kills an average
+      ship makes in 10 minutes killing as often as it dies (30 at the default 5 s). First to it wins; at the clock,
+      most kills wins, a tie is a draw. Each player's view shows them in blue and every other ship in red; the HUD
+      reads "You n · Leader n · first to L". Bots all hunt.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is

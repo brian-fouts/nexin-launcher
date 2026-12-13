@@ -674,3 +674,38 @@ describe("space sounds (owner What's next, 2026-12-13)", () => {
     expect(beltEntered(true, false)).toBe(false);
   });
 });
+
+import { GATE_CHARS } from "./skimmerLogic";
+describe("one-way walls (owner What's next 2026-12-13): as skimmer.py's E/W/N/S", () => {
+  // a wall column at x = 4 with an east-only gate at row 2
+  const rows = ["#########", "#...#...#", "#...E...#", "#...#...#", "#########"];
+  const g = new TileGrid(rows, 32);
+  it("the gate is a full-tile bar across its way, joined by the walls", () => {
+    const i = 2 * 9 + 4;
+    expect(GATE_CHARS).toBe("ENSW");
+    expect(g.gate[i]).toBe(1);
+    expect(Array.from(g.bars.slice(8 * i, 8 * i + 4))).toEqual([141, 64, 6, 32]);
+    expect(g.bars[8 * (9 + 4) + 1] + g.bars[8 * (9 + 4) + 3]).toBe(64); // the wall above reaches the gate's edge
+  });
+  it("a ship passes its way and is stopped coming back", () => {
+    const b = { x: 80, y: 80, vx: 0, vy: 0 };
+    for (let k = 0; k < 60; k++) moveSkiff(b, 1, 0, 96, g);
+    expect(b.x).toBeGreaterThan(160);
+    for (let k = 0; k < 120; k++) moveSkiff(b, -1, 0, 96, g);
+    expect(b.x).toBeCloseTo(144 + 3 + PHYS.radius, 6);
+  });
+  it("shots pass its way only", () => {
+    expect(clipShot(g, 80, 80, 200, 80).hit).toBe(0);
+    const o = clipShot(g, 200, 80, 80, 80);
+    expect(o.hit).toBe(1); expect(o.x).toBeCloseTo(147, 1);
+  });
+});
+
+import { dmScoreText, DEATHMATCH } from "./skimmerLogic";
+describe("Deathmatch HUD text (owner What's next 2026-12-13)", () => {
+  it("shows your kills, the leader's and the limit; a watcher sees the top two", () => {
+    expect(DEATHMATCH).toBe("deathmatch");
+    expect(dmScoreText([3, 7], 30, false)).toBe("You 3  ·  Leader 7  ·  first to 30");
+    expect(dmScoreText([9, 4], 30, true)).toBe("Top 9  ·  Next 4  ·  first to 30");
+  });
+});

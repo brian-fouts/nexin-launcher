@@ -319,6 +319,14 @@ export function clockText(t: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** Deathmatch (owner What's next 2026-12-13): every ship for itself, first to the kill limit. The server sends the
+ *  score as [your kills, the best of the rest] (a watcher: [the top, the next]), and shows you as team 0, all else 1. */
+export const DEATHMATCH = "deathmatch";
+export function dmScoreText(score: number[], limit: number, watching: boolean): string {
+  return watching ? `Top ${score[0]}  ·  Next ${score[1]}  ·  first to ${limit}`
+    : `You ${score[0]}  ·  Leader ${score[1]}  ·  first to ${limit}`;
+}
+
 export function scoreText(score: number[], teams: string[] = TEAM_NAMES): string {
   return score.map((v, i) => `${teams[i]} ${v}`).join("  ·  ");
 }
@@ -417,6 +425,10 @@ function segRectEntry(x1: number, y1: number, dx: number, dy: number, rx: number
   return true;
 }
 
+/** One-way walls (owner What's next 2026-12-13; skimmer_maps.GATES): the letter is the way ships and shots cross. */
+export const GATE_CHARS = "ENSW";
+export const GATE_DIRS: readonly (readonly [number, number])[] = [[1, 0], [0, -1], [0, 1], [-1, 0]];
+
 export class TileGrid {
   readonly cols: number;
   readonly rows: number;
@@ -435,19 +447,22 @@ export class TileGrid {
     this.pen = new Uint8Array(this.rows * this.cols);
     this.ward = new Uint8Array(this.rows * this.cols);
     this.cur = new Uint8Array(this.rows * this.cols);
+    this.gate = new Uint8Array(this.rows * this.cols);
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
       const ch = grid[y][x], i = y * this.cols + x;
       if (ch === "#") this.solid[i] = 1;
       else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
       else if (ch === "o" || ch === "~") this.low[i] = 1; // "~" open space (step-4 legend): ships no, shots yes
       else if (ch === "[" || ch === "]") this.pen[i] = ch === "[" ? 1 : 2;
+      else if (GATE_CHARS.includes(ch)) this.gate[i] = GATE_CHARS.indexOf(ch) + 1;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
     // owner rule 37: each wall tile's thin bars (skimmer.wall_bars): up to 2 rects (x, y, w, h) per tile
     this.bars = new Float64Array(this.rows * this.cols * 8);
     this.nbars = new Uint8Array(this.rows * this.cols);
     const T = this.tile, h = WALL_W / 2;
-    const sol = (x: number, y: number) => x >= 0 && x < this.cols && y >= 0 && y < this.rows && this.solid[y * this.cols + x] === 1;
+    const sol = (x: number, y: number) => x >= 0 && x < this.cols && y >= 0 && y < this.rows &&
+      (this.solid[y * this.cols + x] === 1 || this.gate[y * this.cols + x] > 0); // a one-way wall joins the line
     for (let y = 0; y < this.rows; y++) for (let x = 0; x < this.cols; x++) {
       const i = y * this.cols + x;
       if (!this.solid[i]) continue;
@@ -461,7 +476,21 @@ export class TileGrid {
       if (down) put(mx - h, y0, WALL_W, y1 - y0);
       this.nbars[i] = n;
     }
+    for (let i = 0; i < this.rows * this.cols; i++) {
+      if (!this.gate[i]) continue;
+      const x = i % this.cols, y = Math.floor(i / this.cols), d = GATE_DIRS[this.gate[i] - 1], o = 8 * i;
+      if (d[0]) { this.bars[o] = (x + 0.5) * T - h; this.bars[o + 1] = y * T; this.bars[o + 2] = WALL_W; this.bars[o + 3] = T; }
+      else { this.bars[o] = x * T; this.bars[o + 1] = (y + 0.5) * T - h; this.bars[o + 2] = T; this.bars[o + 3] = WALL_W; }
+      this.nbars[i] = 1;
+    }
   }
+  /** Is a move (mx, my) through tile i against its one-way wall? */
+  gateAgainst(i: number, mx: number, my: number): boolean {
+    const g = this.gate[i];
+    return g > 0 && GATE_DIRS[g - 1][0] * mx + GATE_DIRS[g - 1][1] * my < 0;
+  }
+  /** One-way walls: 0 none, else 1 + the index in GATE_CHARS. Their bar (skimmer.gate_bar) is the tile's one rect. */
+  readonly gate: Uint8Array;
   /** Each wall tile's bars: rect k of tile i at bars[8 i + 4 k ..] (x, y, w, h); nbars[i] of them. */
   readonly bars: Float64Array;
   readonly nbars: Uint8Array;
@@ -478,7 +507,7 @@ export class TileGrid {
   }
   /** skimmer.Arena.trace: the DDA over the tiles the segment crosses (start tile included), testing each wall tile's
    *  bars. Fills `out` (t 0..1, the face normal) and returns true at the first bar or the platform's edge. */
-  trace(x1: number, y1: number, x2: number, y2: number, out: { t: number; nx: number; ny: number }): boolean {
+  trace(x1: number, y1: number, x2: number, y2: number, out: { t: number; nx: number; ny: number }, shot = true): boolean {
     const T = this.tile, dx = x2 - x1, dy = y2 - y1;
     let cx = Math.floor(x1 / T), cy = Math.floor(y1 / T);
     const ex = Math.floor(x2 / T), ey = Math.floor(y2 / T);
@@ -491,7 +520,9 @@ export class TileGrid {
       if (cx < 0 || cx >= this.cols || cy < 0 || cy >= this.rows) {
         out.t = tIn; out.nx = last === 0 ? -sx : 0; out.ny = last === 1 ? -sy : 0; return true;
       }
-      const i = cy * this.cols + cx, nb = this.nbars[i];
+      const i = cy * this.cols + cx;
+      // a one-way wall: a rail to sight; a shot passes it going its way
+      const nb = this.gate[i] && shot && !this.gateAgainst(i, dx, dy) ? 0 : this.nbars[i];
       if (nb) {
         let bt = Infinity, bnx = 0, bny = 0;
         for (let r = 0; r < nb; r++) {
@@ -573,6 +604,18 @@ export function moveSkiff(b: Body, mx: number, my: number, speed: number, grid: 
   for (let i = 0; i < n; i++) slideStep(b, b.x + sx, b.y + sy, grid);
 }
 
+/** Insertion into `near` (entries 0..n-1 sorted) by (d2, cy, cx, k), the server's tuple order. */
+function insertNear(n: number, d2: number, cy: number, cx: number, k: number, o: number): void {
+  let j = n;
+  while (j > 0) {
+    const q = 6 * (j - 1), pd = near[q], pcy = near[q + 1], pcx = near[q + 2], pk = near[q + 3];
+    if (pd < d2 || (pd === d2 && (pcy < cy || (pcy === cy && (pcx < cx || (pcx === cx && pk < k)))))) break;
+    for (let z = 0; z < 6; z++) near[6 * j + z] = near[q + z];
+    j--;
+  }
+  near[6 * j] = d2; near[6 * j + 1] = cy; near[6 * j + 2] = cx; near[6 * j + 3] = k; near[6 * j + 4] = o; near[6 * j + 5] = 0;
+}
+
 function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
   const R = PHYS.radius, T = grid.tile, B = grid.bars;
   for (let it = 0; it < 2; it++) { // a corner can need two pushes
@@ -580,7 +623,17 @@ function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
     const tx0 = Math.floor((nx - R) / T), ty0 = Math.floor((ny - R) / T);
     const tx1 = Math.floor((nx + R) / T), ty1 = Math.floor((ny + R) / T);
     for (let cy = ty0; cy <= ty1; cy++) for (let cx = tx0; cx <= tx1; cx++) {
-      if (!grid.blocksShip(cx, cy)) continue;
+      if (!grid.blocksShip(cx, cy)) {
+        const gi = cx >= 0 && cx < grid.cols && cy >= 0 && cy < grid.rows ? cy * grid.cols + cx : -1;
+        // a one-way wall stops only a ship already past its middle (it never goes back): skimmer._slide_step
+        if (gi < 0 || !grid.gate[gi] || n >= 32) continue;
+        const d = GATE_DIRS[grid.gate[gi] - 1];
+        if ((b.x - (cx + 0.5) * T) * d[0] + (b.y - (cy + 0.5) * T) * d[1] <= 0) continue;
+        const o = 8 * gi;
+        const qx = Math.min(Math.max(nx, B[o]), B[o] + B[o + 2]) - nx, qy = Math.min(Math.max(ny, B[o + 1]), B[o + 1] + B[o + 3]) - ny;
+        insertNear(n++, qx * qx + qy * qy, cy, cx, 0, o);
+        continue;
+      }
       const inside = cx >= 0 && cx < grid.cols && cy >= 0 && cy < grid.rows;
       const ti = inside ? cy * grid.cols + cx : -1, nb = inside ? grid.nbars[ti] : 0;
       for (let k = 0; k < Math.max(1, nb) && n < 32; k++) {
@@ -588,16 +641,7 @@ function slideStep(b: Body, nx: number, ny: number, grid: TileGrid): void {
         const rx = nb ? B[o] : cx * T, ry = nb ? B[o + 1] : cy * T, rw = nb ? B[o + 2] : T, rh = nb ? B[o + 3] : T;
         const qx = Math.min(Math.max(nx, rx), rx + rw) - nx, qy = Math.min(Math.max(ny, ry), ry + rh) - ny;
         const d2 = qx * qx + qy * qy;
-        // insertion sort by (d2, cy, cx, k), the server's tuple order
-        let j = n++;
-        while (j > 0) {
-          const q = 6 * (j - 1), pd = near[q], pcy = near[q + 1], pcx = near[q + 2], pk = near[q + 3];
-          if (pd < d2 || (pd === d2 && (pcy < cy || (pcy === cy && (pcx < cx || (pcx === cx && pk < k)))))) break;
-          for (let z = 0; z < 6; z++) near[6 * j + z] = near[q + z];
-          j--;
-        }
-        near[6 * j] = d2; near[6 * j + 1] = cy; near[6 * j + 2] = cx; near[6 * j + 3] = k; near[6 * j + 4] = nb ? o : -1;
-        near[6 * j + 5] = 0;
+        insertNear(n++, d2, cy, cx, k, nb ? o : -1);
       }
     }
     for (let i = 0; i < n; i++) {

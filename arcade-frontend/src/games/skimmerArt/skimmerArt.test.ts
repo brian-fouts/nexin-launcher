@@ -160,6 +160,16 @@ describe("fix round 2: hull levels, continuous walls, clean edges", () => {
     expect(a(sp, 8, TILE / 2 + 2.5)).toBeGreaterThan(0.99);
     expect(a(sp, 8, TILE / 2 + 5)).toBe(0);
   });
+  it("a one-way wall is a red rail (owner What's next: the 1-way-wall reference)", () => {
+    const red = (sp: { im: Img }) => { // mean (red - blue) over the opaque pixels
+      let d = 0, n = 0;
+      for (let k = 0; k < sp.im.d.length; k += 4) if (sp.im.d[k + 3] > 0.5) { d += sp.im.d[k] - sp.im.d[k + 2]; n++; }
+      return d / n;
+    };
+    const sp = railBody(E | W, "gate");
+    expect(a(sp, 8, TILE / 2)).toBeGreaterThan(0.99);
+    expect(red(sp) - red(railBody(E | W, "rail"))).toBeGreaterThan(0.1);
+  });
   it("a rail's shadow never falls into a wall neighbour (no doubled dark blocks)", () => {
     const sp = railShadow(E | W);
     expect(a(sp, TILE + 4, TILE / 2 + 9)).toBe(0);

@@ -24,7 +24,7 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, SPACE,
+from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, GATES, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, SPACE,
                            TILE, WARD)
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
@@ -183,7 +183,8 @@ HIT_R = R + BOLT["r"]  # 15 px
 
 SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "bot_skill": "normal", "neutral": False,
                    "respawn_wait": int(RESPAWN)}
-MODES = ("ctf", "switches")  # the launcher setting arrives with Switches mode (step 12); the server takes it now
+MODES = ("ctf", "switches", "deathmatch")  # the lobby offers capture the flag and deathmatch (Switches: step 12)
+DM = "deathmatch"  # owner What's next 2026-12-13: every ship for itself, first to the kill limit (kill_limit)
 
 
 def strafe_move(t: float, r: float, v: float = REF_V_PERP, x: float = REF_REVERSE) -> float:
@@ -304,9 +305,21 @@ def settings_ok(settings: dict) -> dict:
             s["respawn_wait"] = int(float(rw))
     except (TypeError, ValueError, OverflowError):
         pass
-    if src.get("mode") in MODES and src.get("mode") != "ctf":
-        s["mode"] = src["mode"]
+    m = src.get("mode")
+    m = MODE_CHOICES.get(m, m) if isinstance(m, str) else None  # the lobby's words, or the mode ids
+    if m in MODES and m != "ctf":
+        s["mode"] = m
     return s
+
+
+MODE_CHOICES = {"capture the flag": "ctf", "deathmatch": DM}  # the lobby choice -> the mode id
+
+
+def kill_limit(respawn_wait: float) -> int:
+    """Deathmatch's kill limit (by formula, for the 10-minute match): the kills an average ship makes in MATCH_MIN
+    when it kills as often as it dies, one per life cycle (LIFE_L out of the pen + the respawn wait). The best player
+    is above average, so they reach it before the clock (the backstop)."""
+    return max(5, round(MATCH_MIN * 60 / (LIFE_L + respawn_wait)))
 
 
 # ------------------------------------------------------------------------------------------------ the arena
@@ -320,8 +333,8 @@ def wall_bars(grid, cx, cy):
     one down); a lone tile is a post."""
     rows, cols = len(grid), len(grid[0])
 
-    def solid(x, y):  # past the platform's edge is no neighbour: nothing reaches a bar from there
-        return 0 <= x < cols and 0 <= y < rows and grid[y][x] in SOLID
+    def solid(x, y):  # past the platform's edge is no neighbour: nothing reaches a bar from there (a one-way wall
+        return 0 <= x < cols and 0 <= y < rows and (grid[y][x] in SOLID or grid[y][x] in GATES)  # joins the line)
     h = WALL_W / 2
     mx, my = (cx + 0.5) * TILE, (cy + 0.5) * TILE
     x0 = cx * TILE if solid(cx - 1, cy) else mx - h
@@ -335,6 +348,14 @@ def wall_bars(grid, cx, cy):
     if down:
         out.append((mx - h, y0, WALL_W, y1 - y0))
     return out
+
+
+def gate_bar(cx, cy, d):
+    """A one-way wall's bar: WALL_W thin, across the whole tile, at right angles to its way d."""
+    h = WALL_W / 2
+    if d[0]:
+        return ((cx + 0.5) * TILE - h, cy * TILE, WALL_W, TILE)
+    return (cx * TILE, (cy + 0.5) * TILE - h, TILE, WALL_W)
 
 
 def seg_rect_entry(x1, y1, dx, dy, rect):
@@ -389,6 +410,7 @@ class Arena:
         self.pen_of = bytearray(self.rows * self.cols)  # holding pen tiles: 0 none, else 1 + the team (V5)
         self.pens: list = [[], []]  # the pen tile centres per team
         self.portal: dict = {}  # tile index -> the partner stone's tile index
+        self.gate: dict = {}  # one-way walls: tile index -> (its way (dx, dy), its bar)
         stands, spawns = {}, {0: [], 1: []}
         stones: dict = {}
         neutral, self.obelisks = [], []
@@ -409,6 +431,8 @@ class Arena:
                     self.pens[PENS.index(ch)].append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 elif ch in CURRENTS:
                     self.cur[i] = CURRENTS[ch]
+                elif ch in GATES:
+                    self.gate[i] = (GATES[ch], gate_bar(cx, cy, GATES[ch]))
                 elif ch in PORTALS:
                     stones.setdefault(ch, []).append(i)
                 elif ch == NEUTRAL:
@@ -489,8 +513,9 @@ class Arena:
         return near[0]
 
     def clear_line(self, x1, y1, x2, y2) -> bool:
-        """No wall and no low wall on the straight line (sampled every half tile): a ship can drive straight."""
-        if not self.los(x1, y1, x2, y2):
+        """No wall, no low wall and no one-way wall the wrong way on the straight line (sampled every half tile): a
+        ship can drive straight."""
+        if self.ray(x1, y1, x2, y2, True) is not None:
             return False
         n = int(math.hypot(x2 - x1, y2 - y1) / (TILE / 2)) + 1
         for k in range(n + 1):
@@ -562,6 +587,11 @@ class Arena:
         c = self.cur[i]
         return c is not None and c[0] * mx + c[1] * my < 0
 
+    def gate_against(self, i, mx, my) -> bool:
+        """Is a move (mx, my) into or out of tile i against its one-way wall?"""
+        g = self.gate.get(i)
+        return g is not None and g[0][0] * mx + g[0][1] * my < 0
+
     def passable(self, cx, cy) -> bool:
         return 0 <= cx < self.cols and 0 <= cy < self.rows and not self.block[cy * self.cols + cx]
 
@@ -570,16 +600,18 @@ class Arena:
         cx, cy = int(x // TILE), int(y // TILE)
         if not (0 <= cx < self.cols and 0 <= cy < self.rows):
             return True
-        for rx, ry, rw, rh in self.bars.get(cy * self.cols + cx, ()):
+        g = self.gate.get(cy * self.cols + cx)
+        for rx, ry, rw, rh in self.bars.get(cy * self.cols + cx, ()) if g is None else (g[1],):
             if rx <= x <= rx + rw and ry <= y <= ry + rh:
                 return True
         return False
 
-    def trace(self, x1, y1, x2, y2):
+    def trace(self, x1, y1, x2, y2, shot=False):
         """Amanatides-Woo DDA over the tiles the segment crosses (its start tile included); in each wall tile the
         segment is tested against that tile's bars (owner rule 37: thin walls). (t, nx, ny): the fraction (0..1)
         where it first meets a bar, or leaves the arena, and the face's normal; None when the way is clear. A
-        segment that starts inside a bar hits at 0. Low walls never block (the shot mask, V3)."""
+        segment that starts inside a bar hits at 0. Low walls never block (the shot mask, V3). A one-way wall's bar
+        stops sight and blasts; with `shot`, only a segment going against its way."""
         dx, dy = x2 - x1, y2 - y1
         cx, cy = int(x1 // TILE), int(y1 // TILE)
         ex, ey = int(x2 // TILE), int(y2 // TILE)
@@ -597,12 +629,17 @@ class Arena:
         else:
             sy, tdy, tmy = 0, inf, inf
         cols, rows, bars = self.cols, self.rows, self.bars
+        gates = self.gate
         n = abs(ex - cx) + abs(ey - cy)
         t_in, last = 0.0, -1  # where the segment entered the current tile, and across which axis (-1: it starts here)
         for k in range(n + 1):
             if not (0 <= cx < cols and 0 <= cy < rows):  # off the platform: a wall at its edge
                 return t_in, (-sx if last == 0 else 0), (-sy if last == 1 else 0)
             br = bars.get(cy * cols + cx)
+            if gates:
+                g = gates.get(cy * cols + cx)
+                if g is not None and not (shot and g[0][0] * dx + g[0][1] * dy >= 0):
+                    br = [g[1]]  # a rail to sight and blasts; to a shot only against its way
             if br:
                 best = None
                 for rect in br:
@@ -625,14 +662,14 @@ class Arena:
                 return None
         return None
 
-    def ray(self, x1, y1, x2, y2):
+    def ray(self, x1, y1, x2, y2, shot=False):
         """The fraction (0..1) along the segment where it first meets a wall's bar (or leaves the arena), or None."""
-        h = self.trace(x1, y1, x2, y2)
+        h = self.trace(x1, y1, x2, y2, shot)
         return None if h is None else h[0]
 
-    def ray_n(self, x1, y1, x2, y2):
+    def ray_n(self, x1, y1, x2, y2, shot=False):
         """ray() and the face it hit: (t, nx, ny) with the face's outward normal (both components at a corner)."""
-        return self.trace(x1, y1, x2, y2)
+        return self.trace(x1, y1, x2, y2, shot)
 
     def los(self, x1, y1, x2, y2) -> bool:
         return self.ray(x1, y1, x2, y2) is None
@@ -666,7 +703,7 @@ class Arena:
         heap = [(0.0, gx, gy)]
         steps = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
                  (1, 1, 1.41421), (1, -1, 1.41421), (-1, 1, 1.41421), (-1, -1, 1.41421))
-        block = self.block
+        block, gate = self.block, self.gate
         while heap:
             d, cx, cy = heapq.heappop(heap)
             if d > f[cy * cols + cx]:
@@ -683,6 +720,8 @@ class Arena:
                     continue  # no corner cutting past a wall or a low wall
                 cost = w
                 # the bot moves from (nx, ny) to (cx, cy): direction (-ddx, -ddy)
+                if gate and (self.gate_against(i, -ddx, -ddy) or self.gate_against(cy * cols + cx, -ddx, -ddy)):
+                    continue  # never through a one-way wall the wrong way
                 if (cur[i] is not None or cur[cy * cols + cx] is not None) and \
                         (self.against(i, -ddx, -ddy) or self.against(cy * cols + cx, -ddx, -ddy)):
                     if carrier:
@@ -716,6 +755,8 @@ class Arena:
                 if not self.passable(nx, ny) or (ddx and ddy and (not self.passable(cx + ddx, cy) or
                                                                   not self.passable(cx, cy + ddy))):
                     continue
+                if self.gate_against(cy * cols + cx, ddx, ddy) or self.gate_against(ny * cols + nx, ddx, ddy):
+                    continue
                 nd = d + (1.41421 if ddx and ddy else 1.0)
                 if nd < best.get((nx, ny), 1e9):
                     best[(nx, ny)] = nd
@@ -727,6 +768,8 @@ class Arena:
 class Skiff:
     def __init__(self, pid, name, team):
         self.pid, self.name, self.team = pid, name, team
+        self.side = team  # friend or foe: the team, or in Deathmatch the ship's own number (team = its pen)
+        self.home = (0.0, 0.0)  # Deathmatch: where it last spawned (its base zone: the shield and the Loadout)
         self.x = self.y = 0.0
         self.vx = self.vy = 0.0
         self.hd = 0.0  # hull heading (turns toward the thrust)
@@ -787,7 +830,9 @@ class Game(BaseGame):
         self.score = [0, 0]
         self.mode = self.settings.get("mode", "ctf")
         nteams = 3 if self.settings["neutral"] and self.arena.neutral else 2  # index 2: the neutral banner
-        self.flags = [self._flag_at_home(t) for t in range(nteams)]
+        self.dm = self.mode == DM
+        self.flags = [] if self.dm else [self._flag_at_home(t) for t in range(nteams)]  # Deathmatch: no banners
+        self.kill_limit = kill_limit(self.settings["respawn_wait"]) if self.dm else 0
         # rune obelisks (Switches mode only): owner team (-1 none), the claiming team and its claim time
         self.obelisks = [{"x": x, "y": y, "own": -1, "by": -1, "hold": 0.0} for x, y in self.arena.obelisks] \
             if self.mode == "switches" else []
@@ -807,6 +852,9 @@ class Game(BaseGame):
         sizes = [sum(1 for s in self.skiffs.values() if s.team == t) for t in (0, 1)]
         team = self._seat_team if self._seat_team in (0, 1) else (0 if sizes[0] <= sizes[1] else 1)
         s = Skiff(pid, name, team)
+        if self.dm:  # its own side: the lowest number no ship holds
+            used = {o.side for o in self.skiffs.values()}
+            s.side = next(i for i in range(len(self.skiffs) + 1) if i not in used)
         self.skiffs[pid] = s
         self.names[pid] = name
         self._enter(s)
@@ -850,9 +898,33 @@ class Game(BaseGame):
         s.alive, s.respawn, s.shield = False, float(self.settings["respawn_wait"]), 0.0
         self._to_pen(s)
 
+    def dm_spots(self):
+        """Deathmatch spawn spots: both bases' spawn spots, both stands and the 3 switch spots (spread over the map)."""
+        ar = self.arena
+        return list(ar.spawns[0]) + list(ar.spawns[1]) + [tuple(p) for p in ar.stand] + [tuple(o) for o in ar.obelisks]
+
+    def safe_spot(self, s):
+        """Deathmatch spawn (safe from spawn-camping, by sightlines): the spot no living enemy has a clear line to,
+        farthest from its nearest living enemy; if every spot is seen, the farthest one. Ties go to the rng."""
+        foes = [e for e in self.skiffs.values() if e.alive and e is not s]
+        best, pick = None, []
+        for p in self.dm_spots():
+            seen = any(self.arena.los(e.x, e.y, *p) for e in foes)
+            near = min((dist(e.x, e.y, *p) for e in foes), default=0.0)
+            key = (not seen, round(near))
+            if best is None or key > best:
+                best, pick = key, [p]
+            elif key == best:
+                pick.append(p)
+        return pick[self.rng.randrange(len(pick))]
+
     def _spawn(self, s):
-        spots = self.arena.spawns[s.team]
-        x, y = spots[self.rng.randrange(len(spots))]
+        if self.dm:
+            x, y = self.safe_spot(s)
+        else:
+            spots = self.arena.spawns[s.team]
+            x, y = spots[self.rng.randrange(len(spots))]
+        s.home = (x, y)
         s.x, s.y = x + self.rng.uniform(-6, 6), y + self.rng.uniform(-6, 6)
         s.vx = s.vy = 0.0
         s.hd = 0.0 if s.team == 0 else math.pi
@@ -862,8 +934,12 @@ class Game(BaseGame):
         s.mana, s.cd = MANA_MAX, 0.0
         s.carry = None
 
+    def base_of(self, s):
+        """The centre of a ship's base zone: its banner stand, or in Deathmatch where it spawned."""
+        return s.home if self.dm else self.arena.stand[s.team]
+
     def in_base(self, s) -> bool:
-        return s.alive and dist(s.x, s.y, *self.arena.stand[s.team]) <= BASE_ZONE
+        return s.alive and dist(s.x, s.y, *self.base_of(s)) <= BASE_ZONE
 
     # ------------------------------------------------------------ input (never trusted: S1, S2)
     def command(self, pid, msg):
@@ -931,7 +1007,11 @@ class Game(BaseGame):
         self.time_left -= dt
         if self.time_left <= 0:
             self.time_left = 0.0
-            if self.score[0] != self.score[1]:
+            if self.dm:  # the clock is the backstop: most kills wins, a tie at the top is a draw
+                ks = sorted((s.kills for s in self.skiffs.values()), reverse=True) + [0, 0]
+                top = [s for s in self.skiffs.values() if s.kills == ks[0]]
+                self.result = f"{top[0].name} won with {ks[0]} kills" if ks[0] > ks[1] else f"Draw at {ks[0]} kills"
+            elif self.score[0] != self.score[1]:
                 self._win(0 if self.score[0] > self.score[1] else 1)
             else:
                 self.result = f"Draw {self.score[0]}-{self.score[1]}"
@@ -949,7 +1029,7 @@ class Game(BaseGame):
             s.respawn -= dt
             if s.respawn <= 0:  # only the timer takes you out of the pen, to a spawn (V5)
                 self._spawn(s)
-                self._event("spawn", x=s.x, y=s.y, tm=s.team, pid=s.pid)
+                self._event("spawn", x=s.x, y=s.y, tm=s.side, pid=s.pid)
             elif s.pen:  # moving inside the pen only; never fires or casts (V5: server-side)
                 self.move(s, dt)
                 if s.mx or s.my:
@@ -957,7 +1037,7 @@ class Game(BaseGame):
             return
         self._regen(s, dt)
         s.shield = max(0.0, s.shield - dt)
-        if s.shield > 0 and dist(s.x, s.y, *self.arena.stand[s.team]) > BASE_ZONE:
+        if s.shield > 0 and dist(s.x, s.y, *self.base_of(s)) > BASE_ZONE:
             s.shield = 0.0  # left the base zone: the shield can't be carried into an attack
         self.move(s, dt)
         self._pieces(s, dt)
@@ -1058,6 +1138,13 @@ class Game(BaseGame):
                             qx = min(max(nx, rc[0]), rc[0] + rc[2]) - nx
                             qy = min(max(ny, rc[1]), rc[1] + rc[3]) - ny
                             near.append((qx * qx + qy * qy, cy, cx, k, rc))
+                    g = ar.gate.get(cy * ar.cols + cx) if 0 <= cx < ar.cols and 0 <= cy < ar.rows else None
+                    if g is not None:  # a one-way wall stops only a ship already past its middle (never back)
+                        (gx, gy), rc = g
+                        if (s.x - (cx + 0.5) * TILE) * gx + (s.y - (cy + 0.5) * TILE) * gy > 0:
+                            qx = min(max(nx, rc[0]), rc[0] + rc[2]) - nx
+                            qy = min(max(ny, rc[1]), rc[1] + rc[3]) - ny
+                            near.append((qx * qx + qy * qy, cy, cx, 0, rc))
             near.sort(key=lambda e: e[:4])  # the nearest face first: a flat run never snags on a seam
             for _d2, cy, cx, _k, rc in near:
                 px, py, touched = circle_rect_push(nx, ny, R, rc)
@@ -1089,7 +1176,7 @@ class Game(BaseGame):
             self.bolts.pop(0)  # T4: the room's live projectiles stay <= 200; the oldest bolt goes
         self.pid_seq += 1
         # q: the seq of the input that fired it (V4: the shooter's client adopts it for its predicted bolt)
-        self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy, "q": s.seq,
+        self.bolts.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "q": s.seq,
                            "vx": math.cos(a) * BOLT["speed"], "vy": math.sin(a) * BOLT["speed"], "life": BOLT_LIFE})
         s.shots += 1
         self._event("shot", pid=s.pid)  # N2: the client only plays a sound for it
@@ -1110,7 +1197,7 @@ class Game(BaseGame):
         for b in self.bolts:
             x1, y1 = b["x"], b["y"]
             x2, y2 = x1 + b["vx"] * dt, y1 + b["vy"] * dt
-            best = ar.ray(x1, y1, x2, y2)  # T5: the DDA over this tick's segment
+            best = ar.ray(x1, y1, x2, y2, True)  # T5: the DDA over this tick's segment
             best = 2.0 if best is None else best
             who = None
             lx, hx = (x1, x2) if x1 < x2 else (x2, x1)
@@ -1122,7 +1209,7 @@ class Game(BaseGame):
                     if c is not None:
                         ss += c
             for s in ss:
-                if s.team == b["tm"] or not s.alive:
+                if s.side == b["tm"] or not s.alive:
                     continue
                 if s.x < lx - HIT_R or s.x > hx + HIT_R or s.y < ly - HIT_R or s.y > hy + HIT_R:
                     continue
@@ -1157,7 +1244,7 @@ class Game(BaseGame):
         """Rules v2: a laser (or seeker) that meets a bounce wall reflects (angle of reflection) and flies on; a plain
         wall stops it. Moves p to the face and turns it; False when the wall hit is not a bounce wall."""
         ar = self.arena
-        w = ar.ray_n(x1, y1, x2, y2)
+        w = ar.ray_n(x1, y1, x2, y2, True)
         if w is None:
             return False
         t, nx, ny = w
@@ -1198,7 +1285,7 @@ class Game(BaseGame):
         lx, hx = (x1, x2) if x1 < x2 else (x2, x1)
         ly, hy = (y1, y2) if y1 < y2 else (y2, y1)
         for e in self.skiffs.values():
-            if e.team == team or not e.alive or e.x < lx - radius or e.x > hx + radius or e.y < ly - radius \
+            if e.side == team or not e.alive or e.x < lx - radius or e.x > hx + radius or e.y < ly - radius \
                     or e.y > hy + radius:
                 continue
             t = seg_circle_hit(x1, y1, x2, y2, e.x, e.y, radius)
@@ -1229,7 +1316,7 @@ class Game(BaseGame):
         self._cap(self.rics, s, RICOCHET["per_ship"])
         self.pid_seq += 1
         sp = RICOCHET["speed"]
-        self.rics.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": s.x + math.cos(a) * (R + 2),
+        self.rics.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": s.x + math.cos(a) * (R + 2),
                           "y": s.y + math.sin(a) * (R + 2), "vx": math.cos(a) * sp, "vy": math.sin(a) * sp,
                           "leg": 0.0, "n": 0, "life": RICOCHET["life"]})
         self._event("ric", pid=s.pid)  # N2: sound only
@@ -1252,7 +1339,7 @@ class Game(BaseGame):
                 run = min(left, RICOCHET["leg"] - p["leg"])
                 x1, y1 = p["x"], p["y"]
                 x2, y2 = x1 + ux * run, y1 + uy * run
-                w = ar.ray_n(x1, y1, x2, y2)
+                w = ar.ray_n(x1, y1, x2, y2, True)
                 wt = w[0] if w is not None else 2.0
                 t, who = self._enemy_hit(p["tm"], x1, y1, x2, y2, hr, wt)
                 if who is not None:
@@ -1291,7 +1378,7 @@ class Game(BaseGame):
         self._cap(self.wisps, s, SEEKER["per_ship"])
         self.pid_seq += 1
         ox, oy = s.x + math.cos(a) * (R + 2), s.y + math.sin(a) * (R + 2)
-        self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": ox, "y": oy, "a": a,
+        self.wisps.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": ox, "y": oy, "a": a,
                            "life": SEEKER_LIFE})
         self._event("wisp", pid=s.pid)
 
@@ -1304,7 +1391,7 @@ class Game(BaseGame):
             x1, y1 = w["x"], w["y"]
             sp = SEEKER["speed"] * min(dt, w["life"])  # the last step stops at the 11-tile range
             x2, y2 = x1 + math.cos(w["a"]) * sp, y1 + math.sin(w["a"]) * sp
-            best = ar.ray(x1, y1, x2, y2)
+            best = ar.ray(x1, y1, x2, y2, True)
             best = 2.0 if best is None else best
             best, who = self._enemy_hit(w["tm"], x1, y1, x2, y2, R + SEEKER["r"], best)
             o = self.skiffs.get(w["o"])
@@ -1338,7 +1425,7 @@ class Game(BaseGame):
         """The missile's small wall blast: enemies whose hull is within 32 px, with no wall between."""
         self._event("blast", x=x, y=y, tm=tm)
         for e in self.skiffs.values():
-            if e.team == tm or not e.alive:
+            if e.side == tm or not e.alive:
                 continue
             dh = dist(x, y, e.x, e.y) - R
             if dh > SEEKER["blast"] or not self.arena.los(x, y, e.x, e.y):
@@ -1365,7 +1452,7 @@ class Game(BaseGame):
         d = dist(s.x, s.y, tx, ty)
         a = math.atan2(ty - s.y, tx - s.x) if d > 1e-9 else s.a
         self.pid_seq += 1
-        self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.team, "x": s.x, "y": s.y, "a": a,
+        self.flasks.append({"id": self.pid_seq, "o": s.pid, "tm": s.side, "x": s.x, "y": s.y, "a": a,
                             "vx": math.cos(a) * GRENADE["speed"], "vy": math.sin(a) * GRENADE["speed"],
                             "left": d, "tx": tx, "ty": ty})
         self._event("toss", pid=s.pid)
@@ -1431,7 +1518,7 @@ class Game(BaseGame):
         ar = self.arena
         killed = set()  # ships this burst already hit
         for e in list(self.skiffs.values()):
-            if e.alive and e.team != f["tm"] and dist(x, y, e.x, e.y) <= GRENADE["kill"]:
+            if e.alive and e.side != f["tm"] and dist(x, y, e.x, e.y) <= GRENADE["kill"]:
                 killed.add(e.pid)
                 if e.shield > 0:
                     self._event("ward", x=e.x, y=e.y, tm=f["tm"], pid=e.pid)
@@ -1477,15 +1564,17 @@ class Game(BaseGame):
             v.carry = None
             f.update(state="dropped", x=v.x, y=v.y, pid=None, timer=FLAG_RETURN, wait=PICKUP_DELAY)
             self._event("flag", e="dropped", tm=f["team"], who=v.name)
-        if by is not None and by.team != v.team:
+        if by is not None and by.side != v.side:
             by.kills += 1
             by.kills_by[weapon] = by.kills_by.get(weapon, 0) + 1
-        v.cause = {"by": by.name if by is not None else None, "bt": by.team if by is not None else -1, "w": weapon,
+        v.cause = {"by": by.name if by is not None else None, "bt": by.side if by is not None else -1, "w": weapon,
                    "own": by is v}
-        self._event("kill", x=v.x, y=v.y, tm=v.team, v=v.name, vt=v.team, vid=v.pid,
-                    by=by.name if by is not None else None, bt=by.team if by is not None else -1,
+        self._event("kill", x=v.x, y=v.y, tm=v.side, v=v.name, vt=v.side, vid=v.pid,
+                    by=by.name if by is not None else None, bt=by.side if by is not None else -1,
                     kid=by.pid if by is not None else None, w=weapon)
         self._to_pen(v)
+        if self.dm and by is not None and by is not v and by.kills >= self.kill_limit and not self.result:
+            self.result = f"{by.name} won with {by.kills} kills"  # first to the kill limit
 
     def _to_pen(self, v):
         """V5: the dead ship goes to its team's holding pen until the Respawn wait is up (only death puts you in)."""
@@ -1610,7 +1699,7 @@ class Game(BaseGame):
         hw, hh = BOT_SCREEN
         for i, a in enumerate(alive):
             for b in alive[i + 1:]:
-                if a.team == b.team:
+                if a.side == b.side:
                     continue
                 self.sight_tests += 1
                 if abs(a.x - b.x) <= hw and abs(a.y - b.y) <= hh:
@@ -1678,6 +1767,7 @@ class Game(BaseGame):
         """What `pid` may see. A watcher (no ship: stood in the lobby, or arrived late) sees the whole map (owner
         2026-12-13: "watchers can see the entire map"): every ship, shot and flag at full detail, every event."""
         me = self.skiffs.get(pid)
+        tv = self._side_view(me)
         box = self.view_boxes(me)
         cx, cy, fw, fh, iw, ih = box
         if me is None:
@@ -1694,10 +1784,10 @@ class Game(BaseGame):
                 continue
             if s is not me and not full(s.x, s.y):  # owner rules 22-23: off screen, a minimap dot at most
                 if near(s.x, s.y):
-                    dots.append(dot(DOT_SHIP, s.team, s.x, s.y))
+                    dots.append(dot(DOT_SHIP, s.side, s.x, s.y))
                 continue
             # no aim angle (owner 2026-12-13: "do not give aim queues ... that other players would see")
-            p = {"id": s.pid, "tm": s.team, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
+            p = {"id": s.pid, "tm": s.side, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
                  "hd": round(s.hd, 2)}
             if s is me:
                 p["hp"] = s.hp
@@ -1741,13 +1831,13 @@ class Game(BaseGame):
             "t": math.ceil(self.time_left), "score": self.score,
             "s": skiffs, "b": bolts, "r": rics, "w": wisps, "g": flasks, "d": dots, "fl": flags,
             **({"ob": [[o["own"], o["by"], round(o["hold"], 1)] for o in self.obelisks]} if self.obelisks else {}),
-            "board": [{"id": s.pid, "n": s.name, "tm": s.team, "k": s.kills, "d": s.deaths, "c": s.caps,
+            "board": [{"id": s.pid, "n": s.name, "tm": s.side, "k": s.kills, "d": s.deaths, "c": s.caps,
                        "bot": s.ai is not None} for s in self.skiffs.values()],
             "ev": self._events_for(me, since, box),
             "bv": self.ev_id,
         }
         if me is not None:
-            m = {"id": me.pid, "tm": me.team, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),
+            m = {"id": me.pid, "tm": me.side, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),
                  "hp": me.hp, "mana": int(me.mana), "k": me.kills, "d": me.deaths, "c": me.caps,
                  "fl": -1 if me.carry is None else me.carry, "seq": me.seq, "vx": round(me.vx, 1),
                  "vy": round(me.vy, 1), "x": round(me.x, 1), "y": round(me.y, 1), "base": self.in_base(me),
@@ -1758,7 +1848,42 @@ class Game(BaseGame):
             if not me.alive and me.cause:
                 m["cause"] = me.cause
             out["me"] = m
+        if tv is not None:
+            self._remap(out, tv, me)
         return out
+
+    def _side_view(self, me):
+        """Deathmatch: the side -> shown colour map for one viewer (None in the team modes, where side = team): you
+        are 0 and everyone else 1 (every other ship is your enemy); a watcher sees each ship in its pen team's dye."""
+        if not self.dm:
+            return None
+        if me is not None:
+            return lambda t: t if t < 0 else (0 if t == me.side else 1)
+        dye = {s.side: s.team for s in self.skiffs.values()}
+        return lambda t: t if t < 0 else dye.get(t, t % 2)
+
+    def _remap(self, out, tv, me):
+        """Deathmatch: every side in a view shown as tv(side); the score is [your kills, the best of the rest]."""
+        for p in out["s"]:
+            p["tm"] = tv(p["tm"])
+        for row in out["board"]:
+            row["tm"] = tv(row["tm"])
+        for d in out["d"]:
+            d[1] = tv(d[1])
+        for key, i in (("b", 5), ("r", 5), ("w", 4), ("g", 5)):
+            for row in out[key]:
+                row[i] = tv(row[i])
+        out["ev"] = [{**e, **{k: tv(e[k]) for k in ("tm", "vt", "bt") if isinstance(e.get(k), int)}} for e in out["ev"]]
+        ks = sorted(((s.kills, s is me) for s in self.skiffs.values()), reverse=True)
+        mine = me.kills if me is not None else (ks[0][0] if ks else 0)
+        rest = [k for k, is_me in ks if not is_me]
+        out["score"] = [mine, rest[1] if me is None and len(rest) > 1 else (rest[0] if rest and me is not None else 0)]
+        out["kl"] = self.kill_limit
+        if "me" in out:
+            out["me"]["tm"] = 0
+            c = out["me"].get("cause")
+            if c:
+                out["me"]["cause"] = {**c, "bt": tv(c["bt"])}
 
     def static(self):
         """Sent once per connection (N1): the arena and the fixed numbers. Never in the per-tick view."""
@@ -1769,7 +1894,7 @@ class Game(BaseGame):
                 "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "bolt_cd": BOLT["cd"], "bolt_speed": BOLT["speed"], "hp": HP, "respawn": self.settings["respawn_wait"],
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "ric_speed": RICOCHET["speed"], "seeker_speed": SEEKER["speed"],
-                "grenade_speed": GRENADE["speed"], "mode": self.mode,
+                "grenade_speed": GRENADE["speed"], "mode": self.mode, "kill_limit": self.kill_limit,
                 "neutral": [round(v) for v in ar.neutral] if len(self.flags) > 2 else None,
                 "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD}
 
@@ -1778,6 +1903,8 @@ class Game(BaseGame):
         """The end board: per player captures, returns, kills (and kills per weapon), deaths. Only after the end."""
         if not self.result:
             return None
+        if self.dm:
+            return self._dm_summary()
         if self.result.startswith("Draw"):
             order, won = (0, 1), None
         else:
@@ -1801,6 +1928,22 @@ class Game(BaseGame):
         cols += [["k_" + w, f"{CAUSES[w]['name'].capitalize()} kills"] for w in WEAPONS]
         cols += [["acc", "Bolt accuracy %"]]
         return {"teams": teams, "cols": cols}
+
+    def _dm_summary(self):
+        """Deathmatch's end board: one list, most kills first (the winner on top)."""
+        rows = []
+        for s in self.skiffs.values():
+            row = {"n": s.name, "bot": s.ai is not None, "k": s.kills, "d": s.deaths,
+                   "acc": round(100 * s.hits / s.shots) if s.shots else 0}
+            for w in WEAPONS:
+                row["k_" + w] = s.kills_by.get(w, 0)
+            rows.append(row)
+        rows.sort(key=lambda r: (-r["k"], r["d"]))
+        draw = self.result.startswith("Draw")
+        cols = [["k", "Kills"], ["d", "Deaths"]] + [["k_" + w, f"{CAUSES[w]['name'].capitalize()} kills"]
+                                                    for w in WEAPONS] + [["acc", "Bolt accuracy %"]]
+        return {"teams": [{"name": "Deathmatch", "won": not draw, "draw": draw,
+                           "note": f"first to {self.kill_limit} kills", "players": rows}], "cols": cols}
 
     # ------------------------------------------------------------ bots (fair perception: the T2 screen table only)
     def _bot(self, s):
@@ -1881,8 +2024,8 @@ class Game(BaseGame):
     def _bot_goal(self, s, foes):
         ar = self.arena
         me, them = s.team, 1 - s.team
-        own, enemy = self.flags[me], self.flags[them]
-        role = s.ai["role"]
+        own, enemy = (self.flags[me], self.flags[them]) if self.flags else ({"state": "home"},) * 2
+        role = "hunter" if self.dm else s.ai["role"]  # Deathmatch: no banners, every bot hunts
         if s.carry is not None:
             return ar.stand[me]
         if own["state"] in ("dropped", "carried") and role != "runner":
