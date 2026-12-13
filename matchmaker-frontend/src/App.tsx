@@ -55,15 +55,7 @@ function App() {
   return (
     <div className="nexin-app" style={{ minHeight: '100vh', background: '#000', color: '#fff', fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column' }}>
       {/* Top bar – Figma design */}
-      <header
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '1rem 2rem',
-          borderBottom: '1px solid rgba(255,255,255,0.1)',
-        }}
-      >
+      <header className="nexin-header">
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
           <div
             style={{
@@ -225,32 +217,12 @@ function App() {
         </div>
       </header>
 
-      <div style={{ display: 'flex', flex: 1 }}>
-        {/* Sidebar – Figma design */}
-        <aside
-          style={{
-            width: 256,
-            borderRight: '1px solid rgba(255,255,255,0.1)',
-            display: 'flex',
-            flexDirection: 'column',
-            padding: '2rem 1rem',
-            gap: 4,
-            position: 'relative',
-          }}
-        >
-          <div
-            style={{
-              position: 'absolute',
-              top: 0,
-              right: 0,
-              bottom: 0,
-              width: 1,
-              background: 'linear-gradient(to bottom, transparent, #E8000E, transparent)',
-            }}
-          />
-          <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.3)', textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: '1rem', paddingLeft: 12 }}>
-            Menu
-          </p>
+      {/* Layout lives in index.css (.nexin-*) so the phone media query can win over it (§14 step 3). */}
+      <div className="nexin-shell">
+        {/* Sidebar – Figma design; a wrapping row of links above the content on phones */}
+        <aside className="nexin-sidebar">
+          <div className="nexin-sidebar-edge" />
+          <p className="nexin-menu-label">Menu</p>
 
           {navItems.map((item) => {
             const isRsvps = item.id === 'rsvps'
@@ -267,48 +239,24 @@ function App() {
                 key={item.id}
                 to={item.path}
                 end={item.path === '/'}
+                className="nexin-nav-link"
                 style={{
-                  position: 'relative',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '0.75rem 12px',
-                  borderRadius: 2,
-                  textAlign: 'left',
-                  width: '100%',
-                  textDecoration: 'none',
                   background: isActive ? 'rgba(232,0,14,0.12)' : 'transparent',
                   borderLeft: `2px solid ${isActive ? '#E8000E' : 'transparent'}`,
-                  transition: 'background 0.2s',
                 }}
               >
-                <span
-                  style={{
-                    fontSize: '1rem',
-                    width: 20,
-                    textAlign: 'center',
-                    color: isActive ? '#E8000E' : 'rgba(255,255,255,0.4)',
-                  }}
-                >
+                <span className="nexin-nav-icon" style={{ color: isActive ? '#E8000E' : 'rgba(255,255,255,0.4)' }}>
                   {item.icon}
                 </span>
-                <span
-                  style={{
-                    fontSize: '0.875rem',
-                    letterSpacing: '0.02em',
-                    color: isActive ? '#ffffff' : 'rgba(255,255,255,0.55)',
-                  }}
-                >
+                <span className="nexin-nav-label" style={{ color: isActive ? '#ffffff' : 'rgba(255,255,255,0.55)' }}>
                   {item.label}
                 </span>
-                {isActive && (
-                  <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: '#E8000E' }}>›</span>
-                )}
+                {isActive && <span className="nexin-nav-mark">›</span>}
               </NavLink>
             )
           })}
 
-          <div style={{ marginTop: 'auto', paddingTop: '2rem', paddingLeft: 12 }}>
+          <div className="nexin-version">
             <div
               style={{
                 border: '1px solid rgba(255,255,255,0.1)',
@@ -331,7 +279,7 @@ function App() {
         </aside>
 
         {/* Main content */}
-        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '2.5rem' }}>
+        <main className="nexin-main">
           <Routes>
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />

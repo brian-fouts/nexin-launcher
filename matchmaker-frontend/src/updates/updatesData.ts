@@ -19,11 +19,18 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'More Menagerie creatures (vampire, wraith)',
       'Fill your team in the launcher lobby',
-      'How to play for every game',
-      'Launcher fits phone screens',
     ],
     new: [
-      { date: '2026-12-13', items: ['Share links: invite friends to games', 'Fun pictures in the games list', 'Send feedback and pitch new games'] },
+      {
+        date: '2026-12-13',
+        items: [
+          'How to play for every game',
+          'Launcher fits phone screens',
+          'Share links: invite friends to games',
+          'Fun pictures in the games list',
+          'Send feedback and pitch new games',
+        ],
+      },
       { date: '2026-12-12', items: ["What's new / what's next pages", 'New game: Skimmer Skirmish', 'Space ships in the Menagerie'] },
       {
         date: '2026-12-11',

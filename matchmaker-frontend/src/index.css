@@ -303,3 +303,35 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-updates-box { flex-direction: column; align-items: stretch; gap: 0.5rem; }
 .v2-updates-h { margin: 0; font-size: 1rem; letter-spacing: 0.02em; }
 .v2-updates-list { margin: 0.15rem 0 0.4rem; padding-left: 1.2rem; line-height: 1.5; }
+
+/* Launcher shell (§14 step 3). Moved out of inline styles in App.tsx so the phone query below can win (tech L3).
+   Desktop values are the former inline ones, unchanged. */
+.nexin-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 2rem;
+  border-bottom: 1px solid rgba(255,255,255,0.1); }
+.nexin-shell { display: flex; flex: 1; }
+.nexin-sidebar { width: 256px; border-right: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column;
+  padding: 2rem 1rem; gap: 4px; position: relative; }
+.nexin-sidebar-edge { position: absolute; top: 0; right: 0; bottom: 0; width: 1px;
+  background: linear-gradient(to bottom, transparent, #E8000E, transparent); }
+.nexin-menu-label { font-size: 0.75rem; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.1em;
+  margin-bottom: 1rem; padding-left: 12px; }
+.nexin-nav-link { position: relative; display: flex; align-items: center; gap: 12px; padding: 0.75rem 12px;
+  border-radius: 2px; text-align: left; width: 100%; text-decoration: none; transition: background 0.2s; }
+.nexin-nav-icon { font-size: 1rem; width: 20px; text-align: center; }
+.nexin-nav-label { font-size: 0.875rem; letter-spacing: 0.02em; }
+.nexin-nav-mark { margin-left: auto; font-size: 0.75rem; color: #E8000E; }
+.nexin-version { margin-top: auto; padding-top: 2rem; padding-left: 12px; }
+.nexin-main { flex: 1; display: flex; flex-direction: column; padding: 2.5rem; }
+
+/* Phone: the menu becomes a wrapping row of the same links above the content (<= 3 rows at 360 px, links >= 40 px
+   tall via padding); no fixed widths, no side border, tighter padding. */
+@media (max-width: 640px) {
+  .nexin-header { padding: 0.75rem 1rem; }
+  .nexin-shell { flex-direction: column; }
+  .nexin-sidebar { width: auto; flex-direction: row; flex-wrap: wrap; padding: 0.5rem 1rem; gap: 2px;
+    border-right: none; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .nexin-sidebar-edge, .nexin-menu-label, .nexin-version, .nexin-nav-icon, .nexin-nav-mark { display: none; }
+  .nexin-nav-link { width: auto; min-height: 40px; padding: 0.75rem 7px; gap: 0; }
+  .nexin-nav-label { font-size: 0.8rem; letter-spacing: 0; }
+  .nexin-main { padding: 1rem; min-width: 0; }
+}
