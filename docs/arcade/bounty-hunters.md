@@ -16,8 +16,8 @@ Stealth arena deathmatch (genre: WC3 "Assassins"). Code: `arcade-backend/arcade/
 ## Rules (v1 defaults)
 
 - 1-8 humans + bots (host sets bots in the lobby; default 3). Free-for-all. Drop-in allowed.
-- WASD move (240 u/s), mouse aim, click = dagger stab: melee only (owner, 2026-12-07: "the weapons used in this game should be melee"). stab roots you (and your facing) for 0.4 s, 0.5 s cooldown, no lunge, hits everyone within 58 units (centre to centre) in a 55° arc each side of your facing; not through walls; pops decoys.
-- Space = dash 170 u (4 s), Q = cloak 3 s (11 s; invisible to enemies further than 120 u, can't be stabbed at all (owner), +15% speed,
+- WASD move (130 u/s; owner 2026-12-13: about half of 240), mouse aim, click = dagger stab: melee only (owner, 2026-12-07: "the weapons used in this game should be melee"). stab roots you (and your facing) for 0.4 s, 0.5 s cooldown, no lunge, hits everyone within 58 units (centre to centre) in a 55° arc each side of your facing; not through walls; pops decoys.
+- Space = dash 120 u (4 s), Q = cloak 3 s (11 s; invisible to enemies further than 120 u, can't be stabbed at all (owner), +15% speed,
   attacking breaks it), E = decoy (8 s; a copy of you walks off in your move direction for 3.5 s; you cloak for 1.5 s).
 - Two hits kill (owner: "you can survive 1 hit, you die after the second hit"); no backstab bonus. Bots step in, stab, then run away for ~1 s (no circling).
 - Health orbs (heal one hit) appear at 5 spots. Map 1600x1000 with pillars and walls that block stabs.
@@ -158,6 +158,12 @@ Other effects, accepted:
    that starts 0.25 s late, the gap at the bot's root end + 1 s is at least 58 u.
 3. The Rules section reads 130 u/s and dash 120 u.
 4. Live: crossing the map takes about 12 s, and matches against 3 bots end on points (the review's estimate: 4.5-5.5 min).
+
+**Built (level-designer, B1).** `bounty.py` SPEED 130, DASH_DIST 120; decoys and bot `mem.saw` already used SPEED
+(no literals). Tests in `arcade/tests/test_bounty_speed.py`, measured over 6 seeded duels: a still victim is 112-125 u
+from the bot at root + 0.5 s. An equal-speed chaser 0.25 s late keeps the gap at 82-95 u for the whole flee. Note on GD2:
+the flee ends about 0.87 s after the root (whole ticks). After that the bot turns back for its next stab, so at
+root + 1.0 s the gap is 38-55 u at any speed. The test checks the gap over the flee window, not at +1 s.
 
 ### Done means (verifier, live at arcade.loki-console.com from the launcher)
 - A hunter crosses the arena's 1600 u width in about 12 s (not ~7 s); bots still stab and get away.

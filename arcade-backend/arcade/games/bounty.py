@@ -11,7 +11,7 @@ from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point
 
 W, H = 1600, 1000
 R = 16  # hunter radius
-SPEED = 240
+SPEED = 130
 HP = 100
 # the stab: reach from your centre to the edge of the victim, the arc in front of you it covers, the lunge forward
 STAB_REACH, STAB_ARC = 2 * R + 26, math.radians(55)
@@ -20,7 +20,7 @@ DAGGER_DMG = HP // HITS_TO_KILL  # one hit: you live; the second kills
 STAB_ROOT = 0.4  # a stab: you stand still (and keep facing the same way) this long
 FLEE_TIME = 0.9  # a bot runs away this long after it stabs
 FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD = 0.5, 4.0, 11.0, 8.0
-DASH_DIST, CLOAK_TIME, DECOY_TIME = 170, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
+DASH_DIST, CLOAK_TIME, DECOY_TIME = 120, 3.0, 3.5  # owner: cloak "lasts for only a few seconds"
 REVEAL_DIST = 120  # cloaked hunters closer than this are shown (faintly)
 SIGHT = 520  # fog of war (owner: "assassins needs fog of war"): you see this far, and walls block your line of sight
 PATH_EVERY = 1.0  # s between a bot's path re-plans (it also re-plans when its destination moves)
