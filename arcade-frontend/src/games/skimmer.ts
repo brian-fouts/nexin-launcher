@@ -1,7 +1,7 @@
 // Skimmer Skirmish (docs/arcade/skimmer-skirmish.md): teams of hover-skiffs play capture the flag in a top-down stone
 // arena. WASD moves at full speed and stops when you let go (v2: no momentum), the mouse aims the prow crystal, hold the left button for arcane
-// bolts (mana), hold the right button for your special (step 7: picked in the Loadout popover, C, at your base or
-// while dead). V switches the camera. No fog of war (owner 2026-12-12), except enemy rune traps (the server sends one
+// bolts (mana), hold the right button for your special (v2 step 6: picked in the bottom HUD's selector, Q or a click, at your
+// base or in the holding pen). V switches the camera. No popups (owner 2026-12-13): news goes on the HUD's message line. No fog of war (owner 2026-12-12), except enemy rune traps (the server sends one
 // only within 3 tiles in the clear).
 // Server-authoritative: this sends intent and draws the server's view. Your own skiff is predicted (step 6: it moves
 // the moment you press, with the server's formulas, and is reconciled to each snapshot; skimmerLogic OwnPredictor);
@@ -12,18 +12,16 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  CAMERA_KEY, CHUNK, DYES, FRINGE, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, boltAt, chunkPad, chunkRects, chunkScale, panCamera, clockText, deathText, fallLook, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
-  LOADOUT_CLOSED_TOAST, LOADOUT_KEY, SPECIAL_ICON, TRAP_REFUSED_TOAST, flaskLift, loadoutOpen, loadoutRows, specialText,
+  SELECT_KEY, MSG_TEXT, MessageLine, PICK_REFUSED, canPick, flaskLift, nextSpecial, pickLine, specialRows, specialText,
   wispAt, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
-import { Loadout } from "./skimmerLoadout";
 import { buildSkiffAtlas, drawSkiffSprite, loadSkiffTextures, type SkiffAtlas, type SkiffCam } from "./skiffGen";
 import { SKIFF_LOOK, SkiffMotion, newPose, skiffPose } from "./skiffGenLogic";
-import { ShopAvailability } from "./shopLogic";
 import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
@@ -80,16 +78,26 @@ export default function skimmer(c: GameCtx): GameClient {
   const bolt = { x: 0, y: 0 };
   const beams: Beam[] = Array.from({ length: 16 }, () => ({ pts: [], t0: 0, tm: 0, on: false })); // pooled
   let lastMe: any = null;
-  // step 7: the Loadout popover (C); the server's can_shop gates it (me.shop), this gating is cosmetic
-  const loadout = isPlayer ? new Loadout(c.hud, (id) => { send({ special: id }); }) : null;
-  const loadoutAvail = new ShopAvailability();
-  const paintLoadout = () => { loadout?.update(loadoutRows(st?.special_ids, st?.specials, lastMe?.sp)); };
-  const toggleLoadout = () => { // key and click handlers only: never opens by itself (shopLogic C5)
-    if (!loadout) return;
-    if (loadout.isOpen) { loadout.close(); return; }
-    if (!loadoutOpen(lastMe)) { c.toast(LOADOUT_CLOSED_TOAST, "#ffd43b"); return; }
-    paintLoadout();
-    loadout.open();
+  // v2 step 6: the special selector (bottom HUD tiles; Q cycles). The server's can_shop gates it (me.shop: base or
+  // pen); a tile is a HUD button, so a click on it never reaches the canvas and never fires
+  let tilesFor = "";
+  const pick = (id: string | null) => {
+    if (!id || !isPlayer) return;
+    if (!canPick(lastMe)) { msg.post(PICK_REFUSED, performance.now()); paintMsg(); return; }
+    send({ special: id });
+    const row = specialRows(st?.special_ids, st?.specials, id).find((r) => r.id === id);
+    if (row) { msg.post(pickLine(row), performance.now()); paintMsg(); }
+  };
+  const paintTiles = () => {
+    const rows = specialRows(st?.special_ids, st?.specials, lastMe?.sp);
+    const key = rows.map((r) => r.id).join();
+    if (key !== tilesFor) {
+      tilesFor = key;
+      shell.setTiles(rows.map((r) => ({ key: r.id, hot: SELECT_KEY.toUpperCase(), label: r.name, icon: r.icon,
+        desc: "", onClick: () => pick(r.id) })));
+    }
+    const open = canPick(lastMe);
+    for (const r of rows) shell.bar.update(r.id, { on: r.held, disabled: !open, cost: r.held ? specialText(lastMe?.spcd ?? 0) : "" });
   };
   const look: FallLook = { scale: 1, tilt: 0, dark: 0, shadow: 1, alpha: 1 };
   // step 4: the generated skiff (skiffGen): built once at load for this match's teams; the flat shapes until it's ready
@@ -117,33 +125,39 @@ export default function skimmer(c: GameCtx): GameClient {
   let cam = { x: 0, y: 0 };
   let zoom = 1;
   let camPrimed = false;
-  let deathKey = "";
 
-  // ------------------------------------------------------------------------------- DOM: feed + death screen
-  const feedEl = document.createElement("div");
-  feedEl.className = "sk-feed";
-  feedEl.style.cssText = "position:absolute;left:12px;top:52px;font:600 13px system-ui,sans-serif;color:#e8e4da;" +
-    "text-shadow:0 1px 2px #000;pointer-events:none;display:flex;flex-direction:column;gap:2px";
-  const death = document.createElement("div");
-  death.style.cssText = "position:absolute;left:50%;top:32%;transform:translate(-50%,-50%);padding:16px 24px;" +
-    "background:rgba(14,16,22,.82);border:1px solid #5a5446;border-radius:8px;color:#efe8d8;text-align:center;" +
-    "font:600 15px system-ui,sans-serif;pointer-events:none;display:none;max-width:420px";
-  const deathTitle = document.createElement("div");
-  deathTitle.style.cssText = "font-size:22px;margin-bottom:6px;color:#ffcf8a";
-  const deathCounter = document.createElement("div");
-  deathCounter.style.cssText = "font-weight:400;color:#cfc8b8;margin-bottom:8px";
-  const deathClock = document.createElement("div");
-  death.append(deathTitle, deathCounter, deathClock);
-  c.hud.append(feedEl, death);
-  const feed: { el: HTMLDivElement; t0: number }[] = [];
-  const say = (text: string, color = "#e8e4da") => {
-    const d = document.createElement("div");
-    d.textContent = text; // S4: names never as HTML
-    d.style.color = color;
-    feedEl.append(d);
-    feed.push({ el: d, t0: performance.now() });
-    while (feed.length > 6) feed.shift()!.el.remove();
+  // ------------------------------------------------------------------------------- bottom HUD (v2 step 6)
+  // Inside the shared bottom panel's fixed-size left column (never over the map): hull (red) and energy (blue) bars,
+  // then the one message line (textContent only, S4/V7). The panel's own selection text is not used.
+  const box = document.createElement("div");
+  box.classList.add("sk-box");
+  box.style.cssText = "display:flex;flex-direction:column;gap:6px;height:100%;font:600 12px system-ui,sans-serif;color:#e8e4da";
+  const mkBar = (fill: string, back: string) => {
+    const row = document.createElement("div");
+    row.style.cssText = `position:relative;height:16px;background:${back};border:1px solid #0a0c10;border-radius:2px;overflow:hidden`;
+    const f = document.createElement("div");
+    f.style.cssText = `position:absolute;left:0;top:0;bottom:0;width:0;background:${fill}`;
+    const t = document.createElement("span");
+    t.style.cssText = "position:absolute;left:6px;top:0;line-height:16px;font-size:11px;text-shadow:0 1px 1px #000";
+    row.append(f, t);
+    box.append(row);
+    return { f, t };
   };
+  const hpBar = mkBar("#d9534a", "#4a1814");
+  const enBar = mkBar("#3d7bff", "#10203f");
+  const msgEl = document.createElement("div");
+  msgEl.classList.add("sk-msg");
+  msgEl.style.cssText = "flex:1;min-height:0;overflow:hidden;font-weight:500;line-height:1.35;color:#efe8d8";
+  box.append(msgEl);
+  shell.bar.status.style.display = "none";
+  shell.bar.status.parentElement?.append(box);
+  const msg = new MessageLine();
+  let penLeft = "";
+  const paintMsg = () => {
+    const t = msg.text(performance.now(), penLeft);
+    if (msgEl.textContent !== t) msgEl.textContent = t;
+  };
+  const say = (text: string) => { msg.post(text, performance.now()); paintMsg(); };
 
   // ------------------------------------------------------------------------------- input
   const send = (extra?: Record<string, unknown>) => {
@@ -156,8 +170,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
-    if (!e.repeat && k === LOADOUT_KEY) { toggleLoadout(); return; }
-    if (k === "escape" && loadout?.isOpen) { loadout.close(); return; }
+    if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, lastMe?.sp)); return; }
     const had = keys.has(k);
     keys.add(k);
     if (!had && "wasd".includes(k) && k.length === 1) send();
@@ -170,7 +183,6 @@ export default function skimmer(c: GameCtx): GameClient {
   };
   const pd = (e: PointerEvent) => {
     pm(e);
-    if (loadout?.covers(e.clientX, e.clientY)) return; // a click meant for the popover never fires
     if (e.button === 0) { mouse.down = true; send(); }
     if (e.button === 2) { mouse.right = true; send(); }
   };
@@ -567,7 +579,6 @@ export default function skimmer(c: GameCtx): GameClient {
   }
 
   function onEvents(evs: any[], me: any, now: number) {
-    const myTeam = me?.tm;
     for (const e of evs) {
       if (e.k === "shot") play("zap1|zap2", { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
       else if (e.k === "hit") { burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300); play("thud1|thud2", { vol: 0.3 }); }
@@ -578,15 +589,15 @@ export default function skimmer(c: GameCtx): GameClient {
         if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8);
         play("boom2", { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         const name = st?.causes?.[e.w]?.name ?? e.w;
-        say(e.by ? `${e.by} sank ${e.v} (${name})` : `${e.v} went down`, e.bt === myTeam ? "#bfe6a8" : "#ffb0a0");
+        say(e.by ? `${e.by} sank ${e.v} (${name})` : `${e.v} went down`);
       } else if (e.k === "flag") {
         const line = flagLine(e, st?.teams ?? TEAM_NAMES);
-        if (line) say(line, e.tm === myTeam ? "#ffb0a0" : "#bfe6a8");
+        if (line) say(line);
         if (e.e === "captured") play("e_cheer", { vol: 0.5 });
         else if (e.e === "taken") play("gong", { vol: 0.35 });
         else if (e.e === "returned") play("level", { vol: 0.3 });
-      } else if (e.k === "sudden") { c.toast("Sudden death: the next capture wins", "#ffd43b"); play("gong", { vol: 0.5 }); }
-      else if (e.k === "hint") { const t = HINTS[e.h]; if (t) shell.showTip(t, `skimmer-hint-${e.h}`); }
+      } else if (e.k === "sudden") { say("Sudden death: the next capture wins"); play("gong", { vol: 0.5 }); }
+      else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
       else if (e.k === "beam") {
         const bm = beams.find((x) => !x.on) ?? beams[0];
         bm.pts = e.pts ?? []; bm.t0 = performance.now(); bm.tm = e.tm ?? 0; bm.on = bm.pts.length >= 4;
@@ -597,12 +608,11 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "lay") { if (e.pid === me?.id) play("thud1", { vol: 0.2 }); }
       else if (e.k === "trap") { burst(e.x, e.y, "#d06cff", 16, 110, 500, 2.6); play("boom2", { vol: 0.35 }); }
       else if (e.k === "trapgone") burst(e.x, e.y, "#b89cff", 8, 60, 300, 1.8);
-      else if (e.k === "nope" && e.why === "trap") c.toast(TRAP_REFUSED_TOAST, "#ffd43b");
       else if (e.k === "portal") {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
         play("whoosh2", { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
       } else if (e.k === "obelisk") {
-        say(`${(st?.teams ?? TEAM_NAMES)[e.tm]} claimed an obelisk`, e.tm === myTeam ? "#bfe6a8" : "#ffb0a0");
+        say(`${(st?.teams ?? TEAM_NAMES)[e.tm]} claimed an obelisk`);
         play("gong", { vol: 0.3 });
       }
     }
@@ -616,32 +626,25 @@ export default function skimmer(c: GameCtx): GameClient {
       { key: "score", icon: "🏳", value: `${g.score[0]}-${g.score[1]}`, title: scoreText(g.score, teams) },
       { key: "clock", icon: "⏱", value: clockText(g.t, g.sd), title: "time left (most captures wins; a tie goes to sudden death)" },
     ];
-    if (me) {
-      res.push({ key: "mana", icon: "✦", value: `${me.mana}`, title: `mana: ${shotsLeft(me.mana, st?.bolt_mana ?? 10)} bolts (10 each, refills 25 a second)` });
-      res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
-      if (me.sp) {
-        const info = st?.specials?.[me.sp];
-        res.push({ key: "special", icon: SPECIAL_ICON[me.sp] ?? "✦", value: specialText(me.spcd ?? 0),
-          title: `${info?.name ?? me.sp}: hold right click · change it in the Loadout (${LOADOUT_KEY.toUpperCase()}) at your base or while dead` });
-      }
-    }
+    if (me) res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     shell.resources(res);
     shell.scoreboard(g.board.map((r: any) => ({ name: r.n /* server bot names already end in "(bot)" */, color: DYES[r.tm], score: `${r.c} · ${r.k}/${r.d}`, me: r.id === me?.id })));
-    shell.select(me ? {
-      title: `${teams[me.tm]} skiff${me.fl >= 0 ? " · carrying the banner" : ""}`,
-      rows: [["Hull", `${me.hp}/${st?.hp ?? 100}`], ["Mana", `${me.mana}/${st?.mana_max ?? 100}`], ["Captures", String(me.c)], ["Kills / deaths", `${me.k}/${me.d}`]],
-      hint: `WASD move · mouse aims · left click: arcane bolt · right click: ${st?.specials?.[me.sp]?.name ?? "spell"} · ${LOADOUT_KEY.toUpperCase()} Loadout · V camera`,
-    } : { title: "Watching" });
-    // death screen
+    // bottom HUD: hull (red) and energy (blue), the selector, the message line
+    const hpMax = st?.hp ?? 100, enMax = st?.mana_max ?? 100;
+    const hp = me ? Math.max(0, me.hp) : 0, en = me ? me.mana : 0;
+    hpBar.f.style.width = `${Math.round(100 * Math.min(1, hp / hpMax))}%`;
+    enBar.f.style.width = `${Math.round(100 * manaFrac(en, enMax))}%`;
+    const hpT = me ? `Hull ${hp}/${hpMax}` : "Watching", enT = me ? `Energy ${en}/${enMax} · ${shotsLeft(en, st?.bolt_mana ?? 10)} shots` : "";
+    if (hpBar.t.textContent !== hpT) hpBar.t.textContent = hpT;
+    if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
+    if (isPlayer && st) paintTiles();
+    // your own killer / cause / counter line: held while you wait in the pen, with the countdown after it
     if (me && !me.alive) {
       const d = deathText(me.cause, st?.causes);
-      const key = d.title + d.counter;
-      if (key !== deathKey) { deathKey = key; deathTitle.textContent = d.title; deathCounter.textContent = d.counter; }
-      deathClock.textContent = `Back in ${Math.max(0, me.rs).toFixed(1)} s`;
-      death.style.display = "";
-    } else if (death.style.display !== "none") { death.style.display = "none"; deathKey = ""; }
-    const t = performance.now();
-    while (feed.length && t - feed[0].t0 > 7000) feed.shift()!.el.remove();
+      msg.hold(d.counter ? `${d.title}. Counter: ${d.counter}` : d.title);
+      penLeft = `Back in ${Math.max(0, Math.ceil(me.rs))} s`;
+    } else if (msg.holding) { msg.release(); penLeft = ""; }
+    paintMsg();
   }
 
   /** Step 6: your skiff from this snapshot, replayed forward (only while alive: a respawn is the server's to show). */
@@ -658,20 +661,6 @@ export default function skimmer(c: GameCtx): GameClient {
     p.replay = pred.replayed; p.gap = Math.round(pred.gap * 10) / 10; p.rtt = Math.round(pred.rttMs()); p.snaps++;
   }
 
-  function bars(g2: CanvasRenderingContext2D, w: number, h: number, me: any) {
-    if (!me || !me.alive) return;
-    const bw = Math.min(320, w * 0.3), x = (w - bw) / 2, y = h - 30;
-    g2.fillStyle = "rgba(10,12,16,.6)"; g2.fillRect(x - 2, y - 2, bw + 4, 24);
-    g2.fillStyle = "#7a2a20"; g2.fillRect(x, y, bw, 8);
-    g2.fillStyle = "#d9534a"; g2.fillRect(x, y, bw * Math.max(0, me.hp) / (st?.hp ?? 100), 8);
-    g2.fillStyle = "#1c3550"; g2.fillRect(x, y + 12, bw, 8);
-    g2.fillStyle = MAGIC; g2.fillRect(x, y + 12, bw * manaFrac(me.mana, st?.mana_max ?? 100), 8);
-    // a tick per bolt's worth of mana
-    g2.fillStyle = "rgba(10,12,16,.7)";
-    const n = (st?.mana_max ?? 100) / (st?.bolt_mana ?? 10);
-    for (let i = 1; i < n; i++) g2.fillRect(x + (bw * i) / n, y + 12, 1, 8);
-  }
-
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
@@ -683,10 +672,6 @@ export default function skimmer(c: GameCtx): GameClient {
       for (const r of g.board) names.set(r.id, r.n);
       if (st) reconcile(g);
       lastMe = g.me;
-      if (loadout) { // closes on its own when you leave the base (closing isn't popping up); never opens here
-        if (loadoutAvail.update(loadoutOpen(g.me), loadout.isOpen) === "close") loadout.close();
-        if (loadout.isOpen) paintLoadout();
-      }
       hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - t0);
     },
@@ -696,7 +681,6 @@ export default function skimmer(c: GameCtx): GameClient {
       const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
       frameDt = dt;
       lastNow = now;
-      loadout?.frame();
       shell.fit();
       const g2 = c.g2;
       // sizeCanvas without its tuple (C4)
@@ -779,15 +763,13 @@ export default function skimmer(c: GameCtx): GameClient {
         g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bx, by); g2.stroke();
       }
       drawSpecials(g2, g, since, now);
-      // names and hull bars
+      // names (world labels: no bars over ships, v2 step 6)
       g2.font = "600 11px system-ui, sans-serif";
       g2.textAlign = "center";
       for (const s of skiffs) {
         if (s.fa > 0) continue;
         const name = names.get(s.id);
         if (name) { g2.fillStyle = s.id === meId ? "#fff" : "#efe8d8"; g2.fillText(name, s.x, s.y - 24); }
-        g2.fillStyle = "rgba(0,0,0,.55)"; g2.fillRect(s.x - 15, s.y - 21, 30, 3);
-        g2.fillStyle = s.hp > 40 ? "#8fd18a" : "#e86a5a"; g2.fillRect(s.x - 15, s.y - 21, 30 * s.hp / (st.hp || 100), 3);
       }
       perf.ms.ships = 0.9 * perf.ms.ships + 0.1 * (performance.now() - s0);
       // particles
@@ -807,7 +789,7 @@ export default function skimmer(c: GameCtx): GameClient {
       g2.restore();
       perf.ms.fx = 0.9 * perf.ms.fx + 0.1 * (performance.now() - p0);
       const h0 = performance.now();
-      bars(g2, w, h, g.me);
+      paintMsg(); // (a text write only when the line changes)
       perf.ms.hud = 0.9 * perf.ms.hud + 0.1 * (performance.now() - h0);
       perf.ms.total = 0.9 * perf.ms.total + 0.1 * (performance.now() - f0);
     },
@@ -821,7 +803,7 @@ export default function skimmer(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", pm);
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
-      feedEl.remove(); death.remove(); loadout?.destroy();
+      box.remove();
       shell.destroy();
     },
   };

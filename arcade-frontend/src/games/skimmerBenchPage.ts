@@ -14,7 +14,9 @@ export function benchPage(app: HTMLElement) {
   const W = grid[0].length * T, H = grid.length * T;
   const stat = { arena: "Bench", tile: T, grid, w: W, h: H, stands: [find("1"), find("2")], base_zone: 6, capture_r: 48,
     teams: ["Ember", "Verdigris"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5,
-    causes: { bolt: { name: "laser", counter: "Strafe across its line" } } };
+    causes: { bolt: { name: "laser", counter: "Strafe across its line" } },
+    special_ids: ["ricochet", "seeker", "grenade", "mine"],
+    specials: Object.fromEntries(["ricochet", "seeker", "grenade", "mine"].map((id) => [id, { name: id, cd: 6, strength: "Placeholder.", weak: "placeholder." }])) };
   const canvas = document.createElement("canvas");
   const hud = document.createElement("div"); hud.className = "hud";
   const stage = document.createElement("div"); stage.className = "stage";
@@ -34,8 +36,9 @@ export function benchPage(app: HTMLElement) {
     const view = { t: 600 - k / 15, sd: false, score: [1, 0], mercy: 3, s, b,
       fl: [{ tm: 0, st: "home", x: stat.stands[0][0], y: stat.stands[0][1], w: 0 }, { tm: 1, st: "home", x: stat.stands[1][0], y: stat.stands[1][1], w: 0 }],
       board: s.map((p) => ({ id: p.id, n: p.id, tm: p.tm, k: 0, d: 0, c: 0, bot: true })), ev: [], bv: 1,
-      me: { id: "p0", tm: 0, alive: true, rs: 0, hp: me.hp, mana: 70, k: 0, d: 0, c: 0, fl: -1, seq: 0, vx: 0, vy: 0, x: me.x, y: me.y, base: false, shop: false, sh: 0 } };
-    client.state(view, [], k === 0 ? stat : undefined, performance.now());
+      me: { id: "p0", tm: 0, alive: true, rs: 0, hp: me.hp, mana: 70, k: 0, d: 0, c: 0, fl: -1, seq: 0, vx: 0, vy: 0, x: me.x, y: me.y, base: false, shop: false, sh: 0, sp: "seeker", spcd: 2.5 } };
+    const ev = k % 45 === 1 ? [{ k: "kill", x: me.x, y: me.y, tm: 1, v: "p3", by: "p2", bt: 0, w: "bolt" }] : [];
+    client.state({ ...view, ev }, [], k === 0 ? stat : undefined, performance.now());
     k++;
   };
   push();

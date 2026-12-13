@@ -22,7 +22,7 @@ export interface HudOptions {
   onCamera?: (m: CameraMode) => void;
   onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
   stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
-  cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish's C is the Loadout, so V
+  cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish uses V
 }
 
 export class Hud {

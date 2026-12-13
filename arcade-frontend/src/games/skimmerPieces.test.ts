@@ -10,7 +10,8 @@ vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
-    resources() {} scoreboard() {} select() {} fit() {} cameraAvailable() {} showTip() {} destroy() {}
+    bar = { status: { style: {}, parentElement: null }, update() {} };
+    resources() {} scoreboard() {} select() {} fit() {} cameraAvailable() {} setTiles() {} destroy() {}
   },
 }));
 const calls: string[] = [];

@@ -430,8 +430,8 @@ def test_carrier_hint_at_most_once_per_match():
     g.step(DT)
     g.step(DT)
     evs = g.view("a", 0)["ev"]
-    assert sum(1 for e in evs if e["k"] == "hint") == 1
-    assert not any(e["k"] == "hint" for e in g.view("b", 0)["ev"])  # personal: only to that player
+    assert sum(1 for e in evs if e["k"] == "msg" and e["m"] in ("portal", "current")) == 1
+    assert not any(e["k"] == "msg" for e in g.view("b", 0)["ev"])  # personal: only to that player
 
 
 # ------------------------------------------------------------------------------- end rules
@@ -1100,7 +1100,7 @@ def test_traps_refused_near_your_own_stand_and_capped():
     at(a, sx + 3 * TILE, sy)
     a.hd = 0.0
     assert not g._lay(a) and not g.mines
-    assert [e for _i, _t, e, to in g.events if e["k"] == "nope" and to == "a"]
+    assert [e for _i, _t, e, to in g.events if e["k"] == "msg" and e["m"] == "trap" and to == "a"]
     at(a, sx + 9 * TILE, sy - 2 * TILE)
     for i in range(5):
         a.y = (2 + i * 0.3) * TILE
@@ -1577,8 +1577,8 @@ def test_carrier_never_jumps_and_gets_the_hint_once():
         a.vx = a.vy = 0.0
         g.step(DT)
         assert a.x < 10 * TILE  # still on the left
-    hints = [e for _i, _t, e, to in g.events if e["k"] == "hint" and to == "a"]
-    assert [h["h"] for h in hints] == ["portal"]
+    hints = [e for _i, _t, e, to in g.events if e["k"] == "msg" and to == "a"]
+    assert [h["m"] for h in hints] == ["portal"]
 
 
 def test_carrier_against_a_current_gets_the_current_hint_once():
@@ -1590,7 +1590,7 @@ def test_carrier_against_a_current_gets_the_current_hint_once():
         for _ in range(10):
             hold(g, a, mx=-1, my=0)
             g.step(DT)
-    hints = [e["h"] for _i, _t, e, to in g.events if e["k"] == "hint" and to == "a"]
+    hints = [e["m"] for _i, _t, e, to in g.events if e["k"] == "msg" and to == "a"]
     assert hints == ["current"]
 
 
@@ -2049,3 +2049,12 @@ def test_a_seeded_match_replays_whatever_the_hash_seed():
         outs.add(subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True,
                                 cwd=os.path.dirname(os.path.dirname(os.path.dirname(__file__)))).stdout)
     assert len(outs) == 1 and next(iter(outs)).strip()
+
+
+def test_v2_step6_no_popup_events_only_message_line_events():
+    """v2 step 6: the old hint / nope events (shown as popups) are gone; the server sends `msg` lines instead."""
+    import inspect
+    from arcade.games import skimmer as mod
+    src = inspect.getsource(mod)
+    assert '_event("hint"' not in src and '_event("nope"' not in src
+    assert '_event("msg"' in src

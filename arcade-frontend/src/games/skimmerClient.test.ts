@@ -7,11 +7,24 @@ import { cameraKeyOf } from "./hudLogic";
 const hudOpts: any[] = [];
 const selects: any[] = [];
 const boards: any[] = [];
+const tileSets: any[][] = [];
+const tileState = new Map<string, any>();
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
-    constructor(_c: unknown, opts: unknown) { hudOpts.push(opts); }
+    bar: any;
+    constructor(c: any, opts: unknown) {
+      hudOpts.push(opts);
+      // like the real CommandBar: a fixed bottom panel whose left column holds the status element
+      const el = document.createElement("div"); el.classList.add("cmdbar");
+      const left = document.createElement("div"); left.classList.add("cmdbar-left");
+      const status = document.createElement("div");
+      left.append(status); el.append(left); c.hud.append(el);
+      (status as any).parentElement = left;
+      this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st) };
+    }
+    setTiles(t: any[]) { tileSets.push(t); }
     resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} cameraAvailable() {} showTip() {} destroy() {}
   },
 }));
@@ -29,7 +42,10 @@ let sent: any[];
 const grid = ["########", "#s..o.t#", "#1....2#", "########"];
 const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80], [208, 80]], base_zone: 6, capture_r: 48,
   teams: ["Ember", "Verdigris"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6,
-  causes: { bolt: { name: "arcane bolt", counter: "Strafe across its line" } } };
+  causes: { bolt: { name: "arcane bolt", counter: "Strafe across its line" } },
+  special_ids: ["ricochet", "seeker"],
+  specials: { ricochet: { name: "ricochet", cd: 6, strength: "Bounces round corners.", weak: "a short range." },
+    seeker: { name: "seeker", cd: 8, strength: "Homes on the nearest ship.", weak: "strafing hard." } } };
 const view = (me: any, ev: any[] = []) => ({ t: 590, sd: false, score: [1, 0], mercy: 3,
   s: [{ id: "me", tm: 0, x: 60, y: 60, vx: 0, vy: 0, hd: 0, a: 0, hp: 80 }, { id: "<b>bot</b>", tm: 1, x: 150, y: 60, vx: 0, vy: 0, hd: 3, a: 3, hp: 100, fl: 0 }],
   b: [[1, 100, 60, 600, 0, 0]], fl: [{ tm: 0, st: "carried", x: 0, y: 0, w: 0 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }],
@@ -43,7 +59,7 @@ beforeEach(async () => {
   vi.stubGlobal("document", dom.document);
   vi.stubGlobal("window", dom.window);
   vi.useFakeTimers();
-  sent = []; hudOpts.length = 0; selects.length = 0; boards.length = 0; draws.length = 0;
+  sent = []; hudOpts.length = 0; tileSets.length = 0; tileState.clear(); selects.length = 0; boards.length = 0; draws.length = 0;
   const skimmer = (await import("./skimmer")).default;
   client = skimmer({ canvas: dom.canvas, g2: ctx(), hud: dom.hud, send: (m: any) => sent.push(m), meId: "me", role: "player", toast: () => {} } as any);
 });
@@ -130,25 +146,96 @@ describe("Skimmer Skirmish client", () => {
     expect(names).toEqual(["Me", "<b>bot</b> (bot)"]);
   });
 
-  it("the death screen names the killer and cause as text, never HTML", () => {
-    const dead = { ...meAlive, alive: false, rs: 3.2, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
+  const msgText = () => dom.hud.all("sk-msg")[0].textContent as string;
+  const texts = () => { const out: string[] = []; const walk = (n: any) => { out.push(n.textContent); n.children.forEach(walk); }; walk(dom.hud); return out; };
+
+  it("v2 step 6: your killer, cause and counter go on the message line as text (never HTML), with the pen countdown", () => {
+    const dead = { ...meAlive, alive: false, rs: 3.2, shop: true, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
     client.state(view(dead), [], stat, 0);
-    client.state(view(dead), [], undefined, 100);
     client.frame(400);
-    const texts: string[] = [];
-    const walk = (n: any) => { texts.push(n.textContent); n.children.forEach(walk); };
-    walk(dom.hud);
-    expect(texts).toContain("Sunk by <i>Ann</i>'s arcane bolt");
-    expect(texts).toContain("Strafe across its line");
-    expect(dom.hud.children.every((c: any) => c.innerHTML === "")).toBe(true);
+    expect(msgText()).toBe("Sunk by <i>Ann</i>'s arcane bolt. Counter: Strafe across its line · Back in 4 s");
+    expect(dom.hud.all("sk-box")[0].innerHTML ?? "").toBe("");
   });
 
-  it("kill news goes to the feed as text", () => {
+  it("v2 step 6: your killer line holds until you leave the pen; kill and capture lines don't overwrite it", () => {
+    const dead = { ...meAlive, alive: false, rs: 3, cause: { by: "Ann", bt: 1, w: "bolt" } };
+    client.state(view(dead), [], stat, 0);
+    client.state(view(dead, [{ k: "kill", x: 1, y: 1, tm: 1, v: "Bob", by: "Ann", bt: 1, w: "bolt" },
+      { k: "flag", e: "captured", tm: 0, who: "Ann", by: 1 }]), [], undefined, 100);
+    client.frame(400);
+    expect(msgText()).toMatch(/^Sunk by Ann's arcane bolt/);
+    client.state(view(meAlive), [], undefined, 200); // out of the pen: the queued news follows
+    expect(msgText()).toBe("Ann sank Bob (arcane bolt)");
+  });
+
+  it("kill news goes on the message line as text", () => {
     client.state(view(meAlive, [{ k: "kill", x: 1, y: 1, tm: 1, v: "<b>bot</b>", by: "Me", bt: 0, w: "bolt" }]), [], stat, 0);
-    const texts: string[] = [];
-    const walk = (n: any) => { texts.push(n.textContent); n.children.forEach(walk); };
-    walk(dom.hud);
-    expect(texts).toContain("Me sank <b>bot</b> (arcane bolt)");
+    expect(msgText()).toBe("Me sank <b>bot</b> (arcane bolt)");
+  });
+
+  it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {
+    client.state(view(meAlive, [{ k: "msg", m: "trap" }]), [], stat, 0);
+    expect(msgText()).toBe("No rune traps near your own banner stand");
+    client.state(view(meAlive, [{ k: "sudden" }]), [], undefined, 100);
+    expect(msgText()).toBe("Sudden death: the next capture wins");
+  });
+
+  it("bottom HUD bars read hull (red) and energy (blue)", () => {
+    client.state(view({ ...meAlive, hp: 80, mana: 60 }), [], stat, 0);
+    expect(texts()).toContain("Hull 80/100");
+    expect(texts()).toContain("Energy 60/100 · 6 shots");
+    const box = dom.hud.all("sk-box")[0] as any;
+    const fills = box.children.slice(0, 2).map((r: any) => r.children[0].style.width);
+    expect(fills).toEqual(["80%", "60%"]);
+    expect(box.parent.classList.contains("cmdbar-left")).toBe(true); // inside the bottom panel, never over the map
+  });
+
+  it("the selector: one tile per special; a pick shows its strength / counter line; a tile click never fires", () => {
+    client.state(view(meAlive), [], stat, 0);
+    expect(tileSets.length).toBe(1);
+    expect(tileSets[0].map((t: any) => t.label)).toEqual(["Ricochet", "Seeker"]);
+    sent.length = 0;
+    tileSets[0][1].onClick();
+    const m = sent[sent.length - 1];
+    expect(m.special).toBe("seeker");
+    expect(sent.some((x) => x.fire || x.alt)).toBe(false);
+    expect(msgText()).toBe("Seeker: Homes on the nearest ship. Countered by: strafing hard.");
+    client.state(view(meAlive), [], undefined, 100);
+    expect(tileSets.length).toBe(1); // tiles set once: the fixed-size bar never re-lays out
+  });
+
+  it("Q cycles the special only at base / in the pen; elsewhere it says where", () => {
+    client.state(view({ ...meAlive, sp: "ricochet", shop: true }), [], stat, 0);
+    sent.length = 0;
+    dom.dispatch(dom.document.body, "keydown", { key: "q" });
+    expect(sent[sent.length - 1]?.special).toBe("seeker");
+    client.state(view({ ...meAlive, sp: "ricochet", shop: false }), [], undefined, 100);
+    expect(tileState.get("seeker").disabled).toBe(true);
+    sent.length = 0;
+    dom.dispatch(dom.document.body, "keyup", { key: "q" });
+    dom.dispatch(dom.document.body, "keydown", { key: "q" });
+    expect(sent.some((x) => x.special)).toBe(false);
+    expect(msgText()).toBe("Change your special at your base or in the holding pen");
+  });
+
+  it("nothing is drawn over the map but world objects: no own bars, no bars over ships", () => {
+    const rects: number[][] = [];
+    client.destroy();
+    const g2 = new Proxy({}, {
+      get: (t: any, k) => (k in t ? t[k] : k === "fillRect" ? (...a: number[]) => rects.push(a)
+        : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
+      set: (t: any, k, v) => { t[k] = v; return true; },
+    });
+    return import("./skimmer").then(({ default: skimmer }) => {
+      client = skimmer({ canvas: dom.canvas, g2, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any);
+      client.state(view(meAlive), [], stat, 0);
+      client.state(view(meAlive), [], undefined, 100);
+      rects.length = 0;
+      client.frame(400);
+      // the old hull bars were 30 x 3 px over every ship; the old own bars 8 px tall strips along the bottom
+      expect(rects.filter(([, , w, h]) => w === 30 && h === 3).length).toBe(0);
+      expect(rects.filter(([, , , h]) => h === 8).length).toBe(0);
+    });
   });
 });
 
@@ -292,5 +379,31 @@ describe("frame path budgets (V6)", () => {
     const space = readFileSync(new URL("./skimmerSpace.ts", import.meta.url), "utf8") as string;
     const draw = space.slice(space.indexOf("export function drawGalaxy"));
     for (const bad of ["shadowBlur", "filter", "Gradient", "createPattern", "drawImage", "new "]) expect(draw, bad).not.toContain(bad);
+  });
+});
+
+describe("no popups (v2 step 6, tech V7)", () => {
+  it("skimmer*.ts has no toast(, showTip(, Loadout, popover, shop or overlay card; text set with textContent", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync, readdirSync } = await import("node:fs");
+    const dir = new URL("./", import.meta.url);
+    const files = (readdirSync(dir) as string[]).filter((f) => /^skimmer.*\.ts$/.test(f) && !f.includes(".test."));
+    expect(files).toContain("skimmer.ts");
+    for (const f of files) {
+      const src = readFileSync(new URL(f, dir), "utf8") as string;
+      for (const bad of ["toast(", "showTip(", "Loadout", "popover", "new Shop(", "innerHTML", "c.hud.append", "hud.appendChild"]) {
+        expect(src.includes(bad), `${f}: ${bad}`).toBe(false);
+      }
+    }
+  });
+  it("the bottom panel's height is the same with or without the selector's tiles (the HUD never resizes)", async () => {
+    const { barLayout, BAR_H } = await import("./commandBarLogic");
+    for (const w of [1024, 1280, 1920, 2560]) for (const n of [0, 2, 4]) expect(barLayout(n, w).height).toBe(BAR_H);
+  });
+  it("WASD are never hotkeys: Q selects, V is the camera", async () => {
+    const { SELECT_KEY, CAMERA_KEY } = await import("./skimmerLogic");
+    expect(SELECT_KEY).toBe("q");
+    expect("wasd").not.toContain(SELECT_KEY);
+    expect("wasd").not.toContain(CAMERA_KEY);
   });
 });

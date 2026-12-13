@@ -50,7 +50,7 @@ describe("camera mode and hotkeys", () => {
     expect(CAMERA_KEY).toBe("c");
     expect(STOP_KEY).toBe("s");
   });
-  it("a game can move the camera key off C (Skimmer Skirmish: V, its C is the Loadout)", () => {
+  it("a game can move the camera key off C (Skimmer Skirmish: V)", () => {
     expect(cameraKeyOf()).toBe("c");
     expect(cameraKeyOf("V")).toBe("v");
   });

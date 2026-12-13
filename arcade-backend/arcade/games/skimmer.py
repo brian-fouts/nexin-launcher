@@ -1266,7 +1266,7 @@ class Game(BaseGame):
         if self.trap_refused(s.team, *self._trap_spot(s)):
             if s.ai is None and self.t - s.nope_t > 1.5:
                 s.nope_t = self.t
-                self._event("nope", to=s.pid, why="trap")
+                self._event("msg", to=s.pid, m="trap")  # v2 step 6: a message-line line, never a popup
             return False
         x, y = self._trap_spot(s)
         mine = [m for m in self.mines if m["o"] == s.pid]
@@ -1425,7 +1425,7 @@ class Game(BaseGame):
         if kind in s.hinted or s.ai is not None:
             return False
         s.hinted.add(kind)
-        self._event("hint", to=s.pid, h=kind)
+        self._event("msg", to=s.pid, m=kind)  # v2 step 6: shown on the HUD's message line
         return True
 
     # ------------------------------------------------------------ rune obelisks (Switches mode)

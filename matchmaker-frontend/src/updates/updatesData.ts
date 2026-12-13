@@ -72,7 +72,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['No drift: stop when you let go', 'Low walls you can shoot over', 'Respawn from a holding pen', 'Painted arena art', 'More arenas'],
+    next: ['No drift: stop when you let go', 'Low walls you can shoot over', 'Respawn from a holding pen', 'Arena floating in space', 'No popups, just a message line'],
     new: [
       {
         date: '2026-12-12',

@@ -6,7 +6,7 @@ import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  CAMERA_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, panCamera,
+  CAMERA_KEY, SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, panCamera,
   GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
   clockText, deathText, fallLook, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
@@ -41,9 +41,9 @@ describe("game zoom and camera", () => {
     expect(panCamera(-50, 5000, 1536, 960)).toEqual([0, 960]);
     expect(panCamera(700, 300, 1536, 960)).toEqual([700, 300]);
   });
-  it("the camera key is V (C is the Loadout), never a WASD key", () => {
+  it("the camera key is V, never a WASD key or the selector key Q", () => {
     expect(CAMERA_KEY).toBe("v");
-    expect(["w", "a", "s", "d", "c"]).not.toContain(CAMERA_KEY);
+    expect(["w", "a", "s", "d", SELECT_KEY]).not.toContain(CAMERA_KEY);
   });
 });
 

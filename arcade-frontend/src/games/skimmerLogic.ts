@@ -26,7 +26,7 @@ export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?
  *  amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. v2 (owner 2026-12-13):
  *  the arena is a platform floating in space, so past its edge the screen shows space (the galaxy), never a bar. */
 export const VIEW_TILES_H = 24;
-/** Skimmer's camera toggle key: C opens the Loadout (step 7), so the camera is V. */
+/** Skimmer's camera toggle key: V (kept from v1; Q is the special selector). */
 export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
@@ -213,11 +213,6 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
   }
 }
 
-/** The once-per-match carrier hints (step 9's pieces send them). */
-export const HINTS: Record<string, string> = {
-  portal: "Banner carriers can't use portal stones: take the long way home.",
-  current: "A flag carrier can't push against a conveyor: find another way.",
-};
 
 // ------------------------------------------------------------------------------------------------ arena chunks (C1, C2)
 /** World px per chunk side; at chunk scale <= 2 a chunk canvas is <= 1024 px (C1). */
@@ -513,17 +508,17 @@ export class OwnPredictor implements Body {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ specials (step 7)
-/** The Loadout popover's key (C; the camera moved to V). Never a WASD key, never in the ability bar (owner rules). */
-export const LOADOUT_KEY = "c";
+// ------------------------------------------------------------------------------------------------ specials (step 7, v2 step 6)
+/** The special selector's key (v2 step 6: Q cycles your special at your base or in the holding pen). Never a WASD key. */
+export const SELECT_KEY = "q";
 /** The server's static `specials` table: shown name, cooldown, and the strength / weakness lines (Rules "Specials"). */
 export interface SpecialInfo { name: string; cd: number; strength: string; weak: string }
-export interface LoadoutRow { id: string; name: string; cd: string; strength: string; weak: string; held: boolean; icon: string }
-/** A glyph per special for the popover and the HUD (generic ids: a reskin changes only the server's text). */
+export interface SpecialRow { id: string; name: string; cd: string; strength: string; weak: string; held: boolean; icon: string }
+/** A glyph per special for the selector and the HUD (generic ids: a reskin changes only the server's text). */
 export const SPECIAL_ICON: Record<string, string> = { ricochet: "⟁", seeker: "✧", grenade: "⚱", mine: "◈" };
 
-/** The popover's rows, one per special in the server's order: its strength line and its weakness line. */
-export function loadoutRows(ids: string[] | undefined, specials: Record<string, SpecialInfo> | undefined, held: string | undefined): LoadoutRow[] {
+/** The selector's tiles, one per special in the server's order: its strength line and its weakness line. */
+export function specialRows(ids: string[] | undefined, specials: Record<string, SpecialInfo> | undefined, held: string | undefined): SpecialRow[] {
   if (!ids || !specials) return [];
   return ids.filter((id) => specials[id]).map((id) => {
     const s = specials[id];
@@ -532,10 +527,56 @@ export function loadoutRows(ids: string[] | undefined, specials: Record<string, 
 }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-/** May the Loadout open (the server's can_shop, sent as me.shop: at your base or while dead, never after the end)? */
-export const loadoutOpen = (me: { shop?: boolean } | null | undefined) => !!me?.shop;
-export const LOADOUT_CLOSED_TOAST = "The Loadout opens at your base or while you wait to respawn";
-export const TRAP_REFUSED_TOAST = "No rune traps near your own banner stand";
+/** May you change your special now (the server's can_shop, sent as me.shop: at your base or in the pen)? */
+export const canPick = (me: { shop?: boolean } | null | undefined) => !!me?.shop;
+/** The special after `held` in the server's order (Q), wrapping round. */
+export function nextSpecial(ids: string[] | undefined, held: string | undefined): string | null {
+  if (!ids || !ids.length) return null;
+  const i = held ? ids.indexOf(held) : -1;
+  return ids[(i + 1) % ids.length];
+}
+/** The message line on a pick: what the special is good at and what counters it. */
+export const pickLine = (r: { name: string; strength: string; weak: string }) => `${r.name}: ${r.strength} Countered by: ${r.weak}`;
+/** The message line when you try to pick away from base / pen (the server refuses it anyway). */
+export const PICK_REFUSED = "Change your special at your base or in the holding pen";
+
+// ------------------------------------------------------------------------------------------------ message line (v2 step 6)
+/** The server's message-line events (`msg`, m = ...) as text: the old popups and tips. */
+export const MSG_TEXT: Record<string, string> = {
+  portal: "Banner carriers can't use portal stones: take the long way home.",
+  current: "A flag carrier can't push against a conveyor: find another way.",
+  trap: "No rune traps near your own banner stand",
+};
+
+/** The bottom HUD's one message line (owner 2026-12-13: no popups). Your own killer / cause / counter line holds while
+ *  you wait in the pen (nothing overwrites it); other lines queue behind it and show for `ttl` ms each afterwards. */
+export class MessageLine {
+  private held: string | null = null;
+  private cur = "";
+  private until = 0;
+  private queue: string[] = [];
+  constructor(private readonly ttl = 4000, private readonly max = 4) {}
+  /** Your own death line: shown at once and held until release(). */
+  hold(text: string) { this.held = text; }
+  /** You left the pen: the held line goes, queued lines follow. */
+  release() { this.held = null; this.until = 0; this.cur = ""; }
+  get holding() { return this.held !== null; }
+  /** Any other line (kills, captures, picks, refusals): the newest replaces the current one unless a line is held. */
+  post(text: string, now: number, urgent = false) {
+    if (!text) return;
+    if (this.held !== null && !urgent) { this.queue.push(text); while (this.queue.length > this.max) this.queue.shift(); return; }
+    this.cur = text; this.until = now + this.ttl;
+  }
+  /** The text to show now (`suffix`: the pen countdown, after the held line). */
+  text(now: number, suffix = ""): string {
+    if (this.held !== null) return suffix ? `${this.held} · ${suffix}` : this.held;
+    if (now >= this.until) {
+      const nx = this.queue.shift();
+      if (nx !== undefined) { this.cur = nx; this.until = now + this.ttl; } else this.cur = "";
+    }
+    return this.cur;
+  }
+}
 
 /** The HUD's special readout: "ready" or the seconds left. */
 export const specialText = (cd: number) => (cd > 0 ? `${cd.toFixed(1)} s` : "ready");

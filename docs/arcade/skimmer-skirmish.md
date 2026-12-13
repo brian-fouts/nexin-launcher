@@ -711,6 +711,18 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   offsets/sizes, 1 fill per layer, nothing created per frame, no blur/filter/gradient/pattern in the frame path,
   offscreen budget.
 
+- v2 step 6 (game-dev 2026-12-13): no popups. Deleted `skimmerLoadout.ts` (+ test), the kill feed, the death card,
+  every `toast(` / `showTip(` and the over-map bars (own bars and hull bars over ships; names stay as world labels).
+  Bottom HUD (the shared panel's fixed left column + its tiles; `BAR_H` never changes): hull (red) and energy (blue)
+  bars, the message line (`MessageLine`, textContent only) and the special selector as one tile per special (Q cycles,
+  a click picks; disabled away from base/pen, where Q says where to go; tiles are HUD buttons so a click never fires;
+  a pick puts "Name: strength Countered by: weakness" on the line; tiles set once). Your killer / cause / counter
+  line is held while you wait in the pen with "Back in N s" after it; kill / capture / other lines queue behind it.
+  Server: `hint` / `nope` events became `msg` (m = portal / current / trap) for the message line; sudden death goes
+  there too. Top bar keeps score, clock, kills/deaths. Tests: grep scan of skimmer*.ts (no toast(, showTip(,
+  Loadout, popover, innerHTML, nodes appended to the HUD layer), bar height fixed, Q/WASD keys, bars read hp/energy,
+  tile click never fires, pick line, held killer line.
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:
