@@ -2,6 +2,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from './GamePage'
 import { SYNOPSIS } from './synopsis'
@@ -77,6 +79,55 @@ describe('GamePage', () => {
     renderPage('/games/g1')
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/games/checkers'))
     expect(await screen.findByRole('heading', { name: 'Checkers' })).toBeTruthy()
+  })
+
+  it('order: header (name + Share icon far right) -> synopsis -> Create game -> match list', async () => {
+    handler = signedIn
+    renderPage()
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Checkers' })
+    const header = h1.parentElement!
+    const share = screen.getByRole('button', { name: 'Share' })
+    expect(share.getAttribute('title')).toBe('Share')
+    expect(share.querySelector('svg[data-testid="share-icon"]')).toBeTruthy()
+    expect(share.querySelectorAll('svg circle').length).toBe(3)
+    expect(share.querySelectorAll('svg line').length).toBe(2)
+    expect(share.textContent).toBe('')
+    expect(share.className).toContain('v2-icon-btn')
+    // the Share icon is the last control in the header row
+    const controls = [...header.querySelectorAll('button')]
+    expect(controls[controls.length - 1]).toBe(share)
+    const create = screen.getByRole('button', { name: 'Create game' })
+    expect(header.contains(create)).toBe(false)
+    const synopsisP = screen.getByText(SYNOPSIS.Checkers)
+    const list = screen.getByRole('list', { name: 'Sessions' })
+    const before = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(before(header, synopsisP)).toBe(true)
+    expect(before(synopsisP, create)).toBe(true)
+    expect(before(create, list)).toBe(true)
+    expect(synopsisP.nextElementSibling?.contains(create)).toBe(true)
+  })
+
+  it('the create form opens in the same spot, above the match list', async () => {
+    handler = signedIn
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Create game' }))
+    const form = await screen.findByRole('form', { name: 'Create game' })
+    expect(screen.getByText(SYNOPSIS.Checkers).nextElementSibling).toBe(form)
+    expect(!!(form.compareDocumentPosition(screen.getByRole('list', { name: 'Sessions' })) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
+  })
+
+  it('phone (360 px) CSS: header wraps, actions stay right, icon >= 40 px, share box shrinks', () => {
+    // @ts-ignore: Node global (vitest runs in Node)
+    const css: string = readFileSync(`${process.cwd()}/src/index.css`, 'utf8')
+    const rule = (sel: string) => css.match(new RegExp(`\\${sel}\\s*\\{([^}]*)\\}`))?.[1] ?? ''
+    expect(rule('.v2-row')).toContain('flex-wrap: wrap')
+    expect(rule('.v2-game-name')).toMatch(/min-width: 0;.*overflow-wrap: anywhere/s)
+    expect(rule('.v2-head-actions')).toMatch(/margin-left: auto/)
+    expect(rule('.v2-head-actions')).toMatch(/flex-wrap: wrap/)
+    expect(rule('.v2-head-actions')).toMatch(/max-width: 100%/)
+    expect(rule('.v2-icon-btn')).toMatch(/min-width: 40px/)
+    expect(rule('.v2-icon-btn')).toMatch(/min-height: 40px/)
+    expect(rule('.v2-share-box')).toMatch(/max-width: 100%/)
   })
 
   it('Give feedback opens the form for this game and sends game feedback', async () => {

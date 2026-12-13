@@ -291,6 +291,16 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-muted { color: rgba(255,255,255,0.55); font-size: 0.9rem; }
 /* How-to-play line (§14): full body width, wraps fully, never clamped (tech L2). */
 .v2-synopsis { flex-basis: 100%; margin: 0; color: rgba(255,255,255,0.55); font-size: 0.9rem; line-height: 1.4; overflow-wrap: anywhere; }
+/* Game page header (owner 2026-12-13): name left, actions right with the Share icon last; on narrow screens the
+   actions wrap to their own line, still right-aligned. Share box shrinks to fit (no overflow at 360 px). */
+.v2-game-name { margin: 0; flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.v2-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.5rem;
+  margin-left: auto; max-width: 100%; min-width: 0; }
+.v2-share { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0.35rem;
+  max-width: 100%; min-width: 0; }
+.v2-share-box { max-width: 100%; min-width: 0; box-sizing: border-box; }
+.v2-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px;
+  padding: 0; }
 .v2-error { color: #f87171; margin: 0; }
 .v2-link { color: rgba(255,255,255,0.75); }
 .v2-small { font-size: 0.75rem; padding: 0.15rem 0.5rem; }

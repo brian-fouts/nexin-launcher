@@ -42,11 +42,17 @@ export default function GamePage() {
       {game.isError && <p className="v2-error">This game isn't running right now.</p>}
       {g && (
         <>
-          <div className="v2-row">
-            <h1 style={{ margin: 0 }}>{g.name}</h1>
-            <ShareButton label="Share" url={gameUrl(window.location.origin, g.slug)} title={`Play ${g.name} on Nexin`} />
-            <button type="button" onClick={() => setGiving((v) => !v)} aria-expanded={giving}>Give feedback</button>
-            {g.mode === 'creatable' && (
+          {/* Header: name left, Share icon far right; Create game directly under name + synopsis (owner 2026-12-13) */}
+          <div className="v2-row v2-game-head">
+            <h1 className="v2-game-name">{g.name}</h1>
+            <span className="v2-head-actions">
+              <button type="button" onClick={() => setGiving((v) => !v)} aria-expanded={giving}>Give feedback</button>
+              <ShareButton icon label="Share" url={gameUrl(window.location.origin, g.slug)} title={`Play ${g.name} on Nexin`} />
+            </span>
+          </div>
+          {how && <p className="v2-synopsis">{how}</p>}
+          {g.mode === 'creatable' && !creating && (
+            <div>
               <button
                 type="button"
                 disabled={!hasIdentity}
@@ -55,12 +61,11 @@ export default function GamePage() {
               >
                 Create game
               </button>
-            )}
-          </div>
-          {how && <p className="v2-synopsis">{how}</p>}
+            </div>
+          )}
+          {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
           {me.isSuccess && !me.data && <AliasPrompt />}
           {giving && <FeedbackForm kind="game" gameName={g.name} namePromptOnPage onClose={() => setGiving(false)} />}
-          {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
           {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
           {g.sessions.length === 0 && (
             <p className="v2-muted">{g.mode === 'singleton' ? 'The world is starting…' : 'No games yet. Create one!'}</p>
@@ -113,23 +118,46 @@ export default function GamePage() {
   )
 }
 
-/** Share/Invite: share sheet, else clipboard ("Link copied" for 2 s), else a box with the link to copy by hand. */
-export function ShareButton({ label, url, title }: { label: string; url: string; title: string }) {
+/** Share/Invite: share sheet, else clipboard ("Link copied" for 2 s), else a box with the link to copy by hand.
+ * `icon`: the classic share glyph (three dots joined by two lines) instead of text; the label stays as aria-label/title
+ * and the feedback goes left of it, so the icon keeps its place at the far right. */
+export function ShareButton({ label, url, title, icon }: { label: string; url: string; title: string; icon?: boolean }) {
   const [result, setResult] = useState<ShareResult | null>(null)
   useEffect(() => {
     if (result !== 'copied') return
     const t = setTimeout(() => setResult(null), 2000)
     return () => clearTimeout(t)
   }, [result])
+  const onClick = () => void shareLink(url, title).then(setResult)
   return (
-    <span style={{ display: 'inline-flex', gap: '0.35rem', alignItems: 'center' }}>
-      <button type="button" onClick={() => void shareLink(url, title).then(setResult)}>{label}</button>
+    <span className="v2-share">
       {result === 'copied' && <span role="status" className="v2-muted">Link copied</span>}
       {result === 'manual' && (
         <input readOnly aria-label={`${label} link`} value={url} size={Math.min(url.length, 40)} autoFocus
-          onFocus={(e) => e.currentTarget.select()} />
+          className="v2-share-box" onFocus={(e) => e.currentTarget.select()} />
+      )}
+      {icon ? (
+        <button type="button" className="v2-icon-btn" aria-label={label} title={label} onClick={onClick}>
+          <ShareIcon />
+        </button>
+      ) : (
+        <button type="button" onClick={onClick}>{label}</button>
       )}
     </span>
+  )
+}
+
+/** Classic share glyph: three dots joined by two lines. Inline, currentColor, no dependency. */
+export function ShareIcon() {
+  return (
+    <svg data-testid="share-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" />
+      <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" />
+      <circle cx="18" cy="5" r="3" fill="currentColor" />
+      <circle cx="6" cy="12" r="3" fill="currentColor" />
+      <circle cx="18" cy="19" r="3" fill="currentColor" />
+    </svg>
   )
 }
 

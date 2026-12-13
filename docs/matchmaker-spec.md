@@ -310,6 +310,16 @@ on each match row in the launcher that gives a link which lands a friend on that
 
 All frontend steps: no new npm/pip dependencies, <= 2 KB gzip growth per frontend (P3).
 
+**Owner layout change (2026-12-13, verbatim):** "the share button should be the classic 2 lines with dots on them or
+whatever and should be on the far right. the create game should be at the top of the games list but under the name of
+the game". *Done 2026-12-13:* `GamePage.tsx` header row = name left, then Give feedback, then Share as an icon-only
+button (inline SVG: three dots joined by two lines, `currentColor`, aria-label/title "Share", 40x40 px tap target)
+at the far right; "Link copied" / the link box appear left of the icon. Create game (and its form) moved out of the
+header to directly under the name + how-to-play line, above the match list. Behaviour unchanged (desktop copies,
+touch share sheet, copy-box fallback). At 360 px the actions wrap to their own right-aligned line, no horizontal
+overflow (checked in headless Chrome, link box open). Tests: `GamePage.test.tsx` (icon + aria-label, order
+header -> synopsis -> Create -> list, phone CSS).
+
 **Done means (verifier, live site, two browsers):**
 - `matchmaker.loki-console.com/games/<id>`: Share copies that URL (desktop); opening it in a fresh browser shows the match list.
 - Browser A creates an arcade match; the match row's Invite in the launcher copies `matchmaker.loki-console.com/join/<session_id>`.
