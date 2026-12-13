@@ -410,6 +410,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   };
 
   return {
+    notice: hud.notice, // every toast and arcade notice goes to the HUD message line, never over the field
     state(g, events, s, now) {
       const t0 = pnow();
       if (s) { stat = s; setGait(s); buildPanel(); } // the march table for the stride rule (castle.py static)
@@ -731,7 +732,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         boardFor = g;
         board = [...g.board].sort((a: any, b: any) => a.tm - b.tm).map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id }));
       }
-      hud.scoreboard(board);
+      hud.board(board);
       perfAdd("ui", t0);
       perfAdd("total", tFrame);
       perfFrame({ spritesLive: towers?.live ?? 0, spriteMB: Math.round(((towers?.megabytes ?? 0) + layerMB) * 10) / 10, layerMB: Math.round(layerMB * 10) / 10, spritesInUse: towers?.inUseCount ?? 0, spriteBaseMB: towers?.baseMegabytes ?? 0, spriteStep: towers?.step ?? 0, bakes: towers?.bakes.total ?? 0, rebakes: towers?.bakes.rebakes ?? 0, levelsInUse: towers?.levels.size ?? 0, bakes10s: towers?.bakes.recent(performance.now()) ?? 0 });

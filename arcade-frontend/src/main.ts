@@ -21,8 +21,8 @@ import escape from "./games/escape";
 import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import { icePreload } from "./games/iceLoading";
-import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
-import { NetMeter, PING_EVERY, lagBanner as showLag, recoveryNotice } from "./netMeter";
+import { NetMeter, PING_EVERY, lagNotice, recoveryNotice } from "./netMeter";
+import { NoticeBuffer } from "./noticeBuffer";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -107,9 +107,8 @@ function playPage(gi: GameInfo) {
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
   const overlay = el("div", { class: "overlay" });
-  const toasts = el("div", { class: "toasts" });
-  const lagBanner = el("div", { class: "lag hidden" });
-  const stage = el("div", { class: "stage" }, canvas, hud, toasts, lagBanner, overlay);
+  // no toast stack or lag banner over the play view (owner 2026-12-13): every notice goes to the game's HUD message line
+  const stage = el("div", { class: "stage" }, canvas, hud, overlay);
   app.append(bar, stage);
   const g2 = canvas.getContext("2d")!;
 
@@ -121,17 +120,10 @@ function playPage(gi: GameInfo) {
   let phase = "connecting";
   let fatal = false;
 
-  // a toast stays up for TOAST_MS of frames the player sees (toastClock.ts): not while the game is loading (a new
-  // level's board) or one long frame blocks the page
-  const toastClock = new ToastClock<HTMLElement>();
-  const toast = (text: string, c?: string) => {
-    const t = el("div", { class: "toast" }, text);
-    if (c) t.style.color = c;
-    paintToast(t, toastLook(TOAST_MS)); // invisible until its first frame
-    toasts.append(t);
-    toastClock.add(t);
-    while (toasts.children.length > 4) { const old = toasts.firstChild as HTMLElement; toastClock.remove(old); old.remove(); }
-  };
+  // every notice (the game's toasts, server errors, lag) goes to the game's HUD message line (Hud.notice), which holds
+  // still while the game loads; one sent before the game is up waits (at most a few) and goes there once it is
+  const notices = new NoticeBuffer();
+  const toast = (text: string, c?: string) => notices.post(client, text, c ? { color: c } : undefined);
 
   const ws = new WebSocket(wsUrl(location, launch));
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
@@ -154,7 +146,7 @@ function playPage(gi: GameInfo) {
       status.textContent = me.role === "watcher" ? `watching as ${me.name}` : `playing as ${me.name}`;
     } else if (m.type === "error") {
       if (m.fatal) { fatal = true; showMessage("Can't join", m.message); }
-      else if (!client?.notice?.(m.message, { color: "#ff8080" })) toast(m.message, "#ff8080"); // no-popup games: HUD line
+      else toast(m.message, "warn"); // the HUD message line, never a popup over the play view
     } else if (m.type === "redirect") {
       location.href = m.url;
     } else if (m.type === "pong") {
@@ -179,7 +171,7 @@ function playPage(gi: GameInfo) {
       client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
         role: me.role, toast });
       if (prevPhase === "starting") play("gong", { vol: 0.5 });
-      toasts.style.top = client.toastTop != null ? `${client.toastTop}px` : "";
+      notices.flush(client);
       netBadge.style.display = client.ping ? "none" : ""; // the game's HUD shows the ping (Hud opts.ping)
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
@@ -227,23 +219,20 @@ function playPage(gi: GameInfo) {
 
   function paintNet(now: number) {
     const look = meter.look(now, phase === "playing" && ws.readyState === WebSocket.OPEN);
-    const key = `${look.level}|${look.badge}|${look.banner}|${!!client?.notice}`;
+    const key = `${look.level}|${look.badge}|${look.banner}|${!!client}`;
     if (key !== shownNet) {
       shownNet = key;
       netBadge.textContent = look.badge;
       netBadge.className = `net ${look.level}`;
-      showLag(look.banner, client, lagBanner, () => stage.append(lagBanner)); // Skimmer: its HUD message line
+      lagNotice(look.banner, client); // the HUD message line (one keyed line), never a banner over the play view
     }
     client?.ping?.(look.level, look.badge, now); // writes only on change, at most 2x/s (hud.ts)
-    const gap = meter.takeRecovery();
-    recoveryNotice(gap, client, toast); // no popups in Skimmer: its HUD message line
+    recoveryNotice(meter.takeRecovery(), client);
   }
 
   function frame(now: number) {
     if (client) client.frame(now);
     paintNet(now);
-    for (const t of toastClock.tick(performance.now(), !!client?.busy?.())) t.remove();
-    for (const [t, look] of toastClock.looks()) paintToast(t, look); // the fade follows the clock, not wall time
     if (!client) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       canvas.width = w; canvas.height = h;

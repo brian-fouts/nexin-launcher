@@ -81,33 +81,21 @@ export class NetMeter {
   }
 }
 
-/** A game client that may take arcade notices in its own HUD message line (types.ts GameClient.notice). */
+/** A game client that takes arcade notices in its HUD message line (types.ts GameClient.notice). */
 type NoticeTaker = { notice?(text: string, opts?: { color?: string; key?: string }): boolean };
-/** The lag and recovery notices share one keyed line: the counting-up banner never floods a message line. */
+/** The lag and recovery notices share one keyed line: the counting-up text never floods the message line. */
 export const LAG_KEY = "lag";
-const LAG_COLOR = "#ffd43b";
+/** Lag is a warning: the HUD's rust (docs/art/arcade-hud.md "HUD message slots"). */
+const LAG_KIND = "warn";
 
-/** After a stall: tells the player everyone jumped. A game with no popups (Skimmer Skirmish) takes it in its own HUD
- *  message line (`notice` returns true); every other game gets the arcade toast. */
-export function recoveryNotice(gap: number | null, client: NoticeTaker | null | undefined,
-  toast: (text: string, color: string) => void) {
+/** After a stall: tells the player everyone jumped, on the HUD message line (the lag line's key: it replaces it). */
+export function recoveryNotice(gap: number | null, client: NoticeTaker | null | undefined) {
   if (gap === null) return;
-  const text = `Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`;
-  if (!client?.notice?.(text, { color: LAG_COLOR, key: LAG_KEY })) toast(text, LAG_COLOR);
+  client?.notice?.(`Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`, { color: LAG_KIND, key: LAG_KEY });
 }
 
-/** The lag banner ("Lag: no updates from the server for N s"). A game with no popups (Skimmer Skirmish, Bounty Hunters: `notice`)
- *  gets the text in its HUD message line and the banner element is taken off the stage; every other game shows the
- *  banner (put back on the stage by `attach` if a no-popup game took it off). */
-export function lagBanner(banner: string | null | undefined, client: NoticeTaker | null | undefined,
-  el: { textContent: string | null; parentNode: unknown; remove(): void; classList: { toggle(c: string, on?: boolean): unknown } },
-  attach: () => void) {
-  if (client?.notice) {
-    if (el.parentNode) el.remove();
-    client.notice(banner ?? "", { color: LAG_COLOR, key: LAG_KEY }); // empty: the lag line goes (keyed message lines)
-    return;
-  }
-  if (!el.parentNode) attach();
-  el.textContent = banner ?? "";
-  el.classList.toggle("hidden", !banner);
+/** The lag line ("Lag: no updates from the server for N s") on the HUD message line, one keyed line counting up;
+ *  null/empty takes it off (owner 2026-12-13: no banner over the play area). */
+export function lagNotice(banner: string | null | undefined, client: NoticeTaker | null | undefined) {
+  client?.notice?.(banner ?? "", { color: LAG_KIND, key: LAG_KEY });
 }

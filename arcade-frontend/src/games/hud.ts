@@ -3,13 +3,18 @@
 // left, every option as a tile), a Stop button + S hotkey where units take move orders, a Follow/Manual camera toggle +
 // C hotkey where the world is bigger than one screen, and a one-time tip the first time you can afford something.
 // The play area (the canvas) sits between the two bars. All of the HUD's look lives in hud.css.
+// Owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud". Every message has a fixed slot
+// in the bars (docs/tech/hud-messages.md): the top bar's message line (message/notice: every arcade notice, kill feed,
+// lag), the goal plaque (goal), the bottom panel's status box (select), hint row (tips) and free cells (board). The bars
+// never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import {
-  AffordTip, MessageLog, PingGate, TipSlot, messagesKey, cameraKeyOf, cameraLabel, fmtAmount, nextCameraMode, resourceSlots, scoreboardHtml, selectionHtml, stopKeyOf,
+  AffordTip, MessageQueue, PingGate, TipSlot, boardKey, boardRows, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
-import type { GameCtx } from "./types";
+import type { GameCtx, NoticeOpts } from "./types";
 
 /** The top bar's height in px (hud.css's --hud-top-h must match). */
 export const TOP_H = 40;
@@ -23,8 +28,6 @@ export interface HudOptions {
   onStop?: () => void; // games with move orders: the Stop hotkey (stopKey) and the Stop tile
   stopKey?: string; // Stop's hotkey (default STOP_KEY, S); a game whose S walks picks another (Chonk: X)
   cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish uses V
-  /** Opt-in: a fixed-size message line in the top bar (kill feed, lag notices: never over the arena). */
-  messages?: boolean;
   /** Opt-in: camera jump buttons right of the camera toggle, all on one carved plate (Castle Squabble H / M / E). The
    *  game handles the hotkeys; a button's click calls onClick. */
   jumps?: JumpButton[];
@@ -46,11 +49,12 @@ export class Hud {
   private pressed: string | null = null;
   /** DOM writes of the jump buttons' pressed state (tests: only on change). */
   jumpWrites = 0;
-  private tipEl = document.createElement("div");
-  private sb: HTMLDivElement | null = null;
-  private sbRows: ScoreRow[] = [];
-  private sbKey = "";
-  private sbOpen = true;
+  private tipEl: HTMLDivElement;
+  private boardKey = "";
+  private boardRows: readonly ScoreRow[] | null = null;
+  private boardFitShown: object | null = null;
+  private goalEl = document.createElement("div");
+  private goalKey = "";
   private tip: AffordTip;
   private resKey = "";
   private pulseKey = "";
@@ -59,25 +63,33 @@ export class Hud {
   private bottom = -1;
   private tipTimer = 0;
   private slot = new TipSlot();
-  private lift = -1;
-  private msgEl: HTMLDivElement | null = null;
-  private msgs = new MessageLog();
-  private msgKey = "";
+  private msgEl = document.createElement("div");
+  private msgLines: [HTMLDivElement, HTMLDivElement];
+  private msgShown: [string, string] = ["", ""]; // what each line holds (kind + text), so a count change stays put
+  private msgFront = 0;
+  private msgs = new MessageQueue();
+  private msgVersion = -1;
+  private held = false;
   private pingEl: HTMLDivElement | null = null;
   private pingGate = new PingGate();
-  /** DOM writes of the message line and the ping (tests: only on change). */
-  writes = { msg: 0, ping: 0 };
+  private fpsEl: HTMLElement | null = null;
+  private fpsCss = "";
+  /** DOM writes per slot (tests: only on change; 100 steady frames = 0). */
+  writes = { msg: 0, ping: 0, goal: 0, board: 0, status: 0, hint: 0 };
   cameraMode: CameraMode;
 
   constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
     this.top.className = "hud-top";
     this.res.className = "hud-res";
-    this.top.append(this.res);
-    if (opts.messages) {
-      this.msgEl = document.createElement("div");
-      this.msgEl.className = "hud-msg";
-      this.top.append(this.msgEl);
-    }
+    this.goalEl.className = "hud-goal";
+    this.goalEl.hidden = true; // until a game sets a goal
+    this.top.append(this.goalEl, this.res);
+    // the message line: two stacked lines that cross-fade by one class swap each (D4: no per-frame style writes)
+    this.msgEl.className = "hud-msg";
+    const line = () => { const d = document.createElement("div"); d.className = "hud-msg-line"; return d; };
+    this.msgLines = [line(), line()];
+    this.msgEl.append(...this.msgLines);
+    this.top.append(this.msgEl);
     if (opts.ping) {
       this.pingEl = document.createElement("div");
       this.pingEl.className = "hud-ping unknown";
@@ -85,6 +97,7 @@ export class Hud {
       this.pingEl.textContent = "ping …";
       this.top.append(this.pingEl);
     }
+    this.adoptFps(); // right of the ping
     if (opts.camera) {
       const b = document.createElement("button");
       b.className = "hud-cam";
@@ -109,11 +122,12 @@ export class Hud {
     }
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
-    this.tipEl.className = "hud-tip";
-    this.tipEl.onclick = () => { clearTimeout(this.tipTimer); this.tipEl.classList.remove("show"); this.slot.expire(); }
-    c.hud.append(this.top, this.tipEl);
+    c.hud.append(this.top);
     this.bar = new CommandBar(c.canvas, c.hud);
     this.bar.el.classList.add("hud-bottom");
+    // the tip lives in the bottom panel's hint row (never over the world); click still dismisses it
+    this.tipEl = this.bar.hint;
+    this.tipEl.onclick = () => { if (!this.tipShowing) return; clearTimeout(this.tipTimer); this.clearTip(); this.slot.expire(); };
     if (opts.onStop) this.setTiles([]);
     let store: Storage | null = null;
     try { store = window.localStorage; } catch { /* no storage: once per page */ }
@@ -141,46 +155,99 @@ export class Hud {
   /** The bottom panel's height in px (popovers sit just above it). */
   get bottomH() { return Math.max(0, this.bottom); }
 
-  /** Lays the play area out between the top bar and the bottom panel (call every frame; cheap). */
+  /** Lays the play area out between the top bar and the bottom panel and ages the message line (call every frame;
+   *  cheap: no layout reads, no DOM writes unless something changed). */
   fit() {
-    if (this.msgEl) this.paintMessages(performance.now()); // old lines run out
+    this.msgs.tick(performance.now(), this.held);
+    this.paintMessages();
     const h = this.bar.fit();
     if (h === this.bottom) return;
     this.bottom = h;
-    this.c.hud.style.setProperty("--hud-panel-h", `${h}px`); // the afford tip sits just above the panel, whatever its rows
     this.c.canvas.style.top = `${TOP_H}px`;
     this.c.canvas.style.height = `calc(100% - ${TOP_H + h}px)`;
   }
 
-  /** Posts a line to the top bar's message line (opts.messages). A `key` replaces the earlier line with that key. */
+  /** Holds the message line while the game shows a loading screen (a message must not run out unseen). */
+  hold(on: boolean) { this.held = on; }
+
+  /** Posts a line to the top bar's message line. `color` is a kind ("warn", "good", "normal") or a legacy hex colour
+   *  (mapped to a kind: the line shows HUD palette colours only). A `key` replaces the earlier line with that key. */
   message(text: string, color?: string, key?: string) {
-    if (!this.msgEl) return;
-    const now = performance.now();
-    this.msgs.post(text, now, color, key);
-    this.paintMessages(now);
+    this.msgs.post(text, msgKind(color), key);
+    this.paintMessages();
   }
 
   /** Takes the line with `key` off the message line. */
   clearMessage(key: string) {
-    if (!this.msgEl) return;
     this.msgs.clear(key);
-    this.paintMessages(performance.now());
+    this.paintMessages();
   }
 
-  private paintMessages(now: number) {
-    const list = this.msgs.visible(now);
-    const key = messagesKey(list);
-    if (key === this.msgKey || !this.msgEl) return;
-    this.msgKey = key;
+  /** The arcade's notices (main.ts: server errors, lag, game toasts) for GameClient.notice: always taken here. Empty
+   *  text with a key clears that line. */
+  notice = (text: string, o?: NoticeOpts): boolean => {
+    if (text) this.message(text, o?.color, o?.key);
+    else if (o?.key) this.clearMessage(o.key);
+    return true;
+  };
+
+  /** The messages waiting behind the visible one (tests). */
+  get messagesWaiting() { return this.msgs.pending.length; }
+
+  private paintMessages() {
+    if (this.msgs.version === this.msgVersion) return;
+    this.msgVersion = this.msgs.version;
     this.writes.msg++;
-    this.msgEl.replaceChildren(...list.map((m) => {
-      const d = document.createElement("div");
-      d.className = "hud-msg-line";
-      d.textContent = m.text;
-      d.title = m.text;
-      if (m.color) d.style.color = m.color;
-      return d;
-    }));
+    const m = this.msgs.current;
+    const front = this.msgFront, a = this.msgLines[front], b = this.msgLines[1 - front];
+    if (!m) { a.classList.remove("on"); this.msgShown[front] = ""; return; } // fades out
+    const id = `${m.kind}\u0001${m.text}`;
+    const same = this.msgShown[front] === id;
+    const to = same ? a : b; // a count going up stays put; a new line cross-fades in
+    this.msgShown[same ? front : 1 - front] = id;
+    to.className = `hud-msg-line ${m.kind}${same ? " on" : ""}`;
+    to.title = m.count > 1 ? `${m.text} (x${m.count})` : m.text;
+    const t = document.createElement("span");
+    t.className = "hud-msg-text";
+    t.textContent = m.text;
+    if (m.count > 1) {
+      const n = document.createElement("span");
+      n.className = "hud-msg-n";
+      n.textContent = `x${m.count}`;
+      to.replaceChildren(t, n);
+    } else to.replaceChildren(t);
+    if (!same) {
+      a.classList.remove("on");
+      this.msgShown[front] = "";
+      to.classList.add("on");
+      this.msgFront = 1 - front;
+    }
+  }
+
+  /** The goal plaque left of the resources ("First to 15", "12:30", "Castle 840"): `value` in bone after a dim
+   *  `label`. Fixed width, long text ellipsized (H2); written only on change. Empty value: the plaque goes. */
+  goal(value: string, label = "") {
+    const key = `${label}\u0001${value}`;
+    if (key === this.goalKey) return;
+    this.goalKey = key;
+    this.writes.goal++;
+    const l = document.createElement("span"); l.className = "hud-goal-l"; l.textContent = label;
+    const v = document.createElement("b"); v.textContent = value;
+    this.goalEl.replaceChildren(...(label ? [l, v] : [v]));
+    this.goalEl.title = label ? `${label} ${value}` : value;
+    this.goalEl.hidden = !value;
+  }
+
+  /** The FPS badge (fpsMeter.ts, mounted by main.ts on the page) moves into the top bar's right end, next to the ping:
+   *  never over the bottom panel or the world. */
+  private adoptFps() {
+    const el = typeof document.querySelector === "function" ? document.querySelector<HTMLElement>("[data-fps]") : null;
+    if (!el) return;
+    this.fpsEl = el;
+    this.fpsCss = el.style.cssText;
+    el.style.cssText = "";
+    el.classList.add("hud-fps");
+    this.top.append(el);
   }
 
   /** The top bar's ping badge (opts.ping): `level` is netMeter's (good/ok/bad/stalled/lost/unknown); written only on
@@ -224,32 +291,38 @@ export class Hud {
     el.classList.add("hud-res-pulse");
   }
 
-  /** The compact scoreboard (top right, under the resource bar): player name -> colour, a score when given. The ▲/▼
-   *  triangle collapses it (remembered per browser). */
-  scoreboard(rows: ScoreRow[]) {
-    if (!this.sb) {
-      this.sb = document.createElement("div");
-      this.sb.className = "hud-sb";
-      try { this.sbOpen = window.localStorage.getItem("hud-scoreboard") !== "closed"; } catch { /* no storage */ }
-      this.sb.onclick = (e) => {
-        if (!(e.target as HTMLElement).closest(".hud-sb-toggle")) return;
-        this.sbOpen = !this.sbOpen;
-        try { window.localStorage.setItem("hud-scoreboard", this.sbOpen ? "open" : "closed"); } catch { /* no storage */ }
-        this.paintScoreboard();
-      };
-      this.c.hud.append(this.sb);
+  /** The board in the bottom panel's free cells (scoreboard, team lists, race standings): one recessed slab per row,
+   *  player colour as a small swatch, your row brass-edged, eliminated rows rust. Rows that don't fit collapse into
+   *  "+N more", your own row always shows (H3); never grows the panel, never an overlay. Written only on change. */
+  board(rows: readonly ScoreRow[]) {
+    const fit = this.bar.boardFit;
+    if (rows === this.boardRows && fit === this.boardFitShown) return; // the same list again (per frame): no key built
+    this.boardRows = rows;
+    this.boardFitShown = fit;
+    const key = boardKey(rows, fit.capacity, fit.cols);
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.writes.board++;
+    const { rows: shown, more } = boardRows(rows, fit.capacity);
+    const els: HTMLElement[] = shown.map((r) => {
+      const d = document.createElement("div");
+      d.className = `hud-board-row${r.me ? " me" : ""}${r.out ? " out" : ""}`;
+      const sw = document.createElement("i");
+      const c = safeColor(r.color);
+      if (c) sw.style.background = c; // S2: hex only, else the default swatch
+      const n = document.createElement("span"); n.textContent = r.name;
+      d.append(sw, n);
+      if (r.score !== undefined) { const b = document.createElement("b"); b.textContent = String(r.score); d.append(b); }
+      d.title = r.score !== undefined ? `${r.name}: ${r.score}` : r.name;
+      return d;
+    });
+    if (more > 0) {
+      const m = document.createElement("div");
+      m.className = "hud-board-row more";
+      m.textContent = `+${more} more`;
+      els.push(m);
     }
-    this.sbRows = rows;
-    this.paintScoreboard();
-  }
-
-  private paintScoreboard() {
-    if (!this.sb) return;
-    const html = scoreboardHtml(this.sbRows, this.sbOpen);
-    if (html === this.sbKey) return;
-    this.sbKey = html;
-    this.sb.innerHTML = html;
-    this.sb.classList.toggle("closed", !this.sbOpen);
+    this.bar.board.replaceChildren(...els);
   }
 
   /** The bottom panel's selection details (or yours, where you are the one unit). */
@@ -257,6 +330,7 @@ export class Hud {
     const html = selectionHtml(s);
     if (html === this.selKey) return;
     this.selKey = html;
+    this.writes.status++;
     this.bar.setStatus(html);
   }
 
@@ -300,22 +374,25 @@ export class Hud {
   hideTip(id?: string) {
     if (!this.slot.hide(id)) return;
     clearTimeout(this.tipTimer);
+    this.clearTip();
+  }
+
+  private clearTip() {
+    if (!this.tipShowing && !this.tipEl.textContent) return;
+    this.writes.hint++;
     this.tipEl.classList.remove("show");
+    this.tipEl.textContent = "";
+    this.tipEl.title = "";
   }
 
   private putTip(text: string, id: string, onFull?: () => void, onCut?: () => void) {
     this.slot.show(id, onFull, onCut);
-    this.tipEl.textContent = `💡 ${text}`;
+    this.writes.hint++;
+    this.tipEl.textContent = text;
+    this.tipEl.title = text; // the row ellipsizes; the full tip on hover
     this.tipEl.classList.add("show");
     clearTimeout(this.tipTimer);
-    this.tipTimer = window.setTimeout(() => { this.tipEl.classList.remove("show"); this.slot.expire(); }, TIP_MS);
-  }
-
-  /** Lifts the tip `px` higher (above a popover that is open over the bottom panel); written only on change. */
-  tipLift(px: number) {
-    if (px === this.lift) return;
-    this.lift = px;
-    this.c.hud.style.setProperty("--hud-tip-lift", `${px}px`);
+    this.tipTimer = window.setTimeout(() => { this.clearTip(); this.slot.expire(); }, TIP_MS);
   }
 
   /** Shows a game's own one-time tip under `id`; onFull when it stayed its full time (or was clicked away), onCut when
@@ -336,8 +413,12 @@ export class Hud {
   destroy() {
     window.removeEventListener("keydown", this.kd);
     clearTimeout(this.tipTimer);
-    this.top.remove(); this.tipEl.remove(); this.sb?.remove();
-    this.c.hud.style.removeProperty("--hud-panel-h"); this.c.hud.style.removeProperty("--hud-tip-lift");
+    if (this.fpsEl) { // the FPS badge goes back to its page corner
+      this.fpsEl.classList.remove("hud-fps");
+      this.fpsEl.style.cssText = this.fpsCss;
+      document.body.append(this.fpsEl);
+    }
+    this.top.remove();
     this.bar.destroy();
     this.c.canvas.style.top = "";
     this.c.canvas.style.height = "";

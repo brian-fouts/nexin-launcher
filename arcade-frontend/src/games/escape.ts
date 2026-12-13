@@ -245,9 +245,10 @@ export default function escape(c: GameCtx): GameClient {
     return cv;
   }
 
-  let loading = false; // the loading screen is up (main.ts holds the toasts)
+  let loading = false; // the loading screen is up (the HUD message line holds still)
   return {
     busy: () => loading,
+    notice: hud.notice, // every toast and arcade notice goes to the HUD message line, never over the board
     state(g, events, stat, now) {
       // the map comes once per level (static); every state carries the level's version
       if (stat?.map) maps.set(stat.v, stat.map);
@@ -316,6 +317,7 @@ export default function escape(c: GameCtx): GameClient {
       const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
       const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
       if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
+      hud.hold(loading);
       hud.fit();
       hud.cameraAvailable(worldBiggerThanScreen(W, H, s, w, vh));
       if (hud.cameraMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import css from "./hud.css?raw";
 import {
   AffordTip, CAMERA_KEY, cameraKeyOf, cameraLabel, fmtAmount, MAX_RESOURCES, nextCameraMode, resourceSlots, selectionHtml, STOP_KEY,
-  worldBiggerThanScreen, type Storage, scoreboardHtml,
+  worldBiggerThanScreen, type Storage,
 } from "./hudLogic";
 
 const memStore = (): Storage & { data: Record<string, string> } => {
@@ -80,33 +80,16 @@ describe("the one-time 'you can afford something' tip", () => {
   });
 });
 
-describe("the afford tip never covers the tiles it points to", () => {
-  it("sits above the measured bottom panel (and an open shop), not at a fixed height", () => {
-    const rule = css.match(/\.hud-tip \{[^}]*\}/)![0];
-    expect(rule).toMatch(/bottom: calc\(var\(--hud-panel-h[^)]*\) \+ var\(--hud-tip-lift[^)]*\) \+ \d+px\)/);
-    expect(rule).not.toMatch(/bottom: \d+px/);
+describe("the afford tip sits in the bottom panel's hint row, never over the world (owner 2026-12-13)", () => {
+  it("no floating .hud-tip plaque; the hint row is a fixed, ellipsized box", () => {
+    expect(css).not.toMatch(/\.hud-tip\b/);
+    const rule = css.match(/\.hud-hint \{[^}]*\}/)![0];
+    expect(rule).toMatch(/height: \d+px/);
+    expect(rule).toContain("overflow: hidden");
+    expect(rule).toContain("text-overflow: ellipsis");
+    expect(rule).toContain("white-space: nowrap");
+    expect(rule).toContain("contain: layout size");
+    expect(rule).not.toMatch(/position: absolute/);
   });
 });
 
-describe("scoreboard (owner 2026-12-09: compact, name -> colour, collapsible by a triangle)", () => {
-  const rows = [{ name: "Ann", color: "#d62828", me: true }, { name: "Bot <2>", color: "#2f6fdf" }];
-  it("maps each player's name to a colour swatch, you in bold", () => {
-    const h = scoreboardHtml(rows, true);
-    expect(h).toContain('<i style="background:#d62828"></i><span>Ann</span>');
-    expect(h).toContain('class="hud-sb-row me"');
-    expect(h).toContain("Bot &lt;2&gt;");
-    expect(h).not.toContain("<b>"); // no score yet
-  });
-  it("shows a score only when one is given", () => {
-    expect(scoreboardHtml([{ name: "Ann", color: "#000", score: 7 }], true)).toContain("<b>7</b>");
-  });
-  it("collapses to just the triangle: ▲ open, ▼ closed", () => {
-    expect(scoreboardHtml(rows, true)).toContain("▲");
-    const closed = scoreboardHtml(rows, false);
-    expect(closed).toContain("▼");
-    expect(closed).not.toContain("Ann");
-  });
-  it("is styled as a small top-right overlay", () => {
-    expect(css).toMatch(/\.hud-sb \{[^}]*right: 8px/);
-  });
-});

@@ -126,51 +126,135 @@ export class AffordTip {
   }
 }
 
-// ------------------------------------------------------------------------------------------------ scoreboard
-/** A scoreboard row (owner 2026-12-09: "a compact scoreboard on the upper left or upper right ... map player name to
- *  color. eventually we might want to add a score"): `score` shows only when given. */
-export interface ScoreRow { name: string; color: string; score?: string | number; me?: boolean }
+// ------------------------------------------------------------------------------------------------ colours (S2)
+/** The HUD palette names a message or board row may use instead of a hex colour. */
+export type MsgKind = "normal" | "warn" | "good";
+const HEX = /^#[0-9a-fA-F]{3,8}$/;
 
-/** The scoreboard's HTML: a header with the collapse triangle (▲ open, ▼ closed), then one row per player. */
-export function scoreboardHtml(rows: ScoreRow[], open: boolean): string {
-  const head = `<button class="hud-sb-toggle" title="${open ? "Hide" : "Show"} players">${open ? "\u25B2" : "\u25BC"}</button>`;
-  if (!open) return head;
-  const body = rows.map((r) => `<div class="hud-sb-row${r.me ? " me" : ""}"><i style="background:${esc(r.color)}"></i>` +
-    `<span>${esc(r.name)}</span>${r.score !== undefined ? `<b>${esc(String(r.score))}</b>` : ""}</div>`).join("");
-  return head + body;
+/** A colour that is safe to put into `style` (CTO S2: `esc()` doesn't stop CSS injection): a plain hex colour, else
+ *  null (the caller's default). */
+export const safeColor = (c: unknown): string | null => (typeof c === "string" && HEX.test(c) ? c : null);
+
+/** A message's kind (docs/art/arcade-hud.md "HUD message slots"): palette names pass through; the legacy toast hex
+ *  colours map by hue (reds -> warn, yellows/greens -> good news, the rest normal) so no off-palette colour reaches the
+ *  line; anything else (bad input included) is normal. */
+export function msgKind(c?: string | null): MsgKind {
+  if (c === "warn" || c === "good" || c === "normal") return c;
+  const hex = safeColor(c);
+  if (!hex) return "normal";
+  let h = hex.slice(1);
+  if (h.length === 3 || h.length === 4) h = h.slice(0, 3).split("").map((x) => x + x).join("");
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  if (max === 0 || d / max < 0.25) return "normal"; // greys, bone, white
+  const hue = max === r ? (60 * ((g - b) / d) + 360) % 360 : max === g ? 60 * ((b - r) / d) + 120 : 60 * ((r - g) / d) + 240;
+  if (hue < 25 || hue >= 330) return "warn";
+  if (hue < 170) return "good";
+  return "normal";
 }
+
+// ------------------------------------------------------------------------------------------------ board (H3)
+/** A board row (owner 2026-12-09: "map player name to color. eventually we might want to add a score"): `score` shows
+ *  only when given; `out` = eliminated. Shown in the bottom panel's free cells (hud.ts board), never over the world. */
+export interface ScoreRow { name: string; color: string; score?: string | number; me?: boolean; out?: boolean }
+
+/** A board row's size in px (hud.css .hud-board: --hud-board-w / --hud-board-row must match). */
+export const BOARD_W = 168, BOARD_ROW = 22, BOARD_GAP = 4;
+
+/** Board columns and rows in the free part of the bottom panel at this window width: the tiles' grid takes its
+ *  columns first (commandBarLogic.barLayout), the board gets what is left. Pure arithmetic: no layout reads (D1). */
+export function boardLayout(free: number, innerH: number): { cols: number; rows: number; capacity: number } {
+  const cols = Math.max(0, Math.floor((free + BOARD_GAP) / (BOARD_W + BOARD_GAP)));
+  const rows = Math.max(0, Math.floor((innerH + BOARD_GAP) / (BOARD_ROW + BOARD_GAP)));
+  return { cols, rows, capacity: cols * rows };
+}
+
+/** The rows that fit `capacity` cells (CTO H3, the "can't fit" case): rows beyond the free cells collapse into a last
+ *  "+N more" row; your own row always shows (it takes the place of the last one that would). rows + the "+N more" row
+ *  (shown when more > 0) never exceed capacity. */
+export function boardRows(rows: readonly ScoreRow[], capacity: number): { rows: ScoreRow[]; more: number } {
+  if (capacity <= 0) return { rows: [], more: rows.length };
+  if (rows.length <= capacity) return { rows: rows.slice(), more: 0 };
+  const keep = capacity - 1; // one cell for "+N more"
+  const shown = rows.slice(0, keep);
+  const mine = rows.findIndex((r) => r.me);
+  if (mine >= keep && keep > 0) shown[keep - 1] = rows[mine];
+  else if (mine >= 0 && keep === 0) return { rows: [rows[mine]], more: 0 }; // one cell: yours, no room to say more
+  return { rows: shown, more: rows.length - shown.length };
+}
+
+/** The board's change key: the DOM is written only when this changes (D2). */
+export const boardKey = (rows: readonly ScoreRow[], capacity: number, cols: number) =>
+  `${capacity}|${cols}|` + rows.map((r) => `${r.name}\u0001${r.color}\u0001${r.score ?? ""}\u0001${r.me ? 1 : 0}${r.out ? 1 : 0}`).join("\u0002");
 
 // ------------------------------------------------------------------------------- message line + ping (top bar)
-/** How many messages the top bar's message line shows (its box is fixed at this many lines; hud.css .hud-msg). */
-export const MSG_LINES = 2;
-/** How long a message stays on the line (ms). */
-export const MSG_TTL = 8000;
+/** How long a message stays on the line (ms of frames the player saw). */
+export const MSG_MS = 4000;
+/** How long the current message stays when others wait behind it (ms): the queue drains faster but each line reads. */
+export const MSG_BUSY_MS = 1800;
+/** Most messages waiting behind the visible one (D5); the oldest waiting one is dropped first. */
+export const MSG_MAX_PENDING = 8;
+/** The most one frame ages the line: a frame that blocked the page for seconds counts as this (Polar Pickup step 11:
+ *  the level-clear message must survive a long board build). */
+export const MSG_STEP_MS = 100;
 
-export interface HudMessage { text: string; color?: string; key?: string; until: number }
+export interface HudMessage { text: string; kind: MsgKind; key?: string; count: number; shown: number }
 
-/** The top bar's message line (feedback 30c1ef55: "none of the chat messages should go over the game"): kill feed and
- *  lag notices sit in a fixed-size box off the arena. Keeps the newest MSG_LINES; a message with a `key` replaces the
- *  one with the same key (the lag line counting up is one line, not a flood). */
-export class MessageLog {
-  private list: HudMessage[] = [];
-  constructor(private readonly lines = MSG_LINES, private readonly ttl = MSG_TTL) {}
-  post(text: string, now: number, color?: string, key?: string) {
-    if (!text) return;
-    if (key) this.list = this.list.filter((m) => m.key !== key);
-    this.list.push({ text, color, key, until: now + this.ttl });
-    while (this.list.length > this.lines) this.list.shift();
+/** The top bar's message line (owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud";
+ *  CTO D5): one visible line, ~MSG_MS each, at most MSG_MAX_PENDING waiting; a message with a `key` replaces the one
+ *  with that key in place (the lag line counting up is one line); identical text still on the line or waiting merges
+ *  into one with an "x2" count. Ages by frames the player saw (tick), held while the game shows a loading screen. */
+export class MessageQueue {
+  current: HudMessage | null = null;
+  readonly pending: HudMessage[] = [];
+  private last: number | null = null;
+  /** Bumps on every change of the visible line (text, kind or count): the DOM key. */
+  version = 0;
+
+  post(text: string, kind: MsgKind = "normal", key?: string) {
+    if (!text) { if (key) this.clear(key); return; }
+    const all = this.current ? [this.current, ...this.pending] : this.pending;
+    const keyed = key ? all.find((m) => m.key === key) : undefined;
+    if (keyed) { // replace in place
+      keyed.text = text; keyed.kind = kind; keyed.count = 1;
+      if (keyed === this.current) { keyed.shown = 0; this.version++; }
+      return;
+    }
+    const same = all.find((m) => !m.key && !key && m.text === text && m.kind === kind);
+    if (same) { // coalesce: "x2"
+      same.count++;
+      if (same === this.current) { same.shown = 0; this.version++; }
+      return;
+    }
+    const m: HudMessage = { text, kind, key, count: 1, shown: 0 };
+    if (!this.current) { this.current = m; this.version++; return; }
+    this.pending.push(m);
+    if (this.pending.length > MSG_MAX_PENDING) this.pending.shift();
   }
+
   /** Drops a keyed message (e.g. the lag line once views come back). */
-  clear(key: string) { this.list = this.list.filter((m) => m.key !== key); }
-  /** The messages on the line now, oldest first (expired ones dropped). */
-  visible(now: number): readonly HudMessage[] {
-    if (this.list.some((m) => m.until <= now)) this.list = this.list.filter((m) => m.until > now);
-    return this.list;
+  clear(key: string) {
+    for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].key === key) this.pending.splice(i, 1);
+    if (this.current?.key === key) this.next();
+  }
+
+  /** Called once per frame (`now` in ms): ages the visible line by at most MSG_STEP_MS unless `hold`, and moves on to
+   *  the next one when its time is up. No allocation; O(1) when nothing changes. */
+  tick(now: number, hold = false) {
+    const dt = this.last === null ? 0 : Math.min(MSG_STEP_MS, Math.max(0, now - this.last));
+    this.last = now;
+    const m = this.current;
+    if (!m || hold) return;
+    m.shown += dt;
+    if (m.shown >= (this.pending.length ? MSG_BUSY_MS : MSG_MS)) this.next();
+  }
+
+  private next() {
+    this.current = this.pending.shift() ?? null;
+    if (this.current) this.current.shown = 0;
+    this.version++;
   }
 }
-
-/** A change key for the message line: the DOM is written only when this changes. */
-export const messagesKey = (list: readonly HudMessage[]) => list.map((m) => `${m.color ?? ""}\u0001${m.text}`).join("\u0002");
 
 /** Least time between two writes of the HUD ping (ms): at most 2 updates a second (CTO BH2). */
 export const PING_EVERY_MS = 500;

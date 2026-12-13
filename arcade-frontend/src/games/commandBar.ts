@@ -2,13 +2,30 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { barLayout } from "./commandBarLogic";
+import { BAR_H, PAD, barLayout, coolStep, freeWidth } from "./commandBarLogic";
+import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void };
+
+/** What a tile shows (commandBar update): the last written look, so the DOM is touched only on change (CTO D3). */
+type TileLook = { cost: string; disabled: boolean; on: boolean; ready: boolean; cooling: boolean; cool: number; coolAt: number;
+  dim: boolean; fill: number | null };
 
 export class CommandBar {
   readonly el = document.createElement("div");
   readonly status = document.createElement("div"); // the selection panel (hud.ts fills it)
+  /** The hint row under the status box (hud.ts: tips, the one-time afford tip): a fixed carved groove. */
+  readonly hint = document.createElement("div");
+  /** The board (hud.ts board): the panel's free cells right of the tiles. */
+  readonly board = document.createElement("div");
+  /** The board's room at this window width (columns x rows of BOARD_W x BOARD_ROW cells). */
+  boardFit = { cols: 0, rows: 0, capacity: 0 };
+  /** DOM writes per tile by update() (tests: steady state = 0, a 10 s cooldown <= 21). */
+  readonly tileWrites = new Map<string, number>();
+  private looks = new Map<string, TileLook>();
+  private width = -1;
+  private dirty = true;
+  private onResize = () => { this.dirty = true; };
   private statusHtml = ""; // the selection (hud.ts); a hovered tile's details show in its place until the pointer leaves
   private hovered: string | null = null;
   private grid = document.createElement("div");
@@ -21,16 +38,20 @@ export class CommandBar {
     const left = document.createElement("div");
     left.className = "cmdbar-left";
     this.status.className = "cmdbar-status";
-    left.append(this.status);
+    this.hint.className = "hud-hint";
+    left.append(this.status, this.hint);
     this.grid.className = "cmdbar-grid";
-    this.el.append(left, this.grid);
+    this.board.className = "hud-board";
+    this.el.append(left, this.grid, this.board);
     hud.append(this.el);
+    window.addEventListener("resize", this.onResize);
   }
 
   /** Lays out `tiles` (all visible: as many rows as they need at this width) and shrinks the play area above. */
   setTiles(tiles: Tile[]) {
     this.grid.replaceChildren();
     this.tiles.clear();
+    this.looks.clear();
     for (const t of tiles) {
       const b = document.createElement("button");
       b.className = "cmdtile";
@@ -42,17 +63,26 @@ export class CommandBar {
       this.tiles.set(t.key, b);
       this.descs.set(t.key, `<div class="hud-sel-title">${t.label}</div><div class="hud-sel-text">${t.desc}</div>`);
     }
+    this.dirty = true;
     this.fit();
   }
 
-  /** Recomputes the grid for the window's width (call on resize; cheap) and returns the bar's height in px. The shared
-   *  HUD (hud.ts) sizes the play area from it. */
+  /** Lays the grid and the board out for the window's width and returns the bar's height in px (always BAR_H). Cheap
+   *  to call every frame: the width is measured only after a resize or new tiles (CTO D1: no layout reads per frame). */
   fit(): number {
+    if (!this.dirty) return this.height;
+    this.dirty = false;
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
+    if (width === this.width && this.height) return this.height;
+    this.width = width;
     const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
+    this.boardFit = boardLayout(freeWidth(this.tiles.size, width), BAR_H - 2 * PAD);
+    this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
+    this.board.style.display = this.boardFit.cols ? "" : "none"; // no room: no empty box (and no flex gap)
+    this.board.style.width = `${Math.max(0, this.boardFit.cols * (BOARD_W + BOARD_GAP) - BOARD_GAP)}px`; // contain: size
     if (height !== this.height) {
       this.height = height;
       this.el.style.height = `${height}px`;
@@ -60,24 +90,48 @@ export class CommandBar {
     return height;
   }
 
-  /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. */
+  /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. Call it
+   *  every frame if you like: `cool`/`fill` are rounded to 5 % steps and written at most 10x/s, and nothing is written
+   *  unless the look changed (CTO D3). */
   update(key: string, s: { cost?: string; disabled?: boolean; on?: boolean; desc?: string; ready?: boolean; cool?: number;
-    dim?: boolean; fill?: number }) {
+    dim?: boolean; fill?: number }, now = performance.now()) {
     const b = this.tiles.get(key);
     if (!b) return;
-    const c = b.querySelector(".cost")!;
-    if (s.cost !== undefined && c.textContent !== s.cost) c.textContent = s.cost;
-    b.disabled = !!s.disabled;
-    b.classList.toggle("on", !!s.on);
-    // a verb's charge: glows green when ready; while recharging greyed with a sweep that empties as it refills
-    b.classList.toggle("ready", !!s.ready);
-    b.classList.toggle("cooling", (s.cool ?? 0) > 0);
-    b.style.setProperty("--cool", `${Math.round((s.cool ?? 0) * 100)}%`);
-    // a charge strip (Skimmer): dimmed while empty (still clickable), a refill bar along the bottom edge (0..1)
-    b.classList.toggle("dim", !!s.dim);
-    b.classList.toggle("fill", s.fill !== undefined);
-    if (s.fill !== undefined) b.style.setProperty("--fill", `${Math.round(s.fill * 100)}%`);
     if (s.desc) this.descs.set(key, s.desc);
+    let l = this.looks.get(key);
+    if (!l) {
+      l = { cost: "", disabled: false, on: false, ready: false, cooling: false, cool: 0, coolAt: -Infinity, dim: false, fill: null };
+      this.looks.set(key, l);
+    }
+    let wrote = false;
+    if (s.cost !== undefined && s.cost !== l.cost) { l.cost = s.cost; b.querySelector(".cost")!.textContent = s.cost; wrote = true; }
+    const flag = (name: "disabled" | "on" | "ready" | "dim", v: boolean) => {
+      if (l![name] === v) return;
+      l![name] = v;
+      if (name === "disabled") b.disabled = v; else b.classList.toggle(name, v);
+      wrote = true;
+    };
+    flag("disabled", !!s.disabled);
+    flag("on", !!s.on);
+    // a verb's charge: glows when ready; while recharging greyed with a sweep that empties as it refills
+    flag("ready", !!s.ready);
+    const cool = coolStep(s.cool ?? 0);
+    if ((cool > 0) !== l.cooling) { l.cooling = cool > 0; b.classList.toggle("cooling", l.cooling); wrote = true; }
+    if (cool !== l.cool && (cool === 0 || l.cool === 0 || now - l.coolAt >= 100)) {
+      l.cool = cool; l.coolAt = now;
+      b.style.setProperty("--cool", `${Math.round(cool * 100)}%`);
+      wrote = true;
+    }
+    // a charge strip (Skimmer): dimmed while empty (still clickable), a refill bar along the bottom edge (0..1)
+    flag("dim", !!s.dim);
+    const fill = s.fill === undefined ? null : coolStep(s.fill);
+    if (fill !== l.fill) {
+      if ((fill === null) !== (l.fill === null)) b.classList.toggle("fill", fill !== null);
+      if (fill !== null) b.style.setProperty("--fill", `${Math.round(fill * 100)}%`);
+      l.fill = fill;
+      wrote = true;
+    }
+    if (wrote) this.tileWrites.set(key, (this.tileWrites.get(key) ?? 0) + 1);
   }
 
   /** A tile's icon, name and details changed in place (textContent: no HTML from the caller; the bar never re-lays
@@ -120,7 +174,7 @@ export class CommandBar {
     this.status.innerHTML = key ? this.descs.get(key) ?? this.statusHtml : this.statusHtml;
   }
 
-  destroy() { this.el.remove(); }
+  destroy() { window.removeEventListener("resize", this.onResize); this.el.remove(); }
 }
 
 /** The baked image trimmed to its opaque pixels (a building sits in the middle of a lot of empty space). */

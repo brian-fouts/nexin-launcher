@@ -26,7 +26,7 @@ vi.mock("./hud", () => ({
       this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st) };
     }
     setTiles(t: any[]) { tileSets.push(t); }
-    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} cameraAvailable() {} showTip() {} destroy() {}
+    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} cameraAvailable() {} showTip() {} destroy() {}
   },
 }));
 
@@ -436,51 +436,37 @@ describe("frame path budgets (V6)", () => {
 });
 
 describe("no popups (v2 step 6, tech V7)", () => {
-  it("live verify fix 1: the lag banner never shows in Skimmer (start or stall): its text goes to .sk-msg", async () => {
-    const { NetMeter, lagBanner } = await import("../netMeter");
+  it("live verify fix 1: the lag notice in Skimmer goes to .sk-msg; main.ts has no lag banner at all (owner 2026-12-13)", async () => {
+    const { NetMeter, lagNotice } = await import("../netMeter");
     const m = new NetMeter();
     m.state(0);
     const look = m.look(2500, true); // 2.5 s without a view
     expect(look.banner).toMatch(/^Lag: no updates/);
-    let attached = true, shown = false;
-    const el = { textContent: "" as string | null, get parentNode() { return attached ? {} : null; }, remove() { attached = false; },
-      classList: { toggle: (_c: string, on?: boolean) => { shown = on === false; } } };
-    lagBanner(look.banner, client, el, () => { attached = true; });
-    expect(attached).toBe(false); // the .lag element is off the stage
-    expect(shown).toBe(false);
+    lagNotice(look.banner, client);
     const texts: string[] = [];
     const walk = (e: any) => { if ((e.className ?? "").includes?.("sk-msg") || e.classList?.contains?.("sk-msg")) texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
     walk(dom.hud);
     expect(texts.join("|")).toContain("Lag: no updates from the server for 2.5 s");
-    lagBanner(null, client, el, () => { attached = true; }); // still never put back during Skimmer play
-    expect(attached).toBe(false);
-    lagBanner("Lag: x", {}, el, () => { attached = true; }); // other games: the banner, back on the stage
-    expect(attached).toBe(true);
-    expect(el.textContent).toBe("Lag: x");
     // @ts-ignore: a Node builtin
     const { readFileSync } = await import("node:fs");
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
-    expect(main).toContain("showLag(look.banner, client, lagBanner");
-    expect(main).not.toMatch(/lagBanner\.classList\.toggle/);
+    expect(main).toContain("lagNotice(look.banner, client)");
+    expect(main).not.toMatch(/class: "lag|\.lag\b/);
   });
   it("verify fix 1: a 2.6 s stall's lag notice lands in the HUD message line, no toast", async () => {
     const { NetMeter, recoveryNotice } = await import("../netMeter");
     const m = new NetMeter();
     m.state(0);
     m.state(2600); // the next view 2.6 s later
-    const toasts: string[] = [];
-    recoveryNotice(m.takeRecovery(), client, (t) => toasts.push(t));
-    expect(toasts).toEqual([]);
+    recoveryNotice(m.takeRecovery(), client);
     const texts: string[] = [];
     const walk = (e: any) => { texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
     walk(dom.hud);
     expect(texts.join("|")).toContain("Back after 2.6 s of lag");
-    recoveryNotice(2600, { }, (t) => toasts.push(t)); // other games: the arcade toast, unchanged
-    expect(toasts.length).toBe(1);
     // @ts-ignore: a Node builtin
     const { readFileSync } = await import("node:fs");
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
-    expect(main).toContain("recoveryNotice(gap, client, toast)");
+    expect(main).toContain("recoveryNotice(meter.takeRecovery(), client)");
     expect(main).not.toMatch(/toast\(`Back after/);
   });
   it("skimmer*.ts has no toast(, showTip(, Loadout, popover, shop or overlay card; text set with textContent", async () => {

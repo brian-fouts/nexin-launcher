@@ -88,12 +88,30 @@
 .hud-jump svg { width: 18px; height: 18px; flex: none; display: block; margin: -3px 0 0 -4px; }
 .hud-jump-key { position: absolute; right: 1px; bottom: 0; font: 700 9px/9px system-ui, sans-serif; color: var(--hud-dim); text-shadow: var(--hud-text-shadow); pointer-events: none; }
 
-/* the message line (Hud opts.messages; feedback 30c1ef55: kill feed and lag notices off the arena): a carved box of
-   exactly MSG_LINES (hudLogic.ts) lines; fixed width and height, long lines cut with an ellipsis, so it never resizes */
-.hud-msg { flex: 0 0 380px; width: 380px; height: 30px; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-radius: 2px;
-  display: flex; flex-direction: column; justify-content: flex-end; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow);
-  font-size: 12px; line-height: 15px; }
-.hud-msg-line { height: 15px; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the message line (Hud.message / notice; owner 2026-12-13: every message, tip and notice off the play view): a carved
+   recess of exactly one line, fixed 380 x 30 px (H2), long lines cut with an ellipsis (full text in the title), so it
+   never resizes. Two stacked lines cross-fade (150 ms opacity) by one class swap each (D4). Kinds in the HUD palette
+   only: normal = bone, warn (under attack, lag, errors) = rust text + a 3 px rust edge, good news = brass. */
+.hud-msg { flex: 0 0 380px; width: 380px; height: 30px; box-sizing: border-box; position: relative; overflow: hidden; border-radius: 2px;
+  contain: layout size; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); font-family: var(--hud-serif); font-size: 13px; }
+.hud-msg-line { position: absolute; inset: 0; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); opacity: 0; transition: opacity .15s linear; }
+.hud-msg-line.on { opacity: 1; }
+.hud-msg-line.warn { color: var(--hud-danger); box-shadow: inset 3px 0 0 var(--hud-danger); }
+.hud-msg-line.good { color: var(--hud-brass-hi); }
+.hud-msg-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-msg-n { flex: none; color: var(--hud-dim); font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+/* the goal plaque (Hud.goal: "First to 15", "12:30", "Castle 840"), left of the resources: an engraved recess like the
+   resource slots, fixed width, dim label + bone value, ellipsized */
+.hud-goal { --hud-goal-w: 150px; flex: 0 0 var(--hud-goal-w); width: var(--hud-goal-w); height: 26px; box-sizing: border-box; padding: 0 10px;
+  display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; contain: layout size; border-radius: 2px;
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); font-family: var(--hud-serif); font-size: 12px; }
+.hud-goal[hidden] { display: none; }
+.hud-goal-l { flex: none; color: var(--hud-dim); }
+.hud-goal b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); font-variant-numeric: tabular-nums; }
+/* the FPS badge (fpsMeter.ts, moved here by Hud): right of the ping, same recess look, fixed width */
+.hud-fps { flex: 0 0 64px; width: 64px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; contain: layout size;
+  border-radius: 2px; font: 600 12px/24px ui-monospace, monospace; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); pointer-events: none; }
 /* the ping badge (Hud opts.ping): same levels and colours as the page top bar's .net (style.css); fixed width */
 .hud-ping { flex: 0 0 96px; width: 96px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; border-radius: 2px;
   font: 600 12px/24px ui-monospace, monospace; color: var(--hud-dim); background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); text-align: left; }
@@ -103,17 +121,6 @@
 .hud-ping.bad::before, .hud-ping.stalled::before, .hud-ping.lost::before { color: #ff6b6b; }
 .hud-ping.stalled, .hud-ping.lost { color: #ff8787; }
 
-/* ---- the one-time tip, just above the bottom panel (hud.ts sets --hud-panel-h from its measured height, so a two-row
-   tile panel is never covered; --hud-tip-lift puts it above an open shop popover): a small stone plaque with a brass edge and rivets */
-.hud-tip { position: absolute; left: 50%; bottom: calc(var(--hud-panel-h, 104px) + var(--hud-tip-lift, 0px) + 12px); transform: translateX(-50%); max-width: min(620px, 90%); padding: 8px 20px;
-  background: var(--hud-rivet) left 4px top 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px top 4px / 6px 6px no-repeat,
-    var(--hud-rivet) left 4px bottom 4px / 6px 6px no-repeat, var(--hud-rivet) right 4px bottom 4px / 6px 6px no-repeat, var(--hud-stone);
-  border: 2px solid; border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); border-radius: var(--hud-radius);
-  color: var(--hud-text); text-shadow: var(--hud-text-shadow); font-family: var(--hud-serif); font-size: 15px; font-weight: 600;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.6); cursor: pointer; display: none; z-index: 3; }
-.hud-tip.show { display: block; animation: hud-tip-in .18s ease-out 1; }  /* one-shot fade-in, nothing keeps running */
-@keyframes hud-tip-in { from { opacity: 0; } to { opacity: 1; } }
-
 /* ---- bottom: the selection panel on the left, every option as a tile (commandBar.ts); never scrolls. Iron band along
    the top edge (inside the 10 px pad), rivets in the top corners. */
 .cmdbar { --tile-w: 84px; position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; padding: 10px; box-sizing: border-box;
@@ -122,7 +129,17 @@
   box-shadow: 0 -3px 10px rgba(0,0,0,.5); overflow: hidden; color: var(--hud-text); text-shadow: var(--hud-text-shadow); }
 .cmdbar-left { width: 260px; flex: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-height: 0; }
 /* the status box is carved into the slab */
-.cmdbar-status { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-radius: 2px; padding: 6px 10px; line-height: 1.4; }
+.cmdbar-status { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-radius: 2px; padding: 6px 10px; line-height: 1.4;
+  flex: 0 1 auto; min-height: 0; overflow: hidden; }
+/* the hint row (Hud tips, the one-time afford tip): a thin carved groove at the bottom of the left column, one dim line,
+   ellipsized (full text in the title); a tip showing gets a 2 px brass edge + bone text and a one-shot 180 ms fade-in;
+   click dismisses it */
+.hud-hint { flex: none; margin-top: auto; height: 22px; box-sizing: border-box; padding: 0 8px; border-radius: 2px; overflow: hidden; contain: layout size;
+  white-space: nowrap; text-overflow: ellipsis; font: 12px/22px system-ui, sans-serif; color: var(--hud-dim);
+  background: var(--hud-recess); box-shadow: inset 1px 1px 2px rgba(0,0,0,.75), inset -1px -1px 0 rgba(228,218,196,.06); }
+.hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
+  animation: hud-hint-in .18s ease-out 1; }
+@keyframes hud-hint-in { from { opacity: 0; } to { opacity: 1; } }
 .cmdbar-status:empty { display: none; }
 .hud-sel-title { font-family: var(--hud-serif); font-weight: 700; font-size: 14px; letter-spacing: .2px; }
 .hud-sel-row { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--hud-dim); }
@@ -202,17 +219,22 @@
 .shop-tip-lines .cost.poor { color: var(--hud-danger); }
 .shop-tip-lines .max { color: var(--hud-brass-hi); font-weight: 700; }
 
-/* compact scoreboard: top right under the resource bar; the triangle collapses it */
-.hud-sb { position: absolute; right: 8px; top: calc(var(--hud-top-h) + 6px); z-index: 3; min-width: 120px; max-width: 220px; padding: 2px 8px 6px;
-  background: rgba(20, 21, 23, .78); border: 1px solid var(--hud-brass-lo); border-radius: 2px; color: var(--hud-text); text-shadow: var(--hud-text-shadow); font-size: 12px; }
-.hud-sb.closed { min-width: 0; padding: 0 2px; }
-.hud-sb-toggle { display: block; margin-left: auto; padding: 0 2px; background: none; border: 0; color: var(--hud-dim); font-size: 10px; line-height: 16px; cursor: pointer; }
-.hud-sb-toggle:hover { color: var(--hud-text); }
-.hud-sb-row { display: flex; align-items: center; gap: 6px; line-height: 17px; white-space: nowrap; }
-.hud-sb-row i { flex: none; width: 10px; height: 10px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
-.hud-sb-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.hud-sb-row.me span { font-weight: 700; }
-.hud-sb-row b { font-variant-numeric: tabular-nums; }
+/* the board (Hud.board: scores, team lists, race standings) in the bottom panel's free cells right of the tiles: each
+   row a recessed slab with an iron hairline (never a raised, rimmed tile: not clickable), a 6 px colour swatch, bone
+   name, tabular score; your row brass-edged, eliminated rows rust, "+N more" dim italic serif. Fixed cells
+   (hudLogic BOARD_W / BOARD_ROW / BOARD_GAP must match); rows that don't fit collapse into "+N more" (H3). */
+.hud-board { --hud-board-w: 168px; --hud-board-row: 22px; flex: none; align-self: stretch; display: grid; gap: 4px; align-content: start;
+  grid-auto-rows: var(--hud-board-row); overflow: hidden; contain: layout size; }
+.hud-board-row { display: flex; align-items: center; gap: 6px; height: var(--hud-board-row); box-sizing: border-box; padding: 0 8px; border-radius: 2px;
+  white-space: nowrap; overflow: hidden; font-size: 12px; color: var(--hud-text);
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(107,110,114,.22); }
+.hud-board-row i { flex: none; width: 6px; height: 6px; border-radius: 1px; background: var(--hud-dim); box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.hud-board-row span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-board-row b { flex: none; font-variant-numeric: tabular-nums; }
+.hud-board-row.me { box-shadow: var(--hud-recess-shadow), inset 2px 0 0 var(--hud-brass), 0 0 0 1px rgba(107,110,114,.22); }
+.hud-board-row.me span { font-weight: 700; }
+.hud-board-row.out { color: var(--hud-danger); }
+.hud-board-row.more { color: var(--hud-dim); font-style: italic; font-family: var(--hud-serif); }
 
 /* verbs (commandBar update ready/cool): green when ready, grey + a draining sweep while recharging */
 .cmdtile.ready { border-color: #69db7c !important; box-shadow: 0 0 0 1px #69db7c, 0 0 14px rgba(105, 219, 124, .55), inset 0 0 18px rgba(105, 219, 124, .25); }
@@ -252,4 +274,4 @@
 /* charge strips (commandBar update dim/fill): an empty special is dimmed but still selectable; its refill bar runs
    along the tile's bottom edge (inside the tile: the panel never changes size) */
 .cmdtile.dim .ic, .cmdtile.dim .nm { opacity: .45; filter: grayscale(1); }
-.cmdtile.fill::before { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill, 0%); background: #7fd4ff; pointer-events: none; }
+.cmdtile.fill::before { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill, 0%); background: var(--hud-brass); pointer-events: none; }

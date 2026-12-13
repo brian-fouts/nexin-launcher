@@ -5,6 +5,8 @@ export interface GameCtx {
   send: (msg: Record<string, unknown>) => void; // sends {type: "input", ...msg}
   meId: string;
   role: string; // player | watcher
+  /** A notice for the player: main.ts passes it to the game's HUD message line (GameClient.notice), never over the
+   *  play view (owner 2026-12-13). `color`: a HUD kind ("warn", "good") or a legacy hex colour (mapped to a kind). */
   toast: (text: string, color?: string) => void;
 }
 
@@ -12,13 +14,10 @@ export interface GameClient {
   state(g: any, fx: any[], stat: any | undefined, now: number): void;
   frame(now: number): void;
   destroy(): void;
-  /** True while the game shows a loading screen (e.g. building a level's board): toasts wait, so none runs out unseen. */
+  /** True while the game shows a loading screen (e.g. building a level's board). */
   busy?(): boolean;
-  /** Where the toast stack starts (stage px from the top), for a game whose own header sits where the toasts go
-   *  (Chonk Sticks' score header); unset = the default (style.css .toasts). */
-  toastTop?: number;
-  /** A game with no popups (Skimmer Skirmish) shows arcade notices (the lag recovery line) in its own HUD message
-   *  line and returns true; unset or false = the arcade toast. */
+  /** Every arcade notice (the game's own toasts, server errors, lag) goes to the game's HUD message line (Hud.notice);
+   *  there is no overlay to fall back to (owner 2026-12-13: nothing over the play area). */
   notice?(text: string, opts?: NoticeOpts): boolean;
   /** A game whose HUD shows the ping (Hud opts.ping) takes netMeter's look here every frame (it writes only on change,
    *  at most 2x/s) and the page top bar hides its own badge. */

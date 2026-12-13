@@ -46,7 +46,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: ['Nicer ground around the bases'],
+    next: ['Nicer ground around the bases', 'Messages moved off the play area'],
     new: [
       { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther'] },
       { date: '2026-12-12', items: ['4-player map is a 2x2 grid'] },
@@ -88,7 +88,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Switches mode', 'Flag forts with firing slits'],
+    next: ['Switches mode', 'Flag forts with firing slits', 'Messages moved off the play area'],
     new: [
       {
         date: '2026-12-13',
@@ -167,7 +167,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: [],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-08', items: ['Laser tracks its target'] },
       { date: '2026-12-07', items: ['Monsters are real characters', 'Watchers can leave', 'Click towers anywhere on them'] },

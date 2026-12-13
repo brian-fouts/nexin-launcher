@@ -36,6 +36,12 @@ describe('update data (for humans: a few words per bullet)', () => {
     for (const g of [LAUNCHER, ...GAMES]) expect(UPDATES[g], g).toBeDefined()
   })
 
+  it('plans the play-area clean-up for every game that had messages over it (owner 2026-12-13)', () => {
+    const games = ['Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Skimmer Skirmish', 'Castle Squabble', 'Chonk Sticks',
+      'Ice Shenanigans', 'Polar Pickup', 'Shroom World', 'Tower Defense']
+    for (const g of games) expect(UPDATES[g].next, g).toContain('Messages moved off the play area')
+  })
+
   it('keeps every bullet to a few words and every entry short', () => {
     for (const [game, u] of Object.entries(UPDATES)) {
       const bullets = [...u.next, ...u.new.flatMap((e) => e.items)]

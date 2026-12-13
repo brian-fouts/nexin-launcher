@@ -375,6 +375,7 @@ export default function bling(c: GameCtx): GameClient {
   }
 
   return {
+    notice: hud.notice, // every toast and arcade notice goes to the HUD message line, never over the map
     state(g, events, s, now) {
       if (s) {
         const moved = stat && (s.layout !== stat.layout || s.size !== stat.size || JSON.stringify(s.plots) !== JSON.stringify(stat.plots));
@@ -411,7 +412,6 @@ export default function bling(c: GameCtx): GameClient {
     frame(now) {
       hud.fit();
       shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, hud.bottomH);
-      if (hud.tipShowing) hud.tipLift(shop?.isOpen ? shop.height + 8 : 0); // the tip goes above the open shop, not over it
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#101418"; g2.fillRect(0, 0, w, h);

@@ -277,7 +277,7 @@ export default function flintlock(c: GameCtx): GameClient {
         { key: "time", icon: "⏱", value: g.sd ? "sudden death" : fmtClock(g.t), title: "Time left" },
         ...(me ? [{ key: "kd", icon: "⚔️", value: `${me.k}/${me.d}`, title: "Kills / deaths" }, { key: "streak", icon: "🔥", value: me.st, title: "Streak: your bounty" }] : []),
       ]);
-      shell.scoreboard((g.board as any[]).slice().sort((a, b) => a.tm - b.tm || b.k - a.k).map((p) => ({
+      shell.board((g.board as any[]).slice().sort((a, b) => a.tm - b.tm || b.k - a.k).map((p) => ({
         name: p.n, color: TEAM[p.tm], score: `${p.k}/${p.d}${p.c ? ` 🚩${p.c}` : ""}${p.st >= 2 ? ` [${p.st}]` : ""}`, me: p.id === myId })));
       if (me && st) {
         tiles();
@@ -322,6 +322,7 @@ export default function flintlock(c: GameCtx): GameClient {
     },
 
     frame(now) {
+      shell.hold(scene.arenaStatus === "loading");
       shell.fit();
       shop?.frame(); armory?.frame(); // the just-closed guard counts drawn frames
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -446,6 +447,7 @@ export default function flintlock(c: GameCtx): GameClient {
     },
 
     busy: () => scene.arenaStatus === "loading", // toasts wait while the arena art loads
+    notice: shell.notice, // every toast and arcade notice goes to the HUD message line, never over the arena
 
     destroy() {
       clearInterval(timer);

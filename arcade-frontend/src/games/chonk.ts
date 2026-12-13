@@ -5,7 +5,7 @@ import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
 import { chonkFit } from "./chonkFitLogic";
 import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
 import { arenaInput } from "./input";
-import { Hud, TOP_H } from "./hud";
+import { Hud } from "./hud";
 import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
 import { FOG, enemyBank } from "./chonkFog";
@@ -23,7 +23,7 @@ import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respa
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
-import { HEADER, headerBox, toastTop } from "./chonkHudLogic";
+import { HEADER, headerBox } from "./chonkHudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -208,7 +208,6 @@ export default function chonk(c: GameCtx): GameClient {
     frame(now) {
       shell.fit();
       shop?.fit(c.canvas.clientWidth, c.canvas.clientHeight, shell.bottomH);
-      if (shell.tipShowing) shell.tipLift(shop?.isOpen ? shop.height + 8 : 0);
       const [w, h] = sizeCanvas(c.canvas, c.g2);
       const g2 = c.g2;
       g2.fillStyle = "#10151c";
@@ -408,7 +407,7 @@ export default function chonk(c: GameCtx): GameClient {
         label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
       }
     },
-    toastTop: toastTop(TOP_H), // the kill feed under the score header, never on it
+    notice: shell.notice, // every toast and arcade notice goes to the HUD message line, never over the river
     destroy() { window.removeEventListener("keydown", kd); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
   };
 }

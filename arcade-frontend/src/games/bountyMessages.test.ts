@@ -4,8 +4,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./hud.css?raw";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
-import { MSG_LINES, MSG_TTL, MessageLog, PING_EVERY_MS, PingGate } from "./hudLogic";
-import { LAG_KEY, lagBanner, recoveryNotice } from "../netMeter";
+import { PING_EVERY_MS, PingGate } from "./hudLogic";
+import { lagNotice, recoveryNotice } from "../netMeter";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { dispose() {} } }));
@@ -14,30 +14,6 @@ const rule = (sel: string) => {
   const m = css.match(new RegExp(`(^|\\n)${sel.replace(".", "\\.")} \\{([^}]*)\\}`));
   return m ? m[2] : "";
 };
-
-describe("MessageLog: the HUD message line", () => {
-  it("keeps the newest MSG_LINES (at most 4)", () => {
-    expect(MSG_LINES).toBeLessThanOrEqual(4);
-    const log = new MessageLog();
-    for (let i = 0; i < 10; i++) log.post(`m${i}`, 0);
-    expect(log.visible(1).map((m) => m.text)).toEqual(Array.from({ length: MSG_LINES }, (_, i) => `m${10 - MSG_LINES + i}`));
-  });
-  it("a keyed line replaces its earlier self (the lag line counting up is one line)", () => {
-    const log = new MessageLog();
-    log.post("kill", 0);
-    log.post("Lag: 0.5 s", 0, undefined, LAG_KEY);
-    log.post("Lag: 0.6 s", 0, undefined, LAG_KEY);
-    expect(log.visible(1).map((m) => m.text)).toEqual(["kill", "Lag: 0.6 s"]);
-    log.clear(LAG_KEY);
-    expect(log.visible(1).map((m) => m.text)).toEqual(["kill"]);
-  });
-  it("lines run out after MSG_TTL", () => {
-    const log = new MessageLog();
-    log.post("old", 0);
-    expect(log.visible(MSG_TTL - 1)).toHaveLength(1);
-    expect(log.visible(MSG_TTL)).toHaveLength(0);
-  });
-});
 
 describe("PingGate: the HUD ping", () => {
   it("writes only on change and at most twice a second; a held-back change lands later", () => {
@@ -51,15 +27,16 @@ describe("PingGate: the HUD ping", () => {
   });
 });
 
-describe("the message line and ping never resize (hud.css, T3)", () => {
-  it("fixed width and height, MSG_LINES lines fit", () => {
+describe("the message line and ping never resize (hud.css, T3, H2)", () => {
+  it("fixed width and height, one line, ellipsized", () => {
     const msg = rule(".hud-msg"), line = rule(".hud-msg-line"), ping = rule(".hud-ping");
     expect(msg).toMatch(/flex: 0 0 \d+px/);
     expect(msg).toMatch(/\bwidth: \d+px/);
     const h = Number(msg.match(/\bheight: (\d+)px/)![1]);
     const lh = Number(line.match(/\bheight: (\d+)px/)![1]);
-    expect(MSG_LINES * lh).toBeLessThanOrEqual(h);
+    expect(lh).toBeLessThanOrEqual(h);
     expect(msg).toContain("overflow: hidden");
+    expect(msg).toContain("contain: layout size");
     expect(line).toContain("white-space: nowrap");
     expect(line).toContain("text-overflow: ellipsis");
     expect(ping).toMatch(/flex: 0 0 \d+px/);
@@ -89,7 +66,8 @@ describe("Bounty Hunters: chat off the arena, ping in the HUD", () => {
   const g = { me: { id: "me" }, board: [], limit: 15 };
   const kill = (i: number) => ({ k: "kill", x: 0, y: 0, by: `p${i}`, v: "me", kid: `p${i}`, vid: "me", streak: 0, bounty: i % 2 === 0 });
   const top = () => dom.hud.all("hud-top")[0];
-  const msgLines = () => dom.hud.all("hud-msg-line").map((d: any) => d.textContent);
+  const shown = () => dom.hud.all("hud-msg-line").filter((d: any) => d.classList.contains("on"));
+  const msgLines = () => shown().map((d: any) => d.title);
   const ping = () => dom.hud.all("hud-ping")[0];
   const sizes = () => ({ top: dom.canvas.style.top, height: dom.canvas.style.height, kids: top().children.length,
     msg: dom.hud.all("hud-msg")[0].className });
@@ -98,24 +76,21 @@ describe("Bounty Hunters: chat off the arena, ping in the HUD", () => {
     client.state(g, [kill(0), kill(1)], undefined, 1000);
     expect(toasts).toEqual([]);
     expect(toastEl.children).toHaveLength(0);
-    expect(msgLines()).toEqual(["💰 p0 claimed the BOUNTY on me!", "p1 got me"]);
+    expect(msgLines()).toEqual(["💰 p0 claimed the BOUNTY on me!"]); // one line; the next waits its turn
     expect(dom.hud.all("hud-msg")[0].parent).toBe(top()); // off the arena
     expect(ping().parent).toBe(top());
   });
 
-  it("keeps the newest MSG_LINES with one DOM write per message; HUD and canvas sizes equal before and after 10 messages and a ping change", () => {
+  it("one DOM write per change; HUD and canvas sizes equal before and after 10 long messages and a ping change", () => {
     client.frame(1000);
     const before = sizes();
-    const box = dom.hud.all("hud-msg")[0];
-    let writes = 0;
-    const rc = box.replaceChildren.bind(box);
-    box.replaceChildren = (...els: any[]) => { writes++; rc(...els); };
     for (let i = 0; i < 10; i++) client.notice(`message ${i} ${"long ".repeat(i * 10)}`);
-    expect(writes).toBe(10);
-    expect(msgLines()).toHaveLength(MSG_LINES);
-    expect(msgLines().at(-1)).toMatch(/^message 9 /);
+    expect(msgLines()).toEqual(["message 0 "]);
+    const lines = dom.hud.all("hud-msg-line");
+    let writes = 0;
+    for (const l of lines) { const rc = l.replaceChildren.bind(l); l.replaceChildren = (...els: any[]) => { writes++; rc(...els); }; }
     for (let f = 0; f < 30; f++) client.frame(1000 + f * 16); // frames with nothing new: no writes
-    expect(writes).toBe(10);
+    expect(writes).toBe(0);
     client.ping("good", "40 ms", 1000);
     client.ping("bad", "300 ms", 2000);
     client.frame(2000);
@@ -139,20 +114,17 @@ describe("Bounty Hunters: chat off the arena, ping in the HUD", () => {
     expect(el.className).toBe("hud-ping ok");
   });
 
-  it("lag notices take the HUD line (one keyed line), never the toast or the lag banner on the stage", () => {
-    // main.ts's lag banner (a real element there: parentNode); this stand-in records whether it is on the stage
-    const banner: any = { textContent: "", parentNode: dom.stage, remove() { this.parentNode = null; }, classList: { toggle: () => {} } };
-    const attach = () => { banner.parentNode = dom.stage; };
-    const toast = (t: string) => toasts.push(t);
-    lagBanner("Lag: no updates from the server for 0.5 s", client, banner, attach);
-    lagBanner("Lag: no updates from the server for 0.6 s", client, banner, attach);
-    expect(banner.parentNode).toBeNull();
+  it("lag notices take the HUD line (one keyed line), never a toast or a banner on the stage", () => {
+    lagNotice("Lag: no updates from the server for 0.5 s", client);
+    lagNotice("Lag: no updates from the server for 0.6 s", client);
     expect(msgLines()).toEqual(["Lag: no updates from the server for 0.6 s"]);
-    lagBanner(null, client, banner, attach);
+    expect(shown()[0].className).toContain("warn"); // rust
+    lagNotice(null, client);
     expect(msgLines()).toEqual([]);
-    recoveryNotice(700, client, toast);
+    recoveryNotice(700, client);
     expect(msgLines()).toEqual(["Back after 0.7 s of lag: everyone jumped to where they are now"]);
     expect(toasts).toEqual([]);
+    expect(dom.stage.children.map((e: any) => e.className)).toEqual(["", "hud", "toasts"]); // nothing new over the arena
   });
 
   it("main.ts hides the page top bar's ping for a game that shows it in its HUD", async () => {

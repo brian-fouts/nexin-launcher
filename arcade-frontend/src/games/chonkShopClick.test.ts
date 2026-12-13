@@ -13,7 +13,7 @@ vi.mock("./hud", () => ({
     bar = { update: () => {} };
     bottomH = 120;
     tipShowing = false;
-    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} hideTip() {} tipLift() {} destroy() {}
+    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} hideTip() {} tipLift() {} destroy() {}
   },
 }));
 vi.mock("./chonkOrcs", () => ({

@@ -133,6 +133,12 @@ Steps (test natively, one batched deploy at the end):
    counters for message, goal, board, status, hint, tiles (100 steady frames = 0 writes; 10 s cooldown ≤ 21 writes per
    tile); S1 injection test with a player named `<img src=x onerror=alert(1)>` in board and message; S2 bad colour falls
    back; fps meter inside `.hud-top`. ("Messages moved off the play area" is already in `next` of each affected game, added 2026-12-13; the deploy moves it to `new`.)
+   Built 2026-12-13 (for steps 2-4): `Hud` always has the message line; `c.toast(...)`, server errors and lag reach it
+   via `GameClient.notice` (every game returns `notice: hud.notice`; Skimmer keeps its own `.sk-msg`), queued in
+   `MessageQueue` (hudLogic.ts; colours become kinds `warn`/`good`/`normal` via `msgKind`). New: `hud.goal(value, label)`,
+   `hud.board(rows)` (was `scoreboard`; `ScoreRow.out` for eliminated), `hud.hold(loading)`; tips (`showTip`/`afford`) sit in
+   the hint row `.hud-hint` (260 px, one line, ellipsized, full text in `title`: keep tips short); `tipLift` and `toastTop`
+   are gone. The FPS badge sits in `.hud-top` (`.hud-fps`). Tests: `arcade-frontend/src/games/hudSlots.test.ts`.
 2. game-dev, arcade-frontend: Bounty, Chonk, Castle, Flintlock per the inventory (drop duplicate "Watching" labels;
    Bounty's 4 ability boxes and Chonk's Hook become tiles; Chonk respawn + "U: shop" to status, still visible with the
    shop open). Tests: messages land in HUD elements; V3 grep test per game (no screen-space `label(` except the

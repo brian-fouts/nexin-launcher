@@ -10,7 +10,7 @@ vi.mock("./hud", () => ({
     bottomH = 120;
     tipShowing = false;
     constructor(_c: unknown, opts: unknown) { hudOpts.push(opts); }
-    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} hideTip() {} tipLift() {} destroy() {}
+    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} hideTip() {} tipLift() {} destroy() {}
   },
 }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { dispose() {} } }));

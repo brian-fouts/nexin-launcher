@@ -46,3 +46,14 @@ export function nameLines(label: string, charW = 6.8, width = NAME_W): string[] 
 /** Does the name fit its tile: at most two lines, no word wider than the tile? */
 export const nameFits = (label: string, charW = 6.8) =>
   nameLines(label, charW).length <= 2 && nameLines(label, charW).every((l) => l.length * charW <= NAME_W);
+
+/** The bottom panel's width left over right of the tiles at this window width (px): where the board goes (hud.ts). */
+export function freeWidth(n: number, width: number): number {
+  const room = Math.max(0, width - LEFT_W - 3 * PAD);
+  if (n <= 0) return room;
+  const { cols, tileW } = barLayout(n, width);
+  return Math.max(0, room - cols * (tileW + GAP) - PAD);
+}
+
+/** A cooldown or charge (0..1) rounded up to 5 % steps (CTO D3): a 10 s cooldown is 20 writes, not 600. */
+export const coolStep = (v: number) => (v > 0 ? Math.min(1, Math.ceil(Math.min(1, v) * 20 - 1e-9) / 20) : 0);
