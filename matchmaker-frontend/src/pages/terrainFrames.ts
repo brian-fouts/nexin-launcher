@@ -23,7 +23,6 @@ export const FRAMES: FrameEntry[] = [
       { key: 'flare', label: 'Flare (placeholder)', on: true },
       { key: 'old', label: 'Today\'s map (before)', on: false },
     ],
-    review: 'Chonk Sticks step 3: rockless banks with flat dressing, whole-bank fog with feathered reveals (ally, hook tip, Flare)',
   },
   {
     id: 'chonk-fountain', name: 'Chonk fountain', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'fountain' },
@@ -35,7 +34,6 @@ export const FRAMES: FrameEntry[] = [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'debug', label: 'Collision circle', on: false },
     ],
-    review: 'Chonk Sticks step 3b: the river fountain (stone basin, iron band, boar-skull spout, water round it, bounce sparks, grapple bite)',
   },
   {
     id: 'chonk-wading', name: 'Chonk wading', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'wade' },
@@ -47,7 +45,6 @@ export const FRAMES: FrameEntry[] = [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'old', label: 'Before (today\'s deep river)', on: false },
     ],
-    review: 'Chonk Sticks step 3c: the wadeable ford (pebble bed, lighter water by depth, flow lines) and wading chonks (water line, foam ring, ripples, wake, bow wave, splashes)',
   },
 ]
 

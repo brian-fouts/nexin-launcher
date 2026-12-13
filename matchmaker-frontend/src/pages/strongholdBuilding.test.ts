@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ALL, WAGON, search } from './menagerieLogic'
-import { BUILDING, BUILDINGS, GROUPS, LEVELS_REVIEW, SHOP_STALL, SQUABBLE, SQUABBLE_LEVELS, gameViewSize, startBuilding } from './strongholdLogic'
+import { BUILDING, BUILDINGS, GROUPS, SHOP_STALL, SQUABBLE, SQUABBLE_LEVELS, gameViewSize, startBuilding } from './strongholdLogic'
 import { SHOP } from './strongholdBuilding'
 import { RECIPES, SPAWNERS, TILE_UNITS, imageUnits, levelRecipe } from '../castle/castleBuildingsLogic'
 import pageSrc from './Stronghold.tsx?raw'
@@ -28,10 +28,9 @@ describe('Castle Squabble buildings live in the Stronghold (owner 2026-12-11: "t
     expect(menagerieSceneSrc).not.toMatch(/BuildingActor/)
   })
 
-  it('flags every Castle Squabble building for the owner\'s review of its levels (art step 4), the Bank keeps its note', () => {
-    expect(BUILDINGS.filter((b) => b.review).map((b) => b.id).sort()).toEqual(SQUABBLE.map((b) => b.id).sort())
-    for (const b of SQUABBLE) expect(b.review).toContain(LEVELS_REVIEW)
-    expect(startBuilding('?pick=building-bank').review).toMatch(/\$/)
+  it('no building waits for review: the owner approved them all (2026-12-13); the flag still renders when one is set', () => {
+    expect(BUILDINGS.filter((b) => b.review)).toEqual([])
+    expect(startBuilding('?pick=building-bank').review).toBeUndefined()
     expect(pageSrc).toMatch(/x\.review && <em className="mng-flag">Review<\/em>/)
   })
 

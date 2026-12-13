@@ -10,13 +10,13 @@ describe('Menagerie: Castle Squabble units at L1/L4/L7/L10', () => {
 
   it('shows L1, L4, L7 and L10', () => expect([...SIDE_LEVELS]).toEqual([1, 4, 7, 10]))
 
-  it('every Castle Squabble unit has its levels, and is flagged for review', () => {
+  it('every Castle Squabble unit has its levels, approved, so none is flagged for review (owner 2026-12-13)', () => {
     expect(squabble.length).toBe(10)
     for (const id of squabble) {
       const c = ALL.find((x) => x.id === id)!
       expect(c, id).toBeTruthy()
       expect(hasLevels(c), id).toBe(true)
-      expect(c.review, id).toContain('Castle Squabble levels')
+      expect(c.review, id).toBeUndefined()
     }
   })
 

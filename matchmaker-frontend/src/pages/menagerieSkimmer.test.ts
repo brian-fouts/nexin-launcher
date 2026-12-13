@@ -7,12 +7,12 @@ import { TEAMS } from '../skimmer/art/ships'
 const tileAt = (x: number, y: number) => DECK_MAP[Math.floor(y / TILE)][Math.floor(x / TILE)]
 
 describe('Skimmer art in the Menagerie', () => {
-  it('lists the eye ship, the geometric ship and the platform, each flagged for review', () => {
+  it('lists the eye ship, the geometric ship and the platform, approved, so none is flagged for review (owner 2026-12-13)', () => {
     for (const id of ['skimmer-eye', 'skimmer-geo', 'skimmer-platform']) {
       const c = ALL.find((x) => x.id === id)!
       expect(VEHICLES).toContain(c)
       expect(c.vehicle).toBe('skimmer')
-      expect(c.review).toMatch(/Skimmer Skirmish step 9/)
+      expect(c.review).toBeUndefined()
     }
   })
   it('the geometric ship picks red, blue or yellow (green is the eye)', () => {

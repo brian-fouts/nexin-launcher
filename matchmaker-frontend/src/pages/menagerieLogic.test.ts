@@ -28,6 +28,7 @@ describe('menagerie', () => {
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
     expect(search(ALL, 'dragon').length).toBe(2) // (the Dragon Roost building is in the Stronghold)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
+    expect(ALL.filter((c) => c.review)).toEqual([]) // owner 2026-12-13: everything approved, nothing flagged
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
@@ -226,9 +227,8 @@ describe('the Wraith (horror five, plan 2026-12-10 step 11)', () => {
     expect(b.find((x) => x.verb === 'walk')!.label).toBe('Glide')
     expect(b.find((x) => x.verb === 'attack')!.label).toBe('Soul rake')
   })
-  it('is flagged for review after motion round 3 (art-director 269f7a08)', () => {
-    const w = CHARACTERS.find((c) => c.id === 'wraith')!
-    expect(w.review).toMatch(/Wraith/); expect(w.review).toMatch(/hem/); expect(w.review).toMatch(/die/)
+  it('is approved, no longer flagged for review (owner 2026-12-13)', () => {
+    expect(CHARACTERS.find((c) => c.id === 'wraith')!.review).toBeUndefined()
   })
 })
 
@@ -299,10 +299,8 @@ describe('the Flesh golem (horror five, plan 2026-12-10 step 7)', () => {
     expect(m.labels!.idle).toBe('Idle')
     expect(b.map((x) => x.label)).not.toContain('Smash')
   })
-  it('is flagged for review after the round-1 motion fixes (art-director b5f0940)', () => {
-    const m = CHARACTERS.find((c) => c.id === 'flesh-golem')!
-    expect(m.review).toMatch(/Flesh golem/)
-    expect(m.review).toMatch(/hit/); expect(m.review).toMatch(/Bellow/); expect(m.review).toMatch(/Crush/)
+  it('is approved, no longer flagged for review (owner 2026-12-13)', () => {
+    expect(CHARACTERS.find((c) => c.id === 'flesh-golem')!.review).toBeUndefined()
   })
 })
 

@@ -5,20 +5,20 @@ const LIVE = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
 
 describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
   const bank = FRAMES.find((f) => f.id === 'chonk-bank')!
-  it('the Chonk bank entry is listed and flagged for the owner\'s review', () => {
-    expect(bank.review).toBeTruthy()
+  it('the Chonk bank entry is listed; approved, so not flagged for review (owner 2026-12-13)', () => {
+    expect(bank.review).toBeUndefined()
     expect(bank.toggles.map((t) => t.key)).toEqual(['fog', 'ally', 'hook', 'flare', 'old'])
   })
-  it('the Chonk fountain entry is listed, flagged and carries its toggles (close-up and outline off at first)', () => {
+  it('the Chonk fountain entry is listed (approved, not flagged) and carries its toggles (close-up and outline off at first)', () => {
     const f = FRAMES.find((x) => x.id === 'chonk-fountain')!
-    expect(f.review).toBeTruthy()
+    expect(f.review).toBeUndefined()
     expect(f.query).toEqual({ preview: 'fountain' })
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=fountain&hook=1&grapple=1&wade=1&zoom=0&debug=0')
     expect(initialFrame('?pick=chonk-fountain')?.id).toBe('chonk-fountain')
   })
-  it('the Chonk wading entry is listed, flagged for review and carries its toggles (close-up and before off at first)', () => {
+  it('the Chonk wading entry is listed (approved, not flagged) and carries its toggles (close-up and before off at first)', () => {
     const f = FRAMES.find((x) => x.id === 'chonk-wading')!
-    expect(f.review).toBeTruthy()
+    expect(f.review).toBeUndefined()
     expect(f.query).toEqual({ preview: 'wade' })
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=wade&wade=1&drag=1&throw=1&zoom=0')
     expect(initialFrame('?pick=chonk-wading')?.id).toBe('chonk-wading')
