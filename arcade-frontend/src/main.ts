@@ -12,6 +12,7 @@ import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
 import { joinNote, keptLobby, lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
+import { inviteControl, inviteTitle, lobbyInviteUrl } from "./share";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
@@ -121,6 +122,10 @@ function playPage(gi: GameInfo) {
   let startTimer = 0;
   let phase = "connecting";
   let fatal = false;
+  // Invite friends (matchmaker spec §10): only for a UUID session id, link from the launcher constant (share.ts)
+  const inviteUrl = lobbyInviteUrl(launch.sessionId, LAUNCHER);
+  const invite = inviteUrl ? inviteControl(document, inviteUrl, () =>
+    inviteTitle(gi.name, String((lastLobby?.players || []).find((p: any) => p.host)?.name ?? ""))) : null;
 
   // a toast stays up for TOAST_MS of frames the player sees (toastClock.ts): not while the game is loading (a new
   // level's board) or one long frame blocks the page
@@ -274,6 +279,7 @@ function playPage(gi: GameInfo) {
     } else {
       row.append(el("span", { style: "color:#9aa0b8" }, me.role === "watcher" ? "You're watching. The host starts the game." : "Waiting for the host to start…"));
     }
+    if (invite) row.append(invite); // anyone in the lobby may invite (spec §10); moved, not rebuilt, so "Link copied" stays
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", {}, gi.tagline),
       el("h2", {}, "Lobby: players"), players,
@@ -281,7 +287,7 @@ function playPage(gi: GameInfo) {
       row,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun),
-      el("p", { style: "color:#9aa0b8;font-size:13px" }, joinNote(lobby))));
+      el("p", { style: "color:#9aa0b8;font-size:13px" }, joinNote(lobby, !!invite))));
   }
 
   function renderEnd(lobby: any) {

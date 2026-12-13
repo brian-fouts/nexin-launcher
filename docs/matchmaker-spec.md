@@ -285,6 +285,8 @@ link which lands a friend on that match, one click from joining.
    (players and host), replacing the "Friends join this game from the launcher" note. `src/share.ts`: session_id
    from the page URL must be a UUID (else the button is hidden); link = `new URL('join/' + id, LAUNCHER)` (S9).
    Names stay `el()` text nodes (S8). Tests: `share.test.ts` (invite URL, non-UUID hides, fallbacks, hostile name).
+   *Done 2026-12-13:* the button sits in the lobby's action row for everyone in the lobby (players, host, watchers),
+   built once so "Link copied" survives lobby updates; no-UUID sessions keep the old launcher note. ~0.6 KB gzip.
 6. **game-dev · game-frontend (Checkers) + holdem-frontend: Invite button while waiting.** Checkers: "Waiting for
    an opponent…" in `pages/Checkers.tsx`; Hold'em: `Waiting` in `App.tsx`. Same S9 rules with `LAUNCHER_URL`.
    Tests in each: invite URL, non-UUID hides the button, hostile name renders as text.
