@@ -438,3 +438,15 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
   add draw/texture load)**: (a) total VAT texture memory across kinds reported and ≤ 48 MB (half-float or lower fps rows,
   battle LOD on the march row); (b) unit draw calls ≤ 30 at the bench (merge per-kind pieces: weapon, ring, tier into
   the body batch); (c) units ms ≤ 4 at game zoom. No further unit-art additions until (a)-(c) are reported.
+
+### Review: long map step 4, camera jumps + front marker (20938924, febf914c; cto mode=review, 2026-12-13): PASS
+
+- M9 PASS: jump/pan state (`newJump`, `pan`, `newPlace`) made once and mutated; `FrontTracker` uses fixed
+  Float64Array rings; `placeMarker` writes into `out`; `hud.pressJump` touches the DOM only on change; jump buttons
+  built once. Jumps move `cam.x` only, so no building-layer rebuild (the U7 signature does not include the camera).
+- M10 PASS: no new socket message or field; jumps and the marker are client-only, and the marker reads own-team units
+  from the snapshot the client already has (no minimap, no extra info).
+- `window.__castleCam`: set only when `opts.hooks`, which only castleBenchPage.ts passes; the game page never sets it.
+  It exposes camera and cosmetic marker controls only (no game actions, no server access), so it is harmless even on
+  the bench URL.
+- Keys H/M/E: not WASD, no clash with the existing bindings; ignored with Ctrl/Meta/Alt and on key repeat.
