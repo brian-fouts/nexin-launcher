@@ -179,6 +179,13 @@ thrown every second, ~10 s. FPS from fpsMeter.ts; draw calls/triangles counted p
 | Run | FPS (avg / badge) | Draw calls/frame | Triangles/frame | UI/DOM per frame (HUD JS + layout + style) | Largest state msg |
 |---|---|---|---|---|---|
 | Shop open, fight in view | 51.1 / 49-54 | 2.1 | 6.4k | 0.12 + 0.11 + 0.03 = 0.27 ms | 1.8 KB |
+| Hook length build (HL5), 10 L20 Bouncy chains (32 bounce points each, 1500-link cap hit) + 10 hooks, canvas only | 60.4 (1280x720) / 60.3 (1920x1080) | - | - | chains 0.77 / 1.08 ms, chains + hooks 2.24 / 2.71 ms JS a frame | - |
+
+Hook length row (2026-12-14, level-designer): Chrome headless with ANGLE Metal (Apple M2), CPU 4x throttled, a bare
+canvas page drawing only `ChainBatch` (chonkChain.ts) + `drawMeatHook` x 10 each rAF for 3 s (no terrain, no
+server). Chains alone are inside the 2 ms; chains + hooks are 0.2-0.7 ms over it: the 10 meat hooks (unchanged art)
+cost ~1.5 ms. Links seen flat are now two strokes with round caps: `ellipse()` per link cost 20 ms a frame at 4x.
+A full-game run at L20 is the verifier's.
 
 C44, step 4 switch-on (game-dev, 2026-12-13): `node arcade-frontend/scripts/chonk-bench.mjs` on a built dist
 (`vite preview`, private art served at /art/ and /art/_v/<ver>/ so the 3D orcs load), `?preview=bench` (chonkBenchPreview.ts:
@@ -1819,6 +1826,15 @@ Many bounces and chaos are wanted. Reading (orchestrator, CTO HL7): the 8 s is a
    Tests: test_chonk_hook_length.py asserts L1/L5 geometry with a live throw each, strictly growing gains, the L20
    fully levelled empty round trip 7.5-8.5 s as a live throw, Bouncy adding reach at L20; economy bands for the other
    six; vitest for clipping, link cap, marker clamp, zero allocations per frame. Then game-designer review of the table.
+   Built 2026-12-14 (level-designer): `HOOK_LENGTH` table (HOOK_RANGE 980; the map's fight strip and the Flare keep
+   818 as `FIGHT_RANGE`), `round_trip`, `bouncy_cap` (cap_x 1.5), BOUNCE_LIMIT 64 + 3 tiny bounces -> home,
+   `CHAIN_POINTS` 32 per outgoing hook in the view (`b`), Out-ranged = thrower farther than your range (`last_d`),
+   bots guess-throw only at round trip <= 3 s (`BOT_GUESS_TRIP`), static `hook` block for the tooltips' round trip
+   (chonkShopLogic.roundTrip), Hook tile "out" while in flight, chonkChain.ts batch + clamped aim end. Measured:
+   live L20/S20 empty throw home in 7.90 s (14 bounces); L20 Bouncy at 80/89 deg: 60/59 bounces, full range, home in
+   11.8/11.9 s; HL2 600 ticks 10 L20 Bouncy hooks: 0.16-0.24 ms/tick CPU, snapshot p95 1.9 KB; join message < 8 KB.
+   Model shifts from base 818 -> 980: base TTK 22.3/27.9 -> 23.5/29.1 s; hook length KD at L5 = L20 = 2.01 (band
+   2.0-4.0, at the floor).
 4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
 

@@ -1598,7 +1598,7 @@ def test_chonk_map_is_wide_and_the_hook_reaches_half_the_enemy_bank():
     # 2.5x the old 120, base range from your river edge half way into the enemy bank; step 6 sells more range);
     # "the characters move too fast. they should move at about half this pace"
     assert chonk.RIVER_L == chonk.W - chonk.RIVER_R == chonk.BANK and chonk.RIVER_R - chonk.RIVER_L == chonk.RIVER_W >= 180
-    assert chonk.HOOK_RANGE == chonk.RIVER_W + chonk.BANK // 2
+    assert chonk.FIGHT_RANGE == chonk.RIVER_W + chonk.BANK // 2 and chonk.HOOK_RANGE == chonk.HOOK_LENGTH[0]
     assert chonk.BASE_SPEED == 125
     for x, y, w, h in chonk.ROCKS:
         assert 0 <= x and x + w <= chonk.RIVER_L or chonk.RIVER_R <= x and x + w <= chonk.W

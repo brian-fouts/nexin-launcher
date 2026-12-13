@@ -42,7 +42,17 @@ D_TYP = RIVER_W + BANK // 4
 # kill-level term (step 6 sells range as an upgrade). Hook speed: owner 2026-12-12 "the hook starts off too fast. it
 # needs to be about half this speed at level 1 and then get faster through upgrades": half of 2460 (1.8 x D_TYP, typical
 # flight 0.56 s); the shop's +7%/level takes it to 2952 at level 20.
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1230, RIVER_W + BANK // 2, 13, 2.6
+# Hook length curve brief (step 2, game-designer 2026-12-13; feedback 0d802254, owner: "extreme", "if it doesn't seem
+# broken, then it isn't correct"): the hook range per bought hook length level 0-20. Levels 1-5 grow x1.14 a level
+# (L1 1150 reaches the back line from the river edge, L5 2100 bounces off the enemy back wall), then x1.18 a level to
+# L20 ~23000 u (14 map widths): an empty reference throw at length 20 + speed 20 is home in ~8 s (round_trip below).
+# Every gain is >= 170 u (> 10% of W) and larger than the one before. tests/test_chonk_hook_length.py checks it.
+HOOK_LENGTH = [980, 1150, 1340, 1560, 1810, 2100, 2440, 2840, 3310, 3860, 4520,
+               5300, 6220, 7310, 8600, 10120, 11910, 14040, 16550, 19510, 23020]
+# The fight strip's reach (map layout: from your river edge half way into the enemy bank). Bots hang around there and
+# the Flare throws that far; it was the base hook range before the curve brief and stays the map's geometry.
+FIGHT_RANGE = RIVER_W + BANK // 2
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1230, HOOK_LENGTH[0], 13, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
@@ -79,15 +89,12 @@ RUN_SPEED_GAIN = 0.045
 HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
-# round 2 step 6 (owner: "hook length needs to be an upgrade"): flat u of hook range per level. Owner 2026-12-12: "hook
-# length should upgrade a lot faster. by level 5 i should be able to touch the far side from my far side. by level 10 i
-# should be able to bounce my hook off of their back wall and into the river". A chonk 0 at its own back wall throws
-# from its body edge (2 x BASE_R from the wall) and touches the far wall with the hook's edge: W - 2 x 22 - 13 = 1571.
-# 155/level: level 5 = 1593 (touches it), level 10 = 2368 (bounces off their back wall and flies 797 back, to x 818:
-# the middle of the river). tests/test_chonk_hook_length.py checks both. Kill levels add no range.
-HOOK_LENGTH_GAIN = 155
-OUTRANGED_BY = 1  # death tip "Out-ranged": the killer's hook length is at least this many levels above yours (one
-# level is 155 u since owner 2026-12-12; it was 5 levels at 6 u each)
+# Hook length: the HOOK_LENGTH table above (step 3 of the hook length plan replaced the flat 155 u a level). Kill
+# levels add no range. Death tip "Out-ranged": only when the victim's range is shorter than the straight distance to
+# the killer at the hit (past L4 everyone reaches everyone, so a level difference means nothing).
+# Bots throw into the fog (scout / blind) only while their reference round trip is at most this (s): a long miss locks
+# the hook out for up to 19 s.
+BOT_GUESS_TRIP = 3.0
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 38  # hook radius incl. the big snack (step 6 fix round 3: was 40; hitbox 20 alone is 38)
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
@@ -130,7 +137,7 @@ ITEMS = {
     "flare": {
         "kind": "consumable", "price": 80, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",
         "text": "Throw at the cursor: lifts the fog in a 200 radius for 10 s (both teams see the flame).",
-        "params": {"range": HOOK_RANGE, "flight": 0.4, "sides": ("river", "enemy"), "radius": 200, "secs": 10.0,
+        "params": {"range": FIGHT_RANGE, "flight": 0.4, "sides": ("river", "enemy"), "radius": 200, "secs": 10.0,
                    "team_shared": True, "enemy_sees": True, "works_while_dead": True, "per_team": 2,
                    "reveals": ("chonk", "mine", "totem")},
     },
@@ -158,11 +165,12 @@ ITEMS = {
     },
     "bouncy": {
         "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
-        "text": "Each wall bounce makes your hook x1.5 longer (max 2800, first 5 bounces).",
+        "text": "Each wall bounce makes your hook x1.5 longer (first 5 bounces, up to 1.5 x your range, at least 2800).",
         # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
         # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
         # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
-        "params": {"grow": 1.5, "max_range": 2800, "grow_bounces": 5},
+        # curve brief: cap = max(max_range, cap_x x hook range), so Bouncy still adds reach at L20 (~34500)
+        "params": {"grow": 1.5, "max_range": 2800, "cap_x": 1.5, "grow_bounces": 5},
     },
     "grapple": {
         "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
@@ -254,10 +262,45 @@ def comeback(deficit):
     return min(COMEBACK_CAP, 1 + COMEBACK_STEP * deficit) if deficit >= COMEBACK_FROM else 1.0
 
 
+def hook_range_at(lv):
+    """The hook range at bought hook length level lv (0-20)."""
+    return HOOK_LENGTH[max(0, min(SHOP_MAX_LEVEL, int(lv)))]
+
+
+def hook_speed_at(lv):
+    return HOOK_SPEED * (1 + HOOK_SPEED_GAIN * lv)
+
+
+REF_X = BANK // 2  # the reference throw (curve brief): a team-0 chonk at x 270, y H/2, throws straight right, empty
+
+
+def round_trip(rng, sp, r=BASE_R, hr=HOOK_R):
+    """Seconds out and back for the reference throw (CTO HL7: range / speed + the straight flight home / speed). The
+    tip starts at REF_X + r and reflects between hr and W - hr; the home leg ends at the body's edge."""
+    lo, hi = hr, W - hr
+    span = hi - lo
+    s = (REF_X + r - lo + rng) % (2 * span)
+    x = lo + (s if s <= span else 2 * span - s)
+    return (rng + max(0.0, abs(x - REF_X) - r)) / sp
+
+
+def bouncy_cap(bz, rng):
+    """Bouncy's cap for a throw of range rng (curve brief): max(max_range, cap_x x range)."""
+    return max(bz["max_range"], bz.get("cap_x", 1.0) * rng)
+
+
+def trips():
+    """trips[length level][speed level]: the reference round trip, 0.1 s (static; the shop tooltips of hook length
+    and hook speed add it at your other level, so the length vs speed choice reads before you buy)."""
+    return [[round(round_trip(hook_range_at(a), hook_speed_at(b)), 1) for b in range(SHOP_MAX_LEVEL + 1)]
+            for a in range(SHOP_MAX_LEVEL + 1)]
+
+
 def stat_text(stat, lv):
     """What `stat` at bought level `lv` gives, in words (shop tooltip: now -> next)."""
+    """What `stat` at bought level `lv` gives, in words (shop tooltip: now -> next)."""
     if stat == "hook_speed":
-        return f"hook flies {round(HOOK_SPEED * (1 + HOOK_SPEED_GAIN * lv))}/s"
+        return f"hook flies {round(hook_speed_at(lv))}/s"
     if stat == "hitbox":
         return f"hook radius {HOOK_R + HITBOX_GAIN * lv:g}"
     if stat == "run_speed":
@@ -270,7 +313,8 @@ def stat_text(stat, lv):
     if stat == "armor":
         return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
     if stat == "hook_length":
-        return f"{HOOK_RANGE + HOOK_LENGTH_GAIN * lv}"  # the tooltip: "Hook length · level 0/20", "Next level: 818 → 973"
+        rng = hook_range_at(lv)  # the tooltip adds the round trip: "23020 (14 map widths), 8.0 s out and back"
+        return f"{rng} ({rng / W:.{0 if rng >= 10 * W else 1}f} map widths)"
     raise KeyError(stat)
 
 
@@ -303,7 +347,10 @@ BOT_ITEMS = False
 PERMANENTS = [k for k, v in ITEMS.items() if v["kind"] == "permanent"]
 MAX_EFFECTS = 64  # Flares 4 + Walls 6 + Totems 10 + mines 30 = 50 at most (C32/C39)
 BOUNCE_STEPS = 4  # wall hits a hook handles per tick
-BOUNCE_LIMIT = 24  # stuck guard only: past this many bounces in one throw the hook goes home (never reached in play)
+# CTO HL1: no legal throw meets the limit (L20 + Bouncy near-vertical ~59 bounces); BOUNCE_STEPS bounds the tick cost.
+BOUNCE_LIMIT = 64
+STUCK_MOVE, STUCK_BOUNCES = 2.0, 3  # a hook trapped in a Wall pocket (3 bounces in a row each < 2 u apart) goes home
+CHAIN_POINTS = 32  # the snapshot sends the last <= 32 bounce points of an outgoing hook (HL4: the chain follows them)
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -344,7 +391,7 @@ def first_wall(x1, y1, x2, y2, rects):
 def strip(team):
     """The fight strip's x range on that team's bank, kept 30 off both ends: where a base hook reaches the enemy's river
     edge from (bots hang around here)."""
-    depth = HOOK_RANGE - RIVER_W
+    depth = FIGHT_RANGE - RIVER_W
     return (RIVER_L - depth + 30, RIVER_L - 30) if team == 0 else (RIVER_R + 30, RIVER_R + depth - 30)
 
 
@@ -657,7 +704,8 @@ class Chonk:
         self.spent = 0
         self.life_hits = 0  # hook hits taken this life (death tip)
         self.last_hook = "hook"  # how the last hook that hit me flew: "hook" or "far" (death tip)
-        self.last_out = 0.0  # how far that hook had flown (death tip "Out-ranged")
+        self.last_out = 0.0  # how far that hook had flown
+        self.last_d = 0.0  # how far its thrower stood (death tip "Out-ranged": farther than my range)
         # inventory (inventory step 2): INV_SLOTS slots of {"item", "n" charges (mines: ready), "cd" s} or None; kept on
         # death. `mods` = the permanent items' effects, recomputed only when the inventory changes (C32).
         self.inv: list = [None] * INV_SLOTS
@@ -697,11 +745,11 @@ class Chonk:
 
     @property
     def hook_range(self):
-        return HOOK_RANGE + HOOK_LENGTH_GAIN * self.up["hook_length"]  # no kill-level term (step 6 sells range)
+        return hook_range_at(self.up["hook_length"])  # no kill-level term (step 6 sells range)
 
     @property
     def hook_speed(self):
-        return HOOK_SPEED * (1 + HOOK_SPEED_GAIN * self.up["hook_speed"])
+        return hook_speed_at(self.up["hook_speed"])
 
     @property
     def hook_r(self):
@@ -1450,6 +1498,11 @@ class Game(BaseGame):
             if c.team != e["tm"] and c.alive and dist(c.x, c.y, e["x"], e["y"]) - c.r <= p["blast"]:
                 self._damage(att, c, p["dmg"], how="mine")
 
+    @staticmethod
+    def bot_may_guess(c):
+        """Curve brief: a bot throws into the fog (scout / blind) only while its reference round trip is <= BOT_GUESS_TRIP."""
+        return round_trip(c.hook_range, c.hook_speed) <= BOT_GUESS_TRIP
+
     def _throw(self, c):
         c.cd = HOOK_CD
         self.hid += 1
@@ -1458,7 +1511,7 @@ class Game(BaseGame):
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
                            "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
-                           "cap": max(bz["max_range"], c.hook_range) if bz else 0, "caught": False,
+                           "cap": bouncy_cap(bz, c.hook_range) if bz else 0, "caught": False, "pts": [], "tiny": 0,
                            "dbl": bool(c.buffs.pop("double", None))})
         self.emit("throw", x=c.x, y=c.y)
 
@@ -1607,6 +1660,14 @@ class Game(BaseGame):
                     self.emit("boing", x=h["x"], y=h["y"])
                 h["bounced"] = True
                 h["nb"] = h.get("nb", 0) + 1
+                pts = h.setdefault("pts", [])
+                pts.append((h["x"], h["y"]))
+                if len(pts) > CHAIN_POINTS:
+                    del pts[0]
+                h["tiny"] = h.get("tiny", 0) + 1 if moved < STUCK_MOVE else 0
+                if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
+                    h["back"] = True
+                    return
                 if bz and h["nb"] <= bz["grow_bounces"]:
                     h["range"] = min(h["cap"], h["range"] * bz["grow"])
                 stepd -= moved
@@ -1689,6 +1750,7 @@ class Game(BaseGame):
                     hit.life_hits += 1
                     hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
                     hit.last_out = h["out"]
+                    hit.last_d = dist(o.x, o.y, hit.x, hit.y)
                     self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
                     self.emit("hit", x=hit.x, y=hit.y)
         else:
@@ -1814,7 +1876,7 @@ class Game(BaseGame):
         line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
         if how == "bullseye":
             counter = "Armor narrows bullseyes"
-        elif (att.up["hook_length"] - v.up["hook_length"] >= OUTRANGED_BY and v.last_out > v.hook_range):
+        elif v.last_d > v.hook_range:
             counter = "Out-ranged: Hook length reaches them, Run speed closes the gap"
         elif how == "far" and att.up["hook_speed"] > 0:
             counter = "Run speed dodges, hook speed catches"
@@ -2129,13 +2191,15 @@ class Game(BaseGame):
             for key, m in mem.fresh(self.t):
                 gx, gy = mem.guess(key, self.t)
                 c.ax, c.ay = gx + self.rng.uniform(-45, 45), gy + self.rng.uniform(-45, 45)
-                if dist(c.x, c.y, gx, gy) < c.hook_range and c.cd <= 0 and self.rng.random() < BOT_BLIND_HOOK:
+                if (dist(c.x, c.y, gx, gy) < c.hook_range and c.cd <= 0 and self.bot_may_guess(c)
+                        and self.rng.random() < BOT_BLIND_HOOK):
                     c.want_hook = True
                     if c.mods.get("bouncy") and self.rng.random() < BOT_BOUNCY_AIM:  # off the nearer top/bottom edge
                         c.ay = -c.ay if c.ay < H / 2 else 2 * H - c.ay
                 break
             else:  # nothing remembered: a scouting throw into the fog (a hook's tip lifts it, as for a person)
-                if c.cd <= 0 and not any(h["o"] == c.pid for h in self.hooks) and self.rng.random() < BOT_SCOUT_HOOK:
+                if (c.cd <= 0 and self.bot_may_guess(c) and not any(h["o"] == c.pid for h in self.hooks)
+                        and self.rng.random() < BOT_SCOUT_HOOK):
                     d = self.rng.uniform(60, max(60.0, c.hook_range - 60))
                     ang = self.rng.uniform(-0.6, 0.6) + (0.0 if c.team == 0 else math.pi)
                     c.ax, c.ay = c.x + math.cos(ang) * d, clamp(c.y + math.sin(ang) * d, 0, H)
@@ -2364,7 +2428,7 @@ class Game(BaseGame):
         out = {
             "score": self.score,
             "chonks": [self._row(c, pid) for c in self.chonks.values() if c.alive and seen(c)],
-            "hooks": [{"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]} for h in self.hooks if hook_seen(h)],
+            "hooks": [self._hook_row(h) for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
         }
         fx_on = self.fx_on(me)
@@ -2394,6 +2458,15 @@ class Game(BaseGame):
                                  if s else 0 for s in me.inv]}
         return out
 
+    @staticmethod
+    def _hook_row(h):
+        """A hook in the view; an outgoing one carries its last <= CHAIN_POINTS bounce points as a flat list (HL4), oldest
+        first, so the chain follows the bounces (older ones fold into the straight run to the owner)."""
+        row = {"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]}
+        if not h["back"] and h.get("pts"):
+            row["b"] = [r1(v) for p in h["pts"] for v in p]
+        return row
+
     def static(self):
         """Sent once per connection: the shops and every upgrade's text per level (tooltips come from the server)."""
         return {"shops": [list(r) for r in SHOPS], "price": SHOP_PRICE, "max": SHOP_MAX_LEVEL,
@@ -2401,7 +2474,12 @@ class Game(BaseGame):
                           for s in SHOP_STATS},
                 # inventory (C36): the item catalog's version only; the client asks for the catalog ({act: "items"})
                 # when its cached copy has another version (the full text would push the join message past 8 KB)
-                "slots": INV_SLOTS, "items_v": ITEMS_VERSION}
+                "slots": INV_SLOTS, "items_v": ITEMS_VERSION,
+                # the round trip's inputs (curve brief; chonkShopLogic.roundTrip mirrors round_trip): the shop tooltips
+                # of hook length and hook speed add it at your other level (the 21 x 21 table would push the join
+                # message past 8 KB)
+                "hook": {"len": HOOK_LENGTH, "sp": HOOK_SPEED, "spg": HOOK_SPEED_GAIN, "ref": [REF_X, BASE_R, HOOK_R],
+                         "w": W}}
 
     def summary(self):
         """Game-over screen: each team (winners first), every chonk's gold by source and levels per stat."""

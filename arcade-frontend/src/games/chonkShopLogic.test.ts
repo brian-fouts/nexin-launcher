@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, roundTrip, type ChonkStatic } from "./chonkShopLogic";
 import { stallPlace } from "./chonkStallLogic";
 import { shopLayout, tooltip } from "./shopLogic";
 import { playArea } from "./chonkFitLogic";
@@ -33,6 +33,26 @@ describe("Chonk shop (plan 2026-12-08 step 5)", () => {
     const t = tooltip(it, 100);
     expect(t.title).toBe("Hook length · level 0/20");
     expect(t.lines).toContain("Next level: 818 → 824");
+  });
+  // chonk.py static "hook" (hook length curve brief); test_chonk_hook_length.py checks the same cells server side
+  const HOOK = { len: [980, 1150, 1340, 1560, 1810, 2100, 2440, 2840, 3310, 3860, 4520, 5300, 6220, 7310, 8600, 10120,
+    11910, 14040, 16550, 19510, 23020], sp: 1230, spg: 0.07, ref: [270, 22, 13] as [number, number, number], w: 1628 };
+  it("round trip mirrors chonk.py round_trip: the brief's speed 0 and speed 20 columns", () => {
+    const at0 = [1.6, 1.9, 2.2, 2.2, 2.2, 2.2, 2.2, 2.4, 2.8, 3.7, 4.7, 4.8, 5.2, 6.7, 7.4, 8.6, 10.0, 12.4, 13.9, 16.1, 19.2];
+    at0.forEach((t, lv) => expect(roundTrip(HOOK, lv, 0)).toBeCloseTo(t, 1));
+    expect(roundTrip(HOOK, 20, 20)).toBeCloseTo(8.0, 1);
+    expect(roundTrip(HOOK, 10, 20)).toBeCloseTo(1.98, 1);
+  });
+  it("hook length and hook speed tooltips show the round trip at your other level", () => {
+    const st: ChonkStatic = { ...STAT, hook: HOOK, stats: { ...STAT.stats,
+      hook_length: { label: "Hook length", levels: ["980 (0.6 map widths)", ...Array.from({ length: 19 }, (_, i) => `L${i + 1}`), "23020 (14 map widths)"] } } };
+    let it = chonkShopItems(st, { hook_length: 19, hook_speed: 20 }).find((i) => i.key === "hook_length")!;
+    expect(it.next).toBe("23020 (14 map widths), 8.0 s out and back");
+    it = chonkShopItems(st, { hook_length: 19, hook_speed: 0 }).find((i) => i.key === "hook_length")!;
+    expect(it.next).toBe("23020 (14 map widths), 19.2 s out and back");
+    const sp = chonkShopItems(st, { hook_length: 20, hook_speed: 19 }).find((i) => i.key === "hook_speed")!;
+    expect(sp.next).toBe("hook_speed 20, 8.0 s out and back");
+    expect(chonkShopItems(STAT, {}).find((i) => i.key === "hook_length")!.now).toBe("hook_length 0"); // no hook block: as before
   });
   it("the aim line's reach tick grows with hook length (7 at level 0, 14 at 20)", () => {
     expect(reachTick(0)).toBe(7);

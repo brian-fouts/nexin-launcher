@@ -66,7 +66,7 @@ def walk(r, start, goal):
 
 
 def strip_x0():
-    return ch.RIVER_L - (ch.HOOK_RANGE - ch.RIVER_W)
+    return ch.RIVER_L - (ch.FIGHT_RANGE - ch.RIVER_W)
 
 
 # ---- Done means 1: aspect, river ----
@@ -170,17 +170,17 @@ def test_path_to_shop_from_a_start_grid(r):
 
 # ---- Done means 7: range, hook speed, snack ----
 def test_range_speed_and_snack():
-    rng = ch.HOOK_RANGE
+    rng = ch.FIGHT_RANGE  # the map's fight strip reach; the base hook is the curve brief's 980 (HOOK_LENGTH[0])
     flight = ch.D_TYP / ch.HOOK_SPEED
     assert abs(rng - (ch.RIVER_W + ch.BANK / 2)) <= 0.1 * (ch.RIVER_W + ch.BANK / 2)
     c = ch.Chonk("p", "P", 0, 0)
     c.level = ch.MAX_CHONK
-    assert c.hook_range == rng  # no kill-level term
+    assert c.hook_range == ch.HOOK_RANGE == ch.HOOK_LENGTH[0] >= rng  # no kill-level term
     # owner 2026-12-12: the base hook is half the old 3.6 x D_TYP (typical flight 0.28 s -> 0.56 s); upgrades speed it up
     assert 1.7 <= ch.HOOK_SPEED / ch.D_TYP <= 1.9 and 0.52 <= flight <= 0.60
     assert ch.HOOK_SPEED * (1 + ch.HOOK_SPEED_GAIN * ch.SHOP_MAX_LEVEL) >= 2 * ch.HOOK_SPEED
     assert ch.MID - ch.RIVER_L <= rng and ch.RIVER_R - ch.MID <= rng  # the snack lane, from both river edges
-    assert ch.FAR_HOOK == pytest.approx(0.8 * rng)
+    assert ch.FAR_HOOK == pytest.approx(0.8 * ch.HOOK_RANGE)
     note(f"7  base range {rng} (river + bank/2 = {ch.RIVER_W + ch.BANK / 2:.0f}), hook speed {ch.HOOK_SPEED}, "
          f"D_TYP {ch.D_TYP}, ratio {ch.HOOK_SPEED / ch.D_TYP:.2f}, typical flight {flight:.3f} s, max flight "
          f"{rng / ch.HOOK_SPEED:.2f} s; snack lane {ch.MID - ch.RIVER_L:.0f} from each edge; FAR_HOOK {ch.FAR_HOOK:.0f}")

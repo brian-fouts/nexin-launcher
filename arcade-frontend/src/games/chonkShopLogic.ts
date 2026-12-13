@@ -12,13 +12,35 @@ export interface ChonkStatic {
   shops: [number, number, number, number][];
   price: number; max: number;
   stats: Record<string, { label: string; levels: string[] }>;
+  /** The round trip's inputs (chonk.py static "hook"): range per hook length level, base speed and gain per level,
+   *  the reference throw [x, body r, hook r] and the map width. */
+  hook?: { len: number[]; sp: number; spg: number; ref: [number, number, number]; w: number };
 }
 
-/** The popover's items from the server's text: cost, level, and now -> next (or MAX). */
+/** Seconds out and back for the reference throw (mirrors chonk.py round_trip, CTO HL7): range / speed + the straight
+ *  flight home / speed. The tip starts at ref x + body r and reflects between hook r and W - hook r. */
+export function roundTrip(hk: NonNullable<ChonkStatic["hook"]>, lenLv: number, spLv: number): number {
+  const rng = hk.len[Math.max(0, Math.min(hk.len.length - 1, lenLv))], sp = hk.sp * (1 + hk.spg * spLv);
+  const [x0, r, hr] = hk.ref, lo = hr, span = hk.w - 2 * hr;
+  const s = (x0 + r - lo + rng) % (2 * span), x = lo + (s <= span ? s : 2 * span - s);
+  return (rng + Math.max(0, Math.abs(x - x0) - r)) / sp;
+}
+
+const tripText = (t: number) => `${t.toFixed(1)} s out and back`;
+
+/** The popover's items from the server's text: cost, level, and now -> next (or MAX). Hook length and hook speed add
+ *  the round trip at your other level (curve brief: the length vs speed choice reads before you buy). */
 export function chonkShopItems(st: ChonkStatic, up: Record<string, number>): ShopItem[] {
+  const hk = st.hook, len = up.hook_length ?? 0, sp = up.hook_speed ?? 0;
   return SHOP.items.map(({ key, hot }) => {
     const t = st.stats[key], lv = up[key] ?? 0;
-    return { key, hot, label: t?.label ?? key, level: lv, max: st.max, cost: st.price, now: t?.levels[lv], next: t?.levels[lv + 1] };
+    let now = t?.levels[lv], next = t?.levels[lv + 1];
+    if (hk && (key === "hook_length" || key === "hook_speed")) {
+      const trip = (l: number) => key === "hook_length" ? roundTrip(hk, l, sp) : roundTrip(hk, len, l);
+      if (now !== undefined) now = `${now}, ${tripText(trip(lv))}`;
+      if (next !== undefined) next = `${next}, ${tripText(trip(lv + 1))}`;
+    }
+    return { key, hot, label: t?.label ?? key, level: lv, max: st.max, cost: st.price, now, next };
   });
 }
 

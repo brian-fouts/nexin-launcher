@@ -33,7 +33,10 @@ BASE = build()
 
 # ---- stats from a build (bought levels) and a chonk (kill) level ----
 def hook_range(b):
-    return ch.HOOK_RANGE + ch.HOOK_LENGTH_GAIN * b["hook_length"]
+    """The HOOK_LENGTH table, linear between levels (the model's builds buy fractional levels)."""
+    lv = min(float(b["hook_length"]), ch.SHOP_MAX_LEVEL)
+    i = min(int(lv), ch.SHOP_MAX_LEVEL - 1)
+    return ch.HOOK_LENGTH[i] + (ch.HOOK_LENGTH[i + 1] - ch.HOOK_LENGTH[i]) * (lv - i)
 
 
 def hook_speed(b):
@@ -168,7 +171,7 @@ def test_constants():
     assert ch.SHOP_MAX_LEVEL == 20 and len(STATS) == 7 and STATS[-1] == "hook_length" and ch.SHOP_PRICE > 0
     for name in ("START_GOLD", "PASSIVE_GOLD", "TEAM_SHARE", "BOUNTY_BASE", "BOUNTY_PER_LEVEL", "COMEBACK_STEP",
                  "COMEBACK_CAP", "COMEBACK_FROM", "HOOK_SPEED_GAIN", "HITBOX_GAIN", "RUN_SPEED_GAIN", "HEALTH_GAIN", "DAMAGE_GAIN",
-                 "ARMOR_GAIN", "HOOK_LENGTH_GAIN", "HOOK_R_CAP", "BIG_SNACK_R", "BULLSEYE_ARMOR"):
+                 "ARMOR_GAIN", "HOOK_R_CAP", "BIG_SNACK_R", "BULLSEYE_ARMOR"):
         assert getattr(ch, name) > 0, name
 
 
@@ -280,8 +283,9 @@ def test_hook_radius_and_heal():
 
 # ---- hook length brief: base TTK unchanged by the reach model; spawn layout kept (owner 2026-12-12 faster length) ----
 def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
-    # base hook speed halved (owner 2026-12-12): slower hooks are easier to dodge, so base TTK went 16.7/22.3 -> 22.3/27.9
-    for e, was in ((35, 22.3), (70, 27.9)):
+    # base hook speed halved (owner 2026-12-12): slower hooks are easier to dodge, so base TTK went 16.7/22.3 -> 22.3/27.9;
+    # hook length curve brief (base range 818 -> 980, deeper into the enemy bank): 23.5/29.1
+    for e, was in ((35, 23.5), (70, 29.1)):
         t = ttk(BASE, BASE, e)
         note(f"R  e={e}: base vs base TTK {t:.1f} s (D_TYP model {was} s)")
         assert t == pytest.approx(was, abs=0.3)

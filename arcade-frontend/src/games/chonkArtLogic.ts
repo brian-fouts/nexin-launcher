@@ -1,18 +1,6 @@
 // Chonk Sticks art, the WebGL/canvas-free parts (owner: "chonk sticks needs better art ... the hook needs to be cool and
 // scary looking ... a meat hook on a chain and when you hit someone with it, blood should erupt out of the target").
 
-/** Chain links from (x0, y0) to (x1, y1): centre and angle of each link, alternating flat/edge-on (`edge`). */
-export function chainLinks(x0: number, y0: number, x1: number, y1: number, pitch = 9): { x: number; y: number; a: number; edge: boolean }[] {
-  const len = Math.hypot(x1 - x0, y1 - y0), a = Math.atan2(y1 - y0, x1 - x0);
-  const n = Math.max(0, Math.floor(len / pitch));
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) * pitch / len;
-    out.push({ x: x0 + (x1 - x0) * t, y: y0 + (y1 - y0) * t, a, edge: i % 2 === 1 });
-  }
-  return out;
-}
-
 export type Drop = { x: number; y: number; vx: number; vy: number; h: number; vh: number; r: number; landed: boolean };
 
 /** A blood eruption at (x, y): `n` droplets thrown up and out, mostly away from where the hook came from (`dir`). */

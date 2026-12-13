@@ -2,7 +2,7 @@
 // good. the walls should look good. and the hook needs to be cool and scary looking ... a meat hook on a chain and when
 // you hit someone with it, blood should erupt out of the target"). After the owner's Pudge Wars shots: sunlit grass,
 // ragged mud banks, a deep violet-blue river, rocky outcrops. CC0 textures are the ice games' (public/art-textures/ice).
-import { HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, bloodBurst, hookHalfWidth, chainLinks, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
+import { HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, bloodBurst, hookHalfWidth, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
 import { hash } from "./castleGround";
 
 const TEX = "/art-textures/ice/";
@@ -409,19 +409,8 @@ export function drawRock(g2: CanvasRenderingContext2D, x: number, y: number, w: 
   for (let k = 0; k < w / 10; k++) { g2.beginPath(); g2.arc(x + 6 + k * 10 + hash(k, x) * 4, y + 3, 2.5 + hash(k, y) * 2, 0, Math.PI * 2); g2.fill(); }
 }
 
-/** The chain colours (step 8, brief B): dark worn iron, a touch lighter than the hook so it reads over the river. */
-export const CHAIN_IRON = { body: "#403c37", lit: "#5f5a53" };
-
-/** The chain from the thrower to the hook: dark iron links, alternating flat and edge-on. */
-export function drawChain(g2: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number) {
-  for (const l of chainLinks(x0, y0, x1, y1, 9)) {
-    g2.save(); g2.translate(l.x, l.y); g2.rotate(l.a);
-    g2.strokeStyle = CHAIN_IRON.body; g2.lineWidth = 3.5;
-    if (l.edge) { g2.beginPath(); g2.moveTo(-6, 0); g2.lineTo(6, 0); g2.stroke(); g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke(); }
-    else { g2.beginPath(); g2.ellipse(0, 0, 6.5, 3.5, 0, 0, Math.PI * 2); g2.stroke(); g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke(); }
-    g2.restore();
-  }
-}
+/** The chain colours (step 8, brief B) and its draw: chonkChain.ts (one batch for every chain, HL5). */
+export { CHAIN_IRON } from "./chonkChain";
 
 /** The hook's curve as a closed outline (hook-local units, flying toward +x): from the top of the curve round to a
  *  needle point (owner: "they should be sharp, and stained with blood"). The shank is drawn apart (drawMeatHook). */

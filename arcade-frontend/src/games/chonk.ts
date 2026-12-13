@@ -1,5 +1,6 @@
 import { play } from "../audio";
-import { Blood, drawChain, drawMeatHook, drawRiverFlow } from "./chonkArt";
+import { Blood, drawMeatHook, drawRiverFlow } from "./chonkArt";
+import { ChainBatch, aimEnd, type Rect } from "./chonkChain";
 import { hookEye } from "./chonkArtLogic";
 import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
 import { chonkFit } from "./chonkFitLogic";
@@ -57,6 +58,9 @@ export default function chonk(c: GameCtx): GameClient {
   const live: any = { chonks: [], hooks: [], me: null, fx_on: null, grapples: null };
   const fpos: [number, number] = [0, 0];
   const fountainPos = (fr: number[]): [number, number] => { fpos[0] = fr[0]; fpos[1] = fr[1]; return fpos; };
+  const chains = new ChainBatch(), seenRect: Rect = [0, 0, 0, 0], aim = new Float64Array(3); // reused every frame (HL5/HL6)
+  const DASH = [3, 6], NO_DASH: number[] = [];
+  let hookOut = false; // my hook is in flight (the Hook tile shows it out; one hook at a time)
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and the status
@@ -282,20 +286,29 @@ export default function chonk(c: GameCtx): GameClient {
       const fit = f;
       const avoid: Box[] = []; // the score header and team lists are in the HUD now: nothing on the field to dodge
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
-      // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
+      // meat hooks on chains (owner: "this needs to be a meat hook on a chain"). Hook length build (HL4/HL5): the chain
+      // runs thrower -> the hook's last <= 32 bounce points (`b`) -> the hook's eye, every chain in one clipped batch
+      chains.reset();
+      hookOut = false;
       for (const hk of hooks as any[]) {
+        if (hk.o === g.me?.id) hookOut = true;
         const o: any = pos.get(hk.o);
+        const b: number[] | undefined = hk.b;
+        const fx0 = b && b.length >= 2 ? b[b.length - 2] : o?.x, fy0 = b && b.length >= 2 ? b[b.length - 1] : o?.y;
+        // the hook faces away from the last thing it left: its last bounce, else its thrower
+        if (fx0 != null && Math.hypot(hk.x - fx0, hk.y - fy0) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - fy0, hk.x - fx0));
         if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
-          if (Math.hypot(hk.x - o.x, hk.y - o.y) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - o.y, hk.x - o.x));
           const [ex, ey] = hookEye(hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // the chain runs to the hook's eye
-          drawChain(g2, o.x, o.y, ex, ey);
+          chains.start(o.x, o.y); chains.addFlat(b); chains.add(ex, ey);
         }
-        drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // step 8: the curve is the hitbox (diameter 2r)
       }
       for (const l of fountainFx.holds(now)) { // a grapple lodged on the fountain's rim: its chain back to the puller
         const o: any = pos.get(l.o);
-        if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); drawChain(g2, o.x, o.y, ex, ey); }
+        if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); chains.start(o.x, o.y); chains.add(ex, ey); }
       }
+      seenRect[0] = wx0; seenRect[1] = wy0; seenRect[2] = wx1; seenRect[3] = (h - f.oy) / f.s;
+      chains.draw(g2, seenRect);
+      for (const hk of hooks as any[]) drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // step 8: the curve is the hitbox
       fountainFx.draw(g2, now); // sparks, chips, dust and the lodged hooks
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -355,13 +368,13 @@ export default function chonk(c: GameCtx): GameClient {
         if (m) {
           const ax = (input.mouse.x - f.ox) / f.s, ay = (input.mouse.y - f.oy) / f.s;
           const d = Math.hypot(ax - m.x, ay - m.y) || 1;
-          const L = Math.min(d, me.range);
-          g2.strokeStyle = me.cd > 0 ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.35)";
-          g2.lineWidth = 1.5; g2.setLineDash([3, 6]);
-          const ex = m.x + (ax - m.x) / d * L, ey = m.y + (ay - m.y) / d * L;
+          g2.strokeStyle = me.cd > 0 || hookOut ? "rgba(255,255,255,.12)" : "rgba(255,255,255,.35)";
+          g2.lineWidth = 1.5; g2.setLineDash(DASH);
+          aimEnd(m.x, m.y, ax, ay, me.range, seenRect, aim); // HL6: clamped to the screen (a 23000 u reach)
+          const ex = aim[0], ey = aim[1];
           g2.beginPath(); g2.moveTo(m.x, m.y); g2.lineTo(ex, ey); g2.stroke();
-          g2.setLineDash([]);
-          if (d >= me.range) { // the hook's reach: a tick across the line's end (map rescale brief: "out of reach" cue);
+          g2.setLineDash(NO_DASH);
+          if (aim[2]) { // the hook's reach: a tick across the line's end (map rescale brief: "out of reach" cue);
             // step 6: it sits at your bought range and grows with every hook length level (reachTick)
             const t = reachTick(me.up?.hook_length ?? 0);
             const nx = -(ay - m.y) / d * t, ny = (ax - m.x) / d * t;
@@ -388,7 +401,7 @@ export default function chonk(c: GameCtx): GameClient {
         `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall`));
       if (me && c.role === "player") {
         hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
-        shell.bar.update("hook", chonkHook(me, hookMax), now);
+        shell.bar.update("hook", chonkHook(me, hookMax, hookOut), now);
       }
       chonkFrameCost.ms = performance.now() - tf;
     },

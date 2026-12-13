@@ -23,7 +23,7 @@ TABLE: list = []
 CYC = ec.THROW_CYCLE
 C0 = ch.BASE_R + ch.HOOK_R  # base corridor
 T_TYP = ch.D_TYP / ch.HOOK_SPEED  # typical flight
-STRIP_A = (ch.HOOK_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k)
+STRIP_A = (ch.FIGHT_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k; the map strip, not the curve brief base hook)
 TIP_DEPTH = 146  # mean hook-tip depth into the enemy bank (half the reach budget 292)
 AGE_ERR, AGE_SHARE, FOG_ERR_CAP = 125, 0.5, 150  # fog aim error = min(cap, run speed x share x info age)
 HITS_PER_KILL = 1.8

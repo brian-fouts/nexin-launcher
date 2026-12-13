@@ -419,7 +419,7 @@ def test_a_thrower_shows_for_one_second_once_its_hook_leaves_the_fog():
 
 def test_a_hook_thrown_back_into_its_own_bank_shows_nobody():
     g, a, b = q4_game()
-    hook(g, a, 0, 150)
+    hook(g, a, a.x, 0)  # straight up: every hook bounces (owner 2026-12-13), this one only off the top and bottom
     steps(g, 1.5)
     assert a.shown_until < 0 and not g.sees(b, a.x, a.y, a.r)
 
@@ -459,7 +459,7 @@ def approach_game():
     g.snack = None
     side = 1 if bot.team == 1 else -1
     bot.x, bot.y = ch.MID + side * (ch.RIVER_W / 2 + 80), 60  # its own bank, top of its strip
-    a.x, a.y = ch.MID - side * (ch.RIVER_W / 2 + 60), ch.H - 60  # the far bank's bottom: beyond its reach
+    a.x, a.y = ch.MID - side * (ch.RIVER_W / 2 + 340), ch.H - 60  # deep in the far bank's bottom: beyond its reach
     a.mx = a.my = 0.0
     return g, bot, a, side
 

@@ -603,7 +603,7 @@ def test_bouncy_grows_only_its_first_bounces_and_without_it_bounces_add_nothing(
             grown.append(h["nb"])
     # owner 2026-12-13: it keeps bouncing past grow_bounces, but only the first grow_bounces bounces add length
     assert h["nb"] > P["bouncy"]["grow_bounces"] and all(n <= P["bouncy"]["grow_bounces"] for n in grown)
-    assert h["range"] <= max(P["bouncy"]["max_range"], a.hook_range)
+    assert h["range"] <= ch.bouncy_cap(P["bouncy"], a.hook_range)
     g2 = game()
     a, b = g2.chonks["a"], g2.chonks["b"]
     park(b)

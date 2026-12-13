@@ -15,8 +15,10 @@ export function chonkBoard(board: BoardRow[], meId: string | undefined, team: st
 }
 
 /** The Hook tile: ready, or a cooldown sweep (left / the longest seen) with the seconds as its cost line. */
-export function chonkHook(me: { alive: boolean; cd: number }, max: number) {
+export function chonkHook(me: { alive: boolean; cd: number }, max: number, out = false) {
   if (!me.alive) return { ready: false, cool: 1, cost: "", disabled: true };
+  // hook length curve brief: a long hook is out up to 19 s; it can't be thrown again until it is home
+  if (out) return { ready: false, cool: 1, cost: "out", disabled: false };
   if (me.cd <= 0) return { ready: true, cool: 0, cost: "", disabled: false };
   return { ready: false, cool: Math.min(1, me.cd / Math.max(max, me.cd)), cost: `${me.cd.toFixed(1)}s`, disabled: false };
 }
