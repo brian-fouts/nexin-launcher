@@ -1,5 +1,4 @@
 import type { MouseEvent } from 'react'
-import { InviteButton } from '../InviteButton'
 import { chipText, startButton, waitingNote, type LobbyModel } from '../game/lobby'
 import type { Color } from '../game/protocol'
 
@@ -8,12 +7,11 @@ const SIDE_COLOR: Record<Color, string> = { black: '#e8e8ed', red: '#ef4444' }
 /** The pre-game lobby (arcade style "sides" lobby): plain DOM, no board, re-rendered on state messages and the
  *  host's once-a-second Start countdown only (docs/tech/checkers-lobby.md F1). Names are JSX text only (S8). */
 export function CheckersLobby({
-  model, waitMs, confirming, invite, onSide, onStart, onBack,
+  model, waitMs, confirming, onSide, onStart, onBack,
 }: {
   model: LobbyModel
   waitMs: number
   confirming: boolean
-  invite: string | null
   onSide: (side: Color) => void
   onStart: (ev: MouseEvent<HTMLButtonElement>) => void
   onBack: () => void
@@ -53,7 +51,6 @@ export function CheckersLobby({
         ) : (
           <span style={{ color: 'var(--text-muted)' }}>{waitingNote(model)}</span>
         )}
-        {invite && <InviteButton url={invite} title="Play Checkers with me" />}
       </div>
     </div>
   )

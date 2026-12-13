@@ -9,7 +9,7 @@ const hostLobby: LobbyView = { seats: { black: { name: 'Ann', you: true, host: t
 
 function render(lobby: LobbyView, role: 'player' | 'watcher', waitMs = 0, confirming = false) {
   return renderToStaticMarkup(
-    <CheckersLobby model={lobbyModel(lobby, role)} waitMs={waitMs} confirming={confirming} invite={null}
+    <CheckersLobby model={lobbyModel(lobby, role)} waitMs={waitMs} confirming={confirming}
       onSide={noop} onStart={noop} onBack={noop} />,
   )
 }
@@ -50,5 +50,13 @@ describe('CheckersLobby', () => {
   it('names are text, never markup', () => {
     const html = render({ ...hostLobby, seats: { black: { name: '<img src=x>', you: true, host: true }, red: null } }, 'player')
     expect(html).not.toContain('<img')
+  })
+  it('no share or invite control for host, guest or watcher (owner rule: sharing is the launcher only)', () => {
+    const guest: LobbyView = { seats: { black: { name: 'Ann', you: false, host: true }, red: { name: 'Bo', you: true, host: false } },
+      host: false, startIn: 0 }
+    for (const html of [render(hostLobby, 'player'), render(hostLobby, 'player', 0, true), render(guest, 'player'),
+      render({ ...hostLobby, host: false }, 'watcher')]) {
+      expect(html).not.toMatch(/invite|share|copy link|link copied/i)
+    }
   })
 })

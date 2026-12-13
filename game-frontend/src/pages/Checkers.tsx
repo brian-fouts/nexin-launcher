@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Matchup } from '../InviteButton'
-import { inviteUrl } from '../share'
+import { Matchup } from '../Matchup'
 import { countdown, lobbyModel, screenFor, startButton, startClick } from '../game/lobby'
 import { CheckersLobby } from './CheckersLobby'
 import {
@@ -53,7 +52,6 @@ export default function Checkers() {
   const [now, setNow] = useState(() => performance.now())
 
   const url = websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? '')
-  const invite = inviteUrl(searchParams.get('session_id'), LAUNCHER_URL)
 
   const connect = useCallback(() => {
     if (!url) return
@@ -450,7 +448,6 @@ export default function Checkers() {
           model={lobby}
           waitMs={startAt - now}
           confirming={confirming}
-          invite={invite}
           onSide={sendSide}
           onStart={onStart}
           onBack={() => setConfirming(false)}
