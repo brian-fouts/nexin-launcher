@@ -577,63 +577,93 @@ No singleton games are live; singletons stay as they are (always open, never a l
   `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`; plus `roster_locked` (default true;
   false = non-roster-locked: Create launches at once, Join works mid-game as today). No `lobby` = today's behaviour
   (rollout compatibility, removed in step 8).
-- **Lobby rules** (ported from arcade `room.py`, behaviour unchanged): host = creator, else first in; passes on when
-  the host leaves; Start host only, 3 s grace after a host change; leaving frees your seat; empty lobby closes after
-  120 s ("game abandoned"); creator never shows up within 60 s -> closed. Presence = the lobby poll (every 1.5 s,
-  paused when hidden; no poll for 10 s = left).
+- **Lobby rules** (ported from arcade `room.py`): host = creator, else first in; Start host only, 3 s grace after a
+  host change; leaving frees your seat; empty lobby closes after 120 s ("game abandoned"); creator never shows up
+  within 60 s -> closed. Presence = the lobby poll: every 1.5 s while visible, 5 s while hidden, never stopped while
+  the page is open; no poll for 30 s = left (frees the seat, hands host on) (CTO L5).
+- **Lobby states** (CTO L1/F1): `open -> starting (start token) -> launched`, or back to `open`. Start (host click or
+  auto-start when full) takes the token under the registry lock; only the token holder calls the game, **outside the
+  lock**, with a 5 s control timeout; failure or timeout reopens the lobby with a generic "Couldn't start, try again".
+- **Limits** (CTO L3): at most 500 open lobbies in total, 3 per creator, 30 min lifetime; expiry runs in the existing
+  registry prune path.
+- **Abuse** (CTO T5/T6): lobby POSTs need a JSON body and `Origin` = the launcher origin (else 403); lobby GET has its
+  own throttle, 120/min per identity + 600/min per IP (3 lobby tabs behind one NAT fit).
+- **Server capability** (CTO D1-D3): the lobby flow is chosen per server: a registered `lobby` and not draining.
+  Servers without `lobby` keep today's flow until step 8, which lands only after old arcade releases have drained; a
+  refused registration gets 400 and the SDK backs off (no tight retry loop).
 - **Launch:** Start -> `POST <control_url>sessions {settings, watchers_allowed, creator, lineup: [{team, seat,
   identity_id, name} | {team, seat, bot: true}]}`; the game creates the session already `in_progress`, roster locked
-  to the lineup's humans. The matchmaker then hands each rostered human a player ticket (`go` URL on their next poll);
-  the lobby page redirects. A human who misses it gets Resume on the game page. Lobby watchers get Watch once it runs.
+  to the lineup's humans, and **seats players from the lineup, never from ticket data** (CTO T3). The SDK answers 400 to
+  a bad lineup: seat outside the layout, duplicate identity, too many entries or bots, unknown keys (T4).
+- **Go tickets** (CTO T1/T2): minted lazily for each viewer on their **own** poll (identity from the cookie), re-minted
+  if the last one expired unused; a poll never carries another viewer's ticket. A human who closes the page gets Resume
+  on the game page. Lobby watchers get Watch once it runs.
 - **In the game:** no lobby, no waiting, no Invite. Until every rostered human has connected (max 10 s) the game shows
-  "Starting..." (a loading state: no roster changes, no buttons), then plays; absent players are disconnected seats,
-  as today.
+  "Starting..." (a loading state: no roster changes, no buttons), then plays; absent players are disconnected seats.
+  If no rostered human connects within 60 s the game ends "game abandoned" and **stops its sim loop** (CTO F3).
 - **Launcher pages:** Create -> lobby page (`/join/<id>`, the §10 invite page grows into the lobby: seats, Sit here,
   host bot controls, Start, and Invite = the §10 share link, which is fine outside the game). Match rows: "Lobby n/m" +
-  Join (goes to the lobby). Flagged / 1-seat games: Create goes straight into the game, as today.
+  Join (goes to the lobby). Non-roster-locked / 1-seat games: Create goes straight into the game, as today. A closed
+  lobby (expired or matchmaker restart) shows "This lobby closed" + one-click **Create again** (same game and
+  settings) (CTO R1).
 - **Rematch:** in-game Rematch stays (it isn't sharing). Accepting sends players to the new session's launcher lobby,
   old seats and bots pre-filled, seats reserved 60 s for the previous players; host Starts. When everyone accepted
   (or Play again / bot games: one human) the roster is already full and it launches directly.
 
+**CTO review:** round 1 CHANGES (2026-12-13), requirements [tech/launcher-lobby.md](tech/launcher-lobby.md) L1, L3, L5,
+F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below.
+
 **Steps** (native tests per step; one batched deploy in step 9; matchmaker accepts old registrations until step 8)
 1. **game-dev · matchmaker-backend: lobby model + API.** `api/v2/registry.py` `Lobby` (layout, seats, host,
-   presence, bots, start rule), registration `lobby` + `roster_locked` validation; `api/v2/lobby.py` views:
-   `GET /api/v2/lobbies/<id>` (poll = presence; per-viewer `you`, `host`, `start_in`, `go`), `POST .../sit|stand|bot|
-   bots|start`; `create_session` returns `{lobby_id}` for locked multi-seat games, `{session_id, url}` otherwise.
-   Throttles (§10 S4 helper). Tests `api/tests/test_v2_lobby.py`: each layout, host handover, grace, even teams, fill,
-   min humans, auto-start, presence timeout, empty 120 s, creator 60 s, identity only from cookie, no ids of others.
-2. **game-dev · matchmaker-backend + sdk: launch with a lineup.** Start -> control create with `lineup`; tickets per
-   human (seat in the ticket); `go` per viewer; rematch -> lobby (pre-filled, reserved) or direct launch. SDK
-   `nexin_game/server.py`: `handle_control` takes `lineup` (session born `in_progress`, `roster_locked`, `on_create`
-   gets the lineup), `join` refuses non-rostered players for locked sessions, `roster_locked`/`lobby` in register;
-   "no rostered human within 60 s -> abandoned". Tests: `test_v2_lobby.py` (launch, go, rematch paths),
-   `sdk/python/tests` (lineup create, refusal, timeout, old create body still works).
+   presence, bots, start rule, states open/starting/launched, limits 500 / 3 per creator / 30 min in prune),
+   registration `lobby` + `roster_locked` validation, flow chosen by server capability (D1); `api/v2/lobby.py`:
+   `GET /api/v2/lobbies/<id>` (poll = presence; per-viewer `you`, `host`, `start_in`), `POST .../sit|stand|bot|bots|
+   start` (JSON + Origin check, T5); throttles 120/min/identity + 600/min/IP on GET (T6); `create_session` returns
+   `{lobby_id}` for lobby-capable locked multi-seat games, `{session_id, url}` otherwise. Tests
+   `api/tests/test_v2_lobby.py` (fake clock): each layout, host handover at 30 s, grace, even teams, fill, min humans,
+   auto-start, presence 1.5/5 s polls keep the seat and 30 s silence frees it, empty 120 s, creator 60 s, 30 min
+   expiry, 500 / 3-per-creator caps, 403 without JSON or with a foreign Origin, 3 tabs behind one IP not throttled,
+   identity only from cookie, no other viewer's ids.
+2. **game-dev · matchmaker-backend + sdk: launch with a lineup.** Start token, control call outside the lock, 5 s
+   timeout, reopen on failure (L1/F1); lazy per-viewer go tickets (T1/T2); rematch -> lobby or direct launch. SDK
+   `nexin_game/server.py`: `handle_control` takes `lineup` (validated, 400 on bad lineup, T4; session born
+   `in_progress`, roster locked, `on_create` gets the lineup), `join` seats only lineup identities (T3), register
+   sends `lobby`/`roster_locked`, back-off on a 400 registration (D3), 60 s no-show -> abandoned + stop callback (F3).
+   Tests: `test_v2_lobby.py` (double Start, host click vs auto-start-when-full -> exactly one session; control timeout
+   and 500 reopen the lobby; go only in the viewer's own poll; expired go re-minted; heartbeat after a matchmaker
+   restart keeps the lineup roster locked, R2; rematch paths), `sdk/python/tests` (lineup create, each bad-lineup
+   400, valid ticket for a non-rostered identity refused, no-show timeout, register back-off, old create body works).
 3. **game-dev · matchmaker-frontend: lobby page.** `src/v2/LobbyPage.tsx` at `/join/:id` (replaces `InvitePage`
    for lobbies; ended/unknown text kept), seat columns per team, Sit here, host bot controls, Start (grace, "Start with
-   1 bot?", "Fill with bots"), Invite (share.ts), poll 1.5 s, redirect on `go`; `GamePage.tsx` Create -> lobby, "Lobby
-   n/m" rows. Tests: `LobbyPage.test.tsx` (host/non-host, each layout, confirm flow, go redirect, poll pause/stop,
-   hostile names as text), `GamePage.test.tsx`, `logic.test.ts`.
+   1 bot?", "Fill with bots"), Invite (share.ts), poll 1.5 s visible / 5 s hidden, redirect on `go`, closed lobby ->
+   "Create again" with the same game + settings; `GamePage.tsx` Create -> lobby, "Lobby n/m" rows. Tests
+   (fake timers): `LobbyPage.test.tsx` (host/non-host, each layout, confirm flow, go redirect, poll cadence visible/
+   hidden and never stopped, Create again posts the same settings, start failure message, hostile names as text),
+   `GamePage.test.tsx`, `logic.test.ts`.
 4. **game-dev · arcade-backend + arcade-frontend.** `catalog.py` declares each game's layout + flag (table above);
    `nexin.py` registers them; `room.py` builds the game from the lineup (`_begin`/`_begin_seats` logic moved to
-   creation), no lobby phase, "Starting..." wait <= 10 s, rematch redirect to the launcher lobby; flagged games
-   start at once. Frontend: `renderLobby`, `lobby.ts` lobby screen and `share.ts` removed from the game, "Starting...".
-   Tests: `test_room.py`, `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, bling bots),
-   frontend tests updated.
+   creation), no lobby phase, "Starting..." wait <= 10 s, 60 s no-show -> abandoned and the room's tick loop stops
+   (F3), rematch redirect to the launcher lobby; non-roster-locked games start at once. Frontend: `renderLobby`,
+   `lobby.ts` lobby screen and `share.ts` removed, "Starting...". Tests: `test_room.py` (lineup start, no-show stops
+   the loop), `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, bling bots), frontend tests.
 5. **game-dev · game-backend + game-frontend (Checkers).** `games/nexin.py` layout (Black/Red, bot seat);
-   `consumers.py` colours and bot from the lineup, lobby phase removed; `CheckersLobby.tsx`, `InviteButton`,
-   `share.ts`, `lobby.ts` removed; "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as
-   Black moves first), frontend tests.
+   `consumers.py` colours and bot from the lineup, lobby phase removed; `CheckersLobby.tsx`, `lobby.ts` removed;
+   "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as Black moves first, no-show
+   abandon), frontend tests.
 6. **game-dev · holdem-backend + holdem-frontend.** Layout (list, `max_players`, min 2, auto-start when full);
-   `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` + Invite removed. Tests: game + consumer
-   tests, frontend tests.
+   `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` removed. Tests: game + consumer tests
+   (lineup seats, no-show abandon), frontend tests.
 7. **game-dev · tower-defense-backend.** Register `lobby` = 1 seat; test that Create returns a game URL at once.
-8. **game-dev · guard + docs.** Matchmaker refuses registrations without `lobby` (all games moved); repo test
-   `scripts/tests/test_no_share_in_games.sh`: no `navigator.share`, `inviteUrl`, "Invite"/"Share" button text or
-   `share.ts` in arcade-/game-/holdem-/tower-defense-frontend `src/`. Update §1, §3, §9, §10 and checkers-design §1
-   to point here.
+8. **game-dev · guard + docs.** Only after step 9's deploy has drained the old arcade releases (D2): matchmaker
+   refuses registrations without `lobby` (400). Repo test `scripts/tests/test_no_share_in_games.sh` over arcade-/game-/
+   holdem-/tower-defense-frontend `src/`: no `navigator.share`, clipboard writes of links, "Share"/"Invite" in button
+   text, `aria-label` or `title`, imports of a share module, `/join/` URLs (G1); self-test with a fixture file using
+   `navigator.share` that must fail. Update §1, §3, §9, §10 and checkers-design §1 to point here. Deploy
+   `matchmaker-backend` (its own small deploy after the drain).
 9. **game-dev · deploy.** Move "Fill your team in the launcher lobby" from Nexin `next` to `new` under the deploy date;
    `scripts/deploy.sh matchmaker-backend` first, then `matchmaker-frontend arcade-backend arcade-frontend game-backend
-   game-frontend holdem-backend holdem-frontend tower-defense-backend`.
+   game-frontend holdem-backend holdem-frontend tower-defense-backend`. Never deploy matchmaker-backend while the
+   verifier runs its two-browser checks (R2).
 
 **Done means** (verifier, live site, two browsers A and B):
 - A creates Checkers: lands in the launcher lobby, not the game. Start with the open seat -> "Start with 1 bot?" ->
@@ -643,4 +673,5 @@ No singleton games are live; singletons stay as they are (always open, never a l
   at 3), Bling My Grunt (bots count). Ice, Polar, Shroom and Bounty Hunters (Q1) start at once on Create; B can Join mid-game.
 - No game page shows an Invite/Share button or a waiting/lobby screen; a 3rd player can't Join a running locked game.
 - Rematch in a 2-human Checkers game: both accept -> new game directly; one accepts -> launcher lobby.
+- Closing A's lobby tab while B waits: within ~30 s B becomes host; an expired lobby offers Create again.
 - What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
