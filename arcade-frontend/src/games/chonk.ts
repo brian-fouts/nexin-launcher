@@ -297,20 +297,14 @@ export default function chonk(c: GameCtx): GameClient {
       if (orcs.ready) {
         const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr, z: ch.z })),
           [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
-        if (bare) wade.update(chonks as any[], orcs.steps, now, dt, g.river, depthAt);
+        if (bare) wade.update(chonks as any[], now, dt, g.river, depthAt);
         for (const ch of chonks as any[]) { // its shadow (on the bed under the water: soft, blue-dark), then wading effects
           const ln = bare ? orcs.lineOf(ch.id) : 0;
           g2.fillStyle = ln > 1 ? "rgba(8,10,40,.22)" : "rgba(0,0,0,.3)";
           g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r * (ln > 1 ? 1.05 : 0.9), ch.r * (ln > 1 ? 0.62 : 0.55), 0, 0, Math.PI * 2); g2.fill();
         }
         if (bare) wade.drawUnder(g2, now, g.river, lineOf);
-        for (const ch of chonks as any[]) { // the team's colour under each orc: on the ground, or on the water's surface
-          const y = ch.y - lift(ch.id);
-          g2.strokeStyle = TEAM[ch.tm]; g2.lineWidth = 4;
-          g2.beginPath(); g2.ellipse(ch.x, y, ch.r, ch.r * 0.6, 0, 0, Math.PI * 2); g2.stroke();
-          g2.strokeStyle = color(ch.c); g2.lineWidth = 2;
-          g2.beginPath(); g2.ellipse(ch.x, y, ch.r + 4, ch.r * 0.6 + 3, 0, 0, Math.PI * 2); g2.stroke();
-        }
+        // (no team ring under the orcs: owner 2026-12-13 "circles at the feet of characters ... i never asked for that")
         if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
         if (bare) wade.drawOver(g2, now, g.river);
       }

@@ -37,7 +37,7 @@ export const FRAMES: FrameEntry[] = [
   },
   {
     id: 'chonk-wading', name: 'Chonk wading', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'wade' },
-    blurb: 'The river as a shallow ford: chonks walk in from a bank, cross, turn, stand mid-river and walk out, cut at the water line, with ripples, a wake and splashes. Game camera; Close-up follows the small wader at twice the size.',
+    blurb: 'The river as a shallow ford: chonks walk in from a bank, cross, turn, stand mid-river and walk out, cut at the water line, with a wake and splashes. Game camera; Close-up follows the small wader at twice the size.',
     toggles: [
       { key: 'wade', label: 'Chonks wading across', on: true },
       { key: 'drag', label: 'A drag into the water', on: true },

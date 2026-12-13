@@ -1,29 +1,26 @@
 // Chonk Sticks' chonks wading the ford (inventory plan step 3c, docs/art/chonk-sticks.md "River: a wadeable ford" B):
-// ripples and droplets from each footfall (at the planted foot, from the walk clip's contacts) and while idling (made in
-// the world, drifting downstream), the wake (a foam V along the path a chonk really took) and the bow wave, the foam ring
-// where the body meets the surface, splashes on a hard arrival and the spray of a drag. Numbers in chonkWadeLogic.ts;
-// foam is the fountain's soft puff (chonkFountain blot), so both read as one water. The orc itself is cut at the water
-// line by chonkOrcs (its `water` depth function). Built behind BANK_SWITCH.rockless.
+// the wake (a foam V along the path a chonk really took, drifting downstream), the bow wave, splashes on a hard arrival
+// (foam burst + rings) and the foam of a drag. Numbers in chonkWadeLogic.ts; foam is the fountain's soft puff
+// (chonkFountain blot), so both read as one water. The orc itself is cut at the water line by chonkOrcs (its `water`
+// depth function). Built behind BANK_SWITCH.rockless.
 // Draw order each frame: drawUnder() before the orc layer (rings, wakes, bow waves), drawOver() after it (foam bursts).
-// No foam ring round a wading chonk and no droplets of any kind (owner 2026-12-13: "lose the ring, lose the balls").
+// No foam ring round a wading chonk, no droplets of any kind, no ripples from feet (owner 2026-12-13).
 // Per frame it allocates nothing: one pooled effect list, fixed trail rings per wader, no Map-entry arrays.
 import { C_FOAM, blot } from "./chonkFountain";
 import {
-  IDLE_EVERY, TRAIL_N, TRAIL_STEP, arrived, bowWave, ringAt, speedK, splashSize, stepRing, surfaceLift, wakeArm,
+  TRAIL_N, TRAIL_STEP, arrived, bowWave, ringAt, speedK, splashSize, surfaceLift, wakeArm,
   type Ring, type TrailPt,
 } from "./chonkWadeLogic";
-import type { Step } from "./chonkOrcs";
 
 export type Wader = { id: string; x: number; y: number; r: number; dr?: boolean; z?: number };
 
 /** One pooled effect: k 0 a ring, 2 a foam burst, 3 a splash's crown ring (thick, white). (No droplets: owner 2026-12-13.) */
 type Fx = Ring & { k: number };
 type W = { id: string; wet: boolean; air: boolean; dragged: boolean; speed: number; x: number; y: number; r: number; seen: boolean;
-  trail: TrailPt[]; n: number; head: number; idleAt: number; splashAt: number; sprayAt: number; dirX: number; dirY: number };
+  trail: TrailPt[]; n: number; head: number; splashAt: number; sprayAt: number; dirX: number; dirY: number };
 
 const CAP = 96;
 const SIDES = [-1, 1] as const; // (fixed: no per-frame arrays)
-const hsh = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
 /** The last frame's wading cost (ms; update + both draws), for the CTO budget check (tools/wade-review). */
 export const wadeCost = { ms: 0, under: 0, over: 0, update: 0 };
@@ -31,7 +28,6 @@ export const wadeCost = { ms: 0, under: 0, over: 0, update: 0 };
 export class WadeFx {
   private fx: Fx[] = [];
   private ws = new Map<string, W>();
-  private seed = 1;
   private dir: [number, number] = [0, 0];
 
   private slot(now: number): Fx {
@@ -58,10 +54,9 @@ export class WadeFx {
     this.ring({ x, y, t0: now, life: z.life, r0: 0.5 * z.foam, r1: z.foam, a: 0.95 }, 2);
   }
 
-  /** Per frame, after the orc layer has rendered (its planted feet in `steps`): who is in the water, rings + droplets
-   *  from the steps and rings from idling, the trail points, splashes on a hard arrival, a dragged chonk's spray.
-   *  `depth` = waterDepth. */
-  update(list: readonly Wader[], steps: readonly Step[], now: number, dt: number, river: [number, number], depth: (x: number, y: number) => number) {
+  /** Per frame: who is in the water, the trail points, splashes on a hard arrival, a dragged chonk's foam. No ripples
+   *  from feet, walking or idle (owner 2026-12-13: "circles at the feet ... i never asked for that"). `depth` = waterDepth. */
+  update(list: readonly Wader[], now: number, dt: number, river: [number, number], depth: (x: number, y: number) => number) {
     const t0 = performance.now();
     void river;
     for (const w of this.ws.values()) w.seen = false;
@@ -70,7 +65,7 @@ export class WadeFx {
       const d = depth(c.x, c.y), air = (c.z ?? 0) > 1, wet = d > 0.02;
       if (!w) {
         w = { id: c.id, wet, air, dragged: !!c.dr, speed: 0, x: c.x, y: c.y, r: c.r, seen: true, trail: Array.from({ length: TRAIL_N }, () => ({ x: 0, y: 0, t: -1e9, k: 0 })), n: 0, head: 0,
-          idleAt: now + 1000 * IDLE_EVERY * hsh(this.seed++, 3), splashAt: 0, sprayAt: 0, dirX: 0, dirY: 1 };
+          splashAt: 0, sprayAt: 0, dirX: 0, dirY: 1 };
         this.ws.set(c.id, w);
         continue;
       }
@@ -86,24 +81,15 @@ export class WadeFx {
           const p = w.trail[w.head]; p.x = c.x; p.y = c.y; p.t = now; p.k = c.dr ? 1 : speedK(speed, c.r);
           w.head = (w.head + 1) % TRAIL_N; w.n = Math.min(TRAIL_N, w.n + 1);
         }
-        if (speed < 0.1 * c.r * 4.5 && now >= w.idleAt) { // idling: slow small rings
-          this.ring(stepRing(c.x, c.y, c.r, d, now, this.seed++, true));
-          w.idleAt = now + 1000 * IDLE_EVERY * (0.85 + 0.3 * hsh(this.seed, 5));
-        }
         if (c.dr && mv > 0.01 && now - w.sprayAt > 50) { // dragged through the water: spray and foam at the leading edge
           w.sprayAt = now;
           const fx = c.x + w.dirX * 0.7 * c.r, fy = c.y + w.dirY * 0.45 * c.r;
           this.ring({ x: fx, y: fy, t0: now, life: 0.35, r0: 0.2 * c.r, r1: 0.45 * c.r, a: 0.6 }, 2);
         }
-      } else { w.n = 0; w.idleAt = Math.max(w.idleAt, now + 400); }
+      } else w.n = 0;
       w.wet = wet; w.air = air; w.dragged = !!c.dr; w.speed = speed; w.x = c.x; w.y = c.y; w.r = c.r;
     }
     for (const w of this.ws.values()) if (!w.seen) this.ws.delete(w.id);
-    for (const s of steps) { // a foot planted in the water: a ring where that foot went in and a few droplets off it
-      const d = depth(s.x, s.y), w = this.ws.get(s.id);
-      if (!(d > 0.02) || !w || w.air) continue;
-      this.ring(stepRing(s.x, s.y, s.r, d, now, this.seed++));
-    }
     wadeCost.update = performance.now() - t0;
   }
 

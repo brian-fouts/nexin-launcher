@@ -57,23 +57,13 @@ export function flowSpeed(x: number, river: [number, number]): number {
   return 25 + 40 * lane;
 }
 
-// ---------------------------------------------------------------- ripples (one pooled list: footfalls, idling, splashes)
+// ---------------------------------------------------------------- rings (splashes only: no ripples from feet, owner 2026-12-13)
 
 /** One ring: made at (x, y) at t0 (ms), growing from r0 to r1 (units) over `life` s with peak alpha a. It stays where it
  *  was made in the world and drifts downstream with the current; it never follows the body. */
 export type Ring = { x: number; y: number; t0: number; life: number; r0: number; r1: number; a: number; on: boolean };
 /** A chonk's size factor for its rings and splashes (1 at chonk 0, ~1.35 at chonk 6). */
 export const sizeK = (r: number) => Math.sqrt(Math.max(1, r) / 22);
-/** A footfall's ring: ~1.5 m across at full size (x size), 0.8-1.2 s, fainter in the shallows. */
-export const STEP_RING = { r1: 0.75 * MU, life: [0.8, 1.2] as const, a: 0.65 };
-/** An idling chonk's slow small rings: one every IDLE_EVERY s. */
-export const IDLE_EVERY = 1.5, IDLE_RING = { r1: 0.5 * MU, life: 1.4, a: 0.32 };
-export function stepRing(x: number, y: number, r: number, depth: number, now: number, seed: number, idle = false): Omit<Ring, "on"> {
-  const k = sizeK(r), shallow = Math.min(1, depth / 0.25);
-  if (idle) return { x, y, t0: now, life: IDLE_RING.life, r0: 0.35 * r, r1: IDLE_RING.r1 * k, a: IDLE_RING.a * shallow };
-  const life = STEP_RING.life[0] + (STEP_RING.life[1] - STEP_RING.life[0]) * frac(seed);
-  return { x, y, t0: now, life, r0: 0.12 * r, r1: STEP_RING.r1 * k, a: STEP_RING.a * shallow };
-}
 /** A ring at `now` (ms): its centre (drifted downstream), radius and alpha; null when it's done (or not yet made). */
 export function ringAt(g: Omit<Ring, "on">, now: number, river: [number, number]): { x: number; y: number; r: number; a: number } | null {
   const age = (now - g.t0) / 1000;
@@ -153,4 +143,3 @@ export function bowWave(k: number, r: number): { rad: number; half: number; w: n
   return { rad: 0.5 * r + 4 + 4 * k * sizeK(r), half: 0.6 + 0.45 * k, w: (1.5 + 2.5 * k) * sizeK(r), a: 0.25 + 0.5 * k };
 }
 
-const frac = (s: number) => { const v = Math.sin(s * 127.1) * 43758.5453; return v - Math.floor(v); };

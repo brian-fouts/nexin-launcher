@@ -5,8 +5,8 @@ import { FORD_DEEP, FORD_SHALLOW, fordColor, waterEdge } from "./chonkArt";
 import { BANK_SWITCH } from "./chonkBankLogic";
 import { orcHeight } from "./chonkOrcsLogic";
 import {
-  DEPTH_MAX, IDLE_RING, MU, RAMP, STEP_RING, TRAIL_STEP, arrived, contactTimes, depthAt, easeLine, fastFor, flowSpeed, footAt,
-  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, stepRing, bowWave, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
+  DEPTH_MAX, MU, RAMP, TRAIL_STEP, arrived, contactTimes, depthAt, easeLine, fastFor, flowSpeed, footAt,
+  footfallsBetween, intoWater, ringAt, sizeK, speedK, splashSize, bowWave, surfaceLift, wakeArm, waterDepth, waterLine, waterShare,
 } from "./chonkWadeLogic";
 import { TAN } from "./chonkFountainLogic";
 import { DRAG, THROW, WADERS, dragAt, dragPlan, pathAt, pathTime, throwAt, throwPlan } from "./chonkWadeScene";
@@ -90,30 +90,20 @@ describe("waterLine: where the water cuts an orc (brief B)", () => {
   });
 });
 
-describe("ripples: made in the world, drifting downstream (brief B)", () => {
-  it("a footfall ring grows to ~1.5 m across over 0.8-1.2 s and fades", () => {
-    const g = stepRing(MID, 300, 22, DEPTH_MAX, 1000, 3);
-    expect(g.life).toBeGreaterThanOrEqual(0.8); expect(g.life).toBeLessThanOrEqual(1.2);
-    expect((2 * g.r1) / MU).toBeCloseTo(1.5, 1);
-    const a = ringAt(g, 1000 + 100, RIVER)!, b = ringAt(g, 1000 + 500, RIVER)!, c = ringAt(g, 1000 + g.life * 1000 - 20, RIVER)!;
-    expect(a.r).toBeLessThan(b.r); expect(b.r).toBeLessThan(c.r);
-    expect(c.r).toBeCloseTo(g.r1, 0);
+describe("rings (a splash's): made in the world, drifting downstream (brief B)", () => {
+  const g = { x: MID, y: 300, t0: 1000, life: 1, r0: 5, r1: 50, a: 0.7 };
+  it("grows and fades over its life", () => {
+    const a = ringAt(g, 1100, RIVER)!, b = ringAt(g, 1500, RIVER)!, c = ringAt(g, 1980, RIVER)!;
+    expect(a.r).toBeLessThan(b.r); expect(b.r).toBeLessThan(c.r); expect(c.r).toBeCloseTo(g.r1, 0);
     expect(b.a).toBeLessThan(a.a); expect(c.a).toBeLessThan(0.02);
-    expect(ringAt(g, 1000 + g.life * 1000 + 1, RIVER)).toBeNull();
-    expect(ringAt(g, 900, RIVER)).toBeNull();
+    expect(ringAt(g, 2001, RIVER)).toBeNull(); expect(ringAt(g, 900, RIVER)).toBeNull();
   });
   it("stays where it was made (x fixed) and drifts downstream with the current, faster mid-channel", () => {
-    const g = stepRing(MID, 300, 22, DEPTH_MAX, 0, 1), p = ringAt(g, 500, RIVER)!;
+    const p = ringAt({ ...g, t0: 0 }, 500, RIVER)!;
     expect(p.x).toBe(MID);
     expect(p.y - 300).toBeCloseTo(flowSpeed(MID, RIVER) * 0.5, 6);
     expect(flowSpeed(MID, RIVER)).toBeGreaterThan(flowSpeed(640, RIVER));
     expect(flowSpeed(MID, RIVER)).toBeCloseTo(65, 0);
-  });
-  it("idle rings are slower and smaller; rings are fainter in the shallows; bigger chonks make bigger rings", () => {
-    const idle = stepRing(MID, 300, 22, DEPTH_MAX, 0, 1, true), step = stepRing(MID, 300, 22, DEPTH_MAX, 0, 1);
-    expect(idle.r1).toBeLessThan(step.r1); expect(idle.life).toBeGreaterThan(step.life); expect(idle.a).toBe(IDLE_RING.a);
-    expect(stepRing(MID, 300, 22, 0.1, 0, 1).a).toBeLessThan(STEP_RING.a);
-    expect(stepRing(MID, 300, 40, DEPTH_MAX, 0, 1).r1).toBeGreaterThan(step.r1);
   });
 });
 
@@ -222,5 +212,12 @@ describe("owner 2026-12-13: no extra marker on a wading chonk", () => {
   it("chonkWade draws no foam ring round the body and no droplets (splash, footfall or drag)", () => {
     const src = readFileSync(new URL("./chonkWade.ts", import.meta.url), "utf8") as string;
     expect(src).not.toMatch(/foamRing|bitAt|\.arc\(/);
+  });
+  it("no ripples from feet (walking or idle) and no team ring under the chonks (owner 2026-12-13)", () => {
+    const wade = readFileSync(new URL("./chonkWade.ts", import.meta.url), "utf8") as string;
+    expect(wade).not.toMatch(/stepRing|idleAt|steps:/);
+    const game = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
+    expect(game).not.toMatch(/strokeStyle = TEAM\[/); // the team's colour stays on names and the 2D fallback body only
+    expect(game).not.toMatch(/strokeStyle = color\(ch\.c\); g2\.lineWidth = 2;/);
   });
 });
