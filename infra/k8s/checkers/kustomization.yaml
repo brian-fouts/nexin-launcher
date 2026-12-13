@@ -23,4 +23,4 @@ images:
     newTag: "f9f729050f17"
   - name: game-frontend
     newName: 698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/checkers-frontend
-    newTag: "f9f729050f17"
+    newTag: "137cc87669d6"
