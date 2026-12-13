@@ -106,7 +106,10 @@ What's next entry (added now): Checkers `next`: "Play a bot or wait for a friend
 - An empty lobby left for under 2 min can be rejoined with a new ticket from the launcher.
 - The launcher's What's new shows the Checkers entry under the deploy date.
 
-### Measurements (step 4 fills these in)
+### Measurements (2026-12-13, live pod, tag f75953a5b293)
 
-- Bot move on the pod, p95 over 20 positions: _pending_
-- `kubectl top` with 2 bot games: CPU _pending_, memory _pending_
+- Bot move on the pod, p95 over 20 mid-game positions (plies 8-60 of seeded self-play): 250 ms (p50 250, max 250;
+  the 250 ms search deadline binds), limit 400 ms: PASS.
+- `kubectl top` while two bot-vs-bot self-play loops ran in the pod for 75 s (heavier than 2 human-vs-bot games):
+  CPU peak 1000m (the 1000m limit; throttled), memory peak 87Mi, x1.5 = 131Mi < 512Mi: PASS. Slowest bot move
+  under that saturation 300 ms (< 2 s).
