@@ -34,3 +34,6 @@
   transition: opacity 0.2s;
 }
 .ff-banner.show { opacity: 1; }
+
+/* the gadget slots (feedback d0cc4645): drag a slot tile onto another to swap; the dragged one dims */
+.cmdtile.dragging { opacity: .45; }

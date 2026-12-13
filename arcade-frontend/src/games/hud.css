@@ -172,6 +172,8 @@
 .shop-cell.max { border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass); }
 .shop-cell.max .cost { color: var(--hud-brass-hi); }
 .shop-cell.off { cursor: default; background-image: var(--hud-block-tint-off), var(--hud-stone-tex); }
+.shop-cell.full { cursor: not-allowed; }
+.shop-cell.full .pic, .shop-cell.full .cost { filter: grayscale(1) brightness(.6); opacity: .6; }
 .shop-cell.off .pic { filter: grayscale(.85) brightness(.65); }
 /* the tooltip: a carved strip under the grid (never over an item) */
 .shop-tip { box-sizing: border-box; height: 84px; margin-top: 8px; padding: 6px 10px; overflow: hidden; border-radius: 2px;

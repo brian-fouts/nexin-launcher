@@ -33,7 +33,7 @@ vi.mock("./shop", () => ({
 }));
 vi.mock("./hud", () => ({
   Hud: class {
-    bar = { update: () => {} };
+    bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     setTiles(list: { key: string; onClick?: () => void }[]) { tiles = list; }
     resources() {} scoreboard() {} select() {} afford() {} fit() {} destroy() {}
@@ -203,12 +203,12 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
   });
 });
 
-describe("Capture the Flag: gadget keys around WASD by position (step 4, F5)", () => {
+describe("Capture the Flag: gadget keys around WASD by position (step 4, F5; slots: feedback d0cc4645)", () => {
   const kd = (o: Record<string, unknown>) => fire(win, "keydown", { repeat: false, target: {}, ...o });
   const uses = () => sent.filter((m) => m.act === "use").map((m) => m.item);
 
   it("Q uses a bomb and E a tonic once per press, holding a key uses one, digits and combos use nothing", () => {
-    step(me({}), [], ST);
+    step(me({ inv: { bomb: 1, tonic: 1 } }), [], ST); // bought in that order: Q and E
     kd({ key: "q", code: "KeyQ" });
     kd({ key: "q", code: "KeyQ", repeat: true });
     kd({ key: "q", code: "KeyQ", repeat: true });
@@ -233,22 +233,22 @@ describe("Capture the Flag: gadget keys around WASD by position (step 4, F5)", (
     expect([sent.at(-1)!.mx, sent.at(-1)!.my]).toEqual([-1, 0]);
   });
 
-  it("B and C still open Supplies and the Armory by position; the bar tiles read Q and E", () => {
+  it("B and C still open Supplies and the Armory by position; the bar's slot tiles read Q E R F G", () => {
     step(me({ base: true, shop: true }), [], ST);
     kd({ key: "b", code: "KeyB" });
     expect(shops[0].isOpen).toBe(true);
     kd({ key: "c", code: "KeyC" });
     expect(shops[1].isOpen).toBe(true);
     expect(uses()).toEqual([]);
-    const hot = Object.fromEntries((tiles as any[]).filter((t: any) => t.key.startsWith("use-")).map((t: any) => [t.key, t.hot]));
-    expect(hot).toEqual({ "use-bomb": "Q", "use-tonic": "E" });
+    const hot = (tiles as any[]).filter((t: any) => t.key.startsWith("slot-")).map((t: any) => t.hot);
+    expect(hot.join(" ")).toBe("Q E R F G");
   });
 
-  it("the bar's gadget tiles run Q E R F G (bomb, tonic, tar, mantlet, keg), not the server's order", () => {
+  it("the bar always has the same 5 slot tiles whatever the server sells (the HUD never resizes)", () => {
     const g = (name: string) => ({ name, desc: "", cost: 20 });
     step(me({}), [], { ...ST, gadgets: { bomb: g("Powder bomb"), tar: g("Tar pot"), keg: g("Keg"), mantlet: g("Mantlet"), tonic: g("Tonic") } });
-    const uses = (tiles as any[]).filter((t: any) => t.key.startsWith("use-"));
-    expect(uses.map((t: any) => t.hot).join(" ")).toBe("Q E R F G");
-    expect(uses.map((t: any) => t.key)).toEqual(["use-bomb", "use-tonic", "use-tar", "use-mantlet", "use-keg"]);
+    const slots = (tiles as any[]).filter((t: any) => t.key.startsWith("slot-"));
+    expect(slots.map((t: any) => t.key)).toEqual(["slot-0", "slot-1", "slot-2", "slot-3", "slot-4"]);
+    expect((tiles as any[]).some((t: any) => t.key.startsWith("use-"))).toBe(false);
   });
 });

@@ -104,9 +104,16 @@ reaches captures within the first minute.
 ## Controls and screen
 
 - WASD moves. The mouse aims at the ground under the cursor, and heights count: the ray stops on a raised tile.
-- Hold the left button to fire. Space jumps (off a ledge, across a gap; never up a cliff). Gadgets on the keys around WASD: **Q bomb, E tonic, R tar, F mantlet,
-  G keg** (most used nearest). Letter keys count by position (`e.code`), so WASD and Q E R F G sit in the same place
-  on AZERTY. Holding a key uses one gadget (no auto-repeat); Ctrl/Alt/Shift/Cmd combos use nothing; 1-0 do nothing.
+- Hold the left button to fire. Space jumps (off a ledge, across a gap; never up a cliff).
+- Gadgets (feedback d0cc4645): the bar has **5 fixed slots on Q E R F G** and shows only gadgets you own; copies
+  stack in one slot (xN); a slot empties when its last copy is used. A buy goes to the gadget's saved slot if that is
+  empty, else to the first empty one; a gadget's first slot becomes its saved slot without any drag [GD5]. Drag a slot
+  tile onto another to swap them (the drag never fires, walks or aims); the layout is saved in localStorage
+  (`flintlock.slots.v1`, gadget id -> slot). With all 5 slots full the Supplies grey out gadgets you don't hold, and
+  the server refuses a 6th kind (`SLOTS = 5`; no coins taken, a fixed "full" event to the buyer only). Slots are
+  client-only: the server sees only "use <gadget>". Letter keys count by position (`e.code`), so WASD and Q E R F G
+  sit in the same place on AZERTY. Holding a key uses one gadget (no auto-repeat); Ctrl/Alt/Shift/Cmd combos use
+  nothing; 1-0 do nothing. The bar's tiles are built once per arena, so the HUD never resizes.
 - Two popovers, available at your base or while dead (server `can_shop`, sent as `me.shop`): **B = Supplies**
   (gadgets for coins) and **C = Armory** (pick your gun, free). The bar's Supplies and Armory tiles (lit when you can
   shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
@@ -1038,6 +1045,8 @@ don't add it to updatesData.ts. Shipping runs `scripts/feedback.sh ship d0cc4645
    flintlockLogic.test.ts and a bar test): reconcile cases, stacking, first-empty, saved-slot preference, swap,
    save/load round trip and bad data, first slot saved without a drag [GD5], keys after a swap, greyed shop items, drag release on the arena does nothing,
    bar size fixed with 0 and 5 items.
+   Done 2026-12-13: C1 (server `SLOTS`, private "full" event via room.py `to`) and C2 (slot bar, flintlockSlots.ts drag,
+   reconcile/swap/loadPrefs/savePrefs in flintlockLogic.ts) committed; not deployed yet.
 3. **Ship** (game-dev; arcade-backend arcade-frontend). One batched `scripts/deploy.sh arcade-backend arcade-frontend`,
    then `scripts/feedback.sh ship d0cc4645`. Update docs/status.md.
 

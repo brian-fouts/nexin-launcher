@@ -80,6 +80,26 @@ export class CommandBar {
     if (s.desc) this.descs.set(key, s.desc);
   }
 
+  /** A tile's icon, name and details changed in place (textContent: no HTML from the caller; the bar never re-lays
+   *  out, so its size stays put). */
+  relabel(key: string, s: { icon: string; label: string; desc: string }) {
+    const b = this.tiles.get(key);
+    if (!b) return;
+    const ic = b.querySelector(".ic"), nm = b.querySelector(".nm");
+    if (ic && ic.textContent !== s.icon) ic.textContent = s.icon;
+    if (nm && nm.textContent !== s.label) nm.textContent = s.label;
+    const d = document.createElement("div");
+    const t = document.createElement("div"), x = document.createElement("div");
+    t.className = "hud-sel-title"; t.textContent = s.label;
+    x.className = "hud-sel-text"; x.textContent = s.desc;
+    d.append(t, x);
+    this.descs.set(key, d.innerHTML);
+    if (this.hovered === key) this.status.innerHTML = d.innerHTML;
+  }
+
+  /** A tile's button (a game hooks extra pointer handling on it, e.g. Flintlock's drag-to-swap slots). */
+  tileEl(key: string): HTMLButtonElement | undefined { return this.tiles.get(key); }
+
   picture(key: string, img: HTMLCanvasElement) {
     const b = this.tiles.get(key);
     const ic = b?.querySelector(".ic");

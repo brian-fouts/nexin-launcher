@@ -10,7 +10,7 @@ vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./flintlock.css", () => ({}));
 vi.mock("./hud", () => ({
   Hud: class {
-    bar = { update: () => {} };
+    bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     tipShowing = false;
     setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} hideTip() {} tipLift() {} destroy() {}

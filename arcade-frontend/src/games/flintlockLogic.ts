@@ -115,18 +115,78 @@ export function gunState(me: { cd: number; lock: number; burst: number; gun: str
   return `${gunName}: ready`;
 }
 
-/** Gadget keys around WASD, by physical position (`e.code`, so AZERTY works; owner 2026-12-11 "next to wasd - not
- *  1234", G5: most used nearest). 1-0 and every other key use nothing. */
-export const GADGET_CODES: Record<string, string> = { KeyQ: "bomb", KeyE: "tonic", KeyR: "tar", KeyF: "mantlet", KeyG: "keg" };
-/** The bar tile's key label per gadget (Q E R F G). */
-export const GADGET_HOT: Record<string, string> = Object.fromEntries(
-  Object.entries(GADGET_CODES).map(([code, g]) => [g, code.slice(3)]));
-/** The bar's gadget tiles in key order (Q E R F G: bomb, tonic, tar, mantlet, keg), not the server's; unknown last. */
-export function gadgetOrder(keys: string[]): string[] {
-  const rank = Object.values(GADGET_CODES);
-  const r = (k: string) => (rank.includes(k) ? rank.indexOf(k) : rank.length);
-  return keys.slice().sort((a, b) => r(a) - r(b));
+/** The gadget bar (feedback d0cc4645): 5 fixed slots on the keys around WASD, by physical position (`e.code`, so
+ *  AZERTY works; owner 2026-12-11 "next to wasd - not 1234"). Each slot holds one gadget you own (copies stack); you
+ *  arrange them by dragging, and each gadget's slot is remembered (FS2). Slots are client-only (FS4): the server only
+ *  ever sees `use <gadget kind>` and checks you hold it. 1-0 and every other key use nothing. */
+export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG"];
+export const SLOT_HOT = SLOT_CODES.map((c) => c.slice(3)); // Q E R F G, the tiles' key labels
+export const SLOT_COUNT = SLOT_CODES.length;
+export type Slots = (string | null)[];
+/** gadget id -> its saved slot (0-4) */
+export type Prefs = Record<string, number>;
+export const PREFS_KEY = "flintlock.slots.v1";
+export const PREFS_MAX = 1024; // FS2: at most 1 KB stored
+
+export function emptySlots(): Slots { return Array(SLOT_COUNT).fill(null); }
+
+/** The bar after an inventory update: gadgets at 0 leave their slot; a newly held gadget goes to its saved slot if that
+ *  is empty, else to the first empty one (a full bar: it waits, the server refuses a 6th kind anyway). A gadget with no
+ *  saved slot keeps the first slot it lands in as its preference [GD5]; `changed` says the prefs need saving. */
+export function reconcile(slots: Slots, inv: Record<string, number>, prefs: Prefs): { slots: Slots; prefs: Prefs; changed: boolean } {
+  const out: Slots = slots.map((g) => (g && (inv[g] ?? 0) > 0 ? g : null));
+  while (out.length < SLOT_COUNT) out.push(null);
+  let p = prefs, changed = false;
+  for (const [g, n] of Object.entries(inv)) {
+    if (!(n > 0) || out.includes(g)) continue;
+    const want = p[g];
+    const at = want !== undefined && out[want] === null ? want : out.indexOf(null);
+    if (at < 0) continue;
+    out[at] = g;
+    if (want === undefined) { p = { ...p, [g]: at }; changed = true; }
+  }
+  return { slots: out.slice(0, SLOT_COUNT), prefs: p, changed };
 }
+
+/** Slots i and j swapped (a drag from i onto j); the moved gadgets' saved slots follow. */
+export function swap(slots: Slots, prefs: Prefs, i: number, j: number): { slots: Slots; prefs: Prefs } {
+  if (i === j || i < 0 || j < 0 || i >= SLOT_COUNT || j >= SLOT_COUNT) return { slots, prefs };
+  const out = slots.slice();
+  [out[i], out[j]] = [out[j], out[i]];
+  const p = { ...prefs };
+  if (out[i]) p[out[i]!] = i;
+  if (out[j]) p[out[j]!] = j;
+  return { slots: out, prefs: p };
+}
+
+type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
+
+/** The saved layout (FS2): one versioned key, at most 1 KB, parsed in try/catch; only known gadget ids with a slot 0-4
+ *  survive, one gadget per slot (the first wins). Anything else is ignored: the layout starts empty. */
+export function loadPrefs(store: Store | null | undefined, known: string[]): Prefs {
+  try {
+    const raw = store?.getItem(PREFS_KEY);
+    if (!raw || raw.length > PREFS_MAX) return {};
+    const obj = JSON.parse(raw);
+    if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+    const out: Prefs = {}, used = new Set<number>();
+    for (const g of known) {
+      const v = Object.prototype.hasOwnProperty.call(obj, g) ? obj[g] : undefined;
+      if (Number.isInteger(v) && v >= 0 && v < SLOT_COUNT && !used.has(v)) { out[g] = v; used.add(v); }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function savePrefs(store: Store | null | undefined, prefs: Prefs): void {
+  try {
+    const raw = JSON.stringify(prefs);
+    if (raw.length <= PREFS_MAX) store?.setItem(PREFS_KEY, raw);
+  } catch { /* private mode / quota: the layout just isn't remembered */ }
+}
+
 export const GADGET_ICON: Record<string, string> = { bomb: "💣", tar: "🟤", keg: "🛢️", mantlet: "🛡️", tonic: "🧪" };
 export const GUN_ICON: Record<string, string> = { musket: "🎯", blunderbuss: "💥", volley: "⚙️", mortar: "🎆" };
 export const POWER_LOOK: Record<string, { color: string; label: string }> = {
@@ -142,13 +202,14 @@ export function keyName(e: KeyLike): string {
   return e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
 }
 
-/** Which gadget this press uses (null = none). By `e.code` (Q bomb, E tonic, R tar, F mantlet, G keg); a held key
- *  uses one (auto-repeat ignored); modifier combos are ignored. Buying and guns are clicks in the Supplies (B) and
- *  Armory (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
-export function keyAction(e: KeyLike, order: { gadgets: string[] }): { act: "use"; item: string } | null {
+/** Which gadget this press uses (null = none): the item in that key's slot (Q E R F G by `e.code`). A held key uses
+ *  one (auto-repeat ignored); modifier combos are ignored. Buying and guns are clicks in the Supplies (B) and Armory
+ *  (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
+export function keyAction(e: KeyLike, slots: Slots): { act: "use"; item: string } | null {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || !e.code) return null;
-  const g = GADGET_CODES[e.code];
-  return g && order.gadgets.includes(g) ? { act: "use", item: g } : null;
+  const i = SLOT_CODES.indexOf(e.code);
+  const g = i >= 0 ? slots[i] : null;
+  return g ? { act: "use", item: g } : null;
 }
 
 /** Scorch marks stay on the floor (the genre's look); the oldest go first past the cap. */
@@ -230,12 +291,18 @@ export function overFeet(jz: number | undefined, above: number): number {
   return gunnerFeet(above, jz);
 }
 
-/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. */
-export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }): ShopItem[] {
-  return Object.entries(st.gadgets).map(([k, g]) => ({
-    key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: `x${me.inv[k] ?? 0}`,
-    about: GADGET_HOT[k] ? `${g.desc} Use with ${GADGET_HOT[k]}.` : g.desc,
-  }));
+/** The Supplies popover's items (shopLogic SHOPS["capture-the-flag"]): gadgets with how many you carry. With all 5
+ *  slots full, a gadget you don't hold is greyed out (`full`: the server would refuse it). The tooltip names the key
+ *  it is on, or where a buy will go. */
+export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }, slots: Slots = emptySlots(), prefs: Prefs = {}): ShopItem[] {
+  const full = slots.every((g) => g);
+  return Object.entries(st.gadgets).map(([k, g]) => {
+    const at = slots.indexOf(k), want = prefs[k];
+    const where = at >= 0 ? `Use with ${SLOT_HOT[at]}.`
+      : full ? "" : want !== undefined && !slots[want] ? `Goes in slot ${SLOT_HOT[want]}.` : "Goes in the next free slot.";
+    return { key: k, label: g.name, level: 0, max: 99, cost: g.cost, unit: " coins", badge: `x${me.inv[k] ?? 0}`,
+      full: full && at < 0, about: where ? `${g.desc} ${where}` : g.desc };
+  });
 }
 
 /** The Armory popover's items (shopLogic SHOPS["capture-the-flag-armory"]): the guns, free; the one in hand is "held". A gun

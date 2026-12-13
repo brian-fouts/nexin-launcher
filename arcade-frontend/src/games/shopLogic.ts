@@ -149,6 +149,7 @@ export interface ShopItem {
   badge?: string; // shown instead of "level/max" (e.g. "x2" owned)
   unit?: string; // the currency after a price (default "g")
   held?: boolean; // already yours (the gun in hand): nothing to buy
+  full?: boolean; // no room for it (Flintlock: all 5 gadget slots taken by other gadgets): greyed out
   about?: string; // what it does, a tooltip line
 }
 
@@ -164,9 +165,9 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
     if (i.held) return { title, lines: ["In your hands", ...(i.about ? [i.about] : [])], can: false };
     const u = i.unit ?? "g";
-    const can = gold >= i.cost;
-    return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${can ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
-      ...(i.about ? [i.about] : []), can ? "Click to get it" : "Not enough coins"] };
+    const rich = gold >= i.cost, can = rich && !i.full;
+    return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
+      ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }
   const title = `${i.label} · level ${i.level}/${i.max}`;
   if (isMax(i)) return { title, lines: ["MAX", ...(i.now ? [`Now: ${i.now}`] : [])], can: false };

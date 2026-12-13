@@ -23,7 +23,7 @@ vi.mock("./shop", () => ({
 }));
 vi.mock("./hud", () => ({
   Hud: class {
-    bar = { update: () => {} };
+    bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     setTiles(list: { key: string; label: string; onClick?: () => void }[]) { tiles = list; }
     resources() {} scoreboard() {} select() {} afford() {} fit() {} destroy() {}
