@@ -72,7 +72,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['One-way walls', 'Switches mode', 'Space sounds', 'Three and four teams', 'Deathmatch'],
+    next: ['Thin walls, a few pixels wide', 'One-way walls', 'Switches mode', 'Space sounds', 'Three and four teams'],
     new: [
       {
         date: '2026-12-13',
