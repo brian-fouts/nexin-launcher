@@ -8,7 +8,9 @@ import { DYES as SHIP_COLORS, FRINGE as SHIP_LIGHT, PHYS } from "./skimmerLogic"
 /** What a ship drawing may know. Deliberately no aim. */
 export interface ShipState {
   x: number; y: number; team: number;
-  hp: number; hpMax: number;
+  /** the hull as a 0-4 level (CTO fix 3: the server sends others' hulls only as hp * 4 // HP; yours is cut the same
+   *  way so every ship looks alike): 0 critical (< 25%), 1 damaged (< 50%), 4 full */
+  level: number;
   shield: boolean; // the spawn shield
   pen: boolean; // waiting in the holding pen
   carrying: boolean; // holds a flag
@@ -51,7 +53,7 @@ export const interimShip: ShipArt = (g, s) => {
     g.fillStyle = c; g.fill();
     g.strokeStyle = l; g.lineWidth = 1; g.stroke();
   }
-  g.fillStyle = s.hp < s.hpMax * 0.25 && Math.floor(s.now / 250) % 2 ? "#ff6040" : l; // the core light
+  g.fillStyle = s.level === 0 && Math.floor(s.now / 250) % 2 ? "#ff6040" : l; // the core light
   g.beginPath(); g.arc(s.x, s.y, R * 0.22, 0, Math.PI * 2); g.fill();
   if (s.shield) {
     g.globalAlpha = 0.55 + 0.25 * Math.sin(s.now / 90);

@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CHUNK, DOT, NEUTRAL, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  CHUNK, DOT, NEUTRAL, hullLevel, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -106,7 +106,7 @@ export default function skimmer(c: GameCtx): GameClient {
     for (const r of rows) shell.bar.update(r.id, stripTile(r));
   };
   const wheel = new WheelSteps();
-  const shipSt: ShipState = { x: 0, y: 0, team: 0, hp: 0, hpMax: 100, shield: false, pen: false, carrying: false,
+  const shipSt: ShipState = { x: 0, y: 0, team: 0, level: 4, shield: false, pen: false, carrying: false,
     moving: false, mine: false, now: 0, vx: 0, vy: 0, hitAge: 99, hitDir: 0, hitTeam: 0, fireAge: 99, fireDir: 0 }; // reused (C4)
   // art round 1 (a): per ship, its last hit (from "hit" events) and its last shot leaving the rim (ms, performance clock)
   const hits = new Map<string, { t: number; dir: number; tm: number }>();
@@ -551,7 +551,7 @@ export default function skimmer(c: GameCtx): GameClient {
   /** A ship through the art seam (skimmerShip.ts: the artist's art or the interim circle). No aim: the seam has none. */
   function drawSkiff(g2: CanvasRenderingContext2D, s: SkiffDraw, mine: boolean, now: number) {
     const o = shipSt;
-    o.x = s.x; o.y = s.y; o.team = s.tm; o.hp = s.hp; o.hpMax = st?.hp ?? 100; o.shield = s.sh; o.pen = false;
+    o.x = s.x; o.y = s.y; o.team = s.tm; o.level = mine ? hullLevel(s.hp, st?.hp ?? 100) : s.hl; o.shield = s.sh; o.pen = false;
     o.carrying = s.fl >= 0; o.moving = s.vx !== 0 || s.vy !== 0; o.mine = mine; o.now = now;
     o.vx = s.vx; o.vy = s.vy;
     const pn = performance.now(), hi = hits.get(s.id), sh = shots.get(s.id);

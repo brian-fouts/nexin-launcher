@@ -44,7 +44,7 @@ export function poseOf(s: ShipState, p = newPose()) {
   p.aim = p.fire >= 0 ? s.fireDir ?? 0 : 0; // only while the flash shows: never an aim cue
   p.shield = s.shield ? SHIELD_LEFT : 0;
   p.hitAge = s.hitAge ?? 99; p.hitDir = s.hitDir ?? 0; p.hitTeam = s.hitTeam ?? 0;
-  p.hp = s.hpMax > 0 ? (s.hp / s.hpMax) * 100 : 100;
+  p.hp = s.level >= 4 ? 100 : Math.max(0, s.level) * 25 + 12.5; // the level's middle: < 25 critical, < 50 damaged
   p.carry = s.carrying ? (s.team === 0 ? 1 : 0) : -1; // the enemy's flag (two teams)
   p.pen = s.pen; p.shadow = true;
   return p;

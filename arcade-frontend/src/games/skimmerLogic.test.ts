@@ -529,3 +529,13 @@ describe("a shot's head never draws inside a wall (art round 1 c)", () => {
     expect([o.hit, o.x, o.y]).toEqual([0, 100, 20]);
   });
 });
+
+import { hullLevel } from "./skimmerLogic";
+describe("CTO fix 3: others' hulls are a 0-4 level", () => {
+  it("hp * 4 // max, and the blender carries the server's level", () => {
+    expect([100, 99, 60, 30, 24, 0].map((h) => hullLevel(h))).toEqual([4, 3, 2, 1, 0, 0]);
+    const bl = new SkiffBlender();
+    const o = { id: "b", tm: 1, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hl: 1 };
+    expect(bl.blend([o], [o], 0.5)[0].hl).toBe(1);
+  });
+});

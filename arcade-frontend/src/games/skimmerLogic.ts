@@ -145,8 +145,8 @@ export class InputSeq {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // ------------------------------------------------------------------------------------------------ interpolation (C4)
-export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; sh?: number; fl?: number; fa?: number }
-export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; sh: boolean; fl: number; fa: number; live: boolean }
+export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number }
+export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; hl: number; sh: boolean; fl: number; fa: number; live: boolean }
 
 const lerpA = (a: number, b: number, t: number) => {
   const d = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -155,6 +155,10 @@ const lerpA = (a: number, b: number, t: number) => {
 
 /** Skiffs blended between two snapshots into objects that are reused frame to frame (no per-frame allocation once
  *  every skiff has been seen). A skiff only in the newer snapshot appears there; one gone from it is dropped. */
+const PHYS_HP = 100;
+/** A hull as the server's 0-4 level: hp * 4 // max (CTO fix 3). */
+export const hullLevel = (hp: number, max = PHYS_HP) => Math.max(0, Math.min(4, Math.floor((hp * 4) / max)));
+
 export class SkiffBlender {
   private pool = new Map<string, SkiffDraw>();
   readonly list: SkiffDraw[] = [];
@@ -166,11 +170,12 @@ export class SkiffBlender {
       let na: SkiffView | undefined;
       for (let j = 0; j < a.length; j++) if (a[j].id === nb.id) { na = a[j]; break; }
       let d = this.pool.get(nb.id);
-      if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
+      if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, hl: 4, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
       // a teleporter jump (or a respawn) snaps to the new spot instead of sliding across the map (V2)
       const f = na && Math.abs(nb.x - na.x) + Math.abs(nb.y - na.y) < PREDICT.snapPx ? t : 1;
       const from = na ?? nb;
-      d.tm = nb.tm; d.hp = nb.hp; d.sh = !!nb.sh; d.fl = nb.fl ?? -1;
+      // CTO fix 3: others come as a 0-4 level (hl); your own exact hull is cut to the same level
+      d.tm = nb.tm; d.hp = nb.hp ?? 0; d.hl = nb.hl ?? hullLevel(nb.hp ?? PHYS_HP); d.sh = !!nb.sh; d.fl = nb.fl ?? -1;
       d.x = from.x + (nb.x - from.x) * f;
       d.y = from.y + (nb.y - from.y) * f;
       d.vx = (from.vx ?? 0) + ((nb.vx ?? 0) - (from.vx ?? 0)) * f;

@@ -32,7 +32,7 @@ describe("the interim ship: a circle of 4 quadrants, no turret", () => {
     const pts: number[] = [];
     const g: any = new Proxy({}, { get: (_t, k) => (k === "moveTo" || k === "lineTo" ? (x: number, y: number) => pts.push(Math.hypot(x - 100, y - 100)) :
       k === "arc" ? (x: number, y: number, r: number) => pts.push(Math.hypot(x - 100, y - 100) + r) : () => {}), set: () => true });
-    interimShip(g, { x: 100, y: 100, team: 0, hp: 100, hpMax: 100, shield: false, pen: false, carrying: false, moving: true, mine: false, now: 0 });
+    interimShip(g, { x: 100, y: 100, team: 0, level: 4, shield: false, pen: false, carrying: false, moving: true, mine: false, now: 0 });
     // the shadow sits 5 px off; the hull itself is within R
     expect(Math.max(...pts.filter((d) => d <= PHYS.radius + 0.001 || d > PHYS.radius + 4.9))).toBeLessThanOrEqual(PHYS.radius + 5.001);
     expect(pts.filter((d) => d > PHYS.radius + 0.001 && d < PHYS.radius + 4.9).length).toBe(0);
@@ -43,7 +43,7 @@ describe("the drawShip seam (owner: no aim cues, especially ones other players w
   it("takes no aim: ShipState has no aim field, and the artist's art receives exactly the state", () => {
     const got: ShipState[] = [];
     setShipArt((_g, s) => got.push(s));
-    const s: ShipState = { x: 1, y: 2, team: 1, hp: 50, hpMax: 100, shield: false, pen: false, carrying: true, moving: false, mine: true, now: 9 };
+    const s: ShipState = { x: 1, y: 2, team: 1, level: 2, shield: false, pen: false, carrying: true, moving: false, mine: true, now: 9 };
     drawShip({} as CanvasRenderingContext2D, s);
     setShipArt(null);
     expect(got).toEqual([s]);

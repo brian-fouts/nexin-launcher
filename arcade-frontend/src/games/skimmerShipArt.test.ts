@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { poseOf, makeShipArt } from "./skimmerShipArt";
 import { drawShip, setShipArt, type ShipState } from "./skimmerShip";
 
-const st = (o: Partial<ShipState> = {}): ShipState => ({ x: 5, y: 6, team: 1, hp: 30, hpMax: 60, shield: true, pen: false, carrying: true, moving: true, mine: true, now: 2500, ...o });
+const st = (o: Partial<ShipState> = {}): ShipState => ({ x: 5, y: 6, team: 1, level: 2, shield: true, pen: false, carrying: true, moving: true, mine: true, now: 2500, ...o });
 
 describe("skimmerShipArt (the artist's ships through the seam)", () => {
   it("art round 1 (a): thruster from the velocity, hit flash, muzzle flash only for 0.1 s after a shot", () => {
@@ -15,9 +15,12 @@ describe("skimmerShipArt (the artist's ships through the seam)", () => {
     expect([after.fire, after.aim]).toEqual([-1, 0]); // no flash, no direction kept: never an aim cue
     expect(Number.isNaN(poseOf(st({ vx: 0, vy: 0 })).move)).toBe(true);
   });
+  it("CTO fix 3: the damage look comes from the 0-4 level (critical at 0, damaged at 1)", () => {
+    expect([0, 1, 2, 3, 4].map((level) => poseOf(st({ level })).hp)).toEqual([12.5, 37.5, 62.5, 87.5, 100]);
+  });
   it("maps the seam state; no aim, no move direction to show", () => {
     const p = poseOf(st());
-    expect(p).toMatchObject({ team: 1, x: 5, y: 6, t: 2.5, hp: 50, carry: 0, fire: -1 });
+    expect(p).toMatchObject({ team: 1, x: 5, y: 6, t: 2.5, hp: 62.5, carry: 0, fire: -1 });
     expect(p.shield).toBeGreaterThan(0);
     expect(Number.isNaN(p.move)).toBe(true);
     expect(poseOf(st({ team: 0 })).carry).toBe(1);
