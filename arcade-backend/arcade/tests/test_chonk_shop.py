@@ -9,9 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from arcade import catalog
 from arcade.games import chonk as ch
-from arcade.room import Room
 
 DT = 1 / 30
 
@@ -435,22 +433,14 @@ def test_match_log_has_what_step_5b_needs():
 
 @pytest.mark.asyncio
 async def test_room_logs_one_matchlog_line_when_chonk_ends(caplog):
-    spec = catalog.GAMES["chonk-sticks"]
-    session = SimpleNamespace(session_id="s1", settings={"bots": 1, "kill_limit": 1}, watchers_allowed=True)
-
-    class Server:
-        def mark_started(self, *_): pass
-        def complete(self, *_): pass
+    from .conftest import BOT, lineup, make_room
 
     class Sock:
         async def send_json(self, m): pass
 
-    r = Room(spec, session, Server(), rng=random.Random(1))
+    r = make_room("chonk-sticks", {"kill_limit": 1}, lineup(["a"], [BOT]))  # a launcher-lobby lineup: 1 v 1 bot
     s = Sock()
     await r.connect(s, SimpleNamespace(identity_id="a", name="A", role="player", kind="alias", session_id="s1"))
-    await r.command(s, {"type": "sit", "team": 0, "seat": 0})  # step 4: the seat grid, even teams
-    await r.command(s, {"type": "bot_seat", "team": 1, "seat": 0})
-    await r.command(s, {"type": "start"})
     a = r.game.chonks["a"]
     v = next(c for c in r.game.chonks.values() if c.team != a.team)
     v.shield = 0

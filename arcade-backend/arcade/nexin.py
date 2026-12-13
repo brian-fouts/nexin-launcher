@@ -40,7 +40,8 @@ def build(spec: catalog.GameSpec, client: MatchmakerClient) -> GameServer:
     return GameServer(client, name=spec.name, frontend_url=f"{settings.ARCADE_FRONTEND_URL}/{spec.slug}",
                       control_url=f"{settings.CONTROL_URL}/{spec.slug}/", players=spec.players,
                       watchers_max=WATCHERS_MAX, roster="locked", connect_path="", on_close=_on_close,
-                      settings_schema=spec.schema, release=release(), draining=draining())
+                      settings_schema=spec.schema, release=release(), draining=draining(),
+                      lobby=spec.lobby, layout_by_setting=spec.layout_by_setting, roster_locked=spec.roster_locked)
 
 
 def write_status_once(path: str) -> None:

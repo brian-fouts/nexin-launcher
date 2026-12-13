@@ -227,7 +227,11 @@ class EscapeGame(BaseGame):
             return False
         p = Player(pid, name, len(self.players))
         n = len(self.players)
-        p.team = n if self.ffa else n % self.n_teams
+        if self.ffa:
+            p.team = n
+        else:  # a joiner (also mid-game: non-roster-locked) goes to the smallest team, lowest first (game-designer 6)
+            sizes = [sum(1 for q in self.players.values() if q.team == t) for t in range(self.n_teams)]
+            p.team = sizes.index(min(sizes))
         self.players[pid] = p
         self.names[pid] = name
         self._respawn(p, reset=True)
@@ -305,6 +309,9 @@ class EscapeGame(BaseGame):
         if self.result:
             return
         living = [p for p in self.players.values() if p.alive]
+        if self.race and self.waiting_rival():
+            self._practice(living)
+            return
         if self.race:
             for p in living:
                 if p.alive and self.touching(p.x, p.y, "E"):
@@ -694,6 +701,19 @@ class EscapeGame(BaseGame):
         else:
             self.emit(why, team=t, name=self._team_name(t))
 
+    def waiting_rival(self) -> bool:
+        """A race with one team present isn't scored (game-designer 6: non-roster-locked, a rival may drop in): the
+        maze stays playable and the HUD says "Waiting for a rival"."""
+        return self.race and len(self._teams()) < 2
+
+    def _practice(self, living):
+        """Racing alone: the exit or a wipe sends the team back to the start of the level, nothing is scored."""
+        if any(self.touching(p.x, p.y, "E") for p in living) or (self.players and not living):
+            for p in self.players.values():
+                self._respawn(p)
+            self.level_time = 0.0
+            self.emit("practice")
+
     def _finish(self, p):
         """Race: the first player of a team to reach the exit finishes the level for the team; the team watches."""
         t = p.team
@@ -960,7 +980,7 @@ class EscapeGame(BaseGame):
                         "s": [r1(e["src"][0]), r1(e["src"][1])] if "src" in e else None} if e["type"] == "boom" else {})}
                    for e in self.enemies],
             "me": me and {"id": me.pid, "alive": me.alive, "tm": me.team},
-            "mode": self.mode, "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
+            "mode": self.mode, "wr": self.waiting_rival(), "out": sorted(self.out), "wins": {str(k): v for k, v in self.wins.items()},
             "rw": self.race_win, "fin": self.finished, "elim": self.eliminated,
             "pts": {str(k): v for k, v in self.points.items()},
             "close": None if self.close_in is None else round(max(0.0, self.close_in), 1),

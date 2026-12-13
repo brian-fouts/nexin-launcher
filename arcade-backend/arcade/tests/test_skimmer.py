@@ -930,25 +930,16 @@ def test_nobody_drives_into_or_out_of_a_pen():
 
 # ------------------------------------------------------------------------------- seats
 @pytest.mark.asyncio
-async def test_seat_grid_lobby_and_bots_play():
-    from arcade.room import BOT, Room
+async def test_launcher_lobby_layout_and_a_bot_lineup_plays():
+    from .conftest import BOT, Sock, lineup, make_room, seat
 
-    class Session:
-        session_id = "s1"
-        settings = {}
-        creator_identity_id = None
-
-    class Server:
-        def mark_started(self, *_): pass
-        def complete(self, *_): pass
-
-    r = Room(catalog.GAMES["skimmer-skirmish"], Session(), Server(), rng=random.Random(1))
-    lv = r.lobby_view()
-    assert lv["grid"]["teams"] == ["Red", "Green"] and [len(t) for t in lv["grid"]["seats"]] == [6, 6]
-    r.grid[0][0] = BOT
-    r.grid[1][3] = BOT
-    r._begin()
-    assert r.phase == "playing" and len(r.game.skiffs) == 2
+    lay = catalog.GAMES["skimmer-skirmish"].layout_by_setting
+    assert lay["key"] == "mode" and set(lay["layouts"]) == {"capture the flag", "deathmatch"}
+    assert lay["layouts"]["capture the flag"]["teams"] == ["Red", "Green"]
+    assert lay["layouts"]["deathmatch"] == {"teams": ["Ships"], "seats": 12, "bots": "count", "bots_max": 11}
+    r = make_room("skimmer-skirmish", {}, lineup(["a", BOT], [None, None, None, BOT]))
+    await r.connect(Sock(), seat("a"))
+    assert r.phase == "playing" and len(r.game.skiffs) == 3
     assert {s.team for s in r.game.skiffs.values()} == {0, 1}
 
 

@@ -883,6 +883,23 @@ class Game(BaseGame):
                 b.ai["role"] = role
         return pid
 
+    STAND_INS = True
+
+    def stand_in_changed(self, pid, on):
+        s = self.skiffs[pid]
+        s.mx = s.my = 0.0
+        s.fire = s.fire2 = False
+        if on:
+            self.bot_order.append(pid)
+            s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
+                    "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
+        else:
+            self.bot_order = [b for b in self.bot_order if b != pid]
+            s.ai = None
+        team = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == s.team]
+        for b, role in zip(team, bot_roles(len(team))):
+            b.ai["role"] = role
+
     def begin(self):
         # T3b: the stand fields are queued first (every bot needs them); the build runs FIELD_POPS pops a tick
         if self.bots:

@@ -1,61 +1,27 @@
-"""Chonk Sticks state message size (tech C3: a 5v5 state message <= 2.5 KB). Measured through the real Room (lobby,
-fx and the game view as one JSON message, as the socket sends it), with the worst per-chonk values switched on."""
+"""Chonk Sticks state message size (tech C3: a 5v5 state message <= 2.5 KB). Measured through the real Room (room
+block, fx and the game view as one JSON message, as the socket sends it), with the worst per-chonk values switched on."""
 import json
 import random
-from types import SimpleNamespace
 
 import pytest
 
-from arcade import catalog
-from arcade import room as room_mod
 from arcade.games import chonk as ch
-from arcade.room import Room
+
+from .conftest import BOT, Sock, lineup, make_room, seat
 
 DT = 1 / 30
 LIMIT = 2500
-
-
-class FakeServer:
-    def mark_started(self, sid):
-        pass
-
-    def complete(self, sid, reason):
-        pass
-
-
-class Sock:
-    def __init__(self):
-        self.sent = []
-
-    async def send_json(self, m):
-        self.sent.append(m)
-
-
-def seat(pid, role="player"):
-    return SimpleNamespace(identity_id=pid, name=pid.upper(), role=role, kind="alias", session_id="s1")
 
 
 def size(m):
     return len(json.dumps(m, separators=(",", ":")))
 
 
-@pytest.fixture(autouse=True)
-def no_grace(monkeypatch):
-    monkeypatch.setattr(room_mod, "START_GRACE_SECONDS", 0.0)
-
-
 async def five_v_five():
-    session = SimpleNamespace(session_id="s1", settings={}, watchers_allowed=True)
-    r = Room(catalog.GAMES["chonk-sticks"], session, FakeServer(), rng=random.Random(1))
+    r = make_room("chonk-sticks", {}, lineup(["a"] + [BOT] * 4, ["b"] + [BOT] * 4))
     a, b, w = Sock(), Sock(), Sock()
     await r.connect(a, seat("a"))
     await r.connect(b, seat("b"))
-    await r.command(a, {"type": "sit", "team": 0, "seat": 0})
-    await r.command(b, {"type": "sit", "team": 1, "seat": 0})
-    for t in (0, 1):
-        for i in range(1, 5):
-            await r.command(a, {"type": "bot_seat", "team": t, "seat": i})
-    await r.command(a, {"type": "start"})
     assert r.phase == "playing" and len(r.game.chonks) == 10
     await r.connect(w, seat("w", "watcher"))
     return r, a, b, w
@@ -83,12 +49,12 @@ async def test_5v5_state_message_fits_2_5_kb():
         sizes = [size(m) for m in states(sock)[1:]]
         assert len(sizes) > 500 and max(sizes) <= LIMIT, (max(sizes), sock is w)
         assert size(states(sock)[-1]) <= LIMIT  # the worst-case rows
-        # the steady message (no board change, no lobby change) is far under it
+        # the steady message (no board change, no room change) is far under it
         assert min(sizes) <= 1800
 
 
 @pytest.mark.asyncio
-async def test_board_and_lobby_go_out_only_when_they_change():
+async def test_board_and_room_block_go_out_only_when_they_change():
     r, a, b, w = await five_v_five()
     r.tick(DT)
     await r.broadcast()
@@ -99,7 +65,7 @@ async def test_board_and_lobby_go_out_only_when_they_change():
     r.tick(DT)
     await r.broadcast()
     m = states(a)[-1]
-    assert not {"board", "roster", "rocks", "w"} & set(m["g"]) and "lobby" not in m
+    assert not {"board", "roster", "rocks", "w"} & set(m["g"]) and "room" not in m
     r.game.chonks["a"].kills += 1  # a board change goes out once
     r.tick(DT)
     await r.broadcast()
@@ -113,7 +79,7 @@ async def test_board_and_lobby_go_out_only_when_they_change():
     a2 = Sock()
     await r.connect(a2, seat("w2", "watcher"))
     g0 = states(a2)[0]["g"]
-    assert g0["board"] and g0["roster"] and g0["w"] == ch.W and g0["rocks"] and "lobby" in states(a2)[0]
+    assert g0["board"] and g0["roster"] and g0["w"] == ch.W and g0["rocks"] and "room" in states(a2)[0]
 
 
 def test_rows_leave_out_defaults_and_names():

@@ -705,6 +705,41 @@ def test_race_winner_after_the_last_level():
     assert g.result == "Red team won the race with 2 points (Blue team 1)"
 
 
+def test_race_joiner_goes_to_the_smallest_team():
+    """Game-designer 6 (non-roster-locked): with 2 teams a drop-in joins the empty team, then they alternate."""
+    g = _ice("2 teams", 1)
+    g.add_player("b", "B")
+    g.add_player("c", "C")
+    assert [g.players[k].team for k in "abc"] == [0, 1, 0]
+
+
+def test_a_lone_team_races_unscored_until_a_rival_joins():
+    """Game-designer 6: no race scoring below 2 teams; the HUD says "Waiting for a rival" (view "wr")."""
+    g = _ice("2 teams", 1)
+    a = g.players["a"]
+    assert g.waiting_rival() and g.view("a")["wr"] is True
+    level = g.level_i
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert not g.wins and not g.finished and g.level_i == level and not g.result  # nothing scored
+    assert a.alive and not g.touching(a.x, a.y, "E")  # back to the start
+    assert any(e["k"] == "practice" for e in g.fx)
+    g._die(a, "test")
+    g.step(1 / 30)
+    assert a.alive and not g.out and not g.result  # a wipe isn't a loss either
+    g.add_player("b", "B")  # a rival drops in: the race counts from now on
+    b = g.players["b"]
+    b.ready = 0
+    assert b.team == 1 and not g.waiting_rival() and g.view("a")["wr"] is False
+    _put(g, a, "E")
+    g.step(1 / 30)
+    assert g.finished == [a.team]
+
+
+def test_co_op_never_waits_for_a_rival():
+    assert not _ice("co-op", 1).waiting_rival()
+
+
 def _race(mode, n, rw, level=4):
     from arcade.games import ice
     g = ice.Game({"mode": mode, "start_level": level, "race_win": rw}, random.Random(1))

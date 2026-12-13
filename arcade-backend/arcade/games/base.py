@@ -9,9 +9,13 @@ class BaseGame:
     TICK = 30  # simulation steps per second
     SEND_EVERY = 2  # send a view every N steps (15 Hz)
     MAX_BOTS = 7
-    # a player who arrives after the start joins the match (while add_player has room); False = they watch. Games
-    # with TEAM_SEATS always seat people in the lobby only (room.py). The lobby says which (lobby_view `late`).
+    # a player who arrives after the start joins the match (while add_player has room); False = they watch. Only
+    # non-roster-locked games (no launcher-lobby lineup) take anyone after the start (room.py connect).
     LATE_JOIN = True
+    # team games (Capture the Flag, Castle Squabble, Skimmer; game-designer 3): a bot plays a launcher-lobby seat whose
+    # player hasn't connected yet, and hands it back when they do (room.py _play / connect). Chonk Sticks does the
+    # same through set_connected (its disconnected people are bot-driven). Elsewhere an absent player's seat waits.
+    STAND_INS = False
 
     def __init__(self, settings: dict, rng: random.Random | None = None):
         self.settings = dict(settings or {})
@@ -22,6 +26,7 @@ class BaseGame:
         self.t = 0.0
         self.result: str | None = None  # set when the game is over: "<name> won", ...
         self.fx: list = []  # events since the last send (sounds, flashes); the room clears it
+        self.standins: set = set()  # human seats a bot plays for now (in `bots` while it does)
 
     # ------------------------------------------------------------ lifecycle (called by the room)
     def add_player(self, pid: str, name: str) -> bool:
@@ -47,7 +52,24 @@ class BaseGame:
         self.connected[pid] = connected
 
     def begin(self) -> None:
-        """Lobby is over: the game starts now."""
+        """Everyone is seated: the game starts now."""
+
+    def stand_in(self, pid: str, on: bool) -> None:
+        """A bot takes over `pid`'s seat (on) or gives it back (off). While it plays the seat, pid is in `bots`, so
+        every bot code path drives it; its stats stay the seat's. No-op for games without STAND_INS."""
+        if not self.STAND_INS or pid not in self.names:
+            return
+        if on and pid not in self.bots:
+            self.bots.add(pid)
+            self.standins.add(pid)
+            self.stand_in_changed(pid, True)
+        elif not on and pid in self.standins:
+            self.standins.discard(pid)
+            self.bots.discard(pid)
+            self.stand_in_changed(pid, False)
+
+    def stand_in_changed(self, pid: str, on: bool) -> None:
+        """Game hook: give `pid`'s seat a bot brain (on), or clear it so the player inherits no orders (off)."""
 
     def command(self, pid: str, msg: dict) -> None:
         """An input from a player (never trusted: validate everything)."""

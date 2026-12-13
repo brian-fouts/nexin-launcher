@@ -70,17 +70,36 @@ class Game(BaseGame):
         self.orbs: list = []
         self.orb_timer = 8.0
         self.next_id = 0
+        self.started = False  # begin() ran: a human who drops in at 8 sends a bot home
 
     def add_player(self, pid, name):
+        """Also a mid-game drop-in (non-roster-locked, owner Q1): at 8 hunters one bot leaves to make room
+        (game-designer 4). A joiner starts at 0 points with the spawn shield, so nobody loses on arrival."""
         if pid in self.hunters:
             return True
-        if len(self.hunters) >= 8:
+        if len(self.hunters) >= 8 and not (self.started and self._bot_leaves()):
             return False
-        h = Hunter(pid, name, len(self.hunters))
+        used = {h.color for h in self.hunters.values()}
+        h = Hunter(pid, name, min(c for c in range(len(self.hunters) + 1) if c not in used))
         self.hunters[pid] = h
         self.names[pid] = name
         self._spawn(h)
         h.shield = SHIELD
+        return True
+
+    def begin(self):
+        self.started = True
+
+    def _bot_leaves(self) -> bool:
+        """The newest bot goes home (its decoys with it). False if there is no bot to send."""
+        bots = [pid for pid in self.hunters if pid in self.bots]
+        if not bots:
+            return False
+        pid = bots[-1]
+        del self.hunters[pid]
+        self.bots.discard(pid)
+        self.names.pop(pid, None)
+        self.decoys = [d for d in self.decoys if d["o"] != pid]
         return True
 
     # ---------------------------------------------------------------- input

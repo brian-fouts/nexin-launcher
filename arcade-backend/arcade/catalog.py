@@ -11,6 +11,13 @@ class GameSpec:
     players: tuple  # (min, max) humans
     schema: list = field(default_factory=list)  # launcher create-form settings (all have defaults)
     env: str = ""  # credential prefix when it differs from the slug's (a renamed game keeps its matchmaker App)
+    # launcher lobby (docs/matchmaker-spec.md §13): the seats the matchmaker's lobby fills before the game is launched
+    # with that lineup (keys: matchmaker api/v2/layouts.py). `layout_by_setting` picks a layout per value of one choice
+    # setting (Skimmer mode). roster_locked=False (owner Q1: the co-op mazes and Bounty Hunters): Create launches at
+    # once and players drop in mid-game; owner rule: every other game waits for its full roster in the lobby.
+    lobby: dict | None = None
+    layout_by_setting: dict | None = None
+    roster_locked: bool = True
 
     def game_class(self):
         return importlib.import_module(f"arcade.games.{self.module}").Game
@@ -20,9 +27,23 @@ class GameSpec:
         return self.env or self.slug.upper().replace("-", "_")
 
 
-def _bots(default: int, mx: int = 7) -> dict:
-    return {"key": "bots", "type": "number", "label": "Bots at the start (the host can change this in the lobby)",
-            "min": 0, "max": mx, "default": default}
+def _bots(default: int, mx: int = 7, label: str = "Bots at the start (the host can change this in the lobby)") -> dict:
+    return {"key": "bots", "type": "number", "label": label, "min": 0, "max": mx, "default": default}
+
+
+def _grid(teams, per_team: int, **rules) -> dict:
+    """A seat grid: players sit on a team, the host puts bots in specific seats."""
+    return {"teams": list(teams), "seats": len(teams) * per_team, "bots": "seat",
+            "bots_max": len(teams) * per_team - 1, **rules}
+
+
+# one list of seats and a bots count (bots take the open seats at Start, at most seats - 1: someone has to play)
+def _list(seats: int, name: str = "Players") -> dict:
+    return {"teams": [name], "seats": seats, "bots": "count", "bots_max": seats - 1}
+
+
+# the co-op mazes: no bots, seats from the "Max players" setting; non-roster-locked, so this only sizes the session
+_MAZE = {"teams": ["Players"], "seats_setting": "seats", "bots": "none"}
 
 
 # owner: the maze games "dont seem to have a ... max player selector": the session takes at most this many players
@@ -44,16 +65,17 @@ _ICE = _ESCAPE + [
 ]
 
 GAMES = {g.slug: g for g in [
+    # non-roster-locked (owner Q1): launches at Create with the form's bots; a human dropping in at 8 sends a bot home
     GameSpec("bounty-hunters", "Bounty Hunters", "bounty", (1, 8), [
-        _bots(3),
+        _bots(3, label="Bots"),
         {"key": "kill_limit", "type": "number", "label": "Points to win", "min": 5, "max": 50, "default": 15},
-    ]),
+    ], lobby=_list(8, "Hunters"), roster_locked=False),
     # owner 2026-12-12: 2 teams of seats; players sit on either bank, the host puts bots in empty seats, Start needs
     # even teams (room.py seat grid + EVEN_TEAMS), so no bot count setting
     GameSpec("chonk-sticks", "Chonk Sticks", "chonk", (1, 10), [
         {"key": "kill_limit", "type": "number", "label": "Team kills to win", "min": 5, "max": 50, "default": 15},
         {"key": "bounce", "type": "boolean", "label": "Hooks bounce off walls", "default": True},
-    ]),
+    ], lobby=_grid(("Left bank", "Right bank"), 5, even_teams=True)),
     # owner: "castle fight has 2 teams, but should support up to 10 players (5 per team). it should also be possible for it
     # to be a team of players vs a team of bots the same size"
     # ... and (owner): "a 4 player game will have either 1 player and 3 bots, 2 players and 2 bots, 3 players and 1 bot, or 4
@@ -68,12 +90,12 @@ GAMES = {g.slug: g for g in [
         # that the game ends in a draw"
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then the game is a draw)", "min": 5,
          "max": 60, "default": 20},
-    ]),
+    ], lobby={"teams": ["West", "East"], "seats_setting": "seats", "bots": "fill_on_start", "bots_max": 9}),
     GameSpec("bling-my-grunt", "Bling My Grunt", "bling", (1, 8), [
         _bots(3),
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,
          "max": 60, "default": 20},
-    ]),
+    ], lobby=_list(8)),
     # 2026-12-11 (owner's brief): team capture-the-flag shooter with real heights, played by the Gunner; 2-12 players
     # in two teams, the host fills seats with bots; timed (5-25 min, default 10), mercy at 3 captures ahead. The lobby is
     # a seat grid (room.py TEAM_SEATS): players sit where they like, the host puts bots in specific seats, so no bot count
@@ -82,7 +104,8 @@ GAMES = {g.slug: g for g in [
          "default": "Quarry"},
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; most captures wins, a tie goes to sudden death)",
          "min": 5, "max": 25, "default": 10},
-    ], env="FLINTLOCK_FLAGS"),  # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
+    # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
+    ], env="FLINTLOCK_FLAGS", lobby=_grid(("Red", "Green"), 6, fill_button=True)),
     # 2026-12-12 (docs/arcade/skimmer-skirmish.md): team skiff capture the flag in the ARC genre, 2 teams of 6 seats
     # (the Flintlock seat grid: players sit, the host seats bots). The mode setting arrives with Switches (step 12);
     # bad values fall back to these defaults server side (skimmer.settings_ok, S3). No time limit setting: every match is
@@ -98,8 +121,11 @@ GAMES = {g.slug: g for g in [
          "default": "normal"},
         {"key": "respawn_wait", "type": "number", "label": "Respawn wait (seconds in the holding pen)",
          "min": 0, "max": 30, "default": 5},
-    ]),
-    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS]),
-    GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS]),
-    GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS]),
+    ], lobby=_grid(("Red", "Green"), 6),
+        # deathmatch: every ship for itself, so one list of 12 and a bots count (game-designer 1)
+        layout_by_setting={"key": "mode", "layouts": {"capture the flag": _grid(("Red", "Green"), 6),
+                                                      "deathmatch": _list(12, "Ships")}}),
+    GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
+    GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
+    GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
 ]}

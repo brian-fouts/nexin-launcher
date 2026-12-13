@@ -376,7 +376,19 @@ class Game(BaseGame):
         self.names[pid] = name
         return True
 
-    SIDES = 2  # the lobby lets players pick a side (room.py)
+    SIDES = 2  # two sides (West, East): the launcher lobby's teams
+    STAND_INS = True
+
+    def add_bot(self, team=None):
+        """A bot on `team` (the launcher lobby's seat), else on the smaller side."""
+        self._seat_team = team if team in (0, 1) else None
+        try:
+            return super().add_bot()
+        finally:
+            self._seat_team = None
+
+    def stand_in_changed(self, pid, on):
+        self.ai_t.pop(pid, None)  # a fresh think timer either way
 
     def summary(self):
         """The game-over screen (owner: "should show a summary. the players on the winning team, the players on the
@@ -427,7 +439,7 @@ class Game(BaseGame):
         team has `team_size` seats (more if more players came than fit); players sit (all West in players vs bots,
         balanced otherwise); every empty seat on both sides becomes a bot."""
         super().begin()
-        for q in list(self.bots):  # any bots the lobby added: the seats decide instead
+        for q in [q for q in self.bots if q not in self.standins]:  # bots added before: the seats decide instead
             self.bots.discard(q)
             self.players.pop(q, None)
             self.names.pop(q, None)

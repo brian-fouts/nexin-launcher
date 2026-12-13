@@ -74,3 +74,72 @@ def test_release_env_reaches_the_game_server(monkeypatch, tmp_path):
         assert [s["session_id"] for s in data["sessions"] if s["game"] == "Chonk Sticks"] == [body["session_id"]]
     finally:
         nexin.set_for_tests("chonk-sticks", None)
+
+
+# ------------------------------------------------------------- launcher lobby (docs/matchmaker-spec.md §13 step 4)
+class _Client:
+    def __init__(self):
+        self.posts = []
+
+    def post(self, path, body):
+        self.posts.append((path, body))
+        return {"server_id": "srv-1", "heartbeat_seconds": 5}
+
+
+# owner: Ice Shenanigans, Polar Pickup, Shroom World and Bounty Hunters are non-roster-locked; every other game waits
+# for its full roster in the launcher lobby
+NON_ROSTER_LOCKED = {"bounty-hunters", "ice-shenanigans", "polar-pickup", "sugar-rush"}
+
+
+@pytest.mark.parametrize("slug", sorted(catalog.GAMES))
+def test_registration_declares_the_lobby_layout_and_roster_flag(slug):
+    spec = catalog.GAMES[slug]
+    client = _Client()
+    nexin.build(spec, client).register()
+    (path, body), = client.posts
+    assert path == "server/register"
+    assert body["roster_locked"] is (slug not in NON_ROSTER_LOCKED)
+    assert body["lobby"] == spec.lobby and body["lobby"]["teams"]
+    assert body.get("layout_by_setting") == spec.layout_by_setting
+
+
+def _matchmaker_layouts():
+    """The matchmaker's own validator (api/v2/layouts.py, pure Python) when the repo is checked out next to us."""
+    import importlib.util
+    import pathlib
+    path = pathlib.Path(__file__).resolve().parents[3] / "matchmaker-backend" / "api" / "v2" / "layouts.py"
+    if not path.exists():
+        pytest.skip("matchmaker-backend not in this checkout (container run)")
+    spec = importlib.util.spec_from_file_location("mm_layouts", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.mark.parametrize("slug", sorted(catalog.GAMES))
+def test_the_matchmaker_accepts_every_layout(slug):
+    """A refused registration (400) would keep the game off the launcher: validate with the matchmaker's own rules."""
+    mm = _matchmaker_layouts()
+    spec = catalog.GAMES[slug]
+    mm.validate_layout(spec.lobby, schema=spec.schema, players_max=spec.players[1])
+    mm.validate_by_setting(spec.layout_by_setting, schema=spec.schema, players_max=spec.players[1])
+
+
+@pytest.mark.parametrize("slug,settings,per_team,bots", [
+    ("chonk-sticks", {}, [5, 5], "seat"),
+    ("capture-the-flag", {}, [6, 6], "seat"),
+    ("skimmer-skirmish", {"mode": "capture the flag"}, [6, 6], "seat"),
+    ("skimmer-skirmish", {"mode": "deathmatch"}, [12], "count"),
+    ("castle-squabble", {"seats": 4}, [2, 2], "fill_on_start"),
+    ("castle-squabble", {"seats": 7}, [4, 3], "fill_on_start"),
+    ("bling-my-grunt", {}, [8], "count"),
+])
+def test_layouts_resolve_per_settings(slug, settings, per_team, bots):
+    srv = nexin.build(catalog.GAMES[slug], _Client())
+    lay = srv.layout_for(settings)
+    assert lay["per_team"] == per_team and lay["bots"] == bots
+
+
+def test_bounty_create_form_says_bots():
+    bots = next(f for f in catalog.GAMES["bounty-hunters"].schema if f["key"] == "bots")
+    assert bots["label"] == "Bots" and "lobby" not in bots["label"].lower()

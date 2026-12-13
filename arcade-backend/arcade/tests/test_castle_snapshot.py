@@ -8,9 +8,8 @@ import random
 import pytest
 
 from arcade.games import castle as C
-from arcade.room import Room
 from arcade.tests.test_castle_bigmap import full_map, unit
-from arcade.tests.test_room import FakeServer, Sock, make, seat
+from arcade.tests.conftest import BOT, Sock, lineup, make_room, seat
 
 STEADY, CHANGED, PER_SECOND = 10_240, 24 * 1024, 1_000_000
 HZ = C.TICK // C.Game.SEND_EVERY  # snapshots a second
@@ -149,11 +148,10 @@ def test_units_wire_format_round_trips_and_level_1_costs_nothing():
 
 @pytest.mark.asyncio
 async def test_room_sends_the_list_to_each_socket_once_and_in_full_on_reconnect():
-    r = make("castle-squabble", {"seats": 2})
+    r = make_room("castle-squabble", {"seats": 2}, lineup(["a"], [BOT]))
     a, w = Sock(), Sock()
     await r.connect(a, seat("a"))
     await r.connect(w, seat("w", "watcher"))
-    await r.command(a, {"type": "start"})
     g = r.game
     me = g.players["a"]
     me["gold"] = 10 ** 6
@@ -184,13 +182,16 @@ async def test_room_sends_the_list_to_each_socket_once_and_in_full_on_reconnect(
 
 @pytest.mark.asyncio
 async def test_a_new_game_in_the_room_sends_the_list_again():
-    r = make("castle-squabble", {"seats": 2})
+    r = make_room("castle-squabble", {"seats": 2}, lineup(["a"], [BOT]))
     a = Sock()
     await r.connect(a, seat("a"))
-    await r.command(a, {"type": "start"})
     await r.broadcast()
-    assert "b" in [m for m in a.sent if m["type"] == "state"][-1]["g"]
+    gs = [m["g"] for m in a.sent if m["type"] == "state" and "g" in m]
+    assert "b" in gs[0] and "b" not in gs[-1]
     assert r.view_sent
-    r._begin()
+    old = r.game
+    r.game = type(old)(r.session.settings, r.rng)  # another game object: its list starts over
+    r.game.seat("a", "A", 0)
+    r.game.begin()
     await r.broadcast()
     assert "b" in [m for m in a.sent if m["type"] == "state"][-1]["g"]

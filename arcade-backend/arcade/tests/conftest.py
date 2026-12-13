@@ -1,9 +1,86 @@
-import pytest
+"""Shared Room test helpers: a fake GameServer and a launcher-lobby lineup builder (docs/matchmaker-spec.md §13)."""
+import random
+from types import SimpleNamespace
 
-from arcade import room
+from arcade import catalog
+from arcade.room import Room
+
+BOT = "@bot"
 
 
-@pytest.fixture(autouse=True)
-def _no_start_grace(monkeypatch):
-    """Most tests start a game right after connecting; the host start grace has its own tests (test_room.py)."""
-    monkeypatch.setattr(room, "START_GRACE_SECONDS", 0.0)
+class FakeServer:
+    """The parts of nexin_game.GameServer the Room calls. absent_seats follows the room's live sockets, as the SDK's
+    does from its connection counts."""
+
+    def __init__(self):
+        self.calls = []
+        self.room = None
+        self.propose = {"offer_id": "o1", "expires_at": 0}
+        self.accept = {"tickets": {"a": "https://x/a", "b": "https://x/b"}}
+
+    def mark_started(self, sid):
+        self.calls.append(("started", sid))
+
+    def complete(self, sid, reason):
+        self.calls.append(("complete", sid, reason))
+
+    def propose_rematch(self, sid, seat, settings, watchers_allowed, watchers):
+        self.calls.append(("propose", seat.identity_id))
+        return self.propose
+
+    def accept_rematch(self, offer_id, seat):
+        self.calls.append(("accept", seat.identity_id))
+        return self.accept
+
+    def absent_seats(self, sid):
+        here = set(self.room.humans_connected()) if self.room else set()
+        return [dict(e) for e in self.room.lineup if not e.get("bot") and e["identity_id"] not in here]
+
+
+class Sock:
+    def __init__(self):
+        self.sent = []
+
+    async def send_json(self, m):
+        self.sent.append(m)
+
+    def states(self):
+        return [m for m in self.sent if m["type"] == "state"]
+
+    def redirects(self):
+        return [m["url"] for m in self.sent if m["type"] == "redirect"]
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def seat(pid, role="player"):
+    return SimpleNamespace(identity_id=pid, name=pid.upper(), role=role, kind="alias", session_id="s1")
+
+
+def lineup(*teams) -> list:
+    """lineup(["a", BOT, None], ["b"]): per team its seats in order; a name is a human (name = id upper-cased), BOT a
+    bot, None an empty seat (no entry)."""
+    out = []
+    for t, seats in enumerate(teams):
+        for i, c in enumerate(seats):
+            if c == BOT:
+                out.append({"team": t, "seat": i, "bot": True})
+            elif c is not None:
+                out.append({"team": t, "seat": i, "identity_id": c, "name": c.upper()})
+    return out
+
+
+def make_room(slug, settings=None, line=None, clock=None, sid="s1", seed=1):
+    server = FakeServer()
+    session = SimpleNamespace(session_id=sid, settings=dict(settings or {}), watchers_allowed=True,
+                              lineup=list(line or []))
+    kw = {"clock": clock} if clock else {}
+    r = Room(catalog.GAMES[slug], session, server, rng=random.Random(seed), **kw)
+    server.room = r
+    return r
