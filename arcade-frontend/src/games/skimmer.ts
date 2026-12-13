@@ -17,7 +17,7 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, penLabelPos, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
@@ -1020,13 +1020,13 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       g2.globalAlpha = 1;
       g2.restore();
-      // the holding pen's countdown over your waiting ship (owner 2026-12-13), big and centred above it
+      // the holding pen's countdown at the top of the screen, clear of your ship (owner 2026-12-13)
       if (g.me && !g.me.alive && mine) {
-        const sx = (mine.x - view.x) * zoom, sy = (mine.y - view.y) * zoom - 30 * Math.max(1, zoom);
-        g2.font = "800 22px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "bottom";
+        const pos = penLabelPos(w);
+        g2.font = "800 22px system-ui,sans-serif"; g2.textAlign = "center"; g2.textBaseline = "top";
         g2.lineWidth = 4; g2.strokeStyle = "rgba(0,0,0,.8)"; g2.fillStyle = "#ffe9a8";
         const tx = penText(g.me.rs);
-        g2.strokeText(tx, sx, sy); g2.fillText(tx, sx, sy);
+        g2.strokeText(tx, pos.x, pos.y); g2.fillText(tx, pos.x, pos.y);
       }
       perf.ms.fx = 0.9 * perf.ms.fx + 0.1 * (performance.now() - p0);
       const h0 = performance.now();

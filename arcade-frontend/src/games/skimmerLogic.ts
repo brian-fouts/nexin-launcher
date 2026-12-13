@@ -295,6 +295,12 @@ export function penText(rs: number): string {
   return n > 0 ? `Released in ${n}` : "Go!";
 }
 
+/** Owner 2026-12-13: the countdown goes "at the top of the screen or in the hud, not over the center where the
+ *  player is": centred at the top of a w-wide view, clear of your ship. Returns the text's top-centre anchor. */
+export function penLabelPos(w: number): { x: number; y: number } {
+  return { x: w / 2, y: 14 };
+}
+
 /** The pen's message line: why you are there (a fresh start has no cause: you weren't destroyed). */
 export function penTitle(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
   return c ? deathText(c, causes) : { title: "In your holding pen", counter: "" };

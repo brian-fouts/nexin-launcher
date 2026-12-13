@@ -1019,6 +1019,12 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       the 3 x 17 arrow blocks in front of each gate became one 16-long belt per side on the open north and south rows,
       out of base. Tests: every belt >= 3 long and longer than it is wide; a carrier (never against a belt, no portals)
       can get from every tile to every other.
+  37. Owner, 2026-12-13, verbatim: "you still need to fix the wall thickness" (rule 33: "walls shouldn't really have
+      much thickness ... they should basically only be a few piels wide"). In progress: walls become 6 px bars for
+      ships, shots, grenades and art.
+  38. Owner, 2026-12-13, verbatim: "the "released in" text should be at the top of the screen or in the hud. not over
+      the center where the player is". The pen countdown is drawn top centre of the screen (penLabelPos), not over
+      your ship.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
