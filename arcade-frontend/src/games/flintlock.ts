@@ -21,6 +21,7 @@ import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
 import { MARK_SLOTS, ProtectedMarks, protectedText } from "./flintlockGrace";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
+import { InputPacer, type Action } from "./flintlockNet";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 const CUE = shopCue(SHOPS["capture-the-flag"]); // "B: shop"
@@ -94,10 +95,16 @@ export default function flintlock(c: GameCtx): GameClient {
   // the feed is the HUD's message line (owner 2026-12-13: nothing over the arena); plain text, queued one at a time
   const say = (text: string, kind: "normal" | "warn" | "good" = "normal") => shell.message(text, kind);
   const gunName = (g: string) => st?.guns[g]?.name ?? (g === "gadgets" ? "blast" : g);
-  const send = (extra: Record<string, unknown> = {}) => {
-    if (!isPlayer) return;
+  // input goes out through the pacer (CTO 2026-12-13): state on change ≤ 16.7/s, 10/s keepalive, actions never dropped
+  let goNow: [number, number] | undefined; // right button held: the walk target under the cursor
+  const pacer = new InputPacer(() => {
     const [mx, my] = moveVector(keys);
-    c.send({ mx, my, ax: Math.round(aim.x), ay: Math.round(aim.y), fire: mouse.down ? 1 : 0, ...extra });
+    return { mx, my, ax: Math.round(aim.x), ay: Math.round(aim.y), fire: mouse.down ? 1 : 0, ...(mouse.right && goNow ? { go: goNow } : {}) };
+  }, (m) => c.send(m));
+  const send = (a?: Action) => {
+    if (!isPlayer) return;
+    if (a) pacer.action(a, performance.now());
+    else pacer.tick(performance.now());
   };
   const act = (a: ReturnType<typeof keyAction>) => { if (a) send({ act: a.act, item: a.item }); };
 
@@ -127,14 +134,15 @@ export default function flintlock(c: GameCtx): GameClient {
     const hit = scene.pick(mouse.x, mouse.y, w, h);
     if (!hit) return;
     walkTo = { x: hit.x, y: hit.y, t0: performance.now() };
-    send({ go: [Math.round(hit.x), Math.round(hit.y)] });
+    goNow = [Math.round(hit.x), Math.round(hit.y)];
+    if (isPlayer) pacer.walk(goNow, performance.now());
   };
   const pd = (e: PointerEvent) => {
     pm(e);
     // a click meant for a popover (open there, or closed there a moment ago: respawned, left the base) never fires or walks
     if (shop?.covers(e.clientX, e.clientY) || armory?.covers(e.clientX, e.clientY)) return;
     if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop("supplies"); return; }
-    if (e.button === 0) { mouse.down = true; send(); }
+    if (e.button === 0) { mouse.down = true; if (isPlayer) pacer.firePressed(performance.now()); }
     if (e.button === 2) { mouse.right = true; walk(); }
   };
   const pu = (e: PointerEvent) => {
@@ -152,7 +160,7 @@ export default function flintlock(c: GameCtx): GameClient {
     c.canvas.addEventListener("pointerdown", pd);
     c.canvas.addEventListener("contextmenu", cm);
   }
-  const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 50);
+  const timer = setInterval(() => { if (mouse.right) walk(); else send(); }, 30); // the pacer decides what goes out
 
   const drag = new SlotDrag((i) => shell.bar.tileEl(`slot-${i}`), (i) => !!slots[i], (i, j) => {
     ({ slots, prefs } = swap(slots, prefs, i, j));
@@ -172,7 +180,7 @@ export default function flintlock(c: GameCtx): GameClient {
     fireGun = "";
     const list: Tile[] = [
       { key: "fire", hot: "LMB", label: "Fire", icon: "🔫", desc: "",
-        onClick: () => { send({ fire: 1 }); setTimeout(() => send(), 60); } },
+        onClick: () => { if (isPlayer) pacer.firePressed(performance.now()); } },
       { key: "jump", hot: "Space", label: "Jump", icon: "🦘",
         desc: `Leap off a ledge or across a gap (never up a cliff). Recharges ${st.jump_cd ?? 2} s after you land.`,
         onClick: () => send({ act: "jump" }) },

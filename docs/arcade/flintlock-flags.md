@@ -1170,6 +1170,16 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
   others; gadget value per coin before/after recorded; time-dead share and the RESPAWN/shield decision recorded.
 - No messages over the play view; HUD size unchanged; no console errors; all three items in What's new with credit.
 
+## Input pacing (CTO ruling 2026-12-13, done)
+
+The client sent ~21 msgs/s idle (a 50 ms packet + the 1/s ping) and peaked at 29/s, at the backend's limit (30/s,
+burst 60, `arcade-backend/arcade/ratelimit.py`, unchanged), which drops what goes over. `flintlockNet.ts`
+`InputPacer` now sends the input state only when it changes, through a 15/s token bucket (burst 4), plus a 100 ms
+keepalive (the server's `INPUT_STALE` is 0.35 s). One-off actions (jump, use, buy, gun) ride on the next state
+message, one each, in order, never dropped; a fire or right-click tap released before the next message is latched.
+Measured in `flintlockNet.test.ts` (held right-click + WASD and fire mashing + actions, 5 s): at most 18 a second
++ 1 ping; idle 8.4/s + 1 ping.
+
 ## Next steps
 
 1. **Gunner art in the arcade** (now steps 2-3 of "Art redo" above). Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus
