@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WAITING_RIVAL, checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, raceLine, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -55,5 +55,17 @@ describe("level clear toast", () => {
     const files = import.meta.glob("../**/*.{ts,css,html}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     expect(Object.keys(files).length).toBeGreaterThan(10);
     for (const [f, text] of Object.entries(files)) expect(text.toLowerCase().includes("pen" + "guin"), f).toBe(false);
+  });
+});
+
+describe("death sound (owner 2026-12-13: glass on a snowbank made no sense, too intrusive)", () => {
+  it("ice and polar: a soft thud, never glass, quieter than before", () => {
+    const d = deathSound(false);
+    expect(d.name).not.toContain("glass");
+    expect(d.name.split("|")).toEqual(["thud1", "thud2"]);
+    expect(d.vol).toBeLessThan(0.5);
+  });
+  it("Shroom World keeps its splash", () => {
+    expect(deathSound(true).name).toBe("splash1|splash2");
   });
 });

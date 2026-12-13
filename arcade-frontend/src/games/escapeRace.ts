@@ -59,3 +59,9 @@ export function levelClearText(e: { n: number; t: number; winner?: string | null
   if (e.clear !== undefined && e.par) return `Level clear +${e.clear}, time +${e.bonus ?? 0} (par ${e.par}s) · ${e.t}s`;
   return `Level ${e.n} cleared in ${e.t}s`;
 }
+
+/** The clip for a player going down (owner 2026-12-13: a glass break for running into a snowbank made no sense and was
+ *  too loud). Ice and polar: a soft, quiet thud (snow, monsters and arrows alike); Shroom World keeps its splash. */
+export function deathSound(sugar: boolean): { name: string; vol: number } {
+  return sugar ? { name: "splash1|splash2", vol: 0.5 } : { name: "thud1|thud2", vol: 0.25 };
+}

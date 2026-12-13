@@ -6,7 +6,7 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
-import { checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
+import { checkpointText, deathSound, levelClearText, raceLine, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -262,7 +262,7 @@ export default function escape(c: GameCtx): GameClient {
       }
       for (const e of events) {
         if (e.k === "die") {
-          play(g.rules.sugar ? "splash1|splash2" : "glass", { vol: 0.5 });
+          { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
           c.toast(`${e.who} ${e.why === "bad trip" ? "had a BAD TRIP 🍄" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
         } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
