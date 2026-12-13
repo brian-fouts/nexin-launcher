@@ -176,3 +176,10 @@ V8 Deploy (step 8): before `scripts/deploy.sh`, the full arcade-backend and arca
    (not only test_skimmer), and matchmaker-frontend's suite passes after the rune-skiff removal (step 7 touches
    `matchmaker-frontend/src/skimmer` and `test_shared_art.sh`). Live: B2 at 4x throttle with the galaxy on, T1 on a
    Pi (median ≤ 3 ms, max ≤ 10 ms), N2, R1 recorded in "Built".
+
+V6b (cto 2026-12-13, replaces V6's 64 MB line) Offscreen canvas budget, by `navigator.deviceMemory` (undefined = 8):
+   - ≥ 4 GB: total ≤ 96 MB = arena chunks ≤ 56 MB (bake scale min(3, zoom x DPR); 1536x960 at 3x = 53 MB) +
+     everything else (galaxy layers, atlases, ship art) ≤ 40 MB (today ~37 MB).
+   - < 4 GB: total ≤ 64 MB; `chunkScale` gets a 28 MB chunk budget (≈ 2x on the 1536x960 arena), the rest ≤ 36 MB.
+   - The chunk budget is passed to `chunkScale`, so a bigger arena lowers its own scale instead of breaking the total.
+     vitest: both tiers' totals for every arena; B2 records the measured total.
