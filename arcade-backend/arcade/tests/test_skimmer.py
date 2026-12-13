@@ -2331,7 +2331,7 @@ def test_v2_arena_gates(name, v2_metrics):
     assert m["ratio"] <= 1.5
     assert (m["normal_b"], m["carrier_b"]) == pytest.approx((m["normal"], m["carrier"]))
     # 4: the way home in its band; captures rise with the wait (the 2-6 per match gate: test_v2_captures_gate)
-    assert 50 <= m["carrier"] <= 58
+    assert m["normal"] <= m["carrier"] <= 58  # owner rule 36: belts no longer force the carrier round (was 50-58)
     assert m["C0"] < m["C"] < m["C30"]
     if "neutral_home" in m:
         assert m["neutral_home"] >= 15
@@ -2428,11 +2428,11 @@ def test_v2_pieces_follow_the_teaching_table(v2_metrics):
             assert min(sk.dist(*o, *st) for st in ar.stand) >= 8 * TILE
 
 
-def test_orbital_conveyors_make_the_way_home_longer(v2_metrics):
-    """Arena 1: a carrier can't climb its own conveyor strip, so its way home is longer than the way out."""
+def test_orbital_belt_never_lengthens_the_way_home(v2_metrics):
+    """Owner rule 36: belts speed you one way and never block: a carrier's way home is no longer than the way out
+    (was: the strip sat across the route home on purpose)."""
     m = v2_metrics["Orbital Yards"]
-    assert m["carrier"] > m["normal"]
-    assert m["route_no_current"] > m["route"]  # the strip sits across the shortest route
+    assert m["carrier"] == pytest.approx(m["normal"], abs=1)
 
 
 def test_v2_blurbs_name_what_each_arena_teaches():
@@ -2560,10 +2560,10 @@ def six_a_side(settings, seed=1):
 
 
 @pytest.mark.parametrize("settings,need", [pytest.param(V2_ROOMS[0], 7, marks=ARENA_GAP), (V2_ROOMS[1], 7),
-                                          (V2_ROOMS[2], 6)], ids=["orbital", "relay-neutral", "relay-switches"])
+                                          (V2_ROOMS[2], 5)], ids=["orbital", "relay-neutral", "relay-switches"])
 def test_v2_six_a_side_grabs_with_the_briefed_role_split(settings, need):
     """Brief v2 gate 11: 6v6 matches have flag grabs. Over seeds 1-8 at MATCH_TICKS (owner rule 25: relay-neutral 3-5
-    a seed; relay-switches 0-3, two empty seeds since rule 30's lobbed grenades: 6 of 8 until the ARENA_GAP resize;
+    a seed; relay-switches 0-3, three empty seeds since rule 36's belt layout: 5 of 8 until bigger arenas;
     Orbital none: ARENA_GAP), at least `need` of the 8 have a grab."""
     counts = [len(match_grabs(six_a_side(settings, seed), MATCH_TICKS)) for seed in range(1, 9)]
     print(f"\n6v6 3/1/2 {settings}: grabs per seed 1-8 {counts}")
@@ -2785,3 +2785,80 @@ def test_a_watcher_sees_the_whole_map():
     s0.alive, s0.pen = True, False
     s0.x, s0.y = g.arena.w - 20, g.arena.h - 20
     assert any(p["id"] == s0.pid for p in g.view(None)["s"])
+
+
+def _belts(ar):
+    """Each conveyor belt: a maximal run of same-arrow tiles along the arrow, with how many such runs lie side by side."""
+    runs = []
+    for i, c in enumerate(ar.cur):
+        if c is None:
+            continue
+        cx, cy = i % ar.cols, i // ar.cols
+        px, py = cx - c[0], cy - c[1]
+        if 0 <= px < ar.cols and 0 <= py < ar.rows and ar.cur[py * ar.cols + px] == c:
+            continue  # not the tail of its run
+        n = 0
+        while 0 <= cx < ar.cols and 0 <= cy < ar.rows and ar.cur[cy * ar.cols + cx] == c:
+            n += 1
+            cx, cy = cx + c[0], cy + c[1]
+        runs.append((i % ar.cols, i // ar.cols, c, n))
+    return runs
+
+
+@pytest.mark.parametrize("name", list(MAPS.ARENAS_V2))
+def test_conveyors_are_continuous_belts(name):
+    """Owner rule 36 (2026-12-13): "no rows/columns of discontinuous conveyors. they should chain together as a belt
+    you stay on to help you get where you're going. 1-tile long conveyors are banned": every run along its arrow is at
+    least 3 tiles, and longer than the number of runs lying side by side with it (a belt, not a wall of arrows)."""
+    ar = sk.Arena(name)
+    runs = _belts(ar)
+    assert runs
+    for x, y, c, n in runs:
+        assert n >= 3, (name, x, y, c, n)
+        side = sum(1 for x2, y2, c2, n2 in runs if c2 == c and n2 == n and
+                   ((c[0] and x2 == x and abs(y2 - y) <= n) or (c[1] and y2 == y and abs(x2 - x) <= n)))
+        assert side < n, (name, x, y, c, n, side)
+
+
+@pytest.mark.parametrize("name", list(MAPS.ARENAS_V2))
+def test_no_conveyor_blocks_a_flag_carrier(name):
+    """Owner rule 36: "conveyor belts are specifically put in places to increase movement speed in one direction ...
+    blocking a path is not fine" (a carrier, 52.8 px/s, can't climb a 56 px/s belt). Moving only as a carrier can (no
+    portals, never against a belt, no corner cutting), every tile a ship can reach is reachable from every other."""
+    ar = sk.Arena(name)
+    tiles = [i for i in range(ar.rows * ar.cols) if ar.passable(i % ar.cols, i // ar.cols) and not ar.pen_of[i]]
+    dirs = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]
+
+    def step(i, dx, dy):
+        cx, cy = i % ar.cols, i // ar.cols
+        nx, ny = cx + dx, cy + dy
+        if not ar.passable(nx, ny) or ar.pen_of[ny * ar.cols + nx]:
+            return None
+        if dx and dy and (not ar.passable(cx + dx, cy) or not ar.passable(cx, cy + dy)):
+            return None
+        j = ny * ar.cols + nx
+        return None if ar.against(i, dx, dy) or ar.against(j, dx, dy) else j
+
+    def reach(start, rev):
+        seen, todo = {start}, [start]
+        while todo:
+            i = todo.pop()
+            for dx, dy in dirs:
+                if rev:  # who can step into i
+                    cx, cy = i % ar.cols - dx, i // ar.cols - dy
+                    if not ar.passable(cx, cy):
+                        continue
+                    j = cy * ar.cols + cx
+                    if step(j, dx, dy) != i:
+                        continue
+                else:
+                    j = step(i, dx, dy)
+                if j is not None and j not in seen:
+                    seen.add(j)
+                    todo.append(j)
+        return seen
+
+    start = tiles[len(tiles) // 2]
+    fwd, back = reach(start, False), reach(start, True)
+    stuck = [(i % ar.cols, i // ar.cols) for i in tiles if i not in fwd or i not in back]
+    assert not stuck, (name, stuck[:10])

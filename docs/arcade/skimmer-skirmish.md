@@ -1009,6 +1009,16 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   35. Owner, 2026-12-13, verbatim: "the holding pen needs to show how much time is left until the player is
       released". "Released in N" (whole seconds, then "Go!") drawn big over your ship in the pen (`penText`); the
       message line says "In your holding pen" at the start instead of "Your ship was destroyed" (`penTitle`).
+  36. Owner, 2026-12-13, verbatim: "there is a trap on the map where if you are holding the flag, its impossible to get
+      out because of conveyor belts. lets say that for now, conveyor belts are specicially put in places to increase
+      movement speed in one direction. accellerating leaving the base is fine. blocking a path is not fine" and "also
+      no rows/columns of discontinuous conveyors. they should chain together as a belt you stay on to help you get
+      where you're going. 1-tile long conveyors are banned until i figure out how i want to use those" and "i didn't
+      say change the speed of anything ... i said change the level design". Speeds unchanged. Orbital Yards: the
+      x=29 column of single east arrows (the trap) is gone; the 7-long north belt out of base stays. Relay Station:
+      the 3 x 17 arrow blocks in front of each gate became one 16-long belt per side on the open north and south rows,
+      out of base. Tests: every belt >= 3 long and longer than it is wide; a carrier (never against a belt, no portals)
+      can get from every tile to every other.
   - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
   - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
     At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
