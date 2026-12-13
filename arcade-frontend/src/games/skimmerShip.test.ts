@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { infoFor } from "../info";
-import { BOLT_FADE_MS, BoltTracker, MSG_TEXT, PHYS, PICK_REFUSED, TEAM_NAMES, deathText, flagLine } from "./skimmerLogic";
+import { BOLT_FADE_MS, BoltTracker, MSG_TEXT, PHYS, TEAM_NAMES, deathText, flagLine } from "./skimmerLogic";
 import { CROSSHAIR_COLORS, crosshairCursor, drawShip, interimShip, muzzle, overEnemy, quadrantPlate, setShipArt, type ShipState } from "./skimmerShip";
 
 const near = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
@@ -161,7 +161,7 @@ function shownStrings(file: string): string[] {
 describe("no fantasy words in anything Skimmer shows", () => {
   it("team names, messages, death and flag lines, the info card", () => {
     const info = infoFor("skimmer-skirmish")!;
-    const texts = [...TEAM_NAMES, ...Object.values(MSG_TEXT), PICK_REFUSED, info.tagline, info.fun, ...info.controls,
+    const texts = [...TEAM_NAMES, ...Object.values(MSG_TEXT), info.tagline, info.fun, ...info.controls,
       deathText(null, {}).title, deathText({ by: "A", bt: 1, w: "bolt" }, { bolt: { name: "laser", counter: "" } }).title,
       ...["back", "taken", "dropped", "returned", "captured"].flatMap((e) => [0, 1, 2].map((tm) => flagLine({ e, tm, who: "A" })))];
     for (const t of texts) expect(fantasyIn(t), t).toEqual([]);

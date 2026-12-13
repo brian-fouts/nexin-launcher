@@ -1,8 +1,9 @@
 // Skimmer Skirmish (docs/arcade/skimmer-skirmish.md): teams of hover-skiffs play capture the flag in a top-down stone
-// arena. WASD moves at full speed and stops when you let go (v2: no momentum), the mouse aims the prow crystal, hold the left button for arcane
-// bolts (mana), hold the right button for your special (v2 step 6: picked in the bottom HUD's selector, Q or a click, at your
-// base or in the holding pen). V switches the camera. No popups (owner 2026-12-13): news goes on the HUD's message line. No fog of war (owner 2026-12-12), except enemy rune traps (the server sends one
-// only within 3 tiles in the clear).
+// platform floating in space. WASD moves at full speed and stops when you let go (v2: no momentum), the mouse aims, hold
+// the left button for lasers (energy), right click fires the selected special if it has a charge (owner rules 18-20:
+// the mouse wheel or Q cycles the selection anywhere, a click on a strip tile selects; charges regenerate while alive and
+// die with the ship). No popups (owner 2026-12-13): news goes on the HUD's message line. No mines, no items, no shop
+// (owner rule 21).
 // Server-authoritative: this sends intent and draws the server's view. Your own skiff is predicted (step 6: it moves
 // the moment you press, with the server's formulas, and is reconciled to each snapshot; skimmerLogic OwnPredictor);
 // everyone else is interpolated. Step 3 draws flat-shape skiffs in the team dyes until the art of step 5; the arena is
@@ -15,7 +16,7 @@ import {
   CAMERA_KEY, CHUNK, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, panCamera, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
-  SELECT_KEY, MSG_TEXT, MessageLine, PICK_REFUSED, canPick, flaskLift, nextSpecial, pickLine, specialRows, specialText,
+  SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
@@ -28,14 +29,13 @@ interface Static {
   arena: string; tile: number; grid: string[]; w: number; h: number; stands: number[][]; base_zone: number;
   capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; bolt_cd?: number; bolt_speed?: number; hp: number; respawn: number;
   causes: Causes;
-  specials?: Record<string, SpecialInfo>; special_ids?: string[]; flask_flight?: number; splash?: number; trap_r?: number;
+  specials?: Record<string, SpecialInfo>; special_ids?: string[]; ric_speed?: number; seeker_speed?: number; grenade_speed?: number;
   mode?: string; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
 }
 /** Placeholder colours per portal pair (step 10's art replaces them): a pair shares its colour and letter. */
 const PORTAL_COLORS = ["#b78cff", "#5fd3c6", "#ffb35c", "#ff7aa8"];
-const WISP_SPEED = 300; // the server's SEEKER speed (px/s), for drawing between snapshots
-const BEAM_MS = 220; // how long a beam's line stays on screen
-interface Beam { pts: number[]; t0: number; tm: number; on: boolean }
+const SHARD_MS = 180; // how long a grenade's shrapnel streaks stay on screen
+interface Shards { pts: number[]; t0: number; tm: number; on: boolean }
 
 /** Frame-part timings (tech B2: net / ships / fx / arena / hud, ms), read by scripts/skimmer-bench.mjs; `pred`: the
  *  prediction's last replay (ticks), gap (px), round trip (ms) and reconcile cost (ms, C6); `heap`: used JS heap (MB)
@@ -75,29 +75,33 @@ export default function skimmer(c: GameCtx): GameClient {
   const camOut: [number, number] = [0, 0];
   const view = { x: 0, y: 0, w: 0, h: 0 };
   const bolt = { x: 0, y: 0 };
-  const beams: Beam[] = Array.from({ length: 16 }, () => ({ pts: [], t0: 0, tm: 0, on: false })); // pooled
+  const shards: Shards[] = Array.from({ length: 8 }, () => ({ pts: [], t0: 0, tm: 0, on: false })); // pooled
   let lastMe: any = null;
-  // v2 step 6: the special selector (bottom HUD tiles; Q cycles). The server's can_shop gates it (me.shop: base or
-  // pen); a tile is a HUD button, so a click on it never reaches the canvas and never fires
+  // the special strip (owner rules 18-20): one bottom-HUD tile per special with n/max, its refill bar and the
+  // selection highlight; the wheel, Q or a tile click selects (anywhere); a tile is a HUD button, so a click on it never
+  // reaches the canvas and never fires
   let tilesFor = "";
+  let picked: string | null = null; // the selection sent, shown at once (the server's me.sp confirms it)
   const pick = (id: string | null) => {
     if (!id || !isPlayer) return;
-    if (!canPick(lastMe)) { msg.post(PICK_REFUSED, performance.now()); paintMsg(); return; }
+    picked = id;
     send({ special: id });
     const row = specialRows(st?.special_ids, st?.specials, id).find((r) => r.id === id);
     if (row) { msg.post(pickLine(row), performance.now()); paintMsg(); }
+    paintTiles();
   };
+  const held = () => { if (picked && lastMe?.sp === picked) picked = null; return picked ?? lastMe?.sp; };
   const paintTiles = () => {
-    const rows = specialRows(st?.special_ids, st?.specials, lastMe?.sp);
+    const rows = specialRows(st?.special_ids, st?.specials, held(), lastMe?.ch, lastMe?.rf);
     const key = rows.map((r) => r.id).join();
     if (key !== tilesFor) {
       tilesFor = key;
       shell.setTiles(rows.map((r) => ({ key: r.id, hot: SELECT_KEY.toUpperCase(), label: r.name, icon: r.icon,
         desc: "", onClick: () => pick(r.id) })));
     }
-    const open = canPick(lastMe);
-    for (const r of rows) shell.bar.update(r.id, { on: r.held, disabled: !open, cost: r.held ? specialText(lastMe?.spcd ?? 0) : "" });
+    for (const r of rows) shell.bar.update(r.id, stripTile(r));
   };
+  const wheel = new WheelSteps();
   const shipSt: ShipState = { x: 0, y: 0, team: 0, hp: 0, hpMax: 100, shield: false, pen: false, carrying: false,
     moving: false, mine: false, now: 0 }; // reused every ship, every frame (C4)
   const bolts = new BoltTracker();
@@ -212,7 +216,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
-    if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, lastMe?.sp)); return; }
+    if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, held())); return; }
     const had = keys.has(k);
     keys.add(k);
     if (!had && "wasd".includes(k) && k.length === 1) send();
@@ -233,6 +237,12 @@ export default function skimmer(c: GameCtx): GameClient {
     if (e.button === 2) { mouse.right = false; send(); }
   };
   const cm = (e: Event) => e.preventDefault();
+  // the mouse wheel cycles the special (down = next, one per notch); never scrolls or zooms the page over the canvas
+  const wh = (e: WheelEvent) => {
+    e.preventDefault();
+    const n = wheel.feed(e.deltaY, e.deltaMode);
+    if (n) pick(nextSpecial(st?.special_ids, held(), n));
+  };
   const blur = () => { keys.clear(); mouse.down = false; mouse.right = false; };
   if (isPlayer) {
     window.addEventListener("keydown", kd);
@@ -241,6 +251,7 @@ export default function skimmer(c: GameCtx): GameClient {
     window.addEventListener("pointerup", pu);
     c.canvas.addEventListener("pointermove", pm);
     c.canvas.addEventListener("pointerdown", pd);
+    c.canvas.addEventListener("wheel", wh as EventListener, { passive: false });
   }
   c.canvas.addEventListener("contextmenu", cm);
   const timer = setInterval(send, 50);
@@ -473,69 +484,61 @@ export default function skimmer(c: GameCtx): GameClient {
     }
   }
 
-  // ------------------------------------------------------------------------------- specials (step 7)
-  function drawTraps(g2: CanvasRenderingContext2D, ms: number[][] | undefined, myTm: number | undefined, now: number) {
-    if (!ms) return;
-    const r = st?.trap_r ?? 20;
-    for (let i = 0; i < ms.length; i++) {
-      const m = ms[i]; // [id, x, y, tm, armed]
-      const ours = m[3] === myTm;
-      g2.globalAlpha = m[4] ? 0.75 + 0.2 * Math.sin(now / 200 + m[0]) : 0.35;
-      g2.strokeStyle = ours ? FRINGE[m[3]] ?? MAGIC : "#e04aff";
-      g2.lineWidth = 2;
-      g2.beginPath(); g2.arc(m[1], m[2], r * 0.7, 0, Math.PI * 2); g2.stroke();
-      g2.lineWidth = 1.2;
-      g2.beginPath(); // the rune: a cross in a diamond
-      g2.moveTo(m[1], m[2] - r * 0.5); g2.lineTo(m[1] + r * 0.5, m[2]); g2.lineTo(m[1], m[2] + r * 0.5); g2.lineTo(m[1] - r * 0.5, m[2]); g2.closePath();
-      g2.moveTo(m[1] - r * 0.25, m[2]); g2.lineTo(m[1] + r * 0.25, m[2]);
-      g2.moveTo(m[1], m[2] - r * 0.25); g2.lineTo(m[1], m[2] + r * 0.25);
-      g2.stroke();
-    }
-    g2.globalAlpha = 1;
+  // ------------------------------------------------------------------------------- shots
+  /** A laser-look streak: the head at (x, y), trailing back along (vx, vy) (owner rule 16: the ricochet looks like the
+   *  laser). */
+  function streak(g2: CanvasRenderingContext2D, x: number, y: number, vx: number, vy: number, tm: number, len: number) {
+    const sp = Math.hypot(vx, vy) || 1;
+    const tx = x - (vx / sp) * len, ty = y - (vy / sp) * len;
+    g2.strokeStyle = FRINGE[tm] ?? MAGIC; g2.lineWidth = 4; g2.globalAlpha = 0.55;
+    g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(x, y); g2.stroke();
+    g2.strokeStyle = MAGIC; g2.lineWidth = 1.6; g2.globalAlpha = 1;
+    g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(x, y); g2.stroke();
   }
 
-  function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number, now: number) {
-    // homing wisps: a pale orb with a short tail, flown on between snapshots
+  function drawSpecials(g2: CanvasRenderingContext2D, g: any, since: number) {
+    // ricochets: drawn like the laser, flown on between snapshots
+    const rs: number[][] = g.r ?? [];
+    for (let i = 0; i < rs.length; i++) {
+      const r = rs[i]; // [id, x, y, vx, vy, tm]
+      boltAt(r, since, bolt);
+      streak(g2, bolt.x, bolt.y, r[3], r[4], r[5], STREAK);
+    }
+    // missiles: a dark body with a team-colour nose and a smoke trail
     const ws: number[][] = g.w ?? [];
     for (let i = 0; i < ws.length; i++) {
-      const w = ws[i];
-      wispAt(w, since, WISP_SPEED, bolt);
-      const tx = bolt.x - Math.cos(w[3]) * 12, ty = bolt.y - Math.sin(w[3]) * 12;
-      g2.strokeStyle = FRINGE[w[4]] ?? MAGIC; g2.lineWidth = 5; g2.globalAlpha = 0.4;
-      g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bolt.x, bolt.y); g2.stroke();
-      g2.globalAlpha = 1; g2.fillStyle = "#f4fbff";
-      g2.beginPath(); g2.arc(bolt.x, bolt.y, 4, 0, Math.PI * 2); g2.fill();
+      const w = ws[i]; // [id, x, y, a, tm]
+      wispAt(w, since, st?.seeker_speed ?? 800, bolt);
+      const ca = Math.cos(w[3]), sa = Math.sin(w[3]);
+      g2.strokeStyle = "rgba(200,200,210,.35)"; g2.lineWidth = 4;
+      g2.beginPath(); g2.moveTo(bolt.x - ca * 26, bolt.y - sa * 26); g2.lineTo(bolt.x - ca * 6, bolt.y - sa * 6); g2.stroke();
+      g2.strokeStyle = "#d8dce4"; g2.lineWidth = 3.2;
+      g2.beginPath(); g2.moveTo(bolt.x - ca * 7, bolt.y - sa * 7); g2.lineTo(bolt.x, bolt.y); g2.stroke();
+      g2.fillStyle = FRINGE[w[4]] ?? MAGIC;
+      g2.beginPath(); g2.arc(bolt.x, bolt.y, 2.2, 0, Math.PI * 2); g2.fill();
     }
-    // fire flasks: a bottle on its arc (lifted by the throw's parabola), its shadow on the floor, a fuse glow
+    // grenades: a small dark ball with a blinking team light, rolling on toward the aimed point
     const fs: number[][] = g.g ?? [];
+    const blink = Math.floor(performance.now() / 90) % 2 === 0;
     for (let i = 0; i < fs.length; i++) {
-      const f = fs[i]; // [id, x, y, flight left 1..0, fuse s, tm]
-      const lift = flaskLift(f[3]);
-      g2.globalAlpha = 0.35; g2.fillStyle = "#000";
-      g2.beginPath(); g2.ellipse(f[1] + 3, f[2] + 4, 5, 3, 0, 0, Math.PI * 2); g2.fill();
-      g2.globalAlpha = 1; g2.fillStyle = "#7a4a2a";
-      g2.beginPath(); g2.arc(f[1], f[2] - lift, 5, 0, Math.PI * 2); g2.fill();
-      g2.fillStyle = f[4] < 0.35 && Math.floor(now / 80) % 2 ? "#fff3b0" : "#ff8a2a";
-      g2.fillRect(f[1] - 1.5, f[2] - lift - 8, 3, 4);
-      if (f[3] <= 0) { // on the floor: the splash ring it will burst in
-        g2.globalAlpha = 0.25; g2.strokeStyle = "#ff8a2a"; g2.lineWidth = 1;
-        g2.beginPath(); g2.arc(f[1], f[2], st?.splash ?? 64, 0, Math.PI * 2); g2.stroke();
-        g2.globalAlpha = 1;
-      }
+      const f = fs[i]; // [id, x, y, vx, vy, tm]
+      boltAt(f, since, bolt);
+      g2.fillStyle = "#3a3f4a";
+      g2.beginPath(); g2.arc(bolt.x, bolt.y, 4, 0, Math.PI * 2); g2.fill();
+      g2.fillStyle = blink ? "#fff3b0" : DYES[f[5]] ?? "#ff8a2a";
+      g2.fillRect(bolt.x - 1.2, bolt.y - 1.2, 2.4, 2.4);
     }
-    // bouncing beams: the bent line, fading
+    // shrapnel: 16 short-lived streaks out of each burst
     const pnow = performance.now();
-    for (let i = 0; i < beams.length; i++) {
-      const bm = beams[i];
-      if (!bm.on) continue;
-      const k = (pnow - bm.t0) / BEAM_MS;
-      if (k >= 1) { bm.on = false; continue; }
-      const p = bm.pts;
-      g2.globalAlpha = 0.6 * (1 - k); g2.strokeStyle = FRINGE[bm.tm] ?? MAGIC; g2.lineWidth = 5;
-      g2.beginPath(); g2.moveTo(p[0], p[1]);
-      for (let j = 2; j < p.length; j += 2) g2.lineTo(p[j], p[j + 1]);
-      g2.stroke();
-      g2.globalAlpha = 1 - k; g2.strokeStyle = "#f4fbff"; g2.lineWidth = 1.6;
+    for (let i = 0; i < shards.length; i++) {
+      const sh = shards[i];
+      if (!sh.on) continue;
+      const k = (pnow - sh.t0) / SHARD_MS;
+      if (k >= 1) { sh.on = false; continue; }
+      const p = sh.pts;
+      g2.globalAlpha = 0.9 * (1 - k); g2.strokeStyle = "#ffd27a"; g2.lineWidth = 1.4;
+      g2.beginPath();
+      for (let j = 0; j < p.length; j += 4) { g2.moveTo(p[j], p[j + 1]); g2.lineTo(p[j + 2], p[j + 3]); }
       g2.stroke();
     }
     g2.globalAlpha = 1;
@@ -572,16 +575,17 @@ export default function skimmer(c: GameCtx): GameClient {
         else if (e.e === "returned") play("level", { vol: 0.3 });
       } else if (e.k === "sudden") { say("Sudden death: the next capture wins"); play("gong", { vol: 0.5 }); }
       else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
-      else if (e.k === "beam") {
-        const bm = beams.find((x) => !x.on) ?? beams[0];
-        bm.pts = e.pts ?? []; bm.t0 = performance.now(); bm.tm = e.tm ?? 0; bm.on = bm.pts.length >= 4;
-        play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
-      } else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
+      else if (e.k === "ric") play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
+      else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
       else if (e.k === "toss") play("whoosh2", { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
-      else if (e.k === "burst") { burst(e.x, e.y, "#ff9a3c", 22, 150, 520, 3); burst(e.x, e.y, "#ffd27a", 10, 70, 400, 2); play("boom2", { vol: 0.3 }); }
-      else if (e.k === "lay") { if (e.pid === me?.id) play("thud1", { vol: 0.2 }); }
-      else if (e.k === "trap") { burst(e.x, e.y, "#d06cff", 16, 110, 500, 2.6); play("boom2", { vol: 0.35 }); }
-      else if (e.k === "trapgone") burst(e.x, e.y, "#b89cff", 8, 60, 300, 1.8);
+      else if (e.k === "blast") { burst(e.x, e.y, "#ffb060", 10, 80, 320, 2); play("thud1|thud2", { vol: 0.25 }); }
+      else if (e.k === "burst") {
+        burst(e.x, e.y, "#ff9a3c", 18, 130, 480, 3); burst(e.x, e.y, "#ffd27a", 8, 60, 360, 2); play("boom2", { vol: 0.3 });
+        if (Array.isArray(e.r) && e.r.length) {
+          const sh = shards.find((x) => !x.on) ?? shards[0];
+          shrapnelLines(e.x, e.y, e.a ?? 0, e.r, sh.pts); sh.t0 = performance.now(); sh.tm = e.tm ?? 0; sh.on = true;
+        }
+      }
       else if (e.k === "portal") {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
         play("whoosh2", { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
@@ -722,22 +726,13 @@ export default function skimmer(c: GameCtx): GameClient {
       // banners, skiffs, bolts
       const s0 = performance.now();
       for (const fl of g.fl) drawBanner(g2, fl, now);
-      drawTraps(g2, g.m, g.me?.tm, now);
       drawObelisks(g2, g.ob, now);
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
       bolts.sync(g.b, since, performance.now(), shooterAt);
-      for (const bo of bolts.list) {
-        const bx = bo.x, by = bo.y;
-        const sp = Math.hypot(bo.vx, bo.vy) || 1;
-        const tx = bx - (bo.vx / sp) * 14, ty = by - (bo.vy / sp) * 14;
-        g2.strokeStyle = FRINGE[bo.tm] ?? MAGIC; g2.lineWidth = 4; g2.globalAlpha = 0.55;
-        g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bx, by); g2.stroke();
-        g2.strokeStyle = MAGIC; g2.lineWidth = 1.6; g2.globalAlpha = 1;
-        g2.beginPath(); g2.moveTo(tx, ty); g2.lineTo(bx, by); g2.stroke();
-      }
-      drawSpecials(g2, g, since, now);
+      for (const bo of bolts.list) streak(g2, bo.x, bo.y, bo.vx, bo.vy, bo.tm, STREAK);
+      drawSpecials(g2, g, since);
       // names (world labels: no bars over ships, v2 step 6)
       g2.font = "600 11px system-ui, sans-serif";
       g2.textAlign = "center";
@@ -779,6 +774,7 @@ export default function skimmer(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", pm);
       c.canvas.removeEventListener("pointerdown", pd);
       c.canvas.removeEventListener("contextmenu", cm);
+      c.canvas.removeEventListener("wheel", wh as EventListener);
       box.remove(); board.remove();
       shell.destroy();
     },

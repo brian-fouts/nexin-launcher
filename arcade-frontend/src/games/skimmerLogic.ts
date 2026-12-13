@@ -26,6 +26,8 @@ export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?
  *  amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. v2 (owner 2026-12-13):
  *  the arena is a platform floating in space, so past its edge the screen shows space (the galaxy), never a bar. */
 export const VIEW_TILES_H = 24;
+/** A laser streak's length behind its head (world px). */
+export const STREAK = 14;
 /** Skimmer's camera toggle key: V (kept from v1; Q is the special selector). */
 export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
@@ -604,44 +606,71 @@ export class BoltTracker {
   pending() { let n = 0; for (const b of this.list) if (b.id < 0) n++; return n; }
 }
 
-// ------------------------------------------------------------------------------------------------ specials (step 7, v2 step 6)
-/** The special selector's key (v2 step 6: Q cycles your special at your base or in the holding pen). Never a WASD key. */
+// ------------------------------------------------------------------------------------------------ specials (owner rules 14-21)
+/** Q cycles the selected special (owner rule 18: the mouse wheel too; anywhere, no loadout). Never a WASD key. */
 export const SELECT_KEY = "q";
-/** The server's static `specials` table: shown name, cooldown, and the strength / weakness lines (Rules "Specials"). */
-export interface SpecialInfo { name: string; cd: number; strength: string; weak: string }
-export interface SpecialRow { id: string; name: string; cd: string; strength: string; weak: string; held: boolean; icon: string }
-/** A glyph per special for the selector and the HUD (generic ids: a reskin changes only the server's text). */
-export const SPECIAL_ICON: Record<string, string> = { ricochet: "⟁", seeker: "✧", grenade: "⚱", mine: "◈" };
+/** The server's static `specials` table: shown name, refire gap, regen per charge, max charges, strength / weakness. */
+export interface SpecialInfo { name: string; cd: number; regen?: number; max?: number; strength: string; weak: string }
+export interface SpecialRow {
+  id: string; name: string; strength: string; weak: string; held: boolean; icon: string;
+  /** charges now, the most it holds, the refill bar toward the next charge (0..1) */
+  n: number; max: number; fill: number;
+}
+/** A glyph per special for the selector strip (generic ids: a reskin changes only the server's text). Owner rule 21: no
+ *  mines. */
+export const SPECIAL_ICON: Record<string, string> = { ricochet: "⟁", seeker: "➶", grenade: "✹" };
 
-/** The selector's tiles, one per special in the server's order: its strength line and its weakness line. */
-export function specialRows(ids: string[] | undefined, specials: Record<string, SpecialInfo> | undefined, held: string | undefined): SpecialRow[] {
+/** The strip's tiles, one per special in the server's order, with your charges (`ch`) and refill bars (`rf`), both in
+ *  the server's special_ids order (me.ch / me.rf). */
+export function specialRows(ids: string[] | undefined, specials: Record<string, SpecialInfo> | undefined, held: string | undefined,
+  ch?: number[], rf?: number[]): SpecialRow[] {
   if (!ids || !specials) return [];
   return ids.filter((id) => specials[id]).map((id) => {
-    const s = specials[id];
-    return { id, name: cap(s.name), cd: `${s.cd} s`, strength: s.strength, weak: s.weak, held: id === held, icon: SPECIAL_ICON[id] ?? "✦" };
+    const s = specials[id], i = ids.indexOf(id);
+    const max = s.max ?? 1, n = Math.max(0, Math.min(max, ch?.[i] ?? 0));
+    return { id, name: cap(s.name), strength: s.strength, weak: s.weak, held: id === held, icon: SPECIAL_ICON[id] ?? "✦",
+      n, max, fill: n >= max ? 1 : Math.max(0, Math.min(1, rf?.[i] ?? 0)) };
   });
 }
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
-/** May you change your special now (the server's can_shop, sent as me.shop: at your base or in the pen)? */
-export const canPick = (me: { shop?: boolean } | null | undefined) => !!me?.shop;
-/** The special after `held` in the server's order (Q), wrapping round. */
-export function nextSpecial(ids: string[] | undefined, held: string | undefined): string | null {
+/** A strip tile's look: "n/max", the selection highlight, dimmed at 0 charges, the refill bar (owner rules 18-20). */
+export function stripTile(r: SpecialRow): { cost: string; on: boolean; dim: boolean; fill: number } {
+  return { cost: `${r.n}/${r.max}`, on: r.held, dim: r.n === 0, fill: r.fill };
+}
+
+/** The special `step` places after `held` in the server's order (Q and wheel down: +1; wheel up: -1), wrapping. */
+export function nextSpecial(ids: string[] | undefined, held: string | undefined, step = 1): string | null {
   if (!ids || !ids.length) return null;
   const i = held ? ids.indexOf(held) : -1;
-  return ids[(i + 1) % ids.length];
+  if (i < 0) return ids[step > 0 ? 0 : ids.length - 1];
+  return ids[(((i + step) % ids.length) + ids.length) % ids.length];
 }
 /** The message line on a pick: what the special is good at and what counters it. */
 export const pickLine = (r: { name: string; strength: string; weak: string }) => `${r.name}: ${r.strength} Countered by: ${r.weak}`;
-/** The message line when you try to pick away from base / pen (the server refuses it anyway). */
-export const PICK_REFUSED = "Change your special at your base or in the holding pen";
+
+/** Mouse wheel -> selection steps (owner rule 18: "scroll wheel should cycle between the special weapons"): one step
+ *  per notch (a line-mode notch, or 100 px of pixel-mode scroll; a trackpad's small deltas add up), wheel down = next. */
+export class WheelSteps {
+  static readonly NOTCH_PX = 100;
+  private acc = 0;
+  feed(deltaY: number, deltaMode = 0): number {
+    if (deltaMode === 1) { this.acc = 0; return Math.sign(deltaY); } // lines: one notch per event
+    if (deltaMode === 2) { this.acc = 0; return Math.sign(deltaY); } // pages
+    if (Math.sign(deltaY) !== Math.sign(this.acc)) this.acc = 0;
+    this.acc += deltaY;
+    let n = 0;
+    while (this.acc >= WheelSteps.NOTCH_PX) { this.acc -= WheelSteps.NOTCH_PX; n++; }
+    while (this.acc <= -WheelSteps.NOTCH_PX) { this.acc += WheelSteps.NOTCH_PX; n--; }
+    return Math.max(-1, Math.min(1, n)); // a fast flick still moves one tile per event
+  }
+}
 
 // ------------------------------------------------------------------------------------------------ message line (v2 step 6)
 /** The server's message-line events (`msg`, m = ...) as text: the old popups and tips. */
 export const MSG_TEXT: Record<string, string> = {
   portal: "Flag carriers can't use teleporters: take the long way home.",
   current: "A flag carrier can't push against a conveyor: find another way.",
-  trap: "No mines near your own flag stand",
 };
 
 /** The bottom HUD's one message line (owner 2026-12-13: no popups). Your own killer / cause / counter line holds while
@@ -674,16 +703,21 @@ export class MessageLine {
   }
 }
 
-/** The HUD's special readout: "ready" or the seconds left. */
-export const specialText = (cd: number) => (cd > 0 ? `${cd.toFixed(1)} s` : "ready");
-
-/** A wisp's spot `dt` s after its snapshot (it flies straight between turns at `speed` px/s). Row: [id, x, y, a, tm]. */
+/** A missile's spot `dt` s after its snapshot (it flies straight at `speed` px/s). Row: [id, x, y, a, tm]. */
 export function wispAt(w: number[], dt: number, speed: number, out: { x: number; y: number }) {
   out.x = w[1] + Math.cos(w[3]) * speed * dt;
   out.y = w[2] + Math.sin(w[3]) * speed * dt;
   return out;
 }
 
-/** A flask's height above the floor (px) while lobbed: `left` = the share of the 0.5 s throw still to fly (1 -> 0),
- *  a parabola peaking at `peak` px half way; 0 once it lies on the floor. */
-export const flaskLift = (left: number, peak = 22) => (left > 0 && left < 1 ? 4 * peak * left * (1 - left) : 0);
+/** A grenade burst's 16 shrapnel streaks (owner rule 14): piece k leaves at the throw angle + k x 2pi/16 and reaches
+ *  r[k] px (to the hull it hit or the wall that stopped it). Writes [x1, y1, x2, y2] per piece into `out`. */
+export function shrapnelLines(x: number, y: number, a: number, r: number[], out: number[] = []): number[] {
+  out.length = 0;
+  const n = r.length;
+  for (let k = 0; k < n; k++) {
+    const t = a + (2 * Math.PI * k) / n;
+    out.push(x, y, x + Math.cos(t) * r[k], y + Math.sin(t) * r[k]);
+  }
+  return out;
+}

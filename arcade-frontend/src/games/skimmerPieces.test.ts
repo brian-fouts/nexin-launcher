@@ -64,7 +64,7 @@ describe("step 9 pieces draw", () => {
     const stat = { arena: "Ley Crossing", tile: 32, grid, w: 1536, h: 960, stands: [[144, 464], [1392, 464]], base_zone: 192,
       capture_r: 48, teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6, causes: {},
       mode: "switches", neutral: [768, 464], obelisks: [[720, 368], [816, 368]], portal_cd: 2 };
-    const me = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 0, d: 0, c: 0, fl: 2, seq: 1, vx: 0, vy: 0, x: 600, y: 300, shop: false, sh: 0 };
+    const me = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 0, d: 0, c: 0, fl: 2, seq: 1, vx: 0, vy: 0, x: 600, y: 300, sh: 0 };
     const view = (ev: any[] = []) => ({ t: 500, sd: false, score: [0, 0], mercy: 3,
       s: [{ id: "me", tm: 0, x: 600, y: 300, vx: 0, vy: 0, hd: 0, a: 0, hp: 80, fl: 2 }], b: [],
       fl: [{ tm: 0, st: "home", x: 144, y: 464, w: 0 }, { tm: 1, st: "home", x: 1392, y: 464, w: 0 }, { tm: 2, st: "carried", x: 600, y: 300, w: 0 }],

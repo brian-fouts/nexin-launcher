@@ -45,14 +45,14 @@ const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80],
   teams: ["Red", "Green"], mana_max: 100, bolt_mana: 10, hp: 100, respawn: 5, fall: 0.6,
   causes: { bolt: { name: "laser", counter: "Strafe across its line" } },
   special_ids: ["ricochet", "seeker"],
-  specials: { ricochet: { name: "ricochet", cd: 6, strength: "Bounces round corners.", weak: "a short range." },
-    seeker: { name: "seeker", cd: 8, strength: "Homes on the nearest ship.", weak: "strafing hard." } } };
+  specials: { ricochet: { name: "ricochet", cd: 0.4, regen: 5, max: 3, strength: "Bounces round corners.", weak: "a short range." },
+    seeker: { name: "seeker", cd: 0.6, regen: 9, max: 3, strength: "Flies straight and hits hard.", weak: "strafing hard." } } };
 const view = (me: any, ev: any[] = []) => ({ t: 590, sd: false, score: [1, 0], mercy: 3,
   s: [{ id: "me", tm: 0, x: 60, y: 60, vx: 0, vy: 0, hd: 0, a: 0, hp: 80 }, { id: "<b>bot</b>", tm: 1, x: 150, y: 60, vx: 0, vy: 0, hd: 3, a: 3, hp: 100, fl: 0 }],
   b: [[1, 100, 60, 600, 0, 0]], fl: [{ tm: 0, st: "carried", x: 0, y: 0, w: 0 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }],
   board: [{ id: "me", n: "Me", tm: 0, k: 1, d: 2, c: 1, bot: false }, { id: "<b>bot</b>", n: "<b>bot</b> (bot)", tm: 1, k: 0, d: 0, c: 0, bot: true }],
   ev, bv: 1, me });
-const meAlive = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 1, d: 2, c: 1, fl: -1, seq: 3, vx: 0, vy: 0, x: 60, y: 60, base: true, shop: true, sh: 0 };
+const meAlive = { id: "me", tm: 0, alive: true, rs: 0, hp: 80, mana: 60, k: 1, d: 2, c: 1, fl: -1, seq: 3, vx: 0, vy: 0, x: 60, y: 60, base: true, sh: 0, sp: "ricochet", ch: [2, 0], rf: [0.5, 0.25] };
 
 beforeEach(async () => {
   dom = miniDom();
@@ -160,7 +160,7 @@ describe("Skimmer Skirmish client", () => {
   const texts = () => { const out: string[] = []; const walk = (n: any) => { out.push(n.textContent); n.children.forEach(walk); }; walk(dom.hud); return out; };
 
   it("v2 step 6: your killer, cause and counter go on the message line as text (never HTML), with the pen countdown", () => {
-    const dead = { ...meAlive, alive: false, rs: 3.2, shop: true, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
+    const dead = { ...meAlive, alive: false, rs: 3.2, cause: { by: "<i>Ann</i>", bt: 1, w: "bolt" } };
     client.state(view(dead), [], stat, 0);
     client.frame(400);
     expect(msgText()).toBe("Destroyed by <i>Ann</i>'s laser. Counter: Strafe across its line · Back in 4 s");
@@ -184,8 +184,8 @@ describe("Skimmer Skirmish client", () => {
   });
 
   it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {
-    client.state(view(meAlive, [{ k: "msg", m: "trap" }]), [], stat, 0);
-    expect(msgText()).toBe("No mines near your own flag stand");
+    client.state(view(meAlive, [{ k: "msg", m: "current" }]), [], stat, 0);
+    expect(msgText()).toBe("A flag carrier can't push against a conveyor: find another way.");
     client.state(view(meAlive, [{ k: "sudden" }]), [], undefined, 100);
     expect(msgText()).toBe("Sudden death: the next capture wins");
   });
@@ -209,23 +209,48 @@ describe("Skimmer Skirmish client", () => {
     const m = sent[sent.length - 1];
     expect(m.special).toBe("seeker");
     expect(sent.some((x) => x.fire || x.alt)).toBe(false);
-    expect(msgText()).toBe("Seeker: Homes on the nearest ship. Countered by: strafing hard.");
+    expect(msgText()).toBe("Seeker: Flies straight and hits hard. Countered by: strafing hard.");
     client.state(view(meAlive), [], undefined, 100);
     expect(tileSets.length).toBe(1); // tiles set once: the fixed-size bar never re-lays out
   });
 
-  it("Q cycles the special only at base / in the pen; elsewhere it says where", () => {
-    client.state(view({ ...meAlive, sp: "ricochet", shop: true }), [], stat, 0);
+  it("Q cycles the special anywhere (owner rule 18: no base or pen gate)", () => {
+    client.state(view({ ...meAlive, sp: "ricochet", base: false }), [], stat, 0);
     sent.length = 0;
     dom.dispatch(dom.document.body, "keydown", { key: "q" });
     expect(sent[sent.length - 1]?.special).toBe("seeker");
-    client.state(view({ ...meAlive, sp: "ricochet", shop: false }), [], undefined, 100);
-    expect(tileState.get("seeker").disabled).toBe(true);
-    sent.length = 0;
     dom.dispatch(dom.document.body, "keyup", { key: "q" });
     dom.dispatch(dom.document.body, "keydown", { key: "q" });
-    expect(sent.some((x) => x.special)).toBe(false);
-    expect(msgText()).toBe("Change your special at your base or in the holding pen");
+    expect(sent[sent.length - 1]?.special).toBe("ricochet"); // wraps
+    expect(tileState.get("seeker").disabled).toBeFalsy();
+  });
+
+  it("the mouse wheel cycles the selection (down = next, one per notch) and never scrolls the page", () => {
+    client.state(view({ ...meAlive, sp: "ricochet" }), [], stat, 0);
+    sent.length = 0;
+    let prevented = 0;
+    const wheel = (deltaY: number, deltaMode = 0) => { if (dom.dispatch(dom.canvas, "wheel", { deltaY, deltaMode }).defaultPrevented) prevented++; };
+    const picks = () => sent.map((m) => m.special).filter(Boolean);
+    wheel(3, 1); // a line-mode notch down
+    expect(picks()).toEqual(["seeker"]);
+    wheel(40); wheel(40); // a trackpad: small deltas add up to one notch
+    expect(picks()).toEqual(["seeker"]);
+    wheel(40);
+    expect(picks()).toEqual(["seeker", "ricochet"]);
+    wheel(-3, 1); // up = previous
+    expect(picks()).toEqual(["seeker", "ricochet", "seeker"]);
+    expect(prevented).toBe(5); // every wheel event over the canvas
+    expect(sent.some((x) => x.fire2)).toBe(false); // selecting never fires
+  });
+
+  it("the strip shows n/max, the refill bar and the selection; an empty special is dimmed; death empties it", () => {
+    client.state(view({ ...meAlive, sp: "ricochet", ch: [2, 0], rf: [0.5, 0.25] }), [], stat, 0);
+    expect(tileState.get("ricochet")).toMatchObject({ cost: "2/3", on: true, dim: false, fill: 0.5 });
+    expect(tileState.get("seeker")).toMatchObject({ cost: "0/3", on: false, dim: true, fill: 0.25 });
+    const dead = { ...meAlive, alive: false, rs: 4, sp: "ricochet", ch: [0, 0], rf: [0, 0], cause: { by: "Ann", bt: 1, w: "bolt" } };
+    client.state(view(dead), [], undefined, 100);
+    expect(tileState.get("ricochet")).toMatchObject({ cost: "0/3", dim: true, fill: 0 });
+    expect(tileState.get("seeker")).toMatchObject({ cost: "0/3", dim: true, fill: 0 });
   });
 
   it("nothing is drawn over the map but world objects: no own bars, no bars over ships", () => {

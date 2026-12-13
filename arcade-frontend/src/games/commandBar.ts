@@ -61,7 +61,8 @@ export class CommandBar {
   }
 
   /** A tile's state: its cost line (or "" / "MAX"), unaffordable, selected, a picture instead of the emoji. */
-  update(key: string, s: { cost?: string; disabled?: boolean; on?: boolean; desc?: string; ready?: boolean; cool?: number }) {
+  update(key: string, s: { cost?: string; disabled?: boolean; on?: boolean; desc?: string; ready?: boolean; cool?: number;
+    dim?: boolean; fill?: number }) {
     const b = this.tiles.get(key);
     if (!b) return;
     const c = b.querySelector(".cost")!;
@@ -72,6 +73,10 @@ export class CommandBar {
     b.classList.toggle("ready", !!s.ready);
     b.classList.toggle("cooling", (s.cool ?? 0) > 0);
     b.style.setProperty("--cool", `${Math.round((s.cool ?? 0) * 100)}%`);
+    // a charge strip (Skimmer): dimmed while empty (still clickable), a refill bar along the bottom edge (0..1)
+    b.classList.toggle("dim", !!s.dim);
+    b.classList.toggle("fill", s.fill !== undefined);
+    if (s.fill !== undefined) b.style.setProperty("--fill", `${Math.round(s.fill * 100)}%`);
     if (s.desc) this.descs.set(key, s.desc);
   }
 

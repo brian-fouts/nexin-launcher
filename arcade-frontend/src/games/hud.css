@@ -213,3 +213,8 @@
 .sb tr.me td:first-child span { font-weight: 700; }
 .sb td.best { color: var(--hud-gold); font-weight: 700; }
 .sb tr.out td, .sb tr.out td.best { color: #a8443a; font-weight: 400; }
+
+/* charge strips (commandBar update dim/fill): an empty special is dimmed but still selectable; its refill bar runs
+   along the tile's bottom edge (inside the tile: the panel never changes size) */
+.cmdtile.dim .ic, .cmdtile.dim .nm { opacity: .45; filter: grayscale(1); }
+.cmdtile.fill::before { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: var(--fill, 0%); background: #7fd4ff; pointer-events: none; }

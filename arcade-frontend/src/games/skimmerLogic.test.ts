@@ -436,3 +436,41 @@ describe("arena chunk seams", () => {
     for (const s of [0.25, 0.5, 1, 1.17, 1.5, 2]) expect(chunkPad(s) * s).toBeGreaterThanOrEqual(2 - 1e-9);
   });
 });
+
+import { WheelSteps, nextSpecial, shrapnelLines, specialRows, stripTile } from "./skimmerLogic";
+
+describe("specials strip (owner rules 18-21)", () => {
+  const sp = { ricochet: { name: "ricochet", cd: 0.4, regen: 5, max: 3, strength: "s", weak: "w" },
+    seeker: { name: "missile", cd: 0.6, regen: 9, max: 3, strength: "s", weak: "w" },
+    grenade: { name: "grenade", cd: 1, regen: 14.5, max: 2, strength: "s", weak: "w" } };
+  const ids = ["ricochet", "seeker", "grenade"];
+  it("rows carry n/max and the refill bar; a full stack shows a full bar; no mines", () => {
+    const rows = specialRows(ids, sp, "seeker", [3, 0, 1], [0, 0.4, 0.9]);
+    expect(rows.map((r) => [r.id, r.n, r.max, r.fill, r.held])).toEqual([
+      ["ricochet", 3, 3, 1, false], ["seeker", 0, 3, 0.4, true], ["grenade", 1, 2, 0.9, false]]);
+    expect(rows.map(stripTile)).toEqual([
+      { cost: "3/3", on: false, dim: false, fill: 1 }, { cost: "0/3", on: true, dim: true, fill: 0.4 },
+      { cost: "1/2", on: false, dim: false, fill: 0.9 }]);
+    expect(specialRows(["mine", ...ids], sp, "x").map((r) => r.id)).toEqual(ids);
+  });
+  it("Q / wheel down steps forward, wheel up back, both wrap", () => {
+    expect(nextSpecial(ids, "grenade")).toBe("ricochet");
+    expect(nextSpecial(ids, "ricochet", -1)).toBe("grenade");
+    expect(nextSpecial(ids, undefined, -1)).toBe("grenade");
+  });
+  it("the wheel: one step per notch; trackpad deltas add up; a flick moves one tile", () => {
+    const w = new WheelSteps();
+    expect(w.feed(120, 1)).toBe(1);
+    expect(w.feed(-1, 1)).toBe(-1);
+    expect([w.feed(60), w.feed(30), w.feed(30)]).toEqual([0, 0, 1]);
+    expect(w.feed(-250)).toBe(-1);
+    expect(w.feed(900)).toBe(1);
+  });
+  it("shrapnel: 16 streaks, the first along the throw", () => {
+    const r = Array.from({ length: 16 }, () => 100);
+    const l = shrapnelLines(10, 20, 0, r);
+    expect(l.length).toBe(64);
+    expect(l.slice(0, 4).map((v) => Math.round(v))).toEqual([10, 20, 110, 20]);
+    expect(l.slice(16, 20).map((v) => Math.round(v))).toEqual([10, 20, 10, 120]);
+  });
+});
