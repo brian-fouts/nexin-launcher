@@ -241,6 +241,9 @@ if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).h
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "fountain") {
   // the river fountain preview (no server), the Menagerie's "Chonk fountain" (docs/art/chonk-sticks.md step 3b)
   import("./games/chonkFountainPreview").then(({ fountainPreviewPage }) => fountainPreviewPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "bench") {
+  // the C44 frame bench (no server): 5v5, 4 Flares, fog, fountain, waders (scripts/chonk-bench.mjs)
+  import("./games/chonkBenchPreview").then(({ benchPreviewPage }) => benchPreviewPage(app));
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "wade") {
   // the wadeable ford preview (no server), the Menagerie's "Chonk wading" (docs/art/chonk-sticks.md step 3c)
   import("./games/chonkWadePreview").then(({ wadePreviewPage }) => wadePreviewPage(app));

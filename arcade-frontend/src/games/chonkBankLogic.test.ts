@@ -8,12 +8,30 @@ import { FLARE, hookAt, walkerAt } from "./chonkBankScene";
 const MAP = { w: 1628, h: 612, river: [540, 1088] as [number, number] };
 const V: View = { cw: 1280, ch: 435.25, s: 0.711, ox: 61, oy: 0, dpr: 2 };
 
-describe("the switch (plan step 3: live play keeps the rocks until step 4)", () => {
-  it("is off by default and the terrain cache tells the two looks apart", () => {
-    expect(BANK_SWITCH.rockless).toBe(false);
+describe("the switch (plan step 4: live play is rockless, the same deploy as the server's ROCKS = [])", () => {
+  it("is on by default and the terrain cache tells the two looks apart", () => {
+    expect(BANK_SWITCH.rockless).toBe(true);
     const m = { ...MAP, rocks: [[400, 0, 46, 119]] as [number, number, number, number][] };
     expect(terrainKey(m, V, true, true)).not.toBe(terrainKey(m, V, true, false));
     expect(terrainKey(m, V, true)).toBe(terrainKey(m, V, true, false));
+  });
+});
+
+describe("step 4 reveal sources from the server", () => {
+  const ex = enemyRange(0, MAP.river, MAP.w);
+  it("a thrower the server shows (rv, owner Q4) gets an ally-sized hole; an unflagged enemy none", () => {
+    const g: any = { me: { id: "me", tm: 0 }, chonks: [{ id: "me", tm: 0, x: 300, y: 200 }, { id: "e", tm: 1, x: 1400, y: 300, rv: 1 },
+      { id: "f", tm: 1, x: 1300, y: 500 }] };
+    const set = revealSources(g, 0, ex, revealSet());
+    expect(set.nm).toBe(1);
+    expect(set.moving[0]).toMatchObject({ x: 1400, y: 300, r: FOG_ALLY_R });
+  });
+  it("my team's grapple tips reveal like hook tips; the enemy's don't", () => {
+    const g: any = { me: { id: "me", tm: 0 }, chonks: [{ id: "me", tm: 0, x: 300, y: 200 }, { id: "a", tm: 0, x: 600, y: 200 },
+      { id: "e", tm: 1, x: 1400, y: 300 }], grapples: [["me", 1200, 100, "f"], ["a", 1000, 300, "p"], ["e", 1300, 300, "f"], ["me", 300, 50, "b"]] };
+    const set = revealSources(g, 0, ex, revealSet());
+    expect(set.nm).toBe(2); // (the last one is far from the enemy bank)
+    expect(set.moving.slice(0, 2).map((r) => [r.x, r.y, r.r])).toEqual([[1200, 100, FOG_TIP_R], [1000, 300, FOG_TIP_R]]);
   });
 });
 

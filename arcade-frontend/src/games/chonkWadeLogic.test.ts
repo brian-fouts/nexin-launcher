@@ -15,8 +15,8 @@ const RIVER: [number, number] = [540, 1088];
 const MID = 814;
 
 describe("waterDepth: the ford's depth (brief A)", () => {
-  it("is 0 at the water's edge and on the mud, behind the step 3 switch (off live)", () => {
-    expect(BANK_SWITCH.rockless).toBe(false);
+  it("is 0 at the water's edge and on the mud, live since step 4 (the switch is on)", () => {
+    expect(BANK_SWITCH.rockless).toBe(true);
     for (const y of [0, 100, 306, 611]) {
       expect(waterDepth(waterEdge(RIVER, 0, y), y, RIVER)).toBe(0);
       expect(waterDepth(waterEdge(RIVER, 1, y), y, RIVER)).toBe(0);

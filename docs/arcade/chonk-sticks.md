@@ -180,6 +180,20 @@ thrown every second, ~10 s. FPS from fpsMeter.ts; draw calls/triangles counted p
 |---|---|---|---|---|---|
 | Shop open, fight in view | 51.1 / 49-54 | 2.1 | 6.4k | 0.12 + 0.11 + 0.03 = 0.27 ms | 1.8 KB |
 
+C44, step 4 switch-on (game-dev, 2026-12-13): `node arcade-frontend/scripts/chonk-bench.mjs` on a built dist
+(`vite preview`, private art served at /art/ and /art/_v/<ver>/ so the 3D orcs load), `?preview=bench` (chonkBenchPreview.ts:
+5v5, 4 Flares lit, rockless banks + fog, fountain with a spark every 0.8 s, two waders, two hooks in flight), Chrome
+headless (muted, ANGLE Metal), 1280x720, CPU 4x, 10 s, 2 runs; the Mac at load average ~90-100 (other sessions), so
+these are pessimistic. Per-frame ms, mean / p95 (timer resolution 0.1 ms):
+
+| Run | fps (median) | Fog | Fountain | Wading | River flow | Whole frame() |
+|---|---|---|---|---|---|---|
+| 1 | 59.9 | 0.27 / 1.0 | 0.55 / 1.2 | 0.26 / 1.0 | 0.68 / 1.2 | 9.7 / 12.3 |
+| 2 | 59.9 | 0.27 / 1.0 | 0.63 / 1.3 | 0.26 / 1.0 | 0.72 / 1.3 | 10.9 / 13.6 |
+
+Fog p95 <= 1 ms: met (at the limit, under heavy machine load), >= 30 fps: met, so the fountain cuts (wake 2x14 -> 2x8,
+top layer at 30 Hz) were not needed. The whole frame includes the 3D orc render (the bulk).
+
 UI/DOM budget (tech 1.1): <= 2 ms: met. Script time 1.6 ms/frame. Snapshot (S3) well under 30 KB. Server tick (S1):
 `test_tick_budget_10_chonks_with_hooks` passes (<= 4 ms asserted, 2 ms target with 2x slack).
 
@@ -1952,3 +1966,21 @@ Bot match length to the new limit (bots only, Q4 reveal by size + closing bots, 
 
 For the game-designer: 2v2-5v5 land at 5-8 minutes; 1v1 bot vs bot takes ~20 minutes (bots score ~1 kill a minute
 there; a human sets the pace in a real 1v1).
+
+### Step 4 build, frontend (game-dev, 2026-12-13): the switch is on
+- `BANK_SWITCH.rockless = true`: the rockless banks, the whole-bank fog, the fountain and the ford are live (the
+  previews keep `&old=1` for before/after). The old rocks and rock-shadow fog code stays for the previews only.
+- The server's map block drives it: `rocks: []`, `fountain: [x, y, r]` (kept across delta messages: chonkStateLogic
+  KEPT; the drawing uses it, falling back to the middle of the river). `me.sf` (the surface under me) is read by
+  nothing on screen on purpose: wading reads the position, and no marker or ring is drawn for it.
+- The fog's reveal holes follow the server's fog: allies, my team's hook tips, my team's grapple tips (`grapples`),
+  Flares, and an enemy whose hook just left the fog (Q4 throw reveal: the server marks its row `rv: 1` while
+  `shown_until` runs; FOG_ALLY_R round it). Server and client agree on who is visible, so nothing pops.
+- Fountain `spark` (a reflected hook) and `bite` (a grapple on the fountain) events play the fountain art's effects.
+- CTO step-3 nits: `viewWorld` once per frame; hook tips blended once per frame and shared by the fog and the drawing.
+- Owner 2026-12-13: NO circles at the feet of any chonk. Removed the white dashed own-player ring (3D and 2D
+  fallback), the shadow disc under every orc and the 2D fallback's shadow; nothing replaces them. Splash rings when a
+  thrown chonk lands in the water stay (an effect in the water, not at the feet). Test: chonkNoFootCircles.test.ts
+  draws whole frames into a recording canvas (3D ready and 2D fallback) and fails on any circle at a chonk's feet or
+  anything dashed.
+- C44 measured (above, "Performance record"): within budget, no cuts.

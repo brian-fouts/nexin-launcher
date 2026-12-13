@@ -2327,6 +2327,8 @@ class Game(BaseGame):
             row["q"] = route.view(c.route, r1)
         if c.thrown is not None:
             row["th"] = round(c.thrown["t"], 1)
+        if self.t < c.shown_until:  # owner Q4: its hook just left the fog; the enemy's client lifts its fog round it
+            row["rv"] = 1
         return row
 
     def _blocks(self):

@@ -2,12 +2,12 @@
 // 3"): the numbers and placements, free of canvas so they can be tested. chonkBank.ts draws them.
 //
 // The switch: off = today's live map (rocks and rock-shadow fog), on = the bare banks with flat dressing and the fog
-// over the whole enemy bank with feathered reveal circles. Live play stays off until plan step 4 flips it in the same
-// deploy that sets the server's ROCKS = [] (never a frontend drawing rocks the server no longer has, or the reverse).
+// over the whole enemy bank with feathered reveal circles. On since plan step 4, the same deploy that set the server's
+// ROCKS = [] (never a frontend drawing rocks the server no longer has, or the reverse); off = the old look (previews).
 import { hash } from "./castleGround";
 import { mudEdge } from "./chonkArt";
 
-export const BANK_SWITCH = { rockless: false };
+export const BANK_SWITCH = { rockless: true };
 
 /** World units per metre (chonkOrcsLogic M: Warrok 2.2 m at chonk 0). */
 export const MU = 45;
@@ -110,18 +110,30 @@ export type RevealSet = { moving: Reveal[]; nm: number; flares: Reveal[]; nf: nu
 export const revealSet = (): RevealSet => ({ moving: [], nm: 0, flares: [], nf: 0 });
 
 /** The reveal sources for a viewer (plan Q2): allies standing on the enemy bank (FOG_ALLY_R, alive), my team's hook
- *  tips in flight (FOG_TIP_R) and my team's landed Flares (fx_on rows [kind, team, x, y, r, tenths left]: r 0 while it
- *  flies). Flares fade over their last 1 s, in 0.1 s steps (C41). Fills `out` (reused: no per-frame allocation once
- *  it has grown): its first `nm` moving sources and first `nf` Flares. */
+ *  and grapple tips in flight (FOG_TIP_R; grapples rows [pid, x, y, state]), an enemy thrower the server shows for a
+ *  moment after its hook left the fog (row flag `rv`, owner Q4: FOG_ALLY_R) and my team's landed Flares (fx_on rows
+ *  [kind, team, x, y, r, tenths left]: r 0 while it flies). Flares fade over their last 1 s, in 0.1 s steps (C41).
+ *  Fills `out` (reused: no per-frame allocation once it has grown): its first `nm` moving sources and first `nf`
+ *  Flares. The server's sees() is the truth (what is sent); this only draws the same holes in the fog. */
 export function revealSources(g: any, team: number, ex: [number, number], out: RevealSet): RevealSet {
   let n = 0, nf = 0;
   const moving = out.moving, flares = out.flares;
-  for (const ch of g.chonks ?? []) if (ch.tm === team && ch.x >= ex[0] && ch.x <= ex[1]) put(moving, n++, ch.x, ch.y, FOG_ALLY_R, 1, 0);
+  for (const ch of g.chonks ?? []) {
+    if (ch.x < ex[0] || ch.x > ex[1]) continue;
+    if (ch.tm === team || ch.rv) put(moving, n++, ch.x, ch.y, FOG_ALLY_R, 1, 0);
+  }
   if (g.hooks?.length) {
     for (const hk of g.hooks) {
       let mine = !!g.me && hk.o === g.me.id;
       if (!mine) for (const ch of g.chonks ?? []) if (ch.id === hk.o) { mine = ch.tm === team; break; }
       if (mine && hk.x + FOG_TIP_R >= ex[0] && hk.x - FOG_TIP_R <= ex[1]) put(moving, n++, hk.x, hk.y, FOG_TIP_R, 1, 0);
+    }
+  }
+  if (g.grapples?.length) {
+    for (const gr of g.grapples) {
+      let mine = !!g.me && gr[0] === g.me.id;
+      if (!mine) for (const ch of g.chonks ?? []) if (ch.id === gr[0]) { mine = ch.tm === team; break; }
+      if (mine && gr[1] + FOG_TIP_R >= ex[0] && gr[1] - FOG_TIP_R <= ex[1]) put(moving, n++, gr[1], gr[2], FOG_TIP_R, 1, 0);
     }
   }
   for (const e of g.fx_on ?? []) {

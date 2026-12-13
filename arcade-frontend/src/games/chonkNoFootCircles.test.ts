@@ -1,0 +1,98 @@
+// Owner 2026-12-13: NO circles at the feet of any character in Chonk Sticks: no own-player ring (the old white dashed
+// one), no team ring, no shadow disc, nothing in their place. The real chonk client draws whole frames into a recording
+// canvas, with the 3D orcs ready (the live game) and before they load (the 2D fallback); no circle, ellipse or arc may be
+// drawn round a chonk's feet, and nothing dashed at all near a chonk.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { miniDom, type MiniDom } from "./miniDom.fixture";
+import { BANK_SWITCH } from "./chonkBankLogic";
+
+vi.mock("../audio", () => ({ play: () => {} }));
+const orcState = { ready: true };
+vi.mock("./chonkOrcs", () => ({
+  ChonkOrcs: function () { // the 3D layer stubbed: ready (or not), draws nothing itself, every other call a no-op
+    const t: any = { water: null, steps: [], render: () => null, lineOf: () => 0 };
+    return new Proxy(t, { get: (o, k: string) => (k === "ready" ? orcState.ready : k in o ? o[k] : () => undefined), set: (o, k, v) => { o[k] = v; return true; } });
+  },
+}));
+
+type Call = { m: string; a: any[]; dash: boolean; tx: number; ty: number };
+/** A 2D context that accepts anything and records arc/ellipse with the current dash and translation. */
+function recorder(calls: Call[]) {
+  let dash = false, tx = 0, ty = 0;
+  const stack: [boolean, number, number][] = [];
+  const stub: any = new Proxy(function () {}, { get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === "width" ? 10 : stub), apply: () => stub });
+  const ctx: any = new Proxy({}, {
+    get(t: any, k: string) {
+      if (k in t) return t[k];
+      if (k === "canvas") return { width: 1280, height: 800 };
+      if (k === "measureText") return () => ({ width: 10, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
+      if (k === "setLineDash") return (d: number[]) => { dash = d.length > 0; };
+      if (k === "save") return () => { stack.push([dash, tx, ty]); };
+      if (k === "restore") return () => { [dash, tx, ty] = stack.pop() ?? [false, 0, 0]; };
+      if (k === "setTransform" || k === "resetTransform") return () => { tx = 0; ty = 0; };
+      if (k === "translate") return (x: number, y: number) => { tx += x; ty += y; };
+      if (k === "arc" || k === "ellipse") return (...a: any[]) => { calls.push({ m: k, a, dash, tx, ty }); };
+      if (k === "getImageData" || k === "createImageData") return () => ({ data: new Uint8ClampedArray(4), width: 1, height: 1 });
+      return () => stub;
+    },
+    set(t: any, k: string, v: any) { t[k] = v; return true; },
+  });
+  return ctx;
+}
+
+const ME = { id: "me", tm: 0, x: 300, y: 150, r: 22 }, FOE = { id: "foe", tm: 1, x: 1300, y: 400, r: 25 }, WADER = { id: "w", tm: 0, x: 760, y: 140, r: 22 };
+const CHONKS = [ME, FOE, WADER];
+const view = () => ({
+  w: 1628, h: 612, river: [540, 1088], rocks: [], fountain: [814, 306, 45], hooks: [], score: [0, 0], limit: 30,
+  roster: [["me", "Ann", 0, 1], ["foe", "Bo", 1, 2], ["w", "Cy", 0, 3]], board: CHONKS.map((c) => [c.id, 0, 0, 0, 0]),
+  chonks: CHONKS.map((c) => ({ ...c, a: 0, hp: 100, mhp: 100 })),
+  me: { id: "me", tm: 0, shop: false, gold: 0, up: {}, alive: true, cd: 0, respawn: 0, range: 818, x: ME.x, y: ME.y, sf: 0, inv: [] },
+});
+
+let dom: MiniDom, clock = 1000;
+const calls: Call[] = [];
+async function drawFrames(ready: boolean) {
+  orcState.ready = ready;
+  calls.length = 0;
+  const g2 = recorder(calls);
+  const chonk = (await import("./chonk")).default;
+  const client = chonk({ canvas: dom.canvas, g2, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any);
+  client.state(view(), [], { shops: [[0, 276, 52, 60], [1576, 276, 52, 60]], price: 100, max: 20, stats: {}, slots: 6, items_v: 0 }, clock);
+  for (let i = 0; i < 5; i++) { clock += 33; client.state(view(), [], undefined, clock); client.frame(clock); }
+  client.destroy();
+}
+/** A circle-ish call centred within a chonk's footprint (its feet: from its centre down to r below). */
+const atFeet = (c: Call) => {
+  const x = c.a[0] + c.tx, y = c.a[1] + c.ty, rad = c.a[2];
+  return CHONKS.some((ch) => Math.abs(x - ch.x) <= ch.r && y >= ch.y - ch.r * 0.5 && y <= ch.y + ch.r * 1.2 && rad >= ch.r * 0.5);
+};
+
+beforeEach(() => {
+  dom = miniDom();
+  (dom.canvas as any).parentElement = dom.stage;
+  (dom.canvas as any).getBoundingClientRect = () => ({ left: 0, top: 0, width: 1280, height: 800 });
+  Object.assign(dom.canvas as any, { clientWidth: 1280, clientHeight: 800, width: 1280, height: 800 });
+  const mk = dom.document.createElement;
+  vi.stubGlobal("document", Object.assign(dom.document, {
+    createElement: (tag: string) => { const el: any = mk(tag); if (tag === "canvas") el.getContext = () => recorder([]); return el; } }));
+  vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, innerHeight: 800, devicePixelRatio: 1,
+    setTimeout: () => 1, clearTimeout: () => {} }));
+  vi.stubGlobal("performance", { now: () => clock });
+  vi.stubGlobal("Image", class { naturalWidth = 0; complete = false; set src(_v: string) {} });
+  vi.stubGlobal("DOMMatrix", class {});
+  vi.stubGlobal("Path2D", class { // (its circles count too, wherever they're filled)
+    moveTo() {} lineTo() {} closePath() {} rect() {} bezierCurveTo() {} quadraticCurveTo() {} addPath() {}
+    arc(...a: any[]) { calls.push({ m: "arc", a, dash: false, tx: 0, ty: 0 }); }
+    ellipse(...a: any[]) { calls.push({ m: "ellipse", a, dash: false, tx: 0, ty: 0 }); } });
+  BANK_SWITCH.rockless = true;
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+describe("Chonk: no circles at the feet (owner 2026-12-13)", () => {
+  it.each([["the live game (3D orcs drawn)", true], ["the 2D loading fallback", false]])("%s: nothing round any chonk's feet", async (_n, ready) => {
+    await drawFrames(ready as boolean);
+    expect(calls.length).toBeGreaterThan(0); // (the recorder sees the frame's circles: the snack-free scene still draws some)
+    expect(calls.filter(atFeet).filter((c) => !(ready === false && c.tx !== 0))).toEqual([]); // (fallback: its body is drawn translated)
+    expect(calls.filter((c) => c.dash)).toEqual([]); // the old own-player ring was the only dashed circle
+  });
+});

@@ -127,8 +127,10 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Fountain in the river', 'Wade across the river', 'Rocks give way to open banks', 'Hidden throwers flash when hooking'],
+    next: [],
     new: [
+      { date: '2026-12-14', items: ['River: wade it, dodge the fountain', 'Open banks under fog', 'Hidden throwers flash when hooking',
+        'Bigger teams play to more kills', 'No circles under chonks'] },
       { date: '2026-12-13', items: ['Hooks bounce off every wall', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['Less crowded map', '5-second spawn shield', 'Teams always even'] },
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },

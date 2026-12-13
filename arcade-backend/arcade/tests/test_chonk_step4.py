@@ -534,3 +534,18 @@ def test_the_lobby_form_defaults_to_the_formula():
 def ch_random(seed):
     import random
     return random.Random(seed)
+
+
+def test_a_revealed_thrower_row_says_so_for_the_client_fog():
+    """The client cuts its fog hole round a thrower the server shows (row flag rv), only while it shows."""
+    g, a, b = q4_game()
+    row = lambda: next(r for r in g.view("b")["chonks"] if r["id"] == "a")
+    a.shown_until = g.t + 1.0
+    g._fog_v += 1
+    assert row()["rv"] == 1
+    g.t = a.shown_until
+    g._fog_v += 1
+    assert all(r["id"] != "a" for r in g.view("b")["chonks"])
+    a.x = ch.RIVER_L + 100  # wading: in view, no flag
+    g._fog_v += 1
+    assert "rv" not in row()

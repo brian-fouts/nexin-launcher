@@ -33,6 +33,9 @@ const TEAM = ["#ff7b54", "#4cc9f0"];
 const CUE = shopCue(SHOP); // "U: shop"
 const SNACK: Record<string, [string, string]> = { speed: ["⚡", "#ffe066"], double: ["✖2", "#ff6b6b"], big: ["◎", "#b197fc"], heal: ["✚", "#69db7c"] };
 
+/** The last drawn frame's cost (ms, the whole frame() call): read by the C44 bench (chonkBenchPreview.ts). */
+export const chonkFrameCost = { ms: 0 };
+
 export default function chonk(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
   let f: Fit | null = null;
@@ -51,7 +54,9 @@ export default function chonk(c: GameCtx): GameClient {
   let river: [number, number] = [0, 0];
   const depthAt = (x: number, y: number) => waterDepth(x, y, river);
   const lineOf = (id: string) => orcs.lineOf(id);
-  const live: any = { chonks: [], hooks: [], me: null, fx_on: null };
+  const live: any = { chonks: [], hooks: [], me: null, fx_on: null, grapples: null };
+  const fpos: [number, number] = [0, 0];
+  const fountainPos = (fr: number[]): [number, number] => { fpos[0] = fr[0]; fpos[1] = fr[1]; return fpos; };
   const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and the status
@@ -211,6 +216,7 @@ export default function chonk(c: GameCtx): GameClient {
       }
     },
     frame(now) {
+      const tf = performance.now(); // the whole frame's cost (chonkFrameCost: the C44 bench reads it)
       shell.fit();
       const cv = canvasSize(c.canvas);
       shop?.fit(cv[0], cv[1], shell.bottomH);
@@ -228,14 +234,16 @@ export default function chonk(c: GameCtx): GameClient {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const view = { cw: w, ch: h, s: f.s, ox: f.ox, oy: f.oy, dpr };
       // banks, river bed, rocks, scenery: real textures (owner: "all of the terrain is dev graphics"), cached (tech C25)
-      const bare = BANK_SWITCH.rockless; // off: today's rocks and rock-shadow fog (live until plan step 4)
+      const bare = BANK_SWITCH.rockless; // on since plan step 4 (off: the old rocks and rock-shadow fog, previews only)
       terrain.draw(g2, g, view, bare);
-      const [, vy0, , vy1] = viewWorld(view);
+      const vw = viewWorld(view); // once per frame (CTO step-3 nit): the river, the fog and the labels' room
+      const vy0 = vw[1], vy1 = vw[3];
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
       drawRiverFlow(g2, vy0, vy1, g.river, now, bare); // (switch on: the ford's flow lines too)
-      const fountain = bare ? fountainAt(g.river, g.h) : null; // the river fountain (plan step 3b; chonk.py FOUNTAIN)
+      // the river fountain (plan step 3b): where the server says (map block `fountain` [x, y, r], step 4), else the middle
+      const fountain = !bare ? null : g.fountain ? fountainPos(g.fountain) : fountainAt(g.river, g.h);
       if (fountain) {
         fountainFx.at(fountain[0], fountain[1]);
         drawFountain(g2, fountain[0], fountain[1], now);
@@ -246,11 +254,13 @@ export default function chonk(c: GameCtx): GameClient {
       g2.restore();
       blood.draw(g2, now);
       const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
+      // the hook tips, blended once a frame (CTO step-3 nit): the fog's reveal holes and the hook drawing below share them
+      const hooks = g.hooks.length ? blendById(a.hooks ?? [], b.hooks, t, (e: any) => e.o) : g.hooks;
       if (g.me && bare) { // the whole enemy bank, revealed round allies there, my team's hook tips and Flares (plan Q2)
         const ex = enemyBank(g.me.tm, g.river, g.w);
-        live.chonks = chonks; live.me = g.me; live.fx_on = g.fx_on; // (one reused object: no allocation per frame)
-        live.hooks = g.hooks.length ? blendById(a.hooks ?? [], b.hooks, t, (e: any) => e.o) : g.hooks; // the tips ride smoothly
-        bankFog.draw(g2, g.me.tm, g.river, g.w, g.h, viewWorld(view), f.s, dpr, revealSources(live, g.me.tm, ex, reveals));
+        live.chonks = chonks; live.me = g.me; live.fx_on = g.fx_on; live.grapples = g.grapples; // (one reused object)
+        live.hooks = hooks; // the tips ride smoothly
+        bankFog.draw(g2, g.me.tm, g.river, g.w, g.h, vw, f.s, dpr, revealSources(live, g.me.tm, ex, reveals));
       } else if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
         g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();
@@ -267,13 +277,13 @@ export default function chonk(c: GameCtx): GameClient {
       }
       // the labels' room: the visible field above the bottom panel, minus the score header and the team lists (screen
       // HUD drawn after the field): labels never run off the view or under them (labelStack)
-      const [wx0, wy0, wx1] = viewWorld(view);
+      const wx0 = vw[0], wy0 = vw[1], wx1 = vw[2];
       const seen: Box = { x0: Math.max(0, wx0), y0: wy0, x1: Math.min(g.w, wx1), y1: (h - f.oy) / f.s }; // (the canvas ends at the bottom panel)
       const fit = f;
       const avoid: Box[] = []; // the score header and team lists are in the HUD now: nothing on the field to dodge
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
-      for (const hk of g.hooks) {
+      for (const hk of hooks as any[]) {
         const o: any = pos.get(hk.o);
         if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
           if (Math.hypot(hk.x - o.x, hk.y - o.y) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - o.y, hk.x - o.x));
@@ -298,23 +308,18 @@ export default function chonk(c: GameCtx): GameClient {
         const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr, z: ch.z })),
           [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
         if (bare) wade.update(chonks as any[], now, dt, g.river, depthAt);
-        for (const ch of chonks as any[]) { // its shadow (on the bed under the water: soft, blue-dark), then wading effects
-          const ln = bare ? orcs.lineOf(ch.id) : 0;
-          g2.fillStyle = ln > 1 ? "rgba(8,10,40,.22)" : "rgba(0,0,0,.3)";
-          g2.beginPath(); g2.ellipse(ch.x, ch.y, ch.r * (ln > 1 ? 1.05 : 0.9), ch.r * (ln > 1 ? 0.62 : 0.55), 0, 0, Math.PI * 2); g2.fill();
-        }
         if (bare) wade.drawUnder(g2, now, g.river, lineOf);
-        // (no team ring under the orcs: owner 2026-12-13 "circles at the feet of characters ... i never asked for that")
+        // NO circle, ring or disc at or under any chonk: no team ring, no own-player ring, no shadow disc; nothing replaces
+        // them (owner 2026-12-13; chonkNoFootCircles.test.ts)
         if (img) g2.drawImage(img, -PAD, -PAD, g.w + 2 * PAD, g.h + 2 * PAD);
         if (bare) wade.drawOver(g2, now, g.river);
       }
       for (const ch of chonks as any[]) {
         const mine = ch.id === me?.id;
         const r = ch.r;
-        if (orcs.ready) { // the orc is drawn; the shield, my ring, health and name go over it
+        if (orcs.ready) { // the orc is drawn; the shield, health and name go over it
           const sy = ch.y - lift(ch.id); // (wading: on the water's surface, never under it)
           wards.draw(g2, ch.id, ch.x, ch.y - headAbove(r) - 4, sy + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body
-          if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.ellipse(ch.x, sy, r + 9, r * 0.6 + 7, 0, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
           const top = ch.y - headAbove(r); // over the orc's head
           bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
           if (mine) drawMyLabels(g2, ch, top - 17, ch.y + r + 22, seen, avoid, now);
@@ -322,9 +327,7 @@ export default function chonk(c: GameCtx): GameClient {
           if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
           continue;
         }
-        g2.fillStyle = "rgba(0,0,0,.3)";
-        g2.beginPath(); g2.ellipse(ch.x + 4, ch.y + r * 0.7, r, r * 0.45, 0, 0, Math.PI * 2); g2.fill();
-        g2.save();
+        g2.save(); // the 2D loading fallback: the body only (no shadow disc, no ring: owner 2026-12-13)
         g2.translate(ch.x, ch.y);
         g2.fillStyle = TEAM[ch.tm];
         g2.beginPath(); g2.arc(0, 0, r, 0, Math.PI * 2); g2.fill();
@@ -341,7 +344,6 @@ export default function chonk(c: GameCtx): GameClient {
         g2.beginPath(); g2.moveTo(r * 0.2, r * 0.8); g2.lineTo(r + 14, r * 0.8); g2.stroke();
         g2.restore();
         wards.draw(g2, ch.id, ch.x, ch.y - r - 5, ch.y + r + 5, r * 1.3, fit.s * dpr, now);
-        if (mine) { g2.strokeStyle = "#fff"; g2.lineWidth = 2; g2.setLineDash([4, 4]); g2.beginPath(); g2.arc(ch.x, ch.y, r + 9, 0, Math.PI * 2); g2.stroke(); g2.setLineDash([]); }
         bar(g2, ch.x, ch.y - r - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
         if (mine) drawMyLabels(g2, ch, ch.y - r - 17, ch.y + r + 22, seen, avoid, now);
         else label(g2, nameText(ch), keepX(ch.x, tw(g2, nameText(ch), 12), seen), ch.y - r - 17, 12);
@@ -388,6 +390,7 @@ export default function chonk(c: GameCtx): GameClient {
         hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
         shell.bar.update("hook", chonkHook(me, hookMax), now);
       }
+      chonkFrameCost.ms = performance.now() - tf;
     },
     notice: shell.notice, // every toast and arcade notice goes to the HUD message line, never over the river
     destroy() { window.removeEventListener("keydown", kd); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },

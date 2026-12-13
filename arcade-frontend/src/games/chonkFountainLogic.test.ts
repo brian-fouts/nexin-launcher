@@ -10,11 +10,11 @@ import { FX, FY, GRAPPLE, HOOK, WADERS, eventsBetween, grappleAt, grapplePlan, h
 const RIVER: [number, number] = [540, 1088];
 
 describe("the fountain's place and size (chonk.py FOUNTAIN = (MID, H / 2, 45))", () => {
-  it("stands at the river's middle with the server's radius, behind the step 3 switch (off live)", () => {
+  it("stands at the river's middle with the server's radius, live since step 4 (the switch is on)", () => {
     expect(fountainAt(RIVER, 612)).toEqual([814, 306]);
     expect(FOUNTAIN_R).toBe(45);
     expect([FX, FY]).toEqual([814, 306]);
-    expect(BANK_SWITCH.rockless).toBe(false);
+    expect(BANK_SWITCH.rockless).toBe(true);
   });
   it("the stone's bottom course is the collision circle (the drawn waterline matches it)", () => {
     expect(BASIN.rOut).toBe(FOUNTAIN_R);

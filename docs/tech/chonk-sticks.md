@@ -400,6 +400,10 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
     record fog, fountain, wading and the total in the C44 row.
 - Cut order if the step-4 run misses: (1) V-wake puffs 2x14 -> 2x8 and white water 12 -> 8 (about half of `water`);
   (2) basin rings/overflow strands in `top` at half rate (30 Hz). Ripples, bow wave and the sprite stay.
+- Step-4 switch-on run (game-dev, 2026-12-13; scripts/chonk-bench.mjs, `?preview=bench`, 5v5, 4 Flares, 4x, 1280x720,
+  10 s x 2, Mac at load ~95): fog 0.27 mean / 1.0 p95, fountain 0.55-0.63 / 1.2-1.3, wading 0.26 / 1.0, river flow
+  0.68-0.72 / 1.2-1.3, whole frame 9.7-10.9 / 12.3-13.6 ms (incl. the 3D orcs), 59.9 fps. C44 PASS (fog p95 at the
+  1 ms limit), no cuts applied. Nits done: viewWorld and the hook blend once per frame.
 - Nits (fix when touched in step 4): small per-frame allocations in drawFountainWater/Top: `wakePoint` returns an
   array per puff (28/frame), `for (const s of [-1, 1])`, and a template-literal rgba string per glint/ring/strand stroke.
   Use out-params, a const array and precomputed colour strings (alpha via globalAlpha).

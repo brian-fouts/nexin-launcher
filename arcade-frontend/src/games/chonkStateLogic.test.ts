@@ -4,7 +4,7 @@ import { shieldLeft } from "./chonkShieldLogic";
 
 // shapes copied from chonk.py view(): the first message has everything, later ones only what changed (tech C3)
 const full = () => ({
-  bv: [1, 3], w: 1628, h: 612, river: [540, 1088], rocks: [[400, 0, 46, 119]], limit: 15, score: [1, 0],
+  bv: [1, 3], w: 1628, h: 612, river: [540, 1088], rocks: [], fountain: [814, 306, 45], limit: 20, score: [1, 0],
   roster: [["a", "Alice", 0, 4], ["bot-1", "Rusty (bot)", 1, 2]],
   board: [["a", 1, 0, 1, 2], ["bot-1", 0, 1, 0, 0]],
   chonks: [{ id: "a", tm: 0, x: 10, y: 20, a: 0, r: 25, hp: 90, mhp: 100, lv: 1, sh: 2.5, q: [[30, 40]] },
@@ -26,7 +26,8 @@ describe("Chonk Sticks state blocks kept on the client (tech C3)", () => {
   it("a message without roster, board and map renders from the last ones (same board object, no rebuild)", () => {
     const first = keepBlocks(full(), null);
     const g = keepBlocks(steady(), first);
-    for (const k of ["w", "h", "river", "rocks", "limit"]) expect(g[k]).toEqual(first[k]);
+    for (const k of ["w", "h", "river", "rocks", "fountain", "limit"]) expect(g[k]).toEqual(first[k]);
+    expect(g.fountain).toEqual([814, 306, 45]);
     expect(g.board).toBe(first.board);
     expect(g.chonks.map((c: any) => c.n)).toEqual(["Alice", "Rusty (bot)"]);
   });
