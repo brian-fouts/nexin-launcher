@@ -96,10 +96,12 @@ The generator renders at **4x** (ship 96 px) so DPR 2 and large windows stay sha
 
 ## Ships
 
-Both designs: a **circular hull of 4 identical quadrants** (exact 4-fold rotational and mirror symmetry with the aim
-cue centred, so the step-7 pixel test keeps passing), **no turret, no barrel, no nose**. The hull never rotates to
-aim. The aim read is **a light, not a part**: the pupil / core hot spot shifts toward the mouse by up to 15% of the
-lens radius (default; the owner may veto), and the laser leaves the hull rim on the line to the mouse (V4 muzzle).
+Both designs: a **circular hull of 4 identical quadrants** (exact 4-fold rotational and mirror symmetry,
+so the step-7 pixel test keeps passing), **no turret, no barrel, no nose**. The hull never rotates to
+aim. **No aim cue of any kind on any ship** (owner 2026-12-13: "do not give aim queues. especially queues that other
+players would see! the queue is the mouse cursor, which should ideally be crosshairs that change color when hovering
+over an enemy"). Pupil and core stay centred whatever the aim. The laser leaves the hull rim on the line to the
+mouse (V4 muzzle). Own-screen cursor = a crosshair that changes colour when hovering over an enemy.
 
 ### Green team: the eyeball
 
@@ -109,7 +111,7 @@ A polished gunmetal sphere with one great eye.
   thin green emissive seam light near the rim.
 - Eye: a recessed lens bezel (dark steel, 8 tiny bolts), then the **green iris**: radial fibres in 3 greens, a darker
   limbal ring, a bright inner collar; a black **pupil** with a soft wet-glass highlight and one sharp glint.
-- Idle: the pupil "breathes" (±6% size, 4 s cycle), seam lights pulse slowly; the pupil tracks the mouse.
+- Idle: the pupil "breathes" (±6% size, 4 s cycle), seam lights pulse slowly; the pupil never tracks the mouse.
 - Shape: smooth, round, organic.
 
 ### Red team: the geometric template (blue and yellow reuse it, step 13)
@@ -123,7 +125,7 @@ shading stay identical across colours; blue and yellow must look exactly as fini
   silhouette is a circle with 4 small points.
 - Seams: a dark cross between the wedges with a thin team-colour light inside it.
 - Core: a diamond (rotated-square) steel housing with 4 corner bolts and a **hot emitter** (near-white centre,
-  team-colour body); its hot spot is the aim cue.
+  team-colour body); centred, never shows aim.
 - Idle: the seam light chases round the cross (1 rev / 3 s), the core pulses.
 - Shape: hard edges, flat facets, crisp points. In greyscale the eyeball and the template are never confused.
 
@@ -211,7 +213,7 @@ All layers tile seamlessly (no seam or obvious repeat at 1920x1080). No per-star
 
 ## Animation needs (code-driven, deterministic per time so the Menagerie can film them)
 
-Ship idle (pupil breathing and tracking / seam chase and core pulse), thruster on/off, muzzle flash, shield, hit,
+Ship idle (pupil breathing / seam chase and core pulse), thruster on/off, muzzle flash, shield, hit,
 damaged sparks and smoke, carrier orbit, death break-up, conveyor scroll, teleporter swirl and jump bursts,
 bounce-edge flash, flag token turn, mine blink, every shot and explosion.
 
@@ -268,7 +270,7 @@ Sounds (plan step 12). One-way wall art (step 10, from `1-way-wall.jpg`). Blue a
    flat circle, plain rectangle, single-colour line or placeholder (owner 2026-12-13). This item alone FAILs the step.
 2. The green ship reads as an **eyeball with a green iris** (fibres, limbal ring, pupil, glint) at 3x and at game zoom.
 3. The red ship reads as a **faceted geometric** disc; in a greyscale render green and red differ by shape alone.
-4. Both hulls are 4 identical quadrants in a circle (pixel symmetry test passes with the aim cue centred); no turret,
+4. Both hulls are 4 identical quadrants in a circle (pixel symmetry test passes in every state; nothing shows aim); no turret,
    barrel or nose in any state.
 5. Blue and yellow come from the red template (one function, colour parameters only) and match its detail.
 6. At 1280x720 and 1920x1080 a ship is ≥ 18 px on screen and its team reads at a glance over deck and over a window.

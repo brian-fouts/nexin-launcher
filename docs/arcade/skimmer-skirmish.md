@@ -769,6 +769,8 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       make a template for all the other different colors. but it has to be cool looking. it can't look like placeholder
       graphics. it has to look like someone really took a lot of care to put good detail in". Red's geometric design is
       a colour template reused by blue and yellow; every ship must look detailed and hand-crafted, never placeholder.
+  13. Owner, 2026-12-13, verbatim: "do not give aim queues. especially queues that other players would see! the queue
+      is the mouse cursor, which should ideally be crosshairs that change color when hovering over an enemy".
 
 ## Owner reference screenshots (found 2026-12-13)
 
