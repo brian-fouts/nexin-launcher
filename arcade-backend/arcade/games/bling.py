@@ -617,30 +617,37 @@ class Game(BaseGame):
         return px <= x <= px + pw and py <= y <= py + ph
 
     def _index(self):
-        """Once a tick (tech S2, BG3): units and buildings into CELL-sized cells; which plot each stands in (GD8); per
-        yard (Map.yard_of) the enemy grunts and enemy buildings in it, and which grunts stand in their own yard."""
+        """Once a tick (tech S2, BG3): units and buildings into CELL-sized cells; which plot each stands in (GD8); which
+        grunts stand in their own yard (Map.yard_of); per yard its raiders and the enemy buildings in it.
+        A raider of q's yard (game-designer, march-past fix): an enemy grunt inside q's plot, always; one in q's wall
+        band or gate stub only while it attacks something of q's; and, wherever it stands, one whose target is a grunt
+        of q's at home (self-defence, found by target id)."""
         self.grid = bucket(self.units.values(), CELL, lambda u: (u["x"], u["y"]))
         self.bgrid = bucket(self.builds.values(), CELL, lambda b: (b["x"], b["y"]))
         self._vis = {}
         homes = {p["home"]: q for q, p in self.p.items() if not p["out"]}
         self.raiders, self.yard_builds, self.at_home, self.plot_at = {}, {}, set(), {}
         plot_of, band_of = self.map.plot_of, self.map.band_of
+        where = []
         for u in self.units.values():
             k = plot_of(u["x"], u["y"])
             self.plot_at[("u", u["id"])] = k
-            open_band = False
-            if k is None:
-                k, stub = band_of(u["x"], u["y"])
-                open_band = not stub
+            inside = k is not None
+            if not inside:
+                k = band_of(u["x"], u["y"])[0]
             q = homes.get(k)
-            if q is None:
-                continue
             if q == u["owner"]:
                 self.at_home.add(u["id"])
-            elif not open_band or self._targets(u, q):
-                # GD review G3 fix 1: in the wall band only while it attacks something of the yard's owner (an army
-                # marching past the wall spreads into the band); the plot and the gate stubs count always
-                self.raiders.setdefault(q, []).append(u)
+            else:
+                where.append((u, q, inside))
+        units, at_home = self.units, self.at_home
+        for u, q, inside in where:
+            t = u["tgt"]
+            if t and t[0] == "u" and t[1] in at_home:
+                q = units[t[1]]["owner"]  # self-defence: it attacks a grunt of q's at home
+            elif q is None or not inside and not self._targets(u, q):
+                continue  # open ground, or passing through the band / a stub without attacking q
+            self.raiders.setdefault(q, []).append(u)
         for b in self.builds.values():
             self.plot_at[("b", b["id"])] = plot_of(b["x"], b["y"])
             q = homes.get(self.map.yard_of(b["x"], b["y"]))
@@ -717,13 +724,13 @@ class Game(BaseGame):
 
     def _find(self, u):
         """The nearest enemy within AGGRO that the owner sees (GD6, _visible): grunts first, then buildings, then
-        Garages. A grunt inside its own yard first defends it (_defend: any enemy in the yard, however far, seen or not).
+        Garages. A grunt inside its own yard only defends it (_defend: the yard's raiders, however far, seen or not);
+        out of it (a queued grunt leaving on an order) it gets AGGRO and the leash.
         Off its leave point (GD7) only targets within LEASH of that point. Inside another player's walls (that plot)
         only if the grunt stands in that plot or its route ends there (GD8: marching past a yard doesn't drag it in).
         Grid lookups and the per-yard lists only (call _index first)."""
-        home = self._defend(u)
-        if home is not None:
-            return home
+        if u["id"] in self.at_home:
+            return self._defend(u)  # at home: only the yard's raiders and enemy buildings, never AGGRO round it
         me, ux, uy = u["owner"], u["x"], u["y"]
         vis = self._visible(me)
         r = u["route"]
@@ -847,8 +854,8 @@ class Game(BaseGame):
                 # a new target at most every 0.25 s (tech S2). With none in aggro, keep chasing the old one (the leash
                 # above ends the chase), then go back to the queue
                 new = self._find(u)
-                if new is None and pos is not None:
-                    new = u["tgt"]
+                if new is None and pos is not None and not home:
+                    new = u["tgt"]  # at home a grunt drops anything that is not (or no longer) a raider
                 if new != u["tgt"]:
                     u["via"], u["direct"] = None, False
                 if new is not None and u.get("leave") is None:

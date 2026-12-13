@@ -132,12 +132,14 @@ def test_an_enemy_outside_the_walls_still_pulls_a_passing_army():
 
 
 def test_a_raider_in_the_gate_stub_pulls_every_home_grunt():
-    """GD8 gate-stub pull, intended: every grunt in the yard, wherever it stands, goes for a raider at the gate."""
+    """GD8 gate-stub pull, intended: every grunt in the yard, wherever it stands, goes for a raider at the gate while
+    it attacks something of the yard owner's (march-past fix: here the Garage, out of reach; the stub is conditional)."""
     g = game()
     px, py, pw, ph = g.plot_rect("p0")
     gx, gy = px + pw / 2, py
     home = [held(g, "p0", px + 120 + 350 * (k % 3), py + 300 + 250 * (k // 3)) for k in range(6)]
     r = pin(grunt(g, "p1", gx, gy - 120))
+    r["tgt"] = ("g", "p0")
     run_units(g, THINK)
     assert all(u["tgt"] == ("u", r["id"]) for u in home)
 

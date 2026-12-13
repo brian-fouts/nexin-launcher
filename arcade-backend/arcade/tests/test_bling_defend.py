@@ -61,14 +61,25 @@ def test_a_queued_grunt_in_the_yard_attacks_and_keeps_its_queue():
     assert d["tgt"] == ("u", r["id"]) and d["route"] == [way]
 
 
-def test_a_raider_in_the_gate_stub_is_in_the_yard():
-    """Cause found in G1: `raiders` used plot_of (the plot rect), so a raider just outside a gate was nobody's."""
+def gate_barricade(g, pid="p0"):
+    """A barricade of pid's across the inside of its top gate; returns its id."""
+    gx, gy = top_gate(g, pid)
+    g.p[pid]["gold"] = 1000
+    assert g.build(pid, "barricade", gx, gy + bling.WALL + 14)
+    return max(g.builds)
+
+
+def test_a_raider_in_the_gate_stub_hitting_the_gate_barricade_is_in_the_yard():
+    """Cause found in G1: `raiders` used plot_of (the plot rect), so a raider just outside a gate was nobody's. Since
+    the march-past fix a stub raider counts while it attacks something of the yard owner's (here the gate barricade)."""
     g = game()
     gx, gy = top_gate(g)
+    bid = gate_barricade(g)
     d = grunt(g, "p0", *far_corner(g))
-    r = pin(grunt(g, "p1", gx, gy - 60))
+    r = grunt(g, "p1", gx, gy - 20)
+    r["route"][:], r["hold"], r["tgt"], r["lock"] = [(r["x"], r["y"])], True, ("b", bid), 10 ** 9
     run_units(g, THINK)
-    assert d["tgt"] == ("u", r["id"])
+    assert r["fight"] and d["tgt"] == ("u", r["id"])
 
 
 def test_a_raider_smashing_a_barricade_through_the_wall_is_in_the_yard():
@@ -211,10 +222,115 @@ def test_a_grunt_in_the_band_attacking_one_of_yours_counts():
     assert [v["id"] for v in g.raiders["p0"]] == [r["id"]]
 
 
-def test_the_gate_stub_counts_without_a_target():
+def test_a_stub_passer_with_no_target_does_not_pull():
+    """March-past fix (2): the gate stub counts only while the enemy attacks something of the yard owner's."""
     g = game()
     px, py, pw, ph = g.plot_rect("p0")
+    d = grunt(g, "p0", *far_corner(g))
     r = pin(grunt(g, "p1", px + pw / 2, py - 60))
     assert g.map.band_of(r["x"], r["y"]) == (g.p["p0"]["home"], True)
-    g._index()
-    assert [v["id"] for v in g.raiders["p0"]] == [r["id"]]
+    run_units(g, THINK)
+    assert "p0" not in g.raiders and d["tgt"] is None
+
+
+# ---------------------------------------------------------------- march-past fix (game-designer rule, verifier repro)
+def passer_by(g, pid="p0", q="p1"):
+    """An enemy (q's) on the open ground ~400 u from a spot of pid's 100 u inside its west wall, seen by pid (a scout of
+    pid's on the open ground next to it). Returns (spot, passer)."""
+    px, py, pw, ph = g.plot_rect(pid)
+    spot = (px + bling.WALL + 100, py + 220)
+    p = pin(grunt(g, q, spot[0] - 400, spot[1]))
+    assert g.map.yard_of(p["x"], p["y"]) is None
+    pin(grunt(g, pid, p["x"] - 250, p["y"]))  # the scout
+    return spot, p
+
+
+def test_home_grunts_ignore_a_passer_on_open_ground_stopped_rallied_or_queued():
+    """Verifier repro (dbg_m2): at home a grunt targets only the yard's raiders, never AGGRO 475 round it."""
+    for how in ("stop", "rally", "queue"):
+        g = game()
+        spot, p = passer_by(g)
+        u = grunt(g, "p0", *spot)
+        if how == "stop":
+            g.command("p0", {"act": "stop", "ids": [u["id"]]})
+        elif how == "rally":
+            g.command("p0", {"act": "rally", "x": spot[0], "y": spot[1]})
+        else:
+            far = far_corner(g)
+            g.command("p0", {"act": "order", "ids": [u["id"]], "x": far[0], "y": far[1]})
+        run_units(g, THINK)
+        assert ("u", p["id"]) in g._visible("p0"), how
+        assert bling.dist(u["x"], u["y"], p["x"], p["y"]) < bling.AGGRO, how
+        assert u["tgt"] is None, how
+        run_units(g, 2)
+        assert u["tgt"] is None and g.map.plot_of(u["x"], u["y"]) is not None, how
+
+
+def side_route(g, q):
+    """Waypoints 140 u outside a side of q's plot that has open ground (no other yard) along it, corner to corner, past
+    its gate stub; None if no side has."""
+    px, py, pw, ph = g.plot_rect(q)
+    o = 140
+    for a, b in (((px - o, py - o), (px - o, py + ph + o)), ((px + pw + o, py - o), (px + pw + o, py + ph + o)),
+                 ((px - o, py - o), (px + pw + o, py - o)), ((px - o, py + ph + o), (px + pw + o, py + ph + o))):
+        line = [(a[0] + (b[0] - a[0]) * t / 40, a[1] + (b[1] - a[1]) * t / 40) for t in range(41)]
+        if all(0 < x < g.map.size and 0 < y < g.map.size and g.map.yard_of(x, y) in (None, g.p[q]["home"])
+               and g.map.plot_of(x, y) is None for x, y in line):
+            return a, b
+    return None
+
+
+def test_an_army_marching_along_a_neighbours_side_and_past_its_gate():
+    """(b): on the 4- and 8-player layouts an 8-grunt army walks a full side of p1's plot, through its gate stub; p1's
+    home grunts (stopped and on the rally point) stay in, nobody fights, and at least 7 of 8 arrive in time."""
+    for players in (4, 8):
+        g = game(players)
+        q = "p1"
+        a, b = side_route(g, q)
+        px, py, pw, ph = g.plot_rect(q)
+        home = [grunt(g, q, px + 150 + 300 * (k % 3), py + 200 + 500 * (k // 3)) for k in range(6)]
+        g.command(q, {"act": "stop", "ids": [u["id"] for u in home[:3]]})
+        rally = g.p[q]["rally"]
+        home += [grunt(g, q, rally[0] + 20 * k, rally[1]) for k in range(3)]
+        army = [grunt(g, "p0", a[0] + 20 * (k % 4), a[1] + 20 * (k // 4)) for k in range(8)]
+        g.command("p0", {"act": "order", "ids": [u["id"] for u in army], "x": a[0], "y": a[1]})
+        g.command("p0", {"act": "order", "ids": [u["id"] for u in army], "x": b[0], "y": b[1], "queue": True})
+        walk = (bling.dist(*a, *b) + 60) / bling.GRUNT["speed"]
+        for _ in range(int((walk + 5) * bling.TICK)):
+            g._units(DT)
+            assert all(g.map.plot_of(u["x"], u["y"]) == g.p[q]["home"] for u in home if u["id"] in g.units), players
+            assert all(g.map.plot_of(u["x"], u["y"]) != g.p[q]["home"] for u in army), players
+        arrived = sum(bling.dist(u["x"], u["y"], *b) < 80 for u in army if u["id"] in g.units)
+        assert arrived >= 7, (players, arrived)
+        assert all(u["tgt"] is None for u in home if u["id"] in g.units)
+
+
+def test_a_home_grunt_hit_from_open_ground_fights_back_and_the_yard_helps():
+    """(e) self-defence: an enemy whose target is a grunt of yours at home is a raider of your yard, wherever it is."""
+    g = game()
+    px, py, pw, ph = g.plot_rect("p0")
+    gx, gy = top_gate(g)
+    victim = grunt(g, "p0", gx, gy - bling.ROAD_STUB + 15)  # at the far end of its gate stub: at home
+    g.command("p0", {"act": "stop", "ids": [victim["id"]]})
+    helper = grunt(g, "p0", *far_corner(g))
+    r = grunt(g, "p1", gx, gy - bling.ROAD_STUB - 20)  # open ground, just past the stub
+    r["route"][:], r["hold"], r["tgt"], r["lock"] = [(r["x"], r["y"])], True, ("u", victim["id"]), 10 ** 9
+    assert g.map.yard_of(r["x"], r["y"]) is None and victim["id"] in (g._index() or g.at_home)
+    run_units(g, THINK)
+    assert victim["tgt"] == ("u", r["id"]) and helper["tgt"] == ("u", r["id"])
+    run_units(g, 1)
+    assert victim["fight"]
+
+
+def test_a_grunt_leaving_on_an_order_engages_a_seen_enemy_at_470_once_past_its_yard_edge():
+    """(f): inside the gate stub it ignores the enemy; one step past the stub it gets AGGRO 475 back."""
+    for depth, hit in ((bling.ROAD_STUB - 10, False), (bling.ROAD_STUB + 10, True)):
+        g = game()
+        gx, gy = top_gate(g)
+        u = grunt(g, "p0", gx, gy - depth)
+        g.command("p0", {"act": "order", "ids": [u["id"]], "x": gx, "y": gy - depth - 2})  # leaving (a short step)
+        foe = pin(grunt(g, "p1", gx - 470, gy - depth))
+        pin(grunt(g, "p0", foe["x"], foe["y"] - 200))  # a scout: p0 sees the foe
+        assert g.map.yard_of(foe["x"], foe["y"]) is None
+        run_units(g, 0.25)
+        assert (u["tgt"] == ("u", foe["id"])) is hit, depth

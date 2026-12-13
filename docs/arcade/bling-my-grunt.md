@@ -23,8 +23,12 @@ Free-for-all base wars with visible upgrades (genre: "Pimp My Peon"). Code:
   nearest enemy you can see within 475 u (AGGRO, half a yard; grunt sight 300, so an army out alone engages at about
   300-365 u, near your Garage, towers or scouts at up to 475). A chase ends 712 u (LEASH) from where the grunt left
   its route or spot, then it goes back. Marching past another player's walls doesn't pull grunts inside them unless
-  their route ends in that plot. In their own yard grunts attack any enemy in it, at any distance, unleashed
-  (feedback 0a0c63eb, G2-G3). The Garage has 2500 HP and a turret.
+  their route ends in that plot. A grunt standing in its own yard (plot, 52 u band outside the walls, gate stubs;
+  stopped, rallied or queued) only defends it: it attacks the yard's raiders at any distance, unleashed, and never
+  picks fights on the open ground round it; a grunt leaving on an order gets the 475 u aggro once past the yard edge.
+  Raiders of your yard: any enemy grunt inside your plot; one in your wall band or gate stub only while it attacks
+  something of yours; and, wherever it stands, one attacking a grunt of yours at home. Marching past a yard doesn't
+  pull it out (feedback 0a0c63eb, G2-G3). The Garage has 2500 HP and a turret.
 - Shop (5 levels each, cost x1.6 per level): Sword +5 dmg, Helmet +20 HP, Shield −8% damage, Boots +10 speed,
   Wings +12% attack speed, Gold Chain +30% bounty and +5% crits, Garage: +3 max grunts, Garage: −0.5 s per grunt.
 - Win: last Garage standing; at the time limit (setting, default 20 min) most kills wins.
@@ -490,6 +494,20 @@ bait at equal speed given up at <= 712 + 19 u, back on its spot; march 140 u pas
 and grunts in sight, a route ending in that plot engages them, an enemy outside the walls still pulls; a gate-stub
 raider pulls all 6 home grunts; ring counts) and `test_bling_orders.py` (leash from the leave point). Note: an army
 whose own spots spread into a neighbour's 52 u wall band or gate stub is a raider there (G2): the home army comes out.
+
+**G3 fix (march-past, local verify FAIL, game-designer rule, 2026-12-13).** The verifier saw a neighbour's home grunts,
+even stopped ones, target passers on open ground through AGGRO 475 and drag the army into their plot. Now: (1) a grunt
+in its own yard (`at_home`: plot, wall band or gate stub) targets only its yard's raiders and enemy buildings (`_find`
+returns `_defend` only, and drops a target that is no longer a raider); once past the yard edge it gets AGGRO and the
+leash. Towers and the Garage unchanged. (2) Raider of yard Y: any enemy grunt inside Y's plot; one in Y's wall band
+or gate stub only while its target belongs to Y's owner (the stub is conditional too). (3) Self-defence: an enemy
+whose target is a grunt at home is a raider of that grunt's owner wherever it stands, found in `_index` by target id
+(a second pass over the non-home units, once a tick). YARD_BAND 52, AGGRO 475, LEASH 712, SIGHT 300 unchanged.
+Pytests in `test_bling_defend.py`: passers ~400 u off ignored by stopped, rallied and queued home grunts; an 8-grunt
+army along a full side and through the gate stub on the 4- and 8-player layouts (no home grunt leaves, nobody enters,
+>= 7/8 arrive in walk time + 5 s); stub passer ignored, stub raider on the gate barricade pulls; a home grunt hit
+from open ground fights back with the yard; a grunt leaving on an order engages at 470 only past the stub. Tick at
+8 x 26 (full_house, median of 5, Mac under load 14): 8.25 / 8.96 ms before, 7.78 / 8.26 ms after.
 
 ### Steps
 1. **Reproduce** (game-dev; -). Failing pytest scenarios in `arcade-backend/arcade/tests/test_bling_orders.py` (or a
