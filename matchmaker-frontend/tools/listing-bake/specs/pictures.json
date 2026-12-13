@@ -101,13 +101,14 @@
       "phase": 0.9,
       "yaw": 0.5,
       "hood": true,
-      "backdrop": ["#a2b3c8", "#5e6e82"],
-      "vignette": 0.2,
-      "keyAz": 150,
-      "keyEl": 40,
+      "backdrop": ["#42506a", "#46536a"],
+      "keyAz": 180,
+      "keyEl": 55,
       "fillRatio": 0.1,
       "env": 0.03,
-      "keyScale": 9,
+      "keyScale": 2.6,
+      "keyColor": "#a9c8ff",
+      "rimRatio": 1.1,
       "fillEl": 50
     },
     "capture-the-flag": {
@@ -124,8 +125,9 @@
       "backdrop": ["#6a5a44", "#15110c"],
       "wink": {"eye": [815, 130, 13, 6], "open": [857, 130], "mouth": [[821, 163], [847, 163]], "close": 0.75, "smile": 0.17, "clearHair": 0.6},
       "mirror": true,
-      "gun": [-0.25, 0.9, -0.05, 0.55],
-      "gunAt": [-0.05, 0.05, -0.15]
+      "gun": [0.45, 0.9, -0.1, 0.3],
+      "gunAt": [-0.16, -0.12, -0.06],
+      "gunRoll": 3.14159
     },
     "chonk-sticks": {
       "game": "Chonk Sticks",

@@ -251,3 +251,44 @@ export function hidePauldron(root: THREE.Object3D, sh: THREE.Vector3, reach: num
     m.geometry.setIndex(keep)
   })
 }
+
+/** The blunderbuss read as a gun: the game model's dark grey iron (vertex colours) at the muzzle end becomes a polished
+ *  brass bell, the rest of the iron a lit gunmetal barrel, each on its own metal material; the wood keeps its colours. */
+export function brassBell(gun: THREE.Object3D) {
+  gun.updateMatrixWorld(true)
+  const parts: THREE.Mesh[] = []
+  gun.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh) })
+  for (const m of parts) {
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+    const col = g.attributes.color as THREE.BufferAttribute | undefined, ps = g.attributes.position as THREE.BufferAttribute
+    if (!col) continue
+    g.computeBoundingBox()
+    const zTop = g.boundingBox!.max.z, zLen = zTop - g.boundingBox!.min.z
+    const brass = new Uint8Array(ps.count / 3)
+    for (let t = 0; t < ps.count; t += 3) {
+      let iron = true, muzzle = true
+      for (let q = 0; q < 3; q++) {
+        const r = col.getX(t + q), gg = col.getY(t + q), b = col.getZ(t + q)
+        if (Math.max(r, gg, b) > 0.25 || Math.max(r, gg, b) - Math.min(r, gg, b) > 0.06) iron = false
+        if (ps.getZ(t + q) < zTop - 0.3 * zLen) muzzle = false
+      }
+      brass[t / 3] = iron ? (muzzle ? 1 : 2) : 0 // 1 the brass bell, 2 the iron barrel and lock, 0 the wood
+    }
+    const pick = (want: number) => {
+      const out = new THREE.BufferGeometry()
+      for (const name of Object.keys(g.attributes)) {
+        const a = g.attributes[name] as THREE.BufferAttribute, arr: number[] = []
+        for (let t = 0; t < ps.count; t += 3) if (brass[t / 3] === want) for (let q = 0; q < 3; q++) for (let c = 0; c < a.itemSize; c++) arr.push(a.array[(t + q) * a.itemSize + c])
+        out.setAttribute(name, new THREE.Float32BufferAttribute(arr, a.itemSize, a.normalized))
+      }
+      return out
+    }
+    if (!brass.some((x) => x)) throw new Error('gunner: no dark iron at the muzzle end to make brass')
+    m.geometry = pick(0)
+    const bell = new THREE.Mesh(pick(1), new THREE.MeshStandardMaterial({ color: '#b4893c', metalness: 0.9, roughness: 0.32, envMapIntensity: 2.5, side: THREE.DoubleSide }))
+    bell.geometry.deleteAttribute('color')
+    const barrel = new THREE.Mesh(pick(2), new THREE.MeshStandardMaterial({ color: '#9a9ea6', metalness: 0.8, roughness: 0.38, envMapIntensity: 2.5, side: THREE.DoubleSide }))
+    barrel.geometry.deleteAttribute('color')
+    for (const x of [bell, barrel]) { x.castShadow = x.receiveShadow = true; m.add(x) }
+  }
+}

@@ -19,11 +19,11 @@ import { buildSnowman, type PropMats } from '../../src/pages/iceProps'
 import { PineForest, barkTexture } from '../../src/pages/terrainPines'
 import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
 import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
-import { captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
+import { brassBell, captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
 
 type V3 = [number, number, number]
 type Pic = { game: string; alt: string; kind: 'scene' | 'portrait'; seed: number; fov: number; camera: V3; target: V3;
-  keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean; rimRatio?: number; vignette?: number
+  keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean; rimRatio?: number
   [k: string]: unknown }
 
 const Q = new URLSearchParams(location.search)
@@ -836,15 +836,34 @@ async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   }
   lat.setIndex(keep)
   lat.computeVertexNormals()
-  const wool = new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.5 })
+  const wool = new THREE.MeshStandardMaterial({ color: '#2c2d33', roughness: 0.9, side: THREE.DoubleSide, envMapIntensity: 0.5 })
   const cowl = new THREE.Mesh(lat, wool)
   cowl.position.copy(head).add(new THREE.Vector3(0, 0.02, 0.01).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw))
   cowl.rotation.y = p.yaw
   cowl.castShadow = cowl.receiveShadow = true
   scene.add(cowl)
+  // the face cavity: an unlit black void just inside the brow (the hood's darkness), so no lit feature and no edge of
+  // the ninja's mask shows at any size
+  const fwd = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw)
+  const voidM = new THREE.Mesh(new THREE.SphereGeometry(0.12, 32, 16), new THREE.MeshBasicMaterial({ color: '#050608' }))
+  voidM.scale.set(1, 1.25, 0.9)
+  voidM.position.copy(head).add(new THREE.Vector3(0, 0.09, 0)).addScaledVector(fwd, 0.06)
+  scene.add(voidM)
+  // the dagger's steel: mirror-bright, so the rim from behind draws a hard edge along the blade
+  f.root.traverse((o) => {
+    const m = o as THREE.Mesh
+    const mt = m.isMesh ? m.material as THREE.MeshStandardMaterial : null
+    if (mt && mt.metalness > 0.5) { m.material = mt.clone(); Object.assign(m.material, { roughness: 0.12, envMapIntensity: 30, color: new THREE.Color('#e8eef6') }) }
+  })
   const target = frame(cam, head, p)
   const lr = rig(scene, cam, target, 1.4, p)
   lr.key.shadow.normalBias = 0.012 // the cowl's own shadow on the face: no acne stripes
+  // a second cool rim from high behind-left, so both shoulders and the hood's left edge are traced too
+  const camR = new THREE.Vector3(1, 0, 0).transformDirection(cam.matrixWorld), camF = cam.getWorldDirection(new THREE.Vector3())
+  const rimL = new THREE.DirectionalLight('#a9c8ff', lr.rim.intensity)
+  rimL.position.copy(target).addScaledVector(camF, 2.5).addScaledVector(camR, -1.6).add(new THREE.Vector3(0, 2.2, 0))
+  rimL.target.position.copy(target)
+  scene.add(rimL, rimL.target)
   lr.key.shadow.radius = 4
   // the hood shades the face from the fill too (deep cowl): the fill casts a soft shadow here
   lr.fill.castShadow = true
@@ -855,7 +874,7 @@ async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   lr.rim.shadow.mapSize.set(2048, 2048)
   lr.rim.shadow.normalBias = 0.012; lr.rim.shadow.radius = 6
   Object.assign(lr.rim.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.7, far: 8.4 })
-  return { scene, vignette: (p.vignette as number | undefined) ?? 0.9, env: p.env as number } // a light vignette: the backlit silhouette needs a light surround
+  return { scene, vignette: 0.9, env: p.env as number }
 }
 
 /** Capture the Flag: the Gunner with a winky smile (brief 3). The Gunner (Mixamo Arissa, hero detail of the game's
@@ -911,48 +930,13 @@ async function gunnerScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   const rest = f.at('RightArm').add(new THREE.Vector3(ox, oy, oz).applyQuaternion(yawQ))
   gun.position.copy(rest).addScaledVector(d, -gl)
   gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d)
-  gun.rotateZ(Math.PI / 2) // lock and trigger guard to the side, not into her shoulder
+  gun.rotateZ((p.gunRoll as number | undefined) ?? Math.PI / 2) // the roll about the barrel: which side faces the camera
   gun.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
     m.castShadow = m.receiveShadow = true
   })
-  // the bell in brass: the game model's dark grey iron (vertex colours) at the muzzle end becomes a polished brass
-  // flare on its own metal material, so it reads as a blunderbuss and not a black pipe
-  gun.updateMatrixWorld(true)
-  const parts: THREE.Mesh[] = []
-  gun.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh) })
-  for (const m of parts) {
-    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
-    const col = g.attributes.color as THREE.BufferAttribute | undefined, ps = g.attributes.position as THREE.BufferAttribute
-    if (!col) continue
-    g.computeBoundingBox()
-    const zTop = g.boundingBox!.max.z, zLen = zTop - g.boundingBox!.min.z
-    const brass = new Uint8Array(ps.count / 3)
-    for (let t = 0; t < ps.count; t += 3) {
-      let iron = true
-      for (let q = 0; q < 3; q++) {
-        const r = col.getX(t + q), gg = col.getY(t + q), b = col.getZ(t + q)
-        if (Math.max(r, gg, b) > 0.25 || Math.max(r, gg, b) - Math.min(r, gg, b) > 0.06 || ps.getZ(t + q) < zTop - 0.3 * zLen) iron = false
-      }
-      brass[t / 3] = iron ? 1 : 0
-    }
-    const pick = (want: number) => {
-      const out = new THREE.BufferGeometry()
-      for (const name of Object.keys(g.attributes)) {
-        const a = g.attributes[name] as THREE.BufferAttribute, arr: number[] = []
-        for (let t = 0; t < ps.count; t += 3) if (brass[t / 3] === want) for (let q = 0; q < 3; q++) for (let c = 0; c < a.itemSize; c++) arr.push(a.array[(t + q) * a.itemSize + c])
-        out.setAttribute(name, new THREE.Float32BufferAttribute(arr, a.itemSize, a.normalized))
-      }
-      return out
-    }
-    if (!brass.some((x) => x)) throw new Error('gunner: no dark iron at the muzzle end to make brass')
-    m.geometry = pick(0)
-    const bell = new THREE.Mesh(pick(1), new THREE.MeshStandardMaterial({ color: '#b4893c', metalness: 0.9, roughness: 0.32, envMapIntensity: 2.5, side: THREE.DoubleSide }))
-    bell.geometry.deleteAttribute('color')
-    bell.castShadow = bell.receiveShadow = true
-    m.add(bell)
-  }
+  brassBell(gun) // the bell in brass, the barrel in iron (parts.ts)
   scene.add(gun)
   const head = f.at('Head')
   const target = frame(cam, head, p)
