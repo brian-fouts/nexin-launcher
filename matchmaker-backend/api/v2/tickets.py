@@ -62,3 +62,13 @@ def redeem(ticket: str, *, game_id: str, now: float | None = None) -> dict:
         _used[payload["jti"]] = payload["exp"]
     return {k: payload[k] for k in ("identity_id", "name", "kind", "session_id", "role", "settings",
                                     "watchers_allowed")}
+
+
+def is_used(ticket: str) -> bool:
+    """Was this (our own, just-issued) ticket redeemed already? Lets the lobby re-mint a used `go` at once."""
+    try:
+        jti = jwt.decode(ticket, settings.SECRET_KEY, algorithms=[_ALG], options={"verify_exp": False})["jti"]
+    except (jwt.PyJWTError, KeyError):
+        return True
+    with _lock:
+        return jti in _used

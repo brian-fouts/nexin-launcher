@@ -7,10 +7,14 @@ POST lobbies/<id>/bot      {team, seat, on}   host, bots: seat layouts
 POST lobbies/<id>/bots     {count}            host, bots: count layouts
 POST lobbies/<id>/start    {}                 host
 
+Once launched, each rostered viewer's own poll carries their `go` URL (a player ticket minted lazily, re-minted when it
+expired unused; never anyone else's, T3); others get `watch` + `session_id` (step 2).
+
 Writes need the identity cookie, a JSON body and Origin = the launcher (else 403, T5). Unknown, closed and malformed
 ids all get the same 404 (L4). The game is called outside the registry lock with the start token (L1).
 """
 import time
+from urllib.parse import parse_qs, urlparse
 from functools import wraps
 
 from django.conf import settings
@@ -19,10 +23,10 @@ from rest_framework.exceptions import ParseError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from . import control, identity as ident
+from . import control, identity as ident, tickets
 from .registry import REGISTRY, RuleError
 from .throttles import LobbyIdentityThrottle, LobbyIPThrottle, LobbyWriteThrottle
-from .views import UUID_RE
+from .views import UUID_RE, _connect_url
 
 CLOSED = "This lobby closed."
 START_FAILED = "Couldn't start, try again."
@@ -54,7 +58,7 @@ def lobby_detail(request, lobby_id):
     if not UUID_RE.fullmatch(lid):
         return _closed()
     try:
-        data = REGISTRY.lobby_view(lid.lower(), ident.from_request(request), _now())
+        data = REGISTRY.lobby_view(lid.lower(), ident.from_request(request), _now(), mint=mint_player_url, used=go_used)
     except RuleError:
         return _closed()
     return _no_store(Response(data))
@@ -92,6 +96,18 @@ def _write(view):
     return wrapped
 
 
+def mint_player_url(server, session, who) -> str:
+    """A player URL for a rostered human (called under the registry lock: no I/O, just signing)."""
+    t = tickets.issue(identity=who, game_id=server.game_id, session_id=session.session_id, role="player",
+                      settings_=session.settings, watchers_allowed=session.watchers_allowed, now=_now())
+    return _connect_url(server, session, t)
+
+
+def go_used(url: str) -> bool:
+    ticket = parse_qs(urlparse(url).query).get("ticket", [""])[0]
+    return tickets.is_used(ticket)
+
+
 def _launch(lobby_id: str, token: str, now: float) -> str | None:
     """The start token holder calls the game, outside the registry lock (L1), then records the outcome. Only live,
     non-draining servers that registered a lobby take it (F2). Failures reopen the lobby with a generic message, which
@@ -113,13 +129,13 @@ def _launch(lobby_id: str, token: str, now: float) -> str | None:
     done = _now()
     REGISTRY.add_created_session(server=server, session_id=created["session_id"], settings=info["settings"],
                                  watchers_allowed=info["watchers_allowed"], creator=info["creator"]["identity_id"],
-                                 now=done, connect=created["connect"])
+                                 now=done, connect=created["connect"], lineup=info["lineup"])
     REGISTRY.finish_lobby_start(lobby_id, token, done, session_id=created["session_id"])
     return None
 
 
 def _payload(lid, who, now):
-    return REGISTRY.lobby_view(lid, who, now)
+    return REGISTRY.lobby_view(lid, who, now, mint=mint_player_url, used=go_used)
 
 
 @_write

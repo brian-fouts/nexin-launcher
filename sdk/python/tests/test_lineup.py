@@ -1,0 +1,180 @@
+"""SDK: launch with a lineup from the launcher lobby (docs/matchmaker-spec.md §13 step 2, launcher-lobby.md T2-T4,
+F3, D3). Fake matchmaker, fake clock."""
+import pytest
+
+from nexin_game import GameServer, MatchmakerClient, SeatError
+from nexin_game import server as srv
+from tests.test_sdk import Clock, FakeMatchmaker
+
+CHECKERS = {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start", "rematch": "swap_teams"}
+CASTLE = {"teams": ["West", "East"], "seats_setting": "seats", "bots": "fill_on_start"}
+ANN = {"team": 0, "seat": 0, "identity_id": "ann", "name": "Ann"}
+BOB = {"team": 1, "seat": 0, "identity_id": "bob", "name": "Bob"}
+BOT = {"team": 1, "seat": 0, "bot": True}
+
+
+def make(mm=None, lobby=CHECKERS, players=(1, 2), **kw):
+    mm = mm or FakeMatchmaker()
+    clock = Clock()
+    clock.t = 1000.0
+    gs = GameServer(MatchmakerClient("http://mm", "app", "secret", transport=mm), name="Game",
+                    frontend_url="https://game.loki-console.com", control_url="http://game:8001/internal/",
+                    players=players, watchers_max=2, clock=clock, lobby=lobby, **kw)
+    gs.tick()
+    return mm, gs, clock
+
+
+def control(gs, lineup, settings=None):
+    body = {"settings": settings or {}, "watchers_allowed": True, "creator": {"identity_id": "ann", "name": "Ann"}}
+    if lineup is not None:
+        body["lineup"] = lineup
+    return gs.handle_control({"Authorization": f"Bearer {gs.control_token}"}, body)
+
+
+def test_register_sends_lobby_and_roster_locked():
+    mm, gs, _ = make(roster_locked=True, layout_by_setting=None)
+    reg = next(b for p, b in mm.calls if p == "server/register")
+    assert reg["lobby"] == CHECKERS and reg["roster_locked"] is True and "layout_by_setting" not in reg
+
+
+def test_lineup_create_is_born_in_progress_and_roster_locked():
+    seen = {}
+    mm, gs, _ = make(on_create=lambda s: seen.setdefault("lineup", list(s.lineup)))
+    status, body = control(gs, [ANN, BOT])
+    assert status == 201
+    s = gs.get(body["session_id"])
+    assert s.state == "in_progress" and s.roster_locked and s.roster == ["ann"] and s.names == {"ann": "Ann"}
+    assert seen["lineup"] == [ANN, BOT]  # on_create gets the lineup
+    assert gs.snapshot()[0]["lineup"] == [ANN, BOT]  # heartbeats carry it (matchmaker restart, R2)
+
+
+@pytest.mark.parametrize("lineup, why", [
+    ([{**ANN, "team": 2}], "outside"),
+    ([{**ANN, "seat": 1}], "outside"),
+    ([ANN, {**BOB, "identity_id": "ann"}], "twice"),
+    ([ANN, BOB, {"team": 0, "seat": 0, "bot": True}], "more entries"),
+    ([ANN, {**BOB, "team": 0}], "one seat"),
+    ([{**ANN, "colour": "red"}], "unknown"),
+    ([{"team": 0, "seat": 0, "bot": True, "name": "Evil"}], "unknown"),
+    ([{"team": 0, "seat": 0, "bot": True}, BOT], "no players"),
+    ([{**ANN, "team": True}], "outside"),
+    ([], "non-empty"),
+    ("ann", "non-empty"),
+])
+def test_bad_lineup_is_400_and_creates_nothing(lineup, why):
+    _, gs, _ = make()
+    status, body = control(gs, lineup)
+    assert status == 400 and why in body["reason"]
+    assert gs.sessions == {}
+
+
+def test_too_many_bots_is_400():
+    _, gs, _ = make(lobby={"teams": ["P"], "seats": 3, "bots": "count", "bots_max": 1}, players=(1, 3))
+    lineup = [{**ANN}, {"team": 0, "seat": 1, "bot": True}, {"team": 0, "seat": 2, "bot": True}]
+    status, body = control(gs, lineup)
+    assert status == 400 and "too many bots" in body["reason"]
+
+
+def test_lineup_seats_follow_the_seats_setting():
+    _, gs, _ = make(lobby=CASTLE, players=(1, 10))
+    lineup = [ANN, {"team": 1, "seat": 1, "bot": True}]
+    assert control(gs, lineup, {"seats": 4})[0] == 201  # 2 + 2
+    assert control(gs, lineup, {"seats": 3})[0] == 400  # West 2, East 1: East has no seat 1
+
+
+def test_game_without_a_lobby_refuses_a_lineup():
+    _, gs, _ = make(lobby=None)
+    assert control(gs, [ANN]) == (400, {"reason": "This game takes no lineup."})
+
+
+def test_old_create_body_still_works():
+    _, gs, _ = make()
+    status, body = control(gs, None)
+    s = gs.get(body["session_id"])
+    assert status == 201 and s.state == "waiting" and not s.roster_locked and s.lineup == []
+
+
+def test_seats_come_from_the_lineup_not_the_ticket():
+    mm, gs, _ = make()
+    sid = control(gs, [ANN, BOB])[1]["session_id"]
+    mm.ticket("Mallory", sid, identity="bob")  # the ticket's name differs from the lineup's
+    seat = gs.join("Mallory")
+    assert (seat.name, seat.team, seat.slot) == ("Bob", 1, 0) and gs.get(sid).names["bob"] == "Bob"
+
+
+def test_valid_ticket_for_a_non_rostered_identity_is_refused():
+    mm, gs, _ = make()
+    sid = control(gs, [ANN, BOT])[1]["session_id"]
+    with pytest.raises(SeatError, match="lineup"):
+        gs.join(mm.ticket("cy", sid))
+    assert gs.get(sid).roster == ["ann"]
+
+
+def test_absent_seats_hook_for_team_games():
+    mm, gs, _ = make()
+    sid = control(gs, [ANN, BOB])[1]["session_id"]
+    assert [e["identity_id"] for e in gs.absent_seats(sid)] == ["ann", "bob"]
+    seat = gs.join(mm.ticket("ann", sid))
+    assert [e["identity_id"] for e in gs.absent_seats(sid)] == ["bob"]
+    gs.disconnect(seat)
+    assert [e["identity_id"] for e in gs.absent_seats(sid)] == ["ann", "bob"]
+
+
+def test_no_show_ends_the_session_abandoned_and_calls_the_stop_hook():
+    closed = []
+    mm, gs, clock = make(on_close=lambda s, reason: closed.append((s.session_id, reason)))
+    sid = control(gs, [ANN, BOT])[1]["session_id"]
+    other = control(gs, [ANN, BOT])[1]["session_id"]
+    gs.join(mm.ticket("ann", other))
+    clock.t += 59
+    gs.tick()
+    assert gs.get(sid).state == "in_progress" and closed == []
+    clock.t += 2
+    gs.tick()
+    assert gs.get(sid).state == "complete" and gs.get(sid).complete_reason == srv.ABANDONED
+    assert closed == [(sid, srv.ABANDONED)]  # the game stops its sim loop here
+    assert any(p == f"server/sessions/{sid}/complete" for p, _ in mm.calls)
+    assert gs.get(other).state == "in_progress"  # someone came: it plays on
+
+
+class RefusingMatchmaker(FakeMatchmaker):
+    refuse = True
+
+    def __call__(self, method, url, body, headers):
+        if url.endswith("server/register") and self.refuse:
+            self.calls.append(("server/register", body))
+            return 400, {"detail": "Register a lobby."}
+        return super().__call__(method, url, body, headers)
+
+
+def test_refused_registration_backs_off():
+    mm = RefusingMatchmaker()
+    _, gs, clock = make(mm)  # first tick: refused
+    registers = lambda: sum(1 for p, _ in mm.calls if p == "server/register")  # noqa: E731
+    assert registers() == 1 and gs.server_id is None
+    for _ in range(4):  # the loop ticks every 5 s: no retry within the 5 s back-off ...
+        clock.t += 1
+        gs.tick()
+    assert registers() == 1
+    clock.t += 1
+    gs.tick()
+    assert registers() == 2  # ... then 10 s, 20 s ...
+    clock.t += 9
+    gs.tick()
+    assert registers() == 2
+    clock.t += 1
+    mm.refuse = False
+    gs.tick()
+    assert registers() == 3 and gs.server_id
+    assert gs._register_failures == 0
+
+
+def test_refused_reregistration_after_a_404_backs_off_too():
+    mm = RefusingMatchmaker()
+    mm.refuse = False
+    _, gs, clock = make(mm)
+    mm.servers.clear()  # the matchmaker restarted ...
+    mm.refuse = True  # ... and refuses this release
+    gs.tick()
+    gs.tick()
+    assert sum(1 for p, _ in mm.calls if p == "server/register") == 2 and gs.server_id is None

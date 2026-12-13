@@ -690,6 +690,18 @@ rematch, Done means).
    restart keeps the lineup roster locked, R2; rematch paths: direct with all accepted, lobby otherwise, Checkers
    colours swapped, seat grid seats kept, non-roster-locked starts at once), `sdk/python/tests` (lineup create, each bad-lineup
    400, valid ticket for a non-rostered identity refused, no-show timeout, register back-off, old create body works).
+   *Built 2026-12-13:* lobby GET adds `go` (the viewer's own player URL, minted on their poll, reused while unexpired
+   and unused, re-minted when expired **or used**, so a rostered player who left gets straight back in; none while
+   connected), `watch` and `session_id` (launched). Sessions launched with a lineup are born `in_progress`, roster
+   locked to its humans; the matchmaker refuses player tickets to anyone else and heartbeats carry `lineup` (R2).
+   Layout key `rematch: keep|swap_teams` (Checkers declares `swap_teams`). Rematch of a lobby game: one human or all
+   accepted -> launches at once with the old lineup; otherwise the propose answer adds `lobby_id`/`lobby_url` (old
+   seats and bots pre-filled, previous players' seats kept 60 s, the last acceptance launches it). Non-roster-locked:
+   the new session starts at propose, others join as they accept. SDK: `GameServer(lobby=, layout_by_setting=,
+   roster_locked=)`, `Session.lineup`, `Seat.team/slot`, `absent_seats(session_id)` (no-show bot hook for step 4),
+   `on_close(session, "game abandoned")` also fires for the 60 s lineup no-show (stop the sim loop there), a refused
+   registration (400) retries after 5, 10, 20 ... 300 s. Also fixed (Checkers live finding): a player's own seat hold
+   from a used ticket no longer turns Join into Watch-only for 60 s.
 3. **game-dev · matchmaker-frontend: lobby page.** `src/v2/LobbyPage.tsx` at `/join/:id` (replaces `InvitePage`
    for lobbies; ended/unknown text kept), seat columns per team, Sit here, host bot controls, Start (grace, "Start with
    1 bot?", "Fill with bots", Chonk's disabled "Teams must be even: add a bot to X", team hint), Invite (share.ts), poll 1.5 s visible / 5 s hidden, redirect on `go`, closed lobby ->

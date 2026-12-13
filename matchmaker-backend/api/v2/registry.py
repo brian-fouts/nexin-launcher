@@ -21,6 +21,7 @@ HEARTBEAT_SECONDS = 5
 SERVER_TTL_SECONDS = 3 * HEARTBEAT_SECONDS  # missed 3 heartbeats -> gone
 GRACE_SECONDS = 15 * 60  # creatable session with no connected players for this long -> complete
 PENDING_TICKET_SECONDS = 60  # issued, unused player tickets hold a seat this long
+PLAYER_TICKET_SECONDS = 60  # = tickets.TICKET_SECONDS: a lobby `go` URL is re-minted after this
 REMATCH_OFFER_SECONDS = 60
 REMATCH_RESERVE_SECONDS = 60  # >2-player rematch: seats reserved for previous players this long
 CLOSED_MEMORY_SECONDS = 60 * 60  # remember closed session ids so stale snapshots can't revive them
@@ -111,6 +112,7 @@ class Session:
     pending: dict = field(default_factory=dict)  # identity_id -> expiry of an unused player ticket
     connect: dict = field(default_factory=dict)  # {"path", "params"} from the game's create answer
     names: dict = field(default_factory=dict)  # identity_id -> display name (from their player ticket), for the roster
+    lineup: list = field(default_factory=list)  # launched from a lobby: the roster is exactly its humans (§13)
 
 
 @dataclass
@@ -124,6 +126,7 @@ class Closed:
     watchers_allowed: bool
     at: float
     created_by: str | None = None  # the session's creator (host), copied at close: the rematch's old host
+    lineup: list = field(default_factory=list)  # the lineup it launched with: the rematch keeps (or swaps) its seats
 
 
 @dataclass
@@ -140,6 +143,8 @@ class RematchOffer:
     accepted: list = field(default_factory=list)
     new_session_id: str | None = None
     old_host: str | None = None  # from the Closed record only (never a request field)
+    old_lineup: list = field(default_factory=list)  # from the Closed record only
+    lobby_id: str | None = None  # the rematch's launcher lobby (lobby games whose players haven't all accepted)
 
 
 @dataclass
@@ -174,9 +179,17 @@ class Lobby:
     launched_at: float = 0.0
     session_id: str | None = None
     message: str | None = None  # last start failure, shown in the lobby
+    names: dict = field(default_factory=dict)  # identity_id -> name for seats held by people not present (rematch)
+    reserved_until: float = 0.0  # rematch: seats of previous players who aren't here yet are kept until then
+    launched_lineup: list = field(default_factory=list)  # the lineup sent to the game (go tickets go to its humans)
+    go: dict = field(default_factory=dict)  # identity_id -> (player URL, expiry): minted on that viewer's own poll
 
     def seated(self) -> list:
         return [c for team in self.grid for c in team if c is not None and c != BOT]
+
+    def name_of(self, pid: str) -> str:
+        m = self.members.get(pid)
+        return m.name if m else self.names.get(pid, "Player")
 
     def seat_of(self, identity_id: str) -> tuple | None:
         for t, team in enumerate(self.grid):
@@ -231,6 +244,25 @@ class Lobby:
 
 def _ids(values) -> list:
     return [str(v) for v in (values or []) if v]
+
+
+def _clean_lineup(raw) -> list:
+    """A lineup as a game reports it in its heartbeat (after a matchmaker restart, R2): only the known keys."""
+    out = []
+    for e in (raw if isinstance(raw, list) else [])[:layouts.MAX_SEATS]:
+        if not isinstance(e, dict) or any(isinstance(e.get(k), bool) or not isinstance(e.get(k), int)
+                                          for k in ("team", "seat")):
+            continue
+        if e.get("bot") is True:
+            out.append({"team": e["team"], "seat": e["seat"], "bot": True})
+        elif e.get("identity_id"):
+            out.append({"team": e["team"], "seat": e["seat"], "identity_id": str(e["identity_id"])[:100],
+                        "name": (str(e.get("name") or "Player").strip() or "Player")[:40]})
+    return out
+
+
+def lineup_humans(lineup) -> list:
+    return [e["identity_id"] for e in lineup or [] if not e.get("bot") and e.get("identity_id")]
 
 
 class Registry:
@@ -355,6 +387,9 @@ class Registry:
                     session.watchers_allowed = bool(snap["watchers_allowed"])
                 session.roster = _ids(snap.get("roster"))
                 session.roster_locked = bool(snap.get("roster_locked"))
+                if snap.get("lineup"):  # rebuilt after a restart: the lineup keeps the roster locked (R2)
+                    session.lineup = _clean_lineup(snap["lineup"])
+                    session.roster_locked = True
                 session.connected_players = _ids(snap.get("connected_players"))
                 session.active_players = _ids(snap.get("active_players"))
                 session.watchers = max(0, int(snap.get("watchers") or 0))
@@ -386,7 +421,7 @@ class Registry:
         self.closed[session.session_id] = Closed(
             session_id=session.session_id, game_id=session.game_id, reason=reason, roster=list(session.roster),
             watchers=session.watchers, settings=dict(session.settings), watchers_allowed=session.watchers_allowed,
-            at=now, created_by=session.created_by,
+            at=now, created_by=session.created_by, lineup=list(session.lineup),
         )
 
     def complete(self, *, session_id, game_id, reason, now, roster=None, watchers=None) -> None:
@@ -407,7 +442,9 @@ class Registry:
     # ---------------------------------------------------------------- sessions
     def add_created_session(self, *, server: GameServer, session_id: str, settings: dict, watchers_allowed: bool,
                             creator: str, now: float, connect=None, reserved_for=None,
-                            reserve_seconds: float = 0.0) -> Session:
+                            reserve_seconds: float = 0.0, lineup: list | None = None) -> Session:
+        """A session the game just created. With a `lineup` (launched from a lobby) it is born in progress with the
+        roster locked to the lineup's humans, like the game holds it (spec §13)."""
         with self._lock:
             session = Session(
                 session_id=str(session_id), game_id=server.game_id, server_id=server.server_id,
@@ -415,6 +452,11 @@ class Registry:
                 reserved_for=list(reserved_for or []), reserved_until=now + reserve_seconds if reserved_for else 0.0,
                 connect=dict(connect or {}),
             )
+            if lineup:
+                session.lineup = _clean_lineup(lineup)
+                session.roster = lineup_humans(session.lineup)
+                session.roster_locked, session.state = True, "in_progress"
+                session.names.update({e["identity_id"]: e["name"] for e in session.lineup if not e.get("bot")})
             self.sessions[session.session_id] = session
             return session
 
@@ -484,7 +526,12 @@ class Registry:
         resume = is_rostered and identity_id not in session.connected_players
         free = len(taken) < self.seat_cap(session, server)
         reserved = bool(session.reserved_for) and now < session.reserved_until
-        can_join = (free and bool(identity_id) and not is_rostered and identity_id not in taken
+        # their own ticket's seat hold (they left before a heartbeat saw them) must not lock them out of their own
+        # seat (Checkers 2026-12-13: a host who left could only Watch for 60 s)
+        own_hold = bool(identity_id) and session.pending.get(identity_id, 0) > now
+        free = free or own_hold
+        can_join = (free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
+                    and not session.lineup
                     and (not reserved or identity_id in session.reserved_for))
         watch = server.watchers_max > 0 and session.watchers_allowed and session.watchers < server.watchers_max
         return {"resume": resume, "join": can_join, "watch": watch, "full": not free and not resume}
@@ -498,6 +545,8 @@ class Registry:
             taken = self.seats_taken(session, server, now)
             if identity_id in taken:
                 return
+            if session.lineup:  # the lobby filled every seat: nobody else plays (T3)
+                raise RuleError("This game's seats are all taken.")
             if session.reserved_for and now < session.reserved_until and identity_id not in session.reserved_for:
                 raise RuleError("Seats are reserved for the previous players for a moment.")
             if len(taken) >= self.seat_cap(session, server):
@@ -523,7 +572,7 @@ class Registry:
                 offer_id=secrets.token_urlsafe(16), old_session_id=old.session_id, game_id=old.game_id,
                 proposer=proposer, eligible=list(old.roster), settings=dict(settings),
                 watchers_allowed=watchers_allowed, watchers=old.watchers, expires_at=now + REMATCH_OFFER_SECONDS,
-                accepted=[proposer], old_host=old.created_by,
+                accepted=[proposer], old_host=old.created_by, old_lineup=list(old.lineup),
             )
             self.offers[offer.offer_id] = offer
             return offer
@@ -601,6 +650,11 @@ class Registry:
             if now - m.last_seen > LOBBY_PRESENCE_SECONDS:
                 self._lobby_leave(lobby, pid)
                 left_at.append(m.last_seen + LOBBY_PRESENCE_SECONDS)
+        if now >= lobby.reserved_until:  # rematch: previous players who never came lose their kept seat
+            for team in lobby.grid:
+                for i, c in enumerate(team):
+                    if c is not None and c != BOT and c not in lobby.members:
+                        team[i] = None
         if lobby.host not in lobby.members:
             seated = set(lobby.seated())
             nxt = sorted(lobby.members, key=lambda p: (p not in seated, lobby.members[p].joined_at))
@@ -650,11 +704,34 @@ class Registry:
         if lobby.host is None:
             self._set_lobby_host(lobby, pid, now)
 
-    def lobby_view(self, lobby_id: str, who: dict | None, now: float) -> dict:
+    def lobby_view(self, lobby_id: str, who: dict | None, now: float, mint=None, used=None) -> dict:
+        """One viewer's poll. Once launched, a rostered viewer gets their own `go` URL, minted here on their own poll
+        by `mint(server, session, identity)` (no I/O, T3); everyone else gets `watch` if watching is allowed."""
         with self._lock:
             lobby = self._lobby(lobby_id, now)
             self._touch(lobby, who, now)
-            return self._lobby_payload(lobby, who["identity_id"] if who else None, now)
+            data = self._lobby_payload(lobby, who["identity_id"] if who else None, now)
+            data["go"] = self._lobby_go(lobby, who, now, mint, used) if who and mint else None
+            return data
+
+    def _lobby_go(self, lobby: Lobby, who: dict, now: float, mint, used=None) -> str | None:
+        """The viewer's player URL: reused while unexpired and unused, re-minted when it expired or was used (a
+        rostered player who left gets straight back into their own seat); none while they are connected or once the
+        session is gone. `used(url)` says whether a URL's ticket was redeemed."""
+        pid = who["identity_id"]
+        if lobby.state != "launched" or pid not in lineup_humans(lobby.launched_lineup):
+            return None
+        session = self.sessions.get(lobby.session_id or "")
+        server = self.servers.get(session.server_id) if session else None
+        if session is None or server is None or pid in session.connected_players:
+            return None
+        url, exp = lobby.go.get(pid, (None, 0.0))
+        if url is None or exp <= now + 1 or (used is not None and used(url)):
+            name = lobby.name_of(pid)
+            url = mint(server, session, {"identity_id": pid, "name": name, "kind": who.get("kind") or "alias"})
+            exp = now + PLAYER_TICKET_SECONDS
+            lobby.go[pid] = (url, exp)
+        return url
 
     def _writable(self, lobby_id: str, who: dict, now: float) -> Lobby:
         lobby = self._lobby(lobby_id, now)
@@ -786,11 +863,12 @@ class Registry:
             lobby = self.lobbies.get(lobby_id)
             if lobby is None or lobby.state != "starting" or lobby.start_token != token:
                 return None
+            lobby.launched_lineup = self.lineup(lobby)
             host = lobby.host if lobby.host in lobby.members else (lobby.seated() or [lobby.creator])[0]
             m = lobby.members.get(host)
             return {"game_id": lobby.game_id, "settings": dict(lobby.settings),
-                    "watchers_allowed": lobby.watchers_allowed, "lineup": self.lineup(lobby),
-                    "creator": {"identity_id": host, "name": m.name if m else "Player"}}
+                    "watchers_allowed": lobby.watchers_allowed, "lineup": lobby.launched_lineup,
+                    "creator": {"identity_id": host, "name": m.name if m else lobby.name_of(host)}}
 
     def lineup(self, lobby: Lobby) -> list:
         """[{team, seat, identity_id, name} | {team, seat, bot: true}] for the control call (T1): seated humans, plus
@@ -803,8 +881,7 @@ class Registry:
                 if c == BOT:
                     out.append({"team": t, "seat": i, "bot": True})
                 elif c is not None:
-                    m = lobby.members.get(c)
-                    out.append({"team": t, "seat": i, "identity_id": c, "name": m.name if m else "Player"})
+                    out.append({"team": t, "seat": i, "identity_id": c, "name": lobby.name_of(c)})
                 elif mode == "fill_on_start" or bots_left > 0:
                     bots_left -= 1
                     out.append({"team": t, "seat": i, "bot": True})
@@ -826,6 +903,57 @@ class Registry:
                     m.last_seen = max(m.last_seen, now - LOBBY_PRESENCE_SECONDS / 2)
             return True
 
+    # ----------------------------------------------------------- rematch lobbies
+    def rematch_lobby(self, *, server: GameServer, layout: dict, offer: RematchOffer, names: dict,
+                      now: float, store: bool) -> Lobby:
+        """The rematch's lobby, old seats and bots pre-filled (Checkers swaps sides: layout `rematch: swap_teams`),
+        seats of previous players kept REMATCH_RESERVE_SECONDS. `store=False`: a throwaway lobby for a direct launch
+        (everyone accepted), whose lineup() is the new lineup. Caps: only the total (a rematch isn't a new create)."""
+        with self._lock:
+            if store and sum(1 for lb in self.lobbies.values() if lb.state != "launched") >= LOBBIES_MAX:
+                raise RuleError("Too many games are waiting for players right now. Try again in a few minutes.", 429)
+            cid = offer.proposer
+            lobby = Lobby(
+                lobby_id=str(uuid.uuid4()), game_id=server.game_id, game_name=server.name,
+                settings=dict(offer.settings), watchers_allowed=offer.watchers_allowed, layout=layout, creator=cid,
+                created_at=now, grid=[[None] * n for n in layout["per_team"]], host=cid, host_since=now,
+                reserved_until=now + REMATCH_RESERVE_SECONDS,
+            )
+            old = offer.old_lineup or [{"team": 0, "seat": i, "identity_id": p} for i, p in enumerate(offer.eligible)]
+            placed = layouts.rematch_seats(old, layout)
+            for e in placed:
+                if e.get("bot"):
+                    if layout["bots"] == "seat":
+                        lobby.grid[e["team"]][e["seat"]] = BOT
+                    elif layout["bots"] == "count":
+                        lobby.bots_count += 1
+                elif e["identity_id"] in offer.eligible:
+                    lobby.grid[e["team"]][e["seat"]] = e["identity_id"]
+                    lobby.names[e["identity_id"]] = _name({"name": names.get(e["identity_id"]) or e.get("name")})
+            if layout["bots"] == "count":
+                lobby.bots_count = min(lobby.bots_count, lobby.bots_limit())
+            lobby.members[cid] = Member(name=lobby.names.get(cid) or _name({"name": names.get(cid)}), last_seen=now,
+                                        joined_at=now)
+            if store:
+                self.lobbies[lobby.lobby_id] = lobby
+            return lobby
+
+    def rematch_lobby_start(self, lobby_id: str, now: float) -> str | None:
+        """Everyone accepted: the roster is already full, so the rematch lobby starts without waiting for the host
+        (no grace, no host check). None if it isn't open or its start rule fails (the host starts it then)."""
+        with self._lock:
+            lobby = self.lobbies.get(lobby_id)
+            if lobby is None or not self._lobby_tick(lobby, now) or lobby.state != "open" or lobby.refusal():
+                return None
+            if lobby.layout["fill_button"] and lobby.uneven():
+                self._fill_bots(lobby)
+            return self._begin_start(lobby)
+
+    def lobby_go(self, lobby_id: str, who: dict, now: float, mint, used=None) -> str | None:
+        with self._lock:
+            lobby = self.lobbies.get(lobby_id)
+            return self._lobby_go(lobby, who, now, mint, used) if lobby else None
+
     @staticmethod
     def _cell(lobby: Lobby, team, seat) -> tuple:
         if any(isinstance(v, bool) or not isinstance(v, int) for v in (team, seat)):
@@ -838,7 +966,7 @@ class Registry:
         """What one viewer sees (T4): per seat only {team, seat, name, host, bot, you}; never identity ids, server,
         URLs, tickets or the start token."""
         lay = lobby.layout
-        name = lambda pid: lobby.members[pid].name if pid in lobby.members else "Player"  # noqa: E731
+        name = lobby.name_of
         seats = [[{"team": t, "seat": i, "name": None if c is None else ("Bot" if c == BOT else name(c)),
                    "host": c is not None and c == lobby.host, "bot": c == BOT, "you": me is not None and c == me}
                   for i, c in enumerate(team)] for t, team in enumerate(lobby.grid)]
@@ -857,6 +985,11 @@ class Registry:
             "start_in": round(max(0.0, LOBBY_START_GRACE_SECONDS - (now - lobby.host_since)), 1),
             "refusal": lobby.refusal(), "fill": lay["fill_button"] and lobby.uneven(), "full": lobby.full(),
             "message": lobby.message,
+            # launched: the session (for Watch); `go` is added per viewer by lobby_view
+            "session_id": lobby.session_id if lobby.state == "launched" else None,
+            "watch": (lobby.state == "launched" and lobby.watchers_allowed
+                      and (me is None or me not in lineup_humans(lobby.launched_lineup))),
+            "go": None,
         }
 
     def lobby_row(self, lobby: Lobby) -> dict:

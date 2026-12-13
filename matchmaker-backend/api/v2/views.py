@@ -141,12 +141,15 @@ def _connect_url(server, session, ticket):
     return f"{base}?{urlencode(params)}"
 
 
-def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=None, reserve_seconds=0.0):
-    created = control.create_session(server, settings=settings_, watchers_allowed=watchers_allowed, creator=creator)
+def _create(server, *, creator, settings_, watchers_allowed, now, reserved_for=None, reserve_seconds=0.0,
+            lineup=None):
+    extra = {"lineup": lineup} if lineup is not None else {}
+    created = control.create_session(server, settings=settings_, watchers_allowed=watchers_allowed, creator=creator,
+                                     **extra)
     return REGISTRY.add_created_session(
         server=server, session_id=created["session_id"], settings=settings_, watchers_allowed=watchers_allowed,
         creator=creator["identity_id"], now=now, connect=created["connect"], reserved_for=reserved_for,
-        reserve_seconds=reserve_seconds,
+        reserve_seconds=reserve_seconds, lineup=lineup,
     )
 
 
@@ -186,7 +189,7 @@ def _watcher_urls(server, session, count, now, identities=None):
     return urls
 
 
-def _rematch_create(offer, server, names, now):
+def _rematch_create(offer, server, names, now, lineup=None):
     """Create the rematch session and hand out tickets: accepted players + the old session's watchers.
 
     The creator (the game's host) is the old session's host if they already accepted, else the proposer (who always
@@ -195,9 +198,9 @@ def _rematch_create(offer, server, names, now):
     (late acceptance, rematch_accept). Bling My Grunt 2026-12-11 step 1, B1/B4."""
     lead = offer.old_host if offer.old_host and offer.old_host in offer.accepted else offer.proposer
     creator = {"identity_id": lead, "name": names.get(lead, "Player")}
-    reserve = REMATCH_RESERVE_SECONDS if server.players_max > 2 else 0.0
+    reserve = REMATCH_RESERVE_SECONDS if server.players_max > 2 and lineup is None else 0.0
     session = _create(server, creator=creator, settings_=offer.settings, watchers_allowed=offer.watchers_allowed,
-                      now=now, reserved_for=offer.eligible if reserve else None, reserve_seconds=reserve)
+                      now=now, reserved_for=offer.eligible if reserve else None, reserve_seconds=reserve, lineup=lineup)
     offer.new_session_id = session.session_id
     urls = {i: _player_url(server, session, {"identity_id": i, "name": names.get(i, "Player"), "kind": "player"}, now)
             for i in offer.accepted}
@@ -205,6 +208,27 @@ def _rematch_create(offer, server, names, now):
     if not offer.watchers_allowed:
         named = []
     return session, urls, _watcher_urls(server, session, offer.watchers if offer.watchers_allowed else 0, now, named)
+
+
+def _lobby_url(lobby_id: str) -> str:
+    return f"{settings.NEXIN_WRITE_ORIGINS[0].rstrip('/')}/join/{lobby_id}"
+
+
+def _rematch_layout(servers, server, chosen):
+    """How a rematch starts (spec §13 Rematch): ("lobby", layout) for roster-locked lobby games, ("now", None) for
+    non-roster-locked lobby games (the new session starts at once, the others follow as they accept), (None, None)
+    for servers without a lobby (today's offer flow)."""
+    if server.lobby_capable and not server.draining and not server.roster_locked:
+        return "now", None
+    layout = _lobby_layout(servers, server, chosen)
+    return ("lobby", layout) if layout is not None else (None, None)
+
+
+def _rematch_launch(offer, server, layout, names, now):
+    """Everyone accepted (or only one human played): launch with the old lineup, Checkers sides swapped."""
+    lineup = REGISTRY.lineup(REGISTRY.rematch_lobby(server=server, layout=layout, offer=offer, names=names, now=now,
+                                                    store=False))
+    return _rematch_create(offer, server, names, now, lineup=lineup)
 
 
 @api_view(["POST"])
@@ -226,13 +250,23 @@ def rematch(request, session_id):
                                          settings=schema_settings,
                                          watchers_allowed=bool(d.get("watchers_allowed", True)), now=now)
         offer.watcher_identities = _watcher_identities(d.get("watchers"), server.watchers_max)
+        how, layout = _rematch_layout(servers, server, schema_settings)
         # nobody else to accept: Play again, immediately. Single-player games, and a multiplayer game one human played
         # (Castle Squabble vs bots; owner 2026-12-10: "the rematch button doesn't seem to work" - it waited for a
-        # second human forever)
-        if server.players_max == 1 or len(offer.eligible) <= 1:
-            session, urls, watcher_urls = _rematch_create(offer, server, names, now)
+        # second human forever). Non-roster-locked games start at once too; the others drop in as they accept.
+        if server.players_max == 1 or len(offer.eligible) <= 1 or how == "now":
+            if how == "lobby":
+                session, urls, watcher_urls = _rematch_launch(offer, server, layout, names, now)
+            else:
+                session, urls, watcher_urls = _rematch_create(offer, server, names, now)
             return Response({"session_id": session.session_id, "tickets": urls, "watcher_urls": watcher_urls},
                             status=status.HTTP_201_CREATED)
+        if how == "lobby":  # others still to accept: the rematch fills in its launcher lobby, old seats kept
+            lobby = REGISTRY.rematch_lobby(server=server, layout=layout, offer=offer, names=names, now=now, store=True)
+            offer.lobby_id = lobby.lobby_id
+            offer.names = names
+            return Response({"offer_id": offer.offer_id, "expires_at": offer.expires_at, "lobby_id": lobby.lobby_id,
+                             "lobby_url": _lobby_url(lobby.lobby_id)}, status=status.HTTP_201_CREATED)
     except SettingsError as e:
         return _err(e, 400)
     except RuleError as e:
@@ -256,6 +290,8 @@ def rematch_accept(request, offer_id):
         names = getattr(offer, "names", {})
         names[wid] = str(who.get("name") or "Player")
         offer.names = names
+        if offer.lobby_id:
+            return _rematch_accept_lobby(offer, who, wid, names, now)
         servers = REGISTRY.serving_servers(game_id, now)  # a rematch goes to the newest release
         if not servers:
             raise RuleError("Register first.", 404)
@@ -275,6 +311,31 @@ def rematch_accept(request, offer_id):
         return _err(e, e.status)
     except control.ControlError as e:
         return _err(e, e.status)
+
+
+def _rematch_accept_lobby(offer, who, wid, names, now):
+    """A rematch that fills in a launcher lobby. When the last previous player accepts, the roster is already full and
+    it launches at once (the accepter gets their ticket here; the others' polls carry theirs). Otherwise the accepter
+    goes to the lobby, their old seat kept for them."""
+    from . import lobby as lobby_api  # lobby imports views
+    lid = offer.lobby_id
+    if set(offer.eligible) <= set(offer.accepted):
+        token = REGISTRY.rematch_lobby_start(lid, now)
+        if token and lobby_api._launch(lid, token, now) is None:
+            url = REGISTRY.lobby_go(lid, {"identity_id": wid, "name": names[wid], "kind": "player"}, _now(),
+                                    lobby_api.mint_player_url, lobby_api.go_used)
+            launched = REGISTRY.lobbies.get(lid)
+            session = REGISTRY.sessions.get(launched.session_id or "") if launched else None
+            if session is not None:
+                offer.new_session_id = session.session_id
+                named = getattr(offer, "watcher_identities", None) if offer.watchers_allowed else []
+                watcher_urls = _watcher_urls(REGISTRY.server(session.server_id), session,
+                                             offer.watchers if offer.watchers_allowed else 0, now, named)
+                return Response({"session_id": session.session_id, "tickets": {wid: url} if url else {},
+                                 "watcher_urls": watcher_urls}, status=status.HTTP_201_CREATED)
+    if lid not in REGISTRY.lobbies:
+        raise RuleError("The rematch lobby closed.", 410)
+    return Response({"waiting": True, "expires_at": offer.expires_at, "lobby_id": lid, "lobby_url": _lobby_url(lid)})
 
 
 # ----------------------------------------------------------------------------------------------------- launcher

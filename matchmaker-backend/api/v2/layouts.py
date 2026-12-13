@@ -11,7 +11,8 @@ MAX_TEAMS = 4
 MAX_SEATS = 16
 TEAM_NAME_MAX = 16
 LAYOUT_KEYS = {"teams", "seats", "seats_setting", "bots", "bots_max", "even_teams", "fill_button", "min_humans",
-               "auto_start_when_full"}
+               "auto_start_when_full", "rematch"}
+REMATCH_MODES = ("keep", "swap_teams")  # rematch seats: as they were (seat grids), or sides swapped (Checkers)
 
 
 class LayoutError(ValueError):
@@ -85,6 +86,11 @@ def validate_layout(raw, *, schema: list, players_max: int) -> dict:
         raise LayoutError("lobby.even_teams and fill_button need at least 2 teams.")
     if bots == "count" and len(teams) != 1:
         raise LayoutError("lobby.bots: count needs a single team (one list).")
+    out["rematch"] = raw.get("rematch", "keep")
+    if out["rematch"] not in REMATCH_MODES:
+        raise LayoutError(f"lobby.rematch must be one of {list(REMATCH_MODES)}.")
+    if out["rematch"] == "swap_teams" and len(teams) != 2:
+        raise LayoutError("lobby.rematch: swap_teams needs exactly 2 teams.")
     return out
 
 
@@ -128,3 +134,22 @@ def resolve(lobby: dict | None, by_setting: dict | None, settings: dict, players
     layout["per_team"] = split(total, len(layout["teams"]))
     layout["seats"] = total
     return layout
+
+
+def rematch_seats(old_lineup: list, layout: dict) -> list:
+    """The old lineup's entries placed for the rematch: same seats (seat grids keep every seat), or the two sides
+    swapped for `rematch: swap_teams` (Checkers colours). Entries that no longer fit the layout (settings changed)
+    are dropped, as is a second entry for one seat."""
+    swap = layout.get("rematch") == "swap_teams"
+    out, taken = [], set()
+    for e in old_lineup or []:
+        t, s = e.get("team"), e.get("seat")
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (t, s)):
+            continue
+        if swap:
+            t = 1 - t
+        if not (0 <= t < len(layout["per_team"]) and 0 <= s < layout["per_team"][t]) or (t, s) in taken:
+            continue
+        taken.add((t, s))
+        out.append({**e, "team": t, "seat": s})
+    return out

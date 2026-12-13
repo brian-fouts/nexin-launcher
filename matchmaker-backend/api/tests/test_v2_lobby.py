@@ -14,7 +14,8 @@ ORIGIN = "https://matchmaker.loki-console.com"
 HOP = "10.42.1.1"
 SEAT_KEYS = {"team", "seat", "name", "host", "bot", "you"}
 TOP_KEYS = {"lobby_id", "game_id", "game_name", "state", "settings", "watchers_allowed", "layout", "seats", "standing",
-            "bots", "bots_limit", "host", "you", "start_in", "refusal", "fill", "full", "message"}
+            "bots", "bots_limit", "host", "you", "start_in", "refusal", "fill", "full", "message", "session_id", "watch",
+            "go"}
 
 # Layouts as the games will declare them (spec §13 survey table)
 CHECKERS = {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start"}
