@@ -77,11 +77,29 @@ class TicketThrottle(_PerIP):
     scope = "v2_session_ticket"  # POST sessions/<id>/tickets
 
 
-class FeedbackIPThrottle(_PerIP):
+class _CountOnSuccess:
+    """Checks the limit but records nothing: the view calls `count_success` after a 201, so rejected requests (400,
+    403, 413, 415, 429, ...) never use up quota (owner 2026-12-13: feedback must not be tightly limited)."""
+
+    def throttle_success(self):
+        return True
+
+
+def count_success(request, throttle_classes) -> None:
+    for cls in throttle_classes:
+        t = cls()
+        if t.rate is None or t.get_cache_key(request, None) is None:
+            continue
+        t.allow_request(request, None)  # loads the current history (and drops expired entries)
+        t.history.insert(0, t.now)
+        t.cache.set(t.key, t.history, t.duration)
+
+
+class FeedbackIPThrottle(_CountOnSuccess, _PerIP):
     scope = "v2_feedback_ip"  # POST feedback: a new alias from the same IP doesn't reset this one
 
 
-class FeedbackIdentityThrottle(_PerIdentity):
+class FeedbackIdentityThrottle(_CountOnSuccess, _PerIdentity):
     scope = "v2_feedback_identity"  # POST feedback
 
 

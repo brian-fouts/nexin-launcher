@@ -198,55 +198,89 @@ def test_control_and_bidi_characters_are_stripped_from_the_stored_name():
 
 
 # -------------------------------------------------------------------------------------------------- throttles
-@pytest.mark.django_db
-def test_sixth_post_in_ten_minutes_is_429_with_retry_after():
-    c = browser()
-    for _ in range(5):
-        assert send(c).status_code == 201
-    r = send(c)
-    assert r.status_code == 429
-    assert 0 < int(r["Retry-After"]) <= 600
-    assert Feedback.objects.count() == 5
+# Owner 2026-12-13: feedback must not be tightly limited. 30/hour per identity, 120/hour per IP (a household behind one
+# NAT fits), and only successful submissions count.
+def rates(monkeypatch, ip=None, identity=None):
+    from rest_framework.throttling import SimpleRateThrottle
+    if ip:
+        monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "v2_feedback_ip", ip)
+    if identity:
+        monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "v2_feedback_identity", identity)
 
 
-def test_rate_is_five_per_ten_minutes():
-    t = fb.FeedbackIPThrottle()
-    assert (t.num_requests, t.duration) == (5, 600)
+def test_rates_are_loose():
+    assert (fb.FeedbackIPThrottle().num_requests, fb.FeedbackIPThrottle().duration) == (120, 3600)
+    assert (fb.FeedbackIdentityThrottle().num_requests, fb.FeedbackIdentityThrottle().duration) == (30, 3600)
     assert fb.FeedbackIdentityThrottle().parse_rate("5/10m") == (5, 600)
     assert fb.UpdatesThrottle().parse_rate("120/min") == (120, 60)
 
 
 @pytest.mark.django_db
-def test_changing_the_leading_xff_entry_does_not_reset():
+def test_ten_posts_in_a_row_succeed():
     c = browser()
-    for i in range(5):
-        assert send(c, HTTP_X_FORWARDED_FOR=xff("203.0.113.5", spoof=f"198.51.100.{i}")).status_code == 201
-    assert send(c, HTTP_X_FORWARDED_FOR=xff("203.0.113.5", spoof="198.51.100.99")).status_code == 429
+    for i in range(10):
+        assert send(c, {"kind": "platform", "body": f"idea {i}"}).status_code == 201
 
 
 @pytest.mark.django_db
-def test_a_new_alias_from_the_same_ip_does_not_reset():
-    first = browser("Ann")
-    for _ in range(5):
-        assert send(first).status_code == 201
-    second = browser("Bo")  # new identity, same real IP
-    r = send(second)
+def test_rejected_requests_never_use_up_quota():
+    c = browser()
+    for _ in range(8):  # 40 rejections: more than the 30/hour identity quota
+        assert send(c, {"kind": "bug", "body": "x"}).status_code == 400
+        assert c.post(URL, {"kind": "platform", "body": "x"}, format="multipart").status_code == 415
+        assert send(c, HTTP_ORIGIN="https://game.loki-console.com").status_code == 403
+        assert send(c, {"kind": "platform", "body": "x", "pad": "y" * 9000}).status_code == 413
+        assert send(browser(None)).status_code == 401
+    for _ in range(30):
+        assert send(c).status_code == 201
+
+
+@pytest.mark.django_db
+def test_31st_post_in_an_hour_from_one_identity_is_429_with_retry_after():
+    c = browser()
+    for _ in range(30):
+        assert send(c).status_code == 201
+    r = send(c)
+    assert r.status_code == 429
+    assert 0 < int(r["Retry-After"]) <= 3600
+    assert Feedback.objects.count() == 30
+
+
+@pytest.mark.django_db
+def test_new_aliases_from_the_same_ip_stop_at_120_an_hour():
+    for name in ("A", "B", "C", "D"):
+        c = browser(name)
+        for _ in range(30):
+            assert send(c).status_code == 201
+    r = send(browser("E"))  # new identity, same real IP
     assert r.status_code == 429
     assert "Retry-After" in r
 
 
 @pytest.mark.django_db
-def test_same_identity_from_a_new_ip_is_still_limited():
+def test_changing_the_leading_xff_entry_does_not_reset(monkeypatch):
+    rates(monkeypatch, ip="3/h")
+    for i in range(3):
+        c = browser(f"P{i}")
+        assert send(c, HTTP_X_FORWARDED_FOR=xff("203.0.113.5", spoof=f"198.51.100.{i}")).status_code == 201
+    c = browser("Q")
+    assert send(c, HTTP_X_FORWARDED_FOR=xff("203.0.113.5", spoof="198.51.100.99")).status_code == 429
+
+
+@pytest.mark.django_db
+def test_same_identity_from_a_new_ip_is_still_limited(monkeypatch):
+    rates(monkeypatch, identity="3/h")
     c = browser("Ann", ip="203.0.113.5")
-    for _ in range(5):
+    for _ in range(3):
         assert send(c).status_code == 201
     assert send(c, HTTP_X_FORWARDED_FOR=xff("203.0.113.77")).status_code == 429
 
 
 @pytest.mark.django_db
-def test_other_players_have_their_own_buckets():
+def test_other_players_have_their_own_buckets(monkeypatch):
+    rates(monkeypatch, ip="3/h", identity="3/h")
     c = browser("Ann")
-    for _ in range(6):
+    for _ in range(4):
         send(c)
     assert send(browser("Bo", ip="203.0.113.6")).status_code == 201
 

@@ -132,8 +132,10 @@ REST_FRAMEWORK = {
         "v2_identity_alias": "10/min",
         "v2_create_session": "10/min",
         "v2_session_ticket": "30/min",
-        "v2_feedback_ip": "5/10m",  # docs/tech/player-feedback.md F3: per IP and per identity, both checked
-        "v2_feedback_identity": "5/10m",
+        # docs/tech/player-feedback.md F3: per IP and per identity, both checked; only 201s count. Loose on purpose
+        # (owner 2026-12-13): a whole household behind one IP fits; the pending caps bound the database.
+        "v2_feedback_ip": "120/h",
+        "v2_feedback_identity": "30/h",
         "v2_updates": "120/min",
         # launcher lobby polls (docs/tech/launcher-lobby.md T6): 1.5 s polls = 40/min per tab; 3 browsers behind one
         # NAT = 120/min, far under the per-IP bucket. Not the sessions/<id> bucket (120/min per IP).

@@ -23,7 +23,9 @@ from ..models import (FEEDBACK_BODY_MAX, FEEDBACK_GAME_NAME_MAX, FEEDBACK_KINDS,
                       FEEDBACK_TITLE_MAX, Feedback)
 from . import identity as ident
 from .registry import REGISTRY
-from .throttles import FeedbackIdentityThrottle, FeedbackIPThrottle, UpdatesThrottle
+from .throttles import FeedbackIdentityThrottle, FeedbackIPThrottle, UpdatesThrottle, count_success
+
+FEEDBACK_THROTTLES = [FeedbackIPThrottle, FeedbackIdentityThrottle]
 
 log = logging.getLogger(__name__)
 
@@ -123,7 +125,7 @@ def _first_error(errors) -> str:
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([FeedbackIPThrottle, FeedbackIdentityThrottle])
+@throttle_classes(FEEDBACK_THROTTLES)
 def feedback(request):
     try:
         length = int(request.META.get("CONTENT_LENGTH") or 0)
@@ -164,6 +166,7 @@ def feedback(request):
         target=v["game_name"] if v["kind"] == "game" else PLATFORM,
         identity_id=str(who["identity_id"])[:64], name=name, identity_kind=str(who["kind"]),
     )
+    count_success(request, FEEDBACK_THROTTLES)  # only accepted submissions use up the rate limit
     return Response({"id": str(item.id)}, status=201)
 
 

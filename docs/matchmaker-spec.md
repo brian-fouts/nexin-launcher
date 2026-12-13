@@ -457,8 +457,8 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
   players. `hide` = test/spam items, never shown, nothing deleted. Written up in `docs/feedback-workflow.md` + a memory note.
 - **Abuse limits (F2-F5):** identity only from the signed cookie, body identity keys ignored (F1). POST needs
   `Content-Type: application/json` (else 415) and, if `Origin` is sent, `https://matchmaker.loki-console.com` (else
-  403; game./arcade. are same-site). Throttles on the real client IP (§10 S4 helper, landed here): 5/10 min per IP
-  **and** per identity, 429 + `Retry-After`; `POST identity/alias` 10/min per IP so new aliases don't reset it.
+  403; game./arcade. are same-site). Throttles on the real client IP (§10 S4 helper, landed here): 120/hour per IP
+  **and** 30/hour per identity, only successful posts count (owner 2026-12-13: not tightly limited), 429 + `Retry-After`; `POST identity/alias` 10/min per IP so new aliases don't reset it.
   Caps: 50 pending per identity, 1000 pending globally (503 "Feedback is full, try later"). Body > 8 KB -> 413;
   control and bidi characters stripped from body, title and stored name. Text rendered as JSX text only (F8).
 - **Player text is untrusted (F10):** the ask is the owner's accept + Claude's headline; the player text is context
@@ -479,8 +479,8 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
    `GET /api/v2/updates` (exact keys `{target, headline, name, status, shipped_on}`, accepted+shipped only, last 365
    days, max 200, `Cache-Control: public, max-age=30`, 120/min/IP). <= 20 ms p95 each (P2). Tests
    `api/tests/test_v2_feedback.py`: each kind; body `name: "Admin"` ignored; 401 anonymous; 400 bad kind/empty/
-   overlong/unknown game/title on non-pitch; 415 form-encoded; 403 `Origin: https://game.loki-console.com`; 413; 6th
-   POST -> 429 + Retry-After; changed leading XFF doesn't reset; new alias from same IP doesn't reset; 50 and 1000
+   overlong/unknown game/title on non-pitch; 415 form-encoded; 403 `Origin: https://game.loki-console.com`; 413; 31st
+   POST in an hour -> 429 + Retry-After (rates changed 2026-12-13, see F3); changed leading XFF doesn't reset; new alias from same IP doesn't reset; 50 and 1000
    caps; control/bidi stripped; updates exact key set, hides pending/declined/hidden, 200/365-day bounds; migration
    on empty DB and on 0014 data. Existing `_get_client_ip` callers' tests updated.
    *Done 2026-12-13:* §10 S4 had landed (DRF `get_ident`, `NUM_PROXIES=2`); `api/client_ip.py` wraps it as the one
@@ -542,7 +542,7 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
 - From the Mac, `scripts/feedback.sh list` shows all three with name, kind, game; `show` prints the full text.
 - `feedback.sh accept <id> --headline "..."` -> within 30 s that game's What's next shows the bullet with
   "(suggested by <name>)", no deploy; `feedback.sh ship <id>` -> it moves to What's new under today's date, credit kept.
-- Declined and hidden items never appear; anonymous POST -> 401; 6th POST in 10 min -> 429 (also after a new alias);
+- Declined and hidden items never appear; anonymous POST -> 401; 31st POST in an hour from one name -> 429, 121st from one IP (also after a new alias);
   `Origin: https://game.loki-console.com` -> 403; form-encoded -> 415.
 - A backup file from the nightly job exists on the master (<= 7 kept).
 - What's new (Nexin) shows "Send feedback and pitch new games" under the deploy date; test items hidden afterwards.

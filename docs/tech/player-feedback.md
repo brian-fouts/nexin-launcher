@@ -23,10 +23,13 @@ backup job exists in `infra/` or `scripts/`.
   CORS widening. Tests: form-encoded -> 415; `Origin: https://game.loki-console.com` -> 403.
 - **F3 Throttles keyed on the real client IP.** Land §10 S4's client-IP helper first (or in step 1): IP = the
   entry `NUM_PROXIES` from the right of XFF (real hop count CloudFront -> proxy -> Traefik), fall back to
-  REMOTE_ADDR; replace `_get_client_ip` everywhere. Feedback scopes: 5/10 min per IP **and** 5/10 min per identity
-  (both checked), 429 + `Retry-After`. Also throttle `POST identity/alias` 10/min per IP (S4) or new aliases reset
-  the identity bucket. Tests: 6th -> 429 with Retry-After; changing the leading XFF entry does not reset; a new alias
-  from the same IP does not reset.
+  REMOTE_ADDR; replace `_get_client_ip` everywhere. Feedback scopes: 120/hour per IP **and** 30/hour per identity
+  (both checked), 429 + `Retry-After`; only successful submissions (201) count, so rejected requests (400/401/403/
+  413/415) never use up quota. *Owner decision 2026-12-13:* feedback must not be tightly limited (he hit 429 after 2
+  posts at 5/10 min, sharing a home IP with a verifier run); the per-IP rate fits a whole household behind one NAT and
+  the F4 pending caps bound the database. Also throttle `POST identity/alias` 10/min per IP (S4) or new aliases reset
+  the identity bucket. Tests: 10 in a row succeed; 31st from one identity -> 429 with Retry-After; rejected requests
+  don't count; changing the leading XFF entry does not reset; new aliases from the same IP stop at 120.
 - **F4 Storage caps.** Max 50 pending per identity **and** a global cap of 1000 pending (then 503 "Feedback is
   full, try later"; logged). Bounds DB growth even with many aliases. Test both caps.
 - **F5 Input validation (serializer, no free dicts).** `kind` in enum; `body` 1..2000 chars after strip,
