@@ -292,3 +292,26 @@ Sounds (plan step 12). One-way wall art (step 10, from `1-way-wall.jpg`). Blue a
 20. Credits updated for any CC0 texture used; nothing from `artstyle/arc/` in git.
 21. Menagerie entries live with review flags; every button filmed and reviewed in motion; the art-director's best
     verdict is `RESULT: PASS (pending owner motion check)` with the GIF paths for the owner.
+
+## Built (step 9, artist 2026-12-13): API for the game-dev
+
+All original, generated in code (no downloaded assets, no credits needed). Pure pixel generators in
+`arcade-frontend/src/games/skimmerArt/` (`px`, `ships`, `fx`, `platform`, `galaxy`; tested in `skimmerArt.test.ts`),
+canvas side in `atlas.ts`. Byte copy in `matchmaker-frontend/src/skimmer/art/` (checked by `test_shared_art.sh`).
+- **Ships (live):** `skimmerShipArt.ts` plugs `atlas.drawShip` into the `skimmerShip.ts` seam (`installShipArt()` at game
+  start). No aim cue anywhere. The seam has no move direction or hit info yet: add optional `vx, vy` (thruster), `hitAge,
+  hitDir, hitTeam` (sparks) and `fire, aim` (muzzle flash on the rim at the shot moment only) to `ShipState` and map
+  them in `poseOf()`; `drawShipDeath(g, ships, fx, team, x, y, u, cam)` for the 0.6 s death (4 quadrants fly apart).
+- **Load:** `buildShipAtlas(teams)` (~300 ms for 2 teams, 600 ms for 4 natively: over the 150 ms target; build only the
+  match's teams, consider a worker), `buildFxAtlas(teams)` (~45 ms), `buildPlatformArt()` (~300 ms),
+  `buildGalaxyLayers(g)` (~430 ms; drop-in for `skimmerSpace.buildGalaxy`, same `{pat, f, size}` shape).
+- **Shots (per frame, drawImage only):** `drawLaser(g, fx, team, x, y, ang, flown, cam)` (40 px streak, owner rule 17),
+  `drawBeam` (one ricochet segment), `drawBounceFlash`, `drawMissile` + `drawPuff` (pooled trail), `drawGrenade`
+  (lob u 0..1), `drawExplosion(g, fx, x, y, radius, u, seed, cam)` (ring reaches exactly the splash radius),
+  `drawBurst` (teleport / pickup / capture).
+- **Platform:** `bakeArena(chunkCtx, worldRect, {grid, tile, stands, neutral, capture_r}, plat)` replaces `drawTiles` in
+  `buildChunks` (chunk transform world -> chunk px). Per frame: `drawArenaLive(g, plat, indexArena(map), tile, t, view
+  rect, cam)` (belts scroll at exactly `PHYS.carry`, vortices, switch lights), `drawStand`, `drawToken` (carried flag).
+  Concern: at ~2.7x view zoom the chunks (baked at scale <= 2) are upscaled; bake at 3 if the 64 MB budget allows.
+- **Cursor:** `crosshairCursors(fx)` gives CSS cursors (`neutral` / `enemy`) if the game wants the art version.
+- `Cam = {k, ox, oy}`: screen = k * world + o; every draw leaves the context at that transform, alpha 1.

@@ -1,0 +1,266 @@
+// Skimmer Skirmish's ships and platform in the Menagerie (docs/art/skimmer-skirmish.md step 9; owner: new art is
+// reviewed here). A 2D canvas drawn with the game's own art code (src/skimmer/art = arcade-frontend's skimmerArt): the
+// eye ship or the geometric template ship close up (3x game zoom) on a showcase deck with the galaxy through its
+// windows, all four teams at game zoom along the bottom; or the whole showcase deck at game zoom with ships idling.
+// Time comes from requestAnimationFrame / performance.now (art-motion.py fakes both).
+import {
+  buildFxAtlas, buildGalaxyLayers, buildPlatformArt, buildShipAtlas, bakeArena, drawArenaLive, drawBeam, drawBounceFlash,
+  drawExplosion, drawGrenade, drawLaser, drawMissile, drawPuff, drawShip, drawShipDeath, drawStand, indexArena, newPose,
+  BLAST_TIME, NEUTRAL_FLAG, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
+} from '../skimmer/art/atlas'
+import { TEAMS } from '../skimmer/art/ships'
+import {
+  ACTION_TIME, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GAME_ZOOM, HOME, SKIMMER_ACTIONS, SKIMMER_GAITS,
+  SKIMMER_LABELS, TILE, movePath, nextDamage, type SkimmerAction, type SkimmerGait, type SkimmerView,
+} from './menagerieSkimmerLogic'
+
+const MAP: ArenaMap = { grid: DECK_MAP, tile: TILE, stands: DECK_STANDS, neutral: DECK_NEUTRAL, capture_r: CAPTURE_R }
+const BAKE = 4 // deck canvas px per world px (drawn up to 8.1 in the close-up)
+const LASER_SPEED = 700
+const TARGET = { x: HOME.x + 95, y: HOME.y - 40 } // where the ship fires (upper right, in view at game zoom)
+const WEAPONS = new Set(['attack', 'ricochet', 'seeker', 'grenade']) // shown at game zoom: how players see them
+
+export class SkimmerStage {
+  readonly canvas = document.createElement('canvas')
+  private g = this.canvas.getContext('2d')!
+  private ships: Atlas | null = null
+  private fx: Atlas | null = null
+  private plat: PlatformArt | null = null
+  private deck: HTMLCanvasElement | null = null
+  private strip: HTMLCanvasElement | null = null // plain deck under the bottom row
+  private galaxy: GalaxyLayer[] = []
+  private ix: ArenaIndex = indexArena(MAP)
+  private raf = 0
+  team: number
+  gait: SkimmerGait = 'move'
+  acting: SkimmerAction | null = null
+  dead = false
+  private hp = 100
+  private carrying = false
+  private gaitT0 = performance.now()
+  private actT0 = 0
+  private actDone: ((r: string) => void) | null = null
+  private pose = newPose()
+  private cam: Cam = { k: 1, ox: 0, oy: 0 }
+  private pos = { x: HOME.x, y: HOME.y, dir: 0 }
+  private deadAt = { x: 0, y: 0 }
+  onState: () => void = () => {}
+  buildMs = 0
+
+  constructor(private host: HTMLElement, readonly view: SkimmerView, team = 0) {
+    this.team = view === 'eye' ? 1 : team
+    host.prepend(this.canvas)
+  }
+
+  async load(): Promise<void> {
+    await new Promise((ok) => setTimeout(ok, 0)) // let the page paint "loading" first
+    const t0 = performance.now()
+    this.ships = buildShipAtlas([0, 1, 2, 3])
+    this.fx = buildFxAtlas([0, 1, 2, 3])
+    this.plat = buildPlatformArt()
+    this.galaxy = buildGalaxyLayers(this.g)
+    const cols = DECK_MAP[0].length, rows = DECK_MAP.length
+    const d = document.createElement('canvas')
+    d.width = cols * TILE * BAKE; d.height = rows * TILE * BAKE
+    const dg = d.getContext('2d')!
+    dg.setTransform(BAKE, 0, 0, BAKE, 0, 0)
+    bakeArena(dg, { x: 0, y: 0, w: cols * TILE, h: rows * TILE }, MAP, this.plat)
+    this.deck = d
+    const rows2 = ['~~~~~~~~~~~~~~~~', '................', '................', '................', '~~~~~~~~~~~~~~~~']
+    const sp = document.createElement('canvas'), SW = 16 * TILE
+    sp.width = SW * BAKE; sp.height = 3 * TILE * BAKE
+    const sg = sp.getContext('2d')!
+    sg.setTransform(BAKE, 0, 0, BAKE, 0, -TILE * BAKE)
+    bakeArena(sg, { x: 0, y: TILE, w: SW, h: 3 * TILE }, { grid: rows2, tile: TILE, stands: [], neutral: null, capture_r: CAPTURE_R }, this.plat)
+    this.strip = sp
+    this.buildMs = performance.now() - t0
+    ;(window as unknown as { __skimmerArt?: object }).__skimmerArt = {
+      ms: Math.round(this.buildMs), ships: [this.ships.canvas.width, this.ships.canvas.height], fx: [this.fx.canvas.width, this.fx.canvas.height],
+      shipMs: Math.round(this.ships.ms), fxMs: Math.round(this.fx.ms), platMs: Math.round(this.plat.ms),
+    }
+    this.loop()
+  }
+
+  /** What the page's buttons and caption need (the Menagerie treats it like an actor). */
+  actor() {
+    const s = this.ships!
+    return {
+      gaits: this.view === 'platform' ? [] : SKIMMER_GAITS.filter((g) => g !== 'idle') as string[],
+      actions: this.view === 'platform' ? [] : [...SKIMMER_ACTIONS] as string[],
+      labels: SKIMMER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: 0 },
+      note: `generated in ${Math.round(this.buildMs)} ms · ship atlas ${s.canvas.width}x${s.canvas.height} · ` +
+        (this.view === 'platform' ? 'game zoom' : '3x game zoom, game zoom along the bottom'),
+    }
+  }
+
+  setTeam(i: number) { if (this.view === 'geo') this.team = i }
+
+  setGait(g: string) {
+    if (!(SKIMMER_GAITS as readonly string[]).includes(g)) g = 'idle'
+    this.gait = g as SkimmerGait
+    this.gaitT0 = performance.now()
+    this.dead = false
+    this.onState()
+  }
+
+  act(verb: string): Promise<string> {
+    if (!(SKIMMER_ACTIONS as readonly string[]).includes(verb)) return Promise.resolve('refused')
+    this.dead = false
+    this.actDone?.('interrupted')
+    this.acting = verb as SkimmerAction
+    this.actT0 = performance.now()
+    if (verb === 'damaged') this.hp = nextDamage(this.hp)
+    if (verb === 'carry') this.carrying = !this.carrying
+    if (verb === 'die') { this.deadAt.x = this.pos.x; this.deadAt.y = this.pos.y }
+    this.onState()
+    return new Promise((ok) => { this.actDone = ok })
+  }
+
+  get state() { return { gait: this.gait, acting: this.acting, dead: this.dead } }
+
+  private loop = () => {
+    this.raf = requestAnimationFrame(this.loop)
+    this.frame(performance.now())
+  }
+
+  frame(now: number) {
+    const ships = this.ships, fx = this.fx, plat = this.plat, deck = this.deck
+    if (!ships || !fx || !plat || !deck || !this.strip) return
+    const cv = this.canvas, dpr = Math.min(2, window.devicePixelRatio || 1)
+    const w = this.host.clientWidth || 800, h = this.host.clientHeight || 500
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr) }
+    const g = this.g, t = (now - this.gaitT0) / 1000
+    const a = this.acting ? (now - this.actT0) / 1000 : 0
+    if (this.acting && a >= ACTION_TIME[this.acting]) {
+      const was = this.acting
+      this.acting = null
+      if (was === 'die') this.dead = true
+      const done = this.actDone; this.actDone = null
+      this.onState()
+      done?.('done')
+    }
+    const T = now / 1000
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.fillStyle = '#05040d'; g.fillRect(0, 0, cv.width, cv.height)
+    if (this.view === 'platform') {
+      const k = Math.min((w - 20) / (DECK_MAP[0].length * TILE), (h - 20) / (DECK_MAP.length * TILE), GAME_ZOOM) * dpr
+      const ox = (cv.width - DECK_MAP[0].length * TILE * k) / 2, oy = (cv.height - DECK_MAP.length * TILE * k) / 2
+      this.drawWorld(g, k, ox, oy, T, cv.width, cv.height)
+      const sh = [[HOME.x, HOME.y, 1], [5 * TILE, 5 * TILE, 0], [12.5 * TILE, 7 * TILE, 2], [14.5 * TILE, 4 * TILE, 3]]
+      sh.forEach(([x, y, tm], i) => this.drawOne(g, tm, x, y, NaN, T, i * 0.31, 100, false, -1, k, ox, oy))
+      return
+    }
+    // close-up: the ship by the window at 3x game zoom, the deck and galaxy behind
+    const rowH = Math.min(150, h * 0.28)
+    const k = (this.acting && WEAPONS.has(this.acting) ? GAME_ZOOM : CLOSE_ZOOM) * dpr
+    const p = this.gait === 'move' && !this.acting ? movePath(t, this.pos) : this.pos
+    if (this.gait !== 'move') { p.x = HOME.x; p.y = HOME.y }
+    // the camera follows the ship, as in the game (owner rule 22); the dead ship's camera stays where it died
+    const fx0 = this.acting === 'die' || this.dead ? this.deadAt : p
+    const ox = cv.width / 2 - fx0.x * k, oy = (h - rowH) * dpr / 2 - fx0.y * k
+    g.save(); g.beginPath(); g.rect(0, 0, cv.width, (h - rowH) * dpr); g.clip()
+    this.drawWorld(g, k, ox, oy, T, cv.width, (h - rowH) * dpr)
+    this.drawActing(g, a, T, k, ox, oy)
+    g.restore()
+    // the row: all four teams at game zoom on the deck
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    const top = (h - rowH) * dpr, rk = GAME_ZOOM * dpr
+    g.save(); g.beginPath(); g.rect(0, top, cv.width, rowH * dpr); g.clip()
+    const strip = this.strip!, sw = strip.width / BAKE * rk, sh = strip.height / BAKE * rk
+    for (let x = 0; x < cv.width; x += sw) g.drawImage(strip, x, top + (rowH * dpr - sh) / 2, sw, sh)
+    g.restore()
+    g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, top, cv.width, dpr)
+    const gap = Math.min(170, w / 5)
+    g.font = `600 ${11 * dpr}px system-ui, sans-serif`
+    for (let i = 0; i < 4; i++) {
+      const cx = (w / 2 + (i - 1.5) * gap) * dpr, cy = top + rowH * dpr / 2
+      this.drawOne(g, i, 0, 0, NaN, T, i * 0.27, 100, false, -1, rk, cx, cy)
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.fillStyle = '#e8eef6'; g.fillText(TEAMS[i].name, cx + 22 * dpr, cy + 4 * dpr)
+    }
+  }
+
+  /** Galaxy (parallax), the baked deck, its live parts. */
+  private drawWorld(g: CanvasRenderingContext2D, k: number, ox: number, oy: number, T: number, cw: number, ch: number) {
+    for (const l of this.galaxy) {
+      if (!l.pat) continue
+      const s = Math.max(1, k / CLOSE_ZOOM * 2) // space is far: barely scales with the zoom
+      const px = ((ox * l.f) % (l.size * s)), py = ((oy * l.f) % (l.size * s))
+      g.setTransform(s, 0, 0, s, px, py)
+      g.fillStyle = l.pat; g.fillRect(-px / s, -py / s, cw / s, ch / s)
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    const deck = this.deck!
+    g.imageSmoothingQuality = 'high'
+    g.drawImage(deck, ox, oy, deck.width / BAKE * k, deck.height / BAKE * k)
+    this.cam.k = k; this.cam.ox = ox; this.cam.oy = oy
+    const vx0 = -ox / k, vy0 = -oy / k
+    drawArenaLive(g, this.plat!, this.ix, TILE, T, vx0, vy0, vx0 + cw / k, vy0 + ch / k, this.cam)
+    DECK_STANDS.forEach(([x, y], tm) => drawStand(g, this.plat!, tm, x, y, true, T + tm, this.cam))
+    drawStand(g, this.plat!, NEUTRAL_FLAG, DECK_NEUTRAL[0], DECK_NEUTRAL[1], true, T, this.cam)
+  }
+
+  private drawOne(g: CanvasRenderingContext2D, team: number, x: number, y: number, move: number, T: number, phase: number,
+    hp: number, carry: boolean, fire: number, k: number, ox: number, oy: number, aim = 0, shield = 0, hitAge = 99) {
+    const p = this.pose, c = this.cam
+    c.k = k; c.ox = ox; c.oy = oy
+    p.team = team; p.x = x; p.y = y; p.t = T; p.phase = phase; p.move = move; p.fire = fire; p.aim = aim
+    p.shield = shield; p.hitAge = hitAge; p.hitDir = -0.4; p.hitTeam = team === 0 ? 1 : 0; p.hp = hp
+    p.carry = carry ? (team === 0 ? 1 : 0) : -1; p.pen = false; p.shadow = true
+    drawShip(g, this.ships!, p, c, this.fx!, this.plat!)
+  }
+
+  /** The close-up ship and what its button is doing. */
+  private drawActing(g: CanvasRenderingContext2D, a: number, T: number, k: number, ox: number, oy: number) {
+    const fx = this.fx!, cam = this.cam, act = this.acting, tm = this.team, p = this.pos
+    cam.k = k; cam.ox = ox; cam.oy = oy
+    if (act === 'die' || this.dead) {
+      if (act === 'die') drawShipDeath(g, this.ships!, fx, tm, this.deadAt.x, this.deadAt.y, a, cam)
+      return
+    }
+    const moving = this.gait === 'move' && !act
+    const aim = Math.atan2(TARGET.y - p.y, TARGET.x - p.x)
+    let fire = -1
+    if (act === 'attack' || act === 'ricochet' || act === 'seeker') { const f = a % 0.3; if (f < 0.07 && a < (act === 'attack' ? 0.9 : 0.1)) fire = f < 0.035 ? 0 : 1 }
+    this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, this.hp, this.carrying, fire, k, ox, oy, aim,
+      act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a : 99)
+    const sx = p.x + Math.cos(aim) * 13, sy = p.y + Math.sin(aim) * 13
+    if (act === 'attack') for (let i = 0; i < 3; i++) { // three shots, 0.3 s apart
+      const u = a - i * 0.3
+      if (u < 0) continue
+      const d = u * LASER_SPEED, L = Math.hypot(TARGET.x - sx, TARGET.y - sy)
+      if (d < L + 200) drawLaser(g, fx, tm, sx + Math.cos(aim) * d, sy + Math.sin(aim) * d, aim, d, cam)
+    }
+    if (act === 'ricochet') { // off the bounce block's left face and away
+      const bx = 11 * TILE, by = p.y - 18, q = Math.max(0, 1 - a / ACTION_TIME.ricochet)
+      drawBeam(g, fx, tm, sx, sy, bx, by, q, cam)
+      drawBeam(g, fx, tm, bx, by, bx - 90, by - 70, q, cam)
+      drawBounceFlash(g, fx, bx, by, Math.PI / 2, a, cam)
+    }
+    if (act === 'seeker') { // a curving missile with a smoke trail, blowing up at the target
+      const fl = 1.0, u = Math.min(1, a / fl)
+      for (let i = 0; i < 14; i++) { const v = u - i * 0.035; if (v <= 0) break; const [x, y] = this.seekAt(sx, sy, v); drawPuff(g, fx, x, y, i * 0.035 * fl, 0.5, i, cam) }
+      if (a < fl) { const [x, y, d] = this.seekAt(sx, sy, u); drawMissile(g, fx, tm, x, y, d, T, cam) }
+      else drawExplosion(g, fx, TARGET.x, TARGET.y, 40, a - fl, 4, cam)
+    }
+    if (act === 'grenade') {
+      const fl = 0.8
+      if (a < fl) drawGrenade(g, fx, sx, sy, TARGET.x - 40, TARGET.y + 20, a / fl, T, cam)
+      else drawExplosion(g, fx, TARGET.x - 40, TARGET.y + 20, 64, a - fl, 7, cam)
+    }
+    void BLAST_TIME
+  }
+  private seekAt(sx: number, sy: number, u: number): [number, number, number] {
+    const cx = (sx + TARGET.x) / 2, cy = Math.min(sy, TARGET.y) - 30 // a quadratic curve up and over
+    const x = (1 - u) * (1 - u) * sx + 2 * (1 - u) * u * cx + u * u * TARGET.x
+    const y = (1 - u) * (1 - u) * sy + 2 * (1 - u) * u * cy + u * u * TARGET.y
+    const dx = 2 * (1 - u) * (cx - sx) + 2 * u * (TARGET.x - cx), dy = 2 * (1 - u) * (cy - sy) + 2 * u * (TARGET.y - cy)
+    return [x, y, Math.atan2(dy, dx)]
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.raf)
+    this.actDone?.('interrupted')
+    this.canvas.remove()
+  }
+}

@@ -21,6 +21,7 @@ import {
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
+import { installShipArt } from "./skimmerShipArt";
 import { type GameClient, type GameCtx } from "./types";
 
 interface Static {
@@ -52,6 +53,7 @@ const MAX_PARTICLES = 300; // C4: pooled
 
 
 export default function skimmer(c: GameCtx): GameClient {
+  installShipArt(); // the artist's ships (skimmerShipArt.ts) through the drawShip seam
   const snaps = new Snapshots<any>(100);
   const isPlayer = c.role === "player";
   const shell = new Hud(c, { game: "skimmer-skirmish", camera: "follow", cameraKey: CAMERA_KEY });

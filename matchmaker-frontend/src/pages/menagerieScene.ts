@@ -10,6 +10,7 @@ import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
+import type { SkimmerStage } from './menagerieSkimmer'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -117,8 +118,10 @@ export class MenagerieScene {
   }
 
   /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
-  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | null> {
+  async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | ReturnType<SkimmerStage['actor']> | null> {
     const token = ++this.token
+    if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
+    this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const side = this.levels && hasLevels(c)
     const make = async (lvl: number): Promise<Actor> => {
@@ -187,7 +190,38 @@ export class MenagerieScene {
     return a
   }
 
+  /** Skimmer Skirmish's art is 2D (the game's own canvas code, menagerieSkimmer.ts): it replaces the 3D view, so the
+   *  page keeps exactly one canvas (art-motion.py films `.mng-view canvas`). */
+  private skimmer: SkimmerStage | null = null
+  private async showSkimmer(token: number, view: 'eye' | 'geo' | 'platform') {
+    const { SkimmerStage } = await import('./menagerieSkimmer')
+    const st = new SkimmerStage(this.host, view, this.skimmerTeam)
+    await st.load()
+    if (token !== this.token) { st.dispose(); return null }
+    this.closeSkimmer()
+    this.animal?.dispose(); this.animal = null
+    this.row.forEach((r) => r.dispose()); this.row = []
+    this.renderer.domElement.remove()
+    cancelAnimationFrame(this.raf)
+    this.skimmer = st
+    st.onState = () => this.emit()
+    st.setGait(view === 'platform' ? 'idle' : 'move')
+    return st.actor()
+  }
+  private closeSkimmer() {
+    if (!this.skimmer) return
+    this.skimmer.dispose()
+    this.skimmer = null
+    this.host.prepend(this.renderer.domElement)
+    this.last = performance.now()
+    this.loop()
+  }
+  private skimmerTeam = 0
+  /** The geometric ship's team colour (0 red, 2 blue, 3 yellow). */
+  setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }
+
   setGait(gait: string) {
+    if (this.skimmer) { this.skimmer.setGait(gait); return }
     const a = this.animal
     if (!a) return
     this.gaitName = gait
@@ -205,6 +239,7 @@ export class MenagerieScene {
   }
 
   standStill() {
+    if (this.skimmer) { this.skimmer.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
     this.speed = 0
     this.gaitName = 'still'
     this.animal?.stop()
@@ -213,6 +248,7 @@ export class MenagerieScene {
 
   /** Plays an action; resolves with the library's answer ('done', 'refused', ...). */
   async act(verb: string): Promise<string> {
+    if (this.skimmer) return this.skimmer.act(verb)
     const a = this.animal
     if (!a) return 'refused'
     if (verb === 'death' || ['sit', 'lie', 'sleep'].includes(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
@@ -253,6 +289,7 @@ export class MenagerieScene {
   }
 
   get state(): SceneState {
+    if (this.skimmer) { const k = this.skimmer.state; return { gait: k.gait === 'idle' ? 'still' : k.gait, acting: k.acting, dead: k.dead } }
     return { gait: this.gaitName, acting: this.acting, dead: this.dead }
   }
 
@@ -322,6 +359,7 @@ export class MenagerieScene {
 
   dispose() {
     cancelAnimationFrame(this.raf)
+    this.skimmer?.dispose()
     this.token++
     this.resizeObs.disconnect()
     this.animal?.dispose()

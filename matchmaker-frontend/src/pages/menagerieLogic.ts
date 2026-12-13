@@ -1,4 +1,5 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
+import { SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
@@ -44,7 +45,9 @@ export type Creature = {
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number }>
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
-  vehicle?: 'wagon'
+  vehicle?: 'wagon' | 'skimmer'
+  /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, or the platform. */
+  skimmer?: 'eye' | 'geo' | 'platform'
   /** It carries its owner's colour in the game: the page offers the player colours. */
   colors?: boolean
   /** `longgun` (plan 18): `gun` is a GUNS id in longGuns.ts (swappable, no new character art), `drop` the seconds into
@@ -157,7 +160,16 @@ export const CHARACTERS: Creature[] = [
 export const VEHICLES: Creature[] = [
   { id: 'catapult-wagon', species: 'vehicle', name: 'Catapult Wagon', vehicle: 'wagon',
     seed: 1, colors: true, labels: { attack: 'Throw boulder' }, review: 'Castle Squabble levels: press \'L1 · L4 · L7 · L10\' to see it at each level side by side (iron fittings, then brass, then a gilt arm tip)' },
+  // Skimmer Skirmish (2D, generated in code: menagerieSkimmer.ts with the game's src/skimmer/art)
+  { id: 'skimmer-eye', species: 'vehicle', name: 'Skimmer: green eye ship', vehicle: 'skimmer', skimmer: 'eye', seed: 1, labels: SKIMMER_LABELS,
+    review: 'Skimmer Skirmish step 9: the green team\'s eyeball ship close up and at game zoom; no aim cue (the pupil only breathes)' },
+  { id: 'skimmer-geo', species: 'vehicle', name: 'Skimmer: geometric ship', vehicle: 'skimmer', skimmer: 'geo', seed: 1, labels: SKIMMER_LABELS,
+    review: 'Skimmer Skirmish step 9: the red / blue / yellow template ship (pick a team colour), its effects and weapons' },
+  { id: 'skimmer-platform', species: 'vehicle', name: 'Skimmer platform', vehicle: 'skimmer', skimmer: 'platform', seed: 1,
+    review: 'Skimmer Skirmish step 9: deck plates, rails, bounce walls, windows to the galaxy, conveyor, teleporters, pens, flag stands, switch' },
 ]
+
+export { GEO_TEAMS } from './menagerieSkimmerLogic'
 
 /** The arcade's player colours (arcade-frontend src/util.ts COLORS: red, blue, green, yellow, orange, purple, cyan,
  *  magenta, ivory, lime), for art that carries its owner's colour. */
