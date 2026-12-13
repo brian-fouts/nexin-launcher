@@ -141,6 +141,17 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
   limbs, armour plating, tech) fails review. A humanoid caster may float (sorcerer, djinn) but stays upright: a
   horizontal "Superman" flying pose fails (owner 2026-12-10: "it should be upright. not superman").
 
+## Skimmer Skirmish: space (owner, 2026-12-13)
+
+The one exception to the fantasy direction: Skimmer Skirmish is **space-themed** (owner: "this is supposed to be space
+themed"). Grey steel platform floating over a parallax purple/blue galaxy; round 4-quadrant drones (green eyeball,
+red geometric template reused for blue/yellow). Brief: [skimmer-skirmish.md](skimmer-skirmish.md). The fantasy theme
+check (no sci-fi parts) applies to every other game. Two rules from this game for all games: the owner's own words
+and reference images beat genre defaults and this README (follow their look; make original assets, never trace a
+reference); and generated (procedural) art must look hand-crafted: layered shading, rim light, panel detail,
+careful glow, animated parts. A flat shape that reads as a placeholder FAILs (owner: "it has to look like someone
+really took a lot of care to put good detail in").
+
 ## Fliers never land except to die (owner, 2026-12-10)
 
 Owner on the Harpy: "the harpy seems misunderstood. this is supposed to be a class that never lands. the animation lands

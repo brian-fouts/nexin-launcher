@@ -1,312 +1,292 @@
-# Art brief: Skimmer Skirmish (rune skiffs, arena, effects)
+# Art brief v2: Skimmer Skirmish (space ships, floating platform, galaxy, shots, HUD)
 
-> Plan: [docs/arcade/skimmer-skirmish.md, "Plan: v1 build"](../arcade/skimmer-skirmish.md#plan-v1-build-planned-2026-12-12),
-> step 2 (this brief). Used by art steps 4 (look checkpoint of the generated skiff), 5 (skiffs + base tiles), 8 (projectiles
-> + effects), 10 (map pieces), 13 (sounds), 14 (Loadout icons + UI frame). Written 2026-12-12 (art-director,
-> mode=brief). Numbers and names: the plan's "Rules" (step 1). Tech limits: [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)
-> (A1-A3, C1-C5). The owner may still send style screenshots: they set mood only, and this brief is updated when
-> they arrive. The theme (rune skiffs, arcane bolts) is pending the owner's confirmation (first question round).
-> **Revised 2026-12-12 (owner):** "I'd be surprised if you could just find a ship that has the symmetry that is
-> required. We might just have to make dynamic art." Skiffs are now **generated in code** (see "Skiff generator");
-> the sourced-hull pick is gone. No Docker until the final deploy (owner): art steps are reviewed on a local build.
+> Plan: [docs/arcade/skimmer-skirmish.md, "Plan: v2 rework"](../arcade/skimmer-skirmish.md#plan-v2-rework-owner-corrections-2026-12-13),
+> **step 9** (art-director brief -> artist -> art-director review; arcade-frontend matchmaker-frontend). Written
+> 2026-12-13 (art-director, mode=brief). Authority, in order: the owner's verbatim words ("Owner input so far", rules
+> 1-11, and the 2026-12-13 template/quality words below), the owner's reference screenshots, then this brief.
+> Rules and numbers: "Rules v2" and "Arena brief v2" in the game doc. Tech limits: [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)
+> A1-A3, C1, C2, C4, C5, V4, V6.
+>
+> **v1 is superseded in full.** The rune skiff, stone citadel, arcane bolts, fog look, chasm edges and Loadout icons
+> are gone (owner 2026-12-13: "this is supposed to be space themed. this looks like a kitchen floor ... the art
+> director is asleep at the wheel"). The v1 brief is in git history (d034b098) for the record only; build nothing from it.
+>
+> Game-dev's steps 5-7 draw placeholder space, platform and ships. Step 9 replaces those placeholders with the
+> final art and keeps their hooks (the chunk baker, the parallax layers, the bottom HUD, the V4 muzzle).
+
+## Owner words this brief obeys
+
+- Rule 1: "4 symmetrical quadrants in a circular shape ... there is no extra turret either. it just comes out of the
+  space ship in the direction of the mouse."
+- Rule 11: "the green ones are an eyeball with a green iris. the red ones are more geometric".
+- 2026-12-13: "the blue and yellow ships dont have screenshots. whatever you do for red you can make a template for
+  all the other different colors. but it has to be cool looking. it can't look like placeholder graphics. it has to
+  look like someone really took a lot of care to put good detail in".
+- Rules 2, 3, 5, 8, 9: no momentum (no drift, wakes, banking); no holes, the old holes are low walls you shoot across;
+  a platform floating in space with a parallax galaxy behind it; no popups; health (red) and energy (blue) in the
+  bottom HUD.
+- "we might just have to make dynamic art" (2026-12-12): everything here is **generated in code** at load
+  (canvas 2D), apart from an optional CC0 grain texture.
+
+## The quality bar (owner 2026-12-13: the review passes or fails on this first)
+
+Every generated piece must look **hand-crafted with care**: a detailed, rendered object, not a placeholder shape.
+Review rule: if a piece could be described as "a circle", "a filled rectangle", "a coloured line" or "a gradient
+blob", it FAILs, however clean it is. Each ship, platform piece and effect needs all of these:
+
+1. **Layered shading:** a base form gradient (sphere or bevel), ambient occlusion in seams and under lips, and a
+   specular highlight from the fixed key light (upper left). At least 4 value steps on every surface.
+2. **Rim light:** a thin cool rim (`#9fd4ff` at 30-50%) on the lower-right edge of hulls and raised rails, so parts
+   separate from the deck and from space.
+3. **Panel lines and small mechanical detail:** seams, bolts or rivets, vents, small hatches, emitter slots, edge
+   wear. On a ship at 4x (96 px across) at least 12 distinct small details; they may merge at game zoom, but the
+   surface must never look empty or flat.
+4. **Glow done with care:** emissive parts have a hot near-white core, a saturated team-colour body and a soft
+   falloff, baked into sprites (no per-frame `shadowBlur`/`filter`: C5, V6). Glow accents parts; it never hides the form.
+5. **Animated parts:** every ship has something alive at idle (iris, core, seam lights). Every tile that does
+   something moves (conveyor grates, teleporters, bounce-wall edges when hit, flag tokens).
+6. **No outlines, no flat fills, no clip-art:** no black cartoon stroke round anything, no single-colour shapes.
 
 ## Style
 
-Realistic rendering of a fantasy world, seen straight down: **small wooden hover-skiffs** skimming over the
-flagstone courtyards of a ruined sky citadel. Weathered oak planks, tarred seams, aged bronze fittings, worn canvas
-and a glowing keel crystal that holds them up. The look of a real boat that magic carries: not a spaceship and not a toy.
+A gritty, believable sci-fi arena seen straight down: **a grey steel platform floating in deep space**, worn by use,
+lit by a cold key light, with a purple/blue galaxy far below it. The craft are small round fighting drones. Rendered,
+not illustrated. This game is the one space-themed exception to the fantasy direction (README, "Skimmer Skirmish: space").
 
-- **Not this:** cartoony outlines, flat-coloured vector ships, gloss, neon sci-fi panels, mechanical or tech parts
-  (README theme check), winged or creature-drawn craft (fliers would have to flap all the time: no birds in v1), or
-  anything you could trace to ARC (its ship shapes, tile sets, HUD or green/red/blue/yellow palette).
-- **Generated, not flat:** the skiff is built by code, but it must still look like a rendered object: wood grain,
-  plank seams, bronze rims, soft shading and a contact shadow. A generated skiff that looks like a flat vector icon
-  fails the same as a placeholder.
-- **Originality:** ARC set the genre only. Our skiffs are boats, our arena is a stone ruin, our weapons are spells.
+- **Not this:** the v1 look (wood, stone, runes); a "kitchen floor" (a visible regular tile grid, checkerboard,
+  beige or stone colours, the same plate repeated at 32 px); cartoon outlines; flat vector icons; neon synthwave
+  grids; "bloom soup" where everything glows; anything that implies momentum (drift wakes, motion trails behind
+  ships, banking, tilting); anything drawn over the map that isn't a world object (no bars, labels or cards over ships).
+- **Originality:** the owner's ARC screenshots (`artstyle/arc/`, untracked, never committed) set the look and the
+  team designs. We do not trace or copy their sprites, tiles, HUD frame, chevron walls or red end-caps. Our ships,
+  plates and frames are our own designs that read the same way.
 
 ## Palette and light
 
-- World: cool, overcast late afternoon. Soft, near-overhead sky light with a weak key from the upper left, so every
-  cast shadow falls **down-right** (one fixed direction for skiffs, ramparts, props; never rotated).
-- Stone: grey-buff limestone flagstones, roughness 0.85, moss in the joints, worn smooth along the main routes.
-  Ramparts: the same stone, darker coping, ivy patches. Wood: grey-brown weathered oak, roughness 0.7. Bronze: dull
-  green-brown patina, bright only on worn edges. Canvas: off-white, stained.
-- Magic is **pale cyan-white** (`#cfefff` core) for neutral arcane things (keel glow, portal runes, wards, currents).
-  Spell shots carry the shooter's team dye in their fringe so a player sees whose shot it is (see Effects).
-- Fogged ground (C3): the terrain stays visible but at about 45% brightness and 30% saturation, cooled toward blue,
-  with a soft edge about one tile wide. No black void, no hard polygon edge, no units or shots inside it.
+- Key light: cold white from the **upper left**, fixed. Baked shadows fall **down-right** (ships 4 px, rails 5 px at
+  zoom 1), soft, baked into the atlas/chunks (never `shadowBlur` per frame). No shadow falls on space.
+- Deck steel: base `#5f6268` to `#74777d` (±4% value per plate), seams `#26282c`, bolt highlights `#b0b4ba`.
+  Brushed-steel roughness (~0.6), faint directional grain, grime in seams and corners, light scuffs along the main
+  routes and near walls. Dry: no wetness.
+- Rails (walls): darker gunmetal `#4a4d53` with a bright bevel top `#9aa0a8`.
+- Neutral emissive (bounce edges, unclaimed switches): cyan-white `#bff3ff`. Conveyors: amber `#ffb43a`.
+- Teams: **green** `#39e46a`, **red** `#e8343a`; **blue** `#3b8cff` and **yellow** `#ffd23a` from step 13. Each team
+  colour has three baked tones (deep, body, hot core). Health red `#d8282a`, energy blue `#2d6cff` (HUD only).
+- Galaxy: base `#05040d`; nebula purples `#2a0f4a` / `#43207f`, blue `#1d3c8a`, magenta accent `#7d2a8f`.
+  Nebula ≤ 35% luminance anywhere, so ships and shots always read over a window.
 
-## Team dyes (4 teams now: plan step 15 uses all four)
+## Scale (Rules v2: 1 tile = 32 px, ship radius 12 px; game zoom = canvas height / 768)
 
-Dyed on the **sail, the hull stripe and the stern pennant** through a mask, plus the banner, the obelisk crystal
-and the base pennants. Never a ring or disc under the skiff. The four dyes are about 20 points of lightness apart,
-so they read in greyscale. Each team also has its own **rune emblem** painted on the sail (for colour-blind
-players):
-
-| Team | Dye | Lightness (approx.) | Sail emblem |
+| Thing | World size (zoom 1) | On screen | Reads as |
 |---|---|---|---|
-| 1 Ember | `#a83a2a` | 40 | flame rune (upward chevron) |
-| 2 Verdigris | `#93c07a` | 72 | leaf rune (vertical stroke with two barbs) |
-| 3 Indigo | `#26306a` | 22 | moon rune (crescent) |
-| 4 Ochre | `#e6cc78` | 83 | sun rune (ring with a dot) |
+| Ship | 24 px across (0.75 tile); red tips may reach 26 px | ~30 px at 1920x1080, ~18 px at 1280x720 | a one-pilot drone, the main read |
+| Eye lens (green) / core (red) | ≥ 50% of the hull diameter | | the team read by shape at the smallest size |
+| Rail wall | rail body 14 px wide, centred; dark footing plates to the tile edge | | a raised fence; a ship touches the footing |
+| Low-wall / space window | the whole tile shows space, with a 3 px bevelled lip | | a hole in the deck you can shoot across |
+| Conveyor | 1-tile-wide track, an arrow every tile | | a moving grated belt |
+| Flag stand | 1-tile pedestal + deck ring at the 1.5-tile capture radius | | the centre of a base |
+| Flag token | 14 px | | readable at the stand and on a carrier |
+| Laser streak | 20 px long, 1.5 px core, 4 px glow | | a bolt |
+| Seeker missile | 9 x 3 px body + trail | | a small missile |
+| Grenade | 6 px canister | | a thrown can |
+| Mine | 10 px disc | | a flat charge on the deck |
 
-Two-team matches use Ember and Verdigris (the same dark-red / light-green pairing Flintlock uses). The dyes are
-applied once at load by the generator (C5): it renders the neutral layers once and the dye layers once per team.
+The generator renders at **4x** (ship 96 px) so DPR 2 and large windows stay sharp. If the ship is under 18 px on a
+1280x720 window, raise it with the planner (zoom), never by drawing past the collision circle.
 
-## Scale (Rules: 1 tile = 32 px, skiff radius 12 px)
+## Ships
 
-| Thing | Size at zoom 1 | Reads as |
+Both designs: a **circular hull of 4 identical quadrants** (exact 4-fold rotational and mirror symmetry with the aim
+cue centred, so the step-7 pixel test keeps passing), **no turret, no barrel, no nose**. The hull never rotates to
+aim. The aim read is **a light, not a part**: the pupil / core hot spot shifts toward the mouse by up to 15% of the
+lens radius (default; the owner may veto), and the laser leaves the hull rim on the line to the mouse (V4 muzzle).
+
+### Green team: the eyeball
+
+A polished gunmetal sphere with one great eye.
+- Hull: sphere shading (radial form, specular upper left, cool rim lower right). Four quadrant plates split by thin
+  dark seams on the diagonals, from the lens rim to the hull edge; each plate has a small vent slot, two bolts and a
+  thin green emissive seam light near the rim.
+- Eye: a recessed lens bezel (dark steel, 8 tiny bolts), then the **green iris**: radial fibres in 3 greens, a darker
+  limbal ring, a bright inner collar; a black **pupil** with a soft wet-glass highlight and one sharp glint.
+- Idle: the pupil "breathes" (±6% size, 4 s cycle), seam lights pulse slowly; the pupil tracks the mouse.
+- Shape: smooth, round, organic.
+
+### Red team: the geometric template (blue and yellow reuse it, step 13)
+
+A faceted armoured disc, built as **one colour-parameterised template**: everything team-specific comes from the
+team's three tones, so blue and yellow are the same design in their colours (owner 2026-12-13). Steel, bolts and
+shading stay identical across colours; blue and yellow must look exactly as finished as red.
+- Hull: 4 faceted armour wedges, each a low pyramid with a hard ridge along its diagonal, so the 2-3 facets of each
+  wedge catch the key light differently. Team-colour enamel on the facets, worn to bare steel on ridges and rim,
+  white-steel bevelled edges. At each diagonal a short pointed tip juts ≤ 1 px (world) past the circle: the
+  silhouette is a circle with 4 small points.
+- Seams: a dark cross between the wedges with a thin team-colour light inside it.
+- Core: a diamond (rotated-square) steel housing with 4 corner bolts and a **hot emitter** (near-white centre,
+  team-colour body); its hot spot is the aim cue.
+- Idle: the seam light chases round the cross (1 rev / 3 s), the core pulses.
+- Shape: hard edges, flat facets, crisp points. In greyscale the eyeball and the template are never confused.
+
+### States (all ships)
+
+| State | Look | Motion |
 |---|---|---|
-| Skiff hull | 30 px long x 16 px beam (inside the 24 px collision circle plus a little bow) | a two-seat boat, about 0.9 tile long |
-| Sail / mast | the mast stands up at the hull's midpoint; seen from above the sail shows as a 10 x 14 px dyed rectangle with its emblem | the team read |
-| Prow crystal | 6 px, at the bow, with a 5 px aim spur | the aim read |
-| Carrier banner | a pole at the stern, cloth 12 x 8 px streaming against the velocity | bigger than the sail: a carrier is seen first |
-| Rampart | 1 tile wide; its top face sits about 0.4 tile "up" (shadow offset 6 px down-right) | chest-high wall to a skiff |
-| Banner stand | 1 x 1 tile plinth with a 1.5-tile-radius stone ring of different paving (the capture radius) | the tallest thing at a base |
-| Obelisk | 1 x 1 tile, shadow 10 px | taller than a rampart |
-| Portal stone | 2 x 2 tiles: a ring of 6 standing stones around a rune-cut disc | reads at a glance |
+| Moving | a short thruster glow (neutral blue-white) at the rim opposite the move direction | on the frame a key goes down, off on the frame it's released (V2): no fade tail, no wake, no tilt, no bob |
+| Firing | 2-frame muzzle flash on the hull rim toward the mouse, team colour | the streak starts inside the flash (V4, ≤ 1 px) |
+| Spawn shield (3 s) | a thin team-tinted bubble at r 16 px with a moving sheen | flickers in its last 0.5 s, then pops into sparks |
+| Hit | hull flashes white for 1 frame, sparks in the shooter's colour on the hit side | no positional jolt (it would move the muzzle) |
+| Damaged (< 50 HP) | scorch marks, one dark seam | an intermittent spark about every 1 s |
+| Critical (< 25 HP) | more scorch, seam lights flicker | thin smoke wisps from the pool (C4) |
+| Carrier | the carried flag token orbits the hull at r 18 px (1 rev / 2 s); the hull rim glows in the flag's colour | the first thing a player spots on screen |
+| Death | white flash, a 40 px shockwave ring, the **4 quadrants fly apart** along their diagonals, tumbling, with sparks and smoke | 0.6 s, then gone; the ship shows in its pen |
+| In the pen | normal look, seam lights at 50% | idle only |
 
-Step 3 records the real on-screen tile px and skiff px at the game zoom in "Built". If a skiff is under 22 px on
-screen on a 1920x1080 view, the brief's scale goes back to the planner (zoom, not bigger sprites). The generator renders
-at **4x** (hull 120 px long) so DPR 2 and a 2x zoom stay sharp.
+No health or energy bars over any ship, ever (rule 9). Damage reads from the hull.
 
-## Skiff generator (owner 2026-12-12: dynamic art, no sourced hull)
+## Platform (baked once into the arena chunks: C1, V6)
 
-The skiff is generated in code at load, never shipped as a picture:
-- **Module:** `arcade-frontend/src/games/skiffGen.ts` (canvas rendering) + `skiffGenLogic.ts` (DOM-free: hull curve,
-  plank lines, part placement, state maths; vitest). The Menagerie uses the same code (shared the way
-  `castleKitGeometry.ts` is), so what the owner reviews is what the game draws.
-- **Exact symmetry:** the generator builds **one half** of every symmetric layer (hull outline, planks, rims,
-  thwarts, mast, sail, emblem, shadow) and mirrors it across the hull axis. Wood grain and wear are sampled on the
-  half and mirrored too, so the neutral skiff is pixel-symmetric. Only states break symmetry (bank, aim crystal,
-  hit jolt, wreck), and they come from parameters, never from the base image. Each emblem below is drawn so it is
-  symmetric about the hull axis (the crescent opens toward the stern).
-- **Look parameters, swappable:** one `SKIFF_LOOK` object holds every look choice: hull length/beam ratio, bow and
-  stern curves, plank count, material textures (wood, bronze, canvas), rim and fitting colours, crystal colour, glow
-  colour, sail shape, emblem set. The fantasy preset is the default. If the owner picks sci-fi, a second preset
-  swaps materials and shapes without touching the game code.
-- **Materials:** CC0 textures (Poly Haven / ambientCG wood planks, bronze or brass, canvas) are drawn as clipped
-  patterns into the half shape, then shaded: soft overhead light only (a darker interior toward the keel, a lit
-  gunwale rim all round, ambient occlusion under thwarts and mast foot). Nothing hand-painted that a texture gives.
-- **Render once, draw cheaply:** at load the generator renders the neutral layers, one dye layer per team, the
-  shadow, 3 sail-flutter frames and the 3 wreck pieces into one atlas canvas ≤ 2048² (A1). Per frame the game only
-  sets transforms and calls `drawImage`: no path building, gradients or filters in the frame (C4, C5).
-- **States are parameters:** `{heading, aim, bank, bob, thrust, carry, shield, hit, fall, wreck}`. Each maps to
-  transforms, layer alpha or a pre-rendered frame, as in the tables below.
+- **Deck:** large steel plates in mixed sizes (2-4 tiles a side, offset rows), **not aligned to the 32 px grid**: no
+  line repeats at tile pitch. Plate edges have a fine bevel and AO; per-plate value variation; world-space grain and
+  grime (seeded noise, seam-free across chunks); sparse details: small hatches, vent grilles, bolt rows, faded
+  stencil marks (no text). A player must never be able to "count tiles" on open deck.
+- **Walls (`#`):** thin raised **rails** joining into continuous runs (neighbour mask: straight, corner, T, cross,
+  end). Bright bevel top, dark sides, rivets every ~16 px, a dark footing plate either side out to the tile edge,
+  shadow down-right. End caps are hex-bolt housings (our own, not ARC's red dots).
+- **Low walls (`o`) and space (`~`):** **windows onto space**: the chunk pixels are transparent so the parallax galaxy
+  shows through. A 3 px bevelled steel lip and a dark 2 px under-edge frame the hole, tiny bolts at frame corners. No
+  force field, no fill: you look straight down into space. The platform's outer edge is the same lip, a little
+  heavier, with a faint dark halo baked 6 px out so the deck separates from bright nebula.
+- **Bounce walls (`%`):** the rail shape in polished chrome with a **bright cyan-white edge strip** (2 px emissive) on
+  both faces and small emitter studs. When a shot reflects, a flash runs along the strip from the hit point (~150 ms).
+  Told apart from a plain rail at a glance.
+- **Conveyors:** a recessed channel with a dark **grated track** (cross bars every 4 px), amber chevron arrows every
+  tile, hazard-striped edges. Grates and arrows **scroll the carry way at exactly the carry speed (200 px/s world)**,
+  so a riding ship sits still against the grate (the 2D form of "no foot sliding").
+- **Teleporters:** a round recessed pad of 4 emitter arms (the 4-fold motif) round a swirling vortex; each pair has
+  its own hue (pair 1 violet `#b07bff`, pair 2 teal `#4fe0d0`). Jump: implode flash at the source, burst at the
+  target, no smoothing between (V2).
+- **Holding pens:** a walled deck of dark **team-tinted grating** (fine mesh, team colour ~25% with a soft glow from
+  below), enclosed by the same rails with a team-colour stripe on top. Visible to all. Countdown in the HUD only.
+- **Flag stands:** a round 4-quadrant pedestal (echoes the ships) with a team-colour light ring, plus a dashed ring
+  on the deck at the 1.5-tile capture radius. **Flag token:** a floating faceted crystal in the team colour (neutral
+  flag: silver-white) with a soft halo, turning slowly, its glow pulsing. Flag away: the stand's ring dims and its
+  empty socket blinks.
+- **Switches (Switches mode, step 11):** a floor beacon, cyan-white; takes the claiming team's colour, with a
+  claim-progress arc.
 
-Directional depth comes from a **separate shadow layer**, drawn unrotated at a fixed offset of (+5, +7) px at
-zoom 1, soft (blur applied once at load), 35% opacity.
+## Galaxy (V6: ≤ 3 layers, each ≤ 1024², rendered once at load with a fixed seed; ≤ 4 drawImage or one pattern per layer per frame)
 
-| Layer / frame | What it is |
-|---|---|
-| hull (neutral) + dye layer | planks, bronze rails, two thwarts, mast foot; the dye layer covers sail, hull stripe, pennant |
-| shadow | the hull silhouette, blurred once at load; drawn at the hull's heading but offset in screen space, so the light never turns |
-| prow crystal + spur | a separate layer that rotates to the **mouse aim**, on its own transform |
-| keel glow (parameter `thrust`) | cyan-white glow from under the hull, flickering; brighter and stretched opposite the **thrust** when WASD is held |
-| wake | pooled particles (C4): faint cyan motes and dust left along the **velocity**, fading in 0.5 s. This is what shows the drift |
-| shield | a thin ward shell (refraction rim + rune glints) around the hull for the 3.0 s shield; flickers in its last 0.5 s and breaks into motes when it ends early |
-| carrier banner | the enemy (or neutral) banner on a stern pole, its cloth streaming behind the velocity; the keel glow dims to show the x0.75 thrust |
-| hit | a 0.1 s pale flash on the hull + 3-5 wood splinters |
-| wreck, 3 pieces | the generator cuts the hull into bow, stern and sail along jagged plank lines; they drift apart, crystal shatters, small fire on the planks for 1.5 s, then a scorch decal on the floor for 10 s |
+1. **Far stars** (parallax 0.10): dense 1 px stars, white and blue-white, varied brightness.
+2. **Nebula** (parallax 0.25): soft purple/blue clouds, magenta accents, dark dust lanes; periodic (seamless) fbm,
+   ≤ 35% luminance. No single distinctive feature (a tiled layer would repeat it).
+3. **Near stars** (parallax 0.45): sparse 2-3 px stars, a few with tiny 4-point flares.
 
-**Heading:** the hull faces the **thrust direction** (eased over about 0.12 s, keeping its last heading when you
-let go); the prow crystal faces the **aim**; the wake shows the **velocity**. Three readings, three cues, so drift is
-visible: a skiff skidding round a corner points one way and slides another.
+All layers tile seamlessly (no seam or obvious repeat at 1920x1080). No per-star twinkle work.
 
-**Secondary motion (required, not polish; README motion rules):**
-- Hover bob: hull scale ±2% and shadow offset ±1 px on a 1.4 s cycle, with the phase varied per skiff (never all in sync).
-- Bank: on a turn or a sideways drift the hull leans: the beam narrows up to 15% and the shadow shifts toward the
-  outer side. A skiff turning hard visibly leans.
-- Thrust kick: when thrust starts, the hull pitches (sprite scale 0.97 along its length for 0.1 s) and the keel glow flares.
-- Sail and pennant ripple (the 3 flutter frames, cycled faster with speed); the carrier banner streams.
-- Hit: the hull jolts 2 px along the hit direction and recovers in 0.15 s.
+## Shots and effects (one FX atlas ≤ 1024², pooled particles ≤ 300 live: A1, C4)
 
-**Chasm fall (0.6 s, Rules):** the hull tips 30° toward the side it went over, shrinks to 0.4x and darkens to the
-chasm colour while its shadow fades out first. A puff of mist rises at the edge. Never a vanish or a cut.
-**Respawn:** the skiff rises out of a mist burst on its base paving inside the shield shell.
+- **Laser:** a short glowing streak in the shooter's team colour: near-white core, team body, soft tail fading over
+  its 20 px. Wall hit: a small spark burst; ship hit: sparks + hull flash.
+- **Ricochet laser** (hitscan): the bounced path drawn as a bright team-colour beam for ~120 ms, then fading, with a
+  spark at each bounce. (A beam is right here: it is a laser.)
+- **Seeker missile:** a dark steel body with a team-colour nose light and an orange exhaust flicker; a **grey-white
+  smoke trail** of puffs growing 2 -> 6 px and fading over 0.6 s. Explodes in a fireball with debris.
+- **Grenade:** a small tumbling canister lobbed toward the cursor. The arc reads top-down: the canister grows to 1.5x
+  at the apex while its shadow on the deck separates from it, then they meet on landing; a fading **dotted amber
+  trail** marks the path. Burst at 0.5 s: flash, a shockwave ring reaching **exactly the 64 px splash radius**, a
+  fire puff, a scorch decal fading over 3 s.
+- **Mine:** a flat 10 px disc of 4 quadrant plates with a team-colour light: fast blink while arming (0.5 s), slow
+  when armed; enemies see it fade in within 3 tiles. Explodes like the missile, larger.
+- **Teleport, flag pickup, capture:** short bursts in the matching colour; no text over the map.
 
-## Arena (tiles drawn once into offscreen chunks: C1-C2)
+## Bottom HUD (shared `hud.ts`, fixed size, no popups: rules 8-9, C7, V7)
 
-- **Floor:** limestone flagstones, irregular courses, moss joints, tiled from one CC0 texture with 2-3 variants and
-  wear decals (scuffs along routes, scorch from old fights). No visible repetition over 4 tiles.
-- **Base zone (6 tiles from spawn):** a different paving (fan-laid setts in a darker stone), with dye pennants on the
-  ramparts and two lit braziers at the banner stand. The base reads from its props and paving, **never a painted circle**.
-- **Rampart:** raised stone wall with a lighter top face, a dark side face on the down-right, and a baked contact
-  shadow on the floor (same down-right offset). Corners mitre properly; no cube-tile seams.
-- **Warded rampart (bounce):** the same wall with a band of cut runes along its top face glowing pale cyan, plus a
-  faint shimmer line on the wall face. It must look different from a plain rampart in a still frame at game zoom.
-- **Chasm:** the floor breaks off in a crumbling edge (a lip of broken flagstones, a few small rocks), then falls
-  into blue-grey depth with drifting mist and a hint of cloud far below. Reads as a drop, not a black tile.
-- **Ley current:** a shallow stone channel the width of its tiles, with luminous water flowing in the push direction
-  (scrolling foam streaks + motes moving at the push speed), and **carved chevrons in the channel floor** pointing
-  the same way so the direction reads in a still.
-- **Portal stones:** a ring of standing stones around a rune-cut disc; each pair has its own rune and rim colour
-  (pale cyan, amber, violet, never a team dye) so the two ends match. Swirl in the disc; a bright flash on use.
-- **Banner stand:** a carved plinth holding the team banner on a pole; empty sockets and a fallen-cloth look when the
-  banner is away. The neutral banner is undyed bone-white canvas with a black emblem.
-- **Rune obelisk (Switches):** a standing stone with a crystal at its top: neutral pale grey, team-claimed glows in
-  the team dye. A claim in progress fills the crystal from the bottom over the 1.0 s claim time.
+- One bar along the bottom: a dark gunmetal panel with bevelled steel trim and a few bolts (matches the platform;
+  not the arcade stone frame, not ARC's side panel).
+- **Health: red** bar, **energy: blue** bar, each in a dark recessed track with a bright top edge and the number.
+- **Special selector:** 4 tiles, each a small rendered icon of the special itself (forked laser for ricochet, the
+  missile, the canister, the mine) from the same generator as the in-game objects; the picked one has a lit frame; a
+  lock glyph when away from base/pen. No emoji.
+- Team score boxes in team colours, the message line (killer/cause, captures), the pen countdown while waiting.
 
-## Spells and effects (step 8; pooled particles ≤ 300 live, no runtime lights: C4, README)
+## Animation needs (code-driven, deterministic per time so the Menagerie can film them)
 
-Every special has its own shape; colour alone never tells them apart. The fringe uses the shooter's team dye, the
-core is the arcane white.
+Ship idle (pupil breathing and tracking / seam chase and core pulse), thruster on/off, muzzle flash, shield, hit,
+damaged sparks and smoke, carrier orbit, death break-up, conveyor scroll, teleporter swirl and jump bursts,
+bounce-edge flash, flag token turn, mine blink, every shot and explosion.
 
-| Thing | Look |
-|---|---|
-| Arcane bolt | a short hot streak (16 px) stretched along its velocity: white core, dye fringe; a small spark puff on a wall, a splinter flash on a hit |
-| Bouncing beam | hitscan: a thin crackling line along the whole path, held 0.15 s then fading; a bright rune spark at each bounce point so the bank reads |
-| Homing wisp | a small flickering flame-sprite (8 px) with a curling trail of motes; the trail shows its turn radius |
-| Fire flask | a spinning glass flask (6 px) with its own ground shadow that separates from it mid-lob (the arc reads); shatters into a 64 px burst of liquid fire that dies down over 0.6 s, leaving a scorch decal for 10 s |
-| Rune trap | a carved rune circle (20 px radius) on the floor: dim and unlit while arming (0.5 s), then a faint pulse in the owner's dye. Enemies see it only within 3 tiles in sight (Rules), and it looks the same to them. It bursts upward in a column of shards when triggered |
-| Shield, hit, wreck, fall | see the skiff set |
+## Sources and credits
 
-## Menagerie (owner review: new art goes live there with a review flag)
+- Everything generated in code (canvas 2D) at load; nothing traced or derived from `artstyle/arc/`.
+- Optional: one ambientCG or Poly Haven CC0 brushed-metal grain (≤ 512 px) as a subtle deck overlay, credited in
+  `CREDITS.txt` and `/credits` (`creditsData.ts`). Out: Kenney, NC/ND packs, game rips.
 
-- **Skiff:** a **Vehicles** group entry (id `rune-skiff`) drawn by the **same draw code as the game** (2D, at game
-  zoom and at 3x) on a floor swatch, with a dye picker for all 4 teams. Buttons: `move` (thrust loop: heading,
-  bob, bank in a figure-eight so drift shows), `attack` (bolt burst + each special in turn), `hit`, `die` (wreck),
-  plus `fall`, `shield`, `carry`. It follows the vehicle rule: code-animated rigid parts count as the clips.
-- **Arena pieces:** a Buildings-style group "Skimmer arena" with a small sample arena: floor, base paving, rampart,
-  warded rampart, chasm edges (straight, inner and outer corners), a current in all 4 directions, a portal pair,
-  banner stands in each dye (banner home and banner away), and an obelisk (neutral, claiming, each dye).
-- **Motion review:** `scripts/art-motion.py` films the Menagerie buttons (game-camera view; the side and front views
-  don't apply to a 2D sprite). A short in-game recording of a 4-bot fight shows drift, carrier, fall and specials
-  at real size. The owner watches the look checkpoint (step 4) and the motion before any PASS.
+## Budgets
 
-## Sources (all CC0, credited in CREDITS.txt and /credits)
+Ship atlas ≤ 2048² (all teams; hull, lens/core, pupil/hot-spot layers, state overlays, death fragments), generated
+at load in ≤ 150 ms at 4x CPU throttle; FX atlas ≤ 1024²; all offscreen canvases (chunks + galaxy + atlases) ≤ 64 MB
+(V6); pre-tinted per team at load (C5); first visit ≤ 3 MB of art (A2). Rerun B2 (12-ship fight, 4x throttle,
+≥ 30 fps median) after each art update; record it in the game doc's "Built".
 
-- **Skiff:** generated in code (above). No sourced hull model; the earlier hull candidates (Shetland fourareen,
-  Poly Haven `ship_pinnace`, Sketchfab rowboats) are dropped: none has the exact symmetry the game needs.
-- **Skiff materials:** Poly Haven / ambientCG wood planks, bronze or brass, canvas (512 px or smaller), used as
-  clipped patterns by the generator.
-- **Arena textures:** ambientCG / Poly Haven limestone paving, setts, rock wall, moss, water caustics. Rock035 is already used
-  by the arcade UI, so keep the arena stone different enough that the HUD frame doesn't blend into the map.
-- **Effects:** particle sprites made in code or from a CC0 flame flipbook; keep all of them in one
-  FX atlas ≤ 1024² (A1).
-- Out: Kenney kits, stylized/low-poly toy art, NC/ND licences, fan rips, anything from ARC.
+## Menagerie (owner review, after the final deploy)
 
-## Budgets (A1-A3, C5)
+Step 7 removes the rune skiff and its Menagerie entry. Step 9 adds, through the same shared-code path the skiff used
+(a `matchmaker-frontend/src/skimmer/` copy of the game's draw code, an entry in `scripts/test_shared_art.sh`,
+species `vehicle`, the 2D view replacing the 3D one):
+- **Ships** (Vehicles group): `skimmer-eye` (green eyeball) and `skimmer-geo` (the template, with a colour picker for
+  red, blue and yellow), each at 3x and at game zoom on a deck swatch beside a window onto the galaxy. Buttons:
+  `idle`, `move` (8 directions, start/stop), `attack` (laser at a circling cursor), `ricochet`, `seeker`, `grenade`,
+  `mine`, `hit`, `shield`, `damaged`, `carry`, `die`.
+- **Skimmer platform** (Buildings-style group): a small sample platform over the live parallax galaxy: deck, rail runs
+  (every join), a low-wall window, the outer edge, a bounce wall with a shot reflecting, a conveyor in all 4
+  directions, a teleporter pair, a pen per team, a flag stand per team (home and away) plus neutral, a switch.
+- Each entry carries a `review:` flag naming "Skimmer Skirmish step 9", removed (and deployed) as soon as the owner
+  OKs it. The artist builds and films on a local build (`scripts/art-motion.py <id> <out> --base http://localhost:5173`,
+  game-camera view; side/front don't apply to 2D), then deploys after each art update (the step-8 deploy is done by then).
 
-One skiff atlas ≤ 2048², generated at load (all layers, frames and 4 dyes; nothing shipped but the material
-textures), generation ≤ 150 ms at 4x CPU throttle, one FX atlas ≤ 1024²,
-arena textures at 512 px tiles. First visit ≤ 3 MB of art; arcade image growth ≤ +5 MB. Pre-tint at load, no
-per-frame filters or composite modes. B2 (4x CPU throttle, 12-skiff fight, ≥ 30 fps median) is rerun after every art step.
+## Owner review checklist
+
+Look (Menagerie stills at game zoom and 3x):
+1. Green is clearly an eyeball with a green iris; red is clearly geometric; both are 4 symmetric quadrants in a
+   circle with no turret.
+2. Blue and yellow are the red template in their colours and look just as finished.
+3. Nothing looks like placeholder graphics: detail and care everywhere.
+4. The platform reads as steel floating in space, not a tiled floor; the windows show the galaxy.
+
+Motion (Menagerie GIFs + a 4-bot in-game fight recording):
+5. Ships start and stop instantly with no drift, wake or tilt; the laser leaves the hull toward the mouse.
+6. Idle parts alive; the death break-up; the carrier orbit; conveyors and teleporters moving.
 
 ## What stays temporary
 
-- Step 3's flat-shape skiffs, until step 5 (which lands before any further feature step).
-- Loadout icons until step 14: in between, temporary icons that fit the theme (a single rune glyph per special in
-  bone white on stone), never emoji.
-- The existing CC0 sound effects, until step 13 (sounds: wood creak/hum for skiffs, glassy zaps for spells, a
-  shatter + fire whoosh for the flask, stone grind for portals, a falling wind for the chasm).
+Sounds (plan step 12). One-way wall art (step 10, from `1-way-wall.jpg`). Blue and yellow in the game until step 13
+(the template is shown in the Menagerie from step 9).
 
-## Done means (checked on Menagerie and in-game renders at game zoom; step numbers say when)
+## Done means (art-director, on the review images, the motion recordings and live; each PASS/FAIL)
 
-1. (4) Look checkpoint: the **generated** skiff is in the Menagerie (local build until the final deploy) in all 4
-   dyes, at game zoom and at 3x, with its idle bob and move loop, next to floor, rampart and water swatches; the
-   owner OKs the look.
-2. (4) The neutral skiff is exactly symmetric about its hull axis: a vitest mirrors the rendered neutral layer and
-   finds no pixel differing by more than 1/255. The look lives in one `SKIFF_LOOK` preset.
-3. (5) A skiff reads as a **weathered wooden boat with a glowing keel**, not a spaceship, toy or flat shape: no
-   outlines, no tech parts.
-4. (5) At game zoom, in all 4 dyes, you can tell **which team** (dye + sail emblem, also in a greyscale capture) and
-   **which way the nose points** in one glance.
-5. (5) Rotate a skiff through 360°: the shadow always falls down-right; the hull's shading doesn't swing with it.
-6. (5) Heading, aim and velocity show separately: the prow crystal tracks the mouse while the hull faces the thrust,
-   and the wake shows a skid round a corner.
-7. (5) Secondary motion visible in the recording: bob (out of phase between skiffs), bank on turns, thrust kick,
-   sail flutter. A skiff gliding rigidly is a FAIL.
-8. (5) The chasm fall tips, shrinks and darkens over 0.6 s with a mist puff; no vanish. The respawn rises inside the
-   ward shell; the shell flickers before it ends.
-9. (5) A banner carrier is the first thing you see in a fight (streaming banner, dimmer keel glow).
-10. (5) Floor, base paving and ramparts look like real stone with depth (lit top face, side face, contact shadow);
-   a base reads from its paving, banner stand and braziers, with no painted circle; no visible tiling over 4 tiles.
-11. (5) Fogged terrain is dimmed and cool with a soft edge; nothing living shows in it.
-12. (8) Bolt, beam, wisp, flask and trap are told apart **by shape** in a still: the beam shows its bounce sparks,
-    the flask's shadow separates from it mid-lob, the trap is dim while arming and pulsing once armed.
-13. (8) The fire splash and scorch marks fit the palette (no cartoon flames, no gore); no runtime lights.
-14. (10) A chasm reads as a drop; a current's direction reads in a still (chevrons) and in motion (foam moving at
-    the push speed); a warded rampart differs from a plain one in a still; portal pairs match by rune and colour.
-15. (10) Obelisks show neutral, claiming (filling) and each team's dye; banner stands show banner home vs away.
-16. (5, 8, 10) Nothing traceable to ARC (shapes, tiles, palette); credits list every texture; atlas, generation
-    time and download budgets met; B2 ≥ 30 fps median after each art step.
-17. (13, 14) Sounds fit wood and magic (no sci-fi lasers); Loadout icons are baked renders of what each special looks
-    like in game, on the arcade stone/iron popover.
-
-## Step 4: look checkpoint of the generated skiff (artist brief, 2026-12-12)
-
-Plan step 4. Owner rule 2026-12-12: **no Docker and no deploy until the final deploy**. The review runs on a local
-build (vite dev servers, no containers): screenshots, `art-motion.py` recordings and one in-game recording.
-Reference sizes from "Built" (plan): at a 1920 x 1080 window a tile is 40 px and the 30-unit hull is 37.5 px on
-screen; the game draws skiffs from `SkiffDraw` (`x, y, hd, a, hp, sh, fl, fa`) in `skimmer.ts` `drawSkiff`.
-Fog is off in the game for now (owner), so the fog rule above waits.
-
-### Build
-
-1. **`arcade-frontend/src/games/skiffGenLogic.ts`** (DOM-free, vitest): the `SKIFF_LOOK` type and its `fantasy`
-   preset (the default export). Half-hull outline as a curve (bow, widest beam at about 0.45 of the length, a
-   rounded transom), plank lines following it (5-6 strakes a side), the gunwale rim, 2 thwarts, mast foot at the
-   middle, the prow crystal seat at the bow, the stern pennant socket, the 3 wreck cut lines, and the state maths:
-   `skiffPose(state, t) -> {rot, sx, sy, dx, dy, shadowDx, shadowDy, glow, sailFrame, crystalRot, alpha, dark}` from
-   `{heading, aim, vx, vy, thrusting, carry, shield, hitAge, fallT, wreckT, phase}`. Every number in the
-   "Skiff generator", sprite table and "Secondary motion" sections above comes from here, not from `skimmer.ts`.
-2. **`arcade-frontend/src/games/skiffGen.ts`**: `buildSkiffAtlas(look, dyes, textures) -> {canvas, frames}` renders
-   at 4x into one canvas ≤ 2048²: neutral hull, one dye layer (sail with emblem, hull stripe, pennant) per team in
-   the README four-team set, shadow (blurred once), crystal + spur, keel glow, 3 sail-flutter frames, shield shell,
-   3 wreck pieces, splinter and mote sprites. Each half is drawn, then mirrored across the hull axis (`scale(1,-1)`
-   about the axis on a half canvas), wood grain included. `drawSkiffSprite(g, atlas, team, pose)` only sets
-   transforms and calls `drawImage` (no paths, gradients, filters, string colours or allocations per frame).
-3. **Materials:** CC0 512 px (or smaller) textures: weathered wood planks, aged bronze/brass, canvas (Poly Haven or
-   ambientCG), under `arcade-frontend/public/art-textures/skimmer/` with `CREDITS.txt`, and listed on /credits.
-   Light: soft overhead only (interior darker toward the keel, lit rim all round, AO under thwarts and mast foot).
-4. **In game:** `drawSkiff` in `skimmer.ts` draws the generated skiff instead of the flat shape (heading, aim
-   crystal, bob, bank, thrust glow, wake, shield, hit, fall). Carrier banner, wreck and respawn may stay as they are
-   until step 5. Team 1/2 = Ember/Verdigris.
-5. **Menagerie (matchmaker-frontend):** a Vehicles entry `{ id: 'rune-skiff', name: 'Rune skiff', vehicle: 'skiff',
-   review: '...' }` drawn by the same `skiffGen*` code (copied/shared the way `castleKitGeometry.ts` is, with a copy
-   check test). It is a 2D canvas inside `.mng-view` on a limestone floor swatch, so `art-motion.py` can film it:
-   honour `?review=game` (game zoom, 37.5 px hull) and add `?review=close` (3x); expose `window.menagerie.state.acting`;
-   drive time from `requestAnimationFrame`/`performance.now()` (Playwright's fake clock); buttons in `.mng-buttons`.
-   A dye picker for all 4 teams. Buttons: `move` (gait: a figure-eight thrust loop so heading, bank, wake and a
-   skid show; loops seamlessly), `idle` (gait: hover bob only), `attack` (action: aim crystal sweeps and 3 bolts
-   leave the crystal), `hit` (action), `die` (action: wreck), `fall` (action: chasm fall on a chasm-edge swatch),
-   `shield` (action: 3.0 s shell with the last-0.5 s flicker), `carry` (gait: banner on the stern, dimmer glow).
-   Next to the skiff: floor, rampart and water swatches (the step 5 tiles' textures), and a "4 dyes" row showing all
-   four skiffs side by side at game zoom.
-
-### Tests (vitest, no Docker)
-
-- Mirror symmetry: render the neutral hull layer (node canvas or the vitest canvas used by the arcade tests), flip it
-  across the hull axis, max per-pixel difference ≤ 1/255 in every channel. Same for each dye layer and the shadow.
-- Atlas ≤ 2048 x 2048; every frame key the draw code uses exists; frames don't overlap.
-- Build time: `buildSkiffAtlas` ≤ 150 ms at 4x CPU throttle. Measure in headless Chrome (muted) on the local
-  Menagerie page with `performance.now()` marks and print it; the vitest asserts a loose bound for CI.
-- `skiffPose`: bob phase differs between ids; bank sign follows the turn; the hull follows thrust while the crystal
-  follows aim; the fall reaches scale 0.4, tilt 30° and full dark at 0.6 s; the shield flickers only in its last
-  0.5 s; the pose at t = loop length equals t = 0 (seamless `move`/`idle` loops).
-- `drawSkiffSprite` allocates nothing per call (spy on canvas calls: only `setTransform`/`drawImage`/`globalAlpha`).
-
-### Review package (artist hands these to the art-director)
-
-1. `art-motion.py rune-skiff <out> --base http://localhost:5173 --views game,close` (every button, strips + GIFs).
-2. Stills: the "4 dyes" row at game zoom, the same in greyscale, and one skiff rotated through 8 headings in one image.
-3. One in-game recording (local arcade-frontend + local arcade-backend run from the venv, no Docker, headless Chrome
-   with `--mute-audio`): 4 bots for 10 s on Sunken Courtyard at 1920 x 1080, frames at 15 fps + a GIF.
-4. Numbers: atlas size, build ms at 4x throttle, the shipped texture KB, and `__skimPerf.ships` from the in-game run.
-
-### Done means (step 4; the brief's items 1-2 plus)
-
-1. A rendered **weathered wooden boat with a glowing keel crystal**: wood grain, plank seams, bronze rim, shading
-   and a soft contact shadow. Not a flat icon, not a spaceship, no outlines (also at 37.5 px).
-2. Exactly symmetric when straight (test passes; no visible lopsided grain or emblem in the close view).
-3. Team and nose read in one glance at game zoom in all 4 dyes, and the dyes stay apart in the greyscale still.
-4. The 8-heading still: the shadow always falls down-right and the hull shading doesn't swing.
-5. `move` recording: the hull faces the thrust, the crystal tracks the aim, the wake shows the skid, the hull banks
-   into turns, bob is visible, the sail flutters faster with speed; no pops at the loop seam. A rigid glide is a FAIL.
-6. `fall`, `shield`, `hit`, `die` play as the sprite table and "Chasm fall" say; nothing vanishes in one frame.
-7. In game: the generated skiffs replace the flat shapes for every team, at the measured sizes, with no frame cost
-   regression worth noting (`ships` part stays ≤ 4 ms per the CTO frame budget).
-8. `SKIFF_LOOK` holds every look number (a grep of `skiffGen.ts` finds no colours or sizes outside it).
-9. Atlas ≤ 2048², build ≤ 150 ms at 4x throttle, textures credited in `CREDITS.txt` and /credits. Not deployed
-   (owner rule); the owner's look check happens on the recordings and, after the final deploy, live in the Menagerie.
+1. **Quality bar:** every ship, platform piece and effect meets all 6 points of "The quality bar"; nothing reads as a
+   flat circle, plain rectangle, single-colour line or placeholder (owner 2026-12-13). This item alone FAILs the step.
+2. The green ship reads as an **eyeball with a green iris** (fibres, limbal ring, pupil, glint) at 3x and at game zoom.
+3. The red ship reads as a **faceted geometric** disc; in a greyscale render green and red differ by shape alone.
+4. Both hulls are 4 identical quadrants in a circle (pixel symmetry test passes with the aim cue centred); no turret,
+   barrel or nose in any state.
+5. Blue and yellow come from the red template (one function, colour parameters only) and match its detail.
+6. At 1280x720 and 1920x1080 a ship is ≥ 18 px on screen and its team reads at a glance over deck and over a window.
+7. The laser streak and muzzle flash start at the hull rim on the line to the mouse (≤ 1 px, V4), moving and still.
+8. Nothing implies momentum: thruster glow on/off on the key frame; no wake, trail behind ships, tilt or bob.
+9. Shield, hit, damaged, critical, carrier and death each read at game zoom; death splits into 4 quadrants.
+10. The deck shows no line at 32 px pitch and no visibly repeated plate; plates, grain, grime and small details present.
+11. Rails join cleanly in every configuration; a ship stopped at a wall visibly touches it (no gap to the footing).
+12. Low walls and the platform edge are windows: the galaxy moves behind them at a different rate from the deck.
+13. Bounce walls are told apart from rails at game zoom and flash where a shot reflects.
+14. Conveyor grates scroll at exactly the carry speed (a riding ship doesn't slide against the grate); arrows point
+    the carry way.
+15. Teleporter pairs read as pairs; pens read as team areas; flag stands and tokens read per team, home vs away.
+16. Galaxy: ≤ 3 layers, purple/blue, seamless, nebula ≤ 35% luminance; nothing in it competes with shots.
+17. Laser = team-colour glowing streak; missile leaves grey smoke; grenade shows its arc (scale + shadow + dotted
+    trail) and a shockwave matching its 64 px splash; mine blinks arming/armed.
+18. Bottom HUD only: red health, blue energy, rendered special icons; nothing over the map; HUD size unchanged.
+19. Budgets met: atlas sizes, ≤ 150 ms generation at 4x throttle, ≤ 64 MB offscreen, B2 ≥ 30 fps median recorded.
+20. Credits updated for any CC0 texture used; nothing from `artstyle/arc/` in git.
+21. Menagerie entries live with review flags; every button filmed and reviewed in motion; the art-director's best
+    verdict is `RESULT: PASS (pending owner motion check)` with the GIF paths for the owner.
