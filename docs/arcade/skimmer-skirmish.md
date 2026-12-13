@@ -844,6 +844,10 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       and missile screenshot you can see some red lasers. it's a bit longer than the width of the space ship, which
       should help with scaling". Drawn beam ≈ 1.5-2x ship diameter; in the references a ship is ~1/20 of the view
       width (ours was ~1/56), so the view zooms in to match.
+  18. Owner, 2026-12-13, verbatim: "scroll wheel should cycle between the special weapons. the game starts with no
+      special weapon charges. each weapon regenerates at its own pace, which the game designer will need to balance.
+      it's a fast paced game though. so id say 30 seconds is the absolute max". Every ship carries all specials; no
+      pick-at-base/pen loadout.
 
 ## Owner reference screenshots (found 2026-12-13)
 
