@@ -12,6 +12,11 @@
 - Each game is exactly one **mode**: `creatable` (users create sessions) or `singleton` (one persistent open world).
   The two never mix in one game.
 - A game's **app id + secret** exist only between the matchmaker and that game's server. **No user ever sees them.**
+- **Multiplayer is resolved in the lobby; no sharing in a game. Ever.** Owner (2026-12-13, verbatim): "every game
+  that has a multiplayer aspect will be resolved in the lobby. no game is launched without a full roster unless it is
+  specifically flagged as non-roster-locked. no game has a share button in the game. ever. once you are in the game,
+  you are playing. you aren't sharing. ever." Share/Invite links live in the launcher only (§10); game frontends
+  (their lobbies included) carry no share, invite or copy-link control, guarded by a test in each frontend.
 
 **Identity**
 - Identity = **Discord sign-in** or an **alias**. **No passwords.**
@@ -217,8 +222,8 @@ Owner (verbatim): "in the matchmaker, i'd like ways of sharing the games. share 
 game with the match list, share button to share the match that i'm about to start to invite people to join"
 
 **Goal:** a Share button on a game's page in the launcher (link to that game's match list), and an Invite button
-wherever a host waits for a match to start (the game's lobby, plus each match row in the launcher) that gives a
-link which lands a friend on that match, one click from joining.
+on each match row in the launcher that gives a link which lands a friend on that match, one click from joining.
+*(Amended 2026-12-13: no Invite inside game lobbies; owner rule in §1, steps 5-6 reverted.)*
 
 **Owner answers so far:** none needed; defaults below *(design choice)*.
 
@@ -287,11 +292,16 @@ link which lands a friend on that match, one click from joining.
    Names stay `el()` text nodes (S8). Tests: `share.test.ts` (invite URL, non-UUID hides, fallbacks, hostile name).
    *Done 2026-12-13:* the button sits in the lobby's action row for everyone in the lobby (players, host, watchers),
    built once so "Link copied" survives lobby updates; no-UUID sessions keep the old launcher note. ~0.6 KB gzip.
+   **Reverted 2026-12-13 (owner rule, §1: no share button in any game, ever).** `share.ts` and the button are gone;
+   the lobby footer again says "Friends join this game from the launcher". `noShareInGame.test.ts` guards it.
 6. **game-dev · game-frontend (Checkers) + holdem-frontend: Invite button while waiting.** Checkers: "Waiting for
    an opponent…" in `pages/Checkers.tsx`; Hold'em: `Waiting` in `App.tsx`. Same S9 rules with `LAUNCHER_URL`.
    Tests in each: invite URL, non-UUID hides the button, hostile name renders as text.
    *Done 2026-12-13:* "Invite friends" (`src/share.ts` + `InviteButton` in each; Hold'em's lobby moved to
    `ui/Waiting.tsx`) shows "Link copied" for 2 s or a read-only link box. +0.44 KB / +0.46 KB gzip, no new deps.
+   **Reverted 2026-12-13 (owner rule, §1: no share button in any game, ever).** `share.ts`, `InviteButton` gone in
+   both; Checkers keeps `Matchup` (now `src/Matchup.tsx`), Hold'em keeps the `ui/Waiting.tsx` extraction (now
+   tested). `CheckersLobby.test.tsx` and `ui/Waiting.test.tsx` assert no share/invite control in the lobby.
 7. **game-dev · deploy.** Move "Share links: invite friends to games" from `Nexin` `next` to `new` under the
    deploy date in `matchmaker-frontend/src/updates/updatesData.ts`; `scripts/deploy.sh matchmaker-backend
    matchmaker-frontend arcade-frontend game-frontend holdem-frontend`; then `kubectl top` matchmaker-backend:
@@ -301,9 +311,9 @@ All frontend steps: no new npm/pip dependencies, <= 2 KB gzip growth per fronten
 
 **Done means (verifier, live site, two browsers):**
 - `matchmaker.loki-console.com/games/<id>`: Share copies that URL (desktop); opening it in a fresh browser shows the match list.
-- Browser A creates an arcade match; in its lobby, Invite friends copies `matchmaker.loki-console.com/join/<session_id>`.
+- Browser A creates an arcade match; the match row's Invite in the launcher copies `matchmaker.loki-console.com/join/<session_id>`.
   Browser B (no cookie) opens it, picks a name inline, clicks Join, lands in the same lobby (A sees B listed).
-- Same for Checkers (B becomes the opponent) and Hold'em (B takes a seat).
+- Same for Checkers (B becomes the opponent) and Hold'em (B takes a seat). No game lobby shows a share/invite control.
 - Invite link to a full match shows "(full)" + Watch; to a finished match shows "This game has ended".
 - `curl` of `/api/v2/sessions/not-a-uuid` -> 404 without the id; >120 GETs/min from one IP -> 429 + Retry-After.
 - The launcher's What's new shows the entry under the deploy date.

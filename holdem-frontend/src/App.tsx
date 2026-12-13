@@ -7,7 +7,6 @@ import { ordinal, Table } from "./ui/Table";
 import { SidePanel } from "./ui/Panels";
 import { ActionBar, preAction, Reactions, type Pre } from "./ui/Controls";
 import { Waiting } from "./ui/Waiting";
-import { inviteUrl } from "./share";
 
 export default function App() {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
@@ -17,7 +16,6 @@ export default function App() {
   const [muted, setMutedState] = useState(isMuted());
   const [showSide, setShowSide] = useState(false);
   const url = websocketUrl(window.location, new URLSearchParams(window.location.search));
-  const invite = inviteUrl(new URLSearchParams(window.location.search).get("session_id"), LAUNCHER_URL);
   const lastTurn = useRef<string>("");
 
   const send = useCallback((m: ClientMessage) => {
@@ -88,7 +86,7 @@ export default function App() {
       <Header view={view} store={store} muted={muted} toggleMute={() => { setMuted(!muted); setMutedState(!muted); }}
               toggleSide={() => setShowSide(!showSide)} />
       <main className="main">
-        {view.state === "waiting" ? <Waiting view={view} store={store} start={() => send({ type: "start" })} invite={invite} />
+        {view.state === "waiting" ? <Waiting view={view} store={store} start={() => send({ type: "start" })} />
           : <Table view={view} timer={timer} bubbles={store.bubbles} />}
         {view.state === "ended" && <Results view={view} rematch={() => send({ type: "rematch" })} />}
         {store.error && <div className="toast">{store.error}</div>}
