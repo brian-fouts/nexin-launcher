@@ -662,6 +662,13 @@ rematch, Done means).
    auto-start, presence 1.5/5 s polls keep the seat and 30 s silence frees it, empty 120 s, creator 60 s, 30 min
    expiry, 500 / 3-per-creator caps, 403 without JSON or with a foreign Origin, 3 tabs behind one IP not throttled,
    identity only from cookie, no other viewer's ids.
+   *Built 2026-12-13:* layouts in `api/v2/layouts.py` (`lobby` keys above; `per_team` split like `side_seats`; `count`
+   bots need 1 team, `fill_button` needs `bots: seat`; `layout_by_setting` without `lobby` must cover every choice).
+   GET payload: `lobby_id, game_id, game_name, state, settings, watchers_allowed, layout, seats[team][seat]{team, seat,
+   name, host, bot, you}, standing[names], bots, bots_limit, host (name), you{host, seated}|null, start_in, refusal,
+   fill, full, message`. Creator sits at team 0 seat 0; the 3 s grace also runs from creation. `games/<id>` adds
+   `lobbies[{lobby_id, state, settings, players{count,max}, host}]`. Start already calls the game with `lineup`
+   (control body) and reopens on failure; go tickets, rematch and the SDK side stay in step 2.
 2. **game-dev · matchmaker-backend + sdk: launch with a lineup.** Start token, control call outside the lock, 5 s
    timeout, reopen on failure (L1/F1); lazy per-viewer go tickets (T1/T2); rematch -> lobby or direct launch. SDK
    `nexin_game/server.py`: `handle_control` takes `lineup` (validated, 400 on bad lineup, T4; session born

@@ -15,10 +15,14 @@ class ControlError(Exception):
         self.status = status
 
 
-def create_session(server, *, settings: dict, watchers_allowed: bool, creator: dict) -> dict:
-    """POST <control_url>sessions. Returns {"session_id", "connect": {"path", "params"}}."""
-    body = json.dumps({"settings": settings, "watchers_allowed": watchers_allowed,
-                       "creator": {"identity_id": creator["identity_id"], "name": creator["name"]}}).encode()
+def create_session(server, *, settings: dict, watchers_allowed: bool, creator: dict, lineup: list | None = None) -> dict:
+    """POST <control_url>sessions. Returns {"session_id", "connect": {"path", "params"}}. `lineup` (launcher lobby
+    Start, spec §13) travels only here, server to server (docs/tech/launcher-lobby.md T1)."""
+    payload = {"settings": settings, "watchers_allowed": watchers_allowed,
+               "creator": {"identity_id": creator["identity_id"], "name": creator["name"]}}
+    if lineup is not None:
+        payload["lineup"] = lineup
+    body = json.dumps(payload).encode()
     req = urllib.request.Request(
         server.control_url.rstrip("/") + "/sessions", data=body, method="POST",
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {server.control_token}"},

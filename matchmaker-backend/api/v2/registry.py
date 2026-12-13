@@ -14,6 +14,8 @@ import threading
 import uuid
 from dataclasses import dataclass, field
 
+from . import layouts
+
 HEARTBEAT_SECONDS = 5
 SERVER_TTL_SECONDS = 3 * HEARTBEAT_SECONDS  # missed 3 heartbeats -> gone
 GRACE_SECONDS = 15 * 60  # creatable session with no connected players for this long -> complete
@@ -23,6 +25,18 @@ REMATCH_RESERVE_SECONDS = 60  # >2-player rematch: seats reserved for previous p
 CLOSED_MEMORY_SECONDS = 60 * 60  # remember closed session ids so stale snapshots can't revive them
 
 ABANDONED = "game abandoned"
+
+# Launcher lobby (docs/matchmaker-spec.md §13, docs/tech/launcher-lobby.md)
+LOBBY_PRESENCE_SECONDS = 30  # no poll for this long = left: frees the seat, hands host on (L5)
+LOBBY_EMPTY_SECONDS = 120  # nobody present for this long -> closed
+LOBBY_CREATOR_SECONDS = 60  # the creator never polled within this -> closed
+LOBBY_LIFETIME_SECONDS = 30 * 60  # max age of an unlaunched lobby (L3)
+LOBBY_LAUNCHED_SECONDS = 60  # a launched lobby stays readable this long, then goes (F4)
+LOBBY_START_GRACE_SECONDS = 3.0  # Start refused this soon after the host changed (arcade room.py)
+LOBBIES_MAX = 500  # open lobbies in total (L3)
+LOBBIES_PER_CREATOR = 3  # open lobbies one identity may have (L3)
+LOBBY_MEMBERS_MAX = 64  # present people tracked per lobby (bounded memory)
+BOT = "@bot"  # a seat the host gave to a bot
 
 
 class RuleError(Exception):
@@ -51,6 +65,16 @@ class GameServer:
     release: str = ""  # the game's image tag (release-based deploys, feedback 2026-12-08 step 16)
     draining: bool = False  # a newer release took over: keeps its sessions, gets no new ones
     registered_at: float = 0.0
+    lobby: dict | None = None  # launcher lobby layout (layouts.validate_layout); None = pre-lobby flow (D1)
+    layout_by_setting: dict | None = None  # {key, layouts}: a layout per value of one choice setting
+    roster_locked: bool = True  # False: Create launches at once and players drop in (non-roster-locked, owner Q1)
+
+    @property
+    def lobby_capable(self) -> bool:
+        return self.lobby is not None or self.layout_by_setting is not None
+
+    def layout_for(self, settings: dict) -> dict | None:
+        return layouts.resolve(self.lobby, self.layout_by_setting, settings, self.players_max)
 
 
 @dataclass
@@ -106,6 +130,93 @@ class RematchOffer:
     old_host: str | None = None  # from the Closed record only (never a request field)
 
 
+@dataclass
+class Member:
+    """Someone present in a lobby: their own polls keep them here (presence, L5)."""
+    name: str
+    last_seen: float
+    joined_at: float
+
+
+@dataclass
+class Lobby:
+    """A launcher lobby (spec §13): seats fill here; the game session is created only at Start, with the lineup.
+    States: open -> starting (one start token) -> launched, or back to open (L1)."""
+    lobby_id: str
+    game_id: str
+    game_name: str
+    settings: dict
+    watchers_allowed: bool
+    layout: dict  # layouts.resolve() result: teams, per_team, seats, bots, bots_max, rules
+    creator: str
+    created_at: float
+    grid: list  # per team, per seat: None (open), an identity id, or BOT
+    bots_count: int = 0  # bots: count layouts (the host's bots count; bots take the open seats at Start)
+    members: dict = field(default_factory=dict)  # identity_id -> Member
+    host: str | None = None
+    host_since: float = 0.0
+    creator_seen: bool = False
+    empty_since: float | None = None
+    state: str = "open"  # open | starting | launched
+    start_token: str | None = None
+    launched_at: float = 0.0
+    session_id: str | None = None
+    message: str | None = None  # last start failure, shown in the lobby
+
+    def seated(self) -> list:
+        return [c for team in self.grid for c in team if c is not None and c != BOT]
+
+    def seat_of(self, identity_id: str) -> tuple | None:
+        for t, team in enumerate(self.grid):
+            for i, c in enumerate(team):
+                if c == identity_id:
+                    return t, i
+        return None
+
+    def team_counts(self) -> list:
+        """Filled seats per team that would play if Start were pressed now (bots included)."""
+        if self.layout["bots"] == "fill_on_start":
+            return list(self.layout["per_team"])
+        n = [sum(1 for c in team if c is not None) for team in self.grid]
+        if self.layout["bots"] == "count":
+            n[0] += self.bots_count
+        return n
+
+    def bots_limit(self) -> int:
+        """Most bots the host may have now: the layout's cap and the seats humans don't hold (Bling: 8 - humans)."""
+        lay = self.layout
+        if lay["bots"] in ("none", "fill_on_start"):
+            return 0
+        return max(0, min(lay["bots_max"], lay["seats"] - len(self.seated())))
+
+    def bots_now(self) -> int:
+        if self.layout["bots"] == "count":
+            return self.bots_count
+        return sum(1 for team in self.grid for c in team if c == BOT)
+
+    def uneven(self) -> bool:
+        n = self.team_counts()
+        return len(n) > 1 and (min(n) < 1 or len(set(n)) > 1)
+
+    def refusal(self) -> str | None:
+        """Why Start can't go now (None = OK); the lobby page shows the same text (ported from arcade room.py)."""
+        lay = self.layout
+        humans = len(self.seated())
+        if humans == 0:
+            return "Every seat is empty: sit down first."
+        if humans < lay["min_humans"]:
+            return f"Needs at least {lay['min_humans']} players."
+        if lay["even_teams"] and not lay["fill_button"] and self.uneven():
+            n = self.team_counts()
+            return f"Teams must be even: add a bot to {lay['teams'][n.index(min(n))]}."
+        return None
+
+    def full(self) -> bool:
+        """Every seat holds a human or a bot now (fill_on_start's bots come only at Start)."""
+        taken = sum(1 for team in self.grid for c in team if c is not None)
+        return taken + (self.bots_count if self.layout["bots"] == "count" else 0) >= self.layout["seats"]
+
+
 def _ids(values) -> list:
     return [str(v) for v in (values or []) if v]
 
@@ -117,10 +228,12 @@ class Registry:
         self.sessions: dict[str, Session] = {}
         self.closed: dict[str, Closed] = {}
         self.offers: dict[str, RematchOffer] = {}
+        self.lobbies: dict[str, Lobby] = {}
 
     # ---------------------------------------------------------------- servers
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
-                 players_max, watchers_max, settings_schema, now, release="", draining=False) -> GameServer:
+                 players_max, watchers_max, settings_schema, now, release="", draining=False, lobby=None,
+                 layout_by_setting=None, roster_locked=True) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -133,7 +246,7 @@ class Registry:
                 control_url=control_url, control_token=control_token, mode=mode, roster=roster,
                 players_min=players_min, players_max=players_max, watchers_max=watchers_max,
                 settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
-                registered_at=now,
+                registered_at=now, lobby=lobby, layout_by_setting=layout_by_setting, roster_locked=roster_locked,
             )
             self.servers[server.server_id] = server
             return server
@@ -152,6 +265,8 @@ class Registry:
                 s.pending = {i: exp for i, exp in s.pending.items() if exp > now}
             self.offers = {k: o for k, o in self.offers.items() if o.expires_at > now or o.new_session_id}
             self.closed = {k: c for k, c in self.closed.items() if now - c.at < CLOSED_MEMORY_SECONDS}
+            for lobby in list(self.lobbies.values()):  # lobby expiry runs here, never as a scan per poll (L3)
+                self._lobby_tick(lobby, now)
 
     def server(self, server_id: str, game_id: str | None = None) -> GameServer:
         s = self.servers.get(str(server_id))
@@ -385,6 +500,333 @@ class Registry:
             if identity_id not in offer.accepted:
                 offer.accepted.append(identity_id)
             return offer
+
+    # ------------------------------------------------------------------- lobbies
+    def create_lobby(self, *, server: GameServer, layout: dict, settings: dict, watchers_allowed: bool,
+                     creator: dict, now: float) -> Lobby:
+        """A new open lobby; the creator is host and takes the first seat. Caps: LOBBIES_MAX in total (429) and
+        LOBBIES_PER_CREATOR open per identity (409) (L3)."""
+        with self._lock:
+            self.prune(now)
+            open_ = [lb for lb in self.lobbies.values() if lb.state != "launched"]
+            if len(open_) >= LOBBIES_MAX:
+                raise RuleError("Too many games are waiting for players right now. Try again in a few minutes.", 429)
+            cid = creator["identity_id"]
+            if sum(1 for lb in open_ if lb.creator == cid) >= LOBBIES_PER_CREATOR:
+                raise RuleError(f"You already have {LOBBIES_PER_CREATOR} games waiting for players.", 409)
+            lobby = Lobby(
+                lobby_id=str(uuid.uuid4()), game_id=server.game_id, game_name=server.name, settings=dict(settings),
+                watchers_allowed=watchers_allowed, layout=layout, creator=cid, created_at=now,
+                grid=[[None] * n for n in layout["per_team"]], host=cid, host_since=now,
+            )
+            lobby.members[cid] = Member(name=_name(creator), last_seen=now, joined_at=now)
+            lobby.grid[0][0] = cid
+            if layout["bots"] == "count":  # the create form's "Bots" value, within the cap
+                try:
+                    want = int(settings.get("bots") or 0)
+                except (TypeError, ValueError):
+                    want = 0
+                lobby.bots_count = max(0, min(want, lobby.bots_limit()))
+            self.lobbies[lobby.lobby_id] = lobby
+            return lobby
+
+    def lobbies_for_game(self, game_id: str, now: float) -> list[Lobby]:
+        self.prune(now)
+        return [lb for lb in self.lobbies.values() if lb.game_id == str(game_id) and lb.state != "launched"]
+
+    def _close_lobby(self, lobby: Lobby) -> None:
+        self.lobbies.pop(lobby.lobby_id, None)
+
+    def _lobby_tick(self, lobby: Lobby, now: float) -> bool:
+        """Apply time: lifetime, presence timeouts, host handover, empty and no-show-creator closes. False = closed."""
+        if lobby.state == "launched":
+            if now - lobby.launched_at >= LOBBY_LAUNCHED_SECONDS:
+                self._close_lobby(lobby)
+                return False
+            return True
+        if now - lobby.created_at >= LOBBY_LIFETIME_SECONDS:
+            self._close_lobby(lobby)
+            return False
+        if lobby.state == "starting":
+            return True  # the roster is frozen while the game is called
+        if not lobby.creator_seen and now - lobby.created_at >= LOBBY_CREATOR_SECONDS:
+            self._close_lobby(lobby)
+            return False
+        left_at = []
+        for pid, m in list(lobby.members.items()):
+            if pid == lobby.creator and not lobby.creator_seen:
+                continue  # covered by the creator rule above
+            if now - m.last_seen > LOBBY_PRESENCE_SECONDS:
+                self._lobby_leave(lobby, pid)
+                left_at.append(m.last_seen + LOBBY_PRESENCE_SECONDS)
+        if lobby.host not in lobby.members:
+            seated = set(lobby.seated())
+            nxt = sorted(lobby.members, key=lambda p: (p not in seated, lobby.members[p].joined_at))
+            self._set_lobby_host(lobby, nxt[0] if nxt else None, now)
+        if lobby.members:
+            lobby.empty_since = None
+        else:
+            if lobby.empty_since is None:  # since the last one left, not since this tick noticed
+                lobby.empty_since = max(left_at) if left_at else now
+            if now - lobby.empty_since >= LOBBY_EMPTY_SECONDS:
+                self._close_lobby(lobby)
+                return False
+        return True
+
+    @staticmethod
+    def _set_lobby_host(lobby: Lobby, pid, now: float) -> None:
+        if pid != lobby.host:
+            lobby.host, lobby.host_since = pid, now
+
+    @staticmethod
+    def _lobby_leave(lobby: Lobby, pid: str) -> None:
+        lobby.members.pop(pid, None)
+        seat = lobby.seat_of(pid)
+        if seat:
+            lobby.grid[seat[0]][seat[1]] = None
+
+    def _lobby(self, lobby_id: str, now: float) -> Lobby:
+        lobby = self.lobbies.get(lobby_id)
+        if lobby is None or not self._lobby_tick(lobby, now):
+            raise RuleError("This lobby closed.", 404)
+        return lobby
+
+    def _touch(self, lobby: Lobby, who: dict | None, now: float) -> None:
+        """A viewer's own poll (or write) = presence. Identity only from the cookie (the caller passes it)."""
+        if not who or lobby.state == "launched":
+            return
+        pid = who["identity_id"]
+        m = lobby.members.get(pid)
+        if m is None:
+            if len(lobby.members) >= LOBBY_MEMBERS_MAX:
+                return
+            m = lobby.members[pid] = Member(name=_name(who), last_seen=now, joined_at=now)
+        m.last_seen = now
+        if pid == lobby.creator:
+            lobby.creator_seen = True
+        lobby.empty_since = None
+        if lobby.host is None:
+            self._set_lobby_host(lobby, pid, now)
+
+    def lobby_view(self, lobby_id: str, who: dict | None, now: float) -> dict:
+        with self._lock:
+            lobby = self._lobby(lobby_id, now)
+            self._touch(lobby, who, now)
+            return self._lobby_payload(lobby, who["identity_id"] if who else None, now)
+
+    def _writable(self, lobby_id: str, who: dict, now: float) -> Lobby:
+        lobby = self._lobby(lobby_id, now)
+        if lobby.state != "open":
+            raise RuleError("The game is starting.", 409)
+        self._touch(lobby, who, now)
+        if who["identity_id"] not in lobby.members:
+            raise RuleError("This lobby is full of people.", 409)
+        return lobby
+
+    def _host_only(self, lobby: Lobby, who: dict, what: str) -> None:
+        if lobby.host != who["identity_id"]:
+            raise RuleError(f"Only the host can {what}.", 403)
+
+    def lobby_sit(self, lobby_id: str, who: dict, team, seat, now: float) -> tuple[dict, str | None]:
+        """Take a seat (moving from your old one) in one locked step (L2). Returns (payload, start token if the lobby
+        auto-starts now that it is full)."""
+        with self._lock:
+            lobby = self._writable(lobby_id, who, now)
+            pid = who["identity_id"]
+            t, i = self._cell(lobby, team, seat)
+            cell = lobby.grid[t][i]
+            if cell == pid:
+                return self._lobby_payload(lobby, pid, now), None
+            if cell == BOT:
+                raise RuleError("A bot is in that seat.", 409)
+            if cell is not None:
+                raise RuleError("Someone is sitting there.", 409)
+            old = lobby.seat_of(pid)
+            if lobby.layout["bots"] == "count" and old is None and lobby.full():
+                if lobby.bots_count <= 0:
+                    raise RuleError("Every seat is taken.", 409)
+                lobby.bots_count -= 1  # a human sitting in a full lobby sends one bot home (Bling)
+            if old:
+                lobby.grid[old[0]][old[1]] = None
+            lobby.grid[t][i] = pid
+            token = None
+            if lobby.layout["auto_start_when_full"] and lobby.full() and lobby.refusal() is None:
+                token = self._begin_start(lobby)
+            return self._lobby_payload(lobby, pid, now), token
+
+    def lobby_stand(self, lobby_id: str, who: dict, now: float) -> dict:
+        with self._lock:
+            lobby = self._writable(lobby_id, who, now)
+            seat = lobby.seat_of(who["identity_id"])
+            if seat:
+                lobby.grid[seat[0]][seat[1]] = None
+            return self._lobby_payload(lobby, who["identity_id"], now)
+
+    def lobby_bot(self, lobby_id: str, who: dict, team, seat, on, now: float) -> dict:
+        """bots: seat layouts. The host puts a bot in an open seat (on=True) or takes one out."""
+        with self._lock:
+            lobby = self._writable(lobby_id, who, now)
+            self._host_only(lobby, who, "seat bots")
+            if lobby.layout["bots"] != "seat":
+                raise RuleError("This game doesn't take bots in seats.", 400)
+            if not isinstance(on, bool):
+                raise RuleError("on must be true or false.", 400)
+            t, i = self._cell(lobby, team, seat)
+            cell = lobby.grid[t][i]
+            if on:
+                if cell == BOT:
+                    pass
+                elif cell is not None:
+                    raise RuleError("Someone is sitting there.", 409)
+                elif lobby.bots_now() >= lobby.layout["bots_max"]:
+                    raise RuleError("No more bots fit.", 409)
+                else:
+                    lobby.grid[t][i] = BOT
+            elif cell == BOT:
+                lobby.grid[t][i] = None
+            elif cell is not None:
+                raise RuleError("A player is sitting there.", 409)
+            return self._lobby_payload(lobby, who["identity_id"], now)
+
+    def lobby_bots(self, lobby_id: str, who: dict, count, now: float) -> dict:
+        """bots: count layouts. The host sets how many bots play (at most bots_max and the seats humans leave)."""
+        with self._lock:
+            lobby = self._writable(lobby_id, who, now)
+            self._host_only(lobby, who, "change the bots")
+            if lobby.layout["bots"] != "count":
+                raise RuleError("This game doesn't take a bots count.", 400)
+            if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                raise RuleError("count must be a whole number.", 400)
+            if count > lobby.bots_limit():
+                raise RuleError(f"At most {lobby.bots_limit()} bots fit.", 409)
+            lobby.bots_count = count
+            return self._lobby_payload(lobby, who["identity_id"], now)
+
+    def lobby_start(self, lobby_id: str, who: dict, now: float) -> str:
+        """The host's Start: checks the start rule and takes the start token (open -> starting). The caller calls the
+        game outside the lock, then finish_lobby_start (L1)."""
+        with self._lock:
+            lobby = self._writable(lobby_id, who, now)
+            self._host_only(lobby, who, "start the game")
+            wait = LOBBY_START_GRACE_SECONDS - (now - lobby.host_since)
+            if wait > 0:
+                raise RuleError("You just became host: check the seats, then press Start.", 409)
+            reason = lobby.refusal()
+            if reason:
+                raise RuleError(reason, 409)
+            if lobby.layout["fill_button"] and lobby.uneven():
+                self._fill_bots(lobby)
+            return self._begin_start(lobby)
+
+    @staticmethod
+    def _fill_bots(lobby: Lobby) -> None:
+        """Fill with bots (CTF, arcade room.fill_bots): bots go into open seats of the smaller teams until every team
+        plays as many as the biggest (at least 1). Seated humans and bots stay where they are."""
+        n = lobby.team_counts()
+        want = max(1, max(n, default=0))
+        for t, team in enumerate(lobby.grid):
+            for i, c in enumerate(team):
+                if n[t] >= want:
+                    break
+                if c is None:
+                    team[i] = BOT
+                    n[t] += 1
+
+    def _begin_start(self, lobby: Lobby) -> str:
+        lobby.state = "starting"
+        lobby.start_token = secrets.token_urlsafe(16)
+        lobby.message = None
+        return lobby.start_token
+
+    def lobby_launch_info(self, lobby_id: str, token: str) -> dict | None:
+        """What the token holder needs to call the game: lineup, host, settings. None if the token is stale."""
+        with self._lock:
+            lobby = self.lobbies.get(lobby_id)
+            if lobby is None or lobby.state != "starting" or lobby.start_token != token:
+                return None
+            host = lobby.host if lobby.host in lobby.members else (lobby.seated() or [lobby.creator])[0]
+            m = lobby.members.get(host)
+            return {"game_id": lobby.game_id, "settings": dict(lobby.settings),
+                    "watchers_allowed": lobby.watchers_allowed, "lineup": self.lineup(lobby),
+                    "creator": {"identity_id": host, "name": m.name if m else "Player"}}
+
+    def lineup(self, lobby: Lobby) -> list:
+        """[{team, seat, identity_id, name} | {team, seat, bot: true}] for the control call (T1): seated humans, plus
+        bots per the layout (seat: placed bots; count: the open seats in order; fill_on_start: every open seat)."""
+        mode = lobby.layout["bots"]
+        bots_left = lobby.bots_count if mode == "count" else 0
+        out = []
+        for t, team in enumerate(lobby.grid):
+            for i, c in enumerate(team):
+                if c == BOT:
+                    out.append({"team": t, "seat": i, "bot": True})
+                elif c is not None:
+                    m = lobby.members.get(c)
+                    out.append({"team": t, "seat": i, "identity_id": c, "name": m.name if m else "Player"})
+                elif mode == "fill_on_start" or bots_left > 0:
+                    bots_left -= 1
+                    out.append({"team": t, "seat": i, "bot": True})
+        return out
+
+    def finish_lobby_start(self, lobby_id: str, token: str, now: float, *, session_id: str | None = None,
+                           message: str = "Couldn't start, try again.") -> bool:
+        """starting -> launched (session_id given) or back to open with a generic message. Only the token holder."""
+        with self._lock:
+            lobby = self.lobbies.get(lobby_id)
+            if lobby is None or lobby.state != "starting" or lobby.start_token != token:
+                return False
+            lobby.start_token = None
+            if session_id:
+                lobby.state, lobby.session_id, lobby.launched_at = "launched", str(session_id), now
+            else:
+                lobby.state, lobby.message = "open", message
+                for m in lobby.members.values():  # the call took a while: nobody counts as gone for it
+                    m.last_seen = max(m.last_seen, now - LOBBY_PRESENCE_SECONDS / 2)
+            return True
+
+    @staticmethod
+    def _cell(lobby: Lobby, team, seat) -> tuple:
+        if any(isinstance(v, bool) or not isinstance(v, int) for v in (team, seat)):
+            raise RuleError("team and seat must be numbers.", 400)
+        if not (0 <= team < len(lobby.grid) and 0 <= seat < len(lobby.grid[team])):
+            raise RuleError("No such seat.", 400)
+        return team, seat
+
+    def _lobby_payload(self, lobby: Lobby, me: str | None, now: float) -> dict:
+        """What one viewer sees (T4): per seat only {team, seat, name, host, bot, you}; never identity ids, server,
+        URLs, tickets or the start token."""
+        lay = lobby.layout
+        name = lambda pid: lobby.members[pid].name if pid in lobby.members else "Player"  # noqa: E731
+        seats = [[{"team": t, "seat": i, "name": None if c is None else ("Bot" if c == BOT else name(c)),
+                   "host": c is not None and c == lobby.host, "bot": c == BOT, "you": me is not None and c == me}
+                  for i, c in enumerate(team)] for t, team in enumerate(lobby.grid)]
+        seated = set(lobby.seated())
+        standing = [m.name for pid, m in sorted(lobby.members.items(), key=lambda p: p[1].joined_at)
+                    if pid not in seated]
+        is_host = me is not None and me == lobby.host
+        return {
+            "lobby_id": lobby.lobby_id, "game_id": lobby.game_id, "game_name": lobby.game_name, "state": lobby.state,
+            "settings": dict(lobby.settings), "watchers_allowed": lobby.watchers_allowed,
+            "layout": {k: lay[k] for k in ("teams", "per_team", "seats", "bots", "bots_max", "min_humans",
+                                           "even_teams", "fill_button", "auto_start_when_full")},
+            "seats": seats, "standing": standing, "bots": lobby.bots_now(), "bots_limit": lobby.bots_limit(),
+            "host": name(lobby.host) if lobby.host else None,
+            "you": None if me is None else {"host": is_host, "seated": me in seated},
+            "start_in": round(max(0.0, LOBBY_START_GRACE_SECONDS - (now - lobby.host_since)), 1),
+            "refusal": lobby.refusal(), "fill": lay["fill_button"] and lobby.uneven(), "full": lobby.full(),
+            "message": lobby.message,
+        }
+
+    def lobby_row(self, lobby: Lobby) -> dict:
+        """A waiting lobby on the game page ("Lobby n/m")."""
+        host = lobby.members.get(lobby.host) if lobby.host else None
+        return {"lobby_id": lobby.lobby_id, "state": lobby.state, "settings": dict(lobby.settings),
+                "players": {"count": len(lobby.seated()), "max": lobby.layout["seats"]},
+                "host": host.name if host else None}
+
+
+def _name(who: dict) -> str:
+    return (" ".join(str(who.get("name") or "").split()) or "Player")[:24]
 
 
 REGISTRY = Registry()

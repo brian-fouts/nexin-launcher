@@ -40,6 +40,27 @@ class _PerIdentity(_Rate):
         return self.cache_format % {"scope": self.scope, "ident": who["identity_id"]}
 
 
+class _PerIdentityOrIP(_Rate):
+    """Keyed on the identity cookie, or the client IP for visitors without one."""
+
+    def get_cache_key(self, request, view):
+        who = ident.from_request(request)
+        key = f"id:{who['identity_id']}" if who else f"ip:{client_ip(request)}"
+        return self.cache_format % {"scope": self.scope, "ident": key}
+
+
+class LobbyIdentityThrottle(_PerIdentityOrIP):
+    scope = "v2_lobby_identity"  # GET lobbies/<id>: one viewer's polls (launcher-lobby.md T6)
+
+
+class LobbyIPThrottle(_PerIP):
+    scope = "v2_lobby_ip"  # GET lobbies/<id>: a whole NAT (several browsers) fits under this one
+
+
+class LobbyWriteThrottle(_PerIdentityOrIP):
+    scope = "v2_lobby_write"  # POST lobbies/<id>/...
+
+
 class SessionInfoThrottle(_PerIP):
     scope = "v2_session_info"  # GET sessions/<id> (invite page polls it)
 

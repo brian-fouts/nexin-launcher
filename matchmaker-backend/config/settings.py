@@ -135,6 +135,11 @@ REST_FRAMEWORK = {
         "v2_feedback_ip": "5/10m",  # docs/tech/player-feedback.md F3: per IP and per identity, both checked
         "v2_feedback_identity": "5/10m",
         "v2_updates": "120/min",
+        # launcher lobby polls (docs/tech/launcher-lobby.md T6): 1.5 s polls = 40/min per tab; 3 browsers behind one
+        # NAT = 120/min, far under the per-IP bucket. Not the sessions/<id> bucket (120/min per IP).
+        "v2_lobby_identity": "120/min",
+        "v2_lobby_ip": "600/min",
+        "v2_lobby_write": "60/min",
     },
 }
 

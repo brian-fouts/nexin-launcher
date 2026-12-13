@@ -11,7 +11,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from ..permissions import IsAppAuthenticated
-from . import control, identity as ident, tickets
+from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
 from .throttles import AliasThrottle, CreateSessionThrottle, SessionInfoThrottle, TicketThrottle
@@ -68,12 +68,24 @@ def register(request):
         release = str(d.get("release") or "")
         if not re.match(r"^[0-9a-f]{0,40}$", release):
             raise ValueError("release must be a git SHA (image tag).")
+        # launcher lobby (spec §13, launcher-lobby.md D4): optional until step 8; bad -> 400
+        lobby = None if d.get("lobby") is None else layouts.validate_layout(
+            d["lobby"], schema=schema, players_max=pmax)
+        by_setting = layouts.validate_by_setting(d.get("layout_by_setting"), schema=schema, players_max=pmax)
+        if by_setting and lobby is None:
+            field = next(f for f in schema if f["key"] == by_setting["key"])
+            if {str(c) for c in field["choices"]} - set(by_setting["layouts"]):
+                raise ValueError("layout_by_setting needs a layout for every choice, or a lobby for the rest.")
+        roster_locked = d.get("roster_locked", True)
+        if not isinstance(roster_locked, bool):
+            raise ValueError("roster_locked must be true or false.")
     except (ValueError, SettingsError) as e:
         return _err(e, status.HTTP_400_BAD_REQUEST)
     server = REGISTRY.register(
         game_id=str(request.app.app_id), name=name, frontend_url=frontend_url, control_url=control_url,
         control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
         watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=d.get("draining") is True,
+        lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)
@@ -331,6 +343,9 @@ def game_detail(request, game_id):
     data["sessions"] = []
     for x in sorted(sessions, key=lambda x: x.created_at):
         data["sessions"].append(_session_row(x, REGISTRY.servers[x.server_id], me, now))
+    # launcher lobbies waiting for players ("Lobby n/m" rows, spec §13 step 3)
+    data["lobbies"] = [REGISTRY.lobby_row(lb) for lb in
+                       sorted(REGISTRY.lobbies_for_game(str(game_id), now), key=lambda lb: lb.created_at)]
     return Response(data)
 
 
@@ -376,6 +391,16 @@ def session_info(request, session_id):
     return resp
 
 
+def _lobby_layout(servers, server, chosen) -> dict | None:
+    """The launcher lobby layout if Create opens a lobby, else None (today's flow: a session at once). A lobby only
+    when every serving server registered one and none is draining (capability, not game id: D1/D2), the game is
+    roster-locked and the layout has more than one seat (spec §13)."""
+    if not all(s.lobby_capable and not s.draining for s in servers) or not server.roster_locked:
+        return None
+    layout = server.layout_for(chosen)
+    return layout if layout is not None and layout["seats"] > 1 else None
+
+
 @api_view(["POST"])
 @permission_classes([AllowAny])
 @throttle_classes([CreateSessionThrottle])
@@ -397,8 +422,13 @@ def create_session(request, game_id):
     server = min(servers, key=lambda s: counts.get(s.server_id, 0))  # ties: the newest (list order)
     try:
         chosen = resolve(server.settings_schema, d.get("settings"))
-        session = _create(server, creator=who, settings_=chosen,
-                          watchers_allowed=bool(d.get("watchers_allowed", True)) and server.watchers_max > 0, now=now)
+        watchers_allowed = bool(d.get("watchers_allowed", True)) and server.watchers_max > 0
+        layout = _lobby_layout(servers, server, chosen)
+        if layout is not None:
+            lobby = REGISTRY.create_lobby(server=server, layout=layout, settings=chosen,
+                                          watchers_allowed=watchers_allowed, creator=who, now=now)
+            return Response({"lobby_id": lobby.lobby_id}, status=status.HTTP_201_CREATED)
+        session = _create(server, creator=who, settings_=chosen, watchers_allowed=watchers_allowed, now=now)
         url = _player_url(server, session, who, now)
     except SettingsError as e:
         return _err(e, 400)
