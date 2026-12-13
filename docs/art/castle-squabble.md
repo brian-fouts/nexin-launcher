@@ -434,3 +434,32 @@ player knows which half they are in. Only the middle is symmetric.
 8. Perf: <= 6 draws, <= 8 MB, no added triangles at map zoom; the bench rows at both zooms pass P2. Vitest for the
    table (lane band, build areas, scale caps, middle symmetry) and for culling.
 9. Credits list every Poly Haven / ambientCG asset used. No other sources.
+
+### Step 6 review 1 (2026-12-13, art-director): changes to the brief
+
+Commit 565cd2bf failed review: at game zoom the landmarks are specks, so the screens are not recognisable and the
+middle is not obvious. The caps above were written for props next to the lane. They stay for those props. The deep
+grass gets bigger set pieces:
+
+- **Banner height:** the Arrow Tower is 91 u, so "below the tower" wins: 82 u is accepted (it was 120 u in the brief).
+- **Near-lane props** (roadside stones, banners): caps unchanged.
+- **Set pieces in the deep grass:**
+  - North, y 30-250: any height (they rise away from the lane).
+  - South, y >= 880: still keep y - 0.6 h >= 665.
+  - Size: a group may span **600-900 u in x**, with pieces up to **200 u tall** and footprints up to 300 x 150 u (a
+    castle-sized ruin is fine; it stays smaller than a castle).
+  - No door, roof, flag or player colour, so a set piece never reads as a building.
+- **West field:** a **ruined fort**:
+  - a broken wall run 400-600 u long (modular_fort_01 wall pieces) with one broken tower ~150 u;
+  - the tower must read as masonry from the camera: square or round with stone courses, a jagged top, one arch or
+    window opening (today's ruin reads as a bucket and the wall as a trough);
+  - a rubble field round it.
+- **East field:** a **stand of 3-5 dead trees**:
+  - 150-250 u, upright, with a clear trunk-and-bare-branches silhouette from above (today's tree reads as a lump);
+  - a rock outcrop beside them.
+- **Middle:**
+  - **3 banners per side** lining both lane edges at x 6005 and 6005 ± 160 (6 total, same sprite);
+  - the standing-stone ring enlarged to Ø ~250 with stones 60-90 u, in the north deep grass at x 6005.
+  - The middle must still read with one banner row cut off.
+- **Check:** at 1512x860 game zoom, the reduced five-screen strip must let a stranger name each screen (castle /
+  ruined fort / banners + stones / dead trees / castle).
