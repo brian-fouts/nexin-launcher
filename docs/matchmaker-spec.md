@@ -497,6 +497,11 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
    `api/tests/test_feedback_command.py` (every subcommand and transition, word/char limits, id prefix + ambiguous
    prefix, `\x1b]52;...` body prints no ESC, untrusted fence, headline `"; rm -rf / #` stored verbatim),
    `scripts/tests/test_feedback_sh` (args passed through unchanged, no shell evaluation).
+   *Done 2026-12-13:* `accept` sets `decided_at` (what `updates` bounds on) and refuses multi-line or control-char
+   headlines; `decline` also works on accepted items (change of mind); `hide` from any status; ship date defaults to
+   today (pod date, UTC). The fence in `show` is longer than any backtick run in the player text. `feedback.sh` uses
+   the Mac's `kubectl` directly (not ssh, which would re-join args into a shell string). Test:
+   `scripts/tests/test_feedback_sh.sh`.
 3. **game-dev · matchmaker-frontend: three entry points.** `src/feedback/FeedbackForm.tsx` (+ `AliasPrompt` when no
    identity), `src/feedback/FeedbackPage.tsx` at `/feedback` + "Feedback" in `navItems`; "Give feedback" on
    `src/v2/GamePage.tsx` (opens the form for that game); pitch card at the bottom of `src/v2/GamesPage.tsx`;
