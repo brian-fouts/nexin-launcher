@@ -1836,3 +1836,47 @@ economy to break an idle human, and longer against one who builds. No bot change
 
 Unit textures 59 → 25 MB, unit draw calls 47 → 28, units frame time 4.9 → 2.0-2.8 ms at game zoom (4x throttle).
 Units look and move the same (A/B render per kind). Details: docs/tech/castle-squabble.md "PERF-1 result".
+
+### Balance round 2 (last round): the gun works, the sample is one-sided (game-designer, 2026-12-13; math only)
+
+Live check on edde0667920b: defaults (start 300, 20 min), 1v1, scripted human vs 1 bot. Contested batch median 7.4 min
+(5.4-8.4), bot won 11/12. Idle-human batch median 5.4 min (target >= 4: PASS). 0/25 draws.
+
+**1. The round-1 model predicted these numbers.** Every scripted match is a "clear edge" match, not an even one:
+- The bot spent 1.1-2.4x the human (median ~1.3x).
+- It bought 18-53 upgrades, against the human's 0-12. Upgrades are 1.07-1.20x more army per gold.
+- It made 1.3-4x the kills, and bounties are about half of all income, so the edge compounds.
+- Even the closest pairs (2640 vs 2866 spent, 2760 vs 2910) end with the bot castle at 6000.
+- That is r >= 1.3, where round 1 predicted **6-8 min**; observed median 6-7.4. Idle: predicted 4-5, observed 5.4.
+
+The model is within ~10%, so its other rows stand: r = 1.1 gives 11-13 min, r = 1.05 gives 15-16, and only near dead
+even matches reach 20.
+
+**2. So no gun change (160 is withdrawn).** A stronger gun mainly stretches lost matches: a beaten player would wait
+10+ min for a loss they can already see. The 12-20 min target describes even matches, and no batch so far contained
+one. A one-sided match should end in 5-8 min.
+
+**3. The fair test is bot vs bot.** Both sides run the same policy, so r is near 1 with only counter-pick variance.
+It cannot be run live today: the lobby needs a seated human, and a seat left mid-match gets no stand-in. Headless
+or sped-up full matches are off the table (math-only rule).
+
+Game-dev change: **"Watch bots"**. A lobby creator who stands up (a watcher) may Start, and every seat becomes a bot.
+The watcher follows with H/M/E and pans; the room ends normally. MATCHLOG has humans 0 in both teams. No new
+gameplay. Tests:
+- room pytest: the start with 0 seated humans is allowed only when the creator is the watcher; the match runs and
+  logs.
+- the existing lobby tests pass.
+
+**4. Product note for the owner (not blocking).** Against the default bot, an active but simple player (no upgrades)
+loses about 11 of 12 and never damages the bot castle. Round 1's coach line and the gun's impact ring already explain
+why. A bot difficulty setting (Easy: no upgrades, no fast re-decide when rich) could go to What's next if the owner
+wants solo play to be winnable for newcomers. That is a product choice, not part of this fix.
+
+**Done means:**
+1. "Watch bots" ships with the tests above.
+2. Live: 10+ all-bot 1v1 matches at defaults (`settings.starting_gold` 300, `time_limit` 20, humans 0): median 12-20
+   min, draws <= 20%, and the side behind on castle HP at 10 min wins >= 20%.
+   - If the median is < 12, apply the gun 160 fallback once and re-check once.
+   - If draws are > 20%, set gun dmg to 90 once.
+   - Then report; no further rounds.
+3. Scripted-human matches stay a regression check: median 5-9 min, and the idle castle falls at >= 4 min.
