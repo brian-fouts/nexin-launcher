@@ -1943,3 +1943,9 @@ GUN_BOUNTY formula unchanged, so a gun kill pays the castle team the same total)
 castle panel now reads "Castle gun: 120 dmg, splash, pays bounty to your team" (`castleGunText`). Tests:
 test_castle_gun.py (L1 Grunt pays 3, L3 pays 6, the gun pays the same, `bounty_scale` in `static`), test_castle_gold.py,
 castleGun.test.ts. Done-means 2-3 (live Watch-bots sample) are for the verifier after deploy.
+
+### Owner decision 2026-12-13: match length
+
+After balance round 3 (all-bot 1v1 median 7.4 min, 6.1-10.1, 0 draws), the owner chose: **6-10 min matches are fine.**
+Balance work on match length stops here; the 20-min time limit stays only as a draw cap. Live targets "median 12-20 min"
+in earlier briefs are superseded by "median 6-10 min".
