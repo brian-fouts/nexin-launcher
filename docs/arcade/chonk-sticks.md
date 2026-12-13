@@ -1808,6 +1808,97 @@ Many bounces and chaos are wanted. Reading (orchestrator, CTO HL7): the 8 s is a
 4. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 3b0742a7` and `ship 0d802254`; docs/status.md.
 
+### Hook length curve brief (step 2, game-designer 2026-12-13)
+
+Owner Q1: "extreme", "if it doesn't seem broken, then it isn't correct", full-length hook at max level ~8 s to return.
+Orchestrator: max level = hook length 20 **and** hook speed 20 (2952 u/s), empty, every bounce. The hook flies home in a
+straight line, not back along its bounces (CTO HL7), so **round trip = range / speed + straight-line distance home / speed**.
+The home leg is at most ~1.4 s. That puts L20 at **~23000 u (14 map widths)**, not ~11800 (which assumed it retraces).
+
+Reference throw (the one the table and the tests use): a team-0 chonk standing at x 270, y H/2 (its bank's middle)
+throws straight right, empty, hitting nobody. The tip starts at x 292 and reflects between x 13 and W - 13.
+Home leg = |end x - 270| - 22. Speed = 1230 x (1 + 0.07 x speed level). Angled throws bounce off the top and bottom
+too (every 586 u), and the home leg differs by at most ~1.4 s.
+
+**Curve.** Base (0 levels) 818 -> **980**, so level 1 adds 170 like the levels after it and the gains never shrink.
+Levels 1-5: each gain is x1.14 the last. Levels 6-20: each gain is x1.18 the last. Every gain is >= 170 u
+(> 10 % of W 1628) and larger than the one before.
+
+| Level | Range | Gain | Map widths | Back-wall bounces (ref) | Round trip, speed 0 | speed 10 | speed 20 |
+|---|---|---|---|---|---|---|---|
+| 0 | 980 | - | 0.6 | 0 | 1.6 | 0.9 | 0.66 |
+| 1 | 1150 | 170 | 0.7 | 0 | 1.9 | 1.1 | 0.78 |
+| 2 | 1340 | 190 | 0.8 | 1 | 2.2 | 1.3 | 0.90 |
+| 3 | 1560 | 220 | 1.0 | 1 | 2.2 | 1.3 | 0.90 |
+| 4 | 1810 | 250 | 1.1 | 1 | 2.2 | 1.3 | 0.90 |
+| 5 | 2100 | 290 | 1.3 | 1 | 2.2 | 1.3 | 0.90 |
+| 6 | 2440 | 340 | 1.5 | 1 | 2.2 | 1.3 | 0.90 |
+| 7 | 2840 | 400 | 1.7 | 1 | 2.4 | 1.4 | 1.01 |
+| 8 | 3310 | 470 | 2.0 | 2 | 2.8 | 1.6 | 1.16 |
+| 9 | 3860 | 550 | 2.4 | 2 | 3.7 | 2.2 | 1.53 |
+| 10 | 4520 | 660 | 2.8 | 2 | 4.7 | 2.8 | 1.98 |
+| 11 | 5300 | 780 | 3.3 | 3 | 4.8 | 2.8 | 1.98 |
+| 12 | 6220 | 920 | 3.8 | 4 | 5.2 | 3.0 | 2.16 |
+| 13 | 7310 | 1090 | 4.5 | 4 | 6.7 | 3.9 | 2.78 |
+| 14 | 8600 | 1290 | 5.3 | 5 | 7.4 | 4.3 | 3.07 |
+| 15 | 10120 | 1520 | 6.2 | 6 | 8.6 | 5.1 | 3.60 |
+| 16 | 11910 | 1790 | 7.3 | 7 | 10.0 | 5.9 | 4.15 |
+| 17 | 14040 | 2130 | 8.6 | 8 | 12.4 | 7.3 | 5.17 |
+| 18 | 16550 | 2510 | 10.2 | 10 | 13.9 | 8.2 | 5.79 |
+| 19 | 19510 | 2960 | 12.0 | 12 | 16.1 | 9.5 | 6.71 |
+| 20 | 23020 | 3510 | 14.1 | 14 | 19.2 | 11.3 | 8.00 |
+
+Levels 2-6 have the same round trip on the reference throw: the extra length is spent coming back toward you after
+the back-wall bounce. Geometry: L1 1150 reaches the back line from the river edge at half a screen up or down
+(planner: ~1150). L5 2100 bounces off the enemy back wall from your bank's middle at up to ~50 degrees, and from your
+own back wall straight across up to ~40 degrees. From L8 every throw crosses the map twice or more.
+
+**What it teaches / the choice.** Levels 1-5 buy reach: once the range passes the map diagonal (1739, about L4),
+every enemy is in a straight-line throw. Levels 6-20 buy chaos: a longer path through the bounces, more chances to
+catch someone, and a long fog-lifting tip on the enemy bank. The cost is that you can't throw again until the hook is
+home. A miss at L20 with no speed levels locks you out for 19 s, and for 8 s at speed 20. So length needs speed to go
+with it: a real, visible choice, not an uber stat.
+
+**Limits.**
+- **Bouncy**: cap = max(2800, 1.5 x hook_range); grow 1.5 and grow_bounces 5 stay. At L20 the cap is ~34500 (~12 s
+  round trip at speed 20). Bouncy adds reach at every level, most at low levels.
+- **BOUNCE_LIMIT 64** (CTO HL1). Worst case: L20 + Bouncy thrown near-vertical = 34500 / 586 ~ 59 bounces < 64.
+  BOUNCE_STEPS 4 stays: 98 u per tick at most, and walls are >= 586 apart (2 at a corner).
+- **Drag**: the catch flies straight home at 0.7 x speed, so the longest drag is the map diagonal less the radii
+  (~1700 u): **2.0 s at speed 0, 0.8 s at speed 20**, whatever the length. Unchanged.
+- **Spawn shield** 5 s (RESPAWN 3) stays the only spawn guard. A bouncing hook through a spawn bounces through
+  shielded chonks without catching them (existing rule; test it at L20).
+- **OUTRANGED_BY**: past L4 nobody is out of straight-line reach, so the level difference means nothing. The
+  "Out-ranged" death tip fires only when the victim's hook_range < the distance to its killer at the kill. Drop the
+  level rule.
+- **Bots**: their reach check (`d < hook_range + 40`) stays. Scout and blind throws (BOT_SCOUT_HOOK, BOT_BLIND_HOOK)
+  happen only while their reference round trip is <= 3 s, so bots don't lock themselves out for 19 s on a guess. Throws
+  at a seen enemy are unchanged (fair perception).
+- **Economy**: `test_hook_length_is_the_strong_stat` changes. Levels 1-5 are still the strong stat (KD band 2.0-4.0 at
+  L5); past L5 there is no new straight-line reach, and the value is chaos (and fog), recorded here rather than banded.
+  The other six stats stay in their bands. Long tips lift fog like a Flare: accepted (chaos), Flare price unchanged.
+
+**Feedback.** The shop tooltip for hook length shows the range, the map widths and the round trip at your current
+speed, e.g. "23020 (14 map widths), 8.0 s out and back". The speed tooltip shows the new round trip, so the length
+vs speed choice reads before you buy. While your hook is out, the Hook tile shows it as out (not ready), so a long miss
+is readable.
+
+**Risk for the owner (not blocking this build):** a reel-in (throw button again: the hook turns home where it is)
+would remove the 19 s lockout and keep the chaos. It is a new mechanic: game-dev, only with the owner's OK.
+
+**Done means (level-designer builds; game-designer checks the printed table):**
+1. Hook length is a 21-entry table (levels 0-20) at the top of chonk.py, exactly as above (±10 u). HOOK_RANGE (L0) is 980.
+2. Test: every gain is >= 170 and larger than the gain before it (levels 1-20).
+3. Test: the L1 and L5 geometry points by ray trace plus one live throw each (as in the plan).
+4. Test: a live empty reference throw at length 20 and speed 20 is home in 7.5-8.5 s. The table's round-trip column,
+   computed from the formula, is within 0.1 s of the table above.
+5. Bouncy cap = max(2800, 1.5 x range); test: at L20, Bouncy goes further than without it. BOUNCE_LIMIT 64; test: an
+   L20 Bouncy near-vertical throw ends by range, not by the limit.
+6. Death tip: "Out-ranged" only when the victim's range < the distance to the killer; bot scout/blind throws only at
+   round trip <= 3 s; test each.
+7. The economy pin is updated as above; the other six stats are still in band.
+8. The stat_text / tooltip shows the range, the map widths and the round trip at the current speed; `reachTick` reads the table.
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - No "HOOK READY" box; the Hook tile in the bottom bar shows a cooldown fill and lights when ready.
 - Kills/headshots/bullseyes ("X hooked Y") appear in the top bar's message line, never over the map; the respawn
