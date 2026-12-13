@@ -924,6 +924,8 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       screen, which is roughly your projected area of influence". Minimap (in the bottom HUD) covers the view box grown
       by half a screen on every side (2x width, 2x height); the server sends that area, and entities outside the
       screen but inside it arrive only as minimap dots (team + kind, coarse position).
+      Owner, verbatim: "lets utilize our hud. the original had a very minimal hud. we will keep ours for consistency".
+      Minimap lives in our bottom HUD.
 
 ## Owner reference screenshots (found 2026-12-13)
 
