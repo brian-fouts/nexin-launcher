@@ -2,7 +2,8 @@
 // map. there should be nothing on top of the map unless the hud is already full"): the timer goes on the top bar, the
 // four verbs are bottom-panel tiles with cooldown sweeps, and the scoreboard + respawn countdown sit in the bottom
 // panel's status. The canvas only draws the world.
-import { fmtTime } from "../util";
+import { color, fmtTime } from "../util";
+import type { ScoreRow, Selection } from "./hudLogic";
 
 /** Cooldown totals (arcade/games/bounty.py FIRE_CD, DASH_CD, CLOAK_CD, DECOY_CD). */
 export const BOUNTY_CD: Record<string, number> = { fire: 0.5, dash: 4, cloak: 11, decoy: 8 };
@@ -29,19 +30,22 @@ export function bountyTimer(g: { limit: number; tl: number; t: number }) {
   return { key: "time", icon: "⏱", value: fmtTime(g.tl - g.t), title: `first to ${g.limit} wins; time left` };
 }
 
-interface BoardRow { id: string; n: string; s: number; k: number; d: number; st: number; b?: boolean }
+interface BoardRow { id: string; n: string; s: number; k: number; d: number; st: number; b?: boolean; c?: number }
 
-/** The scoreboard as status rows: "👑 name 🔥3" -> "score (k/d)", best first, you marked with ▶. */
-export function bountyBoardRows(board: BoardRow[], meId?: string): [string, string][] {
-  return board.slice().sort((a, b) => b.s - a.s).map((r) => [
-    `${r.id === meId ? "▶ " : ""}${r.b ? "👑 " : ""}${r.n}${r.st >= 2 ? ` 🔥${r.st}` : ""}`,
-    `${r.s} (${r.k}/${r.d})`,
-  ]);
+/** The scoreboard for the bottom panel's board (owner 2026-12-13: never over the arena): "👑 name 🔥3" with
+ *  "score (k/d)", best first, your row marked by the board itself (me). */
+export function bountyBoard(board: BoardRow[], meId?: string): ScoreRow[] {
+  return board.slice().sort((a, b) => b.s - a.s).map((r) => ({
+    name: `${r.b ? "👑 " : ""}${r.n}${r.st >= 2 ? ` 🔥${r.st}` : ""}`,
+    color: typeof r.c === "number" ? color(r.c) : "",
+    score: `${r.s} (${r.k}/${r.d})`,
+    me: r.id === meId,
+  }));
 }
 
-/** The status panel's title: you (or Watching), with the respawn countdown while you are down. */
-export function bountyStatusTitle(me: { alive: boolean; respawn: number } | null | undefined, row?: BoardRow): string {
-  if (!me || !row) return "Watching";
-  const name = `${row.b ? "👑 " : ""}${row.n}`;
-  return me.alive ? name : `${name}: respawning in ${me.respawn.toFixed(1)}s`;
+/** The status box: you (or Watching), with the respawn countdown while you are down. */
+export function bountyStatus(me: { alive: boolean; respawn: number } | null | undefined, row: BoardRow | undefined, hint?: string): Selection {
+  if (!me || !row) return { title: "Watching", watching: true };
+  const title = `${row.b ? "👑 " : ""}${row.n}`;
+  return me.alive ? { title, hint } : { title, respawn: `${me.respawn.toFixed(1)} s`, hint };
 }

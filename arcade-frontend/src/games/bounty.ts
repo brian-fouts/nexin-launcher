@@ -8,7 +8,8 @@ import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
 import { OwnPredictor } from "./bountyPredict";
 import { Hud } from "./hud";
-import { BOUNTY_VERBS, bountyBoardRows, bountyStatusTitle, bountyTimer, bountyVerb } from "./bountyHud";
+import type { ScoreRow } from "./hudLogic";
+import { BOUNTY_VERBS, bountyBoard, bountyStatus, bountyTimer, bountyVerb } from "./bountyHud";
 import { drawQueue } from "./queuePath";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -44,6 +45,7 @@ export default function bounty(c: GameCtx): GameClient {
   let cast: ModelLayer | null = null, destroyed = false, lastT = 0;
   import("./modelLayer").then(({ ModelLayer }) => { if (!destroyed) cast = new ModelLayer(BOUNTY_ROSTER, 3000, 2); }).catch(() => { /* 2D stays */ });
   const PAD = 80;
+  let boardOf: unknown = null, boardRows: ScoreRow[] = [];
 
   return {
     state(g, events, _s, now) {
@@ -186,8 +188,10 @@ export default function bounty(c: GameCtx): GameClient {
         { key: "streak", icon: "🔥", value: row.st, title: "kill streak (3+ carries the bounty)" }] : []),
       bountyTimer(g),
     ]);
-    shell.select({ title: bountyStatusTitle(me, row), rows: bountyBoardRows(g.board, me?.id),
-      hint: me ? `right-click: walk · shift queues · ${BOUNTY_STOP_KEY.toUpperCase()} stops` : undefined });
+    shell.goal(String(g.limit), "First to");
+    if (g.board !== boardOf) { boardOf = g.board; boardRows = bountyBoard(g.board, me?.id); } // once a snapshot
+    shell.board(boardRows);
+    shell.select(bountyStatus(me, row, me ? `right-click: walk · shift queues · ${BOUNTY_STOP_KEY.toUpperCase()} stops` : undefined));
     if (!me) return;
     for (const v of BOUNTY_VERBS) shell.bar.update(v.key, bountyVerb(v.key, me));
   }

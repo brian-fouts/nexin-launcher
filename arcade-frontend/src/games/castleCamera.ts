@@ -6,10 +6,11 @@ import type { Fit } from "../util";
 import { clampCenter } from "./escapeCamera";
 
 /** The side column a player's view leaves free, px: none (owner 2026-12-09: the old menu column left "a big blank space
- *  on the left side"; the scoreboard is a small HUD overlay now). The strip above (castle HP) and below (hint). */
+ *  on the left side"). No strips above or below either (owner 2026-12-13): castle HP, clock and the build hint moved
+ *  into the HUD (goal plaque, hint row), so the map fills the whole canvas. */
 export const SIDE = 0;
-export const TOP = 60;
-export const BOTTOM = 10;
+export const TOP = 0;
+export const BOTTOM = 0;
 /** Edge pan: the pointer this close to the view's edge pans in Manual (px). */
 export const EDGE = 24;
 /** Seconds without a hit on your castle before a new off-screen hit raises the alert; the alert clears after as long

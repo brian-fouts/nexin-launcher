@@ -24,8 +24,9 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
     const exp: Record<string, [number, number]> = { // view h px, visible width (world units)
       // the command bar is a fixed two tile rows in every window (owner 2026-12-11: the hud never changes size)
       // the view fills the canvas width (owner 2026-12-11: no unused space): visible width = view.w * H / view.h
-      "1280x720": [416, 3231], "1366x768": [464, 3091], "1512x860": [556, 2855], "1920x1080": [776, 2598],
-      "1024x768": [464, 2317], "1600x1200": [896, 1875], "2560x1080": [776, 3464], "1280x600": [296, 4541],
+      // no strips above or below (owner 2026-12-13: castle HP, clock and hint are in the HUD): the view is the canvas
+      "1280x720": [486, 2765], "1366x768": [534, 2686], "1512x860": [626, 2536], "1920x1080": [846, 2383],
+      "1024x768": [534, 2013], "1600x1200": [966, 1739], "2560x1080": [846, 3177], "1280x600": [366, 3672],
     };
     for (const [ww, wh] of WINDOWS) {
       const { v, box } = camera(ww, canvasH(ww, wh), 0, 0, 0);
@@ -155,7 +156,7 @@ describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", (
   // (towers, banners and smoke room: spriteSize, not the hit radius) inside the play view, which sits below the top
   // resource bar and above the bottom panel (hud.ts lays the canvas out between them; the panel's height is
   // commandBarLogic's for the 12 tiles at this width)
-  it("(e) at every window, West scrolled fully left and East fully right, clear of the scoreboard", () => {
+  it("(e) at every window, West scrolled fully left and East fully right, nothing over it", () => {
     const half = spriteSize(CR) / 2;
     for (const [ww, wh] of WINDOWS) {
       const ch = canvasH(ww, wh);
@@ -167,12 +168,8 @@ describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", (
         expect(CX[tm] + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.x1);
         expect(CY - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.y0);
         expect(CY + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.y1);
-        expect(v.top).toBeGreaterThan(0); // the castle HP strip in the canvas sits above the view, too
-        // clear of the scoreboard (hud.css .hud-sb: top right, 6 px under the resource bar, at most 220 px + padding
-        // wide; 10 rows of 17 px + the 16 px header + padding): canvas px
-        const [sbW, sbH] = [8 + 220 + 16, 6 + 16 + 10 * 17 + 10];
-        const left = (CX[tm] - half) * f.s + f.ox, top = (CY - half) * f.s + f.oy;
-        expect(left + 2 * half * f.s <= ww - sbW || top >= sbH, `${ww} ${tm} under the scoreboard`).toBe(true);
+        expect(v.top).toBe(0); // no strip: castle HP and the scoreboard are in the HUD, never over the field
+        expect(f.s).toBeGreaterThan(0);
       }
     }
   });

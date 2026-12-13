@@ -45,6 +45,9 @@ import { Shop } from "./shop";
  *  puts window.__castleCam on the page (camera jumps, a forced front marker / castle alert for review screenshots). */
 export type CastleOpts = { fitAll?: boolean; hooks?: boolean; landmarks?: boolean };
 
+/** Castle Squabble's under-attack line (HUD message line, rust; owner 2026-12-13: never over the field). */
+export const ATTACK_TEXT = "Your castle is under attack! (click the arrow or C)";
+
 export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
   let sprites: CastleSprites | null = null;
@@ -207,6 +210,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const keys = new Set<string>();
   let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; button: number } | null = null;
   const alert = new CastleAlert();
+  let attackShown = false;
   let arrowAt: { x: number; y: number } | null = null;
   const manual = () => hud.setCamera("manual");
   /** Is my castle on screen right now? */
@@ -698,6 +702,13 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       // your castle is under attack while you look elsewhere: a banner and an arrow at the edge (click it or C: home)
       alert.update(now / 1000, homeVisible(g));
       arrowAt = null;
+      // the words go on the HUD message line (rust), once per alert; the edge arrow stays at the view's edge
+      const attacked = alert.active && !!g.me;
+      if (attacked !== attackShown) {
+        attackShown = attacked;
+        if (attacked) hud.message(ATTACK_TEXT, "warn", "attack");
+        else hud.clearMessage("attack");
+      }
       if (alert.active && g.me) {
         const ar = edgeArrow(f, v, g.cx[g.me.tm], g.cyy);
         arrowAt = { x: ar.x, y: ar.y };
@@ -705,7 +716,6 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         g2.fillStyle = "#ff6b6b"; g2.strokeStyle = "#111"; g2.lineWidth = 2;
         g2.beginPath(); g2.moveTo(26, 0); g2.lineTo(-14, -18); g2.lineTo(-6, 0); g2.lineTo(-14, 18); g2.closePath(); g2.fill(); g2.stroke();
         g2.restore();
-        label(g2, "Your castle is under attack! (click the arrow or C)", v.left + v.w / 2, v.top + 26, 18, "#ff6b6b");
       }
       // your front's edge marker (G5): your team's frontmost ground unit, while it is off screen; tinted advancing /
       // holding / falling back. Own units only, not a minimap
@@ -721,13 +731,10 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           drawMarker(g2, place, front, now / 1000, fwd);
         }
       }
-      // HUD
-      label(g2, `${TEAM_NAME[0]} castle ${g.castle[0]}`, w / 2 - 30, 26, 16, TEAM[0], "right");
-      label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
-      label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
-      if (g.me) {
-        if (!sel && !striking) label(g2, `B: Build menu (or ${PICK_KEYS}), then click your build grid · H / M / E: home / middle / enemy · ${hud.cameraMode === "follow" ? "C: manual camera" : "arrows, edge or drag pan"}`, w / 2, h - 12, 13, "#adb5bd");
-      }
+      // HUD (owner 2026-12-13: nothing over the play area): castle HP + clock in the goal plaque, the build hint in the
+      // bottom panel's hint row (both written only on change)
+      hud.goal(`${g.castle[0]} : ${g.castle[1]} · ${fmtTime(g.tl - g.t)}`, "Castles");
+      hud.hint(g.me && !sel && !striking ? `B: Build menu (or ${PICK_KEYS}), then click your build grid · H / M / E: home / middle / enemy · ${hud.cameraMode === "follow" ? "C: manual camera" : "arrows, edge or drag pan"}` : "");
       if (boardFor !== g) { // once a snapshot (heap: no per-frame copies)
         boardFor = g;
         board = [...g.board].sort((a: any, b: any) => a.tm - b.tm).map((r: any) => ({ name: r.n, color: color(r.c), me: r.id === g.me?.id }));

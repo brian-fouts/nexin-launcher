@@ -103,7 +103,7 @@
 .hud-msg-n { flex: none; color: var(--hud-dim); font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 /* the goal plaque (Hud.goal: "First to 15", "12:30", "Castle 840"), left of the resources: an engraved recess like the
    resource slots, fixed width, dim label + bone value, ellipsized */
-.hud-goal { --hud-goal-w: 150px; flex: 0 0 var(--hud-goal-w); width: var(--hud-goal-w); height: 26px; box-sizing: border-box; padding: 0 10px;
+.hud-goal { --hud-goal-w: 190px; flex: 0 0 var(--hud-goal-w); width: var(--hud-goal-w); height: 26px; box-sizing: border-box; padding: 0 10px;
   display: flex; align-items: center; gap: 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; contain: layout size; border-radius: 2px;
   background: var(--hud-recess); box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); font-family: var(--hud-serif); font-size: 12px; }
 .hud-goal[hidden] { display: none; }
@@ -146,6 +146,14 @@
 .hud-sel-row b { color: var(--hud-text); font-variant-numeric: tabular-nums; }
 .hud-sel-text { font-size: 12px; line-height: 1.35; color: var(--hud-text); }
 .hud-sel-hint { font-size: 11px; color: var(--hud-dim); }
+.hud-sel-title.dim { color: var(--hud-dim); }
+/* a respawn countdown in the status box: rust label, bone serif number (no flashing) */
+.hud-sel-respawn { display: flex; align-items: baseline; gap: 8px; font-size: 12px; }
+.hud-sel-respawn span { color: var(--hud-danger); font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+.hud-sel-respawn b { font-family: var(--hud-serif); font-size: 18px; color: var(--hud-text); font-variant-numeric: tabular-nums; }
+/* a state line (Flintlock: carrying the flag, spawn protection) in brass */
+.hud-sel-banner { font-family: var(--hud-serif); font-weight: 700; font-size: 13px; color: var(--hud-brass-hi);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cmdbar-grid { display: grid; gap: 6px; grid-auto-rows: var(--tile-h, 84px); align-content: start; }
 /* tiles: stone blocks set in iron rims (lit from above) */
 .cmdtile { position: relative; width: var(--tile-w); height: var(--tile-h, 84px); overflow: hidden; padding: 2px 4px 4px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;

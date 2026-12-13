@@ -11,7 +11,7 @@ vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
     bar = { status: { style: {}, parentElement: null }, el: { append() {} }, update() {} };
-    resources() {} scoreboard() {} select() {} fit() {} board() {} hold() {} cameraAvailable() {} setTiles() {} destroy() {}
+    resources() {} scoreboard() {} select() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} cameraAvailable() {} setTiles() {} destroy() {}
   },
 }));
 const calls: string[] = [];

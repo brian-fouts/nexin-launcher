@@ -15,7 +15,7 @@ vi.mock("./hud", () => ({
     bottomH = 120;
     tipShowing = false;
     constructor(_c: unknown, opts: unknown) { hudOpts.push(opts); }
-    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} hideTip() {} tipLift() {} destroy() {}
+    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} hideTip() {} tipLift() {} destroy() {}
   },
 }));
 vi.mock("./chonkOrcs", () => ({ ChonkOrcs: class { thrown() {} died() {} dispose() {} ready() { return false; } } }));

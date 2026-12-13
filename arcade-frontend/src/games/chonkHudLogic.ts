@@ -1,12 +1,34 @@
-// Chonk Sticks' score header ("Left bank N  N Right bank", "first to N"). The header is canvas text; the kill feed is
-// on the HUD's top-bar message line (hud.ts), never over the river (owner 2026-12-13: play area stays clear).
+// Chonk Sticks' HUD content (owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud"):
+// the score header goes in the goal plaque, the two team lists on the bottom panel's board, your respawn countdown and
+// the "U: shop" cue in the status box (visible with the shop open), the Hook's cooldown as a command tile. The canvas
+// draws only the world and its world-anchored labels.
+import type { ScoreRow, Selection } from "./hudLogic";
 
-/** The header's lines (canvas px from the canvas top): baselines and font sizes. */
-export const HEADER = { scoreY: 28, scorePx: 20, limitY: 48, limitPx: 12, halfW: 170 } as const;
-/** The header's lowest pixel (canvas px): the "first to" line's descent plus its outline. */
-export const HEADER_BOTTOM = HEADER.limitY + Math.ceil(HEADER.limitPx / 4) + 2;
+interface BoardRow { id: string; n: string; tm: number; k: number; d: number; lv?: number; b?: number }
 
-/** The header's box in stage px for a canvas `cw` wide that starts `topH` below the stage top. */
-export function headerBox(cw: number, topH: number) {
-  return { x0: cw / 2 - HEADER.halfW, y0: topH + HEADER.scoreY - HEADER.scorePx, x1: cw / 2 + HEADER.halfW, y1: topH + HEADER_BOTTOM };
+/** The board: Left bank first, then Right bank, each row in its team colour with "k/d ★lv". */
+export function chonkBoard(board: BoardRow[], meId: string | undefined, team: string[]): ScoreRow[] {
+  return board.slice().sort((a, b) => a.tm - b.tm).map((r) => ({
+    name: r.n, color: team[r.tm] ?? "", me: r.id === meId,
+    score: `${r.k}/${r.d}${r.lv ? ` ★${r.lv}` : ""}`,
+  }));
+}
+
+/** The Hook tile: ready, or a cooldown sweep (left / the longest seen) with the seconds as its cost line. */
+export function chonkHook(me: { alive: boolean; cd: number }, max: number) {
+  if (!me.alive) return { ready: false, cool: 1, cost: "", disabled: true };
+  if (me.cd <= 0) return { ready: true, cool: 0, cost: "", disabled: false };
+  return { ready: false, cool: Math.min(1, me.cd / Math.max(max, me.cd)), cost: `${me.cd.toFixed(1)}s`, disabled: false };
+}
+
+/** The status box: you (or Watching); while down the respawn countdown and, in reach of the shop, the "U: shop" cue. */
+export function chonkStatus(row: { n: string; tm: number; k: number; d: number } | undefined,
+  me: { alive: boolean; respawn: number; cd: number } | null | undefined, near: boolean, hasShop: boolean, shield: number,
+  cue: string, hint: string): Selection {
+  if (!row || !me) return { title: "Watching", watching: true };
+  const rows: [string, string][] = [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`],
+    ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"]];
+  if (shield > 0) rows.push(["Shield", `${Math.ceil(shield)}s: moving or hooking ends it`]);
+  if (me.alive) return { title: row.n, rows, hint };
+  return { title: `${row.n} (down)`, respawn: `${me.respawn.toFixed(1)} s`, banner: hasShop && near ? cue : undefined, rows, hint };
 }

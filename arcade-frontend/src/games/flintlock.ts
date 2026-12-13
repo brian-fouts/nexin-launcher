@@ -15,7 +15,7 @@ import type { Tile } from "./commandBar";
 import {
   GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GUN_ICON,
   SLOT_COUNT, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Prefs, type Slots, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
-  killLine, type FeedLine, type Static,
+  killLine, feedKind, flagGood, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
@@ -34,12 +34,6 @@ export default function flintlock(c: GameCtx): GameClient {
   const tooHigh = new CliffToast();
   const scene = new FlintScene();
   const shell = new Hud(c, { game: "capture-the-flag" });
-  const feed: FeedLine[] = [];
-  const feedEl = document.createElement("div");
-  feedEl.className = "ff-feed";
-  const banner = document.createElement("div");
-  banner.className = "ff-banner";
-  c.hud.append(feedEl, banner);
   let st: Static | null = null;
   // the gadget bar: 5 slots of owned gadgets (feedback d0cc4645); client-only (FS4), saved per gadget (FS2)
   let slots: Slots = emptySlots();
@@ -56,7 +50,6 @@ export default function flintlock(c: GameCtx): GameClient {
   const aim = { x: 0, y: 0 };
   const floats: { x: number; y: number; text: string; color: string; t0: number }[] = [];
   const marks = new ProtectedMarks(); // "Protected" where a shot passed through someone in their spawn grace
-  let bannerText = "";
   const isPlayer = c.role === "player";
   // Supplies (B: gadgets) and the Armory (C: guns), two popovers, one open at a time (owner 2026-12-11: "selecting
   // your class/gun should be a seperate shop from the one that sells consumables").
@@ -98,12 +91,8 @@ export default function flintlock(c: GameCtx): GameClient {
     fitShops();
   };
 
-  const say = (html: string) => {
-    feed.push({ html, t0: performance.now() });
-    while (feed.length > 6) feed.shift();
-    paintFeed();
-  };
-  const paintFeed = () => { feedEl.innerHTML = feed.map((l) => `<div>${l.html}</div>`).join(""); };
+  // the feed is the HUD's message line (owner 2026-12-13: nothing over the arena); plain text, queued one at a time
+  const say = (text: string, kind: "normal" | "warn" | "good" = "normal") => shell.message(text, kind);
   const gunName = (g: string) => st?.guns[g]?.name ?? (g === "gadgets" ? "blast" : g);
   const send = (extra: Record<string, unknown> = {}) => {
     if (!isPlayer) return;
@@ -233,7 +222,7 @@ export default function flintlock(c: GameCtx): GameClient {
         slots = emptySlots();
         scene.arena(st);
         tilesBuilt = false;
-        say(`<b>${st.arena}</b>: ${st.blurb}`);
+        say(`${st.arena}: ${st.blurb}`);
       }
       snaps.push(g, now);
       lastG = g;
@@ -252,13 +241,13 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "kill") {
           scene.died(e.vid);
           play("groan1|groan2", { vol: 0.5 });
-          say(killLine(e, gunName));
+          if (e.vid !== myId) say(killLine(e, gunName), feedKind(e.kid === myId ? true : null)); // yours: the toast says it
           if (e.kid === myId) floats.push({ x: e.x, y: e.y, text: `+${e.pay}`, color: "#ffd34a", t0: now });
           if (e.vid === myId) c.toast(e.by ? `${e.by} got you${e.b ? `: your streak of ${e.b} paid them ${e.pay}` : ""}` : "Blown up", "#ff8787");
         } else if (e.k === "flag") {
-          say(flagLine(e));
+          say(flagLine(e), feedKind(flagGood(e, me ? me.tm ?? null : null)));
           if (e.e === "taken") play("gong", { vol: 0.5 });
-          else if (e.e === "captured") { play("e_cheer", { vol: 0.6 }); c.toast(`${TEAM_NAMES[e.by]} captured!`, TEAM[e.by]); }
+          else if (e.e === "captured") play("e_cheer", { vol: 0.6 });
           else if (e.e === "returned") play("level", { vol: 0.4 });
         } else if (e.k === "power") { play("zap1", { vol: 0.4 }); if (e.pid === myId) c.toast(POWER_LOOK[e.kind]?.label ?? e.kind, POWER_LOOK[e.kind]?.color); }
         else if (e.k === "buy" && e.pid === myId) play("chips1|chips2", { vol: 0.5 });
@@ -270,7 +259,7 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "splinter") play("wrench", { vol: 0.4 });
         else if (e.k === "block") play("anvil", { vol: 0.15, gap: 0.15 });
         else if (e.k === "blocked") { scene.blocked(e.x, e.y); marks.add(e.x, e.y, now); play("anvil", { vol: 0.2, gap: 0.15 }); }
-        else if (e.k === "sudden") { say("<b>Sudden death</b>: the next capture wins"); c.toast("Sudden death! Next capture wins", "#ffd34a"); }
+        else if (e.k === "sudden") say("Sudden death! Next capture wins", "warn");
       }
       // the HUD: coins first, then the score, clock and your record
       const red = `${g.score[0]}`, green = `${g.score[1]}`;
@@ -302,25 +291,22 @@ export default function flintlock(c: GameCtx): GameClient {
         shell.bar.update("fire", { cost: gv.left, ready: gv.ready, cool: gv.cool, on: mouse.down && gv.ready });
         shell.bar.update("jump", { cost: jv.left, ready: jv.ready, cool: jv.cool });
         const buffs = Object.entries(me.bf ?? {}).map(([k, v]) => `${k} ${v}s`).join(", ");
+        // the state line (carrying the flag, spawn protection) and the respawn countdown sit in the status box
+        const sh = (g.p as any[]).find((p) => p.id === me.id)?.sh;
+        const carrying = me.fl !== null && me.fl !== undefined;
         if (!statusShown) shell.select({
-          title: me.alive ? `You: ${gunName(me.gun)}` : `Back in ${me.rs.toFixed(0)} s`,
+          title: me.alive ? `You: ${gunName(me.gun)}` : "Down",
+          respawn: me.alive ? undefined : `${Math.ceil(me.rs)} s`,
+          banner: !me.alive ? undefined : carrying ? "You have the flag: bring it home!" : protectedText(sh) || undefined,
           rows: [
             ["Health", `${me.hp}${me.wd ? ` + ${me.wd} ward` : ""}${me.heal ? " (healing)" : ""}`],
             ["Gun", gunState(me, gunName(me.gun))],
             ["Jump", me.jump > 0 ? `${me.jump} s` : "ready (Space)"],
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
-            ...(me.fl !== null && me.fl !== undefined ? [["Flag", "you carry it: run home!"] as [string, string]] : []),
           ],
           hint: canShop(me) ? "Supplies (B) sell gadgets; the Armory (C) swaps guns" : "Your base (the flag between your banners and braziers) has Supplies (B) and the Armory (C)",
         });
         shell.afford(me.coins, Object.keys(st.gadgets).map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
-        const sh = (g.p as any[]).find((p) => p.id === me.id)?.sh;
-        const text = !me.alive ? `Respawning in ${Math.ceil(me.rs)}` : me.fl !== null && me.fl !== undefined ? "You have the flag: bring it home!" : protectedText(sh);
-        if (text !== bannerText) { // the DOM is written only when the text changes ("Protected n": once a second, F8)
-          bannerText = text;
-          banner.textContent = text;
-          banner.classList.toggle("show", !!text);
-        }
       }
     },
 
@@ -445,8 +431,6 @@ export default function flintlock(c: GameCtx): GameClient {
         g2.fillText("Protected", s.x, s.y);
         g2.globalAlpha = 1;
       }
-      // old feed lines fade
-      if (feed.length && now - feed[0].t0 > 9000) { feed.shift(); paintFeed(); }
     },
 
     busy: () => scene.arenaStatus === "loading", // toasts wait while the arena art loads

@@ -18,12 +18,13 @@ import { WadeFx } from "./chonkWade";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
-import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, toWorldBox, type Box, type Tag } from "./chonkStallLogic";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, respawnY, type ChonkStatic } from "./chonkShopLogic";
+import { CUE_PX, keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
+import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
-import { HEADER, headerBox } from "./chonkHudLogic";
+import { chonkBoard, chonkHook, chonkStatus } from "./chonkHudLogic";
+import type { ScoreRow } from "./hudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
@@ -88,8 +89,13 @@ export default function chonk(c: GameCtx): GameClient {
     else if (near) shop.open();
     else c.toast("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b");
   };
-  if (shop) shell.setTiles([{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
-    desc: "the seven upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }]);
+  // the Hook is a tile with its cooldown (owner 2026-12-13: nothing over the play area; it was a box over the river)
+  if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "⚓",
+    desc: "throw your hook at the mouse (Space or left click)", onClick: () => input?.act("hook") },
+  ...(shop ? [{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
+    desc: "the seven upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }] : [])]);
+  let hookMax = 0; // the longest cooldown seen since the hook was last ready (upgrades shorten it)
+  let boardOf: unknown = null, boardRows: ScoreRow[] = [];
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
@@ -264,13 +270,7 @@ export default function chonk(c: GameCtx): GameClient {
       const [wx0, wy0, wx1] = viewWorld(view);
       const seen: Box = { x0: Math.max(0, wx0), y0: wy0, x1: Math.min(g.w, wx1), y1: (h - f.oy) / f.s }; // (the canvas ends at the bottom panel)
       const fit = f;
-      const avoid: Box[] = [toWorldBox(headerBox(w, 0), fit.s, fit.ox, fit.oy)];
-      [0, 1].forEach((tm) => {
-        const rows = (g.board as any[]).filter((r) => r.tm === tm);
-        if (!rows.length) return;
-        const lw = Math.max(...rows.map((r) => tw(g2, boardText(r), 12))) + 8;
-        avoid.push(toWorldBox(tm === 0 ? { x0: 0, y0: 0, x1: 14 + lw, y1: 30 + rows.length * 18 } : { x0: w - 14 - lw, y0: 0, x1: w, y1: 30 + rows.length * 18 }, fit.s, fit.ox, fit.oy));
-      });
+      const avoid: Box[] = []; // the score header and team lists are in the HUD now: nothing on the field to dodge
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain")
       for (const hk of g.hooks) {
@@ -377,34 +377,22 @@ export default function chonk(c: GameCtx): GameClient {
       if (mineNow?.q?.length) drawQueue(g2, mineNow.x, mineNow.y, mineNow.q, now);
       drawFx(g2, fx, now, f.s);
       g2.restore();
-      // HUD
-      label(g2, `Left bank ${g.score[0]}`, w / 2 - 20, HEADER.scoreY, HEADER.scorePx, TEAM[0], "right");
-      label(g2, `${g.score[1]} Right bank`, w / 2 + 20, HEADER.scoreY, HEADER.scorePx, TEAM[1], "left");
-      label(g2, `first to ${g.limit}`, w / 2, HEADER.limitY, HEADER.limitPx, "#adb5bd");
-      [0, 1].forEach((tm) => {
-        g.board.filter((r: any) => r.tm === tm).forEach((r: any, i: number) => {
-          label(g2, boardText(r), tm === 0 ? 14 : w - 14, 24 + i * 18, 12,
-            r.id === me?.id ? "#fff" : TEAM[tm], tm === 0 ? "left" : "right");
-        });
-      });
+      // HUD (owner 2026-12-13: nothing over the play area): the score header in the goal plaque, the team lists on the
+      // bottom panel's board, respawn + "U: shop" in the status box, the Hook as a tile
+      shell.goal(`${g.score[0]} : ${g.score[1]}`, `First to ${g.limit}`);
+      if (g.board !== boardOf) { boardOf = g.board; boardRows = chonkBoard(g.board, me?.id, TEAM); } // once a snapshot
+      shell.board(boardRows);
       const row = g.board.find((r: any) => r.id === me?.id);
       shell.resources(row ? [{ key: "coins", icon: "💰", value: me.gold ?? 0, rate: "+1/s", title: "gold: kills pay your whole bank, plus a bounty for the killer" },
         { key: "score", icon: "🏆", value: `${g.score[row.tm]}/${g.limit}`, title: "your bank's score / to win" },
         { key: "kills", icon: "🪝", value: `${row.k}/${row.d}`, title: "kills / deaths" }, { key: "level", icon: "★", value: row.lv ?? 0, title: "chonk level" },
         { key: "bought", icon: "⚒", value: row.b ?? 0, title: "upgrade levels bought" }] : []);
-      shell.select(row ? { title: `${row.n}${me.alive ? "" : " (down)"}`, rows: [["Bank", row.tm === 0 ? "Left" : "Right"], ["Kills / deaths", `${row.k}/${row.d}`], ["Hook", me.cd > 0 ? `${me.cd.toFixed(1)}s` : "ready"],
-          ["Shop", !near ? "walk to your stall" : me.alive ? "U or click the stall" : "U: shop while you're down"],
-          ...(mineNow?.sh > 0 ? [["Shield", `${Math.ceil(mineNow.sh)}s: moving or hooking ends it`] as [string, string]] : [])],
-        hint: `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall` } : { title: "Watching" });
-      if (me && !me.alive) { // shop while dead (owner 2026-12-11): the countdown stays above the open popover
-        const y = respawnY(h, shell.bottomH, shop?.height ?? 0);
-        label(g2, `Respawning in ${me.respawn.toFixed(1)}…`, w / 2, y, 26, "#ffd43b");
-        if (shop && near && !shop.isOpen) label(g2, CUE, w / 2, y + 28, CUE_PX, "#ffd43b");
-      }
-      if (me) {
-        g2.fillStyle = me.cd > 0 ? "rgba(40,44,60,.85)" : "rgba(255,212,59,.9)";
-        g2.fillRect(w / 2 - 60, h - 46, 120, 34);
-        label(g2, me.cd > 0 ? `Hook ${me.cd.toFixed(1)}` : "HOOK READY", w / 2, h - 24, 14, me.cd > 0 ? "#9aa0b8" : "#1a1a1a", "center", false);
+      // the status box (bottom panel, never under the shop popover): you, the respawn countdown and "U: shop" while down
+      shell.select(chonkStatus(row, me, near, !!shop, mineNow?.sh ?? 0, CUE,
+        `right-click: walk · shift queues · ${CHONK_STOP_KEY.toUpperCase()} stops · U shop at your stall`));
+      if (me && c.role === "player") {
+        hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
+        shell.bar.update("hook", chonkHook(me, hookMax), now);
       }
     },
     notice: shell.notice, // every toast and arcade notice goes to the HUD message line, never over the river
@@ -424,4 +412,3 @@ function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, num
 }
 
 const nameText = (ch: any) => `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`;
-const boardText = (r: any) => `${r.n}  ${r.k}/${r.d}${r.lv ? " ★" + r.lv : ""}${r.b ? " ⚒" + r.b : ""}`;

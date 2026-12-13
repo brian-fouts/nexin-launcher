@@ -79,26 +79,39 @@ export function rayGround(o: V3, d: V3, hs: Heights, wallDraw: number, step = 6)
 }
 
 /** A kill feed line, as the genre's: the killer with their streak in brackets, the victim, the bounty paid. */
-export interface FeedLine { html: string; t0: number }
-const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const who = (name: string, team: number) => `<b style="color:${TEAM[team] ?? "#ddd"}">${esc(name)}</b>`;
+// Plain text (owner 2026-12-13: the feed is the HUD's message line, written with textContent, never over the arena).
 
 export function killLine(e: { by: string | null; kt: number; v: string; vt: number; b: number; pay: number; gun: string },
   gunName: (g: string) => string): string {
-  if (!e.by) return `${who(e.v, e.vt)} was blown up`;
-  const bounty = e.b > 0 ? ` <span class="ff-bounty">[${e.b}] +${e.pay}</span>` : ` <span class="ff-pay">+${e.pay}</span>`;
-  return `${who(e.by, e.kt)} <span class="ff-gun">${esc(gunName(e.gun))}</span> ${who(e.v, e.vt)}${bounty}`;
+  if (!e.by) return `${e.v} was blown up`;
+  return `${e.by} (${gunName(e.gun)}) ${e.v} ${e.b > 0 ? `[${e.b}] ` : ""}+${e.pay}`;
 }
 
 export function flagLine(e: { e: string; tm: number; who: string | null; by?: number }): string {
-  const flag = `<b style="color:${TEAM[e.tm]}">${TEAM_NAMES[e.tm]}</b> flag`;
+  const flag = `${TEAM_NAMES[e.tm]} flag`;
   switch (e.e) {
-    case "taken": return `${who(e.who ?? "?", 1 - e.tm)} took the ${flag}!`;
+    case "taken": return `${e.who ?? "?"} took the ${flag}!`;
     case "dropped": return `The ${flag} is down (it goes home in 10 s)`;
-    case "returned": return e.who ? `${who(e.who, e.tm)} returned the ${flag}` : `The ${flag} went home`;
-    case "captured": return `${who(e.who ?? "?", e.by ?? 1 - e.tm)} CAPTURED the ${flag}!`;
+    case "returned": return e.who ? `${e.who} returned the ${flag}` : `The ${flag} went home`;
+    case "captured": return `${e.who ?? "?"} CAPTURED the ${flag}!`;
     case "new": return `A new ${flag} is in its room`;
     default: return "";
+  }
+}
+
+/** The message kind of a feed line for you: good news for your team in brass, bad in rust, the rest bone. */
+export function feedKind(good: boolean | null): "normal" | "warn" | "good" {
+  return good == null ? "normal" : good ? "good" : "warn";
+}
+
+/** Whether a flag event is good for team `tm` (null: spectating, or no side). */
+export function flagGood(e: { e: string; tm: number; by?: number }, tm: number | null): boolean | null {
+  if (tm == null) return null;
+  switch (e.e) {
+    case "taken": case "dropped": return e.tm !== tm; // their flag moving is good for you
+    case "returned": return e.tm === tm;
+    case "captured": return (e.by ?? 1 - e.tm) === tm;
+    default: return null;
   }
 }
 

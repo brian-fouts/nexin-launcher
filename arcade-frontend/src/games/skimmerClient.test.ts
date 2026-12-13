@@ -26,7 +26,7 @@ vi.mock("./hud", () => ({
       this.bar = { el, status, update: (k: string, st: any) => tileState.set(k, st) };
     }
     setTiles(t: any[]) { tileSets.push(t); }
-    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} cameraAvailable() {} showTip() {} destroy() {}
+    resources() {} scoreboard(rows: unknown) { boards.push(rows); } select(s: unknown) { selects.push(s); } fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} cameraAvailable() {} showTip() {} destroy() {}
   },
 }));
 

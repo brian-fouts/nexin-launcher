@@ -50,6 +50,7 @@ export class Hud {
   /** DOM writes of the jump buttons' pressed state (tests: only on change). */
   jumpWrites = 0;
   private tipEl: HTMLDivElement;
+  private hintText = "";
   private boardKey = "";
   private boardRows: readonly ScoreRow[] | null = null;
   private boardFitShown: object | null = null;
@@ -378,11 +379,22 @@ export class Hud {
   }
 
   private clearTip() {
-    if (!this.tipShowing && !this.tipEl.textContent) return;
+    if (!this.tipShowing && this.tipEl.textContent === this.hintText) return;
     this.writes.hint++;
     this.tipEl.classList.remove("show");
-    this.tipEl.textContent = "";
-    this.tipEl.title = "";
+    this.tipEl.textContent = this.hintText; // the game's standing hint comes back
+    this.tipEl.title = this.hintText;
+  }
+
+  /** The hint row's standing text (Castle's "B: Build menu ..."): shown whenever no one-time tip is up. Written only
+   *  on change. */
+  hint(text: string) {
+    if (text === this.hintText) return;
+    this.hintText = text;
+    if (this.tipShowing) return; // a tip is up: the hint shows once it goes
+    this.writes.hint++;
+    this.tipEl.textContent = text;
+    this.tipEl.title = text;
   }
 
   private putTip(text: string, id: string, onFull?: () => void, onCut?: () => void) {

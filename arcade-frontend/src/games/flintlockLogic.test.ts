@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Heights, Ring, PREFS_KEY, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { Heights, Ring, PREFS_KEY, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, feedKind, flagGood, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
 import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 
@@ -57,13 +57,19 @@ describe("feed and HUD", () => {
     expect(s).toContain("Ann");
     expect(s).toContain("Long musket");
     expect(s).toContain("[2] +15");
-    expect(s).not.toContain("<b>Bo<b>"); // names are escaped
+    expect(s).not.toMatch(/<span|<b /); // plain text: the HUD writes it with textContent (owner 2026-12-13)
     expect(killLine({ by: null, kt: -1, v: "Bo", vt: 1, b: 0, pay: 0, gun: "gadgets" }, name)).toContain("blown up");
   });
   it("words the flag events", () => {
     expect(flagLine({ e: "taken", tm: 1, who: "Ann" })).toContain("took the");
     expect(flagLine({ e: "captured", tm: 1, who: "Ann", by: 0 })).toContain("CAPTURED");
     expect(flagLine({ e: "returned", tm: 0, who: null })).toContain("went home");
+    expect(flagLine({ e: "taken", tm: 1, who: "<b>" })).not.toMatch(/style=/);
+  });
+  it("colours a flag line by whether it is good for you (message kinds)", () => {
+    expect(feedKind(flagGood({ e: "captured", tm: 1, by: 0 }, 0))).toBe("good");
+    expect(feedKind(flagGood({ e: "taken", tm: 0 }, 0))).toBe("warn");
+    expect(feedKind(flagGood({ e: "taken", tm: 0 }, null))).toBe("normal");
   });
   it("formats the clock and the gun state", () => {
     expect(fmtClock(605)).toBe("10:05");

@@ -70,9 +70,9 @@ describe("spawn grace wiring", () => {
   it("a blocked event draws the spark and the Protected marker", () => {
     expect(src).toMatch(/e\.k === "blocked"\) \{ scene\.blocked\(e\.x, e\.y\); marks\.add\(e\.x, e\.y, now\)/);
   });
-  it("the banner is written only when its text changes", () => {
-    expect(src).toMatch(/if \(text !== bannerText\) \{/);
-    expect(src.match(/banner\.textContent = /g)).toHaveLength(1);
+  it("Protected n goes in the HUD's status box (written only on change by hud.select), never over the arena", () => {
+    expect(src).toMatch(/banner: !me\.alive \? undefined : carrying \? "You have the flag: bring it home!" : protectedText\(sh\)/);
+    expect(src).not.toMatch(/ff-banner|c\.hud\.append/);
   });
   it("the scene feeds the rings the server's sh, never building geometry per frame", () => {
     expect(scene).toMatch(/this\.grace\.put\(p\.x, gunnerFeet\(gz, p\.jz\), p\.y, graceFrac\(p\.shield\)\)/); // at the drawn feet (rides a jump)

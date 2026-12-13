@@ -38,7 +38,7 @@ vi.mock("./hud", () => ({
         els.set(t.key, b);
       });
     }
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} destroy() {}
+    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({

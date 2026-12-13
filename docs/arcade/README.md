@@ -144,6 +144,12 @@ Steps (test natively, one batched deploy at the end):
    shop open). Tests: messages land in HUD elements; V3 grep test per game (no screen-space `label(` except the
    allow-listed world labels; nothing appended to `.stage`/`c.hud` outside the bars except minimaps (Bling, Skimmer), edge arrow, Bling's
    Tab scoreboard `.sb`, modals, shop).
+   Built 2026-12-13: Bounty and Chonk scores -> goal + board; respawn countdowns -> status (`Selection.respawn`, rust
+   label + bone number; `watching` dims the title); Chonk's Hook -> a tile with its cooldown, "U: shop" -> status
+   (`Selection.banner`); Castle's attack line -> message line (warn, keyed), HP + clock -> goal, build hint -> the new
+   `hud.hint(text)` (standing text of the hint row; one-time tips still win), and its map lost the 60/10 px strips;
+   Flintlock's feed -> message line (plain text, brass/rust by your side), its banner -> status (`banner`).
+   Tests: `hudOverlays.test.ts`.
 3. game-dev, arcade-frontend: Bling (grunt card + icon grid -> bottom panel, instruction/timer -> goal + hint, "Garage
    fell" -> title) and the escape.ts games (Ice Shenanigans, Polar Pickup, Shroom World/Sugar Rush (one game; the shroom-world slug
    opens /sugar-rush): boost tile, tips ->
