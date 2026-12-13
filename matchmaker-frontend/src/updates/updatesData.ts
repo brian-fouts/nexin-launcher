@@ -19,6 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'More Menagerie creatures (vampire, wraith)',
       'A fun picture for every game',
+      'Fill your team in the launcher lobby',
     ],
     new: [
       { date: '2026-12-13', items: ['Share links: invite friends to games'] },

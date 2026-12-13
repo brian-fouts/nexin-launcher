@@ -412,3 +412,119 @@ the caption reads **HEADSHOT** (not the in-game "BULLSEYE"); the ARC game's pict
   face in shadow; Gunner winking + smiling; castle on fire; 3x3 checkers, 1-2 pieces, legal; chonk hit by a hook +
   HEADSHOT; ice skates; snowman; mushroom; 7-2 offsuit + ALL IN below; towers firing at a creep wave; ARC space ship.
 - `/credits` lists every new source; What's new shows "A fun picture for every game" under its deploy date.
+
+## 13. Rosters fill in the launcher lobby (owner 2026-12-13, planned)
+
+Owner (verbatim): "every game that has a multiplayer aspect will be resolved in the lobby. no game is launched without
+a full roster unless it is specifically flagged as non-roster-locked. no game has a share button in the game. ever.
+once you are in the game, you are playing. you aren't sharing. ever. NEVER EVER NEVER."
+
+**Goal:** all waiting, seat picking, bots and inviting happen in the launcher lobby (`/join/<session_id>`); a game is
+only launched with its full roster (every seat a human or a bot the host placed), and the game itself never waits for
+players or offers sharing. Games flagged non-roster-locked launch at once and take players mid-game.
+
+**Owner answers so far:**
+- Q1 (which games are non-roster-locked): *pending*. Proposal: Ice Shenanigans, Polar Pickup, Shroom World (co-op
+  mazes, drop-in today) and Bounty Hunters (free-for-all, drop-in today); all others locked.
+
+**Supersedes:** §1 "the game decides when seats lock" and Rematch wording, §3 session state `waiting` inside games,
+§9 "Starts: when the 2nd player joins", §10 steps 5-6 (in-game Invite, being reverted now), Checkers §1 in-game lobby
+(docs/checkers-design.md). In-game Invite/Share never returns (owner rule, enforced by a test, step 8).
+
+**Survey (origin/main 2026-12-13)**
+
+| Game | Today, after Create | Launcher lobby layout | Roster |
+|---|---|---|---|
+| Checkers | in-game lobby Black/Red, host Start, empty seat -> bot | 2 sides x 1 (Black, Red), bot per seat; Start with an open seat asks "Start with 1 bot?" | locked |
+| Hold'em | waiting table, auto-start when full, host may start with >= 2 | 1 list, seats = `max_players`, no bots, >= 2 humans; auto-start when full | locked |
+| Tower Defense | 1 seat, plays at once | none (1 seat = full at Create) | locked |
+| Castle Squabble | arcade lobby, `SIDES=2`, empty seats -> bots at Start | 2 sides, `seats` split as `side_seats`; empty -> bots at Start | locked |
+| Chonk Sticks | arcade seat grid 2x5, host seats bots, even teams | same grid + even-teams rule | locked |
+| Capture the Flag | seat grid 2x6, host seats bots, Fill with bots | same grid + Fill with bots | locked |
+| Skimmer Skirmish (ARC) | seat grid 2x6, host seats bots | same grid | locked |
+| Bling My Grunt | list + bots count, `LATE_JOIN=False` | 1 list (8) + bots count 0-7 | locked |
+| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's bots | flag (Q1) |
+| Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | none: launches at Create | flag (Q1) |
+
+No singleton games are live; singletons stay as they are (always open, never a lobby).
+
+**Defaults *(design choice)***
+- **Full roster** = the host pressed Start and the game's start rule passed; every seat is then a human or a bot (owner
+  precedents: Checkers "wait for a player or assign a bot", Castle "fill in the unfilled seats with bots"). Games
+  without bots (Hold'em) start with the humans seated (>= min), as the host may today. Seat grids: exactly the filled
+  seats play (as today).
+- **Lobby lives in the matchmaker** (in memory), not in the game: the game session is created by the control call only
+  at Start, with the lineup. So no game ever has a pre-start "waiting" session. A matchmaker restart drops open lobbies
+  (page shows "This lobby closed, create a new game"); running games are unaffected (D3).
+- **Layout** is declared by the game at registration (`lobby`): `teams` (names; 1 = plain list), `seats` or
+  `seats_setting` (split across teams like Castle's `side_seats`), `bots` (`none|count|seat|fill_on_start`),
+  `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`; plus `roster_locked` (default true;
+  false = non-roster-locked: Create launches at once, Join works mid-game as today). No `lobby` = today's behaviour
+  (rollout compatibility, removed in step 8).
+- **Lobby rules** (ported from arcade `room.py`, behaviour unchanged): host = creator, else first in; passes on when
+  the host leaves; Start host only, 3 s grace after a host change; leaving frees your seat; empty lobby closes after
+  120 s ("game abandoned"); creator never shows up within 60 s -> closed. Presence = the lobby poll (every 1.5 s,
+  paused when hidden; no poll for 10 s = left).
+- **Launch:** Start -> `POST <control_url>sessions {settings, watchers_allowed, creator, lineup: [{team, seat,
+  identity_id, name} | {team, seat, bot: true}]}`; the game creates the session already `in_progress`, roster locked
+  to the lineup's humans. The matchmaker then hands each rostered human a player ticket (`go` URL on their next poll);
+  the lobby page redirects. A human who misses it gets Resume on the game page. Lobby watchers get Watch once it runs.
+- **In the game:** no lobby, no waiting, no Invite. Until every rostered human has connected (max 10 s) the game shows
+  "Starting..." (a loading state: no roster changes, no buttons), then plays; absent players are disconnected seats,
+  as today.
+- **Launcher pages:** Create -> lobby page (`/join/<id>`, the §10 invite page grows into the lobby: seats, Sit here,
+  host bot controls, Start, and Invite = the §10 share link, which is fine outside the game). Match rows: "Lobby n/m" +
+  Join (goes to the lobby). Flagged / 1-seat games: Create goes straight into the game, as today.
+- **Rematch:** in-game Rematch stays (it isn't sharing). Accepting sends players to the new session's launcher lobby,
+  old seats and bots pre-filled, seats reserved 60 s for the previous players; host Starts. When everyone accepted
+  (or Play again / bot games: one human) the roster is already full and it launches directly.
+
+**Steps** (native tests per step; one batched deploy in step 9; matchmaker accepts old registrations until step 8)
+1. **game-dev · matchmaker-backend: lobby model + API.** `api/v2/registry.py` `Lobby` (layout, seats, host,
+   presence, bots, start rule), registration `lobby` + `roster_locked` validation; `api/v2/lobby.py` views:
+   `GET /api/v2/lobbies/<id>` (poll = presence; per-viewer `you`, `host`, `start_in`, `go`), `POST .../sit|stand|bot|
+   bots|start`; `create_session` returns `{lobby_id}` for locked multi-seat games, `{session_id, url}` otherwise.
+   Throttles (§10 S4 helper). Tests `api/tests/test_v2_lobby.py`: each layout, host handover, grace, even teams, fill,
+   min humans, auto-start, presence timeout, empty 120 s, creator 60 s, identity only from cookie, no ids of others.
+2. **game-dev · matchmaker-backend + sdk: launch with a lineup.** Start -> control create with `lineup`; tickets per
+   human (seat in the ticket); `go` per viewer; rematch -> lobby (pre-filled, reserved) or direct launch. SDK
+   `nexin_game/server.py`: `handle_control` takes `lineup` (session born `in_progress`, `roster_locked`, `on_create`
+   gets the lineup), `join` refuses non-rostered players for locked sessions, `roster_locked`/`lobby` in register;
+   "no rostered human within 60 s -> abandoned". Tests: `test_v2_lobby.py` (launch, go, rematch paths),
+   `sdk/python/tests` (lineup create, refusal, timeout, old create body still works).
+3. **game-dev · matchmaker-frontend: lobby page.** `src/v2/LobbyPage.tsx` at `/join/:id` (replaces `InvitePage`
+   for lobbies; ended/unknown text kept), seat columns per team, Sit here, host bot controls, Start (grace, "Start with
+   1 bot?", "Fill with bots"), Invite (share.ts), poll 1.5 s, redirect on `go`; `GamePage.tsx` Create -> lobby, "Lobby
+   n/m" rows. Tests: `LobbyPage.test.tsx` (host/non-host, each layout, confirm flow, go redirect, poll pause/stop,
+   hostile names as text), `GamePage.test.tsx`, `logic.test.ts`.
+4. **game-dev · arcade-backend + arcade-frontend.** `catalog.py` declares each game's layout + flag (table above);
+   `nexin.py` registers them; `room.py` builds the game from the lineup (`_begin`/`_begin_seats` logic moved to
+   creation), no lobby phase, "Starting..." wait <= 10 s, rematch redirect to the launcher lobby; flagged games
+   start at once. Frontend: `renderLobby`, `lobby.ts` lobby screen and `share.ts` removed from the game, "Starting...".
+   Tests: `test_room.py`, `test_games.py`, per-game lineup tests (castle sides, chonk/CTF/skimmer grids, bling bots),
+   frontend tests updated.
+5. **game-dev · game-backend + game-frontend (Checkers).** `games/nexin.py` layout (Black/Red, bot seat);
+   `consumers.py` colours and bot from the lineup, lobby phase removed; `CheckersLobby.tsx`, `InviteButton`,
+   `share.ts`, `lobby.ts` removed; "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as
+   Black moves first), frontend tests.
+6. **game-dev · holdem-backend + holdem-frontend.** Layout (list, `max_players`, min 2, auto-start when full);
+   `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` + Invite removed. Tests: game + consumer
+   tests, frontend tests.
+7. **game-dev · tower-defense-backend.** Register `lobby` = 1 seat; test that Create returns a game URL at once.
+8. **game-dev · guard + docs.** Matchmaker refuses registrations without `lobby` (all games moved); repo test
+   `scripts/tests/test_no_share_in_games.sh`: no `navigator.share`, `inviteUrl`, "Invite"/"Share" button text or
+   `share.ts` in arcade-/game-/holdem-/tower-defense-frontend `src/`. Update §1, §3, §9, §10 and checkers-design §1
+   to point here.
+9. **game-dev · deploy.** Move "Fill your team in the launcher lobby" from Nexin `next` to `new` under the deploy date;
+   `scripts/deploy.sh matchmaker-backend` first, then `matchmaker-frontend arcade-backend arcade-frontend game-backend
+   game-frontend holdem-backend holdem-frontend tower-defense-backend`.
+
+**Done means** (verifier, live site, two browsers A and B):
+- A creates Checkers: lands in the launcher lobby, not the game. Start with the open seat -> "Start with 1 bot?" ->
+  A is sent into a running game vs Bot; no lobby or waiting screen in the game.
+- A creates Checkers, B joins from A's Invite link: both in the launcher lobby; on A's Start both land in a running game.
+- Same for Capture the Flag (seat grid + bots), Castle Squabble (sides, empty -> bots), Hold'em (3 seats: auto-start
+  at 3), Bling My Grunt (bots count). Flagged games (per Q1) start at once on Create; B can Join mid-game.
+- No game page shows an Invite/Share button or a waiting/lobby screen; a 3rd player can't Join a running locked game.
+- Rematch in a 2-human Checkers game: both accept -> new game directly; one accepts -> launcher lobby.
+- What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
