@@ -1737,7 +1737,7 @@ always bounce (owner 2026-12-13). Planner default: "level N" = N hook-length lev
 Open: the player's level-20 point (bounce back to the river) is about today's level 9, below the owner's own level-10
 point; asked as Q1 below. Math only: no simulation loops; tests in test_chonk_hook_length.py / test_chonk_economy.py.
 
-Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1.
+Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-12-13, CHANGES): CH1-CH4 folded into step 1. Art-director plan review round 1 (CHANGES): AD1-AD4 folded into step 1 and Done means.
 
 ### Steps
 1. **Hook tile and HUD messages** (game-dev; arcade-frontend). chonk.ts: `Hud` with `messages: true`; the Hook becomes a
@@ -1754,6 +1754,11 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
    when the quantized value or a class changes; test: one full HOOK_CD at 60 fps = at most 21 writes. [CH3] test: a
    player named `<img src=x onerror=alert(1)>` shows as plain text in the message line and the scoreboard. [CH4] the
    respawn text is written only when its 0.1 s text changes. [CH1] hud-messages.md H1-H3, D1-D5, S1-S3, V1-V3 apply.
+   Art-director round 1: [AD1] the canvas score header ("Left bank N / N Right bank / first to N", chonk.ts ~382-384)
+   moves into the top bar as a fixed-width slot (`hud.goal`, landed in 23ce3d2a); delete `toastTop`/`headerBox`; the grep
+   test allows only world-anchored labels (names, buff icons, pops, the range tick). [AD2] the Hook tile uses 🪝; the
+   kills/deaths resource changes to ⚔. [AD3] "ready" is the shared tile ready style Bounty uses: no pulse, glow ring,
+   sound or flash.
 2. **Hook length curve brief** (game-designer; -). After Q1: the curve through the agreed points (level 1, level 5,
    level 10/20), each checked from the river edge and the back line with the half-screen (306) vertical offset and the
    chonk-0 radius; Bouncy interaction (cap 2800); economy bands for hook length vs the other six; `OUTRANGED_BY`.
@@ -1770,6 +1775,9 @@ Owner answers: Q1 pending (steps 2-3 wait on it). CTO plan review round 1 (2026-
   countdown sits in the bottom status, also with the shop open. HUD size unchanged; no console errors.
 - With 1 hook-length level, a hook from your river edge reaches an enemy on the back line half a screen above or below;
   the level 5 and level 10/20 points hold as agreed in Q1 (a live throw each).
+- [AD4] Live 1280x720 screenshots (art-director): alive, dead with the shop open, dead with the shop closed: no
+  screen-space text over the map in any; the score header in the top bar; the Hook tile part-filled while cooling and in
+  the ready style, hotkey label readable; the walk-to-stall cue and the headshot tip in the HUD.
 - Both items are under What's new for the ship date, with credit.
 
 ### Q4 reveal fix (game-dev, 2026-12-13): reveal by bank size, bots close on a seen enemy out of reach
