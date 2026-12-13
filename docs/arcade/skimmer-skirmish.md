@@ -811,6 +811,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   14. Owner, 2026-12-13, verbatim: "when the grenade is thrown, it goes fairly slow. maybe half the speed of lasers. if
       it explodes on top of an enemy, that is an instant kill. if it's not a direct hit, it sends shrapnel in a circle
       around the explosion that does decreasing damage over a distance. these shrapnels are blocked by walls".
+  15. Owner, 2026-12-13, verbatim: "missiles fire about as fast as lasers, but they do massive damage. about 1/2 of a
+      player's health. they also emit a very small blast radius when they impact a wall, so a small miss will do some
+      damage, but much less". (Assumed: flies straight, no homing; owner may say otherwise.)
 
 ## Owner reference screenshots (found 2026-12-13)
 
