@@ -4,12 +4,14 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamesPage from './GamesPage'
+import { SYNOPSIS } from './synopsis'
 
 // A fixed picture map so the page tests don't depend on which pictures are committed yet.
-vi.mock('./listingArt', () => {
+vi.mock('./listingArt', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./listingArt')>()
   const pics: Record<string, { src: string; alt: string }> = {}
   for (let i = 1; i <= 6; i++) pics[`Game ${i}`] = { src: `/assets/game-${i}-abc.webp`, alt: `Picture ${i}` }
-  return { listingPicture: (name: string) => (Object.prototype.hasOwnProperty.call(pics, name) ? pics[name] : undefined) }
+  return { own: real.own, listingPicture: (name: string) => (Object.prototype.hasOwnProperty.call(pics, name) ? pics[name] : undefined) }
 })
 
 const card = (id: string, name: string) => ({
@@ -97,6 +99,37 @@ describe('GamesPage listing pictures', () => {
     const after = screen.getByAltText('Picture 1')
     expect(after).toBe(before)
     expect(after.getAttribute('src')).toBe('/assets/game-1-abc.webp')
+  })
+})
+
+describe('GamesPage synopsis', () => {
+  it('shows the how-to-play line under a mapped game\'s name, none for an unmapped one', async () => {
+    games = [card('g1', 'Checkers'), card('g2', 'Unmapped')]
+    const { container } = renderPage()
+    await screen.findByText('Unmapped')
+    const cards = container.querySelectorAll('li.v2-card')
+    const p = cards[0].querySelector('.v2-card-body > p.v2-synopsis') as HTMLElement
+    expect(p.textContent).toBe(SYNOPSIS.Checkers)
+    expect(p.previousElementSibling?.textContent).toMatch(/playing/) // under the name + counts line
+    expect(cards[1].querySelector('.v2-synopsis')).toBeNull()
+  })
+
+  it('renders a hostile game name as text with no synopsis', async () => {
+    games = [card('g1', HOSTILE), card('g2', 'constructor'), card('g3', 'toString')]
+    const { container } = renderPage()
+    expect(await screen.findByText(HOSTILE)).toBeTruthy()
+    expect(container.querySelectorAll('.v2-synopsis')).toHaveLength(0)
+    expect(container.querySelectorAll('img')).toHaveLength(0)
+  })
+
+  it('keeps the same <p> across the 3 s poll', async () => {
+    games = [card('g1', 'Checkers')]
+    const { qc } = renderPage()
+    const before = await screen.findByText(SYNOPSIS.Checkers)
+    games = [{ ...card('g1', 'Checkers'), active_users: 7 }]
+    await qc.refetchQueries({ queryKey: ['v2', 'games'] })
+    await waitFor(() => expect(screen.getByText(/7 playing/)).toBeTruthy())
+    expect(screen.getByText(SYNOPSIS.Checkers)).toBe(before)
   })
 })
 

@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import GamePage from './GamePage'
+import { SYNOPSIS } from './synopsis'
 
 const game = {
   game_id: 'g1', name: 'Checkers', mode: 'creatable', players: { min: 2, max: 2 }, watchers: { max: 10 },
@@ -57,6 +58,16 @@ const signedIn: Handler = (path) => {
 }
 
 describe('GamePage', () => {
+  it('shows the how-to-play line under the title', async () => {
+    handler = signedIn
+    renderPage()
+    const h1 = await screen.findByRole('heading', { level: 1, name: 'Checkers' })
+    const p = screen.getByText(SYNOPSIS.Checkers)
+    expect(p.tagName).toBe('P')
+    expect(p.className).toBe('v2-synopsis')
+    expect(h1.parentElement?.nextElementSibling).toBe(p)
+  })
+
   it('Give feedback opens the form for this game and sends game feedback', async () => {
     const base = signedIn
     handler = (path, init) => (path === '/feedback' ? { status: 201, body: { id: 'f1' } } : base(path, init))

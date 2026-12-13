@@ -36,7 +36,8 @@ export const LISTING_SRC: Record<string, string> = Object.fromEntries(
     .map(([path, src]) => [path.replace(/^.*\//, '').replace(/\.webp$/, ''), src]),
 )
 
-const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
+/** Own-key lookup: "constructor", "__proto__" etc. never match (shared with synopsis.ts). */
+export const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k)
 
 /** The picture for a game, or undefined (no slot) when it has none. Own keys only: "constructor" etc. never match. */
 export function listingPicture(name: string): ListingPicture | undefined {

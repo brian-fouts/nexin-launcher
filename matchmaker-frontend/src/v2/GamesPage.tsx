@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { v2 } from './api'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { listingPicture, type ListingPicture } from './listingArt'
+import { synopsis } from './synopsis'
 import FeedbackForm from '../feedback/FeedbackForm'
 
 export const REFRESH_MS = 3000
@@ -55,6 +56,7 @@ export default function GamesPage() {
       <ul className="v2-list" aria-label="Games">
         {games.data?.map((g, i) => {
           const pic = listingPicture(g.name)
+          const how = synopsis(g.name)
           return (
             <li key={g.game_id} className="v2-card">
               {pic && <Picture pic={pic} eager={i < EAGER_PICTURES} />}
@@ -65,6 +67,7 @@ export default function GamesPage() {
                   {' · '}
                   {g.active_users} playing
                 </span>
+                {how && <p className="v2-synopsis">{how}</p>}
               </div>
             </li>
           )

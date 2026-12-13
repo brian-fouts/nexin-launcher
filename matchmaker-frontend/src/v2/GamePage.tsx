@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
+import { synopsis } from './synopsis'
 import { defaultSettings, sessionButtons, settingsError, stateLabel } from './logic'
 import { UpdatesPanel } from '../updates/Updates'
 import { gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
@@ -25,6 +26,7 @@ export default function GamePage() {
   })
   const hasIdentity = !!me.data
   const g = game.data
+  const how = g ? synopsis(g.name) : undefined
   return (
     <div className="v2-page">
       <div className="v2-row">
@@ -49,6 +51,7 @@ export default function GamePage() {
               </button>
             )}
           </div>
+          {how && <p className="v2-synopsis">{how}</p>}
           {me.isSuccess && !me.data && <AliasPrompt />}
           {giving && <FeedbackForm kind="game" gameName={g.name} namePromptOnPage onClose={() => setGiving(false)} />}
           {creating && <CreateForm game={g} onCancel={() => setCreating(false)} />}
