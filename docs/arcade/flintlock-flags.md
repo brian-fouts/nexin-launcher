@@ -1157,6 +1157,85 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
 7. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 88f19bce`, `d09785f7`, `89006b01`; update "Rules"/"Controls and screen" above and docs/status.md.
 
+### Gun cooldown brief (step 5, game-designer 2026-12-13)
+
+Math only (script model below); no simulation. Target: a 100 HP gunner standing (R 18, so 36 wide), shots aimed at
+the middle. "Perfect" = no aim error. "Bot" = BOT_AIM_ERR 34 Gaussian per axis, sigma = 34 x (0.5 + d/760), standing
+target. "Strafe" = bot aim plus a target strafing at 250/s with the bot's 0.7 lead (miss = 0.3 x 250 x flight time).
+TTK = (shots needed - 1) x reload; for the volley gun, balls x 0.2 s plus a reload for each new crank.
+Pellets: angle -s + 2s(i+u)/n, u ~ U(0,1); volley ball ~ U(-s, s); mortar: 2D Gaussian landing, inner r+R, frag frag_r+R.
+
+**New GUNS (every reload <= 2.0 s):**
+
+| Gun | Before | After | Why |
+|---|---|---|---|
+| Long musket | 50 dmg, reload 4.5 | 50 dmg, reload **2.0** | still a two-hit kill (three with a ward); TTK 2.0 at any range |
+| Blunderbuss | 8 x 9, spread 10, reload 2.5 | 8 x **12**, spread **7**, reload **1.2** | two shots kill out to ~280; best up close, knock 110 unchanged |
+| Volley gun | 15 x 15 dmg, spread 3, reload 4.0 | 15 x **11** dmg, spread **1.5**, reload **2.0** | the cut (GD2): close burst TTK 1.2 -> 1.8; tighter spread so it owns mid range; cycle DPS 32 -> 33 |
+| Mortar gun | 40 / frag 12, reload 3.0 | **35** / frag **8**, reload **2.0** | 3 shells to kill (4.0 s); its job is cover, groups and gunners who stand still |
+
+The 5 s swap lockout stays (a swap rule, not a gun cooldown). Range, speed, knock, slow, r, frag_r unchanged.
+
+**TTK in seconds by distance (after; before in brackets). "-" = out of range or bots don't fire there.**
+
+| Gun | 150 | 250 | 390 | 500 | 600 | 760 | 1000 |
+|---|---|---|---|---|---|---|---|
+| Musket perfect | 2.0 (4.5) | 2.0 (4.5) | 2.0 (4.5) | 2.0 (4.5) | 2.0 (4.5) | 2.0 (4.5) | 2.0 (4.5) |
+| Blunderbuss perfect | **1.2** (5.0) | **1.2** (7.5) | 2.4 (12.5) | - | - | - | - |
+| Volley perfect | 1.8 (1.2) | 1.8 (1.2) | **1.8** (1.4) | **1.8** (1.8) | **1.8** (2.2) | 2.0 (2.8) | 2.6 (7.8) |
+| Mortar perfect | 4.0 (6.0) | 4.0 (6.0) | 4.0 (6.0) | 4.0 (6.0) | 4.0 (6.0) | 4.0 (6.0) | - |
+| Musket bot / strafe | 6 / 6 | 8 / 8 | 10 / 10 | 10 / 12 | 12 / 12 | - | - |
+| Blunderbuss bot / strafe | 2.4 / 2.4 | 2.4 / 2.4 | 3.6 / 3.6 | - | - | - | - |
+| Volley bot / strafe | 5.2 / 5.2 | 5.8 / 6.0 | 6.6 / 7.0 | 7.2 / 7.8 | 7.8 / 10.6 | 10.6 / 11.8 | 12.0 / 15.8 |
+| Mortar bot / strafe | 4 / 6 | 4 / 8 | 4 / 10 | 4 / 10 | 4 / 12 | 6 / 14 | - |
+
+Bands (GD1a, refined by the numbers): **blunderbuss <= 250** (perfect 1.2 vs 1.8; the cone stops two-shot kills past
+~280), **volley 250-760** (1.8 vs the musket's 2.0: beside, not under, GD2), **musket past 760** (2.0 vs 2.6 at 1000,
+and the only gun past 1000), **mortar**: the only gun that hurts a gunner behind a wall, two gunners within 90 (+ body radius) of
+the shell both take 35, and it wins against anyone standing still (bot column 4.0). Before, the volley gun was best at
+every distance up to 760 (1.2 s) and the blunderbuss was never best: that was the uber choice and the trap.
+With bot aim, a strafing target is close: blunderbuss, mid: volley, so bots spread across guns too.
+
+**Floor (GD1b):** no gun kills a full-HP gunner in under 1.0 s at any range (blunderbuss 1.2, volley 1.8, mortar
+4.0); the musket never under 2.0 s and never with one hit (50 < 100). Exempt: fury (x2 damage, a contested 30 s
+power-up; the musket one-shots with it today too).
+
+**Gadgets per coin (GD3).** Reference enemy DPS = the mean of the four guns' sustained DPS at their own band:
+before 21 (musket 11, blunderbuss 29, volley 32, mortar 13), after 29 (musket 25, blunderbuss 39 at 250 (80 point
+blank), volley 33, mortar 17.5).
+
+| Gadget (cost) | Value | Before | After | Decision |
+|---|---|---|---|---|
+| Mantlet (10) | seconds of cover vs mean DPS | 140 HP = 6.6 s (12.6 s vs a musket) | 140 HP = 4.8 s (5.6 s vs a musket) | **MANTLET_HP 200**: 6.9 s (8.0 s vs a musket, 4 hits), back to before |
+| Tonic (15) | 50 HP = 3.3 HP/coin; seconds of fire it undoes | 2.3 s | 1.7 s | stays: a heal between fights, and kills come faster, so more coins come in |
+| Powder bomb (15) | up to 120 dmg = seconds of gun fire | 5.6 s | 4.1 s | stays: still a one-throw kill on a hurt gunner |
+| Tar bomb (10) | 1 s stuck + 2.5 s slow | ~0.2 musket shots while stuck | 0.5 shots | stays: worth more now (more shots land while they are stuck) |
+| Powder keg (30) | up to 200 dmg | 9.4 s | 6.9 s | stays: a sure kill in its blast |
+
+Income: kills pay (streak + 1) x 5 and come about twice as often, so damage gadgets cost about the same in kills.
+
+**Time spent dead (GD4).** Model: a life = walk to the fight (~1000 / 250 = 4 s) + about two duels of TTK T;
+dead share = RESPAWN / (RESPAWN + 4 + 2T). Typical T (between perfect and bot): before ~7.3 s, after ~4 s.
+Before: 8 / (8 + 4 + 14.6) = 30 %. After with RESPAWN 8: 8 / 20 = 40 % (too much waiting, the complaint behind
+89006b01). **RESPAWN 8.0 -> 6.0**: 6 / 18 = 33 %, about what it was. 6 s still gives a carrier who wipes the
+defence ~1500 units of running (past GRACE_R 640) before the defenders return. **SHIELD 5.0 stays**: with 2 s reloads
+a spawn camper fires 2-3 times in 5 s, so the shield must not get shorter; it still ends on the first action.
+
+**Feedback.** The Armory line for each gun shows its damage, reload and best range ("best up to 250", "best 250-760",
+"best past 760", "over walls, groups"), all from GUNS. Hit and kill events are unchanged.
+
+**Done means (level-designer builds, game-designer checks):**
+1. GUNS reloads: musket 2.0, blunderbuss 1.2, volley 2.0, mortar 2.0; `test_every_gun_reload_at_most_2s` reads GUNS.
+2. GUNS values exactly as in the table above; MANTLET_HP 200; RESPAWN 6.0; SHIELD 5.0; the other gadgets unchanged.
+3. A math test (`test_flintlock_gun_bands.py`, the perfect-aim model above, no game ticks) asserts that the best gun is
+   the blunderbuss at 150 and 250, the volley at 390, 500 and 600, and the musket at 1000. At 760 the musket ties or wins.
+4. Same test: every gun's perfect TTK is >= 1.0 s at every distance in the table; the musket's is >= 2.0 with dmg < 100
+   (and >= 50); the volley's best TTK at 500 is 0-25 % under the runner-up (beside, not under).
+5. Same test, bot-aim strafe model: the best gun at 150 is the blunderbuss and at 500 the volley.
+6. Each desc/Armory line (reload and best range) is built from GUNS (FR1), so the text can't drift.
+7. The game-designer review recomputes this table from the merged GUNS. Any cell more than 0.2 s off the
+   "after" table is a FAIL.
+
 ### Done means (verifier, live at 1280x720 from the launcher, a bot match)
 - After dying you still see enemies around your body (including your killer, if in sight of the body), and your body
   lies on the ground until you respawn; other players' bodies do the same.
