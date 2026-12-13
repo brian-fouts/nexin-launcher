@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  canMove, isSafeRedirect, parseMessage, rematchButton, sideMessage, startMessage, statusText, websocketUrl, type GameView,
+  canMove, closeOnPagehide, isSafeRedirect, parseMessage, rematchButton, screenFor, statusText, websocketUrl,
+  type GameView,
 } from './protocol'
 
 const base: GameView = {
-  role: 'player', me: 'A', myColor: 'black', players: { black: 'A', red: 'B' }, phase: 'playing', lobby: null,
+  role: 'player', me: 'A', myColor: 'black', players: { black: 'A', red: 'B' }, phase: 'playing',
   state: 'in_progress',
   board: [], currentTurn: 'black', mustContinue: null, validMoves: [], result: null, rematch: null, watchers: 0,
 }
@@ -48,7 +49,7 @@ describe('canMove', () => {
     expect(canMove({ ...base, currentTurn: 'red' })).toBe(false)
     expect(canMove({ ...base, role: 'watcher' })).toBe(false)
     expect(canMove({ ...base, state: 'waiting' })).toBe(false)
-    expect(canMove({ ...base, phase: 'lobby' })).toBe(false)
+    expect(canMove({ ...base, phase: 'starting' })).toBe(false)
   })
 })
 
@@ -64,14 +65,9 @@ describe('rematchButton', () => {
 })
 
 describe('messages and redirects', () => {
-  it('lobby messages: side is exactly the colour, start carries nothing else (F2)', () => {
-    expect(JSON.parse(sideMessage('red'))).toEqual({ type: 'side', side: 'red' })
-    expect(JSON.parse(startMessage())).toEqual({ type: 'start' })
-  })
-  it('parses a lobby state message', () => {
-    const lobby = { seats: { black: { name: 'A', you: true, host: true }, red: null }, host: true, startIn: 2.5 }
-    const msg = parseMessage(JSON.stringify({ ...base, type: 'state', phase: 'lobby', lobby }))
-    expect(msg?.type === 'state' && msg.phase === 'lobby' && msg.lobby?.startIn).toBe(2.5)
+  it('parses a starting state message', () => {
+    const msg = parseMessage(JSON.stringify({ ...base, type: 'state', phase: 'starting' }))
+    expect(msg?.type === 'state' && msg.phase).toBe('starting')
   })
   it('parses server messages, ignores junk', () => {
     expect(parseMessage('{"type":"error","message":"full"}')).toEqual({ type: 'error', message: 'full' })
@@ -82,5 +78,33 @@ describe('messages and redirects', () => {
     expect(isSafeRedirect('https://evil.example.com/')).toBe(false)
     expect(isSafeRedirect('http://game.loki-console.com/')).toBe(false)
     expect(isSafeRedirect('https://loki-console.com.evil.com/')).toBe(false)
+  })
+  it('follows a rematch to the launcher lobby', () => {
+    expect(isSafeRedirect('https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001')).toBe(true)
+  })
+})
+
+describe('screenFor', () => {
+  it('a static Starting... card until everyone is here, then the board; no lobby screen', () => {
+    expect(screenFor({ phase: 'starting' })).toBe('starting')
+    expect(screenFor({ phase: 'playing' })).toBe('board')
+    expect(screenFor({ phase: 'ended' })).toBe('board')
+  })
+})
+
+describe('closeOnPagehide', () => {
+  it('closes the current socket on pagehide and stops listening after unsubscribe', () => {
+    const target = new EventTarget()
+    const ws = { close: vi.fn() }
+    let current: typeof ws | null = ws
+    const off = closeOnPagehide(target as unknown as Window, () => current)
+    target.dispatchEvent(new Event('pagehide'))
+    expect(ws.close).toHaveBeenCalledTimes(1)
+    current = null
+    target.dispatchEvent(new Event('pagehide'))  // no socket: nothing to close, no error
+    current = ws
+    off()
+    target.dispatchEvent(new Event('pagehide'))
+    expect(ws.close).toHaveBeenCalledTimes(1)
   })
 })

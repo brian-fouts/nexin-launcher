@@ -2,30 +2,14 @@
 
 export type Color = 'black' | 'red'
 
-/** One lobby seat: names and flags only, never an identity id (docs/tech/checkers-lobby.md L4). */
-export interface LobbySeat {
-  name: string
-  you: boolean
-  host: boolean
-}
-
-/** The lobby block of a state message, sent while phase is "lobby" (game-backend consumers.py lobby_view). */
-export interface LobbyView {
-  seats: { black: LobbySeat | null; red: LobbySeat | null }
-  /** you are the host (only the host gets a Start button) */
-  host: boolean
-  /** seconds until the server accepts Start; display only (F2) */
-  startIn: number
-}
-
 export interface GameView {
   role: 'player' | 'watcher'
   me: string
   myColor: Color | null
   players: { black: string | null; red: string | null }
-  /** lobby until the host starts (roster locked from then on), playing, then ended */
-  phase: 'lobby' | 'playing' | 'ended'
-  lobby: LobbyView | null
+  /** starting ("Starting...": the launcher lobby's players are still arriving), playing, then ended. Sides and the
+   *  bot were picked in the launcher lobby (docs/matchmaker-spec.md §13): the game has no lobby. */
+  phase: 'starting' | 'playing' | 'ended'
   state: 'waiting' | 'in_progress' | 'complete'
   board: number[][]
   currentTurn: Color
@@ -61,15 +45,6 @@ export function websocketUrl(
   return `${base}/ws/checkers/?${q.toString()}`
 }
 
-/** The client's lobby messages: only these shapes are ever sent (F2: Start carries nothing else). */
-export function sideMessage(side: Color): string {
-  return JSON.stringify({ type: 'side', side })
-}
-
-export function startMessage(): string {
-  return JSON.stringify({ type: 'start' })
-}
-
 export function parseMessage(raw: string): ServerMessage | null {
   try {
     const msg = JSON.parse(raw)
@@ -79,7 +54,23 @@ export function parseMessage(raw: string): ServerMessage | null {
   }
 }
 
-/** Only allow redirects to our own sites (a rematch ticket URL). */
+/** What the page shows: a static "Starting..." card until every player has arrived, then the board. */
+export function screenFor(v: Pick<GameView, 'phase'>): 'starting' | 'board' {
+  return v.phase === 'starting' ? 'starting' : 'board'
+}
+
+/** Close the game socket when the page goes away (tab closed, navigated off, put in the back/forward cache), so the
+ *  server sees the player leave at once. Returns the unsubscribe function. */
+export function closeOnPagehide(
+  target: Pick<Window, 'addEventListener' | 'removeEventListener'>,
+  socket: () => { close: () => void } | null | undefined,
+): () => void {
+  const onHide = () => socket()?.close()
+  target.addEventListener('pagehide', onHide)
+  return () => target.removeEventListener('pagehide', onHide)
+}
+
+/** Only allow redirects to our own sites (a rematch ticket URL or the rematch's launcher lobby). */
 export function isSafeRedirect(url: string): boolean {
   try {
     const u = new URL(url)
@@ -93,7 +84,7 @@ export function canMove(v: GameView): boolean {
   return v.role === 'player' && v.phase === 'playing' && v.state === 'in_progress' && !v.result && v.myColor === v.currentTurn
 }
 
-/** The one-line status shown above the board. The board only shows after Start (roster locked), so there is no
+/** The one-line status shown above the board. The board only shows once the game plays, so there is no
  *  waiting-for-an-opponent state. */
 export function statusText(v: GameView): string {
   if (v.result) return v.result.reason === `${v.me} won` && v.role === 'player' ? 'You won!' : v.result.reason

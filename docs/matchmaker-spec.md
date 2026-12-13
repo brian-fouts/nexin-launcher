@@ -747,6 +747,13 @@ rematch, Done means).
    `consumers.py` colours and bot from the lineup, direct rematch swaps colours, lobby phase removed; `CheckersLobby.tsx`, `lobby.ts` removed;
    "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as Black moves first, no-show
    abandon, rematch swaps colours), frontend tests.
+   *Built 2026-12-13:* `nexin.LOBBY` = `{teams: [Black, Red], seats: 2, bots: fill_on_start, bots_max: 1, rematch:
+   swap_teams}` (checked against the matchmaker's `layouts.py`), roster locked; a create without a lineup is refused
+   (409). Lineup team 0 = Black, team 1 = Red, a bot entry = the bot's colour; phase `starting -> playing -> ended`:
+   plays once every lineup human connected or 10 s after the first one (never with nobody there); the 60 s no-show is
+   the SDK's abandon (`on_close` cancels bot and timer). Rematch: the proposer is redirected to `lobby_url`, the
+   accepter (and watchers) to the new session (sides swapped by the matchmaker). Frontend: lobby screen,
+   `side`/`start` messages removed; static "Starting..." card; the socket closes on `pagehide`.
 6. **game-dev · holdem-backend + holdem-frontend.** Layout (list, `max_players`, min 2, auto-start when full);
    `game.py` seats from the lineup, no waiting state; `ui/Waiting.tsx` removed. Tests: game + consumer tests
    (lineup seats, no-show abandon), frontend tests.

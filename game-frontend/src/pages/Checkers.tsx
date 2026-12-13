@@ -1,16 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Matchup } from '../Matchup'
-import { countdown, lobbyModel, screenFor, startButton, startClick } from '../game/lobby'
-import { CheckersLobby } from './CheckersLobby'
 import {
   LAUNCHER_URL,
   canMove as canMoveIn,
+  closeOnPagehide,
   isSafeRedirect,
   parseMessage,
   rematchButton,
-  sideMessage,
-  startMessage,
+  screenFor,
   statusText,
   websocketUrl,
   type GameView,
@@ -45,11 +43,6 @@ export default function Checkers() {
   } | null>(null)
   const mouseDownRef = useRef<{ from: [number, number]; piece: number; x: number; y: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
-  // lobby: when the server accepts Start (performance.now() clock, from lobby.startIn), the host's confirm step, and
-  // a clock that only ticks during the Start countdown (F1: no per-frame work)
-  const [startAt, setStartAt] = useState(0)
-  const [confirming, setConfirming] = useState(false)
-  const [now, setNow] = useState(() => performance.now())
 
   const url = websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? '')
 
@@ -71,11 +64,6 @@ export default function Checkers() {
       } else if (msg.type === 'state') {
         const mc = msg.mustContinue ?? null
         setError(null)
-        if (msg.phase === 'lobby') {
-          const t = performance.now()
-          setNow(t)
-          setStartAt(t + 1000 * (Number(msg.lobby?.startIn) || 0))
-        }
         setState(msg)
         setSelected(mc && Array.isArray(mc) && mc.length >= 2 ? [mc[0], mc[1]] : null)
       }
@@ -84,45 +72,15 @@ export default function Checkers() {
 
   useEffect(() => {
     connect()
+    // leaving the page closes the socket at once (the server sees the player go, no half-open socket)
+    const off = closeOnPagehide(window, () => wsRef.current)
     return () => {
+      off()
       wsRef.current?.close()
     }
   }, [connect])
 
   const screen = state ? screenFor(state) : null
-  const lobby = useMemo(
-    () => (state && screen === 'lobby' ? lobbyModel(state.lobby, state.role) : null),
-    [state, screen],
-  )
-  const isHost = !!lobby?.isHost
-
-  // The host's Start countdown: re-render about once a second until the start grace is over; stopped on unmount.
-  useEffect(() => {
-    if (!isHost) return
-    return countdown(startAt, () => performance.now(), () => setNow(performance.now()))
-  }, [isHost, startAt])
-
-  // a seat changed (someone joined or left): ask "Start with 1 bot?" again rather than start on one click
-  const openSeats = lobby?.open
-  useEffect(() => setConfirming(false), [openSeats])
-
-  const sendSide = useCallback((side: 'black' | 'red') => {
-    wsRef.current?.send(sideMessage(side))
-  }, [])
-
-  const onStart = useCallback(
-    (ev: React.MouseEvent<HTMLButtonElement>) => {
-      if (!lobby) return
-      const what = startClick(startButton(lobby, startAt - performance.now(), confirming), ev.nativeEvent)
-      if (what === 'send') {
-        setConfirming(false)
-        wsRef.current?.send(startMessage())
-      } else if (what === 'confirm') {
-        setConfirming(true)
-      }
-    },
-    [lobby, startAt, confirming],
-  )
 
   const sendMove = useCallback((from: [number, number], to: [number, number]) => {
     wsRef.current?.send(
@@ -443,15 +401,13 @@ export default function Checkers() {
         </p>
       )}
 
-      {state && lobby && status === 'connected' && (
-        <CheckersLobby
-          model={lobby}
-          waitMs={startAt - now}
-          confirming={confirming}
-          onSide={sendSide}
-          onStart={onStart}
-          onBack={() => setConfirming(false)}
-        />
+      {state && screen === 'starting' && status === 'connected' && (
+        <div className="card" role="status" style={{ padding: '1.5rem', maxWidth: 420 }}>
+          <p style={{ margin: 0, fontWeight: 600 }}>Starting…</p>
+          <p style={{ margin: '0.5rem 0 0', color: 'var(--text-muted)' }}>
+            <Matchup black={state.players.black} red={state.players.red} watchers={state.watchers} />
+          </p>
+        </div>
       )}
 
       {state && screen === 'board' && status === 'connected' && (
