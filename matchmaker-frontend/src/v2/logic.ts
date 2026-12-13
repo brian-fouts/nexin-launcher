@@ -131,9 +131,11 @@ export function humansPerTeam(l: LobbyInfo): number[] {
 }
 
 /** Non-blocking hint when teams have different numbers of people (game-designer D5, same text as the arcade lobby):
- * "3 humans vs 0: the bots' side is weaker." Empty with one team, equal humans, or while Start is refused / filling. */
+ * "3 humans vs 0: the bots' side is weaker." Empty with one team, equal humans, or while Start is refused / filling,
+ * and for 1-seat sides (Checkers 1v1: "1 human vs 0" just means "you vs the bot", not a weaker team). */
 export function lobbyTeamHint(l: LobbyInfo): string {
   if (l.refusal || l.fill || l.layout.bots === 'none') return ''
+  if (l.seats.every((team) => team.length <= 1)) return ''
   const h = humansPerTeam(l)
   if (h.length < 2 || h.every((n) => n === h[0])) return ''
   const lo = h.indexOf(Math.min(...h))

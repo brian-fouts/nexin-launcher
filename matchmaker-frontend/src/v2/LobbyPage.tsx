@@ -1,8 +1,8 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, v2, type CreateResult, type LobbyInfo, type LobbySeat } from './api'
-import { ShareButton } from './GamePage'
+import { settingsSummary, ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import InvitePage, { settingsText } from './InvitePage'
 import { botsStepper, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
@@ -206,7 +206,10 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
   const start = lobbyStartButton(l, confirming)
   const hint = lobbyTeamHint(l)
   const oneList = l.layout.teams.length === 1
-  const settings = settingsText(l.settings)
+  // settings by the create form's labels ("Max players: 3"), from the game's schema; raw keys only if that fails
+  const game = useQuery({ queryKey: ['v2', 'game', l.game_id], queryFn: () => v2.game(l.game_id), staleTime: 5 * 60_000 })
+  const settings = game.data ? settingsSummary(game.data.settings_schema, l.settings)
+    : game.isError ? settingsText(l.settings) : []
 
   return (
     <>

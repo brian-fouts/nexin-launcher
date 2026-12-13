@@ -112,6 +112,8 @@ describe('launcher lobby rules', () => {
     expect(lobbyTeamHint(L([[1, 1, 1], [2, 2, 2]]))).toBe("3 humans vs 0: the bots' side is weaker.")
     expect(lobbyTeamHint(L([[1, 1, 2], [1, 2, 2]]))).toBe('2 humans vs 1: T1 (more bots) is weaker.')
     expect(lobbyTeamHint(L([[1, 2], [1, 2]]))).toBe('')
+    expect(lobbyTeamHint(L([[1], [0]]))).toBe('') // Checkers 1v1: you vs the bot is no "weaker side"
+    expect(lobbyTeamHint(L([[1], [2]]))).toBe('')
     expect(lobbyTeamHint(L([[1, 1, 1, 0]]))).toBe('')
     expect(lobbyTeamHint(L([[1, 1], [0, 0]], { fill: true }))).toBe('')
   })

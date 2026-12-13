@@ -35,6 +35,7 @@ let identity: unknown
 let lobbyReply: () => Reply
 let actionReply: (action: string, body: unknown) => Reply
 let createReply: () => Reply
+let gameReply: () => Reply
 const calls: { path: string; method: string; body?: unknown }[] = []
 const assign = vi.fn()
 const lobbyGets = () => calls.filter((c) => c.path === `/lobbies/${LID}` && c.method === 'GET').length
@@ -48,6 +49,7 @@ beforeEach(() => {
   lobbyReply = () => ({ status: 200, body: lobby() })
   actionReply = () => ({ status: 200, body: lobby() })
   createReply = () => ({ status: 201, body: { lobby_id: NEW_LID } })
+  gameReply = () => ({ status: 200, body: { game_id: 'g1', name: 'Checkers', settings_schema: [] } })
   Object.defineProperty(window, 'location', { value: { ...window.location, assign, origin: 'https://matchmaker.loki-console.com' }, writable: true })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     const path = url.replace(/^.*\/api\/v2/, '')
@@ -60,6 +62,7 @@ beforeEach(() => {
     else if (path === `/lobbies/${LID}`) r = lobbyReply()
     else if (m && m[1] === LID) r = actionReply(m[2], body)
     else if (path === '/games/g1/sessions') r = createReply()
+    else if (path === '/games/g1') r = gameReply()
     else if (path === `/sessions/${SID}`) r = { status: 404, body: { error: 'ended' } }
     else if (path === `/sessions/${SID}/tickets`) r = { status: 200, body: { url: 'https://game.loki-console.com/checkers?ticket=w' } }
     return new Response(r.status === 204 ? null : JSON.stringify(r.body ?? {}), { status: r.status, headers: r.headers })
@@ -431,5 +434,33 @@ describe('LobbyPage', () => {
     await tick()
     expect((screen.getByRole('button', { name: 'Sit here' }) as HTMLButtonElement).disabled).toBe(true)
     expect(screen.getByRole('form', { name: 'Pick a name' })).toBeTruthy()
+  })
+
+  it('Checkers 1v1 against an open seat (bot at Start) shows no "weaker side" hint', async () => {
+    renderPage()
+    await tick()
+    expect(screen.queryByTestId('team-hint')).toBeNull()
+    expect(screen.queryByText(/weaker/)).toBeNull()
+  })
+
+  it("settings read with the create form's labels, not raw keys (Hold'em)", async () => {
+    const holdem = { max_players: '3', tease_after_seconds: 5 }
+    lobbyReply = () => ({ status: 200, body: lobby({ game_name: "Hold'em", settings: holdem }) })
+    gameReply = () => ({ status: 200, body: { game_id: 'g1', name: "Hold'em", settings_schema: [
+      { key: 'max_players', type: 'choice', label: 'Max players', choices: ['2', '3'], default: '3' },
+      { key: 'tease_after_seconds', type: 'number', label: 'Tease after (seconds, 0 = no teasing)', default: 5 },
+    ] } })
+    renderPage()
+    await tick()
+    await tick() // the schema loads after the lobby
+    const text = screen.getByTestId('lobby-settings').textContent ?? ''
+    expect(text).toBe('Max players: 3 · Tease after: 5')
+    expect(text).not.toMatch(/max players|tease after seconds/)
+    cleanup()
+    gameReply = () => ({ status: 500, body: {} }) // schema unavailable: raw keys rather than nothing
+    renderPage()
+    await tick()
+    await tick()
+    expect(screen.getByTestId('lobby-settings').textContent).toBe('max players: 3 · tease after seconds: 5')
   })
 })
