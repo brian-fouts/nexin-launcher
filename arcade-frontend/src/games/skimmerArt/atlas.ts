@@ -316,12 +316,15 @@ export function drawBeam(g: CanvasRenderingContext2D, fx: Atlas, team: number, x
   g.globalAlpha = 1;
   g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
 }
+/** The missile's draw scale (owner 2026-12-13: "missiles should be bigger ... about 25-30% as wide as the ship"):
+ *  the 12 x 4 body becomes 24 x 8 world px, 8 / HULL_LEN 30 = 27% of the ship. */
+export const MISSILE_SCALE = 2;
 /** Seeker missile: body, team nose light, flickering exhaust (the smoke trail is the game's pooled puffs: drawPuff). */
 export function drawMissile(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, ang: number, t: number, cam: Cam) {
-  const K = KEYS[TEAMS[team] ? team : 0], co = Math.cos(ang), si = Math.sin(ang);
-  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 7, y - si * 7, ang, 1.3, 0.95, cam);
-  drawFrame(g, fx, K.missile, x, y, ang, 1, 1, cam);
-  drawFrame(g, fx, K.light, x + co * 6, y + si * 6, 0, 0.75, 0.8 + 0.2 * Math.sin(t * 40), cam);
+  const K = KEYS[TEAMS[team] ? team : 0], co = Math.cos(ang), si = Math.sin(ang), S = MISSILE_SCALE;
+  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 7 * S, y - si * 7 * S, ang, 1.3 * S, 0.95, cam);
+  drawFrame(g, fx, K.missile, x, y, ang, S, 1, cam);
+  drawFrame(g, fx, K.light, x + co * 6 * S, y + si * 6 * S, 0, 0.75 * S, 0.8 + 0.2 * Math.sin(t * 40), cam);
 }
 /** A smoke puff of the missile trail: thick and long so it reads at game zoom (rule 15: "massive damage"); grows
  *  3 -> 11 px and fades over its life (pool ~24 puffs per missile, one every ~25 ms, life ~0.9 s). */

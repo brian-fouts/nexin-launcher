@@ -82,18 +82,23 @@ def straight_stretches(ar, path):
     return out
 
 
-# a defender's DPS in the captures formula (Rules v2, owner rules 18-21): the laser 30 x 0.45 plus 11.5 from the
-# special charges earned while alive (skimmer.special_dps, no mines: owner rule 21)
-DEFENDER_DPS = 25.0
+# a defender's DPS in the captures formula (Rules v2, owner rules 18-21, 28): the laser's mana-limited 30 DPS x the
+# Normal hit chance at 8 tiles, plus the special charges earned while alive (skimmer.special_dps, no mines: rule 21)
+LASER_DPS = sk.MANA_REGEN / sk.BOLT["mana"] * sk.BOLT["dmg"]  # 30: the mana regen pays for 2.5 shots a second
+DEFENDER_DPS = LASER_DPS * sk.hit_chance("normal", 8 * sk.TILE) + sum(sk.special_dps().values())
+RUN_SPEED = 0.9 * sk.SPEED  # runners out-run at 0.9 x the ship speed (owner rule 25: 96 px/s -> 86.4)
+CARRY_SPEED = 0.9 * sk.SPEED * sk.CARRIER  # carriers at 0.9 x 52.8 = 47.52 px/s
+MATCH_S = sk.MATCH_MIN * 60
 
 
-def captures(normal, carrier, wait=5.0, attackers=3, dps=DEFENDER_DPS):
+def captures(normal, carrier, wait=5.0, attackers=3, dps=None):
     """Rules v2 "Captures per match" with the arena's route costs (arena brief v2, gate 4): captures per 10-minute
-    match at a Respawn wait of `wait` s. Runners out-run at 0.9 x 240 = 216 px/s, carriers 0.9 x 160 = 144 px/s;
-    defenders engaged 1.5 x 20 / (15 + w), DPS 25.0, escorts absorb 40%."""
-    cycle = normal * 32 / 216 + 4 + wait
+    match at a Respawn wait of `wait` s. Runners out-run at RUN_SPEED, carriers at CARRY_SPEED; defenders engaged
+    1.5 x 20 / (15 + w), DEFENDER_DPS, escorts absorb 40%."""
+    dps = DEFENDER_DPS if dps is None else dps
+    cycle = normal * 32 / RUN_SPEED + 4 + wait
     lam = 1.5 * 20 / (15 + wait) * dps * 0.6 / 100
-    return 20 * (attackers * 60 / cycle * 0.3) * math.exp(-lam * carrier * 32 / 144)
+    return MATCH_S / 30 * (attackers * 60 / cycle * 0.3) * math.exp(-lam * carrier * 32 / CARRY_SPEED)
 
 
 def edge(ar):

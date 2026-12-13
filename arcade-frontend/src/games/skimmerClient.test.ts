@@ -47,7 +47,7 @@ const stat = { arena: "Test", tile: 32, grid, w: 256, h: 128, stands: [[48, 80],
   special_ids: ["ricochet", "seeker"],
   specials: { ricochet: { name: "ricochet", cd: 0.4, regen: 5, max: 3, strength: "Bounces round corners.", weak: "a short range." },
     seeker: { name: "seeker", cd: 0.6, regen: 9, max: 3, strength: "Flies straight and hits hard.", weak: "strafing hard." } } };
-const view = (me: any, ev: any[] = []) => ({ t: 590, sd: false, score: [1, 0], mercy: 3,
+const view = (me: any, ev: any[] = []) => ({ t: 590, score: [1, 0],
   s: [{ id: "me", tm: 0, x: 60, y: 60, vx: 0, vy: 0, hd: 0, a: 0, hp: 80 }, { id: "<b>bot</b>", tm: 1, x: 150, y: 60, vx: 0, vy: 0, hd: 3, a: 3, hp: 100, fl: 0 }],
   b: [[1, 100, 60, 600, 0, 0]], fl: [{ tm: 0, st: "carried", x: 0, y: 0, w: 0 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }],
   board: [{ id: "me", n: "Me", tm: 0, k: 1, d: 2, c: 1, bot: false }, { id: "<b>bot</b>", n: "<b>bot</b> (bot)", tm: 1, k: 0, d: 0, c: 0, bot: true }],
@@ -204,8 +204,8 @@ describe("Skimmer Skirmish client", () => {
   it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {
     client.state(view(meAlive, [{ k: "msg", m: "current" }]), [], stat, 0);
     expect(msgText()).toBe("A flag carrier can't push against a conveyor: find another way.");
-    client.state(view(meAlive, [{ k: "sudden" }]), [], undefined, 100);
-    expect(msgText()).toBe("Sudden death: the next capture wins");
+    client.state(view(meAlive, [{ k: "sudden" }]), [], undefined, 100);  // owner rule 26: no sudden death any more
+    expect(msgText()).not.toContain("Sudden death");
   });
 
   it("bottom HUD bars read hull (red) and energy (blue)", () => {

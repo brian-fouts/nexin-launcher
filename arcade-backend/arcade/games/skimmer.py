@@ -7,10 +7,11 @@ x 2/3 carrying a flag, + a conveyor's carry) and stops the tick the key is relea
 are low walls (they block ships; shots and sight pass over them). Two tile masks (V3): `block` (ships: walls, low
 walls, the platform edge) and `solid` (shots: walls only; bounce walls reflect lasers and seekers).
 Step 3 (playable core): skiffs (SKIMMER_PHYS), ramparts, the arcane bolt on a mana meter,
-HP / respawn / spawn shield, 2-team CTF with the Flintlock banner rules, end rules (time limit, mercy 3, sudden death),
+HP / respawn / spawn shield, 2-team CTF with the Flintlock banner rules, a fixed 10-minute match (owner rule 26: most
+captures wins, a tie is a draw; no mercy, no sudden death), every ship starts in its holding pen (owner rule 24),
 bots by skill from the step-1 hit model, the death cause, and the end board.
 Specials (Rules v2, owner rules 14-16): the ricochet (a bouncing laser projectile), the missile (`seeker`, straight,
-a small wall blast) and the grenade (slow, a direct hit kills, else a ring of wall-blocked shrapnel). Owner rule 21: no
+a small wall blast) and the grenade (slow, a ring of wall-blocked shrapnel, at most 30 a ship (owner rule 28)). Owner rule 21: no
 mines, no items, no shop. Ids stay generic so a reskin only changes CAUSES / SPECIALS text.
 No fog of war (owner 2026-12-12: "no fog of war in this game"): everyone sees the whole arena. Bots still perceive
 fairly (owner rule): only what a player in their seat sees on screen (BOT_SCREEN around them), computed once per view
@@ -30,12 +31,15 @@ from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, LOW_WALL, NEUTRAL, OBE
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
 # V1 (Rules v2 "Movement"): v = speed x unit(input) x (carrier if carrying) + carry x conveyor arrow; no velocity
 # state, release = 0 the same tick; speed + carry <= cap = 480 px/s = 16 px a tick (half a tile: no tunnelling).
+# Owner rule 25 (2026-12-13): ships are 60% slower than v2's 240 px/s ("ships move quite slowly"), and a ship pushing
+# against a conveyor keeps v2's 40 px/s ("pretty much perfect"): carry 96 - 40 = 56. A carrier still can't climb one
+# (0.55 x 96 = 52.8 <= 56 < 96).
 SKIMMER_PHYS = {
     "tile": TILE,
     "tick": 30,
-    "speed": 240.0,  # px/s, a ship holding a key (WASD, normalised)
-    "carrier": 2 / 3,  # a flag carrier's speed factor: 160 px/s
-    "carry": 200.0,  # a conveyor carries whatever is on it this fast along its arrow (carrier 160 <= 200 < 240)
+    "speed": 96.0,  # px/s, a ship holding a key (WASD, normalised): 240 x 0.4 (owner rule 25)
+    "carrier": 0.55,  # a flag carrier's speed factor: 52.8 px/s (under the carry, so it can't climb a conveyor)
+    "carry": 56.0,  # a conveyor carries whatever is on it this fast along its arrow; against it a ship nets 40 px/s
     "cap": 480.0,  # speed + carry never exceeds this (V1)
     "radius": 12.0,  # ship collision circle
 }
@@ -69,15 +73,17 @@ DOT_SHIP, DOT_FLAG, DOT_MISSILE, DOT_GRENADE = 0, 1, 2, 3
 NEWS_EVENTS = ("kill", "flag", "obelisk")
 ASPECT_LATCH = 5.0  # s: a ship's view box shape changes at most this often (CTO fix 1: no aspect flipping to peek)
 HP_LEVELS = 4  # others' hulls go out as a 0-4 level (hp * 4 // HP), never exact (CTO fix 3)
-BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
-BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
+# Owner rule 28 (2026-12-13: "insta-die by the bot ... weapons should move slow enough"): every shot flies at half
+# its v2 speed (laser, ricochet, missile 400 px/s; grenade 200) over the same range, and nothing kills in one hit.
+BOLT = {"dmg": 12, "cd": 0.2, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
+BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.88 s
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
 MANA_MAX, MANA_REGEN = 100.0, 25.0
 FLAG_TOUCH = R + 12  # a skiff touches a banner this close (centre to banner)
 CAPTURE_R = 1.5 * TILE  # the carrier touches its own stand (own banner need not be home)
 PICKUP_DELAY = 2.0  # a dropped banner can be picked up again after this (its own team returns it at once)
 FLAG_RETURN = 20.0  # an untouched dropped banner goes home after this
-MERCY = 3
+MATCH_MIN = 10  # owner rule 26: every match lasts 10 minutes; most captures wins, a tie is a draw
 # map pieces (step 9; Rules "Banners (CTF) and modes", "Ley currents")
 PORTAL_CD = 2.0  # a skiff that came through a portal stone can't use one again for this long
 NEUTRAL_RESPAWN = 10.0  # a captured neutral banner is back on its stand after this
@@ -91,7 +97,6 @@ WAYPOINT_BLOCK = 6
 MAX_FIELDS = 64
 FIELD_POPS = 200
 STRAIGHT = 8 * TILE  # the per-tick bucket grid for bolt hits (T4)
-SUDDEN_MAX = 300.0  # sudden death this long is a draw
 MAX_PROJECTILES = 200  # per room (T4): the oldest bolt is dropped
 INPUT_STALE = 0.35  # s without input from a human: thrust and fire stop (the client sends every 50 ms)
 TEAM_NAMES = ("Red", "Green")  # owner 2026-12-13: green vs red (v2 step 7: no fantasy names)
@@ -117,28 +122,30 @@ CAUSES = {
 # Ricochet (owner rule 16): looks and flies like the laser, 2x its damage, bounces off every full wall (# and %), flies
 # over low walls and space; each straight leg runs <= 352 px (the count resets at a bounce), it ends at the 11th wall
 # hit (10 bounces) or after 3.0 s; never hits its shooter or teammates.
-RICOCHET = {"dmg": 24, "cd": 0.4, "regen": 5.0, "max": 3, "speed": 800.0, "leg": 11 * TILE, "bounces": 10, "life": 3.0, "r": 3.0,
+RICOCHET = {"dmg": 24, "cd": 0.4, "regen": 5.0, "max": 3, "speed": 400.0, "leg": 11 * TILE, "bounces": 10, "life": 3.0, "r": 3.0,
             "per_ship": 3}
 # Missile (`seeker`, owner rule 15): straight (no homing) at the laser's speed and range, a direct hit 50; on a plain
 # wall a small blast (radius 32 px to the hull, 15 at the impact point -> 3 at 32 px, blocked by walls); a bounce
 # wall reflects it like a laser (no blast); a miss in the open does nothing.
-SEEKER = {"dmg": 50, "cd": 0.6, "regen": 9.0, "max": 3, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "blast": 32.0, "blast_max": 15,
+SEEKER = {"dmg": 50, "cd": 0.6, "regen": 9.0, "max": 3, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "blast": 32.0, "blast_max": 15,
           "blast_min": 3, "per_ship": 3}
-SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.44 s
-# Grenade (owner rule 14): 400 px/s straight over low walls and space to the aimed point (<= 7 tiles); bursts on
-# touching an enemy, on a wall (# or %, no bounce) or at the aimed point. An enemy within 16 px of the burst (grenade
-# radius 4 + hull 12) dies at once; otherwise 16 shrapnel pieces fly out at once (evenly spaced, the first along the
-# throw), each up to 128 px, hitting the first enemy hull it crosses for 30 -> 6 (linear in the distance from the
-# burst to the hull), blocked by walls (they pass over low walls and space); never the thrower or teammates.
-GRENADE = {"cd": 1.0, "regen": 14.5, "max": 2, "speed": 400.0, "range": 7 * TILE, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
+SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.88 s
+# Grenade (owner rule 14, softened by rule 28): 200 px/s straight to the aimed point (<= 7 tiles), lobbed over every
+# wall, low wall and space (owner rule 30); bursts on touching an enemy or at the aimed point. An enemy within 16 px
+# of the burst (grenade radius 4 + hull 12) takes 30 (no instant kill: rule 28); 16 shrapnel pieces fly out at once
+# (evenly spaced, the first along the throw), each up to 128 px, hitting the first enemy hull it crosses for 30 -> 6
+# (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls and space); never
+# the thrower or teammates. Each ship takes at most one hit per burst, so a grenade never does more than 30.
+GRENADE = {"cd": 1.0, "regen": 6.2,  # rule 28: 30 max a throw, so a charge every 6.2 s keeps it at the others' DPM
+           "max": 2, "speed": 200.0, "range": 7 * TILE, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
            "piece_max": 30, "piece_min": 6, "per_ship": 2}
 SPECIALS = {
     "ricochet": {"cd": RICOCHET["cd"], "regen": RICOCHET["regen"], "max": RICOCHET["max"], "strength": "Flies like the laser for twice the damage and bounces off walls "
                                                      "up to 10 times: the only shot that banks round a corner."},
     "seeker": {"cd": SEEKER["cd"], "regen": SEEKER["regen"], "max": SEEKER["max"], "strength": "Flies straight as fast as the laser and hits for half a hull; a near "
                                                 "miss on a wall still hurts."},
-    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, flies over low walls to the cursor (up to 7 tiles): a direct "
-                                                  "hit kills, otherwise shrapnel in a ring, blocked by walls."},
+    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (up to 7 tiles): bursts into "
+                                                  "shrapnel in a ring, blocked by walls; up to 30 a ship."},
 }
 for _k, _v in SPECIALS.items():
     _v["name"] = CAUSES[_k]["name"]
@@ -174,7 +181,7 @@ REF_REVERSE = 1.0  # ... and reverses every 1.0 s (a triangle wave; no momentum,
 REF_PHASES = 200  # quadrature points over the reversal phase (closed form, evaluated numerically: no simulation)
 HIT_R = R + BOLT["r"]  # 15 px
 
-SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "time_limit": 10, "bot_skill": "normal", "neutral": False,
+SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "bot_skill": "normal", "neutral": False,
                    "respawn_wait": int(RESPAWN)}
 MODES = ("ctf", "switches")  # the launcher setting arrives with Switches mode (step 12); the server takes it now
 
@@ -215,19 +222,19 @@ def hit_chance(skill: str, d: float, v_perp: float = REF_V_PERP, shot_speed: flo
 
 def shrapnel(r: float) -> float:
     """Expected shrapnel damage to a hull whose centre is r px from a burst (Rules v2 grenade, closed form): the hull
-    spans 2 asin(12 / r) of the ring, so 16 x 2 asin(12/r) / 2pi pieces hit it, each for 30 - 24 x (r - 12) / 128.
-    0 past the reach."""
+    spans 2 asin(12 / r) of the ring, so 16 x 2 asin(12/r) / 2pi pieces would cross it; it takes one hit at most (rule
+    28), so P(hit) = min(1, that), for 30 - 24 x (r - 12) / 128. 0 past the reach."""
     g = GRENADE
     if r - R > g["reach"]:
         return 0.0
-    pieces = g["pieces"] * 2 * math.asin(min(1.0, R / max(r, R))) / (2 * math.pi)
+    pieces = min(1.0, g["pieces"] * 2 * math.asin(min(1.0, R / max(r, R))) / (2 * math.pi))
     return pieces * (g["piece_max"] - (g["piece_max"] - g["piece_min"]) * max(0.0, r - R) / g["reach"])
 
 
 def grenade_damage(skill: str, d: float, n: int = 40, phases: int = 100) -> float:
     """Expected grenade damage at d px (closed form, evaluated by quadrature; no simulation): thrown at the led point
-    (t = d / 400) of the strafing reference target, the burst lands at a 2D Gaussian around it (sigma = d tan(aim
-    error)), offset by the target's miss b over its reversal phase; a hull within 16 px dies (100), else shrapnel(r)."""
+    (t = d / 200) of the strafing reference target, the burst lands at a 2D Gaussian around it (sigma = d tan(aim
+    error)), offset by the target's miss b over its reversal phase; a hull within 16 px takes 30, else shrapnel(r)."""
     s = BOT_SKILL[skill]
     sigma = d * math.tan(math.radians(s["err"]))
     t = d / GRENADE["speed"]
@@ -243,7 +250,7 @@ def grenade_damage(skill: str, d: float, n: int = 40, phases: int = 100) -> floa
                 y = -4 * sigma + (j + 0.5) * span / n
                 w = math.exp(-((x - b) ** 2 + y * y) / (2 * sigma * sigma)) / (2 * math.pi * sigma * sigma) * cell
                 r = math.hypot(x, y)
-                acc += w * (HP if r <= GRENADE["kill"] else shrapnel(r))
+                acc += w * (GRENADE["piece_max"] if r <= GRENADE["kill"] else shrapnel(r))
         tot += acc
     return tot / phases
 
@@ -253,7 +260,7 @@ BEST_RANGE = 2 * TILE  # Rules v2: every special's best use is at 2 tiles (P 0.9
 
 def damage_per_use(skill: str = "normal") -> dict:
     """Each special's expected damage per shot at its best use (Rules v2, Normal aim, strafing reference target):
-    ricochet and missile share the laser's flight (800 px/s, R 15), the grenade is grenade_damage."""
+    ricochet and missile share the laser's flight (400 px/s, R 15), the grenade is grenade_damage."""
     p = hit_chance(skill, BEST_RANGE)
     return {"ricochet": RICOCHET["dmg"] * p, "seeker": SEEKER["dmg"] * p,
             "grenade": grenade_damage(skill, BEST_RANGE)}
@@ -287,12 +294,6 @@ def settings_ok(settings: dict) -> dict:
     a = src.get("arena")
     if a in ARENA_NAMES or a == "random":  # the launcher's arenas only (the dev arenas are for tests)
         s["arena"] = a
-    try:
-        tl = src.get("time_limit")
-        if not isinstance(tl, bool) and float(tl) == int(float(tl)) and 5 <= int(float(tl)) <= 25:
-            s["time_limit"] = int(float(tl))
-    except (TypeError, ValueError, OverflowError):
-        pass
     if src.get("bot_skill") in BOT_SKILL:
         s["bot_skill"] = src["bot_skill"]
     if isinstance(src.get("neutral"), bool):
@@ -737,9 +738,7 @@ class Game(BaseGame):
         self.arena = Arena(name)
         self.bot_order: list = []  # bot pids in the order they joined (deterministic, unlike the base set)
         self.skill = self.settings["bot_skill"]
-        self.time_left = self.settings["time_limit"] * 60.0
-        self.sudden = False
-        self.sudden_t = 0.0
+        self.time_left = MATCH_MIN * 60.0  # owner rule 26: fixed, no lobby setting
         self.tick = 0
         self.skiffs: dict = {}
         self.bolts: list = []
@@ -772,7 +771,7 @@ class Game(BaseGame):
         s = Skiff(pid, name, team)
         self.skiffs[pid] = s
         self.names[pid] = name
-        self._spawn(s)
+        self._enter(s)
         return True
 
     def seat(self, pid, name, team) -> bool:
@@ -803,6 +802,15 @@ class Game(BaseGame):
         if self.bots:
             for p in self.arena.stand:
                 self.arena.ready(self.arena.open_near(*self.arena.tile(*p)))
+
+    def _enter(self, s):
+        """Owner rule 24: every ship starts in its team's holding pen and leaves after the Respawn wait, as after a
+        death (not counted as one). An arena without pens (dev arenas) spawns at once."""
+        if not self.arena.pens[s.team]:
+            self._spawn(s)
+            return
+        s.alive, s.respawn, s.shield = False, float(self.settings["respawn_wait"]), 0.0
+        self._to_pen(s)
 
     def _spawn(self, s):
         spots = self.arena.spawns[s.team]
@@ -881,19 +889,14 @@ class Game(BaseGame):
             self._sight()  # T2: once per view tick, fresh for this tick's views and the bots until the next
 
     def _clock(self, dt):
-        if self.sudden:
-            self.sudden_t += dt
-            if self.sudden_t >= SUDDEN_MAX:
-                self.result = f"Draw {self.score[0]}-{self.score[1]}"
-            return
+        """Owner rule 26: the match ends only when the 10 minutes run out; most captures wins, a tie is a draw."""
         self.time_left -= dt
         if self.time_left <= 0:
             self.time_left = 0.0
             if self.score[0] != self.score[1]:
                 self._win(0 if self.score[0] > self.score[1] else 1)
             else:
-                self.sudden = True
-                self._event("sudden")
+                self.result = f"Draw {self.score[0]}-{self.score[1]}"
 
     def _win(self, t):
         self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]}"
@@ -1182,7 +1185,7 @@ class Game(BaseGame):
         self._event("ric", pid=s.pid)  # N2: sound only
 
     def _fly_rics(self, dt):
-        """Ricochet shots (owner rule 16): 800 px/s; every full wall (# and %, the shot mask) reflects them (angle of
+        """Ricochet shots (owner rule 16): 400 px/s; every full wall (# and %, the shot mask) reflects them (angle of
         reflection, both components at a corner: T5); low walls and space are flown over. A leg may run 352 px (reset
         at each bounce); the 11th wall hit, a leg past 352 px or 3.0 s in all ends it. Never the shooter's team."""
         ar = self.arena
@@ -1243,7 +1246,7 @@ class Game(BaseGame):
         self._event("wisp", pid=s.pid)
 
     def _fly_wisps(self, dt):
-        """Missiles (owner rule 15): straight at 800 px/s for 11 tiles; a direct hit 50; a bounce wall reflects them
+        """Missiles (owner rule 15): straight at 400 px/s for 11 tiles; a direct hit 50; a bounce wall reflects them
         (no blast); a plain wall: the small blast; out of range in the open: nothing."""
         ar = self.arena
         live = []
@@ -1293,7 +1296,7 @@ class Game(BaseGame):
             self.damage(e, self.blast_damage(dh), by, "seeker")
 
     def _throw(self, s, tx=None, ty=None):
-        """Grenade (owner rule 14): straight at 400 px/s toward the aim point (at most 7 tiles)."""
+        """Grenade (owner rule 14): straight at 200 px/s toward the aim point (at most 7 tiles), over walls (rule 30)."""
         self._cap(self.flasks, s, GRENADE["per_ship"])
         tx = s.ax if tx is None else tx
         ty = s.ay if ty is None else ty
@@ -1314,26 +1317,28 @@ class Game(BaseGame):
         self._event("toss", pid=s.pid)
 
     def _fly_flasks(self, dt):
+        """Owner rule 30 ("grenades should be able to go through walls when throwing them"): a grenade is lobbed over
+        every wall; it bursts on touching an enemy or at the aimed point. Aimed into a wall, it bursts at the last open
+        spot it flew over (its shrapnel is still wall-blocked, so a burst inside a wall would do nothing)."""
         ar = self.arena
         live = []
         for f in self.flasks:
             step = min(GRENADE["speed"] * dt, f["left"])
             x1, y1 = f["x"], f["y"]
             x2, y2 = x1 + math.cos(f["a"]) * step, y1 + math.sin(f["a"]) * step
-            wt = ar.ray(x1, y1, x2, y2)
-            wt = 2.0 if wt is None else wt
-            t, who = self._enemy_hit(f["tm"], x1, y1, x2, y2, GRENADE["kill"], min(wt, 1.0 + 1e-9))
-            if who is not None or wt <= 1.0:  # touched an enemy, or a wall (no bounce)
-                t = t if who is not None else wt
-                bx, by = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-                if who is None:  # burst just off the wall's face
-                    bx, by = bx - math.cos(f["a"]) * 0.5, by - math.sin(f["a"]) * 0.5
-                self._burst(f, bx, by)
+            t, who = self._enemy_hit(f["tm"], x1, y1, x2, y2, GRENADE["kill"], 1.0 + 1e-9)
+            if who is not None:  # touched an enemy
+                self._burst(f, x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)
                 continue
+            if not ar.wall(*ar.tile(x1, y1)):
+                f["ox"], f["oy"] = x1, y1  # the last open spot (the thrower's own, at first)
             f["x"], f["y"] = x2, y2
             f["left"] -= step
             if f["left"] <= 1e-6:
-                self._burst(f, f["x"], f["y"])  # at the aimed point
+                if ar.wall(*ar.tile(x2, y2)):
+                    self._burst(f, f.get("ox", x1), f.get("oy", y1))
+                else:
+                    self._burst(f, x2, y2)  # at the aimed point
                 continue
             live.append(f)
         self.flasks = live
@@ -1347,18 +1352,19 @@ class Game(BaseGame):
         return g["piece_max"] - (g["piece_max"] - g["piece_min"]) * max(0.0, d_hull) / g["reach"]
 
     def _burst(self, f, x, y):
-        """The burst: every enemy within 16 px dies at once; otherwise 16 pieces in a ring (the first along the throw)
-        each hit the first enemy hull they cross within 128 px, blocked by walls. Returns the piece reach list."""
+        """The burst: every enemy within 16 px takes 30; then 16 pieces in a ring (the first along the throw) each hit
+        the first enemy hull they cross within 128 px, blocked by walls. Owner rule 28: one hit per ship per burst
+        (never an instant kill). Returns the piece reach list."""
         o = self.skiffs.get(f["o"])
         ar = self.arena
-        killed = set()
+        killed = set()  # ships this burst already hit
         for e in list(self.skiffs.values()):
             if e.alive and e.team != f["tm"] and dist(x, y, e.x, e.y) <= GRENADE["kill"]:
                 killed.add(e.pid)
                 if e.shield > 0:
                     self._event("ward", x=e.x, y=e.y, tm=f["tm"], pid=e.pid)
                 else:
-                    self.damage(e, e.hp, o, "grenade")
+                    self.damage(e, GRENADE["piece_max"], o, "grenade")
         n, reach = GRENADE["pieces"], GRENADE["reach"] + R  # a piece reaches a hull 128 px away
         ends = []
         for k in range(n):
@@ -1372,6 +1378,7 @@ class Game(BaseGame):
             if who is not None:
                 d_hull = t * reach
                 ends.append(round(d_hull))
+                killed.add(who.pid)
                 if who.shield > 0:
                     continue
                 self.damage(who, self.piece_damage(d_hull), o, "grenade")
@@ -1417,6 +1424,7 @@ class Game(BaseGame):
         v.x, v.y = x + self.rng.uniform(-4, 4), y + self.rng.uniform(-4, 4)
         v.mx = v.my = v.vx = v.vy = 0.0
         v.pen = True
+        v.hp = HP  # owner rule 27: a ship in the pen shows an undamaged hull (it gets a fresh one at spawn anyway)
 
     # ------------------------------------------------------------ banners (Flintlock rules)
     def stand_of(self, t):
@@ -1479,10 +1487,7 @@ class Game(BaseGame):
             f["x"], f["y"] = self.arena.neutral
         else:
             self._home(f)
-        self._event("flag", e="captured", tm=f["team"], who=s.name, by=s.team)
-        t = s.team
-        if self.sudden or self.score[t] - self.score[1 - t] >= MERCY:
-            self._win(t)
+        self._event("flag", e="captured", tm=f["team"], who=s.name, by=s.team)  # no early end (owner rule 26)
 
     def carrier_hint(self, s, kind: str) -> bool:
         """A one-line hint, at most once per match per player, when a carrier rule blocks you ("portal": carriers
@@ -1653,7 +1658,7 @@ class Game(BaseGame):
                 dots.append(dot(DOT_FLAG, f["team"], f["x"], f["y"]))
             flags.append(row)
         out = {
-            "t": math.ceil(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
+            "t": math.ceil(self.time_left), "score": self.score,
             "s": skiffs, "b": bolts, "r": rics, "w": wisps, "g": flasks, "d": dots, "fl": flags,
             **({"ob": [[o["own"], o["by"], round(o["hold"], 1)] for o in self.obelisks]} if self.obelisks else {}),
             "board": [{"id": s.pid, "n": s.name, "tm": s.team, "k": s.kills, "d": s.deaths, "c": s.caps,

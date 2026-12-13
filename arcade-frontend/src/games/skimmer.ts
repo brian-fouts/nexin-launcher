@@ -292,7 +292,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (mouse.down && drawnMe.on && lastMe?.alive && st &&
         bolts.ready(t, (st.bolt_cd ?? 0.2) * 1000 + 5, lastMe.mana ?? 0, st.bolt_mana ?? 10)) {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
-      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 800, lastMe.tm, t);
+      bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 400, lastMe.tm, t);
       if (lastMe.id) noteShot(lastMe.id, Math.atan2(aim.y - drawnMe.y, aim.x - drawnMe.x));
     }
     const out = { ...cmd, aspect, ...extra };
@@ -633,7 +633,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const ws: number[][] = g.w ?? [];
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; // [id, x, y, a, tm]
-      wispAt(w, since, st?.seeker_speed ?? 800, bolt);
+      wispAt(w, since, st?.seeker_speed ?? 400, bolt);
       if (grid) { clipShot(grid, w[1], w[2], bolt.x, bolt.y, clip); bolt.x = clip.x; bolt.y = clip.y; }
       drawMissile(g2, fx!, w[4], bolt.x, bolt.y, w[3], tsec, camArt);
       if (lay) {
@@ -683,7 +683,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const ws: number[][] = g.w ?? [];
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; // [id, x, y, a, tm]
-      wispAt(w, since, st?.seeker_speed ?? 800, bolt);
+      wispAt(w, since, st?.seeker_speed ?? 400, bolt);
       const ca = Math.cos(w[3]), sa = Math.sin(w[3]);
       g2.strokeStyle = "rgba(200,200,210,.35)"; g2.lineWidth = 4;
       g2.beginPath(); g2.moveTo(bolt.x - ca * 26, bolt.y - sa * 26); g2.lineTo(bolt.x - ca * 6, bolt.y - sa * 6); g2.stroke();
@@ -752,8 +752,7 @@ export default function skimmer(c: GameCtx): GameClient {
         if (e.e === "captured") play("e_cheer", { vol: 0.5 });
         else if (e.e === "taken") play("gong", { vol: 0.35 });
         else if (e.e === "returned") play("level", { vol: 0.3 });
-      } else if (e.k === "sudden") { say("Sudden death: the next capture wins"); play("gong", { vol: 0.5 }); }
-      else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
+      } else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
       else if (e.k === "ric") play("zap1|zap2", { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
       else if (e.k === "wisp") play("whoosh2", { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
       else if (e.k === "toss") play("whoosh2", { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
@@ -785,7 +784,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const teams = st?.teams ?? TEAM_NAMES;
     const res: any[] = [
       { key: "score", icon: "🏳", value: `${g.score[0]}-${g.score[1]}`, title: scoreText(g.score, teams) },
-      { key: "clock", icon: "⏱", value: clockText(g.t, g.sd), title: "time left (most captures wins; a tie goes to sudden death)" },
+      { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (most captures wins; a tie is a draw)" },
     ];
     if (me) res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     shell.resources(res);

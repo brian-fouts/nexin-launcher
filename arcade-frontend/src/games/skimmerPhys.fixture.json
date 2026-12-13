@@ -1,9 +1,9 @@
 {
   "cap": 480.0,
-  "carrier": 0.6666666666666666,
-  "carry": 200.0,
+  "carrier": 0.55,
+  "carry": 56.0,
   "radius": 12.0,
-  "speed": 240.0,
+  "speed": 96.0,
   "tick": 30,
   "tile": 32
 }

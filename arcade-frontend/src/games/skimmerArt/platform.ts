@@ -17,8 +17,9 @@ export const DECK = { lo: "#5f6268", hi: "#74777d", seam: "#26282c", bolt: "#b0b
 export const EMISSIVE = { neutral: "#bff3ff", conveyor: "#ffb43a" };
 /** Teleporter pair hues (pair 1 violet, pair 2 teal, then rose and lime), by PORTAL letter index (p q r w). */
 export const PORTAL_HUES = ["#b07bff", "#4fe0d0", "#ff7bc8", "#b6ff5a"];
-/** Conveyor carry speed (world px/s, Rules v2): the belt scrolls exactly this fast, so a riding ship sits still. */
-export const CARRY = 200;
+/** Conveyor carry speed (world px/s, owner rule 25: 56, PHYS.carry; the test keeps them equal): the belt scrolls exactly
+ *  this fast, so a riding ship sits still on it. */
+export const CARRY = 56;
 /** Belt pattern period (world px): one chevron per tile, grate bars every 4 px. */
 export const BELT_PERIOD = TILE;
 /** How far (world px) the belt pattern has moved at time t: a riding ship moves the same distance. */

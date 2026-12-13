@@ -965,6 +965,33 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
       screen but inside it arrive only as minimap dots (team + kind, coarse position).
       Owner, verbatim: "lets utilize our hud. the original had a very minimal hud. we will keep ours for consistency".
       Minimap lives in our bottom HUD.
+  24. Owner, 2026-12-13, verbatim: "in arc, the player starts in the holding pen". Every ship (human or bot) joins
+      into its team's holding pen and leaves after the Respawn wait, like after a death (not counted as one).
+  25. Owner, 2026-12-13, verbatim: "reduce the speed by like 60%. ships move quite slowly". Ship speed 240 -> 96 px/s.
+      Owner, verbatim: "as is, the speed of ths ship is pretty much perfect when running against the conveyor. new
+      tuning should keep that speed in that way". Against a conveyor a ship still nets v2's 40 px/s: carry 200 -> 56.
+      The carrier factor 2/3 -> 0.55 (52.8 px/s) so a carrier still can't climb one.
+  26. Owner, 2026-12-13, verbatim: "the game lasts for 10 minutes and the team with the most flags wins". Fixed
+      10 minutes (no lobby time setting), no mercy end, no sudden death; a tie is a draw.
+  27. Owner, 2026-12-13, verbatim: "the ship shouldn't have the damaged animation while in the holding pen". A penned
+      ship shows a whole hull (level 4; your own hp 100).
+  28. Owner, 2026-12-13, verbatim: "something is causing me to insta-die by the bot. i don't even see it happen. im
+      just dead. i should have enough health, and weapons should move slow enough, to where that doesnt happen".
+      Cause: the grenade's direct hit killed outright and several shrapnel pieces stacked on one hull (90+ in a frame),
+      and shots flew at 800 px/s. Now: every shot at half speed (laser, bouncing laser, missile 400 px/s; grenade
+      200) over the same range; a grenade hits a ship once per burst for at most 30; nothing takes a full hull in one
+      hit. Grenade regen 14.5 -> 6.2 s keeps the specials' damage per alive minute level (225 / 225 / 226).
+  29. Owner, 2026-12-13, verbatim: "missiles should be bigger. like 3x bigger than they are now. about 25-30% as wide
+      as the ship". Drawn at 2x (24 x 8 world px): 8 px is 27% of the 30 px hull, the owner's exact band (a literal 3x,
+      12 px, would be 40%). `MISSILE_SCALE` in skimmerArt/atlas.ts.
+  30. Owner, 2026-12-13, verbatim: "grenades should be able to go through walls when throwing them. the explosion
+      doesn't go through walls". A grenade is lobbed over every wall to the aimed point (or bursts on touching an
+      enemy); aimed into a wall, it bursts at the last open spot on its path. Shrapnel stays wall-blocked.
+  - Owner, 2026-12-13: "the art looks excellent btw" (the v2 ship, platform, galaxy and effects art).
+  - **Known gap from rules 25 + 28 (raised with the owner 2026-12-13):** the v2 arenas were sized for 240 px/s ships.
+    At 96 px/s the captures formula gives ~0.05 captures per 10-minute match on both arenas (was 4.5 / 5.4; the gate is
+    2-6), and Orbital Yards 6v6 bots grab no flag in 50 s (runners die in midfield). Tests mark these as strict
+    xfails (`ARENA_GAP`, `test_v2_captures_gate`) until the arenas are resized.
 
 ## Owner reference screenshots (found 2026-12-13)
 

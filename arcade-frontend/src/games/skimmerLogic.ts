@@ -6,9 +6,9 @@ import { moveVector } from "../util";
 
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
-  tile: 32, tick: 30, speed: 240, carrier: 2 / 3, carry: 200, cap: 480, radius: 12,
+  tile: 32, tick: 30, speed: 96, carrier: 0.55, carry: 56, cap: 480, radius: 12,
 } as const;
-/** A ship's speed (px/s): 240, or 2/3 of it carrying a flag (the server's speed_of). */
+/** A ship's speed (px/s): 96 (owner rule 25: 60% slower than v2), or 0.55 of it carrying a flag (the server's speed_of). */
 export const shipSpeed = (carrier: boolean) => PHYS.speed * (carrier ? PHYS.carrier : 1);
 
 export const TEAM_NAMES = ["Red", "Green", "Blue", "Yellow"]; // owner 2026-12-13: green vs red (space, no fantasy names)
@@ -238,8 +238,8 @@ export function manaFrac(mana: number, max: number): number {
 /** Shots the mana bar holds now. */
 export const shotsLeft = (mana: number, cost: number) => (cost > 0 ? Math.floor(mana / cost) : 0);
 
-export function clockText(t: number, sudden: boolean): string {
-  if (sudden) return "Sudden death";
+/** Time left in the fixed 10-minute match (owner rule 26: no sudden death). */
+export function clockText(t: number): string {
   const s = Math.max(0, Math.ceil(t));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

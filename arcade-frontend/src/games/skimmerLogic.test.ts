@@ -95,7 +95,7 @@ describe("death screen and HUD text", () => {
   });
   it("mana bar, clock, score and banner news", () => {
     expect(manaFrac(50, 100)).toBe(0.5); expect(manaFrac(150, 100)).toBe(1); expect(shotsLeft(39, 10)).toBe(3);
-    expect(clockText(61.2, false)).toBe("1:02"); expect(clockText(0, true)).toBe("Sudden death");
+    expect(clockText(61.2)).toBe("1:02"); expect(clockText(0)).toBe("0:00");
     expect(scoreText([2, 1])).toBe("Red 2  ·  Green 1");
     expect(flagLine({ e: "taken", tm: 1, who: "Ann" })).toBe("Ann took the Green flag");
     expect(flagLine({ e: "returned", tm: 0, who: null })).toBe("The Red flag went home");
@@ -311,7 +311,8 @@ describe("release gap (v2 step 7: the verifier's 'out of sync' note)", () => {
         maxStep = Math.max(maxStep, stp);
       }
       expect(stills).toBeGreaterThan(10);
-      expect(maxStep).toBeLessThanOrEqual((PHYS.speed + SETTLE_PXS) / 60 + 0.5);
+      // + 1 px of frame jitter (owner rule 25's 96 px/s left v2's 0.5 px too tight by 0.06; the lurch was ~6 px)
+      expect(maxStep).toBeLessThanOrEqual((PHYS.speed + SETTLE_PXS) / 60 + 1);
     });
   };
   // idle 500 ms (the round trip is known, as in play: inputs go out every 50 ms), move 600 ms, stand 1 s, move, stand

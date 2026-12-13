@@ -6,9 +6,9 @@ import { HULL_PX, TEAMS, eyeGeometry, geoGeometry, shadeGeometry, shipLayers } f
 import { fxLayers, CURSOR_COLORS, LASER_LEN } from "./fx";
 import { BELT_PERIOD, CARRY, beltOffset, grainTexture, lipSprite, platesIn, railBody, railShadow, TILE, E, W, S_ } from "./platform";
 import { GALAXY, maxLuminance, paintGalaxyLayer } from "./galaxy";
-import { chunkScaleFor, hpFromHullLevel, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
+import { chunkScaleFor, hpFromHullLevel, MISSILE_SCALE, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
 import { runJob } from "./jobs";
-import { PHYS } from "../skimmerLogic";
+import { HULL_LEN, PHYS } from "../skimmerLogic";
 
 const px = (o: Img, x: number, y: number, c: number) => o.d[(y * o.w + x) * 4 + c];
 /** Largest difference between an image and itself turned 90° / mirrored on the diagonal. */
@@ -169,5 +169,13 @@ describe("fix round 2: hull levels, continuous walls, clean edges", () => {
     const sp = lipSprite([0, 2, 2, 2, 0, 0, 0, 0]); // space to the east
     expect(a(sp, TILE + 5, TILE - 1)).toBeGreaterThan(0); // its own stretch of the edge
     expect(a(sp, TILE + 5, TILE + 3)).toBe(0); // the next tile's stretch: left to that tile
+  });
+});
+
+describe("missile size (owner 2026-12-13: \"about 25-30% as wide as the ship\")", () => {
+  it("draws the 4 px wide body at 25-30% of the 30 px hull", () => {
+    const w = 4 * MISSILE_SCALE;
+    expect(w / HULL_LEN).toBeGreaterThanOrEqual(0.25);
+    expect(w / HULL_LEN).toBeLessThanOrEqual(0.3);
   });
 });
