@@ -87,6 +87,46 @@ to choose my camera mode (follow or manual)".
 - One-time tip the first time you can afford something in a shop (Bling, Castle; remembered per game in localStorage).
 - **Look:** all HUD styling is in `src/games/hud.css` (CSS variables first); the stone/iron art pass restyles only that file.
 
+## Play area stays clear: HUD message slots (owner 2026-12-13)
+
+Owner: "nothing will obscure the play area unless it can't fit on the hud ... there is a huge blank spot at the bottom
+of the screen and you have to put stuff over the play area? absolutely not". Goal: every message, tip, banner, countdown,
+score list and cooldown box leaves the play view for a fixed HUD slot. HUD and viewport size never change (TOP_H 40,
+BAR_H 194). Stays over the play view: world-anchored labels (names, GO!, stall cues, damage pops), Castle's edge arrow,
+the Bling minimap, and the lobby / connection-lost / game-over / pause modals and the shop popover. No new indicators,
+no share in game. Checkers is already clean.
+
+Slots (defaults chosen by the planner, no owner answer needed):
+- Top bar centre = `hud.message(text, color?)`: newest message, one line, ~4 s, queued (replaces shell `.toasts`, the
+  lag banner, Castle's under-attack text, Flintlock `.ff-feed`, escape event toasts). Top bar also gets `hud.goal(text)`
+  for "first to N / time / castle HP" (left of the resources).
+- Bottom-left status = respawn countdowns, "Watching" titles, Flintlock `.ff-banner` (via `select`).
+- Bottom hint row = build/contextual tips and the one-time afford tip (`.hud-tip` moves here).
+- Unused tile cells = `hud.board(rows)` scoreboard / team lists / race standings (`.hud-sb` moves here); cooldown abilities
+  become command tiles with `cool` seconds / ready state.
+
+Steps (test natively, one batched deploy at the end):
+1. game-dev, arcade-frontend + matchmaker-frontend: `hud.ts`/`hudLogic.ts`/`commandBar.ts`/`hud.css`: add `message`,
+   `goal`, `board`, tile `cool`; move `.hud-tip` into the hint row and `.hud-sb` into `board`; `main.ts` toasts + lag
+   banner -> `hud.message`. Tests: hudLogic/commandBarLogic (queue, board fits free cells, cooldown tile), DOM test that a
+   message lands inside `.hud-top` and the canvas top/height are unchanged. Add "Messages moved off the play area" to
+   `next` of each affected game in `updatesData.ts` (+ updates test).
+2. game-dev, arcade-frontend: Bounty, Chonk, Castle, Flintlock per the inventory (drop duplicate "Watching" labels;
+   Bounty's 4 ability boxes and Chonk's Hook become tiles; Chonk respawn + "U: shop" to status, still visible with the
+   shop open). Tests per game: no `label()` calls in screen space except world labels; messages land in HUD elements.
+3. game-dev, arcade-frontend: Bling (grunt card + icon grid -> bottom panel, instruction/timer -> goal + hint, "Garage
+   fell" -> title) and the escape games (Ice Shenanigans, Polar Pickup, Shroom World: boost tile, tips -> hint, standings
+   + players -> board, drop camera toast and "Watching"). Same tests.
+4. game-dev, tower-defense-frontend: App.tsx/index.css: wave banner, 3-2-1 countdown, toasts, help legend, watch badge
+   -> its top/bottom bars (bars keep their size); pause + game-over modals stay. Vitest: each lands in the bar element.
+5. game-dev (deploy.sh): `scripts/deploy.sh arcade-frontend tower-defense-frontend matchmaker-frontend`, after moving
+   the `next` items to `new` under the deploy date.
+6. art-director: live 1280x720 screenshots of every game (2 views each) against the rule; FAIL items go back to step 2-4.
+
+Done means: on the live site at 1280x720, in every arcade game and Tower Defense, nothing covers the play view except
+world labels, Castle's arrow, the minimap and modal lobby/end/pause/shop screens; HUD bars are the same size as before;
+messages appear in the top bar; What's new lists the change; art-director PASS.
+
 ## Known limits of v1
 
 - No client-side prediction: your own movement shows ~100 ms + network latency late. Fine for the co-op mazes and the
