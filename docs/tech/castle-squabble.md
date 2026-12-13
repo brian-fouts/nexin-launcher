@@ -463,3 +463,17 @@ M5 with step 4, M6 + M9 with step 3 (or 2), M7 with step 6, M8 with step 5 (the 
 - M3/M5 tick, Pi 5 (candidate code in the live arcade-backend pod, pytest there): bot look 10 bots x 400 units median
   **0.071 ms** (≤ 0.3); spread tick 5.11 ms; bunched U1 8.94 ms (≤ 10; run-to-run noise vs 9.68 at step 2).
 - M10 PASS: BotEye is server state, never in `view()`.
+
+### Review: balance fix round 1 (1c068568; cto mode=review, 2026-12-13): PASS
+
+- Tick: `_gun_shot` = one `_near(60)` on the tick's grid (≤ 4x4 cells) per gun shot, ≤ 1 shot/s per castle (cd 1.0):
+  < 0.01 ms a tick; the Pi bunched U1 (8.94 ms ≤ 10) is unaffected. Gun bounty split is O(players) per gun kill.
+- Wire: `shot` gains `r` (+6 B), gun `die` gains `gt`/`g` (+12 B), events only; `static` gains `gun`/`gun_bounty` once.
+  U5/M4 snapshot limits unaffected.
+- Seeded rng: one `self.roll` per shot as before (splash reuses it); no new draws.
+- MATCHLOG: `settings` and per-human `acts` counters only, no names or ids beyond the existing pid lines; `fell` coach
+  map holds a fixed string. Fine.
+- Flaky, unrelated (game-dev, Gunner): matchmaker-frontend/src/pages/longGuns.test.ts:301 uses `Math.random` (MuzzleFx
+  default `rand`) and asserts pellets within 6 deg while the cone is 5 deg + drop after 0.1 s, so it fails sometimes
+  (0.10500 vs 0.10472 rad). deploy.sh runs test-frontend.sh, so it can block any matchmaker-frontend deploy. Fix: pass a
+  seeded `rand` to `new MuzzleFx(scene, rand)` in that test and assert the angle at emit (now = 0) or allow cone + drop.
