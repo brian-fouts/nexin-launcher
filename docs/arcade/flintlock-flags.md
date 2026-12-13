@@ -559,6 +559,17 @@ wall/cliff faces by the sun (N·L ≤ 0.05 = shade): shaded walls 0.24 (lit 0.53
 shaded cliffs 0.23; floors Old Fort 0.43/0.53, Quarry 0.41/0.52/0.62. renderer.info (12 Gunners): Old Fort 65 calls /
 90,368 tris, Quarry 55 / 53,548.
 
+
+**Step 5 live review fix (2026-12-13, game-dev): stair draw height from any side.** The art-director's live FAIL (one
+frame of a stretched Gunner entering the Quarry flight at tile 10,4 going up) led to a sweep of every ramp tile edge:
+the foot and top edges were continuous, but walking onto a flight from its side jumped up to a level (side edges
+with a walkable neighbour, 22 flights in Old Fort, 32 in Quarry). `stairY` now bends the stair profile toward what
+the next tile draws wherever you can walk across: over half a tile from each side, and over `BODY_R` (18, the server's
+body radius) at the foot and top, so the drawn height is continuous across every walkable edge
+(`flintlockStairEdges.test.ts`: paths along and across every flight both ways, ≤ 64/18 + 0.5 per unit). The
+scene-only replay of that walk (`tools/flintlock-arena-review`, `?film=1`: the server's own track, 60 fps with a 76 ms
+hitch on entering the tile) shows no stretch or jump on either arena, up or down; the live one-frame stretch was not
+reproduced locally, so the verifier re-films it live after deploy.
 **Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
 greyscale, and the measured mean value of each level floor.
 

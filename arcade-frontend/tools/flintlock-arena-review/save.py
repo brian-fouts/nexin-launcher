@@ -30,13 +30,14 @@ class WS:
         self.n = 0
 
     def _recv(self, k):
-        b = b""
-        while len(b) < k:
-            c = self.s.recv(k - len(b))
-            if not c:
+        b = bytearray(k)  # preallocated: the film output is ~100 MB, and bytes += was quadratic
+        view, got = memoryview(b), 0
+        while got < k:
+            n = self.s.recv_into(view[got:], k - got)
+            if not n:
                 raise EOFError
-            b += c
-        return b
+            got += n
+        return bytes(b)
 
     def call(self, method, **params):
         self.n += 1
@@ -47,7 +48,7 @@ class WS:
         hdr += bytes([0x80 | L]) if L < 126 else bytes([0x80 | 126]) + struct.pack(">H", L) if L < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", L)
         self.s.sendall(hdr + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(data)))
         while True:
-            msg = b""
+            parts = []
             while True:
                 b0, b1 = self._recv(2)
                 L = b1 & 0x7F
@@ -55,10 +56,10 @@ class WS:
                     L = struct.unpack(">H", self._recv(2))[0]
                 elif L == 127:
                     L = struct.unpack(">Q", self._recv(8))[0]
-                msg += self._recv(L)
+                parts.append(self._recv(L))
                 if b0 & 0x80:
                     break
-            r = json.loads(msg)
+            r = json.loads(b"".join(parts))
             if r.get("id") == self.n:
                 return r
 

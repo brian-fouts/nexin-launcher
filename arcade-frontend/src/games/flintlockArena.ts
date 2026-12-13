@@ -226,19 +226,66 @@ export function arenaMeshes(L: Layout): ArenaMeshes {
 }
 
 // ------------------------------------------------------------------ draw height on stairs (step 4 review ruling)
-/** Where things are drawn on a kit stair (draw-only: the server's height, Heights.ground and rayGround stay flat at
- *  the ramp's half level): from the foot level at the tile's downhill edge to the top level at its uphill edge, along
- *  the stair's up direction, so a Gunner stands on the treads (within one step) instead of floating or sinking.
- *  null off the stairs (or in arenas without kit stairs). */
+/** The body radius (server R): nothing stands closer than this to a cliff, so a corner where three heights meet is
+ *  only ever passed at this distance. */
+export const BODY_R = 18;
+
+/** The stair's own profile: the foot level at the downhill edge to the top level at the uphill edge. */
+function stairRaw(s: Stair, T: number, lh: number, x: number, y: number): number {
+  const u = Math.min(1, Math.max(0, (x / T - s.cx - 0.5) * s.dx + (y / T - s.cy - 0.5) * s.dy + 0.5));
+  return (s.foot + u * (s.top - s.foot)) * lh;
+}
+
+/** Where things are drawn on a stair (draw-only: the server's height, Heights.ground and rayGround stay flat at the
+ *  ramp's half level), so a Gunner stands on the treads instead of floating or sinking. The stair profile (foot level
+ *  at the downhill edge to the top level at the uphill edge), bent at the edges toward what the next tile draws there
+ *  wherever you can walk across (step 5 live review: walking onto a flight from its side jumped up to a level):
+ *  across the flight over half a tile from each side, then along it over BODY_R at the foot and top (only the corners
+ *  change there). So the drawn height is continuous across every walkable edge of a ramp tile, from any side.
+ *  null off the stairs. */
 export function stairY(L: Layout, x: number, y: number): number | null {
   if (!L.stairs.length) return null;
-  const T = L.heights.tile, cx = Math.floor(x / T), cy = Math.floor(y / T);
+  const hs = L.heights, T = hs.tile, lh = hs.lh, cx = Math.floor(x / T), cy = Math.floor(y / T);
+  const idx = stairsOf(L);
+  const s = idx.get(cy * hs.cols + cx);
+  if (!s) return null;
+  // local frame: u along the flight (0 = foot edge), w across it (0 = the side at -perp), both 0..T
+  const px = -s.dy, py = s.dx; // across the flight
+  const ox = (cx + 0.5) * T, oy = (cy + 0.5) * T;
+  const at = (u: number, w: number): [number, number] => [ox + (u - T / 2) * s.dx + (w - T / 2) * px, oy + (u - T / 2) * s.dy + (w - T / 2) * py];
+  const lx = x - ox, ly = y - oy;
+  const u = Math.min(T, Math.max(0, lx * s.dx + ly * s.dy + T / 2)), w = Math.min(T, Math.max(0, lx * px + ly * py + T / 2));
+  const raw = (uu: number, ww: number) => stairRaw(s, T, lh, ...at(uu, ww));
+  /** What the tile across an edge draws at an edge point (null: no walking across there, nothing to meet). */
+  const across = (ex: number, ey: number, nx: number, ny: number, mine: number): number | null => {
+    const tx = cx + nx, ty = cy + ny, lv = hs.levelAt(tx, ty);
+    if (lv === null || Math.abs(lv - s.lv) > 0.51) return null; // a cliff or a wall: nobody crosses it
+    const o = idx.get(ty * hs.cols + tx);
+    return o ? (mine + stairRaw(o, T, lh, ex, ey)) / 2 : lv * lh; // two flights meet halfway
+  };
+  const sideAt = (uu: number, side: 0 | 1) => { // the target on a side edge at uu (or the stair's own height)
+    const [ex, ey] = at(uu, side * T), mine = raw(uu, side * T);
+    return across(ex, ey, side ? px : -px, side ? py : -py, mine) ?? mine;
+  };
+  const sides = (uu: number, ww: number) => { // the profile bent to both sides (disjoint halves: each side exact)
+    const a = Math.max(0, 1 - ww / (T / 2)), b = Math.max(0, ww / (T / 2) - 1);
+    const r = raw(uu, ww);
+    return r + a * (sideAt(uu, 0) - raw(uu, 0)) + b * (sideAt(uu, 1) - raw(uu, T));
+  };
+  let h = sides(u, w);
+  for (const end of [0, 1] as const) { // foot and top: exact too, changing only the BODY_R next to them
+    const d = end ? T - u : u, k = Math.max(0, 1 - d / BODY_R);
+    if (!k) continue;
+    const eu = end * T, [ex, ey] = at(eu, w), mine = sides(eu, w);
+    const want = across(ex, ey, end ? s.dx : -s.dx, end ? s.dy : -s.dy, mine);
+    if (want !== null) h += k * (want - mine);
+  }
+  return h;
+}
+function stairsOf(L: Layout): Map<number, Stair> {
   let idx = stairIndex.get(L);
   if (!idx) stairIndex.set(L, (idx = new Map(L.stairs.map((s) => [s.cy * L.heights.cols + s.cx, s]))));
-  const s = idx.get(cy * L.heights.cols + cx);
-  if (!s) return null;
-  const u = Math.min(1, Math.max(0, (x / T - cx - 0.5) * s.dx + (y / T - cy - 0.5) * s.dy + 0.5));
-  return (s.foot + u * (s.top - s.foot)) * L.heights.lh;
+  return idx;
 }
 const stairIndex = new WeakMap<Layout, Map<number, Stair>>();
 

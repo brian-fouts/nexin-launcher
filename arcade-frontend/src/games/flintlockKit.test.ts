@@ -263,9 +263,15 @@ describe("Gunners stand on the stairs (draw-only, step 4 review)", () => {
         const a = (u - 0.5) * T, tread = Math.max(...w.filter((v) => along(v) <= a + 1e-6).map((v) => v[1]));
         expect(Math.abs(stairY(L, ...at(u))! - tread)).toBeLessThanOrEqual(step + 1e-6);
       }
-      // sideways across the flight the height does not change
-      const [x, y] = at(0.5);
-      expect(stairY(L, x + s.dy * 20, y + s.dx * 20)).toBeCloseTo(stairY(L, x, y)!, 6);
+      // sideways across the flight the height does not change, unless a side can be walked onto (then it bends to
+      // meet that side's height at the edge: flintlockStairEdges.test.ts)
+      const [x, y] = at(0.5), hs = L.heights;
+      const open = [1, -1].some((k) => {
+        const lv = hs.levelAt(s.cx - s.dy * k, s.cy + s.dx * k);
+        const same = L.stairs.some((o) => o.cx === s.cx - s.dy * k && o.cy === s.cy + s.dx * k && o.dx === s.dx && o.dy === s.dy);
+        return lv !== null && Math.abs(lv - s.lv) <= 0.51 && !same;
+      });
+      if (!open) expect(stairY(L, x + s.dy * 20, y + s.dx * 20)).toBeCloseTo(stairY(L, x, y)!, 6);
     });
   });
   it("is null off the stairs, in both arenas (the Quarry's rock steps use it too)", () => {

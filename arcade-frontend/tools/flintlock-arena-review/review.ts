@@ -30,7 +30,8 @@ for (const [a, o] of Object.entries(JSON.parse(q.get("look") ?? "{}") as Record<
   for (const [k, v] of Object.entries(o)) look[k] = typeof v === "object" && !Array.isArray(v) ? { ...look[k], ...(v as object) } : v;
 }
 const levelsOnly = q.get("levels") === "1";
-const gapsOnly = q.get("gaps") === "1"; // jump plan step 3 (A8): only the gap shots (+ renderer.info)
+const gapsOnly = q.get("gaps") === "1";
+const filmOnly = q.get("film") === "1"; // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
@@ -181,6 +182,66 @@ function spot(st: Static, lv: number, nx: number, ny: number): [number, number] 
 const P = (id: string, tm: number, x: number, y: number, a = Math.PI / 2): PlayerDraw =>
   ({ id, tm, x, y, a, moving: false, rolling: false, firing: false, carry: -1, shield: false, buffs: [] });
 
+/** Films a Gunner running up then down one flight at 60 fps (frames kept at 15 fps), each frame drawn the way the
+ *  game draws it (follow camera, then a zoomed camera), with a 76 ms hitch on entering the ramp tile like the live
+ *  capture. Reports per frame the drawn feet y and the Gunner's height on screen (a pose glitch shows as a jump). */
+/** A half-size PNG of the canvas (the film is ~130 frames: full size overflowed the DevTools reply). */
+function half(c: HTMLCanvasElement): string {
+  const h = document.createElement("canvas");
+  h.width = c.width / 2; h.height = c.height / 2;
+  h.getContext("2d")!.drawImage(c, 0, 0, h.width, h.height);
+  return h.toDataURL("image/png");
+}
+
+async function film(fs: FlintScene, arena: string, st: Any, out: Record<string, unknown>, report: Record<string, unknown>) {
+  const T = st.tile, s = fs as Any;
+  // Quarry: the flight at tile 10,4 climbing west (the live FAIL); Old Fort: tile 14,11 climbing east
+  const [cx, cy, dx] = arena === "Quarry" ? [10, 4, -1] : [14, 11, 1];
+  const y = (cy + 0.5) * T, xFoot = (cx + 0.5 - 1.6 * dx) * T, xTop = (cx + 0.5 + 1.6 * dx) * T;
+  const g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] };
+  const rows: Any[] = [];
+  const key = arena === "Quarry" ? "quarry" : "fort";
+  let n = 0, t = 1000;
+  const box = new THREE.Box3(), v = new THREE.Vector3();
+  const height = () => { // the Gunner's height on screen (px): its skinned bounds, projected
+    const a = [...s.actors.values()][0];
+    if (!a) return 0;
+    box.setFromObject(a.g.root, true);
+    let lo = Infinity, hi = -Infinity;
+    for (const cx3 of [box.min.x, box.max.x]) for (const cy3 of [box.min.y, box.max.y]) for (const cz3 of [box.min.z, box.max.z]) {
+      v.set(cx3, cy3, cz3).applyMatrix4(fs.camera.matrixWorldInverse).applyMatrix4(fs.camera.projectionMatrix);
+      lo = Math.min(lo, v.y); hi = Math.max(hi, v.y);
+    }
+    return Math.round(((hi - lo) / 2) * H);
+  };
+  for (const [leg, from, to] of [["up", xFoot, xTop], ["down", xTop, xFoot]] as const) {
+    const dir = Math.sign(to - from), a = dir > 0 ? 0 : Math.PI;
+    let x = from, hitched = false;
+    for (let i = 0; i < 6; i++) { fs.follow(x, y); fs.draw(t += 16, 0.016, [{ ...P("film", 0, x, y, a), moving: false }], g); } // settle idle
+    while ((to - x) * dir > 0) {
+      const entering = !hitched && Math.floor(x / T) === cx;
+      const dt = entering ? 0.076 : 1 / 60;
+      if (entering) hitched = true;
+      x += dir * 200 * dt;
+      const p = { ...P("film", 0, x, y, a), moving: true, input: true };
+      fs.follow(x, y);
+      fs.draw(t += dt * 1000, dt, [p], g);
+      if (n % 4 === 0 || entering) {
+        const f = String(rows.length).padStart(3, "0");
+        rows.push({ f, leg, x: Math.round(x), drawY: +fs.ground(x, y).toFixed(1), px: height(), hitch: entering });
+        document.title = `film ${arena} ${leg} ${f}`;
+        out[`film_${key}_${f}`] = half(fs.renderer.domElement);
+        const gz = fs.ground(x, y); // zoom: near, low, from the side of the flight
+        fs.camera.position.set(x - 40, gz + 150, y + 190); fs.camera.lookAt(x, gz + 30, y);
+        fs.renderer.render(s.scene, fs.camera);
+        out[`zoom_${key}_${f}`] = half(fs.renderer.domElement);
+      }
+      n++;
+    }
+  }
+  report[arena] = { film: rows };
+}
+
 async function run() {
   const out: Record<string, unknown> = {};
   const report: Record<string, unknown> = {};
@@ -197,6 +258,7 @@ async function run() {
     const gateMs = performance.now() - t0;
     if (fs.arenaStatus !== "ready") throw new Error(`${arena}: arena ${fs.arenaStatus}`);
     const g = { fl: st.bases.map(([x, y], tm) => ({ tm, st: "home", x, y })), pu: [], br: [], m: [], kg: [], pr: [] };
+    if (filmOnly) { await film(fs, arena, st, out, report); fs.destroy(); continue; }
     // first frame after the gate (arena only), then steady frames
     const gl = fs.renderer.getContext(), one = new Uint8Array(4);
     const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };
