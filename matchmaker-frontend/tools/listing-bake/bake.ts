@@ -19,11 +19,11 @@ import { buildSnowman, type PropMats } from '../../src/pages/iceProps'
 import { PineForest, barkTexture } from '../../src/pages/terrainPines'
 import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
 import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
-import { captionLayer, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
+import { captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
 
 type V3 = [number, number, number]
 type Pic = { game: string; alt: string; kind: 'scene' | 'portrait'; seed: number; fov: number; camera: V3; target: V3;
-  keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean
+  keyScale?: number; keyColor?: string; backdrop?: [string, string]; keyAz?: number; keyEl?: number; fillRatio?: number; fillEl?: number; mirror?: boolean; rimRatio?: number; vignette?: number
   [k: string]: unknown }
 
 const Q = new URLSearchParams(location.search)
@@ -94,7 +94,7 @@ function rig(scene: THREE.Scene, cam: THREE.PerspectiveCamera, target: THREE.Vec
   const fill = new THREE.DirectionalLight(r.fill.color, r.key.intensity * (pic.fillRatio ?? r.fill.ratio))
   fill.position.copy(target).add(dir(75, pic.fillEl ?? 12).multiplyScalar(span * 3))
   fill.target.position.copy(target)
-  const rim = new THREE.DirectionalLight(r.rim.color, r.key.intensity * r.rim.ratio)
+  const rim = new THREE.DirectionalLight(r.rim.color, pic.rimRatio ? keyI * pic.rimRatio : r.key.intensity * r.rim.ratio) // rimRatio: of this key
   rim.position.copy(target).add(dir(145, 30).multiplyScalar(span * 3))
   rim.target.position.copy(target)
   scene.add(key, key.target, fill, fill.target, rim, rim.target)
@@ -701,6 +701,7 @@ async function gruntScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   f.bone('Head').rotation.x -= p.chin // chin up: smug
   f.bone('Neck').rotation.x -= p.chin * 0.5
   f.bone('Jaw').rotation.x += p.jaw // mouth shut: a smug set jaw, not the idle's roar
+  hidePauldron(f.wrap, f.at('RightShoulder').lerp(f.at('RightArm'), 0.6), 0.8)
   scene.add(f.wrap)
   // the chain's path, in the grunt's own frame (x: his left, y up, z forward), laid onto his posed chest: each point
   // cast from in front onto the skinned body (three raycasts skinned meshes at their pose)
@@ -755,6 +756,7 @@ async function gruntScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   const dg = dc.getContext('2d')!
   dg.fillStyle = '#ffffff'; dg.fillRect(0, 0, 256, 256)
   dg.fillStyle = '#1c1206'; dg.font = '900 200px CinzelBake'; dg.textAlign = 'center'; dg.textBaseline = 'middle'
+  if (PIC.mirror) { dg.translate(256, 0); dg.scale(-1, 1) } // the picture is flipped afterwards: the "$" reads right
   dg.fillText('$', 128, 140)
   const dollar = new THREE.CanvasTexture(dc)
   dollar.colorSpace = THREE.SRGBColorSpace
@@ -792,14 +794,21 @@ async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
   const f = await figure('/art/characters/game/ninja.glb', p.clip, p.phase, 1.8, p.yaw)
   scene.add(f.wrap)
+  // the left arm from the idle pose (hanging, out of frame): only the dagger hand is raised
+  const rest = await figure('/art/characters/game/ninja.glb', 'idle', 0.3, 1.8, p.yaw)
+  rest.root.traverse((o) => {
+    if (!/^mixamorig:?Left(Shoulder|Arm|ForeArm|Hand)/.test(o.name)) return
+    f.root.getObjectByName(o.name)?.quaternion.copy(o.quaternion)
+  })
+  f.wrap.updateMatrixWorld(true)
   // the dagger in his right fist (as the game dresses him), raised by the guard frame to beside the chin
   attachToHand(f.root, 'Right', makeDagger(), 1) // (world units are metres here)
   f.wrap.updateMatrixWorld(true)
   // the cowl and mantle: one lathe round the head and over the shoulders (world metres), the face cut out at the
   // front, the brow pulled forward into a deep overhang, folds in the mantle; dark charcoal wool
   const head = f.at('Head')
-  const prof: [number, number][] = [[0.44, -0.5], [0.38, -0.38], [0.3, -0.27], [0.2, -0.17], [0.15, -0.08], [0.145, 0.02], [0.155, 0.1],
-    [0.15, 0.17], [0.12, 0.24], [0.07, 0.29], [0.0, 0.31]]
+  const prof: [number, number][] = [[0.46, -0.52], [0.4, -0.4], [0.31, -0.28], [0.2, -0.17], [0.15, -0.08], [0.145, 0.02], [0.155, 0.1],
+    [0.15, 0.17], [0.125, 0.24], [0.085, 0.3], [0.04, 0.35], [0.0, 0.39]]
   const lat = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 72)
   const lp = lat.attributes.position as THREE.BufferAttribute
   for (let i = 0; i < lp.count; i++) {
@@ -809,7 +818,8 @@ async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
     const fold = y < -0.08 ? 1 + 0.07 * Math.sin(phi * 9 + 0.6) * Math.min(1, (-0.08 - y) / 0.3) : 1 // hanging folds
     const brim = 0.13 * Math.pow(front, 3) * Math.exp(-Math.pow((y - 0.11) / 0.1, 2)) // the brow overhang
     const drape = 0.035 * Math.pow(front, 2) * Math.exp(-Math.pow((y + 0.1) / 0.07, 2)) // the sides closing under the chin
-    lp.setXYZ(i, x * fold, y, z * fold + brim + drape)
+    const peak = y > 0.18 ? -(y - 0.18) * 0.75 : 0 // the crown drawn back into a peak
+    lp.setXYZ(i, x * fold, y, z * fold + brim + drape + peak)
   }
   const idx = lat.index!.array, keep: number[] = []
   const cen = new THREE.Vector3()
@@ -845,7 +855,7 @@ async function assassinScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   lr.rim.shadow.mapSize.set(2048, 2048)
   lr.rim.shadow.normalBias = 0.012; lr.rim.shadow.radius = 6
   Object.assign(lr.rim.shadow.camera, { left: -1.4, right: 1.4, top: 1.4, bottom: -1.4, near: 0.7, far: 8.4 })
-  return { scene, vignette: 0.9, env: p.env as number }
+  return { scene, vignette: (p.vignette as number | undefined) ?? 0.9, env: p.env as number } // a light vignette: the backlit silhouette needs a light surround
 }
 
 /** Capture the Flag: the Gunner with a winky smile (brief 3). The Gunner (Mixamo Arissa, hero detail of the game's
@@ -885,7 +895,11 @@ async function gunnerScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   // the wink and the smile: a bake-time edit of the body mesh, by UV (her face on the 1024 atlas: right eye, the one
   // nearer the camera, at EYE; mouth corners at MOUTH), nothing written back to the model files
   const body = f.root.getObjectByName('arissaBody_Geo') as THREE.SkinnedMesh
-  wink(body, p.wink as Wink)
+  const face = wink(body, p.wink as Wink)
+  const cloak = f.root.getObjectByName('arissaCloak_Geo') as THREE.SkinnedMesh // her hair is on the cloak mesh
+  const wk = p.wink as Wink
+  if (wk.clearHair) clearHair(cloak, face.eyesMid, wk.clearHair * face.em)
+  f.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = false }) // hair and hood fringe striped her face with shadow
   scene.add(f.wrap)
   // the blunderbuss (the game's gun: metres, grip at the origin, muzzle along +z) resting on her shoulder on the
   // camera's far side, the bell up and behind her head, the grip below the frame
@@ -893,11 +907,52 @@ async function gunnerScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   const yawQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), p.yaw)
   const [gx, gy, gz, gl] = p.gun as number[]
   const d = new THREE.Vector3(gx, gy, gz).normalize().applyQuaternion(yawQ)
-  const rest = f.at('RightArm').add(new THREE.Vector3(0, 0.075, 0))
+  const [ox, oy, oz] = (p.gunAt as number[] | undefined) ?? [0, 0.075, 0] // from her right shoulder, in her facing
+  const rest = f.at('RightArm').add(new THREE.Vector3(ox, oy, oz).applyQuaternion(yawQ))
   gun.position.copy(rest).addScaledVector(d, -gl)
   gun.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d)
   gun.rotateZ(Math.PI / 2) // lock and trigger guard to the side, not into her shoulder
-  gun.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { m.castShadow = m.receiveShadow = true } })
+  gun.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    m.castShadow = m.receiveShadow = true
+  })
+  // the bell in brass: the game model's dark grey iron (vertex colours) at the muzzle end becomes a polished brass
+  // flare on its own metal material, so it reads as a blunderbuss and not a black pipe
+  gun.updateMatrixWorld(true)
+  const parts: THREE.Mesh[] = []
+  gun.traverse((o) => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh) })
+  for (const m of parts) {
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+    const col = g.attributes.color as THREE.BufferAttribute | undefined, ps = g.attributes.position as THREE.BufferAttribute
+    if (!col) continue
+    g.computeBoundingBox()
+    const zTop = g.boundingBox!.max.z, zLen = zTop - g.boundingBox!.min.z
+    const brass = new Uint8Array(ps.count / 3)
+    for (let t = 0; t < ps.count; t += 3) {
+      let iron = true
+      for (let q = 0; q < 3; q++) {
+        const r = col.getX(t + q), gg = col.getY(t + q), b = col.getZ(t + q)
+        if (Math.max(r, gg, b) > 0.25 || Math.max(r, gg, b) - Math.min(r, gg, b) > 0.06 || ps.getZ(t + q) < zTop - 0.3 * zLen) iron = false
+      }
+      brass[t / 3] = iron ? 1 : 0
+    }
+    const pick = (want: number) => {
+      const out = new THREE.BufferGeometry()
+      for (const name of Object.keys(g.attributes)) {
+        const a = g.attributes[name] as THREE.BufferAttribute, arr: number[] = []
+        for (let t = 0; t < ps.count; t += 3) if (brass[t / 3] === want) for (let q = 0; q < 3; q++) for (let c = 0; c < a.itemSize; c++) arr.push(a.array[(t + q) * a.itemSize + c])
+        out.setAttribute(name, new THREE.Float32BufferAttribute(arr, a.itemSize, a.normalized))
+      }
+      return out
+    }
+    if (!brass.some((x) => x)) throw new Error('gunner: no dark iron at the muzzle end to make brass')
+    m.geometry = pick(0)
+    const bell = new THREE.Mesh(pick(1), new THREE.MeshStandardMaterial({ color: '#b4893c', metalness: 0.9, roughness: 0.32, envMapIntensity: 2.5, side: THREE.DoubleSide }))
+    bell.geometry.deleteAttribute('color')
+    bell.castShadow = bell.receiveShadow = true
+    m.add(bell)
+  }
   scene.add(gun)
   const head = f.at('Head')
   const target = frame(cam, head, p)
@@ -924,6 +979,7 @@ async function chonkScene(cam: THREE.PerspectiveCamera): Promise<Built & { overl
   f.wrap.scale.x *= 1.12
   f.wrap.updateMatrixWorld(true)
   scene.add(f.wrap)
+  hidePauldron(f.wrap, f.at('RightShoulder').lerp(f.at('RightArm'), 0.6), 0.9) // the red spiked shoulder piece read as a blob beside his head
   const head = f.at('Head')
   const target = frame(cam, head, p)
   // where the hook strikes: cast from the camera's left at the head's height onto the posed head
@@ -952,7 +1008,7 @@ async function chonkScene(cam: THREE.PerspectiveCamera): Promise<Built & { overl
   }
   const hook = hookAt(0, 0)
   // the chain: from the hook's eye off the left edge, a slight sag, links alternating flat and edge-on
-  const eyeW = new THREE.Vector3(-16, 0, 0).applyMatrix4(hook.matrixWorld)
+  const eyeW = new THREE.Vector3(-17, 0, 0).applyMatrix4(hook.matrixWorld)
   const far = eyeW.clone().addScaledVector(camRight, -2.4).add(new THREE.Vector3(0, -0.25, 0))
   const mid = eyeW.clone().lerp(far, 0.5).add(new THREE.Vector3(0, -0.06, 0))
   const curve = new THREE.QuadraticBezierCurve3(eyeW, mid, far)

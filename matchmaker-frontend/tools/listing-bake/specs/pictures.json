@@ -76,15 +76,18 @@
       "kind": "portrait",
       "seed": 11,
       "fov": 32,
-      "camera": [0.32, -0.05, 2.25],
-      "target": [0.02, -0.3, 0],
+      "mirror": true,
+      "camera": [-0.1, -0.05, 2.25],
+      "target": [0.0, -0.3, 0],
       "clip": "idle",
       "phase": 0.3,
-      "yaw": 0.3,
-      "chin": 0.25,
-      "backdrop": ["#6e5126", "#170f07"],
+      "yaw": -0.6,
+      "chin": 0.3,
+      "backdrop": ["#c29350", "#1a1208"],
       "jaw": -0.4,
-      "keyScale": 1.25
+      "keyScale": 3.4,
+      "fillRatio": 0.5,
+      "rimRatio": 0.6
     },
     "bounty-hunters": {
       "game": "Bounty Hunters",
@@ -92,18 +95,19 @@
       "kind": "portrait",
       "seed": 13,
       "fov": 32,
-      "camera": [0.5, 0.0, 1.3],
-      "target": [0, -0.14, 0],
+      "camera": [0.55, 0.02, 1.85],
+      "target": [0, -0.12, 0],
       "clip": "attack",
       "phase": 0.9,
       "yaw": 0.5,
       "hood": true,
-      "backdrop": ["#6a7e98", "#0e131b"],
-      "keyAz": 165,
-      "keyEl": 55,
+      "backdrop": ["#a2b3c8", "#5e6e82"],
+      "vignette": 0.2,
+      "keyAz": 150,
+      "keyEl": 40,
       "fillRatio": 0.1,
       "env": 0.03,
-      "keyScale": 3.4,
+      "keyScale": 9,
       "fillEl": 50
     },
     "capture-the-flag": {
@@ -112,21 +116,16 @@
       "kind": "portrait",
       "seed": 17,
       "fov": 32,
-      "camera": [-0.04, 0.08, 0.95],
-      "target": [0, -0.03, 0],
+      "camera": [0.1, 0.06, 0.75],
+      "target": [-0.07, 0.0, 0],
       "clip": "idle",
       "phase": 0.3,
-      "yaw": -0.35,
+      "yaw": 0.1,
       "backdrop": ["#6a5a44", "#15110c"],
-      "wink": {
-        "eye": [857, 130, 12, 6],
-        "open": [815, 130],
-        "mouth": [[847, 163], [821, 163]],
-        "close": 0.9,
-        "smile": 0.1
-      },
+      "wink": {"eye": [815, 130, 13, 6], "open": [857, 130], "mouth": [[821, 163], [847, 163]], "close": 0.75, "smile": 0.17, "clearHair": 0.6},
       "mirror": true,
-      "gun": [-0.35, 0.8, -0.75, 0.42]
+      "gun": [-0.25, 0.9, -0.05, 0.55],
+      "gunAt": [-0.05, 0.05, -0.15]
     },
     "chonk-sticks": {
       "game": "Chonk Sticks",
@@ -143,7 +142,9 @@
       "bulk": [1.35, 1.3],
       "hook": [0.03, 0.0, 0.011, -0.15],
       "caption": [0.5, 0.17, -6],
-      "backdrop": ["#3e5a34", "#0c140a"],
+      "backdrop": ["#5c8a4a", "#0c140a"],
+      "keyScale": 2.0
+      ,"fillRatio": 0.5,
       "snap": [0.35, -0.3, 0.05]
     }
   }

@@ -47,7 +47,7 @@ def main():
         total += n
         centre = lum(i, (80, 80, 176, 176))
         corners = sum(lum(i, b) for b in ((0, 0, 24, 24), (232, 0, 256, 24), (0, 232, 24, 256), (232, 232, 256, 256))) / 4
-        print(f"{s}: {n} bytes, centre {centre:.2f}, corners {corners:.2f}, contrast {centre - corners:.2f}")
+        print(f"{s}: {n} bytes, centre {centre:.2f}, corners {corners:.2f}, contrast {abs(centre - corners):.2f}")  # either way round: a dark silhouette on a light ground counts
     print(f"set: {total} bytes")
 
 
