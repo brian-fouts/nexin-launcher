@@ -532,3 +532,16 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   registration. Rolling matchmaker-backend back past 2c89cb24 needs arcade-backend rolled back first.
 - Advisory (pre-existing, not this change): no per-identity cap on concurrently launched rooms; one account with many
   tabs can run many 10-bot rooms. Suggest ≤ 2 live launched lobbies per identity in registry.py (planner backlog).
+
+### Review: long map step 6, landmarks (565cd2bf, 541c659e; cto mode=review, 2026-12-13): PASS
+
+- M7 draws/tris PASS: 2D sprites on the ground layer, 0 WebGL draws and 0 triangles (PERF-2 unchanged). 2D cost:
+  one `drawImage` per visible landmark from a fixed, x-sorted table of ~46 (~17 at the middle screen, all ~46 at map
+  zoom from the 1/4 mip); cull breaks early on x; `vis` array and insertion sort reuse storage (no per-frame alloc).
+- M7 memory PASS: atlas 2048 x 398 decoded RGBA = 3.26 MB, + 1/2 and 1/4 mip canvases ≈ 4.3 MB total (≤ 8 MB).
+  Loaded once via artUrl (cache-busted), lazily imported; failure leaves bare grass.
+- Bench: clean run on vs off 3.76 / 3.65 ms (game), 3.91 / 4.02 ms (map): within noise. The 7.52 / 9.12 ms rows
+  were taken during a concurrent build and inflate both on and off rows; round 2 adds sprites, not a new mechanism.
+  No clean re-bench needed before deploy; record canvas2d (map zoom, landmarks on) in the next clean bench row.
+- Placement is a fixed table (no runtime rng). The bench hooks (`goto`, `world`, `landmarks`) are on `__castleCam`,
+  bench page only (step 4 review).
