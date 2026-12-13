@@ -13,12 +13,13 @@ import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
   CAMERA_KEY, CHUNK, DYES, FRINGE, HINTS, HULL_LEN, InputSeq, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
-  TileGrid, boltAt, chunkPad, chunkRects, chunkScale, clampCamera, clockText, deathText, fallLook, flagLine, gameZoom,
+  TileGrid, boltAt, chunkPad, chunkRects, chunkScale, panCamera, clockText, deathText, fallLook, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type FallLook, type SkiffDraw,
   LOADOUT_CLOSED_TOAST, LOADOUT_KEY, SPECIAL_ICON, TRAP_REFUSED_TOAST, flaskLift, loadoutOpen, loadoutRows, specialText,
   wispAt, type SpecialInfo,
-  CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye,
+  CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
 } from "./skimmerLogic";
+import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { Loadout } from "./skimmerLoadout";
 import { buildSkiffAtlas, drawSkiffSprite, loadSkiffTextures, type SkiffAtlas, type SkiffCam } from "./skiffGen";
 import { SKIFF_LOOK, SkiffMotion, newPose, skiffPose } from "./skiffGenLogic";
@@ -43,6 +44,8 @@ interface Beam { pts: number[]; t0: number; tm: number; on: boolean }
  *  once a second where the browser reports it (C4's 2-minute heap check). */
 export interface SkimPerf {
   ms: Record<string, number>; frames: number[];
+  /** v2 step 5 (V6): the camera centre, the offscreen canvases' total (MB), the galaxy layers built */
+  cam: { x: number; y: number }; offscreenMB: number; layers: number;
   pred: { replay: number; gap: number; rtt: number; reconcileMs: number; snaps: number };
   heap: number[];
 }
@@ -64,6 +67,7 @@ export default function skimmer(c: GameCtx): GameClient {
   const aim = { x: 0, y: 0 };
   const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, on: false }));
   const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
+    cam: { x: 0, y: 0 }, offscreenMB: 0, layers: 0,
     pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
   const pred = new OwnPredictor();
   let grid: TileGrid | null = null;
@@ -108,6 +112,7 @@ export default function skimmer(c: GameCtx): GameClient {
   let st: Static | null = null;
   let chunks: { x: number; y: number; w: number; h: number; cv: HTMLCanvasElement }[] = [];
   let chunkAt = 0; // the chunk scale they were drawn at
+  let galaxy: GalaxyLayer[] | null = null; // built once, on the first frame (V6)
   let lastNow = 0;
   let cam = { x: 0, y: 0 };
   let zoom = 1;
@@ -208,41 +213,93 @@ export default function skimmer(c: GameCtx): GameClient {
   // ------------------------------------------------------------------------------- the arena, drawn once (C1)
   function buildChunks(dprZoom: number) {
     if (!st) return;
-    const s = chunkScale(st.w, st.h, dprZoom);
+    // v2 step 5: the chunks cover the platform plus a margin, which holds its rim and drop shadow (baked, V6); past
+    // them the canvas shows the galaxy
+    const M = PLATFORM_MARGIN, W = st.w + 2 * M, H = st.h + 2 * M;
+    const s = chunkScale(W, H, dprZoom);
     if (chunks.length && Math.abs(s - chunkAt) < 0.05) return;
     chunkAt = s;
     const pad = chunkPad(s);
-    chunks = chunkRects(st.w, st.h, CHUNK).map((r0) => {
-      // overlap the next chunk by >= 2 device px (no 1 px seams where fractional blits meet); not past the arena
-      const r = { x: r0.x, y: r0.y, w: Math.min(r0.w + pad, st!.w - r0.x), h: Math.min(r0.h + pad, st!.h - r0.y) };
+    let bytes = 0;
+    chunks = chunkRects(W, H, CHUNK).map((r0) => {
+      // overlap the next chunk by >= 2 device px (no 1 px seams where fractional blits meet); not past the margin
+      const r = { x: r0.x - M, y: r0.y - M, w: Math.min(r0.w + pad, W - r0.x), h: Math.min(r0.h + pad, H - r0.y) };
       const cv = document.createElement("canvas");
       cv.width = Math.ceil(r.w * s);
       cv.height = Math.ceil(r.h * s);
       const g = cv.getContext("2d")!;
       g.setTransform(s, 0, 0, s, -r.x * s, -r.y * s);
       drawTiles(g, r);
+      bytes += cv.width * cv.height * 4;
       return { ...r, w: cv.width / s, h: cv.height / s, cv }; // blit the canvas at its exact scale
     });
+    perf.offscreenMB = Math.round((bytes + layerBytes()) / 1e5) / 10;
   }
 
   function drawTiles(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }) {
     const T = st!.tile, grid = st!.grid;
-    const at = (cx: number, cy: number) => (cy >= 0 && cy < grid.length && cx >= 0 && cx < grid[0].length ? grid[cy][cx] : "#");
+    // "~" (step-4 legend), "o" and everything past the grid is open space: nothing is drawn there, the galaxy shows
+    const at = (cx: number, cy: number) => (cy >= 0 && cy < grid.length && cx >= 0 && cx < grid[0].length ? grid[cy][cx] : "~");
+    // low walls ("o") are windows onto space too (owner's screenshots: the holes you shoot across show the galaxy)
+    const deck = (cx: number, cy: number) => { const c = at(cx, cy); return c !== "~" && c !== "o"; };
     const x0 = Math.floor(r.x / T) - 1, y0 = Math.floor(r.y / T) - 1;
     const x1 = Math.ceil((r.x + r.w) / T) + 1, y1 = Math.ceil((r.y + r.h) / T) + 1;
-    // flagstones (worn limestone, moss in the joints)
+    // the platform floats in space (owner 2026-12-13) and need not be a rectangle: its drop shadow on the void is the
+    // union of its tiles shifted down-right, filled as one path per softness step (even alpha where tiles meet; no
+    // shadowBlur), then a hull rim on every deck edge that faces space; baked here once, never per frame (V6)
+    const S = PLATFORM_SHADOW, RIM = PLATFORM_RIM, SR = Math.ceil(S / T) + 1;
+    for (const [d, grow, a] of [[S + 6, -2, 0.12], [S, 2, 0.16], [S - 6, 6, 0.12]] as const) {
+      g.beginPath();
+      for (let cy = y0 - SR; cy < y1; cy++) for (let cx = x0 - SR; cx < x1; cx++) {
+        if (deck(cx, cy)) g.rect(cx * T + d - grow, cy * T + d - grow, T + 2 * grow, T + 2 * grow);
+      }
+      g.fillStyle = `rgba(0,0,0,${a})`;
+      g.fill("nonzero");
+    }
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
-      const ch = at(cx, cy);
-      if (ch === "#" || ch === "%" || ch === "o") continue;
-      const h = tileHash(cx, cy), l = 58 + h * 10;
-      g.fillStyle = `hsl(${38 + h * 8},${12 + h * 6}%,${l}%)`;
+      if (!deck(cx, cy)) continue;
+      const X = cx * T, Y = cy * T;
+      const up = !deck(cx, cy - 1), dn = !deck(cx, cy + 1), lf = !deck(cx - 1, cy), rt = !deck(cx + 1, cy);
+      g.fillStyle = "#2b3140";
+      if (up) g.fillRect(X - (lf ? RIM : 0), Y - RIM, T + (lf ? RIM : 0) + (rt ? RIM : 0), RIM);
+      if (dn) g.fillRect(X - (lf ? RIM : 0), Y + T, T + (lf ? RIM : 0) + (rt ? RIM : 0), RIM);
+      if (lf) g.fillRect(X - RIM, Y, RIM, T);
+      if (rt) g.fillRect(X + T, Y, RIM, T);
+      g.fillStyle = "#56617a"; // the lit outer edge (light from the top left)
+      if (up) g.fillRect(X - (lf ? RIM : 0), Y - RIM, T + (lf ? RIM : 0) + (rt ? RIM : 0), 1.5);
+      if (lf) g.fillRect(X - RIM, Y - (up ? RIM : 0), 1.5, T + (up ? RIM : 0));
+      g.fillStyle = "rgba(120,200,255,.6)"; // running lights
+      if (up && (cx & 1) === 0) g.fillRect(X + T / 2 - 1, Y - RIM + 2, 3, 2);
+      if (dn && (cx & 1) === 0) g.fillRect(X + T / 2 - 1, Y + T + RIM - 4, 3, 2);
+      if (lf && (cy & 1) === 0) g.fillRect(X - RIM + 2, Y + T / 2 - 1, 2, 3);
+      if (rt && (cy & 1) === 0) g.fillRect(X + T + RIM - 4, Y + T / 2 - 1, 2, 3);
+    }
+    // deck plates: flat grey metal (owner's screenshots), faint seams, the odd rivet; walls stand on plating too
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+      if (!deck(cx, cy)) continue;
+      const h = tileHash(cx, cy);
+      g.fillStyle = `hsl(220,4%,${27 + h * 3}%)`;
       g.fillRect(cx * T, cy * T, T, T);
-      g.fillStyle = `rgba(70,60,45,${0.10 + tileHash(cx, cy, 1) * 0.12})`;
-      if (tileHash(cx, cy, 2) > 0.5) g.fillRect(cx * T, cy * T + T / 2, T, 1); // a split stone
-      g.strokeStyle = "rgba(60,72,40,.45)";
-      g.lineWidth = 1;
-      g.strokeRect(cx * T + 0.5, cy * T + 0.5, T - 1, T - 1);
-      if (tileHash(cx, cy, 3) > 0.7) { g.fillStyle = "rgba(78,98,52,.55)"; g.fillRect(cx * T + tileHash(cx, cy, 4) * T, cy * T, 3, 2); }
+      g.fillStyle = `rgba(255,255,255,${0.02 + tileHash(cx, cy, 1) * 0.03})`; // speckle wear
+      g.fillRect(cx * T + tileHash(cx, cy, 5) * (T - 6), cy * T + tileHash(cx, cy, 6) * (T - 6), 4, 3);
+      if ((cx & 1) === 0) { g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(cx * T, cy * T, 1, T); } // 2x2-tile plate seams
+      if ((cy & 1) === 0) { g.fillStyle = "rgba(0,0,0,.22)"; g.fillRect(cx * T, cy * T, T, 1); }
+      if (tileHash(cx, cy, 3) > 0.85) { g.fillStyle = "rgba(200,205,215,.25)"; g.fillRect(cx * T + 3, cy * T + 3, 2, 2); }
+    }
+    // the windows' frames: a brick-like trim inside each deck edge that faces a hole or space
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+      if (!deck(cx, cy)) continue;
+      const X = cx * T, Y = cy * T;
+      g.fillStyle = "#5c5650";
+      if (!deck(cx, cy - 1)) g.fillRect(X, Y, T, 4);
+      if (!deck(cx, cy + 1)) g.fillRect(X, Y + T - 4, T, 4);
+      if (!deck(cx - 1, cy)) g.fillRect(X, Y, 4, T);
+      if (!deck(cx + 1, cy)) g.fillRect(X + T - 4, Y, 4, T);
+      g.fillStyle = "rgba(0,0,0,.35)"; // the brick joints
+      if (!deck(cx, cy - 1)) for (let k = 0; k < T; k += 8) g.fillRect(X + k + ((cx & 1) * 4), Y, 1, 4);
+      if (!deck(cx, cy + 1)) for (let k = 0; k < T; k += 8) g.fillRect(X + k + ((cx & 1) * 4), Y + T - 4, 1, 4);
+      if (!deck(cx - 1, cy)) for (let k = 0; k < T; k += 8) g.fillRect(X, Y + k + ((cy & 1) * 4), 4, 1);
+      if (!deck(cx + 1, cy)) for (let k = 0; k < T; k += 8) g.fillRect(X + T - 4, Y + k + ((cy & 1) * 4), 4, 1);
     }
     // step 9 map pieces (placeholder shapes until the art of step 10)
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
@@ -283,13 +340,8 @@ export default function skimmer(c: GameCtx): GameClient {
       g.fillStyle = "#6f675a"; g.fillRect(sx - 9, sy - 9, 18, 18); // the plinth
       g.fillStyle = "#857c6c"; g.fillRect(sx - 7, sy - 7, 14, 14);
     });
-    // low walls (v2, the old chasm tiles): a knee-high slab ships can't cross and shots fly over, a short shadow
-    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
-      if (at(cx, cy) !== "o") continue;
-      g.fillStyle = "rgba(20,18,14,.3)"; g.fillRect(cx * T + 3, cy * T + 3, T, T);
-      g.fillStyle = "#8a8070"; g.fillRect(cx * T + 2, cy * T + 2, T - 4, T - 4);
-      g.fillStyle = "#a39885"; g.fillRect(cx * T + 4, cy * T + 4, T - 8, 3 + tileHash(cx, cy, 3) * 2);
-    }
+    // low walls (v2, the old chasm tiles): windows onto space (left undrawn above, framed in trim); ships can't cross,
+    // shots fly over
     // holding pens (v2 step 3, placeholder look until the space art): a dark bay edged in the team dye
     for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
       const pc = at(cx, cy);
@@ -299,25 +351,29 @@ export default function skimmer(c: GameCtx): GameClient {
       g.strokeRect(cx * T + 3, cy * T + 3, T - 6, T - 6);
       g.globalAlpha = 1;
     }
-    // ramparts: cast shadow down-right first, then the stone top
-    g.fillStyle = "rgba(20,18,14,.35)";
-    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "#" || at(cx, cy) === "%") g.fillRect(cx * T + 6, cy * T + 6, T, T);
-    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
-      const wc = at(cx, cy);
-      if (wc !== "#" && wc !== "%") continue;
-      const h = tileHash(cx, cy, 7);
-      g.fillStyle = `hsl(36,8%,${36 + h * 6}%)`;
-      g.fillRect(cx * T, cy * T, T, T);
-      g.fillStyle = `hsl(36,8%,${44 + h * 6}%)`; // the coping
-      g.fillRect(cx * T + 3, cy * T + 3, T - 6, T - 6);
-      g.strokeStyle = "rgba(25,22,18,.55)"; g.lineWidth = 1;
-      g.strokeRect(cx * T + 3.5, cy * T + 3.5, T - 7, T - 7);
-      if (wc === "%") { // warded: a glowing rune border (it bounces skiffs back)
-        g.strokeStyle = "rgba(120,190,255,.9)"; g.lineWidth = 2;
-        g.strokeRect(cx * T + 2, cy * T + 2, T - 4, T - 4);
-        g.beginPath(); g.moveTo(cx * T + T / 2, cy * T + 8); g.lineTo(cx * T + T - 8, cy * T + T / 2);
-        g.lineTo(cx * T + T / 2, cy * T + T - 8); g.lineTo(cx * T + 8, cy * T + T / 2); g.closePath(); g.stroke();
-      } else if (h > 0.75) { g.fillStyle = "rgba(60,90,45,.6)"; g.fillRect(cx * T + 4, cy * T + 4 + h * 10, 8, 5); } // ivy
+    // walls: thin raised metal rails along each run of wall tiles (owner's screenshots), a post where runs meet; the
+    // shadow falls down-right first
+    const wall = (cx: number, cy: number) => { const c = at(cx, cy); return c === "#" || c === "%"; };
+    const RW = 10, R0 = (T - RW) / 2;
+    const rails = (dx: number, col: (cx: number, cy: number) => string) => {
+      for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+        if (!wall(cx, cy)) continue;
+        const X = cx * T + dx, Y = cy * T + dx;
+        g.fillStyle = col(cx, cy);
+        g.fillRect(X + R0, Y + R0, RW, RW); // the post
+        if (wall(cx + 1, cy)) g.fillRect(X + R0, Y + R0, T, RW);
+        if (wall(cx, cy + 1)) g.fillRect(X + R0, Y + R0, RW, T);
+      }
+    };
+    rails(4, () => "rgba(0,0,0,.4)");
+    rails(0, (cx, cy) => (at(cx, cy) === "%" ? "#8fb4d8" : "#6d7078"));
+    for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) { // the lit top edge of each rail
+      if (!wall(cx, cy)) continue;
+      const X = cx * T, Y = cy * T, warded = at(cx, cy) === "%";
+      g.fillStyle = warded ? "rgba(200,240,255,.95)" : "#a3a6ae";
+      g.fillRect(X + R0, Y + R0, wall(cx + 1, cy) ? T : RW, 2);
+      g.fillRect(X + R0, Y + R0, 2, wall(cx, cy + 1) ? T : RW);
+      if (warded) { g.fillStyle = "rgba(120,190,255,.5)"; g.fillRect(X + R0 - 2, Y + R0 - 2, RW + 4, RW + 4); } // bounce wall: a bright edge
     }
   }
 
@@ -651,8 +707,9 @@ export default function skimmer(c: GameCtx): GameClient {
         c.canvas.height = Math.round(h * dpr);
       }
       g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-      g2.fillStyle = "#0b0d12";
+      g2.fillStyle = "#04050b"; // deep space under the galaxy layers
       g2.fillRect(0, 0, w, h);
+      if (!galaxy) { galaxy = buildGalaxy(g2, () => document.createElement("canvas")); perf.layers = galaxy.length; }
       if (!snaps.pairInto(now, pr) || !st) return;
       const b = pr.b;
       const g = b;
@@ -667,13 +724,12 @@ export default function skimmer(c: GameCtx): GameClient {
         mine.x = pred.drawX(); mine.y = pred.drawY(); mine.hd = pred.drawHd();
         mine.a = Math.atan2(aim.y - mine.y, aim.x - mine.x);
       }
-      zoom = gameZoom(h, w, st.w, st.h);
-      const vw = w / zoom, vh = h / zoom;
-      shell.cameraAvailable(st.w > vw || st.h > vh);
+      zoom = gameZoom(h);
+      shell.cameraAvailable(true);
       if (shell.cameraMode === "follow" || !camPrimed) {
-        const tx = mine ? mine.x : g.me ? g.me.x : st.w / 2, ty = mine ? mine.y : g.me ? g.me.y : st.h / 2;
-        clampCamera(tx, ty, st.w, st.h, vw, vh, camOut);
-        cam.x = camOut[0]; cam.y = camOut[1];
+        // v2 step 5: the camera is your ship, everywhere (never clamped at the platform's edge: space shows past it)
+        cam.x = mine ? mine.x : g.me ? g.me.x : st.w / 2;
+        cam.y = mine ? mine.y : g.me ? g.me.y : st.h / 2;
         camPrimed = true;
       } else { // manual: the arrow keys pan
         const pan = 700 * dt;
@@ -682,16 +738,18 @@ export default function skimmer(c: GameCtx): GameClient {
         if (keys.has("arrowright")) px += pan;
         if (keys.has("arrowup")) py -= pan;
         if (keys.has("arrowdown")) py += pan;
-        clampCamera(cam.x + px, cam.y + py, st.w, st.h, vw, vh, camOut);
+        panCamera(cam.x + px, cam.y + py, st.w, st.h, camOut);
         cam.x = camOut[0]; cam.y = camOut[1];
       }
       viewRect(cam.x, cam.y, w, h, zoom, view);
+      perf.cam.x = cam.x; perf.cam.y = cam.y;
       skCam.k = dpr * zoom; skCam.ox = -view.x * skCam.k; skCam.oy = -view.y * skCam.k;
       aim.x = view.x + mouse.x / zoom;
       aim.y = view.y + mouse.y / zoom;
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - n0);
-      // arena: blit the on-screen chunks
+      // arena: the galaxy behind (one pattern fill per layer), then the on-screen platform chunks
       const a0 = performance.now();
+      drawGalaxy(g2, galaxy, cam.x, cam.y, zoom, w, h);
       buildChunks(zoom * dpr);
       g2.save();
       g2.scale(zoom, zoom);

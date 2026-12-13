@@ -696,6 +696,21 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
   also "7" / 7.0 like time_limit, anything else 5); static `respawn` = the wait. Client: `TileGrid.pen` in the ship
   mask for prediction; pens drawn as a dark bay edged in the team dye (placeholder). No popups added.
 
+- v2 step 5 (game-dev 2026-12-13): uncapped follow camera + space backdrop. `gameZoom(h)` lost its cover term
+  (24 tiles tall, always) and `clampCamera` is gone: the follow camera's centre is your ship everywhere, so past the
+  platform edge the screen shows space; the free camera (V) only keeps its centre on the platform (`panCamera`).
+  Galaxy: 3 procedural seeded layers (`skimmerSpace.ts`: far stars 1024², nebula + galaxy core 1024², near stars
+  512², parallax 0.04 / 0.12 / 0.3), each a pattern made once and drawn with one fillRect per frame. The chunks cover
+  the platform plus a 48 px margin; `~` (step-4 space tile), low walls `o` and everything past the grid are left
+  undrawn (windows onto space, per the owner's screenshots), each deck edge facing space gets a brick-like trim
+  and the outer hull a rim + soft drop shadow (stacked translucent paths, no shadowBlur), all baked once. Look:
+  flat grey plating, walls as thin raised rails (bounce walls bright-edged); placeholder until the artist's pass.
+  Client `TileGrid` treats `~` like a low wall (ships no, shots yes). Offscreen total 24.5 MB (< 64). B2 bench
+  (`?bench=1` → `skimmerBenchPage.ts`, `node scripts/skimmer-bench.mjs`, muted headless Chrome, 4x throttle,
+  dpr 2, 12 ships): median 59.9 fps, arena 0.07 ms CPU, 3 layers. Tests: camera = ship at every corner, layer
+  offsets/sizes, 1 fill per layer, nothing created per frame, no blur/filter/gradient/pattern in the frame path,
+  offscreen budget.
+
 ## Owner input so far
 
 - 2026-12-12: "a new version of a 1990s game called ARC (Attack Retrieve Capture)"; `/pipeline` on the research doc:

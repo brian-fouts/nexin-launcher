@@ -19,7 +19,7 @@ vi.mock("./hud", () => ({
 // a 2D context that accepts every call (and records drawImage)
 const draws: number[] = [];
 const ctx = (): any => new Proxy({}, {
-  get: (t: any, k) => (k in t ? t[k] : k === "drawImage" ? () => draws.push(1) : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+  get: (t: any, k) => (k in t ? t[k] : k === "drawImage" ? () => draws.push(1) : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
   set: (t: any, k, v) => { t[k] = v; return true; },
 });
 
@@ -93,6 +93,35 @@ describe("Skimmer Skirmish client", () => {
     expect(draws.length).toBeGreaterThanOrEqual(2 * 2 * 6);
   });
 
+  it("v2 step 5: the camera centre is your ship at every platform corner (no clamp: space shows past the edge)", () => {
+    const perf = () => (globalThis as any).window.__skimPerf;
+    for (const [x, y] of [[44, 44], [212, 44], [44, 84], [212, 84]]) {
+      const me = { ...meAlive, x, y };
+      const v = view(me); v.s[0].x = x; v.s[0].y = y;
+      client.state(v, [], stat, 0);
+      client.state(v, [], undefined, 100);
+      client.frame(400);
+      expect(perf().cam.x).toBeCloseTo(x, 0);
+      expect(perf().cam.y).toBeCloseTo(y, 0);
+    }
+  });
+
+  it("V6: the galaxy (<= 3 layers) and the chunks are built once; a frame makes no canvas, pattern, gradient or blur", () => {
+    const made: string[] = [];
+    const real = dom.document.createElement;
+    dom.document.createElement = ((tag: string) => { made.push(tag); return (real as any)(tag); }) as any;
+    client.state(view(meAlive), [], stat, 0);
+    client.state(view(meAlive), [], undefined, 100);
+    client.frame(400);
+    const built = made.length;
+    expect(built).toBeGreaterThan(0);
+    const perf = (globalThis as any).window.__skimPerf;
+    expect(perf.layers).toBeGreaterThan(0); expect(perf.layers).toBeLessThanOrEqual(3);
+    expect(perf.offscreenMB).toBeGreaterThan(0); expect(perf.offscreenMB).toBeLessThanOrEqual(64);
+    for (let i = 0; i < 5; i++) { client.state(view(meAlive), [], undefined, 150 + i * 66); client.frame(450 + i * 33); }
+    expect(made.length).toBe(built); // nothing created per frame
+  });
+
   it("the scoreboard shows a bot's name once tagged (the server's name already ends in \"(bot)\")", () => {
     client.state(view(meAlive), [], stat, 0);
     client.state(view(meAlive), [], undefined, 100);
@@ -129,7 +158,7 @@ describe("Skimmer Skirmish client: other skiffs move smoothly (step 6 fix round 
     const labels: { text: string; x: number }[] = [];
     const g2 = new Proxy({}, {
       get: (t: any, k) => (k in t ? t[k] : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
-        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+        : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
       set: (t: any, k, v) => { t[k] = v; return true; },
     });
     const skimmer = (await import("./skimmer")).default;
@@ -171,7 +200,7 @@ describe("Skimmer Skirmish client: the camera on your predicted skiff stays smoo
       get: (t: any, k) => (k in t ? t[k]
         : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
         : k === "translate" ? (x: number) => { if (camX === null) camX = x; } // the first translate of a frame: the camera
-        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+        : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
       set: (t: any, k, v) => { t[k] = v; return true; },
     });
     const skimmer = (await import("./skimmer")).default;
@@ -212,7 +241,7 @@ describe("Skimmer Skirmish client: remote skiffs stay smooth over a long match (
     const labels: { text: string; x: number }[] = [];
     const g2 = new Proxy({}, {
       get: (t: any, k) => (k in t ? t[k] : k === "fillText" ? (text: string, x: number) => labels.push({ text, x })
-        : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => {}),
+        : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => {}),
       set: (t: any, k, v) => { t[k] = v; return true; },
     });
     const skimmer = (await import("./skimmer")).default;
@@ -246,5 +275,22 @@ describe("Skimmer Skirmish client: remote skiffs stay smooth over a long match (
       if (!back && Math.abs(xs[i] - xs[i - 1]) < 0.05) still++;
     }
     expect(still).toBe(0);
+  });
+});
+
+describe("frame path budgets (V6)", () => {
+  it("the frame and the galaxy fill make no gradient, pattern, canvas, shadowBlur or filter", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8") as string;
+    const body = src.slice(src.indexOf("    frame(now"), src.indexOf("    destroy("));
+    expect(body.length).toBeGreaterThan(1000);
+    const noBuild = body.replace(/if \(!galaxy\)[^\n]*\n/, ""); // the one-time build on the first frame
+    for (const bad of ["shadowBlur", ".filter =", "createLinearGradient", "createRadialGradient", "createPattern", "createElement"]) {
+      expect(noBuild, bad).not.toContain(bad);
+    }
+    const space = readFileSync(new URL("./skimmerSpace.ts", import.meta.url), "utf8") as string;
+    const draw = space.slice(space.indexOf("export function drawGalaxy"));
+    for (const bad of ["shadowBlur", "filter", "Gradient", "createPattern", "drawImage", "new "]) expect(draw, bad).not.toContain(bad);
   });
 });

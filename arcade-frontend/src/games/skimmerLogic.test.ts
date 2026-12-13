@@ -6,7 +6,8 @@ import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  CAMERA_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, clampCamera,
+  CAMERA_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_TILES_H, boltAt, chunkRects, chunkScale, panCamera,
+  GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
   clockText, deathText, fallLook, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
 
@@ -23,34 +24,22 @@ describe("game zoom and camera", () => {
   it("shows 24 tiles top to bottom at every canvas height", () => {
     for (const h of [600, 800, 1080, 1440]) expect(h / gameZoom(h) / PHYS.tile).toBeCloseTo(VIEW_TILES_H, 6);
   });
-  it("the arena (48 x 30 tiles) covers the whole canvas at 16:9 and wider: no unused screen space", () => {
-    const W = 48 * PHYS.tile, H = 30 * PHYS.tile;
-    for (const [cw, ch] of [[1280, 720], [1920, 1080], [2560, 1080], [1280, 560], [1920, 900], [2560, 900], [3440, 1300]]) {
-      const z = gameZoom(ch, cw, W, H);
-      const v = viewRect(...clampCamera(W / 2, H / 2, W, H, cw / z, ch / z), cw, ch, z);
-      expect(v.x, `${cw}x${ch}`).toBeGreaterThanOrEqual(-1e-6);
-      expect(v.y).toBeGreaterThanOrEqual(-1e-6);
-      expect(v.x + v.w).toBeLessThanOrEqual(W + 1e-6);
-      expect(v.y + v.h).toBeLessThanOrEqual(H + 1e-6);
-      expect(W * z).toBeGreaterThanOrEqual(cw - 1e-6);
-    }
-  });
-  it("a 1920x1080 window (canvas about 1920x900 under the HUD): tile 40 px, hull 37.5 px (plan's Built notes)", () => {
-    const z = gameZoom(900, 1920, 48 * PHYS.tile, 30 * PHYS.tile);
-    expect(PHYS.tile * z).toBeCloseTo(40, 1);
-    expect(30 * z).toBeCloseTo(37.5, 1);
-  });
   it("1920x1080: a tile is 45 px and the 30 px hull is about 42 px (recorded in the plan's Built notes)", () => {
     const z = gameZoom(1080);
     expect(PHYS.tile * z).toBeCloseTo(45, 0);
     expect(30 * z).toBeCloseTo(42.2, 0);
   });
-  it("the view covers the whole canvas (no letterbox) and the camera stays in the arena", () => {
-    const z = gameZoom(1080), v = viewRect(500, 400, 1920, 1080, z);
-    expect(v.w * z).toBeCloseTo(1920); expect(v.h * z).toBeCloseTo(1080);
-    expect(clampCamera(0, 0, 1536, 960, 900, 500)).toEqual([450, 250]);
-    expect(clampCamera(5000, 5000, 1536, 960, 900, 500)).toEqual([1536 - 450, 960 - 250]);
-    expect(clampCamera(10, 10, 800, 400, 900, 500)).toEqual([400, 200]); // a small arena is centred
+  it("v2: the view is centred on the camera and covers the whole canvas, at any spot, even past the platform", () => {
+    const z = gameZoom(1080);
+    for (const [cx, cy] of [[0, 0], [1536, 960], [500, 400], [-40, 1000]]) {
+      const v = viewRect(cx, cy, 1920, 1080, z);
+      expect(v.w * z).toBeCloseTo(1920); expect(v.h * z).toBeCloseTo(1080);
+      expect(v.x + v.w / 2).toBeCloseTo(cx, 9); expect(v.y + v.h / 2).toBeCloseTo(cy, 9);
+    }
+  });
+  it("the free camera (V) pans over the platform only; the follow camera has no clamp at all", () => {
+    expect(panCamera(-50, 5000, 1536, 960)).toEqual([0, 960]);
+    expect(panCamera(700, 300, 1536, 960)).toEqual([700, 300]);
   });
   it("the camera key is V (C is the Loadout), never a WASD key", () => {
     expect(CAMERA_KEY).toBe("v");
@@ -126,6 +115,29 @@ describe("death screen and HUD text", () => {
   });
 });
 
+describe("space backdrop (v2 step 5, V6)", () => {
+  it("at most 3 galaxy layers, each <= 1024 x 1024, far ones moving least", () => {
+    expect(GALAXY_LAYERS.length).toBeLessThanOrEqual(3);
+    for (const l of GALAXY_LAYERS) expect(l.size).toBeLessThanOrEqual(1024);
+    for (let i = 1; i < GALAXY_LAYERS.length; i++) expect(GALAXY_LAYERS[i].f).toBeGreaterThan(GALAXY_LAYERS[i - 1].f);
+    for (const l of GALAXY_LAYERS) expect(l.f).toBeLessThan(1); // behind the platform: slower than the world
+  });
+  it("each layer's offset slides f x the camera's screen motion, wrapped into one tile", () => {
+    const z = 1.4;
+    for (const l of GALAXY_LAYERS) {
+      const a = layerOffset(100, 50, z, l.f, l.size, { x: 0, y: 0 }), b = layerOffset(110, 50, z, l.f, l.size, { x: 0, y: 0 });
+      expect(a.x).toBeLessThanOrEqual(0); expect(a.x).toBeGreaterThan(-l.size);
+      expect(a.x - b.x).toBeCloseTo(10 * z * l.f, 9); // 10 world px right: the layer moves f x as far left on screen
+      expect(b.y).toBeCloseTo(a.y, 9);
+      for (const c of [-5000, 0, 12345.6]) { const o = layerOffset(c, c, z, l.f, l.size); expect(o.x).toBeLessThanOrEqual(0); expect(o.x).toBeGreaterThan(-l.size); }
+    }
+  });
+  it("the sky is seeded: the same every load", () => {
+    const a = seeded(7), b = seeded(7);
+    for (let i = 0; i < 10; i++) { const v = a(); expect(v).toBe(b()); expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThan(1); }
+  });
+});
+
 describe("arena chunks (C1, C2)", () => {
   it("cover the arena exactly, each <= 1024 canvas px at the top scale", () => {
     const rs = chunkRects(1536, 960);
@@ -134,10 +146,11 @@ describe("arena chunks (C1, C2)", () => {
     expect(s).toBe(2);
     for (const r of rs) { expect(Math.ceil(r.w * s)).toBeLessThanOrEqual(1024); expect(r.w).toBeLessThanOrEqual(CHUNK); }
   });
-  it("stay under 48 MB in all, shrinking the scale on a big arena", () => {
-    for (const [w, h] of [[1536, 960], [4096, 4096], [8192, 6000]]) {
+  it("chunks + the galaxy layers stay under 64 MB in all (V6), shrinking the scale on a big arena", () => {
+    expect(layerBytes()).toBeLessThan(16e6);
+    for (const [w, h] of [[1536 + 96, 960 + 96], [2048 + 96, 2048 + 96], [8192, 6000]]) {
       const s = chunkScale(w, h, 2);
-      expect(w * h * s * s * 4).toBeLessThanOrEqual(48e6 + 1);
+      expect(w * h * s * s * 4 + layerBytes()).toBeLessThanOrEqual(OFFSCREEN_BUDGET + 1);
     }
   });
   it("tile variation is stable and in 0..1", () => {

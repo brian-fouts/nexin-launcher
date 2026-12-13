@@ -336,7 +336,10 @@ function playPage(gi: GameInfo) {
   void lastLobby;
 }
 
-if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).has("bench")) {
+if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).has("bench")) {
+  // Skimmer Skirmish's bench scene (no server: skimmerBenchPage.ts), for scripts/skimmer-bench.mjs (B2)
+  import("./games/skimmerBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).has("bench")) {
   // Castle Squabble's bench scene (no server: castleBenchPage.ts), for scripts/castle-bench.mjs
   import("./games/castleBenchPage").then(({ benchPage }) => benchPage(app));
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "bank") {

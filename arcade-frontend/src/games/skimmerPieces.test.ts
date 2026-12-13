@@ -15,7 +15,7 @@ vi.mock("./hud", () => ({
 }));
 const calls: string[] = [];
 const ctx = (): any => new Proxy({}, {
-  get: (t: any, k) => (k in t ? t[k] : k === "createLinearGradient" ? () => ({ addColorStop() {} }) : () => { calls.push(String(k)); }),
+  get: (t: any, k) => (k in t ? t[k] : k === "createLinearGradient" || k === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => { calls.push(String(k)); }),
   set: (t: any, k, v) => { t[k] = v; return true; },
 });
 

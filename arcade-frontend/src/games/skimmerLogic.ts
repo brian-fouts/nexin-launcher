@@ -22,18 +22,17 @@ export const NEUTRAL = 2;
 export const NEUTRAL_DYE = "#efe8d8";
 export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?? "#888");
 
-/** The camera shows at most this many tiles top to bottom (the zoom follows the canvas height), so players see about
- *  the same amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. A canvas wider
- *  than the arena at that zoom zooms in further so the arena covers it (owner rule: no unused screen space). */
+/** The camera shows this many tiles top to bottom (the zoom follows the canvas height), so players see about the same
+ *  amount of arena; at 16:9 that is 42.7 x 24 tiles, what the server's BOT_SCREEN gives bots. v2 (owner 2026-12-13):
+ *  the arena is a platform floating in space, so past its edge the screen shows space (the galaxy), never a bar. */
 export const VIEW_TILES_H = 24;
 /** Skimmer's camera toggle key: C opens the Loadout (step 7), so the camera is V. */
 export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
 
-export function gameZoom(canvasH: number, canvasW = 0, worldW = 0, worldH = 0): number {
-  const cover = Math.max(worldW > 0 ? canvasW / worldW : 0, worldH > 0 ? canvasH / worldH : 0);
-  return Math.max(0.3, canvasH / (VIEW_TILES_H * PHYS.tile), cover);
+export function gameZoom(canvasH: number): number {
+  return Math.max(0.3, canvasH / (VIEW_TILES_H * PHYS.tile));
 }
 
 /** What the camera covers in world px (the whole canvas: no letterbox, owner rule). */
@@ -44,13 +43,52 @@ export function viewRect(cx: number, cy: number, canvasW: number, canvasH: numbe
   return out;
 }
 
-/** The camera centre: on the skiff, kept inside the arena (centred on an arena smaller than the screen). */
-export function clampCamera(x: number, y: number, worldW: number, worldH: number, viewW: number, viewH: number,
+/** The free camera (V) pans its centre over the platform only (the follow camera is never clamped: it is your ship). */
+export function panCamera(x: number, y: number, worldW: number, worldH: number,
   out: [number, number] = [0, 0]): [number, number] {
-  out[0] = viewW >= worldW ? worldW / 2 : Math.min(worldW - viewW / 2, Math.max(viewW / 2, x));
-  out[1] = viewH >= worldH ? worldH / 2 : Math.min(worldH - viewH / 2, Math.max(viewH / 2, y));
+  out[0] = Math.min(worldW, Math.max(0, x));
+  out[1] = Math.min(worldH, Math.max(0, y));
   return out;
 }
+
+// ------------------------------------------------------------------------------------------------ space (v2 step 5)
+/** The galaxy behind the platform (tech V6): at most 3 layers, far to near, each a square canvas of `size` px (<= 1024)
+ *  built once and drawn as a repeating pattern that moves at `f` x the camera (parallax: far layers barely move). */
+export const GALAXY_LAYERS = [
+  { kind: "stars", f: 0.04, size: 1024, seed: 11 },
+  { kind: "nebula", f: 0.12, size: 1024, seed: 23 },
+  { kind: "near", f: 0.3, size: 512, seed: 37 },
+] as const;
+/** World px of the chunk margin round the platform: its rim and drop shadow are baked into the chunks (V6). */
+export const PLATFORM_MARGIN = 48;
+/** The rim's width and the drop shadow's offset (world px). */
+export const PLATFORM_RIM = 6;
+export const PLATFORM_SHADOW = 22;
+
+/** Where a layer's pattern origin sits on screen (CSS px, in (-size, 0]) for camera centre (cx, cy) at `zoom`: it
+ *  slides f x the camera's screen motion, wrapped to one tile, so <= 1 fill per layer per frame covers the canvas. */
+export function layerOffset(cx: number, cy: number, zoom: number, f: number, size: number,
+  out = { x: 0, y: 0 }): { x: number; y: number } {
+  const wrap = (v: number) => { const m = v % size; return m > 0 ? m - size : m === 0 ? 0 : m; };
+  out.x = wrap(-cx * zoom * f);
+  out.y = wrap(-cy * zoom * f);
+  return out;
+}
+
+/** A small seeded PRNG (mulberry32) for the procedural galaxy: the same sky every load. */
+export function seeded(seed: number): () => number {
+  let a = seed | 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Bytes of every offscreen canvas (4 per px): C2/V6 cap them at 64 MB together. */
+export const OFFSCREEN_BUDGET = 64e6;
+export const layerBytes = () => GALAXY_LAYERS.reduce((a, l) => a + l.size * l.size * 4, 0);
 
 // ------------------------------------------------------------------------------------------------ input (N4)
 export interface Command { mx: number; my: number; ax: number; ay: number; fire: 0 | 1; fire2: 0 | 1; seq: number }
@@ -192,8 +230,8 @@ export function chunkRects(worldW: number, worldH: number, size = CHUNK) {
 }
 
 /** The chunk canvases' px per world px: the screen's (zoom x DPR), at most 2, and small enough that all chunks
- *  together stay under the C2 budget (48 MB at 4 bytes a pixel). */
-export function chunkScale(worldW: number, worldH: number, want: number, budgetBytes = 48e6): number {
+ *  together stay under their budget (v2: the 64 MB offscreen cap less the galaxy layers, V6). */
+export function chunkScale(worldW: number, worldH: number, want: number, budgetBytes = OFFSCREEN_BUDGET - layerBytes()): number {
   return Math.max(0.25, Math.min(want, 2, Math.sqrt(budgetBytes / 4 / (worldW * worldH))));
 }
 
@@ -244,7 +282,7 @@ export class TileGrid {
       const ch = grid[y][x], i = y * this.cols + x;
       if (ch === "#") this.solid[i] = 1;
       else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
-      else if (ch === "o") this.low[i] = 1;
+      else if (ch === "o" || ch === "~") this.low[i] = 1; // "~" open space (step-4 legend): ships no, shots yes
       else if (ch === "[" || ch === "]") this.pen[i] = ch === "[" ? 1 : 2;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }
