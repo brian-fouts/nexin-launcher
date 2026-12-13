@@ -11,17 +11,35 @@ export type SkimmerGait = (typeof SKIMMER_GAITS)[number]
 export type SkimmerAction = (typeof SKIMMER_ACTIONS)[number]
 /** Seconds each button plays. */
 export const ACTION_TIME: Record<SkimmerAction, number> = {
-  attack: 0.9, ricochet: 0.6, seeker: 1.6, grenade: 1.9, hit: 0.5, shield: 3, damaged: 0.2, carry: 0.2, die: 1.2,
+  attack: 1.2, ricochet: 1.1, seeker: 2.4, grenade: 2.2, hit: 1.2, shield: 3, damaged: 4, carry: 4, die: 1.6,
 }
+/** Weapons are filmed at game zoom (how players see them) and the view stays there until another button. */
+export const WEAPONS: readonly SkimmerAction[] = ['attack', 'ricochet', 'seeker', 'grenade']
+/** Buttons during which the ship keeps moving (if Move is on). */
+export const MOVING_ACTIONS: readonly SkimmerAction[] = ['hit', 'shield', 'damaged', 'carry']
+/** hp over the Damage button: damaged (40) for half of it, then critical (15). */
+export const damageHp = (a: number) => (a < ACTION_TIME.damaged / 2 ? 40 : 15)
 export const SKIMMER_LABELS: Record<string, string> = {
   idle: 'Idle', move: 'Move', attack: 'Fire lasers', ricochet: 'Ricochet beam', seeker: 'Seeker missile', grenade: 'Grenade',
-  hit: 'Hit', shield: 'Spawn shield', damaged: 'Damage (100, 40, 15 hp)', carry: 'Carry flag', die: 'Die',
+  hit: 'Hit', shield: 'Spawn shield', damaged: 'Damaged then critical', carry: 'Carry flag', die: 'Die',
 }
 /** Team picker of the geometric ship (the colour template: red, blue, yellow; green is the eye). */
 export const GEO_TEAMS: [string, string, number][] = [['#e8343a', 'Red', 0], ['#3b8cff', 'Blue', 2], ['#ffd23a', 'Yellow', 3]]
-/** hp steps of the Damage button. */
-export const DAMAGE_STEPS = [100, 40, 15]
-export const nextDamage = (hp: number) => DAMAGE_STEPS[(DAMAGE_STEPS.indexOf(hp) + 1) % DAMAGE_STEPS.length]
+/** ?team=<0..3> in the address picks the geometric ship's team (art-motion.py films blue and yellow this way). */
+export function teamFromAddress(search: string, fallback = 0): number {
+  const t = Number(new URLSearchParams(search).get('team'))
+  return [0, 2, 3].includes(t) ? t : fallback
+}
+/** The platform pan (its Move button): the camera glides over the deck at game zoom (galaxy parallax behind the
+ *  windows); centre of view in world px at t s. */
+export function panPath(t: number, out = { x: 0, y: 0 }) {
+  const w = (2 * Math.PI) / 12
+  out.x = 9 * TILE + 5 * TILE * Math.sin(w * t)
+  out.y = 5 * TILE + 2 * TILE * Math.sin(2 * w * t)
+  return out
+}
+/** Is (x, y) solid for shrapnel (a wall or bounce wall of the showcase deck)? */
+export const solidAt = (x: number, y: number) => '#%'.includes(DECK_MAP[Math.floor(y / TILE)]?.[Math.floor(x / TILE)] ?? '#')
 
 /** The showcase deck: rails, pens, a low-wall window, space on the right, a conveyor, a teleporter pair, a bounce
  *  block, the neutral stand and a switch (skimmer_maps.py legend). */

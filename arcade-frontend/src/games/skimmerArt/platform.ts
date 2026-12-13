@@ -296,6 +296,7 @@ export function lipSprite(cfg: number[]): Sprite {
     }
     return [best, kind];
   };
+  const decks = [{ x0: 0, y0: 0 }, ...NB8.map(([dx, dy], i) => ({ x0: dx * TILE, y0: dy * TILE, k: cfg[i] })).filter((h) => h.k === 0)];
   const M = 10;
   return sprite(-M, -M, TILE + 2 * M, TILE + 2 * M, (x, y, o) => {
     const [d, kind] = dist(x, y);
@@ -321,8 +322,13 @@ export function lipSprite(cfg: number[]): Sprite {
       o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 1;
       return;
     }
-    // inside the hole: the platform's dark under-edge, then (space edge) a faint halo
-    const di = -d;
+    // inside the hole: the platform's dark under-edge, then (space edge) a faint halo. Measured from the deck (this
+    // tile and its deck neighbours), not from each hole cell, so no seams show between hole cells inside a window.
+    let di = 1e9;
+    for (const dc of decks) {
+      const dx = Math.max(dc.x0 - x, x - (dc.x0 + TILE)), dy = Math.max(dc.y0 - y, y - (dc.y0 + TILE));
+      di = Math.min(di, dx > 0 && dy > 0 ? Math.hypot(dx, dy) : Math.max(dx, dy, 0));
+    }
     if (di < ue) { const k = di / ue; o[0] = under[0] * (1 - k * 0.5); o[1] = under[1] * (1 - k * 0.5); o[2] = under[2] * (1 - k * 0.4); o[3] = 1; return; }
     if (heavy && di < ue + 6) { o[0] = 0; o[1] = 0; o[2] = 0.01; o[3] = 0.55 * (1 - smooth(ue, ue + 6, di)); return; }
     if (!heavy && di < ue + 3) { o[0] = 0; o[1] = 0; o[2] = 0; o[3] = 0.4 * (1 - smooth(ue, ue + 3, di)); }
@@ -439,18 +445,50 @@ export function vortex(hue: string): Img {
 }
 
 // ------------------------------------------------------------------------------------------------ pens
-/** Holding-pen grating: a fine dark mesh over a soft team-colour glow (team colour ~25%). Tiles seamlessly. */
-export function penGrating(team: number, v = 0): Sprite {
-  const col = hex(TEAMS[team]?.body ?? NEUTRAL.body), n = [0, 0, 1], c = [0, 0, 0];
+/** Holding-pen floor: a recessed pit lit from below in the team colour, under a bevelled diagonal steel grate with
+ *  heavier support beams; a raised frame with bolts and team hazard stripes on the sides that border non-pen deck
+ *  (`edge` bits N=1 E=2 S=4 W=8). Tiles seamlessly between pen tiles. */
+export function penGrating(team: number, v = 0, edge = 0): Sprite {
+  const col = hex(TEAMS[team]?.body ?? NEUTRAL.body), n = [0, 0, 1], c = [0, 0, 0], steel = hex("#5d636b"), FR = 3.2;
   return sprite(0, 0, TILE, TILE, (x, y, o) => {
-    const fx = ((x % 4) + 4) % 4, fy = ((y % 4) + 4) % 4;
-    const bx = Math.abs(fx - 2) > 1.3, by = Math.abs(fy - 2) > 1.3;
-    const g = 0.6 + 0.4 * vnoise((x + v * 32) * 0.12, y * 0.12, 100 + team);
-    if (bx || by) {
-      n[0] = bx ? (fx < 2 ? 0.5 : -0.5) * 0 + (fx > 2 ? 0.6 : -0.6) * (Math.abs(fx - 2) - 1.3) : 0; n[1] = by ? (fy > 2 ? 0.6 : -0.6) * (Math.abs(fy - 2) - 1.3) : 0; n[2] = 1; norm(n);
-      shade(n, hex("#33373d"), 1, 0.4, 20, 0.3, c);
-      c[0] += col[0] * 0.08 * g; c[1] += col[1] * 0.08 * g; c[2] += col[2] * 0.08 * g;
-    } else { const k = 0.25 * g; c[0] = 0.03 + col[0] * k; c[1] = 0.03 + col[1] * k; c[2] = 0.035 + col[2] * k; }
+    // the frame on bordering sides
+    const fd = Math.min(edge & 1 ? y : 99, edge & 2 ? TILE - x : 99, edge & 4 ? TILE - y : 99, edge & 8 ? x : 99);
+    if (fd < FR) {
+      const nx = edge & 8 && fd === x ? -1 : edge & 2 && fd === TILE - x ? 1 : 0;
+      const ny = nx ? 0 : edge & 1 && fd === y ? -1 : edge & 4 && fd === TILE - y ? 1 : 0;
+      const slope = fd > FR - 1 ? 0.9 : fd < 0.8 ? -0.5 : 0; // bevel down into the pit, rolled outer edge
+      n[0] = nx * -slope; n[1] = ny * -slope; n[2] = 1; norm(n);
+      const along = nx ? y : x;
+      let alb: RGB = steel;
+      const stripe = (((along + fd) % 8) + 8) % 8 < 4 && fd > 0.8 && fd < FR - 1;
+      if (stripe) alb = mixc(col, [0.05, 0.05, 0.05], 0.25); else if (fd > 0.8 && fd < FR - 1) alb = hex("#1b1d21");
+      const bd = Math.hypot((((along % 16) + 16) % 16) - 8, fd - FR / 2);
+      if (bd < 0.8) { alb = hex(DECK.bolt); n[0] = 0.3; n[1] = -0.3; n[2] = 1; norm(n); }
+      shade(n, alb, 1, 0.5, 26, 0.4, c);
+      o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 1;
+      return;
+    }
+    // the grate: bars along both diagonals (pitch 8 on x+y / x-y: tiles at 32), a heavy beam every 16 px
+    const u = (((x + y) % 8) + 8) % 8 - 4, w = (((x - y) % 8) + 8) % 8 - 4;
+    const beam = Math.min(Math.abs((((x % 16) + 16) % 16) - 8), Math.abs((((y % 16) + 16) % 16) - 8)) > 6.9;
+    const bu = 4 - Math.abs(u), bw = 4 - Math.abs(w); // distance from a bar's centre line... (4 = on the line)
+    const onU = bu > 3.1, onW = bw > 3.1;
+    const pit = 0.55 + 0.45 * vnoise((x + v * 32) * 0.1, y * 0.1, 100 + team, 3.2); // glow from below, uneven
+    const near = edge ? Math.max(0, 1 - Math.min(fd - FR, 12) / 12) : 0; // darker by the frame (it shades the pit)
+    if (beam) {
+      const bx = Math.abs((((x % 16) + 16) % 16) - 8) > 6.9, k = bx ? (((x % 16) + 16) % 16) - 8 : (((y % 16) + 16) % 16) - 8;
+      n[0] = bx ? -Math.sign(k) * (Math.abs(k) - 6.9) * 0.9 : 0; n[1] = bx ? 0 : -Math.sign(k) * (Math.abs(k) - 6.9) * 0.9; n[2] = 1; norm(n);
+      shade(n, hex("#4a5058"), 1, 0.5, 24, 0.4, c);
+    } else if (onU || onW) {
+      // rounded bars: the normal tips across each bar; where they cross the crossing is raised
+      const tu = onU ? (u > 0 ? -1 : 1) * (1 - (bu - 3.1) / 0.9) : 0, tw = onW ? (w > 0 ? -1 : 1) * (1 - (bw - 3.1) / 0.9) : 0;
+      n[0] = (tu + tw) * 0.55; n[1] = (tu - tw) * 0.55; n[2] = 1; norm(n);
+      shade(n, onU && onW ? hex("#6a7078") : hex("#555b63"), 1, 0.55, 30, 0.35, c);
+      c[0] += col[0] * 0.07 * pit; c[1] += col[1] * 0.07 * pit; c[2] += col[2] * 0.07 * pit; // under-glow on the bars
+    } else { // the lit pit seen through the holes
+      const k = (0.18 + 0.3 * pit) * (1 - near * 0.6);
+      c[0] = 0.02 + col[0] * k; c[1] = 0.02 + col[1] * k; c[2] = 0.025 + col[2] * k;
+    }
     o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 1;
   });
 }

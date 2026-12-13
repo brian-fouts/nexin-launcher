@@ -1,7 +1,7 @@
 // Skimmer Skirmish's art in the Menagerie (step 9): the entries, the buttons, the showcase deck.
 import { describe, expect, it } from 'vitest'
 import { ALL, VEHICLES, buttons } from './menagerieLogic'
-import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, movePath, nextDamage } from './menagerieSkimmerLogic'
+import { ACTION_TIME, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GEO_TEAMS, HOME, SKIMMER_ACTIONS, SKIMMER_LABELS, TILE, damageHp, movePath, panPath, solidAt, teamFromAddress } from './menagerieSkimmerLogic'
 import { TEAMS } from '../skimmer/art/ships'
 
 const tileAt = (x: number, y: number) => DECK_MAP[Math.floor(y / TILE)][Math.floor(x / TILE)]
@@ -24,7 +24,8 @@ describe('Skimmer art in the Menagerie', () => {
     const b = buttons(['move'], [...SKIMMER_ACTIONS], SKIMMER_LABELS)
     for (const a of SKIMMER_ACTIONS) { expect(ACTION_TIME[a]).toBeGreaterThan(0); expect(b.find((x) => x.verb === a)?.label).toBe(SKIMMER_LABELS[a]) }
     expect(SKIMMER_ACTIONS as readonly string[]).not.toContain('mine')
-    expect([100, 40, 15].map(nextDamage)).toEqual([40, 15, 100])
+    expect([0, ACTION_TIME.damaged * 0.75].map(damageHp)).toEqual([40, 15]) // damaged, then critical
+    expect([teamFromAddress('?team=2'), teamFromAddress('?team=3'), teamFromAddress('?team=1'), teamFromAddress('')]).toEqual([2, 3, 0, 0])
   })
   it('the showcase deck is a valid map: equal rows, portals in pairs, ships and stands on open deck', () => {
     expect(new Set(DECK_MAP.map((r) => r.length)).size).toBe(1)
@@ -35,5 +36,13 @@ describe('Skimmer art in the Menagerie', () => {
       for (const [dx, dy] of [[12, 0], [-12, 0], [0, 12], [0, -12]]) expect(tileAt(p.x + dx, p.y + dy)).toBe('.')
     }
     for (const [x, y] of [...DECK_STANDS, DECK_NEUTRAL, [HOME.x, HOME.y]]) expect(tileAt(x, y)).toBe('.')
+  })
+})
+
+describe('Skimmer platform pan and blast walls', () => {
+  it('the pan stays over the deck; walls are solid for shrapnel', () => {
+    for (let t = 0; t < 12; t += 0.25) { const c = panPath(t); expect(c.x).toBeGreaterThan(2 * TILE); expect(c.x).toBeLessThan(16 * TILE); }
+    expect(solidAt(11.5 * TILE, 4.5 * TILE)).toBe(true) // the bounce block
+    expect(solidAt(HOME.x, HOME.y)).toBe(false)
   })
 })

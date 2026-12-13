@@ -1,9 +1,9 @@
 // Skimmer Skirmish: the artist's ships in the game (docs/art/skimmer-skirmish.md step 9). Plugs skimmerArt/atlas.ts's
 // drawShip into the skimmerShip.ts seam with setShipArt(). The seam carries no aim, so nothing here can show where a
-// ship aims. The ship atlas is built on the first ship drawn (teams 0 red and 1 green; any other team rebuilds it once
-// with all four); if it can't be built (no canvas, e.g. in tests) the interim ship stays.
-import { buildShipAtlas, drawShip as drawArtShip, newPose, type Atlas, type Cam, type PlatformArt } from "./skimmerArt/atlas";
-import { setShipArt, type ShipArt, type ShipState } from "./skimmerShip";
+// ship aims. The ship atlas is generated in the art worker when the first ship is drawn (teams 0 red and 1 green; any
+// other team builds all four once); the interim ship draws until it is ready, and stays if it can't be built.
+import { buildShipAtlasAsync, drawShip as drawArtShip, newPose, type Atlas, type Cam, type PlatformArt } from "./skimmerArt/atlas";
+import { interimShip, setShipArt, type ShipArt, type ShipState } from "./skimmerShip";
 
 const SHIELD_LEFT = 2; // the seam says only "shielded": show the full bubble, no end blink
 /** How long a muzzle flash shows (s): frame 0, then frame 1. */
@@ -13,15 +13,18 @@ let extraFx: Atlas | undefined, extraPlat: PlatformArt | undefined;
 export function setShipExtras(fx?: Atlas, plat?: PlatformArt) { extraFx = fx; extraPlat = plat; }
 
 /** A ShipArt drawing skimmerArt's ships; `build` makes the atlas (tests pass a stub). */
-export function makeShipArt(build: (teams: number[]) => Atlas = buildShipAtlas): ShipArt {
-  let atlas: Atlas | null = null, teams = 2, failed = false;
+export function makeShipArt(build: (teams: number[]) => Promise<Atlas> = buildShipAtlasAsync): ShipArt {
+  let atlas: Atlas | null = null, teams = 0, failed = false;
   const pose = newPose(), cam: Cam = { k: 1, ox: 0, oy: 0 };
+  const start = (n: number) => {
+    teams = n;
+    build(n === 4 ? [0, 1, 2, 3] : [0, 1]).then((a) => { if (teams === n) atlas = a; }, () => { failed = true; setShipArt(null); });
+  };
   return (g, s) => {
-    if (failed) return;
-    if (!atlas || s.team >= teams) {
-      try { teams = s.team >= 2 ? 4 : 2; atlas = build(teams === 4 ? [0, 1, 2, 3] : [0, 1]); }
-      catch { failed = true; setShipArt(null); return; }
-    }
+    if (failed) { interimShip(g, s); return; }
+    const need = s.team >= 2 ? 4 : 2;
+    if (need > teams) start(need);
+    if (!atlas || !atlas.frames[(s.team === 0 ? "red" : s.team === 1 ? "green" : s.team === 2 ? "blue" : "yellow") + ".hull"]) { interimShip(g, s); return; }
     poseOf(s, pose);
     // the game's context is already in world units (scale + translate): read it once per ship
     const m = g.getTransform();

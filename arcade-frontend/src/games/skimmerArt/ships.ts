@@ -586,13 +586,16 @@ export function fragments(full: Img, design: Design): Piece[] {
 /** Everything a design/team needs, as named images with anchors (px in the image that sits on the ship centre or
  *  the effect's origin). Keys: `<team>.<layer>`. */
 export interface Layer { im: Img; ax: number; ay: number; hx?: number; hy?: number }
-export function shipLayers(teamIdx: number[], geo?: { eye?: GBuf; geo?: GBuf }): Map<string, Layer> {
-  const m = new Map<string, Layer>(), C = (im: Img): Layer => ({ im, ax: im.w / 2, ay: im.h / 2 });
+/** Every ship layer for these teams, built step by step (each `yield` is a point where a caller may hand the main
+ *  thread back: atlas.buildShipAtlasAsync keeps every slice short). */
+export function* shipSteps(teamIdx: number[], m: Map<string, Layer>, geo?: { eye?: GBuf; geo?: GBuf }): Generator<void, void, void> {
+  const C = (im: Img): Layer => ({ im, ax: im.w / 2, ay: im.h / 2 });
   let eyeG = geo?.eye, geoG = geo?.geo;
   const sh = shipShadow();
   m.set("shadow", C(sh));
   m.set("thrust", { im: thruster(), ax: THRUST.ax * K, ay: THRUST.ay * K });
   m.set("sheen", C(shieldSheen()));
+  yield;
   for (const ti of teamIdx) {
     const t = TEAMS[ti];
     if (!t) continue;
@@ -600,29 +603,39 @@ export function shipLayers(teamIdx: number[], geo?: { eye?: GBuf; geo?: GBuf }):
     let hull: Img;
     const full = img(HULL_PX, HULL_PX);
     if (t.design === "eye") {
-      eyeG ??= eyeGeometry();
+      if (!eyeG) { eyeG = eyeGeometry(); yield; }
       hull = shadeGeometry(eyeG, t);
+      yield;
       const pu = pupil(), gl = eyeGlass(), sg = eyeSeamGlow(t);
       m.set(k + ".pupil", C(pu)); m.set(k + ".glass", C(gl)); m.set(k + ".lights", C(sg));
       over(full, hull); over(full, pu, Math.round((HULL_PX - pu.w) / 2), Math.round((HULL_PX - pu.h) / 2)); over(full, gl, Math.round((HULL_PX - gl.w) / 2), Math.round((HULL_PX - gl.h) / 2)); over(full, sg, 0, 0, 0.6);
     } else {
-      geoG ??= geoGeometry();
+      if (!geoG) { geoG = geoGeometry(); yield; }
       hull = shadeGeometry(geoG, t);
+      yield;
       const cg = geoCoreGlow(t), arm = geoArm(t);
       m.set(k + ".core", C(cg)); m.set(k + ".arm", { im: arm, ax: -ARM.x0 * K, ay: ARM.h / 2 * K });
       over(full, hull); over(full, cg, Math.round((HULL_PX - cg.w) / 2), Math.round((HULL_PX - cg.h) / 2), 0.7);
     }
+    yield;
     m.set(k + ".hull", C(hull));
     m.set(k + ".flash", C(flashOf(hull)));
     m.set(k + ".dmg1", C(scorch(hull, t.design, 1)));
+    yield;
     m.set(k + ".dmg2", C(scorch(hull, t.design, 2)));
+    yield;
     m.set(k + ".shield", C(shield(t)));
     m.set(k + ".ring", C(carrierRing(t.body)));
     m.set(k + ".muzzle0", { im: muzzle(t, 0), ax: MUZZLE.ax * K, ay: MUZZLE.ay * K });
     m.set(k + ".muzzle1", { im: muzzle(t, 1), ax: MUZZLE.ax * K, ay: MUZZLE.ay * K });
+    yield;
     fragments(full, t.design).forEach((p, q) => m.set(`${k}.piece${q}`, { im: p.im, ax: p.ax, ay: p.ay, hx: p.hx, hy: p.hy }));
   }
   m.set("neutral.ring", C(carrierRing(NEUTRAL.body)));
+}
+export function shipLayers(teamIdx: number[], geo?: { eye?: GBuf; geo?: GBuf }): Map<string, Layer> {
+  const m = new Map<string, Layer>();
+  for (const _ of shipSteps(teamIdx, m, geo)) { /* run to the end */ }
   return m;
 }
 

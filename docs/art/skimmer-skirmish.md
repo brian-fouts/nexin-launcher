@@ -302,16 +302,23 @@ canvas side in `atlas.ts`. Byte copy in `matchmaker-frontend/src/skimmer/art/` (
   start). No aim cue anywhere. The seam has no move direction or hit info yet: add optional `vx, vy` (thruster), `hitAge,
   hitDir, hitTeam` (sparks) and `fire, aim` (muzzle flash on the rim at the shot moment only) to `ShipState` and map
   them in `poseOf()`; `drawShipDeath(g, ships, fx, team, x, y, u, cam)` for the 0.6 s death (4 quadrants fly apart).
-- **Load:** `buildShipAtlas(teams)` (~300 ms for 2 teams, 600 ms for 4 natively: over the 150 ms target; build only the
-  match's teams, consider a worker), `buildFxAtlas(teams)` (~45 ms), `buildPlatformArt()` (~300 ms),
-  `buildGalaxyLayers(g)` (~430 ms; drop-in for `skimmerSpace.buildGalaxy`, same `{pat, f, size}` shape).
+- **Load (fix round 1):** use the async builders: `buildShipAtlasAsync(teams)`, `buildFxAtlasAsync(teams)`,
+  `buildPlatformArtAsync()`, `buildGalaxyLayersAsync(g)`. They generate in a Web Worker (`worker.ts` runs `jobs.ts`),
+  so the main thread only does `putImageData` (`atlas.mainMs`, a few ms). Worker time: ships ~470 ms for 4 teams, fx ~45,
+  platform ~290, galaxy ~430. `skimmerShipArt.ts` draws the interim ship until the atlas arrives. Sync versions remain
+  (tests, fallback when there is no Worker).
 - **Shots (per frame, drawImage only):** `drawLaser(g, fx, team, x, y, ang, flown, cam)` (40 px streak, owner rule 17),
-  `drawBeam` (one ricochet segment), `drawBounceFlash`, `drawMissile` + `drawPuff` (pooled trail), `drawGrenade`
-  (lob u 0..1), `drawExplosion(g, fx, x, y, radius, u, seed, cam)` (ring reaches exactly the splash radius),
-  `drawBurst` (teleport / pickup / capture).
+  `drawBounceBolt(g, fx, team, path, n, flown, cam)` (the same bolt folded around the bounce points of the ricochet path:
+  `path` = x,y pairs, `n` points), `drawBounceFlash`, `drawMissile` (body 1.3x) + `drawPuff` (one puff every
+  `PUFF.every` s, life `PUFF.life`), `drawGrenade` (lob u 0..1), `drawExplosion(g, fx, x, y, radius, u, seed, cam,
+  reach?)`: pass `reach = shrapnelReach(x, y, radius, solid)` (24 directions, stops at walls) for grenades so shrapnel
+  streaks radiate and stop at walls; without it a ring + debris (missile). `drawBurst` (teleport / pickup / capture).
+  No mine art (rule 21).
 - **Platform:** `bakeArena(chunkCtx, worldRect, {grid, tile, stands, neutral, capture_r}, plat)` replaces `drawTiles` in
   `buildChunks` (chunk transform world -> chunk px). Per frame: `drawArenaLive(g, plat, indexArena(map), tile, t, view
   rect, cam)` (belts scroll at exactly `PHYS.carry`, vortices, switch lights), `drawStand`, `drawToken` (carried flag).
-  Concern: at ~2.7x view zoom the chunks (baked at scale <= 2) are upscaled; bake at 3 if the 64 MB budget allows.
+  Chunk bake scale: `chunkScaleFor(arenaW, arenaH, otherBytes)` picks 3 / 2.5 / 2 / 1.5 / 1 to fit 64 MB (v2 arena
+  1536x960 at 3x = 53 MB, fits if other canvases stay under ~11 MB). Pens are bevelled grates with a team frame and
+  under-glow; capture rings bake under walls; window holes have no dark stubs.
 - **Cursor:** `crosshairCursors(fx)` gives CSS cursors (`neutral` / `enemy`) if the game wants the art version.
 - `Cam = {k, ox, oy}`: screen = k * world + o; every draw leaves the context at that transform, alpha 1.

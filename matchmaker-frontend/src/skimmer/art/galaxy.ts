@@ -52,7 +52,7 @@ export function paintGalaxyLayer(kind: string, size: number, seed: number): Img 
     // domain-warped periodic fbm: soft clouds in purples and blue, magenta accents, dark dust lanes; alpha so the far
     // stars glint through the thin parts
     const P = 4; // lattice cells across the tile at the base octave
-    const deep = hex("#2a0f4a"), purple = hex("#43207f"), blue = hex("#1d3c8a"), mag = hex("#7d2a8f");
+    const deep = hex("#1c1248"), purple = hex("#43207f"), blue = hex("#1f4aa8"), cyan = hex("#2a78b8"), mag = hex("#7d2a8f");
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
       const u = (x / size) * P, v = (y / size) * P;
       const wx = fbm(u + 3.1, v + 1.7, 4, seed + 1, P) - 0.5, wy = fbm(u - 2.3, v + 4.9, 4, seed + 2, P) - 0.5;
@@ -61,7 +61,8 @@ export function paintGalaxyLayer(kind: string, size: number, seed: number): Img 
       const dust = smooth(0.52, 0.66, fbm(u * 1.5 + wy, v * 1.5 + wx, 4, seed + 4, P * 1.5));
       const dens = smooth(0.38, 0.82, d) * (1 - dust * 0.75);
       let c = mixc(deep, purple, smooth(0.3, 0.7, dens));
-      c = mixc(c, blue, smooth(0.36, 0.62, hueN) * 0.85);
+      c = mixc(c, blue, smooth(0.3, 0.55, hueN) * 0.95); // the brief's blue: about half the clouds
+      c = mixc(c, cyan, smooth(0.62, 0.8, hueN) * smooth(0.5, 0.85, d) * 0.6);
       c = mixc(c, mag, smooth(0.62, 0.8, fbm(u * 2 + 5, v * 2, 3, seed + 5, P * 2)) * dens * 0.7);
       c = mixc(c, mixc(c, [1, 1, 1], 0.25), smooth(0.7, 0.95, d) * 0.5); // brighter knots
       // cap luminance at 35% (brief)

@@ -23,13 +23,19 @@ describe("skimmerShipArt (the artist's ships through the seam)", () => {
     expect(poseOf(st({ team: 0 })).carry).toBe(1);
     expect(poseOf(st({ carrying: false, shield: false })).carry).toBe(-1);
   });
-  it("falls back to the interim ship when the atlas can't be built", () => {
-    const art = makeShipArt(() => { throw new Error("no canvas"); });
+  it("draws the interim ship while the atlas is generated off the main thread, and if it fails", async () => {
+    let fail: (e: Error) => void = () => {};
+    const asked: number[][] = [];
+    const art = makeShipArt((teams) => { asked.push(teams); return new Promise((_ok, no) => { fail = no; }); });
     setShipArt(art);
     const calls: string[] = [];
     const g = new Proxy({}, { get: (_t, k) => (k === "getTransform" ? () => ({ a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }) : typeof k === "string" ? (calls.push(k), () => {}) : undefined), set: () => true }) as unknown as CanvasRenderingContext2D;
-    art(g, st()); // build fails -> interim installed
-    drawShip(g, st()); // the interim draws with paths
+    art(g, st()); art(g, st());
+    expect(asked).toEqual([[0, 1]]); // built once, for red and green
+    expect(calls).toContain("arc"); // the interim drew meanwhile
+    fail(new Error("no worker")); await Promise.resolve(); await Promise.resolve();
+    calls.length = 0;
+    drawShip(g, st()); // back to the interim for good
     expect(calls).toContain("arc");
     setShipArt(null);
   });

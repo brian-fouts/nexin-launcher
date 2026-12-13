@@ -5,20 +5,19 @@
 //
 // Camera convention (as the game's): screen px = k * world + (ox, oy); every draw ends on that transform, alpha 1.
 import { type Img, toRGBA8, hash } from "./px";
+import { COLS, TOKEN_FRAMES, runJob, type Job, type Pic, type Pics } from "./jobs";
+import { HULL_PX, SCALE, SHIP_R, TEAMS, NEUTRAL, pieceDir } from "./ships";
+import { LASER_LEN, RING_R, CURSOR_PX } from "./fx";
 import {
-  HULL_PX, SCALE, SHIP_R, TEAMS, NEUTRAL, pieceDir, shipLayers, type Layer,
-} from "./ships";
-import { LASER_LEN, RING_R, fxLayers, CURSOR_PX, type FxLayer } from "./fx";
-import {
-  PS, TILE, BELT, CARRY, BELT_PERIOD, NB8, PORTAL_HUES, beltOffset, conveyorBelt, conveyorChannel,
-  deckDetails, flagToken, grainTexture, grimeTexture, lipKey, lipSprite, penGrating, platesIn, railBody, railFooting,
-  railShadow, softGlow, standPedestal, standRing, switchBase, teleporterPad, vortex, DECK, type RailKind, type Sprite,
+  PS, TILE, BELT, CARRY, BELT_PERIOD, NB8, PORTAL_HUES, beltOffset, conveyorChannel, lipKey, lipSprite, penGrating,
+  platesIn, railBody, railFooting, railShadow, DECK, type RailKind, type Sprite,
 } from "./platform";
-import { GALAXY, paintGalaxyLayer } from "./galaxy";
+import { GALAXY } from "./galaxy";
 
 export interface Cam { k: number; ox: number; oy: number }
 export interface Frame { x: number; y: number; w: number; h: number; ax: number; ay: number; s: number; hx?: number; hy?: number }
-export interface Atlas { canvas: HTMLCanvasElement; frames: Record<string, Frame>; ms: number }
+/** ms = generation time (in the worker when async), mainMs = main-thread time to make the canvas. */
+export interface Atlas { canvas: HTMLCanvasElement; frames: Record<string, Frame>; ms: number; mainMs: number }
 
 let makeCanvas = (): HTMLCanvasElement => document.createElement("canvas");
 /** Tests and workers can swap the canvas factory. */
@@ -39,29 +38,62 @@ export function pack(sizes: [string, number, number][], maxW = 2048): { w: numbe
   let x = 0, y = 0, rowH = 0, w = 0;
   for (const [k, iw, ih] of items) {
     if (x + iw > maxW) { x = 0; y += rowH + 2; rowH = 0; }
-    at[k] = [x, y]; x += iw + 2; rowH = Math.max(rowH, ih); w = Math.max(w, x);
+    at[k] = [x, y]; w = Math.max(w, x + iw); x += iw + 2; rowH = Math.max(rowH, ih);
   }
   return { w, h: y + rowH, at };
 }
 
-function atlasOf(layers: Map<string, Layer & { s?: number }>, defS: number, t0: number): Atlas {
-  const p = pack([...layers].map(([k, l]) => [k, l.im.w, l.im.h]));
+/** A canvas holding one generated picture. */
+export function picCanvas(p: Pic): HTMLCanvasElement {
+  const cv = makeCanvas();
+  cv.width = p.w; cv.height = p.h;
+  cv.getContext("2d")!.putImageData(new ImageData(p.px as unknown as ConstructorParameters<typeof ImageData>[0], p.w, p.h), 0, 0);
+  return cv;
+}
+/** Packs a job's pictures into one atlas canvas (main thread: putImageData only, a few ms). */
+export function atlasFromPics(pics: Pics, defS: number, ms = 0): Atlas {
+  const t0 = performance.now();
+  const keys = Object.keys(pics), p = pack(keys.map((k) => [k, pics[k].w, pics[k].h]));
   const canvas = makeCanvas();
   canvas.width = Math.max(1, p.w); canvas.height = Math.max(1, p.h);
   const g = canvas.getContext("2d")!;
   const frames: Record<string, Frame> = {};
-  for (const [k, l] of layers) {
-    const [x, y] = p.at[k];
-    g.putImageData(new ImageData(toRGBA8(l.im) as unknown as ConstructorParameters<typeof ImageData>[0], l.im.w, l.im.h), x, y);
-    frames[k] = { x, y, w: l.im.w, h: l.im.h, ax: l.ax, ay: l.ay, s: l.s ?? defS, hx: l.hx, hy: l.hy };
+  for (const k of keys) {
+    const l = pics[k], [x, y] = p.at[k];
+    g.putImageData(new ImageData(l.px as unknown as ConstructorParameters<typeof ImageData>[0], l.w, l.h), x, y);
+    frames[k] = { x, y, w: l.w, h: l.h, ax: l.ax, ay: l.ay, s: l.s ?? defS, hx: l.hx, hy: l.hy };
   }
-  return { canvas, frames, ms: performance.now() - t0 };
+  return { canvas, frames, ms: ms + performance.now() - t0, mainMs: performance.now() - t0 };
 }
 
-/** The ship atlas for these teams (0 red, 1 green, 2 blue, 3 yellow): every layer, state overlay and fragment. */
-export function buildShipAtlas(teams: number[]): Atlas { const t0 = performance.now(); return atlasOf(shipLayers(teams), SCALE, t0); }
+// ------------------------------------------------------------------------------------------------ the worker
+let worker: Worker | null | undefined;
+let jobId = 0;
+const waiting = new Map<number, (r: { pics: Pics; ms: number }) => void>();
+/** Runs a generation job in the art worker (off the main thread); where there is no worker, in place a tick later. */
+export function runJobAsync(job: Job): Promise<{ pics: Pics; ms: number }> {
+  if (worker === undefined) {
+    try {
+      worker = typeof Worker === "undefined" ? null : new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
+      worker?.addEventListener("message", (e: MessageEvent<{ id: number; pics: Pics; ms: number }>) => { waiting.get(e.data.id)?.(e.data); waiting.delete(e.data.id); });
+      worker?.addEventListener("error", () => { worker = null; for (const [id, ok] of waiting) { waiting.delete(id); ok(inPlace(lastJobs.get(id)!)); } });
+    } catch { worker = null; }
+  }
+  if (!worker) return new Promise((ok) => setTimeout(() => ok(inPlace(job)), 0));
+  const id = ++jobId;
+  lastJobs.set(id, job);
+  return new Promise((ok) => { waiting.set(id, (r) => { lastJobs.delete(id); ok(r); }); worker!.postMessage({ id, job }); });
+}
+const lastJobs = new Map<number, Job>();
+function inPlace(job: Job) { const t0 = performance.now(); const pics = runJob(job); return { pics, ms: performance.now() - t0 }; }
+
+/** The ship atlas for these teams (0 red, 1 green, 2 blue, 3 yellow): every layer, state overlay and fragment.
+ *  Sync (blocks ~300 ms for two teams): prefer buildShipAtlasAsync in the game. */
+export function buildShipAtlas(teams: number[]): Atlas { const r = inPlace({ kind: "ships", teams }); return atlasFromPics(r.pics, SCALE, r.ms); }
+export async function buildShipAtlasAsync(teams: number[]): Promise<Atlas> { const r = await runJobAsync({ kind: "ships", teams }); return atlasFromPics(r.pics, SCALE, r.ms); }
 /** The FX atlas: shots, explosions, smoke, sparks, the HUD's special icons, the crosshair cursor. */
-export function buildFxAtlas(teams: number[]): Atlas { const t0 = performance.now(); return atlasOf(fxLayers(teams) as Map<string, FxLayer>, 4, t0); }
+export function buildFxAtlas(teams: number[]): Atlas { const r = inPlace({ kind: "fx", teams }); return atlasFromPics(r.pics, 4, r.ms); }
+export async function buildFxAtlasAsync(teams: number[]): Promise<Atlas> { const r = await runJobAsync({ kind: "fx", teams }); return atlasFromPics(r.pics, 4, r.ms); }
 
 // ------------------------------------------------------------------------------------------------ drawing helpers
 function put(g: CanvasRenderingContext2D, at: Atlas, f: Frame | undefined, a: number, b: number, c: number, d: number, e: number, ff: number) {
@@ -227,13 +259,17 @@ export function drawShipDeath(g: CanvasRenderingContext2D, at: Atlas, fx: Atlas 
 // ------------------------------------------------------------------------------------------------ shots
 /** A laser streak: head at (x, y) flying along `ang`; `flown` = world px since it left the muzzle (the tail never
  *  reaches back past the muzzle: V4). */
-export function drawLaser(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, ang: number, flown: number, cam: Cam) {
+export function drawLaser(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, ang: number, flown: number, cam: Cam, behind = 0) {
   const f = fx.frames[KEYS[TEAMS[team] ? team : 0].laser];
   if (!f) return;
-  const len = Math.max(2, Math.min(LASER_LEN, flown)), s = f.s, k = cam.k, co = Math.cos(ang) * k, si = Math.sin(ang) * k;
-  const srcW = Math.min(f.w, (len + 3) * s), sx = f.x + f.w - srcW;
+  const s = f.s, H = f.ax, len = Math.max(0.5, Math.min(LASER_LEN - behind, flown));
+  // source: the stretch of the streak from `behind` to `behind + len` px back from the head (plus the head's glow
+  // ahead of it on the front piece); destination: ending at (x, y)
+  const front = H - behind * s, sx0 = Math.max(0, H - (behind + len) * s), sx1 = behind > 0 ? front : f.w;
+  if (sx1 - sx0 < 1) return;
+  const k = cam.k, co = Math.cos(ang) * k, si = Math.sin(ang) * k;
   g.setTransform(co, si, -si, co, k * x + cam.ox, k * y + cam.oy);
-  g.drawImage(fx.canvas, sx, f.y, srcW, f.h, -(f.ax - (f.w - srcW)) / s, -f.ay / s, srcW / s, f.h / s);
+  g.drawImage(fx.canvas, f.x + sx0, f.y, sx1 - sx0, f.h, (sx0 - front) / s, -f.ay / s, (sx1 - sx0) / s, f.h / s);
   g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
 }
 /** One straight piece of a ricochet beam from (x0, y0) to (x1, y1), at alpha. */
@@ -250,15 +286,17 @@ export function drawBeam(g: CanvasRenderingContext2D, fx: Atlas, team: number, x
 /** Seeker missile: body, team nose light, flickering exhaust (the smoke trail is the game's pooled puffs: drawPuff). */
 export function drawMissile(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, ang: number, t: number, cam: Cam) {
   const K = KEYS[TEAMS[team] ? team : 0], co = Math.cos(ang), si = Math.sin(ang);
-  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 5.5, y - si * 5.5, ang, 1, 0.95, cam);
+  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 7, y - si * 7, ang, 1.3, 0.95, cam);
   drawFrame(g, fx, K.missile, x, y, ang, 1, 1, cam);
-  drawFrame(g, fx, K.light, x + co * 4.5, y + si * 4.5, 0, 0.6, 0.8 + 0.2 * Math.sin(t * 40), cam);
+  drawFrame(g, fx, K.light, x + co * 6, y + si * 6, 0, 0.75, 0.8 + 0.2 * Math.sin(t * 40), cam);
 }
-/** A smoke puff of the missile trail (grey-white, grows 2 -> 6 px and fades over life). */
+/** A smoke puff of the missile trail: thick and long so it reads at game zoom (rule 15: "massive damage"); grows
+ *  3 -> 11 px and fades over its life (pool ~24 puffs per missile, one every ~25 ms, life ~0.9 s). */
+export const PUFF = { every: 0.025, life: 0.9 };
 export function drawPuff(g: CanvasRenderingContext2D, fx: Atlas, x: number, y: number, age: number, life: number, seed: number, cam: Cam) {
   if (age < 0 || age >= life) return;
   const q = age / life;
-  drawFrame(g, fx, "smoke" + (seed % 3), x, y, seed * 1.3, (2 + 4 * q) / 9, 0.75 * (1 - q), cam);
+  drawFrame(g, fx, "smoke" + (seed % 3), x, y, seed * 1.3, (3 + 8 * Math.sqrt(q)) / 9, 0.9 * (1 - q) * (1 - q * 0.3), cam);
 }
 /** A grenade in flight: u = 0..1 of the lob from (x0, y0) to (x1, y1); the canister grows to 1.5x at the apex while
  *  its shadow on the deck separates (drawn down-right), with a fading dotted amber trail behind it. */
@@ -274,34 +312,62 @@ export function drawGrenade(g: CanvasRenderingContext2D, fx: Atlas, x0: number, 
   drawFrame(g, fx, "gshadow", x + h * 9, y + h * 9, 0, 0.6 + 0.2 * (1 - h), 0.8 - 0.4 * h, cam);
   drawFrame(g, fx, "grenade" + (Math.floor(t * 16) & 3), x, y - h * 6, 0, 1 + 0.5 * h, 1, cam);
 }
-/** An explosion u s after it went off: flash, a shockwave ring reaching exactly `radius` (the splash), fireball,
- *  debris, smoke; the scorch decal fades over 3 s. Kinds: grenade (64 px splash), missile, mine (larger). */
+/** An explosion u s after it went off: flash, fireball, smoke, debris; the scorch decal fades over 3 s. With `reach`
+ *  (grenade, rule 14) shrapnel streaks radiate and stop where walls stop them: reach[i] = free distance along
+ *  direction i of SHRAPNEL_DIRS (shrapnelReach() fills it) and no full ring is drawn; without it (missile) a
+ *  shockwave ring marks the splash radius. */
 export const BLAST_TIME = 0.9;
-export function drawExplosion(g: CanvasRenderingContext2D, fx: Atlas, x: number, y: number, radius: number, u: number, seed: number, cam: Cam) {
+export const SHRAPNEL_DIRS = 24;
+export function drawExplosion(g: CanvasRenderingContext2D, fx: Atlas, x: number, y: number, radius: number, u: number, seed: number, cam: Cam, reach?: Float32Array) {
   if (u < 0) return;
   if (u < 3) drawFrame(g, fx, "scorch", x, y, seed, radius / 48, 0.85 * (1 - u / 3), cam);
   if (u >= BLAST_TIME) return;
   const q = u / BLAST_TIME;
   const rq = Math.min(1, u / 0.3);
-  drawFrame(g, fx, "ring", x, y, 0, radius * (1 - (1 - rq) * (1 - rq)) / RING_R, 0.95 * (1 - rq), cam);
+  if (!reach) drawFrame(g, fx, "ring", x, y, 0, radius * (1 - (1 - rq) * (1 - rq)) / RING_R, 0.95 * (1 - rq), cam);
+  else if (u < 0.35) for (let i = 0; i < SHRAPNEL_DIRS; i++) { // streaks fly out fast and stop dead at walls
+    const a = (i + hash(i, seed, 41) * 0.6 - 0.3) / SHRAPNEL_DIRS * TAU, max = Math.min(radius, reach[i]);
+    const d = Math.min(max, radius * 1.4 * Math.sqrt(u / 0.3)), stopped = d >= max;
+    drawFrame(g, fx, "streak", x + Math.cos(a) * d, y + Math.sin(a) * d, a, 0.55 + 0.45 * hash(i, seed, 42), stopped ? 1 - (u - 0.2) / 0.15 : 1, cam);
+    if (stopped && max < radius) drawFrame(g, fx, "spark.fire", x + Math.cos(a) * max, y + Math.sin(a) * max, a + Math.PI, 0.8, 1 - u / 0.35, cam);
+  }
   for (let i = 0; i < 5; i++) { // smoke billows
     const a = hash(i, seed, 21) * TAU, d = radius * 0.35 * Math.sqrt(q) * (0.5 + hash(i, seed, 22));
     drawFrame(g, fx, "smoke" + (i % 3), x + Math.cos(a) * d, y + Math.sin(a) * d, a + q, (radius / 40) * (0.4 + q * 0.8), 0.6 * (1 - q), cam);
   }
   const fk = Math.min(3, Math.floor(q * 5));
   drawFrame(g, fx, "fire" + fk, x, y, seed, radius / 40 * (0.6 + 0.5 * q), q < 0.6 ? 1 : 1 - (q - 0.6) / 0.4, cam);
-  for (let i = 0; i < 7; i++) { // tumbling debris
+  if (!reach) for (let i = 0; i < 7; i++) { // tumbling debris
     const a = hash(i, seed, 31) * TAU, d = radius * 0.9 * Math.min(1, q * 2) * (0.4 + 0.6 * hash(i, seed, 32));
     drawFrame(g, fx, "shard" + (i % 3), x + Math.cos(a) * d, y + Math.sin(a) * d, a + u * 12, 0.8, 1 - q, cam);
   }
-  drawSparks(g, fx, "spark.fire", x, y, 0, Math.PI, u, 0.5, 10, radius * 2.4, seed, cam);
 }
-/** A mine: the 4-plate disc and its team light, blinking fast while arming, slowly when armed; `vis` fades it in. */
-export function drawMine(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, age: number, vis: number, cam: Cam) {
-  const K = KEYS[TEAMS[team] ? team : 0];
-  drawFrame(g, fx, "mine", x, y, 0, 1, vis, cam);
-  const arming = age < 0.5, on = arming ? (Math.floor(age * 12) & 1) === 0 : frac(age / 1.2) < 0.2;
-  drawFrame(g, fx, K.light, x, y, 0, 0.7, (on ? 1 : 0.18) * vis, cam);
+/** Free distance from (x, y) along each shrapnel direction up to `radius`, stepping 2 px against `solid(x, y)` (the
+ *  game's wall test). Pure: once per grenade, not per frame. */
+export function shrapnelReach(x: number, y: number, radius: number, solid: (x: number, y: number) => boolean, out = new Float32Array(SHRAPNEL_DIRS)) {
+  for (let i = 0; i < SHRAPNEL_DIRS; i++) {
+    const a = (i + 0.5 - 0.5) / SHRAPNEL_DIRS * TAU, co = Math.cos(a), si = Math.sin(a);
+    let d = 0;
+    while (d < radius && !solid(x + co * (d + 2), y + si * (d + 2))) d += 2;
+    out[i] = d;
+  }
+  return out;
+}
+/** The ricochet (bouncy laser, rule 16: "it looks like the laser - it just bounces"): the same laser bolt, its 40 px
+ *  streak folded round the bounce points. path = x0,y0, x1,y1, ... (n points: muzzle, bounces, end), flown = world px
+ *  the head has travelled along it. */
+export function drawBounceBolt(g: CanvasRenderingContext2D, fx: Atlas, team: number, path: ArrayLike<number>, n: number, flown: number, cam: Cam) {
+  let s0 = 0;
+  for (let i = 0; i + 1 < n; i++) {
+    const x0 = path[i * 2], y0 = path[i * 2 + 1], x1 = path[i * 2 + 2], y1 = path[i * 2 + 3], L = Math.hypot(x1 - x0, y1 - y0), s1 = s0 + L;
+    const head = Math.min(flown, s1), tail = Math.max(s0, flown - LASER_LEN);
+    if (head > tail && L > 0) {
+      const ux = (x1 - x0) / L, uy = (y1 - y0) / L, hx = x0 + ux * (head - s0), hy = y0 + uy * (head - s0);
+      // this piece of the streak: the head piece shows the bright head, earlier pieces the faded tail
+      drawLaser(g, fx, team, hx, hy, Math.atan2(uy, ux), head - tail, cam, flown - head);
+    }
+    s0 = s1;
+  }
 }
 /** A short burst (teleport implode/out, flag pickup, capture) in a colour key (`spark.<team>` / `spark.neutral`). */
 export function drawBurst(g: CanvasRenderingContext2D, fx: Atlas, key: string, x: number, y: number, u: number, implode: boolean, cam: Cam) {
@@ -314,30 +380,31 @@ export function drawBurst(g: CanvasRenderingContext2D, fx: Atlas, key: string, x
 // ------------------------------------------------------------------------------------------------ the platform
 /** The platform's sprites as canvases (built once at load; rails and lips per mask on first use). */
 export interface PlatformArt {
-  grain: HTMLCanvasElement; grime: HTMLCanvasElement; details: Record<string, HTMLCanvasElement>; detailSprites: Record<string, Sprite>;
+  grain: HTMLCanvasElement; grime: HTMLCanvasElement; details: Record<string, HTMLCanvasElement>; detailSprites: Record<string, { ox: number; oy: number }>;
   belt: HTMLCanvasElement; vortex: HTMLCanvasElement[]; pads: HTMLCanvasElement[]; pedestal: HTMLCanvasElement;
   standRing: HTMLCanvasElement[]; tokenGlow: HTMLCanvasElement[]; token: HTMLCanvasElement[][]; switchBase: HTMLCanvasElement;
   switchGlow: HTMLCanvasElement[]; cache: Map<string, { cv: HTMLCanvasElement; ox: number; oy: number }>; ms: number;
 }
-export const TOKEN_FRAMES = 12;
-/** Colour index: 0..3 teams, 4 = neutral. */
-const COLS = [...TEAMS.map((t) => t.body), NEUTRAL.body];
+export { TOKEN_FRAMES };
 const colIdx = (team: number) => (team === NEUTRAL_FLAG || team < 0 || team >= TEAMS.length ? 4 : team);
 
-export function buildPlatformArt(): PlatformArt {
-  const t0 = performance.now();
-  const ds = deckDetails(), details: Record<string, HTMLCanvasElement> = {};
-  for (const k in ds) details[k] = toCanvas(ds[k].im);
+export function platformFromPics(pics: Pics, ms = 0): PlatformArt {
+  const t0 = performance.now(), C = (k: string) => picCanvas(pics[k]);
+  const details: Record<string, HTMLCanvasElement> = {}, detailSprites: Record<string, { ox: number; oy: number }> = {};
+  for (const k in pics) if (k.startsWith("detail.")) { const n = k.slice(7); details[n] = C(k); detailSprites[n] = { ox: pics[k].ax, oy: pics[k].ay }; }
+  const P = PORTAL_HUES.map((_, i) => i), Q = COLS.map((_, i) => i);
   return {
-    grain: toCanvas(grainTexture()), grime: toCanvas(grimeTexture()), details, detailSprites: ds,
-    belt: toCanvas(conveyorBelt()), vortex: PORTAL_HUES.map((h) => toCanvas(vortex(h))), pads: PORTAL_HUES.map((h) => toCanvas(teleporterPad(h).im)),
-    pedestal: toCanvas(standPedestal()), standRing: COLS.map((c) => toCanvas(standRing(c))),
-    tokenGlow: COLS.map((c) => toCanvas(softGlow(c, 11))),
-    token: COLS.map((c) => Array.from({ length: TOKEN_FRAMES }, (_, f) => toCanvas(flagToken(c, f, TOKEN_FRAMES)))),
-    switchBase: toCanvas(switchBase()), switchGlow: [...COLS, "#bff3ff"].map((c) => toCanvas(softGlow(c, 7, 0.9))),
-    cache: new Map(), ms: performance.now() - t0,
+    grain: C("grain"), grime: C("grime"), details, detailSprites,
+    belt: C("belt"), vortex: P.map((i) => C("vortex" + i)), pads: P.map((i) => C("pad" + i)),
+    pedestal: C("pedestal"), standRing: Q.map((i) => C("standRing" + i)), tokenGlow: Q.map((i) => C("tokenGlow" + i)),
+    token: Q.map((i) => Array.from({ length: TOKEN_FRAMES }, (_, f) => C(`token${i}.${f}`))),
+    switchBase: C("switchBase"), switchGlow: [...Q, 5].map((i) => C("switchGlow" + i)),
+    cache: new Map(), ms: ms + performance.now() - t0,
   };
 }
+/** The platform's sprites (sync; buildPlatformArtAsync generates them in the worker). */
+export function buildPlatformArt(): PlatformArt { const r = inPlace({ kind: "platform" }); return platformFromPics(r.pics, r.ms); }
+export async function buildPlatformArtAsync(): Promise<PlatformArt> { const r = await runJobAsync({ kind: "platform" }); return platformFromPics(r.pics, r.ms); }
 function cached(pa: PlatformArt, key: string, make: () => Sprite) {
   let c = pa.cache.get(key);
   if (!c) { const s = make(); c = { cv: toCanvas(s.im), ox: s.ox, oy: s.oy }; pa.cache.set(key, c); }
@@ -370,6 +437,14 @@ export function indexArena(m: ArenaMap): ArenaIndex {
   return { conv: Int32Array.from(conv), portals: Int32Array.from(portals), switches: Int32Array.from(sw) };
 }
 
+/** The arena chunk bake scale (chunk px per world px) for a view zoom of ~2.7: 3 when the baked arena plus the other
+ *  offscreen canvases (`otherBytes`: atlases, galaxy) fit the 64 MB budget (V6), else the largest of 2.5 / 2 / 1.5
+ *  that does. Pure: tested. */
+export const OFFSCREEN_BUDGET = 64 * 1024 * 1024;
+export function chunkScaleFor(arenaW: number, arenaH: number, otherBytes: number, budget = OFFSCREEN_BUDGET): number {
+  for (const s of [3, 2.5, 2, 1.5]) if (arenaW * arenaH * s * s * 4 + otherBytes <= budget) return s;
+  return 1;
+}
 /** Bakes world rect r of the arena into a chunk context whose transform is already world -> chunk px (load time
  *  only: patterns, gradients and clips are fine here; nothing of this runs per frame). */
 export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number; w: number; h: number }, m: ArenaMap, pa: PlatformArt) {
@@ -445,21 +520,6 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
       if (hash(cx, cy, 700 + d) < 0.5) st("scuff", X(cx) + TILE / 2 - dx * 10, Y(cy) + TILE / 2 - dy * 10, dx ? Math.PI / 2 : 0);
     }
   }
-  // pens, conveyor channels, teleporter pads, wall footings, then rail shadows (all on deck: no shadow on space)
-  const wallMask = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
-  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
-    const ch = at(cx, cy);
-    if (ch === "[" || ch === "]") { const tm = ch === "[" ? 0 : 1, v = (cx + cy) & 1; stamp(g, cached(pa, `pen${tm}.${v}`, () => penGrating(tm, v)), X(cx), Y(cy)); }
-    const d = CONV.indexOf(ch);
-    if (d >= 0) {
-      const dx = [1, 0, -1, 0][d], dy = [0, 1, 0, -1][d];
-      const prev = at(cx - dx, cy - dy) === ch, next = at(cx + dx, cy + dy) === ch;
-      stamp(g, cached(pa, `conv${+prev}${+next}`, () => conveyorChannel(prev, next)), X(cx), Y(cy), d);
-    }
-    const p = "pqrw".indexOf(ch);
-    if (p >= 0) g.drawImage(pa.pads[p], X(cx), Y(cy), TILE, TILE);
-    if (isWall(ch)) { const mk = wallMask(cx, cy), v = hash(cx, cy, 9) > 0.5 ? 1 : 0; stamp(g, cached(pa, `foot${mk}.${v}`, () => railFooting(mk, v)), X(cx), Y(cy)); }
-  }
   // the dashed capture rings of the flag stands, on the deck (walls cover them)
   const ring = (sx: number, sy: number, col: string) => {
     g.save();
@@ -471,6 +531,26 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   };
   m.stands.forEach(([sx, sy], t) => ring(sx, sy, COLS[t] ?? COLS[0]));
   if (m.neutral) ring(m.neutral[0], m.neutral[1], NEUTRAL.body);
+  // pens, conveyor channels, teleporter pads, wall footings, then rail shadows (all on deck: no shadow on space)
+  const wallMask = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
+  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+    const ch = at(cx, cy);
+    if (ch === "[" || ch === "]") {
+      const tm = ch === "[" ? 0 : 1, v = (cx + cy) & 1;
+      const e = (at(cx, cy - 1) !== ch ? 1 : 0) | (at(cx + 1, cy) !== ch ? 2 : 0) | (at(cx, cy + 1) !== ch ? 4 : 0) | (at(cx - 1, cy) !== ch ? 8 : 0);
+      const e2 = e & ~(isWall(at(cx, cy - 1)) ? 1 : 0) & ~(isWall(at(cx + 1, cy)) ? 2 : 0) & ~(isWall(at(cx, cy + 1)) ? 4 : 0) & ~(isWall(at(cx - 1, cy)) ? 8 : 0);
+      stamp(g, cached(pa, `pen${tm}.${v}.${e2}`, () => penGrating(tm, v, e2)), X(cx), Y(cy));
+    }
+    const d = CONV.indexOf(ch);
+    if (d >= 0) {
+      const dx = [1, 0, -1, 0][d], dy = [0, 1, 0, -1][d];
+      const prev = at(cx - dx, cy - dy) === ch, next = at(cx + dx, cy + dy) === ch;
+      stamp(g, cached(pa, `conv${+prev}${+next}`, () => conveyorChannel(prev, next)), X(cx), Y(cy), d);
+    }
+    const p = "pqrw".indexOf(ch);
+    if (p >= 0) g.drawImage(pa.pads[p], X(cx), Y(cy), TILE, TILE);
+    if (isWall(ch)) { const mk = wallMask(cx, cy), v = hash(cx, cy, 9) > 0.5 ? 1 : 0; stamp(g, cached(pa, `foot${mk}.${v}`, () => railFooting(mk, v)), X(cx), Y(cy)); }
+  }
   for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (isWall(at(cx, cy))) { const mk = wallMask(cx, cy); stamp(g, cached(pa, `shadow${mk}`, () => railShadow(mk)), X(cx), Y(cy)); }
   g.restore();
   // ---- the window lips (low walls and the platform edge)
@@ -572,10 +652,9 @@ export function drawBounceFlash(g: CanvasRenderingContext2D, fx: Atlas, x: numbe
 export interface GalaxyLayer { cv: HTMLCanvasElement; pat: CanvasPattern | null; f: number; size: number }
 /** The 3 galaxy layers as canvases + repeating patterns on the game's context (same shape as skimmerSpace's). Each
  *  layer canvas is drawn at its `size` (the nebula, painted at 256, is scaled up once here, not per frame). */
-export function buildGalaxyLayers(g2: CanvasRenderingContext2D): GalaxyLayer[] {
-  return GALAXY.map((l) => {
-    const im = paintGalaxyLayer(l.kind, l.px, l.seed);
-    let cv = toCanvas(im);
+export function galaxyFromPics(pics: Pics, g2: CanvasRenderingContext2D): GalaxyLayer[] {
+  return GALAXY.map((l, i) => {
+    let cv = picCanvas(pics["layer" + i]);
     if (l.px !== l.size) {
       const big = makeCanvas(); big.width = l.size; big.height = l.size;
       const bg = big.getContext("2d")!;
@@ -588,6 +667,8 @@ export function buildGalaxyLayers(g2: CanvasRenderingContext2D): GalaxyLayer[] {
     return { cv, pat: g2.createPattern(cv, "repeat"), f: l.f, size: l.size };
   });
 }
+export function buildGalaxyLayers(g2: CanvasRenderingContext2D): GalaxyLayer[] { return galaxyFromPics(inPlace({ kind: "galaxy" }).pics, g2); }
+export async function buildGalaxyLayersAsync(g2: CanvasRenderingContext2D): Promise<GalaxyLayer[]> { return galaxyFromPics((await runJobAsync({ kind: "galaxy" })).pics, g2); }
 /** CSS cursor values for the crosshair: `neutral` normally, `enemy` while hovering an enemy ship (own screen only). */
 export function crosshairCursors(fx: Atlas): { neutral: string; enemy: string } {
   const one = (key: string) => {

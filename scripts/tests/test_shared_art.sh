@@ -29,7 +29,7 @@ check "matchmaker-frontend models (Kenney castle, trees) include Tower Defense's
 # the Catapult Wagon in the Menagerie (owner 2026-12-10): Castle Squabble's code-animated wagon, copied from arcade-frontend
 # and the shared shop building (merchant bazaar stall, docs/art/shop-stall.md), and the units' level looks (castleUnitTier.ts) and the march clips (marchClips.ts)
 # Skimmer Skirmish's generated art (docs/art/skimmer-skirmish.md step 9): the Menagerie draws it with the game's own code
-for f in px.ts ships.ts fx.ts platform.ts galaxy.ts atlas.ts; do
+for f in px.ts ships.ts fx.ts platform.ts galaxy.ts atlas.ts jobs.ts worker.ts; do
   cmp -s "$ROOT/arcade-frontend/src/games/skimmerArt/$f" "$ROOT/matchmaker-frontend/src/skimmer/art/$f"; check "matchmaker-frontend/src/skimmer/art/$f is the shared copy" 0 $?
 done
 for f in catapultWagon.ts catapultWagonLogic.ts stoneShader.ts castleBuildingsLogic.ts castleKitGeometry.ts merchantStall.ts castleUnitTier.ts marchClips.ts; do

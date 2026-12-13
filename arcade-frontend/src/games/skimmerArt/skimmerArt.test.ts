@@ -6,7 +6,8 @@ import { HULL_PX, TEAMS, eyeGeometry, geoGeometry, shadeGeometry, shipLayers } f
 import { fxLayers, CURSOR_COLORS, LASER_LEN } from "./fx";
 import { BELT_PERIOD, CARRY, beltOffset, grainTexture, platesIn, railBody, TILE } from "./platform";
 import { GALAXY, maxLuminance, paintGalaxyLayer } from "./galaxy";
-import { pack } from "./atlas";
+import { chunkScaleFor, pack, shrapnelReach, SHRAPNEL_DIRS } from "./atlas";
+import { runJob } from "./jobs";
 import { PHYS } from "../skimmerLogic";
 
 const px = (o: Img, x: number, y: number, c: number) => o.d[(y * o.w + x) * 4 + c];
@@ -99,6 +100,30 @@ describe("platform", () => {
     let edge = 0, inner = 0;
     for (let y = 0; y < o.h; y++) { edge += Math.abs(px(o, 0, y, 0) - px(o, o.w - 1, y, 0)); inner += Math.abs(px(o, 10, y, 0) - px(o, 11, y, 0)); }
     expect(edge).toBeLessThan(inner * 2.5 + 1);
+  });
+});
+
+describe("weapons and budgets (fix round 1)", () => {
+  it("no mine art anywhere (owner rule 21)", () => {
+    expect([...fxLayers([0, 1]).keys()].filter((k) => /mine/.test(k))).toEqual([]);
+  });
+  it("grenade shrapnel stops at walls (rule 14): reach is cut on the walled side only", () => {
+    const wallRight = (x: number) => x >= 20; // a wall 20 px to the right of the blast
+    const r = shrapnelReach(0, 0, 64, wallRight);
+    expect(r.length).toBe(SHRAPNEL_DIRS);
+    expect(r[0]).toBeLessThanOrEqual(20); // straight right: stopped by the wall
+    expect(r[SHRAPNEL_DIRS / 2]).toBe(64); // straight left: the full splash
+  });
+  it("chunks bake at 3x when they fit the 64 MB budget, less when not", () => {
+    expect(chunkScaleFor(1536, 960, 8 << 20)).toBe(3); // the v2 arena: 53 MB baked + atlases
+    expect(chunkScaleFor(1536, 960, 16 << 20)).toBe(2.5);
+    expect(chunkScaleFor(1024, 768, 8 << 20)).toBe(3);
+    expect(chunkScaleFor(4000, 4000, 8 << 20)).toBeLessThan(2);
+  });
+  it("the worker's jobs return ready RGBA pixels with anchors", () => {
+    const p = runJob({ kind: "fx", teams: [0] });
+    expect(p["laser.red"].px.length).toBe(p["laser.red"].w * p["laser.red"].h * 4);
+    expect(p.streak.ax).toBeGreaterThan(0);
   });
 });
 

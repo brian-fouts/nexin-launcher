@@ -4,21 +4,23 @@
 // windows, all four teams at game zoom along the bottom; or the whole showcase deck at game zoom with ships idling.
 // Time comes from requestAnimationFrame / performance.now (art-motion.py fakes both).
 import {
-  buildFxAtlas, buildGalaxyLayers, buildPlatformArt, buildShipAtlas, bakeArena, drawArenaLive, drawBeam, drawBounceFlash,
-  drawExplosion, drawGrenade, drawLaser, drawMissile, drawPuff, drawShip, drawShipDeath, drawStand, indexArena, newPose,
-  BLAST_TIME, NEUTRAL_FLAG, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
+  buildFxAtlasAsync, buildGalaxyLayersAsync, buildPlatformArtAsync, buildShipAtlasAsync, bakeArena, drawArenaLive,
+  drawBounceBolt, drawBounceFlash, drawExplosion, drawGrenade, drawLaser, drawMissile, drawPuff, drawShip, drawShipDeath,
+  drawStand, indexArena, newPose, shrapnelReach, NEUTRAL_FLAG, PUFF, type ArenaIndex, type ArenaMap, type Atlas, type Cam, type GalaxyLayer, type PlatformArt,
 } from '../skimmer/art/atlas'
 import { TEAMS } from '../skimmer/art/ships'
 import {
-  ACTION_TIME, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GAME_ZOOM, HOME, SKIMMER_ACTIONS, SKIMMER_GAITS,
-  SKIMMER_LABELS, TILE, movePath, nextDamage, type SkimmerAction, type SkimmerGait, type SkimmerView,
+  ACTION_TIME, CAPTURE_R, CLOSE_ZOOM, DECK_MAP, DECK_NEUTRAL, DECK_STANDS, GAME_ZOOM, HOME, MOVING_ACTIONS, SKIMMER_ACTIONS,
+  SKIMMER_GAITS, SKIMMER_LABELS, TILE, WEAPONS, damageHp, movePath, panPath, solidAt, teamFromAddress,
+  type SkimmerAction, type SkimmerGait, type SkimmerView,
 } from './menagerieSkimmerLogic'
 
 const MAP: ArenaMap = { grid: DECK_MAP, tile: TILE, stands: DECK_STANDS, neutral: DECK_NEUTRAL, capture_r: CAPTURE_R }
 const BAKE = 4 // deck canvas px per world px (drawn up to 8.1 in the close-up)
 const LASER_SPEED = 700
-const TARGET = { x: HOME.x + 95, y: HOME.y - 40 } // where the ship fires (upper right, in view at game zoom)
-const WEAPONS = new Set(['attack', 'ricochet', 'seeker', 'grenade']) // shown at game zoom: how players see them
+const TARGET = { x: HOME.x + 60, y: HOME.y - 90 } // where the ship fires (upper right, open deck)
+const GRENADE_AT = { x: 330, y: 175 } // beside the bounce block: its shrapnel stops at the block
+const SEEK_TIME = 1.1
 
 export class SkimmerStage {
   readonly canvas = document.createElement('canvas')
@@ -35,8 +37,6 @@ export class SkimmerStage {
   gait: SkimmerGait = 'move'
   acting: SkimmerAction | null = null
   dead = false
-  private hp = 100
-  private carrying = false
   private gaitT0 = performance.now()
   private actT0 = 0
   private actDone: ((r: string) => void) | null = null
@@ -46,19 +46,23 @@ export class SkimmerStage {
   private deadAt = { x: 0, y: 0 }
   onState: () => void = () => {}
   buildMs = 0
+  mainMs = 0
+  private weaponZoom = false // after a weapon button the view stays at game zoom
+  private reach = shrapnelReach(GRENADE_AT.x, GRENADE_AT.y, 64, solidAt)
+  private bounce = new Float32Array(8)
 
   constructor(private host: HTMLElement, readonly view: SkimmerView, team = 0) {
-    this.team = view === 'eye' ? 1 : team
+    this.team = view === 'eye' ? 1 : teamFromAddress(window.location.search, team)
     host.prepend(this.canvas)
   }
 
   async load(): Promise<void> {
     await new Promise((ok) => setTimeout(ok, 0)) // let the page paint "loading" first
     const t0 = performance.now()
-    this.ships = buildShipAtlas([0, 1, 2, 3])
-    this.fx = buildFxAtlas([0, 1, 2, 3])
-    this.plat = buildPlatformArt()
-    this.galaxy = buildGalaxyLayers(this.g)
+    // generated in the art worker (src/skimmer/art/worker.ts), all four sets at once: the page never stalls
+    const [ships, fx, plat, galaxy] = await Promise.all([buildShipAtlasAsync([0, 1, 2, 3]), buildFxAtlasAsync([0, 1, 2, 3]), buildPlatformArtAsync(), buildGalaxyLayersAsync(this.g)])
+    this.ships = ships; this.fx = fx; this.plat = plat; this.galaxy = galaxy
+    const tb = performance.now()
     const cols = DECK_MAP[0].length, rows = DECK_MAP.length
     const d = document.createElement('canvas')
     d.width = cols * TILE * BAKE; d.height = rows * TILE * BAKE
@@ -74,9 +78,11 @@ export class SkimmerStage {
     bakeArena(sg, { x: 0, y: TILE, w: SW, h: 3 * TILE }, { grid: rows2, tile: TILE, stands: [], neutral: null, capture_r: CAPTURE_R }, this.plat)
     this.strip = sp
     this.buildMs = performance.now() - t0
+    this.mainMs = Math.max(ships.mainMs, fx.mainMs)
     ;(window as unknown as { __skimmerArt?: object }).__skimmerArt = {
-      ms: Math.round(this.buildMs), ships: [this.ships.canvas.width, this.ships.canvas.height], fx: [this.fx.canvas.width, this.fx.canvas.height],
-      shipMs: Math.round(this.ships.ms), fxMs: Math.round(this.fx.ms), platMs: Math.round(this.plat.ms),
+      ms: Math.round(this.buildMs), ships: [ships.canvas.width, ships.canvas.height], fx: [fx.canvas.width, fx.canvas.height],
+      shipMs: Math.round(ships.ms), fxMs: Math.round(fx.ms), platMs: Math.round(plat.ms), shipMainMs: Math.round(ships.mainMs),
+      fxMainMs: Math.round(fx.mainMs), bakeMs: Math.round(performance.now() - tb),
     }
     this.loop()
   }
@@ -85,11 +91,11 @@ export class SkimmerStage {
   actor() {
     const s = this.ships!
     return {
-      gaits: this.view === 'platform' ? [] : SKIMMER_GAITS.filter((g) => g !== 'idle') as string[],
+      gaits: [...SKIMMER_GAITS] as string[],
       actions: this.view === 'platform' ? [] : [...SKIMMER_ACTIONS] as string[],
       labels: SKIMMER_LABELS, gears: {} as Record<string, number>, stats: { vertices: 0, bones: 0 },
-      note: `generated in ${Math.round(this.buildMs)} ms · ship atlas ${s.canvas.width}x${s.canvas.height} · ` +
-        (this.view === 'platform' ? 'game zoom' : '3x game zoom, game zoom along the bottom'),
+      note: `generated in ${Math.round(this.buildMs)} ms in a worker (main thread ${Math.round(this.mainMs)} ms) · ship atlas ${s.canvas.width}x${s.canvas.height} · ` +
+        (this.view === 'platform' ? 'game zoom (Move pans the camera)' : '3x game zoom (weapons at game zoom), game zoom along the bottom'),
     }
   }
 
@@ -100,6 +106,7 @@ export class SkimmerStage {
     this.gait = g as SkimmerGait
     this.gaitT0 = performance.now()
     this.dead = false
+    this.weaponZoom = false
     this.onState()
   }
 
@@ -109,8 +116,8 @@ export class SkimmerStage {
     this.actDone?.('interrupted')
     this.acting = verb as SkimmerAction
     this.actT0 = performance.now()
-    if (verb === 'damaged') this.hp = nextDamage(this.hp)
-    if (verb === 'carry') this.carrying = !this.carrying
+    this.weaponZoom = (WEAPONS as readonly string[]).includes(verb)
+    if (this.weaponZoom) { this.pos.x = HOME.x; this.pos.y = HOME.y } // weapons fire from home: the same shot every time
     if (verb === 'die') { this.deadAt.x = this.pos.x; this.deadAt.y = this.pos.y }
     this.onState()
     return new Promise((ok) => { this.actDone = ok })
@@ -143,17 +150,20 @@ export class SkimmerStage {
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = '#05040d'; g.fillRect(0, 0, cv.width, cv.height)
     if (this.view === 'platform') {
-      const k = Math.min((w - 20) / (DECK_MAP[0].length * TILE), (h - 20) / (DECK_MAP.length * TILE), GAME_ZOOM) * dpr
-      const ox = (cv.width - DECK_MAP[0].length * TILE * k) / 2, oy = (cv.height - DECK_MAP.length * TILE * k) / 2
+      let k = Math.min((w - 20) / (DECK_MAP[0].length * TILE), (h - 20) / (DECK_MAP.length * TILE), GAME_ZOOM) * dpr
+      let ox = (cv.width - DECK_MAP[0].length * TILE * k) / 2, oy = (cv.height - DECK_MAP.length * TILE * k) / 2
+      if (this.gait === 'move') { // pan at game zoom: deck and belts slide by, the galaxy moves slower behind the windows
+        const c = panPath(t); k = GAME_ZOOM * dpr; ox = cv.width / 2 - c.x * k; oy = cv.height / 2 - c.y * k
+      }
       this.drawWorld(g, k, ox, oy, T, cv.width, cv.height)
       const sh = [[HOME.x, HOME.y, 1], [5 * TILE, 5 * TILE, 0], [12.5 * TILE, 7 * TILE, 2], [14.5 * TILE, 4 * TILE, 3]]
       sh.forEach(([x, y, tm], i) => this.drawOne(g, tm, x, y, NaN, T, i * 0.31, 100, false, -1, k, ox, oy))
       return
     }
     // close-up: the ship by the window at 3x game zoom, the deck and galaxy behind
-    const rowH = Math.min(150, h * 0.28)
-    const k = (this.acting && WEAPONS.has(this.acting) ? GAME_ZOOM : CLOSE_ZOOM) * dpr
-    const p = this.gait === 'move' && !this.acting ? movePath(t, this.pos) : this.pos
+    const rowH = this.weaponZoom ? 0 : Math.min(150, h * 0.28) // weapons get the whole view
+    const k = (this.weaponZoom ? GAME_ZOOM : CLOSE_ZOOM) * dpr
+    const p = this.moving() ? movePath(t, this.pos) : this.pos
     if (this.gait !== 'move') { p.x = HOME.x; p.y = HOME.y }
     // the camera follows the ship, as in the game (owner rule 22); the dead ship's camera stays where it died
     const fx0 = this.acting === 'die' || this.dead ? this.deadAt : p
@@ -162,6 +172,7 @@ export class SkimmerStage {
     this.drawWorld(g, k, ox, oy, T, cv.width, (h - rowH) * dpr)
     this.drawActing(g, a, T, k, ox, oy)
     g.restore()
+    if (!rowH) return
     // the row: all four teams at game zoom on the deck
     g.setTransform(1, 0, 0, 1, 0, 0)
     const top = (h - rowH) * dpr, rk = GAME_ZOOM * dpr
@@ -218,11 +229,11 @@ export class SkimmerStage {
       if (act === 'die') drawShipDeath(g, this.ships!, fx, tm, this.deadAt.x, this.deadAt.y, a, cam)
       return
     }
-    const moving = this.gait === 'move' && !act
-    const aim = Math.atan2(TARGET.y - p.y, TARGET.x - p.x)
+    const moving = this.moving()
+    const aim = act === 'ricochet' ? Math.atan2(HOME.y - 32 - p.y, 11 * TILE - p.x) : Math.atan2(TARGET.y - p.y, TARGET.x - p.x)
     let fire = -1
     if (act === 'attack' || act === 'ricochet' || act === 'seeker') { const f = a % 0.3; if (f < 0.07 && a < (act === 'attack' ? 0.9 : 0.1)) fire = f < 0.035 ? 0 : 1 }
-    this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, this.hp, this.carrying, fire, k, ox, oy, aim,
+    this.drawOne(g, tm, p.x, p.y, moving ? p.dir : NaN, T, 0, act === 'damaged' ? damageHp(a) : 100, act === 'carry', fire, k, ox, oy, aim,
       act === 'shield' ? ACTION_TIME.shield - a : 0, act === 'hit' ? a : 99)
     const sx = p.x + Math.cos(aim) * 13, sy = p.y + Math.sin(aim) * 13
     if (act === 'attack') for (let i = 0; i < 3; i++) { // three shots, 0.3 s apart
@@ -231,24 +242,31 @@ export class SkimmerStage {
       const d = u * LASER_SPEED, L = Math.hypot(TARGET.x - sx, TARGET.y - sy)
       if (d < L + 200) drawLaser(g, fx, tm, sx + Math.cos(aim) * d, sy + Math.sin(aim) * d, aim, d, cam)
     }
-    if (act === 'ricochet') { // off the bounce block's left face and away
-      const bx = 11 * TILE, by = p.y - 18, q = Math.max(0, 1 - a / ACTION_TIME.ricochet)
-      drawBeam(g, fx, tm, sx, sy, bx, by, q, cam)
-      drawBeam(g, fx, tm, bx, by, bx - 90, by - 70, q, cam)
-      drawBounceFlash(g, fx, bx, by, Math.PI / 2, a, cam)
+    if (act === 'ricochet') { // the laser bolt itself, bouncing off the bounce block's face and away up the deck
+      const P = this.bounce, bx = 11 * TILE, by = HOME.y - 32, ux = bx - p.x, uy = by - p.y, ul = Math.hypot(ux, uy) || 1
+      P[0] = p.x + ux / ul * 13; P[1] = p.y + uy / ul * 13; P[2] = bx; P[3] = by; P[4] = bx - ux / ul * 240; P[5] = by + uy / ul * 240
+      const v = LASER_SPEED * 0.5, d = a * v
+      drawBounceBolt(g, fx, tm, P, 3, d, cam)
+      drawBounceFlash(g, fx, bx, by, Math.PI / 2, a - (ul - 13) / v, cam)
     }
-    if (act === 'seeker') { // a curving missile with a smoke trail, blowing up at the target
-      const fl = 1.0, u = Math.min(1, a / fl)
-      for (let i = 0; i < 14; i++) { const v = u - i * 0.035; if (v <= 0) break; const [x, y] = this.seekAt(sx, sy, v); drawPuff(g, fx, x, y, i * 0.035 * fl, 0.5, i, cam) }
+    if (act === 'seeker') { // a curving missile with a thick smoke trail, blowing up at the target
+      const fl = SEEK_TIME, u = Math.min(1, a / fl)
+      for (let i = 0; i * PUFF.every < Math.min(a, fl); i++) { // one puff every 25 ms along the path, each aging
+        const ti = i * PUFF.every, [x, y] = this.seekAt(sx, sy, ti / fl)
+        drawPuff(g, fx, x, y, a - ti, PUFF.life, i, cam)
+      }
       if (a < fl) { const [x, y, d] = this.seekAt(sx, sy, u); drawMissile(g, fx, tm, x, y, d, T, cam) }
       else drawExplosion(g, fx, TARGET.x, TARGET.y, 40, a - fl, 4, cam)
     }
     if (act === 'grenade') {
       const fl = 0.8
-      if (a < fl) drawGrenade(g, fx, sx, sy, TARGET.x - 40, TARGET.y + 20, a / fl, T, cam)
-      else drawExplosion(g, fx, TARGET.x - 40, TARGET.y + 20, 64, a - fl, 7, cam)
+      if (a < fl) drawGrenade(g, fx, sx, sy, GRENADE_AT.x, GRENADE_AT.y, a / fl, T, cam)
+      else drawExplosion(g, fx, GRENADE_AT.x, GRENADE_AT.y, 64, a - fl, 7, cam, this.reach)
     }
-    void BLAST_TIME
+  }
+  private moving() { // damaged and carry are shown on the move (as players see them); hit and shield move if Move is on
+    const act = this.acting
+    return act === 'damaged' || act === 'carry' || (this.gait === 'move' && (!act || (MOVING_ACTIONS as readonly string[]).includes(act)))
   }
   private seekAt(sx: number, sy: number, u: number): [number, number, number] {
     const cx = (sx + TARGET.x) / 2, cy = Math.min(sy, TARGET.y) - 30 // a quadratic curve up and over

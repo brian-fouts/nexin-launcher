@@ -110,8 +110,8 @@ function capsule(w: number, h: number, hl: number, rr: number, band: RGB | null,
     o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = a;
   });
 }
-/** Seeker missile body (9 x 3 world px) pointing +x with a team nose light, and its exhaust flicker (2 frames). */
-export const missile = (col: RGB) => capsule(44, 20, 13, 5.6, mixc(col, [0, 0, 0], 0.35), col);
+/** Seeker missile body (12 x 4 world px: "massive damage", rule 15) pointing +x with a team nose light, and its exhaust flicker (2 frames). */
+export const missile = (col: RGB) => capsule(58, 26, 17, 7.3, mixc(col, [0, 0, 0], 0.35), col);
 export function exhaust(f: number): Img {
   const o = img(30, 14), org = hex("#ff8a2a");
   for (let py = 0; py < o.h; py++) for (let px = 0; px < o.w; px++) {
@@ -133,28 +133,16 @@ export function dot(col: RGB): Img {
   const t = [0, 0, 0, 0];
   return paint(img(14, 14), (x, y, o) => { glow(Math.hypot(x, y), 1.3, 2.8, col, t, 1); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; o[3] = t[3]; });
 }
-/** Mine: a flat 10 px disc of 4 quadrant plates round a lens (the light is its own layer: it blinks). */
-export function mine(): Img {
-  const n = [0, 0, 1], c = [0, 0, 0], steel = hex("#4f565f"), dark = hex("#1a1d21"), R = 20;
-  return paint(img(48, 48), (x, y, o) => {
-    const r = Math.hypot(x, y), a = cover(r - R);
-    if (a <= 0) return;
-    const rr = r / R, bev = smooth(0.8, 1, rr);
-    n[0] = x / r * bev * 1.1 || 0; n[1] = y / r * bev * 1.1 || 0; n[2] = 1; norm(n);
-    let alb: RGB = steel, ao = 1;
-    const sd = Math.min(Math.abs(x), Math.abs(y));
-    if (sd < 1 && r > 7) { alb = dark; ao = 0.5; }
-    else if (sd < 2.2 && r > 7) ao = 0.75;
-    const lens = r < 6.5;
-    if (r > 6.5 && r < 8) { alb = dark; ao = 0.5; }
-    // a bolt in each plate
-    const bx = Math.abs(x) - 10.5, by = Math.abs(y) - 10.5, bd = Math.hypot(bx, by);
-    if (bd < 1.6) { n[0] = bx / 1.6; n[1] = by / 1.6; n[2] = 1; norm(n); alb = hex("#9aa1aa"); }
-    // hazard notches on the rim
-    if (rr > 0.84 && rr < 0.95 && Math.cos(Math.atan2(y, x) * 12) > 0.6) alb = mixc(alb, hex("#c89418"), 0.7);
-    if (lens) { alb = [0.06, 0.05, 0.05]; n[0] = -x / 14; n[1] = -y / 14; n[2] = 1; norm(n); }
-    shade(n, alb, ao, lens ? 0.9 : 0.5, lens ? 60 : 26, 0.4, c);
-    o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = a;
+/** A shrapnel streak (grenade, rule 14): a hot needle with a fading tail pointing +x; head at the right end. */
+export const STREAK = { len: 14 };
+export function streak(): Img {
+  const o = img(STREAK.len * 4 + 8, 12), col = hex("#ffb44a"), t = [0, 0, 0, 0];
+  return paint(o, (x, y, p) => {
+    const hx = o.w / 2 - 4, u = clamp((x - (hx - STREAK.len * 4)) / (STREAK.len * 4)); // 0 tail .. 1 head
+    const d = Math.hypot(Math.max(0, x - hx), y);
+    if (x < hx - STREAK.len * 4) return;
+    glow(d, 0.7 + 0.5 * u, 1.8 + 1.2 * u, col, t, u * u);
+    p[0] = t[0]; p[1] = t[1]; p[2] = t[2]; p[3] = t[3];
   });
 }
 export function lightGlow(col: RGB, core = 2.2, body = 5): Img {
@@ -177,7 +165,7 @@ export function shard(v: number): Img {
 
 // ------------------------------------------------------------------------------------------------ HUD icons
 /** The special's icon for the bottom HUD (64 px, rendered from the same parts as the in-game objects). */
-export function icon(kind: "ricochet" | "seeker" | "grenade" | "mine", col: RGB): Img {
+export function icon(kind: "ricochet" | "seeker" | "grenade", col: RGB): Img {
   const o = img(64, 64);
   const stamp = (src: Img, cx: number, cy: number, k = 1) => {
     for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) {
@@ -206,10 +194,6 @@ export function icon(kind: "ricochet" | "seeker" | "grenade" | "mine", col: RGB)
     for (let i = 0; i < 5; i++) { const u = i / 5; stamp(dt, 8 + u * 30, 50 - Math.sin(u * Math.PI) * 26 - u * 8, 0.7); }
     stamp(blob(9, 0.5), 46, 52);
     stamp(capsule(40, 40, 7.5, 8.6, hex("#e0a020"), null, -0.7), 44, 30);
-  } else {
-    const mm = mine();
-    stamp(mm, 32, 32);
-    stamp(lightGlow(col, 2.6, 5.5), 32, 32);
   }
   return o;
 }
@@ -259,8 +243,8 @@ export function fxLayers(teamIdx: number[]): Map<string, FxLayer> {
   m.set("exhaust0", L(exhaust(0), 28, 7)); m.set("exhaust1", L(exhaust(1), 28, 7));
   m.set("gshadow", L(blob(10, 0.55)));
   m.set("trail", L(dot(hex("#ffb43a"))));
-  m.set("mine", L(mine()));
-  for (const k of ["ricochet", "seeker", "grenade", "mine"] as const) m.set("icon." + k, L(icon(k, hex("#bff3ff")), 32, 32, 2));
+  { const st = streak(); m.set("streak", L(st, st.w - 4, st.h / 2)); }
+  for (const k of ["ricochet", "seeker", "grenade"] as const) m.set("icon." + k, L(icon(k, hex("#bff3ff")), 32, 32, 2));
   m.set("cursor", L(crosshair(hex(CURSOR_COLORS.neutral)), CURSOR_PX / 2, CURSOR_PX / 2, 2));
   m.set("cursor.enemy", L(crosshair(hex(CURSOR_COLORS.enemy)), CURSOR_PX / 2, CURSOR_PX / 2, 2));
   return m;
