@@ -105,6 +105,60 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
 5. **Ship** (game-dev; arcade-backend arcade-frontend). One batched `scripts/deploy.sh arcade-backend arcade-frontend`
    after steps 1-4, then `scripts/feedback.sh ship 30c1ef55`. Update docs/status.md.
 
+### Step 1 brief: hunter speed (game-designer, 2026-12-13)
+
+Math only, from bounty.py on origin/main (R 16, STAB_REACH 58, STAB_ROOT 0.4, FLEE_TIME 0.9, bots close to
+0.8 x 58 = 46 u before they stab, reaction time 0.25 s, mean distance between two points on the 1600x1000 map 688 u).
+
+**Numbers to set (level-designer).**
+
+| Constant | Now | New | Why |
+|---|---|---|---|
+| SPEED | 240 | **130** | Owner: about half. Crossing 1600 u takes 12.3 s (now 6.7 s). |
+| DASH_DIST | 170 | **120** | 92 keeps today's ratio (0.71 s of walking) but is under 3 body widths and hardly reads as a dash. 120 is 0.92 s of walking: still a visible burst. Dash + reach threat is 178 u (228 if left at 170). |
+| Decoy speed | SPEED | SPEED (derived) | A decoy faster or slower than a hunter is a tell. |
+| Cloak speed | x1.15 | x1.15 | 150 u/s. A cloak-chase gains 19.5 u/s. |
+| Bot `mem.saw` | SPEED | SPEED (derived) | Extrapolation uses walk speed. |
+| Kept | | | STAB_REACH 58, STAB_ROOT 0.4, FLEE_TIME 0.9, FIRE/DASH/CLOAK/DECOY cooldowns, CLOAK_TIME 3, DECOY_TIME 3.5, SIGHT 520, REVEAL 120, RESPAWN 3, SHIELD 1.5, point limit 15, TIME_LIMIT 600. These are time and space rules: stand still 0.4 s, then run. Scaling them with speed would change the feel the owner set. |
+
+**Stab and flee (GD1).** The victim stands 46 u away when the bot stabs. To get out of the 58 u reach it needs
+12 u: 0.09 s at 130. A victim who reacts (0.25 s) escapes the rooted bot at either speed. If the victim stabs back
+instead, the rooted bot takes the hit. That trade happens at either speed, and it is the hit-and-run the owner wants.
+After the root, a bot fleeing a victim who stands still needs 0.09 s to leave reach. A victim who chases at the same
+speed keeps a constant gap: 46 + reaction distance = 78 u at 130 (106 at 240). That is out of reach, so **bots still
+get away from a walking chaser**, by 20 u instead of 48. The chaser can catch the bot with:
+- a cloak-chase: 20 / 19.5 = 1.0 s at 130 (1.3 s at 240);
+- a dash: 120 > 20.
+
+Both are fair counters, and each is on cooldown afterwards. FLEE_TIME x SPEED (117 u) only matters against a victim
+who stands still.
+
+**Pacing (GD3).** One kill cycle in a duel has three parts:
+- closing in: 688 u at a closing speed of 2 x SPEED, 2.6 s (now 1.4 s);
+- the victim walking back from a spawn: 5.3 s (now 2.9 s);
+- the parts speed doesn't touch (approach, stab, root and flee, second hit, respawn 3 s): about 6 s.
+
+That makes a cycle of 13.9 s (now 10.3 s): matches run about 1.35x longer, not 1.85x. With 4 hunters (2 duels at a
+time), the top player takes about 35% of kills plus a 15% bounty bonus: about 3.5 points a minute. **First to 15 then
+comes in about 4.5-5.5 min** (now about 3.2-4). Bot whiffs (bots fire at 64 u, the reach is 58) and cloak immunity
+push it toward the upper end. That is within the 5-8 min target band or just under it, and far from the 10 min
+limit: **keep the point limit at 15.** Lever if live play shows a median over 8 min or time-limit finishes: point
+limit 15 -> 12.
+
+Other effects, accepted:
+- SIGHT 520 is 4.0 s of walking (now 2.2 s): more time to read a fight coming, which helps the mind games.
+- A cloaked hunter crosses from the reveal ring to stab reach (62 u) in 0.41 s (now 0.26 s): ambushes become readable.
+- Orbs are about 5 s apart: orbs become a real choice, not a detour.
+- Spawn shield 1.5 s covers 195 u.
+
+**Done means (checkable).**
+1. `bounty.py`: SPEED 130, DASH_DIST 120. Decoy and bot memory use SPEED, with no separate literals. The other constants are unchanged.
+2. Pytests: 1 s of walking moves 130 u; a dash moves 120 u on open floor; a decoy moves SPEED x dt.
+   [GD2] After a stab against a still victim, the bot is out of reach by root + 0.5 s. Against an equal-speed chaser
+   that starts 0.25 s late, the gap at the bot's root end + 1 s is at least 58 u.
+3. The Rules section reads 130 u/s and dash 120 u.
+4. Live: crossing the map takes about 12 s, and matches against 3 bots end on points (the review's estimate: 4.5-5.5 min).
+
 ### Done means (verifier, live at arcade.loki-console.com from the launcher)
 - A hunter crosses the arena's 1600 u width in about 12 s (not ~7 s); bots still stab and get away.
 - [GD3] The brief's estimated median match is 5-8 min and ends on points, not time.
