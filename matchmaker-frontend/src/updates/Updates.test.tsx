@@ -75,6 +75,7 @@ describe('UpdatesPanel', () => {
     expect(within(next).getByText('Harpies get a scary shriek')).toBeTruthy()
     const entries = within(news).getAllByTestId('update-entry')
     expect(entries[0].textContent).toContain('Dec 13, 2026')
+    expect(entries[0].textContent).toContain('Bots only see one screen')
     expect(entries[entries.length - 1].textContent).toContain('Dec 7, 2026')
   })
 
