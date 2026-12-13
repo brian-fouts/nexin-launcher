@@ -28,8 +28,8 @@
       "kind": "scene",
       "seed": 41,
       "fov": 32,
-      "camera": [40, 58, 70],
-      "target": [2, 9, -6],
+      "camera": [42, 30, 72],
+      "target": [2, 14, -6],
       "gate": 0.55,
       "keyScale": 0.55,
       "time": 5.0,
@@ -41,12 +41,12 @@
       "kind": "scene",
       "seed": 7,
       "fov": 33,
-      "camera": [37, 37, 47],
-      "target": [2, 2, 4],
+      "camera": [27.5, 36, 32.5],
+      "target": [2.5, 3, 1.5],
       "level": 4,
       "keyColor": "#ffe2bc",
       "boltAt": 0.55,
-      "iceAt": 0.68
+      "iceAt": 0.74
     },
     "polar-pickup": {
       "game": "Polar Pickup",
@@ -66,8 +66,8 @@
       "kind": "portrait",
       "seed": 3,
       "fov": 32,
-      "camera": [1.5, 1.8, 4.5],
-      "target": [0.1, 0.92, 0],
+      "camera": [1.4, 0.72, 4.6],
+      "target": [0.08, 0.98, 0],
       "backdrop": ["#4a2260", "#12061a"]
     }
   }

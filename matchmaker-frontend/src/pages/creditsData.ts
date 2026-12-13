@@ -91,6 +91,7 @@ export const CREDITS: Section[] = [
   {
     title: 'Textures and sky',
     items: [
+      { what: 'Studio Small 09 (studio light for the game listing pictures)', by: 'Sergej Majboroda, Poly Haven', url: 'https://polyhaven.com/a/studio_small_09', ...CC0, usedIn: 'Launcher game listing pictures' },
       { what: 'Grass004 (grass)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Grass004', ...CC0, usedIn: 'Tower Defense, Menagerie, Chonk Sticks (banks; the rockless bank\'s dirt patches, trampled grass, drag marks, bones and pebbles are drawn in code over it)' },
       { what: 'Snow006 (snow drifts)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow006', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },
       { what: 'Snow010A (packed snow)', by: 'ambientCG', url: 'https://ambientcg.com/view?id=Snow010A', ...CC0, usedIn: 'Terrain, Ice Shenanigans, Polar Pickup' },

@@ -125,4 +125,8 @@ describe('credits', () => {
   it('attribution licenses name their author', () => {
     for (const c of all.filter((x) => x.license.includes('BY'))) expect(c.by.length).toBeGreaterThan(3)
   })
+  it('credits the game listing pictures\' HDRI (plan 11, L7)', () => {
+    const h = all.find((c) => c.what.startsWith('Studio Small 09'))!
+    expect(h.by).toContain('Sergej Majboroda'); expect(h.license).toContain('CC0'); expect(h.usedIn).toMatch(/listing/)
+  })
 })
