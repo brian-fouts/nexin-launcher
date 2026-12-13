@@ -61,3 +61,21 @@ only because it runs per event); TD `App` re-renders the whole 800-line tree on 
 - V2. Write-counter tests for D2/D3 (steady state 0; cooldown ≤ 21 writes per 10 s).
 - V3. Grep test (per game, step 2/3): no screen-space `label(` calls except the allow-listed world labels; no element
   appended to `.stage`/`c.hud` outside the HUD bars except minimap, edge arrow, modals, shop.
+
+## Step 6 measurement (CTO review, 2026-12-13)
+
+Headless Chrome (--mute-audio), 4x CPU throttle, local production builds, ~10 s each. Synthetic inputs (no local
+backend): the arcade `Hud` driven per frame with Castle late-game / Flintlock 8-player call patterns; TD `App`
+(Profiler build) fed a wave-40 snapshot stream from `tower/sim.py` (30 towers, ~170 monsters) at 20 Hz.
+Style+layout = a forced `offsetHeight` right after the frame's HUD calls (floor with no HUD calls: p95 0.4 ms).
+
+| Scene | HUD update p95 | HUD style+layout p95 | Notes |
+|---|---|---|---|
+| Castle late game | 0.9 ms | 2.8-3.0 ms (FAIL D6) | without tile cooldowns 1.2 ms, also without status 0.9 ms |
+| Flintlock 8 players | 0.7 ms | 2.3 ms (FAIL D6) | fire/jump cooldown sweeps |
+| TD wave 40, React update | 1.3 / 1.5 / 2.7 ms (3 runs) | bars 52/36 px unchanged | first snapshot after hello 50-80 ms (first full render) |
+
+Cause: `.cmdtile.cooling::after { height: var(--cool) }` (hud.css): each 5 % step changes an inherited custom
+property (style recalc of the tile's subtree) and a height (layout). Limit added: D7. A cooldown step costs no
+layout: the sweep is `transform: scaleY()` on a full-height layer, `--cool`/`--fill` registered with `@property ...
+inherits: false`, `.cmdtile` and `.cmdbar-status` `contain: strict` (fixed boxes); castle bench style+layout p95 ≤ 1 ms.
