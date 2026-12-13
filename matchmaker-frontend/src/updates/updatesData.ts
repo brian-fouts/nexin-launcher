@@ -59,7 +59,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: ['Messages moved off the play area', 'Picking a gun closes the Armory'],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
@@ -68,9 +68,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['Messages moved off the play area', 'Picking a gun closes the Armory'],
+    next: ['Messages moved off the play area'],
     new: [
-      { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange'] },
+      { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory'] },
       {
         date: '2026-12-12',
         items: ['Fill with bots: teams always even', 'Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
@@ -146,14 +146,14 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: ['Messages moved off the play area', 'Picking a gun closes the Armory'],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
       { date: '2026-12-07', items: ['Skate between snowy banks', 'Wolves, polar bears, snowballs'] },
     ],
   },
   'Shroom World': {
-    next: ['Messages moved off the play area', 'Picking a gun closes the Armory'],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
       { date: '2026-12-08', items: ['Big scrolling levels', 'Twisty narrow paths'] },
@@ -168,7 +168,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: ['Messages moved off the play area', 'Picking a gun closes the Armory'],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-08', items: ['Laser tracks its target'] },
       { date: '2026-12-07', items: ['Monsters are real characters', 'Watchers can leave', 'Click towers anywhere on them'] },

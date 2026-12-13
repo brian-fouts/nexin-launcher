@@ -97,6 +97,7 @@ describe("Flintlock: a click on a shop cell buys and never fires or walks (F2)",
     dom.dispatch(cellOf("blunderbuss"), "pointerup", { button: 0 });
     expect(sent.filter((m) => m.act === "gun").map((m) => m.gun)).toEqual(["blunderbuss"]);
     expect(gameInput()).toEqual([]);
+    expect(popovers().map((p) => p.hidden)).toEqual([true, true]); // owner 2026-12-13: a pick closes the Armory at once
   });
 
   it("out of your base (me.shop false) B and C open nothing and send nothing", () => {
@@ -114,7 +115,13 @@ describe("Flintlock: a click on a shop cell buys and never fires or walks (F2)",
     expect(popovers().map((p) => p.hidden)).toEqual([true, false]);
     dom.dispatch(cellOf("blunderbuss"), "pointerdown", { button: 0 });
     expect(sent.filter((m) => m.act === "gun").map((m) => m.gun)).toEqual(["blunderbuss"]);
-    expect(cellOf("blunderbuss").classList.contains("off")).toBe(false);
+    expect(popovers().map((p) => p.hidden)).toEqual([true, true]); // closed at once, dead or alive
+  });
+
+  it("a gadget buy in Supplies keeps Supplies open (only a gun pick closes its popover)", () => {
+    press("b");
+    dom.dispatch(cellOf("bomb"), "pointerdown", { button: 0 });
+    expect(popovers().map((p) => p.hidden)).toEqual([false, true]);
   });
 
   it("the same click on the canvas still fires and walks (the cell, not the game, stops it)", () => {
@@ -184,7 +191,7 @@ describe("Capture the Flag: a click on a popover that just closed never fires or
     expect(shots()).toHaveLength(1);
   });
 
-  it("dead: pick a gun in the Armory, then B opens Supplies (and closes the Armory); both stay as left while dead", () => {
+  it("dead: pick a gun in the Armory (it closes), then B opens Supplies; it stays open while dead", () => {
     state(me({ base: false, alive: false, shop: true, rs: 6 }));
     press("c");
     dom.dispatch(cellOf("blunderbuss"), "pointerdown", { button: 0 });

@@ -61,7 +61,10 @@ export default function flintlock(c: GameCtx): GameClient {
   // Supplies (B: gadgets) and the Armory (C: guns), two popovers, one open at a time (owner 2026-12-11: "selecting
   // your class/gun should be a seperate shop from the one that sells consumables").
   const shop = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag"], "capture-the-flag", (k) => send({ act: "buy", item: k })) : null;
-  const armory = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag-armory"], "capture-the-flag-armory", (k) => send({ act: "gun", gun: k })) : null;
+  const armory = isPlayer ? new Shop(c.hud, SHOPS["capture-the-flag-armory"], "capture-the-flag-armory", (k) => {
+    send({ act: "gun", gun: k });
+    armory?.close(); // owner 2026-12-13: picking a gun closes the Armory at once (left open, it felt like it didn't work)
+  }) : null;
   // owner 2026-12-11: a shop never pops up by itself. B / C, the HUD's Supplies / Armory tiles or a click on the
   // "B: shop" sign over your base open them while the server says you can shop (me.shop: in your base or dead); they
   // close on their own when that stops. (A click on the base circle itself would eat shots fired at intruders on
