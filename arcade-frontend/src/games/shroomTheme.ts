@@ -78,18 +78,77 @@ export function patchworkTile(size = 256): HTMLCanvasElement {
   return out;
 }
 
-/** Fills `rect` (world units) with the drifting, colour-turning patchwork. */
+/** The hue-rotate colour matrix (Filter Effects spec, the CSS `hue-rotate()` filter), row-major 3x3 for `deg`. */
+export function hueMatrix(deg: number): number[] {
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  return [
+    0.213 + c * 0.787 - s * 0.213, 0.715 - c * 0.715 - s * 0.715, 0.072 - c * 0.072 + s * 0.928,
+    0.213 - c * 0.213 + s * 0.143, 0.715 + c * 0.285 + s * 0.14, 0.072 - c * 0.072 - s * 0.283,
+    0.213 - c * 0.213 - s * 0.787, 0.715 - c * 0.715 + s * 0.715, 0.072 + c * 0.928 + s * 0.072,
+  ];
+}
+
+/** Hue steps of the pre-baked patchwork (the world turns through them; neighbours crossfade): 36 x 10 degrees. */
+export const HUE_STEP = 10, HUE_TILES = 360 / HUE_STEP;
+/** The hue tiles (each the blurred base, hue-rotated by i x HUE_STEP; 256x256, 36 = 9.4 MB at most) and their patterns. */
+const hueTiles: (HTMLCanvasElement | null)[] = new Array(HUE_TILES).fill(null);
+const huePats: (CanvasPattern | null)[] = new Array(HUE_TILES).fill(null);
+let patCtx: CanvasRenderingContext2D | null = null; // the context the patterns were made for
+let basePx: Uint8ClampedArray | null = null; // the blurred base tile's pixels (dropped once every tile is baked)
+let patM: DOMMatrix | null = null; // the patterns' drift, updated in place every frame
+let built = 0; // tiles baked so far (all HUE_TILES: done)
+/** How many hue tiles are baked (tests: bounded by HUE_TILES). */
+export const hueTilesBuilt = () => built;
+
+/** Bakes hue tile `i` from the already-blurred base (pixel colour matrix, no canvas filter, no re-blur). */
+function bakeHueTile(i: number): void {
+  const base = patchworkTile(), n = base.width;
+  if (!basePx) basePx = base.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, n, n).data;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = n;
+  const g = cv.getContext("2d")!;
+  const img = g.createImageData(n, n), d = img.data, src = basePx, m = hueMatrix(i * HUE_STEP);
+  for (let k = 0; k < d.length; k += 4) {
+    const r = src[k], gg = src[k + 1], b = src[k + 2];
+    d[k] = m[0] * r + m[1] * gg + m[2] * b; d[k + 1] = m[3] * r + m[4] * gg + m[5] * b; d[k + 2] = m[6] * r + m[7] * gg + m[8] * b;
+    d[k + 3] = src[k + 3];
+  }
+  g.putImageData(img, 0, 0);
+  hueTiles[i] = cv;
+  if (++built === HUE_TILES) basePx = null;
+}
+
+/** The pattern for hue tile `i` on `g2` (made once per tile). */
+function huePattern(g2: CanvasRenderingContext2D, i: number): CanvasPattern | null {
+  if (patCtx !== g2) { huePats.fill(null); patCtx = g2; }
+  return (huePats[i] ??= hueTiles[i] ? g2.createPattern(hueTiles[i]!, "repeat") : null);
+}
+
+/** Fills `rect` (world units) with the drifting, colour-turning patchwork: the pre-baked hue tile of the moment,
+ *  crossfaded into the next one (no canvas filter per frame: Chrome ran `hue-rotate` over the whole screen on the CPU).
+ *  Bakes at most one missing tile a frame (the one needed now first, then the next ones round the wheel). */
 export function drawPatchwork(g2: CanvasRenderingContext2D, rect: [number, number, number, number], now: number) {
   const [x0, y0, x1, y1] = rect;
-  const pat = g2.createPattern(patchworkTile(), "repeat");
-  if (!pat) return;
-  const t = now / 1000;
-  pat.setTransform(new DOMMatrix().translate(Math.sin(t / 7) * 40 + t * 6, Math.cos(t / 9) * 40).rotate(Math.sin(t / 13) * 4));
-  g2.save();
-  g2.filter = `hue-rotate(${tripHue(now)}deg)`;
-  g2.fillStyle = pat;
+  const h = tripHue(now) / HUE_STEP, i = Math.floor(h) % HUE_TILES, j = (i + 1) % HUE_TILES, mix = h - Math.floor(h);
+  let b = hueTiles[i] ? -1 : i;
+  for (let k = 1; b < 0 && built < HUE_TILES && k < HUE_TILES; k++) if (!hueTiles[(i + k) % HUE_TILES]) b = (i + k) % HUE_TILES;
+  if (b >= 0) { bakeHueTile(b); huePattern(g2, b); } // its pattern too, made with the bake (never later in a frame)
+  const t = now / 1000, a = (Math.sin(t / 13) * 4 * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+  patM ??= new DOMMatrix();
+  patM.a = ca; patM.b = sa; patM.c = -sa; patM.d = ca; patM.e = Math.sin(t / 7) * 40 + t * 6; patM.f = Math.cos(t / 9) * 40; // translate, then rotate
+  const p0 = huePattern(g2, i);
+  if (!p0) return;
+  p0.setTransform(patM);
+  g2.fillStyle = p0;
   g2.fillRect(x0, y0, x1 - x0, y1 - y0);
-  g2.restore();
+  const p1 = mix > 0.02 ? huePattern(g2, j) : null;
+  if (p1) {
+    p1.setTransform(patM);
+    const ga = g2.globalAlpha;
+    g2.globalAlpha = ga * mix; g2.fillStyle = p1;
+    g2.fillRect(x0, y0, x1 - x0, y1 - y0);
+    g2.globalAlpha = ga;
+  }
 }
 
 /** Where giant mushrooms grow: void tiles (the map's, and a `margin` of tiles all round it) at least `gap` tiles from any
@@ -108,8 +167,9 @@ export function mushroomSpots(map: string[], gap = 2, every = 23, margin = 0): {
   return out;
 }
 
-/** A giant spotted mushroom (scenery) standing at x, y (its foot), `size` x a tile. */
-export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: number, T: number, size: number, teal: boolean) {
+/** Paints a giant spotted mushroom (scenery) standing at x, y (its foot), `size` x a tile, as vectors with gradients (the
+ *  sprite bake for drawGiantShroom). */
+export function paintGiantShroom(g: CanvasRenderingContext2D, x: number, y: number, T: number, size: number, teal: boolean) {
   const w = T * size, capH = w * 0.55;
   g.save();
   g.fillStyle = "rgba(20,0,30,.35)"; // shadow
@@ -131,6 +191,34 @@ export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: numbe
     g.beginPath(); g.ellipse(x - Math.cos(a) * w * 0.42 * rr, cy - Math.sin(a) * capH * 0.62 * rr, w * 0.05, w * 0.035, 0, 0, Math.PI * 2); g.fill();
   }
   g.restore();
+}
+
+/** Giant mushroom sprites: one per (size, teal) at the current pixel scale (mushroomSpots makes 7 sizes x 2 = 14). */
+export const MAX_SHROOM_SPRITES = 16;
+const sprites = new Map<number, { cv: HTMLCanvasElement; ox: number; oy: number; w: number; h: number }>();
+let spriteScale = 0, spriteT = 0;
+/** How many giant mushroom sprites are cached (tests: bounded by MAX_SHROOM_SPRITES). */
+export const shroomSpritesCached = () => sprites.size;
+
+/** A giant spotted mushroom (scenery) standing at x, y (its foot), `size` x a tile: a cached sprite drawn with drawImage
+ *  (baked once per size and colour at `px` screen pixels per world unit; no gradients per frame). */
+export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: number, T: number, size: number, teal: boolean, px = 1) {
+  const q = Math.max(0.25, Math.ceil(px * 4) / 4); // the pixel scale, quantized (a resize re-bakes, breathing doesn't)
+  if (q !== spriteScale || T !== spriteT) { sprites.clear(); spriteScale = q; spriteT = T; }
+  const key = Math.round(size * 4) * 2 + (teal ? 1 : 0);
+  let sp = sprites.get(key);
+  if (!sp) {
+    if (sprites.size >= MAX_SHROOM_SPRITES) sprites.clear();
+    const w = T * size, ox = -0.56 * w, oy = -1.04 * w, sw = 1.18 * w, sh = 1.22 * w + 4; // cap top to shadow foot
+    const cv = document.createElement("canvas");
+    cv.width = Math.ceil(sw * q); cv.height = Math.ceil(sh * q);
+    const sg = cv.getContext("2d")!;
+    sg.scale(q, q);
+    paintGiantShroom(sg, -ox, -oy, T, size, teal);
+    sp = { cv, ox, oy, w: cv.width / q, h: cv.height / q };
+    sprites.set(key, sp);
+  }
+  g.drawImage(sp.cv, x + sp.ox, y + sp.oy, sp.w, sp.h);
 }
 
 /** The trip's camera sway (owner: "the camera starts moving around. you can still see your character, but the ground

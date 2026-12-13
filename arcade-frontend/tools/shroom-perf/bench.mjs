@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// Shroom World frame bench + look shots (plan docs/feedback-2026-12-13.md step 1, SW3, A8). Drives perf.ts (index.html)
+// in the Mac's headless Chrome (always --mute-audio), CDP over --remote-debugging-pipe, no dependencies.
+//   node bench.mjs perf --rec L1 [--secs 10] [--throttle 1] [--w 1920 --h 1080 --dpr 1] [--json out.json]
+//      FPS, frame p50/p95, and from a CPU profile: fillRect self time and the Shroom 2D draw (inclusive) per frame.
+//      --cpu2d: 2D canvas on the CPU (--disable-accelerated-2d-canvas), as on machines where Chrome does not
+//      accelerate canvas (the player's profile: fillRect on the CPU).
+//   node bench.mjs shot --rec L1 --trip 0 [--t 6] [--n 1] [--fps 30] [--half] --out <prefix>   (writes <prefix>-<i>.png, --half: half-size .jpg)
+// Needs the arcade-frontend dev server (default --url http://localhost:5300).
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const cmd = process.argv[2];
+const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
+const base = arg("url", "http://localhost:5300"), rec = arg("rec", "L1");
+const W = Number(arg("w", 1920)), H = Number(arg("h", 1080)), dpr = Number(arg("dpr", 1));
+/** The Shroom 2D draw (SW3): patchwork + giant mushrooms + marks/tells/fires + hazards, inclusive time. */
+export const SHROOM_2D = ["drawPatchwork", "drawGiantShroom", "drawMarks", "drawTells", "drawFires", "shroomHazard2D", "drawShroom"];
+
+const prof = mkdtempSync(join(tmpdir(), "shroom-perf-"));
+const chrome = spawn(CHROME, ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
+  `--user-data-dir=${prof}`, `--window-size=${W},${H}`, "--use-angle=metal", "--ignore-gpu-blocklist",
+  ...(process.argv.includes("--cpu2d") ? ["--disable-accelerated-2d-canvas"] : []), "about:blank"],
+  { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
+chrome.stderr.on("data", () => {});
+const out = chrome.stdio[3], inp = chrome.stdio[4];
+let nextId = 1, buf = "";
+const waiting = new Map();
+inp.on("data", (d) => {
+  buf += d.toString("utf8");
+  let i;
+  while ((i = buf.indexOf("\0")) >= 0) {
+    const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+    if (m.id && waiting.has(m.id)) { const [ok, ko] = waiting.get(m.id); waiting.delete(m.id); m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); }
+  }
+});
+const send = (method, params = {}, sessionId) => new Promise((ok, ko) => {
+  const id = nextId++;
+  waiting.set(id, [ok, ko]);
+  out.write(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) }) + "\0");
+});
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pct = (a, p) => { const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(p * s.length))]; };
+
+/** Self and inclusive ms per function name in a CPU profile (inclusive counts a name once per stack). */
+function profileTimes(p) {
+  const byId = new Map(p.nodes.map((n) => [n.id, n]));
+  const parent = new Map();
+  for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n.id);
+  const self = new Map(), incl = new Map();
+  for (let i = 0; i < p.samples.length; i++) {
+    const dt = (p.timeDeltas[i + 1] ?? p.timeDeltas[i]) / 1000;
+    let id = p.samples[i];
+    const name = byId.get(id).callFrame.functionName || "(anonymous)";
+    self.set(name, (self.get(name) ?? 0) + dt);
+    const seen = new Set();
+    for (; id !== undefined; id = parent.get(id)) {
+      const fn = byId.get(id).callFrame.functionName;
+      if (fn && !seen.has(fn)) { seen.add(fn); incl.set(fn, (incl.get(fn) ?? 0) + dt); }
+    }
+  }
+  const where = new Map(); // "fn <- caller:line" self ms (to find which call site a flush lands on)
+  for (let i = 0; i < p.samples.length; i++) {
+    const n = byId.get(p.samples[i]), par = byId.get(parent.get(n.id));
+    const k = `${n.callFrame.functionName} <- ${par?.callFrame.functionName}:${(par?.callFrame.url ?? "").split("/").pop()}:${n.positionTicks ? "" : ""}${par ? par.callFrame.lineNumber + 1 : ""}`;
+    where.set(k, (where.get(k) ?? 0) + (p.timeDeltas[i + 1] ?? p.timeDeltas[i]) / 1000);
+  }
+  return { self, incl, where };
+}
+
+async function main() {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const s = (m, p) => send(m, p, sessionId);
+  const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
+  await s("Page.enable");
+  await s("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: dpr, mobile: false });
+  if (cmd === "perf") {
+    const secs = Number(arg("secs", 10)), throttle = Number(arg("throttle", 1));
+    await s("Page.navigate", { url: `${base}/tools/shroom-perf/index.html?mode=run&rec=${rec}&trip=${arg("trip", 0)}` });
+    for (let k = 0; !(await evalJs("!!window.__ready")); k++) { if (k > 120 || (await evalJs("window.__error"))) throw new Error(await evalJs("window.__error") ?? "never ready"); await sleep(500); }
+    await s("Emulation.setCPUThrottlingRate", { rate: throttle });
+    await sleep(1500);
+    await s("Profiler.enable"); await s("Profiler.setSamplingInterval", { interval: 200 }); await s("Profiler.start");
+    await evalJs("window.__frames.length = 0");
+    await sleep(secs * 1000);
+    const frames = await evalJs("window.__frames.slice()");
+    const { profile } = await s("Profiler.stop");
+    const { self, incl, where } = profileTimes(profile);
+    const n = frames.length, sum = frames.reduce((a, b) => a + b, 0);
+    const per = (ms) => +(ms / n).toFixed(2);
+    const r = { rec, cpu2d: process.argv.includes("--cpu2d"), w: W, h: H, dpr, throttle, secs, frames: n, fps: +(1000 * n / sum).toFixed(1), p50: +pct(frames, 0.5).toFixed(1), p95: +pct(frames, 0.95).toFixed(1),
+      fillRectSelfMsPerFrame: per(self.get("fillRect") ?? 0), fillRectSelfMsTotal: +(self.get("fillRect") ?? 0).toFixed(0),
+      shroom2dMsPerFrame: per(SHROOM_2D.reduce((a, k) => a + (incl.get(k) ?? 0), 0)),
+      parts: Object.fromEntries(SHROOM_2D.map((k) => [k, per(incl.get(k) ?? 0)])),
+      frameMsPerFrame: per(incl.get("frame") ?? 0),
+      topSites: [...where].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => [k, per(v)]),
+      topSelf: [...self].filter(([k]) => !k.startsWith("(")).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => [k, per(v)]) };
+    console.log(JSON.stringify(r));
+    if (arg("json", null)) writeFileSync(arg("json"), JSON.stringify(r, null, 1));
+  } else if (cmd === "shot") {
+    const prefix = arg("out", "shot");
+    await s("Page.navigate", { url: `${base}/tools/shroom-perf/index.html?mode=shot&rec=${rec}&trip=${arg("trip", 0)}&t=${arg("t", 6)}&n=${arg("n", 1)}&fps=${arg("fps", 30)}&half=${process.argv.includes("--half") ? 1 : 0}` });
+    let txt = null;
+    for (let k = 0; k < 600 && !txt; k++) { await sleep(500); txt = await evalJs("document.getElementById('out')?.textContent ?? null"); }
+    const r = JSON.parse(txt ?? '{"error":"timeout"}');
+    if (r.error) throw new Error(r.error);
+    r.forEach((u, i) => { const f = `${prefix}-${String(i).padStart(3, "0")}.${u.startsWith("data:image/jpeg") ? "jpg" : "png"}`; writeFileSync(f, Buffer.from(u.split(",", 2)[1], "base64")); });
+    console.log(`${r.length} png -> ${prefix}-*.png`);
+  } else throw new Error("usage: bench.mjs perf|shot ...");
+}
+main().then(() => 0, (e) => { console.error(e.message); return 1; }).then((code) => { chrome.kill(); setTimeout(() => { rmSync(prof, { recursive: true, force: true }); process.exit(code); }, 300); });

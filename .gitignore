@@ -62,3 +62,6 @@ arcade-frontend/tools/flintlock-arena-review/.out/
 arcade-frontend/tools/chonk-ward-review/.out/
 # Castle Squabble landmark bake (tools/landmark-bake): the CC0 sources it reads and its raw output
 arcade-frontend/tools/landmark-bake/.out/
+
+# Shroom World frame bench recordings, results and shots (tools/shroom-perf)
+arcade-frontend/tools/shroom-perf/.out/

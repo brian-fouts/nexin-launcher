@@ -363,10 +363,11 @@ export default function escape(c: GameCtx): GameClient {
         const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
         drawPatchwork(g2, scr, now);
         if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, 8); shroomKey = g.lvl.i; }
+        const px = f.s * Math.min(2, window.devicePixelRatio || 1); // screen pixels per world unit (sprite bake size; not the breathing)
         for (const m of shrooms) {
           const x = (m.col + 0.5) * T, y = (m.row + 0.9) * T;
           if (x < scr[0] || x > scr[2] || y < scr[1] || y > scr[3] + 2 * T) continue;
-          drawGiantShroom(g2, x, y, T, m.big, m.teal);
+          drawGiantShroom(g2, x, y, T, m.big, m.teal, px);
         }
       }
       if (land) g2.drawImage(land, view[0], view[1], view[2] - view[0], view[3] - view[1]);
