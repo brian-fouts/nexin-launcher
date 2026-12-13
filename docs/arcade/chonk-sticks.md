@@ -1641,3 +1641,21 @@ Tests: tests/test_chonk_step4.py (29: reflection at 5 contact points, Bouncy off
 pull, no walking in, waterlines at 3 speeds x 24 headings, right-click clamp, drags/drops/throws/respawn surfaces, an
 r-40 chonk round both sides, fog sources and view/bot parity, bot rescue, scouting and grapple-out, snack lane); every rock test
 rewritten for the fountain lane or Walls (layout, shop, shield, headshot, inventory, perception, games).
+
+### Step 4 backend review (game-designer, 2026-12-13): PASS for 3v3-5v5; 1v1/2v2 makes Q4 urgent
+Bot check on 29eb2881, 3 seeds x 3 min per size, kills per match (both teams), fog vs `sees()` forced true:
+
+| Size | fog + scouting | no fog | bot fog factor | model (e=35 / 70) | to 15 kills, fog (bots) | model T x fog |
+|---|---|---|---|---|---|---|
+| 5v5 | 46-48 | 67-74 | ~1.5 | 1.45 / 1.36 | ~1.9 min | 1.7-2.1 min |
+| 3v3 | 23-30 | 46-49 | ~1.85 | 1.75 / 1.60 | ~3.5 min | 2.9-3.5 min |
+| 2v2 | 9-12 | 31-36 | ~3.1 | 2.08 / 1.86 | ~8.4 min | ~4-5 min |
+| 1v1 | 0-2 | 5-11 | ~8 | 2.08 / 1.86 | 45+ min | 8.7-10.4 min |
+
+- Pacing: 5v5 in band, 3v3 at its edge (band <= 1.8; 3 seeds, bots not humans). Levels per match stay 17-24 even at
+  stretch 2.44 (`match_levels`), so Done means 9 holds.
+- Scouting is fair: it reads only the bot's own position, team and rng; the reveal goes through the one `sees()`.
+  A full-range scout (d = hook_range) or BOT_SCOUT_HOOK 0.03 did not change 1v1 (0-4 kills): scouting is not the
+  bottleneck. At base range, bots in their lanes stand ~590-710 apart (river 548 + two lane offsets) vs reach 605, and a
+  tip at full range ends in the water, lighting at most ~135 of the enemy bank's edge.
+- 1v1/2v2 (one human + bots fills these) are now measured, not just modelled: 1v1 vs a bot barely scores. That is Q4.
