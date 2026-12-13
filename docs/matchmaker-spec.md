@@ -768,22 +768,31 @@ how the game plays, next to its name and picture, so a player knows the game bef
   menu links above the content (same links, same order) and the main padding drops to 1 rem. Desktop is unchanged.
   The card's picture stays 96 px at <= 480 px (§11) with the synopsis wrapping beside/below it.
 
-**Draft texts** (game-designer verifies each against the code in step 1; <= 130 chars):
+**Texts** (step 1 done: game-designer checked each against the code on origin/main 37c95d6d, 2026-12-13; 60-130 chars):
 
 | Game | Synopsis |
 |---|---|
-| Bling My Grunt | Free-for-all base war. Your garage spawns grunts; kills buy bling that all your grunts wear. Last garage standing wins. |
-| Bounty Hunters | Free-for-all stealth knife fight. Cloak, dash and drop decoys; two stabs kill. Take out the crowned leader for a big bounty. |
-| Capture the Flag | Two teams of gunners with black-powder guns. Grab the enemy flag and carry it home; hold the high ground. |
+| Bling My Grunt | Free-for-all base war. Your garage spawns grunts; gold buys bling that all of them wear. Last garage standing wins. |
+| Bounty Hunters | Free-for-all stealth knife fight. Cloak, dash and drop decoys; two stabs kill. Most points wins; the crowned streaker pays extra. |
+| Capture the Flag | Two teams of black-powder gunners on cliffs and ramps. Grab the enemy flag and carry it home; most captures wins. |
 | Castle Squabble | Two teams place buildings that send monster armies down the lane. Counter what they build and smash their castle. |
-| Checkers | Classic 8x8 checkers for two. Move diagonally, jumps are forced, reach the far row to crown a king. Play a friend or a bot. |
-| Chonk Sticks | Two teams across a river throw hooks to drag enemies over for a chomp. Each kill makes you bigger; dead center kills. |
-| Ice Shenanigans | Co-op or team race through icy mazes. You can't stop sliding, only steer. Dodge yetis, revive friends, reach the exit. |
+| Checkers | Classic 8x8 checkers for two, against a friend or a bot. Move diagonally, jumps are forced. Take every enemy piece to win. |
+| Chonk Sticks | Two teams across a river hook enemies and drag them over to chomp. Each kill makes you bigger. First team to the kill goal wins. |
+| Ice Shenanigans | Slide through icy mazes as a team or in a race. You can't stop, only steer. Dodge monsters, revive friends, reach the exit. |
 | Polar Pickup | Co-op maze, half on foot and half on ice. Grab boots to steer while sliding, dodge seals, get anyone to the exit. |
-| Shroom World | Co-op walk down a long, narrow, trippy road. Step off and you die. Dodge monsters, rest on brick pads, eat few shrooms. |
+| Shroom World | Co-op walk down a narrow, trippy road. Step off and you die. Dodge monsters to reach the end; too many shrooms is a bad trip. |
 | Texas Hold'em | No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins. |
-| Tower Defense | Solo. Walk your builder around the map placing and upgrading towers. Waves get harder until your castle falls. |
-| Skimmer Skirmish | Team capture the flag in space. Steer your ship, fire lasers at the mouse, grab the enemy flag and bring it home. |
+| Tower Defense | Solo. Walk your builder around the map, placing and upgrading towers. Survive as many waves as you can before your castle falls. |
+| Skimmer Skirmish | Team capture the flag in space. Fly your ship, blast enemies with lasers, grab their flag and bring it home. Most captures wins. |
+
+Step 1 verdicts (game-designer 2026-12-13): Castle Squabble, Polar Pickup, Texas Hold'em PASS as drafted. Fixed:
+Bling (gold is passive + kills, not kills only); Bounty (the bounty is whoever is on a kill streak, shown with a crown,
+not a leader; win line added: most points); Capture the Flag ("hold the high ground" was a tip, not the win: most
+captures); Checkers (win line added: take every piece; no legal move is a stalemate, not a win, per §9); Chonk
+("dead center kills" unclear; win line added: first team to the kill goal); Ice (modes are co-op, teams or free for
+all; enemies aren't drawn as yetis in the client: "monsters"); Shroom World (checkpoints are brick bands across the
+road now, not pads; shrooms score but the 5th is a bad trip); Tower Defense (no win: survive as many waves as you
+can); Skimmer (dropped "at the mouse", a control; win line added: most captures).
 
 Sources: docs/arcade/*.md "Rules", `catalog.py` modes/seats, `game-backend/games/checkers.py` (8x8, forced jumps),
 `holdem-backend/holdem/engine/hand.py` (No-Limit) + `options.py` (2-9 seats, rising blinds), tower-defense-design.md
