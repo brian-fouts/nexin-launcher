@@ -1915,6 +1915,8 @@ is readable.
 
 **Risk for the owner (not blocking this build):** a reel-in (throw button again: the hook turns home where it is)
 would remove the 19 s lockout and keep the chaos. It is a new mechanic: game-dev, only with the owner's OK.
+**Owner decision (2026-12-14), verbatim:** "reel in: NO! if you leveled up the long hooks, you have to live with the
+consequence". No reel-in and no early recall; the long lockout after a long miss is intended.
 
 **Done means (level-designer builds; game-designer checks the printed table):**
 1. Hook length is a 21-entry table (levels 0-20) at the top of chonk.py, exactly as above (±10 u). HOOK_RANGE (L0) is 980.
