@@ -235,9 +235,30 @@ export class BakeRig {
     setPlayer(css);
     renderer.render(this.scene, this.camera);
     setPlayer(null);
+    return this.grab(px);
+  }
+
+  /** Any object in place of the building, under the same camera, sun, sky and shadow-catching ground, `px` square
+   *  (Castle Squabble's landmarks, baked offline: tools/landmark-bake, castleLandmarks.ts). `obj` stands at the
+   *  origin in kit tiles; it is put back out of the scene afterwards. */
+  bakeObject(obj: THREE.Object3D, px: number): HTMLCanvasElement {
+    const renderer = this.renderer;
+    renderer.setSize(px, px, false);
+    this.mesh.visible = false;
+    this.scene.add(obj);
+    try {
+      renderer.render(this.scene, this.camera);
+      return this.grab(px);
+    } finally {
+      this.scene.remove(obj);
+      this.mesh.visible = true;
+    }
+  }
+
+  private grab(px: number): HTMLCanvasElement {
     const out = document.createElement("canvas");
     out.width = out.height = px;
-    out.getContext("2d")!.drawImage(renderer.domElement, 0, 0);
+    out.getContext("2d")!.drawImage(this.renderer.domElement, 0, 0);
     return out;
   }
 

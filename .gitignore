@@ -60,3 +60,5 @@ arcade-frontend/tools/shroom-review/.out/
 arcade-frontend/tools/flintlock-arena-review/.out/
 *.tsbuildinfo
 arcade-frontend/tools/chonk-ward-review/.out/
+# Castle Squabble landmark bake (tools/landmark-bake): the CC0 sources it reads and its raw output
+arcade-frontend/tools/landmark-bake/.out/

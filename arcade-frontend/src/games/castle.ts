@@ -26,6 +26,7 @@ import type { CastleUnits } from "./castleUnits";
 import { Pool, kindScale, unitLabel, unitUnder, type UnitDraw } from "./castleUnitLists";
 import { DustPool, settleScale } from "./castleDust";
 import type { CastleBuildings } from "./castleBuildings";
+import type { CastleLandmarks } from "./castleLandmarks";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, castleGunText, gunShotFx, priceOf, type InfoCtx } from "./castleInfo";
 import { grassFill, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
@@ -42,7 +43,7 @@ import { Shop } from "./shop";
 
 /** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame); `hooks`
  *  puts window.__castleCam on the page (camera jumps, a forced front marker / castle alert for review screenshots). */
-export type CastleOpts = { fitAll?: boolean; hooks?: boolean };
+export type CastleOpts = { fitAll?: boolean; hooks?: boolean; landmarks?: boolean };
 
 export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
@@ -56,6 +57,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the buildings are Castle Kit towers (owner: "real towers"), baked once per kind and team
   let towers: CastleBuildings | null = null;
   import("./castleBuildings").then(({ CastleBuildings }) => { if (!destroyed) towers = new CastleBuildings(); }).catch(() => { /* squares stay */ });
+  // landmarks beside the lane (art step 6): one baked sprite atlas on the ground layer, culled
+  let landmarks: CastleLandmarks | null = null;
+  import("./castleLandmarks").then(({ CastleLandmarks }) => { if (!destroyed) landmarks = new CastleLandmarks(); }).catch(() => { /* bare grass */ });
   const snaps = new Snapshots<any>(130);
   let sortedFor: any[] | null = null, sorted: any[] = []; // the buildings back to front, sorted once a snapshot
   let mapStep: number = STEPS[STEPS.length - 1]; // the buildings' composite size on the map now (P4)
@@ -351,6 +355,10 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     front: (state: FrontState | null, x = 0) => { forcedFront = state ? { state, x } : null; },
     alert: () => alert.hit(performance.now() / 1000, false),
     cam: () => ({ x: cam.x, mode: hud.cameraMode, jumping: jump.active, w: view && f ? view.w / f.s : 0 }),
+    landmarks: () => landmarks?.drawn ?? -1, // landmarks drawn last frame (review shots, bench)
+    // review shots: the camera to world x (Manual), and where the world is on the page (css px = ox + x s, oy + y s)
+    goto: (x: number) => { hud.setCamera("manual"); jump.active = false; pan.vel = 0; cam.x = x; },
+    world: () => f && { ox: f.ox, oy: f.oy, s: f.s, left: c.canvas.getBoundingClientRect().left, top: c.canvas.getBoundingClientRect().top },
     marker: () => ({ x: place.x, y: place.y, side: place.side, alpha: front?.alpha ?? 0, state: front?.state }),
   };
   const md = (e: PointerEvent) => {
@@ -536,6 +544,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           g2.stroke(gridPath);
         }
       }
+      // landmarks beside the lane: on the ground, under the castles, buildings and units
+      if (landmarks) landmarks.enabled = opts.landmarks !== false; // (the bench's landmarks-off rows: &landmarks=0)
+      landmarks?.draw(g2, gv.x0, gv.x1, gv.y0, gv.y1, f.s * (window.devicePixelRatio || 1));
       perfAdd("canvas2d", t0);
       t0 = pnow();
       // castles
