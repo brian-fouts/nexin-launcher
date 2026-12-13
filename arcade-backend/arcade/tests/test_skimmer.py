@@ -2551,3 +2551,78 @@ def test_bot_screen_is_the_players_screen_area():
     assert sk.VIEW_AREA == 270000
     assert (2 * hw) * (2 * hh) == pytest.approx(sk.VIEW_AREA, rel=0.01)
     assert (2 * hw) / (2 * hh) == pytest.approx(16 / 9, rel=0.01)
+
+
+# ---------------------------------------------------------------- CTO build review, fix round 1
+def test_cto1_aspect_latched_so_flipping_never_widens_the_view():
+    """Flipping the reported aspect every tick for 2 s: the box keeps the last accepted (latched) value, and no entity
+    outside that box reaches the view."""
+    g = full_room()
+    me = g.skiffs[next(iter(g.skiffs))]
+    g.command(me.pid, {"aspect": 2.4})
+    latched = me.aspect
+    assert latched == 2.4
+    for k in range(int(2 / DT)):
+        g.command(me.pid, {"aspect": 0.5 if k % 2 else 2.4})
+        g.step(DT)
+        assert me.aspect == latched
+        cx, cy, fw, fh, iw, ih = g.view_boxes(me)
+        assert (fw - 96) / (fh - 96) == pytest.approx(latched)
+        v = g.view(me.pid, 0)
+        for p in v["s"]:
+            assert p["id"] == me.pid or (abs(p["x"] - cx) <= fw + 1 and abs(p["y"] - cy) <= fh + 1)
+        for rows in (v["b"], v["r"], v["w"], v["g"]):
+            for r in rows:
+                assert abs(r[1] - cx) <= fw + 1 and abs(r[2] - cy) <= fh + 1
+    for _ in range(int(sk.ASPECT_LATCH / DT) + 1):
+        g.step(DT)
+    g.command(me.pid, {"aspect": 0.5})  # after the latch a real resize goes through
+    assert me.aspect == 0.5
+
+
+def test_cto2_portal_exit_off_screen_has_no_spot():
+    g, a, b = crossing()
+    b.x, b.y = tc(5, 3)  # the viewer, next to the entry stone (4, 3); the exit (43, 3) is off screen
+    a.x, a.y = tc(4, 3)
+    a.vx = a.vy = 0.0
+    since = g.ev_id
+    hold(g, a, mx=0, my=0)
+    hold(g, b, mx=0, my=0)
+    g.step(DT)
+    b.x, b.y = tc(5, 3)
+    ev = [e for e in g.view("b", since)["ev"] if e["k"] == "portal"]
+    assert ev and "tx" not in ev[0] and "ty" not in ev[0]
+    ev = [e for e in g.view("a", since)["ev"] if e["k"] == "portal"]  # the jumper sees its own exit
+    assert ev and "tx" in ev[0]
+
+
+def test_cto3_no_exact_hull_of_anyone_else():
+    g = full_room()
+    for _ in range(90):
+        g.step(DT)
+    for pid in list(g.skiffs)[:4]:
+        v = g.view(pid, 0)
+        for p in v["s"]:
+            if p["id"] == pid:
+                assert p["hp"] == g.skiffs[pid].hp
+            else:
+                assert "hp" not in p and 0 <= p["hl"] <= 4
+                assert p["hl"] == g.skiffs[p["id"]].hp * 4 // sk.HP
+    g, a, b = duel()
+    put(a, 3, 3); put(b, 4, 3)
+    for hp, lv in ((100, 4), (99, 3), (60, 2), (30, 1), (24, 0), (1, 0)):
+        b.hp = hp
+        assert [p for p in g.view("a")["s"] if p["id"] == "b"][0]["hl"] == lv
+
+
+def test_cto4_off_screen_flag_news_reaches_everyone_as_text_only():
+    g, a, b = duel()
+    put(a, 3, 3)
+    put(b, 40, 27)
+    since = g.ev_id
+    g._event("flag", x=b.x, y=b.y, e="taken", tm=0, who=b.name, pid=b.pid)
+    ev = [e for e in g.view("a", since)["ev"] if e["k"] == "flag"]
+    assert ev and ev[0]["e"] == "taken" and ev[0]["who"] == b.name
+    assert not ({"pid", "x", "y"} & set(ev[0]))
+    ev = [e for e in g.view("b", since)["ev"] if e["k"] == "flag"]
+    assert ev and ev[0]["pid"] == b.pid

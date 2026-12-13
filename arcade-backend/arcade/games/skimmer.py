@@ -67,6 +67,8 @@ VIEW_MARGIN = 96
 DOT_SHIP, DOT_FLAG, DOT_MISSILE, DOT_GRENADE = 0, 1, 2, 3
 # events that are news (the message line) as well as a spot: past the screen they keep the news, lose the spot
 NEWS_EVENTS = ("kill", "flag", "obelisk")
+ASPECT_LATCH = 5.0  # s: a ship's view box shape changes at most this often (CTO fix 1: no aspect flipping to peek)
+HP_LEVELS = 4  # others' hulls go out as a 0-4 level (hp * 4 // HP), never exact (CTO fix 3)
 BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
 BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
@@ -712,6 +714,7 @@ class Skiff:
         self.gap = {k: 0.0 for k in SPECIAL_IDS}  # the refire gap left per special
         self.port_cd = 0.0  # step 9: portal re-entry cooldown
         self.aspect = ASPECT_DEFAULT  # the player's map canvas w / h (owner rule 22: sets the shape of their view box)
+        self.aspect_t = -1e9  # game time the aspect was last accepted (ASPECT_LATCH)
         self.ai = None  # bots: role, goal, memory, ...
 
 
@@ -837,8 +840,12 @@ class Game(BaseGame):
                 s.special = sp
         if "seq" in msg:
             s.seq = int(num(msg.get("seq"), s.seq, 0, 2 ** 31 - 1))
-        if "aspect" in msg:  # owner rule 22: clamped, so no shape of window shows more than VIEW_AREA allows a side
-            s.aspect = num(msg.get("aspect"), s.aspect, ASPECT_MIN, ASPECT_MAX)
+        if "aspect" in msg and self.t - s.aspect_t >= ASPECT_LATCH:
+            # owner rule 22: clamped, so no shape of window shows more than VIEW_AREA allows a side; latched for
+            # ASPECT_LATCH s so flipping it can't sweep a wider area than one box (CTO fix 1)
+            a = num(msg.get("aspect"), s.aspect, ASPECT_MIN, ASPECT_MAX)
+            if a != s.aspect:
+                s.aspect, s.aspect_t = a, self.t
 
     # ------------------------------------------------------------ simulation
     def step(self, dt):
@@ -1568,17 +1575,24 @@ class Game(BaseGame):
         for eid, _tick, e, to in self.events:
             if eid <= since or not (to is None or (me is not None and to == me.pid)):
                 continue
-            if box is not None:
+            if box is not None and not (me is not None and e["k"] == "portal" and e.get("pid") == me.pid):  # your own jump
                 cx, cy, fw, fh = box[:4]
-                if "x" in e and not (abs(e["x"] - cx) <= fw and abs(e["y"] - cy) <= fh):
-                    if e["k"] not in NEWS_EVENTS:
+                news = e["k"] in NEWS_EVENTS
+                seen = "x" in e and abs(e["x"] - cx) <= fw and abs(e["y"] - cy) <= fh  # its spot is on screen
+                if "x" in e and not seen:
+                    if not news:
                         continue
                     e = {k: v for k, v in e.items() if k not in ("x", "y")}
+                if "tx" in e and not (abs(e["tx"] - cx) <= fw and abs(e["ty"] - cy) <= fh):
+                    e = {k: v for k, v in e.items() if k not in ("tx", "ty")}  # a portal exit off screen (CTO fix 2)
                 pid = e.get("pid")
-                if pid is not None and (me is None or pid != me.pid):
+                if pid is not None and not seen and (me is None or pid != me.pid):  # a sound or news without a spot
                     o = self.skiffs.get(pid)
                     if o is None or not (abs(o.x - cx) <= fw and abs(o.y - cy) <= fh):
-                        continue
+                        if not news:
+                            continue
+                        # news about someone off screen: the text only (CTO fix 4)
+                        e = {k: v for k, v in e.items() if k not in ("pid", "x", "y", "tx", "ty")}
             out.append(e)
         return out
 
@@ -1601,7 +1615,11 @@ class Game(BaseGame):
                 continue
             # no aim angle (owner 2026-12-13: "do not give aim queues ... that other players would see")
             p = {"id": s.pid, "tm": s.team, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
-                 "hd": round(s.hd, 2), "hp": s.hp}
+                 "hd": round(s.hd, 2)}
+            if s is me:
+                p["hp"] = s.hp
+            else:  # others: a 0-4 level only (CTO fix 3: no exact hull to read off the wire)
+                p["hl"] = max(0, min(HP_LEVELS, s.hp * HP_LEVELS // HP))
             if s.shield > 0:
                 p["sh"] = 1
             if s.carry is not None:
