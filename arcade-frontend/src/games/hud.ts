@@ -25,15 +25,27 @@ export interface HudOptions {
   cameraKey?: string; // the camera toggle's hotkey (default CAMERA_KEY, C); Skimmer Skirmish uses V
   /** Opt-in: a fixed-size message line in the top bar (kill feed, lag notices: never over the arena). */
   messages?: boolean;
+  /** Opt-in: camera jump buttons right of the camera toggle, all on one carved plate (Castle Squabble H / M / E). The
+   *  game handles the hotkeys; a button's click calls onClick. */
+  jumps?: JumpButton[];
   /** Opt-in: the ping badge in the top bar (the page top bar hides its own; main.ts feeds it through GameClient.ping). */
   ping?: boolean;
 }
+
+/** A camera jump button: an inline SVG icon (no images, no emoji), the hotkey engraved bottom-right, words in the
+ *  tooltip only (docs/art/arcade-hud.md "Camera jump buttons"). */
+export interface JumpButton { key: string; hot: string; title: string; svg: string; onClick: () => void }
 
 export class Hud {
   readonly bar: CommandBar;
   readonly top = document.createElement("div");
   private res = document.createElement("div");
   private camBtn: HTMLButtonElement | null = null;
+  private camPlate: HTMLDivElement | null = null;
+  private jumpBtns = new Map<string, HTMLButtonElement>();
+  private pressed: string | null = null;
+  /** DOM writes of the jump buttons' pressed state (tests: only on change). */
+  jumpWrites = 0;
   private tipEl = document.createElement("div");
   private sb: HTMLDivElement | null = null;
   private sbRows: ScoreRow[] = [];
@@ -79,7 +91,21 @@ export class Hud {
       b.title = `Switch camera (${cameraKeyOf(opts.cameraKey).toUpperCase()})`;
       b.onclick = () => this.toggleCamera();
       this.camBtn = b;
-      this.top.append(b);
+      if (opts.jumps?.length) { // one carved plate: the toggle, then the jumps (Home - Middle - Enemy)
+        const plate = this.camPlate = document.createElement("div");
+        plate.className = "hud-camplate";
+        plate.append(b);
+        for (const j of opts.jumps) {
+          const jb = document.createElement("button");
+          jb.className = "hud-jump";
+          jb.title = j.title;
+          jb.innerHTML = `${j.svg}<span class="hud-jump-key">${j.hot}</span>`;
+          jb.onclick = () => j.onClick();
+          this.jumpBtns.set(j.key, jb);
+          plate.append(jb);
+        }
+        this.top.append(plate);
+      } else this.top.append(b);
     }
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
@@ -99,7 +125,7 @@ export class Hud {
   private kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
-    if (k === cameraKeyOf(this.opts.cameraKey) && this.camBtn && this.camBtn.style.display !== "none") this.toggleCamera();
+    if (k === cameraKeyOf(this.opts.cameraKey) && this.camBtn && (this.camPlate ?? this.camBtn).style.display !== "none") this.toggleCamera();
     else if (k === stopKeyOf(this.opts.stopKey) && this.opts.onStop && this.c.role === "player") this.opts.onStop();
   };
 
@@ -236,7 +262,17 @@ export class Hud {
 
   /** Shows or hides the camera toggle (only when the world is bigger than the screen). */
   cameraAvailable(on: boolean) {
-    if (this.camBtn) this.camBtn.style.display = on ? "" : "none";
+    const el = this.camPlate ?? this.camBtn;
+    if (el) el.style.display = on ? "" : "none";
+  }
+
+  /** Shows `key`'s jump button pressed (null: none). Touches the DOM only when it changes (call every frame). */
+  pressJump(key: string | null) {
+    if (key === this.pressed) return;
+    if (this.pressed) this.jumpBtns.get(this.pressed)?.classList.remove("on");
+    if (key) this.jumpBtns.get(key)?.classList.add("on");
+    this.pressed = key;
+    this.jumpWrites++;
   }
 
   toggleCamera() {

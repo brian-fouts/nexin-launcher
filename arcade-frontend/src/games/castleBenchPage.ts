@@ -32,7 +32,7 @@ export function benchPage(app: HTMLElement) {
   stage.append(canvas, hud);
   app.append(stage);
   const g2 = canvas.getContext("2d")!;
-  const opts = { fitAll: zoom === "map" }; // (the bench switches it: setZoom)
+  const opts = { fitAll: zoom === "map", hooks: true }; // (the bench switches it: setZoom)
   const client = castle({ canvas, g2, hud, send: () => {}, meId: "me", role: "player", toast: () => {} }, opts);
   const sc = benchScene(seed);
   let k = 0;

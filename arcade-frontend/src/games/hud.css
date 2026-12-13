@@ -70,6 +70,24 @@
 .hud-cam.on, .hud-btn.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
   box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); transform: translateY(1px); }
 
+/* camera jump buttons (Hud opts.jumps; docs/art/arcade-hud.md "Camera jump buttons"): the toggle and H / M / E on one
+   carved recess plate, bolted at each end; each jump an iron switch plate exactly like the toggle, fixed 32 x 28 px at
+   every window size, an 18 px bone silhouette, its hotkey engraved bottom-right; pressed = brass rim + inset */
+.hud-camplate { flex: none; position: relative; display: flex; align-items: center; gap: 4px; padding: 2px; border-radius: 2px;
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); }
+.hud-camplate::before, .hud-camplate::after { content: ""; position: absolute; top: 50%; width: 6px; height: 6px; margin-top: -3px; background: var(--hud-rivet); }
+.hud-camplate::before { left: -7px; }
+.hud-camplate::after { right: -7px; }
+.hud-camplate .hud-cam { height: 28px; box-sizing: border-box; padding: 0 12px; }
+.hud-jump { flex: none; position: relative; width: 32px; height: 28px; box-sizing: border-box; padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(#45474b, #333538 60%, #2a2c2f); border: 2px solid; border-color: var(--hud-iron-hi) var(--hud-iron) var(--hud-iron-lo) var(--hud-iron);
+  border-radius: 2px; box-shadow: inset 0 1px 0 rgba(255,255,255,.1), 0 1px 2px rgba(0,0,0,.6); transition: border-color .12s; }
+.hud-jump:hover { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); }
+.hud-jump.on { background: linear-gradient(#2a2c2f, #303235); border-color: var(--hud-brass-lo) var(--hud-brass) var(--hud-brass-hi) var(--hud-brass);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,.75), inset 0 0 0 1px rgba(210,173,90,.22); }
+.hud-jump svg { width: 18px; height: 18px; flex: none; display: block; margin: -3px 0 0 -4px; }
+.hud-jump-key { position: absolute; right: 1px; bottom: 0; font: 700 9px/9px system-ui, sans-serif; color: var(--hud-dim); text-shadow: var(--hud-text-shadow); pointer-events: none; }
+
 /* the message line (Hud opts.messages; feedback 30c1ef55: kill feed and lag notices off the arena): a carved box of
    exactly MSG_LINES (hudLogic.ts) lines; fixed width and height, long lines cut with an ellipsis, so it never resizes */
 .hud-msg { flex: 0 0 380px; width: 380px; height: 30px; box-sizing: border-box; padding: 0 8px; overflow: hidden; border-radius: 2px;

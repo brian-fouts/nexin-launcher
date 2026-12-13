@@ -101,3 +101,84 @@ export class CastleAlert {
     if (visibleNow || now - this.lastHit >= ALERT_QUIET) this.active = false;
   }
 }
+
+// ------------------------------------------------------------------------------------------------ jumps and pan
+// Plan "Feedback 2026-12-12: a map five screens long" step 4 (G5, M9) with the step 1 brief's numbers: H / M / E jump
+// to your castle / the middle / the enemy castle in <= 0.6 s; arrows and the screen edge pan 1 screen a second with a
+// 0.15 s ease-in. Everything here works on numbers or mutates the state it is given: nothing allocated per frame (M9).
+
+/** The three jump spots, in the HUD's order. */
+export type JumpSpot = "home" | "middle" | "enemy";
+export const JUMP_SPOTS: readonly JumpSpot[] = ["home", "middle", "enemy"];
+/** Their hotkeys (not WASD; no clash with 1-0 - = T R C U B Esc). */
+export const JUMP_KEYS: Readonly<Record<JumpSpot, string>> = { home: "h", middle: "m", enemy: "e" };
+/** The spot a key jumps to, or null. */
+export function jumpForKey(key: string): JumpSpot | null {
+  const k = key.toLowerCase();
+  return k === "h" ? "home" : k === "m" ? "middle" : k === "e" ? "enemy" : null;
+}
+/** A jump's ease time, s (brief: <= 0.6 s, no cut). */
+export const JUMP_TIME = 0.5;
+/** Pan speed in screens a second, and its ease-in (s). */
+export const PAN_SCREENS = 1;
+export const PAN_EASE = 0.15;
+/** A jump button shows pressed while the view centre is within this many screens of its spot. */
+export const PRESSED_NEAR = 0.25;
+
+/** The world width one screen shows (units). */
+export const screenW = (v: View, s: number) => v.w / s;
+
+/** The camera x clamped inside a W-wide map (the number cameraAt would use; allocates nothing). */
+export function clampCamX(x: number, v: View, s: number, W: number): number {
+  const hw = v.w / s / 2;
+  return W <= hw * 2 ? W / 2 : Math.min(W - hw, Math.max(hw, x));
+}
+
+/** A spot's world x before clamping: your castle, the middle, the enemy castle (a spectator: left castle / right). */
+export function jumpX(spot: JumpSpot, g: { w: number; cx: number[]; me?: { tm: number } }): number {
+  const mine = g.me ? g.me.tm : 0;
+  return spot === "middle" ? g.w / 2 : spot === "home" ? g.cx[mine] : g.cx[1 - mine];
+}
+
+/** One camera jump in flight (reused: start() overwrites it). */
+export interface Jump { spot: JumpSpot | null; from: number; to: number; t: number; active: boolean }
+export const newJump = (): Jump => ({ spot: null, from: 0, to: 0, t: 0, active: false });
+
+export function startJump(j: Jump, spot: JumpSpot, from: number, to: number) {
+  j.spot = spot; j.from = from; j.to = to; j.t = 0; j.active = from !== to;
+}
+
+/** Advances a jump by dt s; returns the camera x (smoothstep ease: starts and ends at rest, no cut). */
+export function stepJump(j: Jump, dt: number): number {
+  if (!j.active) return j.to;
+  j.t = Math.min(JUMP_TIME, j.t + dt);
+  const k = j.t / JUMP_TIME, e = k * k * (3 - 2 * k);
+  if (j.t >= JUMP_TIME) j.active = false;
+  return j.from + (j.to - j.from) * e;
+}
+
+/** Pan velocity state (units/s, signed). */
+export interface Pan { vel: number }
+/** One frame of manual pan: the speed ramps to 1 screen/s over PAN_EASE, stops at once on release, restarts on a turn.
+ *  Returns the camera's x step (units). */
+export function panStep(p: Pan, dir: number, v: View, s: number, dt: number): number {
+  if (dir === 0) { p.vel = 0; return 0; }
+  const top = screenW(v, s) * PAN_SCREENS;
+  if (p.vel * dir < 0) p.vel = 0;
+  const speed = Math.min(top, Math.abs(p.vel) + top * dt / PAN_EASE);
+  p.vel = dir * speed;
+  return p.vel * dt;
+}
+
+/** Which jump button shows pressed: Home while Follow is on; Middle / Enemy while the (clamped) view centre is within
+ *  PRESSED_NEAR screen of that spot; none while panning elsewhere. A spectator (`homeManual`: no Follow of its own)
+ *  gets Home the same way as Middle / Enemy. */
+export function pressedJump(mode: "follow" | "manual", camX: number, v: View, s: number,
+  g: { w: number; cx: number[]; me?: { tm: number } }, homeManual = false): JumpSpot | null {
+  if (mode === "follow") return "home";
+  const near = screenW(v, s) * PRESSED_NEAR;
+  if (homeManual && Math.abs(camX - clampCamX(jumpX("home", g), v, s, g.w)) <= near) return "home";
+  if (Math.abs(camX - clampCamX(jumpX("middle", g), v, s, g.w)) <= near) return "middle";
+  if (Math.abs(camX - clampCamX(jumpX("enemy", g), v, s, g.w)) <= near) return "enemy";
+  return null;
+}

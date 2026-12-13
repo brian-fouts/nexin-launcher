@@ -1696,3 +1696,20 @@ wires rule 1, CASTLE_HP 6000 and `castle10` with W 12010 (never before). Art ste
 - G1 single-interaction test: L_def 3.35 s < L_att 8.2 s (to the threat's x).
 - Signal for step 5 (not tuned, math-only rule): bot-only 2v2 matches got shorter, seeds 1-5 end at
   238/220/97/143/198 s (before: 238/378/269/385/433 s). The brief's fallback (CASTLE_HP 8000) waits for the live check.
+
+### Built (game-dev, 2026-12-13): step 4, camera jumps + own-front edge marker
+
+- Keys H / M / E (not WASD; no clash with 1-0 - = T R C U B Esc) and three HUD buttons (Home - Middle - Enemy) on one
+  carved plate right of the camera toggle (hud.ts `jumps`, hud.css `.hud-camplate` / `.hud-jump`, 32 x 28 fixed, inline
+  SVG icons in castleJumpIcons.ts). H = Follow, M / E = Manual centred there; every jump eases (smoothstep, 0.5 s) to the
+  clamped target, so it ends with no stall. Arrows / C / a drag cancel a jump. The castle-alert arrow click also jumps home.
+- Pan (arrows, screen edge): 1 screen/s (view width / scale) with a 0.15 s linear ease-in (was a flat 900 u/s).
+- Pressed state: Home with Follow, Middle / Enemy within 0.25 screen of the spot, none mid-pan; the DOM is touched only
+  when it changes. A spectator gets the same buttons (Home = left castle, in Manual).
+- G5 front marker (castleFront.ts): frontmost own ground unit; state from x over the last 3 s (+-150 u), held >= 1.5 s;
+  iron pennant plaque 30 x 36 on the side the front is, 12 px in, at the lane's y, 56 px below the alert arrow on the
+  same edge; fades 0.15 s, tint cross-fade 0.3 s, emblem swaps at the midpoint. History is a fixed Float64Array ring.
+- M9: jump / pan / pressed / placement write into reused state and return numbers; the layer scale never depends on the
+  camera x, so a jump never triggers `layerNeedsRedraw` (vitest at the 8 windows). M10: nothing new is sent.
+- Hint line and How to Play list H / M / E. Review hooks: the bench page (`?bench=1&zoom=game`) exposes
+  `window.__castleCam` (jump, forced front state, forced alert) for screenshots only.

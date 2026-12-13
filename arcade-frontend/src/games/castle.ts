@@ -3,8 +3,10 @@ import { play } from "../audio";
 import { GRID_STYLE, gridKey, gridLines, placeAt, type Zone } from "./castlePlace";
 import { byKindLevel, layerBounds, layerBytes, layerNeedsRedraw, layerScale, layerSig, type LayerState } from "./castleLayer";
 import { RowBlender, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
-import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, onScreen, panDir, viewRect, visible, type View } from "./castleCamera";
-import { follow, PAN_SPEED } from "./escapeCamera";
+import { cameraAt, CastleAlert, clampCamX, edgeArrow, fitView, followTarget, JUMP_SPOTS, jumpForKey, jumpX, newJump, onScreen, panDir, panStep, pressedJump, startJump, stepJump, viewRect, visible, type JumpSpot, type View } from "./castleCamera";
+import { follow } from "./escapeCamera";
+import { drawMarker, FrontTracker, frontX, newPlace, placeMarker, type FrontState } from "./castleFront";
+import { JUMP_ICON, JUMP_TITLE } from "./castleJumpIcons";
 import { worldBiggerThanScreen } from "./hudLogic";
 import { bar, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -38,8 +40,9 @@ import { goldPops } from "./castleGold";
 import { UPGRADE_SHOP, otherInfo, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
 import { Shop } from "./shop";
 
-/** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame). */
-export type CastleOpts = { fitAll?: boolean };
+/** The bench scene's options (castleBench.ts, ?bench=1): `fitAll` shows the whole map (the heaviest frame); `hooks`
+ *  puts window.__castleCam on the page (camera jumps, a forced front marker / castle alert for review screenshots). */
+export type CastleOpts = { fitAll?: boolean; hooks?: boolean };
 
 export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the castles are Tower Defense's (owner), rendered in 3D offscreen (loaded on demand; plain squares until then)
@@ -155,7 +158,18 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // "a pallette with every single option visible"), and the Rescue Strike. There is no shop building: always open-able.
   // the big map scrolls (brief "Big map"): Follow (default) keeps your castle centred; Manual pans by arrows, the
   // screen edge or a drag; panning by hand switches to Manual; C (or the HUD button) toggles
-  const hud = new Hud(c, { game: "castle-squabble", camera: "follow" }); // the shared HUD (hud.ts): coins on top, the selection below
+  // H / M / E (and the three buttons right of the toggle) jump to your castle, the middle, the enemy castle (plan
+  // "Feedback 2026-12-12: a map five screens long" step 4): H is Follow, M / E switch to Manual centred there
+  const jumpTo = (spot: JumpSpot) => {
+    const g = snaps.latest();
+    if (!g || !view || !f) return;
+    const home = spot === "home" && !!g.me; // a spectator's "home" is the left castle, in Manual
+    hud.setCamera(home ? "follow" : "manual");
+    pan.vel = 0;
+    startJump(jump, spot, cam.x, clampCamX(jumpX(spot, g), view, f.s, g.w));
+  };
+  const hud = new Hud(c, { game: "castle-squabble", camera: "follow", // the shared HUD
+    jumps: JUMP_SPOTS.map((k) => ({ key: k, hot: k[0].toUpperCase(), title: JUMP_TITLE[k], svg: JUMP_ICON[k], onClick: () => jumpTo(k) })) }); // (hud.ts): coins on top, the selection below
   const cmd = c.role === "player" ? hud.bar : null;
   // the upgrade popover (castleLevel.ts UPGRADE_SHOP): "one" = the picked building, "all" = every one of yours of its kind
   const shop = c.role === "player" ? new Shop(c.hud, UPGRADE_SHOP, "castle-squabble", (key) => {
@@ -180,6 +194,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     refresh();
   };
   const cam = { x: 0, y: 0, set: false };
+  const jump = newJump(), pan = { vel: 0 }; // M9: reused every frame
+  let front: FrontTracker | null = null; // your front's edge marker (G5), made once your team is known
+  const place = newPlace();
+  const flies = (k: string) => !!stat?.units?.[k]?.fly;
+  let forcedFront = null as { state: FrontState; x: number } | null; // review screenshots only (opts.hooks)
   let view: View | null = null;
   const keys = new Set<string>();
   let drag: { x: number; y: number; cx: number; cy: number; moved: boolean; button: number } | null = null;
@@ -239,7 +258,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
 
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT") return;
-    if (e.key.startsWith("Arrow")) { keys.add(e.key); manual(); e.preventDefault(); return; }
+    if (e.key.startsWith("Arrow")) { keys.add(e.key); jump.active = false; manual(); e.preventDefault(); return; }
+    const spot = !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey ? jumpForKey(e.key) : null;
+    if (spot) { jumpTo(spot); return; }
     if (c.role !== "player") return;
     const pick = kindForKey(e.key);
     if (pick) { sel = sel === pick ? null : pick; striking = false; refresh(); }
@@ -257,7 +278,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; mouse.shift = e.shiftKey;
     if (drag && f) { // drag pans (left button with nothing picked, or the middle button)
       const dx = mouse.x - drag.x, dy = mouse.y - drag.y;
-      if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; manual(); }
+      if (!drag.moved && Math.hypot(dx, dy) > 6) { drag.moved = true; jump.active = false; manual(); }
       if (drag.moved) cam.x = drag.cx - dx / f.s; // sideways only: the whole height is always on screen
     }
   };
@@ -325,9 +346,16 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     L.x = bb[0]; L.y = bb[1]; L.w = cv.width / scale; L.h = cv.height / scale;
   }
   let g0 = 75; // the snapshot's cell (the fallback squares' size)
+  if (opts.hooks) (window as any).__castleCam = { // review screenshots (bench page): jumps, a forced marker / alert
+    jump: jumpTo,
+    front: (state: FrontState | null, x = 0) => { forcedFront = state ? { state, x } : null; },
+    alert: () => alert.hit(performance.now() / 1000, false),
+    cam: () => ({ x: cam.x, mode: hud.cameraMode, jumping: jump.active, w: view && f ? view.w / f.s : 0 }),
+    marker: () => ({ x: place.x, y: place.y, side: place.side, alpha: front?.alpha ?? 0, state: front?.state }),
+  };
   const md = (e: PointerEvent) => {
     mm(e);
-    if (arrowAt && Math.hypot(mouse.x - arrowAt.x, mouse.y - arrowAt.y) < 40) { hud.setCamera("follow"); return; } // jump home
+    if (arrowAt && Math.hypot(mouse.x - arrowAt.x, mouse.y - arrowAt.y) < 40) { jumpTo("home"); return; } // jump home
     if (e.button === 1 || (e.button === 0 && !sel && !striking && !e.shiftKey)) {
       drag = { x: mouse.x, y: mouse.y, cx: cam.x, cy: cam.y, moved: false, button: e.button };
       if (e.button === 1) { e.preventDefault(); return; }
@@ -459,11 +487,15 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       hud.cameraAvailable(worldBiggerThanScreen(g.w, g.h, s, v.w, v.h));
       const [hx] = followTarget(g);
       if (!cam.set) { cam.x = hx; cam.set = true; }
-      if (hud.cameraMode === "follow") cam.x = follow(cam.x, hx, camDt);
-      else cam.x += panDir(keys, mouse, v, !!drag) * PAN_SPEED * camDt; // edge pan and arrows (Manual only)
+      // C pressed mid-jump (a player's Home jump is Follow, the others Manual): the jump gives way
+      if (jump.active && g.me && (jump.spot === "home") !== (hud.cameraMode === "follow")) jump.active = false;
+      if (jump.active) cam.x = stepJump(jump, camDt); // H / M / E: eased, <= 0.6 s, no cut
+      else if (hud.cameraMode === "follow") cam.x = follow(cam.x, hx, camDt);
+      else cam.x += panStep(pan, panDir(keys, mouse, v, !!drag), v, s, camDt); // arrows and edge: 1 screen/s (Manual only)
       const at = cameraAt(cam.x, cam.y, v, s, g.w, g.h);
       cam.x = at.cx; cam.y = at.cy;
       f = at.f;
+      hud.pressJump(pressedJump(g.me ? hud.cameraMode : "manual", cam.x, v, s, g, !g.me));
       perfAdd("logic", t0);
       t0 = pnow();
       g2.save();
@@ -660,12 +692,26 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         g2.restore();
         label(g2, "Your castle is under attack! (click the arrow or C)", v.left + v.w / 2, v.top + 26, 18, "#ff6b6b");
       }
+      // your front's edge marker (G5): your team's frontmost ground unit, while it is off screen; tinted advancing /
+      // holding / falling back. Own units only, not a minimap
+      if (g.me) {
+        const fwd = g.me.tm === 0 ? 1 : -1;
+        front ??= new FrontTracker(fwd);
+        const fx = forcedFront ? forcedFront.x : frontX(units, g.me.tm, flies);
+        const sx = fx * f.s + f.ox;
+        front.update(now / 1000, fx, sx < v.left || sx > v.left + v.w, dt);
+        if (forcedFront) front.force(forcedFront.state);
+        if (front.alpha > 0) {
+          placeMarker(place, front.x, g.cyy, f, v, h, arrowAt);
+          drawMarker(g2, place, front, now / 1000, fwd);
+        }
+      }
       // HUD
       label(g2, `${TEAM_NAME[0]} castle ${g.castle[0]}`, w / 2 - 30, 26, 16, TEAM[0], "right");
       label(g2, fmtTime(g.tl - g.t), w / 2, 26, 14, "#ccc");
       label(g2, `${g.castle[1]} ${TEAM_NAME[1]} castle`, w / 2 + 30, 26, 16, TEAM[1], "left");
       if (g.me) {
-        if (!sel && !striking) label(g2, `B: Build menu (or ${PICK_KEYS}), then click your build grid · ${hud.cameraMode === "follow" ? "camera on your castle (C: manual)" : "arrows, screen edge or drag pan · C: home"}`, w / 2, h - 12, 13, "#adb5bd");
+        if (!sel && !striking) label(g2, `B: Build menu (or ${PICK_KEYS}), then click your build grid · H / M / E: home / middle / enemy · ${hud.cameraMode === "follow" ? "C: manual camera" : "arrows, edge or drag pan"}`, w / 2, h - 12, 13, "#adb5bd");
       }
       if (boardFor !== g) { // once a snapshot (heap: no per-frame copies)
         boardFor = g;
