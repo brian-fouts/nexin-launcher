@@ -36,10 +36,14 @@ describe('update data (for humans: a few words per bullet)', () => {
     for (const g of [LAUNCHER, ...GAMES]) expect(UPDATES[g], g).toBeDefined()
   })
 
-  it('plans the play-area clean-up for every game that had messages over it (owner 2026-12-13)', () => {
+  it('ships the play-area clean-up for every game that had messages over it (owner 2026-12-13)', () => {
     const games = ['Bling My Grunt', 'Bounty Hunters', 'Capture the Flag', 'Skimmer Skirmish', 'Castle Squabble', 'Chonk Sticks',
-      'Ice Shenanigans', 'Polar Pickup', 'Shroom World', 'Tower Defense']
-    for (const g of games) expect(UPDATES[g].next, g).toContain('Messages moved off the play area')
+      'Ice Shenanigans', 'Polar Pickup', 'Shroom World', 'Tower Defense', "Texas Hold'em"]
+    for (const g of games) {
+      const item = g === "Texas Hold'em" ? 'Messages moved off the table' : 'Messages moved off the play area'
+      expect(UPDATES[g].next, g).not.toContain(item)
+      expect(UPDATES[g].new.find((e) => e.date === '2026-12-13')?.items, g).toContain(item)
+    }
   })
 
   it('keeps every bullet to a few words and every entry short', () => {
