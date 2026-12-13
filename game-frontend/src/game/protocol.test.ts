@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { canMove, isSafeRedirect, parseMessage, rematchButton, statusText, websocketUrl, type GameView } from './protocol'
+import {
+  canMove, isSafeRedirect, parseMessage, rematchButton, sideMessage, startMessage, statusText, websocketUrl, type GameView,
+} from './protocol'
 
 const base: GameView = {
-  role: 'player', me: 'A', myColor: 'black', players: { black: 'A', red: 'B' }, state: 'in_progress',
+  role: 'player', me: 'A', myColor: 'black', players: { black: 'A', red: 'B' }, phase: 'playing', lobby: null,
+  state: 'in_progress',
   board: [], currentTurn: 'black', mustContinue: null, validMoves: [], result: null, rematch: null, watchers: 0,
 }
 const loc = { protocol: 'https:', host: 'game.loki-console.com' }
@@ -22,10 +25,11 @@ describe('websocketUrl', () => {
 })
 
 describe('statusText', () => {
-  it('your turn / their turn / waiting', () => {
+  it('your turn / their turn; never waiting for an opponent (the board shows only after Start)', () => {
     expect(statusText(base)).toBe('Your turn')
     expect(statusText({ ...base, currentTurn: 'red' })).toBe("B's turn")
-    expect(statusText({ ...base, state: 'waiting' })).toBe('Waiting for an opponent…')
+    expect(statusText({ ...base, players: { black: 'A', red: 'Bot' }, currentTurn: 'red' })).toBe("Bot's turn")
+    expect(statusText({ ...base, state: 'waiting' })).not.toMatch(/waiting/i)
     expect(statusText({ ...base, mustContinue: [1, 2] })).toBe('Continue jumping!')
   })
   it('shows the game-over reason; winner sees You won!', () => {
@@ -44,6 +48,7 @@ describe('canMove', () => {
     expect(canMove({ ...base, currentTurn: 'red' })).toBe(false)
     expect(canMove({ ...base, role: 'watcher' })).toBe(false)
     expect(canMove({ ...base, state: 'waiting' })).toBe(false)
+    expect(canMove({ ...base, phase: 'lobby' })).toBe(false)
   })
 })
 
@@ -59,6 +64,15 @@ describe('rematchButton', () => {
 })
 
 describe('messages and redirects', () => {
+  it('lobby messages: side is exactly the colour, start carries nothing else (F2)', () => {
+    expect(JSON.parse(sideMessage('red'))).toEqual({ type: 'side', side: 'red' })
+    expect(JSON.parse(startMessage())).toEqual({ type: 'start' })
+  })
+  it('parses a lobby state message', () => {
+    const lobby = { seats: { black: { name: 'A', you: true, host: true }, red: null }, host: true, startIn: 2.5 }
+    const msg = parseMessage(JSON.stringify({ ...base, type: 'state', phase: 'lobby', lobby }))
+    expect(msg?.type === 'state' && msg.phase === 'lobby' && msg.lobby?.startIn).toBe(2.5)
+  })
   it('parses server messages, ignores junk', () => {
     expect(parseMessage('{"type":"error","message":"full"}')).toEqual({ type: 'error', message: 'full' })
     expect(parseMessage('nope')).toBeNull()

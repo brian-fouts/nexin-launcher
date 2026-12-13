@@ -81,6 +81,12 @@ CTO requirements: docs/tech/checkers-lobby.md (D1, L1-L5, B1-B6, R1, F1-F2, T1-T
    cleared on unmount; "Waiting for an opponent" removed. `protocol.ts` types updated. Tests: `lobby.test.ts`
    (host/non-host, grace label, confirm flow, pointer-only click), `protocol.test.ts`, render tests: no board in
    lobby, no timer left after unmount. Deploy: none.
+   **Done (2026-12-13):** `src/game/lobby.ts` (lobbyModel, startButton, startClick pointer-only, screenFor, `countdown`
+   helper that leaves no timer after stop) and `src/pages/CheckersLobby.tsx` (plain DOM, Black/Red columns, crown and
+   "(you)" chips, "Open (a bot if you start)" for the host, "Open" for others, Sit here, Start with countdown and
+   "Start with 1 bot?" confirm + "Wait for a player", Invite). The confirm resets when a seat fills or frees.
+   `Checkers.tsx` mounts the board only once phase is not lobby; `statusText` has no waiting state; `canMove` needs
+   phase playing. Tests: `lobby.test.ts`, `protocol.test.ts`, `CheckersLobby.test.tsx` (server-rendered markup).
 4. **game-dev (deployer), deploy + measure:** move the Checkers `next` item to `new` under the deploy date in
    `matchmaker-frontend/src/updates/updatesData.ts`; `scripts/deploy.sh game-backend game-frontend
    matchmaker-frontend` (backend.yaml CPU limit ships with game-backend). Then B2: time `choose_move` on the pod

@@ -1,13 +1,34 @@
 // Checkers WebSocket protocol, matchmaker v2 (docs/matchmaker-spec.md §6). Pure functions, unit-tested.
 
+export type Color = 'black' | 'red'
+
+/** One lobby seat: names and flags only, never an identity id (docs/tech/checkers-lobby.md L4). */
+export interface LobbySeat {
+  name: string
+  you: boolean
+  host: boolean
+}
+
+/** The lobby block of a state message, sent while phase is "lobby" (game-backend consumers.py lobby_view). */
+export interface LobbyView {
+  seats: { black: LobbySeat | null; red: LobbySeat | null }
+  /** you are the host (only the host gets a Start button) */
+  host: boolean
+  /** seconds until the server accepts Start; display only (F2) */
+  startIn: number
+}
+
 export interface GameView {
   role: 'player' | 'watcher'
   me: string
-  myColor: 'black' | 'red' | null
+  myColor: Color | null
   players: { black: string | null; red: string | null }
+  /** lobby until the host starts (roster locked from then on), playing, then ended */
+  phase: 'lobby' | 'playing' | 'ended'
+  lobby: LobbyView | null
   state: 'waiting' | 'in_progress' | 'complete'
   board: number[][]
-  currentTurn: 'black' | 'red'
+  currentTurn: Color
   mustContinue: number[] | null
   validMoves: { from: number[]; to: number[] }[]
   result: { reason: string; winner: string | null } | null
@@ -40,6 +61,15 @@ export function websocketUrl(
   return `${base}/ws/checkers/?${q.toString()}`
 }
 
+/** The client's lobby messages: only these shapes are ever sent (F2: Start carries nothing else). */
+export function sideMessage(side: Color): string {
+  return JSON.stringify({ type: 'side', side })
+}
+
+export function startMessage(): string {
+  return JSON.stringify({ type: 'start' })
+}
+
 export function parseMessage(raw: string): ServerMessage | null {
   try {
     const msg = JSON.parse(raw)
@@ -60,13 +90,13 @@ export function isSafeRedirect(url: string): boolean {
 }
 
 export function canMove(v: GameView): boolean {
-  return v.role === 'player' && v.state === 'in_progress' && !v.result && v.myColor === v.currentTurn
+  return v.role === 'player' && v.phase === 'playing' && v.state === 'in_progress' && !v.result && v.myColor === v.currentTurn
 }
 
-/** The one-line status shown above the board. */
+/** The one-line status shown above the board. The board only shows after Start (roster locked), so there is no
+ *  waiting-for-an-opponent state. */
 export function statusText(v: GameView): string {
   if (v.result) return v.result.reason === `${v.me} won` && v.role === 'player' ? 'You won!' : v.result.reason
-  if (v.state === 'waiting') return v.role === 'player' ? 'Waiting for an opponent…' : 'Waiting for players…'
   const turnName = v.players[v.currentTurn] ?? v.currentTurn
   if (v.role === 'watcher') return `Watching: ${turnName} (${v.currentTurn}) to move`
   if (canMove(v)) return v.mustContinue ? 'Continue jumping!' : 'Your turn'
