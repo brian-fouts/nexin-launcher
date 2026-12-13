@@ -1,22 +1,46 @@
-"""Checkers WebSocket on matchmaker v2: tickets, lobby (host, sides, Start, empty-lobby timer), seating, watchers,
-full, resume, win, rematch. docs/checkers-design.md §1, docs/tech/checkers-lobby.md."""
+"""Checkers WebSocket on matchmaker v2, launched from the launcher lobby's lineup (docs/matchmaker-spec.md §13 step 5):
+colours and the bot from the lineup, "Starting..." until the rostered humans are here, no-show abandon, no in-game
+lobby, tickets, watchers, resume, win, rematch (sides swapped / launcher lobby)."""
 import asyncio
+import importlib.util
+import pathlib
 
 import pytest
 from channels.layers import channel_layers
 from channels.testing import WebsocketCommunicator
 
-from nexin_game import GameServer, MatchmakerClient
+from nexin_game import MatchmakerClient
 from games import checkers, consumers, nexin
 from games.checkers import BLACK, EMPTY, RED
+
+LOBBY_URL = "https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001"
+
+
+def lineup(black="A", red="B"):
+    """The launcher lobby's lineup: team 0 = Black, team 1 = Red; None = the bot on that side."""
+    out = []
+    for team, who in enumerate((black, red)):
+        out.append({"team": team, "seat": 0, "bot": True} if who is None
+                   else {"team": team, "seat": 0, "identity_id": who, "name": who})
+    return out
+
+
+def swapped(old):
+    """What the matchmaker's rematch does for `rematch: swap_teams` (api/v2/layouts.rematch_seats)."""
+    return [{**e, "team": 1 - e["team"]} for e in old]
 
 
 class FakeMatchmaker:
     def __init__(self):
-        self.tickets, self.completed, self.calls = {}, [], []
+        self.tickets, self.completed, self.calls, self.registered = {}, [], [], []
         self.gs = None
-        self.offers = {}
         self.single = False  # rematch: only one human was in the game (a bot game): the new session comes at once
+
+    def _create(self, old_sid, creator):
+        status, created = self.gs.handle_control({"Authorization": f"Bearer {self.gs.control_token}"},
+                                                 {"creator": creator, "lineup": swapped(self.gs.get(old_sid).lineup)})
+        assert status == 201, created
+        return created["session_id"]
 
     def __call__(self, method, url, body, headers):
         path = url.split("/api/v2/", 1)[1]
@@ -24,6 +48,7 @@ class FakeMatchmaker:
         if path == "auth/app-token/":
             return 200, {"access": "t", "expires_in": 300}
         if path == "server/register":
+            self.registered.append(body)
             return 201, {"server_id": "srv"}
         if path == "server/heartbeat":
             return 200, {"close": []}
@@ -33,30 +58,28 @@ class FakeMatchmaker:
         if path.endswith("/complete"):
             self.completed.append((path.split("/")[2], body["reason"]))
             return 204, {}
-        if path.endswith("/rematch") and self.single:
-            status, created = self.gs.handle_control({"Authorization": f"Bearer {self.gs.control_token}"},
-                                                     {"creator": body["proposer"]})
-            new = created["session_id"]
-            pid = body["proposer"]["identity_id"]
-            return 201, {"session_id": new, "watcher_urls": [],
-                         "tickets": {pid: f"https://game.loki-console.com/checkers?ticket={pid}-2&session_id={new}"}}
         if path.endswith("/rematch"):
-            self.offers["o1"] = {"accepted": [body["proposer"]["identity_id"]]}
-            return 201, {"offer_id": "o1", "expires_at": 9e9}
+            old = path.split("/")[2]
+            self.rematch_of = old
+            if self.single:  # one human: launched at once with the old lineup, sides swapped
+                new = self._create(old, body["proposer"])
+                pid = body["proposer"]["identity_id"]
+                return 201, {"session_id": new, "watcher_urls": [],
+                             "tickets": {pid: f"https://game.loki-console.com/checkers?ticket={pid}-2&session_id={new}"}}
+            return 201, {"offer_id": "o1", "expires_at": 9e9, "lobby_id": "l1", "lobby_url": LOBBY_URL}
         if path.endswith("/accept"):
-            # like the real matchmaker: create the new session through the game's control endpoint
-            status, created = self.gs.handle_control({"Authorization": f"Bearer {self.gs.control_token}"},
-                                                     {"creator": {"identity_id": "A"}})
-            new = created["session_id"]
+            # everyone accepted: the matchmaker launches the rematch lobby at once (sides swapped); the accepter gets
+            # a ticket here, the proposer through their lobby poll
+            new = self._create(self.rematch_of, {"identity_id": "A"})
+            wid = body["identity"]["identity_id"]
             return 201, {"session_id": new,
-                         "tickets": {i: f"https://game.loki-console.com/checkers?ticket={i}-2&session_id={new}"
-                                     for i in ("A", body["identity"]["identity_id"])},
+                         "tickets": {wid: f"https://game.loki-console.com/checkers?ticket={wid}-2&session_id={new}"},
                          "watcher_urls": ["https://game.loki-console.com/checkers?ticket=w-2"]}
         return 404, {}
 
     def ticket(self, key, session_id, role="player", identity=None):
-        self.tickets[key] = {"identity_id": identity or key, "name": key, "kind": "alias", "session_id": session_id,
-                             "role": role, "settings": {}, "watchers_allowed": True}
+        self.tickets[key] = {"identity_id": identity or key, "name": "ticket-" + key, "kind": "alias",
+                             "session_id": session_id, "role": role, "settings": {}, "watchers_allowed": True}
         return key
 
 
@@ -66,16 +89,19 @@ def mm():
     fake = FakeMatchmaker()
     gs = nexin.build(MatchmakerClient("http://mm", "app", "secret", transport=fake))
     fake.gs = gs
-    fake.now = [1000.0]  # server clock (Start grace); tests move it with advance()
+    fake.now = [1000.0]  # server clock; tests move it with advance()
     gs.clock = lambda: fake.now[0]
     nexin.set_for_tests(gs)
+    consumers._starting_timers.clear()
     yield fake
+    consumers._starting_timers.clear()
     nexin.set_for_tests(None)
 
 
-def new_session(mm):
+def new_session(mm, black="A", red="B"):
     status, body = mm.gs.handle_control({"Authorization": f"Bearer {mm.gs.control_token}"},
-                                        {"creator": {"identity_id": "A", "name": "A"}})
+                                        {"creator": {"identity_id": black or red, "name": black or red},
+                                         "lineup": lineup(black, red)})
     assert status == 201 and body["connect"]["path"] == "/checkers"
     return body["session_id"]
 
@@ -97,6 +123,13 @@ async def last_state(c):
     return msg
 
 
+async def next_redirect(c):
+    msg = await c.receive_json_from(timeout=2)
+    while msg["type"] != "redirect":
+        msg = await c.receive_json_from(timeout=2)
+    return msg["url"]
+
+
 def run(coro):
     asyncio.run(coro)
 
@@ -105,21 +138,53 @@ def advance(mm, seconds=5.0):
     mm.now[0] += seconds
 
 
-async def start(mm, host):
-    """The host clicks Start after the grace; returns the host's newest state."""
-    advance(mm)
-    await host.send_json_to({"type": "start"})
-    return await last_state(host)
-
-
 async def two_players_started(mm, sid):
+    """A (Black) and B (Red) both connect: the game plays at once."""
     a = await connect(mm.ticket("A", sid), sid)
     b = await connect(mm.ticket("B", sid), sid)
-    await last_state(b)
-    s = await start(mm, a)
+    s = await last_state(b)
     assert s["phase"] == "playing"
-    await last_state(b)
+    await last_state(a)
     return a, b
+
+
+def test_registers_the_launcher_lobby_layout(mm):
+    mm.gs.register()
+    body = mm.registered[-1]
+    assert body["lobby"] == {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start", "bots_max": 1,
+                             "rematch": "swap_teams"}
+    assert body["roster_locked"] is True and body["players"] == {"min": 2, "max": 2}
+
+
+def _matchmaker_layouts():
+    """The matchmaker's own validator (api/v2/layouts.py) when the repo is checked out next to us."""
+    path = pathlib.Path(__file__).resolve().parents[3] / "matchmaker-backend" / "api" / "v2" / "layouts.py"
+    if not path.exists():
+        pytest.skip("matchmaker-backend not in this checkout (container run)")
+    spec = importlib.util.spec_from_file_location("mm_layouts", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_matchmaker_accepts_the_layout_and_swaps_sides_on_rematch():
+    mod = _matchmaker_layouts()
+    layout = mod.resolve(mod.validate_layout(nexin.LOBBY, schema=[], players_max=2), None, {}, 2)
+    assert layout["per_team"] == [1, 1]
+    seats = mod.rematch_seats(lineup("A", None), layout)
+    assert {e.get("identity_id", "bot"): e["team"] for e in seats} == {"A": 1, "bot": 0}
+
+
+def test_no_session_without_a_lineup_and_bad_lineups_refused(mm):
+    auth = {"Authorization": f"Bearer {mm.gs.control_token}"}
+    status, body = mm.gs.handle_control(auth, {"creator": {"identity_id": "A"}})
+    assert status == 409 and "launcher lobby" in body["reason"]
+    for bad in (lineup(None, None), lineup("A", "A"), [{"team": 2, "seat": 0, "identity_id": "A", "name": "A"}],
+                [{"team": 0, "seat": 1, "identity_id": "A", "name": "A"}],
+                [{"team": 0, "seat": 0, "identity_id": "A", "name": "A", "color": "red"}]):
+        status, _ = mm.gs.handle_control(auth, {"creator": {"identity_id": "A"}, "lineup": bad})
+        assert status == 400, bad
+    assert mm.gs.sessions == {}
 
 
 def test_bad_ticket_gets_error_and_close(mm):
@@ -132,254 +197,132 @@ def test_bad_ticket_gets_error_and_close(mm):
     run(go())
 
 
-def test_second_join_stays_in_lobby_until_host_starts_third_full_watcher_read_only(mm):
-    sid = new_session(mm)
+def test_two_humans_from_the_lineup_starting_until_both_here(mm):
+    sid = new_session(mm, black="B", red="A")  # sides come from the lineup, not from who arrives first
 
     async def go():
         a = await connect(mm.ticket("A", sid), sid)
         s = await last_state(a)
-        assert s["myColor"] == "black" and s["state"] == "waiting" and s["phase"] == "lobby"
-        assert s["lobby"]["host"] is True and s["lobby"]["seats"]["red"] is None
+        assert s["phase"] == "starting" and s["state"] == "in_progress" and s["myColor"] == "red"
+        assert s["validMoves"] == [] and "lobby" not in s
+        assert s["players"] == {"black": "B", "red": "A"}  # the lineup's names, never the ticket's
         b = await connect(mm.ticket("B", sid), sid)
         s = await last_state(b)
-        assert s["myColor"] == "red" and s["state"] == "waiting" and s["phase"] == "lobby"  # no auto-start
-        assert s["lobby"]["host"] is False
-        assert s["lobby"]["seats"]["black"] == {"name": "A", "you": False, "host": True}
-        assert s["lobby"]["seats"]["red"] == {"name": "B", "you": True, "host": False}
-        c = await connect(mm.ticket("C", sid), sid)
-        assert (await c.receive_json_from())["message"] == "This session is full."
+        assert s["phase"] == "playing" and s["myColor"] == "black" and s["validMoves"]
+        assert (await last_state(a))["phase"] == "playing"
+        assert sid not in consumers._starting_timers
+        c = await connect(mm.ticket("C", sid), sid)  # a valid ticket, but not in the lineup (T3)
+        assert (await c.receive_json_from())["message"] == "You're not in this game's lineup."
         w = await connect(mm.ticket("W", sid, role="watcher"), sid)
         s = await last_state(w)
-        assert s["role"] == "watcher" and s["phase"] == "lobby" and s["lobby"]["host"] is False
-        assert s["lobby"]["seats"]["black"]["name"] == "A"
-        await last_state(a)
-        s = await start(mm, a)
-        assert s["phase"] == "playing" and s["state"] == "in_progress" and s["lobby"] is None
-        assert s["players"] == {"black": "A", "red": "B"}
-        s = await last_state(w)
-        assert s["phase"] == "playing" and s["myColor"] is None and s["validMoves"] == []
-        await w.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})  # ignored
-        assert await a.receive_nothing(timeout=0.1)
-        assert mm.gs.get(sid).data["current_turn"] == "black"
+        assert s["role"] == "watcher" and s["phase"] == "playing" and s["myColor"] is None and s["validMoves"] == []
+        await last_state(b)  # the watcher count changed
+        await w.send_json_to({"type": "move", "from": [5, 0], "to": [4, 1]})  # ignored
+        assert await b.receive_nothing(timeout=0.1)
+        await b.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})
+        assert (await last_state(a))["currentTurn"] == "red"
         assert mm.gs.snapshot()[0]["watchers"] == 1
         for x in (a, b, w):
             await x.disconnect()
     run(go())
 
 
-def test_start_refused_for_non_host_during_grace_and_second_start_is_noop(mm, monkeypatch):
-    sid = new_session(mm)
-    locks = []
-    real_lock = mm.gs.lock_roster
-    monkeypatch.setattr(mm.gs, "lock_roster", lambda s: (locks.append(s), real_lock(s)))
-
-    async def go():
-        a = await connect(mm.ticket("A", sid), sid)
-        b = await connect(mm.ticket("B", sid), sid)
-        await last_state(a)
-        await last_state(b)
-        await b.send_json_to({"type": "start"})  # not the host
-        assert (await b.receive_json_from())["message"] == "Only the host can start the game."
-        await a.send_json_to({"type": "start"})  # within the 3 s grace on the server clock
-        assert (await a.receive_json_from())["type"] == "error"
-        assert consumers.phase(mm.gs.get(sid)) == "lobby"
-        advance(mm, 2.9)
-        assert 0 < consumers.start_wait(mm.gs.get(sid), mm.gs.clock) < 0.2
-        await a.send_json_to({"type": "start"})
-        assert (await a.receive_json_from())["type"] == "error"
-        s = await start(mm, a)
-        assert s["phase"] == "playing"
-        await a.send_json_to({"type": "start"})  # second Start: nothing happens
-        await b.send_json_to({"type": "start"})
-        assert await a.receive_nothing(timeout=0.1)
-        assert mm.gs.get(sid).roster_locked and mm.gs.get(sid).state == "in_progress"
-        await a.disconnect()
-        await b.disconnect()
-    run(go())
-    assert locks == [sid]  # locked exactly once
-
-
-def test_start_with_open_seat_gives_it_to_the_bot(mm):
+def test_starting_refuses_moves_and_plays_after_the_wait_without_the_no_show(mm, monkeypatch):
+    monkeypatch.setattr(consumers, "STARTING_SECONDS", 0.15)
     sid = new_session(mm)
 
     async def go():
         a = await connect(mm.ticket("A", sid), sid)
-        await last_state(a)
-        s = await start(mm, a)
-        assert s["phase"] == "playing" and s["players"] == {"black": "A", "red": "Bot"}
-        assert mm.gs.get(sid).data["bot"] == "red" and mm.gs.get(sid).roster_locked
-        await a.disconnect()
-    run(go())
-
-
-def test_side_swap_changes_who_moves_first(mm):
-    sid = new_session(mm)
-
-    async def go():
-        a = await connect(mm.ticket("A", sid), sid)
-        await last_state(a)
-        await a.send_json_to({"type": "side", "side": "red"})
-        s = await last_state(a)
-        assert s["myColor"] == "red" and s["lobby"]["seats"]["black"] is None
-        b = await connect(mm.ticket("B", sid), sid)
-        s = await last_state(b)
-        assert s["myColor"] == "black"
-        await b.send_json_to({"type": "side", "side": "red"})  # taken: ignored
-        await a.send_json_to({"type": "side", "side": "red"})  # already there: ignored
-        assert await b.receive_nothing(timeout=0.1)
-        await last_state(a)
-        s = await start(mm, a)
-        assert s["myColor"] == "red" and s["validMoves"] == []
-        s = await last_state(b)
-        assert s["myColor"] == "black" and s["currentTurn"] == "black" and s["validMoves"]
-        await a.send_json_to({"type": "side", "side": "black"})  # after Start: ignored
-        assert await a.receive_nothing(timeout=0.1)
-        await a.disconnect()
-        await b.disconnect()
-    run(go())
-
-
-def test_host_passes_to_other_player_and_creator_takes_it_back(mm):
-    sid = new_session(mm)  # creator "A"
-
-    async def go():
-        b = await connect(mm.ticket("B", sid), sid)
-        s = await last_state(b)
-        assert s["lobby"]["host"] is True and s["myColor"] == "black"
-        a = await connect(mm.ticket("A", sid), sid)
-        s = await last_state(a)
-        assert s["lobby"]["host"] is True and s["myColor"] == "red"  # creator is host, B keeps Black
-        assert (await last_state(b))["lobby"]["host"] is False
-        await a.disconnect()
-        s = await last_state(b)
-        assert s["lobby"]["host"] is True and s["lobby"]["seats"]["red"] is None
-        assert s["lobby"]["startIn"] == 3.0  # grace restarts for the new host
-        await b.disconnect()
-    run(go())
-
-
-def test_t1_empty_lobby_waits_120s_then_abandons(mm, monkeypatch):
-    sid = new_session(mm)
-
-    async def go():
-        a = await connect(mm.ticket("A", sid), sid)
-        await last_state(a)
-        loop = asyncio.get_running_loop()
-        await a.disconnect()
+        assert (await last_state(a))["phase"] == "starting"
+        await a.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})  # no moves while starting
         await asyncio.sleep(0.05)
-        handle = consumers._lobby_timers[sid]
-        assert 119 < handle.when() - loop.time() <= 120  # real constant, one call_later per session
-        assert mm.completed == []
-        handle.cancel()
-        consumers._lobby_timers.pop(sid)
+        assert mm.gs.get(sid).data["ply"] == 0
+        s = await last_state(a)  # the timer fires: B never came, A plays anyway
+        assert s["phase"] == "playing" and s["players"] == {"black": "A", "red": "B"} and s["validMoves"]
+        await a.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})
+        assert (await last_state(a))["currentTurn"] == "red"
+        b = await connect(mm.ticket("B", sid), sid)  # B arrives late and takes Red
+        s = await last_state(b)
+        assert s["myColor"] == "red" and s["phase"] == "playing" and s["validMoves"]
+        await a.disconnect()
+        await b.disconnect()
     run(go())
 
-    monkeypatch.setattr(consumers, "LOBBY_EMPTY_SECONDS", 0.3)  # scale: 0.3 s stands for 120 s
 
-    async def rejoin():
+def test_timer_with_nobody_connected_waits_for_the_next_arrival(mm, monkeypatch):
+    monkeypatch.setattr(consumers, "STARTING_SECONDS", 0.3)
+    sid = new_session(mm)
+
+    async def go():
         a = await connect(mm.ticket("A", sid), sid)
-        await last_state(a)
         await a.disconnect()
-        await asyncio.sleep(0.15)  # "60 s" later the host is back with a fresh ticket
-        a2 = await connect(mm.ticket("A-again", sid, identity="A"), sid)
-        s = await last_state(a2)
-        assert s["phase"] == "lobby" and s["lobby"]["host"] is True and s["myColor"] == "black"
-        assert sid not in consumers._lobby_timers
-        await asyncio.sleep(0.4)
-        assert mm.completed == []
+        await asyncio.sleep(0.45)
+        assert sid not in consumers._starting_timers and mm.gs.get(sid).data["start_waited"]
+        assert consumers.phase(mm.gs.get(sid)) == "starting"  # never a game with nobody in it
+        a2 = await connect(mm.ticket("A2", sid, identity="A"), sid)
+        assert (await last_state(a2))["phase"] == "playing"
         await a2.disconnect()
-        await asyncio.sleep(0.45)  # "121 s" empty
-        assert mm.completed == [(sid, "game abandoned")]
-        assert consumers.phase(mm.gs.get(sid)) == "ended"
-    run(rejoin())
+    run(go())
 
 
-def test_t1_leaving_after_start_keeps_the_session(mm, monkeypatch):
-    monkeypatch.setattr(consumers, "LOBBY_EMPTY_SECONDS", 0.1)
+def test_no_show_abandons_the_session(mm, monkeypatch):
+    sent = []
+    monkeypatch.setattr(consumers, "broadcast_sync", lambda sid: sent.append(sid))
+    sid = new_session(mm, black=None, red="A")  # a bot game nobody opened: the bot never plays alone
+    mm.gs.tick()
+    assert mm.completed == []
+    advance(mm, 61)
+    mm.gs.tick()
+    assert mm.completed == [(sid, "game abandoned")] and sent == [sid]
+    assert consumers.phase(mm.gs.get(sid)) == "ended" and mm.gs.get(sid).data["ply"] == 0
+
+
+def test_lobby_messages_are_gone_and_malformed_messages_ignored(mm):
     sid = new_session(mm)
 
     async def go():
         a, b = await two_players_started(mm, sid)
-        await a.disconnect()
-        await b.disconnect()
-        await asyncio.sleep(0.25)
-        assert sid not in consumers._lobby_timers
-    run(go())
-    assert mm.completed == [] and mm.gs.get(sid).state == "in_progress"
-
-
-def test_t2_lobby_leaver_frees_seat(mm):
-    sid = new_session(mm)
-
-    async def go():
-        a = await connect(mm.ticket("A", sid), sid)
-        b = await connect(mm.ticket("B", sid), sid)
-        await last_state(b)
-        await b.disconnect()
-        s = await last_state(a)
-        assert s["lobby"]["seats"]["red"] is None and mm.gs.get(sid).roster == ["A"]
-        c = await connect(mm.ticket("C", sid), sid)
-        s = await last_state(c)
-        assert s["myColor"] == "red" and s["lobby"]["seats"]["red"]["you"] is True
-        s = await start(mm, a)
-        assert s["players"] == {"black": "A", "red": "C"} and mm.gs.get(sid).data["bot"] is None
-        await a.disconnect()
-        await c.disconnect()
-    run(go())
-
-
-def test_t3_malformed_messages_are_ignored(mm):
-    sid = new_session(mm)
-
-    async def go():
-        a = await connect(mm.ticket("A", sid), sid)
-        await last_state(a)
-        advance(mm)
-        for msg in ({}, {"type": "side", "side": 5}, {"type": "side", "side": ["red"]}, {"type": "side"},
-                    {"type": "nope"}, {"type": ["start"]}, {"type": "move", "from": "x", "to": None},
-                    {"type": "move", "from": [2, 1], "to": [3, 0]}):  # move only while playing
+        for msg in ({}, {"type": "side", "side": "red"}, {"type": "start"}, {"type": "nope"}, {"type": ["start"]},
+                    {"type": "move", "from": "x", "to": None}, {"type": "move", "from": [2, 1, 9], "to": [3, 0]},
+                    {"type": "move", "from": {"a": 1}, "to": [3, 0]}, {"type": "move", "from": [99, 99], "to": [3, 0]}):
             await a.send_json_to(msg)
         await a.send_json_to([1, 2])
         await a.send_json_to("start")
         assert await a.receive_nothing(timeout=0.1)
         st = mm.gs.get(sid).data
-        assert st["phase"] == "lobby" and st["colors"] == {"A": "black"} and st["board"] == checkers.initial_board()
-        await a.send_json_to({"type": "start", "x": []})  # extra keys don't matter: a valid Start
-        s = await last_state(a)
-        assert s["phase"] == "playing"
-        for msg in ({"type": "move", "from": [2, 1, 9], "to": [3, 0]}, {"type": "move", "from": {"a": 1}, "to": [3, 0]},
-                    {"type": "move", "from": [99, 99], "to": [3, 0]}):
-            await a.send_json_to(msg)
+        assert st["colors"] == {"A": "black", "B": "red"} and st["board"] == checkers.initial_board()
         await a.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})  # the socket still works
         assert (await last_state(a))["currentTurn"] == "red"
         await a.disconnect()
+        await b.disconnect()
     run(go())
 
 
 def test_t4_no_identity_ids_on_the_wire(mm):
-    sid = new_session(mm)
-    mm.gs.get(sid).creator_id = "id-alice-123"
     secret_ids = ("id-alice-123", "id-bob-456", "id-watch-789")
+    status, body = mm.gs.handle_control(
+        {"Authorization": f"Bearer {mm.gs.control_token}"},
+        {"creator": {"identity_id": "id-alice-123"},
+         "lineup": [{"team": 0, "seat": 0, "identity_id": "id-alice-123", "name": "Alice"},
+                    {"team": 1, "seat": 0, "identity_id": "id-bob-456", "name": "Bob"}]})
+    sid = body["session_id"]
 
     async def go():
         a = await connect(mm.ticket("Alice", sid, identity="id-alice-123"), sid)
-        b = await connect(mm.ticket("Bob", sid, identity="id-bob-456"), sid)
         w = await connect(mm.ticket("Wat", sid, role="watcher", identity="id-watch-789"), sid)
         msgs = []
 
         async def drain(c):
             while not await c.receive_nothing(timeout=0.05):
                 msgs.append(await c.receive_json_from())
-        for c in (a, b, w):
+        for c in (a, w):
             await drain(c)
-        await b.send_json_to({"type": "side", "side": "black"})  # taken by Alice: ignored
-        advance(mm)
-        await a.send_json_to({"type": "start"})
+        b = await connect(mm.ticket("Bob", sid, identity="id-bob-456"), sid)
         await a.send_json_to({"type": "move", "from": [2, 1], "to": [3, 0]})
         await asyncio.sleep(0.1)
         for c in (a, b, w):
             await drain(c)
-        assert any(m.get("phase") == "lobby" for m in msgs) and any(m.get("phase") == "playing" for m in msgs)
+        assert any(m.get("phase") == "starting" for m in msgs) and any(m.get("phase") == "playing" for m in msgs)
         text = repr(msgs)
         assert not any(i in text for i in secret_ids)
         for c in (a, b, w):
@@ -410,7 +353,7 @@ def _almost_won(gs, sid):
     st["board"], st["current_turn"] = board, "black"
 
 
-def test_win_reports_reason_then_rematch_redirects_everyone(mm):
+def test_win_then_rematch_proposer_waits_in_the_launcher_lobby_and_accept_swaps_colours(mm):
     sid = new_session(mm)
 
     async def go():
@@ -423,18 +366,16 @@ def test_win_reports_reason_then_rematch_redirects_everyone(mm):
         assert s["result"]["reason"] == "A won" and s["state"] == "complete" and s["phase"] == "ended"
         assert mm.completed == [(sid, "A won")]
         await a.send_json_to({"type": "rematch"})
+        assert await next_redirect(a) == LOBBY_URL  # the proposer waits in the rematch's launcher lobby
         s = await last_state(b)
         assert s["rematch"]["from"] == "A" and s["rematch"]["mine"] is False
         await b.send_json_to({"type": "rematch_accept"})
-        got = {}
-        for name, c in (("A", a), ("B", b), ("W", w)):
-            msg = await c.receive_json_from(timeout=2)
-            while msg["type"] != "redirect":
-                msg = await c.receive_json_from(timeout=2)
-            got[name] = msg["url"]
-        assert "ticket=A-2" in got["A"] and "ticket=B-2" in got["B"] and "ticket=w-2" in got["W"]
-        new = got["A"].split("session_id=")[1]
-        assert consumers.phase(mm.gs.get(new)) == "lobby"  # the rematch opens in the lobby again
+        got_b, got_w = await next_redirect(b), await next_redirect(w)
+        assert "ticket=B-2" in got_b and "ticket=w-2" in got_w
+        new = got_b.split("session_id=")[1]
+        st = mm.gs.get(new).data
+        assert st["colors"] == {"A": "red", "B": "black"} and st["bot"] is None  # sides swapped
+        assert consumers.phase(mm.gs.get(new)) == "starting"  # no lobby in the game: straight to Starting...
         for c in (a, b, w):
             await c.disconnect()
     run(go())
@@ -458,7 +399,7 @@ def test_control_endpoint_requires_token(client):
     r = client.post("/internal/sessions", data={}, content_type="application/json")
     assert r.status_code == 401
     gs = nexin.get()
-    r = client.post("/internal/sessions", data={"creator": {"identity_id": "A"}}, content_type="application/json",
-                    HTTP_AUTHORIZATION=f"Bearer {gs.control_token}")
+    r = client.post("/internal/sessions", data={"creator": {"identity_id": "A"}, "lineup": lineup("A", None)},
+                    content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {gs.control_token}")
     assert r.status_code == 201 and r.json()["connect"]["path"] == "/checkers"
     nexin.set_for_tests(None)

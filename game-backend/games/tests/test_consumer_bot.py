@@ -1,5 +1,6 @@
 """The bot in a live session: replies, moves first as Black, wins, rematch, disconnects, stale results, and its search
-never stalls other sessions. docs/checkers-design.md §1 step 2, docs/tech/checkers-lobby.md B1/B4/B5, T6, T7."""
+never stalls other sessions. docs/checkers-design.md §1 step 2, docs/tech/checkers-lobby.md B1/B4/B5, T6, T7. The bot
+is a seat of the launcher lobby's lineup (docs/matchmaker-spec.md §13 step 5)."""
 import asyncio
 import threading
 import time
@@ -8,7 +9,7 @@ import pytest
 
 from games import bot, consumers, nexin
 from games.checkers import BLACK, EMPTY, RED
-from games.tests.test_consumer_v2 import advance, connect, last_state, mm, new_session, run, start  # noqa: F401
+from games.tests.test_consumer_v2 import connect, last_state, mm, new_session, run  # noqa: F401
 
 real_choose = bot.choose_move
 
@@ -41,15 +42,14 @@ async def until(c, pred, timeout=3.0):
     raise AssertionError("state never arrived")
 
 
+def bot_session(mm, side="black", key="A"):
+    """A lineup with `key` on `side` and the bot on the other one."""
+    return new_session(mm, black=key, red=None) if side == "black" else new_session(mm, black=None, red=key)
+
+
 async def bot_game(mm, sid, side="black", key="A"):
-    a = await connect(mm.ticket(key, sid), sid)
-    await last_state(a)
-    if side == "red":
-        await a.send_json_to({"type": "side", "side": "red"})
-        await last_state(a)
-    advance(mm)
-    await a.send_json_to({"type": "start"})
-    return a
+    """The human connects: with the bot as the only other seat the game plays at once."""
+    return await connect(mm.ticket(key, sid), sid)
 
 
 async def settle():
@@ -61,7 +61,7 @@ async def settle():
 
 
 def test_bot_replies_to_each_move(mm):
-    sid = new_session(mm)
+    sid = bot_session(mm)
 
     async def go():
         a = await bot_game(mm, sid)
@@ -81,7 +81,7 @@ def test_bot_replies_to_each_move(mm):
 
 
 def test_bot_on_black_moves_first(mm):
-    sid = new_session(mm)
+    sid = bot_session(mm, "red")
 
     async def go():
         a = await bot_game(mm, sid, side="red")
@@ -101,7 +101,7 @@ def _bot_wins_next(gs, sid):
 
 
 def test_bot_win_reason_then_rematch_takes_single_player_path(mm):
-    sid = new_session(mm)
+    sid = bot_session(mm)
 
     async def go():
         a = await bot_game(mm, sid)
@@ -118,14 +118,15 @@ def test_bot_win_reason_then_rematch_takes_single_player_path(mm):
             msg = await a.receive_json_from(timeout=2)
         assert "ticket=A-2" in msg["url"]
         new = msg["url"].split("session_id=")[1]
-        assert consumers.phase(mm.gs.get(new)) == "lobby" and mm.gs.get(new).data["bot"] is None
+        st = mm.gs.get(new).data  # the rematch swaps sides: A on Red, the bot on Black moves first
+        assert consumers.phase(mm.gs.get(new)) == "starting" and st["bot"] == "black" and st["colors"] == {"A": "red"}
         await a.disconnect()
     run(go())
 
 
 def test_human_disconnect_mid_think_is_safe(mm, monkeypatch):
     slow_engine(monkeypatch, 0.2)
-    sid = new_session(mm)
+    sid = bot_session(mm, "red")
 
     async def go():
         a = await bot_game(mm, sid, side="red")
@@ -140,7 +141,7 @@ def test_human_disconnect_mid_think_is_safe(mm, monkeypatch):
 def test_t6_stale_result_dropped_after_complete(mm, monkeypatch):
     started = []
     slow_engine(monkeypatch, 0.3, started)
-    sid = new_session(mm)
+    sid = bot_session(mm)
 
     async def go():
         a = await bot_game(mm, sid)
@@ -160,7 +161,7 @@ def test_t6_stale_result_dropped_after_complete(mm, monkeypatch):
 def test_t6_stale_result_dropped_when_ply_moved_on(mm, monkeypatch):
     started = []
     slow_engine(monkeypatch, 0.3, started)
-    sid = new_session(mm)
+    sid = bot_session(mm)
 
     async def go():
         a = await bot_game(mm, sid)
@@ -180,7 +181,7 @@ def test_t6_stale_result_dropped_when_ply_moved_on(mm, monkeypatch):
 def test_matchmaker_close_cancels_pending_bot_and_one_task_per_session(mm, monkeypatch):
     monkeypatch.setattr(consumers, "BOT_PAUSE_SECONDS", 5)  # stays pending
     monkeypatch.setattr(consumers, "broadcast_sync", lambda sid: None)
-    sid = new_session(mm)
+    sid = bot_session(mm, "red")
 
     async def go():
         a = await bot_game(mm, sid, side="red")
@@ -204,16 +205,16 @@ def test_t7_slow_searches_dont_stall_other_sessions(mm, monkeypatch):
     started = []
     slow_engine(monkeypatch, 0.6, started)
     monkeypatch.setattr(consumers, "BOT_PAUSE_SECONDS", 0)
-    s1, s2, s3 = new_session(mm), new_session(mm), new_session(mm)
+    s1, s2 = bot_session(mm, "red", "p1"), bot_session(mm, "red", "p2")
+    s3 = new_session(mm, black="X", red="Y")
 
     async def go():
         b1 = await bot_game(mm, s1, side="red", key="p1")  # both bots on Black: they search at once
         b2 = await bot_game(mm, s2, side="red", key="p2")
         x = await connect(mm.ticket("x", s3, identity="X"), s3)
         y = await connect(mm.ticket("y", s3, identity="Y"), s3)
-        await last_state(y)
-        await start(mm, x)
-        await last_state(y)
+        assert (await last_state(y))["phase"] == "playing"
+        await last_state(x)
         while len(started) < 2:
             await asyncio.sleep(0.01)
         assert len(consumers._bot_tasks) == 2

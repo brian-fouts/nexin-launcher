@@ -4,44 +4,57 @@ import threading
 
 from django.conf import settings
 
-from nexin_game import GameServer, MatchmakerClient
+from nexin_game import GameServer, MatchmakerClient, SessionRefused
 
 from .checkers import initial_board
 
 PLAYERS = (2, 2)
 WATCHERS_MAX = 10
+COLORS = ("black", "red")  # lineup team 0 = Black (moves first), team 1 = Red
+# The launcher lobby fills the seats (docs/matchmaker-spec.md §13): two sides, one seat each; an open seat at Start
+# becomes the bot ("Start with 1 bot?"); a rematch swaps the sides.
+LOBBY = {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start", "bots_max": 1, "rematch": "swap_teams"}
 
 _lock = threading.Lock()
 _server: GameServer | None = None
 
 
-def new_state() -> dict:
-    # phase: lobby (seats open, host picks sides, Start) -> playing -> ended (docs/checkers-design.md §1).
-    # colors: identity id -> "black"|"red" (never sent to clients); bot: the colour a bot plays, else None;
-    # lobby_since: server clock when the current host took the host seat (Start grace runs from it);
-    # ply: hops played so far (the bot drops a search result if it changed meanwhile, CTO B4).
+def new_state(lineup: list) -> dict:
+    """A game from the launcher lobby's lineup (docs/matchmaker-spec.md §13 step 5).
+    phase: starting (until the lineup's humans are here, at most consumers.STARTING_SECONDS) -> playing -> ended.
+    colors: identity id -> "black"|"red" (never sent to clients); bot: the colour the bot plays, else None;
+    ply: hops played so far (the bot drops a search result if it changed meanwhile, CTO B4)."""
+    colors, bot = {}, None
+    for e in lineup:
+        color = COLORS[e["team"]]
+        if e.get("bot"):
+            bot = color
+        else:
+            colors[e["identity_id"]] = color
     return {"board": initial_board(), "current_turn": "black", "must_continue": None, "result": None,
-            "rematch": None, "phase": "lobby", "host": None, "lobby_since": None, "colors": {}, "bot": None,
-            "ply": 0}
+            "rematch": None, "phase": "starting", "colors": colors, "bot": bot, "ply": 0, "start_waited": False}
 
 
 def _on_create(session):
-    session.data.update(new_state())
+    if not session.lineup:  # Checkers only starts from the launcher lobby: the lobby picks sides and the bot
+        raise SessionRefused("Checkers starts from the launcher lobby.")
+    session.data.update(new_state(session.lineup))
 
 
 def _on_close(session, reason):
-    # The matchmaker closed it (15-min rule); tell anyone still watching.
-    from .consumers import broadcast_sync, cancel_bot_threadsafe
+    # The matchmaker closed it (15-min rule), or nobody of the lineup came (60 s, F3); tell anyone still watching.
+    from .consumers import broadcast_sync, cancel_bot_threadsafe, cancel_starting_threadsafe
     cancel_bot_threadsafe(session.session_id)
+    cancel_starting_threadsafe(session.session_id)
     broadcast_sync(session.session_id)
 
 
 def build(client: MatchmakerClient) -> GameServer:
-    # roster "unlocked" until Start: a player leaving the lobby frees their seat (CTO L1); Start locks it for good.
+    # The roster is the lineup's humans, locked from creation (the SDK seats only them, T3).
     return GameServer(
         client, name=settings.SERVER_NAME, frontend_url=settings.GAME_FRONTEND_URL, control_url=settings.CONTROL_URL,
-        players=PLAYERS, watchers_max=WATCHERS_MAX, roster="unlocked", connect_path="/checkers",
-        on_create=_on_create, on_close=_on_close,
+        players=PLAYERS, watchers_max=WATCHERS_MAX, roster="locked", connect_path="/checkers",
+        on_create=_on_create, on_close=_on_close, lobby=LOBBY,
     )
 
 
