@@ -174,6 +174,10 @@ Steps (test natively, one batched deploy at the end):
    and legend are `React.memo` with primitive props (T1); countdown re-renders once per integer change, one `setTimeout`
    per toast cleared on unmount (T2). Vitest: each lands in the bar element, bar sizes unchanged, render-count test
    (unchanged props = no re-render), S1/S2 tests.
+   Built 2026-12-13: `tower-defense-frontend/src/ui/bars.tsx` (StatSlots, WaveBox, MessageLine, Controls, BottomBar,
+   Legend; `useToasts`), view between `--td-top-h: 52px` / `--td-bottom-h: 36px`, symmetric camera fit; the place hint
+   and spectator chips also moved into the bottom bar; build menu and selection panel stay as popovers. Tests:
+   `bars.test.tsx` (react-test-renderer dev dependency for the render counts).
 5. game-dev, holdem-frontend: App.tsx:92-94 `.toast` error/notice/fatal over the table -> a message line in its own
    bar (bar keeps its size; the fatal "Back to the launcher" link stays clickable there), HUD palette per the brief.
    Vitest: each lands in the bar element, bar size unchanged, S1 injection test.

@@ -459,7 +459,8 @@ describe("game-over advice", () => {
 describe("debug start and fast forward (owner)", () => {
   it("the HUD offers 1x, 2x and 4x; the debug start is a launcher option, not an in-game menu", async () => {
     const src = (await import("../App.tsx?raw")).default as string;
-    expect(src).toMatch(/export const SPEEDS = \[1, 2, 4\]/);
+    const bars = (await import("../ui/bars.tsx?raw")).default as string; // the top bar (owner 2026-12-13)
+    expect(bars).toMatch(/export const SPEEDS = \[1, 2, 4\]/);
     expect(src).toMatch(/send\(\{ type: "speed", speed \}\)/);
     expect(src).not.toMatch(/DebugMenu|debug_start/);
   });

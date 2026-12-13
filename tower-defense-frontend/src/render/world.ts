@@ -49,6 +49,10 @@ const STATUS_TINT: [number, string][] = [
   [STATUS.CORRODED, "#c9ec4c"], [STATUS.CHILLED, "#8fc6ff"], [STATUS.SLOWED, "#a3e06a"],
 ];
 
+/** The play area's share of the view (NDC): the bars sit outside the view (owner 2026-12-13), so the fit is
+ *  symmetric, a small margin all round; the forest fills the rest, never a blank band. */
+export const FIT_X = 0.95, FIT_Y = 0.92;
+
 export class World {
   private renderer: THREE.WebGLRenderer;
   private composer: EffectComposer;
@@ -301,7 +305,7 @@ export class World {
     const cx = (minX + maxX) / 2;
     let cz = (minZ + maxZ) / 2;
     const v = new THREE.Vector3();
-    // Find the closest distance that fits, nudging the target so the area sits between the HUD bars.
+    // Find the closest distance that fits, centring the area in the view (the view is the space between the bars).
     let best = 3000;
     for (let pass = 0; pass < 2; pass++) {
       let lo = 30;
@@ -311,7 +315,7 @@ export class World {
         this.placeCamera(mid, cx, cz);
         const fits = corners.every((p) => {
           v.copy(p).project(this.camera);
-          return Math.abs(v.x) <= 0.95 && v.y <= 0.84 && v.y >= -0.86;
+          return Math.abs(v.x) <= FIT_X && v.y <= FIT_Y && v.y >= -FIT_Y; // the HUD bars are outside the view now
         });
         if (fits) hi = mid;
         else lo = mid;
@@ -320,7 +324,7 @@ export class World {
       this.placeCamera(best, cx, cz);
       const top = v.copy(corners[0]).project(this.camera).y;
       const bottom = v.copy(corners[2]).project(this.camera).y;
-      const mid = (top + bottom) / 2 - (0.84 - 0.86) / 2;
+      const mid = (top + bottom) / 2;
       cz -= mid * (maxZ - minZ) * 0.5; // area sits high on screen: aim further north, then fit again
     }
     this.target.set(cx, 0, cz);

@@ -17,13 +17,13 @@ import { SummaryView } from "./ui/Summary";
 import { Sound } from "./audio/sound";
 
 const sound = new Sound();
-import { Clock, Coin, Eye, Heart, PauseGlyph, TowerIcon, Waves } from "./ui/icons";
+import { Coin, TowerIcon } from "./ui/icons";
+import { BottomBar, Controls, MessageLine, StatSlots, WaveBox, countdownSecond, messageNow, useToasts } from "./ui/bars";
 
 type Conn = "connecting" | "open" | "closed" | "no-ticket";
 type BuildMenu = { sx: number; sy: number } | null;
 /** Placing a tower: it follows the cursor (green = can build there, red = can't), left-click builds. */
 type Placing = { type: string; sx: number; sy: number; reason: string | null } | null;
-type Toast = { id: number; text: string };
 
 const now = () => performance.now() / 1000;
 /** ?q=low: no bloom, small shadows, pixel ratio 1 (slow machines; the view also downgrades itself when slow). */
@@ -61,8 +61,8 @@ export default function App() {
   const [selection, setSelectionState] = useState<Selection>(null);
   const [menu, setMenuState] = useState<BuildMenu>(null);
   const [hoverType, setHoverType] = useState<string | null>(null);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-  const [banner, setBanner] = useState<{ id: number; title: string; sub: string; boss?: boolean } | null>(null);
+  const [toastNow, toast] = useToasts(); // the message line's toasts (one setTimeout each, cleared on unmount)
+  const [banner, setBanner] = useState<{ id: number; title: string; sub: string; boss?: boolean; good?: boolean } | null>(null);
   const [leakFlash, setLeakFlash] = useState(0);
   const [showHelp, setShowHelp] = useState(true);
 
@@ -120,11 +120,6 @@ export default function App() {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
   }, []);
 
-  const toast = useCallback((text: string) => {
-    const id = Math.random();
-    setToasts((t) => [...t.slice(-2), { id, text }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2600);
-  }, []);
 
   // ------------------------------------------------------------------------------- connection
   useEffect(() => {
@@ -169,7 +164,7 @@ export default function App() {
             });
           } else if (ev[0] === "cleared") {
             const bonus = (ev[2] as number | undefined) ?? 0;
-            setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`,
+            setBanner({ id: Math.random(), title: `Wave ${ev[1]} cleared`, good: true,
               sub: bonus ? `+${formatNumber(bonus)} gold for surviving · next wave in 10 seconds` : "Next wave in 10 seconds" });
           } else if (ev[0] === "refused" && hello?.role === "player") {
             toast(`Couldn't build: ${ev[1] as string}`);
@@ -347,6 +342,19 @@ export default function App() {
     return () => clearTimeout(t);
   }, [banner]);
 
+  // the bars' callbacks are stable (T1: memo'd parts only re-render on their own props)
+  const pausedByPlayer = snap?.pausedBy === "player";
+  const pausedRef = useRef(false);
+  pausedRef.current = pausedByPlayer;
+  const onPause = useCallback(() => send({ type: "pause", paused: !pausedRef.current }), [send]);
+  const onStartNow = useCallback(() => send({ type: "start_now" }), [send]);
+  const onConcede = useCallback(() => send({ type: "concede" }), [send]);
+  const onSpeed = useCallback((speed: number) => send({ type: "speed", speed }), [send]);
+  // the message line: a toast, else the 3-2-1 (whole seconds, T2), else the wave banner
+  const count = snap ? countdownSecond(snap.phase, !!snap.paused, snap.countdown) : null;
+  const msgNow = messageNow({ toast: toastNow, count, countWave: snap?.endless ? "Endless wave" : `Wave ${snap?.level ?? 1}`,
+    banner: banner && snap?.phase !== "over" ? banner : null });
+
   // ------------------------------------------------------------------------------------ render
   if (conn === "no-ticket") {
     return (
@@ -371,25 +379,23 @@ export default function App() {
       <div className="viewport" ref={hostRef} />
       <div className="overlay" ref={overlayRef} />
       <div key={leakFlash} className={leakFlash ? "leak-flash" : ""} />
-      {snap && (
-        <Hud
-          snap={snap}
-          hello={hello}
-          onPause={() => send({ type: "pause", paused: !(snap.pausedBy === "player") })}
-          onStartNow={() => send({ type: "start_now" })}
-          onConcede={() => send({ type: "concede" })}
-          onSpeed={(speed) => send({ type: "speed", speed })}
-        />
-      )}
-      {snap && banner && snap.phase !== "over" && (
-        <div className={`banner ${banner.boss ? "boss" : ""}`} key={banner.id}>
-          <div className="banner-title">{banner.title}</div>
-          <div className="banner-sub">{banner.sub}</div>
-        </div>
-      )}
-      {snap && snap.phase === "countdown" && !snap.paused && (snap.countdown ?? 99) <= 3.2 && (
-        <div className="big-count" key={Math.ceil(snap.countdown ?? 0)}>{Math.max(1, Math.ceil(snap.countdown ?? 0))}</div>
-      )}
+      {/* the top bar (owner 2026-12-13: nothing over the map): stats, the wave box, the message line (wave banner,
+          3-2-1 countdown, toasts), the controls; every part memo'd with primitive props (T1) */}
+      <div className="topbar" onMouseDown={(e) => e.stopPropagation()}>
+        {snap && <StatSlots lives={snap.lives} lowLives={snap.lives <= Math.ceil(hello.config.rules.startingLives * 0.25)}
+          gold={snap.gold} wave={snap.endless ? "∞" : String(snap.level)} />}
+        {snap && <WaveBox phase={snap.phase} name={snap.endless ? "Endless wave" : `Wave ${snap.level}`}
+          seconds={Math.ceil(snap.countdown ?? 0)} total={snap.level === 1 ? 30 : 10} size={snap.nextWaveSize ?? 0}
+          title={hello.config.levels?.[snap.level - 1]?.title ?? ""} remaining={snap.remaining ?? 0} endless={snap.endless}
+          canStart={isPlayer && !snap.paused && (snap.countdown ?? 0) > 1} onStartNow={onStartNow} />}
+        <MessageLine text={msgNow.text} kind={msgNow.kind} />
+        {snap && <Controls time={Math.floor(snap.t)} spectators={snap.spectators.join("\n")} speed={snap.speed ?? 1}
+          isPlayer={isPlayer} over={snap.phase === "over"} pausedByPlayer={snap.pausedBy === "player"} launcherUrl={LAUNCHER_URL}
+          sound={sound} onSpeed={onSpeed} onConcede={onConcede} onPause={onPause} />}
+      </div>
+      <BottomBar legend={showHelp && isPlayer && snap?.phase !== "over"} watching={isPlayer ? "" : hello.player ?? "the player"}
+        placeLabel={placing && isPlayer ? hello.config.towers[placing.type]?.label ?? placing.type : ""}
+        placeReason={placing && isPlayer ? placing.reason ?? "" : ""} spectators={snap?.spectators.join("\n") ?? ""} />
       {snap && menu && isPlayer && (
         <BuildMenuView
           menu={menu}
@@ -403,12 +409,6 @@ export default function App() {
             aimGhost(menu.sx, menu.sy);
           }}
         />
-      )}
-      {placing && isPlayer && (
-        <div className={`place-hint ${placing.reason ? "bad" : "good"}`} style={{ left: placing.sx + 18, top: placing.sy + 18 }}>
-          <b>{hello.config.towers[placing.type]?.label}</b>
-          <span>{placing.reason ?? "Left-click to build"}</span>
-        </div>
       )}
       {snap && selection && (
         <SelectionPanel
@@ -425,15 +425,6 @@ export default function App() {
           onClose={() => setSelection(null)}
         />
       )}
-      {showHelp && isPlayer && snap?.phase !== "over" && (
-        <div className="help">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</span>
-          <span><b>Right-click</b> build</span>
-          <span><b>Left-click</b> select</span>
-          <span><kbd>P</kbd> pause</span>
-        </div>
-      )}
-      {!isPlayer && <div className="watch-badge"><Eye /> Watching {hello.player ?? "the player"}</div>}
       {snap?.paused && snap.phase !== "over" && (
         <div className="scrim">
           <div className="card center">
@@ -478,9 +469,6 @@ export default function App() {
           </div>
         </div>
       )}
-      <div className="toasts">
-        {toasts.map((t) => <div key={t.id} className="toast">{t.text}</div>)}
-      </div>
     </div>
   );
 }
@@ -498,107 +486,6 @@ function Splash({ title, text, spinner, children }: { title: string; text: strin
   );
 }
 
-// ------------------------------------------------------------------------------------------ HUD
-function Hud({ snap, hello, onPause, onStartNow, onConcede, onSpeed }: {
-  snap: Snapshot; hello: Hello; onPause: () => void; onStartNow: () => void; onConcede: () => void;
-  onSpeed: (speed: number) => void;
-}) {
-  const [confirmQuit, setConfirmQuit] = useState(false);
-  const isPlayer = hello.role === "player";
-  const start = hello.config.rules.startingLives;
-  const lowLives = snap.lives <= Math.ceil(start * 0.25);
-  const [specOpen, setSpecOpen] = useState(false);
-  let waveLine: React.ReactNode;
-  const nextTitle = hello.config.levels?.[snap.level - 1]?.title;
-  if (snap.phase === "countdown") {
-    const total = snap.level === 1 ? 30 : 10;
-    const pct = Math.max(0, Math.min(1, (snap.countdown ?? 0) / total));
-    waveLine = (
-      <div className="wave-pill">
-        <div className="wave-pill-text">
-          <b>{snap.endless ? "Endless wave" : `Wave ${snap.level}`}</b> in {formatClock(Math.ceil(snap.countdown ?? 0))}
-          <span className="dot">·</span>{formatNumber(snap.nextWaveSize ?? 0)} monsters
-          {nextTitle && !snap.endless && <><span className="dot">·</span><span className="boss-tag">{nextTitle}</span></>}
-        </div>
-        <div className="wave-bar"><div style={{ width: `${(1 - pct) * 100}%` }} /></div>
-        {isPlayer && !snap.paused && (snap.countdown ?? 0) > 1 && (
-          <button className="btn primary start-now" onMouseDown={(e) => { e.stopPropagation(); onStartNow(); }} title="Skip the countdown">Start now</button>
-        )}
-      </div>
-    );
-  } else if (snap.phase === "wave") {
-    waveLine = (
-      <div className="wave-pill active">
-        <div className="wave-pill-text">
-          <b>{snap.endless ? "Endless wave" : `Wave ${snap.level}`}</b>
-          <span className="dot">·</span>{formatNumber(snap.remaining ?? 0)} {snap.endless ? "on the field" : "remaining"}
-        </div>
-      </div>
-    );
-  }
-  return (
-    <>
-      <div className="hud-left">
-        <div className={`stat ${lowLives ? "danger" : ""}`} title="Lives"><Heart /><b>{snap.lives}</b><span>lives</span></div>
-        <div className="stat" title="Gold"><Coin /><b>{formatNumber(snap.gold)}</b><span>gold</span></div>
-        <div className="stat" title="Wave"><Waves /><b>{snap.endless ? "∞" : snap.level}</b><span>wave</span></div>
-      </div>
-      <div className="hud-center">{waveLine}</div>
-      <div className="hud-right">
-        <div className="stat compact" title="Time survived (not counting pauses)"><Clock /><b>{formatClock(snap.t)}</b></div>
-        <div className="stat compact clickable" onMouseDown={(e) => { e.stopPropagation(); setSpecOpen((o) => !o); }} title="Who is watching">
-          <Eye /><b>{snap.spectators.length}</b>
-          {specOpen && (
-            <div className="popover">
-              <div className="popover-title">Spectating</div>
-              {snap.spectators.length ? snap.spectators.map((n, i) => <div key={i} className="popover-row">{n}</div>)
-                : <div className="popover-row muted">Nobody yet</div>}
-            </div>
-          )}
-        </div>
-        {snap.phase !== "over" && (
-          <div className="speed" title="Fast forward: the same game, played faster" onMouseDown={(e) => e.stopPropagation()}>
-            {SPEEDS.map((s) => (
-              <button key={s} className={`speed-btn ${(snap.speed ?? 1) === s ? "on" : ""}`} disabled={!isPlayer}
-                onClick={() => onSpeed(s)}>{s}×</button>
-            ))}
-          </div>
-        )}
-        <MuteButton />
-        {isPlayer && snap.phase !== "over" && (
-          confirmQuit ? (
-            <div className="quit-confirm" onMouseDown={(e) => e.stopPropagation()}>
-              <span>End the game?</span>
-              <button className="btn danger" onClick={() => { setConfirmQuit(false); onConcede(); }}>Quit</button>
-              <button className="btn" onClick={() => setConfirmQuit(false)}>Keep playing</button>
-            </div>
-          ) : (
-            <button className="icon-btn quit-btn" title="Quit: end the game now"
-              onMouseDown={(e) => { e.stopPropagation(); setConfirmQuit(true); }}>
-              <span style={{ fontSize: 13, fontWeight: 700 }}>Quit</span>
-            </button>
-          )
-        )}
-        {!isPlayer && ( // owner: "there doesnt seem to be a way to exit when im spectating tower defense"
-          <a className="icon-btn quit-btn" href={LAUNCHER_URL} title="Stop watching: back to the launcher"
-            onMouseDown={(e) => e.stopPropagation()} style={{ textDecoration: "none" }}>
-            <span style={{ fontSize: 13, fontWeight: 700 }}>Leave</span>
-          </a>
-        )}
-        {isPlayer && snap.phase !== "over" && (
-          <button className="icon-btn" onMouseDown={(e) => { e.stopPropagation(); onPause(); }} title="Pause (P)">
-            <PauseGlyph paused={snap.pausedBy === "player"} />
-          </button>
-        )}
-      </div>
-      {snap.spectators.length > 0 && (
-        <div className="spectators">{snap.spectators.slice(0, 6).map((n, i) => <span key={i}>{n}</span>)}{snap.spectators.length > 6 && <span>+{snap.spectators.length - 6}</span>}</div>
-      )}
-    </>
-  );
-}
-
-export const SPEEDS = [1, 2, 4];
 
 // ----------------------------------------------------------------------------------- build menu
 function BuildMenuView({ menu, snap, cfg, hoverType, onHover, onBuild }: {
@@ -769,29 +656,4 @@ function playSounds(prev: Snapshot | null, snap: Snapshot, world: World | null) 
   if (c.tick !== null) sound.tick(c.tick);
   if (c.trumpet) sound.trumpet();
   sound.loops(c.laser, c.flame);
-}
-
-function MuteButton() {
-  const [muted, setMuted] = useState(sound.muted);
-  const [blocked, setBlocked] = useState(sound.blocked);
-  useEffect(() => {
-    sound.unlock(); // try at once: works when the browser allows it (e.g. after a click on an earlier page)
-    const id = window.setInterval(() => setBlocked(sound.blocked), 500);
-    return () => window.clearInterval(id);
-  }, []);
-  if (blocked && !muted) {
-    // Browsers keep a page silent until it's clicked: e.g. a watcher moved here by the player's Play again.
-    return (
-      <button className="icon-btn sound-blocked" title="Your browser is holding sound back until you click"
-        onMouseDown={(e) => { e.stopPropagation(); sound.unlock(); setBlocked(sound.blocked); }}>
-        <span style={{ fontSize: 14, lineHeight: 1 }}>🔇 Click for sound</span>
-      </button>
-    );
-  }
-  return (
-    <button className="icon-btn" title={muted ? "Sound off" : "Sound on"}
-      onMouseDown={(e) => { e.stopPropagation(); sound.unlock(); sound.setMuted(!muted); setMuted(!muted); }}>
-      <span style={{ fontSize: 16, lineHeight: 1 }}>{muted ? "🔇" : "🔊"}</span>
-    </button>
-  );
 }

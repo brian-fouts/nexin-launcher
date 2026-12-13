@@ -483,3 +483,16 @@ than 1 minute of simulation without asking. A retune pass must take minutes, not
   laser = particle accelerator; Tesla keeps one ball; rocket = one aiming launcher box, rockets veer in flight
   (visual only); slime = a giant snail (+ baby snails); plague = a rotten barn whose shots are rats; marker = a radar
   tower that pings on every mark (`mark` event); oil turns into a refinery gradually.
+
+## HUD bars: the map stays clear (owner, 2026-12-13)
+
+Owner: "nothing will obscure the play area unless it can't fit on the hud". The floating glass pills are gone. A fixed
+stone/iron **top bar** (52 px) holds the lives, gold and wave counters, the wave box (the next wave's countdown, its size
+and its boss title, plus Start), one **message line** and the controls (clock, spectators, speed, sound, Quit/Leave,
+Pause). The message line shows a toast first, then the 3-2-1 before a wave, then the wave banner ("Wave 4: Ogres · ...";
+boss in rust, "cleared" in brass). A fixed **bottom bar** (36 px) holds the help legend, the place hint (it used to
+follow the cursor over the map), the watch badge and the spectator names. The 3D view fills exactly the space between
+the bars, and the camera frames the play area symmetrically in it (`FIT_X`/`FIT_Y`). The forest fills the rest, so
+there is no blank band. Still over the map: the pause, game-over and connection-lost screens, the build menu and the
+selection panel (actions that can't fit in a bar). Tech: every bar part is `React.memo` with primitive props, the wave
+box changes once a second, and toasts use one timer each (`src/ui/bars.tsx`, tests in `bars.test.tsx`).
