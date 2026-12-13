@@ -32,6 +32,12 @@ When your step ships something players would notice, update the list. Every owne
 - **Play area stays clear (owner 2026-12-13):** messages, tips, banners, countdowns and notices go in the HUD's
   fixed slots (top bar, bottom panel status/info/hint), never over the play view. Only what cannot fit in the HUD
   (shop popover, final results) may cover it. Add a test that the message lands in the HUD element.
+- **Camera keeps the character centred (owner 2026-12-13):** when the camera follows the player's character, the
+  character stays in the centre of the screen everywhere, including at the edge of the playable area: never clamp the
+  camera to the map bounds. Instead the world has a buffer of unreachable landscape around the playable area (blocked
+  by walls, water, cliffs, trees...) at least half the widest viewport (+ zoom-out) wide, so the camera never shows the
+  edge of the world (no void, no blank). Add tests: camera target = character at the playable edge, and the visible
+  rect at max zoom-out at each playable corner stays inside the rendered world.
 
 ## Hard limits
 brian-fouts.com off limits (never touch its zone, distributions, buckets, certs). AWS ≤ €10/month incl. VAT: a

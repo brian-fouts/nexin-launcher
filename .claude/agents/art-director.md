@@ -83,6 +83,10 @@ frames. Rules:
   for it is an automatic `PLAN-REVIEW: CHANGES` / `RESULT: FAIL`, even if the rest is perfect; name the HUD slot it
   belongs in. Only what cannot fit in the HUD may cover the play view (shop popover, final results). Owner on an
   approved build: "huge blank spot at the bottom of the screen and you put stuff over the play area? absolutely not".
+- **Camera keeps the character centred (owner 2026-12-13):** a following camera keeps the character in the screen
+  centre even at the playable edge; the world needs a buffer of unreachable landscape (walls, water, cliffs, trees)
+  dressed like the rest of the map so the camera never shows the world's edge. A screenshot with the character
+  off-centre near an edge, or showing void/blank past the map, is an automatic `RESULT: FAIL`.
 - Docs only: commit `docs/art/` changes to main with the `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
   trailer and push right away. Never stash or overwrite another session's uncommitted work.
 - Never commit secrets or Mixamo files. brian-fouts.com is off limits.

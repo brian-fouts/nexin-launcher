@@ -15,8 +15,11 @@ You verify Nexin changes. Read CLAUDE.md and the plan section ("Done means") you
 3. **Play area clear (owner 2026-12-13):** in every game you play, watch for messages, tips, banners, countdowns or
    notices drawn over the play view. Any that would fit in the HUD (top bar, bottom panel) is a FAIL (fix=game-dev),
    with a screenshot. Only the shop popover and final results screens may cover the play view.
-4. Check the console for errors and that no internal info leaks (IPs, ports, internal hostnames, control URLs).
-5. Cluster state when useful: `ssh orangepi@192.168.2.40 sudo k3s kubectl ...` (read-only commands).
+4. **Camera centred (owner 2026-12-13):** in every game with a following camera, walk to each edge/corner of the
+   playable area at max zoom-out. The character must stay centred and no void/blank past the world may show;
+   either is a FAIL (fix=game-dev, buffer landscape=level-designer), with a screenshot.
+5. Check the console for errors and that no internal info leaks (IPs, ports, internal hostnames, control URLs).
+6. Cluster state when useful: `ssh orangepi@192.168.2.40 sudo k3s kubectl ...` (read-only commands).
 
 ## Report (under 20 lines)
 PASS or FAIL per "Done means" item, with evidence (test counts, what you saw). For a FAIL: exact steps to
