@@ -4,6 +4,7 @@ import { useAuth } from './contexts/AuthContext'
 import Health from './pages/Health'
 import GamesPage from './v2/GamesPage'
 import GamePage from './v2/GamePage'
+import InvitePage from './v2/InvitePage'
 import LFGGroups from './pages/LFGGroups'
 import LFGDetail from './pages/LFGDetail'
 import CreateLFG from './pages/CreateLFG'
@@ -332,6 +333,7 @@ function App() {
           <Routes>
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />
+            <Route path="/join/:sessionId" element={<InvitePage />} />
             <Route path="/health" element={<Health />} />
             <Route path="/updates" element={<LauncherUpdatesPage />} />
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { getDiscordAuthorizeUrl } from '../api/authUrls'
 import { v2 } from './api'
 import { aliasError } from './logic'
+import { rememberReturnTo } from './returnTo'
 
 export function useIdentity() {
   return useQuery({ queryKey: ['v2', 'me'], queryFn: v2.me, staleTime: 60_000 })
@@ -33,7 +34,9 @@ export function AliasPrompt() {
       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
         <input aria-label="Name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
         <button type="submit" disabled={save.isPending}>Play as this name</button>
-        <a className="v2-link" href={getDiscordAuthorizeUrl()}>or sign in with Discord</a>
+        <a className="v2-link" href={getDiscordAuthorizeUrl()} onClick={() => rememberReturnTo(window.location.pathname)}>
+          or sign in with Discord
+        </a>
       </div>
       {touched && err && <p role="alert" className="v2-error">{err}</p>}
       {save.error && <p role="alert" className="v2-error">{(save.error as Error).message}</p>}

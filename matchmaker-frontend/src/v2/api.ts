@@ -35,8 +35,13 @@ export interface GameDetail extends GameSummary {
   sessions: SessionInfo[]
 }
 
+/** The invite page's match (`GET /api/v2/sessions/<id>`), or `ended` when it is finished or unknown (404). */
+export type InviteInfo =
+  | { ended: false; game_id: string; game_name: string; mode: GameSummary['mode']; session: SessionInfo }
+  | { ended: true; game_id?: string }
+
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(public status: number, message: string, public body?: Record<string, unknown>) {
     super(message)
   }
 }
@@ -51,7 +56,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   })
   if (res.status === 204) return null as T
   const body = await res.json().catch(() => ({}))
-  if (!res.ok) throw new ApiError(res.status, body.detail ?? `Request failed (${res.status})`)
+  if (!res.ok) throw new ApiError(res.status, body.detail ?? `Request failed (${res.status})`, body)
   return body as T
 }
 
@@ -66,6 +71,15 @@ export const v2 = {
       method: 'POST',
       body: JSON.stringify({ settings, watchers_allowed: watchersAllowed }),
     }),
+  session: async (sessionId: string): Promise<InviteInfo> => {
+    try {
+      const r = await call<Omit<Extract<InviteInfo, { ended: false }>, 'ended'>>(`/sessions/${encodeURIComponent(sessionId)}`)
+      return { ended: false, ...r }
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 404) throw e
+      return { ended: true, game_id: e.body && typeof e.body.game_id === 'string' ? e.body.game_id : undefined }
+    }
+  },
   ticket: (sessionId: string, role: 'player' | 'watcher') =>
     call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
       method: 'POST',

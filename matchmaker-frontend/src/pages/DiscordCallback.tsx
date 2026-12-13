@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { api } from '../api/client'
+import { takeReturnTo } from '../v2/returnTo'
 
 /**
  * Discord OAuth2 callback. Discord redirects here (DISCORD_FRONTEND_REDIRECT) with
@@ -18,6 +19,8 @@ export default function DiscordCallback() {
     const code = params.get('code')
     const state = params.get('state')
     const error = params.get('error')
+    // Back to the game or invite page that sent us to Discord (allowlisted, read once; S6)
+    const returnTo = takeReturnTo()
 
     if (error) {
       setErrorCode(error)
@@ -35,7 +38,7 @@ export default function DiscordCallback() {
       .then((data) => {
         setUserFromResponse(data)
         setStatus('ok')
-        navigate('/', { replace: true })
+        navigate(returnTo, { replace: true })
       })
       .catch((err: { body?: { detail?: string } }) => {
         setErrorCode(err?.body?.detail ?? 'exchange_failed')
