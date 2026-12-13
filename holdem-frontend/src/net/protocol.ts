@@ -61,11 +61,14 @@ export function websocketUrl(location: { protocol: string; host: string }, searc
   return `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/ws/holdem/?${q.toString()}`;
 }
 
-/** Only follow redirects (rematch) to our own sites. */
-export function isSafeRedirect(url: string): boolean {
+/** Only follow redirects (rematch) to the launcher (its lobby) or Hold'em's own host: never any other
+ *  *.loki-console.com site (a compromised or unrelated subdomain must not receive players). */
+export function isSafeRedirect(url: string, ownHost: string = globalThis.location?.hostname ?? ""): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && (u.hostname === "loki-console.com" || u.hostname.endsWith(".loki-console.com"));
+    const launcher = new URL(LAUNCHER_URL).hostname;
+    return u.protocol === "https:" && u.username === "" && u.password === "" && u.port === ""
+      && (u.hostname === launcher || (ownHost !== "" && u.hostname === ownHost));
   } catch {
     return false;
   }

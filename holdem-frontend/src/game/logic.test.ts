@@ -53,10 +53,29 @@ describe("protocol", () => {
     expect(websocketUrl({ protocol: "https:", host: "holdem.loki-console.com" }, new URLSearchParams("ticket=abc")))
       .toBe("wss://holdem.loki-console.com/ws/holdem/?ticket=abc");
     expect(websocketUrl({ protocol: "https:", host: "x" }, new URLSearchParams(""))).toBeNull();
-    expect(isSafeRedirect("https://holdem.loki-console.com/?ticket=1")).toBe(true);
-    expect(isSafeRedirect("https://evil.com/")).toBe(false);
+    const own = "holdem.loki-console.com";
+    expect(isSafeRedirect("https://holdem.loki-console.com/?ticket=1", own)).toBe(true);
+    expect(isSafeRedirect("https://evil.com/", own)).toBe(false);
     // rematch through the launcher lobby (matchmaker-spec §13)
-    expect(isSafeRedirect("https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001")).toBe(true);
+    expect(isSafeRedirect("https://matchmaker.loki-console.com/join/0b6a1f2e-0000-4000-8000-000000000001", own)).toBe(true);
+  });
+  it("redirects only to the launcher or Hold'em's own host, not any *.loki-console.com", () => {
+    const own = "holdem.loki-console.com";
+    for (const bad of [
+      "https://game.loki-console.com/checkers?ticket=1",
+      "https://arcade.loki-console.com/",
+      "https://loki-console.com/",
+      "https://evil.loki-console.com/",
+      "https://holdem.loki-console.com.evil.com/",
+      "http://holdem.loki-console.com/?ticket=1",
+      "http://matchmaker.loki-console.com/",
+      "https://user@matchmaker.loki-console.com/",
+      "https://matchmaker.loki-console.com:8443/",
+      "javascript:alert(1)",
+      "not a url",
+    ]) expect(isSafeRedirect(bad, own), bad).toBe(false);
+    expect(isSafeRedirect("https://holdem.loki-console.com/", "")).toBe(false); // own host unknown: launcher only
+    expect(isSafeRedirect("https://matchmaker.loki-console.com/", "")).toBe(true);
     expect(parse("nope")).toBeNull();
   });
 });
