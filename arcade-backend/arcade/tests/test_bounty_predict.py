@@ -148,3 +148,31 @@ def test_trace_fixture_matches_the_server():
             assert gc["start"] == wc["start"]
             for gt, wt in zip(gc["ticks"], wc["ticks"]):
                 assert gt == pytest.approx(wt, abs=1e-6)
+
+
+def test_a_reconnect_resets_the_seq_so_the_new_client_is_echoed():
+    """Verifier B4 fix round 1: reload / Resume keeps the seat but the new client counts from 1 again."""
+    g = _game("a")
+    g.set_connected("a", True)
+    g.command("a", {"seq": 198})
+    g.set_connected("a", False)
+    g.set_connected("a", True)  # the new page
+    assert "seq" not in g.view("a")["me"]
+    g.command("a", {"mx": 1, "my": 0, "seq": 1})
+    g.step(DT)
+    assert g.view("a")["me"]["seq"] == 1 and g.view("a")["me"]["sa"] == pytest.approx(DT, abs=1e-3)
+
+
+@pytest.mark.asyncio
+async def test_room_reconnect_resets_the_seq():
+    from .conftest import Sock, make_room, seat
+    r = make_room("bounty-hunters", {"bots": 0})
+    a1 = Sock()
+    assert await r.connect(a1, seat("a")) == "player"
+    pid = r.ords["a"]
+    r.game.command(pid, {"seq": 198})
+    await r.disconnect(a1)
+    assert await r.connect(Sock(), seat("a")) == "player"
+    assert r.ords["a"] == pid and r.game.hunters[pid].seq == -1
+    r.game.command(pid, {"seq": 1})
+    assert r.game.view(pid)["me"]["seq"] == 1

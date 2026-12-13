@@ -107,6 +107,14 @@ class Game(BaseGame):
     def begin(self):
         self.started = True
 
+    def set_connected(self, pid, connected):
+        """A (re)connect starts a fresh client whose input seq counts from 1 again: forget the old high mark, or the
+        echo would stay on it and the client's prediction would stay off (verifier B4 fix round 1)."""
+        super().set_connected(pid, connected)
+        h = self.hunters.get(pid)
+        if connected and h:
+            h.seq, h.seq_t = -1, self.t
+
     def _bot_leaves(self) -> bool:
         """The newest bot goes home (its decoys with it). False if there is no bot to send."""
         bots = [pid for pid in self.hunters if pid in self.bots]
