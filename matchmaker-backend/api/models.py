@@ -2,6 +2,8 @@ import secrets
 import uuid
 from django.conf import settings
 from django.db import models
+from django.db.models.functions import Length
+from django.db.models.lookups import LessThanOrEqual
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager
 
 
@@ -243,3 +245,61 @@ class OneTimeToken(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["user", "app"], name="api_one_time_token_one_per_user_app"),
         ]
+
+
+FEEDBACK_KINDS = ("platform", "game", "pitch")
+FEEDBACK_STATUSES = ("pending", "accepted", "declined", "shipped", "hidden")
+FEEDBACK_BODY_MAX = 2000
+FEEDBACK_TITLE_MAX = 80
+FEEDBACK_HEADLINE_MAX = 80
+FEEDBACK_NAME_MAX = 24
+FEEDBACK_GAME_NAME_MAX = 64
+
+
+class Feedback(models.Model):
+    """Player feedback from the launcher (docs/matchmaker-spec.md §12, docs/tech/player-feedback.md F6).
+
+    Who sent it comes only from the signed identity cookie (F1). Reviewed from the Mac with `manage.py feedback`;
+    accepted/shipped items are served by GET /api/v2/updates with the sender's name as credit.
+    """
+
+    KINDS = FEEDBACK_KINDS
+    STATUSES = FEEDBACK_STATUSES
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    kind = models.CharField(max_length=8, choices=[(k, k) for k in FEEDBACK_KINDS])
+    game_name = models.CharField(max_length=FEEDBACK_GAME_NAME_MAX, blank=True, default="")  # game kind only
+    title = models.CharField(max_length=FEEDBACK_TITLE_MAX, blank=True, default="")  # pitch only
+    body = models.TextField()
+    identity_id = models.CharField(max_length=64)
+    name = models.CharField(max_length=FEEDBACK_NAME_MAX)  # the credit: identity name at submit time
+    identity_kind = models.CharField(max_length=16)
+    created_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=10, choices=[(s, s) for s in FEEDBACK_STATUSES], default="pending")
+    headline = models.CharField(max_length=FEEDBACK_HEADLINE_MAX, blank=True, default="")
+    target = models.CharField(max_length=FEEDBACK_GAME_NAME_MAX, blank=True, default="")  # "Nexin" or a game name
+    decided_at = models.DateTimeField(null=True, blank=True)
+    shipped_on = models.DateField(null=True, blank=True)
+    note = models.TextField(blank=True, default="")  # private, never shown to players
+
+    class Meta:
+        db_table = "api_feedback"
+        indexes = [
+            models.Index(fields=["status", "created_at"], name="api_feedback_status_created"),
+            models.Index(fields=["identity_id", "status"], name="api_feedback_identity_status"),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(kind__in=FEEDBACK_KINDS), name="api_feedback_kind_valid"),
+            models.CheckConstraint(condition=models.Q(status__in=FEEDBACK_STATUSES), name="api_feedback_status_valid"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("body"), FEEDBACK_BODY_MAX),
+                                   name="api_feedback_body_len"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("title"), FEEDBACK_TITLE_MAX),
+                                   name="api_feedback_title_len"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("headline"), FEEDBACK_HEADLINE_MAX),
+                                   name="api_feedback_headline_len"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("name"), FEEDBACK_NAME_MAX),
+                                   name="api_feedback_name_len"),
+        ]
+
+    def __str__(self):
+        return f"{self.kind} feedback from {self.name}"

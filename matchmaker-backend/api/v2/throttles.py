@@ -1,15 +1,43 @@
-"""Per-IP rate limits on the launcher's public endpoints (docs/tech/sharing-links.md S4).
+"""Rate limits on the launcher's public endpoints (docs/tech/sharing-links.md S4, docs/tech/player-feedback.md F3).
 
-The client IP is DRF's `get_ident`, which takes the NUM_PROXIES-th X-Forwarded-For entry from the right
-(settings.REST_FRAMEWORK["NUM_PROXIES"]): the address our own proxy chain added, never the first (client-supplied)
-entry. Counts live in the default (LocMem) cache: fine for the single matchmaker-backend replica.
+Per-IP limits key on `api.client_ip.client_ip`: the NUM_PROXIES-th X-Forwarded-For entry from the right, the address
+our own proxy chain added, never the first (client-supplied) entry. Counts live in the default (LocMem) cache: fine for
+the single matchmaker-backend replica. Rates may name a multi-unit period, e.g. "5/10m".
 """
+import re
+
 from rest_framework.throttling import SimpleRateThrottle
 
+from ..client_ip import client_ip
+from . import identity as ident
 
-class _PerIP(SimpleRateThrottle):
+_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+class _Rate(SimpleRateThrottle):
+    def parse_rate(self, rate):
+        """DRF's parser reads "5/10m" as 5 per minute; this one honours the count: 5 per 10 minutes."""
+        if rate is None:
+            return (None, None)
+        m = re.fullmatch(r"(\d+)/(\d*)([smhd])[a-z]*", rate)
+        if not m:
+            raise ValueError(f"bad throttle rate {rate!r}")
+        return int(m[1]), int(m[2] or 1) * _UNITS[m[3]]
+
+
+class _PerIP(_Rate):
     def get_cache_key(self, request, view):
-        return self.cache_format % {"scope": self.scope, "ident": self.get_ident(request)}
+        return self.cache_format % {"scope": self.scope, "ident": client_ip(request)}
+
+
+class _PerIdentity(_Rate):
+    """Keyed on the signed identity cookie; no identity = not counted here (the per-IP throttle still is)."""
+
+    def get_cache_key(self, request, view):
+        who = ident.from_request(request)
+        if not who:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": who["identity_id"]}
 
 
 class SessionInfoThrottle(_PerIP):
@@ -26,3 +54,15 @@ class CreateSessionThrottle(_PerIP):
 
 class TicketThrottle(_PerIP):
     scope = "v2_session_ticket"  # POST sessions/<id>/tickets
+
+
+class FeedbackIPThrottle(_PerIP):
+    scope = "v2_feedback_ip"  # POST feedback: a new alias from the same IP doesn't reset this one
+
+
+class FeedbackIdentityThrottle(_PerIdentity):
+    scope = "v2_feedback_identity"  # POST feedback
+
+
+class UpdatesThrottle(_PerIP):
+    scope = "v2_updates"  # GET updates

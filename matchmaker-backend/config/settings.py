@@ -132,8 +132,18 @@ REST_FRAMEWORK = {
         "v2_identity_alias": "10/min",
         "v2_create_session": "10/min",
         "v2_session_ticket": "30/min",
+        "v2_feedback_ip": "5/10m",  # docs/tech/player-feedback.md F3: per IP and per identity, both checked
+        "v2_feedback_identity": "5/10m",
+        "v2_updates": "120/min",
     },
 }
+
+# Browser writes that change stored data (POST feedback) are refused when an Origin header names any other site: the
+# game./arcade. subdomains are same-site, so SameSite=Lax cookies alone don't stop them (docs/tech/player-feedback.md F2).
+NEXIN_WRITE_ORIGINS = [
+    o for o in os.environ.get("NEXIN_WRITE_ORIGINS", "https://matchmaker.loki-console.com").split(",") if o]
+if DEBUG:
+    NEXIN_WRITE_ORIGINS += ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 # Throttle counters (single replica, so per-process memory is enough).
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache", "LOCATION": "matchmaker"}}

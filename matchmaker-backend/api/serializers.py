@@ -1,5 +1,6 @@
 from rest_framework import serializers
 
+from .client_ip import client_ip
 from .models import App, Server, User
 from .models import APP_SUPPORTED_MODES, generate_app_secret
 
@@ -162,7 +163,7 @@ class ServerCreateSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         app = self.context.get("app")
         user = request.user
-        ip = _get_client_ip(request)
+        ip = client_ip(request)
         port = validated_data.pop("port", None)
         game_frontend_url = validated_data.pop("game_frontend_url", None) or ""
         return Server.objects.create(
@@ -191,7 +192,7 @@ class AppServerCreateSerializer(serializers.ModelSerializer):
         app = getattr(request, "app", None)
         if not app:
             raise serializers.ValidationError("App authentication required.")
-        ip = _get_client_ip(request)
+        ip = client_ip(request)
         port = validated_data.pop("port", None)
         game_frontend_url = validated_data.pop("game_frontend_url", None) or ""
         validated_data.pop("room_config", None)  # not on Server model; used by in-memory store only
@@ -206,10 +207,3 @@ class AppServerCreateSerializer(serializers.ModelSerializer):
             game_frontend_url=game_frontend_url or None,
         )
 
-
-def _get_client_ip(request):
-    """Return client IP from request (X-Forwarded-For or REMOTE_ADDR)."""
-    xff = request.META.get("HTTP_X_FORWARDED_FOR")
-    if xff:
-        return xff.split(",")[0].strip()
-    return request.META.get("REMOTE_ADDR") or ""
