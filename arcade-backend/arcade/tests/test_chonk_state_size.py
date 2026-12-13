@@ -66,11 +66,11 @@ async def test_board_and_room_block_go_out_only_when_they_change():
     await r.broadcast()
     m = states(a)[-1]
     assert not {"board", "roster", "rocks", "w"} & set(m["g"]) and "room" not in m
-    r.game.chonks["a"].kills += 1  # a board change goes out once
+    r.game.chonks["p1"].kills += 1  # a board change goes out once
     r.tick(DT)
     await r.broadcast()
     m = states(a)[-1]
-    assert next(x for x in m["g"]["board"] if x[0] == "a")[1] == r.game.chonks["a"].kills
+    assert next(x for x in m["g"]["board"] if x[0] == "p1")[1] == r.game.chonks["p1"].kills
     assert "roster" not in m["g"] and "rocks" not in m["g"]  # the roster and map didn't change
     r.tick(DT)
     await r.broadcast()

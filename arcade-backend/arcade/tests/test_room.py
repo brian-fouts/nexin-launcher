@@ -3,6 +3,7 @@
 roster-locked games play at once and take drop-ins; rematch answers go to the new session or the launcher lobby."""
 import asyncio
 import collections
+import json
 
 import pytest
 
@@ -21,7 +22,7 @@ async def settle():
 async def test_lineup_builds_the_game_at_once_and_plays_when_everyone_is_here():
     r = make_room("bling-my-grunt", {"bots": 0}, lineup(["a", "b", BOT, BOT]))
     assert r.phase == "starting" and len(r.game.p) == 4 and len(r.game.bots) == 2
-    assert r.order == ["a", "b"] and r.game.connected == {"a": False, "b": False}
+    assert r.order == ["p1", "p2"] and r.game.connected == {"p1": False, "p2": False}
     a, b, w = Sock(), Sock(), Sock()
     assert await r.connect(a, seat("a")) == "player"
     await r.connect(w, seat("w", "watcher"))
@@ -47,7 +48,7 @@ async def test_starting_waits_at_most_10_seconds_for_the_lineup():
     assert not r.housekeep() and r.phase == "starting"
     clock.t += 0.2
     assert not r.housekeep() and r.phase == "playing"  # b is a disconnected seat (no stand-ins in Bling)
-    assert r.game.connected["b"] is False
+    assert r.game.connected["p2"] is False
 
 
 @pytest.mark.asyncio
@@ -130,7 +131,7 @@ async def test_non_roster_locked_plays_at_once_with_the_form_bots_and_takes_drop
     assert r.phase == "playing" and len(r.game.hunters) == 3 and len(r.game.bots) == 2
     await settle()
     assert ("started", "s1") in r.server.calls  # the session was created waiting: now it runs
-    assert await r.connect(Sock(), seat("late")) == "player" and "late" in r.game.hunters
+    assert await r.connect(Sock(), seat("late")) == "player" and "p2" in r.game.hunters
 
 
 @pytest.mark.asyncio
@@ -143,7 +144,7 @@ async def test_bounty_drop_in_at_8_sends_a_bot_home_and_starts_at_0():
         h.score = 4
     assert await r.connect(Sock(), seat("b")) == "player"
     assert len(r.game.hunters) == 8 and len(r.game.bots) == 6
-    b = r.game.hunters["b"]
+    b = r.game.hunters["p2"]
     assert b.score == 0 and b.kills == 0 and b.shield > 0  # spawn shield: nobody loses on arrival
     assert len({h.color for h in r.game.hunters.values()}) == 8
     for i in range(6):
@@ -160,7 +161,7 @@ async def test_ice_two_teams_drop_in_goes_to_the_empty_team():
     await r.connect(Sock(), seat("a"))
     assert r.phase == "playing" and r.game.waiting_rival()
     await r.connect(Sock(), seat("b"))
-    assert {p.pid: p.team for p in r.game.players.values()} == {"a": 0, "b": 1} and not r.game.waiting_rival()
+    assert {p.pid: p.team for p in r.game.players.values()} == {"p1": 0, "p2": 1} and not r.game.waiting_rival()
 
 
 # ------------------------------------------------------------------------------- per-game lineups
@@ -172,7 +173,7 @@ async def test_castle_lineup_puts_each_player_on_their_side_and_bots_fill():
     assert r.phase == "playing"
     teams = collections.Counter(p["team"] for p in r.game.players.values())
     assert teams == {0: 2, 1: 2}
-    assert r.game.players["a"]["team"] == 0 and r.game.players["b"]["team"] == 1 and len(r.game.bots) == 2
+    assert r.game.players["p1"]["team"] == 0 and r.game.players["p2"]["team"] == 1 and len(r.game.bots) == 2
 
 
 @pytest.mark.asyncio
@@ -181,7 +182,7 @@ async def test_chonk_lineup_seats_banks():
     await r.connect(Sock(), seat("a"))
     await r.connect(Sock(), seat("b"))
     assert r.phase == "playing"
-    assert r.game.chonks["a"].team == 0 and r.game.chonks["b"].team == 1
+    assert r.game.chonks["p1"].team == 0 and r.game.chonks["p2"].team == 1
     assert collections.Counter(c.team for c in r.game.chonks.values()) == {0: 3, 1: 3}
 
 
@@ -191,7 +192,7 @@ async def test_ctf_lineup_seats_teams():
     await r.connect(Sock(), seat("a"))
     await r.connect(Sock(), seat("b"))
     teams = {pid: g.team for pid, g in r.game.gunners.items()}
-    assert teams["a"] == 0 and teams["b"] == 1 and collections.Counter(teams.values()) == {0: 3, 1: 3}
+    assert teams["p1"] == 0 and teams["p2"] == 1 and collections.Counter(teams.values()) == {0: 3, 1: 3}
 
 
 @pytest.mark.asyncio
@@ -199,7 +200,7 @@ async def test_skimmer_capture_the_flag_lineup_is_the_grid():
     r = make_room("skimmer-skirmish", {"mode": "capture the flag"}, lineup(["a", BOT], [BOT, "b"]))
     await r.connect(Sock(), seat("a"))
     await r.connect(Sock(), seat("b"))
-    assert {p: s.team for p, s in r.game.skiffs.items() if p in "ab"} == {"a": 0, "b": 1}
+    assert {p: s.team for p, s in r.game.skiffs.items() if p in ("p1", "p2")} == {"p1": 0, "p2": 1}
     assert collections.Counter(s.team for s in r.game.skiffs.values()) == {0: 2, 1: 2}
 
 
@@ -235,40 +236,40 @@ async def _no_show(slug, settings, line, clock):
 async def test_ctf_no_show_seat_is_played_by_a_bot_until_they_connect():
     clock = Clock()
     r = await _no_show("capture-the-flag", {}, lineup(["a", BOT], ["b", BOT]), clock)
-    g = r.game.gunners["b"]
-    assert "b" in r.game.bots and "b" in r.game.standins and g.ai["role"] is not None
+    g = r.game.gunners["p2"]
+    assert "p2" in r.game.bots and "p2" in r.game.standins and g.ai["role"] is not None
     for _ in range(60):
         r.tick(1 / 30)
     assert g.mx or g.my or g.fire or g.ai["goal"] is not None  # the bot brain is driving it
     assert await r.connect(Sock(), seat("b")) == "player"
-    assert "b" not in r.game.bots and not r.game.standins and g.ai["role"] is None and g.goal is None
-    assert r.game.names["b"] == "B" and len(r.game.gunners) == 4  # same seat, same team, no new bot
+    assert "p2" not in r.game.bots and not r.game.standins and g.ai["role"] is None and g.goal is None
+    assert r.game.names["p2"] == "B" and len(r.game.gunners) == 4  # same seat, same team, no new bot
 
 
 @pytest.mark.asyncio
 async def test_castle_no_show_seat_is_played_by_a_bot_until_they_connect():
     clock = Clock()
     r = await _no_show("castle-squabble", {"seats": 4}, lineup(["a", BOT], ["b", BOT]), clock)
-    assert "b" in r.game.bots and r.game.players["b"]["team"] == 1
+    assert "p2" in r.game.bots and r.game.players["p2"]["team"] == 1
     assert len(r.game.players) == 4  # begin() kept the stand-in's seat (no extra bot for it)
-    r.game.players["b"]["gold"] = 5000
+    r.game.players["p2"]["gold"] = 5000
     for _ in range(200):
         r.tick(1 / 20)
-    assert r.game.players["b"]["spent"] > 0  # the bot spends the seat's gold
+    assert r.game.players["p2"]["spent"] > 0  # the bot spends the seat's gold
     await r.connect(Sock(), seat("b"))
-    assert "b" not in r.game.bots and len(r.game.players) == 4
+    assert "p2" not in r.game.bots and len(r.game.players) == 4
 
 
 @pytest.mark.asyncio
 async def test_skimmer_no_show_seat_is_played_by_a_bot_until_they_connect():
     clock = Clock()
     r = await _no_show("skimmer-skirmish", {"mode": "capture the flag"}, lineup(["a", BOT], ["b", BOT]), clock)
-    s = r.game.skiffs["b"]
-    assert s.ai is not None and "b" in r.game.bot_order
+    s = r.game.skiffs["p2"]
+    assert s.ai is not None and "p2" in r.game.bot_order
     for _ in range(40):
         r.tick(1 / 30)
     await r.connect(Sock(), seat("b"))
-    assert s.ai is None and "b" not in r.game.bot_order and "b" not in r.game.bots
+    assert s.ai is None and "p2" not in r.game.bot_order and "p2" not in r.game.bots
     for _ in range(10):
         r.tick(1 / 30)
 
@@ -277,8 +278,8 @@ async def test_skimmer_no_show_seat_is_played_by_a_bot_until_they_connect():
 async def test_chonk_no_show_seat_is_bot_driven_until_they_connect():
     clock = Clock()
     r = await _no_show("chonk-sticks", {}, lineup(["a"], ["b"]), clock)
-    b = r.game.chonks["b"]
-    assert b in r.game.driven() and "b" not in r.game.bots  # Chonk: disconnected people are bot-driven (C22)
+    b = r.game.chonks["p2"]
+    assert b in r.game.driven() and "p2" not in r.game.bots  # Chonk: disconnected people are bot-driven (C22)
     await r.connect(Sock(), seat("b"))
     assert b not in r.game.driven()
 
@@ -287,7 +288,7 @@ async def test_chonk_no_show_seat_is_bot_driven_until_they_connect():
 async def test_no_stand_ins_outside_team_games():
     clock = Clock()
     r = await _no_show("bling-my-grunt", {"bots": 0}, lineup(["a", "b"]), clock)
-    assert "b" not in r.game.bots and not r.game.standins
+    assert "p2" not in r.game.bots and not r.game.standins
 
 
 def test_stand_in_games_are_the_team_games():
@@ -371,7 +372,7 @@ async def test_room_block_has_no_lobby_controls():
     await r.connect(a, seat("a"))
     block = a.states()[-1]["room"]
     assert set(block) == {"players", "watchers", "rematch", "result", "summary"}
-    assert block["players"] == [{"id": "a", "name": "A", "connected": True}]
+    assert block["players"] == [{"id": "p1", "name": "A", "connected": True}]  # a per-room ordinal, never the identity
 
 
 # ------------------------------------------------------------------------------- static data
@@ -398,3 +399,64 @@ async def test_static_data_resent_when_the_game_changes_it():
     await r.broadcast()
     statics = [m for m in a.sent if m.get("static")]
     assert len(statics) == 2 and statics[-1]["static"]["v"] == r.game.static_version
+
+
+# ------------------------------------------------------------------------------- no identity ids in the browser
+IDS = ["0b6a1f2e-aaaa-4000-8000-000000000001", "0b6a1f2e-bbbb-4000-8000-000000000002",
+       "0b6a1f2e-cccc-4000-8000-000000000003"]
+
+
+def _leaks(*socks) -> list:
+    text = json.dumps([m for s in socks for m in s.sent])
+    return [i for i in IDS if i in text]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slug,settings,teams", [
+    ("capture-the-flag", {}, ([IDS[0], BOT], [IDS[1], BOT])),
+    ("castle-squabble", {"seats": 4}, ([IDS[0], BOT], [IDS[1], BOT])),
+    ("chonk-sticks", {}, ([IDS[0], BOT], [IDS[1], BOT])),
+    ("skimmer-skirmish", {"mode": "capture the flag"}, ([IDS[0], BOT], [IDS[1], BOT])),
+    ("bling-my-grunt", {"bots": 1}, ([IDS[0], IDS[1], BOT],)),
+])
+async def test_no_identity_id_in_any_message_lineup_games(slug, settings, teams):
+    """Browsers get per-room ordinals: hello you.id, room players[].id, game views and effects. Never identity ids."""
+    r = make_room(slug, settings, lineup(*teams))
+    a, b, w = Sock(), Sock(), Sock()
+    await r.connect(a, seat(IDS[0]))
+    await r.connect(b, seat(IDS[1]))
+    await r.connect(w, seat(IDS[2], "watcher"))
+    assert r.phase == "playing"
+    for i in range(90):
+        r.tick(1 / 30)
+        if i % 10 == 0:
+            await r.broadcast()
+    await r.command(a, {"type": "input", "mx": 1, "my": 0})
+    r.game.result = "done"
+    r.tick(1 / 30)
+    await r.broadcast()
+    hello = [m for m in a.sent if m["type"] == "hello"][0]
+    assert hello["you"]["id"] == "p1" and [m for m in b.sent if m["type"] == "hello"][0]["you"]["id"] == "p2"
+    assert [m for m in w.sent if m["type"] == "hello"][0]["you"]["id"] == ""
+    assert [p["id"] for p in a.states()[-1]["room"]["players"]] == ["p1", "p2"]
+    assert "me" in a.states()[-1]["g"] or a.states()[-1]["g"]  # the player's own view still comes
+    assert _leaks(a, b, w) == []
+
+
+@pytest.mark.asyncio
+async def test_no_identity_id_for_drop_ins_and_a_reconnect_keeps_the_ordinal():
+    r = make_room("bounty-hunters", {"bots": 2})
+    a, b = Sock(), Sock()
+    await r.connect(a, seat(IDS[0]))
+    await r.connect(b, seat(IDS[1]))
+    for _ in range(30):
+        r.tick(1 / 30)
+    await r.broadcast()
+    await r.disconnect(b)
+    b2 = Sock()
+    assert await r.connect(b2, seat(IDS[1])) == "player"
+    assert [m for m in b2.sent if m["type"] == "hello"][0]["you"]["id"] == "p2"
+    assert set(r.ords.values()) == {"p1", "p2"} and "p2" in r.game.hunters
+    await r.broadcast()
+    assert _leaks(a, b, b2) == []
+

@@ -12,6 +12,10 @@ Protocol (JSON over /ws/arcade/<slug>/?ticket=…&session_id=…)
   server -> client: hello {you, game, name} | state {phase, room, g, fx} | error {message, fatal}
                     | redirect {url}
   phase: starting | playing | ended
+
+Player ids: browsers never see identity ids. Each human gets a per-room ordinal ("p1", "p2", ...: Room.ords) and the
+game only ever knows that ordinal, so `you.id`, room players, game views and effects all carry ordinals. Identity ids
+stay on this side (sockets, lineup, rematch tickets).
 """
 import asyncio
 import json
@@ -49,7 +53,8 @@ class Room:
         self.clock = clock
         self.rng = rng or random.Random()
         self.sockets: dict = {}  # consumer -> seat
-        self.order: list = []  # human player ids in arrival (lineup: seat) order
+        self.ords: dict = {}  # identity_id -> per-room ordinal "p1", "p2"...: the only player id the game and browsers see
+        self.order: list = []  # human player ids (ordinals) in arrival (lineup: seat) order
         self.names: dict = {}
         self.ever: set = set()  # humans who have connected at least once (lineup no-shows are the rest)
         self.phase = "starting"  # starting | playing | ended
@@ -98,7 +103,16 @@ class Room:
         task.add_done_callback(self._background.discard)
 
     def humans_connected(self) -> list:
-        return [s.identity_id for s in self.sockets.values() if s.role == "player"]
+        """Ordinals of the seated humans with a socket open."""
+        return [self.ords[s.identity_id] for s in self.sockets.values()
+                if s.role == "player" and s.identity_id in self.ords]
+
+    def _ordinal(self, identity_id) -> str:
+        """This identity's ordinal in this room, assigned on first use (lineup order, then drop-ins)."""
+        p = self.ords.get(identity_id)
+        if p is None:
+            p = self.ords[identity_id] = f"p{len(self.ords) + 1}"
+        return p
 
     # ------------------------------------------------------------------ building the game
     def _teams(self) -> int:
@@ -116,7 +130,7 @@ class Room:
             if e.get("bot"):
                 self.game.add_bot(t) if teams else self.game.add_bot()
                 continue
-            pid, name = e["identity_id"], e["name"]
+            pid, name = self._ordinal(e["identity_id"]), e["name"]
             self.game.seat(pid, name, t) if teams else self.game.add_player(pid, name)
             self.names[pid] = name
             self.order.append(pid)
@@ -139,8 +153,9 @@ class Room:
                 self.game.add_bot()
         else:
             for e in self.server.absent_seats(self.session.session_id):  # lineup humans not connected now
-                if e["identity_id"] in self.game.names and e["identity_id"] not in self.humans_connected():
-                    self.game.stand_in(e["identity_id"], True)
+                pid = self.ords.get(e["identity_id"])
+                if pid in self.game.names and pid not in self.humans_connected():
+                    self.game.stand_in(pid, True)
         self.game.begin()
         self.phase = "playing"
         self.dirty = True
@@ -159,16 +174,18 @@ class Room:
     async def connect(self, consumer, seat):
         self.sockets[consumer] = seat
         role = seat.role
+        pid = ""
         if role == "player":
-            pid = seat.identity_id
+            pid = self.ords.get(seat.identity_id) or f"p{len(self.ords) + 1}"
             if pid in self.game.names:
                 self.game.stand_in(pid, False)  # a bot played the seat until now: it's theirs again
                 self.game.set_connected(pid, True)
             elif not self.lineup and self.game.add_player(pid, seat.name):  # drop in (non-roster-locked)
+                self.ords[seat.identity_id] = pid
                 self.order.append(pid)
                 self.game.set_connected(pid, True)
             else:
-                role = "watcher"
+                role, pid = "watcher", ""
             if role == "player":
                 self.names.setdefault(pid, seat.name)
                 self.ever.add(pid)
@@ -176,7 +193,7 @@ class Room:
                     self._play()
         self.dirty = True
         await consumer.send_json({"type": "hello", "game": self.spec.slug, "name": self.spec.name,
-                                  "you": {"id": seat.identity_id, "name": seat.name, "role": role}})
+                                  "you": {"id": pid, "name": seat.name, "role": role}})
         await self._send(consumer)
         return role
 
@@ -187,9 +204,9 @@ class Room:
         self.room_sent.pop(consumer, None)
         if not seat:
             return
-        if seat.role == "player" and seat.identity_id not in self.humans_connected() \
-                and seat.identity_id in self.game.names:
-            self.game.set_connected(seat.identity_id, False)
+        pid = self.ords.get(seat.identity_id)
+        if seat.role == "player" and pid not in self.humans_connected() and pid in self.game.names:
+            self.game.set_connected(pid, False)
         self.dirty = True
 
     def closed_by_matchmaker(self, reason):
@@ -208,7 +225,7 @@ class Room:
         if not seat:
             return
         kind = msg.get("type")
-        me = seat.identity_id
+        me = self.ords.get(seat.identity_id)
         if kind == "input":
             if self.phase == "playing" and seat.role == "player" and me in self.game.names:
                 self.game.command(me, msg)
@@ -294,7 +311,8 @@ class Room:
         if self.phase != "playing" or self.room_sent.get(consumer) != room:
             msg["room"] = self.room_sent[consumer] = room
         if self.phase != "starting":  # "Starting..." is a loading state: no game view yet
-            pid = seat.identity_id if seat.role == "player" and seat.identity_id in self.game.names else None
+            pid = self.ords.get(seat.identity_id) if seat.role == "player" else None
+            pid = pid if pid in self.game.names else None
             if getattr(self.game, "view_since", False):
                 key = (id(self.game), pid)
                 sent = self.view_sent.get(consumer)

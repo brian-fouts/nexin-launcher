@@ -33,7 +33,8 @@ class FakeServer:
         return self.accept
 
     def absent_seats(self, sid):
-        here = set(self.room.humans_connected()) if self.room else set()
+        # identities with a player socket open (the SDK counts connections by identity; the game knows ordinals)
+        here = {s.identity_id for s in self.room.sockets.values() if s.role == "player"} if self.room else set()
         return [dict(e) for e in self.room.lineup if not e.get("bot") and e["identity_id"] not in here]
 
 

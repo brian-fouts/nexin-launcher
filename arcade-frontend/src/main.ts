@@ -113,6 +113,8 @@ function playPage(gi: GameInfo) {
   app.append(bar, stage);
   const g2 = canvas.getContext("2d")!;
 
+  // me.id is this room's ordinal for you ("p1", "p2"...; "" when watching), the id the game view uses: never your
+  // identity id (room.py Room.ords). Don't store or send it anywhere outside this room.
   let me = { id: "", name: "", role: "player" };
   let client: GameClient | null = null;
   let lastRoom: any = null;

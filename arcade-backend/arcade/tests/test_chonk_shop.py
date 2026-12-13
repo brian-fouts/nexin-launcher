@@ -441,7 +441,7 @@ async def test_room_logs_one_matchlog_line_when_chonk_ends(caplog):
     r = make_room("chonk-sticks", {"kill_limit": 1}, lineup(["a"], [BOT]))  # a launcher-lobby lineup: 1 v 1 bot
     s = Sock()
     await r.connect(s, SimpleNamespace(identity_id="a", name="A", role="player", kind="alias", session_id="s1"))
-    a = r.game.chonks["a"]
+    a = r.game.chonks["p1"]  # "a" by its per-room ordinal
     v = next(c for c in r.game.chonks.values() if c.team != a.team)
     v.shield = 0
     with caplog.at_level(logging.INFO, logger="arcade.matchlog"):

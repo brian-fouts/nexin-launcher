@@ -152,10 +152,10 @@ async def test_room_sends_the_list_to_each_socket_once_and_in_full_on_reconnect(
     a, w = Sock(), Sock()
     await r.connect(a, seat("a"))
     await r.connect(w, seat("w", "watcher"))
-    g = r.game
-    me = g.players["a"]
+    g = r.game  # the game knows "a" by its per-room ordinal "p1"
+    me = g.players["p1"]
     me["gold"] = 10 ** 6
-    assert g.build("a", "barracks", *C.cell_center(me["team"], 4, 4))
+    assert g.build("p1", "barracks", *C.cell_center(me["team"], 4, 4))
 
     def states(s):
         return [m["g"] for m in s.sent if m["type"] == "state" and "g" in m]
@@ -165,7 +165,7 @@ async def test_room_sends_the_list_to_each_socket_once_and_in_full_on_reconnect(
     for s in (a, w):
         first, second = states(s)[-2:]
         assert "b" in first and len(first["b"]) == 1 and "b" not in second
-    assert g.build("a", "kennel", *C.cell_center(me["team"], 5, 4))
+    assert g.build("p1", "kennel", *C.cell_center(me["team"], 5, 4))
     await r.broadcast()
     await r.broadcast()
     for s in (a, w):
