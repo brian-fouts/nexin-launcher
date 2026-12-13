@@ -48,6 +48,7 @@ export const UPDATES: Record<string, Updates> = {
   'Bling My Grunt': {
     next: ['Nicer ground around the bases'],
     new: [
+      { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther'] },
       { date: '2026-12-12', items: ['4-player map is a 2x2 grid'] },
       {
         date: '2026-12-11',
@@ -58,17 +59,22 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: [],
+    next: ['Messages moved off the play area'],
     new: [
+      { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
       { date: '2026-12-09', items: ['Stop command (S)'] },
       { date: '2026-12-07', items: ['Fog of war', 'Hunters are dagger ninjas', 'Stand still to stab; backstabs'] },
     ],
   },
   'Capture the Flag': {
-    next: ['Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
+    next: ['Messages moved off the play area'],
     new: [
-      { date: '2026-12-12', items: ['Fill with bots: teams always even'] },
+      { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange'] },
+      {
+        date: '2026-12-12',
+        items: ['Fill with bots: teams always even', 'Jump off ledges (replaces roll)', 'Gaps to jump between platforms', 'Short spawn protection'],
+      },
       {
         date: '2026-12-11',
         items: [
@@ -96,7 +102,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field'],
+    next: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Fairer, shorter matches', 'Messages moved off the play area'],
     new: [
       { date: '2026-12-13', items: ['Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump to castle, middle or enemy', 'Edge marker shows your front line', 'Stand up and watch bots play'] },
       {
@@ -121,15 +127,17 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Less crowded map', '5-second spawn shield', 'Teams always even', 'Fountain in the river', 'Wade across the river'],
+    next: ['Fountain in the river', 'Wade across the river', 'Rocks give way to open banks', 'Hidden throwers flash when hooking', 'Messages moved off the play area'],
     new: [
+      { date: '2026-12-13', items: ['Hooks bounce off every wall'] },
+      { date: '2026-12-12', items: ['Less crowded map', '5-second spawn shield', 'Teams always even'] },
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
       { date: '2026-12-09', items: ['Gold and a shop', 'Hooks bounce off rocks'] },
       { date: '2026-12-07', items: ['Chonks are orcs now', 'Uncrossable river', 'Fog behind rocks'] },
     ],
   },
   'Ice Shenanigans': {
-    next: ['Heroes slide on ice, stand still on snow'],
+    next: ['Heroes slide on ice, stop on snow', 'New picture in the games list', 'Messages moved off the play area'],
     new: [
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
       { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },
@@ -137,14 +145,14 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: [],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
       { date: '2026-12-07', items: ['Skate between snowy banks', 'Wolves, polar bears, snowballs'] },
     ],
   },
   'Shroom World': {
-    next: [],
+    next: ['Messages moved off the play area'],
     new: [
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
       { date: '2026-12-08', items: ['Big scrolling levels', 'Twisty narrow paths'] },

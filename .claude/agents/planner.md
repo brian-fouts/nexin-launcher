@@ -28,8 +28,8 @@ arcade) on a home k3s cluster behind a small AWS proxy. Read CLAUDE.md fully fir
 
 ## Rules to bake into plans
 - **What's next / What's new (owner 2026-12-12, for humans):** every owner ask that players would notice goes
-  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` as soon as
-  it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
+  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` before
+  you write the plan (commit + push it yourself; never leave it as a later build step; owner 2026-12-13, hard rule): a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
   (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
 - Every code change has automated tests. Deploys only via `scripts/deploy.sh <service>...`.
 - Tower Defense tuning is math-only: no simulation loops; a retune pass takes minutes; never more than 1 min

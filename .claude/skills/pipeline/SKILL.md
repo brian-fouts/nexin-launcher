@@ -14,6 +14,10 @@ Keep the task list (update_plan) current: one item per stage and per plan step.
 
 ## Stages
 
+0. **What's next, first (owner 2026-12-13, hard rule).** Before starting the planner or any other agent, add the
+   ask as a <=7-word bullet to that game's `next` (`Nexin` for the launcher) in
+   `matchmaker-frontend/src/updates/updatesData.ts`, run `cd matchmaker-frontend && npx vitest run src/updates`,
+   commit and push. Skip only changes no player would notice. This is how the owner tracks what is still coming.
 1. **Plan.** Start `planner` with the owner's words verbatim (`$ARGUMENTS`) plus any earlier answers.
    - Last block `QUESTION: <one question>` -> ask the owner that one question (AskUserQuestion, or plain text),
      then continue the same planner with SendMessage, passing the answer. Repeat until it returns a plan.
@@ -45,7 +49,8 @@ Keep the task list (update_plan) current: one item per stage and per plan step.
    - `RESULT: FAIL fix=<agent>` -> send the verifier's report to that builder (SendMessage to the same agent if
      it is still addressable, else a new one with the report). Then verify again. **At most 2 fix rounds per
      step**, then stop (see "Stops").
-4. **Deploy.** Start `deployer` with the services from the handoff. Art steps deploy after every step
+4. **Deploy.** Start `deployer` with the services from the handoff, plus the `next` bullets this deploy completes
+   (the deployer moves them to `new` and adds `matchmaker-frontend` to the deploy). Art steps deploy after every step
    (owner wants art progress live asap); other steps may be batched when the plan says so.
    - `DEPLOYED: services=<...> tag=<sha>` -> stage 5.
    - `BLOCKED: ...` -> "Stops".
@@ -55,7 +60,8 @@ Keep the task list (update_plan) current: one item per stage and per plan step.
      same 2-round limit.
 
 After the last step, report to the owner in under 20 lines: plan doc, per step what shipped (tag) and the live
-check result, anything skipped or still open.
+check result, anything skipped or still open. Before that report, check `updatesData.ts`: everything shipped is in
+`new`, everything still open is in `next`.
 
 ## Stops (end the chain, report, ask one question)
 - 2 fix rounds failed on one step: report the failing check + reproduction, ask how to proceed.

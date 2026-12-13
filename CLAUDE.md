@@ -33,6 +33,12 @@ The path a game takes:
   or give access to the home network. Home nodes only dial *out* to the AWS proxy.
 - Every code change includes or updates automated tests (`.cursor/rules/automated-testing-required.mdc`).
 - Never commit secrets. Keys, tokens, `.env`, `config.sh`, `*secret*.yaml` stay out of git (see Repo layout).
+- **What's next / What's new is mandatory for every change (owner 2026-12-13, hard rule, not optional).** The FIRST
+  thing you do when you take on or queue work players would notice, before any plan, code or art, is add a <=7-word
+  bullet to that game's `next` (`Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts`,
+  commit and push it. When the work is deployed, move the bullet from `next` to `new` under the deploy date and ship
+  `matchmaker-frontend` in the same deploy. It is the owner's only view of what is still coming: a queued change
+  missing from `next`, or a shipped one still in `next`, is a failure. Work outside /pipeline follows this too.
 
 ## Hardware
 

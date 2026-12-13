@@ -27,8 +27,8 @@ add it). Sounds: CC0 recordings only, never synthesized. The art-director review
 
 ## What's new
 When your step ships something players would notice, update the list. Every owner ask that players would notice goes
-  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` as soon as
-  it is planned: a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
+  into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` before
+  any work starts (if your step's bullet is missing, add it, commit and push FIRST; owner 2026-12-13, hard rule): a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
   (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
 
 ## Hard limits

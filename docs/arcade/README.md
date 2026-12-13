@@ -132,7 +132,7 @@ Steps (test natively, one batched deploy at the end):
    message, an 80-char goal, more board rows than cells, every tile cooling) with canvas top/height unchanged; V2 write
    counters for message, goal, board, status, hint, tiles (100 steady frames = 0 writes; 10 s cooldown ≤ 21 writes per
    tile); S1 injection test with a player named `<img src=x onerror=alert(1)>` in board and message; S2 bad colour falls
-   back; fps meter inside `.hud-top`. Add "Messages moved off the play area" to `next` of each affected game in `updatesData.ts` (+ updates test).
+   back; fps meter inside `.hud-top`. ("Messages moved off the play area" is already in `next` of each affected game, added 2026-12-13; the deploy moves it to `new`.)
 2. game-dev, arcade-frontend: Bounty, Chonk, Castle, Flintlock per the inventory (drop duplicate "Watching" labels;
    Bounty's 4 ability boxes and Chonk's Hook become tiles; Chonk respawn + "U: shop" to status, still visible with the
    shop open). Tests: messages land in HUD elements; V3 grep test per game (no screen-space `label(` except the
