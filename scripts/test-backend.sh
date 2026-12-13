@@ -14,12 +14,21 @@ case "$svc" in
   tower-defense-backend) image_repo=tower-defense-backend ;;
   holdem-backend) image_repo=holdem-backend ;;
   arcade-backend) image_repo=arcade-backend ;;
-  sdk) image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/matchmaker-backend:" | head -1)}
+  sdk) image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/matchmaker-backend:" | head -1 || true)}
+       [[ -n "$image" ]] || { echo "no local matchmaker-backend image: run scripts/build-push.sh --no-push matchmaker-backend" >&2; exit 1; }
        exec docker run --rm -v "$ROOT/sdk/python:/sdk:ro" -w /sdk -e PYTHONDONTWRITEBYTECODE=1 --entrypoint python "$image" \
          -m pytest -p no:cacheprovider -p no:django -q tests "$@" ;;
   *) echo "unknown service $svc" >&2; exit 1 ;;
 esac
-image=${TEST_IMAGE:-$(docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/$image_repo:" | head -1)}
+# `|| true`: with pipefail, grep finding no image used to kill the script silently (exit 1, no output) before the
+# message below. A pruned image is rebuilt once (same queue turn), so the suite never fails just for a missing image.
+local_image() { docker images --format '{{.Repository}}:{{.Tag}}' | grep "/loadstone-gaming/$image_repo:" | head -1 || true; }
+image=${TEST_IMAGE:-$(local_image)}
+if [[ -z "$image" ]]; then
+  echo "no local image for $svc: building it (scripts/build-push.sh --no-push $svc)" >&2
+  NEXIN_QUEUE_HELD=${NEXIN_QUEUE_HELD:-test-backend} "$ROOT/scripts/build-push.sh" --no-push "$svc" >&2 || true
+  image=$(local_image)
+fi
 [[ -n "$image" ]] || { echo "no local image for $svc: run scripts/build-push.sh --no-push $svc" >&2; exit 1; }
 net=nexin-test-$$; db=nexin-test-db-$$
 cleanup() { docker rm -f -v "$db" > /dev/null 2>&1 || true; docker network rm "$net" > /dev/null 2>&1 || true; }
