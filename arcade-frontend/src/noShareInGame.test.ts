@@ -1,9 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { joinNote } from "./lobby";
 
 // Owner rule (2026-12-13, matchmaker-spec principles): multiplayer is resolved in the lobby, and no game has a
-// share/invite button. Ever. Sharing lives in the launcher only. The lobby is built inline in main.ts
-// (renderLobby), so this guards its source and every non-test module.
+// share/invite button. Ever. Sharing lives in the launcher only, and so does the lobby (spec §13): the game has
+// no lobby screen, only "Starting..." (renderStarting in main.ts) while the lineup connects.
 let fs: any;
 beforeAll(async () => {
   // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
@@ -24,20 +23,22 @@ function sources(dir: URL): string[] {
 const SHARE = /invite|navigator\.share|clipboard|copy link|link copied/i;
 
 describe("no share/invite in the game (owner rule)", () => {
-  it("the lobby (renderLobby in main.ts) renders no share or invite control", () => {
+  it("there is no in-game lobby: no lobby module, no renderLobby, no seat/bot/start messages", () => {
     const main = src("./main.ts");
-    const lobby = main.slice(main.indexOf("function renderLobby"), main.indexOf("function renderEnd"));
-    expect(lobby.length).toBeGreaterThan(100);
-    expect(lobby).not.toMatch(SHARE);
+    expect(fs.existsSync(new URL("./lobby.ts", import.meta.url))).toBe(false);
+    expect(main).not.toMatch(/renderLobby|type: "(start|sit|stand|bot_seat|bots|side)"/);
+  });
+  it("Starting... (renderStarting in main.ts) has no share, invite or any button", () => {
+    const main = src("./main.ts");
+    const starting = main.slice(main.indexOf("function renderStarting"), main.indexOf("function renderEnd"));
+    expect(starting.length).toBeGreaterThan(100);
+    expect(starting).not.toMatch(SHARE);
+    expect(starting).not.toMatch(/"button"|"btn"/);
   });
   it("no module in the game uses the share sheet, the clipboard or an Invite button", () => {
     for (const s of sources(new URL("./", import.meta.url))) {
       expect(s).not.toMatch(/navigator\.share|navigator\.clipboard|Invite friends/);
     }
     expect(fs.existsSync(new URL("./share.ts", import.meta.url))).toBe(false);
-  });
-  it("the lobby footer sends friends to the launcher", () => {
-    expect(joinNote({ late: true })).toMatch(/^Friends join this game from the launcher\./);
-    expect(joinNote({ late: false })).toMatch(/^Friends join this game from the launcher\./);
   });
 });

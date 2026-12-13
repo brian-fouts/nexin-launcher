@@ -11,7 +11,7 @@ import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import type { GameClient, GameFactory } from "./games/types";
-import { joinNote, keptLobby, lobbyModel, launcherUrl, startButton, startClick } from "./lobby";
+import { STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
@@ -101,7 +101,7 @@ function gameCard(g: GameInfo) {
 // ------------------------------------------------------------------------------- the game page
 function playPage(gi: GameInfo) {
   document.title = `${gi.name} · Nexin Arcade`;
-  // the ice games load their 3D board and textures while you wait in the lobby (owner: no loading bit by bit in play)
+  // the ice games load their 3D board and textures during "Starting..." (owner: no loading bit by bit in play)
   if (gi.slug === "ice-shenanigans" || gi.slug === "polar-pickup") icePreload.start();
   const { bar, status, net: netBadge } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
@@ -115,10 +115,7 @@ function playPage(gi: GameInfo) {
 
   let me = { id: "", name: "", role: "player" };
   let client: GameClient | null = null;
-  let lastLobby: any = null;
-  let startAt = 0; // performance.now() when the host may start (the server's start grace, lobby.start_in)
-  let confirming = false; // host clicked Start with empty seats: "Yes, start with N bots"
-  let startTimer = 0;
+  let lastRoom: any = null;
   let phase = "connecting";
   let fatal = false;
 
@@ -170,20 +167,20 @@ function playPage(gi: GameInfo) {
     const now = performance.now();
     const prevPhase = phase;
     phase = m.phase;
-    m.lobby = lastLobby = keptLobby(m, lastLobby); // left out while playing when unchanged (room.py lobby_sent)
-    if (m.phase === "lobby") {
-      startAt = now + 1000 * (Number(m.lobby?.start_in) || 0);
-      renderLobby(m.lobby);
+    m.room = lastRoom = keptRoom(m, lastRoom); // left out while playing when unchanged (room.py room_sent)
+    const shows = overlayFor(m.phase);
+    if (shows === "starting") {
+      if (prevPhase !== "starting") renderStarting(); // static: drawn once, nothing to click (CTO P2)
       return;
     }
     if (!client && m.g) {
       client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
         role: me.role, toast });
-      if (prevPhase === "lobby") play("gong", { vol: 0.5 });
+      if (prevPhase === "starting") play("gong", { vol: 0.5 });
       toasts.style.top = client.toastTop != null ? `${client.toastTop}px` : "";
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
-    if (m.phase === "ended") renderEnd(m.lobby);
+    if (shows === "ended") renderEnd(m.room);
     else overlay.classList.add("hidden");
   }
 
@@ -193,100 +190,19 @@ function playPage(gi: GameInfo) {
       el("div", { class: "row" }, el("a", { class: "btn", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"))));
   }
 
-  function renderLobby(lobby: any) {
-    const model = lobbyModel(lobby, me.id, me.role);
+  /** The launcher lobby already filled every seat: the game only waits (<= 10 s) for the lineup to connect. */
+  function renderStarting() {
     overlay.classList.remove("hidden");
-    const players = el("div", { class: "players" });
-    if (model.sides) { // pick a side; seats nobody takes are bots when the host starts
-      const names = ["West", "East"];
-      players.setAttribute("style", "display:flex;gap:14px;flex-wrap:wrap");
-      for (const s of model.sides) {
-        const col = el("div", { style: "flex:1;min-width:180px;background:rgba(255,255,255,.04);border-radius:8px;padding:8px" },
-          el("b", {}, `${names[s.index] ?? "Side " + (s.index + 1)} · ${s.seats} seat${s.seats === 1 ? "" : "s"}`));
-        for (const p of s.players) col.append(el("div", { class: "chip" + (p.connected ? "" : " off") },
-          el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
-        for (let i = 0; i < s.open; i++) col.append(el("div", { class: "chip", style: "opacity:.6" }, "open seat (a bot if empty)"));
-        if (s.canSit) { const b = el("button", {}, "Sit here"); b.onclick = () => sendRaw({ type: "side", side: s.index }); col.append(b); }
-        players.append(col);
-      }
-    }
-    if (model.grid) { // two teams of seats: sit / stand up; the host puts bots in seats (owner 2026-12-11)
-      const tint = ["#ff6b6b", "#69db7c"];
-      players.setAttribute("style", "display:flex;gap:14px;flex-wrap:wrap");
-      for (const t of model.grid.teams) {
-        const col = el("div", { style: "flex:1;min-width:200px;background:rgba(255,255,255,.04);border-radius:8px;padding:8px;display:flex;flex-direction:column;gap:6px" },
-          el("b", { style: `color:${tint[t.index] ?? "#fff"}` }, t.name));
-        for (const s of t.seats) {
-          const cell = el("div", { style: "display:flex;gap:6px;align-items:center;min-height:30px" },
-            el("span", { style: "color:#9aa0b8;width:18px" }, String(s.seat + 1)));
-          if (s.kind === "player" && s.player) {
-            const p = s.player;
-            cell.append(el("span", { class: "chip" + (p.connected ? "" : " off") }, p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
-            if (p.you) { const b = el("button", {}, "Stand up"); b.onclick = () => sendRaw({ type: "stand" }); cell.append(b); }
-          } else if (s.kind === "bot") {
-            cell.append(el("span", { class: "chip" }, "🤖 Bot"));
-            if (s.canBot) { const b = el("button", {}, "Remove bot"); b.onclick = () => sendRaw({ type: "bot_seat", team: s.team, seat: s.seat }); cell.append(b); }
-          } else {
-            cell.append(el("span", { class: "chip", style: "opacity:.5" }, "open"));
-            if (s.canSit) { const b = el("button", {}, "Sit"); b.onclick = () => sendRaw({ type: "sit", team: s.team, seat: s.seat }); cell.append(b); }
-            if (s.canBot) { const b = el("button", {}, "+ Bot"); b.onclick = () => sendRaw({ type: "bot_seat", team: s.team, seat: s.seat }); cell.append(b); }
-          }
-          col.append(cell);
-        }
-        players.append(col);
-      }
-      const st = model.grid.standing;
-      players.append(el("div", { style: "flex-basis:100%;color:#9aa0b8" }, st.length
-        ? "Standing: " + st.map((p) => p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")).join(", ") : "Everyone is seated."));
-    }
-    for (const p of model.sides || model.grid ? [] : model.players) {
-      players.append(el("span", { class: "chip" + (p.connected ? "" : " off") },
-        el("span", { style: `color:${color(p.index)}` }, "●"), p.name + (p.host ? " 👑" : "") + (p.you ? " (you)" : "")));
-    }
-    for (let i = 0; i < model.bots; i++) players.append(el("span", { class: "chip" }, "🤖 bot"));
-    const row = el("div", { class: "row" });
-    if (model.canEditBots) {
-      const minus = el("button", {}, "−"), plus = el("button", {}, "+");
-      minus.onclick = () => sendRaw({ type: "bots", n: model.bots - 1 });
-      plus.onclick = () => sendRaw({ type: "bots", n: model.bots + 1 });
-      row.append(el("span", { class: "stepper" }, "Bots ", minus, el("b", {}, String(model.bots)), plus));
-    }
-    clearTimeout(startTimer);
-    if (model.isHost) {
-      // owner (2026-12-09): the host starts AFTER the right people are in the right seats; never on page load or a key
-      const wait = startAt - performance.now();
-      const sb = startButton(model, wait, confirming);
-      const start = el("button", { class: "btn", tabindex: "-1" }, sb.label) as HTMLButtonElement;
-      start.disabled = !sb.enabled;
-      start.onclick = (ev) => {
-        const what = startClick(startButton(model, startAt - performance.now(), confirming), ev);
-        if (what === "send") { confirming = false; sendRaw({ type: "start" }); }
-        else if (what === "confirm") { confirming = true; renderLobby(lobby); }
-      };
-      row.append(start);
-      if (confirming) {
-        const back = el("button", { class: "btn ghost" }, "Wait for players");
-        back.onclick = () => { confirming = false; renderLobby(lobby); };
-        row.append(back);
-      }
-      if (sb.note) row.append(el("span", { style: "color:#9aa0b8" }, sb.note));
-      if (wait > 0) startTimer = window.setTimeout(() => { if (phase === "lobby") renderLobby(lastLobby); }, Math.min(wait, 1000) + 20);
-    } else {
-      row.append(el("span", { style: "color:#9aa0b8" }, me.role === "watcher" ? "You're watching. The host starts the game." : "Waiting for the host to start…"));
-    }
     overlay.replaceChildren(el("div", { class: "card" },
-      el("h1", {}, gi.name), el("p", {}, gi.tagline),
-      el("h2", {}, "Lobby: players"), players,
-      model.watchers.length ? el("p", { style: "color:#9aa0b8" }, "Watching: " + model.watchers.join(", ")) : "",
-      row,
+      el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, STARTING_TEXT),
+      el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
-      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun),
-      el("p", { style: "color:#9aa0b8;font-size:13px" }, joinNote(lobby))));
+      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
   }
 
-  function renderEnd(lobby: any) {
+  function renderEnd(room: any) {
     overlay.classList.remove("hidden");
-    const r = lobby.rematch;
+    const r = room.rematch;
     const row = el("div", { class: "row" });
     if (me.role === "player") {
       const accepted = r && r.names.includes(me.name);
@@ -299,10 +215,10 @@ function playPage(gi: GameInfo) {
     const watch = el("button", { class: "btn ghost" }, "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
-    overlay.replaceChildren(el("div", { class: lobby.summary ? "card wide" : "card" },
-      el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, lobby.result || ""),
-      lobby.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, lobby.summary.fell[me.id]) : "", // Bling: who took your Garage
-      lobby.summary ? summaryTable(lobby.summary) : "",
+    overlay.replaceChildren(el("div", { class: room.summary ? "card wide" : "card" },
+      el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, room.result || ""),
+      room.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, room.summary.fell[me.id]) : "", // Bling: who took your Garage
+      room.summary ? summaryTable(room.summary) : "",
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }
 
@@ -332,7 +248,7 @@ function playPage(gi: GameInfo) {
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  void lastLobby;
+  void lastRoom;
 }
 
 if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).has("bench")) {

@@ -2,15 +2,20 @@
 // or by being the last team / person standing). Pure (tested); escape.ts draws the strings.
 
 export type RaceView = {
-  mode: string; rw?: string; wins?: Record<string, number>; pts?: Record<string, number>;
+  mode: string; rw?: string;
+  /** one team here: the race isn't scored until a rival drops in (game-designer 6, escape.py waiting_rival) */
+  wr?: boolean; wins?: Record<string, number>; pts?: Record<string, number>;
   out?: number[]; fin?: number[]; elim?: number[]; close?: number | null;
   pl: { tm: number; n: string; bn?: boolean }[];
 };
+
+export const WAITING_RIVAL = "Waiting for a rival: the race is scored once another team joins";
 
 const ORD = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 
 /** One line: each team with its points (finish order) or whether it's still standing, plus this level's places. */
 export function raceLine(g: RaceView, teamNames: string[]): string {
+  if (g.wr) return WAITING_RIVAL;
   const ffa = g.mode === "free for all";
   const name = (t: number) => (ffa ? g.pl.find((p) => p.tm === t)?.n ?? "?" : teamNames[t % teamNames.length]);
   const teams = [...new Set(g.pl.map((p) => p.tm))].sort((a, b) => a - b);

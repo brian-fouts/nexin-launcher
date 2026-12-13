@@ -280,6 +280,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "eliminated") { play("e_gasp", { vol: 0.6 }); c.toast(`${e.name} is out of the race${e.why === "too_slow" ? " (too slow)" : ""}!`, "#ff8787"); }
         else if (e.k === "too_slow") c.toast(`${e.name} ran out of time on this level`, "#ff8787");
         else if (e.k === "all_out") c.toast("Every team is down: on to the next level", "#ff8787");
+        else if (e.k === "practice") c.toast("No rival yet: back to the start", "#9aa0b8");
         else if (e.k === "restart") fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 500, color: "#fff" });
         else if (e.k === "checkpoint") { play("turn", { vol: 0.5 }); c.toast(checkpointText(e), "#69db7c"); }
         else if (e.k === "level") { play("e_cheer", { vol: 0.6 }); c.toast(levelClearText(e), "#ffd43b"); }

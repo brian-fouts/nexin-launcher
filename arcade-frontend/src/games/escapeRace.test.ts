@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, checkpointText, levelClearText, raceLine, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -19,6 +19,17 @@ describe("race standings", () => {
     expect(raceTip(g, { tm: 0 })).toBe("42s left to reach the exit!");
     expect(raceTip({ ...g, rw: "last standing", fin: [], close: null, elim: [0] }, { tm: 0 })).toBe("Out of the race: watching the survivors");
     expect(raceTip({ mode: "2 teams", pl }, { tm: 0 })).toBe("");
+  });
+});
+
+describe("racing alone (non-roster-locked Ice: a rival may drop in)", () => {
+  it("the HUD says Waiting for a rival instead of standings while one team is here", () => {
+    const line = raceLine({ mode: "2 teams", rw: "finish order", wr: true, pl: [{ tm: 0, n: "A" }] }, TEAMS);
+    expect(line).toBe(WAITING_RIVAL);
+    expect(line).toMatch(/^Waiting for a rival/);
+  });
+  it("standings come back once a rival is here", () => {
+    expect(raceLine({ mode: "2 teams", rw: "finish order", wr: false, pl: pl.slice(0, 2) }, TEAMS)).toMatch(/^Finish order: /);
   });
 });
 

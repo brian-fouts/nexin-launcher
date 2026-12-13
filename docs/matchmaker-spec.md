@@ -732,6 +732,17 @@ rematch, Done means).
    bling bots), no-show bot per team game (Chonk, CTF, Castle, Skimmer: bot plays, hands back on connect), Bounty
    drop-in at 8 removes a bot + joiner score 0, Ice 2-teams joiner to the empty team + no scoring until a rival,
    rematch keeps seats; frontend tests (Ice "Waiting for a rival" HUD).
+   *Built 2026-12-13:* `GameSpec.lobby/layout_by_setting/roster_locked` (Chonk/CTF/Skimmer CTF grids `bots: seat`,
+   Chonk `even_teams`, CTF `fill_button`; Castle `seats_setting` + `fill_on_start`; Bling/Skimmer deathmatch/Bounty
+   lists with `count`; mazes `bots: none`); registration validated against the matchmaker's own `layouts.py` in tests.
+   `room.py`: game built at creation from the lineup (bots `add_bot(team)`, humans `seat(pid, name, team)`, marked
+   disconnected); "Starting..." (no `g`) until every lineup human connects or 10 s after the first one; only
+   watchers never start a bot-only match; 60 s with nobody -> `complete("game abandoned")` + loop stops (also on the
+   SDK's own abandon close). No-show seats: `BaseGame.stand_in()` (CTF, Castle, Skimmer brains take the seat; Chonk
+   already drives disconnected people), handed back on connect. Non-roster-locked: form bots, plays on the first
+   human, drop-ins via `add_player`. Rematch: tickets -> redirect all; `lobby_url` -> that player to the launcher
+   lobby. Ice racing alone: exit/wipe sends the team back to the start ("practice"), unscored. Frontend: `lobby.ts`,
+   `renderLobby` removed; `roomState.ts` + a static "Starting..." card.
 5. **game-dev · game-backend + game-frontend (Checkers).** `games/nexin.py` layout (Black/Red, bot seat);
    `consumers.py` colours and bot from the lineup, direct rematch swaps colours, lobby phase removed; `CheckersLobby.tsx`, `lobby.ts` removed;
    "Starting...". Tests: `test_consumer_v2.py` (lineup with bot, two humans, bot as Black moves first, no-show
