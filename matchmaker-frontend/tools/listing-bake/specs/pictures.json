@@ -145,9 +145,44 @@
       "hook": [0.03, 0.0, 0.011, -0.15],
       "caption": [0.5, 0.17, -6],
       "backdrop": ["#5c8a4a", "#0c140a"],
-      "keyScale": 2.0
-      ,"fillRatio": 0.5,
+      "keyScale": 2.0,
+      "fillRatio": 0.5,
       "snap": [0.35, -0.3, 0.05]
+    },
+    "ice-shenanigans": {
+      "game": "Ice Shenanigans",
+      "alt": "Ice skates",
+      "kind": "portrait",
+      "seed": 19,
+      "fov": 32,
+      "camera": [1.35, 1.05, 3.0],
+      "target": [0, 0.4, 0],
+      "yaw": 0,
+      "backdrop": ["#3c5a72", "#0a121a"],
+      "keyColor": "#e6f0ff"
+    },
+    "checkers": {
+      "game": "Checkers",
+      "alt": "Checkers pieces on a 3x3 board",
+      "kind": "portrait",
+      "seed": 23,
+      "fov": 32,
+      "camera": [0.7, 5.7, 4.5],
+      "target": [-0.22, 0, 0.1],
+      "board": {"red": [[0, 0]], "black": [[1, 1]]},
+      "backdrop": ["#4a3420", "#0e0905"],
+      "keyColor": "#ffe2b8"
+    },
+    "texas-holdem": {
+      "game": "Texas Hold'em",
+      "alt": "7-2 offsuit: ALL IN",
+      "kind": "portrait",
+      "seed": 29,
+      "fov": 32,
+      "camera": [0.1, 2.75, 2.05],
+      "target": [0, 0, -0.12],
+      "caption": [0.5, 0.86, 44],
+      "backdrop": ["#1e4a2c", "#06120a"]
     }
   }
 }

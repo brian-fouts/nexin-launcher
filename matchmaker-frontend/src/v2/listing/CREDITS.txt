@@ -47,3 +47,19 @@ polar-pickup.webp (Polar Pickup: snowman)
 
 shroom-world.webp (Shroom World: mushroom)
   Mushroom, path and patchwork backdrop: made in code (Nexin), Shroom World's colours (shroomTheme.ts)
+
+ice-shenanigans.webp (Ice Shenanigans: ice skates)
+  Ice Skates, IsaacTheMaverick (Sketchfab), CC BY 4.0,
+    https://sketchfab.com/3d-models/ice-skates-623771273fd44848bd3e4e55dc358190 (its ice left out)
+  Lake ice: made in code (Nexin)
+  Studio light: Studio Small 09, Sergej Majboroda, Poly Haven, CC0 1.0, https://polyhaven.com/a/studio_small_09
+
+checkers.webp (Checkers: 3x3 board, red man bottom-left, black man in the centre)
+  Squares: Ash Veneer and Black Walnut Veneer 02, Jenelle van Heerden, Poly Haven, CC0 1.0,
+    https://polyhaven.com/a/ash_veneer, https://polyhaven.com/a/black_walnut_veneer_02
+  Men and frame: made in code (Nexin); position from specs/pictures.json, checked by listingBake.test.ts
+
+texas-holdem.webp (Texas Hold'em: 7 of spades, 2 of hearts, ALL IN)
+  Card faces, chips and felt: drawn in code (Nexin)
+  ALL IN and card indices: Cinzel Black, Natanael Gama / The Cinzel Project Authors, SIL OFL 1.1,
+    https://github.com/NDISCOVER/Cinzel

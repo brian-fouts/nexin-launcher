@@ -19,6 +19,7 @@ import { buildSnowman, type PropMats } from '../../src/pages/iceProps'
 import { PineForest, barkTexture } from '../../src/pages/terrainPines'
 import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
 import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
+import { batchC } from './batchc'
 import { brassBell, captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
 
 type V3 = [number, number, number]
@@ -1052,6 +1053,7 @@ const BUILDERS: Record<string, (cam: THREE.PerspectiveCamera, r: THREE.WebGLRend
   'bounty-hunters': assassinScene,
   'capture-the-flag': gunnerScene,
   'chonk-sticks': chonkScene,
+  ...batchC({ pic: PIC, N, rig, backdrop, tex }), // skates, checkers, cards (batchc.ts)
 }
 
 async function main() {

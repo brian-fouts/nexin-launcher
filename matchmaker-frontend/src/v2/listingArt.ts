@@ -21,9 +21,12 @@ export const LISTING: Record<string, ListingEntry> = {
   'Bounty Hunters': { file: 'bounty-hunters', alt: 'Cloaked assassin, face in shadow' },
   'Capture the Flag': { file: 'capture-the-flag', alt: 'Gunner with a winky smile' },
   'Castle Squabble': { file: 'castle-squabble', alt: 'Castle on fire' },
+  Checkers: { file: 'checkers', alt: 'Checkers pieces on a 3x3 board' },
   'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
+  'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Ice skates' },
   'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },
   'Shroom World': { file: 'shroom-world', alt: 'Mushroom' },
+  "Texas Hold'em": { file: 'texas-holdem', alt: '7-2 offsuit: ALL IN' },
   'Tower Defense': { file: 'tower-defense', alt: 'Towers attacking a creep wave' },
 }
 

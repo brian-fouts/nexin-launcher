@@ -1,6 +1,7 @@
 // @ts-ignore: Node builtins (vitest runs in Node)
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { checkersSquares, redJumps, type CheckersBoard } from '../../tools/listing-bake/checkers'
 
 // The listing picture bake (tools/listing-bake, docs/tech/game-listing-pictures.md L3/P3): only code and spec JSON live
 // there; models, textures, HDRIs and raw renders stay where they are (private art, the bake's env, /tmp).
@@ -28,6 +29,20 @@ describe('listing bake tool', () => {
       expect(Number.isInteger(p.seed), slug).toBe(true) // fixed seeds: a rebake gives the same picture (P3)
       if (LISTING[p.game]) expect(LISTING[p.game], slug).toEqual({ file: slug, alt: p.alt })
     }
+  })
+
+  it('the Checkers picture is a legal position: brief 5 (3x3, dark corners and centre, red bottom-left, black centre, red to jump)', () => {
+    const spec = JSON.parse(readFileSync(TOOL + 'specs/pictures.json', 'utf8') as string) as { pictures: Record<string, { board: CheckersBoard }> }
+    const b = spec.pictures.checkers.board
+    const sq = checkersSquares(b)
+    expect(sq.filter((s) => s.dark).map((s) => [s.row, s.col])).toEqual([[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]])
+    expect(sq.filter((s) => s.piece)).toEqual([{ row: 0, col: 0, dark: true, piece: 'red' }, { row: 1, col: 1, dark: true, piece: 'black' }])
+    expect(redJumps(b)).toEqual([[[0, 0], [1, 1], [2, 2]]])
+    // illegal positions are refused
+    expect(() => checkersSquares({ red: [[0, 1]], black: [] })).toThrow(/light square/)
+    expect(() => checkersSquares({ red: [[0, 0]], black: [[0, 0]] })).toThrow(/two pieces/)
+    expect(() => checkersSquares({ red: [[0, 0], [2, 2]], black: [[1, 1]] })).toThrow(/1 or 2/)
+    expect(() => checkersSquares({ red: [[3, 1]], black: [] })).toThrow(/off the board/)
   })
 
   it('the bake page is not a build input (vite builds only the app index.html)', () => {

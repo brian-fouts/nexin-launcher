@@ -190,7 +190,7 @@ export async function loadCinzel() {
   document.fonts.add(face)
 }
 
-export async function captionLayer(N: number, text: string, cx: number, cy: number, tilt: number, colors: [string, string]): Promise<string> {
+export async function captionLayer(N: number, text: string, cx: number, cy: number, tilt: number, colors: [string, string], maxSize = 80): Promise<string> {
   await loadCinzel()
   const c = document.createElement('canvas')
   c.width = c.height = N
@@ -198,7 +198,7 @@ export async function captionLayer(N: number, text: string, cx: number, cy: numb
   const k = N / 256 // brief sizes are at 256 px
   // the biggest size whose tilted box fits inside the 12 px safe margin, letters set a touch tight
   const a = THREE.MathUtils.degToRad(Math.abs(tilt))
-  let size = 80 * k, m = g.measureText(text)
+  let size = maxSize * k, m = g.measureText(text) // maxSize: letter size at 256 (ALL IN keeps to the bottom quarter)
   for (; size > 10; size -= k / 4) {
     g.font = `900 ${size}px CinzelBake`
     g.letterSpacing = `${(-0.035 * size).toFixed(1)}px`

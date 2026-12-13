@@ -129,6 +129,12 @@ describe('credits', () => {
     const h = all.find((c) => c.what.startsWith('Studio Small 09'))!
     expect(h.by).toContain('Sergej Majboroda'); expect(h.license).toContain('CC0'); expect(h.usedIn).toMatch(/listing/)
   })
+  it('credits the batch C listing sources: skates (CC BY) and the checkers woods (CC0) (plan 11 step 5, L7)', () => {
+    const sk = all.find((x) => x.what.startsWith('Ice Skates'))!
+    expect(sk.by).toContain('IsaacTheMaverick'); expect(sk.license).toContain('BY'); expect(sk.url).toContain('623771273fd44848bd3e4e55dc358190'); expect(sk.usedIn).toMatch(/listing/)
+    const w = all.find((x) => x.what.startsWith('Ash Veneer'))!
+    expect(w.what).toContain('Black Walnut Veneer 02'); expect(w.by).toContain('Jenelle van Heerden'); expect(w.license).toContain('CC0')
+  })
   it('credits the listing caption font (Cinzel, OFL; plan 11 step 4, L7)', () => {
     const c = all.find((x) => x.what.startsWith('Cinzel'))!
     expect(c.by).toContain('Natanael Gama'); expect(c.license).toContain('Open Font License'); expect(c.usedIn).toMatch(/listing/)
