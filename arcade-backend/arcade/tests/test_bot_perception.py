@@ -80,7 +80,7 @@ def test_flintlock_hunter_goes_where_it_last_saw_you_not_where_you_are():
     assert (gx, gy) != (h.x, h.y)  # forgotten: wanders, still doesn't know
 
 
-# ------------------------------------------------------------------ Chonk: the far bank's rocks hide you
+# ------------------------------------------------------------------ Chonk: the owner's fog hides the far bank
 def chonks():
     g = chonk.Game({}, random.Random(3))
     g.add_player("h", "H")
@@ -91,15 +91,22 @@ def chonks():
     g.snack = None
     bot.shield = 0  # past its after-spawn idle (test_chonk_shield.py covers that)
     bot.x, bot.y = (chonk.RIVER_L - 40, 300) if bot.team == 0 else (chonk.RIVER_R + 40, 300)
-    h.x, h.y = (chonk.RIVER_R + 60, 300) if h.team == 1 else (chonk.RIVER_L - 60, 300)
+    h.x, h.y = (chonk.RIVER_L + 100, 300) if bot.team == 0 else (chonk.RIVER_R - 100, 300)  # wading: always seen
     h.mx = h.my = 0.0
-    assert chonk.in_sight(bot.x, bot.y, h.x, h.y, h.r)  # a clear row: no rock between
+    assert g.sees(bot, h.x, h.y, h.r)
     return g, bot, h
 
 
+def fog_bank(g, h, y=300):
+    """h steps back onto its own bank, into the bot's fog (nothing of the bot's team reveals it there)."""
+    h.x, h.y = (chonk.RIVER_R + 60, y) if h.team == 1 else (chonk.RIVER_L - 60, y)
+    g._fog_v += 1  # (what a tick does after things moved)
+
+
 def test_chonk_bot_never_hooks_someone_it_cannot_see(monkeypatch):
+    monkeypatch.setattr(chonk, "BOT_SCOUT_HOOK", 0.0)  # blind scouting throws: test_chonk_step4.py
     g, bot, h = chonks()
-    monkeypatch.setattr(chonk, "in_sight", lambda *a, **k: False)  # behind a rock
+    fog_bank(g, h)
     for _ in range(300):
         bot.cd, bot.want_hook = 0.0, False
         g._bot(bot, 1 / 30)
@@ -107,13 +114,13 @@ def test_chonk_bot_never_hooks_someone_it_cannot_see(monkeypatch):
         assert (bot.ax, bot.ay) != (h.x, h.y)
 
 
-def test_chonk_bot_aims_where_it_last_saw_you(monkeypatch):
+def test_chonk_bot_aims_where_it_last_saw_you():
     g, bot, h = chonks()
     g._bot(bot, 1 / 30)  # in plain sight: remembered
     assert "h" in bot.ai["mem"].seen
-    monkeypatch.setattr(chonk, "in_sight", lambda *a, **k: False)
     last = (h.x, h.y)
-    h.y = 150  # moved off, now hidden
+    fog_bank(g, h, 150)  # moved off, now hidden
+    h.x, h.y = h.x, 150
     g._bot(bot, 1 / 30)
     assert abs(bot.ax - last[0]) <= 46 and abs(bot.ay - last[1]) <= 46
     g.t += chonk.BOT_MEMORY + 1

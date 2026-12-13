@@ -10,6 +10,10 @@ from arcade.games import chonk as ch
 DT = 1 / 30
 
 
+# a vertical lane in the river clear of the fountain (inventory step 4: hooks bounce off it at MID)
+LANE = ch.MID + 150
+
+
 def game(seed=3):
     g = ch.Game({}, random.Random(seed))
     for i in range(4):
@@ -34,9 +38,9 @@ def hook(o, x, y, vx=0.0, vy=1.0, back=False, cargo=None, hid=1):
 def drag(g, o1, o2, v, others=()):
     """V mid-river being dragged down by O1 (H1); H2 from O2 flying straight up at V, so they meet in one tick
     whichever hook moves first."""
-    v.x, v.y = ch.MID, 300.0
-    o1.x, o1.y = ch.MID, 590.0
-    o2.x, o2.y = ch.MID + 300, 500.0
+    v.x, v.y = LANE, 300.0
+    o1.x, o1.y = LANE, 590.0
+    o2.x, o2.y = LANE + 300, 500.0
     for i, c in enumerate(others):
         c.x, c.y = 40.0 + 30 * i, 580.0
     h1 = hook(o1, v.x, v.y, back=True, cargo=v.pid, hid=1)
@@ -128,7 +132,7 @@ def test_ally_hook_passes_through_an_ally_dragged_ally_and_hits_the_enemy_behind
     v, o1, o2 = t1
     h1, h2 = drag(g, o1, o2, v, others=t0)
     e = t0[0]
-    e.x, e.y = ch.MID, 170.0  # straight behind V on H2's way up
+    e.x, e.y = LANE, 170.0  # straight behind V on H2's way up
     for _ in range(20):
         g._hooks(DT)
         carriers_ok(g)
@@ -143,13 +147,13 @@ def test_ally_hook_through_an_ally_dragged_ally_reaches_full_range():
     g = game3()
     t0, t1 = teams(g)
     v, o1, o2 = t1
-    x0, x1 = ch.MID - 420, ch.MID - 420 + o2.hook_range + 20
+    x0, x1 = LANE - 420, LANE - 420 + o2.hook_range + 20
     y = next(y for y in range(40, ch.H - 40, 10)
              if not any(ch.seg_hits_rect(x0, y - 40, x1, y - 40, r) or ch.seg_hits_rect(x0, y + 40, x1, y + 40, r)
                         or ch.seg_hits_rect(x0, y, x1, y, r) for r in ch.ROCKS))
-    o1.x, o1.y = ch.MID - 650, float(y)
-    o2.x, o2.y = ch.MID - 450, float(y)
-    v.x, v.y = ch.MID - 200, float(y)
+    o1.x, o1.y = LANE - 650, float(y)
+    o2.x, o2.y = LANE - 450, float(y)
+    v.x, v.y = LANE - 200, float(y)
     for i, c in enumerate(t0):
         c.x, c.y = 40.0 + 30 * i, 20.0 if y > 100 else ch.H - 20.0
     h1 = hook(o1, v.x, v.y, back=True, cargo=v.pid, hid=1)
@@ -197,7 +201,7 @@ def test_returning_hooks_hit_nothing():
     h1, h2 = drag(g, a, b, c, others=(d,))
     h2["back"] = True  # B's hook coming home through the dragged V
     h2["y"] = c.y + 40  # its way home passes through V
-    b.x, b.y = ch.MID, 20.0
+    b.x, b.y = LANE, 20.0
     g._hooks(DT)
     assert c.alive and h1["cargo"] == c.pid and h2["cargo"] is None
     assert not {"headshot", "save", "block"} & set(kinds(g))
@@ -271,9 +275,9 @@ def seen(*_a, **_k):
 
 def bot_case(g, o1, v, c):
     """Bot c, off cooldown, with V dragged up toward O1, within c's range and catchable (drag_intercept)."""
-    v.x, v.y = ch.MID, 400.0
-    o1.x, o1.y = ch.MID, 20.0
-    c.x, c.y = ch.MID + 200, 100.0
+    v.x, v.y = LANE, 400.0
+    o1.x, o1.y = LANE, 20.0
+    c.x, c.y = LANE + 200, 100.0
     c.cd = 0.0
     g.hooks = [hook(o1, v.x, v.y, back=True, cargo=v.pid)]
     v.dragged_by = o1.pid
@@ -320,7 +324,7 @@ def test_bot_never_targets_shielded_ally_dragged_out_of_range_or_on_cooldown():
     c.x = b.x + b.hook_range + 50
     c.y = b.y
     assert g.bot_second_targets(b, seen) == []
-    c.x, c.y = ch.MID, 300.0
+    c.x, c.y = LANE, 300.0
     assert g.bot_second_targets(b, lambda *a, **k: False) == []  # a hidden enemy is no target
 
 
@@ -345,11 +349,11 @@ def test_bot_headshot_share_formula_at_5v5():
 def test_drags_return_at_drag_speed_empty_hooks_at_full_speed():
     g = game()
     (a, b), (c, d) = teams(g)
-    a.x, a.y = ch.MID - 500, 300.0
-    c.x, c.y = ch.MID, 300.0
-    b.x, b.y = ch.MID + 400, 100.0
+    a.x, a.y = LANE - 500, 300.0
+    c.x, c.y = LANE, 300.0
+    b.x, b.y = LANE + 400, 100.0
     d.x, d.y = 40.0, 580.0
-    full = hook(a, ch.MID - 200, 500.0, back=True, hid=1)
+    full = hook(a, LANE - 200, 500.0, back=True, hid=1)
     full["y"] = 300.0
     dragging = hook(b, c.x, c.y, back=True, cargo=c.pid, hid=2)
     c.dragged_by = b.pid
@@ -357,7 +361,7 @@ def test_drags_return_at_drag_speed_empty_hooks_at_full_speed():
     x0, y0 = full["x"], dragging["y"]
     g._hooks(DT)
     assert x0 - full["x"] == pytest.approx(a.hook_speed * DT)
-    moved = ch.dist(c.x, c.y, ch.MID, 300.0)
+    moved = ch.dist(c.x, c.y, LANE, 300.0)
     assert moved == pytest.approx(b.hook_speed * ch.DRAG_SPEED * DT) and ch.DRAG_SPEED == 0.7
 
 
@@ -426,7 +430,7 @@ def test_drag_intercept_none_when_the_drag_ends_first_or_recedes():
     g.hooks[0]["y"] = c.y
     assert g.drag_intercept(b, g.hooks[0]) is None
     bot_case(g, a, c, b)
-    b.x, b.y = ch.MID, 590.0  # straight behind V, which recedes at hook speed: never caught
+    b.x, b.y = LANE, 590.0  # straight behind V, which recedes at hook speed: never caught
     assert g.drag_intercept(b, g.hooks[0]) is None
     g.rng = Fixed(0.0)
     b.want_hook = False

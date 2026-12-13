@@ -236,22 +236,21 @@ def park(g, *cs):
         c.x, c.y = (30, 40 + 50 * i) if c.team == 0 else (ch.W - 30, 40 + 50 * i)
 
 
-def test_hook_bounces_off_a_rock():
+def test_hook_bounces_off_the_fountain():
+    """Inventory step 4: the rocks are gone; the fountain mid-river is the wall a hook meets head-on."""
     g = game()
     a, b = left_right(g)
     park(g, b)
-    rx, ry, rw, rh = ch.ROCKS[4]  # the right bank's middle rock
-    assert rx > ch.RIVER_R
-    y = ry + rh / 2
-    h = throw(g, a, ch.RIVER_L - a.r, y, ch.W, y)  # straight at its left face
+    fx, fy, fr = ch.FOUNTAIN
+    h = throw(g, a, ch.RIVER_L - a.r, fy, ch.W, fy)  # straight at its centre
     assert h["vx"] > 0
     for _ in range(30):
         g.step(DT)
         if h["bounced"]:
             break
     assert h["bounced"] and h["vx"] < 0 and not h["back"]  # bounced back the way it came, still flying out
-    assert h["x"] <= rx  # never inside the rock
-    assert any(f["k"] == "boing" for f in g.fx)
+    assert h["x"] <= fx - fr - h["r"]  # never inside the stone
+    assert any(f["k"] == "spark" for f in g.fx)
 
 
 def test_hooks_keep_bouncing_off_every_wall_until_their_range_runs_out():
@@ -301,15 +300,14 @@ def test_there_is_no_bounce_setting():
     assert h["bounced"] and not h["back"]
 
 
-def test_a_rock_shields_a_chonk_behind_it():
-    """The hook stops at the rock face, so a chonk just behind the rock isn't hit through it in the same step."""
+def test_the_fountain_shields_a_chonk_behind_it():
+    """The hook stops at the stone, so a chonk just behind the fountain isn't hit through it in the same step."""
     g = game()
     a, b = left_right(g)
-    rx, ry, rw, rh = ch.ROCKS[4]
-    y = ry + rh / 2
-    b.x, b.y = rx + rw + b.r + 1, y
+    fx, fy, fr = ch.FOUNTAIN
+    b.x, b.y = fx + fr + b.r + 1, fy  # (a chonk in the river right behind it)
     a.up["hook_speed"] = 20  # long steps
-    throw(g, a, ch.RIVER_L - a.r, y, ch.W, y)
+    throw(g, a, ch.RIVER_L - a.r, fy, ch.W, fy)
     for _ in range(40):
         g.step(DT)
     assert b.hp == b.max_hp and b.dragged_by is None

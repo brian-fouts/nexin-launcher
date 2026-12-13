@@ -118,7 +118,7 @@ def hook_at(g, o, v):
 def test_a_shielded_chonk_takes_no_hook_bullseye_or_drag():
     g = game()
     a, b = left_right(g)
-    a.x, a.y = ch.RIVER_L - a.r - 5, 300
+    a.x, a.y = ch.RIVER_L - a.r - 5, 150  # (a lane clear of the fountain)
     hp = a.hp
     hook_at(g, b, a)
     kinds = [f["k"] for f in g.fx]
@@ -130,7 +130,7 @@ def test_unshielded_the_same_hook_is_a_bullseye():
     g = game()
     a, b = left_right(g)
     a.shield = 0
-    a.x, a.y = ch.RIVER_L - a.r - 5, 300
+    a.x, a.y = ch.RIVER_L - a.r - 5, 150
     hook_at(g, b, a)
     assert not a.alive and any(f["k"] == "bullseye" for f in g.fx)
 

@@ -68,10 +68,10 @@ def test_level_5_touches_the_far_wall_level_10_bounces_back_into_the_river():
 def test_level_10_hook_bounces_off_their_back_wall_and_ends_in_the_river():
     g = game()
     a, b = left_right(g)
-    b.x, b.y = ch.W - 60, 60  # out of the hook's line (the middle lane between the rocks)
+    b.x, b.y = ch.W - 60, 60  # out of the hook's line
     a.up["hook_length"] = 10
-    a.x, a.y = a.r + 1, ch.H / 2
-    g.command(a.pid, {"ax": ch.W, "ay": ch.H / 2, "act": "hook"})
+    a.x, a.y = a.r + 1, 150  # a lane clear of the fountain mid-river
+    g.command(a.pid, {"ax": ch.W, "ay": 150, "act": "hook"})
     least, h = ch.W, None
     for _ in range(600):
         g.snack = None  # nothing to catch on the way

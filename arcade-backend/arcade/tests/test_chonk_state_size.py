@@ -79,7 +79,7 @@ async def test_board_and_room_block_go_out_only_when_they_change():
     a2 = Sock()
     await r.connect(a2, seat("w2", "watcher"))
     g0 = states(a2)[0]["g"]
-    assert g0["board"] and g0["roster"] and g0["w"] == ch.W and g0["rocks"] and "room" in states(a2)[0]
+    assert g0["board"] and g0["roster"] and g0["w"] == ch.W and g0["rocks"] == [] and g0["fountain"] and "room" in states(a2)[0]
 
 
 def test_rows_leave_out_defaults_and_names():
@@ -95,6 +95,8 @@ def test_rows_leave_out_defaults_and_names():
     row = next(c for c in g.view("a")["chonks"] if c["id"] == "a")
     assert row["sh"] == 2.0 and row["lv"] == 2 and row["bf"] == ["speed"] and row["q"] == [[10.0, 20.0]]
     # someone else's route stays private
+    a.x = ch.RIVER_L + 60  # wading: in the bot's view (the owner fog hides the rest of a's bank)
+    g._fog_v += 1
     bot = next(c for c in g.view(next(iter(g.bots)))["chonks"] if c["id"] == "a")
     assert "q" not in bot
     v = g.view("a")

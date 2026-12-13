@@ -1051,38 +1051,35 @@ def test_chonk_a_hooked_enemy_lands_on_the_bank_not_in_the_river():
     assert b.x <= chonk.RIVER_L - b.r
 
 
-def test_chonk_rocks_hide_enemies_and_their_hooks():
-    """Owner: obstacles make a fog of war: no line of sight, no seeing them; your own bank is always in full view, and
-    the dead keep the fog (they see none of the enemy's bank)."""
+def test_chonk_fog_hides_the_enemy_bank_and_their_hooks():
+    """Owner Q2 (inventory step 4): the enemy bank is fogged; only a teammate standing on it, a team hook's tip or a
+    Flare lifts it. Your own bank and the river are always in full view, watchers see everything, and the reveal is the
+    team's, so the dead still see what their team reveals. (Detailed rules: test_chonk_step4.py.)"""
     g = chonk.Game({}, random.Random(2))
     g.add_player("a", "A"); g.add_player("b", "B"); g.add_player("c", "C")
     g.begin()
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
-    a.team, b.team, c.team = 0, 1, 0
-    rx, ry, rw, rh = chonk.ROCKS[4]  # a tall rock on the right (enemy) bank
-    assert rx > chonk.RIVER_R
-    mid = ry + rh / 2
-    a.x, a.y = chonk.RIVER_L - 10, mid  # a on its own (left) bank, looking across the river at the rock
-    b.x, b.y = rx + rw + 40, mid  # straight behind it
-    c.x, c.y = rx + rw + 40, mid + 5  # a's teammate, stuck there too
+    assert (a.team, b.team, c.team) == (0, 1, 0)
+    a.x, a.y = chonk.RIVER_L - 10, 100  # a on its own (left) bank, looking across the river
+    b.x, b.y = chonk.RIVER_R + 100, 100  # on its own bank: in a's fog
+    c.x, c.y = chonk.W - 60, chonk.H - 60  # a's teammate, stranded far down the enemy bank
     ids = lambda v: {ch["id"] for ch in v["chonks"]}
     assert "b" not in ids(g.view("a")) and "c" in ids(g.view("a"))  # teammates always seen
     assert {"a", "b", "c"} <= ids(g.view("watcher"))  # watchers see all
     g.hooks.append({"id": 99, "o": "b", "x": b.x, "y": b.y, "r": 13})
     assert not [h for h in g.view("a")["hooks"] if h["o"] == "b"]
-    b.y = ry - 80  # out from behind the rock
+    g.hooks.clear()
+    b.x, b.y = c.x - 100, c.y  # next to the stranded teammate: in its reveal circle
+    g._fog_v += 1
     assert "b" in ids(g.view("a"))
-    a.alive = False  # dead: the fog stays, and covers the whole enemy bank
-    assert "b" not in ids(g.view("a"))
+    a.alive = False  # dead: the team's reveals still show
+    assert "b" in ids(g.view("a"))
     a.alive = True
-    # b hooked over onto a's bank, behind a rock there: a's own bank is always in full view
-    lx, ly, lw, lh = chonk.ROCKS[1]  # a tall rock on the left bank
-    a.x, a.y = lx - 50, ly + lh / 2
-    b.x, b.y = lx + lw + 20, ly + lh / 2
-    assert chonk.bank_of(b.x) == 0 and "b" in ids(g.view("a"))
-    a.alive = False
+    b.x, b.y = chonk.RIVER_R - 100, 100  # wading in the river: always in view
+    g._fog_v += 1
     assert "b" in ids(g.view("a"))
-
+    b.x, b.y = 200, 500  # hooked over onto a's bank: a's own bank is always in full view
+    assert chonk.bank_of(b.x) == 0 and "b" in ids(g.view("a"))
 
 
 def test_every_ice_enemy_is_shown_where_it_is():

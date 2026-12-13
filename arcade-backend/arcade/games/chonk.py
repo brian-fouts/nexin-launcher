@@ -21,6 +21,7 @@ W, H = 2 * BANK + RIVER_W, 612
 RIVER_L, RIVER_R = BANK, BANK + RIVER_W
 BOT_MEMORY = 3.0  # s a bot remembers an enemy it lost sight of (owner 2026-12-11: bots aren't omniscient)
 BOT_BLIND_HOOK = 0.015  # chance a tick a bot hooks at a remembered (unseen) enemy
+BOT_SCOUT_HOOK = 0.01  # chance a tick a bot with no enemy seen or remembered throws a hook into the fog to scout (step 4)
 # step 7 headshot brief (D4): chance a tick an off-cooldown bot throws at a dragged enemy in sight and range (headshot)
 # or at a dragged ally whose dragger is an enemy (save). Formula in test_chonk_headshot.py: bot headshot share ~12%.
 # Headshot tuning (revised for hook speed 1230): brief 0.02 / 0.03 (~13 usable ticks per drag). The one 60 bot-minute
@@ -50,19 +51,13 @@ RESPAWN, SHIELD = 3.0, 5.0
 BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
 BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is this far out in flight time
 SNACK_LANE = 0.16  # the snack drifts between this fraction of H from either edge
+SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
 
-def make_rocks(bank, h, river_w):
-    """Left-bank rocks (x, y, w, h) from the map's size: two walls flush with the top and bottom edges near the river
-    (the shade to duck behind) and two blocks in front of the stall with a lane between them (the cover pocket near the
-    spawn slots). Every gap is 0 or >= a chonk-6 diameter + 8 (tests/test_chonk_layout.py)."""
-    return [(round(x * bank), round(y * h), round(w * bank), round(hh * h)) for x, y, w, hh in _LAYOUT]
-
-
-# fractions of (BANK, H, BANK, H): the layout scales with the map (C24)
-_LAYOUT = [(0.74, 0.0, 0.085, 0.195), (0.74, 0.805, 0.085, 0.195), (0.33, 0.155, 0.11, 0.265), (0.33, 0.58, 0.11, 0.265)]
-_LEFT = make_rocks(BANK, H, RIVER_W)
-ROCKS = _LEFT + [(W - x - w, H - y - h, w, h) for x, y, w, h in _LEFT]
+# Inventory step 4 (owner 2026-12-12, "Rockless map"): the rocks are gone. The only walls are placed Walls (plus the
+# map edges and the stalls) and the fountain mid-river; every former rock consumer reads the live Wall list
+# (Game._wrects). Kept as an empty constant so older imports still work.
+ROCKS: list = []
 SNACKS = ["speed", "double", "big", "heal"]
 
 # Economy + shop (docs/arcade/chonk-sticks.md "Economy + shop numbers"; unused until plan 2026-12-08 step 5).
@@ -194,6 +189,7 @@ WATER_SPEED = 1.0  # x the land run speed
 WATER_REVEALS = False  # a chonk in the river lifts no fog (the ally rule is "on the other side")
 FOUNTAIN_R = 45
 FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bounce); chonks can't walk into it
+FOUNTAIN_ANCHOR = "fountain"  # a grapple's anchor when it bit the fountain (else the Wall entity it holds)
 PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines
 # and other Walls are 0 or >= this, so a chonk-6 lane always stays open (on land and in the water)
 
@@ -365,6 +361,54 @@ def bank_of(x):
     return 0 if x < MID else 1
 
 
+# ---- surfaces (owner Q3, inventory step 4): every chonk walks on one surface, a bank or the river, and walking never
+# crosses a waterline; only SURFACE_MOVERS (a drag's end, a Giant's Arm landing, a grapple's pull) and a respawn change it
+RIVER = 2  # Chonk.surface: 0 left bank, 1 right bank, RIVER the water
+
+
+def surface_at(x):
+    """The surface under a centre at x: the river between the waterlines (inclusive), else that bank."""
+    return RIVER if RIVER_L <= x <= RIVER_R else bank_of(x)
+
+
+def out_of_fountain(x, y, r):
+    """A circle of radius r pushed out of the fountain (circle-circle, along the centre line)."""
+    fx, fy, fr = FOUNTAIN
+    dx, dy = x - fx, y - fy
+    lim = fr + r
+    d2 = dx * dx + dy * dy
+    if d2 >= lim * lim:
+        return x, y
+    d = math.sqrt(d2)
+    if d < 1e-9:
+        dx, dy, d = 0.0, (1.0 if y >= fy else -1.0), 1.0
+    return fx + dx / d * lim, fy + dy / d * lim
+
+
+def on_surface(s, x, y, r):
+    """(x, y) kept on surface s for a body of radius r: a bank's side of its waterline, or the water between both
+    waterlines and outside the fountain."""
+    if s == RIVER:
+        return out_of_fountain(clamp(x, RIVER_L + r, RIVER_R - r), y, r)
+    return (min(x, RIVER_L - r) if s == 0 else max(x, RIVER_R + r)), y
+
+
+def fountain_hit(x1, y1, x2, y2, hr):
+    """Where along the segment (t 0..1) a hook of radius hr moving x1,y1 -> x2,y2 meets the fountain, or None. A hook
+    that starts touching it counts only while it moves inward (a hook leaving the stone never sticks to it)."""
+    fx, fy, fr = FOUNTAIN
+    lim = fr + hr
+    if (x1 - fx) ** 2 + (y1 - fy) ** 2 <= lim * lim:
+        return 0.0 if (x2 - x1) * (x1 - fx) + (y2 - y1) * (y1 - fy) < 0 else None
+    return seg_circle_hit(x1, y1, x2, y2, fx, fy, lim)
+
+
+def reflect(vx, vy, nx, ny):
+    """v' = v - 2 (v.n) n: a mirror off the surface with unit normal n."""
+    k = 2 * (vx * nx + vy * ny)
+    return vx - k * nx, vy - k * ny
+
+
 def seg_hits_rect(x1, y1, x2, y2, rect):
     """Does the segment cross the rectangle (x, y, w, h)? (Liang-Barsky clipping.)"""
     rx, ry, rw, rh = rect
@@ -385,21 +429,6 @@ def seg_hits_rect(x1, y1, x2, y2, rect):
     return True
 
 
-def in_sight(x1, y1, x2, y2, r=0.0):
-    """Owner: rocks make a fog of war: you see someone only if a straight line from you reaches them past every rock
-    (any of their middle or either side, so a chonk half behind a rock is still seen)."""
-    lo_x, hi_x, lo_y, hi_y = min(x1, x2) - r, max(x1, x2) + r, min(y1, y2) - r, max(y1, y2) + r
-    # only rocks in the lines' bounding box can block them (the wide map's walls block often: C18 tick budget)
-    rocks = [rc for rc in ROCKS if rc[0] <= hi_x and rc[0] + rc[2] >= lo_x and rc[1] <= hi_y and rc[1] + rc[3] >= lo_y]
-    if not rocks:
-        return True
-    d = math.hypot(x2 - x1, y2 - y1) or 1
-    px, py = -(y2 - y1) / d * r * 0.8, (x2 - x1) / d * r * 0.8
-    return any(not any(seg_hits_rect(x1, y1, x2 + ox, y2 + oy, rc) for rc in rocks)
-               for ox, oy in ((0, 0), (px, py), (-px, -py)))
-
-
-
 def seg_rect_dist(ax, ay, bx, by, rect):
     """Shortest distance between the segment and the rectangle (x, y, w, h); 0 if they touch."""
     if seg_hits_rect(ax, ay, bx, by, rect):
@@ -418,7 +447,7 @@ def walk_path(x0, y0, x1, y1, r, rects=None):
     """Waypoints from (x0, y0) to (x1, y1) for a chonk of radius r: straight if clear, else the shortest way through
     the corners of the rocks (and placed Walls, `rects`) grown by r (a visibility graph; C17: with walls by the river
     one corner isn't always enough). At most 8 rocks + 6 Walls, so 58 nodes: cheap enough per trip."""
-    rects = ROCKS if rects is None else rects
+    rects = [] if rects is None else rects
     grown = [(x - r, y - r, w + 2 * r, h + 2 * r) for x, y, w, h in rects]
 
     def clear(ax, ay, bx, by):
@@ -474,7 +503,7 @@ def _spot_ok(team, x, y, r):
 SPAWN_SLOTS = 10  # one team never has more than this many chonks
 SPAWN_RADII = tuple(BASE_R + LEVEL_R * lv for lv in range(MAX_CHONK + 1))  # every chonk size there is
 FALLBACK_GRID = 8  # px between fallback points
-_OBSTACLES = [[(x, y, x + w, y + h) for x, y, w, h in ROCKS + SHOPS if bank_of(x + w / 2) == t] for t in (0, 1)]
+_OBSTACLES = [[(x, y, x + w, y + h) for x, y, w, h in SHOPS if bank_of(x + w / 2) == t] for t in (0, 1)]  # no rocks
 _SLOTS: dict = {}
 _FALLBACK: dict = {}
 
@@ -644,6 +673,13 @@ class Chonk:
         return sum(self.up.values())
 
     @property
+    def surface(self):
+        """0 / 1 a bank, RIVER the water (owner Q3). Read off the position: _walk never crosses a waterline and every
+        SURFACE_MOVER ends in _settle, which puts the whole body on one side, so the centre always tells (a respawn is
+        on your own bank)."""
+        return surface_at(self.x)
+
+    @property
     def r(self):
         return BASE_R + LEVEL_R * self.level
 
@@ -651,6 +687,7 @@ class Chonk:
     def speed(self):
         # run speed upgrades multiply the chonk-level speed, so a big chonk stays slow (Decision 2)
         s = (BASE_SPEED - LEVEL_SLOW * self.level) * (1 + RUN_SPEED_GAIN * self.up["run_speed"])
+        s *= WATER_SPEED if self.surface == RIVER else 1.0
         return s * (1.5 if self.buffs.get("speed") else 1.0)
 
     @property
@@ -696,6 +733,8 @@ class Game(BaseGame):
         self._wall_fx: list = []  # the live Walls and their rects: rebuilt when one comes or goes
         self._wrects: list = []
         self._lit: list = []  # landed Flares (sees)
+        self._fog_v = 0  # bumped at the end of every tick: the reveal sources are gathered once per tick per team
+        self._rev_v, self._rev = -1, ([], [])
         self._want_items: set = set()  # players whose next view carries the item catalog (C36)
         self._roster = self._board_rows = None
         self._rv = self._bv = 0
@@ -788,9 +827,10 @@ class Game(BaseGame):
         if c.kx or c.ky:
             c.route.clear()
         if "gx" in msg:
-            # nobody crosses the river: an order over the water stops at your own bank's edge
-            gx = self._on_bank(bank_of(c.x), clamp(num(msg.get("gx"), c.x, -500, W + 500), c.r, W - c.r), c.r)
-            route.order(c.route, gx, clamp(num(msg.get("gy"), c.y, -500, H + 500), c.r, H - c.r), bool(msg.get("queue")))
+            # nobody walks off their surface (owner Q3): an order onto the other one stops at the nearest edge point
+            gx, gy = on_surface(c.surface, clamp(num(msg.get("gx"), c.x, -500, W + 500), c.r, W - c.r),
+                                clamp(num(msg.get("gy"), c.y, -500, H + 500), c.r, H - c.r), c.r)
+            route.order(c.route, gx, gy, bool(msg.get("queue")))
         c.ax, c.ay = num(msg.get("ax"), c.x, -500, W + 500), num(msg.get("ay"), c.y, -500, H + 500)
         if msg.get("act") == "hook":
             c.want_hook = True
@@ -975,7 +1015,8 @@ class Game(BaseGame):
 
     def wall_ok(self, team, rect) -> bool:
         """A Wall rect may stand here (Wall params): on the map, own bank or river and >= enemy_edge_gap off the enemy
-        river edge; gaps to the map edges, rocks and other Walls 0 or >= min_gap; never touching or near your stall
+        river edge; gaps to the map edges, both waterlines, the fountain and other Walls 0 or >= min_gap (never on the
+        fountain); never touching or near your stall
         (its SHOP_REACH band), on a spawn slot, a chonk, a mine or a totem."""
         p = ITEMS["wall"]["params"]
         x, y, w, h = rect
@@ -984,10 +1025,13 @@ class Game(BaseGame):
         if team == 0 and x + w > RIVER_R - p["enemy_edge_gap"] or team == 1 and x < RIVER_L + p["enemy_edge_gap"]:
             return False
         gap = p["min_gap"]
-        for g in (x, y, W - x - w, H - y - h):
+        fg = _rect_circle_gap(rect, *FOUNTAIN)  # never on the fountain, and a chonk-6 lane past it (River brief)
+        if fg <= 0:
+            return False
+        for g in (x, y, W - x - w, H - y - h, fg, *(max(x - ln, ln - (x + w), 0) for ln in (RIVER_L, RIVER_R))):
             if 0.5 < g < gap:
                 return False
-        for rc in ROCKS + self._wrects:
+        for rc in self._wrects:
             d, over = rect_gap(rect, rc)
             if over or 0.5 < d < gap:
                 return False
@@ -1002,12 +1046,15 @@ class Game(BaseGame):
         return all(stall_gap(sx, sy, rect) >= r for r in SPAWN_RADII for sx, sy in spawn_slots(team, r))
 
     def _spot_free(self, x, y, r, sides=None, team=None) -> bool:
-        """A circle of radius r at (x, y) is on the map, out of rocks, Walls and stalls (and on an allowed side)."""
+        """A circle of radius r at (x, y) is on the map, out of the fountain, Walls and stalls (and on an allowed side)."""
         if not (0 <= x <= W and 0 <= y <= H):
             return False
         if sides is not None and side_of(team, x) not in sides:
             return False
-        return all(stall_gap(x, y, rc) >= r for rc in ROCKS + self._wrects + SHOPS)
+        fx, fy, fr = FOUNTAIN
+        if (x - fx) ** 2 + (y - fy) ** 2 < (fr + r) ** 2:
+            return False
+        return all(stall_gap(x, y, rc) >= r for rc in self._wrects + SHOPS)
 
     # -- effects (EFFECTS registry: one function each, called by use_item)
     def _use_flare(self, c, p, msg):
@@ -1128,15 +1175,31 @@ class Game(BaseGame):
         c.ai["path"] = []
         c.ai["idle"] = None  # bots pick their after-spawn idle on their first shielded tick (G4)
 
-    def _walk(self, c, nx, ny):
+    def _walk(self, c, nx, ny, cross=False):
+        """A step to (nx, ny): on the map, on c's surface (owner Q3: never from water to land or land to water; a bank
+        chonk stays on its side of the waterline, a river chonk between both and out of the fountain), pushed out of
+        Walls and stalls. `cross` (a grapple's pull only) skips the surface rule; the fountain still blocks it."""
         r = c.r
         nx, ny = clamp(nx, r, W - r), clamp(ny, r, H - r)
-        # owner: nobody crosses the river on foot. Only a hook takes you over, and then you're stuck on that bank until
-        # you die (a teammate's hook can still drag you back)
-        nx = self._on_bank(bank_of(c.x), nx, r)
-        for rc in ROCKS + SHOPS + self._wrects:
+        if cross:
+            nx, ny = out_of_fountain(nx, ny, r)
+        else:
+            nx, ny = on_surface(c.surface, nx, ny, r)
+        for rc in SHOPS + self._wrects:
             nx, ny, _ = circle_rect_push(nx, ny, r, rc)
+        if not cross:  # a Wall across a waterline never pushes you over it
+            nx, ny = on_surface(c.surface, nx, ny, r)
         c.x, c.y = nx, ny
+
+    def _settle(self, c, s=None):
+        """A SURFACE_MOVER put c down (a drag's end, a dropped drag, a landing, the end of a pull): c's surface becomes
+        `s` (default: the surface under its centre), and c is pushed onto it, out of the fountain, Walls and stalls."""
+        s = surface_at(c.x) if s is None else s
+        r = c.r
+        x, y = on_surface(s, clamp(c.x, r, W - r), clamp(c.y, r, H - r), r)
+        for rc in SHOPS + self._wrects:
+            x, y, _ = circle_rect_push(x, y, r, rc)
+        c.x, c.y = on_surface(s, clamp(x, r, W - r), clamp(y, r, H - r), r)
 
     # ---------------------------------------------------------------- simulation
     def step(self, dt):
@@ -1194,6 +1257,7 @@ class Game(BaseGame):
         if self.result:  # the match ending removes every placed thing (mines, Walls, Flares, totems)
             self.effects, self._lit = [], []
             self._walls_changed()
+        self._fog_v += 1  # everything moved: the next sees() (this tick's views, next tick's bots) gathers again
 
     @staticmethod
     def _item_timers(c, dt):
@@ -1216,9 +1280,10 @@ class Game(BaseGame):
             c.refills = left
 
     def _grapples(self, dt):
-        """Grappling hook: flies (ignores chonks and hooks), attaches to a live Wall (the fountain from inventory step 4),
-        then pulls its caster with _walk's pushes so the pull never ends inside anything. Cancelled when the caster is
-        hooked or dies, or the Wall breaks; a miss flies to its range and comes back."""
+        """Grappling hook: flies (ignores chonks and hooks), attaches to a live Wall or the fountain, then pulls its
+        caster with _walk's pushes (across waterlines: a SURFACE_MOVER) so the pull never ends inside anything; where it
+        ends sets the caster's surface (the fountain: the water; a bank Wall: that bank). Cancelled when the caster is
+        hooked or dies, or the Wall breaks (settled where it is); a miss flies to its range and comes back."""
         p = ITEMS["grapple"]["params"]
         for c in self.chonks.values():
             g = c.grapple
@@ -1235,10 +1300,17 @@ class Game(BaseGame):
                     e = seg_rect_entry(g["x"], g["y"], x2, y2, w["rect"])
                     if e is not None and (best is None or e[0] < best[0]):
                         best = (e[0], w)
+                tf = fountain_hit(g["x"], g["y"], x2, y2, 0.0)
+                if tf is not None and (best is None or tf < best[0]):
+                    best = (tf, FOUNTAIN_ANCHOR)
                 if best is not None:
                     g["x"], g["y"] = g["x"] + (x2 - g["x"]) * best[0], g["y"] + (y2 - g["y"]) * best[0]
                     g["st"], g["w"] = "pull", best[1]
-                    self.emit("grapple", x=r1(g["x"]), y=r1(g["y"]))
+                    if best[1] is FOUNTAIN_ANCHOR:  # the bite on the rim (step 3b fx): lodged about as long as the pull
+                        secs = max(0.0, dist(c.x, c.y, g["x"], g["y"]) - c.r) / p["pull"] + 0.25
+                        self.emit("bite", x=r1(g["x"]), y=r1(g["y"]), r=HOOK_R, s=round(secs, 2), o=c.pid)
+                    else:
+                        self.emit("grapple", x=r1(g["x"]), y=r1(g["y"]))
                     continue
                 g["x"], g["y"], g["out"] = x2, y2, g["out"] + step
                 if g["out"] >= p["range"] or not (0 <= x2 <= W and 0 <= y2 <= H):
@@ -1252,18 +1324,21 @@ class Game(BaseGame):
                     g["x"] += (c.x - g["x"]) / d * step
                     g["y"] += (c.y - g["y"]) / d * step
             else:  # pull
-                if g["w"] not in self._wall_fx:
-                    c.grapple = None
+                if g["w"] is not FOUNTAIN_ANCHOR and g["w"] not in self._wall_fx:
+                    c.grapple = None  # the Wall broke mid-pull: you stay where you are (maybe in the water)
+                    self._settle(c)
                     continue
                 d = dist(c.x, c.y, g["x"], g["y"])
                 step = min(p["pull"] * dt, d)
                 if d < 1:
                     c.grapple = None
+                    self._settle(c)
                     continue
                 x0, y0 = c.x, c.y
-                self._walk(c, c.x + (g["x"] - c.x) / d * step, c.y + (g["y"] - c.y) / d * step)
-                if dist(x0, y0, c.x, c.y) < 0.25 * step:  # stopped against the Wall (or the bank's edge)
+                self._walk(c, c.x + (g["x"] - c.x) / d * step, c.y + (g["y"] - c.y) / d * step, cross=True)
+                if dist(x0, y0, c.x, c.y) < 0.25 * step:  # stopped against the Wall or the fountain
                     c.grapple = None
+                    self._settle(c)
 
     def _throws(self, dt):
         """Giant's Arm flights: a lob from where it was grabbed to the target chonk (followed while it moves); it lands
@@ -1289,6 +1364,7 @@ class Game(BaseGame):
             c.thrown = None
             near_r = onto.r if onto is not None and onto.alive else 0
             c.x, c.y = self._free_spot(th["tx"], th["ty"], near_r, c.r, c)
+            self._settle(c)  # a landing (a SURFACE_MOVER): on whatever surface it came down on
             att = self.chonks.get(th["by"])
             self.emit("land", x=r1(c.x), y=r1(c.y))
             if att is None:
@@ -1303,7 +1379,7 @@ class Game(BaseGame):
 
     def _free_spot(self, x, y, near_r, r, me):
         """The first free spot for a circle of radius r on rings around (x, y), starting just outside near_r: on the map,
-        out of rocks, Walls and stalls and off every other live chonk."""
+        out of the fountain, Walls and stalls and off every other live chonk."""
         for k in range(8):
             d = near_r + r + 2 + k * r if near_r or k else 0.0
             for i in range(16 if d else 1):
@@ -1379,14 +1455,17 @@ class Game(BaseGame):
                            "dbl": bool(c.buffs.pop("double", None))})
         self.emit("throw", x=c.x, y=c.y)
 
-    def _wall(self, x1, y1, x2, y2):
-        """The first wall the segment meets: rocks and placed Walls (segment vs rect) and the four map edges (tech S4).
-        Returns (t 0..1, axis "x"|"y"|None, the Wall entity or None) or None; axis None = it started inside a rect."""
-        w = first_wall(x1, y1, x2, y2, ROCKS + self._wrects)
+    def _wall(self, x1, y1, x2, y2, hr=0.0):
+        """The first wall the segment meets: placed Walls (segment vs rect), the four map edges (tech S4) and the
+        fountain (a hook of radius hr vs its circle). Returns (t 0..1, axis "x"|"y"|"f" (the fountain)|None, the Wall
+        entity or None) or None; axis None = it started inside a rect."""
+        w = first_wall(x1, y1, x2, y2, self._wrects)
+        tf = fountain_hit(x1, y1, x2, y2, hr)
+        if tf is not None and (w is None or tf < w[0]):
+            return tf, "f", None
         if w is None:
             return None
-        i = w[2] - len(ROCKS)
-        return w[0], w[1], self._wall_fx[i] if i >= 0 else None
+        return w[0], w[1], self._wall_fx[w[2]] if w[2] >= 0 else None
 
     def _hooks(self, dt):
         keep = []
@@ -1459,7 +1538,7 @@ class Game(BaseGame):
         for _ in range(BOUNCE_STEPS):
             x1, y1 = h["x"], h["y"]
             x2, y2 = x1 + h["vx"] * stepd, y1 + h["vy"] * stepd
-            wall = self._wall(x1, y1, x2, y2)
+            wall = self._wall(x1, y1, x2, y2, h["r"])
             if wall is not None:
                 x2, y2 = x1 + (x2 - x1) * wall[0], y1 + (y2 - y1) * wall[0]
             moved = stepd * (wall[0] if wall else 1.0)
@@ -1478,16 +1557,24 @@ class Game(BaseGame):
                     self._fx_remove(wfx)
                     self.emit("wall_down", x=r1(wfx["x"]), y=r1(wfx["y"]))
             if axis is not None and h.get("nb", 0) < BOUNCE_LIMIT:
-                # owner: "hooks should bounce when they hit walls": rocks, Walls and all four edges
-                h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
-                h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
-                if axis == "x":
-                    h["vx"] = -h["vx"]
+                # owner: "hooks should bounce when they hit walls": Walls, all four edges and the fountain
+                if axis == "f":  # owner: "at an angle that makes sense for circle based collisions": v' = v - 2(v.n)n
+                    fx, fy, fr = FOUNTAIN
+                    nd = dist(h["x"], h["y"], fx, fy) or 1.0
+                    nx, ny = (h["x"] - fx) / nd, (h["y"] - fy) / nd
+                    h["vx"], h["vy"] = reflect(h["vx"], h["vy"], nx, ny)
+                    h["x"], h["y"] = fx + nx * (fr + h["r"] + 0.5), fy + ny * (fr + h["r"] + 0.5)  # off the stone a hair
+                    self.emit("spark", x=h["x"], y=h["y"], dx=h["vx"], dy=h["vy"])
                 else:
-                    h["vy"] = -h["vy"]
+                    h["x"], h["y"] = h["x"] - h["vx"] * 0.5, h["y"] - h["vy"] * 0.5  # back off the face a hair
+                    h["x"], h["y"] = clamp(h["x"], 0, W), clamp(h["y"], 0, H)
+                    if axis == "x":
+                        h["vx"] = -h["vx"]
+                    else:
+                        h["vy"] = -h["vy"]
+                    self.emit("boing", x=h["x"], y=h["y"])
                 h["bounced"] = True
                 h["nb"] = h.get("nb", 0) + 1
-                self.emit("boing", x=h["x"], y=h["y"])
                 if bz and h["nb"] <= bz["grow_bounces"]:
                     h["range"] = min(h["cap"], h["range"] * bz["grow"])
                 stepd -= moved
@@ -1521,7 +1608,7 @@ class Game(BaseGame):
                 if t is not None and t < best:
                     best, hit, hfx = t, None, e
         if self.snack and hit is None and hfx is None:
-            t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], 18 + h["r"])
+            t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], SNACK_R + h["r"])
             if t is not None:
                 h["cargo"], h["back"], h["caught"] = self.snack, True, True
                 self.snack = None
@@ -1605,9 +1692,14 @@ class Game(BaseGame):
             self.emit("save", x=v.x, y=v.y)
 
     def _release(self, h):
+        """The hook's owner is gone: a dragged chonk drops where it is (a drag that stops mid-river leaves it in the
+        water: River brief), a carried mine where it is."""
         cargo = h["cargo"]
         if isinstance(cargo, str) and cargo in self.chonks:
-            self.chonks[cargo].dragged_by = None
+            v = self.chonks[cargo]
+            v.dragged_by = None
+            if v.alive:
+                self._settle(v)
         elif isinstance(cargo, dict) and cargo.get("k") == "mine":  # dropped where it is, arming again
             cargo["carry"], cargo["arm"] = None, ITEMS["mines"]["params"]["arm"]
 
@@ -1632,10 +1724,9 @@ class Game(BaseGame):
             # drop them right in front of the thrower
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
-            v.x, v.y = clamp(v.x, v.r, W - v.r), clamp(v.y, v.r, H - v.r)
-            v.x = self._on_bank(bank_of(o.x), v.x, v.r)  # landed on the thrower's bank, never in the river
-            for rc in self._wrects:  # never inside a Wall
-                v.x, v.y, _ = circle_rect_push(v.x, v.y, v.r, rc)
+            # a drag ends where its thrower stands (River brief): on the thrower's surface, so a thrower in the water
+            # drags you into the water; never inside the fountain, a Wall or a stall
+            self._settle(v, surface_at(o.x))
             if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
@@ -1711,17 +1802,25 @@ class Game(BaseGame):
         self.emit("snack", x=c.x, y=c.y, kind=kind, who=c.name)
 
     def _snack(self, dt):
+        """The snack drifts up and down the river's middle in one half of the lane: it turns at the lane's end and at
+        the fountain (the lane skips the stone: River brief), so it never sits inside it."""
+        lo, hi = SNACK_LANE * H, (1 - SNACK_LANE) * H
+        gap = FOUNTAIN[2] + SNACK_R
         if self.snack is None:
             self.snack_timer -= dt
             if self.snack_timer <= 0:
                 self.snack_timer = 14.0
-                self.snack = {"x": MID, "y": self.rng.uniform(SNACK_LANE * H, (1 - SNACK_LANE) * H), "kind": self.rng.choice(SNACKS),
-                              "dir": self.rng.choice((-1, 1))}
+                top = self.rng.random() < 0.5
+                y = self.rng.uniform(lo, H / 2 - gap) if top else self.rng.uniform(H / 2 + gap, hi)
+                self.snack = {"x": MID, "y": y, "kind": self.rng.choice(SNACKS), "dir": self.rng.choice((-1, 1))}
         else:
             s = self.snack
             s["y"] += s["dir"] * 60 * dt
-            if s["y"] < SNACK_LANE * H or s["y"] > (1 - SNACK_LANE) * H:
+            if s["y"] < lo or s["y"] > hi or abs(s["y"] - H / 2) < gap:
                 s["dir"] *= -1
+                s["y"] = clamp(s["y"], lo, hi)
+                if abs(s["y"] - H / 2) < gap:
+                    s["y"] = H / 2 + (gap if s["y"] > H / 2 else -gap)
 
     # ---------------------------------------------------------------- bots
     def _bot_shop(self, c):
@@ -1737,7 +1836,7 @@ class Game(BaseGame):
             room = len(SHOP_STATS) * SHOP_MAX_LEVEL - c.bought
             want = self._bot_saving(c)  # saving for a permanent: go when it's affordable
             need = ITEMS[want]["price"] if want else SHOP_PRICE * min(BOT_SHOP_AT, room) if room > 0 else 0
-            if bank_of(c.x) != c.team or not need or c.gold < need:
+            if c.surface != c.team or not need or c.gold < need:  # stranded (river / enemy bank): no trip
                 return False
             ai["path"] = self._path_to_shop(c)
         while ai["path"] and dist(c.x, c.y, *ai["path"][0]) < 8:
@@ -1750,7 +1849,7 @@ class Game(BaseGame):
         """The shortest walk to the shop's front around the rocks (computed once per trip, not per tick)."""
         sx, sy, sw, sh = SHOPS[c.team]
         gx = sx + sw + c.r + 6 if c.team == 0 else sx - c.r - 6
-        return walk_path(c.x, c.y, gx, sy + sh / 2, c.r, ROCKS + self._wrects)
+        return walk_path(c.x, c.y, gx, sy + sh / 2, c.r, self._wrects)
 
     def _bot_buy(self, c):
         """One buy loop: items first by the bot policy (BOT_ITEMS), then the even spread (lowest stat first) while gold
@@ -1809,6 +1908,14 @@ class Game(BaseGame):
 
         def use(item, tx, ty, **kw):
             return item in slots and self.use_item(c.pid, slots[item], {"tx": tx, "ty": ty, **kw})
+        if "grapple" in slots and c.surface == RIVER and c.hp < 0.5 * c.max_hp and c.grapple is None:
+            # River brief: a water bot below half health grapples out to a bank Wall in range (its own bank first)
+            rng = ITEMS["grapple"]["params"]["range"]
+            banks = [w for w in self._wall_fx if surface_at(w["x"]) != RIVER and dist(c.x, c.y, w["x"], w["y"]) < rng]
+            if banks:
+                w = min(banks, key=lambda w: (surface_at(w["x"]) != c.team, dist(c.x, c.y, w["x"], w["y"])))
+                if use("grapple", w["x"], w["y"]):
+                    return
         if "flare" in slots and self.t - ai.get("flare_t", -99.0) >= BOT_FLARE_EVERY:
             for key, m in mem.fresh(self.t):
                 if key not in seen:
@@ -1854,17 +1961,49 @@ class Game(BaseGame):
             self._break_shield(c)
 
     def _bot_goal(self, c):
-        """A point in c's fight strip, in c's lane: its place among its bank's chonks (fixed for the match, C21) picks
-        the band, so a team spreads over the strip's height instead of clumping. Not inside a rock."""
+        """A point on c's own surface (River brief: a land bot never targets water, a water bot stays in water), in c's
+        lane: its place among its bank's chonks (fixed for the match, C21) picks the y band, so a team spreads over the
+        strip's height instead of clumping. On its bank: the fight strip; stranded on the enemy bank: next to the river
+        (where a rescue hook reaches); in the river: anywhere in the water. Never inside a Wall or the fountain."""
         team = [p for p, o in self.chonks.items() if o.team == c.team]
         lo, hi = goal_lane(team.index(c.pid), len(team))
-        near = strip(c.team)
+        r = c.r
+        if c.surface == c.team:
+            near = strip(c.team)
+        elif c.surface == RIVER:
+            near = (RIVER_L + r, RIVER_R - r)
+        else:
+            near = (RIVER_R + r, RIVER_R + r + 60) if c.team == 0 else (RIVER_L - r - 60, RIVER_L - r)
+        fx, fy, fr = FOUNTAIN
         for _ in range(6):
             x, y = self.rng.uniform(*near), self.rng.uniform(lo, hi)
-            if not any(rx - c.r < x < rx + rw + c.r and ry - c.r < y < ry + rh + c.r
-                       for rx, ry, rw, rh in ROCKS + self._wrects):
+            if not any(rx - r < x < rx + rw + r and ry - r < y < ry + rh + r for rx, ry, rw, rh in self._wrects) \
+                    and (x - fx) ** 2 + (y - fy) ** 2 >= (fr + r + 4) ** 2:
                 break
-        return x, y
+        return on_surface(c.surface, x, y, r)
+
+    @staticmethod
+    def bot_via(c, gx, gy):
+        """Where a water bot heads to reach (gx, gy) round the fountain: the goal if the straight line clears the stone
+        by its body, else a point beside the stone on the line's side (re-aimed every tick, so it walks round it)."""
+        fx, fy, fr = FOUNTAIN
+        dx, dy = gx - c.x, gy - c.y
+        ll = dx * dx + dy * dy
+        if ll < 1e-9:
+            return gx, gy
+        t = clamp(((fx - c.x) * dx + (fy - c.y) * dy) / ll, 0.0, 1.0)
+        px, py = c.x + dx * t, c.y + dy * t
+        clear = fr + c.r + 2
+        if (px - fx) ** 2 + (py - fy) ** 2 >= clear * clear:
+            return gx, gy
+        nx, ny = px - fx, py - fy
+        n = math.hypot(nx, ny)
+        if n < 1e-6:  # dead centre: go round on the side the bot already leans to
+            nx, ny, n = -dy, dx, math.sqrt(ll)
+            if (c.y - fy) * ny + (c.x - fx) * nx < 0:
+                nx, ny = -nx, -ny
+        k = fr + c.r + 16
+        return fx + nx / n * k, fy + ny / n * k
 
     def _bot_shielded_idle(self, c, dt):
         """G4: a freshly shielded bot stands still for a random 1-2 s (it may still buy) so it doesn't drop its shield
@@ -1894,12 +2033,16 @@ class Game(BaseGame):
             gx, gy = ai["path"][0]
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
-        elif ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30:
-            # hang around near the river, where the hooking happens: each in its own lane of the strip (goal_lane)
-            ai["goal"] = self._bot_goal(c)
+        elif (ai["goal"] is None or ai["t"] <= 0 or dist(c.x, c.y, *ai["goal"]) < 30
+              or ai.get("gs", c.surface) != c.surface):
+            # hang around near the river, where the hooking happens: each in its own lane of the strip (goal_lane), on
+            # the surface it stands on (a new one when a drag, throw or grapple moved it)
+            ai["goal"], ai["gs"] = self._bot_goal(c), c.surface
             ai["t"] = self.rng.uniform(1.0, 2.5)
         if not ai["path"]:
             gx, gy = ai["goal"]
+            if c.surface == RIVER:  # bots path in the water round the fountain
+                gx, gy = self.bot_via(c, gx, gy)
             m = dist(c.x, c.y, gx, gy) or 1
             c.mx, c.my = (gx - c.x) / m, (gy - c.y) / m
         # owner 2026-12-11: a bot sees what a player in its seat sees (the view's fog: the one `sees`, C37) and
@@ -1936,6 +2079,8 @@ class Game(BaseGame):
                 c.want_hook = True
             return
         if not enemies:
+            if self._bot_rescue(c):
+                return
             # nobody in sight: look where one was last seen (heading on), and now and then throw a hook into the fog
             for key, m in mem.fresh(self.t):
                 gx, gy = mem.guess(key, self.t)
@@ -1945,6 +2090,12 @@ class Game(BaseGame):
                     if c.mods.get("bouncy") and self.rng.random() < BOT_BOUNCY_AIM:  # off the nearer top/bottom edge
                         c.ay = -c.ay if c.ay < H / 2 else 2 * H - c.ay
                 break
+            else:  # nothing remembered: a scouting throw into the fog (a hook's tip lifts it, as for a person)
+                if c.cd <= 0 and not any(h["o"] == c.pid for h in self.hooks) and self.rng.random() < BOT_SCOUT_HOOK:
+                    d = self.rng.uniform(60, max(60.0, c.hook_range - 60))
+                    ang = self.rng.uniform(-0.6, 0.6) + (0.0 if c.team == 0 else math.pi)
+                    c.ax, c.ay = c.x + math.cos(ang) * d, clamp(c.y + math.sin(ang) * d, 0, H)
+                    c.want_hook = True
             return
         # the nearest, and a low-health one (its bar shows) counts as nearer
         e = min(enemies, key=lambda e: dist(c.x, c.y, e.x, e.y) * (0.7 if e.hp < 0.4 * e.max_hp else 1.0))
@@ -1956,6 +2107,21 @@ class Game(BaseGame):
         c.ay = e.y + e.my / m2 * e.speed * lead * 0.8 + wob
         if d < c.hook_range + 40 and c.cd <= 0 and self.rng.random() < 0.06:
             c.want_hook = True
+
+    def _bot_rescue(self, c):
+        """River brief: with no enemy in sight, a bot on its own bank throws a rescue hook at a teammate stuck in the
+        water within its range (BOT_SAVE odds a tick); the drag ends next to the bot, on its bank."""
+        if c.surface != c.team or c.cd > 0 or any(h["o"] == c.pid for h in self.hooks):
+            return False
+        for a in self.chonks.values():
+            if (a.team == c.team and a is not c and a.alive and a.surface == RIVER and a.dragged_by is None
+                    and a.thrown is None and a.grapple is None and dist(c.x, c.y, a.x, a.y) < c.hook_range):
+                if self.rng.random() >= BOT_SAVE:
+                    return False
+                c.ax, c.ay = a.x, a.y
+                c.want_hook = True
+                return True
+        return False
 
     def bot_second_targets(self, c, sees):
         """Step 7 (D4): dragged chonks c may throw a second hook at, as (victim, dragging hook, chance): an enemy in sight
@@ -2022,16 +2188,36 @@ class Game(BaseGame):
 
     # ---------------------------------------------------------------- vision (C37: one function for players and bots)
     def sees(self, viewer, x, y, r=0.0) -> bool:
-        """What the chonk `viewer` (None = a watcher) sees: its own bank always; on the enemy bank and over the river
-        half there, a landed Flare's circle its team may see (its own team's; the enemy's too when `enemy_sees`; while
-        dead only if `works_while_dead`), else only its own line of sight past the rocks while alive. Used by view() and
-        by every bot decision (_bot_act, _bot_shielded_idle, dodging), so bots see exactly what a player in that seat
-        sees. (Inventory step 4 switches this to the owner's whole-bank fog.)"""
-        if viewer is None or bank_of(x) == viewer.team:
+        """What the chonk `viewer` (None = a watcher) sees (owner Q2 fog, inventory step 4): its own bank and the river
+        always; the enemy bank only within FOG_ALLY_R of a teammate standing on it (water chonks reveal nothing,
+        WATER_REVEALS), FOG_TIP_R of a team hook's tip (out and back) or grapple tip, or a landed Flare its team may see
+        (lit). Walls don't block sight. Team-shared, so a dead viewer still sees what its team reveals. Used by view()
+        and by every bot decision (_bot_act, _bot_shielded_idle, dodging, items), so bots see exactly what a player in
+        that seat sees (C37). (x, y, r): a circle, seen if any of it is inside a reveal."""
+        if viewer is None or not (x > RIVER_R if viewer.team == 0 else x < RIVER_L):
             return True
-        if self._lit and self.lit(viewer, x, y, r):
-            return True
-        return viewer.alive and in_sight(viewer.x, viewer.y, x, y, r)
+        for sx, sy, sr in self.reveals(viewer.team):
+            if (x - sx) ** 2 + (y - sy) ** 2 <= (sr + r) ** 2:
+                return True
+        return bool(self._lit) and self.lit(viewer, x, y, r)
+
+    def reveals(self, team):
+        """The team's moving reveal circles (x, y, radius) on the enemy bank, gathered once per tick for both teams
+        (C37/C38: O(chonks + hooks) per tick, then O(sources) per sees())."""
+        if self._rev_v != self._fog_v:
+            out = ([], [])
+            for c in self.chonks.values():
+                if c.alive and c.thrown is None and (c.x > RIVER_R if c.team == 0 else c.x < RIVER_L):
+                    out[c.team].append((c.x, c.y, FOG_ALLY_R))
+                g = c.grapple
+                if g is not None and ITEMS["grapple"]["params"]["reveals"]:
+                    out[c.team].append((g["x"], g["y"], FOG_TIP_R))
+            for h in self.hooks:
+                o = self.chonks.get(h["o"])
+                if o is not None:
+                    out[o.team].append((h["x"], h["y"], FOG_TIP_R))
+            self._rev_v, self._rev = self._fog_v, out
+        return self._rev[team]
 
     def lit(self, viewer, x, y, r=0.0) -> bool:
         """(x, y, r) lies in a landed Flare the viewer's team may see (squared distances, O(flares): C38)."""
@@ -2109,9 +2295,8 @@ class Game(BaseGame):
 
     def view(self, pid, since=None):
         me = self.chonks.get(pid)
-        # fog of war (owner): your own bank is always in full view, and so are your teammates; on the enemy's bank you see
-        # only what your character has a line of sight to past the rocks, and nothing at all while you're dead.
-        # Watchers see everything.
+        # fog of war (owner Q2): your own bank and the river are always in full view, and so are your teammates; on the
+        # enemy's bank you see only what your team reveals (sees). Watchers see everything.
         fog = me is not None
 
         def visible(x, y, r=0.0):
@@ -2144,7 +2329,9 @@ class Game(BaseGame):
         out["bv"] = bv
         rv0, bv0 = since if isinstance(since, list) and len(since) == 2 else (None, None)
         if rv0 != bv[0]:
-            out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": ROCKS, "limit": self.limit, "roster": roster})
+            # no rocks since inventory step 4 ("rocks": [] for older clients); the live Walls go out every tick in fx_on
+            out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": [], "fountain": list(FOUNTAIN),
+                        "limit": self.limit, "roster": roster})
         if bv0 != bv[1]:
             out["board"] = board
         if pid in self._want_items:
@@ -2153,7 +2340,7 @@ class Game(BaseGame):
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
                          "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),
-                         "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me),
+                         "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me), "sf": me.surface,
                          "inv": [[s["item"], s["n"], math.ceil(10 * max(s["cd"], me.recast.get(s["item"], 0.0)))]
                                  if s else 0 for s in me.inv]}
         return out

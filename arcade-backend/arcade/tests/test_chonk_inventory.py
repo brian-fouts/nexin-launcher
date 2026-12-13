@@ -1,6 +1,6 @@
 """Chonk Sticks inventory step 2 (docs/arcade/chonk-sticks.md "Inventory: 6 slots ...", step 2; tech C31-C40): the
 6-slot inventory, buy / use / sell checked by the server, the eight items' effects, the one `sees` for players and
-bots, state size and the tick budget. The rocks are still on the map (they leave in inventory step 4)."""
+bots, state size and the tick budget. The rocks left in inventory step 4 (test_chonk_step4.py)."""
 import json
 import math
 import random
@@ -223,7 +223,8 @@ def test_target_is_clamped_to_the_range():
 
 # ================================================================== Flare + the one `sees` (C37-C40)
 def blind(monkeypatch):
-    monkeypatch.setattr(ch, "in_sight", lambda *a, **k: False)  # every rock line blocked: the far bank is fogged
+    """The owner's fog (inventory step 4): the enemy bank is fogged unless a teammate, a hook tip or a Flare lifts it,
+    so a fresh game is already blind there (kept for the callers)."""
 
 
 def test_flare_lifts_the_fog_after_it_lands_for_10s(monkeypatch):
@@ -300,7 +301,7 @@ def test_sees_parity_view_and_bots(monkeypatch):
 
 
 # ================================================================== Wall
-def wall_at(g, c, x=480, y=306):
+def wall_at(g, c, x=440, y=306):
     give(g, c, "wall")
     assert use(g, c, "wall", x, y)
     return fx(g, "wall", o=c.pid)[0]
@@ -309,12 +310,12 @@ def wall_at(g, c, x=480, y=306):
 def test_wall_stops_enemy_hooks_and_goes_after_exactly_10_enemy_hits():
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
-    a.x, a.y = 300, 306
-    w = wall_at(g, a)
-    assert w["rect"] == (468, 246, 24, 120)
-    b.x, b.y = 1200, 306
+    a.x, a.y = 300, 150  # (y 150: the hooks' line clears the fountain mid-river)
+    w = wall_at(g, a, 440, 150)
+    assert w["rect"] == (428, 90, 24, 120)
+    b.x, b.y = 1200, 150
     for k in range(10):
-        h = throw(g, b, 0, 306)
+        h = throw(g, b, 0, 150)
         while not h["back"] or h in g.hooks and h["vx"] < 0:
             g.step(DT)
             if h["back"]:
@@ -325,7 +326,7 @@ def test_wall_stops_enemy_hooks_and_goes_after_exactly_10_enemy_hits():
             g.step(DT)
     assert not g._wall_fx and not g._wrects
     b.x = 1050
-    h = throw(g, b, 0, 306 + 20)  # the 11th flies through to a
+    h = throw(g, b, 0, 150 + 20)  # the 11th flies through to a
     steps(g, 0.9)
     assert a.hp < ch.HP
 
@@ -353,19 +354,19 @@ def test_wall_goes_after_60s_and_recast_survives_death():
     steps(g, 0.2)
     assert w not in g.effects
     give(g, a, "wall")
-    assert not use(g, a, "wall", 480, 306)  # recast 250 s from placement
+    assert not use(g, a, "wall", 440, 306)  # recast 250 s from placement
     g._damage(b, a, 999)
     steps(g, P["wall"]["recast"] - P["wall"]["secs"] - 0.5)  # dead and alive again: it keeps running
     assert a.alive
     a.x, a.y = 300, 306
-    assert not use(g, a, "wall", 480, 306)
+    assert not use(g, a, "wall", 440, 306)
     steps(g, 1.0)
     a.x, a.y = 300, 306
-    assert use(g, a, "wall", 480, 306)
+    assert use(g, a, "wall", 440, 306)
 
 
 @pytest.mark.parametrize("where", ["enemy bank", "near the enemy river edge", "on a chonk", "on a spawn slot",
-                                   "by the stall", "near a rock", "near the top edge", "near another wall", "on a mine"])
+                                   "by the stall", "near the waterline", "near the top edge", "near another wall", "on a mine"])
 def test_illegal_wall_placements_are_refused(where):
     g = game(3)
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
@@ -373,22 +374,22 @@ def test_illegal_wall_placements_are_refused(where):
     a.x, a.y = 500, 306
     give(g, a, "wall")
     x, y = {"enemy bank": (760, 306), "near the enemy river edge": (ch.RIVER_R - 25, 306),
-            "on a chonk": (480, 306), "on a spawn slot": ch.spawn_slots(0, ch.BASE_R)[0],
-            "by the stall": (52 + 12 + 40, 306), "near a rock": (446 + 12 + 30, 200), "near the top edge": (480, 60 + 30),
-            "near another wall": (480 + 60, 306), "on a mine": (480, 306)}[where]
+            "on a chonk": (440, 306), "on a spawn slot": ch.spawn_slots(0, ch.BASE_R)[0],
+            "by the stall": (52 + 12 + 40, 306), "near the waterline": (ch.RIVER_L - 12 - 40, 306), "near the top edge": (440, 60 + 30),
+            "near another wall": (440 + 60, 306), "on a mine": (440, 306)}[where]
     if where in ("enemy bank", "near the enemy river edge"):
         a.x = 950  # a stranded in reach of the enemy bank (never allowed)
         x = ch.RIVER_R + 40 if where == "enemy bank" else x
     if where == "on a chonk":
-        c.x, c.y = 480, 330
+        c.x, c.y = 440, 330
     if where in ("on a spawn slot", "by the stall"):
         a.x, a.y = 250, 306
     if where == "near another wall":
-        g.effects.append({"k": "wall", "tm": 0, "o": "c", "x": 480, "y": 306, "rect": (468, 246, 24, 120), "hits": 10,
+        g.effects.append({"k": "wall", "tm": 0, "o": "c", "x": 440, "y": 306, "rect": (428, 246, 24, 120), "hits": 10,
                           "t": 60})
         g._walls_changed()
     if where == "on a mine":
-        g.effects.append({"k": "mine", "tm": 0, "o": "c", "x": 480, "y": 250, "r": 14, "arm": 0})
+        g.effects.append({"k": "mine", "tm": 0, "o": "c", "x": 440, "y": 250, "r": 14, "arm": 0})
     assert not use(g, a, "wall", x, y)
     assert a.inv[slot(a, "wall")]["n"] == 1  # nothing spent
 
@@ -398,7 +399,7 @@ def test_wall_flush_with_an_edge_is_fine_and_it_blocks_walking():
     a, b = g.chonks["a"], g.chonks["b"]
     park(b)
     a.x, a.y = 500, 120
-    w = wall_at(g, a, 600, 20)  # in the river, clamped flush to the top edge
+    w = wall_at(g, a, 640, 20)  # in the river, clamped flush to the top edge
     assert w["rect"][1] == 0
     g._fx_remove(w)
     a.recast.clear()
@@ -407,7 +408,7 @@ def test_wall_flush_with_an_edge_is_fine_and_it_blocks_walking():
     a.x, a.y = 420, 306
     for _ in range(60):
         g._walk(a, a.x + a.speed * DT, a.y)
-    assert a.x == pytest.approx(468 - a.r)
+    assert a.x == pytest.approx(428 - a.r)
 
 
 def test_bots_path_round_a_wall_to_the_shop():
@@ -416,8 +417,8 @@ def test_bots_path_round_a_wall_to_the_shop():
     park(b)
     a.x, a.y = 300, 306
     give(g, a, "wall")
-    assert use(g, a, "wall", 480, 306)
-    a.x, a.y = 520, 306  # the Wall between a and its stall
+    assert use(g, a, "wall", 440, 306)
+    a.x, a.y = 490, 306  # the Wall between a and its stall
     path = g._path_to_shop(a)
     pts = [(a.x, a.y)] + path
     for (x1, y1), (x2, y2) in zip(pts, pts[1:]):
@@ -452,18 +453,18 @@ def test_totem_heals_everyone_in_its_ring_up_to_max_for_20s():
 def test_one_enemy_hook_kills_a_totem_own_hooks_pass():
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
-    a.x, a.y = 300, 306
+    a.x, a.y = 300, 150
     give(g, a, "totem")
-    assert use(g, a, "totem", 480, 306)
+    assert use(g, a, "totem", 480, 150)
     t = fx(g, "totem")[0]
     park(b)
-    h = throw(g, a, 1000, 306)  # own hook: through it
+    h = throw(g, a, 1000, 150)  # own hook: through it
     steps(g, 0.3)
     assert t in g.effects and not h["back"]
     while h in g.hooks:
         g.step(DT)
-    b.x, b.y = 1200, 306
-    h = throw(g, b, 0, 306)
+    b.x, b.y = 1200, 150
+    h = throw(g, b, 0, 150)
     steps(g, 0.7)
     assert t not in g.effects and h["cargo"] is None and h["back"]
 
@@ -473,12 +474,12 @@ def test_totem_placement_range_and_fog(monkeypatch):
     a, b = g.chonks["a"], g.chonks["b"]
     a.x, a.y = 300, 306
     give(g, a, "totem")
-    assert not use(g, a, "totem", 207, 150)  # inside a rock
+    assert not use(g, a, "totem", 20, 306)  # clamped to (50, 306): inside the stall
     assert use(g, a, "totem", 900, 306)  # clamped to 250: (550, 306) in the river
     t = fx(g, "totem")[0]
     assert (t["x"], t["y"]) == (550, 306)
     blind(monkeypatch)
-    t["x"] = 300  # on a's bank: b sees it only by line of sight (blocked)
+    t["x"] = 300  # on a's bank: b sees it only where its team lifts the fog (nothing does here)
     assert not g.view("b").get("fx_on")
     assert g.view("a")["fx_on"][0][0] == "totem"
 
@@ -486,10 +487,10 @@ def test_totem_placement_range_and_fog(monkeypatch):
 # ================================================================== Backhook
 def backhook_setup(g):
     a, b = g.chonks["a"], g.chonks["b"]
-    a.x, a.y = 300, 306
+    a.x, a.y = 300, 150
     park(b)
     give(g, a, "backhook")
-    h = throw(g, a, 1500, 306)
+    h = throw(g, a, 1500, 150)
     while h["out"] < 400:
         g.step(DT)
     return a, b, h
@@ -498,7 +499,7 @@ def backhook_setup(g):
 def test_backhook_empty_return_catches_an_enemy_drag_and_chomp_no_hook_damage():
     g = game()
     a, b, h = backhook_setup(g)
-    b.x, b.y = 500, 306  # stepped in behind the hook
+    b.x, b.y = 500, 150  # stepped in behind the hook
     while h in g.hooks:
         if h["cargo"] == "b":
             assert b.hp == ch.HP  # caught: no hook damage
@@ -510,13 +511,13 @@ def test_backhook_rescues_a_teammate_and_skips_the_shielded():
     g = game(3)
     a, b, h = backhook_setup(g)
     c = g.chonks["c"]
-    c.x, c.y = 500, 306
+    c.x, c.y = 500, 150
     while h in g.hooks and not h["cargo"]:
         g.step(DT)
     assert h["cargo"] == "c" and c.dragged_by == "a"
     g2 = game()
     a, b, h = backhook_setup(g2)
-    b.x, b.y, b.shield = 500, 306, 3.0
+    b.x, b.y, b.shield = 500, 150, 3.0
     while h in g2.hooks:
         g2.step(DT)
         assert h["cargo"] is None
@@ -525,14 +526,14 @@ def test_backhook_rescues_a_teammate_and_skips_the_shielded():
 def test_backhook_needs_an_empty_hook_and_selling_turns_it_off():
     g = game(3)
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]
-    a.x, a.y = 300, 306
+    a.x, a.y = 300, 150
     park(c)
     give(g, a, "backhook")
-    b.x, b.y = 900, 306 + 20  # off centre: no bullseye
-    h = throw(g, a, 1500, 306)
+    b.x, b.y = 900, 150 + 20  # off centre: no bullseye
+    h = throw(g, a, 1500, 150)
     while h["cargo"] != "b":
         g.step(DT)
-    c.x, c.y = 600, 306  # on the way home: the hook already carries b
+    c.x, c.y = 600, 150  # on the way home: the hook already carries b
     while h in g.hooks:
         g.step(DT)
         assert h["cargo"] in ("b", None)
@@ -541,8 +542,8 @@ def test_backhook_needs_an_empty_hook_and_selling_turns_it_off():
     a, b, h = backhook_setup(g2)
     at_shop(a)
     assert g2.sell_item("a", slot(a, "backhook")) and not a.mods
-    a.x, a.y = 300, 306
-    b.x, b.y = 500, 306
+    a.x, a.y = 300, 150
+    b.x, b.y = 500, 150
     while h in g2.hooks:
         g2.step(DT)
     assert b.hp == ch.HP
@@ -571,7 +572,7 @@ def test_bouncy_grows_the_range_per_bounce_up_to_the_cap():
     park(b)
     a.x, a.y = 100, 306
     give(g, a, "bouncy")
-    h = throw(g, a, 0, 290)  # into its own back wall (over the stall: hooks fly over it)
+    h = throw(g, a, 0, 306)  # into its own back wall (over the stall: hooks fly over it), then the fountain head-on
     ranges = [h["range"]]
     for _ in range(200):
         g.step(DT)
@@ -722,17 +723,17 @@ def test_grapple_ignores_chonks_attaches_to_a_wall_and_pulls_you_just_outside_it
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
     a.x, a.y = 300, 306
-    wall_at(g, a)  # rect x 468..492
+    wall_at(g, a)  # rect x 428..452
     give(g, a, "grapple")
     b.x, b.y = 400, 306  # in the way: ignored
-    assert use(g, a, "grapple", 480, 306)
+    assert use(g, a, "grapple", 440, 306)
     steps(g, 0.15)
     assert a.grapple["st"] == "pull" and b.dragged_by is None and b.hp == ch.HP
     steps(g, 0.6)
-    assert a.grapple is None and a.x == pytest.approx(468 - a.r, abs=1.0) and a.y == pytest.approx(306, abs=0.5)
-    assert not use(g, a, "grapple", 480, 306)  # cooldown 25 s
+    assert a.grapple is None and a.x == pytest.approx(428 - a.r, abs=1.0) and a.y == pytest.approx(306, abs=0.5)
+    assert not use(g, a, "grapple", 440, 306)  # cooldown 25 s
     a.inv[slot(a, "grapple")]["cd"] = 0.0
-    assert use(g, a, "grapple", 480, 306)
+    assert use(g, a, "grapple", 440, 306)
 
 
 @pytest.mark.parametrize("aim", ["top edge", "stall", "rock"])
@@ -758,7 +759,7 @@ def test_grapple_cancelled_when_hooked_dead_or_the_wall_breaks():
         a.x, a.y = 250, 306
         w = wall_at(g, a)
         give(g, a, "grapple")
-        assert use(g, a, "grapple", 480, 306)
+        assert use(g, a, "grapple", 440, 306)
         steps(g, 0.2)
         assert a.grapple and a.grapple["st"] == "pull"
         if how == "hooked":
@@ -925,10 +926,11 @@ def test_dragged_and_thrown_enemies_dont_trigger_mines():
 
 def test_hooked_mines_enemy_disarms_own_replants():
     g, a, b, c = mine_game()
-    assert use(g, a, "mines", 480, 306)
+    a.y = 150  # (y 150: the hooks' line clears the fountain mid-river)
+    assert use(g, a, "mines", 480, 150)
     m = fx(g, "mine")[0]
-    b.x, b.y = 1150, 306
-    h = throw(g, b, 0, 306)
+    b.x, b.y = 1150, 150
+    h = throw(g, b, 0, 150)
     while h["cargo"] is not m and h in g.hooks:
         g.step(DT)
     assert m["carry"] == h["id"]
@@ -936,10 +938,10 @@ def test_hooked_mines_enemy_disarms_own_replants():
         g.step(DT)
     assert m not in g.effects and a.refills
     a.inv[slot(a, "mines")]["cd"] = 0
-    assert use(g, a, "mines", 480, 306)
+    assert use(g, a, "mines", 480, 150)
     m2 = fx(g, "mine")[0]
     park(b)
-    h = throw(g, a, 1000, 306)
+    h = throw(g, a, 1000, 150)
     while h in g.hooks:
         g.step(DT)
     assert m2 in g.effects and m2["carry"] is None and m2["arm"] > 0 and m2["x"] < 480
@@ -962,7 +964,7 @@ def test_mines_hidden_from_enemies_unless_close_or_lit():
 
 def test_selling_mines_removes_them_and_placements_stay_clear():
     g, a, b, c = mine_game()
-    assert not use(g, a, "mines", 207, 150)  # inside a rock
+    assert not use(g, a, "mines", 20, 306)  # clamped to (50, 306): inside the stall
     assert not use(g, a, "mines", 70, 306)  # the stall band
     assert use(g, a, "mines", 480, 306)
     a.inv[slot(a, "mines")]["cd"] = 0
@@ -1025,7 +1027,7 @@ def test_me_inv_is_compact_and_own_only():
     a, b = g.chonks["a"], g.chonks["b"]
     give(g, a, "flare", "wall")
     a.x, a.y = 300, 306
-    use(g, a, "wall", 480, 306)
+    use(g, a, "wall", 440, 306)
     v = g.view("a")
     assert v["me"]["inv"] == [["flare", 1, 0], 0, 0, 0, 0, 0]  # the wall slot emptied
     a.inv[1] = {"item": "wall", "n": 1, "cd": 0.0}
@@ -1128,9 +1130,11 @@ def test_bot_lights_a_flare_where_it_last_saw_an_enemy(bot_items, monkeypatch):
     bot.shield = 0
     bot.x, bot.y = ch.RIVER_R + 60, 306
     a.x, a.y = ch.RIVER_L - 60, 306
+    g.hooks = [{"o": pid, "x": a.x + 40, "y": a.y}]  # its hook's tip lifts the fog round a (owner fog)
     g._bot(bot, DT)
     assert "a" in bot.ai["mem"].seen
-    blind(monkeypatch)
+    g.hooks = []
+    g._fog_v += 1  # (what a tick does after things moved)
     a.y = 150  # slipped into the fog
     for _ in range(int(BOT_EVERY / DT) + 2):
         g._bot(bot, DT)
@@ -1155,7 +1159,7 @@ def test_bot_walls_up_after_being_hooked_and_plants_mines(bot_items):
     bot.items_bought.update(flare=2, mines=1)
     give(g, bot, "wall", "mines")
     bot.shield = 0
-    bot.x, bot.y = ch.RIVER_R + 150, 306
+    bot.x, bot.y = ch.RIVER_R + 250, 306  # (Walls keep 88 off the waterline)
     park(a)
     bot.hit_t, bot.hit_by = g.t, "a"
     a.x, a.y = ch.RIVER_L - 60, 306

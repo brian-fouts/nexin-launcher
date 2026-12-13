@@ -1612,3 +1612,32 @@ do the bounces make them go further. only if you get the item"
   grow the range x1.5 up to 2800; later bounces still happen but add nothing (they used to send the hook home).
 - Tests: test_chonk_shop.py (keeps bouncing, no setting), test_chonk_inventory.py (Bouncy grows only its first
   bounces; without it, many bounces and no growth), test_chonk_items.py (back-wall model).
+
+### Step 4 build, backend (game-dev, 2026-12-13): rocks out, fountain in, surfaces, owner fog
+Server only so far; the frontend flip (`BANK_SWITCH.rockless`, surfaces + fog into the step 3/3b/3c art) follows once
+3c passes, and both ship in one deploy (arcade-backend + arcade-frontend). In chonk.py: `ROCKS = []` (`make_rocks`
+and `in_sight` gone; every rock consumer reads the Walls); `FOUNTAIN` reflects outgoing hooks off the circle normal (a
+bounce: Bouncy grows the range, `spark {x,y,dx,dy}` fx), blocks walking, and grapples bite it (`bite {x,y,r,s,o}`, `s` =
+seconds lodged ~ the pull); `Chonk.surface` (0 / 1 / `RIVER`), `_walk` keeps a chonk on it, `_settle` after every
+surface mover; one `sees()` for view() and bots: own bank + river always, enemy bank only within `FOG_ALLY_R` 160 of
+a teammate standing there, `FOG_TIP_R` 140 of a team hook or grapple tip, or a landed Flare; reveal circles gathered
+once per tick per team. Bots path round the fountain (`bot_via`), pick goals on their surface, rescue-hook a teammate
+stuck in the water (`BOT_SAVE` odds a tick, no enemy in sight) and grapple out to a bank Wall below 50% HP.
+Readings taken where the plan left a gap (say if any is wrong):
+- `surface` is derived from the centre's position, not stored: walking can't change it (`_walk` clamps), and every
+  surface mover ends in `_settle`, so the two are the same; it survives tests and tools that place chonks directly.
+- `bite` only for the fountain; a Wall bite keeps the old `grapple` fx. A grapple tip reveals (`reveals: True`).
+- `wall_ok`: a Wall keeps `PLACE_GAP` (88) off both waterlines and the fountain (or touches them), so no Wall leaves
+  a chonk-wide slit at the river's edge.
+- `view()` map block: `rocks: []` (old clients keep working) + `fountain: [x, y, r]`; `me.sf` = your surface.
+- Dead viewers keep their team's reveals (the fog is team-shared); a water chonk reveals nothing.
+- Bots scout: with no enemy seen or remembered, a bot throws a hook toward the enemy bank now and then
+  (`BOT_SCOUT_HOOK` 0.01 a tick; the tip lifts the fog, as for a person). Without it a 3v3 bot game to 5 kills didn't
+  finish in 10 minutes (0-4 kills), since nobody walks into the river any more.
+**For the game-designer:** 5v5 bot smoke (3 seeds x 3 min): kills per match ~79 with rocks; with the fog ~22 before
+scouting, ~48 with it (110-124 with no fog, 156 with neither fog nor fountain), 0.17-0.36 ms/tick. Bots see the far
+bank only through allies or hook tips while `BOT_ITEMS` is off (no Flares). Worth a look before or with step 8.
+Tests: tests/test_chonk_step4.py (29: reflection at 5 contact points, Bouncy off the fountain, grapple bite and bank
+pull, no walking in, waterlines at 3 speeds x 24 headings, right-click clamp, drags/drops/throws/respawn surfaces, an
+r-40 chonk round both sides, fog sources and view/bot parity, bot rescue, scouting and grapple-out, snack lane); every rock test
+rewritten for the fountain lane or Walls (layout, shop, shield, headshot, inventory, perception, games).
