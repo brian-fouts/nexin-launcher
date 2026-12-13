@@ -4,14 +4,14 @@
 // C hotkey where the world is bigger than one screen, and a one-time tip the first time you can afford something.
 // The play area (the canvas) sits between the two bars. All of the HUD's look lives in hud.css.
 // Owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud". Every message has a fixed slot
-// in the bars (docs/tech/hud-messages.md): the top bar's message line (message/notice: every arcade notice, kill feed,
-// lag), the goal plaque (goal), the bottom panel's status box (select), hint row (tips) and free cells (board). The bars
+// in the bars (docs/tech/hud-messages.md): the top bar's message line (message/notice: every arcade notice, kill feed),
+// the goal plaque (goal), the bottom panel's status box (select), hint row (tips) and free cells (board). The bars
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import { BAR_H, PAD } from "./commandBarLogic";
 import {
-  AffordTip, MessageQueue, PingGate, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, MessageQueue, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -32,8 +32,6 @@ export interface HudOptions {
   /** Opt-in: camera jump buttons right of the camera toggle, all on one carved plate (Castle Squabble H / M / E). The
    *  game handles the hotkeys; a button's click calls onClick. */
   jumps?: JumpButton[];
-  /** Opt-in: the ping badge in the top bar (the page top bar hides its own; main.ts feeds it through GameClient.ping). */
-  ping?: boolean;
 }
 
 /** A camera jump button: an inline SVG icon (no images, no emoji), the hotkey engraved bottom-right, words in the
@@ -74,12 +72,10 @@ export class Hud {
   private msgs = new MessageQueue();
   private msgVersion = -1;
   private held = false;
-  private pingEl: HTMLDivElement | null = null;
-  private pingGate = new PingGate();
   private fpsEl: HTMLElement | null = null;
   private fpsCss = "";
   /** DOM writes per slot (tests: only on change; 100 steady frames = 0). */
-  writes = { msg: 0, ping: 0, goal: 0, board: 0, status: 0, hint: 0 };
+  writes = { msg: 0, goal: 0, board: 0, status: 0, hint: 0 };
   cameraMode: CameraMode;
 
   constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
@@ -94,14 +90,7 @@ export class Hud {
     this.msgLines = [line(), line()];
     this.msgEl.append(...this.msgLines);
     this.top.append(this.msgEl);
-    if (opts.ping) {
-      this.pingEl = document.createElement("div");
-      this.pingEl.className = "hud-ping unknown";
-      this.pingEl.title = "Round trip to the game server (ping)";
-      this.pingEl.textContent = "ping …";
-      this.top.append(this.pingEl);
-    }
-    this.adoptFps(); // right of the ping
+    this.adoptFps(); // framerate and ping, top bar right
     if (opts.camera) {
       const b = document.createElement("button");
       b.className = "hud-cam";
@@ -192,7 +181,7 @@ export class Hud {
     this.paintMessages();
   }
 
-  /** The arcade's notices (main.ts: server errors, lag, game toasts) for GameClient.notice: always taken here. Empty
+  /** The arcade's notices (main.ts: server errors, game toasts) for GameClient.notice: always taken here. Empty
    *  text with a key clears that line. */
   notice = (text: string, o?: NoticeOpts): boolean => {
     if (text) this.message(text, o?.color, o?.key);
@@ -247,7 +236,8 @@ export class Hud {
     this.goalEl.hidden = !value;
   }
 
-  /** The FPS badge (fpsMeter.ts, mounted by main.ts on the page) moves into the top bar's right end, next to the ping:
+  /** The FPS badge (fpsMeter.ts, mounted by main.ts on the page) with the ping next to the framerate,
+   *  moves into the top bar's right end:
    *  never over the bottom panel or the world. */
   private adoptFps() {
     const el = typeof document.querySelector === "function" ? document.querySelector<HTMLElement>("[data-fps]") : null;
@@ -257,17 +247,6 @@ export class Hud {
     el.style.cssText = "";
     el.classList.add("hud-fps");
     this.top.append(el);
-  }
-
-  /** The top bar's ping badge (opts.ping): `level` is netMeter's (good/ok/bad/stalled/lost/unknown); written only on
-   *  change and at most twice a second. */
-  ping(level: string, badge: string, now = performance.now()) {
-    if (!this.pingEl) return;
-    const w = this.pingGate.offer(level, badge, now);
-    if (!w) return;
-    this.writes.ping++;
-    this.pingEl.textContent = w.badge;
-    this.pingEl.className = `hud-ping ${w.level}`;
   }
 
   /** The top bar's counters (only redrawn when they change). */

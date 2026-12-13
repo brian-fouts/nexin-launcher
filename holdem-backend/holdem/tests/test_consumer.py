@@ -238,3 +238,16 @@ async def test_rematch_when_everyone_accepted_goes_straight_to_the_new_game(mm):
     assert r["url"] == "https://holdem/?ticket=B2"
     for x in (a, b):
         await x.disconnect()
+
+
+@arun
+async def test_ping_is_answered_with_its_t(mm):
+    """Owner 2026-12-13: ping next to the framerate in every game (fpsMeter.ts watchPing)."""
+    sid = new_session(mm)
+    a = await connect(mm.ticket("A", sid))
+    w = await connect(mm.ticket("W", sid, "watcher"))
+    for c, t in ((a, 3), (w, 4)):
+        await c.send_json_to({"type": "ping", "t": t})
+        assert (await until(c, lambda m: m["type"] == "pong")) == {"type": "pong", "t": t}
+    for c in (a, w):
+        await c.disconnect()

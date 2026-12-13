@@ -8,6 +8,7 @@ import { SidePanel } from "./ui/Panels";
 import { ActionBar, preAction, Reactions, type Pre } from "./ui/Controls";
 import { Starting } from "./ui/Starting";
 import { mainScreen } from "./game/screen";
+import { watchPing } from "./fpsMeter";
 
 export default function App() {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
@@ -41,8 +42,9 @@ export default function App() {
       dispatch(m);
     };
     sock.onclose = () => dispatch({ type: "closed" });
-    const ping = window.setInterval(() => send({ type: "ping" }), 20000);
-    return () => { window.clearInterval(ping); sock.onclose = null; sock.onmessage = null; sock.close(); };
+    // pings every second (also keeps the socket alive); the round trip shows next to the framerate (fpsMeter.ts)
+    const stopPing = watchPing(sock);
+    return () => { stopPing(); sock.onclose = null; sock.onmessage = null; sock.close(); };
   }, [url, send]);
 
   useEffect(() => {

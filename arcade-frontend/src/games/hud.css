@@ -109,17 +109,10 @@
 .hud-goal[hidden] { display: none; }
 .hud-goal-l { flex: none; color: var(--hud-dim); }
 .hud-goal b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); font-variant-numeric: tabular-nums; }
-/* the FPS badge (fpsMeter.ts, moved here by Hud): right of the ping, same recess look, fixed width */
-.hud-fps { flex: 0 0 64px; width: 64px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; contain: layout size;
+/* the FPS badge (fpsMeter.ts, moved here by Hud): framerate with the ping next to it (owner 2026-12-13), same recess
+   look, fixed width */
+.hud-fps { display: flex; gap: 6px; flex: 0 0 136px; width: 136px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; contain: layout size;
   border-radius: 2px; font: 600 12px/24px ui-monospace, monospace; background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); pointer-events: none; }
-/* the ping badge (Hud opts.ping): same levels and colours as the page top bar's .net (style.css); fixed width */
-.hud-ping { flex: 0 0 96px; width: 96px; height: 24px; box-sizing: border-box; padding: 0 8px; overflow: hidden; white-space: nowrap; border-radius: 2px;
-  font: 600 12px/24px ui-monospace, monospace; color: var(--hud-dim); background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); text-align: left; }
-.hud-ping::before { content: "● "; }
-.hud-ping.good::before { color: #69db7c; }
-.hud-ping.ok::before { color: #ffd43b; }
-.hud-ping.bad::before, .hud-ping.stalled::before, .hud-ping.lost::before { color: #ff6b6b; }
-.hud-ping.stalled, .hud-ping.lost { color: #ff8787; }
 
 /* ---- bottom: the selection panel on the left, every option as a tile (commandBar.ts); never scrolls. Iron band along
    the top edge (inside the 10 px pad), rivets in the top corners. */

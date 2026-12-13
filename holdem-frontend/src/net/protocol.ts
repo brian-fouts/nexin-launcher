@@ -47,7 +47,7 @@ export type ServerMessage =
 export type Action = "fold" | "check" | "call" | "bet" | "raise" | "all_in";
 export type ClientMessage =
   | { type: "sit_in" } | { type: "sit_out" } | { type: "show" } | { type: "rematch" }
-  | { type: "ping" }
+  | { type: "ping"; t?: number }
   | { type: "act"; hand_id: number; seq: number; action: Action; amount?: number }
   | { type: "chat"; text: string } | { type: "tease"; sound: string } | { type: "emote"; id: string };
 

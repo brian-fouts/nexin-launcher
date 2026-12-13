@@ -1,9 +1,9 @@
 import "./style.css";
 import { DefaultLoadingManager } from "three";
-import { mountFps } from "./fpsMeter";
+import { PING_EVERY, PingMeter, mountFps, setPing } from "./fpsMeter";
 import { artUrl } from "./artVersion";
 
-mountFps(); // owner: every game shows its framerate at all times
+mountFps(); // owner: every game shows its framerate at all times, its ping next to it (no lag messages)
 // every three.js load (textures, models and the textures inside them) of /art/ or /art-textures/ goes to its
 // art-versioned URL, so changed art is never served stale (artVersion.ts)
 DefaultLoadingManager.setURLModifier((u) => artUrl(u));
@@ -21,7 +21,6 @@ import escape from "./games/escape";
 import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import { icePreload } from "./games/iceLoading";
-import { NetMeter, PING_EVERY, lagNotice, recoveryNotice } from "./netMeter";
 import { NoticeBuffer } from "./noticeBuffer";
 
 const FACTORIES: Record<string, GameFactory> = {
@@ -73,12 +72,11 @@ function topBar(title: string, accent: string) {
   const mute = el("button", { title: "Sound on/off" }, isMuted() ? "🔇" : "🔊");
   mute.onclick = () => { setMuted(!isMuted()); mute.textContent = isMuted() ? "🔇" : "🔊"; unlock(); };
   const status = el("span", { class: "status" });
-  const net = el("span", { class: "net unknown", title: "Round trip to the game server (ping)" }, "ping …");
   const bar = el("div", { class: "top" },
     el("div", { class: "brand" }, "Nexin ", el("span", {}, "Arcade")),
-    el("div", {}, title), status, net, el("div", { class: "spacer" }), mute,
+    el("div", {}, title), status, el("div", { class: "spacer" }), mute,
     el("a", { href: LAUNCHER }, "← Launcher"));
-  return { bar, status, net };
+  return { bar, status };
 }
 
 // ------------------------------------------------------------------------------- no ticket: a landing page
@@ -103,7 +101,7 @@ function playPage(gi: GameInfo) {
   document.title = `${gi.name} · Nexin Arcade`;
   // the ice games load their 3D board and textures during "Starting..." (owner: no loading bit by bit in play)
   if (gi.slug === "ice-shenanigans" || gi.slug === "polar-pickup") icePreload.start();
-  const { bar, status, net: netBadge } = topBar(gi.name, gi.accent);
+  const { bar, status } = topBar(gi.name, gi.accent);
   const canvas = el("canvas");
   const hud = el("div", { class: "hud" });
   const overlay = el("div", { class: "overlay" });
@@ -120,17 +118,18 @@ function playPage(gi: GameInfo) {
   let phase = "connecting";
   let fatal = false;
 
-  // every notice (the game's toasts, server errors, lag) goes to the game's HUD message line (Hud.notice), which holds
+  // every notice (the game's toasts, server errors) goes to the game's HUD message line (Hud.notice), which holds
   // still while the game loads; one sent before the game is up waits (at most a few) and goes there once it is
   const notices = new NoticeBuffer();
   const toast = (text: string, c?: string) => notices.post(client, text, c ? { color: c } : undefined);
 
   const ws = new WebSocket(wsUrl(location, launch));
   const sendRaw = (m: any) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(m)); };
-  // ping every second (also keeps the seat alive); the server answers with a pong at once (netMeter.ts)
-  const meter = new NetMeter();
+  // ping every second (also keeps the seat alive); the server answers with a pong at once. The round trip shows next
+  // to the framerate (fpsMeter.ts; owner 2026-12-13: "just put ping next to framerate on the hud", no lag messages)
+  const meter = new PingMeter();
+  setPing(null);
   setInterval(() => sendRaw({ type: "ping", t: meter.nextPing(performance.now()) }), PING_EVERY);
-  let shownNet = "";
   document.addEventListener("pointerdown", unlock);
   document.addEventListener("keydown", unlock);
 
@@ -151,8 +150,8 @@ function playPage(gi: GameInfo) {
       location.href = m.url;
     } else if (m.type === "pong") {
       meter.pong(m.t, performance.now());
+      setPing(meter.ping);
     } else if (m.type === "state") {
-      if (m.phase === "playing") meter.state(performance.now());
       onState(m);
     }
   };
@@ -172,7 +171,6 @@ function playPage(gi: GameInfo) {
         role: me.role, toast });
       if (prevPhase === "starting") play("gong", { vol: 0.5 });
       notices.flush(client);
-      netBadge.style.display = client.ping ? "none" : ""; // the game's HUD shows the ping (Hud opts.ping)
     }
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
@@ -217,22 +215,8 @@ function playPage(gi: GameInfo) {
       r ? el("p", { style: "color:#9aa0b8" }, "Rematch: " + r.names.join(", ")) : "", row));
   }
 
-  function paintNet(now: number) {
-    const look = meter.look(now, phase === "playing" && ws.readyState === WebSocket.OPEN);
-    const key = `${look.level}|${look.badge}|${look.banner}|${!!client}`;
-    if (key !== shownNet) {
-      shownNet = key;
-      netBadge.textContent = look.badge;
-      netBadge.className = `net ${look.level}`;
-      lagNotice(look.banner, client); // the HUD message line (one keyed line), never a banner over the play view
-    }
-    client?.ping?.(look.level, look.badge, now); // writes only on change, at most 2x/s (hud.ts)
-    recoveryNotice(meter.takeRecovery(), client);
-  }
-
   function frame(now: number) {
     if (client) client.frame(now);
-    paintNet(now);
     if (!client) {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       canvas.width = w; canvas.height = h;

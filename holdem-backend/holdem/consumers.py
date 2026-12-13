@@ -60,5 +60,9 @@ class HoldemConsumer(AsyncJsonWebsocketConsumer):
             return
         nexin.get().touch(self.seat)
         if content.get("type") == "ping":
+            # answered at once: the round trip shows next to the framerate (fpsMeter.ts; owner 2026-12-13: ping next to framerate in every game)
+            t = content.get("t")
+            if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53:
+                await self.send_json({"type": "pong", "t": t})
             return
         await self.actor.command(self, content)

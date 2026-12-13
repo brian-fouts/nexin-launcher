@@ -7,7 +7,8 @@ Every session comes from the launcher lobby with its lineup (§13): sides and th
 the game has no lobby, no waiting room and no Invite. It shows "Starting..." until every rostered human has connected
 (at most STARTING_SECONDS after the first one), then plays. Nobody of the lineup within 60 s: the SDK ends it
 "game abandoned" (F3).
-Client messages: {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"}.
+Client messages: {"type": "move", "from": [r, c], "to": [r, c]}, {"type": "rematch"}, {"type": "rematch_accept"},
+{"type": "ping", "t"} (answered with {"type": "pong", "t"}).
 Server messages: {"type": "state", …}, {"type": "error", "message"}, {"type": "redirect", "url"} (rematch).
 No identity id is ever sent: seats are named by colour (L4).
 Bot (games/bot.py, CTO B1-B6): after a ~0.7 s pause its search runs on _BOT_POOL, never on the event loop. Each
@@ -273,12 +274,19 @@ class CheckersConsumer(AsyncJsonWebsocketConsumer):
         await self._broadcast()
 
     async def receive_json(self, content, **kwargs):
-        if not self.seat or self.seat.role != "player":
-            return  # watchers are read-only
-        if not isinstance(content, dict):
+        if not self.seat or not isinstance(content, dict):
             return
         gs = nexin.get()
-        gs.touch(self.seat)
+        if self.seat.role == "player":
+            gs.touch(self.seat)
+        if content.get("type") == "ping":
+            # answered at once, to players and watchers: the round trip shows next to the framerate (fpsMeter.ts; owner 2026-12-13: ping next to framerate in every game)
+            t = content.get("t")
+            if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53:
+                await self.send_json({"type": "pong", "t": t})
+            return
+        if self.seat.role != "player":
+            return  # watchers are read-only
         kind = content.get("type")
         try:
             if kind == "move":

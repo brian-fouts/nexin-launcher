@@ -48,8 +48,8 @@ export function lerpAngle(a: number, b: number, t: number) {
 export class Snapshots<T> {
   buf: { t: number; v: T }[] = [];
   constructor(public delay = 110) {}
-  /** Views further apart than this (ms) are a stall (netMeter.ts STALL_MS): the old ones are dropped, so the draw
-   *  jumps to the new state at once (the stall banner said why) instead of sliding everyone across the gap. */
+  /** Views further apart than this (ms) are a stall: the old ones are dropped, so the draw
+   *  jumps to the new state at once instead of sliding everyone across the gap. */
   gap = 500;
   /** Views are stamped on a smoothed timeline, not their raw arrival (owner: movement "chittered"): one average
    *  interval after the previous stamp, pulled a little toward the real arrival (PULL) and kept within SLACK ms of it,

@@ -281,20 +281,3 @@ export class MessageQueue {
   }
 }
 
-/** Least time between two writes of the HUD ping (ms): at most 2 updates a second (CTO BH2). */
-export const PING_EVERY_MS = 500;
-
-/** Gates the HUD ping badge: a new look is written only when it changed and PING_EVERY_MS passed since the last write;
- *  a change held back is written on a later frame. */
-export class PingGate {
-  private shown = "";
-  private at = -Infinity;
-  /** The look to write now, or null (nothing changed, or too soon). */
-  offer(level: string, badge: string, now: number): { level: string; badge: string } | null {
-    const key = `${level}|${badge}`;
-    if (key === this.shown || now - this.at < PING_EVERY_MS) return null;
-    this.shown = key;
-    this.at = now;
-    return { level, badge };
-  }
-}

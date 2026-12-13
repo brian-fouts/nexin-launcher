@@ -4,7 +4,7 @@ import App from "./App";
 import "./index.css";
 import { mountFps } from "./fpsMeter";
 
-mountFps(); // owner: every game shows its framerate at all times
+mountFps(); // owner: every game shows its framerate at all times, its ping next to it
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

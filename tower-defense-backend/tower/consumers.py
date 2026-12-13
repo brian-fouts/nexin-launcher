@@ -134,6 +134,18 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         qs = self.scope.get("query_string") or b""
         return (parse_qs(qs.decode() if isinstance(qs, bytes) else qs).get(key) or [""])[0].strip()
 
+    async def _pong(self, msg):
+        """{type: "ping", t} -> {type: "pong", t} at once: the round trip shows next to the framerate (fpsMeter.ts; owner 2026-12-13: ping next to framerate in every game)."""
+        if isinstance(msg, str):
+            try:
+                msg = json.loads(msg)
+            except json.JSONDecodeError:
+                return
+        if not isinstance(msg, dict) or msg.get("type") != "ping":
+            return
+        t = msg.get("t")
+        await self._send({"type": "pong", "t": t} if isinstance(t, int) and not isinstance(t, bool) and 0 <= t < 2 ** 53 else {"type": "pong"})
+
     async def _send(self, payload):
         await self.send(text_data=json.dumps(payload, separators=(",", ":")))
 
@@ -190,8 +202,11 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             _save_play(game, self.seat.session_id, session)  # they may not come back
 
     async def receive(self, text_data=None, bytes_data=None):
-        if not text_data or not self.seat or self.seat.role != "player":
-            return  # watchers are read-only
+        if not text_data or not self.seat:
+            return
+        if self.seat.role != "player":
+            await self._pong(text_data)  # watchers are read-only, but see their ping too
+            return
         try:
             msg = json.loads(text_data)
         except json.JSONDecodeError:
@@ -230,7 +245,7 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
             elif kind == "play_again":
                 await self._play_again(session)
             elif kind == "ping":
-                await self._send({"type": "pong"})
+                await self._pong(msg)
         except CommandError as e:
             await self._send({"type": "error", "message": str(e)})
         except (KeyError, TypeError, ValueError):

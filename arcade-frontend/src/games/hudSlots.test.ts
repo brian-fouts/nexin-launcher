@@ -173,21 +173,21 @@ describe("the Hud's slots (V1, H1, V2, S1, S2)", () => {
     vi.stubGlobal("performance", { now: () => clock });
     const { Hud } = await import("./hud");
     hud = new Hud({ canvas: dom.canvas, g2: {} as any, hud: dom.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any,
-      { game: "test", ping: true, onStop: () => {} });
+      { game: "test", onStop: () => {} });
     hud.setTiles([{ key: "a", hot: "1", label: "A", icon: "", desc: "", onClick: () => {} },
       { key: "b", hot: "2", label: "B", icon: "", desc: "", onClick: () => {} }]);
     hud.fit();
   });
   afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
 
-  it("V1: message, goal, ping and FPS in .hud-top; status, hint, tiles and board in .hud-bottom; nothing else on the stage", () => {
+  it("V1: message, goal and FPS (with the ping) in .hud-top; status, hint, tiles and board in .hud-bottom; nothing else on the stage", () => {
     hud.message("hello");
     hud.goal("15", "First to");
     hud.board([{ name: "Ann", color: "#d62828", me: true }]);
     hud.select({ title: "You" });
     hud.afford(100, [{ label: "Bow", cost: 50, how: "press 1" }]);
     const one = (cls: string) => dom.hud.all(cls)[0];
-    for (const cls of ["hud-msg", "hud-goal", "hud-ping"]) expect(within(one(cls), "hud-top"), cls).toBe(true);
+    for (const cls of ["hud-msg", "hud-goal"]) expect(within(one(cls), "hud-top"), cls).toBe(true);
     expect(within(fps, "hud-top")).toBe(true);
     expect(fps.classList.contains("hud-fps")).toBe(true);
     expect(fps.style.cssText).toBe(""); // no longer fixed in the page corner over the panel

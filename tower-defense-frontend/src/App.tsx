@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SnapshotBuffer } from "./game/interp";
+import { watchPing } from "./fpsMeter";
 import {
   LAUNCHER_URL, isSafeRedirect, websocketUrl,
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
@@ -136,11 +137,9 @@ export default function App() {
     wsRef.current = ws;
     ws.onopen = () => setConn("open");
     ws.onclose = () => setConn("closed");
-    // Keep the socket busy: after game over the server goes quiet and proxies drop idle connections.
-    const keepAlive = window.setInterval(() => {
-      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping" }));
-    }, 20000);
-    ws.addEventListener("close", () => window.clearInterval(keepAlive));
+    // Pings every second: the round trip shows next to the framerate (fpsMeter.ts), and the socket stays busy (after
+    // game over the server goes quiet and proxies drop idle connections).
+    ws.addEventListener("close", watchPing(ws));
     ws.onmessage = (e) => {
       let msg: ServerMessage;
       try {

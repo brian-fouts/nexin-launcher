@@ -16,16 +16,12 @@ export interface GameClient {
   destroy(): void;
   /** True while the game shows a loading screen (e.g. building a level's board). */
   busy?(): boolean;
-  /** Every arcade notice (the game's own toasts, server errors, lag) goes to the game's HUD message line (Hud.notice);
+  /** Every arcade notice (the game's own toasts, server errors) goes to the game's HUD message line (Hud.notice);
    *  there is no overlay to fall back to (owner 2026-12-13: nothing over the play area). */
   notice?(text: string, opts?: NoticeOpts): boolean;
-  /** A game whose HUD shows the ping (Hud opts.ping) takes netMeter's look here every frame (it writes only on change,
-   *  at most 2x/s) and the page top bar hides its own badge. */
-  ping?(level: string, badge: string, now: number): void;
 }
 
-/** A notice's colour, and a `key` that replaces the earlier notice with that key ("lag": the lag line counting up and
- *  its recovery line are one line); empty text with a key clears that line. */
+/** A notice's colour, and a `key` that replaces the earlier notice with that key (a line that updates in place); empty text with a key clears that line. */
 export interface NoticeOpts { color?: string; key?: string }
 
 export type GameFactory = (c: GameCtx) => GameClient;

@@ -403,3 +403,26 @@ def test_control_endpoint_requires_token(client):
                     content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {gs.control_token}")
     assert r.status_code == 201 and r.json()["connect"]["path"] == "/checkers"
     nexin.set_for_tests(None)
+
+
+def test_ping_is_answered_with_its_t_for_players_and_watchers(mm):
+    """Owner 2026-12-13: ping next to the framerate in every game (fpsMeter.ts watchPing)."""
+    sid = new_session(mm)
+
+    async def go():
+        a, b = await two_players_started(mm, sid)
+        w = await connect(mm.ticket("W", sid, role="watcher"), sid)
+        await last_state(w)
+        for c, t in ((a, 7), (w, 8)):
+            await c.send_json_to({"type": "ping", "t": t})
+            msg = await c.receive_json_from(timeout=2)
+            while msg["type"] == "state":  # the watcher joining re-sends the board
+                msg = await c.receive_json_from(timeout=2)
+            assert msg == {"type": "pong", "t": t}
+        while not await a.receive_nothing(timeout=0.1):  # drain any late state
+            await a.receive_json_from(timeout=2)
+        await a.send_json_to({"type": "ping", "t": "x"})  # not a ping id: no answer
+        assert await a.receive_nothing(timeout=0.2)
+        for c in (a, b, w):
+            await c.disconnect()
+    run(go())

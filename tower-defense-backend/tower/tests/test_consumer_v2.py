@@ -251,3 +251,20 @@ def test_production_image_is_safe():
     from pathlib import Path
     text = (Path(__file__).resolve().parents[2] / "Dockerfile").read_text()
     assert "ENV DEBUG=false" in text and "\nUSER 10001\n" in text and "COPY --from=sdk" in text
+
+
+def test_ping_is_answered_with_its_t_for_players_and_watchers(mm):
+    """Owner 2026-12-13: ping next to the framerate in every game (fpsMeter.ts watchPing)."""
+    sid = new_session(mm)
+
+    async def go():
+        a = await connect(mm.ticket("A", sid), sid)
+        await until(a, "hello")
+        w = await connect(mm.ticket("W", sid, role="watcher"), sid)
+        await until(w, "hello")
+        for c, t in ((a, 5), (w, 6)):
+            await c.send_json_to({"type": "ping", "t": t})
+            assert await until(c, "pong") == {"type": "pong", "t": t}
+        for c in (a, w):
+            await c.disconnect()
+    asyncio.run(go())

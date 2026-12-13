@@ -442,32 +442,12 @@ describe("frame path budgets (V6)", () => {
 });
 
 describe("no popups (v2 step 6, tech V7)", () => {
-  it("live verify fix 1: the lag notice in Skimmer goes to the HUD message line; main.ts has no lag banner at all (owner 2026-12-13)", async () => {
-    const { NetMeter, lagNotice } = await import("../netMeter");
-    const m = new NetMeter();
-    m.state(0);
-    const look = m.look(2500, true); // 2.5 s without a view
-    expect(look.banner).toMatch(/^Lag: no updates/);
-    lagNotice(look.banner, client);
-    expect(messages.join("|")).toContain("Lag: no updates from the server for 2.5 s");
+  it("no lag notice anywhere (owner 2026-12-13): the ping sits next to the framerate instead", async () => {
     // @ts-ignore: a Node builtin
     const { readFileSync } = await import("node:fs");
     const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
-    expect(main).toContain("lagNotice(look.banner, client)");
-    expect(main).not.toMatch(/class: "lag|\.lag\b/);
-  });
-  it("verify fix 1: a 2.6 s stall's lag notice lands in the HUD message line, no toast", async () => {
-    const { NetMeter, recoveryNotice } = await import("../netMeter");
-    const m = new NetMeter();
-    m.state(0);
-    m.state(2600); // the next view 2.6 s later
-    recoveryNotice(m.takeRecovery(), client);
-    expect(messages.join("|")).toContain("Back after 2.6 s of lag");
-    // @ts-ignore: a Node builtin
-    const { readFileSync } = await import("node:fs");
-    const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
-    expect(main).toContain("recoveryNotice(meter.takeRecovery(), client)");
-    expect(main).not.toMatch(/toast\(`Back after/);
+    expect(main).not.toMatch(/Lag: no updates|of lag|lagNotice|recoveryNotice|class: "lag/);
+    expect(main).toMatch(/setPing\(meter\.ping\)/);
   });
   it("skimmer*.ts has no toast(, showTip(, Loadout, popover, shop or overlay card; text set with textContent", async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)

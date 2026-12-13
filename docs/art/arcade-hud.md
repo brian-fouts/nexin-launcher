@@ -244,7 +244,8 @@ At **1512x860 and 1920x1080** each:
 - **Top-bar width at 1280 px:** if the bar is short, the resource slots give way first (as today), then the goal
   ellipsizes; the message line (380), camera plate, jump buttons, ping and FPS never shrink.
 - **FPS counter:** moves from the fixed bottom-right corner (where it sits on the bottom panel's board cells) into the
-  top bar right end, next to the ping badge, same recess look, fixed width.
+  top bar right end, same recess look, fixed width. Owner 2026-12-13: the ping sits inside this badge next to the
+  framerate ("60 FPS · 42 ms"); no separate ping badge and no lag messages anywhere.
 
 ### Done means (step 7 screenshot review, live, 1280x720)
 

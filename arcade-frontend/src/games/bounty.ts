@@ -38,7 +38,7 @@ export default function bounty(c: GameCtx): GameClient {
   // E decoy, C camera)
   // feedback 30c1ef55: "none of the chat messages should go over the game. the ping should be in the hud": the kill
   // feed and the lag notices go to the top bar's message line, the ping to the top bar (never over the arena)
-  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY, ping: true });
+  const shell = new Hud(c, { game: "bounty-hunters", onStop: () => input?.act("stop"), stopKey: BOUNTY_STOP_KEY });
   // the verbs live in the bottom panel, not drawn over the map (owner: "nothing on top of the map unless the hud is already full")
   if (c.role === "player") shell.setTiles(BOUNTY_VERBS.map((v) => ({ ...v, onClick: () => input?.act(v.key) })));
   // the hunters are Menagerie monsters (owner: "the assasins game needs to use the monsters, just like every other game")
@@ -175,7 +175,6 @@ export default function bounty(c: GameCtx): GameClient {
       hud(g);
     },
     notice: shell.notice, // arcade notices (lag, errors) go to the HUD message line
-    ping(level, badge, now) { shell.ping(level, badge, now); },
     destroy() { destroyed = true; input?.destroy(); cast?.dispose(); shell.destroy(); },
   };
 

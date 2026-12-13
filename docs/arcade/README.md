@@ -127,13 +127,15 @@ Steps (test natively, one batched deploy at the end):
    in favour of it; add `goal` and `board` (+N more rule); move `.hud-tip` into the hint row and `.hud-sb` into `board`;
    `CommandBar.update` rounds `cool` to 5 % steps (or 10 Hz, coarser) and writes class/style only on change (D3);
    recolour messages and `.cmdtile.fill` to the HUD palette, board rows as recessed slabs (art brief); `fpsMeter.ts`
-   moves from bottom-right (over the panel) to the right end of the top bar next to the ping badge.
+   moves from bottom-right (over the panel) to the right end of the top bar.
+   Owner 2026-12-13 (later): the ping sits in the FPS badge next to the framerate in every game; no lag messages
+   (no banner, no lag line, no "Back after" notice) and no separate ping badge.
    Tests: V1 DOM test per slot inside `.hud-top`/`.hud-bottom`; H1 geometry worst cases (50 queued messages, a 200-char
    message, an 80-char goal, more board rows than cells, every tile cooling) with canvas top/height unchanged; V2 write
    counters for message, goal, board, status, hint, tiles (100 steady frames = 0 writes; 10 s cooldown ≤ 21 writes per
    tile); S1 injection test with a player named `<img src=x onerror=alert(1)>` in board and message; S2 bad colour falls
    back; fps meter inside `.hud-top`. ("Messages moved off the play area" is already in `next` of each affected game, added 2026-12-13; the deploy moves it to `new`.)
-   Built 2026-12-13 (for steps 2-4): `Hud` always has the message line; `c.toast(...)`, server errors and lag reach it
+   Built 2026-12-13 (for steps 2-4): `Hud` always has the message line; `c.toast(...)`, server errors reach it
    via `GameClient.notice` (every game returns `notice: hud.notice`; Skimmer keeps its own `.sk-msg`), queued in
    `MessageQueue` (hudLogic.ts; colours become kinds `warn`/`good`/`normal` via `msgKind`). New: `hud.goal(value, label)`,
    `hud.board(rows)` (was `scoreboard`; `ScoreRow.out` for eliminated), `hud.hold(loading)`; tips (`showTip`/`afford`) sit in

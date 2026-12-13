@@ -37,7 +37,7 @@ function convolve(a: number[], b: number[]): number[] {
 }
 
 export interface BudgetInput {
-  /** Round trip (ms), from netMeter's ping. Split evenly up and down. */
+  /** Round trip (ms), from the page's ping (fpsMeter.ts PingMeter). Split evenly up and down. */
   rtt: number;
   /** How far the Snapshots stamps sit behind the real arrival (ms, 0..SLACK), measured live; default SLACK / 2. */
   stampLag?: number;

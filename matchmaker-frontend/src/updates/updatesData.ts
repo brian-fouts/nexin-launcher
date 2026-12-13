@@ -18,13 +18,12 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
-      'Ping next to framerate; no lag popups',
     ],
     new: [
       {
         date: '2026-12-13',
         items: [
-          'How to play for every game',
+          'Every game: how-to, ping by framerate',
           'Launcher fits phone screens',
           'Lobby: fill your team, invite friends',
           'Game links show names; fun pictures',

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Matchup } from '../Matchup'
+import { watchPing } from '../fpsMeter'
 import {
   LAUNCHER_URL,
   canMove as canMoveIn,
@@ -53,6 +54,7 @@ export default function Checkers() {
     wsRef.current = ws
     ws.onopen = () => setStatus('connected')
     ws.onclose = () => setStatus('disconnected')
+    ws.addEventListener('close', watchPing(ws)) // ping every second, shown next to the framerate (fpsMeter.ts)
     ws.onerror = () => setStatus('disconnected')
     ws.onmessage = (e) => {
       const msg = parseMessage(e.data)
