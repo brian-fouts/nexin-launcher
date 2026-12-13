@@ -89,7 +89,9 @@ GAMES = {g.slug: g for g in [
         # that the game ends in a draw"
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then the game is a draw)", "min": 5,
          "max": 60, "default": 20},
-    ], lobby={"teams": ["West", "East"], "seats_setting": "seats", "bots": "fill_on_start", "bots_max": 9}),
+    ], lobby={"teams": ["West", "East"], "seats_setting": "seats", "bots": "fill_on_start", "bots_max": 9,
+             # balance round 2: the creator may stand up and Start, every seat a bot, to watch bot vs bot
+             "watch_bots": True}),
     GameSpec("bling-my-grunt", "Bling My Grunt", "bling", (1, 8), [
         _bots(3),
         {"key": "time_limit", "type": "number", "label": "Time limit (minutes; then most kills wins)", "min": 5,

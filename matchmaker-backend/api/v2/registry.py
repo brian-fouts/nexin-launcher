@@ -224,12 +224,18 @@ class Lobby:
         n = self.team_counts()
         return len(n) > 1 and (min(n) < 1 or len(set(n)) > 1)
 
+    def watch_bots(self) -> bool:
+        """"Watch bots" (Castle balance round 2): nobody is seated and the creator, still here as host, may start a
+        bot-only match to watch. Only layouts that say watch_bots (the game plays and logs a lineup of bots only)."""
+        return (bool(self.layout.get("watch_bots")) and self.watchers_allowed and not self.seated()
+                and self.host is not None and self.host == self.creator and self.creator in self.members)
+
     def refusal(self) -> str | None:
         """Why Start can't go now (None = OK); the lobby page shows the same text (ported from arcade room.py)."""
         lay = self.layout
         humans = len(self.seated())
         if humans == 0:
-            return "Every seat is empty: sit down first."
+            return None if self.watch_bots() else "Every seat is empty: sit down first."
         if humans < lay["min_humans"]:
             return f"Needs at least {lay['min_humans']} players."
         if lay["even_teams"] and not lay["fill_button"] and self.uneven():
@@ -981,8 +987,13 @@ class Registry:
         return {
             "lobby_id": lobby.lobby_id, "game_id": lobby.game_id, "game_name": lobby.game_name, "state": lobby.state,
             "settings": dict(lobby.settings), "watchers_allowed": lobby.watchers_allowed,
-            "layout": {k: lay[k] for k in ("teams", "per_team", "seats", "bots", "bots_max", "min_humans",
-                                           "even_teams", "fill_button", "auto_start_when_full")},
+            "layout": {**{k: lay[k] for k in ("teams", "per_team", "seats", "bots", "bots_max", "min_humans",
+                                              "even_teams", "fill_button", "auto_start_when_full")},
+                       "watch_bots": bool(lay.get("watch_bots"))},
+            # Start now plays bots only, for the creator to watch (open); or it did (launched: the creator's Watch)
+            "watch_bots": (lobby.watch_bots() if lobby.state == "open"
+                           else lobby.state == "launched" and bool(lobby.launched_lineup)
+                           and not lineup_humans(lobby.launched_lineup)),
             "seats": seats, "standing": standing, "bots": lobby.bots_now(), "bots_limit": lobby.bots_limit(),
             "host": name(lobby.host) if lobby.host else None,
             "you": None if me is None else {"host": is_host, "seated": me in seated},

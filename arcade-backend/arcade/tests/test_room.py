@@ -60,6 +60,55 @@ async def test_only_watchers_never_start_a_bot_only_match():
     assert not r.housekeep() and r.phase == "starting"
 
 
+# Castle balance round 2 "Watch bots": the lobby creator stood up and started; every seat is a bot and they watch.
+@pytest.mark.asyncio
+async def test_watch_bots_lineup_starts_when_its_watcher_comes_and_logs_zero_humans(caplog):
+    clock = Clock()
+    r = make_room("castle-squabble", {"seats": 2}, lineup([BOT], [BOT]), clock=clock)
+    assert r.watch_bots() and r.order == [] and len(r.game.bots) == 2
+    assert r.phase == "starting" and not r.housekeep()
+    w = Sock()
+    assert await r.connect(w, seat("creator", "watcher")) == "watcher"
+    assert r.phase == "playing"
+    for _ in range(20):
+        r.tick(1 / 20)
+    await r.broadcast()
+    assert "g" in w.states()[-1] and "me" not in w.states()[-1]["g"]  # a watcher's view: no seat of their own
+    clock.t += room_mod.NO_SHOW_SECONDS + 5
+    assert not r.housekeep() and r.phase == "playing"  # the watcher came: not a no-show
+    r.game.castle[1] = 0  # end it (a castle fell): the room logs the match
+    caplog.set_level("INFO", logger="arcade.matchlog")
+    for _ in range(3):
+        r.tick(1 / 20)
+    assert r.phase == "ended"
+    rec = json.loads(next(m.split("MATCHLOG ", 1)[1] for m in caplog.messages if m.startswith("MATCHLOG ")))
+    assert [t["humans"] for t in rec["teams"]] == [0, 0] and [t["bots"] for t in rec["teams"]] == [1, 1]
+
+
+@pytest.mark.asyncio
+async def test_watch_bots_lineup_nobody_watching_is_a_no_show():
+    """F3 still holds: a bot-only room nobody came to watch never plays and is abandoned at NO_SHOW_SECONDS."""
+    clock = Clock()
+    r = make_room("castle-squabble", {"seats": 2}, lineup([BOT], [BOT]), clock=clock)
+    clock.t += room_mod.STARTING_SECONDS + 1
+    assert not r.housekeep() and r.phase == "starting"
+    clock.t += room_mod.NO_SHOW_SECONDS
+    assert r.housekeep() is True and r.result == "game abandoned"
+
+
+@pytest.mark.asyncio
+async def test_a_lineup_with_humans_is_not_watch_bots():
+    r = make_room("castle-squabble", {"seats": 2}, lineup(["a"], [BOT]))
+    assert not r.watch_bots()
+    await r.connect(Sock(), seat("w", "watcher"))
+    assert r.phase == "starting"  # its human must come (test_only_watchers_never_start_a_bot_only_match)
+
+
+def test_castle_layout_offers_watch_bots_and_only_castle():
+    assert catalog.GAMES["castle-squabble"].lobby["watch_bots"] is True
+    assert [g for g, s in catalog.GAMES.items() if (s.lobby or {}).get("watch_bots")] == ["castle-squabble"]
+
+
 @pytest.mark.asyncio
 async def test_no_show_abandons_and_stops_the_loop():
     """CTO F3: nobody of the lineup connected within 60 s -> "game abandoned" and the room's loop stops."""

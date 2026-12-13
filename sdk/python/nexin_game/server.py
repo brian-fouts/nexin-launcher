@@ -77,13 +77,14 @@ def layout_for(lobby, layout_by_setting, settings: dict, players_max: int):
     bots = layout.get("bots", "none")
     return {"teams": teams, "per_team": [total // len(teams) + (1 if t < total % len(teams) else 0)
                                          for t in range(len(teams))],
-            "seats": total, "bots": bots, "bots_max": 0 if bots == "none" else int(layout.get("bots_max", MAX_SEATS))}
+            "seats": total, "bots": bots, "bots_max": 0 if bots == "none" else int(layout.get("bots_max", MAX_SEATS)),
+            "watch_bots": layout.get("watch_bots") is True}
 
 
 def check_lineup(lineup, layout) -> str | None:
     """Why the matchmaker's lineup can't be played (None = fine). The game re-validates what it is told (T2/T4): seats
     inside the layout, one seat per entry, one entry per identity, no more entries than seats or bots than bots_max,
-    no unknown keys, at least one human."""
+    no unknown keys, at least one human (or, for a `watch_bots` layout, bots only: the creator watches them)."""
     if layout is None:
         return "This game takes no lineup."
     if not isinstance(lineup, list) or not lineup:
@@ -115,7 +116,7 @@ def check_lineup(lineup, layout) -> str | None:
         people.add(who)
     if bots > layout["bots_max"]:
         return "lineup has too many bots."
-    if not people:
+    if not people and not (layout.get("watch_bots") and bots):
         return "lineup has no players."
     return None
 
@@ -400,6 +401,8 @@ class GameServer:
                 if who not in s.watchers and sum(1 for n in s.watchers.values() if n > 0) >= self.watchers_max:
                     raise SeatError("No more watchers fit in this session.")
                 s.watchers[who] = s.watchers.get(who, 0) + 1
+                if s.lineup and not s.roster:
+                    s.ever_connected = True  # a bot-only lineup ("Watch bots"): its watcher is who had to come (F3)
                 return Seat(sid, who, name, t.get("kind", ""), "watcher")
             entry = s.lineup_entry(who) if s.lineup else None
             if s.lineup and entry is None:  # a valid ticket, but not one of the lobby's players (T3)

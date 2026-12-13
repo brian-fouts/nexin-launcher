@@ -1880,3 +1880,16 @@ wants solo play to be winnable for newcomers. That is a product choice, not part
    - If draws are > 20%, set gun dmg to 90 once.
    - Then report; no further rounds.
 3. Scripted-human matches stay a regression check: median 5-9 min, and the idle castle falls at >= 4 min.
+
+### Built (game-dev, 2026-12-13): balance round 2 item "Watch bots"
+
+- Lobby (matchmaker `registry.Lobby.watch_bots`): with nobody seated, the creator (still host, standing) may Start
+  when the layout says `watch_bots` (Castle only) and watchers are allowed; every seat becomes a bot (`fill_on_start`).
+  Anyone else, or any other game, still gets "Every seat is empty: sit down first." The Start button reads "Watch bots"
+  and the creator is taken to the match as a watcher.
+- Game: the SDK accepts the bot-only lineup for `watch_bots` layouts and counts the watcher as the one who came (F3
+  no-show still ends a room nobody watches at 60 s); the room starts when the watcher connects. MATCHLOG: humans 0
+  on both teams. No balance numbers changed.
+- Tests: test_room.py (starts on the watcher, logs 0 humans, no-show without one, a human lineup still waits),
+  test_v2_lobby.py (creator stands + starts, refused without the flag / for a non-creator / without watchers),
+  sdk test_lineup.py, matchmaker-frontend logic + LobbyPage tests.

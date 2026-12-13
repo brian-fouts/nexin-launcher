@@ -108,6 +108,14 @@ describe('launcher lobby rules', () => {
     expect(lobbyStartButton(L([[1], [0]]), false)).toMatchObject({ label: 'Start', confirm: false })
     expect(lobbyStartButton(L([[1], [1]], { state: 'starting' }), false)).toMatchObject({ enabled: false, label: 'Starting…' })
   })
+  it('Start: Watch bots when the creator stood up in a watch_bots lobby (Castle balance round 2)', () => {
+    const empty = L([[0], [0]], { watch_bots: true, you: { host: true, seated: false } }, { bots: 'fill_on_start', watch_bots: true })
+    expect(lobbyStartButton(empty, false)).toMatchObject({ enabled: true, label: 'Watch bots', confirm: false })
+    // the server's refusal wins (not the creator, no watchers...): greyed with its text
+    const refused = L([[0], [0]], { refusal: 'Every seat is empty: sit down first.' }, { bots: 'fill_on_start', watch_bots: true })
+    expect(lobbyStartButton(refused, false)).toMatchObject({ enabled: false, note: 'Every seat is empty: sit down first.' })
+    expect(lobbyTeamHint(empty)).toBe('')
+  })
   it('team hint: different humans per side, non-blocking text', () => {
     expect(lobbyTeamHint(L([[1, 1, 1], [2, 2, 2]]))).toBe("3 humans vs 0: the bots' side is weaker.")
     expect(lobbyTeamHint(L([[1, 1, 2], [1, 2, 2]]))).toBe('2 humans vs 1: T1 (more bots) is weaker.')

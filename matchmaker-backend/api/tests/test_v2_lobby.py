@@ -15,7 +15,7 @@ HOP = "10.42.1.1"
 SEAT_KEYS = {"team", "seat", "name", "host", "bot", "you"}
 TOP_KEYS = {"lobby_id", "game_id", "game_name", "state", "settings", "watchers_allowed", "layout", "seats", "standing",
             "bots", "bots_limit", "host", "you", "start_in", "refusal", "fill", "full", "message", "session_id", "watch",
-            "go"}
+            "go", "watch_bots"}
 
 # Layouts as the games will declare them (spec §13 survey table)
 CHECKERS = {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start"}
@@ -138,6 +138,8 @@ def cells(data):
     {"teams": ["A", "B"], "seats": 2, "bots": "count"},
     {"teams": ["A", "B"], "seats": 2, "bots": "none", "fill_button": True},
     {"teams": ["A"], "seats_setting": "nope"},
+    {"teams": ["A", "B"], "seats": 2, "bots": "seat", "watch_bots": True},  # watch_bots needs fill_on_start
+    {"teams": ["A", "B"], "seats": 2, "bots": "fill_on_start", "watch_bots": "yes"},
     "grid",
 ])
 def test_bad_lobby_layout_is_refused_400(lobby):
@@ -360,6 +362,62 @@ def test_checkers_start_with_open_seat_fills_a_bot(game_api):
     assert call["creator"] == {"identity_id": a.me["identity_id"], "name": "Ann"}
     assert post(a, lid, "start").status_code == 409  # launched: no second session
     assert len(game_api["calls"]) == 1
+
+
+# Castle balance round 2 "Watch bots": the creator stands up (a watcher) and may Start; every seat becomes a bot.
+CASTLE_WATCH = {**CASTLE, "watch_bots": True}
+
+
+@pytest.mark.django_db
+def test_watch_bots_creator_stands_and_starts_every_seat_a_bot(game_api):
+    a = person("Ann")
+    lid = open_lobby(a, game(players_max=10, schema=CASTLE_SCHEMA, lobby=CASTLE_WATCH), {"seats": 2})
+    data = ok(poll(a, lid))
+    assert data["refusal"] is None and data["watch_bots"] is False  # seated: an ordinary start
+    data = ok(post(a, lid, "stand"))
+    assert data["refusal"] is None and data["watch_bots"] is True and data["layout"]["watch_bots"] is True
+    data = ok(post(a, lid, "start"))
+    assert data["state"] == "launched" and data["watch_bots"] is True
+    call = game_api["calls"][0]
+    assert call["lineup"] == [{"team": 0, "seat": 0, "bot": True}, {"team": 1, "seat": 0, "bot": True}]
+    assert call["creator"] == {"identity_id": a.me["identity_id"], "name": "Ann"}
+    data = ok(poll(a, lid))
+    assert data["go"] is None and data["watch"] is True  # Ann watches (no player URL: she isn't in the lineup)
+
+
+@pytest.mark.django_db
+def test_no_human_start_still_refused_without_watch_bots(game_api):
+    """The rule is unchanged elsewhere: an empty lobby can't start (no watch_bots layout, or not the creator)."""
+    a = person("Ann")
+    lid = open_lobby(a, game(players_max=10, schema=CASTLE_SCHEMA, lobby=CASTLE), {"seats": 2})
+    data = ok(post(a, lid, "stand"))
+    assert data["refusal"] == "Every seat is empty: sit down first." and data["watch_bots"] is False
+    assert post(a, lid, "start").status_code == 409
+    assert game_api["calls"] == []
+
+
+@pytest.mark.django_db
+def test_watch_bots_only_for_the_creator_and_only_with_watchers_allowed(game_api, clock):
+    a, b = person("Ann"), person("Bob")
+    g = game(players_max=10, schema=CASTLE_SCHEMA, lobby=CASTLE_WATCH)
+    lid = open_lobby(a, g, {"seats": 2})
+    ok(post(b, lid, "sit", {"team": 1, "seat": 0}))
+    ok(post(a, lid, "stand"))
+    ok(post(b, lid, "stand"))
+    for _ in range(21):  # Ann leaves; Bob (not the creator) becomes host
+        clock.t += 1.5
+        ok(poll(b, lid))
+    clock.t += 3
+    data = ok(poll(b, lid))
+    assert data["host"] == "Bob" and data["refusal"] == "Every seat is empty: sit down first."
+    assert post(b, lid, "start").status_code == 409
+    g["c"].post("/api/v2/server/heartbeat", {"server_id": g["server_id"], "sessions": []}, format="json")
+    c = person("Cy")  # a creator whose lobby doesn't allow watchers can't watch bots either
+    lid2 = open_lobby(c, g, {"seats": 2})
+    REGISTRY.lobbies[lid2].watchers_allowed = False
+    assert ok(post(c, lid2, "stand"))["refusal"] == "Every seat is empty: sit down first."
+    assert post(c, lid2, "start").status_code == 409
+    assert game_api["calls"] == []
 
 
 @pytest.mark.django_db

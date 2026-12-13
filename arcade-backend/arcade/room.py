@@ -57,6 +57,7 @@ class Room:
         self.order: list = []  # human player ids (ordinals) in arrival (lineup: seat) order
         self.names: dict = {}
         self.ever: set = set()  # humans who have connected at least once (lineup no-shows are the rest)
+        self.watched = False  # a bot-only lineup ("Watch bots"): its creator has come to watch
         self.phase = "starting"  # starting | playing | ended
         self.result = None
         self.rematch = None
@@ -163,8 +164,16 @@ class Room:
         if not self.lineup:  # a lineup session is born in progress (SDK handle_control)
             self._later(self.server.mark_started, self.session.session_id)
 
+    def watch_bots(self) -> bool:
+        """A lineup of bots only (the lobby's "Watch bots", Castle balance round 2): a watcher stands in for the humans
+        who must come (F3: still no bot match ticks with nobody there)."""
+        return bool(self.lineup) and not self.order
+
     def _ready(self) -> bool:
-        """Everyone of the lineup is here, or STARTING_SECONDS passed and someone is (no bot-only match: F3)."""
+        """Everyone of the lineup is here, or STARTING_SECONDS passed and someone is (no bot-only match: F3). A bot-only
+        lineup starts when its watcher is here."""
+        if self.watch_bots():
+            return any(s.role == "watcher" for s in self.sockets.values())
         here = set(self.humans_connected())
         if not here:
             return False
@@ -191,6 +200,10 @@ class Room:
                 self.ever.add(pid)
                 if self.phase == "starting" and self._ready():
                     self._play()
+        elif self.watch_bots():
+            self.watched = True
+            if self.phase == "starting" and self._ready():
+                self._play()
         self.dirty = True
         await consumer.send_json({"type": "hello", "game": self.spec.slug, "name": self.spec.name,
                                   "you": {"id": pid, "name": seat.name, "role": role}})
@@ -375,7 +388,7 @@ class Room:
         if self.phase == "starting":
             if self._ready():
                 self._play()
-            elif not self.ever and now - self.created > NO_SHOW_SECONDS:
+            elif not self.ever and not self.watched and now - self.created > NO_SHOW_SECONDS:
                 self._abandon()  # nobody of the lineup came: no session keeps ticking (F3)
                 self.halted = True
         if self.humans_connected() or self.sockets:

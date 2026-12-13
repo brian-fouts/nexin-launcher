@@ -610,7 +610,9 @@ No singleton games are live; singletons stay as they are (always open, never a l
   (page shows "This lobby closed, create a new game"); running games are unaffected (D3).
 - **Layout** is declared by the game at registration (`lobby`): `teams` (names; 1 = plain list), `seats` or
   `seats_setting` (split across teams like Castle's `side_seats`), `bots` (`none|count|seat|fill_on_start`),
-  `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`; plus `roster_locked` (default true;
+  `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`, `watch_bots` (needs `fill_on_start`:
+  with nobody seated, the creator, still host and standing, may Start a bot-only match and watch it; needs watchers
+  allowed; the SDK then accepts a lineup of bots only and counts the watcher as "came", F3); plus `roster_locked` (default true;
   false = non-roster-locked: Create launches at once, Join works mid-game as today). No `lobby` = today's behaviour
   (rollout compatibility, removed in step 8). A game whose seats depend on a setting declares `layout_by_setting`
   (`{key, layouts: {value: layout}}`), e.g. Skimmer `mode`: capture the flag -> 2x6 grid, deathmatch -> one list of 12

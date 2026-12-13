@@ -115,6 +115,9 @@ export function lobbyStartButton(l: LobbyInfo, confirming: boolean): LobbyStartB
       note: 'Waiting a moment so everyone can pick a seat.' }
   }
   if (l.refusal) return { enabled: false, label: 'Start', confirm: false, note: l.refusal }
+  if (l.watch_bots) {
+    return { enabled: true, label: 'Watch bots', confirm: false, note: 'Nobody is seated: every seat is a bot and you watch.' }
+  }
   if (l.fill) {
     return { enabled: true, label: 'Fill with bots', confirm: false,
       note: 'The teams are uneven: bots fill the smaller teams, then the game starts.' }

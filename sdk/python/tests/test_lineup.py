@@ -68,6 +68,24 @@ def test_bad_lineup_is_400_and_creates_nothing(lineup, why):
     assert gs.sessions == {}
 
 
+def test_watch_bots_layout_takes_a_bots_only_lineup_and_its_watcher_is_the_show():
+    """Castle balance round 2 "Watch bots": the lobby creator watches a lineup of bots only. Other layouts still need a
+    human (test_bad_lineup_is_400_and_creates_nothing: "no players")."""
+    mm, gs, clock = make(lobby={**CASTLE, "watch_bots": True}, players=(1, 10))
+    bots = [{"team": 0, "seat": 0, "bot": True}, {"team": 1, "seat": 0, "bot": True}]
+    status, body = control(gs, bots, {"seats": 2})
+    assert status == 201
+    s = gs.get(body["session_id"])
+    assert s.roster == [] and s.state == "in_progress" and not s.ever_connected
+    assert gs.join(mm.ticket("Ann", s.session_id, identity="ann", role="watcher")).role == "watcher"
+    assert s.ever_connected  # not a no-show: the creator came to watch
+    clock.t += srv.NO_SHOW_TIMEOUT + 5
+    gs.tick()
+    assert s.state != "complete"
+    _, gs2, _ = make(lobby=CASTLE, players=(1, 10))
+    assert control(gs2, bots, {"seats": 2}) == (400, {"reason": "lineup has no players."})
+
+
 def test_too_many_bots_is_400():
     _, gs, _ = make(lobby={"teams": ["P"], "seats": 3, "bots": "count", "bots_max": 1}, players=(1, 3))
     lineup = [{**ANN}, {"team": 0, "seat": 1, "bot": True}, {"team": 0, "seat": 2, "bot": True}]

@@ -62,6 +62,8 @@ export interface LobbyLayout {
   even_teams: boolean
   fill_button: boolean
   auto_start_when_full: boolean
+  /** Castle: the creator may stand up and Start a bot-only match to watch */
+  watch_bots?: boolean
 }
 /** `GET /api/v2/lobbies/<id>`: one viewer's poll (docs/matchmaker-spec.md §13). `go` is only ever this viewer's own. */
 export interface LobbyInfo {
@@ -86,6 +88,8 @@ export interface LobbyInfo {
   session_id: string | null
   watch: boolean
   go: string | null
+  /** open: Start now plays bots only, for you (the creator, standing) to watch; launched: it did */
+  watch_bots?: boolean
 }
 /** A lobby poll: the lobby, or `closed` (404: expired, abandoned, unknown or a matchmaker restart). */
 export type LobbyPoll = { closed: false; lobby: LobbyInfo } | { closed: true }

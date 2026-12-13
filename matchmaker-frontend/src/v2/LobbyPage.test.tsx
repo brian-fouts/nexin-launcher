@@ -193,6 +193,31 @@ describe('LobbyPage', () => {
     expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=w')
   })
 
+  it('Watch bots: the standing creator starts a bot-only match and is taken to it as a watcher (once)', async () => {
+    const standing = { seats: [[seat(0, 0)], [seat(1, 0)]], standing: ['A'], you: { host: true, seated: false }, watch_bots: true }
+    lobbyReply = () => ({ status: 200, body: lobby(standing, { watch_bots: true }) })
+    actionReply = () => ({ status: 200, body: lobby({ ...standing, state: 'launched', session_id: SID, watch: true }, { watch_bots: true }) })
+    renderPage()
+    await tick()
+    const start = screen.getByTestId('start')
+    expect(start.textContent).toBe('Watch bots')
+    expect(screen.getByTestId('start-note').textContent).toBe('Nobody is seated: every seat is a bot and you watch.')
+    fireEvent.click(start)
+    await tick()
+    expect(calls.some((c) => c.path === `/lobbies/${LID}/start` && c.method === 'POST')).toBe(true)
+    lobbyReply = () => actionReply('start', {})
+    await tick(3000)
+    expect(calls.filter((c) => c.path === `/sessions/${SID}/tickets`).map((c) => c.body)).toEqual([{ role: 'watcher' }])
+    expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=w')
+  })
+
+  it('a launched ordinary lobby does not auto-watch (Watch stays a button)', async () => {
+    lobbyReply = () => ({ status: 200, body: lobby({ state: 'launched', session_id: SID, watch: true, you: { host: true, seated: false } }) })
+    renderPage()
+    await tick(3000)
+    expect(calls.some((c) => c.path === `/sessions/${SID}/tickets`)).toBe(false)
+  })
+
   it('polls every 1.5 s while visible and 5 s while hidden, and never stops', async () => {
     renderPage()
     await tick()

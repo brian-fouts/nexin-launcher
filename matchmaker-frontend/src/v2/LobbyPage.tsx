@@ -197,6 +197,14 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
     mutationFn: () => v2.ticket(l.session_id ?? '', 'watcher'),
     onSuccess: (r) => window.location.assign(r.url),
   })
+  // Watch bots: the creator started a bot-only match; take them to it as a watcher (once)
+  const watchedBots = useRef(false)
+  useEffect(() => {
+    if (l.state === 'launched' && l.watch_bots && l.you?.host && l.watch && l.session_id && !watchedBots.current) {
+      watchedBots.current = true
+      watch.mutate()
+    }
+  }, [l.state, l.watch_bots, l.you?.host, l.watch, l.session_id, watch])
   // a seat changed: ask "Start with 1 bot?" again rather than start on one click
   const seatKey = l.seats.map((t) => t.map((s) => (s.name === null ? '_' : s.bot ? 'b' : 'h')).join('')).join('|')
   useEffect(() => setConfirming(false), [seatKey])
