@@ -33,6 +33,8 @@ the monster visibly aims/winds up, the ground reacts (falling shadow, heat glow,
 keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's palette, never gore. Brief:
 [shroom-world.md](shroom-world.md).
 
+**Off-screen markers and camera buttons** (2026-12-13, [arcade-hud.md](arcade-hud.md) "Camera jump buttons"): pointers to off-screen things are forged iron plaques with a small enamel-muted emblem whose tint *and* shape carry the state (moss = good, brass = steady, rust = bad), never neon, never a team colour; only the castle alert keeps its red arrow. Camera buttons are icon-only iron switch plates on one recessed plate, fixed px size at every window size.
+
 **Launcher game pictures** (owner 2026-12-13, brief [game-listing.md](game-listing.md)): one 256x256 picture per
 game, the owner's noun exactly, realistic lit renders of the games' own models under one light rig (key upper-left,
 cool rim, dark game-tinted backdrop or a vignetted scene). **Baked caption font: Cinzel** (SIL OFL 1.1,

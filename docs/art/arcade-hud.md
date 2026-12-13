@@ -118,3 +118,96 @@ hints, rows ≤ 12 px) stay in the system sans for legibility. A 1 px dark text-
 - Game-drawn UI that still looks like flat web UI: Bounty Hunters' yellow Dagger/Dash/Cloak/Decoy buttons, Bling's
   "20 grunts selected" picker (navy box, green rim), the arcade page header (navy "Nexin Arcade" bar, Launcher
   button). They should move onto the same stone/iron variables (step 2 popover is a good moment).
+
+## Camera jump buttons + own-front edge marker (2026-12-13, Castle Squabble step 4: M9, G5, A3)
+
+> Plan: [castle-squabble.md](../arcade/castle-squabble.md) "Feedback 2026-12-12: a map five screens long", step 4.
+> Numbers from the step 1 brief (game-designer): pan 1.0 screen/s with 0.15 s ease-in, H/M/E jumps ease <= 0.6 s,
+> front = frontmost own ground unit x, tint from its x over the last 3 s (+-150 u), a state holds >= 1.5 s.
+> Owner rules that apply: HUD never resizes, no hotkeys on WASD, the view fills the screen (no bars).
+
+### Jump buttons (DOM, in the top bar)
+
+- **Where:** in `.hud-top`, directly right of the camera toggle (`.hud-cam`), gap 4 px, in the order
+  **Home - Middle - Enemy**. The four sit on one carved recess plate (`--hud-recess` + `--hud-recess-shadow`, rivet at
+  each end, radius 2 px, padding 2 px) so they read as one camera control. Same place at every window size.
+- **Size (fixed px, identical at 1512x860 and 1920x1080, never scaled with the window):** each button 32 x 28 px
+  including its 2 px iron border (`box-sizing: border-box`), centred vertically in the 34 px above the 6 px iron band.
+  Plate = toggle + 3 x 32 + 3 x 4 + 2 x 2 px. No other top-bar item may shrink or ellipsize because of it (the message
+  line keeps its 380 px; if the bar is short, the resource slots give way as today, never the buttons).
+- **Material:** exactly the `.hud-cam` / `.hud-btn` iron switch plate: same gradient, bevel and brass hover rim. No
+  glow, no colour fill, no pill, no text label inside (the tooltip carries words).
+- **Icons:** one inline SVG per button, 18 x 18 px, single-colour silhouette in bone `--hud-text` at 90% with the
+  1 px dark drop (`--hud-text-shadow` equivalent: `drop-shadow` is not allowed, draw a 1 px darker offset copy or
+  skip it). No emoji, no image files. Flat shapes readable at 100%:
+  - **Home:** a castle keep, front view: square tower, three merlons, arched gate, a short pennant on top.
+  - **Middle:** a banner on a pole planted in the ground (the neutral middle banner of step 6), with a short ground line.
+  - **Enemy:** the same keep as Home with **two crossed swords** in front of it (blades through the gate), so Home and
+    Enemy differ at a glance by the swords, not by colour.
+- **Hotkey label:** H / M / E engraved bottom-right, 9 px system sans, `--hud-dim`, like the tiles' hotkey labels.
+  Tooltip (`title`): "Your castle (H)", "Middle of the map (M)", "Enemy castle (E)".
+- **States:** normal = iron; hover = brass rim (as `.hud-cam:hover`); **pressed (`.on`)** = brass rim + inset, shown
+  on the button whose spot the camera is at: Home while Follow is on, Middle / Enemy while the view centre is within
+  0.25 screen of that jump target; none pressed while panning elsewhere. No other states; the state change is a class
+  swap (<= 120 ms transition on border-color only), no animation.
+- **Camera motion look:** the jump eases (no cut, no motion blur, no vignette, no flash) and ends with the view
+  filling the canvas; the HUD does not move or change size during a jump or a pan.
+
+### Own-front edge marker (canvas overlay, drawn like the castle-alert arrow)
+
+- **What:** points to your team's front while it is off screen; hidden while on screen (fades in/out 0.15 s by opacity).
+- **Shape:** a forged **iron pennant plaque**, 30 px wide x 36 px tall: a vertical shield-like plate with its outer
+  side drawn to a point (the point faces the screen edge = the direction of the front). Iron fill `#3d3f42`, 2 px
+  bevel (top/inner edge `#6b6e72`, bottom `#0c0c0c`), 1 px black outline, two 3 px rivets on the flat side. Inside, a
+  **state emblem** 14 x 14 px in the state tint (below). No glow, no pulse, no bobbing, no text on the plaque.
+- **It must not look like the castle alert:** the alert stays the red filled arrow + banner. The front marker is a
+  grey iron plaque with a small tinted emblem; the two never share colour or shape.
+- **States (tint + emblem, so it reads without colour too):**
+
+  | State | Tint (fill of the emblem) | Emblem |
+  |---|---|---|
+  | Advancing | muted moss green `#6f8a4a` | a forward chevron pointing toward the **enemy** castle |
+  | Holding | aged brass `#b8913f` (`--hud-brass`) | a short horizontal bar (a held line) |
+  | Falling back | dried-blood rust `#a8443a` (`--hud-danger`) | a chevron pointing toward **your** castle |
+
+  Not neon, not a player/team colour (team colours stay on the scoreboard and units). Saturation stays low: the tints
+  must sit on the iron like enamel, never brighter than the HUD gold. A state change cross-fades the tint over 0.3 s
+  (the emblem shape swaps at the midpoint); the >= 1.5 s state hold comes from the logic, not the art.
+- **Where:** on the left or right canvas edge (whichever side the front is), tip 12 px in from the edge; vertically at
+  the screen y of the lane's centre line, clamped to stay >= 12 px below the top bar (y >= 52) and >= 12 px above the
+  bottom selection panel. Same pixel size at 1512x860 and 1920x1080. If the castle-alert arrow is on the same edge,
+  the front marker sits 56 px below it (they never overlap).
+- **Perf:** a few canvas path calls per frame, no gradients, no shadowBlur, no per-frame allocation (M9).
+
+### What stays temporary
+
+- A click on the marker to pan to the front is a later wish, not this step (the alert arrow keeps its click).
+- The icons are hand-drawn SVG paths; they may be replaced by baked renders with the step 2 icon work.
+
+### Review images (game-dev provides, Castle Squabble, local build then live after deploy)
+
+At **1512x860 and 1920x1080** each:
+1. View H (Follow on, Home pressed), full screen.
+2. View M with your front off screen: the marker visible; one shot each for advancing, holding and falling back (a
+   test hook or forced state is fine for the stills).
+3. View E, full screen (Enemy pressed); your front off screen on the far side.
+4. Castle alert + front marker on the same edge.
+5. 2x crops: the camera plate (toggle + H/M/E) with one button in normal, hover and pressed; the marker in its three
+   states.
+6. A short capture (GIF/frames) of H -> E jump and E -> H arrow pan.
+
+### Done means (this step)
+
+1. H / M / E buttons sit on one recessed plate right of the camera toggle and match its iron + brass exactly; no
+   glow, no colour fill, no pill, no emoji; each icon readable at 100% (keep / banner / keep + crossed swords).
+2. The HUD is pixel-identical in size at 1512x860 and 1920x1080 (top bar 40 px, buttons 32 x 28, tiles 84 x 84), and
+   nothing in the HUD changes size during jumps or pans; no new ellipsis or wrap anywhere in the top bar.
+3. Pressed state follows the camera: Home with Follow, Middle / Enemy when the view is there, none mid-pan.
+4. Each of H, M, E fills the canvas with the world (no bars, no blank margin); H shows your whole castle, E the whole
+   enemy castle, M no castle.
+5. The jump eases without a cut, flash or blur; the arrow pan reads as a steady ~1 screen/s glide.
+6. The front marker is an iron pennant plaque with a small tinted emblem, at the correct edge, 30 x 36 px at both
+   sizes, never under the top bar or bottom panel, never overlapping the alert arrow.
+7. Advancing / holding / falling back are told apart both by tint (moss / brass / rust, muted, not neon, not a team
+   colour) and by emblem shape; the marker is clearly not the red castle alert.
+8. The marker shows only while the front is off screen and fades, not pops.
