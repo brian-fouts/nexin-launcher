@@ -422,3 +422,17 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
 - Process: b8a64701 reverted 5 files of other sessions' work (committed from a stale tree); 72241b38 restores them
   (diff vs b8a64701~1: only the intended "Wade across the river" line). Commit from a fresh worktree off origin/main
   and check `git show --stat` before pushing.
+
+### Review step 4 (mode=review, 2026-12-14, 29eb2881 68a3539e e6d49f4e a0e2665e 7fef5080, rockless live): PASS
+- C44 PASS: chonk-bench.mjs (5v5, 4 Flares, 4x, 720p, ?preview=bench): 59.9 fps (vsync-capped), frame 9.7-10.9 ms
+  (limit 33). C41 fog 0.27 mean / p95 1.0 (step-3 target p95 <= 1). C45 fountain 0.55-0.63 (<= 1.0). C46 wading 0.26,
+  river+bank ~1.2 ms (<= 3). Step-3 nits done: viewWorld and the hook blend once per frame.
+- C35/C1 PASS: backend tick 0.17-0.36 ms (target 2, asserted 4).
+- C37 PASS: one `sees()` (owner fog: own bank + river, ally/hook-tip/grapple/Flare circles, Q4 throw reveal) used by
+  view() and every bot path (dodge, shielded idle, targets, items). Reveal circles gathered once per tick per team
+  (`_fog_v`), then O(sources) per call. Team-shared: a dead viewer sees what its team reveals (C38 design choice).
+- C3/C36 PASS: `rocks: []` + `fountain` ride the change-only roster/map block (once per socket); `rv: 1` only on rows
+  already in view (no leak: Q4 reveals go through sees()); join test still <= 8 KB, per-tick <= 2.5 KB tests updated.
+- Security PASS: `kill_limit` read via `num(..., 0, 0, 999)` (non-numbers/NaN -> 0 = formula default); `limit` is
+  a live property (team size incl. bots), sent in the roster block, which changes with the roster. Nit: clamp the
+  server to the form's 0-100, so a hand-made session setting can't make a 999-kill match.
