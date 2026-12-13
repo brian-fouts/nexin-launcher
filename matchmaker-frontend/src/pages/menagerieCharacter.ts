@@ -10,7 +10,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { LongGun, loadGun, type GunTemplate } from './longGuns'
-import { clipSpeed, slip, type FootSample } from './menagerieGait'
+import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
@@ -44,7 +44,7 @@ type Listener = (e: { name?: string }) => void
 
 /** Measurements of a clip, shared by every actor using it (a crowd of 100 measures each clip once). */
 /** Gaits played by name rather than picked by speed (Castle Squabble's march clips). */
-const FAST = ['march', 'gallop']
+const FAST = ['march', 'gallop', ...Object.keys(DIRECTIONAL_GAITS)]
 const gaitCache = new WeakMap<THREE.AnimationClip, { speed: number; left: FootSample[]; right: FootSample[] }>()
 const releaseCache = new WeakMap<THREE.AnimationClip, number>()
 
@@ -222,9 +222,9 @@ export class CharacterActor {
     this.flies = !!opts.flies && names.includes('fly')
     this.hovers = this.flies && isHover(this.clips.get('idle')?.getClip())
     this.flying = this.flies
-    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'march', 'gallop', 'fly'].filter((g) => names.includes(g))
+    this.gaits = this.flies ? ['fly'] : ['walk', 'run', 'march', 'gallop', 'fly', ...Object.keys(DIRECTIONAL_GAITS)].filter((g) => names.includes(g))
     this.moves = moves
-    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'march', 'gallop', 'idle', 'fly', ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
+    this.actions = [...new Set([...names.filter((n) => !['walk', 'run', 'march', 'gallop', 'idle', 'fly', ...Object.keys(DIRECTIONAL_GAITS), ...(this.flies ? ['sit'] : [])].includes(n)), ...Object.keys(moves),
       ...(opts.breath && !names.includes('die') ? ['die'] : [])])] // a dragon has no death clip: dragonPose falls it
     // walk/run at the speed the clip's planted feet travel, so they never slide
     for (const g of this.gaits.filter((x) => x !== 'fly')) { // flying has no planted feet
@@ -352,7 +352,7 @@ export class CharacterActor {
     this.oneShot = null
     this.loop = null
     this.mixer.stopAllAction()
-    action.reset().setLoop(['idle', 'walk', 'run', 'fly'].includes(name) ? THREE.LoopRepeat : THREE.LoopOnce, Infinity)
+    action.reset().setLoop(['idle', 'walk', 'run', 'fly'].includes(name) || name in DIRECTIONAL_GAITS ? THREE.LoopRepeat : THREE.LoopOnce, Infinity)
     action.clampWhenFinished = true
     action.setEffectiveWeight(1).play()
     this.mixer.setTime(Math.max(0, Math.min(t, action.getClip().duration)))
@@ -377,12 +377,13 @@ export class CharacterActor {
     const action = this.mixer.clipAction(clip)
     action.reset().setEffectiveWeight(1).play()
     const L: FootSample[] = [], R: FootSample[] = [], p = new THREE.Vector3(), N = 90
+    const [ax, az] = gaitAxis(clip.name) // a directional gait's planted foot moves back along its own axis
     for (let i = 0; i <= N; i++) {
       const t = (clip.duration * i) / N
       this.mixer.setTime(t)
       body.updateMatrixWorld(true)
-      l.getWorldPosition(p); L.push({ t, y: p.y, z: p.z })
-      r.getWorldPosition(p); R.push({ t, y: p.y, z: p.z })
+      l.getWorldPosition(p); L.push({ t, y: p.y, z: p.x * ax + p.z * az })
+      r.getWorldPosition(p); R.push({ t, y: p.y, z: p.x * ax + p.z * az })
     }
     action.stop()
     this.mixer.setTime(0)
@@ -531,7 +532,8 @@ export class CharacterActor {
     this.object.position.copy(this.position)
     this.object.position.y += this.altitude
     // turn smoothly toward the heading (the models face +z)
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading)
+    // a directional gait (run_back, walk_left ...) moves the body along the heading while it faces heading - offset
+    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading - (this.fast ? DIRECTIONAL_GAITS[this.fast] ?? 0 : 0))
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     if (this.recoil !== null && (this.recoil += dt) >= RECOIL.length) this.recoil = null

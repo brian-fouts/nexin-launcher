@@ -393,6 +393,25 @@ every loop and the contact frames of each strafe. At most `PASS (pending owner m
 
 **Temporary until step 3:** the game keeps forward `run`/`walk` for all moves.
 
+**Built (artist, 2026-12-14; awaiting the art-director's motion review).** Sources: Pro Rifle Pack "Run Backward",
+"Run Left", "Run Right", "Walk Backward", "Walk Left", "Walk Right" on Arissa (raw files and the build scripts in
+`~/nexin-art-work/gunner-legs/`). Each is one stride cycle starting on the left foot's contact, root travel removed
+(Hips height untouched: art-sources.json records, 0.000 m off), Hips yaw turned to the aim clip's pelvis (-40 deg
+bladed stance; within -9..+7 deg in every frame; Spine and thighs turned back, so chest and legs keep the source pose),
+cloak chain baked (Mixamo leaves it rigid on Spine2): sway once per stride, bob twice, trails away from a strafe, the
+back-step's air presses the hem forward and the heels push it out again (kept >= 3.5 cm behind the legs).
+- Ground speed from the planted feet (art-motion carry): run_back 4.66, run_left 4.60, run_right 4.68, walk_back 1.81,
+  walk_left 1.80, walk_right 1.80 m/s. **timeScale needed:** runs at 250 u/s (6.10 m/s) 1.30-1.33, at haste 1.82-1.86;
+  walks at 125 u/s (3.05 m/s) 1.68-1.69 (0.84 when also tarred, 2.36 with haste). Only the runs at normal speed sit at
+  the 0.8-1.3 edge; the shipped forward `run` (4.59 m/s) needs the same 1.33 and the shipped `walk` (1.25 m/s) 2.44.
+  No Mixamo rifle source fits both: the pack's sprints (6.9-7.0 m/s) fit the run at 0.88 and haste at 1.23, but they
+  would not blend with the forward `run` (2.3 vs 3.5 m stride) unless `run` changes too. Decision for the
+  art-director / game-designer.
+- Step 3 notes: the forward `run` reaches its left contact at phase 0.38 and `walk` at 0.27 (the new clips at 0), and
+  `walk` is a different Mixamo family (1.1 s cycle, 1.25 m/s): offset their phase by that much in the shared phase.
+  The strafes cross over (her left toe passes the right one), as Mixamo's rifle strafes do. If the 4-way blend skates
+  at 45/135 deg, the pack also has Run/Walk Forward Left/Right and Backward Left/Right for an 8-way set.
+
 ## Review images (per step, before deploy; then the verifier's live screenshots)
 
 - **Step 2:** a Red and a Green Gunner side by side, at the game camera (about 25 px), plus a close-up, plus the same

@@ -85,8 +85,11 @@ export const CHARACTERS: Creature[] = [
   // regraded warm brown leather, face paint cleaned off; Mixamo rifle clips. The gun is a separate, swappable prop (longGuns.ts GUNS), dropped on death.
   // Flintlock jump (plan "jump, not roll" step 4): jump_up / jump_air / jump_land replace the dodge roll; the game
   // moves the body on the arc, so the clips stay in place; "In the air" loops 3 times to show the seam.
+  // Flintlock directional legs (brief AD5): run_back / run_left / run_right / walk_back / walk_left / walk_right are gaits
+  // that move her backwards or sideways along the path while she faces ahead (menagerieGait.ts DIRECTIONAL_GAITS).
   { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
-    labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land' } },
+    labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land',
+      run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right', walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' } },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },

@@ -281,6 +281,11 @@ check "motion: W1/W2/W3 limits" "0.03 0.25 0.05 60 10 160 20 3 0.3 2 -0.02 0.05 
 check "motion: seams on idle/walk/run; 15 Mixamo bones required" "idle,walk,run 15" "$(sed -n 2p <<< "$out")"
 check "motion: |dot| angle: q and -q are no turn, 90 deg is 90" "0.000 90.0" "$(sed -n 3p <<< "$out")"
 out=$(node --input-type=module -e "
+  import { gaitDir, gaitSpeed } from '$DIR/art-motion.mjs'
+  const t = Array.from({ length: 10 }, (_, i) => i / 30), foot = t.map((x) => [0.3 - 3 * x, 0, 0.05])
+  console.log(JSON.stringify([gaitDir('run'), gaitDir('run_back'), gaitDir('walk_left'), gaitDir('run_right'), gaitDir('idle')]), gaitSpeed([foot], t, 0.03, gaitDir('run_left')).toFixed(2))")
+check "motion: directional gaits carried in their own direction (Gunner AD5)" "[[0,0,1],[0,0,-1],[1,0,0],[-1,0,0],null] 3.00" "$out"
+out=$(node --input-type=module -e "
   import { turningTimes, densest } from '$DIR/art-motion.mjs'
   const t = Array.from({ length: 31 }, (_, i) => i / 30)
   console.log(turningTimes(t.map((x) => 10 * Math.sin(2 * Math.PI * x)), t, 3).map((x) => x.toFixed(2)).join(' '), turningTimes(t.map((x, i) => (i % 2 ? 1 : -1)), t, 3).length)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { clipSpeed, plantedSpeed, slip, type FootSample } from './menagerieGait'
+import { DIRECTIONAL_GAITS, gaitAxis } from './menagerieGait'
 import * as THREE from 'three'
 import { aimDirection, castAim, gripFrame, keepAboveGround, makeArrow, STAFF_REACH } from './menagerieProps'
 import { warpRate } from './menagerieCharacter'
@@ -151,5 +152,28 @@ describe('arrow', () => {
       expect(box.min.z).toBeGreaterThan(0.03)
       expect(box.max.z).toBeLessThan(0.2)
     }
+  })
+})
+
+describe('directional gaits (Flintlock brief AD5)', () => {
+  it('moves back, to her left (+x) and to her right (-x) in body space; walk/run stay forward', () => {
+    expect(gaitAxis('run')).toEqual([0, 1]); expect(gaitAxis('walk')).toEqual([0, 1])
+    expect(gaitAxis('run_back')).toEqual([0, -1]); expect(gaitAxis('walk_back')).toEqual([0, -1])
+    expect(gaitAxis('run_left')).toEqual([1, 0]); expect(gaitAxis('walk_left')).toEqual([1, 0])
+    expect(gaitAxis('run_right')).toEqual([-1, 0]); expect(gaitAxis('walk_right')).toEqual([-1, 0])
+  })
+  it('faces heading - offset, so the move direction in the world is the heading', () => {
+    for (const [name, off] of Object.entries(DIRECTIONAL_GAITS)) {
+      const heading = 0.7, face = heading - off, [bx, bz] = gaitAxis(name)
+      // body-space axis turned by the facing yaw (models face +z: world = (x cos + z sin, -x sin + z cos))
+      const wx = bx * Math.cos(face) + bz * Math.sin(face), wz = -bx * Math.sin(face) + bz * Math.cos(face)
+      expect(wx).toBeCloseTo(Math.sin(heading), 5); expect(wz).toBeCloseTo(Math.cos(heading), 5)
+    }
+  })
+  it('measures a sideways gait along its own axis: a foot planted while the body strafes left slides to -x', () => {
+    const [ax, az] = gaitAxis('run_left')
+    const foot = Array.from({ length: 10 }, (_, i) => ({ t: i / 30, y: 0, x: 0.3 - i * 0.1, z: 0.05 }))
+    const s = foot.map((p) => ({ t: p.t, y: p.y, z: p.x * ax + p.z * az }))
+    expect(plantedSpeed(s)).toBeCloseTo(3, 5)
   })
 })

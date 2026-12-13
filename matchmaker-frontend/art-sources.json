@@ -1,5 +1,5 @@
 {
-  "_about": "Per model and clip, the source animation the built clip came from (CTO W3, docs/tech/feedback-2026-12-11.md). file: a .glb under ~/nexin-art-work (never in git); clip: its animation name; scale: built metres per source metre; start: seconds into the source clip (optional, default 0). Checked by node scripts/art-pose.mjs --motion <id> <art folder>: built Hips Y = source Hips Y x scale within 0.01 m on every frame. Example: \"werewolf\": { \"walk\": { \"file\": \"ww/src/walk.glb\", \"clip\": \"Walking\", \"scale\": 1 } }",
+  "_about": "Per model and clip, the source animation the built clip came from (CTO W3, docs/tech/feedback-2026-12-11.md). file: a .glb under ~/nexin-art-work (never in git); clip: its animation name; scale: built metres per source metre; start: seconds into the source clip (optional, default 0); loop: true when the built clip is one cycle of a looping source begun at start (the source time wraps). Checked by node scripts/art-pose.mjs --motion <id> <art folder>: built Hips Y = source Hips Y x scale within 0.01 m on every frame. Example: \"werewolf\": { \"walk\": { \"file\": \"ww/src/walk.glb\", \"clip\": \"Walking\", \"scale\": 1 } }",
   "flesh-golem": {
     "walk": {
       "file": "golem/src/walk.glb",
@@ -152,6 +152,50 @@
       "file": "vr/src/wingstrike.glb",
       "clip": "wingstrike",
       "scale": 100
+    }
+  },
+  "gunner": {
+    "run_back": {
+      "file": "gunner-legs/src/run_back.glb",
+      "clip": "run_back",
+      "scale": 1,
+      "start": 0.2,
+      "loop": true
+    },
+    "run_left": {
+      "file": "gunner-legs/src/run_left.glb",
+      "clip": "run_left",
+      "scale": 1,
+      "start": 0.2,
+      "loop": true
+    },
+    "run_right": {
+      "file": "gunner-legs/src/run_right.glb",
+      "clip": "run_right",
+      "scale": 1,
+      "start": 0.1667,
+      "loop": true
+    },
+    "walk_back": {
+      "file": "gunner-legs/src/walk_back.glb",
+      "clip": "walk_back",
+      "scale": 1,
+      "start": 0.2,
+      "loop": true
+    },
+    "walk_left": {
+      "file": "gunner-legs/src/walk_left.glb",
+      "clip": "walk_left",
+      "scale": 1,
+      "start": 0.3,
+      "loop": true
+    },
+    "walk_right": {
+      "file": "gunner-legs/src/walk_right.glb",
+      "clip": "walk_right",
+      "scale": 1,
+      "start": 0.1667,
+      "loop": true
     }
   }
 }

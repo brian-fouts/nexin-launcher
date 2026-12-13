@@ -39,6 +39,12 @@ export const MOTION = {
 export const LOOPS = ['idle', 'walk', 'run']
 /** Gaits played in place while the character is moved at the clip's ground speed. */
 export const GAITS = ['walk', 'run']
+/** Directional gaits (Flintlock Gunner, brief AD5): looped in place and carried in their own direction (model faces +Z,
+ *  her left is +X). They loop like walk/run (W2 seam). */
+export const GAIT_DIRS = { run_back: [0, 0, -1], run_left: [1, 0, 0], run_right: [-1, 0, 0], walk_back: [0, 0, -1], walk_left: [1, 0, 0], walk_right: [-1, 0, 0] }
+/** Direction a gait clip is carried in (unit, XZ), or null when it is not a gait. */
+export const gaitDir = (name) => (GAITS.includes(name) ? [0, 0, 1] : GAIT_DIRS[name] ?? null)
+const loops = (name) => LOOPS.includes(name) || name in GAIT_DIRS
 /** Bones every check needs (W4); ToeBase and Neck are used when present. */
 export const REQUIRED = ['Hips', 'Spine', 'Head', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot',
   'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand']
@@ -94,13 +100,14 @@ export function posed(model, clip, t) {
 }
 
 /** Ground speed of an in-place gait (menagerieGait.ts plantedSpeed, both feet averaged): median backward toe speed while low. */
-export function gaitSpeed(feet, times, tolerance = PLANT_HEIGHT) {
+export function gaitSpeed(feet, times, tolerance = PLANT_HEIGHT, dir = [0, 0, 1]) {
+  const along = (p) => p[0] * dir[0] + p[2] * dir[2]
   const one = (ps) => {
     const minY = Math.min(...ps.map((p) => p[1])), v = []
     for (let i = 0; i + 1 < ps.length; i++) {
       const dt = times[i + 1] - times[i]
       if (ps[i][1] > minY + tolerance || ps[i + 1][1] > minY + tolerance || dt <= 0) continue
-      const s = (ps[i][2] - ps[i + 1][2]) / dt
+      const s = (along(ps[i]) - along(ps[i + 1])) / dt
       if (s > 0) v.push(s)
     }
     v.sort((a, b) => a - b)
@@ -165,9 +172,11 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     const hipsZ = fr.map((f) => P(f.world[B.Hips])[2])
     const root = Math.abs(hipsZ[n - 1] - hipsZ[0]) > MOTION.rootMotion
     const toeP = toes.map((j) => fr.map((f) => P(f.world[j])))
-    const carry = GAITS.includes(clip.name) && !root ? gaitSpeed(toeP, times) : 0
+    const dir = gaitDir(clip.name)
+    const carry = dir && !root ? gaitSpeed(toeP, times, PLANT_HEIGHT, dir) : 0
     rows0.carry = carry
-    const carried = toeP.map((ps) => ps.map((p, i) => [p[0], p[1], p[2] + carry * times[i]]))
+    const cd = dir ?? [0, 0, 1]
+    const carried = toeP.map((ps) => ps.map((p, i) => [p[0] + carry * times[i] * cd[0], p[1], p[2] + carry * times[i] * cd[2]]))
     // planted per foot per frame
     const planted = carried.map((ps, s) => ps.map((p, i) => {
       const a = ps[Math.max(0, i - 1)], b = ps[Math.min(n - 1, i + 1)], span = times[Math.min(n - 1, i + 1)] - times[Math.max(0, i - 1)]
@@ -235,7 +244,7 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     if (low.y < MOTION.sink) fail('motion-sink', `${low.joint} at Y ${f3(low.y)} m (t ${f2(low.t)} s), want >= ${MOTION.sink}`)
     if (high.y > MOTION.float) fail('motion-float', `lowest joint ${high.joint} at Y ${f3(high.y)} m while a foot is planted (t ${f2(high.t)} s), want <= ${MOTION.float}`)
     // W2 loop seam
-    if (LOOPS.includes(clip.name)) {
+    if (loops(clip.name)) {
       let worst = { a: 0 }
       joints.forEach((j) => { const a = qangle(fr[0].local[j], fr[n - 1].local[j]); if (a > worst.a) worst = { a, joint: bone(model.nodes[j].name) } })
       const dh = Math.abs(P(fr[n - 1].world[B.Hips])[1] - P(fr[0].world[B.Hips])[1])
@@ -270,7 +279,9 @@ export function sourceLookup(id, record, sourcesDir) {
     if (!c) return { error: `source ${r.file} has no clip "${r.clip}" (has ${m.clips.map((x) => x.name).join(', ')})` }
     if (m.byBone.Hips === undefined) return { error: `source ${r.file} has no Hips joint` }
     const start = r.start ?? 0
-    return { label: `source ${path.basename(r.file)} "${r.clip}" x ${r.scale}`, hipsY: (t) => P(posed(m, c, start + t).world[m.byBone.Hips])[1] * r.scale }
+    // loop: the built clip is one cycle of a looping source begun at `start`, so the source time wraps at its length
+    const at = (t) => (r.loop && c.seconds > 0 ? (start + t) % c.seconds : start + t)
+    return { label: `source ${path.basename(r.file)} "${r.clip}" x ${r.scale}`, hipsY: (t) => P(posed(m, c, at(t)).world[m.byBone.Hips])[1] * r.scale }
   }
 }
 

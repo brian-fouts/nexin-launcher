@@ -1,3 +1,4 @@
+import MODEL_CLIPS from './menagerieModelClips.json'
 import { describe, expect, it } from 'vitest'
 import { ALL, CHARACTERS, FIRST, MONSTERS, buildFailText, buttons, defaultGait, label, ordered, search, startDetail, type Creature } from './menagerieLogic'
 
@@ -251,6 +252,15 @@ describe('the Gunner (plan 18d)', () => {
     expect(g.labels).toMatchObject({ jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land' })
     expect(g.labels).not.toHaveProperty('roll')
     expect(g.moves?.jump_air).toEqual({ clip: 'jump_air', times: 3 })
+  })
+  it('has the directional legs as gait buttons (Flintlock brief AD5): Run back, Strafe left/right, Walk back/left/right', () => {
+    const g = CHARACTERS.find((c) => c.id === 'gunner')!
+    const dirs = ['run_back', 'run_left', 'run_right', 'walk_back', 'walk_left', 'walk_right']
+    const b = buttons(['walk', 'run', ...dirs], ['attack', 'hit', 'die'], g.labels)
+    const labels = Object.fromEntries(b.filter((x) => x.kind === 'gait').map((x) => [x.verb, x.label]))
+    expect(labels).toMatchObject({ run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right',
+      walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' })
+    expect(MODEL_CLIPS.gunner).toEqual(expect.arrayContaining(dirs))
   })
   it('keeps the other characters, the Gunslinger included', () => {
     for (const id of ['pirate', 'bones', 'mummy', 'vampire-demon', 'nightshade']) expect(CHARACTERS.find((c) => c.id === id)).toBeDefined()
