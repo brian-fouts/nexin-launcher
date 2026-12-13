@@ -424,8 +424,8 @@ only launched with its full roster (every seat a human or a bot the host placed)
 players or offers sharing. Games flagged non-roster-locked launch at once and take players mid-game.
 
 **Owner answers so far:**
-- Q1 (which games are non-roster-locked): *pending*. Proposal: Ice Shenanigans, Polar Pickup, Shroom World (co-op
-  mazes, drop-in today) and Bounty Hunters (free-for-all, drop-in today); all others locked.
+- Q1 (which games are non-roster-locked), answered (owner 2026-12-13): "Co-op mazes + Bounty". Ice Shenanigans,
+  Polar Pickup, Shroom World and Bounty Hunters are non-roster-locked; all others wait for a full roster (bots may fill).
 
 **Supersedes:** §1 "the game decides when seats lock" and Rematch wording, §3 session state `waiting` inside games,
 §9 "Starts: when the 2nd player joins", §10 steps 5-6 (in-game Invite, being reverted now), Checkers §1 in-game lobby
@@ -443,8 +443,8 @@ players or offers sharing. Games flagged non-roster-locked launch at once and ta
 | Capture the Flag | seat grid 2x6, host seats bots, Fill with bots | same grid + Fill with bots | locked |
 | Skimmer Skirmish (ARC) | seat grid 2x6, host seats bots | same grid | locked |
 | Bling My Grunt | list + bots count, `LATE_JOIN=False` | 1 list (8) + bots count 0-7 | locked |
-| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's bots | flag (Q1) |
-| Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | none: launches at Create | flag (Q1) |
+| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's bots | non-roster-locked (Q1) |
+| Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | none: launches at Create | non-roster-locked (Q1) |
 
 No singleton games are live; singletons stay as they are (always open, never a lobby).
 
@@ -524,7 +524,7 @@ No singleton games are live; singletons stay as they are (always open, never a l
   A is sent into a running game vs Bot; no lobby or waiting screen in the game.
 - A creates Checkers, B joins from A's Invite link: both in the launcher lobby; on A's Start both land in a running game.
 - Same for Capture the Flag (seat grid + bots), Castle Squabble (sides, empty -> bots), Hold'em (3 seats: auto-start
-  at 3), Bling My Grunt (bots count). Flagged games (per Q1) start at once on Create; B can Join mid-game.
+  at 3), Bling My Grunt (bots count). Ice, Polar, Shroom and Bounty Hunters (Q1) start at once on Create; B can Join mid-game.
 - No game page shows an Invite/Share button or a waiting/lobby screen; a 3rd player can't Join a running locked game.
 - Rematch in a 2-human Checkers game: both accept -> new game directly; one accepts -> launcher lobby.
 - What's new (Nexin) shows "Fill your team in the launcher lobby" under the deploy date.
