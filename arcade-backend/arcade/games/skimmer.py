@@ -58,6 +58,15 @@ BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout 
 # screen of that area, 693 x 390 world px, as half extents
 VIEW_AREA = 270000
 BOT_SCREEN = (347, 195)  # half width, half height
+# owner rules 22-23 (interest culling, S): each player's view carries full data only for what is on their screen (the
+# VIEW_AREA box at their reported map aspect, clamped, centred on their ship or pen) plus VIEW_MARGIN; between that and
+# the influence box (the screen grown by half a screen on every side: 2 x width, 2 x height) ships, flags, missiles and
+# grenades go as minimap dots (kind, team, tile only); nothing past it is sent
+ASPECT_MIN, ASPECT_MAX, ASPECT_DEFAULT = 0.5, 2.4, 16 / 9
+VIEW_MARGIN = 96
+DOT_SHIP, DOT_FLAG, DOT_MISSILE, DOT_GRENADE = 0, 1, 2, 3
+# events that are news (the message line) as well as a spot: past the screen they keep the news, lose the spot
+NEWS_EVENTS = ("kill", "flag", "obelisk")
 BOLT = {"dmg": 12, "cd": 0.2, "speed": 800.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
 BOLT_LIFE = BOLT["range"] / BOLT["speed"]  # 0.44 s
 Q_AGE = 0.25  # s: a new bolt of yours carries its firing seq this long (the first view or two; the client adopts it then)
@@ -702,6 +711,7 @@ class Skiff:
         self.refill = {k: 0.0 for k in SPECIAL_IDS}  # s toward the next charge (paused at max, 0 while dead)
         self.gap = {k: 0.0 for k in SPECIAL_IDS}  # the refire gap left per special
         self.port_cd = 0.0  # step 9: portal re-entry cooldown
+        self.aspect = ASPECT_DEFAULT  # the player's map canvas w / h (owner rule 22: sets the shape of their view box)
         self.ai = None  # bots: role, goal, memory, ...
 
 
@@ -827,6 +837,8 @@ class Game(BaseGame):
                 s.special = sp
         if "seq" in msg:
             s.seq = int(num(msg.get("seq"), s.seq, 0, 2 ** 31 - 1))
+        if "aspect" in msg:  # owner rule 22: clamped, so no shape of window shows more than VIEW_AREA allows a side
+            s.aspect = num(msg.get("aspect"), s.aspect, ASPECT_MIN, ASPECT_MAX)
 
     # ------------------------------------------------------------ simulation
     def step(self, dt):
@@ -1537,19 +1549,55 @@ class Game(BaseGame):
             e["tm"] = tm
         self.events.append((self.ev_id, self.tick, e, to))
 
-    def _events_for(self, me, since):
-        """The events since this socket's last view (`since` = its last `bv`; a new socket starts from now)."""
+    def view_boxes(self, me):
+        """Owner rules 22-23: (cx, cy, half width, half height) of the recipient's screen and (same centre) its half
+        extents grown by VIEW_MARGIN (full data) and doubled (the influence box: minimap dots). Centred on their ship
+        (in the pen: where it waits there); a spectator (no ship) gets the arena's centre at 16:9."""
+        asp = me.aspect if me is not None else ASPECT_DEFAULT
+        hw, hh = math.sqrt(VIEW_AREA * asp) / 2, math.sqrt(VIEW_AREA / asp) / 2
+        cx, cy = (me.x, me.y) if me is not None else (self.arena.w / 2, self.arena.h / 2)
+        return cx, cy, hw + VIEW_MARGIN, hh + VIEW_MARGIN, 2 * hw, 2 * hh
+
+    def _events_for(self, me, since, box=None):
+        """The events since this socket's last view (`since` = its last `bv`; a new socket starts from now). With `box`
+        (view_boxes) only what the recipient may know (owner rule 22): an event at a spot past their full-data box is
+        dropped (news keeps its text, loses the spot); a ship's sound (`pid`) only while that ship is in the box."""
         if since is None:
             return []
-        return [e for eid, _tick, e, to in self.events
-                if eid > since and (to is None or (me is not None and to == me.pid))]
+        out = []
+        for eid, _tick, e, to in self.events:
+            if eid <= since or not (to is None or (me is not None and to == me.pid)):
+                continue
+            if box is not None:
+                cx, cy, fw, fh = box[:4]
+                if "x" in e and not (abs(e["x"] - cx) <= fw and abs(e["y"] - cy) <= fh):
+                    if e["k"] not in NEWS_EVENTS:
+                        continue
+                    e = {k: v for k, v in e.items() if k not in ("x", "y")}
+                pid = e.get("pid")
+                if pid is not None and (me is None or pid != me.pid):
+                    o = self.skiffs.get(pid)
+                    if o is None or not (abs(o.x - cx) <= fw and abs(o.y - cy) <= fh):
+                        continue
+            out.append(e)
+        return out
 
     # ------------------------------------------------------------ views
     def view(self, pid, since=None):
         me = self.skiffs.get(pid)
+        box = self.view_boxes(me)
+        cx, cy, fw, fh, iw, ih = box
+        full = lambda x, y: abs(x - cx) <= fw and abs(y - cy) <= fh  # noqa: E731
+        near = lambda x, y: abs(x - cx) <= iw and abs(y - cy) <= ih  # noqa: E731
+        dot = lambda kind, tm, x, y: [kind, tm, int(x // TILE), int(y // TILE)]  # noqa: E731 (no hull/energy/velocity)
+        dots = []
         skiffs = []
-        for s in self.skiffs.values():  # no fog (owner 2026-12-12): everyone sees every skiff
+        for s in self.skiffs.values():
             if not s.alive and not s.pen:
+                continue
+            if s is not me and not full(s.x, s.y):  # owner rules 22-23: off screen, a minimap dot at most
+                if near(s.x, s.y):
+                    dots.append(dot(DOT_SHIP, s.team, s.x, s.y))
                 continue
             # no aim angle (owner 2026-12-13: "do not give aim queues ... that other players would see")
             p = {"id": s.pid, "tm": s.team, "x": round(s.x), "y": round(s.y), "vx": round(s.vx), "vy": round(s.vy),
@@ -1564,19 +1612,35 @@ class Game(BaseGame):
         mine_pid = me.pid if me is not None else None
         bolts = [[b["id"], round(b["x"]), round(b["y"]), round(b["vx"]), round(b["vy"]), b["tm"]]
                  + ([b.get("q", 0)] if b["o"] == mine_pid and BOLT_LIFE - b["life"] < Q_AGE else [])
-                 for b in self.bolts]  # your own new ones carry their seq (V4; N2: only while young)
-        rics = [[p["id"], round(p["x"]), round(p["y"]), round(p["vx"]), round(p["vy"]), p["tm"]] for p in self.rics]
-        wisps = [[w["id"], round(w["x"]), round(w["y"]), round(w["a"], 2), w["tm"]] for w in self.wisps]
-        flasks = [[f["id"], round(f["x"]), round(f["y"]), round(f["vx"]), round(f["vy"]), f["tm"]] for f in self.flasks]
+                 for b in self.bolts if full(b["x"], b["y"])]  # your own new ones carry their seq (V4; N2: only young)
+        rics = [[p["id"], round(p["x"]), round(p["y"]), round(p["vx"]), round(p["vy"]), p["tm"]] for p in self.rics
+                if full(p["x"], p["y"])]
+        wisps, flasks = [], []
+        for w in self.wisps:
+            if full(w["x"], w["y"]):
+                wisps.append([w["id"], round(w["x"]), round(w["y"]), round(w["a"], 2), w["tm"]])
+            elif near(w["x"], w["y"]):
+                dots.append(dot(DOT_MISSILE, w["tm"], w["x"], w["y"]))
+        for f in self.flasks:
+            if full(f["x"], f["y"]):
+                flasks.append([f["id"], round(f["x"]), round(f["y"]), round(f["vx"]), round(f["vy"]), f["tm"]])
+            elif near(f["x"], f["y"]):
+                dots.append(dot(DOT_GRENADE, f["tm"], f["x"], f["y"]))
+        flags = []
+        for f in self.flags:  # the stand state is global; a flag away from home shows only where you could see it
+            row = {"tm": f["team"], "st": f["state"], "w": round(f["wait"], 1)}
+            if f["state"] == "home" or full(f["x"], f["y"]):
+                row["x"], row["y"] = round(f["x"]), round(f["y"])
+            elif near(f["x"], f["y"]):
+                dots.append(dot(DOT_FLAG, f["team"], f["x"], f["y"]))
+            flags.append(row)
         out = {
             "t": math.ceil(self.time_left), "sd": self.sudden, "score": self.score, "mercy": MERCY,
-            "s": skiffs, "b": bolts, "r": rics, "w": wisps, "g": flasks,
-            "fl": [{"tm": f["team"], "st": f["state"], "x": round(f["x"]), "y": round(f["y"]),
-                    "w": round(f["wait"], 1)} for f in self.flags],
+            "s": skiffs, "b": bolts, "r": rics, "w": wisps, "g": flasks, "d": dots, "fl": flags,
             **({"ob": [[o["own"], o["by"], round(o["hold"], 1)] for o in self.obelisks]} if self.obelisks else {}),
             "board": [{"id": s.pid, "n": s.name, "tm": s.team, "k": s.kills, "d": s.deaths, "c": s.caps,
                        "bot": s.ai is not None} for s in self.skiffs.values()],
-            "ev": self._events_for(me, since),
+            "ev": self._events_for(me, since, box),
             "bv": self.ev_id,
         }
         if me is not None:

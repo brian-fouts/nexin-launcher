@@ -28,8 +28,6 @@ export const bannerDye = (t: number) => (t === NEUTRAL ? NEUTRAL_DYE : DYES[t] ?
 export const VIEW_AREA = 270000;
 /** A laser (and ricochet) streak's length behind its head (world px, owner rule 17). */
 export const STREAK = 38;
-/** Skimmer's camera toggle key: V (kept from v1; Q is the special selector). */
-export const CAMERA_KEY = "v";
 /** The hull sprite's length at zoom 1 (art brief "Scale": 30 x 16 px). */
 export const HULL_LEN = 30;
 
@@ -46,12 +44,48 @@ export function viewRect(cx: number, cy: number, canvasW: number, canvasH: numbe
   return out;
 }
 
-/** The free camera (V) pans its centre over the platform only (the follow camera is never clamped: it is your ship). */
-export function panCamera(x: number, y: number, worldW: number, worldH: number,
-  out: [number, number] = [0, 0]): [number, number] {
-  out[0] = Math.min(worldW, Math.max(0, x));
-  out[1] = Math.min(worldH, Math.max(0, y));
+// ------------------------------------------------------------------------------------------------ view boxes + minimap
+// Owner rule 22: the camera always follows your ship (no free camera); the server sends full data only for your screen
+// (VIEW_AREA at your map canvas's aspect, clamped) + VIEW_MARGIN. Owner rule 23: around it, the influence box (the
+// screen grown by half a screen on every side) arrives as minimap dots, drawn in the bottom HUD's minimap.
+export const ASPECT_MIN = 0.5;
+export const ASPECT_MAX = 2.4;
+export const VIEW_MARGIN = 96;
+/** Minimap dot kinds (the server's DOT_*): [kind, team, tile x, tile y]. */
+export const DOT = { ship: 0, flag: 1, missile: 2, grenade: 3 } as const;
+
+/** The aspect the server is told (map canvas w / h), clamped as the server clamps it. */
+export function clampAspect(w: number, h: number): number {
+  const a = w / h;
+  if (!Number.isFinite(a) || a <= 0) return 16 / 9;
+  return Math.round(Math.min(ASPECT_MAX, Math.max(ASPECT_MIN, a)) * 100) / 100;
+}
+
+/** The influence box around (cx, cy): 2 x the VIEW_AREA screen at `aspect`, centred (owner rule 23). */
+export function influenceBox(cx: number, cy: number, aspect: number,
+  out = { x: 0, y: 0, w: 0, h: 0 }): { x: number; y: number; w: number; h: number } {
+  const w = 2 * Math.sqrt(VIEW_AREA * aspect), h = 2 * Math.sqrt(VIEW_AREA / aspect);
+  out.x = cx - w / 2; out.y = cy - h / 2; out.w = w; out.h = h;
   return out;
+}
+
+/** World -> minimap px for a box drawn into an mw x mh minimap (fit inside, centred): px = ox + x s. */
+export function minimapFit(box: { x: number; y: number; w: number; h: number }, mw: number, mh: number,
+  out = { s: 1, ox: 0, oy: 0 }): { s: number; ox: number; oy: number } {
+  const s = Math.min(mw / box.w, mh / box.h);
+  out.s = s;
+  out.ox = (mw - box.w * s) / 2 - box.x * s;
+  out.oy = (mh - box.h * s) / 2 - box.y * s;
+  return out;
+}
+
+/** The minimap's colour for a map cell: walls, bounce walls, low walls, floor; open space is left empty (null). */
+export function minimapCell(ch: string): string | null {
+  if (ch === "~") return null;
+  if (ch === "#") return "#8b93a3";
+  if (ch === "%") return "#7fd4ff";
+  if (ch === "o") return "#4b5262";
+  return "#2a2f3a";
 }
 
 // ------------------------------------------------------------------------------------------------ space (v2 step 5)

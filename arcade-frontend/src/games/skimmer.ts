@@ -13,8 +13,8 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  CAMERA_KEY, CHUNK, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
-  TileGrid, chunkPad, chunkRects, chunkScale, panCamera, clockText, deathText, flagLine, gameZoom,
+  CHUNK, DOT, clampAspect, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  TileGrid, chunkPad, chunkRects, chunkScale, clockText, deathText, flagLine, gameZoom,
   manaFrac, scoreText, shipSpeed, shotsLeft, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, MessageLine, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, type SpecialInfo,
@@ -56,7 +56,8 @@ export default function skimmer(c: GameCtx): GameClient {
   installShipArt(); // the artist's ships (skimmerShipArt.ts) through the drawShip seam
   const snaps = new Snapshots<any>(100);
   const isPlayer = c.role === "player";
-  const shell = new Hud(c, { game: "skimmer-skirmish", camera: "follow", cameraKey: CAMERA_KEY });
+  // owner rule 22: no camera toggle; the camera always follows your ship (in the pen: where it waits)
+  const shell = new Hud(c, { game: "skimmer-skirmish" });
   const blender = new SkiffBlender();
   const input = new InputSeq();
   const keys = new Set<string>();
@@ -72,7 +73,6 @@ export default function skimmer(c: GameCtx): GameClient {
   const names = new Map<string, string>(); // id -> name, refilled per snapshot (C4: no board.find per skiff per frame)
   // scratch objects for the draw loop (C4)
   const pr = { a: undefined as any, b: undefined as any, t: 0, bt: 0 };
-  const camOut: [number, number] = [0, 0];
   const view = { x: 0, y: 0, w: 0, h: 0 };
   const bolt = { x: 0, y: 0 };
   const shards: Shards[] = Array.from({ length: 8 }, () => ({ pts: [], t0: 0, tm: 0, on: false })); // pooled
@@ -133,7 +133,7 @@ export default function skimmer(c: GameCtx): GameClient {
   let lastNow = 0;
   let cam = { x: 0, y: 0 };
   let zoom = 1;
-  let camPrimed = false;
+  let aspect = 16 / 9; // the map canvas's w / h, clamped: sent with every input (owner rule 22: the server's view box)
 
   // ------------------------------------------------------------------------------- bottom HUD (v2 step 6)
   // Inside the shared bottom panel's fixed-size left column (never over the map): hull (red) and energy (blue) bars,
@@ -162,6 +162,60 @@ export default function skimmer(c: GameCtx): GameClient {
   shell.bar.status.parentElement?.append(box);
   // the scoreboard: team scores and each player's captures · kills/deaths, at the bottom panel's right end (never over
   // the map); rows are reused, text set with textContent only
+  // the minimap (owner rule 23): in the bottom panel (fixed size), never over the map: the platform around you out to
+  // the influence box, your ship, the dots the server sends, flags / stands and your screen's rectangle
+  const mini = document.createElement("canvas");
+  mini.classList.add("sk-mini");
+  mini.style.cssText = "flex:none;width:168px;height:100%;margin:0 8px;background:#05060c;border:1px solid #2a2f3a;border-radius:2px";
+  shell.bar.el.append(mini);
+  let miniMap: HTMLCanvasElement | null = null; // the whole platform at 2 px per tile, built once
+  const miniBox = { x: 0, y: 0, w: 0, h: 0 }, miniFit = { s: 1, ox: 0, oy: 0 };
+  const paintMini = (g: any) => {
+    if (!st) return;
+    const mw = Math.max(1, Math.round(mini.clientWidth || 168)), mh = Math.max(1, Math.round(mini.clientHeight || 80));
+    if (mini.width !== mw) mini.width = mw;
+    if (mini.height !== mh) mini.height = mh;
+    const m2 = mini.getContext("2d");
+    if (!m2) return;
+    if (!miniMap) {
+      miniMap = document.createElement("canvas");
+      const T = 2, rows = st.grid;
+      miniMap.width = (rows[0]?.length ?? 0) * T; miniMap.height = rows.length * T;
+      const c2 = miniMap.getContext("2d");
+      if (c2) for (let y = 0; y < rows.length; y++) for (let x = 0; x < rows[y].length; x++) {
+        const col = minimapCell(rows[y][x]);
+        if (col) { c2.fillStyle = col; c2.fillRect(x * T, y * T, T, T); }
+      }
+    }
+    const cx = cam.x, cy = cam.y;
+    influenceBox(cx, cy, aspect, miniBox);
+    const f = minimapFit(miniBox, mw, mh, miniFit);
+    const X = (x: number) => f.ox + x * f.s, Y = (y: number) => f.oy + y * f.s;
+    m2.clearRect(0, 0, mw, mh);
+    m2.save();
+    m2.beginPath(); m2.rect(X(miniBox.x), Y(miniBox.y), miniBox.w * f.s, miniBox.h * f.s); m2.clip();
+    m2.drawImage(miniMap, X(0), Y(0), st.w * f.s, st.h * f.s);
+    // stands, then flags you can place (home, or on your screen), then the dots, then the ships on your screen
+    st.stands.forEach(([sx, sy], t) => { m2.strokeStyle = FRINGE[t] ?? "#ccc"; m2.lineWidth = 1; m2.strokeRect(X(sx) - 3, Y(sy) - 3, 6, 6); });
+    for (const fl of g.fl ?? []) if (fl.x != null && fl.st !== "carried") { m2.fillStyle = bannerDye(fl.tm); m2.fillRect(X(fl.x) - 2, Y(fl.y) - 2, 4, 4); }
+    for (const d of g.d ?? []) {
+      const x = X((d[2] + 0.5) * st.tile), y = Y((d[3] + 0.5) * st.tile);
+      m2.fillStyle = d[0] === DOT.flag ? bannerDye(d[1]) : FRINGE[d[1]] ?? "#ccc";
+      const r = d[0] === DOT.ship ? 2 : d[0] === DOT.flag ? 2.5 : 1;
+      m2.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    for (const p of g.s ?? []) {
+      const own = p.id === g.me?.id;
+      m2.fillStyle = own ? "#ffffff" : FRINGE[p.tm] ?? "#ccc";
+      m2.beginPath(); m2.arc(X(own ? cx : p.x), Y(own ? cy : p.y), own ? 3 : 2, 0, Math.PI * 2); m2.fill();
+      if (p.fl != null) { m2.fillStyle = bannerDye(p.fl); m2.fillRect(X(p.x) + 1, Y(p.y) - 5, 3, 3); }
+    }
+    // your screen's rectangle
+    m2.strokeStyle = "rgba(255,255,255,.7)"; m2.lineWidth = 1;
+    m2.strokeRect(X(view.x), Y(view.y), view.w * f.s, view.h * f.s);
+    m2.restore();
+  };
+
   const board = document.createElement("div");
   board.classList.add("sk-board");
   board.style.cssText = "margin-left:auto;flex:none;width:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;" +
@@ -210,7 +264,8 @@ export default function skimmer(c: GameCtx): GameClient {
       muzzle(drawnMe.x, drawnMe.y, aim.x, aim.y, mz);
       bolts.fire(cmd.seq, mz.x, mz.y, aim.x - drawnMe.x, aim.y - drawnMe.y, st.bolt_speed ?? 800, lastMe.tm, t);
     }
-    c.send(extra ? { ...cmd, ...extra } : cmd as unknown as Record<string, unknown>);
+    const out = { ...cmd, aspect, ...extra };
+    c.send(out as unknown as Record<string, unknown>);
   };
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -545,7 +600,7 @@ export default function skimmer(c: GameCtx): GameClient {
   }
 
   function drawBanner(g2: CanvasRenderingContext2D, f: any, now: number) {
-    if (f.st === "carried") return; // drawn on the carrier
+    if (f.st === "carried" || f.x == null) return; // drawn on the carrier; off screen: no spot sent (rule 22)
     const wave = Math.sin(now / 150 + f.tm) * 2;
     g2.strokeStyle = "#3a2e22"; g2.lineWidth = 3;
     g2.beginPath(); g2.moveTo(f.x, f.y); g2.lineTo(f.x, f.y - 26); g2.stroke();
@@ -616,6 +671,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (hpBar.t.textContent !== hpT) hpBar.t.textContent = hpT;
     if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
     if (isPlayer && st) paintTiles();
+    paintMini(g);
     // your own killer / cause / counter line: held while you wait in the pen, with the countdown after it
     if (me && !me.alive) {
       const d = deathText(me.cause, st?.causes);
@@ -687,22 +743,10 @@ export default function skimmer(c: GameCtx): GameClient {
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
       drawnShips = skiffs;
       zoom = gameZoom(w, h);
-      shell.cameraAvailable(true);
-      if (shell.cameraMode === "follow" || !camPrimed) {
-        // v2 step 5: the camera is your ship, everywhere (never clamped at the platform's edge: space shows past it)
-        cam.x = mine ? mine.x : g.me ? g.me.x : st.w / 2;
-        cam.y = mine ? mine.y : g.me ? g.me.y : st.h / 2;
-        camPrimed = true;
-      } else { // manual: the arrow keys pan
-        const pan = 700 * dt;
-        let px = 0, py = 0;
-        if (keys.has("arrowleft")) px -= pan;
-        if (keys.has("arrowright")) px += pan;
-        if (keys.has("arrowup")) py -= pan;
-        if (keys.has("arrowdown")) py += pan;
-        panCamera(cam.x + px, cam.y + py, st.w, st.h, camOut);
-        cam.x = camOut[0]; cam.y = camOut[1];
-      }
+      // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge)
+      cam.x = mine ? mine.x : g.me ? g.me.x : st.w / 2;
+      cam.y = mine ? mine.y : g.me ? g.me.y : st.h / 2;
+      aspect = clampAspect(w, h);
       viewRect(cam.x, cam.y, w, h, zoom, view);
       perf.cam.x = cam.x; perf.cam.y = cam.y;
       aim.x = view.x + mouse.x / zoom;

@@ -67,9 +67,25 @@ beforeEach(async () => {
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("Skimmer Skirmish client", () => {
-  it("the HUD camera hotkey is V", () => {
-    expect(hudOpts[0].cameraKey).toBe("v");
-    expect(cameraKeyOf(hudOpts[0].cameraKey)).toBe("v");
+  it("owner rule 22: no camera toggle or key; every input carries the map aspect for the server's view box", () => {
+    expect(hudOpts[0].camera).toBeUndefined();
+    expect(hudOpts[0].cameraKey).toBeUndefined();
+    expect(cameraKeyOf(hudOpts[0].cameraKey)).not.toBe("v");
+    vi.advanceTimersByTime(60);
+    expect(typeof sent[0].aspect).toBe("number");
+    expect(sent[0].aspect).toBeGreaterThanOrEqual(0.5); expect(sent[0].aspect).toBeLessThanOrEqual(2.4);
+  });
+
+  it("owner rule 23: the minimap sits in the bottom panel and draws dots without throwing", () => {
+    const mini = dom.hud.all("sk-mini");
+    expect(mini.length).toBe(1);
+    let inBar = false; for (let p: any = mini[0]; p; p = p.parent) if (p.classList?.contains("cmdbar")) inBar = true;
+    expect(inBar).toBe(true);
+    const v: any = view(meAlive); v.d = [[0, 1, 5, 2], [1, 0, 6, 2], [2, 1, 7, 3], [3, 1, 2, 2]];
+    v.fl = [{ tm: 0, st: "dropped", w: 3 }, { tm: 1, st: "home", x: 208, y: 80, w: 0 }]; // a far flag: no spot
+    client.state(v, [], stat, 0);
+    client.state(v, [], undefined, 70);
+    expect(() => client.frame(300)).not.toThrow();
   });
 
   it("sends input every 50 ms with an increasing seq, and at once on a WASD press", () => {
@@ -435,10 +451,9 @@ describe("no popups (v2 step 6, tech V7)", () => {
     const { barLayout, BAR_H } = await import("./commandBarLogic");
     for (const w of [1024, 1280, 1920, 2560]) for (const n of [0, 2, 4]) expect(barLayout(n, w).height).toBe(BAR_H);
   });
-  it("WASD are never hotkeys: Q selects, V is the camera", async () => {
-    const { SELECT_KEY, CAMERA_KEY } = await import("./skimmerLogic");
+  it("WASD are never hotkeys: Q selects (no camera key: owner rule 22)", async () => {
+    const { SELECT_KEY } = await import("./skimmerLogic");
     expect(SELECT_KEY).toBe("q");
     expect("wasd").not.toContain(SELECT_KEY);
-    expect("wasd").not.toContain(CAMERA_KEY);
   });
 });

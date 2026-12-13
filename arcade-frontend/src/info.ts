@@ -74,7 +74,7 @@ export const GAMES: GameInfo[] = [
     tagline: "Small round ships fight over platforms floating in space. Steal the enemy flag and fly it home.",
     controls: ["WASD moves (let go to stop) · the mouse crosshair aims · hold left click: laser (costs energy) · right click: your picked special (when it has a charge)",
       "Mouse wheel or Q picks the special: bouncing laser, missile or grenade; charges refill while you live",
-      "V switches the camera; arrow keys pan it in manual mode",
+      "The camera follows your ship; the minimap shows what is around you",
       "Most captures when time runs out wins; 3 ahead ends it early; a tie goes to sudden death"],
     fun: "Nothing on your ship shows where you aim, so strafe past a wall and shoot from where they don't expect it. Lasers bank off bright walls and fly over low ones. A flag carrier is slower, so the chase is always on.",
   },

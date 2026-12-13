@@ -495,19 +495,117 @@ def test_ray_dda_blocks_on_walls_not_low_walls():
     assert ar.ray(9.5 * TILE, 12.5 * TILE, 10.5 * TILE, 13.5 * TILE) is not None
 
 
-def test_no_fog_everyone_sees_every_skiff_and_bolt():
+def test_no_fog_on_screen_walls_hide_nothing():
     g, a, b = duel()
     put(a, 9, 14)
-    put(b, 11, 14)  # behind a rampart
+    put(b, 11, 14)  # behind a wall, on screen
     assert "b" in {p["id"] for p in g.view("a")["s"]}
+    assert "fog" not in g.static()
+
+
+def boxes_of(g, s):
+    cx, cy, fw, fh, iw, ih = g.view_boxes(s)
+    return cx, cy, fw, fh, iw, ih
+
+
+def test_rule22_a_ship_past_the_screen_never_reaches_the_view():
+    """Owner rule 22: full data only inside the recipient's screen box (270,000 world px² at their clamped aspect,
+    centred on their ship) + 96 px; past the influence box nothing at all: no ship, bolt, shot sound or spot."""
+    g, a, b = duel()
+    put(a, 3, 3)
     put(b, 40, 27)  # across the arena
     for _ in range(2):
         hold(g, b, fire=1, ax=b.x - 300, ay=b.y)
         g.step(DT)
     v = g.view("a", 0)
-    assert "b" in {p["id"] for p in v["s"]} and v["b"]
-    assert any(e["k"] == "shot" and e["pid"] == "b" for e in v["ev"])
-    assert "fog" not in g.static()
+    assert "b" not in {p["id"] for p in v["s"]} and not v["b"] and not v["d"]
+    assert not any(e.get("pid") == "b" for e in v["ev"])
+    blob = json.dumps(v)
+    assert f'"x": {round(b.x)}' not in blob
+    # the boxes: 16:9 by default; full = screen + 96, influence = 2 x the screen
+    cx, cy, fw, fh, iw, ih = boxes_of(g, a)
+    assert (cx, cy) == (a.x, a.y)
+    assert (fw - 96) * 2 * (fh - 96) * 2 == pytest.approx(sk.VIEW_AREA) and (fw - 96) / (fh - 96) == pytest.approx(16 / 9)
+    assert (iw, ih) == (pytest.approx(2 * (fw - 96)), pytest.approx(2 * (fh - 96)))
+
+
+@pytest.mark.parametrize("asked, got", [(16 / 9, 16 / 9), (0.1, 0.5), (9.0, 2.4), ("x", 16 / 9), (-3, 0.5)])
+def test_rule22_reported_aspect_is_clamped(asked, got):
+    g, a, b = duel()
+    g.command("a", {"aspect": asked})
+    cx, cy, fw, fh, iw, ih = boxes_of(g, a)
+    assert (fw - 96) / (fh - 96) == pytest.approx(got)
+    assert (fw - 96) * (fh - 96) * 4 == pytest.approx(sk.VIEW_AREA)
+
+
+@pytest.mark.parametrize("aspect", [0.1, 16 / 9, 9.0])
+def test_rule22_nothing_outside_the_boxes_at_any_aspect(aspect):
+    """Every ship / shot in the payload is inside the full-data box; every dot inside the influence box; dots carry
+    kind, team and a tile only (no hull, energy, velocity or seq)."""
+    g = full_room()
+    me = g.skiffs[next(iter(g.skiffs))]
+    g.command(me.pid, {"aspect": aspect})
+    for k in range(240):
+        g.step(DT)
+        if k % 20:
+            continue
+        cx, cy, fw, fh, iw, ih = g.view_boxes(me)
+        v = g.view(me.pid, 0)
+        for p in v["s"]:
+            assert p["id"] == me.pid or (abs(p["x"] - cx) <= fw + 1 and abs(p["y"] - cy) <= fh + 1)
+        for rows in (v["b"], v["r"], v["w"], v["g"]):
+            for r in rows:
+                assert abs(r[1] - cx) <= fw + 1 and abs(r[2] - cy) <= fh + 1
+        for d in v["d"]:
+            assert len(d) == 4 and all(isinstance(x, int) for x in d)
+            x, y = (d[2] + 0.5) * TILE, (d[3] + 0.5) * TILE
+            assert abs(x - cx) <= iw + TILE and abs(y - cy) <= ih + TILE
+            assert not (abs(x - cx) <= fw - TILE and abs(y - cy) <= fh - TILE)
+        for f in v["fl"]:
+            if "x" in f and f["st"] != "home":
+                assert abs(f["x"] - cx) <= fw + 1 and abs(f["y"] - cy) <= fh + 1
+        for e in v["ev"]:
+            if "x" in e:
+                assert abs(e["x"] - cx) <= fw + 1 and abs(e["y"] - cy) <= fh + 1
+        assert len(json.dumps(v, separators=(",", ":"))) <= 8192
+
+
+def test_rule23_ships_just_past_the_screen_are_minimap_dots():
+    g, a, b = duel()
+    put(a, 10, 10)
+    cx, cy, fw, fh, iw, ih = boxes_of(g, a)
+    b.x, b.y = a.x + fw + 40, a.y  # past the screen + margin, inside the influence box
+    v = g.view("a")
+    assert "b" not in {p["id"] for p in v["s"]}
+    assert v["d"] == [[sk.DOT_SHIP, b.team, int(b.x // TILE), int(b.y // TILE)]]
+    b.x = a.x + iw + 10  # past the influence box: nothing
+    assert g.view("a")["d"] == []
+    b.x = a.x + fw - 10  # on screen: full data
+    assert "b" in {p["id"] for p in g.view("a")["s"]} and g.view("a")["d"] == []
+
+
+def test_rule23_a_carried_flag_far_away_has_no_spot_but_keeps_its_state():
+    g, a, b = duel()
+    put(a, 3, 3)
+    f = g.flags[0]
+    f["state"], f["x"], f["y"] = "dropped", 40 * TILE, 27 * TILE
+    row = [r for r in g.view("a")["fl"] if r["tm"] == f["team"]][0]
+    assert row["st"] == "dropped" and "x" not in row
+    cx, cy, fw, fh, iw, ih = boxes_of(g, a)
+    f["x"], f["y"] = a.x + fw + 30, a.y
+    v = g.view("a")
+    assert [sk.DOT_FLAG, f["team"], int(f["x"] // TILE), int(f["y"] // TILE)] in v["d"]
+    f["x"] = a.x + 50
+    row = [r for r in g.view("a")["fl"] if r["tm"] == f["team"]][0]
+    assert row["x"] == round(f["x"])
+
+
+def test_rule22_spectators_and_the_pen():
+    g, a, b = duel()
+    cx, cy, *_ = g.view_boxes(None)
+    assert (cx, cy) == (g.arena.w / 2, g.arena.h / 2)
+    g._kill(a, b, "bolt")
+    assert a.pen and g.view_boxes(a)[:2] == (a.x, a.y)  # centred on where it waits in the pen
 
 
 def test_perception_table_once_per_view_tick_and_symmetric():
@@ -526,14 +624,16 @@ def test_perception_table_once_per_view_tick_and_symmetric():
             assert pid in tab[q]
 
 
-def test_kill_news_reaches_everyone_with_its_place():
+def test_kill_news_reaches_everyone_its_place_only_on_screen():
     g, a, b = duel()
     put(a, 3, 1)
     put(b, 40, 25)
     since = g.ev_id
     g._kill(b, a, "bolt")
     ev = [e for e in g.view("a", since)["ev"] if e["k"] == "kill"]
-    assert ev and ev[0]["by"] == "Ann" and ev[0]["w"] == "bolt" and "x" in ev[0]
+    assert ev and ev[0]["by"] == "Ann" and ev[0]["w"] == "bolt" and "x" not in ev[0]  # rule 22: news, no spot
+    ev = [e for e in g.view("b", since)["ev"] if e["k"] == "kill"]
+    assert ev and "x" in ev[0]
 
 
 def test_events_reach_each_socket_once():
@@ -2416,6 +2516,7 @@ def test_v2_step7_each_bolt_carries_its_firing_input_seq_only_to_its_shooter():
     g.step(DT)
     bolt = next(x for x in g.bolts if x["o"] == "a")
     assert bolt["q"] == 41
+    at(b, a.x + 200, a.y + 100)  # on a's screen (rule 22)
     mine = [r for r in g.view("a")["b"] if r[0] == bolt["id"]][0]
     theirs = [r for r in g.view("b")["b"] if r[0] == bolt["id"]][0]
     assert len(mine) == 7 and mine[6] == 41 and len(theirs) == 6

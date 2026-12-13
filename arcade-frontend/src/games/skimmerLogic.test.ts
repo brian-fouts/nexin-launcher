@@ -6,7 +6,7 @@ import fixture from "./skimmerPhys.fixture.json";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  CAMERA_KEY, SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale, panCamera,
+  SELECT_KEY, CHUNK, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, OFFSCREEN_BUDGET, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
@@ -39,13 +39,11 @@ describe("game zoom and camera", () => {
       expect(v.x + v.w / 2).toBeCloseTo(cx, 9); expect(v.y + v.h / 2).toBeCloseTo(cy, 9);
     }
   });
-  it("the free camera (V) pans over the platform only; the follow camera has no clamp at all", () => {
-    expect(panCamera(-50, 5000, 1536, 960)).toEqual([0, 960]);
-    expect(panCamera(700, 300, 1536, 960)).toEqual([700, 300]);
-  });
-  it("the camera key is V, never a WASD key or the selector key Q", () => {
-    expect(CAMERA_KEY).toBe("v");
-    expect(["w", "a", "s", "d", SELECT_KEY]).not.toContain(CAMERA_KEY);
+  it("owner rule 22: no free camera at all (no camera key, no pan)", async () => {
+    const L: any = await import("./skimmerLogic");
+    expect(L.CAMERA_KEY).toBeUndefined();
+    expect(L.panCamera).toBeUndefined();
+    expect(["w", "a", "s", "d"]).not.toContain(SELECT_KEY);
   });
 });
 
@@ -474,5 +472,39 @@ describe("specials strip (owner rules 18-21)", () => {
     expect(l.length).toBe(64);
     expect(l.slice(0, 4).map((v) => Math.round(v))).toEqual([10, 20, 110, 20]);
     expect(l.slice(16, 20).map((v) => Math.round(v))).toEqual([10, 20, 10, 120]);
+  });
+});
+
+import { ASPECT_MAX, ASPECT_MIN, clampAspect, influenceBox, minimapCell, minimapFit } from "./skimmerLogic";
+
+describe("view boxes and the minimap (owner rules 22-23)", () => {
+  it("the aspect sent is the map canvas's, clamped to 0.5 .. 2.4 like the server", () => {
+    expect(clampAspect(1920, 1000)).toBe(1.92);
+    expect(clampAspect(4000, 500)).toBe(ASPECT_MAX);
+    expect(clampAspect(300, 1000)).toBe(ASPECT_MIN);
+    expect(clampAspect(0, 0)).toBeCloseTo(16 / 9);
+  });
+  it("the influence box is 2 x the screen each way, centred on you", () => {
+    const b = influenceBox(500, 300, 16 / 9);
+    expect(b.w).toBeCloseTo(2 * 692.8, 0); expect(b.h).toBeCloseTo(2 * 389.7, 0);
+    expect(b.x + b.w / 2).toBeCloseTo(500); expect(b.y + b.h / 2).toBeCloseTo(300);
+  });
+  it("the box fits inside the minimap, centred", () => {
+    const b = { x: 100, y: 50, w: 400, h: 200 };
+    const f = minimapFit(b, 160, 100);
+    expect(f.s).toBeCloseTo(0.4);
+    expect(f.ox + b.x * f.s).toBeCloseTo(0); expect(f.oy + b.y * f.s).toBeCloseTo(10);
+    expect(f.ox + (b.x + b.w) * f.s).toBeCloseTo(160);
+  });
+  it("space is left empty; walls, bounce walls, low walls and floor differ", () => {
+    expect(minimapCell("~")).toBeNull();
+    expect(new Set(["#", "%", "o", "."].map(minimapCell)).size).toBe(4);
+  });
+  it("a ship that comes into view starts where it is (no slide in); one that leaves is dropped, not frozen", () => {
+    const bl = new SkiffBlender();
+    const s = (id: string, x: number) => ({ id, tm: 1, x, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 100 });
+    const d = bl.blend([s("a", 0)], [s("a", 10), s("b", 400)], 0.5);
+    expect(d.map((x) => [x.id, x.x])).toEqual([["a", 5], ["b", 400]]);
+    expect(bl.blend([s("a", 10), s("b", 400)], [s("a", 20)], 0.5).map((x) => x.id)).toEqual(["a"]);
   });
 });
