@@ -19,8 +19,12 @@ Free-for-all base wars with visible upgrades (genre: "Pimp My Peon"). Code:
 
 - 1-8 humans + bots (default 3), walled base plots far apart on open ground, one layout per player count (step 5 of
   the 2026-12-11 plan; seats are assigned at the start). Late arrivals watch. Eliminated players keep watching.
-- The Garage spawns a grunt every 4 s up to 8 grunts. Grunts fight anything hostile within 150 u on the way to
-  your rally point. The Garage has 2500 HP and a turret.
+- The Garage spawns a grunt every 4 s up to 8 grunts. On the way to your rally point or queue, grunts fight the
+  nearest enemy you can see within 475 u (AGGRO, half a yard; grunt sight 300, so an army out alone engages at about
+  300-365 u, near your Garage, towers or scouts at up to 475). A chase ends 712 u (LEASH) from where the grunt left
+  its route or spot, then it goes back. Marching past another player's walls doesn't pull grunts inside them unless
+  their route ends in that plot. In their own yard grunts attack any enemy in it, at any distance, unleashed
+  (feedback 0a0c63eb, G2-G3). The Garage has 2500 HP and a turret.
 - Shop (5 levels each, cost x1.6 per level): Sword +5 dmg, Helmet +20 HP, Shield −8% damage, Boots +10 speed,
   Wings +12% attack speed, Gold Chain +30% bounty and +5% crits, Garage: +3 max grunts, Garage: −0.5 s per grunt.
 - Win: last Garage standing; at the time limit (setting, default 20 min) most kills wins.
@@ -464,6 +468,22 @@ first in `_find`: a grunt at home goes for the nearest raider, else the nearest 
 distance; a yard with enemies in it overrides `lock`. Held/queued grunts keep their spot/queue and go back to it.
 Tick at 8 x 26 grunts (full_house, Mac, median of 5): 1.09 ms before, 1.17 ms after. AGGRO, LEASH and the grid unchanged
 (G3).
+
+**G3 built (level-designer, 2026-12-13).** `bling.py`: AGGRO 475, SIGHT grunt 300, LEASH 712 from the grunt's
+`leave` point (set when it takes a target off its route or spot; cleared when it is back within 40 u of it or as
+close to its goal; reset by a new order or Stop), checked every tick, not at home. [GD6/BG4] `_visible(pid)`: one
+pass per player per tick (lazy, cleared by `_index`) over enemy grunts, buildings and Garages (edge) against your
+Garage 700, grunts 300 (own 300 u grid), towers 300, barricades 120; `_find` reads only that set; the yard defence
+(`_defend`) needs no sight. [GD8] `_index` stores each unit's and building's plot; `_find` skips targets inside a
+plot other than your own, the one you stand in, or the one your route (or rally) ends in. [BG1] `CELL = 260` grids;
+`near(grid, cell, x, y, reach)` scans ceil(reach / cell) rings: `_find` 475 (5 x 5), towers 240, splash its radius,
+barricade smash 90 (3 x 3). [BG2] full_house tick (8 x 26 grunts, Mac, median of 5): 1.18 ms before, 3.81 ms
+after; the pytest now asserts <= 10 ms. [BG5] `view()` untouched; the 30 KB snapshot test passes. Pytests:
+`test_bling_aggro.py` (470 engages / 480 not; unseen 400 not, own sight 290 yes / 310 not; one sight pass per tick;
+bait at equal speed given up at <= 712 + 19 u, back on its spot; march 140 u past a neighbour's wall ignores its tower
+and grunts in sight, a route ending in that plot engages them, an enemy outside the walls still pulls; a gate-stub
+raider pulls all 6 home grunts; ring counts) and `test_bling_orders.py` (leash from the leave point). Note: an army
+whose own spots spread into a neighbour's 52 u wall band or gate stub is a raider there (G2): the home army comes out.
 
 ### Steps
 1. **Reproduce** (game-dev; -). Failing pytest scenarios in `arcade-backend/arcade/tests/test_bling_orders.py` (or a

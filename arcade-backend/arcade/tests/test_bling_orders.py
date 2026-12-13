@@ -123,22 +123,36 @@ def test_resumes_the_queue_when_the_target_dies():
     assert near(u, *c, 60)  # finished the queue from its head: b, then c
 
 
-def test_resumes_the_queue_when_the_target_gets_more_than_one_and_a_half_aggro_away():
+def test_resumes_the_queue_when_the_leash_ends_the_chase():
+    """GD7 (G3): LEASH is measured from where the grunt left its route, not to the target."""
     g = game()
-    u, foe, b, c = queued_and_pulled(g)
-    run_units(g, 3)
-    assert u["tgt"] == ("u", foe["id"])
-    # between AGGRO and the leash: it keeps chasing
-    foe["x"], foe["y"] = u["x"] - 1.2 * bling.AGGRO, u["y"]
+    o = (2400.0, 1000.0)  # open ground on the pair layout
+    u = grunt(g, "p0", *o)
+    goal = (o[0], o[1] + 300)
+    g.command("p0", {"act": "order", "ids": [u["id"]], "x": goal[0], "y": goal[1]})
+    foe = grunt(g, "p1", o[0] + 150, o[1])
+    foe["hp"] = 1e9
+    g.command("p1", {"act": "stop", "ids": [foe["id"]]})
+    foe["lock"] = 10 ** 9
+    run_units(g, 0.3)
+    assert u["tgt"] == ("u", foe["id"]) and bling.dist(*u["leave"], *o) < 20
+    leave = u["leave"]
+    # the fight drifts: still within the leash, it keeps going
+    for v in (u, foe):
+        v["x"] += bling.LEASH - 40
+    foe["route"][:] = [(foe["x"], foe["y"])]
     run_units(g, 0.3)
     assert u["tgt"] == ("u", foe["id"])
-    # past 1.5 x AGGRO: back to the queue (the foe stays put there, not chasing back)
-    foe["x"], foe["y"] = u["x"] - 1.6 * bling.AGGRO, u["y"]
-    foe["route"][:], foe["tgt"], foe["lock"] = [(foe["x"], foe["y"])], None, 10 ** 9
-    run_units(g, 0.3)
+    # past the leash from the leave point: back to the queue, and the foe out there is not picked again
+    for v in (u, foe):
+        v["x"] += 60
+    foe["route"][:] = [(foe["x"], foe["y"])]
+    run_units(g, 0.1)
     assert u["tgt"] is None
+    run_units(g, 1)
+    assert u["tgt"] is None and bling.dist(u["x"], u["y"], *leave) < bling.LEASH
     run_units(g, 20)
-    assert near(u, *c, 60) and u["route"] == [c]
+    assert near(u, *goal, 30) and u["route"] == [goal] and u["leave"] is None
 
 
 def test_retargeting_is_at_most_every_quarter_second_and_staggered():
@@ -184,7 +198,7 @@ def full_house(pids):
 
 
 def test_tick_is_cheap_at_eight_players_of_26_grunts():
-    """tech S1: <= 10 ms a tick on the Mac at 208 grunts (asserted with 2x slack)."""
+    """tech S1, BG2: <= 10 ms a tick on the Mac at 208 grunts with AGGRO 475 / LEASH 712 (G3: 3.8 ms measured)."""
     g = full_house([f"p{k}" for k in range(8)])
     assert len(g.units) == 208
     for _ in range(5):  # they meet
@@ -196,7 +210,8 @@ def test_tick_is_cheap_at_eight_players_of_26_grunts():
         g.step(DT)
         times.append(time.perf_counter() - t0)
     assert fights > 150  # a real brawl, not an idle map
-    assert sum(times) / len(times) <= 0.020, f"mean tick {1000 * sum(times) / len(times):.1f} ms"
+    assert bling.AGGRO == 475 and bling.LEASH == 712
+    assert sum(times) / len(times) <= 0.010, f"mean tick {1000 * sum(times) / len(times):.1f} ms"
 
 
 def test_snapshot_is_small_and_paths_go_only_to_the_owner():

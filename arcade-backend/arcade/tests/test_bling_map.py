@@ -191,7 +191,7 @@ def test_worn_paths_start_at_a_gate_centre_and_run_straight_out_before_turning(n
 # ------------------------------------------------------------------------------------------------ economy and Garage
 def test_step_4_constants():
     assert bling.INCOME == 5.0 and bling.KILL_PAY == 1.8 and bling.SIGHT["garage"] == 700
-    assert bling.AGGRO == 260 and bling.SPAWN_EVERY == 2.5
+    assert bling.AGGRO == 475 and bling.SPAWN_EVERY == 2.5
     assert bling.Game({}, random.Random(1)).time_limit == 20 * 60
 
 

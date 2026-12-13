@@ -38,9 +38,12 @@ ROAD_STUB = 190  # a worn path runs this far straight out of a gate before its f
 # stub. The band: a raider hits a barricade standing against the wall from up to 56 + 26 - 40 = 42 u outside it
 YARD_BAND = 52
 GRUNT = dict(hp=120, dmg=12, speed=75, range=26, cd=1.1, armor=0)
-AGGRO = 260  # owner: "the perception radius needs to increase so they will auto-attack stuff in their base"
-# fog of war: what you see round your things (garage 380 -> 700 in step 5: it sees raiders anywhere in its yard)
-SIGHT = dict(grunt=230, tower=300, barricade=120, garage=L.SIGHT_GARAGE)
+# feedback 0a0c63eb step 3 brief (GD6): a grunt picks the nearest enemy within AGGRO (half a 950 yard; < half the
+# view's short side, so every fight it picks is on your screen) that its owner sees this tick
+AGGRO = 475
+# fog of war: what you see round your things (garage 380 -> 700 in step 5: it sees raiders anywhere in its yard);
+# grunt 230 -> 300 in G3: equal to tower sight, more than tower range 240, so a marching army sees a tower first
+SIGHT = dict(grunt=300, tower=300, barricade=120, garage=L.SIGHT_GARAGE)
 START_GOLD = 150
 INCOME = L.INCOME  # gold a second, for everyone still in (4 -> 5 with the longer walks, step 4)
 SPAWN_EVERY = 2.5
@@ -64,7 +67,10 @@ BOUNTY_GRUNT, KILL_PAY = 10, L.KILL_PAY  # a grunt pays round(KILL_PAY x (BOUNTY
 GARAGE_UNDER_ATTACK = 10.0  # s between "Your Garage is under attack" events per player
 # plan 2026-12-08 step 3 (tech S1-S3): queued orders, a spatial grid, staggered retargeting
 RETARGET_TICKS = 5  # a grunt looks for a new target at most every 0.25 s (20 Hz), staggered by id
-LEASH = 1.5 * AGGRO  # a grunt chases its target until it is this far away, then goes back to its queue
+# GD7: a grunt off its route chases until it is this far from where it left its route or spot (its "leave" point),
+# then goes back; AGGRO + 237 u, so a target that steps back is still finished. Not at home: yard defence is unleashed
+LEASH = 712
+CELL = 260  # the unit and building grids (BG1: decoupled from AGGRO; near() scans as many rings as the reach needs)
 ARRIVE = 20  # reached a queued waypoint (each grunt aims at its own spot round it)
 OB_CELL = 100  # the obstacle grid (walls + barricades) for pushing grunts out
 CROWD = 24  # the crowd grid (own grunts don't stack)
@@ -166,11 +172,13 @@ def bucket(items, cell, xy):
     return g
 
 
-def near(grid, cell, x, y):
-    """Everything in the 3 x 3 cells round (x, y): all within `cell` of it, and a few more."""
+def near(grid, cell, x, y, reach=None):
+    """Everything in the cells round (x, y) that can hold something within `reach` of it (default `cell`): ceil(reach
+    / cell) rings, so 3 x 3 cells up to one cell's reach, 5 x 5 up to two (BG1), and a few more."""
+    k = 1 if reach is None else max(1, math.ceil(reach / cell))
     ci, cj = int(x // cell), int(y // cell)
-    for i in (ci - 1, ci, ci + 1):
-        for j in (cj - 1, cj, cj + 1):
+    for i in range(ci - k, ci + k + 1):
+        for j in range(cj - k, cj + k + 1):
             yield from grid.get((i, j), ())
 
 
@@ -325,8 +333,10 @@ class Map:
     def yard_of(self, x, y):
         """The seat whose yard (x, y) is in (plot first, then wall band and gate stubs), or None on the open ground."""
         k = self.plot_of(x, y)
-        if k is not None:
-            return k
+        return k if k is not None else self.band_of(x, y)
+
+    def band_of(self, x, y):
+        """The seat whose wall band or gate stub (x, y) is in (the yard outside the plot), else None."""
         for k, ((ax, ay, bx, by), rects) in enumerate(self.yards):
             if ax <= x <= bx and ay <= y <= by:
                 for (x0, y0, x1, y1) in rects:
@@ -366,8 +376,10 @@ class Game(BaseGame):
         self.nid = 0
         self.started = False
         self.ticks = 0  # _units calls (the retarget stagger)
-        self.grid: dict = {}  # units by AGGRO cell, rebuilt once a tick (tech S2)
-        self.bgrid: dict = {}  # buildings by AGGRO cell
+        self.grid: dict = {}  # units by CELL, rebuilt once a tick (tech S2, BG1)
+        self.bgrid: dict = {}  # buildings by CELL
+        self.plot_at: dict = {}  # unit or building key ("u"/"b", id) -> the seat whose plot it stands in (GD8)
+        self._vis: dict = {}  # pid -> the enemy keys it sees this tick (BG4: one pass per player per tick, lazily)
         self.raiders: dict = {}  # owner of a yard -> enemy grunts inside it (Map.yard_of)
         self.yard_builds: dict = {}  # owner of a yard -> enemy buildings inside it
         self.at_home: set = set()  # ids of the grunts inside their own yard
@@ -453,7 +465,7 @@ class Game(BaseGame):
                         u["route"].clear()
                     u["hold"] = False
                     if not queue:
-                        u["tgt"], u["via"] = None, None
+                        u["tgt"], u["via"], u["leave"] = None, None, None
         elif act == "stop":
             # owner: "the S key should clear the command queue and make the selected units stop moving. They will still
             # respond to agro": each chosen grunt holds where it stands (a one-point queue on its own spot); _find
@@ -464,7 +476,7 @@ class Game(BaseGame):
                 if u and u["owner"] == pid:
                     u["route"][:] = [(u["x"], u["y"])]
                     u["hold"] = True
-                    u["tgt"], u["via"] = None, None
+                    u["tgt"], u["via"], u["leave"] = None, None, None
         elif act == "buy":
             self.buy(pid, msg.get("slot"))
         elif act == "build":
@@ -593,7 +605,8 @@ class Game(BaseGame):
         p["n_units"] += 1
         self.units[uid] = {"id": uid, "owner": pid, "x": p["gx"] + math.cos(a) * (GARAGE_R + 16),
                            "y": p["gy"] + math.sin(a) * (GARAGE_R + 16), "hp": float(s["hp"]), "cd": 0.0, "tgt": None,
-                           "lock": 0, "fight": False, "via": None, "direct": True, "stuck": 0.0, "route": [], "hold": False}
+                           "lock": 0, "fight": False, "via": None, "direct": True, "stuck": 0.0, "route": [], "hold": False,
+                           "leave": None}
 
     def _obstacles(self):
         return self.map.walls + [b["rect"] for b in self.builds.values() if b["kind"] == "barricade"]
@@ -603,15 +616,18 @@ class Game(BaseGame):
         return px <= x <= px + pw and py <= y <= py + ph
 
     def _index(self):
-        """Once a tick (tech S2, BG3): units and buildings into AGGRO-sized cells; per yard (Map.yard_of) the enemy
-        grunts and enemy buildings in it, and which grunts stand in their own yard."""
-        self.grid = bucket(self.units.values(), AGGRO, lambda u: (u["x"], u["y"]))
-        self.bgrid = bucket(self.builds.values(), AGGRO, lambda b: (b["x"], b["y"]))
+        """Once a tick (tech S2, BG3): units and buildings into CELL-sized cells; which plot each stands in (GD8); per
+        yard (Map.yard_of) the enemy grunts and enemy buildings in it, and which grunts stand in their own yard."""
+        self.grid = bucket(self.units.values(), CELL, lambda u: (u["x"], u["y"]))
+        self.bgrid = bucket(self.builds.values(), CELL, lambda b: (b["x"], b["y"]))
+        self._vis = {}
         homes = {p["home"]: q for q, p in self.p.items() if not p["out"]}
-        self.raiders, self.yard_builds, self.at_home = {}, {}, set()
-        yard_of = self.map.yard_of
+        self.raiders, self.yard_builds, self.at_home, self.plot_at = {}, {}, set(), {}
+        plot_of, band_of = self.map.plot_of, self.map.band_of
         for u in self.units.values():
-            q = homes.get(yard_of(u["x"], u["y"]))
+            k = plot_of(u["x"], u["y"])
+            self.plot_at[("u", u["id"])] = k
+            q = homes.get(k if k is not None else band_of(u["x"], u["y"]))
             if q is None:
                 continue
             if q == u["owner"]:
@@ -619,7 +635,8 @@ class Game(BaseGame):
             else:
                 self.raiders.setdefault(q, []).append(u)
         for b in self.builds.values():
-            q = homes.get(yard_of(b["x"], b["y"]))
+            self.plot_at[("b", b["id"])] = plot_of(b["x"], b["y"])
+            q = homes.get(self.map.yard_of(b["x"], b["y"]))
             if q is not None and q != b["owner"]:
                 self.yard_builds.setdefault(q, []).append(b)
 
@@ -637,29 +654,86 @@ class Game(BaseGame):
             return ("b", min(bs, key=lambda b: dist(ux, uy, b["x"], b["y"]))["id"])
         return None
 
+    def _visible(self, pid):
+        """BG4: the enemy grunts, buildings and Garages `pid` sees this tick, one pass per player per tick (on first
+        use; _index clears it). Same rule as the fog of war (_sees): a Garage counts once its edge is in sight."""
+        vis = self._vis.get(pid)
+        if vis is not None:
+            return vis
+        p = self.p[pid]
+        if p["out"]:
+            vis = self._vis[pid] = {("u", i) for i in self.units} | {("b", i) for i in self.builds} | {("g", q) for q in self.p}
+            return vis
+        vis = self._vis[pid] = set()
+        gx, gy, gs, sg = p["gx"], p["gy"], SIGHT["garage"], SIGHT["grunt"]
+        mine = bucket((u for u in self.units.values() if u["owner"] == pid), sg, lambda u: (u["x"], u["y"]))
+        eyes = [(b["x"], b["y"], SIGHT[b["kind"]]) for b in self.builds.values() if b["owner"] == pid]
+
+        hyp, get = math.hypot, mine.get
+
+        def sees(x, y, pad=0.0):  # the hot loop of the pass: plain loops, no generators
+            if hyp(x - gx, y - gy) <= gs + pad:
+                return True
+            r, ci, cj = sg + pad, int(x // sg), int(y // sg)
+            k = 1 if pad <= 0 else math.ceil(r / sg)
+            for i in range(ci - k, ci + k + 1):
+                for j in range(cj - k, cj + k + 1):
+                    for v in get((i, j), ()):
+                        if hyp(x - v["x"], y - v["y"]) <= r:
+                            return True
+            for ex, ey, er in eyes:
+                if hyp(x - ex, y - ey) <= er + pad:
+                    return True
+            return False
+
+        for v in self.units.values():
+            if v["owner"] != pid and sees(v["x"], v["y"]):
+                vis.add(("u", v["id"]))
+        for b in self.builds.values():
+            if b["owner"] != pid and sees(b["x"], b["y"]):
+                vis.add(("b", b["id"]))
+        for q, o in self.p.items():
+            if q != pid and not o["out"] and sees(o["gx"], o["gy"], GARAGE_R):
+                vis.add(("g", q))
+        return vis
+
     def _find(self, u):
-        """The nearest enemy within aggro: grunts first, then buildings, then Garages. A grunt
-        inside its own yard first defends it (_defend: any enemy in the yard, however far). Grid lookups and the
-        per-yard lists only (3 x 3 cells of AGGRO; call _index first)."""
+        """The nearest enemy within AGGRO that the owner sees (GD6, _visible): grunts first, then buildings, then
+        Garages. A grunt inside its own yard first defends it (_defend: any enemy in the yard, however far, seen or not).
+        Off its leave point (GD7) only targets within LEASH of that point. Inside another player's walls (that plot)
+        only if the grunt stands in that plot or its route ends there (GD8: marching past a yard doesn't drag it in).
+        Grid lookups and the per-yard lists only (call _index first)."""
         home = self._defend(u)
         if home is not None:
             return home
         me, ux, uy = u["owner"], u["x"], u["y"]
+        vis = self._visible(me)
+        r = u["route"]
+        end = r[-1] if r else self.p[me]["rally"]
+        ok = {self.p[me]["home"], self.plot_at.get(("u", u["id"])), self.map.plot_of(*end)}
+        plot_at, leave = self.plot_at, u.get("leave")
+
+        def allowed(key, x, y):
+            k = plot_at.get(key)
+            return (key in vis and (k is None or k in ok)
+                    and (leave is None or dist(leave[0], leave[1], x, y) <= LEASH))
+
         best, bd = None, AGGRO
-        for v in near(self.grid, AGGRO, ux, uy):
+        for v in near(self.grid, CELL, ux, uy, AGGRO):
             if v["owner"] != me and v["id"] in self.units:
                 d = dist(ux, uy, v["x"], v["y"])
-                if d < bd:
+                if d < bd and allowed(("u", v["id"]), v["x"], v["y"]):
                     best, bd = ("u", v["id"]), d
-        for b in near(self.bgrid, AGGRO, ux, uy):
+        for b in near(self.bgrid, CELL, ux, uy, AGGRO + 20):
             if b["owner"] != me and b["id"] in self.builds:
                 d = dist(ux, uy, b["x"], b["y"]) - 20
-                if d < bd * 0.9:
+                if d < bd * 0.9 and allowed(("b", b["id"]), b["x"], b["y"]):
                     best, bd = ("b", b["id"]), d
         for q, p in self.p.items():
             if q != me and not p["out"]:
                 d = dist(ux, uy, p["gx"], p["gy"]) - GARAGE_R
-                if d < bd:
+                if d < bd and ("g", q) in vis and p["home"] in ok and (
+                        leave is None or dist(leave[0], leave[1], p["gx"], p["gy"]) - GARAGE_R <= LEASH):
                     best, bd = ("g", q), d
         return best
 
@@ -744,20 +818,32 @@ class Game(BaseGame):
             pos = self._pos(u["tgt"]) if u["tgt"] else None
             if pos is None:
                 u["tgt"] = None  # the target died: back to the queue (resumes from its head)
+            home = u["id"] in self.at_home
+            leave = u.get("leave")
+            if pos is not None and leave is not None and not home and dist(u["x"], u["y"], *leave) > LEASH:
+                # GD7: LEASH from where it left its route or spot (checked every tick): give up, go back
+                u["tgt"], pos, u["via"], u["direct"], u["lock"] = None, None, None, False, 0
             # a lock (2 s on a barricade) holds, unless the grunt is home and its yard has enemies in it
-            if think and (self.ticks >= u["lock"] or u["id"] in self.at_home and (
+            if think and (self.ticks >= u["lock"] or home and (
                     u["owner"] in self.raiders or u["owner"] in self.yard_builds)):
-                # a new target at most every 0.25 s (tech S2). With none in aggro, keep chasing the old one until it is
-                # more than LEASH away, then go back to the queue
+                # a new target at most every 0.25 s (tech S2). With none in aggro, keep chasing the old one (the leash
+                # above ends the chase), then go back to the queue
                 new = self._find(u)
-                if new is None and pos is not None and dist(u["x"], u["y"], pos[0], pos[1]) <= LEASH:
+                if new is None and pos is not None:
                     new = u["tgt"]
                 if new != u["tgt"]:
                     u["via"], u["direct"] = None, False
+                if new is not None and u.get("leave") is None:
+                    u["leave"] = (u["x"], u["y"])  # left its route or spot here
                 u["tgt"] = new
                 pos = self._pos(new) if new else None
             if pos is None:
                 (tx, ty), rad = self._goal(u), 0
+                leave = u.get("leave")
+                # back on its way: near the leave point, or as close to its goal as it was there
+                if leave is not None and (dist(u["x"], u["y"], *leave) <= 2 * ARRIVE
+                                          or dist(u["x"], u["y"], tx, ty) <= dist(leave[0], leave[1], tx, ty)):
+                    u["leave"] = None
             else:
                 tx, ty, rad = pos
             d = dist(u["x"], u["y"], tx, ty)
@@ -784,10 +870,12 @@ class Game(BaseGame):
             # blocked by an enemy barricade: smash it
             u["stuck"] = u["stuck"] + dt if moved < step * 0.3 else 0.0
             if u["stuck"] > 0.6:
-                close = [b for b in near(self.bgrid, AGGRO, u["x"], u["y"]) if b["owner"] != u["owner"]
+                close = [b for b in near(self.bgrid, CELL, u["x"], u["y"], 90) if b["owner"] != u["owner"]
                          and b["kind"] == "barricade" and b["id"] in self.builds and dist(u["x"], u["y"], b["x"], b["y"]) < 90]
                 if close:
                     u["tgt"] = ("b", min(close, key=lambda b: dist(u["x"], u["y"], b["x"], b["y"]))["id"])
+                    if u.get("leave") is None:
+                        u["leave"] = (u["x"], u["y"])
                     u["lock"] = self.ticks + 2 * TICK  # stays on it for 2 s
                 u["stuck"] = 0.0
 
@@ -796,7 +884,7 @@ class Game(BaseGame):
         self._damage(tgt, s["dmg"], u["owner"])
         if s["splash_k"]:  # splash: everything enemy round the target takes a share
             self.emit("splash", x=r1(tx), y=r1(ty), r=s["splash_r"])
-            for v in list(near(self.grid, AGGRO, tx, ty)):  # splash reach < AGGRO: the 3 x 3 cells cover it
+            for v in list(near(self.grid, CELL, tx, ty, s["splash_r"])):  # BG1: its own reach
                 if v["id"] in self.units and v["owner"] != u["owner"] and (tgt[0] != "u" or v["id"] != tgt[1]) and dist(v["x"], v["y"], tx, ty) <= s["splash_r"]:
                     self._damage(("u", v["id"]), s["dmg"] * s["splash_k"], u["owner"])
 
@@ -867,7 +955,7 @@ class Game(BaseGame):
             b["cd"] -= dt
             if b["cd"] > 0:
                 continue
-            foes = [u for u in near(self.grid, AGGRO, b["x"], b["y"])  # range < AGGRO: the 3 x 3 cells cover it
+            foes = [u for u in near(self.grid, CELL, b["x"], b["y"], spec["range"])  # BG1: its own reach
                     if u["owner"] != b["owner"] and u["id"] in self.units and dist(u["x"], u["y"], b["x"], b["y"]) <= spec["range"]]
             if foes:
                 v = min(foes, key=lambda u: dist(u["x"], u["y"], b["x"], b["y"]))
