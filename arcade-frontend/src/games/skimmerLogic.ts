@@ -590,11 +590,25 @@ export interface DrawnBolt {
   fx0: number; fy0: number; // where it was first drawn (the muzzle): the streak's tail never reaches back past it
   dx: number; dy: number; // drawn flight direction this frame (reflected at a bounce wall face before the server says)
   seen: boolean; on: boolean;
+  mine: boolean; // you fired it
+  /** your bolt reached an enemy's drawn hull: not drawn any more (verify fix 2); the server still decides the hit, and
+   *  the entry stays until its row goes so the server bolt is never re-drawn */
+  spent: boolean;
 }
+/** The hull radius a drawn own bolt stops at (world px; the server's skiff radius). */
+export const BOLT_HULL_R = 12;
 export const BOLT_FADE_MS = 100;
 /** A predicted bolt the server never confirms (it refused the shot) goes after this long. */
 export const BOLT_ORPHAN_MS = 700;
 const SEQ_MATCH = 8; // inputs (50 ms each) between the predicted and the server's firing seq
+
+/** Does the segment (x0, y0)-(x1, y1) pass within r of (cx, cy)? */
+export function segCircle(x0: number, y0: number, x1: number, y1: number, cx: number, cy: number, r: number): boolean {
+  const vx = x1 - x0, vy = y1 - y0, l2 = vx * vx + vy * vy;
+  const t = l2 > 0 ? Math.max(0, Math.min(1, ((cx - x0) * vx + (cy - y0) * vy) / l2)) : 0;
+  const dx = x0 + vx * t - cx, dy = y0 + vy * t - cy;
+  return dx * dx + dy * dy <= r * r;
+}
 
 /** Own bolts are predicted at the drawn muzzle the moment you fire and adopt the server bolt carrying that seq; every
  *  other bolt starts at its shooter's drawn muzzle. Exactly one drawn bolt per shot; pooled (C4). */
@@ -604,8 +618,8 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, dx: 1, dy: 0, seen: false, on: true };
-    b.on = true; b.ox = b.oy = 0; b.seen = false;
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false };
+    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false;
     this.list.push(b);
     return b;
   }
@@ -615,7 +629,7 @@ export class BoltTracker {
   /** You fired (predicted): a bolt from the drawn muzzle `m` toward the aim at `speed` px/s. */
   fire(seq: number, mx: number, my: number, dirX: number, dirY: number, speed: number, tm: number, now: number): DrawnBolt {
     const d = Math.hypot(dirX, dirY) || 1, b = this.take();
-    b.id = -1; b.seq = seq; b.own = true; b.tm = tm;
+    b.id = -1; b.seq = seq; b.own = true; b.mine = true; b.tm = tm;
     b.bx = mx; b.by = my; b.tb = now; b.vx = (dirX / d) * speed; b.vy = (dirY / d) * speed; b.tf = now;
     b.x = mx; b.y = my; b.fx0 = mx; b.fy0 = my; this.lastFire = now;
     return b;
@@ -624,7 +638,7 @@ export class BoltTracker {
   /** This frame's server bolts: rows [id, x, y, vx, vy, tm, seq?] placed `since` s after their snapshot. `shooter`
    *  finds the drawn muzzle for a new bolt (null: none, start on the server path). */
   sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean,
-    grid?: TileGrid | null) {
+    grid?: TileGrid | null, hulls?: ArrayLike<{ x: number; y: number; tm: number; fa?: number }>) {
     for (const b of this.list) b.seen = false;
     const m = { x: 0, y: 0 };
     for (const r of rows) {
@@ -644,7 +658,7 @@ export class BoltTracker {
       }
       if (!b) { // someone else's (or an own bolt nobody predicted): from the shooter's drawn muzzle
         b = this.take();
-        b.id = r[0]; b.seq = r.length > 6 ? r[6] : 0; b.own = false; b.tm = r[5];
+        b.id = r[0]; b.seq = r.length > 6 ? r[6] : 0; b.own = false; b.mine = r.length > 6; b.tm = r[5];
         b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4]; b.tf = now;
         b.fx0 = sx; b.fy0 = sy;
         if (shooter(r, m)) { b.ox = m.x - sx; b.oy = m.y - sy; b.fx0 = m.x; b.fy0 = m.y; }
@@ -663,12 +677,21 @@ export class BoltTracker {
       else if (b.id < 0 && now - b.tb > BOLT_ORPHAN_MS) this.drop(i); // never confirmed
     }
     for (const b of this.list) {
+      const lx = b.x, ly = b.y;
       b.x = this.posX(b, now); b.y = this.posY(b, now);
       const sp = Math.hypot(b.vx, b.vy) || 1;
       b.dx = b.vx / sp; b.dy = b.vy / sp;
       if (grid) { // art round 1 (c): the head stops at a wall face, reflects at a bounce wall face, never draws inside
         clipShot(grid, b.bx + b.ox * this.fade(b, now), b.by + b.oy * this.fade(b, now), b.x, b.y, clipOut);
         b.x = clipOut.x; b.y = clipOut.y; b.dx = clipOut.dx; b.dy = clipOut.dy;
+      }
+      // verify fix 2: your bolt ends at the first enemy hull it crosses this frame (no flying on past it)
+      if (b.mine && !b.spent && hulls) {
+        for (let i = 0; i < hulls.length; i++) {
+          const h = hulls[i];
+          if (h.tm === b.tm || (h.fa ?? 0) > 0) continue;
+          if (segCircle(lx, ly, b.x, b.y, h.x, h.y, BOLT_HULL_R)) { b.spent = true; break; }
+        }
       }
     }
   }

@@ -22,7 +22,7 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import { icePreload } from "./games/iceLoading";
 import { TOAST_MS, ToastClock, paintToast, toastLook } from "./toastClock";
-import { NetMeter, PING_EVERY } from "./netMeter";
+import { NetMeter, PING_EVERY, recoveryNotice } from "./netMeter";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -317,7 +317,7 @@ function playPage(gi: GameInfo) {
       lagBanner.classList.toggle("hidden", !look.banner);
     }
     const gap = meter.takeRecovery();
-    if (gap !== null) toast(`Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`, "#ffd43b");
+    recoveryNotice(gap, client, toast); // no popups in Skimmer: its HUD message line
   }
 
   function frame(now: number) {

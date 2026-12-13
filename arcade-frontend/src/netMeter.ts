@@ -80,3 +80,12 @@ export class NetMeter {
     return { level: pingLevel(ms), ping: ms, badge: `${ms} ms`, banner: null };
   }
 }
+
+/** After a stall: tells the player everyone jumped. A game with no popups (Skimmer Skirmish) takes it in its own HUD
+ *  message line (`notice` returns true); every other game gets the arcade toast. */
+export function recoveryNotice(gap: number | null, client: { notice?(text: string): boolean } | null | undefined,
+  toast: (text: string, color: string) => void) {
+  if (gap === null) return;
+  const text = `Back after ${(gap / 1000).toFixed(1)} s of lag: everyone jumped to where they are now`;
+  if (!client?.notice?.(text)) toast(text, "#ffd43b");
+}

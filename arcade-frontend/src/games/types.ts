@@ -17,6 +17,9 @@ export interface GameClient {
   /** Where the toast stack starts (stage px from the top), for a game whose own header sits where the toasts go
    *  (Chonk Sticks' score header); unset = the default (style.css .toasts). */
   toastTop?: number;
+  /** A game with no popups (Skimmer Skirmish) shows arcade notices (the lag recovery line) in its own HUD message
+   *  line and returns true; unset or false = the arcade toast. */
+  notice?(text: string): boolean;
 }
 
 export type GameFactory = (c: GameCtx) => GameClient;

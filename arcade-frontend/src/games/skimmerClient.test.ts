@@ -436,6 +436,26 @@ describe("frame path budgets (V6)", () => {
 });
 
 describe("no popups (v2 step 6, tech V7)", () => {
+  it("verify fix 1: a 2.6 s stall's lag notice lands in the HUD message line, no toast", async () => {
+    const { NetMeter, recoveryNotice } = await import("../netMeter");
+    const m = new NetMeter();
+    m.state(0);
+    m.state(2600); // the next view 2.6 s later
+    const toasts: string[] = [];
+    recoveryNotice(m.takeRecovery(), client, (t) => toasts.push(t));
+    expect(toasts).toEqual([]);
+    const texts: string[] = [];
+    const walk = (e: any) => { texts.push(e.textContent ?? ""); for (const c of e.children ?? []) walk(c); };
+    walk(dom.hud);
+    expect(texts.join("|")).toContain("Back after 2.6 s of lag");
+    recoveryNotice(2600, { }, (t) => toasts.push(t)); // other games: the arcade toast, unchanged
+    expect(toasts.length).toBe(1);
+    // @ts-ignore: a Node builtin
+    const { readFileSync } = await import("node:fs");
+    const main = readFileSync(new URL("../main.ts", import.meta.url), "utf8") as string;
+    expect(main).toContain("recoveryNotice(gap, client, toast)");
+    expect(main).not.toMatch(/toast\(`Back after/);
+  });
   it("skimmer*.ts has no toast(, showTip(, Loadout, popover, shop or overlay card; text set with textContent", async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
     const { readFileSync, readdirSync } = await import("node:fs");

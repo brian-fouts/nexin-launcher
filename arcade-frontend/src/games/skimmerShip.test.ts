@@ -171,3 +171,32 @@ describe("no fantasy words in anything Skimmer shows", () => {
       for (const t of shownStrings(f)) expect(fantasyIn(t), `${f}: ${t}`).toEqual([]);
   });
 });
+
+describe("verify fix 2: your bolt ends at the enemy's drawn hull", () => {
+  it("stops being drawn the frame it crosses an enemy hull, never flies on past it; friends and the wreck don't stop it", async () => {
+    const { BoltTracker: BT, segCircle } = await import("./skimmerLogic");
+    expect(segCircle(0, 0, 100, 0, 50, 10, 12)).toBe(true);
+    expect(segCircle(0, 0, 100, 0, 50, 20, 12)).toBe(false);
+    const t = new BT();
+    t.fire(3, 100, 100, 1, 0, 800, 0, 0);
+    const hulls = [{ x: 140, y: 100, tm: 0 }, { x: 200, y: 100, tm: 1, fa: 1 }, { x: 260, y: 104, tm: 1 }];
+    let spentAt = -1;
+    for (let now = 0; now <= 400; now += 1000 / 60) {
+      t.sync([], 0, now, () => false, null, hulls);
+      const b = t.list[0];
+      if (!b) break;
+      if (b.spent && spentAt < 0) spentAt = now;
+      if (!b.spent) expect(b.x).toBeLessThan(260 + 12 + 800 / 60);
+    }
+    expect(spentAt).toBeGreaterThan(0);
+    expect(100 + (800 * spentAt) / 1000).toBeLessThan(260 + 12 + 800 / 60 + 1); // within a frame of the hull
+    // the server's row (seq 3) keeps being matched to the spent bolt: no second bolt is drawn
+    const t2 = new BT();
+    t2.fire(3, 100, 100, 1, 0, 800, 0, 0);
+    t2.sync([], 0, 200, () => false, null, hulls);
+    expect(t2.list[0].spent).toBe(true);
+    t2.sync([[5, 250, 100, 800, 0, 0, 3]], 0, 216, () => true, null, hulls);
+    expect(t2.list.length).toBe(1);
+    expect(t2.list[0].spent).toBe(true);
+  });
+});

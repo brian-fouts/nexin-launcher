@@ -918,8 +918,9 @@ export default function skimmer(c: GameCtx): GameClient {
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
-      bolts.sync(g.b, since, performance.now(), shooterAt, grid);
+      bolts.sync(g.b, since, performance.now(), shooterAt, grid, skiffs);
       for (const bo of bolts.list) {
+        if (bo.spent) continue; // your bolt reached an enemy hull (verify fix 2)
         if (fx) drawLaser(g2, fx, bo.tm, bo.x, bo.y, Math.atan2(bo.dy, bo.dx), Math.hypot(bo.x - bo.fx0, bo.y - bo.fy0), camArt);
         else streak(g2, bo.x, bo.y, bo.dx, bo.dy, bo.tm, STREAK);
       }
@@ -961,6 +962,7 @@ export default function skimmer(c: GameCtx): GameClient {
       perf.ms.hud = 0.9 * perf.ms.hud + 0.1 * (performance.now() - h0);
       perf.ms.total = 0.9 * perf.ms.total + 0.1 * (performance.now() - f0);
     },
+    notice(text: string) { say(text); return true; }, // arcade notices (lag recovery) go to the message line: no popups
     destroy() {
       c.canvas.style.cursor = "";
       clearInterval(timer);
