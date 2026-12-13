@@ -124,6 +124,20 @@ updatesData.ts. Shipping runs `scripts/feedback.sh ship 30c1ef55` (moves it to W
    route steer ports cleanly, else server-drawn (say which in this section). Tests: pytest that `me.seq` is echoed and
    stale/garbage seqs are ignored; vitest that prediction equals the server step for scripted inputs (open floor,
    wall slide, root), that replay after a late view lands on the server result, and the snap threshold.
+   **Done 2026-12-13:** `input.ts` sends a move change at once (keydown, keyup, blur) unless the last change went
+   < 50 ms ago or any packet < 40 ms ago (`MIN_GAP`); the timer sends 50 ms after the last packet when the aim or keys
+   differ, else a keepalive every 250 ms. Mashing: one packet per >= 40 ms (<= 25/s); with the mouse moving a key
+   waits at most 40 ms (mean < 16), with it still 0 ms. Server: `seq` as BH5 (`bounty.py command`), and your own `me`
+   adds `seq`, `sa` (how long that seq has been applied, s), `root`, `fcd`, `cl`. `sa` makes the replay exact: the
+   server's position is where the inputs sent up to t_sent(seq) + sa took you, so the client (`bountyPredict.ts
+   OwnPredictor`) starts there and replays the ring buffer (64) by time, in 1/30 s steps (max 30), each split where a
+   newer input was sent so a key answers at once (under one tick off the server, absorbed by the blend). Unacked fires
+   start the root if the mirrored cooldown allows; >40 u snaps, else a 100 ms blend; dash/respawn/death take the
+   server position. Click-to-move: **server-drawn** (route steer not ported): prediction is off while a right-click
+   order walks you or is in flight. Constants: `bounty.prediction_rules()` -> `bountyRules.fixture.json`; trace:
+   `bountyPredict.fixture.json` (pytest `test_bounty_predict.py` writes with `BOUNTY_WRITE_FIXTURES=1` and checks).
+   Measured in vitest (wire sim): stab while walking at 100 ms RTT max correction 6.3 u, 0 snaps; walk/turn/stop at
+   184 ms 2.2 u; prediction + replay 0.012 ms per frame, no per-frame allocation.
 5. **Ship** (game-dev; arcade-backend arcade-frontend). One batched `scripts/deploy.sh arcade-backend arcade-frontend`
    after steps 1-4, then `scripts/feedback.sh ship 30c1ef55`. Update docs/status.md.
 

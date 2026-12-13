@@ -4,7 +4,9 @@ melee"; "you made the dagger into a gun. thats not how daggers work"). Owner: "y
 run away before they attack you back. you can survive 1 hit, you die after the second hit": a stab roots you (and your
 facing) for a moment and hits whoever is within arm's reach in front of you; two hits kill. Space = dash, Q = cloak,
 E = decoy. Whoever is on a 3+ kill streak carries the BOUNTY: claim it for 3 points instead of 1."""
+import json
 import math
+import os
 
 from . import route
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point_in_rect, r1, seg_circle_hit, walk_path
@@ -12,6 +14,7 @@ from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, point
 W, H = 1600, 1000
 R = 16  # hunter radius
 SPEED = 130
+CLOAK_SPEED = 1.15  # cloaked hunters walk this much faster
 HP = 100
 # the stab: reach from your centre to the edge of the victim, the arc in front of you it covers, the lunge forward
 STAB_REACH, STAB_ARC = 2 * R + 26, math.radians(55)
@@ -36,6 +39,18 @@ WALLS = [
 SPAWNS = [(100, 100), (1500, 900), (1500, 100), (100, 900), (800, 300), (800, 700), (300, 500), (1300, 500)]
 # the middle pair flanks the centre block (an orb at (800, 500) sat inside it: nobody could take it, owner 2026-12-12)
 ORB_SPOTS = [(680, 500), (920, 500), (200, 200), (1400, 800), (1400, 200), (200, 800)]
+SEQ_MAX = 2 ** 31 - 1  # input sequence numbers (feedback 30c1ef55 BH5): ints in [0, SEQ_MAX]
+
+# What the client's prediction of your own hunter needs (feedback 30c1ef55 BH8): one source, these constants. The
+# frontend reads them from bountyRules.fixture.json, which a pytest keeps equal to this (BOUNTY_WRITE_FIXTURES=1
+# rewrites it).
+RULES_JSON = os.path.join(os.path.dirname(__file__), "..", "..", "..", "arcade-frontend", "src", "games",
+                          "bountyRules.fixture.json")
+
+
+def prediction_rules() -> dict:
+    return {"W": W, "H": H, "R": R, "SPEED": SPEED, "CLOAK_SPEED": CLOAK_SPEED, "STAB_ROOT": STAB_ROOT,
+            "FIRE_CD": FIRE_CD, "TICK": Game.TICK, "WALLS": [list(w) for w in WALLS]}
 
 
 class Hunter:
@@ -56,6 +71,8 @@ class Hunter:
         self.ax = self.ay = 0.0
         self.want: set = set()
         self.root = 0.0  # > 0: mid-stab, standing still
+        self.seq = -1  # the highest input seq seen (BH5); -1: none yet
+        self.seq_t = 0.0  # game time it arrived: the view says how long it has been applied (prediction replay)
         self.ai = {"t": 0.0, "strafe": 1, "wander": None, "flee": 0.0, "path": [], "dest": None, "replan": 0.0}
 
 
@@ -107,6 +124,10 @@ class Game(BaseGame):
         h = self.hunters.get(pid)
         if not h:
             return
+        seq = msg.get("seq")
+        # BH5: an int in [0, 2^31-1] above the last one counts; old, equal or junk values are ignored, silently
+        if type(seq) is int and h.seq < seq <= SEQ_MAX:
+            h.seq, h.seq_t = seq, self.t
         if msg.get("act") == "stop":
             # owner: "the S key should clear the command queue and make the selected units stop". Stop (X in Bounty, owner
             # 2026-12-12: WASD only moves) is never a move, whatever mx/my or gx/gy ride along: it clears and stands still
@@ -190,7 +211,7 @@ class Game(BaseGame):
             h.root = max(0.0, h.root - dt)
             m = math.hypot(h.mx, h.my)
             if m > 0 and h.root <= 0:  # mid-stab you stand still
-                sp = SPEED * (1.15 if h.cloak > 0 else 1.0)
+                sp = SPEED * (CLOAK_SPEED if h.cloak > 0 else 1.0)
                 h.x, h.y = self._move(h.x + h.mx / m * sp * dt, h.y + h.my / m * sp * dt)
             if h.root <= 0:  # ...and keep facing where you stabbed
                 h.a = math.atan2(h.ay - h.y, h.ax - h.x)
@@ -412,4 +433,9 @@ class Game(BaseGame):
             out["me"] = {"id": me.pid, "alive": me.alive, "respawn": round(max(0, me.respawn), 1), "hp": me.hp,
                          "cd": {k: round(v, 1) for k, v in me.cd.items()}, "cloak": round(me.cloak, 1),
                          "x": r1(me.x), "y": r1(me.y)}
+            if me.seq >= 0:
+                # your own input echo for the prediction (BH5-BH7), never in anyone else's view: the last seq applied,
+                # how long it has been applied (s), your stab root and fire cooldown unrounded enough to replay from
+                out["me"].update(seq=me.seq, sa=round(self.t - me.seq_t, 4), root=round(me.root, 4),
+                                 fcd=round(me.cd["fire"], 4), cl=round(me.cloak, 4))
         return out

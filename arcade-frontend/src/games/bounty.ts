@@ -6,6 +6,7 @@ import { slashSegments } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
 import { BOUNTY_ROSTER, bountyCast } from "./modelLayerLogic";
 import { arenaInput } from "./input";
+import { OwnPredictor } from "./bountyPredict";
 import { Hud } from "./hud";
 import { BOUNTY_VERBS, bountyBoardRows, bountyStatusTitle, bountyTimer, bountyVerb } from "./bountyHud";
 import { drawQueue } from "./queuePath";
@@ -18,7 +19,19 @@ export default function bounty(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(100);
   let f: Fit | null = null;
   const fx: Fx[] = [];
-  const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire") : null;
+  // feedback 30c1ef55 step 4: your own hunter answers your keys at once (bountyPredict.ts); everyone else is interpolated.
+  // Click-to-move orders are server-drawn: while one walks you (or one is on its way), the prediction is off.
+  const pred = c.role === "player" ? new OwnPredictor() : null;
+  let goSeq = -1; // the last right-click order sent with no move key held (-1: WASD or Stop since)
+  const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "dash", q: "cloak", e: "decoy" }, "fire", {
+    seq: true,
+    onSend: (m, t) => {
+      pred!.sent(m, t);
+      if (m.gx !== undefined && !m.mx && !m.my) goSeq = m.seq;
+      else if (m.mx || m.my || m.act === "stop") goSeq = -1;
+    },
+  }) : null;
+  const meDraw: any = {};
   // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
   // 2026-12-12: WASD only moves ("s is bound to wasd down"), so Bounty's Stop is X (free: WASD walk, Space dash, Q cloak,
   // E decoy, C camera)
@@ -36,6 +49,12 @@ export default function bounty(c: GameCtx): GameClient {
     state(g, events, _s, now) {
       snaps.push(g, now);
       const myId = g.me?.id;
+      if (pred) {
+        const mine = g.me ? g.hunters?.find((hu: any) => hu.id === myId) : undefined;
+        if (g.me && mine) g.me.a = mine.a;
+        const routing = (!!mine?.q?.length && !pred.keysSince()) || (goSeq >= 0 && goSeq > (g.me?.seq ?? -1));
+        pred.view(mine ? g.me : undefined, now, routing);
+      }
       for (const e of events) {
         if (e.k === "stab") {
           play("whoosh1|whoosh2|whoosh3", { vol: 0.35, gap: 0.05 });
@@ -78,8 +97,9 @@ export default function bounty(c: GameCtx): GameClient {
       drawFloor(g2, g.w, g.h);
       for (const [x, y, ww, hh] of g.walls) drawWall(g2, x, y, ww, hh);
       for (const [x, y] of g.orbs) drawPotion(g2, x, y, now);
+      const own = pred?.active ? pred.display(now) : null; // your predicted hunter (no allocation)
       if (g.me && g.sight) { // fog of war (owner: "assassins needs fog of war"): shadows behind walls, dark past your sight
-        const eye: [number, number] = [g.me.x, g.me.y];
+        const eye: [number, number] = own ? [own.x, own.y] : [g.me.x, g.me.y];
         g2.save();
         g2.filter = `blur(${Math.max(3, 10 * f.s)}px)`;
         drawFog(g2, eye, g.walls.map(([x, y, w2, h2]: number[]) => [x, y, w2, h2]), "rgba(4,6,12,.62)");
@@ -90,6 +110,16 @@ export default function bounty(c: GameCtx): GameClient {
       }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
+      if (own) { // draw yourself where the prediction says, facing the mouse (or your stab while it roots you)
+        const i = hunters.findIndex((hu: any) => hu.id === me?.id);
+        if (i >= 0) {
+          Object.assign(meDraw, hunters[i]);
+          meDraw.x = own.x; meDraw.y = own.y; meDraw.st = own.root > 0;
+          meDraw.a = own.root > 0 || !input ? own.a
+            : Math.atan2((input.mouse.y - f.oy) / f.s - own.y, (input.mouse.x - f.ox) / f.s - own.x);
+          hunters[i] = meDraw;
+        }
+      }
       const modelled = cast?.has("ninja") ? hunters.filter((hu: any) => !hu.cl || hu.id === me?.id) : [];
       for (const hu of hunters) {
         const mine = hu.id === me?.id;
