@@ -5,7 +5,7 @@ moment their big push reaches your gate. Destroy the enemy castle to win."""
 import math
 from bisect import bisect_left
 
-from .base import BaseGame, clamp, dist, num, r1
+from .base import BaseGame, Sightings, clamp, dist, num, r1
 
 TICK = 20
 # the big map (owner 2026-12-08: "about 4 times as big, so that the screen can only really show 1 castle or the middle
@@ -137,6 +137,24 @@ TAN_CONE = math.tan(math.radians(60))
 SHRIEK_R, SHRIEK_N, SHRIEK_SLOW, SHRIEK_DUR, SHRIEK_CD, SHRIEK_RETRY = 180, 5, 0.20, 3.0, 4.0, 0.25
 
 
+class BotEye:
+    """What one bot looks at and remembers (server-only, never sent: M10). `units` / `blds`: Sightings of enemy units
+    and buildings, each memory carrying its kind."""
+    __slots__ = ("look", "until", "scan_t", "hp", "units", "blds", "scans")
+
+    def __init__(self, t, i, hp):
+        self.look = 0  # index into BOT_LOOKS: the enemy castle first (scouting)
+        self.until = t + BOT_LOOKS[0][1] + (i * BOT_LOOK_STAGGER) % sum(d for _, d in BOT_LOOKS)
+        self.scan_t = t + (i / TICK) % BOT_SCAN_EVERY  # bots scan on different ticks
+        self.hp = hp  # its castle's hp at the last tick (a drop = the castle alert)
+        self.units = Sightings(BOT_FORGET_UNIT)
+        self.blds = Sightings(BOT_FORGET_BUILDING)
+        self.scans = 0
+
+    def size(self):
+        return len(self.units.seen) + len(self.blds.seen)
+
+
 def domain(spec):
     return "air" if spec.get("fly") else "ground"
 
@@ -229,6 +247,19 @@ SWAP_MARGIN = 100
 # buildings, BOT_UPGRADE of their decisions upgrade one (bot_upgrade_pick), and a full area upgrades before it swaps
 BOT_UPGRADE, BOT_UPGRADE_MIN = 0.35, 4
 BOT_RICH, BOT_RICH_EVERY = 800, 0.25
+# bots see one screen (plan "Feedback 2026-12-12: a map five screens long" step 5; brief "Step 1 brief" item 9, G4,
+# tech M5; memory "bots perceive fairly"): a bot's view is SCREEN_W x H, the screen a player gets, and it looks where a
+# player would, in a cycle: the enemy castle (E: its buildings and towers) 2 s -> home (its gate) 3 s -> its army's
+# front 4 s. Its first look is the enemy castle; bot i's first look lasts i x BOT_LOOK_STAGGER s longer, so bots don't
+# switch together. Its own castle taking a hit (the alert a player gets) sends it home at once, the cycle restarting
+# there. It scans what is on screen at 2 Hz (staggered a tick apart across bots, never every tick) and decides only
+# from what it saw: an enemy unit counts for BOT_FORGET_UNIT s after last seen (~2 spawn intervals), a building for
+# BOT_FORGET_BUILDING s or until it is seen gone. Own-team state and the scoreboard are public to it
+BOT_LOOKS = (("enemy", 2.0), ("home", 3.0), ("front", 4.0))
+BOT_LOOK_STAGGER = 0.9
+BOT_LOOK_AHEAD = 900  # home = its castle + this toward the enemy (the gate and its approach show)
+BOT_SCAN_EVERY = 0.5  # 2 Hz (M5a)
+BOT_FORGET_UNIT, BOT_FORGET_BUILDING = 30.0, 120.0
 SHRINE = dict(range=150, heal=10)
 CASTLE_GUN = dict(dmg=30, range=300, cd=1.2, atk="normal")
 
@@ -341,6 +372,7 @@ class Game(BaseGame):
         self.income_t = INCOME_EVERY
         self.nid = 0
         self.ai_t: dict = {}
+        self.eyes: dict = {}  # bot pid -> BotEye (step 5: bots see one screen)
         self.grid: dict = {}  # (cx, cy) -> units in that GRID cell, rebuilt at the start of each tick
         self.threats: list = [[], []]  # per team: enemy units within DEFEND_R of its castle (this tick)
         self.fliers: list = [[], []]  # per team: its flying units (this tick): what air-only units scan (U3c)
@@ -389,6 +421,7 @@ class Game(BaseGame):
 
     def stand_in_changed(self, pid, on):
         self.ai_t.pop(pid, None)  # a fresh think timer either way
+        self.eyes.pop(pid, None)  # ... and a stand-in starts with no memory of its own
 
     def summary(self):
         """The game-over screen (owner: "should show a summary. the players on the winning team, the players on the
@@ -1137,8 +1170,9 @@ class Game(BaseGame):
         self.ai_t[pid] = self.ai_t.get(pid, self.rng.uniform(0.5, 2.0)) - dt
         p = self.players[pid]
         team = p["team"]
-        # Rescue Strike on a big push at the gate
-        if p["strike"]:
+        eye = self._bot_eye(pid)
+        # Rescue Strike on a big push at the gate: only while it looks home (a player sees its gate only there)
+        if p["strike"] and BOT_LOOKS[eye.look][0] == "home":
             near = [u for u in self._near(CASTLE_X[team], CASTLE_Y, 330) if u["team"] != team
                     and dist(u["x"], u["y"], CASTLE_X[team], CASTLE_Y) < 330]
             if len(near) >= 6:
@@ -1173,6 +1207,74 @@ class Game(BaseGame):
             if spot is None:
                 return
         self.build(pid, choice, *spot)
+
+    def _bot_eye(self, pid):
+        """Once a tick per bot, a few comparisons: switch the look when its time is up (or go home on a castle hit),
+        and scan the screen when its 2 Hz turn comes (M5a). Returns the bot's BotEye."""
+        t = self.t
+        team = self.players[pid]["team"]
+        eye = self.eyes.get(pid)
+        if eye is None:
+            i = sum(1 for q in self.players if q in self.bots and q in self.eyes)
+            eye = self.eyes[pid] = BotEye(t, i, self.castle[team])
+        if self.castle[team] < eye.hp:  # the castle alert: look home now, the cycle restarts there
+            eye.look, eye.until = 1, t + BOT_LOOKS[1][1]
+        elif t >= eye.until - 1e-6:  # t is a float sum of dt
+            eye.look = (eye.look + 1) % len(BOT_LOOKS)
+            eye.until = t + BOT_LOOKS[eye.look][1]
+        eye.hp = self.castle[team]
+        if t >= eye.scan_t - 1e-6:
+            eye.scan_t += BOT_SCAN_EVERY
+            if eye.scan_t <= t:  # a long dt (or a stand-in seated late): never catch up by scanning twice
+                eye.scan_t = t + BOT_SCAN_EVERY
+            self._bot_scan(pid, eye)
+        return eye
+
+    def bot_look_x(self, team, look):
+        """The x the bot's screen is centred on (clamped to the map, as a player's camera is)."""
+        if look == "home":
+            x = CASTLE_X[team] + fwd(team) * BOT_LOOK_AHEAD
+        elif look == "front":
+            x = self.front[team] if self.front[team] is not None else W / 2
+        else:  # the enemy castle with its whole build area, as the E jump shows it
+            x = CASTLE_X[1 - team] + fwd(team) * BOT_LOOK_AHEAD
+        return clamp(x, SCREEN_W / 2, W - SCREEN_W / 2)
+
+    def _bot_scan(self, pid, eye):
+        """What is on the bot's screen now goes into its memory: one pass over the units and one over the buildings
+        (M5a). A remembered building whose spot is on screen and that is not there is seen gone. Memories of units and
+        buildings that no longer exist are dropped (M5b: the dict stays <= UNIT_CAP + 156)."""
+        t = self.t
+        team = self.players[pid]["team"]
+        cx = self.bot_look_x(team, BOT_LOOKS[eye.look][0])
+        x0, x1 = cx - SCREEN_W / 2, cx + SCREEN_W / 2
+        eye.scans += 1
+        for u in self.units.values():
+            if u["team"] != team and x0 <= u["x"] <= x1:
+                eye.units.saw(u["id"], t, u["x"], u["y"], kind=u["kind"])
+        on = set()
+        for b in self.buildings.values():
+            if b["team"] != team and x0 <= b["x"] <= x1:
+                eye.blds.saw(b["id"], t, b["x"], b["y"], kind=b["kind"])
+                on.add(b["id"])
+        for k in [k for k, m in eye.blds.seen.items() if k not in on and x0 <= m["x"] <= x1]:
+            eye.blds.drop(k)  # seen gone
+        eye.units.prune(t, self.units)
+        eye.blds.prune(t, self.buildings)
+
+    def bot_seen(self, pid):
+        """The kinds of the enemy units and buildings the bot remembers (not yet faded): all `_bot_choice` knows of
+        the enemy (M5c)."""
+        eye = self._bot_eye_now(pid)
+        t = self.t
+        units = [m["kind"] for m in eye.units.seen.values() if t - m["t"] <= BOT_FORGET_UNIT]
+        blds = [m["kind"] for m in eye.blds.seen.values() if t - m["t"] <= BOT_FORGET_BUILDING]
+        return units, blds
+
+    def _bot_eye_now(self, pid):
+        """The bot's eye without advancing it (made on first use)."""
+        eye = self.eyes.get(pid)
+        return eye if eye is not None else self._bot_eye(pid)
 
     def bot_upgrade_pick(self, pid):
         """The bot's building to level up: with >= BOT_UPGRADE_MIN buildings, its lowest-level spawner (else its
@@ -1221,10 +1323,14 @@ class Game(BaseGame):
         Shaman Hut / Harpy Eyrie (the Spire never otherwise); heavy -> Shaman; light -> Archery Range / Centaur
         Grove; medium -> War Camp / Goblin Den; a melee-only enemy (>= 4 units) -> Dragon Roost; >= 2 enemy Arrow
         Towers -> Siege Workshop; >= 4 enemy Goblins -> Troll Quarry (its own roll, before the melee-only and armor
-        counters). A bot with spawners but no melee spawner builds one before a second ranged spawner."""
+        counters). A bot with spawners but no melee spawner builds one before a second ranged spawner. The enemy's
+        units and towers are the ones the bot remembers seeing (step 5): no sightings, no counter."""
         team = self.players[pid]["team"]
-        mine = [b["kind"] for b in self.buildings.values() if b["owner"] == pid]
-        foes = [UNITS[u["kind"]] for u in self.units.values() if u["team"] != team]
+        # its own buildings through its team's slots (own-team state is public), the enemy only from memory (M5c)
+        mine = [self.buildings[b]["kind"] for (tm, _, _), b in self.slots.items()
+                if tm == team and self.buildings[b]["owner"] == pid]
+        seen_units, seen_blds = self.bot_seen(pid)
+        foes = [UNITS[k] for k in seen_units]
         fliers = sum(1 for s in foes if s.get("fly"))
         armor = {"light": 0, "medium": 0, "heavy": 0}
         for s in foes:
@@ -1232,8 +1338,8 @@ class Game(BaseGame):
         top = max(armor, key=armor.get)
         counter = {"light": ["archery", "range"], "medium": ["barracks", "kennel"], "heavy": ["mage"]}
         melee_only = len(foes) >= 4 and not any(s.get("fly") or not is_melee(s) for s in foes)
-        enemy_towers = sum(1 for b in self.buildings.values() if b["team"] != team and b["kind"] == "tower")
-        goblins = sum(1 for u in self.units.values() if u["team"] != team and u["kind"] == "raider")
+        enemy_towers = seen_blds.count("tower")
+        goblins = seen_units.count("raider")
         r = self.rng.random()
         if len(mine) < 2:
             choice = self.rng.choice(["barracks", "range", "kennel"])

@@ -1713,3 +1713,17 @@ wires rule 1, CASTLE_HP 6000 and `castle10` with W 12010 (never before). Art ste
   camera x, so a jump never triggers `layerNeedsRedraw` (vitest at the 8 windows). M10: nothing new is sent.
 - Hint line and How to Play list H / M / E. Review hooks: the bench page (`?bench=1&zoom=game`) exposes
   `window.__castleCam` (jump, forced front state, forced alert) for screenshots only.
+
+### Built (game-dev, 2026-12-13): step 5, bots see one screen
+
+- castle.py `BotEye` per bot (server-only, never sent): the look cycles enemy castle 2 s -> home 3 s -> front 4 s
+  (`BOT_LOOKS`), first look the enemy castle, bot i's first look i x 0.9 s longer; its castle losing hp sends it home
+  at once (cycle restarts there). Screen = SCREEN_W 2457 centred on home (castle + 900 toward the enemy), front
+  (`front[t]`, else the middle) or the enemy castle with its whole build area (clamped to the map, as the E jump).
+- Scan at 2 Hz (`BOT_SCAN_EVERY`), bot i's turn i ticks later (10 bots never scan on the same tick): one pass over
+  units + one over buildings. Memory = two shared `Sightings` (base.py): units 30 s, buildings 120 s or until seen gone;
+  `Sightings.prune` drops faded memories and ids that no longer exist (M5b bound <= 356).
+- `_bot_choice` counts the enemy mix, Goblins and Arrow Towers from memory only; its own buildings via its team's slots
+  (pytest with spy dicts: zero reads of enemy units/buildings). The Rescue Strike check runs only while looking home.
+- Look + scan cost, 10 bots, 400 units: median **0.030 ms** a tick (limit 0.3 ms). Tests: test_castle_bot_look.py;
+  the roster/troll counter tests now make the bot look home first (it counters only a seen mix).

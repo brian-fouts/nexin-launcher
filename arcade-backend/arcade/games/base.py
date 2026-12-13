@@ -139,6 +139,14 @@ class Sightings:
     def drop(self, key) -> None:
         self.seen.pop(key, None)
 
+    def prune(self, t: float, alive=None) -> None:
+        """Drops every faded memory and, with `alive` (a container of the keys that still exist), every key no longer
+        in it: the dict stays bounded by what exists (Castle Squabble M5b). Membership only: nothing about the
+        target itself is read."""
+        gone = [k for k, m in self.seen.items() if t - m["t"] > self.forget or (alive is not None and k not in alive)]
+        for k in gone:
+            del self.seen[k]
+
 
 # ------------------------------------------------------------------------------- small helpers
 def clamp(v, lo, hi):

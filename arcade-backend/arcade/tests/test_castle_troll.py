@@ -209,6 +209,10 @@ def choice_game(enemy):
     for i, k in enumerate(("barracks", "kennel", "range", "bank")):
         g.build("a", k, x0 + i * C.CELL, C.ZONE_Y + C.FOOT)
     g.units = {i: unit(i, k, 1, 2500 + i, C.CASTLE_Y) for i, k in enumerate(enemy, start=100)}
+    # the bot sees them: it looks home, where they stand (step 5: a bot counters only what it saw)
+    eye = g._bot_eye_now("a")
+    eye.look = [n for n, _ in C.BOT_LOOKS].index("home")
+    g._bot_scan("a", eye)
     return g
 
 
