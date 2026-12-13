@@ -137,8 +137,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['Heroes slide on ice, stop on snow', 'New picture in the games list', 'Messages moved off the play area'],
+    next: ['New picture in the games list', 'Messages moved off the play area'],
     new: [
+      { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
       { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },
       { date: '2026-12-07', items: ['Huge scrolling mazes', 'Skates, teleporters, speed boost', 'Co-op and team race modes', 'Wolves, trolls and centaurs'] },
