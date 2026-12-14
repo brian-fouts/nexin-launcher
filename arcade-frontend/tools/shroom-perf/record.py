@@ -1,23 +1,30 @@
 """Records ~12 s of a Shroom World level from the real server game (arcade-backend) for perf.ts to replay through the
 real client (escape.ts) in real time. One player stands still on the open tile nearest the map's middle (kept alive),
 so the camera frames the busy middle of the level. Pure simulation: no sockets, no Django.
-Usage: python3 record.py <level 1-5> <out.json> [seconds, default 12] [band k: stand 3 tiles behind checkpoint band k]"""
-import json, os, sys
+Usage: python3 record.py <level 1-5> <out.json> [seconds, default 12] [band k] [--game sugar|ice|polar] [--corner tl|tr|bl|br]
+  band k: stand 3 tiles behind checkpoint band k (Shroom World).
+  --game: Shroom World (sugar, default), Ice Shenanigans or Polar Pickup (any escape game replays through escape.ts).
+  --corner: stand on the open tile nearest that map corner instead of the middle (step 11: the landscape buffer).
+  (A corner recording keeps the monsters out: the look check is the landscape, and a monster may stand on the tile.)"""
+import importlib, json, os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../arcade-backend"))
-from arcade.games import sugar  # noqa: E402
 from arcade.games.escape import T  # noqa: E402
 
-level, out = int(sys.argv[1]), sys.argv[2]
-secs = float(sys.argv[3]) if len(sys.argv) > 3 else 12.0
-g = sugar.Game({"start_level": level})
+opt = lambda k, d=None: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d  # noqa: E731
+pos = [a for i, a in enumerate(sys.argv[1:], 1) if not a.startswith("--") and not sys.argv[i - 1].startswith("--")]
+level, out = int(pos[0]), pos[1]
+secs = float(pos[2]) if len(pos) > 2 else 12.0
+game, corner = opt("--game", "sugar"), opt("--corner")
+g = importlib.import_module(f"arcade.games.{game}").Game({"start_level": level})
 g.add_player("p1", "Bench")
 g.begin()
 H, W = len(g.grid), len(g.grid[0])
-cells = [(abs(c - W / 2) + abs(r - H / 2), c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch not in "#C"]
+ax, ay = {"tl": (0, 0), "tr": (W, 0), "bl": (0, H), "br": (W, H)}.get(corner or "", (W / 2, H / 2))
+cells = [(abs(c - ax) + abs(r - ay), c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch not in "#CrE"]
 _, c, r = min(cells)
-if len(sys.argv) > 4:  # stand just behind a checkpoint band (step 7 review: the band, its chevrons and lip in view)
-    route, band = [tuple(t) for t in g.L["route"]], {tuple(t) for t in g.L["bands"][int(sys.argv[4]) - 1]}
+if len(pos) > 3:  # stand just behind a checkpoint band (step 7 review: the band, its chevrons and lip in view)
+    route, band = [tuple(t) for t in g.L["route"]], {tuple(t) for t in g.L["bands"][int(pos[3]) - 1]}
     c, r = route[min(i for i, t in enumerate(route) if t in band) - 3]
 px, py = (c + .5) * T, (r + .5) * T
 p = g.players["p1"]
@@ -27,6 +34,8 @@ for k in range(int(secs * g.TICK)):
         g._respawn(p)
     p.x, p.y, p.tx, p.ty, p.ready, p.sugar = px, py, None, None, 0.0, 0.0
     p.route.clear()
+    if corner:
+        g.enemies = []
     g.step(dt)
     if k % 2 == 0:
         snaps.append({"t": round(g.t, 3), "g": g.view("p1"), "fx": g.fx[:]})

@@ -4,12 +4,17 @@
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
 import type { Ripple } from "../art/iceRipples";
-import { SCENERY_CHUNK, boardKey, boardMap, pinesClearOfPaths, toMetres } from "./iceBoardLogic";
+import { BOARD_MARGIN, CULL_CELL, CULL_MARGIN, METRES_PER_TILE, SCENERY_CHUNK, boardKey, boardMap, cullCellOf, overlaps, pinesClearOfPaths, toMetres, type Box } from "./iceBoardLogic";
 import { treeSpots } from "../art/terrainLogic";
 import { tiltCamera } from "./iceBoardCamera";
 import { shadowBox } from "./iceBoardShadow";
 import { IceMonsters } from "./iceMonsters";
 import type { Placed } from "./iceMonstersLogic";
+
+/** The safety-net snowfield (metres across) and its height: below the lowest ground of any board (sea floors
+ *  included), so inside the board it is always hidden under the drifts. */
+export const SNOWFIELD_SIZE = 2000;
+export const SNOWFIELD_Y = -3;
 
 export class IceBoard {
   private renderer: THREE.WebGLRenderer;
@@ -20,6 +25,8 @@ export class IceBoard {
   private monsters = new IceMonsters();
   private placed: Placed[] = [];
   private key = "";
+  private field = new THREE.Mesh(new THREE.PlaneGeometry(SNOWFIELD_SIZE, SNOWFIELD_SIZE),
+    new THREE.MeshStandardMaterial({ color: "#e4edf6", roughness: 0.95 }));
   private last = performance.now();
 
   constructor() {
@@ -36,6 +43,11 @@ export class IceBoard {
     this.sun.shadow.normalBias = 0.04;
     this.scene.add(this.sun, this.sun.target, new THREE.HemisphereLight("#cfe0f5", "#8796a8", 1.1));
     this.scene.add(this.monsters.group);
+    // a plain snowfield under the drifts, far past the board's buffer: on a window wider than the buffer covers, the
+    // view still ends in snow, never in the sky colour (step 11; one quad, no shadows)
+    this.field.rotateX(-Math.PI / 2);
+    this.field.position.y = SNOWFIELD_Y;
+    this.scene.add(this.field);
   }
 
   private framesSinceLevel = 0;
@@ -63,8 +75,10 @@ export class IceBoard {
     this.land?.dispose();
     const board = boardMap(map);
     // the camera looks forward and down: no pines standing where they would cover the path (iceBoardLogic.ts)
-    this.land = new IceLand(board, { margin: 1, ripples, trees: pinesClearOfPaths(treeSpots(board, 1), board), batch: SCENERY_CHUNK });
+    // the landscape buffer (step 11): drifts, pines and props BOARD_MARGIN tiles past the map's edge all round
+    this.land = new IceLand(board, { margin: BOARD_MARGIN, ripples, trees: pinesClearOfPaths(treeSpots(board, BOARD_MARGIN), board), batch: SCENERY_CHUNK });
     this.scene.add(this.land.group);
+    this.cellLand(this.land);
     const W = this.land.width, H = this.land.depth;
     // angled forward, framing exactly the map (the 2D layer draws players in the same rectangle; iceBoardCamera.ts)
     tiltCamera(this.camera, W / 2, H / 2, W / 2, H / 2);
@@ -73,11 +87,38 @@ export class IceBoard {
     sc.updateProjectionMatrix();
     this.sun.position.set(W / 2 - 30, 45, H / 2 + 24);
     this.sun.target.position.set(W / 2, 0, H / 2);
+    this.field.position.x = W / 2; this.field.position.z = H / 2;
+  }
+
+  /** Cells of the land's pieces, hidden whole when out of view (CULL_CELL). */
+  private cells: { g: THREE.Group; box: Box }[] = [];
+
+  /** Moves the land's pieces into cells (iceBoardLogic CULL_CELL) and freezes its matrices: it never moves. */
+  private cellLand(land: IceLand) {
+    this.cells = [];
+    const byKey = new Map<string, { g: THREE.Group; box: Box }>();
+    land.group.updateMatrixWorld(true);
+    const meshes: THREE.Mesh[] = [];
+    land.group.traverse((o) => { if ((o as THREE.Mesh).isMesh && !(o as THREE.InstancedMesh).isInstancedMesh) meshes.push(o as THREE.Mesh); });
+    const b = new THREE.Box3(), cell = CULL_CELL * METRES_PER_TILE;
+    for (const m of meshes) {
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+      b.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld);
+      const box: Box = [b.min.x, b.min.z, b.max.x, b.max.z];
+      const key = cullCellOf(box, cell);
+      if (!key) continue; // the whole-map layers stay as they are
+      let c = byKey.get(key);
+      if (!c) { c = { g: new THREE.Group(), box }; byKey.set(key, c); land.group.add(c.g); this.cells.push(c); }
+      else c.box = [Math.min(c.box[0], box[0]), Math.min(c.box[1], box[1]), Math.max(c.box[2], box[2]), Math.max(c.box[3], box[3])];
+      c.g.attach(m);
+    }
+    land.group.updateMatrixWorld(true);
+    land.group.matrixWorldAutoUpdate = false; // static: no matrix walk over the board every frame
   }
 
   /**
-   * Renders at `w` x `h` CSS pixels and returns the canvas to draw (null before a level is set). `rect` = the part of
-   * the map in view, in server units [x0, y0, x1, y1] (big maps scroll; default the whole map).
+   * Renders at `w` x `h` CSS pixels and returns the canvas to draw (null before a level is set). `rect` = the world in
+   * view, in server units [x0, y0, x1, y1] (the whole view, past the map's edge into the buffer; default the map).
    */
   render(w: number, h: number, now: number, rect?: [number, number, number, number]): HTMLCanvasElement | null {
     if (!this.land || w < 2 || h < 2) return null;
@@ -102,6 +143,7 @@ export class IceBoard {
     }
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
+    if (view) for (const c of this.cells) c.g.visible = overlaps(c.box, view, CULL_MARGIN);
     this.land.update(dt, now, false); // no falling snow from straight above: it only speckles the board
     this.monsters.update(this.placed, dt, view);
     this.renderer.render(this.scene, this.camera);
@@ -111,6 +153,7 @@ export class IceBoard {
 
   dispose() {
     this.monsters.dispose();
+    this.field.geometry.dispose(); (this.field.material as THREE.Material).dispose();
     this.land?.dispose();
     this.renderer.dispose();
   }

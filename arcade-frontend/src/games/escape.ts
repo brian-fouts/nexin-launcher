@@ -10,7 +10,7 @@ import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, p
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
-import { cameraFit, cameraScale, clampCenter, follow, PAN_SPEEDS, RespawnRecentre, steerKeys, visibleRect } from "./escapeCamera";
+import { BUFFER_TILES, cameraFit, cameraGoal, cameraScale, follow, PAN_SPEEDS, panBound, RespawnRecentre, screenRect, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
 import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
@@ -27,8 +27,8 @@ import { bandForward, drawBands } from "./shroomBands";
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
 const TEAM_LABELS = ["Red team", "Blue team", "Green team", "Gold team"];
 
-interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; black: string; bg: string; enemy: Record<string, string> }
-const THEMES: Record<string, Theme> = {
+export interface Theme { deadly: string; deadly2: string; ground: string; ice: string; mirror: string; fast: string; black: string; bg: string; enemy: Record<string, string> }
+export const THEMES: Record<string, Theme> = {
   ice: { bg: "#0b1220", deadly: "#e9f1f7", deadly2: "#d4e2ec", ground: "#7c8a99", ice: "#9fd3f2", mirror: "#b9a3e8", fast: "#5fb3f0", black: "#1d2c38",
     enemy: { patrol: "🐺", spin: "⚪", chase: "🐻‍❄️", pack: "👺", guard: "🧌", charge: "🐎" } },
   polar: { bg: "#06121c", deadly: "#123a5a", deadly2: "#0f3150", ground: "#e8eef2", ice: "#a8e0f0", mirror: "#c1b2ee", fast: "#69c2ef", black: "#1d2c38",
@@ -37,6 +37,30 @@ const THEMES: Record<string, Theme> = {
   sugar: { bg: "#12041f", deadly: "rgba(0,0,0,0)", deadly2: "rgba(0,0,0,0)", ground: "#3a1552", ice: "#7ef9ff", mirror: "#d0ff7a", fast: "#ffe066", black: "#3a2a44",
     enemy: { patrol: "🤡", spin: "🌀", chase: "👤" } },
 };
+
+/** The flat board's landscape buffer (step 11): the theme's '#' tiles (deadly / deadly2, as bakeTiles' checker) as a
+ *  pattern aligned to the tile grid, so the buffer and the map's own border are seamless. Built once per theme. */
+const banks = new Map<string, CanvasPattern | string>();
+export function bankPattern(g: CanvasRenderingContext2D, theme: Theme, T: number): CanvasPattern | string {
+  const key = `${theme.deadly}|${theme.deadly2}|${T}`;
+  let p = banks.get(key);
+  if (p) return p;
+  const cv = document.createElement("canvas");
+  cv.width = cv.height = 2 * T;
+  const b = cv.getContext("2d");
+  if (b) {
+    for (let r = 0; r < 2; r++) for (let col = 0; col < 2; col++) { b.fillStyle = (r + col) % 2 ? theme.deadly : theme.deadly2; b.fillRect(col * T, r * T, T, T); }
+  }
+  p = (b && g.createPattern(cv, "repeat")) || theme.deadly2;
+  banks.set(key, p);
+  return p;
+}
+
+/** Fills world rect `r` (the whole view) with the bank pattern, under the frame's world matrix (one fillRect). */
+export function drawBanks(g: CanvasRenderingContext2D, pattern: CanvasPattern | string, r: readonly [number, number, number, number]) {
+  g.fillStyle = pattern;
+  g.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]);
+}
 
 export default function escape(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(50); // views come 30 times a second: draw just behind the newest (owner: answer at once)
@@ -359,17 +383,18 @@ export default function escape(c: GameCtx): GameClient {
       const s = cameraScale(w, vh, W, H, T);
       const mine = g.pl.find((p: any) => p.id === g.me?.id);
       const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
-      const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
+      // the camera aims at the hero itself and never stops at the map's edge (step 11: a landscape buffer fills the view)
+      const target = cameraGoal(lead ? [lead.x, lead.y] : [W / 2, H / 2], w, vh, W, H, s);
       if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
       hud.hold(loading);
       hud.fit();
       hud.cameraAvailable(worldBiggerThanScreen(W, H, s, w, vh));
       recentre.watch(mine ? !!mine.al : undefined, hud.cameraMode !== "follow");
       if (hud.cameraMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
-      else cam = recentre.step(cam, clampCenter(target[0], target[1], w, vh, W, H, s), keys, dt, panSpeed, s);
-      cam = clampCenter(cam[0], cam[1], w, vh, W, H, s);
+      else cam = panBound(...recentre.step(cam, target, keys, dt, panSpeed, s), W, H); // pans until the map would leave the screen
       f = cameraFit(cam[0], cam[1], w, vh, top, s);
-      const view = visibleRect(f, w, vh, top, W, H);
+      const view = visibleRect(f, w, vh, top, W, H); // the map in view (tile window, culling)
+      const scr = screenRect(f, w, vh, top); // the whole view, the landscape buffer round the map included
       if (!g.rules.sugar) wantBoard();
       const three = !g.rules.sugar && board ? board : null;
       if (three) three.setLevel(g.lvl.i, g.lvl.map, g.lvl.rp);
@@ -384,7 +409,7 @@ export default function escape(c: GameCtx): GameClient {
       // monsters are real beasts on the 3D board (emoji only until it loads, and for the sugar theme)
       if (three) three.setMonsters([...placeMonsters(g.en, !!g.rules.boots), ...placeHeroes(blendById(a.pl, b.pl, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v)) as any[])]
         .map((m) => ({ ...m, lift: waveAt(m.x * T / 2, m.z * T / 2) })));
-      const land = three ? three.render((view[2] - view[0]) * f.s, (view[3] - view[1]) * f.s, now, view) : null;
+      const land = three ? three.render(w, vh, now, scr) : null; // the whole view: the snow drifts past the map's edge too
       if (!g.rules.sugar && !failed && !(icePreload.ready && three?.ready)) {
         // owner: just "Loading" with a bar until everything is ready; never a partly loaded game
         bare(g2, w, h);
@@ -402,22 +427,24 @@ export default function escape(c: GameCtx): GameClient {
       worldMatrix(M, f, trippy ? tripAt : null); // the one matrix of this frame: ground, WebGL layer and overlay
       g2.save();
       setMatrix(g2, M, dpr);
+      // the flat tiles (no WebGL): the landscape buffer round the map is the theme's own bank tiles (step 11)
+      if (!trippy && !land) drawBanks(g2, bankPattern(g2, theme, T), scr);
       let glImg: HTMLCanvasElement | null = null, glRect: [number, number, number, number] | null = null, glW = 0, glH = 0;
       if (trippy) {
         // the rainbow fills the whole screen, not just the map; giant mushrooms grow out of it, past the map's edge too
         const pad = 4 * T;
-        const scr: [number, number, number, number] = [(-f.ox) / f.s - pad, (-f.oy) / f.s - pad, (w - f.ox) / f.s + pad, (h - f.oy) / f.s + pad];
+        const pr: [number, number, number, number] = [scr[0] - pad, scr[1] - pad, scr[2] + pad, scr[3] + pad];
         patchNow = now;
-        layers.patch(scr, M, patchDraw); // its own low-res layer, scaled up by the GPU (escapeLayers.ts)
-        if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, 8); shroomKey = g.lvl.i; }
+        layers.patch(pr, M, patchDraw); // its own low-res layer, scaled up by the GPU (escapeLayers.ts)
+        if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, BUFFER_TILES); shroomKey = g.lvl.i; } // out into the buffer (step 11)
         const px = f.s * Math.min(2, window.devicePixelRatio || 1); // screen pixels per world unit (sprite bake size; not the breathing)
         for (const m of shrooms) {
           const x = (m.col + 0.5) * T, y = (m.row + 0.9) * T;
-          if (x < scr[0] || x > scr[2] || y < scr[1] || y > scr[3] + 2 * T) continue;
+          if (x < pr[0] || x > pr[2] || y < pr[1] || y > pr[3] + 2 * T) continue;
           drawGiantShroom(g2, x, y, T, m.big, m.teal, px);
         }
       } else layers.patch(null, M, patchDraw);
-      if (land) { glImg = land; glRect = view; glW = (view[2] - view[0]) * f.s; glH = (view[3] - view[1]) * f.s; g2 = layers.overlay(M, dpr); } // the ice board is a layer; markers go over it
+      if (land) { glImg = land; glRect = scr; glW = w; glH = vh; g2 = layers.overlay(M, dpr); } // the ice board is a layer; markers go over it
       if (trippy) { // the paths: a window of the baked map around the view, its own layer; the rest goes on the mid layer
         layers.tiles(tiles, view, M);
         const m2 = layers.middle(M, dpr);

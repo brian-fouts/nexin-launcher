@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { boardKey, boardMap, toMetres } from "./iceBoardLogic";
 import { surfaceOf } from "../art/terrainLogic";
+import iceBoardSrc from "./iceBoard.ts?raw";
 
 describe("ice board", () => {
   const map = ["#####", "#S.B#", "#m*f#", "#o_E#", "#####"];
@@ -60,5 +61,30 @@ describe("pines clear of the paths (owner: angled camera; tall pines must not hi
     expect(board[1][2]).toBe("r");
     expect(surfaceOf(board[1][2])).toBe("rock");
     expect(surfaceOf(board[1][1])).toBe("packed");
+  });
+});
+
+describe("the board's landscape buffer is culled by cells (plan step 11: buffer inside the frame budget)", () => {
+  it("pieces go into cells by their centre; whole-map pieces stay out", async () => {
+    const { CULL_CELL, cullCellOf, METRES_PER_TILE } = await import("./iceBoardLogic");
+    const cell = CULL_CELL * METRES_PER_TILE;
+    expect(cullCellOf([0, 0, 24, 24], cell)).toBe("0,0");
+    expect(cullCellOf([-50, -50, -26, -26], cell)).toBe("-1,-1"); // the buffer, past the map's edge
+    expect(cullCellOf([cell + 1, 2, cell + 20, 20], cell)).toBe("1,0");
+    expect(cullCellOf([0, 0, 290, 194], cell)).toBeNull(); // a whole-map layer (Ice L1 is 290 x 194 m)
+  });
+  it("a cell is drawn when it touches the view grown by the margin (shadows and leaning pines)", async () => {
+    const { CULL_MARGIN, overlaps } = await import("./iceBoardLogic");
+    const view: [number, number, number, number] = [100, 100, 160, 135];
+    expect(overlaps([110, 110, 120, 120], view, CULL_MARGIN)).toBe(true);
+    expect(overlaps([160 + CULL_MARGIN - 1, 100, 200, 120], view, CULL_MARGIN)).toBe(true);
+    expect(overlaps([160 + CULL_MARGIN + 1, 100, 200, 120], view, CULL_MARGIN)).toBe(false);
+    expect(overlaps([0, 0, 100 - CULL_MARGIN - 1, 50], view, CULL_MARGIN)).toBe(false);
+    expect(CULL_MARGIN).toBeGreaterThanOrEqual(12); // > a pine's lean at the board's tilt and its shadow
+  });
+  it("the board puts its pieces in cells, culls them each frame and freezes the land's matrices", () => {
+    expect(iceBoardSrc).toMatch(/this\.cellLand\(this\.land\)/);
+    expect(iceBoardSrc).toMatch(/c\.g\.visible = overlaps\(c\.box, view, CULL_MARGIN\)/);
+    expect(iceBoardSrc).toMatch(/matrixWorldAutoUpdate = false/);
   });
 });

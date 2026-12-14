@@ -1,6 +1,11 @@
 // The ice games' 3D board: pure helpers (tested). The server's map letters (arcade-backend escape.py) become the
 // shared ice landscape's letters (src/art/terrainLogic.ts).
 import { distanceToWalkable, noise2, surfaceOf, walkable } from "../art/terrainLogic";
+import { BUFFER_TILES } from "./escapeCamera";
+
+/** Tiles of snow drifts (with pines and props) the board builds past the map's edge all round: the escape games'
+ *  landscape buffer (plan docs/feedback-2026-12-13.md step 11), so the camera never shows the world's edge. */
+export const BOARD_MARGIN = BUFFER_TILES;
 
 /**
  * Items lie on packed snow. Both ice games skate between snow banks (owner: no open sea in Polar Pickup) with pines
@@ -55,4 +60,28 @@ export const SCENERY_CHUNK = 12;
 /** Is a point (metres) inside the view [x0, z0, x1, z1] (metres) grown by `margin`? No view = everything is in it. */
 export function inView(x: number, z: number, view: [number, number, number, number] | null, margin = 6): boolean {
   return !view || (x >= view[0] - margin && x <= view[2] + margin && z >= view[1] - margin && z <= view[3] + margin);
+}
+
+/** A ground box in metres: [x0, z0, x1, z1]. */
+export type Box = [number, number, number, number];
+
+/**
+ * The landscape buffer (step 11) makes the board ~2x the objects (drift chunks, pine and prop batches past the map's
+ * edge). three.js walks every object twice a frame (camera and sun shadow) plus its matrices, so the board's pieces go
+ * into cells of CULL_CELL tiles that are hidden whole when out of view: a frame then walks a few dozen cells, not
+ * every chunk of the board and its buffer.
+ */
+export const CULL_CELL = 4 * SCENERY_CHUNK;
+/** Metres kept round the view when culling cells: shadows cast into the view and tall pines leaning in (tilt). */
+export const CULL_MARGIN = 16;
+
+/** The cell (key) of a piece by its box's centre (cell = metres); null for a piece wider than a cell (stays out). */
+export function cullCellOf(box: Box, cell: number): string | null {
+  if (box[2] - box[0] > cell || box[3] - box[1] > cell) return null;
+  return `${Math.floor((box[0] + box[2]) / 2 / cell)},${Math.floor((box[1] + box[3]) / 2 / cell)}`;
+}
+
+/** Does `box` touch the view grown by `margin` (all metres)? */
+export function overlaps(box: Box, view: Box, margin: number): boolean {
+  return box[0] <= view[2] + margin && box[2] >= view[0] - margin && box[1] <= view[3] + margin && box[3] >= view[1] - margin;
 }

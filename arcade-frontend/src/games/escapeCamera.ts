@@ -1,6 +1,7 @@
 // The escape games' camera (owner: big maps scroll left, right, up and down; two modes: follow the player, or manual
 // with the arrow keys; the mode itself lives in the shared HUD, hud.ts). Pure (tested); escape.ts and bling.ts use it.
 import type { Fit } from "../util";
+import { worldBiggerThanScreen } from "./hudLogic";
 
 /** Tiles across the screen when the map is bigger than the screen (a tile is never drawn smaller than MIN_TILE px). */
 export const VIEW_TILES = 32;
@@ -26,7 +27,40 @@ export function cameraScale(vw: number, vh: number, W: number, H: number, T: num
   return Math.max(MIN_TILE / T, Math.min(vw / (VIEW_TILES * T), vh / (VIEW_TILES * 0.6 * T)));
 }
 
-/** Keeps the view inside the map (centred on an axis where the map is smaller than the view). */
+/**
+ * Tiles of unwalkable landscape drawn round every escape map (plan docs/feedback-2026-12-13.md step 11; owner: the
+ * follow camera never clamps at the edges, an unreachable landscape buffer means the world edge never shows). At
+ * least half the view (halfViewTiles) at every supported window: 16:9 up to 21:9 desktops, laptops, tablets, phones.
+ * Shroom World: patchwork + giant mushrooms; Ice/Polar: snow drifts on the 3D board, the bank tiles on the flat one.
+ */
+export const BUFFER_TILES = 24;
+
+/** Half the view in tiles [across, down] at drawing scale `s` (px per unit), `T`-unit tiles. */
+export function halfViewTiles(vw: number, vh: number, s: number, T: number): [number, number] {
+  return [vw / s / T / 2, vh / s / T / 2];
+}
+
+/**
+ * Where the escape games' camera aims: at the hero, everywhere (never clamped at the map's edge: the landscape
+ * buffer fills the view there). A map that fits the screen whole is shown whole, centred.
+ */
+export function cameraGoal(target: readonly [number, number], vw: number, vh: number, W: number, H: number, s: number): [number, number] {
+  return worldBiggerThanScreen(W, H, s, vw, vh) ? [target[0], target[1]] : [W / 2, H / 2];
+}
+
+/** The manual camera's only bound: its centre stays over the map, so the map is always on screen (never empty space;
+ *  the buffer is at least half a view wide). */
+export function panBound(cx: number, cy: number, W: number, H: number): [number, number] {
+  return [Math.min(W, Math.max(0, cx)), Math.min(H, Math.max(0, cy))];
+}
+
+/** The world rectangle the whole view shows (not cut to the map), grown by `pad` units: [x0, y0, x1, y1]. */
+export function screenRect(f: Fit, vw: number, vh: number, top: number, pad = 0): [number, number, number, number] {
+  return [-f.ox / f.s - pad, (top - f.oy) / f.s - pad, (vw - f.ox) / f.s + pad, (top + vh - f.oy) / f.s + pad];
+}
+
+/** Keeps the view inside the map (centred on an axis where the map is smaller than the view). Not for the escape
+ *  games any more (step 11: they never clamp); bling.ts and Castle Squabble still use it. */
 export function clampCenter(cx: number, cy: number, vw: number, vh: number, W: number, H: number, s: number): [number, number] {
   const hw = vw / s / 2, hh = vh / s / 2;
   const x = W <= hw * 2 ? W / 2 : Math.min(W - hw, Math.max(hw, cx));
@@ -75,7 +109,7 @@ export class RespawnRecentre {
     this.prev = alive;
   }
 
-  /** The manual camera's next centre: eases to `goal` (my player, kept inside the view's limits) while re-centring,
+  /** The manual camera's next centre: eases to `goal` (my player itself, cameraGoal) while re-centring,
    *  else pans with the arrows at `speed`; `s` px per world unit. */
   step(cam: readonly [number, number], goal: readonly [number, number], keys: Set<string>, dt: number, speed: number, s: number): [number, number] {
     const [dx, dy] = pan(keys, dt, speed);
