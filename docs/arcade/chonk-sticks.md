@@ -2058,7 +2058,9 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
   exact.
 
 **CTO plan review (2026-12-14, CHANGES):** HC1-HC12 (docs/tech/feedback-2026-12-13.md, 70412f9f) replace HL7 and
-HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
+HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below. CTO round 2: OK.
+**Game-designer (G1-G5) and art-director (A1-A8) plan review (2026-12-14, CHANGES):** folded into 3b, 3d, 3e, 3f and
+Done means below.
 
 ### Steps
 3a. **Veering check** (game-dev; arcade-backend arcade-frontend). Live: throw across the river at the fountain and at
@@ -2084,6 +2086,12 @@ HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
     - Table and Done means in this section.
     CTO [HC5] also pick the rule for a Wall placed across a laid chain: the chain passes through it, or the chain is
     cut and the hook goes home in a straight line.
+    Game-designer review: [G2] cap drag time (a minimum drag speed or a cap per drag) and re-derive the bot headshot
+    share inside its 8-15% band. [G3] the HC5 rule, decided: an enemy Wall across a laid chain cuts it; an empty hook
+    flies straight home from the cut; a carried victim is dropped at the cut on the side away from the thrower and it
+    shows as "SAVED" in the HUD message line only (never over the map); your own team's Walls let the chain pass
+    through. [G4] the base TTK check adds a kill-pace band: kills per minute at L0 >= ~70% of today's; retune bots
+    (BOT_REACT, lead) for the slower hooks.
 3c. **Speed and length tables** (level-designer; arcade-backend). The speed table (or formula) and the new
     `HOOK_LENGTH` per 3b, plus `round_trip` for the chain model and the tooltip's `hook` static block. Tests:
     - gains strictly growing for speed and length;
@@ -2118,6 +2126,9 @@ HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
       client with 10 L20 hooks, p95 <= 30 KB; deltas only if that fails.
     - [HC7] Fog: the chain is cut at the fog edge per enemy viewer on the server; test that an enemy never receives
       chain points inside its fog.
+    Game-designer tests: [G1] walking while the hook is out never changes where the tip can go (same tip path with and
+    without the walk); [G3] all three Wall cases: enemy Wall cuts an empty chain (straight home from the cut), enemy
+    Wall cuts a drag (victim dropped on the far side of the cut, "SAVED" message event), own Wall lets the chain pass.
 3e. **Chain drawing** (game-dev; arcade-frontend). chonkChain.ts draws the server polyline:
     - rounded bounce corners (fixed radius, drawing only), with paid-out chain trailing behind the moving thrower;
     - the tip visibly retraces the path;
@@ -2129,9 +2140,23 @@ HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
     CTO [HC9] the tip and a dragged chonk move along the chain between snapshots (interpolated along the path, not
     straight). [HC10] corner radius <= 18 u and <= half the shorter segment, <= 4 sub-segments per corner, in reused
     arrays. HL5's 2 ms per frame still applies.
-3f. **Chain motion review** (art-director mode=review; -). Game-camera recordings: a bounce throw off a wall into the
-    fountain and back, a throw while walking an L (chain pays out and the tip retraces), an L20 chaos throw, and a
-    drag along a bent chain. The result is PASS pending the owner's motion check; FAILs go back to 3d/3e.
+    Art-director (binding):
+    - [AD-A1] Keep CHAIN_IRON, CHAIN_PITCH 9 and the link size. Past CHAIN_MAX_LINKS the links space out over the
+      iron line but keep their size; under the cap there is never a bare line or beam.
+    - [AD-A2] The hook head lies along the chain tangent (point away from the thrower, eye toward the chain), turns
+      smoothly through corners and never flips at the turn for home (pulled back eye-first). Test: within 10 deg of the
+      tangent, at most 30 deg turn per frame.
+    - [AD-A3] Chain exists only between the thrower and the tip: gone behind the returning tip, no tail; paid-out chain
+      comes off the thrower's hand. Tests in chonkChain for both.
+    - [AD-A4] A dragged chonk turns at most 30 deg per frame at corners; keep the existing drag foam, nothing new.
+    - [AD-A5] The HC7 fog cut sits at least FOG_ALLY_R inside the soft fog edge.
+    - [AD-A6] A fountain bounce plays the existing fountain spark at the bend; Wall and edge bounces add nothing.
+3f. **Chain motion review** (art-director mode=review; -). [AD-A7] Game-camera strips, with the frames around corners
+    and the turn for home opened one by one: an L0 slow throw (should read heavy, not sluggish); a bounce off a wall
+    into the fountain and back (fountain reflection); a throw while walking an L (chain pays out, the tip retraces);
+    an enemy chain crossing the fog edge; the head through a corner and at the turn for home; an L20 chaos throw; a drag
+    along a bent chain; the link-cap case at 1280x720 and 1920x1080. Result is PASS pending the owner's motion check;
+    FAILs go back to 3d/3e.
 3g. **CTO review** (cto; -) of steps 3, 3a and 3c-3e together, against HC1-HC12 plus HL1-HL6, before step 4.
 
 ### Done means (verifier, live at 1280x720 from the launcher)
@@ -2140,5 +2165,11 @@ HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
 - A hook that bounces shows a chain along the whole path, including every bounce, and comes back the same way. Walking
   while it is out pays out chain behind you that the hook follows home. Bounce corners look smooth, not jagged.
 - With hook length 20 and hook speed 20, an empty full-length hook is home in about 8 s.
+- [G5] Live: a throw retraces a wall bounce and a fountain bounce; walking an L shape pays out chain that the tip
+  follows home; an L0 throw is visibly slow; an enemy Wall placed across a drag saves the victim ("SAVED" in the top-bar
+  message line).
+- [AD-A8] Links keep their size, never a bare line under the cap; the head follows the chain and never flips; the chain
+  disappears behind the returning tip; the rules_v message is in the top-bar message line; chain and hooks are clipped
+  to the play view, never over the HUD bars.
 - 30 fps or more with several L20 hooks out; no console errors; all four items under What's new with credit.
 
