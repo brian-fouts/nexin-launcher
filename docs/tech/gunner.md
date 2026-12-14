@@ -66,3 +66,24 @@ S1 Static assets only, same origin; no runtime fetch from Sketchfab/Mixamo; no n
    added, `npm audit --omit=dev` clean). Raw Mixamo/source files stay in the private art folder, never in git.
 S2 Credits for every sourced model in `creditsData.ts` (licence + URL) before deploy.
 S3 matchmaker-frontend pod resources unchanged (static nginx); image grows ≤ 5 MB.
+
+## B2 recorded (2026-12-14, open-work plan step 12, OW17)
+
+Now runnable: `/crowd?only=gunner&moves=attack` (a crowd of one roster kind; "All attack" replays `attack` the moment
+it ends, so every Gunner fires its blunderbuss over and over). Build of 590f7c37 served locally with the live private
+art (`/art/` proxied from matchmaker.loki-console.com), headless Chrome (muted), Apple M2 (ANGLE Metal), 1280x800,
+4x CPU throttle, 5 s warm-up, 40 samples of the stats line over 10 s; 100 Gunners, game detail, shadows off.
+
+| Gate | Target | Measured (min / median / max) | |
+|---|---|---|---|
+| fps | ≥ 30 | 55 / 60 / 60 (vsync cap) | PASS |
+| draw calls | ≤ 115 | 103 / 103 / 105 (100 bodies + 1 instanced gun + fx) | PASS |
+| triangles | ≤ 400k | 362k | PASS |
+| update (animate) | ≤ 4 ms | 5.0 / 5.9 / 7.1 ms | **over** (finding) |
+| render (draw) | ≤ 8 ms | 7.1 / 8.1 / 11.3 ms | borderline (median 0.1 ms over) |
+
+**Findings:** the frame holds 60 fps with room, but `animate` (100 mixers + skinning + gun pose + shot timing) is
+~1.5x its 4 ms share at 4x throttle; the gun pose alone is budgeted ≤ 2 ms (P2), so the mixers are the likely bulk.
+Not fixed here (no frame drop; the game LOD would gain from a cheaper crowd animation path, e.g. fewer mixer updates
+off screen or at a lower rate). **B1:** not re-run (no change to the Menagerie Gunner's draw); the 9-12 calls vs ≤ 8
+recorded 2026-12-11 stays a named, accepted excess (plan default: 9-12 accepted).

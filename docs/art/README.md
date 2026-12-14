@@ -477,8 +477,10 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
     mixed 100-roster crowd: 10-11 fps, 521-549 calls, 374k tris, animate 15-18 ms, draw 550-880 ms (the known mixed-crowd
     problem, 6.1 fps before plan 18). Needs a `?only=<id>` roster filter on /crowd (game-dev), then re-measure.
   - B3 /effects "Blunderbuss shot" 10 s: 59.6 fps, p95 16.8 ms, <= 25 calls, live particles max 16 (pool cap 256).
-- **Open items:** three thin hip strings stick out stiffly in the `die` end pose (artist, later); no Menagerie picker
-  for the 0.6/1.6 m test rods (only vitest covers them); scripts/art-frames.mjs strips do not run the long-gun pose or
+- **B2 recorded 2026-12-14** (docs/tech/gunner.md "B2 recorded"): `/crowd?only=gunner&moves=attack`, 100 firing: 60 fps,
+  103-105 calls, 362k tris PASS; animate 5-7 ms over its 4 ms share (finding). The Menagerie has a Gun picker
+  (Blunderbuss / Test rod 0.6 m / 1.6 m), swapping from the cache.
+- **Open items:** three thin hip strings stick out stiffly in the `die` end pose (artist, next); scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 
 ## Two-team games and shooters (2026-12-11, Flintlock Flags)
