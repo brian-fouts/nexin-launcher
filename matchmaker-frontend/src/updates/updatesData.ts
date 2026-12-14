@@ -19,10 +19,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'More Menagerie creatures (vampire, wraith)',
       'Goblin snowbank Ice Shenanigans picture',
-      'Menagerie crowds of one creature',
     ],
     new: [
-      { date: '2026-12-14', items: ['Better Ice Shenanigans picture'] },
+      { date: '2026-12-14', items: ['Better Ice Shenanigans picture', 'Menagerie crowds of one creature'] },
       {
         date: '2026-12-13',
         items: [
@@ -109,9 +108,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Smoother play with big armies'],
+    next: [],
     new: [
-      { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field'] },
+      { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
