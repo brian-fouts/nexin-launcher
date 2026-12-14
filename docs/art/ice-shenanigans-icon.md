@@ -160,3 +160,111 @@ What's next (done at planning): Nexin `next` += "Better Ice Shenanigans picture"
 **Done means (whole plan):** the live Games page's Ice Shenanigans card shows the goblin snowbank render (or
 danger-skates if the owner picks it), every check above passes, no poster or `artstyle/` file is in git, and the
 launcher What's new lists the change.
+
+## Step B addendum: the starfish as a listing-bake scene (art director, 2026-12-14; plan step 2)
+
+**This overrides Step B where they differ.** Stale lines it replaces: "ship the same 256/512 WebP pair at the same
+paths as step A" (now one file, below); "or a Mixamo character posed in a hand-made spread-eagle pose" (now only the
+game's own goblin, posed by bone rotations in code); "a woollen hat lies a body-length away on the ice" (now the cap
+stays on, below); "Blender" (now `tools/listing-bake` only). Everything else in Step B (the picture, who, style and
+materials, composition) still holds, and so do `docs/art/game-listing.md` "The set: one look" and its Done means.
+
+**Output.** One 256 x 256 WebP over `matchmaker-frontend/src/v2/listing/ice-shenanigans.webp` (<= 40 KB, no `ICCP`/
+`EXIF`/`XMP ` chunk). No 512 px or @2x file, nothing in `public/art/icons/` or `public/art/`. Alt text in both
+`pictures.json` and `listingArt.ts`: **"Goblin face-down in a snowbank"**.
+
+**Bake (tech I4, P3).** `tools/listing-bake/run.sh ice-shenanigans`: natively, headless Chrome `--mute-audio` (save.py),
+<= 30 s, 1024 px render, Lanczos to 256 px. Spec entry `ice-shenanigans` in `specs/pictures.json` changes
+`"kind": "portrait"` to `"kind": "scene"`, new fixed `"seed": 37`, camera/target in metres in the scene's own frame.
+New code goes in a new file `tools/listing-bake/starfish.ts` (each tool file < 64 KB, `listingBake.test.ts`),
+registered as the `ice-shenanigans` builder in `bake.ts` `BUILDERS` in place of batchc's `skatesScene` (delete
+`skatesScene` and its registration; it stays in git history for an I5 revert). Reuse, don't copy: `snowScene`'s snow
+material (`/art-textures/ice/snow_color.jpg` + `snow_normal.jpg`, roughness ~0.85-0.9), its glints and `softDot`
+flakes, `PineForest`, batchc's `iceTexture(seed)` ice (MeshPhysical, roughness 0.12, clearcoat 1), `figure()`,
+`rig()`, `environment()`. Export them where needed; no duplicated helpers.
+
+**Model (L3).** The game's own goblin, the TD Horde `goblin` that Ice Shenanigans draws (`ICE_ROSTER.pack`,
+`arcade-frontend/src/games/iceMonstersLogic.ts:9`): `/art/characters/game/goblin.glb`, read in place through the
+tool's `/art/` (LISTING_ART), never copied to any tracked path. Height 1.25 m as in the roster. Its materials as in
+the game (skin, cloth), unchanged. **No dagger** (the roster's weapon is not attached). No new clip, no Mixamo
+download, no new GLB of any kind: the pose is made in code from the spec.
+
+**Pose: bone targets.** Start from the goblin's **bind pose** (Mixamo T-pose: give `figure()` a no-clip option, or
+`skeleton.pose()` after loading; not a clip frame). Set each bone by **aiming** it: rotate the bone (world-space delta,
+converted to its local frame, applied in parent-to-child order) so the direction from it to its child joint points
+along the vector below. Vectors are in the goblin's standing frame (x = his left, y = up, z = his forward), the same
+frame as the grunt chain in `bake.ts`. Put them in the spec entry as `"pose": { "LeftArm": [x, y, z], ... }` (bone
+names without the `mixamorig` prefix), so the pose is data, tunable without code changes.
+
+| Bone (aims at child) | Direction (standing frame) | What it does |
+|---|---|---|
+| LeftArm -> LeftForeArm | [0.64, 0.74, 0.20] | upper arm flung out ~50 deg above horizontal, a little forward (into the snow once prone) |
+| RightArm -> RightForeArm | [-0.64, 0.74, 0.20] | mirror |
+| LeftForeArm -> LeftHand | [0.50, 0.84, 0.20] | elbow bent ~12 deg, forearm continues up-out |
+| RightForeArm -> RightHand | [-0.50, 0.84, 0.20] | mirror |
+| Left/RightHand | palm normal +z (palm to the snow), fingers 1-3 splayed ~10 deg | hands flat in the snow |
+| LeftUpLeg -> LeftLeg | [0.44, -0.90, 0.00] | leg out ~26 deg |
+| RightUpLeg -> RightLeg | [-0.44, -0.90, 0.00] | mirror |
+| LeftLeg -> LeftFoot | [0.44, -0.90, 0.00] | left knee straight (leg buried flat) |
+| RightLeg -> RightFoot | [-0.30, -0.35, -0.89] | right knee bent ~75 deg: the shin sticks up behind once prone |
+| Left/RightFoot -> ToeBase | left [0, -0.3, -0.95] (toes back, foot flat), right [0, -0.95, -0.3] (sole to sky) | |
+| Neck -> Head | [0, 0.94, 0.34] | chin tucked ~20 deg: face buried |
+| Spine, Spine1, Spine2, Head, Shoulders | bind | |
+
+Then lay the whole figure down: the wrap rotated so his forward (+z) points straight down (face-down), his head
+toward the bank, pitched **8 deg head-down** into the bank. Sink it so the snow surface cuts the torso at about half
+its thickness: the back of the head, shoulders, back, buttocks and the backs of the upper arms and thighs show; face,
+chest, hands to the wrist and the left foot are under the snow. The right shin and foot stand up out of the snow at
+about 60-75 deg with one **skate** on that foot, blade to the sky (one skate from `/art/skates/skates.glb`, already
+credited, steel as in `skatesScene`; attached to the RightFoot bone at goblin foot scale). The left foot's skate is
+buried (not built).
+
+**Warm accent (replaces the hat on the ice).** A knitted wool cap on the back of his head, made in code (lathe with a
+turned-up brim and a small bobble, roughness 0.9, colour about `#8a3a26` red-brown, a fine knit normal or stripe if it
+stays <= 40 KB), parented to the Head bone so it stays on. It is the only warm colour in the picture. Nothing on the
+ice.
+
+**Ground.** Ice in the lower-left ~40% of the frame, snowbank the rest. Ice: batchc's ice, colour blue-white
+(~`#a8c0d4`), with frost at the rink edge and fine scratches. **Skid line**: two parallel skate grooves ~0.12 m apart,
+straight from the lower-left corner to the rink edge (drawn into the ice texture or as thin darker, rougher strips),
+then a **ploughed furrow** in the bank (a displaced trough ~0.4 m wide, its sides heaped up) from the rink edge to his
+feet. The bank: `snowScene`-style displaced plane, rising 0.3-0.5 m above the ice at the edge, a soft rounded lip
+(no vertical wall), a raised rim of pushed-up snow round the body (thickest at the head end), soft and matte. Snow
+spray: ~30-50 seeded `softDot` flakes in a low cloud just above the body and a few small snow clumps (lumpy spheres,
+snow material) on his back and on the ice by the edge. Sparkle: `snowScene` glints, kept sparse. Two or three
+`PineForest` pines along the top edge, partly cropped, darker than the snow and kept low (they must not cross the X).
+
+**Camera and light.** Starting values (tune, keep the X filling 55-65% of the width, body on the diagonal from the
+rink edge lower left to the bank upper right): target the figure's hips at about y = 0.15 m; camera ~4.8 m away at
+**58 deg elevation**, from the rink side, fov 32 (e.g. `"camera": [-1.8, 4.1, 1.8]`, `"target": [0, 0.15, 0]` with his
+head toward +x/-z). Shared rig (`SPEC.rig`, studio HDRI for reflections, ACES, exposure 1.0) with the cold-light
+exception the skates and Polar Pickup used: `"keyColor": "#e6f0ff"`, key from the upper left (`keyAz` -40) and **low**
+(`"keyEl": 32`) so the body casts a long blue shadow across the bank, `keyScale` ~0.8, fill colour `#cfe2ff`,
+`HemisphereLight('#bcd4f0', '#3a4a5a', 0.5)`, key `shadow.radius` 6, fog `#16222e` so the pines fall off. Snow
+highlights stay below clipping (no pure-white areas larger than the glints); shadowed snow reads blue-grey. Vignette
+~0.95.
+
+**Review images the artist hands over** (paths in the report, never in the repo): the 1024 px raw
+(`/tmp/listing-bake-raw/ice-shenanigans.png`), the final 256 px WebP, a 64 px Lanczos downscale of it, and a **pose
+check** at 1024 px from the same camera with snow and spray hidden (a query flag, not in the spec) showing the whole
+body, so limbs through the body and broken joints are visible.
+
+### Done means (step B addendum; step 4 checks these plus Step B 1-6)
+
+8. One 256 x 256 WebP at `src/v2/listing/ice-shenanigans.webp`, <= 40 KB, no ICCP/EXIF/XMP chunk; no @2x/512 file,
+   nothing new under `public/`. `git ls-files matchmaker-frontend/tools/listing-bake` holds only code and spec JSON;
+   `git ls-files artstyle` is empty; no `.glb` added anywhere.
+9. Spec entry is `kind: scene`, fixed seed, carries the `pose` table; two bakes give the same picture (artist runs it
+   twice; pixel diff ~0).
+10. Pose check render: a clean X (both arms up-out above the shoulders, both legs out), elbows and knees bend the way
+    real joints bend, no limb through the torso or another limb, no stretched or torn skin at shoulders, hips or
+    knees, fingers not crumpled into the palm.
+11. Final render: he is face-down and sunk into the snow (face not visible, a snow rim round him), not lying on top
+    of it and not floating; the right shin and skate blade stand up out of the snow; the cap is on his head.
+12. At 64 px the dark X on pale snow is the strongest shape; the skid line reads as leading into the bank; the
+    red-brown cap is the only warm spot.
+13. He reads as the game's goblin (green-grey skin, pointed ears visible on the back of the head) at 128 px; no
+    dagger, no human, nothing from the poster (no Santa suit, no lights, not its layout).
+14. Credits: `listing/CREDITS.txt` row for `ice-shenanigans.webp` (goblin: Mixamo; one skate: IsaacTheMaverick,
+    CC BY 4.0; snow/ice textures and pines as already credited for Polar Pickup; cap, ice, bank: made in code); the
+    temporary danger-skates rows and the README temporary line are gone.
