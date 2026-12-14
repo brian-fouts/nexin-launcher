@@ -8,12 +8,14 @@
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import type { Static } from "./flintlockLogic";
 import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
-import { MOVES, cycleAt, flatYard, moveAt, moveLength, type Move } from "./flintlockMotionLogic";
+import { JUMP, MOVES, cycleAt, flatYard, moveAt, moveLength, type Move } from "./flintlockMotionLogic";
 
 export function motionPreviewPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
   const on = (k: string, d: boolean) => (q.has(k) ? q.get(k) !== "0" : d);
   const fire = on("fire", true), close = on("close", false), zoom = Math.max(1, Number(q.get("zoom")) || 1);
+  // fixed=<s>: the camera stays on the ground where the Gunner is <s> into the move (foot slide can be measured)
+  const fixed = q.has("fixed") ? Math.max(0, Number(q.get("fixed")) || 0) : null;
   let pinned: Move | null = MOVES.find((m) => m.id === q.get("move")) ?? null;
   document.title = "Capture the Flag: Gunner motion preview";
   const fx = ARENA_FIXTURES["Old Fort"], cols = 80, rows = 80;
@@ -49,9 +51,12 @@ export function motionPreviewPage(app: HTMLElement) {
   // balls from the scripted shots, flown like the server's (no gravity over this short a hop)
   type Ball = { id: number; x: number; y: number; z: number; vx: number; vy: number; t0: number };
   const balls: Ball[] = [];
-  let ballId = 0, last = t0, cur: Move | null = null, frames = 0, started = -1;
+  let ballId = 0, last = t0, cur: Move | null = null, frames = 0, started = -1, lastX = cx, lastY = cy;
   const g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] as unknown[] };
-  const frame = (now: number) => {
+  // one clock for the move's start and its frames: a recorder's fake clock gave requestAnimationFrame's timestamp and
+  // performance.now() different epochs, and the Gunner's first filmed frames were far off the camera
+  const frame = () => {
+    const now = performance.now();
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"; fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
@@ -72,11 +77,15 @@ export function motionPreviewPage(app: HTMLElement) {
     while (balls.length && now - balls[0].t0 > 500) balls.shift();
     g.pr = balls.map((b) => { const s = (now - b.t0) / 1000; return [b.id, b.x + b.vx * s, b.y + b.vy * s, b.z, b.vx, b.vy, 0, m.crank ? "ball" : "pellet", 0]; });
     // a new move starts on the Gunner (the follow's easing would pan in from the last spot over the first frames)
-    for (let i = fresh ? 60 : 1; i > 0; i--) fs.follow(f.x, f.y, false, zoom);
+    // and whenever the Gunner jumps (a respawn, or the first frames of a move under a recorder's clock)
+    const jump = Math.hypot(f.x - lastX, f.y - lastY) > JUMP;
+    lastX = f.x; lastY = f.y;
+    if (fixed !== null) { const o = moveAt(m, fixed, 0, cx, cy, false); for (let i = 60; i > 0; i--) fs.follow(o.x, o.y, false, zoom); }
+    else for (let i = fresh || jump ? 60 : 1; i > 0; i--) fs.follow(f.x, f.y, false, zoom);
     if (close) { const gz = fs.ground(f.x, f.y); fs.camera.position.set(f.x - 120, gz + 170, f.y + 230); fs.camera.lookAt(f.x, gz + 40, f.y); }
     fs.draw(now, dt, [p], g);
     canvas.dataset.frames = String(++frames);
-    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : zoom > 1 ? ` (game camera, ${zoom}x closer)` : " (game camera)"}`;
+    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : fixed !== null ? `, camera fixed on the ground${zoom > 1 ? `, ${zoom}x closer` : ""}` : zoom > 1 ? ` (game camera, ${zoom}x closer)` : " (game camera)"}`;
   };
   requestAnimationFrame(frame);
 }

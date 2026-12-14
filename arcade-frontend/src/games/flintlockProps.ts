@@ -29,6 +29,10 @@ export function dotTexture(n = 32): THREE.DataTexture {
   return t;
 }
 
+/** Shot balls (AD8): dark lead, lit (roughness/metalness), radius in world units, a little long along the flight. */
+export const BALL_LOOK = { ball: "#3a3632", pellet: "#2e2a27", ballR: 4, pelletR: 3, stretch: 1.4,
+  mat: { roughness: 0.4, metalness: 0.6 } } as const;
+
 /** A fixed-size instanced batch: begin(), add() per thing this frame, end(). */
 export class Batch {
   readonly mesh: THREE.InstancedMesh;
@@ -131,9 +135,10 @@ export class Props {
     this.glow = new Particles(1400, dot, true);
     this.smoke = new Particles(900, dot, false);
     this.group.add(this.glow.points, this.smoke.points);
-    // balls stay hot tracers (unlit), stretched along their flight; shells and bombs are iron balls
-    this.balls = new Batch(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshBasicMaterial({ color: "#ffffff" }), 400, "ff-balls");
-    this.balls.mesh.setColorAt(0, new THREE.Color("#ffd9a0"));
+    // musket balls and pellets: small dark lead, lit like the irons (AD8: never a flat unlit disc), a little long along
+    // their flight; the muzzle flash and smoke come from the gun (longGuns.ts); shells and bombs are iron balls
+    this.balls = new Batch(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: "#ffffff", ...BALL_LOOK.mat }), 400, "ff-balls");
+    this.balls.mesh.setColorAt(0, new THREE.Color(BALL_LOOK.ball));
     this.irons = new Batch(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.45, metalness: 0.7 }), 64, "ff-irons");
     this.group.add(this.balls.mesh, this.irons.mesh);
   }
@@ -239,9 +244,9 @@ export class Props {
       const sp = v.length() || 1;
       if (k === "ball" || k === "pellet") {
         q.setFromUnitVectors(s.set(1, 0, 0), v.divideScalar(sp));
-        const r = k === "pellet" ? 3 : 4;
-        m.compose(s.set(x, z, y), q, v.set(r * (k === "pellet" ? 2 : 3), r, r));
-        this.balls.add(m, c.set(k === "pellet" ? "#d9a070" : "#ffd9a0"));
+        const r = k === "pellet" ? BALL_LOOK.pelletR : BALL_LOOK.ballR;
+        m.compose(s.set(x, z, y), q, v.set(r * BALL_LOOK.stretch, r, r));
+        this.balls.add(m, c.set(k === "pellet" ? BALL_LOOK.pellet : BALL_LOOK.ball));
       } else if (k === "tar" && this.pots) {
         q.setFromEuler(new THREE.Euler(now / 160, now / 230, 0));
         m.compose(s.set(x, z, y), q, v.setScalar(16 / 0.63));

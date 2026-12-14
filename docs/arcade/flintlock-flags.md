@@ -1215,6 +1215,30 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    (`AIM` 0) and only the move direction changing; turn holds the path while the aim sweeps 360 degrees over 8 s; die (its own 12 s cycle, "Cycle all" runs each move for its length)
    lies 7 s (over 3 s held after the 3.8 s clip). `&zoom=6` moves the game camera closer along its own line of sight
    (same angle and fov; the Gunner about 300 px tall at 960x640), and a new move starts with the camera on the Gunner; the recorder films from 1 s into each move (its first fake-clock frames drew nothing).
+   **Fix round 2 (2026-12-14, art-director step 4 FAIL: shot FX, rigid cloak, die pop; legs and turning PASS).**
+   (1) AD8 shot FX. The gun's own muzzle FX (longGuns.ts `MuzzleFx`) never showed in the game: its points are sized in
+   metres but drew inside the Gunners' group (41 units = 1 m), so 41x too small; the size now takes the group's scale.
+   In the recorder no flash showed at all: birth times were Float32 and a faked `performance.now()` (seconds since the
+   epoch) lost whole seconds; now Float64. The flash is an orange bloom plus a smaller hot core (additive: white at
+   the centre) for `FLASH_LIFE` 0.14 s (2-3 frames at 15-20 fps); the pool is still 256 (flash 32, pellets 128, smoke
+   96). Smoke puffs drift and fade over 1.5-2.5 s and stay in the air where the shot left (a moving Gunner leaves them
+   behind). The props' ball (the flat cream 8-sided disc the review saw) is now a dark lit lead ball (`BALL_LOOK`,
+   MeshStandardMaterial, 12x8 sphere). Forward does fire (every 0.6 s); its flash was the same invisible FX.
+   (2) Cloak. Cloak1 hangs from Spine2, so the upper-body shot layer (`attack@upper`, leaning the chest to aim) swung the
+   whole cloak out or up over the shoulders while the legs' clip owned the cloak. Now `CloakHang.apply` pins Cloak1, by
+   the upper layer's weight, to the chest the legs' loops give (their full clips' Spine..Spine2 tracks at the loop
+   time, blended by weight); firing and not firing now give the same cloak (strafe right, crank measured). The
+   rigid-cloak run (Mixamo's run has no cloak tracks) sways and bobs more per stride (`GAIT.run` 18/14 deg, trail 8)
+   and the legs' push lets go between kicks (`PUSH_EASE` 9/s). Walk and crank play the baked walk cloak exactly (bones
+   checked against the tracks: about 18 deg off vertical); the steep game camera foreshortens the drop, so a livelier
+   walk cloak would be an art bake change. (3) AD7 die. The live death already crossfaded over `FADE` 0.15 s (now
+   tested frame by frame); the spawn still snaps (FD4). The gun mid-fall followed the limp fist straight down through
+   the floor; while dead and still in hand it now tips at most `FALL_TIP` 35 deg below level and its lowest corner
+   stays 2 cm above the floor. Preview: frames and the move's start now read one clock (`performance.now()`; under the recorder's fake clock the
+   rAF timestamp ran on another epoch, so the Gunner's first ~7 filmed frames were off camera), the camera also snaps when the Gunner jumps (`JUMP` 100 u; it slid in from
+   off-screen on the first filmed frames), and `&fixed=<s>` holds the camera on the ground where the Gunner is s into
+   the move (`ctf-motion.py --fixed 2`: `<move>-fixed` clips, 2 s, for foot slide). No volley gun model exists yet (art
+   step 9); the game draws the blunderbuss for every gun, so the crank clips show it.
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.

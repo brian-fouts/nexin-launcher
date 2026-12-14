@@ -25,6 +25,8 @@ export const FIRE_EVERY = { gun: 0.6, crank: 0.2 }; // s between shots (a blunde
 export const AIM = 0;
 /** The die move: falls at 1.5 s; the die clip runs about 3.8 s, so the body lies 7 s (over 3 s held still) and then
  *  respawns back at the start. */
+/** World units the Gunner may move between two preview frames before the camera snaps to it (a run moves ~25). */
+export const JUMP = 100;
 export const DIE_AT = 1.5, LIE_S = 7;
 /** How long a move runs before it starts again: the die move through the fall, 7 s down and 3.5 s back up. */
 export const moveLength = (m: Move) => (m.die ? DIE_AT + LIE_S + 3.5 : MOVE_S);

@@ -59,6 +59,40 @@ describe("which clips leave the cloak rigid", () => {
   });
 });
 
+describe("the pin: the upper-body layer's chest lean never carries the cloak (fix round 2, AD: slab over the shoulders)", () => {
+  it("leaning Spine2 40 deg for a shot leaves the cloak hanging as the legs' chest has it; off again with the layer", () => {
+    const r = rig(), c = new CloakHang(r.root, r.get);
+    const rest = hem(r);
+    const spine = r.bones.get("Spine2")!;
+    spine.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), LEAN); // attack@upper leans the chest to aim
+    r.root.updateMatrixWorld(true);
+    const carried = hem(r);
+    expect(carried - rest).toBeGreaterThan(30); // without the pin the whole cloak swings out with the chest
+    c.apply(0, 0.02, null, 0, 1); // baked legs clip (w 0), the upper layer at full weight
+    expect(Math.abs(hem(r) - rest)).toBeLessThan(1);
+    c.restore(); // the next frame starts from the mixer's own values
+    c.apply(0, 0.02, null, 0, 0.5); // the layer fading: half way
+    expect(hem(r)).toBeGreaterThan(rest + 10);
+    expect(hem(r)).toBeLessThan(carried - 10);
+    c.restore();
+    c.apply(0, 0.02, null, 0, 0); // the layer off: the mixer's pose untouched
+    expect(hem(r)).toBeCloseTo(carried, 5);
+  });
+
+  it("pins to the legs' own chest when given (a run's lean stays on the cloak, only the shot's extra lean is taken out)", () => {
+    const r = rig(), c = new CloakHang(r.root, r.get);
+    const spine = r.bones.get("Spine2")!, runLean = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), R(15));
+    spine.quaternion.copy(runLean);
+    r.root.updateMatrixWorld(true);
+    const run = hem(r);
+    spine.quaternion.setFromAxisAngle(new THREE.Vector3(1, 0, 0), R(15) + LEAN); // the shot leans further
+    r.root.updateMatrixWorld(true);
+    // the legs' chest on the pelvis: Hips -> Spine2 (here Spine2 sits right on the Hips)
+    c.apply(0, 0.02, null, 0, 1, runLean);
+    expect(Math.abs(hem(r) - run)).toBeLessThan(1);
+  });
+});
+
 describe("the hang (40 deg chest lean, the run)", () => {
   it("rigid, the cloak stands out with the chest (the bug); hung, the hem is near hanging and behind the legs", () => {
     const r = rig();

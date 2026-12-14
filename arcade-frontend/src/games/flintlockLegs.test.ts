@@ -196,6 +196,19 @@ describe("bodies lie until the respawn (d09785f7, FD4, FD5, AD7)", () => {
     g.dispose();
   });
 
+  it("AD7: a death seen live crossfades from the run into die over FADE (~0.15 s), never a one-frame pop", () => {
+    const g = new Gunner(rig(), 0, new THREE.Group());
+    const acts = (g as any).acts as Map<string, THREE.AnimationAction>;
+    for (let i = 0; i < 30; i++) g.update(i * 16, DT, frameOf({ speed: 250 }));
+    const ws: number[] = [];
+    for (let t = 0; t < FADE + DT; t += DT) { g.lie(DT, { x: 0, y: 0, z: 0, a: 0 }, false); ws.push(acts.get("die")!.getEffectiveWeight()); }
+    expect(ws[0]).toBeLessThan(0.35); // the first frame is still mostly the run
+    expect(ws.some((w) => w > 0.4 && w < 0.6)).toBe(true); // halfway through
+    expect(ws[ws.length - 1]).toBeCloseTo(1);
+    expect(FADE).toBeCloseTo(0.15);
+    g.dispose();
+  });
+
   it("FD4: dead -> alive snaps to the spawn on the standing clip at full weight, no blend from the body", () => {
     const g = new Gunner(rig(), 0, new THREE.Group());
     const acts = (g as any).acts as Map<string, THREE.AnimationAction>;

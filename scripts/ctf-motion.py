@@ -12,11 +12,13 @@ and <out>/index.json. Sound is muted (--mute-audio).
 
 Needs Python 3 with playwright + Pillow and Google Chrome (venv: ~/nexin-art-work/motion-venv).
 Usage: ctf-motion.py <out dir> [--base http://localhost:5173] [--moves forward,strafe-right,...] [--fps 15]
-       [--fire 1] [--close 0] [--zoom 6]
-Filming starts 1 s into each move (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10 s (fall,
+       [--fire 1] [--close 0] [--zoom 6] [--fixed 2]
+Filming starts 1.5 s into each move (die 1 s) (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10 s (fall,
 7 s down, respawn). --zoom moves the game camera n times closer along its own line of sight (same angle and fov), so
 the Gunner stands about 300 px tall at 960x640. A move whose page stops drawing (data-frames not advancing, seen once
-as a frozen all-floor GIF) is filmed again, up to 3 tries, else the script fails.
+as a frozen all-floor GIF) is filmed again, up to 3 tries, else the script fails. --fixed S keeps the camera still on
+the ground where the Gunner is S s into the move (it runs through the view: foot slide can be measured on the floor);
+those clips are named <move>-fixed and film 2 s.
 """
 import argparse
 import json
@@ -37,7 +39,13 @@ def make_gif(paths, fps, out):
 
 MOVES = ["forward", "strafe-right", "strafe-left", "back", "diagonal", "back-diagonal", "turn", "crank", "crank-strafe", "die"]
 SECONDS = {"turn": 8.0, "die": 10.0}  # flintlockMotionLogic.ts filmSeconds; others 4 s
-LEAD = 1.0  # s of each move run before filming
+LEAD = 1.5  # s of each move run before filming (under the fake clock the Gunner's first ~0.5 s after a move starts drew
+# off camera or without its body; in real time it draws from the first frame)
+LEAD_DIE = 1.0  # die: its fall starts at 1.5 s, and the frames before it show the crossfade (its first frames draw fine)
+
+
+def clip_name(mv, a):
+    return f"{mv}-fixed" if a.fixed else mv
 
 
 def film(b, a, mv):
@@ -47,7 +55,8 @@ def film(b, a, mv):
     page.on("console", lambda m: m.type == "error" and print("CONSOLE", m.text[:300], file=sys.stderr))
     # the fake clock goes in before the page's first frame (installed on a running frame loop, the loop was sometimes lost)
     page.clock.install()
-    page.goto(f"{a.base}/capture-the-flag?preview=motion&move={mv}&fire={a.fire}&close={a.close}&zoom={a.zoom}")
+    fixed = f"&fixed={a.fixed}" if a.fixed else ""
+    page.goto(f"{a.base}/capture-the-flag?preview=motion&move={mv}&fire={a.fire}&close={a.close}&zoom={a.zoom}{fixed}")
     for _ in range(1200):  # the art loads in real time; frames advance only with the fake clock
         page.clock.run_for(100)
         if page.evaluate("document.body.innerText.includes('Gunner motion:')"):
@@ -60,9 +69,10 @@ def film(b, a, mv):
     page.clock.run_for(500)
     page.clock.pause_at(page.evaluate("Date.now()") + 1)
     page.locator(f"button[data-move='{mv}']").dispatch_event("click")  # t = 0 for this move
-    page.clock.run_for(int(LEAD * 1000))  # the first fake-clock frames after a move starts drew nothing: film from 1 s
-    secs = SECONDS.get(mv, 4.0)
-    d = os.path.join(a.out, mv)
+    lead = LEAD_DIE if mv == "die" else LEAD
+    page.clock.run_for(int(lead * 1000))  # the first fake-clock frames after a move starts drew nothing: film from 1 s
+    secs = 2.0 if a.fixed else SECONDS.get(mv, 4.0)
+    d = os.path.join(a.out, clip_name(mv, a))
     os.makedirs(d, exist_ok=True)
     paths, times, t = [], [], 0.0
     canvas = page.locator("canvas").first
@@ -72,7 +82,7 @@ def film(b, a, mv):
         p = os.path.join(d, f"f{len(paths):03d}.png")
         canvas.screenshot(path=p)
         paths.append(p)
-        times.append(t + LEAD)  # labels: seconds into the move
+        times.append(t + lead)  # labels: seconds into the move
         page.clock.run_for(int(1000 / a.fps))
         t += 1 / a.fps
         if drawn() <= before:
@@ -91,6 +101,7 @@ def main(argv=None):
     ap.add_argument("--fire", default="1")
     ap.add_argument("--close", default="0")
     ap.add_argument("--zoom", default="6")
+    ap.add_argument("--fixed", default="")
     a = ap.parse_args(argv)
     from playwright.sync_api import sync_playwright
     index = []
@@ -104,14 +115,19 @@ def main(argv=None):
                 print(f"{mv}: the page stopped drawing, filming again ({attempt + 1})", file=sys.stderr)
             else:
                 raise SystemExit(f"{mv}: the page never drew through the move")
-            gif, strip = os.path.join(a.out, f"{mv}.gif"), os.path.join(a.out, f"{mv}-strip.png")
+            name = clip_name(mv, a)
+            gif, strip = os.path.join(a.out, f"{name}.gif"), os.path.join(a.out, f"{name}-strip.png")
             idx = motion.strip_indices(len(paths))
             motion.make_strip([paths[j] for j in idx], [times[j] for j in idx], strip)
             make_gif(paths, a.fps, gif)
-            index.append({"move": mv, "seconds": round(times[-1], 2), "frames": len(paths), "gif": gif, "strip": strip})
-            print(f"{mv}: {len(paths)} frames -> {gif}")
+            index.append({"move": name, "seconds": round(times[-1], 2), "frames": len(paths), "gif": gif, "strip": strip})
+            print(f"{name}: {len(paths)} frames -> {gif}")
         b.close()
-    with open(os.path.join(a.out, "index.json"), "w") as f:
+    path = os.path.join(a.out, "index.json")
+    if os.path.exists(path):  # several runs into one folder (the fixed clips): keep the others' entries
+        with open(path) as f:
+            index = [e for e in json.load(f) if e["move"] not in {i["move"] for i in index}] + index
+    with open(path, "w") as f:
         json.dump(index, f, indent=1)
 
 

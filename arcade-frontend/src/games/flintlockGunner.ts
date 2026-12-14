@@ -77,7 +77,7 @@ export function loadGunnerArt(): Promise<GunnerArt> {
 
 const ONCE = new Set(["die", "hit", "attack", "jump_up", "jump_land"]);
 // module scratch (nothing made per frame or per shot); longGuns copies what facing() and emit() are given at once
-const _inv = new THREE.Matrix4(), _q = new THREE.Quaternion(), _dir = new THREE.Vector3(), _face = new THREE.Vector3();
+const _inv = new THREE.Matrix4(), _cq = new THREE.Quaternion(), _cq2 = new THREE.Quaternion(), _q = new THREE.Quaternion(), _dir = new THREE.Vector3(), _face = new THREE.Vector3();
 
 /** The derived clips (J9, built once per load and shared by every Gunner): the jump clips without the upper body, and
  *  hit and attack with only the upper body, so a shot or hit in the air keeps the legs (and cloak) on the jump (A5). */
@@ -92,7 +92,13 @@ export function withLayers(clips: Map<string, THREE.AnimationClip>): Map<string,
 }
 
 /** One loop of a move set on the mixer: which direction (DIR order) it is, its length, and its action. */
-type Loop = { name: string; dir: number; dur: number; act: THREE.AnimationAction };
+/** `chest`: the full clip's Spine, Spine1, Spine2 rotation tracks (interpolants; null: no track, the bind pose) for the
+ *  cloak's pin while the upper layer leans the real chest. */
+type Loop = { name: string; dir: number; dur: number; act: THREE.AnimationAction; chest: (THREE.Interpolant | null)[] };
+const CHEST = ["Spine", "Spine1", "Spine2"] as const;
+/** A track's own interpolant (three builds one per call; the typings leave the method out). */
+const interp = (t: THREE.KeyframeTrack | undefined): THREE.Interpolant | null =>
+  t ? (t as THREE.KeyframeTrack & { createInterpolant(): THREE.Interpolant }).createInterpolant() : null;
 
 /** The state the scene hands a living Gunner each frame. rel: the move-vs-aim angle (flintlockLogic moveRel), snap:
  *  the server's `spawn` event (FD4). */
@@ -117,6 +123,9 @@ export class Gunner {
   private clipState: ClipState = { dead: false, hit: false, attack: false, jump: "ground", speed: 0, cranking: false };
   private gunClip = { name: "", time: 0, duration: 0 };
   private cloak: CloakHang; // the cloak hangs and sways in the clips that leave it rigid (flintlockCloak.ts)
+  private chestBind: THREE.Quaternion[] = []; // Spine, Spine1, Spine2 at bind (a loop with no track for one)
+  private chest = new THREE.Quaternion(); // the legs' chest on the pelvis (Hips -> Spine2), for the cloak's pin
+  private upperActs: THREE.AnimationAction[] = []; // the upper-body layer (attack, hit): its weight pins the cloak
   private bodyActs: THREE.AnimationAction[] = []; // every body (not @upper) action, and whether its clip leaves the cloak rigid
   private bodyRigid: boolean[] = [];
   // 89006b01 directional legs: the four loops of each move set (full body and @legs), one shared phase (AD5, FW1)
@@ -153,13 +162,15 @@ export class Gunner {
       if (ONCE.has(baseClip(name))) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
       this.acts.set(name, a);
       this.base.set(name, baseClip(name));
-      if (!name.endsWith(UPPER)) { this.bodyActs.push(a); this.bodyRigid.push(rigidCloak(c)); }
+      if (!name.endsWith(UPPER)) { this.bodyActs.push(a); this.bodyRigid.push(rigidCloak(c)); } else this.upperActs.push(a);
     }
     for (const set of ["run", "walk"] as MoveSet[]) for (const v of ["", LEGS]) {
       const loops: Loop[] = [];
       DIR_CLIPS[set].forEach((n, dir) => {
         const act = this.acts.get(n + v);
-        if (act) loops.push({ name: n, dir, dur: act.getClip().duration, act });
+        const full = art.clips.get(n);
+        const chest = CHEST.map((b) => interp(full?.tracks.find((t) => t.name.replace(/^.*mixamorig:?/, "") === `${b}.quaternion`)));
+        if (act) loops.push({ name: n, dir, dur: act.getClip().duration, act, chest });
       });
       if (loops.length) { this.sets.set(set + v, loops); this.loops.push(...loops); }
     }
@@ -169,6 +180,7 @@ export class Gunner {
     const names = new Map<string, THREE.Object3D>();
     body.traverse((o) => { if (o.name.startsWith("mixamorig")) names.set(o.name.replace(/^mixamorig:?/, ""), o); });
     this.cloak = new CloakHang(this.root, (n) => names.get(n) ?? null);
+    this.chestBind = CHEST.map((b) => names.get(b)?.quaternion.clone() ?? new THREE.Quaternion());
     // AD8: longGuns.ts reads bone positions from matrixWorld, which here includes the metres group's scale (world
     // units), while the gun and its muzzle FX live inside that group (metres). It gets stand-ins for the bones it reads
     // (hands, Hips), set to the bones' positions in the group's frame every frame, so the gun sits in the animated
@@ -354,7 +366,8 @@ export class Gunner {
     for (const [b, p] of this.hands) { p.position.setFromMatrixPosition(b.matrixWorld).applyMatrix4(_inv); p.updateMatrixWorld(); }
   }
 
-  /** The rigid-cloak clips' share of the body pose (weights of running body actions), then the hang (no allocation). */
+  /** The rigid-cloak clips' share of the body pose (weights of running body actions) and the upper layer's weight (the
+   *  cloak's pin off the aiming chest), then the hang (no allocation). */
   private hang(dt: number) {
     let rigid = 0, all = 0;
     for (let i = 0; i < this.bodyActs.length; i++) {
@@ -364,8 +377,32 @@ export class Gunner {
       all += w;
       if (this.bodyRigid[i]) rigid += w;
     }
+    let upper = 0;
+    for (const a of this.upperActs) if (a.enabled && a.isScheduled()) upper += a.getEffectiveWeight();
     const b = this.acts.get(this.body), d = b ? b.getClip().duration : 0;
-    this.cloak.apply(all > 0 ? rigid / all : 0, dt, GAIT[this.base.get(this.body) ?? ""] ?? null, b && d > 0 ? (b.time % d) / d : 0);
+    this.cloak.apply(all > 0 ? rigid / all : 0, dt, GAIT[this.base.get(this.body) ?? ""] ?? null, b && d > 0 ? (b.time % d) / d : 0,
+      Math.min(1, upper), upper > 1e-3 ? this.legsChest() : null);
+  }
+
+  /** The chest the legs' loops would give (Hips -> Spine2: their full clips' spine tracks at each loop's time, blended
+   *  by weight), or null when no loop runs (no allocation). */
+  private legsChest(): THREE.Quaternion | null {
+    let acc = 0;
+    for (const l of this.loops) {
+      const a = l.act;
+      if (!a.enabled || !a.isScheduled()) continue;
+      const w = a.getEffectiveWeight();
+      if (w <= 1e-4) continue;
+      _cq.identity();
+      for (let i = 0; i < CHEST.length; i++) {
+        const ip = l.chest[i];
+        if (ip) { const v = ip.evaluate(a.time); _cq2.set(v[0], v[1], v[2], v[3]); } else _cq2.copy(this.chestBind[i]);
+        _cq.multiply(_cq2);
+      }
+      acc += w;
+      if (acc === w) this.chest.copy(_cq); else this.chest.slerp(_cq, w / acc);
+    }
+    return acc > 0 ? this.chest : null;
   }
 
   /** True while the body's pose is final and nothing runs for it (FD5; tests). */

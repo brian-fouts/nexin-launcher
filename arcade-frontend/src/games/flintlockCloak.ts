@@ -19,10 +19,10 @@ export const CLOAK_BONES = 7;
 export const MARGIN = 0.035; // m the cloak stays behind the legs (the bake's value)
 export const LAG_RATE = 14; // 1/s: Cloak1 catches up with the pelvis (63% in 70 ms)
 export const MAX_LAG = 0.45; // rad: never further behind the pelvis than this (a respawn or a 180 snaps)
-export const PUSH_EASE = 3.5; // 1/s: a leg's push on the cloak eases off
+export const PUSH_EASE = 9; // 1/s: a leg's push on the cloak eases off (63% in 0.11 s: it lets go between kicks, so the hem flaps with each step)
 /** Per stride loop: [side sway, pitch bob] deg at the hem (the bake's run/walk values), and each bone's trail behind
  *  straight down (deg, the air on the cloth). */
-export const GAIT: Record<string, readonly [number, number, number]> = { run: [7, 5, 14], walk: [4, 3, 6] };
+export const GAIT: Record<string, readonly [number, number, number]> = { run: [18, 14, 8], walk: [4, 3, 6] };
 export const TRAIL = 3; // deg each bone trails when standing
 export const HANG = 0.85; // share of each bone's angle off the trail taken out per frame (the rest stays with the body)
 export const MAX_PUSH = 0.6; // rad a leg's push on one bone may build up to
@@ -50,6 +50,8 @@ export class CloakHang {
   private legs: [THREE.Object3D, THREE.Object3D, number][] = [];
   private hips: THREE.Object3D | null;
   private rel = new THREE.Quaternion(); // Cloak1's world orientation in the Hips' frame, at rest
+  private spineRel = new THREE.Quaternion(); // Cloak1's parent (Spine2) in the Hips' frame, at rest (the pin)
+  private base: THREE.Quaternion[] = []; // the chain the hang blends from: the mixer's values, pinned
   private lag = new THREE.Quaternion(); // where Cloak1 is heading (world), lagging the pelvis
   private has = false;
   private saved: THREE.Quaternion[] = [];
@@ -67,10 +69,13 @@ export class CloakHang {
     this.ok = !!this.hips && this.chain.length === CLOAK_BONES && !!this.chain[0].parent && this.legs.length === LEGS.length;
     if (!this.ok) return;
     this.saved = this.chain.map((b) => b.quaternion.clone());
+    this.base = this.chain.map((b) => b.quaternion.clone());
     root.updateMatrixWorld(true);
     this.hips!.getWorldQuaternion(_q);
     this.chain[0].getWorldQuaternion(_q2);
-    this.rel.copy(_q.invert()).multiply(_q2);
+    this.rel.copy(_q).invert().multiply(_q2);
+    this.chain[0].parent!.getWorldQuaternion(_q2);
+    this.spineRel.copy(_q).invert().multiply(_q2);
   }
 
   /** Before each mixer update: the chain back to the mixer's last values (it skips bones whose value did not change). */
@@ -80,15 +85,31 @@ export class CloakHang {
     this.savedOn = false;
   }
 
-  /** After the mixer and root.updateMatrixWorld: `w` 0..1 the share of the body pose from rigid-cloak clips, `gait`
+  /** After the mixer and root.updateMatrixWorld: `upper` 0..1 the weight of the upper-body layer (attack, hit: the
+   *  pin below) and `chest` the legs' chest on the pelvis to pin to, `w` 0..1 the share of the body pose from rigid-cloak clips, `gait`
    *  the stride loop's GAIT entry (or null) and `phase` its 0..1 progress. The hang is worked out in full, then each
    *  bone is blended from the mixer's value by w, so a cross-fade from a baked clip moves the cloak smoothly. */
-  apply(w: number, dt: number, gait: readonly [number, number, number] | null, phase: number) {
+  apply(w: number, dt: number, gait: readonly [number, number, number] | null, phase: number, upper = 0,
+    chest: THREE.Quaternion | null = null) {
     if (!this.ok) return;
-    if (w <= 1e-3) { this.has = false; this.push.fill(0); return; }
+    const pin = upper > 1e-3;
+    if (w <= 1e-3 && !pin) { this.has = false; this.push.fill(0); return; }
     const c = this.chain;
     for (let i = 0; i < CLOAK_BONES; i++) this.saved[i].copy(c[i].quaternion);
     this.savedOn = true;
+    // 0. the pin: Cloak1 hangs from Spine2, which the upper-body layer (a shot, a hit) leans to aim; by that layer's
+    //    weight, Cloak1 is re-hung from the chest the legs' clip gives (`chest`: Hips -> Spine2; else where Spine2 sits
+    //    on the pelvis at rest), so the cloak keeps the legs' clip (its baked sway, or the hang below) instead of
+    //    standing out behind or bunching over the shoulders
+    if (pin) {
+      this.hips!.getWorldQuaternion(_q).multiply(chest ?? this.spineRel); // the chest the cloak hangs from, on the pelvis
+      c[0].parent!.getWorldQuaternion(_pq);
+      _q2.copy(_pq).invert().multiply(_q).multiply(c[0].quaternion);
+      c[0].quaternion.slerp(_q2, Math.min(1, upper));
+      c[0].updateMatrixWorld(true);
+    }
+    if (w <= 1e-3) { this.has = false; this.push.fill(0); return; }
+    for (let i = 0; i < CLOAK_BONES; i++) this.base[i].copy(c[i].quaternion);
     this.rootInv.copy(this.root.matrixWorld).invert();
     this.root.getWorldQuaternion(_rq);
     // the gait's sway and trail ease in and out (a run start or stop never jumps the cloak)
@@ -126,7 +147,7 @@ export class CloakHang {
     }
     // 3. blend from the mixer's pose by w
     if (w < 0.999) {
-      for (let k = 0; k < CLOAK_BONES; k++) { _q.copy(c[k].quaternion); c[k].quaternion.copy(this.saved[k]).slerp(_q, w); }
+      for (let k = 0; k < CLOAK_BONES; k++) { _q.copy(c[k].quaternion); c[k].quaternion.copy(this.base[k]).slerp(_q, w); }
       c[0].updateMatrixWorld(true);
     }
   }

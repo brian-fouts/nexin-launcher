@@ -1,7 +1,7 @@
 // The Gunner motion preview's script (art AD6): each move holds its angle, fires at the gun's pace, and the die move
 // lies still until the respawn at the start; the aim stays fixed.
 import { describe, expect, it } from "vitest";
-import { AIM, DIE_AT, FIRE_EVERY, LIE_S, MOVES, MOVE_S, RUN, cycleAt, filmSeconds, flatYard, moveAt, moveLength } from "./flintlockMotionLogic";
+import { AIM, DIE_AT, FIRE_EVERY, JUMP, LIE_S, MOVES, MOVE_S, RUN, cycleAt, filmSeconds, flatYard, moveAt, moveLength } from "./flintlockMotionLogic";
 import { moveRel } from "./flintlockLogic";
 
 const by = (id: string) => MOVES.find((m) => m.id === id)!;
@@ -73,5 +73,15 @@ describe("Gunner motion preview script", () => {
     expect(cycleAt(dieStart + 9).m.id).toBe("die");
     expect(cycleAt(dieStart + 9).t).toBeCloseTo(9, 9);
     expect(cycleAt(dieStart + moveLength(by("die")) + 0.5).m.id).toBe("forward");
+  });
+});
+
+describe("the preview camera snaps on a jump, never on a stride (fix round 2: Gunner sliding in from off-screen)", () => {
+  it("JUMP is above any frame's run step even at 10 fps, and below a respawn's move", () => {
+    const by = (id: string) => MOVES.find((m) => m.id === id)!;
+    expect(JUMP).toBeGreaterThan(RUN * 0.1 * 1.4); // haste included
+    const m = by("die");
+    const before = moveAt(m, DIE_AT + LIE_S - 0.01, 0.016, 0, 0, false), after = moveAt(m, DIE_AT + LIE_S + 0.01, 0.016, 0, 0, false);
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeGreaterThan(JUMP);
   });
 });
