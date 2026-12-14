@@ -633,8 +633,13 @@ Planner defaults (no question needed):
      snapshot size is unchanged;
    - vitest: the block's cells per player, the best-per-track mark, fit at 1280x720 with 8 players (no scroll, modal
      size unchanged), and a player named `<img src=x onerror=alert(1)>` renders as text.
+   Plan review (2026-12-14): CTO OK (BL1-BL3 in docs/tech/feedback-2026-12-14.md apply). Art-director:
+   - [A1] Best rule: mark every player tied for a track's top level, and nothing when the top level is 0 (vitest both).
+   - [A2] Headers use the shop's short text labels, with the full name as a `title` tooltip. Every column has a fixed
+     width, so 2-digit levels never shift (vitest: widths equal with levels 0 and 20).
 2. **Look review** (art-director mode=review; -). A 1280x720 screenshot of the game-over table with 8 players (bots),
-   checked against docs/art/arcade-hud.md: readable headers and no new indicators. FAILs go back to step 1.
+   checked against docs/art/arcade-hud.md: readable short headers with tooltips, fixed columns (a 2-digit level shifts
+   nothing), ties marked, no mark for an all-0 track, and no new indicators. FAILs go back to step 1.
 3. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
    `scripts/feedback.sh ship 0323910d`; docs/status.md.
 

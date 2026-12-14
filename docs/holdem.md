@@ -46,6 +46,10 @@ Planner defaults (no question needed):
 - **HUD size:** the bottom bar gets a fixed height (it no longer grows), and nothing in it wraps.
 - What's next: the accepted item already shows from the database, so don't add it to updatesData.ts.
 
+**Plan review round 1 (2026-12-14, CHANGES):** CTO HQ1-HQ8 (docs/tech/feedback-2026-12-14.md) and art-director H1-H5,
+folded in below. They override the defaults above where they differ. H3 choice: off-turn is shown by one fixed text,
+"Not your turn: click to queue"; the buttons keep their labels.
+
 ### Steps
 1. **Emotes and teases in the HUD** (game-dev; holdem-frontend). Controls.tsx `Reactions`: a fixed emote tile grid and
    a cycling tease-sound tile, with no `.menu` popovers. Table.tsx: seat and watcher bubbles removed. App.tsx/store:
@@ -57,6 +61,16 @@ Planner defaults (no question needed):
    - the tease tile cycles and saves the sound;
    - the bottom bar is the same height with 0 and 12 emotes and with the raise controls shown;
    - a sender named `<img src=x onerror=alert(1)>` renders as text.
+   Plan review:
+   - [H1] Width budget for the bottom bar. Fixed height that fits the presets row, the slider row and two emote rows.
+     Each group (actions, raise, emotes, tease) gets a fixed width, and tiles are about 28-32 px. Test at 1280x720 and
+     the smallest supported width: scrollWidth <= clientWidth, nothing clipped, and the same height off-turn, on-turn
+     and with the raise controls.
+   - [H2] Message-line priority: errors and the fatal line first, then queued-clear reasons (shown at least 3 s, never
+     replaced by an emote), then emotes and teases. Names get an ellipsis in the 520 px line. Tested.
+   - [HQ6/HQ7] Emote icon and label come from the local menu by id, and unknown ids are dropped. Names render as
+     plain text and colours are checked. The saved tease sound is checked against the menu, with a fallback.
+   - [HQ8] Render only on change (render-counter test).
 2. **Queue actions any time** (game-dev; holdem-frontend). A pure `queuedAction(queued, legal, prev)` in game/ (replacing
    `preAction`) returns the action to send, a cleared-with-reason result, or keep waiting. ActionBar shows the full bar
    in hand, queues on click or F/C/R when it isn't your turn, and fires on your turn.
@@ -68,10 +82,27 @@ Planner defaults (no question needed):
    - keys queue off-turn and act on-turn;
    - nothing is sent twice when the view repeats;
    - the clear reason shows in the message line.
+   Plan review:
+   - [HQ1] No holdem-backend diff and no new message type.
+   - [HQ2] At queue time, record the hand, street, price and minimum raise. Fire only with the hand_id/seq of the
+     turn view. A new hand clears the queue. A Call clears if the price differs, including on a new street. A Raise
+     fires only with a whole number inside the current limits.
+   - [HQ3] Send once, clear on send, no retry. Tests: 5 identical turn views send once; a stale view after a newer
+     one sends nothing.
+   - [HQ4] The queue lives in memory only. It clears on reconnect, sit-out, fold, hand end and leave.
+   - [HQ5] Hotkeys do nothing while typing in chat (test).
+   - [HQ8] The bar height is unchanged with the queued state shown (test).
+   - [H3] The queued button uses the existing pressed style: no new glow, pulse, badge, ring or sound. Off-turn shows
+     one fixed "Not your turn: click to queue" text. Today's your-turn cue stays.
+   - [H4] Off-turn raise controls stay in the bar (never a popover). Their limits update in place with no relayout.
 3. **Look review** (art-director mode=review; -). Live 1280x720 screenshots: your turn, someone else's turn with a
    queued action, and an incoming emote and tease. Checked against docs/art/arcade-hud.md (Hold'em keeps its own
    palette): nothing over the table except the cards, chips and seats, and the bars the same size in every shot.
-   FAILs go back to steps 1-2.
+   [H5] The shots also include, all at 1280x720:
+   - off-turn with the raise controls and a queued raise;
+   - a queued clear with its reason while an emote arrives (the reason stays);
+   - a full 9-seat table with several emotes.
+   The bars must be the same size in all of them. FAILs go back to steps 1-2.
 4. **Ship** (deployer; holdem-frontend). `scripts/deploy.sh holdem-frontend`, then `scripts/feedback.sh ship d5d6408b`;
    docs/status.md.
 
@@ -80,5 +111,6 @@ Planner defaults (no question needed):
   message line with the sender's name, and nothing pops up over the table.
 - When it isn't your turn, clicking Call (or pressing C) shows it queued. It fires the moment your turn comes. If the
   other player raises first, it is cleared with a message in the top bar.
-- A queued Fold, Check and Raise each behave as described above. The bottom and top bars never change size. There are
+- A queued Fold, Check and Raise each behave as described above. A queued action fires once; a reconnect clears it.
+  Pressing C while typing in chat queues nothing. The bottom and top bars never change size. There are
   no console errors, and the item is under What's new with credit.
