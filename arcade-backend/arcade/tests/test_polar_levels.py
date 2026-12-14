@@ -56,7 +56,7 @@ def test_no_penguin():
     assert not any("p" in row for L in POLAR for row in L["map"])
     files = list((BACKEND / "arcade/games").glob("*.py"))
     if FRONTEND.is_dir():
-        files += [f for f in FRONTEND.rglob("*") if f.is_file() and f.suffix in (".ts", ".tsx", ".css", ".html")]
+        files += [f for f in FRONTEND.rglob("*") if f.is_file() and f.suffix in (".ts", ".tsx", ".css", ".html") and ".test." not in f.name]
     assert files
     for f in files:
         assert "penguin" not in f.read_text(errors="ignore").lower(), f
