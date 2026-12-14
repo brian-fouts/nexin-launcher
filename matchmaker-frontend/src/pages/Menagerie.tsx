@@ -4,11 +4,13 @@ import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, buildFailText, buttons, gunChoic
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
+import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import './menagerie.css'
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<MenagerieScene | null>(null)
+  const shriek = useRef<ShriekSound | null>(null) // the Harpy's Shriek button voice (art step 11)
   const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search))
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
@@ -57,6 +59,7 @@ export default function Menagerie() {
       const a = await s.show(c, d)
       if (!a) return // replaced by a newer pick
       setBtns(buttons(a.gaits, a.actions, c.labels))
+      if (a.actions.some((v) => hasShriekSound(c.id, v))) void (shriek.current ??= new ShriekSound()).preload() // decoded once
       if ('note' in a) { setStats(a.note); setLoading(null); return }
       setStats(`${a.stats.vertices.toLocaleString()} vertices · ${a.stats.bones} bones` +
         (c.model ? (c.flies ? ` · flies ${(a.gears.fly ?? 0).toFixed(1)} m/s, always airborne` : ` · walks ${(a.gears.walk ?? 0).toFixed(2)} m/s`) : '') +
@@ -75,6 +78,7 @@ export default function Menagerie() {
     if (b.kind === 'gait') s.setGait(b.verb)
     else if (b.kind === 'still') s.standStill()
     else {
+      if (hasShriekSound(creature.id, b.verb)) void (shriek.current ??= new ShriekSound()).press() // with the clip's start
       const r = await s.act(b.verb)
       if (r === 'refused') setNote(state.dead ? 'It\'s dead: press Stand to bring it back.' : `${b.label} isn't possible right now.`)
     }

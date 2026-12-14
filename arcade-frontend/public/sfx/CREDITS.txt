@@ -20,3 +20,9 @@ Skimmer Skirmish space sounds (sk_*.mp3, owner 2026-12-13): Kenney, "Sci-Fi Soun
   sk_blast explosionCrunch_000, sk_burst explosionCrunch_002, sk_kill lowFrequency_explosion_000,
   sk_hit1/2 impactMetal_000/002, sk_portal forceField_001, sk_pen forceField_003, sk_taken doorOpen_000,
   sk_return computerNoise_000, sk_capture laserLarge_002, sk_belt spaceEngineSmall_000
+
+Castle Squabble Harpy shriek (harpy_shriek, art step 11, 2026-12-14):
+  harpy_shriek: "Owl Screeches" by Yacob_l (Freesound), barn owl screeches recorded in Cardigan,
+    https://freesound.org/people/Yacob_l/sounds/397690/ - CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+    One screech (52.33-52.99 s of the HQ preview) cut, high-passed at 350 Hz, low-passed at 9 kHz, pitched down
+    4 semitones (slowed to 0.79x), 3 ms fade-in, 0.25 s fade-out, mono 44.1 kHz, loudness-normalized to -16 LUFS.

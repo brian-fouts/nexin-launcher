@@ -20,6 +20,14 @@ describe('credits', () => {
     for (const s of ['Namaqualand Stones 01', 'Rock Moss Set 02', 'Stone 01', 'Grass Medium 01', 'Weed Plant 02', 'Dandelion 01',
       'Celandine 01', 'Dry Branches Medium 01', 'Ground037', 'Ground048', 'ThatchedRoof001A', 'weathered_planks', 'CC0']) expect(b).toContain(s)
   })
+  it('credits the Harpy\'s shriek sound (CC0 Freesound owl screech) and names it on the Harpy entry (art step 11)', () => {
+    const snd = all.find((c) => c.url === 'https://freesound.org/people/Yacob_l/sounds/397690/')!
+    expect(snd.by).toContain('Yacob_l'); expect(snd.license).toContain('CC0'); expect(snd.what).toMatch(/Harpy/)
+    expect(snd.usedIn).toContain('Castle Squabble'); expect(snd.usedIn).toContain('Menagerie')
+    expect(CREDITS.find((s) => s.title === 'Sounds')!.items).toContain(snd)
+    const harpy = all.find((c) => c.url.includes('756739260dc04c4b89bc38f31683eb27'))!
+    expect(harpy.note).toMatch(/Owl Screeches.*Yacob_l/)
+  })
   it('credits the fae\'s source model, its author, CC-BY and what we changed (plan 15c)', () => {
     const f = all.find((c) => c.url.includes('leshy-foggy-faun-710f985f55f845b98c350bfd10a858cf'))!
     expect(f.by).toContain('viky.zhohova')

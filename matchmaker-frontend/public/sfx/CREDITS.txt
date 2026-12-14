@@ -1,0 +1,7 @@
+Menagerie sounds (a byte-identical copy of arcade-frontend/public/sfx/harpy_shriek.mp3; see that folder's CREDITS.txt).
+
+harpy_shriek (Castle Squabble Harpy shriek, art step 11, 2026-12-14):
+  "Owl Screeches" by Yacob_l (Freesound), https://freesound.org/people/Yacob_l/sounds/397690/
+  CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
+  One screech cut, high-passed at 350 Hz, low-passed at 9 kHz, pitched down 4 semitones (slowed to 0.79x),
+  3 ms fade-in, 0.25 s fade-out, mono 44.1 kHz, loudness-normalized to -16 LUFS.

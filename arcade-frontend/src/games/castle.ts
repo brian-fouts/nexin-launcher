@@ -35,7 +35,8 @@ import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { Aims, CASTLE_ROSTER, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
-import { CUE_COLOR, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
+import { CUE_COLOR, HARPY_HEAD, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
+import { SHRIEK_VOICE, SHRIEK_VOICE_VOL, ShriekVoice } from "./castleShriekVoice";
 import { ARROW_WEAPONS, drawArrows, newArrow, type Arrow } from "./arrowFx";
 import { goldPops } from "./castleGold";
 import { UPGRADE_SHOP, otherInfo, rowLevel, upgradeAllIds, upgradeInfo, upgradeItems } from "./castleLevel";
@@ -106,6 +107,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   // the Harpy's shriek (plan step 3a; castleShriek.ts): pooled pale ripples, its attack clip while it shrieks, and the
   // ringing cue over every unit the snapshot marks slowed
   const ripples = new ShriekRipples(), shrieking = new ShriekClips();
+  const voice = new ShriekVoice(); // its screech (art step 11): on-screen Harpies only, ≤ 1 per 0.5 s, ≤ 2 at once
   const slowedNow: any[][] = [];
   // dragon breath: a cone of fire from the Fire Dragon's mouth (it flies, so the mouth is above its ground spot)
   const breaths: { id: number; x: number; y: number; x2: number; y2: number; t0: number }[] = [];
@@ -443,7 +445,11 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
           // the Troll's club sweeps through the crowd round its target (castle.py sends the splash r): a dust arc
           if (e.r && e.x2 != null) sweeps.push({ x: e.x, y: e.y, x2: e.x2, y2: e.y2, r: e.r, t0: now });
         }
-        else if (e.k === "shriek") { ripples.add(e.x, e.y, e.r, now + SHRIEK_SCREAM_MS); if (e.id != null) shrieking.start(e.id, now); }
+        else if (e.k === "shriek") {
+          ripples.add(e.x, e.y, e.r, now + SHRIEK_SCREAM_MS); if (e.id != null) shrieking.start(e.id, now);
+          if (voice.allow(now, !!(f && view && onScreen(f, view, e.x, e.y - HARPY_HEAD))))
+            play(SHRIEK_VOICE, { vol: SHRIEK_VOICE_VOL, gap: 0, delay: SHRIEK_SCREAM_MS / 1000, exact: true }); // on the scream frame
+        }
         else if (e.k === "die") { if (e.id != null) monsters?.died(e.id, e.kind); fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 400, color: "#ddd" }); play("groan1|groan2", { vol: 0.12, gap: 0.3 }); }
         // the level-up moment (castleDust.ts): a dust puff from the building's base and the building settling;
         // castleBench.ts fires 2 a second so the bench measures it

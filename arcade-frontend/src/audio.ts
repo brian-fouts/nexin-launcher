@@ -6,7 +6,9 @@ const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "gro
   "chips1", "chips2", "level", "turn", "e_rimshot", "headshot",
   // Skimmer Skirmish space sounds (Kenney Sci-Fi Sounds, CC0)
   "sk_laser1", "sk_laser2", "sk_ric", "sk_missile", "sk_toss", "sk_blast", "sk_burst", "sk_kill", "sk_hit1", "sk_hit2",
-  "sk_portal", "sk_pen", "sk_taken", "sk_return", "sk_capture", "sk_belt"];
+  "sk_portal", "sk_pen", "sk_taken", "sk_return", "sk_capture", "sk_belt",
+  // Castle Squabble's Harpy shriek (CC0 barn owl screech, art step 11)
+  "harpy_shriek"];
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
@@ -35,8 +37,9 @@ export function unlock() {
   if (ctx.state === "suspended") ctx.resume();
 }
 
-/** Play a clip; `name` may be "a|b|c" to pick one at random. */
-export function play(name: string, opts: { vol?: number; rate?: number; gap?: number } = {}) {
+/** Play a clip; `name` may be "a|b|c" to pick one at random. `delay` (s) starts it later (one decoded buffer, no fetch);
+ *  `exact` plays it at `rate` without the random +-6% (a creature voice is never pitched up). */
+export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean } = {}) {
   if (!ctx || !master || muted) return;
   const pick = name.split("|");
   const n = pick[Math.floor(Math.random() * pick.length)];
@@ -48,9 +51,9 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   lastPlayed.set(name, now);
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  src.playbackRate.value = (opts.rate ?? 1) * (0.94 + Math.random() * 0.12);
+  src.playbackRate.value = (opts.rate ?? 1) * (opts.exact ? 1 : 0.94 + Math.random() * 0.12);
   const g = ctx.createGain();
   g.gain.value = opts.vol ?? 0.7;
   src.connect(g).connect(master);
-  src.start();
+  src.start(now + Math.max(0, opts.delay ?? 0));
 }
