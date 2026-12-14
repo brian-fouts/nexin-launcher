@@ -242,6 +242,19 @@ Interpretations: a branch hazard's reach "starts >= clear tiles from the junctio
 when no known hazard fits a branch, it stays free (the sweep keeps >= 75% of L2-L5 branches guarded; all shipped are).
 The L1 tip "a side path: a shroom" fires within 4 tiles of a junction (the level sends `br`, the junction tiles).
 
+### Game-designer review of step 6 (2026-12-14, 747aec9e): PASS
+
+B1-B10 and Done means 1-10 PASS. Independent check on the shipped maps (regenerated natively): 0 stubs (degree-1
+tiles are only S, E and branch ends), S->E connected with all branch tiles removed, 0 route shrooms (2/2/3/3/4, all
+at branch ends), 0 road tiles touching a branch except at its junction, nearest branch tile to a band 6-27 tiles,
+legs 1,3 / 3,4 / 3,4,5 / 3,4,5 / 1,3,4,6, lengths 4-10. Margins >= level minimum on every branch (closest: L4 archer
+2.01 vs 1.6, L5 dragon 1.32 vs 1.1; hard min 1.32 / flail 1.46); extra 14.1/13.4/21.7/23.7/23.9 s <= 25 (sums
+match the per-branch rows). Route curve holds: min margins 5.62/3.31/2.36/1.68/1.32 above item 11, medians fall
+7.15 > 4.44 > 2.71 > 2.31 > 1.52, w1 shares and hazard counts inside items 8-9, legs 42-58 s. Interpretations 1-3
+accepted (clear free tiles first; no haunts on 1-wide dead ends; free branch when none fits, >= 75% guarded L2-L5).
+Watch (no fix now): L4's new necromancer drops to 3 route appearances (the item 5 floor; was 7), and L1 has 6
+listed mutant meetings (was 4), the open SHROOM_MEETINGS follow-up.
+
 ### Game-designer review of step 7 (2026-12-10): FAIL fix=game-dev (levels pass)
 
 Done means 1-9 all PASS on the shipped maps (45/45 in `test_shroom_levels.py`; margins match the brief's formulas;
