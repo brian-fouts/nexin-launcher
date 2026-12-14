@@ -59,6 +59,11 @@ and not a precedent; it is replaced by our own baked render ([ice-shenanigans-ic
   animations. The repository is public, so Mixamo files never go into git: they live in a private S3 bucket and
   are pulled in at build time.
 - **Photo-scanned CC0 textures** (Poly Haven, ambientCG): ground, rock, bark.
+- **Sounds (2026-12-14):** CC0 only: Freesound (filter "Creative Commons 0"), BigSoundBank, Kenney audio packs
+  (Kenney is fine for UI/sci-fi sounds; creature voices must be real recordings, not cartoon). Creature voices sound
+  like real animals pushed darker (a Harpy screeches like a raptor/owl, not a human or a cartoon); cut, mono,
+  normalized, credited in that game's `public/sfx/CREDITS.txt` with author, URL and edits. Brief:
+  [castle-squabble.md](castle-squabble.md#step-11-brief-2026-12-14-harpy-shriek-sound-game--menagerie-shriek-button).
 - **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
   either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
   straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge

@@ -590,3 +590,84 @@ GLBs go to the private art stage like the game LODs, never into git.
 
 Verdict on motion: art-director may FAIL alone; a PASS is `PASS (pending owner motion check)` with the GIF paths, and
 the owner checks it live in a Castle Squabble match (the battle LODs are not in the Menagerie).
+
+---
+
+# Step 11 brief (2026-12-14): Harpy shriek sound (game + Menagerie Shriek button)
+
+> Plan: [docs/arcade/open-work-2026-12-14.md](../arcade/open-work-2026-12-14.md) step 11. Tech: [OW15](../tech/open-work-2026-12-14.md)
+> (one CC0 file ≤ 60 KB, decoded once and reused, ≤ 1 play per 0.5 s globally, ≤ 2 at once, volume ≤ 0.5, only for a
+> shrieking Harpy inside the camera view). The clip itself is step 9 above; this adds its voice. Written 2026-12-14
+> (art-director, mode=brief).
+
+## What it sounds like
+
+- **A raptor/banshee screech:** a harsh, rasping, high scream with breath and grit in it, the kind a barn owl or a
+  hawk makes, slightly darker than the bird so it reads as a woman-sized creature and not a sparrow. Rising onset,
+  a sustained ragged middle, a falling tail. Think "something in the sky that wants you dead", not "a bird".
+- **Not** a human scream (no vowel, no words, no woman's voice, no horror-film shriek), **not** cartoony (no
+  chipmunk pitch-up, no slide whistle, no comic squawk, no "caw"), **not** a synth/sci-fi sweep or a ring-mod "magic"
+  sound, not a dinosaur roar (low and boomy is the Dragon's register, `roar.mp3`).
+- **Clearly different from every other Castle sound** (castle.ts today: whoosh1-3 arrows, thud1/2 boulders, zap1/2
+  magic, ratchet, groan1/2 deaths, wrench builds, e_gasp strike call, boom1-3, lowboom1/2, chips1/2): it is the only
+  high, tonal, sustained voice in the game. Energy mostly 1.5-6 kHz with a raspy noise band; nothing dominant under
+  300 Hz. It must not be mistaken for e_gasp (human) or groan (death).
+- **Timing:** 0.5-0.9 s total, matching the clip's Shriek phase (0.35-0.80 s). Play starts on the clip's shriek
+  frame (`SHRIEK_AT` 0.40 s, the ripple start); the file's onset is within the first 30 ms (trim leading silence),
+  peak by ~0.1 s, fade-out tail ≤ 0.3 s with no hard cut or click at the end.
+- **Mix:** mono, loudness-normalized like the rest of `public/sfx` (cut and normalized; peak ≤ -1 dBFS), clean: no
+  background birds, wind, traffic, room hiss or a second call. At the game's volume (≤ 0.5) it sits clearly above the
+  arrow whooshes but below a boom/strike; a few Harpies at once (2 plays max) must not turn into a wall of noise.
+
+## Source (pick one recording; a little shaping is allowed)
+
+- **Freesound, CC0 only** (filter `license:"Creative Commons 0"`): e.g.
+  https://freesound.org/search/?q=barn+owl+screech&f=license%3A%22Creative+Commons+0%22 ,
+  https://freesound.org/search/?q=hawk+screech&f=license%3A%22Creative+Commons+0%22 ,
+  https://freesound.org/search/?q=eagle+scream&f=license%3A%22Creative+Commons+0%22 .
+  BigSoundBank (CC0, already credited in sfx/CREDITS.txt) is also allowed. Not CC-BY-NC, not "Sampling+", not
+  ripped game/film sounds, nothing AI-generated of unknown origin.
+- Shaping allowed: trim, fade, pitch down 2-5 semitones to give it body, a light layer of the same recording an
+  octave down for weight. No reverb tails (the battlefield is open air), no added effects that make it synthetic.
+- File: `arcade-frontend/public/sfx/harpy_shriek.mp3`, mono, 44.1 or 48 kHz, ~64-96 kbps: a 0.8 s file is ~10 KB,
+  far under the 60 KB cap. The Menagerie (matchmaker-frontend) plays the same file; the game-dev decides whether it is
+  copied into matchmaker-frontend/public/sfx or loaded from the arcade build, but it is one recording, byte-identical.
+- **Credits:** a line in `arcade-frontend/public/sfx/CREDITS.txt` (and next to the Menagerie copy if there is one):
+  title, author, Freesound URL with sound id, CC0 1.0, and what was done (trimmed, pitched -N st, normalized). The
+  Credits page entry for the Harpy names the sound too.
+
+## Where it plays
+
+- **Game:** on each `shriek` event of a Harpy that is inside the camera view, at the shriek frame, volume ≤ 0.5,
+  ≤ 1 per 0.5 s globally, ≤ 2 at once (OW15). Off-screen Harpies are silent. No text, toast or banner comes with it:
+  the ripple (step 6) and the sound are the whole cue. Nothing new over the play view.
+- **Menagerie:** the Harpy's Shriek button plays it in sync with the clip's shriek frame, once per press (a held or
+  spammed button obeys the same 0.5 s / 2-at-once limits). No other Menagerie button gains a sound in this step.
+- Headless/harness runs stay `--mute-audio`.
+
+## What stays temporary
+
+Nothing: this is the Harpy's permanent shriek. Other creatures (Wendigo's "Shriek" roar, Dragon) are not changed here.
+
+## How it is reviewed
+
+The art-director cannot listen, so the artist gives: the Freesound page URL (licence visible), the final file's
+duration, size, sample rate, channels, peak and integrated loudness (`ffprobe` + `ffmpeg -af ebur128`), and a
+spectrogram PNG of the final file next to one of `e_gasp.mp3` and `whoosh1.mp3`
+(`ffmpeg -i f.mp3 -lavfi showspectrumpic=s=800x300:legend=1 f.png`). The owner listens live: Menagerie Shriek button
+and a Castle match with Harpies shrieking.
+
+## Done means (step 11)
+
+1. One file `harpy_shriek.mp3`, ≤ 60 KB, mono, 0.5-0.9 s, onset ≤ 30 ms, fade-out with no click, peak ≤ -1 dBFS.
+2. Source is CC0 (Freesound page shows "Creative Commons 0", or BigSoundBank); credit line in sfx/CREDITS.txt with
+   author, URL with sound id, licence and edits; Credits page entry for the Harpy names it.
+3. It is an animal/creature screech: spectrogram shows a harsh tonal band with noise (1.5-6 kHz), no speech-like
+   vowel formant stack, no low boom; the source page describes a bird of prey/owl (or similar), not a person.
+4. Not cartoony: no pitch-up, no slide, no comic squawk; any pitch shift is downward only.
+5. Clean: no second call, background birds, wind or hiss visible in the spectrogram outside the call.
+6. Distinct from the other Castle sounds: its spectrogram clearly differs from e_gasp and whoosh1.
+7. Game: plays on a visible Harpy's shriek frame only, ≤ 0.5 volume, ≤ 1 per 0.5 s, ≤ 2 concurrent, decoded once
+   (vitest with a fake clock, per OW15); no text or overlay added with it.
+8. Menagerie: Harpy Shriek button plays it in sync with the shriek frame, once per press, same limits.
+9. Owner listens live and accepts (`RESULT: PASS` from the art-director is pending that).
