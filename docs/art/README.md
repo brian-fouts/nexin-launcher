@@ -541,6 +541,14 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
   characteristics, not a bat with bad animations". Its wing mesh and 12 wing joints are reused on the new human
   vampire. Possible reuse of the rest: a bat-demon or gargoyle creature (not a vampire).
 
+## Battle LODs (2026-12-14, Castle Squabble step 10)
+
+Crowd games may ship a third level per character after full and game LOD: the **battle LOD**, 1 primitive,
+1 material, one colour atlas <= 1024², weapon skinned into the mesh, no normal map. What separate materials used to
+say goes in a per-vertex `_MASK` (x armour tier mask, y owner-colour paint, z metalness, w roughness), so tier and
+team looks survive the merge. Rule: a battle LOD must look unchanged at the game's own zooms (A/B: <= 1 % of lit
+pixels > 24/255) and move the same; it is never a chance to restyle. Showcase pages keep the game LOD.
+
 ## Backlog (owner's requests, in order received)
 
 1. **Characters (Mixamo)**: archer (Erika, bow), sword-and-shield soldier (Paladin), armored knight (Knight

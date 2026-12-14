@@ -463,3 +463,130 @@ grass gets bigger set pieces:
   - The middle must still read with one banner row cut off.
 - **Check:** at 1512x860 game zoom, the reduced five-screen strip must let a stranger name each screen (castle /
   ruined fort / banners + stones / dead trees / castle).
+
+---
+
+# Step 10 brief (2026-12-14): battle LODs, one draw per kind, looks unchanged
+
+> Plan: [docs/arcade/open-work-2026-12-14.md](../arcade/open-work-2026-12-14.md) step 10. Limits: CTO
+> [docs/tech/open-work-2026-12-14.md](../tech/open-work-2026-12-14.md) OW13-OW14 and
+> [docs/tech/castle-squabble.md](../tech/castle-squabble.md) step-5 review + PERF-1 (units-group calls 28.1 today;
+> target <= 12, floor 26 may never regress). Written 2026-12-14 (art-director, mode=brief).
+
+This is a **performance step that must be invisible**. A player who watched yesterday's match must not notice any
+change at game zoom or map zoom. Nothing is restyled, recoloured, re-proportioned or re-animated. Every owner rule
+already shipped stays: realistic, not cartoony; upgraded units look stronger (tier armour tint + size, step 5/7);
+units always face forward (toward the enemy castle when marching); fliers always flap; weapons held; archers loose
+real arrows (step 8).
+
+## What gets built (artist)
+
+One `<model>-battle.glb` per VAT kind, made from the **current game LOD** of that kind (same rig, same clips, same
+code-made clips: Centaur gallop / draw-and-loose, Harpy hover / rake / shriek, march clips). Kinds: warrok (Orc
+Grunt), centaur, minotaur, nightshade (Dark Shaman), archer (Erika), troll, goblin (Goblin Raider), fire-dragon,
+harpy. Plus the Catapult Wagon (see its own section).
+
+- **1 primitive, 1 material, 1 colour atlas <= 1024 x 1024** (sRGB; WebP/KTX2, or PNG <= 512 KB). Each source
+  material's texture (or flat colour, for untextured members like the axe and the hooves) is packed into the atlas;
+  flat-colour members get a small solid swatch, not a UV squash onto a texel edge. Islands keep >= 4 px padding
+  (dilated colour, no black seams at the 1/4 mip used at map zoom).
+- **Texel share by what the player sees:** faces, shoulders, torso and the weapon get the most; soles, inner
+  thighs, the underside of wings and the inside of the mouth the least. A 2048 skin squeezed to 1024 must still
+  show the Orc's leather pads vs skin, the Minotaur's horns and fur, the Shaman's skull staff, the Harpy's feathers.
+- **No normal map** (invisible at ~50 px on screen). Fine relief that today comes from the normal map is baked into
+  the atlas as soft cavity/AO shade, never as painted highlights or outlines (that is the cartoony look we reject).
+- **Per-vertex mask attribute `_MASK` (vec4)** carries everything the merged materials used to say:
+  - x = **armour** 0 / 0.5 plate-or-hide / 1 trim-or-tips: exactly today's `armourMask()` output from
+    castleUnitTier.ts ARMOUR, baked at rest pose. The tier tint (iron, steel + brass, steel + gilt; darker hide and
+    capped tusks/talons for beasts) must look the same at L1, L4, L7, L10.
+  - y = **paint** 0 / 1: today's `^paint` members (Harpy `paint_feathers`: the wing feathers take the owner's
+    colour; body, crest, talons, eyes stay untinted). Every other kind is 0 everywhere: their side reads from the
+    team ring on the ground, which this step does not touch. No kind gains or loses paint.
+  - z = **metalness**, w = **roughness**: the source member's values (axe head, bow tips, staff fittings, armour
+    trim metal; skin, leather, fur, hide rough). Leather/skin roughness >= 0.6, no wet or plastic sheen on skin.
+  - Masks are per vertex: split vertices where two members meet so a mask never blends across a seam (no half-gold
+    leather, no team colour bleeding onto the Harpy's body).
+- **Weapon merged into the skin**, weighted 100 % to the bone that holds it today (hand / prop joint), so the VAT
+  bake carries it: Orc axe (2 m), Goblin dagger (1.3 m), Shaman skull staff, Minotaur's weapon (if its model carries one), Troll club, Archer
+  bow + quiver, Centaur bow. Same grip, size and angle as today. No weapon drifts out of the fist on any frame of
+  any clip, and it falls with the body in `die` (it is not left hanging in the air).
+- **Archers:** the nocked arrow is visible from nock to loose and gone at the loose frame (scale-0 on its own bone,
+  baked), so the flying fx arrow (step 8: head, shaft, fletch, arc) is the only arrow after release. No arrow
+  stuck to the string, no double arrow, no line. Spare arrow stays stowed (`stowSpareArrow` result baked in).
+- **Triangles:** no more than the current game LOD of that kind (merging, not decimating). Only kinds over the VAT
+  cap may be simplified, see below.
+- **VAT <= 2 MB per kind** (OW13; today Harpy 5.69, Orc Grunt 2.54, Centaur 1.62 MB). In this order, stop when it fits:
+  1. fewer vertices from merging (fewer uv/material seams);
+  2. simplify hidden or tiny geometry (inner mouth, eyelids, under-wing detail, finger segments; fingers may become
+     mitts if the weapon grip still reads);
+  3. bake rate: gaits and the march may drop to 12 fps with the shader's frame blend; **attacks, hits and deaths stay
+     at 15 fps** and the strike contact frame and the loop seam must land on a baked row.
+  Never drop a clip, shorten a clip, or simplify the wing silhouette or the weapon. Harpy: wing outline and the
+  feather tips that take the colour are untouchable; cut the body and head interior first.
+- **Facing and origin unchanged:** same forward axis, same root at the feet (fliers: same hover origin), same scale;
+  a unit standing in a battle LOD sits where the old one did, pixel for pixel at game zoom.
+- **Lighting:** the units' existing rig and UNITS_EXPOSURE; the atlas is authored so the same light gives the same
+  colours (check the A/B, don't brighten to compensate).
+
+## Catapult Wagon
+
+It is a roster kind but not a VAT horde: catapultWagon.ts moves rigid parts (frame, wheels, arm, rock, flag), 6 draws
+for all wagons. Battle LOD: the parts merged into 1 primitive in the kit colormap (already one atlas), each vertex
+carrying its part index so code still turns wheels and swings the arm; flag in the owner's colour via `_MASK.y`;
+frame stays unpainted grey wood. Motion must be identical (wheels roll with ground speed, no skid; arm throw; rock
+leaves at the top of the swing). If this cannot share one draw with the posed parts, say so in the report: the CTO
+decides whether the wagon is counted outside the <= 12.
+
+## What stays as is
+
+Team ring on the ground (canvas2d), shot/arrow/breath/boulder/sweep fx, dust, chevrons, level banners on buildings,
+tier size curve (`kindScale`), every clip's timing, the Menagerie (it keeps the full/game LODs; battle LODs are for
+Castle Squabble only). No HUD or message change in this step: nothing new is drawn over the play view.
+
+## Sources and credits
+
+No new sources. Same models: Centauro (AndresHM99, CC-BY), Harpy (caffeinepainter, CC-BY, Mixamo rig), Erika the
+archer (Mixamo, private), Warrok / Minotaur / Nightshade / Troll / Goblin / Fire Dragon as credited today, Kenney
+Castle Kit (CC0, wagon). Each credit's "changed:" line adds "battle LOD (atlased, merged)". Mixamo-derived battle
+GLBs go to the private art stage like the game LODs, never into git.
+
+## How it is reviewed
+
+1. **Static A/B per kind** (artist, `scripts/art-image.sh` or the PERF-1 A/B harness): old vs battle LOD, same pose,
+   same camera, at game zoom and map zoom, levels 1 / 4 / 7 / 10, two side colours (red, blue; Harpy shows both).
+   Numbers next to each pair: lit pixels differing > 24/255 <= 1 %, mean diff <= 3/255. Plus a 3x close-up crop per
+   kind (face + weapon) to judge the 1024 atlas.
+2. **Motion, before the code hook** (art-director): `art-motion.py` cannot film the battle LOD (Menagerie keeps the
+   old LODs), so the artist supplies the same 12-frame strips and GIFs per clip (gait, march, attack, hit, die,
+   shriek/draw where present), side + game camera, rendered from the battle GLB's own VAT bake.
+3. **In game, after castleVat is hooked** (second review, plan step 10): bench with full art; local build A/B
+   screenshots per kind at game zoom and map zoom in a real battle; a recorded fight (archers and Centaurs
+   shooting, Orcs and Troll swinging, Harpies raking, units dying) from the game camera.
+
+## Done means
+
+1. Every kind at game zoom: old vs battle LOD indistinguishable at a glance; A/B numbers within item 1 above. Same
+   silhouette, colours, size, facing and foot position.
+2. Map zoom: same, nothing goes dark, speckled or fringed at the 1/4 mip (no atlas seams, no black islands).
+3. 3x close-up: faces, horns, fur, leather, feathers still read as their material; not blurry mush, not flat toy
+   colours, no painted outlines or highlights. Skin and leather matte, metal reads as metal.
+4. Tier look unchanged: L1 / L4 / L7 / L10 armour (iron, steel + brass, steel + gilt; beasts darker hide, capped
+   tusks/talons) matches the old LOD per kind; an L10 unit still looks stronger than an L1 at game zoom.
+5. Team colour unchanged: Harpy wing feathers in the owner's colour, body/crest/talons/eyes untinted, no bleed at
+   the seam; no other kind gains a tint; the ground ring is untouched.
+6. Weapon in hand on every frame of every clip, side and game camera (strips + frames around each strike and the
+   death fall): no gap between fist and haft, no weapon through the body, the weapon falls with the body.
+7. Archer: nocked arrow visible nock to loose, gone at the loose; in game the bow looses a real arrow that flies an
+   arc and lands (shaft, head, fletch); no line, beam or double arrow. Centaur draw-and-loose same.
+8. Motion identical to today: same stride, contact and no foot sliding at walk and march; fliers beat their wings
+   on every airborne frame with the body bobbing; no new pops at loop seams; deaths fall the same. Any clip baked
+   at 12 fps shows no stepping/strobing from the game camera.
+9. Every unit faces its direction of travel; nobody walks backwards or sideways after the swap.
+10. Catapult Wagon (if merged): wheels roll without skid, arm throws, rock leaves the cup, flag in the owner's
+    colour, frame grey.
+11. Numbers in the artist's report, per kind: primitives 1, materials 1, atlas px, atlas KB, tris (old -> new),
+    VAT MB (<= 2), bake fps per clip. Credits updated.
+12. Nothing new over the play view.
+
+Verdict on motion: art-director may FAIL alone; a PASS is `PASS (pending owner motion check)` with the GIF paths, and
+the owner checks it live in a Castle Squabble match (the battle LODs are not in the Menagerie).
