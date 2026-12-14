@@ -899,6 +899,23 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 ## Reviews
 
+### Step 9 Spoke Station review (game-designer, 2026-12-14, 6df143da): levels PASS
+Checked by rerunning `skimmer_metrics4.metrics4(4 / 3)` (math only, no matches).
+- Q1 PASS: adjacent 24.14 / 24.14 -> C(5) 2.80 (4 teams, band 2.5-4.5) and 3.73 (3 teams, 2-6); C(0) < C(5) < C(30).
+  Routes are above my suggested 19-22 window because Q5a pushes the stands 16 apart; the gate is C, and it holds
+  with no xfail. Low in the band is the right side: 24 ships make more fights than the formula's 1.5 defenders.
+- Q2 PASS: carrier 1.00 on every pair (no belts). Q3 PASS: diagonal 26.14, ratio 1.083, diagonal C(5) 2.08.
+- Q4 PASS: 3-team opportunity Red 6.50 / Green 7.45 / Blue 6.50 = 1.146 (<= 1.25); 4 teams 1.000.
+- Q5 PASS: 0 enemy stands/spawns seen with a shot line; warning 18.7 tiles sideways / 6.8 vertical, equal per team.
+- Q6 PASS: 4 slits a fort (E x2, S x2, mirrored on the diagonal), F3 100% reached and 100% no-slit share, F4
+  1.40-1.72, F5 7 / 12 (58%).
+- Q7 PASS: 47 x 47, 1548 open (1546 at 3 teams, 32 sealed), platform 89.5%, 2 bays/spurs a corner, spawns 5.0-5.1
+  with 0 exposed, longest stretch 11.4, stand seen 45%, pens 4 x 4 closed and off route, fields 40.4 ms.
+  Watch item: goals 64 = MAX_FIELDS, so any extra goal on this arena must raise the cap or drop one.
+- Pieces PASS: `#`, `o`, slits, `~` only (no `%` or belts: allowed, not required; nothing new besides the teams);
+  not in ARENA_NAMES; banned-word test present. D4 asserted (rotation + transpose).
+- Open for game-dev (not this review): Done means 3-7 (Q8 bots, `teams` setting, scoring, HUD, 24-ship budgets).
+
 ### Step 8 flag forts review (game-designer, 2026-12-14, aaf24cc5): levels PASS, FAIL fix=game-dev (2 items)
 Checked with fort_table / metrics (math only).
 - F1 PASS: Orbital Yards 47.49 / 47.49, C(5) 0.097; Relay Station 41.47 / 47.49, C(5) 0.106 (unchanged; xfails stay).
