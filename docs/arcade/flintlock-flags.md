@@ -1288,6 +1288,11 @@ message, one each, in order, never dropped; a fire or right-click tap released b
 Measured in `flintlockNet.test.ts` (held right-click + WASD and fire mashing + actions, 5 s): at most 18 a second
 + 1 ping; idle 8.4/s + 1 ping.
 
+**Server fire latch (CTO 2026-12-14, done).** 15 ms taps fired only 2 in 3: fire:1 and fire:0 could both land between
+two ticks. The server now latches any fire:1 since the last tick (`Gunner.tap`); the next tick fires once with it, then
+spends it whether it fired or not (a tap during a reload is not saved up). Holding still fires on the reload cadence.
+`stop`, stale input and a respawn drop the latch. Tests: test_flintlock.py fire-latch section.
+
 ## Next steps
 
 1. **Gunner art in the arcade** (now steps 2-3 of "Art redo" above). Add `characters/game/gunner.glb` and `characters/guns/game/blunderbuss.glb` (plus

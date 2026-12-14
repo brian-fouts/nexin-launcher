@@ -380,6 +380,7 @@ class Gunner:
         self.mx = self.my = 0.0
         self.ax = self.ay = 0.0
         self.fire = False
+        self.tap = False  # a fire:1 came since the last tick: fires once even if let go before it (CTO 2026-12-14)
         self.seen = 0.0  # game time of the last input (Game.command)
         self.goal = None  # right-click walk target (x, y), walked by the bots' path steering; WASD cancels it
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
@@ -493,7 +494,7 @@ class Game(BaseGame):
 
     def stand_in_changed(self, pid, on):
         g = self.gunners[pid]
-        g.goal, g.mx, g.my, g.fire = None, 0.0, 0.0, False
+        g.goal, g.mx, g.my, g.fire, g.tap = None, 0.0, 0.0, False, False
         if on:
             n = sum(1 for b in self.bots if self.gunners[b].team == g.team)
             g.ai = {"role": BOT_ROLES[(n - 1) % len(BOT_ROLES)], "t": 0.0, "goal": None, "throw": 0.0}
@@ -510,6 +511,7 @@ class Game(BaseGame):
         g.x, g.y = x + self.rng.uniform(-14, 14), y + self.rng.uniform(-14, 14)
         g.hp, g.alive, g.shield, g.ward = HP, True, SHIELD, 0.0
         g.kx = g.ky = 0.0
+        g.tap = False  # a tap from the last life never fires on the spawn
         g.stuck = g.slow = g.heal = 0.0
         g.air, g.vz, g.cliff_told = False, 0.0, False
         g.buffs.clear()
@@ -563,6 +565,7 @@ class Game(BaseGame):
             g.ax = num(msg.get("ax"), g.x, -500, self.arena.w + 500)
             g.ay = num(msg.get("ay"), g.y, -500, self.arena.h + 500)
         g.fire = bool(msg.get("fire"))
+        g.tap = g.tap or g.fire  # a press and release between two ticks still fires once
         go = msg.get("go")
         if g.mx or g.my:
             g.goal = None  # keys take over from a right-click walk
@@ -579,7 +582,7 @@ class Game(BaseGame):
             self.swap(pid, msg.get("gun"))
         elif act == "stop":
             g.mx = g.my = 0.0
-            g.fire = False
+            g.fire = g.tap = False
             g.goal = None
 
     def buy(self, pid, item) -> bool:
@@ -648,7 +651,7 @@ class Game(BaseGame):
             # running blind on the last keys and turning up somewhere else when the link comes back
             if g.pid not in self.bots and self.t - g.seen > INPUT_STALE:
                 g.mx = g.my = 0.0
-                g.fire = False
+                g.fire = g.tap = False
             if g.goal is not None and g.pid not in self.bots:
                 if not g.alive:
                     g.goal = None
@@ -823,18 +826,21 @@ class Game(BaseGame):
     def _gun(self, g, dt):
         g.lock = max(0.0, g.lock - dt)
         gun = GUNS[g.gun]
+        # the trigger this tick: held, or tapped since the last tick (the latch is spent by this tick, fired or not:
+        # a tap during a reload is not saved up for later)
+        fire, g.tap = g.fire or g.tap, False
         if gun["kind"] == "burst":
-            if g.burst and (not g.fire or g.burst >= gun["balls"]):  # let go (or out of balls): crank back
+            if g.burst and (not fire or g.burst >= gun["balls"]):  # let go (or out of balls): crank back
                 g.cd, g.burst = gun["reload"], 0
             g.cd = max(0.0, g.cd - dt)
             g.burst_t = max(0.0, g.burst_t - dt)
-            if g.fire and g.cd <= 0 and g.lock <= 0 and g.burst_t <= 0:
+            if fire and g.cd <= 0 and g.lock <= 0 and g.burst_t <= 0:
                 g.burst_t = gun["every"]
                 g.burst += 1
                 self._fire(g, gun)
             return
         g.cd = max(0.0, g.cd - dt)
-        if g.fire and g.cd <= 0 and g.lock <= 0:
+        if fire and g.cd <= 0 and g.lock <= 0:
             g.cd = gun["reload"]
             self._fire(g, gun)
 

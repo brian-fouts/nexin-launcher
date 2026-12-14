@@ -1045,3 +1045,79 @@ def test_renamed_to_capture_the_flag_keeping_its_app():
     spec = GAMES["capture-the-flag"]
     assert spec.name == "Capture the Flag" and spec.env_prefix == "FLINTLOCK_FLAGS"
     assert "flintlock-flags" not in GAMES
+
+
+# ------------------------------------------------------------------------------------------------ fire latch
+def _shots_by(g, who):
+    """Count `who`'s shots (wraps Game._fire)."""
+    n = {"k": 0}
+    real = g._fire
+
+    def counted(gg, gun):
+        if gg is who:
+            n["k"] += 1
+        return real(gg, gun)
+    g._fire = counted
+    return n
+
+
+def _ready(g, a, b, gun="musket"):
+    put(a, 3, 3)
+    put(b, 6, 3)
+    a.gun, a.cd, a.lock = gun, 0.0, 0.0
+    return {"ax": b.x, "ay": b.y}
+
+
+def test_a_tap_released_before_the_tick_fires_exactly_once():
+    """CTO 2026-12-14: 15 ms taps fired only 2 in 3, the release landing before the tick. fire:1 is latched until
+    the next tick: press and release between two ticks fires once, never twice, and never again on later ticks."""
+    g = game()
+    a, b = two(g)
+    aim = _ready(g, a, b)
+    n = _shots_by(g, a)
+    g.command("a", {**aim, "fire": 1})
+    g.command("a", {**aim, "fire": 0})
+    assert not a.fire
+    run(g, 3.0)  # past the musket's reload: a latched tap would show as a second shot
+    assert n["k"] == 1
+
+
+def test_a_tap_during_reload_is_not_saved_for_later():
+    g = game()
+    a, b = two(g)
+    aim = _ready(g, a, b)
+    a.cd = 1.0
+    n = _shots_by(g, a)
+    g.command("a", {**aim, "fire": 1})
+    g.command("a", {**aim, "fire": 0})
+    run(g, 2.0)
+    assert n["k"] == 0
+
+
+def test_holding_fire_still_fires_on_the_normal_cadence():
+    g = game()
+    a, b = two(g)
+    aim = _ready(g, a, b)
+    b.shield = 1e9  # keep the target standing (a kill would change nothing here, but keep it simple)
+    n = _shots_by(g, a)
+    for _ in range(int(5.0 * g.TICK)):  # the client re-sends the held trigger every tick
+        g.command("a", {**aim, "fire": 1})
+        g.step(1.0 / g.TICK)
+    reload = F.GUNS["musket"]["reload"]
+    assert n["k"] == int(5.0 / reload) + 1  # one at once, then one per reload: no extra from the latch
+
+
+def test_stop_and_stale_input_drop_the_latch():
+    g = game()
+    a, b = two(g)
+    aim = _ready(g, a, b)
+    n = _shots_by(g, a)
+    g.command("a", {**aim, "fire": 1})
+    g.command("a", {**aim, "fire": 0, "act": "stop"})
+    run(g, 0.5)
+    assert n["k"] == 0
+    g.command("a", {**aim, "fire": 1})
+    g.command("a", {**aim, "fire": 0})
+    g.t += F.INPUT_STALE + 0.1  # inputs stopped coming: the human holds fire
+    run(g, 0.5, connected=False)
+    assert n["k"] == 0
