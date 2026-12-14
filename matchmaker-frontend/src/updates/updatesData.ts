@@ -94,9 +94,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Three and four team matches'],
+    next: [],
     new: [
-      { date: '2026-12-14', items: ['Switches mode: claim the beacons', 'Flag forts with firing slits'] },
+      { date: '2026-12-14', items: ['Three and four team matches', 'Switches mode: claim the beacons', 'Flag forts with firing slits'] },
       {
         date: '2026-12-13',
         items: ['Deathmatch: every ship for itself', 'One-way walls: shots pass, ships never', 'Space sounds for every shot and flag',

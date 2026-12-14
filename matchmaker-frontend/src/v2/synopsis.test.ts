@@ -35,6 +35,7 @@ describe('synopsis map', () => {
     expect(synopsis('Skimmer Skirmish')).toMatch(/flag/)
     expect(synopsis('Skimmer Skirmish')).toMatch(/switches/)
     expect(synopsis('Skimmer Skirmish')).toMatch(/deathmatch/)
+    expect(synopsis('Skimmer Skirmish')).toMatch(/two to four teams/) // step 9: 3-4 team matches
   })
 
   it('returns undefined for prototype keys and unknown names', () => {

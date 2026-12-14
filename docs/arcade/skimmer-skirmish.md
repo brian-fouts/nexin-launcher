@@ -588,6 +588,42 @@ to the turned copy of Red's interior); Yellow's pen island stays (draw untinted)
 Q1 sits low in band (2.80 of 2.5-4.5): the doors' sight-hiding detour costs 1.17 tiles a base; the stands cannot move in
 (Q5a needs >= 14.5 apart). Not built here (game-dev): Q8 bot tests, the 24-ship tick gate, Done means 3-7.
 
+**Built: the game side (game-dev, 2026-12-14; `arcade/tests/test_skimmer_teams.py`, `skimmerTeams.test.ts`).**
+- `teams` lobby setting (2 / 3 / 4, default 2; `team_count`: int or whole float or digit string in {2,3,4}, else 2;
+  Switches always 2). 3-4 teams always play `FOUR_WAY_ARENAS[n]` (the Arena and Neutral settings are ignored there).
+  At Start `cap_teams` caps the count by seated ships (min 2): 2 seated with teams 4 plays 2 teams on the lobby arena.
+- Seats 2 x 6, 3 x 8, 4 x 6 (`SEATS_PER_TEAM`); Deathmatch 12 / 24 ships. Lobby layout nests mode then teams
+  (`layout_by_setting` one level deep, matchmaker + SDK; a missing teams value takes its first layout); MAX_SEATS 24.
+  Deploy matchmaker-backend before arcade-backend (registration validates the nested layout and 24 seats).
+- Scoring: any enemy flag scores 1; a third team picks up a dropped flag after PICKUP_DELAY; own touch returns. Clock end:
+  unique top wins ("Blue won with 3 captures"), tied top draws ("Draw: Red and Blue 3 each"). End board: winner first,
+  then by score; each team's note "N captures · flags lost to Green 1, Blue 2". Flag events carry `by` (acting team).
+- Bots: carriers go home; hunters/defenders chase their own taken flag; runners pick the cheapest home/dropped enemy flag
+  (field cost + 4 tiles per enemy seen near that stand, 4-tile hysteresis). 24 bot names. Fix found at 24 ships: a bot
+  whose centre sat in a wall tile's open part (rule 37 thin walls) pushed into the wall forever; it now steers to a
+  neighbour it can reach in a straight line.
+- HUD: board slot has one dyed score per team in team order and one column per team (fixed 300 px, ellipsis); score chip
+  "2-1-3-0"; flag news on `.hud-msg` with team names ("Blue took Red's flag", yours brass, your losses rust); goal plaque
+  "Most captures in 10 minutes: any enemy flag scores". Pens `[ ] { }` dyed, a pen past the live teams (3 teams:
+  Yellow's) grey. DYES = the art body tones (#e8343a, #39e46a, #3b8cff, #ffd23a).
+
+| 24 ships, 200 projectiles (cap full every tick), 600 ticks | Mac (native 3.11) | Pi 5 lab-node-1 (3.13) | gate |
+|---|---|---|---|
+| CTF tick median / max | 1.78 / 6.9 ms | 2.45 / 11.1 ms | <= 6 / <= 20 |
+| Deathmatch tick median / max | 1.52 / 15.1 ms | 2.30 / 18.9 ms | <= 6 / <= 20 |
+| view median in a fight / max at the cap | 2.7 KB / 7.8 KB (CTF), 2.5 / 6.1 KB (DM) | | <= 4 / <= 8 KB |
+| room memory (tracemalloc) | 1.8 MB | | <= 10 MB |
+
+The max is every ship's grenades bursting in one tick (fill_specials' worst case); `gc.freeze()` after the arena load
+changed nothing, so it is not used. Q8 unopposed runner and carrier: pass, every live team, 3 and 4 teams.
+
+**Q8 match gate: KNOWN GAP (xfail strict, `Q8_GAP`).** 4 x 6 bots grab in 0 of 4 seeds in MATCH_TICKS (need >= 3 teams in
+>= 3 seeds). Measured: with 1 bot a team (runner only) 3-4 teams grab in every seed; with 1 runner + 1 defender a team,
+1 grab in 4 seeds: a single defender at the stand kills each lone runner, and runners that meet at the hub trade kills.
+Tried and dropped (no gain): staggered runner departures (0-8 s), a clockwise target preference, runners holding fire.
+Same cause as `ARENA_GAP` (96 px/s on arenas sized for faster ships). Needs a game-designer call (arena approach,
+defender count at 3-4 teams, or a different gate).
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
