@@ -90,6 +90,10 @@ shadow" over the enemy bank only.
   at the front and a foam trail along the path.
 - **Death in the water**: the body lies half under the surface (the same clip, clipped), never on top of the water.
 
+> Owner 2026-12-13 / verifier 2026-12-14: no circles at the feet, no exceptions. No ripples or rings from feet and no
+> splash on landing (rings, crown ring, centred foam burst all removed). What stays: the wake, the bow wave crescent
+> and a dragged chonk's foam at its leading edge. Read "splash"/"ripple" below as removed.
+
 ### C. Budget, tests, Menagerie
 
 - Ripples and splashes from one pooled list (cap ~64), no per-frame allocations; river overlay + wading effects for

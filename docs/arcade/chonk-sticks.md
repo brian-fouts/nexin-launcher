@@ -2003,10 +2003,13 @@ there; a human sets the pace in a real 1v1).
 - Fountain `spark` (a reflected hook) and `bite` (a grapple on the fountain) events play the fountain art's effects.
 - CTO step-3 nits: `viewWorld` once per frame; hook tips blended once per frame and shared by the fog and the drawing.
 - Owner 2026-12-13: NO circles at the feet of any chonk. Removed the white dashed own-player ring (3D and 2D
-  fallback), the shadow disc under every orc and the 2D fallback's shadow; nothing replaces them. Splash rings when a
-  thrown chonk lands in the water stay (an effect in the water, not at the feet). Test: chonkNoFootCircles.test.ts
-  draws whole frames into a recording canvas (3D ready and 2D fallback) and fails on any circle at a chonk's feet or
-  anything dashed.
+  fallback), the shadow disc under every orc and the 2D fallback's shadow; nothing replaces them. Test:
+  chonkNoFootCircles.test.ts draws whole frames into a recording canvas (3D ready and 2D fallback) and fails on any
+  circle at a chonk's feet or anything dashed.
+- Verifier FAIL fix (2026-12-14), no exceptions: the splash on landing in the water (wide ring, crown ring and the
+  foam burst centred on the chonk) is gone too (chonkWade.ts: no `splash()`, no ring pass in drawUnder). The wake, the
+  bow wave (a crescent in front, not a circle) and a dragged chonk's foam at its leading edge stay. The test now also
+  plays a chonk thrown into the river and landing, one dragged across and let go, and one wading (40 frames).
 - C44 measured (above, "Performance record"): within budget, no cuts.
 
 ## Player feedback a3cf3d67, c99b14c3, 07d91207, 2da98ab9: slow start speed, veering hooks, chain that bends and is retraced (planned 2026-12-14)

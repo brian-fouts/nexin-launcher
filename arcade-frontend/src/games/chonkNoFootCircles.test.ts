@@ -1,7 +1,9 @@
 // Owner 2026-12-13: NO circles at the feet of any character in Chonk Sticks: no own-player ring (the old white dashed
 // one), no team ring, no shadow disc, nothing in their place. The real chonk client draws whole frames into a recording
 // canvas, with the 3D orcs ready (the live game) and before they load (the 2D fallback); no circle, ellipse or arc may be
-// drawn round a chonk's feet, and nothing dashed at all near a chonk.
+// drawn round a chonk's feet, and nothing dashed at all near a chonk. That includes the water: a chonk thrown into the
+// river and landing, one dragged through it and let go, one wading (no splash rings, crown ring or burst; verifier
+// 2026-12-14). Partial arcs (the bow wave in front of a wader) are not circles and may stay.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { BANK_SWITCH } from "./chonkBankLogic";
@@ -15,7 +17,7 @@ vi.mock("./chonkOrcs", () => ({
   },
 }));
 
-type Call = { m: string; a: any[]; dash: boolean; tx: number; ty: number };
+type Call = { m: string; a: any[]; dash: boolean; tx: number; ty: number; at?: { x: number; y: number; r: number }[] };
 /** A 2D context that accepts anything and records arc/ellipse with the current dash and translation. */
 function recorder(calls: Call[]) {
   let dash = false, tx = 0, ty = 0;
@@ -51,20 +53,42 @@ const view = () => ({
 
 let dom: MiniDom, clock = 1000;
 const calls: Call[] = [];
-async function drawFrames(ready: boolean) {
+let where: { x: number; y: number; r: number }[] = [];
+type Scene = (i: number) => any;
+async function drawFrames(ready: boolean, scene: Scene = () => view(), n = 5) {
   orcState.ready = ready;
   calls.length = 0;
   const g2 = recorder(calls);
   const chonk = (await import("./chonk")).default;
   const client = chonk({ canvas: dom.canvas, g2, hud: dom.hud, send: () => {}, meId: "me", role: "player", toast: () => {} } as any);
-  client.state(view(), [], { shops: [[0, 276, 52, 60], [1576, 276, 52, 60]], price: 100, max: 20, stats: {}, slots: 6, items_v: 0 }, clock);
-  for (let i = 0; i < 5; i++) { clock += 33; client.state(view(), [], undefined, clock); client.frame(clock); }
+  client.state(scene(0), [], { shops: [[0, 276, 52, 60], [1576, 276, 52, 60]], price: 100, max: 20, stats: {}, slots: 6, items_v: 0 }, clock);
+  for (let i = 0; i < n; i++) {
+    clock += 33;
+    const g = scene(i);
+    where = g.chonks.map((c: any) => ({ x: c.x, y: c.y, r: c.r }));
+    const from = calls.length;
+    client.state(g, [], undefined, clock); client.frame(clock);
+    for (let k = from; k < calls.length; k++) calls[k].at = where; // (each call checked against where the chonks were then)
+  }
   client.destroy();
 }
+/** Into the river: a chonk thrown (in the air, then landing in the water), one dragged across it then let go, one wading. */
+const water: Scene = (i) => {
+  const g: any = view();
+  const thrown = i < 10 ? { x: 640 + i * 6, y: 480, z: 60 - i * 6, dr: true } : { x: 700, y: 480 };
+  const dragged = i < 15 ? { x: 600 + i * 8, y: 150, dr: true } : { x: 720, y: 150 };
+  g.chonks.push({ id: "t", tm: 1, r: 25, a: 0, hp: 100, mhp: 100, ...thrown }, { id: "d", tm: 1, r: 22, a: 0, hp: 100, mhp: 100, ...dragged },
+    { id: "wd", tm: 0, r: 22, a: 0, hp: 100, mhp: 100, x: 900 + i * 2, y: 520 });
+  g.roster = [...g.roster, ["t", "T", 1, 4], ["d", "D", 1, 5], ["wd", "W", 0, 6]];
+  g.board = g.roster.map((r: any) => [r[0], 0, 0, 0, 0]);
+  return g;
+};
 /** A circle-ish call centred within a chonk's footprint (its feet: from its centre down to r below). */
 const atFeet = (c: Call) => {
-  const x = c.a[0] + c.tx, y = c.a[1] + c.ty, rad = c.a[2];
-  return CHONKS.some((ch) => Math.abs(x - ch.x) <= ch.r && y >= ch.y - ch.r * 0.5 && y <= ch.y + ch.r * 1.2 && rad >= ch.r * 0.5);
+  const x = c.a[0], y = c.a[1], rad = c.a[2]; // (world units: the frame draws under the camera transform)
+  const [a0, a1] = c.m === "arc" ? [c.a[3], c.a[4]] : [c.a[5], c.a[6]];
+  if (Math.abs(a1 - a0) < Math.PI * 1.5) return false; // a partial arc (the bow wave's crescent), not a circle
+  return (c.at ?? CHONKS).some((ch) => Math.abs(x - ch.x) <= ch.r && y >= ch.y - ch.r * 0.5 && y <= ch.y + ch.r * 1.2 && rad >= ch.r * 0.5);
 };
 
 beforeEach(() => {
@@ -92,7 +116,12 @@ describe("Chonk: no circles at the feet (owner 2026-12-13)", () => {
   it.each([["the live game (3D orcs drawn)", true], ["the 2D loading fallback", false]])("%s: nothing round any chonk's feet", async (_n, ready) => {
     await drawFrames(ready as boolean);
     expect(calls.length).toBeGreaterThan(0); // (the recorder sees the frame's circles: the snack-free scene still draws some)
-    expect(calls.filter(atFeet).filter((c) => !(ready === false && c.tx !== 0))).toEqual([]); // (fallback: its body is drawn translated)
+    expect(calls.filter(atFeet)).toEqual([]); // (the 2D fallback body is drawn at a translated 0, 0: not at the feet)
     expect(calls.filter((c) => c.dash)).toEqual([]); // the old own-player ring was the only dashed circle
+  });
+
+  it("in the water: landing from a throw, a drag let go, wading: no splash ring, crown ring or any circle at the feet", async () => {
+    await drawFrames(true, water, 40);
+    expect(calls.filter(atFeet)).toEqual([]);
   });
 });

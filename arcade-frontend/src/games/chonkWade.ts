@@ -1,20 +1,20 @@
 // Chonk Sticks' chonks wading the ford (inventory plan step 3c, docs/art/chonk-sticks.md "River: a wadeable ford" B):
-// the wake (a foam V along the path a chonk really took, drifting downstream), the bow wave, splashes on a hard arrival
-// (foam burst + rings) and the foam of a drag. Numbers in chonkWadeLogic.ts; foam is the fountain's soft puff
+// the wake (a foam V along the path a chonk really took, drifting downstream), the bow wave and the foam of a drag.
+// No splash rings, crown ring or foam burst where a chonk lands (owner 2026-12-13: no circles at the feet, no exceptions). Numbers in chonkWadeLogic.ts; foam is the fountain's soft puff
 // (chonkFountain blot), so both read as one water. The orc itself is cut at the water line by chonkOrcs (its `water`
 // depth function). Built behind BANK_SWITCH.rockless.
-// Draw order each frame: drawUnder() before the orc layer (rings, wakes, bow waves), drawOver() after it (foam bursts).
+// Draw order each frame: drawUnder() before the orc layer (wakes, bow waves), drawOver() after it (a drag's foam).
 // No foam ring round a wading chonk, no droplets of any kind, no ripples from feet (owner 2026-12-13).
 // Per frame it allocates nothing: one pooled effect list, fixed trail rings per wader, no Map-entry arrays.
 import { C_FOAM, blot } from "./chonkFountain";
 import {
-  TRAIL_N, TRAIL_STEP, arrived, bowWave, ringAt, speedK, splashSize, surfaceLift, wakeArm,
+  TRAIL_N, TRAIL_STEP, bowWave, ringAt, speedK, surfaceLift, wakeArm,
   type Ring, type TrailPt,
 } from "./chonkWadeLogic";
 
 export type Wader = { id: string; x: number; y: number; r: number; dr?: boolean; z?: number };
 
-/** One pooled effect: k 0 a ring, 2 a foam burst, 3 a splash's crown ring (thick, white). (No droplets: owner 2026-12-13.) */
+/** One pooled effect: k 2 a drag's foam puff at its leading edge (no rings, no droplets: owner 2026-12-13). */
 type Fx = Ring & { k: number };
 type W = { id: string; wet: boolean; air: boolean; dragged: boolean; speed: number; x: number; y: number; r: number; seen: boolean;
   trail: TrailPt[]; n: number; head: number; splashAt: number; sprayAt: number; dirX: number; dirY: number };
@@ -45,15 +45,6 @@ export class WadeFx {
     return s;
   }
   private ring(g: Omit<Ring, "on">, k = 0) { const s = this.slot(g.t0); s.x = g.x; s.y = g.y; s.life = g.life; s.r0 = g.r0; s.r1 = g.r1; s.a = g.a; s.k = k; }
-  /** A splash where chonk radius r landed at (x, y): a crown of droplets, a white foam burst, a thick crown ring and a
-   *  wide ring running out, all scaled with the chonk (splashSize). */
-  splash(x: number, y: number, r: number, now: number) {
-    const z = splashSize(r);
-    this.ring({ x, y, t0: now, life: z.life * 2.2, r0: 0.5 * r, r1: z.ring, a: 0.7 });
-    this.ring({ x, y, t0: now, life: z.life * 0.8, r0: 0.45 * r, r1: 0.75 * z.ring, a: 0.95 }, 3);
-    this.ring({ x, y, t0: now, life: z.life, r0: 0.5 * z.foam, r1: z.foam, a: 0.95 }, 2);
-  }
-
   /** Per frame: who is in the water, the trail points, splashes on a hard arrival, a dragged chonk's foam. No ripples
    *  from feet, walking or idle (owner 2026-12-13: "circles at the feet ... i never asked for that"). `depth` = waterDepth. */
   update(list: readonly Wader[], now: number, dt: number, river: [number, number], depth: (x: number, y: number) => number) {
@@ -73,7 +64,7 @@ export class WadeFx {
       const mv = Math.hypot(c.x - w.x, c.y - w.y), v = dt > 0 ? mv / dt : w.speed;
       const speed = mv > 120 ? v : w.speed + (v - w.speed) * Math.min(1, dt * 10); // a jump (thrown, respawn) counts at once
       if (mv > 0.01) { w.dirX = (c.x - w.x) / mv; w.dirY = (c.y - w.y) / mv; }
-      if (now - w.splashAt > 500 && arrived(w, { wet, air, dragged: !!c.dr, speed }, c.r)) { this.splash(c.x, c.y, c.r, now); w.splashAt = now; }
+      // (no splash rings, crown ring or foam burst where a chonk lands: circles at its feet, owner 2026-12-13, no exceptions)
       if (wet && !air) {
         // the trail: a point every TRAIL_STEP units along the path actually taken (a turn bends the wake), with its speed
         const last = w.trail[(w.head + TRAIL_N - 1) % TRAIL_N];
@@ -93,20 +84,12 @@ export class WadeFx {
     wadeCost.update = performance.now() - t0;
   }
 
-  /** Under the orcs: the rings (each drifting downstream from where it was made), each wader's wake (a foam V along its
+  /** Under the orcs: each wader's wake (a foam V along its
    *  trail) and bow wave. `line(id)` = the orc's water line (units): the bow wave sits on the surface. */
   drawUnder(g2: CanvasRenderingContext2D, now: number, river: [number, number], line: (id: string) => number) {
     const t0 = performance.now();
     g2.save();
     g2.lineCap = "round"; g2.lineJoin = "round";
-    g2.strokeStyle = C_FOAM;
-    for (const f of this.fx) {
-      if (!f.on || f.k === 1 || f.k === 2) continue;
-      const p = ringAt(f, now, river);
-      if (!p) { if (now - f.t0 > f.life * 1000) f.on = false; continue; }
-      g2.globalAlpha = p.a; g2.lineWidth = f.k === 3 ? 2 + 0.12 * f.r0 : 1.6;
-      g2.beginPath(); g2.ellipse(p.x, p.y, p.r, p.r * 0.62, 0, 0, Math.PI * 2); g2.stroke(); // (seen through the tilt: flattened)
-    }
     g2.globalAlpha = 1;
     const t = now / 1000;
     for (const w of this.ws.values()) {
@@ -151,12 +134,12 @@ export class WadeFx {
     g2.globalAlpha = 1;
   }
 
-  /** Over the orcs: the front half of each foam ring, splash, footfall and spray droplets (falling back into the water). */
+  /** Over the orcs: a dragged chonk's foam puffs at its leading edge. */
   drawOver(g2: CanvasRenderingContext2D, now: number, river: [number, number]) {
     const t0 = performance.now();
     g2.save();
     g2.lineCap = "round";
-    for (const f of this.fx) { // foam bursts (a splash, a drag's leading edge): a white bloom thrown up round the body, over it
+    for (const f of this.fx) { // a drag's foam at its leading edge (no splash burst: owner 2026-12-13)
       if (!f.on || f.k !== 2) continue;
       const p = ringAt(f, now, river);
       if (!p) { if (now - f.t0 > f.life * 1000) f.on = false; continue; }
