@@ -87,3 +87,19 @@ art (`/art/` proxied from matchmaker.loki-console.com), headless Chrome (muted),
 Not fixed here (no frame drop; the game LOD would gain from a cheaper crowd animation path, e.g. fewer mixer updates
 off screen or at a lower rate). **B1:** not re-run (no change to the Menagerie Gunner's draw); the 9-12 calls vs ≤ 8
 recorded 2026-12-11 stays a named, accepted excess (plan default: 9-12 accepted).
+
+### B2 re-recorded after the crowd animation LOD (2026-12-14, CTO step-12 fix round 1)
+
+Fix: in crowd mode each actor animates every other frame (odd/even by index) with the skipped frame's dt, and actors
+outside the camera view (sphere of 1.6 m around the body) only advance clip time (`CharacterActor.update(dt, mode)`,
+`crowdLogic.animModeFor`); bodies still move every frame. Same setup as above, A/B back to back on the same machine
+(baseline = origin/main before the fix), two runs each:
+
+| | animate (min / median / max) | draw (median) | fps (median) | calls / tris |
+|---|---|---|---|---|
+| before | 5.2 / 6.9 / 8.9 ms; 4.7 / 6.1 / 7.9 ms | 9.8; 9.1 ms | 56; 58 | 103-105 / 362k |
+| after | 2.5 / 3.6 / 4.9 ms; 2.8 / 3.6 / 4.5 ms | 9.0; 10.1 ms | 60; 60 | 103-105 / 362k |
+
+**Verdict:** animate median 3.6 ms ≤ 4 ms PASS (peaks 4.5-4.9 ms, from frames where a firing one-shot ends and
+cross-fades); fps, calls and triangles PASS as before. Draw is unchanged by the fix (9-10 ms median on this machine
+today, noisy run to run: 8.1 ms in the first record); it stays a watch item against its 8 ms share.

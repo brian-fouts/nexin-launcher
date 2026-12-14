@@ -71,3 +71,10 @@ export function onlySearch(search: string, id: string | null): string {
 export function castOf<T>(n: number, cast: readonly T[]): T[] {
   return cast.length ? Array.from({ length: n }, (_, i) => cast[i % cast.length]) : []
 }
+
+/** Crowd animation LOD (CTO fix to OW17: animate ≤ 4 ms for 100 at 4x throttle): actor `i` animates on every other
+ *  frame (odd/even by index, with the skipped frame's dt), and off screen it only advances clip time. */
+export function animModeFor(i: number, frame: number, onScreen: boolean): 'full' | 'defer' | 'time' {
+  if ((i & 1) !== (frame & 1)) return 'defer'
+  return onScreen ? 'full' : 'time'
+}

@@ -3,11 +3,17 @@
 import * as THREE from 'three'
 import { CharacterActor } from './menagerieCharacter'
 import { CHARACTERS, characterUrl, frameDt, type CharacterDetail, type Creature } from './menagerieLogic'
-import { FpsMeter, TARGET, cameraHeightFor, castOf, crowdRoster, groundInView, rng, scatter } from './crowdLogic'
+import { FpsMeter, TARGET, animModeFor, cameraHeightFor, castOf, crowdRoster, groundInView, rng, scatter } from './crowdLogic'
 
 export type CrowdStats = { fps: number; calls: number; triangles: number; updateMs: number; renderMs: number; count: number }
 
 const FOV = 35
+/** An actor counts as on screen while a sphere this big around its middle touches the view (body + gun + margin, so a
+ *  gun last posed on screen never hangs at the edge once its body walks off). */
+const VIEW_RADIUS = 1.6
+const frustum = new THREE.Frustum()
+const viewM = new THREE.Matrix4()
+const sphere = new THREE.Sphere(new THREE.Vector3(), VIEW_RADIUS)
 
 export class CrowdScene {
   private renderer: THREE.WebGLRenderer
@@ -26,6 +32,7 @@ export class CrowdScene {
   private shown = 0
   private rand = rng(7)
   private timing = { update: 0, render: 0 }
+  private frame = 0
   onStats: (s: CrowdStats) => void = () => {}
 
   constructor(private host: HTMLElement) {
@@ -108,7 +115,11 @@ export class CrowdScene {
     this.last = now
     this.meter.tick(now)
     const t0 = performance.now()
-    for (const s of this.actors) {
+    this.frame++
+    this.camera.updateMatrixWorld()
+    frustum.setFromProjectionMatrix(viewM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse))
+    for (let i = 0; i < this.actors.length; i++) {
+      const s = this.actors[i]
       const p = s.a.position
       if (p.distanceTo(s.goal) < 0.5) s.goal = this.pick()
       s.a.move({ speed: s.a.gears.walk ?? 1.3, heading: Math.atan2(s.goal.x - p.x, s.goal.z - p.z) })
@@ -120,7 +131,8 @@ export class CrowdScene {
         if (acts.length) void s.a.play(acts[Math.floor(this.rand() * acts.length)])
         s.next = now + 4000 + this.rand() * 8000
       }
-      s.a.update(dt)
+      sphere.center.set(s.a.position.x, s.a.position.y + 0.9, s.a.position.z)
+      s.a.update(dt, animModeFor(i, this.frame, frustum.intersectsSphere(sphere)))
     }
     const t1 = performance.now()
     this.renderer.render(this.scene, this.camera)

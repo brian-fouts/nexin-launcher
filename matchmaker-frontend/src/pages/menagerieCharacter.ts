@@ -66,6 +66,9 @@ export type CharacterOptions = {
 }
 
 /** What a character holds: `longgun` carries `gun` (a GUNS id, swappable) and `drop` (s into `die` the gun falls). */
+/** How a frame animates an actor (crowd LOD): see `CharacterActor.update`. */
+export type AnimMode = 'full' | 'defer' | 'time'
+
 export type PropSpec = { kind: PropKind; hand?: string; spells?: Spells; shots?: Record<string, number[]>; gun?: string; drop?: number }
 
 /** Multiplies each mesh's material colour by `tint` on clones, so the cached GLB (and every other actor) keeps its own.
@@ -531,7 +534,13 @@ export class CharacterActor {
     }
   }
 
-  update(dt: number) {
+  /** Seconds of animation deferred by `update(dt, 'defer')`, played on the actor's next animated frame. */
+  private animDebt = 0
+
+  /** Per frame. `anim` (crowd LOD, OW17 fix): 'full' runs the mixer and props; 'defer' moves the body only and keeps the
+   *  frame's dt for the next animated frame (half the crowd animates each frame, with 2x dt); 'time' (off screen)
+   *  advances clip time without evaluating any track or prop, so clips end and loops stay in phase. */
+  update(dt: number, anim: AnimMode = 'full') {
     // a flyer keeps flying while it attacks; a walker stops for a one-shot, easing to 0 over its blendIn as the walk fades out
     const shot = this.flies ? null : this.oneShot, ease = shot?.move.blendIn
     const speed = !shot ? this.speed : ease && shot.elapsed < ease ? this.speed * (1 - shot.elapsed / ease) : 0
@@ -548,6 +557,10 @@ export class CharacterActor {
     // a directional gait (run_back, walk_left ...) moves the body along the heading while it faces heading - offset
     const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.heading - (this.fast ? DIRECTIONAL_GAITS[this.fast] ?? 0 : 0))
     this.object.quaternion.slerp(q, Math.min(1, dt * 8))
+    if (anim === 'defer') { this.animDebt += dt; return }
+    dt += this.animDebt
+    this.animDebt = 0
+    if (anim === 'time') { this.advanceClips(dt); return }
     if (this.oneShot?.move.warp) this.oneShot.action.timeScale = warpRate(this.oneShot.move.warp, this.oneShot.action.time)
     if (this.recoil !== null && (this.recoil += dt) >= RECOIL.length) this.recoil = null
     const pose = this.pose ? dragonPose(this.lunge = lungeStep(this.lunge, this.oneShot?.button === 'breath', dt), this.dying, this.recoil) : null
@@ -569,6 +582,24 @@ export class CharacterActor {
       const s = this.oneShot
       this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration, run: this.runs } : null, this.dead)
     }
+  }
+
+  /** Off screen: clip time moves on with no track evaluated (the cost of `mixer.update`); a one-shot that runs out ends
+   *  as it would have (volleys repeat, the promise resolves), and cross-fades stay on schedule (mixer.time). */
+  private advanceClips(dt: number) {
+    const k = this.mixer.timeScale = this.rate
+    this.mixer.time += dt * k
+    const loop = this.loop
+    if (loop) { const d = loop.getClip().duration; if (d > 0) loop.time = (loop.time + dt * k * loop.timeScale) % d }
+    const os = this.oneShot
+    if (!os) return
+    os.elapsed += dt
+    const a = os.action, d = a.getClip().duration
+    if (a.loop === THREE.LoopOnce) {
+      a.time = Math.min(d, a.time + dt * k * a.timeScale)
+      if (a.time >= d - 1e-6) this.finished(a) // float sums of dt land a hair short
+    } else if (d > 0) a.time = (a.time + dt * k * a.timeScale) % d
+    if (this.oneShot === os && os.move.length !== undefined && os.elapsed >= os.move.length) this.finished(os.action)
   }
 
   /** Levels / rolls the body about its chest and stretches the neck, over whatever the clip did this frame. */
