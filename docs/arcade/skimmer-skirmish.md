@@ -273,6 +273,76 @@ returns it, untouched returns after 20 s; neutral flag scores 1, never returns o
 capture; switch claim 1.0 s within 1 tile with no enemy within 2 tiles; time limit default 10 min, mercy 3, sudden
 death (5 min more = draw).
 
+#### Step 7 brief: Switches mode (open-work 2026-12-14, game-designer; for game-dev; math only)
+
+**What it teaches / why it's fun.** CTF rewards runs; Switches rewards *spreading out and holding*. It reuses every
+mechanic the player already knows (laser, specials, pen, spawn shield), adding one new idea: three floor switches,
+claimed by standing on one. No banners in Switches (`flags = []`, the Neutral setting is ignored), so the new rule is
+the only rule. A team wins by holding all three for the **hold time T**, with a visible countdown the other team
+can stop. Clock end: most switches held wins, a tie is a draw (kills never score). Always 2 teams (step 9: the
+team count is forced to 2 in Switches, server-side, whatever the lobby sends).
+
+**Hold time T (rush-proof, per arena, per lobby Respawn wait w).** A defender killed the moment the sweep completes
+must be able to wait out the pen, fly to the farthest switch and win one claim fight before T runs out:
+`T(w) = ceil(w + D x 32 / 96 + 1.0 + 1.6)` s, where D = the farthest trip in tiles, max over both teams' spawn spots
+and the 3 switches of max(geometric route, normal field cost); 96 px/s = `SPEED`; 1.0 s = `OBELISK_CLAIM`; 1.6 s =
+the Normal 4-tile duel (`100 / (60 x 0.81 + 15.1)`, "Health, shield, holding pen") to clear the guard, since a claim
+needs no enemy within 2 tiles. D is computed once per arena at load (cached fields, no per-tick BFS, OW7).
+
+| Arena (ARENA_NAMES) | D (tiles) | travel (s) | floor w + travel + 1.0 at w = 0 / 5 / 30 | **T at w = 0 / 5 / 10 / 30** |
+|---|---|---|---|---|
+| Orbital Yards (farthest: own spawn -> far bottom switch) | 43.38 | 14.46 | 15.5 / 20.5 / 45.5 | **18 / 23 / 28 / 48** |
+| Relay Station (field 33.9 via portal; geometric 43.21 kept) | 43.21 | 14.40 | 15.4 / 20.4 / 45.4 | **18 / 23 / 28 / 48** |
+
+Margin over the plan floor is 2.5-2.6 s on both arenas at every w. Fastest possible game end from the start (3
+attackers split, the far switch 43.4 tiles away): w + 15.5 + T = 43.5 s at w = 5, and defenders leave the pen at the
+same moment, so a start rush is always contested.
+
+**Hold rules.** The countdown starts when one team owns all 3; it **resets** (not pauses) as soon as any switch is
+claimed by the other team; re-holding all 3 starts a fresh T. A switch stays owned while its owner is away (claims
+only flip it). Win text: "<Team> held all 3 switches".
+
+**Sightlines (G6, measured against the bot/player half-view 13.6 x 4.85 tiles, BOT_SCREEN / TILE, not 21).**
+Computed on both arenas: (a) no switch has an enemy (or own) spawn spot or flag stand inside the half-view box, so a
+switch guard can't spawn-camp and a fresh spawn isn't shot from a switch; (b) no two switches share one screen
+(pairs are dx 21-23 / dy 0, or dx 10-12 / dy 23-25 tiles apart, all past 13.6 x 4.85), so holding all 3 takes 3
+spread ships and one guard can't cover two; (c) a guard sees an attacker 13.6 tiles off sideways (4.5 s at 96 px/s)
+but only 4.85 tiles off vertically (1.5 s): the minimap (influence box, 2 x screen) covers the vertical approach.
+Known and accepted, same limit as vertical shots.
+
+**Bots (fair perception; switch ownership is HUD/minimap info, so they may know it).** Each bot goes to the nearest
+switch its team doesn't own; when its team holds all 3, one bot per switch guards (nearest first), the rest hunt;
+when the enemy holds all 3, all bots go to the nearest enemy switch. Goals are the cached obelisk fields (T3b).
+
+**Feedback (play area stays clear: HUD only).** Claim progress: the beacon's arc (art brief "Switches"). Messages in
+`.hud-msg` only, the countdown under one key so it replaces in place once a second: "We hold all 3: win in 23 s"
+(brass, good news) / "Red holds all 3: retake one in 23 s" (rust, warning); "Green took the north switch"; "Countdown
+stopped: Green retook the south switch". The countdown outranks queued messages while it runs. `hud.goal`: "Hold all
+3 switches for T s". Board slot: switches held per team ("2 - 1"). End board: claims and kills per player. Failure
+reads: the losing team watched a rust countdown for T s with "retake one" in it, so they know what to do next time.
+
+**Lobby.** Mode choices "capture the flag", "switches", "deathmatch" (catalog `mode`; layout = the 2 x 6 grid);
+`MODE_CHOICES["switches"] = "switches"`. G5: any other value falls back to "ctf".
+
+Done means (each a test or a grep):
+1. `switch_hold_time(arena, w)` exists; pytest for every name in ARENA_NAMES and w in {0, 5, 10, 30}: T >= w + D x 32 /
+   96 + 1.0 + 1.6 and T <= that + 1; Orbital Yards and Relay Station give 18 / 23 / 28 / 48; D within 0.1 tile of the
+   table.
+2. Rush pytest (no bots, scripted): set all 3 switches to team 0 with every team 1 ship just killed; the match has no
+   result at T - 0.1 s; a team 1 ship that respawns at its farthest spawn and flies the route at 96 px/s reaches
+   the farthest switch with >= 1.0 + 1.6 s to spare; with nobody contesting, the result is team 0 at T + 0.1 s.
+3. Reset pytest: a team 1 claim completing at T - 1 s stops the countdown; re-holding all 3 needs a full T again.
+4. Switches mode: `flags == []` even with Neutral on; clock end with 2 - 1 held -> the 2 wins, 1 - 1 (one unowned) ->
+   draw; team count 2.
+5. G5 (extend `test_settings_fall_back_to_defaults`): "switches" and "capture the flag" accepted; None, 7, [],
+   "", "Switches!", "king" -> "ctf".
+6. G6 pytest (skimmer_metrics, HALF_SCREEN = BOT_SCREEN / TILE): (a) and (b) above hold on every ARENA_NAMES arena.
+7. Vitest: claim, countdown and stop messages land in `.hud-msg` inside `.hud-top`; nothing is written over the map
+   canvas; the countdown key updates in place (1 DOM write per second, not one per tick).
+8. T1 holds in Switches: Pi median <= 3 ms at 12 ships (OW7); capture check uses the existing grid (O(switches x ships
+   in radius)).
+9. No weapon, speed or arena number changes; the CTF and Deathmatch tests are unchanged and green.
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
