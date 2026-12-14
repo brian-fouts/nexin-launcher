@@ -25,6 +25,9 @@ export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | 
   /** the attack clip's time (s) when a fight starts: the server's first hit lands as the fight starts, so a clip whose
    *  contact is late starts part-way in (the Harpy: her strike, contact 0.15 s in, as the fade-in completes) */
   attackStart?: number;
+  /** turns to a new facing smoothly, at this rate (1/s, exponential, shortest way round: 10 = 95% in 0.3 s) instead
+   *  of at once (Shroom World's fire dragon); unset: faces its heading every frame (as before) */
+  turn?: number;
   /** materials (name regex) that take the owner's colour as their base colour, e.g. the harpy's wing feathers */
   paint?: string;
   /** dresses the loaded model once (gear on its bones, e.g. Bling My Grunt's upgrades); `h` = its height in model units */
@@ -55,14 +58,24 @@ export const yawFor = (heading: number) => Math.PI / 2 - heading;
 
 export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
   tint: THREE.Color | null; attacking?: boolean;
+  /** the attack clip's time (s) to show while attacking, set by the game every frame (Shroom World's archer holds her
+   *  draw until her arrow's release); unset: the clip plays on by itself */
+  clip?: number;
   /** mid-shriek (Castle Squabble Harpy): castleVat plays the SHRIEK row once, else the attack clip */
   shrieking?: boolean;
+  /** standing (or sliding on ice): its idle clip instead of the gait, if it has one; legs don't cycle */
+  still?: boolean;
   /** the owner's colour (CSS) for the spec's `paint` materials */
-  color?: string };
+  color?: string;
+  /** outside the view (plus a margin): kept (its place, its clip) but out of the scene: no mixer, matrix or skeleton
+   *  work until it comes back (plan docs/feedback-2026-12-13.md step 1c, SW23) */
+  off?: boolean };
 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
-  atk?: THREE.AnimationAction; fighting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
+  atk?: THREE.AnimationAction; idle?: THREE.AnimationAction; fighting: boolean; resting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
   dying: number | null;
+  /** the facing it is drawn at (RosterEntry.turn); NaN: not placed yet (takes its heading at once) */
+  yaw: number;
   /** where a flier falls dead to: the ground under it and its height above it */
   ground: number; alt: number };
 
@@ -108,6 +121,8 @@ export class Horde {
   private dead: Inst[] = [];
   private pool: Inst[] = [];
   private seen = new Set<number>();
+  /** the nodes the clips move (by name); every other node of a character keeps a fixed local matrix (SW23) */
+  private animated = new Set<string>();
   private emissive = new THREE.Color();
 
   private readonly spec: RosterEntry | undefined;
@@ -122,6 +137,7 @@ export class Horde {
     this.clips = c.clips;
     this.unit = c.unit;
     this.perHeight = c.perHeight;
+    this.animated = animatedNodes(this.clips.values());
     this.ready = true;
   }
 
@@ -144,6 +160,7 @@ export class Horde {
       };
       m.material = Array.isArray(m.material) ? m.material.map(own) : own(m.material);
     });
+    freezeStatic(root, this.animated);
     const mixer = new THREE.AnimationMixer(root);
     const gait = this.clips.get(this.spec?.gait ?? "walk") ?? this.clips.get("walk") ?? [...this.clips.values()][0];
     const move = mixer.clipAction(gait);
@@ -152,16 +169,21 @@ export class Horde {
     if (die) { die.setLoop(THREE.LoopOnce, 1); die.clampWhenFinished = true; }
     const atkClip = this.clips.get(this.spec?.attack ?? "attack");
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
-    return { root, mixer, move, die, atk, fighting: false, mats, paints, dying: null, ground: 0, alt: 0 };
+    const idleClip = this.clips.get("idle");
+    const idle = idleClip && idleClip !== gait ? mixer.clipAction(idleClip) : undefined;
+    return { root, mixer, move, die, atk, idle, fighting: false, resting: false, mats, paints, dying: null, ground: 0, alt: 0, yaw: NaN };
   }
 
   private take(): Inst | null {
     const inst = this.pool.pop() ?? (this.live.size + this.dead.length < this.cap ? this.make() : null);
     if (!inst) return null;
     inst.dying = null;
+    inst.yaw = NaN;
     inst.die?.stop();
     inst.atk?.stop();
+    inst.idle?.stop();
     inst.fighting = false;
+    inst.resting = false;
     inst.move.reset().play();
     inst.move.time = Math.random() * inst.move.getClip().duration; // out of step with each other
     for (const m of inst.mats) { m.transparent = false; m.opacity = 1; if (m.emissive) m.emissive.copy(m.userData.e0 ?? BLACK); }
@@ -187,6 +209,7 @@ export class Horde {
     if (inst.die) {
       inst.move.fadeOut(0.15);
       if (inst.fighting) inst.atk?.fadeOut(0.15);
+      if (inst.resting) inst.idle?.fadeOut(0.15);
       inst.die.reset().setEffectiveTimeScale(1).fadeIn(0.15).play();
     }
     this.dead.push(inst);
@@ -208,17 +231,34 @@ export class Horde {
       inst.alt = (this.spec?.altitude ?? 0) * d.scale;
       inst.ground = d.y;
       inst.root.position.set(d.x, d.y + inst.alt, d.z);
-      inst.root.rotation.y = yawFor(d.heading);
+      const want = yawFor(d.heading), turn = this.spec?.turn;
+      inst.yaw = turn && Number.isFinite(inst.yaw) ? easeYaw(inst.yaw, want, turn, dt) : want;
+      inst.root.rotation.y = inst.yaw;
       inst.root.scale.setScalar(height / this.unit);
-      const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
-      if (fight !== inst.fighting) {
-        const [from, to] = fight ? [inst.move, inst.atk!] : [inst.atk!, inst.move];
-        from.fadeOut(0.15);
-        to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
-        if (fight) to.time = this.spec?.attackStart ?? 0;
-        inst.fighting = fight;
+      if (d.off) { // out of view: out of the scene graph (no matrices, skeleton or projection) and its clip waits
+        if (inst.root.parent === this.group) this.group.remove(inst.root);
+        continue;
       }
-      if (!fight) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
+      if (inst.root.parent !== this.group) this.group.add(inst.root);
+      const fight = !!d.attacking && !!inst.atk && !d.frozen; // standing and fighting: the attack clip, looped
+      const rest = !fight && !!d.still && !!inst.idle && !d.frozen; // standing or sliding: idle, legs still
+      if (fight !== inst.fighting || rest !== inst.resting) {
+        const from = inst.fighting ? inst.atk! : inst.resting ? inst.idle! : inst.move;
+        const to = fight ? inst.atk! : rest ? inst.idle! : inst.move;
+        if (to === from) to.setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1); // the same clip (a dragon
+        // breathes in its "fly"): it plays on. A fade out and in of the one action dropped its weight to 0 and back,
+        // blending the rest pose in (the dragon snapped hunched and side-on for a frame; art-director, L5)
+        else {
+          from.fadeOut(0.15);
+          if (rest && from === inst.move) inst.move.setEffectiveTimeScale(0); // stopped: no stride while the run fades out
+          to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
+          if (fight) to.time = this.spec?.attackStart ?? 0;
+        }
+        inst.fighting = fight;
+        inst.resting = rest;
+      }
+      if (fight && d.clip != null) { inst.atk!.setEffectiveTimeScale(0); inst.atk!.time = d.clip; }
+      if (!fight && !rest) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;
         m.emissive.copy(m.userData.e0 ?? BLACK);
@@ -231,20 +271,49 @@ export class Horde {
       inst.mixer.update(dt);
     }
     for (const [id, inst] of this.live) if (!this.seen.has(id)) { this.live.delete(id); this.release(inst); } // gone (leaked)
-    this.dead = this.dead.filter((inst) => {
+    let keep = 0; // in place: no new array a frame
+    for (const inst of this.dead) {
       inst.dying! += dt;
+      if (inst.root.parent !== this.group) this.group.add(inst.root); // died while out of view
       inst.mixer.update(dt);
       // a flier with a death clip falls out of the air to the ground as it plays (the only time it comes down)
       if (inst.die && inst.alt > 0) inst.root.position.y = inst.ground + fallHeight(inst.alt, inst.dying!, inst.die.getClip().duration * 0.6);
       const fade = (inst.dying! - CORPSE.lie) / CORPSE.fade;
-      if (fade >= 1) { this.release(inst); return false; }
+      if (fade >= 1) { this.release(inst); continue; }
       if (fade > 0) for (const m of inst.mats) { m.transparent = true; m.opacity = 1 - fade; }
-      return true;
-    });
+      this.dead[keep++] = inst;
+    }
+    this.dead.length = keep;
   }
 
   /** How many characters are on the field (live + lying dead). */
   get count() { return this.live.size + this.dead.length; }
+}
+
+/** `yaw` eased toward `want` (radians) the shortest way round, at `rate` (1/s) over `dt` s; never overshoots. */
+export function easeYaw(yaw: number, want: number, rate: number, dt: number): number {
+  let d = (want - yaw) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d < -Math.PI) d += 2 * Math.PI;
+  return yaw + d * Math.min(1, rate * dt);
+}
+
+/** The names of the nodes any of `clips` animates. */
+export function animatedNodes(clips: Iterable<THREE.AnimationClip>): Set<string> {
+  const out = new Set<string>();
+  for (const c of clips) for (const t of c.tracks) out.add(THREE.PropertyBinding.parseTrackName(t.name).nodeName);
+  return out;
+}
+
+/** Every node under `root` (not `root` itself: it's placed each frame) that no clip moves gets its local matrix once and
+ *  `matrixAutoUpdate = false` (meshes, the wrapper, weapons and gear on bones), so a frame recomputes only the bones'
+ *  (SW23). */
+export function freezeStatic(root: THREE.Object3D, animated: Set<string>) {
+  root.traverse((o) => {
+    if (o === root || animated.has(o.name)) return;
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  });
 }
 
 /** The gait clip's ground speed in model units a second, from its planted feet (as the Menagerie measures it). */
