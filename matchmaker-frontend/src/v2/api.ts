@@ -91,8 +91,11 @@ export interface LobbyInfo {
   /** open: Start now plays bots only, for you (the creator, standing) to watch; launched: it did */
   watch_bots?: boolean
 }
-/** A lobby poll: the lobby, or `closed` (404: expired, abandoned, unknown or a matchmaker restart). */
-export type LobbyPoll = { closed: false; lobby: LobbyInfo } | { closed: true }
+/**
+ * A lobby poll: the lobby, `closed` (404: expired, abandoned, unknown or a matchmaker restart), or `match` (200
+ * `{not_lobby: true}`: the id is a live or recently ended match, i.e. an invite link `/join/<session_id>`).
+ */
+export type LobbyPoll = { closed: false; lobby: LobbyInfo } | { closed: true; match?: boolean }
 
 /** The invite page's match (`GET /api/v2/sessions/<id>`), or `ended` when it is finished or unknown (404). */
 export type InviteInfo =
@@ -151,7 +154,8 @@ export const v2 = {
   },
   lobby: async (lobbyId: string): Promise<LobbyPoll> => {
     try {
-      return { closed: false, lobby: await call<LobbyInfo>(`/lobbies/${encodeURIComponent(lobbyId)}`) }
+      const r = await call<LobbyInfo | { not_lobby: true }>(`/lobbies/${encodeURIComponent(lobbyId)}`)
+      return 'not_lobby' in r ? { closed: true, match: true } : { closed: false, lobby: r }
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) return { closed: true }
       throw e

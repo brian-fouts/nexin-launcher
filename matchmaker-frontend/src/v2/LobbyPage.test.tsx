@@ -362,6 +362,37 @@ describe('LobbyPage', () => {
     expect(calls.some((c) => c.path === `/sessions/${SID}`)).toBe(true)
   })
 
+  it('a live match link makes no failing request: the lobby lookup says "not a lobby", the invite page shows', async () => {
+    const fetchMock = vi.mocked(fetch)
+    const real = fetchMock.getMockImplementation()!
+    const statuses: number[] = []
+    const session = { session_id: SID, state: 'waiting', settings: {}, players: { count: 1, max: 2 },
+      roster: [{ name: 'Ann', host: true }], watchers: { count: 0, max: 4 }, watchers_allowed: true,
+      actions: { resume: false, join: true, watch: true, full: false } }
+    fetchMock.mockImplementation(async (url, init) => {
+      const path = String(url).replace(/^.*\/api\/v2/, '')
+      let res: Response
+      if (path === `/lobbies/${SID}`) {
+        calls.push({ path, method: 'GET' })
+        res = new Response(JSON.stringify({ not_lobby: true }), { status: 200 })
+      } else if (path === `/sessions/${SID}`) {
+        calls.push({ path, method: 'GET' })
+        res = new Response(JSON.stringify({ game_id: 'g1', game_slug: 'checkers', game_name: 'Checkers',
+          mode: 'creatable', session }), { status: 200 })
+      } else res = await real(url as string, init)
+      statuses.push(res.status)
+      return res
+    })
+    renderPage(SID)
+    await tick()
+    await tick()
+    expect(screen.getByRole('button', { name: /Join/ })).toBeTruthy()
+    expect(screen.queryByTestId('ended')).toBeNull()
+    await tick(10000)
+    expect(calls.filter((c) => c.path === `/lobbies/${SID}`)).toHaveLength(1) // no lobby polling after
+    expect(statuses.every((st) => st < 400)).toBe(true)
+  })
+
   it('an expired launched lobby leads to its match', async () => {
     lobbyReply = () => ({ status: 200, body: lobby({ state: 'launched', session_id: SID, you: { host: false, seated: false } }) })
     renderPage()

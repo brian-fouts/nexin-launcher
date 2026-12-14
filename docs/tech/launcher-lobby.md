@@ -26,7 +26,9 @@ matchmaker deploy. arcade-backend runs several releases at once (old ones draini
   min from creation (then closed "game abandoned"), names <= existing `clean_name` length, settings validated by the
   existing per-game settings schema. Expiry runs in the existing prune path, not a scan per poll (sharing P1).
 - **L4 Lobby ids** = `uuid4()` from the matchmaker, S1 format check on every `/lobbies/<id>` route; unknown, closed
-  and malformed ids give the same 404 body. A lobby id is not a session id (session is created at Start).
+  and malformed ids give the same 404 body. A lobby id is not a session id (session is created at Start). The poll of
+  a live or recently ended match's id (an invite link `/join/<session_id>`) answers 200 `{"not_lobby": true}`, so
+  opening an invite link makes no failing request (2026-12-14); writes still 404.
 - **L5 Presence vs hidden tabs.** The plan's "poll paused when hidden + 10 s no poll = left" drops the host the moment
   they switch tabs to paste the invite link. Required: visible poll 1.5 s, hidden poll every 5 s (do not stop);
   presence timeout 30 s; host handover after the same 30 s. Stop polling only on closed/404/redirect. Test both

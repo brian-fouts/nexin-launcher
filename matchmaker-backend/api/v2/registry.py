@@ -502,6 +502,13 @@ class Registry:
                 return None
             return session, server
 
+    def is_session(self, session_id: str, now: float) -> bool:
+        """A live match or one that ended recently: `/join/<id>` links to it are invite links, not lobbies."""
+        if self.live_session(session_id, now) is not None:
+            return True
+        closed = self.closed.get(session_id)
+        return closed is not None and now - closed.at < CLOSED_MEMORY_SECONDS
+
     def ended_game_id(self, session_id: str, now: float) -> str | None:
         """The game of a finished/unknown session, only if that game still has a live server (else None)."""
         closed = self.closed.get(session_id)

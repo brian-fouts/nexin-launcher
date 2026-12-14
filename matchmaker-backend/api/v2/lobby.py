@@ -11,7 +11,8 @@ Once launched, each rostered viewer's own poll carries their `go` URL (a player 
 expired unused; never anyone else's, T3); others get `watch` + `session_id` (step 2).
 
 Writes need the identity cookie, a JSON body and Origin = the launcher (else 403, T5). Unknown, closed and malformed
-ids all get the same 404 (L4). The game is called outside the registry lock with the start token (L1).
+ids all get the same 404 (L4); the id of a live or recently ended match gets 200 `{"not_lobby": true}`
+(an invite link to the match: the launcher shows the invite page without a failing request). The game is called outside the registry lock with the start token (L1).
 """
 import time
 from urllib.parse import parse_qs, urlparse
@@ -57,9 +58,13 @@ def lobby_detail(request, lobby_id):
     lid = str(lobby_id)
     if not UUID_RE.fullmatch(lid):
         return _closed()
+    now = _now()
     try:
-        data = REGISTRY.lobby_view(lid.lower(), ident.from_request(request), _now(), mint=mint_player_url, used=go_used)
+        data = REGISTRY.lobby_view(lid.lower(), ident.from_request(request), now, mint=mint_player_url, used=go_used)
     except RuleError:
+        # an invite link to a match (`/join/<session_id>`): say so, so joining makes no failing request
+        if REGISTRY.is_session(lid.lower(), now):
+            return _no_store(Response({"not_lobby": True}))
         return _closed()
     return _no_store(Response(data))
 

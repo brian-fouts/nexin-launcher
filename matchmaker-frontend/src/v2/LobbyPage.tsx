@@ -42,7 +42,7 @@ type Poll =
   | { kind: 'loading' }
   | { kind: 'lobby'; lobby: LobbyInfo }
   | { kind: 'closed' } // 404 after we knew it as a lobby (or remembered it): This lobby closed
-  | { kind: 'not-lobby' } // 404 on the first poll and never seen: an invite link to a match (/join/<session_id>)
+  | { kind: 'not-lobby' } // a match's id (200 not_lobby), or 404 on the first poll and never seen: an invite link
 
 /**
  * Polls the lobby: every 1.5 s while visible, 5 s while hidden, never stopped while the page is open (the poll is the
@@ -78,7 +78,7 @@ function useLobbyPoll(id: string, enabled: boolean) {
         retryAt = 0
         setFailing(false)
         if (r.closed) {
-          setPoll(seen.current || recallLobby(id) ? { kind: 'closed' } : { kind: 'not-lobby' })
+          setPoll(!r.match && (seen.current || recallLobby(id)) ? { kind: 'closed' } : { kind: 'not-lobby' })
           return
         }
         setLobby(r.lobby)

@@ -633,6 +633,24 @@ def test_unknown_malformed_and_closed_ids_get_the_same_404(game_api):
     assert bodies == {b'{"error":"This lobby closed."}'}
 
 
+@pytest.mark.django_db
+def test_match_ids_are_not_lobbies_no_404(game_api, clock):
+    """`/join/<session_id>` invite links poll the lobby first: a live or recently ended match answers 200
+    `{"not_lobby": true}` (no failing request, path id not echoed); a forgotten one is the usual 404."""
+    a, b = person("Ann"), person("Bob")
+    g = game(lobby=CHECKERS, roster_locked=False)  # not roster-locked: Create makes the match at once
+    sid = ok(create(a, g), 201)["session_id"]
+    for viewer in (b, APIClient()):
+        r = poll(viewer, sid)
+        assert r.status_code == 200 and r.json() == {"not_lobby": True} and r["Cache-Control"] == "no-store"
+    assert ok(poll(b, sid.upper())) == {"not_lobby": True}
+    assert g["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "Ann won"}, format="json").status_code == 204
+    assert ok(poll(b, sid)) == {"not_lobby": True}
+    clock.t += reg.CLOSED_MEMORY_SECONDS
+    assert poll(b, sid).json() == {"error": "This lobby closed."}
+    assert post(a, sid, "sit", {"team": 0, "seat": 0}).status_code == 404  # writes never treat a match as a lobby
+
+
 # ------------------------------------------------------------------------------------------------ limits
 @pytest.mark.django_db
 def test_three_open_lobbies_per_creator(game_api):
