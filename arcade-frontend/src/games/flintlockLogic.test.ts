@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, PREFS_KEY, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, feedKind, flagGood, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
-import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, withoutBodies, type Static } from "./flintlockLogic";
+import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
+import { blendGunners, bodyLook, moveRel, moveStep } from "./flintlockLogic";
 
 const grid = ["####", "#01#", "#ab#", "####"];
 const hs = new Heights(grid, 64, 64, 256);
@@ -293,14 +294,39 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
   });
 });
 
-describe("bodies until step 3 draws them", () => {
-  it("drops dead entries from p and keeps the rest of the view", () => {
-    const g = { t: 10, p: [{ id: "a", hp: 100 }, { id: "b", n: "B", tm: 1, x: 1, y: 2, a: 0, dead: 1 }], me: { id: "a" } };
-    const out = withoutBodies(g);
-    expect(out.p.map((p) => p.id)).toEqual(["a"]);
-    expect(out.me).toBe(g.me);
-    expect(g.p).toHaveLength(2);
-    const live = { p: [{ id: "a" }] };
-    expect(withoutBodies(live)).toBe(live);
+describe("bodies and respawns (d09785f7, CTO FD4)", () => {
+  type P = { id: string; n: string; tm: number; x: number; y: number; a: number; hp?: number; fl?: number; dead?: number };
+  const alive = (x: number, y: number): P => ({ id: "b", n: "B", tm: 1, x, y, a: 0, hp: 100, fl: -1 });
+  const body = (x: number, y: number): P => ({ id: "b", n: "B", tm: 1, x, y, a: 0, dead: 1 });
+
+  it("a dead -> alive change of the same id snaps to the spawn: no blend across the map", () => {
+    const [p] = blendGunners([body(100, 100)], [alive(2000, 900)], 0.3);
+    expect([p.x, p.y]).toEqual([2000, 900]);
+    const [d] = blendGunners([alive(100, 100)], [body(100, 100)], 0.5); // the fall: where it died
+    expect([d.x, d.y, d.dead]).toEqual([100, 100, 1]);
+    const [m] = blendGunners([alive(0, 0)], [alive(100, 0)], 0.25); // the living still blend
+    expect(m.x).toBe(25);
+  });
+
+  it("no run clip from the jump to the spawn: the step across a death or a respawn is 0", () => {
+    expect(moveStep(body(100, 100), alive(2000, 900))).toBe(0);
+    expect(moveStep(alive(100, 100), body(100, 100))).toBe(0);
+    expect(moveStep(body(100, 100), body(100, 100))).toBe(0);
+    expect(moveStep(alive(0, 0), alive(3, 4))).toBe(5);
+    expect(new MoveLatch().moving("b", moveStep(body(100, 100), alive(2000, 900)), 0)).toBe(false);
+  });
+
+  it("a body has no name plate, health bar or flag on its back; the living keep theirs", () => {
+    expect(bodyLook(body(0, 0))).toEqual({ plate: false, carry: -1 });
+    expect(bodyLook({ ...alive(0, 0), fl: 1 })).toEqual({ plate: true, carry: 1 });
+    expect(bodyLook({ fl: undefined })).toEqual({ plate: true, carry: -1 });
+  });
+
+  it("moveRel: the move direction against the aim (+90 deg = the Gunner's right), none while standing", () => {
+    expect(moveRel({ x: 0, y: 0 }, { x: 10, y: 0 }, 0)).toBeCloseTo(0);
+    expect(moveRel({ x: 0, y: 0 }, { x: 0, y: 10 }, 0)).toBeCloseTo(Math.PI / 2);
+    expect(Math.abs(moveRel({ x: 0, y: 0 }, { x: -10, y: 0 }, 0)!)).toBeCloseTo(Math.PI);
+    expect(moveRel({ x: 0, y: 0 }, { x: 10, y: 10 }, Math.PI / 2)).toBeCloseTo(-Math.PI / 4);
+    expect(moveRel({ x: 0, y: 0 }, { x: 0.5, y: 0 }, 0)).toBeUndefined();
   });
 });

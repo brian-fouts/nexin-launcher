@@ -256,5 +256,8 @@ if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).h
 } else if (launch.slug === "capture-the-flag" && new URLSearchParams(location.search).get("preview") === "arena") {
   // the arena art preview (no server), the Menagerie's "Capture the Flag: Quarry / Old Fort" (docs/art/flintlock-flags.md)
   import("./games/flintlockArenaPreview").then(({ arenaPreviewPage }) => arenaPreviewPage(app));
+} else if (launch.slug === "capture-the-flag" && new URLSearchParams(location.search).get("preview") === "motion") {
+  // the Gunner motion preview (no server), the Menagerie's "Capture the Flag: Gunner motion" (docs/art/flintlock-flags.md AD6)
+  import("./games/flintlockMotionPreview").then(({ motionPreviewPage }) => motionPreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
 else landing();

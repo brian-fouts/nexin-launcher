@@ -32,6 +32,15 @@ export const FRAMES: FrameEntry[] = [
     ],
   },
   {
+    id: 'ctf-gunner-motion', name: 'Capture the Flag: Gunner motion', group: 'Capture the Flag', game: 'arcade', path: '/capture-the-flag', query: { preview: 'motion' },
+    blurb: 'One Gunner as the game draws it, on a flat yard at the game camera: the buttons pick run, strafe right or left, backpedal, the 45 and 135 degree diagonals, turning through every angle, the volley gun cranking while walking or strafing, and die -> body on the ground -> respawn. The legs step the way she moves while she faces the aim; firing plays on the upper body only.',
+    review: 'walk and shoot: legs stride the way she moves while aiming or firing (no slide, no moonwalk); bodies lie until respawn',
+    toggles: [
+      { key: 'fire', label: 'Firing while moving', on: true },
+      { key: 'close', label: 'Close-up camera', on: false },
+    ],
+  },
+  {
     id: 'chonk-bank', name: 'Chonk bank: rockless + fog', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'bank' },
     blurb: 'Both banks without rocks, flat dressing only (dirt, trampled grass, drag marks, bones, pebbles), and the fog over the whole enemy bank, seen as the left bank.',
     toggles: [

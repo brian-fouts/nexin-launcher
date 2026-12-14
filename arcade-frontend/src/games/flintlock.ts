@@ -6,7 +6,7 @@
 // Server-authoritative: this only sends intent and draws what the server lets you see.
 import "./flintlock.css";
 import { play } from "../audio";
-import { Snapshots, blendById, lerp, moveVector } from "../util";
+import { Snapshots, lerp, moveVector } from "../util";
 import { moveInput } from "./flintlockAnim";
 import { Hud } from "./hud";
 import { Shop } from "./shop";
@@ -15,7 +15,7 @@ import type { Tile } from "./commandBar";
 import {
   GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GUN_ICON,
   SLOT_COUNT, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Prefs, type Slots, POWER_LOOK, TEAM, TEAM_NAMES, flagLine, fmtClock, gunState, keyAction, keyName,
-  killLine, feedKind, flagGood, withoutBodies, type Static,
+  killLine, feedKind, flagGood, blendGunners, bodyLook, moveRel, moveStep, type Static,
 } from "./flintlockLogic";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
@@ -233,7 +233,6 @@ export default function flintlock(c: GameCtx): GameClient {
         tilesBuilt = false;
         say(`${st.arena}: ${st.blurb}`);
       }
-      g = withoutBodies(g);
       snaps.push(g, now);
       lastG = g;
       const me = g.me;
@@ -243,13 +242,13 @@ export default function flintlock(c: GameCtx): GameClient {
         if (e.k === "shot") {
           const [snd, vol] = GUN_SOUND[e.gun] ?? ["thud1", 0.2];
           play(snd, { vol: e.pid === myId ? vol : vol * 0.6, gap: 0.04 });
-          scene.shot(e.pid, now);
+          scene.shot(e.pid, now, e.x, e.y);
         } else if (e.k === "boom") { play("boom1|lowboom2", { vol: 0.55, gap: 0.05 }); scene.boom(e.x, e.y, e.r, now); }
         else if (e.k === "hit") { play("thud1", { vol: 0.35, gap: 0.05 }); scene.hit(e.pid, now); }
         else if (e.k === "puff") scene.puff(e.x, e.y);
         else if (e.k === "tar") { play("slime1", { vol: 0.5 }); scene.splat(e.x, e.y, e.r, now); }
-        else if (e.k === "kill") {
-          scene.died(e.vid);
+        else if (e.k === "spawn") scene.spawned(e.pid); // FD4: the body snaps to the living Gunner at the spawn
+        else if (e.k === "kill") { // the body falls when the view shows it dead (d09785f7), in step with its position
           play("groan1|groan2", { vol: 0.5 });
           if (e.vid !== myId) say(killLine(e, gunName), feedKind(e.kid === myId ? true : null)); // yours: the toast says it
           if (e.kid === myId) floats.push({ x: e.x, y: e.y, text: `+${e.pay}`, color: "#ffd34a", t0: now });
@@ -340,7 +339,7 @@ export default function flintlock(c: GameCtx): GameClient {
         return;
       }
       const [a, b, t] = pair;
-      const ps = blendById(a.p, b.p, t, (p: any) => p.id, (p: any) => p.a, (p: any, v: number) => { p.a = v; });
+      const ps: any[] = blendGunners(a.p, b.p, t); // FD4: a respawn snaps, never glides from the body
       const prev = new Map((a.p as any[]).map((p) => [p.id, p]));
       const nextOf = new Map((b.p as any[]).map((p) => [p.id, p]));
       const me = lastG?.me;
@@ -351,9 +350,10 @@ export default function flintlock(c: GameCtx): GameClient {
       const draw: PlayerDraw[] = ps.map((p: any) => {
         const q = prev.get(p.id);
         const nb = nextOf.get(p.id);
-        const step = q && nb ? Math.hypot(nb.x - q.x, nb.y - q.y) : 0;
-        return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: latch.moving(p.id, step, now),
-          input: moveInput(p.id === me?.id, keys, walkTo !== null, q, nb), jz: blendJz(q?.jz, nb?.jz, t), firing: p.f, carry: p.fl, shield: p.sh, buffs: p.bf, tar: p.tar };
+        const moving = latch.moving(p.id, moveStep(q, nb), now); // 0 across a death or a respawn (FD4)
+        if (p.dead) return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving: false, jz: 0, firing: false, carry: -1, shield: 0, buffs: [], dead: true };
+        return { id: p.id, tm: p.tm, x: p.x, y: p.y, a: p.a, moving, rel: moveRel(q, nb, p.a), cranking: p.gun === "volley" && !!p.f,
+          input: moveInput(p.id === me?.id, keys, walkTo !== null, q, nb), jz: blendJz(q?.jz, nb?.jz, t), firing: p.f, carry: bodyLook(p).carry, shield: p.sh, buffs: p.bf, tar: p.tar };
       });
       fitShops(); // the open popover only
       scene.resize(w, h, dpr);
@@ -391,6 +391,7 @@ export default function flintlock(c: GameCtx): GameClient {
       g2.textAlign = "center";
       for (let i = 0; i < ps.length; i++) {
         const p = ps[i] as any;
+        if (!bodyLook(p).plate) continue; // a body: no name plate or health bar (d09785f7)
         const s = scene.toScreen(p.x, p.y, overFeet(draw[i].jz, PLATE_LIFT), w, h, scene.drawnGround(p.id)); // rides the jump and the model's eased ground
         if (!s.on) continue;
         const label = p.st > 0 ? `${p.n} [${p.st}]` : p.n;

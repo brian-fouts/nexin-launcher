@@ -97,3 +97,59 @@ export function scorchAlpha(age: number): number {
   if (age >= SCORCH_MS) return 0;
   return 1 - (age - SCORCH_HOLD) / (SCORCH_MS - SCORCH_HOLD);
 }
+
+// ---------------------------------------------------------------- balls leave the muzzle (89006b01, art AD8)
+// The server fires a shot from a point in front of the Gunner's chest (GUN_Z); the drawn gun's muzzle anchor rides the
+// animated hands (the run's stride, the attack's kick). A new ball is drawn offset onto the muzzle flash that fired it,
+// and the offset eases out over BALL_EASE, so the ball leaves the barrel and joins the server's flight path.
+export const LAUNCH_SLOTS = 16; // shots remembered (a ring: a crank is 5 a second, a full match of 12 far fewer)
+export const LAUNCH_AGE = 400; // ms a shot waits for its balls (the view is one snapshot behind the events)
+export const LAUNCH_MATCH = 300; // world units: a ball first seen this near a shot's origin is one of its balls
+export const BALL_EASE = 150; // ms for a ball to ease from the muzzle onto its server path
+
+/** Shots' muzzle offsets and which ball came from which shot (fixed arrays; one map entry per ball in flight). */
+export class BallLaunches {
+  private x = new Float64Array(LAUNCH_SLOTS);
+  private y = new Float64Array(LAUNCH_SLOTS);
+  private d = new Float64Array(LAUNCH_SLOTS * 3);
+  private t = new Float64Array(LAUNCH_SLOTS).fill(-1e12);
+  private next = 0;
+  private slot = new Map<number, number>(); // ball id -> launch slot (-1: none)
+  private born = new Map<number, number>(); // ball id -> first drawn (ms)
+
+  /** A shot fired from (x, y) whose muzzle flash sat (dx, dy, dz) off the server's origin (dz up). */
+  add(x: number, y: number, dx: number, dy: number, dz: number, now: number) {
+    const i = this.next;
+    this.next = (i + 1) % LAUNCH_SLOTS;
+    this.x[i] = x; this.y[i] = y; this.t[i] = now;
+    this.d[i * 3] = dx; this.d[i * 3 + 1] = dy; this.d[i * 3 + 2] = dz;
+  }
+
+  /** The draw offset of ball `id` at (x, y) now, into out (x, y on the ground, z up); false when none (no
+   *  allocation past a ball's first frame). */
+  offset(id: number, x: number, y: number, now: number, out: { x: number; y: number; z: number }): boolean {
+    let i = this.slot.get(id);
+    if (i === undefined) {
+      i = -1;
+      let best = LAUNCH_MATCH;
+      for (let k = 0; k < LAUNCH_SLOTS; k++) {
+        if (now - this.t[k] > LAUNCH_AGE) continue;
+        const r = Math.hypot(x - this.x[k], y - this.y[k]);
+        if (r < best) { best = r; i = k; }
+      }
+      this.slot.set(id, i);
+      this.born.set(id, now);
+    }
+    const k = 1 - (now - (this.born.get(id) ?? now)) / BALL_EASE;
+    if (i < 0 || k <= 0) return false;
+    out.x = this.d[i * 3] * k; out.y = this.d[i * 3 + 1] * k; out.z = this.d[i * 3 + 2] * k;
+    return true;
+  }
+
+  /** Forget balls first drawn over 5 s ago (every ball has landed by then). */
+  prune(now: number) {
+    for (const [id, t] of this.born) if (now - t > 5000) { this.born.delete(id); this.slot.delete(id); }
+  }
+
+  get tracked() { return this.slot.size; }
+}

@@ -50,3 +50,12 @@ describe('Capture the Flag arena frames', () => {
     expect(fort.review).toBeUndefined()
   })
 })
+
+describe('Capture the Flag Gunner motion frame (flintlock-flags.md step 3, art AD6)', () => {
+  it('opens the arcade motion preview with firing on, flagged for the step 4 motion review', () => {
+    const live = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
+    const m = FRAMES.find((f) => f.id === 'ctf-gunner-motion')!
+    expect(frameUrl(m, toggleState(m), live)).toBe('https://arcade.loki-console.com/capture-the-flag?preview=motion&fire=1&close=0')
+    expect(m.review).toMatch(/walk and shoot/)
+  })
+})

@@ -1,0 +1,76 @@
+// The Capture the Flag Gunner motion preview (/capture-the-flag?preview=motion; the Menagerie's Terrain page shows it in
+// a frame): the real FlintScene and Gunner (the game's own clips, leg blend, bodies, muzzle flash and balls) at the game
+// camera, fed a scripted Gunner on a flat yard, no server (flintlockMotionLogic.ts). Buttons pick a move; with none
+// picked the page cycles through them. Options (0/1): &move=<id> (MOVES), &fire=1 shots while moving, &close=0 a low
+// close-up camera. For the art-director's step 4 motion review (art AD6) and scripts/ctf-motion.py.
+import { ARENA_FIXTURES } from "./flintlockArena.fixture";
+import type { Static } from "./flintlockLogic";
+import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
+import { MOVES, MOVE_S, flatYard, moveAt, type Move } from "./flintlockMotionLogic";
+
+export function motionPreviewPage(app: HTMLElement) {
+  const q = new URLSearchParams(location.search);
+  const on = (k: string, d: boolean) => (q.has(k) ? q.get(k) !== "0" : d);
+  const fire = on("fire", true), close = on("close", false);
+  let pinned: Move | null = MOVES.find((m) => m.id === q.get("move")) ?? null;
+  document.title = "Capture the Flag: Gunner motion preview";
+  const fx = ARENA_FIXTURES["Old Fort"], cols = 40, rows = 24;
+  // the flag rooms out in the corners, away from the circle walked
+  const st = { ...fx, grid: flatYard(cols, rows), bases: [[160, 160], [cols * fx.tile - 160, rows * fx.tile - 160]], blurb: "", w: cols * fx.tile, h: rows * fx.tile, base_r: 320, view: 900,
+    teams: ["Red", "Green"], guns: {}, gadgets: {}, swap_lock: 2 } as unknown as Static;
+  const cx = st.w / 2, cy = st.h / 2;
+  const fs = new FlintScene();
+  const canvas = fs.renderer.domElement;
+  Object.assign(canvas.style, { display: "block", width: "100vw", height: "100vh" });
+  const cap = document.createElement("div");
+  Object.assign(cap.style, { position: "fixed", left: "12px", top: "10px", color: "#fff", font: "14px system-ui, sans-serif",
+    textShadow: "0 1px 3px #000", pointerEvents: "none" });
+  const bar = document.createElement("div");
+  bar.className = "ff-motion-buttons";
+  Object.assign(bar.style, { position: "fixed", left: "0", right: "0", bottom: "8px", display: "flex", flexWrap: "wrap", gap: "6px",
+    justifyContent: "center", font: "13px system-ui, sans-serif" });
+  let t0 = performance.now();
+  const pickMove = (m: Move | null) => { pinned = m; t0 = performance.now(); fs.spawned("gunner"); };
+  for (const m of [null, ...MOVES]) {
+    const b = document.createElement("button");
+    b.textContent = m ? m.label : "Cycle all";
+    b.dataset.move = m?.id ?? "";
+    b.onclick = () => pickMove(m);
+    bar.append(b);
+  }
+  document.body.style.margin = "0";
+  app.append(canvas, cap, bar);
+  const size = () => fs.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
+  size();
+  addEventListener("resize", size);
+  fs.arena(st);
+  // balls from the scripted shots, flown like the server's (no gravity over this short a hop)
+  type Ball = { id: number; x: number; y: number; z: number; vx: number; vy: number; t0: number };
+  const balls: Ball[] = [];
+  let ballId = 0, last = t0, cur: Move | null = null;
+  const g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] as unknown[] };
+  const frame = (now: number) => {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"; fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
+    const t = (now - t0) / 1000;
+    const m = pinned ?? MOVES[Math.floor(t / MOVE_S) % MOVES.length];
+    if (m !== cur) { if (cur) fs.spawned("gunner"); cur = m; }
+    const f = moveAt(m, pinned ? t % (m.die ? MOVE_S : 1e9) : t % MOVE_S, dt, cx, cy, fire);
+    if (f.respawn) fs.spawned("gunner");
+    const p: PlayerDraw = { id: "gunner", tm: 0, x: f.x, y: f.y, a: f.a, moving: f.moving, jz: 0, input: f.moving,
+      firing: f.shot, carry: -1, shield: 0, buffs: [], dead: f.dead || undefined, rel: f.rel, cranking: f.cranking };
+    if (f.shot) {
+      const ox = f.x + Math.cos(f.a) * 24, oy = f.y + Math.sin(f.a) * 24;
+      fs.shot("gunner", now, ox, oy);
+      balls.push({ id: ++ballId, x: ox, y: oy, z: fs.ground(ox, oy) + GUN_Z, vx: Math.cos(f.a) * 1500, vy: Math.sin(f.a) * 1500, t0: now });
+    }
+    while (balls.length && now - balls[0].t0 > 500) balls.shift();
+    g.pr = balls.map((b) => { const s = (now - b.t0) / 1000; return [b.id, b.x + b.vx * s, b.y + b.vy * s, b.z, b.vx, b.vy, 0, m.crank ? "ball" : "pellet", 0]; });
+    fs.follow(f.x, f.y);
+    if (close) { const gz = fs.ground(f.x, f.y); fs.camera.position.set(f.x - 120, gz + 170, f.y + 230); fs.camera.lookAt(f.x, gz + 40, f.y); }
+    fs.draw(now, dt, [p], g);
+    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : " (game camera)"}`;
+  };
+  requestAnimationFrame(frame);
+}

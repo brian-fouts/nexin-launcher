@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SCORCH_HOLD, SCORCH_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha } from "./flintlockFxLogic";
+import { BALL_EASE, BallLaunches, LAUNCH_AGE, LAUNCH_SLOTS, SCORCH_HOLD, SCORCH_MS, explosionParts, fireColor, partAlpha, partAt, scorchAlpha } from "./flintlockFxLogic";
 
 const seeded = () => { let s = 1; return () => ((s = (s * 16807) % 2147483647) / 2147483647); };
 
@@ -47,5 +47,35 @@ describe("explosions (owner: it has to look like an explosion)", () => {
     expect(scorchAlpha(SCORCH_HOLD)).toBe(1);
     expect(scorchAlpha((SCORCH_HOLD + SCORCH_MS) / 2)).toBeCloseTo(0.5);
     expect(scorchAlpha(SCORCH_MS)).toBe(0);
+  });
+});
+
+describe("balls leave the muzzle (89006b01, AD8)", () => {
+  it("a new ball near a fresh shot starts on its muzzle offset and eases onto the server path in BALL_EASE", () => {
+    const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
+    b.add(100, 100, 12, -6, 9, 1000);
+    expect(b.offset(7, 130, 100, 1050, o)).toBe(true);
+    expect([o.x, o.y, o.z]).toEqual([12, -6, 9]);
+    expect(b.offset(7, 160, 100, 1050 + BALL_EASE / 2, o)).toBe(true);
+    expect(o.x).toBeCloseTo(6);
+    expect(b.offset(7, 200, 100, 1050 + BALL_EASE, o)).toBe(false);
+  });
+
+  it("matches the nearest fresh shot; old shots, far balls and gadgets far away get none", () => {
+    const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
+    b.add(0, 0, 1, 0, 0, 0);
+    b.add(1000, 0, 2, 0, 0, 0);
+    expect(b.offset(1, 990, 10, 100, o) && o.x).toBe(2);
+    expect(b.offset(2, 5000, 0, 100, o)).toBe(false);
+    expect(b.offset(3, 0, 0, LAUNCH_AGE + 1, o)).toBe(false);
+  });
+
+  it("forgets balls after 5 s; the ring holds LAUNCH_SLOTS shots", () => {
+    const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
+    for (let i = 0; i < LAUNCH_SLOTS + 4; i++) b.add(i * 1000, 0, i, 0, 0, 0);
+    expect(b.offset(1, (LAUNCH_SLOTS + 3) * 1000, 0, 10, o) && o.x).toBe(LAUNCH_SLOTS + 3);
+    expect(b.offset(2, 0, 0, 10, o)).toBe(false); // slot 0 was reused by shot 16
+    b.prune(6000);
+    expect(b.tracked).toBe(0);
   });
 });

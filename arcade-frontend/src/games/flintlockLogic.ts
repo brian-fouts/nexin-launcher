@@ -2,6 +2,7 @@
 // where the cursor's ray meets the ground, the kill feed's lines, the HUD's numbers and tiles, the scorch-mark ring.
 
 import type { ShopItem } from "./shopLogic";
+import { blendById } from "../util";
 
 export const TEAM = ["#e0473a", "#3fbf6a"]; // Red, Green: the flag circles, rings and name plates
 export const TEAM_NAMES = ["Red", "Green"];
@@ -335,9 +336,36 @@ export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise
   });
 }
 
-/** Bodies (`dead: 1` entries in `p`, feedback d09785f7) are dropped until step 3 draws them: the dead vanish as before,
- *  so nothing renders, targets or plays a sound for them. */
-export function withoutBodies<G extends { p?: readonly any[] }>(g: G): G {
-  if (!g?.p || !g.p.some((p) => p.dead)) return g;
-  return { ...g, p: g.p.filter((p) => !p.dead) };
+/** Gunners between two views (feedback d09785f7, CTO FD4): positions and aim blend by id, but an entry that changed
+ *  between alive and dead (a respawn moves the body to the spawn) snaps to the newer view: no glide across the map. */
+export function blendGunners<P extends { id: string; x: number; y: number; a: number; dead?: number }>(a: P[], b: P[], t: number): P[] {
+  const prev = new Map(a.map((p) => [p.id, p]));
+  const out = blendById(a, b, t, (p) => p.id, (p) => p.a, (p, v) => { p.a = v; });
+  for (let i = 0; i < out.length; i++) {
+    const q = prev.get(b[i].id);
+    if (q && !!q.dead !== !!b[i].dead) out[i] = b[i];
+  }
+  return out;
+}
+
+/** World units a Gunner moved between two views, for the run latch: 0 across a death or a respawn (FD4: no run clip
+ *  from the jump to the spawn) and for a body. */
+export function moveStep(q?: { x: number; y: number; dead?: number }, nb?: { x: number; y: number; dead?: number }): number {
+  if (!q || !nb || q.dead || nb.dead) return 0;
+  return Math.hypot(nb.x - q.x, nb.y - q.y);
+}
+
+/** The legs' move-vs-aim angle (rad, +PI/2 = the Gunner's right; flintlockAnim dirWeights) from the motion between two
+ *  views and the aim `a`, or undefined when it hardly moved (keep the last one). */
+export function moveRel(q: { x: number; y: number; dead?: number } | undefined, nb: { x: number; y: number; dead?: number } | undefined,
+  a: number): number | undefined {
+  if (!q || !nb || q.dead || nb.dead || Math.hypot(nb.x - q.x, nb.y - q.y) <= MoveLatch.MIN_STEP) return undefined;
+  const r = Math.atan2(nb.y - q.y, nb.x - q.x) - a;
+  return Math.atan2(Math.sin(r), Math.cos(r));
+}
+
+/** What a `p` entry shows over and on the Gunner: a body (`dead: 1`, d09785f7) has no name plate or health bar, no
+ *  flag on its back, no shield ring and no firing (FD2 sends none of it). */
+export function bodyLook(p: { dead?: number; fl?: number }): { plate: boolean; carry: number } {
+  return p.dead ? { plate: false, carry: -1 } : { plate: true, carry: p.fl ?? -1 };
 }

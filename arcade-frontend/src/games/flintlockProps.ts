@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { Particles } from "../td/render/particles";
 import { FLAG_LIFT, POWER_LOOK, overFeet } from "./flintlockLogic";
 import { base, kitPiece, loadTex } from "./flintlockAssets";
+import { BallLaunches } from "./flintlockFxLogic";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
 import { BANNER_SCALE, BrazierFire, ROOM, flagSway, type Rooms } from "./flintlockRooms";
@@ -131,6 +132,8 @@ export class Props {
   private s = new THREE.Vector3();
   private c = new THREE.Color();
   private lastFx = 0;
+  private launches = new BallLaunches(); // AD8: balls drawn from the muzzle flash that fired them
+  private off = { x: 0, y: 0, z: 0 };
 
   constructor() {
     const dot = dotTexture();
@@ -235,8 +238,11 @@ export class Props {
     const { m, q, v, s, c } = this;
     // shots in flight
     this.balls.begin(); this.irons.begin(); this.pots?.begin();
+    const off = this.off;
     for (const p of g.pr ?? []) {
-      const [, x, y, z, vx, vy, vz, k] = p;
+      let [, x, y, z] = p;
+      const [id, , , , vx, vy, vz, k] = p;
+      if (k !== "tar" && this.launches.offset(id, x, y, now, off)) { x += off.x; y += off.y; z += off.z; }
       v.set(vx, vz, vy);
       const sp = v.length() || 1;
       if (k === "ball" || k === "pellet") {
@@ -257,6 +263,7 @@ export class Props {
       }
     }
     this.balls.end(); this.irons.end(); this.pots?.end();
+    this.launches.prune(now);
     if (!this.ready) { this.tick(now, dt); return; }
     // barrels, kegs (fuse spark while lit), mantlets
     this.barrels.begin(); this.kegs.begin(); this.mantlets.begin();
@@ -376,6 +383,9 @@ export class Props {
     this.glow.emit({ x, y: gy + 40, z: y, life: 0.35, size: 14, endSize: 4, color: "#fff7c2", endColor: "#ffd34a",
       spread: 140, count: 6, gravity: 300 });
   }
+
+  /** A shot fired from the server origin (x, y) whose muzzle flash sat (dx, dz-up, dy) off it (AD8). */
+  launch(x: number, y: number, dx: number, dz: number, dy: number, now: number) { this.launches.add(x, y, dx, dy, dz, now); }
 
   /** A small smoke puff (a ball hitting a wall). */
   puff(x: number, y: number, gy: number) {

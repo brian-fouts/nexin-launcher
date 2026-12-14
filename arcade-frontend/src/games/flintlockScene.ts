@@ -22,9 +22,18 @@ const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the ru
 
 /** jz: feet above the ground under the Gunner (a jump; 0 on the ground), blended like x/y. */
 /** input: steering on (flintlockAnim moveInput): decides the land -> run hand-off (A4). */
+/** dead: a body (d09785f7), lies until the respawn. rel: the move-vs-aim angle for the legs (flintlockLogic moveRel;
+ *  undefined keeps the last). cranking: the volley gun cranking (the walk set, half speed). */
 export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; jz: number; input?: boolean;
-  firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean }; // shield: the server's `sh`
-type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null; gz: number | null; st: boolean }; // gz: eased drawn ground, st: on a ramp tile last frame
+  firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean; dead?: boolean; rel?: number;
+  cranking?: boolean }; // shield: the server's `sh`
+// gz: eased drawn ground, st: on a ramp tile last frame, rel: the legs' last move-vs-aim angle, feet: drawn feet height,
+// snap: a spawn event came (FD4)
+type Actor = { g: Gunner; tm: number; seen: number; gz: number | null; st: boolean; rel: number; feet: number; snap: boolean };
+/** A shot waiting for its Gunner's muzzle flash this frame: the ball is then drawn from the flash (AD8). */
+type Launch = { pid: string; x: number; y: number; flashes: number };
+export const GUN_Z = 46; // the server's GUN_Z: shots leave at this height above the feet
+const VOLLEY_SLOW = 0.5; // the server's GUNS.volley.slow: cranking walks at half speed
 
 export class FlintScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -48,6 +57,7 @@ export class FlintScene {
   private arenaState: ArenaStatus = "loading";
   private arenaToken = 0;
   private layout: Layout | null = null;
+  private launches: Launch[] = []; // at most a few per frame, cleared every frame
 
   constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -193,17 +203,17 @@ export class FlintScene {
   }
 
   // ------------------------------------------------------------------ events
-  died(id: string) {
-    const a = this.actors.get(id);
-    if (a && a.diedAt === null) { a.diedAt = performance.now(); a.g.die(); }
-  }
+  /** The server's `spawn` event: the Gunner's next frame starts fresh on its spot (FD4). */
+  spawned(id: string) { const a = this.actors.get(id); if (a) a.snap = true; }
 
-  /** A shot: the shooter's attack clip and the gun's own muzzle effect at its muzzle. */
-  shot(pid: string, now: number) {
+  /** A shot: the shooter's attack clip and the gun's own muzzle effect at its muzzle anchor (after this frame's pose);
+   *  x, y: where the server fired it from, so its balls can be drawn leaving the muzzle (AD8). */
+  shot(pid: string, now: number, x?: number, y?: number) {
     const a = this.actors.get(pid);
     if (!a) return;
     a.g.pulse("attack", now);
     a.g.muzzle();
+    if (x !== undefined && y !== undefined && this.launches.length < 16) this.launches.push({ pid, x, y, flashes: a.g.flashes });
   }
 
   hit(pid: string, now: number) { this.actors.get(pid)?.g.pulse("hit", now); }
@@ -229,27 +239,46 @@ export class FlintScene {
     if (this.art) {
       for (const p of players) {
         let a = this.actors.get(p.id);
-        if (!a || a.tm !== p.tm) { a?.g.dispose(); a = { g: new Gunner(this.art, p.tm, this.metres), tm: p.tm, seen: 0, diedAt: null, gz: null, st: false }; this.actors.set(p.id, a); }
-        if (now - a.seen > 250 || a.diedAt !== null) a.gz = null; // back in sight or respawned: snap
+        if (!a || a.tm !== p.tm) {
+          a?.g.dispose();
+          a = { g: new Gunner(this.art, p.tm, this.metres), tm: p.tm, seen: 0, gz: null, st: false, rel: 0, feet: 0, snap: false };
+          this.actors.set(p.id, a);
+        }
+        const back = now - a.seen > 250; // first seen, or back in sight
+        if (back || (a.g.dead && !p.dead) || a.snap) a.gz = null; // respawned or back in sight: snap
         a.seen = now;
-        a.diedAt = null;
         a.g.root.visible = true;
-        const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) : 0;
-        const left = graceLeft(p.shield);
         const st = !!this.layout && stairY(this.layout, p.x, p.y) !== null;
         const gz = (a.gz = easeGround(a.gz, this.ground(p.x, p.y), dt, p.jz > 0, st || a.st));
         a.st = st;
-        a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, input: !!p.input, cranking: false,
-          shield: left > 0, shieldLeft: left });
+        if (p.dead) { // a body lies where it fell, no shield ring (d09785f7)
+          a.feet = gunnerFeet(gz, 0);
+          a.g.lie(dt, { x: p.x, y: p.y, z: a.feet, a: p.a }, back);
+          continue;
+        }
+        if (p.rel !== undefined) a.rel = p.rel;
+        const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) * (p.cranking ? VOLLEY_SLOW : 1) : 0;
+        const left = graceLeft(p.shield);
+        a.feet = gunnerFeet(gz, p.jz);
+        a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, rel: a.rel, air: p.jz > 0, input: !!p.input,
+          cranking: !!p.cranking, shield: left > 0, shieldLeft: left, snap: a.snap });
+        a.snap = false;
         if (left > 0) this.grace.put(p.x, gunnerFeet(gz, p.jz), p.y, graceFrac(p.shield)); // at the drawn feet
       }
       for (const [id, a] of this.actors) {
         if (a.seen === now) continue;
-        if (a.diedAt !== null && now - a.diedAt < 6000) { a.g.step(dt); continue; } // the body lies until respawn
         a.g.root.visible = false; // out of sight (fog of war) or gone
-        if (a.diedAt !== null || now - a.seen > 30000) { a.g.dispose(); this.actors.delete(id); }
+        if (now - a.seen > 30000) { a.g.dispose(); this.actors.delete(id); }
+      }
+      // AD8: each shot's balls start at the muzzle flash its Gunner just made and ease onto the server's flight
+      for (const l of this.launches) {
+        const a = this.actors.get(l.pid);
+        if (!a || a.g.flashes === l.flashes) continue;
+        const m = a.g.muzzleAt;
+        this.props.launch(l.x, l.y, m.x * UNITS_PER_M - l.x, m.y * UNITS_PER_M - (a.feet + GUN_Z), m.z * UNITS_PER_M - l.y, now);
       }
     }
+    this.launches.length = 0;
     this.grace.end();
     this.props.update(now, dt, g, (x, y) => this.ground(x, y), players, (id) => this.drawnGround(id));
     this.renderer.render(this.scene, this.camera);

@@ -1164,6 +1164,18 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    tilts or pops. [AD8] muzzle flash, smoke and the ball leave from the animated hand's muzzle anchor while the legs run;
    the gun stays in both hands. [AD6] Menagerie buttons for run+fire, strafe+fire, backpedal+fire, volley crank while
    walking, die -> held body, and respawn, so art-motion.py can film them.
+   **Done 2026-12-14 (client):** bodies come from the view (`dead: 1`), not the kill event: a Gunner seen falling plays
+   `die` once and is held (mixer, cloak and gun stop once the clip ends, FD5); one first seen dead lies in the final
+   frame with the gun already flat (AD7); no plate, flag or ring on a body. A dead -> alive change or `spawn` snaps
+   (no blend, no run clip, all clips restart at full weight, FD4). Legs: `LegBlend` (flintlockAnim.ts) blends the
+   four loops of the run set (or the walk set while the volley cranks) by the move-vs-aim angle, one shared phase,
+   `CONTACT` table, slide-free timeScale per loop from `GROUND_MPS` (no cap); moving + firing = `<set>@legs` +
+   `attack@upper` (FW1: actions made once). AD8: the muzzle flash fires after the frame's pose, balls start at the
+   flash and ease onto the server path in 150 ms (`BallLaunches`). Found and fixed on the way: the gun and its flash
+   were placed in world units inside the metres group (41x off, out of view); the Gunner now hands longGuns.ts bone
+   stand-ins in the group's frame. Menagerie (AD6): Terrain page "Capture the Flag: Gunner motion"
+   (`/capture-the-flag?preview=motion`, flintlockMotionPreview.ts, buttons per move); `scripts/ctf-motion.py <out>`
+   films each move at the game camera with a fake clock (muted Chrome).
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.

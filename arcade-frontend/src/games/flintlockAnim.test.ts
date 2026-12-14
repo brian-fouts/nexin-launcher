@@ -3,7 +3,7 @@
 // hand-off to run within 0.08 s, and J9 (clip actions made once per Gunner, never per jump).
 import * as THREE from "three";
 import { describe, expect, it, vi } from "vitest";
-import { FADE, HANDOFF_FADE, JumpAnim, LAND_HANDOFF, fadeFor, moveInput, pickClips, upperTrack, type ClipPick, type JumpPhase } from "./flintlockAnim";
+import { FADE, HANDOFF_FADE, JumpAnim, LAND_HANDOFF, fadeFor, moveInput, pickClips, slideFree, upperTrack, type ClipPick, type JumpPhase } from "./flintlockAnim";
 import { MoveLatch, blendJz } from "./flintlockLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from "node:fs";
@@ -128,9 +128,10 @@ describe("A5 clip order: die > hit > jump_* > attack > run > aim", () => {
     const p = pick();
     expect(pickClips(S({ dead: true, hit: true, attack: true, speed: 250, jump: "air" }), p)).toMatchObject({ body: "die", upper: null });
     expect(pickClips(S({ hit: true, attack: true, speed: 250 }), p)).toMatchObject({ body: "hit", upper: null });
-    expect(pickClips(S({ attack: true, speed: 250 }), p)).toMatchObject({ body: "attack", upper: null });
-    expect(pickClips(S({ speed: 250 }), p)).toMatchObject({ body: "run", upper: null, scale: 1 });
-    expect(pickClips(S({ speed: 350 }), p).scale).toBe(1.4);
+    expect(pickClips(S({ attack: true }), p)).toMatchObject({ body: "attack", upper: null }); // standing: as before
+    expect(pickClips(S({ attack: true, speed: 250 }), p)).toMatchObject({ body: "run@legs", upper: "attack@upper" }); // 89006b01
+    expect(pickClips(S({ speed: 250 }), p)).toMatchObject({ body: "run", upper: null, scale: slideFree("run", 250) });
+    expect(pickClips(S({ speed: 350 }), p).scale).toBeCloseTo(350 / (4.59 * 41)); // haste: faster feet, never capped
     expect(pickClips(S(), p)).toMatchObject({ body: "aim", upper: null });
   });
 
@@ -179,9 +180,10 @@ describe("the Gunner on the mixer (J9, A5 masking)", () => {
     const spy = vi.spyOn(THREE.AnimationMixer.prototype, "clipAction");
     const g = new Gunner(rig(), 0, new THREE.Group());
     const made = spy.mock.calls.length;
-    expect(made).toBe(15); // 10 clips + 5 layers
+    expect(made).toBe(17); // 10 clips + 7 layers (the jump's three, hit and attack upper, run and walk legs)
     const acts = (g as any).acts as Map<string, THREE.AnimationAction>;
-    const on = (n: string) => acts.get(n)!.isRunning() && acts.get(n)!.getEffectiveWeight() > 0.99;
+    // on: playing at full weight (the run loops are scheduled with timeScale 0: LegBlend sets their time, 89006b01)
+    const on = (n: string) => acts.get(n)!.enabled && !acts.get(n)!.paused && acts.get(n)!.isScheduled() && acts.get(n)!.getEffectiveWeight() > 0.99;
     let now = 0;
     const frame = (air: boolean, speed = 0) => { now += 1000 * DT; g.update(now, DT, { x: 0, y: 0, z: air ? 30 : 0, a: 0, speed, air, input: speed > 0,
       cranking: false, shield: false, shieldLeft: 0 }); };
