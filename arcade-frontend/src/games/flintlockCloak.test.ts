@@ -15,6 +15,7 @@ import { Gunner, withLayers, type GunnerArt } from "./flintlockGunner";
 
 const LEAN = THREE.MathUtils.degToRad(40); // the run's chest lean (Spine2), measured on the shipped run clip
 const R = (deg: number) => THREE.MathUtils.degToRad(deg);
+const DT = 1 / 60;
 
 /** A Gunner-shaped rig in metres facing +Z: hips -> Spine2 -> Cloak1..7 (hanging down at rest), hips -> legs. */
 function rig() {
@@ -187,4 +188,71 @@ describe("a Gunner's idle -> run start (the live FAIL, 50 fps)", () => {
     for (let i = 0; i < 20; i++) frame(250); // and again
     g.dispose();
   });
+});
+
+// Fix round 4 (89006b01): firing while strafing must not stand the cloak out sideways like a wing. The strafes' chest
+// is twisted 41-66 deg and the cloak is keyed against that twist; under attack@upper Spine2 plays the shot's squarer
+// chest, so the pin re-hangs Cloak1 from the legs clip's own chest (inverse(attackSpine2) * legsSpine2): the cloak's
+// world pose while firing is the one without firing, same frame.
+function strafeArt(): { art: GunnerArt; r: ReturnType<typeof rig> } {
+  const r = rig();
+  const Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0), Z = new THREE.Vector3(0, 0, 1);
+  const rot = (yaw: number, lean: number) => new THREE.Quaternion().setFromAxisAngle(Y, R(yaw)).multiply(
+    new THREE.Quaternion().setFromAxisAngle(X, R(lean)));
+  const track = (b: string, d: number, qs: THREE.Quaternion[]) => new THREE.QuaternionKeyframeTrack(`mixamorig${b}.quaternion`,
+    qs.map((_, i) => (i * d) / (qs.length - 1)), qs.flatMap((q) => q.toArray()));
+  const rest = r.bones.get("Cloak1")!.quaternion.clone();
+  const id = new THREE.Quaternion();
+  const clips = new Map<string, THREE.AnimationClip>();
+  for (const [n, d, lean] of [["idle", 1, 2], ["aim", 1, 10], ["run", 0.53, 20], ["walk", 1, 10], ["attack", 0.5, 8], ["hit", 0.4, 5],
+    ["die", 1.2, 0], ["jump_up", 0.13, 20], ["jump_air", 1, 20], ["jump_land", 0.27, 20]] as const)
+    clips.set(n, new THREE.AnimationClip(n, d, [track("Spine2", d, [rot(0, lean), rot(0, lean)]), track("Cloak7", d, [id, id])]));
+  // the strafes: chest twisted 55 deg toward the aim, the cloak baked against that twist, swinging 15-35 deg per step
+  for (const [n, s] of [["run_right", 1], ["run_left", -1]] as const) {
+    const swing = [15, 35, 15].map((deg) => rest.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, R(s * deg))));
+    clips.set(n, new THREE.AnimationClip(n, 0.6, [track("Spine2", 0.6, [rot(s * 55, 20), rot(s * 45, 20), rot(s * 55, 20)]),
+      track("Cloak1", 0.6, swing), ...[2, 3, 4, 5, 6, 7].map((i) => track(`Cloak${i}`, 0.6, [id, id]))]));
+  }
+  return { art: { body: r.root, clips: withLayers(clips), gun: null as any, mats: [[], []] as any }, r };
+}
+
+describe("strafing and firing: the cloak hangs as it does without firing (fix round 4, 89006b01)", () => {
+  for (const [clip, rel] of [["run_right", Math.PI / 2], ["run_left", -Math.PI / 2]] as const) {
+    it(`${clip}: with firing on, the cloak root's angle from down stays within 5 deg of the same frame without firing`, () => {
+      const make = () => {
+        const g = new Gunner(strafeArt().art, 0, new THREE.Group());
+        const names = new Map<string, THREE.Object3D>();
+        (g.root as THREE.Object3D).traverse((o) => names.set(o.name.replace(/^mixamorig/, ""), o));
+        return { g, names, acts: (g as any).acts as Map<string, THREE.AnimationAction> };
+      };
+      const down = new THREE.Vector3(0, -1, 0);
+      const pose = (n: Map<string, THREE.Object3D>) => {
+        const q = n.get("Cloak1")!.getWorldQuaternion(new THREE.Quaternion());
+        const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(q); // the chain runs down Cloak1's +Y
+        n.get("Cloak1")!.getWorldPosition(_a); n.get("Cloak7")!.getWorldPosition(_b); _b.sub(_a);
+        return { root: THREE.MathUtils.radToDeg(axis.angleTo(down)), hem: THREE.MathUtils.radToDeg(_b.angleTo(down)),
+          bearing: THREE.MathUtils.radToDeg(Math.atan2(_b.x, _b.z)), q }; // the hem's bearing in the world
+      };
+      const wrap = (d: number) => ((d + 540) % 360) - 180;
+      const fire = make(), calm = make();
+      let now = 0, seen = 0;
+      const frame = { x: 0, y: 0, z: 0, a: 0, speed: 250, rel, air: false, input: true, cranking: false, shield: false, shieldLeft: 0 };
+      for (let i = 0; i < 70; i++) {
+        now += 1000 * DT;
+        if (i === 20) fire.g.pulse("attack", now);
+        fire.g.update(now, DT, frame); calm.g.update(now, DT, frame);
+        fire.g.root.updateMatrixWorld(true); calm.g.root.updateMatrixWorld(true);
+        if (fire.acts.get("attack@upper")!.getEffectiveWeight() < 0.99) continue;
+        seen++;
+        expect(fire.acts.get(`${clip}@legs`)!.getEffectiveWeight()).toBeGreaterThan(0.99);
+        const a = pose(fire.names), b = pose(calm.names);
+        expect(Math.abs(a.root - b.root), `frame ${i}`).toBeLessThan(5);
+        expect(Math.abs(a.hem - b.hem), `frame ${i}`).toBeLessThan(5);
+        expect(Math.abs(wrap(a.bearing - b.bearing)), `frame ${i}: the hem trails the same way`).toBeLessThan(5);
+        expect(THREE.MathUtils.radToDeg(a.q.angleTo(b.q)), `frame ${i}: Cloak1's world orientation`).toBeLessThan(5);
+      }
+      expect(seen).toBeGreaterThan(10);
+      fire.g.dispose(); calm.g.dispose();
+    });
+  }
 });

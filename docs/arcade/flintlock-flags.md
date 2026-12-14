@@ -1256,6 +1256,15 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    19-31 deg (`walk_right` 46-51). Firing pins the same pose (34-43 deg). Handed to the artist. (2) The shot ball drew
    0.2 m across, bigger than the blunderbuss bell: it is now capped at the bore, `BORE_M` 0.062 m (the barrel;
    docs/art/menagerie.md), pellets 0.6 of that.
+   **Fix round 4 (2026-12-14, after the `run_right`/`walk_right` re-bake 1afb9868).** The firing strafe-right "wing":
+   the suggested fix (re-hang Cloak1 by inverse(attackSpine2) * legsSpine2) is what the pin from fix round 2 already does,
+   from the `@legs` loops' own chest. Measured in the game on the re-bake: Cloak1 sits 0 deg off the legs clip's world
+   pose while firing; hang from down 29 deg firing vs 28 not (`run_left` 25.6 vs 25.0), hem bearing off behind 34 deg
+   (19-64) vs 35 (19-64). The sideways trail is `run_right`'s own swing at part of the step (also in the not-firing
+   films); film stills from separate runs land on different phases of the 0.6 s cycle. Tried and dropped: turning the
+   cloak about the vertical onto the shot's squared chest (52 cloak vertices are co-skinned to Spine2): it moved the hem
+   ~20 deg further sideways. Added a guard test (firing vs not, same frame, `run_right`/`run_left`: Cloak1 angle from
+   down, hem angle and bearing, Cloak1 world orientation all within 5 deg; fails without the legs-chest pin).
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.
