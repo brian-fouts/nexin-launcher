@@ -262,3 +262,130 @@ ARENAS_V2 = {
 DEV_ARENAS = list(ARENAS)  # the step 3 / step 9 dev arenas: tests only, not in the launcher
 ARENAS = {**ARENAS_V2, **ARENAS}
 ARENA_NAMES = list(ARENAS_V2)
+
+# ------------------------------------------------------------------------------------------------ 4-way arena (step 9)
+# Step 9 brief "3-4 teams on a 4-way arena" (docs/arcade/skimmer-skirmish.md). One square arena for 3-4 teams, never
+# in the 2-team pick (ARENA_NAMES stays the 2-team list). Odd size, so the centre is a tile: the spines lie on the
+# two middle lines (one tile thick) and the hub is a single wall post with a 1-tile gap on each side.
+# Symmetry D4: drawn as the north-west quadrant (with the north spine and the centre), symmetric across its own
+# diagonal (transpose, letters E<->S, W<->N, > <-> v, < <-> ^), then rotated 90 degrees three times (letters
+# E->S->W->N, > -> v -> < -> ^; team marks Red -> Green -> Blue -> Yellow). Quadrants clockwise from NW: team 0
+# Red, 1 Green, 2 Blue, 3 Yellow. Team marks: stands 1-4, spawns s t u y, pens [ ] { }.
+TEAM_STANDS = "1234"
+TEAM_SPAWNS = "stuy"
+TEAM_PENS = "[]{}"
+ROT90 = str.maketrans({"E": "S", "S": "W", "W": "N", "N": "E", ">": "v", "v": "<", "<": "^", "^": ">",
+                       **{a: b for a, b in zip(TEAM_STANDS, TEAM_STANDS[1:] + TEAM_STANDS[0])},
+                       **{a: b for a, b in zip(TEAM_SPAWNS, TEAM_SPAWNS[1:] + TEAM_SPAWNS[0])},
+                       **{a: b for a, b in zip(TEAM_PENS, TEAM_PENS[1:] + TEAM_PENS[0])}})
+TRANSPOSE = str.maketrans({"E": "S", "S": "E", "W": "N", "N": "W", ">": "v", "v": ">", "<": "^", "^": "<",
+                           "2": "4", "4": "2", "t": "y", "y": "t", "]": "}", "}": "]"})
+
+
+def rot90(grid: list) -> list:
+    """The grid turned 90 degrees clockwise about its centre: tile (x, y) goes to (n - 1 - y, x), letters turned
+    with it and team marks moved to the next team."""
+    n = len(grid)
+    return ["".join(grid[n - 1 - x][y] for x in range(n)).translate(ROT90) for y in range(n)]
+
+
+def transposed(grid: list) -> list:
+    """The grid mirrored across its NW-SE diagonal: (x, y) goes to (y, x); Red and Blue keep their quadrants, Green
+    and Yellow swap."""
+    n = len(grid)
+    return ["".join(grid[x][y] for x in range(n)).translate(TRANSPOSE) for y in range(n)]
+
+
+def four_way(nw: list) -> list:
+    """The full D4 arena from its NW quadrant `nw` (h = n // 2 + 1 rows of h tiles: the quadrant, the north spine in
+    the last column and the centre at the corner). Asserts `nw` is symmetric across its own diagonal."""
+    h = len(nw)
+    n = 2 * h - 1
+    assert all(len(r) == h for r in nw)
+    assert transposed(nw) == nw, "the NW quadrant must mirror itself across its diagonal"
+    g = [[None] * n for _ in range(n)]
+    for y in range(h):
+        for x in range(h):
+            g[y][x] = nw[y][x]
+    for _ in range(3):
+        cur = ["".join(c or "?" for c in r) for r in g]
+        r = rot90(cur)
+        for y in range(n):
+            for x in range(n):
+                if g[y][x] is None and r[y][x] != "?":
+                    g[y][x] = r[y][x]
+    return ["".join(r) for r in g]
+
+
+# Spoke Station (team 0's corner; 24 x 24 incl. the north spine column and the centre tile). Per base: the flag stand
+# in the inner corner of a 4 x 4 stand room; its two doors (east and south, beside the stand) face the hub; the room's
+# corner post plus a lone post outside each door hide the stand from the approach (gate Q7: <= 60% of the route sees
+# it). The spawns sit in an L-shaped alcove behind the room (out of every sight line from outside the base) that
+# opens into the room's back corner. The fort (rule 41): one slit in the room's east wall and one at the alcove's east
+# end (and their mirrors facing south), isolated slits on straight runs, so every nest is one grenade deep (F4). The
+# holding pen is a walled 4 x 4 island in the arena corner. A spine wall on each middle line (one tile thick) splits
+# the bases; every stand-to-stand route passes the hub, where a 1-tile gap beside the centre post joins each pair of
+# neighbours (the diagonal trip is 2 tiles longer than the adjacent one; the post stops the straight diagonal view).
+SPOKE_NW = [
+    "######~~~~~~~~~~~~~~~~~~",
+    "#[[[[#~...~~~..........#",
+    "#[[[[#~...~~~..........#",
+    "#[[[[#~................#",
+    "#[[[[#~......oo........#",
+    "######~......oo........#",
+    "~~~~~~~................#",
+    "~...................oo.#",
+    "~......................#",
+    "~........#########.....#",
+    "~~~......#....ss.E.....#",
+    "~~~......#...#####.....#",
+    "~~~......#......E......#",
+    "~...oo...#.#....#......#",
+    "~...oo...#s#....#......#",
+    "~........#s#...1.......#",
+    "~........#.#S##.#......#",
+    "~........#S#.......#...#",
+    "~......................#",
+    "~................#.....#",
+    "~......o...............#",
+    "~......o...............#",
+    "~.......................",
+    "~#####################.#",
+]
+SPOKE_FORT = {(16, 12): "E", (17, 10): "E", (12, 16): "S", (10, 17): "S"}
+# the CLOSED overlay (3 teams): team 0's corner tiles that seal a base (its two doors become wall, its slits plain
+# wall, its stand and spawns plain floor), applied to Yellow's corner (turned 3 x 90 degrees). The sealed stand room
+# and alcove stay as floor nobody can reach; the pen island stays, drawn untinted (no team).
+SPOKE_SEAL = {(16, 15): WALL, (15, 16): WALL, **{p: WALL for p in SPOKE_FORT}, (15, 15): ".",
+              (14, 10): ".", (15, 10): ".", (10, 14): ".", (10, 15): "."}
+
+
+def _turn(p, n, k):
+    """Tile p after k clockwise quarter turns of an n x n grid."""
+    x, y = p
+    for _ in range(k):
+        x, y = n - 1 - y, x
+    return x, y
+
+
+SPOKE = four_way(SPOKE_NW)
+N4 = len(SPOKE)
+CLOSED = {_turn(p, N4, 3): ch for p, ch in SPOKE_SEAL.items()}  # Yellow's (team 3's) corner
+
+
+def closed(grid: list, overlay: dict) -> list:
+    rows = [list(r) for r in grid]
+    for (x, y), ch in overlay.items():
+        rows[y][x] = ch
+    return ["".join(r) for r in rows]
+
+
+FOUR_WAY = "Spoke Station"  # 4 teams
+FOUR_WAY_3 = "Spoke Station (3 teams)"  # the same arena with Yellow's base sealed (CLOSED)
+ARENAS[FOUR_WAY] = {
+    "grid": SPOKE,
+    "blurb": "Four bases round one hub: every route meets in the middle, so watch for a third team joining your "
+             "fight, and fort up behind your firing slits.",
+}
+ARENAS[FOUR_WAY_3] = {"grid": closed(SPOKE, CLOSED), "blurb": ARENAS[FOUR_WAY]["blurb"]}
+FOUR_WAY_ARENAS = {4: FOUR_WAY, 3: FOUR_WAY_3}  # team count -> arena (teams >= 3 force the 4-way arena)

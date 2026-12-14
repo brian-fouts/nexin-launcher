@@ -557,6 +557,36 @@ unchanged; live B2 at 4x throttle >= 30 fps median, p95 <= 33 ms.
 7. Budgets above recorded in the commit; draw calls per ship unchanged with 4 dyes.
 8. "Built" gets the metric tables; What's new bullet on ship.
 
+**Built: the arena (level-designer, 2026-12-14; game-side wiring is game-dev's half).** "Spoke Station" 47 x 47
+(`skimmer_maps.SPOKE`, drawn as `SPOKE_NW` and turned by `four_way()`; odd size so the hub is one tile and the spines
+are one tile thick on the middle lines). `FOUR_WAY_ARENAS = {4: "Spoke Station", 3: "Spoke Station (3 teams)"}`, both
+in `ARENAS`, neither in `ARENA_NAMES`. Team marks: stands `1234`, spawns `s t u y`, pens `[ ] { }` (Red, Green, Blue,
+Yellow clockwise from NW); `ROT90` / `TRANSPOSE` letter maps. Per base: stand (15,15) in the inner corner of a 4 x 4
+room with east and south doors beside it; a corner post plus a lone post outside each door hide the stand from the
+approach; spawns in an L alcove behind the room; pen = 4 x 4 island in the arena corner. Hub: spine gap (23,22) etc.
+beside a centre wall post (the post blocks the straight diagonal view: longest stretch 11.4). Fort (rule 41): 4 isolated
+slits per base, (16,12) E + (17,10) E (alcove end) and their S mirrors. Pieces: `#`, `o` (back-deck cover), `~`,
+slits; no bounce walls or belts (gates 6 / rule 36 trivially 0). 3 teams: `CLOSED` seals Yellow's two doors and four
+slits, clears its stand and spawns; the sealed room + alcove (32 tiles) are the only unreachable tiles (asserted equal
+to the turned copy of Red's interior); Yellow's pen island stays (draw untinted). Tests:
+`arcade/tests/test_skimmer_fourway.py` (`-s -k fourway_gates` prints the tables); metrics in `skimmer_metrics4.py`.
+
+| gate | 4 teams (A = 3) | 3 teams (A = 4) |
+|---|---|---|
+| adjacent normal / carrier, C(0) / C(5) / C(30) | 24.14 / 24.14, 1.39 / **2.80** / 6.43 | 24.14 / 24.14, 1.86 / **3.73** / 8.57 |
+| diagonal normal / carrier, C(5) | 26.14 / 26.14, 2.08 | 26.14 / 26.14, 2.78 |
+| Q2 carrier ratio / Q3 diag / adj | 1.00 / 1.083 | 1.00 / 1.083 |
+| Q4 opportunity (max / min) | 7.67 each (1.000) | Red 6.50, Green 7.45, Blue 6.50 (1.146) |
+| Q5a seen / adjacent stands apart | 0 / 16 tiles | 0 / 16 |
+| Q5b warning (horizontal / vertical neighbour) | 18.7 / 6.8 tiles, every team | same |
+| Q6 F3 reached, no-slit share / F4 depth / F5 | 100%, 100% / 1.40-1.72 / 7 of 12 (58%) | same |
+| Q7 open tiles / platform / bays per corner / unreachable | 1548 / 89.5% / 2 / 0 | 1546 / 89.5% / 2 / 32 sealed |
+| Q7 spawn d / exposed / stretch / no cover / stand seen | 5.0-5.1 / 0 / 11.4 / 0 / 45% | same |
+| Q7 pens / goals / load + stand fields | 4 x 4 closed, 15.6 from stand / 64 of 64 / 36 ms | 26 ms |
+
+Q1 sits low in band (2.80 of 2.5-4.5): the doors' sight-hiding detour costs 1.17 tiles a base; the stands cannot move in
+(Q5a needs >= 14.5 apart). Not built here (game-dev): Q8 bot tests, the 24-ship tick gate, Done means 3-7.
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
