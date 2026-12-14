@@ -436,3 +436,17 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
 - Security PASS: `kill_limit` read via `num(..., 0, 0, 999)` (non-numbers/NaN -> 0 = formula default); `limit` is
   a live property (team size incl. bots), sent in the roster block, which changes with the roster. Nit: clamp the
   server to the form's 0-100, so a hand-made session setting can't make a 999-kill match.
+
+### Review step 5 Flare art (mode=review, 2026-12-14, 1d2725e8, live 96af3383): FAIL (C40)
+- C40 FAIL (small leak): a flying Flare's row carries the thrower's throw point (`ox, oy`, fixed at the throw) to an
+  enemy when `sees(viewer, ox, oy)` is true *now*. If that spot becomes visible during the 0.4 s flight (an enemy
+  hook tip or ally passes, a Flare lands, a Q4 reveal) but the thrower was hidden at the throw, the enemy learns where
+  a hidden chonk stood up to 0.4 s ago. Bots don't read it (their `sees` is unaffected), but players' clients do.
+  Fix (game-dev, chonk.py flare use + `fx_on`): decide at the throw. Store `e["oseen"] = (seen by team 0, seen by
+  team 1)` with the thrower's circle, `self.sees(v, c.x, c.y, c.r)` for any chonk v of that team (vision is
+  team-shared), and send `ox, oy` to an enemy only if `e["oseen"][viewer.team]`. Test: thrower hidden at the throw,
+  a reveal circle added on the throw point at 0.1 s -> no enemy row ever has 8 fields; thrower visible at the throw ->
+  8 fields. The client already falls back to "from the thrower's side".
+- C3 PASS: +2 ints on a flare row for <= 0.4 s; negligible.
+- Frame PASS: FlareFx 0-0.5 ms with 2 Flares at 4x (C46 headroom: river+bank ~1.2 + 0.5 < 3); allocations only when
+  a new flare appears; fog tint removed (BankFog lighter).
