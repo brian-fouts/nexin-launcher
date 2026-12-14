@@ -622,12 +622,17 @@ near the lane reached 22.66 / 22.83 / 23.0 / 23.07 (searched). So 3-team C(5) is
 The max is every ship's grenades bursting in one tick (fill_specials' worst case); `gc.freeze()` after the arena load
 changed nothing, so it is not used. Q8 unopposed runner and carrier: pass, every live team, 3 and 4 teams.
 
-**Q8 match gate: KNOWN GAP (xfail strict, `Q8_GAP`).** 4 x 6 bots grab in 0 of 4 seeds in MATCH_TICKS (need >= 3 teams in
->= 3 seeds). Measured: with 1 bot a team (runner only) 3-4 teams grab in every seed; with 1 runner + 1 defender a team,
-1 grab in 4 seeds: a single defender at the stand kills each lone runner, and runners that meet at the hub trade kills.
-Tried and dropped (no gain): staggered runner departures (0-8 s), a clockwise target preference, runners holding fire.
-Same cause as `ARENA_GAP` (96 px/s on arenas sized for faster ships). Needs a game-designer call (arena approach,
-defender count at 3-4 teams, or a different gate).
+**Q8 match gate: PASS (round 2, 2026-12-14, decision a5f20421 on the neighbour lanes of 1d8fdbb1).** Bots at 3-4 teams
+only (2 teams, Switches and Deathmatch unchanged): 4 runners / 2 defenders a team (`team_bot_roles`); every runner of a
+team shares one target, the next live team clockwise (Red -> Green -> Blue -> Yellow -> Red), or the next clockwise flag
+at home or dropped while that one is carried (`clockwise_target`); runners rally at the last route tile more than
+RALLY_R 12 tiles from the target stand and go in as a wave when all are there or RALLY_WAIT 10 s after the first
+arrived (`_pack_goal`); a bot that sees an enemy 2-7 tiles off behind a firing slit (no laser line, the burst passes)
+throws a charged grenade at its tile (`_nest_grenade`). Measured, 4 x 6 bots, seeds 1-4, MATCH_TICKS: teams grabbing
+4/4/4/4, captures 5/6/6/6; runner deaths within 3 tiles of the hub 0 of 94 (round 1 ~70%). Round 1 without the lanes
+(same packs, own-cost targets) grabbed in 2 of 4 seeds, 0 captures. Pi 5 lab-node-1, 24 ships, cap full, 3 runs:
+CTF median 2.50-2.59 / max 11.5-17.1 ms, DM 2.30-2.32 / 15.6 ms (gate <= 6 / <= 20). The Mac max can spike past 20 ms
+on a busy machine (one 20.7 and LD's 32 ms): the budget test now takes the first of up to 3 runs within budget.
 
 ### Captures per match (2-6 at Normal, default 5 s wait)
 

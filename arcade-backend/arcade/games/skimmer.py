@@ -184,8 +184,20 @@ def bot_roles(n: int) -> list:
     runners = (n + 1) // 2
     defenders = (n - runners + 1) // 2
     return ["runner"] * runners + ["hunter"] * (n - runners - defenders) + ["defender"] * defenders
+def team_bot_roles(n: int, nteams: int) -> list:
+    """Step 9 fix round 1 (game-designer fallback, 3-4 teams): the hunter runs too (6 -> 4 runners / 2 defenders);
+    2 teams keep bot_roles."""
+    r = bot_roles(n)
+    return ["runner" if x == "hunter" else x for x in r] if nteams > 2 else r
+
+
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
 BOT_MEMORY = 6.0
+# Step 9 fix round 1 (game-designer Q8, 3-4 teams): runners rally out of laser range, then attack as a pack
+RALLY_R = 12  # tiles from the target stand: the rally spot is the last route tile farther than this
+RALLY_AT = 1.5  # tiles: a runner this close to the spot is there
+RALLY_WAIT = 10.0  # s after the first runner arrived, the pack goes in with whoever is there
+NEST_GRENADE = (2, 7)  # tiles: a bot grenades a seen enemy it has no laser line to (a ship behind a slit)
 # one name per seat (24 at 3-4 teams): plain first names, no real people
 BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars",
              "Mira", "Nils", "Oona", "Pim", "Quill", "Rhea", "Sten", "Tova", "Ulla", "Vik", "Wren", "Yara"]
@@ -995,7 +1007,7 @@ class Game(BaseGame):
 
     def _assign_roles(self, team):
         bots = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == team]
-        for b, role in zip(bots, bot_roles(len(bots))):
+        for b, role in zip(bots, team_bot_roles(len(bots), self.nteams)):
             b.ai["role"] = role
 
     # ------------------------------------------------------------ players
@@ -2269,6 +2281,21 @@ class Game(BaseGame):
             s.fire = True
         if self.t - ai["first"].get(e.pid, self.t) >= BOT_SKILL[self.skill]["react"]:
             s.fire2 = self._bot_pick(s, e, d)
+            if not s.fire2 and self.nteams > 2:
+                s.fire2 = self._nest_grenade(s, e, d)
+
+    def _nest_grenade(self, s, e, d) -> bool:
+        """Step 9 fix round 1 (3-4 teams): a seen enemy NEST_GRENADE tiles off with no laser line (a defender behind
+        a firing slit) gets a charged grenade thrown at its tile (fair: the bot sees it; the throw clamp applies)."""
+        lo, hi = NEST_GRENADE
+        if not (lo * TILE <= d <= hi * TILE) or s.charges.get("grenade", 0) <= 0 or s.gap.get("grenade", 1) > 0:
+            return False
+        if self.line_of_fire(s, e.x, e.y) or self.arena.ray(s.x, s.y, e.x, e.y, blast=True) is not None:
+            return False  # a clear laser line, or a solid wall (not a slit) between them
+        cx, cy = self.arena.tile(e.x, e.y)
+        s.special = "grenade"
+        s.ax, s.ay = (cx + 0.5) * TILE, (cy + 0.5) * TILE
+        return True
 
     def _bot_pick(self, s, e, d) -> bool:
         """Rules v2 "Bot use": the best charged special for the situation (most damage per charge first: grenade,
@@ -2346,14 +2373,100 @@ class Game(BaseGame):
             return fx + self.rng.uniform(-96, 96), fy + self.rng.uniform(-96, 96)
         if role == "hunter":
             return self._bot_hunt(s, foes)
-        f = self._runner_flag(s)
-        if f is not None:
-            return f["x"], f["y"]
-        for f in self.flags[:self.nteams]:  # escort a team-mate's carrier
+        for f in self.flags[:self.nteams]:  # escort a team-mate's carrier home (fix round 1: the pack stays on it)
             c = self.skiffs.get(f["pid"]) if f["state"] == "carried" else None
             if c is not None and c.team == me and c is not s:
+                self._pack(me).update(first=None, go=False, wave=())
                 return c.x, c.y
-        return ar.w / 2, ar.h / 2
+        return self._pack_goal(s)
+
+    # ---- step 9 fix round 1 (game-designer Q8): runners attack as one pack per team (3-4 teams only)
+    def _team_runners(self, team) -> list:
+        """The team's live bot runners out of the pen, in join order (the first is the pack leader)."""
+        return [self.skiffs[b] for b in self.bot_order if b in self.skiffs and self.skiffs[b].team == team
+                and self.skiffs[b].alive and self.skiffs[b].ai is not None and self.skiffs[b].ai["role"] == "runner"]
+
+    def _pack(self, team) -> dict:
+        packs = self.__dict__.setdefault("_packs", {})
+        return packs.setdefault(team, {"t": None, "first": None, "go": False, "wave": ()})
+
+    def clockwise_target(self, team):
+        """Q8 decision (a): the next live team clockwise (Red -> Green -> Blue -> Yellow -> Red), or, while that flag
+        is carried, the next clockwise flag that is home or dropped. A team with no ships counts only when no live
+        team's flag is free. None: no such flag."""
+        n = self.nteams
+        live = {q.team for q in self.skiffs.values()}
+        order = [(team + k) % n for k in range(1, n)]
+        free = [t for t in order if self.flags[t]["state"] in ("home", "dropped")]
+        return next((t for t in free if t in live), free[0] if free else None)
+
+    def team_target(self, team):
+        """One target a team, shared by all its runners: the clockwise target (clockwise_target)."""
+        runners = self._team_runners(team)
+        if not runners:
+            return None
+        t = self.clockwise_target(team)
+        for r in runners:
+            r.ai["flag"] = t
+        p = self._pack(team)
+        if t != p["t"]:
+            p.update(t=t, first=None, go=False, wave=())
+        return t
+
+    def rally_spot(self, team, t):
+        """Where a team's runners gather before attacking team t's stand: on the route from their own stand, the
+        last tile more than RALLY_R tiles from the target stand (out of laser range). None while the field builds."""
+        spots = self.__dict__.setdefault("_rally_spots", {})
+        key = (self.arena.name, team, t)
+        if key in spots:
+            return spots[key]
+        ar = self.arena
+        f = ar.ready(self._goal_tile(ar.stand[t]))
+        if f is None:
+            return None
+        sx, sy = ar.stand[t]
+        cx, cy = ar.tile(*ar.stand[team])
+        cx, cy = ar.open_near(cx, cy) or (cx, cy)
+        far = lambda x, y: dist((x + 0.5) * TILE, (y + 0.5) * TILE, sx, sy) > RALLY_R * TILE  # noqa: E731
+        spot = None
+        for _ in range(ar.cols * ar.rows):
+            if f[cy * ar.cols + cx] <= 0 or not far(cx, cy):
+                break
+            spot = (cx, cy)
+            nxt = min(((cx + dx, cy + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx or dy)
+                       and 0 <= cx + dx < ar.cols and 0 <= cy + dy < ar.rows),
+                      key=lambda q: f[q[1] * ar.cols + q[0]])
+            if f[nxt[1] * ar.cols + nxt[0]] >= f[cy * ar.cols + cx]:
+                break
+            cx, cy = nxt
+        spots[key] = None if spot is None else ((spot[0] + 0.5) * TILE, (spot[1] + 0.5) * TILE)
+        return spots[key]
+
+    def _pack_goal(self, s):
+        """A runner's goal at 3-4 teams: the team's one target, after the rally (every live runner at the rally spot,
+        or RALLY_WAIT s after the first got there); then the pack flies in together."""
+        ar, me = self.arena, s.team
+        t = self.team_target(me)
+        if t is None:
+            return ar.w / 2, ar.h / 2
+        f, p = self.flags[t], self._pack(me)
+        if p["go"] and not any(self.skiffs[q].alive for q in p["wave"] if q in self.skiffs):
+            p.update(first=None, go=False, wave=())  # the wave is down: the next one rallies again
+        if f["state"] == "dropped" or (p["go"] and s.pid in p["wave"]):
+            return f["x"], f["y"]
+        spot = self.rally_spot(me, t)
+        if spot is None:
+            return f["x"], f["y"]
+        runners = self._team_runners(me)
+        there = [r for r in runners if dist(r.x, r.y, *spot) <= RALLY_AT * TILE]
+        if there and p["first"] is None:
+            p["first"] = self.t
+        if runners and (len(there) == len(runners) or
+                        (p["first"] is not None and self.t - p["first"] >= RALLY_WAIT)):
+            p.update(go=True, wave=tuple(r.pid for r in there))
+            if s.pid in p["wave"]:
+                return f["x"], f["y"]
+        return spot
 
     def flag_cost(self, s, t) -> float:
         """A runner's cost (tiles) for team t's flag (step 9 brief "Bots"): the normal field cost from its tile to a
