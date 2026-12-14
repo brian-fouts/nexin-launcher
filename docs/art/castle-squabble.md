@@ -551,6 +551,56 @@ Held kinds: the bake-rate lever (gaits/march at 12 fps: per-clip fps in castleVa
 enough for Troll (3.24) or Wyrm (5.69) without a visible cut; the CTO decides their VAT cap. The wagon merge is
 not done yet.
 
+### Step 10 review 1 (art-director, 2026-12-14): static PASS for 5 kinds, motion FAIL (harness), fixes for Knight / Drake
+
+Images: `/tmp/castle-battle-lod-review/` (ab-*, strip-*, motion-*.gif), builder 0978fc05.
+
+**Static A/B (Done means 1-5, 11): PASS for Orc Grunt, Centaur, Dark Shaman, Archer, Goblin Raider.**
+- Game zoom 0.67 and map zoom 0.126: the old row and the battle row cannot be told apart by eye at any level or side;
+  same silhouette, size, facing, foot spot. No seams, specks or dark islands at the 1/4 mip.
+- 2 px/unit close-up (3x): Orc skin, leather pads and axe; Archer hood, bow and quiver; Shaman robe and gilt L10
+  trim; Goblin scale vest and dagger all keep their material. Tiers L1/L4/L7/L10 match (iron, steel, gilt).
+  Orc 3x at 4.1-5.9 % > 24 is normal-map shading on the fur, not a colour or shape change: accepted at 3x, the
+  game never shows it that big.
+- Team colour: none of the 5 gains a tint; red vs blue rows identical except the ground (as today).
+
+**Motion (Done means 6-9): FAIL, not reviewable.** The motion frames are corrupted by the review harness, not the
+models: `review.ts motion()` calls `r.clear()` while the scissor test from the previous viewport is still on, so
+only the last quadrant (battle, game camera) is cleared each frame. The other three (old side, old game, battle
+side) pile every earlier frame on top of each other (strip-bowman-row1: a fan of bows and arms). The side view is
+the one that shows foot sliding, weapon grip and loop seams, so no motion verdict is possible.
+- What the one clean quadrant (battle, game camera) shows: Orc axe and Goblin dagger stay in the fist through the
+  strike frames; the Archer draws with the nocked arrow on the string. Nothing wrong seen there.
+- Fix (artist, tooling only): `r.setScissorTest(false); r.clear();` at the start of each frame (or clear each
+  viewport inside the loop). Then re-render all 4 rows for the 5 kinds, side + game, old | battle, plus the loop
+  seam frames (last vs first) of rows 0 and 3 and the frames around each strike and the death fall.
+
+**Knight (Minotaur), held, fix route:** the per-vertex metalness in `_MASK.z` can't hold the source's per-texel
+metal (studs and buckles on leather share vertices with it), so metal reads as flat grey leather (3.0 % at game
+zoom, the gilt horns at L10 differ most). Put metalness per texel in the **alpha of the normal atlas** (RG normal,
+B roughness, A metalness: no new texture, same draw), dilated like the colour islands, and have castleVat read it
+in place of `_MASK.z` for every kind. `_MASK.z` stays as the fallback. Target the same ≤ 1 % at game zoom.
+(Amends the brief: the normal atlas with packed roughness/metal is allowed; it is still one material and one draw.)
+
+**Drake (Fire Dragon), held, fix route:** the 6152 -> 3382 cut takes the wing membrane edges, so the wing outline
+shrinks and the scalloped trailing edge goes straight (10.6 % at map zoom L1, where the wings are most of the
+unit). Do the cut elsewhere:
+1. Lock every wing border vertex and the finger bones' edge loops in the simplifier (meshoptimizer lock flags);
+   the wing silhouette is untouchable (brief).
+2. Take triangles from the body interior, the neck/tail cross-sections (fewer sides on the tube), the head
+   interior, the claws and the under-belly instead.
+3. If the membrane is alpha-tested today, keep its alpha in the colour atlas A with the same cutoff and keep the one
+   material double-sided, so the outline is the texture's, not the mesh's.
+4. Then use the bake-rate lever (march/gait at 12 fps, wingbeat still continuous) for the rest of the 2 MB.
+Target ≤ 1 % at game zoom and the wing outline matching at map zoom.
+
+**Troll and Harpy (CTO ruling on the cap):** art direction's view for that ruling: a Troll at 43 % triangles
+(25 % of pixels off at game zoom) is a visible downgrade of a model the owner praised, and the Harpy's wings and
+coloured feathers can't lose vertices. Prefer a per-kind VAT cap exception (Troll ≤ 3.3 MB, Harpy ≤ 5.7 MB, or the
+12 fps gait/march bake) over any further cut. Neither ships cut below what passes Done means 1.
+
+**Wagon:** not started; reviewed when it is.
+
 ## Catapult Wagon
 
 It is a roster kind but not a VAT horde: catapultWagon.ts moves rigid parts (frame, wheels, arm, rock, flag), 6 draws
