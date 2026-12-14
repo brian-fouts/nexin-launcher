@@ -8,7 +8,7 @@ import {
   BAD_TRIP_LINE, BAD_TRIP_WHY, BRANCH_NEAR, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot, nearBranch,
   shroomTiles, slotLook, timersText, tripStrength,
 } from "./shroomInventory";
-import { pickupText, reviveTip } from "./escapeRace";
+import { pickupText, readyText, reviveTip } from "./escapeRace";
 
 const src = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string;
 
@@ -189,6 +189,16 @@ describe("the tiles and timers in the real HUD (SW10)", () => {
     expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
   });
 
+  it("your respawn countdown (Ready… / GO!) sits in the hint row (.hud-bottom), not over the canvas", () => {
+    const hint = dom.hud.all("hud-hint")[0];
+    for (const [rd, want] of [[0.9, "Ready…"], [0.3, "GO!"]] as const) {
+      hud.hint(readyText(rd));
+      expect(within(hint, "hud-bottom")).toBe(true);
+      expect(hint.textContent).toBe(want);
+    }
+    expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
+  });
+
   it("the revive tip sits in the hint row (.hud-bottom), not over the canvas", () => {
     hud.hint(reviveTip({ mode: "co-op", rules: { touch: true } }, { id: "p1", tm: 0, al: true },
       [{ id: "p1", n: "Me", tm: 0, al: true }, { id: "p2", n: "Ann", tm: 0, al: false }]));
@@ -228,6 +238,8 @@ describe("grep: the old trip meter is gone", () => {
     expect(escape).not.toMatch(/touch to revive|reach a checkpoint\)|starting over\)/); // the downed marker: name only
     expect(escape).toMatch(/label\(g2, p\.n, p\.b\[0\], p\.b\[1\] - 18/);
     expect(escape).toMatch(/reviveTip\(g, me, g\.pl\)/);
+    expect(escape).not.toMatch(/"ready…"|"GO!"/); // the respawn countdown left the canvas
+    expect(escape).toMatch(/if \(me\?\.al && me\.rd > 0\) tip = readyText\(me\.rd\)/);
     expect(escape).toMatch(/hud\.message\(pickupText\(e\.k, e\.who, .*\), "good", "pickup"\)/);
   });
 });

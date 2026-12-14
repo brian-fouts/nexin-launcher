@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, pickupText, raceLine, reviveTip, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, pickupText, raceLine, readyText, reviveTip, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -91,5 +91,11 @@ describe("revive tip (hint row; the downed marker shows only the name)", () => {
     expect(reviveTip({ mode: "free for all", rules: { touch: true } }, team[0], team)).toBe("");
     expect(reviveTip({ rules: { touch: true } }, team[0], [team[0], team[2]])).toBe("");
     expect(reviveTip({ rules: { touch: true } }, undefined, team)).toBe("");
+  });
+});
+
+describe("respawn countdown text (hint row, own hero only)", () => {
+  it("Ready… then GO!, nothing once free", () => {
+    expect([1, 0.6, 0.5, 0.2, 0, -1, undefined].map(readyText)).toEqual(["Ready…", "Ready…", "GO!", "GO!", "", "", ""]);
   });
 });

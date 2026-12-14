@@ -23,7 +23,7 @@ const WORLD_LABELS: Record<string, RegExp[]> = {
   flintlock: [],
   // step 3
   bling: [/^label\(g2, `☠ \$\{bs\.n\}`, bs\.x,/, /^label\(g2, `\$\{bs\.n\}  \$\{bs\.k\}⚔`, bs\.x,/],
-  escape: [/^label\(g2, "✖", p\.b\[0\],/, /^label\(g2, p\.n, p\.b\[0\],/, /^label\(g2, p\.n \+/, /^label\(g2, p\.rd > 0\.5 \? "ready…" : "GO!", p\.x,/],
+  escape: [/^label\(g2, "✖", p\.b\[0\],/, /^label\(g2, p\.n, p\.b\[0\],/, /^label\(g2, p\.n \+/],
   skimmer: [],
 };
 

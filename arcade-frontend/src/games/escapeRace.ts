@@ -99,6 +99,12 @@ export function reviveTip(
   return g.rules.touch || g.rules.milestones ? `Touch ${who} to revive` : `Reach a checkpoint to bring ${who} back`;
 }
 
+/** Your own respawn countdown in the hint row (owner 2026-12-13: timers and messages only in the HUD, the canvas keeps
+ *  only name tags): "Ready…" for the first half, then "GO!"; "" once you're free to move. */
+export function readyText(rd: number | undefined): string {
+  return !rd || rd <= 0 ? "" : rd > 0.5 ? "Ready…" : "GO!";
+}
+
 /** The level-clear toast. Polar Pickup scores the clear plus a time bonus under par (docs/arcade/polar-pickup.md
  * "Goal and score"): "Level clear +100, time +N (par Xs)"; races name the winner; other games give the time. */
 export function levelClearText(e: { n: number; t: number; winner?: string | null; clear?: number; bonus?: number; par?: number }): string {

@@ -6,7 +6,7 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripFrame } from "./shroomTheme";
-import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, pickupText, raceGoal, raceRows, raceTip, reviveTip } from "./escapeRace";
+import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, pickupText, raceGoal, raceRows, raceTip, readyText, reviveTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -596,7 +596,6 @@ export default function escape(c: GameCtx): GameClient {
         }
         if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
         label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : "") + (g.rules.skates && p.sk ? " ⛸️" : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
-        if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
       }
       drawFx(g2, fx, now, f.s);
       c.g2.restore();
@@ -642,6 +641,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (!me.al) tip = g.rules.touch && g.rules.cp ? "You're down: a teammate can touch your ✖, or cross the next checkpoint to bring you back"
           : g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
       }
+      if (me?.al && me.rd > 0) tip = readyText(me.rd); // your respawn countdown: the hint row, not by your hero
       hud.hint(tip || (g.wr ? WAITING_RIVAL : "")); // the tips sit in the hint row (written only on change)
       // Shroom World's first level teaches one thing at a time in the hint row (side path, eating, the warning, a
       // one-way checkpoint; steps 6 and 10 wire the first and last)
