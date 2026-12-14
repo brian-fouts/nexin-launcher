@@ -22,7 +22,9 @@ export class ModelLayer {
   /** Dragon breaths (Tower Defense's flame jet and ground fire) to draw with the next render, in world units. */
   breaths: Breath[] = [];
 
-  constructor(roster: Record<string, RosterEntry>, private readonly dist = 3000, exposure = 1.8) {
+  /** `walk`: per kind, its walking speed (world units/s); those kinds idle when standing (CastFrame, SW5). */
+  constructor(roster: Record<string, RosterEntry>, private readonly dist = 3000, exposure = 1.8,
+    walk: Readonly<Record<string, number>> = {}) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -34,7 +36,7 @@ export class ModelLayer {
     const sky = new THREE.HemisphereLight("#eef4ff", "#6a5a7a", 2.6);
     this.scene.add(sun, front, sky, this.breath.group);
     for (const l of [sun, front, sky]) { l.updateMatrix(); l.matrixAutoUpdate = false; } // placed once (SW23)
-    this.cast = new CastFrame(roster);
+    this.cast = new CastFrame(roster, walk);
     for (const [kind, r] of Object.entries(roster)) {
       const h = new Horde(kind, 64, roster);
       this.hordes.set(kind, h);

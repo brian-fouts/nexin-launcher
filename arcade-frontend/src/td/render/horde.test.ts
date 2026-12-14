@@ -46,6 +46,31 @@ describe("Horde: still characters don't run in place", () => {
     expect(inst(h).move.getEffectiveWeight()).toBeCloseTo(0);
   });
 
+  it("stop-start creates no new actions: clipAction is never called per frame (SW5)", () => {
+    const { h } = horde();
+    h.update([draw({ speed: 5 })], 1 / 60);
+    const spy = vi.spyOn(THREE.AnimationMixer.prototype, "clipAction");
+    for (let k = 0; k < 10; k++) for (let i = 0; i < 20; i++) h.update([draw(i < 10 ? { speed: 5 } : { speed: 0, still: true })], 1 / 60);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("run/idle crossfade: no pop (weights sum to 1 every frame), blended over 0.15-0.25 s", () => {
+    const { h } = horde();
+    for (let i = 0; i < 30; i++) h.update([draw({ speed: 5 })], 1 / 60);
+    for (const still of [true, false]) {
+      let done = -1;
+      for (let i = 0; i < 30; i++) {
+        h.update([draw(still ? { speed: 0, still: true } : { speed: 5 })], 1 / 60);
+        const a = inst(h);
+        expect(a.move.getEffectiveWeight() + a.idle!.getEffectiveWeight()).toBeCloseTo(1, 2);
+        if (done < 0 && (still ? a.idle! : a.move).getEffectiveWeight() > 0.999) done = i + 1;
+      }
+      expect(done / 60).toBeGreaterThanOrEqual(0.15);
+      expect(done / 60).toBeLessThanOrEqual(0.25);
+    }
+  });
+
   it("without still, a monster keeps its gait (TD monsters unchanged)", () => {
     const { h } = horde();
     for (let i = 0; i < 30; i++) h.update([draw({ speed: 0 })], 1 / 60);

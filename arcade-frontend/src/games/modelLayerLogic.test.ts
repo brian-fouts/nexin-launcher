@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BOUNTY_ROSTER, bountyCast, CastFrame, faceFrom, HEROES, IdTable, SHROOM_ROSTER, shroomCast } from "./modelLayerLogic";
+import { BOUNTY_ROSTER, bountyCast, CastFrame, faceFrom, HEROES, IDLE_ENTER, IDLE_LEAVE, IdTable, SHROOM_IDLE, SHROOM_ROSTER, SHROOM_WALK,
+  shroomCast, stillFrom } from "./modelLayerLogic";
 
 describe("Menagerie cast", () => {
   it("gives every string key a stable number", () => {
@@ -92,5 +93,72 @@ describe("CastFrame: the ModelLayer's per-frame draws", () => {
     expect(cast.build([{ ...k, x: 5, y: 0 }], rect, 1 / 60).get("knight")![0].heading).toBeCloseTo(0); // remembered
     cast.build([], rect, 1 / 60);
     expect(cast.build([{ ...k, x: 5, y: 0 }], rect, 1 / 60).get("knight")![0].heading).toBeCloseTo(Math.PI / 2);
+  });
+});
+
+// plan docs/feedback-2026-12-13.md step 3 (SW5): heroes stand idle when they stop, never flicker at stop-start
+describe("CastFrame: heroes idle when standing", () => {
+  const rect = [0, 0, 2000, 2000] as const;
+  const dt = 1 / 60;
+  /** Moves one character along x at `v` units/s for `n` frames; returns its `still` each frame. */
+  function run(cast: CastFrame, pos: { x: number }, v: number, n: number, kind = "knight"): boolean[] {
+    const out: boolean[] = [];
+    for (let i = 0; i < n; i++) {
+      pos.x += v * dt;
+      out.push(!!cast.build([{ key: "p:1", kind, x: pos.x, y: 100 }], rect, dt).get(kind)![0].still);
+    }
+    return out;
+  }
+
+  it("hysteresis: enters below 5% of walk, leaves above 30%", () => {
+    const w = SHROOM_WALK;
+    expect(stillFrom(false, 0, w)).toBe(true);
+    expect(stillFrom(false, IDLE_ENTER * w + 0.01, w)).toBe(false);
+    expect(stillFrom(true, IDLE_LEAVE * w - 0.01, w)).toBe(true);
+    expect(stillFrom(true, IDLE_LEAVE * w + 0.01, w)).toBe(false);
+    expect(stillFrom(false, 0.2 * w, w)).toBe(false); // in the band: keeps what it was
+    expect(stillFrom(true, 0.2 * w, w)).toBe(true);
+  });
+
+  it("every Shroom hero idles; monsters keep their gait", () => {
+    for (const h of HEROES) expect(SHROOM_IDLE[h]).toBe(SHROOM_WALK);
+    expect(SHROOM_IDLE.mutant).toBeUndefined();
+    const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE);
+    expect(run(cast, { x: 0 }, 0, 3, "mutant").every((s) => !s)).toBe(true);
+  });
+
+  it("standing: idle; walking: run; stopping: idle again once about stopped", () => {
+    const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
+    expect(run(cast, pos, 0, 5).every(Boolean)).toBe(true); // spawned standing
+    const walk = run(cast, pos, SHROOM_WALK, 60);
+    expect(walk.indexOf(false)).toBeLessThan(6); // leaves idle within ~0.1 s of starting
+    expect(walk.slice(6).every((s) => !s)).toBe(true);
+    const stop = run(cast, pos, 0, 60);
+    const at = stop.indexOf(true);
+    expect(at).toBeGreaterThan(0); // not on the first stopped frame (smoothed)
+    expect(at).toBeLessThan(30); // within half a second
+    expect(stop.slice(at).every(Boolean)).toBe(true);
+  });
+
+  it("no flicker at stop-start around a threshold", () => {
+    const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
+    run(cast, pos, 0, 10);
+    // creeping between the enter and leave speeds, with jitter, never toggles
+    const creep: boolean[] = [];
+    for (let i = 0; i < 120; i++) creep.push(...run(cast, pos, SHROOM_WALK * (i % 2 ? 0.08 : 0.22), 1));
+    expect(new Set(creep).size).toBe(1);
+    // stop-start: walk 0.3 s, pause 0.1 s, repeat: once running, a short pause is no stop (no idle blip)
+    const seq: boolean[] = [];
+    for (let k = 0; k < 6; k++) { seq.push(...run(cast, pos, SHROOM_WALK, 18)); seq.push(...run(cast, pos, 0, 6)); }
+    const first = seq.indexOf(false);
+    expect(first).toBeLessThan(10);
+    expect(seq.slice(first).every((s) => !s)).toBe(true);
+  });
+
+  it("switching idle/run allocates nothing: same draw objects", () => {
+    const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 0 };
+    const first = cast.build([{ key: "p:1", kind: "knight", x: 0, y: 100 }], rect, dt).get("knight")![0];
+    run(cast, pos, SHROOM_WALK, 30); run(cast, pos, 0, 60);
+    expect(cast.build([{ key: "p:1", kind: "knight", x: pos.x, y: 100 }], rect, dt).get("knight")![0]).toBe(first);
   });
 });

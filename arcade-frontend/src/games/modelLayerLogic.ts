@@ -17,7 +17,17 @@ export class IdTable {
   }
 }
 
-type Prev = { x: number; y: number; heading: number; speed: number; frame: number };
+type Prev = { x: number; y: number; heading: number; speed: number; frame: number; still: boolean };
+
+/** Idle hysteresis (plan docs/feedback-2026-12-13.md step 3, SW5), as fractions of the kind's walk speed: a character
+ *  starts its idle clip only once its smoothed speed is about zero, and leaves it only once it clearly moves again,
+ *  so stop-start around one threshold never flickers between idle and run. */
+export const IDLE_ENTER = 0.05, IDLE_LEAVE = 0.3;
+
+/** Standing still now? `was`: still last frame; `speed` the smoothed speed; `walk` the kind's walking speed. */
+export function stillFrom(was: boolean, speed: number, walk: number): boolean {
+  return was ? speed <= IDLE_LEAVE * walk : speed < IDLE_ENTER * walk;
+}
 
 /** One frame's Horde draws per kind from a ModelLayer list, without allocating once warm (plan step 1c, SW23): the
  *  arrays, draw objects, facing/speed memory and tint colours are reused. A character whose feet are outside `rect`
@@ -34,7 +44,9 @@ export class CastFrame {
   private frame = 0;
   readonly ids = new IdTable();
 
-  constructor(roster: Record<string, RosterEntry>) {
+  /** `walk`: per kind, its walking speed in world units/s; those kinds play their idle clip when standing (stillFrom).
+   *  Kinds not listed keep their gait as before. */
+  constructor(roster: Record<string, RosterEntry>, private readonly walk: Readonly<Record<string, number>> = {}) {
     for (const [k, r] of Object.entries(roster)) { this.byKind.set(k, []); this.reach.set(k, r.height + (r.altitude ?? 0)); }
   }
 
@@ -53,7 +65,10 @@ export class CastFrame {
       const heading = d.heading ?? faceFrom(p, d.x, d.y);
       let speed = d.speed ?? 0;
       if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
-      if (!p) { p = this.spare.pop() ?? { x: 0, y: 0, heading: 0, speed: 0, frame: 0 }; this.prev.set(id, p); }
+      const fresh = !p;
+      if (!p) { p = this.spare.pop() ?? { x: 0, y: 0, heading: 0, speed: 0, frame: 0, still: false }; this.prev.set(id, p); }
+      const walk = this.walk[d.kind];
+      p.still = walk ? stillFrom(fresh ? speed < IDLE_ENTER * walk : p.still, speed, walk) : false;
       p.x = d.x; p.y = d.y; p.heading = heading; p.speed = speed; p.frame = f;
       if (!arr) continue;
       const r = this.reach.get(d.kind) ?? 0;
@@ -62,6 +77,7 @@ export class CastFrame {
       o.id = id; o.x = d.x; o.y = 0; o.z = d.y; o.heading = heading; o.scale = 1; o.speed = speed; o.frozen = false;
       o.tint = d.tint ? this.tint(d.tint) : null;
       o.attacking = !!d.fight;
+      o.still = p.still;
       o.off = d.x < x0 - r / 2 || d.x > x1 + r / 2 || d.y < y0 || d.y > y1 + r;
       arr.push(o);
     }
@@ -86,6 +102,9 @@ export function faceFrom(prev: { x: number; y: number; heading: number } | undef
 // ---------------------------------------------------------------- Shroom World (world units: a tile is 32)
 /** The heroes the players are (by colour slot), and the monsters behind every hazard. */
 export const HEROES = ["swordsman", "knight", "pirate", "ganfaul"];
+/** Shroom World's walking speed (arcade-backend sugar.py: WALK / 2), world units/s: the heroes idle below 5% of it. */
+export const SHROOM_WALK = 75;
+export const SHROOM_IDLE: Record<string, number> = Object.fromEntries(HEROES.map((h) => [h, SHROOM_WALK]));
 export const SHROOM_ROSTER: Record<string, RosterEntry> = {
   swordsman: { model: "swordsman", name: "Paladin", gait: "run", height: 46, attack: "slash" },
   knight: { model: "knight", name: "Knight", gait: "run", height: 47 },

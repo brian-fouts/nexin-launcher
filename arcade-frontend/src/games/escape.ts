@@ -9,7 +9,7 @@ import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tri
 import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, raceGoal, raceRows, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
-import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
+import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
 import { cameraFit, cameraScale, clampCenter, follow, PAN_SPEEDS, RespawnRecentre, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
 import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
@@ -487,7 +487,7 @@ export default function escape(c: GameCtx): GameClient {
         if (!cast && !castLoading) {
           castLoading = true;
           Promise.all([import("./modelLayer"), import("./groundMarks3d")]).then(([{ ModelLayer }, { StuckArrows, ThroatGlows }]) => {
-            const layer = new ModelLayer(SHROOM_ROSTER, 3000, 1.8);
+            const layer = new ModelLayer(SHROOM_ROSTER, 3000, 1.8, SHROOM_IDLE);
             const arrows = new StuckArrows(), glows = new ThroatGlows(); // stuck arrows, dragons' glowing throats
             layer.add(arrows.group, () => arrows.update(marks, frameNow));
             layer.add(glows.group, () => glows.update(layer.roots("fire-dragon"), aiming, frameNow));
