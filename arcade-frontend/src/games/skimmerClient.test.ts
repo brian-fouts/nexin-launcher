@@ -212,14 +212,14 @@ describe("Skimmer Skirmish client", () => {
       { k: "flag", e: "captured", tm: 0, who: "Ann", by: 1 }]), [], undefined, 100);
     client.frame(400);
     expect(penText()).toMatch(/Destroyed by Ann's laser/);
-    expect(messages).toContain("Ann destroyed Bob (laser)");
+    expect(messages).toContain("Ann → Bob (laser)");
     client.state(view(meAlive), [], undefined, 200); // out of the pen: the pen line empties
     expect(penText()).toBe("");
   });
 
   it("kill news goes on the message line as text", () => {
     client.state(view(meAlive, [{ k: "kill", x: 1, y: 1, tm: 1, v: "<b>bot</b>", by: "Me", bt: 0, w: "bolt" }]), [], stat, 0);
-    expect(msgText()).toBe("Me destroyed <b>bot</b> (laser)");
+    expect(msgText()).toBe("Me → <b>bot</b> (laser)");
   });
 
   it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {

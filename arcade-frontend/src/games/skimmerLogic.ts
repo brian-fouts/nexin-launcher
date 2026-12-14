@@ -285,10 +285,28 @@ export interface Cause { by: string | null; bt: number; w: string; own?: boolean
 /** Step 8 (rule 41): a laser that came through a firing slit gets its own death line and counter. */
 export const SLIT_COUNTER = "lob a grenade just past the slit";
 /** Your own death through a slit, on the HUD's message line (short: the pen line in the bottom panel has the rest). */
-export const SLIT_NOTE = "Slit shot: lob a grenade past it";
-/** Most characters a message-line entry may have: the .hud-msg box is 286 px at a 1366 px window (13 px serif, 10 px
- *  padding a side = 266 px of text; ~7.3 px a character, capitals included) so nothing is cut off with "...". */
-export const MSG_CHARS = 36;
+export const SLIT_NOTE = "Slit shot: lob a grenade";
+/** Most characters a message-line entry may have: the .hud-msg box is never under 200 px (its clamp minimum, e.g. a
+ *  1280 px window; 13 px serif, 10 px padding a side = 180 px of text; ~7.3 px a character, capitals included), so
+ *  nothing is cut off with "...". */
+export const MSG_CHARS = 24;
+/** Short weapon words for the kill feed. */
+const KILL_WORD: Record<string, string> = { bolt: "laser", ricochet: "bounce", seeker: "missile", grenade: "grenade" };
+
+/** A kill-feed line that fits MSG_CHARS: "Ann → Hugo (bounce)". A stand-in's " (bot)" suffix goes (bots are marked on
+ *  the board); long names are cut with "…", the longer one first. */
+export function killLine(by: string | null | undefined, v: string, w: string): string {
+  const clean = (n: string) => n.replace(/\s*\(bot\)$/i, "");
+  const tail = ` (${KILL_WORD[w] ?? w})`;
+  let a = by ? clean(by) : "", b = clean(v);
+  const room = MSG_CHARS - tail.length - (by ? 3 : " destroyed".length);
+  const cut = (n: string, k: number) => (n.length > k ? `${n.slice(0, Math.max(1, k - 1))}…` : n);
+  while (a.length + b.length > room) {
+    if (a.length >= b.length) a = cut(a, a.length - 1); else b = cut(b, b.length - 1);
+    if (a.length <= 2 && b.length <= 2) break;
+  }
+  return by ? `${a} → ${b}${tail}` : `${b} destroyed${tail}`;
+}
 export type Causes = Record<string, { name: string; counter: string }>;
 
 /** The death screen: who destroyed you and with what ("Ann's laser"), and the counter line. */
@@ -366,22 +384,22 @@ export interface HudLine { text: string; kind: "normal" | "warn" | "good" }
 /** A switch's short name on the message line: its compass letters ("south-west" -> "SW", "north" -> "N"). */
 export const switchShort = (nm?: string) => (nm ? nm.split("-").map((w) => (w[0] ?? "").toUpperCase()).join("") : "");
 
-/** A switch claim as a message-line entry (<= MSG_CHARS): "Green took the SW switch", or when it stopped the other
- *  team's countdown "Green retook SE: countdown stopped". Good news for your team, a warning for theirs. */
+/** A switch claim as a message-line entry (<= MSG_CHARS): "Green took SW", or when it stopped the other team's
+ *  countdown "Green retook SE: halted". Good news for your team, a warning for theirs. */
 export function switchClaimLine(e: { tm: number; nm?: string; stop?: boolean }, teams: string[], myTeam: number | null): HudLine {
   const who = teams[e.tm] ?? "A team", c = switchShort(e.nm);
   const kind = myTeam == null ? "normal" : e.tm === myTeam ? "good" : "warn";
-  return { text: e.stop ? `${who} retook ${c || "one"}: countdown stopped` : `${who} took ${c ? `the ${c} switch` : "a switch"}`, kind };
+  return { text: e.stop ? `${who} retook ${c || "it"}: halted` : `${who} took ${c || "a switch"}`, kind };
 }
 
-/** The hold countdown line from the view's `ht` ([team, seconds left]), <= MSG_CHARS: "We hold all 3: win in 23 s"
- *  (brass) for the holding team, "Red holds all: retake one in 23 s" (rust) for the other; a watcher's is plain. Whole
+/** The hold countdown line from the view's `ht` ([team, seconds left]), <= MSG_CHARS: "We hold 3/3: win in 23 s"
+ *  (brass) for the holding team, "Red 3/3: retake, 23 s" (rust) for the other; a watcher's is plain. Whole
  *  seconds, rounded up, so the text changes once a second. */
 export function holdLine(ht: number[], teams: string[], myTeam: number | null, n: number): HudLine {
   const [tm, left] = ht, s = Math.max(0, Math.ceil(left - 1e-6)), who = teams[tm] ?? "A team";
-  if (myTeam == null) return { text: `${who} holds all: wins in ${s} s`, kind: "normal" };
-  return tm === myTeam ? { text: `We hold all ${n}: win in ${s} s`, kind: "good" }
-    : { text: `${who} holds all: retake one in ${s} s`, kind: "warn" };
+  if (myTeam == null) return { text: `${who} ${n}/${n}: wins in ${s} s`, kind: "normal" };
+  return tm === myTeam ? { text: `We hold ${n}/${n}: win in ${s} s`, kind: "good" }
+    : { text: `${who} ${n}/${n}: retake, ${s} s`, kind: "warn" };
 }
 
 /** The board's head in Switches: switches held per team ("Red 2  ·  Green 1 switches"). */

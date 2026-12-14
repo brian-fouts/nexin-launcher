@@ -315,9 +315,10 @@ switch its team doesn't own; when its team holds all 3, one bot per switch guard
 when the enemy holds all 3, all bots go to the nearest enemy switch. Goals are the cached obelisk fields (T3b).
 
 **Feedback (play area stays clear: HUD only).** Claim progress: the beacon's arc (art brief "Switches"). Messages in
-`.hud-msg` only, the countdown under one key so it replaces in place once a second: "We hold all 3: win in 23 s"
-(brass, good news) / "Red holds all: retake one in 23 s" (rust, warning); "Green took the N switch"; "Green retook S:
-countdown stopped" (2026-12-14: lines kept to 36 characters, the 286 px `.hud-msg` box at a 1366 px window). The countdown outranks queued messages while it runs. `hud.goal`: "Hold all
+`.hud-msg` only, the countdown under one key so it replaces in place once a second: "We hold 3/3: win in 23 s"
+(brass, good news) / "Red 3/3: retake, 23 s" (rust, warning); "Green took N"; "Green retook S: halted"; kill feed
+"Ann → Hugo (bounce)" (2026-12-14 fix round 2: every message-line entry is at most 24 characters so it fits the 200 px
+minimum of `.hud-msg`, a 1280 px window; the box itself never resizes). The countdown outranks queued messages while it runs. `hud.goal`: "Hold all
 3 switches for T s". Board slot: switches held per team ("2 - 1"). End board: claims and kills per player. Failure
 reads: the losing team watched a rust countdown for T s with "retake one" in it, so they know what to do next time.
 
@@ -937,7 +938,7 @@ Checked with fort_table / metrics (math only).
   slit" (HUD message line; vitest: lands in `.hud-msg`, nothing over the map).
 - Fix round 1 (5bda4eb8): PASS. `line_of_fire` uses the shot mask (bots fire through a slit its way, 0 shots
   against it; pytests); slit kills carry `sl`, the pen line reads "Killed by <name>'s laser through a firing slit: lob a
-  grenade just past the slit" and the HUD line "Slit shot: lob a grenade past it" (fits MSG_CHARS 36); nothing over the map.
+  grenade just past the slit" and the HUD line "Slit shot: lob a grenade" (fits MSG_CHARS 24); nothing over the map.
 
 - CTO round 1 (2026-12-12): CHANGES. All 12 points are folded into the steps (requirements in
   [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)).
@@ -1821,5 +1822,5 @@ owner look + motion check passed in the Menagerie. Steps 15-16: a 4-team match a
 **Firing slits in the death text and bot aim (step 8, 2026-12-14).** A laser, ricochet or missile that crosses a
 one-way wall's bar its way is marked; a kill by it adds `"sl": 1` to the cause and the kill event (the kill still counts
 for its weapon). The pen line reads "Killed by Ann's laser through a firing slit: lob a grenade just past the slit"
-and the victim's `.hud-msg` gets "Slit shot: lob a grenade past it". Bots' `line_of_fire` now uses the shot mask, so a
+and the victim's `.hud-msg` gets "Slit shot: lob a grenade". Bots' `line_of_fire` now uses the shot mask, so a
 nest bot fires out through its slit and an attacker bot never shoots into one. Sight (`los`) is unchanged.
