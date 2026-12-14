@@ -435,6 +435,26 @@ brief "Flag forts", art-director next).
 5. Vitest: the slit-kill death text lands in the HUD message line, nothing drawn over the map.
 6. "Built" gets the fort table; What's new bullet on ship.
 
+**Built (level-designer, 2026-12-14).** Same fort on both arenas (`skimmer_maps.FORT`, set into the base layouts by
+`forted()`, which asserts every slit replaces a `#`; `FORTS` per arena, dev arenas none). Team 0: (17,13) E and
+(17,21) E in the yard's east wall beside the rule-40 back doors (front), (19,15) N and (19,19) S in the gate-house
+roof and floor (flanks): 4 slits, 3 facings, all on straight runs. Rule 41 in `_burst`: `ray(..., blast=True)`, a
+gate reads as open to shrapnel only. Table (`skimmer_metrics.fort_table`, identical on both arenas):
+
+| slit | kind | way | nest | F3 reached | F3 no-slit share | F4 depth |
+|---|---|---|---|---|---|---|
+| (17,12) / (17,22) | door | E | 5 | 5/5 | 80% | 2.04 |
+| (17,13) / (17,21) | fort | E | 6 | 6/6 | 83% | 1.72 |
+| (19,15) N / (19,19) S | fort | N / S | 6 | 6/6 | 100% | 1.72 |
+
+F5: 8 / 15 route tiles covered (53%; back doors alone 6 now, 5 before: the (17,13) slit widens the back door's nest
+to 5 tiles, one at depth 2.04, still >= 20 shrapnel). F1/F2 unchanged by construction: Orbital 47.49 / 47.49,
+C(5) 0.097, ratio 1.00; Relay 41.47 / 47.49, C(5) 0.106, ratio 1.145. Rejected: the parapet slit (15,17) alone
+takes F5 to 11/15, but its front (the gate house) is the other slits' nest, so with any second facing its no-slit
+share drops to 0%; the outer col-22 slits fail F3 on Relay (open deck, 0/5). `set(g1)` gains N/S: the one-way-wall
+piece in its other two ways (the teaching-table test now treats GATES as one piece). Not done here (game-dev):
+Done means 5, the slit-kill death text.
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`

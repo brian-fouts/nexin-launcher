@@ -2446,7 +2446,9 @@ def test_v2_pieces_follow_the_teaching_table(v2_metrics):
     # arena 2 adds only teleporters (1-2 pairs) and the neutral stand
     assert 1 <= a2["portal_pairs"] <= 2 and a2["neutral"] and 1 <= a2["wards_per_side"] <= 2
     g1, g2 = ("".join(sk.ARENAS[n]["grid"]) for n in V2)
-    assert set(g1) == set("~#.o><%12st[]*EW")  # + one-way walls (owner What's next, 2026-12-13)
+    # + one-way walls (owner What's next, 2026-12-13), one piece in its four ways: the step 8 flag forts (rule 41) set
+    # N / S slits into the yards' east-west wall runs, no new piece
+    assert set(g1) - set(MAPS.GATES) == set("~#.o><%12st[]*") and set(g1) & set(MAPS.GATES) == set("EWNS")
     assert set(g2) - set(g1) <= set(sk.PORTALS) | {sk.NEUTRAL}
     assert set(g1) <= set(g2)  # nothing taken away either
     # both: 3 switch spots, one on the mirror line and a mirrored pair, each >= 8 tiles from both stands

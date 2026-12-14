@@ -139,8 +139,8 @@ SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.88 s
 # wall, low wall and space (owner rule 30); bursts on touching an enemy or at the aimed point. An enemy within 16 px
 # of the burst (grenade radius 4 + hull 12) takes 30 (no instant kill: rule 28); 16 shrapnel pieces fly out at once
 # (evenly spaced, the first along the throw), each up to 128 px, hitting the first enemy hull it crosses for 30 -> 6
-# (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls and space); never
-# the thrower or teammates. Each ship takes at most one hit per burst, so a grenade never does more than 30.
+# (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls, space and one-way
+# walls: rule 41); never the thrower or teammates. Each ship takes at most one hit per burst, so a grenade never does more than 30.
 GRENADE = {"cd": 1.0, "regen": 5.65,  # rules 28/33: 30 max a throw at 120 px/s: a charge every 5.65 s keeps the others' DPM
            "max": 2, "speed": 120.0, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
            "piece_max": 30, "piece_min": 6, "per_ship": 2}
@@ -650,12 +650,13 @@ class Arena:
                 return True
         return False
 
-    def trace(self, x1, y1, x2, y2, shot=False):
+    def trace(self, x1, y1, x2, y2, shot=False, blast=False):
         """Amanatides-Woo DDA over the tiles the segment crosses (its start tile included); in each wall tile the
         segment is tested against that tile's bars (owner rule 37: thin walls). (t, nx, ny): the fraction (0..1)
         where it first meets a bar, or leaves the arena, and the face's normal; None when the way is clear. A
         segment that starts inside a bar hits at 0. Low walls never block (the shot mask, V3). A one-way wall's bar
-        stops sight and blasts; with `shot`, only a segment going against its way."""
+        stops sight and blasts; with `shot`, only a segment going against its way. With `blast` (rule 41: grenade
+        shrapnel only) a one-way wall reads as open: the burst passes a firing slit either way."""
         dx, dy = x2 - x1, y2 - y1
         cx, cy = int(x1 // TILE), int(y1 // TILE)
         ex, ey = int(x2 // TILE), int(y2 // TILE)
@@ -680,7 +681,7 @@ class Arena:
             if not (0 <= cx < cols and 0 <= cy < rows):  # off the platform: a wall at its edge
                 return t_in, (-sx if last == 0 else 0), (-sy if last == 1 else 0)
             br = bars.get(cy * cols + cx)
-            if gates:
+            if gates and not blast:
                 g = gates.get(cy * cols + cx)
                 if g is not None and not (shot and g[0][0] * dx + g[0][1] * dy >= 0):
                     br = [g[1]]  # a rail to sight and blasts; to a shot only against its way
@@ -706,9 +707,9 @@ class Arena:
                 return None
         return None
 
-    def ray(self, x1, y1, x2, y2, shot=False):
+    def ray(self, x1, y1, x2, y2, shot=False, blast=False):
         """The fraction (0..1) along the segment where it first meets a wall's bar (or leaves the arena), or None."""
-        h = self.trace(x1, y1, x2, y2, shot)
+        h = self.trace(x1, y1, x2, y2, shot, blast)
         return None if h is None else h[0]
 
     def ray_n(self, x1, y1, x2, y2, shot=False):
@@ -1621,8 +1622,9 @@ class Game(BaseGame):
 
     def _burst(self, f, x, y):
         """The burst: every enemy within 16 px takes 30; then 16 pieces in a ring (the first along the throw) each hit
-        the first enemy hull they cross within 128 px, blocked by walls. Owner rule 28: one hit per ship per burst
-        (never an instant kill). Returns the piece reach list."""
+        the first enemy hull they cross within 128 px, blocked by walls but not by one-way walls (rule 41: a grenade
+        empties a firing slit's nest). Owner rule 28: one hit per ship per burst (never an instant kill). Returns the
+        piece reach list."""
         o = self.skiffs.get(f["o"])
         ar = self.arena
         killed = set()  # ships this burst already hit
@@ -1638,7 +1640,7 @@ class Game(BaseGame):
         for k in range(n):
             a = f["a"] + 2 * math.pi * k / n
             x2, y2 = x + math.cos(a) * reach, y + math.sin(a) * reach
-            wt = ar.ray(x, y, x2, y2)
+            wt = ar.ray(x, y, x2, y2, blast=True)  # rule 41: shrapnel passes firing slits (one-way walls)
             wt = 1.0 if wt is None else wt
             t, who = self._enemy_hit(f["tm"], x, y, x2, y2, R, wt + 1e-9)
             if who is not None and who.pid in killed:

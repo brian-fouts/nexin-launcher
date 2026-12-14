@@ -225,14 +225,36 @@ RELAY_LEFT = [
     "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~",
 ]
 
+# ------------------------------------------------------------------------------------------------ flag forts (step 8)
+# Rule 41 (step 8 brief "Flag forts", gates F1-F6): firing slits round each flag stand, one-way walls that replace
+# existing `#` tiles of straight wall runs (art brief: never a corner, T, end or double wall), so no floor tile changes
+# and every route, field and capture number stays as it was. Team 0's slits (team 1 is the mirror, E <-> W); the same
+# fort on both player arenas: two slits in the yard's east wall beside the rule-40 back doors (way E, the front: they
+# cover the north and south yards the runner crosses) and two in the gate-house roof and floor (way N / S, the flanks:
+# a defender in the gate house lasers the yards past the gates). Every nest is grenade-able from cover (F3) and one
+# grenade deep (F4); the fort covers 8 of the runner's last 15 route tiles (F5: 53%; the back doors alone 5).
+FORT = {(17, 13): "E", (17, 21): "E", (19, 15): "N", (19, 19): "S"}
+
+
+def forted(left: list, slits: dict) -> list:
+    """The left half with its fort's slits set into the wall: each must replace a `#` (no floor tile changes)."""
+    rows = [list(r) for r in left]
+    for (x, y), ch in slits.items():
+        assert rows[y][x] == WALL and ch in GATES, (x, y, rows[y][x], ch)
+        rows[y][x] = ch
+    return ["".join(r) for r in rows]
+
+
+FORTS = {"Orbital Yards": FORT, "Relay Station": FORT}  # team 0's fort slits per player arena (the dev arenas: none)
+
 ARENAS_V2 = {
     "Orbital Yards": {
-        "grid": mirrored(ORBITAL_LEFT),
+        "grid": mirrored(forted(ORBITAL_LEFT, FORT)),
         "blurb": "Shoot over the low walls you can't cross, ride the conveyor belt out of your base and bank shots "
                  "off the bounce walls.",
     },
     "Relay Station": {
-        "grid": mirrored(RELAY_LEFT),
+        "grid": mirrored(forted(RELAY_LEFT, FORT)),
         "blurb": "Teleporters are the fast way out but never the way home (a flag carrier can't use them); fight "
                  "over the neutral flag mid-field, which never goes home on its own.",
     },

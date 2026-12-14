@@ -431,3 +431,75 @@ def show(grid, path=()):
         if g[y][x] == ".":
             g[y][x] = "+"
     return "\n".join("".join(r) for r in g)
+
+
+# ------------------------------------------------------------------------------------------------ flag forts (step 8)
+# Step 8 brief "Flag forts" (rule 41, gates F1-F6): firing slits (one-way walls) round each flag stand. Team 0's forts;
+# team 1 is the mirror. BFS and DDA only, cached once per arena.
+GRENADE_TILES = 7  # the grenade's throw reach the brief counts with (tiles)
+NEST_R = 2.5
+FRONT = 0.75  # the front point: the slit centre + this many tiles along its way
+BACK = 0.6  # the back face point: the slit centre - this many tiles along its way
+NEST_DEPTH = 2.0
+_FORTS: dict = {}
+
+
+def fort_metrics(ar):
+    """Per team-0 one-way wall (the fort slits and the rule-40 back doors): its nest, covered tiles, F3 grenade reach
+    and F4 depth; per fort: F5 route coverage. Fort slits are the arena's `FORTS` entry; every other team-0 gate is a
+    back door (it counts toward nothing but its cover, which the F5 total includes, as the brief's 'today' figure)."""
+    key = (ar.name, tuple(ar.grid))
+    if key in _FORTS:
+        return _FORTS[key]
+    from .skimmer_maps import FORTS
+    T, cols = sk.TILE, ar.cols
+    s0, s1 = ar.tile(*ar.stand[0]), ar.tile(*ar.stand[1])
+    fort = set(FORTS.get(ar.name, {}))
+    gates = sorted(((i % cols, i // cols), g[0]) for i, g in ar.gate.items() if i % cols < cols // 2)
+    opens = [(x, y) for y in range(ar.rows) for x in range(cols) if ar.passable(x, y)]
+    reach = ar.field(s0, False)  # the enemy attacks toward our stand: tiles from which it can get there
+    hx, hy = HALF_SCREEN
+    slits = []
+    for S, w in gates:
+        sc = tc(S)
+        front = (sc[0] + FRONT * w[0] * T, sc[1] + FRONT * w[1] * T)
+        back = (S[0] - BACK * w[0], S[1] - BACK * w[1])
+        side = lambda t, S=S, w=w: (t[0] - S[0]) * w[0] + (t[1] - S[1]) * w[1]  # noqa: E731
+        nest = [t for t in opens if side(t) < 0 and tdist(t, S) <= NEST_R and ar.ray(*tc(t), *front, shot=True) is None]
+        covered = {A for A in opens if side(A) > 0 and any(
+            tdist(n, A) <= BOLT_TILES and ar.ray(*tc(n), *tc(A), shot=True) is None for n in nest)}
+        slits.append({"tile": S, "way": w, "fort": S in fort, "nest": nest, "covered": covered,
+                      "depth": max((tdist(t, back) for t in nest), default=0.0),
+                      "side": side})
+    any_cov = set().union(*(s["covered"] for s in slits)) if slits else set()
+
+    def lob(A, D):
+        return tdist(A, D) <= GRENADE_TILES and abs(A[0] - D[0]) <= hx and abs(A[1] - D[1]) <= hy
+    for s in slits:
+        att = [A for A in opens if s["side"](A) > 0 and A not in s["covered"] and reach[A[1] * cols + A[0]] < 1e9]
+        free = [A for A in att if A not in any_cov]
+        s["reached"] = sum(1 for D in s["nest"] if any(lob(A, D) for A in att))
+        s["free"] = sum(1 for D in s["nest"] if any(lob(A, D) for A in free))
+        del s["side"]
+    route = [p for p in route_path(ar, s1, s0)[0] if tdist(p, s0) <= BOLT_TILES]
+    out = {"slits": slits, "route": len(route), "route_covered": sum(1 for p in route if p in any_cov),
+           "route_covered_doors": sum(1 for p in route if any(p in s["covered"] for s in slits if not s["fort"]))}
+    _FORTS[key] = out
+    return out
+
+
+def fort_table(name) -> str:
+    """The fort table (step 8 brief, Done means 2): per slit way, nest, F3 reached / nest and no-slit share, F4 depth;
+    per fort F5 covered / route tiles."""
+    ar = sk.Arena(name)
+    fm = fort_metrics(ar)
+    ways = {(1, 0): "E", (-1, 0): "W", (0, -1): "N", (0, 1): "S"}
+    lines = [f"== {name} forts (team 0; team 1 mirrored) ==",
+             "  slit      kind  way  nest  F3 reached/nest  F3 no-slit share  F4 depth (<= 2)"]
+    for s in fm["slits"]:
+        n = len(s["nest"])
+        lines.append(f"  {str(s['tile']):9} {'fort' if s['fort'] else 'door':5} {ways[s['way']]:4} {n:4}  "
+                     f"{s['reached']:>6} / {n:<6}   {(s['free'] / n if n else 0) * 100:13.0f}%   {s['depth']:.2f}")
+    lines.append(f"  F5 route tiles within {BOLT_TILES} of the stand covered: {fm['route_covered']} / {fm['route']} "
+                 f"({fm['route_covered'] / fm['route'] * 100:.0f}%; back doors alone {fm['route_covered_doors']})")
+    return "\n".join(lines)
