@@ -45,7 +45,7 @@ export function poseOf(s: ShipState, p = newPose()) {
   p.shield = s.shield ? SHIELD_LEFT : 0;
   p.hitAge = s.hitAge ?? 99; p.hitDir = s.hitDir ?? 0; p.hitTeam = s.hitTeam ?? 0;
   p.hp = hpFromHullLevel(s.level); // the artist's hull look for the server's 0-4 level
-  p.carry = s.carrying ? (s.team === 0 ? 1 : 0) : -1; // the enemy's flag (two teams)
+  p.carry = !s.carrying ? -1 : s.carry != null && s.carry >= 0 ? s.carry : s.team === 0 ? 1 : 0; // its flag (3-4 teams), else the enemy's
   p.pen = s.pen; p.shadow = true;
   return p;
 }

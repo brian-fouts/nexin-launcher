@@ -14,6 +14,8 @@ export interface ShipState {
   shield: boolean; // the spawn shield
   pen: boolean; // waiting in the holding pen
   carrying: boolean; // holds a flag
+  /** which flag (step 9: the team index, any of 0-3; -1 or unset: the enemy's with two teams, or the neutral one) */
+  carry?: number;
   moving: boolean; // thrusting (its velocity is not zero)
   mine: boolean; // your own ship
   now: number; // ms, for idle animation

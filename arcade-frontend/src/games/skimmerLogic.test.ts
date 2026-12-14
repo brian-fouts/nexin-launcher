@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import fixture from "./skimmerPhys.fixture.json";
+import { TEAMS } from "./skimmerArt/ships";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, FreeCam, grenadeAt, penText, penTitle, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
@@ -106,7 +107,8 @@ describe("death screen and HUD text", () => {
     expect(flagLine({ e: "returned", tm: 0, who: null })).toBe("The Red flag went home");
   });
   it("team colours: red vs green (owner 2026-12-13)", () => {
-    expect(DYES.slice(0, 2)).toEqual(["#e0443a", "#43c85a"]);
+    expect(DYES.slice(0, 2)).toEqual(["#e8343a", "#39e46a"]);
+    expect(DYES).toEqual(TEAMS.map((t) => t.body)); // step 9: the HUD and the ships use one dye set
   });
 });
 

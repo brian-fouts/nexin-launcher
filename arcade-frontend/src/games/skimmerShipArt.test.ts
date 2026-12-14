@@ -16,6 +16,12 @@ describe("skimmerShipArt (the artist's ships through the seam)", () => {
     expect([after.fire, after.aim]).toEqual([-1, 0]); // no flash, no direction kept: never an aim cue
     expect(Number.isNaN(poseOf(st({ vx: 0, vy: 0 })).move)).toBe(true);
   });
+  it("step 9: a carrier shows the flag it holds (any of four teams); unset keeps the two-team enemy flag", () => {
+    expect(poseOf(st({ team: 1, carry: 3 })).carry).toBe(3);
+    expect(poseOf(st({ team: 2, carry: 0 })).carry).toBe(0);
+    expect(poseOf(st({ team: 0, carry: -1 })).carry).toBe(1);
+    expect(poseOf(st({ team: 1, carrying: false, carry: 2 })).carry).toBe(-1);
+  });
   it("CTO fix 3: the damage look comes from the 0-4 level (critical at 0, damaged at 1)", () => {
     expect([0, 1, 2, 3, 4].map((level) => poseOf(st({ level })).hp)).toEqual(HULL_LEVEL_HP);
   });

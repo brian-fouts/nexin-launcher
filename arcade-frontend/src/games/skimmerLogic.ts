@@ -13,8 +13,8 @@ export const PHYS = {
 export const shipSpeed = (carrier: boolean) => PHYS.speed * (carrier ? PHYS.carrier : 1);
 
 export const TEAM_NAMES = ["Red", "Green", "Blue", "Yellow"]; // owner 2026-12-13: green vs red (space, no fantasy names)
-/** Team dyes (docs/art/skimmer-skirmish.md "Team dyes"): about 20 points of lightness apart, readable in greyscale. */
-export const DYES = ["#e0443a", "#43c85a", "#3d7bff", "#f2cf3c"];
+/** Team dyes (docs/art/skimmer-skirmish.md palette: the ships' body tones, skimmerArt TEAMS), Red, Green, Blue, Yellow. */
+export const DYES = ["#e8343a", "#39e46a", "#3b8cff", "#ffd23a"];
 /** The arcane fringe colour per team (a lighter tint of the dye) and the neutral magic core. */
 export const FRINGE = ["#ff9a8c", "#a8f0b0", "#a9c4ff", "#fff0a8"];
 export const MAGIC = "#cfefff";
@@ -372,6 +372,36 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
   }
 }
 
+/** Step 9 (3-4 teams) message line: team names, not pilots ("Blue took Red's flag"); your team's deeds in brass
+ *  ("good"), your flag taken or captured in rust ("warn"). `by` is the acting team (server event field). */
+export function teamFlagLine(e: { e: string; tm: number; by?: number | null }, teams: string[], mine: number | null): HudLine {
+  const owner = teams[e.tm] ?? "?", by = e.by != null ? teams[e.by] ?? "?" : null;
+  let text = "";
+  switch (e.e) {
+    case "taken": text = `${by} took ${owner}'s flag`; break;
+    case "dropped": text = `${by} dropped ${owner}'s flag`; break;
+    case "captured": text = `${by} captured ${owner}'s flag`; break;
+    case "returned": text = by ? `${owner} returned their flag` : `${owner}'s flag went home`; break;
+  }
+  const kind: HudLine["kind"] = mine == null ? "normal" : e.by === mine && e.e !== "dropped" ? "good"
+    : e.tm === mine && (e.e === "taken" || e.e === "captured") ? "warn" : "normal";
+  return { text, kind };
+}
+
+/** The scoreboard head for 3-4 teams: one `Name score` per team, in team order, each in its dye (HUD board slot). */
+export function teamScoreParts(score: number[], teams: string[] = TEAM_NAMES): { text: string; color: string }[] {
+  return score.map((v, i) => ({ text: `${teams[i]} ${v}`, color: DYES[i] ?? "#ccc" }));
+}
+
+/** The 3-4 team goal plaque (step 9 brief: `hud.goal`). */
+export const TEAMS_GOAL = { label: "Most captures in 10 minutes:", value: "any enemy flag scores" };
+
+/** Whether pen team `t` is live: 3 teams leave Yellow's pen island on Spoke Station, drawn grey. */
+export const penLive = (t: number, nteams: number) => t < nteams;
+
+/** Pen marks (TileGrid.pen = 1 + team): `[` Red, `]` Green, `{` Blue, `}` Yellow (skimmer_maps TEAM_PENS). */
+export const PEN_CHARS = "[]{}";
+
 // ------------------------------------------------------------------------------------------------ Switches (step 7)
 export const SWITCHES = "switches";
 /** The countdown's message key: one line, replaced in place once a second, ahead of the queue while it runs. */
@@ -516,7 +546,7 @@ export class TileGrid {
       if (ch === "#") this.solid[i] = 1;
       else if (ch === "%") { this.solid[i] = 1; this.ward[i] = 1; }
       else if (ch === "o" || ch === "~") this.low[i] = 1; // "~" open space (step-4 legend): ships no, shots yes
-      else if (ch === "[" || ch === "]") this.pen[i] = ch === "[" ? 1 : 2;
+      else if (PEN_CHARS.includes(ch)) this.pen[i] = 1 + PEN_CHARS.indexOf(ch);
       else if (GATE_CHARS.includes(ch)) this.gate[i] = GATE_CHARS.indexOf(ch) + 1;
       else { const k = CURRENT_CHARS.indexOf(ch); if (k >= 0) this.cur[i] = k + 1; }
     }

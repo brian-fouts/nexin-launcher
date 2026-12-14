@@ -133,7 +133,7 @@ describe("Skimmer Skirmish client", () => {
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(seen.some((s) => s.mine)).toBe(true);
     for (const s of seen) {
-      expect(Object.keys(s).sort()).toEqual(["carrying", "fireAge", "fireDir", "hitAge", "hitDir", "hitTeam", "level",
+      expect(Object.keys(s).sort()).toEqual(["carry", "carrying", "fireAge", "fireDir", "hitAge", "hitDir", "hitTeam", "level",
         "mine", "moving", "now", "pen", "shield", "team", "vx", "vy", "x", "y"]);
       if (s.fireAge >= 0.1) expect(s.fireDir).toBe(0); // the shot's direction only while its flash shows
     }
