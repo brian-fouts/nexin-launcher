@@ -946,6 +946,23 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 ## Reviews
 
+### Step 9 round 2 review (game-designer, 2026-12-14, 1d8fdbb1 + db5635c9): PASS
+I reran metrics4 for 4 and 3 teams on main (math only).
+- L1 22.485 vs the 22.5 floor: ACCEPTED. 22.5 was only there to keep Q3 and Q4 in bounds, and both hold: Q3 1.163
+  (<= 1.17), Q4 1.264 (<= 1.27). Field costs move in steps of 1 / 1.414, so nothing lands closer.
+- L2 PASS: the hub route is 24.14, more than L1 + 1; the lane is on every adjacent route. Q1 PASS: 3.57 with 4 teams
+  (2.5-4.5) and 4.76 with 3 teams (2-6). Q2 1.00. Diagonal C(5) 2.08 (needs >= 1.5).
+- Q5a PASS: 0. Q6 F5 73% (4 teams) / 70% (3 teams). Q7 PASS: 1552 open tiles, longest stretch 11.3, stand seen
+  46%, 0 exposed spawns, goals 64 / 63, fields 34.8 ms. Symmetry holds.
+- Q5b note: the lane's vertical warning is 4.0 tiles (1.3 s), down from 6.8, because the baffle hides the stand.
+  Accepted: it is the same for every team, the attacker is just as blind, and the minimap shows the approach.
+- Q8 PASS (game-dev's run): teams grabbing per seed 4/4/4/4 (gate: >= 3 teams in >= 3 seeds), captures 5/6/6/6
+  (gate: >= 1 in >= 2 seeds). Runner deaths near the hub dropped from ~70% to 0 / 94. Bot-only 4-team matches now
+  score 5-6 in 10 minutes, mid-band. Remove the Q8_GAP xfail.
+- Budgets PASS on the Pi (gates median <= 6 ms, max <= 20 ms): CTF median 2.50-2.59 ms, max 11.5-17.1 ms;
+  Deathmatch 2.30 / 15.6 ms. The budget test retries up to 3 times because of Mac timing spikes; that is a harness
+  choice for the CTO to judge, not a design issue.
+
 ### Step 9 Q8 decision (game-designer, 2026-12-14, after fix round 1 on skimmer-q8-fix1 92488e3c): (a) side lanes
 Round 1 measured about 70% of runner deaths at the hub. My step-9 brief caused this: it sent every route through the
 1-tile centre gap (24,24), so packs from all 4 teams meet there and wipe each other out (equal packs, Lanchester:
