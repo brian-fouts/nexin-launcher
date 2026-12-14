@@ -609,6 +609,41 @@ coloured feathers can't lose vertices. Prefer a per-kind VAT cap exception (Trol
 
 **Wagon:** not started; reviewed when it is.
 
+### Step 10 review 2 (art-director, 2026-12-14): PASS (pending owner motion check), all 9 kinds + Catapult Wagon
+
+Images: `/tmp/castle-battle-lod-review-2/` (ace55fa9). Every clip of every kind read as old | battle pairs, side and
+game camera: gait, attack and die at 24 frames, march/shriek, loop seams (last 2 vs first 2).
+
+**Catapult Wagon (game code, ships next deploy): PASS.** Attack, hit, move, march (2 / 0.67 / 0.126) and die frame
+by frame: the battle draw matches the old parts. Arm cocks back, throws over the top, settles; wheels turn the same;
+flag in the owner's red, frame grey wood; die collapses the same way (wheels off, flag down). Worst frame 1.62 % /
+mean 1.97 (hit), the level fittings' bands; not visible at 0.67. Worst flaw: none visible, all 9 clips.
+
+**Stills (Done means 1-5, 11): PASS, all 9.** Game and map zoom ≤ 0.12 %; same silhouette, tier armour, facing.
+Drake wing outline restored (rebind fix); Harpy feathers keep the owner's colour, body untinted.
+**Knight second texture: accepted.** One material, one draw, so it meets the rule. At 1.4 px/unit the heat map
+shows only fine edge and fur shimmer (4.6-8.7 % > 24, means 6-8.5). The 3x "lighter, flatter" can't be seen at game
+zoom (≤ 0.12 %). If a closer camera ever ships, revisit the occlusion strength.
+
+**Motion (Done means 6-9): PASS, pending owner.** Per kind, old vs battle across every frame of every clip: no
+pair differs in pose, timing or weapon. Worst flaw per kind (frames checked: all 12/24 per clip + seams):
+- Orc Grunt: none visible. Axe in the fist through the overhead swing and the death fall.
+- Centaur: none visible. Gallop and kick seams continuous, hooves together on the seam frames.
+- Minotaur: none visible. The punch and the backward death match the old LOD frame for frame.
+- Dark Shaman: none visible. Staff stays in hand in the cast (arms spread) and the fall.
+- Archer: none visible. Bow draws, nocked arrow on the string to the loose, bow falls with her.
+- Troll: none visible. Club over the shoulder through the smash; walk seam continuous.
+- Goblin Raider: none visible. Dagger in the fist on every stab frame.
+- Fire Dragon: none visible. Wings beat on every frame of hover and attack; no glide frame.
+- Harpy: none visible. Wingbeat continuous through rake and shriek, body bobs with it.
+Pre-existing (old LOD the same, not this step): none new found.
+- Tooling note: the side camera frames the units too high, so feet and the body on the ground are cut off at the
+  quadrant edge. Foot contact was checked on the game camera, where both LODs plant the same. Fix the framing in
+  review.ts (`top = alt + height * 0.45`, box 1.8 h) before the next motion review.
+
+Owner check: in a live Castle Squabble match after the deploy (battle LODs are not in the Menagerie). Watch an Orc
+or Troll swing, an Archer loose, a Harpy rake, a wagon throw, and a death.
+
 ## Catapult Wagon
 
 It is a roster kind but not a VAT horde: catapultWagon.ts moves rigid parts (frame, wheels, arm, rock, flag), 6 draws
