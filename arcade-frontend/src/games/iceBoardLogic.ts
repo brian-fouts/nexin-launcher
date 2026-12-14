@@ -69,9 +69,10 @@ export type Box = [number, number, number, number];
  * The landscape buffer (step 11) makes the board ~2x the objects (drift chunks, pine and prop batches past the map's
  * edge). three.js walks every object twice a frame (camera and sun shadow) plus its matrices, so the board's pieces go
  * into cells of CULL_CELL tiles that are hidden whole when out of view: a frame then walks a few dozen cells, not
- * every chunk of the board and its buffer.
+ * every chunk of the board and its buffer. 2 scenery chunks a cell: on Ice L1 at 4x CPU throttle that walks no more
+ * than the board did before the buffer (4 chunks a cell: ~1.4 ms more).
  */
-export const CULL_CELL = 4 * SCENERY_CHUNK;
+export const CULL_CELL = 2 * SCENERY_CHUNK;
 /** Metres kept round the view when culling cells: shadows cast into the view and tall pines leaning in (tilt). */
 export const CULL_MARGIN = 16;
 
