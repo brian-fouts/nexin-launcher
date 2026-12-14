@@ -5,7 +5,16 @@
 // the last state, so the drawing code reads one full snapshot as before (g.board = [{id, n, tm, k, d, lv, b, c}]).
 
 /** The blocks the server sends only on change. */
-export const KEPT = ["w", "h", "river", "rocks", "fountain", "limit", "roster", "rows"] as const;
+export const KEPT = ["w", "h", "river", "rocks", "fountain", "limit", "roster", "rows", "rules_v"] as const;
+
+/** Step 3a (CTO HC12): the rules this client draws (arcade-backend chonk.py RULES_V: what hooks reflect off and how it
+ *  is drawn). Bumped together with the server's, shipped in one deploy.sh call. */
+export const CHONK_RULES_V = 1;
+
+/** The HUD message for a server on newer rules than this client (static block `rules_v`), else null. */
+export function rulesNotice(serverV: unknown): string | null {
+  return typeof serverV === "number" && serverV > CHONK_RULES_V ? "Chonk Sticks was updated: reload the page to play the new rules" : null;
+}
 
 export type BoardRow = { id: string; n: string; tm: number; k: number; d: number; lv: number; b: number; c: number };
 

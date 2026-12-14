@@ -210,6 +210,10 @@ WATER_SPEED = 1.0  # x the land run speed
 WATER_REVEALS = False  # a chonk in the river lifts no fog (the ally rule is "on the other side")
 FOUNTAIN_R = 41  # 3c rounds 1-2: about r + HOOK_R 58 as before HOOK_R 18, and larger than a chonk 6 (40)
 FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bounce); chonks can't walk into it
+# Step 3a (HC12): the version of the rules a client must draw. Bump it with any change to what hooks reflect off
+# (Game.reflectors) or how it is drawn, and ship arcade-backend and arcade-frontend in one deploy.sh call: a client
+# whose CHONK_RULES_V (chonkStateLogic.ts) is older shows "reload" in the HUD message line.
+RULES_V = 1
 FOUNTAIN_ANCHOR = "fountain"  # a grapple's anchor when it bit the fountain (else the Wall entity it holds)
 PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines
 # and other Walls are 0 or >= this, so a chonk-6 lane always stays open (on land and in the water)
@@ -464,10 +468,11 @@ def on_surface(s, x, y, r):
     return (min(x, RIVER_L - r) if s == 0 else max(x, RIVER_R + r)), y
 
 
-def fountain_hit(x1, y1, x2, y2, hr):
-    """Where along the segment (t 0..1) a hook of radius hr moving x1,y1 -> x2,y2 meets the fountain, or None. A hook
-    that starts touching it counts only while it moves inward (a hook leaving the stone never sticks to it)."""
-    fx, fy, fr = FOUNTAIN
+def fountain_hit(x1, y1, x2, y2, hr, circle=FOUNTAIN):
+    """Where along the segment (t 0..1) a hook of radius hr moving x1,y1 -> x2,y2 meets the fountain (or another
+    `circle` (x, y, r)), or None. A hook that starts touching it counts only while it moves inward (a hook leaving the
+    stone never sticks to it)."""
+    fx, fy, fr = circle
     lim = fr + hr
     if (x1 - fx) ** 2 + (y1 - fy) ** 2 <= lim * lim:
         return 0.0 if (x2 - x1) * (x1 - fx) + (y2 - y1) * (y1 - fy) < 0 else None
@@ -807,6 +812,7 @@ class Game(BaseGame):
         self.effects: list = []  # timed and placed item entities: flare, wall, totem, mine (C32)
         self._wall_fx: list = []  # the live Walls and their rects: rebuilt when one comes or goes
         self._wrects: list = []
+        self._refl: list = self._reflectors()  # HC11: what hooks reflect off (rebuilt with the Walls)
         self._lit: list = []  # landed Flares (sees)
         self._fog_v = 0  # bumped at the end of every tick: the reveal sources are gathered once per tick per team
         self._rev_v, self._rev = -1, ([], [])
@@ -1082,6 +1088,20 @@ class Game(BaseGame):
     def _walls_changed(self):
         self._wall_fx = [e for e in self.effects if e["k"] == "wall"]
         self._wrects = [e["rect"] for e in self._wall_fx]
+        self._refl = self._reflectors()
+
+    def _reflectors(self):
+        """See reflectors(). In the order a tie is broken (the first listed wins an equal t): Walls, edges, fountain."""
+        return ([("wall", *rc, i) for i, rc in enumerate(self._wrects)] + [("edges", 0, 0, W, H)]
+                + [("fountain", *FOUNTAIN)])
+
+    def reflectors(self):
+        """HC11 (step 3a): everything a hook reflects off, the only source of reflections (_wall reads nothing else),
+        each one drawn by the client from the view: ("wall", x, y, w, h, i) = a live Wall (fx_on rows, i into
+        _wall_fx), ("edges", 0, 0, W, H) = the map's four edges (static block w, h), ("fountain", x, y, r) (static
+        block "fountain"). Spawn shields don't reflect: a shielded chonk sends the hook home (event "block", its ring
+        drawn from the row's sh). Any change here bumps RULES_V (HC12)."""
+        return self._refl
 
     def _oldest(self, k, cap, **match):
         """Drop the oldest of kind k matching `match` while there are `cap` or more (a new one replaces it)."""
@@ -1544,16 +1564,30 @@ class Game(BaseGame):
         self.emit("throw", x=c.x, y=c.y)
 
     def _wall(self, x1, y1, x2, y2, hr=0.0):
-        """The first wall the segment meets: placed Walls (segment vs rect), the four map edges (tech S4) and the
-        fountain (a hook of radius hr vs its circle). Returns (t 0..1, axis "x"|"y"|"f" (the fountain)|None, the Wall
-        entity or None) or None; axis None = it started inside a rect."""
-        w = first_wall(x1, y1, x2, y2, self._wrects)
-        tf = fountain_hit(x1, y1, x2, y2, hr)
-        if tf is not None and (w is None or tf < w[0]):
-            return tf, "f", None
-        if w is None:
-            return None
-        return w[0], w[1], self._wall_fx[w[2]] if w[2] >= 0 else None
+        """The first reflector (reflectors(), HC11) the segment meets: a placed Wall (segment vs rect), a map edge (tech
+        S4) or the fountain (a hook of radius hr vs its circle). Returns (t 0..1, axis "x"|"y"|"f" (a circle)|None, the
+        Wall entity for a Wall, the circle (x, y, r) for "f", else None) or None; axis None = it started inside a rect."""
+        best = None
+        dx, dy = x2 - x1, y2 - y1
+        for rf in self._refl:
+            kind = rf[0]
+            if kind == "wall":
+                e = seg_rect_entry(x1, y1, x2, y2, rf[1:5])
+                if e is not None and (best is None or e[0] < best[0]):
+                    best = (e[0], e[1], self._wall_fx[rf[5]])
+            elif kind == "edges":
+                _, ex0, ey0, ex1, ey1 = rf
+                for lim, d, v1, v2, ax, low in ((ex0, dx, x1, x2, "x", True), (ex1, dx, x1, x2, "x", False),
+                                                (ey0, dy, y1, y2, "y", True), (ey1, dy, y1, y2, "y", False)):
+                    if d and (v2 < lim if low else v2 > lim):
+                        t = clamp((lim - v1) / d, 0.0, 1.0)
+                        if best is None or t < best[0]:
+                            best = (t, ax, None)
+            else:  # "fountain"
+                t = fountain_hit(x1, y1, x2, y2, hr, rf[1:4])
+                if t is not None and (best is None or t < best[0]):
+                    best = (t, "f", rf[1:4])
+        return best
 
     def _hooks(self, dt):
         keep = []
@@ -1856,7 +1890,7 @@ class Game(BaseGame):
                     h["back"] = True
                 return
             t, axis, wfx = wall
-            if wfx is not None and wfx["tm"] != o.team:  # each enemy hook hit wears a Wall down
+            if axis != "f" and wfx is not None and wfx["tm"] != o.team:  # each enemy hook hit wears a Wall down
                 wfx["hits"] -= 1
                 if wfx["hits"] <= 0:
                     self._fx_remove(wfx)
@@ -1864,7 +1898,7 @@ class Game(BaseGame):
             if axis is not None and h.get("nb", 0) < BOUNCE_LIMIT:
                 # owner: "hooks should bounce when they hit walls": Walls, all four edges and the fountain
                 if axis == "f":  # owner: "at an angle that makes sense for circle based collisions": v' = v - 2(v.n)n
-                    fx, fy, fr = FOUNTAIN
+                    fx, fy, fr = wfx  # (the reflector's circle)
                     nd = dist(h["x"], h["y"], fx, fy) or 1.0
                     nx, ny = (h["x"] - fx) / nd, (h["y"] - fy) / nd
                     h["vx"], h["vy"] = reflect(h["vx"], h["vy"], nx, ny)
@@ -2669,7 +2703,7 @@ class Game(BaseGame):
         rv0, bv0 = since if isinstance(since, list) and len(since) == 2 else (None, None)
         if rv0 != bv[0]:
             # no rocks since inventory step 4 ("rocks": [] for older clients); the live Walls go out every tick in fx_on
-            out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": [], "fountain": list(FOUNTAIN),
+            out.update({"w": W, "h": H, "river": [RIVER_L, RIVER_R], "rocks": [], "fountain": list(FOUNTAIN), "rules_v": RULES_V,
                         "limit": self.limit, "roster": roster})
         if bv0 != bv[1]:
             out["board"] = board

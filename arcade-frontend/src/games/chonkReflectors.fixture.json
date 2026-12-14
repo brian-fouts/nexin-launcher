@@ -1,0 +1,31 @@
+{
+ "rules_v": 1,
+ "w": 1628,
+ "h": 612,
+ "fountain": [
+  814.0,
+  306.0,
+  41
+ ],
+ "reflectors": [
+  [
+   "edges",
+   0,
+   0,
+   1628,
+   612
+  ],
+  [
+   "fountain",
+   814.0,
+   306.0,
+   41
+  ]
+ ],
+ "kinds": [
+  "wall",
+  "edges",
+  "fountain"
+ ],
+ "walls_live": false
+}

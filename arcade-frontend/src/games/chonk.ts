@@ -14,7 +14,7 @@ import { FOG, enemyBank } from "./chonkFog";
 import { BankFog } from "./chonkBank";
 import { BANK_SWITCH, revealSet, revealSources } from "./chonkBankLogic";
 import { FountainFx, drawFountain } from "./chonkFountain";
-import { fountainAt } from "./chonkFountainLogic";
+import { FOUNTAIN_R, fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { WadeFx } from "./chonkWade";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
@@ -24,7 +24,7 @@ import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from ".
 import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic } from "./chonkShopLogic";
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
-import { keepBlocks } from "./chonkStateLogic";
+import { keepBlocks, rulesNotice } from "./chonkStateLogic";
 import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
@@ -152,6 +152,8 @@ export default function chonk(c: GameCtx): GameClient {
   return {
     state(g, events, st, now) {
       if (st) stat = st;
+      const rules = rulesNotice(g.rules_v); // step 3a (HC12): only in the static block, so once per change
+      if (rules) shell.message(rules, "warn", "rules");
       g = lastG = keepBlocks(g, lastG);
       snaps.push(g, now);
       const myId = g.me?.id;
@@ -257,8 +259,9 @@ export default function chonk(c: GameCtx): GameClient {
       // the river fountain (plan step 3b): where the server says (map block `fountain` [x, y, r], step 4), else the middle
       const fountain = !bare ? null : g.fountain ? fountainPos(g.fountain) : fountainAt(g.river, g.h);
       if (fountain) {
-        fountainFx.at(fountain[0], fountain[1]);
-        drawFountain(g2, fountain[0], fountain[1], now);
+        const fr = g.fountain?.[2] ?? FOUNTAIN_R; // step 3a (HC11): drawn at the server's r, the circle hooks reflect off
+        fountainFx.at(fountain[0], fountain[1], fr);
+        drawFountain(g2, fountain[0], fountain[1], now, fr);
       }
       orcs.occlude(fountain);
       g2.save(); g2.beginPath(); g2.rect(0, -g.h, g.w, 3 * g.h); g2.clip(); // the stalls' shadows stop at the map's outer edges

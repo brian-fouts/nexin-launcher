@@ -2375,6 +2375,41 @@ Built in arcade-backend `chonk.py`, tests in `test_chonk_chain.py` (18) plus `te
 - AD-A5 (art-director ruling, fix round 1): the server cut stays exactly at the `sees()` edge (HC7: no chain point
   inside unrevealed fog); the fade into the soft fog edge is client-side, in 3e.
 
+### Step 3a build (game-dev, 2026-12-14): the veering check (c99b14c3)
+**Cause, recorded.** The timing in the facts above holds: from 22:51 to 23:53 UTC on 2026-12-13 the server reflected
+hooks off a fountain the client did not draw, and the feedback came at 23:46. That is the likely cause, and the
+step-4 frontend deploy fixed it. The check found two more gaps:
+- **The drawn fountain was 4 u too big.** The client drew the stone at its art size, FOUNTAIN_R 45 (chonkFountainLogic.ts).
+  The server reflects at 41 (3c rounds 1-2) + the hook's r, so a hook bounced 4 u inside the drawn waterline. That is
+  small, not "way off the rails". Fixed: the fountain art is drawn scaled to the server's `fountain` r (fountainScale),
+  and its sparks and lodged grapples sit on that circle too. The stone now looks 9% smaller: the art-director sees it in 3f.
+- **Walls reflect hooks but the client draws no Walls.** Walls come only from items. No live path places one: bots
+  don't use items (BOT_ITEMS false) and the client has no item shop. But the server still takes `{item}` buys and
+  `{act: "use"}` from any socket, so a hand-made client could place a Wall the other players can't see. Not fixed here
+  (an owner/planner call: refuse item messages until the client has items, or draw Walls first). Guarded: the
+  contract fixture carries `walls_live` (= BOT_ITEMS), and vitest fails while Walls are live and undrawn.
+**HC11.** `Game.reflectors()` is the one list (Walls, the edges, the fountain, in tie-break order), rebuilt with the
+Walls. `_wall` reads nothing else, and the fountain bounce takes its circle from it. Same results as before: all 525
+chonk backend tests pass unchanged. Spawn shields don't reflect: a shielded chonk sends the hook home (`block`), and
+its ring is drawn from the row's `sh`.
+**HC12.** `RULES_V` (chonk.py) = `CHONK_RULES_V` (chonkStateLogic.ts) = 1, sent as `rules_v` in the static block and
+kept by keepBlocks. A client on older rules shows "Chonk Sticks was updated: reload the page to play the new rules" in
+the HUD message line (key `rules`), never over the map.
+**Tests.**
+- arcade-backend `test_chonk_reflectors.py`:
+  - the list is the only source (the `_wall` and `_hook_out` sources read no other walls);
+  - each reflector is in the view the client draws (edges = w, h; fountain = the static block; Walls = fx_on rows);
+  - 1000 seeded river throws traced with the server's own `_wall`, math only, about 0.1 s. Every reflection lies on a
+    listed reflector, and fountain, x-edge and y-edge hits each happen more than 20 times;
+  - rules_v is sent only in the static block;
+  - the contract fixture `arcade-frontend/src/games/chonkReflectors.fixture.json` is current (regenerate it with
+    `CHONK_WRITE_FIXTURES=1`).
+- arcade-frontend `chonkReflectors.test.ts`:
+  - every live reflector kind has a drawing;
+  - the drawn waterline arc equals the fixture's r, and sparks start on it;
+  - CHONK_RULES_V equals the server's, and the reload notice appears only for newer rules.
+- arcade-frontend `chonkHudMessages.test.ts`: the reload notice lands in the top bar's message line (real client + Hud).
+
 ### Step 3e build (game-dev, 2026-12-14): the chain drawn along its path (07d91207, 2da98ab9)
 Built in arcade-frontend: `chonkChainPath.ts` (one hook's polyline), `chonkHookMotion.ts` (the tip, head and catch
 between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are in `chonkChainPath.test.ts` (20 tests).

@@ -5,7 +5,7 @@
 // top() (spout, basin water, overflow), then FountainFx.draw() after the hooks.
 import { drawMeatHook } from "./chonkArt";
 import {
-  BASIN, FOUNTAIN_R, RIM_H, TAN, WAKE_LEN, biteBurst, bitAt, bowWidth, contactPoint, fountainPlace, ripple, sparkBurst,
+  BASIN, FOUNTAIN_R, RIM_H, TAN, WAKE_LEN, biteBurst, bitAt, bowWidth, contactPoint, fountainPlace, fountainScale, ripple, sparkBurst,
   spoutArc, wakePoint, type Bit,
 } from "./chonkFountainLogic";
 
@@ -219,14 +219,19 @@ export function drawFountainTop(g2: CanvasRenderingContext2D, fx: number, fy: nu
 
 /** The last frame's fountain cost (ms; water + sprite + top), for the CTO budget check (tools/fountain-review). */
 export const fountainCost = { ms: 0, water: 0, sprite: 0, top: 0 };
-/** The whole fountain in its order: the water round it, the stone, the water on and over it. */
-export function drawFountain(g2: CanvasRenderingContext2D, fx: number, fy: number, now: number) {
+/** The whole fountain in its order: the water round it, the stone, the water on and over it. Step 3a (HC11): drawn
+ *  at the server's radius `r` (map block `fountain` [x, y, r]: what hooks reflect off), the art scaled about its
+ *  centre from its FOUNTAIN_R design size, so the drawn waterline is the collision circle. */
+export function drawFountain(g2: CanvasRenderingContext2D, fx: number, fy: number, now: number, r = FOUNTAIN_R) {
   const t0 = performance.now();
+  const k = fountainScale(r);
+  if (k !== 1) { g2.save(); g2.translate(fx, fy); g2.scale(k, k); g2.translate(-fx, -fy); }
   drawFountainWater(g2, fx, fy, now);
   const t1 = performance.now();
   drawFountainSprite(g2, fx, fy);
   const t2 = performance.now();
   drawFountainTop(g2, fx, fy, now);
+  if (k !== 1) g2.restore();
   const t3 = performance.now();
   fountainCost.ms = t3 - t0; fountainCost.water = t1 - t0; fountainCost.sprite = t2 - t1; fountainCost.top = t3 - t2;
 }
@@ -242,10 +247,10 @@ export class FountainFx {
   private bits: Live[] = [];
   private lodged: Lodged[] = [];
   private seed = 1;
-  constructor(private fx = 0, private fy = 0) {}
+  constructor(private fx = 0, private fy = 0, private r = FOUNTAIN_R) {}
 
-  /** Where the fountain is (the map's river middle). */
-  at(fx: number, fy: number) { this.fx = fx; this.fy = fy; }
+  /** Where the fountain is (the map's river middle) and its radius (the server's, step 3a). */
+  at(fx: number, fy: number, r = FOUNTAIN_R) { this.fx = fx; this.fy = fy; this.r = r; }
 
   private add(list: Bit[], now: number) {
     for (const b of list) {
@@ -258,16 +263,16 @@ export class FountainFx {
   /** A hook bounced off the stone: centre (hx, hy) at the touch, flying off along (dx, dy). `now`: when the burst starts
    *  (the caller passes the event's arrival plus the draw delay, so the sparks fly when the drawn hook touches). */
   spark(hx: number, hy: number, dx: number, dy: number, now: number) {
-    const [cx, cy] = contactPoint(hx, hy, this.fx, this.fy), l = Math.hypot(hx - this.fx, hy - this.fy) || 1;
+    const [cx, cy] = contactPoint(hx, hy, this.fx, this.fy, this.r), l = Math.hypot(hx - this.fx, hy - this.fy) || 1;
     this.add(sparkBurst(cx, cy, dx, dy, (hx - this.fx) / l, (hy - this.fy) / l, this.seed++), now);
   }
 
   /** A grapple of owner `o` bit the rim: dust and chips at the touch, the hook lodged on the rim for `secs` (the pull). */
   bite(hx: number, hy: number, r: number, secs: number, o: string, now: number) {
     const l = Math.hypot(hx - this.fx, hy - this.fy) || 1, nx = (hx - this.fx) / l, ny = (hy - this.fy) / l;
-    const [cx, cy] = contactPoint(hx, hy, this.fx, this.fy);
+    const [cx, cy] = contactPoint(hx, hy, this.fx, this.fy, this.r);
     this.add(biteBurst(cx, cy, nx, ny, this.seed++), now);
-    const rr = BASIN.rTop - 2, lod = this.lodged.find((x) => !x.on) ?? (this.lodged[this.lodged.length] = { x: 0, y: 0, a: 0, r: 0, o: "", from: 0, until: 0, on: false });
+    const rr = (BASIN.rTop - 2) * fountainScale(this.r), lod = this.lodged.find((x) => !x.on) ?? (this.lodged[this.lodged.length] = { x: 0, y: 0, a: 0, r: 0, o: "", from: 0, until: 0, on: false });
     // on the rim top, its point bitten into the stone: flying inward (toward the centre)
     Object.assign(lod, { x: this.fx + nx * rr, y: this.fy + ny * rr - (RIM_H - 2) * TAN, a: Math.atan2(-ny, -nx), r, o, from: now, until: now + secs * 1000, on: true });
   }

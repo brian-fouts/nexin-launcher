@@ -8,6 +8,9 @@ import { TILT } from "./iceBoardCamera";
 
 /** arcade-backend chonk.py FOUNTAIN_R: the solid circle hooks bounce off and chonks walk round. */
 export const FOUNTAIN_R = 45;
+/** Step 3a (HC11): the fountain art is designed at FOUNTAIN_R and drawn scaled to the server's radius r (map block
+ *  `fountain` [x, y, r], chonk.py FOUNTAIN_R 41): the drawn waterline is the circle hooks reflect off. */
+export const fountainScale = (r: number) => (r > 0 ? r / FOUNTAIN_R : 1);
 /** Where it stands: the river's middle (chonk.py FOUNTAIN = (MID, H / 2, FOUNTAIN_R)). */
 export const fountainAt = (river: [number, number], h: number): [number, number] => [(river[0] + river[1]) / 2, h / 2];
 

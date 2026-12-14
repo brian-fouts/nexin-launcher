@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { SHOP } from "./chonkShopLogic";
 import { chonkHook } from "./chonkHudLogic";
+import { CHONK_RULES_V } from "./chonkStateLogic";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./chonkOrcs", () => ({ ChonkOrcs: class { thrown() {} died() {} dispose() {} ready() { return false; } } }));
@@ -74,6 +75,18 @@ describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
     expect(line.children[0].textContent).toBe(`${EVIL}19 got you`); // textContent, never markup
     expect(line.innerHTML).toBe("");
     expect(msgLine()).toHaveLength(1);
+  });
+
+  it("step 3a (HC12): a server on newer rules shows the reload notice in the top bar's message line; same rules: none", () => {
+    expect(msgLine()).toHaveLength(0); // (the first view carried no rules_v)
+    state({ ...view(), rules_v: CHONK_RULES_V }, []);
+    expect(msgLine()).toHaveLength(0);
+    state({ ...view(), rules_v: CHONK_RULES_V + 1 }, []);
+    const on = msgLine();
+    expect(on).toHaveLength(1);
+    expect(on[0].title).toMatch(/updated: reload/);
+    expect(inside(on[0], top())).toBe(true);
+    expect(toasts).toEqual([]);
   });
 
   it("the walk-to-stall line goes to the message line too", () => {
