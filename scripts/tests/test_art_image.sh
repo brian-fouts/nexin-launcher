@@ -235,6 +235,15 @@ has "pose: ...named as sticking up" "sticks up instead of lying down" "$out"
 node "$FX" "$T/fx/pose-strings-none" pose-strings-none gunner; node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-none" > /dev/null
 check "pose: a gunner export without string joints is not judged (arcade's older game LOD)" 0 $?
 out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-strings-up"); check "pose gate: the art build fails sticking-up strings" 1 $?
+# AD FAIL 568998cb: tips must end on the body (not raked out past the hip) and never jut > 35 deg forward of the thigh
+node "$FX" "$T/fx/pose-strings-near" pose-strings-near gunner; node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-near" > /dev/null
+check "pose: strings ending on the thigh and hanging in walk pass" 0 $?
+node "$FX" "$T/fx/pose-strings-far" pose-strings-far gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-far"); code=$?
+check "pose: strings raked out past the hip at the end of die fail" 1 "$code"
+has "pose: ...named as raked out" "rakes out past the hip" "$out"
+node "$FX" "$T/fx/pose-strings-fwd" pose-strings-fwd gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-fwd"); code=$?
+check "pose: strings jutting forward of the thigh in walk fail" 1 "$code"
+has "pose: ...named as bristles" "walk: StringR points 60 deg forward of the thigh" "$out"
 # the art build runs the gunner's pose rules (--clip-pose --all) on the files the folder has; a regression blocks it
 node "$CHECK" --clip-pose --all "$T/fx/pose-hem-pass" > /dev/null; check "pose gate: the art build passes a trailing hem" 0 $?
 out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-hem-into"); check "pose gate: the art build fails a hem into the move" 1 $?

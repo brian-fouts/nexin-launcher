@@ -503,6 +503,17 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   slightly uneven (more joints and/or per-string spread/twist, more body friction); in walk/run they hang down and
   trail slightly back, never more than ~35 deg forward of the thigh. Recorded from the artist's GIFs/crops and
   Blender renders (/tmp/gunner-die-review); the next review records with art-motion.py.
+- **Hip strings fix round 1 (2026-12-14, artist):** re-baked from the pre-string export. Chains: `StringR1-3` (3 joints,
+  4 right strings) and `StringL1-2` (3 left strings): 65 joints (the limit), tris/primitives/draw calls unchanged.
+  Simulation: 3 points per bone, drag 6/s, bend 0.2, body friction 0.9, pushes 80% absorbed; every point stays within
+  a max distance (9 cm at the tip, growing down the string) of where the thigh would carry it, so the strings settle on
+  the thigh instead of raking out; the gaits get the air of the move (wind 1.2) and every point is clamped to at most
+  12 deg forward of its thigh seen from the side. Per-string weights: a random bend-point shift (+-12% of the length)
+  and 10-40% thigh weight growing to the tip, so strings curve and differ. Gate (art-pose `stringsHang`): die adds
+  `nearTol 0.16` (tip = last joint + one bone, within 16 cm of the thigh bone: radius ~0.11 + 5 cm) and upTol 0.05 (a
+  string on the raised left thigh may end a little above its root); walk/run `fwdDeg 35`. Round-1 art fails it (die
+  tips 0.38-0.39 m, run 76-85 deg, walk 68 deg); this bake passes (die 0.13/0.16 m, run 14/29 deg, walk 16/23 deg).
+  Recorded with art-motion.py on a local dev server: /tmp/gunner-die-review/r2/{side,front,game}/{die,walk,run}{.gif,-strip.png}.
 - **Open items:** scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 

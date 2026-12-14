@@ -26,7 +26,10 @@ export const PLANT_HEIGHT = 0.03
  * clip's move direction `move` ([x, z] in model space; the model faces +Z, its right is -X). stringsHang (models with
  * hanging string chains String<side>1 -> String<side>2 on the Hips): each chain swings at least swingDeg in the Hips'
  * frame over the clip (secondary motion, never still under a moving body) and on the last frame its lower joint is no
- * more than upTol m above its root (lies under gravity, never sticks up). Files without String joints are not judged.
+ * more than upTol m above its root (lies under gravity, never sticks up); nearTol: on the last frame each chain's tip
+ * (last joint plus one bone) is within nearTol m of its thigh bone (UpLeg -> Leg; thigh radius ~0.11 + 5 cm), lying on
+ * the body, never raked out onto the floor; fwdDeg: seen from the side, root -> tip never points more than fwdDeg
+ * forward of the thigh on any frame (hangs and trails, no bristles). Files without String joints are not judged.
  */
 export const POSE = {
   mummy: {
@@ -52,7 +55,11 @@ export const POSE = {
       walk_right: { hemTrails: { move: [-1, 0], maxDeg: 45 } },
       walk_left: { hemTrails: { move: [1, 0], maxDeg: 45 } },
       // open-work 2026-12-14 step 12: the three hip strings stuck out stiffly in the die end pose; now baked to fall
-      die: { stringsHang: { swingDeg: 20, upTol: 0.01 } },
+      // AD FAIL 568998cb: the end pose raked past the hip, run/walk jutted forward; tips near the thigh, <= 35 deg forward.
+      // upTol 0.05: a string lying along the raised left thigh may end a little above its root
+      die: { stringsHang: { swingDeg: 20, upTol: 0.05, nearTol: 0.16 } },
+      walk: { stringsHang: { fwdDeg: 35 } },
+      run: { stringsHang: { fwdDeg: 35 } },
     },
   },
 }
@@ -272,21 +279,37 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
     }
     // hanging strings follow the body and lie down under gravity (stringsHang)
     if (r.stringsHang) {
+      const R = r.stringsHang
       const sides = Object.keys(model.byBone).filter((b) => /^String\w+1$/.test(b) && model.byBone[b.slice(0, -1) + '2'] !== undefined).map((b) => b.slice(0, -1))
       // no string joints: an export from before the string bake (arcade's game LOD until its next art image), not judged
       const H = model.byBone.Hips, times = frameTimes(clip.seconds)
       for (const sd of sides) {
-        const a = model.byBone[sd + '1'], b = model.byBone[sd + '2']
-        let first = null, swing = 0, last = null
+        const chain = []
+        for (let i = 1; model.byBone[sd + i] !== undefined; i++) chain.push(model.byBone[sd + i])
+        const leg = sd.endsWith('R') ? 'Right' : 'Left', hip = model.byBone[leg + 'UpLeg'], knee = model.byBone[leg + 'Leg']
+        let first = null, swing = 0, last = null, near = 0, fwd = -Infinity
         for (const t of times) {
-          const w = pose(model, clip, t), pa = pos(w[a]), pb = pos(w[b])
+          const w = pose(model, clip, t), pa = pos(w[chain[0]]), pb = pos(w[chain[1]])
+          // tip: the last joint plus one more bone (the bake's bones are equal length)
+          const pl = pos(w[chain[chain.length - 1]]), pp = pos(w[chain[chain.length - 2]]), tip = pl.map((x, i) => 2 * x - pp[i])
           const local = unit(dir(transpose3(w[H]), pb.map((x, i) => x - pa[i])))
           if (!first) first = local
           swing = Math.max(swing, angleBetween(first, local))
           last = pb[1] - pa[1]
+          if (hip !== undefined && knee !== undefined) {
+            const A = pos(w[hip]), B = pos(w[knee]), ab = B.map((x, i) => x - A[i]), at = tip.map((x, i) => x - A[i])
+            const u = Math.max(0, Math.min(1, at.reduce((a, x, i) => a + x * ab[i], 0) / ab.reduce((a, x) => a + x * x, 0)))
+            near = Math.hypot(...tip.map((x, i) => x - A[i] - u * ab[i]))
+            // forward of the thigh, seen from the side (model faces +Z, Y up)
+            const pitch = (v) => (Math.atan2(v[2], -v[1]) * 180) / Math.PI, st = tip.map((x, i) => x - pa[i])
+            fwd = Math.max(fwd, ((pitch(st) - pitch(ab) + 540) % 360) - 180)
+          }
         }
-        if (swing < r.stringsHang.swingDeg) fail('pose-strings', clip.name, `${sd} swings ${swing.toFixed(0)} deg against the hips, want >= ${r.stringsHang.swingDeg} (still strings under a moving body)`)
-        if (last > r.stringsHang.upTol) fail('pose-strings', clip.name, `${sd} ends ${f2(last)} m above its root, want <= ${r.stringsHang.upTol} (sticks up instead of lying down)`)
+        if (process.env.ART_POSE_DEBUG) console.log(clip.name, sd, { swing: +swing.toFixed(1), last: +last.toFixed(3), near: +near.toFixed(3), fwd: +fwd.toFixed(1) })
+        if (R.swingDeg !== undefined && swing < R.swingDeg) fail('pose-strings', clip.name, `${sd} swings ${swing.toFixed(0)} deg against the hips, want >= ${R.swingDeg} (still strings under a moving body)`)
+        if (R.upTol !== undefined && last > R.upTol) fail('pose-strings', clip.name, `${sd} ends ${f2(last)} m above its root, want <= ${R.upTol} (sticks up instead of lying down)`)
+        if (R.nearTol !== undefined && near > R.nearTol) fail('pose-strings', clip.name, `${sd} tip ends ${f2(near)} m from the thigh bone, want <= ${R.nearTol} (rakes out past the hip instead of lying on the body)`)
+        if (R.fwdDeg !== undefined && fwd > R.fwdDeg) fail('pose-strings', clip.name, `${sd} points ${fwd.toFixed(0)} deg forward of the thigh, want <= ${R.fwdDeg} (juts forward like bristles)`)
       }
     }
     // M2: the last frame blends into idle frame 0
