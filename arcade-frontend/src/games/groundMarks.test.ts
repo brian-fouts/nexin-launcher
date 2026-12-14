@@ -107,7 +107,8 @@ describe("Shroom World ground marks (tech D4)", () => {
     expect(shadowTell(0.8, false)).toBeGreaterThan(0);
     expect(shadowTell(1, false)).toBe(1);
     expect(shadowTell(1, true)).toBe(0); // the arrow has landed
-    expect(heatTell(0.5, false)).toBe(0.5);
+    expect(heatTell(0.5, false)).toBeGreaterThan(0); // a soft glow well before (its hot core: breathFxLogic.test.ts)
+    expect(heatTell(0.5, false)).toBeLessThan(heatTell(0.95, false));
     expect(heatTell(0, true)).toBe(1);
   });
 });

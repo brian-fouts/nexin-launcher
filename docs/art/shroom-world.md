@@ -35,6 +35,11 @@ holes in the ground. If it's a grenade then it should look blown up. make it fit
 - **Dragon:** rears and its throat/mouth glows for the fuse; the target ground heats up: a dull orange glow spreading
   from the centre out to the blast radius, with rising heat shimmer or smoke wisps and a few embers. Soft edge,
   never a drawn outline. The blast is the existing Tower Defense flame jet (`breathFx`) plus a short fire/dust burst.
+  The jet leaves the dragon's mouth (it flies: the real upper-teeth bone, else altitude + head offset), angled down
+  onto the spot and turned to face the camera; it runs from late in the wind-up (fuse 0.85) through the whole blast
+  (~0.55 s), reaches the spot as the blast starts (only then the hot core, ground fire and crater flash), and on
+  stopping pulls back into the mouth, opaque orange, gone below 0.3 power: never a pale see-through streak
+  (art-director FAIL on live L5, 2026-12-14; Castle Squabble's level breath gets the same fade).
 - Blast area = the server's `radius` (archer 0.7 tiles, dragon 1.4 tiles): the heat glow and the crater fill that
   size so the hit area stays honest.
 

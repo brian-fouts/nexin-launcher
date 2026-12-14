@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { Horde, modelUrl, type RosterEntry } from "../td/render/horde";
 import { tiltCamera } from "./iceBoardCamera";
-import { BreathFx } from "./breathFx";
+import { BreathFx, MouthSnap } from "./breathFx";
 import type { Breath } from "./breathFxLogic";
 import { CastFrame, type ModelDraw } from "./modelLayerLogic";
 
@@ -18,6 +18,7 @@ export class ModelLayer {
   private cast: CastFrame;
   private dead = false;
   private breath = new BreathFx();
+  private mouths = new MouthSnap();
   private clock = 0;
   /** Dragon breaths (Tower Defense's flame jet and ground fire) to draw with the next render, in world units. */
   breaths: Breath[] = [];
@@ -78,6 +79,7 @@ export class ModelLayer {
       this.renderer.setSize(w, h, false);
     }
     this.clock += dt;
+    if (this.breaths.length) this.mouths.snap(this.breaths, this.roots("fire-dragon"));
     this.breath.update(this.breaths, this.clock, dt);
     for (const u of this.extras) u(dt);
     this.renderer.render(this.scene, this.camera);

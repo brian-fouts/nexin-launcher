@@ -3,6 +3,7 @@
 // monsters").
 import * as THREE from "three";
 import type { HordeDraw, RosterEntry } from "../td/render/horde";
+import { DRAGON_MOUTH, dragonBreathP, type Breath } from "./breathFxLogic";
 
 export type ModelDraw = { key: string; kind: string; x: number; y: number; heading?: number; speed?: number; fight?: boolean;
   tint?: string | null;
@@ -151,7 +152,8 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[]; from?:
       // her blast can be told, she shoots over the end of the fuse
       const ac: number | undefined = kind === "archer" ? e.ac : undefined;
       out.push({ key, kind, x: sx, y: sy, heading: Math.atan2(e.h[1] - sy, e.h[0] - sx), speed: 0,
-        fight: kind === "archer" ? (ac !== undefined ? ac >= 0 : (e.fz ?? 0) > 0.35 || !!e.bl) : !!e.bl,
+        // a dragon rears up into its breathing clip while it breathes (from late in its wind-up: dragonBreathP)
+        fight: kind === "archer" ? (ac !== undefined ? ac >= 0 : (e.fz ?? 0) > 0.35 || !!e.bl) : dragonBreathP(e.fz ?? 0, !!e.bl) !== null,
         clip: ac !== undefined && ac >= 0 ? ac : undefined });
     }
   });
@@ -166,14 +168,18 @@ function halted(from: any[], to: any[], id: unknown): boolean {
   return !!a && !!b && a.x === b.x && a.y === b.y;
 }
 
-/** Fire dragons breathing onto their spots right now: Tower Defense's flame jet from the post to the spot, the spot
- *  burning (breathFx.ts). */
-export function shroomBreaths(en: any[]): import("./breathFxLogic").Breath[] {
-  const out: import("./breathFxLogic").Breath[] = [];
+/** Fire dragons breathing onto their spots right now: Tower Defense's flame jet from the dragon's mouth (it flies:
+ *  DRAGON_MOUTH above and ahead of its post) down onto the spot, from late in its wind-up through its whole blast, the
+ *  spot burning once the blast starts (breathFx.ts, dragonBreathP). */
+export function shroomBreaths(en: any[]): Breath[] {
+  const out: Breath[] = [];
   en.forEach((e, i) => {
-    if (e.k !== "boom" || e.by !== "fire-dragon" || !e.bl) return;
-    const [sx, sy] = e.s ?? e.h;
-    out.push({ id: 1000 + i, x: sx, z: sy, x2: e.h[0], z2: e.h[1], frost: false, p: 0.4, r: e.r * 0.8 });
+    if (e.k !== "boom" || e.by !== "fire-dragon") return;
+    const p = dragonBreathP(e.fz ?? 0, !!e.bl);
+    if (p === null) return;
+    const [sx, sy] = e.s ?? e.h, a = Math.atan2(e.h[1] - sy, e.h[0] - sx);
+    out.push({ id: 1000 + i, x: sx + Math.cos(a) * DRAGON_MOUTH.fwd, z: sy + Math.sin(a) * DRAGON_MOUTH.fwd, y: DRAGON_MOUTH.up,
+      x2: e.h[0], z2: e.h[1], frost: false, p, r: e.r * 0.8 });
   });
   return out;
 }

@@ -19,3 +19,36 @@ export class BreathFx {
     this.fires.update(fires, t);
   }
 }
+
+/** The fire dragon's upper teeth (European Dragon rig; ThroatGlows' mouth bone). */
+const MOUTH = /^DEF-?Teeth_?Top/;
+
+/** Puts flying dragons' breaths (those with a mouth height `y`) on the real mouth bone of the dragon drawn nearest
+ *  (within `near` world units), so the jet leaves its jaws as it flaps; others keep their estimate (DRAGON_MOUTH). */
+export class MouthSnap {
+  private bones = new WeakMap<THREE.Object3D, THREE.Object3D | null>();
+  private v = new THREE.Vector3();
+
+  constructor(private readonly near = 80) {}
+
+  snap(list: Breath[], dragons: THREE.Object3D[]) {
+    for (const b of list) {
+      if (b.y === undefined) continue;
+      let root: THREE.Object3D | null = null, best = this.near;
+      for (const r of dragons) {
+        const d = Math.hypot(r.position.x - b.x, r.position.z - b.z);
+        if (r.visible && d < best) { best = d; root = r; }
+      }
+      if (!root) continue;
+      let bone = this.bones.get(root);
+      if (bone === undefined) {
+        bone = null;
+        root.traverse((o) => { if (!bone && MOUTH.test(o.name)) bone = o; });
+        this.bones.set(root, bone);
+      }
+      if (!bone) continue;
+      bone.getWorldPosition(this.v); // brings just its chain up to date
+      b.x = this.v.x; b.y = this.v.y; b.z = this.v.z;
+    }
+  }
+}

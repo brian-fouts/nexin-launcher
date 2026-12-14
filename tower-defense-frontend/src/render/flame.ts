@@ -60,13 +60,50 @@ void main() {
   gl_FragColor = vec4(col * glowAmt, clamp(alpha * 1.15 * tongues, 0.0, 1.0));
 }`;
 
-type Jet = { group: THREE.Group; mat: THREE.ShaderMaterial; power: number; on: boolean };
+type Jet = { group: THREE.Group; mat: THREE.ShaderMaterial; power: number; on: boolean; range: number; half: number; cutoff: number };
 
-export type JetInput = { id: number; x: number; y: number; z: number; aim: number; range: number; coneDegrees: number; frost?: boolean };
+/** `pitch`: radians the jet points down from level (a dragon breathing from its mouth onto the ground; 0: level, as
+ *  TD's flamethrowers). `cutoff`: a jet that may not fade into a pale see-through streak (dragon breath) stays opaque,
+ *  grows out of the nozzle and pulls back into it with its power, and is gone below this power (jetAlpha, jetReach). */
+export type JetInput = { id: number; x: number; y: number; z: number; aim: number; range: number; coneDegrees: number; frost?: boolean;
+  pitch?: number; cutoff?: number;
+  /** the camera's view direction: the ribbon turns about its own axis to face it (a steeply pitched jet lying in the
+   *  default plane would show edge-on, as a thin streak) */
+  view?: readonly [number, number, number] };
+
+/** A jet's axis `d` (unit, along the flame) for its aim and pitch, and the ribbon's width axis `w` (unit, across it):
+ *  level (TD) unless `view` is given, then across both the flame and the view, so the ribbon faces the camera. */
+export function jetAxes(aim: number, pitch: number, view?: readonly [number, number, number]): { d: [number, number, number]; w: [number, number, number] } {
+  const c = Math.cos(pitch), d: [number, number, number] = [c * Math.cos(aim), -Math.sin(pitch), c * Math.sin(aim)];
+  let w: [number, number, number] = [-Math.sin(aim), 0, Math.cos(aim)]; // level, square to the aim (TD's flat ribbon)
+  if (view) {
+    const x = d[1] * view[2] - d[2] * view[1], y = d[2] * view[0] - d[0] * view[2], z = d[0] * view[1] - d[1] * view[0];
+    const n = Math.hypot(x, y, z);
+    if (n > 1e-3) w = [x / n, y / n, z / n]; // (looking straight down the flame: keep the level one)
+  }
+  return { d, w };
+}
+
+/** How opaque a jet is at `power` (0..1): without a cutoff it fades with its power (TD); with one it is fully opaque
+ *  down to just above the cutoff and gone below it. */
+export function jetAlpha(power: number, cutoff = 0): number {
+  if (cutoff <= 0) return power;
+  const k = Math.max(0, Math.min(1, (power - cutoff) / 0.1));
+  return k * k * (3 - 2 * k);
+}
+/** How much of its range a jet covers at `power`: all of it without a cutoff (TD); with one, it reaches out with its
+ *  power (the flame travels from the nozzle to the spot, and pulls back into the nozzle as it stops). */
+export function jetReach(power: number, cutoff = 0): number {
+  return cutoff <= 0 ? 1 : Math.max(0, Math.min(1, power));
+}
 
 export class FlameJets {
   readonly group = new THREE.Group();
   private jets = new Map<number, Jet>();
+  private ax = new THREE.Vector3();
+  private ay = new THREE.Vector3();
+  private az = new THREE.Vector3();
+  private basis = new THREE.Matrix4();
 
   /** Firing jets for this frame; others fade out and are removed. */
   update(firing: JetInput[], t: number, dt: number) {
@@ -81,18 +118,25 @@ export class FlameJets {
       }
       jet.on = true;
       jet.mat.uniforms.uFrost.value = f.frost ? 1 : 0;
-      const half = Math.tan(((f.coneDegrees || 40) * Math.PI) / 360) * f.range;
+      jet.range = f.range;
+      jet.half = Math.tan(((f.coneDegrees || 40) * Math.PI) / 360) * f.range;
+      jet.cutoff = f.cutoff ?? 0;
       jet.group.position.set(f.x, f.y + 1.2, f.z);
-      jet.group.rotation.set(0, -f.aim, 0);
-      jet.group.scale.set(f.range * 1.05, 1, half * 1.25); // a channel: narrower than the damage cone
+      if (f.view) { // the flame along local x, the ribbon's width along local z, facing the camera
+        const { d, w } = jetAxes(f.aim, f.pitch ?? 0, f.view);
+        this.ax.set(d[0], d[1], d[2]); this.az.set(w[0], w[1], w[2]); this.ay.crossVectors(this.az, this.ax);
+        jet.group.quaternion.setFromRotationMatrix(this.basis.makeBasis(this.ax, this.ay, this.az));
+      } else jet.group.rotation.set(0, -f.aim, -(f.pitch ?? 0)); // yaw to the aim, then tip the nose down by the pitch
     }
     for (const [id, jet] of this.jets) {
       if (!seen.has(id)) jet.on = false;
       jet.power += ((jet.on ? 1 : 0) - jet.power) * Math.min(1, dt * (jet.on ? 14 : 8));
       jet.mat.uniforms.uTime.value = t;
-      jet.mat.uniforms.uPower.value = jet.power;
-      jet.group.visible = jet.power > 0.01;
-      if (!jet.on && jet.power < 0.01) {
+      const alpha = jetAlpha(jet.power, jet.cutoff);
+      jet.mat.uniforms.uPower.value = alpha;
+      jet.group.scale.set(jet.range * 1.05 * Math.max(0.001, jetReach(jet.power, jet.cutoff)), 1, jet.half * 1.25); // a channel: narrower than the damage cone
+      jet.group.visible = alpha > 0.01;
+      if (!jet.on && (jet.power < 0.01 || (jet.cutoff > 0 && alpha <= 0))) {
         this.group.remove(jet.group);
         jet.mat.dispose();
         this.jets.delete(id);
@@ -129,7 +173,7 @@ export class FlameJets {
     flat.renderOrder = 3;
     flat.frustumCulled = false;
     group.add(flat);
-    return { group, mat, power: 0, on: false };
+    return { group, mat, power: 0, on: false, range: 1, half: 1, cutoff: 0 };
   }
 }
 

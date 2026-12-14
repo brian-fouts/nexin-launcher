@@ -5,6 +5,7 @@
 // per spawn once the pool is built), where a volley's shots land, how a stuck arrow stands, and the arrows on the string
 // or in the air (Flights, step 8: they land as a hole and maybe a stuck arrow).
 import { FLIGHT_CAP, flightPose, nockedPose, planArc, settleTime, SHOOT, type FlightPath, type Pose } from "./arrowFlightLogic";
+import { DRAGON_JET_FZ, dragonJetReach } from "./breathFxLogic";
 
 export const KIND = { hole: 0, arrow: 1, crater: 2 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
@@ -177,13 +178,18 @@ export function arrowPose(m: Mark, now: number, out: { x: number; y: number; z: 
 }
 
 /** Ground tells before impact, from a hazard's fuse (fz 0..1) and blast flag: the archer's falling shadow grows over
- *  the last part of the fuse; the dragon's heat glow spreads from the centre to the blast radius over the whole fuse. */
+ *  the last part of the fuse; the dragon's heat glow spreads from the centre to the blast radius over the whole fuse
+ *  (its hot core only once the dragon breathes). */
 export function shadowTell(fz: number, blasting: boolean): number {
   if (blasting) return 0;
   return Math.max(0, Math.min(1, (fz - 0.65) / 0.35));
 }
 export function heatTell(fz: number, blasting: boolean): number {
-  return blasting ? 1 : Math.max(0, Math.min(1, fz));
+  if (blasting) return 1;
+  // a soft glow (no hot core: k <= 0.4) until the dragon's jet gets to the spot; the core heats up as the flame lands
+  // (its last fifth of the way), so no flash shows on the ground before the fire does (art-director, L5)
+  if (fz < DRAGON_JET_FZ) return Math.max(0, 0.4 * fz / DRAGON_JET_FZ);
+  return 0.4 + 0.6 * Math.max(0, Math.min(1, (dragonJetReach(fz, false) - 0.8) / 0.2));
 }
 
 /** The path's area (every non-void tile) as horizontal runs [row, first col, length], for clipping the marks to it
