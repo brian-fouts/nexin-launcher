@@ -1,9 +1,12 @@
 // Castle Squabble's scrolling camera (docs/arcade/castle-squabble.md "No vertical scroll"): every screen shows the
 // map's full height across the whole canvas width (no bars; the server's `vw` is no longer a cap). It scrolls
-// sideways only: Follow centres on your castle; Manual pans by arrows, screen edge or drag.
+// sideways only: Follow centres on your castle (never clamped: a landscape border shows past the map's ends); Manual
+// pans by arrows, screen edge or drag, stopping only where the map would leave the screen.
 // Pure (tested); castle.ts draws with it.
 import type { Fit } from "../util";
-import { clampCenter } from "./escapeCamera";
+import { TOP_H } from "./hud";
+import { BAR_H } from "./commandBarLogic";
+import { spriteSize } from "./castleLook";
 
 /** The side column a player's view leaves free, px: none (owner 2026-12-09: the old menu column left "a big blank space
  *  on the left side"). No strips above or below either (owner 2026-12-13): castle HP, clock and the build hint moved
@@ -38,12 +41,37 @@ export function fitView(base: View, W: number, H: number): { v: View; s: number 
   return { v: { ...base }, s: Math.max(viewScale(base, H), base.w / W) };
 }
 
-/** The transform drawing world point (cx, H/2) at the view's centre, after clamping the view inside the W x H map.
- *  The camera's y is pinned at H/2: the whole height is always on screen. */
-export function cameraAt(cx: number, _cy: number, v: View, s: number, W: number, H: number): { cx: number; cy: number; f: Fit } {
-  const [x] = clampCenter(cx, H / 2, v.w, v.h, W, H, s);
+/** The transform drawing world point (cx, H/2) at the view's centre. Never clamped (owner: the follow camera keeps
+ *  the character centred, the world edge never shows: the landscape border, castleLandmarksLogic BORDER, fills the
+ *  view past the map's ends). Manual pan is bounded by panBoundX. The camera's y is pinned at H/2: the whole height is
+ *  always on screen. */
+export function cameraAt(cx: number, _cy: number, v: View, s: number, _W: number, H: number): { cx: number; cy: number; f: Fit } {
   const y = H / 2;
-  return { cx: x, cy: y, f: { s, ox: v.left + v.w / 2 - x * s, oy: v.top + v.h / 2 - y * s } };
+  return { cx, cy: y, f: { s, ox: v.left + v.w / 2 - cx * s, oy: v.top + v.h / 2 - y * s } };
+}
+
+/** The windows (CSS px) the landscape border is sized for: laptops to a 3440 x 1440 ultrawide, tablets and a phone
+ *  held sideways. The play view is the window less the HUD's top bar and command bar (hud.ts: they never resize). */
+export const SUPPORTED_WINDOWS: readonly [number, number][] = [[1280, 720], [1366, 768], [1512, 860], [1920, 1080],
+  [1024, 768], [1600, 1200], [2560, 1080], [1280, 600], [2560, 1440], [3440, 1440], [810, 1080], [1080, 810], [760, 390]];
+/** A window's play-view height (px). */
+export const playViewH = (wh: number) => Math.max(1, wh - TOP_H - BAR_H);
+
+/** Half the world width a `ww` x `wh` window shows (units) on an H-tall map: the most border one side can show. */
+export function halfViewUnits(ww: number, wh: number, W: number, H: number): number {
+  const { v, s } = fitView(viewRect(ww, playViewH(wh), 0), W, H);
+  return v.w / s / 2;
+}
+
+/** Manual's only bound (owner: the pan stops only where the map would leave the screen): the view's centre stays over
+ *  the map, so at least half the screen is map. Inside that it also keeps the end castle whole when scrolled fully to
+ *  that side (owner 2026-12-09: "when scrolled all the way to the left, the castle should still be fully visible"):
+ *  in a narrow view that stops the pan a little before the map's edge reaches the centre. Allocates nothing. */
+export function panBoundX(x: number, v: View, s: number, g: { w: number; cx: number[]; cr?: number }): number {
+  const hw = v.w / s / 2, half = spriteSize(g.cr ?? 60) / 2;
+  const left = Math.min(g.cx[0], g.cx[1]), right = Math.max(g.cx[0], g.cx[1]);
+  const lo = Math.max(0, Math.min(left, left + half - hw)), hi = Math.min(g.w, Math.max(right, right - half + hw));
+  return lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, x));
 }
 
 /** Manual's horizontal pan direction (-1, 0 or 1) from the arrow keys and the pointer at the view's left/right edge.
@@ -129,13 +157,7 @@ export const PRESSED_NEAR = 0.25;
 /** The world width one screen shows (units). */
 export const screenW = (v: View, s: number) => v.w / s;
 
-/** The camera x clamped inside a W-wide map (the number cameraAt would use; allocates nothing). */
-export function clampCamX(x: number, v: View, s: number, W: number): number {
-  const hw = v.w / s / 2;
-  return W <= hw * 2 ? W / 2 : Math.min(W - hw, Math.max(hw, x));
-}
-
-/** A spot's world x before clamping: your castle, the middle, the enemy castle (a spectator: left castle / right). */
+/** A spot's world x (a jump centres it, never clamped): your castle, the middle, the enemy castle (a spectator: left castle / right). */
 export function jumpX(spot: JumpSpot, g: { w: number; cx: number[]; me?: { tm: number } }): number {
   const mine = g.me ? g.me.tm : 0;
   return spot === "middle" ? g.w / 2 : spot === "home" ? g.cx[mine] : g.cx[1 - mine];
@@ -171,15 +193,15 @@ export function panStep(p: Pan, dir: number, v: View, s: number, dt: number): nu
   return p.vel * dt;
 }
 
-/** Which jump button shows pressed: Home while Follow is on; Middle / Enemy while the (clamped) view centre is within
+/** Which jump button shows pressed: Home while Follow is on; Middle / Enemy while the view centre is within
  *  PRESSED_NEAR screen of that spot; none while panning elsewhere. A spectator (`homeManual`: no Follow of its own)
  *  gets Home the same way as Middle / Enemy. */
 export function pressedJump(mode: "follow" | "manual", camX: number, v: View, s: number,
   g: { w: number; cx: number[]; me?: { tm: number } }, homeManual = false): JumpSpot | null {
   if (mode === "follow") return "home";
   const near = screenW(v, s) * PRESSED_NEAR;
-  if (homeManual && Math.abs(camX - clampCamX(jumpX("home", g), v, s, g.w)) <= near) return "home";
-  if (Math.abs(camX - clampCamX(jumpX("middle", g), v, s, g.w)) <= near) return "middle";
-  if (Math.abs(camX - clampCamX(jumpX("enemy", g), v, s, g.w)) <= near) return "enemy";
+  if (homeManual && Math.abs(camX - jumpX("home", g)) <= near) return "home";
+  if (Math.abs(camX - jumpX("middle", g)) <= near) return "middle";
+  if (Math.abs(camX - jumpX("enemy", g)) <= near) return "enemy";
   return null;
 }

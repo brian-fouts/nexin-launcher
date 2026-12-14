@@ -145,3 +145,50 @@ export function backToFront(idx: number[], list: readonly Landmark[] = LANDMARKS
   }
   return idx;
 }
+
+// ------------------------------------------------------------------------------------------------ the landscape border
+// Follow-up to plan docs/feedback-2026-12-13.md step 11 (owner: the follow camera never clamps and keeps the character
+// centred; an unreachable landscape buffer means the world edge never shows). The grass already fills every visible x
+// (castle.ts draws it over the view, not the map), so the border has no seam; these pieces make it read as wild land
+// beyond the build fields, not an empty lawn. Off the map: no unit, building or click ever reaches them (the server
+// keeps everything inside 0..W). Fixed at load from a hash (no rng, no per-frame work); culled with the table.
+
+/** Border width each side (world units): at least half the widest supported view (castleCamera SUPPORTED_WINDOWS:
+ *  a phone held sideways shows ~5 100 u, a 3440 x 1440 ultrawide ~3 000), so neither end of the world ever shows. */
+export const BORDER = 2700;
+/** Border pieces stay this far off the map (footprint), clear of the build fields' edge at x 30 / W - 30. */
+export const BORDER_GAP = 60;
+/** The border's grid: a column every BORDER_STEP u outward, BORDER_ROWS foot rows down the full height. */
+export const BORDER_STEP = 210, BORDER_ROWS = [150, 380, 640, 900] as const;
+
+const h01 = (a: number, b: number) => { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+/** What grows out there, by weight: dead trees most, then boulders, stones, and now and then rubble. */
+const BORDER_POOL: readonly [SpriteId, number][] = [["tree-a", 3], ["tree-b", 3], ["tree-c", 3], ["moss-outcrop", 2],
+  ["moss-cluster", 2], ["moss-flat", 1], ["stone-a", 1], ["stone-b", 1], ["stone-c", 1], ["rubble", 1]];
+const POOL_SUM = BORDER_POOL.reduce((a, [, w]) => a + w, 0);
+function pick(r: number): SpriteId {
+  let t = r * POOL_SUM;
+  for (const [id, w] of BORDER_POOL) if ((t -= w) < 0) return id;
+  return BORDER_POOL[0][0];
+}
+
+/** One side's border pieces: side -1 = west of x 0, +1 = east of `w`. A jittered grid, about 60% filled, out to
+ *  BORDER + MAX_W (a piece just past the cull still overlaps the view's last column). */
+export function borderLandmarks(side: -1 | 1, w = MAP_W, h = MAP_H, border = BORDER): Landmark[] {
+  const out: Landmark[] = [];
+  const seed = side < 0 ? 11 : 29;
+  for (let c = 0, d = 0; d < border + MAX_W; c++, d = c * BORDER_STEP) {
+    for (let r = 0; r < BORDER_ROWS.length; r++) {
+      if (h01(seed + c, r * 7 + 3) < 0.4) continue;
+      const id = pick(h01(seed + c * 3, r + 17));
+      const sp = SPRITES[id];
+      const off = BORDER_GAP + sp.w / 2 + d + h01(seed + c, r + 5) * (BORDER_STEP - 40);
+      const y = Math.round(Math.min(h - sp.d, Math.max(sp.d + TILT_COVER * sp.h, BORDER_ROWS[r] + (h01(seed + r, c + 9) - 0.5) * 140)));
+      out.push({ id, x: Math.round(side < 0 ? -off : w + off), y, flip: false });
+    }
+  }
+  return out;
+}
+
+/** Everything drawn: the border both sides and the in-map table, in x order (the cull walks it). */
+export const ALL_LANDMARKS: readonly Landmark[] = [...borderLandmarks(-1), ...LANDMARKS, ...borderLandmarks(1)].sort((a, b) => a.x - b.x);

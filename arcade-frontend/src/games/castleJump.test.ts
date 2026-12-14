@@ -9,7 +9,7 @@ import { HOTKEYS } from "./castleBar";
 import { CAMERA_KEY } from "./hudLogic";
 import { layerNeedsRedraw, layerScale } from "./castleLayer";
 import {
-  cameraAt, clampCamX, fitView, JUMP_KEYS, JUMP_SPOTS, JUMP_TIME, jumpForKey, jumpX, newJump, PAN_EASE, panStep, pressedJump,
+  cameraAt, fitView, panBoundX, JUMP_KEYS, JUMP_SPOTS, JUMP_TIME, jumpForKey, jumpX, newJump, PAN_EASE, panStep, pressedJump,
   PRESSED_NEAR, screenW, startJump, stepJump, viewRect, visible,
 } from "./castleCamera";
 import { JUMP_ICON, JUMP_TITLE } from "./castleJumpIcons";
@@ -29,7 +29,7 @@ function view(ww: number, wh: number, tm = 0) {
 /** The world box shown with the camera at the end of a jump to `spot`. */
 function shown(ww: number, wh: number, spot: "home" | "middle" | "enemy", tm = 0) {
   const { v, s, base } = view(ww, wh, tm);
-  const x = clampCamX(jumpX(spot, game(tm)), v, s, W);
+  const x = jumpX(spot, game(tm)); // centred, never clamped (the landscape border shows past the ends)
   const at = cameraAt(x, CY, v, s, W, H);
   return { v, s, base, x, at, box: visible(at.f, v) };
 }
@@ -43,9 +43,8 @@ describe("H / M / E jump targets at the 8 windows (both teams)", () => {
           const { v, base, box, x, at } = shown(ww, wh, spot, tm);
           expect(v, tag).toEqual(base); // the full canvas: no bars
           expect(box.x1 - box.x0, tag).toBeCloseTo(base.w * H / base.h, 6);
-          expect(box.x0, tag).toBeGreaterThanOrEqual(-1e-6); // clamped to the map edges
-          expect(box.x1, tag).toBeLessThanOrEqual(W + 1e-6);
-          expect(at.cx, tag).toBeCloseTo(x, 6); // the clamped target is where cameraAt puts the view (no end stall)
+          expect((box.x0 + box.x1) / 2, tag).toBeCloseTo(x, 6); // the spot is centred: no clamp at the map's ends
+          expect(at.cx, tag).toBe(x); // the target is where cameraAt puts the view (no end stall)
         }
         const home = shown(ww, wh, "home", tm).box, enemy = shown(ww, wh, "enemy", tm).box, mid = shown(ww, wh, "middle", tm).box;
         const mine = CX[tm], theirs = CX[1 - tm];
@@ -66,8 +65,7 @@ describe("H / M / E jump targets at the 8 windows (both teams)", () => {
 describe("the jump ease (<= 0.6 s, no cut)", () => {
   it("reaches the target in JUMP_TIME <= 0.6 s at 60 fps, monotone, starting and ending at rest", () => {
     expect(JUMP_TIME).toBeLessThanOrEqual(0.6);
-    const { v, s } = view(1512, 860);
-    const from = clampCamX(CX[0], v, s, W), to = clampCamX(CX[1], v, s, W);
+    const from = CX[0], to = CX[1];
     const j = newJump();
     startJump(j, "enemy", from, to);
     let x = from, t = 0, maxStep = 0, first = NaN;
@@ -109,16 +107,16 @@ describe("arrow / edge pan: 1 screen a second with a 0.15 s ease-in", () => {
     expect(-dx).toBeLessThan(screenW(v, s) / 60 / 2); // ramps again after a turn
   });
 
-  it("E back to H by arrows takes (distance / screen) s + ~half the ease at every window (<= 4.2 s at the review sizes)", () => {
+  it("E back to H by arrows takes (distance / screen) s + ~half the ease at every window (<= 4.3 s at the review sizes)", () => {
     for (const [ww, wh] of WINDOWS) {
       const { v, s } = view(ww, wh);
-      const xE = clampCamX(jumpX("enemy", game(0)), v, s, W), xH = clampCamX(jumpX("home", game(0)), v, s, W);
+      const xE = jumpX("enemy", game(0)), xH = jumpX("home", game(0));
       const p = { vel: 0 };
       let x = xE, t = 0;
-      while (x > xH + 1e-6 && t < 60) { x = clampCamX(x + panStep(p, -1, v, s, 1 / 60), v, s, W); t += 1 / 60; }
+      while (x > xH + 1e-6 && t < 60) { x = panBoundX(x + panStep(p, -1, v, s, 1 / 60), v, s, game(0)); t += 1 / 60; }
       const expected = (xE - xH) / screenW(v, s) + PAN_EASE / 2;
       expect(Math.abs(t - expected), `${ww}x${wh}`).toBeLessThan(0.05);
-      if ((ww === 1512 && wh === 860) || (ww === 1920 && wh === 1080)) expect(t, `${ww}x${wh}`).toBeLessThanOrEqual(4.2); // brief: ~4.1 s on V = 2457
+      if ((ww === 1512 && wh === 860) || (ww === 1920 && wh === 1080)) expect(t, `${ww}x${wh}`).toBeLessThanOrEqual(4.3); // brief: ~4.1 s on V = 2457; castle to castle unclamped (step 11 follow-up): the full 10 000 u gap
     }
   });
 });
@@ -126,7 +124,7 @@ describe("arrow / edge pan: 1 screen a second with a 0.15 s ease-in", () => {
 describe("pressed state follows the camera (art brief: Home with Follow, Middle / Enemy there, none mid-pan)", () => {
   const { v, s } = view(1512, 860);
   const sw = screenW(v, s);
-  const xM = clampCamX(W / 2, v, s, W), xE = clampCamX(CX[1], v, s, W), xH = clampCamX(CX[0], v, s, W);
+  const xM = W / 2, xE = CX[1], xH = CX[0];
   it("Follow = Home wherever the camera is", () => {
     expect(pressedJump("follow", xE, v, s, game(0))).toBe("home");
   });
@@ -166,7 +164,7 @@ describe("M9: jumps and pans never rebuild the building layers and allocate noth
       const { v, s } = view(ww, wh);
       const st = { sig: "sig", scale: layerScale(cameraAt(CX[0], CY, v, s, W, H).f.s, 2), complete: true, t: 0 };
       const j = newJump();
-      startJump(j, "enemy", clampCamX(CX[0], v, s, W), clampCamX(CX[1], v, s, W));
+      startJump(j, "enemy", CX[0], CX[1]);
       while (j.active) {
         const x = stepJump(j, 1 / 60);
         const lscale = layerScale(cameraAt(x, CY, v, s, W, H).f.s, 2);

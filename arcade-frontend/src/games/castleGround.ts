@@ -14,6 +14,12 @@ export function grassFill(g: CanvasRenderingContext2D): CanvasPattern | string {
   return p;
 }
 
+/** The grass rect for the visible world x range [x0, x1] on an H-tall map: the whole view, past the map's ends too (the
+ *  landscape border, castleLandmarksLogic BORDER: the same grass with no seam, so the world's edge never shows). */
+export function grassRect(x0: number, x1: number, H: number): { x: number; y: number; w: number; h: number } {
+  return { x: x0 - 1, y: 0, w: x1 - x0 + 2, h: H };
+}
+
 /** The battlefield's paving runs castle pad to castle pad: PAVE_PAD round each castle, corners PAVE_R (owner's
  *  reference shots: a cobblestone battlefield between the castles). */
 export const PAVE_PAD = 170, PAVE_R = 80;

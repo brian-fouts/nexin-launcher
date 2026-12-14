@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { barLayout } from "./commandBarLogic";
 import { TOP_H } from "./hud";
 import { spriteSize } from "./castleLook";
-import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTarget, onScreen, panDir, SIDE, viewRect, visible } from "./castleCamera";
+import { ALERT_QUIET, cameraAt, CastleAlert, EDGE, edgeArrow, fitView, followTarget, onScreen, panBoundX, panDir, SIDE, viewRect, visible } from "./castleCamera";
 
 // the server's map (castle.py, plan "Feedback 2026-12-11" step 1: H 1050 = zoomed out 20%, 12 x 13 slots behind each
 // castle; plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, the castle gap 10000): W, H, CASTLE_X,
@@ -73,23 +73,26 @@ describe("castle camera: the full map height, always (owner 2026-12-09: no verti
     expect(box.y0 + box.y1).toBeCloseTo(H, 6); // centred on H/2
   });
 
-  it("keeps the view inside the map", () => {
+  it("never clamps: the view centres wherever the camera is asked (step 11 follow-up)", () => {
     for (const [ww, wh] of WINDOWS) {
-      for (const [x, y] of [[-5000, -5000], [9000, 9000], [0, 800], [W, 0], [W / 2, CY]]) {
-        const { box } = camera(ww, canvasH(ww, wh), 0, x, y);
-        expect(box.x0).toBeGreaterThanOrEqual(-1e-6);
-        expect(box.x1).toBeLessThanOrEqual(W + 1e-6);
+      for (const x of [-5000, 0, 800, W, W / 2, W + 5000]) {
+        const { box, cx } = camera(ww, canvasH(ww, wh), 0, x, CY);
+        expect(cx).toBe(x);
+        expect((box.x0 + box.x1) / 2).toBeCloseTo(x, 6);
       }
     }
   });
 
-  it("Follow centres on your own castle, clamped", () => {
+  it("Follow centres on your own castle, never clamped (the border shows past the map's end)", () => {
     const [wx, wy] = followTarget(game(0));
     expect([wx, wy]).toEqual([CX[0], CY]);
-    const west = camera(1280, canvasH(1280, 720), 0, wx, wy).box;
-    expect(west.x0).toBeCloseTo(0, 6);
-    const east = camera(1280, canvasH(1280, 720), 1, ...followTarget(game(1))).box;
-    expect(east.x1).toBeCloseTo(W, 6);
+    for (const [ww, wh] of WINDOWS) {
+      const west = camera(ww, canvasH(ww, wh), 0, wx, wy).box;
+      expect((west.x0 + west.x1) / 2).toBeCloseTo(CX[0], 6);
+      const east = camera(ww, canvasH(ww, wh), 1, ...followTarget(game(1))).box;
+      expect((east.x0 + east.x1) / 2).toBeCloseTo(CX[1], 6);
+    }
+    expect(camera(1280, canvasH(1280, 720), 0, wx, wy).box.x0).toBeLessThan(0); // past the west end: border
     expect(followTarget(game())).toEqual([W / 2, H / 2]); // a spectator watches the middle
   });
 
@@ -161,9 +164,12 @@ describe("castle fully visible scrolled to the map's edge (owner 2026-12-09)", (
     for (const [ww, wh] of WINDOWS) {
       const ch = canvasH(ww, wh);
       for (const tm of [0, 1]) {
-        const { box, v, f } = camera(ww, ch, tm, tm === 0 ? -1e6 : 1e6, CY);
-        const vis = box.x1 - box.x0;
-        expect(box.x0, `${ww} ${tm}`).toBeCloseTo(tm === 0 ? 0 : W - vis, 6); // clamped at the map's edge
+        const base = fitView(viewRect(ww, ch, tm), W, H);
+        const x = panBoundX(tm === 0 ? -1e6 : 1e6, base.v, base.s, game(tm)); // Manual scrolled fully to that end
+        const { box, v, f } = camera(ww, ch, tm, x, CY);
+        // the pan stops at the map's edge in mid-view (half the screen still map), or sooner if the castle would leave
+        if (tm === 0) expect(box.x0 + box.x1, `${ww} ${tm}`).toBeGreaterThanOrEqual(-1e-6);
+        else expect(box.x0 + box.x1, `${ww} ${tm}`).toBeLessThanOrEqual(2 * W + 1e-6);
         expect(CX[tm] - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.x0);
         expect(CX[tm] + half, `${ww} ${tm}`).toBeLessThanOrEqual(box.x1);
         expect(CY - half, `${ww} ${tm}`).toBeGreaterThanOrEqual(box.y0);

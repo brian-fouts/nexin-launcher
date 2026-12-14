@@ -136,6 +136,10 @@ Camera (castle.ts): scale `s = (canvas width - side panel) / vw`, so every scree
 more). Clamp the view inside [0, W] x [0, H]. Follow (default) = centred on your castle, clamped (West shows x 0..1800:
 your build area, castle and DEFEND_R ring out to 900); Manual = arrows / edge pan / drag; panning by hand switches to
 Manual; C toggles and recentres (shared HUD rule, docs/arcade/README.md). No zoom-out past `vw`.
+Superseded 2026-12-14 (owner: the follow camera never clamps, the world edge never shows): Follow centres your castle
+exactly; Manual stops only where the map would leave the screen (or the end castle would, owner 2026-12-09); a 2 700 u
+landscape border (grass, dead trees, boulders, stones; off the map, unwalkable) fills past both ends
+(docs/tech/feedback-2026-12-13.md, "Castle Squabble follow-up").
 
 Geometry checks (castle drawn with its paving pad, half-width 170):
 - Two castles never on one screen: gap 3040 > vw + 2*170 = 2140 (margin 900).

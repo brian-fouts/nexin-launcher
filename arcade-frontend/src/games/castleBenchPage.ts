@@ -49,10 +49,13 @@ export function benchPage(app: HTMLElement) {
     const p = (window as any).__castlePerf;
     if (p) p.glContexts = glContexts();
     requestAnimationFrame(frame);
-  const spot = q.get("jump");
-  if (spot === "middle" || spot === "enemy") setTimeout(() => (window as any).__castleCam?.jump(spot), 1500);
   };
   requestAnimationFrame(frame);
+  const spot = q.get("jump");
+  if (spot === "middle" || spot === "enemy") setTimeout(() => (window as any).__castleCam?.jump(spot), 1500);
+  // &camx=<world x>: Manual camera there (bounded like a pan; e.g. -1e6 = scrolled fully left, the corner bench)
+  const camx = q.get("camx");
+  if (camx != null) setTimeout(() => (window as any).__castleCam?.goto(Number(camx)), 1500);
   // setZoom: castle-bench.mjs --switch changes the zoom inside the measured window (CTO L3: the zoom re-bake burst)
   (window as any).__castleBench = { seed, zoom: () => zoom, tick: () => k, setZoom: (z: "map" | "game") => { zoom = z; opts.fitAll = z === "map"; } };
 }

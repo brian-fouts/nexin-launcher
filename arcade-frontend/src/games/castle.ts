@@ -3,7 +3,7 @@ import { play } from "../audio";
 import { GRID_STYLE, gridKey, gridLines, placeAt, type Zone } from "./castlePlace";
 import { byKindLevel, layerBounds, layerBytes, layerNeedsRedraw, layerScale, layerSig, type LayerState } from "./castleLayer";
 import { RowBlender, color, fmtTime, Snapshots, toWorld, type Fit } from "../util";
-import { cameraAt, CastleAlert, clampCamX, edgeArrow, fitView, followTarget, JUMP_SPOTS, jumpForKey, jumpX, newJump, onScreen, panDir, panStep, pressedJump, startJump, stepJump, viewRect, visible, type JumpSpot, type View } from "./castleCamera";
+import { cameraAt, CastleAlert, edgeArrow, fitView, followTarget, JUMP_SPOTS, jumpForKey, jumpX, newJump, onScreen, panBoundX, panDir, panStep, pressedJump, startJump, stepJump, viewRect, visible, type JumpSpot, type View } from "./castleCamera";
 import { follow } from "./escapeCamera";
 import { drawMarker, FrontTracker, frontX, newPlace, placeMarker, type FrontState } from "./castleFront";
 import { JUMP_ICON, JUMP_TITLE } from "./castleJumpIcons";
@@ -29,7 +29,7 @@ import type { CastleBuildings } from "./castleBuildings";
 import type { CastleLandmarks } from "./castleLandmarks";
 import { imageUnits, sideColors } from "./castleBuildingsLogic";
 import { buildingInfo, buildingText, castleGunText, gunShotFx, priceOf, type InfoCtx } from "./castleInfo";
-import { grassFill, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
+import { grassFill, grassRect, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
 import { Aims, CASTLE_ROSTER, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
@@ -173,7 +173,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     const home = spot === "home" && !!g.me; // a spectator's "home" is the left castle, in Manual
     hud.setCamera(home ? "follow" : "manual");
     pan.vel = 0;
-    startJump(jump, spot, cam.x, clampCamX(jumpX(spot, g), view, f.s, g.w));
+    startJump(jump, spot, cam.x, jumpX(spot, g)); // centred on the spot (never clamped: the border shows past the ends)
   };
   const hud = new Hud(c, { game: "castle-squabble", camera: "follow", // the shared HUD
     jumps: JUMP_SPOTS.map((k) => ({ key: k, hot: k[0].toUpperCase(), title: JUMP_TITLE[k], svg: JUMP_ICON[k], onClick: () => jumpTo(k) })) }); // (hud.ts): coins on top, the selection below
@@ -509,6 +509,9 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       if (jump.active) cam.x = stepJump(jump, camDt); // H / M / E: eased, <= 0.6 s, no cut
       else if (hud.cameraMode === "follow") cam.x = follow(cam.x, hx, camDt);
       else cam.x += panStep(pan, panDir(keys, mouse, v, !!drag), v, s, camDt); // arrows and edge: 1 screen/s (Manual only)
+      // Follow never clamps (owner: your castle stays centred, the landscape border fills past the map's ends); Manual
+      // (arrows, edge, drag) stops only where the map would leave the screen
+      if (!jump.active && hud.cameraMode === "manual") cam.x = panBoundX(cam.x, v, s, g);
       const at = cameraAt(cam.x, cam.y, v, s, g.w, g.h);
       cam.x = at.cx; cam.y = at.cy;
       f = at.f;
@@ -521,7 +524,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       // grass all round, a cobblestone battlefield between the castles (as in the owner's reference shots). M6: only
       // the visible part (the map is 5 screens long), patterns made once, the paving's edge shadow baked into two rings
       const gv = visible(f, v);
-      g2.fillStyle = grassFill(g2); g2.fillRect(gv.x0 - 1, 0, gv.x1 - gv.x0 + 2, g.h);
+      const gr = grassRect(gv.x0, gv.x1, g.h); // the view, border included
+      g2.fillStyle = grassFill(g2); g2.fillRect(gr.x, gr.y, gr.w, gr.h);
       const pr = pavingRect(g.cx[0], g.cx[1], g.cyy, gv.x0, gv.x1);
       if (pr) {
         g2.save();
