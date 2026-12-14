@@ -888,6 +888,9 @@ Checked with fort_table / metrics (math only).
 - Done means 5 FAIL fix=game-dev: the slit-kill death line is missing. When the killing laser/ricochet/missile crossed
   a one-way wall's bar, the counter reads "Killed by <name>'s laser through a firing slit: lob a grenade just past the
   slit" (HUD message line; vitest: lands in `.hud-msg`, nothing over the map).
+- Fix round 1 (5bda4eb8): PASS. `line_of_fire` uses the shot mask (bots fire through a slit its way, 0 shots
+  against it; pytests); slit kills carry `sl`, the pen line reads "Killed by <name>'s laser through a firing slit: lob a
+  grenade just past the slit" and the HUD line "Slit shot: lob a grenade past it" (fits MSG_CHARS 36); nothing over the map.
 
 - CTO round 1 (2026-12-12): CHANGES. All 12 points are folded into the steps (requirements in
   [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)).
