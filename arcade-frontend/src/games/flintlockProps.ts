@@ -14,6 +14,8 @@ import { DYES, UNITS_PER_M } from "./flintlockGunner"; // the team dye on every 
 import { BANNER_SCALE, BrazierFire, ROOM, carriedSide, carriedYaw, flagSway, type Rooms } from "./flintlockRooms";
 
 export const SCORCH_SLOTS = 60, TAR_SLOTS = 32, TAR_LIFE = 2600, MAX_BLASTS = 8;
+/** Carried flags pooled up front (one per team's flag): never created after the load gate (L9). */
+export const CARRIED_SLOTS = 2;
 export const SIZES = { barrel: 40, keg: 26, flag: ROOM.flagH, flask: 30, mantlet: 80 };
 
 /** A soft round particle sprite, computed (no canvas): alpha falls off smoothly to the edge. */
@@ -102,6 +104,8 @@ export class Props {
   readonly glow: Particles;
   readonly smoke: Particles;
   ready = false;
+  /** Every texture the props draw with (maps and the cloth's shader uniforms): uploaded inside the load gate (L9). */
+  textures: THREE.Texture[] = [];
   private barrels!: Batch;
   private kegs!: Batch;
   private mantlets!: Batch;
@@ -179,6 +183,15 @@ export class Props {
     this.bannerGeo = banner;
     this.teamMats = DYES.map((d, t) => clothMaterial(d, t, wool, planks));
     for (const b of [this.barrels, this.kegs, this.mantlets, this.cork, this.liquid, this.glass, this.pots, this.scorch, this.tar]) this.group.add(b.mesh);
+    // L9: the carried flags exist from the start (hidden), so the first flag pickup creates nothing
+    for (let i = 0; i < CARRIED_SLOTS; i++) {
+      const o = this.carried[i] = new THREE.Mesh(flag, this.teamMats[i]);
+      o.scale.setScalar(SIZES.flag / 0.87 * ROOM.carried);
+      o.name = `ff-carried-${i}`;
+      o.visible = false;
+      this.group.add(o);
+    }
+    this.textures = [planks, atlas, wool, barrel.mat.map, pot.mat.map].filter((t): t is THREE.Texture => !!t);
     this.ready = true;
   }
 
@@ -305,9 +318,8 @@ export class Props {
     let i = 0;
     for (const p of carriers) {
       if (p.carry < 0) continue;
-      let o = this.carried[i];
-      if (!o && this.flagGeo) { o = this.carried[i] = new THREE.Mesh(this.flagGeo, this.teamMats[0]); o.scale.setScalar(SIZES.flag / 0.87 * ROOM.carried); this.group.add(o); }
-      if (!o) break;
+      const o = this.carried[i];
+      if (!o) break; // the pool (CARRIED_SLOTS, one per flag): nothing is created mid-match
       o.material = this.teamMats[p.carry] ?? this.teamMats[0];
       o.visible = true;
       const gz = (p.id !== undefined ? drawn?.(p.id) : null) ?? ground(p.x, p.y); // the carrier's eased ground
@@ -331,6 +343,27 @@ export class Props {
     this.blasts = this.blasts.filter((b) => now - b.t0 < 600);
     this.glow.update(dt);
     this.smoke.update(dt);
+  }
+
+  /** Every pooled mesh, so the load gate can compile and upload them all at once (L9). */
+  pools(): THREE.Mesh[] {
+    if (!this.ready) return [this.balls.mesh, this.irons.mesh];
+    return [this.balls, this.irons, this.barrels, this.kegs, this.mantlets, this.glass, this.liquid, this.cork, this.pots, this.scorch, this.tar]
+      .map((b) => b.mesh as THREE.Mesh).concat(this.carried);
+  }
+
+  /** L9: for the load gate's one hidden draw, every pool shows one instance (and the carried flags show), so the draw
+   *  links every program and uploads every buffer; `false` puts them back. Nothing of it is ever seen: the HUD's
+   *  loading line is up and the frame is never copied to the game canvas. */
+  warm(on: boolean) {
+    for (const o of this.pools()) {
+      if ((o as THREE.InstancedMesh).isInstancedMesh) {
+        const im = o as THREE.InstancedMesh;
+        if (on) { im.userData.warmCount = im.count; im.count = Math.max(1, im.count); }
+        else if (im.userData.warmCount !== undefined) { im.count = im.userData.warmCount; delete im.userData.warmCount; }
+      } else if (on) { o.userData.warmVisible = o.visible; o.visible = true; }
+      else if (o.userData.warmVisible !== undefined) { o.visible = o.userData.warmVisible; delete o.userData.warmVisible; }
+    }
   }
 
   setViewportHeight(px: number) { this.glow.setViewportHeight(px); this.smoke.setViewportHeight(px); }

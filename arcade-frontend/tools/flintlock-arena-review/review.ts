@@ -38,6 +38,7 @@ const gapsOnly = q.get("gaps") === "1";
 const filmOnly = q.get("film") === "1";
 const runStartOnly = q.get("runstart") === "1"; // streak fix: idle -> run starts on flat ground, 50 fps, every frame // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
 const roomsOnly = q.get("rooms") === "1";
+const gateOnly = q.get("gate") === "1"; // L9: first frames after the load gate (programs, frame times, gaps), 3 s of a match
 const spawnOnly = q.get("spawn") === "1"; // step 7: the game camera on each team's spawns (edge + corner), and the watcher
 const onlyArena = q.get("arena") === "fort" ? "Old Fort" : q.get("arena") === "quarry" ? "Quarry" : null; // rooms=1 only: one arena
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -396,6 +397,46 @@ async function spawnShots(fs: FlintScene, arena: string, st: Static, g: Any, out
   report[arena] = rep;
 }
 
+/** L9: from "ready", 3 s of a match on rAF the way the game draws it (12 Gunners running, shots in flight, a blast at
+ *  0.5 s, a tar splat at 1 s, a flag pickup at 1.5 s): the first frame's CPU time (draw + a 1 px read to finish it),
+ *  the largest gap between frames, and the shader programs at ready vs after. */
+async function gateRun(fs: FlintScene, arena: string, st: Any, gateMs: number, report: Record<string, unknown>) {
+  const gl = fs.renderer.getContext(), one = new Uint8Array(4), info = fs.renderer.info as Any;
+  const programsAtReady = info.programs?.length ?? -1;
+  const cx = st.w / 2, cy = st.h / 2, T = st.tile;
+  const frames: number[] = [], stamps: number[] = [];
+  const t0 = performance.now();
+  await new Promise<void>((done) => {
+    const step = (now: number) => {
+      const t = (now - t0) / 1000;
+      if (t > 3) { done(); return; }
+      const players = Array.from({ length: 12 }, (_, i) => ({ ...P(`g${i}`, i % 2, cx + ((i % 6) - 2.5) * 70 + 60 * Math.sin(t * 2 + i), cy + (i < 6 ? -90 : 90)),
+        moving: true, firing: true, carry: i === 0 && t > 1.5 ? 1 : -1 }));
+      const k = Math.floor(now / 16);
+      const g = { fl: st.bases.map(([x, y]: number[], tm: number) => ({ tm, st: tm === 1 && t > 1.5 ? "carried" : "home", x, y })),
+        pu: [{ k: "haste", x: cx + 2 * T, y: cy }], br: [[cx - 2 * T, cy]], kg: [{ x: cx, y: cy + 2 * T }], m: [{ r: [cx - T, cy - 2 * T, 80, 20] }],
+        pr: [[k, cx + (k % 40) * 9, cy, 40, 2600, 0, 0, "ball"], [k + 1e5, cx, cy + (k % 40) * 9, 40, 0, 650, 0, "pellet"],
+          [k + 2e5, cx - (k % 40) * 5, cy, 60, -300, 0, 50, "tar"], [k + 3e5, cx, cy - (k % 40) * 5, 60, 0, -300, 50, "shell"]] };
+      if (frames.length === 30) { fs.boom(cx, cy, 160, now); fs.puff(cx, cy); }
+      if (frames.length === 60) fs.splat(cx + 60, cy, 50, now);
+      if (frames.length % 20 === 5) fs.shot("g1", now, cx, cy);
+      const a = performance.now();
+      fs.follow(cx, cy);
+      fs.draw(now, 1 / 60, players, g);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one);
+      frames.push(performance.now() - a);
+      stamps.push(now);
+      document.title = `gate ${arena} ${frames.length}`;
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+  const gaps = stamps.slice(1).map((s, i) => s - stamps[i]);
+  report[arena] = { gateMs: Math.round(gateMs), programsAtReady, programsAfter: info.programs?.length ?? -1, frames: frames.length,
+    firstFrameMs: +frames[0].toFixed(1), maxFrameMs: +Math.max(...frames).toFixed(1), maxGapMs: +Math.max(...gaps).toFixed(1),
+    first10: frames.slice(0, 10).map((f) => +f.toFixed(1)), gapsOver50: gaps.map((g, i) => [i + 1, +g.toFixed(0)]).filter(([, g]) => g > 50) };
+}
+
 async function run() {
   const out: Record<string, unknown> = {};
   const report: Record<string, unknown> = {};
@@ -417,6 +458,7 @@ async function run() {
     if (runStartOnly) { await runStart(fs, arena, st, out, report); fs.destroy(); continue; }
     if (roomsOnly) { await roomsFilm(fs, arena, st, g, out, report); fs.destroy(); continue; }
     if (spawnOnly) { await spawnShots(fs, arena, st, g, out, report); fs.destroy(); continue; }
+    if (gateOnly) { await gateRun(fs, arena, st, gateMs, report); fs.destroy(); continue; }
     // first frame after the gate (arena only), then steady frames
     const gl = fs.renderer.getContext(), one = new Uint8Array(4);
     const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };

@@ -16,6 +16,6 @@ describe("Gunner warm-up inside the load gate", () => {
     expect(body).toMatch(/ws\.forEach\(\(w\) => w\.dispose\(\)\)/);
   });
   it("the arena's buffers are uploaded with one hidden draw before the gate opens", () => {
-    expect(src).toMatch(/this\.renderer\.render\(this\.scene, this\.camera\); \/\/ L4: uploads the arena's buffers[^\n]*\n\s*this\.arenaState = "ready";/);
+    expect(src).toMatch(/this\.renderer\.render\(this\.scene, this\.camera\); \/\/ L4: uploads the arena's buffers[^\n]*\n\s*this\.props\.warm\(false\);\n\s*this\.arenaState = "ready";/);
   });
 });

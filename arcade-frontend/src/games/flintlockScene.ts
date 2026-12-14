@@ -48,6 +48,7 @@ export class FlintScene {
   readonly props = new Props();
   readonly grace = new GraceRings(); // the spawn-grace rings, pooled (F8)
   private roomsBuilt = false;
+  private propsIn: Promise<boolean>; // the props (pools, cloth, decals) loaded: awaited inside the arena's load gate (L9)
   private look = new THREE.Vector3();
   private dead = false;
   private viewH = 0;
@@ -71,8 +72,8 @@ export class FlintScene {
     this.scene.add(this.sun, this.hemi, this.metres, this.props.group, this.grace.group);
     loadGunnerArt().then((art) => this.warmGunners(art)).then(() => { if (!this.dead) this.artState = "ready"; })
       .catch((e) => { console.error("[capture-the-flag] Gunner art failed to load", e); this.artState = "error"; });
-    this.props.load().then(() => this.rooms())
-      .catch((e) => console.error("[capture-the-flag] props failed to load", e));
+    // L9: the props are part of the arena's load gate (arena()): rooms and pools are built and compiled before "ready"
+    this.propsIn = this.props.load().then(() => true, (e) => { console.error("[capture-the-flag] props failed to load", e); return false; });
   }
 
   get usingArt() { return this.art !== null; }
@@ -126,7 +127,7 @@ export class FlintScene {
       ...kitNames.map((n) => () => files.loadAsync(kitUrl(n, base())).then((b) => parseGlb(b as ArrayBuffer, n))),
       () => files.loadAsync(artUrl(base() + BRAZIER_PATH)).then((b) => parseGlb(b as ArrayBuffer, "brazier")),
     ];
-    loadGate(tasks).then((got) => {
+    Promise.all([loadGate(tasks), this.propsIn]).then(([got]) => {
       const texs = got.slice(0, urls.length) as THREE.Texture[];
       if (this.dead || token !== this.arenaToken) { texs.forEach((t) => t.dispose()); return; }
       const kit = layout.kit ? Object.fromEntries(kitNames.map((n, i) => [n, got[urls.length + i]])) as Kit : null;
@@ -135,12 +136,17 @@ export class FlintScene {
       view.applyLook(this.sun, this.hemi, this.scene.fog as THREE.Fog, this.renderer);
       this.scene.add(view.group);
       this.arenaView = view; // disposed with the scene even while it compiles
+      // L9: the flag rooms and every props pool are in the scene before the one compile and the one hidden draw, so
+      // nothing links a program or uploads a buffer after "ready" (the live first frames linked 3-8 programs)
+      this.rooms();
+      for (const t of this.props.textures) this.renderer.initTexture(t);
+      this.props.warm(true);
       return view.prepare(this.renderer, this.scene, this.camera).then(() => {
         if (this.dead || token !== this.arenaToken) return;
         this.renderer.render(this.scene, this.camera); // L4: uploads the arena's buffers inside the gate (behind the loading line)
+        this.props.warm(false);
         this.arenaState = "ready";
-        this.rooms();
-      });
+      }).finally(() => this.props.warm(false));
     }).catch((e) => { // a failed fetch, a bad GLB or a failed compile: the HUD error, no fallback shapes (C3)
       if (token !== this.arenaToken) return;
       console.error("Flintlock arena art failed to load", e);
@@ -148,9 +154,9 @@ export class FlintScene {
     });
   }
 
-  /** The flag rooms (base flag, banners, braziers), once both the arena and the props are in. */
+  /** The flag rooms (base flag, banners, braziers), inside the load gate once both the arena and the props are in. */
   private rooms() {
-    if (this.dead || this.roomsBuilt || !this.st || !this.props.ready || this.arenaState !== "ready" || !this.arenaView) return;
+    if (this.dead || this.roomsBuilt || !this.st || !this.props.ready || !this.arenaView) return;
     const holder = new THREE.Group();
     holder.name = "ff-rooms";
     this.props.rooms(this.arenaView.rooms, holder);

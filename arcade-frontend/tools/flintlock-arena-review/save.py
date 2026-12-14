@@ -1,7 +1,8 @@
 """Saves the Flintlock arena review shots (review.ts) from a running arcade-frontend dev server, with the Mac's Chrome
 headless (muted), in real time (no virtual time, so the first-frame timings are real). Talks to Chrome over the
 DevTools protocol with a tiny stdlib websocket client. Writes a PNG per shot plus report.json.
-Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir> [gpu|swiftshader] [query]"""
+Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir> [gpu|swiftshader] [query]
+query "cpu=4" throttles the CPU 4x (DevTools Emulation.setCPUThrottlingRate); "gate=1" measures the L9 first frames."""
 import base64, json, os, socket, struct, subprocess, sys, tempfile, time, urllib.request
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
@@ -73,6 +74,9 @@ try:
             time.sleep(0.2)
     page = next(p for p in pages if p["type"] == "page")
     ws = WS(page["webSocketDebuggerUrl"])
+    cpu = dict(kv.split("=", 1) for kv in query.split("&") if "=" in kv).get("cpu")
+    if cpu:  # CPU throttling (L9 measures 1x and 4x)
+        ws.call("Emulation.setCPUThrottlingRate", rate=float(cpu))
     ws.call("Page.navigate", url=f"{base}/tools/flintlock-arena-review/index.html" + (f"?{query}" if query else ""))
     res = None
     for _ in range(600):
