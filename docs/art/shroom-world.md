@@ -176,3 +176,80 @@ comes in.
 - The Gunslinger (Void Pirate) barely reads against the dark purple path at the game camera: thin, dark clothes on
   `#3a1552`. A later step should give him a readable silhouette (a lighter coat or rim, colour from his model, not a UI
   outline). Brief that separately.
+
+## Step 7: checkpoint bands in Shroom style, forward chevrons, one-way lip (feedback a1d7bbb0, b68f28d6; 2026-12-14)
+
+Plan docs/feedback-2026-12-13.md step 7 (art-director A1/A2, CTO SW14); the one-way rule itself is step 10.
+Owner/players: checkpoints are brick paving with a green flag. That looks like another game and doesn't show which way is forward.
+Owner answer b68f28d6 (A): checkpoints are one-way, so once you cross one the way back is closed.
+
+### What changes
+
+- `C` tiles in Shroom World (`theme === THEMES.sugar`) get a new band look baked in `bakeTiles` (escape.ts). That
+  covers the full-tile path and, if Shroom World ever draws through `markersOnly` over the 3D board, that path too:
+  there the band draws on a transparent background, with the same chevrons and lip and no paving fill.
+- Bake into the current pipeline (steps 1b/1c): the tiles picture is drawn on the game's 2D ground canvas (layer 1
+  in escapeLayers.ts) under the trip matrix. The band moves with the sway like the path does. Nothing is drawn
+  per frame except the existing tiles `drawImage` and an optional animated chevron pulse (see the budget below).
+- The brick paving, mortar, lit brick tops and the flag go, for Shroom World only. Ice Shenanigans and Polar Pickup keep
+  their current markers in this step. No grey-white carved "M" stone anywhere in Shroom World.
+
+### The look
+
+- **Surface (safe at a glance):** a mat of glowing mycelium over spore stone, running edge to edge across the road
+  and filling every `C` tile. The base is the path purple (`#3a1552`), lifted about 15% lighter so the band reads as
+  a different, calmer surface. Over it lies a dense web of fine pale lilac-white threads (`#e9dcff`, 1-2 u wide,
+  branching, irregular), dotted with small cool-glowing spore beads. The beads use cool PATCH hues only (`#3ddc84`
+  green, `#2f80ff` blue, `#a64dff` violet), never the warm hazard hues (`#ff3b3b`, `#ff9f1c`): warm means
+  fire and danger in this game, and cool means safe.
+- **Lighting and finish:** matte (roughness about 0.8 if any lit material is used). The glow is soft bioluminescence
+  (a soft halo around the threads and beads), not neon tubes or flat UI fills. The path glitter stops at the band
+  edge: the band is calm where the path sparkles.
+- **Edges:** where the band meets a wall (`#`), it tucks under the path's raised glowing edge (no gap, no overlap
+  seam). Where it meets the path, the threads fray 0.1-0.2 T out onto the path, so the boundary is organic and not a
+  ruler line. That fray is on the forward (far) side only. The back side is the lip below.
+- **Forward chevrons:** one chevron per road tile across the band, pointing in the band's forward direction, about
+  0.6 T wide and 0.35 T deep with a 0.08-0.1 T stroke. They are grown from the same mycelium: brighter, denser
+  threads (`#f4ecff` core with a teal `#3ddc84` halo), slightly ragged, not vector-clean UI arrows. Several bands in a
+  row (a band 2+ tiles deep) get a chevron row per tile depth, so the direction reads from anywhere on the band.
+  Every chevron in a band points the same way.
+- **One-way lip on the near (backward) edge:** a raised ridge of spore stone and matted mycelium along the whole near
+  edge, edge to edge, about 0.15-0.2 T deep. Its top face is lighter (`#5a2a78` plus threads). On its backward face
+  (towards where you came from) is a darker drop face with a soft cast shadow, like the path's raised edge. From
+  behind it reads as a kerb you step up over; from on the band it reads as the closed edge behind you. It is the same
+  for every player (no per-player overlay; the server's clamp in step 10 does the blocking).
+- **Forward direction source:** use the same forward normal step 10 computes from the route order (one shared pure
+  function, for example `bandForward(lvl)`). Until that lands, take it from the road's distance to `E` (forward is
+  where the distance to the exit drops). Chevrons, lip side and respawn facing all use this single source, so they
+  never disagree.
+- **Respawn faces forward** (game-dev, step 10): a hero respawning on a band starts facing the chevrons.
+
+### Animation and budget
+
+Static is fine. If anything moves, make it one slow pulse of brightness travelling forward along the chevrons (2-3 s
+period, alpha about 0.15 at most), drawn from one pre-baked sprite. It must cost at most 0.3 ms a frame and allocate
+nothing per frame (SW14). No particles, rings or extra indicators (owner rule: none unrequested).
+
+### Sources
+
+Code-drawn (canvas noise, branching threads), or a CC0 moss, lichen or fungal-ground texture (ambientCG, Poly Haven)
+graded into the palette above and baked once. Any texture used gets a line on /credits and in docs/art/README.md. No
+Kenney, no stock arrow clip art.
+
+### Done means (game-camera renders of L1 and L5, then live)
+
+1. Each checkpoint is a band edge to edge across the road, in the mycelium and spore-stone look above. No brick, no
+   mortar, no green flag, no grey-white stone.
+2. Safe at a glance: in a still from the game camera, a player can point to the band without being told. It is
+   calmer and cooler-glowing than the glittering path and uses no warm hazard colours.
+3. Chevrons point along the route (checked against the exit direction on every band of L1 and L5). They read at the
+   game camera and look grown, not like pasted UI arrows.
+4. The raised lip is on the near (back) edge of every band and reads as a closed edge behind you once you stand on
+   the band; the frayed edge is on the forward side.
+5. Band edges meet the walls' glowing edge without gaps or seams. The band sways with the path under the trip, with
+   no swimming or offset against the road.
+6. Hues are path purple plus cool PATCH hues only; nothing realistic grey-brown.
+7. Any animation is a slow forward pulse within 0.3 ms a frame (cto/verifier number). There are no particles or rings.
+8. In game: a hero respawning on a band faces the chevrons (step 10 recording).
+9. Credits updated for any CC0 texture used. Play area stays clear: no text or labels drawn on the band (the
+   "Checkpoint k/n: no way back" message stays in the HUD hint row).
