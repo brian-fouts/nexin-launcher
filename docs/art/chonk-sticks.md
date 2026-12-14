@@ -596,3 +596,136 @@ No HP bar, pips, numbers, countdown, outline, glow, rings, discs, team tint, fla
 7. In the river: clean waterline, wet dark wood, no foam/ripples/rings.
 8. No team tint, outline, glow, HP display or marker anywhere; nothing at any chonk's feet.
 9. Menagerie "Chonk wall" live and flagged, preview URL works; credits rows for every source.
+
+## Inventory plan step 7: item objects + item icons (2026-12-14)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory", step 7 ("Hook tells + item icons").
+> Written 2026-12-14 (art-director, mode=brief). **Supersedes the plan's step 7 extras**, which predate the owner's
+> rules: no totem ground ring or heal-radius ring, no glow, no heal motes, no burn-down tell, no armed tell, no flash
+> on a Backhook catch, no bounce spark or chain brighten/lengthen for Bouncy, no landing puff for Giant's Arm, no
+> lingering scorch. Every item is a **physical object or motion** that makes the owner's words read, nothing more
+> (README: no unrequested indicators; owner reviews live only). Numbers from `ITEMS` in arcade-backend chonk.py;
+> `M` = 45 units/m. Same sun (top left), cast shadow down right, matte worn orc war-camp materials as the stall,
+> fountain and Wall. Same look for both teams: no team colour, tint or marker on any item.
+
+### A. Healing totem (`totem`: body r 14, heals within 110 for 20 s, one enemy hook kills it)
+
+- **Object:** an orc-camp totem: a carved, weathered post about **1.5 m** tall (shorter than a 2.2 m orc), base
+  ~0.6 m (footprint = the r 14 circle within ±4), crude face carved in it, a bound bundle of herbs and a bone or two
+  lashed near the top, rope and leather wraps, a few dried-blood or ochre smears. Wood, bone, hide: matte, no glow.
+- **Placing:** driven into the ground from above over ~0.25 s with a small shudder, like the Wall; no pop-in, no dust,
+  no ring. In the river: same post standing in the water, clean waterline, wet dark wood below it, no foam or rings.
+- **Its 20 s:** nothing shows the timer or the heal radius (owner: "show by the object only"). At expiry it leans
+  and topples over ~0.4 s, lies a moment, fades (~0.5 s).
+- **Killed by a hook (or mine / Arm landing):** the hook strikes it, it snaps at the base and falls the way it was
+  hit (~0.3 s), then fades. No splinter burst, flash or number.
+
+### B. Land mines (`mines`: body r 14, up to 3, arm 1.5 s, trigger 40, blast 70; hooked = disarmed, own hook replants)
+
+- **Object:** a squat clay or tarred-wood powder pot sunk in the earth to its shoulder, top ~0.5 m across (r 14
+  footprint ±4), studded with a few rusty iron spikes, a short tarred fuse or a striker plate on top, dirt pressed
+  round it. In the river: the same pot set on the bed, its spiked top just breaking the surface, wet, no ripples.
+- **Placing:** dropped into place and settles into the ground over ~0.3 s. **No armed tell** (no light, colour
+  change or ring when it arms). Enemies see it only when the game shows it (fog / `seen_within`): same object, no
+  outline when revealed.
+- **Exploding:** minimal and realistic, enough to read "a mine went off": one fireball-and-dirt burst ~0.4 s (on
+  water: a white water column instead of fire), a short puff of dark smoke gone by ~1.2 s, the pot gone. No
+  shockwave ring, no lingering scorch decal, no screen flash, no numbers. Effect sprites from CC0 sources or code.
+- **On a hook (motion review):** the pot hangs from the meat hook's point by its rim or a spike, swinging with the
+  drag (pendulum lag behind the hook, no rigid attach), dirt crumbs fall away once; a disarmed pot dragged to the
+  thrower drops at its feet (or is replanted by its owner, same settle motion). Never a pot floating beside the hook.
+
+### C. Giant's Arm (`arm`: grab 100, throw 650, flight 0.6 s, lobbed over Walls and fountain)
+
+- **Thrower (live 3D orc, motion review):** reaches toward the target, the clawed hand closes on it (on the scruff,
+  arm or leg: the hand visibly holds it, no gap), heaves it up and over the shoulder and releases at the top of the
+  swing, facing the landing spot. The thrower's feet stay planted (no sliding), body weight shifts into the throw.
+  A Mixamo lift/throw clip on Warrok (humanoid on humanoid, allowed); the held chonk follows the hand bone.
+- **Thrown chonk:** a high lob (visible arc in the tilted camera: the orc rises up the screen and comes down, its
+  shadow stays on the ground and moves along the straight line, smaller at the top of the arc), tumbling/flailing
+  (a falling clip plus a slow roll), lands hard: a short knock-down or stagger clip, then up. No dust puff, no ring
+  at the landing spot. In the river it lands in the water with the existing wading water line (no new splash art).
+- Landed-on enemy: a flinch / knock-back clip only (it takes damage; the game's normal hit reaction is enough).
+
+### D. Grappling hook (`grapple`: range 600, flight 1600 u/s, pull 600 u/s; attaches to Walls and the fountain only)
+
+- **Object:** a small iron grapnel, 3-4 curved prongs, ~0.35 m across (clearly smaller and lighter than the meat
+  hook), on a **hemp rope**, pale brown, slightly twisted, not a chain. Nobody can mistake it for the meat hook at
+  1280x720: different silhouette (star of prongs vs one big barbed hook) and rope vs chain.
+- **Throw:** the caster swings and throws it (its own short throw clip or the hook throw clip with the grapnel in the
+  hand); the grapnel spins in flight, the rope pays out behind it with a slight sag, never a dead-straight line.
+- **Bite:** the prongs lodge in the Wall's wood (the Wall's existing bite) or hook over the fountain's stone rim;
+  the rope snaps taut. A miss flies to max range, falls, and is reeled back with a slack, dragging rope.
+- **Pull:** the caster is yanked along the rope: leaning toward the anchor, both hands on the rope, legs trailing,
+  feet off the ground or skimming (never a walk cycle sliding along); the rope shortens, taut. On arrival the
+  caster lands on its feet and the grapnel is pulled free and reeled in.
+
+### E. Backhook (`backhook`, permanent)
+
+- While owned, the thrower's meat hook (drawMeatHook) has a **second barb pointing back** toward the eye, the same
+  dark worn iron as the hook, clearly visible at 1280x720 on the hook in flight and at rest in the hand. Nothing
+  else: no flash, glow or sound-only cue on a return catch; the catch reads by the chonk being dragged.
+
+### F. Bouncy (`bouncy`, permanent)
+
+- No extra look: the hook bouncing further is the tell (owner rule). The hook head stays the normal meat hook.
+
+### G. Item icons (`public/sprites/chonk-sticks/items.json`)
+
+- Same rig and contract as [chonk-shop.md](chonk-shop.md) Part B: three-quarter camera 20-30° above, warm key upper
+  left, cool fill, rim light, transparent, no text, subject ~70% of the frame clear of the hotkey/charges corners,
+  160 x 160 frames, 3 x 3 atlas (480 x 480, the ninth frame left empty), <= 512 x 512 and <= 256 KB. Each icon is a
+  render of the **game's own prop** (the same model as in play), judged at the 84 px bar tile: one silhouette, no
+  small detail that turns to mush, readable apart from the six shop-stat icons.
+
+| Key | Subject | Reads as |
+|---|---|---|
+| `flare` | the step 5 flare stick, burning tip, a curl of smoke | a flare |
+| `wall` | a short run of the Wall's palisade, three-quarter view | a wall |
+| `totem` | the totem post, face and herb bundle toward camera | a healing totem |
+| `backhook` | the meat hook with its reverse barb, chain trailing | a double-barbed hook |
+| `bouncy` | the meat hook glancing off a palisade log, chain kinked back at the contact | a ricochet |
+| `grapple` | the grapnel with a coil of hemp rope | a grappling hook |
+| `arm` | Warrok's huge clawed arm hoisting a smaller orc by the ankle, upside down | throw a chonk |
+| `mines` | the spiked powder pot half sunk in dirt, fuse on top | a mine |
+
+### H. Delivery
+
+- Totem, mine and grapnel: 3D builds baked to sprites like the Wall (or live 3D where the game already renders
+  props live); Backhook barb in drawMeatHook (vector); motions in code + Mixamo clips on Warrok (Mixamo never in git,
+  private S3). Sources: Poly Haven / ambientCG CC0 wood, bark, rope, clay, rusty iron, fire/smoke; Sketchfab CC0/CC-BY
+  originals if one fits. /credits rows for every source. Pure-function vitest: placement/topple/explosion timing,
+  footprints vs body r, atlasProblems covers all 8 item keys.
+- **Owner review live only:** preview URL `/chonk-sticks?preview=items` (each item placed/used in a loop: totem
+  planted, timed out, hooked; 3 mines planted, one hooked and dragged, one set off on land and one in the river;
+  Giant's Arm throwing an ally and an enemy; a grapple to a Wall, to the fountain and a miss; a Backhook hook thrown)
+  and flagged Menagerie entries **"Chonk totem"**, **"Chonk mines"**, **"Chonk giant's arm"**, **"Chonk grapple"**,
+  **"Chonk backhook"** and **"Chonk item icons"** (the atlas at 84 px and 160 px).
+
+### I. Review material (art-director)
+
+1. 1280x720 game view: totem, a mine (owner's view), a Backhook hook in flight, a grapnel on its rope, chonks beside.
+2. 2x crops: totem and mine on grass and in the river; Backhook head beside a normal hook; grapnel beside meat hook.
+3. 1/15 s strips: totem plant / timeout / hook-kill; mine plant / explode (land, water) / hooked drag; Giant's Arm
+   from side and game camera (grab to landing); grapple throw / bite / pull / miss. Motion via `scripts/art-motion.py`
+   where the Menagerie entry supports it.
+4. The icon atlas at 84 px next to the six shop icons; /credits rows.
+
+### Done means (step 7)
+
+1. Totem reads as a carved orc-camp healing post, ~1.5 m, footprint = r 14 ±4; no glow, ring, motes or timer.
+2. Totem plants without pop-in, topples at 20 s and snaps/falls when hooked; no splinter burst, flash or number.
+3. Mine reads as a spiked powder pot sunk in the ground (and in the water); no armed light, colour change or outline.
+4. Mine blast reads as an explosion in <= 0.4 s (fire+dirt on land, water column in the river), smoke gone by ~1.2 s;
+   no shockwave ring, lingering scorch or screen flash.
+5. A hooked mine hangs from the hook point and swings with the drag (lag, no rigid or floating attach).
+6. Giant's Arm: the hand visibly holds the grabbed chonk (no gap), thrower's feet planted, release at the top of the
+   swing; the thrown chonk arcs up and down with its shadow on the ground, tumbles, lands and gets up; no puff/ring.
+7. Grapnel: 3-4 prongs on a hemp rope, unmistakably not the meat hook at 1280x720; rope sags in flight, snaps taut on
+   the bite; the caster is pulled (not walking/sliding) and lands on its feet; a miss falls and reels back slack.
+8. Backhook: a reverse barb on the hook head, visible at 1280x720, only while owned; nothing on a catch.
+9. Bouncy: no added look.
+10. Icons: 8 keys in a 3 x 3 atlas within size limits, each a render of the in-game prop, readable at 84 px and
+    distinct from each other and the shop-stat icons; no text.
+11. Nothing at any chonk's feet; no team tint, glow, ring or marker on any item; nothing over the HUD.
+12. Preview URL and the six Menagerie entries live and flagged; /credits rows for every source.
