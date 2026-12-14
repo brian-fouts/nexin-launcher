@@ -1165,8 +1165,11 @@ class Game(BaseGame):
         if side_of(c.team, tx) not in p["sides"]:
             return False
         self._oldest("flare", p["per_team"], tm=c.team)
+        # C40: who saw the thrower at the throw, per team (sees is team-shared: any chonk of the team will do). The
+        # thrower's hand (ox, oy) goes to an enemy only if it saw the throw, never because the spot is lit later.
+        oseen = tuple(any(self.sees(v, c.x, c.y, c.r) for v in self.chonks.values() if v.team == t) for t in (0, 1))
         return self._add_fx({"k": "flare", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["radius"],
-                             "land": p["flight"], "t": p["flight"] + p["secs"], "ox": c.x, "oy": c.y})
+                             "land": p["flight"], "t": p["flight"] + p["secs"], "ox": c.x, "oy": c.y, "oseen": oseen})
 
     def _use_wall(self, c, p, msg):
         tx, ty = self._target(c, msg, p["range"])
@@ -2631,8 +2634,8 @@ class Game(BaseGame):
     def fx_on(self, viewer):
         """C36: the placed things `viewer` sees, as short int rows [kind, team, x, y, n, t_left_tenths]: n = a Flare's
         radius (0 while it flies), a Wall's hits left, a totem's body radius, a mine's 1 armed / 0 arming. A Flare in
-        flight adds ox, oy (the thrower's hand, art step 5: the stick arcs from it) for its own team, or an enemy that
-        sees that spot (never giving a hidden thrower away)."""
+        flight adds ox, oy (the thrower's hand, art step 5: the stick arcs from it) for its own team, or an enemy whose
+        team saw the thrower at the throw (e["oseen"], C40: a reveal on that spot mid-flight never gives it away)."""
         out = []
         for e in self.effects:
             if not self.sees_fx(viewer, e):
@@ -2642,7 +2645,7 @@ class Game(BaseGame):
                 e["r"] if k == "totem" else int(e["arm"] <= 0)
             row = [k, e["tm"], round(e["x"]), round(e["y"]), n, math.ceil(10 * e.get("t", 0))]
             if k == "flare" and e["land"] > 0 and "ox" in e and (
-                    viewer is None or viewer.team == e["tm"] or self.sees(viewer, e["ox"], e["oy"])):
+                    viewer is None or viewer.team == e["tm"] or e.get("oseen", (False, False))[viewer.team]):
                 row += [round(e["ox"]), round(e["oy"])]
             out.append(row)
         return out

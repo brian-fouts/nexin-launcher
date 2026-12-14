@@ -447,6 +447,10 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   team-shared), and send `ox, oy` to an enemy only if `e["oseen"][viewer.team]`. Test: thrower hidden at the throw,
   a reveal circle added on the throw point at 0.1 s -> no enemy row ever has 8 fields; thrower visible at the throw ->
   8 fields. The client already falls back to "from the thrower's side".
+- C40 fix built (game-dev, 2026-12-14): `_use_flare` stores `oseen` per team at the throw; `fx_on` sends `ox, oy`
+  to an enemy only if its team saw the throw (own team and watchers always). Tests (test_chonk_inventory.py): hidden
+  at the throw + a Q4 reveal on the spot at 0.1 s -> every enemy row in flight has 6 numbers (failed before the fix);
+  seen at the throw (in the river) -> every enemy row has 8.
 - C3 PASS: +2 ints on a flare row for <= 0.4 s; negligible.
 - Frame PASS: FlareFx 0-0.5 ms with 2 Flares at 4x (C46 headroom: river+bank ~1.2 + 0.5 < 3); allocations only when
   a new flare appears; fog tint removed (BankFog lighter).

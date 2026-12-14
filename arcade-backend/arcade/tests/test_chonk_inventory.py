@@ -297,6 +297,54 @@ def test_flare_in_flight_carries_the_throwers_hand_only_to_who_may_see_it(monkey
     assert len(g.view("a")["fx_on"][0]) == 6 and g.view("a")["fx_on"][0][4] > 0
 
 
+def flare_rows_in_flight(g, viewer, before=None):
+    """The viewer's Flare rows every tick until the Flare lands (calling `before(g)` once, 0.1 s in)."""
+    rows, t0 = [], g.t
+    while any(e["k"] == "flare" and e["land"] > 0 for e in g.effects):
+        if before and g.t - t0 >= 0.1:
+            before(g)
+            before = None
+        rows += [r for r in g.view(viewer)["fx_on"] if r[0] == "flare"]
+        g.step(DT)
+    return rows
+
+
+def test_flare_hand_hidden_at_the_throw_stays_hidden_when_the_spot_is_lit_mid_flight(monkeypatch):
+    """CTO C40: the thrower was in the fog when it threw; 0.1 s later a reveal circle lands on the throw point (its
+    Q4 reveal). The enemy still never gets the hand: no 8-number row at any tick of the flight."""
+    blind(monkeypatch)
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    give(g, a, "flare")
+    a.x, a.y = 300, 306
+    b.x, b.y = 1400, 306
+    g.step(DT)
+    assert not g.sees(b, a.x, a.y, a.r)  # hidden at the throw
+    use(g, a, "flare", 700, 306)
+    hand = (a.x, a.y)
+
+    def reveal(g):
+        a.shown_until = g.t + 5.0  # a reveal on the throw point mid-flight
+        g._fog_v += 1
+    rows = flare_rows_in_flight(g, "b", reveal)
+    assert g.sees(b, *hand)  # the spot is lit now ...
+    assert rows and all(len(r) == 6 for r in rows)  # ... but no enemy row ever carried the hand
+
+
+def test_flare_hand_seen_at_the_throw_goes_to_the_enemy():
+    """C40: a thrower the enemy saw at the throw (here: on the river, always seen) sends its hand to the enemy."""
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    give(g, a, "flare")
+    a.x, a.y = 600, 306  # in the river
+    b.x, b.y = 1400, 306
+    g.step(DT)
+    assert g.sees(b, a.x, a.y, a.r)
+    use(g, a, "flare", 1000, 150)
+    rows = flare_rows_in_flight(g, "b")
+    assert rows and all(len(r) == 8 for r in rows) and rows[0][6:] == [600, 306]
+
+
 def test_sees_parity_view_and_bots(monkeypatch):
     """C37: for random positions and Flares, the chonks a player's view shows are exactly the ones `sees` gives a bot
     in the same seat (one function for both)."""
