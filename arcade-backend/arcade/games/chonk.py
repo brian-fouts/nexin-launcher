@@ -1166,7 +1166,7 @@ class Game(BaseGame):
             return False
         self._oldest("flare", p["per_team"], tm=c.team)
         return self._add_fx({"k": "flare", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["radius"],
-                             "land": p["flight"], "t": p["flight"] + p["secs"]})
+                             "land": p["flight"], "t": p["flight"] + p["secs"], "ox": c.x, "oy": c.y})
 
     def _use_wall(self, c, p, msg):
         tx, ty = self._target(c, msg, p["range"])
@@ -2630,7 +2630,9 @@ class Game(BaseGame):
 
     def fx_on(self, viewer):
         """C36: the placed things `viewer` sees, as short int rows [kind, team, x, y, n, t_left_tenths]: n = a Flare's
-        radius (0 while it flies), a Wall's hits left, a totem's body radius, a mine's 1 armed / 0 arming."""
+        radius (0 while it flies), a Wall's hits left, a totem's body radius, a mine's 1 armed / 0 arming. A Flare in
+        flight adds ox, oy (the thrower's hand, art step 5: the stick arcs from it) for its own team, or an enemy that
+        sees that spot (never giving a hidden thrower away)."""
         out = []
         for e in self.effects:
             if not self.sees_fx(viewer, e):
@@ -2638,7 +2640,11 @@ class Game(BaseGame):
             k = e["k"]
             n = (e["r"] if e["land"] <= 0 else 0) if k == "flare" else e["hits"] if k == "wall" else \
                 e["r"] if k == "totem" else int(e["arm"] <= 0)
-            out.append([k, e["tm"], round(e["x"]), round(e["y"]), n, math.ceil(10 * e.get("t", 0))])
+            row = [k, e["tm"], round(e["x"]), round(e["y"]), n, math.ceil(10 * e.get("t", 0))]
+            if k == "flare" and e["land"] > 0 and "ox" in e and (
+                    viewer is None or viewer.team == e["tm"] or self.sees(viewer, e["ox"], e["oy"])):
+                row += [round(e["ox"]), round(e["oy"])]
+            out.append(row)
         return out
 
     # ---------------------------------------------------------------- view

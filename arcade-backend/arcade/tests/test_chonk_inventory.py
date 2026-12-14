@@ -279,6 +279,24 @@ def test_enemy_sees_the_flare_and_the_lit_area(monkeypatch):
     assert not g.sees(b, 300, 306)
 
 
+def test_flare_in_flight_carries_the_throwers_hand_only_to_who_may_see_it(monkeypatch):
+    """Art step 5: the flare stick arcs from the thrower's hand (ox, oy while it flies); an enemy who can't see the
+    thrower gets no origin (no free reveal); once down the row is back to six numbers."""
+    blind(monkeypatch)
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    give(g, a, "flare")
+    a.x, a.y = 500, 306
+    use(g, a, "flare", 700, 306)
+    steps(g, 0.1)
+    own = g.view("a")["fx_on"][0]
+    assert own[4] == 0 and own[6:] == [500, 306]
+    enemy = g.view("b")["fx_on"][0]
+    assert len(enemy) == (8 if g.sees(b, 500, 306) else 6)
+    steps(g, 0.5)
+    assert len(g.view("a")["fx_on"][0]) == 6 and g.view("a")["fx_on"][0][4] > 0
+
+
 def test_sees_parity_view_and_bots(monkeypatch):
     """C37: for random positions and Flares, the chonks a player's view shows are exactly the ones `sees` gives a bot
     in the same seat (one function for both)."""

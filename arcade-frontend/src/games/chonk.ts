@@ -17,6 +17,7 @@ import { FountainFx, drawFountain } from "./chonkFountain";
 import { FOUNTAIN_R, fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { WadeFx } from "./chonkWade";
+import { FlareFx } from "./chonkFlare";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -52,6 +53,7 @@ export default function chonk(c: GameCtx): GameClient {
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
   const fountainFx = new FountainFx(); // the river fountain's hits (BANK_SWITCH on: plan step 3b/4)
+  const flareFx = new FlareFx(); // thrown Flares: the burning stick and its smoke (step 5; the fog's cutout is bankFog's)
   const wade = new WadeFx(); // chonks wading the ford: rings, wakes, splashes (BANK_SWITCH on: plan step 3c/4)
   let river: [number, number] = [0, 0];
   const depthAt = (x: number, y: number) => waterDepth(x, y, river);
@@ -313,6 +315,7 @@ export default function chonk(c: GameCtx): GameClient {
         else { g2.fillStyle = FOG; g2.fillRect(x0, 0, x1 - x0, g.h); } // dead: no sight of their bank at all
         g2.restore();
       }
+      flareFx.draw(g2, g.fx_on, now, g.river); // over the fog: both teams see the same flare
       if (g.snack) {
         const [ic, col] = SNACK[g.snack.k] || ["?", "#fff"];
         g2.fillStyle = col;

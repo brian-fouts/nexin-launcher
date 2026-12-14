@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { flareRgRise, softLight, BANK_SWITCH, COUNTS, FOG_ALLY_R, FOG_FEATHER, FOG_SPILL, FOG_ADD, FOG_TINT, FOG_TIP_R, addAt, fogged, KEEP_CLEAR, MU, SIZES, bankDressing, baseFog, defaultShops,
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
+import { flareOpen, BANK_SWITCH, COUNTS, FOG_ALLY_R, FOG_FEATHER, FOG_SPILL, FOG_ADD, FOG_TINT, FOG_TIP_R, addAt, fogged, KEEP_CLEAR, MU, SIZES, bankDressing, baseFog, defaultShops,
   dressArea, enemyRange, flareSig, fogAt, mapDressing, rectGap, revealClear, revealSet, revealSources, revealStops, unionClear, type Reveal } from "./chonkBankLogic";
 import { mudEdge, waterEdge } from "./chonkArt";
 import { terrainKey, type View } from "./chonkTerrain";
@@ -149,7 +151,7 @@ describe("whole-bank fog (brief B)", () => {
     expect(set.nm).toBe(2); // the ally on their bank + my hook within FOG_TIP_R of it (not mine by the river edge, not theirs)
     expect(set.moving.slice(0, 2).map((r) => r.r)).toEqual([FOG_ALLY_R, FOG_TIP_R]);
     expect(set.nf).toBe(1); // the landed Flare of my team only
-    expect(set.flares[0]).toMatchObject({ x: 1200, y: 200, r: 200, a: 1, w: 0.95 });
+    expect(set.flares[0]).toEqual({ x: 1200, y: 200, r: 200, a: 1 }); // (no tint field: brief step 5)
     const first = set.moving[0];
     revealSources(g, 0, enemyRange(0, MAP.river, MAP.w), set);
     expect(set.moving[0]).toBe(first);
@@ -179,16 +181,15 @@ describe("the preview scene (Menagerie)", () => {
   });
 });
 
-describe("Flare warm tint (art check r1: visible)", () => {
-  it("soft-light matches the W3C formula at its corners", () => {
-    expect(softLight(0.4, 0.5)).toBeCloseTo(0.4);
-    expect(softLight(0.2, 1)).toBeGreaterThan(0.2);
-    expect(softLight(0.6, 0)).toBeLessThan(0.6);
+describe("Flare cutout (brief step 5): opens over ~0.3 s, closes over the last 1 s, no tint", () => {
+  it("opens as it lands, full in between, closes over the last second", () => {
+    expect(flareOpen(100)).toBe(0); // just landed
+    expect(flareOpen(99)).toBeCloseTo(1 / 3, 9); expect(flareOpen(98)).toBeCloseTo(2 / 3, 9); expect(flareOpen(97)).toBe(1);
+    expect(flareOpen(50)).toBe(1); expect(flareOpen(10)).toBe(1);
+    expect(flareOpen(5)).toBeCloseTo(0.5, 9); expect(flareOpen(0)).toBe(0);
   });
-  it("lifts the red/green ratio of the revealed grass by 6-15% at full life", () => {
-    for (const g of [[61, 103, 26], [60, 100, 24], [80, 120, 40]] as [number, number, number][]) {
-      const r = flareRgRise(g);
-      expect(r).toBeGreaterThan(0.06); expect(r).toBeLessThan(0.15);
-    }
+  it("draws no warm tint or glow: the fog code has no soft-light or amber (a Flare's cutout looks like an ally's)", () => {
+    const src = readFileSync(new URL("./chonkBank.ts", import.meta.url), "utf8") as string;
+    expect(src).not.toMatch(/soft-light|FLARE_WARM|warmSprite/);
   });
 });

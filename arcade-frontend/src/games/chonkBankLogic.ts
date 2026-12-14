@@ -22,22 +22,16 @@ export const FOG_TINT: [number, number, number] = [140, 140, 153];
 export const FOG_ADD: [number, number, number] = [12, 7, 16];
 /** The fog's edge at the river: half fog this far inside the grass-to-mud line, gone FOG_SPILL into the mud. */
 export const FOG_EDGE_IN = 2, FOG_SPILL = 10;
-/** A Flare's warm reveal: amber soft-light at this peak alpha, fading with its life (art check r1: .09 measured +5%
- *  R/G on the canvas, too faint to tell from a neutral reveal; .15 gives about +9%). */
-export const FLARE_WARM = 0.15, FLARE_WARM_RGB = "255,170,70";
-/** The canvas "soft-light" blend of one channel (0-1): backdrop b under source s (W3C compositing). */
-export function softLight(b: number, s: number): number {
-  if (s <= 0.5) return b - (1 - 2 * s) * b * (1 - b);
-  const d = b <= 0.25 ? ((16 * b - 12) * b + 4) * b : Math.sqrt(b);
-  return b + (2 * s - 1) * (d - b);
-}
-/** Ground `g` (0-255) under a Flare's warm tint at alpha a: how the red/green ratio rises (the tint's visibility). */
-export function flareRgRise(g: [number, number, number], a = FLARE_WARM): number {
-  const warm = FLARE_WARM_RGB.split(",").map(Number), out = g.map((v, i) => v + a * (255 * softLight(v / 255, warm[i] / 255) - v));
-  return out[0] / out[1] / (g[0] / g[1]) - 1;
-}
 /** A Flare's life (s): arcade-backend chonk.py ITEMS flare secs. */
 export const FLARE_SECS = 10;
+/** A landed Flare's cutout opens over FLARE_OPEN s (no instant pop) and closes over its last 1 s (brief step 5). */
+export const FLARE_OPEN = 0.3;
+/** A landed Flare's cutout strength from its row's tenths left (0.1 s steps, C41): opening over FLARE_OPEN after it
+ *  lands (tenths = 10 * FLARE_SECS at landing), closing over the last 1 s. */
+export function flareOpen(tenths: number): number {
+  const open = Math.max(0, 10 * FLARE_SECS - Math.ceil(tenths)) / (10 * FLARE_OPEN), close = Math.ceil(tenths) / 10;
+  return Math.max(0, Math.min(1, open, close));
+}
 
 export const smooth = (t: number) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 
@@ -72,9 +66,8 @@ export function unionClear(x: number, y: number, srcs: Reveal[]): number {
   return c;
 }
 
-/** A reveal circle: centre, radius, `a` its reveal strength (a Flare's last-second fade) and `w` a Flare's warm tint
- *  left (its life fraction: the tint fades with the Flare). */
-export type Reveal = { x: number; y: number; r: number; a?: number; w?: number };
+/** A reveal circle: centre, radius and `a` its reveal strength (a Flare's opening and last-second fade). */
+export type Reveal = { x: number; y: number; r: number; a?: number };
 
 /** The enemy bank's x range for a player of `team` (0 = left bank). */
 export const enemyRange = (team: number, river: [number, number], w: number): [number, number] =>
@@ -112,7 +105,8 @@ export const revealSet = (): RevealSet => ({ moving: [], nm: 0, flares: [], nf: 
 /** The reveal sources for a viewer (plan Q2): allies standing on the enemy bank (FOG_ALLY_R, alive), my team's hook
  *  and grapple tips in flight (FOG_TIP_R; grapples rows [pid, x, y, state]), an enemy thrower the server shows for a
  *  moment after its hook left the fog (row flag `rv`, owner Q4: FOG_ALLY_R) and my team's landed Flares (fx_on rows
- *  [kind, team, x, y, r, tenths left]: r 0 while it flies). Flares fade over their last 1 s, in 0.1 s steps (C41).
+ *  [kind, team, x, y, r, tenths left]: r 0 while it flies). Flares open over FLARE_OPEN s as they land and close over
+ *  their last 1 s, in 0.1 s steps (C41: flareOpen).
  *  Fills `out` (reused: no per-frame allocation once it has grown): its first `nm` moving sources and first `nf`
  *  Flares. The server's sees() is the truth (what is sent); this only draws the same holes in the fog. */
 export function revealSources(g: any, team: number, ex: [number, number], out: RevealSet): RevealSet {
@@ -120,25 +114,25 @@ export function revealSources(g: any, team: number, ex: [number, number], out: R
   const moving = out.moving, flares = out.flares;
   for (const ch of g.chonks ?? []) {
     if (ch.x < ex[0] || ch.x > ex[1]) continue;
-    if (ch.tm === team || ch.rv) put(moving, n++, ch.x, ch.y, FOG_ALLY_R, 1, 0);
+    if (ch.tm === team || ch.rv) put(moving, n++, ch.x, ch.y, FOG_ALLY_R, 1);
   }
   if (g.hooks?.length) {
     for (const hk of g.hooks) {
       let mine = !!g.me && hk.o === g.me.id;
       if (!mine) for (const ch of g.chonks ?? []) if (ch.id === hk.o) { mine = ch.tm === team; break; }
-      if (mine && hk.x + FOG_TIP_R >= ex[0] && hk.x - FOG_TIP_R <= ex[1]) put(moving, n++, hk.x, hk.y, FOG_TIP_R, 1, 0);
+      if (mine && hk.x + FOG_TIP_R >= ex[0] && hk.x - FOG_TIP_R <= ex[1]) put(moving, n++, hk.x, hk.y, FOG_TIP_R, 1);
     }
   }
   if (g.grapples?.length) {
     for (const gr of g.grapples) {
       let mine = !!g.me && gr[0] === g.me.id;
       if (!mine) for (const ch of g.chonks ?? []) if (ch.id === gr[0]) { mine = ch.tm === team; break; }
-      if (mine && gr[1] + FOG_TIP_R >= ex[0] && gr[1] - FOG_TIP_R <= ex[1]) put(moving, n++, gr[1], gr[2], FOG_TIP_R, 1, 0);
+      if (mine && gr[1] + FOG_TIP_R >= ex[0] && gr[1] - FOG_TIP_R <= ex[1]) put(moving, n++, gr[1], gr[2], FOG_TIP_R, 1);
     }
   }
   for (const e of g.fx_on ?? []) {
     if (e[0] !== "flare" || e[1] !== team || !(e[4] > 0)) continue;
-    put(flares, nf++, e[2], e[3], e[4], Math.min(1, Math.ceil(e[5]) / 10), Math.min(1, e[5] / (10 * FLARE_SECS)));
+    put(flares, nf++, e[2], e[3], e[4], flareOpen(e[5]));
   }
   out.nm = n; out.nf = nf;
   return out;
@@ -153,9 +147,9 @@ export function seenDepth(x: number, y: number, team: number, river: readonly nu
   for (let i = 0; i < rs.nf; i++) { const s = rs.flares[i]; if ((s.a ?? 1) > 0) d = Math.max(d, s.r - Math.hypot(x - s.x, y - s.y)); }
   return d;
 }
-function put(arr: Reveal[], i: number, x: number, y: number, r: number, a: number, w: number) {
-  const s = arr[i] ?? (arr[i] = { x: 0, y: 0, r: 0, a: 1, w: 0 });
-  s.x = x; s.y = y; s.r = r; s.a = a; s.w = w;
+function put(arr: Reveal[], i: number, x: number, y: number, r: number, a: number) {
+  const s = arr[i] ?? (arr[i] = { x: 0, y: 0, r: 0, a: 1 });
+  s.x = x; s.y = y; s.r = r; s.a = a;
 }
 
 // ---------------------------------------------------------------- dressing

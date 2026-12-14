@@ -4,7 +4,7 @@
 // textures (no new assets): nothing raised, nothing bigger than a fist except the flat patches.
 import { hash } from "./castleGround";
 import { dirtFill, mudEdge } from "./chonkArt";
-import { FLARE_WARM, FLARE_WARM_RGB, FOG_ADD, FOG_FEATHER, FOG_TINT, addAt, MU, edgeFog, flareSig, fogAt, revealStops, type Dress, type Reveal, type RevealSet } from "./chonkBankLogic";
+import { FOG_ADD, FOG_FEATHER, FOG_TINT, addAt, MU, edgeFog, flareSig, fogAt, revealStops, type Dress, type Reveal, type RevealSet } from "./chonkBankLogic";
 
 // ---------------------------------------------------------------- dressing (baked once into the terrain cache)
 
@@ -287,8 +287,8 @@ const rgb = (c: [number, number, number]) => `rgb(${c[0]},${c[1]},${c[2]})`;
  *  Cached: the mud-line edge (rebuilt on size change) and the base with the Flares lit in (rebuilt when a Flare starts,
  *  ends or steps its fade: tech C41). Each frame: each base copied to its work canvas, one opaque reveal sprite per ally
  *  / hook tip drawn with "lighten" on the multiply plane and "darken" on the add plane (the clearest source wins: a
- *  true union, no seams, no extra-clear overlap), the planes composited over the ground, then each Flare's faint warm
- *  soft-light. No allocations on the steady path. */
+ *  true union, no seams, no extra-clear overlap), the planes composited over the ground. A Flare's cutout looks like an ally's or a hook tip's:
+ *  no tint, glow or ring (owner 2026-12-13 rule, Flare brief step 5). No allocations on the steady path. */
 export class BankFog {
   static readonly RES = 0.5;
   private edge: HTMLCanvasElement[] = [];
@@ -296,7 +296,6 @@ export class BankFog {
   private work: HTMLCanvasElement[] = [];
   private key = new Float64Array(10); private cur = new Float64Array(10); private keyed = false;
   private sprites = new Map<number, HTMLCanvasElement>(); // by plane, radius and density (numbers: no key strings per frame)
-  private warm = new Map<number, HTMLCanvasElement>();
   private rect: [number, number, number, number] = [0, 0, 0, 0]; // world x0, y0, x1, y1 the layer covers
   /** The last draw()'s cost (ms), any instance: for the C41 check (tools/chonk-bank-review). */
   static lastMs = 0;
@@ -315,21 +314,6 @@ export class BankFog {
     for (const [o, cl] of revealStops(R)) gr.addColorStop(Math.min(1, o), rgb(p ? addAt(cl) : fogAt(cl)));
     t.fillStyle = gr; t.fillRect(0, 0, px, px);
     this.sprites.set(key, c);
-    return c;
-  }
-
-  /** A Flare's warm glow sprite (amber centre fading out at R). */
-  private warmSprite(R: number, k: number): HTMLCanvasElement {
-    const key = Math.round(R) * 1e5 + Math.round(k * 1000);
-    let c = this.warm.get(key);
-    if (c) return c;
-    const px = Math.ceil(2 * R * k) + 2;
-    c = document.createElement("canvas"); c.width = c.height = px;
-    const t = c.getContext("2d")!;
-    const gr = t.createRadialGradient(px / 2, px / 2, 0, px / 2, px / 2, R * k);
-    gr.addColorStop(0, `rgba(${FLARE_WARM_RGB},1)`); gr.addColorStop(0.6, `rgba(${FLARE_WARM_RGB},.92)`); gr.addColorStop(1, `rgba(${FLARE_WARM_RGB},0)`);
-    t.fillStyle = gr; t.fillRect(0, 0, px, px);
-    this.warm.set(key, c);
     return c;
   }
 
@@ -360,14 +344,6 @@ export class BankFog {
       }
       g2.globalCompositeOperation = p ? "lighter" : "multiply";
       g2.drawImage(nm ? this.work[p] : this.base[p], r[0], r[1], r[2] - r[0], r[3] - r[1]);
-    }
-    if (nf) { // a Flare's warm tint (temporary reveal), fading with it
-      g2.globalCompositeOperation = "soft-light";
-      for (let i = 0; i < nf; i++) {
-        const f = flares[i], sp = this.warmSprite(f.r, k);
-        g2.globalAlpha = FLARE_WARM * (f.w ?? 1);
-        g2.drawImage(sp, f.x - f.r, f.y - f.r, 2 * f.r, 2 * f.r);
-      }
     }
     g2.restore();
     BankFog.lastMs = performance.now() - t0;

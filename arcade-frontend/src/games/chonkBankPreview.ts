@@ -2,7 +2,7 @@
 // Chonk Sticks client fed a made-up scene, no server, so the owner can review the rockless bank and the whole-bank
 // fog (inventory plan step 3, docs/art/chonk-sticks.md) before step 4 makes them live. Viewed as team 0 (left bank).
 // Options (all default on, 0 turns one off): &fog, &ally (one ally standing on the enemy bank, one walking a slow
-// loop), &hook (a hook flying across the river and back), &flare (a placeholder Flare circle fading over 10 s); &units=0 (no orcs: the dressing measurements);
+// loop), &hook (a hook flying across the river and back), &flare (a Flare burning 10 s on the enemy bank, its fog cutout); &units=0 (no orcs: the dressing measurements);
 // &old=1 shows today's live look (rocks, rock-shadow fog) for before/after; &t=<s> holds the scene at that time.
 import chonk from "./chonk";
 import { BankFog, drawDressing } from "./chonkBank";

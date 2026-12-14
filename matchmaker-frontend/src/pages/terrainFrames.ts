@@ -47,7 +47,7 @@ export const FRAMES: FrameEntry[] = [
       { key: 'fog', label: 'Fog', on: true },
       { key: 'ally', label: 'Allies on their bank', on: true },
       { key: 'hook', label: 'Hook in flight', on: true },
-      { key: 'flare', label: 'Flare (placeholder)', on: true },
+      { key: 'flare', label: 'Flare', on: true },
       { key: 'old', label: 'Today\'s map (before)', on: false },
     ],
   },
@@ -71,6 +71,16 @@ export const FRAMES: FrameEntry[] = [
       { key: 'throw', label: 'A throw landing in it', on: true },
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'old', label: 'Before (today\'s deep river)', on: false },
+    ],
+  },
+  {
+    id: 'chonk-flare', name: 'Chonk flare', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'flare' },
+    blurb: 'Two Flares thrown from the left bank: one lands on the enemy bank\'s grass, one floats on the river. Each burns 10 seconds with the fog cleared round it, gutters out, then 2 seconds dark and again. Game camera; Close-up follows one at twice the size; As the enemy shows the same flare from the other side.',
+    review: 'a flare stick with a burning tip and one thin smoke wisp; tumbles in flight, lies still on grass, bobs on the river; no glow, ring or tint',
+    toggles: [
+      { key: 'zoom', label: 'Close-up (2x)', on: false },
+      { key: 'follow', label: 'Close-up on the river one', on: false },
+      { key: 'enemy', label: 'As the enemy', on: false },
     ],
   },
 ]
