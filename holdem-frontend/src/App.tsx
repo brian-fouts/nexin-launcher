@@ -152,7 +152,7 @@ function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { v
                    reactions={msg.reactions} />
       <div className="top-right">
         {view.watchers.length > 0 && <span className="watchers" title={view.watchers.join(", ")}>👁 {view.watchers.length}</span>}
-        <span className="me" style={{ color: view.you.color }}>{view.you.name}{view.you.role === "watcher" ? " (watching)" : ""}</span>
+        <span className="me" style={{ color: view.you.color }} title={view.you.name}>{view.you.name}{view.you.role === "watcher" ? " (watching)" : ""}</span>
         <button className="btn ghost small" onClick={toggleMute} title="Sound on/off">{muted ? "🔇" : "🔊"}</button>
         <button className="btn ghost small side-toggle" onClick={toggleSide}>💬</button>
       </div>

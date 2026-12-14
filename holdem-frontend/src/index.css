@@ -40,7 +40,8 @@ button { font: inherit; cursor: pointer; }
 .blinds b { color: var(--orange); }
 .blinds .next b { color: #fff; }
 .top-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
-.me { font-weight: 700; }
+/* your name: one line, cut with an ellipsis, so a squeezed bar never wraps it (stays 52 px) */
+.me { font-weight: 700; display: inline-block; max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side-toggle { display: none; }
 
 .main { grid-area: main; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; }

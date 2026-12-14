@@ -27,5 +27,5 @@ try {
 } finally { vite.kill(); }
 writeFileSync(`${out}/measure.json`, JSON.stringify(results, null, 1));
 for (const r of results) console.log(r.shot, `${r.vw}x${r.vh}`, "top", r["header.top"]?.h, "bottom", r["footer.bottom"]?.h,
-  "overflow", JSON.stringify(r.overflow), "msg", JSON.stringify(r.msg), "page", JSON.stringify(r.page),
-  r.page && r.page.sendRight <= r.vw && r.page.scrollWidth <= r.vw && !r.overflow?.length ? "OK" : "FAIL");
+  "overflow", JSON.stringify(r.overflow), "me", JSON.stringify(r[".me"]), "msg", JSON.stringify(r.msg), "page", JSON.stringify(r.page),
+  r.page && r.page.sendRight <= r.vw && r.page.scrollWidth <= r.vw && !r.overflow.filter((s) => s !== ".me").length && r[".me"]?.h <= 20 && r["header.top"]?.h === 52 ? "OK" : "FAIL");

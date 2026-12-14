@@ -162,6 +162,8 @@ describe("the bottom bar never changes size (H1, HQ8)", () => {
     expect(rule(".chat-input button")).toMatch(/flex: none;/);
     expect(css).toMatch(/@media \(min-width: 901px\) and \(max-width: 1199px\) \{ \.top \{ gap: 10px; \} \.blinds \{ gap: 8px; flex: none; \} \}/);
     expect(rule(".top")).toMatch(/height: 52px/);
+    // your name never wraps (measured: .me height <= 20 px at 1024 with a long name, tools/hud-shots)
+    expect(rule(".me")).toMatch(/max-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis/);
   });
 
   const skeleton = () => [...m.el.querySelectorAll("footer.bottom > *, footer.bottom .actions > *, footer.bottom .act-left > *")]
