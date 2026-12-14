@@ -70,3 +70,21 @@ Facts checked (2026-12-13, origin/main 8fc7c53b):
 4. Verifier "Done means": add CLS <= 0.01, one request per picture over 10 s of polling, no overflow at 360 px,
    main chunk growth <= 1.5 KB gzip, set <= 400 KB.
 5. Step 4/5: font credit (L7) and `CREDITS.txt` per picture.
+
+## Ice Shenanigans picture swap (plan `docs/art/ice-shenanigans-icon.md` "Build plan", 2026-12-14)
+
+Same slot, same file path, so L1-L7, S1, S2, P1-P3 apply unchanged. Current set: 12 pictures, 169 KB total
+(ice-shenanigans 8.6 KB), so the swap stays well under the 400 KB set limit. Extra checks:
+
+- **I1 Size.** Step 1 (danger-skates): 256x256 WebP <= 30 KB (lossy q ~80, `-metadata none`); step 3 (render)
+  <= 40 KB (L2). Set sum stays <= 400 KB (test).
+- **I2 Clean source conversion.** The AI-generated JPEG may carry C2PA/JUMBF, XMP or a non-sRGB (Display P3) ICC
+  profile: convert to sRGB first, then write WebP with no `ICCP`, `EXIF` or `XMP ` chunk (add `ICCP` to the
+  `listingArt.test.ts` forbidden-chunk list if not already there).
+- **I3 Private sources stay private.** Add `artstyle/` to the root `.gitignore` (the starfish poster is
+  copyrighted; a `git add -A` in the shared tree must not pick it up). `git ls-files artstyle` empty (test or
+  verifier check). The goblin model is read in place by `tools/listing-bake`, never copied (L3).
+- **I4 Bake.** Step 3 bake runs natively, headless Chrome `--mute-audio`, <= 30 s, fixed seed (P3); 1024 px
+  render downscaled (Lanczos) to 256 px; only the final `.webp` and spec JSON are committed.
+- **I5 Revert.** If the owner picks danger-skates, restore it with `git revert` of the step 3 picture commit (or
+  `git checkout <sha> -- <path>`), never by re-exporting from `artstyle/`.
