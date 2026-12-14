@@ -3,6 +3,7 @@
 // interpolation into reused buffers (C4), the death screen text, HUD values and the arena chunks
 // (C1, C2). No fog (owner 2026-12-12: "no fog of war in this game").
 import { moveVector } from "../util";
+import { playArea } from "./chonkFitLogic";
 
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
@@ -93,10 +94,16 @@ export class FreeCam {
 // (VIEW_AREA at your map canvas's aspect, clamped) + VIEW_MARGIN. Owner rule 23: around it, the influence box (the
 // screen grown by half a screen on every side) arrives as minimap dots, drawn in the bottom HUD's minimap.
 export const ASPECT_MIN = 0.5;
-export const ASPECT_MAX = 2.4;
+export const ASPECT_MAX = 3.0; // desktop map canvases run 2.2-2.94 wide (open-work 2026-12-14 step 6)
 export const VIEW_MARGIN = 96;
 /** Minimap dot kinds (the server's DOT_*): [kind, team, tile x, tile y]. */
 export const DOT = { ship: 0, flag: 1, missile: 2, grenade: 3 } as const;
+
+/** The map canvas at a winW x winH window: the window less the site header and the HUD (50.75 + 40 + 194 = 284.75 px
+ *  tall); no HUD over the map. The zoom and the aspect sent are taken on it. */
+export function mapCanvas(winW: number, winH: number): [number, number] {
+  return playArea(winW, winH);
+}
 
 /** The aspect the server is told (map canvas w / h), clamped as the server clamps it. */
 export function clampAspect(w: number, h: number): number {

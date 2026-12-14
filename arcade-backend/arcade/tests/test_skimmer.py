@@ -539,10 +539,14 @@ def test_rule22_a_ship_past_the_screen_never_reaches_the_view():
     assert (iw, ih) == (pytest.approx(2 * (fw - 96)), pytest.approx(2 * (fh - 96)))
 
 
-@pytest.mark.parametrize("asked, got", [(16 / 9, 16 / 9), (0.1, 0.5), (9.0, 2.4), ("x", 16 / 9), (-3, 0.5)])
+@pytest.mark.parametrize("asked, got", [
+    (16 / 9, 16 / 9), (0.1, 0.5), (9.0, 3.0), (1e9, 3.0), (0, 0.5), (-3, 0.5), (2.83, 2.83),
+    (float("nan"), 16 / 9), (float("inf"), 16 / 9), ("x", 16 / 9), (None, 16 / 9)])
 def test_rule22_reported_aspect_is_clamped(asked, got):
+    """Open-work step 6: clamp 0.5 .. 3.0; garbage (NaN, inf, text, None) leaves a fresh ship's 16:9 unchanged."""
     g, a, b = duel()
     g.command("a", {"aspect": asked})
+    assert a.aspect == pytest.approx(got)
     cx, cy, fw, fh, iw, ih = boxes_of(g, a)
     assert (fw - 96) / (fh - 96) == pytest.approx(got)
     assert (fw - 96) * (fh - 96) * 4 == pytest.approx(sk.VIEW_AREA)
@@ -1709,10 +1713,14 @@ def test_tick_budget(settings):
     assert med <= 5.0
 
 
+@pytest.mark.parametrize("aspect", [3.0, 2.8])
 @pytest.mark.parametrize("settings", ROOMS, ids=ROOM_IDS)
-def test_view_size(settings):
-    """N2: per-player view <= 4 KB median in a fight, <= 8 KB at the projectile cap."""
+def test_view_size(settings, aspect):
+    """N2: per-player view <= 4 KB median in a fight, <= 8 KB at the projectile cap; at the widest clamp (3.0) and the
+    bots' 2.8 (open-work step 6: the box area does not grow with the clamp)."""
     g = full_room(**settings)
+    for s in g.skiffs.values():
+        s.aspect = aspect
     sizes = []
     for i in range(60):
         g.step(DT)
@@ -2647,12 +2655,33 @@ def test_v2_step7_no_aim_in_the_view_and_no_fantasy_words_in_shown_text():
             assert not re.search(rf"\b{w.strip()}", text.lower()), (w, text)
 
 
+def test_view_constants_step6():
+    """Open-work step 6: the clamp widens to 3.0; the box area, latch, margin and lower clamp stay."""
+    assert sk.ASPECT_MAX == 3.0 and sk.ASPECT_MIN == 0.5
+    assert sk.VIEW_AREA == 270000 and sk.ASPECT_LATCH == 5.0 and sk.VIEW_MARGIN == 96
+
+
 def test_bot_screen_is_the_players_screen_area():
-    """Owner rule 17: every screen shows 270,000 world px²; bots see the 16:9 screen of that area (693 x 390)."""
+    """Owner rule 17: every screen shows 270,000 world px²; bots see the aspect-2.8 screen of that area (435 x 155
+    half extents, derived), and a bot ship's own aspect is 2.8 (its view box and grenade clamp = its perception)."""
+    assert sk.BOT_ASPECT == 2.8
     hw, hh = sk.BOT_SCREEN
-    assert sk.VIEW_AREA == 270000
-    assert (2 * hw) * (2 * hh) == pytest.approx(sk.VIEW_AREA, rel=0.01)
-    assert (2 * hw) / (2 * hh) == pytest.approx(16 / 9, rel=0.01)
+    assert abs(hw - 435) <= 1 and abs(hh - 155) <= 1
+    assert 4 * hw * hh == pytest.approx(sk.VIEW_AREA, rel=0.005)
+    assert abs(hw / hh - 2.8) <= 0.01
+    assert SM.HALF_SCREEN == (pytest.approx(13.6, abs=0.05), pytest.approx(4.85, abs=0.05))
+    g = full_room()
+    bots = [g.skiffs[p] for p in g.bots]
+    assert bots and all(b.aspect == 2.8 for b in bots)
+    b = bots[0]
+    f = throw(g, b, b.x, b.y + 10 * TILE)  # aimed 10 tiles straight down (plus the bot's aim error sideways)
+    assert 0 < f["ty"] - b.y <= hh + 1e-6 and hh < 156  # pulled in to its screen's bottom edge, ~155 px down
+
+
+def test_stand_in_takes_the_bot_aspect():
+    g, a, b = duel()
+    g.stand_in_changed("a", True)
+    assert a.aspect == sk.BOT_ASPECT
 
 
 # ---------------------------------------------------------------- CTO build review, fix round 1
@@ -2680,6 +2709,27 @@ def test_cto1_aspect_latched_so_flipping_never_widens_the_view():
         g.step(DT)
     g.command(me.pid, {"aspect": 0.5})  # after the latch a real resize goes through
     assert me.aspect == 0.5
+
+
+def test_aspect_latch_5s_step6():
+    """Open-work step 6: an accepted 2.94 then 0.5 within 5 s keeps 2.94; after 5 s the new one is taken."""
+    g, a, b = duel()
+    g.command("a", {"aspect": 2.94})
+    assert a.aspect == 2.94
+    for _ in range(int(4.9 / DT)):
+        g.step(DT)
+        g.command("a", {"aspect": 0.5})
+        assert a.aspect == 2.94
+    for _ in range(int(0.2 / DT) + 1):
+        g.step(DT)
+    g.command("a", {"aspect": 0.5})
+    assert a.aspect == 0.5
+
+
+def test_no_balance_number_changed_step6():
+    """Open-work step 6 zooms only: weapon, speed and arena numbers are the pre-step-6 values."""
+    assert sk.BOLT == {"dmg": 12, "cd": 0.2, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "mana": 10}
+    assert SM.BOLT_TILES == 11
 
 
 def test_cto2_portal_exit_off_screen_has_no_spot():

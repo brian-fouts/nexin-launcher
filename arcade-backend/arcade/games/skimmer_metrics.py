@@ -13,7 +13,8 @@ from .skimmer_maps import LOW_WALL, PENS, SPACE, WALL
 
 STEPS = ((1, 0, 1.0), (-1, 0, 1.0), (0, 1, 1.0), (0, -1, 1.0),
          (1, 1, math.sqrt(2)), (1, -1, math.sqrt(2)), (-1, 1, math.sqrt(2)), (-1, -1, math.sqrt(2)))
-HALF_SCREEN = (21, 12)  # tiles: what a player sees each side of their skiff (BOT_SCREEN)
+# tiles a bot (the aspect-2.8 laptop screen) sees each side of its skiff: ~13.6 across, 4.85 down (map sightline gates)
+HALF_SCREEN = (sk.BOT_SCREEN[0] / sk.TILE, sk.BOT_SCREEN[1] / sk.TILE)
 BOLT_TILES = 11
 
 

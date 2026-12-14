@@ -56,17 +56,18 @@ RESPAWN = 5.0  # the default Respawn wait (s) in the holding pen; the lobby pick
 RESPAWN_MAX = 30
 SHIELD = 3.0  # invulnerable, may fire; ends early once you leave your base zone
 BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout (step 7)
-# what a player's screen shows around their skiff at game zoom (skimmerLogic VIEW_TILES_H = 24 tiles tall, 16:9):
-# bots perceive only this (owner rule: bots see what a player in their seat would, and there is no fog to narrow it)
-# owner rule 17: every screen shows VIEW_AREA world px² (the client's zoom = sqrt(w h / VIEW_AREA)); bots see the 16:9
-# screen of that area, 693 x 390 world px, as half extents
+# owner rule 17: every screen shows VIEW_AREA world px² (the client's zoom = sqrt(w h / VIEW_AREA)). Bots perceive only
+# a player's screen (owner rule: bots see what a player in their seat would; no fog to narrow it): the box of that area
+# at BOT_ASPECT, the typical laptop map canvas (open-work 2026-12-14 step 6), as half extents ~ (435, 155) world px
+# = 13.6 x 4.85 tiles. A bot ship's aspect is BOT_ASPECT too, so its grenade clamp and view box are the same box.
 VIEW_AREA = 270000
-BOT_SCREEN = (347, 195)  # half width, half height
+BOT_ASPECT = 2.8
+BOT_SCREEN = (math.sqrt(VIEW_AREA * BOT_ASPECT) / 2, math.sqrt(VIEW_AREA / BOT_ASPECT) / 2)  # half width, half height
 # owner rules 22-23 (interest culling, S): each player's view carries full data only for what is on their screen (the
 # VIEW_AREA box at their reported map aspect, clamped, centred on their ship or pen) plus VIEW_MARGIN; between that and
 # the influence box (the screen grown by half a screen on every side: 2 x width, 2 x height) ships, flags, missiles and
 # grenades go as minimap dots (kind, team, tile only); nothing past it is sent
-ASPECT_MIN, ASPECT_MAX, ASPECT_DEFAULT = 0.5, 2.4, 16 / 9
+ASPECT_MIN, ASPECT_MAX, ASPECT_DEFAULT = 0.5, 3.0, 16 / 9  # desktop map canvases run 2.2-2.94
 VIEW_MARGIN = 96
 DOT_SHIP, DOT_FLAG, DOT_MISSILE, DOT_GRENADE = 0, 1, 2, 3
 # events that are news (the message line) as well as a spot: past the screen they keep the news, lose the spot
@@ -881,6 +882,7 @@ class Game(BaseGame):
             self.bot_order.append(pid)  # Game.bots is a set: this keeps the bots' order (and a seeded match) fixed
             s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
                     "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
+            s.aspect = BOT_ASPECT  # its view box and grenade clamp = its perception box (BOT_SCREEN)
             team = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == s.team]
             for b, role in zip(team, bot_roles(len(team))):
                 b.ai["role"] = role
@@ -896,6 +898,7 @@ class Game(BaseGame):
             self.bot_order.append(pid)
             s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
                     "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
+            s.aspect = BOT_ASPECT  # its view box and grenade clamp = its perception box (BOT_SCREEN)
         else:
             self.bot_order = [b for b in self.bot_order if b != pid]
             s.ai = None

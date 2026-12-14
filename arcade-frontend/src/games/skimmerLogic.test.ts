@@ -490,10 +490,23 @@ describe("specials strip (owner rules 18-21)", () => {
   });
 });
 
-import { ASPECT_MAX, ASPECT_MIN, clampAspect, influenceBox, minimapCell, minimapFit } from "./skimmerLogic";
+import { ASPECT_MAX, ASPECT_MIN, clampAspect, influenceBox, mapCanvas, minimapCell, minimapFit } from "./skimmerLogic";
 
 describe("view boxes and the minimap (owner rules 22-23)", () => {
-  it("the aspect sent is the map canvas's, clamped to 0.5 .. 2.4 like the server", () => {
+  it("step 6: the clamp is 0.5 .. 3.0; desktop map canvases are sent as they are", () => {
+    expect(ASPECT_MAX).toBe(3.0); expect(ASPECT_MIN).toBe(0.5);
+    expect(clampAspect(1366, 483.25)).toBe(2.83);
+    expect(clampAspect(1280, 435.25)).toBe(2.94);
+    expect(clampAspect(844, 105.25)).toBe(3.0); // a landscape phone
+    expect(clampAspect(1366, 0)).toBeCloseTo(16 / 9);
+    expect(clampAspect(NaN, 500)).toBeCloseTo(16 / 9);
+  });
+  it("step 6: the map canvas is the window less 284.75 px of site header + HUD", () => {
+    expect(mapCanvas(1366, 768)).toEqual([1366, 483.25]);
+    expect(clampAspect(...mapCanvas(1366, 768))).toBe(2.83);
+    expect(mapCanvas(1920, 1080)).toEqual([1920, 795.25]);
+  });
+  it("the aspect sent is the map canvas's, clamped to 0.5 .. 3.0 like the server", () => {
     expect(clampAspect(1920, 1000)).toBe(1.92);
     expect(clampAspect(4000, 500)).toBe(ASPECT_MAX);
     expect(clampAspect(300, 1000)).toBe(ASPECT_MIN);

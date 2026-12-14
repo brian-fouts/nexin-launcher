@@ -78,7 +78,7 @@ describe("Skimmer Skirmish client", () => {
     expect(cameraKeyOf(hudOpts[0].cameraKey)).not.toBe("v");
     vi.advanceTimersByTime(60);
     expect(typeof sent[0].aspect).toBe("number");
-    expect(sent[0].aspect).toBeGreaterThanOrEqual(0.5); expect(sent[0].aspect).toBeLessThanOrEqual(2.4);
+    expect(sent[0].aspect).toBeGreaterThanOrEqual(0.5); expect(sent[0].aspect).toBeLessThanOrEqual(3.0);
   });
 
   it("owner rule 23: the minimap sits in the bottom panel and draws dots without throwing", () => {
