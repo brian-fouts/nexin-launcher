@@ -2,7 +2,9 @@
 // a frame): the real FlintScene and Gunner (the game's own clips, leg blend, bodies, muzzle flash and balls) at the game
 // camera, fed a scripted Gunner on a flat yard, no server (flintlockMotionLogic.ts). Buttons pick a move; with none
 // picked the page cycles through them. Options (0/1): &move=<id> (MOVES), &fire=1 shots while moving, &close=0 a low
-// close-up camera. For the art-director's step 4 motion review (art AD6) and scripts/ctf-motion.py.
+// close-up camera; &zoom=<n> the game camera moved n times closer along its own line of sight (same angle and fov).
+// The page counts its drawn frames in the canvas's data-frames (the recorder checks the page is drawing). For the
+// art-director's step 4 motion review (art AD6) and scripts/ctf-motion.py.
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import type { Static } from "./flintlockLogic";
 import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
@@ -11,11 +13,11 @@ import { MOVES, MOVE_S, flatYard, moveAt, type Move } from "./flintlockMotionLog
 export function motionPreviewPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
   const on = (k: string, d: boolean) => (q.has(k) ? q.get(k) !== "0" : d);
-  const fire = on("fire", true), close = on("close", false);
+  const fire = on("fire", true), close = on("close", false), zoom = Math.max(1, Number(q.get("zoom")) || 1);
   let pinned: Move | null = MOVES.find((m) => m.id === q.get("move")) ?? null;
   document.title = "Capture the Flag: Gunner motion preview";
-  const fx = ARENA_FIXTURES["Old Fort"], cols = 40, rows = 24;
-  // the flag rooms out in the corners, away from the circle walked
+  const fx = ARENA_FIXTURES["Old Fort"], cols = 80, rows = 80;
+  // open floor round the line walked (no wall in view even zoomed out); the flag rooms out in the corners
   const st = { ...fx, grid: flatYard(cols, rows), bases: [[160, 160], [cols * fx.tile - 160, rows * fx.tile - 160]], blurb: "", w: cols * fx.tile, h: rows * fx.tile, base_r: 320, view: 900,
     teams: ["Red", "Green"], guns: {}, gadgets: {}, swap_lock: 2 } as unknown as Static;
   const cx = st.w / 2, cy = st.h / 2;
@@ -47,7 +49,7 @@ export function motionPreviewPage(app: HTMLElement) {
   // balls from the scripted shots, flown like the server's (no gravity over this short a hop)
   type Ball = { id: number; x: number; y: number; z: number; vx: number; vy: number; t0: number };
   const balls: Ball[] = [];
-  let ballId = 0, last = t0, cur: Move | null = null;
+  let ballId = 0, last = t0, cur: Move | null = null, frames = 0, started = -1;
   const g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] as unknown[] };
   const frame = (now: number) => {
     requestAnimationFrame(frame);
@@ -55,7 +57,9 @@ export function motionPreviewPage(app: HTMLElement) {
     if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"; fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
     const t = (now - t0) / 1000;
     const m = pinned ?? MOVES[Math.floor(t / MOVE_S) % MOVES.length];
+    const fresh = m !== cur || t0 !== started;
     if (m !== cur) { if (cur) fs.spawned("gunner"); cur = m; }
+    started = t0;
     const f = moveAt(m, pinned ? t % (m.die ? MOVE_S : 1e9) : t % MOVE_S, dt, cx, cy, fire);
     if (f.respawn) fs.spawned("gunner");
     const p: PlayerDraw = { id: "gunner", tm: 0, x: f.x, y: f.y, a: f.a, moving: f.moving, jz: 0, input: f.moving,
@@ -67,10 +71,12 @@ export function motionPreviewPage(app: HTMLElement) {
     }
     while (balls.length && now - balls[0].t0 > 500) balls.shift();
     g.pr = balls.map((b) => { const s = (now - b.t0) / 1000; return [b.id, b.x + b.vx * s, b.y + b.vy * s, b.z, b.vx, b.vy, 0, m.crank ? "ball" : "pellet", 0]; });
-    fs.follow(f.x, f.y);
+    // a new move starts on the Gunner (the follow's easing would pan in from the last spot over the first frames)
+    for (let i = fresh ? 60 : 1; i > 0; i--) fs.follow(f.x, f.y, false, zoom);
     if (close) { const gz = fs.ground(f.x, f.y); fs.camera.position.set(f.x - 120, gz + 170, f.y + 230); fs.camera.lookAt(f.x, gz + 40, f.y); }
     fs.draw(now, dt, [p], g);
-    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : " (game camera)"}`;
+    canvas.dataset.frames = String(++frames);
+    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : zoom > 1 ? ` (game camera, ${zoom}x closer)` : " (game camera)"}`;
   };
   requestAnimationFrame(frame);
 }

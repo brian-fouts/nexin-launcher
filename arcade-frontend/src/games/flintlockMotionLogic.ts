@@ -1,6 +1,6 @@
 // The Gunner motion preview's script (flintlockMotionPreview.ts), DOM-free and tested: plan docs/arcade/flintlock-flags.md
-// "Player feedback 88f19bce, d09785f7, 89006b01" steps 3-4 (art AD6). One Gunner walks a wide circle on a flat yard,
-// aiming at a fixed angle off the way it moves, so each move (forward, strafe, backpedal, diagonal; firing or not; the
+// "Player feedback 88f19bce, d09785f7, 89006b01" steps 3-4 (art AD6). One Gunner walks a straight line across a wide flat
+// yard with the aim held fixed and only the way it moves changing (the turn: the path held, the aim sweeping), so each move (forward, strafe, backpedal, diagonal; firing or not; the
 // volley gun cranking; die -> body -> respawn) can be filmed at the game camera exactly as the game draws it.
 
 export type Move = { id: string; label: string; rel: number; crank?: boolean; turn?: boolean; die?: boolean };
@@ -18,25 +18,32 @@ export const MOVES: Move[] = [
   { id: "crank-strafe", label: "Volley crank strafing", rel: 90 * D, crank: true },
   { id: "die", label: "Die -> body -> respawn", rel: 0, die: true },
 ];
-export const MOVE_S = 8; // seconds per move when cycling
-export const RADIUS = 560; // the circle walked (world units): gentle enough to read as straight lines
+export const MOVE_S = 8; // seconds per move when cycling (the turn sweeps 360 degrees over this)
 export const RUN = 250, CRANK = 125; // u/s, the server's speeds
 export const FIRE_EVERY = { gun: 0.6, crank: 0.2 }; // s between shots (a blunderbuss pulse; the volley crank)
-export const DIE_AT = 2, LIE_S = 3.5; // the die move: falls at 2 s, lies 3.5 s, then respawns across the circle
+/** The aim, held fixed in every move but the turn (world angle 0: screen right, so the game camera sees her side on). */
+export const AIM = 0;
+/** The die move: falls at 1.5 s; the die clip runs about 3.8 s, so the body lies 7 s (over 3 s held still) and then
+ *  respawns back at the start. */
+export const DIE_AT = 1.5, LIE_S = 7;
+/** Seconds of each move to film (scripts/ctf-motion.py): a full turn, and the die move through the respawn. */
+export const filmSeconds = (m: Move) => (m.die ? DIE_AT + LIE_S + 2 : m.turn ? MOVE_S : 4);
 
 export type MoveFrame = { x: number; y: number; a: number; rel: number; moving: boolean; dead: boolean; respawn: boolean;
   shot: boolean; cranking: boolean };
 
-/** Where the Gunner is t s into a move (centre cx, cy) and whether it fires this frame (dt: the frame's length). */
+/** Where the Gunner is t s into a move and whether it fires this frame (dt: the frame's length). A straight line through
+ *  the yard's middle (cx, cy), moving at `rel` off the fixed aim (the turn: moving the aim's way at t 0, the aim then
+ *  sweeping a full circle while the path holds). */
 export function moveAt(m: Move, t: number, dt: number, cx: number, cy: number, fire: boolean): MoveFrame {
   const speed = m.crank ? CRANK : RUN;
   const dead = !!m.die && t >= DIE_AT && t < DIE_AT + LIE_S;
   const back = !!m.die && t >= DIE_AT + LIE_S;
-  // the path: along the circle; a body stays where it fell; the respawn starts on the far side
-  const walked = m.die ? (dead ? DIE_AT : back ? DIE_AT + (t - DIE_AT - LIE_S) : t) : t;
-  const th = (walked * speed) / RADIUS + (back ? Math.PI : 0);
-  const x = cx + Math.cos(th) * RADIUS, y = cy + Math.sin(th) * RADIUS;
-  const dir = th + Math.PI / 2; // the way it moves
+  // a body stays where it fell; the respawn starts the line again
+  const walked = dead ? DIE_AT : back ? t - DIE_AT - LIE_S : t;
+  const dir = m.turn ? AIM : AIM + m.rel; // the way it moves
+  const half = (speed * MOVE_S) / 2; // the line's middle is the yard's
+  const x = cx + Math.cos(dir) * (walked * speed - half), y = cy + Math.sin(dir) * (walked * speed - half);
   const rel = m.turn ? ((t / MOVE_S) * 2 * Math.PI) % (2 * Math.PI) : m.rel;
   const every = m.crank ? FIRE_EVERY.crank : FIRE_EVERY.gun;
   const shot = fire && !dead && Math.floor(t / every) !== Math.floor(Math.max(0, t - dt) / every);

@@ -1,7 +1,7 @@
 // The Gunner motion preview's script (art AD6): each move holds its angle, fires at the gun's pace, and the die move
-// lies still until the respawn on the far side.
+// lies still until the respawn at the start; the aim stays fixed.
 import { describe, expect, it } from "vitest";
-import { DIE_AT, FIRE_EVERY, LIE_S, MOVES, RADIUS, RUN, flatYard, moveAt } from "./flintlockMotionLogic";
+import { AIM, DIE_AT, FIRE_EVERY, LIE_S, MOVES, MOVE_S, RUN, filmSeconds, flatYard, moveAt } from "./flintlockMotionLogic";
 import { moveRel } from "./flintlockLogic";
 
 const by = (id: string) => MOVES.find((m) => m.id === id)!;
@@ -21,6 +21,22 @@ describe("Gunner motion preview script", () => {
     }
   });
 
+  it("the aim is held fixed and only the move direction changes (a straight line through the yard's middle)", () => {
+    for (const m of MOVES.filter((x) => !x.turn)) {
+      for (let t = 0; t < filmSeconds(m); t += 0.25) expect(moveAt(m, t, 0.05, 2000, 2000, false).a, m.id).toBeCloseTo(AIM, 9);
+      const a = moveAt(m, 0, 0.05, 2000, 2000, false), b = moveAt(m, MOVE_S, 0.05, 2000, 2000, false);
+      if (!m.die) expect(Math.hypot((a.x + b.x) / 2 - 2000, (a.y + b.y) / 2 - 2000), m.id).toBeLessThan(1e-6);
+    }
+  });
+
+  it("turn: the path holds while the aim sweeps a full circle over the move", () => {
+    const m = by("turn"), ps = [0, 2, 4, 6].map((t) => moveAt(m, t, 0.05, 0, 0, false));
+    const dir = ps.map((p, i) => (i ? Math.atan2(p.y - ps[i - 1].y, p.x - ps[i - 1].x) : null)).filter((d) => d !== null);
+    for (const d of dir) expect(d!).toBeCloseTo(AIM, 9);
+    expect(ps.map((p) => Math.round((((p.rel * 180) / Math.PI) % 360)))).toEqual([0, 90, 180, 270]);
+    expect(filmSeconds(m)).toBe(MOVE_S);
+  });
+
   it("fires once per gun pace while firing is on, never as a body", () => {
     let shots = 0;
     for (let t = 0.01; t < 3; t += 0.01) if (moveAt(by("forward"), t, 0.01, 0, 0, true).shot) shots++;
@@ -30,14 +46,17 @@ describe("Gunner motion preview script", () => {
     expect(moveAt(by("die"), DIE_AT + 0.6, 0.02, 0, 0, true).shot).toBe(false);
   });
 
-  it("die: lies still where it fell, then respawns across the circle once", () => {
+  it("die: lies still where it fell for over 3 s after the die clip (about 3.8 s), then respawns at the start once", () => {
+    expect(LIE_S - 3.833).toBeGreaterThanOrEqual(3);
+    expect(filmSeconds(by("die"))).toBeGreaterThan(DIE_AT + LIE_S);
     const fall = moveAt(by("die"), DIE_AT + 0.1, 0.02, 0, 0, true), lie = moveAt(by("die"), DIE_AT + LIE_S - 0.1, 0.02, 0, 0, true);
     expect(fall.dead && lie.dead).toBe(true);
     expect([lie.x, lie.y]).toEqual([fall.x, fall.y]);
     const up = moveAt(by("die"), DIE_AT + LIE_S + 0.01, 0.02, 0, 0, true);
     expect(up.dead).toBe(false);
     expect(up.respawn).toBe(true);
-    expect(Math.hypot(up.x - lie.x, up.y - lie.y)).toBeGreaterThan(RADIUS);
+    const start = moveAt(by("die"), 0, 0.02, 0, 0, true);
+    expect(Math.hypot(up.x - start.x, up.y - start.y)).toBeLessThan(5);
     expect(moveAt(by("die"), DIE_AT + LIE_S + 0.1, 0.02, 0, 0, true).respawn).toBe(false);
   });
 

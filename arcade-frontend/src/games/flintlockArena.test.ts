@@ -13,7 +13,7 @@ import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockAre
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
 import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { ROOM_PROP_CALLS, roomLayout, roomStoneMesh } from "./flintlockRooms";
-import { gapRim, underStairs, kitMeshes } from "./flintlockArena";
+import { CAM, SKIRT, gapRim, underStairs, kitMeshes, skirtMeshes, skirtY } from "./flintlockArena";
 import { Heights } from "./flintlockLogic";
 import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
@@ -335,4 +335,67 @@ describe("scans (L5, no dev textures) and the C1 diff check vs 8915094", () => {
   it("faces: FACE_SEG_U segments along each 64-unit edge", () => {
     expect(64 / FACE_SEG_U).toBe(16);
   });
+});
+
+describe("step 7: the ground beyond the edge (no void, the camera stays centred)", () => {
+  /** Where the four frustum corner rays of the game camera looking at (lx, ly, lz) meet the plane y = gy (null: the
+   *  ray never gets there within the far plane, so nothing is drawn there anyway). */
+  function footprint(lx: number, lz: number, ly: number, k: number, aspect: number, gy: number) {
+    const cam = new THREE.PerspectiveCamera(CAM.fov, aspect, 10, CAM.far);
+    cam.position.set(lx, ly + CAM.up * k, lz + CAM.back * k);
+    cam.lookAt(lx, ly, lz);
+    cam.updateMatrixWorld(true);
+    return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([u, v]) => {
+      const d = new THREE.Vector3(u, v, 0.5).unproject(cam).sub(cam.position).normalize();
+      const t = (gy - cam.position.y) / d.y;
+      return t > 0 && t <= CAM.far ? { x: cam.position.x + d.x * t, z: cam.position.z + d.z * t } : null;
+    });
+  }
+  for (const a of ARENAS) {
+    const L = layout(a), T = L.heights.tile, w = L.heights.cols * T, h = L.heights.rows * T, y = skirtY(L);
+    const S = skirtMeshes(L, ARENA_TEXTURES[a].skirt);
+    const inside = (p: { x: number; z: number } | null) => p === null || (p.x >= -SKIRT && p.x <= w + SKIRT && p.z >= -SKIRT && p.z <= h + SKIRT);
+    it(`${a}: the player camera at every corner and edge (up to 32:9) and the watcher at the middle see only ground`, () => {
+      for (const aspect of [4 / 3, 16 / 9, 21 / 9, 32 / 9]) {
+        for (const [lx, lz] of [[T, T], [w - T, T], [T, h - T], [w - T, h - T], [w / 2, T], [w / 2, h - T], [T, h / 2], [w - T, h / 2]])
+          for (const ly of [0, 2 * L.heights.lh]) footprint(lx, lz, ly, 1, aspect, y).forEach((p) => expect(inside(p)).toBe(true));
+        footprint(w / 2, h / 2, 0, CAM.farK, aspect, y).forEach((p) => expect(inside(p)).toBe(true));
+      }
+    });
+    it(`${a}: 4 flat pieces at y ${y} that meet the arena edge with no gap and cover the whole ring`, () => {
+      expect(S.length).toBe(4);
+      const box = S.map((m) => {
+        const xs = m.pos.filter((_, i) => i % 3 === 0), ys = m.pos.filter((_, i) => i % 3 === 1), zs = m.pos.filter((_, i) => i % 3 === 2);
+        expect(new Set(ys)).toEqual(new Set([y]));
+        expect(m.nrm.filter((_, i) => i % 3 === 1).every((n) => n === 1)).toBe(true); // facing up
+        return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+      });
+      // area: the ring around the arena exactly, so no gap and no overlap (pieces only touch along edges)
+      const area = box.reduce((s, b) => s + (b.x1 - b.x0) * (b.z1 - b.z0), 0);
+      expect(area).toBe((w + 2 * SKIRT) * (h + 2 * SKIRT) - w * h);
+      for (const b of box) expect(b.x1 <= 0 || b.x0 >= w || b.z1 <= 0 || b.z0 >= h).toBe(true); // none over the arena
+      // every arena edge point has skirt right outside it
+      const covered = (x: number, z: number) => box.some((b) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
+      for (let i = 0; i <= 20; i++) {
+        expect(covered((w * i) / 20, -1) && covered((w * i) / 20, h + 1)).toBe(true);
+        expect(covered(-1, (h * i) / 20) && covered(w + 1, (h * i) / 20)).toBe(true);
+      }
+    });
+    it(`${a}: decoration only: not walkable, not hit by rayGround (Heights stays the server grid)`, () => {
+      expect(L.heights.level(-10, h / 2)).toBeNull();
+      expect(L.heights.level(w + 500, h / 2)).toBeNull();
+    });
+    it(`${a}: the built view has the 4 skirt meshes (one material, diffuse only) with bounding spheres around them`, () => {
+      const v = new ArenaView(L, fakeTextures(a), 16, KIT, BRAZIER);
+      const sk: THREE.Mesh[] = [];
+      v.group.traverse((o) => { if (o.name.startsWith("skirt")) sk.push(o as THREE.Mesh); });
+      expect(sk.length).toBe(4);
+      expect(new Set(sk.map((m) => m.material)).size).toBe(1);
+      expect((sk[0].material as THREE.MeshStandardMaterial).normalMap).toBeNull();
+      for (const m of sk) {
+        const bs = m.geometry.boundingSphere!, p = m.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) expect(bs.center.distanceTo(new THREE.Vector3().fromBufferAttribute(p, i))).toBeLessThanOrEqual(bs.radius + 1e-3);
+      }
+    });
+  }
 });

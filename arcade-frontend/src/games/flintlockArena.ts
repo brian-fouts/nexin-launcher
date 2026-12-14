@@ -212,14 +212,40 @@ export function faceMesh(L: Layout, set: TexSet, kinds: Face["kind"][] = ["cliff
 
 /** Every static mesh of the arena's ground, by piece. One draw call each (one material each). Walls, stairs and
  *  edges are kit pieces (kitMeshes, Old Fort) or rock pieces (flintlockRock.ts rockMeshes, Quarry). */
-export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData };
+/** `skirt`: the 4 pieces of ground beyond the edge (step 7, skirtMeshes). */
+export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData; skirt: MeshData[] };
 
 export function arenaMeshes(L: Layout): ArenaMeshes {
   const [floor, stone] = ARENA_TEXTURES[L.arena].sets;
   return {
     floors: [0, 1, 2].map((lv) => floorMesh(L, lv, floor)),
     cliffs: faceMesh(L, stone),
+    skirt: skirtMeshes(L, ARENA_TEXTURES[L.arena].skirt),
   };
+}
+
+// ------------------------------------------------------------------ surroundings beyond the edge (step 7)
+/** How far the skirt reaches past each arena edge (world units): the follow camera keeps the Gunner centred at any
+ *  arena edge or corner, so the ground runs on past the walls far enough that the frustum never shows the void
+ *  (checked for the player camera at every corner and the watcher camera at the middle, up to a 32:9 window). */
+export const SKIRT = 2600;
+/** The game camera (flintlockScene.ts follow): `up`/`back` above and behind the look point (x farK for the watcher's
+ *  whole-map view), vertical fov, far plane. */
+export const CAM = { up: 820, back: 430, fov: 45, far: 6000, farK: 1.9 };
+/** The skirt's height: earth at the fort's foot (Old Fort); the quarry's rim shelf level with the wall tops. */
+export function skirtY(L: Layout): number { return L.kit ? 0 : WALL_DRAW; }
+
+/** The ground beyond the arena: 4 flat pieces (north and south full width plus corners, west and east the arena's
+ *  height), meeting the arena edge with no gap; decoration only (not in Heights or rayGround, never walkable). */
+export function skirtMeshes(L: Layout, set: TexSet): MeshData[] {
+  const T = L.heights.tile, w = L.heights.cols * T, h = L.heights.rows * T, y = skirtY(L), S = SKIRT;
+  const piece = (x0: number, z0: number, x1: number, z1: number) => {
+    const m = mesh();
+    const c: P3[] = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
+    quad(m, c, c.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0]);
+    return m;
+  };
+  return [piece(-S, -S, w + S, 0), piece(-S, h, w + S, h + S), piece(-S, 0, 0, h), piece(w, 0, w + S, h)];
 }
 
 // ------------------------------------------------------------------ draw height on stairs (step 4 review ruling)
@@ -358,6 +384,7 @@ export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDr
   for (const d of K) pieces[d.kind] = { calls: d.materials, tris: d.at.length * tris(d.mesh) };
   M.floors.forEach((f, i) => add(`floor${i}`, f));
   add("cliffs", M.cliffs);
+  M.skirt.forEach((m, i) => add(`skirt${i}`, m));
   if (R) {
     add("blocks", R.blocks);
     add("steps", R.steps);

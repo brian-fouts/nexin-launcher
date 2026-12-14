@@ -508,6 +508,10 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
    pit edge (no open gap). Decoration only. Tests: skirt covers the watcher camera's frustum at `far` x1.9 (pure
    check); skirt edges meet the arena edge with no gap (pure check on the layout); 4 pieces with bounding spheres
    enclosing their vertices; skirt not in `rayGround`/`Heights.ground`; L1/L2 counts. Deploy: arcade-frontend.
+   **Built 2026-12-14 (game-dev, CTF feedback fix round 1: the game camera showed the void at the wall):** flat skirt
+   pieces with the skirt diffuse, 2600 u each side (the player camera reaches ~1750 u sideways at 32:9), L1/L2 now
+   +4 calls / +8 tris (Old Fort 16 calls, Quarry 17). Still open for the artist: Old Fort roads, and the Quarry
+   `quarry_wall` shelf face (today the shelf sits level with the wall tops, so no face shows); art-director review.
 8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
    ≥ 30 FPS p95; B2 frame-budget split on both arenas (render submit ≤ 8 ms); arena texture total
    (`renderer.info.memory.textures` and computed MB, ≤ 40); try DPR 2 and lift the 1.5 cap only if it holds ≥ 30 fps
@@ -1176,6 +1180,18 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    stand-ins in the group's frame. Menagerie (AD6): Terrain page "Capture the Flag: Gunner motion"
    (`/capture-the-flag?preview=motion`, flintlockMotionPreview.ts, buttons per move); `scripts/ctf-motion.py <out>`
    films each move at the game camera with a fake clock (muted Chrome).
+   **Fix round 1 (2026-12-14, art-director step 4 FAIL: recordings unjudgeable).** (1) The empty strafe-right GIF
+   (FPS 0) was the recorder: a fake clock installed on a running frame loop sometimes lost it. Now the clock goes in
+   before the page loads, the page counts frames (`canvas[data-frames]`), and a move whose page stops drawing is filmed
+   again (3 tries, then the script fails). Not a game bug: the Gunner draws through a strafe right in real time.
+   (2) The void past the wall was real in the game: arena step 7's skirt is now built (`skirtMeshes`, `SKIRT` 2600 u
+   each side, 4 pieces, one diffuse-only material, Old Fort earth at the fort's foot, Quarry's rim shelf at the wall
+   tops; decoration only). A pure test puts the game camera at every arena edge and corner (up to 32:9, and the
+   watcher at the middle) and checks the frustum meets only arena or skirt. Old Fort's roads out of gates are not
+   built (it has no outward gate). (3) The preview walks straight lines on an 80x80 open yard with the aim held fixed
+   (`AIM` 0) and only the move direction changing; turn holds the path while the aim sweeps 360 degrees over 8 s; die
+   lies 7 s (over 3 s held after the 3.8 s clip). `&zoom=6` moves the game camera closer along its own line of sight
+   (same angle and fov; the Gunner about 300 px tall at 960x640), and a new move starts with the camera on the Gunner; the recorder films from 1 s into each move (its first fake-clock frames drew nothing).
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.

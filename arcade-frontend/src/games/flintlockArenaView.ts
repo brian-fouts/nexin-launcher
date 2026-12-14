@@ -101,6 +101,9 @@ export class ArenaView {
       const mesh = this.add(d, std(floorSet, look.floorShade[lv], r), `floor${lv}`);
       if (mesh) this.floors[lv] = mesh;
     });
+    // step 7: the ground beyond the walls (no void at the edge), diffuse only, as the edge floor's shade
+    const skirtMat = std(sets.skirt, look.floorShade[0], 1);
+    M.skirt.forEach((d, i) => this.add(d, skirtMat, `skirt${i}`));
     const stoneMat = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
     this.add(M.cliffs, stoneMat, "cliffs");
     if (!layout.kit) { // Quarry: rock blocks, steps, lips and scatter in the rock set

@@ -16,8 +16,8 @@ import { GraceRings, graceFrac, graceLeft } from "./flintlockGrace";
 import { base } from "./flintlockAssets";
 import { artUrl } from "../artVersion";
 import { BRAZIER_PATH } from "./flintlockRooms";
+import { CAM } from "./flintlockArena";
 
-const CAM = { up: 820, back: 430, fov: 45 };
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
 
 /** jz: feet above the ground under the Gunner (a jump; 0 on the ground), blended like x/y. */
@@ -37,7 +37,7 @@ const VOLLEY_SLOW = 0.5; // the server's GUNS.volley.slow: cranking walks at hal
 
 export class FlintScene {
   readonly renderer: THREE.WebGLRenderer;
-  readonly camera = new THREE.PerspectiveCamera(CAM.fov, 1, 10, 6000);
+  readonly camera = new THREE.PerspectiveCamera(CAM.fov, 1, 10, CAM.far);
   private scene = new THREE.Scene();
   private metres = new THREE.Group(); // the Gunners and their guns: longGuns.ts works in metres (docs/tech C6)
   private hs: Heights | null = null;
@@ -179,9 +179,10 @@ export class FlintScene {
   /** The eased ground a Gunner is drawn on (easeGround), for overlays that ride it; null if not drawn. */
   drawnGround(id: string): number | null { return this.actors.get(id)?.gz ?? null; }
 
-  /** Point the camera at a world spot (follow you; watchers: the middle). */
-  follow(x: number, y: number, far = false) {
-    const k = far ? 1.9 : 1;
+  /** Point the camera at a world spot (follow you; watchers: the middle). `zoom` > 1 moves it in along its own line of
+   *  sight (same angle and fov; the motion preview's close look at the game camera). */
+  follow(x: number, y: number, far = false, zoom = 1) {
+    const k = (far ? CAM.farK : 1) / zoom;
     this.look.lerp(new THREE.Vector3(x, this.ground(x, y), y), this.look.lengthSq() ? 0.18 : 1);
     this.camera.position.set(this.look.x, this.look.y + CAM.up * k, this.look.z + CAM.back * k);
     this.camera.lookAt(this.look);
