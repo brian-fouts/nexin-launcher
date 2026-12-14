@@ -293,6 +293,53 @@ Sounds (plan step 12). One-way wall art (step 10, from `1-way-wall.jpg`). Blue a
 21. Menagerie entries live with review flags; every button filmed and reviewed in motion; the art-director's best
     verdict is `RESULT: PASS (pending owner motion check)` with the GIF paths for the owner.
 
+## Flag forts (open-work 2026-12-14 step 8; art-director brief 2026-12-14)
+
+> Plan: [docs/arcade/open-work-2026-12-14.md](../arcade/open-work-2026-12-14.md) step 8. Mechanic and layout gates:
+> "Step 8 brief: Flag forts" in [the game doc](../arcade/skimmer-skirmish.md) (rule 41, F1-F6). Order: level-designer
+> builds the layout -> art-director reviews a game-camera render of both forts. No new art asset is expected; this
+> section fixes how the existing pieces must look once slits sit in the fort walls.
+
+**What a player must see.** Round each flag stand, a few wall tiles of the existing grey steel rails turn into
+**firing slits**: the same one-way wall the spawn back doors already use (rule 40). A player who met a back door
+reads a fort slit at once as "shots go out this way, not in". One look for every one-way wall; no fort-only variant.
+
+- **Same kit, same bake.** Fort walls are the arena's gunmetal rails (`#4a4d53`, bevel `#9aa0a8`, rivets, footing,
+  down-right shadow). A slit is the existing gate tile (`railBody(mk, "gate")` + `gateChevrons`), baked into the arena
+  chunks with everything else. **Zero new per-frame draws, sprites or textures**: the chunk batch is the only cost.
+  No glow animation, no firing-fan cone, no nest marker on the deck, no team banner (owner: no unrequested indicators).
+- **Team: neutral.** Slits stay the owner's one-way-wall look (brick-red rail `#7a2620`/`#b23a2c`, hot chevrons
+  `#ff5a3c` pointing the way shots cross). Whose fort it is reads from the stand ring and pen next to it, so no tint.
+  The gate red is darker and browner than red team `#e8343a`, and the chevrons are the read: a slit on the green
+  fort must read as "a slit", not "red team's wall" (Done means F-A4).
+- **Placement for clean joins (a constraint on the layout).** The gate sprite is a straight bar (mask `N|S` or `E|W`
+  only). Slits therefore go only on **straight runs**: never on a corner, T, cross or end tile, never in a wall two
+  tiles thick (the `#` behind it hides the slit and the diagonal fill would show a seam). Neighbouring rails already
+  join a gate as a wall (`isRail`), so a run of 2-3 slits reads as one slit band with rails either side.
+- **Scale at the game camera.** The half-view is 13.6 x 4.85 tiles (27 x 9.7 tiles on screen): a tile is about 47 px
+  wide at 1280x720 and 70 px at 1920x1080. The three chevrons per tile are ~8 px tall at 1280: readable. A slit's
+  way must read when the fort sits at the screen edge (a stand up to 13 tiles off-centre).
+- **Grenade vs slit (rule 41).** Shrapnel passes slit bars. If the game-dev ever wires `shrapnelReach(...)` into
+  `drawExplosion` for grenades, its `solid` test must treat gate tiles as open (as the server `_burst` does), so the
+  streaks visibly fly through the slit; lasers keep stopping at a slit's back face as today. Today the grenade draws
+  the ring + debris (no reach), which is consistent.
+- **Cover in front of slits (F3).** Any `#` or `o` the level-designer adds as attacker cover uses the normal rail or
+  window art; nothing new.
+
+**Review render (artist or level-designer provides; art-director judges).** `scripts/art-image.sh` or a game
+screenshot at 1280x720 and 1920x1080, game camera centred on each team's stand, on **both** Orbital Yards and Relay
+Station (4 shots per size), plus one shot of a grenade bursting behind a slit.
+
+**Done means (flag forts):**
+- F-A1. Every slit sits on a straight rail run and joins its neighbours with no gap, seam, stub or overlap.
+- F-A2. At 1280x720 each slit's way (out from the stand) reads at a glance from the chevrons; 3-8 per fort visible,
+  on >= 2 faces.
+- F-A3. Fort walls are the arena's grey steel rails; slits look identical to the back-door one-way walls.
+- F-A4. Team-neutral: nothing new is team-tinted, and a slit on the green fort doesn't read as red team's.
+- F-A5. Nothing new is drawn on the deck (no cones, rings, markers, labels) and nothing over the play view; HUD unchanged.
+- F-A6. No extra draw calls: slits are in the chunk bake (frame profile or code check: no per-frame slit draw).
+- F-A7. Both forts are mirrors (E<->W) and look the same on both arenas.
+
 ## Built (step 9, artist 2026-12-13): API for the game-dev
 
 All original, generated in code (no downloaded assets, no credits needed). Pure pixel generators in
