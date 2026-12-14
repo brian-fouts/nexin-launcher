@@ -71,6 +71,22 @@ describe("Horde: still characters don't run in place", () => {
     }
   });
 
+  it("on the stop the run clip freezes while it fades (no stride at zero ground speed), gone within 0.15 s", () => {
+    const { h } = horde();
+    for (let i = 0; i < 30; i++) h.update([draw({ speed: 5 })], 1 / 60);
+    const leg = inst(h).root.getObjectByName("leg")!;
+    let last = NaN, frames = 0;
+    for (let i = 0; i < 30; i++) {
+      h.update([draw({ speed: 5, still: true })], 1 / 60); // smoothed speed still high: the clip must not follow it
+      const a = inst(h);
+      expect(a.move.getEffectiveTimeScale()).toBe(0);
+      if (a.move.getEffectiveWeight() > 0) frames = i + 1;
+      last = leg.rotation.x;
+    }
+    expect(frames / 60).toBeLessThanOrEqual(0.15 + 1e-9);
+    expect(last).toBeCloseTo(0); // the idle pose
+  });
+
   it("without still, a monster keeps its gait (TD monsters unchanged)", () => {
     const { h } = horde();
     for (let i = 0; i < 30; i++) h.update([draw({ speed: 0 })], 1 / 60);

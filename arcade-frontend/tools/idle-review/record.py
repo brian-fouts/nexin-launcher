@@ -11,7 +11,7 @@ from arcade.games.escape import T  # noqa: E402
 out = sys.argv[1]
 g = sugar.Game({"start_level": 1})
 for i in range(4):
-    g.add_player(f"p{i + 1}", ["Paladin", "Knight", "Gunslinger", "Wizard"][i])  # colour i = swordsman, knight, pirate, ganfaul
+    g.add_player(f"p{i + 1}", "")  # colour i = swordsman, knight, pirate, ganfaul; no names: labels would cover the heads
 g.begin()
 g.enemies.clear()
 walk = g.PRESET.walk

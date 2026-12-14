@@ -235,6 +235,7 @@ export class Horde {
         const from = inst.fighting ? inst.atk! : inst.resting ? inst.idle! : inst.move;
         const to = fight ? inst.atk! : rest ? inst.idle! : inst.move;
         from.fadeOut(0.15);
+        if (rest && from === inst.move) inst.move.setEffectiveTimeScale(0); // stopped: no stride while the run fades out
         to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
         if (fight) to.time = this.spec?.attackStart ?? 0;
         inst.fighting = fight;

@@ -30,7 +30,7 @@ async function run() {
       client.frame(at(ft));
     }
     const m = [...marks].reverse().find((x) => x.t <= ft + 1e-6);
-    label.textContent = `${ft.toFixed(2)} s  ${m?.what ?? ""}   `;
+    label.textContent = `${ft.toFixed(2)} s (server)  ${m?.what ?? ""}   left to right: Paladin, Knight, Gunslinger, Wizard`;
     return true;
   };
   (window as any).__ready = true;

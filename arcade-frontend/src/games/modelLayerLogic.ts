@@ -5,7 +5,10 @@ import * as THREE from "three";
 import type { HordeDraw, RosterEntry } from "../td/render/horde";
 
 export type ModelDraw = { key: string; kind: string; x: number; y: number; heading?: number; speed?: number; fight?: boolean;
-  tint?: string | null };
+  tint?: string | null;
+  /** the two snapshots being blended put it at the same spot (the server has it standing). false while they differ,
+   *  even if no new snapshot came in time and the drawn position waits: a late snapshot is no stop. */
+  halt?: boolean };
 
 /** Stable small numbers for string keys (Horde keys its characters by number). */
 export class IdTable {
@@ -20,17 +23,17 @@ export class IdTable {
 type Prev = { x: number; y: number; heading: number; speed: number; frame: number; still: boolean };
 
 /** Idle hysteresis (plan docs/feedback-2026-12-13.md step 3, SW5), as fractions of the kind's walk speed: a character
- *  starts its idle clip only once its smoothed speed is about zero, and leaves it only once it clearly moves again,
- *  so stop-start around one threshold never flickers between idle and run. */
+ *  starts its idle clip on the stop itself (its raw, this-frame speed about zero and the snapshots agree it stands:
+ *  no treading in place, art-director fix round 1), and leaves it only once its smoothed speed clearly shows it moving
+ *  again, so stop-start around one threshold never flickers between idle and run. */
 export const IDLE_ENTER = 0.05, IDLE_LEAVE = 0.3;
-/** How fast (1/s) an idling kind's smoothed speed follows its motion: 20 = about stopped 0.15 s after it stops (legs
- *  slow with it, then the crossfade), where the monsters' 8 left heroes treading in place for 0.4 s. The client
- *  blends snapshots, so its per-frame speed is steady while walking. */
+/** How fast (1/s) an idling kind's smoothed speed (its gait rate, and leaving idle) follows its motion; monsters: 8. */
 export const IDLE_SMOOTH = 20;
 
-/** Standing still now? `was`: still last frame; `speed` the smoothed speed; `walk` the kind's walking speed. */
-export function stillFrom(was: boolean, speed: number, walk: number): boolean {
-  return was ? speed <= IDLE_LEAVE * walk : speed < IDLE_ENTER * walk;
+/** Standing still now? `was`: still last frame; `raw` this frame's speed; `smooth` the smoothed speed; `walk` the
+ *  kind's walking speed; `halt` the snapshots' word (ModelDraw.halt; undefined: not known, raw speed alone). */
+export function stillFrom(was: boolean, raw: number, smooth: number, walk: number, halt?: boolean): boolean {
+  return was ? smooth <= IDLE_LEAVE * walk : raw < IDLE_ENTER * walk && halt !== false;
 }
 
 /** One frame's Horde draws per kind from a ModelLayer list, without allocating once warm (plan step 1c, SW23): the
@@ -68,11 +71,16 @@ export class CastFrame {
       let p = this.prev.get(id);
       const heading = d.heading ?? faceFrom(p, d.x, d.y);
       const walk = this.walk[d.kind];
-      let speed = d.speed ?? 0;
-      if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * (walk ? IDLE_SMOOTH : 8));
+      let speed = d.speed ?? 0, raw = speed;
+      if (d.speed == null && p && dt > 0) {
+        raw = Math.hypot(d.x - p.x, d.y - p.y) / dt;
+        speed = p.speed + (raw - p.speed) * Math.min(1, dt * (walk ? IDLE_SMOOTH : 8));
+      }
       const fresh = !p;
       if (!p) { p = this.spare.pop() ?? { x: 0, y: 0, heading: 0, speed: 0, frame: 0, still: false }; this.prev.set(id, p); }
-      p.still = walk ? stillFrom(fresh ? speed < IDLE_ENTER * walk : p.still, speed, walk) : false;
+      const was = !fresh && p.still;
+      p.still = walk ? stillFrom(was, raw, speed, walk, d.halt) : false;
+      if (p.still && !was) speed = raw; // stopped: the smoothed speed starts again from the stop (leaving needs new motion)
       p.x = d.x; p.y = d.y; p.heading = heading; p.speed = speed; p.frame = f;
       if (!arr) continue;
       const r = this.reach.get(d.kind) ?? 0;
@@ -121,10 +129,12 @@ export const SHROOM_ROSTER: Record<string, RosterEntry> = {
   "fire-dragon": { model: "fire-dragon", name: "Fire dragon", gait: "fly", height: 96, attack: "fly", rate: 1, altitude: 40 },
 };
 
-/** What to draw for a Shroom World snapshot: every living player as their hero, every hazard's monster. */
-export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[] }): ModelDraw[] {
+/** What to draw for a Shroom World snapshot: every living player as their hero, every hazard's monster. `pl` is the
+ *  blended players; `from`/`to` the two snapshots' players behind it (a hero whose two agree is standing: halt). */
+export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[]; from?: any[]; to?: any[] }): ModelDraw[] {
   const out: ModelDraw[] = [];
-  for (const p of g.pl) if (p.al) out.push({ key: `p:${p.id}`, kind: HEROES[p.c % HEROES.length], x: p.x, y: p.y, heading: p.a });
+  for (const p of g.pl) if (p.al) out.push({ key: `p:${p.id}`, kind: HEROES[p.c % HEROES.length], x: p.x, y: p.y, heading: p.a,
+    halt: g.from && g.to ? halted(g.from, g.to, p.id) : undefined });
   g.en.forEach((e, i) => {
     const key = `${g.lvl.i}:${i}`;
     if (e.k === "patrol" || e.k === "pack")
@@ -139,6 +149,14 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[] }): Mod
     }
   });
   return out;
+}
+
+/** Do the two snapshots have player `id` at the same spot? (no allocation: a handful of players) */
+function halted(from: any[], to: any[], id: unknown): boolean {
+  let a: any, b: any;
+  for (const q of from) if (q.id === id) { a = q; break; }
+  for (const q of to) if (q.id === id) { b = q; break; }
+  return !!a && !!b && a.x === b.x && a.y === b.y;
 }
 
 /** Fire dragons breathing onto their spots right now: Tower Defense's flame jet from the post to the spot, the spot

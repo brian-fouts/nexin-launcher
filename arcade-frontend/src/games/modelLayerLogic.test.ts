@@ -100,24 +100,27 @@ describe("CastFrame: the ModelLayer's per-frame draws", () => {
 describe("CastFrame: heroes idle when standing", () => {
   const rect = [0, 0, 2000, 2000] as const;
   const dt = 1 / 60;
-  /** Moves one character along x at `v` units/s for `n` frames; returns its `still` each frame. */
-  function run(cast: CastFrame, pos: { x: number }, v: number, n: number, kind = "knight"): boolean[] {
+  /** Moves one character along x at `v` units/s for `n` frames; returns its `still` each frame. `halt`: what the
+   *  snapshot pair says (default: standing when v = 0, as in play). */
+  function run(cast: CastFrame, pos: { x: number }, v: number, n: number, kind = "knight", halt: boolean | undefined = v === 0): boolean[] {
     const out: boolean[] = [];
     for (let i = 0; i < n; i++) {
       pos.x += v * dt;
-      out.push(!!cast.build([{ key: "p:1", kind, x: pos.x, y: 100 }], rect, dt).get(kind)![0].still);
+      out.push(!!cast.build([{ key: "p:1", kind, x: pos.x, y: 100, halt }], rect, dt).get(kind)![0].still);
     }
     return out;
   }
 
-  it("hysteresis: enters below 5% of walk, leaves above 30%", () => {
+  it("enters from the raw speed (< 5% of walk) when the snapshots agree; leaves when the smoothed one passes 30%", () => {
     const w = SHROOM_WALK;
-    expect(stillFrom(false, 0, w)).toBe(true);
-    expect(stillFrom(false, IDLE_ENTER * w + 0.01, w)).toBe(false);
-    expect(stillFrom(true, IDLE_LEAVE * w - 0.01, w)).toBe(true);
-    expect(stillFrom(true, IDLE_LEAVE * w + 0.01, w)).toBe(false);
-    expect(stillFrom(false, 0.2 * w, w)).toBe(false); // in the band: keeps what it was
-    expect(stillFrom(true, 0.2 * w, w)).toBe(true);
+    expect(stillFrom(false, 0, w, w)).toBe(true); // stopped this frame: idle at once, whatever the smoothed speed
+    expect(stillFrom(false, 0, w, w, true)).toBe(true);
+    expect(stillFrom(false, 0, w, w, false)).toBe(false); // snapshots still differ: a late one, not a stop
+    expect(stillFrom(false, IDLE_ENTER * w + 0.01, 0, w)).toBe(false);
+    expect(stillFrom(true, w, IDLE_LEAVE * w - 0.01, w)).toBe(true); // a raw jump alone doesn't leave
+    expect(stillFrom(true, w, IDLE_LEAVE * w + 0.01, w)).toBe(false);
+    expect(stillFrom(true, 0.2 * w, 0.2 * w, w)).toBe(true); // in the band: keeps what it was
+    expect(stillFrom(false, 0.2 * w, 0.2 * w, w)).toBe(false);
   });
 
   it("every Shroom hero idles; monsters keep their gait", () => {
@@ -127,39 +130,45 @@ describe("CastFrame: heroes idle when standing", () => {
     expect(run(cast, { x: 0 }, 0, 3, "mutant").every((s) => !s)).toBe(true);
   });
 
-  it("standing: idle; walking: run; stopping: idle again once about stopped", () => {
+  it("standing: idle; walking: run; stopping: idle on the stop frame itself (no treading in place)", () => {
     const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
     expect(run(cast, pos, 0, 5).every(Boolean)).toBe(true); // spawned standing
     const walk = run(cast, pos, SHROOM_WALK, 60);
-    expect(walk.indexOf(false)).toBeLessThan(6); // leaves idle within ~0.1 s of starting
-    expect(walk.slice(6).every((s) => !s)).toBe(true);
+    expect(walk.indexOf(false)).toBeLessThan(3); // leaves idle within ~2 frames of starting
+    expect(walk.slice(3).every((s) => !s)).toBe(true);
     const stop = run(cast, pos, 0, 60);
-    const at = stop.indexOf(true);
-    expect(at).toBeGreaterThan(0); // not on the first stopped frame (smoothed)
-    expect(at).toBeLessThan(15); // within 0.25 s: no treading in place after the stop
-    expect(stop.slice(at).every(Boolean)).toBe(true);
+    expect(stop.every(Boolean)).toBe(true); // frame 0 of the stop: the handover starts (then one 0.15 s fade, Horde)
   });
 
-  it("no flicker at stop-start around a threshold", () => {
+  it("no flicker: creeping between the thresholds never toggles; stop-start switches once per stop and once per start", () => {
     const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
     run(cast, pos, 0, 10);
-    // creeping between the enter and leave speeds, with jitter, never toggles
     const creep: boolean[] = [];
-    for (let i = 0; i < 120; i++) creep.push(...run(cast, pos, SHROOM_WALK * (i % 2 ? 0.08 : 0.22), 1));
+    for (let i = 0; i < 120; i++) creep.push(...run(cast, pos, SHROOM_WALK * (i % 2 ? 0.08 : 0.22), 1, "knight", false));
     expect(new Set(creep).size).toBe(1);
-    // stop-start: walk 0.3 s, pause 0.1 s, repeat: once running, a short pause is no stop (no idle blip)
     const seq: boolean[] = [];
     for (let k = 0; k < 6; k++) { seq.push(...run(cast, pos, SHROOM_WALK, 18)); seq.push(...run(cast, pos, 0, 6)); }
-    const first = seq.indexOf(false);
-    expect(first).toBeLessThan(10);
-    expect(seq.slice(first).every((s) => !s)).toBe(true);
+    let flips = 0;
+    for (let i = 1; i < seq.length; i++) if (seq[i] !== seq[i - 1]) flips++;
+    expect(flips).toBeLessThanOrEqual(12); // 6 starts + 6 stops, nothing in between
+    for (let k = 0; k < 6; k++) { // each walk: running after its first 2 frames; each pause: idle throughout
+      expect(seq.slice(k * 24 + 2, k * 24 + 18).some(Boolean)).toBe(false);
+      expect(seq.slice(k * 24 + 18, k * 24 + 24).every(Boolean)).toBe(true);
+    }
   });
 
-  it("a late snapshot (motion pauses ~70 ms mid-walk) is no stop", () => {
+  it("a late snapshot (drawn position waits ~70 ms mid-walk, snapshots still differ) is no stop", () => {
     const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
     run(cast, pos, SHROOM_WALK, 30);
-    const seq = [...run(cast, pos, 0, 4), ...run(cast, pos, SHROOM_WALK * 1.2, 4), ...run(cast, pos, SHROOM_WALK, 20)];
+    const seq = [...run(cast, pos, 0, 4, "knight", false), ...run(cast, pos, SHROOM_WALK * 1.2, 4), ...run(cast, pos, SHROOM_WALK, 20)];
     expect(seq.some(Boolean)).toBe(false);
+  });
+
+  it("shroomCast marks a hero halted only when the two snapshots agree", () => {
+    const p = (x: number) => ({ id: "a", c: 1, x, y: 5, a: 0, al: true });
+    expect(shroomCast({ lvl: { i: 0 }, pl: [p(3)], en: [], from: [p(3)], to: [p(3)] })[0].halt).toBe(true);
+    expect(shroomCast({ lvl: { i: 0 }, pl: [p(4)], en: [], from: [p(3)], to: [p(5)] })[0].halt).toBe(false);
+    expect(shroomCast({ lvl: { i: 0 }, pl: [p(4)], en: [] })[0].halt).toBeUndefined();
   });
 
   it("switching idle/run allocates nothing: same draw objects", () => {

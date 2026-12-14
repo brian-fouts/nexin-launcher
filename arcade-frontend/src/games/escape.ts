@@ -498,7 +498,7 @@ export default function escape(c: GameCtx): GameClient {
         if (cast?.ready) {
           const PADW = 3 * T, rect: [number, number, number, number] = [view[0] - PADW, view[1] - PADW, view[2] + PADW, view[3] + PADW];
           cast.breaths = shroomBreaths(g.en);
-          const img = cast.render(shroomCast({ lvl: g.lvl, pl, en: g.en }), rect, (rect[2] - rect[0]) * f.s, (rect[3] - rect[1]) * f.s, dtc);
+          const img = cast.render(shroomCast({ lvl: g.lvl, pl, en: g.en, from: a.pl, to: b.pl }), rect, (rect[2] - rect[0]) * f.s, (rect[3] - rect[1]) * f.s, dtc);
           if (img) { // the models are a layer; rings and labels go over them
             glImg = img; glRect = rect; glW = (rect[2] - rect[0]) * f.s; glH = (rect[3] - rect[1]) * f.s;
             const o2 = layers.overlay(M, dpr);
