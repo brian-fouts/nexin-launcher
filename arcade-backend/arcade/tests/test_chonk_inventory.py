@@ -102,7 +102,7 @@ def test_buy_fills_slots_stacks_and_refuses_when_full():
         assert g.buy_item("a", item)
     gold = a.gold
     assert None not in a.inv and not g.buy_item("a", "mines") and a.gold == gold  # "Inventory full"
-    assert a.item_spent == 3 * 80 + 350 + 110 + 30 + 400 + 450 and a.items_bought["flare"] == 3
+    assert a.item_spent == 3 * 50 + 350 + 85 + 30 + 400 + 450 and a.items_bought["flare"] == 3
 
 
 def test_buy_needs_the_stall_gold_and_a_running_match():
@@ -111,7 +111,7 @@ def test_buy_needs_the_stall_gold_and_a_running_match():
     a.x, a.y = ch.RIVER_L - 40, 300
     assert not g.buy_item("a", "flare")  # away from the stall
     at_shop(a)
-    a.gold = 79
+    a.gold = ch.ITEMS["flare"]["price"] - 1
     assert not g.buy_item("a", "flare")
     for bad in (None, 3, "Flare", "rocks", ["flare"], True):
         a.gold = 1000
@@ -141,7 +141,7 @@ def test_sell_refund_rule_and_where():
     assert not g.sell_item("a", 0)  # away from the stall
     at_shop(a)
     gold = a.gold
-    assert g.sell_item("a", slot(a, "flare")) and a.gold == gold + math.floor(0.5 * 80 * 2)
+    assert g.sell_item("a", slot(a, "flare")) and a.gold == gold + math.floor(0.5 * ch.ITEMS["flare"]["price"] * 2)
     gold = a.gold
     a.inv[slot(a, "mines")]["n"] = 0  # all three out: still half price
     assert g.sell_item("a", slot(a, "mines")) and a.gold == gold + 200

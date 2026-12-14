@@ -187,28 +187,38 @@ def test_constants():
         assert getattr(ch, name) > 0, name
 
 
-# Speed and length brief (step 3c, level-designer 2026-12-14): built exactly as the brief says, these bands fail and
-# went back to the game-designer (not retuned here). strict: they turn red again once the numbers are fixed.
-BACK_TO_DESIGNER = pytest.mark.xfail(strict=True, reason="3b band fails as built; game-designer to re-derive")
+# 3c fix round 1 (game-designer 2026-12-14, docs "Failing bands" decisions 1-2): hook speed is the core progression
+# stat (the owner's slow start) and hook length the chaos stat (the 2R/S lockout is its cost). Both are out of the
+# "every stat about equal" bands: BALANCED is the five, and speed and length have their own bands below.
+BALANCED = [s for s in STATS if s not in ("hook_length", "hook_speed")]
+FIVE_PLUS_SPEED = BALANCED + ["hook_speed"]
 
 
-# owner 2026-12-12 ("hook length should upgrade a lot faster": level 5 crosses the whole map) made hook length the
-# strong stat on purpose: it is out of the "every stat about equal" bands below and pinned by its own test.
-BALANCED = [s for s in STATS if s != "hook_length"]
-
-
-@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
-def test_hook_length_is_the_strong_stat(e):
-    kds = {lv: kd(build(hook_length=lv), BASE, e) for lv in (5, ch.SHOP_MAX_LEVEL)}
-    note(f"H  e={e}: hook length vs base KD: level 5 {kds[5]:.2f}, level 20 {kds[ch.SHOP_MAX_LEVEL]:.2f}")
-    # speed and length brief: past L5 there is no new straight-line reach and each level costs a longer miss; the value
-    # is chaos (and fog), recorded here, not banded
-    assert 2.0 <= kds[5] <= 4.0
+def test_hook_speed_is_the_core_stat_but_not_uber(e):
+    """Decision 1: all-speed vs half speed + half an even five, at equal spend: 0.95-1.20. Speed 20 vs base printed."""
+    for k in (6, 12, 18):
+        mixed = build(hook_speed=k / 2, **{s: k / 2 / len(BALANCED) for s in BALANCED})
+        v = kd(build(hook_speed=k), mixed, e)
+        note(f"S  e={e} k={k}: all speed vs half speed + half the five KD {v:.2f} (band 0.95-1.20)")
+        assert 0.95 <= v <= 1.20, (k, v)
+    note(f"S  e={e}: hook speed 20 vs base KD {kd(build(hook_speed=ch.SHOP_MAX_LEVEL), BASE, e):.2f} (printed only)")
+
+
+@pytest.mark.parametrize("e", AIMS)
+def test_hook_length_is_the_chaos_stat(e):
+    """Decision 2: L3 alone >= 1.10, L5 alone 0.90-1.30, length + speed (k/2 each) vs speed only (k) >= 0.75; L20
+    alone vs base printed only (the 34 s miss is the owner's rule)."""
+    l3, l5 = kd(build(hook_length=3), BASE, e), kd(build(hook_length=5), BASE, e)
+    l20 = kd(build(hook_length=ch.SHOP_MAX_LEVEL), BASE, e)
+    mix = {k: kd(build(hook_length=k / 2, hook_speed=k / 2), build(hook_speed=k), e) for k in (6, 12, 18)}
+    note(f"H  e={e}: hook length vs base KD L3 {l3:.2f}, L5 {l5:.2f}, L20 {l20:.2f} (printed); length+speed vs speed "
+         + " ".join(f"k{k} {v:.2f}" for k, v in mix.items()))
+    assert l3 >= 1.10 and 0.90 <= l5 <= 1.30
+    assert all(v >= 0.75 for v in mix.values()), mix
 
 
 # ---- Done means 3 ----
-@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
 def test_single_stat_at_cap(e):
     kds = {s: kd(build(**{s: ch.SHOP_MAX_LEVEL}), BASE, e) for s in BALANCED}
@@ -220,11 +230,10 @@ def test_single_stat_at_cap(e):
 
 
 # ---- Done means 4 ----
-@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
 def test_equal_spend_vs_even(e):
     for spend in (6, 12, 18):
-        ref = even(spend, BALANCED)  # vs an even spread of the six: nobody skips hook length (it is pinned above)
+        ref = even(spend, BALANCED)  # vs an even spread of the five (run speed included: decision 3)
         singles = {s: kd(build(**{s: spend}), ref, e) for s in BALANCED}
         pairs = {f"{a}+{b}": kd(build(**{a: spend / 2, b: spend / 2}), ref, e)
                  for a, b in itertools.combinations(BALANCED, 2)}
@@ -282,14 +291,17 @@ def test_levels_per_match(e):
 
 
 # ---- Done means 8 ----
-@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
 def test_even_vs_even_ttk(e):
     base = ttk(BASE, BASE, e)
     ratios = [ttk(even(s), even(s), e) / base for s in range(0, 25)]
-    note(f"8  e={e}: even-vs-even TTK, spend 0-24: {min(ratios):.3f}-{max(ratios):.3f} x base")
-    # 1.12 with fast hook length (owner 2026-12-12): even builds both reach the whole map, more long, slow throws
-    assert all(0.9 <= r <= 1.15 for r in ratios)
+    no_len = [ttk(even(s, FIVE_PLUS_SPEED), even(s, FIVE_PLUS_SPEED), e) / base for s in range(0, 25)]
+    note(f"8  e={e}: even-vs-even TTK, spend 0-24: {min(ratios):.3f}-{max(ratios):.3f} x base; speed + five, no "
+         f"length: {min(no_len):.3f}-{max(no_len):.3f}")
+    # decision 4: the rise is the length lockout (2R/S, 3.3 s at L0/S0 to the owner's 8 s at L20/S20); without length,
+    # levelling never slows the game
+    assert all(0.9 <= r <= 1.50 for r in ratios)
+    assert all(0.70 <= r <= 1.05 for r in no_len)
 
 
 # ---- Done means 9 ----

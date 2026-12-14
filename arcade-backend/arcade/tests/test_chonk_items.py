@@ -252,13 +252,9 @@ def test_fog_factor():
 
 
 # ==== Done means 3: consumables pay back in 1-3 uses ====
-# Speed and length brief (step 3c, level-designer 2026-12-14): built exactly as the brief says (HOOK_R 18, S0 600),
-# these bands fail and went back to the game-designer (not retuned here). strict: they turn red once fixed.
-BACK_TO_DESIGNER = pytest.mark.xfail(strict=True, reason="3b band fails as built; game-designer to re-derive")
 
 
-@pytest.mark.parametrize("item", [pytest.param(i, marks=BACK_TO_DESIGNER) if i in ("flare", "wall") else i
-                                  for i in CONSUMABLES])
+@pytest.mark.parametrize("item", CONSUMABLES)
 def test_consumable_payback(item):
     parts = []
     for n in (3, 5):
@@ -289,7 +285,6 @@ def kd_table(e):
     return _KD[e]
 
 
-@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
 def test_items_kd_at_equal_spend(e):
     assert len(COMBOS) == 8 + 28

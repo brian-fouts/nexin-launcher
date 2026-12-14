@@ -2315,6 +2315,14 @@ Decisions (the level-designer applies these numbers and test changes, then remov
 7. **FOUNTAIN_R 45 -> 40**, so r + HOOK_R = 58 as before HOOK_R 18. In-reach block share 31.2 % (band 20-32 %). The
    fountain is drawn from the server's r (3a parity test), so this is a size change the art-director should see in 3f.
 Checked with these values: levels per match 17.5-33.2 (bands 15-33/35 hold).
+Applied (3c fix round 1, level-designer 2026-12-14; strict xfails removed). Measured: speed all vs mixed 1.06-1.14;
+length L3 1.21/1.23, L5 0.99/1.01, L20 0.21, length+speed vs speed 1.06/0.90/0.79 (e35), 1.10/0.95/0.84 (e70); the
+five at 20 1.28-1.47 (ratio 1.15/1.13); equal spend vs the even five 0.91-1.04; chonk 6 + run 20 0.91/0.90; even
+TTK 1.42/1.41 x base, speed + five no length 0.72-1.00; Flare payback 2.0-3.0, Wall 2.3-2.9, Wall pairs 1.02-1.09;
+items vs the five 0.97-1.09; 35%-items vs no items 0.97-1.09; bot item gold share 28-30%; levels with fog 17.9-23.6;
+Bouncy back-wall shot at fountain r 40: 0 of 234 pairs without one; fountain in-reach block 31.2%.
+**New fail (strict xfail, game-designer):** test_fountain_gaps "the fountain reads larger than the biggest chonk":
+FOUNTAIN_R 40 == chonk 6 radius 40 (gaps on all four sides still >= 88).
 
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.

@@ -17,6 +17,9 @@ def note(line):
 
 
 # ---- Done means 1: the fountain fits a chonk 6 past it on all four sides ----
+# 3c fix round 1 (level-designer 2026-12-14): FOUNTAIN_R 40 equals a chonk 6 (R6 40), so "reads larger than the
+# biggest chonk" fails; reported to the game-designer, not retuned. strict: red once it passes again.
+@pytest.mark.xfail(strict=True, reason="FOUNTAIN_R 40 == R6 40: game-designer to decide")
 def test_fountain_gaps():
     fx, fy, fr = ch.FOUNTAIN
     assert (fx, fy, fr) == (ch.MID, ch.H / 2, ch.FOUNTAIN_R) and ch.PLACE_GAP == 2 * R6 + 8 == 88
@@ -65,15 +68,11 @@ def test_fountain_block_share_printed():
     assert in_reach <= every  # the band is checked below (in reach only)
 
 
-# Speed and length brief (step 3c, level-designer 2026-12-14): built exactly as the brief says (HOOK_R 18: 33.5% > 32%),
-# these bands fail and went back to the game-designer (not retuned here). strict: they turn red once fixed.
-BACK_TO_DESIGNER = pytest.mark.xfail(strict=True, reason="3b band fails as built; game-designer to re-derive")
 
 
-@BACK_TO_DESIGNER
 def test_fountain_block_share_in_band():
     """River review (game-designer): the band is on throws a base hook can fly (<= HOOK_RANGE): 20-32%. The all-lines
-    share (34.8% at r 45) is printed only."""
+    share is printed only. 3c fix round 1: FOUNTAIN_R 40 with HOOK_R 18 (r + HOOK_R 58 as before)."""
     assert 0.20 <= block_share(ch.FOUNTAIN_R, ch.HOOK_RANGE) <= 0.32
 
 

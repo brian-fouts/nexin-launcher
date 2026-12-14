@@ -94,7 +94,7 @@ COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by
 # per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
 # hitbox px of hook radius, health max HP, damage fraction of hook + chomp, armor flat per hit
 HITBOX_GAIN = 1.25
-RUN_SPEED_GAIN = 0.045
+RUN_SPEED_GAIN = 0.035  # 3c fix round 1 (game-designer): slow hooks made dodging the top stat at 0.045
 HEALTH_GAIN = 4
 DAMAGE_GAIN = 0.025
 ARMOR_GAIN = 0.55
@@ -144,14 +144,14 @@ BOT_ITEM_SHARE = 0.30
 # effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
 ITEMS = {
     "flare": {
-        "kind": "consumable", "price": 80, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",
+        "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
         "text": "Throw at the cursor: lifts the fog in a 200 radius for 10 s (both teams see the flame).",
         "params": {"range": FIGHT_RANGE, "flight": 0.4, "sides": ("river", "enemy"), "radius": 200, "secs": 10.0,
                    "team_shared": True, "enemy_sees": True, "works_while_dead": True, "per_team": 2,
                    "reveals": ("chonk", "mine", "totem")},
     },
     "wall": {
-        "kind": "consumable", "price": 110, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",
+        "kind": "consumable", "price": 85, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",  # 3c: was 110
         "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s. "
                 "Ready again 4:10 after placing.",
         # recast: a per-player cooldown from placement that survives death (review 1: strong but rare); the smallest
@@ -208,7 +208,7 @@ ITEMS = {
 SURFACE_MOVERS = ("drag", "arm", "grapple")
 WATER_SPEED = 1.0  # x the land run speed
 WATER_REVEALS = False  # a chonk in the river lifts no fog (the ally rule is "on the other side")
-FOUNTAIN_R = 45
+FOUNTAIN_R = 40  # 3c fix round 1: r + HOOK_R 18 = 58 as before (was 45 with HOOK_R 13)
 FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bounce); chonks can't walk into it
 FOUNTAIN_ANCHOR = "fountain"  # a grapple's anchor when it bit the fountain (else the Wall entity it holds)
 PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines
