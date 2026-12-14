@@ -218,6 +218,13 @@ export class MenagerieScene {
   }
   private skimmerTeam = 0
   /** The geometric ship's team colour (0 red, 2 blue, 3 yellow). */
+  /** The gun picker: hands the shown character (and its levels row) another long gun, from the cache (no reload). */
+  async setGun(id: string): Promise<boolean> {
+    const all = [this.animal, ...this.row].filter((a): a is CharacterActor => !!a && isCharacter(a))
+    const done = await Promise.all(all.map((a) => a.swapGun(id)))
+    return done.some(Boolean)
+  }
+
   setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }
 
   setGait(gait: string) {

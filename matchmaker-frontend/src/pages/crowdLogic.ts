@@ -46,3 +46,28 @@ export class FpsMeter {
 export const COUNTS = [25, 50, 100, 200] as const
 /** The game's target (owner): 100 monsters at ~75 px on screen, never below 30 fps. */
 export const TARGET = { count: 100, px: 75, fps: 30 }
+
+/** Who may walk in the crowd: people-sized characters with a model (dragons breathe fire: bosses, not crowds). */
+export function crowdRoster<T extends { model?: string; breath?: unknown }>(all: readonly T[]): T[] {
+  return all.filter((c) => c.model && !c.breath)
+}
+
+/** `?only=<id>` (OW16): the one roster entry it names, or null (no param, an unknown or hostile id: the full crowd).
+ *  Only an exact roster id matches; the param itself is never shown on the page. */
+export function onlyFrom<T extends { id: string }>(search: string, roster: readonly T[]): T | null {
+  const id = new URLSearchParams(search).get('only')
+  return (id && roster.find((c) => c.id === id)) || null
+}
+
+/** The address for a crowd of one kind (`id`) or everyone (null), keeping the other params. */
+export function onlySearch(search: string, id: string | null): string {
+  const p = new URLSearchParams(search)
+  if (id) p.set('only', id); else p.delete('only')
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+/** Who stands where: `n` characters from `cast`, round robin (a cast of one: all the same kind). */
+export function castOf<T>(n: number, cast: readonly T[]): T[] {
+  return cast.length ? Array.from({ length: n }, (_, i) => cast[i % cast.length]) : []
+}

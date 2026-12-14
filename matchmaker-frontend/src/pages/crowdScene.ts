@@ -2,8 +2,8 @@
 // tall), with live fps, draw calls and triangles. Loaded only on the Crowd page.
 import * as THREE from 'three'
 import { CharacterActor } from './menagerieCharacter'
-import { CHARACTERS, characterUrl, frameDt, type CharacterDetail } from './menagerieLogic'
-import { FpsMeter, TARGET, cameraHeightFor, groundInView, rng, scatter } from './crowdLogic'
+import { CHARACTERS, characterUrl, frameDt, type CharacterDetail, type Creature } from './menagerieLogic'
+import { FpsMeter, TARGET, cameraHeightFor, castOf, crowdRoster, groundInView, rng, scatter } from './crowdLogic'
 
 export type CrowdStats = { fps: number; calls: number; triangles: number; updateMs: number; renderMs: number; count: number }
 
@@ -14,7 +14,9 @@ export class CrowdScene {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(FOV, 1, 1, 200)
   private sun = new THREE.DirectionalLight('#fff1dc', 2.8)
-  private actors: { a: CharacterActor; goal: THREE.Vector3; next: number }[] = []
+  private actors: { a: CharacterActor; goal: THREE.Vector3; next: number; busy: boolean }[] = []
+  /** Everyone attacks over and over (gunners fire: the gunner.md B2 benchmark); off: now and then a fight move. */
+  fire = false
   private field: [number, number] = [24, 16]
   private raf = 0
   private last = performance.now()
@@ -69,24 +71,25 @@ export class CrowdScene {
     this.field = [gw * 0.9, gd * 0.85]
   }
 
-  /** Replaces the crowd: `count` characters (the roster, round robin) at the given detail. */
-  async build(count: number, detail: CharacterDetail, shadows: boolean, onProgress?: (done: number) => void): Promise<boolean> {
+  /** Replaces the crowd: `count` characters from `cast` (default the whole roster), round robin, at the given detail. */
+  async build(count: number, detail: CharacterDetail, shadows: boolean, onProgress?: (done: number) => void,
+    cast: readonly Creature[] = crowdRoster(CHARACTERS)): Promise<boolean> {
     const token = ++this.token
     this.renderer.shadowMap.enabled = shadows
     this.sun.castShadow = shadows
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.material) (m.material as THREE.Material).needsUpdate = true })
     this.actors.forEach(({ a }) => a.dispose())
     this.actors = []
-    const roster = CHARACTERS.filter((c) => c.model && !c.breath) // people-sized monsters (dragons are bosses)
+    const who = castOf(count, cast)
     const spots = scatter(count, this.field[0], this.field[1], 3)
     const made: typeof this.actors = []
     for (let i = 0; i < count; i++) {
-      const c = roster[i % roster.length]
+      const c = who[i]
       const a = await CharacterActor.load(characterUrl(c.model!, detail), new THREE.Vector3(spots[i][0], 0, spots[i][1]), c.prop, c.moves, { crowd: true, height: c.height, breath: c.breath, tint: c.tint })
       if (token !== this.token) { a.dispose(); made.forEach((m) => m.a.dispose()); return false }
       a.object.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = shadows })
       this.scene.add(a.object)
-      made.push({ a, goal: this.pick(), next: performance.now() + 2000 + this.rand() * 6000 })
+      made.push({ a, goal: this.pick(), next: performance.now() + 2000 + this.rand() * 6000, busy: false })
       onProgress?.(i + 1)
     }
     this.actors = made
@@ -109,7 +112,10 @@ export class CrowdScene {
       const p = s.a.position
       if (p.distanceTo(s.goal) < 0.5) s.goal = this.pick()
       s.a.move({ speed: s.a.gears.walk ?? 1.3, heading: Math.atan2(s.goal.x - p.x, s.goal.z - p.z) })
-      if (now > s.next) { // now and then a fight move, like in play
+      if (this.fire && !s.busy && s.a.actions.includes('attack')) { // attack again as soon as the last one ends
+        s.busy = true
+        void s.a.play('attack').then(() => { s.busy = false })
+      } else if (!this.fire && now > s.next) { // now and then a fight move, like in play
         const acts = s.a.actions.filter((n) => n !== 'die' && n !== 'hit')
         if (acts.length) void s.a.play(acts[Math.floor(this.rand() * acts.length)])
         s.next = now + 4000 + this.rand() * 8000

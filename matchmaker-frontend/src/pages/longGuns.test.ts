@@ -385,3 +385,42 @@ describe('a Menagerie actor with a long gun', () => {
     expect(scene.children.filter((o) => o.getObjectByName('rod')).length).toBe(0)
   })
 })
+
+describe('the Menagerie gun picker (OW16)', () => {
+  it('offers the own gun and the 0.6 / 1.6 m test rods, named as in GUNS', async () => {
+    const { CHARACTERS, gunChoices, TEST_RODS } = await import('./menagerieLogic')
+    const gunner = CHARACTERS.find((c) => c.id === 'gunner')!
+    expect(gunChoices(gunner)).toEqual([['blunderbuss', 'Blunderbuss'], ['rod06', 'Test rod 0.6 m'], ['rod16', 'Test rod 1.6 m']])
+    for (const [id, name] of TEST_RODS) expect(GUNS[id].name).toBe(name)
+    expect(gunChoices(CHARACTERS.find((c) => c.id === 'archer')!)).toEqual([])
+  })
+
+  it('swaps rods and back from the cache: no character reload, each gun file fetched once', async () => {
+    // the blunderbuss is a file: a fake loader counts fetches (a rod with the four anchors stands in for it)
+    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+    const fetch = vi.spyOn(GLTFLoader.prototype, 'loadAsync').mockImplementation(async () => ({ scene: makeRod(1.0) }) as never)
+    const r = rig()
+    const model = new THREE.Group()
+    model.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.8, 0.3).translate(0, 0.9, 0)))
+    for (const b of [...r.root.children]) model.add(b)
+    const own = await loadGun('blunderbuss', 'game')
+    const a = CharacterActor.fromModel(model, [], V(0, 0, 0), { kind: 'longgun', gun: 'blunderbuss' }, {}, { crowd: false }, own)
+    a.gunDetail = 'game'
+    const scene = new THREE.Scene(); scene.add(a.object)
+    a.update(DT)
+    const body = a.object
+    for (const [id, len] of [['rod06', 0.6], ['rod16', 1.6], ['blunderbuss', 1.0], ['rod06', 0.6], ['blunderbuss', 1.0]] as const) {
+      expect(await a.swapGun(id)).toBe(true)
+      a.update(DT)
+      expect(a.longGun!.template!.id).toBe(id)
+      expect(a.longGun!.template!.anchors.length).toBeCloseTo(len)
+      expect(a.object).toBe(body) // the same character, not a reload
+      expect(scene.children.filter((o) => o.getObjectByName('rod')).length).toBe(1) // exactly one gun attached
+    }
+    expect(fetch).toHaveBeenCalledTimes(1) // the blunderbuss file once, however often it comes back
+    expect(fetch.mock.calls[0][0]).toBe(gunUrl('blunderbuss', 'game'))
+    expect(await loadGun('rod16', 'game')).toBe(await loadGun('rod16', 'hero')) // a rod is built once
+    fetch.mockRestore()
+    a.dispose()
+  })
+})

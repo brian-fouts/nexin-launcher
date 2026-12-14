@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
-import { LongGun, loadGun, type GunTemplate } from './longGuns'
+import { LongGun, loadGun, type GunDetail, type GunTemplate } from './longGuns'
 import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
 import { floatsUpright, wraithFloat } from './wraithFloat'
@@ -159,6 +159,8 @@ export class CharacterActor {
   wingsUpAt = 0
   private fallSpeed = 0
   private longGunTemplate: GunTemplate | null = null
+  /** The detail of this character's guns: the game LOD holds the game gun. */
+  gunDetail: GunDetail = 'hero'
   /** The Hips bone, for drift(): the camera follows a clip that carries the body away (17e framing). */
   private hips: THREE.Object3D | null = null
   /** Winged characters: the lathe shape every clip's poses fill, hips-centred (camera fit, 17e). */
@@ -394,8 +396,11 @@ export class CharacterActor {
     moves?: Record<string, Move>, opts?: CharacterOptions): Promise<CharacterActor> {
     const g = await loadGlb(url)
     // a long gun at the character's detail: the game LOD holds the game gun
-    const gun = prop?.kind === 'longgun' ? await loadGun(prop.gun ?? 'rod10', url.includes('/characters/game/') ? 'game' : 'hero') : undefined
-    return new CharacterActor(g.scene, g.animations, at, prop, moves, { ...opts, floats: opts?.floats ?? floatsUpright(url) }, gun)
+    const gunDetail: GunDetail = url.includes('/characters/game/') ? 'game' : 'hero'
+    const gun = prop?.kind === 'longgun' ? await loadGun(prop.gun ?? 'rod10', gunDetail) : undefined
+    const a = new CharacterActor(g.scene, g.animations, at, prop, moves, { ...opts, floats: opts?.floats ?? floatsUpright(url) }, gun)
+    a.gunDetail = gunDetail
+    return a
   }
 
   /** Builds an actor from a model already loaded (tests; callers that load their own files). */
@@ -410,6 +415,14 @@ export class CharacterActor {
     if (this.object.parent) this.props?.longGun?.setGun(gun)
   }
   get longGun() { return this.props?.longGun ?? null }
+
+  /** Kind `longgun`: swaps to the gun `id` (the gun picker). The character is not reloaded and a gun file loads once per
+   *  URL (loadGun caches), so swapping back and forth fetches nothing. False if it holds no long gun. */
+  async swapGun(id: string): Promise<boolean> {
+    if (!this.longGun) return false
+    this.setGun(await loadGun(id, this.gunDetail))
+    return true
+  }
 
   on(type: string, fn: Listener) {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set())

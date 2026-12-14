@@ -227,6 +227,16 @@ export function search(list: Creature[], query: string): Creature[] {
 }
 
 /** The creature the page opens on: ?pick=<id> in the address (a link to new art for review), else FIRST. */
+/** The test rods the Menagerie gun picker offers besides a character's own gun (names as in longGuns.ts GUNS). */
+export const TEST_RODS: readonly [string, string][] = [['rod06', 'Test rod 0.6 m'], ['rod16', 'Test rod 1.6 m']]
+/** The gun picker (OW16): the character's own long gun first, then the 0.6 and 1.6 m test rods. None without a long gun. */
+export function gunChoices(c: Pick<Creature, 'prop'>): [string, string][] {
+  const own = c.prop?.kind === 'longgun' ? c.prop.gun ?? 'rod10' : null
+  if (!own) return []
+  const name = TEST_RODS.find(([id]) => id === own)?.[1] ?? own.charAt(0).toUpperCase() + own.slice(1)
+  return [[own, name], ...TEST_RODS.filter(([id]) => id !== own)]
+}
+
 export function startCreature(address: string): Creature {
   const id = new URLSearchParams(address).get('pick')
   return ALL.find((c) => c.id === id) ?? FIRST

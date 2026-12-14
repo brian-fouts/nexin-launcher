@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, buildFailText, buttons, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, buildFailText, buttons, gunChoices, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
@@ -20,6 +20,8 @@ export default function Menagerie() {
   const shown = search(ALL, query)
   const [color, setColor] = useState<string>(PLAYER_COLORS[0])
   const [geoTeam, setGeoTeam] = useState(0)
+  // the long-gun picker (OW16): which gun the shown character holds; null = its own
+  const [gun, setGun] = useState<string | null>(null)
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
@@ -48,6 +50,7 @@ export default function Menagerie() {
     const s = sceneRef.current
     setCreature(c)
     setNote(null)
+    setGun(null)
     if (!s) return
     setLoading(`Building ${c.name}…`)
     try {
@@ -139,6 +142,15 @@ export default function Menagerie() {
               {PLAYER_COLORS.map((css) => (
                 <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
                   style={{ background: css }} onClick={() => { setColor(css); sceneRef.current?.setColor(css) }} />
+              ))}
+            </div>
+          )}
+          {gunChoices(creature).length > 0 && (
+            <div className="mng-detail" data-testid="mng-guns">
+              Gun:
+              {gunChoices(creature).map(([id, name], i) => (
+                <button key={id} className={'mng-btn' + ((gun ?? (i === 0 ? id : null)) === id ? ' on' : '')} disabled={!!loading}
+                  onClick={() => { setGun(id); void sceneRef.current?.setGun(id) }}>{name}</button>
               ))}
             </div>
           )}
