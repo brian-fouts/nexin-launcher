@@ -9,8 +9,8 @@ mkdirSync(out, { recursive: true });
 const port = 5199;
 const vite = spawn("npx", ["vite", "--port", String(port), "--strictPort"], { stdio: "ignore" });
 await new Promise((r) => setTimeout(r, 4000));
-const shots = ["myturn", "offturn", "queuedRaise", "clearedWithEmote", "nine"];
-const sizes = [[1280, 720], [1024, 720]];
+const shots = (process.env.SHOTS ?? "myturn,offturn,queuedRaise,clearedWithEmote,nine").split(",");
+const sizes = (process.env.SIZES ?? "1280x720,1200x720,1024x720").split(",").map((x) => x.split("x").map(Number));
 const results = []; // each entry reports its real viewport (vw x vh): check it is the asked size
 try {
   for (const [w, h] of sizes) for (const s of shots) {
@@ -18,7 +18,7 @@ try {
     const base = ["--headless=new", "--mute-audio", "--hide-scrollbars", `--window-size=${w},${h}`, "--virtual-time-budget=2500",
       "--disable-gpu", `--user-data-dir=${out}/profile`];
     // Chrome may exit non-zero on teardown after writing its output: only the output counts
-    if (w === 1280) spawnSync(CHROME, [...base, `--screenshot=${out}/${s}-${w}x${h}.png`, url], { stdio: "ignore" });
+    spawnSync(CHROME, [...base, `--screenshot=${out}/${s}-${w}x${h}.png`, url], { stdio: "ignore" });
     // --dump-dom's window includes 87 px of frame, --screenshot's doesn't: both get a w x h viewport
     const dom = spawnSync(CHROME, [...base.map((a) => (a.startsWith("--window-size") ? `--window-size=${w},${h + 87}` : a)), "--dump-dom", url], { encoding: "utf8" }).stdout ?? "";
     const m = dom.match(/<title>MEASURE (.*?)<\/title>/s);
@@ -27,4 +27,5 @@ try {
 } finally { vite.kill(); }
 writeFileSync(`${out}/measure.json`, JSON.stringify(results, null, 1));
 for (const r of results) console.log(r.shot, `${r.vw}x${r.vh}`, "top", r["header.top"]?.h, "bottom", r["footer.bottom"]?.h,
-  "overflow", JSON.stringify(r.overflow), "msg", JSON.stringify(r.msg));
+  "overflow", JSON.stringify(r.overflow), "msg", JSON.stringify(r.msg), "page", JSON.stringify(r.page),
+  r.page && r.page.sendRight <= r.vw && r.page.scrollWidth <= r.vw && !r.overflow?.length ? "OK" : "FAIL");

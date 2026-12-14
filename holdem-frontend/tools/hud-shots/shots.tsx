@@ -44,10 +44,12 @@ const scenarios: Record<string, () => Promise<void>> = {
   await wait(300);
   const box = (sel: string) => { const e = document.querySelector(sel) as HTMLElement | null; if (!e) return null;
     const r = e.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), sw: e.scrollWidth, cw: e.clientWidth }; };
-  const sels = ["header.top", "footer.bottom", ".actions", ".act-left", ".act-raise", ".emotes", ".tease", ".act-btns", ".raise-row", ".presets", ".msg-line"];
+  const sels = ["header.top", "footer.bottom", ".actions", ".act-left", ".act-raise", ".emotes", ".tease", ".act-btns", ".raise-row", ".presets", ".msg-line", ".blinds"];
   const out: Record<string, unknown> = { shot, vw: innerWidth, vh: innerHeight };
   for (const s of sels) out[s] = box(s);
   out.overflow = sels.filter((s) => { const b = box(s); return b && b.sw > b.cw; });
+  const send = document.querySelector(".chat-input button")?.getBoundingClientRect();
+  out.page = { sendRight: send ? Math.round(send.right) : null, scrollWidth: document.documentElement.scrollWidth, innerWidth };
   out.msg = document.querySelector(".msg-line")?.textContent;
   out.sent = ws().sent;
   document.title = "MEASURE " + JSON.stringify(out);

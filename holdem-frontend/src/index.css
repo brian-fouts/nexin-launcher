@@ -123,8 +123,8 @@ button { font: inherit; cursor: pointer; }
 .log-line.k-tease { color: #ffb3dd; font-style: italic; }
 .log-line.k-fold, .log-line.k-timeout { color: #a99; }
 .chat-input { display: flex; gap: 6px; padding: 8px; border-top: 1px solid var(--line); }
-.chat-input input { flex: 1; background: #000a; color: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
-.chat-input button { background: var(--cyan); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; font-weight: 800; padding: 0 12px; }
+.chat-input input { flex: 1; min-width: 0; background: #000a; color: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+.chat-input button { flex: none; background: var(--cyan); color: var(--ink); border: 2px solid var(--ink); border-radius: 8px; font-weight: 800; padding: 0 12px; }
 
 /* ---------- controls ---------- */
 .btn { border: 3px solid var(--ink); border-radius: 12px; padding: 9px 16px; font-weight: 800; background: #2b2b2b; color: #fff;
@@ -204,6 +204,8 @@ button { font: inherit; cursor: pointer; }
   .msg-line { min-width: 0; flex-basis: 120px; }
 }
 @media (min-width: 901px) and (max-width: 1199px) { :root { --side: 200px; } }
+/* 901-1199 px: the top bar's gaps tighten so the blinds and "Hand #N" fit beside the message line (still 52 px high) */
+@media (min-width: 901px) and (max-width: 1199px) { .top { gap: 10px; } .blinds { gap: 8px; flex: none; } }
 
 /* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
    Typing fields stay selectable. Guarded by noTextSelect.test.ts. */

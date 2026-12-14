@@ -156,6 +156,14 @@ describe("the bottom bar never changes size (H1, HQ8)", () => {
     expect(px(".actions", "height")).toBeLessThanOrEqual(88 - 16 - 3);
   });
 
+  it("nothing is clipped beside the bars at 1024-1199: chat Send stays in the panel, the blinds keep their width", () => {
+    // measured in a real browser by tools/hud-shots/shoot.mjs (Send's right edge <= window, page scrollWidth <= window)
+    expect(rule(".chat-input input")).toMatch(/flex: 1; min-width: 0;/);
+    expect(rule(".chat-input button")).toMatch(/flex: none;/);
+    expect(css).toMatch(/@media \(min-width: 901px\) and \(max-width: 1199px\) \{ \.top \{ gap: 10px; \} \.blinds \{ gap: 8px; flex: none; \} \}/);
+    expect(rule(".top")).toMatch(/height: 52px/);
+  });
+
   const skeleton = () => [...m.el.querySelectorAll("footer.bottom > *, footer.bottom .actions > *, footer.bottom .act-left > *")]
     .map((e) => e.className.replace(/ (mine|ready)/g, ""));
 
