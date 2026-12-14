@@ -109,9 +109,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Harpies get a scary shriek', 'Smoother play with big armies'],
+    next: ['Smoother play with big armies'],
     new: [
-      { date: '2026-12-14', items: ['Ruins, stones and banners along the field'] },
+      { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
