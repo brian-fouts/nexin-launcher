@@ -56,6 +56,23 @@ out=$(W=8 run arcade-frontend); code=$?; wait
 check "retries until the file is served" 0 $code
 has "says it is retrying" "not served yet, retrying" "$out"
 
+# a stalled CDN (CTO review of 179cfd95): a listener that accepts and never answers. The run stops at the hard cap,
+# fails, and says so; it never holds the deploy lock for minutes per file.
+port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
+python3 -c 'import socket,time,sys
+s=socket.socket(); s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); s.bind(("127.0.0.1",int(sys.argv[1]))); s.listen(16)
+c=[]
+while True: c.append(s.accept()[0])' "$port" & hang=$!
+sleep 0.5; t0=$(date +%s)
+out=$(VERIFY_ART_ROOT="$repo" VERIFY_ART_BASE="http://127.0.0.1:$port" VERIFY_ART_WAIT=1 VERIFY_ART_POLL=1 VERIFY_ART_CAP=4 "$V" arcade-frontend 2>&1); code=$?
+dt=$(( $(date +%s) - t0 )); kill $hang 2> /dev/null; wait $hang 2> /dev/null
+check "stalled CDN: fails" 1 $code
+check "stalled CDN: stops at the cap (4 s), not after a timeout per file" 1 "$(( dt <= 6 ))"
+has "stalled CDN: says it gave up at the cap" "gave up after the 4s cap" "$out"
+has "stalled CDN: unchecked files are named" "not checked (hard cap 4s reached)" "$out"
+check "cap: default is the wait + 60 s, never above 150 s" 1 "$(grep -cF 'CAP="${VERIFY_ART_CAP:-$((WAIT + 60))}"; (( CAP <= 150 )) || CAP=150' "$V")"
+grep -q -- '--connect-timeout 10 --max-time "$t"' "$V"; check "each fetch: 10 s connect, at most 30 s" "0 1" "$? $(grep -c '(( t < 30 )) || t=30' "$V")"
+
 out=$(run matchmaker-frontend); code=$?
 check "a service with no art.lock is skipped" 0 $code
 has "says so" "matchmaker-frontend has no art.lock, skipped" "$out"

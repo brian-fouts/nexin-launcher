@@ -50,6 +50,9 @@ for g in $GAMES; do
     hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/art/characters/probe.glb" | tr -d '\r')"
     check "$g /art/ file: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
     check "$g /art/ file: revalidated every time (no-cache)" "no-cache" "$(cc "$hdrs")"
+    etag="$(grep -i '^etag:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+    check "$g /art/ file: unchanged -> 304 on If-None-Match" 304 \
+      "$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "http://127.0.0.1:$port/art/characters/probe.glb")"
     check "$g /art/ file: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
   fi
   if [[ -d "$html/sfx" ]]; then
@@ -104,6 +107,9 @@ if [[ "${MATCHMAKER:-1}" == 1 ]]; then
   body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/art/characters/probe.glb")"; hdrs="$(tr -d '\r' < "$tmp/h")"
   check "$g /art/ file: 200, the file" "200 model" "$(head -1 <<< "$hdrs" | awk '{print $2}') $body"
   check "$g /art/ file: revalidated every time (no-cache)" "no-cache" "$(cc "$hdrs")"
+  etag="$(grep -i '^etag:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+  check "$g /art/ file: unchanged -> 304 on If-None-Match" 304 \
+    "$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "http://127.0.0.1:$port/art/characters/probe.glb")"
   body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/art/characters/missing-XYZ.glb")"; hdrs="$(tr -d '\r' < "$tmp/h")"
   check "$g missing /art/ file: 404 no-store, not index.html" "404 no-store " "$(head -1 <<< "$hdrs" | awk '{print $2}') $(cc "$hdrs") $(grep -o spa <<< "$body")"
 fi

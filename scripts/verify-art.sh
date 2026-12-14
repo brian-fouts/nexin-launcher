@@ -10,12 +10,17 @@
 #   A service without an art.lock is skipped.
 # Env: VERIFY_ART_BASE (a base URL for every service instead of https://<host>, e.g. file:///tmp/x in tests),
 #      VERIFY_ART_ROOT (the repo whose art.lock is read; default this checkout),
-#      VERIFY_ART_WAIT (seconds to keep retrying stale files, default 90), VERIFY_ART_POLL (default 10).
+#      VERIFY_ART_WAIT (seconds to keep retrying stale files, default 90), VERIFY_ART_POLL (default 10),
+#      VERIFY_ART_CAP (hard cap on the whole run, default VERIFY_ART_WAIT + 60, never above 150 s: a stalled CDN must not
+#      hold the deploy lock; CTO review of 179cfd95). Each fetch: 10 s to connect, 30 s in all, less near the cap.
 #      DRY_RUN=1: print what would be checked.
 set -euo pipefail
 ROOT="${VERIFY_ART_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}"
 WAIT="${VERIFY_ART_WAIT:-90}"
 POLL="${VERIFY_ART_POLL:-10}"
+CAP="${VERIFY_ART_CAP:-$((WAIT + 60))}"; (( CAP <= 150 )) || CAP=150
+T0=$(date +%s)
+left() { echo $(( T0 + CAP - $(date +%s) )); }  # seconds before the hard cap
 
 host_for() {
   case "$1" in
@@ -39,17 +44,18 @@ wanted() { # service since -> "sha  path" lines to check
 }
 
 served() { # url -> sha256 of the body, or "missing (<http code>)"
-  local body code
+  local body code t
+  t=$(left); (( t < 30 )) || t=30; (( t > 1 )) || t=1
   body=$(mktemp)
-  code=$(curl -sS -o "$body" -w '%{http_code}' --max-time 120 "$1" 2>/dev/null) || code=000
+  code=$(curl -sS -o "$body" -w '%{http_code}' --connect-timeout 10 --max-time "$t" "$1" 2>/dev/null) || code=000
   if [[ "$1" == file://* && -s "$body" ]] || [[ "$code" == 200 ]]; then shasum -a 256 < "$body" | cut -d' ' -f1
   else echo "missing ($code)"; fi
   rm -f "$body"
 }
 
 cdn_note() { # url -> "x-cache ..., age ..." when the answer came through a cache
-  [[ "$1" == http* ]] || return 0
-  curl -sSI --max-time 30 "$1" 2>/dev/null | tr -d '\r' | grep -iE '^(x-cache|age|cache-control):' | tr '\n' ' ' || true
+  [[ "$1" == http* ]] && (( $(left) > 0 )) || return 0
+  curl -sSI --connect-timeout 5 --max-time 5 "$1" 2>/dev/null | tr -d '\r' | grep -iE '^(x-cache|age|cache-control):' | tr '\n' ' ' || true
 }
 
 main() {
@@ -68,10 +74,14 @@ main() {
       stale=""
       while IFS= read -r line; do
         sha=${line%%  *}; path=${line#*  }; url="$base/art/${path// /%20}"
+        if (( $(left) <= 0 )); then  # the hard cap: everything not yet confirmed counts as not served
+          stale+="$sha  $path  not checked (hard cap ${CAP}s reached)"$'\n'; continue
+        fi
         got=$(served "$url")
         [[ "$got" == "$sha" ]] || stale+="$sha  $path  $got"$'\n'
       done <<< "$todo"
       [[ -z "$stale" || $(date +%s) -ge $deadline ]] && break
+      (( $(left) > POLL )) || break
       echo "verify-art: $s: $(grep -c . <<< "$stale") file(s) not served yet, retrying in ${POLL}s"
       sleep "$POLL"
       todo=$(awk -F'  ' 'NF { print $1 "  " $2 }' <<< "$stale")
@@ -85,6 +95,9 @@ main() {
       bad=$((bad + 1))
     done <<< "$stale"
   done
+  if (( bad > 0 && $(left) <= 0 )); then
+    echo "verify-art: gave up after the ${CAP}s cap (the public URL is slow or stalled); the art is not confirmed" >&2
+  fi
   (( bad == 0 )) || { echo "verify-art: $bad art file(s) are not what art.lock lists (stale cache or wrong image)" >&2; exit 1; }
 }
 
