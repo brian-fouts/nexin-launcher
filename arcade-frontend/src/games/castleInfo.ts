@@ -93,10 +93,10 @@ export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx
 export interface GunSpec { dmg: number; splash?: number }
 export const CASTLE_GUN: GunSpec = { dmg: 120, splash: 60 };
 export const GUN_BOUNTY = 0.5;
-export const BOUNTY_SCALE = 0.5;
+export const BOUNTY_SCALE = 1.0;
 
-/** The castle panel's line (balance round 3: the gun's kills pay what a unit kill pays): "Castle gun: 120 dmg,
- *  splash, pays bounty to your team"; a share other than a unit kill's says how much of it. */
+/** The castle panel's line: "Castle gun: 120 dmg, splash, pays half bounty to your team", the gun's share said
+ *  relative to what a unit kill pays (GUN_BOUNTY / BOUNTY_SCALE; "pays bounty" when they're equal). */
 export function castleGunText(gun: GunSpec = CASTLE_GUN, share = GUN_BOUNTY, scale = BOUNTY_SCALE): string {
   const r = scale > 0 ? share / scale : 0;
   const pays = Math.abs(r - 1) < 1e-9 ? "" : r === 0.5 ? "half " : `${Math.round(r * 100)}% `;

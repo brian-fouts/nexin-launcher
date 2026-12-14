@@ -268,10 +268,10 @@ CASTLE_GUN = dict(dmg=120, range=300, cd=1.0, atk="normal", splash=60)
 # its kills pay this share of the bounty (x level_mult) to the castle's team, split evenly (remainder to the first
 # seat): the side being pushed earns from failed pushes (the comeback lever)
 GUN_BOUNTY = 0.5
-# balance round 3 (final; docs/arcade/castle-squabble.md "Balance round 3 (final)"): the snowball is the bounty. A unit
-# kill pays round(bounty x level_mult x BOUNTY_SCALE): bounty/base income 1.22 -> 0.56, so a small lead grows ~2x
-# slower (median ~13-15 min, was 7.3). The gun's GUN_BOUNTY formula is unchanged, so its kills now pay the same.
-BOUNTY_SCALE = 0.5
+# a unit kill pays round(bounty x level_mult x BOUNTY_SCALE). Balance round 3 halved it (0.5); the owner reverted it
+# 2026-12-13 ("the only way you can interact with the game is through building and upgrading... keep the old values"),
+# so kills pay the full bounty and the gun half of it again
+BOUNTY_SCALE = 1.0
 # the game-over coach line for a player whose castle fell when it was still full at CASTLE10_T (brief item 4)
 COACH_OUTGREW = "Their push outgrew your gun: build counters or towers before it does"
 

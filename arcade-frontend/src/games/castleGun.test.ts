@@ -9,7 +9,8 @@ describe("castle gun HUD bits", () => {
   });
 
   it("the castle panel's text, from the server's numbers", () => {
-    expect(castleGunText()).toBe("Castle gun: 120 dmg, splash, pays bounty to your team");
+    expect(castleGunText()).toBe("Castle gun: 120 dmg, splash, pays half bounty to your team");
+    expect(castleGunText({ dmg: 120, splash: 60 }, 0.5, 1)).toBe("Castle gun: 120 dmg, splash, pays half bounty to your team");
     expect(castleGunText({ dmg: 120, splash: 60 }, 0.5, 0.5)).toBe("Castle gun: 120 dmg, splash, pays bounty to your team");
     expect(castleGunText({ dmg: 160, splash: 60 }, 0.5, 1)).toBe("Castle gun: 160 dmg, splash, pays half bounty to your team");
     expect(castleGunText({ dmg: 30 }, 0)).toBe("Castle gun: 30 dmg");

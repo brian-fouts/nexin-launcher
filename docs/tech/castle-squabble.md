@@ -516,6 +516,7 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   blocking step 6)**: a far LOD for units when the view is zoomed out (map zoom draws every unit at ~1/4 the on-screen
   size), target map zoom ≤ P2's triangle limit. Step 6 condition: landmarks stay within M7 (≤ 6 calls, ≤ 40k tris on
   screen, ≤ 8 MB) at both zooms and are reported in the same bench row, so PERF-2 does not grow.
+  PERF-2 (map-zoom triangles): skipped by owner 2026-12-13 while FPS holds.
 
 ### Review: Watch bots (2c89cb24; cto mode=review, 2026-12-13): PASS, deploy order required
 

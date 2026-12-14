@@ -1871,6 +1871,7 @@ gameplay. Tests:
 loses about 11 of 12 and never damages the bot castle. Round 1's coach line and the gun's impact ring already explain
 why. A bot difficulty setting (Easy: no upgrades, no fast re-decide when rich) could go to What's next if the owner
 wants solo play to be winnable for newcomers. That is a product choice, not part of this fix.
+Bot difficulty setting: not now (owner 2026-12-13).
 
 **Done means:**
 1. "Watch bots" ships with the tests above.
@@ -1943,6 +1944,10 @@ GUN_BOUNTY formula unchanged, so a gun kill pays the castle team the same total)
 castle panel now reads "Castle gun: 120 dmg, splash, pays bounty to your team" (`castleGunText`). Tests:
 test_castle_gun.py (L1 Grunt pays 3, L3 pays 6, the gun pays the same, `bounty_scale` in `static`), test_castle_gold.py,
 castleGun.test.ts. Done-means 2-3 (live Watch-bots sample) are for the verifier after deploy.
+
+**Reverted by owner, 2026-12-13:** "the only way you can interact with the game is through building and upgrading...
+keep the old values". `BOUNTY_SCALE = 1.0` (full kill gold; constant and `static.bounty_scale` kept), the gun pays half
+the bounty as before, the panel says "pays half bounty to your team" (derived from GUN_BOUNTY / BOUNTY_SCALE).
 
 ### Owner decision 2026-12-13: match length
 
