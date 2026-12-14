@@ -7,7 +7,9 @@ import { BAR_H, PAD } from "./commandBarLogic";
 
 // ------------------------------------------------------------------------------------------------ shops
 export interface ShopDef {
-  title: string; key: string; items: { key: string; hot?: string; placeholder: string; artPending?: boolean }[];
+  title: string; key: string;
+  /** `short`: the item's short text label (Bling My Grunt's game-over upgrade columns, feedback 0323910d A2). */
+  items: { key: string; hot?: string; placeholder: string; artPending?: boolean; short?: string }[];
   /** The tooltip's line while nothing is hovered (default "Click an item to buy it"; the Armory's guns are free). */
   hint?: string;
 }
@@ -18,10 +20,10 @@ export const SHOPS: Record<string, ShopDef> = {
   "bling-my-grunt": {
     title: "Grunt upgrades", key: "u",
     items: [
-      { key: "damage", hot: "1", placeholder: "🪓" }, { key: "atk_speed", hot: "2", placeholder: "⚡" },
-      { key: "splash", hot: "3", placeholder: "💥" }, { key: "armor", hot: "4", placeholder: "🛡" },
-      { key: "health", hot: "5", placeholder: "❤️" }, { key: "regen", hot: "6", placeholder: "✚" },
-      { key: "move_speed", hot: "7", placeholder: "👢" }, { key: "count", hot: "8", placeholder: "👥" },
+      { key: "damage", hot: "1", placeholder: "🪓", short: "Dmg" }, { key: "atk_speed", hot: "2", placeholder: "⚡", short: "Atk spd" },
+      { key: "splash", hot: "3", placeholder: "💥", short: "Splash" }, { key: "armor", hot: "4", placeholder: "🛡", short: "Armor" },
+      { key: "health", hot: "5", placeholder: "❤️", short: "Health" }, { key: "regen", hot: "6", placeholder: "✚", short: "Regen" },
+      { key: "move_speed", hot: "7", placeholder: "👢", short: "Speed" }, { key: "count", hot: "8", placeholder: "👥", short: "Grunts+" },
     ],
   },
   // plan 2026-12-08 step 5: the six 20-level upgrades at your bank's shop (only open while you stand at it)

@@ -637,6 +637,12 @@ Planner defaults (no question needed):
    - [A1] Best rule: mark every player tied for a track's top level, and nothing when the top level is 0 (vitest both).
    - [A2] Headers use the shop's short text labels, with the full name as a `title` tooltip. Every column has a fixed
      width, so 2-digit levels never shift (vitest: widths equal with levels 0 and 20).
+   Built 2026-12-14: `summary()` rows carry `lv`, plus `track_cols` [[slot, full name]]; the client block is
+   src/summaryUpgrades.ts (shop order, short labels added to the shop def as `short`: Dmg, Atk spd, Splash, Armor,
+   Health, Regen, Speed, Grunts+; name 210 px, tracks 88 px, table-layout fixed). To fit 8 + 8 rows in the unchanged
+   980 x 648 box, Bling's game-over card goes dense (`.card.dense`, `.summary.dense`: tighter rows and headings) and
+   the block's name header reads "Upgrades" instead of a heading of its own: 605 px tall in Chrome at 1280x720, 633 px
+   with the rematch line. A fallen player's top level stays gold in this block (the score table greys a fallen best).
 2. **Look review** (art-director mode=review; -). A 1280x720 screenshot of the game-over table with 8 players (bots),
    checked against docs/art/arcade-hud.md: readable short headers with tooltips, fixed columns (a 2-digit level shifts
    nothing), ties marked, no mark for an all-0 track, and no new indicators. FAILs go back to step 1.

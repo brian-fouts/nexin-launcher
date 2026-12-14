@@ -51,6 +51,20 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block
 .summary td.best { color: #ffd43b; font-weight: 700; }
 .summary tr.out td, .summary tr.out td.best { color: #a8443a; font-weight: 400; }
 .summary td .sw { display: inline-block; width: 10px; height: 10px; margin-right: 7px; vertical-align: -1px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(0,0,0,.7); }
+/* Bling My Grunt's upgrade levels under the score table (feedback 0323910d): fixed columns; the summary goes dense
+   (tighter rows and headings) so 8 players x both blocks fit the card at 1280x720 with no scrolling (BL3) */
+.summary.dense h2 { margin: 6px 0 2px; font-size: 15px; }
+.summary.dense table { line-height: 1.2; }
+.summary.dense th { padding: 1px 8px; }
+.card.dense { padding-top: 14px; padding-bottom: 14px; }
+.card.dense .row { margin-top: 8px; }
+.summary .upgrades { margin-top: 8px; }
+.summary .upgrades th:first-child { color: var(--text); text-transform: uppercase; letter-spacing: .8px; font-size: 12px; }
+.summary.dense td { padding: 1px 8px; }
+.summary .upgrades table { table-layout: fixed; width: auto; }
+.summary .upgrades th { cursor: help; white-space: nowrap; overflow: hidden; }
+.summary .upgrades td:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.summary .upgrades tr.out td.best { color: #ffd43b; font-weight: 700; } /* A1: a fallen player's top level still shows */
 
 /* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
    Typing fields stay selectable. Guarded by noTextSelect.test.ts. */

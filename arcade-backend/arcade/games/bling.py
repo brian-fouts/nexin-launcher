@@ -1072,7 +1072,8 @@ class Game(BaseGame):
         return rows
 
     def summary(self):
-        """The game-over table: the same columns and rows as the in-game scoreboard; the winner on top."""
+        """The game-over table: the same columns and rows as the in-game scoreboard; the winner on top. Each row also
+        carries `lv` {track: level} and `track_cols` [[slot, label]] lists the tracks (feedback 0323910d)."""
         if not self.result:
             return None
         rows = self.score_rows()
@@ -1085,8 +1086,14 @@ class Game(BaseGame):
             if rows[1:]:
                 teams.append({"name": "The rest", "won": False, "note": f"{sum(r['out'] for r in rows[1:])} Garages fell",
                               "players": rows[1:]})
+        # feedback 0323910d: every player's level in each upgrade track (keys only from TRACKS), here only: the live
+        # `bases[]` snapshot is untouched and the summary goes out only at game over (tech BL1)
+        for t in teams:
+            for r in t["players"]:
+                r["lv"] = {k: int(self.p[r["id"]]["lv"][k]) for k in TRACKS}
         # each fallen player's own line: who took their Garage and how far their army was (game-designer, step 5)
-        return {"teams": teams, "cols": SCORE_COLS, "fell": {q: p["fell"] for q, p in self.p.items() if p["fell"]}}
+        return {"teams": teams, "cols": SCORE_COLS, "track_cols": [[k, v[0]] for k, v in TRACKS.items()],
+                "fell": {q: p["fell"] for q, p in self.p.items() if p["fell"]}}
 
     def _sees(self, pid, x, y, mine=None):
         """Fog of war: is (x, y) within sight of anything `pid` owns? (`mine`: pid's grunts bucketed by SIGHT["grunt"])"""

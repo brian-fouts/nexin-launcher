@@ -13,6 +13,7 @@ import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
 import { STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
+import { upgradesBlock } from "./summaryUpgrades";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
 import castle from "./games/castle";
@@ -36,8 +37,10 @@ const LAUNCHER = launcherUrl(location.host);
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
-function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][] }) {
-  const wrap = el("div", { class: "summary" });
+function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown }) {
+  const key = JSON.stringify(sum);
+  if (summaryCache?.key === key) return summaryCache.node; // built once per summary, not per state message (BL2)
+  const wrap = el("div", { class: sum.track_cols ? "summary dense" : "summary" }); // dense: both blocks fit (BL3)
   for (const t of sum.teams) {
     const head = el("tr", {}, el("th", {}, "Player"), ...sum.cols.map(([, label]) => el("th", {}, label)));
     const best = Object.fromEntries(sum.cols.map(([k]) => [k, Math.max(...sum.teams.flatMap((x) => x.players.map((p) => Number(p[k]) || 0)))]));
@@ -47,8 +50,11 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
     wrap.append(el("h2", { class: h.cls }, h.text),
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
+  if (sum.track_cols) wrap.append(upgradesBlock(document, sum)); // Bling: each player's upgrade levels (0323910d)
+  summaryCache = { key, node: wrap };
   return wrap;
 }
+let summaryCache: { key: string; node: HTMLElement } | null = null;
 
 /** The name cell: a small colour swatch where the game sends one (`sw`, Bling My Grunt), the name, a bot mark. */
 function nameCell(p: Record<string, any>): (Node | string)[] {
@@ -209,7 +215,7 @@ function playPage(gi: GameInfo) {
     const watch = el("button", { class: "btn ghost" }, "Look at the board");
     watch.onclick = () => overlay.classList.add("hidden");
     row.append(watch);
-    overlay.replaceChildren(el("div", { class: room.summary ? "card wide" : "card" },
+    overlay.replaceChildren(el("div", { class: room.summary ? (room.summary.track_cols ? "card wide dense" : "card wide") : "card" },
       el("h1", {}, "Game over"), el("p", { style: "font-size:20px" }, room.result || ""),
       room.summary?.fell?.[me.id] ? el("p", { style: "color:#ff8787" }, room.summary.fell[me.id]) : "", // Bling: who took your Garage
       room.summary ? summaryTable(room.summary) : "",
