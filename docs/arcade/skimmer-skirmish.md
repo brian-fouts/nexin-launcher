@@ -65,25 +65,62 @@ world on screen (its area in ship units: 25 x 18.75 = 469 ships²) and let a wid
 - **Fixed visible world area 270,000 world px² (469 ships of 24 px)**: at 16:9 that is **693 x 390 world px =
   21.7 x 12.2 tiles** (29 ships across, 16 down). `zoom = sqrt(map_w x map_h / 270000)` (CSS px; the map area is
   the canvas above the bottom HUD). Same area on every screen (fair), extra aspect shows more along one axis, no
-  letterbox. The zoom is taken on the **map canvas** (the window less the top bar and bottom HUD, 234 px together;
-  no HUD over the map, ever), so ship size follows from it (decided 2026-12-13, owner: "use your judgement").
-  Measured map canvases (headless Chrome, 2026-12-13):
+  letterbox. The zoom is taken on the **map canvas**: the window less the site header (`SITE_HEADER_H` 50.75) and the
+  HUD (top 40 + bottom 194 = 234), **284.75 px in all**; no HUD over the map, ever (decided 2026-12-13, owner: "use
+  your judgement"). Table recomputed 2026-12-14 (open-work step 6) from that formula; the 2026-12-13 table left out
+  the 51 px site header. Half-view = world shown / 2 in tiles (32 px); "Box" = the server's view box at the clamped
+  aspect (ASPECT_MAX 3.0), what you are sent full data for (+ VIEW_MARGIN 96 px = 3 tiles each side):
 
-  | Window | Map canvas | Zoom | Ship | Beam | World shown |
-  |---|---|---|---|---|---|
-  | 2560 x 1440 | 2560 x 1206 | 3.38 | 81 px | 128 px | 757 x 357 |
-  | 1920 x 1080 | 1920 x 846 | 2.45 | 59 px | 93 px | 783 x 345 |
-  | 1366 x 768 | 1366 x 534 | 1.64 | 39 px | 62 px | 831 x 325 |
-  | 1280 x 720 | 1280 x 486 | 1.52 | 36 px | 58 px | 843 x 320 |
-  | phone 844 x 390 | 844 x 156 | 0.70 | 17 px | 27 px | 1209 x 223 |
+  | Window | Map canvas | Aspect | Zoom | Ship | Beam | World shown | Half-view (tiles) | Box half (tiles) |
+  |---|---|---|---|---|---|---|---|---|
+  | 2560 x 1440 | 2560 x 1155 | 2.22 | 3.31 | 79 px | 126 px | 774 x 349 | 12.1 x 5.5 | 12.1 x 5.5 |
+  | 1920 x 1080 | 1920 x 795 | 2.41 | 2.38 | 57 px | 90 px | 807 x 334 | 12.6 x 5.2 | 12.6 x 5.2 |
+  | 1440 x 900 | 1440 x 615 | 2.34 | 1.81 | 43 px | 69 px | 795 x 340 | 12.4 x 5.3 | 12.4 x 5.3 |
+  | 1536 x 864 | 1536 x 579 | 2.65 | 1.82 | 44 px | 69 px | 846 x 319 | 13.2 x 5.0 | 13.2 x 5.0 |
+  | 1366 x 768 | 1366 x 483 | 2.83 | 1.56 | 38 px | 59 px | 874 x 309 | 13.7 x 4.8 | 13.7 x 4.8 |
+  | 1280 x 720 | 1280 x 435 | 2.94 | 1.44 | 34 px | 55 px | 891 x 303 | 13.9 x 4.7 | 13.9 x 4.7 |
+  | phone 844 x 390 | 844 x 105 | 8.0 | 0.57 | 14 px | 22 px | 1471 x 183 | 23.0 x 2.9 | 14.1 x 4.7 |
 
-  Map canvases run 2.1-2.6 wide (the server clamps the reported aspect to 2.4; the 96 px margin covers 2.6). A phone
-  in landscape (5.4) shows more width than its clamped box carries: edge ships pop in there (known limit).
-- **Laser streak drawn 38 world px** (1.6 ships, "a bit longer than the ship"; 105 px on a 1080p screen, inside
-  the owner's 100-150). The hit point is the head.
-- **`BOT_SCREEN` = (347, 195) world px half extents** (10.8 x 6.1 tiles: the same box a 16:9 player sees).
-- Ranges still fit: the half-view diagonal is 12.4 tiles ≥ the laser's 11 tiles, and the 8-tile hit-model
-  reference is on screen. So no balance number changes; only the view box shrinks (was 21 x 12 half-tiles).
+  Desktop map canvases run **2.2-2.94** wide (median laptop ~2.8), past the old 2.4 clamp + margin (2.6), so the
+  clamp is **ASPECT_MAX 3.0** (VIEW_AREA 270000, ASPECT_LATCH 5 s, VIEW_MARGIN 96 unchanged: the box area, and so
+  view size N2, do not grow). With the margin, no desktop sees past its data: a client at aspect a shows half width
+  sqrt(270000 a)/2, inside 450 + 96 px up to a = 4.42. A phone in landscape (8.0) shows 23 tiles across against a
+  14.1 + 3 tile box: ships pop in at its side edges, and its 2.9-tile vertical half-view is below everyone else's
+  (known limit; phones are not a target).
+- **Laser streak drawn 38 world px** (1.6 ships, "a bit longer than the ship"; 90 px on a 1080p screen). The hit
+  point is the head.
+- **Bots see the aspect-2.8 box** (bots perceive fairly: the typical laptop screen, same area as everyone):
+  `BOT_ASPECT = 2.8`, **`BOT_SCREEN` = (435, 155) world px half extents = 13.6 x 4.85 tiles**, derived in code
+  (`sqrt(VIEW_AREA x 2.8) / 2`, `sqrt(VIEW_AREA / 2.8) / 2`), not typed. A bot ship's `aspect` is also 2.8, so its
+  grenade aim clamp (rule 34) and view box are the same box as its perception. `skimmer_metrics.HALF_SCREEN`
+  (stale 21 x 12) becomes BOT_SCREEN / TILE; map sightline gates (G6, steps 7-9) measure against 13.6 tiles across
+  and 4.85 down, not 21.
+- **Ranges vs the screen (replaces "Ranges still fit", which was false):** across, every desktop half-view
+  (12.1-13.9 tiles) is ≥ the laser/missile/ricochet leg of 11 tiles, so horizontal shots stay on screen end to end.
+  Down, the half-view is only 4.7-5.5 tiles against 11: **a vertical shot can come from off screen (known limit,
+  accepted)**. Readable anyway: the bolt is on screen for 150-175 px / 400 px/s = 0.38-0.44 s before it reaches
+  you, the minimap shows every ship in the influence box (2 x the screen: 9.4-11 tiles down), and the death line
+  names the killer and weapon. Diagonal half-view 13.3-14.7 tiles ≥ 11. The grenade reaches "anything you can see"
+  (rule 34), so its vertical reach is the half-view itself (4.7-5.5 tiles; bots 4.85, inside their 2-5 tile
+  grenade rule except its top 0.15 tile). Equal area keeps it fair: a 1440p player sees 0.8 tile more down and 1.8
+  tiles less across than a 720p one. No balance number changes (ranges, speeds, damage, arenas).
+
+#### Step 6 brief (open-work 2026-12-14, for game-dev; math only, no level work)
+
+Done means (each checked by a test or a grep):
+1. `ASPECT_MAX = 3.0` in skimmer.py and skimmerLogic.ts; `VIEW_AREA` 270000, `ASPECT_LATCH` 5.0, `VIEW_MARGIN` 96,
+   `ASPECT_MIN` 0.5 unchanged (pytest asserts the values).
+2. `BOT_ASPECT = 2.8`; `BOT_SCREEN` derived from it; pytest: BOT_SCREEN == (435, 155) ±1 px,
+   4 x hw x hh within 0.5% of 270000, hw / hh within 0.01 of 2.8, a bot ship's `aspect` == 2.8, and a bot grenade
+   aimed 10 tiles straight down lands ≤ 155 px away.
+3. Bad aspects (pytest parametrize): 9.0 and 1e9 -> 3.0; 0 and -3 -> 0.5; NaN, inf, "x", None -> unchanged (16/9 on
+   a fresh ship); 2.83 -> 2.83. Vitest `clampAspect`: 1366 x 483.25 -> 2.83, 1280 x 435.25 -> 2.94, 844 x 105.25 ->
+   3.0, w/0 and NaN -> 16/9.
+4. Latch: an accepted 2.94 then 0.5 within 5 s keeps 2.94; after 5 s the new one is taken.
+5. `test_view_size` at aspect 3.0 (and 2.8): N2 view ≤ 4 KB median, ≤ 8 KB at the projectile cap.
+6. Map canvas = window - 284.75 (vitest at 1366 x 768 -> 1366 x 483.25, the aspect sent 2.83).
+7. `skimmer_metrics.HALF_SCREEN` = BOT_SCREEN / TILE (or removed); no literal 21 x 12 left (grep).
+8. No weapon, speed or arena number changes (diff of BOLT/SEEKER/RICOCHET/GRENADE and arenas empty).
 
 ### Movement (no momentum)
 
@@ -866,9 +903,9 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
     at 0; wheel (one step per notch, page never scrolls), Q or a tile click selects anywhere; right click fires only
     with a charge. Bots fire the best charged special (grenade, missile, ricochet).
   - **View scale (rule 17)**: zoom = sqrt(map w x h / 270,000): every screen shows 270,000 world px² (693 x 390 at
-    16:9; BOT_SCREEN = 347 x 195 half). Laser / ricochet streaks 38-40 world px.
+    16:9; BOT_SCREEN = 435 x 155 half, the aspect-2.8 box). Laser / ricochet streaks 38-40 world px.
   - **Camera + interest culling (rules 22-23, security)**: no free camera; the camera is your ship (pen, spectator:
-    the arena centre). Each input carries the map aspect (clamped 0.5-2.4). The server sends full ships, shots,
+    the arena centre). Each input carries the map aspect (clamped 0.5-3.0). The server sends full ships, shots,
     effects, flag spots and ship sounds only inside that screen box + 96 px; ships, flags, missiles, grenades between
     that and the influence box (2 x the screen each way) as minimap dots `[kind, team, tile x, tile y]`; nothing past
     it. News (kills, flags, beacons) keeps its text and loses its spot. N2 median 1.7-1.8 KB (was 2.2), cap 4.1-5.2 KB
