@@ -6,7 +6,7 @@
 //  - AD7: while the body falls with the gun still in hand, the barrel never hangs straight down through the floor.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { FALL_TIP, FLASH_LIFE, LongGun, MuzzleFx, POOL_SIZE, makeRod, templateOf } from "./longGuns";
+import { FALL_TIP, FLASH_LIFE, LongGun, MuzzleFx, POOL_SIZE, SMOKE_PEAK, makeRod, smokeAlpha, templateOf } from "./longGuns";
 
 const alive = (l: { geometry: THREE.BufferGeometry }) => Array.from(l.geometry.getAttribute("alpha").array as Float32Array).filter((a) => a > 0).length;
 
@@ -26,6 +26,29 @@ describe("the shot's flash and smoke (AD8)", () => {
     expect(at(0.25).flash).toBe(0); // gone by the 4th frame
     expect(at(0.6).smoke).toBeGreaterThan(0); // smoke still drifting
     expect(at(4).smoke).toBe(0); // and gone
+  });
+
+  it("smoke reads on grey cobbles (round 5): 1.5x the old opacity at every age, same curve, darker grey core", () => {
+    const old = (k: number) => 0.5 * Math.min(1, k * 8) * (1 - k); // the curve before round 5
+    expect(SMOKE_PEAK).toBeCloseTo(0.75);
+    for (let k = 0; k < 1; k += 0.05) expect(smokeAlpha(k), `k ${k.toFixed(2)}`).toBeCloseTo(1.5 * old(k), 6);
+    expect(smokeAlpha(1)).toBe(0); expect(smokeAlpha(-0.1)).toBe(0);
+    // the puffs live 1.5-2.5 s: by 0.25-0.3 s they sit above the old curve's peak (0.5)
+    for (const life of [1.5, 2.5]) for (const t of [0.25, 0.3]) expect(smokeAlpha(t / life)).toBeGreaterThan(0.5);
+    // the layer applies it: one puff's alpha follows the curve
+    const fx = new MuzzleFx(new THREE.Scene(), () => 0.5);
+    let now = 100; fx.clock = () => now;
+    fx.emit("single", new THREE.Vector3(0, 1, 0), new THREE.Vector3(1, 0, 0));
+    const L = fx.layers.smoke, i = Array.from(L.born).findIndex((b) => b === 100);
+    now = 100.3; fx.tick();
+    const a = (L.points.geometry.getAttribute("alpha").array as Float32Array)[i];
+    expect(a).toBeCloseTo(smokeAlpha(0.3 / L.life[i]), 5);
+    // the core is darker grey than the rim; the other looks keep one colour
+    const u = (L.points.material as THREE.ShaderMaterial).uniforms;
+    expect(u.uCore.value.getHSL({ h: 0, s: 0, l: 0 }).l).toBeLessThan(u.uColor.value.getHSL({ h: 0, s: 0, l: 0 }).l - 0.1);
+    expect(u.uCore.value.getHSL({ h: 0, s: 0, l: 0 }).s).toBeLessThan(0.15); // grey, not tinted
+    const f = (fx.layers.flash.points.material as THREE.ShaderMaterial).uniforms;
+    expect(f.uCore.value.equals(f.uColor.value)).toBe(true);
   });
 
   it("the flash is additive (white-hot where its bloom and core overlap); no flat opaque look", () => {
