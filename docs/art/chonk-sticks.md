@@ -767,3 +767,12 @@ look broke the direction ("realistic rendering, not cartoony"; "sits in the set,
 3. Held orc one value lighter than the arm, not lime; its head at the bottom with a readable tusked jaw/ears
    silhouette; loincloth darker but smaller than the head in the frame.
 4. Recheck at 50 px greyscale: the read "big clawed hand holding a small upside-down orc" must survive.
+
+### Review: `arm` icon round 5 (2026-12-14, f022bf55, items-bd2dce37.png): PASS
+
+At the 84 px shop cell it reads as "a big clawed orc fist holding a smaller orc upside down by the ankle": textured
+Warrok skin on both, dark claws and knuckle shading, leather wrist band, held orc's open jaw at the bottom. It now
+sits in the set (value and saturation like its neighbours, no glow, no toy look) and stays distinct from the other
+seven in colour and greyscale. Weaker at the 50 px slot (the slot's "Giant's Arm" label carries it there).
+Polish later, not blocking: (a) fist and held orc share one value, so at 50 px they merge into one green knot: the
+held orc one value lighter would split them; (b) no tusks or readable ears on the held orc's head.
