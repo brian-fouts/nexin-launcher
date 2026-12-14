@@ -729,3 +729,24 @@ No HP bar, pips, numbers, countdown, outline, glow, rings, discs, team tint, fla
     distinct from each other and the shop-stat icons; no text.
 11. Nothing at any chonk's feet; no team tint, glow, ring or marker on any item; nothing over the HUD.
 12. Preview URL and the six Menagerie entries live and flagged; /credits rows for every source.
+
+### Review: `arm` icon round 3 (2026-12-14, abe84741, live 195fcf25faf2): FAIL
+
+Judged on the live atlas (items-cdd7518c.png) at the 84 px shop cell and the 50 px slot icon, colour and greyscale,
+next to the other seven items. Better than round 2 (skin lifted off the tile, fist and ankle separate), but:
+- The "giant's arm" is a stubby cut-off fist block at the top, smaller than the orc it holds: nothing says *giant*.
+- The hanging orc's mottled olive skin, red wraps and dangling arms read as a shaggy goblin/scarecrow raising a
+  mallet overhead, the right way up; head-down is not readable (no head shape at the bottom).
+- The subject is a thin vertical sliver (~45 % of the frame width): at 50 px it is a speck.
+
+**Round 4 fix list (artist, same rig and atlas cell):**
+1. Make the arm the hero: a massive green clawed forearm entering from the top/upper-right frame edge (bicep cut by
+   the frame, not a severed stump), at least as wide as the held orc's torso, knuckles and claws clearly wrapped round
+   the ankle. Drop the gap trick if the claws read as a grip.
+2. The held orc at about half the arm's mass, clearly upside down: head and both arms hanging toward the bottom,
+   a readable head silhouette (ears/tusks/jaw) at the bottom, legs up. Tilt the whole hold ~20-30° off vertical so it
+   reads as a swing, not a figure standing.
+3. Fill the frame: subject ~70 % of the width and height (diagonal composition), corners clear.
+4. Simplify value: one flat, lighter skin tone per orc (big arm a shade darker than the small orc, or the reverse),
+   no camouflage mottling, red wraps reduced so they don't read as a weapon.
+5. Check at 50 px greyscale before handing over: "big hand holding a small upside-down orc" must be the first read.
