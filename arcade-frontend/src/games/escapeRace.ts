@@ -76,6 +76,14 @@ export function checkpointText(e: { who: string; band?: number; of?: number }): 
   return e.band && e.of ? `Checkpoint ${e.band}/${e.of}! (${e.who})` : `Checkpoint! (${e.who})`;
 }
 
+/** The HUD message-line text when a player picks up skates (Ice Shenanigans) or boots (Polar Pickup). Owner 2026-12-13:
+ *  the play area stays clear, so this goes to the top bar's message line (good news), never as floating text over the
+ *  world. Your own pickup reads as before; someone else's names them. */
+export function pickupText(k: "skates" | "boots", who: string, mine: boolean): string {
+  const what = k === "skates" ? "Skates on (yours for good)" : "Boots on";
+  return mine ? what : `${who}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
+}
+
 /** The level-clear toast. Polar Pickup scores the clear plus a time bonus under par (docs/arcade/polar-pickup.md
  * "Goal and score"): "Level clear +100, time +N (par Xs)"; races name the winner; other games give the time. */
 export function levelClearText(e: { n: number; t: number; winner?: string | null; clear?: number; bonus?: number; par?: number }): string {

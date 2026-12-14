@@ -8,6 +8,7 @@ import {
   BAD_TRIP_WHY, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot,
   shroomTiles, slotLook, timersText, tripStrength,
 } from "./shroomInventory";
+import { pickupText } from "./escapeRace";
 
 const src = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string;
 
@@ -160,6 +161,18 @@ describe("the tiles and timers in the real HUD (SW10)", () => {
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
     expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
   });
+
+  it("Ice/Polar pickups (skates, boots): the text lands in the top bar's message line as good news, nothing over the canvas", () => {
+    const texts = (e: MiniEl): string[] => [e.textContent, e.innerHTML, ...e.children.flatMap(texts)];
+    for (const [k, want] of [["skates", "Skates on (yours for good)"], ["boots", "Boots on"]] as const) {
+      hud.message(pickupText(k, "Ann", true), "good", "pickup");
+      const line = dom.hud.all("hud-msg-line").find((l) => l.classList.contains("on"))!;
+      expect(within(line, "hud-top")).toBe(true);
+      expect(texts(line).join(" ")).toContain(want);
+      expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
+      expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
+    }
+  });
 });
 
 describe("grep: the old trip meter is gone", () => {
@@ -170,5 +183,12 @@ describe("grep: the old trip meter is gone", () => {
     expect(escape).not.toMatch(/TRIP_DEATH|BAD TRIP 🍄/);
     expect(escape).not.toMatch(/text: "\+10"/); // the +10 shows in the score, not floating over the world
     expect(escape).toMatch(/hud\.message\(deathText\(e\.who, e\.why\), "warn"\)/);
+  });
+
+  it("no text on the canvas in any escape game (Shroom, Ice, Polar share escape.ts): pickups go to the HUD", () => {
+    const escape = src("escape.ts");
+    expect(escape).not.toMatch(/kind: "text"/); // no floating canvas text fx at all
+    expect(escape).not.toMatch(/SKATES ON|BOOTS ON/);
+    expect(escape).toMatch(/hud\.message\(pickupText\(e\.k, e\.who, .*\), "good", "pickup"\)/);
   });
 });

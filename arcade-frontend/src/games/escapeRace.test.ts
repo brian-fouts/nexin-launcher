@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, raceLine, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, pickupText, raceLine, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -67,5 +67,14 @@ describe("death sound (owner 2026-12-13: glass on a snowbank made no sense, too 
   });
   it("Shroom World keeps its splash", () => {
     expect(deathSound(true).name).toBe("splash1|splash2");
+  });
+});
+
+describe("pickup messages (Ice skates, Polar boots): HUD message line text", () => {
+  it("your own pickup reads plainly; someone else's names them", () => {
+    expect(pickupText("skates", "Ann", true)).toBe("Skates on (yours for good)");
+    expect(pickupText("boots", "Ann", true)).toBe("Boots on");
+    expect(pickupText("skates", "Bo", false)).toBe("Bo: skates on (yours for good)");
+    expect(pickupText("boots", "Bo", false)).toBe("Bo: boots on");
   });
 });
