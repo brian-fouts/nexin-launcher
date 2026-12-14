@@ -130,7 +130,8 @@ export const SHROOM_ROSTER: Record<string, RosterEntry> = {
   nightshade: { model: "nightshade", name: "Nightshade", gait: "walk", height: 52, attack: "cast" },
   troll: { model: "troll", name: "Troll", gait: "walk", height: 66 },
   archer: { model: "archer", name: "Erika the archer", gait: "walk", height: 48, attack: "shoot" },
-  "fire-dragon": { model: "fire-dragon", name: "Fire dragon", gait: "fly", height: 96, attack: "fly", rate: 1, altitude: 40 },
+  "fire-dragon": { model: "fire-dragon", name: "Fire dragon", gait: "fly", height: 96, attack: "fly", rate: 1, altitude: 40,
+    turn: 10 }, // eases into a new facing (~0.3 s), never snaps (art-director, L5)
 };
 
 /** What to draw for a Shroom World snapshot: every living player as their hero, every hazard's monster. `pl` is the
@@ -152,7 +153,8 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[]; from?:
       // her blast can be told, she shoots over the end of the fuse
       const ac: number | undefined = kind === "archer" ? e.ac : undefined;
       out.push({ key, kind, x: sx, y: sy, heading: Math.atan2(e.h[1] - sy, e.h[0] - sx), speed: 0,
-        // a dragon rears up into its breathing clip while it breathes (from late in its wind-up: dragonBreathP)
+        // a dragon is fighting while it breathes (from late in its wind-up: dragonBreathP); it breathes in its "fly",
+        // so its clip plays on unbroken (horde.ts)
         fight: kind === "archer" ? (ac !== undefined ? ac >= 0 : (e.fz ?? 0) > 0.35 || !!e.bl) : dragonBreathP(e.fz ?? 0, !!e.bl) !== null,
         clip: ac !== undefined && ac >= 0 ? ac : undefined });
     }

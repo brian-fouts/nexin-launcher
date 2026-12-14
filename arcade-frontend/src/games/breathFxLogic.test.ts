@@ -99,7 +99,7 @@ describe("Shroom World's dragon breathes from its mouth (art-director FAIL, live
     expect(breathJets([{ id: 1, x: 0, z: 0, x2: 100, z2: 0, frost: false, p: 0.5, r: 40 }]).jets[0].view).toBeUndefined();
   });
 
-  it("the dragon rears into its breathing clip while it breathes, not before", () => {
+  it("the dragon is fighting while it breathes, not before", () => {
     const cast = (fz: number, bl = false) => shroomCast({ lvl: { i: 0 }, pl: [], en: [dragon(fz, bl)] })[0].fight;
     expect(cast(0.5)).toBe(false);
     expect(cast(DRAGON_JET_FZ + 0.01)).toBe(true);

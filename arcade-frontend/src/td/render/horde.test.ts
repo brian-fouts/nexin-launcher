@@ -158,3 +158,55 @@ describe("Horde: cheap frames", () => {
     expect(dead).toHaveLength(0);
   });
 });
+
+// art-director, Shroom World L5: the fire dragon snapped hunched and side-on for a frame as it started and stopped
+// breathing (its attack clip is its "fly": the one action faded out and in, blending the rest pose in)
+describe("Horde: a flier that attacks in its gait clip, and easing into a new facing", () => {
+  function flier(turn?: number) {
+    const roster: Record<string, RosterEntry> = { drake: { model: "x", name: "Drake", gait: "fly", height: 2, attack: "fly", rate: 1, ...(turn ? { turn } : {}) } };
+    const h = new Horde("drake", 4, roster);
+    const root = new THREE.Group();
+    const bone = new THREE.Bone(); bone.name = "wing"; root.add(bone);
+    const fly = new THREE.AnimationClip("fly", 1, [new THREE.NumberKeyframeTrack("wing.rotation[x]", [0, 0.5, 1], [0, 1, 0])]);
+    const x = h as unknown as { template: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; perHeight: number; ready: boolean; animated: Set<string> };
+    x.template = root; x.clips = new Map([["fly", fly]]); x.perHeight = 0; x.ready = true; x.animated = animatedNodes(x.clips.values());
+    return h;
+  }
+
+  it("starting and stopping the attack keeps the clip at full weight and its time running (no rest-pose blend, no jump)", () => {
+    const h = flier();
+    for (let i = 0; i < 20; i++) h.update([draw({})], 1 / 60);
+    for (const attacking of [true, false, true]) {
+      const a = inst(h), t0 = a.move.time;
+      h.update([draw({ attacking })], 1 / 60);
+      expect(a.move.getEffectiveWeight()).toBe(1);
+      expect(a.move.time).toBeCloseTo((t0 + 1 / 60) % 1);
+    }
+  });
+
+  it("with `turn` it eases into a new facing the shortest way round (~0.3 s), first placed at once", () => {
+    const h = flier(10);
+    h.update([draw({ heading: 0 })], 1 / 60);
+    const y0 = inst(h).root.rotation.y;
+    const want = y0 - Math.PI / 2; // a quarter turn
+    const yaws: number[] = [];
+    for (let i = 0; i < 24; i++) { h.update([draw({ heading: Math.PI / 2 })], 1 / 60); yaws.push(inst(h).root.rotation.y); }
+    for (let i = 1; i < yaws.length; i++) expect(Math.abs(yaws[i] - yaws[i - 1])).toBeLessThan(0.3); // no jump between frames
+    expect(Math.abs(yaws[0] - y0)).toBeLessThan(Math.PI / 2 * 0.2);
+    expect(Math.abs(yaws[17] - want)).toBeLessThan(Math.PI / 2 * 0.06); // ~0.3 s: there
+  });
+
+  it("without `turn` (TD, Castle Squabble, other characters) it faces its heading at once, as before", () => {
+    const h = flier();
+    h.update([draw({ heading: 0 })], 1 / 60);
+    const y0 = inst(h).root.rotation.y;
+    h.update([draw({ heading: Math.PI / 2 })], 1 / 60);
+    expect(inst(h).root.rotation.y).toBeCloseTo(y0 - Math.PI / 2);
+  });
+
+  it("easeYaw takes the short way across the wrap and never overshoots", async () => {
+    const { easeYaw } = await import("./horde");
+    expect(easeYaw(3, -3, 10, 1 / 60)).toBeGreaterThan(3); // 3 -> -3 is 0.28 rad forward, not 6 back
+    expect(easeYaw(0, 1, 10, 1)).toBe(1);
+  });
+});

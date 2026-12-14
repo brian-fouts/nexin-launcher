@@ -25,6 +25,9 @@ export type RosterEntry = { model: string; name: string; gait: "walk" | "run" | 
   /** the attack clip's time (s) when a fight starts: the server's first hit lands as the fight starts, so a clip whose
    *  contact is late starts part-way in (the Harpy: her strike, contact 0.15 s in, as the fade-in completes) */
   attackStart?: number;
+  /** turns to a new facing smoothly, at this rate (1/s, exponential, shortest way round: 10 = 95% in 0.3 s) instead
+   *  of at once (Shroom World's fire dragon); unset: faces its heading every frame (as before) */
+  turn?: number;
   /** materials (name regex) that take the owner's colour as their base colour, e.g. the harpy's wing feathers */
   paint?: string;
   /** dresses the loaded model once (gear on its bones, e.g. Bling My Grunt's upgrades); `h` = its height in model units */
@@ -71,6 +74,8 @@ export type HordeDraw = { id: number; x: number; y: number; z: number; heading: 
 type Inst = { root: THREE.Object3D; mixer: THREE.AnimationMixer; move: THREE.AnimationAction; die?: THREE.AnimationAction;
   atk?: THREE.AnimationAction; idle?: THREE.AnimationAction; fighting: boolean; resting: boolean; mats: THREE.MeshStandardMaterial[]; paints: THREE.MeshStandardMaterial[];
   dying: number | null;
+  /** the facing it is drawn at (RosterEntry.turn); NaN: not placed yet (takes its heading at once) */
+  yaw: number;
   /** where a flier falls dead to: the ground under it and its height above it */
   ground: number; alt: number };
 
@@ -166,13 +171,14 @@ export class Horde {
     const atk = atkClip ? mixer.clipAction(atkClip) : undefined;
     const idleClip = this.clips.get("idle");
     const idle = idleClip && idleClip !== gait ? mixer.clipAction(idleClip) : undefined;
-    return { root, mixer, move, die, atk, idle, fighting: false, resting: false, mats, paints, dying: null, ground: 0, alt: 0 };
+    return { root, mixer, move, die, atk, idle, fighting: false, resting: false, mats, paints, dying: null, ground: 0, alt: 0, yaw: NaN };
   }
 
   private take(): Inst | null {
     const inst = this.pool.pop() ?? (this.live.size + this.dead.length < this.cap ? this.make() : null);
     if (!inst) return null;
     inst.dying = null;
+    inst.yaw = NaN;
     inst.die?.stop();
     inst.atk?.stop();
     inst.idle?.stop();
@@ -225,7 +231,9 @@ export class Horde {
       inst.alt = (this.spec?.altitude ?? 0) * d.scale;
       inst.ground = d.y;
       inst.root.position.set(d.x, d.y + inst.alt, d.z);
-      inst.root.rotation.y = yawFor(d.heading);
+      const want = yawFor(d.heading), turn = this.spec?.turn;
+      inst.yaw = turn && Number.isFinite(inst.yaw) ? easeYaw(inst.yaw, want, turn, dt) : want;
+      inst.root.rotation.y = inst.yaw;
       inst.root.scale.setScalar(height / this.unit);
       if (d.off) { // out of view: out of the scene graph (no matrices, skeleton or projection) and its clip waits
         if (inst.root.parent === this.group) this.group.remove(inst.root);
@@ -237,10 +245,15 @@ export class Horde {
       if (fight !== inst.fighting || rest !== inst.resting) {
         const from = inst.fighting ? inst.atk! : inst.resting ? inst.idle! : inst.move;
         const to = fight ? inst.atk! : rest ? inst.idle! : inst.move;
-        from.fadeOut(0.15);
-        if (rest && from === inst.move) inst.move.setEffectiveTimeScale(0); // stopped: no stride while the run fades out
-        to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
-        if (fight) to.time = this.spec?.attackStart ?? 0;
+        if (to === from) to.setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1); // the same clip (a dragon
+        // breathes in its "fly"): it plays on. A fade out and in of the one action dropped its weight to 0 and back,
+        // blending the rest pose in (the dragon snapped hunched and side-on for a frame; art-director, L5)
+        else {
+          from.fadeOut(0.15);
+          if (rest && from === inst.move) inst.move.setEffectiveTimeScale(0); // stopped: no stride while the run fades out
+          to.reset().setEffectiveTimeScale(fight ? this.spec?.attackRate ?? 1 : 1).fadeIn(0.15).play();
+          if (fight) to.time = this.spec?.attackStart ?? 0;
+        }
         inst.fighting = fight;
         inst.resting = rest;
       }
@@ -275,6 +288,14 @@ export class Horde {
 
   /** How many characters are on the field (live + lying dead). */
   get count() { return this.live.size + this.dead.length; }
+}
+
+/** `yaw` eased toward `want` (radians) the shortest way round, at `rate` (1/s) over `dt` s; never overshoots. */
+export function easeYaw(yaw: number, want: number, rate: number, dt: number): number {
+  let d = (want - yaw) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  else if (d < -Math.PI) d += 2 * Math.PI;
+  return yaw + d * Math.min(1, rate * dt);
 }
 
 /** The names of the nodes any of `clips` animates. */

@@ -43,8 +43,8 @@ export function dragonJetReach(fz: number, bl: boolean): number {
   return 1 - Math.exp(-JET_RISE * (fz - DRAGON_JET_FZ) * DRAGON_FUSE);
 }
 /** Where its mouth (the rig's upper teeth) is, from its ground spot: `up` above the ground (flying altitude 40 plus the
- *  head's height in its breathing pose, which rears up) and `fwd` ahead along its facing: the mean of the bone over its
- *  breathing clip (fire-dragon.glb, 96 tall: up 163..176, fwd 20..27). The model layer puts the jet on the real bone
+ *  head's height as it flies) and `fwd` ahead along its facing: the mean of the bone over its
+ *  "fly" clip, which it breathes in (fire-dragon.glb, 96 tall: up 163..176, fwd 20..27). The model layer puts the jet on the real bone
  *  when it can (modelLayer.ts MouthSnap). */
 export const DRAGON_MOUTH = { up: 40 + 130, fwd: 23 } as const;
 
