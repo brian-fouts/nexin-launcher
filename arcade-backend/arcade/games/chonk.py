@@ -1909,7 +1909,11 @@ class Game(BaseGame):
                     h["back"] = True
                 return
             t, axis, wfx = wall
-            if axis != "f" and wfx is not None and wfx["tm"] != o.team:  # each enemy hook hit wears a Wall down
+            # each enemy hook throw wears a Wall down once (owner: "survives 10 hits from enemy hooks"; verifier
+            # 2026-12-14: a hook bouncing back onto the same Wall counted twice): the Walls this throw hit ride on it
+            hit_walls = h.setdefault("wh", set())
+            if axis != "f" and wfx is not None and wfx["tm"] != o.team and id(wfx) not in hit_walls:
+                hit_walls.add(id(wfx))
                 wfx["hits"] -= 1
                 if wfx["hits"] <= 0:
                     self._fx_remove(wfx)

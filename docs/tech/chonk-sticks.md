@@ -525,3 +525,4 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
 - Re-review fix (8562620a): `fx_strip` drops every position key of a fogged feed line (`FX_POS_KEYS` x, y, x1, y1,
   x2, y2, dx, dy: the headshot's two hook tips too). Audited: kill/save/bullseye carry only x, y among positions
   (kill's other keys are names, ids, how, tip, aid and gold); a test fails if a feed event gains a new x*/y*/dx/dy key.
+- Wall wear (verifier 2026-12-14): each enemy hook throw wears a given Wall at most once. The hook carries the ids of the Walls it hit (`wh`), so a throw that bounces back onto the same Wall still bounces but doesn't count again (owner: "survives 10 hits from enemy hooks").

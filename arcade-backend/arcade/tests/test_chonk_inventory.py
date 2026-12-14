@@ -1300,3 +1300,29 @@ def test_matchlog_counts_items():
     g.step(DT)
     row = next(p for p in g.match_log()["players"] if p["team"] == 0)
     assert row["items_bought"] == {"flare": 1} and row["items_used"] == {"flare": 1}
+
+
+def test_one_hook_throw_wears_a_wall_once_even_when_it_bounces_back_onto_it():
+    # owner: "survives 10 hits from enemy hooks"; verifier 2026-12-14 saw one throw count twice on a bounce back
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    a.x, a.y = 300, 150
+    w = wall_at(g, a, 440, 150)
+    b.x, b.y = 1200, 150
+    full = P["wall"]["hits"]
+    h = throw(g, b, 0, 150)
+    while w["hits"] == full and h in g.hooks:
+        g.step(DT)
+    assert w["hits"] == full - 1
+    if not h["back"]:  # send the same throw back at the Wall (as if it bounced off an edge)
+        h["x"], h["vx"], h["vy"], h["nb"] = 520, -abs(h["vx"]) or -600, 0, 0
+        for _ in range(20):
+            if h not in g.hooks or h["back"]:
+                break
+            g.step(DT)
+    assert w["hits"] == full - 1  # the same throw never counts twice
+    while h in g.hooks:
+        g.step(DT)
+    throw(g, b, 0, 150)
+    steps(g, 1.6)
+    assert w["hits"] == full - 2  # a new throw counts again
