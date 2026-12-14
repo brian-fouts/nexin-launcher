@@ -10,6 +10,8 @@
 // Clip pose cases (scripts/art-pose.mjs, model id mummy): pose-pass, pose-floor, pose-hands-high, pose-reach,
 //        pose-length, pose-start, pose-face-down, pose-end-upright, pose-foot-slide, pose-end-idle, pose-missing
 //        Cloak hem cases (model id gunner, a 2-joint cloak on the Spine): pose-hem-pass, pose-hem-into, pose-hem-no-cloak
+//        Hip string cases (gunner, cloak + a 2-joint string chain on the Hips): pose-strings-pass, pose-strings-still,
+//        pose-strings-up, pose-strings-none (no string joints: not judged)
 // Motion cases (scripts/art-motion.mjs, model id werewolf; writes <out>/art, <out>/sources, <out>/art-sources.json):
 //        motion-pass, motion-wing, motion-sign, motion-slide, motion-flip, motion-bend, motion-jitter, motion-sink, motion-float,
 //        motion-loop, motion-hip-lift, motion-no-record, motion-joints, motion-units
@@ -142,12 +144,14 @@ export function fixture(name) {
 // ---------- clip pose fixtures (scripts/art-pose.mjs; plan feedback-2026-12-11 step 2a, CTO M2/M3, A1) ----------
 // A 7-joint stick rig under a root scaled 0.01 (Mixamo-style centimetres): Hips (1 m up) -> Spine -> Head (1.65 m),
 // hands on the Spine, feet on the Hips (0.1 m up). The model faces +Z. Clips are keyed tracks: [node, path, times, values].
-const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7, CLOAK1 = 9, CLOAK2 = 10
+const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7, CLOAK1 = 9, CLOAK2 = 10, STRING1 = 11, STRING2 = 12
 const qz = (deg) => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)]
 /** The cloak swung `deg` about Z (the hem hangs 60 cm down: + swings it to +X, the Gunner's left), swaying 10 deg. */
 const swing = (s, deg) => [[CLOAK1, 'rotation', keys(3, s), [deg - 5, deg + 5, deg - 5].flatMap(qz)]]
 const qx = (deg) => [Math.sin((deg * Math.PI) / 360), 0, 0, Math.cos((deg * Math.PI) / 360)]
 const keys = (n, s) => Array.from({ length: n }, (_, i) => (s * i) / (n - 1))
+/** The die clip's string chain (hangs 20 cm down the Hips' front) swung about X through these angles (deg; 0 = hanging). */
+const stringDie = (s, degs) => [...still(s), [STRING1, 'rotation', keys(degs.length, s), degs.flatMap(qx)]]
 const still = (s, hips = [0, 100, 0]) => [[HIPS, 'translation', [0, s], [...hips, ...hips]]]
 /** Board-stiff rise: the body pivots up from the heels, `from` -> `to` degrees about X (-90 = lying face up). */
 function rise(s, { from = -90, to = 0, slide = 0, n = 13 } = {}) {
@@ -178,13 +182,19 @@ export function poseClips(name) {
     case 'pose-missing': delete c.rise; break
     // the strafes: moving right (-X) the hem trails to +X; moving left (+X) to -X
     case 'pose-hem-pass': case 'pose-hem-no-cloak': Object.assign(c, { run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, -30), walk_left: swing(1, -30) }); break
+    case 'pose-strings-pass': case 'pose-strings-still': case 'pose-strings-up': case 'pose-strings-none':
+      Object.assign(c, { run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, -30), walk_left: swing(1, -30) })
+      if (name === 'pose-strings-pass') c.die = stringDie(2, [0, 50, 70, 80])
+      if (name === 'pose-strings-still') c.die = stringDie(2, [0, 0])
+      if (name === 'pose-strings-up') c.die = stringDie(2, [0, 90, 150])
+      break
     case 'pose-hem-into': Object.assign(c, { run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, 30), walk_left: swing(1, -30) }); break
     default: throw new Error(`unknown pose case ${name}`)
   }
   return c
 }
 /** A rig-only GLB with these clips (no mesh: the pose check reads only nodes, the skin's joints and the animations). */
-export function poseGlb(clips, { cloak = false } = {}) {
+export function poseGlb(clips, { cloak = false, strings = false } = {}) {
   const parts = [], bufferViews = [], accessors = []
   let at = 0
   const acc = (arr, type) => {
@@ -201,10 +211,11 @@ export function poseGlb(clips, { cloak = false } = {}) {
   const n = (name, translation, children) => ({ name: `mixamorig:${name}`, translation, ...(children ? { children } : {}) })
   const json = {
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 8] }],
-    nodes: [{ name: 'rig', scale: [0.01, 0.01, 0.01], children: [HIPS] }, n('Hips', [0, 100, 0], [SPINE, LFOOT, RFOOT]), n('Spine', [0, 30, 0], [HEAD, LHAND, RHAND, ...(cloak ? [CLOAK1] : [])]),
+    nodes: [{ name: 'rig', scale: [0.01, 0.01, 0.01], children: [HIPS] }, n('Hips', [0, 100, 0], [SPINE, LFOOT, RFOOT, ...(strings ? [STRING1] : [])]), n('Spine', [0, 30, 0], [HEAD, LHAND, RHAND, ...(cloak ? [CLOAK1] : [])]),
       n('Head', [0, 35, 0]), n('LeftHand', [25, 10, 0]), n('RightHand', [-25, 10, 0]), n('LeftFoot', [10, -90, 0]), n('RightFoot', [-10, -90, 0]), { name: 'body', skin: 0 },
-      ...(cloak ? [n('Cloak1', [0, 25, -12], [CLOAK2]), n('Cloak2', [0, -60, 0])] : [])],
-    skins: [{ joints: [HIPS, SPINE, HEAD, LHAND, RHAND, LFOOT, RFOOT, ...(cloak ? [CLOAK1, CLOAK2] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+      ...(cloak || strings ? [n('Cloak1', [0, 25, -12], [CLOAK2]), n('Cloak2', [0, -60, 0])] : []),
+      ...(strings ? [n('StringR1', [-10, -10, 15], [STRING2]), n('StringR2', [0, -20, 0])] : [])],
+    skins: [{ joints: [HIPS, SPINE, HEAD, LHAND, RHAND, LFOOT, RFOOT, ...(cloak || strings ? [CLOAK1, CLOAK2] : []), ...(strings ? [STRING1, STRING2] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
   }
   let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
   const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
@@ -216,9 +227,10 @@ export function poseGlb(clips, { cloak = false } = {}) {
 export function writePose(dir, name, id = 'mummy') {
   const c = poseClips(name), { idle, rise: r, ...game } = c // eslint-disable-line no-unused-vars
   fs.mkdirSync(path.join(dir, 'characters/game'), { recursive: true })
-  const cloak = name.startsWith('pose-hem') && name !== 'pose-hem-no-cloak'
-  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak }))
-  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak }))
+  const cloak = (name.startsWith('pose-hem') && name !== 'pose-hem-no-cloak') || name.startsWith('pose-strings')
+  const strings = name.startsWith('pose-strings') && name !== 'pose-strings-none'
+  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings }))
+  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings }))
 }
 
 // ---------- motion fixtures (scripts/art-motion.mjs; plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5) ----------

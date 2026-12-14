@@ -480,7 +480,19 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
 - **B2 recorded 2026-12-14** (docs/tech/gunner.md "B2 recorded"): `/crowd?only=gunner&moves=attack`, 100 firing: 60 fps,
   103-105 calls, 362k tris PASS; animate 5-7 ms over its 4 ms share (finding). The Menagerie has a Gun picker
   (Blunderbuss / Test rod 0.6 m / 1.6 m), swapping from the cache.
-- **Open items:** three thin hip strings stick out stiffly in the `die` end pose (artist, next); scripts/art-frames.mjs strips do not run the long-gun pose or
+- **Hip strings (2026-12-14, open-work step 12):** the seven thin belt strings (the "three hip strings" seen from the
+  side) were skinned rigidly to the thighs and stuck out stiffly in the `die` end pose. They now hang on two 2-joint
+  chains on the Hips (`StringR1/2` over the right thigh, `StringL1/2` over the left; 60 -> 64 joints, same in the game
+  LOD; tris, primitives, materials and draw calls unchanged), with a verlet simulation baked into all 17 clips at 30
+  keys/s (art-anim cut, tol 3e-4): 9 points per chain, gravity, drag 7/s, bend 0.15, capsule colliders on thighs
+  (r 0.105-0.085), shins (0.07-0.05) and pelvis (0.115) from the measured mesh, floor at 6 mm, body friction 0.6 and
+  pushes 75% absorbed (a knee moves a string, it does not fling it); loops simulated 4 times and the last kept,
+  one-shots after a 1 s settle. Vertex weights: chain joint 1 above 35% of the length, joint 2 below 65%, smoothstep
+  between. In `die` the strings swing through the stagger and fall, then drape off the hip onto the floor; in walk/run
+  they ride the thighs. Gate: art-pose `stringsHang` on gunner `die` (each chain swings >= 20 deg against the hips,
+  ends no more than 1 cm above its root; files without String joints are not judged). Full 2.31 MiB, game 0.54 MiB.
+  **arcade-frontend** still ships the old game LOD until its next art image takes `characters/game/gunner.glb`.
+- **Open items:** scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 
 ## Two-team games and shooters (2026-12-11, Flintlock Flags)

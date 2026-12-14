@@ -23,7 +23,10 @@ export const PLANT_HEIGHT = 0.03
  * last-frame spine max degrees from vertical; feetPlanted: each foot's X/Z drift max while on the floor; endLikeIdle:
  * last frame vs `idle` frame 0 (of the full model): Hips height difference and spine angle. hemTrails (cloaked models): on
  * every frame the cloak's hem (Cloak1 -> Cloak<last>, seen from above) points within maxDeg of straight behind the
- * clip's move direction `move` ([x, z] in model space; the model faces +Z, its right is -X).
+ * clip's move direction `move` ([x, z] in model space; the model faces +Z, its right is -X). stringsHang (models with
+ * hanging string chains String<side>1 -> String<side>2 on the Hips): each chain swings at least swingDeg in the Hips'
+ * frame over the clip (secondary motion, never still under a moving body) and on the last frame its lower joint is no
+ * more than upTol m above its root (lies under gravity, never sticks up). Files without String joints are not judged.
  */
 export const POSE = {
   mummy: {
@@ -48,6 +51,8 @@ export const POSE = {
       run_left: { hemTrails: { move: [1, 0], maxDeg: 45 } },
       walk_right: { hemTrails: { move: [-1, 0], maxDeg: 45 } },
       walk_left: { hemTrails: { move: [1, 0], maxDeg: 45 } },
+      // open-work 2026-12-14 step 12: the three hip strings stuck out stiffly in the die end pose; now baked to fall
+      die: { stringsHang: { swingDeg: 20, upTol: 0.01 } },
     },
   },
 }
@@ -263,6 +268,25 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
           if (Math.abs(d) > worst.d) worst = { d: Math.abs(d), t }
         }
         if (worst.d > r.hemTrails.maxDeg) fail('pose-hem', clip.name, `hem ${lo.toFixed(0)}..${hi.toFixed(0)} deg off straight behind the move (worst t ${f2(worst.t)} s), want within ${r.hemTrails.maxDeg}${worst.d > 90 ? ': it leans into the move' : ''}`)
+      }
+    }
+    // hanging strings follow the body and lie down under gravity (stringsHang)
+    if (r.stringsHang) {
+      const sides = Object.keys(model.byBone).filter((b) => /^String\w+1$/.test(b) && model.byBone[b.slice(0, -1) + '2'] !== undefined).map((b) => b.slice(0, -1))
+      // no string joints: an export from before the string bake (arcade's game LOD until its next art image), not judged
+      const H = model.byBone.Hips, times = frameTimes(clip.seconds)
+      for (const sd of sides) {
+        const a = model.byBone[sd + '1'], b = model.byBone[sd + '2']
+        let first = null, swing = 0, last = null
+        for (const t of times) {
+          const w = pose(model, clip, t), pa = pos(w[a]), pb = pos(w[b])
+          const local = unit(dir(transpose3(w[H]), pb.map((x, i) => x - pa[i])))
+          if (!first) first = local
+          swing = Math.max(swing, angleBetween(first, local))
+          last = pb[1] - pa[1]
+        }
+        if (swing < r.stringsHang.swingDeg) fail('pose-strings', clip.name, `${sd} swings ${swing.toFixed(0)} deg against the hips, want >= ${r.stringsHang.swingDeg} (still strings under a moving body)`)
+        if (last > r.stringsHang.upTol) fail('pose-strings', clip.name, `${sd} ends ${f2(last)} m above its root, want <= ${r.stringsHang.upTol} (sticks up instead of lying down)`)
       }
     }
     // M2: the last frame blends into idle frame 0

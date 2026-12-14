@@ -29,8 +29,10 @@ describe('menagerie', () => {
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
     expect(search(ALL, 'dragon').length).toBe(2) // (the Dragon Roost building is in the Stronghold)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
-    // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer'])
+    // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
+    // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'gunner'])
+    expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {

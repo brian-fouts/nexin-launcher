@@ -222,6 +222,19 @@ has "pose: ...leans into the move" "it leans into the move" "$out"
 node "$FX" "$T/fx/pose-hem-no-cloak" pose-hem-no-cloak gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-hem-no-cloak"); code=$?
 check "pose: a gunner with no cloak joints fails" 1 "$code"
 has "pose: no cloak joints named" "no Cloak1..CloakN joints in the skin" "$out"
+# open-work 2026-12-14 step 12: the Gunner's hip strings swing with the fall and lie down at the end of die (stringsHang)
+node "$FX" "$T/fx/pose-strings-pass" pose-strings-pass gunner; node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-pass" > /dev/null
+check "pose: hip strings that swing and end hanging pass (gunner, full and game LOD)" 0 $?
+node "$FX" "$T/fx/pose-strings-still" pose-strings-still gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-still"); code=$?
+check "pose: strings still against the hips through die fail" 1 "$code"
+has "pose: ...named as still strings" "x pose-strings: die: StringR swings 0 deg" "$out"
+node "$FX" "$T/fx/pose-strings-up" pose-strings-up gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-up"); code=$?
+check "pose: strings sticking up at the end of die fail" 1 "$code"
+has "pose: ...named as sticking up" "sticks up instead of lying down" "$out"
+[[ $(grep -c "x pose-strings" <<< "$out") == 2 ]]; check "pose: one string failure per file (full + game LOD)" 0 $?
+node "$FX" "$T/fx/pose-strings-none" pose-strings-none gunner; node "$CHECK" --clip-pose gunner "$T/fx/pose-strings-none" > /dev/null
+check "pose: a gunner export without string joints is not judged (arcade's older game LOD)" 0 $?
+out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-strings-up"); check "pose gate: the art build fails sticking-up strings" 1 $?
 # the art build runs the gunner's pose rules (--clip-pose --all) on the files the folder has; a regression blocks it
 node "$CHECK" --clip-pose --all "$T/fx/pose-hem-pass" > /dev/null; check "pose gate: the art build passes a trailing hem" 0 $?
 out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-hem-into"); check "pose gate: the art build fails a hem into the move" 1 $?
