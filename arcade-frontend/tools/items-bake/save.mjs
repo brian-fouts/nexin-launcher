@@ -38,7 +38,7 @@ let bake = null;
 for (let i = 0; i < 600 && !bake; i++) { await sleep(500); bake = await evalJs("window.__bake || null"); }
 if (!bake || bake.error) { console.error("bake failed:", bake?.error ?? "timeout"); chrome.kill(); process.exit(1); }
 let total = 0;
-const CAP = page === "icons" ? 256 : 400; // KB: the icon atlas (brief G: <= 256 KB); the item sprites together
+const CAP = page.startsWith("icons") ? 256 : 400; // KB: the icon atlas (brief G: <= 256 KB); the item sprites together
 for (const [name, url] of Object.entries(bake.frames)) {
   const debug = name.endsWith("-debug"), ext = url.startsWith("data:image/png") ? "png" : "webp";
   if (!debug) total += url.length * 0.75;

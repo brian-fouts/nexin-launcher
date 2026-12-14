@@ -65,7 +65,7 @@ function pointsOf(obj: THREE.Object3D, planes: THREE.Plane[] = [], step = 2): TH
   return out;
 }
 /** Renders `scene` framing `pts` (subject ~FILL of the frame, centred slightly low) into a FRAME px canvas. */
-function shoot(scene: THREE.Scene, pts: THREE.Vector3[], clipGround = false): HTMLCanvasElement {
+function shoot(scene: THREE.Scene, pts: THREE.Vector3[], clipGround = false, fill = FILL, low = LOW): HTMLCanvasElement {
   const box = new THREE.Box3().setFromPoints(pts), centre = box.getCenter(new THREE.Vector3());
   const radius = box.getSize(new THREE.Vector3()).length() / 2;
   rig(scene, centre, radius);
@@ -78,8 +78,8 @@ function shoot(scene: THREE.Scene, pts: THREE.Vector3[], clipGround = false): HT
     const p = q.clone().project(cam), x = (p.x + 1) / 2 * F, y = (1 - p.y) / 2 * F;
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  const s = Math.max(x1 - x0, y1 - y0) / FILL;
-  cam.setViewOffset(F, F, (x0 + x1) / 2 - s / 2, (y0 + y1) / 2 - s * LOW, s, s);
+  const s = Math.max(x1 - x0, y1 - y0) / fill;
+  cam.setViewOffset(F, F, (x0 + x1) / 2 - s / 2, (y0 + y1) / 2 - s * low, s, s);
   renderer.clippingPlanes = clipGround ? [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)] : [];
   renderer.render(scene, cam);
   if (BIG) bigShots.push(renderer.domElement.toDataURL("image/png"));
@@ -165,6 +165,55 @@ function orc(clip: string, t: number): THREE.Object3D {
   const wrap = new THREE.Group(); wrap.add(root); return wrap;
 }
 
+const Q = new URLSearchParams(location.search), HEAD = Number(Q.get("head") ?? 2.8), SPREAD = Number(Q.get("spread") ?? 0.35), FIST = { reach: Number(Q.get("reach") ?? 0.09), fr: Number(Q.get("fr") ?? 0.024), ankle: Number(Q.get("ank") ?? 0.014), wrap: Number(Q.get("wrap") ?? 2.5) };
+const ARM_DX = Number(Q.get("dx") ?? 0.3), SMALL = Number(Q.get("small") ?? 0.38), SWING = Number(new URLSearchParams(location.search).get("sw") ?? 25), YAW_EXTRA = Number(new URLSearchParams(location.search).get("yaw") ?? 0);
+/** One flat skin tone (AD round 4: no mottling): each texel is classed by hue: green/olive skin -> `skin` (its own light
+ *  and shade kept a little so the form reads), red wraps -> dark leather, pale bone/tusks -> bone, anything else -> dark hide. */
+function flatSkin(root: THREE.Object3D, skin: string, noHide = false) {
+  const done = new Map<THREE.Texture, THREE.Texture>(), base = new THREE.Color(skin);
+  root.traverse((o) => {
+    const m = o as THREE.Mesh; if (!m.isMesh) return;
+    const src = m.material as THREE.MeshStandardMaterial;
+    const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: src.side });
+    mat.clippingPlanes = src.clippingPlanes;
+    const map = src.map;
+    if (map?.image) {
+      let t = done.get(map);
+      if (!t) {
+        const img = map.image as CanvasImageSource & { width: number; height: number };
+        const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+        const g = cv.getContext("2d")!; g.drawImage(img, 0, 0);
+        const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, hsl = { h: 0, s: 0, l: 0 }, c = new THREE.Color();
+        const W = cv.width, Hh = cv.height, cls = new Uint8Array(W * Hh); // 0 skin, 1 wraps, 2 bone, 3 dark hide
+        for (let i = 0; i < W * Hh; i++) {
+          c.setRGB(d[i * 4] / 255, d[i * 4 + 1] / 255, d[i * 4 + 2] / 255, THREE.SRGBColorSpace); c.getHSL(hsl, THREE.SRGBColorSpace);
+          const hd = hsl.h * 360;
+          cls[i] = hsl.l > 0.7 && hsl.s < 0.3 ? 2 : (hd < 22 || hd > 330) && hsl.s > 0.25 ? 1
+            : (hd >= 38 && hd <= 170 && hsl.l > 0.07) || (hsl.s < 0.1 && hsl.l > 0.14) ? 0 : 3;
+        }
+        const pal = [base, new THREE.Color("#4a3426"), new THREE.Color("#d9cfae"), noHide ? base : new THREE.Color("#3a2f27")].map((x) => x.getHex(THREE.SRGBColorSpace));
+        const R = 4, n = [0, 0, 0, 0]; // majority of a 9 x 9 window: no mottling, only whole patches of one colour
+        for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
+          n.fill(0);
+          for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+            const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(Hh - 1, Math.max(0, y + dy)); n[cls[yy * W + xx]]++;
+          }
+          let k = 0; for (let j = 1; j < 4; j++) if (n[j] > n[k]) k = j;
+          if (cls[y * W + x] === 2 && n[2] >= 6) k = 2; // keep small pale bits (tusks, claws)
+          const face = x > W * 0.6 && y > Hh * 0.72; // Warrok's face in its texture: eyes, mouth, teeth stay (a readable head)
+          if (face && k === 0 && cls[y * W + x] !== 0) k = cls[y * W + x];
+          const hx = k === 3 && face ? 0x2a211b : pal[k], o = (y * W + x) * 4; d[o] = hx >> 16; d[o + 1] = (hx >> 8) & 255; d[o + 2] = hx & 255;
+        }
+        g.putImageData(im, 0, 0);
+        t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.flipY = map.flipY; t.needsUpdate = true;
+        done.set(map, t);
+      }
+      mat.map = t;
+    } else mat.color = base.clone();
+    m.material = mat;
+  });
+}
+
 const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>> = {
   flare() { // the flare stick: a tarred rag head burning at the tip, a curl of smoke
     const s = new THREE.Scene(), g = new THREE.Group();
@@ -235,24 +284,16 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     s.add(rope);
     return shoot(s, [...pointsOf(gr, [], 1), ...pointsOf(rope, [], 3)]);
   },
-  arm() { // AD pass 2 round 1: one clear silhouette: Warrok's forearm level across the top, its fist holding one smaller
-    // orc upside down by the ankle; the small orc's arms hang down past its head, the free leg bent away: nothing crosses
+  arm() { // AD round 4 (docs/art/chonk-sticks.md "Review: arm icon round 3"): the arm is the hero. A massive forearm in
+    // Warrok's skin comes in from the top edge (cut by the frame, never a stump), its clawed fingers curled round a smaller
+    // orc's ankle; that orc (Warrok, ~half the arm's mass) hangs head down, swung ~25° off vertical: one diagonal from the
+    // upper right to the lower left. One flat skin tone per orc (arm a shade darker), wraps dark leather, bone kept pale.
+    // Tunables come from the page's query (?only=arm&head=2.8&spread=0.35&sw=25&yaw=0&small=0.38&fill=0.84...) for trials.
     const s = new THREE.Scene();
-    const big = orc("idle", 0.3); s.add(big); big.updateMatrixWorld(true);
-    const elbow0 = at(bone(big, "RightForeArm")), hand0 = at(bone(big, "RightHand"));
-    const want = sp(1, 0.05).normalize(); // the arm reaching in from the lower left, the fist up at the right
-    big.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(hand0.clone().sub(elbow0).normalize(), want));
-    big.updateMatrixWorld(true);
-    const elbow = at(bone(big, "RightForeArm")), hand = at(bone(big, "RightHand"));
-    const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(want, elbow.clone().addScaledVector(want, -orcTemplate!.h * 0.05)); // AD round 2: the forearm level across the top, and the fist
-    const shoulder = at(bone(big, "RightArm")), chest = at(bone(big, "Spine2")), out = shoulder.clone().sub(chest);
-    out.addScaledVector(want, -out.dot(want)).normalize();
-    const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, shoulder.clone().addScaledVector(out, -orcTemplate!.h * 0.06)); // not the other hand
-    const end = new THREE.Plane().setFromNormalAndCoplanarPoint(want.clone().negate(), hand.clone().addScaledVector(want, orcTemplate!.h * 0.07)); // nothing past the fist
-    big.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m.material as THREE.Material).clippingPlanes = [cut, side, end]; (m.material as THREE.Material).side = THREE.DoubleSide; } });
-    // the small orc, posed upright first: arms raised overhead (so upside down they hang below its head), the free
-    // (right) leg bent out at the knee
-    const small = orc("idle", 0.3); small.scale.setScalar(0.62); s.add(small); small.updateMatrixWorld(true);
+    const H = orcTemplate!.h;
+    const want = sp(-ARM_DX, -1).normalize(); // elbow -> hand: down and a little left (the arm enters from the top edge)
+    const hand = new THREE.Vector3(); // the wrist: the scene's origin
+    const small = orc("idle", 0.3); small.scale.setScalar(SMALL); s.add(small); small.updateMatrixWorld(true);
     const point = (name: string, child: string, dir: THREE.Vector3) => { // turn bone `name` so it points along dir (world)
       const b = bone(small, name), c = bone(small, child);
       small.updateMatrixWorld(true);
@@ -262,36 +303,66 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
       small.updateMatrixWorld(true);
     };
     const lr = new THREE.Vector3().subVectors(at(bone(small, "LeftArm")), at(bone(small, "RightArm"))).normalize(), up = new THREE.Vector3(0, 1, 0);
-    // arms flung out to the sides (upside down: a flailing T with the head hanging lowest, nothing over the body)
-    // arms raised straight overhead, a little apart (upside down: hanging straight down past the head, clear of the body)
-    point("LeftArm", "LeftForeArm", lr.clone().multiplyScalar(0.12).add(up)); point("LeftForeArm", "LeftHand", lr.clone().multiplyScalar(0.02).add(up));
-    point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-0.12).add(up)); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-0.02).add(up));
-    point("RightUpLeg", "RightLeg", lr.clone().multiplyScalar(-0.3).add(up.clone().multiplyScalar(-1))); // the free leg straight up beside the held one (a narrow V)
-    point("RightLeg", "RightFoot", lr.clone().multiplyScalar(-0.3).add(up.clone().multiplyScalar(-1)));
+    // straighten the hunch (spine, neck, head in one line): upside down the head hangs lowest, its jaw and ears clear
+    const fwd = new THREE.Vector3().crossVectors(lr, up).normalize();
+    for (const [b, c] of [["Spine", "Spine1"], ["Spine1", "Spine2"], ["Spine2", "Neck"], ["Neck", "Head"], ["Head", "HeadTop_End"]]) point(b, c, up.clone().addScaledVector(fwd, b === "Head" ? -0.25 : 0));
+    bone(small, "Head").scale.setScalar(HEAD); bone(small, "Neck").scale.setScalar(1.15); small.updateMatrixWorld(true); // a big readable head (ears, tusks, jaw)
+    // arms raised overhead and spread (upside down: hanging below the head, a flailing V clear of the face)
+    point("LeftArm", "LeftForeArm", lr.clone().multiplyScalar(SPREAD).add(up)); point("LeftForeArm", "LeftHand", lr.clone().multiplyScalar(SPREAD * 0.7).add(up));
+    point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-SPREAD).add(up)); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-SPREAD * 0.7).add(up));
+    point("RightUpLeg", "RightLeg", lr.clone().multiplyScalar(-0.45).add(up.clone().multiplyScalar(-1))); // the free leg kicked out
+    point("RightLeg", "RightFoot", lr.clone().multiplyScalar(-0.2).add(up.clone().multiplyScalar(-1)));
     const along = at(bone(small, "Head")).sub(at(bone(small, "LeftFoot"))).normalize(); // foot -> head: turn it to point down
     small.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(along, new THREE.Vector3(0, -1, 0)));
     small.updateMatrixWorld(true);
-    // face it to the camera so its spread arms and bent leg show side to side
     const sd = new THREE.Vector3().subVectors(at(bone(small, "LeftArm")), at(bone(small, "RightArm"))); sd.y = 0;
     const r0 = sp(1, 0); r0.y = 0;
-    const yaw = Math.atan2(sd.x, sd.z) - Math.atan2(r0.x, r0.z); // about the vertical only (it stays head down)
-    small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - yaw)); // (its free leg on the side away from the arm)
+    const yaw = Math.atan2(sd.x, sd.z) - Math.atan2(r0.x, r0.z);
+    small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - yaw + YAW_EXTRA)); // face to the camera
+    small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(VIEW, -THREE.MathUtils.degToRad(SWING))); // the swing: head out to the lower left
     small.updateMatrixWorld(true);
-    small.position.add(hand.clone().addScaledVector(want, orcTemplate!.h * 0.02).addScaledVector(SCREEN_UP, -orcTemplate!.h * 0.12).sub(at(bone(small, "LeftFoot"))));
-    // AD round 3: read at 84 px: a gap of air between the fist and the ankle (the grip reads as two shapes), the hanging orc's
-    // skin lifted well off the dark tile (own materials: brighter, a little self-lit), a key from the front and a rim behind
-    const lift = (o3: THREE.Object3D, tint: string, glow: string, k: number) => o3.traverse((o) => {
-      const m = o as THREE.Mesh; if (!m.isMesh) return;
-      const src = m.material as THREE.MeshStandardMaterial, mat = src.clone();
-      mat.color = (mat.color ?? new THREE.Color("#fff")).clone().multiply(new THREE.Color(tint));
-      mat.emissive = new THREE.Color(glow); mat.emissiveIntensity = k; if (mat.map) mat.emissiveMap = mat.map;
-      mat.clippingPlanes = src.clippingPlanes; mat.side = src.side; m.material = mat;
-    });
-    lift(small, "#ffffff", "#d6e89a", 0.95); lift(big, "#ffffff", "#f0c49a", 0.6);
-    const key = new THREE.DirectionalLight("#fff4e0", 2.2); key.position.copy(small.position).addScaledVector(VIEW, 50).addScaledVector(SCREEN_UP, 30); key.target = small; s.add(key);
-    const rim = new THREE.DirectionalLight("#e8f4ff", 5); rim.position.copy(small.position).addScaledVector(VIEW, -60).addScaledVector(RIGHT, 25).addScaledVector(SCREEN_UP, 10); rim.target = small; s.add(rim);
-    BOOST = 2.1; BIG = true;
-    const c = shoot(s, [...pointsOf(big, [cut, side, end], 2), ...pointsOf(small, [], 3)]);
+    const F = hand.clone().addScaledVector(want, H * FIST.reach); // the ankle sits in the fist here
+    small.position.add(F.clone().sub(at(bone(small, "LeftFoot"))));
+    small.updateMatrixWorld(true);
+    const BIGSKIN = "#4b6629";
+    flatSkin(small, "#9cc25a", true);
+    // the fist (Warrok's own hand is a dark tangle at 84 px): a palm at the wrist and four thick clawed fingers curled round
+    // the ankle, a thumb closing from the other side; the same flat skin as the arm, claws bone-pale
+    const skinM = new THREE.MeshStandardMaterial({ color: BIGSKIN, roughness: 0.95 }), clawM = new THREE.MeshStandardMaterial({ color: "#d9cfae", roughness: 0.8 });
+    const ax = at(bone(small, "LeftFoot")).sub(at(bone(small, "LeftLeg"))).normalize(); // the shin's axis at the ankle
+    const toWrist = hand.clone().sub(F); const u = toWrist.clone().addScaledVector(ax, -toWrist.dot(ax)).normalize();
+    let v = new THREE.Vector3().crossVectors(ax, u); if (v.dot(VIEW) < 0) v.negate(); // the fingers come round the front
+    const fr = H * FIST.fr, rA = H * FIST.ankle + fr, fist = new THREE.Group(); s.add(fist);
+    const palm = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), skinM);
+    palm.scale.set(H * 0.07, H * 0.075, H * 0.05); palm.position.copy(F).addScaledVector(u, rA + fr * 0.6);
+    palm.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(v, ax, u)); fist.add(palm);
+    // Warrok's forearm, built (its skinned mesh clips into slabs this close): a thick tapered limb from the wrist up past
+    // the top edge, a forearm bulge, a dark leather cuff at the wrist; the frame cuts it, so it never ends in a stump
+    const prof = [[0, -0.02], [0.05, -0.01], [0.056, 0.03], [0.07, 0.1], [0.086, 0.2], [0.088, 0.3], [0.082, 0.42], [0.086, 0.55], [0, 0.56]]
+      .map(([r, y]) => new THREE.Vector2(r * H, y * H));
+    const fore = new THREE.Mesh(new THREE.LatheGeometry(prof, 28), skinM);
+    fore.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), want.clone().negate()); fore.position.copy(hand); fist.add(fore);
+    const cuff = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.064, H * 0.06, H * 0.045, 28), new THREE.MeshStandardMaterial({ color: "#4a3426", roughness: 0.9 }));
+    cuff.quaternion.copy(fore.quaternion); cuff.position.copy(hand).addScaledVector(want, -H * 0.045); fist.add(cuff);
+    const finger = (off: number, from: number, to: number, r: number, sign = 1) => {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 16; i++) {
+        const t = from + (to - from) * (i / 16);
+        pts.push(F.clone().addScaledVector(ax, off).addScaledVector(u, Math.cos(t) * rA).addScaledVector(v, sign * Math.sin(t) * rA));
+      }
+      const cv = new THREE.CatmullRomCurve3(pts);
+      fist.add(new THREE.Mesh(new THREE.TubeGeometry(cv, 24, r, 10, false), skinM));
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 12, 10), skinM); knuckle.position.copy(pts[0]); fist.add(knuckle);
+      const tip = pts[16], tan = cv.getTangentAt(1).normalize();
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(r * 0.8, r * 3, 10), clawM);
+      claw.position.copy(tip).addScaledVector(tan, r * 1.0); claw.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan); fist.add(claw);
+    };
+    for (let k = 0; k < 4; k++) finger((k - 1.5) * fr * 1.95, 0.25, FIST.wrap, fr * (k === 3 ? 0.85 : 1));
+    finger(-2.6 * fr, -0.2, -1.9, fr * 0.95, 1); // the thumb, closing round the back from the other side
+    
+    BOOST = Number(Q.get("boost") ?? 1.3); BIG = true;
+    const frameOn = new THREE.Plane().setFromNormalAndCoplanarPoint(want, hand.clone().addScaledVector(want, -H * 0.06)); // frame the fist, not the whole arm
+    const c = shoot(s, [...pointsOf(fist, [frameOn], 1), ...pointsOf(small, [], 3)], false, Number(Q.get("fill") ?? 0.84), Number(Q.get("low") ?? 0.5));
     BOOST = 1; BIG = false;
     return c;
   },
@@ -310,10 +381,19 @@ async function bake() {
   const atlas = document.createElement("canvas"); atlas.width = atlas.height = 3 * FRAME;
   const ga = atlas.getContext("2d")!, frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
   const out: Record<string, string> = {};
+  // ?only=arm,totem: rebake just those cells into the shipped atlas (the other icons keep their pixels)
+  const only = new URLSearchParams(location.search).get("only")?.split(",").filter(Boolean) ?? null;
+  if (only) {
+    const cur = await (await fetch("/sprites/chonk-sticks/items.json")).json();
+    const img = new Image(); img.src = `/sprites/chonk-sticks/${cur.image}`; await img.decode();
+    ga.drawImage(img, 0, 0);
+  }
   for (const [k, [cx, cy]] of Object.entries(ITEM_CELLS)) {
-    const c = await ICONS[k]();
-    ga.drawImage(c, cx * FRAME, cy * FRAME);
     frames[k] = { x: cx * FRAME, y: cy * FRAME, w: FRAME, h: FRAME };
+    if (only && !only.includes(k)) continue;
+    const c = await ICONS[k]();
+    ga.clearRect(cx * FRAME, cy * FRAME, FRAME, FRAME);
+    ga.drawImage(c, cx * FRAME, cy * FRAME);
   }
   document.body.append(atlas);
   const png = atlas.toDataURL("image/png");
@@ -325,6 +405,21 @@ async function bake() {
   gr.drawImage(atlas, 0, 0);
   for (const [cx, cy] of Object.values(ITEM_CELLS)) gr.drawImage(atlas, cx * FRAME, cy * FRAME, FRAME, FRAME, 3 * FRAME + 20 + cx * 84, cy * 84 + 20, 84, 84);
   out["items-atlas-debug"] = rv.toDataURL("image/png");
+  // review only: every icon at the 84 px bar tile and the 50 px slot, colour and greyscale, on the HUD's dark stone
+  const keys = Object.keys(ITEM_CELLS), rs = document.createElement("canvas");
+  rs.width = keys.length * 94 + 10; rs.height = 2 * 94 + 2 * 60 + 10;
+  const g2 = rs.getContext("2d")!; g2.fillStyle = "#1c1d22"; g2.fillRect(0, 0, rs.width, rs.height);
+  keys.forEach((k, i) => {
+    const [cx, cy] = ITEM_CELLS[k];
+    for (const [row, px, y] of [[0, 84, 10], [1, 84, 104], [2, 50, 198], [3, 50, 258]] as const) {
+      const x = 10 + i * (row < 2 ? 94 : 60);
+      g2.fillStyle = "#2b2622"; g2.fillRect(x, y, px, px);
+      g2.filter = row % 2 ? "grayscale(1)" : "none";
+      g2.drawImage(atlas, cx * FRAME, cy * FRAME, FRAME, FRAME, x, y, px, px);
+      g2.filter = "none";
+    }
+  });
+  out["items-sizes-debug"] = rs.toDataURL("image/png");
   bigShots.forEach((u, i) => { out[`icon-big${i}-debug`] = u; });
   (window as any).__bake = { frames: out, json: { "items.json": { image: `items-${hash}.png`, width: atlas.width, height: atlas.height, frames } } };
 }
