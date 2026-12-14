@@ -512,3 +512,13 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   (enemy_sees). Cost: one `side_of` per event per socket, `sees` only for enemy-bank spots (cached fog per tick).
 - C37: a hit stores `hit_dir` (-the hook's velocity, unit); the bot's Wall goes up along it, never toward the
   attacker's live position. Tests: arcade/tests/test_chonk_fx_fog.py.
+
+### Re-review step 8 fix (mode=review, 2026-12-14, 3d2c060f): FAIL (C47, one field set)
+- PASS: room.py applies `fx_visible`/`fx_strip` per socket next to the `to` rule; BaseGame defaults pass through
+  (other games unchanged). Watchers get everything, `buy`/`item` (with `tm`) go to the buyer's team only, positional
+  events on the viewer's enemy bank only if `sees()`, Flare public (enemy_sees). C37 PASS: `hit_dir` = -hook velocity
+  at the hit, and the bot Wall is built along it. Tests in test_chonk_fx_fog.py.
+- FAIL: `fx_strip` drops only `x, y` from a public feed line in fog, but `headshot` also carries both hook tips
+  `x1, y1, x2, y2` (chonk.py `_second_hook` fx), which sit on the victim, so a fogged headshot still gives away the
+  spot. Fix: strip a POS_KEYS set (`x, y, x1, y1, x2, y2, dx, dy`), or any key whose value is a coordinate, and add
+  a fogged-headshot case to test_chonk_fx_fog.py that asserts none of those keys reach the enemy.
