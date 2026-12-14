@@ -47,6 +47,7 @@ export function plotGates([x, y, w, h]: number[]): [number, number, number, numb
 export class DressMask {
   readonly n: number;
   readonly data: Uint8Array;
+  plots: number[][] = []; // the base plots (yard decals turn with their yard's sides)
   constructor(readonly size: number) {
     this.n = Math.ceil(size / MASK_CELL);
     this.data = new Uint8Array(this.n * this.n);
@@ -77,12 +78,14 @@ export class DressMask {
 /** The mask for a map (built once per static: a few ms on the biggest map). */
 export function buildMask(st: DressStatic): DressMask {
   const m = new DressMask(st.size), S = st.size;
+  m.plots = st.plots;
   for (const p of st.plots) {
     const [x, y, w, h] = p, cx = x + w / 2, cy = y + h / 2;
     m.rect(x, y, x + w, y + h, YARD);
     m.rect(cx - GARAGE_W / 2 - GARAGE_PAD, cy - GARAGE_H / 2 - GARAGE_PAD, cx + GARAGE_W / 2 + GARAGE_PAD, cy + GARAGE_H / 2 + GARAGE_PAD, CLEAR);
     m.rect(cx - LANE_W / 2, y, cx + LANE_W / 2, y + h, CLEAR); // between the gates: where grunts crowd
     m.rect(x, cy - LANE_W / 2, x + w, cy + LANE_W / 2, CLEAR);
+    m.rect(cx - GARAGE_W / 2, cy - GARAGE_H / 2, cx + GARAGE_W / 2, cy + GARAGE_H / 2, BLOCK); // under the Garage
     for (const [gx, gy, nx, ny] of plotGates(p)) { // each gate's apron, 220 out and 120 in
       const a0 = -LANE_W / 2, a1 = LANE_W / 2, d0 = -APRON_IN, d1 = APRON_OUT;
       const xs = [gx + nx * d0 + ny * a0, gx + nx * d1 + ny * a1], ys = [gy + ny * d0 + nx * a0, gy + ny * d1 + nx * a1];
@@ -106,16 +109,31 @@ export function stampRadius(a: Atlas, st: Stamp): number {
   return f ? 0.5 * Math.hypot(f[2], f[3]) * f[4] * st.s : 0;
 }
 
+/** Flat yard decals (scuffs, straw, ruts) may also lie on the trodden CLEAR ground round the Garage and in the
+ *  lanes, where grunts crowd: they are texture, never obstacles (art review 2026-12-14, fix 3). */
+export const YARD_FLAT = 4;
+const inReg = (v: number, reg: number) => v === reg || (reg === YARD_FLAT && (v === YARD || v === CLEAR));
+
 /** True if the disc (x, y, r) lies in region `reg` everywhere the mask is sampled (centre, 8 round it). */
 function fits(m: DressMask, x: number, y: number, r: number, reg: number): boolean {
-  if (m.at(x, y) !== reg) return false;
+  if (!inReg(m.at(x, y), reg)) return false;
   for (let k = 0; k < 8; k++) {
     const a = (k * Math.PI) / 4;
-    if (m.at(x + Math.cos(a) * r, y + Math.sin(a) * r) !== reg) return false;
+    if (!inReg(m.at(x + Math.cos(a) * r, y + Math.sin(a) * r), reg)) return false;
   }
   if (r > MASK_CELL * 2) for (let k = 0; k < 8; k++) { // and a ring halfway in, for the bigger decals
     const a = ((k + 0.5) * Math.PI) / 4;
-    if (m.at(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55) !== reg) return false;
+    if (!inReg(m.at(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55), reg)) return false;
+  }
+  return true;
+}
+
+/** True if a long decal (half length `hl`, half width `hw`, turned `rot`) lies in `reg` all along its body. */
+export function fitsLong(m: DressMask, x: number, y: number, hl: number, hw: number, rot: number, reg: number): boolean {
+  const c = Math.cos(rot), s = Math.sin(rot), n = Math.ceil((2 * hl) / (MASK_CELL / 2));
+  for (let k = 0; k <= n; k++) {
+    const u = -hl + (2 * hl * k) / n;
+    for (const v of [-hw, 0, hw]) if (!inReg(m.at(x + u * c - v * s, y + u * s + v * c), reg)) return false;
   }
   return true;
 }
@@ -123,7 +141,8 @@ function fits(m: DressMask, x: number, y: number, r: number, reg: number): boole
 // what may lie where: frames by kind (atlas names), how often per cell, scale or world size
 const G_CLUSTERS = ["cl0", "cl1", "cl2", "cs0", "cs1"], Y_CLUSTERS = ["cl3", "cl4", "cl5", "cs0", "cs1"];
 const TUFTS = ["tu0", "tu1", "tu2", "tu3", "tu4", "tu5", "we0", "we1", "we2"], FLOWERS = ["fl0", "fl1", "fl2", "fl3"];
-const SCARS = ["sc0", "sc1", "sc2"], STRAW = ["st0", "st1"], SCUFFS = ["sf0", "sf1"], DEBRIS = ["de0", "de1", "de2"];
+const SCARS = ["sc0", "sc1", "sc2"], STRAW = ["st2", "st3"], SCUFFS = ["sf2", "sf3", "sf4"], RUTS = ["ru1", "ru2"];
+const DEBRIS = ["pl0", "pl1", "pl2", "pl3", "pl0", "de0", "de1", "de2"]; // weathered planks, a few dry sticks
 const pick = (list: string[], u: number) => list[Math.min(list.length - 1, Math.floor(u * list.length))];
 
 /** The stamps of hash cell (i, j), in a fixed order (pure: the same for every tile and LOD). */
@@ -153,16 +172,34 @@ export function cellStamps(m: DressMask, a: Atlas, i: number, j: number): Stamp[
       for (let q = 0; q < n; q++) add(pick(FLOWERS, r(21 + q)), x + (r(24 + q) - 0.5) * 40, y + (r(27 + q) - 0.5) * 40, 0.85 + 0.3 * r(30 + q), 0, GRASS);
     }
   }
-  // trampled yard earth: each piece tests its own spot (yard corners are smaller than a cell); the Garage and the
-  // lanes stay clear (CLEAR), so these only land in the corners
+  // trampled yard earth: each piece tests its own spot (yard corners are smaller than a cell). Stones and debris only
+  // in the corners (YARD); boot scuffs, straw and cart ruts also on the trodden ground round the Garage and in the
+  // lanes (YARD_FLAT), never under the Garage, on a gate apron or a wall
   for (let q = 0; q < 2; q++) {
     const b = 40 + 8 * q;
     if (r(b) < 0.3) { const [x, y] = at(b + 1); add(pick(Y_CLUSTERS, r(b + 3)), x, y, 0.85 + 0.3 * r(b + 4), 0, YARD); }
   }
-  if (r(6) < 0.7) { const [x, y] = at(7), f = pick(SCUFFS, r(9)); add(f, x, y, width(f, 40 + 60 * r(10)), r(11) * 6.283, YARD); }
-  if (r(12) < 0.45) { const [x, y] = at(13), f = pick(STRAW, r(15)); add(f, x, y, width(f, 35 + 50 * r(16)), r(17) * 6.283, YARD); }
-  if (r(18) < 0.25) { const [x, y] = at(19); add(pick(DEBRIS, r(21)), x, y, 0.85 + 0.3 * r(22), 0, YARD); }
-  if (r(23) < 0.12) { const [x, y] = at(24); add("ru0", x, y, width("ru0", 90 + 110 * r(26)), r(27) * 6.283, YARD); }
+  for (let q = 0; q < 2; q++) { // boot scuffs, 60-120 across
+    const b = 60 + 6 * q;
+    if (r(b) < 0.8) { const [x, y] = at(b + 1), f = pick(SCUFFS, r(b + 3)); add(f, x, y, width(f, 60 + 60 * r(b + 4)), r(b + 5) * 6.283, YARD_FLAT); }
+  }
+  if (r(12) < 0.4) { const [x, y] = at(13), f = pick(STRAW, r(15)); add(f, x, y, width(f, 45 + 45 * r(16)), r(17) * 6.283, YARD_FLAT); }
+  if (r(18) < 0.3) { const [x, y] = at(19); add(pick(DEBRIS, r(21)), x, y, 0.85 + 0.3 * r(22), 0, YARD); }
+  for (let q = 0; q < 2; q++) { // a pair of cart ruts, 180-300 long, running along the yard's side round the Garage
+    const k = q ? 80 : 23;
+    if (r(k) >= 0.4) continue;
+    let [x, y] = at(k + 1);
+    const f = pick(RUTS, r(k + 2)), fr = a.frames[f], rr = (n: number) => r(k + n);
+    const p = m.plots.find(([px, py, w, h]) => x >= px && y >= py && x < px + w && y < py + h);
+    if (fr && p) { // on the middle line of the band between wall and Garage: tracks join up, never cross-hatch
+      const cx = p[0] + p[2] / 2, cy = p[1] + p[3] / 2, side = Math.abs(x - cx) > Math.abs(y - cy);
+      const along = side ? Math.PI / 2 : 0;
+      if (side) x = x < cx ? (p[0] + cx - GARAGE_W / 2) / 2 : (p[0] + p[2] + cx + GARAGE_W / 2) / 2;
+      else y = y < cy ? (p[1] + cy - GARAGE_H / 2) / 2 : (p[1] + p[3] + cy + GARAGE_H / 2) / 2;
+      const s = 0.6 + 0.4 * rr(3), rot = along + (rr(4) - 0.5) * 0.2 + (rr(5) < 0.5 ? Math.PI : 0);
+      if (fitsLong(m, x, y, fr[2] * fr[4] * s / 2, fr[3] * fr[4] * s * 0.4, rot, YARD_FLAT)) out.push({ f, x, y, s, rot });
+    }
+  }
   return out;
 }
 

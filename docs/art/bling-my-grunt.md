@@ -159,3 +159,42 @@ Fixes: (1) game-dev: remove the pillarbox bands, map fills the view at every zoo
 view rectangle bone #e4dac4 or brass #b8913f; (3) artist: yard dressing visible at game zoom (scuffs, paired cart
 ruts, straw, a little debris at the brief's sizes, ≤ 250 stamps/tile) so the yard reads as trampled earth, not cloud
 noise; (4) artist/verifier: the check (d) greyscale table on a live frame.
+
+## Artist, fix round 1 (fixes 3 and 4), 2026-12-14
+
+**Fix 3, yard dressing.** The old yard decals were faint soft blobs (scuffs alpha ≤ 0.42, straw in the earth's own
+colour) and could only land in the four small yard corners. New atlas frames (atlas 1024 x 640, 171 KB): boot scuffs
+`sf2-4` (10-14 drag marks 16-28 units long and boot prints in a walking direction, with kicked-up dust lips; Ground048),
+paired cart ruts `ru1-2` (gauge 44, each groove 6.6-10 units wide with light berms, 180-300 long; Ground048), straw
+`st2-3` (ThatchedRoof001A fibres cut by luminance, tossed in turned forkfuls, pale dry straw), planks `pl0-3`
+(weathered_planks, one board, 22-38 units, lit by the bake sun with a contact shadow up-right, baked in 4 orientations,
+never turned). Placement: scuffs, straw and ruts may also lie on the trodden CLEAR ground in the lanes and round the
+Garage (`YARD_FLAT`), never under the Garage (now BLOCK), on an apron or a wall; ruts run on the middle line of the
+band between wall and Garage so tracks join up instead of cross-hatching; stones and debris stay in the corners.
+Tests: every yard of every layout gets ≥ 6 scuff patches, ≥ 1 straw, ≥ 1 rut pair, ≤ 8 debris; a rut's whole body
+stays off walls, the Garage and gates; ≤ 250 stamps a tile still holds.
+
+**Fix 4, check (d) table.** Local frame of the real client replaying a real ring8 server game
+(arcade-frontend/tools/bling-ground-review, 1280x720, game zoom 0.49 px/unit, max zoom 0.72 px/unit). Grey =
+0.299 R + 0.587 G + 0.114 B. Team colour = mean of the team-hued pixels of the Garage sprite (roofs, flags, trim) as
+rendered at max zoom, each colour put on the reviewer's Garage in turn. Grounds = mean over the game-zoom frame,
+"lit" within 700 units of your Garage (no fog), "fog" the whole frame.
+
+| Team | Roof grey | Δ yard earth .228 | Δ grass lit .143 | Δ path lit .178 | Δ grass fog .110 | Δ path fog .125 |
+|---|---|---|---|---|---|---|
+| 0 red #d62828 | .243 | **.015** | .100 | **.065** | .133 | .118 |
+| 1 blue #2f6fdf | .277 | **.049** | .134 | **.099** | .167 | .152 |
+| 2 green #1f8a3c | .275 | **.047** | .132 | **.097** | .165 | .150 |
+| 3 yellow #f2c230 | .582 | .354 | .439 | .404 | .472 | .457 |
+| 4 orange #f07a1a | .432 | .204 | .289 | .254 | .322 | .307 |
+| 5 purple #7b3fc4 | .253 | **.025** | .110 | **.075** | .143 | .128 |
+| 6 cyan #22b8cf | .420 | .192 | .277 | .242 | .310 | .295 |
+| 7 pink #e0469b | .354 | .126 | .211 | .176 | .244 | .229 |
+| 8 bone #efe9da | .802 | .574 | .659 | .624 | .692 | .677 |
+| 9 lime #a4d11f | .537 | .309 | .394 | .359 | .427 | .412 |
+
+Result: **(d) FAIL** for red, blue, green and purple on yard earth (and lit path; red's grass margin is exactly .100).
+As rendered, the shaded roofs sit .10-.15 below the colours' flat greys, so the earlier "≥ .10" estimate does not hold.
+No single earth value clears all ten (teams span .24-.80): the earth would need ≤ .14 (as dark as the grass) to clear
+the four dark teams. Art-director decision needed (darker earth and paths, or measure on the grunts' team cloth
+instead of the roofs); nothing changed for (d) in this round.

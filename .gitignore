@@ -68,3 +68,6 @@ arcade-frontend/tools/landmark-bake/.out/
 
 # Shroom World frame bench recordings, results and shots (tools/shroom-perf)
 arcade-frontend/tools/shroom-perf/.out/
+
+# Bling ground review recordings, shots and the private art they borrow (tools/bling-ground-review)
+arcade-frontend/tools/bling-ground-review/.out/

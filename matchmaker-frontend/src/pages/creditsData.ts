@@ -122,7 +122,7 @@ export const CREDITS: Section[] = [
       { what: 'stone_fire_pit (Capture the Flag: flag-room braziers, decimated)', by: 'Sebastian Platen, Poly Haven', url: 'https://polyhaven.com/a/stone_fire_pit', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'ceramic_pot (Capture the Flag: tar pots, decimated)', by: 'Aron Lyczek, Poly Haven', url: 'https://polyhaven.com/a/ceramic_pot', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'poly_wool_herringbone (Capture the Flag: flag and banner wool, greyscale weave)', by: 'colormass and Rico Cilliers, Poly Haven', url: 'https://polyhaven.com/a/poly_wool_herringbone', ...CC0, usedIn: 'Capture the Flag' },
-      { what: 'weathered_planks (Capture the Flag: mantlets, flag poles)', by: 'Dario Barresi and Dimitrios Savva, Poly Haven', url: 'https://polyhaven.com/a/weathered_planks', ...CC0, usedIn: 'Capture the Flag' },
+      { what: 'weathered_planks (Capture the Flag: mantlets, flag poles; Bling My Grunt: broken planks in the yards, cut from one board, lit by the building sun, graded weathered grey-brown)', by: 'Dario Barresi and Dimitrios Savva, Poly Haven', url: 'https://polyhaven.com/a/weathered_planks', ...CC0, usedIn: 'Capture the Flag, Bling My Grunt' },
       { what: 'burned_ground_01 (Capture the Flag: scorch marks, cut out)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/burned_ground_01', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'asphalt_02 (Capture the Flag: tar splats, cut out)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/asphalt_02', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'brown_mud_dry (road)', by: 'Poly Haven', url: 'https://polyhaven.com/a/brown_mud_dry', ...CC0, usedIn: 'Tower Defense' },

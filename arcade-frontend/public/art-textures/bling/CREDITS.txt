@@ -11,10 +11,13 @@ Poly Haven (https://polyhaven.com, CC0):
 - Dandelion 01 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/dandelion_01 (flowers)
 - Celandine 01 by Rob Tuytel, Rico Cilliers - https://polyhaven.com/a/celandine_01 (flowers)
 - Dry Branches Medium 01 by Rico Cilliers - https://polyhaven.com/a/dry_branches_medium_01 (yard debris)
+- Weathered Planks by Dario Barresi, Dimitrios Savva - https://polyhaven.com/a/weathered_planks (broken planks in the yards:
+  one board cut from the texture, lit by the building bake sun with its contact shadow; the file is ../flintlock/)
 
 ambientCG (https://ambientcg.com, CC0):
 - Ground037 - https://ambientcg.com/view?id=Ground037 (bare-earth scars)
-- ThatchedRoof001A - https://ambientcg.com/view?id=ThatchedRoof001A (straw litter)
-- Ground048 - https://ambientcg.com/view?id=Ground048 (boot scuffs, cart ruts)
+- ThatchedRoof001A - https://ambientcg.com/view?id=ThatchedRoof001A (straw litter: its fibres cut out by luminance, tossed
+  in turned forkfuls)
+- Ground048 - https://ambientcg.com/view?id=Ground048 (boot scuffs and prints, paired cart ruts with their berms)
 
 The grass (Grass004) and the pillarbox stone (Rock035) reuse ../ice/ (ambientCG, CC0), credited there.

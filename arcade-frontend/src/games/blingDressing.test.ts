@@ -5,7 +5,7 @@ import maps from "./blingMaps.fixture.json";
 import atlasJson from "../../public/art-textures/bling/ground-dressing.json";
 import {
   buildMask, DRESS_CELL, type DressStatic, forkAprons, GARAGE_H, GARAGE_W, GRASS, hashCell, MAX_STAMP_R,
-  type Atlas, plotGates, stampRadius, stampsIn, TILE_STAMPS_MAX, YARD, cellStamps, DRESS_MIN_LOD, FORK_GAP,
+  type Atlas, plotGates, stampRadius, stampsIn, TILE_STAMPS_MAX, YARD, CLEAR, cellStamps, DRESS_MIN_LOD, FORK_GAP,
 } from "./blingDressing";
 import { polyArea, roadCentre, roadPolys, ROAD_HW, TILE_PX } from "./blingMap";
 
@@ -39,6 +39,16 @@ describe("dressing placement", () => {
       expect(all.length).toBeGreaterThan(st.size / 40);
       expect(all.some((s) => m.at(s.x, s.y) === YARD)).toBe(true);
     });
+    it(`${name}: every yard reads as trampled earth (art review 2026-12-14 fix 3: scuffs, straw, paired ruts, debris)`, () => {
+      for (const [x, y, w, h] of st.plots) {
+        const inYard = all.filter((s) => s.x >= x && s.y >= y && s.x < x + w && s.y < y + h);
+        const n = (re: RegExp) => inYard.filter((s) => re.test(s.f)).length;
+        expect(n(/^sf/), `scuffs ${x},${y}`).toBeGreaterThanOrEqual(6);
+        expect(n(/^st/), `straw ${x},${y}`).toBeGreaterThanOrEqual(1);
+        expect(n(/^ru/), `ruts ${x},${y}`).toBeGreaterThanOrEqual(1);
+        expect(n(/^(pl|de)/), `debris ${x},${y}`).toBeLessThanOrEqual(8); // a little debris, not a junkyard
+      }
+    });
     it(`${name}: nothing on a road, gate apron, wall or the Garage, or off the map`, () => {
       const centre = (st.roads ?? []).flatMap((road) => roadCentre(road));
       const bad: string[] = [];
@@ -55,8 +65,21 @@ describe("dressing placement", () => {
           for (const [gx, gy] of plotGates(p)) if (Math.hypot(s.x - gx, s.y - gy) <= 85) bad.push(`gate ${at}`);
         }
         for (const [x, y] of centre) if (Math.abs(s.x - x) <= ROAD_HW && Math.abs(s.y - y) <= ROAD_HW && Math.hypot(s.x - x, s.y - y) <= ROAD_HW) bad.push(`road ${at}`);
-        const v = m.at(s.x, s.y);
-        if (v !== GRASS && v !== YARD) bad.push(`mask ${v} ${at}`);
+        const v = m.at(s.x, s.y), flat = /^(sf|st|ru)/.test(s.f); // flat yard decals may lie on CLEAR trodden ground
+        if (v !== GRASS && v !== YARD && !(flat && v === CLEAR)) bad.push(`mask ${v} ${at}`);
+        if (!flat && v === CLEAR) bad.push(`not flat on CLEAR ${at}`);
+        if (s.f.startsWith("ru")) { // a rut's whole body: off walls, the Garage and the gate aprons
+          const f = atlas.frames[s.f], hl = (f[2] * f[4] * s.s) / 2, c = Math.cos(s.rot), sn = Math.sin(s.rot);
+          for (let u = -hl; u <= hl; u += 8) {
+            const x = s.x + u * c, y = s.y + u * sn;
+            for (const [wx, wy, ww, wh] of st.walls) if (x > wx - 10 && x < wx + ww + 10 && y > wy - 10 && y < wy + wh + 10) bad.push(`rut on wall ${at}`);
+            for (const p of st.plots) {
+              const cx = p[0] + p[2] / 2, cy = p[1] + p[3] / 2;
+              if (Math.abs(x - cx) <= GARAGE_W / 2 && Math.abs(y - cy) <= GARAGE_H / 2) bad.push(`rut under garage ${at}`);
+              for (const [gx, gy] of plotGates(p)) if (Math.hypot(x - gx, y - gy) <= 85) bad.push(`rut on gate ${at}`);
+            }
+          }
+        }
       }
       expect(bad.slice(0, 5)).toEqual([]);
     });
