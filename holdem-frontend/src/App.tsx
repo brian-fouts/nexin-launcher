@@ -49,7 +49,7 @@ export default function App() {
   }, [url, send]);
 
   useEffect(() => {
-    const t = window.setInterval(() => { tick((n) => n + 1); dispatch({ type: "expire_bubbles", now: Date.now() / 1000 }); }, 250);
+    const t = window.setInterval(() => { tick((n) => n + 1); dispatch({ type: "expire", now: Date.now() / 1000 }); }, 250);
     return () => window.clearInterval(t);
   }, []);
 
@@ -60,6 +60,8 @@ export default function App() {
   }, [store.error]);
 
   const view = store.view;
+  const tease = useCallback((sound: string) => send({ type: "tease", sound }), [send]);
+  const emote = useCallback((id: string) => send({ type: "emote", id }), [send]);
   const clearNotice = useCallback(() => dispatch({ type: "notice", message: "" }), []);
   const act = useCallback((action: Action, amount?: number) => {
     if (!view?.hand) return;
@@ -86,19 +88,19 @@ export default function App() {
   const timer = view.to_act?.deadline ? (secondsUntil(view.to_act.deadline, store) ?? 0) / store.hello.settings.action_seconds : null;
   const teaseLeft = secondsUntil(view.to_act?.tease_at, store);
   const canTease = !!view.to_act && view.to_act.seat !== view.you.seat && teaseLeft != null && teaseLeft <= 0;
+  const teaseTarget = canTease ? view.seats.find((s) => s.seat === view.to_act?.seat)?.name ?? null : null;
   return (
     <div className={`app${showSide ? " side-open" : ""}`}>
       <Header view={view} store={store} muted={muted} toggleMute={() => { setMuted(!muted); setMutedState(!muted); }}
               toggleSide={() => setShowSide(!showSide)} clearNotice={clearNotice} />
       <main className="main">
-        {mainScreen(view) === "starting" ? <Starting /> : <Table view={view} timer={timer} bubbles={store.bubbles} />}
+        {mainScreen(view) === "starting" ? <Starting /> : <Table view={view} timer={timer} />}
         {view.state === "ended" && <Results view={view} rematch={() => send({ type: "rematch" })} />}
       </main>
       <SidePanel chat={store.chat} log={store.log} view={view} me={view.you.name} onSend={(text) => send({ type: "chat", text })} />
       <footer className="bottom">
         <ActionBar view={view} act={act} pre={pre} setPre={setPre} send={send} />
-        <Reactions view={view} menus={store.hello.menus} canTease={canTease}
-                   tease={(sound) => send({ type: "tease", sound })} emote={(id) => send({ type: "emote", id })} />
+        <Reactions menus={store.hello.menus} teaseTarget={teaseTarget} tease={tease} emote={emote} />
       </footer>
     </div>
   );
@@ -118,7 +120,9 @@ function Splash({ title, text }: { title: string; text: string }) {
 function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { view: View; store: Store; muted: boolean;
   toggleMute: () => void; toggleSide: () => void; clearNotice: () => void }) {
   const g = view.game;
-  const msg = pickMessage(store); // errors, notices and the fatal line: the top bar's message line, never over the table
+  // errors, the fatal line, queued-clear reasons, incoming emotes/teases and notices: the top bar's message line,
+  // never over the table
+  const msg = pickMessage(store);
   const left = secondsUntil(g?.next_level_at, store);
   return (
     <header className="top">
@@ -132,7 +136,8 @@ function Header({ view, store, muted, toggleMute, toggleSide, clearNotice }: { v
           <span className="muted">Hand #{g.hand_no}</span>
         </div>
       )}
-      <MessageLine text={msg.text} kind={msg.kind} link={msg.link} onDismiss={msg.dismiss ? clearNotice : undefined} />
+      <MessageLine text={msg.text} kind={msg.kind} link={msg.link} onDismiss={msg.dismiss ? clearNotice : undefined}
+                   reactions={msg.reactions} />
       <div className="top-right">
         {view.watchers.length > 0 && <span className="watchers" title={view.watchers.join(", ")}>👁 {view.watchers.length}</span>}
         <span className="me" style={{ color: view.you.color }}>{view.you.name}{view.you.role === "watcher" ? " (watching)" : ""}</span>

@@ -90,14 +90,17 @@ describe("store", () => {
     expect(s.log.map((l) => l.n)).toEqual([1, 2]);
     expect(secondsUntil(1010, s, 990)).toBeCloseTo(10); // server clock 1000 when local was 990
   });
-  it("chat passes text through; emotes and teases make bubbles that expire", () => {
-    let s = reduce(initial, { type: "chat", n: 1, t: 0, name: "Sam", role: "player", color: "#fff", text: "f*** this" });
+  it("chat passes text through; emotes and teases become message-line reactions that expire", () => {
+    const hello = { type: "hello", protocol: 1, role: "player", identity: "i", name: "me", host: "h", settings: {} as never,
+      schedule: [], menus: { emotes: { clap: "Clap" }, teases: { crickets: "Crickets" } }, log: [], chat: [], now: 100 } as never;
+    let s = reduce(reduce(initial, hello, 100), { type: "chat", n: 1, t: 0, name: "Sam", role: "player", color: "#fff", text: "f*** this" });
     expect(s.chat[0].text).toBe("f*** this");
     s = reduce(s, { type: "emote", from: "Sam", seat: 2, id: "clap", color: "#fff" }, 100);
     s = reduce(s, { type: "tease", from: "Jo", color: "#fff", target_seat: 1, sound: "crickets" }, 101);
-    expect(s.bubbles.map((b) => b.seat)).toEqual([2, 1]);
-    s = reduce(s, { type: "expire_bubbles", now: 103.5 });
-    expect(s.bubbles.map((b) => b.seat)).toEqual([1]);
+    expect(s.reactions.map((r) => [r.from, r.icon, r.label])).toEqual([["Sam", "👏", "Clap"], ["Jo", "🦗", "Crickets"]]);
+    s = reduce(s, { type: "expire", now: 103.5 });
+    expect(s.reactions.map((r) => r.from)).toEqual(["Jo"]);
+    expect(reduce(s, { type: "expire", now: 103.6 })).toBe(s); // nothing expired: the same store, nothing re-renders
   });
 });
 

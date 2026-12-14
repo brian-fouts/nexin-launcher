@@ -1,6 +1,8 @@
 import type { ChatLine, GameEvent, Level, LogLine, ServerMessage, Settings, View } from "../net/protocol";
+import { addReaction, reactionFor, REACTION_SECONDS, type Reaction } from "./reactions";
 
-export type Bubble = { id: number; seat: number | null; text: string; color: string; at: number };
+/** How long a queued-action clear reason stays in the message line (H2: at least 3 s). */
+export const NOTE_SECONDS = 4;
 export type Store = {
   hello: { role: string; identity: string; settings: Settings; schedule: Level[];
            menus: { teases: Record<string, string>; emotes: Record<string, string> } } | null;
@@ -8,7 +10,8 @@ export type Store = {
   seq: number;
   log: LogLine[];
   chat: ChatLine[];
-  bubbles: Bubble[];
+  reactions: Reaction[]; // incoming emotes/teases, shown in the top bar's message line (never over the table)
+  note: { text: string; at: number } | null; // why a queued action was cleared
   error: string | null;
   fatal: string | null;
   notice: string | null;
@@ -16,10 +19,9 @@ export type Store = {
   lastEvents: GameEvent[];
 };
 
-export const initial: Store = { hello: null, view: null, seq: 0, log: [], chat: [], bubbles: [], error: null, fatal: null,
+export const initial: Store = { hello: null, view: null, seq: 0, log: [], chat: [], reactions: [], note: null, error: null, fatal: null,
   notice: null, clockOffset: 0, lastEvents: [] };
 
-let bubbleId = 0;
 const KEEP_LOG = 500;
 const KEEP_CHAT = 200;
 
@@ -28,7 +30,7 @@ function merge<T extends { n: number }>(old: T[], add: T[], keep: number): T[] {
   return [...old, ...add.filter((l) => !seen.has(l.n))].slice(-keep);
 }
 
-export type Msg = ServerMessage | { type: "clear_error" } | { type: "expire_bubbles"; now: number } | { type: "closed" };
+export type Msg = ServerMessage | { type: "clear_error" } | { type: "expire"; now: number } | { type: "note"; text: string; now: number } | { type: "closed" };
 
 export function reduce(s: Store, m: Msg, localNow: number = Date.now() / 1000): Store {
   switch (m.type) {
@@ -42,17 +44,24 @@ export function reduce(s: Store, m: Msg, localNow: number = Date.now() / 1000): 
     case "chat":
       return { ...s, chat: merge(s.chat, [m], KEEP_CHAT) };
     case "tease":
-      return { ...s, bubbles: [...s.bubbles, { id: ++bubbleId, seat: m.target_seat, text: `${m.from}: ${m.sound}`, color: m.color, at: localNow }] };
-    case "emote":
-      return { ...s, bubbles: [...s.bubbles, { id: ++bubbleId, seat: m.seat, text: `${m.from}: ${m.id}`, color: m.color, at: localNow }] };
+    case "emote": {
+      const r = reactionFor(m.type, m.type === "emote" ? m.id : m.sound, m.from, m.color, s.hello?.menus, localNow);
+      return r ? { ...s, reactions: addReaction(s.reactions, r) } : s; // HQ6: unknown ids are dropped
+    }
     case "error":
       return m.fatal ? { ...s, fatal: m.message } : { ...s, error: m.message };
     case "notice":
       return { ...s, notice: m.message };
     case "clear_error":
       return { ...s, error: null };
-    case "expire_bubbles":
-      return { ...s, bubbles: s.bubbles.filter((b) => m.now - b.at < 3) };
+    case "note":
+      return { ...s, note: m.text ? { text: m.text, at: m.now } : null };
+    case "expire": {
+      // HQ8: same object back when nothing expired, so a tick re-renders nothing
+      const reactions = s.reactions.filter((r) => m.now - r.at < REACTION_SECONDS);
+      const note = s.note && m.now - s.note.at >= NOTE_SECONDS ? null : s.note;
+      return reactions.length === s.reactions.length && note === s.note ? s : { ...s, reactions, note };
+    }
     case "closed":
       return s.fatal ? s : { ...s, fatal: "Disconnected." };
     default:

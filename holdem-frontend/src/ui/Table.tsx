@@ -1,7 +1,5 @@
 import type { SeatView, View } from "../net/protocol";
 import { cardUrl, chipStack, formatChips, seatPositions } from "../game/layout";
-import type { Bubble } from "../game/store";
-import { EMOTE_ICONS, TEASE_ICONS } from "../audio/sounds";
 
 export function Card({ card, small }: { card?: string | null; small?: boolean }) {
   const url = cardUrl(card);
@@ -40,13 +38,7 @@ export function Chips({ amount }: { amount: number }) {
   );
 }
 
-function bubbleIcon(text: string) {
-  const id = text.split(": ").pop() ?? "";
-  return EMOTE_ICONS[id] ?? TEASE_ICONS[id] ?? "💬";
-}
-
-function Seat({ s, view, pos, timer, bubbles }: { s: SeatView; view: View; pos: { x: number; y: number };
-  timer: number | null; bubbles: Bubble[] }) {
+function Seat({ s, view, pos, timer }: { s: SeatView; view: View; pos: { x: number; y: number }; timer: number | null }) {
   const acting = view.to_act?.seat === s.seat;
   const button = view.game?.button === s.seat && view.state === "playing";
   const winner = view.hand?.winners.find((w) => w.seat === s.seat);
@@ -76,7 +68,6 @@ function Seat({ s, view, pos, timer, bubbles }: { s: SeatView; view: View; pos: 
         {winner && <div className="seat-win">+{formatChips(winner.amount)}{winner.hand ? ` · ${winner.hand}` : ""}</div>}
       </div>
       {button && <div className="dealer" title="Dealer button">D</div>}
-      {bubbles.map((b) => <div key={b.id} className="bubble" style={{ borderColor: b.color }}>{bubbleIcon(b.text)}<small>{b.text.split(": ")[0]}</small></div>)}
     </div>
   );
 }
@@ -85,7 +76,7 @@ export function ordinal(n: number) {
   return n === 1 ? "1st" : n === 2 ? "2nd" : n === 3 ? "3rd" : `${n}th`;
 }
 
-export function Table({ view, timer, bubbles }: { view: View; timer: number | null; bubbles: Bubble[] }) {
+export function Table({ view, timer }: { view: View; timer: number | null }) {
   const pos = seatPositions(view.max_players, view.you.seat);
   const h = view.hand;
   const winning = h?.phase === "done" && h.winners.length > 0;
@@ -111,8 +102,7 @@ export function Table({ view, timer, bubbles }: { view: View; timer: number | nu
       {view.seats.filter((s) => s.bet).map((s) => (
         <div key={`b${s.seat}`} className="seat-bet" style={{ left: `${pos[s.seat].x + (50 - pos[s.seat].x) * 0.36}%`, top: `${pos[s.seat].y + (50 - pos[s.seat].y) * 0.42}%` }}>
           <Chips amount={s.bet!} /></div>))}
-      {view.seats.map((s) => <Seat key={s.seat} s={s} view={view} pos={pos[s.seat]} timer={timer} bubbles={bubbles.filter((b) => b.seat === s.seat)} />)}
-      <div className="watcher-bubbles">{bubbles.filter((b) => b.seat == null).map((b) => <div key={b.id} className="bubble float" style={{ borderColor: b.color }}>{bubbleIcon(b.text)}<small>{b.text.split(": ")[0]}</small></div>)}</div>
+      {view.seats.map((s) => <Seat key={s.seat} s={s} view={view} pos={pos[s.seat]} timer={timer} />)}
     </div>
   );
 }

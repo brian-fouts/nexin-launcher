@@ -12,7 +12,7 @@ body { background: radial-gradient(ellipse at 50% 30%, #3a0c28 0%, var(--bg) 70%
 button { font: inherit; cursor: pointer; }
 .muted { color: var(--muted); }
 
-.app { display: grid; height: 100%; grid-template-columns: 1fr var(--side); grid-template-rows: auto 1fr auto;
+.app { display: grid; height: 100%; grid-template-columns: 1fr var(--side); grid-template-rows: 52px 1fr 88px;
   grid-template-areas: "top top" "main side" "bottom side"; }
 .top { grid-area: top; display: flex; align-items: center; gap: 18px; padding: 8px 14px; background: var(--panel);
   border-bottom: 3px solid var(--ink); box-shadow: inset 0 -2px 0 var(--cyan); height: 52px; box-sizing: border-box; }
@@ -21,6 +21,10 @@ button { font: inherit; cursor: pointer; }
 .msg-line { flex: 1 1 360px; min-width: 160px; max-width: 520px; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex;
   align-items: center; gap: 10px; overflow: hidden; font-size: 13px; font-weight: 600; color: #f4eef2; background: rgba(0,0,0,.35);
   border: 2px solid var(--ink); }
+/* emotes and teases: "name: icon label" per sender; long names are cut at 120 px */
+.msg-react { white-space: nowrap; }
+.msg-react + .msg-react { margin-left: 14px; }
+.msg-name { display: inline-block; vertical-align: bottom; max-width: 120px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .msg-line.warn { color: #fff; box-shadow: inset 4px 0 0 var(--red); }
 .msg-line.info { color: var(--cyan); }
@@ -41,8 +45,11 @@ button { font: inherit; cursor: pointer; }
 
 .main { grid-area: main; position: relative; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .side { grid-area: side; display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-left: 3px solid var(--ink); }
-.bottom { grid-area: bottom; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: var(--panel);
-  border-top: 3px solid var(--ink); min-height: 84px; flex-wrap: wrap; }
+/* The bottom bar (feedback d5d6408b, H1): fixed height, fixed-width groups, nothing wraps. Width budget: actions 470 +
+   emotes 195 + tease 104 + 2 gaps of 10 + 24 padding = 813 px, which fits the bar from 1024 px wide up (the side
+   panel narrows to 200 px below 1200). Narrower (phones) the bar scrolls sideways instead of growing. */
+.bottom { grid-area: bottom; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel);
+  border-top: 3px solid var(--ink); height: 88px; box-sizing: border-box; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
 
 /* ---------- table ---------- */
 .table-wrap { position: relative; width: min(92%, 150vh); aspect-ratio: 2 / 1.05; margin: 40px 70px; }
@@ -96,15 +103,6 @@ button { font: inherit; cursor: pointer; }
   border: 3px solid var(--ink); color: #fff; font-weight: 900; font-size: 12px; display: grid; place-items: center;
   box-shadow: inset -4px -4px 0 rgba(0,0,0,.2), inset 3px 3px 0 rgba(255,255,255,.35); z-index: 3; }
 .seat-bet { position: absolute; transform: translate(-50%, -50%); z-index: 1; pointer-events: none; }
-.bubble { position: absolute; top: -48px; left: 50%; transform: translateX(-50%); background: #fff; color: #111; border: 3px solid;
-  border-radius: 14px; padding: 2px 8px; font-size: 22px; display: flex; flex-direction: column; align-items: center;
-  animation: pop 3s ease-out forwards; z-index: 5; white-space: nowrap; }
-.bubble small { font-size: 10px; font-weight: 700; }
-.watcher-bubbles { position: absolute; right: -60px; bottom: 0; }
-.bubble.float { position: relative; top: auto; left: auto; transform: none; margin-top: 6px; }
-@keyframes pop { 0% { transform: translateX(-50%) scale(.3); } 10% { transform: translateX(-50%) scale(1.15); }
-  20%, 80% { transform: translateX(-50%) scale(1); opacity: 1; } 100% { transform: translateX(-50%) translateY(-20px); opacity: 0; } }
-
 /* ---------- side panel ---------- */
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
 .tabs button { flex: 1; background: none; border: 0; color: var(--muted); padding: 10px; font-weight: 700; position: relative; }
@@ -139,30 +137,44 @@ button { font: inherit; cursor: pointer; }
 .btn.raise-btn { background: var(--red); }
 .btn.start { background: var(--red); font-size: 20px; padding: 14px 28px; border-radius: 999px;
   box-shadow: inset -6px -6px 0 rgba(0,0,0,.2), inset 4px 4px 0 rgba(255,255,255,.3); }
-.actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; flex: 1; }
+.actions { flex: none; width: 470px; height: 66px; display: flex; align-items: center; gap: 10px; overflow: hidden; }
+.act-msg { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; max-height: 66px; }
+.act-left { flex: none; width: 190px; height: 66px; display: flex; flex-direction: column; gap: 2px; }
+.act-info { height: 16px; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.act-info .hand-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the off-turn hint slot: one fixed line; on your turn it stays, empty */
+.act-hint { height: 16px; font-size: 11px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.act-btns { height: 30px; display: flex; gap: 6px; align-items: center; }
+.act-btns .btn { height: 30px; padding: 0 8px; font-size: 13px; border-radius: 10px; white-space: nowrap; overflow: hidden; }
+.act-btns .btn.danger { width: 62px; justify-content: center; }
+.act-btns .btn.call { width: 122px; justify-content: center; }
+.act-raise { flex: none; width: 270px; height: 66px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.btn.tiny { padding: 0 6px; height: 16px; font-size: 10px; border-width: 1px; border-radius: 6px; flex: none; }
 .hand-name { color: var(--orange); font-weight: 800; }
-.pre { display: flex; gap: 4px; align-items: center; font-size: 14px; }
-.raise { display: flex; flex-direction: column; gap: 4px; }
-.presets { display: flex; gap: 4px; }
-.chip-btn { background: #0008; color: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 12px; }
-.raise-row { display: flex; gap: 6px; align-items: center; }
-.raise-row input[type=range] { width: 180px; accent-color: var(--red); }
-.amount { width: 90px; background: #000a; color: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px; }
-.reactions { display: flex; gap: 8px; margin-left: auto; position: relative; }
-.tease, .emote { position: relative; display: flex; }
-.tease-btn { background: #ff4fb8; color: var(--ink); animation: nudge 1s ease-in-out infinite; }
-.tease-pick { border-left: 0; border-radius: 0 12px 12px 0; padding: 9px 8px; }
-.tease .tease-btn { border-radius: 12px 0 0 12px; }
+.pre { display: flex; gap: 4px; align-items: center; font-size: 13px; white-space: nowrap; }
+.presets { display: flex; gap: 4px; height: 22px; }
+.chip-btn { background: #0008; color: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; font-size: 11px;
+  height: 22px; white-space: nowrap; }
+.raise-row { display: flex; gap: 6px; align-items: center; height: 32px; }
+.raise-row input[type=range] { width: 96px; margin: 0; accent-color: var(--red); }
+.amount { width: 58px; height: 28px; background: #000a; color: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 0 4px; }
+.raise-row .btn.raise-btn { width: 104px; height: 30px; padding: 0 6px; font-size: 12px; border-radius: 10px; justify-content: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reactions { flex: none; display: flex; gap: 10px; margin-left: auto; height: 66px; align-items: center; }
+/* 12 emote tiles, 2 x 6, 30 px each (H1: 28-32 px) */
+.emotes { flex: none; width: 195px; height: 63px; display: grid; grid-template-columns: repeat(6, 30px); grid-auto-rows: 30px; gap: 3px; }
+.tile { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; font-size: 17px; line-height: 1; color: #fff;
+  background: #2b2b2b; border: 2px solid var(--ink); border-radius: 8px; overflow: hidden; }
+.tile:hover { filter: brightness(1.25); }
+.tease { flex: none; width: 104px; height: 63px; display: flex; flex-direction: column; gap: 3px; }
+.tease .tease-btn { width: 104px; height: 30px; padding: 0 6px; font-size: 11px; border-radius: 8px; justify-content: center; }
+.tease-who { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tease-btn:disabled { background: #2b2b2b; color: var(--muted); cursor: default; filter: none; }
+.tease-btn.ready { background: #ff4fb8; color: var(--ink); animation: nudge 1s ease-in-out infinite; }
 @keyframes nudge { 50% { transform: rotate(-2deg) scale(1.03); } }
-.menu { position: absolute; z-index: 20; background: #151015; border: 2px solid var(--ink); border-radius: 12px; padding: 6px;
-  display: flex; flex-direction: column; gap: 2px; min-width: 180px; box-shadow: 0 10px 30px #000a; }
-.menu.up { bottom: calc(100% + 6px); right: 0; }
-.menu button { background: none; color: #fff; border: 0; text-align: left; padding: 6px 8px; border-radius: 8px; }
-.menu button:hover, .menu button.on { background: #ffffff14; }
-.menu.grid { display: grid; grid-template-columns: repeat(4, 1fr); min-width: 300px; }
-.menu.grid button { display: flex; flex-direction: column; align-items: center; }
-.menu.grid span { font-size: 26px; }
-.menu.grid small { font-size: 10px; color: var(--muted); }
+.tease .tease-pick { width: 104px; display: flex; gap: 4px; justify-content: flex-start; padding: 0 6px; }
+.tease-pick span { font-size: 15px; flex: none; }
+.tease-pick small { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- starting, results, splash ---------- */
 .starting, .splash { text-align: center; max-width: 720px; padding: 20px; }
@@ -190,6 +202,7 @@ button { font: inherit; cursor: pointer; }
   .blinds .muted { display: none; }
   .msg-line { min-width: 0; flex-basis: 120px; }
 }
+@media (min-width: 901px) and (max-width: 1199px) { :root { --side: 200px; } }
 
 /* No selectable text anywhere in a game: drag-select and double-click selection steal focus and break hotkeys.
    Typing fields stay selectable. Guarded by noTextSelect.test.ts. */
