@@ -428,57 +428,99 @@ export function hookOutline(steps = 18): [number, number][] {
 /** The hook's iron (step 8, brief B): dark worn matte iron, a softer lighter edge on the outside of the curve. */
 export const HOOK_IRON = { dark: "#3d3a36", mid: "#524d47", light: "#6a645c", edge: "rgba(150,142,130,.55)", blood: "#5a0e0e" };
 
+/** hookOutline(18)'s tip: the last outer point. */
+export const HOOK_TIP_INDEX = 18;
+
+/** The hook's fixed pieces in hook-local units, built once per page (CTO HL5: no outline, arrays or closures per draw):
+ *  the blade (hookOutline), shank, eye ring, the eye's highlight, the lit edge, scratches, barb and blood. */
+type HookPaths = { blade: Path2D; shank: Path2D; eye: Path2D; eyeLit: Path2D; edge: Path2D; scratch: Path2D; barb: Path2D; blood: Path2D };
+let hookPaths: HookPaths | null = null;
+/** How many times the hook's paths were built (tests: once for any number of draws). */
+export let hookPathBuilds = 0;
+function buildHookPaths(): HookPaths {
+  hookPathBuilds++;
+  const { cx, cy, R } = HOOK_CURVE, pts = hookOutline();
+  const blade = new Path2D();
+  pts.forEach(([px, py], k) => (k ? blade.lineTo(px, py) : blade.moveTo(px, py)));
+  blade.closePath();
+  const shank = new Path2D(); shank.moveTo(HOOK_EYE.x + HOOK_EYE.r - 0.5, 0); shank.lineTo(cx + 0.5, cy - R);
+  const eye = new Path2D(); eye.arc(HOOK_EYE.x, 0, HOOK_EYE.r, 0, Math.PI * 2);
+  const eyeLit = new Path2D(); eyeLit.arc(HOOK_EYE.x, 0, HOOK_EYE.r, -2.4, -0.7);
+  const edge = new Path2D(); edge.arc(cx, cy, HOOK_EDGE.rr, HOOK_EDGE.a0, HOOK_EDGE.a1);
+  const scratch = new Path2D();
+  scratch.moveTo(cx + 2, cy - R - 1.2); scratch.lineTo(cx + 5, cy - R - 0.4); scratch.moveTo(cx + R + 1, cy - 2); scratch.lineTo(cx + R + 1.6, cy + 1.5);
+  // the barb behind the point, raking backwards (iron)
+  const th = -Math.PI / 2 + Math.PI * 1.05, bx = cx + Math.cos(th) * 8, by = cy + Math.sin(th) * 8;
+  const barb = new Path2D(); barb.moveTo(bx + 1.5, by - 1.5); barb.lineTo(bx - 6, by + 4.5); barb.lineTo(bx + 2.5, by + 1.5); barb.closePath();
+  // blood near the point only: a dark smear and a few drips (one colour: one fill, each drop its own subpath)
+  const tip = pts[HOOK_TIP_INDEX], blood = new Path2D();
+  for (const [dx, dy, rr] of [[tip[0], tip[1] + 1.4, 1.3], [tip[0] + 0.5, tip[1] + 3.8, 0.9], [bx - 1.5, by + 2.5, 1.1]] as const) {
+    blood.moveTo(dx + rr, dy); blood.arc(dx, dy, rr, 0, Math.PI * 2);
+  }
+  return { blade, shank, eye, eyeLit, edge, scratch, barb, blood };
+}
+/** The curve's iron gradient (hook-local units, so one per context serves every hook). */
+const ironOf = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
+function hookIron(g2: CanvasRenderingContext2D): CanvasGradient {
+  let iron = ironOf.get(g2);
+  if (!iron) {
+    const { cx, cy, R } = HOOK_CURVE;
+    iron = g2.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    iron.addColorStop(0, HOOK_IRON.light); iron.addColorStop(0.45, HOOK_IRON.mid); iron.addColorStop(1, HOOK_IRON.dark);
+    ironOf.set(g2, iron);
+  }
+  return iron;
+}
+/** The soft drop shadow's two passes (screen down-right): offset per unit scale, alpha as a ready colour. */
+const HOOK_SHADOW = [[2.6, 3.2, "rgba(0,0,0,0.16)"], [1.6, 2, "rgba(0,0,0,0.2)"]] as const;
+
 /** The meat hook, sized to its hitbox (step 8): the curve's outer diameter is 2r and is centred on the hook's hit point;
  *  the shank and eye trail back toward the thrower (thinner, darker: not part of the hit test), about 3r eye to curve.
  *  Dark worn matte iron, blood only near the point, no outline: a soft drop shadow down-right separates it from
- *  water and grass. Points the way it flies (`a`). */
+ *  water and grass. Points the way it flies (`a`). Cached paths and gradient, one save/restore + one for the edge's
+ *  clip, no allocation (HL5). */
 export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, r: number) {
-  const s = hookScale(r), { cx, cy, R } = HOOK_CURVE;
-  const pts = hookOutline();
-  const blade = () => { g2.beginPath(); pts.forEach(([px, py], k) => (k ? g2.lineTo(px, py) : g2.moveTo(px, py))); g2.closePath(); };
-  const shank = () => { g2.beginPath(); g2.moveTo(HOOK_EYE.x + HOOK_EYE.r - 0.5, 0); g2.lineTo(cx + 0.5, cy - R); };
+  const P = hookPaths ??= buildHookPaths();
+  const s = hookScale(r), { cx, cy } = HOOK_CURVE;
   g2.save(); g2.translate(x, y);
-  for (const [dx, dy, al] of [[2.6, 3.2, 0.16], [1.6, 2, 0.2]] as const) { // the soft drop shadow (screen down-right)
-    g2.save(); g2.translate(dx * s, dy * s); g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy);
-    g2.fillStyle = `rgba(0,0,0,${al})`; g2.strokeStyle = `rgba(0,0,0,${al})`; g2.lineCap = "round";
-    blade(); g2.fill(); g2.lineWidth = 3; shank(); g2.stroke();
-    g2.lineWidth = 2.4; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, 0, Math.PI * 2); g2.stroke();
-    g2.restore();
+  g2.lineCap = "round"; g2.lineJoin = "round";
+  for (const [dx, dy, col] of HOOK_SHADOW) { // the soft drop shadow: placed, drawn, the transform undone (no save)
+    g2.translate(dx * s, dy * s); g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy);
+    g2.fillStyle = col; g2.strokeStyle = col;
+    g2.fill(P.blade); g2.lineWidth = 3; g2.stroke(P.shank); g2.lineWidth = 2.4; g2.stroke(P.eye);
+    g2.translate(cx, cy); g2.scale(1 / s, 1 / s); g2.rotate(-a); g2.translate(-dx * s, -dy * s);
   }
   g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy); // the curve's centre on the hit point
-  g2.lineCap = "round"; g2.lineJoin = "round";
   // shank and eye: secondary, thinner and darker than the curve
-  g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.6; shank(); g2.stroke();
-  g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.2; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, 0, Math.PI * 2); g2.stroke();
-  g2.strokeStyle = "rgba(120,113,104,.6)"; g2.lineWidth = 0.8; g2.beginPath(); g2.arc(HOOK_EYE.x, 0, HOOK_EYE.r, -2.4, -0.7); g2.stroke();
+  g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.6; g2.stroke(P.shank);
+  g2.lineWidth = 2.2; g2.stroke(P.eye);
+  g2.strokeStyle = "rgba(120,113,104,.6)"; g2.lineWidth = 0.8; g2.stroke(P.eyeLit);
   // the curve: matte iron, darker toward the point
-  const iron = g2.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-  iron.addColorStop(0, HOOK_IRON.light); iron.addColorStop(0.45, HOOK_IRON.mid); iron.addColorStop(1, HOOK_IRON.dark);
-  g2.fillStyle = iron; blade(); g2.fill();
+  g2.fillStyle = hookIron(g2); g2.fill(P.blade);
   // a soft lighter edge on the outside of the curve's upper part (facing the top-left light), clipped to the blade so it
   // ends where the blade ends (art-director r1: it ran past the blade as a floating arc)
-  g2.save(); blade(); g2.clip();
-  g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = HOOK_EDGE.lw;
-  g2.beginPath(); g2.arc(cx, cy, HOOK_EDGE.rr, HOOK_EDGE.a0, HOOK_EDGE.a1); g2.stroke();
+  g2.save(); g2.clip(P.blade);
+  g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = HOOK_EDGE.lw; g2.stroke(P.edge);
   g2.restore();
   // two faint scratches
-  g2.strokeStyle = "rgba(160,152,140,.35)"; g2.lineWidth = 0.5;
-  g2.beginPath(); g2.moveTo(cx + 2, cy - R - 1.2); g2.lineTo(cx + 5, cy - R - 0.4); g2.moveTo(cx + R + 1, cy - 2); g2.lineTo(cx + R + 1.6, cy + 1.5); g2.stroke();
-  // the barb behind the point, raking backwards (iron)
-  const tip = pts[HOOK_TIP_INDEX];
-  const th = -Math.PI / 2 + Math.PI * 1.05, bx = cx + Math.cos(th) * 8, by = cy + Math.sin(th) * 8;
-  g2.fillStyle = HOOK_IRON.dark;
-  g2.beginPath(); g2.moveTo(bx + 1.5, by - 1.5); g2.lineTo(bx - 6, by + 4.5); g2.lineTo(bx + 2.5, by + 1.5); g2.closePath(); g2.fill();
-  // blood near the point only: a dark smear and a few drips
-  g2.fillStyle = HOOK_IRON.blood;
-  for (const [dx, dy, rr] of [[tip[0], tip[1] + 1.4, 1.3], [tip[0] + 0.5, tip[1] + 3.8, 0.9], [bx - 1.5, by + 2.5, 1.1]] as const) {
-    g2.beginPath(); g2.arc(dx, dy, rr, 0, Math.PI * 2); g2.fill();
-  }
+  g2.strokeStyle = "rgba(160,152,140,.35)"; g2.lineWidth = 0.5; g2.stroke(P.scratch);
+  g2.fillStyle = HOOK_IRON.dark; g2.fill(P.barb);
+  g2.fillStyle = HOOK_IRON.blood; g2.fill(P.blood);
   g2.restore();
 }
 
-/** hookOutline(18)'s tip: the last outer point. */
-export const HOOK_TIP_INDEX = 18;
+/** Every flying hook whose head is near the view (`rect` = the visible world [x0, y0, x1, y1]; a hook reaches about 3r
+ *  from its head, eye to curve, so a head farther than 3r outside draws nothing: HL5). */
+export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any }[],
+  angles: ReadonlyMap<any, number>, rect: readonly number[]) {
+  for (const hk of hooks) if (hookNearView(hk.x, hk.y, hk.r, rect)) drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r);
+}
+
+/** Is a hook with its head at (x, y) and hitbox r within 3r of the view rect [x0, y0, x1, y1]? */
+export function hookNearView(x: number, y: number, r: number, rect: readonly number[]): boolean {
+  const m = 3 * r;
+  return x >= rect[0] - m && x <= rect[2] + m && y >= rect[1] - m && y <= rect[3] + m;
+}
 
 /** Blood: eruptions that fly and land as splatter, which fades after a while. */
 export class Blood {

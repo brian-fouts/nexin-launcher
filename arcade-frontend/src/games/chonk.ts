@@ -1,5 +1,5 @@
 import { play } from "../audio";
-import { Blood, drawMeatHook, drawRiverFlow } from "./chonkArt";
+import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, type Rect } from "./chonkChain";
 import { hookEye } from "./chonkArtLogic";
 import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
@@ -308,7 +308,7 @@ export default function chonk(c: GameCtx): GameClient {
       }
       seenRect[0] = wx0; seenRect[1] = wy0; seenRect[2] = wx1; seenRect[3] = (h - f.oy) / f.s;
       chains.draw(g2, seenRect);
-      for (const hk of hooks as any[]) drawMeatHook(g2, hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // step 8: the curve is the hitbox
+      drawMeatHooks(g2, hooks, hookAngle, seenRect); // step 8: the curve is the hitbox; off-screen hooks skipped (HL5)
       fountainFx.draw(g2, now); // sparks, chips, dust and the lodged hooks
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
