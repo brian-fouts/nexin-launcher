@@ -245,28 +245,35 @@ def test_generation_is_fast_and_never_runs_in_a_tick(monkeypatch):
         g.step(1 / g.TICK)
 
 
-# Feedback: crossing a band says "Checkpoint k/n", once per band, in order
+# Feedback: crossing a band says "Checkpoint k/n", once per band, in order (step 10: crossing its far edge counts,
+# touching it doesn't)
 def test_crossing_a_band_toasts_checkpoint_k_of_n():
     from arcade.games import sugar
     g = sugar.Game({"start_level": 1}, random.Random(1))
     g.add_player("a", "A")
     g.begin()
-    a, T, n = g.players["a"], escape.T, len(g.L["bands"])
+    a, n = g.players["a"], len(g.L["bands"])
 
-    def stand(band, tile=0):
-        x, y = g.L["bands"][band - 1][tile]
-        a.x, a.y = (x + .5) * T, (y + .5) * T
+    def cross(band, back=False):
+        b = g.bands[band - 1]
+        a.x, a.y = b.at(b.far - 2, (b.lo + b.hi) / 2)
+        a.kx, a.ky, a.ready = b.fx, b.fy, 0.0
         g.fx.clear()
-        g._revives()  # the checkpoint check runs here, once a tick
+        g._move(a, 1 / 30)  # over the far edge
+        a.kx = a.ky = 0.0
         return [f for f in g.fx if f["k"] == "checkpoint"]
-    got = stand(1)
+    b1 = g.bands[0]
+    a.x, a.y = b1.at(b1.near + 40, (b1.lo + b1.hi) / 2)
+    g.fx.clear()
+    g._revives()
+    assert [f for f in g.fx if f["k"] == "checkpoint"] == [] and g.band_at == 0  # standing on it: not yet
+    got = cross(1)
     assert len(got) == 1 and got[0]["band"] == 1 and got[0]["of"] == n
-    assert stand(1, -1) == []  # another tile of the same band: counted once
-    got = stand(2)
+    got = cross(2)
     assert got[0]["band"] == 2 and g.band_at == 2
-    assert stand(1) == [] and g.band_at == 2  # back onto band 1: no toast, you still respawn at band 2
-    x, y = g.L["bands"][1][0]
-    assert g.checkpoint == (x, y)
+    a.crossed = 0  # someone else crossing band 1 later: no toast, the team still respawns at band 2
+    assert cross(1) == [] and g.band_at == 2
+    assert g.checkpoint == tuple(g.bands[1].spawn[0])
 
 
 # game-designer review of step 7: a necromancer never leaves its zone, so its reach stays zone + 0.63 tiles at runtime

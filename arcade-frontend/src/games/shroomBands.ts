@@ -7,6 +7,8 @@
 // the respawn facing all read it, so they never disagree. Until step 10's route-order normal lands it is taken from
 // the road's walking distance to the exit E (forward is where that distance drops); step 10 swaps the source here.
 
+import { bandForwardAt, type BandGeom } from "./shroomOneWay";
+
 /** A checkpoint band: its tiles [col, row] and its forward direction (a unit axis step: fx, fy in -1..1). */
 export type Band = { tiles: [number, number][]; fx: number; fy: number };
 
@@ -32,7 +34,7 @@ export function exitDistance(rows: string[]): Int32Array {
  * The level's checkpoint bands (4-connected groups of C tiles) and each one's forward direction: the axis step whose
  * road beyond the band is nearest the exit (fallback +x when the band touches no road, e.g. a test map).
  */
-export function bandForward(lvl: { map: string[] }): Band[] {
+export function bandForward(lvl: { map: string[]; bd?: readonly BandGeom[]; t?: number }): Band[] {
   const rows = lvl.map, H = rows.length, W = rows[0]?.length ?? 0;
   const dist = exitDistance(rows), seen = new Uint8Array(W * H), bands: Band[] = [];
   for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
@@ -50,6 +52,9 @@ export function bandForward(lvl: { map: string[] }): Band[] {
       const v = dist[rr * W + cc];
       if (v >= 0 && v < bestD) { bestD = v; best = [dc, dr]; }
     }
+    // step 10: the server's route-order normal (static `bd`) wins when the level has it
+    const T = lvl.t ?? 32, srv = bandForwardAt(lvl.bd, (c + .5) * T, (r + .5) * T);
+    if (srv) best = srv;
     bands.push({ tiles, fx: best[0], fy: best[1] });
   }
   return bands;

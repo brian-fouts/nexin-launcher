@@ -30,8 +30,8 @@ POLAR = polarmaps.build()
 # Brief (docs/arcade/escape-games.md "Shroom World brief: linear maps + race checkpoints"): one linear road per level,
 # brick bands right across it as race checkpoints, and one new hazard per level; each hint names only what's new.
 SHROOM_LEVELS = [  # (seed, name, hint, level)
-    (5, "The Come-Up", "Stay on the road. Mutants cross it: wait for your window. Brick bands across the road are "
-                       "checkpoints: safe, and they save your place. Shrooms go to your bag: 1-6 eats one, three active at once is a "
+    (5, "The Come-Up", "Stay on the road. Mutants cross it: wait for your window. Bands across the road are "
+                       "checkpoints: safe, no way back, and crossing one brings fallen friends back. Shrooms go to your bag: 1-6 eats one, three active at once is a "
                        "bad trip.", 1),
     (9, "Jester Alley", "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley.", 2),
     (7, "Spiral Garden", "New: trolls swing flails over the narrow road. Let the ball pass, then go.", 3),

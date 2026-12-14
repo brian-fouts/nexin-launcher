@@ -59,7 +59,7 @@ export const GAMES: GameInfo[] = [
     slug: "sugar-rush", name: "Shroom World", accent: "#b46cff",
     tagline: "A co-op trip through a psychedelic maze. Pocket magic mushrooms and eat them when you dare: three active at once is a BAD TRIP.",
     controls: ["Click/hold or WASD to walk · shift+click queues waypoints (S stops) · C camera · leaving the path is death", "Shrooms go to your 6 inventory slots; keys 1-6 eat one (+10). Each lasts a minute and makes the ground sway; 3 active at once is a bad trip",
-      "Walk over fallen friends to revive. A golden shroom gives +1 continue"],
+      "Walk over fallen friends to revive; crossing a checkpoint band brings back the fallen behind it, and there's no way back past one. A golden shroom gives +1 continue"],
     fun: "Greed versus control: every shroom is points, but while it lasts the world breathes harder and the paths feel narrower. Grinning jesters, whirling spirals and your own runaway shadow keep the team scrambling.",
   },
   {

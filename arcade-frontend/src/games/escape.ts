@@ -19,6 +19,7 @@ import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
+import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 import { bandForward, drawBands } from "./shroomBands";
 
@@ -74,6 +75,7 @@ export default function escape(c: GameCtx): GameClient {
   const mouse = { x: 0, y: 0 };
   let lastK = "0,0";
   const maps = new Map<number, string[]>(); // level version -> map rows
+  const bandsOf = new Map<number, BandGeom[]>(); // level version -> Shroom World's band geometry (static `bd`)
   // the camera (owner: big maps scroll; "if the game world is larger than 1 screen, then I should be able to choose my
   // camera mode (follow or manual)"): the shared HUD's toggle or C; Manual pans with the arrow keys. S = stop.
   // (the camera toggle shows its own mode: no toast on a switch, owner 2026-12-13)
@@ -284,8 +286,9 @@ export default function escape(c: GameCtx): GameClient {
     notice: hud.notice, // every toast and arcade notice goes to the HUD message line, never over the board
     state(g, events, stat, now) {
       // the map comes once per level (static); every state carries the level's version
-      if (stat?.map) maps.set(stat.v, stat.map);
+      if (stat?.map) { maps.set(stat.v, stat.map); if (stat.bd) bandsOf.set(stat.v, stat.bd); }
       g.lvl.map = maps.get(g.lvl.v);
+      g.lvl.bd = bandsOf.get(g.lvl.v);
       if (!g.lvl.map) return; // not here yet
       const tk = g.rules.sugar ? "sugar" : g.rules.boots ? "polar" : "ice";
       theme = THEMES[tk]; panSpeed = PAN_SPEEDS[tk];
@@ -300,7 +303,7 @@ export default function escape(c: GameCtx): GameClient {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
           hud.message(deathText(e.who, e.why), "warn"); // the top bar's message line, never over the play view
-        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
+        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) hud.message(reviveText(e), "good"); } // the top bar's message line
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
           c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
@@ -609,13 +612,15 @@ export default function escape(c: GameCtx): GameClient {
         else if (!me.al && g.mode === "free for all" && g.rw === "last standing") tip = "Down: out of the race";
         else if (!me.al && g.mode === "free for all") tip = "Down! You start over at the beginning";
         else if (!me.al && g.rules.milestones) tip = (g.out ?? []).includes(me.tm) ? "Your whole team is down: out of this level" : "You're down: a teammate can touch your ✖ to bring you back at your milestone";
-        else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
+        else if (!me.al) tip = g.rules.touch && g.rules.cp ? "You're down: a teammate can touch your ✖, or cross the next checkpoint to bring you back"
+          : g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
       }
       hud.hint(tip || (g.wr ? WAITING_RIVAL : "")); // the tips sit in the hint row (written only on change)
       // Shroom World's first level teaches one thing at a time in the hint row (side path, eating, the warning, a
       // one-way checkpoint; steps 6 and 10 wire the first and last)
       if (shroomBar && me?.al && g.lvl.i === 0 && !teaching && !teach.done && !hud.tipShowing) {
-        const t = teach.next({ inv: me.inv ?? 0, eaten, active: me.act?.length ?? 0, branch: nearBranch(g.lvl.br, me.x, me.y, g.lvl.t) });
+        const t = teach.next({ inv: me.inv ?? 0, eaten, active: me.act?.length ?? 0, branch: nearBranch(g.lvl.br, me.x, me.y, g.lvl.t),
+          checkpoint: checkpointMoment(me.cr, g.lvl.bd) }); // after crossing band k: "Checkpoint k/n: no way back", once
         if (t) {
           teaching = true;
           hud.showTip(t.text, `shroom-${t.id}`, () => { teaching = false; teach.shown(t.id); }, () => { teaching = false; });

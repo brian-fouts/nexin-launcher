@@ -95,6 +95,16 @@ stamped on the path (they bulge out of a 1-wide road: a platform), and L1 alread
 7. Spacing: a band every 40-70 s of estimated time (walk + hazard waits); 3-6 bands a level; the route crosses
    them in order (test walks the route and checks the order). Shrooms sit only at branch ends (B6), never on the
    route's cross-section, and no branch tile is within N tiles of a band.
+8. **One way** (plan feedback-2026-12-13 step 10, b68f28d6, owner answer A, 2026-12-14). At level load each band gets
+   a forward normal along the route and near/far edge lines (escape.py `Band`, sent to the client as static `bd`).
+   A player has crossed band k once their centre passes its far edge (`crossed`, an int per player); after that the
+   near edge (+ body radius) is a wall for them: it pushes, never kills. Players who haven't crossed it walk through
+   both ways. Exact segment-against-line tests on each tick's move (no speed skips an edge), only the last crossed and
+   the next band per player: O(1). A click or waypoint behind the crossed band is moved to its far side. Monsters
+   ignore it (their safe-band rule stays). Crossing band k (not touching it) moves the team's checkpoint and revives
+   every dead teammate (same team only) whose body is behind it (`crossed < k`), on band k, facing forward; touch
+   revive stays, so nobody walks back and the longest bench is one leg. Respawns put you on the furthest band with
+   `crossed` = that band. L1's hint row says "Checkpoint k/n: no way back" once; revives go to the message line.
 
 ### Shroom branches (plan step 6, game-designer 2026-12-14; f87a6e1c, 4839bf62, G2/G6/G7, SW12, SW13, SW16)
 

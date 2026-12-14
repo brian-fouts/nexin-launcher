@@ -57,7 +57,9 @@ class Preset:
     name: str
     levels: list
     revive_touch: bool = True  # sliding/walking over a teammate's body revives them
-    revive_checkpoint: bool = False  # reaching a checkpoint revives the whole team
+    # reaching a checkpoint revives your dead teammates (same team only); on Shroom World's bands: crossing band k
+    # revives the teammates whose bodies are behind it, on band k (owner 2026-12-13, b68f28d6)
+    revive_checkpoint: bool = False
     boots: bool = False  # steering on ice needs boots (B)
     boost: bool = False  # Space: a burst of speed on ice (BOOST_*), no steering while it lasts
     milestones: bool = False  # M tiles: reaching one brings your living teammates there and makes it your respawn
@@ -101,6 +103,48 @@ class Player:
         self.deaths = self.saves = self.score = 0
         self.ready = 0.0
         self.benched = False  # race: your team finished this level (or is out of the race): you watch
+        self.crossed = 0  # Shroom World: the last checkpoint band you crossed (1-based; 0 none): no way back past it
+
+
+class Band:
+    """A Shroom World checkpoint band, from the level's route order (SW15): the forward normal (fx, fy) (axis-aligned,
+    along the route), the near and far edge lines as s = fx*x + fy*y (world units), and its lateral span lo..hi along
+    l = -fy*x + fx*y. Once your centre reaches `far` you have crossed it; then your body can't go back past `near`."""
+    __slots__ = ("fx", "fy", "near", "far", "lo", "hi", "spawn")
+
+    def __init__(self, tiles, route_i):
+        on = sorted(route_i[t] for t in tiles if t in route_i)
+        (ax, ay), (bx, by) = route_i.order[on[0]], route_i.order[on[-1]]
+        dx, dy = bx - ax, by - ay
+        self.fx, self.fy = (float((dx > 0) - (dx < 0)), 0.0) if abs(dx) >= abs(dy) else (0.0, float((dy > 0) - (dy < 0)))
+        ss, ls = [], []
+        for c, r in tiles:
+            for x, y in ((c * T, r * T), ((c + 1) * T, (r + 1) * T)):
+                ss.append(self.s(x, y))
+                ls.append(self.l(x, y))
+        self.near, self.far, self.lo, self.hi = min(ss), max(ss), min(ls), max(ls)
+        # respawn spots: the band's tiles, the far row first (already past it, facing on)
+        self.spawn = sorted(tiles, key=lambda t: (-self.s((t[0] + .5) * T, (t[1] + .5) * T), self.l((t[0] + .5) * T, (t[1] + .5) * T)))
+
+    def s(self, x, y):
+        return self.fx * x + self.fy * y
+
+    def l(self, x, y):
+        return -self.fy * x + self.fx * y
+
+    def at(self, s, l):
+        """World (x, y) of the point s along the normal, l across it."""
+        return self.fx * s - self.fy * l, self.fy * s + self.fx * l
+
+    def view(self):
+        return [self.fx, self.fy, r1(self.near), r1(self.far), r1(self.lo), r1(self.hi)]
+
+
+class _RouteIndex(dict):
+    """Route tile -> its index along the route, keeping the order."""
+    def __init__(self, route):
+        self.order = [tuple(t) for t in route]
+        super().__init__((t, i) for i, t in enumerate(self.order))
 
 
 class EscapeGame(BaseGame):
@@ -151,6 +195,10 @@ class EscapeGame(BaseGame):
         # tile -> its band number; a band counts once, in order, and the toast says "Checkpoint k/n"
         self.band_of = {tuple(t): k + 1 for k, b in enumerate(L.get("bands", [])) for t in b}
         self.bands_n, self.band_at = len(L.get("bands", [])), 0
+        # SW15: each band's forward normal and edge lines, once per level (the one-way clamp is O(1) per player per tick)
+        ri = _RouteIndex(L.get("route", []))
+        self.bands = ([Band([tuple(t) for t in b], ri) for b in L.get("bands", [])]
+                      if ri and all(any(tuple(t) in ri for t in b) for b in L.get("bands", [])) else [])
         self.milestone: dict = {}  # team -> (col, row) of its milestone (its respawn point)
         # teleporters: from (col, row) -> to (col, row); a T tile without a pair does nothing
         self.teleports = {tuple(a): tuple(b) for a, b in L.get("teleports", [])}
@@ -209,9 +257,18 @@ class EscapeGame(BaseGame):
                 return (c + dc + .5) * T, (r + dr + .5) * T
         return (c + .5) * T, (r + .5) * T
 
-    def _respawn(self, p, reset=False):
+    def _respawn(self, p, reset=False, band=None):
+        """Back on your feet at the team's respawn point. On Shroom World's bands: on band `band` (default the
+        furthest one reached), already past it (crossed = that band) and facing forward."""
         i = list(self.players).index(p.pid)
-        p.x, p.y = self._spawn_point(i, p.team)
+        band = self.band_at if band is None else band
+        if self.bands and band:
+            b = self.bands[band - 1]
+            c, r = b.spawn[i % len(b.spawn)]
+            p.x, p.y = (c + .5) * T, (r + .5) * T
+        else:
+            p.x, p.y = self._spawn_point(i, p.team)
+        p.crossed = band if self.bands else 0
         p.alive, p.body, p.over, p.sunk = True, None, 0.0, None
         p.benched = False
         p.respawn_in = 0.0
@@ -222,7 +279,7 @@ class EscapeGame(BaseGame):
         p.on_ice = False
         if reset:
             p.boots = False
-        p.a = self.L.get("face", 0.0)
+        p.a = math.atan2(self.bands[band - 1].fy, self.bands[band - 1].fx) if self.bands and band else self.L.get("face", 0.0)
 
     # ---------------------------------------------------------------- players
     def add_player(self, pid, name):
@@ -294,6 +351,8 @@ class EscapeGame(BaseGame):
         """The direction the player asks for, or None."""
         if p.kx or p.ky:
             return math.atan2(p.ky, p.kx)
+        if p.tx is not None and p.crossed:
+            self._clamp_target(p)
         if p.tx is not None:
             if dist(p.x, p.y, p.tx, p.ty) < 4:
                 self._next(p)
@@ -362,6 +421,8 @@ class EscapeGame(BaseGame):
     def _move(self, p, dt):
         x0, y0 = p.x, p.y
         self._step(p, dt)
+        if self.bands:
+            self._one_way(p, x0, y0)
         if self.PRESET.bank_depth:
             p.sunk = self._sweep(x0, y0, p.x, p.y, self._bank_depth())
 
@@ -435,6 +496,60 @@ class EscapeGame(BaseGame):
             p.x += math.cos(p.a) * stepd
             p.y += math.sin(p.a) * stepd
         self._bump(p)
+
+    def _one_way(self, p, x0, y0):
+        """SW15: the bands are one way. Only two bands matter to a player: the last one crossed (a wall at its near
+        edge, minus your radius, that only pushes you forward and never kills) and the next one (crossing its far edge).
+        Both are exact segment-against-line tests on this tick's move, so no speed can skip an edge. O(1)."""
+        k = p.crossed
+        if k:
+            b = self.bands[k - 1]
+            wall = b.near + R
+            s1 = b.s(p.x, p.y)
+            if s1 < wall:
+                s0 = b.s(x0, y0)
+                l1 = b.l(p.x, p.y)
+                if s0 >= wall - 1e-6 and b.lo - R <= l1 <= b.hi + R:
+                    p.x, p.y = b.at(wall, l1)
+        if k < len(self.bands):
+            b = self.bands[k]
+            s0, s1 = b.s(x0, y0), b.s(p.x, p.y)
+            if s0 < b.far <= s1:
+                lc = b.l(x0, y0) + (b.l(p.x, p.y) - b.l(x0, y0)) * (b.far - s0) / (s1 - s0)
+                if b.lo - R <= lc <= b.hi + R:
+                    p.crossed = k + 1
+                    self._band_crossed(p, k + 1)
+
+    def _clamp_target(self, p):
+        """SW16: a click or waypoint behind the last band you crossed is moved to its far side (where you stop),
+        so you never push into the wall for ever."""
+        b = self.bands[p.crossed - 1]
+        wall = b.near + R
+        st = b.s(p.tx, p.ty)
+        if st >= wall:
+            return
+        s0, l0, lt = b.s(p.x, p.y), b.l(p.x, p.y), b.l(p.tx, p.ty)
+        lc = l0 + (lt - l0) * (s0 - wall) / (s0 - st) if s0 > wall else lt  # where the walk would meet the wall
+        if not b.lo - R <= lc <= b.hi + R:
+            return  # the walk misses the band (off the road anyway)
+        s = b.far if s0 >= b.far else max(s0, wall)
+        p.tx, p.ty = b.at(s, min(max(lt, b.lo + R), b.hi - R))
+
+    def _band_crossed(self, q, k):
+        """Living player q just crossed band k: the team's checkpoint moves on (first time), and every dead teammate
+        whose body is behind band k (they never crossed it) comes back on it, past it (owner 2026-12-13)."""
+        if k > self.band_at:
+            self.band_at = k
+            c, r = self.bands[k - 1].spawn[0]
+            self.checkpoint = (c, r)
+            self.emit("checkpoint", x=(c + .5) * T, y=(r + .5) * T, who=q.name, band=k, of=self.bands_n)
+        if not self.PRESET.revive_checkpoint or self.ffa:
+            return
+        for p in self.players.values():
+            if not p.alive and not p.benched and p.body is not None and p.team == q.team and p.crossed < k:
+                self._respawn(p, band=k)
+                q.saves += 1
+                self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name, band=k)
 
     def _bump(self, p):
         """Rocks are solid: a body overlapping one is pushed back out along the shortest way (you slide along it)."""
@@ -819,6 +934,8 @@ class EscapeGame(BaseGame):
                 continue
             c, r = hit[0]
             band = self.band_of.get((c, r))
+            if band is not None and self.bands:
+                continue  # a band counts when you cross it (_one_way), not when you touch it
             if band is not None:  # a band: only the next one along counts (a band behind you doesn't move you back)
                 if band <= self.band_at:
                     continue
@@ -829,7 +946,7 @@ class EscapeGame(BaseGame):
                           **({"band": band, "of": self.bands_n} if band else {}))
                 if self.PRESET.revive_checkpoint:
                     for p in self.players.values():
-                        if not p.alive:
+                        if not p.alive and p.team == q.team and not p.benched:
                             self._respawn(p)
                             p.boots = q.boots or p.boots
                             self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name)
@@ -979,7 +1096,10 @@ class EscapeGame(BaseGame):
 
     def static(self):
         """Sent once per level to each socket (the room resends when static_version changes): the map."""
-        return {"v": self.static_version, "map": ["".join(r) for r in self.grid]}
+        return {"v": self.static_version, "map": ["".join(r) for r in self.grid],
+                # Shroom World's bands (SW15), in order: [fx, fy, near, far, lo, hi] (forward normal, edge lines
+                # s = fx*x + fy*y, lateral span l = -fy*x + fx*y; world units) for the art's chevrons and the HUD
+                **({"bd": [b.view() for b in self.bands]} if self.bands else {})}
 
     def view(self, pid):
         me = self.players.get(pid)
@@ -993,7 +1113,7 @@ class EscapeGame(BaseGame):
                     "q": ([[r1(p.tx), r1(p.ty)]] if p.tx is not None else []) + route.view(p.route, r1),
                     # Shroom World (SW8): only your own entry carries your inventory and the seconds left on each
                     # active shroom; everyone sees the active count (su: trip visuals)
-                    **({"inv": p.inv, "act": [max(0, round(e - self.t)) for e in p.act]}
+                    **({"inv": p.inv, "act": [max(0, round(e - self.t)) for e in p.act], "cr": p.crossed}
                        if p is me and self.PRESET.sugar else {})}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
