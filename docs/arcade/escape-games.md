@@ -66,8 +66,11 @@ stamped on the path (they bulge out of a 1-wide road: a platform), and L1 alread
 ### Linear route (no side pads)
 
 1. One road, one way through: BFS from S to E over road tiles has length >= 0.95 x the route's length (no shortcut
-   where two lanes touch: the 1-tile void bank between lanes survives every wander/jog/fray).
-2. No pockets: every road tile is within 1 tile of the route's painted line; no dead-end spur deeper than 1 tile.
+   where two lanes touch: the 1-tile void bank between lanes survives every wander/jog/fray). Step 6: the same holds
+   with every branch tile removed (the main route alone reaches E), and with branches in, BFS(S->E) is unchanged.
+2. No pockets, no stubs (step 6, f87a6e1c): every road tile is either within 1 tile of the route's painted line
+   (the road's cross-section) or a tile of a shroom branch (items B1-B10). Zero stubs: every road tile with exactly
+   one road neighbour (4-neighbour) is S, E or a branch's end tile; jogs and frays leave no nub of any depth.
    Start and exit sit at the two ends of the road (not beside it).
 
 ### Checkpoint = a band across the road
@@ -81,7 +84,44 @@ stamped on the path (they bulge out of a 1-wide road: a platform), and L1 alread
 6. **N = 6**: no hazard reach on the route within 6 tiles after a band (2.6 s walking: READY 1.5 s plus a look at
    what comes next), and none within 2 tiles before it (the last step onto safety isn't a coin flip).
 7. Spacing: a band every 40-70 s of estimated time (walk + hazard waits); 3-6 bands a level; the route crosses
-   them in order (test walks the route and checks the order). The magic shroom is never within N tiles of a band.
+   them in order (test walks the route and checks the order). Shrooms sit only at branch ends (B6), never on the
+   route's cross-section, and no branch tile is within N tiles of a band.
+
+### Shroom branches (plan step 6, game-designer 2026-12-14; f87a6e1c, 4839bf62, G2/G6/G7, SW12, SW13, SW16)
+
+Shrooms are a deliberate detour, never in the way: skipping every branch must cost nothing but points, and taking
+one must cost a few seconds and, on later levels, one fair, already-known hazard. Owner: tripping has no perk; the
++10 on eating and the trip itself are the reward. Words: a **branch** is a road off the route's cross-section that
+leaves it at one **junction** tile and ends at the shroom (`o`); its **length** = tiles from the junction (exclusive)
+to the shroom (inclusive).
+
+B1. **Count per level**: L1 2, L2 2, L3 3, L4 3, L5 4. Exactly one shroom per branch; shrooms on the route = 0 (the
+    old single shroom inside a hazard's reach on the route goes; its `need(...)` check in shroomgen is replaced).
+B2. **Length 4-10 tiles**, width 1 (L1-L2 may use 2); a dead end at the shroom (the branch end is the only allowed
+    degree-1 tile besides S and E). Junction and shroom fit on one screen (32 x 19.2 tiles).
+B3. **Clearly a turn-off**: the junction is on a straight route tile (no jog or turn within 2 tiles either side), the
+    branch leaves at a right angle to travel, and is never wider than the route there.
+B4. **Never a shortcut**: a 1-tile void bank separates every branch tile from all other road except at its own
+    junction (no touching another lane, another branch or a band).
+B5. **Never near a band**: every branch tile >= N = 6 tiles (Chebyshev) from every band tile, and the junction >= 6
+    route tiles from a band either side; so no branch crosses a band, forwards or backwards (SW13). Teleporters: none
+    in Shroom maps today; if one is ever added, its exit is never in an earlier leg than its entry (SW16, assert).
+B6. **Placement**: at most one branch per leg; never in leg 2 (the new hazard's teaching leg); on L1 the first
+    branch is in leg 1 (warm-up, so the step 5 "a side path: a shroom" / "press 1 to eat" tips land early).
+B7. **Hazards on branches**: at most 1 per branch; L1's first branch has none. The type must already have appeared on
+    the route before the junction (so L1's second may be a mutant, never anything new); never the level's new type
+    on L2-L5 before its 3rd route appearance. Its reach covers branch tiles (and void) only, never a route or band
+    tile; it starts >= the level's `clear` tiles from the junction (read it from the junction). Branch hazards are
+    counted separately from item 9's per-level hazard counts and from the leg rules.
+B8. **Fair margin**: each branch hazard's `margin(hazard, width)` >= the level's minimum from item 11 (L1 4.0, L2
+    3.0, L3 2.2, L4 1.6, L5 1.1 s) and >= 0.5 s on hard; you pass it twice (in and out), so no tighter than the route.
+B9. **Cost in time**: extra(branch) = 2 x length / 2.34 + 2 x TURN_COST + (hazard: READ + 2 x `wait(hazard, width)`).
+    Sum over a level's branches <= 25 s; route time (item 12) + that sum <= 420 s.
+B10. **Generation**: still <= 200 ms per level, at import only; the shipped seeds may change if a level can't fit its
+    branches (keep item 12's time and screens).
+
+Feedback: the shroom is drawn at the branch end (in-world art, as today), visible from the junction; dying on a
+branch names the hazard as today; HUD teaching tips are step 5's (G5), HUD only.
 
 ### Mechanic order: one new thing per level (was two on L1)
 
@@ -120,10 +160,12 @@ appears at least 3 times that level. Hints in levels.py say what's new on that l
 
 ### Done means (pytest, numbers in the review)
 
-1. Per level: BFS(S->E) >= 0.95 x route length; no spur > 1 tile; S and E at the road's ends.
+1. Per level: BFS(S->E) >= 0.95 x route length, also with all branch tiles removed; S and E at the road's ends.
+   Graph test (SW12), every level x >= 20 seeds, whole suite <= 10 s: every degree-1 road tile is S, E or a branch
+   end; every other road tile is route cross-section or branch.
 2. Every band is a cut of S->E, spans the full width, is 2-3 deep, on a straight, road 2-3 wide there.
 3. No hazard reach within 1 tile of a band; none within 6 tiles after or 2 tiles before along the route.
-4. Bands crossed in order; 3-6 per level; 40-70 s apart (estimated); shroom >= 6 tiles from any band.
+4. Bands crossed in order; 3-6 per level; 40-70 s apart (estimated); every branch tile >= 6 tiles from any band.
 5. Each level's hazard types match the table; the new type appears first, alone, in leg 2, and >= 3 times.
 6. Width-1 share, width-1 hazard share and hazard count per level inside the bands of items 8-9; breather and
    last-leg rules hold.
@@ -131,6 +173,11 @@ appears at least 3 times that level. Hints in levels.py say what's new on that l
 8. 180-420 s (target 210-360 s) and >= 20 screens per level; `generate` <= 200 ms per level (timing assert, 2x slack
    allowed on CI), called only at import of levels.py (once per session), never from a tick.
 9. The review gets a table per level: time, screens, bands, hazards by type, width-1 share, min/median margin.
+10. Branches (same >= 20 seeds per level): B1 count and 0 route shrooms; B2 length 4-10 and dead end at the shroom;
+    B3 right-angle junction on a straight; B4 void bank; B5 band distance (and the teleporter assert); B6 one per leg,
+    none in leg 2, L1's first in leg 1; B7 <= 1 hazard, known type, reach off the route; B8 margin >= level minimum
+    and hard >= 0.5 s; B9 sum of extra <= 25 s. The review adds a branch table for the shipped seeds: per branch
+    leg, length, width, hazard type, its margin vs the level minimum, extra s; per level the total extra s.
 
 ### Shroom World review table (level-designer, 2026-12-10)
 
@@ -148,6 +195,14 @@ Numbers from `shroomgen.survey()` on the shipped levels (`levels.SHROOM_LEVELS`)
 Interpretations: "no two reaches overlap" counts road tiles only (a crossing path overlapping another in the void is
 harmless); necromancer margin = zone length / chase speed - zone length / walk speed (the brief gives none).
 Known gap (game-dev): the necromancer's wander isn't clamped to its zone, so its real reach can exceed zone + 1 tile.
+
+### Shroom branch review table (level-designer, step 6: to fill)
+
+| Level | Branch | Leg | Length | Width | Hazard | Margin s (level min) | Extra s |
+|---|---|---|---|---|---|---|---|
+| 1 The Come-Up | 1 | 1 | | | none | - (4.0) | |
+
+(One row per branch, then a per-level total extra s <= 25 and route shrooms = 0.)
 
 ### Game-designer review of step 7 (2026-12-10): FAIL fix=game-dev (levels pass)
 
