@@ -62,8 +62,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: ['Backstab and shield notes off the arena'],
+    next: [],
     new: [
+      { date: '2026-12-14', items: ['Backstab and shield notes off the arena'] },
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
       { date: '2026-12-09', items: ['Stop command (S)'] },
@@ -71,9 +72,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['B opens Supplies at every spawn'],
+    next: [],
     new: [
-      { date: '2026-12-14', items: ['Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
+      { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
       { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
