@@ -237,9 +237,21 @@ export class MessageQueue {
   version = 0;
 
   /** `top` (with a key): the line outranks the queue while it runs (a live countdown): it goes on the line at once,
-   *  never ages out, and leaves only when cleared by its key; what it displaced waits at the front. */
-  post(text: string, kind: MsgKind = "normal", key?: string, top = false) {
+   *  never ages out, and leaves only when cleared by its key; what it displaced waits at the front. `"now"`: on the line
+   *  at once too (any older line with its key is dropped), then it ages like any other. */
+  post(text: string, kind: MsgKind = "normal", key?: string, top: boolean | "now" = false) {
     if (!text) { if (key) this.clear(key); return; }
+    if (top === "now") {
+      if (key) {
+        for (let i = this.pending.length - 1; i >= 0; i--) if (this.pending[i].key === key) this.pending.splice(i, 1);
+        if (this.current?.key === key) this.current = null;
+      }
+      if (this.current) this.pending.unshift(this.current);
+      if (this.pending.length > MSG_MAX_PENDING) this.pending.pop();
+      this.current = { text, kind, key, count: 1, shown: 0 };
+      this.version++;
+      return;
+    }
     const all = this.current ? [this.current, ...this.pending] : this.pending;
     const keyed = key ? all.find((m) => m.key === key) : undefined;
     if (top && key) {

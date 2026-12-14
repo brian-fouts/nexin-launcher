@@ -350,6 +350,9 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
 export const SWITCHES = "switches";
 /** The countdown's message key: one line, replaced in place once a second, ahead of the queue while it runs. */
 export const HOLD_KEY = "sw-hold";
+/** Every switch claim line shares this key: a newer claim replaces an unread older one, and the countdown starting or
+ *  stopping drops it (a claim line read 19 s late is wrong news). */
+export const CLAIM_KEY = "sw-claim";
 export interface HudLine { text: string; kind: "normal" | "warn" | "good" }
 
 /** A switch claim as a message-line entry: "Green took the north switch", or when it stopped the other team's

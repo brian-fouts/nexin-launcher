@@ -123,4 +123,44 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
     expect(dom.stage.children.length).toBe(stageKids); // no overlay added to the stage
     expect(fillTexts.filter((t) => /switch|hold|Countdown/i.test(t))).toEqual([]); // nothing written over the map
   });
+
+  // verifier fix round 1: claim all 3 -> countdown -> enemy retakes one. The HUD replayed claim lines from 19 s earlier
+  // and showed "Countdown stopped" 5.4 s late. Now: claim lines are dropped when the countdown starts or stops, and the
+  // stop line shows at once.
+  it("retake: the stop line shows at once; no stale claim lines come back before or after it", () => {
+    let first = true;
+    const step = (v: any) => { client.state(v, [], first ? stat : undefined, clock); first = false; clock += 66; client.frame(clock); };
+    const seen: string[] = [];
+    const note = () => { for (const t of shown()) if (seen[seen.length - 1] !== t) seen.push(t); };
+    // me: Green. Red takes south-west, south-east, then north (all 3): the countdown starts that same view
+    step(view({}, [{ k: "obelisk", tm: 0, nm: "south-west", stop: false }])); note();
+    step(view({}, [{ k: "obelisk", tm: 0, nm: "south-east", stop: false }])); note();
+    step(view({ ht: [0, 23], score: [3, 0] }, [{ k: "obelisk", tm: 0, nm: "north", stop: false }])); note();
+    expect(shown()).toEqual(["Red holds all 3: retake one in 23 s"]);
+    for (let i = 1; i < 19 * 15; i++) { step(view({ ht: [0, 23 - i / 15], score: [3, 0] })); note(); }
+    // Green retakes the south-east switch: the countdown goes and the stop line is on the line in the same view
+    step(view({ score: [2, 1] }, [{ k: "obelisk", tm: 1, nm: "south-east", stop: true }]));
+    expect(shown()).toEqual(["Countdown stopped: Green retook the south-east switch"]);
+    for (let i = 0; i < 15 * 15; i++) { step(view({ score: [2, 1] })); note(); }
+    const stale = seen.filter((t) => /^Red took/.test(t));
+    expect(stale.filter((t) => seen.indexOf(t) > seen.findIndex((x) => x.startsWith("Red holds all 3")))).toEqual([]);
+    expect(seen.filter((t) => t.startsWith("Countdown stopped"))).toEqual(["Countdown stopped: Green retook the south-east switch"]);
+    expect(seen[seen.length - 1]).not.toMatch(/^Red took|holds all/);
+  });
+});
+
+describe("MessageQueue: a 'now' line", () => {
+  it("goes on the line at once, drops older lines with its key, then ages out like any other", () => {
+    const q = new MessageQueue();
+    q.post("Red took the south-west switch", "warn", "sw-claim");
+    q.post("We hold all 3: win in 5 s", "good", HOLD_KEY, true);
+    q.post("a kill");
+    q.post("Countdown stopped: Green retook the north switch", "warn", "sw-claim", "now");
+    expect(q.current?.text).toBe("Countdown stopped: Green retook the north switch");
+    q.clear(HOLD_KEY);
+    expect(q.pending.map((m) => m.text)).toEqual(["a kill"]);
+    let t = 0;
+    for (let i = 0; i < 100; i++) q.tick((t += 50));
+    expect(q.current?.text).toBe("a kill");
+  });
 });

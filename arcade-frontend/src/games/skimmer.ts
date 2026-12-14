@@ -19,7 +19,7 @@ import {
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
-  SWITCHES, HOLD_KEY, holdLine, switchClaimLine, switchScoreText,
+  SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
@@ -298,6 +298,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const l = g.ht ? holdLine(g.ht, st.teams ?? TEAM_NAMES, g.me ? g.me.tm : null, n) : null;
     const key = l ? `${l.kind}\u0001${l.text}` : "";
     if (key === holdShown) return;
+    if (l && !holdShown) shell.clearMessage(CLAIM_KEY); // the countdown starts: the claim lines are old news
     holdShown = key;
     if (l) shell.message(l.text, l.kind, HOLD_KEY, true);
     else shell.clearMessage(HOLD_KEY);
@@ -837,8 +838,10 @@ export default function skimmer(c: GameCtx): GameClient {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
         play(SFX.portal, { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
       } else if (e.k === "obelisk") {
+        // one claim line at a time (CLAIM_KEY); a retake that stops the countdown goes on the line at once, ahead of the
+        // countdown (cleared in paintHold this same view) and of any older claim line (verifier fix round 1)
         const l = switchClaimLine(e, st?.teams ?? TEAM_NAMES, me ? me.tm : null);
-        say(l.text, l.kind);
+        shell.message(l.text, l.kind, CLAIM_KEY, e.stop ? "now" : false);
         play(SFX.obelisk, { vol: 0.3 });
       }
     }
