@@ -348,6 +348,19 @@ Station (4 shots per size), plus one shot of a grenade bursting behind a slit.
 - F-A6. No extra draw calls: slits are in the chunk bake (frame profile or code check: no per-frame slit draw).
 - F-A7. Both forts are mirrors (E<->W) and look the same on both arenas.
 
+**Review (art-director 2026-12-14, build aaf24cc5): PASS.** Shots: real client replaying server frames, 1280x720 and
+1920x1080, both stands on Orbital Yards and Relay Station, plus a grenade behind a slit.
+- F-A1 PASS: four slits a fort, all on straight runs (two E, one N, one S of the gate house); red bar meets the grey
+  rail with no gap or stub; end caps and corners stay grey rail.
+- F-A2 PASS: chevrons point out (E on the east face, up on the north porch, down on the south), ~8 px at 1280, clear at
+  a glance; 4 per fort on 3 faces.
+- F-A3 PASS: fort walls are the arena gunmetal rails; slits are the map gate tile (no frontend change in aaf24cc5).
+- F-A4 PASS: brick-red + hot chevrons on both forts; on the green fort they read as one-way walls, not red team.
+- F-A5 PASS: no cones, rings, markers or labels added; HUD unchanged, nothing new over the play view.
+- F-A6 PASS: slits are gate tiles in the chunk bake; commit touches backend/maps only, no per-frame draw.
+- F-A7 PASS: team1 is the E<->W mirror (chevrons point W); fort area is identical on both arenas.
+- Grenade: shrapnel streaks fly out through the slit and stop at the grey rails, matching server `_burst`.
+
 ## Built (step 9, artist 2026-12-13): API for the game-dev
 
 All original, generated in code (no downloaded assets, no credits needed). Pure pixel generators in
