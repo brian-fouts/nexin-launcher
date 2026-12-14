@@ -198,3 +198,30 @@ As rendered, the shaded roofs sit .10-.15 below the colours' flat greys, so the 
 No single earth value clears all ten (teams span .24-.80): the earth would need ≤ .14 (as dark as the grass) to clear
 the four dark teams. Art-director decision needed (darker earth and paths, or measure on the grunts' team cloth
 instead of the roofs); nothing changed for (d) in this round.
+
+## Art-director review, fix round 1, 2026-12-14: FAIL
+
+Live arcade (r=cf098e6795f5, 1280x720, canvas 1280x435) for the game-dev fixes; artist's local frames
+(/tmp/bling-art-review, 9eba8b58, not deployed) for the yard dressing.
+
+- Side bands: **PASS** live. The map fills the canvas at every zoom; no stone bands.
+- Minimap view rectangle: **PASS** live, pale bone, readable over grass, earth and fog.
+- Yard dressing: much better. Boot-print scuffs, straw forkfuls and planks now read at game zoom as a trampled,
+  used yard, and the planks' light matches the Garage. **FAIL on the cart ruts:** the pairs meet at hard right
+  angles in the yard corners (after-game-zoom NW, after-max-zoom-nw), so they read as a drawn rectangle frame or
+  fence footing, not as wheel tracks, and they are the darkest marks in the yard. Carts turn on curves.
+- Check (d): decision. Roofs are framed by the Garage's own grey stone, so they are no longer measured against the
+  floor; (d) is measured on the grunts' team cloth (what stands on the earth), and docs/art/README.md now says so.
+  The earth stays as it is (darkening it to ≤ .14 would make the yard the same value as the grass). Where a grunt
+  cloth colour is < 0.10 from earth, path or grass, its dye shifts lighter or darker within its hue (dye-pair rule);
+  no rings or outlines.
+- Min zoom at wide canvases: **FAIL**. At 1280x720 (canvas 2.94:1) the start zoom shows the yard's east and west
+  gates but cuts off the north and south walls and gates, so a player can't see two of their four gates without
+  panning, and the wheel won't zoom out further. Removing the bands must not cost the yard view.
+
+Fixes: (1) game-dev: min zoom fits the yard height (PLOT + 100 = 1050 units) into the canvas height at any aspect
+up to the 3.0 clamp; the extra width just shows more meadow (no bands); keep the tile bake/perf budget and give bots
+the same box (bots perceive fairly). (2) artist: ruts curve (turn radius ≥ ~150 units, no right-angle joins), break
+up along their length, alpha ≤ ~0.5 of today so they stay "faint"; one or two curving pairs per yard, not a frame.
+(3) artist: the (d) table on the grunts' team cloth (10 teams vs earth, path and grass, lit and fog); any team
+< 0.10 gets its dye lightness shifted (same hue), not the ground.

@@ -108,8 +108,12 @@ and not a precedent; it is replaced by our own baked render ([ice-shenanigans-ic
   never local images or GIFs; local frames are for the art-director's review only.
 - **Letterbox/pillarbox bands** around a capped play view are HUD: dark stone with a forged iron edge (bevel, rivets),
   never a thin line ([arcade-hud.md](arcade-hud.md) palette).
-- **Team colour vs ground** (2026-12-11): the mean grey of each team's colour differs from every walkable floor by
-  ≥ 0.10 on the rendered frame (greyscale); move the floor value, never the team colour.
+- **Team colour vs ground** (2026-12-11, scope set 2026-12-14 in [bling-my-grunt.md](bling-my-grunt.md) "fix round 1"):
+  measured on what stands **on** the floor (units' team cloth/marks), not on roofs or banners framed by their own
+  grey stone. The mean grey of each team mark differs from every walkable floor by ≥ 0.10 on the rendered frame.
+  Fix order: the mark's dye lightness (a darker or lighter shade of the same hue, like the Flintlock dye pair) or a
+  neutral trim on the mark, then the floor; never a ring, outline or disc, and never a floor as dark as the grass
+  (yard vs meadow must still read).
 - Credit: **Cobblestone Floor 08** by Rob Tuytel, Poly Haven, **CC0** (https://polyhaven.com/a/cobblestone_floor_08),
   1k diffuse, graded grey offline (22% of its colour kept, mean value 0.46, mean saturation 0.03) into
   `arcade-frontend/public/art-textures/paving/cobblestone_floor_08_diff_1k.jpg`. Castle Squabble and Bling My Grunt
