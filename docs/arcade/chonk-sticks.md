@@ -2315,6 +2315,7 @@ Decisions (the level-designer applies these numbers and test changes, then remov
 7. **FOUNTAIN_R 45 -> 40**, so r + HOOK_R = 58 as before HOOK_R 18. In-reach block share 31.2 % (band 20-32 %). The
    fountain is drawn from the server's r (3a parity test), so this is a size change the art-director should see in 3f.
 Checked with these values: levels per match 17.5-33.2 (bands 15-33/35 hold).
+Round 2 (2026-12-14): the river rule "the fountain reads larger than the biggest chonk" stays, because the fountain must read as an obstacle, not as a chonk. **FOUNTAIN_R 40 -> 41**: larger than a chonk 6 (40); in-reach block share 31.6 % (band 20-32 %); gaps shrink by 1 (>= 87, a chonk 6 needs 80).
 Applied (3c fix round 1, level-designer 2026-12-14; strict xfails removed). Measured: speed all vs mixed 1.06-1.14;
 length L3 1.21/1.23, L5 0.99/1.01, L20 0.21, length+speed vs speed 1.06/0.90/0.79 (e35), 1.10/0.95/0.84 (e70); the
 five at 20 1.28-1.47 (ratio 1.15/1.13); equal spend vs the even five 0.91-1.04; chonk 6 + run 20 0.91/0.90; even
