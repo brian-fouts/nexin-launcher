@@ -10,11 +10,15 @@
 #   0f9e678543360d9aeb0510b5db9e0d67d019a3d3967b88825b1165c60e119f08  buildings/kit-spire.glb
 #   35a4c817937f0949174644a11c3a6afc54e10da9dc3f8c655bfa013e0f8eb8c5  buildings/log-house-2.glb
 #   e23bc903652039d00e50a2a860f17f201f3bc30a4e0405bd50cc2b635eada2a5  buildings/wall-tower.glb
-#   9c5f9ac00194e196cb8af54417d4cc276925cdfa535b1ea13181933e021c0f92  characters/battle/archer-battle.glb
-#   5ef4f4720bb05467b796204d08578be43ea180f91caf42ba228e75c4a9f096ba  characters/battle/centaur-battle.glb
-#   411da5042e54af5b0e0ef7c1c879d5a250629a98b849308be7ecc89a721aa7fd  characters/battle/goblin-battle.glb
-#   7d3ae6b3ba9330c6453a1164ea191f41e2a992b0d667f22fb895e15e3ef0e9c7  characters/battle/nightshade-battle.glb
-#   98933098c1d4cb83413cef2cc32e5d864d39b30a5091ba8bc0cec2b126a66da2  characters/battle/warrok-battle.glb
+#   c5edd8578aad0ac48c456638185ec8b9ea90dc831aa32d40cae332e915a24695  characters/battle/archer-battle.glb
+#   206ef263a827e3c2f1f3295869503cce29c108460aa117bdbc33c47782ca4893  characters/battle/centaur-battle.glb
+#   98fde54058cb94b61db33072e3278098f658f971b5ca465dee99acded5557682  characters/battle/fire-dragon-battle.glb
+#   cc56545cf927d77f40718b94c11731f97f50d0a7435c9ddd3bbcf1d55311e595  characters/battle/goblin-battle.glb
+#   792973f17477ddb321224d235cb38416ae07c14d8224c3969f9de6415dff613a  characters/battle/harpy-battle.glb
+#   28a9aaa93c013cd84cf7bb360cb83fffa1c896f114700a5ab4e7ad948b80576a  characters/battle/minotaur-battle.glb
+#   b7073298cf0652eb66fe25e8f8402f599a75a2ccebe948057befffdab752a1f6  characters/battle/nightshade-battle.glb
+#   c8952caae8c4ca11b6ee005cc740765a36df1a62fd0ec3562772bc23139df66b  characters/battle/troll-battle.glb
+#   816d60d7accb7bc13ab88d415ece520b51695297fa3edb027ce4ee841ce5b132  characters/battle/warrok-battle.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
@@ -46,4 +50,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:f7f3d2965b5da7888e21158ec9bdd4d4b9090dbede1741858be9ce8301be0acd
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:988a323069a60f61f7e97b1f30ff1b45e11b4271af59d2668d6f86b204bf23f7

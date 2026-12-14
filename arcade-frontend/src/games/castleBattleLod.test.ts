@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { battleMask } from "./castleVat";
+import { battleBlue, battleMask } from "./castleVat";
 import { battleUrl } from "./castleUnits";
 import { battleOf } from "../td/render/horde";
 
@@ -40,5 +40,21 @@ describe("battle LOD files", () => {
     expect(battleOf(scene)).toEqual({ unit: 237.7 });
     inner.userData.battle = { unit: 0 };
     expect(battleOf(scene)).toBeNull();
+  });
+});
+
+describe("battle LOD material extras", () => {
+  it("the normal atlas' blue is the roughness only when the file says so and it has a normal map", () => {
+    const m = new THREE.MeshStandardMaterial();
+    expect(battleBlue(m, true)).toBeNull();
+    m.userData.battleRough = 1;
+    expect(battleBlue(m, true)).toBe("rough");
+    expect(battleBlue(m, false)).toBeNull();
+  });
+  it("a one-sided part of a two-sided merge carries a negative roughness (its back faces culled), still split per vertex", () => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3));
+    g.setAttribute("_mask", new THREE.BufferAttribute(new Float32Array([0, 0, 0, -0.8]), 4));
+    expect(battleMask([new THREE.Mesh(g)])!.w[0]).toBeCloseTo(-0.8);
   });
 });

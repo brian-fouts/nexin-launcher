@@ -8,7 +8,7 @@ import * as THREE from "three";
 
 export type Member = { mat: THREE.MeshStandardMaterial; paint: boolean };
 export type MergeOut = { mesh: THREE.SkinnedMesh; atlas: HTMLCanvasElement; emissive: HTMLCanvasElement | null;
-  stats: { members: string[]; atlasPx: [number, number]; vertsIn: number; vertsOut: number; trisIn: number; trisOut: number } };
+  stats: { pad, members: string[]; atlasPx: [number, number]; vertsIn: number; vertsOut: number; trisIn: number; trisOut: number } };
 
 const lin2s = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055);
 const s2lin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
@@ -67,6 +67,11 @@ function blit(dst: ImageData, r: Rect, src: Float32Array, pad: number) {
 const SWATCH = 8;
 /** How much of a member's AO map goes into the atlas colour (three applies AO to the ambient light only; tuned on the A/B). */
 export const AO = { share: 0.5 };
+/** `orm`: roughness and metalness per texel in their own atlas (same layout; G roughness, B metalness: glTF's
+ *  metallicRoughness texture), the normal atlas then keeps its real z. For kinds whose metal and roughness maps are
+ *  both the detail (Minotaur: metal map bimodal, 0 or ~0.7; per vertex or with only one per texel, A/B 1.2-3 % off).
+ *  Otherwise the normal atlas' blue carries the roughness per texel. */
+export const ORM = { on: false };
 const PAD = 4;
 
 /**
@@ -117,6 +122,10 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
     try { packed = pack(sz, PAD); sizes.splice(0, sizes.length, ...sz); break; } catch { /* smaller */ }
   }
   while (!packed) { for (const s of sizes) { s[0] = Math.max(SWATCH, s[0] / 2); s[1] = Math.max(SWATCH, s[1] / 2); } try { packed = pack(sizes, PAD); } catch { /* halve again */ } }
+  // the widest gutter the same atlas size allows (map zoom samples deep mips: a 4 px gutter is gone by mip 3 and the
+  // neighbour member bleeds in; Fire Dragon at map zoom: 2.3 % off)
+  let pad = PAD;
+  for (const p of [32, 16, 8]) { try { const t = pack(sizes, p); if (t.W <= packed.W && t.H <= packed.H) { packed = t; pad = p; break; } } catch { /* narrower */ } }
   const { rects, W, H } = packed;
   // a shrunk member's maps, filtered down to its rect (not point-sampled)
   const fit = (im: ImageData | null, w: number, h: number) => {
@@ -143,8 +152,11 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
   if (nC) { nC.width = W; nC.height = H; }
   const nI = nC ? nC.getContext("2d")!.createImageData(W, H) : null;
   const ns = mats.find((m) => m.normalMap)?.normalScale.clone() ?? new THREE.Vector2(1, 1);
+  const oC = ORM.on && mrs.some(Boolean) ? document.createElement("canvas") : null;
+  if (oC) { oC.width = W; oC.height = H; }
+  const oI = oC ? oC.getContext("2d")!.createImageData(W, H) : null;
   mats.forEach((mt, i) => {
-    const r = rects[i], src = new Float32Array(r.w * r.h * 4), esrc = new Float32Array(r.w * r.h * 4), nsrc = new Float32Array(r.w * r.h * 4);
+    const r = rects[i], src = new Float32Array(r.w * r.h * 4), esrc = new Float32Array(r.w * r.h * 4), nsrc = new Float32Array(r.w * r.h * 4), osrc = new Float32Array(r.w * r.h * 4);
     const kx = mt.normalScale.x / ns.x, ky = mt.normalScale.y / ns.y;
     const paint = isPaint(mt);
     const c = paint ? new THREE.Color(1, 1, 1) : mt.color; // a paint member's colour is the side's (castleVat: diffuse = vPaint)
@@ -152,36 +164,62 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
     for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
       const u = (x + 0.5) / r.w, v = (y + 0.5) / r.h, o = (y * r.w + x) * 4;
       const t = imgs[i] ? sample(imgs[i]!, u, v) : [1, 1, 1, 1];
-      const ao = aos[i] ? 1 + (sample(aos[i]!, u, v)[0] - 1) * mt.aoMapIntensity * AO.share : 1;
+      const aoT = aos[i] ? 1 + (sample(aos[i]!, u, v)[0] - 1) * mt.aoMapIntensity : 1, ao = oI ? 1 : 1 + (aoT - 1) * AO.share; // (ORM: the occlusion stays an aoMap, R)
       src[o] = lin2s(s2lin(t[0]) * c.r * ao); src[o + 1] = lin2s(s2lin(t[1]) * c.g * ao); src[o + 2] = lin2s(s2lin(t[2]) * c.b * ao);
       src[o + 3] = t[3] * mt.opacity;
       if (nI) {
         const nt = nrms[i] ? sample(nrms[i]!, u, v) : [0.5, 0.5, 1, 1];
-        nsrc[o] = 0.5 + (nt[0] - 0.5) * kx; nsrc[o + 1] = 0.5 + (nt[1] - 0.5) * ky; nsrc[o + 2] = mt.roughness * (mrs[i] && mt.roughnessMap ? sample(mrs[i]!, u, v)[1] : 1); nsrc[o + 3] = 1;
+        nsrc[o] = 0.5 + (nt[0] - 0.5) * kx; nsrc[o + 1] = 0.5 + (nt[1] - 0.5) * ky; nsrc[o + 2] = ORM.on ? nt[2] : mt.roughness * (mrs[i] && mt.roughnessMap ? sample(mrs[i]!, u, v)[1] : 1);
+        if (oI) { const s = mrs[i] ? sample(mrs[i]!, u, v) : [1, 1, 1, 1]; osrc[o] = aoT; osrc[o + 1] = mt.roughness * (mt.roughnessMap ? s[1] : 1); osrc[o + 2] = mt.metalness * (mt.metalnessMap ? s[2] : 1); osrc[o + 3] = 1; } nsrc[o + 3] = 1;
       }
       if (emI) {
         const et = ems[i] ? sample(ems[i]!, u, v) : [1, 1, 1, 1];
         esrc[o] = lin2s(Math.min(1, s2lin(et[0]) * e.r)); esrc[o + 1] = lin2s(Math.min(1, s2lin(et[1]) * e.g)); esrc[o + 2] = lin2s(Math.min(1, s2lin(et[2]) * e.b)); esrc[o + 3] = 1;
       }
     }
-    blit(atlas, r, src, PAD);
-    if (emI) blit(emI, r, esrc, PAD);
-    if (nI) blit(nI, r, nsrc, PAD);
+    blit(atlas, r, src, pad);
+    if (emI) blit(emI, r, esrc, pad);
+    if (nI) blit(nI, r, nsrc, pad);
+    if (oI) blit(oI, r, osrc, pad);
   });
   ag.putImageData(atlas, 0, 0);
   if (emC && emI) emC.getContext("2d")!.putImageData(emI, 0, 0);
   if (nC && nI) nC.getContext("2d")!.putImageData(nI, 0, 0);
+  if (oC && oI) oC.getContext("2d")!.putImageData(oI, 0, 0);
 
   // ---- the skeleton: every bone any mesh uses, plus each rigid mesh's holding bone ----
   const bones: THREE.Bone[] = [];
   const boneIx = (b: THREE.Bone) => { let i = bones.indexOf(b); if (i < 0) { i = bones.length; bones.push(b); } return i; };
+  // each bone's inverse: the ORIGINAL bind inverse where a skin has one (the positions below stay in bind space, so a
+  // vertex blended over bones moves exactly as before; skinning a rest pose that is not the bind pose and re-binding
+  // there bends blended vertices differently: the Fire Dragon's wing membrane fell 6 % short, A/B 3 % off). A bone
+  // only a prop hangs from: its rest inverse.
+  const invOf = new Map<THREE.Bone, THREE.Matrix4>();
   const holder = (o: THREE.Object3D): THREE.Bone => { let p = o.parent; while (p && !(p as THREE.Bone).isBone) p = p.parent; if (!p) throw new Error(`battle-lod: ${o.name} has no bone`); return p as THREE.Bone; };
 
   // ---- vertices at rest (skinned on the CPU), one list ----
+  const mixedSides = mats.some((m) => m.side === THREE.DoubleSide) && mats.some((m) => m.side !== THREE.DoubleSide);
   const R: number[] = [], P: number[] = [], N: number[] = [], UV: number[] = [], C: number[] = [], J: number[] = [], Wt: number[] = [], M: number[] = [], I: number[] = [];
   let anyColor = false, vertsIn = 0, trisIn = 0;
   for (const m of meshes) if (m.geometry.attributes.color) anyColor = true;
   const rootInv = root.matrixWorld.clone().invert();
+  // first the skins (a prop's bone may be skinned too): each skin's inverses against those already taken (same bones,
+  // one offset C per skin, or the merge cannot keep its bind)
+  const skinC = new Map<THREE.SkinnedMesh, THREE.Matrix4 | null>();
+  for (const m of meshes) {
+    const sk = (m as THREE.SkinnedMesh).isSkinnedMesh ? (m as THREE.SkinnedMesh) : null;
+    if (!sk) continue;
+    let C: THREE.Matrix4 | null = null;
+    sk.skeleton.bones.forEach((b, k) => {
+      const own = sk.skeleton.boneInverses[k], have = invOf.get(b);
+      if (!have) return;
+      const c = new THREE.Matrix4().copy(have).invert().multiply(own);
+      if (!C) C = c;
+      else if (c.elements.some((e, j) => Math.abs(e - C!.elements[j]) > 1e-4)) throw new Error(`battle-lod: ${m.name}'s bind differs per bone`);
+    });
+    sk.skeleton.bones.forEach((b, k) => { if (!invOf.has(b)) invOf.set(b, C ? new THREE.Matrix4().copy(sk.skeleton.boneInverses[k]).multiply(new THREE.Matrix4().copy(C).invert()) : sk.skeleton.boneInverses[k].clone()); });
+    skinC.set(sk, C);
+  }
   let off = 0; // offset into `armour`
   const v = new THREE.Vector3(), n = new THREE.Vector3(), nm = new THREE.Matrix3();
   for (const m of meshes) {
@@ -191,6 +229,19 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
     if (sk) sk.skeleton.update();
     const rigid = sk ? null : holder(m);
     const toRoot = new THREE.Matrix4().multiplyMatrices(rootInv, m.matrixWorld);
+    let bindTo: THREE.Matrix4 | null = null, rigidTo: THREE.Matrix4 | null = null;
+    if (sk) {
+      const C = skinC.get(sk) ?? null;
+      // world = m.matrixWorld * bindMatrixInverse * sum(w B inv) * bindMatrix * v; the merged mesh: sum(w B inv') * root * v'
+      const Q = new THREE.Matrix4().multiplyMatrices(m.matrixWorld, sk.bindMatrixInverse);
+      if (Q.elements.some((e, j) => Math.abs(e - (j % 5 === 0 ? 1 : 0)) > 1e-4)) throw new Error(`battle-lod: ${m.name} moved off its bind`);
+      bindTo = new THREE.Matrix4().multiplyMatrices(rootInv, C ?? new THREE.Matrix4()).multiply(sk.bindMatrix);
+    } else {
+      // a prop: v' = rootInv * inv'^-1 * (bone rest)^-1 * world (rest); at rest = rootInv * world when inv' is the rest inverse
+      const b = holder(m);
+      if (!invOf.has(b)) invOf.set(b, b.matrixWorld.clone().invert());
+      rigidTo = new THREE.Matrix4().multiplyMatrices(rootInv, invOf.get(b)!.clone().invert()).multiply(b.matrixWorld.clone().invert()).multiply(m.matrixWorld);
+    }
     const vm = new Int32Array(pos.count);
     const idx = g.index;
     const groups = g.groups.length ? g.groups : [{ start: 0, count: idx ? idx.count : pos.count, materialIndex: 0 }];
@@ -201,24 +252,19 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
       v.fromBufferAttribute(pos, i); n.fromBufferAttribute(nor, i);
       const js: number[] = [], ws: number[] = [];
       if (sk && si && sw) {
-        // rest-pose skinning (three's own), normal by the weighted bone matrices
-        const vv = v.clone(); sk.applyBoneTransform(i, vv); v.copy(vv);
-        const S = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+        // bind space: v' = rootInv * C * bindMatrix * v, the bones' original inverses (C: this skin's offset to the first
+        // skin's inverses, identity for one skin)
         let top = -1, topW = 0;
         for (let k = 0; k < 4; k++) {
           const w = sw.getComponent(i, k); if (!w) continue;
           const b = sk.skeleton.bones[si.getComponent(i, k)];
-          const bm = new THREE.Matrix4().multiplyMatrices(b.matrixWorld, sk.skeleton.boneInverses[si.getComponent(i, k)]);
-          for (let e = 0; e < 16; e++) S.elements[e] += w * bm.elements[e];
           js.push(boneIx(b)); ws.push(w);
           if (w > topW) { topW = w; top = si.getComponent(i, k); }
         }
         if (dropBone && top >= 0 && dropBone.test(sk.skeleton.bones[top].name)) keep[i] = 0;
-        const full = new THREE.Matrix4().multiplyMatrices(toRoot, new THREE.Matrix4().multiplyMatrices(sk.bindMatrixInverse, S).multiply(sk.bindMatrix));
-        n.applyMatrix3(nm.getNormalMatrix(full)).normalize();
-        v.applyMatrix4(toRoot);
+        v.applyMatrix4(bindTo!); n.applyMatrix3(nm.getNormalMatrix(bindTo!)).normalize();
       } else {
-        v.applyMatrix4(toRoot); n.applyMatrix3(nm.getNormalMatrix(toRoot)).normalize();
+        v.applyMatrix4(rigidTo!); n.applyMatrix3(nm.getNormalMatrix(rigidTo!)).normalize();
         js.push(boneIx(rigid!)); ws.push(1); R[P.length / 3] = 1; // (a prop: never simplified)
       }
       while (js.length < 4) { js.push(0); ws.push(0); }
@@ -234,7 +280,9 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
       // metalness / roughness: the member's values (times its map under this vertex)
       let metal = mt.metalness, rough = mt.roughness;
       if (mrs[mi] && uv) { const s = sample(mrs[mi]!, uv.getX(i), uv.getY(i)); if (mt.roughnessMap) rough *= s[1]; if (mt.metalnessMap) metal *= s[2]; }
-      M.push(armour[off + i], isPaint(mt) ? 1 : 0, metal, rough);
+      // a one-sided member in a two-sided merge: its roughness negative (castleVat battleMaterial culls its back faces;
+      // the Fire Dragon's body showed its inside through the wing roots: A/B 3 % off)
+      M.push(armour[off + i], isPaint(mt) ? 1 : 0, metal, mixedSides && mt.side !== THREE.DoubleSide ? -Math.max(rough, 1e-3) : rough);
     }
     const tri = idx ? idx.count : pos.count;
     trisIn += tri / 3;
@@ -278,7 +326,12 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
   if (nC) {
     const nt = new THREE.CanvasTexture(nC); nt.colorSpace = THREE.NoColorSpace; nt.flipY = false; nt.userData.mimeType = "image/webp";
     mat.normalMap = nt; mat.normalScale.copy(ns);
-    mat.userData.battleRough = 1; // (castleVat battleMaterial: roughness = the normal atlas' blue)
+    if (!oC) mat.userData.battleRough = 1; // (castleVat battleMaterial: roughness = the normal atlas' blue)
+  }
+  if (oC) {
+    const ot = new THREE.CanvasTexture(oC); ot.colorSpace = THREE.NoColorSpace; ot.flipY = false; ot.userData.mimeType = "image/webp";
+    mat.roughnessMap = ot; mat.metalnessMap = ot; // (one texture: glTF metallicRoughness, its R the occlusion)
+    if (aos.some(Boolean)) { mat.aoMap = ot; mat.aoMapIntensity = 1; }
   }
   if (emC) {
     const et = new THREE.CanvasTexture(emC); et.colorSpace = THREE.SRGBColorSpace; et.flipY = false; et.userData.mimeType = "image/webp";
@@ -286,12 +339,12 @@ export function mergeCharacter(model: THREE.Object3D, meshes: THREE.Mesh[], armo
   }
   const mesh = new THREE.SkinnedMesh(geo, mat);
   mesh.name = "battle";
-  // bone inverses at the rest pose (the positions above are rest-pose, in `root` space)
-  // (bound with bindMatrix = the root's world matrix: world = sum w * bone * inverse * root * p, = root * p at rest)
-  const inv = bones.map((b) => b.matrixWorld.clone().invert());
+  // bone inverses: the skins' own (positions above in bind space), a prop's bone its rest inverse; bound with
+  // bindMatrix = the root's world matrix: world = sum w * bone * inverse * root * p
+  const inv = bones.map((b) => invOf.get(b) ?? b.matrixWorld.clone().invert());
   mesh.userData.bindBones = bones; mesh.userData.bindInverses = inv;
   return { mesh, atlas: atlasC, emissive: emC,
-    stats: { members: mats.map((m) => m.name), atlasPx: [W, H], vertsIn, vertsOut: order.length, trisIn: Math.round(trisIn), trisOut: I.length / 3 } };
+    stats: { members: mats.map((m) => m.name), look: mats.map((m) => `${m.side}/${m.alphaTest}/${m.transparent ? 1 : 0}/${m.opacity}/${m.normalMap ? 'n' : ''}${m.roughnessMap ? 'r' : ''}${m.metalnessMap ? 'm' : ''}${m.aoMap ? 'a' : ''}`), srcPx: imgs.map((im) => im ? `${im.width}x${im.height}` : null), rectPx: rects.map((r) => `${r.w}x${r.h}`), atlasPx: [W, H], vertsIn, vertsOut: order.length, trisIn: Math.round(trisIn), trisOut: I.length / 3 } };
 }
 
 /** Vertices the VAT gives a column (castleVat shareColumns: same position, normal and skin = one column). */

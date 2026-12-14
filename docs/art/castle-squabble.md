@@ -528,28 +528,36 @@ harpy. Plus the Catapult Wagon (see its own section).
 - **Lighting:** the units' existing rig and UNITS_EXPOSURE; the atlas is authored so the same light gives the same
   colours (check the A/B, don't brighten to compensate).
 
-## Step 10 result (artist, 2026-12-14)
+## Step 10 result (artist, 2026-12-14, second pass after CTO OW13a-d)
 
-Builder: `arcade-frontend/tools/battle-lod/` (build / ab / motion modes, `save.mjs` drives headless Chrome, muted).
-Each GLB is a finished character (`userData.battle` on its root): code clips stored, weapons skinned, one primitive,
-one material, colour atlas + normal atlas (roughness in its blue), `_MASK` per vertex. Over 2 MB the builder
-simplifies (meshoptimizer, props locked) only as far as the cap needs. A/B at game zoom / map zoom (over % / mean):
+Builder: `arcade-frontend/tools/battle-lod/` (build / ab / motion / wagon modes, `save.mjs` drives headless Chrome,
+muted). Each GLB is a finished character (`userData.battle` on its root): code clips stored, weapons skinned, one
+primitive, one material, colour atlas + normal atlas (roughness in its blue), `_MASK` per vertex. Full meshes (no
+triangle cut for the VAT, OW13a). Fixes in this pass: the skins keep their original bind (re-binding at the rest pose
+bent blended vertices: Dragon wings 6 % short); atlas gutters as wide as the atlas allows (map-zoom mip bleed); the
+Minotaur keeps occlusion, roughness and metalness per texel in an ORM atlas (glTF metallicRoughness + occlusion, same
+material, one draw; metal alone in the normal alpha left it at 1.2 % / mean 4.4: the occlusion was the larger part).
+A/B over % / mean at game zoom 0.67, map zoom 0.126, close-up 2 px/unit:
 
-| kind | model | tris | VAT MB | 0.67 | 0.126 | state |
+| kind | model | tris | VAT MB | 0.67 | 0.126 | 2 (close-up) |
 |---|---|---|---|---|---|---|
-| Orc Grunt | warrok | 3350 -> 2637 | 2.54 -> 2.00 | 0.65 / 2.82 | 0.14 / 2.34 | pass |
-| Archer | centaur | 3518 | 1.62 -> 1.60 | 0 / 0.54 | 0 / 0.72 | pass |
-| Wizard | nightshade | 2996 | 1.77 | 0 / 1.31 | 0 / 1.28 | pass |
-| Bowman | archer | 3105 -> 2282 | 2.49 -> 2.00 | 0.27 / 1.49 | 0.25 / 2.34 | pass (nocked arrow added) |
-| Raider | goblin | 3189 -> 2910 | 2.19 -> 1.99 | 0.01 / 1.31 | 0 / 1.13 | pass |
-| Knight | minotaur | 3000 -> 2695 | 2.20 -> 2.00 | 3.03 / 5.4 | 0.72 / 4.21 | held: per-texel metal lost |
-| Troll | troll | 2997 -> 1290 | 3.24 -> 1.99 | 25 / 15.6 | 4.8 / 7.8 | held: 2 MB needs 43 % tris |
-| Drake | fire-dragon | 6152 -> 3382 | 3.59 -> 2.00 | 3.12 / 3.43 | 5.3 / 4.15 | held: wing edges + cut |
-| Wyrm | harpy | 6416 | 5.69 | 0 / 0.17 | 0 / 0.13 | held: VAT (every vertex is a column) |
+| Orc Grunt | warrok | 3350 | 2.38 | 0 / 1.02 | 0 / 0.63 | 0.09 / 2.71 |
+| Archer | centaur | 3518 | 1.60 | 0 / 0.47 | 0 / 0.48 | 0.07 / 0.73 |
+| Knight | minotaur | 3000 | 2.20 | 0.02 / 1.59 | 0 / 1.35 | 4.47 / 5.73 |
+| Wizard | nightshade | 2996 | 1.77 | 0 / 0.82 | 0 / 0.81 | 0.06 / 2.52 |
+| Bowman | archer | 3095 | 2.59 | 0 / 0.49 | 0 / 0.57 | 0.07 / 1.23 |
+| Troll | troll | 2997 | 3.24 | 0 / 0.73 | 0 / 0.26 | 0.12 / 1.66 |
+| Raider | goblin | 3189 | 2.16 | 0 / 0.85 | 0 / 0.55 | 0.07 / 2.52 |
+| Drake | fire-dragon | 6152 | 3.59 | 0 / 0.74 | 0.12 / 0.57 | 0.06 / 1.55 |
+| Wyrm | harpy | 6416 | 5.69 | 0 / 0.17 | 0 / 0.13 | 0 / 0.21 |
 
-Held kinds: the bake-rate lever (gaits/march at 12 fps: per-clip fps in castleVat, game-dev) saves ~20 %, not
-enough for Troll (3.24) or Wyrm (5.69) without a visible cut; the CTO decides their VAT cap. The wagon merge is
-not done yet.
+All kinds 25.2 MB of VAT (OW13a budget 24 MB: 1.2 MB over; the 12 fps gait/march bake, game-dev, brings it under).
+Catapult Wagon: merged at load in catapultWagon.ts (`mergeWagon`): one geometry, `aPart` per vertex (8 parts + the
+frame), the part matrices per instance in a float texture, moved in the vertex shader: 7 draws -> 1 (+ the spin-blur
+effect). A/B old vs merged, worst frame per clip, game zoom: march 1.03 / 1.69, attack 0.75 / 1.62, die 0.78 / 2.03;
+map zoom 0 / 0.88 (residue on the tier fittings' bands).
+For game-dev (castleVat hook): battleMaterial reads roughness from the normal atlas' blue (`battleRough`), or from
+the ORM maps when the material has them (Minotaur); a negative `_MASK.w` marks a one-sided part in a two-sided merge.
 
 ### Step 10 review 1 (art-director, 2026-12-14): static PASS for 5 kinds, motion FAIL (harness), fixes for Knight / Drake
 

@@ -61,8 +61,16 @@ for (const query of queries) {
     fs.writeFileSync(path.join(out, `${name}.png`), Buffer.from(r.png, "base64"));
     fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({ ...r.numbers, vatMB: r.vatMB }, null, 1));
     console.log(name, JSON.stringify(r.numbers.total), JSON.stringify(r.vatMB));
+  } else if (mode === "clipdiff") {
+    console.log(kind, JSON.stringify(r.stats));
+  } else if (mode === "wagon") {
+    const dir = path.join(out, "motion", "wagon", (p.get("clip") ?? "move") + (p.get("zoom") ? "-" + p.get("zoom") : ""));
+    fs.mkdirSync(dir, { recursive: true });
+    r.frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(3, "0")}.png`), Buffer.from(f, "base64")));
+    fs.writeFileSync(path.join(dir, "clip.json"), JSON.stringify(r.clip, null, 1));
+    console.log(dir, JSON.stringify(r.clip));
   } else if (mode === "motion") {
-    const dir = path.join(out, "motion", kind, p.get("row") ?? "0");
+    const dir = path.join(out, "motion", kind, (p.get("row") ?? "0") + (p.get("at") || p.get("atf") ? "-" + (p.get("tag") ?? "at") : "") + (p.get("frames") && p.get("frames") !== "12" ? "-" + p.get("frames") : ""));
     fs.mkdirSync(dir, { recursive: true });
     r.frames.forEach((f, i) => fs.writeFileSync(path.join(dir, `f${String(i).padStart(3, "0")}.png`), Buffer.from(f, "base64")));
     fs.writeFileSync(path.join(dir, "clip.json"), JSON.stringify({ ...r.clip, vat: r.vat }, null, 1));

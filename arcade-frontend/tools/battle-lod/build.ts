@@ -13,13 +13,14 @@ import { armourMask } from "../../src/games/castleUnitTier";
 import { makeArrow } from "../../src/art/arrowProp";
 import { handBones } from "../../src/td/art/handWeapon";
 import { SHOOT } from "../../src/games/arrowFlightLogic";
-import { AO, mergeCharacter, simplifyGeo, vatColumns } from "./merge";
+import { AO, ORM, mergeCharacter, simplifyGeo, vatColumns } from "./merge";
 import { VatHorde } from "../../src/games/castleVat";
 import { MeshoptSimplifier } from "meshoptimizer";
 import { review, motion } from "./review";
 
 const q = new URLSearchParams(location.search);
 if (q.get("ao")) AO.share = Number(q.get("ao"));
+const ORM_KINDS = new Set(["minotaur"]); // kinds whose metal + roughness maps are the detail to keep (A/B)
 const out: Record<string, unknown> = {};
 (window as any).__out = null;
 
@@ -71,6 +72,7 @@ function nockArrow(root: THREE.Object3D, inner: THREE.Object3D, clips: Map<strin
 
 async function build(kind: string) {
   const spec = CASTLE_ROSTER[kind];
+  ORM.on = q.get("orm") ? q.get("orm") === "1" : ORM_KINDS.has(spec.model);
   const c = await loadCharacter(modelUrl(spec.model), spec);
   const root = c.model, inner = root.children[0];
   root.updateMatrixWorld(true);
@@ -105,7 +107,8 @@ async function build(kind: string) {
     const url = URL.createObjectURL(new Blob([buf], { type: "model/gltf-binary" }));
     try { const h = new VatHorde(kind, 1, CASTLE_ROSTER); await h.load(url); return h.bytes; } finally { URL.revokeObjectURL(url); }
   };
-  const CAP = 2 * 1048576;
+  // OW13a-d (CTO 8f47ea7b): any one kind <= 6 MB, no triangle cuts for the VAT
+  const CAP = 6 * 1048576;
   const full = merged.mesh.geometry;
   let glb = await exportGlb(), bytes = await vatBytes(glb), ratio = 1;
   let best = full;
@@ -130,12 +133,47 @@ async function build(kind: string) {
     atlas: merged.atlas.toDataURL("image/png").split(",")[1] };
 }
 
+/** Diagnostics: the battle GLB's clips against the game LOD's (as loadCharacter makes them): per clip, the largest
+ *  bone position gap (in units of the character's height) over 12 sampled times, and the bone it is on. */
+async function clipDiff(kind: string) {
+  const spec = CASTLE_ROSTER[kind];
+  const { battleUrl } = await import("../../src/games/castleUnits");
+  const a = await loadCharacter(modelUrl(spec.model), spec), b = await loadCharacter(battleUrl(spec.model), spec);
+  const res: Record<string, unknown> = {};
+  const bonesOf = (r: THREE.Object3D) => { const m = new Map<string, THREE.Object3D>(); r.traverse((o) => { if ((o as THREE.Bone).isBone) m.set(o.name, o); }); return m; };
+  const ba = bonesOf(a.model), bb = bonesOf(b.model);
+  res.bones = [ba.size, bb.size];
+  for (const [name, ca] of a.clips) {
+    const cb = b.clips.get(name);
+    if (!cb) { res[name] = "missing"; continue; }
+    const ma = new THREE.AnimationMixer(a.model), mb = new THREE.AnimationMixer(b.model);
+    ma.clipAction(ca).play(); mb.clipAction(cb).play();
+    let worst = 0, at = "", matched = 0, move = 0; const first = new Map<string, THREE.Vector3>();
+    for (let k = 0; k < 12; k++) {
+      const t = (ca.duration * k) / 12;
+      ma.setTime(t); mb.setTime(t); a.model.updateMatrixWorld(true); b.model.updateMatrixWorld(true);
+      const ia = new THREE.Matrix4().copy(a.model.matrixWorld).invert(), ib = new THREE.Matrix4().copy(b.model.matrixWorld).invert();
+      for (const [n, oa] of ba) {
+        const ob = bb.get(n); if (!ob) continue;
+        const pa = oa.getWorldPosition(new THREE.Vector3()).applyMatrix4(ia).divideScalar(a.unit), pb = ob.getWorldPosition(new THREE.Vector3()).applyMatrix4(ib).divideScalar(b.unit);
+        const d = pa.distanceTo(pb); matched++;
+        if (!first.has(n)) first.set(n, pa.clone()); else move = Math.max(move, first.get(n)!.distanceTo(pa));
+        if (d > worst) { worst = d; at = `${n}@${t.toFixed(2)}`; }
+      }
+    }
+    res[name] = { tracks: [ca.tracks.length, cb.tracks.length], dur: [+ca.duration.toFixed(3), +cb.duration.toFixed(3)], worst: +worst.toFixed(4), at, matched, move: +move.toFixed(3) };
+  }
+  return { stats: res };
+}
+
 (async () => {
   try {
     const mode = q.get("mode") ?? "build", kind = q.get("kind") ?? "footman";
     if (mode === "build") Object.assign(out, await build(kind));
     else if (mode === "ab") Object.assign(out, await review(kind, q));
     else if (mode === "motion") Object.assign(out, await motion(kind, q));
+    else if (mode === "wagon") Object.assign(out, await (await import("./wagon")).wagonReview(q));
+    else if (mode === "clipdiff") Object.assign(out, await clipDiff(kind));
   } catch (e) {
     out.error = String((e as Error)?.stack ?? e);
   }

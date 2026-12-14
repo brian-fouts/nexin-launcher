@@ -332,6 +332,12 @@ ${TIER_FRAG}
 /** A battle LOD's one draw (docs/art/README.md "Battle LODs"): its one material (the colour atlas) reading the VAT, with
  *  what the merged materials used to say per vertex (`aMask`): y = 1 takes the instance's side colour (as a `paint`
  *  member did: the colour, times the atlas), x the tier armour (as aArmor), z metalness, w roughness. */
+/** What a battle LOD's normal atlas carries in its blue channel (tools/battle-lod merge.ts: material extras). */
+export function battleBlue(src: THREE.Material, hasNormalMap: boolean): "rough" | null {
+  if (!hasNormalMap) return null;
+  return src.userData?.battleRough ? "rough" : null;
+}
+
 export function battleMaterial(src: THREE.Material, b: Baked, hasColor: boolean, file: string): THREE.Material {
   const m = src.clone() as THREE.MeshStandardMaterial;
   m.vertexColors = hasColor && (src as THREE.MeshStandardMaterial).vertexColors;
@@ -352,6 +358,7 @@ vPaint = aPaint.rgb; vFade = aAnim.w; vTier = aPaint.w; vArmor = aArmor; vMask =
 varying vec3 vPaint; varying float vFade; varying vec4 vMask;
 ${TIER_FRAG_DECL}`);
     fs = must(fs, "#include <map_fragment>", `${dissolve}
+if (vMask.w < 0.0 && !gl_FrontFacing) discard; // (a one-sided part of a two-sided merge: tools/battle-lod)
 if (vMask.y > 0.5) diffuseColor.rgb = vPaint;
 #include <map_fragment>
 if (vMask.y > 0.5) {
@@ -359,17 +366,19 @@ ${TIER_PAINT_FRAG}
 } else {
 ${TIER_FRAG}
 }`);
-    // the normal atlas' blue is the roughness per texel (tools/battle-lod), its normal's z rebuilt from x and y
-    const rough = !!m.normalMap && !!src.userData?.battleRough;
+    // roughness: the normal atlas' blue per texel (its normal's z rebuilt from x, y), or an ORM atlas (glTF metallicRoughness:
+    // G roughness, B metalness, Minotaur), else the vertex's _MASK (tools/battle-lod)
+    const blue = battleBlue(src, !!m.normalMap), rough = blue === "rough", orm = !!m.roughnessMap;
     fs = must(fs, "#include <roughnessmap_fragment>", must(THREE.ShaderChunk.roughnessmap_fragment, "float roughnessFactor = roughness;",
-      rough ? "float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;" : "float roughnessFactor = vMask.w;"));
-    if (rough) fs = must(fs, "#include <normal_fragment_maps>", must(THREE.ShaderChunk.normal_fragment_maps,
+      rough ? "float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;" : orm ? "float roughnessFactor = roughness;" : "float roughnessFactor = abs(vMask.w);"));
+    if (blue) fs = must(fs, "#include <normal_fragment_maps>", must(THREE.ShaderChunk.normal_fragment_maps,
       "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
       "vec3 mapN = vec3( texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0, 0.0 ); mapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );"));
-    fs = must(fs, "#include <metalnessmap_fragment>", must(THREE.ShaderChunk.metalnessmap_fragment, "float metalnessFactor = metalness;", "float metalnessFactor = vMask.z;"));
+    fs = must(fs, "#include <metalnessmap_fragment>", must(THREE.ShaderChunk.metalnessmap_fragment, "float metalnessFactor = metalness;",
+      orm ? "float metalnessFactor = metalness;" : "float metalnessFactor = vMask.z;"));
     sh.fragmentShader = fs;
   };
-  m.customProgramCacheKey = () => `castle-vat2-battle-${m.normalMap && src.userData?.battleRough ? 1 : 0}`;
+  m.customProgramCacheKey = () => `castle-vat2-battle-${battleBlue(src, !!m.normalMap) ?? "none"}-${m.roughnessMap ? "orm" : "mask"}`;
   return m;
 }
 

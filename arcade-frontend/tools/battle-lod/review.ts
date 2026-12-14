@@ -145,8 +145,12 @@ export async function motion(kind: string, q: URLSearchParams) {
     return { m, A: m.geometry.attributes.aAnim as THREE.InstancedBufferAttribute, clip: (h as any).baked.clips[row], i };
   });
   const clip = meshes[0].clip;
-  const n = nF || Math.max(12, Math.round(clip.duration * 15));
-  const box = height * 1.6, top = alt + height * 0.55;
+  // ?atf=f1,...: the same as fractions of the clip (0.9,0.95,0,0.05: the loop seam)
+  const at = q.get("at") ? q.get("at")!.split(",").map(Number) : q.get("atf") ? q.get("atf")!.split(",").map((f) => Number(f) * clip.duration) : null;
+  // ?at=s1,s2,...: those clip times (seconds) only: the loop seam, the frames round a strike or a fall
+
+  const n = at ? at.length : nF || Math.max(12, Math.round(clip.duration * 15));
+  const box = height * (alt > 0 ? 3.4 : 1.6), top = alt + height * 0.55; // (fliers: the wingspan fits)
   const side = new THREE.OrthographicCamera(-box / 2, box / 2, top + box / 2, top - box / 2, 1, 5000);
   side.position.set(0, top, 1500); side.lookAt(0, top, 0); side.updateProjectionMatrix();
   // the game camera: CastleUnits' (straight down the field's y, tilted): from above and the front
@@ -154,8 +158,9 @@ export async function motion(kind: string, q: URLSearchParams) {
   game.position.set(0, 2000, 1200); game.lookAt(0, top * 0.5, 0); game.updateProjectionMatrix();
   const frames: string[] = [];
   for (let f = 0; f < n; f++) {
-    const t = clip.loop ? (clip.duration * f) / n : (clip.duration * f) / (n - 1);
-    r.clear();
+    const t = at ? Math.min(clip.duration, Math.max(0, at[f])) : clip.loop ? (clip.duration * f) / n : (clip.duration * f) / (n - 1);
+    r.setScissorTest(false); r.autoClear = false; // (a clear under the last view's scissor clears that view only:
+    r.clear();                                   //  the other views stacked their frames, art-director review 1)
     for (const { m, A, clip: cl, i } of meshes) {
       const fr = vatFrame(cl, t);
       A.setXYZW(0, fr, fr, 0, 1); A.needsUpdate = true;

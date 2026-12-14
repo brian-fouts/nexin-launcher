@@ -4,8 +4,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { WagonFleet, sameGeometry, wagonLights } from "./catapultWagon";
-import { WAGON_FILE, WAGON_NODES, WAGON_RIG } from "./catapultWagonLogic";
+import { WAGON_SLOTS, WagonFleet, mergeWagon, sameGeometry, wagonLights } from "./catapultWagon";
+import { WAGON_FILE, WAGON_NODES, WAGON_PARTS, WAGON_RIG } from "./catapultWagonLogic";
 import { UNITS_EXPOSURE, drawPasses } from "./castleUnits";
 
 const geo = (pos: number[], idx: number[]) => {
@@ -155,5 +155,73 @@ describe("Catapult Wagons off screen are not posed into the batches (PERF-1: uni
     a.fleet.update([list[0]], 0.016, view, 240);
     expect(a.posed).toEqual([5000]);
     expect(a.drawn).toEqual([100]);
+  });
+});
+
+describe("Catapult Wagon battle LOD: one geometry, parts moved by their own matrices (OW13, CTO 623635e1)", () => {
+  const kit = () => {
+    const root = new THREE.Group(), shaker = new THREE.Group();
+    root.add(shaker);
+    const parts = {} as Record<string, THREE.Object3D>;
+    for (const p of WAGON_PARTS) { const o = new THREE.Group(); o.name = p; shaker.add(o); parts[p] = o; }
+    parts.arm.position.set(2, 1, 0);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial());
+    box.position.set(0.5, 0, 0);
+    parts.arm.add(box);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(2, 0.2, 1), new THREE.MeshStandardMaterial());
+    shaker.add(deck); // under no part: the frame's slot
+    return { root, shaker, parts: parts as Record<(typeof WAGON_PARTS)[number], THREE.Object3D>, box, deck };
+  };
+  it("every kit mesh lands in one indexed geometry, each vertex in its part's space with its slot", () => {
+    const k = kit();
+    const g = mergeWagon(k.root, k.parts, k.shaker);
+    const n = k.box.geometry.attributes.position.count + k.deck.geometry.attributes.position.count;
+    expect(g.attributes.position.count).toBe(n);
+    expect(g.index!.count).toBe(k.box.geometry.index!.count + k.deck.geometry.index!.count);
+    const slots = new Set(Array.from(g.attributes.aPart.array as Float32Array));
+    expect([...slots].sort()).toEqual([WAGON_PARTS.indexOf("arm"), WAGON_SLOTS.length - 1].sort());
+    // the arm's box: in the arm's space (its own offset 0.5 kept, the arm's 2, 1 not)
+    const p = g.attributes.position, kp = g.attributes.aKitP;
+    expect(p.getX(0)).toBeCloseTo(k.box.geometry.attributes.position.getX(0) + 0.5);
+    expect(kp.getX(0)).toBeCloseTo(k.box.geometry.attributes.position.getX(0)); // the kit position (fittings) as it was
+    for (const a of ["uv", "normal", "aPaint", "aFit", "aFitBox", "aFitKind"]) expect(g.attributes[a]).toBeTruthy();
+  });
+  it("draw() writes one instance: each slot's world matrix in its row, a hidden part (the thrown boulder) at scale 0", () => {
+    const k = kit();
+    const fleet = new WagonFleet(2) as any;
+    const parts = new THREE.DataTexture(new Float32Array(WAGON_SLOTS.length * 16 * 6), WAGON_SLOTS.length * 4, 6, THREE.RGBAFormat, THREE.FloatType);
+    const f3 = () => new THREE.InstancedBufferAttribute(new Float32Array(18), 3), f1 = () => new THREE.InstancedBufferAttribute(new Float32Array(6), 1);
+    fleet.batch = { mesh: new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 6), player: f3(), fade: f1(), tier: f1(), parts, n: 0 };
+    k.parts.boulder.visible = false;
+    k.root.position.set(10, 0, 0);
+    fleet.draw(k.root, { parts: k.parts, shaker: k.shaker }, new THREE.Color(1, 0, 0), 1, 2);
+    expect(fleet.batch.n).toBe(1);
+    expect(fleet.batchCount).toBe(1);
+    const row = parts.image.data as Float32Array, at = (s: number) => new THREE.Matrix4().fromArray(row, s * 16);
+    expect(at(WAGON_PARTS.indexOf("arm")).elements[12]).toBeCloseTo(12); // the arm: root 10 + its own 2
+    expect(at(WAGON_PARTS.indexOf("boulder")).elements[0]).toBe(0); // hidden
+    expect(at(WAGON_SLOTS.length - 1).elements[12]).toBeCloseTo(10); // the frame
+    // a boulder in flight: only its slot shown
+    const b = new THREE.Group(); b.position.set(5, 3, 0);
+    fleet.draw(b, null, new THREE.Color(1, 0, 0), 1, 0);
+    const base = WAGON_SLOTS.length;
+    expect(at(base + WAGON_PARTS.indexOf("boulder")).elements[13]).toBeCloseTo(3);
+    expect(at(base + WAGON_PARTS.indexOf("arm")).elements[0]).toBe(0);
+  });
+  it("the merged shader reads each vertex's part matrix by instance (texelFetch, gl_InstanceID) and moves normals with it", () => {
+    const fleet = new WagonFleet(1) as unknown as { kit: unknown; grain: THREE.Texture | null; instancedStone(m: boolean): THREE.MeshStandardMaterial };
+    const wagon = new THREE.Group();
+    wagon.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+    fleet.kit = { wagon, rock: new THREE.Group(), flag: new THREE.Group() };
+    fleet.grain = null;
+    const m = fleet.instancedStone(true);
+    const sh = { uniforms: {} as Record<string, unknown>, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
+    m.onBeforeCompile(sh as never, {} as never);
+    expect(sh.vertexShader).toMatch(/texelFetch\(uParts, ivec2\(x, y\), 0\)/);
+    expect(sh.vertexShader).toMatch(/gl_InstanceID/);
+    expect(sh.vertexShader).toMatch(/objectNormal = mat3\(partM\) \* objectNormal;/);
+    expect(sh.vertexShader).toMatch(/transformed = \(partM \* vec4\(transformed, 1\.0\)\)\.xyz;/);
+    expect(sh.vertexShader).toMatch(/vFitP = aKitP;/);
+    expect(sh.uniforms.uParts).toBeTruthy();
   });
 });
