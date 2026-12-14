@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Heights, Ring, PREFS_KEY, SLOT_HOT, emptySlots, loadPrefs, reconcile, savePrefs, swap, type Slots, feedKind, flagGood, flagLine, fmtClock, gunState, keyAction, keyName, killLine, rayGround, tileBox, tileLevel } from "./flintlockLogic";
+import { MSG_CHARS } from "./killFeed";
 import { CliffToast, MoveLatch, PLATE_LIFT, TOO_HIGH, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, gunnerFeet, jumpVerb, type Static } from "./flintlockLogic";
 import { SHOPS, costText, tooltip } from "./shopLogic";
 import { blendGunners, bodyLook, moveRel, moveStep } from "./flintlockLogic";
@@ -53,13 +54,20 @@ describe("aiming at the ground", () => {
 
 describe("feed and HUD", () => {
   const name = (g: string) => ({ musket: "Long musket" } as Record<string, string>)[g] ?? g;
-  it("shows the killer, gun, victim and the bounty in brackets", () => {
+  it("the short arrow line, like Skimmer's: killer → victim (gun) +bounty paid, whole on the HUD message line", () => {
+    expect(killLine({ by: "Ann", kt: 0, v: "Bo", vt: 1, b: 2, pay: 15, gun: "musket" }, name)).toBe("Ann → Bo (musket) +15");
+    expect(killLine({ by: "Ann (bot)", kt: 0, v: "Bo (bot)", vt: 1, b: 0, pay: 0, gun: "volley" }, name)).toBe("Ann → Bo (volley)");
     const s = killLine({ by: "Ann", kt: 0, v: "Bo<b>", vt: 1, b: 2, pay: 15, gun: "musket" }, name);
-    expect(s).toContain("Ann");
-    expect(s).toContain("Long musket");
-    expect(s).toContain("[2] +15");
     expect(s).not.toMatch(/<span|<b /); // plain text: the HUD writes it with textContent (owner 2026-12-13)
-    expect(killLine({ by: null, kt: -1, v: "Bo", vt: 1, b: 0, pay: 0, gun: "gadgets" }, name)).toContain("blown up");
+    expect(killLine({ by: null, kt: -1, v: "Bo", vt: 1, b: 0, pay: 0, gun: "gadgets" }, name)).toBe("Bo was blown up");
+  });
+  it("every kill line fits MSG_CHARS (the .hud-msg 200 px minimum): no '...' cut-off", () => {
+    const names = ["Ann", "Maximilian_the_Great", "Bartholomew99 (bot)", "Hugo (bot)", "VerifyA1214"];
+    for (const by of [null, ...names]) for (const v of names) for (const gun of ["musket", "blunderbuss", "volley", "mortar", "gadgets"])
+      for (const pay of [0, 15, 150]) {
+        const s = killLine({ by, kt: 3, v, vt: 1, b: 4, pay, gun }, name);
+        expect(s.length, s).toBeLessThanOrEqual(MSG_CHARS);
+      }
   });
   it("words the flag events", () => {
     expect(flagLine({ e: "taken", tm: 1, who: "Ann" })).toContain("took the");

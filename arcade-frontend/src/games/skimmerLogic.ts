@@ -4,6 +4,7 @@
 // (C1, C2). No fog (owner 2026-12-12: "no fog of war in this game").
 import { moveVector } from "../util";
 import { playArea } from "./chonkFitLogic";
+import { arrowLine } from "./killFeed";
 
 /** The server's SKIMMER_PHYS (arcade-backend/arcade/games/skimmer.py); the test checks it equals the JSON fixture. */
 export const PHYS = {
@@ -286,26 +287,13 @@ export interface Cause { by: string | null; bt: number; w: string; own?: boolean
 export const SLIT_COUNTER = "lob a grenade just past the slit";
 /** Your own death through a slit, on the HUD's message line (short: the pen line in the bottom panel has the rest). */
 export const SLIT_NOTE = "Slit shot: lob a grenade";
-/** Most characters a message-line entry may have: the .hud-msg box is never under 200 px (its clamp minimum, e.g. a
- *  1280 px window; 13 px serif, 10 px padding a side = 180 px of text; ~7.3 px a character, capitals included), so
- *  nothing is cut off with "...". */
-export const MSG_CHARS = 24;
+export { MSG_CHARS } from "./killFeed";
 /** Short weapon words for the kill feed. */
 const KILL_WORD: Record<string, string> = { bolt: "laser", ricochet: "bounce", seeker: "missile", grenade: "grenade" };
 
-/** A kill-feed line that fits MSG_CHARS: "Ann → Hugo (bounce)". A stand-in's " (bot)" suffix goes (bots are marked on
- *  the board); long names are cut with "…", the longer one first. */
+/** A kill-feed line that fits MSG_CHARS: "Ann → Hugo (bounce)" (killFeed.arrowLine). */
 export function killLine(by: string | null | undefined, v: string, w: string): string {
-  const clean = (n: string) => n.replace(/\s*\(bot\)$/i, "");
-  const tail = ` (${KILL_WORD[w] ?? w})`;
-  let a = by ? clean(by) : "", b = clean(v);
-  const room = MSG_CHARS - tail.length - (by ? 3 : " destroyed".length);
-  const cut = (n: string, k: number) => (n.length > k ? `${n.slice(0, Math.max(1, k - 1))}…` : n);
-  while (a.length + b.length > room) {
-    if (a.length >= b.length) a = cut(a, a.length - 1); else b = cut(b, b.length - 1);
-    if (a.length <= 2 && b.length <= 2) break;
-  }
-  return by ? `${a} → ${b}${tail}` : `${b} destroyed${tail}`;
+  return arrowLine(by, v, ` (${KILL_WORD[w] ?? w})`, " destroyed");
 }
 export type Causes = Record<string, { name: string; counter: string }>;
 
@@ -394,8 +382,20 @@ export function teamScoreParts(score: number[], teams: string[] = TEAM_NAMES): {
   return score.map((v, i) => ({ text: `${teams[i]} ${v}`, color: DYES[i] ?? "#ccc" }));
 }
 
-/** The 3-4 team goal plaque (step 9 brief: `hud.goal`). */
-export const TEAMS_GOAL = { label: "Most captures in 10 minutes:", value: "any enemy flag scores" };
+/** The goal plaque's character budget (label + value): .hud-goal is 190 px at every window size, 10 px padding a side and
+ *  a 6 px label/value gap leave 164 px; 12 px serif at a conservative ~6.7 px a character (the live 1280 shot measured
+ *  ~5.5) = 24, so nothing is cut off with "..." (live verify 2026-12-14: "Most captures in 10 minutes: a."). */
+export const GOAL_CHARS = 24;
+/** The 3-4 team goal plaque (step 9 brief: `hud.goal`); any enemy flag scores (the rules page says so). */
+export const TEAMS_GOAL = { label: "Most flags in 10 min", value: "wins" };
+
+/** The top bar's goal plaque for a mode and team count, or null when the mode has none (deathmatch, 2-team flags):
+ *  3-4 team flags name the rule, switches the hold time. Fits GOAL_CHARS. */
+export function goalPlaque(mode: string | undefined, teams: number, switches = 3, holdT = 0): { label: string; value: string } | null {
+  if (mode === SWITCHES) return { label: `Hold ${switches} switches for`, value: `${holdT} s` };
+  if (mode === DEATHMATCH || teams <= 2) return null;
+  return TEAMS_GOAL;
+}
 
 /** Whether pen team `t` is live: 3 teams leave Yellow's pen island on Spoke Station, drawn grey. */
 export const penLive = (t: number, nteams: number) => t < nteams;

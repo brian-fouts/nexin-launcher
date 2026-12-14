@@ -3,6 +3,7 @@
 
 import type { ShopItem } from "./shopLogic";
 import { blendById } from "../util";
+import { arrowLine } from "./killFeed";
 
 export const TEAM = ["#e0473a", "#3fbf6a"]; // Red, Green: the flag circles, rings and name plates
 export const TEAM_NAMES = ["Red", "Green"];
@@ -79,13 +80,16 @@ export function rayGround(o: V3, d: V3, hs: Heights, wallDraw: number, step = 6)
   return { x: o.x + d.x * t0, y: o.z + d.z * t0 };
 }
 
-/** A kill feed line, as the genre's: the killer with their streak in brackets, the victim, the bounty paid. */
-// Plain text (owner 2026-12-13: the feed is the HUD's message line, written with textContent, never over the arena).
+/** Short gun words for the kill feed (the full names are in the shop and the end screen). */
+const KILL_WORD: Record<string, string> = { musket: "musket", blunderbuss: "blunder", volley: "volley", mortar: "mortar", gadgets: "blast" };
 
+/** A kill feed line, short like Skimmer's so the HUD message line shows it whole: "Ann → Bo (musket) +15" (the bounty
+ *  paid, when any). Plain text (owner 2026-12-13: the feed is the HUD's message line, written with textContent, never
+ *  over the arena). */
 export function killLine(e: { by: string | null; kt: number; v: string; vt: number; b: number; pay: number; gun: string },
   gunName: (g: string) => string): string {
-  if (!e.by) return `${e.v} was blown up`;
-  return `${e.by} (${gunName(e.gun)}) ${e.v} ${e.b > 0 ? `[${e.b}] ` : ""}+${e.pay}`;
+  const tail = ` (${KILL_WORD[e.gun] ?? gunName(e.gun).toLowerCase()})${e.by && e.pay > 0 ? ` +${e.pay}` : ""}`;
+  return e.by ? arrowLine(e.by, e.v, tail, "") : arrowLine(null, e.v, "", " was blown up");
 }
 
 export function flagLine(e: { e: string; tm: number; who: string | null; by?: number }): string {

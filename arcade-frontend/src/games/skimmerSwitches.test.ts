@@ -129,7 +129,7 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
     let inTop = false; for (let p: any = msg; p; p = p.parent) if (p === top()) inTop = true;
     expect(inTop).toBe(true);
     // the goal plaque names the rule
-    expect(dom.hud.all("hud-goal")[0].title).toBe("Hold all 3 switches for 23 s");
+    expect(dom.hud.all("hud-goal")[0].title).toBe("Hold 3 switches for 23 s");
     // the countdown: 3 s of views at 15 Hz, the text changes once a second -> one line write per second
     const lines = dom.hud.all("hud-msg-line");
     let writes = 0;

@@ -15,7 +15,7 @@ import { Hud } from "./hud";
 import {
   DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
-  manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, TEAMS_GOAL, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
+  manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, SLIT_NOTE, killLine, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
@@ -310,7 +310,8 @@ export default function skimmer(c: GameCtx): GameClient {
   const paintHold = (g: any) => {
     if (st?.mode !== SWITCHES) return;
     const n = st.obelisks?.length ?? 3;
-    shell.goal(`${st.hold_t ?? 0} s`, `Hold all ${n} switches for`); // the goal plaque (written only on change)
+    const gp = goalPlaque(st.mode, (st.teams ?? TEAM_NAMES).length, n, st.hold_t ?? 0)!;
+    shell.goal(gp.value, gp.label); // the goal plaque (written only on change)
     const l = g.ht ? holdLine(g.ht, st.teams ?? TEAM_NAMES, g.me ? g.me.tm : null, n) : null;
     const key = l ? `${l.kind}\u0001${l.text}` : "";
     if (key === holdShown) return;
@@ -887,7 +888,8 @@ export default function skimmer(c: GameCtx): GameClient {
     ];
     if (me) res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     shell.resources(res);
-    if (!dm && st?.mode !== SWITCHES && teams.length > 2) shell.goal(TEAMS_GOAL.value, TEAMS_GOAL.label); // step 9 (top bar plaque)
+    const gp = st?.mode === SWITCHES ? null : goalPlaque(st?.mode, teams.length); // step 9 (top bar plaque); switches: paintHold
+    if (gp) shell.goal(gp.value, gp.label);
     paintBoard(g, teams); // in the bottom HUD (fix round 1: the shared top-right scoreboard sat over the map)
     paintHold(g);
     // bottom HUD: hull (red) and energy (blue), the selector, the message line

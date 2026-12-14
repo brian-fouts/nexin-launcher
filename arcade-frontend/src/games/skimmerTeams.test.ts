@@ -3,7 +3,7 @@
 // scores in the bottom panel's board slot (fixed size), the rule on the goal plaque; nothing is written over the map.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
-import { DYES, MSG_CHARS, PEN_CHARS, TEAMS_GOAL, TileGrid, penLive, teamFlagLine, teamScoreParts } from "./skimmerLogic";
+import { DEATHMATCH, DYES, GOAL_CHARS, MSG_CHARS, PEN_CHARS, SWITCHES, TEAMS_GOAL, TileGrid, goalPlaque, penLive, teamFlagLine, teamScoreParts } from "./skimmerLogic";
 
 vi.mock("../audio", () => ({ play: () => {} }));
 vi.mock("./modelLayer", () => ({ ModelLayer: class { dispose() {} } }));
@@ -27,7 +27,24 @@ describe("3-4 team lines and scores", () => {
     expect(teamScoreParts([2, 1, 3, 0], FOUR)).toEqual([
       { text: "Red 2", color: DYES[0] }, { text: "Green 1", color: DYES[1] }, { text: "Blue 3", color: DYES[2] }, { text: "Yellow 0", color: DYES[3] }]);
     expect(teamScoreParts([0, 0, 0], FOUR.slice(0, 3))).toHaveLength(3);
-    expect(TEAMS_GOAL.label + " " + TEAMS_GOAL.value).toBe("Most captures in 10 minutes: any enemy flag scores");
+    expect(TEAMS_GOAL.label + " " + TEAMS_GOAL.value).toBe("Most flags in 10 min wins");
+  });
+
+  it("every goal plaque variant (2/3/4 teams, every mode) fits the 190 px plaque whole (live verify 2026-12-14: '...: a.')", () => {
+    // .hud-goal: 190 px at every window size (the HUD never resizes), 2 x 10 px padding + 6 px label/value gap;
+    // 12 px serif, conservatively ~6.7 px a character
+    expect(Math.floor((190 - 20 - 6) / 6.7)).toBeGreaterThanOrEqual(GOAL_CHARS);
+    const all: string[] = [];
+    for (const mode of [undefined, "flags", DEATHMATCH, SWITCHES]) for (const teams of [2, 3, 4])
+      for (const n of [3, 5, 9]) for (const t of [0, 5, 30, 120]) {
+        const g = goalPlaque(mode, teams, n, t);
+        if (g) all.push(g.label + g.value);
+      }
+    expect(all.length).toBeGreaterThan(0);
+    for (const t of all) expect(t.length, t).toBeLessThanOrEqual(GOAL_CHARS);
+    expect(goalPlaque(DEATHMATCH, 4)).toBeNull();
+    expect(goalPlaque(undefined, 2)).toBeNull();
+    expect(goalPlaque(undefined, 3)).toEqual(TEAMS_GOAL);
   });
 
   it("pens: `[ ] { }` for Red, Green, Blue, Yellow are walls; a pen past the live teams draws grey", () => {
@@ -105,6 +122,6 @@ describe("3-4 teams in the HUD, not over the map (real Hud)", () => {
     expect(rows.style.gridTemplateColumns).toBe("repeat(4,minmax(0,1fr))");
     expect(rows.children.filter((r: any) => r.textContent).map((r: any) => r.style.gridColumn)).toEqual(["1", "1", "2", "2", "3", "3", "4", "4"]);
     expect(b.style.cssText).toContain("width:300px"); // fixed: the HUD never resizes
-    expect(dom.hud.all("hud-goal")[0].title).toBe("Most captures in 10 minutes: any enemy flag scores");
+    expect(dom.hud.all("hud-goal")[0].title).toBe("Most flags in 10 min wins");
   });
 });
