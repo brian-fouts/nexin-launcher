@@ -132,3 +132,29 @@ colours as rendered on a grunt/roof vs the grass, yard earth and path (table). P
 10. **Minimap rectangle:** bone or brass, readable over grass, dirt and fog.
 11. **Fork:** no grass wedge pokes into a path split near a gate; the split starts as one worn apron.
 12. **Perf:** tile bakes ≤ 8 ms at 4x throttle, ≤ 1 a frame; 8-base throttled pan with no frame > 50 ms, ≥ 30 FPS.
+
+## Art-director review, live 2026-12-14 (plan open-work-2026-12-14 step 4): FAIL
+
+Live arcade-frontend 195fcf25faf2, 8-player ring8 (1 alias + 7 bots), headless Chrome --mute-audio, 1280x720 and
+2880x1080, start zoom (= min zoom), max zoom, panned over own yard, gate and open ground.
+
+- (a) Flat detail: PASS. Nothing reads as a unit, pickup or blocker; paths, gate aprons, walls and Garage area clear.
+- (b) Scale/sun: PASS on scale (gate stone cluster and weeds well under knee height next to grunts); stamp light
+  direction not readable at the stamps' size in the recordings.
+- (c) No repeat: PASS (no tile wallpaper of tufts or flowers). But the **yard earth at game zoom is a soft brown
+  cloud noise** with no visible scuffs, ruts, straw or debris: the "trampled, lived-in yard" of this brief does not
+  read. Outside your own sight the fog darkens the grass so far that the dry/lush patches are invisible.
+- (d) Team colours: not measured (no greyscale table on the live frame); red and blue read clearly against all grounds.
+- (e) Seams: PASS, none seen at either zoom.
+- (f) Assets: PASS. One 114 KB atlas, CREDITS.txt, creditsData lines, CC0 Poly Haven/ambientCG only.
+- 7 Pebbles clustered: PASS where visible (stone clusters near the east gate); no even pale specks.
+- 8 Grass: PASS, muted olive; weeds/flowers sparse and irregular.
+- 9/owner rule: **FAIL**. Dark stone side bands still frame the map at the start zoom: ~122 px each side at 1280x720,
+  ~495 px each side at 2880x1080. Owner rule "no unused screen space" overrides this brief's pillarbox section: the
+  map must fill the canvas at every zoom and aspect (min zoom follows the view's long side, no bands).
+- 10 Minimap rectangle: FAIL, still reads pure white, not bone/brass.
+
+Fixes: (1) game-dev: remove the pillarbox bands, map fills the view at every zoom/aspect; (2) game-dev: minimap
+view rectangle bone #e4dac4 or brass #b8913f; (3) artist: yard dressing visible at game zoom (scuffs, paired cart
+ruts, straw, a little debris at the brief's sizes, ≤ 250 stamps/tile) so the yard reads as trampled earth, not cloud
+noise; (4) artist/verifier: the check (d) greyscale table on a live frame.
