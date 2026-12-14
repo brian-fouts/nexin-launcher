@@ -13,5 +13,13 @@ class StripIndices(unittest.TestCase):
         gaps = [b - a for a, b in zip(idx, idx[1:])]
         self.assertLessEqual(max(gaps) - min(gaps), 1)
 
+class FilmSeconds(unittest.TestCase):
+    def test_gaits_default_to_three_seconds(self):
+        self.assertEqual(m.film_seconds(False), m.GAIT_SECONDS)
+    def test_gaits_can_run_a_whole_sway_cycle(self):
+        self.assertEqual(m.film_seconds(False, 8.5), 8.5)
+    def test_actions_keep_their_cap(self):
+        self.assertEqual(m.film_seconds(True, 8.5), m.MAX_ACTION_SECONDS)
+
 if __name__ == "__main__":
     unittest.main()

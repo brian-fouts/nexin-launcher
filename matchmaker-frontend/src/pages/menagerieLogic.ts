@@ -75,11 +75,11 @@ export const CREATURES: Creature[] = [
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
-  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
+  { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } }, review: 'idle: breathing + weight shift' },
   { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: 'new arrow: small barred grey-brown feathers, no red (Shroom World)', moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
-  { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
+  { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1, review: 'idle: breathing + weight shift' },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
-  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
+  { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' }, review: 'idle: breathing + weight shift' },
   // the Gunner (plan 18, owner 2026-12-10: hood, leather armour, a blunderbuss; future long-gun mode; 2026-12-11: "the
   // hood looks out of place and it has no face"): Mixamo's Arissa, whose hood is part of her cloak and open at the front,
   // regraded warm brown leather, face paint cleaned off; Mixamo rifle clips. The gun is a separate, swappable prop (longGuns.ts GUNS), dropped on death.
@@ -91,7 +91,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
     labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land',
       run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right', walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' } },
-  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
+  { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' }, review: 'idle: breathing + weight shift' },
   { id: 'zombie', species: 'human', name: 'Zombie', model: 'zombie', seed: 1 },
   { id: 'skeleton', species: 'human', name: 'Skeleton zombie', model: 'skeleton', seed: 1 },
   { id: 'warrok', species: 'human', name: 'Warrok the orc', model: 'warrok', seed: 1, prop: { kind: 'axe' }, labels: { attack: 'Axe chop' } },

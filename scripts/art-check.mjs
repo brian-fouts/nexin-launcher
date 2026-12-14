@@ -57,6 +57,7 @@ const NO_DECODER = ['KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KH
 const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with finger bones, source textures and material split kept; re-export to the D5 budget before changing it'
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
+const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
@@ -69,18 +70,18 @@ export const ALLOW = {
   'characters/centaur.glb': { sha: '7ddbe72fcd76', rules: ['move', 'attack', 'hit', 'die', 'joints', 'primitives', 'materials', 'file-size', 'texture-memory'], reason: CENTAUR },
   'characters/fire-dragon.glb': { sha: '66822bc38b2c', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'file-size', 'texture-memory'], reason: DRAGON },
   'characters/frost-giant.glb': { sha: '88f78467f2d1', rules: ['primitives', 'file-size'], reason: MIXAMO },
-  'characters/ganfaul.glb': { sha: 'd94c7d684551', rules: ['joints', 'file-size'], reason: MIXAMO },
+  'characters/ganfaul.glb': { sha: 'f560bc1fd723', rules: ['joints', 'file-size'], reason: IDLE_LAYER },
   'characters/goblin.glb': { sha: 'b046e370370b', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/harpy.glb': { sha: '1487b8035622', rules: ['primitives', 'materials'], reason: HARPY },
   'characters/ice-dragon.glb': { sha: '1b3125bc1eec', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'file-size', 'texture-memory'], reason: DRAGON },
-  'characters/knight.glb': { sha: 'ddbad591384e', rules: ['joints', 'file-size'], reason: MIXAMO },
+  'characters/knight.glb': { sha: '5c35b1a8e3e3', rules: ['joints'], reason: IDLE_LAYER },
   'characters/minotaur.glb': { sha: '7b8644a0e876', rules: ['file-size'], reason: MIXAMO },
   'characters/mutant.glb': { sha: 'bf62deaa764c', rules: ['file-size'], reason: MIXAMO },
   'characters/nightshade.glb': { sha: '356fc788bcd9', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/ninja.glb': { sha: 'cdfe2efd840c', rules: ['triangles', 'file-size'], reason: MIXAMO },
-  'characters/pirate.glb': { sha: '7b3b2481ca95', rules: ['triangles', 'joints', 'file-size'], reason: MIXAMO },
+  'characters/pirate.glb': { sha: 'de6f2f16cb28', rules: ['triangles', 'joints', 'file-size'], reason: IDLE_LAYER },
   'characters/skeleton.glb': { sha: '5e4998f114e7', rules: ['joints', 'primitives', 'file-size'], reason: MIXAMO },
-  'characters/swordsman.glb': { sha: 'a64bd8179423', rules: ['joints', 'file-size'], reason: MIXAMO },
+  'characters/swordsman.glb': { sha: '32b7e16390ac', rules: ['joints', 'file-size'], reason: IDLE_LAYER },
   'characters/troll.glb': { sha: '6f783dad85c1', rules: ['file-size'], reason: MIXAMO },
   'characters/vampire.glb': { sha: '90cb684650d1', rules: ['joints', 'primitives', 'file-size'], reason: MIXAMO },
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
@@ -90,15 +91,15 @@ export const ALLOW = {
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
   'characters/game/frost-giant.glb': { sha: '83338bd72ed0', rules: ['triangles', 'primitives'], reason: MIXAMO },
-  'characters/game/ganfaul.glb': { sha: '82a51d66adc1', rules: ['joints'], reason: MIXAMO },
+  'characters/game/ganfaul.glb': { sha: 'ddc71e8541d7', rules: ['joints'], reason: IDLE_LAYER },
   'characters/game/goblin.glb': { sha: 'a4044ff95797', rules: ['joints', 'primitives'], reason: MIXAMO },
   'characters/game/harpy.glb': { sha: 'fadd1c714bff', rules: ['triangles', 'primitives', 'materials'], reason: HARPY },
   'characters/game/ice-dragon.glb': { sha: '26b9834a8b6f', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
-  'characters/game/knight.glb': { sha: '5a412185bd92', rules: ['joints', 'primitives'], reason: MIXAMO },
+  'characters/game/knight.glb': { sha: 'e62299c309e6', rules: ['joints', 'primitives'], reason: IDLE_LAYER },
   'characters/game/nightshade.glb': { sha: 'db98f10e172d', rules: ['joints', 'file-size'], reason: MIXAMO },
-  'characters/game/pirate.glb': { sha: '60d025303c81', rules: ['triangles', 'joints', 'file-size'], reason: MIXAMO },
+  'characters/game/pirate.glb': { sha: '30b5d48096ae', rules: ['triangles', 'joints', 'file-size'], reason: IDLE_LAYER },
   'characters/game/skeleton.glb': { sha: '4b9ed2360a3a', rules: ['joints', 'primitives', 'materials'], reason: MIXAMO },
-  'characters/game/swordsman.glb': { sha: 'a1b224805339', rules: ['joints', 'primitives'], reason: MIXAMO },
+  'characters/game/swordsman.glb': { sha: '05519c93b96f', rules: ['joints', 'primitives'], reason: IDLE_LAYER },
   'characters/game/troll.glb': { sha: '3a9691006fb5', rules: ['file-size'], reason: MIXAMO },
   'characters/game/vampire.glb': { sha: '1592bb6fac89', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/warrok.glb': { sha: '36d26c09d491', rules: ['joints', 'file-size'], reason: MIXAMO },

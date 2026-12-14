@@ -381,3 +381,18 @@ plan's test).
 
 Castle Squabble's bowmen use the same archer model and drew "lasers" too (owner 2026-12-11). Once this flight works,
 reuse it there in a Castle step.
+## Hero idle breathing: built (artist, 2026-12-14)
+
+- Method (same as the werewolf/vampire idle): the Mixamo idle is repeated N times and a world-axis rotation layer is
+  added per frame at build time: hips tilt + small side shift (weight shift), trunk counter-lean, spine extension and
+  clavicle lift on the in-breath, neck/head following with a lag. Two-bone leg IK keeps each foot at its base world
+  position and rotation. Breath and sway use different whole-number cycle counts per loop, so they never lock in step.
+  Game LOD: fingers held at frame 0 and int16 rotations (keeps Ganfaul under 600 KB). Mesh, rig, textures unchanged.
+- Per hero (loop / breath / sway / shoulder rise / hip sway): Paladin 25 s / 3.57 s / 6.25 s / 2.7 cm / 6 cm;
+  Knight 16 s / 3.2 s / 8 s / 3.2 cm / 7 cm; Gunslinger 25 s / 3.57 s / 6.25 s / 1.9 cm / 6 cm;
+  Wizard 18.7 s / 3.73 s / 6.22 s / 2.6 cm / 5.6 cm. Hips drop 0.4 cm at full shift, no bounce.
+- Checks: art-pose.mjs --motion on metre-scaled copies, 0 idle failures (foot drift 0, slide 2-5 mm, loop seam
+  0.04 deg); 46 px game-view frame diffs show 450-1400 px change between breath and sway extremes for every hero.
+  Gunslinger's arm counter-rotation raised (0.45 to 0.65) after the front view showed her arms flaring on the in-breath.
+- Gate: the 8 files keep their old ALLOW rules under a new IDLE_LAYER reason with new shas (Knight's full file now
+  passes file-size). Build script and review sheets live outside the repo (~/nexin-art-work/hero-breath).

@@ -31,22 +31,22 @@
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
-#   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
+#   ddc71e8541d7a7d3690dcef4995a9b7a42df916087c8df7816428a7631671af4  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   357dca75f3cc4e706b261869fdd2d6dde986b5e1dcb6fd914af78758dc003a31  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
 #   eda5028d8364e5708e226692480a001d440475dbdd1b0fd2ad43e0b2d903e294  characters/game/ice-golem.glb
-#   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
+#   e62299c309e6d36e922db3ef38f4c829446b2d5e6a21721e0028524aa6f73792  characters/game/knight.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   378a4921581bd9e58031a40f25de3c629eea3834ca9ab20047e7ba95ba7a1567  characters/game/mummy.glb
 #   e7cd70a197b148f7351607847ef4d45eeecc4b1e71ed69512dfd33a1eee8cdbb  characters/game/mutant.glb
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
-#   60d025303c81cc900c61ffacffd657476466efb03f431ab34304c353cfb060dd  characters/game/pirate.glb
+#   30b5d48096ae7d662b4fb57bc160dc8a6b582647ade75ae56027cea9d09f459a  characters/game/pirate.glb
 #   89c89e6b01a82be01c221bab7b9ccdb3376ff07583d4de9c9c9a9d8509e2e8ea  characters/game/scarecrow.glb
 #   4b9ed2360a3aadfa52a60e18b16c33e08078d66ea4380a3ffc601966a6d525a5  characters/game/skeleton.glb
-#   a1b224805339058c0f0052f3d1ad77f294f84fda92785fcd964ad9426716293c  characters/game/swordsman.glb
+#   05519c93b96f2827d3aae99bb53da01f7258d4bc2c21f2e02c8dfd2a33f93eb6  characters/game/swordsman.glb
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   8d13b9342053ee608a1e1e81d0585e3a29ef0746e45e01386410e036f5eeada6  characters/game/vampire-demon.glb
 #   1592bb6fac890d3dbff470282bbdc1071d268f26e5182cbf363fcd9b8c78fcf8  characters/game/vampire.glb
@@ -54,7 +54,7 @@
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
 #   da59fb6babc560c988c7e88014294397c2cdb64f92d791dfc016358c6a2e59cf  characters/game/wraith.glb
 #   ac478ff21ff8505992394ae9af57cd6afed41c7057efc8c8099da73166a77fae  characters/game/zombie.glb
-#   d94c7d684551b1d2e8e346ece7dadf274b7d76b00613966c92adfabacb86b669  characters/ganfaul.glb
+#   f560bc1fd723744becc83bb08b9de10f7ca71d1d6ace6244995084295e4edb34  characters/ganfaul.glb
 #   b046e370370b6370f51d558304eb106f2919f8f3420fc50642d6e62a80c7d1f3  characters/goblin.glb
 #   7797ec3aa57d447860de741be8897786ba1f25906090b16792b7ada849e89dc3  characters/gunner.glb
 #   f6e487a6562465b503b710808b1fc954411ee9c7c72303c54104c1ccc20375dd  characters/guns/blunderbuss.glb
@@ -62,16 +62,16 @@
 #   1487b803562222de3e9987d5ad819a6116bd34337be748cbbb44399a68fbc20e  characters/harpy.glb
 #   1b3125bc1eecc0fe808d89e8a76c087d803023546fd49af2a4b9a9656621eab1  characters/ice-dragon.glb
 #   32b933d584515ec57a42524ac2b352e1e9722aa2cac8dbb4d6b959e3effd2d65  characters/ice-golem.glb
-#   ddbad591384e91c1d16714eb733ea7fa0dbb7c685359b5631bcb4c2645679373  characters/knight.glb
+#   5c35b1a8e3e33b1ca1eebe3e5175cc46d77943010c25090a38ebf20b6fdf5d67  characters/knight.glb
 #   7b8644a0e87602e434c2f6779d32eda37d55fb76826a069ec773094848d43334  characters/minotaur.glb
 #   4254e2539b3ddd186689c597b07655932b1c50d46cc4d779c7fa7d003705a8df  characters/mummy.glb
 #   bf62deaa764cfe775724221a354cf1384bc166ee9c7d4dd68c9cffd8172c3ea0  characters/mutant.glb
 #   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
 #   cdfe2efd840c952d7c5f45bc4d1f53e5c1cfe1fc3965e2542f4e2155b97dd037  characters/ninja.glb
-#   7b3b2481ca951b0607dba0eed4d8684681471984a60d86d6ba7b42d2e776121d  characters/pirate.glb
+#   de6f2f16cb282d4d0fca9070df084afeb465e4cce35c5a3d0e490d2c8795ffcd  characters/pirate.glb
 #   a06a32d5bde112b1da0572b8da75308a9a267cbb018c2dfa90c209ebdf97a191  characters/scarecrow.glb
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
-#   a64bd8179423d6a121769f86890a82113d8fd120884873414a327dbb440ccd69  characters/swordsman.glb
+#   32b7e16390ace5c00134f4e8afbc6c61ad960c044d3ffb34246b36fc0e64050d  characters/swordsman.glb
 #   6f783dad85c1317cab5cbd5a6e81c44cdede29deaf2af46f0abf5783a23d761f  characters/troll.glb
 #   fb13b26861b295d7e8a29414045ca6f9569e6323a8a65c3ea28c78f96d9a934a  characters/vampire-demon.glb
 #   90cb684650d11730918498cdf3225c06b6f4f9accd32c8c4a68022c36af9dffb  characters/vampire.glb
@@ -85,4 +85,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:5937e3d48aee44777804d8516bd350fb19ee513fa0a430e91dc04009a7314305
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:3dfe575f9b38fc6a52f5bbfc0c2fb18c1835a3f30cf27297847897c13d591860

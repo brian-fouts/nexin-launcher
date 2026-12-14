@@ -13,6 +13,8 @@ and <out>/index.json (clip, view, seconds, frame count, paths).
 Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: ~/nexin-art-work/motion-venv). Sound is muted.
 Usage: art-motion.py <creature id> <out dir> [--base URL] [--views side,front,game] [--fps 15] [--detail high|low]
        [--only 'Talon rake,Hit']   film only these buttons
+       [--gait-seconds 3]          how long each gait (walk, run, Stand still) is filmed: an idle with a slow weight
+                                   shift needs a whole sway cycle (heroes: 8 s)
 """
 import argparse
 import json
@@ -54,11 +56,16 @@ def make_gif(paths, fps, out):
     ims[0].save(out, save_all=True, append_images=ims[1:], duration=int(1000 / fps), loop=0, optimize=True)
 
 
-def record(page, view_dir, label, fps, until_done):
+def film_seconds(until_done, gait_seconds=GAIT_SECONDS):
+    """How long one button is filmed at most: an action until it ends (capped), a gait for gait_seconds."""
+    return MAX_ACTION_SECONDS if until_done else gait_seconds
+
+
+def record(page, view_dir, label, fps, until_done, gait_seconds=GAIT_SECONDS):
     os.makedirs(os.path.join(view_dir, label), exist_ok=True)
     view = page.locator(".mng-view canvas")
     paths, times, t, done_at = [], [], 0.0, None
-    limit = MAX_ACTION_SECONDS if until_done else GAIT_SECONDS
+    limit = film_seconds(until_done, gait_seconds)
     while t <= limit + 1e-9:
         p = os.path.join(view_dir, label, f"f{len(paths):03d}.png")
         view.screenshot(path=p)
@@ -82,6 +89,7 @@ def main(argv=None):
     ap.add_argument("--fps", type=int, default=15)
     ap.add_argument("--detail", default="high")
     ap.add_argument("--only", default="", help="comma-separated button labels to film (default: every button)")
+    ap.add_argument("--gait-seconds", type=float, default=GAIT_SECONDS, help="seconds to film each gait (idle included)")
     a = ap.parse_args(argv)
     from playwright.sync_api import sync_playwright
     index = []
@@ -107,7 +115,7 @@ def main(argv=None):
                 page.locator(".mng-buttons button").nth(i).click()
                 page.clock.run_for(50)
                 slug = btn["label"].lower().replace(" ", "-").replace("(", "").replace(")", "")
-                paths, times = record(page, view_dir, slug, a.fps, btn["kind"] == "action")
+                paths, times = record(page, view_dir, slug, a.fps, btn["kind"] == "action", a.gait_seconds)
                 strip = os.path.join(view_dir, f"{slug}-strip.png")
                 gif = os.path.join(view_dir, f"{slug}.gif")
                 idx = strip_indices(len(paths))
