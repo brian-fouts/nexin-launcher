@@ -722,3 +722,8 @@ L-10. /credits lists `stone_brick_wall_001`, `rocks_ground_01`, `quarry_wall`, `
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
 steps 3-6: the void beyond the edge (until step 7). Reviews do not fail these before their step.
+
+#### Step 7 fix round 1 ruling (230b48d1, 2026-12-14): PASS
+- Old Fort floors 0.42 / 0.51 (edge spawns 0.41-0.42 / 0.51), via the material shade. The light stays #74561e and the shaded stone stays neutral.
+- Red to level 0 is at least 0.18. Green to level 1 is at least 0.11. The two levels read apart in the grey midmap.
+- No regressions: no sky or edge gap in the spawn frames, the skirt stays quiet, braziers, banners and flags read. B3: 31 calls, 87.8k tris, 47.3 ms.
