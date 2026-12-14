@@ -4,10 +4,11 @@ Textures resized to 512 px; models decimated (Blender) and their colour map kept
 art-textures/flintlock/
   weathered_planks_diff_512.jpg  weathered_planks   Dario Barresi, Dimitrios Savva   (mantlets)
   decals.png                     burned_ground_01 (Rob Tuytel) and asphalt_02 (Rob Tuytel): scorch and tar cut-outs
+  brazier.glb                    stone_fire_pit (Sebastian Platen): flag-room braziers, decimated to 387 tris, geometry
+                                 only (its textures are not shipped: the game draws it in the arena's own stone set)
 
 models/flintlock/
   barrel.glb    barrel_03       Serhii Khromov     (powder barrel and keg, <= 400 tris)
-  fire-pit.glb  stone_fire_pit  Sebastian Platen   (flag-room braziers, <= 400 tris)
   tar-pot.glb   ceramic_pot     Aron Lyczek        (tar bomb, <= 150 tris)
 
 Also used: Kenney Castle Kit (CC0, models/castle/: flag, flag-banner-long).

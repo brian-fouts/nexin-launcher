@@ -582,6 +582,21 @@ catching up within 0.3 s. On or next to a ramp tile it always eases; off the sta
 snaps (a knock off a cliff); first sight and respawn snap; in the air it follows at once (feet = ground + jz). The
 name plate and the carried flag ride the same eased ground. Draw-only: Heights, rayGround and aim are unchanged.
 Test: flintlockStairEdges.test.ts walks every x of that edge both ways at 60 fps with 76 ms hitches.
+**Step 6 result (2026-12-14, artist): flag rooms.** Base ring and disc deleted. `flintlockRooms.ts` (pure): per base the
+Kenney flag on its stand (only the cloth takes the team dye, the pole stays grey), two `flag-banner-long` banners on
+code-built stone poles behind it, two braziers in front. Brazier = `stone_fire_pit` decimated to 387 tris, shipped as
+a geometry-only GLB (`art-textures/flintlock/brazier.glb`, 11 KB; its textures never ship), box-UV'd in code with the
+arena's own cliff stone set (no texture set added) and vertex-shaded (ash bed 0.22, sooted stones 0.78). Fire =
+`BrazierFire` on the shared Particles pool (flame/bed/ember/smoke streams at fixed rates, additive, no light);
+allocation test: 1000 frames x 4 braziers = 0 three.js allocations. Flag sway: ±0.135 rad around facing the camera,
+period 2π·1.3 s ≈ 8.2 s, never spins. Rooms add 5 draw calls (2 flags, 2 instanced banner sets, 1 merged stone mesh).
+B3 (Mac GPU, local): first frame after the gate Old Fort 46.1 ms, Quarry 10.1 ms; steady 2.7 / 2.6 ms; whole frame
+with 12 Gunners 27 / 24 calls, 86k / 76k tris. Hint moved to the hint row: "Your base (the flag between your banners
+and braziers) has Supplies (B) and the Armory (C)" (ellipsis, no new row). Preview tour: two closing stops, "Red/Green
+flag room (close)". **For the art-director:** the brief hangs banners on walls; they stand on poles instead in both
+arenas (the walls near the Old Fort bases face ±x, edge-on to the game camera, and Quarry has none). Green cloth reads
+low against Quarry gravel in grey. Review: ~/nexin-art-work/flintlock-level-art/step6/{game-camera,preview}/.
+
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock

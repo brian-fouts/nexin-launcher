@@ -11,13 +11,15 @@ import {
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
-import { kitFromDisk } from "./flintlockKit.fixture";
+import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
+import { ROOM_PROP_CALLS, roomLayout, roomStoneMesh } from "./flintlockRooms";
 import { gapRim, underStairs, kitMeshes } from "./flintlockArena";
 import { Heights } from "./flintlockLogic";
 import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
-const KIT = kitFromDisk();
-const view = (a: ArenaName, tex = fakeTextures(a), aniso = 16) => new ArenaView(layout(a), tex, aniso, KIT);
+const KIT = kitFromDisk(), BRAZIER = brazierFromDisk();
+const view = (a: ArenaName, tex = fakeTextures(a), aniso = 16) => new ArenaView(layout(a), tex, aniso, KIT, BRAZIER);
+const roomStone = (L: Layout) => roomStoneMesh(roomLayout(L), BRAZIER, ARENA_TEXTURES[L.arena].sets[1]);
 
 const ARENAS: ArenaName[] = ["Old Fort", "Quarry"];
 const layout = (a: ArenaName) => arenaLayout(ARENA_FIXTURES[a]);
@@ -167,7 +169,7 @@ describe("UV scale: world units per repeat match the brief's table (no stretch, 
 describe("L1/L2 budget counted from arenaLayout()", () => {
   for (const a of ARENAS) {
     it(`${a}: ≤ 24 draw calls, ≤ 150k triangles, floor + cliffs ≤ 20k, piece caps`, () => {
-      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L));
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L), roomStone(L));
       console.log(`${a}: ${b.calls} calls, ${b.tris} tris (floor+cliffs ${b.floorAndCliffTris})`, JSON.stringify(b.pieces));
       expect(b.calls).toBeLessThanOrEqual(24);
       expect(b.tris).toBeLessThanOrEqual(150000);
@@ -179,14 +181,17 @@ describe("L1/L2 budget counted from arenaLayout()", () => {
       for (const d of kitMeshes(L, KIT)) expect(tris(d.mesh)).toBeLessThanOrEqual({ wall: 300, pillar: 300, stairs: 200, parapet: 100 }[d.kind]);
     });
     it(`${a}: the built view matches the counter (calls = meshes, same triangles), static meshes`, () => {
-      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L));
-      const v = new ArenaView(L, fakeTextures(a), 16, KIT);
+      const L = layout(a), b = arenaBudget(L, arenaMeshes(L), kitMeshes(L, KIT), rockMeshes(L), roomStone(L));
+      const v = new ArenaView(L, fakeTextures(a), 16, KIT, BRAZIER);
       const meshes: THREE.Mesh[] = [];
       v.group.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
-      expect(meshes.length).toBe(b.calls);
+      // the flags and banners (ROOM_PROP_CALLS, flintlockProps.ts) join the view once the props are in: counted in
+      // b.pieces.rooms, checked in flintlockRooms.test.ts
+      const props = b.pieces.rooms.tris - Number(meshes.find((m) => m.name === "rooms:stone")!.geometry.index!.count) / 3;
+      expect(meshes.length).toBe(b.calls - ROOM_PROP_CALLS);
       const t = meshes.reduce((s, m) => s + ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1)
         * (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0);
-      expect(t).toBe(b.tris);
+      expect(t).toBe(b.tris - props);
       for (const m of meshes) {
         expect(m.matrixAutoUpdate).toBe(false);
         expect(m.castShadow).toBe(false);

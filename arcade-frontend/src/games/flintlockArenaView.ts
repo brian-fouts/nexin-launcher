@@ -1,16 +1,18 @@
 // Flintlock Flags arena, drawn (level art plan 2026-12-11 step 3; tech L1-L8): the layout's mesh data
 // (flintlockArena.ts) as a few static meshes: one textured floor per level, the cliff faces, the Old Fort kit pieces
 // (instanced) or the Quarry rock pieces (flintlockRock.ts: merged blocks, steps and lips, instanced scatter), and the
-// temporary base rings (gone in step 6). Built once at match start, never touched per frame
+// flag rooms' stone (step 6, flintlockRooms.ts: braziers and banner poles in the arena's stone set; no ring, no disc;
+// the flags and banners in team dye are flintlockProps.ts). Built once at match start, never touched per frame
 // (matrixAutoUpdate off), no lights of its own (the scene's sun + hemisphere are set from ARENA_LOOK), no shadows.
 // Textures come in through the load gate (flintlockScene.ts) and are uploaded + compiled before the first frame.
 import * as THREE from "three";
-import { ARENA_LOOK, BASE_SEGMENTS, arenaMeshes, kitMeshes, sunPosition, type KitDraw, type Layout, type MeshData } from "./flintlockArena";
+import { ARENA_LOOK, arenaMeshes, kitMeshes, sunPosition, type KitDraw, type Layout, type MeshData } from "./flintlockArena";
 import type { Kit } from "./flintlockKit";
 import { paintAttr, stone } from "./stoneShader";
 import { ARENA_TEXTURES, type TexSet } from "./flintlockArenaTextures";
-import { TEAM } from "./flintlockLogic";
 import { rockMeshes, type ScatterAt } from "./flintlockRock";
+import { roomLayout, roomStoneMesh, type Rooms } from "./flintlockRooms";
+import type { KitMesh } from "./flintlockKit";
 
 export const MAX_ANISOTROPY = 4;
 
@@ -23,9 +25,10 @@ export function setupTexture(t: THREE.Texture, diffuse: boolean, maxAniso: numbe
   return t;
 }
 
-function geometry(d: MeshData): THREE.BufferGeometry {
+function geometry(d: MeshData & { col?: number[] }): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(d.pos, 3));
+  if (d.col) g.setAttribute("color", new THREE.Float32BufferAttribute(d.col, 3));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(d.nrm, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(d.uv, 2));
   g.setIndex(d.idx);
@@ -70,9 +73,13 @@ export class ArenaView {
   private geos: THREE.BufferGeometry[] = [];
 
   readonly kit: THREE.InstancedMesh[] = [];
+  /** Where the flag rooms' pieces stand (flintlockProps.ts draws the flags, banners and the braziers' fire there). */
+  readonly rooms: Rooms;
 
-  /** `tex`: the loaded textures by URL (arenaTextureUrls of this arena); `kit`: the castle kit pieces (kit arenas). */
-  constructor(readonly layout: Layout, tex: Map<string, THREE.Texture>, maxAniso: number, kit: Kit | null = null) {
+  /** `tex`: the loaded textures by URL (arenaTextureUrls of this arena); `kit`: the castle kit pieces (kit arenas);
+   *  `brazier`: the geometry-only stone fire pit (flintlockRooms.ts BRAZIER_PATH). */
+  constructor(readonly layout: Layout, tex: Map<string, THREE.Texture>, maxAniso: number, kit: Kit | null = null,
+    brazier: KitMesh | null = null) {
     const arena = layout.arena, look = ARENA_LOOK[arena], sets = ARENA_TEXTURES[arena];
     this.group.name = `arena:${arena}`;
     this.textures = [...tex.values()];
@@ -108,17 +115,14 @@ export class ArenaView {
       const grain = get(stoneSet.diffuse, true)!;
       for (const d of kitMeshes(layout, kit)) this.addKit(d, this.mat(kitMaterial(look.kitShade![d.kind], grain, stoneSet.repeat)));
     }
-    // temporary until step 6: the flag rooms' team ring and glow disc
-    layout.bases.forEach((b, t) => {
-      const ringG = this.geo(new THREE.RingGeometry(b.r - 10, b.r, BASE_SEGMENTS));
-      const discG = this.geo(new THREE.CircleGeometry(b.r, BASE_SEGMENTS));
-      const ring = new THREE.Mesh(ringG, this.mat(new THREE.MeshBasicMaterial({ color: TEAM[t], transparent: true, opacity: 0.9, side: THREE.DoubleSide })));
-      const glow = new THREE.Mesh(discG, this.mat(new THREE.MeshBasicMaterial({ color: TEAM[t], transparent: true, opacity: 0.18, depthWrite: false })));
-      ring.rotation.x = glow.rotation.x = -Math.PI / 2;
-      ring.position.set(b.x, b.y + 1.5, b.z);
-      glow.position.set(b.x, b.y + 1, b.z);
-      for (const o of [ring, glow]) { o.name = `base${t}`; o.updateMatrix(); o.matrixAutoUpdate = false; this.group.add(o); }
-    });
+    // the flag rooms: braziers and banner poles in the arena's stone set (no texture set added), the ash bed dark
+    this.rooms = roomLayout(layout);
+    if (layout.bases.length) {
+      if (!brazier) throw new Error("brazier missing");
+      const m = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
+      m.vertexColors = true;
+      this.add(roomStoneMesh(this.rooms, brazier, stoneSet), m, "rooms:stone");
+    }
     this.group.matrixAutoUpdate = false;
   }
 

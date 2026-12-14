@@ -7,6 +7,7 @@ import { ARENA_TEXTURES, type ArenaName, type TexSet } from "./flintlockArenaTex
 import { Heights, tileBox } from "./flintlockLogic";
 import { PARAPET_DEPTH, PARAPET_H, bakeParapet, bakeStairs, bakeWall, type Kit, type KitName } from "./flintlockKit";
 import type { RockDraw } from "./flintlockRock";
+import { BANNER_TRIS, FLAG_TRIS, ROOM_CALLS } from "./flintlockRooms";
 
 export const WALL_DRAW = 110; // walls block everything on the server; drawn lower so the tilted camera sees past them
 
@@ -209,10 +210,6 @@ export function faceMesh(L: Layout, set: TexSet, kinds: Face["kind"][] = ["cliff
   return m;
 }
 
-/** Temporary until step 6: each flag room's team ring and glow disc (RingGeometry/CircleGeometry, 48 segments). */
-export const BASE_SEGMENTS = 48;
-export const BASE_TRIS = { ring: BASE_SEGMENTS * 2, disc: BASE_SEGMENTS };
-
 /** Every static mesh of the arena's ground, by piece. One draw call each (one material each). Walls, stairs and
  *  edges are kit pieces (kitMeshes, Old Fort) or rock pieces (flintlockRock.ts rockMeshes, Quarry). */
 export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData };
@@ -351,8 +348,11 @@ export function kitMeshes(L: Layout, kit: Kit): KitDraw[] {
 
 export type Budget = { calls: number; tris: number; floorAndCliffTris: number; pieces: Record<string, { calls: number; tris: number }> };
 
-/** L1/L2: draw calls and triangles of the arena, from the layout (one call per non-empty piece mesh; 2 per base). */
-export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDraw[] = [], R: RockDraw | null = null): Budget {
+/** L1/L2: draw calls and triangles of the arena, from the layout (one call per non-empty piece mesh). The flag rooms
+ *  (step 6) are ROOM_CALLS: the two team flags and the two team banner sets (drawn by flintlockProps.ts) and the room
+ *  stone mesh (braziers and banner poles, flintlockRooms.ts roomStoneMesh, drawn here); `rooms` is that mesh. */
+export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDraw[] = [], R: RockDraw | null = null,
+  rooms: MeshData | null = null): Budget {
   const pieces: Budget["pieces"] = {};
   const add = (k: string, m: MeshData) => { if (tris(m)) pieces[k] = { calls: 1, tris: tris(m) }; };
   for (const d of K) pieces[d.kind] = { calls: d.materials, tris: d.at.length * tris(d.mesh) };
@@ -364,7 +364,7 @@ export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDr
     add("lips", R.lips);
     if (R.scatter.at.length) pieces.scatter = { calls: 1, tris: R.scatter.at.length * tris(R.scatter.mesh) };
   }
-  if (L.bases.length) pieces.bases = { calls: 2 * L.bases.length, tris: L.bases.length * (BASE_TRIS.ring + BASE_TRIS.disc) };
+  if (L.bases.length) pieces.rooms = { calls: ROOM_CALLS, tris: L.bases.length * (FLAG_TRIS + 2 * BANNER_TRIS) + (rooms ? tris(rooms) : 0) };
   const vals = Object.values(pieces);
   return {
     calls: vals.reduce((s, p) => s + p.calls, 0),

@@ -6,13 +6,16 @@
 // Run: copy the private art (stage-arcade textures/flintlock and characters/game + guns/game) under
 // tools/flintlock-arena-review/.out/art/ (gitignored), start the arcade-frontend dev server, then
 // `python3 tools/flintlock-arena-review/save.py http://localhost:5300 <out dir> [gpu|swiftshader] [query]`;
-// query `film=1` films the stairs, `runstart=1` idle -> run starts on flat ground (the cloak streak fix).
+// query `film=1` films the stairs, `runstart=1` idle -> run starts on flat ground (the cloak streak fix), `rooms=1` the
+// flag rooms (step 6: stills, close-ups, one full flag-sway loop at the game camera and 2 s of brazier fire close up;
+// `arena=fort|quarry` takes one arena).
 import * as THREE from "three";
 import { FlintScene, type PlayerDraw } from "../../src/games/flintlockScene";
 import { ARENA_FIXTURES } from "../../src/games/flintlockArena.fixture";
 import { ARENA_LOOK } from "../../src/games/flintlockArena";
 import type { Static } from "../../src/games/flintlockLogic";
 import { MASK_URL } from "../../src/games/flintlockGunner";
+import { SWAY_MS } from "../../src/games/flintlockRooms";
 
 type Any = any; // the scene's private parts, for the mask pass only
 
@@ -34,6 +37,8 @@ const levelsOnly = q.get("levels") === "1";
 const gapsOnly = q.get("gaps") === "1";
 const filmOnly = q.get("film") === "1";
 const runStartOnly = q.get("runstart") === "1"; // streak fix: idle -> run starts on flat ground, 50 fps, every frame // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
+const roomsOnly = q.get("rooms") === "1";
+const onlyArena = q.get("arena") === "fort" ? "Old Fort" : q.get("arena") === "quarry" ? "Quarry" : null; // rooms=1 only: one arena
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
@@ -296,10 +301,65 @@ async function runStart(fs: FlintScene, arena: string, st: Any, out: Record<stri
   report[arena] = { runStart: rows, frames: n };
 }
 
+/** A crop of the canvas around a world point (CSS px box w x h centred on its screen spot), as a PNG data URL. */
+function crop(fs: FlintScene, x: number, y: number, lift: number, w: number, h: number): string {
+  const c = fs.renderer.domElement, o = document.createElement("canvas");
+  o.width = w; o.height = h;
+  const sp = fs.toScreen(x, y, lift, W, H), sx = c.width / W, sy = c.height / H;
+  o.getContext("2d")!.drawImage(c, (sp.x - w / 2) * sx, (sp.y - h / 2) * sy, w * sx, h * sy, 0, 0, w, h);
+  return o.toDataURL("image/png");
+}
+
+/** Step 6 motion review: per arena, each flag room at the game camera (colour; grey copies are made by the motion
+ *  script), a close-up still of each room, then one full flag-sway loop (2π · SWAY_MS) of room 0 at the game camera
+ *  (82 frames, the loop's last frame runs into its first) and 2 s of one brazier's fire close up at 30 fps. The
+ *  frames are drawn on a fixed clock (not real time), so the loop is exact. The report lists the flag's yaw per frame. */
+async function roomsFilm(fs: FlintScene, arena: string, st: Any, g: Any, out: Record<string, unknown>, report: Record<string, unknown>) {
+  const s = fs as Any, key = arena === "Quarry" ? "quarry" : "fort";
+  for (let i = 0; i < 400 && !s.roomsBuilt; i++) await wait(25);
+  if (!s.roomsBuilt) throw new Error(`${arena}: flag rooms not built`);
+  const R = s.arenaView.rooms;
+  const pair = (x: number, y: number) => [P("red", 0, x - 22, y + 110), P("green", 1, x + 22, y + 110)];
+  let t = 10000;
+  const draw = (x: number, y: number, dt: number, who: PlayerDraw[] = []) => { fs.follow(x, y); fs.draw(t += dt * 1000, dt, who, g); };
+  for (const [tm, [bx, by]] of st.bases.entries()) {
+    for (let i = 0; i < 60; i++) draw(bx, by, 1 / 30, pair(bx, by)); // 2 s: the fire is up
+    out[`rooms_${key}_room${tm}_game`] = fs.renderer.domElement.toDataURL("image/png");
+    const gz = fs.ground(bx, by);
+    fs.camera.position.set(bx, gz + 200, by + 300); fs.camera.lookAt(bx, gz + 40, by);
+    fs.renderer.render(s.scene, fs.camera);
+    out[`rooms_${key}_room${tm}_close`] = fs.renderer.domElement.toDataURL("image/png");
+  }
+  const [bx, by] = st.bases[0], loop = 2 * Math.PI * SWAY_MS, N = 82, dt = loop / N / 1000;
+  for (let i = 0; i < 30; i++) draw(bx, by, 1 / 30);
+  t = Math.ceil(t / loop) * loop; // the loop starts at a whole period: its last frame lands on the next period
+  const yaw: number[] = [];
+  for (let i = 0; i < N; i++) {
+    draw(bx, by, dt);
+    yaw.push(+(s.props.baseFlags[0].rotation.y as number).toFixed(4));
+    out[`film_${key}_flag_${String(i).padStart(3, "0")}`] = crop(fs, bx, by, 40, 560, 360);
+  }
+  const b0 = R.braziers[0];
+  const fire = (i: number) => {
+    const gz = b0.y;
+    fs.camera.position.set(b0.x, gz + 70, b0.z + 110); fs.camera.lookAt(b0.x, gz + 22, b0.z);
+    fs.renderer.render(s.scene, fs.camera);
+    const c = fs.renderer.domElement, o = document.createElement("canvas");
+    o.width = 480; o.height = 360;
+    o.getContext("2d")!.drawImage(c, (c.width - 960) / 2, (c.height - 720) / 2, 960, 720, 0, 0, 480, 360);
+    out[`film_${key}_fire_${String(i).padStart(3, "0")}`] = o.toDataURL("image/png");
+  };
+  for (let i = 0; i < 60; i++) { draw(bx, by, 1 / 30); fire(i); }
+  report[arena] = { flagLoopMs: +loop.toFixed(1), flagFrames: N, flagYaw: yaw, fireFrames: 60, fireFps: 30,
+    braziers: R.braziers.map((b: Any) => [Math.round(b.x), Math.round(b.y), Math.round(b.z)]),
+    banners: R.banners.flat().map((b: Any) => [Math.round(b.x), Math.round(b.y), Math.round(b.z)]) };
+}
+
 async function run() {
   const out: Record<string, unknown> = {};
   const report: Record<string, unknown> = {};
   for (const arena of ["Old Fort", "Quarry"] as const) {
+    if (onlyArena && arena !== onlyArena) continue;
     const fx = ARENA_FIXTURES[arena];
     const st = { ...fx, blurb: "", w: fx.grid[0].length * fx.tile, h: fx.grid.length * fx.tile, base_r: 320, view: 900, teams: ["Red", "Green"],
       guns: {}, gadgets: {}, swap_lock: 2 } as unknown as Static;
@@ -314,6 +374,7 @@ async function run() {
     const g = { fl: st.bases.map(([x, y], tm) => ({ tm, st: "home", x, y })), pu: [], br: [], m: [], kg: [], pr: [] };
     if (filmOnly) { await film(fs, arena, st, out, report); fs.destroy(); continue; }
     if (runStartOnly) { await runStart(fs, arena, st, out, report); fs.destroy(); continue; }
+    if (roomsOnly) { await roomsFilm(fs, arena, st, g, out, report); fs.destroy(); continue; }
     // first frame after the gate (arena only), then steady frames
     const gl = fs.renderer.getContext(), one = new Uint8Array(4);
     const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };

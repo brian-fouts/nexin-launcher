@@ -1,7 +1,8 @@
 // The Capture the Flag arena preview (/capture-the-flag?preview=arena&arena=quarry|fort; the Menagerie's Terrain page
 // shows it in a frame): the real FlintScene (the game's own arena art, rock pieces / castle kit, lights and Gunners)
 // fed a made-up scene, no server, so the owner reviews the arena art on the live site. A tour of the arena at the game
-// camera: each level, every set of steps (a Red and a Green Gunner walking up and down them), mid-map, the flag rooms.
+// camera: each level, every set of steps (a Red and a Green Gunner walking up and down them), mid-map, the flag rooms,
+// then each flag room up close (flag sway, banners, braziers burning).
 // Options (default shown; 0/1): &gunners=1 the two Gunners; &watcher=0 the far, whole-map camera; &close=0 a low
 // close-up camera; &hold=<n> stays on stop n of the tour.
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
@@ -54,9 +55,10 @@ export function arenaPreviewPage(app: HTMLElement) {
     else {
       fs.follow(s.x, s.y);
       if (close) { const gz = fs.ground(s.x, s.y); fs.camera.position.set(s.x - 120, gz + 170, s.y + 230); fs.camera.lookAt(s.x, gz, s.y); }
+      else if (s.close) { const gz = fs.ground(s.x, s.y); fs.camera.position.set(s.x, gz + 200, s.y + 300); fs.camera.lookAt(s.x, gz + 40, s.y); }
     }
     fs.draw(now, dt, players, g);
-    cap.textContent = `${arena}: ${s.name}${watcher ? " (whole map)" : close ? " (close-up)" : ""}`;
+    cap.textContent = `${arena}: ${s.name}${watcher ? " (whole map)" : close && !s.name.endsWith("(close)") ? " (close-up)" : ""}`;
   };
   requestAnimationFrame(frame);
 }

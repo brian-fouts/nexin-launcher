@@ -13,6 +13,10 @@ describe("arena preview tour", () => {
       expect(names.filter((n) => n.startsWith("steps")).length).toBeGreaterThan(0);
       expect(names).toContain("mid-map");
       expect(names).toEqual(expect.arrayContaining(["Red flag room", "Green flag room"]));
+      // step 6: then both flag rooms up close, on the bases
+      const close = stops.filter((s) => s.close);
+      expect(close.map((s) => s.name)).toEqual(["Red flag room (close)", "Green flag room (close)"]);
+      close.forEach((s, t) => expect([s.x, s.y]).toEqual(fx.bases[t]));
       // every stair tile is in a run that has a stop
       for (const s of L.stairs) expect(stops.some((t) => t.name.startsWith("steps") && Math.hypot(t.x - (s.cx + 0.5) * T, t.y - (s.cy + 0.5) * T) < 4 * T)).toBe(true);
     });

@@ -9,9 +9,10 @@ import { FLAG_LIFT, POWER_LOOK, overFeet } from "./flintlockLogic";
 import { base, kitPiece, loadTex } from "./flintlockAssets";
 import { loadRock, paintAttr, stone } from "./stoneShader";
 import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
+import { BANNER_SCALE, BrazierFire, ROOM, flagSway, type Rooms } from "./flintlockRooms";
 
 export const SCORCH_SLOTS = 60, TAR_SLOTS = 32, TAR_LIFE = 2600, MAX_BLASTS = 8;
-export const SIZES = { barrel: 40, keg: 26, flag: 125, banner: 120, brazier: 44, flask: 30, mantlet: 80 };
+export const SIZES = { barrel: 40, keg: 26, flag: ROOM.flagH, flask: 30, mantlet: 80 };
 
 /** A soft round particle sprite, computed (no canvas): alpha falls off smoothly to the edge. */
 export function dotTexture(n = 32): THREE.DataTexture {
@@ -84,6 +85,16 @@ export function flaskGeometry(): { glass: THREE.BufferGeometry; liquid: THREE.Bu
   return { glass, liquid, cork };
 }
 
+/** The kit flag's cloth: the sheet hanging off the pole along local -z (beyond the finial's 0.064 radius, plus its
+ *  inner edge on the pole's axis plane); everything else is the pole, its finial and foot. */
+export const isFlagCloth = (x: number, z: number) => z < -0.07 || (z < -0.02 && Math.abs(x) < 0.005);
+/** Clears the dye on the kit flag's pole (the kit paints pole and cloth alike): only the cloth takes the team dye. */
+export function unpaintPole(flag: THREE.BufferGeometry) {
+  const p = flag.getAttribute("position"), a = flag.getAttribute("aPaint") as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) if (!isFlagCloth(p.getX(i), p.getZ(i))) a.setX(i, 0);
+  a.needsUpdate = true;
+}
+
 type Blast = { t0: number; x: number; y: number; z: number; r: number };
 
 export class Props {
@@ -108,11 +119,11 @@ export class Props {
   private tarAlpha!: THREE.InstancedBufferAttribute;
   private flagGeo: THREE.BufferGeometry | null = null;
   private bannerGeo: THREE.BufferGeometry | null = null;
-  private pitGeo: { geo: THREE.BufferGeometry; mat: THREE.MeshStandardMaterial } | null = null;
   private teamMats: THREE.Material[] = [];
   private baseFlags: THREE.Mesh[] = [];
   private carried: THREE.Mesh[] = [];
-  private braziers: THREE.Vector3[] = [];
+  private banners: THREE.InstancedMesh[] = [];
+  private fire: BrazierFire | null = null;
   private blasts: Blast[] = [];
   private m = new THREE.Matrix4();
   private q = new THREE.Quaternion();
@@ -135,8 +146,8 @@ export class Props {
 
   /** Loads the props (CC0 files, kit pieces). The scene draws without them until they are in. */
   async load(): Promise<void> {
-    const [barrel, pit, pot, planks, rock, flag, banner, atlas] = await Promise.all([
-      glbMesh(`${base()}models/flintlock/barrel.glb`), glbMesh(`${base()}models/flintlock/fire-pit.glb`),
+    const [barrel, pot, planks, rock, flag, banner, atlas] = await Promise.all([
+      glbMesh(`${base()}models/flintlock/barrel.glb`),
       glbMesh(`${base()}models/flintlock/tar-pot.glb`), loadTex("art-textures/flintlock/weathered_planks_diff_512.jpg"),
       loadRock(), kitPiece("flag"), kitPiece("flag-banner-long"), loadTex("art-textures/flintlock/decals.png")]);
     // powder barrel: staves painted dull red; keg: the same barrel smaller, unpainted dark oak
@@ -156,12 +167,13 @@ export class Props {
     this.scorch = this.decals(atlas, 1, SCORCH_SLOTS, "ff-scorch");
     this.tar = this.decals(atlas, 0.15, TAR_SLOTS, "ff-tar");
     this.tarAlpha = this.tar.mesh.geometry.getAttribute("aDecal") as THREE.InstancedBufferAttribute;
-    // the flag rooms: kit flag and banners, the cloth in the team dye (painted texels), stone fire pits
+    // the flag rooms: kit flag and banners, the cloth in the team dye (painted texels); the braziers are the arena's
+    // (flintlockArenaView.ts, in its stone set)
     for (const g of [flag, banner]) paintAttr(g, true);
+    unpaintPole(flag); // only the cloth takes the dye: the pole and finial stay stone
     this.flagGeo = flag;
     this.bannerGeo = banner;
     this.teamMats = DYES.map((d) => stone(new THREE.MeshStandardMaterial({ color: "#b9b4aa" }), rock, 1 / 30, { value: new THREE.Color(d) }));
-    this.pitGeo = pit;
     for (const b of [this.barrels, this.kegs, this.mantlets, this.cork, this.liquid, this.glass, this.pots, this.scorch, this.tar]) this.group.add(b.mesh);
     this.ready = true;
   }
@@ -187,33 +199,33 @@ export class Props {
     return b;
   }
 
-  /** The flag rooms (once per arena): base flags, two banners at the back, two braziers at the front corners. */
-  rooms(bases: [number, number][], r: number, w: number, ground: (x: number, y: number) => number, into: THREE.Object3D) {
-    if (!this.flagGeo || !this.bannerGeo || !this.pitGeo) return;
-    this.braziers = [];
-    bases.forEach(([x, y], t) => {
-      const back = x < w / 2 ? -1 : 1; // the room's back faces the nearer side edge
-      const flag = new THREE.Mesh(this.flagGeo!, this.teamMats[t]);
+  /** The flag rooms (once per arena, flintlockRooms.ts roomLayout): the base flags (one Mesh per team: they sway and
+   *  hide while away), the banners (one InstancedMesh per team, two each) and the braziers' fire. 4 draw calls. */
+  rooms(R: Rooms, into: THREE.Object3D) {
+    if (!this.flagGeo || !this.bannerGeo) return;
+    this.clearRooms();
+    for (const f of R.flags) {
+      const flag = new THREE.Mesh(this.flagGeo, this.teamMats[f.team]);
       flag.scale.setScalar(SIZES.flag / 0.87);
-      flag.position.set(x, ground(x, y), y);
-      flag.name = `ff-baseflag-${t}`;
-      this.baseFlags[t] = flag;
+      flag.position.set(f.x, f.y, f.z);
+      flag.rotation.y = flagSway(0, f.team);
+      flag.name = `ff-baseflag-${f.team}`;
+      this.baseFlags[f.team] = flag;
       into.add(flag);
-      for (const side of [-1, 1]) {
-        const bx = x + back * r * 0.85, by = y + side * r * 0.55;
-        const banner = new THREE.Mesh(this.bannerGeo!, this.teamMats[t]);
-        banner.scale.setScalar(SIZES.banner / 2.17);
-        banner.position.set(bx, ground(bx, by), by);
-        banner.rotation.y = back > 0 ? Math.PI : 0;
-        into.add(banner);
-        const px = x - back * r * 0.7, py = y + side * r * 0.7;
-        const pit = new THREE.Mesh(this.pitGeo!.geo, this.pitGeo!.mat);
-        pit.scale.setScalar(SIZES.brazier / 1.445);
-        pit.position.set(px, ground(px, py), py);
-        into.add(pit);
-        this.braziers.push(new THREE.Vector3(px, ground(px, py) + 8, py));
-      }
+    }
+    const { m, q, v, s } = this;
+    R.banners.forEach((list, t) => {
+      const im = new THREE.InstancedMesh(this.bannerGeo!, this.teamMats[t], list.length);
+      list.forEach((a, i) => im.setMatrixAt(i, m.compose(v.set(a.x, a.y, a.z), q.setFromAxisAngle(s.set(0, 1, 0), a.rotY), s.setScalar(BANNER_SCALE))));
+      im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
+      im.name = `ff-banners-${t}`;
+      im.matrixAutoUpdate = false;
+      im.updateMatrix();
+      this.banners.push(im);
+      into.add(im);
     });
+    this.fire = new BrazierFire(R.fires, this.glow, this.smoke);
   }
 
   /** Per frame: the dynamic things from the server's view (g: fl, pu, br, kg, m, pr) plus carried flags. */
@@ -279,14 +291,14 @@ export class Props {
       if (f.st === "carried" || f.st === "away") continue;
       home[f.tm] = true;
       o.position.set(f.x, ground(f.x, f.y), f.y);
-      o.rotation.y = 0.14 * Math.sin(now / 1300 + f.tm);
+      o.rotation.y = flagSway(now, f.tm); // one matrix per flag, slow, never spins
     }
     this.baseFlags.forEach((o, t) => { if (o) o.visible = home[t]; });
     let i = 0;
     for (const p of carriers) {
       if (p.carry < 0) continue;
       let o = this.carried[i];
-      if (!o && this.flagGeo) { o = this.carried[i] = new THREE.Mesh(this.flagGeo, this.teamMats[0]); o.scale.setScalar(SIZES.flag / 0.87 * 0.55); this.group.add(o); }
+      if (!o && this.flagGeo) { o = this.carried[i] = new THREE.Mesh(this.flagGeo, this.teamMats[0]); o.scale.setScalar(SIZES.flag / 0.87 * ROOM.carried); this.group.add(o); }
       if (!o) break;
       o.material = this.teamMats[p.carry] ?? this.teamMats[0];
       o.visible = true;
@@ -296,11 +308,8 @@ export class Props {
       i++;
     }
     for (; i < this.carried.length; i++) this.carried[i].visible = false;
-    // braziers burn (pooled additive fire and a thin smoke)
-    if (now - this.lastFx > 45) for (const b of this.braziers) {
-      this.glow.emit({ x: b.x, y: b.y, z: b.z, vy: 55, life: 0.6, size: 16, endSize: 4, color: "#ffc35a", endColor: "#ff4a12", spread: 10, count: 2 });
-      if (Math.random() < 0.3) this.smoke.emit({ x: b.x, y: b.y + 30, z: b.z, vy: 30, life: 2, size: 12, endSize: 30, color: "#5f5a54", alpha: 0.25, spread: 6 });
-    }
+    // braziers burn: the Effects-page fire on the pools, fixed rates, nothing allocated (flintlockRooms.ts)
+    this.fire?.update(dt);
     // tar fades
     const a = this.tarAlpha;
     for (let k = 0; k < TAR_SLOTS; k++) a.setZ(k, Math.max(0, 1 - (now - this.tarT0[k]) / TAR_LIFE));
@@ -376,5 +385,8 @@ export class Props {
   clearRooms() {
     for (const f of this.baseFlags) f?.removeFromParent();
     this.baseFlags = [];
+    for (const b of this.banners) { b.removeFromParent(); b.dispose(); }
+    this.banners = [];
+    this.fire = null;
   }
 }

@@ -11,10 +11,10 @@ import { ArenaView, STONE_GRAIN_VS, kitMaterial } from "./flintlockArenaView";
 import {
   KIT_BODY, KIT_CAP_Y, KIT_PIECES, KIT_WALL_H, PARAPET_DEPTH, closeSlits, PARAPET_H, bakeParapet, bakeStairs, bakeWall, merlonDims, tris,
 } from "./flintlockKit";
-import { kitFromDisk } from "./flintlockKit.fixture";
+import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { Heights } from "./flintlockLogic";
 
-const KIT = kitFromDisk();
+const KIT = kitFromDisk(), BRAZIER = brazierFromDisk();
 const fort = () => arenaLayout(ARENA_FIXTURES["Old Fort"]);
 const T = 64, LH = 64;
 const verts = (m: { pos: number[] }) => Array.from({ length: m.pos.length / 3 }, (_, i) => [m.pos[3 * i], m.pos[3 * i + 1], m.pos[3 * i + 2]] as [number, number, number]);
@@ -62,7 +62,7 @@ describe("walls: merlons keep the kit's proportions (±25%), WALL_DRAW tall, ins
   }
   it("instances are rigid (rotation about y + translation): proportions hold in the world", () => {
     for (const d of kitMeshes(fort(), KIT)) for (const a of d.at) expect(Object.keys(a).sort()).toEqual(["rotY", "x", "y", "z"]);
-    const v = new ArenaView(fort(), new Map(arenaTextureUrls("Old Fort").map((u) => [u, new THREE.Texture()])), 4, KIT);
+    const v = new ArenaView(fort(), new Map(arenaTextureUrls("Old Fort").map((u) => [u, new THREE.Texture()])), 4, KIT, BRAZIER);
     const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
     for (const im of v.kit) for (let i = 0; i < im.count; i++) {
       im.getMatrixAt(i, m); m.decompose(p, q, s);
@@ -197,7 +197,7 @@ describe("no Kenney colour, Old Fort boxes gone, Quarry untouched until step 5",
   });
   it("every kit mesh in the view: stone only (aPaint 0), no colour attribute, the Old Fort stone set's diffuse as grain", () => {
     const tex = new Map(arenaTextureUrls("Old Fort").map((u) => [u, new THREE.Texture()]));
-    const v = new ArenaView(fort(), tex, 4, KIT);
+    const v = new ArenaView(fort(), tex, 4, KIT, BRAZIER);
     expect(v.kit.map((m) => m.name).sort()).toEqual(["kit:parapet", "kit:pillar", "kit:stairs", "kit:wall"]);
     for (const im of v.kit) {
       const p = im.geometry.getAttribute("aPaint");

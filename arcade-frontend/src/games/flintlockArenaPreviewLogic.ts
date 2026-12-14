@@ -2,8 +2,9 @@
 import type { ArenaStatic, Layout } from "./flintlockArena";
 
 type XY = [number, number];
-/** A tour stop: the camera's target, a caption, and each Gunner's walk (from, to; they go there and back). */
-export type TourStop = { name: string; x: number; y: number; walk: [XY, XY][] };
+/** A tour stop: the camera's target, a caption, and each Gunner's walk (from, to; they go there and back). `close`: a low
+ *  close-up camera in front of the target (the flag rooms, step 6: the flag sway and the braziers' fire up close). */
+export type TourStop = { name: string; x: number; y: number; walk: [XY, XY][]; close?: boolean };
 
 /** A tile whose 3x3 block is all on `lv`, nearest (nx, ny) in world units, as its centre; null if none. */
 export function flatSpot(grid: string[], tile: number, lv: string, nx: number, ny: number): XY | null {
@@ -50,6 +51,12 @@ export function tourStops(L: Layout, fx: ArenaStatic): TourStop[] {
     const lv = String(hs.levelAt(Math.floor(bx / T), Math.floor(by / T)) ?? "");
     const p = flatSpot(fx.grid.map((r) => r.replace(/b/g, lv)), T, lv, bx, by) ?? [bx, by];
     out.push({ name: `${t ? "Green" : "Red"} flag room`, x: bx, y: by, walk: pace(p[0], p[1], 0.6 * T) });
+  });
+  // then each flag room up close: a Red and a Green Gunner pace either side of it, clear of the braziers
+  fx.bases.forEach(([bx, by], t) => {
+    const d = 1.4 * fx.capture_r;
+    out.push({ name: `${t ? "Green" : "Red"} flag room (close)`, x: bx, y: by, close: true,
+      walk: [[[bx - d, by - 20], [bx - d, by + 60]], [[bx + d, by - 20], [bx + d, by + 60]]] });
   });
   return out;
 }

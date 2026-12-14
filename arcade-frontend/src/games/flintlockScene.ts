@@ -14,6 +14,8 @@ import { Gunner, UNITS_PER_M, loadGunnerArt, type GunnerArt } from "./flintlockG
 import { Props } from "./flintlockProps";
 import { GraceRings, graceFrac, graceLeft } from "./flintlockGrace";
 import { base } from "./flintlockAssets";
+import { artUrl } from "../artVersion";
+import { BRAZIER_PATH } from "./flintlockRooms";
 
 const CAM = { up: 820, back: 430, fov: 45 };
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
@@ -108,15 +110,18 @@ export class FlintScene {
     const loader = new THREE.TextureLoader(), files = new THREE.FileLoader().setResponseType("arraybuffer");
     // kit arenas: the castle kit GLBs (read raw, never their colormap) inside the same gate (C3)
     const kitNames = layout.kit ? KIT_PIECES : [];
+    // and the flag rooms' brazier (geometry only: it takes the arena's stone set)
     const tasks: (() => Promise<THREE.Texture | KitMesh>)[] = [
       ...fetchUrls.map((u) => () => loader.loadAsync(u)),
       ...kitNames.map((n) => () => files.loadAsync(kitUrl(n, base())).then((b) => parseGlb(b as ArrayBuffer, n))),
+      () => files.loadAsync(artUrl(base() + BRAZIER_PATH)).then((b) => parseGlb(b as ArrayBuffer, "brazier")),
     ];
     loadGate(tasks).then((got) => {
       const texs = got.slice(0, urls.length) as THREE.Texture[];
       if (this.dead || token !== this.arenaToken) { texs.forEach((t) => t.dispose()); return; }
       const kit = layout.kit ? Object.fromEntries(kitNames.map((n, i) => [n, got[urls.length + i]])) as Kit : null;
-      const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy(), kit);
+      const brazier = got[got.length - 1] as KitMesh;
+      const view = new ArenaView(layout, new Map(urls.map((u, i) => [u, texs[i]])), this.renderer.capabilities.getMaxAnisotropy(), kit, brazier);
       view.applyLook(this.sun, this.hemi, this.scene.fog as THREE.Fog, this.renderer);
       this.scene.add(view.group);
       this.arenaView = view; // disposed with the scene even while it compiles
@@ -135,10 +140,10 @@ export class FlintScene {
 
   /** The flag rooms (base flag, banners, braziers), once both the arena and the props are in. */
   private rooms() {
-    if (this.dead || this.roomsBuilt || !this.st || !this.props.ready || this.arenaState !== "ready") return;
-    const st = this.st, holder = new THREE.Group();
+    if (this.dead || this.roomsBuilt || !this.st || !this.props.ready || this.arenaState !== "ready" || !this.arenaView) return;
+    const holder = new THREE.Group();
     holder.name = "ff-rooms";
-    this.props.rooms(st.bases, st.capture_r, st.w, (x, y) => this.ground(x, y), holder);
+    this.props.rooms(this.arenaView.rooms, holder);
     this.arenaView?.group.add(holder);
     this.roomsBuilt = true;
   }

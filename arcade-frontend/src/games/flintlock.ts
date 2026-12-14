@@ -21,6 +21,7 @@ import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { SlotDrag } from "./flintlockSlots";
 import { MARK_SLOTS, ProtectedMarks, protectedText } from "./flintlockGrace";
 import { arenaStatusLine, flintPixelRatio } from "./flintlockArena";
+import { baseHint } from "./flintlockRooms";
 import { InputPacer, type Action } from "./flintlockNet";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
@@ -313,8 +314,9 @@ export default function flintlock(c: GameCtx): GameClient {
             ["Jump", me.jump > 0 ? `${me.jump} s` : "ready (Space)"],
             ...(buffs ? [["Power", buffs] as [string, string]] : []),
           ],
-          hint: canShop(me) ? "Supplies (B) sell gadgets; the Armory (C) swaps guns" : "Your base (the flag between your banners and braziers) has Supplies (B) and the Armory (C)",
         });
+        // the base hint lives in the hint row: one line across the bar, ellipsized, never a new row (H1, step 6)
+        shell.hint(baseHint(canShop(me)));
         shell.afford(me.coins, Object.keys(st.gadgets).map((gd) => ({ label: st!.gadgets[gd].name, cost: st!.gadgets[gd].cost, how: "go back to your base and press B" })));
       }
     },
