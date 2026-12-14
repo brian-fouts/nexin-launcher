@@ -454,3 +454,9 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
 - C3 PASS: +2 ints on a flare row for <= 0.4 s; negligible.
 - Frame PASS: FlareFx 0-0.5 ms with 2 Flares at 4x (C46 headroom: river+bank ~1.2 + 0.5 < 3); allocations only when
   a new flare appears; fog tint removed (BankFog lighter).
+
+### Re-review C40 fix (mode=review, 2026-12-14, 8021605c): PASS
+- `_use_flare` records `oseen` per team at the throw (the thrower's circle through the shared `sees`, any chonk of the
+  team); `fx_on` sends `ox, oy` to an enemy only if `oseen[viewer.team]`, never on a later reveal. Tests: hidden at
+  the throw + Q4 reveal on the spot 0.1 s later -> every enemy row 6 fields; seen at the throw (river) -> 8 fields.
+  Cost O(chonks x reveal sources) once per throw. Backend suite 1804 passed.
