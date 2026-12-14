@@ -108,3 +108,71 @@ into 36 hue-rotated tiles (10 deg apart, the CSS hue-rotate matrix), and neighbo
 colour turn look the same. Giant mushrooms are cached sprites (one per size and colour) of the same vector painting.
 Any change to the patchwork or mushroom look goes into `patchworkTile` / `paintGiantShroom` (shroomTheme.ts).
 
+
+## Hero idle breathing (feedback 8307bee6, plan docs/feedback-2026-12-13.md step 3, fix 2; 2026-12-14)
+
+Review of step 3 (da3a1448 + fa8d23be): the four heroes stand frozen in idle at the game camera. Frames at
+4.40/4.90/5.17/5.40 s match pixel for pixel, so the player sees no breathing or weight shift. The idle clips exist
+(`menagerieModelClips.json`: swordsman = Paladin, knight = Knight, pirate = Gunslinger, ganfaul = Wizard). Their
+motion is too small to read at ~46 px tall. The run-to-idle handover (run in place for ~0.3 s after a stop) is a
+game-dev fix in parallel and not part of this brief.
+
+**Scope:** the `idle` clip of these four models, in the Menagerie GLB and the game LOD. These heroes are also used in
+Ice Shenanigans and Polar Pickup (`iceMonstersLogic.ts`), so the new idle shows up there too. That is intended:
+one idle per hero.
+
+### Direction
+
+- **Realistic, not cartoony.** This is a person standing, breathing and settling their weight while waiting. No
+  bounce, no squash, no bob in time with music, no fidgeting gestures (head scratch, sword twirl) that would steal
+  attention mid-game. It is played big enough to read at 46 px (1 px is about 4 cm), not exaggerated beyond that.
+- **Breath:** chest and shoulders rise and fall on a 3-4 s cycle. The shoulder line lifts 3-4 cm (Spine1/Spine2
+  about 3-4 deg extension, shoulders/clavicles about 5-6 deg), with the head following a little behind (no stiff neck).
+  The arms hang from the shoulders and swing slightly with the rise; any held prop (sword, gun, staff) rides with
+  the hand, so it never floats or stays still while the hand moves.
+- **Weight shift:** a slow side-to-side hip sway on a 6-8 s cycle (not a multiple of the breath, so the loop doesn't
+  look machine-perfect). Hips travel 4-6 cm sideways, with a 2-3 deg counter-tilt of the hips and an opposite small
+  spine/shoulder counter-lean. The weight-bearing leg straightens, the other knee softens.
+- **Feet planted:** no foot moves on the ground. The sway comes from the hips and knees, with the feet pinned (IK or
+  per-frame compensation). The `art-pose.mjs --motion` floor and planted-foot checks must pass, and no foot may drift
+  more than 1 cm.
+- **Loop:** the loop length is a common multiple of the two cycles (for example 24 s = 6 x 4 s breaths and 3 x 8 s
+  sways), or the two layers are separate looping tracks. Either way the seam is invisible: the last frame of the loop
+  matches the first within 0.5 deg / 0.5 cm.
+- **Per character** (same amplitude, own feel): the Paladin is steady and squared with the sword hand low. The Knight
+  is heavy in armour (smaller shoulder lift, more hip). The Gunslinger is loose and relaxed, with the gun hanging at
+  his side. The Wizard leans a little on his staff, which moves with his hand.
+- **Precedent:** the werewolf idle (README "breathing added on Spine1/Spine2 (1.5 deg) and the shoulders (3 deg)")
+  shows the same technique: rotation tracks added on top of the Mixamo idle at build time. Here the amplitudes are
+  about twice that, because the heroes are seen smaller.
+
+### Sources
+
+The existing Mixamo idle of each hero (private S3, never in git), with breath and sway added as rotation tracks at
+build time. Alternatively, a better Mixamo idle that already has a visible weight shift (for example "Breathing
+Idle" or "Idle" with a weight shift), followed by the same check. Nothing new to credit unless a non-Mixamo source
+comes in.
+
+### Done means (in this order)
+
+1. **Menagerie:** each of the four heroes is live in the Menagerie with a `review:` flag ("idle: breathing + weight
+   shift"). `scripts/art-motion.py <id>` recordings show the chest and shoulders rising and falling and the hips
+   swaying in every view, including the game camera. The art-director judges the strips and frames: in the game-camera
+   view, at least 1-2 px of shoulder rise and 1-2 px of hip sway are visible between the frames at the top and bottom
+   of a cycle.
+2. **Feet:** no foot slides or lifts in idle (planted-foot check passes, <= 1 cm drift). No prop floats or stays
+   still while the hand holding it moves. No mesh stretching at the shoulders or hips.
+3. **Loop seam:** no pop at the loop point (last frame against first). The motion doesn't look metronomic: breath
+   and sway aren't locked in step.
+4. **Still realistic:** no bounce, squash or cartoon fidget; it reads as a person waiting, not dancing.
+5. **Owner motion check:** the owner watches the four heroes' idle in the Menagerie (GIF paths listed) and OKs them.
+   Then the `review:` flag comes off.
+6. **In game:** a Shroom World recording at the game camera with the name labels hidden. A player can see each
+   standing hero breathe and shift weight. Run -> idle -> run handovers (game-dev's fix) show no pop. Ice
+   Shenanigans heroes idle look right too.
+
+### Open note (not part of this fix)
+
+- The Gunslinger (Void Pirate) barely reads against the dark purple path at the game camera: thin, dark clothes on
+  `#3a1552`. A later step should give him a readable silhouette (a lighter coat or rim, colour from his model, not a UI
+  outline). Brief that separately.
