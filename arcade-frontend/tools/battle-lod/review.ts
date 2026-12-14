@@ -122,6 +122,8 @@ export async function motion(kind: string, q: URLSearchParams) {
   const row = Number(q.get("row") ?? 0), lvl = Number(q.get("lvl") ?? 4), nF = Number(q.get("frames") ?? 0);
   const spec = CASTLE_ROSTER[kind];
   const hs = [new VatHorde(kind, 4, CASTLE_ROSTER), new VatHorde(kind, 4, CASTLE_ROSTER)];
+  // ?oldfps=1: the game LOD at the bake rates of before OW13c (gait 15, march 30) vs the battle LOD at today's (12)
+  if (q.get("oldfps") === "1") hs[0].rates = (march) => [undefined, undefined, undefined, march ? 30 : undefined];
   await hs[0].load(modelUrl(spec.model)); await hs[1].load(battleUrl(spec.model));
   const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   const PX = 360;
@@ -150,7 +152,8 @@ export async function motion(kind: string, q: URLSearchParams) {
   // ?at=s1,s2,...: those clip times (seconds) only: the loop seam, the frames round a strike or a fall
 
   const n = at ? at.length : nF || Math.max(12, Math.round(clip.duration * 15));
-  const box = height * (alt > 0 ? 3.4 : 1.6), top = alt + height * 0.55; // (fliers: the wingspan fits)
+  // (art-director review 2: feet and bodies were cut off: centred lower, 1.8 heights; fliers: the wingspan fits)
+  const box = height * (alt > 0 ? 3.4 : 1.8), top = alt + height * 0.45;
   const side = new THREE.OrthographicCamera(-box / 2, box / 2, top + box / 2, top - box / 2, 1, 5000);
   side.position.set(0, top, 1500); side.lookAt(0, top, 0); side.updateProjectionMatrix();
   // the game camera: CastleUnits' (straight down the field's y, tilted): from above and the front

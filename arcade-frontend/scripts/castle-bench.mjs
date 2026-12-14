@@ -6,6 +6,7 @@
 //
 // Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 45]
 //        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js] [--switch]
+//        [--bake]: throttled from the first frame, measures the units' VAT bake instead (OW13d: no frame > 33 ms from it)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,7 +36,12 @@ export const LIMITS = [
   ["P3", "castle calls", (r) => r.groupCalls.castles ?? 0, 10],
   ["P4", "sprite MB", (r) => r.spriteMB, 48],
   ["P4", "sprites live over 13x2 + composites in use", (r) => r.spritesLive - (r.spritesInUse ?? r.spritesLive), 26],
-  ["P5", "units + wagons + fx calls (P5 12 + P7 14)", (r) => r.groupCalls.units ?? 0, 26],
+  ["OW14", "units calls: 9 VAT kinds + the merged wagon (spin blur and breath count as fx)", (r) => r.groupCalls.units ?? 0, 12],
+  ["OW13a", "VAT MB, all kinds (__castleUnits.vatMB.total)", (r) => r.vatMB?.total ?? 0, 24],
+  ["OW13a", "VAT MB, the biggest kind", (r) => Math.max(0, ...Object.entries(r.vatMB ?? {}).filter(([k]) => k !== "total").map(([, v]) => v)), 6],
+  ["OW13a", "VAT texture side (px)", (r) => r.vatSide ?? 0, 4096],
+  ["OW13d", "longest VAT bake slice in one frame (ms, at the throttle when --bake)", (r) => r.bake?.maxSliceMs ?? 0, 12],
+  ["OW13d", "frames over 33 ms with a bake slice in them (--bake)", (r) => r.bakeLong ?? 0, 0],
   ["P4", "building re-bakes in the measured window (the 13-bake cache does not churn; new levels bake once)", (r) => (r.switches ? 0 : r.rebakes ?? 0), 0],
   ["P4", "re-bakes per zoom switch (--switch: ZOOM_REBAKES)", (r) => Math.max(0, ...(r.switches ?? []).map((x) => x.rebakes)), 13],
   ["P2", "p95 frame ms over the 5 s after a zoom switch (--switch)", (r) => Math.max(0, ...(r.switches ?? []).map((x) => x.p95)), 50],
@@ -74,6 +80,7 @@ async function main() {
   const evalJs = async (expr, awaitPromise = false) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise })).result.value;
   await s("Page.enable");
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
+  if (flag("bake")) return bakeRun(s, evalJs);
   await s("Page.navigate", { url });
   // warm-up, unthrottled (45 s: one bake a frame fills 130 levels x 2 team layers past the 13-bake cache, ~30 s): models
   // load, every building sprite bakes, corpses pile up to their steady ~30
@@ -125,10 +132,56 @@ async function main() {
     groupCalls: Object.fromEntries(Object.keys(last.groupCalls).map((k) => [k, r2(mean((x) => x.groupCalls[k]))])),
     spritesLive: last.spritesLive, spritesInUse: last.spritesInUse, spriteMB: last.spriteMB, spriteBaseMB: last.spriteBaseMB, spriteStep: last.spriteStep, glContexts: last.glContexts,
     bakes: (last.bakes ?? 0) - bakes0, rebakes: (last.rebakes ?? 0) - rebakes0, bakes10s: last.bakes10s, levelsInUse: last.levelsInUse,
-    heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur),
+    heapMB: r2(heap1 / 1048576), heapMBps: r2((heap1 - heap0) / 1048576 / dur), ...(await unitsStats(evalJs)),
     ...(switches ? { switches } : {}),
   };
   const checks = LIMITS.filter(([p]) => !only || only.includes(p)).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
+  if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
+  else {
+    console.log(JSON.stringify(r, null, 1));
+    for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.p} ${c.label}: ${c.value} (max ${c.max})`);
+  }
+  return checks.every((c) => c.ok) ? 0 : 1;
+}
+
+/** The units' VAT numbers (__castleUnits, perf on): MB per kind + total, the biggest texture side, the bake's slices. */
+async function unitsStats(evalJs) {
+  return (await evalJs("window.__castleUnits ? JSON.parse(JSON.stringify({ vatMB: __castleUnits.vatMB, vatSide: __castleUnits.vatSide, bake: __castleUnits.bake })) : {}")) ?? {};
+}
+
+/** --bake (OW13d): throttled from the first frame, the page loads and bakes every kind; frame times (rAF stamps) and the
+ *  bake's slices (stamp, ms) are read once all bakes are done. A frame the bake pushed over 33 ms (over with its slice,
+ *  not without) fails. Other long frames at load (model parse, building sprites) are reported, not failed. */
+/** A frame over this is long: rAF lands on vsync, so a 30 fps frame (two 60 Hz vsyncs) reads 33.3-33.5 ms. */
+const LONG_MS = 34;
+async function bakeRun(s, evalJs) {
+  await s("Emulation.setCPUThrottlingRate", { rate: throttle });
+  await s("Page.addScriptToEvaluateOnNewDocument", { source: "window.__rafT = []; (function f(t) { window.__rafT.push(t); requestAnimationFrame(f); })(performance.now());" });
+  await s("Page.navigate", { url });
+  const t0 = Date.now();
+  let st = {};
+  while (Date.now() - t0 < 240000) {
+    await sleep(1000);
+    st = await unitsStats(evalJs);
+    if (st.bake && st.bake.slices > 0 && !st.bake.busy && Object.keys(st.vatMB ?? {}).length > 1 && st.vatMB.total > 0) break;
+  }
+  await sleep(1500); // (the last kinds' load settles)
+  st = await unitsStats(evalJs);
+  const { rafT, log } = await evalJs("({ rafT: window.__rafT.slice(), log: (window.__castleUnits?.bakes.log ?? []).slice() })");
+  await s("Emulation.setCPUThrottlingRate", { rate: 1 });
+  let long = 0, pushed = 0, worst = 0, j = 0;
+  const pushedAt = []; // [frame start ms, frame ms, slice ms]
+  for (let i = 1; i < rafT.length; i++) {
+    const gap = rafT[i] - rafT[i - 1];
+    let slice = 0;
+    while (j < log.length && log[j][0] < rafT[i - 1]) j++;
+    for (let k = j; k < log.length && log[k][0] < rafT[i]; k++) slice += log[k][1];
+    if (gap > LONG_MS) { long++; if (slice > 0 && gap - slice <= LONG_MS) { pushed++; pushedAt.push([Math.round(rafT[i - 1]), Math.round(gap * 10) / 10, Math.round(slice * 10) / 10]); } }
+    if (slice > 0) worst = Math.max(worst, gap);
+  }
+  const r = { url, throttle, bakeSecs: Math.round((Date.now() - t0) / 100) / 10, frames: rafT.length, longFrames: long, bakeLong: pushed, pushedAt,
+    worstFrameWithSlice: Math.round(worst * 10) / 10, slices: log.length, ...st };
+  const checks = LIMITS.filter(([p]) => p.startsWith("OW13")).map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else {
     console.log(JSON.stringify(r, null, 1));

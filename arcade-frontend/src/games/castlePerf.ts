@@ -2,6 +2,8 @@
 // scene (?bench=1), where window.__castlePerf holds the last 60 frames' averages for scripts/castle-bench.mjs. The
 // timers are a few performance.now() calls a frame; off, every call is a cheap early return.
 
+import type { Line, Mesh, Object3D, Points } from "three";
+
 /** The frame's parts (ms each): logic+interp, unit animation, castles (incl. their GL), effects, 2D canvas (ground,
  *  buildings, rings, bars), GL submit + composite of the units' layer, UI/DOM; total = the whole frame() call. */
 export const PERF_KEYS = ["logic", "units", "castles", "fx", "canvas2d", "gl", "ui", "total"] as const;
@@ -62,6 +64,28 @@ export function perfRenderer(r: Renderer, group: string) {
   r.info.reset();
   renderers.push({ r, group });
 }
+/** Effects drawn through another group's renderer (the wagons' spin blur, dragon breath in the units' layer: OW13,
+ *  "dust and motion blur do not count in units"): each draw of a mesh under `root` is moved from `group` to "fx".
+ *  Tags meshes added since the last call (cheap: effects are a few objects). */
+export function perfFx(root: Object3D, group: string) {
+  if (!on) return;
+  root.traverse((o) => {
+    const d = o as Partial<Mesh & Points & Line>;
+    if (!(d.isMesh || d.isPoints || d.isLine) || o.userData.perfFx) return;
+    o.userData.perfFx = group;
+    // the renderer's own count around the object (an empty InstancedMesh draws nothing but still gets the callbacks)
+    let c0 = 0;
+    const before = o.onBeforeRender, after = o.onAfterRender;
+    o.onBeforeRender = function (...a) { c0 = a[0].info.render.calls; before.apply(this, a); };
+    o.onAfterRender = function (...a) {
+      const n = a[0].info.render.calls - c0;
+      if (n > 0) fxShift.set(group, (fxShift.get(group) ?? 0) + n);
+      after.apply(this, a);
+    };
+  });
+}
+const fxShift = new Map<string, number>();
+
 export function perfDropRenderer(r: Renderer) {
   const i = renderers.findIndex((x) => x.r === r);
   if (i >= 0) renderers.splice(i, 1);
@@ -81,6 +105,8 @@ export function perfFrame(extra: Record<string, number> = {}) {
     byGroup.set(group, (byGroup.get(group) ?? 0) + r.info.render.calls);
     r.info.reset();
   }
+  for (const [g, n] of fxShift) { byGroup.set(g, (byGroup.get(g) ?? 0) - n); byGroup.set("fx", (byGroup.get("fx") ?? 0) + n); }
+  fxShift.clear();
   calls.push(c); tris.push(t);
   for (const [g, n] of byGroup) { if (!groupCalls.has(g)) groupCalls.set(g, new Rolling()); groupCalls.get(g)!.push(n); }
   for (const [g, r] of groupCalls) if (!byGroup.has(g)) r.push(0);

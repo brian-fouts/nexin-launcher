@@ -1,0 +1,288 @@
+{
+ "_about": "Battle LOD VAT shapes measured in the bench (castle-bench.mjs --probe, 2026-12-14, art.lock ace55fa9): per kind the VAT columns (verts), each row clip (seconds, loop) and the frames the live bake gave it. castleVatBudget.test.ts recomputes the VAT bytes from these with the bake rates (OW13a-c). Re-measure when a battle GLB changes.",
+ "kinds": {
+  "footman": {
+   "model": "warrok",
+   "verts": 2215,
+   "march": true,
+   "clips": [
+    {
+     "duration": 1.0333333015441895,
+     "loop": true,
+     "frames": 12
+    },
+    {
+     "duration": 2.2666666507720947,
+     "loop": true,
+     "frames": 34
+    },
+    {
+     "duration": 4.400000095367432,
+     "loop": false,
+     "frames": 66
+    },
+    {
+     "duration": 0.7179512121502822,
+     "loop": true,
+     "frames": 9
+    }
+   ],
+   "bytes": 2220032,
+   "size": [
+    1024,
+    271
+   ]
+  },
+  "archer": {
+   "model": "centaur",
+   "verts": 2227,
+   "march": true,
+   "clips": [
+    {
+     "duration": 0.6200000047683716,
+     "loop": true,
+     "frames": 7
+    },
+    {
+     "duration": 1.7000000476837158,
+     "loop": true,
+     "frames": 26
+    },
+    {
+     "duration": 1.899999976158142,
+     "loop": false,
+     "frames": 28
+    },
+    {
+     "duration": 0.8999999761581421,
+     "loop": true,
+     "frames": 11
+    }
+   ],
+   "bytes": 1355776,
+   "size": [
+    512,
+    331
+   ]
+  },
+  "knight": {
+   "model": "minotaur",
+   "verts": 1926,
+   "march": true,
+   "clips": [
+    {
+     "duration": 0.699999988079071,
+     "loop": true,
+     "frames": 8
+    },
+    {
+     "duration": 2.6666667461395264,
+     "loop": true,
+     "frames": 40
+    },
+    {
+     "duration": 4.599999904632568,
+     "loop": false,
+     "frames": 69
+    },
+    {
+     "duration": 0.8544469657909147,
+     "loop": true,
+     "frames": 10
+    }
+   ],
+   "bytes": 2019328,
+   "size": [
+    512,
+    493
+   ]
+  },
+  "wizard": {
+   "model": "nightshade",
+   "verts": 1636,
+   "march": true,
+   "clips": [
+    {
+     "duration": 1.0333333015441895,
+     "loop": true,
+     "frames": 12
+    },
+    {
+     "duration": 2.299999952316284,
+     "loop": true,
+     "frames": 34
+    },
+    {
+     "duration": 4.400000095367432,
+     "loop": false,
+     "frames": 66
+    },
+    {
+     "duration": 0.7586824039197312,
+     "loop": true,
+     "frames": 9
+    }
+   ],
+   "bytes": 1638400,
+   "size": [
+    512,
+    400
+   ]
+  },
+  "bowman": {
+   "model": "archer",
+   "verts": 1858,
+   "march": true,
+   "clips": [
+    {
+     "duration": 1.0333333015441895,
+     "loop": true,
+     "frames": 12
+    },
+    {
+     "duration": 5,
+     "loop": true,
+     "frames": 75
+    },
+    {
+     "duration": 4.400000095367432,
+     "loop": false,
+     "frames": 66
+    },
+    {
+     "duration": 0.7230530990929451,
+     "loop": true,
+     "frames": 9
+    }
+   ],
+   "bytes": 2473984,
+   "size": [
+    1024,
+    302
+   ]
+  },
+  "troll": {
+   "model": "troll",
+   "verts": 2720,
+   "march": true,
+   "clips": [
+    {
+     "duration": 1.4333332777023315,
+     "loop": true,
+     "frames": 17
+    },
+    {
+     "duration": 2.6666667461395264,
+     "loop": true,
+     "frames": 40
+    },
+    {
+     "duration": 4.599999904632568,
+     "loop": false,
+     "frames": 69
+    },
+    {
+     "duration": 0.7319932583944758,
+     "loop": true,
+     "frames": 9
+    }
+   ],
+   "bytes": 3031040,
+   "size": [
+    1024,
+    370
+   ]
+  },
+  "raider": {
+   "model": "goblin",
+   "verts": 1975,
+   "march": true,
+   "clips": [
+    {
+     "duration": 0.699999988079071,
+     "loop": true,
+     "frames": 8
+    },
+    {
+     "duration": 2.2666666507720947,
+     "loop": true,
+     "frames": 34
+    },
+    {
+     "duration": 4.400000095367432,
+     "loop": false,
+     "frames": 66
+    },
+    {
+     "duration": 0.9623061537185185,
+     "loop": true,
+     "frames": 12
+    }
+   ],
+   "bytes": 1961984,
+   "size": [
+    512,
+    479
+   ]
+  },
+  "drake": {
+   "model": "fire-dragon",
+   "verts": 3129,
+   "march": false,
+   "clips": [
+    {
+     "duration": 3.2916667461395264,
+     "loop": true,
+     "frames": 40
+    },
+    {
+     "duration": 3.2916667461395264,
+     "loop": true,
+     "frames": 49
+    },
+    {
+     "duration": 3.2916667461395264,
+     "loop": true,
+     "frames": 49
+    }
+   ],
+   "bytes": 3530752,
+   "size": [
+    1024,
+    431
+   ]
+  },
+  "wyrm": {
+   "model": "harpy",
+   "verts": 5957,
+   "march": false,
+   "clips": [
+    {
+     "duration": 2.633333444595337,
+     "loop": true,
+     "frames": 32
+    },
+    {
+     "duration": 1.2000000476837158,
+     "loop": true,
+     "frames": 18
+    },
+    {
+     "duration": 3.0333333015441895,
+     "loop": false,
+     "frames": 45
+    },
+    {
+     "duration": 1.2000000476837158,
+     "loop": true,
+     "frames": 18
+    }
+   ],
+   "bytes": 5578752,
+   "size": [
+    1024,
+    681
+   ]
+  }
+ }
+}

@@ -124,6 +124,8 @@ export class WagonFleet {
   get bouldersMade() { return this.shotPool?.made ?? 0; }
   /** Draw calls for all wagons and boulders (one: the merged wagon) and the wheels' spin blur (an effect). */
   get batchCount() { return (this.batch ? 1 : 0) + (this.blurBatch ? 1 : 0); }
+  /** The wheels' spin blur (an effect: perf counts its draw as fx, OW13). */
+  get fxRoot(): THREE.Object3D | null { return this.blurBatch?.mesh ?? null; }
   /** The spin blur's weight on wagon `id` (review page, tests). */
   blurOf(id: number): number { return this.live.get(id)?.blur ?? 0; }
   /** A wagon's wheel spin (radians, review page and tests). */
@@ -312,7 +314,7 @@ if (vTierW > 0.5 && fitV > 0.25) {
         b.player.clearUpdateRanges(); b.player.addUpdateRange(0, b.n * 3); b.player.needsUpdate = true;
         b.fade.clearUpdateRanges(); b.fade.addUpdateRange(0, b.n); b.fade.needsUpdate = true;
         b.tier.clearUpdateRanges(); b.tier.addUpdateRange(0, b.n); b.tier.needsUpdate = true;
-        b.parts.needsUpdate = true;
+        liveRows(b.parts, b.n); // only the drawn rows go to the GPU (CTO 6d24f582 note)
       }
     }
   }
@@ -523,6 +525,15 @@ const HIDDEN = new THREE.Matrix4().makeScale(0, 0, 0);
 
 /** The merged wagon's vertex shader head: the part index, the kit position (the fittings' mask reads it) and the
  *  instance's part matrix from the parts texture (WebGL 2: texelFetch, gl_InstanceID). */
+/** Marks only rows 0..n-1 of a part-matrix texture for upload (one range per row: three's texSubImage ranges may not
+ *  span rows), instead of the whole texture every frame. */
+export function liveRows(t: THREE.DataTexture, n: number) {
+  const row = t.image.width * 4;
+  t.clearUpdateRanges();
+  for (let r = 0; r < Math.min(n, t.image.height); r++) t.addUpdateRange(r * row, row);
+  t.needsUpdate = true;
+}
+
 const WAGON_PART_DECL = `attribute float aPart; attribute vec3 aKitP; uniform highp sampler2D uParts;
 mat4 wagonPart(int k) {
   int x = k * 4, y = gl_InstanceID;

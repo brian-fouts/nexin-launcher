@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { WAGON_SLOTS, WagonFleet, mergeWagon, sameGeometry, wagonLights } from "./catapultWagon";
+import { WAGON_SLOTS, WagonFleet, liveRows, mergeWagon, sameGeometry, wagonLights } from "./catapultWagon";
 import { WAGON_FILE, WAGON_NODES, WAGON_PARTS, WAGON_RIG } from "./catapultWagonLogic";
 import { UNITS_EXPOSURE, drawPasses } from "./castleUnits";
 
@@ -223,5 +223,24 @@ describe("Catapult Wagon battle LOD: one geometry, parts moved by their own matr
     expect(sh.vertexShader).toMatch(/transformed = \(partM \* vec4\(transformed, 1\.0\)\)\.xyz;/);
     expect(sh.vertexShader).toMatch(/vFitP = aKitP;/);
     expect(sh.uniforms.uParts).toBeTruthy();
+  });
+});
+
+// CTO 6d24f582 (non-blocking note): the part-matrix texture uploads only the rows of the instances drawn this frame
+describe("the wagons' part texture uploads only its live rows", () => {
+  it("one update range per drawn row (three's ranges may not span rows), none for an empty frame", () => {
+    const W = WAGON_SLOTS.length * 4, t = new THREE.DataTexture(new Float32Array(W * 4 * 10), W, 10, THREE.RGBAFormat, THREE.FloatType);
+    const v0 = t.version;
+    liveRows(t, 3);
+    expect(t.updateRanges).toEqual([0, 1, 2].map((r) => ({ start: r * W * 4, count: W * 4 })));
+    expect(t.version).toBe(v0 + 1);
+    liveRows(t, 0);
+    expect(t.updateRanges).toEqual([]);
+    liveRows(t, 99); // (never past the texture)
+    expect(t.updateRanges).toHaveLength(10);
+  });
+  it("the fleet's spin blur is its effect root (counted as fx)", () => {
+    const fleet = new WagonFleet(1);
+    expect(fleet.fxRoot).toBeNull(); // (before the kit loads)
   });
 });

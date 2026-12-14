@@ -9,8 +9,92 @@ export const VAT_FPS = 15;
 export const FADE_S = 0.15;
 /** Cross-fade between the two gait clips, walk <-> march (s; art step 3 rule 4: phase-matched, 0.2 s). */
 export const GAIT_FADE_S = 0.2;
-/** Frames a second a march clip is baked at (its stance is short: >= 2 baked frames, art step 3 rule 7). */
-export const MARCH_FPS = 30;
+/** Frames a second the gait clips (walk / hover, row MOVE) and the march clip are baked at (OW13c, CTO 2026-12-14:
+ *  the battle LODs' VAT budget, total <= 24 MB; the shader blends between baked frames). Attack, hit, die and shriek
+ *  stay at VAT_FPS. Was 30 for the march (art step 3 rule 7, its short stance): the art-director reviews the 12 fps
+ *  march in motion. */
+export const GAIT_FPS = 12;
+export const MARCH_FPS = GAIT_FPS;
+
+/** OW13a: VAT memory caps (MB = 2^20 bytes): all battle kinds together, any one kind, and a texture side. */
+export const VAT_BUDGET = { totalMB: 24, kindMB: 6, side: 4096 };
+
+/** Bytes of a packed VAT (8 B a texel: RGBA16UI) for `verts` columns and these clips (vatPacked's shape). */
+export function vatBytes(verts: number, clips: readonly { duration: number; loop: boolean; fps?: number }[], maxSize = VAT_BUDGET.side): number {
+  const [w, h] = vatPacked(verts, vatRows(layoutClips(clips)), maxSize);
+  return w * h * 8;
+}
+
+/** OW13d: the VAT bake runs a few rows at a time inside each animation frame, never more than `budgetMs` of it, so a
+ *  kind's bake spreads over frames instead of one long frame (bigger kinds take more frames, not longer ones). One
+ *  slicer is shared by every kind: the budget is per frame for all bakes together. `frame` schedules the next slice
+ *  (requestAnimationFrame in the browser; tests pass their own), `now` is the clock. */
+/** A slice needs at least this much room in the frame (ms; one bake step at 4x is ~1-6 ms). */
+const MIN_STEP_MS = 3;
+/** Frames a bake waits in a row for room before it takes a slice anyway. */
+const MAX_SKIP = 8;
+
+export class BakeSlicer {
+  private jobs: { it: Iterator<unknown, unknown>; done: (v: unknown) => void; fail: (e: unknown) => void }[] = [];
+  private queued = false;
+  /** The longest slice so far (ms) and how many frames had a slice. */
+  maxSliceMs = 0;
+  slices = 0;
+  /** Each slice's start (the clock's ms) and length, for the bench (castle-bench.mjs --bake); the first 4000. */
+  readonly log: [number, number][] = [];
+  /** The longest single step (ms) per step label: the bench's pointer to what to split further. */
+  readonly stepMax: Record<string, number> = {};
+  private prevT0: number | null = null;
+  private prevSliceMs = 0;
+  private skipped = 0;
+  /** The frame time the bake keeps frames under (ms: 30 fps, P2), with the slice. */
+  readonly frameMs = 33;
+  constructor(readonly budgetMs = 6, private now: () => number = () => performance.now(),
+    private frame: (f: () => void) => void = (f) => { requestAnimationFrame(() => f()); }) {}
+  /** Runs `steps` (a generator: each `yield` is a safe place to stop) to its end across frames; its return value. */
+  run<T>(steps: Iterator<unknown, T>): Promise<T> {
+    return new Promise<T>((done, fail) => {
+      this.jobs.push({ it: steps, done: done as (v: unknown) => void, fail });
+      this.schedule();
+    });
+  }
+  get busy() { return this.jobs.length > 0; }
+  private schedule() {
+    if (this.queued || !this.jobs.length) return;
+    this.queued = true;
+    this.frame(() => { this.queued = false; this.slice(); });
+  }
+  /** One frame's work: steps of the jobs in turn (oldest first) until the budget is spent. */
+  slice() {
+    const t0 = this.now();
+    // this frame's room: the frame budget less what the rest of the last frame took (its interval less its slice), at
+    // most budgetMs; no room: wait a frame (load-time frames: model parse, building sprites), but never more than
+    // MAX_SKIP in a row, so the bake always finishes
+    const other = this.prevT0 == null ? 0 : t0 - this.prevT0 - this.prevSliceMs;
+    const room = Math.min(this.budgetMs, this.frameMs - other);
+    this.prevT0 = t0;
+    if (room < MIN_STEP_MS && this.skipped < MAX_SKIP) { this.skipped++; this.prevSliceMs = 0; this.schedule(); return; }
+    this.skipped = 0;
+    let last = 0; // the last step's length: the next is not started if it would likely end past the room
+    for (let first = true; this.jobs.length && (first || this.now() - t0 + last < room); first = false) {
+      const j = this.jobs[0];
+      let r: IteratorResult<unknown, unknown>;
+      const s0 = this.now();
+      try { r = j.it.next(); } catch (e) { this.jobs.shift(); j.fail(e); continue; }
+      // the longest single step per kind of step (the yielded label; "end": the last part, up to the result)
+      const k = r.done ? "end" : String(r.value ?? "step"), ms = this.now() - s0;
+      last = ms;
+      if (ms > (this.stepMax[k] ?? 0)) this.stepMax[k] = ms;
+      if (r.done) { this.jobs.shift(); j.done(r.value); }
+    }
+    const ms = this.now() - t0;
+    this.prevSliceMs = ms;
+    this.maxSliceMs = Math.max(this.maxSliceMs, ms);
+    this.slices++;
+    if (this.log.length < 4000) this.log.push([t0, ms]);
+    this.schedule();
+  }
+}
 
 /** A clip in the texture: rows `start` .. `start + frames` (one extra row: a loop's first pose again, a one-shot's last
  *  pose held), so frame i and i + 1 are always both in the clip. */
@@ -95,6 +179,12 @@ export const OCT_GLSL = `vec3 vatOct(uint e) {
  *  bind position, normal, skin and mesh are equal, so every baked frame is too). `key(i)` = that identity; returns
  *  each vertex's column and the column count. */
 export function shareColumns(count: number, key: (i: number) => string): { col: Int32Array; n: number } {
+  const it = shareColumnsSteps(count, key, Infinity);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+
+/** shareColumns in steps of `chunk` vertices (yields "columns" between them: the bake's time slicing, OW13d). */
+export function* shareColumnsSteps(count: number, key: (i: number) => string, chunk = 1000): Generator<string, { col: Int32Array; n: number }, unknown> {
   const col = new Int32Array(count), seen = new Map<string, number>();
   let n = 0;
   for (let i = 0; i < count; i++) {
@@ -102,6 +192,7 @@ export function shareColumns(count: number, key: (i: number) => string): { col: 
     let c = seen.get(k);
     if (c == null) seen.set(k, (c = n++));
     col[i] = c;
+    if ((i + 1) % chunk === 0 && i + 1 < count) yield "columns";
   }
   return { col, n };
 }

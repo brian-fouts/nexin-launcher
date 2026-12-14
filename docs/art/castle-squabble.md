@@ -644,6 +644,28 @@ Pre-existing (old LOD the same, not this step): none new found.
 Owner check: in a live Castle Squabble match after the deploy (battle LODs are not in the Menagerie). Watch an Orc
 or Troll swing, an Archer loose, a Harpy rake, a wagon throw, and a death.
 
+
+### Step 10 castleVat hook (game-dev, 2026-12-14): the game draws the battle LODs
+
+- castle.ts builds CastleUnits with the battle LODs (`/art/characters/battle/<model>-battle.glb`); a kind whose file is
+  missing falls back to its game LOD. `?lod=game` on the page draws the game LODs (A/B review only).
+- One material per kind (battleMaterial): `_MASK` x armour, y team paint, z metal, w roughness (negative w: one-sided part
+  culled in a two-sided merge); roughness from the normal atlas blue (`battleRough`) or the Knight's ORM texture. No
+  per-member uniform arrays, no per-tier copies (tier = per-instance float).
+- OW13c: gait (row MOVE) and march baked at 12 fps (GAIT_FPS; the march was 30), attack / die / shriek at 15. VAT measured
+  in the bench: total 22.71 MB (cap 24), biggest Wyrm 5.32 MB (cap 6), side 1024 (cap 4096). castleVatBudget.test.ts
+  recomputes it from the live shapes (fixture), castle-bench.mjs asserts it from `__castleUnits.vatMB`.
+- OW13d: the bake is a generator (a step = a pose, ~1200 vertices of a row, or one setup part) run by one shared
+  BakeSlicer: ≤ 6 ms a frame, less when the rest of the frame left no room. `castle-bench.mjs --bake` (4x from the first
+  frame): longest slice 10.4 ms, 0 frames pushed over 33 ms by a slice, all 9 kinds baked in 12.8 s.
+- OW14 (bench, 4x throttle, battle LODs): units calls 9.6 game zoom / 10 map zoom (9 kinds + the one-draw wagon; game
+  LODs: 15), units 0.77 / 1.34 ms. The wagons' spin blur and dragon breath are tagged fx (perfFx): fx 6.3 calls.
+- Wagon: the part-matrix texture uploads only the drawn rows (CTO 6d24f582 note).
+- Review material for the art-director: `/tmp/castle-lod-review/motion/<kind>/{0,3}-24` (game LOD at the old rates,
+  gait 15 / march 30, left; battle LOD at 12 fps, right; side camera framed lower per review 2) and `-seam` (loop seam);
+  `/tmp/castle-lod-review/ingame/{game,map}-zoom{,-middle}/{game,battle}-lod/` (still + 24 frames m00-m23, bench
+  scene: L1/L4/L7/L10 units of both sides, fighting and marching).
+
 ## Catapult Wagon
 
 It is a roster kind but not a VAT horde: catapultWagon.ts moves rigid parts (frame, wheels, arm, rock, flag), 6 draws

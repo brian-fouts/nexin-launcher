@@ -56,7 +56,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   import("./castleSprite").then(({ CastleSprites }) => { if (!destroyed) sprites = new CastleSprites(); }).catch(() => { /* squares stay */ });
   // the armies are monsters from the art package (owner: "real monsters"), 3D too; 2D markers until they've loaded
   let monsters: CastleUnits | null = null;
-  import("./castleUnits").then(({ CastleUnits }) => { if (!destroyed) monsters = new CastleUnits(); }).catch(() => { /* markers stay */ });
+  import("./castleUnits").then(({ CastleUnits, useBattleLods }) => { if (!destroyed) monsters = new CastleUnits(useBattleLods(location.search)); /* battle LODs (OW13) */ }).catch(() => { /* markers stay */ });
   let lastFrame = 0;
   // the buildings are Castle Kit towers (owner: "real towers"), baked once per kind and team
   let towers: CastleBuildings | null = null;

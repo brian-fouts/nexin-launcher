@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FADE_S, GAIT_FADE_S, MARCH_FPS, SlotTable, gaitPhase, switchGait, timeAtPhase, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
+import { BakeSlicer, FADE_S, GAIT_FADE_S, GAIT_FPS, MARCH_FPS, VAT_BUDGET, vatBytes, vatPacked, SlotTable, gaitPhase, switchGait, timeAtPhase, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
 import { CULL_PAD, PAD, UNIT_CAP } from "./castleUnitsLogic";
 
 describe("VAT clip layout (P5)", () => {
@@ -162,17 +162,18 @@ describe("UnitRoster: every instance has one owner", () => {
 });
 
 // art step 3 (docs/art/castle-squabble.md "Step 3 brief: march gait"): two gait clips, switched with a phase-matched
-// 0.2 s crossfade; the march clip baked at 30 fps so its short stance has >= 2 baked frames
+// 0.2 s crossfade. OW13c (CTO 2026-12-14): gait and march baked at 12 fps (was 30 for the march), the shader blends frames
 describe("march gait: phase-matched switch, 0.2 s fade, per-clip bake rate", () => {
-  it("a clip can ask for its own frames a second (the march clip at MARCH_FPS)", () => {
+  it("a clip can ask for its own frames a second (the march clip at MARCH_FPS = GAIT_FPS = 12)", () => {
     const l = layoutClips([{ duration: 1, loop: true }, { duration: 0.8, loop: true, fps: MARCH_FPS }]);
-    expect(MARCH_FPS).toBe(30);
+    expect(GAIT_FPS).toBe(12);
+    expect(MARCH_FPS).toBe(GAIT_FPS);
     expect(l[0].frames).toBe(15);
-    expect(l[1].frames).toBe(24);
+    expect(l[1].frames).toBe(10);
     expect(l[1].start).toBe(16);
   });
-  it("the march stance (>= 10% of a >= 0.7 s cycle) gets >= 2 baked frames at MARCH_FPS", () => {
-    expect(0.1 * 0.7 * MARCH_FPS).toBeGreaterThanOrEqual(2);
+  it("a >= 0.7 s march cycle still gets >= 8 baked frames (both contacts and both passing poses on a row or between two)", () => {
+    expect(0.7 * MARCH_FPS).toBeGreaterThanOrEqual(8);
   });
   it("gaitPhase / timeAtPhase: phase 0 is the left contact, round trip within a loop", () => {
     expect(gaitPhase(0.3, 1, 0.3)).toBeCloseTo(0);
@@ -200,5 +201,72 @@ describe("march gait: phase-matched switch, 0.2 s fade, per-clip bake rate", () 
     // other switches keep FADE_S
     startClip(u, 1, 0, 1);
     expect(u.fade).toBe(FADE_S);
+  });
+});
+
+// OW13a: the VAT memory of a layout, as the bake allocates it (vatPacked: 8 B a texel)
+describe("vatBytes", () => {
+  it("is the packed texture's texels x 8 for the clips' rows", () => {
+    const clips = [{ duration: 1, loop: true, fps: 12 }, { duration: 2, loop: true }];
+    const rows = (12 + 1) + (30 + 1);
+    const [w, h] = vatPacked(1000, rows);
+    expect(vatBytes(1000, clips)).toBe(w * h * 8);
+  });
+  it("caps: 24 MB in all, 6 MB a kind, 4096 a side", () => {
+    expect(VAT_BUDGET).toEqual({ totalMB: 24, kindMB: 6, side: 4096 });
+  });
+});
+
+// OW13d: the bake runs in slices of at most the budget a frame, shared by every kind, never stalling for good
+describe("BakeSlicer", () => {
+  /** A fake clock and frame queue: each step advances the clock by its cost. */
+  const rig = (budget = 6) => {
+    let t = 0, frames: (() => void)[] = [];
+    const sl = new BakeSlicer(budget, () => t, (f) => { frames.push(f); });
+    const frame = (gapMs = 16.7) => { t += gapMs; const fs = frames; frames = []; fs.forEach((f) => f()); };
+    function* job(costs: number[], label = "row") { for (const c of costs) { t += c; yield label; } return costs.length; }
+    return { sl, frame, job, pending: () => frames.length, now: () => t };
+  };
+  it("runs a job's steps across frames, no frame's slice past the budget, and resolves its result", async () => {
+    const r = rig(6);
+    const done = r.sl.run(r.job(Array(10).fill(2)));
+    let frames = 0;
+    while (r.pending()) { r.frame(); frames++; expect(r.sl.maxSliceMs).toBeLessThanOrEqual(6); }
+    expect(await done).toBe(10);
+    expect(frames).toBeGreaterThanOrEqual(4); // 10 steps of 2 ms: 2 a frame (a third would end at 6)
+    expect(r.sl.busy).toBe(false);
+  });
+  it("one budget for all jobs: the second waits for the first, results in order", async () => {
+    const r = rig(6);
+    const order: string[] = [];
+    const a = r.sl.run(r.job([3, 3, 3])).then(() => order.push("a"));
+    const b = r.sl.run(r.job([3])).then(() => order.push("b"));
+    while (r.pending()) r.frame();
+    await Promise.all([a, b]);
+    expect(order).toEqual(["a", "b"]);
+    expect(r.sl.maxSliceMs).toBeLessThanOrEqual(6);
+  });
+  it("a frame whose other work left no room is skipped, but never more than 8 in a row", () => {
+    const r = rig(6);
+    void r.sl.run(r.job(Array(40).fill(2)));
+    r.frame(); // first slice: no previous frame
+    const before = r.sl.slices;
+    // the rest of each frame takes 40 ms: no room under 33 ms; the bake still moves on after 8 skipped frames
+    for (let i = 0; i < 9; i++) r.frame(40);
+    expect(r.sl.slices).toBe(before + 1);
+  });
+  it("a step that throws rejects its job and the next job still runs", async () => {
+    const r = rig();
+    function* bad(): Generator<string, number> { yield "x"; throw new Error("broken model"); }
+    const a = r.sl.run(bad()), b = r.sl.run(r.job([1]));
+    while (r.pending()) r.frame();
+    await expect(a).rejects.toThrow("broken model");
+    expect(await b).toBe(1);
+  });
+  it("keeps the longest step per label (the bench's pointer to what to split)", () => {
+    const r = rig();
+    void r.sl.run(r.job([1, 4, 2], "row"));
+    while (r.pending()) r.frame();
+    expect(r.sl.stepMax.row).toBe(4);
   });
 });

@@ -1,7 +1,7 @@
 // P5 (docs/arcade/castle-squabble.md "Performance"): every unit of one creature kind in one InstancedMesh, animated on
 // the GPU from a vertex animation texture (VAT). At load the character (the Horde's loadCharacter: same model, clips,
-// weapon, centaur/flier clips) is posed at 15 fps through its gait, attack and die clips and every vertex's position
-// and normal is written to two textures; each frame the CPU only writes per-instance data (matrix, the two clip frames
+// weapon, centaur/flier clips) is posed through its gait (12 fps), attack and die (15 fps) clips, a few rows a frame
+// (BakeSlicer, OW13c-d), and every vertex's position and normal is written to one texture; each frame the CPU only writes per-instance data (matrix, the two clip frames
 // being blended, fade, side colour). One draw per material of the model (1 for a one-material battle LOD, P6): swapping
 // a model is a file change. Units off screen are not written (CPU culling, castleVatLogic onRect).
 import * as THREE from "three";
@@ -10,7 +10,7 @@ import { CORPSE, gaitRate, loadCharacter, yawFor, type RosterEntry } from "../td
 import { FLIER_PITCH, MARCH_STRIDE, castleGaitRate, easePitch, flierBob, flierPitchTarget, flierRate, marchShare, marching } from "./castleUnitsLogic";
 import type { CastleDraw } from "./castleUnitLists";
 import { TIER_FRAG, TIER_FRAG_DECL, TIER_PAINT_FRAG, armourMask, flierRate as levelFlierRate, tierUniforms } from "./castleUnitTier";
-import { MARCH_FPS, OCT_GLSL, UnitRoster, VAT_FPS, bakeTime, layoutClips, octEncode, onRect, resetAnim, shareColumns, startClip, stepAnim,
+import { BakeSlicer, GAIT_FPS, MARCH_FPS, OCT_GLSL, UnitRoster, VAT_FPS, bakeTime, layoutClips, octEncode, onRect, resetAnim, shareColumnsSteps, startClip, stepAnim,
   switchGait, vatFrame, vatPacked, vatRows, type Rect, type UnitAnim, type VatClip } from "./castleVatLogic";
 import { MAP_KINDS, mapSlots, matDesc, mergeGroups, pickGlsl, slotUniform, texId, type MapKind } from "./castleVatMerge";
 import { MARCH_LOOKS, gaitProfile, marchClip, stowSpareArrow } from "./marchClips";
@@ -40,13 +40,35 @@ type Baked = { geometry: THREE.BufferGeometry; draws: VatDraw[]; pos: THREE.Data
  *  heights (divided by `unit`), so an instance's scale is its height. `file`: the model's name, for its armour mask
  *  (castleUnitTier.ts ARMOUR; the `aArmor` vertex attribute). `fps`: a clip's own bake rate (the march clip's 30).
  *  `merge`: materials that can share a draw do (PERF-1; false: one draw per material, as before). */
-export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = "",
-  fps: (number | undefined)[] = [], merge = true): Baked {
+export function bakeVat(...a: Parameters<typeof bakeVatSteps>): Baked {
+  return drain(bakeVatSteps(...a));
+}
+
+/** Vertices posed per bake step (the Harpy's ~5k columns: a row in a few steps). */
+const ROW_CHUNK = 1200;
+
+/** Runs a stepped bake to its end at once. */
+function drain<T>(it: Iterator<unknown, T>): T {
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+
+/** Each VAT row's bake rate (frames a second; undefined: VAT_FPS): the gait (row MOVE) and a walking kind's march
+ *  (row MARCH) at GAIT_FPS, attack, die and shriek at VAT_FPS (OW13c). */
+export function bakeRates(hasMarch: boolean): (number | undefined)[] {
+  return [GAIT_FPS, undefined, undefined, hasMarch ? MARCH_FPS : undefined];
+}
+
+/** bakeVat in steps (OW13d): each `yield` is a place the bake can stop until the next frame (BakeSlicer), one VAT row
+ *  a step, so a big kind bakes over more frames, never in one long one. */
+export function* bakeVatSteps(model: THREE.Object3D, clips: (THREE.AnimationClip | null)[], unit: number, loops: boolean[], maxSize: number, file = "",
+  fps: (number | undefined)[] = [], merge = true): Generator<string, Baked, unknown> {
   model.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) meshes.push(m); });
   // (from the rest pose, before any clip is posed); a battle LOD carries its own (`_mask`.x, baked by tools/battle-lod)
-  const armor = battleMask(meshes)?.x ?? armourMask(file, meshes);
+  const bm = battleMask(meshes);
+  const armor = bm?.x ?? armourMask(file, meshes);
+  yield "mask";
   // the merged vertex list: per mesh its offset; attributes uv / color filled where a mesh has none
   let V = 0;
   const offs: number[] = [];
@@ -79,11 +101,12 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     }
     bindP.push(bp); bindN.push(bn);
   });
+  yield "bind";
   // vertices split only by uv or material (same mesh, bind position, normal and skin) always land on the same spot:
   // one VAT column (PERF-1: the bake is the same, the texture smaller)
   const meshOf = new Int32Array(V);
   meshes.forEach((m, mi) => meshOf.fill(mi, offs[mi], offs[mi] + m.geometry.attributes.position.count));
-  const { col, n: U } = shareColumns(V, (vtx) => {
+  const { col, n: U } = yield* shareColumnsSteps(V, (vtx) => {
     const mi = meshOf[vtx], i = vtx - offs[mi], g = meshes[mi].geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
     const bp = bindP[mi], bn = bindN[mi];
     let k = `${mi}|${bp[i * 3]},${bp[i * 3 + 1]},${bp[i * 3 + 2]}|${bn[i * 3]},${bn[i * 3 + 1]},${bn[i * 3 + 2]}`;
@@ -91,6 +114,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     return k;
   });
   for (let v = 0; v < V; v++) vid[v] = col[v];
+  yield "columns";
   const first = new Uint8Array(V); // the vertex that writes its column
   { const done = new Uint8Array(U); for (let v = 0; v < V; v++) if (!done[col[v]]) { done[col[v]] = 1; first[v] = 1; } }
   const [W, H] = vatPacked(U, F, maxSize);
@@ -98,9 +122,12 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   // pose every frame of every clip and write the skinned vertices
   const mixer = new THREE.AnimationMixer(model);
   const S = new Float32Array(16), A = new THREE.Matrix4(), An = new THREE.Matrix3();
-  const writeFrame = (row: number) => {
+  // one row: the pose, then its vertices in chunks (a step each: OW13d, the big kinds' rows took > 10 ms at 4x)
+  const writeFrame = function* (row: number): Generator<string, void, unknown> {
     model.updateMatrixWorld(true);
-    meshes.forEach((m, mi) => {
+    yield "pose";
+    for (let mi = 0; mi < meshes.length; mi++) {
+      const m = meshes[mi];
       const sk = (m as THREE.SkinnedMesh).isSkinnedMesh ? (m as THREE.SkinnedMesh) : null;
       if (sk) { sk.skeleton.update(); A.multiplyMatrices(m.matrixWorld, sk.bindMatrixInverse); } else A.copy(m.matrixWorld);
       An.getNormalMatrix(A);
@@ -108,6 +135,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
       const si = sk?.geometry.attributes.skinIndex, sw = sk?.geometry.attributes.skinWeight;
       const bp = bindP[mi], bn = bindN[mi], o = offs[mi], cnt = bp.length / 3;
       for (let i = 0; i < cnt; i++) {
+        if (i > 0 && i % ROW_CHUNK === 0) yield "row";
         if (!first[o + i]) continue;
         let px = bp[i * 3], py = bp[i * 3 + 1], pz = bp[i * 3 + 2], nx = bn[i * 3], ny = bn[i * 3 + 1], nz = bn[i * 3 + 2];
         if (sk && bm && si && sw) {
@@ -131,22 +159,27 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
         posData[t] = THREE.DataUtils.toHalfFloat(X); posData[t + 1] = THREE.DataUtils.toHalfFloat(Y); posData[t + 2] = THREE.DataUtils.toHalfFloat(Z);
         posData[t + 3] = octEncode(NX, NY, NZ);
       }
-    });
+    }
   };
-  layout.forEach((lc, ci) => {
-    const clip = clips[ci] ?? clips[0];
-    if (!clip) { for (let f = 0; f <= lc.frames; f++) writeFrame(lc.start + f); return; }
+  for (let ci = 0; ci < layout.length; ci++) {
+    const lc = layout[ci], clip = clips[ci] ?? clips[0];
+    if (!clip) { for (let f = 0; f <= lc.frames; f++) { yield* writeFrame(lc.start + f); yield "row"; } continue; }
     const act = mixer.clipAction(clip);
     if (!lc.loop) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
-    act.play();
+    act.play(); // (binds the clip's tracks to the bones: its own step)
+    yield "action";
     for (let f = 0; f <= lc.frames; f++) {
+      // (posed again after a pause: another kind's bake may have run in between, on its own model)
       mixer.setTime(Math.min(bakeTime(clip.duration, f, lc.frames), lc.loop ? clip.duration : clip.duration - 1e-4));
-      writeFrame(lc.start + f);
+      yield* writeFrame(lc.start + f);
+      yield "row";
     }
     act.stop();
-  });
+    yield "action";
+  }
+  // (no uncacheRoot: 20-30 ms in one go at 4x, and the mixer and its bindings are dropped with this bake anyway)
   mixer.stopAllAction();
-  mixer.uncacheRoot(model);
+  yield "mixer";
   // one index list per material (a material shared by several meshes is one), then one group per draw
   const byMat = new Map<THREE.Material, number[]>();
   meshes.forEach((m, mi) => {
@@ -161,6 +194,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     }
   });
   const mats = [...byMat.keys()];
+  yield "index";
   // a material whose vertices are all white (no colour attribute, or all 1) shades the same with or without colours
   const white = (m: THREE.Material) => byMat.get(m)!.every((v) => col3[v * 3] === 1 && col3[v * 3 + 1] === 1 && col3[v * 3 + 2] === 1);
   const descs = mats.map((m) => matDesc(m, white(m)));
@@ -176,6 +210,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     return true;
   };
   if (!assign()) { groups = mats.map((_, i) => [i]); aMat.fill(0); }
+  yield "members";
   const texOf = new Map<string, THREE.Texture>();
   for (const m of mats) for (const k of MAP_KINDS) { const t = (m as THREE.MeshStandardMaterial)[k] as THREE.Texture | null; if (t) texOf.set(texId(t), t); }
   const geometry = new THREE.BufferGeometry();
@@ -183,7 +218,6 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   geometry.setAttribute("aVid", new THREE.BufferAttribute(vid, 1));
   geometry.setAttribute("aArmor", new THREE.BufferAttribute(armor, 1));
   geometry.setAttribute("aMat", new THREE.BufferAttribute(aMat.map((x) => Math.max(0, x)), 1));
-  const bm = battleMask(meshes);
   if (bm) {
     const mk = new Float32Array(V * 4);
     for (let v = 0; v < V; v++) { mk[v * 4] = bm.x[v]; mk[v * 4 + 1] = bm.y[v]; mk[v * 4 + 2] = bm.z[v]; mk[v * 4 + 3] = bm.w[v]; }
@@ -191,6 +225,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   }
   if (anyUv) geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   if (anyColor) geometry.setAttribute("color", new THREE.BufferAttribute(col3, 3));
+  yield "attributes";
   const index: number[] = [];
   const draws: VatDraw[] = [];
   for (const g of groups) {
@@ -203,6 +238,7 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
     draws.push({ members: g.map((mi) => mats[mi]), slots });
   }
   geometry.setIndex(index);
+  yield "draws";
   const pos = new THREE.DataTexture(posData, W, H, THREE.RGBAIntegerFormat, THREE.UnsignedShortType);
   pos.internalFormat = "RGBA16UI";
   pos.minFilter = pos.magFilter = THREE.NearestFilter;
@@ -386,8 +422,10 @@ ${TIER_FRAG}
 export class VatHorde {
   readonly group = new THREE.Group();
   ready = false;
-  /** VAT texture bytes (P5: ≤ 2 MB a kind with the battle LODs). */
+  /** VAT texture bytes (OW13a: ≤ 6 MB a kind, ≤ 24 MB all kinds, with the battle LODs). */
   bytes = 0;
+  /** The VAT texture's longer side (px; OW13a ≤ 4096). */
+  vatSide = 0;
   private mesh: THREE.InstancedMesh | null = null;
   private baked: Baked | null = null;
   private book: UnitRoster;
@@ -413,7 +451,11 @@ export class VatHorde {
     this.book = new UnitRoster(cap);
   }
 
-  async load(url: string, maxTextureSize = 4096): Promise<void> {
+  /** Each row's bake rate (bakeRates; review pages may set the rates of before OW13c for an A/B). */
+  rates: (hasMarch: boolean) => (number | undefined)[] = bakeRates;
+
+  /** `slicer`: bake a few rows a frame (the game, OW13d); none: all at once (tests, review pages). */
+  async load(url: string, maxTextureSize = 4096, slicer: BakeSlicer | null = null): Promise<void> {
     const c = await loadCharacter(url, this.spec);
     stowSpareArrow(c.model); // the Archer's spare arrow off the ground (live review r1)
     const gait = c.clips.get(this.spec?.gait ?? "walk") ?? c.clips.get("walk") ?? [...c.clips.values()][0] ?? null;
@@ -424,8 +466,10 @@ export class VatHorde {
     // walking kinds: the march clip (the Centaur's code gallop, else the Mixamo run reshaped to the march stride)
     const look = this.spec ? MARCH_LOOKS[this.spec.model] : undefined, stride = MARCH_STRIDE[this.kind], run = c.clips.get("run");
     const march = stride == null ? null : c.clips.get("gallop") ?? (look && run ? marchClip(c.model, run, c.unit, look) : null);
-    const b = this.baked = bakeVat(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : march ? [march] : [])], c.unit,
-      [true, true, !die, ...(shriek || march ? [true] : [])], maxTextureSize, file, [, , , march && !shriek ? MARCH_FPS : undefined]);
+    // gait and march at GAIT_FPS, attack / die / shriek at VAT_FPS (OW13c); baked a slice a frame (OW13d)
+    const steps = bakeVatSteps(c.model, [gait, atk ?? gait, die ?? gait, ...(shriek ? [shriek] : march ? [march] : [])], c.unit,
+      [true, true, !die, ...(shriek || march ? [true] : [])], maxTextureSize, file, this.rates(!!march && !shriek));
+    const b = this.baked = slicer ? await slicer.run(steps) : drain(steps);
     this.hasAtk = !!atk; this.hasDie = !!die; this.hasShriek = !!shriek;
     this.hasMarch = !!march && !shriek;
     // each gait clip's own stride (heights a cycle) and left contact, measured once on its planted feet
@@ -434,6 +478,7 @@ export class VatHorde {
       if (clip && p && p.strideH > 0) this.gaits[row] = { duration: clip.duration, contact: p.contact, strideH: p.strideH };
     }
     this.bytes = b.bytes;
+    this.vatSide = Math.max(b.width, b.pos.image.height);
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
     const hasColor = !!b.geometry.attributes.color;

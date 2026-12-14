@@ -13,7 +13,8 @@ import { CAMERA_DIST, CASTLE_ROSTER, CULL_PAD, PAD, UNIT_CAP, VEHICLES } from ".
 import { WagonFleet, wagonLights } from "./catapultWagon";
 import { UnitLists, type UnitDraw } from "./castleUnitLists";
 import { WAGON_RIG, shooterOf } from "./catapultWagonLogic";
-import { perfAdd, perfEnabled, perfRenderer, pnow } from "./castlePerf";
+import { perfAdd, perfEnabled, perfFx, perfRenderer, pnow } from "./castlePerf";
+import { BakeSlicer } from "./castleVatLogic";
 
 export type { UnitDraw };
 
@@ -36,6 +37,11 @@ export function drawPasses(r: PassRenderer, camera: THREE.Camera, passes: { scen
 
 /** A kind's battle LOD (private art, like the game LODs): `<model>-battle.glb`, built by tools/battle-lod. */
 export const battleUrl = (model: string) => `/art/characters/battle/${model}-battle.glb`;
+/** The game draws the battle LODs; `?lod=game` draws the game LODs instead (A/B review pages only). */
+export const useBattleLods = (search: string) => new URLSearchParams(search).get("lod") !== "game";
+
+/** The VAT bake's share of a frame (ms, wall clock: at 4x throttle the rest of the frame is ~15 ms of 33). */
+export const BAKE_SLICE_MS = 6;
 
 export class CastleUnits {
   ready = false;
@@ -56,8 +62,11 @@ export class CastleUnits {
   /** Dragon breaths to draw with the next render (world units). */
   breaths: Breath[] = [];
 
+  /** The VAT bakes, a slice a frame for all kinds together (OW13d: no frame > 33 ms from baking at 4x). */
+  readonly bakes = new BakeSlicer(BAKE_SLICE_MS);
+
   /** `battle`: draw each kind from its battle LOD (battleUrl: 1 primitive, 1 material; docs/art/README.md "Battle
-   *  LODs") instead of its game LOD. */
+   *  LODs") instead of its game LOD; a kind whose battle file is missing falls back to its game LOD. */
   constructor(battle = false) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setClearColor(0x000000, 0);
@@ -78,7 +87,10 @@ export class CastleUnits {
       const h = new VatHorde(kind, UNIT_CAP * 2, CASTLE_ROSTER);
       this.hordes.set(kind, h);
       this.scene.add(h.group);
-      h.load(battle ? battleUrl(r.model) : modelUrl(r.model), this.renderer.capabilities.maxTextureSize).then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
+      const max = this.renderer.capabilities.maxTextureSize;
+      const load = (url: string) => h.load(url, max, this.bakes);
+      (battle ? load(battleUrl(r.model)).catch(() => load(modelUrl(r.model))) : load(modelUrl(r.model)))
+        .then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
     }
   }
 
@@ -91,6 +103,16 @@ export class CastleUnits {
     out.total = Math.round(all / 10485.76) / 100;
     return out;
   }
+
+  /** OW13d: the bake's longest slice (ms), frames sliced, and whether it is still baking (bench: __castleUnits.bake). */
+  get bake() {
+    const r = (v: number) => Math.round(v * 100) / 100;
+    return { maxSliceMs: r(this.bakes.maxSliceMs), slices: this.bakes.slices, busy: this.bakes.busy,
+      stepMax: Object.fromEntries(Object.entries(this.bakes.stepMax).map(([k, v]) => [k, r(v)])) };
+  }
+
+  /** OW13a: the longest side of any kind's VAT texture (px). */
+  get vatSide() { let m = 0; for (const h of this.hordes.values()) m = Math.max(m, h.vatSide); return m; }
 
   /** Units drawn last frame (P5 culling) per kind. */
   get drawn(): Record<string, number> {
@@ -144,6 +166,11 @@ export class CastleUnits {
     perfAdd("units", t0);
     t0 = pnow();
     this.breath.update(this.breaths, this.clock, dt);
+    if (perfEnabled()) { // effects drawn by this renderer count as fx, not units (OW13)
+      perfFx(this.breath.group, "units");
+      const blur = this.wagons.fxRoot;
+      if (blur) perfFx(blur, "units");
+    }
     perfAdd("fx", t0);
     t0 = pnow();
     drawPasses(this.renderer, this.camera, [

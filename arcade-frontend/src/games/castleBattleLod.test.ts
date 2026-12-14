@@ -58,3 +58,41 @@ describe("battle LOD material extras", () => {
     expect(battleMask([new THREE.Mesh(g)])!.w[0]).toBeCloseTo(-0.8);
   });
 });
+
+// OW13 (docs/tech/open-work-2026-12-14.md): the game draws the battle LODs; the A/B review pages ask for the game LODs
+describe("which LOD the game draws", () => {
+  it("battle LODs unless the page asks for lod=game", async () => {
+    const { useBattleLods } = await import("./castleUnits");
+    expect(useBattleLods("")).toBe(true);
+    expect(useBattleLods("?bench=1&zoom=game")).toBe(true);
+    expect(useBattleLods("?bench=1&lod=game")).toBe(false);
+  });
+});
+
+// OW13: effects drawn through the units' renderer (wagon spin blur, dragon breath) count as fx, not units
+describe("perfFx", () => {
+  it("moves exactly the draws the tagged effects made from their group to fx", async () => {
+    const g = globalThis as unknown as { window?: unknown };
+    g.window ??= globalThis; // (node test environment: the counters publish on window)
+    const perf = await import("./castlePerf");
+    perf.perfOn(true);
+    const info = { autoReset: true, render: { calls: 0, triangles: 0 }, reset() { this.render.calls = 0; } };
+    const r = { info } as unknown as Parameters<typeof perf.perfRenderer>[0];
+    perf.perfRenderer(r, "units");
+    const fx = new THREE.Group(), blur = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 4), sparks = new THREE.Points();
+    fx.add(blur, sparks);
+    perf.perfFx(fx, "units");
+    const draw = (o: THREE.Object3D, n: number) => { o.onBeforeRender(r as never, null as never, null as never, null as never, null as never, null as never); info.render.calls += n; o.onAfterRender(r as never, null as never, null as never, null as never, null as never, null as never); };
+    info.render.calls = 7; // the unit kinds and the wagon
+    draw(blur, 1); draw(sparks, 1);
+    draw(blur, 0); // (an empty InstancedMesh: the callbacks, no draw)
+    perf.perfFrame();
+    const p = (window as unknown as { __castlePerf: { groupCalls: Record<string, number> } }).__castlePerf;
+    expect(p.groupCalls.units).toBe(7);
+    expect(p.groupCalls.fx).toBe(2);
+    perf.perfFx(fx, "units"); // (tagging again does not count twice)
+    draw(blur, 1); perf.perfFrame();
+    perf.perfDropRenderer(r);
+    perf.perfOn(false);
+  });
+});
