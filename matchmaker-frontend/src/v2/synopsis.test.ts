@@ -31,6 +31,12 @@ describe('synopsis map', () => {
     expect(rest).not.toMatch(/\d/)
   })
 
+  it('Skimmer Skirmish names all three modes (open-work 2026-12-14 step 7: Switches)', () => {
+    expect(synopsis('Skimmer Skirmish')).toMatch(/flag/)
+    expect(synopsis('Skimmer Skirmish')).toMatch(/switches/)
+    expect(synopsis('Skimmer Skirmish')).toMatch(/deathmatch/)
+  })
+
   it('returns undefined for prototype keys and unknown names', () => {
     for (const k of ['constructor', '__proto__', 'toString', 'hasOwnProperty', 'Nope', '']) expect(synopsis(k)).toBeUndefined()
   })
