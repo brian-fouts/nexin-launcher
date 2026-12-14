@@ -2269,6 +2269,23 @@ waiting shows on the Hook tile as out. The death tip "Out-ranged" is unchanged.
    retune it yourself.
 8. Bouncy cap and BOUNCE_LIMIT are unchanged; the Wall rule is per G3 (tests in 3d).
 
+**Built (3c, level-designer 2026-12-14), backend + the shop-text mirror (chonkShopLogic.roundTrip):** `hook_speed_at`
+= 600 x 1.0744^L (`HOOK_SPEEDS`; HOOK_SPEED_GAIN gone; the formula gives L19 2345.9, the table above says 2347),
+`HOOK_LENGTH` as above, `round_trip` = (2R + paid) / S, HOOK_R 18 / HOOK_R_CAP 43, `DRAG_MAX_S` 2.0 (`drag_speed`,
+set at the catch from the straight way home until 3d lays the path), `bot_drag_chance` = base x 0.9 / T_drag,
+BOT_GUESS_TRIP 4.0, static `hook` = {len, sp per level, w}. Measured: all four round-trip columns within 0.1 s; live
+L20/S20 outgoing leg 4.03 s (= R/S; the retraced return is 3d); L20 Bouncy 80/89 deg 26/25 bounces; S0 cross-map
+drag 2.03 s (uncapped 3.4 s); bot tries per drag 0.35 at S0/S10/S20. Economy (chain cycle): base TTK 34.5/39.8 s;
+pace 0.68/0.73 (even 0), 0.63/0.68 (even 6), 0.59/0.63 (even 12): in band. Levels per match 1v1 26.2-32.2 (e35),
+27.2-33.2 (e70): inside +3. **Failing bands, back to the game-designer (strict xfail, not retuned):**
+- hook length KD vs base: L5 0.99 (e35) / 1.01 (e70), band 2.0-4.0; L20 0.21 (a long miss costs 2R/S).
+- hook speed at 20 vs base KD 2.57 / 2.27 (band 1.15-1.50, spread ratio 2.01 / 1.76 > 1.25); equal spend 6: hook
+  speed single 1.31 / 1.27 (band <= 1.10).
+- even-vs-even TTK, spend 0-24: up to 1.45 / 1.43 x base (band <= 1.15).
+- items (HOOK_R 18 + slower hooks; fail with the old 3.1 cycle too): Flare payback 3.7 uses, Wall 3.4 (band <= 3.0);
+  arm+mines pair KD 0.86 (band >= 0.90).
+- river: fountain blocks 33.5 % of in-reach throws with HOOK_R 18 (band 20-32 %).
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.

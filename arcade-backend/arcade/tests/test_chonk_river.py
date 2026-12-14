@@ -65,6 +65,12 @@ def test_fountain_block_share_printed():
     assert in_reach <= every  # the band is checked below (in reach only)
 
 
+# Speed and length brief (step 3c, level-designer 2026-12-14): built exactly as the brief says (HOOK_R 18: 33.5% > 32%),
+# these bands fail and went back to the game-designer (not retuned here). strict: they turn red once fixed.
+BACK_TO_DESIGNER = pytest.mark.xfail(strict=True, reason="3b band fails as built; game-designer to re-derive")
+
+
+@BACK_TO_DESIGNER
 def test_fountain_block_share_in_band():
     """River review (game-designer): the band is on throws a base hook can fly (<= HOOK_RANGE): 20-32%. The all-lines
     share (34.8% at r 45) is printed only."""

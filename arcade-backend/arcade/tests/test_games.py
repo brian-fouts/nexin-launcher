@@ -164,7 +164,7 @@ def test_chonk_teams_and_a_hook_drags_and_damages():
     a.x, a.y = chonk.RIVER_L - 30, 600  # clear of rocks (hooks stop at rocks now, step 5)
     b.x, b.y = chonk.RIVER_R + 60, 620  # not dead center: no bullseye
     g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 600, "act": "hook"})
-    run(g, 2)
+    run(g, 4)  # the L0 hook flies 600/s (speed and length brief)
     assert b.hp < chonk.HP
     assert b.x < chonk.RIVER_L  # dragged over to a's bank
 

@@ -1,7 +1,10 @@
-"""Chonk Sticks hook length (docs/arcade/chonk-sticks.md "Hook length curve brief", step 2 of feedback 0d802254, and
-CTO HL1-HL7 in docs/tech/feedback-2026-12-13.md): the 21-entry range table, its geometry points, the ~8 s round trip
-fully levelled, Bouncy's cap, the bounce limit and the trapped-hook guard, the chain's bounce points in the snapshot,
-the "Out-ranged" tip, bots' guess throws, the tooltip text, and the tick budget with every hook at level 20."""
+"""Chonk Sticks hook length and speed (docs/arcade/chonk-sticks.md "Speed and length brief (step 3b)", feedback
+a3cf3d67 + 2da98ab9, which replaces the step 2 curve; CTO HL1-HL7): the speed curve and the 21-entry range table, their
+geometry points, the chain-model round trip (2 x range / speed), Bouncy's cap, the bounce limit and the trapped-hook
+guard, DRAG_MAX_S and the bots' per-drag headshot chance, the chain's bounce points in the snapshot, the "Out-ranged"
+tip, bots' guess throws, the tooltip text, and the tick budget with every hook at level 20. The retraced return itself
+(the tip comes home along its path) is step 3d: the round trip is tested by formula here, the live throw by its
+outgoing leg (range / speed)."""
 import json
 import math
 import random
@@ -13,12 +16,18 @@ from arcade.games import chonk as ch
 
 DT = 1 / 30
 TOP = ch.HOOK_LENGTH[ch.SHOP_MAX_LEVEL]
-# the brief's table: range per level, and the round trip at speed 0 / 20 on the reference throw
-BRIEF = [980, 1150, 1340, 1560, 1810, 2100, 2440, 2840, 3310, 3860, 4520,
-         5300, 6220, 7310, 8600, 10120, 11910, 14040, 16550, 19510, 23020]
-TRIP_0 = [1.6, 1.9, 2.2, 2.2, 2.2, 2.2, 2.2, 2.4, 2.8, 3.7, 4.7, 4.8, 5.2, 6.7, 7.4, 8.6, 10.0, 12.4, 13.9, 16.1, 19.2]
-TRIP_20 = [0.66, 0.78, 0.90, 0.90, 0.90, 0.90, 0.90, 1.01, 1.16, 1.53, 1.98, 1.98, 2.16, 2.78, 3.07, 3.60, 4.15,
-           5.17, 5.79, 6.71, 8.00]
+# the brief's tables: range and speed per level; round trip at speed 0, speed 10, the same speed level, speed 20
+BRIEF = [980, 1150, 1340, 1540, 1760, 2010, 2270, 2560, 2880, 3230, 3610,
+         4030, 4490, 4990, 5540, 6130, 6790, 7510, 8290, 9150, 10090]
+SPEED = [600, 645, 693, 744, 800, 859, 923, 992, 1066, 1145, 1230, 1322, 1420, 1526, 1639, 1761, 1892, 2033, 2184,
+         2347, 2521]
+TRIP_0 = [3.3, 3.8, 4.5, 5.1, 5.9, 6.7, 7.6, 8.5, 9.6, 10.8, 12.0, 13.4, 15.0, 16.6, 18.5, 20.4, 22.6, 25.0, 27.6,
+          30.5, 33.6]
+TRIP_10 = [1.6, 1.9, 2.2, 2.5, 2.9, 3.3, 3.7, 4.2, 4.7, 5.3, 5.9, 6.6, 7.3, 8.1, 9.0, 10.0, 11.0, 12.2, 13.5, 14.9,
+           16.4]
+TRIP_SAME = [3.3, 3.6, 3.9, 4.1, 4.4, 4.7, 4.9, 5.2, 5.4, 5.6, 5.9, 6.1, 6.3, 6.5, 6.8, 7.0, 7.2, 7.4, 7.6, 7.8, 8.0]
+TRIP_20 = [0.78, 0.91, 1.06, 1.22, 1.40, 1.59, 1.80, 2.03, 2.28, 2.56, 2.86, 3.20, 3.56, 3.96, 4.40, 4.86, 5.39,
+           5.96, 6.58, 7.26, 8.00]
 BOUNCY = ch.ITEMS["bouncy"]["params"]
 
 
@@ -87,6 +96,21 @@ def test_every_level_adds_more_than_the_last_and_at_least_170():
     assert all(b > a for a, b in zip(gains, gains[1:])), gains
 
 
+def test_speed_is_600_x_1_0744_to_the_level_and_every_gain_grows():
+    sp = [ch.hook_speed_at(lv) for lv in range(21)]
+    # the formula is the source; the brief's table rounds L19 (2345.9) to 2347
+    assert all(abs(v - w) <= 1.5 for v, w in zip(sp, SPEED)), sp
+    assert sp == pytest.approx(ch.HOOK_SPEEDS) and ch.HOOK_SPEED == 600 and ch.hook_speed_at(99) == sp[20]
+    gains = [b - a for a, b in zip(sp, sp[1:])]
+    assert all(b > a for a, b in zip(gains, gains[1:])), gains
+    assert not hasattr(ch, "HOOK_SPEED_GAIN")
+    g = game()
+    a, _ = left_right(g)
+    for lv in (0, 10, 20):
+        a.up["hook_speed"] = lv
+        assert a.hook_speed == pytest.approx(SPEED[lv], abs=1)
+
+
 def test_buying_sets_the_range_with_no_kill_level_term():
     g = game()
     a, _ = left_right(g)
@@ -119,10 +143,10 @@ def test_level_1_reaches_the_back_line_from_the_river_edge_half_a_screen_up():
 
 
 def test_level_5_bounces_off_their_back_wall_from_your_bank_middle():
-    a_ = math.radians(50)
+    a_ = math.radians(48)  # brief: "up to ~49 degrees"
     need = (ch.W - ch.HOOK_R - (ch.REF_X + ch.BASE_R)) / math.cos(a_)  # path to the back line (top/bottom unfold)
     assert ch.hook_range_at(4) < need <= ch.hook_range_at(5)
-    own = (ch.W - ch.HOOK_R - 2 * ch.BASE_R) / math.cos(math.radians(40))  # from your own back wall at 40 degrees
+    own = (ch.W - ch.HOOK_R - 2 * ch.BASE_R) / math.cos(math.radians(38))  # from your own back wall at 38 degrees
     assert own <= ch.hook_range_at(5)
     for lv, reaches in ((4, False), (5, True)):
         g = game()
@@ -136,17 +160,19 @@ def test_level_5_bounces_off_their_back_wall_from_your_bank_middle():
         assert any(x >= ch.W - 1 for x, _ in h["pts"]) == reaches, (lv, h["pts"])
 
 
-# ---- Done means 4 / HL7: the round trip ----
-def test_round_trip_column_matches_the_brief():
+# ---- Done means 2-3: the round trip (chain model) ----
+def test_round_trip_columns_match_the_brief():
     for lv in range(21):
-        assert ch.round_trip(BRIEF[lv], ch.hook_speed_at(0)) == pytest.approx(TRIP_0[lv], abs=0.1), lv
-        assert ch.round_trip(BRIEF[lv], ch.hook_speed_at(20)) == pytest.approx(TRIP_20[lv], abs=0.1), lv
-    assert 7.5 <= ch.round_trip(TOP, ch.hook_speed_at(20)) <= 8.5
-    assert ch.trips()[20][20] == pytest.approx(8.0, abs=0.05) and ch.trips()[0][0] == pytest.approx(1.6, abs=0.05)
+        for col, sp_lv in ((TRIP_0, 0), (TRIP_10, 10), (TRIP_SAME, lv), (TRIP_20, 20)):
+            assert ch.round_trip(BRIEF[lv], ch.hook_speed_at(sp_lv)) == pytest.approx(col[lv], abs=0.1), (lv, sp_lv)
+    assert 7.5 <= ch.round_trip(BRIEF[20], ch.hook_speed_at(20)) <= 8.5
+    assert ch.round_trip(1000, 500, paid=250) == pytest.approx(4.5)  # chain paid out by walking adds paid / speed
+    assert ch.trips()[20][20] == pytest.approx(8.0, abs=0.05) and ch.trips()[0][0] == pytest.approx(3.3, abs=0.05)
 
 
-def test_live_empty_throw_fully_levelled_is_home_in_8_s():
-    """The reference throw, live: length 20 + speed 20, straight right, empty (a lane clear of the fountain)."""
+def test_live_fully_levelled_throw_flies_out_for_half_the_round_trip():
+    """The reference throw, live, length 20 + speed 20, empty (a lane clear of the fountain): the tip turns home after
+    range / speed = 4.0 s, half the 8 s chain-model round trip (the retraced way home is step 3d)."""
     g = game()
     a, b = left_right(g)
     park(b)
@@ -154,11 +180,13 @@ def test_live_empty_throw_fully_levelled_is_home_in_8_s():
     a.up["hook_length"] = a.up["hook_speed"] = 20
     a.x, a.y = ch.REF_X, 150
     h = throw(g, a, ch.W, 150)
-    took = fly(g, h, 12)
-    assert took is not None, "still out after 12 s"
-    took += DT  # the throw's own tick
-    print(f"L20/S20 live round trip {took:.2f} s, {h['nb']} bounces (formula {ch.round_trip(TOP, a.hook_speed):.2f})")
-    assert 7.5 <= took <= 8.5 and h["nb"] >= 13 and not h.get("cargo")
+    t = DT  # the throw's own tick
+    while not h["back"] and t < 10:
+        g.step(DT)
+        t += DT
+    half = ch.round_trip(TOP, a.hook_speed) / 2
+    print(f"L20/S20 live outgoing leg {t:.2f} s, {h['nb']} bounces (round trip by formula {2 * half:.2f} s)")
+    assert abs(t - half) <= 0.1 and 3.75 <= t <= 4.25 and h["nb"] >= 5 and not h.get("cargo")
 
 
 # ---- Done means 5 / HL1: Bouncy, the limit, the trapped guard ----
@@ -180,7 +208,7 @@ def test_bouncy_cap_scales_with_the_range_and_adds_reach_at_l20():
         most = [0.0]
         fly(g, h, 20, lambda h: most.__setitem__(0, max(most[0], h["out"])))
         outs[bouncy] = most[0]
-    assert outs[True] >= ch.bouncy_cap(BOUNCY, TOP) - 120 and outs[True] > outs[False] + 10000, outs
+    assert outs[True] >= ch.bouncy_cap(BOUNCY, TOP) - 120 and outs[True] > outs[False] + 4000, outs
 
 
 @pytest.mark.parametrize("deg", (80, 89))
@@ -229,6 +257,7 @@ def test_the_view_carries_the_last_32_bounce_points_of_an_outgoing_hook():
     give_bouncy(g, a)
     a.x, a.y = 400, ch.H / 2
     h = throw(g, a, 405, 0)  # near vertical: a bounce every ~612 u
+    h["range"] = h["cap"] = 40000  # more bounces than CHAIN_POINTS (an L20 Bouncy path has ~26), to see the list trimmed
     rows = []
     for _ in range(900):
         if h["back"]:
@@ -282,14 +311,14 @@ def test_a_hit_records_the_throwers_distance():
     assert b.life_hits == 1 and b.last_d == pytest.approx(want, abs=1)
 
 
-@pytest.mark.parametrize("length,speed", [(0, 0), (8, 0), (9, 0), (13, 20), (14, 20), (20, 0), (20, 20)])
+@pytest.mark.parametrize("length,speed", [(0, 0), (1, 0), (2, 0), (4, 0), (2, 2), (3, 3), (20, 20)])
 def test_bots_guess_only_while_the_round_trip_is_short(length, speed):
     g = game()
     a, _ = left_right(g)
     a.up["hook_length"], a.up["hook_speed"] = length, speed
-    want = ch.trips()[length][speed] <= ch.BOT_GUESS_TRIP
-    assert g.bot_may_guess(a) == want
-    assert want == ((length, speed) in ((0, 0), (8, 0), (13, 20)))
+    want = ch.round_trip(a.hook_range, a.hook_speed) <= ch.BOT_GUESS_TRIP
+    assert ch.BOT_GUESS_TRIP == 4.0 and g.bot_may_guess(a) == want
+    assert want == ((length, speed) in ((0, 0), (1, 0), (2, 2)))  # L0/S0 guesses, L4/S0 doesn't (brief)
 
 
 @pytest.mark.parametrize("length,throws", [(0, True), (20, False)])
@@ -323,11 +352,12 @@ def test_a_shielded_chonk_is_not_caught_by_an_l20_hook():
 def test_tooltip_shows_range_and_map_widths_and_static_has_the_round_trips():
     st = ch.Game({}, random.Random(1)).static()
     lv = st["stats"]["hook_length"]["levels"]
-    assert lv[0] == "980 (0.6 map widths)" and lv[5] == "2100 (1.3 map widths)" and lv[20] == "23020 (14 map widths)"
+    assert lv[0] == "980 (0.6 map widths)" and lv[5] == "2010 (1.2 map widths)" and lv[20] == "10090 (6.2 map widths)"
     hk = st["hook"]
-    assert hk["len"] == BRIEF and hk["sp"] == ch.HOOK_SPEED and hk["spg"] == ch.HOOK_SPEED_GAIN and hk["w"] == ch.W
-    assert hk["ref"] == [ch.REF_X, ch.BASE_R, ch.HOOK_R]
-    assert ch.trips()[20][20] == 8.0 and ch.trips()[20][0] == 19.2  # chonkShopLogic.test.ts checks the same cells
+    assert hk["len"] == BRIEF and hk["w"] == ch.W and set(hk) == {"len", "sp", "w"}
+    assert hk["sp"] == [round(v, 1) for v in ch.HOOK_SPEEDS] and all(abs(v - w) <= 1.5 for v, w in zip(hk["sp"], SPEED))
+    assert ch.trips()[20][20] == 8.0 and ch.trips()[20][0] == 33.6  # chonkShopLogic.test.ts checks the same cells
+    assert st["stats"]["hook_speed"]["levels"][0] == "hook flies 600/s"
     assert len(json.dumps(st)) <= 8000
 
 
@@ -398,3 +428,67 @@ def test_spawn_points_stay_out_of_the_old_reach(team, r):
     edge = ch.RIVER_L if team == 0 else ch.RIVER_R  # the spawn's own river edge
     for x, y in ch.spawn_slots(team, r) + ch.spawn_fallback(team, r):
         assert abs(x - edge) - r > ch.MAX_REACH_DEPTH  # 406
+
+
+# ---- Done means 4-5 (G2): DRAG_MAX_S and the bots' per-drag chance ----
+def test_hook_radius_and_drag_cap_constants():
+    assert ch.HOOK_R == 18 and ch.HOOK_R_CAP == 43 and ch.DRAG_MAX_S == 2.0
+    assert ch.HOOK_R + ch.HITBOX_GAIN * ch.SHOP_MAX_LEVEL == ch.HOOK_R_CAP
+    for sp in (SPEED[0], SPEED[10], SPEED[20]):
+        for left in (100, 818, 1700, TOP, ch.bouncy_cap(BOUNCY, TOP)):
+            assert left / ch.drag_speed(sp, left) <= ch.DRAG_MAX_S + 1e-9
+            assert ch.drag_speed(sp, left) >= ch.DRAG_SPEED * sp
+
+
+def test_a_catch_across_the_map_at_speed_0_drags_home_in_2_s():
+    """Uncapped, a slow hook's drag across the map takes ~4 s (0.7 x 600 = 420 u/s); the cap makes it a 2 s whip."""
+    g = game()
+    a, b = left_right(g)
+    a.up["hook_length"] = 20
+    a.x, a.y = 60, 150
+    b.x, b.y, b.shield = ch.W - 60, 160, 0.0
+    h = throw(g, a, b.x, 150)
+    caught = None
+    t = 0.0
+    while t < 20 and (caught is None or b.dragged_by is not None):
+        g.step(DT)
+        t += DT
+        if caught is None and b.dragged_by == a.pid:
+            caught = t
+            left = math.hypot(h["x"] - a.x, h["y"] - a.y) - a.r
+            assert left / (ch.DRAG_SPEED * a.hook_speed) > 3.3  # it would have taken that long
+            assert h["tdrag"] == pytest.approx(2.0, abs=0.01)
+    assert caught is not None and b.dragged_by is None
+    print(f"S0 cross-map drag {t - caught:.2f} s")
+    assert t - caught <= ch.DRAG_MAX_S + 2 * DT
+
+
+@pytest.mark.parametrize("sp_lv", (0, 10, 20))
+def test_expected_bot_tries_per_drag_stay_0_35(sp_lv):
+    """Brief G2: per-tick chance x ticks of the drag = 30 x 0.013 x 0.9 = 0.35 whatever the speed and the drag."""
+    sp = ch.hook_speed_at(sp_lv)
+    for d in (ch.D_TYP, 900, 1700, TOP):
+        t_drag = d / ch.drag_speed(sp, d)
+        tries = 30 * ch.bot_drag_chance(ch.BOT_HEADSHOT, t_drag) * t_drag
+        assert tries == pytest.approx(0.35, abs=0.02), (sp_lv, d, t_drag, tries)
+        assert 30 * ch.bot_drag_chance(ch.BOT_SAVE, t_drag) * t_drag == pytest.approx(30 * ch.BOT_SAVE * 0.9)
+
+
+def test_bot_second_targets_use_the_drag_scaled_chance():
+    g = game(3)
+    a, b = left_right(g)
+    c = next(x for x in g.chonks.values() if x.team == b.team and x is not b) if any(
+        x.team == b.team and x is not b for x in g.chonks.values()) else None
+    h = {"o": a.pid, "cargo": b.pid, "x": b.x, "y": b.y, "tdrag": 1.8, "sp": 600}
+    g.hooks.append(h)
+    b.dragged_by = a.pid
+    if c is not None:  # an ally of the victim: a save chance
+        c.x, c.y, c.cd = b.x + 40, b.y, 0.0
+        out = g.bot_second_targets(c, lambda *_: True)
+        assert out and out[0][2] == pytest.approx(ch.BOT_SAVE * 0.9 / 1.8)
+    e = next(x for x in g.chonks.values() if x.team == a.team and x is not a) if any(
+        x.team == a.team and x is not a for x in g.chonks.values()) else a
+    e.x, e.y, e.cd = b.x - 40, b.y, 0.0
+    b.shield = 0.0
+    out = [x for x in g.bot_second_targets(e, lambda *_: True) if x[0] is b]
+    assert out and out[0][2] == pytest.approx(ch.BOT_HEADSHOT * 0.9 / 1.8)

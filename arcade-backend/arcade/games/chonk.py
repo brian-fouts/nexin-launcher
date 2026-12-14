@@ -32,6 +32,12 @@ BOT_SAVE = 0.03
 # A returning hook with a chonk on it flies at this x its speed (empty and snack returns: full speed): drags last
 # 0.75-1.09 s and a teammate within 0.43 x the remaining drag behind the victim can save them (headshot tuning brief).
 DRAG_SPEED = 0.7
+# Speed and length brief (G2): no drag lasts longer than this (s): at the catch the drag speed is
+# max(DRAG_SPEED x hook speed, path left / DRAG_MAX_S). A long catch becomes a 2 s whip across the map.
+DRAG_MAX_S = 2.0
+# ... and the bots' per-tick headshot / save chance scales by BOT_DRAG_REF / this drag's planned seconds, so the
+# expected bot tries per drag stay at the calibrated 30 x 0.013 x 0.9 = 0.35 whatever the speed (headshot share ~11%).
+BOT_DRAG_REF = 0.9
 MID = (RIVER_L + RIVER_R) / 2
 HP = 100
 BASE_R, BASE_SPEED = 22, 125  # owner: "the characters move too fast. they should move at about half this pace"
@@ -42,17 +48,21 @@ D_TYP = RIVER_W + BANK // 4
 # kill-level term (step 6 sells range as an upgrade). Hook speed: owner 2026-12-12 "the hook starts off too fast. it
 # needs to be about half this speed at level 1 and then get faster through upgrades": half of 2460 (1.8 x D_TYP, typical
 # flight 0.56 s); the shop's +7%/level takes it to 2952 at level 20.
-# Hook length curve brief (step 2, game-designer 2026-12-13; feedback 0d802254, owner: "extreme", "if it doesn't seem
-# broken, then it isn't correct"): the hook range per bought hook length level 0-20. Levels 1-5 grow x1.14 a level
-# (L1 1150 reaches the back line from the river edge, L5 2100 bounces off the enemy back wall), then x1.18 a level to
-# L20 ~23000 u (14 map widths): an empty reference throw at length 20 + speed 20 is home in ~8 s (round_trip below).
-# Every gain is >= 170 u (> 10% of W) and larger than the one before. tests/test_chonk_hook_length.py checks it.
-HOOK_LENGTH = [980, 1150, 1340, 1560, 1810, 2100, 2440, 2840, 3310, 3860, 4520,
-               5300, 6220, 7310, 8600, 10120, 11910, 14040, 16550, 19510, 23020]
+# Speed and length brief (step 3b, game-designer 2026-12-14; feedback a3cf3d67 + 2da98ab9; chain model): the hook
+# comes back along its path, so a round trip is 2 x range / speed (+ chain paid out by walking / speed).
+# Speed S(L) = 600 x 1.0744^L: L0 600 (about half the old start), L10 1230, L20 2521; every gain larger than the last.
+# Length: L0 980, then gains x1.0941 a level from 170 (L1 1150 reaches the back line from the river edge, L5 2010
+# bounces off the enemy back wall) up to L20 10090 = 4 x S20, so the fully levelled empty throw is home in 8 s.
+# tests/test_chonk_hook_length.py checks both tables.
+HOOK_SPEED_BASE, HOOK_SPEED_GROWTH = 600, 1.0744
+HOOK_LENGTH = [980, 1150, 1340, 1540, 1760, 2010, 2270, 2560, 2880, 3230, 3610,
+               4030, 4490, 4990, 5540, 6130, 6790, 7510, 8290, 9150, 10090]
+HOOK_SPEEDS = [HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** lv for lv in range(21)]
 # The fight strip's reach (map layout: from your river edge half way into the enemy bank). Bots hang around there and
 # the Flare throws that far; it was the base hook range before the curve brief and stays the map's geometry.
 FIGHT_RANGE = RIVER_W + BANK // 2
-HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = 1230, HOOK_LENGTH[0], 13, 2.6
+# HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
+HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
 BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
@@ -83,7 +93,6 @@ COMEBACK_STEP, COMEBACK_CAP = 0.15, 2.0  # trailing team's share x (1 + step x d
 COMEBACK_FROM = 2  # ... when trailing by at least this many kills ("Trailing by 2+")
 # per bought level: hook speed and run speed are fractions of the base (run speed multiplies the chonk-level speed),
 # hitbox px of hook radius, health max HP, damage fraction of hook + chomp, armor flat per hit
-HOOK_SPEED_GAIN = 0.07
 HITBOX_GAIN = 1.25
 RUN_SPEED_GAIN = 0.045
 HEALTH_GAIN = 4
@@ -92,11 +101,11 @@ ARMOR_GAIN = 0.55
 # Hook length: the HOOK_LENGTH table above (step 3 of the hook length plan replaced the flat 155 u a level). Kill
 # levels add no range. Death tip "Out-ranged": only when the victim's range is shorter than the straight distance to
 # the killer at the hit (past L4 everyone reaches everyone, so a level difference means nothing).
-# Bots throw into the fog (scout / blind) only while their reference round trip is at most this (s): a long miss locks
-# the hook out for up to 19 s.
-BOT_GUESS_TRIP = 3.0
+# Bots throw into the fog (scout / blind) only while their round trip is at most this (s): a long miss locks the hook
+# out for up to 34 s. 4.0 (3b): L0/S0 is 3.3 s, so bots scout at the start and stop at ~2 levels each.
+BOT_GUESS_TRIP = 4.0
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
-HOOK_R_CAP = 38  # hook radius incl. the big snack (step 6 fix round 3: was 40; hitbox 20 alone is 38)
+HOOK_R_CAP = 43  # hook radius incl. the big snack (3b: HOOK_R 18 + hitbox 20 = 43; was 38)
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
 BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
 # the shop (plan 2026-12-08 step 5): one stall per bank in the middle of its outer edge (Left team: left edge, Right
@@ -169,7 +178,7 @@ ITEMS = {
         # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
         # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
         # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
-        # curve brief: cap = max(max_range, cap_x x hook range), so Bouncy still adds reach at L20 (~34500)
+        # curve brief: cap = max(max_range, cap_x x hook range), so Bouncy still adds reach at L20 (15135)
         "params": {"grow": 1.5, "max_range": 2800, "cap_x": 1.5, "grow_bounces": 5},
     },
     "grapple": {
@@ -268,20 +277,27 @@ def hook_range_at(lv):
 
 
 def hook_speed_at(lv):
-    return HOOK_SPEED * (1 + HOOK_SPEED_GAIN * lv)
+    """S(L) = 600 x 1.0744^L (speed and length brief); fractional levels for the economy model."""
+    return HOOK_SPEED_BASE * HOOK_SPEED_GROWTH ** max(0.0, min(SHOP_MAX_LEVEL, lv))
 
 
-REF_X = BANK // 2  # the reference throw (curve brief): a team-0 chonk at x 270, y H/2, throws straight right, empty
+REF_X = BANK // 2  # the reference throw (briefs): a team-0 chonk at x 270 (its bank's middle) throws right, empty
 
 
-def round_trip(rng, sp, r=BASE_R, hr=HOOK_R):
-    """Seconds out and back for the reference throw (CTO HL7: range / speed + the straight flight home / speed). The
-    tip starts at REF_X + r and reflects between hr and W - hr; the home leg ends at the body's edge."""
-    lo, hi = hr, W - hr
-    span = hi - lo
-    s = (REF_X + r - lo + rng) % (2 * span)
-    x = lo + (s if s <= span else 2 * span - s)
-    return (rng + max(0.0, abs(x - REF_X) - r)) / sp
+def round_trip(rng, sp, paid=0.0):
+    """Seconds out and back, chain model (speed and length brief): the tip retraces its path, then any chain the
+    thrower paid out by walking: (2 x range + paid) / speed."""
+    return (2 * rng + paid) / sp
+
+
+def drag_speed(sp, left):
+    """G2: a drag's speed for a hook of speed sp with `left` u still to go at the catch: never longer than DRAG_MAX_S."""
+    return max(DRAG_SPEED * sp, left / DRAG_MAX_S)
+
+
+def bot_drag_chance(base, t_drag):
+    """BOT_HEADSHOT / BOT_SAVE per tick for a drag planned to last t_drag s: base x BOT_DRAG_REF / t_drag."""
+    return min(1.0, base * BOT_DRAG_REF / max(t_drag, 1 / 30))
 
 
 def bouncy_cap(bz, rng):
@@ -290,8 +306,7 @@ def bouncy_cap(bz, rng):
 
 
 def trips():
-    """trips[length level][speed level]: the reference round trip, 0.1 s (static; the shop tooltips of hook length
-    and hook speed add it at your other level, so the length vs speed choice reads before you buy)."""
+    """trips[length level][speed level]: the round trip, 0.1 s (the brief's table; the shop tooltips mirror it)."""
     return [[round(round_trip(hook_range_at(a), hook_speed_at(b)), 1) for b in range(SHOP_MAX_LEVEL + 1)]
             for a in range(SHOP_MAX_LEVEL + 1)]
 
@@ -1542,9 +1557,11 @@ class Game(BaseGame):
                 # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
                 # going *in*": a returning hook checks nothing, it flies straight back through everyone. Backhook:
                 # an empty return catches the first chonk it touches (once a throw).
-                if isinstance(h["cargo"], str):
-                    stepd *= DRAG_SPEED
                 d = dist(h["x"], h["y"], o.x, o.y)
+                if isinstance(h["cargo"], str):
+                    if h.get("dsp") is None:
+                        self._start_drag(h, o)
+                    stepd = h["dsp"] * dt
                 if h["cargo"] is None and not h.get("caught") and o.mods.get("backhook") and self._backhook(h, o, min(stepd, d)):
                     keep.append(h)
                     continue
@@ -1610,10 +1627,19 @@ class Game(BaseGame):
         h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
+        self._start_drag(h, o)
         if hit.team != o.team:
             hit.hit_t, hit.hit_by = self.t, o.pid
         self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
         return True
+
+    @staticmethod
+    def _start_drag(h, o):
+        """G2: at a catch, the drag's speed (drag_speed: never longer than DRAG_MAX_S) and its planned seconds, which
+        scale the bots' headshot and save chances (bot_drag_chance). The path left is the straight flight home."""
+        left = max(0.0, dist(h["x"], h["y"], o.x, o.y) - o.r)
+        h["dsp"] = drag_speed(h["sp"], left)
+        h["tdrag"] = left / h["dsp"]
 
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
@@ -1737,6 +1763,7 @@ class Game(BaseGame):
             return True
         h["cargo"] = hit.pid
         hit.dragged_by = o.pid
+        self._start_drag(h, o)
         if hit.team != o.team:
             if hit.shield > 0:
                 hit.dragged_by, h["cargo"] = None, None
@@ -1783,6 +1810,7 @@ class Game(BaseGame):
                 h1["cargo"] = None
             h2["cargo"] = v.pid
             v.dragged_by = o2.pid
+            self._start_drag(h2, o2)
             self.emit("save", x=v.x, y=v.y)
 
     def _release(self, h):
@@ -2245,9 +2273,9 @@ class Game(BaseGame):
                 continue
             if v.team != c.team:
                 if v.shield <= 0 and sees(v.x, v.y, v.r):
-                    out.append((v, h, BOT_HEADSHOT))
+                    out.append((v, h, bot_drag_chance(BOT_HEADSHOT, h.get("tdrag", BOT_DRAG_REF))))
             elif o1.team != c.team and h.get("claim") is None:  # a teammate's save hook is already on its way
-                out.append((v, h, BOT_SAVE))
+                out.append((v, h, bot_drag_chance(BOT_SAVE, h.get("tdrag", BOT_DRAG_REF))))
         return out
 
     def drag_intercept(self, c, h):
@@ -2256,7 +2284,7 @@ class Game(BaseGame):
         one tick and within c's range. Returns (x, y, t) or None."""
         v, o1 = self.chonks[h["cargo"]], self.chonks[h["o"]]
         d1 = dist(h["x"], h["y"], o1.x, o1.y) or 1
-        sp = h["sp"] * DRAG_SPEED
+        sp = h.get("dsp") or h["sp"] * DRAG_SPEED
         vx, vy = (o1.x - h["x"]) / d1 * sp, (o1.y - h["y"]) / d1 * sp
         dx, dy, u = v.x - c.x, v.y - c.y, c.hook_speed
         a, b, k = vx * vx + vy * vy - u * u, 2 * (dx * vx + dy * vy), dx * dx + dy * dy
@@ -2475,11 +2503,10 @@ class Game(BaseGame):
                 # inventory (C36): the item catalog's version only; the client asks for the catalog ({act: "items"})
                 # when its cached copy has another version (the full text would push the join message past 8 KB)
                 "slots": INV_SLOTS, "items_v": ITEMS_VERSION,
-                # the round trip's inputs (curve brief; chonkShopLogic.roundTrip mirrors round_trip): the shop tooltips
+                # the round trip's inputs (chonkShopLogic.roundTrip mirrors round_trip: 2 x len / sp): the shop tooltips
                 # of hook length and hook speed add it at your other level (the 21 x 21 table would push the join
                 # message past 8 KB)
-                "hook": {"len": HOOK_LENGTH, "sp": HOOK_SPEED, "spg": HOOK_SPEED_GAIN, "ref": [REF_X, BASE_R, HOOK_R],
-                         "w": W}}
+                "hook": {"len": HOOK_LENGTH, "sp": [round(v, 1) for v in HOOK_SPEEDS], "w": W}}
 
     def summary(self):
         """Game-over screen: each team (winners first), every chonk's gold by source and levels per stat."""

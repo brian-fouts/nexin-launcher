@@ -12,21 +12,17 @@ export interface ChonkStatic {
   shops: [number, number, number, number][];
   price: number; max: number;
   stats: Record<string, { label: string; levels: string[] }>;
-  /** The round trip's inputs (chonk.py static "hook"): range per hook length level, base speed and gain per level,
-   *  the reference throw [x, body r, hook r] and the map width. */
-  hook?: { len: number[]; sp: number; spg: number; ref: [number, number, number]; w: number };
+  hook?: { len: number[]; sp: number[]; w: number }; // hook length and speed per level (round_trip's inputs)
 }
 
-/** Seconds out and back for the reference throw (mirrors chonk.py round_trip, CTO HL7): range / speed + the straight
- *  flight home / speed. The tip starts at ref x + body r and reflects between hook r and W - hook r. */
+/** Seconds out and back (mirrors chonk.py round_trip): 2 x range / speed at the two levels. Chain paid out by
+ *  walking adds its length / speed on top ("+ chain you walk"). */
 export function roundTrip(hk: NonNullable<ChonkStatic["hook"]>, lenLv: number, spLv: number): number {
-  const rng = hk.len[Math.max(0, Math.min(hk.len.length - 1, lenLv))], sp = hk.sp * (1 + hk.spg * spLv);
-  const [x0, r, hr] = hk.ref, lo = hr, span = hk.w - 2 * hr;
-  const s = (x0 + r - lo + rng) % (2 * span), x = lo + (s <= span ? s : 2 * span - s);
-  return (rng + Math.max(0, Math.abs(x - x0) - r)) / sp;
+  const at = (a: number[], lv: number) => a[Math.max(0, Math.min(a.length - 1, lv))];
+  return 2 * at(hk.len, lenLv) / at(hk.sp, spLv); // chain model: the tip retraces its path (speed and length brief)
 }
 
-const tripText = (t: number) => `${t.toFixed(1)} s out and back`;
+const tripText = (t: number) => `${t.toFixed(1)} s out and back + chain you walk`;
 
 /** The popover's items from the server's text: cost, level, and now -> next (or MAX). Hook length and hook speed add
  *  the round trip at your other level (curve brief: the length vs speed choice reads before you buy). */

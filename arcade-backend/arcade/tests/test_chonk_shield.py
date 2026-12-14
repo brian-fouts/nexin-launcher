@@ -186,12 +186,13 @@ def test_a_shielded_bot_still_buys():
 
 
 def test_an_enemy_hook_coming_near_ends_the_bot_idle_at_once():
-    """A hook it can see (on its own bank, in front of the stall's rock), 200 px off."""
+    """A hook it can see (on its own bank, in front of the stall's rock), 150 px off (0.25 s at the L0 speed 600, inside
+    BOT_REACT 0.29 s)."""
     g, bot, a = bot_game()
     g.step(DT)
     assert bot.shield > 0
     a.shield = 0
-    g.hooks.append({"id": 99, "o": a.pid, "x": bot.x, "y": bot.y - 200, "vx": 0, "vy": 1,
+    g.hooks.append({"id": 99, "o": a.pid, "x": bot.x, "y": bot.y - 150, "vx": 0, "vy": 1,
                     "out": 0.0, "range": 900, "sp": ch.HOOK_SPEED, "r": 10, "back": False, "cargo": None, "bounced": False, "dbl": False})
     g._bot(bot, DT)
     assert bot.shield == 0 and (bot.mx or bot.my)

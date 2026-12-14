@@ -327,7 +327,7 @@ def test_wall_stops_enemy_hooks_and_goes_after_exactly_10_enemy_hits():
     assert not g._wall_fx and not g._wrects
     b.x = 1050
     h = throw(g, b, 0, 150 + 20)  # the 11th flies through to a
-    steps(g, 0.9)
+    steps(g, 1.6)  # 750 u at the L0 speed 600
     assert a.hp < ch.HP
 
 
@@ -465,7 +465,7 @@ def test_one_enemy_hook_kills_a_totem_own_hooks_pass():
         g.step(DT)
     b.x, b.y = 1200, 150
     h = throw(g, b, 0, 150)
-    steps(g, 0.7)
+    steps(g, 1.4)  # 720 u at the L0 speed 600
     assert t not in g.effects and h["cargo"] is None and h["back"]
 
 

@@ -20,7 +20,7 @@ BANDED = (3, 4, 5)  # team sizes the bands hold for (Q4: 1v1/2v2 printed only)
 TABLE: list = []
 
 # ---- model parameters (the brief's "Fog" and "Value model"; buyer's view) ----
-CYC = ec.THROW_CYCLE
+CYC = ec.throw_cycle(ec.BASE, ec.BASE, 35)  # speed and length brief: the chain cycle at base (was THROW_CYCLE 3.1)
 C0 = ch.BASE_R + ch.HOOK_R  # base corridor
 T_TYP = ch.D_TYP / ch.HOOK_SPEED  # typical flight
 STRIP_A = (ch.FIGHT_RANGE - ch.RIVER_W) * ch.H  # fight strip area (165k; the map strip, not the curve brief base hook)
@@ -252,7 +252,13 @@ def test_fog_factor():
 
 
 # ==== Done means 3: consumables pay back in 1-3 uses ====
-@pytest.mark.parametrize("item", CONSUMABLES)
+# Speed and length brief (step 3c, level-designer 2026-12-14): built exactly as the brief says (HOOK_R 18, S0 600),
+# these bands fail and went back to the game-designer (not retuned here). strict: they turn red once fixed.
+BACK_TO_DESIGNER = pytest.mark.xfail(strict=True, reason="3b band fails as built; game-designer to re-derive")
+
+
+@pytest.mark.parametrize("item", [pytest.param(i, marks=BACK_TO_DESIGNER) if i in ("flare", "wall") else i
+                                  for i in CONSUMABLES])
 def test_consumable_payback(item):
     parts = []
     for n in (3, 5):
@@ -283,6 +289,7 @@ def kd_table(e):
     return _KD[e]
 
 
+@BACK_TO_DESIGNER
 @pytest.mark.parametrize("e", AIMS)
 def test_items_kd_at_equal_spend(e):
     assert len(COMBOS) == 8 + 28

@@ -45,7 +45,7 @@ def drag(g, o1, o2, v, others=()):
         c.x, c.y = 40.0 + 30 * i, 580.0
     h1 = hook(o1, v.x, v.y, back=True, cargo=v.pid, hid=1)
     v.dragged_by = o1.pid
-    h2 = hook(o2, v.x, v.y + v.r + 50, vy=-1.0, hid=2)
+    h2 = hook(o2, v.x, v.y + v.r + o2.hook_r + 12, vy=-1.0, hid=2)  # 12 u: inside one tick at any hook speed
     g.hooks = [h1, h2]
     g.fx.clear()
     return h1, h2
@@ -330,8 +330,10 @@ def test_bot_never_targets_shielded_ally_dragged_out_of_range_or_on_cooldown():
 
 def test_bot_headshot_share_formula_at_5v5():
     """The revised brief's formula on the constants (hook speed 1230, DRAG_SPEED 0.7): about half of a drag's ticks
-    pass the intercept test; bot headshot share of kills <= 15% at 5v5, saves 3-8% of enemy drags."""
-    drag_s = [d / (ch.HOOK_SPEED * ch.DRAG_SPEED) for d in (650, 938)]
+    pass the intercept test; bot headshot share of kills <= 15% at 5v5, saves 3-8% of enemy drags. Calibrated at
+    hook speed 1230; since the speed and length brief the per-tick chance scales by 0.9 / the drag's seconds
+    (ch.bot_drag_chance), which keeps the tries per drag, and so this share, at any speed (test_chonk_hook_length.py)."""
+    drag_s = [d / (1230 * ch.DRAG_SPEED) for d in (650, 938)]
     assert drag_s == pytest.approx([0.75, 1.09], abs=0.01)
     usable = int(sum(drag_s) / 2 * 30 / 2)
     assert usable == 13

@@ -116,7 +116,7 @@ def test_each_upgrade_changes_its_stat():
     base = dict(speed=a.speed, hook_speed=a.hook_speed, hook_r=a.hook_r, max_hp=a.max_hp,
                 dmg=g.hit_damage(ch.HOOK_DMG, a, b), taken=g.hit_damage(ch.HOOK_DMG, b, a), win=g.bullseye_window(b, a))
     a.up = {s: 10 for s in ch.SHOP_STATS}
-    assert a.hook_speed == pytest.approx(base["hook_speed"] * (1 + 10 * ch.HOOK_SPEED_GAIN))
+    assert a.hook_speed == pytest.approx(ch.hook_speed_at(10)) and base["hook_speed"] == pytest.approx(ch.HOOK_SPEED)
     assert a.hook_r == pytest.approx(ch.HOOK_R + 10 * ch.HITBOX_GAIN)
     assert a.speed == pytest.approx(base["speed"] * (1 + 10 * ch.RUN_SPEED_GAIN))
     assert a.max_hp == ch.HP + 10 * ch.HEALTH_GAIN
@@ -143,7 +143,7 @@ def test_thrown_hook_uses_the_bought_speed_and_size():
     g.command(a.pid, {"ax": 400, "ay": 600, "act": "hook"})
     g.step(DT)
     h = g.hooks[0]
-    assert h["sp"] == pytest.approx(ch.HOOK_SPEED * 1.35) and h["r"] == pytest.approx(ch.HOOK_R + 5)
+    assert h["sp"] == pytest.approx(ch.hook_speed_at(5)) and h["r"] == pytest.approx(ch.HOOK_R + 5)
 
 
 def test_health_upgrade_heals_the_gain_and_respawns_full():
@@ -261,7 +261,7 @@ def test_hooks_keep_bouncing_off_every_wall_until_their_range_runs_out():
     h = throw(g, a, 150, 600, 150, ch.H + 100)  # down to the bottom edge, bounces up, then the top edge...
     h["range"] = 10_000
     rng = h["range"]
-    for _ in range(400):
+    for _ in range(700):  # 10000 u at the L0 speed 600: ~17 s
         g.step(DT)
         if h["back"]:
             break
@@ -332,7 +332,7 @@ def test_flying_out_still_hits_and_drags():
     a, b = left_right(g)
     b.x, b.y = ch.RIVER_R + 60, 620
     throw(g, a, ch.RIVER_L - 30, 600, b.x, 600)
-    for _ in range(40):
+    for _ in range(90):  # out and dragged back at the L0 speed 600
         g.step(DT)
     assert b.hp < b.max_hp and b.x < ch.RIVER_L
 
