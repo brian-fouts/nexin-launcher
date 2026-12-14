@@ -6,6 +6,8 @@ k3s
 .env.local
 .env.*.local
 k3s/.venv-wg/
+# Owner's art reference drops (may hold copyrighted references: never commit)
+artstyle/
 
 # Python
 __pycache__/

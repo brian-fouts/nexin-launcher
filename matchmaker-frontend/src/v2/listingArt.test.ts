@@ -97,7 +97,7 @@ describe('listing pictures', () => {
     }
   })
 
-  it('each picture is a 256x256 WebP, 4-40 KB, without EXIF/XMP; the set is <= 400 KB', () => {
+  it('each picture is a 256x256 WebP, 4-40 KB, without EXIF/XMP/ICC chunks; the set is <= 400 KB', () => {
     let total = 0
     for (const f of onDisk) {
       const b = read(DIR + f)
@@ -106,9 +106,14 @@ describe('listing pictures', () => {
       expect(b.length, `${f} > 4 KB so Vite never inlines it`).toBeGreaterThan(4 * KB)
       const info = readWebp(b)
       expect([info.width, info.height], f).toEqual([256, 256])
-      expect(info.chunks.filter((c) => c === 'EXIF' || c === 'XMP '), f).toEqual([])
+      expect(info.chunks.filter((c) => c === 'EXIF' || c === 'XMP ' || c === 'ICCP'), f).toEqual([])
     }
     expect(total).toBeLessThanOrEqual(400 * KB)
+  })
+
+  it('Ice Shenanigans shows the temporary danger-skates picture with its own alt text (icon plan step 1)', () => {
+    expect(LISTING['Ice Shenanigans']).toEqual({ file: 'ice-shenanigans', alt: 'Skater about to hit a hazard post' })
+    expect(listingPicture('Ice Shenanigans')?.alt).toBe('Skater about to hit a hazard post')
   })
 
   it('CREDITS.txt names every mapped picture', () => {

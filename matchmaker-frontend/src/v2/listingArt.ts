@@ -9,7 +9,8 @@
  *
  * Planned (alt = the owner's noun): Bling My Grunt "Grunt wearing a pimp chain", Bounty Hunters "Cloaked assassin,
  * face in shadow", Capture the Flag "Gunner with a winky smile", Castle Squabble "Castle on fire", Checkers
- * "Checkers pieces on a 3x3 board", Chonk Sticks "Chonk hit by a hook: HEADSHOT", Ice Shenanigans "Ice skates",
+ * "Checkers pieces on a 3x3 board", Chonk Sticks "Chonk hit by a hook: HEADSHOT", Ice Shenanigans "Skater about to hit a hazard post" (TEMPORARY:
+ * owner-supplied, AI-generated, not baked; docs/art/ice-shenanigans-icon.md),
  * Polar Pickup "Snowman", Shroom World "Mushroom", Texas Hold'em "7-2 offsuit: ALL IN", Tower Defense "Towers
  * attacking a creep wave", Skimmer Skirmish "Space ship".
  */
@@ -23,7 +24,7 @@ export const LISTING: Record<string, ListingEntry> = {
   'Castle Squabble': { file: 'castle-squabble', alt: 'Castle on fire' },
   Checkers: { file: 'checkers', alt: 'Checkers pieces on a 3x3 board' },
   'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
-  'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Ice skates' },
+  'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Skater about to hit a hazard post' },
   'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },
   'Skimmer Skirmish': { file: 'skimmer-skirmish', alt: 'Space ship' },
   'Shroom World': { file: 'shroom-world', alt: 'Mushroom' },

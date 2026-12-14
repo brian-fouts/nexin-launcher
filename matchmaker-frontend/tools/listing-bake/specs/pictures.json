@@ -149,18 +149,6 @@
       "fillRatio": 0.5,
       "snap": [0.35, -0.3, 0.05]
     },
-    "ice-shenanigans": {
-      "game": "Ice Shenanigans",
-      "alt": "Ice skates",
-      "kind": "portrait",
-      "seed": 19,
-      "fov": 32,
-      "camera": [1.35, 1.05, 3.0],
-      "target": [0, 0.4, 0],
-      "yaw": 0,
-      "backdrop": ["#3c5a72", "#0a121a"],
-      "keyColor": "#e6f0ff"
-    },
     "checkers": {
       "game": "Checkers",
       "alt": "Checkers pieces on a 3x3 board",
