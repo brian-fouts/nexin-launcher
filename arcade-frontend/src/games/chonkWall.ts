@@ -7,7 +7,7 @@
 // another (no crossfade), the heap lies a moment and fades (sinking a little in the river) (art-director round 1). A grapple pulling on a Wall stays lodged in the wood until the pull
 // ends. Nothing else is drawn: no HP bar, pips, numbers, countdown, outline, glow, ring, disc, team tint, dust,
 // splinters or particles (owner 2026-12-14). Numbers in chonkWallLogic.ts.
-import { drawMeatHook } from "./chonkArt";
+import { drawGrapnel } from "./chonkGrapple";
 import { TAN } from "./chonkFountainLogic";
 import { intoWater } from "./chonkWadeLogic";
 import {
@@ -20,7 +20,6 @@ type Standing = {
   shook: number; seen: boolean; gone: number; stage: number;
 };
 
-const GRAPPLE_R = 13; // the server's HOOK_R (a grapple's bite)
 const imgs = new Map<string, HTMLImageElement>();
 function sprite(name: string): HTMLImageElement | null {
   let im = imgs.get(name);
@@ -97,7 +96,7 @@ export class WallFx {
       const o = pos.get(gr[0]);
       if (!w || !o) continue;
       const [hx, hy] = lodgedAt(gr[1], gr[2], w);
-      drawMeatHook(g2, hx, hy, Math.atan2(hy - o.y, hx - o.x), GRAPPLE_R);
+      drawGrapnel(g2, hx, hy, Math.atan2(hy - o.y, hx - o.x)); // the grapnel bitten into the stakes (step 7 F)
     }
     WallFx.lastMs = performance.now() - t0;
   }

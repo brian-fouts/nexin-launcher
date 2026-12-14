@@ -110,6 +110,24 @@ export const FRAMES: FrameEntry[] = [
     ],
   },
   {
+    id: 'chonk-giants-arm', name: 'Chonk giant\'s arm', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'arm' },
+    blurb: 'Giant\'s Arm: you grab your ally and lob it onto an enemy, then grab an enemy and lob it onto your big ally. The scene also has the grapples and a Backhook. Game camera; Close-up shows it at twice the size.',
+    review: 'the thrower heaves (slow two-handed swing); the thrown chonk leaves the hand, arcs high and tumbles head over heels once, then lands and staggers; nothing drawn round it (no ring, trail or dust)',
+    toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
+  },
+  {
+    id: 'chonk-grapple', name: 'Chonk grapple', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'grapple' },
+    blurb: 'Grappling hook: one bites a Wall and pulls its caster in, one bites the fountain\'s rim, one misses and is dragged back. Game camera; Close-up shows the Wall one at twice the size.',
+    review: 'a small dark iron grapnel on a pale hemp rope (not a chain); the rope sags in flight, goes taut on the bite and pulls; a miss comes back low with the rope slack',
+    toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
+  },
+  {
+    id: 'chonk-backhook', name: 'Chonk backhook', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'backhook' },
+    blurb: 'Backhook: its owner\'s meat hook carries a second barb on the shank, raking back toward the chain, so an empty hook can catch on the way home. Game camera; Close-up shows it at twice the size.',
+    review: 'the same dark worn iron meat hook with a reverse barb on the shank, clear while it flies; other players\' hooks unchanged',
+    toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
+  },
+  {
     id: 'chonk-item-icons', name: 'Chonk item icons', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'itemicons' },
     blurb: 'The eight item icons (flare, wall, totem, backhook, bouncy, grapple, giant\'s arm, mines) at the 84 px bar tile size and at full 160 px, on the HUD stone.',
     review: 'shop-icon rig (three-quarter camera, warm key upper left, cool fill, rim light); transparent, no text, each subject clear of the corners',

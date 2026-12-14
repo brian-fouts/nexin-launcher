@@ -36,6 +36,9 @@ export const HOOK_SWEEP = Math.PI * 1.32;
 export const hookHalfWidth = (t: number) => HOOK_CURVE.w * Math.pow(1 - t, 0.75) * (1 + 0.2 * Math.sin(Math.PI * t));
 /** The lit edge on the outside of the curve: radius, angle span (inside the blade's) and line width, hook-local units. */
 export const HOOK_EDGE = { rr: HOOK_CURVE.R + 2.2, a0: -Math.PI * 0.45, a1: -Math.PI * 0.08, lw: 0.9 };
+/** The Backhook's second barb (step 7 E): on the shank's top side, raking back toward the eye (hook-local units, a
+ *  triangle: front foot, point, back foot). Big enough to read at 1280x720 on a flying hook. */
+export const HOOK_BACK_BARB: [number, number][] = [[7, -1], [-8, -12.5], [-0.5, -1]];
 /** Where the eye ring is (hook-local x) and its radius: the far end of the shank. */
 export const HOOK_EYE = { x: -16, r: 4.5 };
 /** World units per hook-local unit for a hook of hitbox radius r: the curve's outer radius (R + w) becomes r. */

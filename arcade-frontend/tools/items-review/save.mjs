@@ -126,6 +126,19 @@ try {
     await open("zoom=1&river=1&slow=4", 1920, 1080);
     await sheet("3_mine_river_blast_strip.png", box(S.mineRiver, 80, 150, 50), T.boomRiver - 0.02, PER, 14, 1 / 15, 7);
   }
+  if (want("5")) { // pass 2 (chonkMovesScene): Giant's Arm, grapples, Backhook
+    const MT = { arm1: 0.8, arm2: 3.2, g1: 5.0, g2: 6.6, g3: 1.2, bk: 8.4 }, MP = 11; // chonkMovesScene
+    await open("set=moves", 1280, 720); await waitT(5.8, MP); await shot("5_moves_game_1280x720.png");
+    await open("set=moves&zoom=1&slow=4", 1920, 1080);
+    await sheet("5_arm_ally_strip.png", [200, 20, 720, 230], MT.arm1 - 0.1, MP, 18, 1 / 20, 6);
+    await sheet("5_arm_enemy_strip.png", [200, 60, 600, 300], MT.arm2 - 0.1, MP, 18, 1 / 20, 6);
+    await open("set=moves&zoom=1&follow=grapple&slow=4", 1920, 1080);
+    await sheet("5_grapple_wall_strip.png", [210, 400, 500, 520], MT.g1 - 0.05, MP, 18, 1 / 15, 6);
+    await sheet("5_grapple_miss_strip.png", [200, 520, 680, 620], MT.g3 - 0.05, MP, 24, 1 / 15, 6);
+    await sheet("5_backhook_strip.png", [150, 320, 640, 420], MT.bk, MP, 15, 1 / 15, 5);
+    await open("set=moves&zoom=1&follow=fountain&slow=4", 1920, 1080);
+    await sheet("5_grapple_fountain_strip.png", [560, 260, 820, 400], MT.g2 - 0.05, MP, 18, 1 / 15, 6);
+  }
   if (want("perf")) {
     await open("", 1280, 720); await send("Emulation.setCPUThrottlingRate", { rate: 4 }); await waitT(9.25, PER);
     const ms = await evalJs(`(async () => { const a = []; for (let i = 0; i < 60; i++) { await new Promise((r) => requestAnimationFrame(r)); a.push(__itemsPreview.cost().items); }

@@ -134,6 +134,22 @@ describe("the meat hook's draw cost (CTO HL5, verifier fix round 1: one sprite p
     unstub();
   });
 
+  it("step 7 E: a Backhook owner's hook (bh) gets its own sprite with the reverse barb, painted once; others keep theirs", async () => {
+    stub();
+    const art = await import("./chonkArt");
+    const q = counting(3.3);
+    art.drawMeatHook(q.g2, 0, 0, 0, 13);
+    const plain = art.hookSpriteBuilds;
+    art.drawMeatHooks(q.g2, [{ x: 10, y: 10, r: 13, o: 1, bh: 1 }], new Map(), [0, 0, 1000, 600]);
+    expect(art.hookSpriteBuilds).toBe(plain + 1); // the barbed variant
+    const body = painted[painted.length - 2].calls;
+    expect(body.fill).toBe(4); // the plain hook's 3 + the reverse barb
+    for (let i = 0; i < 20; i++) art.drawMeatHooks(q.g2, [{ x: i, y: i, r: 13, o: 1, bh: 1 }, { x: i, y: 2 * i, r: 13, o: 2 }], new Map(), [0, 0, 1000, 600]);
+    expect(art.hookSpriteBuilds).toBe(plain + 1);
+    expect(art.hookPathBuilds).toBe(1);
+    unstub();
+  });
+
   it("hooks whose head is more than 3r outside the view make 0 draw calls; on-screen and edge hooks draw", async () => {
     stub();
     const art = await import("./chonkArt");

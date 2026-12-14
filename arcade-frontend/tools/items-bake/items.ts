@@ -9,12 +9,12 @@
 import * as THREE from "three";
 import { TILT } from "../../src/games/iceBoardCamera";
 import {
-  BOOM_FRAME, BOOM_FRAMES, BOOM_SCALE, DIRS, ITEM_SCALE, LOOSE_FRAME, MINE_R, PLANT_FRAMES, PLANT_RAISE, POT_DEPTH, POT_FRAME, POT_SCALE,
+  BOOM_FRAME, BOOM_FRAMES, BOOM_SCALE, DIRS, GRAPNEL_FRAME, GRAPNEL_LEN, GRAPNEL_SCALE, ITEM_SCALE, LOOSE_FRAME, MINE_R, PLANT_FRAMES, PLANT_RAISE, POT_DEPTH, POT_FRAME, POT_SCALE,
   SETTLE_FRAMES, SETTLE_SINK, SMOKE_FRAMES, SNAP_DEG, SNAP_FRAMES, SPLASH_FRAMES, TOPPLE_DEG, TOPPLE_FRAMES, TOTEM_FRAME, TOTEM_R,
-  boomSprite, potLooseSprite, potSettleSprite, potSprite, smokeSprite, splashSprite, totemPlantSprite, totemSnapSprite, totemSprite, totemToppleSprite,
+  boomSprite, grapnelSprite, potLooseSprite, potSettleSprite, potSprite, smokeSprite, splashSprite, totemPlantSprite, totemSnapSprite, totemSprite, totemToppleSprite,
 } from "../../src/games/chonkItemsLogic";
 import { boomFrame, smokeFrame, splashFrame } from "./fx2d";
-import { itemMats, pot, POT_PROFILE, totem, type ItemMats } from "./models";
+import { grapnel, itemMats, pot, POT_PROFILE, totem, type ItemMats } from "./models";
 
 type Box = { x0: number; y0: number; w: number; h: number };
 /** Renders `obj` into the world box `box` at `scale` px per unit. `clip`: nothing below the ground (or the water);
@@ -95,6 +95,11 @@ async function bake() {
     g.rotation.z = 0.61; g.rotation.y = 0.5; hang.add(g); g.updateMatrixWorld(true);
     const rim = new THREE.Vector3(9.4, 7.4, 0).applyMatrix4(g.matrix); g.position.sub(rim);
     put(potLooseSprite, shot(hang, LOOSE_FRAME, POT_SCALE, {}));
+  }
+  { // the grapnel (step 7 F) lying on its side, crown at the origin, eye trailing at -x (drawn turned to its heading)
+    const g = grapnel(m), lie = new THREE.Group();
+    g.rotation.z = Math.PI / 2; g.scale.setScalar(GRAPNEL_LEN); lie.add(g); // (no lift: the client puts it at its height)
+    put(grapnelSprite, shot(lie, GRAPNEL_FRAME, GRAPNEL_SCALE, {}));
   }
   // the blast, smoke and water column: textured flipbooks painted in 2D (fx2d.ts)
   for (let k = 1; k <= BOOM_FRAMES; k++) put(boomSprite(k), boomFrame(BOOM_FRAME, BOOM_SCALE, (k - 0.5) / BOOM_FRAMES));

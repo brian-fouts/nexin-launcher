@@ -12,7 +12,8 @@ import { CAMERA_DIST, DIE_LEN, ORC_URL, PAD, dyingStep, gaitFor, orcHeight, yawF
 import { contactTimes, easeLine, footAt, footfallsBetween, waterLine } from "./chonkWadeLogic";
 
 /** `z`: height off the ground (units; a thrown chonk in the air), 0 or absent on the ground. */
-export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number };
+/** z: height above the ground; spin: a head-over-heels turn about the body's middle (Giant's Arm flight, chonkArm). */
+export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number; spin?: number };
 /** A foot planted this frame (wading: a ring where it went in). */
 export type Step = { id: string; x: number; y: number; r: number };
 
@@ -175,6 +176,22 @@ export class ChonkOrcs {
     o.oneShot = 0.6;
   }
 
+  /** Giant's Arm: the thrower heaves (the attack clip slowed to the 0.6 s flight: a big two-handed lob, not the quick
+   *  hook flick); the thrown one flails (the hit clip) while it tumbles, see render's `spin`. */
+  heaved(by: string, thrown: string) {
+    const o = this.orcs.get(by);
+    if (o && o.dying === null) { this.play(o, "attack", 0.1, 1.1); o.oneShot = 0.75; }
+    const t = this.orcs.get(thrown);
+    if (t && t.dying === null) { this.play(t, "hit", 0.08, 0.8); t.oneShot = 0.6; }
+  }
+
+  /** Giant's Arm: the thrown chonk came down: it takes the landing (the hit clip again, full speed). */
+  landed(id: string) {
+    const o = this.orcs.get(id);
+    if (!o || o.dying !== null) return;
+    o.current = ""; this.play(o, "hit", 0.05, 1.3); o.oneShot = 0.45;
+  }
+
   /** A chonk was chomped: it falls where it stood (it's gone from the view; the body lies there a moment). */
   died(id: string) {
     const o = this.orcs.get(id);
@@ -205,10 +222,16 @@ export class ChonkOrcs {
       o.last = [d.x, d.y];
       o.root.position.set(d.x, d.z ?? 0, d.y);
       o.pos[0] = d.x; o.pos[1] = d.y; o.pos[2] = d.a;
-      o.root.rotation.y = yawFor(d.a);
       o.root.scale.setScalar(orcHeight(d.r) / this.unit);
+      if (d.spin) { // tumbling about its middle (half its height up): turn, then move the feet so the middle stays put
+        const hc = orcHeight(d.r) / 2, yaw = yawFor(d.a), s = d.spin;
+        o.root.rotation.set(s, yaw, 0, "YXZ");
+        const fwd = hc * Math.sin(s); // the feet swing forward/back along its facing and up/down
+        o.root.position.x += -Math.sin(yaw) * fwd; o.root.position.z += -Math.cos(yaw) * fwd;
+        o.root.position.y += hc * (1 - Math.cos(s));
+      } else o.root.rotation.set(0, yawFor(d.a), 0, "YXZ");
       o.oneShot = Math.max(0, o.oneShot - dt);
-      if (d.dragged) this.play(o, "hit", 0.1);
+      if (d.dragged || (d.spin && o.oneShot <= 0)) this.play(o, "hit", 0.1); // dragged, or still flailing through a throw
       else if (o.oneShot <= 0) {
         const g = gaitFor(o.speed, d.r);
         this.play(o, g.clip, 0.2);

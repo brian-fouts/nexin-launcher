@@ -3,7 +3,7 @@
 // effects. Numbers and particle starts are in chonkFountainLogic.ts. Built behind BANK_SWITCH.rockless (live in step 4).
 // Draw order each frame: water() under the sprite (the stone hides the rings and the bow wave behind it), sprite(),
 // top() (spout, basin water, overflow), then FountainFx.draw() after the hooks.
-import { drawMeatHook } from "./chonkArt";
+import { drawGrapnel } from "./chonkGrapple";
 import {
   BASIN, FOUNTAIN_R, RIM_H, TAN, WAKE_LEN, biteBurst, bitAt, bowWidth, contactPoint, fountainPlace, fountainScale, ripple, sparkBurst,
   spoutArc, wakePoint, type Bit,
@@ -286,7 +286,7 @@ export class FountainFx {
       if (!l.on) continue;
       if (now >= l.until) { l.on = false; continue; }
       if (now < l.from) continue;
-      drawMeatHook(g2, l.x, l.y, l.a, l.r);
+      drawGrapnel(g2, l.x, l.y, l.a); // the grapnel's prongs over the rim (step 7 F)
     }
     g2.save();
     g2.lineCap = "round";

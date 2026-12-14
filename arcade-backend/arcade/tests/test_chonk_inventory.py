@@ -591,6 +591,18 @@ def test_backhook_rescues_a_teammate_and_skips_the_shielded():
         assert h["cargo"] is None
 
 
+def test_backhook_owners_hook_rows_carry_bh_others_dont():
+    """Step 7 E: the client draws the reverse barb only on an owner's hook (the row's bh flag)."""
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    park(a, b)
+    give(g, a, "backhook")
+    ha, hb = throw(g, a, 500, 150), throw(g, b, 900, 150)
+    mine = next(r for r in g.view("a")["hooks"] if r["o"] == "a")
+    theirs = next(r for r in g.view("b")["hooks"] if r["o"] == "b")  # (each in its own view: the fog)
+    assert mine.get("bh") == 1 and "bh" not in theirs
+
+
 def test_backhook_needs_an_empty_hook_and_selling_turns_it_off():
     g = game(3)
     a, b, c = g.chonks["a"], g.chonks["b"], g.chonks["c"]

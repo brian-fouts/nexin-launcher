@@ -93,7 +93,7 @@ export class HookTrack {
   s0 = 0; s1 = 0; // the tip runs from s0 to s1 along `path` over the pair
   ease = new Ease();
   a = NaN;
-  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1 }; // the drawn row (for the fog's reveal holes and the head
+  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1, bh: 0 }; // the drawn row (bh: the thrower owns Backhook) (for the fog's reveal holes and the head
   // draw): fa = its fade after it left the view (1 while in view), al = the head's alpha (chonk.ts: fa x the fog depth)
   seen = -1; // the frame it was last placed (-1: never: a new track is fresh)
   vx = 0; vy = 0; // the drawn head's velocity (u/s), for its flight on after it left the view
@@ -217,7 +217,7 @@ function build(p: ChainPath, row: any, o: any) {
 export class HookMotion {
   tracks = new Map<any, HookTrack>();
   /** The drawn hook rows (reused objects): {o, x, y, r}. */
-  list: { o: any; x: number; y: number; r: number; al: number; fa: number }[] = [];
+  list: { o: any; x: number; y: number; r: number; al: number; fa: number; bh: number }[] = [];
   /** Each hook's head angle, by thrower id (drawMeatHooks reads it). */
   angles = new Map<any, number>();
   private frame = 0;
@@ -243,7 +243,7 @@ export class HookMotion {
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
       tr.seen = f;
       if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
-      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.gone = -1;
+      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.row.bh = rb.bh ? 1 : 0; tr.gone = -1;
       const ub = tr.born / LINGER_S;
       tr.row.fa = ub * ub * (3 - 2 * ub);
       this.list.push(tr.row);

@@ -2,7 +2,7 @@
 // good. the walls should look good. and the hook needs to be cool and scary looking ... a meat hook on a chain and when
 // you hit someone with it, blood should erupt out of the target"). After the owner's Pudge Wars shots: sunlit grass,
 // ragged mud banks, a deep violet-blue river, rocky outcrops. CC0 textures are the ice games' (public/art-textures/ice).
-import { HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, bloodBurst, hookHalfWidth, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
+import { HOOK_BACK_BARB, HOOK_CURVE, HOOK_EDGE, HOOK_EYE, HOOK_SWEEP, bloodBurst, hookHalfWidth, flowerSpots, hookScale, stepDrops, type Drop } from "./chonkArtLogic";
 import { hash } from "./castleGround";
 
 const TEX = "/art-textures/ice/";
@@ -433,7 +433,7 @@ export const HOOK_TIP_INDEX = 18;
 
 /** The hook's fixed pieces in hook-local units, built once per page (CTO HL5: no outline, arrays or closures per draw):
  *  the blade (hookOutline), shank, eye ring, the eye's highlight, the lit edge, scratches, barb and blood. */
-type HookPaths = { blade: Path2D; shank: Path2D; eye: Path2D; eyeLit: Path2D; edge: Path2D; scratch: Path2D; barb: Path2D; blood: Path2D };
+type HookPaths = { blade: Path2D; shank: Path2D; eye: Path2D; eyeLit: Path2D; edge: Path2D; scratch: Path2D; barb: Path2D; blood: Path2D; back: Path2D; backLit: Path2D };
 let hookPaths: HookPaths | null = null;
 /** How many times the hook's paths were built (tests: once for any number of draws). */
 export let hookPathBuilds = 0;
@@ -457,7 +457,11 @@ function buildHookPaths(): HookPaths {
   for (const [dx, dy, rr] of [[tip[0], tip[1] + 1.4, 1.3], [tip[0] + 0.5, tip[1] + 3.8, 0.9], [bx - 1.5, by + 2.5, 1.1]] as const) {
     blood.moveTo(dx + rr, dy); blood.arc(dx, dy, rr, 0, Math.PI * 2);
   }
-  return { blade, shank, eye, eyeLit, edge, scratch, barb, blood };
+  // the Backhook's reverse barb on the shank (only drawn for an owner's hook), its upper edge catching the light
+  const [f, q, b] = HOOK_BACK_BARB, back = new Path2D();
+  back.moveTo(f[0], f[1] + 0.6); back.lineTo(q[0], q[1]); back.lineTo(b[0], b[1] + 0.6); back.lineTo((f[0] + b[0]) / 2, -1.6); back.closePath(); // (its root sunk into the shank)
+  const backLit = new Path2D(); backLit.moveTo(f[0] - 0.6, f[1] - 0.2); backLit.lineTo(q[0] + 0.6, q[1] + 0.5);
+  return { blade, shank, eye, eyeLit, edge, scratch, barb, blood, back, backLit };
 }
 /** The curve's iron gradient (hook-local units, so one per context serves every hook). */
 const ironOf = new WeakMap<CanvasRenderingContext2D, CanvasGradient>();
@@ -475,8 +479,12 @@ function hookIron(g2: CanvasRenderingContext2D): CanvasGradient {
 const HOOK_SHADOW = [[2.6, 3.2, 0.16], [1.6, 2, 0.2]] as const;
 
 /** The hook's pieces in hook-local units (the curve's centre at (cx, cy)), no shadow: what the sprite is painted from. */
-function paintHookBody(g2: CanvasRenderingContext2D, P: HookPaths) {
+function paintHookBody(g2: CanvasRenderingContext2D, P: HookPaths, back = false) {
   g2.lineCap = "round"; g2.lineJoin = "round";
+  if (back) { // the Backhook's reverse barb: the same dark worn iron, under the shank
+    g2.fillStyle = HOOK_IRON.mid; g2.fill(P.back);
+    g2.strokeStyle = HOOK_IRON.edge; g2.lineWidth = 0.7; g2.stroke(P.backLit);
+  }
   // shank and eye: secondary, thinner and darker than the curve
   g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.6; g2.stroke(P.shank);
   g2.lineWidth = 2.2; g2.stroke(P.eye);
@@ -494,9 +502,10 @@ function paintHookBody(g2: CanvasRenderingContext2D, P: HookPaths) {
   g2.fillStyle = HOOK_IRON.blood; g2.fill(P.blood);
 }
 /** The drop shadow's shape (blade, shank, eye) in solid black: drawn twice at the shadow's alphas. */
-function paintHookShadow(g2: CanvasRenderingContext2D, P: HookPaths) {
+function paintHookShadow(g2: CanvasRenderingContext2D, P: HookPaths, back = false) {
   g2.lineCap = "round"; g2.lineJoin = "round";
   g2.fillStyle = "#000"; g2.strokeStyle = "#000";
+  if (back) g2.fill(P.back);
   g2.fill(P.blade); g2.lineWidth = 3; g2.stroke(P.shank); g2.lineWidth = 2.4; g2.stroke(P.eye);
 }
 
@@ -504,14 +513,14 @@ function paintHookShadow(g2: CanvasRenderingContext2D, P: HookPaths) {
 const HOOK_BOX = (() => {
   const pts = hookOutline(), m = 2.5;
   let x0 = HOOK_EYE.x - HOOK_EYE.r, x1 = -Infinity, y0 = -HOOK_EYE.r, y1 = HOOK_EYE.r;
-  for (const [px, py] of pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+  for (const [px, py] of [...pts, ...HOOK_BACK_BARB]) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
   return { x0: x0 - m, y0: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
 })();
 
 /** One pre-rendered hook at a pixel scale: the body and the shadow shape (verifier fix round 1: per-hook path fills,
  *  gradients and strokes cost 1.7-2.3 ms a frame for ~10 hooks at 4x; one drawImage each is a fraction of that). */
 type HookSprite = { body: CanvasImageSource; shadow: CanvasImageSource };
-const hookSprites = new Map<number, HookSprite>();
+const hookSprites = new Map<string, HookSprite>();
 /** How many sprites were painted (tests: one per scale bucket, never per draw). */
 export let hookSpriteBuilds = 0;
 /** Pixel scales are bucketed in 1/12-octave steps (6%): a sprite drawn at up to 3% off its size looks the same. */
@@ -520,20 +529,21 @@ function newCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
   if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
   const c = document.createElement("canvas"); c.width = w; c.height = h; return c;
 }
-function hookSprite(q: number): HookSprite {
-  let sp = hookSprites.get(q);
+function hookSprite(q: number, back = false): HookSprite {
+  const key = back ? `${q}b` : `${q}`;
+  let sp = hookSprites.get(key);
   if (sp) return sp;
   hookSpriteBuilds++;
   if (hookSprites.size >= 24) hookSprites.clear(); // zooms and dpr changes: a handful of buckets at a time
   const P = hookPaths ??= buildHookPaths(), B = HOOK_BOX;
   const w = Math.max(1, Math.ceil(B.w * q)), h = Math.max(1, Math.ceil(B.h * q));
-  const paint = (fn: (g: CanvasRenderingContext2D, P: HookPaths) => void) => {
+  const paint = (fn: (g: CanvasRenderingContext2D, P: HookPaths, back: boolean) => void) => {
     const c = newCanvas(w, h), g = c.getContext("2d") as CanvasRenderingContext2D;
-    g.scale(q, q); g.translate(-B.x0, -B.y0); fn(g, P);
+    g.scale(q, q); g.translate(-B.x0, -B.y0); fn(g, P, back);
     return c;
   };
   sp = { body: paint(paintHookBody), shadow: paint(paintHookShadow) };
-  hookSprites.set(q, sp);
+  hookSprites.set(key, sp);
   return sp;
 }
 
@@ -544,8 +554,8 @@ function hookSprite(q: number): HookSprite {
  *  and the body, one setTransform + drawImage each, no save/restore (verifier fix round 1). `M` = the context's
  *  transform (put back at the end), `k` = its pixels per world unit. */
 export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, r: number,
-  M: DOMMatrix = g2.getTransform(), k = Math.hypot(M.a, M.b)) {
-  const s = hookScale(r), sp = hookSprite(hookSpriteBucket(s * k)), B = HOOK_BOX, { cx, cy } = HOOK_CURVE;
+  M: DOMMatrix = g2.getTransform(), k = Math.hypot(M.a, M.b), back = false) {
+  const s = hookScale(r), sp = hookSprite(hookSpriteBucket(s * k), back), B = HOOK_BOX, { cx, cy } = HOOK_CURVE;
   const bx = (B.x0 - cx) * s, by = (B.y0 - cy) * s, bw = B.w * s, bh = B.h * s, al = g2.globalAlpha;
   // each pass is one numeric setTransform (M x translate x rotate, composed here): translate/rotate/setTransform(M)
   // calls were most of the hooks' cost in the verifier's trace (fix round 1)
@@ -561,15 +571,15 @@ export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number,
 
 /** Every flying hook whose head is near the view (`rect` = the visible world [x0, y0, x1, y1]; a hook reaches about 3r
  *  from its head, eye to curve, so a head farther than 3r outside draws nothing: HL5). */
-export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any; al?: number }[],
+export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any; al?: number; bh?: number }[],
   angles: ReadonlyMap<any, number>, rect: readonly number[]) {
   let M: DOMMatrix | null = null, k = 1;
   for (const hk of hooks) {
     const al = hk.al ?? 1; // 3f round 2: an enemy head fading out at the fog's edge (0: not drawn)
     if (al <= 0.01 || !hookNearView(hk.x, hk.y, hk.r, rect)) continue;
     if (!M) { M = g2.getTransform(); k = Math.hypot(M.a, M.b); } // once a frame, only when a hook shows
-    if (al < 1) { g2.globalAlpha = al; drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k); g2.globalAlpha = 1; }
-    else drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k);
+    if (al < 1) { g2.globalAlpha = al; drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k, !!hk.bh); g2.globalAlpha = 1; }
+    else drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k, !!hk.bh); // bh: the Backhook's reverse barb
   }
 }
 

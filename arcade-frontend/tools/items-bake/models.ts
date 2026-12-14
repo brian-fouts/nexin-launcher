@@ -26,7 +26,7 @@ function postWood(scan: THREE.Texture, bark: THREE.Texture): THREE.CanvasTexture
   const d = g.getImageData(0, 0, W, H), p = d.data, b = bg.getImageData(0, 0, W, H).data;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 4, u = x / W, v = y / H;
-    const l = (p[i] + p[i + 1] + p[i + 2]) / 765, k = 1 + 1.6 * (l - 0.5); // grain contrast
+    const l = (p[i] + p[i + 1] + p[i + 2]) / 765, k = 1 + 2.3 * (l - 0.5); // grain contrast
     let r = p[i] * 0.86 * k, gg = p[i + 1] * 0.78 * k, bb = p[i + 2] * 0.68 * k;
     // bark left on: blotches along the post (low-frequency noise), the scan's bark darkened brown
     const patch = smooth(noise3(u * 9, v * 3.5, 1.7) + 0.18 * noise3(u * 40, v * 25, 4), 0.66, 0.72);
@@ -155,8 +155,8 @@ function dressing(m: ItemMats): THREE.Group {
   const mouth = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 2.4), m.carve);
   mouth.position.set(0, 38.6, at(38.6) + 0.1); g.add(mouth);
   for (let i = 0; i < 4; i++) {
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.2), m.wood); // pegs left standing in the cut
-    { const c = new Float32Array(tooth.geometry.attributes.position.count * 3).fill(0.8); tooth.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.7, 0.9), m.wood); // pegs left standing in the cut (dark: no white blocks, AD round 2)
+    { const c = new Float32Array(tooth.geometry.attributes.position.count * 3).fill(0.42); tooth.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
     tooth.position.set(-3.6 + i * 2.4 + (i > 1 ? 0.5 : 0), i % 2 ? 39.4 : 37.9, at(38.6) + 0.7); g.add(tooth);
   }
   // rope wraps and a leather band
@@ -406,7 +406,7 @@ export function ropeAlong(curve: THREE.Curve<THREE.Vector3>, r: number, segs = 1
 /** A small iron grapnel ~0.35 m across: a shank with an eye on top and four curved prongs with points (shank along +y,
  *  the eye at y 16, the crown at y 0). */
 export function grapnel(m: ItemMats): THREE.Group {
-  const g = new THREE.Group(), iron = new THREE.MeshStandardMaterial({ color: "#6f6962", roughness: 0.55, metalness: 0.45 });
+  const g = new THREE.Group(), iron = new THREE.MeshStandardMaterial({ color: "#4a4540", roughness: 0.68, metalness: 0.45 }); // dark worn matte iron (AD round 1)
   const shank = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.3, 16, 8), iron); shank.position.y = 8; g.add(shank);
   const eye = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.7, 8, 16), iron); eye.position.y = 18; g.add(eye);
   const crown = new THREE.Mesh(new THREE.SphereGeometry(1.9, 10, 8), iron); crown.position.y = 0.4; g.add(crown);

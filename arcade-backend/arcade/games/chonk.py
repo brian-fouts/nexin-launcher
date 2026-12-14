@@ -2744,6 +2744,8 @@ class Game(BaseGame):
         o = self.chonks.get(h["o"])
         if o is None:
             return row
+        if o.mods.get("backhook"):
+            row["bh"] = 1  # step 7 E: the thrower owns Backhook, its hook head is drawn with the reverse barb
         self.ensure_chain(h, o)
         c = h.get("_cv")
         if c is None or c[0] != self.ticks:

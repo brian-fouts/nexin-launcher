@@ -146,3 +146,36 @@ export function carriedBy(x: number, y: number, hooks: readonly { x: number; y: 
   for (let i = 0; i < hooks.length; i++) if (Math.abs(hooks[i].x - x) <= 3 && Math.abs(hooks[i].y - y) <= 3) return i;
   return -1;
 }
+
+// ------------------------------------------------------------------------------------------------ grapple (step 7 F)
+/** The grapnel sprite: lying with its crown (the prongs' root) at (0, 0) and the eye trailing at -x; drawn turned to
+ *  its heading (crown first in flight, prongs bitten in when lodged). */
+export const GRAPNEL_SCALE = 3;
+export const GRAPNEL_FRAME = { x0: -29, y0: -15, w: 42, h: 30 };
+export const GRAPNEL_LEN = 1.25; // model units -> map units (crown to eye ~25 units: a hook head's size)
+export const grapnelSprite = "grapnel.webp";
+/** The eye (where the rope ties on) behind the crown, map units. */
+export const GRAPNEL_EYE = 22;
+/** Where the rope leaves the caster: a hand's height (map units above the ground). */
+export const ROPE_HAND = 30;
+/** How high a flying grapnel is (map units): it leaves the hand and keeps about that height out to its bite. */
+export const GRAPNEL_FLY_H = 26;
+
+/** The rope's sag (map units, down toward the ground) for a span of `len`: hanging in flight, slack when reeled in after
+ *  a miss (the grapnel drags on the ground), none when it has bitten (taut, the pull). */
+export function ropeSag(st: "f" | "p" | "b", len: number): number {
+  if (st === "p") return 0;
+  return Math.min(st === "b" ? 46 : 28, len * (st === "b" ? 0.22 : 0.1));
+}
+
+/** The rope's points on screen from (x0, y0, h0) to (x1, y1, h1) (map x, y and height), sagging `sag` in the middle:
+ *  `n + 1` points along a parabola, each height drawn TAN-scaled up the screen. */
+export function ropePoints(x0: number, y0: number, h0: number, x1: number, y1: number, h1: number, sag: number, tan: number,
+  n = 12, out: number[] = []): number[] {
+  out.length = 0;
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, h = h0 + (h1 - h0) * u - 4 * sag * u * (1 - u);
+    out.push(x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - Math.max(0, h) * tan);
+  }
+  return out;
+}

@@ -214,7 +214,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     h.updateMatrixWorld(true);
     const eye = new THREE.Vector3(-16, 0, 0).applyMatrix4(h.matrixWorld);
     const path = new THREE.CurvePath<THREE.Vector3>();
-    path.add(new THREE.LineCurve3(kink.clone().add(sp(12, -34, 2)), kink)); path.add(new THREE.LineCurve3(kink, eye));
+    path.add(new THREE.LineCurve3(kink.clone().add(sp(22, -32, 2)), kink)); path.add(new THREE.LineCurve3(kink, eye)); // AD round 2: a wider V off the log
     const c = chainAlong(path);
     s.add(c);
     return shoot(s, [...pointsOf(h, [], 1), ...pointsOf(c), ...pointsOf(log, [], 4)]);
@@ -240,7 +240,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     // the big orc's right arm only (cut at the upper arm), turned so it reaches in from the right, the fist up and left
     const big = orc("idle", 0.3); s.add(big); big.updateMatrixWorld(true);
     const elbow0 = at(bone(big, "RightForeArm")), hand0 = at(bone(big, "RightHand"));
-    const want = sp(-1, 0.3).normalize();
+    const want = sp(1, 0.4).normalize(); // AD round 2: the forearm reaches in from the left, the fist at the right, the orc hanging clear below it
     big.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(hand0.clone().sub(elbow0).normalize(), want));
     big.updateMatrixWorld(true);
     const elbow = at(bone(big, "RightForeArm")), hand = at(bone(big, "RightHand")), shoulder = at(bone(big, "RightArm"));
@@ -249,7 +249,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, shoulder.clone().addScaledVector(out, -orcTemplate!.h * 0.05)); // the arm, not the body beside it
     big.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m.material as THREE.Material).clippingPlanes = [cut, side]; (m.material as THREE.Material).side = THREE.DoubleSide; } });
     // the small orc hanging head down, its left ankle in the fist, turned three-quarter to the camera
-    const small = orc("idle", 0.3); small.scale.setScalar(0.5); s.add(small);
+    const small = orc("idle", 0.3); small.scale.setScalar(0.55); s.add(small); // hanging clear of the forearm, below the fist
     small.updateMatrixWorld(true);
     const along = at(bone(small, "Head")).sub(at(bone(small, "LeftFoot"))).normalize(); // foot -> head: turn it to point down
     small.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(along, new THREE.Vector3(0, -1, 0)));

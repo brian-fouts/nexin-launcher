@@ -30,7 +30,7 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(initialFrame('?pick=chonk-flare')?.id).toBe('chonk-flare')
   })
   it('the Chonk totem, mines and item icons entries are listed and flagged for review (step 7)', () => {
-    for (const id of ['chonk-totem', 'chonk-mines', 'chonk-item-icons']) {
+    for (const id of ['chonk-totem', 'chonk-mines', 'chonk-item-icons', 'chonk-giants-arm', 'chonk-grapple', 'chonk-backhook']) {
       const f = FRAMES.find((x) => x.id === id)!
       expect(f.review).toBeTruthy()
       expect(f.path).toBe('/chonk-sticks')
