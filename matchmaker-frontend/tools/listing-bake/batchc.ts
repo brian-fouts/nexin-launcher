@@ -1,8 +1,7 @@
-// Listing pictures, batch C (docs/art/game-listing.md 5, 7, 10): Ice Shenanigans' skates, the Checkers 3x3 position
-// and Texas Hold'em's 7-2 offsuit, ALL IN. Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
+// Listing pictures, batch C (docs/art/game-listing.md 5, 7, 10): the Checkers 3x3 position and Texas Hold'em's 7-2
+// offsuit, ALL IN, and the lake ice Ice Shenanigans' starfish (starfish.ts) lies beside. Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
 // kept apart only for the tool's per-file size limit.
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { captionLayer, loadCinzel, rng } from './parts'
 import { checkersSquares, type CheckersBoard } from './checkers'
 
@@ -27,9 +26,9 @@ function shadowCatcher(size: number, y: number, opacity: number) {
   return m
 }
 
-// ------------------------------------------------------------------------------------------------ Ice Shenanigans
+// ------------------------------------------------------------------------------------------------ Ice Shenanigans' ice
 /** Lake ice: blue-white, a few long skate scratches, frost crystals gathered toward the edges (canvas, seeded). */
-function iceTexture(seed: number): THREE.CanvasTexture {
+export function iceTexture(seed: number): THREE.CanvasTexture {
   const S = 1024, c = document.createElement('canvas'); c.width = c.height = S
   const g = c.getContext('2d')!, R = rng(seed)
   const bg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.7)
@@ -59,48 +58,6 @@ function iceTexture(seed: number): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
   return t
-}
-
-async function skatesScene(ctx: Ctx, cam: THREE.PerspectiveCamera): Promise<Built> {
-  const p = ctx.pic
-  const scene = new THREE.Scene()
-  scene.background = ctx.backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
-  // the pair as modelled (one standing, one tipped onto its side), without the model's own ice and stray helpers
-  const gl = await new GLTFLoader().loadAsync('/art/skates/skates.glb')
-  const keep = /^(blades|shoe|tongue|lace)default/ // (three drops the ":" from node names)
-  const drop: THREE.Object3D[] = []
-  gl.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !keep.test(o.name)) drop.push(o) })
-  for (const o of drop) o.removeFromParent()
-  gl.scene.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (!m.isMesh) return
-    m.castShadow = m.receiveShadow = true
-    const mt = m.material as THREE.MeshStandardMaterial
-    if (/^blades/.test(m.name)) Object.assign(mt, { metalness: 1, roughness: 0.2, envMapIntensity: 2.5 }) // steel
-    else if (/^lace/.test(m.name)) Object.assign(mt, { roughness: 0.85 })
-    else Object.assign(mt, { metalness: 0, roughness: 0.6 }) // leather
-  })
-  const box = new THREE.Box3().setFromObject(gl.scene)
-  const pair = new THREE.Group()
-  pair.add(gl.scene)
-  gl.scene.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2)
-  pair.scale.setScalar(1 / (box.max.y - box.min.y)) // the pair one unit tall
-  pair.rotation.y = (p.yaw as number) ?? 0
-  scene.add(pair)
-  // the ice: glossy, a little clear, reflecting the studio
-  // a patch of ice that fades into the night backdrop at its rim (no hard horizon)
-  const fc = document.createElement('canvas'); fc.width = fc.height = 256
-  const fg = fc.getContext('2d')!, fr = fg.createRadialGradient(128, 128, 0, 128, 128, 128)
-  fr.addColorStop(0, '#fff'); fr.addColorStop(0.45, '#fff'); fr.addColorStop(1, '#000')
-  fg.fillStyle = fr; fg.fillRect(0, 0, 256, 256)
-  const ice = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2),
-    new THREE.MeshPhysicalMaterial({ map: iceTexture(p.seed), color: (p.ice as string) ?? '#a8c0d4', alphaMap: new THREE.CanvasTexture(fc), transparent: true,
-      roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }))
-  ice.receiveShadow = true
-  scene.add(ice)
-  const target = V(p.target)
-  ctx.rig(scene, cam, target, 1.4, p as never)
-  return { scene, vignette: 0.9 }
 }
 
 
@@ -276,7 +233,6 @@ async function holdemScene(ctx: Ctx, cam: THREE.PerspectiveCamera): Promise<Buil
 // ------------------------------------------------------------------------------------------------ registry
 export function batchC(ctx: Ctx): Record<string, (cam: THREE.PerspectiveCamera) => Promise<Built>> {
   return {
-    'ice-shenanigans': (cam) => skatesScene(ctx, cam),
     checkers: (cam) => checkersScene(ctx, cam),
     'texas-holdem': (cam) => holdemScene(ctx, cam),
   }

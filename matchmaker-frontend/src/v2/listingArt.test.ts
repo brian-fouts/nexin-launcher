@@ -111,9 +111,9 @@ describe('listing pictures', () => {
     expect(total).toBeLessThanOrEqual(400 * KB)
   })
 
-  it('Ice Shenanigans shows the temporary danger-skates picture with its own alt text (icon plan step 1)', () => {
-    expect(LISTING['Ice Shenanigans']).toEqual({ file: 'ice-shenanigans', alt: 'Skater about to hit a hazard post' })
-    expect(listingPicture('Ice Shenanigans')?.alt).toBe('Skater about to hit a hazard post')
+  it('Ice Shenanigans shows the baked goblin in the snowbank with its own alt text (icon plan step 3)', () => {
+    expect(LISTING['Ice Shenanigans']).toEqual({ file: 'ice-shenanigans', alt: 'Goblin face-down in a snowbank' })
+    expect(listingPicture('Ice Shenanigans')?.alt).toBe('Goblin face-down in a snowbank')
   })
 
   it('CREDITS.txt names every mapped picture', () => {

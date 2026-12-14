@@ -48,8 +48,6 @@ keeps damage marks (stuck arrows, holes, craters, scorch) tinted to the game's p
 game, the owner's noun exactly, realistic lit renders of the games' own models under one light rig (key upper-left,
 cool rim, dark game-tinted backdrop or a vignetted scene). **Baked caption font: Cinzel** (SIL OFL 1.1,
 github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still no web fonts.
-**Temporary:** the Ice Shenanigans picture (danger-skates) is owner-supplied and AI-generated, accepted as a one-off
-and not a precedent; it is replaced by our own baked render ([ice-shenanigans-icon.md](ice-shenanigans-icon.md)).
 
 ## Asset sources
 
