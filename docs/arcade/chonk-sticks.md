@@ -2286,6 +2286,36 @@ pace 0.68/0.73 (even 0), 0.63/0.68 (even 6), 0.59/0.63 (even 12): in band. Level
   arm+mines pair KD 0.86 (band >= 0.90).
 - river: fountain blocks 33.5 % of in-reach throws with HOOK_R 18 (band 20-32 %).
 
+**Game-designer review of 3c (2026-12-14): the seven bands, re-derived (math, the economy/items/river test models).**
+3c is built to the brief. The bands fail because the owner's slow start makes hook speed the stat everyone needs, and
+because the chain lockout (2R/S) is the cost of length by design. The old "seven stats about equal" frame no longer fits.
+Decisions (the level-designer applies these numbers and test changes, then removes the strict xfails):
+1. **Hook speed is the core progression stat** (owner: the start is slow, "level 10" speed is normal), like hook length
+   before it. Take it out of `BALANCED`, which becomes the five: hitbox, run_speed, health, damage, armor.
+   New band: at equal spend k = 6/12/18, all-speed vs half speed + half an even spread of the five is **0.95-1.20**
+   (model: 1.06-1.13). Buying speed first is right, but a mixed build is only ~10 % behind, so it isn't an uber choice.
+   Speed@20 vs base (2.57/2.27) is printed only.
+2. **Hook length is the chaos stat; you live with the consequence.** The model counts no bounce hits, so its value
+   past cross-map reach shows only as cost. Bands: L3 alone vs base **>= 1.10** (1.21/1.23: early length is good);
+   L5 alone vs base **0.90-1.30** (0.99/1.01); length + speed (k/2 each) vs speed only (k) **>= 0.75** at k 6/12/18
+   (1.06-1.10, 0.90-0.95, 0.79-0.84). L20 alone vs base (0.21) is printed only: the 34 s miss is the owner's rule.
+   The old 2.0-4.0 L5 band is dropped.
+3. **RUN_SPEED_GAIN 0.045 -> 0.035.** Slow hooks made dodging (run speed) the top stat of the five (1.61 at 20).
+   With 0.035: run@20 is 1.47/1.41, the five are 1.28-1.47 (ratio 1.15 <= 1.25), and chonk 6 + run 20 vs chonk 0 is
+   0.91/0.90 (band 0.8-1.0). Single@20 band 1.15-1.50 and equal-spend 0.85-1.10 stay, now against the even five
+   (model: 0.89-1.07 before the run change).
+4. **Even-vs-even TTK band 0.90-1.15 -> 0.90-1.50** for the even spread of all seven, spend 0-24 (model: 1.45/1.43).
+   The rise is the length lockout: 2R/S grows from 3.3 s at L0/S0 to 8 s at L20/S20 (the owner's 8 s). Add a check
+   that even speed + five without length stays **0.70-1.05** (model: 0.74-1.00), so levelling never slows the game
+   unless you chose length.
+5. **Flare price 80 -> 50, Wall 110 -> 85.** Payback in uses with the five-stat reference: Flare 2.0-3.0, Wall
+   2.3-2.9 (band 1.0-3.0). The Wall and its 7 pairs are KD 1.02-1.09 (band 0.90-1.10).
+6. **Items KD reference = the even five** (the same as 1). With it, the arm+mines and other mines pairs are back in
+   0.90-1.10: no pair is out of band at 3v3-5v5, spend 12/18. Mines numbers are unchanged.
+7. **FOUNTAIN_R 45 -> 40**, so r + HOOK_R = 58 as before HOOK_R 18. In-reach block share 31.2 % (band 20-32 %). The
+   fountain is drawn from the server's r (3a parity test), so this is a size change the art-director should see in 3f.
+Checked with these values: levels per match 17.5-33.2 (bands 15-33/35 hold).
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.
