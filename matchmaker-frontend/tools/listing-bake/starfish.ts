@@ -7,11 +7,10 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { PineForest } from '../../src/pages/terrainPines'
-import { iceTexture } from './batchc'
 import { glintPoints, rng, snowMaterial, softDot } from './parts'
 
 type V3 = [number, number, number]
-type Pic = { seed: number; camera: V3; target: V3; keyColor?: string; pose: Record<string, V3>; splay: number; heading: number; pitch: number
+type Pic = { seed: number; /** pines: [screen x, metres in from the top edge, scale] */ camera: V3; target: V3; keyColor?: string; pose: Record<string, V3>; splay: number; heading: number; pitch: number
   hips: V3; bury: Record<string, number>; bank: number; edge: number; pines: [number, number, number][]; fogNear: number; fogFar: number; vignette: number }
 type Fig = { wrap: THREE.Group; root: THREE.Object3D; bone: (n: string) => THREE.Object3D; at: (n: string) => THREE.Vector3 }
 type Rig = { key: THREE.DirectionalLight; fill: THREE.DirectionalLight; rim: THREE.DirectionalLight }
@@ -75,8 +74,8 @@ function cap(r: number, seed: number): THREE.Group {
   const c = document.createElement('canvas'); c.width = 256; c.height = 128
   const g = c.getContext('2d')!, R = rng(seed)
   g.fillStyle = '#8a3a26'; g.fillRect(0, 0, 256, 128)
-  for (let x = 0; x < 256; x += 8) { g.fillStyle = 'rgba(40,10,5,0.16)'; g.fillRect(x, 0, 3, 128) } // knit ribs
-  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '255,220,200' : '30,8,4'},${R() * 0.12})`; g.fillRect(R() * 256, R() * 128, 2, 2) } // fuzz
+  for (let x = 0; x < 256; x += 8) { g.fillStyle = 'rgba(40,10,5,0.07)'; g.fillRect(x, 0, 3, 128) } // knit ribs
+  for (let i = 0; i < 400; i++) { g.fillStyle = `rgba(${R() < 0.5 ? '255,220,200' : '30,8,4'},${R() * 0.05})`; g.fillRect(R() * 256, R() * 128, 2, 2) } // fuzz
   const knit = new THREE.CanvasTexture(c); knit.colorSpace = THREE.SRGBColorSpace; knit.wrapS = knit.wrapT = THREE.RepeatWrapping
   const mat = new THREE.MeshStandardMaterial({ map: knit, bumpMap: knit, bumpScale: 1.5, roughness: 0.9 })
   const prof: [number, number][] = []
@@ -152,6 +151,35 @@ async function oneSkate(len: number): Promise<THREE.Group> {
   return holder
 }
 
+/** Rink ice: dark glossy blue-grey, fine skate scratches criss-crossing it, a soft frost haze (no crystals: they
+ *  tile into blocks), `repeat`ed so the scratches stay fine. */
+function rinkTexture(seed: number): THREE.CanvasTexture {
+  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S
+  const g = c.getContext('2d')!, R = rng(seed + 11)
+  g.fillStyle = '#5f8299'; g.fillRect(0, 0, S, S)
+  for (let i = 0; i < 30; i++) { // cloudy depth and a frost haze, wrapped so the repeat has no seams
+    const x = R() * S, y = R() * S, r = 60 + R() * 200
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      const gr = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r)
+      gr.addColorStop(0, `rgba(${R() < 0.5 ? '200,222,238' : '50,80,108'},0.1)`); gr.addColorStop(1, 'rgba(0,0,0,0)')
+      g.fillStyle = gr; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r)
+    }
+  }
+  g.lineCap = 'round'
+  for (let i = 0; i < 80; i++) { // scratches: long shallow arcs, mostly along the skating direction
+    const x = R() * S, y = R() * S, a = (R() - 0.5) * 1.4 + (R() < 0.3 ? Math.PI / 2 : 0), L = 200 + R() * 500, bend = (R() - 0.5) * 360
+    g.strokeStyle = `rgba(225,240,252,${0.1 + R() * 0.22})`; g.lineWidth = 0.6 + R() * 1.0
+    for (const [dx, dy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) {
+      g.beginPath(); g.moveTo(x + dx, y + dy)
+      g.quadraticCurveTo(x + dx + Math.cos(a) * L / 2 - Math.sin(a) * bend, y + dy + Math.sin(a) * L / 2 + Math.cos(a) * bend, x + dx + Math.cos(a) * L, y + dy + Math.sin(a) * L)
+      g.stroke()
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(3, 3)
+  t.anisotropy = 8
+  return t
+}
+
 // ------------------------------------------------------------------------------------------------ the scene
 export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) {
   const p = ctx.pic, R = rng(p.seed)
@@ -162,13 +190,12 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
   // the goblin, bind pose, standing; dressed (one skate, cap) before the pose so both ride their bones
   const f = await ctx.figure('/art/characters/game/goblin.glb', '', 0, 1.25)
   f.wrap.updateMatrixWorld(true)
-  f.bone('RightFoot').scale.setScalar(0.62) // his big foot drawn in so it fits inside the boot
   const foot = f.at('RightFoot'), toe = f.at('RightToe_End')
-  const footL = Math.hypot(toe.x - foot.x, toe.z - foot.z), skate = await oneSkate(footL * 2.4) // round his whole foot
-  skate.position.set(foot.x, 0, foot.z - footL * 1.0)
+  const footL = Math.hypot(toe.x - foot.x, toe.z - foot.z), skate = await oneSkate(footL * 1.75) // a little bigger than his foot: never the biggest shape
+  skate.position.set(foot.x, 0, foot.z - footL * 0.55)
   skate.updateMatrixWorld(true); f.bone('RightFoot').attach(skate)
   const head = f.at('Head'), crown = f.at('HeadTop_End'), hr = crown.distanceTo(head)
-  const [cr, cy, cz, ct] = [0.9, -0.15, -0.45, -1.1] // size, up, back, tilt (x head radius)
+  const [cr, cy, cz, ct] = [0.72, -0.3, -0.7, -1.35] // size, up, back, tilt (x head radius): pushed back, ears free
   const hat = cap(hr * cr, p.seed)
   hat.position.copy(crown).add(new THREE.Vector3(0, hr * cy, hr * cz))
   hat.rotation.x = ct // pulled onto the back of the head
@@ -191,9 +218,10 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
 
   // body footprint (2D capsules over the snow): the snow rim heaps round it, thickest at the head
   const seg = (a: string, b: string, r: number, rim = 1) => [f.at(a), f.at(b), r, rim] as const // rim: the heap's share
-  const caps = [seg('Hips', 'Spine2', 0.2), seg('Spine2', 'Head', 0.17), seg('Head', 'HeadTop_End', 0.13), seg('LeftArm', 'LeftForeArm', 0.07, 0.3),
-    seg('LeftForeArm', 'LeftHand', 0.06, 0.3), seg('RightArm', 'RightForeArm', 0.07, 0.3), seg('RightForeArm', 'RightHand', 0.06, 0.3),
-    seg('LeftUpLeg', 'LeftLeg', 0.09, 0.5), seg('LeftLeg', 'LeftFoot', 0.07, 0.4), seg('RightUpLeg', 'RightLeg', 0.09, 0.5)]
+  const caps = [seg('Hips', 'Spine2', 0.2), seg('Spine2', 'Head', 0.17), seg('Head', 'HeadTop_End', 0.13), seg('LeftArm', 'LeftForeArm', 0.07, 0.7),
+    seg('LeftForeArm', 'LeftHand', 0.06, 0.7), seg('LeftHand', 'LeftHandMiddle4', 0.06, 0.7), seg('RightArm', 'RightForeArm', 0.07, 0.7),
+    seg('RightForeArm', 'RightHand', 0.06, 0.7), seg('RightHand', 'RightHandMiddle4', 0.06, 0.7), seg('LeftUpLeg', 'LeftLeg', 0.09, 0.7),
+    seg('LeftLeg', 'LeftFoot', 0.07, 0.6), seg('LeftFoot', 'LeftToe_End', 0.06, 0.6), seg('RightUpLeg', 'RightLeg', 0.09, 0.7)] // a rim round all of him
   /** Distance (across the ground) from the body's outline, and the rim share of the nearest part. */
   const d2 = (x: number, z: number): [number, number] => {
     let best = 9, k = 1
@@ -222,12 +250,12 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
   const edgeAt = (w: number) => p.edge + 0.12 * Math.sin(w * 0.9 + 0.4) - 0.05 * w // the rink edge, a gentle curve
   const height = (x: number, z: number) => {
     const u = along(x, z), w = across(x, z), e = edgeAt(w)
-    const top = p.bank - u * Math.tan(pitch) // the bank leans with him: higher at the lip, lower where his head went in
-    let y = -0.12 + (top + 0.12) * ss(e - 0.05, e + 0.4, u) // a soft rounded lip, no wall
+    const top = p.bank - Math.max(u, -0.25) * Math.tan(pitch) // the bank leans with him: lower where his head went in
+    let y = -0.12 + (top + 0.12) * ss(e - 0.1, e + 0.6, u) // a soft rounded lip, no wall
     if (u > e - 0.1) for (const [bx, bz, s, a] of bumps) y += a * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (s * s)) * ss(e, e + 0.5, u)
-    const fz = ss(e - 0.1, e + 0.3, u) * (1 - ss(feetU - 0.35, feetU - 0.1, u)) // the ploughed furrow, rink edge to his feet
-    y -= fz * p.bank * 0.75 * Math.exp(-((w / 0.17) ** 2))
-    y += fz * 0.09 * Math.exp(-(((Math.abs(w) - 0.3) / 0.1) ** 2)) // its sides heaped up
+    const fz = ss(e - 0.1, e + 0.2, u) * (1 - ss(feetU - 0.1, feetU + 0.15, u)) // the ploughed furrow, rink edge to his feet
+    y -= fz * p.bank * 0.85 * Math.exp(-((w / 0.24) ** 2))
+    y += fz * 0.12 * Math.exp(-(((Math.abs(w) - 0.4) / 0.12) ** 2)) // its sides heaped up
     y = pressed(x, z, y, ss(e + 0.05, e + 0.35, u)) // (not on the lip: his feet come off it)
     const [d, k] = d2(x, z), rim = k * (0.07 + 0.08 * ss(feetU, headU + 0.2, u)) // the pushed-up rim, thickest at the head
     if (u > e && d > -0.02) y += rim * Math.exp(-(((d - 0.08) / 0.08) ** 2)) * ss(e, e + 0.4, u) * ss(-0.02, 0.03, d)
@@ -244,20 +272,23 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
 
   // the rink: batchc's lake ice, two skate grooves straight off it toward his feet, frost along the edge
   const ice = new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2),
-    new THREE.MeshPhysicalMaterial({ map: iceTexture(p.seed), color: '#dce8f0', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }))
+    new THREE.MeshPhysicalMaterial({ map: rinkTexture(p.seed), roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.6 }))
   ice.position.set(hp.x, 0, hp.z); ice.receiveShadow = true
   const marks = new THREE.Group()
-  const grooveMat = new THREE.MeshStandardMaterial({ color: '#5d7d94', roughness: 0.6, transparent: true, opacity: 0.85 })
+  const grooveMat = new THREE.MeshStandardMaterial({ color: '#4a6a84', roughness: 0.6, transparent: true, opacity: 0.9 })
   const e0 = edgeAt(0)
   for (const off of [-0.06, 0.06]) {
-    const L = 3.2, g = new THREE.Mesh(new THREE.PlaneGeometry(0.022, L).rotateX(-Math.PI / 2), grooveMat)
+    const L = 3.4, g = new THREE.Mesh(new THREE.PlaneGeometry(0.022, L).rotateX(-Math.PI / 2), grooveMat)
     g.rotation.y = yaw - Math.PI / 2 // its length along the heading
     const c = hp.clone().addScaledVector(h, e0 - L / 2 + 0.05).add(new THREE.Vector3(h.z, 0, -h.x).multiplyScalar(off))
     g.position.set(c.x, 0.002, c.z); marks.add(g)
+    const ga = c.clone().addScaledVector(h, L / 2), gb = hp.clone().addScaledVector(h, feetU).add(new THREE.Vector3(h.z, 0, -h.x).multiplyScalar(off)) // on into the furrow floor
+    const pts = Array.from({ length: 24 }, (_, i) => { const q = ga.clone().lerp(gb, i / 23); return new THREE.Vector3(q.x, height(q.x, q.z) + 0.006, q.z) })
+    marks.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.008, 4), grooveMat))
   }
   const fc = document.createElement('canvas'); fc.width = 512; fc.height = 64
   const fg = fc.getContext('2d')!
-  for (let i = 0; i < 1400; i++) { const y = R() ** 1.6 * 64; fg.fillStyle = `rgba(245,250,255,${(1 - y / 64) * (0.2 + R() * 0.5)})`; fg.fillRect(R() * 512, 64 - y, 1 + R() * 3, 1 + R() * 2) }
+  for (let i = 0; i < 2200; i++) { const y = R() ** 1.6 * 64; fg.fillStyle = `rgba(245,250,255,${(1 - y / 64) * (0.1 + R() * 0.3)})`; fg.beginPath(); fg.arc(R() * 512, 64 - y, 0.4 + R() * 0.9, 0, 7); fg.fill() } // soft rime, no blocks
   const frostTex = new THREE.CanvasTexture(fc); frostTex.colorSpace = THREE.SRGBColorSpace
   const frost = new THREE.Mesh(new THREE.PlaneGeometry(6, 0.5).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: frostTex, transparent: true, roughness: 0.7, depthWrite: false }))
   frost.rotation.y = yaw + Math.PI / 2 // along the edge, densest at it
@@ -266,12 +297,16 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
 
   // the spray: a low cloud of flakes still settling over him, a few clumps of snow on his back and on the ice
   const fl: number[] = []
-  for (let i = 0; i < 44; i++) {
-    const u = headU * (R() * 1.5 - 0.4), w = (R() - 0.5) * 1.6
-    fl.push(hp.x + h.x * u + h.z * w, p.bank + 0.08 + R() ** 1.5 * 0.5, hp.z + h.z * u - h.x * w)
+  for (let i = 0; i < 150; i++) { // most of it round his head and shoulders, where he went in
+    const u = headU * (0.2 + R() ** 0.7 * 1.1), w = (R() - 0.5) * (0.6 + R())
+    fl.push(hp.x + h.x * u + h.z * w, p.bank + 0.05 + R() ** 2 * 0.45, hp.z + h.z * u - h.x * w)
   }
   const flakes = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(fl, 3)),
-    new THREE.PointsMaterial({ map: softDot(), color: '#f2f8ff', size: 0.035, transparent: true, opacity: 0.9, depthWrite: false }))
+    new THREE.PointsMaterial({ map: softDot(), color: '#f2f8ff', size: 0.03, transparent: true, opacity: 0.9, depthWrite: false }))
+  const puff: number[] = [] // the cloud itself: a few big faint puffs
+  for (let i = 0; i < 14; i++) { const u = headU * (0.4 + R() * 0.8), w = (R() - 0.5) * 0.9; puff.push(hp.x + h.x * u + h.z * w, p.bank + 0.1 + R() * 0.25, hp.z + h.z * u - h.x * w) }
+  const cloud = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(puff, 3)),
+    new THREE.PointsMaterial({ map: softDot(), color: '#eef5ff', size: 0.32, transparent: true, opacity: 0.22, depthWrite: false }))
   const clumps = new THREE.Group()
   const clump = (at: THREE.Vector3, r: number) => {
     const g = mergeVertices(new THREE.IcosahedronGeometry(r, 2).deleteAttribute('uv').deleteAttribute('normal'))
@@ -284,9 +319,9 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
   clump(back('Spine', 'Spine2', 0.3).add(new THREE.Vector3(0.03, 0.1, 0.05)), 0.05)
   clump(back('Spine1', 'Spine2', 0.8).add(new THREE.Vector3(-0.05, 0.1, -0.06)), 0.035)
   clump(back('Hips', 'LeftUpLeg', 0.9).add(new THREE.Vector3(0, 0.08, 0)), 0.03)
-  for (let i = 0; i < 6; i++) {
-    const u = e0 - 0.15 - R() * 0.6, w = (R() - 0.5) * 1.2
-    clump(new THREE.Vector3(hp.x + h.x * u + h.z * w, 0.01, hp.z + h.z * u - h.x * w), 0.02 + R() * 0.03)
+  for (let i = 0; i < 4; i++) {
+    const u = e0 - 0.1 - R() * 0.4, w = (R() - 0.5) * 0.8
+    clump(new THREE.Vector3(hp.x + h.x * u + h.z * w, 0.005, hp.z + h.z * u - h.x * w), 0.01 + R() * 0.015)
   }
 
   // sparkle on the bank (sparse) and a few pines along the top edge, out in the fog
@@ -296,13 +331,20 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
     if (along(x, z) < edgeAt(across(x, z)) + 0.3 || d2(x, z)[0] < 0.02) continue
     gl.push(x, height(x, z) + 0.004, z)
   }
-  const pines = new PineForest(p.pines.map(([x, z, s]) => [x, p.bank, z, s]), 3)
+  const pines = new PineForest(p.pines.map(([nx, b, s]) => { // [screen x -1..1, metres in from the top edge, scale]: crowns cropped by it
+    cam.updateMatrixWorld(true)
+    const ray = new THREE.Vector3(nx, 1, 0.5).unproject(cam).sub(cam.position).normalize()
+    let t = 0.5; while (t < 20 && cam.position.y + ray.y * t > height(cam.position.x + ray.x * t, cam.position.z + ray.z * t)) t += 0.02
+    const g = cam.position.clone().addScaledVector(ray, t), back = new THREE.Vector3(ray.x, 0, ray.z).normalize()
+    g.addScaledVector(back, -b)
+    return [g.x, height(g.x, g.z) - 0.05, g.z, s]
+  }), 3)
 
-  if (!POSE_CHECK) scene.add(bank, ice, marks, flakes, clumps, glintPoints(gl))
+  if (!POSE_CHECK) scene.add(bank, ice, marks, flakes, cloud, clumps, glintPoints(gl))
   scene.add(pines.group)
   const lights = ctx.rig(scene, cam, V(p.target), 2.4, p)
   lights.key.shadow.radius = 6
-  lights.fill.color.set('#cfe2ff')
-  scene.add(new THREE.HemisphereLight('#bcd4f0', '#3a4a5a', 0.5))
-  return { scene, vignette: p.vignette }
+  lights.fill.color.set('#a9c6f0')
+  scene.add(new THREE.HemisphereLight('#9fbde6', '#2e3e52', 0.55)) // snow in shadow goes blue-grey
+  return { scene, vignette: p.vignette, env: 0.55 } // a dim sky: the low key's shadows carry
 }

@@ -1,5 +1,5 @@
 // Listing pictures, batch C (docs/art/game-listing.md 5, 7, 10): the Checkers 3x3 position and Texas Hold'em's 7-2
-// offsuit, ALL IN, and the lake ice Ice Shenanigans' starfish (starfish.ts) lies beside. Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
+// offsuit, ALL IN (Ice Shenanigans' picture: starfish.ts). Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
 // kept apart only for the tool's per-file size limit.
 import * as THREE from 'three'
 import { captionLayer, loadCinzel, rng } from './parts'
@@ -25,41 +25,6 @@ function shadowCatcher(size: number, y: number, opacity: number) {
   m.receiveShadow = true
   return m
 }
-
-// ------------------------------------------------------------------------------------------------ Ice Shenanigans' ice
-/** Lake ice: blue-white, a few long skate scratches, frost crystals gathered toward the edges (canvas, seeded). */
-export function iceTexture(seed: number): THREE.CanvasTexture {
-  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S
-  const g = c.getContext('2d')!, R = rng(seed)
-  const bg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.7)
-  bg.addColorStop(0, '#9ec4dc'); bg.addColorStop(0.6, '#86b0cc'); bg.addColorStop(1, '#b8d4e6')
-  g.fillStyle = bg; g.fillRect(0, 0, S, S)
-  for (let i = 0; i < 40; i++) { // cloudy depth under the surface
-    const x = R() * S, y = R() * S, r = 40 + R() * 160
-    const gr = g.createRadialGradient(x, y, 0, x, y, r)
-    gr.addColorStop(0, `rgba(${R() < 0.5 ? '230,242,250' : '60,100,130'},${0.05 + R() * 0.08})`); gr.addColorStop(1, 'rgba(0,0,0,0)')
-    g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r)
-  }
-  g.lineCap = 'round'
-  for (let i = 0; i < 26; i++) { // skate scratches: long shallow arcs
-    const x = R() * S, y = R() * S, a = R() * Math.PI, L = 200 + R() * 500, bend = (R() - 0.5) * 160
-    g.strokeStyle = `rgba(240,248,255,${0.25 + R() * 0.35})`; g.lineWidth = 0.8 + R() * 1.6
-    g.beginPath(); g.moveTo(x, y)
-    g.quadraticCurveTo(x + Math.cos(a) * L / 2 - Math.sin(a) * bend, y + Math.sin(a) * L / 2 + Math.cos(a) * bend, x + Math.cos(a) * L, y + Math.sin(a) * L)
-    g.stroke()
-  }
-  for (let i = 0; i < 900; i++) { // frost crystals, thicker toward the edges
-    const x = R() * S, y = R() * S, e = Math.max(Math.abs(x / S - 0.5), Math.abs(y / S - 0.5)) * 2
-    if (R() > e ** 3) continue
-    const r = 2 + R() * 7, a0 = R() * Math.PI
-    g.strokeStyle = `rgba(250,253,255,${0.4 + R() * 0.5})`; g.lineWidth = 0.7
-    for (let k = 0; k < 3; k++) { const a = a0 + (k * Math.PI) / 3; g.beginPath(); g.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke() }
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
-  return t
-}
-
 
 // ------------------------------------------------------------------------------------------------ Checkers
 /** A checkers man: a lathe with a ridged rim (diameter 1, height `h`), lacquer, the rim's top edge worn paler. */
