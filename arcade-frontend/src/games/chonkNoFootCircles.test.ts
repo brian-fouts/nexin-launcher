@@ -83,6 +83,18 @@ const water: Scene = (i) => {
   g.board = g.roster.map((r: any) => [r[0], 0, 0, 0, 0]);
   return g;
 };
+/** Items under and round chonks (plan step 8): a mine and a totem right under two chonks, a Wall beside one, a chonk in
+ *  a Giant's Arm lob, my inventory full of items. */
+const items: Scene = (i) => {
+  const g: any = view();
+  g.fx_on = [["mine", 0, ME.x, ME.y + 10, 1, 0], ["totem", 0, WADER.x, WADER.y + 8, 14, 200], ["mine", 1, FOE.x, FOE.y, 1, 0],
+    ["wall", 0, ME.x + 60, ME.y, 10, 500]];
+  g.chonks.push({ id: "t", tm: 1, r: 25, a: 0, hp: 100, mhp: 100, x: 500 + i * 10, y: 300, th: Math.min(1, i / 10) });
+  g.roster = [...g.roster, ["t", "T", 1, 4]];
+  g.board = g.roster.map((r: any) => [r[0], 0, 0, 0, 0]);
+  g.me.inv = [["flare", 2, 0], ["wall", 1, 30], ["totem", 1, 0], ["mines", 2, 0, 120], ["grapple", 1, 0], ["arm", 1, 0]];
+  return g;
+};
 /** A circle-ish call centred within a chonk's footprint (its feet: from its centre down to r below). */
 const atFeet = (c: Call) => {
   const x = c.a[0], y = c.a[1], rad = c.a[2]; // (world units: the frame draws under the camera transform)
@@ -118,6 +130,12 @@ describe("Chonk: no circles at the feet (owner 2026-12-13)", () => {
     expect(calls.length).toBeGreaterThan(0); // (the recorder sees the frame's circles: the snack-free scene still draws some)
     expect(calls.filter(atFeet)).toEqual([]); // (the 2D fallback body is drawn at a translated 0, 0: not at the feet)
     expect(calls.filter((c) => c.dash)).toEqual([]); // the old own-player ring was the only dashed circle
+  });
+
+  it("with items (step 8): a mine and a totem under chonks, a Wall, an Arm lob, a full bar: no ring or circle at the feet", async () => {
+    await drawFrames(true, items, 20);
+    expect(calls.filter(atFeet)).toEqual([]);
+    expect(calls.filter((c) => c.dash)).toEqual([]);
   });
 
   it("in the water: landing from a throw, a drag let go, wading: no splash ring, crown ring or any circle at the feet", async () => {

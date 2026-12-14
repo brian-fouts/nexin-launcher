@@ -1,5 +1,5 @@
 {
- "rules_v": 1,
+ "rules_v": 2,
  "w": 1628,
  "h": 612,
  "fountain": [
@@ -27,5 +27,5 @@
   "edges",
   "fountain"
  ],
- "walls_live": false
+ "walls_live": true
 }

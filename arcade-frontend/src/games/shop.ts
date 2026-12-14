@@ -4,8 +4,8 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, shopLayout, spriteCss, tooltip,
-  type Atlas, type ShopDef, type ShopItem,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
+  type Atlas, type ShopDef, type ShopGroup, type ShopItem,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
 
@@ -24,6 +24,22 @@ export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
     }
   } catch { /* no atlas yet: placeholders */ }
   return drawPlaceholders(def);
+}
+
+/** A group's atlas (public/sprites/<game>/<atlas>.json, e.g. Chonk's items.json): the artist's frames, else placeholders. */
+export async function loadGroupAtlas(game: string, g: ShopGroup): Promise<Atlas> {
+  const keys = g.items.map((i) => i.key);
+  try {
+    const url = `/sprites/${game}/${g.atlas}.json`;
+    const r = await fetch(url, { cache: "no-cache" });
+    if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
+      const a = await r.json();
+      const bad = atlasProblems(a, keys);
+      if (!bad.length) return { ...a, image: atlasImageUrl(url, a.image) };
+      console.warn(`${g.atlas} atlas for ${game} not used:`, bad.join("; "));
+    }
+  } catch { /* placeholders */ }
+  return drawPlaceholders({ title: g.title, key: "", items: g.items });
 }
 
 function drawPlaceholders(def: ShopDef): Atlas {
@@ -46,7 +62,9 @@ export class Shop {
   private grid = document.createElement("div");
   private tipTitle = document.createElement("div");
   private tipLines = document.createElement("div");
-  private cells = new Map<string, { el: HTMLButtonElement; pic: HTMLSpanElement; lv: HTMLSpanElement; cost: HTMLSpanElement }>();
+  private cells = new Map<string, { el: HTMLButtonElement; pic: HTMLSpanElement; lv: HTMLSpanElement; cost: HTMLSpanElement; sell: HTMLSpanElement }>();
+  private atlasOf = new Map<string, number>(); // a group item's key -> its group (its atlas)
+  private groupAtlas: (Atlas | null)[] = [];
   private items = new Map<string, ShopItem>();
   private atlas: Atlas | null = null;
   private hover: string | null = null;
@@ -57,7 +75,8 @@ export class Shop {
   private guard = new ClosedGuard();
   private pics = new Map<string, string>(); // a game's own picture per item (Castle Squabble's baked buildings)
 
-  constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void) {
+  constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void,
+    private readonly onSell?: (key: string) => void) {
     this.el.className = "shop";
     this.el.hidden = true;
     const head = document.createElement("div");
@@ -68,7 +87,7 @@ export class Shop {
     close.className = "shop-close"; close.textContent = "✕"; close.title = "Close (Esc)";
     close.onclick = () => this.close();
     head.append(title, close);
-    this.grid.className = "shop-grid";
+    this.grid.className = def.groups?.length ? "shop-grid grouped" : "shop-grid";
     const tip = document.createElement("div");
     tip.className = "shop-tip";
     this.tipTitle.className = "shop-tip-title";
@@ -76,14 +95,15 @@ export class Shop {
     tip.append(this.tipTitle, this.tipLines);
     this.el.append(head, this.grid, tip);
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
-    for (const it of def.items) {
+    const cell = (it: { key: string; hot?: string }) => {
       const b = document.createElement("button");
       b.className = "shop-cell";
       const hot = document.createElement("span"); hot.className = "hot"; hot.textContent = it.hot ?? "";
       const pic = document.createElement("span"); pic.className = "pic";
       const lv = document.createElement("span"); lv.className = "lv";
       const cost = document.createElement("span"); cost.className = "cost";
-      b.append(hot, pic, lv, cost);
+      const sell = document.createElement("span"); sell.className = "shop-sell"; sell.hidden = true;
+      b.append(hot, pic, lv, cost, sell);
       b.onpointerenter = () => { this.hover = it.key; this.paintTip(); };
       b.onpointerleave = () => { if (this.hover === it.key) { this.hover = null; this.paintTip(); } };
       // a click on a cell is the shop's alone (tech F2): never a shot, a walk order or a move in the game under it
@@ -91,12 +111,23 @@ export class Shop {
         e.preventDefault();
         e.stopPropagation();
         if (shopClick(e.button) !== "buy") return;
-        if (!b.classList.contains("off") && !b.classList.contains("max")) this.onBuy(it.key);
+        // an owned item's "Sell" chip sells (step 8): a click there never buys
+        if (!sell.hidden && e.target === sell) { if (!b.classList.contains("off")) this.onSell?.(it.key); }
+        else if (!b.classList.contains("off") && !b.classList.contains("max") && !b.classList.contains("full")) this.onBuy(it.key);
         this.hover = it.key; this.paintTip();
       };
       this.grid.append(b);
-      this.cells.set(it.key, { el: b, pic, lv, cost });
-    }
+      this.cells.set(it.key, { el: b, pic, lv, cost, sell });
+    };
+    for (const it of def.items) cell(it);
+    (def.groups ?? []).forEach((g, gi) => {
+      const head = document.createElement("div");
+      head.className = "shop-group"; head.textContent = g.title;
+      this.grid.append(head);
+      for (const it of g.items) { cell(it); this.atlasOf.set(it.key, gi); }
+      this.groupAtlas.push(null);
+      loadGroupAtlas(game, g).then((a) => { this.groupAtlas[gi] = a; this.cell = 0; }).catch(() => { /* blank */ });
+    });
     hud.append(this.el);
     loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; }).catch(() => { /* icons stay blank */ });
   }
@@ -121,7 +152,7 @@ export class Shop {
 
   /** Fits the grid into the play area (`w` x `h` px, between the HUD bars); cheap when nothing changed. */
   fit(w: number, h: number, bottom: number) {
-    const L = shopLayout(this.def.items.length, w, h);
+    const L = shopDefLayout(this.def, w, h);
     this.el.style.bottom = `${bottom + 8}px`;
     if (L.cell === this.cell && L.cols === this.cols) return;
     this.cols = L.cols;
@@ -132,17 +163,19 @@ export class Shop {
     const box = Math.round(L.cell * 0.62);
     for (const [k, c] of this.cells) {
       if (this.paintPic(k)) continue;
-      const f = this.atlas?.frames[k];
-      if (this.atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
+      const gi = this.atlasOf.get(k);
+      const atlas = gi === undefined ? this.atlas : this.groupAtlas[gi];
+      const f = atlas?.frames[k];
+      if (atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
         Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
           lineHeight: `${box}px`, textAlign: "center", backgroundImage: "none" });
         c.pic.textContent = this.def.items.find((i) => i.key === k)?.placeholder ?? "";
         continue;
       }
-      if (!this.atlas || !f) continue;
-      const s = spriteCss(this.atlas, f, box);
+      if (!atlas || !f) continue;
+      const s = spriteCss(atlas, f, box);
       c.pic.textContent = "";
-      Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${this.atlas.image}")`,
+      Object.assign(c.pic.style, { width: `${s.w}px`, height: `${s.h}px`, backgroundImage: `url("${atlas.image}")`,
         backgroundSize: s.size, backgroundPosition: s.pos });
     }
   }
@@ -167,7 +200,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.level, i.cost, i.badge, i.held, i.full, i.about]), g, disabled]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra]), g, disabled]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;
@@ -181,7 +214,9 @@ export class Shop {
       c.el.classList.toggle("max", isMax(it) || !!it.held);
       c.el.classList.toggle("poor", !isMax(it) && !it.held && g < it.cost);
       c.el.classList.toggle("full", !!it.full);
-      c.el.setAttribute("aria-label", `${it.label}, level ${it.level} of ${it.max}, ${costText(it)}`);
+      c.sell.hidden = it.sell === undefined;
+      if (it.sell !== undefined) c.sell.textContent = `Sell ${it.sell}g`;
+      c.el.setAttribute("aria-label", it.item ? `${it.label}${it.badge ? `, ${it.badge}` : ""}, ${costText(it)}` : `${it.label}, level ${it.level} of ${it.max}, ${costText(it)}`);
     }
     this.paintTip();
   }
@@ -199,6 +234,7 @@ export class Shop {
       const d = document.createElement("div");
       d.textContent = l;
       if (i === 0) d.className = isMax(it) ? "max" : t.can ? "cost" : "cost poor";
+      else if (it.item) d.className = "about"; // the item's effect: two lines (hud.css)
       return d;
     }));
   }

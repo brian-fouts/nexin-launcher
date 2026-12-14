@@ -1,0 +1,125 @@
+// Chonk Sticks inventory step 8 (docs/arcade/chonk-sticks.md step 8; tech C42): slot keys by e.code (Q E R F G C),
+// nothing on w a s d u space x, a held key's repeat ignored, AZERTY; each slot tile's look; Giant's Arm's two targets;
+// the bar's layout (BAR_H unchanged); the shop with the Items group fits with no scrollbar; the Items group's cells.
+import { describe, expect, it } from "vitest";
+import { ARM_GRAB, ARM_THROW, PASSIVE, SLOT_CODES, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp } from "./chonkInventoryLogic";
+import { ITEM_KEYS, chonkItemShopItems, sellValue, type ItemCatalog, type InvRow } from "./chonkShopLogic";
+import { BAR_H, TILE_W, barLayout } from "./commandBarLogic";
+import { HUD_BAR, SHOPS, playArea, shopDefLayout, tooltip } from "./shopLogic";
+
+const CAT: ItemCatalog = {
+  flare: { name: "Flare", kind: "consumable", price: 50, charges: 1, cap: 3, cd: 1, text: "Throw at the cursor: lifts the fog." },
+  wall: { name: "Wall", kind: "consumable", price: 85, charges: 1, cap: 1, cd: 1, text: "Plant a palisade." },
+  totem: { name: "Healing totem", kind: "consumable", price: 30, charges: 1, cap: 2, cd: 1, text: "Heals." },
+  backhook: { name: "Backhook", kind: "permanent", price: 400, charges: 1, cap: 1, cd: 0, text: "Catches." },
+  bouncy: { name: "Bouncy hook", kind: "permanent", price: 350, charges: 1, cap: 1, cd: 0, text: "Grows." },
+  grapple: { name: "Grappling hook", kind: "permanent", price: 450, charges: 1, cap: 1, cd: 25, text: "Pulls you." },
+  arm: { name: "Giant's Arm", kind: "permanent", price: 400, charges: 1, cap: 1, cd: 25, text: "Lobs a chonk." },
+  mines: { name: "Land mines", kind: "permanent", price: 400, charges: 3, cap: 3, cd: 1, text: "Up to 3 mines." },
+};
+const key = (code: string, k: string, o: Record<string, boolean> = {}) => ({ code, key: k, ...o });
+
+describe("slot keys (by e.code; WASD is movement only)", () => {
+  it("Q E R F G C cast slots 1-6", () => {
+    expect(SLOT_CODES.map((c, i) => slotKey(key(c, SLOT_HOT[i].toLowerCase())))).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+  it("nothing on w a s d u space x (or arrows, Esc), whatever the code", () => {
+    for (const [c, k] of [["KeyW", "w"], ["KeyA", "a"], ["KeyS", "s"], ["KeyD", "d"], ["KeyU", "u"], ["Space", " "], ["KeyX", "x"],
+      ["ArrowUp", "ArrowUp"], ["Escape", "Escape"], ["Digit1", "1"]]) expect(slotKey(key(c, k))).toBe(null);
+  });
+  it("a held key's repeat and modified keys are ignored", () => {
+    expect(slotKey(key("KeyQ", "q", { repeat: true }))).toBe(null);
+    for (const m of ["ctrlKey", "metaKey", "altKey", "shiftKey"]) expect(slotKey(key("KeyE", "e", { [m]: true }))).toBe(null);
+    expect(slotKeyUp(key("KeyQ", "q", { repeat: true }))).toBe(0); // a release still ends the Arm's hold
+  });
+  it("AZERTY: the physical Q key types 'a' and walks left (never a slot); the key labelled Q casts slot 1", () => {
+    expect(slotKey(key("KeyQ", "a"))).toBe(null);
+    expect(slotKey(key("KeyA", "q"))).toBe(0);
+    expect(slotKey(key("KeyW", "z"))).toBe(null); // AZERTY's walk-up key is no slot
+    expect(slotKey(key("KeyE", "e"))).toBe(1);
+  });
+});
+
+describe("slot tiles (A6, C42)", () => {
+  it("empty, charges, cooldown sweep, passive, mines left + refill", () => {
+    const L = new SlotLooks();
+    const inv: InvRow[] = [0, ["flare", 2, 0], ["grapple", 1, 125], ["backhook", 1, 0], ["mines", 1, 0, 150], ["mines", 0, 0, 50]];
+    const [e, fl, gr, bh, m1, m0] = L.looks(inv, CAT);
+    expect(e).toMatchObject({ item: null, empty: true, cost: "", cool: 0 });
+    expect(e.desc).toContain("Q");
+    expect(fl).toMatchObject({ item: "flare", label: "Flare", cost: "2", cool: 0, passive: false, empty: false });
+    expect(gr.cool).toBeCloseTo(12.5 / 25); // a 25 s cooldown half run
+    expect(gr.cost).toBe("");
+    expect(bh).toMatchObject({ passive: true, cool: 0, cost: "" });
+    expect(PASSIVE.has("bouncy")).toBe(true);
+    expect(m1).toMatchObject({ cost: "1", dim: false, fill: 0 }); // refill just started (the longest seen = full turn)
+    expect(m0).toMatchObject({ cost: "0", dim: true });
+    const later = L.looks([0, 0, 0, 0, ["mines", 1, 0, 75], 0], CAT)[4];
+    expect(later.fill).toBeCloseTo(0.5);
+  });
+  it("a recast longer than the catalog cooldown (the Wall's 250 s) sweeps from full", () => {
+    const L = new SlotLooks();
+    expect(L.looks([["wall", 1, 2500], 0, 0, 0, 0, 0], CAT)[0].cool).toBe(1);
+    expect(L.looks([["wall", 1, 1250], 0, 0, 0, 0, 0], CAT)[0].cool).toBeCloseTo(0.5);
+  });
+  it("8 tiles + Stop (Hook, six slots, Shop, Stop) stay full size in one row at 1280 px; BAR_H unchanged", () => {
+    const L = barLayout(9, 1280);
+    expect(L).toMatchObject({ rows: 1, height: BAR_H, tileW: TILE_W });
+    expect(BAR_H).toBe(HUD_BAR);
+  });
+});
+
+describe("shop: the seven stats + the Items group, no scrollbar", () => {
+  it("fits at 1280 x 720 (15 cells, a heading row)", () => {
+    const { w, h } = playArea(1280, 720, HUD_BAR);
+    const def = SHOPS["chonk-sticks"];
+    const L = shopDefLayout(def, w, h);
+    expect(def.items.length + (def.groups?.[0].items.length ?? 0)).toBe(15);
+    expect(L.fits).toBe(true);
+    expect(L.width).toBeLessThanOrEqual(w);
+    expect(L.height).toBeLessThanOrEqual(h);
+    expect(L.rows).toBe(2); // 7 stats in a row, 8 items in a row
+  });
+  it("the Items group holds every item of the catalog, with no buy hotkeys (1-7 stay the stats')", () => {
+    expect([...ITEM_KEYS].sort()).toEqual(Object.keys(CAT).sort());
+    expect(SHOPS["chonk-sticks"].items.map((i) => i.hot)).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
+  });
+  it("cells: price, owned count, Inventory full / stack full / yours, sell value (C34)", () => {
+    const free = chonkItemShopItems(CAT, [["flare", 2, 0], 0, 0, 0, 0, 0]);
+    const fl = free.find((i) => i.key === "flare")!;
+    expect(fl).toMatchObject({ label: "Flare", cost: 50, badge: "x2", full: false, sell: 50 }); // the whole slot: 2 x 25
+    expect(tooltip(fl, 1000).lines[0]).toBe("Cost: 50g · 1 charge a buy, up to 3 · sells for 50g");
+    expect(tooltip(fl, 1000).lines[1]).toBe(CAT.flare.text);
+    expect(free.find((i) => i.key === "wall")).toMatchObject({ full: false, sell: undefined });
+    const fullInv: InvRow[] = [["flare", 3, 0], ["wall", 1, 0], ["totem", 2, 0], ["backhook", 1, 0], ["arm", 1, 0], ["mines", 3, 0]];
+    const items = chonkItemShopItems(CAT, fullInv);
+    expect(items.find((i) => i.key === "grapple")).toMatchObject({ full: true, fullText: "Inventory full" });
+    expect(items.find((i) => i.key === "flare")).toMatchObject({ full: true, fullText: "Stack full (3)", sell: 75 });
+    expect(items.find((i) => i.key === "arm")).toMatchObject({ full: true, fullText: "Yours", badge: "owned", sell: 200 });
+    expect(tooltip(items.find((i) => i.key === "grapple")!, 0).lines[0]).toMatch(/^Inventory full · Cost: 450g/);
+    expect(sellValue(CAT.mines, 0)).toBe(200); // a permanent sells for half its price whatever it has ready
+  });
+  it("before the catalog arrives every item cell is greyed (nothing to buy blind)", () => {
+    expect(chonkItemShopItems(null, [0, 0, 0, 0, 0, 0]).every((i) => i.full)).toBe(true);
+  });
+});
+
+describe("Giant's Arm: the grab target, then the landing target (as the server picks them)", () => {
+  const me = { id: "me", x: 0, y: 0, r: 20, tm: 0 };
+  const near = { id: "ally", x: 60, y: 0, r: 20, tm: 0 }, shielded = { id: "s", x: 0, y: 60, r: 20, tm: 1, sh: 2 };
+  const far = { id: "foe", x: 500, y: 0, r: 20, tm: 1 }, out = { id: "x", x: ARM_THROW + 10, y: 0, r: 20, tm: 1 };
+  it("grabs within reach (body edge to body edge), never a shielded enemy", () => {
+    expect(armGrab(me, [me, near, shielded, far], 0, 60)?.id).toBe("ally");
+    expect(armGrab(me, [me, far], 500, 0)).toBe(null);
+    expect(armGrab(me, [me, { ...near, x: 20 + 20 + ARM_GRAB }], 0, 0)?.id).toBe("ally");
+  });
+  it("lands on the chonk nearest the cursor within throw range, never the grabbed one", () => {
+    expect(armLanding(me, "ally", [me, near, far, out], 700, 0)?.id).toBe("foe");
+    expect(armLanding(me, "ally", [me, near], 0, 0)).toBe(null);
+  });
+});
+
+it("Flare feedback text (HUD message line)", () => {
+  expect(flareText(1)).toBe("Flare: revealed 1 chonk");
+  expect(flareText(0)).toBe("Flare: revealed 0 chonks");
+});

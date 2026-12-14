@@ -43,6 +43,18 @@ export class MiniEl {
   getBoundingClientRect() { return { left: 0, top: 0, width: this.clientWidth, height: this.clientHeight }; }
   getContext() { return null; }
   toDataURL() { return "data:,"; }
+  /** `.class` only: the first descendant with it, else a child made for a `class="..."` span in innerHTML (CommandBar
+   *  builds its tiles from an HTML string), else null. */
+  querySelector(sel: string): MiniEl | null {
+    if (!sel.startsWith(".")) return null;
+    const cls = sel.slice(1), found = this.all(cls)[0];
+    if (found) return found;
+    if (!this.innerHTML.includes(`class="${cls}"`)) return null;
+    const e = new MiniEl("span");
+    e.className = cls;
+    this.append(e);
+    return e;
+  }
   /** Every descendant (depth first) whose class list has `cls`. */
   all(cls: string): MiniEl[] {
     const out: MiniEl[] = [];

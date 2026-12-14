@@ -178,7 +178,8 @@ def test_a_fresh_bot_idles_1_to_2_s_keeping_its_shield_then_plays(seed):
     assert bot.shield == 0  # then it moves (or throws) and the shield drops like anyone's
 
 
-def test_a_shielded_bot_still_buys():
+def test_a_shielded_bot_still_buys(monkeypatch):
+    monkeypatch.setattr(ch, "BOT_ITEMS", False)  # the stat spread alone (items would take the gold first)
     g, bot, _ = bot_game()
     bot.gold = 1000
     g.step(DT)

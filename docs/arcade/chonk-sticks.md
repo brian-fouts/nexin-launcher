@@ -26,6 +26,13 @@ Team hook-shot arena (genre: "Pudge Wars"). Code: `arcade-backend/arcade/games/c
   bullseye window 7 + 2 per chonk level (px from the target's center). Chonk radius 22 + 3 per level, MAX_CHONK 6.
 - Nobody walks over the river; dragged across, you stay on that bank until you die (a teammate's hook can pull you back).
 - Win: first team to the kill target (setting, default 15).
+- **Items (inventory step 8, 2026-12-14):** six slots, keys Q E R F G C (by physical key; the key labelled Q on
+  AZERTY; never W A S D, U, Space or X). A slot key or a click on its tile uses it at the mouse: Flare, Wall, Healing
+  totem, Land mines and Grappling hook cast at the cursor; Giant's Arm is held (grabs the chonk nearest the mouse
+  within reach, the aim line runs to it and on to the chonk nearest the mouse within throw range) and thrown on
+  release. Backhook and Bouncy are always on. Items survive death; a 7th item is refused ("Inventory full").
+  Bots buy and use items by the same rules (`BOT_ITEMS`). No rings or circles anywhere for items (owner 2026-12-13:
+  the plan's "own mines drawn with their trigger ring" and the Arm's "ranges drawn as faint rings" are struck).
 
 ## Economy + shop numbers (plan 2026-12-08 step 4: game-designer brief)
 
@@ -156,6 +163,13 @@ down by several hits: "Health soaks chip damage"). Game-over: each player's gold
   (team share, Comeback xN, Bounty +N), the death toast names the killer's top two stats plus a counter. Game-over
   summary: gold by source, spent, levels per stat. The stall is the shared merchant's bazaar stall
   (docs/art/shop-stall.md, 2026-12-10); item icons from `public/sprites/chonk-sticks/shop.json`.
+- **Items group (inventory step 8):** the same popover holds the seven stats (1-7 buy, unchanged) and, under an
+  "Items" heading, the eight items (a click buys `{act: "buy", item}`; icons from `public/sprites/chonk-sticks/items.json`).
+  7 + 8 cells in two rows at 1280x720, no scrollbar (shopLogic `shopDefLayout`). Tooltip: cost, charges per buy and
+  stack, sell value, the server's one-line effect text. An owned item shows "Sell Ng" in its cell (`{act: "sell",
+  slot}`); a greyed cell says why: "Inventory full", "Stack full (N)" or "Yours". The bar never buys. The catalog comes
+  from the server once per `items_v` (C36), cached in localStorage. Game-over screen: an Items column per player
+  ("Flare x3, Wall"); MATCHLOG already has `items_bought` / `items_used`.
 - **Hooks vs walls (tech S4):** each flying-out step is cut at the first wall (Liang-Barsky segment vs each rock + the
   four edges), so nothing behind a rock is hit through it; the hook reflects off the side it hit, every time
   (2026-12-13: no `bounce` setting, no one-bounce limit; BOUNCE_LIMIT 24 is only a stuck guard), until its range runs out. Returning hooks check nothing (pass through chonks).
@@ -1317,6 +1331,13 @@ live check (9). ROCKS never leave before the rockless terrain art ships (art-dir
    Tests: chonkInventoryLogic.test.ts (keys by code, nothing on w a s d u space, repeat ignored, AZERTY), bar
    layout/BAR_H, shop fit, a bar click never buys, shopNoAutoOpen. Perf record row (C44): 5v5, 4 Flares, Walls,
    4x throttle, >= 30 fps. Update "Rules" + "Shop". Deploy arcade-frontend.
+   **Built (game-dev, 2026-12-14):** bar = Hook (Space, owner 2026-12-13) + six slots + Shop + Stop = 9 tiles, still
+   one row of full 84 px tiles at 1280 px, BAR_H unchanged. Tiles: empty = recessed stone + the hotkey letter; charges
+   top right (11 px tabular-nums); cooldown/recast = the dark sweep; passive = brass rim, no glow; Land mines = mines
+   left 0-3 + the refill strip (`me.inv` mines row carries the next refill's tenths). Relabel/icon only when a slot's
+   item changes, the rest through CommandBar.update (C42). "Flare: revealed N chonks" (the `flare` event's `n` = enemies
+   in the light at landing) in the HUD message line for the thrower's team. Owner override: no aim rings; the Arm's
+   preview is the aim line only. `ITEMS_LIVE` + `BOT_ITEMS` on, `RULES_V` 2 (older clients are told to reload).
 9. **Live item check** (game-designer; no deploy) (G8). From MATCHLOG over >= 10 real matches (collect before each
    arcade-backend deploy): item gold share 15-35% per player, each item bought in >= 30% of matches, bots use 1-3
    Flares per match. Outside a band: a math-only game-designer -> level-designer retune.

@@ -172,11 +172,12 @@ def test_client_contract_fixture_is_current():
     assert json.loads(FIXTURE.read_text()) == want
 
 
-# ---------------------------------------------------------------- fix round 1: no hand-sent Wall while items are off
-def test_hand_sent_item_buy_and_use_are_refused_and_no_wall_is_ever_sent():
-    """Verifier 2026-12-14: the client has no item shop, but a hand-written buy + use placed a live Wall the client never
-    draws (c99b14c3). While items are off the server refuses them: no item, no Wall reflector, no wall row in any view."""
-    assert ch.ITEMS_LIVE is False and ch.BOT_ITEMS is False
+# ---------------------------------------------------------------- fix round 1 / step 8: a Wall exists only when drawn
+def test_items_off_refuses_hand_sent_item_buy_and_use(monkeypatch):
+    """Verifier 2026-12-14: a hand-written buy + use placed a live Wall the client never drew (c99b14c3). The switch
+    still works: with items off the server refuses them, no Wall reflector, no wall row in any view."""
+    monkeypatch.setattr(ch, "ITEMS_LIVE", False)
+    monkeypatch.setattr(ch, "BOT_ITEMS", False)
     g = game()
     a = g.chonks["a"]
     a.gold = 10_000
@@ -198,13 +199,37 @@ def test_hand_sent_item_buy_and_use_are_refused_and_no_wall_is_ever_sent():
             assert not any(row[0] == "wall" for row in g.view(pid).get("fx_on", []))
 
 
-def test_every_reflector_kind_creatable_while_items_are_off_is_drawn():
-    """Extends HC11: with items off, every reflector kind a live match can create is one the client draws (the
-    fixture's kinds minus Walls; vitest checks DRAWN against the fixture)."""
+def test_items_live_and_the_client_draws_walls():
+    """Step 8: items are live (people and bots), so Walls can stand in a match: the contract says so and the client's
+    fixture must list Walls among the drawn kinds (vitest: DRAWN covers every kind when walls_live)."""
+    assert ch.ITEMS_LIVE is True and ch.BOT_ITEMS is True
     c = contract()
-    assert c["walls_live"] is False
+    assert c["walls_live"] is True and "wall" in c["kinds"]
+    assert c["rules_v"] >= 2  # items live = a rules change: older clients are told to reload (HC12)
+
+
+def test_a_person_places_a_wall_and_every_view_on_its_side_gets_it():
+    g = game()
+    a = g.chonks["a"]
+    a.gold = 10_000
+    sx, sy, sw, sh = ch.SHOPS[a.team]
+    a.x = sx + sw + a.r + 2 if a.team == 0 else sx - a.r - 2
+    a.y = sy + sh / 2
+    g.command("a", {"act": "buy", "item": "wall"})
+    assert a.inv[0] and a.inv[0]["item"] == "wall"
+    a.x = ch.RIVER_L / 2 if a.team == 0 else (ch.RIVER_R + ch.W) / 2  # mid own bank, away from the stall
+    a.y = ch.H / 2 - 160
+    g.command("a", {"act": "use", "slot": 0, "tx": a.x, "ty": ch.H / 2 + 20})
+    assert "wall" in [r[0] for r in g.reflectors()]
+    assert any(row[0] == "wall" for row in g.view("a").get("fx_on", []))
+
+
+def test_every_reflector_kind_a_bot_match_creates_is_drawn():
+    """Extends HC11: with bots using items, every reflector kind a live match creates is one the client draws (the
+    fixture's kinds; vitest checks DRAWN against the fixture)."""
+    c = contract()
     live = [k for k in c["kinds"] if k != "wall" or c["walls_live"]]
-    assert live == ["edges", "fountain"]
+    assert live == ["wall", "edges", "fountain"]
     g = ch.Game({"kill_limit": 999}, random.Random(5))
     for _ in range(4):
         g.add_bot()

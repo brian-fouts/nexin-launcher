@@ -10,6 +10,7 @@ export const SHOP = SHOPS["chonk-sticks"];
 /** What the server sends once (Game.static): the stalls, the flat price, the cap and every level's text per stat. */
 export interface ChonkStatic {
   shops: [number, number, number, number][];
+  slots?: number; items_v?: string | number; // inventory (C36): the slot count and the item catalog's version
   price: number; max: number;
   stats: Record<string, { label: string; levels: string[] }>;
   hook?: { len: number[]; sp: number[]; w: number }; // hook length and speed per level (round_trip's inputs)
@@ -78,4 +79,38 @@ export function goldPopups(e: { tm: number; share: number; cb: number; bounty: n
  *  popover never covers it (owner 2026-12-11: you can shop while dead). */
 export function respawnY(h: number, bottom: number, shopH: number): number {
   return shopH > 0 ? Math.min(h / 2, h - bottom - shopH - 24) : h / 2;
+}
+
+// ------------------------------------------------------------------------------------------------ items (step 8)
+/** One item of the server's catalog (chonk.py ITEM_CATALOG, sent on {act: "items"}, cached by `items_v`). */
+export interface ItemInfo { name: string; kind: "consumable" | "permanent"; price: number; charges: number; cap: number; cd: number; text: string }
+export type ItemCatalog = Record<string, ItemInfo>;
+/** A slot of `me.inv` (C36): [item, charges, cd_tenths] (Land mines + the next refill's tenths), or 0 = empty. */
+export type InvRow = [string, number, number] | [string, number, number, number] | 0;
+
+/** The Items group's keys, in popover order (shopLogic SHOPS["chonk-sticks"].groups). */
+export const ITEM_KEYS = (SHOP.groups ?? [])[0]?.items.map((i) => i.key) ?? [];
+/** C34 mirrored for the tooltip and the Sell chip: floor(SELL_BACK x price x charges left / charges), a permanent
+ *  SELL_BACK x price (the server's number is the one paid). */
+export const SELL_BACK = 0.5;
+export const sellValue = (it: ItemInfo, n: number) =>
+  Math.floor(SELL_BACK * it.price * (it.kind === "consumable" ? n / Math.max(1, it.charges) : 1));
+
+/** The Items group's cells from the catalog and my slots: price, owned count, why it can't be bought (a permanent you
+ *  have, a full stack, no free slot = "Inventory full", the shop cell's disabled state), and its sell value while owned
+ *  (sold from the popover, only where you can shop: the server checks). */
+export function chonkItemShopItems(cat: ItemCatalog | null, inv: InvRow[]): ShopItem[] {
+  const free = inv.some((r) => r === 0);
+  return ITEM_KEYS.map((key) => {
+    const it = cat?.[key];
+    if (!it) return { key, label: key, level: 0, max: 1, cost: 0, item: true, full: true, fullText: "Loading" };
+    const row = inv.find((r): r is Exclude<InvRow, 0> => r !== 0 && r[0] === key);
+    const n = row ? row[1] : 0, perm = it.kind === "permanent";
+    const full = row ? perm || n + it.charges > it.cap : !free;
+    const fullText = !full ? undefined : row ? (perm ? "Yours" : `Stack full (${it.cap})`) : "Inventory full";
+    const extra = perm ? ["permanent"] : [`${it.charges} charge${it.charges === 1 ? "" : "s"} a buy, up to ${it.cap}`];
+    if (row) extra.push(`sells for ${sellValue(it, n)}g`);
+    return { key, label: it.name, level: 0, max: 1, cost: it.price, item: true, about: it.text, extra, full, fullText,
+      badge: row ? (perm ? "owned" : `x${n}`) : undefined, sell: row ? sellValue(it, n) : undefined };
+  });
 }

@@ -1170,15 +1170,17 @@ def bot_items(monkeypatch):
     monkeypatch.setattr(ch, "BOT_ITEMS", True)
 
 
-def test_bot_items_off_until_the_bar_ships():
-    """Live play: no player can see an item yet (inventory step 8), so bots buy none."""
-    assert ch.BOT_ITEMS is False
+def test_bots_carry_items_in_live_play():
+    """Inventory step 8 shipped the bar and the item art: bots buy items in live play (no test switch needed)."""
+    assert ch.BOT_ITEMS is True
     g = ch.Game({"kill_limit": 999}, random.Random(2))
     for _ in range(4):
         g.add_bot()
     g.begin()
+    for c in g.chonks.values():
+        c.gold = 200  # enough for the first shop's two Flares
     steps(g, 20)
-    assert all(not any(c.inv) for c in g.chonks.values()) and not g.effects
+    assert any(any(c.inv) for c in g.chonks.values())
 
 
 def test_bots_buy_two_flares_then_their_permanent(bot_items):

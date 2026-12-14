@@ -9,7 +9,7 @@ export const KEPT = ["w", "h", "river", "rocks", "fountain", "limit", "roster", 
 
 /** Step 3a (CTO HC12): the rules this client draws (arcade-backend chonk.py RULES_V: what hooks reflect off and how it
  *  is drawn). Bumped together with the server's, shipped in one deploy.sh call. */
-export const CHONK_RULES_V = 1;
+export const CHONK_RULES_V = 2; // 2: items live (inventory step 8)
 
 /** The HUD message for a server on newer rules than this client (static block `rules_v`), else null. */
 export function rulesNotice(serverV: unknown): string | null {

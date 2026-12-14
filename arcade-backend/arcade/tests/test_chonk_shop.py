@@ -349,7 +349,8 @@ def test_shop_is_solid_to_walk_into():
 
 
 # ------------------------------------------------------------------------------------------------ bots
-def test_bots_walk_to_the_shop_and_buy_the_even_spread():
+def test_bots_walk_to_the_shop_and_buy_the_even_spread(monkeypatch):
+    monkeypatch.setattr(ch, "BOT_ITEMS", False)  # the stat spread alone (items would take the gold first)
     g = ch.Game({"kill_limit": 99}, random.Random(4))
     for _ in range(4):
         g.add_bot()
@@ -364,7 +365,8 @@ def test_bots_walk_to_the_shop_and_buy_the_even_spread():
         assert c.spent == c.bought * ch.SHOP_PRICE
 
 
-def test_dead_bots_buy_the_even_spread_once_per_tick():
+def test_dead_bots_buy_the_even_spread_once_per_tick(monkeypatch):
+    monkeypatch.setattr(ch, "BOT_ITEMS", False)  # the stat spread alone (items would take the gold first)
     g = ch.Game({"kill_limit": 99}, random.Random(4))
     pid = g.add_bot()
     g.begin()

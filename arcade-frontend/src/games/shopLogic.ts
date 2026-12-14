@@ -12,7 +12,11 @@ export interface ShopDef {
   items: { key: string; hot?: string; placeholder: string; artPending?: boolean; short?: string }[];
   /** The tooltip's line while nothing is hovered (default "Click an item to buy it"; the Armory's guns are free). */
   hint?: string;
+  /** More item groups under the first, each under its heading, each from its own atlas (public/sprites/<game>/<atlas>.json):
+   *  Chonk Sticks' Items (inventory step 8) under the seven stats, in the same popover. */
+  groups?: ShopGroup[];
 }
+export interface ShopGroup { title: string; atlas: string; items: { key: string; placeholder: string }[] }
 export const DEFAULT_HINT = "Click an item to buy it";
 
 /** Every game's shop (the tests check each fits at 1280 x 720 and has a sprite per item). */
@@ -53,6 +57,12 @@ export const SHOPS: Record<string, ShopDef> = {
       // round 2 step 6: the 7th stat; its icon is atlas frame "hook_length" at (480, 0) (docs/art/chonk-shop.md Part D)
       { key: "hook_length", hot: "7", placeholder: "📏" },
     ],
+    // inventory step 8: the eight items, icons from public/sprites/chonk-sticks/items.json (step 7); no buy keys (a click)
+    groups: [{ title: "Items", atlas: "items", items: [
+      { key: "flare", placeholder: "🔥" }, { key: "wall", placeholder: "🪵" }, { key: "totem", placeholder: "🗿" },
+      { key: "mines", placeholder: "💣" }, { key: "grapple", placeholder: "⚓" }, { key: "arm", placeholder: "💪" },
+      { key: "backhook", placeholder: "↩️" }, { key: "bouncy", placeholder: "🏀" },
+    ] }],
   },
 };
 
@@ -110,6 +120,9 @@ export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;
 // ------------------------------------------------------------------------------------------------ layout
 /** One cell of the grid (hud.css .shop-cell must match), the gap between cells, the frame round the grid. */
 export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;
+/** A group's heading row (hud.css .shop-group: 18 px tall in the grid, plus the grid gap), and the most columns a shop
+ *  with groups may use (each group starts on its own row: wider rows keep 7 stats + 8 items in two rows). */
+export const GROUP_H = 18, MAX_GROUP_COLS = 8;
 /** Most columns, and the popover's least width (room for the tooltip's "now → next" line). */
 export const MAX_COLS = 6, MIN_W = 440;
 
@@ -120,8 +133,21 @@ export interface ShopLayout { cols: number; rows: number; cell: number; width: n
  * visible, never a scrollbar. Fewest rows (at most MAX_COLS columns, rows evenly filled), shrinks the cells (down to
  * CELL_MIN) only if it must. The tooltip has its own strip under the grid (TIP_H) so it never covers an item.
  */
-export function shopLayout(n: number, w: number, h: number): ShopLayout {
+export function shopLayout(n: number, w: number, h: number, groups: number[] = []): ShopLayout {
   const maxW = w - 2 * PAD, maxH = h - 2 * PAD, m = Math.max(1, n);
+  if (groups.length) { // each group on its own rows under a heading: the most columns that fit = the fewest rows
+    const most = Math.min(MAX_GROUP_COLS, Math.max(m, ...groups));
+    for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
+      for (let cols = most; cols >= 1; cols--) {
+        const rows = Math.ceil(m / cols) + groups.reduce((t, g) => t + Math.ceil(Math.max(1, g) / cols), 0);
+        const grid = cols * cell + (cols - 1) * CELL_GAP + 2 * FRAME;
+        const width = Math.max(MIN_W, grid);
+        const height = HEAD_H + rows * cell + (rows - 1 + groups.length) * CELL_GAP + groups.length * GROUP_H + 2 * FRAME + TIP_H;
+        if (width <= maxW && height <= maxH) return { cols, rows, cell, width, height, fits: true };
+      }
+    }
+    return { cols: m, rows: 1, cell: CELL_MIN, width: 0, height: 0, fits: false };
+  }
   for (let cell = CELL; cell >= CELL_MIN; cell -= 4) {
     for (let rows = Math.ceil(m / MAX_COLS); rows <= m; rows++) {
       const cols = Math.ceil(m / rows); // even rows: 8 items = 4 x 2, not 6 + 2
@@ -133,6 +159,10 @@ export function shopLayout(n: number, w: number, h: number): ShopLayout {
   }
   return { cols: m, rows: 1, cell: CELL_MIN, width: 0, height: 0, fits: false };
 }
+
+/** A whole shop's layout: its items and its groups (shopLayout). */
+export const shopDefLayout = (def: ShopDef, w: number, h: number) =>
+  shopLayout(def.items.length, w, h, (def.groups ?? []).map((g) => g.items.length));
 
 /** The play area the popover sits in at a window of `w` x `h` with a bottom panel `bottomH` px tall. */
 export function playArea(w: number, h: number, bottomH: number, topH = 40) { return { w, h: h - topH - bottomH }; }
@@ -153,6 +183,11 @@ export interface ShopItem {
   held?: boolean; // already yours (the gun in hand): nothing to buy
   full?: boolean; // no room for it (Flintlock: all 5 gadget slots taken by other gadgets): greyed out
   about?: string; // what it does, a tooltip line
+  // an inventory item (Chonk Sticks step 8): a compact tooltip (cost line with `extra`, then `about`), sold from the popover
+  item?: boolean;
+  extra?: string[]; // more facts on the cost line (charges, sell value)
+  fullText?: string; // why it is greyed out (`full`): "Inventory full", "Stack full", "Yours"
+  sell?: number; // you own it here: the cell offers "Sell <n>g" (clicked = sold, never bought)
 }
 
 export const isMax = (i: ShopItem) => i.level >= i.max;
@@ -163,6 +198,12 @@ export const artPendingKeys = (def: ShopDef) => def.items.filter((i) => i.artPen
 
 /** The tooltip's lines (plain text: shop.ts sets them with textContent). Always the cost (or MAX) and the next level. */
 export function tooltip(i: ShopItem, gold: number): { title: string; lines: string[]; can: boolean } {
+  if (i.item) { // two lines under the title (the tip strip is 84 px): cost + facts (or why not), what it does
+    const rich = gold >= i.cost, can = rich && !i.full;
+    const cost = `Cost: ${i.cost}g${rich || i.full ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}`;
+    const head = [...(i.full ? [i.fullText ?? "Full"] : []), cost, ...(i.extra ?? [])].join(" · ");
+    return { title: i.badge ? `${i.label} · ${i.badge}` : i.label, can, lines: [head, ...(i.about ? [i.about] : [])] };
+  }
   if (i.badge !== undefined || i.held) {
     const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
     if (i.held) return { title, lines: ["In your hands", ...(i.about ? [i.about] : [])], can: false };

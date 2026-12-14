@@ -224,6 +224,14 @@
 .shop-cell.full { cursor: not-allowed; }
 .shop-cell.full .pic, .shop-cell.full .cost { filter: grayscale(1) brightness(.6); opacity: .6; }
 .shop-cell.off .pic { filter: grayscale(.85) brightness(.65); }
+/* a group's heading (Chonk's Items, step 8): its own row across the grid (shopLogic GROUP_H = 18) */
+.shop-group { grid-column: 1 / -1; height: 18px; align-self: end; font-family: var(--hud-serif); font-weight: 700; font-size: 13px; color: var(--hud-brass-hi); border-bottom: 1px solid var(--hud-iron); }
+.shop-grid.grouped { grid-auto-rows: auto; }  /* cells keep their own height; a heading row is 18 px */
+/* an owned item's Sell chip: clicked = sold (never bought) */
+.shop-sell { position: absolute; left: 2px; right: 2px; bottom: 2px; padding: 1px 0; font-size: 10px; font-weight: 700; text-align: center;
+  color: var(--hud-text); background: rgba(20, 16, 10, .78); border: 1px solid var(--hud-brass); border-radius: 2px; cursor: pointer; }
+.shop-sell:hover { border-color: var(--hud-brass-hi); color: var(--hud-gold); }
+.shop-cell.full .shop-sell { filter: none; opacity: 1; cursor: pointer; }
 /* the tooltip: a carved strip under the grid (never over an item) */
 .shop-tip { box-sizing: border-box; height: 84px; margin-top: 8px; padding: 6px 10px; overflow: hidden; border-radius: 2px;
   background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); font-size: 12px; line-height: 1.4; color: var(--hud-dim); }
@@ -232,6 +240,7 @@
 .shop-tip-lines .cost { color: var(--hud-gold); font-weight: 700; }
 .shop-tip-lines .cost.poor { color: var(--hud-danger); }
 .shop-tip-lines .max { color: var(--hud-brass-hi); font-weight: 700; }
+.shop-tip-lines .about { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
 /* the board (Hud.board: scores, team lists, race standings) in the bottom panel's free cells right of the tiles: each
    row a recessed slab with an iron hairline (never a raised, rimmed tile: not clickable), a 6 px colour swatch, bone
@@ -270,6 +279,13 @@
   background: rgba(0, 0, 0, .45); pointer-events: none; }
 .cmdtile.cooling .sweep { display: block; }
 .cmdtile.cooling .cost { color: #e9ecef; }
+/* Chonk Sticks' inventory slots (plan step 8, A6): empty = recessed stone with the hotkey letter; passive = aged-brass rim,
+   no glow; the item's icon from public/sprites/chonk-sticks/items.json (a background crop, set once per item) */
+.cmdtile.empty { background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); border-color: var(--hud-iron-lo) var(--hud-iron) var(--hud-iron-hi) var(--hud-iron); }
+.cmdtile.empty .ic { font-family: var(--hud-serif); font-size: 30px; font-weight: 700; color: rgba(207, 196, 171, .35); filter: none; }
+.cmdtile.empty .nm { color: var(--hud-dim); }
+.cmdtile.passive { border-color: var(--hud-brass-hi) var(--hud-brass) var(--hud-brass-lo) var(--hud-brass); box-shadow: inset 0 0 0 1px rgba(0,0,0,.55); }
+.cmdtile .slot-pic { display: block; background-repeat: no-repeat; }
 
 /* ---- the scoreboard popover (scoreboard.ts; Bling My Grunt, plan 2026-12-11 step 3): hold Tab or click Scores. A stone
    slab in an iron frame over the play area (an overlay: nothing else moves or resizes); fixed size from

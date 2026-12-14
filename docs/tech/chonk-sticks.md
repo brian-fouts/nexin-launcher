@@ -460,3 +460,18 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   team); `fx_on` sends `ox, oy` to an enemy only if `oseen[viewer.team]`, never on a later reveal. Tests: hidden at
   the throw + Q4 reveal on the spot 0.1 s later -> every enemy row 6 fields; seen at the throw (river) -> 8 fields.
   Cost O(chonks x reveal sources) once per throw. Backend suite 1804 passed.
+
+### Step 8 build (game-dev, 2026-12-14): inventory bar + shop items
+- C42: slot tiles write DOM only when a slot's item changes (relabel, icon crop, empty/passive class); charges,
+  sweep and refill go through CommandBar.update (5 % steps, <= 10 writes/s, none in steady state). No per-frame DOM.
+- C33/X2: the client sends `{act: "use", slot, tx, ty}` (Arm also `px, py`), `{act: "buy", item}`, `{act: "sell",
+  slot}`; the server validates as before. `ITEMS_LIVE` / `BOT_ITEMS` on, `RULES_V` 2 (client `CHONK_RULES_V` 2: ship
+  arcade-backend + arcade-frontend in one deploy.sh call). The reflectors fixture now has `walls_live: true`.
+- C36: `me.inv` rows unchanged except Land mines append the next refill's tenths while one runs; the catalog gains
+  `name` per item (1.5 KB, < 2 KB asserted); the `flare` event gains `n` (enemies lit at landing; everyone already
+  sees the flame and their own chonks, so no leak).
+- C44 row (step 8): chonk-bench.mjs on ?preview=bench with 4 Flares, 4 Walls, a totem, 2 mines and a full item bar,
+  4x throttle, 720p, vite dev server, load avg ~12: 59.9 fps (median), fog p95 0.6 ms, fountain p95 0.6 ms, frame
+  mean 1.66 / p95 2.3 ms (dev server; the 3D orcs may not have rendered headless, so compare fps, not the frame total,
+  with the step-4 row). C44 PASS.
+

@@ -23,10 +23,12 @@ import { WallFx } from "./chonkWall";
 import { ItemFx } from "./chonkItems";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
-import { Shop } from "./shop";
+import { Shop, loadGroupAtlas } from "./shop";
+import { HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
 import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
-import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic } from "./chonkShopLogic";
-import { ShopAvailability, shopCue } from "./shopLogic";
+import { ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
+  type InvRow, type ItemCatalog } from "./chonkShopLogic";
+import { ShopAvailability, shopCue, spriteCss, type Atlas } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks, rulesNotice } from "./chonkStateLogic";
 import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
@@ -111,7 +113,45 @@ export default function chonk(c: GameCtx): GameClient {
   const radiusOf = new Map<string, number>(); // display name -> last seen radius (<= 10 chonks)
   let lastG: any = null; // the last full state: the server sends board and map only when they change (tech C3)
   const avail = new ShopAvailability();
-  const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks", (slot) => c.send({ act: "buy", slot })) : null;
+  // inventory (plan step 8): six slots Q E R F G C. The catalog (names, prices, text) comes from the server once per
+  // version (C36, cached in localStorage); `me.inv` is my slots. The client sends intent only (buy, use at the cursor,
+  // sell): range, side, cooldown, charges and the free slot are the server's checks (tech X2, C33).
+  let catalog: ItemCatalog | null = null, catalogV: unknown = null, asked = false;
+  let inv: InvRow[] = [0, 0, 0, 0, 0, 0];
+  const slotLooks = new SlotLooks(), slotMemo: string[] = [];
+  let itemAtlas: Atlas | null = null;
+  if (c.role === "player" && SHOP.groups?.[0]) loadGroupAtlas("chonk-sticks", SHOP.groups[0]).then((a) => { itemAtlas = a; slotMemo.length = 0; }).catch(() => { /* letters only */ });
+  const shop = c.role === "player" ? new Shop(c.hud, SHOP, "chonk-sticks",
+    (key) => c.send(ITEM_KEYS.includes(key) ? { act: "buy", item: key } : { act: "buy", slot: key }),
+    (key) => { const i = inv.findIndex((r) => r !== 0 && r[0] === key); if (i >= 0) c.send({ act: "sell", slot: i }); }) : null;
+  const cursor = (): [number, number] | null => (f && input ? [(input.mouse.x - f.ox) / f.s, (input.mouse.y - f.oy) / f.s] : null);
+  let armAim: { slot: number; grab: string } | null = null; // Giant's Arm held: its grab target, then the landing target
+  const bodies = (): Body[] => ((lastG?.chonks ?? []) as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, r: ch.r, tm: ch.tm, sh: ch.sh }));
+  const useSlot = (i: number, held = false) => {
+    const r = inv[i], me = lastG?.me;
+    if (!r) { shell.message(`Slot ${SLOT_HOT[i]} is empty: buy items in the shop (U at your stall)`, "#ffd43b", "slot"); return; }
+    const name = catalog?.[r[0]]?.name ?? r[0];
+    if (PASSIVE.has(r[0])) { shell.message(`${name} is always on`, "#ffd43b", "slot"); return; }
+    const p = cursor();
+    if (!p || !me) return;
+    if (HOLD_CAST.has(r[0]) && held) { // Giant's Arm from its key: grab now, throw on release
+      const mine = bodies().find((b) => b.id === me.id);
+      const g = mine && armGrab(mine, bodies(), p[0], p[1]);
+      if (!g) { shell.message(`${name}: no chonk close enough to grab`, "#ffd43b", "slot"); return; }
+      armAim = { slot: i, grab: g.id };
+      return;
+    }
+    c.send({ act: "use", slot: i, tx: Math.round(p[0]), ty: Math.round(p[1]) });
+  };
+  const releaseArm = () => {
+    const aim0 = armAim, me = lastG?.me, p = cursor();
+    armAim = null;
+    if (!aim0 || !me || !p) return;
+    const all = bodies(), mine = all.find((b) => b.id === me.id), g = all.find((b) => b.id === aim0.grab);
+    if (!mine || !g) return;
+    const land = armLanding(mine, g.id, all, p[0], p[1]);
+    c.send({ act: "use", slot: aim0.slot, px: Math.round(g.x), py: Math.round(g.y), tx: Math.round(land?.x ?? p[0]), ty: Math.round(land?.y ?? p[1]) });
+  };
   const toggleShop = () => { // key and click handlers only (the per-frame path can only close it: shopLogic C5)
     if (!shop) return;
     if (shop.isOpen) shop.close();
@@ -121,18 +161,50 @@ export default function chonk(c: GameCtx): GameClient {
   // the Hook is a tile with its cooldown (owner 2026-12-13: nothing over the play area; it was a box over the river)
   if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "🪝",
     desc: "throw your hook at the mouse (Space or left click)", onClick: () => input?.act("hook") },
+  // the six slots (a click uses the slot at the mouse; never buys: buying is the shop popover's alone)
+  ...SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
+    onClick: () => useSlot(i) })),
   ...(shop ? [{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
-    desc: "the seven upgrades: lit while you stand at your stall (or click the stall); click an item to buy", onClick: toggleShop }] : [])]);
+    desc: "the seven upgrades and the items: lit while you stand at your stall (or click the stall); click one to buy", onClick: toggleShop }] : [])]);
   let hookMax = 0; // the longest cooldown seen since the hook was last ready (upgrades shorten it)
   let boardOf: unknown = null, boardRows: ScoreRow[] = [];
   const kd = (e: KeyboardEvent) => {
     if ((e.target as HTMLElement)?.tagName === "INPUT" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || c.role !== "player") return;
     const k = e.key.toLowerCase();
+    const si = slotKey(e);
+    if (si !== null) { useSlot(si, true); return; }
     if (k === SHOP.key) toggleShop();
+    else if (k === "escape" && armAim) armAim = null;
     else if (k === "escape" && shop?.isOpen) shop.close();
     else { const slot = hotkeySlot(k, near); if (slot) c.send({ act: "buy", slot }); }
   };
+  const ku = (e: KeyboardEvent) => { if (armAim && slotKeyUp(e) === armAim.slot) releaseArm(); };
   window.addEventListener("keydown", kd);
+  window.addEventListener("keyup", ku);
+  /** The slot tiles: relabel + icon + classes only when a slot's item changes, the rest through bar.update (C42). */
+  const paintSlots = (now: number) => {
+    const looks = slotLooks.looks(inv, catalog);
+    looks.forEach((l, i) => {
+      const key = `slot-${i}`;
+      const memo = `${l.item}|${l.label}|${itemAtlas ? 1 : 0}`;
+      if (slotMemo[i] !== memo) {
+        slotMemo[i] = memo;
+        shell.bar.relabel(key, { icon: l.item ? "" : SLOT_HOT[i], label: l.label, desc: l.desc });
+        const tile = shell.bar.tileEl(key), ic = tile?.querySelector(".ic") as HTMLElement | null;
+        tile?.classList.toggle("empty", l.empty);
+        tile?.classList.toggle("passive", l.passive);
+        const fr = l.item && itemAtlas?.frames[l.item];
+        if (ic && fr && itemAtlas) {
+          const sp = spriteCss(itemAtlas, fr, 50), pic = document.createElement("span");
+          pic.className = "slot-pic";
+          Object.assign(pic.style, { width: `${sp.w}px`, height: `${sp.h}px`, backgroundImage: `url("${itemAtlas.image}")`,
+            backgroundSize: sp.size, backgroundPosition: sp.pos });
+          ic.replaceChildren(pic);
+        }
+      }
+      shell.bar.update(key, { cost: l.cost, cool: l.cool, fill: l.fill, dim: l.dim }, now);
+    });
+  };
   // a left click on your own stall opens the shop instead of throwing (capture: runs before arenaInput's hook throw)
   const stallClick = (e: PointerEvent) => {
     const r = stat?.shops[myTm];
@@ -169,6 +241,17 @@ export default function chonk(c: GameCtx): GameClient {
   return {
     state(g, events, st, now) {
       if (st) stat = st;
+      if (g.items) { // the catalog I asked for (C36): kept for this version, cached for the next visit
+        catalog = g.items; catalogV = g.items_v; slotMemo.length = 0;
+        try { window.localStorage.setItem("chonk-items", JSON.stringify({ v: g.items_v, items: g.items })); } catch { /* no storage */ }
+      }
+      if (stat?.items_v !== undefined && catalogV !== stat.items_v && c.role === "player") {
+        let cached: any = null;
+        try { cached = JSON.parse(window.localStorage.getItem("chonk-items") ?? "null"); } catch { /* none */ }
+        if (cached?.v === stat.items_v) { catalog = cached.items; catalogV = cached.v; slotMemo.length = 0; }
+        else if (!asked) { asked = true; c.send({ act: "items" }); }
+      }
+      if (g.me?.inv) inv = g.me.inv;
       const rules = rulesNotice(g.rules_v); // step 3a (HC12): only in the static block, so once per change
       if (rules) shell.message(rules, "warn", "rules");
       g = lastG = keepBlocks(g, lastG);
@@ -182,7 +265,7 @@ export default function chonk(c: GameCtx): GameClient {
         if (avail.changed) shell.bar.update("shop", { ready: near }); // the lit tile: class toggled on change only (C2)
         if (near || shop.isOpen) shell.hideTip("afford"); // that tip said "walk up to the stall": done (only that tip, not the headshot tip)
         const items = chonkShopItems(stat, g.me.up ?? {});
-        shop.update(items, g.me.gold ?? 0, !near);
+        shop.update([...items, ...chonkItemShopItems(catalog, inv)], g.me.gold ?? 0, !near);
         shell.afford(g.me.gold ?? 0, items.filter((i) => i.level < i.max).map((i) => ({ label: i.label, cost: i.cost,
           how: "walk up to the stall at your bank's outer edge (or while you're down), press U and click it" })));
       }
@@ -236,6 +319,7 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "boing") { play("e_boing", { vol: 0.35, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
+        else if (e.k === "flare") { if (e.tm === myTm && typeof e.n === "number") shell.message(flareText(e.n), "#ffd8a8", "flare"); } // G6: HUD line only
         else if (e.k === "mine") itemFx.blast(e.x, e.y, now + snaps.delay, river); // step 7: a burst (a water column in the river)
         else if (e.k === "totem_down") itemFx.down(e.x, e.y, now + snaps.delay); // snaps and falls the way it was hit
         else if (e.k === "disarm") itemFx.disarm(e.x, e.y, now + snaps.delay, river); // the hooked pot drops at the thrower's feet
@@ -444,6 +528,16 @@ export default function chonk(c: GameCtx): GameClient {
           }
         }
       }
+      if (armAim && me?.alive && input) { // Giant's Arm held: the aim line to the grabbed chonk, on to where it lands (no rings)
+        const m: any = pos.get(me.id), gb: any = pos.get(armAim.grab), p = cursor();
+        if (m && gb && p) {
+          const land: any = armLanding(m, gb.id, chonks as any[], p[0], p[1]);
+          g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 2; g2.setLineDash(DASH);
+          g2.beginPath(); g2.moveTo(m.x, m.y); g2.lineTo(gb.x, gb.y);
+          if (land) g2.lineTo(land.x, land.y);
+          g2.stroke(); g2.setLineDash(NO_DASH);
+        }
+      }
       const mineNow: any = me && pos.get(me.id);
       if (mineNow?.q?.length) drawQueue(g2, mineNow.x, mineNow.y, mineNow.q, now);
       drawFx(g2, fx, now, f.s);
@@ -464,11 +558,12 @@ export default function chonk(c: GameCtx): GameClient {
       if (me && c.role === "player") {
         hookMax = me.cd > 0 ? Math.max(hookMax, me.cd) : 0;
         shell.bar.update("hook", chonkHook(me, hookMax, hookOut), now);
+        paintSlots(now);
       }
       chonkFrameCost.ms = performance.now() - tf;
     },
     notice: shell.notice, // every toast and arcade notice goes to the HUD message line, never over the river
-    destroy() { window.removeEventListener("keydown", kd); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
+    destroy() { window.removeEventListener("keydown", kd); window.removeEventListener("keyup", ku); c.canvas.removeEventListener("pointerdown", stallClick, { capture: true }); input?.destroy(); orcs.dispose(); shop?.destroy(); shell.destroy(); },
   };
 }
 

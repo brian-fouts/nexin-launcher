@@ -402,7 +402,8 @@ def test_tick_budget_10_l20_bouncy_hooks_at_steep_angles():
     assert p95 <= 30_000
 
 
-def test_bots_buy_the_seven_stat_even_spread():
+def test_bots_buy_the_seven_stat_even_spread(monkeypatch):
+    monkeypatch.setattr(ch, "BOT_ITEMS", False)  # the stat spread alone (items would take the gold first)
     g = ch.Game({}, random.Random(4))
     g.add_bot()
     g.begin()

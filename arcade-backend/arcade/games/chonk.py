@@ -144,14 +144,14 @@ BOT_ITEM_SHARE = 0.30
 # effect params. Placement ranges are from the user's centre; sides: "own" = own bank, "river", "enemy" = enemy bank.
 ITEMS = {
     "flare": {
-        "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
+        "name": "Flare", "kind": "consumable", "price": 50, "charges": 1, "cap": 3, "cd": 1.0, "effect": "flare",  # 3c: was 80
         "text": "Throw at the cursor: lifts the fog in a 200 radius for 10 s (both teams see the flame).",
         "params": {"range": FIGHT_RANGE, "flight": 0.4, "sides": ("river", "enemy"), "radius": 200, "secs": 10.0,
                    "team_shared": True, "enemy_sees": True, "works_while_dead": True, "per_team": 2,
                    "reveals": ("chonk", "mine", "totem")},
     },
     "wall": {
-        "kind": "consumable", "price": 85, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",  # 3c: was 110
+        "name": "Wall", "kind": "consumable", "price": 85, "charges": 1, "cap": 1, "cd": 1.0, "effect": "wall",  # 3c: was 110
         "text": "Plant a palisade within 300: stops hooks and walkers. Gone after 10 enemy hook hits or 60 s. "
                 "Ready again 4:10 after placing.",
         # recast: a per-player cooldown from placement that survives death (review 1: strong but rare); the smallest
@@ -161,19 +161,19 @@ ITEMS = {
                    "per_player": 1, "per_team": 3, "min_gap": 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8},
     },
     "totem": {
-        "kind": "consumable", "price": 30, "charges": 1, "cap": 2, "cd": 1.0, "effect": "totem",
+        "name": "Healing totem", "kind": "consumable", "price": 30, "charges": 1, "cap": 2, "cd": 1.0, "effect": "totem",
         "text": "Plant within 250: heals every chonk within 110 (enemies too) 1.25 HP/s for 20 s. One enemy hook kills it.",
         "params": {"range": 250, "sides": ("own", "river"), "radius": 110, "hps": 1.25, "secs": 20.0, "body_r": 14,
                    "per_player": 1, "stacks": False, "killed_by": ("enemy_hook", "enemy_mine", "enemy_arm_landing"),
                    "own_hooks_pass": True},
     },
     "backhook": {
-        "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
+        "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
         "text": "Your empty returning hook catches the first chonk it touches: drag + chomp, no hook damage.",
         "params": {"hook_dmg": 0.0, "bullseye": False, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
-        "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
+        "name": "Bouncy hook", "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
         "text": "Each wall bounce makes your hook x1.5 longer (first 5 bounces, up to 1.5 x your range, at least 2800).",
         # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
         # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
@@ -182,18 +182,18 @@ ITEMS = {
         "params": {"grow": 1.5, "max_range": 2800, "cap_x": 1.5, "grow_bounces": 5},
     },
     "grapple": {
-        "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
+        "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
         "text": "Cast at the cursor (range 600): grabs a Wall or the fountain and pulls you to it. Ignores chonks.",
         "params": {"range": 600, "speed": 1600, "pull": 600, "reveals": True, "hook_while_pulled": False,
                    "ends_shield": True},
     },
     "arm": {
-        "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 25.0, "effect": "arm",
+        "name": "Giant's Arm", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 25.0, "effect": "arm",
         "text": "Grab a chonk within 100 and lob it onto a chonk within 650: 15 damage to each enemy (allies 0).",
         "params": {"grab": 100, "throw": 650, "flight": 0.6, "dmg_thrown": 15, "dmg_landed": 15, "ally_dmg": 0},
     },
     "mines": {
-        "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
+        "name": "Land mines", "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
         "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
         "params": {"range": 250, "sides": ("own", "river"), "body_r": 8, "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
                    "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": False, "hooked": "disarmed",
@@ -213,7 +213,7 @@ FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bo
 # Step 3a (HC12): the version of the rules a client must draw. Bump it with any change to what hooks reflect off
 # (Game.reflectors) or how it is drawn, and ship arcade-backend and arcade-frontend in one deploy.sh call: a client
 # whose CHONK_RULES_V (chonkStateLogic.ts) is older shows "reload" in the HUD message line.
-RULES_V = 1
+RULES_V = 2  # 2: items live (inventory step 8): Walls placed by people and bots reflect hooks
 FOUNTAIN_ANCHOR = "fountain"  # a grapple's anchor when it bit the fountain (else the Wall entity it holds)
 PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines
 # and other Walls are 0 or >= this, so a chonk-6 lane always stays open (on land and in the water)
@@ -360,13 +360,11 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
 
 
 # ---- inventory engine (inventory step 2, tech C31-C40) ----
-# Bots buy and use items only once players can see them (inventory step 8 ships the bar and the item art): until then a
-# bot's Wall or mine would be invisible to every player. Tests switch it on.
-BOT_ITEMS = False
-# People's item commands (buy an item, use, sell) are refused until the client can show items: the client has no item
-# shop yet, so a hand-written {act: "buy", item: "wall"} + {act: "use"} would place a Wall nobody sees, which bounces and
-# cuts hooks invisibly (verifier 2026-12-14 on step 3a, feedback c99b14c3). Live items = ITEMS_LIVE or BOT_ITEMS.
-ITEMS_LIVE = False
+# Inventory step 8 shipped the bar, the shop's Items group and the item art: people's item commands (buy an item, use,
+# sell) are accepted and bots buy and use items (brief G7). Off = refused / no bot items (tests use it; verifier
+# 2026-12-14 on step 3a, feedback c99b14c3: a Wall nobody can see must never exist). Live items = ITEMS_LIVE or BOT_ITEMS.
+BOT_ITEMS = True
+ITEMS_LIVE = True
 PERMANENTS = [k for k, v in ITEMS.items() if v["kind"] == "permanent"]
 MAX_EFFECTS = 64  # Flares 4 + Walls 6 + Totems 10 + mines 30 = 50 at most (C32/C39)
 BOUNCE_STEPS = 4  # wall hits a hook handles per tick
@@ -1517,7 +1515,10 @@ class Game(BaseGame):
                 e["land"] -= dt
                 if e["land"] <= 0:
                     self._lit.append(e)
-                    self.emit("flare", x=r1(e["x"]), y=r1(e["y"]), tm=e["tm"])
+                    rad2 = e["r"] * e["r"]  # step 8 (G6): the thrower's team reads "Flare: revealed N chonks" in the HUD
+                    n = sum(1 for o in self.chonks.values() if o.alive and o.team != e["tm"]
+                            and (o.x - e["x"]) ** 2 + (o.y - e["y"]) ** 2 <= rad2)
+                    self.emit("flare", x=r1(e["x"]), y=r1(e["y"]), tm=e["tm"], n=n)
             elif k == "totem":
                 p = ITEMS["totem"]["params"]
                 for c in self.chonks.values():  # totems don't stack: one heal per chonk a tick
@@ -2730,9 +2731,17 @@ class Game(BaseGame):
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "respawn": round(max(0, me.respawn), 1),
                          "cd": round(me.cd, 1), "range": me.hook_range, "x": r1(me.x), "y": r1(me.y),
                          "gold": int(me.gold), "up": me.up, "shop": self.can_shop(me), "sf": me.surface,
-                         "inv": [[s["item"], s["n"], math.ceil(10 * max(s["cd"], me.recast.get(s["item"], 0.0)))]
-                                 if s else 0 for s in me.inv]}
+                         "inv": [self._inv_row(me, s) if s else 0 for s in me.inv]}
         return out
+
+    @staticmethod
+    def _inv_row(me, s):
+        """One slot of `me.inv` (C36): [item, charges, cd_tenths], Land mines also the next refill's tenths while one
+        runs (step 8: the slot's refill sweep)."""
+        row = [s["item"], s["n"], math.ceil(10 * max(s["cd"], me.recast.get(s["item"], 0.0)))]
+        if s["item"] == "mines" and me.refills:
+            row.append(math.ceil(10 * min(me.refills)))
+        return row
 
     def _hook_row(self, h, me=None):
         """A hook in the view. `b` = its chain (step 3d, HC6-HC8) as a flat int list [x, y, ...] from the thrower's end
@@ -2886,6 +2895,7 @@ class Game(BaseGame):
             rows = [{"n": c.name, "bot": c.pid in self.bots, "k": c.kills, "d": c.deaths, "hs": c.headshots, "gold": round(sum(c.earned.values())),
                      **{f"g_{k}": round(c.earned[k]) for k in GOLD_SOURCES if k != "start"},
                      "spent": c.spent, **{f"u_{s}": c.up[s] for s in SHOP_STATS}}
+                    | {"items": item_list(c.items_bought)}
                     for c in self.chonks.values() if c.team == t]
             rows.sort(key=lambda r: -r["k"])
             teams.append({"name": "Left bank" if t == 0 else "Right bank", "won": t == won, "note": f"{self.score[t]} kills",
@@ -2893,7 +2903,7 @@ class Game(BaseGame):
         return {"teams": teams,
                 "cols": [["k", "Kills"], ["d", "Deaths"], ["hs", "Headshots"], ["gold", "Gold"], ["g_team", "Team share"], ["g_comeback", "Comeback"],
                          ["g_bounty", "Bounty"], ["g_passive", "Passive"], ["spent", "Spent"]]
-                + [[f"u_{s}", STAT_LABELS[s]] for s in SHOP_STATS]}
+                + [[f"u_{s}", STAT_LABELS[s]] for s in SHOP_STATS] + [["items", "Items"]]}
 
     def match_log(self):
         """One record per finished match for the live economy review (plan step 5b): humans and bots per team,
@@ -2909,8 +2919,13 @@ class Game(BaseGame):
                              "items_used": dict(c.items_used)} for c in self.chonks.values()]}
 
 
+def item_list(bought: dict) -> str:
+    """The game-over screen's Items cell (step 8): what a chonk bought, in shop order, e.g. "Flare x3, Wall" ("-": none)."""
+    return ", ".join(ITEMS[k]["name"] + (f" x{bought[k]}" if bought[k] > 1 else "") for k in ITEMS if bought.get(k)) or "-"
+
+
 # C36: what the client shows per item (tooltip, shop cell, bar tile), sent on request and cached by version
-ITEM_CATALOG = {k: {"kind": v["kind"], "price": v["price"], "charges": v["charges"], "cap": v["cap"], "cd": v["cd"],
+ITEM_CATALOG = {k: {"name": v["name"], "kind": v["kind"], "price": v["price"], "charges": v["charges"], "cap": v["cap"], "cd": v["cd"],
                     "text": v["text"]} for k, v in ITEMS.items()}
 ITEMS_VERSION = format(zlib.crc32(json.dumps(ITEM_CATALOG, sort_keys=True).encode()), "08x")
 
