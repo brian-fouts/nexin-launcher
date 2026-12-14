@@ -316,8 +316,8 @@ when the enemy holds all 3, all bots go to the nearest enemy switch. Goals are t
 
 **Feedback (play area stays clear: HUD only).** Claim progress: the beacon's arc (art brief "Switches"). Messages in
 `.hud-msg` only, the countdown under one key so it replaces in place once a second: "We hold all 3: win in 23 s"
-(brass, good news) / "Red holds all 3: retake one in 23 s" (rust, warning); "Green took the north switch"; "Countdown
-stopped: Green retook the south switch". The countdown outranks queued messages while it runs. `hud.goal`: "Hold all
+(brass, good news) / "Red holds all: retake one in 23 s" (rust, warning); "Green took the N switch"; "Green retook S:
+countdown stopped" (2026-12-14: lines kept to 36 characters, the 286 px `.hud-msg` box at a 1366 px window). The countdown outranks queued messages while it runs. `hud.goal`: "Hold all
 3 switches for T s". Board slot: switches held per team ("2 - 1"). End board: claims and kills per player. Failure
 reads: the losing team watched a rust countdown for T s with "retake one" in it, so they know what to do next time.
 
@@ -1767,3 +1767,9 @@ projectile shapes (bolt, bouncing beam, wisp, lobbed flask with shadow, rune tra
 direction reads still and moving; a chasm reads as a drop; warded ramparts differ from plain ones; portal pairs are
 matched by rune/colour; bases read by props, not painted circles; no cartoony outlines; nothing traceable to ARC;
 owner look + motion check passed in the Menagerie. Steps 15-16: a 4-team match and a Deathmatch finish.
+
+**Firing slits in the death text and bot aim (step 8, 2026-12-14).** A laser, ricochet or missile that crosses a
+one-way wall's bar its way is marked; a kill by it adds `"sl": 1` to the cause and the kill event (the kill still counts
+for its weapon). The pen line reads "Killed by Ann's laser through a firing slit: lob a grenade just past the slit"
+and the victim's `.hud-msg` gets "Slit shot: lob a grenade past it". Bots' `line_of_fire` now uses the shot mask, so a
+nest bot fires out through its slit and an attacker bot never shoots into one. Sight (`los`) is unchanged.

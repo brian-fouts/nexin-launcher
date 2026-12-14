@@ -2990,6 +2990,78 @@ def test_one_way_wall_stops_shots_against_its_way_and_all_sight():
     assert bolt not in g.bolts
 
 
+def slit_shot(grid, weapon):
+    """Ann (x 8.5) shoots east along row 5 at Bob (x 13.5) with one hit left; returns Bob after up to 1 s."""
+    g, a, b = boxed(grid)
+    y = 5.5 * TILE
+    at(a, 8.5 * TILE, y)
+    at(b, 13.5 * TILE, y)
+    b.hp, b.shield = 1, 0.0
+    if weapon == "bolt":
+        hold(g, a, fire=1, ax=b.x, ay=y)
+        g.step(DT)
+    elif weapon == "ricochet":
+        g._launch_ric(a, 0.0)
+    else:
+        g._launch_wisp(a, 0.0)
+    for _ in range(int(1.0 / DT)):
+        hold(g, a, fire=0, ax=b.x, ay=y)
+        a.vx = a.vy = b.vx = b.vy = 0.0
+        g.step(DT)
+        if not b.alive:
+            break
+    return g, a, b
+
+
+@pytest.mark.parametrize("weapon", ["bolt", "ricochet", "seeker"])
+def test_a_kill_through_a_firing_slit_says_so(weapon):
+    """Step 8 Done 5 + game-designer review 36f13c9d: a laser, ricochet or missile that crossed a firing slit's bar
+    (its way) marks the kill (cause and kill event "sl": 1) so the death text can say "through a firing slit"; the
+    kill still counts for its weapon. The same shot on open deck has no mark."""
+    g, a, b = slit_shot(GATE_BOX, weapon)
+    assert not b.alive and b.cause["w"] == weapon and b.cause["sl"] == 1 and b.cause["by"] == "Ann"
+    assert {k: v for k, v in a.kills_by.items() if v} == {weapon: 1}
+    assert g.view("b")["me"]["cause"]["sl"] == 1
+    assert [e for _i, _t, e, _to in g.events if e.get("k") == "kill"][-1]["sl"] == 1
+    g, a, b = slit_shot(BOX, weapon)
+    assert not b.alive and "sl" not in b.cause
+    assert "sl" not in [e for _i, _t, e, _to in g.events if e.get("k") == "kill"][-1]
+
+
+def test_through_slit_only_its_way_and_only_across_the_bar():
+    g, _a, _b = boxed(GATE_BOX)
+    y = 5.5 * TILE
+    assert g._through_slit(10.3 * TILE, y, 10.7 * TILE, y)  # east, its way, across the bar
+    assert not g._through_slit(10.7 * TILE, y, 10.3 * TILE, y)  # west, against it (the bar stops that shot)
+    assert not g._through_slit(10.1 * TILE, y, 10.3 * TILE, y)  # in the tile, short of the bar
+
+
+def bot_duel(grid, bot_x, foe_x):
+    """Ann as a bot (stand-in) at bot_x on row 5, Bob (human, idle) at foe_x; 2 s; the bolts Ann fired."""
+    g, a, b = boxed(grid)
+    g.bots.add("a")
+    g.stand_in_changed("a", True)
+    y = 5.5 * TILE
+    for _ in range(int(2.0 / DT)):
+        at(a, bot_x * TILE, y)
+        at(b, foe_x * TILE, y)
+        a.shield = b.shield = 0.0
+        b.hp = sk.HP
+        a.charges = {k: 0 for k in a.charges}  # lasers only
+        g.step(DT)
+    return g, a, b, a.shots
+
+
+def test_bots_fire_through_a_slit_its_way_and_never_against_it():
+    """Game-designer review 36f13c9d: line_of_fire uses the shot mask: a nest bot behind an east-only slit fires at
+    an attacker in front of it; an attacker bot never lasers into the slit. Sight (los) is unchanged."""
+    g, a, b, shots = bot_duel(GATE_BOX, 8.5, 13.5)
+    assert g.line_of_fire(a, b.x, b.y) and shots >= 1 and a.hits >= 1
+    g, a, b, shots = bot_duel(GATE_BOX, 13.5, 8.5)
+    assert not g.line_of_fire(a, b.x, b.y) and shots == 0
+    assert not g.arena.los(8.5 * TILE, 5.5 * TILE, 13.5 * TILE, 5.5 * TILE)  # sight is not changed by this
+
+
 def test_one_way_wall_bots_never_route_through_it():
     ar = boxed(GATE_BOX)[0].arena
     west, east = (5, 5), (15, 5)

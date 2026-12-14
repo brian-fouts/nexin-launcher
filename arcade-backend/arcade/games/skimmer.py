@@ -1306,6 +1306,8 @@ class Game(BaseGame):
         for b in self.bolts:
             x1, y1 = b["x"], b["y"]
             x2, y2 = x1 + b["vx"] * dt, y1 + b["vy"] * dt
+            if ar.gate and not b.get("sl") and self._through_slit(x1, y1, x2, y2):
+                b["sl"] = 1  # rule 41: this bolt came through a firing slit (the victim's death text says so)
             best = ar.ray(x1, y1, x2, y2, True)  # T5: the DDA over this tick's segment
             best = 2.0 if best is None else best
             who = None
@@ -1341,13 +1343,28 @@ class Game(BaseGame):
                     if o is not None:
                         o.hits += 1
                     self._event("hit", x=px, y=py, tm=b["tm"], pid=who.pid)
-                    self.damage(who, BOLT["dmg"], o, "bolt")
+                    self.damage(who, BOLT["dmg"], o, "bolt", slit=bool(b.get("sl")))
                 continue
             b["x"], b["y"] = x2, y2
             b["life"] -= dt
             if b["life"] > 0:
                 live.append(b)
         self.bolts = live
+
+    def _through_slit(self, x1, y1, x2, y2) -> bool:
+        """Does this step of a shot cross a firing slit's (one-way wall's) bar going its way (rule 41: shots pass a slit
+        one way only)? A shot moves < half a tile a step, so the end points and the two corners of its box cover every
+        tile it crosses. Sight rules are untouched (los)."""
+        ar = self.arena
+        dx, dy = x2 - x1, y2 - y1
+        for x, y in ((x1, y1), (x2, y2), (x1, y2), (x2, y1)):
+            cx, cy = int(x // TILE), int(y // TILE)
+            g = ar.gate.get(cy * ar.cols + cx) if 0 <= cx < ar.cols and 0 <= cy < ar.rows else None
+            if g is not None and g[0][0] * dx + g[0][1] * dy > 0:
+                h = seg_rect_entry(x1, y1, dx, dy, g[1])
+                if h is not None and h[0] <= 1:
+                    return True
+        return False
 
     def _reflect(self, p, x1, y1, x2, y2, vx="vx", vy="vy") -> bool:
         """Rules v2: a laser (or seeker) that meets a bounce wall reflects (angle of reflection) and flies on; a plain
@@ -1402,13 +1419,13 @@ class Game(BaseGame):
                 best, who = t, e
         return best, who
 
-    def _strike(self, who, px, py, tm, dmg, by, weapon):
-        """A shot reached an enemy hull: the shield wards it, else damage."""
+    def _strike(self, who, px, py, tm, dmg, by, weapon, slit=False):
+        """A shot reached an enemy hull: the shield wards it, else damage (`slit`: it came through a firing slit)."""
         if who.shield > 0:
             self._event("ward", x=px, y=py, tm=tm, pid=who.pid)
         else:
             self._event("hit", x=px, y=py, tm=tm, pid=who.pid)
-            self.damage(who, dmg, by, weapon)
+            self.damage(who, dmg, by, weapon, slit)
 
     def _cap(self, lst, s, n):
         """T4: at most n of a skiff's shots of one kind (the oldest goes), and the room stays <= 200 projectiles."""
@@ -1449,13 +1466,15 @@ class Game(BaseGame):
                 run = min(left, RICOCHET["leg"] - p["leg"])
                 x1, y1 = p["x"], p["y"]
                 x2, y2 = x1 + ux * run, y1 + uy * run
+                if ar.gate and not p.get("sl") and self._through_slit(x1, y1, x2, y2):
+                    p["sl"] = 1  # rule 41: through a firing slit
                 w = ar.ray_n(x1, y1, x2, y2, True)
                 wt = w[0] if w is not None else 2.0
                 t, who = self._enemy_hit(p["tm"], x1, y1, x2, y2, hr, wt)
                 if who is not None:
                     px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
                     o = self.skiffs.get(p["o"])
-                    self._strike(who, px, py, p["tm"], RICOCHET["dmg"], o, "ricochet")
+                    self._strike(who, px, py, p["tm"], RICOCHET["dmg"], o, "ricochet", bool(p.get("sl")))
                     alive = False
                     break
                 if w is None:
@@ -1501,6 +1520,8 @@ class Game(BaseGame):
             x1, y1 = w["x"], w["y"]
             sp = SEEKER["speed"] * min(dt, w["life"])  # the last step stops at the 11-tile range
             x2, y2 = x1 + math.cos(w["a"]) * sp, y1 + math.sin(w["a"]) * sp
+            if ar.gate and not w.get("sl") and self._through_slit(x1, y1, x2, y2):
+                w["sl"] = 1  # rule 41: through a firing slit
             best = ar.ray(x1, y1, x2, y2, True)
             best = 2.0 if best is None else best
             best, who = self._enemy_hit(w["tm"], x1, y1, x2, y2, R + SEEKER["r"], best)
@@ -1513,9 +1534,9 @@ class Game(BaseGame):
             if best <= 1.0:
                 px, py = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
                 if who is None:
-                    self._blast(px - math.cos(w["a"]) * 0.5, py - math.sin(w["a"]) * 0.5, w["tm"], o)
+                    self._blast(px - math.cos(w["a"]) * 0.5, py - math.sin(w["a"]) * 0.5, w["tm"], o, bool(w.get("sl")))
                 else:
-                    self._strike(who, px, py, w["tm"], SEEKER["dmg"], o, "seeker")
+                    self._strike(who, px, py, w["tm"], SEEKER["dmg"], o, "seeker", bool(w.get("sl")))
                 continue
             w["x"], w["y"] = x2, y2
             w["life"] -= dt
@@ -1531,7 +1552,7 @@ class Game(BaseGame):
             return 0.0
         return g["blast_max"] - (g["blast_max"] - g["blast_min"]) * max(0.0, d_hull) / g["blast"]
 
-    def _blast(self, x, y, tm, by):
+    def _blast(self, x, y, tm, by, slit=False):
         """The missile's small wall blast: enemies whose hull is within 32 px, with no wall between."""
         self._event("blast", x=x, y=y, tm=tm)
         for e in self.skiffs.values():
@@ -1540,7 +1561,7 @@ class Game(BaseGame):
             dh = dist(x, y, e.x, e.y) - R
             if dh > SEEKER["blast"] or not self.arena.los(x, y, e.x, e.y):
                 continue
-            self.damage(e, self.blast_damage(dh), by, "seeker")
+            self.damage(e, self.blast_damage(dh), by, "seeker", slit)
 
     def _throw(self, s, tx=None, ty=None):
         """Grenade (owner rule 14): straight at 120 px/s (rule 33) toward the aim point (anywhere on the thrower's screen, rule 34), over walls (rule 30)."""
@@ -1657,14 +1678,14 @@ class Game(BaseGame):
         self._event("burst", x=x, y=y, tm=f["tm"], pid=f["o"], a=round(f["a"], 2), r=ends)
         return ends
 
-    def damage(self, v, amount, by, weapon):
+    def damage(self, v, amount, by, weapon, slit=False):
         if not v.alive or v.shield > 0 or amount <= 0:
             return
         v.hp -= amount
         if v.hp <= 0:
-            self._kill(v, by, weapon)
+            self._kill(v, by, weapon, slit)
 
-    def _kill(self, v, by, weapon):
+    def _kill(self, v, by, weapon, slit=False):
         v.alive, v.hp, v.respawn = False, 0, float(self.settings["respawn_wait"])
         v.vx = v.vy = 0.0
         v.fire = v.fire2 = False
@@ -1680,9 +1701,11 @@ class Game(BaseGame):
             by.kills_by[weapon] = by.kills_by.get(weapon, 0) + 1
         v.cause = {"by": by.name if by is not None else None, "bt": by.side if by is not None else -1, "w": weapon,
                    "own": by is v}
+        if slit:
+            v.cause["sl"] = 1  # a laser through a firing slit (the kill still counts as "bolt" in the stats)
         self._event("kill", x=v.x, y=v.y, tm=v.side, v=v.name, vt=v.side, vid=v.pid,
                     by=by.name if by is not None else None, bt=by.side if by is not None else -1,
-                    kid=by.pid if by is not None else None, w=weapon)
+                    kid=by.pid if by is not None else None, w=weapon, **({"sl": 1} if slit else {}))
         self._to_pen(v)
         if self.dm and by is not None and by is not v and by.kills >= self.kill_limit and not self.result:
             self.result = f"{by.name} won with {by.kills} kills"  # first to the kill limit
@@ -1848,8 +1871,10 @@ class Game(BaseGame):
         return tab
 
     def line_of_fire(self, s, x, y) -> bool:
-        """No rampart between skiff `s` and (x, y) (the DDA raycast): bots fire only along a clear line."""
-        return self.arena.ray(s.x, s.y, x, y) is None
+        """No wall between skiff `s` and (x, y) for a shot (the DDA raycast, shot mask): bots fire only along a clear
+        line, through a firing slit its way and never against it (rule 41; laser, ricochet, missile). Sight (los) is
+        not changed."""
+        return self.arena.ray(s.x, s.y, x, y, True) is None
 
     def _event(self, k, x=None, y=None, tm=None, to=None, **data):
         """An event for the views (sounds, flashes, news). `to`: only that player gets it (a hint)."""

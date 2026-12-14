@@ -90,6 +90,11 @@ describe("death screen and HUD text", () => {
   const causes = { bolt: { name: "laser", counter: "Strafe across its line" } };
   it("names the killer and the cause, with the counter line", () => {
     expect(deathText({ by: "Ann", bt: 1, w: "bolt" }, causes)).toEqual({ title: "Destroyed by Ann's laser", counter: "Strafe across its line" });
+    // step 8 Done 5: a laser through a firing slit names the slit and its counter (pen line in the bottom HUD)
+    expect(deathText({ by: "Ann", bt: 1, w: "bolt", sl: 1 }, causes))
+      .toEqual({ title: "Killed by Ann's laser through a firing slit: lob a grenade just past the slit", counter: "" });
+    expect(penTitle({ by: "Ann", bt: 1, w: "seeker", sl: 1 }, { seeker: { name: "missile", counter: "x" } }).title)
+      .toBe("Killed by Ann's missile through a firing slit: lob a grenade just past the slit");
     expect(deathText({ by: "Me", bt: 0, w: "bolt", own: true }, causes).title).toBe("Destroyed by your own laser");
     expect(deathText(null, causes).title).toBe("Your ship was destroyed");
   });

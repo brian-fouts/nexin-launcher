@@ -17,7 +17,7 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, SFX, beltEntered, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, SLIT_NOTE, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText,
 } from "./skimmerLogic";
@@ -812,6 +812,7 @@ export default function skimmer(c: GameCtx): GameClient {
         play(SFX.kill, { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         const name = st?.causes?.[e.w]?.name ?? e.w;
         say(e.by ? `${e.by} destroyed ${e.v} (${name})` : `${e.v} was destroyed`);
+        if (e.sl && e.vid === me?.id) say(SLIT_NOTE, "warn"); // step 8: shot through a firing slit (HUD line, not the map)
       } else if (e.k === "flag") {
         const line = flagLine(e, st?.teams ?? TEAM_NAMES);
         if (line) say(line);

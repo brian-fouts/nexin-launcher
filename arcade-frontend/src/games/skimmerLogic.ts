@@ -281,7 +281,14 @@ export function grenadeAt(f: number[], dt: number, out: { x: number; y: number }
 }
 
 // ------------------------------------------------------------------------------------------------ death screen + HUD
-export interface Cause { by: string | null; bt: number; w: string; own?: boolean }
+export interface Cause { by: string | null; bt: number; w: string; own?: boolean; sl?: number }
+/** Step 8 (rule 41): a laser that came through a firing slit gets its own death line and counter. */
+export const SLIT_COUNTER = "lob a grenade just past the slit";
+/** Your own death through a slit, on the HUD's message line (short: the pen line in the bottom panel has the rest). */
+export const SLIT_NOTE = "Slit shot: lob a grenade past it";
+/** Most characters a message-line entry may have: the .hud-msg box is 286 px at a 1366 px window (13 px serif, 10 px
+ *  padding a side = 266 px of text; ~7.3 px a character, capitals included) so nothing is cut off with "...". */
+export const MSG_CHARS = 36;
 export type Causes = Record<string, { name: string; counter: string }>;
 
 /** The death screen: who destroyed you and with what ("Ann's laser"), and the counter line. */
@@ -291,6 +298,7 @@ export function deathText(c: Cause | undefined | null, causes: Causes | undefine
   const name = info?.name ?? c.w;
   const counter = info?.counter ?? "";
   if (c.own) return { title: `Destroyed by your own ${name}`, counter };
+  if (c.sl) return { title: `Killed by ${c.by ? `${c.by}'s` : "a"} ${name} through a firing slit: ${SLIT_COUNTER}`, counter: "" };
   if (c.by) return { title: `Destroyed by ${c.by}'s ${name}`, counter };
   return { title: `Destroyed by a ${name}`, counter };
 }
@@ -355,22 +363,25 @@ export const HOLD_KEY = "sw-hold";
 export const CLAIM_KEY = "sw-claim";
 export interface HudLine { text: string; kind: "normal" | "warn" | "good" }
 
-/** A switch claim as a message-line entry: "Green took the north switch", or when it stopped the other team's
- *  countdown "Countdown stopped: Green retook the south switch". Good news for your team, a warning for theirs. */
+/** A switch's short name on the message line: its compass letters ("south-west" -> "SW", "north" -> "N"). */
+export const switchShort = (nm?: string) => (nm ? nm.split("-").map((w) => (w[0] ?? "").toUpperCase()).join("") : "");
+
+/** A switch claim as a message-line entry (<= MSG_CHARS): "Green took the SW switch", or when it stopped the other
+ *  team's countdown "Green retook SE: countdown stopped". Good news for your team, a warning for theirs. */
 export function switchClaimLine(e: { tm: number; nm?: string; stop?: boolean }, teams: string[], myTeam: number | null): HudLine {
-  const who = teams[e.tm] ?? "A team", nm = e.nm ? `the ${e.nm} switch` : "a switch";
+  const who = teams[e.tm] ?? "A team", c = switchShort(e.nm);
   const kind = myTeam == null ? "normal" : e.tm === myTeam ? "good" : "warn";
-  return { text: e.stop ? `Countdown stopped: ${who} retook ${nm}` : `${who} took ${nm}`, kind };
+  return { text: e.stop ? `${who} retook ${c || "one"}: countdown stopped` : `${who} took ${c ? `the ${c} switch` : "a switch"}`, kind };
 }
 
-/** The hold countdown line from the view's `ht` ([team, seconds left]): "We hold all 3: win in 23 s" (brass) for the
- *  holding team, "Red holds all 3: retake one in 23 s" (rust) for the other; a watcher's is plain. Whole seconds,
- *  rounded up, so the text changes once a second. */
+/** The hold countdown line from the view's `ht` ([team, seconds left]), <= MSG_CHARS: "We hold all 3: win in 23 s"
+ *  (brass) for the holding team, "Red holds all: retake one in 23 s" (rust) for the other; a watcher's is plain. Whole
+ *  seconds, rounded up, so the text changes once a second. */
 export function holdLine(ht: number[], teams: string[], myTeam: number | null, n: number): HudLine {
   const [tm, left] = ht, s = Math.max(0, Math.ceil(left - 1e-6)), who = teams[tm] ?? "A team";
-  if (myTeam == null) return { text: `${who} holds all ${n}: wins in ${s} s`, kind: "normal" };
+  if (myTeam == null) return { text: `${who} holds all: wins in ${s} s`, kind: "normal" };
   return tm === myTeam ? { text: `We hold all ${n}: win in ${s} s`, kind: "good" }
-    : { text: `${who} holds all ${n}: retake one in ${s} s`, kind: "warn" };
+    : { text: `${who} holds all: retake one in ${s} s`, kind: "warn" };
 }
 
 /** The board's head in Switches: switches held per team ("Red 2  ·  Green 1 switches"). */

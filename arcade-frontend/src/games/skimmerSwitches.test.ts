@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom } from "./miniDom.fixture";
 import { MessageQueue } from "./hudLogic";
-import { HOLD_KEY, holdLine, switchClaimLine, switchScoreText } from "./skimmerLogic";
+import { HOLD_KEY, MSG_CHARS, SLIT_NOTE, holdLine, switchClaimLine, switchScoreText } from "./skimmerLogic";
 import { indexArena } from "./skimmerArt/atlas";
 
 vi.mock("../audio", () => ({ play: () => {} }));
@@ -14,18 +14,32 @@ const TEAMS = ["Red", "Green"];
 
 describe("Switches message lines", () => {
   it("claims: your team's is good news, theirs a warning; a retake that stops a countdown says so", () => {
-    expect(switchClaimLine({ tm: 1, nm: "north" }, TEAMS, 1)).toEqual({ text: "Green took the north switch", kind: "good" });
+    expect(switchClaimLine({ tm: 1, nm: "north" }, TEAMS, 1)).toEqual({ text: "Green took the N switch", kind: "good" });
     expect(switchClaimLine({ tm: 1, nm: "north" }, TEAMS, 0).kind).toBe("warn");
     expect(switchClaimLine({ tm: 1, nm: "south-west", stop: true }, TEAMS, null))
-      .toEqual({ text: "Countdown stopped: Green retook the south-west switch", kind: "normal" });
+      .toEqual({ text: "Green retook SW: countdown stopped", kind: "normal" });
   });
 
   it("countdown: brass for the holders, rust with what to do for the others; whole seconds rounded up", () => {
     expect(holdLine([0, 22.1], TEAMS, 0, 3)).toEqual({ text: "We hold all 3: win in 23 s", kind: "good" });
-    expect(holdLine([0, 22.1], TEAMS, 1, 3)).toEqual({ text: "Red holds all 3: retake one in 23 s", kind: "warn" });
-    expect(holdLine([1, 23], TEAMS, null, 3).text).toBe("Green holds all 3: wins in 23 s");
+    expect(holdLine([0, 22.1], TEAMS, 1, 3)).toEqual({ text: "Red holds all: retake one in 23 s", kind: "warn" });
+    expect(holdLine([1, 23], TEAMS, null, 3).text).toBe("Green holds all: wins in 23 s");
     expect(holdLine([1, 0], TEAMS, 1, 3).text).toBe("We hold all 3: win in 0 s");
     expect(switchScoreText([2, 1], TEAMS)).toBe("Red 2  ·  Green 1 switches");
+  });
+
+  it("every variant fits the 286 px .hud-msg box at a 1366 px window (char budget; no '...' cut-off)", () => {
+    // .hud-msg: clamp(200px, 100vw - 1080px, 380px) = 286 px at 1366; 10 px padding a side, 13 px serif ~7.3 px/char
+    expect(Math.floor((1366 - 1080 - 20) / 7.3)).toBeGreaterThanOrEqual(MSG_CHARS);
+    const teams = ["Yellow", "Green", "Red"]; // the longest team names first
+    const names = ["north", "south", "north-east", "north-west", "south-east", "south-west", "east", "west"];
+    const lines: string[] = [SLIT_NOTE];
+    for (const tm of [0, 1, 2]) for (const me of [null, tm, (tm + 1) % 3]) {
+      for (const nm of [...names, undefined]) for (const stop of [false, true]) lines.push(switchClaimLine({ tm, nm, stop }, teams, me).text);
+      for (const t of [30, 23, 9.5, 0]) lines.push(holdLine([tm, t], teams, me, 3).text);
+    }
+    const longest = lines.reduce((a, b) => (b.length > a.length ? b : a));
+    expect(longest.length, longest).toBeLessThanOrEqual(MSG_CHARS);
   });
 
   it("a top (countdown) line outranks the queue, never ages out, updates in place and leaves only when cleared", () => {
@@ -43,7 +57,7 @@ describe("Switches message lines", () => {
     expect(q.version).toBe(v); // same text: no change, no DOM write
     q.post("We hold all 3: win in 22 s", "good", HOLD_KEY, true);
     expect(q.version).toBe(v + 1);
-    q.post("Green took the north switch");
+    q.post("Green took the N switch");
     expect(q.current?.key).toBe(HOLD_KEY);
     q.clear(HOLD_KEY);
     expect(q.current?.text).toBe("a kill");
@@ -97,7 +111,7 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
     const stageKids = dom.stage.children.length;
     client.state(view({}, [{ k: "obelisk", tm: 1, nm: "north", stop: false }]), [], stat, 1000);
     client.frame(1000);
-    expect(shown()).toEqual(["Green took the north switch"]);
+    expect(shown()).toEqual(["Green took the N switch"]);
     const msg = dom.hud.all("hud-msg")[0];
     let inTop = false; for (let p: any = msg; p; p = p.parent) if (p === top()) inTop = true;
     expect(inTop).toBe(true);
@@ -111,17 +125,27 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
       client.state(view({ ht: [0, 23 - i / 15], score: [1, 0] }), [], undefined, 1000 + i * 66);
       client.frame(1000 + i * 66);
     }
-    expect(shown()).toEqual(["Red holds all 3: retake one in 21 s"]);
+    expect(shown()).toEqual(["Red holds all: retake one in 21 s"]);
     expect(writes).toBe(3); // 23 s, 22 s, 21 s
     // the retake: the countdown goes, the stop line shows
     client.state(view({}, [{ k: "obelisk", tm: 1, nm: "north", stop: true }]), [], undefined, 5000);
     client.frame(5000);
-    expect(shown()).not.toContain("Red holds all 3: retake one in 21 s"); // the countdown left the line at once
+    expect(shown()).not.toContain("Red holds all: retake one in 21 s"); // the countdown left the line at once
     const seen = new Set<string>();
     for (let f = 0; f < 200; f++) { clock += 50; client.frame(clock); shown().forEach((t: string) => seen.add(t)); }
-    expect(seen.has("Countdown stopped: Green retook the north switch")).toBe(true); // queued lines read in turn
+    expect(seen.has("Green retook N: countdown stopped")).toBe(true); // queued lines read in turn
     expect(dom.stage.children.length).toBe(stageKids); // no overlay added to the stage
     expect(fillTexts.filter((t) => /switch|hold|Countdown/i.test(t))).toEqual([]); // nothing written over the map
+  });
+
+  it("step 8: your death through a firing slit says so on .hud-msg, never over the map", () => {
+    const stageKids = dom.stage.children.length;
+    client.state(view({}, [{ k: "kill", v: "Me", vt: 1, vid: "me", by: "Ann", bt: 0, kid: "a", w: "bolt", sl: 1 }]), [], stat, 1000);
+    const seen = new Set<string>();
+    for (let f = 0; f < 200; f++) { clock += 50; client.frame(clock); shown().forEach((t: string) => seen.add(t)); }
+    expect(seen.has(SLIT_NOTE)).toBe(true);
+    expect(dom.stage.children.length).toBe(stageKids);
+    expect(fillTexts.filter((t) => /slit|grenade/i.test(t))).toEqual([]);
   });
 
   // verifier fix round 1: claim all 3 -> countdown -> enemy retakes one. The HUD replayed claim lines from 19 s earlier
@@ -136,15 +160,15 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
     step(view({}, [{ k: "obelisk", tm: 0, nm: "south-west", stop: false }])); note();
     step(view({}, [{ k: "obelisk", tm: 0, nm: "south-east", stop: false }])); note();
     step(view({ ht: [0, 23], score: [3, 0] }, [{ k: "obelisk", tm: 0, nm: "north", stop: false }])); note();
-    expect(shown()).toEqual(["Red holds all 3: retake one in 23 s"]);
+    expect(shown()).toEqual(["Red holds all: retake one in 23 s"]);
     for (let i = 1; i < 19 * 15; i++) { step(view({ ht: [0, 23 - i / 15], score: [3, 0] })); note(); }
     // Green retakes the south-east switch: the countdown goes and the stop line is on the line in the same view
     step(view({ score: [2, 1] }, [{ k: "obelisk", tm: 1, nm: "south-east", stop: true }]));
-    expect(shown()).toEqual(["Countdown stopped: Green retook the south-east switch"]);
+    expect(shown()).toEqual(["Green retook SE: countdown stopped"]);
     for (let i = 0; i < 15 * 15; i++) { step(view({ score: [2, 1] })); note(); }
     const stale = seen.filter((t) => /^Red took/.test(t));
-    expect(stale.filter((t) => seen.indexOf(t) > seen.findIndex((x) => x.startsWith("Red holds all 3")))).toEqual([]);
-    expect(seen.filter((t) => t.startsWith("Countdown stopped"))).toEqual(["Countdown stopped: Green retook the south-east switch"]);
+    expect(stale.filter((t) => seen.indexOf(t) > seen.findIndex((x) => x.startsWith("Red holds all")))).toEqual([]);
+    expect(seen.filter((t) => t.endsWith("countdown stopped"))).toEqual(["Green retook SE: countdown stopped"]);
     expect(seen[seen.length - 1]).not.toMatch(/^Red took|holds all/);
   });
 });
@@ -152,11 +176,11 @@ describe("Switches in the HUD, not over the map (real Hud)", () => {
 describe("MessageQueue: a 'now' line", () => {
   it("goes on the line at once, drops older lines with its key, then ages out like any other", () => {
     const q = new MessageQueue();
-    q.post("Red took the south-west switch", "warn", "sw-claim");
+    q.post("Red took the SW switch", "warn", "sw-claim");
     q.post("We hold all 3: win in 5 s", "good", HOLD_KEY, true);
     q.post("a kill");
-    q.post("Countdown stopped: Green retook the north switch", "warn", "sw-claim", "now");
-    expect(q.current?.text).toBe("Countdown stopped: Green retook the north switch");
+    q.post("Green retook N: countdown stopped", "warn", "sw-claim", "now");
+    expect(q.current?.text).toBe("Green retook N: countdown stopped");
     q.clear(HOLD_KEY);
     expect(q.pending.map((m) => m.text)).toEqual(["a kill"]);
     let t = 0;
