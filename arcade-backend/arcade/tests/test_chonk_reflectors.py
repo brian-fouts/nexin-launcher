@@ -44,9 +44,9 @@ def contract():
         "w": v["w"], "h": v["h"], "fountain": v["fountain"],
         "reflectors": [list(r) for r in g.reflectors()],
         "kinds": ["wall", "edges", "fountain"],
-        # Walls are only placed through items: none live while bots don't use them and the client has no item shop
-        # (BOT_ITEMS). The day they go live the client must draw Walls (vitest fails on this flag until it does).
-        "walls_live": bool(ch.BOT_ITEMS),
+        # Walls are only placed through items: none live while bots don't use them (BOT_ITEMS) and people's item
+        # commands are refused (ITEMS_LIVE). The day they go live the client must draw Walls (vitest fails on this flag until it does).
+        "walls_live": bool(ch.ITEMS_LIVE or ch.BOT_ITEMS),
     }
 
 
@@ -170,3 +170,45 @@ def test_client_contract_fixture_is_current():
     if not FIXTURE.parent.is_dir():
         pytest.skip("arcade-frontend not mounted (container): vitest checks the fixture there")
     assert json.loads(FIXTURE.read_text()) == want
+
+
+# ---------------------------------------------------------------- fix round 1: no hand-sent Wall while items are off
+def test_hand_sent_item_buy_and_use_are_refused_and_no_wall_is_ever_sent():
+    """Verifier 2026-12-14: the client has no item shop, but a hand-written buy + use placed a live Wall the client never
+    draws (c99b14c3). While items are off the server refuses them: no item, no Wall reflector, no wall row in any view."""
+    assert ch.ITEMS_LIVE is False and ch.BOT_ITEMS is False
+    g = game()
+    a = g.chonks["a"]
+    a.gold = 10_000
+    sx, sy, sw, sh = ch.SHOPS[a.team]  # at the stall
+    a.x = sx + sw + a.r + 2 if a.team == 0 else sx - a.r - 2
+    a.y = sy + sh / 2
+    for item in ch.ITEMS:
+        g.command("a", {"act": "buy", "item": item})
+    assert a.inv == [None] * len(a.inv) and a.gold == 10_000
+    assert g.buy_item("a", "wall")  # even with a Wall in the slot (a path that isn't a person's command), use is refused
+    for slot in range(len(a.inv)):
+        g.command("a", {"act": "use", "slot": slot, "tx": a.x + 120, "ty": a.y})
+        g.command("a", {"act": "sell", "slot": slot})
+    assert any(a.inv)  # sell refused too
+    for _ in range(30):
+        g.step(1 / 30)
+        assert [r[0] for r in g.reflectors()] == ["edges", "fountain"]
+        for pid in "ab":
+            assert not any(row[0] == "wall" for row in g.view(pid).get("fx_on", []))
+
+
+def test_every_reflector_kind_creatable_while_items_are_off_is_drawn():
+    """Extends HC11: with items off, every reflector kind a live match can create is one the client draws (the
+    fixture's kinds minus Walls; vitest checks DRAWN against the fixture)."""
+    c = contract()
+    assert c["walls_live"] is False
+    live = [k for k in c["kinds"] if k != "wall" or c["walls_live"]]
+    assert live == ["edges", "fountain"]
+    g = ch.Game({"kill_limit": 999}, random.Random(5))
+    for _ in range(4):
+        g.add_bot()
+    g.begin()
+    for _ in range(600):  # 20 s of bots: no reflector beyond the drawn kinds ever appears
+        g.step(1 / 30)
+        assert {r[0] for r in g.reflectors()} <= set(live)

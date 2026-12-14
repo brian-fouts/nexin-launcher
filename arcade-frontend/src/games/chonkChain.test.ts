@@ -60,9 +60,12 @@ describe("chonk chain batch (HL5)", () => {
     const buf = b.pts;
     const gc = (globalThis as any).gc;
     gc?.();
-    const before = (globalThis as any).process.memoryUsage().heapUsed;
-    for (let i = 0; i < 2000; i++) { tenL20(b); b.draw(g, VIEW); }
-    const grew = (globalThis as any).process.memoryUsage().heapUsed - before;
+    let grew = Infinity; // best of 3 (no --expose-gc: a run can carry other tests' garbage; 1 in 3 runs read ~7 MB)
+    for (let r = 0; r < 3; r++) {
+      const before = (globalThis as any).process.memoryUsage().heapUsed;
+      for (let i = 0; i < 2000; i++) { tenL20(b); b.draw(g, VIEW); }
+      grew = Math.min(grew, (globalThis as any).process.memoryUsage().heapUsed - before);
+    }
     expect(b.pts).toBe(buf); // the same buffer
     // the old chainLinks made ~1500 objects a frame: ~3M objects (>100 MB) over 2000 frames
     expect(grew).toBeLessThan(4 * 1024 * 1024);

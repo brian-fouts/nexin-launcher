@@ -472,25 +472,11 @@ function hookIron(g2: CanvasRenderingContext2D): CanvasGradient {
   return iron;
 }
 /** The soft drop shadow's two passes (screen down-right): offset per unit scale, alpha as a ready colour. */
-const HOOK_SHADOW = [[2.6, 3.2, "rgba(0,0,0,0.16)"], [1.6, 2, "rgba(0,0,0,0.2)"]] as const;
+const HOOK_SHADOW = [[2.6, 3.2, 0.16], [1.6, 2, 0.2]] as const;
 
-/** The meat hook, sized to its hitbox (step 8): the curve's outer diameter is 2r and is centred on the hook's hit point;
- *  the shank and eye trail back toward the thrower (thinner, darker: not part of the hit test), about 3r eye to curve.
- *  Dark worn matte iron, blood only near the point, no outline: a soft drop shadow down-right separates it from
- *  water and grass. Points the way it flies (`a`). Cached paths and gradient, one save/restore + one for the edge's
- *  clip, no allocation (HL5). */
-export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, r: number) {
-  const P = hookPaths ??= buildHookPaths();
-  const s = hookScale(r), { cx, cy } = HOOK_CURVE;
-  g2.save(); g2.translate(x, y);
+/** The hook's pieces in hook-local units (the curve's centre at (cx, cy)), no shadow: what the sprite is painted from. */
+function paintHookBody(g2: CanvasRenderingContext2D, P: HookPaths) {
   g2.lineCap = "round"; g2.lineJoin = "round";
-  for (const [dx, dy, col] of HOOK_SHADOW) { // the soft drop shadow: placed, drawn, the transform undone (no save)
-    g2.translate(dx * s, dy * s); g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy);
-    g2.fillStyle = col; g2.strokeStyle = col;
-    g2.fill(P.blade); g2.lineWidth = 3; g2.stroke(P.shank); g2.lineWidth = 2.4; g2.stroke(P.eye);
-    g2.translate(cx, cy); g2.scale(1 / s, 1 / s); g2.rotate(-a); g2.translate(-dx * s, -dy * s);
-  }
-  g2.rotate(a); g2.scale(s, s); g2.translate(-cx, -cy); // the curve's centre on the hit point
   // shank and eye: secondary, thinner and darker than the curve
   g2.strokeStyle = "#2e2b28"; g2.lineWidth = 2.6; g2.stroke(P.shank);
   g2.lineWidth = 2.2; g2.stroke(P.eye);
@@ -506,14 +492,83 @@ export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number,
   g2.strokeStyle = "rgba(160,152,140,.35)"; g2.lineWidth = 0.5; g2.stroke(P.scratch);
   g2.fillStyle = HOOK_IRON.dark; g2.fill(P.barb);
   g2.fillStyle = HOOK_IRON.blood; g2.fill(P.blood);
-  g2.restore();
+}
+/** The drop shadow's shape (blade, shank, eye) in solid black: drawn twice at the shadow's alphas. */
+function paintHookShadow(g2: CanvasRenderingContext2D, P: HookPaths) {
+  g2.lineCap = "round"; g2.lineJoin = "round";
+  g2.fillStyle = "#000"; g2.strokeStyle = "#000";
+  g2.fill(P.blade); g2.lineWidth = 3; g2.stroke(P.shank); g2.lineWidth = 2.4; g2.stroke(P.eye);
+}
+
+/** The hook's box in hook-local units (outline, eye ring and strokes, a margin for smoothing). */
+const HOOK_BOX = (() => {
+  const pts = hookOutline(), m = 2.5;
+  let x0 = HOOK_EYE.x - HOOK_EYE.r, x1 = -Infinity, y0 = -HOOK_EYE.r, y1 = HOOK_EYE.r;
+  for (const [px, py] of pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+  return { x0: x0 - m, y0: y0 - m, w: x1 - x0 + 2 * m, h: y1 - y0 + 2 * m };
+})();
+
+/** One pre-rendered hook at a pixel scale: the body and the shadow shape (verifier fix round 1: per-hook path fills,
+ *  gradients and strokes cost 1.7-2.3 ms a frame for ~10 hooks at 4x; one drawImage each is a fraction of that). */
+type HookSprite = { body: CanvasImageSource; shadow: CanvasImageSource };
+const hookSprites = new Map<number, HookSprite>();
+/** How many sprites were painted (tests: one per scale bucket, never per draw). */
+export let hookSpriteBuilds = 0;
+/** Pixel scales are bucketed in 1/12-octave steps (6%): a sprite drawn at up to 3% off its size looks the same. */
+export const hookSpriteBucket = (px: number) => 2 ** (Math.round(Math.log2(Math.max(px, 1 / 64)) * 12) / 12);
+function newCanvas(w: number, h: number): HTMLCanvasElement | OffscreenCanvas {
+  if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w, h);
+  const c = document.createElement("canvas"); c.width = w; c.height = h; return c;
+}
+function hookSprite(q: number): HookSprite {
+  let sp = hookSprites.get(q);
+  if (sp) return sp;
+  hookSpriteBuilds++;
+  if (hookSprites.size >= 24) hookSprites.clear(); // zooms and dpr changes: a handful of buckets at a time
+  const P = hookPaths ??= buildHookPaths(), B = HOOK_BOX;
+  const w = Math.max(1, Math.ceil(B.w * q)), h = Math.max(1, Math.ceil(B.h * q));
+  const paint = (fn: (g: CanvasRenderingContext2D, P: HookPaths) => void) => {
+    const c = newCanvas(w, h), g = c.getContext("2d") as CanvasRenderingContext2D;
+    g.scale(q, q); g.translate(-B.x0, -B.y0); fn(g, P);
+    return c;
+  };
+  sp = { body: paint(paintHookBody), shadow: paint(paintHookShadow) };
+  hookSprites.set(q, sp);
+  return sp;
+}
+
+/** The meat hook, sized to its hitbox (step 8): the curve's outer diameter is 2r and is centred on the hook's hit point;
+ *  the shank and eye trail back toward the thrower (thinner, darker: not part of the hit test), about 3r eye to curve.
+ *  Dark worn matte iron, blood only near the point, no outline: a soft drop shadow down-right separates it from
+ *  water and grass. Points the way it flies (`a`). Drawn from a sprite painted once per pixel scale: two shadow passes
+ *  and the body, one setTransform + drawImage each, no save/restore (verifier fix round 1). `M` = the context's
+ *  transform (put back at the end), `k` = its pixels per world unit. */
+export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number, a: number, r: number,
+  M: DOMMatrix = g2.getTransform(), k = Math.hypot(M.a, M.b)) {
+  const s = hookScale(r), sp = hookSprite(hookSpriteBucket(s * k)), B = HOOK_BOX, { cx, cy } = HOOK_CURVE;
+  const bx = (B.x0 - cx) * s, by = (B.y0 - cy) * s, bw = B.w * s, bh = B.h * s, al = g2.globalAlpha;
+  // each pass is one numeric setTransform (M x translate x rotate, composed here): translate/rotate/setTransform(M)
+  // calls were most of the hooks' cost in the verifier's trace (fix round 1)
+  const co = Math.cos(a), si = Math.sin(a), A = M.a * co + M.c * si, Bm = M.b * co + M.d * si, C = M.c * co - M.a * si, D = M.d * co - M.b * si;
+  for (let i = 0; i < 3; i++) { // the soft drop shadow twice (screen down-right, so not rotated with the hook), the body
+    const tx = i < 2 ? x + HOOK_SHADOW[i][0] * s : x, ty = i < 2 ? y + HOOK_SHADOW[i][1] * s : y;
+    g2.globalAlpha = i < 2 ? al * HOOK_SHADOW[i][2] : al;
+    g2.setTransform(A, Bm, C, D, M.a * tx + M.c * ty + M.e, M.b * tx + M.d * ty + M.f);
+    g2.drawImage(i < 2 ? sp.shadow : sp.body, bx, by, bw, bh);
+  }
+  g2.setTransform(M.a, M.b, M.c, M.d, M.e, M.f);
 }
 
 /** Every flying hook whose head is near the view (`rect` = the visible world [x0, y0, x1, y1]; a hook reaches about 3r
  *  from its head, eye to curve, so a head farther than 3r outside draws nothing: HL5). */
 export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any }[],
   angles: ReadonlyMap<any, number>, rect: readonly number[]) {
-  for (const hk of hooks) if (hookNearView(hk.x, hk.y, hk.r, rect)) drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r);
+  let M: DOMMatrix | null = null, k = 1;
+  for (const hk of hooks) {
+    if (!hookNearView(hk.x, hk.y, hk.r, rect)) continue;
+    if (!M) { M = g2.getTransform(); k = Math.hypot(M.a, M.b); } // once a frame, only when a hook shows
+    drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k);
+  }
 }
 
 /** Is a hook with its head at (x, y) and hitbox r within 3r of the view rect [x0, y0, x1, y1]? */

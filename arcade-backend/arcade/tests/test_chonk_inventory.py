@@ -123,7 +123,8 @@ def test_buy_needs_the_stall_gold_and_a_running_match():
     assert not g.buy_item("a", "flare")
 
 
-def test_buy_command_routes_items_and_stats():
+def test_buy_command_routes_items_and_stats(monkeypatch):
+    monkeypatch.setattr(ch, "ITEMS_LIVE", True)
     g = game()
     a = g.chonks["a"]
     at_shop(a)
@@ -199,7 +200,8 @@ def test_num_rejects_non_finite():
     assert num(float("nan"), 7) == 7 and num(float("inf"), 7) == 7 and num("-inf", 7) == 7 and num("1e999", 7) == 7
 
 
-def test_use_ends_the_shield_buy_and_sell_dont():
+def test_use_ends_the_shield_buy_and_sell_dont(monkeypatch):
+    monkeypatch.setattr(ch, "ITEMS_LIVE", True)
     g = game()
     a = g.chonks["a"]
     a.shield = ch.SHIELD

@@ -73,43 +73,69 @@ describe("grass flowers (step 8, brief C)", () => {
   });
 });
 
-describe("the meat hook's draw cost (CTO HL5)", () => {
-  /** A 2D context that counts every call (and hands out a gradient). */
-  const counting = () => {
+describe("the meat hook's draw cost (CTO HL5, verifier fix round 1: one sprite per pixel scale)", () => {
+  /** A 2D context that counts every call (hands out a gradient and a transform: scale k). */
+  const counting = (k = 1) => {
     const calls: Record<string, number> = {};
-    const g2 = new Proxy({} as any, {
-      get: (t, k: string) => k in t ? t[k] : () => {
-        calls[k] = (calls[k] ?? 0) + 1;
-        return k === "createLinearGradient" ? { addColorStop: () => {} } : undefined;
+    const g2 = new Proxy({ globalAlpha: 1 } as any, {
+      get: (t, key: string) => key in t ? t[key] : (...args: any[]) => {
+        calls[key] = (calls[key] ?? 0) + 1;
+        if (key === "drawImage") (calls as any).last = args;
+        return key === "createLinearGradient" ? { addColorStop: () => {} } : key === "getTransform" ? { a: k, b: 0, c: 0, d: k, e: 0, f: 0 } : undefined;
       },
-      set: (t, k, v) => { t[k] = v; return true; },
+      set: (t, key, v) => { t[key] = v; return true; },
     });
-    return { g2, calls, total: () => Object.values(calls).reduce((a, b) => a + b, 0) };
+    return { g2, calls, total: () => Object.entries(calls).filter(([n]) => n !== "last").reduce((a, [, b]) => a + (b as number), 0) };
   };
   class FakePath { static made = 0; constructor() { FakePath.made++; } moveTo() {} lineTo() {} arc() {} closePath() {} }
+  /** OffscreenCanvas stand-in: its context counts too (the sprite's paint). */
+  const painted: ReturnType<typeof counting>[] = [];
+  class FakeCanvas { constructor(public width: number, public height: number) {} getContext() { const c = counting(); painted.push(c); return c.g2; } }
+  const stub = () => { (globalThis as any).Path2D = FakePath; (globalThis as any).OffscreenCanvas = FakeCanvas; };
+  const unstub = () => { delete (globalThis as any).Path2D; delete (globalThis as any).OffscreenCanvas; };
 
-  it("the outline and the other pieces are built once for any number of draws; one gradient per context; 2 save/restore a hook", async () => {
-    (globalThis as any).Path2D = FakePath;
+  it("a hook is 3 drawImage calls (2 shadow passes + body): no path, fill, stroke, gradient or save per hook", async () => {
+    stub();
     const art = await import("./chonkArt");
-    const { g2, calls } = counting();
-    art.drawMeatHook(g2, 0, 0, 0, 13);
-    const built = art.hookPathBuilds, paths = FakePath.made;
-    expect(built).toBe(1);
-    for (let i = 0; i < 50; i++) art.drawMeatHook(g2, i * 10, i, i / 7, 13 + i % 20);
-    expect(art.hookPathBuilds).toBe(built);
-    expect(FakePath.made).toBe(paths); // no Path2D per draw
-    expect(calls.createLinearGradient).toBe(1);
-    expect(calls.save).toBe(2 * 51);
-    expect(calls.restore).toBe(2 * 51);
-    expect(calls.beginPath ?? 0).toBe(0); // every shape is a cached path
-    const other = counting(); // a second context gets its own gradient
-    art.drawMeatHook(other.g2, 0, 0, 0, 13);
-    expect(other.calls.createLinearGradient).toBe(1);
-    delete (globalThis as any).Path2D;
+    const { g2, calls } = counting(2);
+    for (let i = 0; i < 50; i++) art.drawMeatHook(g2, i * 10, i, i / 7, 13);
+    expect(calls.drawImage).toBe(150);
+    for (const n of ["fill", "stroke", "beginPath", "createLinearGradient", "save", "restore", "clip", "arc", "translate", "rotate", "scale"]) expect(calls[n] ?? 0).toBe(0);
+    expect(calls.setTransform).toBe(4 * 50); // one per pass + the reset
+    expect(g2.globalAlpha).toBe(1); // the shadow's alpha is put back
+    // the body lands where the hitbox is: the box scaled by hookScale(r), the curve's centre on (x, y)
+    const s = 13 / 13.4, last = (calls as any).last; // hookScale(13)
+    expect(last[3]).toBeGreaterThan(2 * 13); // wider than the curve (the shank and eye trail back)
+    expect(last[1]).toBeLessThan(-(6 + 16 + 4.5) * s); // the box reaches back past the eye ring
+    unstub();
+  });
+
+  it("the sprite is painted once per pixel-scale bucket (zoom/dpr), the paths once per page", async () => {
+    stub();
+    const art = await import("./chonkArt");
+    const a = counting(1.37);
+    art.drawMeatHook(a.g2, 0, 0, 0, 13);
+    const built = art.hookSpriteBuilds;
+    for (let i = 0; i < 200; i++) art.drawMeatHook(a.g2, i, i, i / 5, 13);
+    expect(art.hookSpriteBuilds).toBe(built);
+    expect(art.hookPathBuilds).toBe(1);
+    art.drawMeatHook(counting(1.37 * 1.01).g2, 0, 0, 0, 13); // 1% zoom: same bucket
+    expect(art.hookSpriteBuilds).toBe(built);
+    art.drawMeatHook(counting(2.74).g2, 0, 0, 0, 13); // 2x: a new sprite
+    expect(art.hookSpriteBuilds).toBe(built + 1);
+    // the paint keeps the look: iron gradient, the lit edge clipped to the blade, barb and blood, shadow shape
+    const body = painted[painted.length - 2].calls, shadow = painted[painted.length - 1].calls;
+    expect(body.createLinearGradient).toBe(1);
+    expect(body.clip).toBe(1);
+    expect(body.fill).toBe(3);
+    expect(shadow.fill).toBe(1);
+    expect(shadow.stroke).toBe(2);
+    expect(Math.abs(Math.log2(art.hookSpriteBucket(5) / 5))).toBeLessThanOrEqual(1 / 24 + 1e-9); // within 3%
+    unstub();
   });
 
   it("hooks whose head is more than 3r outside the view make 0 draw calls; on-screen and edge hooks draw", async () => {
-    (globalThis as any).Path2D = FakePath;
+    stub();
     const art = await import("./chonkArt");
     const rect = [0, 0, 1000, 600], r = 20;
     const off = [{ x: -61, y: 300, r, o: 1 }, { x: 1061, y: 300, r, o: 2 }, { x: 500, y: -61, r, o: 3 }, { x: 500, y: 661, r, o: 4 }, { x: -5000, y: 9000, r, o: 5 }];
@@ -118,9 +144,10 @@ describe("the meat hook's draw cost (CTO HL5)", () => {
     expect(a.total()).toBe(0);
     const on = counting();
     art.drawMeatHooks(on.g2, [{ x: 500, y: 300, r, o: 1 }, { x: -59, y: 300, r, o: 2 }, { x: 1059, y: 659, r, o: 3 }], new Map([[1, 0.5]]), rect);
-    expect(on.calls.save).toBe(6); // three hooks drawn
+    expect(on.calls.drawImage).toBe(9); // three hooks drawn
+    expect(on.calls.getTransform).toBe(1); // once a batch
     expect(art.hookNearView(-60, 300, r, rect)).toBe(true);
     expect(art.hookNearView(-60.1, 300, r, rect)).toBe(false);
-    delete (globalThis as any).Path2D;
+    unstub();
   });
 });

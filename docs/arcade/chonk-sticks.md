@@ -2448,6 +2448,30 @@ between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are i
 - **Cost.** Vitest, 10 L20 Bouncy hooks (32 bounces each, a new snapshot every other frame), JS only: 0.28-0.33 ms a
   frame, x4 = 1.1-1.3 ms. Heap flat over 3 x 2000 frames. Chrome: see the Performance record.
 
+### Fix round 1 (game-dev, 2026-12-14): hand-sent Walls refused, meat hooks from a sprite (c99b14c3)
+- **Walls.** The verifier found that a hand-written `{act: "buy", item: "wall"}` + `{act: "use"}` placed a live Wall.
+  The client never draws Walls, so it bounced and cut hooks invisibly. That is the c99b14c3 bug, open to anyone with
+  devtools. Now `chonk.ITEMS_LIVE = False` refuses people's item commands (buy item, use, sell); stat buys are
+  unchanged. Live items = ITEMS_LIVE or BOT_ITEMS, and that is the fixture's `walls_live`. Tests:
+  - a hand-sent buy and use of every item changes nothing, and no Wall reflector or `wall` row appears in any view;
+  - 20 s of 4 bots create only the reflector kinds the client draws.
+- **Meat hooks.** Each hook is now painted once per pixel-scale bucket (1/12 octave, so at most 3% off) to an offscreen
+  sprite: the body, plus the shadow shape. Drawing a hook is 3 passes, each one numeric `setTransform` and one
+  `drawImage`: two shadow passes at .16 and .2 (screen down-right, as before), then the body. There is no
+  save/restore, path, gradient or clip per hook. Side by side with the old vector hook (3 sizes, 4 angles, grass and
+  water) it looks the same. In the verifier's trace, translate/rotate/setTransform(DOMMatrix) were most of the hooks'
+  cost, hence the single composed transform.
+- **Measured** with the verifier's harness (/tmp/vcc-tools drive.mjs trace + analyze.py, perf10 recordings, 4x
+  throttle). Before and after were interleaved, 2 rounds. Load average 23-58 (other sessions' jobs). Chain + hooks
+  JS ms a frame:
+
+| View | Before: hooks / total | After: hooks / total |
+|---|---|---|
+| Watcher, all chains, 1280 | 0.55-1.18 / 0.90-1.84 | 0.49-0.69 / 1.18-1.36 |
+| Watcher, all chains, 1920 | 1.28-1.48 / 2.12-2.56 | 0.52-0.86 / 1.37-1.94 |
+| Player p0 (fogged), 1280 | 0.46-0.63 / 1.15-1.36 | 0.15-0.18 / 0.64-0.71 |
+| Player p0 (fogged), 1920 | 0.33 / 1.01 | 0.17-0.30 / 0.74-1.16 |
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.

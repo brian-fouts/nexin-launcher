@@ -363,6 +363,10 @@ def seg_rect_entry(x1, y1, x2, y2, rect):
 # Bots buy and use items only once players can see them (inventory step 8 ships the bar and the item art): until then a
 # bot's Wall or mine would be invisible to every player. Tests switch it on.
 BOT_ITEMS = False
+# People's item commands (buy an item, use, sell) are refused until the client can show items: the client has no item
+# shop yet, so a hand-written {act: "buy", item: "wall"} + {act: "use"} would place a Wall nobody sees, which bounces and
+# cuts hooks invisibly (verifier 2026-12-14 on step 3a, feedback c99b14c3). Live items = ITEMS_LIVE or BOT_ITEMS.
+ITEMS_LIVE = False
 PERMANENTS = [k for k, v in ITEMS.items() if v["kind"] == "permanent"]
 MAX_EFFECTS = 64  # Flares 4 + Walls 6 + Totems 10 + mines 30 = 50 at most (C32/C39)
 BOUNCE_STEPS = 4  # wall hits a hook handles per tick
@@ -877,6 +881,9 @@ class Game(BaseGame):
         c = self.chonks.get(pid)
         if not c:
             return
+        if msg.get("act") in ("use", "sell") or (msg.get("act") == "buy" and "item" in msg):
+            if not ITEMS_LIVE:  # no item a player can't see (c99b14c3): refused, nothing changes
+                return
         if msg.get("act") == "buy":  # intent only: the server checks range, price, level cap and the slot (tech X2)
             if "item" in msg:
                 self.buy_item(pid, msg.get("item"))
