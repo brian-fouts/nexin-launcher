@@ -727,3 +727,7 @@ steps 3-6: the void beyond the edge (until step 7). Reviews do not fail these be
 - Old Fort floors 0.42 / 0.51 (edge spawns 0.41-0.42 / 0.51), via the material shade. The light stays #74561e and the shaded stone stays neutral.
 - Red to level 0 is at least 0.18. Green to level 1 is at least 0.11. The two levels read apart in the grey midmap.
 - No regressions: no sky or edge gap in the spawn frames, the skirt stays quiet, braziers, banners and flags read. B3: 31 calls, 87.8k tris, 47.3 ms.
+
+#### Steps 6+7 live ruling (tag eedd01983cac, 2026-12-14): PASS (pending owner motion check)
+- Live matches the local passes. Flag rooms show wool banners, braziers and the flag on a wooden pole, with no ring or disc. Carried cloth hangs off the back in team dye. Skirt and edge are quiet with no void. Old Fort levels read a step apart in grey. Team dye reads on both floors.
+- The ring around a respawned Gunner is the approved spawn-grace marker, not a base ring. It comes from the owner feedback "need grace period after respawning" (plan section "Owner feedback: shop, keys, armory, spawn grace", step 5, cb2a9484): a bright ring with a countdown arc that ends with the grace, plus "Protected n" in the HUD left panel. It stays. Only the always-on base and per-player team rings were banned.
