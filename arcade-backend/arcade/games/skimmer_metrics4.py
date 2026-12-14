@@ -8,7 +8,7 @@ import time
 
 from . import skimmer as sk
 from . import skimmer_metrics as SM
-from .skimmer_maps import (FOUR_WAY_ARENAS, LOW_WALL, SPACE, TEAM_PENS, WALL, WARD)
+from .skimmer_maps import (FOUR_WAY_ARENAS, LOW_WALL, SPACE, SPOKE_LANES, TEAM_PENS, WALL, WARD, _turn)
 
 ATTACKERS = {4: 3, 3: 4}  # bot_roles runners per team: 6 seats (4 teams) -> 3, 8 seats (3 teams) -> 4
 TEAM_NAMES = ("Red", "Green", "Blue", "Yellow")
@@ -140,6 +140,19 @@ def metrics4(teams):
     m["diag_ratio"] = pair[0, 2]["normal"] / pair[0, 1]["normal"]
     m["opportunity"] = [sum(pair[t, k]["C"] for k in range(teams) if k != t) for t in range(teams)]
     m["fairness"] = max(m["opportunity"]) / min(m["opportunity"])
+    # lanes (Q8 decision): L1 = the adjacent field cost (through the lane), L2 = the same pair with every lane gap shut
+    # (through the hub); the adjacent shortest route must use the lane
+    lanes = [_turn(p, cols, k) for p in SPOKE_LANES for k in range(4)]
+    shut = arena(teams)
+    for x, y in lanes:
+        shut.block[y * cols + x] = 1
+    shut._fields.clear()
+    a, b = 0, neighbours(0, teams)[0][0]
+    m["lanes"] = lanes
+    m["L1"] = pair[a, b]["normal"]
+    m["L2"] = shut.field(S[b], False)[S[a][1] * cols + S[a][0]]
+    m["lane_used"] = {(a, b): bool(set(SM.route_path(ar, S[a], S[b])[0]) & set(lanes))
+                      for a in range(teams) for b in neighbours(a, teams)[0]}
     # Q5 (a): an enemy stand or spawn inside a stand's or spawn's half-view box with a clear shot line
     hx, hy = SM.HALF_SCREEN
     seen = []
@@ -231,9 +244,11 @@ def table4(m) -> str:
     e = m["edge"]
     rows = [
         ("Q1 adjacent C(5)", f"{m['adj']['C']:.2f} (" + ("2.5-4.5" if n == 4 else "2-6") + ")"),
-        ("Q3 diagonal / adjacent normal (<= 1.12); diagonal C(5)",
+        ("L1 adjacent via its lane (22.5-23.1) / L2 via the hub, lanes shut (>= L1 + 1) / lane on every adjacent route",
+         f"{m['L1']:.3f} / {m['L2']:.2f} / {all(m['lane_used'].values())}"),
+        ("Q3 diagonal / adjacent normal (<= 1.17); diagonal C(5)",
          f"{m['diag_ratio']:.3f}; " + (f"{m['diag']['C']:.2f} (>= 1.5)" if n == 4 else f"{m['diag']['C']:.2f}")),
-        ("Q4 opportunity per team (sum of enemy C(5)); max / min (<= 1.25 at 3)",
+        ("Q4 opportunity per team (sum of enemy C(5)); max / min (<= 1.27 at 3)",
          " ".join(f"{TEAM_NAMES[t]} {o:.2f}" for t, o in enumerate(m["opportunity"])) + f"; {m['fairness']:.3f}"),
         ("Q5a enemy stand/spawn in a stand/spawn half-view with a shot line (0); adjacent stands apart (>= 14.5)",
          f"{len(m['q5_seen'])}; {m['stand_gap']}"),

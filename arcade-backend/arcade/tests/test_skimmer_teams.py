@@ -2,6 +2,7 @@
 brief", Done means 3-7; requirements docs/tech/open-work-2026-12-14.md OW9-OW12). The arena itself is tested in
 test_skimmer_fourway.py."""
 import json
+import math
 import random
 import statistics
 import time
@@ -368,14 +369,17 @@ def test_a_bot_wedged_in_a_wall_tile_drives_out():
                 if not ar.passable(x, y) and MAPS.SPOKE[y][x] == "#" and 0 < x < ar.cols - 1 and 0 < y < ar.rows - 1
                 and ar.passable(x + 1, y) and ar.passable(x, y + 1) and ar.passable(x + 1, y + 1))
     s.ai["role"] = "hunter"
+    s.pen = False  # out of the holding pen (in it, every tile but the pen blocks the ship)
     s.x, s.y = (wall[0] + 0.97) * sk.TILE, (wall[1] + 0.97) * sk.TILE  # bottom-right corner of the wall tile
     goal = ((wall[0] + 6.5) * sk.TILE, (wall[1] + 6.5) * sk.TILE)
+    d0 = math.dist((s.x, s.y), goal)
     mx, my = g._bot_steer(s, goal)
     assert (mx, my) != (0.0, 0.0)
     for _ in range(60):
         s.mx, s.my = g._bot_steer(s, goal)
         g.move(s, DT)
-    assert ar.passable(*ar.tile(s.x, s.y))
+    # out of the wall tile and well on its way (it may be crossing another thin wall's open part by then)
+    assert ar.tile(s.x, s.y) != wall and math.dist((s.x, s.y), goal) <= d0 - 2 * sk.TILE
 
 
 # ------------------------------------------------------------------------------- Done means 7: 24-ship budgets

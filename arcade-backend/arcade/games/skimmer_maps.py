@@ -324,8 +324,8 @@ def four_way(nw: list) -> list:
 # opens into the room's back corner. The fort (rule 41): one slit in the room's east wall and one at the alcove's east
 # end (and their mirrors facing south), isolated slits on straight runs, so every nest is one grenade deep (F4). The
 # holding pen is a walled 4 x 4 island in the arena corner. A spine wall on each middle line (one tile thick) splits
-# the bases; every stand-to-stand route passes the hub, where a 1-tile gap beside the centre post joins each pair of
-# neighbours (the diagonal trip is 2 tiles longer than the adjacent one; the post stops the straight diagonal view).
+# the bases; each arm has a lane gap for its pair of neighbours (SPOKE_LANES), and the diagonal pair meets at the hub,
+# a 1-tile gap on each side of the centre post (the post stops the straight diagonal view).
 SPOKE_NW = [
     "######~~~~~~~~~~~~~~~~~~",
     "#[[[[#~...~~~..........#",
@@ -334,24 +334,29 @@ SPOKE_NW = [
     "#[[[[#~......oo........#",
     "######~......oo........#",
     "~~~~~~~................#",
-    "~...................oo.#",
+    "~......................#",
     "~......................#",
     "~........#########.....#",
-    "~~~......#....ss.E.....#",
+    "~~~......#....ss.E......",
     "~~~......#...#####.....#",
     "~~~......#......E......#",
     "~...oo...#.#....#......#",
-    "~...oo...#s#....#......#",
+    "~...oo...#s#....###....#",
     "~........#s#...1.......#",
     "~........#.#S##.#......#",
-    "~........#S#.......#...#",
-    "~......................#",
+    "~........#S#..#....#...#",
+    "~.............#........#",
     "~................#.....#",
-    "~......o...............#",
-    "~......o...............#",
+    "~......................#",
+    "~......................#",
     "~.......................",
-    "~#####################.#",
+    "~#########.###########.#",
 ]
+# neighbour lanes (Q8 decision, game-designer 2026-12-14): one gap in each spine arm, between the two bases and short
+# of the edge (team 0's corner: the north arm at row 10; turned, one per arm), so a pair of neighbours trades flags
+# through its own lane and never through the hub (lane 22.49 tiles, hub 24.14); the diagonal pair still meets at the
+# hub. A 2-tile baffle off each door's outer side keeps the stand out of sight of the lane approach (Q7 <= 60%).
+SPOKE_LANES = [(23, 10)]
 SPOKE_FORT = {(16, 12): "E", (17, 10): "E", (12, 16): "S", (10, 17): "S"}
 # the CLOSED overlay (3 teams): team 0's corner tiles that seal a base (its two doors become wall, its slits plain
 # wall, its stand and spawns plain floor), applied to Yellow's corner (turned 3 x 90 degrees). The sealed stand room

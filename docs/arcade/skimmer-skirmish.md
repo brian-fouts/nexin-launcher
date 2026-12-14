@@ -565,7 +565,9 @@ in `ARENAS`, neither in `ARENA_NAMES`. Team marks: stands `1234`, spawns `s t u 
 Yellow clockwise from NW); `ROT90` / `TRANSPOSE` letter maps. Per base: stand (15,15) in the inner corner of a 4 x 4
 room with east and south doors beside it; a corner post plus a lone post outside each door hide the stand from the
 approach; spawns in an L alcove behind the room; pen = 4 x 4 island in the arena corner. Hub: spine gap (23,22) etc.
-beside a centre wall post (the post blocks the straight diagonal view: longest stretch 11.4). Fort (rule 41): 4 isolated
+beside a centre wall post (the post blocks the straight diagonal view). Lanes (Q8 decision): `SPOKE_LANES` = one gap
+per spine arm, (23,10) and its turns, 13 tiles from the hub, between each pair of neighbours; a 2-tile baffle (17,14)-(18,14)
+(and its mirror) off each door's outer side keeps the stand hidden from the lane approach (stand seen 46%). Fort (rule 41): 4 isolated
 slits per base, (16,12) E + (17,10) E (alcove end) and their S mirrors. Pieces: `#`, `o` (back-deck cover), `~`,
 slits; no bounce walls or belts (gates 6 / rule 36 trivially 0). 3 teams: `CLOSED` seals Yellow's two doors and four
 slits, clears its stand and spawns; the sealed room + alcove (32 tiles) are the only unreachable tiles (asserted equal
@@ -574,19 +576,21 @@ to the turned copy of Red's interior); Yellow's pen island stays (draw untinted)
 
 | gate | 4 teams (A = 3) | 3 teams (A = 4) |
 |---|---|---|
-| adjacent normal / carrier, C(0) / C(5) / C(30) | 24.14 / 24.14, 1.39 / **2.80** / 6.43 | 24.14 / 24.14, 1.86 / **3.73** / 8.57 |
+| adjacent normal / carrier (via its lane), C(0) / C(5) / C(30) | 22.49 / 22.49, 1.94 / **3.57** / 7.16 | 22.49 / 22.49, 2.58 / **4.76** / 9.55 |
+| L1 lane / L2 hub with lanes shut (>= L1 + 1) / lane on every adjacent route | 22.485 / 24.14 / yes | same |
 | diagonal normal / carrier, C(5) | 26.14 / 26.14, 2.08 | 26.14 / 26.14, 2.78 |
-| Q2 carrier ratio / Q3 diag / adj | 1.00 / 1.083 | 1.00 / 1.083 |
-| Q4 opportunity (max / min) | 7.67 each (1.000) | Red 6.50, Green 7.45, Blue 6.50 (1.146) |
+| Q2 carrier ratio / Q3 diag / adj (<= 1.17) | 1.00 / 1.163 | 1.00 / 1.163 |
+| Q4 opportunity (max / min, <= 1.27) | 9.23 each (1.000) | Red 7.54, Green 9.53, Blue 7.54 (1.264) |
 | Q5a seen / adjacent stands apart | 0 / 16 tiles | 0 / 16 |
-| Q5b warning (horizontal / vertical neighbour) | 18.7 / 6.8 tiles, every team | same |
-| Q6 F3 reached, no-slit share / F4 depth / F5 | 100%, 100% / 1.40-1.72 / 7 of 12 (58%) | same |
-| Q7 open tiles / platform / bays per corner / unreachable | 1548 / 89.5% / 2 / 0 | 1546 / 89.5% / 2 / 32 sealed |
-| Q7 spawn d / exposed / stretch / no cover / stand seen | 5.0-5.1 / 0 / 11.4 / 0 / 45% | same |
-| Q7 pens / goals / load + stand fields | 4 x 4 closed, 15.6 from stand / 64 of 64 / 36 ms | 26 ms |
+| Q5b warning (horizontal / vertical neighbour) | 19.5 / 4.0 tiles, every team | same |
+| Q6 F3 reached, no-slit share / F4 depth / F5 (lane routes counted) | 100%, 100% / 1.40-1.72 / 24 of 33 (73%) | 16 of 23 (70%) |
+| Q7 open tiles / platform / bays per corner / unreachable | 1552 / 89.5% / 2 / 0 | 1550 / 89.5% / 2 / 32 sealed |
+| Q7 spawn d / exposed / stretch / no cover / stand seen | 5.0-5.1 / 0 / 11.3 / 0 / 46% | same |
+| Q7 pens / goals / load + stand fields | 4 x 4 closed, 15.6 from stand / 64 of 64 (63 at 3) / 36-57 ms (best of 5 <= 50) | same |
 
-Q1 sits low in band (2.80 of 2.5-4.5): the doors' sight-hiding detour costs 1.17 tiles a base; the stands cannot move in
-(Q5a needs >= 14.5 apart). Not built here (game-dev): Q8 bot tests, the 24-ship tick gate, Done means 3-7.
+Lanes: L1 = 22.485 is 0.015 tiles (0.5 px) under 22.5. The 8-way field costs a + b x 1.414, and no 1-2 wall change
+near the lane reached 22.66 / 22.83 / 23.0 / 23.07 (searched). So 3-team C(5) is 4.76, 0.01 over the 4.75 guide
+(Q1 band 2-6 holds), and the test allows L1 >= 22.48. The diagonal pair still meets at the hub (26.14). Not built here (game-dev): Q8 bot tests, the 24-ship tick gate, Done means 3-7.
 
 **Built: the game side (game-dev, 2026-12-14; `arcade/tests/test_skimmer_teams.py`, `skimmerTeams.test.ts`).**
 - `teams` lobby setting (2 / 3 / 4, default 2; `team_count`: int or whole float or digit string in {2,3,4}, else 2;

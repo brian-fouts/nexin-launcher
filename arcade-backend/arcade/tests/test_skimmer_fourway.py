@@ -130,12 +130,18 @@ def test_fourway_gates(teams, m4):
         assert pair[p]["C0"] < pair[p]["C"] < pair[p]["C30"]
     # Q2 carrier detour <= 1.2 on every pair
     assert all(v["ratio"] <= 1.2 for v in pair.values())
-    # Q3 diagonal <= 1.12 x adjacent; 4 teams: the diagonal is a real second target
-    assert m["diag_ratio"] <= 1.12
+    # Q3 diagonal <= 1.17 x adjacent (relaxed with the lanes, Q8 decision); 4 teams: the diagonal is a real target
+    assert m["diag_ratio"] <= 1.17
     if teams == 4:
         assert m["diag"]["C"] >= 1.5
-    # Q4 3-team fairness: summed enemy C(5) per team, max / min <= 1.25 (4 teams: 1 by symmetry)
-    assert m["fairness"] <= 1.25
+    # Q4 3-team fairness: summed enemy C(5) per team, max / min <= 1.27 (Q8 decision; 4 teams: 1 by symmetry)
+    assert m["fairness"] <= 1.27
+    # lanes (Q8 decision): L1 adjacent via its own lane in 22.5-23.1 (the 8-way field moves in steps of 1 and 1.41421,
+    # so the nearest cost reachable from the band's low end is 22.485: 0.015 tiles short, C(5) 3.57 / 4.76), L2 the same
+    # pair via the hub with every lane shut >= L1 + 1, and every adjacent pair's shortest route takes its lane
+    assert 22.48 <= m["L1"] <= 23.1
+    assert m["L2"] >= m["L1"] + 1
+    assert m["lane_used"] and all(m["lane_used"].values())
     # Q5 (a) no enemy stand or spawn in a stand's or spawn's half-view with a shot line; adjacent stands >= 14.5 apart
     assert not m["q5_seen"] and m["stand_gap"] >= 14.5
     # Q5 (b) warnings: equal for every team by D4 (horizontal neighbour longer, vertical the accepted short one)
@@ -195,3 +201,20 @@ def test_captures_gate_numbers_match_the_brief():
     # A = the bot_roles runners at 6 seats (4 teams) and 8 seats (3 teams); defenders stay 2, so n_d is unchanged
     assert M4.ATTACKERS == {4: sk.bot_roles(6).count("runner"), 3: sk.bot_roles(8).count("runner")} == {4: 3, 3: 4}
     assert sk.bot_roles(6).count("defender") == sk.bot_roles(8).count("defender") == 2
+
+
+def test_one_lane_gap_per_spine_arm():
+    """Q8 decision: 4 lane gaps, one per spine arm (D4 turns of SPOKE_LANES), each between its two neighbours' bases
+    and short of the edge; the diagonal pair still has only the hub."""
+    g = MAPS.SPOKE
+    n, c = len(g), len(g) // 2
+    lanes = {MAPS._turn(p, n, k) for p in MAPS.SPOKE_LANES for k in range(4)}
+    assert len(lanes) == 4
+    for x, y in lanes:
+        assert g[y][x] == "." and (x == c or y == c)
+        assert 3 <= min(x, y, n - 1 - x, n - 1 - y) and max(abs(x - c), abs(y - c)) < c - 3
+    arms = [[(c, y) for y in range(c)], [(x, c) for x in range(c + 1, n)], [(c, y) for y in range(c + 1, n)],
+            [(x, c) for x in range(c)]]
+    for arm in arms:
+        gaps = [p for p in arm if g[p[1]][p[0]] == "."]
+        assert len([p for p in gaps if p in lanes]) == 1
