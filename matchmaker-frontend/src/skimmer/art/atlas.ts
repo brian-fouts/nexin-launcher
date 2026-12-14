@@ -461,6 +461,8 @@ function stamp(g: CanvasRenderingContext2D, c: { cv: HTMLCanvasElement; ox: numb
 /** The arena as the art needs it (from the game's static: grid, tile, stands, neutral, capture radius). */
 export interface ArenaMap { grid: string[]; tile?: number; stands: number[][]; neutral?: number[] | null; capture_r: number }
 const isHole = (ch: string) => ch === "o" || ch === "~";
+/** Pen marks by team (skimmer_maps TEAM_PENS): `[` Red, `]` Green, `{` Blue, `}` Yellow. */
+const PENS = "[]{}";
 const isWall = (ch: string) => ch === "#" || ch === "%";
 /** A one-way wall (E/N/S/W): drawn as a red rail with chevrons; walls join it like another wall. */
 const GATE_WAYS: Record<string, [number, number]> = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] };
@@ -586,8 +588,9 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   };
   for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
     const ch = at(cx, cy);
-    if (ch === "[" || ch === "]") {
-      const tm = ch === "[" ? 0 : 1, v = (cx + cy) & 1;
+    const pt = PENS.indexOf(ch);
+    if (pt >= 0) {
+      const tm = pt < m.stands.length ? pt : -1, v = (cx + cy) & 1; // a pen past the live teams (3 teams: Yellow's) is grey
       const e = (at(cx, cy - 1) !== ch ? 1 : 0) | (at(cx + 1, cy) !== ch ? 2 : 0) | (at(cx, cy + 1) !== ch ? 4 : 0) | (at(cx - 1, cy) !== ch ? 8 : 0);
       const e2 = e & ~(isWall(at(cx, cy - 1)) ? 1 : 0) & ~(isWall(at(cx + 1, cy)) ? 2 : 0) & ~(isWall(at(cx, cy + 1)) ? 4 : 0) & ~(isWall(at(cx - 1, cy)) ? 8 : 0);
       stamp(g, cached(pa, `pen${tm}.${v}.${e2}`, () => penGrating(tm, v, e2)), X(cx), Y(cy));
@@ -614,7 +617,10 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     stamp(g, cached(pa, "lip" + lipKey(cfg), () => lipSprite(cfg)), X(cx), Y(cy));
   }
   // ---- rails (bodies), with pen stripes next to pens
-  const penNear = (cx: number, cy: number) => { for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const c = at(cx + dx, cy + dy); if (c === "[") return 0; if (c === "]") return 1; } return -1; };
+  const penNear = (cx: number, cy: number) => {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const t = PENS.indexOf(at(cx + dx, cy + dy)); if (t >= 0) return t < m.stands.length ? t : -1; }
+    return -1;
+  };
   for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
     const ch = at(cx, cy);
     if (!isWall(ch)) continue;

@@ -253,15 +253,15 @@ def test_skimmer_layout_follows_mode_then_teams(game_api):
     """Open work 2026-12-14 step 9: a mode's entry may hold a second setting (teams): 3 x 8 and 4 x 6 seats (24, the
     new MAX_SEATS); a missing or unknown second value takes that setting's first layout."""
     assert layouts.MAX_SEATS == 24
-    g = game(players_max=24, schema=SKIMMER4_SCHEMA, lobby=CTF, layout_by_setting=SKIMMER4_BY)
-    a = person()
-    for settings, per_team in [({"mode": "capture the flag", "teams": "3"}, [8, 8, 8]),
+    for i, (settings, per_team) in enumerate([({"mode": "capture the flag", "teams": "3"}, [8, 8, 8]),
                                ({"mode": "capture the flag", "teams": "4"}, [6, 6, 6, 6]),
                                ({"mode": "capture the flag", "teams": "2"}, [6, 6]),
                                ({"mode": "capture the flag"}, [6, 6]),
                                ({"mode": "deathmatch", "teams": "4"}, [24]),
                                ({"mode": "deathmatch"}, [12]),  # no teams: its first layout (the default)
-                               ({"mode": "deathmatch", "teams": "3"}, [12])]:  # no layout for it: the first
+                               ({"mode": "deathmatch", "teams": "3"}, [12])]):  # no layout for it: the first
+        g = game(players_max=24, schema=SKIMMER4_SCHEMA, lobby=CTF, layout_by_setting=SKIMMER4_BY)  # fresh: open_lobby's clock
+        a = person(ip=f"203.0.113.{20 + i}")  # a host has at most 3 waiting games
         lay = ok(poll(a, open_lobby(a, g, settings)))["layout"]
         assert lay["per_team"] == per_team, settings
     assert layouts.resolve(CTF, layouts.validate_by_setting(SKIMMER4_BY, schema=SKIMMER4_SCHEMA, players_max=24),

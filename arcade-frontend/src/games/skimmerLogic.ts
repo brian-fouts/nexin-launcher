@@ -372,16 +372,17 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
   }
 }
 
-/** Step 9 (3-4 teams) message line: team names, not pilots ("Blue took Red's flag"); your team's deeds in brass
- *  ("good"), your flag taken or captured in rust ("warn"). `by` is the acting team (server event field). */
+/** Step 9 (3-4 teams) message line, <= MSG_CHARS: team names, not pilots ("Blue took Red's flag", "Yellow scored on
+ *  Green"); your team's deeds in brass ("good"), your flag taken or scored in rust ("warn"). `by` is the acting team
+ *  (server event field). */
 export function teamFlagLine(e: { e: string; tm: number; by?: number | null }, teams: string[], mine: number | null): HudLine {
   const owner = teams[e.tm] ?? "?", by = e.by != null ? teams[e.by] ?? "?" : null;
   let text = "";
   switch (e.e) {
     case "taken": text = `${by} took ${owner}'s flag`; break;
-    case "dropped": text = `${by} dropped ${owner}'s flag`; break;
-    case "captured": text = `${by} captured ${owner}'s flag`; break;
-    case "returned": text = by ? `${owner} returned their flag` : `${owner}'s flag went home`; break;
+    case "dropped": text = `${owner}'s flag dropped`; break;
+    case "captured": text = `${by} scored on ${owner}`; break;
+    case "returned": text = by ? `${owner} returned its flag` : `${owner}'s flag went home`; break;
   }
   const kind: HudLine["kind"] = mine == null ? "normal" : e.by === mine && e.e !== "dropped" ? "good"
     : e.tm === mine && (e.e === "taken" || e.e === "captured") ? "warn" : "normal";

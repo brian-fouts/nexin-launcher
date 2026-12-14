@@ -603,7 +603,8 @@ Q1 sits low in band (2.80 of 2.5-4.5): the doors' sight-hiding detour costs 1.17
   whose centre sat in a wall tile's open part (rule 37 thin walls) pushed into the wall forever; it now steers to a
   neighbour it can reach in a straight line.
 - HUD: board slot has one dyed score per team in team order and one column per team (fixed 300 px, ellipsis); score chip
-  "2-1-3-0"; flag news on `.hud-msg` with team names ("Blue took Red's flag", yours brass, your losses rust); goal plaque
+  "2-1-3-0"; flag news on `.hud-msg` with team names, <= MSG_CHARS 24 ("Blue took Red's flag", "Yellow scored on Green",
+  "Red returned its flag", "Green's flag dropped"; yours brass, your losses rust); goal plaque
   "Most captures in 10 minutes: any enemy flag scores". Pens `[ ] { }` dyed, a pen past the live teams (3 teams:
   Yellow's) grey. DYES = the art body tones (#e8343a, #39e46a, #3b8cff, #ffd23a).
 

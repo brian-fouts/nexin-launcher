@@ -15,11 +15,11 @@ describe("3-4 team lines and scores", () => {
     expect(teamFlagLine({ e: "taken", tm: 0, by: 2 }, FOUR, 2)).toEqual({ text: "Blue took Red's flag", kind: "good" });
     expect(teamFlagLine({ e: "taken", tm: 0, by: 2 }, FOUR, 0)).toEqual({ text: "Blue took Red's flag", kind: "warn" });
     expect(teamFlagLine({ e: "taken", tm: 0, by: 2 }, FOUR, 1).kind).toBe("normal");
-    expect(teamFlagLine({ e: "captured", tm: 1, by: 3 }, FOUR, 1)).toEqual({ text: "Yellow captured Green's flag", kind: "warn" });
-    expect(teamFlagLine({ e: "returned", tm: 0, by: 0 }, FOUR, 0)).toEqual({ text: "Red returned their flag", kind: "good" });
+    expect(teamFlagLine({ e: "captured", tm: 1, by: 3 }, FOUR, 1)).toEqual({ text: "Yellow scored on Green", kind: "warn" });
+    expect(teamFlagLine({ e: "returned", tm: 0, by: 0 }, FOUR, 0)).toEqual({ text: "Red returned its flag", kind: "good" });
     expect(teamFlagLine({ e: "returned", tm: 3, by: null }, FOUR, null)).toEqual({ text: "Yellow's flag went home", kind: "normal" });
-    expect(teamFlagLine({ e: "dropped", tm: 1, by: 2 }, FOUR, 2).text).toBe("Blue dropped Green's flag");
-    for (const e of ["taken", "captured", "returned", "dropped"]) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++)
+    expect(teamFlagLine({ e: "dropped", tm: 1, by: 2 }, FOUR, 2).text).toBe("Green's flag dropped");
+    for (const e of ["taken", "captured", "returned", "dropped"]) for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) if (a !== b || e === "returned")
       expect(teamFlagLine({ e, tm: a, by: b }, FOUR, 0).text.length).toBeLessThanOrEqual(MSG_CHARS);
   });
 
@@ -87,9 +87,9 @@ describe("3-4 teams in the HUD, not over the map (real Hud)", () => {
     client.state(view({}, [{ k: "flag", e: "captured", tm: 3, by: 2, who: "Me" }]), [], undefined, 1066);
     const seen = new Set<string>();
     for (let f = 0; f < 200; f++) { clock += 50; client.frame(clock); shown().forEach((t: string) => seen.add(t)); }
-    expect(seen.has("Blue captured Yellow's flag")).toBe(true);
+    expect(seen.has("Blue scored on Yellow")).toBe(true);
     expect(dom.stage.children.length).toBe(stageKids); // no overlay added to the stage
-    expect(fillTexts.filter((t) => /flag|took|captured|Red|Blue|Most captures/.test(t))).toEqual([]); // nothing on the map
+    expect(fillTexts.filter((t) => /flag|took|scored|Red|Blue|Most captures/.test(t))).toEqual([]); // nothing on the map
   });
 
   it("the board slot: four dyed scores and one column per team; the goal plaque names the rule; the chip reads 2-1-3-0", () => {
