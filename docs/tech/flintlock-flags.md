@@ -173,6 +173,53 @@ B3 B1 counts after steps 3, 4, 5, 6 and 7, both arenas, plus the L1/L2 vitest nu
    with the full split (render submit ≤ 8 ms with the new arena) and records the L3 texture total
    (`renderer.info.memory.textures` and the computed MB).
 
+### Step 8 live check (cto mode=review 2026-12-14, arcade-frontend eedd0198): FAIL on L4/R4, rest PASS
+
+Method: headless Chrome (muted) on the Mac GPU (ANGLE Metal, Apple M2), live site, a WebGL2 hook counting draw calls,
+triangles, `texStorage2D` bytes (mips in), `linkProgram` calls and rAF callback CPU per frame (the 3D renderer is
+offscreen, so `renderer.info` is not reachable live; the hook gives the same counts). Games: matchmaker lobby, me +
+11 bots, 1440x900 viewport at DPR 2, 3 s settle + 10 s walking and firing. Preview: `?preview=arena&arena=…`, 10 s tour.
+
+| Run | fps med | dt p95 | rAF CPU med / p95 | calls med / max | tris med / max | GPU tex | 1st full frame after gate |
+|---|---|---|---|---|---|---|---|
+| Old Fort game, 1x | 59.9 | 16.7 ms | 2.6 / 3.4 ms | 32 / 40 | 72k / 74k | 28.1 MB | 106 ms + 168 ms (3 + 8 programs linked) |
+| Old Fort game, 4x CPU | 59.9 | 16.8 ms | 6.6 / 9.7 ms | 36 / 45 | 76k / 79k | 28.1 MB | 232 ms (5 programs), then a 450 ms gap |
+| Quarry game, 1x | 59.9 | 16.7 ms | 2.1 / 3.4 ms | 35 / 40 | 72k / 77k | 28.1 MB | 54 ms + 155 ms (3 + 8 programs) |
+| Quarry game, 4x CPU | 59.9 | 16.8 ms | 7.6 / 11.6 ms | 33 / 38 | 69k / 77k | 28.1 MB | 223 ms (5 programs), then a 417 ms gap |
+| Old Fort preview (arena + 2 Gunners + rooms) | 59.9 | 16.8 ms | 0.8 ms p95 | 18 | 51k | 28 MB | 25 ms (2 programs) |
+| Quarry preview | 59.9 | 16.8 ms | 1.8 ms p95 | 19-20 | 47k | 28 MB | 23 ms (1 program); 718 ms on the first, shader-cache-cold run |
+
+- L1/L2 PASS: arena ≤ ~16 calls / ≤ 50k tris live (preview minus 2 Gunners); vitest guards stay. R1/R2 PASS: ≤ 45
+  calls, ≤ 79k tris scene-wide with 12 Gunners (limits 80 / 300k).
+- L3 PASS: 4 maps at 1024 + skirt 512 = ~24 MB arena, 28.1 MB whole scene (limits 40 / 64). Only the selected arena is
+  fetched by the game (`arenaFetchUrls(layout.arena)`). **Ruling, preload:** the launcher's site-wide preload puts both
+  arenas in the HTTP cache only (no GPU upload, ~3.5 MB of the ~37 MB preload); L3 governs GPU memory and the game's own
+  fetches, so it is not an L3 breach. Accepted.
+- L4 download PASS: preview page total Old Fort 2.4 MB, Quarry 3.0 MB (≤ 4 MB). **L4 first frame FAIL** (and R4): the
+  gate compiles the arena and the Gunners, but the flag rooms (`rooms()` runs after `arenaState = "ready"`) and the
+  props pools (barrel_03, ceramic_pot and unnamed materials: flags/banners, fire, tracers, decals) link 3-8 programs on
+  the first visible frames: 106-232 ms, plus a 400-570 ms main-thread gap with idle rAF right after, every run. The
+  reported 459 ms cold frame is the same defect plus a cold driver shader cache (718 ms seen once on the preview).
+- L5 PASS (only the sun + hemisphere in `flintlockScene.ts`; art scan tests). L6 PASS (`matrixAutoUpdate = false` on
+  every arena mesh; steady rAF CPU 2-3 ms at 1x). L8 PASS (`computeBoundingSphere` on every merged/instanced mesh;
+  4-piece skirt). L7 PASS: WebGL buffer 2160x923 for a 1440x615 CSS canvas at DPR 2 (cap 1.5 holds). Keep the cap: the
+  M2 is not a laptop-class GPU, and CPU throttling does not stand in for fill rate, so there is no evidence for DPR 2.
+- B2 PASS on frame rate: ≥ 55 fps unthrottled and p95 ≤ 33 ms at 4x on both arenas; rAF CPU p95 ≤ 11.6 ms at 4x, so
+  render submit (inside it) is ≤ 8 ms. A full per-system split needs a `performance.now()` hook in the game (not live).
+- H1 PASS: no level-art commit (steps 2-7, fixes) touches `hud.css`, `commandBar*.ts` or `hud.ts`.
+- **Ruling, `/_v/<hash>/`:** nginx serves the current file for any hex hash (checked live: `_v/deadbeef/` 200,
+  `max-age=3600`, same ETag; traversal 404/403). No leak or poisoning (bytes are always the real file). Restricting to
+  the current hash would 404 tabs opened before a deploy (gate error), and `immutable` is wrong because an old hash
+  serves new bytes. Accepted as is; no change.
+
+L9 (fix for the FAIL above; game-dev, `flintlockScene.ts`/`flintlockProps.ts`): build the flag rooms and every props
+   pool (barrels, kegs, tar pots, flasks, mantlets, fire particles, tracers, balls, scorch/tar decals, carried flag)
+   **inside** the load gate, before `view.prepare()`'s `compileAsync`, so one compile + one hidden render covers the
+   whole scene; `arenaStatus` turns ready only after that. Test: `renderer.info.programs.length` (or a
+   `linkProgram` spy) does not grow between "ready" and the 60th frame of a scripted match with fire, blast, tar and a
+   flag pickup. Target live: first full frame after the gate < 50 ms at 1x and < 100 ms at 4x CPU, and no frame
+   interval > 100 ms in the 3 s after the gate.
+
 ## Owner feedback: shop, keys, armory, spawn grace (plan steps 1-5; cto mode=plan 2026-12-11)
 
 Plan: [docs/arcade/flintlock-flags.md, "Owner feedback: shop, keys, armory, spawn grace"](../arcade/flintlock-flags.md#owner-feedback-shop-keys-armory-spawn-grace-planned-2026-12-11).
