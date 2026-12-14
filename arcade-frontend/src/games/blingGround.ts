@@ -4,6 +4,13 @@
 // the lazily baked ground tiles (zero draw calls a frame).
 import { artUrl } from "../artVersion";
 import { macro, type Atlas, type Stamp } from "./blingDressing";
+import { color } from "../util";
+
+/** Grunts' team mark dyes (art brief check d, measured on the rendered frame 2026-12-14): a team whose mark sits < 0.10
+ *  grey from the yard earth gets a lighter shade of its own hue; never the ground, never a ring or outline added.
+ *  Red #d62828 rendered .315 on earth .229 -> #e23c3c (same hue, ~.38 rendered). */
+export const MARK_DYES: Record<number, string> = { 0: "#e23c3c" };
+export const gruntMark = (team: number) => MARK_DYES[team] ?? color(team);
 
 const imgs = new Map<string, HTMLImageElement>();
 const failed = new Set<string>();

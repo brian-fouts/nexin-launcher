@@ -5,7 +5,7 @@ import maps from "./blingMaps.fixture.json";
 import atlasJson from "../../public/art-textures/bling/ground-dressing.json";
 import {
   buildMask, DRESS_CELL, type DressStatic, forkAprons, GARAGE_H, GARAGE_W, GRASS, hashCell, MAX_STAMP_R,
-  type Atlas, plotGates, stampRadius, stampsIn, TILE_STAMPS_MAX, YARD, CLEAR, cellStamps, DRESS_MIN_LOD, FORK_GAP,
+  type Atlas, plotGates, stampRadius, stampsIn, TILE_STAMPS_MAX, YARD, CLEAR, RUT_GAUGE, RUT_LEAD, RUT_PIVOT, RUT_R, cellStamps, DRESS_MIN_LOD, FORK_GAP,
 } from "./blingDressing";
 import { polyArea, roadCentre, roadPolys, ROAD_HW, TILE_PX } from "./blingMap";
 
@@ -45,7 +45,8 @@ describe("dressing placement", () => {
         const n = (re: RegExp) => inYard.filter((s) => re.test(s.f)).length;
         expect(n(/^sf/), `scuffs ${x},${y}`).toBeGreaterThanOrEqual(6);
         expect(n(/^st/), `straw ${x},${y}`).toBeGreaterThanOrEqual(1);
-        expect(n(/^ru/), `ruts ${x},${y}`).toBeGreaterThanOrEqual(1);
+        expect(n(/^ra/), `ruts ${x},${y}`).toBeGreaterThanOrEqual(1);
+        expect(n(/^ra/), `ruts ${x},${y}`).toBeLessThanOrEqual(2); // one or two curving pairs, never a frame
         expect(n(/^(pl|de)/), `debris ${x},${y}`).toBeLessThanOrEqual(8); // a little debris, not a junkyard
       }
     });
@@ -65,13 +66,19 @@ describe("dressing placement", () => {
           for (const [gx, gy] of plotGates(p)) if (Math.hypot(s.x - gx, s.y - gy) <= 85) bad.push(`gate ${at}`);
         }
         for (const [x, y] of centre) if (Math.abs(s.x - x) <= ROAD_HW && Math.abs(s.y - y) <= ROAD_HW && Math.hypot(s.x - x, s.y - y) <= ROAD_HW) bad.push(`road ${at}`);
-        const v = m.at(s.x, s.y), flat = /^(sf|st|ru)/.test(s.f); // flat yard decals may lie on CLEAR trodden ground
+        const v = m.at(s.x, s.y), flat = /^(sf|st|ra)/.test(s.f); // flat yard decals may lie on CLEAR trodden ground
         if (v !== GRASS && v !== YARD && !(flat && v === CLEAR)) bad.push(`mask ${v} ${at}`);
         if (!flat && v === CLEAR) bad.push(`not flat on CLEAR ${at}`);
-        if (s.f.startsWith("ru")) { // a rut's whole body: off walls, the Garage and the gate aprons
-          const f = atlas.frames[s.f], hl = (f[2] * f[4] * s.s) / 2, c = Math.cos(s.rot), sn = Math.sin(s.rot);
-          for (let u = -hl; u <= hl; u += 8) {
-            const x = s.x + u * c, y = s.y + u * sn;
+        if (s.f.startsWith("ra")) { // a rut's whole body (both grooves, berms, lead-ins): off walls, the Garage and gates
+          const f = atlas.frames[s.f], c = Math.cos(s.rot), sn = Math.sin(s.rot), o = (RUT_PIVOT - f[2] / 2) * f[4];
+          const pts: [number, number][] = [];
+          for (const side of [-RUT_GAUGE / 2 - 8, 0, RUT_GAUGE / 2 + 8]) {
+            const R = RUT_R + side;
+            for (let k = 0; k <= 24; k++) { const th = Math.PI * (1 + k / 48); pts.push([o + R * Math.cos(th), o + R * Math.sin(th)]); }
+            for (let l = 0; l <= RUT_LEAD; l += 7) { pts.push([o - R, o + l]); pts.push([o + l, o - R]); }
+          }
+          for (const [fx, fy] of pts) {
+            const x = s.x + (fx * c - fy * sn) * s.s, y = s.y + (fx * sn + fy * c) * s.s;
             for (const [wx, wy, ww, wh] of st.walls) if (x > wx - 10 && x < wx + ww + 10 && y > wy - 10 && y < wy + wh + 10) bad.push(`rut on wall ${at}`);
             for (const p of st.plots) {
               const cx = p[0] + p[2] / 2, cy = p[1] + p[3] / 2;
@@ -79,6 +86,7 @@ describe("dressing placement", () => {
               for (const [gx, gy] of plotGates(p)) if (Math.hypot(x - gx, y - gy) <= 85) bad.push(`rut on gate ${at}`);
             }
           }
+          if (RUT_R * s.s < 150) bad.push(`rut turn too tight ${at}`);
         }
       }
       expect(bad.slice(0, 5)).toEqual([]);

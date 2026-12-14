@@ -128,20 +128,11 @@ function fits(m: DressMask, x: number, y: number, r: number, reg: number): boole
   return true;
 }
 
-/** True if a long decal (half length `hl`, half width `hw`, turned `rot`) lies in `reg` all along its body. */
-export function fitsLong(m: DressMask, x: number, y: number, hl: number, hw: number, rot: number, reg: number): boolean {
-  const c = Math.cos(rot), s = Math.sin(rot), n = Math.ceil((2 * hl) / (MASK_CELL / 2));
-  for (let k = 0; k <= n; k++) {
-    const u = -hl + (2 * hl * k) / n;
-    for (const v of [-hw, 0, hw]) if (!inReg(m.at(x + u * c - v * s, y + u * s + v * c), reg)) return false;
-  }
-  return true;
-}
-
 // what may lie where: frames by kind (atlas names), how often per cell, scale or world size
 const G_CLUSTERS = ["cl0", "cl1", "cl2", "cs0", "cs1"], Y_CLUSTERS = ["cl3", "cl4", "cl5", "cs0", "cs1"];
 const TUFTS = ["tu0", "tu1", "tu2", "tu3", "tu4", "tu5", "we0", "we1", "we2"], FLOWERS = ["fl0", "fl1", "fl2", "fl3"];
-const SCARS = ["sc0", "sc1", "sc2"], STRAW = ["st2", "st3"], SCUFFS = ["sf2", "sf3", "sf4"], RUTS = ["ru1", "ru2"];
+const SCARS = ["sc0", "sc1", "sc2"], STRAW = ["st2", "st3"], SCUFFS = ["sf2", "sf3", "sf4"];
+const RUTS = ["ra0", "ra1"];
 const DEBRIS = ["pl0", "pl1", "pl2", "pl3", "pl0", "de0", "de1", "de2"]; // weathered planks, a few dry sticks
 const pick = (list: string[], u: number) => list[Math.min(list.length - 1, Math.floor(u * list.length))];
 
@@ -185,19 +176,33 @@ export function cellStamps(m: DressMask, a: Atlas, i: number, j: number): Stamp[
   }
   if (r(12) < 0.4) { const [x, y] = at(13), f = pick(STRAW, r(15)); add(f, x, y, width(f, 45 + 45 * r(16)), r(17) * 6.283, YARD_FLAT); }
   if (r(18) < 0.3) { const [x, y] = at(19); add(pick(DEBRIS, r(21)), x, y, 0.85 + 0.3 * r(22), 0, YARD); }
-  for (let q = 0; q < 2; q++) { // a pair of cart ruts, 180-300 long, running along the yard's side round the Garage
-    const k = q ? 80 : 23;
-    if (r(k) >= 0.4) continue;
-    let [x, y] = at(k + 1);
-    const f = pick(RUTS, r(k + 2)), fr = a.frames[f], rr = (n: number) => r(k + n);
-    const p = m.plots.find(([px, py, w, h]) => x >= px && y >= py && x < px + w && y < py + h);
-    if (fr && p) { // on the middle line of the band between wall and Garage: tracks join up, never cross-hatch
-      const cx = p[0] + p[2] / 2, cy = p[1] + p[3] / 2, side = Math.abs(x - cx) > Math.abs(y - cy);
-      const along = side ? Math.PI / 2 : 0;
-      if (side) x = x < cx ? (p[0] + cx - GARAGE_W / 2) / 2 : (p[0] + p[2] + cx + GARAGE_W / 2) / 2;
-      else y = y < cy ? (p[1] + cy - GARAGE_H / 2) / 2 : (p[1] + p[3] + cy + GARAGE_H / 2) / 2;
-      const s = 0.6 + 0.4 * rr(3), rot = along + (rr(4) - 0.5) * 0.2 + (rr(5) < 0.5 ? Math.PI : 0);
-      if (fitsLong(m, x, y, fr[2] * fr[4] * s / 2, fr[3] * fr[4] * s * 0.4, rot, YARD_FLAT)) out.push({ f, x, y, s, rot });
+  // curving cart ruts (art review fix round 2): one or two per yard, each a quarter turn round a Garage corner, owned
+  // by the hash cell its centre falls in (so every tile and LOD draws the same ones)
+  for (const st of yardRuts(m.plots, a)) if (Math.floor(st.x / C) === i && Math.floor(st.y / C) === j) out.push(st);
+  return out;
+}
+
+/** Rut frames: the turn's pivot from the frame's top-left, its radius and the track gauge (make_arcs.py), units. */
+export const RUT_PIVOT = 196, RUT_R = 165, RUT_GAUGE = 44, RUT_LEAD = 28;
+
+/** A yard's curving rut pairs: 1 or 2 of its 4 corners (from a hash of the plot), each a quarter turn on the middle line
+ *  of the bands between walls and Garage, pivot inside the Garage's corner. `s` keeps the radius >= 155 units. */
+export function yardRuts(plots: number[][], a: Atlas): Stamp[] {
+  const out: Stamp[] = [];
+  for (const [px, py, w, h] of plots) {
+    const bx = (w - GARAGE_W) / 4, by = (h - GARAGE_H) / 4; // half band widths
+    const u = (k: number) => hashCell(Math.round(px), Math.round(py), 900 + k);
+    const n = u(0) < 0.5 ? 1 : 2, first = Math.floor(u(1) * 4);
+    for (let q = 0; q < n; q++) {
+      const corner = (first + 2 * q) % 4; // two ruts take opposite corners: never a frame round the Garage
+      const sx = corner === 1 || corner === 2 ? 1 : -1, sy = corner >= 2 ? 1 : -1; // 0 NW, 1 NE, 2 SE, 3 SW
+      const f = RUTS[Math.floor(u(2 + q) * RUTS.length)], fr = a.frames[f];
+      if (!fr) continue;
+      const s = 0.94 + 0.06 * u(4 + q);
+      const xm = sx < 0 ? px + bx : px + w - bx, ym = sy < 0 ? py + by : py + h - by; // the band middle lines
+      const pivX = xm - sx * RUT_R * s, pivY = ym - sy * RUT_R * s;
+      const off = (RUT_PIVOT - fr[2] / 2) * fr[4] * s; // the frame centre from the pivot, toward the corner
+      out.push({ f, x: pivX + sx * off, y: pivY + sy * off, s, rot: [0, 0.5, 1, 1.5][corner] * Math.PI });
     }
   }
   return out;

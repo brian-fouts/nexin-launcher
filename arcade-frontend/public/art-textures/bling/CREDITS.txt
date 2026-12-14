@@ -18,6 +18,6 @@ ambientCG (https://ambientcg.com, CC0):
 - Ground037 - https://ambientcg.com/view?id=Ground037 (bare-earth scars)
 - ThatchedRoof001A - https://ambientcg.com/view?id=ThatchedRoof001A (straw litter: its fibres cut out by luminance, tossed
   in turned forkfuls)
-- Ground048 - https://ambientcg.com/view?id=Ground048 (boot scuffs and prints, paired cart ruts with their berms)
+- Ground048 - https://ambientcg.com/view?id=Ground048 (boot scuffs and prints, curving paired cart ruts with their berms)
 
 The grass (Grass004) and the pillarbox stone (Rock035) reuse ../ice/ (ambientCG, CC0), credited there.

@@ -234,3 +234,35 @@ the widest view is max(2.37 x view_short, 3.0 x 1050) units, the extra width is 
 the zoom 0.9 / 1.0 maps a neighbour's Garage can show at the side edge (tech B8 "one Garage per screen" holds up to
 2.37:1, and on the zoom 0.8 maps at any aspect). Tile bakes: pickLod still caps at MAX_TILES (tested). Bling bots use
 no screen box (they act on fog sight and Garage HP), so nothing server-side changes.
+
+## Artist, fix round 2 (ruts, check d on the grunts), 2026-12-14
+
+**Ruts.** The straight `ru1-2` are gone. New `ra0-1` (Ground048, CC0): a pair of grooves (gauge 44, 6.6-10 wide)
+turning a quarter circle of radius 155-165 with short faded lead-ins, broken up along their length by gaps, alpha
+0.38 groove / 0.16 berm (half of round 1). `yardRuts`: one or two per yard (hash of the plot), each on the middle
+line of the bands round one Garage corner; two always take opposite corners, so they never close into a frame.
+Tests: 1-2 per yard, radius ≥ 150, the whole body (both grooves, berms, lead-ins) off walls, Garage and gates.
+
+**Check (d) on the grunts.** The grunts carry no team cloth: their team mark is the foot ellipse drawn in the team
+colour under each model (bling.ts), so that is what was measured. Local frames of the real client after the game-dev's
+min-zoom change (714c8f5b), max zoom, the reviewer's 6 grunts stood on each ground in turn, each team colour in turn.
+The team-hued pixels of the marks were averaged, with grey = 0.299 R + 0.587 G + 0.114 B. Ground greys at game zoom:
+yard earth .229, path .191, grass .146 in your sight; fog: earth .104 (a neighbour's yard), path .112, grass .103.
+
+| Team | Mark on earth | Δ earth | Mark on path | Δ path | Mark on grass | Δ grass | Δ fog (min) |
+|---|---|---|---|---|---|---|---|
+| 0 red (dye #e23c3c) | .387 | .158 | .386 | .195 | .378 | .232 | .275 |
+| 1 blue | .397 | .168 | .395 | .204 | .394 | .248 | .285 |
+| 2 green | .379 | .150 | .380 | .189 | .368 | .222 | .265 |
+| 3 yellow | .630 | .401 | .605 | .414 | .597 | .451 | .485 |
+| 4 orange | .476 | .247 | .467 | .276 | .462 | .316 | .350 |
+| 5 purple | .376 | .147 | .376 | .185 | .376 | .230 | .264 |
+| 6 cyan | .525 | .296 | .527 | .336 | .524 | .378 | .412 |
+| 7 pink | .492 | .263 | .492 | .301 | .492 | .346 | .380 |
+| 8 bone | .905 | .676 | .912 | .721 | .908 | .762 | .796 |
+| 9 lime | .598 | .369 | .593 | .402 | .543 | .397 | .431 |
+
+Before the dye shift, red #d62828 measured .315 on earth (Δ .086, FAIL; anti-aliasing of the 2.5 px stroke ate .046
+of its flat .361). Fix per README: the red mark is now #e23c3c, the same hue, lighter (`MARK_DYES` in
+blingGround.ts). No ground value changed, and no ring or outline was added. **(d) PASS**: the smallest margin is .147
+(purple on earth).

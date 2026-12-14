@@ -73,11 +73,15 @@ async function run() {
   };
   W.__meanGrey = meanGrey; W.__teamGrey = teamGrey; W.__frame = frame; W.__settle = settle;
   W.__static = data.static; W.__bases = snaps[snaps.length - 1].g.bases;
-  W.__recolour = (map: Record<string, number>) => { // give bases other team colours (the 2 colours no seat of 8 uses)
+  /** Give bases other team colours (the 2 colours no seat of 8 uses); `spot` [x, y] stands the reviewer's grunts in a
+   *  little block there (away from the Garage sprite, for the team-mark measurement). */
+  W.__recolour = (map: Record<string, number>, spot?: [number, number]) => {
     const last = snaps[snaps.length - 1];
     const g = JSON.parse(JSON.stringify(last.g));
     for (const b of g.bases) if (b.id in map) b.c = map[b.id];
-    client.state(g, [], undefined, now); return g.bases.map((b: any) => [b.id, b.c]);
+    if (spot) g.units.filter((u: any) => u[1] === "p1").forEach((u: any, k: number) => { u[2] = spot[0] + (k % 3) * 45; u[3] = spot[1] + Math.floor(k / 3) * 45; u[5] = 0; });
+    for (let k = 0; k < 3; k++) { now += 70; client.state(g, [], undefined, now); }
+    return g.bases.map((b: any) => [b.id, b.c]);
   };
   // the grounds by world position: grass (the dressing mask's GRASS), yard earth (inside a plot, off the walls, the
   // Garage and the paths), path (within 0.6 x ROAD_HW of a route's centre line)

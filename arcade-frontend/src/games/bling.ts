@@ -17,7 +17,7 @@ import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, groundReady } from "./chonkArt";
 import { buildMask, DRESS_MIN_LOD, forkAprons, stampsIn, type DressMask } from "./blingDressing";
-import { blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
+import { gruntMark, blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
 import { blingClock, blingHint, blingUnitCells } from "./blingHud";
 import { clampZoom, fellText, fillZoom, strokeViewRect, MINIMAP_PX, overviewPx, pickLod, polyArea, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
@@ -473,7 +473,7 @@ export default function bling(c: GameCtx): GameClient {
       // grunts: rings in their owner's colour, then the dressed Warroks over them
       const units = a ? blendUnits(a.units, b.units, t) : b.units;
       for (const u of units) {
-        const col = color(owners.get(u[1])?.c ?? 0);
+        const col = gruntMark(owners.get(u[1])?.c ?? 0); // the team mark at a grunt's feet (check d dye)
         if (grunts?.has(u[1])) { g2.strokeStyle = col; g2.lineWidth = 2.5; g2.beginPath(); g2.ellipse(u[2], u[3] + 3, 15, 9, 0, 0, Math.PI * 2); g2.stroke(); }
         else { g2.fillStyle = col; g2.beginPath(); g2.arc(u[2], u[3], 11, 0, Math.PI * 2); g2.fill(); }
       }
