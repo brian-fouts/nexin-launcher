@@ -52,6 +52,20 @@ export function drawFloor(g2: CanvasRenderingContext2D, w: number, h: number) {
   g2.fillStyle = v; g2.fillRect(0, 0, w, h);
 }
 
+/** The courtyard past the arena walls (unreachable scenery, so the view fills the screen: no pillarbox): the same
+ *  flagstones, shaded, over the visible world rect `v` outside the 0..w x 0..h arena. */
+export function drawSurround(g2: CanvasRenderingContext2D, v: { x: number; y: number; w: number; h: number }, w: number, h: number) {
+  if (v.x >= 0 && v.y >= 0 && v.x + v.w <= w && v.y + v.h <= h) return; // the arena fills the view
+  const t = flagstoneTile();
+  g2.beginPath();
+  g2.rect(v.x, v.y, v.w, v.h);
+  g2.rect(w, 0, -w, h); // the arena, wound the other way: a hole (nonzero)
+  g2.fillStyle = (t && g2.createPattern(t, "repeat")) || "#3b3d46";
+  g2.fill("nonzero");
+  g2.fillStyle = "rgba(4,6,12,.55)";
+  g2.fill("nonzero");
+}
+
 /** A wall: weathered stone (the same rock as Chonk Sticks), a little taller-looking with a top cap. */
 export function drawWall(g2: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   drawRock(g2, x, y, w, h);

@@ -29,6 +29,7 @@
   --hud-text: #e4dac4;                                  /* bone */
   --hud-dim: #a89d87;
   --hud-danger: #a8443a;
+  --hud-danger-text: #ff8f7d;                           /* warn text on the dark recess: WCAG AA (>= 4.5:1) */
   --hud-text-shadow: 0 1px 1px rgba(0,0,0,.85);
   --hud-serif: Georgia, "Palatino Linotype", "Book Antiqua", serif;
   --hud-radius: 3px;
@@ -107,7 +108,7 @@
 .hud-msg-line { position: absolute; inset: 0; height: 30px; box-sizing: border-box; padding: 0 10px; display: flex; align-items: center; gap: 8px;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--hud-text); opacity: 0; transition: opacity .15s linear; }
 .hud-msg-line.on { opacity: 1; }
-.hud-msg-line.warn { color: var(--hud-danger); box-shadow: inset 3px 0 0 var(--hud-danger); }
+.hud-msg-line.warn { color: var(--hud-danger-text); box-shadow: inset 3px 0 0 var(--hud-danger); }
 .hud-msg-line.good { color: var(--hud-brass-hi); }
 .hud-msg-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hud-msg-n { flex: none; color: var(--hud-dim); font: 600 11px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; }

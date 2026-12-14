@@ -82,11 +82,15 @@ describe('UpdatesPanel', () => {
     const next = screen.getByRole('region', { name: "What's next" })
     const news = screen.getByRole('region', { name: "What's new" })
     expect(next.compareDocumentPosition(news) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(next).getByText('Harpies get a scary shriek')).toBeTruthy()
+    const data = updatesFor('Castle Squabble') // expected from the data: a new date never breaks this test
+    expect(within(next).getByText(data.next[0])).toBeTruthy()
     const entries = within(news).getAllByTestId('update-entry')
-    expect(entries[0].textContent).toContain('Dec 13, 2026')
-    expect(entries[0].textContent).toContain('Bots only see one screen')
-    expect(entries[entries.length - 1].textContent).toContain('Dec 7, 2026')
+    expect(entries).toHaveLength(data.new.length)
+    const newest = [...data.new].sort((a, b) => b.date.localeCompare(a.date))
+    entries.forEach((el, i) => {
+      expect(el.textContent).toContain(formatDate(newest[i].date))
+      expect(el.textContent).toContain(newest[i].items[0])
+    })
   })
 
   it('says so when nothing is planned', () => {

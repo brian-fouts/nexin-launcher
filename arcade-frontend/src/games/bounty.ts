@@ -1,6 +1,7 @@
 import { play } from "../audio";
-import { blendById, color, fit, Snapshots, type Fit } from "../util";
-import { drawFloor, drawPotion, drawWall } from "./bountyArt";
+import { blendById, color, Snapshots, type Fit } from "../util";
+import { drawFloor, drawPotion, drawSurround, drawWall } from "./bountyArt";
+import { bountyView } from "./bountyView";
 import { drawFog } from "./chonkFog";
 import { slashSegments } from "./bountyStab";
 import type { ModelLayer } from "./modelLayer";
@@ -92,10 +93,12 @@ export default function bounty(c: GameCtx): GameClient {
       if (!pair) return;
       const [a, b, t] = pair;
       const g = b;
-      f = fit(w, h, g.w, g.h);
+      const fv = bountyView(w, h, g.w, g.h); // fills the play area: the rest is scenery, never blank bars
+      f = fv;
       g2.save();
       g2.translate(f.ox, f.oy);
       g2.scale(f.s, f.s);
+      drawSurround(g2, fv.view, g.w, g.h);
       // a flagstone courtyard, stone walls, potions (owner: "nothing can be untextured. every game must feel polished")
       drawFloor(g2, g.w, g.h);
       for (const [x, y, ww, hh] of g.walls) drawWall(g2, x, y, ww, hh);
@@ -109,7 +112,7 @@ export default function bounty(c: GameCtx): GameClient {
         g2.restore();
         const dark = g2.createRadialGradient(eye[0], eye[1], g.sight * 0.85, eye[0], eye[1], g.sight * 1.05);
         dark.addColorStop(0, "rgba(4,6,12,0)"); dark.addColorStop(1, "rgba(4,6,12,.62)");
-        g2.fillStyle = dark; g2.fillRect(0, 0, g.w, g.h);
+        g2.fillStyle = dark; g2.fillRect(fv.view.x, fv.view.y, fv.view.w, fv.view.h);
       }
       const hunters = blendById(a.hunters, b.hunters, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
       const me = g.me;
