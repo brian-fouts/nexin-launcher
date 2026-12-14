@@ -2341,9 +2341,9 @@ Built in arcade-backend `chonk.py`, tests in `test_chonk_chain.py` (18) plus `te
   (DRAG_MAX_S); chain paid out later adds its length at that speed. Backhook checks each piece of the retraced move.
   Measured: L20/S20 empty reference throw home in 8.07 s live; walking adds paid / S (test).
 - **Wall across a laid chain (G3, HC4).** Placing a Wall checks every enemy hook's chain from the tip toward the
-  thrower; at the first crossing the chain is cut at once: the hook goes to the cut point and flies straight home
-  (`st`, the old straight return). A dragged chonk is dropped at the cut on the side away from the thrower, on a free
-  spot, with event `save` {x, y, v, by (the Wall's owner), cut: 1} for the HUD message line; an empty cut emits `cut`
+  thrower; at the first crossing the chain is cut at once: the hook flies straight home from where its head is (`st`,
+  the old straight return). A dragged chonk is released where it stands (beyond the cut: it rides the tip), on a free
+  spot (fix round 1, art-director: nothing snaps to the cut, no jump over 40 u in a tick), with event `save` {x, y, v, by (the Wall's owner), cut: 1} for the HUD message line; an empty cut emits `cut`
   {x, y}. Own-team Walls let the chain through. Grapples and Giant's Arm are unchanged (straight).
 - **Drag safety (HC3, HC5).** Every drag end (landing, release, Wall cut) goes through `_put_down`: settle on the
   surface, then the nearest free spot if it still overlaps a Wall, stall or the fountain (tested with a chonk 6 dragged
@@ -2358,10 +2358,8 @@ Built in arcade-backend `chonk.py`, tests in `test_chonk_chain.py` (18) plus `te
   the row has no `b` (straight). Measured with 10 L20/S20 Bouncy hooks, throwers walking circles, 600 ticks: 0.26 ms
   CPU a tick, 97 paid-out points at most, chain p95 1.8 KB a client (<= 8 KB), snapshot p95 3.2 KB (<= 30 KB): no
   deltas needed.
-- Open for 3f/3g: AD-A5 asks for the fog cut "at least FOG_ALLY_R inside the soft fog edge"; the server cuts exactly at
-  the `sees()` edge (the half-fog line of the feathered circle) so no chain point is ever inside unrevealed fog (HC7).
-  If the art-director wants the chain to end further inside the revealed area, that is a client fade or a server inset
-  constant; say which.
+- AD-A5 (art-director ruling, fix round 1): the server cut stays exactly at the `sees()` edge (HC7: no chain point
+  inside unrevealed fog); the fade into the soft fog edge is client-side, in 3e.
 
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.

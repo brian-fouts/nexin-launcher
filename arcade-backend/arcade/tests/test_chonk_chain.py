@@ -248,18 +248,22 @@ def test_an_enemy_wall_cuts_an_empty_chain_and_the_hook_flies_straight_home():
         g.step(DT)
     assert not h["back"] and h["x"] > 800
     g.fx.clear()
+    x0, y0 = h["x"], h["y"]
     wall(g, b.team, 600, 100, 50, 100, owner=b.pid)  # across the chain (y 150), behind the tip
-    assert h["st"] and h["back"] and h["x"] == pytest.approx(650) and h["y"] == pytest.approx(150, abs=1)
+    assert h["st"] and h["back"] and (h["x"], h["y"]) == (x0, y0)  # no jump to the cut (art-director fix round 1)
     assert any(e["k"] == "cut" for e in g.fx)
-    took = 0
-    while h in g.hooks and took < 120:
+    took, last = 0, (x0, y0)
+    while h in g.hooks and took < 200:
         g.step(DT)
         took += 1
-    d = 650 - a.x
-    assert h not in g.hooks and took * DT <= (d - a.r) / h["sp"] + 2 * DT  # straight home from the cut
+        if h in g.hooks:
+            assert dist(*last, h["x"], h["y"]) <= 40  # never more than 40 u in one tick
+            last = (h["x"], h["y"])
+    d = dist(x0, y0, a.x, a.y)
+    assert h not in g.hooks and took * DT <= (d - a.r) / h["sp"] + 2 * DT  # straight home from where the head was
 
 
-def test_an_enemy_wall_across_a_drag_saves_the_victim_on_the_far_side():
+def test_an_enemy_wall_across_a_drag_releases_the_victim_where_it_stands():
     g = game(3)
     a, b = left_right(g)
     c = g.chonks["c"]
@@ -275,10 +279,18 @@ def test_an_enemy_wall_across_a_drag_saves_the_victim_on_the_far_side():
         t += 1
     assert b.dragged_by == a.pid and b.x > 700
     g.fx.clear()
+    bx0, by0, hx0, hy0 = b.x, b.y, h["x"], h["y"]
     w = wall(g, b.team, 600, 100, 50, 100, owner=c.pid)
     assert b.dragged_by is None and h["cargo"] is None and h["st"]
-    assert b.x >= 650 + b.r  # dropped at the cut, on the side away from the thrower
+    assert dist(bx0, by0, b.x, b.y) <= 40 and (h["x"], h["y"]) == (hx0, hy0)  # released where it stands: no jump
+    assert b.x >= 650 + b.r  # beyond the cut, on the side away from the thrower
     assert ch.stall_gap(b.x, b.y, w["rect"]) >= b.r - 1e-6 and g._spot_free(b.x, b.y, b.r)
+    last = (h["x"], h["y"])
+    while h in g.hooks:
+        g.step(DT)
+        if h in g.hooks:
+            assert dist(*last, h["x"], h["y"]) <= 40
+            last = (h["x"], h["y"])
     save = [e for e in g.fx if e["k"] == "save"]
     assert save and save[0]["cut"] == 1 and save[0]["v"] == b.name and save[0]["by"] == c.name
     hp = b.hp

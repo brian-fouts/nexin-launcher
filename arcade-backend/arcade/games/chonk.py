@@ -1757,8 +1757,8 @@ class Game(BaseGame):
 
     def _cut_chains(self, w):
         """G3 (CTO HC4): an enemy Wall placed across a laid chain cuts it where the chain, followed from the tip, first
-        meets the Wall. The hook flies straight home from the cut (`st`); a chonk on it is dropped at the cut on the side
-        away from the thrower (a free spot, HC3) and it's a save ("save" with cut=1: SAVED in the HUD message line). A
+        meets the Wall. The hook flies straight home from where its head is (`st`); a chonk on it is released where it
+        stands, beyond the cut (a free spot, HC3) and it's a save ("save" with cut=1: SAVED in the HUD message line). A
         Wall of the thrower's own team lets the chain through."""
         rect = w["rect"]
         for h in self.hooks:
@@ -1770,20 +1770,19 @@ class Game(BaseGame):
             for (ax, ay), (bx, by) in zip(pts, pts[1:]):
                 e = seg_rect_entry(ax, ay, bx, by, rect)
                 if e is not None:
-                    self._cut(h, o, w, ax + (bx - ax) * e[0], ay + (by - ay) * e[0], ax, ay)
+                    self._cut(h, o, w, ax + (bx - ax) * e[0], ay + (by - ay) * e[0])
                     break
 
-    def _cut(self, h, o, w, cx, cy, ax, ay):
+    def _cut(self, h, o, w, cx, cy):
+        """Art-director fix round 1 (no teleports, 3f): nothing jumps to the cut. The head flies straight home from where
+        it is; a carried chonk is released where it stands (the far side of the cut: it rides the tip), on a free spot."""
         cargo = h["cargo"]
-        h["x"], h["y"], h["back"], h["st"] = cx, cy, True, True
+        h["back"], h["st"] = True, True
         h.pop("dsp", None)
         h.pop("_cv", None)  # this tick's built chain is stale
         if isinstance(cargo, str) and cargo in self.chonks:
             v = self.chonks[cargo]
             h["cargo"], v.dragged_by = None, None
-            d = dist(cx, cy, ax, ay)
-            ux, uy = ((ax - cx) / d, (ay - cy) / d) if d > 0 else (0.0, 0.0)
-            v.x, v.y = cx + ux * (v.r + 2), cy + uy * (v.r + 2)
             self._put_down(v)
             by = self.chonks.get(w.get("o"))
             self.emit("save", x=r1(v.x), y=r1(v.y), v=v.name, by=by.name if by else "", cut=1)
