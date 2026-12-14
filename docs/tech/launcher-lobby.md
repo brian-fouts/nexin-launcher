@@ -117,3 +117,9 @@ matchmaker deploy. arcade-backend runs several releases at once (old ones draini
   a lineup must not raise arcade-backend over its 128Mi request at play load (check `top` after the CTF 2x6 bots
   run).
 - **P2** No frame-budget impact: in-game "Starting..." is static DOM, no render-loop work while waiting.
+
+Security review a5dc4fd2 (`not_lobby` on GET lobbies/<id>, 2026-12-14): PASS, no new oracle. Session ids are canonical
+UUIDs (122 random bits: not enumerable). `GET /api/v2/sessions/<id>` (AllowAny, SessionInfoThrottle) already tells a
+live match (200 + game, roster row) from an unknown one, and for recently ended ones returns game_id/slug: a superset of
+the 1 bit `not_lobby` adds. lobby_detail keeps AllowAny + LobbyIdentityThrottle + LobbyIPThrottle, no-store, the path id
+is not echoed, writes still 404 for a match id, and closed-memory expiry matches CLOSED_MEMORY_SECONDS (test).
