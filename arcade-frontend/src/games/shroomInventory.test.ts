@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  BAD_TRIP_LINE, BAD_TRIP_WHY, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot,
+  BAD_TRIP_LINE, BAD_TRIP_WHY, BRANCH_NEAR, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot, nearBranch,
   shroomTiles, slotLook, timersText, tripStrength,
 } from "./shroomInventory";
 import { pickupText, reviveTip } from "./escapeRace";
@@ -96,6 +96,17 @@ describe("L1 teaching: one tip at a time, in order", () => {
     expect(t.next(m({ inv: 1 }))?.id).toBe("eat"); // no side path wired yet (step 6): eating comes first
     t.shown("eat");
     expect(t.next(m({ branch: true }))).toBeNull();
+  });
+
+  it("the side-path tip's moment: within BRANCH_NEAR tiles of a branch junction (step 6)", () => {
+    const T = 32, br: [number, number][] = [[20, 10]];
+    const at = (c: number, r: number) => nearBranch(br, (c + 0.5) * T, (r + 0.5) * T, T);
+    expect(BRANCH_NEAR).toBe(4);
+    expect(at(20, 10)).toBe(true);
+    expect(at(24, 6)).toBe(true);
+    expect(at(25, 10)).toBe(false);
+    expect(nearBranch(undefined, 0, 0, T)).toBe(false);
+    expect(nearBranch([], 0, 0, T)).toBe(false);
   });
 
   it("the eat tip waits for a shroom in the bag and stops once you have eaten", () => {

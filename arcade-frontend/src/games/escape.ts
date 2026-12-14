@@ -19,7 +19,7 @@ import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
-import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, shroomTiles, timersText, tripStrength } from "./shroomInventory";
+import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -611,7 +611,7 @@ export default function escape(c: GameCtx): GameClient {
       // Shroom World's first level teaches one thing at a time in the hint row (side path, eating, the warning, a
       // one-way checkpoint; steps 6 and 10 wire the first and last)
       if (shroomBar && me?.al && g.lvl.i === 0 && !teaching && !teach.done && !hud.tipShowing) {
-        const t = teach.next({ inv: me.inv ?? 0, eaten, active: me.act?.length ?? 0 });
+        const t = teach.next({ inv: me.inv ?? 0, eaten, active: me.act?.length ?? 0, branch: nearBranch(g.lvl.br, me.x, me.y, g.lvl.t) });
         if (t) {
           teaching = true;
           hud.showTip(t.text, `shroom-${t.id}`, () => { teaching = false; teach.shown(t.id); }, () => { teaching = false; });

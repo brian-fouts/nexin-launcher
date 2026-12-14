@@ -195,23 +195,52 @@ Numbers from `shroomgen.survey()` on the shipped levels (`levels.SHROOM_LEVELS`)
 
 | Level | Time s | Screens | Bands | Hazards by type | w1 share / w1 hazards | Margin | Hazards per leg | Leg times s |
 |---|---|---|---|---|---|---|---|---|
-| 1 The Come-Up | 260 | 22.7 | 4 | 21 (mutant 21) | 0.41 / 0.00 | 5.62 / 7.15 / 4.44 | 0-6-5-1-9 | 47 51 55 42 59 |
-| 2 Jester Alley | 241 | 26.7 | 4 | 29 (mutant 14, archer 15) | 0.47 / 0.00 | 3.31 / 4.11 / 3.31 | 4-7-7-2-9 | 48 45 49 42 52 |
-| 3 Spiral Garden | 254 | 38.5 | 4 | 31 (mutant 10, archer 4, flail 17) | 0.60 / 0.26 | 2.36 / 2.70 / 1.68 | 5-7-7-3-9 | 43 50 51 47 58 |
-| 4 The Melting Room | 301 | 27.5 | 5 | 29 (mutant 8, archer 5, flail 9, necro 7) | 0.63 / 0.45 | 1.68 / 2.15 / 0.75 | 4-4-6-6-2-7 | 47 49 53 51 44 50 |
-| 5 Peak Experience | 322 | 24.9 | 5 | 38 (mutant 10, archer 5, flail 5, necro 5, dragon 13) | 0.67 / 0.71 | 1.20 / 1.52 / 0.53 | 5-7-7-7-3-9 | 45 57 53 51 43 66 |
+| 1 The Come-Up | 254 | 23.1 | 4 | 23 (mutant 23) | 0.40 / 0.00 | 5.62 / 7.15 / 4.44 | 0-6-7-1-9 | 44 49 57 42 58 |
+| 2 Jester Alley | 251 | 26.8 | 4 | 29 (mutant 16, archer 13) | 0.48 / 0.00 | 3.31 / 4.44 / 3.31 | 4-7-7-2-9 | 50 50 50 43 53 |
+| 3 Spiral Garden | 254 | 33.7 | 4 | 31 (mutant 8, archer 7, flail 16) | 0.59 / 0.26 | 2.36 / 2.71 / 1.68 | 5-7-7-3-9 | 47 55 51 43 53 |
+| 4 The Melting Room | 300 | 27.4 | 5 | 31 (mutant 12, archer 11, flail 5, necro 3) | 0.63 / 0.45 | 1.68 / 2.31 / 0.75 | 4-6-6-6-2-7 | 50 49 48 49 45 53 |
+| 5 Peak Experience | 304 | 21.3 | 5 | 38 (mutant 5, archer 8, flail 7, necro 1, dragon 17) | 0.67 / 0.74 | 1.32 / 1.52 / 0.75 | 5-7-7-7-3-9 | 45 54 50 50 42 56 |
+
+Step 6 (2026-12-14) re-rolled the maps (seeds L2 8->9, L3 13->7, L5 34->10; route hazards now counted without the
+branch hazards): hazards widen the road over 2 tiles (L1 3) and the breather leg widens in 3-5 tile runs, so pruning
+the stubs never narrows a hazard tile. Route times exclude the branches (their extra s is in the branch table).
 
 Interpretations: "no two reaches overlap" counts road tiles only (a crossing path overlapping another in the void is
 harmless); necromancer margin = zone length / chase speed - zone length / walk speed (the brief gives none).
 Known gap (game-dev): the necromancer's wander isn't clamped to its zone, so its real reach can exceed zone + 1 tile.
 
-### Shroom branch review table (level-designer, step 6: to fill)
+### Shroom branch review table (level-designer, step 6, 2026-12-14)
+
+Shipped levels (`shroomgen.survey()["branches"]`; pinned by `arcade-backend/arcade/tests/test_shroom_branches.py`,
+which also checks B1-B9 and the graph rules on 20 more seeds per level). Every branch is 1 wide; margin = the brief's
+`margin(hazard, 1)` with the hard-mode value after it; extra = 2 x length / 2.34 + 2 x 0.15 + (READ + 2 x wait).
 
 | Level | Branch | Leg | Length | Width | Hazard | Margin s (level min) | Extra s |
 |---|---|---|---|---|---|---|---|
-| 1 The Come-Up | 1 | 1 | | | none | - (4.0) | |
+| 1 The Come-Up | 1 | 1 | 4 | 1 | none | - (4.0) | 3.7 |
+| | 2 | 3 | 10 | 1 | mutant | 7.15, hard 5.66 (4.0) | 10.4 |
+| 2 Jester Alley | 1 | 3 | 6 | 1 | archer | 3.81, hard 3.81 (3.0) | 6.7 |
+| | 2 | 4 | 6 | 1 | archer | 4.01, hard 4.01 (3.0) | 6.7 |
+| 3 Spiral Garden | 1 | 3 | 5 | 1 | archer | 3.11, hard 3.11 (2.2) | 5.9 |
+| | 2 | 4 | 7 | 1 | flail | 2.70, hard 1.95 (2.2) | 9.1 |
+| | 3 | 5 | 6 | 1 | archer | 3.11, hard 3.11 (2.2) | 6.8 |
+| 4 The Melting Room | 1 | 3 | 8 | 1 | flail | 2.09, hard 1.46 (1.6) | 10.0 |
+| | 2 | 4 | 6 | 1 | archer | 2.01, hard 2.01 (1.6) | 6.9 |
+| | 3 | 5 | 6 | 1 | archer | 2.31, hard 2.31 (1.6) | 6.8 |
+| 5 Peak Experience | 1 | 1 | 5 | 1 | archer | 1.51, hard 1.51 (1.1) | 6.1 |
+| | 2 | 3 | 6 | 1 | dragon | 1.32, hard 1.32 (1.1) | 7.5 |
+| | 3 | 4 | 4 | 1 | archer | 1.81, hard 1.81 (1.1) | 5.2 |
+| | 4 | 6 | 4 | 1 | archer | 1.61, hard 1.61 (1.1) | 5.2 |
 
-(One row per branch, then a per-level total extra s <= 25 and route shrooms = 0.)
+Per level total extra s (<= 25) and route + extra s (<= 420): L1 14.1 / 268, L2 13.4 / 264, L3 21.7 / 276,
+L4 23.7 / 324, L5 23.9 / 328. Shrooms on the route: 0 on every level; dead-end stubs: 0 (S, E and the 2-4 shrooms are
+the only degree-1 tiles). Generation: 20-30 ms CPU per shipped level; the 100-map sweep averages ~45 ms CPU per level
+(attempts that can't reach 20 screens stop before the costly part). L5's dragon branch sits after its 3rd route dragon.
+
+Interpretations: a branch hazard's reach "starts >= clear tiles from the junction" = its first branch tile is at index
+>= clear + 1 (clear free tiles first); a branch hazard's reach never meets any other hazard's, even in the void; haunts never go on branches (a 3-wide zone doesn't fit a 1-wide dead end);
+when no known hazard fits a branch, it stays free (the sweep keeps >= 75% of L2-L5 branches guarded; all shipped are).
+The L1 tip "a side path: a shroom" fires within 4 tiles of a junction (the level sends `br`, the junction tiles).
 
 ### Game-designer review of step 7 (2026-12-10): FAIL fix=game-dev (levels pass)
 

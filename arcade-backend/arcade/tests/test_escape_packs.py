@@ -13,11 +13,11 @@ GAMES = [ice, polar, sugar]
 # Shroom World's mutants (shroomgen) pace lines that meet end to end or cross at a junction: two separate monsters
 # that can meet depending on their random phases. That's Shroom's level design, not the goblin file this step fixes;
 # listed by (level index, path a, path b) so any new meeting still fails. Follow-up for Shroom's own plan.
-SHROOM_MEETINGS = {
-    (0, ((74, 35), (74, 48)), ((72, 38), (85, 38))), (0, ((22, 12), (22, 24)), ((22, 4), (22, 15))),
-    (0, ((102, 20), (102, 33)), ((102, 31), (102, 45))), (0, ((99, 70), (113, 70)), ((110, 67), (110, 81))),
-    (1, ((145, 74), (156, 74)), ((154, 64), (154, 75))), (2, ((38, 16), (38, 28)), ((38, 4), (38, 16))),
-    (3, ((14, 84), (14, 92)), ((14, 85), (22, 85))),
+SHROOM_MEETINGS = {  # route mutants only (re-listed for the step 6 maps); no branch hazard ever meets another
+    (0, ((74, 38), (74, 51)), ((71, 40), (85, 40))), (0, ((27, 24), (40, 24)), ((30, 14), (30, 26))),
+    (0, ((22, 14), (22, 27)), ((22, 5), (22, 18))), (0, ((3, 16), (17, 16)), ((14, 6), (14, 17))),
+    (0, ((102, 21), (102, 35)), ((102, 33), (102, 47))), (0, ((100, 72), (113, 72)), ((110, 69), (110, 83))),
+    (3, ((14, 86), (22, 86)), ((22, 79), (22, 87))),
 }
 
 

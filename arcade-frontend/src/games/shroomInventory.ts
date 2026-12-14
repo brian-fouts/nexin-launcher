@@ -98,9 +98,20 @@ export class ShroomSlots {
 export type TeachId = "branch" | "eat" | "warn" | "checkpoint";
 export const TEACH_ORDER: readonly TeachId[] = ["branch", "eat", "warn", "checkpoint"];
 
-/** Which tips' moments have come this frame. `branch` and `checkpoint` are filled in by later steps (false / null
- *  until then); `checkpoint` is the text to show ("Checkpoint 1/n: no way back"). */
+/** Which tips' moments have come this frame. `branch`: near a branch junction (nearBranch); `checkpoint` is filled
+ *  in by step 10 (null until then), the text to show ("Checkpoint 1/n: no way back"). */
 export interface TeachMoments { branch?: boolean; inv: number; eaten: boolean; active: number; checkpoint?: string | null }
+
+/** How close (tiles, Chebyshev) to a branch junction the "a side path: a shroom" tip's moment comes (step 6). */
+export const BRANCH_NEAR = 4;
+
+/** The branch tip's moment: a player at (x, y) (world units, tile size t) within BRANCH_NEAR tiles of a branch's
+ *  junction tile (the level's `br`: [col, row] per branch, from arcade-backend shroomgen). */
+export function nearBranch(br: readonly (readonly [number, number])[] | undefined, x: number, y: number, t: number): boolean {
+  if (!br?.length) return false;
+  const c = Math.floor(x / t), r = Math.floor(y / t);
+  return br.some(([bc, br_]) => Math.max(Math.abs(bc - c), Math.abs(br_ - r)) <= BRANCH_NEAR);
+}
 
 /** The L1 teaching sequence (pure). `next` gives the tip due now, or null; a tip whose moment came after a later
  *  one's is skipped (the order never goes back). `shown` marks a tip done (it stayed its full time). */

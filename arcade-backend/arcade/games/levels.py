@@ -33,9 +33,9 @@ SHROOM_LEVELS = [  # (seed, name, hint, level)
     (5, "The Come-Up", "Stay on the road. Mutants cross it: wait for your window. Brick bands across the road are "
                        "checkpoints: safe, and they save your place. Shrooms go to your bag: 1-6 eats one, three active at once is a "
                        "bad trip.", 1),
-    (8, "Jester Alley", "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley.", 2),
-    (13, "Spiral Garden", "New: trolls swing flails over the narrow road. Let the ball pass, then go.", 3),
+    (9, "Jester Alley", "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley.", 2),
+    (7, "Spiral Garden", "New: trolls swing flails over the narrow road. Let the ball pass, then go.", 3),
     (21, "The Melting Room", "New: a necromancer haunts some stretches and comes after you. Keep moving.", 4),
-    (34, "Peak Experience", "New: the fire dragon. Big blasts, short windows. Breathe on the bricks.", 5),
+    (10, "Peak Experience", "New: the fire dragon. Big blasts, short windows. Breathe on the bricks.", 5),
 ]
 SUGAR = [shroomgen.generate(seed, name, hint, level)[0] for seed, name, hint, level in SHROOM_LEVELS]

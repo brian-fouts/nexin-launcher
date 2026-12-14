@@ -973,7 +973,9 @@ class EscapeGame(BaseGame):
                 "t": T, "tp": [[list(a), list(b)] for a, b in self.teleports.items()],
                 # ripples on the ice (looks only: they never change steering): epicenter (tiles), amp (m),
                 # freq (rings per tile), reach; the ice is shaped in frozen rings
-                "rp": self.L.get("ripples", [])}
+                "rp": self.L.get("ripples", []),
+                # Shroom World: each shroom branch's junction tile (the L1 "a side path: a shroom" tip's moment)
+                **({"br": [b["junction"] for b in self.L["branches"]]} if self.L.get("branches") else {})}
 
     def static(self):
         """Sent once per level to each socket (the room resends when static_version changes): the map."""

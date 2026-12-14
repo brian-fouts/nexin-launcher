@@ -19,7 +19,13 @@ IDS = [L["name"] for L in levels.SUGAR]
 
 
 def _roads(L):
-    return {(x, y) for y, row in enumerate(L["map"]) for x, ch in enumerate(row) if ch != "#"}
+    """The route's road: every walkable tile but the shroom branches (test_shroom_branches.py checks those)."""
+    side = {tuple(t) for b in L.get("branches", []) for t in b["tiles"]}
+    return {(x, y) for y, row in enumerate(L["map"]) for x, ch in enumerate(row) if ch != "#"} - side
+
+
+def _route_enemies(L):
+    return [e for e in L["enemies"] if "branch" not in e]
 
 
 def _bfs(roads, s, blocked=frozenset()):
@@ -120,7 +126,7 @@ def test_reach_shapes():
     assert len(shroomgen.reach({"type": "chase", "zone": [3, 3, 5, 9]})) == 5 * 9  # the zone plus a 1-tile ring
 
 
-# 4. Bands crossed in order, 3-6 a level, 40-70 s apart; the magic shroom >= 6 tiles from any band
+# 4. Bands crossed in order, 3-6 a level, 40-70 s apart; every shroom (all on branches) >= 6 tiles from any band
 @pytest.mark.parametrize("L,lv", LEVELS, ids=IDS)
 def test_bands_in_order_and_spaced_like_race_checkpoints(L, lv, surveys):
     ids = _band_ids(L)
@@ -128,8 +134,9 @@ def test_bands_in_order_and_spaced_like_race_checkpoints(L, lv, surveys):
     assert [i[0] for i in ids] == sorted(i[0] for i in ids)
     for leg in surveys[L["name"]]["legs"]:
         assert 40 <= leg["time"] <= 70
-    (sx, sy), = _find(L, "o")
-    assert all(max(abs(sx - x), abs(sy - y)) >= 6 for b in L["bands"] for x, y in b)
+    assert _find(L, "o")
+    for sx, sy in _find(L, "o"):
+        assert all(max(abs(sx - x), abs(sy - y)) >= 6 for b in L["bands"] for x, y in b)
 
 
 # 5. Hazard types per level; the new one first, alone, in leg 2 on a wide road; at least 3 of it
@@ -138,13 +145,13 @@ NEW = {1: "cross", 2: "volley", 3: "flail", 4: "haunt", 5: "dragon"}
 
 @pytest.mark.parametrize("L,lv", LEVELS, ids=IDS)
 def test_one_new_hazard_per_level(L, lv):
-    kinds = [shroomgen.kind(e) for e in L["enemies"]]
+    kinds = [shroomgen.kind(e) for e in _route_enemies(L)]
     assert set(kinds) == set(list(NEW.values())[:lv])  # everything so far, nothing later
     assert kinds.count(NEW[lv]) >= 3
     route = [tuple(t) for t in L["route"]]
     ids = _band_ids(L)
     pos = []
-    for e in L["enemies"]:
+    for e in _route_enemies(L):
         hit = [i for i, t in enumerate(route) if t in shroomgen.reach(e)]
         pos.append(((hit[0] + hit[-1]) // 2, shroomgen.kind(e)))
     pos.sort()
@@ -220,10 +227,10 @@ def test_time_and_size(L, lv, surveys):
 
 def test_generation_is_fast_and_never_runs_in_a_tick(monkeypatch):
     for seed, name, hint, lv in levels.SHROOM_LEVELS:
-        t0 = time.perf_counter()
+        t0 = time.process_time()  # CPU time: wall time on a shared, loaded machine measures the other jobs
         got, _ = shroomgen.generate(seed, name, hint, lv)
-        took = time.perf_counter() - t0
-        assert took <= 0.4, (name, took)  # 200 ms on the Mac, 2x slack for CI
+        took = time.process_time() - t0
+        assert took <= 0.4, (name, took)  # 200 ms on the Mac (about 30 ms today), 2x slack for CI
         assert got["map"] == next(L for L in levels.SUGAR if L["name"] == name)["map"]  # deterministic from its seed
     from arcade.games import sugar
 

@@ -14,8 +14,10 @@ How a level is made (build):
 3. The route line holds one lateral offset per piece (cell to cell) and jogs sideways at cell centres (never at a
    hazard or a band); each route tile gets a road width 1-3 that stays within 1 tile of the line.
 4. Hazards from the level's table, each checked on the real tiles (its reach overlaps no other reach, touches no other
-   stretch of road and keeps clear of the bands), then the one magic shroom inside a hazard's reach.
-5. survey() measures the finished level (the tests use the same numbers); generate() keeps the first attempt that
+   stretch of road and keeps clear of the bands). Side tiles left with one road neighbour (stubs) are pruned first.
+5. Shroom branches (brief "Shroom branches" B1-B10): 2-4 straight 1-wide dead ends at right angles off straight road,
+   one shroom at each end, none on the route, a void bank all round, far from the bands, at most one known hazard each.
+6. survey() measures the finished level (the tests use the same numbers); generate() keeps the first attempt that
    passes every check. Runs once per level at import of levels.py, never in a tick.
 """
 import math
@@ -40,8 +42,9 @@ LEG_TIME = (40.0, 70.0)  # seconds of estimated time between gates
 LEG_AIM = {"warm-up": 50.0, "new": 55.0, "normal": 58.0, "breather": 48.0, "last": 50.0}  # planning, seconds
 READ = 1.0  # seconds to read a hazard before going (estimate)
 TURN_COST = 0.15  # seconds per change of direction along the route (estimate)
+WALK_SLACK = 6
 CELL_TIME = CS / TPS + 0.35  # planning: one coarse cell of route, walk + its share of turns
-ROLE_W1 = {"warm-up": -0.1, "last": 0.15}  # each leg's share of 1-wide road over the rest (the breather leg is all wide)
+ROLE_W1 = {"warm-up": -0.1, "last": 0.2}  # each leg's share of 1-wide road over the rest (the breather leg is all wide)
 
 # Per level (brief tables). legs = hazard spots per leg (warm-up, new, normal, breather, last). p1 = chance a free run of
 # road is 1 wide (the last leg a bit more), calibrated so the measured width-1 share lands inside w1.
@@ -66,6 +69,12 @@ LEVELS = {
         "flail": {"speed": (1.1, 1.3)}, "haunt": {"speed": 0.8, "len": (5, 7), "max_s": 3.0},
         "dragon": {"every": (3.0, 3.8), "fuse": 1.2}},
 }
+# Shroom branches (brief "Shroom branches" B1-B10): per level count, length range, distance from any band, time budget
+BRANCHES = {1: 2, 2: 2, 3: 3, 4: 3, 5: 4}
+BRANCH_LEN = (4, 10)
+BRANCH_BAND = 6  # every branch tile >= 6 tiles (Chebyshev) from every band tile; junction >= 6 route tiles from a band
+EXTRA_MAX = 25.0  # all of a level's branches together cost at most this many seconds
+BRANCH_KINDS = ("cross", "volley", "flail", "dragon")  # a necromancer's room doesn't fit a 1-wide dead end
 WHAT = {"cross": "a mutant", "volley": "an archer's arrow", "flail": "a troll's flail", "haunt": "a necromancer",
         "dragon": "a dragon's fire"}
 
@@ -127,7 +136,21 @@ def _box_gap(lo, hi, t):
 
 
 def reach(e):
-    """Every tile the hazard can kill on (a tile counts when any point of it is in range)."""
+    """Every tile the hazard can kill on (a tile counts when any point of it is in range). A new set each call."""
+    key = (e["type"], tuple(map(tuple, e["path"])) if "path" in e else None, tuple(e.get("c", ())), e.get("radius"),
+           tuple(e.get("zone", ())))
+    got = _REACH.get(key)
+    if got is None:
+        got = _REACH[key] = frozenset(_reach(e))
+        if len(_REACH) > 20000:
+            _REACH.clear()
+    return set(got)
+
+
+_REACH = {}
+
+
+def _reach(e):
     out = set()
     if e["type"] == "patrol":
         (ax, ay), (bx, by) = e["path"]
@@ -214,6 +237,11 @@ def _span(w, o, side):
     return o, o
 
 
+def _nbrs(t):
+    x, y = t
+    return (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)
+
+
 def _bfs(roads, s, blocked=()):
     dist, q = {s: 0}, deque([s])
     while q:
@@ -244,18 +272,29 @@ def _walk(rng, start, want, gw, gh):
     straight must leave room for the rest of the walk) and keeps away from its own earlier lanes where it can, so the
     mutants have void to walk out into. Cells in order, from `start`."""
     cells, used, last = [start], {start}, None
+    # near[x][y] = used cells within 2 (Chebyshev) of (x, y): the crowding score without a 5x5 scan per candidate
+    near = [[0] * (gh + 4) for _ in range(gw + 4)]
+
+    def mark(c):
+        for x in range(c[0] - 2, c[0] + 3):
+            col = near[x + 2]
+            for y in range(c[1] - 2, c[1] + 3):
+                col[y + 2] += 1
+    mark(start)
     while len(cells) < want:
         options = [d for d in DIRS if last is None or (d != last and d != (-last[0], -last[1]))]
         options += [last] if last else []  # boxed in on both sides: carry straight on
-        recent = set(cells[-3:])
+        recent = cells[-3:]
         cands = []
         for d in options:
+            crowd = 0
+            cs = []
             for length in range(1, 8):
-                cs = [(cells[-1][0] + d[0] * k, cells[-1][1] + d[1] * k) for k in range(1, length + 1)]
-                if not all(0 <= x < gw and 0 <= y < gh and (x, y) not in used for x, y in cs):
+                x, y = cells[-1][0] + d[0] * length, cells[-1][1] + d[1] * length
+                if not (0 <= x < gw and 0 <= y < gh and (x, y) not in used):
                     break
-                crowd = sum((x + dx, y + dy) in used and (x + dx, y + dy) not in recent
-                            for x, y in cs for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2))
+                cs = cs + [(x, y)]
+                crowd += near[x + 2][y + 2] - sum(abs(x - rx) <= 2 and abs(y - ry) <= 2 for rx, ry in recent)
                 cands.append((2 * crowd / length + (length == 1) * 2 + (d == last) * 3 + rng.random() * 1.5, d, cs))
         cands.sort(key=lambda c: c[0])
         best = None
@@ -269,6 +308,8 @@ def _walk(rng, start, want, gw, gh):
         _, last, cs = best
         cells += cs
         used.update(cs)
+        for c in cs:
+            mark(c)
     return cells
 
 
@@ -277,7 +318,9 @@ def build(seed, name, hint, level, gw=44, gh=30):
     cfg = LEVELS[level]
     rng = random.Random(seed)
     start = (rng.randrange(1, 4), rng.randrange(2, gh - 2))
-    cells = _walk(rng, start, 200, gw, gh)
+    # walk only as far as the legs need (their planned cells plus room for bands and hazards to slide to straights)
+    plan = sum(max(int((LEG_AIM[r] - n * (READ + 0.6)) / CELL_TIME), 2 * n + 4) for r, n in zip(roles(len(cfg["legs"])), cfg["legs"]))
+    cells = _walk(rng, start, min(200, plan + WALK_SLACK * len(cfg["legs"]) + 10), gw, gh)
     dirs = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(cells, cells[1:])]
     straight = lambda k: 0 < k < len(dirs) and dirs[k - 1] == dirs[k]
 
@@ -330,6 +373,10 @@ def build(seed, name, hint, level, gw=44, gh=30):
     if k >= len(cells):
         return None
     cells, dirs = cells[:k + 1], dirs[:k]
+    # too small for MIN_SCREENS even counting the corridors' outer tiles and the crop margin: stop before the costly part
+    xs, ys = [c[0] for c in cells], [c[1] for c in cells]
+    if ((max(xs) - min(xs)) * CS + 3 + 18) * ((max(ys) - min(ys)) * CS + 3 + 18) < MIN_SCREENS * SCREEN_TILES[0] * SCREEN_TILES[1]:
+        return None
 
     # the line's lateral offset per piece: locked (no jog) round bands and hazards, wandering elsewhere
     o = [None] * len(dirs)
@@ -397,13 +444,20 @@ def build(seed, name, hint, level, gw=44, gh=30):
         elif need == 1:  # may stand on 1-wide road: the free runs decide
             continue
         else:  # wide where it stands (level 1: a tile either way too, so it can slide)
-            rows, w, sd = range(ci - 1, ci + 2) if level == 1 else (ci,), rng.choice((2, 3)), rng.choice((-1, 1))
+            # level 1: a tile either way too, so it can slide; later 2 rows (a 1-row widening would be a stub)
+            rows, w, sd = range(ci - 1, ci + 2) if level == 1 else (ci, ci + 1), rng.choice((2, 3)), rng.choice((-1, 1))
         for q in rows:
             if 0 <= q < n:
                 forced[q] = (w, sd)
-    for i in range(n):
+    run_w = None
+    for i in range(n):  # the breather leg all wide, in runs of 3-5 tiles (a side flipping every tile frays into stubs)
         if ROLE[leg_of[i]] == "breather" and forced.get(i, (1,))[0] < 2:
-            forced[i] = (rng.choice((2, 2, 3)), rng.choice((-1, 1)))
+            if run_w is None or run_w[2] == 0:
+                run_w = [rng.choice((2, 2, 3)), rng.choice((-1, 1)), rng.randint(3, 5)]
+            forced[i] = (run_w[0], run_w[1])
+            run_w[2] -= 1
+        else:
+            run_w = None
     # 1-wide road on the free tiles: each leg lands on its share (counted on straight tiles, as survey() measures it),
     # the warm-up a bit under the level's centre, the last leg the most, the whole level on its centre
     flat = [i in (0, n - 1) or route[i][0] - route[i - 1][0] == route[i + 1][0] - route[i][0]
@@ -455,15 +509,26 @@ def build(seed, name, hint, level, gw=44, gh=30):
             lo, hi = _span(width[i], off, side[i])
             tiles.update(_add(t, p, lat - off) for lat in range(lo, hi + 1))
         cross.append(tiles)
-        for x, y in tiles:
-            grid[y][x] = "_"
+    # no dead-end stubs (f87a6e1c): a side tile with one road neighbour or none (a 1-tile widening, a fray at a turn
+    # or jog) goes, until none is left; the route line itself always has two (S and E one)
+    roads = set().union(*cross)
+    on = set(route)
+    stack = [t for t in roads if t not in on]
+    while stack:
+        t = stack.pop()
+        if t in roads and t not in on and sum(q in roads for q in _nbrs(t)) <= 1:
+            roads.discard(t)
+            stack.extend(q for q in _nbrs(t) if q in roads)
+    cross = [c & roads for c in cross]
+    for x, y in roads:
+        grid[y][x] = "_"
     band_tiles = []
     for bi in band_i:
         tiles = [t for q in (bi - 1, bi, bi + 1) for t in sorted(cross[q])]
         for x, y in tiles:
             grid[y][x] = "C"
         band_tiles.append(tiles)
-    roads = {(x, y) for y, row in enumerate(grid) for x, ch in enumerate(row) if ch != "#"}
+    roads = set(roads)  # the route's road, bands included (the bands are painted on it)
     owner = _owners(roads, route, index)
     if owner is None:
         return None
@@ -471,7 +536,7 @@ def build(seed, name, hint, level, gw=44, gh=30):
     quiet = [(bi - 1 - BEFORE, bi + 1 + AFTER) for bi in band_i]  # covered route indices may not touch these
 
     # hazards, in route order
-    enemies, taken, last_cov = [], set(), None
+    enemies, taken, last_cov, placed = [], set(), None, []
     gh_, gw_ = len(grid), len(grid[0])
     new_seen = False
     for c, j, kd in spots:
@@ -503,37 +568,30 @@ def build(seed, name, hint, level, gw=44, gh=30):
             if kd2 == "haunt" and (cov[-1] - cov[0] - 1) / TPS > cfg["haunt"]["max_s"]:
                 continue
             enemies.append(e)
+            placed.append((cov[0], cov[-1], kd2))
             taken |= rch
             last_cov = cov[-1]
             if j == 1:
                 new_seen = True
             break
 
-    # the one magic shroom: inside a hazard's reach, about two thirds of the way along, never near a band
-    cands = []
-    for e in enemies:
-        if kind(e) in ("cross", "volley", "flail"):
-            t = tuple(e["c"]) if "c" in e else None
-            if e["type"] == "patrol":
-                rch = reach(e)
-                t = next(q for q in route if q in rch and _on_path(e, q))
-            elif e["type"] == "spin":
-                t = route[index[t] + 1]
-            cands.append((abs(index[t] - 0.66 * n), t))
-    for _, (x, y) in sorted(cands):
-        if grid[y][x] == "_" and all(max(abs(x - bx), abs(y - by)) >= AFTER for b in band_tiles for bx, by in b):
-            grid[y][x] = "o"
-            break
-    else:
+    # the shroom branches (brief "Shroom branches" B1-B10): optional dead-end turn-offs, a shroom at each end
+    branches = _branches(rng, cfg, level, route, frames, cross, roads, band_tiles, band_i, leg_of, placed, taken,
+                         enemies, (len(grid[0]), len(grid)))
+    if branches is None:
         return None
+    for br in branches:
+        for x, y in br["tiles"]:
+            grid[y][x] = "_"
+        x, y = br["tiles"][-1]
+        grid[y][x] = "o"
     (sx, sy), (ex, ey) = route[0], route[-1]
     grid[sy][sx], grid[ey][ex] = "S", "E"
 
     # crop to the road plus a 9-tile margin (mutants walk out into the void, archers stand there)
-    rows_used = [r for r, row in enumerate(grid) if any(ch != "#" for ch in row)]
-    cols_used = [c for c in range(len(grid[0])) if any(row[c] != "#" for row in grid)]
-    r0, c0 = max(0, rows_used[0] - 9), max(0, cols_used[0] - 9)
-    grid = [row[c0:cols_used[-1] + 10] for row in grid[r0:rows_used[-1] + 10]]
+    ys, xs = [y for _, y in roads], [x for x, _ in roads]
+    r0, c0 = max(0, min(ys) - 9), max(0, min(xs) - 9)
+    grid = [row[c0:max(xs) + 10] for row in grid[r0:max(ys) + 10]]
     mv = lambda t: [t[0] - c0, t[1] - r0]
     for e in enemies:
         if "path" in e:
@@ -543,10 +601,183 @@ def build(seed, name, hint, level, gw=44, gh=30):
         if "zone" in e:
             z = e["zone"]
             e["zone"] = mv(z[:2]) + mv(z[2:])
+    branches = [{"junction": mv(br["junction"]), "i": br["i"], "leg": br["leg"], "tiles": [mv(t) for t in br["tiles"]],
+                 "hazard": br["hazard"]} for br in branches]
     level_d = {"name": name, "hint": hint, "death": "fell off the path", "map": ["".join(r) for r in grid],
                "enemies": enemies, "seed": seed, "route": [mv(t) for t in route],
-               "bands": [[mv(t) for t in b] for b in band_tiles]}
+               "bands": [[mv(t) for t in b] for b in band_tiles], "branches": branches}
     return level_d, survey(level_d, level)
+
+
+def extra(length, e=None):
+    """Seconds a branch costs (B9): there and back, two turns, and with a hazard reading it plus waiting twice."""
+    return 2 * length / TPS + 2 * TURN_COST + (READ + 2 * wait(e, 1) if e else 0.0)
+
+
+def _branch_hazard(kd, t, d, cfg, rng):
+    """A hazard of kind kd guarding branch tile t (d: the travel direction of the road the branch leaves, so a mutant
+    walks across the branch)."""
+    p_ = cfg[kd]
+    if kd == "cross":
+        out = p_["off"][1]
+        return {"type": "patrol", "path": [list(_add(t, d, -out)), list(_add(t, d, out))], "speed": p_["speed"],
+                "off": out, "what": WHAT[kd]}
+    if kd in ("volley", "dragon"):
+        e = {"type": "boom", "c": list(t), "radius": 0.7 if kd == "volley" else 1.4,
+             "every": round(rng.uniform(*p_["every"]), 1), "fuse": p_["fuse"], "what": WHAT[kd]}
+        if kd == "dragon":
+            e["by"] = "fire-dragon"
+        return e
+    return {"type": "spin", "c": list(t), "radius": 1.8, "arms": 1, "balls": 2,
+            "speed": round(rng.uniform(*p_["speed"]), 2), "dir": rng.choice((-1, 1)), "what": WHAT[kd]}
+
+
+def _junctions(route, frames, cross, band_i, n):
+    """Route tiles a branch may leave from (B3, B5): straight with no jog or turn within 2 tiles either side, the same
+    cross-section on all five, >= BRANCH_BAND route tiles from a band. Yields (i, travel dir, perp, lo, hi)."""
+    steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(route, route[1:])]
+    run = [1] * len(steps)  # run[k]: steps k-r+1..k all the same
+    for k in range(1, len(steps)):
+        if steps[k] == steps[k - 1]:
+            run[k] = run[k - 1] + 1
+    for i in range(8, n - 8):
+        if run[i + 2] < 6:  # steps i-3..i+2: tiles i-2..i+2 straight, no jog or turn
+            continue
+        if any(i > bi - 1 - BRANCH_BAND and i < bi + 1 + BRANCH_BAND for bi in band_i):
+            continue
+        d = steps[i]
+        if any(set(frames[k]) != {frames[i][0]} for k in range(i - 2, i + 3)):  # one lane frame, no jog
+            continue
+        p = _perp(d)
+        spans = set()
+        for k in range(i - 2, i + 3):
+            lats = sorted((t[0] - route[k][0]) * p[0] + (t[1] - route[k][1]) * p[1] for t in cross[k])
+            spans.add((lats[0], lats[-1], len(lats)))
+        if len(spans) != 1:
+            continue
+        lo, hi, w = spans.pop()
+        if hi - lo + 1 != w:
+            continue
+        yield i, d, p, lo, hi
+
+
+def _branches(rng, cfg, level, route, frames, cross, roads, band_tiles, band_i, leg_of, placed, taken, enemies, size):
+    """Place the level's shroom branches (B1-B9) on the painted road; adds their hazards to `enemies` and their tiles
+    to `roads`. Returns [{junction, i, leg, tiles (shroom last), hazard (enemy index or None)}] in route order, or
+    None when they don't fit."""
+    n, gw_, gh_ = len(route), size[0], size[1]
+    want = BRANCHES[level]
+    band_set = [t for b in band_tiles for t in b]
+    near_band = {(x + dx, y + dy) for x, y in band_set for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    by_leg = {}
+    for c in _junctions(route, frames, cross, band_i, n):
+        by_leg.setdefault(leg_of[c[0]], []).append(c)
+    legs = [j for j in sorted(by_leg) if j != 1]  # never in leg 2, the new hazard's teaching leg (B6)
+    if level == 1:
+        if 0 not in legs:
+            return None
+        rest = [j for j in legs if j != 0]
+        rng.shuffle(rest)
+        order = [0] + rest
+    else:
+        order = legs[:]
+        rng.shuffle(order)
+    close = {(x + dx, y + dy) for x, y in band_set for dx in range(1 - BRANCH_BAND, BRANCH_BAND)
+             for dy in range(1 - BRANCH_BAND, BRANCH_BAND)}
+    far = lambda t: t not in close
+    out, spent = [], 0.0
+    for j in order:
+        if len(out) == want:
+            break
+        cands = by_leg[j][:]
+        rng.shuffle(cands)
+        first = level == 1 and not out
+        got = None
+        for with_hazard in ((False,) if first else (True, False)):
+            for i, d, p, lo, hi in cands:
+                for sgn in (1, -1):
+                    edge = _add(route[i], p, hi if sgn > 0 else lo)
+                    # route hazards before the junction: a branch hazard is a type already met (B7)
+                    seen = [kd for c0, c1, kd in placed if c1 < i]
+                    kinds = [kd for kd in BRANCH_KINDS if kd in seen and kd in cfg["types"]
+                             and (level == 1 or kd != cfg["new"] or seen.count(kd) >= 3)]
+                    rng.shuffle(kinds)
+                    left = EXTRA_MAX - spent - 4.6 * (want - len(out) - 1)  # leave the others room for a short one
+                    got = _fit(rng, cfg, i, d, p, sgn, edge, kinds if with_hazard else [None], roads, cross, taken,
+                               near_band, far, left, (gw_, gh_))
+                    if got:
+                        got = got + (i, edge)
+                        break
+                if got:
+                    break
+            if got:
+                break
+        if not got:
+            if first:
+                return None  # L1's first branch is in leg 1 (B6)
+            continue
+        tiles, e, i, edge = got
+        hz = None
+        if e:
+            e["branch"] = len(out)
+            hz = len(enemies)
+            enemies.append(e)
+            taken |= reach(e)
+        roads.update(tiles)
+        spent += extra(len(tiles), e)
+        out.append({"junction": edge, "i": i, "leg": j, "tiles": tiles, "hazard": hz})
+    if len(out) < want:
+        return None
+    out.sort(key=lambda b: b["i"])
+    for k, b in enumerate(out):
+        if b["hazard"] is not None:
+            enemies[b["hazard"]]["branch"] = k
+    return out
+
+
+def _fit(rng, cfg, i, d, p, sgn, edge, kinds, roads, cross, taken, near_band, far, left, size):
+    """One branch leaving `edge` sideways (sgn * p): its tiles and hazard (or None), or None if nothing fits."""
+    ok_near = cross[i - 1] | cross[i] | cross[i + 1]
+    if ok_near & taken:  # never turn off inside a route hazard's reach
+        return None
+    clear = cfg["clear"]
+    lmax = BRANCH_LEN[1]
+    line = []
+    for k in range(1, lmax + 1):  # the longest clean straight sideways: void, banked by void, far from the bands
+        t = _add(edge, p, sgn * k)
+        if not (2 <= t[0] < size[0] - 2 and 2 <= t[1] < size[1] - 2) or t in roads or t in taken or not far(t):
+            break
+        around = {(t[0] + dx, t[1] + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - {t, _add(t, p, -sgn)}
+        if any(q in roads and (k > 1 or q not in ok_near) for q in around):
+            break
+        line.append(t)
+    if len(line) < BRANCH_LEN[0]:
+        return None
+    for kd in kinds:
+        if kd is None:
+            length = min(len(line), BRANCH_LEN[0] + rng.randint(0, 3))
+            if extra(length) <= left:
+                return line[:length], None
+            continue
+        # the nearest branch tile its reach may start on: `clear` tiles of free branch after the junction
+        for kc in range(clear + 2, len(line) + 1):
+            e = _branch_hazard(kd, line[kc - 1], d, cfg, rng)
+            rch = reach(e)
+            idx = [k + 1 for k, t in enumerate(line) if t in rch]
+            if not idx or idx[0] < clear + 1:
+                continue
+            if rch & roads or rch & near_band or any(not (0 <= x < size[0] and 0 <= y < size[1]) for x, y in rch):
+                continue
+            if rch & taken:  # out in the void too: two monsters' bodies never meet (test_escape_packs)
+                continue
+            if margin(e, 1) < cfg["min_margin"] or margin(e, 1, HARD) < 0.5:
+                continue
+            length = max(BRANCH_LEN[0], kc, idx[-1]) + rng.randint(0, 1)
+            length = min(length, len(line))
+            if length < kc or extra(length, e) > left:
+                break
+            return line[:length], e
+    return None
 
 
 def _on_path(e, q):
@@ -556,18 +787,20 @@ def _on_path(e, q):
 
 def _owners(roads, route, index):
     """Each road tile's route tile: the nearest one (ties: the earlier). None when a tile is more than 1 tile away."""
-    owner = {}
-    for x, y in roads:
-        best = None
-        for dx in (-1, 0, 1):
-            for dy in (-1, 0, 1):
-                i = index.get((x + dx, y + dy))
-                if i is not None and (best is None or (dx * dx + dy * dy, i) < best):
-                    best = (dx * dx + dy * dy, i)
-        if best is None:
-            return None
-        owner[(x, y)] = best[1]
-    return owner
+    best = {}
+    for i, (x, y) in enumerate(route):  # from each route tile out to its 3x3 (route is shorter than the road)
+        for dx, dy, dd in _RING:
+            u = (x + dx, y + dy)
+            if u in roads:
+                b = best.get(u)
+                if b is None or (dd, i) < b:
+                    best[u] = (dd, i)
+    if len(best) != len(roads):
+        return None
+    return {u: b[1] for u, b in best.items()}
+
+
+_RING = [(dx, dy, dx * dx + dy * dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)]
 
 
 def _hazard(kd, ci, route, frames, width, side, cfg, rng):
@@ -612,8 +845,16 @@ def survey(L, level):
             fails.append(msg)
         return ok
 
-    roads = {(x, y) for y, row in enumerate(m) for x, ch in enumerate(row) if ch != "#"}
-    find = lambda ch: [(x, y) for y, row in enumerate(m) for x, c in enumerate(row) if c == ch]
+    every = {}
+    for y, row in enumerate(m):
+        for x, ch in enumerate(row):
+            if ch != "#":
+                every.setdefault(ch, []).append((x, y))
+    all_roads = {t for ts in every.values() for t in ts}
+    find = lambda ch: every.get(ch, [])
+    brs = L.get("branches", [])
+    btiles = {tuple(t) for b in brs for t in b["tiles"]}
+    roads = all_roads - btiles  # the route's road: everything below but the branch checks is measured on it
     route = [tuple(t) for t in L["route"]]
     n = len(route)
     index = {t: i for i, t in enumerate(route)}
@@ -676,6 +917,8 @@ def survey(L, level):
     # hazards
     hz = []
     for e in L["enemies"]:
+        if "branch" in e:
+            continue
         rch = reach(e)
         cov = sorted({owner[t] for t in rch if t in roads})
         if not need(cov and cov[-1] - cov[0] + 1 == len(cov), f"{e['what']} reaches the road in two places"):
@@ -734,15 +977,14 @@ def survey(L, level):
     need(cfg["count"][0] <= len(hz) <= cfg["count"][1], f"{len(hz)} hazards (want {cfg['count']})")
     hw1 = sum(h["w"] == 1 for h in hz) / max(1, len(hz))
     need(hw1 <= cfg["w1_haz"], f"{hw1:.2f} of hazards on 1-wide road (max {cfg['w1_haz']})")
-    # shroom
-    shroom = find("o")
-    need(len(shroom) == 1 and any(shroom[0] in h["reach"] for h in hz), "one magic shroom, inside a hazard's reach")
-    need(all(max(abs(x - bx), abs(y - by)) >= AFTER for x, y in shroom for b in bands for bx, by in b),
-         "magic shroom near a band")
+    # shroom branches (B1-B9) and no dead-end stubs
+    br = _survey_branches(L, level, cfg, all_roads, roads, route, index, owner, straight, d_out, width, spans, bands, hz,
+                          find, need)
     # time and size
     total = sum(lg["time"] for lg in legs) + sum(be - bs + 1 for bs, be in spans) / TPS
     screens = len(m[0]) * len(m) / (SCREEN_TILES[0] * SCREEN_TILES[1])
     need(MIN_TIME <= total <= MAX_TIME, f"time {total:.0f} s")
+    need(total + br["extra"] <= MAX_TIME, f"time with every branch {total + br['extra']:.0f} s")
     need(screens >= MIN_SCREENS, f"{screens:.1f} screens")
     margins = [h["margin"] for h in hz]
     by_kind = {}
@@ -753,9 +995,87 @@ def survey(L, level):
             "min_margin": round(min(margins), 2) if margins else None,
             "median_margin": round(statistics.median(margins), 2) if margins else None,
             "min_hard": round(min(h["hard"] for h in hz), 2) if hz else None,
-            "legs": legs, "leg_counts": counts, "bfs": bfs, "route": n,
+            "legs": legs, "leg_counts": counts, "bfs": bfs, "route": n, "branches": br["rows"], "extra": br["extra"],
             "first": {k: min(h["pos"] for h in hz if h["kind"] == k) for k in by_kind},
             "first_leg": {k: min(h["leg"] for h in hz if h["kind"] == k) for k in by_kind}}
+
+
+def _survey_branches(L, level, cfg, all_roads, roads, route, index, owner, straight, d_out, width, spans, bands, hz,
+                     find, need):
+    """The brief's branch rules B1-B9 measured on the map, plus "no dead-end stubs". Rows for the review table."""
+    brs = L.get("branches", [])
+    n = len(route)
+    ends = [tuple(b["tiles"][-1]) for b in brs]
+    btiles = {tuple(t) for b in brs for t in b["tiles"]}
+    need(len(brs) == BRANCHES[level], f"{len(brs)} branches (want {BRANCHES[level]})")  # B1
+    need(sorted(find("o")) == sorted(ends), "a shroom off a branch end (shrooms on the route: 0)")
+    need({t for t in all_roads if sum(q in all_roads for q in _nbrs(t)) <= 1} <= set(find("S")) | set(find("E")) | set(ends),
+         "a dead-end stub on the road")
+    band_set = [t for b in bands for t in b]
+    band_near = {(x + dx, y + dy) for x, y in band_set for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+    first_seen = {}
+    for h in hz:
+        first_seen.setdefault(h["kind"], []).append(h["cov"][-1])
+    rows, total, legs_used = [], 0.0, []
+    for k, b in enumerate(brs):
+        tiles = [tuple(t) for t in b["tiles"]]
+        j_ = tuple(b["junction"])
+        i = owner.get(j_)
+        if not need(i is not None and j_ in roads, f"branch {k + 1} junction off the route"):
+            continue
+        # B2: a straight line of 4-10 tiles from the junction, width 1, dead end at the shroom
+        step = (tiles[0][0] - j_[0], tiles[0][1] - j_[1])
+        need(abs(step[0]) + abs(step[1]) == 1 and all(t == _add(j_, step, q + 1) for q, t in enumerate(tiles)),
+             f"branch {k + 1} isn't a straight line from its junction")
+        need(BRANCH_LEN[0] <= len(tiles) <= BRANCH_LEN[1], f"branch {k + 1} length {len(tiles)}")
+        need(sum(q in all_roads for q in _nbrs(tiles[-1])) == 1, f"branch {k + 1} doesn't end at its shroom")
+        # B3: on a straight, no jog/turn within 2 tiles, at a right angle, never wider than the route there
+        need(all(straight[q] and d_out[q] == d_out[i] for q in range(i - 2, i + 3)),
+             f"branch {k + 1} junction not on a straight")
+        need(step[0] * d_out[i][0] + step[1] * d_out[i][1] == 0, f"branch {k + 1} not at a right angle")
+        need(width[i] is not None and width[i] >= 1, f"branch {k + 1} wider than the route")
+        # B4: a void bank all round but at its junction (the first tile may touch the junction's cross-section)
+        mine = set(tiles)
+        for q, t in enumerate(tiles):
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    u = (t[0] + dx, t[1] + dy)
+                    if u in all_roads and u not in mine and not (q == 0 and u in roads and abs(owner[u] - i) <= 1):
+                        need(False, f"branch {k + 1} touches other road at {u}")
+        # B5: >= 6 tiles from every band tile; junction >= 6 route tiles from a band
+        need(all(max(abs(x - bx), abs(y - by)) >= BRANCH_BAND for x, y in tiles for bx, by in band_set),
+             f"branch {k + 1} within {BRANCH_BAND} tiles of a band")
+        need(all(i <= bs - BRANCH_BAND or i >= be + BRANCH_BAND for bs, be in spans),
+             f"branch {k + 1} junction within {BRANCH_BAND} route tiles of a band")
+        leg = sum(be < i for _, be in spans)
+        legs_used.append(leg)
+        # B7-B8: at most one hazard, of a type met on the route before, reach off the route, fair margin
+        hs = [e for e in L["enemies"] if e.get("branch") == k]
+        need(len(hs) <= 1, f"branch {k + 1} has {len(hs)} hazards")
+        row = {"leg": leg + 1, "length": len(tiles), "width": 1, "hazard": None, "margin": None, "hard": None}
+        e = hs[0] if hs else None
+        if e:
+            kd = kind(e)
+            rch = reach(e)
+            before = [c for c in first_seen.get(kd, []) if c < i]
+            need(before and (level == 1 or kd != cfg["new"] or len(before) >= 3),
+                 f"branch {k + 1} {kd} before the route taught it")
+            need(not level == 1 or k > 0, "L1's first branch has a hazard")
+            need(not rch & roads and not rch & band_near, f"branch {k + 1} {kd} reaches the route or a band")
+            need(not any(rch & reach(o) for o in L["enemies"] if o is not e), f"branch {k + 1} {kd} meets another reach")
+            idx = [q + 1 for q, t in enumerate(tiles) if t in rch]
+            need(idx and idx[0] >= cfg["clear"] + 1, f"branch {k + 1} {kd} closer than {cfg['clear']} to the junction")
+            row.update(hazard=kd, margin=round(margin(e, 1), 2), hard=round(margin(e, 1, HARD), 2))
+            need(row["margin"] >= cfg["min_margin"], f"branch {k + 1} margin {row['margin']} < {cfg['min_margin']}")
+            need(row["hard"] >= 0.5, f"branch {k + 1} hard margin {row['hard']} < 0.5")
+        row["extra"] = round(extra(len(tiles), e), 2)
+        total += row["extra"]
+        rows.append(row)
+    # B6: one per leg, never in leg 2, L1's first in leg 1
+    need(len(set(legs_used)) == len(legs_used) and 1 not in legs_used, f"branch legs {legs_used}")
+    need(level != 1 or (legs_used and legs_used[0] == 0), "L1's first branch isn't in leg 1")
+    need(total <= EXTRA_MAX, f"branches add {total:.1f} s")  # B9
+    return {"rows": rows, "extra": round(total, 1)}
 
 
 def generate(seed, name, hint, level, tries=400):

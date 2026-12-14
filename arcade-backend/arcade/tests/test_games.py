@@ -1116,7 +1116,9 @@ def test_shroom_world_levels_big_scrolling_safe_checkpoints_one_hard_shroom():
         m = L["map"]
         assert len(m[0]) * len(m) / (32 * 19.2) >= 20, L["name"]
         shrooms = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "o*"]
-        assert len(shrooms) == 1, (L["name"], shrooms)
+        # step 6 (f87a6e1c, 4839bf62): the one hard shroom became 2-4 optional side paths, a shroom at each end
+        assert sorted(shrooms) == sorted(tuple(b["tiles"][-1]) for b in L["branches"]), L["name"]
+        assert 2 <= len(shrooms) <= 4, (L["name"], shrooms)
         kinds = [e["type"] for e in L["enemies"]]
         assert len(kinds) >= 18  # obstacles everywhere: mutants from level 1, archers' volleys from level 2
         assert len(L["bands"]) >= 3  # safe brick checkpoints, right across the road
@@ -1296,7 +1298,7 @@ def test_items_are_grabbed_by_touch_not_by_cell():
     from arcade.games.escape import ITEM_R, R, T
     g = _escape(sugar)
     a = g.players["a"]
-    (key, _), = [(k, ch) for k, ch in g.items.items() if ch == "o"]
+    key = next(k for k, ch in g.items.items() if ch == "o")
     cx, cy = (key[0] + .5) * T, (key[1] + .5) * T
     a.x, a.y = cx + R + ITEM_R - 0.5, cy + 0.37  # from the next tile over, just touching it
     assert (int(a.x // T), int(a.y // T)) != key
