@@ -654,6 +654,44 @@ def test_500_open_lobbies_in_total(game_api, monkeypatch):
     assert create(person(ip="203.0.113.99"), g).status_code == 429
 
 
+@pytest.mark.django_db
+def test_a_third_live_launch_per_host_is_refused_until_one_ends(game_api, clock):
+    """CTO advisory: at most LAUNCHED_PER_HOST (2) live launched games per account; ended/abandoned don't count."""
+    assert reg.LAUNCHED_PER_HOST == 2
+    a, b = person("Ann"), person("Bob", ip="203.0.113.6")
+    g = game(lobby=CHECKERS)
+    first, second = open_lobby(a, g), open_lobby(a, g)
+    ok(post(a, first, "start"))
+    ok(post(a, second, "start"))
+    third = open_lobby(a, g)
+    r = post(a, third, "start")
+    assert r.status_code == 409 and r.json()["detail"] == reg.LAUNCHED_CAP_MESSAGE
+    assert "2 games running" in reg.LAUNCHED_CAP_MESSAGE
+    assert len(game_api["calls"]) == 2 and ok(poll(a, third))["state"] == "open"
+    ok(post(b, open_lobby(b, g), "start"))  # another account isn't affected
+    # one game ends, the other is abandoned: both free a slot
+    mine = [s for s in REGISTRY.sessions.values() if s.created_by == a.me["identity_id"]]
+    assert len(mine) == 2
+    REGISTRY.complete(session_id=mine[0].session_id, game_id=g["game_id"], reason="Black won", now=clock.t)
+    assert ok(post(a, third, "start"))["state"] == "launched"
+    fourth = open_lobby(a, g)
+    assert post(a, fourth, "start").status_code == 409
+    mine = [s for s in REGISTRY.sessions.values() if s.created_by == a.me["identity_id"]]
+    REGISTRY.complete(session_id=mine[0].session_id, game_id=g["game_id"], reason=reg.ABANDONED, now=clock.t)
+    assert ok(post(a, fourth, "start"))["state"] == "launched"
+
+
+@pytest.mark.django_db
+def test_launched_games_on_a_dead_server_do_not_count(game_api, clock):
+    a = person("Ann")
+    g = game(lobby=CHECKERS)
+    for _ in range(2):
+        ok(post(a, open_lobby(a, g), "start"))
+    clock.t += reg.SERVER_TTL_SECONDS + 1  # the game server stopped heartbeating
+    g2 = game(lobby=CHECKERS, app_name="Game 2")
+    assert ok(post(a, open_lobby(a, g2), "start"))["state"] == "launched"
+
+
 def test_lobbies_max_is_500():
     assert reg.LOBBIES_MAX == 500 and reg.LOBBIES_PER_CREATOR == 3 and reg.LOBBY_LIFETIME_SECONDS == 1800
 

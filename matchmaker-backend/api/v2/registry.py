@@ -37,6 +37,11 @@ LOBBY_LAUNCHED_SECONDS = 60  # a launched lobby stays readable this long, then g
 LOBBY_START_GRACE_SECONDS = 3.0  # Start refused this soon after the host changed (arcade room.py)
 LOBBIES_MAX = 500  # open lobbies in total (L3)
 LOBBIES_PER_CREATOR = 3  # open lobbies one identity may have (L3)
+# live launched games one identity may host: a 3rd Start is refused (409) until one ends or is abandoned (CTO advisory,
+# docs/tech/castle-squabble.md: one account with many tabs could otherwise run many 10-bot rooms)
+LAUNCHED_PER_HOST = 2
+LAUNCHED_CAP_MESSAGE = (f"You already have {LAUNCHED_PER_HOST} games running. Finish or leave one, "
+                        "then start another.")
 LOBBY_MEMBERS_MAX = 64  # present people tracked per lobby (bounded memory)
 BOT = "@bot"  # a seat the host gave to a bot
 
@@ -843,9 +848,19 @@ class Registry:
             reason = lobby.refusal()
             if reason:
                 raise RuleError(reason, 409)
+            if self._launched_by(who["identity_id"], now) >= LAUNCHED_PER_HOST:
+                raise RuleError(LAUNCHED_CAP_MESSAGE, 409)
             if lobby.layout["fill_button"] and lobby.uneven():
                 self._fill_bots(lobby)
             return self._begin_start(lobby)
+
+    def _launched_by(self, pid: str, now: float) -> int:
+        """Live games `pid` launched from a lobby as host: sessions not yet complete on a live server, plus lobbies of
+        theirs being started right now. Ended and abandoned sessions are gone from `sessions` (closed)."""
+        live = sum(1 for s in self.sessions.values()
+                   if s.created_by == pid and s.lineup and s.state != "complete"
+                   and self._alive(self.servers.get(s.server_id), now))
+        return live + sum(1 for lb in self.lobbies.values() if lb.state == "starting" and lb.host == pid)
 
     @staticmethod
     def _fill_bots(lobby: Lobby) -> None:

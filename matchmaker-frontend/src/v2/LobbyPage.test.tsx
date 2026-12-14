@@ -173,6 +173,18 @@ describe('LobbyPage', () => {
     expect(screen.getByRole('alert').textContent).toBe("Couldn't start, try again.")
   })
 
+  it('a third live game is refused: the 409 message shows and the lobby stays open', async () => {
+    const msg = 'You already have 2 games running. Finish or leave one, then start another.'
+    actionReply = (a) => (a === 'start' ? { status: 409, body: { detail: msg } } : { status: 200, body: lobby() })
+    renderPage()
+    await tick()
+    fireEvent.click(startBtn())
+    fireEvent.click(startBtn())
+    await tick()
+    expect(screen.getByRole('alert').textContent).toBe(msg)
+    expect(startBtn().disabled).toBe(false)
+  })
+
   it('redirects into the game on this viewer\'s go and stops polling', async () => {
     lobbyReply = () => ({ status: 200, body: lobby({ state: 'launched', session_id: SID, go: 'https://game.loki-console.com/checkers?ticket=mine' }) })
     renderPage()
