@@ -455,6 +455,108 @@ share drops to 0%; the outer col-22 slits fail F3 on Relay (open deck, 0/5). `se
 piece in its other two ways (the teaching-table test now treats GATES as one piece). Not done here (game-dev):
 Done means 5, the slit-kill death text.
 
+#### Step 9 brief: 3-4 teams on a 4-way arena (open-work 2026-12-14, game-designer; level-designer, then game-dev; math only)
+
+**What it teaches / why it's fun.** One new idea: **more than one enemy**. Every piece, weapon and rule is one the
+player already knows (walls, low walls, bounce walls, conveyors, slits and forts, pen, grenades); what changes is the
+choice of *which* flag to run at and the third team that walks into your fight. A hub in the middle where all routes
+meet makes third-party fights happen; forts round each stand keep a base defensible while two teams squabble. The
+4-way arena is only played at 3-4 teams (it is not in the 2-team arena pick; ARENA_NAMES stays the 2-team list), so
+2-team players never meet it untaught, and 3-4 team players arrive knowing every piece.
+
+**Scoring (owner rule 26 holds; the plan's "first to L, mercy vs second place" is NOT adopted).** Owner, verbatim:
+"the game lasts for 10 minutes and the team with the most flags wins": fixed 10 minutes, no capture limit, no mercy,
+no sudden death, at every team count. Any enemy flag carried to your own stand scores 1 (your flag need not be home).
+At the clock the most captures wins; a tie at the top is a draw ("Draw: Red and Blue 3 each"). A dropped flag: its own
+team's touch returns it; any other team may take it after 2.0 s (so a third team can steal a stolen flag); untouched,
+it returns after 20 s. If the owner later wants a limit, it is a new owner rule, not part of this step.
+
+**Team count, seats, modes (server side, OW11).** Lobby setting `teams`: a whole number in {2, 3, 4} (the
+respawn_wait parse: 3, 3.0, "3" accepted), anything else 2. Mode Switches forces 2 (its arenas and hold time are
+2-team). Seats: 24 split evenly, **3 x 8, 4 x 6**; 2 teams keep 2 x 6 = 12 (their arenas are sized for 12). Capped by
+seats: at Start, teams = min(teams, number of seated ships), at least 2; seat order fills team 0, 1, 2, 3 round-robin;
+anyone past the seats watches (rule 31). Never a crash with more joiners than seats or with a team left empty
+mid-match (an empty team's flag stays home and can still be captured). Teams >= 3 force the 4-way arena (the arena
+and Neutral settings are ignored: no neutral stand there). Deathmatch at 3-4 teams: the 4-way arena, every ship for
+itself; the team only picks its pen. Team order and dyes: 0 Red `#e8343a`, 1 Green `#39e46a`, 2 Blue `#3b8cff`,
+3 Yellow `#ffd23a` (TEAM_NAMES grows to 4; tint/uniform only, OW12).
+
+**The arena (level-designer's freedom inside these numbers).** One square N x N grid, N <= 64 (suggested 44-50),
+space theme, a space name and a one-line blurb (banned-word test applies; suggestion "Spoke Station").
+- **Symmetry: D4** = 90° rotation about the centre AND transpose symmetry (each base mirrors itself across its own
+  diagonal). Rotation alone is unfair with our wide screen (half-view 13.6 across x 4.85 down): it would turn one
+  team's sideways approach into another team's vertical one. With D4 every team has one horizontal neighbour, one
+  vertical neighbour and one diagonal one, of identical geometry. Quadrants clockwise from NW: Red, Green, Blue,
+  Yellow. Letters rotate with the grid (slits E->S->W->N, belts > -> v -> < -> ^; transpose E<->S, W<->N, > <-> v,
+  < <-> ^); team pieces (stand, spawns, pen) map to the rotated team.
+- **Per base** (each quadrant, toward its corner): 1 flag stand, 4 spawn spots 3-6 tiles from it, 1 holding pen 3 x 3
+  to 4 x 4 behind the spawns, closed by `#` and edge, >= 3 tiles from the stand, off every route (step 3 rules).
+- **Hub**: all stand-to-stand routes pass a central crossroads; wall spines along the two axes between neighbours
+  keep adjacent and diagonal trips nearly equal (diagonal <= 1.12 x adjacent; my sketch: stands about 7.5 tiles from
+  the centre on each axis, spines reaching to within 1 tile of a central low-wall or wall block).
+- **Forts**: the step-8 rule-41 fort round each stand (layout rules 1-4 of the step-8 brief), slits facing the two
+  neighbours (E and S for Red), symmetric across the base's diagonal; 3-8 slits a fort on former `#` tiles.
+- **Pieces**: `#`, `o`, `%`, slits, conveyors (owner rule 36: belts >= 3 long, out of base, never block a carrier),
+  `~` edge. No teleporters, no `n`, no `*` (nothing new besides the teams).
+- **Size**: open tiles 1520-2300 (the 2-team arenas give 1138 / 12 = 95 tiles a ship; 24 ships at 63-95 a ship).
+- **3 teams = Yellow's quadrant a closed neutral deck**: a listed overlay (`CLOSED`) turns every gap into Yellow's
+  base interior (stand room, spawn corridor, pen) into `#`; no flag, no spawns, pen drawn untinted grey. The rest of
+  the quadrant stays open deck. Green becomes the middle team (two adjacent enemies), so the hub rule matters.
+
+**Gates (all printed by the metrics test per team count; team 0 computed, the rest asserted equal by symmetry).**
+Captures use `skimmer_metrics.captures` unchanged (96 px/s: RUN 86.4, CARRY 47.52, DPS 20.98); A = the bot_roles
+runners: 3 at 6 seats, 4 at 8 seats (defenders stay 2, so n_d is unchanged).
+- Q1 **Captures at 96 px/s, no xfail**: adjacent pair (normal, carrier) field costs: 4 teams C(5) in **2.5-4.5**;
+  3 teams (A = 4) C(5) in **2-6** (A 4 vs 3 scales C by 4/3, hence the 4.5 cap). Worked: normal 20 / carrier 22 -> 4.01 / 5.35; 21 / 23 -> 3.46 / 4.61; 22 / 26.4
+  -> 2.19 / 2.93. Target window: adjacent normal 19-22, carrier 21-26. Print C(0) and C(30).
+- Q2 **Carrier detour**: carrier <= 1.2 x normal on every pair (stricter than 1.5: at 96 px/s the exp term is steep).
+- Q3 **Diagonal**: diagonal normal <= 1.12 x adjacent normal; 4-team diagonal C(5) >= 1.5 (a real second target).
+- Q4 **3-team fairness**: opportunity = sum over a team's enemies of C(5) (A = 4); max / min over the 3 teams
+  <= 1.25 (Green 2a vs Red a + d: needs d >= 0.6a; adjacent 20 / 22 with diagonal 22 / 24.2 gives 1.16, 23 / 25.3
+  would give 1.24 but fails Q3).
+- Q5 **Sightlines vs the half-view 13.6 x 4.85** (BOT_SCREEN / TILE): (a) no enemy stand or spawn spot inside any
+  spawn spot's or stand's half-view box with a clear shot line (adjacent stands >= 14.5 tiles apart on their axis);
+  (b) printed per team: the tiles of warning a stand's defender gets on each neighbour's route (first route tile
+  inside the box); equal for all teams by D4, the vertical one ~4.85 tiles (1.6 s) is the known, accepted limit.
+- Q6 **Forts**: F3 100% reached and no-slit share >= 75%, F4 <= 2 tiles, F5 50-85% over the union of every enemy's
+  shortest route tiles within 11 tiles of the stand (adjacent and diagonal), per team count.
+- Q7 **Existing v2 gates, adapted**: edge (platform <= 90% of grid, >= 2 bays/spurs a quadrant); every open tile
+  reachable from every live stand (3 and 4 teams); spawn safety (gate 5); bounce violations 0 (gate 6); lines of
+  fire (gate 7: longest straight stretch <= 14, every route tile within 4 of `#`/`%`, <= 60% of route tiles within
+  11 of the enemy stand see it); pens (gate 9); belts (rule 36); fields <= 50 ms; the 600-tick tick gate at 24 ships.
+- Q8 **Bots (tick-bounded)**: an unopposed runner takes an adjacent flag within 1.2 x normal x 32 / 96 s and an
+  unopposed carrier gets home within 1.2 x carrier x 32 / 52.8 s; 4 x 6 bots, seeds 1-4, MATCH_TICKS: in >= 3 of the 4
+  seeds, >= 3 of the 4 teams grab a flag.
+
+**Bots (fair perception; flag state is HUD/minimap info).** A runner picks the enemy flag at home with the lowest
+normal field cost + 4 tiles per enemy ship it saw near that stand in the last BOT_MEMORY s (so runners spread and
+avoid a fortified base); a carried-off own flag is a hunter's target. Roles from bot_roles (8 -> 4 / 2 / 2).
+
+**Feedback (HUD only; play area stays clear; no new indicators).** Board slot: one score per team in its dye, in team
+order ("Red 2 · Green 1 · Blue 3 · Yellow 0"; 3 teams: three). Message line: "Blue took Red's flag", "Yellow captured
+Green's flag", "Red returned their flag", own-team lines in brass, losses in rust. `hud.goal`: "Most captures in 10
+minutes: any enemy flag scores". End board: captures per team, and per team "flags lost to" each enemy, so a team
+that lost reads who robbed it and which side to fort up next time. Pens and flags in their team dye.
+
+**Budgets (game-dev, OW9-OW12; the plan's numbers).** 24 ships (4 x 6 bots, Switches excluded, CTF and Deathmatch),
+projectile cap 200 full: T1 Pi tick median <= 6 ms, max <= 20 ms (Mac + one Pi number in the commit); N2 view <= 4 KB
+median, <= 8 KB at the cap; R1 <= 10 MB a room (tracemalloc); team dyes are tints/uniforms, draw calls per ship
+unchanged; live B2 at 4x throttle >= 30 fps median, p95 <= 33 ms.
+
+**Done means (each a pytest/vitest or a printed number; I review the printed table).**
+1. The 4-way arena: square, <= 64, D4 symmetric (rotation + transpose with the letter maps), 4 stands, 4 x 4 spawns,
+   4 pens, forts on former `#`; `CLOSED` overlay for 3 teams; not in the 2-team ARENA_NAMES; banned-word test.
+2. Metrics table printed for 3 and 4 teams: normal / carrier per adjacent and diagonal pair, C(0) / C(5) / C(30),
+   Q2-Q4 ratios, Q5 (a) count and (b) warnings, open tiles, fort table. Q1-Q7 asserted; **no xfail** on Q1.
+3. Q8 bot tests pass.
+4. `teams` setting: 2/3/4 and "3"/3.0 accepted; None, 1, 5, 2.5, "four", [] -> 2; Switches -> 2; seated ships < teams
+   -> capped (2 seated with teams 4 -> 2); 25+ joiners never crash (extra watch); seats 3 x 8, 4 x 6, 2 x 6.
+5. Scoring: any enemy capture scores 1 for the carrier's team; a third team picks up a dropped flag after 2.0 s and
+   scores it; own touch returns; clock end: unique top wins, tied top -> draw; no limit or mercy end at any count.
+6. Vitest: the score slot shows 3 / 4 dyed scores; capture/steal lines land in `.hud-msg`; nothing drawn over the map.
+7. Budgets above recorded in the commit; draw calls per ship unchanged with 4 dyes.
+8. "Built" gets the metric tables; What's new bullet on ship.
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
