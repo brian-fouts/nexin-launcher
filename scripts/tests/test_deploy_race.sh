@@ -300,6 +300,32 @@ check "self: the temporary copy is removed" "" "$(ls "$T/tmp" | grep nexin-deplo
 git -C "$T/src" checkout -q -- scripts/deploy.sh
 printf '#!/bin/sh\nexit 0\n' > "$T/bin/ssh"; chmod +x "$T/bin/ssh"
 
+# 6. Art (live check 90d32450: art.lock pinned a new model, the public URL served the old one, the deploy passed):
+#    after the rollout, a service with an art.lock runs scripts/verify-art.sh --since <the tag it replaces>; stale
+#    art fails the deploy before `stable` moves. A service without an art.lock is not checked.
+git -C "$T/src" pull -q --rebase
+mkdir -p "$T/src/arcade-frontend"
+cat > "$T/src/scripts/verify-art.sh" <<'V'
+#!/usr/bin/env bash
+# fake: log the call; FAKE_ART_STALE fails it like a stale file
+echo "verify-art $*" >> "$FAKE_VERIFY_LOG"
+[[ -z "${FAKE_ART_STALE:-}" ]] || { echo "STALE arcade-frontend /art/x.glb: served aaa, art.lock bbb" >&2; exit 1; }
+V
+chmod +x "$T/src/scripts/verify-art.sh"
+printf '#   %064d  characters/x.glb\nx/art-private@sha256:0\n' 1 > "$T/src/arcade-frontend/art.lock"
+git -C "$T/src" add -A && git -C "$T/src" commit -q -m "art" && git -C "$T/src" push -q origin HEAD:main
+prev=$(origin_tag arcade arcade-frontend); export FAKE_VERIFY_LOG="$T/verify.log"; : > "$FAKE_VERIFY_LOG"
+deploy arcade-frontend matchmaker-frontend > "$T/rout" 2>&1
+check "art: deploy passes when the art is served" 0 $?
+check "art: verify-art runs for the service with an art.lock only, since the tag it replaced" "verify-art --since $prev arcade-frontend" "$(cat "$FAKE_VERIFY_LOG")"
+check "art: stable moved for both" 2 "$(grep -c '^stable -> ' "$T/rout")"
+git -C "$T/src" pull -q --rebase && git -C "$T/src" commit -q --allow-empty -m "work 10" && git -C "$T/src" push -q origin HEAD:main
+FAKE_ART_STALE=1 deploy arcade-frontend > "$T/rout" 2>&1
+check "art: stale art fails the deploy" 1 $?
+check "art: ... names the file" 1 "$(grep -c 'STALE arcade-frontend /art/x.glb' "$T/rout")"
+check "art: ... and stable does not move" 0 "$(grep -c '^stable -> ' "$T/rout")"
+unset FAKE_VERIFY_LOG
+
 # Lock: a live holder whose pid can't be signalled (sandbox EPERM) is still alive, not stale
 DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh"; set +e +o pipefail
 kill() { return 1; }  # simulate EPERM

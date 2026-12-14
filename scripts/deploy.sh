@@ -15,7 +15,10 @@
 #      downgraded
 #   5. commit "Deploy <services> <tag>" and push it to main on GitHub (rebasing over commits pushed meanwhile)
 #   6. apply exactly what was pushed (infra/k8s/apply.sh, fast-forwarded to origin/main again) and wait for each rollout
-#   7. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
+#   7. check the private art players get (scripts/verify-art.sh): every art file whose hash changed in <service>/art.lock
+#      since the tag it replaced must be served, through CloudFront, byte for byte (live check 90d32450: the public URL
+#      kept the old model after a lock bump and nothing noticed); a stale file fails the deploy before `stable` moves
+#   8. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
 # Why 4-6 in this order: apply.sh applies every namespace, so the tree it applies must carry every other deploy's
 # tags. A tree snapshot from before the build rolled back a concurrent deploy (feedback 2026-12-08 step 11).
 # Timing: a line per deploy (result, sha, services, seconds per phase, total queue wait, lock held, total) is printed
@@ -63,7 +66,7 @@ LOCK_WAIT="${DEPLOY_LOCK_WAIT:-1800}"   # a few deploys ahead of us, ~5 min each
 LOCK_POLL="${DEPLOY_LOCK_POLL:-15}"
 RELEASE_CAP="${RELEASE_CAP:-3}"  # live releases per release-based service: the newest + 2 draining (tech R2)
 STATUS_FILE=/tmp/nexin-status.json  # written by each release (nexin_game.write_status)
-LOCK_DIR="" LOCK_HELD=0 LOCK_TOKEN="" LOCK_T0="" LOCK_HELD_S=0 SRC_ROOT="" DEPLOY_WT="" DEPLOY_TAGS=""
+ART_PREV="" LOCK_DIR="" LOCK_HELD=0 LOCK_TOKEN="" LOCK_T0="" LOCK_HELD_S=0 SRC_ROOT="" DEPLOY_WT="" DEPLOY_TAGS=""
 PHASE="" PHASE_T0=0 PHASES=() DEPLOY_T0=$(date +%s) DEPLOY_RESULT=failed DEPLOY_SERVICES="" TESTED_SHA="" QUEUE_WAIT_LOG="" TIMES_LOG=""
 
 namespace_for() {
@@ -429,6 +432,7 @@ push_main() { # push HEAD to main, rebasing over commits other sessions pushed m
 cleanup() { # EXIT trap: runs after main returns, so only globals (set -u)
   if [[ -n "${DEPLOY_SELF_COPY:-}" ]]; then rm -f "$DEPLOY_SELF_COPY"; fi
   if [[ -n "$DEPLOY_TAGS" ]]; then rm -f "$DEPLOY_TAGS"; fi
+  if [[ -n "$ART_PREV" ]]; then rm -f "$ART_PREV"; fi
   if [[ -n "$DEPLOY_WT" ]]; then git -C "$SRC_ROOT" worktree remove --force "$DEPLOY_WT" 2> /dev/null || true; fi
   release_lock
   if [[ -n "$TIMES_LOG" ]]; then
@@ -510,7 +514,7 @@ main() {
     echo "== origin/main moved since the tested commit $built: deploying the tested build $built (not re-testing)"
   fi
   echo "== pinning on origin/main $(git rev-parse --short=12 HEAD)"
-  local pinned; pinned=$(mktemp)
+  local pinned; pinned=$(mktemp); ART_PREV=$(mktemp)  # service -> the tag it replaces (verify-art --since)
   # Read the whole list before the loop: nothing run inside it (ssh, update_releases) can eat the remaining services.
   while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
   for entry in ${entries[@]+"${entries[@]}"}; do
@@ -523,6 +527,7 @@ main() {
       echo "skip $s: origin/main already pins a newer build ($cur, ours $tag)" >&2; skipped+=("$s"); continue
     fi
     run pin_tag "infra/k8s/$ns/kustomization.yaml" "$s" "$tag"
+    echo "$s $cur" >> "$ART_PREV"
     files+=("infra/k8s/$ns/kustomization.yaml"); echo "$s $line" >> "$pinned"
     if releases_enabled "$s"; then
       if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ update_releases $s $tag"
@@ -562,6 +567,12 @@ main() {
   done
   entries=()
   while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
+  for entry in ${entries[@]+"${entries[@]}"}; do  # the art players get is the art the image pins (step 7)
+    s=${entry%% *}
+    [[ -f "$s/art.lock" ]] || continue
+    lock_check "verify art $s"
+    run scripts/verify-art.sh --since "$(awk -v s="$s" '$1 == s { print $2; exit }' "$ART_PREV")" "$s"
+  done
   for entry in ${entries[@]+"${entries[@]}"}; do
     line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
     lock_check "stable $repo"; run move_stable "$repo" "$tag"

@@ -39,10 +39,19 @@ describe("art-versioned URLs (stale CloudFront art, 2026-12-11)", () => {
     expect(v).toMatch(/artUrl\("\/" \+ f\.path, ver\)/);
     expect(src("./main.ts")).toMatch(/DefaultLoadingManager\.setURLModifier\(\(u\) => artUrl\(u\)\)/);
   });
-  it("nginx maps /art/_v/<hash>/ and /art-textures/_v/<hash>/ back to the files, before the art location", () => {
+  it("nginx serves /art/_v/<hash>/ and /art-textures/_v/<hash>/ as the files, a year's cache, before the art location", () => {
     const n = src("../nginx.conf");
-    const rw = n.indexOf("rewrite ^/(art|art-textures)/_v/[0-9a-f]+/(.*)$ /$1/$2 last;");
-    expect(rw).toBeGreaterThan(0);
-    expect(rw).toBeLessThan(n.indexOf("location ~ ^/(models|sfx|textures|art|art-textures"));
+    const v = n.indexOf("location ~ ^/(art|art-textures)/_v/[0-9a-f]+/(.*)$ {");
+    expect(v).toBeGreaterThan(0);
+    expect(n.indexOf("try_files /$1/$2 =404;", v)).toBeGreaterThan(v);
+    expect(n.indexOf('add_header Cache-Control "public, max-age=31536000, immutable";', v)).toBeGreaterThan(v);
+    expect(v).toBeLessThan(n.indexOf("location ~ ^/(art|art-textures)/ {"));
+  });
+
+  it("unversioned art revalidates every time (live check 90d32450: an hour's cache served the old model after a lock bump)", () => {
+    const n = src("../nginx.conf");
+    const a = n.indexOf("location ~ ^/(art|art-textures)/ {");
+    expect(n.slice(a, n.indexOf("}", a))).toContain('add_header Cache-Control "no-cache";');
+    expect(n).not.toMatch(/location ~ \^\/\([^)]*\|art\|[^)]*\)\/ \{\s*add_header Cache-Control "public, max-age=3600"/);
   });
 });

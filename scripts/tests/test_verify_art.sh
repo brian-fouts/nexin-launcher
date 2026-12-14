@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# scripts/verify-art.sh (live check 90d32450: art.lock pinned the re-baked Gunner, the public URL served the old file
+# from a cache, and the deploy passed). A temp repo with an art.lock and a served tree (file://): matching files pass;
+# a stale or missing file fails and is named with both hashes; --since checks only the files whose hash changed.
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+V="$ROOT/scripts/verify-art.sh"
+fails=0
+check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  expected: [$2]"; echo "  got:      [$3]"; fails=$((fails+1)); fi; }
+has() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1"; echo "  missing: [$2]"; echo "  in: [$3]"; fails=$((fails+1)); fi; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+repo="$T/repo" served="$T/served"
+mkdir -p "$repo/arcade-frontend" "$served/art/characters/game"
+sha() { shasum -a 256 < "$1" | cut -d' ' -f1; }
+echo old-gunner > "$served/art/characters/game/gunner.glb"; echo mask > "$served/art/characters/game/mask.png"
+lock() { { echo "# Private art for arcade-frontend (sha256  path under /art):"
+  for f in "$@"; do echo "#   $(sha "$T/$f")  characters/game/$(basename "$f" | sed 's/^v[0-9]*-//')"; done
+  echo "example.invalid/art-private@sha256:0000"; } > "$repo/arcade-frontend/art.lock"; }
+cp "$served/art/characters/game/gunner.glb" "$T/v1-gunner.glb"; cp "$served/art/characters/game/mask.png" "$T/v1-mask.png"
+echo new-gunner > "$T/v2-gunner.glb"
+git -C "$repo" init -q; lock v1-gunner.glb v1-mask.png
+git -C "$repo" add -A; git -C "$repo" -c user.email=t@t -c user.name=t commit -qm v1; v1=$(git -C "$repo" rev-parse HEAD)
+run() { VERIFY_ART_ROOT="$repo" VERIFY_ART_BASE="file://$served" VERIFY_ART_WAIT="${W:-0}" VERIFY_ART_POLL=1 "$V" "$@" 2>&1; }
+
+out=$(run arcade-frontend); code=$?
+check "served files match art.lock: pass" 0 $code
+has "says how many it checked" "arcade-frontend: 2 art file(s) served as art.lock lists" "$out"
+
+lock v2-gunner.glb v1-mask.png  # the lock bump; the served gunner is still the old one (the live bug)
+out=$(run arcade-frontend); code=$?
+check "a stale file fails" 1 $code
+has "names the file and both hashes" "STALE arcade-frontend /art/characters/game/gunner.glb: served $(sha "$T/v1-gunner.glb"), art.lock $(sha "$T/v2-gunner.glb")" "$out"
+check "only the stale file is named" 1 "$(grep -c STALE <<< "$out")"
+
+out=$(run --since "$v1" arcade-frontend); code=$?
+check "--since: the bumped file is still checked (and fails)" 1 $code
+echo junk > "$served/art/characters/game/mask.png"  # an unchanged file served wrong: not --since's business
+cp "$T/v2-gunner.glb" "$served/art/characters/game/gunner.glb"
+out=$(run --since "$v1" arcade-frontend); code=$?
+check "--since: only files whose hash changed are checked" 0 $code
+has "--since: one file checked" "1 art file(s) served as art.lock lists" "$out"
+out=$(run arcade-frontend); code=$?
+check "without --since every file is checked (the junk mask fails)" 1 $code
+out=$(run --since deadbeef arcade-frontend); code=$?
+check "--since an unknown commit checks every file" 1 $code
+cp "$T/v1-mask.png" "$served/art/characters/game/mask.png"
+
+rm "$served/art/characters/game/gunner.glb"
+out=$(run arcade-frontend); code=$?
+check "a missing file fails" 1 $code
+has "a missing file is named as missing" "/art/characters/game/gunner.glb: served missing" "$out"
+
+# a file that turns up while it waits (a cache expiring) passes
+(sleep 1.5; cp "$T/v2-gunner.glb" "$served/art/characters/game/gunner.glb") &
+out=$(W=8 run arcade-frontend); code=$?; wait
+check "retries until the file is served" 0 $code
+has "says it is retrying" "not served yet, retrying" "$out"
+
+out=$(run matchmaker-frontend); code=$?
+check "a service with no art.lock is skipped" 0 $code
+has "says so" "matchmaker-frontend has no art.lock, skipped" "$out"
+out=$(DRY_RUN=1 VERIFY_ART_ROOT="$repo" "$V" arcade-frontend 2>&1); code=$?
+check "dry run: prints, passes" "0 + verify 2 art file(s) of arcade-frontend at https://arcade.loki-console.com/art/" "$code $out"
+"$V" > /dev/null 2>&1; check "no service: usage error" 2 $?
+[[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

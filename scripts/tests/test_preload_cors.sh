@@ -43,6 +43,18 @@ for g in $GAMES; do
   check "$g missing /assets file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
   check "$g missing /assets file: no-store" "no-store" "$(cc "$hdrs")"
   check "$g missing /assets file: still allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+  # unversioned art revalidates every time (live check 90d32450: an hour's cache served the old model after an
+  # art.lock bump); sounds keep the hour
+  if [[ -d "$ROOT/$g/public/art-textures" || $g == arcade-frontend || $g == tower-defense-frontend ]]; then
+    mkdir -p "$html/art/characters"; echo model > "$html/art/characters/probe.glb"
+    hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/art/characters/probe.glb" | tr -d '\r')"
+    check "$g /art/ file: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+    check "$g /art/ file: revalidated every time (no-cache)" "no-cache" "$(cc "$hdrs")"
+    check "$g /art/ file: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
+  fi
+  if [[ -d "$html/sfx" ]]; then
+    check "$g /sfx/ file: hour cache (unchanged)" "public, max-age=3600" "$(cc "$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/sfx/probe.bin" | tr -d '\r')")"
+  fi
   hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/sfx/missing-XYZ.mp3" | tr -d '\r')"
   check "$g missing art file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
   check "$g missing art file: not cached for an hour" "" "$(cc "$hdrs" | grep max-age)"
@@ -58,7 +70,7 @@ for g in $GAMES; do
       hdrs="$(tr -d '\r' < "$tmp/h")"
       check "$g /$d/_v/<hash>/ file: 200" "200" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
       check "$g /$d/_v/<hash>/ file: same file" "v-$d" "$body"
-      check "$g /$d/_v/<hash>/ file: hour cache" "public, max-age=3600" "$(cc "$hdrs")"
+      check "$g /$d/_v/<hash>/ file: year cache (the hash changes with the art)" "public, max-age=31536000, immutable" "$(cc "$hdrs")"
       check "$g /$d/_v/<hash>/ file: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
       hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/$d/_v/0123abcdef45/sub/missing-XYZ.bin" | tr -d '\r')"
       check "$g missing /$d/_v/<hash>/ file: no-store" "no-store" "$(cc "$hdrs")"
@@ -87,5 +99,12 @@ if [[ "${MATCHMAKER:-1}" == 1 ]]; then
   check "$g app route: no cache header (unchanged)" "" "$(cc "$hdrs")"
   hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/index.html" | tr -d '\r')"
   check "$g index.html: no cache header (unchanged)" "" "$(cc "$hdrs")"
+  # the Menagerie's private art revalidates every time (live check 90d32450); a missing model is a 404, not the SPA
+  mkdir -p "$html/art/characters"; echo model > "$html/art/characters/probe.glb"
+  body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/art/characters/probe.glb")"; hdrs="$(tr -d '\r' < "$tmp/h")"
+  check "$g /art/ file: 200, the file" "200 model" "$(head -1 <<< "$hdrs" | awk '{print $2}') $body"
+  check "$g /art/ file: revalidated every time (no-cache)" "no-cache" "$(cc "$hdrs")"
+  body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/art/characters/missing-XYZ.glb")"; hdrs="$(tr -d '\r' < "$tmp/h")"
+  check "$g missing /art/ file: 404 no-store, not index.html" "404 no-store " "$(head -1 <<< "$hdrs" | awk '{print $2}') $(cc "$hdrs") $(grep -o spa <<< "$body")"
 fi
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }
