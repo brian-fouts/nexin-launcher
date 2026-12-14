@@ -365,7 +365,12 @@ BOUNCE_STEPS = 4  # wall hits a hook handles per tick
 # CTO HL1: no legal throw meets the limit (L20 + Bouncy near-vertical ~59 bounces); BOUNCE_STEPS bounds the tick cost.
 BOUNCE_LIMIT = 64
 STUCK_MOVE, STUCK_BOUNCES = 2.0, 3  # a hook trapped in a Wall pocket (3 bounces in a row each < 2 u apart) goes home
-CHAIN_POINTS = 32  # the snapshot sends the last <= 32 bounce points of an outgoing hook (HL4: the chain follows them)
+# Chain model (step 3d, feedback 07d91207 + 2da98ab9, CTO HC1-HC8): a hook's chain is its tip's path (the throw point and
+# every bounce) plus the chain its thrower paid out by walking since the throw. The tip comes home back along it.
+PAYOUT_TURN = math.radians(10)  # HC1: while the walk heading stays within this, the last paid-out point moves
+PAYOUT_STEP = 2.0  # u: a new paid-out point needs the thrower this far from the last one (no points for jitter)
+WALK_POINTS = 96  # HC1: paid-out points per hook (+ BOUNCE_LIMIT 64 bounce points = 160); past it two merge
+RETRACE_VERTS = 8  # HC2: a returning tip crosses at most this many chain points a tick
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -1057,6 +1062,7 @@ class Game(BaseGame):
         self.effects.append(e)
         if e["k"] == "wall":
             self._walls_changed()
+            self._cut_chains(e)
         return True
 
     def _fx_remove(self, e, refill=True):
@@ -1231,6 +1237,9 @@ class Game(BaseGame):
         """Owner 2026-12-11: "spawn next to the shop". First spawn slot (spawn_slots) free of other chonks, else the
         nearest free point to the stall on your bank (C7)."""
         r = c.r
+        for h in [h for h in self.hooks if h["o"] == c.pid]:  # HC5: a respawn (a teleport) releases the hook
+            self._release(h)
+            self.hooks.remove(h)
         others = [o for o in self.chonks.values() if o is not c and o.alive]
 
         def free(x, y):
@@ -1526,8 +1535,12 @@ class Game(BaseGame):
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
                            "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
-                           "cap": bouncy_cap(bz, c.hook_range) if bz else 0, "caught": False, "pts": [], "tiny": 0,
-                           "dbl": bool(c.buffs.pop("double", None))})
+                           "cap": bouncy_cap(bz, c.hook_range) if bz else 0, "caught": False, "tiny": 0,
+                           "dbl": bool(c.buffs.pop("double", None)),
+                           # the chain (step 3d, HC1): `path` = the throw point (the thrower's centre) and every bounce,
+                           # `walk` = the throw point and the paid-out points, each with running lengths from the throw
+                           # point (`lp`, `lw`); `ri` = the chain point a returning tip heads for (chain_point)
+                           "path": [(c.x, c.y)], "lp": [0.0], "walk": [(c.x, c.y)], "lw": [0.0], "ri": 0})
         self.emit("throw", x=c.x, y=c.y)
 
     def _wall(self, x1, y1, x2, y2, hr=0.0):
@@ -1553,23 +1566,39 @@ class Game(BaseGame):
             if h.pop("hold", False):  # a headshot's first hook stays at the victim for this tick's state (both chains)
                 keep.append(h)
                 continue
+            self.ensure_chain(h, o)
+            if not h.get("st"):
+                self._pay_out(h, o)
             if h["back"]:
                 # coming home: owner, "they should hit a person as they are moving *out* and ignore people as they are
-                # going *in*": a returning hook checks nothing, it flies straight back through everyone. Backhook:
-                # an empty return catches the first chonk it touches (once a throw).
-                d = dist(h["x"], h["y"], o.x, o.y)
+                # going *in*": a returning hook checks nothing, it flies back through everyone. Step 3d (2da98ab9): it
+                # comes back along its chain, every bounce in reverse, then the chain its thrower paid out; a chonk on
+                # it is dragged along the same path. Backhook: an empty return catches the first chonk it touches
+                # (once a throw). After an enemy Wall cut the chain (`st`, G3) it flies straight home.
                 if isinstance(h["cargo"], str):
                     if h.get("dsp") is None:
                         self._start_drag(h, o)
                     stepd = h["dsp"] * dt
-                if h["cargo"] is None and not h.get("caught") and o.mods.get("backhook") and self._backhook(h, o, min(stepd, d)):
-                    keep.append(h)
-                    continue
-                if d <= stepd + o.r:
-                    self._land(h, o)
-                    continue
-                h["x"] += (o.x - h["x"]) / d * stepd
-                h["y"] += (o.y - h["y"]) / d * stepd
+                bh = h["cargo"] is None and not h.get("caught") and o.mods.get("backhook")
+                if h.get("st"):
+                    d = dist(h["x"], h["y"], o.x, o.y)
+                    if bh and self._backhook(h, o, min(stepd, d)):
+                        keep.append(h)
+                        continue
+                    if d <= stepd + o.r:
+                        self._land(h, o)
+                        continue
+                    h["x"] += (o.x - h["x"]) / d * stepd
+                    h["y"] += (o.y - h["y"]) / d * stepd
+                else:
+                    left = self.chain_left(h, o)
+                    home = left <= stepd + o.r
+                    if self._retrace(h, o, max(0.0, left - o.r) if home else stepd, bh):
+                        keep.append(h)
+                        continue
+                    if home:
+                        self._land(h, o)
+                        continue
                 cargo = h["cargo"]
                 if isinstance(cargo, str) and cargo in self.chonks:
                     v = self.chonks[cargo]
@@ -1608,12 +1637,20 @@ class Game(BaseGame):
         return FOG_THROW_REVEAL_BY_N[min(self.team_size(), max(FOG_THROW_REVEAL_BY_N))]
 
     def _backhook(self, h, o, stepd):
-        """Backhook: the return step's segment against every chonk (same seg_circle_hit as outgoing). Enemy = drag +
-        chomp on landing, no hook damage, no bullseye or headshot (dragged chonks are skipped); teammate = rescue drag;
-        a shielded enemy isn't caught. True if it caught one."""
+        """Backhook on a straight return (after a Wall cut): the return step's segment toward the thrower."""
         d = dist(h["x"], h["y"], o.x, o.y) or 1
         x1, y1 = h["x"], h["y"]
         x2, y2 = x1 + (o.x - x1) / d * stepd, y1 + (o.y - y1) / d * stepd
+        hit = self._backhook_hit(h, o, x1, y1, x2, y2)
+        if hit is None:
+            return False
+        h["x"], h["y"] = x1 + (x2 - x1) * hit[0], y1 + (y2 - y1) * hit[0]
+        self._backhook_take(h, o, hit[1])
+        return True
+
+    def _backhook_hit(self, h, o, x1, y1, x2, y2):
+        """Backhook: a return step's segment against every chonk (same seg_circle_hit as outgoing): (t, chonk) or None.
+        Dragged and thrown chonks are skipped; a shielded enemy isn't caught."""
         hit, best = None, 2.0
         for c in self.chonks.values():
             if (c is o or not c.alive or c.dragged_by is not None or c.thrown is not None
@@ -1622,24 +1659,182 @@ class Game(BaseGame):
             t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
             if t is not None and t < best:
                 best, hit = t, c
-        if hit is None:
-            return False
-        h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
+        return None if hit is None else (best, hit)
+
+    def _backhook_take(self, h, o, hit):
+        """Enemy = drag + chomp on landing, no hook damage, no bullseye or headshot; teammate = rescue drag."""
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
         if hit.team != o.team:
             hit.hit_t, hit.hit_by = self.t, o.pid
         self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
-        return True
 
-    @staticmethod
-    def _start_drag(h, o):
+    def _start_drag(self, h, o):
         """G2: at a catch, the drag's speed (drag_speed: never longer than DRAG_MAX_S) and its planned seconds, which
-        scale the bots' headshot and save chances (bot_drag_chance). The path left is the straight flight home."""
-        left = max(0.0, dist(h["x"], h["y"], o.x, o.y) - o.r)
+        scale the bots' headshot and save chances (bot_drag_chance). The path left is the chain back to the thrower
+        (step 3d); chain the thrower pays out after the catch adds its own length at that speed."""
+        self.ensure_chain(h, o)
+        left = max(0.0, (dist(h["x"], h["y"], o.x, o.y) if h.get("st") else self.chain_left(h, o)) - o.r)
         h["dsp"] = drag_speed(h["sp"], left)
         h["tdrag"] = left / h["dsp"]
+
+    # ---- the chain (step 3d: feedback 07d91207 + 2da98ab9, CTO HC1-HC5, game-designer G1/G3)
+    @staticmethod
+    def ensure_chain(h, o):
+        """A hook made without a chain (tests, tools) gets one laid from its thrower's spot now."""
+        if "walk" not in h:
+            h.update({"path": [(o.x, o.y)], "lp": [0.0], "walk": [(o.x, o.y)], "lw": [0.0], "ri": 0})
+
+    @staticmethod
+    def chain_point(h, i):
+        """The i-th point on a returning tip's way home: the path's points newest first (the last bounce .. the throw
+        point), then the paid-out points oldest first. i == chain_len(h) is the thrower itself."""
+        n = len(h["path"])
+        return h["path"][n - 1 - i] if i < n else h["walk"][i - n + 1]
+
+    @staticmethod
+    def chain_len(h):
+        return len(h["path"]) + len(h["walk"]) - 1
+
+    def chain_left(self, h, o):
+        """The chain between the tip and the thrower (u), from the running lengths: O(1) (HC2)."""
+        i, n, walk = h["ri"], len(h["path"]), h["walk"]
+        tail = h["lw"][-1] + dist(walk[-1][0], walk[-1][1], o.x, o.y)
+        if i >= self.chain_len(h):
+            return dist(h["x"], h["y"], o.x, o.y)
+        px, py = self.chain_point(h, i)
+        rest = h["lp"][n - 1 - i] + tail if i < n else tail - h["lw"][i - n + 1]
+        return dist(h["x"], h["y"], px, py) + rest
+
+    def _pay_out(self, h, o):
+        """HC1: the thrower's moves while its hook is out pay out chain behind it. While the walk heading stays within
+        PAYOUT_TURN of the last paid-out segment the last point moves (a straight walk = 1 point); a sharper turn adds a
+        point. Past WALK_POINTS the two segments that bend least merge (only where the merged one crosses no Wall).
+        Walking never changes where the tip goes (G1): it only lengthens the way home."""
+        walk, lw = h["walk"], h["lw"]
+        lx, ly = walk[-1]
+        d = dist(lx, ly, o.x, o.y)
+        if d < 0.5:
+            return
+        if len(walk) >= 2:
+            px, py = walk[-2]
+            a1 = math.atan2(ly - py, lx - px)
+            a2 = math.atan2(o.y - ly, o.x - lx)
+            turn = abs((a2 - a1 + math.pi) % (2 * math.pi) - math.pi)
+            if turn <= PAYOUT_TURN or d < PAYOUT_STEP:
+                if turn <= PAYOUT_TURN:  # the straight run grows: the last point moves to the thrower
+                    walk[-1] = (o.x, o.y)
+                    lw[-1] = lw[-2] + dist(px, py, o.x, o.y)
+                return
+        elif d < PAYOUT_STEP:
+            return
+        walk.append((o.x, o.y))
+        lw.append(lw[-1] + d)
+        if len(walk) - 1 > WALK_POINTS:
+            self._merge_walk(h)
+
+    def _merge_walk(self, h):
+        """HC1 cap: drop the paid-out point that bends the chain least (its distance off the line between its
+        neighbours), only if that merged segment crosses no Wall and the returning tip hasn't reached it; the running
+        lengths after it are re-summed (<= WALK_POINTS: only when the cap is hit)."""
+        walk, lw = h["walk"], h["lw"]
+        first = max(1, h["ri"] - len(h["path"]) + 2)  # paid-out points the returning tip is still heading for are kept
+        best, j = None, None
+        for k in range(first, len(walk) - 1):
+            (ax, ay), (bx, by), (cx, cy) = walk[k - 1], walk[k], walk[k + 1]
+            dev = abs((cx - ax) * (ay - by) - (ax - bx) * (cy - ay)) / (dist(ax, ay, cx, cy) or 1.0)
+            if (best is None or dev < best) and first_wall(ax, ay, cx, cy, self._wrects) is None:
+                best, j = dev, k
+        if j is None:  # nothing may merge (every pair is split by a Wall): the oldest the tip isn't heading for goes
+            if first >= len(walk) - 1:
+                return
+            j = first
+        del walk[j]
+        del lw[j]
+        for k in range(j, len(walk)):
+            lw[k] = lw[k - 1] + dist(walk[k - 1][0], walk[k - 1][1], walk[k][0], walk[k][1])
+
+    def _cut_chains(self, w):
+        """G3 (CTO HC4): an enemy Wall placed across a laid chain cuts it where the chain, followed from the tip, first
+        meets the Wall. The hook flies straight home from the cut (`st`); a chonk on it is dropped at the cut on the side
+        away from the thrower (a free spot, HC3) and it's a save ("save" with cut=1: SAVED in the HUD message line). A
+        Wall of the thrower's own team lets the chain through."""
+        rect = w["rect"]
+        for h in self.hooks:
+            o = self.chonks.get(h["o"])
+            if o is None or h.get("st") or o.team == w["tm"]:
+                continue
+            self.ensure_chain(h, o)
+            pts = [(h["x"], h["y"])] + self.chain_pts(h)[::-1] + [(o.x, o.y)]  # tip -> thrower
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                e = seg_rect_entry(ax, ay, bx, by, rect)
+                if e is not None:
+                    self._cut(h, o, w, ax + (bx - ax) * e[0], ay + (by - ay) * e[0], ax, ay)
+                    break
+
+    def _cut(self, h, o, w, cx, cy, ax, ay):
+        cargo = h["cargo"]
+        h["x"], h["y"], h["back"], h["st"] = cx, cy, True, True
+        h.pop("dsp", None)
+        h.pop("_cv", None)  # this tick's built chain is stale
+        if isinstance(cargo, str) and cargo in self.chonks:
+            v = self.chonks[cargo]
+            h["cargo"], v.dragged_by = None, None
+            d = dist(cx, cy, ax, ay)
+            ux, uy = ((ax - cx) / d, (ay - cy) / d) if d > 0 else (0.0, 0.0)
+            v.x, v.y = cx + ux * (v.r + 2), cy + uy * (v.r + 2)
+            self._put_down(v)
+            by = self.chonks.get(w.get("o"))
+            self.emit("save", x=r1(v.x), y=r1(v.y), v=v.name, by=by.name if by else "", cut=1)
+        else:
+            self.emit("cut", x=r1(cx), y=r1(cy))
+
+    def _put_down(self, v, s=None):
+        """HC3: a dragged chonk's drag ended (landing, a Wall cut): onto its surface and out of the fountain, Walls and
+        stalls; if that still leaves it in one (a body wider than the gap it was dragged through), the nearest free
+        spot."""
+        self._settle(v, s)
+        if not self._spot_free(v.x, v.y, v.r):
+            v.x, v.y = self._free_spot(v.x, v.y, 0, v.r, v)
+            self._settle(v)
+
+    def _retrace(self, h, o, stepd, backhook=False):
+        """HC2: moves a returning tip `stepd` back along its chain toward the thrower, crossing at most RETRACE_VERTS
+        chain points (O(points crossed), no path search). With `backhook` each piece of the move is checked for a
+        chonk to catch first; True if it caught one (the tip stops there)."""
+        x, y = h["x"], h["y"]
+        n, crossed = self.chain_len(h), 0
+        while stepd > 1e-9 and crossed < RETRACE_VERTS:
+            i = h["ri"]
+            tx, ty = self.chain_point(h, i) if i < n else (o.x, o.y)
+            d = dist(x, y, tx, ty)
+            mv = min(d, stepd)
+            nx, ny = (x + (tx - x) / d * mv, y + (ty - y) / d * mv) if d > 0 else (x, y)
+            if backhook and (hit := self._backhook_hit(h, o, x, y, nx, ny)) is not None:
+                h["x"], h["y"] = x + (nx - x) * hit[0], y + (ny - y) * hit[0]
+                self._backhook_take(h, o, hit[1])
+                return True
+            x, y = nx, ny
+            stepd -= mv
+            if i >= n:
+                break
+            if mv >= d:
+                h["ri"] = i + 1
+                crossed += 1
+        h["x"], h["y"] = x, y
+        return False
+
+    def chain_pts(self, h, o=None):
+        """The chain from the thrower's end to the tip, both ends left out (the thrower is its chonk row, the tip the
+        hook's x, y): the paid-out points newest first, then the throw point and the bounces (the ones the returning tip
+        hasn't passed). Empty after a Wall cut (a straight chain)."""
+        if h.get("st"):
+            return []
+        n, i = len(h["path"]), h["ri"]
+        if i < n:  # tip on the thrown path: every paid-out point, then the path up to where the tip is
+            return h["walk"][:0:-1] + h["path"][:n - i]
+        return h["walk"][:i - n:-1]
 
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
@@ -1686,10 +1881,9 @@ class Game(BaseGame):
                     self.emit("boing", x=h["x"], y=h["y"])
                 h["bounced"] = True
                 h["nb"] = h.get("nb", 0) + 1
-                pts = h.setdefault("pts", [])
-                pts.append((h["x"], h["y"]))
-                if len(pts) > CHAIN_POINTS:
-                    del pts[0]
+                px, py = h["path"][-1]
+                h["path"].append((h["x"], h["y"]))  # HC1: bounce points are exact and never merge
+                h["lp"].append(h["lp"][-1] + dist(px, py, h["x"], h["y"]))
                 h["tiny"] = h.get("tiny", 0) + 1 if moved < STUCK_MOVE else 0
                 if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
                     h["back"] = True
@@ -1821,7 +2015,7 @@ class Game(BaseGame):
             v = self.chonks[cargo]
             v.dragged_by = None
             if v.alive:
-                self._settle(v)
+                self._put_down(v)
         elif isinstance(cargo, dict) and cargo.get("k") == "mine":  # dropped where it is, arming again
             cargo["carry"], cargo["arm"] = None, ITEMS["mines"]["params"]["arm"]
 
@@ -1847,8 +2041,8 @@ class Game(BaseGame):
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
             v.x, v.y = o.x + math.cos(a) * (o.r + v.r + 2), o.y + math.sin(a) * (o.r + v.r + 2)
             # a drag ends where its thrower stands (River brief): on the thrower's surface, so a thrower in the water
-            # drags you into the water; never inside the fountain, a Wall or a stall
-            self._settle(v, surface_at(o.x))
+            # drags you into the water; never inside the fountain, a Wall or a stall (HC3)
+            self._put_down(v, surface_at(o.x))
             if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
@@ -2283,9 +2477,14 @@ class Game(BaseGame):
         |P + V t - S| = u t (P victim, V drag velocity, S c, u c's hook speed), if it comes before the drag ends minus
         one tick and within c's range. Returns (x, y, t) or None."""
         v, o1 = self.chonks[h["cargo"]], self.chonks[h["o"]]
-        d1 = dist(h["x"], h["y"], o1.x, o1.y) or 1
         sp = h.get("dsp") or h["sp"] * DRAG_SPEED
-        vx, vy = (o1.x - h["x"]) / d1 * sp, (o1.y - h["y"]) / d1 * sp
+        # the drag runs along the chain (step 3d): its velocity heads for the next chain point, it ends at the chain's end
+        self.ensure_chain(h, o1)
+        i = h["ri"]
+        tx, ty = self.chain_point(h, i) if not h.get("st") and i < self.chain_len(h) else (o1.x, o1.y)
+        d1 = self.chain_left(h, o1) if not h.get("st") else dist(h["x"], h["y"], o1.x, o1.y)
+        dt = dist(h["x"], h["y"], tx, ty) or 1
+        vx, vy = (tx - h["x"]) / dt * sp, (ty - h["y"]) / dt * sp
         dx, dy, u = v.x - c.x, v.y - c.y, c.hook_speed
         a, b, k = vx * vx + vy * vy - u * u, 2 * (dx * vx + dy * vy), dx * dx + dy * dy
         if abs(a) < 1e-9:
@@ -2456,7 +2655,7 @@ class Game(BaseGame):
         out = {
             "score": self.score,
             "chonks": [self._row(c, pid) for c in self.chonks.values() if c.alive and seen(c)],
-            "hooks": [self._hook_row(h) for h in self.hooks if hook_seen(h)],
+            "hooks": [self._hook_row(h, me if fog else None) for h in self.hooks if hook_seen(h)],
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
         }
         fx_on = self.fx_on(me)
@@ -2486,14 +2685,132 @@ class Game(BaseGame):
                                  if s else 0 for s in me.inv]}
         return out
 
-    @staticmethod
-    def _hook_row(h):
-        """A hook in the view; an outgoing one carries its last <= CHAIN_POINTS bounce points as a flat list (HL4), oldest
-        first, so the chain follows the bounces (older ones fold into the straight run to the owner)."""
+    def _hook_row(self, h, me=None):
+        """A hook in the view. `b` = its chain (step 3d, HC6-HC8) as a flat int list [x, y, ...] from the thrower's end
+        to the tip's, both ends left out (the thrower is its chonk row, the tip x, y): the paid-out chain newest first,
+        the throw point, then the bounces the tip hasn't come back past. Built once per hook per tick (int-rounded).
+        An enemy viewer (`me`, fog on) gets only the parts it may see (HC7): the chain is cut where it enters the fog,
+        and `bg` lists the hidden links of the polyline [thrower] + b + [tip] (link j joins its points j and j + 1)."""
         row = {"o": h["o"], "x": r1(h["x"]), "y": r1(h["y"]), "r": h["r"]}
-        if not h["back"] and h.get("pts"):
-            row["b"] = [r1(v) for p in h["pts"] for v in p]
+        o = self.chonks.get(h["o"])
+        if o is None:
+            return row
+        self.ensure_chain(h, o)
+        c = h.get("_cv")
+        if c is None or c[0] != self.ticks:
+            pts = []
+            for x, y in [(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])]:
+                p = (round(x), round(y))
+                if not pts or p != pts[-1]:
+                    pts.append(p)
+            if len(pts) < 2:
+                pts.append(pts[0])
+            c = h["_cv"] = (self.ticks, pts, [v for p in pts[1:-1] for v in p], {})
+        if me is not None and o.team != me.team:
+            key = (me.team, me.alive)
+            if key not in c[3]:
+                c[3][key] = self._fog_cut(me, c[1])
+            b, bg = c[3][key]
+            if b:
+                row["b"] = b
+            if bg:
+                row["bg"] = bg
+        elif c[2]:
+            row["b"] = c[2]
         return row
+
+    def _fog_cut(self, me, pts):
+        """HC7: the chain polyline `pts` (thrower .. tip, int points) as `me`'s team may see it: links on its own bank
+        and the river side are kept whole; a link into the enemy bank keeps only the parts inside a reveal (sees: the
+        team's reveal circles and the Flares it may see), cut at their edges. Returns (b, bg) in the _hook_row form."""
+        fog_x = RIVER_R if me.team == 0 else RIVER_L
+        sign = 1 if me.team == 0 else -1  # in the fog when sign x (x - fog_x) > 0
+        circles = list(self.reveals(me.team))
+        if self._lit:
+            fp = ITEMS["flare"]["params"]
+            if me.alive or fp["works_while_dead"]:
+                circles += [(f["x"], f["y"], f["r"]) for f in self._lit if f["tm"] == me.team or fp["enemy_sees"]]
+        pieces, cur, eps = [], None, 1e-6
+        head = tail = False  # the first piece starts at the thrower / the last ends at the tip
+        for k, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
+            if sign * (ax - fog_x) <= 0 and sign * (bx - fog_x) <= 0:
+                spans = [(0.0, 1.0)]
+            else:
+                spans = self._seen_spans(ax, ay, bx, by, fog_x, sign, circles)
+            if cur is not None and (not spans or spans[0][0] > eps):
+                pieces.append(cur)
+                cur = None
+            for t0, t1 in spans:
+                if cur is None:
+                    cur = [(ax, ay) if t0 <= eps else (round(ax + (bx - ax) * t0), round(ay + (by - ay) * t0))]
+                    if k == 0 and t0 <= eps:
+                        head = True
+                if t1 >= 1 - eps:
+                    cur.append((bx, by))
+                else:
+                    p = (round(ax + (bx - ax) * t1), round(ay + (by - ay) * t1))
+                    if p != cur[-1]:
+                        cur.append(p)
+                    pieces.append(cur)
+                    cur = None
+        if cur is not None:
+            pieces.append(cur)
+            tail = True
+        if head:
+            pieces[0] = pieces[0][1:]
+        if tail:
+            pieces[-1] = pieces[-1][:-1]
+        b, bg, n = [], [], 0  # n = points in b so far; b's i-th point is point i + 1 of [thrower] + b + [tip]
+        for j, pc in enumerate(pieces):
+            if pc and (j > 0 or not head):
+                bg.append(n)  # the link into this piece is hidden
+            elif not pc and (j > 0 or not head):  # a piece that was only the tip: the link into the tip is hidden
+                bg.append(n)
+            for x, y in pc:
+                b += (x, y)
+                n += 1
+        if not tail and (not bg or bg[-1] != n):
+            bg.append(n)
+        return b, bg
+
+    @staticmethod
+    def _seen_spans(ax, ay, bx, by, fog_x, sign, circles):
+        """The parts (t0, t1) of the link a -> b that are seen: its own side of the fog line, or inside a circle."""
+        dx, dy = bx - ax, by - ay
+        spans = []
+        da, db = sign * (ax - fog_x), sign * (bx - fog_x)
+        if da <= 0 or db <= 0:  # the part on the clear side of the fog line
+            if da <= 0 and db <= 0:
+                return [(0.0, 1.0)]
+            tc = da / (da - db)
+            spans.append((0.0, tc) if da <= 0 else (tc, 1.0))
+        lo_x, hi_x, lo_y, hi_y = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
+        a = dx * dx + dy * dy
+        for sx, sy, sr in circles:
+            if sx + sr < lo_x or sx - sr > hi_x or sy + sr < lo_y or sy - sr > hi_y:
+                continue
+            fx, fy = ax - sx, ay - sy
+            if a == 0:
+                if fx * fx + fy * fy <= sr * sr:
+                    return [(0.0, 1.0)]
+                continue
+            b = 2 * (fx * dx + fy * dy)
+            c = fx * fx + fy * fy - sr * sr
+            disc = b * b - 4 * a * c
+            if disc <= 0:
+                continue
+            q = math.sqrt(disc)
+            t0, t1 = max(0.0, (-b - q) / (2 * a)), min(1.0, (-b + q) / (2 * a))
+            if t0 < t1:
+                spans.append((t0, t1))
+        spans.sort()
+        merged = []
+        for t0, t1 in spans:
+            if merged and t0 <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(merged[-1][1], t1))
+            else:
+                merged.append((t0, t1))
+        return merged
 
     def static(self):
         """Sent once per connection: the shops and every upgrade's text per level (tooltips come from the server)."""

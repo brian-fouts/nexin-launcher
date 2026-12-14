@@ -139,7 +139,7 @@ def test_level_1_reaches_the_back_line_from_the_river_edge_half_a_screen_up():
         a.x, a.y = ch.RIVER_L - a.r, ch.H / 2
         h = throw(g, a, ch.W - ch.HOOK_R, 0)
         fly(g, h, 3)
-        assert any(x >= ch.W - 1 for x, _ in h["pts"]) == reaches, (lv, h["pts"])  # a bounce off their back wall
+        assert any(x >= ch.W - 1 for x, _ in h["path"][1:]) == reaches, (lv, h["path"])  # a bounce off their back wall
 
 
 def test_level_5_bounces_off_their_back_wall_from_your_bank_middle():
@@ -157,7 +157,7 @@ def test_level_5_bounces_off_their_back_wall_from_your_bank_middle():
         a.x, a.y = ch.REF_X, 120
         h = throw(g, a, a.x + math.cos(a_) * 100, a.y + math.sin(a_) * 100)
         fly(g, h, 4)
-        assert any(x >= ch.W - 1 for x, _ in h["pts"]) == reaches, (lv, h["pts"])
+        assert any(x >= ch.W - 1 for x, _ in h["path"][1:]) == reaches, (lv, h["path"])
 
 
 # ---- Done means 2-3: the round trip (chain model) ----
@@ -248,8 +248,8 @@ def test_a_hook_trapped_between_two_walls_is_home_within_a_second():
     assert h["nb"] < 10
 
 
-# ---- HL4: the chain follows the bounces ----
-def test_the_view_carries_the_last_32_bounce_points_of_an_outgoing_hook():
+# ---- HL4 -> HC6/HC8 (step 3d): the chain follows every bounce ----
+def test_the_view_carries_every_bounce_point_of_the_chain_as_ints():
     g = game()
     a, b = left_right(g)
     b.x, b.y = ch.W - 30, 40
@@ -257,26 +257,25 @@ def test_the_view_carries_the_last_32_bounce_points_of_an_outgoing_hook():
     give_bouncy(g, a)
     a.x, a.y = 400, ch.H / 2
     h = throw(g, a, 405, 0)  # near vertical: a bounce every ~612 u
-    h["range"] = h["cap"] = 40000  # more bounces than CHAIN_POINTS (an L20 Bouncy path has ~26), to see the list trimmed
-    rows = []
+    h["range"] = h["cap"] = 40000  # more bounces than the old 32-point payload, up to BOUNCE_LIMIT
+    row = None
     for _ in range(900):
         if h["back"]:
             break
         g.step(DT)
-        row = next((k for k in g.view(a.pid)["hooks"] if k["o"] == a.pid), None)
-        if row and not h["back"]:
-            rows.append(row)
-    pts = rows[-1]["b"]
-    assert h["nb"] > ch.CHAIN_POINTS and len(pts) == 2 * ch.CHAIN_POINTS
-    assert all(v == round(v, 1) for v in pts)
-    fx, fy, fr = ch.FOUNTAIN
-    assert all(y < 1 or y > ch.H - 1 or math.hypot(x - fx, y - fy) <= fr + h["r"] + 1 or x < 1 or x > ch.W - 1
-               for x, y in zip(pts[::2], pts[1::2])), pts  # each point on the top or bottom edge, or the fountain
-    assert "b" not in rows[0] or len(rows[0]["b"]) <= 2
-    assert len(json.dumps(rows[-1], separators=(",", ":"))) <= 32 * 2 * 7 + 60
-    g.step(DT)
+        if not h["back"]:
+            row = next((k for k in g.view(a.pid)["hooks"] if k["o"] == a.pid), None)
+    pts = row["b"]
+    # every bounce; the throw point is where a still stands (a never walked), so it is a's own row
+    assert h["nb"] > 32 and len(pts) == 2 * (len(h["path"]) - 1)
+    assert all(isinstance(v, int) for v in pts)
+    assert list(zip(pts[::2], pts[1::2])) == [(round(x), round(y)) for x, y in h["path"][1:]]
+    assert len(json.dumps(row, separators=(",", ":"))) <= len(h["path"]) * 2 * 5 + 60
+    for _ in range(3):
+        g.step(DT)
     row = next((k for k in g.view(a.pid)["hooks"] if k["o"] == a.pid), None)
-    assert row is None or "b" not in row  # a returning hook flies straight home: no points
+    assert h["back"] and row is not None and len(row["b"]) == 2 * (len(h["path"]) - 1 - h["ri"])  # it retraces: the
+    # bounces it came back past are gone from the chain
 
 
 # ---- Done means 6: the death tip and bots ----

@@ -2327,6 +2327,42 @@ Bouncy back-wall shot at fountain r 40: 0 of 234 pairs without one; fountain in-
 **New fail (strict xfail, game-designer):** test_fountain_gaps "the fountain reads larger than the biggest chonk":
 FOUNTAIN_R 40 == chonk 6 radius 40 (gaps on all four sides still >= 88).
 
+### Step 3d build, backend (game-dev, 2026-12-14): the chain path (07d91207, 2da98ab9)
+Built in arcade-backend `chonk.py`, tests in `test_chonk_chain.py` (18) plus `test_chonk_hook_length.py`.
+- **Path (HC1).** Each hook keeps `path` (the throw point = the thrower's centre, then every bounce, exact, never merged)
+  and `walk` (the throw point, then the paid-out points), each with running lengths (`lp`, `lw`). The thrower's moves
+  while the hook is out (walking, being dragged, a grapple pull) pay out: within 10 deg of the last paid-out segment the
+  last point moves; a sharper turn adds one (>= 2 u away). Over 96 paid-out points the one that bends the chain least
+  goes, only where the merged segment crosses no Wall (running lengths re-summed). Walking never changes the tip (G1:
+  same tip path tick for tick with and without an L walk).
+- **Return (HC2).** The tip heads for `chain_point(h, ri)`: the bounces newest first, the throw point, the paid-out
+  points oldest first, then the thrower. At most 8 chain points crossed a tick; `chain_left` is O(1). It lands when the
+  chain left <= step + body radius. A caught chonk rides the tip; the drag speed is set at the catch from the chain left
+  (DRAG_MAX_S); chain paid out later adds its length at that speed. Backhook checks each piece of the retraced move.
+  Measured: L20/S20 empty reference throw home in 8.07 s live; walking adds paid / S (test).
+- **Wall across a laid chain (G3, HC4).** Placing a Wall checks every enemy hook's chain from the tip toward the
+  thrower; at the first crossing the chain is cut at once: the hook goes to the cut point and flies straight home
+  (`st`, the old straight return). A dragged chonk is dropped at the cut on the side away from the thrower, on a free
+  spot, with event `save` {x, y, v, by (the Wall's owner), cut: 1} for the HUD message line; an empty cut emits `cut`
+  {x, y}. Own-team Walls let the chain through. Grapples and Giant's Arm are unchanged (straight).
+- **Drag safety (HC3, HC5).** Every drag end (landing, release, Wall cut) goes through `_put_down`: settle on the
+  surface, then the nearest free spot if it still overlaps a Wall, stall or the fountain (tested with a chonk 6 dragged
+  through a 30 u gap). A thrower dragged by an enemy keeps paying out; a respawn releases the hook; death as before.
+- **Snapshot (HC6-HC8), for 3e.** Hook rows keep `{o, x, y, r}`; `b` is now the whole chain as ints, from the
+  thrower's end to the tip's, both ends left out: the paid-out points newest first, the throw point (left out while it
+  equals the thrower's spot), then the bounces the tip hasn't come back past. The drawn polyline is
+  `[thrower] + b + [tip]`, also while the hook returns. Built once per hook per tick. For an enemy viewer the chain is
+  cut where it enters its fog (the bank half-plane and the reveal circles / Flares, exactly at the `sees()` edge) and
+  `bg` lists the hidden links: link j joins polyline points j and j + 1 (`bg[0] == 0`: the thrower end is hidden).
+  The old client still draws `b` correctly (it ignores `bg`; it draws no chain for a hidden thrower). After a Wall cut
+  the row has no `b` (straight). Measured with 10 L20/S20 Bouncy hooks, throwers walking circles, 600 ticks: 0.26 ms
+  CPU a tick, 97 paid-out points at most, chain p95 1.8 KB a client (<= 8 KB), snapshot p95 3.2 KB (<= 30 KB): no
+  deltas needed.
+- Open for 3f/3g: AD-A5 asks for the fog cut "at least FOG_ALLY_R inside the soft fog edge"; the server cuts exactly at
+  the `sees()` edge (the half-fog line of the feathered circle) so no chain point is ever inside unrevealed fog (HC7).
+  If the art-director wants the chain to end further inside the revealed area, that is a client fade or a server inset
+  constant; say which.
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.
