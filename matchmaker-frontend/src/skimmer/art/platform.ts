@@ -17,8 +17,9 @@ export const DECK = { lo: "#5f6268", hi: "#74777d", seam: "#26282c", bolt: "#b0b
 export const EMISSIVE = { neutral: "#bff3ff", conveyor: "#ffb43a" };
 /** Teleporter pair hues (pair 1 violet, pair 2 teal, then rose and lime), by PORTAL letter index (p q r w). */
 export const PORTAL_HUES = ["#b07bff", "#4fe0d0", "#ff7bc8", "#b6ff5a"];
-/** Conveyor carry speed (world px/s, Rules v2): the belt scrolls exactly this fast, so a riding ship sits still. */
-export const CARRY = 200;
+/** Conveyor carry speed (world px/s, owner rule 25: 56, PHYS.carry; the test keeps them equal): the belt scrolls exactly
+ *  this fast, so a riding ship sits still on it. */
+export const CARRY = 56;
 /** Belt pattern period (world px): one chevron per tile, grate bars every 4 px. */
 export const BELT_PERIOD = TILE;
 /** How far (world px) the belt pattern has moved at time t: a riding ship moves the same distance. */
@@ -149,10 +150,10 @@ export function deckDetails(): Record<string, Sprite> {
 
 // ------------------------------------------------------------------------------------------------ rails
 /** Wall kinds: a plain rail, a bounce wall (chrome, cyan-white edge strips), a pen rail (team stripe on top). */
-export type RailKind = "rail" | "bounce" | "pen0" | "pen1" | "pen2" | "pen3";
+export type RailKind = "rail" | "bounce" | "gate" | "pen0" | "pen1" | "pen2" | "pen3";
 /** Neighbour mask bits: N 1, E 2, S 4, W 8. */
 export const N = 1, E = 2, S_ = 4, W = 8;
-const HALF = 7; // the rail body is 14 px wide, centred
+const HALF = 3.5; // owner rule 37: the rail is the 6 px wall bar (WALL_W) plus its 0.5 px antialiased edge, centred
 const C = TILE / 2;
 
 /** Diagonal bits of the wall mask: set when that diagonal is wall AND both its sides are (a thick wall). The fill
@@ -184,20 +185,22 @@ function railSd(x: number, y: number, mask: number, o: number[]): number[] {
   let housing = 0;
   if (cnt === 0) { // a lone post: a hex housing
     const hx = Math.abs(x - C), hy = Math.abs(y - C);
-    d = Math.max(hx * 0.866 + hy * 0.5, hy) - 8.6; housing = 2;
+    d = Math.max(hx * 0.866 + hy * 0.5, hy) - 4.2; housing = 2;
   } else if (cnt === 1) d = Math.min(d, Math.hypot(x - C, y - C) - HALF); // a rounded end cap
   o[0] = d; o[1] = housing;
   return o;
 }
 const RS = [0, 0];
 /** Rail height profile from the inside distance e (px from the body edge): steep dark side, bright bevel, top. */
-const railH = (e: number) => (e <= 0 ? 0 : e < 2.2 ? e * 1.2 : 2.64 + Math.min(e - 2.2, 1.0) * 0.35);
+const railH = (e: number) => (e <= 0 ? 0 : e < 1.1 ? e * 1.6 : 1.76 + Math.min(e - 1.1, 1.0) * 0.4);
 
 /** The rail body for a mask, kind and variant: lit, with rivets every 16 px, bright bevel top, rim light. */
 export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
   const n = [0, 0, 1], c = [0, 0, 0], t = [0, 0, 0, 0];
-  const bounce = kind === "bounce", pen = kind.startsWith("pen") ? TEAMS[+kind.slice(3)] : null;
-  const side = hex(bounce ? "#8d959e" : DECK.rail), top = hex(bounce ? "#c4cbd3" : "#6f747b"), bev = hex(bounce ? "#e6edf3" : DECK.railTop);
+  const bounce = kind === "bounce", gate = kind === "gate", pen = kind.startsWith("pen") ? TEAMS[+kind.slice(3)] : null;
+  // a one-way wall: a red rail (the owner's "1-way-wall" reference: red-edged chevron rails)
+  const side = hex(bounce ? "#8d959e" : gate ? "#7a2620" : DECK.rail), top = hex(bounce ? "#c4cbd3" : gate ? "#b23a2c" : "#6f747b");
+  const bev = hex(bounce ? "#e6edf3" : gate ? "#ec7a5e" : DECK.railTop);
   const em = hex(EMISSIVE.neutral), stripe = pen ? hex(pen.body) : null;
   const horizontal = (mask & (E | W)) !== 0 && (mask & (N | S_)) === 0;
   return sprite(-3, -3, TILE + 6, TILE + 6, (x, y, o) => {
@@ -220,7 +223,7 @@ export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
     const along = vert ? y : x;
     const across = e - HALF; // 0 on a thin rail's centre line; HALF in from a thick wall's edge
     void W;
-    let alb = e < 2.2 ? side : e < 3.1 ? bev : top;
+    let alb = e < 1.1 ? side : e < 1.8 ? bev : top;
     // noise along the wall repeats every tile (period 4 cells at 1/8 px): neighbouring tiles meet without a seam
     // (the lengthwise grain fades out past a thin rail's width: on a thick wall's plate it would draw concentric squares)
     const brush = ((vnoise(x * 0.125, y * 0.125, 50, 4) - 0.5) * 0.5 + (vnoise(across * 2.2, 7, 51) - 0.5) * (1 - smooth(6, 8.5, e))) * 0.07;
@@ -229,24 +232,24 @@ export function railBody(mask: number, kind: RailKind, v = 0): Sprite {
     alb = mixc(alb, hex("#b4bac2"), wear * 0.35);
     let spec = bounce ? 0.9 : 0.4, gloss = bounce ? 60 : 24, ao = 1;
     // rivets (plain) / emitter studs (bounce) every 16 px on the top face, off the housings
-    if (housing === 0 && e > 3) {
+    if (housing === 0 && e > 2.6) {
       const ph = ((along % 16) + 16) % 16 - 8, rd = Math.hypot(ph, across);
-      if (rd < 1.2) { const a1 = ph / 1.2 * 0.8, a2 = across / 1.2 * 0.8; n[0] = vert ? a2 : a1; n[1] = vert ? a1 : a2; n[2] = 1; norm(n); alb = bounce ? [0.2, 0.25, 0.28] : hex(DECK.bolt); }
-      else if (rd < 1.9) ao = 0.6;
+      if (rd < 0.8) { const a1 = ph / 0.8 * 0.8, a2 = across / 0.8 * 0.8; n[0] = vert ? a2 : a1; n[1] = vert ? a1 : a2; n[2] = 1; norm(n); alb = bounce ? [0.2, 0.25, 0.28] : hex(DECK.bolt); }
+      else if (rd < 1.2) ao = 0.6;
     }
     // a lone post: a hex housing with its big hex bolt
     if (housing === 2) {
       const hx = Math.abs(x - C), hy = Math.abs(y - C), hd = Math.max(hx * 0.866 + hy * 0.5, hy);
-      if (hd < 3.6) { // the hex bolt head: 6 facets
+      if (hd < 1.8) { // the hex bolt head: 6 facets
         const ang = Math.atan2(y - C, x - C), f = Math.round(ang / (Math.PI / 3)) * (Math.PI / 3);
-        const fl = hd > 2.4 ? 0.7 : 0;
+        const fl = hd > 1.2 ? 0.7 : 0;
         n[0] = Math.cos(f) * fl; n[1] = Math.sin(f) * fl; n[2] = 1; norm(n); alb = hex(DECK.bolt);
-      } else if (hd < 4.4) ao = 0.55;
+      } else if (hd < 2.4) ao = 0.55;
     }
     shade(n, alb, ao, spec, gloss, 0.5, c);
     // bounce: emissive edge strips on both faces; pen rails: a team stripe on top
-    if (bounce && e > 0.9 && e < 2.4 && housing === 0) { const k = 1 - Math.abs(e - 1.65) / 0.75; c[0] = mix(c[0], em[0] * 1.1, k); c[1] = mix(c[1], em[1] * 1.1, k); c[2] = mix(c[2], em[2] * 1.1, k); }
-    if (stripe && housing === 0 && e > 4.5) {
+    if (bounce && e > 0.3 && e < 1.7 && housing === 0) { const k = 1 - Math.abs(e - 1.0) / 0.7; c[0] = mix(c[0], em[0] * 1.1, k); c[1] = mix(c[1], em[1] * 1.1, k); c[2] = mix(c[2], em[2] * 1.1, k); }
+    if (stripe && housing === 0 && e > 1.8) {
       glow(Math.abs(across), 0.6, 1.6, stripe, t, 0.95);
       c[0] = mix(c[0], t[0], t[3]); c[1] = mix(c[1], t[1], t[3]); c[2] = mix(c[2], t[2], t[3]);
     }
@@ -265,7 +268,12 @@ export function railShadow(mask: number): Sprite {
 /** The dark footing plate under a wall tile, out to the tile edge; open toward connected neighbours. */
 export function railFooting(mask: number, v = 0): Sprite {
   const n = [0, 0, 1], c = [0, 0, 0], base = hex("#3d4046");
+  const fs = [0, 0];
   return sprite(0, 0, TILE, TILE, (x, y, o) => {
+    // owner rule 37: only a 3 px skirt round the thin rail, not a tile-sized plate (that read as a thick wall)
+    railSd(x, y, mask, fs);
+    const skirt = cover(fs[0] - 3);
+    if (skirt <= 0) return;
     const dn = mask & N ? 99 : y, ds = mask & S_ ? 99 : TILE - y, dw = mask & W ? 99 : x, de = mask & E ? 99 : TILE - x;
     const d = Math.min(dn, ds, dw, de);
     n[0] = 0; n[1] = 0; n[2] = 1;
@@ -278,7 +286,7 @@ export function railFooting(mask: number, v = 0): Sprite {
     // two bolts in the footing either side of the rail (on open sides only)
     const bd = Math.min(Math.hypot(x - 4, y - 4), Math.hypot(x - TILE + 4, y - TILE + 4), Math.hypot(x - 4, y - TILE + 4), Math.hypot(x - TILE + 4, y - 4));
     if (bd < 1.0 && d < 6) { c[0] = 0.62; c[1] = 0.64; c[2] = 0.67; }
-    o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = 1;
+    o[0] = c[0]; o[1] = c[1]; o[2] = c[2]; o[3] = skirt;
   });
 }
 
@@ -600,3 +608,16 @@ export function switchBase(): Img {
 
 /** Colour of every team and the neutral flag, by index (-1 / NEUTRAL index = neutral). */
 export const flagColor = (team: number) => (TEAMS[team]?.body ?? NEUTRAL.body);
+
+/** A one-way wall's chevrons (owner What's next 2026-12-13): three red arrowheads along the rail, pointing the way
+ *  ships and shots may cross. Drawn at the tile's origin for way (dx, dy), in world px. */
+export function gateChevrons(g: CanvasRenderingContext2D, x: number, y: number, dx: number, dy: number) {
+  g.save();
+  g.translate(x + TILE / 2, y + TILE / 2);
+  g.rotate(Math.atan2(dy, dx));
+  g.lineWidth = 2.2; g.lineJoin = "miter"; g.strokeStyle = "#ff5a3c"; g.shadowColor = "rgba(255,80,50,.8)"; g.shadowBlur = 3;
+  for (const o of [-10, 0, 10]) { // across the rail (its length runs along local y)
+    g.beginPath(); g.moveTo(-3, o - 4); g.lineTo(2, o); g.lineTo(-3, o + 4); g.stroke();
+  }
+  g.restore();
+}

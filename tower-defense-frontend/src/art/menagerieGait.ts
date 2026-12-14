@@ -37,3 +37,19 @@ export function slip(samples: FootSample[], speed: number, tolerance = 0.03): nu
   }
   return d
 }
+
+/**
+ * Directional gaits (Flintlock Gunner, brief AD5 "Gunner directional legs"): looped in place like walk/run, but the
+ * body moves at `offset` radians from where it faces (models face +z; her left is +x, so left = +pi/2, back = pi).
+ * The Menagerie carries the body along its path and turns the model to face `heading - offset`.
+ */
+export const DIRECTIONAL_GAITS: Record<string, number> = {
+  run_back: Math.PI, run_left: Math.PI / 2, run_right: -Math.PI / 2,
+  walk_back: Math.PI, walk_left: Math.PI / 2, walk_right: -Math.PI / 2,
+}
+
+/** The way a gait clip moves, in body space [x, z] (unit): forward [0, 1] for walk/run and every non-directional gait. */
+export function gaitAxis(name: string): [number, number] {
+  const o = DIRECTIONAL_GAITS[name]
+  return o === undefined ? [0, 1] : [Math.round(Math.sin(o) * 1e6) / 1e6, Math.round(Math.cos(o) * 1e6) / 1e6]
+}

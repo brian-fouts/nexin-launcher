@@ -298,7 +298,7 @@ describe('shots and the muzzle-fx pool (P3, P5)', () => {
     expect(hsl.s).toBeGreaterThan(0.6)
   })
 
-  it('a spread shot: one flash, 8-12 pellets in a ~10 deg cone, 4-6 smoke puffs that rise and never go under the floor', () => {
+  it('a spread shot: one flash (bloom + hot core), 8-12 pellets in a ~10 deg cone, 4-6 smoke puffs that rise and never go under the floor', () => {
     const scene = new THREE.Scene(); let now = 0
     // seeded: with Math.random a pellet at the cone's edge plus its drop sometimes read just over 6 deg (flaky)
     let seed = 12345
@@ -307,11 +307,11 @@ describe('shots and the muzzle-fx pool (P3, P5)', () => {
     const at = V(0, 1.4, 0), dir = V(0, 0, 1)
     fx.emit('spread', at, dir)
     const live = (l: keyof typeof fx.layers) => fx.layers[l].live(now)
-    expect(live('flash')).toBe(1)
+    expect(live('flash')).toBe(2) // an orange bloom and a smaller hot core on it (AD8)
     expect(live('pellet')).toBeGreaterThanOrEqual(8); expect(live('pellet')).toBeLessThanOrEqual(12)
     expect(live('smoke')).toBeGreaterThanOrEqual(4); expect(live('smoke')).toBeLessThanOrEqual(6)
-    now = 0.1; fx.tick()
-    expect(live('flash')).toBe(0) // <= 0.06 s
+    now = 0.2; fx.tick()
+    expect(live('flash')).toBe(0) // FLASH_LIFE (0.14 s): 2-3 frames
     const P = fx.layers.pellet.points.geometry.attributes.position.array as Float32Array
     for (let i = 0; i < live('pellet'); i++) {
       const d = V(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]).sub(at)

@@ -10,7 +10,7 @@ import { HULL_PX, SCALE, SHIP_R, TEAMS, NEUTRAL, pieceDir } from "./ships";
 import { LASER_LEN, RING_R, CURSOR_PX } from "./fx";
 import {
   PS, TILE, BELT, CARRY, BELT_PERIOD, NB8, PORTAL_HUES, beltOffset, conveyorChannel, lipKey, lipSprite, penGrating,
-  platesIn, railBody, railFooting, railShadow, DECK, type RailKind, type Sprite,
+  platesIn, railBody, railFooting, railShadow, gateChevrons, N, E, S_, W, DECK, type RailKind, type Sprite,
 } from "./platform";
 import { GALAXY } from "./galaxy";
 
@@ -316,12 +316,15 @@ export function drawBeam(g: CanvasRenderingContext2D, fx: Atlas, team: number, x
   g.globalAlpha = 1;
   g.setTransform(k, 0, 0, k, cam.ox, cam.oy);
 }
+/** The missile's draw scale (owner 2026-12-13: "missiles should be bigger ... about 25-30% as wide as the ship"):
+ *  the 12 x 4 body becomes 24 x 8 world px, 8 / HULL_LEN 30 = 27% of the ship. */
+export const MISSILE_SCALE = 2;
 /** Seeker missile: body, team nose light, flickering exhaust (the smoke trail is the game's pooled puffs: drawPuff). */
 export function drawMissile(g: CanvasRenderingContext2D, fx: Atlas, team: number, x: number, y: number, ang: number, t: number, cam: Cam) {
-  const K = KEYS[TEAMS[team] ? team : 0], co = Math.cos(ang), si = Math.sin(ang);
-  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 7, y - si * 7, ang, 1.3, 0.95, cam);
-  drawFrame(g, fx, K.missile, x, y, ang, 1, 1, cam);
-  drawFrame(g, fx, K.light, x + co * 6, y + si * 6, 0, 0.75, 0.8 + 0.2 * Math.sin(t * 40), cam);
+  const K = KEYS[TEAMS[team] ? team : 0], co = Math.cos(ang), si = Math.sin(ang), S = MISSILE_SCALE;
+  drawFrame(g, fx, (Math.floor(t * 30) & 1) ? "exhaust1" : "exhaust0", x - co * 7 * S, y - si * 7 * S, ang, 1.3 * S, 0.95, cam);
+  drawFrame(g, fx, K.missile, x, y, ang, S, 1, cam);
+  drawFrame(g, fx, K.light, x + co * 6 * S, y + si * 6 * S, 0, 0.75 * S, 0.8 + 0.2 * Math.sin(t * 40), cam);
 }
 /** A smoke puff of the missile trail: thick and long so it reads at game zoom (rule 15: "massive damage"); grows
  *  3 -> 11 px and fades over its life (pool ~24 puffs per missile, one every ~25 ms, life ~0.9 s). */
@@ -331,6 +334,9 @@ export function drawPuff(g: CanvasRenderingContext2D, fx: Atlas, x: number, y: n
   const q = age / life;
   drawFrame(g, fx, "smoke" + (seed % 3), x, y, seed * 1.3, (3 + 8 * Math.sqrt(q)) / 9, 0.9 * (1 - q) * (1 - q * 0.3), cam);
 }
+/** The grenade's draw scale (owner 2026-12-13: "grenades need to be a lot bigger"): the 5.9 x 3.1 world px canister
+ *  (fx.ts grenade: capsule 2 x (5.5 + 6.2) x 2 x 6.2 at 1/4) drawn 4x: 23 x 12 px, most of a 30 px hull. */
+export const GRENADE_SCALE = 4;
 /** A grenade in flight: u = 0..1 of the lob from (x0, y0) to (x1, y1); the canister grows to 1.5x at the apex while
  *  its shadow on the deck separates (drawn down-right), with a fading dotted amber trail behind it. */
 export function drawGrenade(g: CanvasRenderingContext2D, fx: Atlas, x0: number, y0: number, x1: number, y1: number, u: number, t: number, cam: Cam) {
@@ -339,11 +345,11 @@ export function drawGrenade(g: CanvasRenderingContext2D, fx: Atlas, x0: number, 
     const v = u - i * 0.07;
     if (v < 0) break;
     const h = Math.sin(v * Math.PI);
-    drawFrame(g, fx, "trail", x0 + (x1 - x0) * v, y0 + (y1 - y0) * v - h * 6, 0, 0.8, 0.8 * (1 - i / 9), cam);
+    drawFrame(g, fx, "trail", x0 + (x1 - x0) * v, y0 + (y1 - y0) * v - h * 6, 0, 0.5 * GRENADE_SCALE, 0.8 * (1 - i / 9), cam);
   }
-  const h = Math.sin(u * Math.PI), x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
-  drawFrame(g, fx, "gshadow", x + h * 9, y + h * 9, 0, 0.6 + 0.2 * (1 - h), 0.8 - 0.4 * h, cam);
-  drawFrame(g, fx, "grenade" + (Math.floor(t * 16) & 3), x, y - h * 6, 0, 1 + 0.5 * h, 1, cam);
+  const S = GRENADE_SCALE, h = Math.sin(u * Math.PI), x = x0 + (x1 - x0) * u, y = y0 + (y1 - y0) * u;
+  drawFrame(g, fx, "gshadow", x + (h * 9 + 3) * S * 0.5, y + (h * 9 + 3) * S * 0.5, 0, (0.6 + 0.2 * (1 - h)) * S, 0.8 - 0.4 * h, cam);
+  drawFrame(g, fx, "grenade" + (Math.floor(t * 16) & 3), x, y - h * 6, 0, (1 + 0.5 * h) * S, 1, cam);
 }
 /** An explosion u s after it went off: flash, fireball, smoke, debris; the scorch decal fades over 3 s. With `reach`
  *  (grenade, rule 14) shrapnel streaks radiate and stop where walls stop them: reach[i] = free distance along
@@ -456,6 +462,9 @@ function stamp(g: CanvasRenderingContext2D, c: { cv: HTMLCanvasElement; ox: numb
 export interface ArenaMap { grid: string[]; tile?: number; stands: number[][]; neutral?: number[] | null; capture_r: number }
 const isHole = (ch: string) => ch === "o" || ch === "~";
 const isWall = (ch: string) => ch === "#" || ch === "%";
+/** A one-way wall (E/N/S/W): drawn as a red rail with chevrons; walls join it like another wall. */
+const GATE_WAYS: Record<string, [number, number]> = { E: [1, 0], W: [-1, 0], N: [0, -1], S: [0, 1] };
+const isRail = (ch: string) => isWall(ch) || ch in GATE_WAYS;
 const CONV = ">v<^";
 /** The arena's live pieces, found once (typed arrays: no allocation per frame). */
 export interface ArenaIndex { conv: Int32Array; portals: Int32Array; switches: Int32Array }
@@ -565,7 +574,7 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   m.stands.forEach(([sx, sy], t) => ring(sx, sy, COLS[t] ?? COLS[0]));
   if (m.neutral) ring(m.neutral[0], m.neutral[1], NEUTRAL.body);
   // pens, conveyor channels, teleporter pads, wall footings, then rail shadows (all on deck: no shadow on space)
-  const wallMask4 = (cx: number, cy: number) => (isWall(at(cx, cy - 1)) ? 1 : 0) | (isWall(at(cx + 1, cy)) ? 2 : 0) | (isWall(at(cx, cy + 1)) ? 4 : 0) | (isWall(at(cx - 1, cy)) ? 8 : 0);
+  const wallMask4 = (cx: number, cy: number) => (isRail(at(cx, cy - 1)) ? 1 : 0) | (isRail(at(cx + 1, cy)) ? 2 : 0) | (isRail(at(cx, cy + 1)) ? 4 : 0) | (isRail(at(cx - 1, cy)) ? 8 : 0);
   // + diagonal bits (thick walls): the diagonal is wall and so are both its sides
   const wallMask = (cx: number, cy: number) => {
     const m4 = wallMask4(cx, cy), w = (dx: number, dy: number) => isWall(at(cx + dx, cy + dy));
@@ -608,6 +617,14 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
     const mk = wallMask(cx, cy), pn = ch === "#" ? penNear(cx, cy) : -1;
     const kind: RailKind = ch === "%" ? "bounce" : pn >= 0 ? (`pen${pn}` as RailKind) : "rail";
     stamp(g, cached(pa, `rail.${kind}.${mk}`, () => railBody(mk, kind)), X(cx), Y(cy)); // one variant: runs stay continuous
+  }
+  // ---- one-way walls: a red rail across the way (its full tile, like the server's gate_bar), chevrons on top
+  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) {
+    const way = GATE_WAYS[at(cx, cy)];
+    if (!way) continue;
+    const mk = way[0] ? N | S_ : E | W;
+    stamp(g, cached(pa, `rail.gate.${mk}`, () => railBody(mk, "gate")), X(cx), Y(cy));
+    gateChevrons(g, X(cx), Y(cy), way[0], way[1]);
   }
   // ---- flag stands (pedestal + a dashed deck ring at the capture radius), the neutral stand, switch bases
   const stand = (sx: number, sy: number) => {

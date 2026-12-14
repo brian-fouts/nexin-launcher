@@ -37,6 +37,10 @@ export const BLEND = 0.15
 export const NO_TRACK = ['die', 'reload']
 /** The death drop: fall time range (s), bounce height (m) and time (s), sideways speed away from the body (m/s). */
 export const DROP = { fall: [0.3, 0.5], bounce: 0.03, bounceTime: 0.16, push: 0.6 } as const
+/** While the body falls with the gun still in hand: the barrel tips at most this far below level (rad), and its lowest
+ *  point stays this far above the floor (m). The fist turns down as the arm goes limp; the gun never hangs straight
+ *  down through the floor (AD7). */
+export const FALL_TIP = { maxDown: THREE.MathUtils.degToRad(35), floorGap: 0.02 } as const
 
 export function gunUrl(id: string, detail: GunDetail): string {
   return detail === 'game' ? `/art/characters/guns/game/${id}.glb` : `/art/characters/guns/${id}.glb`
@@ -229,7 +233,9 @@ export function gunDrawables(scene: THREE.Object3D): THREE.Object3D[] {
 
 type Look = 'flash' | 'pellet' | 'smoke'
 /** Pool slots per look (256 in all). When a look is full its oldest particle is recycled. */
-export const POOL = { flash: 16, pellet: 144, smoke: 96 } as const
+export const POOL = { flash: 32, pellet: 128, smoke: 96 } as const
+/** Seconds a muzzle flash shows: 2-3 frames at 15-20 fps (AD8). */
+export const FLASH_LIFE = 0.14
 export const POOL_SIZE = POOL.flash + POOL.pellet + POOL.smoke
 const LOOK: Record<Look, { color: string; additive: boolean; soft: number; lumpy: number }> = {
   flash: { color: '#ffa040', additive: true, soft: 0.2, lumpy: 0 }, // warm orange-yellow, not a white halo (18c2)
@@ -271,14 +277,15 @@ class Layer {
   readonly points: THREE.Points
   readonly n: number
   next = 0
-  born: Float32Array; life: Float32Array; size: Float32Array; grow: Float32Array; drag: Float32Array; lift: Float32Array
+  born: Float64Array; life: Float32Array; size: Float32Array; grow: Float32Array; drag: Float32Array; lift: Float32Array
   p0: Float32Array; v0: Float32Array
   private pos: THREE.BufferAttribute; private sz: THREE.BufferAttribute; private al: THREE.BufferAttribute
   /** Drawn once (its shader compiled with the scene, P4); after that hidden whenever nothing is live. */
   rendered = false
   constructor(readonly look: Look, n: number) {
     this.n = n
-    this.born = new Float32Array(n).fill(-1e9); this.life = new Float32Array(n).fill(1)
+    // birth times in 64 bits: a clock in seconds since the epoch (or a long-open page) loses whole seconds in 32
+    this.born = new Float64Array(n).fill(-1e12); this.life = new Float32Array(n).fill(1)
     this.size = new Float32Array(n); this.grow = new Float32Array(n); this.drag = new Float32Array(n); this.lift = new Float32Array(n)
     this.p0 = new Float32Array(n * 3); this.v0 = new Float32Array(n * 3)
     const g = new THREE.BufferGeometry()
@@ -302,7 +309,9 @@ class Layer {
     this.points.onBeforeRender = (renderer, _scene, camera) => {
       this.rendered = true
       renderer.getDrawingBufferSize(s.v2)
-      mat.uniforms.uScale.value = (s.v2.y * camera.projectionMatrix.elements[5]) / 2
+      // sizes are metres in the points' own frame: a scaled parent (the Gunners' group, game units per metre) scales
+      // the depth they are divided by, so it scales the size too (before: 41x too small to see in the game)
+      mat.uniforms.uScale.value = (s.v2.y * camera.projectionMatrix.elements[5]) / 2 * this.points.matrixWorld.getMaxScaleOnAxis()
     }
   }
   /** Takes the next slot (the oldest when all are live). */
@@ -364,7 +373,9 @@ export class MuzzleFx {
     const up = s.c.crossVectors(side, dir).normalize()
     const v = s.p, p = s.i
     p.copy(at).addScaledVector(dir, 0.06)
-    this.layers.flash.take(now, kind === 'lob' ? 0.08 : 0.06, f.flash, 1.6, 0, 0, p, v.set(0, 0, 0))
+    // the flash: an orange bloom and a smaller hot core on it (additive: white-hot at the centre), 2-3 frames (AD8)
+    this.layers.flash.take(now, FLASH_LIFE * (kind === 'lob' ? 1.3 : 1), f.flash, 1.6, 0, 0, p, v.set(0, 0, 0))
+    this.layers.flash.take(now, FLASH_LIFE * 0.7, f.flash * 0.45, 1.2, 0, 0, p, v)
     const pellets = f.pellets[0] + Math.floor(r() * (f.pellets[1] - f.pellets[0] + 1))
     for (let k = 0; k < pellets; k++) {
       const a = r() * Math.PI * 2, c = Math.sqrt(r()) * f.cone
@@ -524,6 +535,7 @@ export class LongGun {
       s.q3.copy(plain).multiply(this.held)
       this.quaternion.slerp(s.q3, smooth(this.weight))
     }
+    if (dead) this.keepUp(floor)
     this.write()
     // shots, once per loop (P5)
     const key = clip?.button ?? clip?.name
@@ -555,6 +567,33 @@ export class LongGun {
     const dir = s.x.copy(Z).applyQuaternion(this.quaternion)
     this.fx.emit(t.fire, at, dir)
     this.shotsFired++
+  }
+
+  /** A falling body's gun, still in hand: pitched up about the grip (heading kept) so the barrel tips at most
+   *  FALL_TIP.maxDown below level and no corner of the gun goes under the floor (no allocation). */
+  private keepUp(floor: number) {
+    const dir = s.x.copy(Z).applyQuaternion(this.quaternion)
+    const flat = Math.hypot(dir.x, dir.z)
+    const minY = -Math.sin(FALL_TIP.maxDown)
+    if (dir.y < minY) {
+      // the barrel's heading, or the body's facing when it points straight down
+      if (flat > 1e-3) s.y.set(dir.x / flat, 0, dir.z / flat)
+      else s.y.copy(this.o.facing?.() ?? Z).setY(0).normalize()
+      const c = Math.sqrt(1 - minY * minY)
+      s.z.set(s.y.x * c, minY, s.y.z * c)
+      this.quaternion.premultiply(s.q3.setFromUnitVectors(dir, s.z))
+    }
+    // then the floor: raise the barrel 10 deg at a time until the lowest corner clears it (up to level)
+    for (let i = 0; i < 9 && this.position.y - this.depth(this.quaternion) < floor + FALL_TIP.floorGap; i++) {
+      dir.copy(Z).applyQuaternion(this.quaternion)
+      const f = Math.hypot(dir.x, dir.z)
+      if (f > 1e-3) s.y.set(dir.x / f, 0, dir.z / f); else s.y.copy(this.o.facing?.() ?? Z).setY(0).normalize()
+      const up = Math.min(0, Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1)) + THREE.MathUtils.degToRad(10))
+      const y = Math.sin(up), c = Math.cos(up)
+      s.z.set(s.y.x * c, y, s.y.z * c)
+      s.q3.setFromUnitVectors(dir, s.z)
+      this.quaternion.premultiply(s.q3)
+    }
   }
 
   /** The lowest point of the gun's box below its origin, at orientation q. */
