@@ -208,7 +208,7 @@ ITEMS = {
 SURFACE_MOVERS = ("drag", "arm", "grapple")
 WATER_SPEED = 1.0  # x the land run speed
 WATER_REVEALS = False  # a chonk in the river lifts no fog (the ally rule is "on the other side")
-FOUNTAIN_R = 40  # 3c fix round 1: r + HOOK_R 18 = 58 as before (was 45 with HOOK_R 13)
+FOUNTAIN_R = 41  # 3c rounds 1-2: about r + HOOK_R 58 as before HOOK_R 18, and larger than a chonk 6 (40)
 FOUNTAIN = (MID, H / 2, FOUNTAIN_R)  # hooks reflect off it (circle normal, a bounce); chonks can't walk into it
 FOUNTAIN_ANCHOR = "fountain"  # a grapple's anchor when it bit the fountain (else the Wall entity it holds)
 PLACE_GAP = 2 * (BASE_R + LEVEL_R * MAX_CHONK) + 8  # 88: gaps between a Wall and the edges, stall, fountain, waterlines

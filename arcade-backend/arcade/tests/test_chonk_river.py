@@ -17,9 +17,6 @@ def note(line):
 
 
 # ---- Done means 1: the fountain fits a chonk 6 past it on all four sides ----
-# 3c fix round 1 (level-designer 2026-12-14): FOUNTAIN_R 40 equals a chonk 6 (R6 40), so "reads larger than the
-# biggest chonk" fails; reported to the game-designer, not retuned. strict: red once it passes again.
-@pytest.mark.xfail(strict=True, reason="FOUNTAIN_R 40 == R6 40: game-designer to decide")
 def test_fountain_gaps():
     fx, fy, fr = ch.FOUNTAIN
     assert (fx, fy, fr) == (ch.MID, ch.H / 2, ch.FOUNTAIN_R) and ch.PLACE_GAP == 2 * R6 + 8 == 88
