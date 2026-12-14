@@ -492,6 +492,17 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   they ride the thighs. Gate: art-pose `stringsHang` on gunner `die` (each chain swings >= 20 deg against the hips,
   ends no more than 1 cm above its root; files without String joints are not judged). Full 2.31 MiB, game 0.54 MiB.
   **arcade-frontend** still ships the old game LOD until its next art image takes `characters/game/gunner.glb`.
+- **Hip strings review 2026-12-14 (art-director, 2c9adf0a): FAIL fix=artist.** Right: in the fall (die f30-f40) the
+  strings now hang down the body and swing off the hip as it drops; the stiff horizontal stick-out is gone. Wrong:
+  (1) die end pose (f50-f68, t=3.3-4.5 s), game camera: the strings lie as straight, parallel, evenly spaced rods
+  fanned out past the hip onto the grass, a fork/rake sticking out of the body, and more visible from the game camera
+  than the old ones (which lay along the thigh). Cause: 7 strings on 2 chains of 2 joints, so each group moves as one
+  rigid comb and cannot curve. (2) run (and walk passing frames): the strings jut forward horizontally off the front of
+  the thigh like bristles, against gravity and the run's drag; before they rode the thigh. Wanted: in the end pose the
+  strings settle slack against the thigh/hip/cloak, tips no more than ~5 cm past the hip silhouette, curved and
+  slightly uneven (more joints and/or per-string spread/twist, more body friction); in walk/run they hang down and
+  trail slightly back, never more than ~35 deg forward of the thigh. Recorded from the artist's GIFs/crops and
+  Blender renders (/tmp/gunner-die-review); the next review records with art-motion.py.
 - **Open items:** scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 
