@@ -14,19 +14,19 @@
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
-#   82a51d66adc183f60c18028ee06880ad717de7e0679d1a1aaeb0bd16e57187a7  characters/game/ganfaul.glb
+#   ddc71e8541d7a7d3690dcef4995a9b7a42df916087c8df7816428a7631671af4  characters/game/ganfaul.glb
 #   a4044ff95797d7c21ff78e8876418120f1adc935fb4cd6a656827a621b3e97df  characters/game/goblin.glb
 #   88441ad964264b2f87d6a80c5c85ba16d1b66d6a9440e984dce5280c685a8a36  characters/game/gunner-team-mask.png
 #   357dca75f3cc4e706b261869fdd2d6dde986b5e1dcb6fd914af78758dc003a31  characters/game/gunner.glb
 #   fadd1c714bffcdf2301c49e825ff5f48f196934e24a6d809e8deb4038c0c9c24  characters/game/harpy.glb
 #   26b9834a8b6f69a0af2682e31fbc58d655f93897906aa6ae4d99d30864a5175c  characters/game/ice-dragon.glb
-#   5a412185bd92b0e738b0372b2154075801ead734a473cb34bce2329b3900ac5b  characters/game/knight.glb
+#   e62299c309e6d36e922db3ef38f4c829446b2d5e6a21721e0028524aa6f73792  characters/game/knight.glb
 #   417da04c327ddecfad4f006a48de8b549312f6b83dafe5a4eabc89ee62c1bab6  characters/game/minotaur.glb
 #   e7cd70a197b148f7351607847ef4d45eeecc4b1e71ed69512dfd33a1eee8cdbb  characters/game/mutant.glb
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
-#   60d025303c81cc900c61ffacffd657476466efb03f431ab34304c353cfb060dd  characters/game/pirate.glb
-#   a1b224805339058c0f0052f3d1ad77f294f84fda92785fcd964ad9426716293c  characters/game/swordsman.glb
+#   30b5d48096ae7d662b4fb57bc160dc8a6b582647ade75ae56027cea9d09f459a  characters/game/pirate.glb
+#   05519c93b96f2827d3aae99bb53da01f7258d4bc2c21f2e02c8dfd2a33f93eb6  characters/game/swordsman.glb
 #   3a9691006fb59300f05b904fca4ba7bbe7d4637b919646af30482265626666e5  characters/game/troll.glb
 #   36d26c09d491dde99166bb1424d6fd3c51540f6db333224232a7e486c4641870  characters/game/warrok.glb
 #   2c8451d2ae7da1aa291a954062579afa6b992c29c68e959906483893631787b4  characters/game/wendigo.glb
@@ -38,7 +38,7 @@
 #   8a0c20f7b87bbf055212e72930ec75932ebd0e2a00513bc12f6a524774004739  textures/flintlock/old-fort/stone_brick_wall_001_nor_gl.jpg
 #   1c218ee40bccba5ffb1f1e7559548a9a0a3cbed3a8e6e055aeca93b5ffad4f43  textures/flintlock/quarry/quarry_wall_diff.jpg
 #   9f2e79d4f7768bc635b6c6175ffce78c6d5fa27cdc55071519c59648b0fa7398  textures/flintlock/quarry/quarry_wall_nor_gl.jpg
+#   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-#   87f2a8ca9232b61637721a2c842e8299eb2c57f11d16daf420aa44f21256ab04  textures/flintlock/quarry/rocky_terrain_diff_512.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:89d751f5b9d2f3e1760f545387ddab19b58cb971993fb90bfc491de850a068b6
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:663fe5983d80faf4a75d61831dd3fc88cb95ede88ceedadd842c47c6eaca9a5a

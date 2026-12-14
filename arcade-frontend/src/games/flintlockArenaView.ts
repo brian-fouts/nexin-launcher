@@ -61,6 +61,27 @@ export function kitMaterial(shade: number, grain: THREE.Texture, repeat: number)
   return m;
 }
 
+/** The skirt's large-scale break-up (CTF Quarry edge review: no repeat grid at 32:9): the diffuse is multiplied by a
+ *  blurred (mip-biased) sample of itself at SKIRT_MACRO.scale, turned 37 deg, so broad light and dark patches several
+ *  repeats wide drift across the tiling. Same texture, no extra fetch or file; one extra lookup per pixel. */
+export const SKIRT_MACRO = { scale: 0.23, bias: 6, gain: 0.6 };
+export function skirtMacro(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace("#include <map_fragment>", `#include <map_fragment>
+#ifdef USE_MAP
+  {
+    vec2 muv = mat2(0.7986, -0.6018, 0.6018, 0.7986) * vMapUv * ${SKIRT_MACRO.scale.toFixed(3)} + vec2(0.37, 0.11);
+    vec3 macroC = texture2D(map, muv, ${SKIRT_MACRO.bias.toFixed(1)}).rgb;
+    vec3 meanC = texture2D(map, vMapUv, 16.0).rgb; // the top mip: the texture's mean colour
+    float k = dot(macroC, vec3(0.2126, 0.7152, 0.0722)) / max(1e-3, dot(meanC, vec3(0.2126, 0.7152, 0.0722)));
+    diffuseColor.rgb *= clamp(1.0 + (k - 1.0) * ${SKIRT_MACRO.gain.toFixed(2)}, 0.55, 1.45);
+  }
+#endif`);
+  };
+  m.customProgramCacheKey = () => "skirt-macro";
+  return m;
+}
+
 /** The renderer calls the load gate needs (a WebGLRenderer, or a stub in tests). */
 export type GateRenderer = { initTexture(t: THREE.Texture): void; compile(s: THREE.Object3D, c: THREE.Camera): unknown;
   compileAsync?(s: THREE.Object3D, c: THREE.Camera): Promise<unknown> };
@@ -102,7 +123,7 @@ export class ArenaView {
       if (mesh) this.floors[lv] = mesh;
     });
     // step 7: the ground beyond the walls (no void at the edge), diffuse only, as the edge floor's shade
-    const skirtMat = std(sets.skirt, look.floorShade[0], 1);
+    const skirtMat = skirtMacro(std(sets.skirt, look.floorShade[0], 1));
     M.skirt.forEach((d, i) => this.add(d, skirtMat, `skirt${i}`));
     const stoneMat = std(stoneSet, look.stoneShade, stoneSet.roughness as number);
     this.add(M.cliffs, stoneMat, "cliffs");

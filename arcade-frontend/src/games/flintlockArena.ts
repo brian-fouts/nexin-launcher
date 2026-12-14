@@ -242,10 +242,20 @@ export function skirtMeshes(L: Layout, set: TexSet): MeshData[] {
   const piece = (x0: number, z0: number, x1: number, z1: number) => {
     const m = mesh();
     const c: P3[] = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
-    quad(m, c, c.map(([x, , z]) => floorUv(x, z, 0, set.repeat)), [0, 1, 0]);
+    quad(m, c, c.map(([x, , z]) => skirtUv(x, z, set.repeat)), [0, 1, 0]);
     return m;
   };
   return [piece(-S, -S, w + S, 0), piece(-S, h, w + S, h + S), piece(-S, 0, 0, h), piece(w, 0, w + S, h)];
+}
+
+/** The skirt's texture turns SKIRT_TURN deg against the arena grid (CTF Quarry edge review: its repeat lined up with
+ *  the walls and read as a patio grid). One turn for all 4 pieces, so they join with no seam; the material's
+ *  large-scale blend (flintlockArenaView.ts skirtMacro) breaks the repeat up. */
+export const SKIRT_TURN = 29;
+/** The skirt UV of world (x, z): floorUv turned by SKIRT_TURN (still `repeat` world units per UV). */
+export function skirtUv(x: number, z: number, repeat: number): [number, number] {
+  const [u, v] = floorUv(x, z, 0, repeat), r = (SKIRT_TURN * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  return [c * u - s * v, s * u + c * v];
 }
 
 // ------------------------------------------------------------------ draw height on stairs (step 4 review ruling)

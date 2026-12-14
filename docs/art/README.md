@@ -496,7 +496,7 @@ Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private 
 - Old Fort: `cobblestone_floor_08` (Rob Tuytel; repo diffuse + new `nor_gl`), `stone_brick_wall_001` (Dimitrios
   Savva, Rico Cilliers; 25% colour, mean 0.42), skirt `forest_ground_04` (Rob Tuytel, Rico Cilliers; 512, 60%, 0.36).
 - Quarry: `rocky_gravel` (Dario Barresi, Dimitrios Savva; mean 0.52, hue 35), `quarry_wall` (Dimitrios Savva; 0.50,
-  hue 35, grain about -35 deg: face UVs rotate to level it), skirt `rocky_terrain` (Amal Kumar; 512, 70%, 0.45).
+  hue 35, grain about -35 deg: face UVs rotate to level it), skirt `rock_ground` (Rob Tuytel; 512, saturation 0.11, 0.45, repeat 900 turned 29 deg + large-scale blend; was `rocky_terrain`, read as a patio).
 - Grading: luma by a gamma curve (never clips), chroma scaled with it. Gravel and quarry_wall are set to a mean-colour
   saturation of 0.13 (keep 14% / 38%): at the brief's 35% the gravel stayed red-brown (sat 0.30, outside 0.10-0.18).
 - Step 3 review (de773f5): `stone_brick_wall_001` regraded neutral (albedo saturation 0.03, mean 0.42); gravel and

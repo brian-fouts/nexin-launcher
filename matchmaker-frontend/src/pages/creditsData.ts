@@ -115,7 +115,7 @@ export const CREDITS: Section[] = [
       { what: 'forest_ground_04 (Old Fort earth beyond the walls: smaller, regraded)', by: 'Rob Tuytel and Rico Cilliers, Poly Haven', url: 'https://polyhaven.com/a/forest_ground_04', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'rocks_ground_01 (Quarry floors, gravel and broken rock: regraded pale warm stone)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/rocks_ground_01', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'quarry_wall (Quarry cliffs, rock pieces and braziers: regraded pale warm stone)', by: 'Dimitrios Savva, Poly Haven', url: 'https://polyhaven.com/a/quarry_wall', ...CC0, usedIn: 'Capture the Flag' },
-      { what: 'rocky_terrain (Quarry rim shelf: smaller, regraded)', by: 'Amal Kumar, Poly Haven', url: 'https://polyhaven.com/a/rocky_terrain', ...CC0, usedIn: 'Capture the Flag' },
+      { what: 'rock_ground (Quarry rim shelf: smaller, regraded grey-beige)', by: 'Rob Tuytel, Poly Haven', url: 'https://polyhaven.com/a/rock_ground', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'barrel_03 (Capture the Flag: powder barrels and kegs, decimated)', by: 'Serhii Khromov, Poly Haven', url: 'https://polyhaven.com/a/barrel_03', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'stone_fire_pit (Capture the Flag: flag-room braziers, decimated)', by: 'Sebastian Platen, Poly Haven', url: 'https://polyhaven.com/a/stone_fire_pit', ...CC0, usedIn: 'Capture the Flag' },
       { what: 'ceramic_pot (Capture the Flag: tar pots, decimated)', by: 'Aron Lyczek, Poly Haven', url: 'https://polyhaven.com/a/ceramic_pot', ...CC0, usedIn: 'Capture the Flag' },

@@ -13,7 +13,7 @@ import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockAre
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
 import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { ROOM_PROP_CALLS, roomLayout, roomStoneMesh } from "./flintlockRooms";
-import { CAM, SKIRT, gapRim, underStairs, kitMeshes, skirtMeshes, skirtY } from "./flintlockArena";
+import { CAM, SKIRT, SKIRT_TURN, gapRim, underStairs, kitMeshes, skirtMeshes, skirtUv, skirtY } from "./flintlockArena";
 import { Heights } from "./flintlockLogic";
 import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
@@ -380,6 +380,28 @@ describe("step 7: the ground beyond the edge (no void, the camera stays centred)
         expect(covered((w * i) / 20, -1) && covered((w * i) / 20, h + 1)).toBe(true);
         expect(covered(-1, (h * i) / 20) && covered(w + 1, (h * i) / 20)).toBe(true);
       }
+    });
+    it(`${a}: the skirt texture is turned off the arena grid (not a multiple of 90 deg), one turn so pieces join seamlessly`, () => {
+      expect(SKIRT_TURN % 90).not.toBe(0);
+      const rep = ARENA_TEXTURES[a].skirt.repeat;
+      const [u0, v0] = skirtUv(0, 0, rep), [u1, v1] = skirtUv(rep, 0, rep);
+      expect(Math.hypot(u1 - u0, v1 - v0)).toBeCloseTo(1, 9); // a turn only: still `repeat` world units per UV
+      const uvAt = (m: { pos: number[]; uv: number[] }, x: number, z: number) => {
+        for (let i = 0; i < m.pos.length / 3; i++) if (m.pos[3 * i] === x && m.pos[3 * i + 2] === z) return [m.uv[2 * i], m.uv[2 * i + 1]];
+        return null;
+      };
+      const uvN = uvAt(S[0], -SKIRT, 0), uvW = uvAt(S[2], -SKIRT, 0); // where two pieces meet they give the same UV
+      expect(uvN).not.toBeNull();
+      expect(uvN).toEqual(uvW);
+    });
+    it(`${a}: the skirt material breaks the tiling up with a large-scale blend of its own diffuse`, () => {
+      const v = new ArenaView(L, fakeTextures(a), 16, KIT, BRAZIER);
+      let m: THREE.MeshStandardMaterial | null = null;
+      v.group.traverse((o) => { if (o.name === "skirt0") m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; });
+      expect(m!.customProgramCacheKey()).toBe("skirt-macro");
+      const sh = { fragmentShader: "#include <map_fragment>\n", vertexShader: "", uniforms: {} } as unknown as THREE.WebGLProgramParametersWithUniforms;
+      m!.onBeforeCompile(sh, {} as THREE.WebGLRenderer);
+      expect(sh.fragmentShader).toContain("texture2D(map, muv");
     });
     it(`${a}: decoration only: not walkable, not hit by rayGround (Heights stays the server grid)`, () => {
       expect(L.heights.level(-10, h / 2)).toBeNull();

@@ -52,8 +52,10 @@ export const ARENA_TEXTURES: Record<ArenaName, ArenaTextures> = {
         diffuse: of("quarry", "quarry_wall_diff.jpg"), normal: of("quarry", "quarry_wall_nor_gl.jpg"),
         px: 1024, repeat: 74, roughness: 0.9, albedo: 0.5, grainDeg: -35 },
     ],
-    skirt: { id: "rocky_terrain", use: "the rim shelf top", diffuse: of("quarry", "rocky_terrain_diff_512.jpg"),
-      px: 512, repeat: 300, roughness: 1, albedo: 0.45 },
+    // CTF Quarry edge fix: rocky_terrain read as a garden patio (pink flagstones, grass joints); rock_ground is grey-beige
+    // broken rock graded to the pit's hue at saturation 0.11, a step darker than the floor, at 3x the old scale
+    skirt: { id: "rock_ground", use: "the rim shelf top", diffuse: of("quarry", "rock_ground_diff_512.jpg"),
+      px: 512, repeat: 900, roughness: 1, albedo: 0.45 },
   },
 };
 

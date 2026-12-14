@@ -48,7 +48,7 @@ Budgets: triangles per instance and draw calls for the whole kind, inside R1/R2.
 | 6 | ramps: boxes + canvas `rampTex` white chevrons | **Old Fort:** Kenney `stairs-stone` (stoneShader). **Quarry:** the same stair piece in the quarry rock material, so it reads as rough steps cut in the rock. Chevrons deleted | Kenney + PH | as shipped | ≤ 2 | 4 |
 | 7 | walls: grey boxes (`#3f3b36`) | **Old Fort:** Kenney `wall` / `wall-pillar` / `wall-doorway` (crenellated tops, stoneShader grey), stretched to 64 x 110 per tile. **Quarry:** rock pillars and blocks: an artist-built rock block (bevelled, broken top, ≤ 200 tris) in `quarry_wall` | Kenney / PH | ≤ 400 per tile piece | ≤ 4 | 4 |
 | 8 | cliff-edge railings: thin metal boxes | **Old Fort:** a low coping-stone parapet (the Kenney `wall-half` profile cut down to ≤ 20 tall, without merlons). **Quarry:** a broken rock lip ≤ 12 tall | Kenney / PH | ≤ 60 per tile edge | ≤ 2 | 4 |
-| 9 | `#14171a` clear colour and fog (a void beyond the edge) | the surroundings skirt and the sky colour (see "Light and surroundings") | Old Fort: `forest_ground_04` (PH, Rob Tuytel, Rico Cilliers). Quarry: `rocky_terrain` (PH, Amal Kumar) + kit `rocks-large`/`rocks-small` | ≤ 6k | ≤ 3 | 4 |
+| 9 | `#14171a` clear colour and fog (a void beyond the edge) | the surroundings skirt and the sky colour (see "Light and surroundings") | Old Fort: `forest_ground_04` (PH, Rob Tuytel, Rico Cilliers). Quarry: `rock_ground` (PH, Rob Tuytel) + kit `rocks-large`/`rocks-small` | ≤ 6k | ≤ 3 | 4 |
 | 10 | flag rooms: a team `RingGeometry` + a glowing `CircleGeometry` | **deleted.** The flag on its stand, two team banners and two lit braziers (see "Flag rooms") | Kenney `flag`, `flag-banner-long`; PH `stone_fire_pit` (Sebastian Platen) geometry, decimated and retextured with the arena's stone set (level art pass); Effects-page fire | flag+stand ≤ 800, banner ≤ 200, brazier ≤ 400 | ≤ 4 | 5 |
 | 11 | `flagModel`: `CylinderGeometry` pole + `PlaneGeometry` cloth (base flag and carried flag) | Kenney `flag` with team cloth through one shared material (colour as a uniform, castle-buildings rule) | Kenney | ≤ 800 | in #10 | 5 |
 | 12 | powder barrel: red `CylinderGeometry` | PH `barrel_03` (Serhii Khromov), decimated to ≤ 400, staves painted dull red (`#7a2a1e`, roughness 0.8, worn to bare wood on the edges), black iron hoops, white powder stencil "XXX" baked into the texture | PH | ≤ 400 | 1 (instanced) | 5 |
@@ -158,7 +158,7 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
   never sees void.
   - **Old Fort:** trampled earth (`forest_ground_04`) outside the outer wall, with a few kit `rocks-small` and a road leading out
     of each gate if a gate faces outward.
-  - **Quarry:** the quarry rim, a rock shelf one level above the outer edge (`rocky_terrain`), so the arena reads as a
+  - **Quarry:** the quarry rim, a rock shelf one level above the outer edge (`rock_ground`; was `rocky_terrain`), so the arena reads as a
     pit cut into the hill.
   - The skirt is decoration only. It is not walkable, has no collision change and is not in `rayGround`.
 
@@ -530,7 +530,7 @@ Roughness is a material constant (no Rough/ARM map). Ids and authors checked on 
 | Old Fort | skirt | `forest_ground_04` (Rob Tuytel, Rico Cilliers) | earth outside the walls | diffuse 512 only | keep 60% colour, mean value 0.36 |
 | Quarry | 1 floor | `rocks_ground_01` (Rob Tuytel; step 5, replaced `rocky_gravel`) | all floors | diffuse + nor_gl | pale warm stone: saturation 0.13, hue 35, mean value 0.52, large patches flattened |
 | Quarry | 2 rock | `quarry_wall` (Dimitrios Savva) | cliff faces, rock blocks, lips, rock steps, scatter, braziers, the shelf face | diffuse + nor_gl | the same pale warm grade as the gravel, mean value 0.50 |
-| Quarry | skirt | `rocky_terrain` (Amal Kumar) | the rim shelf top | diffuse 512 only | keep 70% colour (moss allowed), mean value 0.45 |
+| Quarry | skirt | `rock_ground` (Rob Tuytel) | the rim shelf top | diffuse 512 only | grey-beige broken rock, hue 35, saturation 0.11 (no grass), mean value 0.45 |
 
 Set 3 stays empty in both arenas (headroom). Kenney kit pieces keep the shared castle colormap under stoneShader
 (not counted as a set). Expected GPU: about 23 MB per arena (4 x 1024 maps with mips + one 512), inside 40.
@@ -546,7 +546,7 @@ A repeat equal to the tile (64) or a multiple of it draws a grid: that is the de
 | `rocks_ground_01` | 82 (2.0 m) | stones 5-15 cm read as gravel and broken rock at the game camera |
 | `quarry_wall` | 74 (1.8 m) | |
 | `forest_ground_04` (skirt) | 129 (3.15 m) | |
-| `rocky_terrain` (skirt) | 300 | the scan covers 90 m; 300 keeps the slabs about 1 m and 0.6 units per texel at 512 |
+| `rock_ground` (skirt) | 900 | the scan covers 1.5 m; 900 (3x the old skirt) makes its stones broken rock, turned 29 deg off the grid, plus a large-scale blend of its own blurred diffuse (no repeat grid at 32:9) |
 
 - Floors: planar UV from world x/z, so the pattern runs on across tiles and levels with no seam.
 - Cliff faces and walls: world-space UV (u along the face, v = world height), so a 64-unit face never stretches.
@@ -626,6 +626,12 @@ L-10. /credits lists `stone_brick_wall_001`, `rocks_ground_01`, `quarry_wall`, `
 - For step 7 (skirt): `rocky_terrain` is saturated (0.42) next to the pale pit (0.13), and its slabs repeat visibly
   at 512. On the rendered frame, the rim reads as the same hill as the pit: saturation ≤ 0.25. The 4 side pieces each
   get a different UV rotation and offset, so no repeat is visible from the watcher camera.
+- *Quarry rim rebuilt (artist, 2026-12-14, art-director FAIL on 3b8a0357: patio flagstones, grass, ~150 px repeat):*
+  `rock_ground` (Rob Tuytel) graded to hue 35, saturation 0.11, mean 0.45; repeat 900 turned 29 deg off the arena grid
+  (one turn for the 4 pieces, so they join without a seam) and a large-scale blend of its own mip-blurred diffuse
+  (flintlockArenaView.ts `skirtMacro`, also on the Old Fort earth). Rendered at the game camera: shelf 0.38 / floor
+  0.41 luma, both saturation 0.22. The shelf face is still not built (the shelf sits level with the wall tops, no face
+  shows); when it is, it takes `rock_ground` too. Old Fort's dark strip at the wall foot is not done.
 
 ### Step 3 review rulings (2026-12-11, adc94a5)
 
