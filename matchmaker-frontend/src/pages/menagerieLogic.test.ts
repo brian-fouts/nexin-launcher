@@ -29,7 +29,7 @@ describe('menagerie', () => {
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
     expect(search(ALL, 'dragon').length).toBe(2) // (the Dragon Roost building is in the Stronghold)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
-    expect(ALL.filter((c) => c.review)).toEqual([]) // owner 2026-12-13: everything approved, nothing flagged
+    expect(ALL.filter((c) => c.review).map((c) => c.id)).toEqual(['archer']) // owner 2026-12-13: everything approved; the archer's new arrow waits (2026-12-14)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {

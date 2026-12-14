@@ -232,7 +232,7 @@ function flatArrow(g: Ctx, m: Mark) {
   const bx = m.x - Math.cos(m.ang) * len, by = m.y - Math.sin(m.ang) * len - up;
   g.strokeStyle = "#a07a4e"; g.lineWidth = 1.2;
   g.beginPath(); g.moveTo(m.x, m.y); g.lineTo(bx, by); g.stroke();
-  g.fillStyle = "#7a1f1a"; g.fillRect(bx - 1.5, by - 1.5, 3, 3);
+  g.fillStyle = "#8a7a66"; g.fillRect(bx - 1.5, by - 1.5, 3, 3); // the drab feather tuft (step 8: no red)
 }
 
 /** The tells on the ground before impact (no UI shapes): an archer's soft falling shadow over the last part of its

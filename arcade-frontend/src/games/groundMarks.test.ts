@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { archerShot, arrowPose, CAP, dragonBlast, FADE, FRESH, heat, heatTell, HEADROOM, KIND, LIFE, markAlpha, MarkPool, shadowTell, STICK } from "./groundMarksLogic";
+import { archerShot, ARROW_LEN, arrowPose, CAP, dragonBlast, FADE, FRESH, heat, heatTell, HEADROOM, KIND, LIFE, markAlpha, MarkPool, shadowTell, STICK } from "./groundMarksLogic";
 
 const seeded = (seed = 7) => { let s = seed; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
 const anywhere = () => true;
@@ -62,14 +62,16 @@ describe("Shroom World ground marks (tech D4)", () => {
     expect(arrows.length / 100).toBeGreaterThan(STICK - 0.15); expect(arrows.length / 100).toBeLessThan(STICK + 0.15);
     const o = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 };
     for (const a of arrows) {
-      expect(a.tilt * 180 / Math.PI).toBeGreaterThanOrEqual(30); expect(a.tilt * 180 / Math.PI).toBeLessThanOrEqual(60);
-      expect(a.bury).toBeGreaterThanOrEqual(1 / 3); expect(a.bury).toBeLessThanOrEqual(2 / 3);
+      // steep and mostly buried (step 8: a stick with a tuft, not a flag)
+      expect(a.tilt * 180 / Math.PI).toBeGreaterThanOrEqual(60); expect(a.tilt * 180 / Math.PI).toBeLessThanOrEqual(75);
+      expect(a.size).toBe(ARROW_LEN * T); // the same scale as in flight
       arrowPose(a, a.born, o);
       expect(o.y).toBeGreaterThan(0); // the nock stands above the ground ...
       expect(o.y + o.dy * a.size).toBeLessThan(0); // ... the head is in it
       expect(Math.hypot(o.x - post[0], o.z - post[1])).toBeLessThan(Math.hypot(a.x - post[0], a.y - post[1])); // leans toward the archer
       const shown = a.size * (1 - a.bury);
-      expect(shown).toBeGreaterThan(0.2 * T); expect(shown).toBeLessThan(0.5 * T);
+      expect(shown).toBeGreaterThanOrEqual(0.17 * T - 1e-9); expect(shown).toBeLessThanOrEqual(0.23 * T + 1e-9);
+      expect(o.y).toBeGreaterThan(0.15 * T); // the nock's height: most of the short shaft stands up
     }
   });
 

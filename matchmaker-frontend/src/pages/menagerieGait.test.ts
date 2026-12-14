@@ -141,10 +141,11 @@ describe('dragon breath aim (owner: attacks from the air)', () => {
 })
 
 describe('arrow', () => {
+  const vanesOf = (a: THREE.Group) => a.children.filter((o) => o.name === 'vane') as THREE.Mesh[]
   it('has its feathers on the shaft, near the nock (they used to float 8 cm off it)', () => {
     const a = makeArrow()
     a.updateMatrixWorld(true)
-    const vanes = a.children.filter((o) => (o as THREE.Mesh).geometry instanceof THREE.PlaneGeometry || (o as THREE.Mesh).geometry?.type === 'PlaneGeometry')
+    const vanes = vanesOf(a)
     expect(vanes).toHaveLength(3)
     for (const v of vanes) {
       const box = new THREE.Box3().setFromObject(v)
@@ -152,6 +153,35 @@ describe('arrow', () => {
       expect(box.min.z).toBeGreaterThan(0.03)
       expect(box.max.z).toBeLessThan(0.2)
     }
+  })
+  it('has small, swept, barred grey-brown feathers, no red (Shroom World step 8: they read as a pennant)', () => {
+    const a = makeArrow()
+    const v = vanesOf(a)[0]
+    const box = new THREE.Box3().setFromObject(v)
+    expect(box.max.z - box.min.z).toBeGreaterThan(0.04); expect(box.max.z - box.min.z).toBeLessThan(0.06) // ~5 cm long
+    expect(box.max.x - 0.004).toBeGreaterThan(0.007); expect(box.max.x - 0.004).toBeLessThan(0.011) // ~9 mm tall
+    const pos = v.geometry.getAttribute('position'), col = v.geometry.getAttribute('color')
+    // swept back: the tallest point is behind the vane's middle
+    let top = 0
+    for (let i = 1; i < pos.count; i++) if (pos.getX(i) > pos.getX(top)) top = i
+    expect(pos.getZ(top)).toBeLessThan((box.min.z + box.max.z) / 2)
+    // barred: two colours, the darker one for the bars; neither is red
+    const shades = new Set<string>()
+    for (let i = 0; i < col.count; i++) {
+      const c = new THREE.Color(col.getX(i), col.getY(i), col.getZ(i))
+      shades.add(c.getHexString())
+      const hsl = c.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace)
+      expect(hsl.s).toBeLessThan(0.3) // drab, not a bright dye
+    }
+    expect([...shades].sort()).toEqual(['4a3f35', '8a7a66'].sort())
+  })
+  it('stays under 300 triangles', () => {
+    let tris = 0
+    makeArrow().traverse((o) => {
+      const g = (o as THREE.Mesh).geometry
+      if (g) tris += (g.index ? g.index.count : g.getAttribute('position').count) / 3
+    })
+    expect(tris).toBeLessThanOrEqual(300)
   })
 })
 

@@ -336,6 +336,16 @@ plan's test).
 6. One arrow per mark spot; at most 32 in flight (cto/verifier: effects at most 3 ms a frame at 4x throttle on L5).
 7. Play area stays clear: no aim lines or UI shapes added; the falling-shadow tell stays as it is.
 
+### Artist part done (2026-12-14)
+
+- `makeArrow` (both shared copies): three 5 x 0.9 cm vanes, swept back (peak behind the middle, trailing edge at 70%),
+  7 vertex-coloured strips, three of them the darker bars; shaft and head unchanged; 74 tris in all.
+- Stuck pose (`groundMarksLogic`: `SHOWN` 0.17-0.23 T, `TILT` 60-75 deg, `ARROW_LEN` 0.7 T unchanged = flight scale).
+- Found on the way: the 3D layer has no ground mesh, so the buried part of a stuck arrow showed through the 2D ground
+  and every stuck arrow read about twice as long. `StuckArrows` now drops what is below y = 0 (shader discard).
+  Flying arrows that reuse these materials are unaffected above the ground.
+- The 2D fallback stroke's tuft is the feather colour (no red). Menagerie archer flagged for the owner's review.
+
 ### Open note (not this step)
 
 Castle Squabble's bowmen use the same archer model and drew "lasers" too (owner 2026-12-11). Once this flight works,

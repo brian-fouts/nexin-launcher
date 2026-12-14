@@ -76,7 +76,7 @@ export const CREATURES: Creature[] = [
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: 'new arrow: small barred grey-brown feathers, no red (Shroom World)', moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },

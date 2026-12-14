@@ -9,6 +9,20 @@ import { arrowPose, CAP, KIND, type MarkPool } from "./groundMarksLogic";
  *  as on the Effects page). */
 const MODEL_LEN = 0.795, THICK = 6;
 
+/** The ground is the 2D canvas under this layer (no ground mesh hides anything), so the buried part of a stuck arrow
+ *  would show through it and the arrow would read twice as long: its material drops what is below y = 0. */
+export const GROUND_CLIP = "if (vGroundY < 0.0) discard;";
+function underGround(src: THREE.Material): THREE.Material {
+  const m = src.clone();
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = "varying float vGroundY;\n" + sh.vertexShader.replace("#include <project_vertex>",
+      "#include <project_vertex>\n  vGroundY = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;");
+    sh.fragmentShader = "varying float vGroundY;\n" + sh.fragmentShader.replace("void main() {", "void main() {\n  " + GROUND_CLIP);
+  };
+  m.customProgramCacheKey = () => "stuck-arrow-ground-clip";
+  return m;
+}
+
 export class StuckArrows {
   readonly group = new THREE.Group();
   private parts: THREE.InstancedMesh[] = [];
@@ -26,7 +40,7 @@ export class StuckArrows {
     proto.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const im = new THREE.InstancedMesh(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), mesh.material as THREE.Material, cap);
+      const im = new THREE.InstancedMesh(mesh.geometry.clone().applyMatrix4(mesh.matrixWorld), underGround(mesh.material as THREE.Material), cap);
       im.count = 0;
       im.frustumCulled = false;
       this.parts.push(im);

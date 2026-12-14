@@ -110,8 +110,10 @@ export function archerShot(pool: MarkPool, rng: () => number, now: number, sx: n
   if (rng() >= STICK) return hole;
   const a = pool.spawn(KIND.arrow, p[0], p[1], now);
   a.ang = Math.atan2(p[1] - sy, p[0] - sx) + (rng() - 0.5) * 0.5;
-  a.tilt = (30 + 30 * rng()) * Math.PI / 180;
-  a.bury = 1 / 3 + rng() / 3;
+  // steep and mostly buried (docs/art/shroom-world.md step 8): ~0.2 T of shaft shows, so a short stick with a tuft,
+  // not a pole with a pennant
+  a.tilt = (TILT[0] + (TILT[1] - TILT[0]) * rng()) * Math.PI / 180;
+  a.bury = 1 - (SHOWN[0] + (SHOWN[1] - SHOWN[0]) * rng()) / ARROW_LEN;
   a.size = ARROW_LEN * T;
   return hole;
 }
@@ -122,8 +124,12 @@ export function dragonBlast(pool: MarkPool, rng: () => number, now: number, hx: 
   m.size = r * 1.2;
 }
 
-/** A stuck arrow's whole length in tiles: about half of it shows (~0.35 T, a third of a hero's height). */
+/** An arrow's whole length in tiles, the same in flight and stuck. */
 export const ARROW_LEN = 0.7;
+/** A stuck arrow's shaft above the path (tiles) and its angle from the ground (degrees), leaning back toward the
+ *  archer (brief step 8: about 0.2 T showing, 60-75 deg). */
+export const SHOWN = [0.17, 0.23] as const;
+export const TILT = [60, 75] as const;
 
 /** Where a stuck arrow is in the 3D layer (x, z = world x, y; up = +y): its nock and the unit vector to its head;
  *  while it fades it sinks into the ground. Writes into `out` (no allocation). */
