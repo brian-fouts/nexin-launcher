@@ -279,6 +279,9 @@ export class FountainFx {
   }
 
   /** The lodged hooks (their chains run to these points) still holding. */
+  /** Owner `o`'s pull ended: its grapnel lets go of the rim now (it's reeled in, chonkGrapple). */
+  release(o: string) { for (const l of this.lodged) if (l.on && l.o === o) l.on = false; }
+
   holds(now: number): readonly Lodged[] { return this.lodged.filter((l) => l.on && now >= l.from && now < l.until); }
 
   draw(g2: CanvasRenderingContext2D, now: number) {

@@ -16,7 +16,7 @@ import { FountainFx, drawFountain } from "./chonkFountain";
 import { FOUNTAIN_R, fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { ArmFlights } from "./chonkArm";
-import { drawFlyingGrapples, grapnelEye, preloadGrapnel, ropeTo } from "./chonkGrapple";
+import { GrapplePulls, drawFlyingGrapples, grapnelEye, preloadGrapnel, ropeTo } from "./chonkGrapple";
 import { WadeFx } from "./chonkWade";
 import { FlareFx } from "./chonkFlare";
 import { WallFx } from "./chonkWall";
@@ -59,6 +59,8 @@ export default function chonk(c: GameCtx): GameClient {
   const itemFx = new ItemFx(); // totems and mines: baked posts and pots, plant/settle, topple/snap, blasts, hooked pots (step 7)
   const arms = new ArmFlights(); // Giant's Arm flights (step 7 D)
   const lodgedRopes: [number, number, number, number][] = []; // (reused each frame)
+  const pulls = new GrapplePulls(); // grapple pulls: the caster's rope pose, the landing, the reel-in (step 7 F)
+  const grapPose = pulls.pose;
   preloadGrapnel();
   const wallFx = new WallFx(); // placed Walls: baked stakes, shudder, lean, collapse, lodged grapples (step 6)
   const wallSpots: [number, number][] = [], wallBites: [string, number, number][] = [];
@@ -201,7 +203,7 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "arm") { // Giant's Arm (step 7 D): the thrower heaves, the thrown one flails up (its lob: arms)
           const idOf = (name: string) => (g.roster ?? []).find((r: any) => r[1] === name)?.[0];
           const by = idOf(e.by), v = idOf(e.v);
-          if (by && v) orcs.heaved(by, v);
+          if (by && v) { orcs.heaved(by, v); arms.grabbed(v, by); } // its hand holds it first (the hoist)
         }
         else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); gore(g, e, now, 30); }
         else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
@@ -328,6 +330,9 @@ export default function chonk(c: GameCtx): GameClient {
       for (const [px, py, ex, ey] of lodgedRopes) ropeTo(g2, px, py, ex, ey, 0, "p"); // taut hemp ropes (step 7 F)
       lodgedRopes.length = 0;
       drawFlyingGrapples(g2, g.grapples, pos as any); // grapnels flying out or dragged back, their ropes sagging
+      pulls.update(g.grapples, pos as any, now);
+      for (const id of pulls.arrived) { fountainFx.release(id); orcs.landed(id); } // the pull ended: on its feet, reel in
+      pulls.draw(g2, pos as any, now);
       for (const hk of hooks) hk.al = hk.fa;
       if (g.me && bare) { // the whole enemy bank, revealed round allies there, my team's hook tips and Flares (plan Q2)
         const ex = enemyBank(g.me.tm, g.river, g.w);
@@ -371,8 +376,11 @@ export default function chonk(c: GameCtx): GameClient {
       if (orcs.ready) {
         arms.update(chonks as any[], now); // Giant's Arm lobs: height and tumble from the rows' `th`
         for (const id of arms.landed) orcs.landed(id);
-        const img = orcs.render((chonks as any[]).map((ch) => ({ id: ch.id, x: ch.x, y: ch.y, a: ch.a, r: ch.r, dragged: ch.dr,
-          z: arms.z(ch.id, now), spin: arms.spin(ch.id, now) })),
+        const img = orcs.render((chonks as any[]).map((ch) => {
+          const fl = arms.at(ch.id, now), gp = grapPose.get(ch.id); // a lob (held, then thrown); a grapple's pull
+          return { id: ch.id, x: fl ? fl.x : ch.x, y: fl ? fl.y : ch.y, a: gp ? gp.a : ch.a, r: ch.r, dragged: ch.dr,
+            z: fl ? fl.z : gp ? gp.z : 0, spin: fl ? fl.spin : 0, pulled: gp ? gp.lean : 0 };
+        }),
           [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
         if (bare) wade.update(chonks as any[], now, dt, g.river, depthAt);
         if (bare) wade.drawUnder(g2, now, g.river, lineOf);

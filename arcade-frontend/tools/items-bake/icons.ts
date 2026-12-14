@@ -235,28 +235,47 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     s.add(rope);
     return shoot(s, [...pointsOf(gr, [], 1), ...pointsOf(rope, [], 3)]);
   },
-  arm() { // Warrok's huge arm hoisting a small orc upside down by the ankle
+  arm() { // AD pass 2 round 1: one clear silhouette: Warrok's forearm level across the top, its fist holding one smaller
+    // orc upside down by the ankle; the small orc's arms hang down past its head, the free leg bent away: nothing crosses
     const s = new THREE.Scene();
-    // the big orc's right arm only (cut at the upper arm), turned so it reaches in from the right, the fist up and left
     const big = orc("idle", 0.3); s.add(big); big.updateMatrixWorld(true);
     const elbow0 = at(bone(big, "RightForeArm")), hand0 = at(bone(big, "RightHand"));
-    const want = sp(1, 0.4).normalize(); // AD round 2: the forearm reaches in from the left, the fist at the right, the orc hanging clear below it
+    const want = sp(1, 0.3).normalize(); // the arm reaching in from the lower left, the fist up at the right
     big.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(hand0.clone().sub(elbow0).normalize(), want));
     big.updateMatrixWorld(true);
-    const elbow = at(bone(big, "RightForeArm")), hand = at(bone(big, "RightHand")), shoulder = at(bone(big, "RightArm"));
-    const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(want, elbow.clone().lerp(shoulder, 0.45));
-    const chest = at(bone(big, "Spine2")), out = shoulder.clone().sub(chest); out.addScaledVector(want, -out.dot(want)).normalize();
-    const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, shoulder.clone().addScaledVector(out, -orcTemplate!.h * 0.05)); // the arm, not the body beside it
+    const elbow = at(bone(big, "RightForeArm")), hand = at(bone(big, "RightHand"));
+    const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(want, elbow.clone().addScaledVector(want, -orcTemplate!.h * 0.12)); // forearm, elbow and fist
+    const shoulder = at(bone(big, "RightArm")), chest = at(bone(big, "Spine2")), out = shoulder.clone().sub(chest);
+    out.addScaledVector(want, -out.dot(want)).normalize();
+    const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, shoulder.clone().addScaledVector(out, -orcTemplate!.h * 0.06)); // not the other hand
     big.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m.material as THREE.Material).clippingPlanes = [cut, side]; (m.material as THREE.Material).side = THREE.DoubleSide; } });
-    // the small orc hanging head down, its left ankle in the fist, turned three-quarter to the camera
-    const small = orc("idle", 0.3); small.scale.setScalar(0.55); s.add(small); // hanging clear of the forearm, below the fist
-    small.updateMatrixWorld(true);
+    // the small orc, posed upright first: arms raised overhead (so upside down they hang below its head), the free
+    // (right) leg bent out at the knee
+    const small = orc("idle", 0.3); small.scale.setScalar(0.52); s.add(small); small.updateMatrixWorld(true);
+    const point = (name: string, child: string, dir: THREE.Vector3) => { // turn bone `name` so it points along dir (world)
+      const b = bone(small, name), c = bone(small, child);
+      small.updateMatrixWorld(true);
+      const cur = at(c).sub(at(b)).normalize(), q = new THREE.Quaternion().setFromUnitVectors(cur, dir.clone().normalize());
+      const wq = b.getWorldQuaternion(new THREE.Quaternion()), pq = b.parent!.getWorldQuaternion(new THREE.Quaternion());
+      b.quaternion.copy(pq.invert().multiply(q.multiply(wq)));
+      small.updateMatrixWorld(true);
+    };
+    const lr = new THREE.Vector3().subVectors(at(bone(small, "LeftArm")), at(bone(small, "RightArm"))).normalize(), up = new THREE.Vector3(0, 1, 0);
+    // arms flung out to the sides (upside down: a flailing T with the head hanging lowest, nothing over the body)
+    point("LeftArm", "LeftForeArm", lr.clone().add(up.clone().multiplyScalar(0.25))); point("LeftForeArm", "LeftHand", lr.clone().add(up.clone().multiplyScalar(-0.35)));
+    point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(0.25))); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(-0.35)));
+    point("RightUpLeg", "RightLeg", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(-0.75)));
+    point("RightLeg", "RightFoot", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(0.2)));
     const along = at(bone(small, "Head")).sub(at(bone(small, "LeftFoot"))).normalize(); // foot -> head: turn it to point down
     small.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(along, new THREE.Vector3(0, -1, 0)));
-    small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, AZ + Math.PI + 0.2));
     small.updateMatrixWorld(true);
-    const fist = hand.clone().addScaledVector(want, orcTemplate!.h * 0.03);
-    small.position.add(fist.clone().sub(at(bone(small, "LeftFoot"))));
+    // face it to the camera so its spread arms and bent leg show side to side
+    const sd = new THREE.Vector3().subVectors(at(bone(small, "LeftArm")), at(bone(small, "RightArm"))); sd.y = 0;
+    const r0 = sp(1, 0); r0.y = 0;
+    const yaw = Math.atan2(sd.x, sd.z) - Math.atan2(r0.x, r0.z); // about the vertical only (it stays head down)
+    small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - yaw)); // (its free leg on the side away from the arm)
+    small.updateMatrixWorld(true);
+    small.position.add(hand.clone().addScaledVector(want, orcTemplate!.h * 0.02).sub(at(bone(small, "LeftFoot"))));
     BOOST = 2.1; BIG = true;
     const c = shoot(s, [...pointsOf(big, [cut, side], 2), ...pointsOf(small, [], 3)]);
     BOOST = 1; BIG = false;

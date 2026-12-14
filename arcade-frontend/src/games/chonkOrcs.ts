@@ -13,7 +13,11 @@ import { contactTimes, easeLine, footAt, footfallsBetween, waterLine } from "./c
 
 /** `z`: height off the ground (units; a thrown chonk in the air), 0 or absent on the ground. */
 /** z: height above the ground; spin: a head-over-heels turn about the body's middle (Giant's Arm flight, chonkArm). */
-export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number; spin?: number };
+export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number; spin?: number;
+  /** 0..1: being pulled along a grapple's rope (step 7 F): a held reaching pose leaning toward the anchor, no gait. */
+  pulled?: number };
+/** The pulled pose: the attack clip held at this share of its length (both arms out front, on the rope). */
+const PULL_POSE = 0.32, PULL_LEAN = 0.55;
 /** A foot planted this frame (wading: a ring where it went in). */
 export type Step = { id: string; x: number; y: number; r: number };
 
@@ -128,7 +132,7 @@ export class ChonkOrcs {
   private play(o: Orc, name: string, fade = 0.15, rate = 1) {
     const next = o.acts.get(name);
     if (!next || o.current === name) return;
-    o.acts.get(o.current)?.fadeOut(fade);
+    o.acts.get(o.current === "pulled" ? "attack" : o.current)?.fadeOut(fade);
     next.reset().setEffectiveTimeScale(rate).fadeIn(fade).play();
     o.current = name;
   }
@@ -189,6 +193,7 @@ export class ChonkOrcs {
   landed(id: string) {
     const o = this.orcs.get(id);
     if (!o || o.dying !== null) return;
+    o.acts.get(o.current === "pulled" ? "attack" : o.current)?.fadeOut(0.05); // (whatever it was: the flail, the rope pose)
     o.current = ""; this.play(o, "hit", 0.05, 1.3); o.oneShot = 0.45;
   }
 
@@ -229,9 +234,17 @@ export class ChonkOrcs {
         const fwd = hc * Math.sin(s); // the feet swing forward/back along its facing and up/down
         o.root.position.x += -Math.sin(yaw) * fwd; o.root.position.z += -Math.cos(yaw) * fwd;
         o.root.position.y += hc * (1 - Math.cos(s));
-      } else o.root.rotation.set(0, yawFor(d.a), 0, "YXZ");
+      } else o.root.rotation.set((d.pulled ?? 0) * PULL_LEAN, yawFor(d.a), 0, "YXZ"); // (pulled: leaning into the rope)
       o.oneShot = Math.max(0, o.oneShot - dt);
-      if (d.dragged || (d.spin && o.oneShot <= 0)) this.play(o, "hit", 0.1); // dragged, or still flailing through a throw
+      if (d.pulled && !d.dragged) { // on the rope: the attack clip held at its reach (arms out to the rope), no footsteps
+        const act = o.acts.get("attack");
+        if (act && o.current !== "pulled") {
+          o.acts.get(o.current)?.fadeOut(0.1);
+          act.reset().setEffectiveTimeScale(0).fadeIn(0.1).play();
+          act.time = act.getClip().duration * PULL_POSE;
+          o.current = "pulled"; o.oneShot = 0;
+        }
+      } else if (d.dragged || (d.spin && o.oneShot <= 0)) this.play(o, "hit", 0.1); // dragged, or still flailing through a throw
       else if (o.oneShot <= 0) {
         const g = gaitFor(o.speed, d.r);
         this.play(o, g.clip, 0.2);

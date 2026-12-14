@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ARM_FLIGHT, ARM_HAND, ArmFlights, armHeight, armPeak, armSpin } from "./chonkArm";
+import { ARM_FLIGHT, ARM_HAND, ARM_HOLD, ARM_REACH, ArmFlights, armHeight, armPeak, armSpin } from "./chonkArm";
+import { GrapplePulls, PULL_EASE, PULL_SKIM } from "./chonkGrapple";
 import { MOVES_PERIOD, MT, moveChonks, moveEvents, moveGrapples, moveHooks } from "./chonkMovesScene";
 import { ropePoints, ropeSag } from "./chonkItemsLogic";
 
@@ -15,20 +16,50 @@ describe("step 7 D: Giant's Arm lob", () => {
     expect(armSpin(0.5)).toBeCloseTo(Math.PI);
   });
 
-  it("tracks a flight from th, rises, and reports the landing once when th is gone", () => {
+  it("the thrower's hand holds it up first (ARM_HOLD), then the lob to the landing; the landing reported once", () => {
     const f = new ArmFlights();
-    f.update([{ id: "a", x: 0, y: 0, th: ARM_FLIGHT }, { id: "b", x: 0, y: 0 }], 1000);
+    f.grabbed("a", "t");
+    const t = { id: "t", x: -30, y: 0, a: 0, r: 22 };
+    f.update([t, { id: "a", x: 0, y: 0, th: ARM_FLIGHT }, { id: "b", x: 0, y: 0 }], 1000);
     expect(f.flying("a")).toBe(true);
     expect(f.flying("b")).toBe(false);
-    expect(f.z("b", 1000)).toBe(0);
-    f.update([{ id: "a", x: 100, y: 0, th: 0.3 }], 1300);
-    expect(f.z("a", 1300)).toBeGreaterThan(ARM_HAND);
-    expect(f.spin("a", 1300)).toBeCloseTo(Math.PI, 0);
-    f.update([{ id: "a", x: 200, y: 0 }], 1600);
+    expect(f.at("b", 1000)).toBeNull();
+    // held: at the hand in front of the thrower (x -30 + 0.7 x 22), hoisted, not tumbling
+    f.update([t, { id: "a", x: 40, y: 0, th: 0.4 }], 1000 + ARM_HOLD * ARM_FLIGHT * 1000 - 1);
+    const held = { ...f.at("a", 1000 + ARM_HOLD * ARM_FLIGHT * 1000 - 1)! }; // (at() hands back one reused object)
+    expect(held.x).toBeCloseTo(-30 + ARM_REACH * 22, 0);
+    expect(held.z).toBeGreaterThan(ARM_HAND);
+    expect(held.spin).toBeCloseTo(0, 1);
+    // half way through the lob: on the way to the landing (server x 100 at u 0.7 -> lands at ~143), tumbling
+    f.update([t, { id: "a", x: 100, y: 0, th: 0.18 }], 1000 + 0.7 * ARM_FLIGHT * 1000);
+    const mid = f.at("a", 1000 + 0.7 * ARM_FLIGHT * 1000)!;
+    expect(mid.x).toBeGreaterThan(held.x);
+    expect(mid.x).toBeLessThan(143);
+    expect(mid.spin).toBeCloseTo(Math.PI, 0);
+    f.update([t, { id: "a", x: 143, y: 0 }], 1700);
     expect(f.landed).toEqual(["a"]);
-    expect(f.z("a", 1600)).toBe(0);
-    f.update([{ id: "a", x: 200, y: 0 }], 1650);
+    expect(f.z("a", 1700)).toBe(0);
+    f.update([t, { id: "a", x: 143, y: 0 }], 1750);
     expect(f.landed).toEqual([]);
+  });
+});
+
+describe("step 7 F: grapple pull pose and reel-in (AD pass 2 round 1)", () => {
+  it("a pulled caster leans to the anchor off its feet (no gait); the pull's end lands it once", () => {
+    const p = new GrapplePulls(), pos = new Map([["g", { x: 0, y: 0 }]]);
+    p.update([["g", 100, 0, "p"]], pos, 1000);
+    p.update([["g", 100, 0, "p"]], pos, 1000 + PULL_EASE * 1000);
+    const q = p.pose.get("g")!;
+    expect(q.a).toBeCloseTo(0);
+    expect(q.lean).toBe(1);
+    expect(q.z).toBe(PULL_SKIM);
+    p.update([], pos, 1300);
+    expect(p.arrived).toEqual(["g"]);
+    expect(p.pose.size).toBe(0);
+    p.update([], pos, 1310);
+    expect(p.arrived).toEqual([]);
+    p.update([["g", 50, 0, "f"]], pos, 1400); // flying is not pulled
+    expect(p.pose.size).toBe(0);
   });
 });
 

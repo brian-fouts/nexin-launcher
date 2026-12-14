@@ -65,3 +65,53 @@ export function drawFlyingGrapples(g2: CanvasRenderingContext2D, rows: readonly 
     drawGrapnel(g2, x, y - h * TAN, a);
   }
 }
+
+/** Being pulled in (AD pass 2 round 1): the caster leans toward the anchor on the rope, feet skimming, no run cycle; when
+ *  the pull ends it lands on its feet (`arrived`) and the grapnel is reeled in from the anchor to its hand (REEL s). */
+export const PULL_EASE = 0.12, PULL_SKIM = 6, REEL = 0.4;
+type Pull = { t0: number; ax: number; ay: number; seen: number };
+type Reel = { o: string; ax: number; ay: number; t0: number };
+export class GrapplePulls {
+  private pulls = new Map<string, Pull>();
+  private reels: Reel[] = [];
+  /** Each pulled caster's pose this frame: facing the anchor, its height, its lean (0..1). */
+  pose = new Map<string, { a: number; z: number; lean: number }>();
+  /** The casters whose pull ended this frame (they land on their feet; their grapnel is reeled in). */
+  arrived: string[] = [];
+  private frame = 0;
+
+  update(rows: readonly any[] | null | undefined, pos: Map<string, { x: number; y: number }>, now: number) {
+    const f = ++this.frame;
+    this.arrived.length = 0;
+    this.pose.clear();
+    if (rows) for (const r of rows) {
+      if (r[3] !== "p") continue;
+      let p = this.pulls.get(r[0]);
+      if (!p) { p = { t0: now, ax: r[1], ay: r[2], seen: f }; this.pulls.set(r[0], p); }
+      p.seen = f; p.ax = r[1]; p.ay = r[2];
+      const o = pos.get(r[0]);
+      if (!o) continue;
+      const k = Math.min(1, (now - p.t0) / 1000 / PULL_EASE), e = k * k * (3 - 2 * k);
+      this.pose.set(r[0], { a: Math.atan2(p.ay - o.y, p.ax - o.x), z: PULL_SKIM * e, lean: e });
+    }
+    for (const [o, p] of this.pulls) if (p.seen !== f) {
+      this.pulls.delete(o); this.arrived.push(o);
+      this.reels.push({ o, ax: p.ax, ay: p.ay, t0: now });
+    }
+    for (let i = this.reels.length - 1; i >= 0; i--) if (now - this.reels[i].t0 >= REEL * 1000) this.reels.splice(i, 1);
+  }
+
+  /** The grapnels being reeled in: from where they bit, dragged low to the caster's hand, the rope slack. */
+  draw(g2: CanvasRenderingContext2D, pos: Map<string, { x: number; y: number }>, now: number) {
+    for (const rl of this.reels) {
+      const o = pos.get(rl.o);
+      if (!o) continue;
+      const k = Math.min(1, (now - rl.t0) / 1000 / REEL), e = k * (2 - k);
+      const x = rl.ax + (o.x - rl.ax) * e, y = rl.ay + (o.y - rl.ay) * e, h = 18 * (1 - e) + 2 * e;
+      if (Math.hypot(o.x - x, o.y - y) < 14) continue; // home
+      const a = Math.atan2(y - o.y, x - o.x);
+      ropeTo(g2, o.x, o.y, x - Math.cos(a) * GRAPNEL_EYE, y - Math.sin(a) * GRAPNEL_EYE, h, "b");
+      drawGrapnel(g2, x, y - h * TAN, a);
+    }
+  }
+}
