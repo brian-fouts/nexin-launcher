@@ -14,11 +14,14 @@ vi.mock("./modelLayer", () => ({ ModelLayer: class {
   render(_l: unknown, rect: number[], w: number, h: number) { gl.rect = rect; gl.size = [w, h]; return gl.canvas; }
 } }));
 vi.mock("./groundMarks3d", () => ({ StuckArrows: class { group = {}; }, ThroatGlows: class { group = {}; } }));
+/** Every call the game makes on its Hud (step 5: the shroom texts must land there, never on the canvas). */
+const hudCalls = vi.hoisted(() => [] as [string, unknown[]][]);
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
+    tipShowing = false;
     bar = { update() {} };
-    constructor() { return new Proxy(this, { get: (t: any, k) => (k in t ? t[k] : () => {}) }); }
+    constructor() { return new Proxy(this, { get: (t: any, k) => (k in t ? t[k] : (...a: unknown[]) => { hudCalls.push([String(k), a]); }) }); }
   },
 }));
 
@@ -336,5 +339,56 @@ describe("clicks under the trip (step 4, SW6, feedback 4ed033c6)", () => {
     const src = readFileSync(new URL("./escape.ts", import.meta.url), "utf8") as string;
     expect(src).not.toMatch(/\btoWorld\(/);
     expect((src.match(/tripToWorld\(M, mouse\.x, mouse\.y/g) ?? []).length).toBe(3); // held mouse, click, shift+click
+  });
+});
+
+/** Every text written on any canvas context (fillText / strokeText, which label() uses too). */
+const canvasTexts = (w: ReturnType<typeof spyWorld>) =>
+  w.ctxs.flatMap((c: any) => c.log.filter(([k]: [string]) => k === "fillText" || k === "strokeText").map(([, a]: [string, unknown[]]) => String(a[0])));
+
+describe("Shroom World inventory texts stay in the HUD (step 5, owner: play area stays clear)", () => {
+  let w: ReturnType<typeof spyWorld>;
+  beforeEach(() => { vi.resetModules(); w = spyWorld(); gl.ready = false; gl.canvas = null; hudCalls.length = 0; });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A client fed the L1 fixture with my inventory and timers set by `me`, plus `events` on the first state. */
+  async function run(me: Record<string, unknown>, events: any[] = []) {
+    const escape = (await import("./escape")).default;
+    const canvas: any = Object.assign(w.canvas("canvas"), { clientWidth: 1920, clientHeight: 1080, addEventListener() {}, removeEventListener() {},
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 1920, height: 1080 }) });
+    const client = escape({ canvas, g2: w.ctx(), hud: {}, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any);
+    const at = (k: number) => 100_000 + k * 16.7;
+    for (let k = 0; k < 20; k++) {
+      const g = structuredClone(fixture.g) as any;
+      Object.assign(g.pl[0], me);
+      client.state(g, k === 0 ? events : [], k === 0 ? fixture.static : undefined, at(k));
+      client.frame(at(k) + 5);
+    }
+    client.destroy();
+    return { calls: (k: string) => hudCalls.filter(([n]) => n === k).map(([, a]) => a), texts: canvasTexts(w) };
+  }
+
+  it("two active: the warning in the hint row, the timers in the status box, red tiles; nothing on the canvas", async () => {
+    const { calls, texts } = await run({ su: 2, inv: 3, act: [41, 12] });
+    expect(calls("hint").map((a) => a[0])).toContain("a 3rd shroom is a bad trip");
+    expect(calls("select").some((a: any) => a[0]?.banner === "Tripping: 12s · 41s")).toBe(true);
+    const tiles = calls("setTiles")[0][0] as any[];
+    expect(tiles.map((t) => t.hot)).toEqual(["1", "2", "3", "4", "5", "6"]);
+    for (const t of texts) expect(t).not.toMatch(/bad trip|press 1|Tripping|shroom|Trip \d|\d+s$/i);
+  });
+
+  it("the first shroom in the bag on L1: 'press 1 to eat' as a hint-row tip, not on the canvas", async () => {
+    const { calls, texts } = await run({ su: 0, inv: 1, act: [] });
+    expect(calls("showTip").map((a) => a[0])).toEqual(["press 1 to eat"]);
+    for (const t of texts) expect(t).not.toMatch(/press 1|eat/i);
+  });
+
+  it("a bad trip death: the message line says so; no toast over the play view, nothing on the canvas", async () => {
+    const toasts: string[] = [];
+    const { calls, texts } = await run({ su: 0, inv: 0, act: [], al: false },
+      [{ k: "die", x: 2064, y: 1360, who: "Bench", why: "bad trip: 3 shrooms active", c: 0 }]);
+    expect(calls("message").map((a) => a[0])).toContain("Bench had a bad trip: 3 shrooms active");
+    expect(toasts).toEqual([]);
+    for (const t of texts) expect(t).not.toMatch(/bad trip/i);
   });
 });

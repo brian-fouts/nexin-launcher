@@ -19,6 +19,7 @@ import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
+import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -77,6 +78,13 @@ export default function escape(c: GameCtx): GameClient {
   // (the camera toggle shows its own mode: no toast on a switch, owner 2026-12-13)
   const hud = new Hud(c, { game: "escape", camera: "follow", onStop: () => c.send({ stop: 1 }) });
   let boostTile: boolean | null = null; // the Boost tile is on the bar for boost levels (set once per change of rule)
+  // Shroom World: the 6 inventory tiles (keys 1-6), their looks, and the first level's one-at-a-time tips (step 5)
+  let shroomBar: boolean | null = null;
+  const slots = new ShroomSlots(hud.bar);
+  const teach = new ShroomTeach();
+  let eaten = false; // you have eaten a shroom this game (the "press 1 to eat" tip has done its job)
+  let teaching = false; // a teaching tip is up in the hint row
+  const eat = (slot: number) => c.send({ eat: slot });
   let boardOf: unknown = null, boardList: ScoreRow[] = [];
   let cam: [number, number] | null = null;
   let camLevel = -1;
@@ -112,6 +120,8 @@ export default function escape(c: GameCtx): GameClient {
   const kd = (e: KeyboardEvent) => {
     const k = e.key.toLowerCase();
     if (k === " ") { e.preventDefault(); if (!e.repeat) c.send({ boost: 1 }); return; } // speed boost (ice only)
+    const slot = shroomBar ? eatSlot(k) : null;
+    if (slot !== null) { if (!e.repeat) eat(slot); return; } // Shroom World: 1-6 eat from the inventory
     if (k.startsWith("arrow")) e.preventDefault();
     keys.add(k); sendKeys();
   };
@@ -285,7 +295,7 @@ export default function escape(c: GameCtx): GameClient {
         if (e.k === "die") {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
-          c.toast(`${e.who} ${e.why === "bad trip" ? "had a BAD TRIP 🍄" : e.why.includes(" ") && !e.why.startsWith("a ") ? e.why : "was caught by " + e.why}`, "#ff8787");
+          hud.message(deathText(e.who, e.why), "warn"); // the top bar's message line, never over the play view
         } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) c.toast(`${e.by} saved ${e.who}!`, "#69db7c"); }
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
@@ -311,7 +321,8 @@ export default function escape(c: GameCtx): GameClient {
           play("boom1|boom2|boom3", { vol: 0.45, gap: 0.08 });
           if (!g.rules.sugar) fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r, t0: now, life: 400, color: "#ffa94d" });
         }
-        else if (e.k === "candy") { play("chips1", { vol: 0.3, gap: 0.05 }); fx.push({ kind: "text", text: "+10", x: e.x, y: e.y, t0: now, life: 600, color: "#ff7eb6" }); }
+        else if (e.k === "candy") play("chips1", { vol: 0.3, gap: 0.05 }); // into the inventory (the tiles show it)
+        else if (e.k === "eat") { play("e_boing", { vol: 0.35 }); if (e.who === g.pl.find((p: any) => p.id === g.me?.id)?.n) eaten = true; hud.pulse("score"); }
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates") { play("wrench", { vol: 0.5 }); fx.push({ kind: "text", text: "SKATES ON (yours for good)", x: e.x, y: e.y, t0: now, life: 1200, color: "#74c0fc" }); }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
@@ -375,9 +386,9 @@ export default function escape(c: GameCtx): GameClient {
       loading = false;
       const trippy = !!g.rules.sugar;
       if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
-        // the trip: the more shrooms you've eaten, the more the world sways (only the picture drifts: clicks map
+        // the trip: the more shrooms active, the more the world sways (only the picture drifts: clicks map
         // back through this frame's matrix, so they land on the spot under the cursor, feedback 4ed033c6)
-        tripFrame(tripAt, view, now, mine?.su ?? 0);
+        tripFrame(tripAt, view, now, tripStrength(mine?.su ?? 0));
       }
       worldMatrix(M, f, trippy ? tripAt : null); // the one matrix of this frame: ground, WebGL layer and overlay
       g2.save();
@@ -551,10 +562,6 @@ export default function escape(c: GameCtx): GameClient {
         if (p.ice) { g2.strokeStyle = "rgba(255,255,255,.5)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(p.x - Math.cos(p.a) * 12, p.y - Math.sin(p.a) * 12); g2.lineTo(p.x - Math.cos(p.a) * 24, p.y - Math.sin(p.a) * 24); g2.stroke(); }
         label(g2, p.n + (g.rules.boots ? (p.bt ? " 👢" : "") : "") + (g.rules.skates && p.sk ? " ⛸️" : ""), p.x, p.y - 15, 10, mine ? "#fff" : "#e9ecef");
         if (p.rd > 0) label(g2, p.rd > 0.5 ? "ready…" : "GO!", p.x, p.y - 28, 12, "#ffd43b");
-        if (g.rules.sugar && p.su > 0) {
-          g2.fillStyle = "rgba(0,0,0,.5)"; g2.fillRect(p.x - 12, p.y + 13, 24, 4);
-          g2.fillStyle = p.su >= 4 ? "#ff6b6b" : "#ff7eb6"; g2.fillRect(p.x - 12, p.y + 13, 24 * Math.min(1, p.su / 5), 4);
-        }
       }
       drawFx(g2, fx, now, f.s);
       c.g2.restore();
@@ -564,11 +571,14 @@ export default function escape(c: GameCtx): GameClient {
         { key: "continues", icon: "❤", value: g.free ? "warm-up: wipes are free" : String(g.cont), title: "continues" },
         { key: "score", icon: "★", value: g.score }, { key: "time", icon: "⏱", value: `${g.lt.toFixed(0)}s` }]);
       const me = pl.find((p: any) => p.id === g.me?.id) as any;
-      if (!!g.rules.boost !== boostTile) {
-        boostTile = !!g.rules.boost;
-        hud.setTiles(boostTile ? [{ key: "boost", hot: "Space", label: "Boost", icon: "»", desc: "a burst of speed on ice",
-          onClick: () => c.send({ boost: 1 }) }] : []);
+      const wantShrooms = !!g.rules.sugar && c.role === "player";
+      if (!!g.rules.boost !== boostTile || wantShrooms !== shroomBar) {
+        boostTile = !!g.rules.boost; shroomBar = wantShrooms;
+        hud.setTiles([...(boostTile ? [{ key: "boost", hot: "Space", label: "Boost", icon: "»", desc: "a burst of speed on ice",
+          onClick: () => c.send({ boost: 1 }) }] : []), ...(shroomBar ? shroomTiles(eat) : [])]);
+        slots.reset();
       }
+      if (shroomBar) slots.update(me?.inv ?? 0, me?.act?.length ?? 0); // class swaps only on a change of count
       if (g !== boardOf) { // once a snapshot: race standings, then every player
         boardOf = g;
         boardList = [...(g.mode && g.mode !== "co-op" ? raceRows(g, TEAM_LABELS, TEAM_COLORS) : []),
@@ -577,14 +587,15 @@ export default function escape(c: GameCtx): GameClient {
       }
       hud.board(boardList);
       if (g.mode && g.mode !== "co-op") { const [v, l] = raceGoal(g); hud.goal(v, l); }
-      hud.select(me ? { title: `${me.n}${me.al ? "" : " (down)"}`, rows: [["Falls", String(me.d)], ["Saves", String(me.sv)],
+      hud.select(me ? { title: `${me.n}${me.al ? "" : " (down)"}`, banner: g.rules.sugar ? timersText(me.act) || undefined : undefined,
+        rows: [["Falls", String(me.d)], ["Saves", String(me.sv)],
         ...(g.rules.boots ? [["Boots", me.bt ? "on" : "none"] as [string, string]] : [])],
         hint: me.q?.length ? `${me.q.length} move${me.q.length > 1 ? "s" : ""} queued · S stops` : "click to walk · shift+click queues" } : { title: "Watching", watching: true });
       let tip = "";
       if (me) {
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
-        if (g.rules.sugar) tip = `Trip ${me.su}/5 ${me.su >= 4 ? "⚠ one more shroom is a bad trip!" : ""}`;
+        if (g.rules.sugar && me.al && (me.act?.length ?? 0) >= 2) tip = WARN_TEXT; // the tiles turn red too
         if (boostTile) hud.bar.update("boost", boostLook(me), now); // the boost meter is the tile's cooldown
         const rt = raceTip(g, me);
         if (rt) tip = rt;
@@ -594,6 +605,15 @@ export default function escape(c: GameCtx): GameClient {
         else if (!me.al) tip = g.rules.touch ? "You're down: a teammate can revive you by touching your ✖" : "You're down: a teammate reaching a checkpoint brings you back";
       }
       hud.hint(tip || (g.wr ? WAITING_RIVAL : "")); // the tips sit in the hint row (written only on change)
+      // Shroom World's first level teaches one thing at a time in the hint row (side path, eating, the warning, a
+      // one-way checkpoint; steps 6 and 10 wire the first and last)
+      if (shroomBar && me?.al && g.lvl.i === 0 && !teaching && !teach.done && !hud.tipShowing) {
+        const t = teach.next({ inv: me.inv ?? 0, eaten, active: me.act?.length ?? 0 });
+        if (t) {
+          teaching = true;
+          hud.showTip(t.text, `shroom-${t.id}`, () => { teaching = false; teach.shown(t.id); }, () => { teaching = false; });
+        }
+      }
     },
     destroy() {
       destroyed = true;

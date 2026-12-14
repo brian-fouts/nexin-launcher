@@ -872,8 +872,9 @@ def test_sugar_crash():
     from arcade.games import sugar
     g = _escape(sugar)
     a = g.players["a"]
-    a.sugar, a.ready = escape.TRIP_DEATH, 0
-    g._deaths(1 / 30)
+    a.inv, a.ready = escape.BAD_TRIP, 0
+    for _ in range(escape.BAD_TRIP):
+        g.command("a", {"eat": 0})
     assert not a.alive
 
 
@@ -887,10 +888,11 @@ def test_shroom_world_is_about_shrooms_not_candy():
         assert word not in text, word
     g = _escape(sugar)
     a = g.players["a"]
-    a.sugar, a.ready = escape.TRIP_DEATH, 0
+    a.inv, a.ready = escape.BAD_TRIP, 0
     g.fx.clear()
-    g._deaths(1 / 30)
-    assert not a.alive and any(e.get("why") == "bad trip" for e in g.fx)
+    for _ in range(escape.BAD_TRIP):
+        g.command("a", {"eat": 0})
+    assert not a.alive and any(e.get("why") == "bad trip: 3 shrooms active" for e in g.fx)
 
 
 def test_escape_rooms_have_no_bots():
@@ -1561,23 +1563,6 @@ def test_level_one_troll_is_fair():
     g._enemy_pos(e)
     assert e["st"] == "windup"
     assert g.view("a")["en"][g.enemies.index(e)]["wu"] is True
-
-
-def test_shroom_world_trip_builds_and_the_fifth_shroom_kills():
-    # owner: "the mushrooms dont kill you unless you have 5 of them. the more you have, the more you start tripping ...
-    # until you die"
-    from arcade.games import sugar
-    g = _escape(sugar)
-    a = g.players["a"]
-    a.ready = 0
-    for n in range(1, escape.TRIP_DEATH):
-        a.sugar = n
-        run(g, 3)  # it doesn't wear off
-        g._deaths(1 / 30)
-        assert a.alive and a.sugar == n
-    a.sugar = escape.TRIP_DEATH
-    g._deaths(1 / 30)
-    assert not a.alive
 
 
 def test_maze_games_have_a_max_players_setting():

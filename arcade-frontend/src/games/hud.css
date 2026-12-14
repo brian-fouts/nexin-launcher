@@ -305,3 +305,15 @@
 .cmdtile .fillbar { display: none; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; transform-origin: left;
   transform: scaleX(0); will-change: transform; background: var(--hud-brass); pointer-events: none; }
 .cmdtile.fill .fillbar { display: block; }
+
+/* Shroom World's inventory tiles (shroomInventory.ts, art A9): the game's own shroom (shroomTheme drawShroom: cream
+   stem, rounded cap, three white spots) as inline SVG. Empty slot: a faint grey ghost. Held: the full shroom. At two
+   active (eating one more is a bad trip): the held tiles turn danger red. Class swaps only; the tile size never changes */
+.cmdtile .shroom-ic { display: block; }
+.cmdtile .shroom-stem { fill: #f4ead8; }
+.cmdtile .shroom-cap { fill: #d94dff; }
+.cmdtile .shroom-spot { fill: rgba(255, 255, 255, .85); }
+.cmdtile.shroom-empty .shroom-ic { opacity: .2; filter: grayscale(1); }
+.cmdtile.shroom-empty .nm { color: var(--hud-dim); }
+.cmdtile.shroom-warn { border-color: var(--hud-danger) !important; box-shadow: 0 0 0 1px var(--hud-danger), inset 0 0 16px rgba(168, 68, 58, .45); }
+.cmdtile.shroom-warn .shroom-cap { fill: #ff5a4a; }

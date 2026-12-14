@@ -1,5 +1,6 @@
 """Shroom World (was Sugar Rush Funhouse; owner: "it's not about candy... everything should be psychedelic"):
-walking maze, no grace off the path; magic mushrooms fill the trip meter, and 100 is a bad trip."""
+walking maze, no grace off the path. Magic mushrooms go to a 6-slot inventory; you eat one when you choose (keys 1-6,
++10 each). Each lasts a minute of game time and makes the world sway; three active at once is a bad trip."""
 from .escape import WALK, EscapeGame, Preset
 from .levels import SUGAR
 

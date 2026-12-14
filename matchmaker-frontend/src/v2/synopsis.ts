@@ -19,7 +19,7 @@ export const SYNOPSIS: Record<string, string> = {
   'Chonk Sticks': 'Two teams across a river hook enemies and drag them over to chomp. Each kill makes you bigger. First team to the kill goal wins.',
   'Ice Shenanigans': "Slide through icy mazes as a team or in a race. You can't stop, only steer. Dodge monsters, revive friends, reach the exit.",
   'Polar Pickup': 'Co-op maze, half on foot and half on ice. Grab boots to steer while sliding, dodge seals, get anyone to the exit.',
-  'Shroom World': 'Co-op walk down a narrow, trippy road. Step off and you die. Dodge monsters to reach the end; too many shrooms is a bad trip.',
+  'Shroom World': 'Co-op walk down a narrow, trippy road. Step off and you die. Dodge monsters to reach the end; three shrooms at once is a bad trip.',
   "Texas Hold'em": 'No-limit poker tournament for 2 to 9 players. Blinds go up over time; the last player with chips wins.',
   'Tower Defense': 'Solo. Walk your builder around the map, placing and upgrading towers. Survive as many waves as you can before your castle falls.',
   'Skimmer Skirmish': 'Space laser shooter. Two teams steal the enemy flag and fly it home, most captures wins; or deathmatch, first to the kill limit.',

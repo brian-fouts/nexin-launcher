@@ -31,7 +31,8 @@ POLAR = polarmaps.build()
 # brick bands right across it as race checkpoints, and one new hazard per level; each hint names only what's new.
 SHROOM_LEVELS = [  # (seed, name, hint, level)
     (5, "The Come-Up", "Stay on the road. Mutants cross it: wait for your window. Brick bands across the road are "
-                       "checkpoints: safe, and they save your place.", 1),
+                       "checkpoints: safe, and they save your place. Shrooms go to your bag: 1-6 eats one, three active at once is a "
+                       "bad trip.", 1),
     (8, "Jester Alley", "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley.", 2),
     (13, "Spiral Garden", "New: trolls swing flails over the narrow road. Let the ball pass, then go.", 3),
     (21, "The Melting Room", "New: a necromancer haunts some stretches and comes after you. Keep moving.", 4),

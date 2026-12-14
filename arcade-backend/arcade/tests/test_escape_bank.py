@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from arcade.games import escape, ice, polar
+from arcade.games import escape, ice, polar, sugar
 from arcade.games.escape import BOOST_SPEED, FAST, ICE_SPEED, T
 
 # four 9x9 rooms of ice split by a 1-tile bank row (r=10) and column (c=10); the bank row stops at c=16, so its end
@@ -215,3 +215,29 @@ def test_eight_players_hugging_a_bank_cost_under_1_5_ms_a_tick():
         spent += time.perf_counter() - t0
         assert all(p.alive for p in ps)
     assert spent / 300 < 0.0015, spent / 300
+
+
+def test_eight_players_with_inventory_eats_and_expiry_tick_under_1_5_ms():
+    """SW11: 8 players, shrooms picked up, eaten and wearing off throughout: mean tick < 1.5 ms."""
+    g = sugar.Game({}, random.Random(1))
+    for i in range(8):
+        g.add_player(f"p{i}", f"P{i}")
+    g.begin()
+    ps = list(g.players.values())
+    spent = 0.0
+    n = 300
+    for k in range(n):
+        for i, p in enumerate(ps):
+            p.alive, p.body, p.ready = True, None, 0.0
+            p.tx = p.ty = None
+            p.kx = p.ky = 0.0
+            if (k + i) % 10 == 0:
+                p.inv = min(escape.INV_SLOTS, p.inv + 1)
+                g.command(p.pid, {"eat": 0})
+            if len(p.act) >= 2:
+                p.act[0] = g.t  # wears off this tick
+        t0 = time.perf_counter()
+        g.step(1 / 30)
+        spent += time.perf_counter() - t0
+    assert not g.result
+    assert spent / n < 0.0015, spent / n

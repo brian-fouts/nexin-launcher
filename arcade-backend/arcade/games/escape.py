@@ -31,7 +31,11 @@ TURN_PAUSE = 0.25
 ENEMY_R = 11
 ITEM_R = 12  # boots, skates and shrooms: grabbed when your body touches this circle round the item
 WANDER_R, WANDER_SPEED = 2.0, 42  # a chaser with nobody to chase roams: 2-tile hops, slower than its chase
-TRIP_DEATH = 5  # shrooms eaten: the 5th is a bad trip (the camera sways more with each one before that)
+# Shroom World (feedback f32e2493, dc3167f4): a shroom you walk over goes to your 6-slot inventory; you eat one when
+# you choose (keys 1-6, +10 each). Each eaten shroom is active for SHROOM_TIME seconds of game time; BAD_TRIP active at
+# once kills ("bad trip: 3 shrooms active"). Tripping gives no perk: the fun is the reward (owner 2026-12-13)
+INV_SLOTS, SHROOM_TIME, BAD_TRIP, EAT_POINTS = 6, 60.0, 3, 10
+BAD_TRIP_WHY = f"bad trip: {BAD_TRIP} shrooms active"
 READY = 1.5  # after a (re)spawn: frozen and safe for this long, so a held key can't chain-kill you
 DEADLY = set("#")
 ICE = set(".mfu")
@@ -60,7 +64,7 @@ class Preset:
     modes: bool = False  # co-op, 2-4 team race or free for all (the "mode" setting); revives at the team's milestone
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
     walk: float = WALK  # walking speed off the ice (Shroom World: half, owner "the movement speed in shroom world is too fast. half it")
-    sugar: bool = False  # Shroom World: each shroom (o) deepens your trip; the TRIP_DEATH-th is a bad trip
+    sugar: bool = False  # Shroom World: shrooms (o) go to a 6-slot inventory, eaten by choice; BAD_TRIP active kills
     grace: float = 0.1  # seconds you may hang over a deadly tile
     # Ice (docs/arcade/ice-shenanigans.md, brief step 1): what you see is what kills. A centre this many units into the
     # snow (x1.5 on easy, like the grace) dies at once; shallower grazes keep the time grace. 0 = off (time grace only)
@@ -92,7 +96,8 @@ class Player:
         self.tele_cd = 0.0  # just teleported: don't bounce straight back
         self.respawn_in = 0.0  # free for all: counts down to starting over
         self.skates = False  # owner: once picked up, owned forever (dying and new levels keep them)
-        self.sugar = 0.0
+        self.inv = 0  # Shroom World: shrooms carried (<= INV_SLOTS); kept on death and on a new level
+        self.act: list = []  # Shroom World: the eaten shrooms' expiry times (game time, oldest first; < BAD_TRIP)
         self.deaths = self.saves = self.score = 0
         self.ready = 0.0
         self.benched = False  # race: your team finished this level (or is out of the race): you watch
@@ -156,6 +161,7 @@ class EscapeGame(BaseGame):
         self.enemies = [dict(e, ph=self.rng.random()) for e in L.get("enemies", [])]
         self.level_time = 0.0
         for p in self.players.values():
+            p.act.clear()  # a new level: the trip ends, the inventory stays (SW9)
             self._respawn(p, reset=True)
             if p.team in self.eliminated:
                 self._bench(p)
@@ -214,7 +220,6 @@ class EscapeGame(BaseGame):
         p.tx = p.ty = None
         p.route.clear()
         p.on_ice = False
-        p.sugar = 0.0
         if reset:
             p.boots = False
         p.a = self.L.get("face", 0.0)
@@ -248,6 +253,8 @@ class EscapeGame(BaseGame):
             else:
                 p.route.clear()
                 p.tx, p.ty = x, y
+        if "eat" in msg:
+            self._eat(p, msg["eat"])
         if msg.get("stop"):  # owner: "the S key should clear the command queue and make the selected units stop moving"
             p.tx = p.ty = None
             p.route.clear()
@@ -260,6 +267,20 @@ class EscapeGame(BaseGame):
             if p.kx or p.ky:
                 p.tx = p.ty = None
                 p.route.clear()
+
+    def _eat(self, p, slot):
+        """Shroom World: eat the shroom in inventory slot `slot` (an int 0-5 that holds one, from a living player);
+        anything else is ignored. Shrooms are all alike, so slot k holds one while k < inv."""
+        if (not self.PRESET.sugar or type(slot) is not int or not 0 <= slot < INV_SLOTS or slot >= p.inv
+                or not p.alive or p.benched):
+            return
+        p.inv -= 1
+        p.act.append(self.t + SHROOM_TIME)
+        p.score += EAT_POINTS
+        self.team_score += EAT_POINTS
+        self.emit("eat", who=p.name, x=r1(p.x), y=r1(p.y), n=len(p.act))
+        if len(p.act) >= BAD_TRIP:
+            self._die(p, BAD_TRIP_WHY)
 
     @staticmethod
     def _next(p):
@@ -290,6 +311,9 @@ class EscapeGame(BaseGame):
         for e in self.enemies:
             self._enemy_pos(e)
         for p in self.players.values():
+            act = p.act
+            while act and act[0] <= self.t:  # worn off (sim time; oldest first, so O(active))
+                act.pop(0)
             p.boost_cd = max(0.0, p.boost_cd - dt)
             p.tele_cd = max(0.0, p.tele_cd - dt)
             if self.ffa and not p.alive and not p.benched and p.team not in self.eliminated:
@@ -667,8 +691,6 @@ class EscapeGame(BaseGame):
                 for ex, ey in e.get("pts", []):
                     if dist(p.x, p.y, ex, ey) < R + ENEMY_R * e.get("size", 1.0):  # trolls are wider
                         why = e.get("what", "monster")
-            if self.PRESET.sugar and p.sugar >= TRIP_DEATH:
-                why = "bad trip"
             if why:
                 self._die(p, why)
 
@@ -746,6 +768,7 @@ class EscapeGame(BaseGame):
 
     def _die(self, p, why):
         p.alive = False
+        p.act.clear()  # death ends the trip (at death, not at revive); the inventory stays (SW9)
         p.deaths += 1
         p.respawn_in = FFA_RESPAWN
         # the body rests on the nearest safe tile so teammates can reach it
@@ -786,7 +809,6 @@ class EscapeGame(BaseGame):
                         p.x, p.y = p.body
                         p.body = None
                         p.a, p.tx, p.ty = q.a, None, None
-                        p.sugar = 0.0
                         q.saves += 1
                         self.emit("revive", x=r1(p.x), y=r1(p.y), who=p.name, by=q.name)
                         break
@@ -861,12 +883,11 @@ class EscapeGame(BaseGame):
             if not p.skates:
                 p.skates = True
                 self.emit("skates", who=p.name, x=r1(p.x), y=r1(p.y))
-        elif item == "o":
-            del self.items[key]
-            p.sugar += 1  # owner: "the mushrooms dont kill you unless you have 5 of them" (it lasts: no wearing off)
-            p.score += 10
-            self.team_score += 10
-            self.emit("candy", x=r1(p.x), y=r1(p.y), who=p.name)
+        elif item == "o":  # into the inventory (points come when you eat it); a full inventory leaves it lying there
+            if p.inv < INV_SLOTS:
+                del self.items[key]
+                p.inv += 1
+                self.emit("candy", x=r1(p.x), y=r1(p.y), who=p.name)
         elif item == "*":
             del self.items[key]
             self.continues += 1
@@ -966,8 +987,12 @@ class EscapeGame(BaseGame):
             "items": [[c, r, ch] for (c, r), ch in self.items.items()],
             "pl": [{"id": p.pid, "n": p.name, "c": p.color, "x": r1(p.x), "y": r1(p.y), "a": round(p.a, 2),
                     "al": p.alive, "bn": p.benched, "tm": p.team, "b": p.body and [r1(p.body[0]), r1(p.body[1])], "ice": p.on_ice,
-                    "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": round(p.sugar), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score,
-                    "q": ([[r1(p.tx), r1(p.ty)]] if p.tx is not None else []) + route.view(p.route, r1)}
+                    "bt": p.boots, "sk": p.skates, "bo": round(p.boosted, 1), "bc": round(p.boost_cd, 1), "su": len(p.act), "rd": round(p.ready, 1), "d": p.deaths, "sv": p.saves, "s": p.score,
+                    "q": ([[r1(p.tx), r1(p.ty)]] if p.tx is not None else []) + route.view(p.route, r1),
+                    # Shroom World (SW8): only your own entry carries your inventory and the seconds left on each
+                    # active shroom; everyone sees the active count (su: trip visuals)
+                    **({"inv": p.inv, "act": [max(0, round(e - self.t)) for e in p.act]}
+                       if p is me and self.PRESET.sugar else {})}
                    for p in self.players.values()],
             "en": [{"k": e["type"], "w": e.get("what", ""), "p": [[r1(x), r1(y)] for x, y in e.get("pts", [])],
                     "c": [r1(e.get("x", 0)), r1(e.get("y", 0))], **({"f": [round(f, 2) for f in e["face"]]} if "face" in e else {}),

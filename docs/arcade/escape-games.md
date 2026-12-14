@@ -18,6 +18,15 @@ One engine, three presets (`arcade-backend/arcade/games/escape.py`, levels in `l
   your centre. Shroom World puffballs swell for a fuse, then blast their (always drawn) ring.
 - Team continues (easy 5 / normal 3 / hard 2, +1 every 2 levels): everyone down = −1 continue, all respawn at the
   last checkpoint. Out of continues = game over. Any living player on the exit clears the level for the team.
+- Shroom World shrooms (feedback 2026-12-13, f32e2493 / dc3167f4 / 3fa457e3; replaced "the 5th shroom eaten is a bad
+  trip", which ate on pickup and never wore off): walking over a shroom puts it in your 6-slot inventory (a full one
+  leaves it lying there). Keys 1-6 (or a click on the tile) eat one: +10 points, and it stays active for 60 s of game
+  time, swaying the world (sway strength from the active count). Three active at once kills ("bad trip: 3 shrooms
+  active"). Tripping gives no perk: the fun is the reward. Death and a new level clear the active ones; the inventory
+  is kept. No health or trip bars. Every text (the tiles, the "Tripping: 42s · 13s" timers in the status box, the
+  "a 3rd shroom is a bad trip" warning and the L1 tips in the hint row, the death line in the message line) lives in
+  the HUD, never over the play view. Server: escape.py `_eat` (only an int slot 0-5 holding a shroom, from a living
+  player); your inventory and timers go only in your own snapshot entry (others see the active count).
 - Difficulty also scales enemy speed (0.7 / 1.0 / 1.25). Starting level is a launcher setting.
 - Server runs at 30 Hz with authoritative physics; levels are validated by tests (one start, one exit, everything
   reachable).
