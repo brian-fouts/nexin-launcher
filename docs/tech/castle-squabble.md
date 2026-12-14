@@ -560,3 +560,16 @@ Bench: castle-bench.mjs, game zoom, 4x CPU throttle, M2 GPU, unit art loaded.
   Pi target stays in the plan's "Built"). Re-run once before deploy; it passed before under lower load.
   Done (game-dev, 2026-12-13): the test asserts the median of 20 ticks <= 20 ms and prints it; the 10 ms Pi target
   stays in its docstring. Bling game code unchanged.
+
+### Review: launched-games cap + bounty revert (6f97059a, f1e71f16; cto mode=review, 2026-12-14): PASS
+
+- Race PASS: the cap check and `_begin_start` (open -> starting) run in one `with self._lock` (RLock) section, and
+  `_launched_by` counts "starting" lobbies of the host too, so two Starts at once give 2 then 409. matchmaker-backend
+  is one daphne process, single replica (in-memory registry): the lock covers every writer.
+- No stale lockout PASS: sessions on a server that stopped heartbeating are not counted (`_alive`); ended/abandoned
+  sessions are closed out of `sessions`; heartbeats are full session snapshots, so a lost end report heals on the
+  next heartbeat.
+- Bypass: rematch replaces an ended game (net 0); Hold'em full-lobby auto-start needs every seat filled by present
+  humans, so it can't spin up bot-only rooms. Watch bots needs the host's Start, which is capped. Good enough.
+- f1e71f16: BOUNTY_SCALE 1.0 on both sides, panel text derived (gun "pays half bounty"); `static` key unchanged.
+- Deploy order matchmaker-backend before arcade-backend is fine (the cap is matchmaker-only; arcade has no new keys).
