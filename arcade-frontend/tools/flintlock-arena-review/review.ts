@@ -38,6 +38,7 @@ const gapsOnly = q.get("gaps") === "1";
 const filmOnly = q.get("film") === "1";
 const runStartOnly = q.get("runstart") === "1"; // streak fix: idle -> run starts on flat ground, 50 fps, every frame // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
 const roomsOnly = q.get("rooms") === "1";
+const spawnOnly = q.get("spawn") === "1"; // step 7: the game camera on each team's spawns (edge + corner), and the watcher
 const onlyArena = q.get("arena") === "fort" ? "Old Fort" : q.get("arena") === "quarry" ? "Quarry" : null; // rooms=1 only: one arena
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
@@ -79,9 +80,10 @@ function idPass(fs: FlintScene): Uint8Array {
     saved.set(o, o.material);
     const lv = floors.indexOf(o);
     const kit = { "kit:parapet": 40, "kit:wall": 50, "kit:pillar": 50, "kit:stairs": 60, cliffs: 70,
-      "rock:blocks": 50, "rock:steps": 60, "rock:lips": 80, "rock:scatter": 90 }[o.name as string];
+      "rock:blocks": 50, "rock:steps": 60, "rock:lips": 80, "rock:scatter": 90, shelf: 120,
+      skirt0: 110, skirt1: 110, skirt2: 110, skirt3: 110 }[o.name as string];
     // walls and cliffs split by the sun: faces turned away from it (N.L ≤ 0.05) are "in shade" (id + 1)
-    const lit = kit === 50 || kit === 70;
+    const lit = kit === 50 || kit === 70 || kit === 120;
     o.material = lv >= 0 ? basic(10 * (lv + 1)) : rings.has(o) ? basic(100 + rings.get(o)!) : lit ? shadeId(kit!, sunDir) : kit ? basic(kit) : basic(0);
   });
   const fog = scene.fog, tm = r.toneMapping, cs = r.outputColorSpace;
@@ -139,21 +141,24 @@ function colourPx(fs: FlintScene): Uint8Array {
 }
 
 function means(col: Uint8Array, ids: Uint8Array) {
-  const acc = new Map<number, { s: number; n: number; v: number[] }>();
+  const acc = new Map<number, { s: number; n: number; v: number[]; sat: number; rgb: number[] }>();
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
-    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 80, 90, 100, 101].includes(id)) continue; // MSAA edge blends are skipped
-    const l = luma(col[i * 4], col[i * 4 + 1], col[i * 4 + 2]);
-    const e = acc.get(id) ?? { s: 0, n: 0, v: [] };
-    e.s += l; e.n++; if (id < 100) e.v.push(l);
+    if (![10, 20, 30, 40, 50, 51, 60, 70, 71, 80, 90, 100, 101, 110, 120, 121].includes(id)) continue; // MSAA edge blends are skipped
+    const r = col[i * 4], gg = col[i * 4 + 1], b = col[i * 4 + 2];
+    const l = luma(r, gg, b), mx = Math.max(r, gg, b);
+    const e = acc.get(id) ?? { s: 0, n: 0, v: [], sat: 0, rgb: [0, 0, 0] };
+    e.rgb[0] += r; e.rgb[1] += gg; e.rgb[2] += b;
+    e.s += l; e.n++; if (id < 100 || id >= 110) e.v.push(l);
+    e.sat += mx ? (mx - Math.min(r, gg, b)) / mx : 0; // HSV saturation (step 7: shaded stone ≤ 0.06, skirt ≤ 0.25)
     acc.set(id, e);
   }
-  const out: Record<string, { mean: number; px: number; p99?: number; std?: number }> = {};
+  const out: Record<string, { mean: number; px: number; p99?: number; std?: number; sat?: number; rgb?: number[] }> = {};
   for (const [id, e] of acc) {
-    const k = id >= 100 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade", 80: "lip", 90: "scatter" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
+    const k = id >= 100 && id < 110 ? (id === 100 ? "red" : "green") : id >= 40 ? ({ 40: "parapet", 50: "wall", 51: "wallShade", 60: "stairs", 70: "cliff", 71: "cliffShade", 80: "lip", 90: "scatter", 110: "skirt", 120: "shelf", 121: "shelfShade" } as Record<number, string>)[id] : `floor${id / 10 - 1}`;
     const p99 = e.v.length ? e.v.sort((a, b) => a - b)[Math.floor(e.v.length * 0.99)] : undefined;
     const m = e.s / e.n, std = e.v.length ? Math.sqrt(e.v.reduce((a, v) => a + (v - m) ** 2, 0) / e.v.length) : undefined; // texture std (step 5 Done)
-    out[k] = { mean: +m.toFixed(3), px: e.n, ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}), ...(std !== undefined ? { std: +std.toFixed(3) } : {}) };
+    out[k] = { mean: +m.toFixed(3), px: e.n, sat: +(e.sat / e.n).toFixed(3), rgb: e.rgb.map((c) => Math.round(c / e.n)), ...(p99 !== undefined ? { p99: +p99.toFixed(3) } : {}), ...(std !== undefined ? { std: +std.toFixed(3) } : {}) };
   }
   return out;
 }
@@ -355,6 +360,31 @@ async function roomsFilm(fs: FlintScene, arena: string, st: Any, g: Any, out: Re
     banners: R.banners.flat().map((b: Any) => [Math.round(b.x), Math.round(b.y), Math.round(b.z)]) };
 }
 
+/** Step 7: what a player sees on spawning. Per team, the spawn nearest the outer wall and a corner spawn
+ *  (arcade-backend flintlock_maps.py, mirrored for Green), the own Gunner there with an enemy beside it, plus the
+ *  watcher camera; colour + greyscale, with the floor / skirt / shelf / shaded-stone means and each team's dye grey. */
+async function spawnShots(fs: FlintScene, arena: string, st: Static, g: Any, out: Record<string, unknown>, report: Record<string, unknown>) {
+  const key = arena === "Old Fort" ? "fort" : "quarry", T = st.tile, cols = st.grid[0].length;
+  const SPAWNS: Record<string, Record<string, [number, number]>> = {
+    "Old Fort": { edge: [1.5, 8.5], corner: [5.5, 18.5] }, Quarry: { edge: [2.5, 8.5], corner: [5.5, 17.5] },
+  };
+  const rep: Record<string, unknown> = {};
+  const shot = async (name: string, dye = true) => { // the colour frame first: the id and dye passes draw over it
+    const col = colourPx(fs), u = fs.renderer.domElement.toDataURL("image/png");
+    out[`spawn_${key}_${name}`] = u; out[`spawn_${key}_${name}_grey`] = await grey(u);
+    rep[name] = { ...means(col, idPass(fs)), ...(dye ? { dyedGrey: await dyed(fs, col) } : {}) };
+  };
+  for (const [tm, team] of [[0, "red"], [1, "green"]] as const) for (const [where, [sx, sy]] of Object.entries(SPAWNS[arena])) {
+    const x = (tm ? cols - sx : sx) * T, y = sy * T;
+    const who = [P(team, tm, x, y), P(tm ? "red" : "green", 1 - tm, x + (tm ? -44 : 44), y)];
+    stat(fs, x, y, who, g);
+    await shot(`${team}_${where}`);
+  }
+  stat(fs, st.w / 2, st.h / 2, [], g, true);
+  await shot("watcher", false);
+  report[arena] = rep;
+}
+
 async function run() {
   const out: Record<string, unknown> = {};
   const report: Record<string, unknown> = {};
@@ -375,6 +405,7 @@ async function run() {
     if (filmOnly) { await film(fs, arena, st, out, report); fs.destroy(); continue; }
     if (runStartOnly) { await runStart(fs, arena, st, out, report); fs.destroy(); continue; }
     if (roomsOnly) { await roomsFilm(fs, arena, st, g, out, report); fs.destroy(); continue; }
+    if (spawnOnly) { await spawnShots(fs, arena, st, g, out, report); fs.destroy(); continue; }
     // first frame after the gate (arena only), then steady frames
     const gl = fs.renderer.getContext(), one = new Uint8Array(4);
     const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };

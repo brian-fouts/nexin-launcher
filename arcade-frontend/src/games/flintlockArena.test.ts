@@ -13,9 +13,9 @@ import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockAre
 import { ArenaView, MAX_ANISOTROPY } from "./flintlockArenaView";
 import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { ROOM_PROP_CALLS, roomLayout, roomStoneMesh } from "./flintlockRooms";
-import { CAM, SKIRT, SKIRT_TURN, gapRim, underStairs, kitMeshes, skirtMeshes, skirtUv, skirtY } from "./flintlockArena";
+import { CAM, SHELF_SINK, SKIRT, SKIRT_TURN, WALL_DRAW, gapRim, underStairs, kitMeshes, shelfMesh, skirtColour, skirtMeshes, skirtUv, skirtY } from "./flintlockArena";
 import { Heights } from "./flintlockLogic";
-import { ROCK_CAPS, rockMeshes } from "./flintlockRock";
+import { BLOCK_DROP, ROCK_CAPS, rockMeshes } from "./flintlockRock";
 
 const KIT = kitFromDisk(), BRAZIER = brazierFromDisk();
 const view = (a: ArenaName, tex = fakeTextures(a), aniso = 16) => new ArenaView(layout(a), tex, aniso, KIT, BRAZIER);
@@ -269,12 +269,21 @@ describe("light, sky, pixel ratio (L5, L7)", () => {
     expect(ARENA_LOOK["Old Fort"].sun).toMatchObject({ color: "#ffe2bc", elevDeg: 35 });
     expect(ARENA_LOOK.Quarry.sun).toMatchObject({ color: "#fff1dc", elevDeg: 55 });
     for (const a of ARENAS) {
-      expect(ARENA_LOOK[a].hemi).toMatchObject({ sky: a === "Quarry" ? expect.any(String) : "#c9d6e2", ground: "#4a4238" });
       const sh = ARENA_LOOK[a].floorShade;
       expect(sh[0]).toBeLessThan(sh[1]);
       expect(sh[1]).toBeLessThan(sh[2]);
-      expect(sh[2]).toBeLessThanOrEqual(1);
     }
+    // step 7: Old Fort's blue sky balanced by a warm ground bounce, so shaded stone renders neutral (sat ≤ 0.06)
+    expect(ARENA_LOOK["Old Fort"].hemi).toMatchObject({ sky: "#c9d6e2", ground: "#74561e" });
+    const sky = new THREE.Color("#c9d6e2"), ground = new THREE.Color("#74561e"); // linear: what a vertical face gets
+    const side = [sky.r + ground.r, sky.g + ground.g, sky.b + ground.b];
+    expect((Math.max(...side) - Math.min(...side)) / Math.max(...side)).toBeLessThan(0.03);
+    expect(ARENA_LOOK.Quarry.hemi.ground).toBe("#4a4238");
+    // step 7 (L-4): Old Fort's floors are graded, never over 1; the Quarry's sunlit top (0.70 rendered on a 0.52
+    // gravel) is the one colour over 1, kept below 1.7 (level 2 p99 measured 0.86, the brief's cap 0.92)
+    expect(ARENA_LOOK["Old Fort"].floorShade[1]).toBeLessThanOrEqual(1);
+    expect(ARENA_LOOK.Quarry.floorShade[2]).toBeLessThanOrEqual(1.7);
+    for (const a of ARENAS) expect(ARENA_LOOK[a].skirtShade).toBeGreaterThan(0);
     const [x, y, z] = sunPosition(35, 247.5);
     expect(x).toBeLessThan(0); // west
     expect(z).toBeGreaterThan(0); // south (+z)
@@ -403,6 +412,52 @@ describe("step 7: the ground beyond the edge (no void, the camera stays centred)
       m!.onBeforeCompile(sh, {} as THREE.WebGLRenderer);
       expect(sh.fragmentShader).toContain("texture2D(map, muv");
     });
+    it(`${a}: ≤ 2k skirt triangles; big vertex-colour patches (never one flat colour); 1 UV = repeat world units`, () => {
+      expect(S.reduce((n, m) => n + tris(m), 0)).toBeLessThanOrEqual(2000);
+      for (const m of S) {
+        expect(m.col.length).toBe(m.pos.length);
+        expect(Math.min(...m.col)).toBeGreaterThanOrEqual(0.4);
+        expect(Math.max(...m.col)).toBeLessThanOrEqual(1.2);
+        const k = m.col.filter((_, i) => i % 3 === 1);
+        expect(Math.max(...k) - Math.min(...k)).toBeGreaterThan(0.15); // patches, not flat
+      }
+      if (!L.kit) for (let x = -2000; x < 2000; x += 97) { const c = skirtColour(x, 333, false); expect(c[0]).toBe(c[2]); } // grey patches only
+      for (const m of S) { // 1 UV = repeat world units, whatever the turn
+        const [p0, p1] = [verts(m)[0], verts(m)[1]], [u0, u1] = [uvs(m)[0], uvs(m)[1]];
+        const dw = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]), du = Math.hypot(u1[0] - u0[0], u1[1] - u0[1]);
+        expect(dw / du).toBeCloseTo(ARENA_TEXTURES[a].skirt.repeat, 6);
+      }
+    });
+    it(`${a}: ${a === "Quarry" ? "the rim shelf one level above the wall tops with a rock face down to them, no gap" : "earth at the fort's foot, no shelf face"}`, () => {
+      const F = shelfMesh(L, ARENA_TEXTURES[a].sets[1]);
+      if (L.kit) { expect(y).toBe(0); expect(tris(F)).toBe(0); return; }
+      expect(y).toBe(WALL_DRAW + L.heights.lh);
+      const V = verts(F), N = verts({ ...F, pos: F.nrm });
+      // the face runs down past the border blocks' lowest broken top (hidden inside them): never an open gap
+      expect(Math.min(...V.map((v) => v[1]))).toBe(WALL_DRAW - SHELF_SINK);
+      expect(WALL_DRAW - SHELF_SINK).toBeLessThan(WALL_DRAW - BLOCK_DROP[1]);
+      expect(Math.max(...V.map((v) => v[1]))).toBe(y);
+      for (const [i, v] of V.entries()) {
+        const n = N[i], into = n[0] ? (n[0] > 0 ? v[0] : w - v[0]) : n[2] > 0 ? v[2] : h - v[2];
+        expect(n[1]).toBe(0);
+        expect(into).toBeGreaterThanOrEqual(0); // on the edge or pushed into the arena (over the border walls only)
+        expect(into).toBeLessThanOrEqual(JITTER);
+        if (v[1] === y) expect(into).toBe(0); // the top edge is the skirt's inner edge
+      }
+      // the top edge covers every side of the arena end to end, so shelf and face meet everywhere
+      const top = V.filter((v) => v[1] === y);
+      for (let i = 0; i <= 20; i++) {
+        const xs = (w * i) / 20, zs = (h * i) / 20;
+        expect(top.some((v) => v[2] === 0 && Math.abs(v[0] - xs) <= T / FACE_SEG_U)).toBe(true);
+        expect(top.some((v) => v[2] === h && Math.abs(v[0] - xs) <= T / FACE_SEG_U)).toBe(true);
+        expect(top.some((v) => v[0] === 0 && Math.abs(v[2] - zs) <= T / FACE_SEG_U)).toBe(true);
+        expect(top.some((v) => v[0] === w && Math.abs(v[2] - zs) <= T / FACE_SEG_U)).toBe(true);
+      }
+      const view = new ArenaView(L, fakeTextures(a), 16, KIT, BRAZIER);
+      const shelf = view.group.children.find((o) => o.name === "shelf") as THREE.Mesh;
+      const cliffs = view.group.children.find((o) => o.name === "cliffs") as THREE.Mesh;
+      expect(shelf.material).toBe(cliffs.material); // quarry_wall, the arena's rock set (no new texture set)
+    });
     it(`${a}: decoration only: not walkable, not hit by rayGround (Heights stays the server grid)`, () => {
       expect(L.heights.level(-10, h / 2)).toBeNull();
       expect(L.heights.level(w + 500, h / 2)).toBeNull();
@@ -414,6 +469,8 @@ describe("step 7: the ground beyond the edge (no void, the camera stays centred)
       expect(sk.length).toBe(4);
       expect(new Set(sk.map((m) => m.material)).size).toBe(1);
       expect((sk[0].material as THREE.MeshStandardMaterial).normalMap).toBeNull();
+      expect((sk[0].material as THREE.MeshStandardMaterial).vertexColors).toBe(true);
+      expect(sk[0].geometry.attributes.color).toBeDefined();
       for (const m of sk) {
         const bs = m.geometry.boundingSphere!, p = m.geometry.attributes.position;
         for (let i = 0; i < p.count; i++) expect(bs.center.distanceTo(new THREE.Vector3().fromBufferAttribute(p, i))).toBeLessThanOrEqual(bs.radius + 1e-3);

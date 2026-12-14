@@ -512,6 +512,19 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
    pieces with the skirt diffuse, 2600 u each side (the player camera reaches ~1750 u sideways at 32:9), L1/L2 now
    +4 calls / +8 tris (Old Fort 16 calls, Quarry 17). Still open for the artist: Old Fort roads, and the Quarry
    `quarry_wall` shelf face (today the shelf sits level with the wall tops, so no face shows); art-director review.
+   **Step 7 result (2026-12-14, artist).** Skirt: each of the 4 pieces is a grid of 260-unit cells (skirt 1,440 tris,
+   still 4 calls, culled per piece) with big vertex-colour patches (`skirtColour`: value 0.74-1.20 at 900/330-unit
+   scales; Old Fort also soft dull-grass patches) on top of f37e048b's macro blend and single 29° turn (one turn, so
+   the pieces join with no seam: this replaces the brief's per-piece turn); own `skirtShade`. Quarry: the rim shelf
+   sits one level above the wall tops (`skirtY` = WALL_DRAW + lh = 174) with a `quarry_wall` face (`shelfMesh`,
+   6,144 tris, +1 call, the cliffs' material) from the skirt's inner edge down to 24 below the wall tops, hidden
+   inside the border blocks (their lowest broken top is 16 below): no gap. Skirt texture: `rock_ground` (f37e048b).
+   Old Fort roads: none (no outward gate). Light: Old Fort hemi ground `#4a4238` -> `#74561e` balances the blue sky
+   on vertical faces: shaded stone renders sat 0.02-0.06 (was 0.08-0.13). Floors (L-4: every floor outside 0.47-0.68
+   and ≥ 0.28, ≥ 0.10 from each dye): Quarry floorShade 0.428/0.573/1.66 -> rendered 0.35/0.42/0.70 (level 1 held at
+   0.42, not 0.45: Green renders 0.54 at the east edge spawn); Old Fort 0.377/0.505 -> 0.38/0.44 (Green 0.62 sat
+   0.09 above the old 0.53 level 1). Preview tour: new stop "arena edge (the ground beyond)". Review:
+   ~/nexin-art-work/flintlock-level-art/step7/{game-camera,full,preview}/.
 8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
    ≥ 30 FPS p95; B2 frame-budget split on both arenas (render submit ≤ 8 ms); arena texture total
    (`renderer.info.memory.textures` and computed MB, ≤ 40); try DPR 2 and lift the 1.5 cap only if it holds ≥ 30 fps

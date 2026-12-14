@@ -214,7 +214,7 @@ describe("no Kenney colour, Old Fort boxes gone, Quarry untouched until step 5",
     expect(ARENA_TEXTURES["Old Fort"].sets[1].id).toBe("stone_brick_wall_001");
   });
   it("no arena draws box walls, box ramps or railings (plus the step 7 skirt beyond the edge); the Quarry draws rock pieces, not the kit", () => {
-    for (const L of [fort(), arenaLayout(ARENA_FIXTURES.Quarry)]) expect(Object.keys(arenaMeshes(L)).sort()).toEqual(["cliffs", "floors", "skirt"]);
+    for (const L of [fort(), arenaLayout(ARENA_FIXTURES.Quarry)]) expect(Object.keys(arenaMeshes(L)).sort()).toEqual(["cliffs", "floors", "shelf", "skirt"]);
     expect(kitMeshes(arenaLayout(ARENA_FIXTURES.Quarry), KIT)).toEqual([]);
   });
   it("Old Fort budget with the kit: ≤ 24 calls, ≤ 150k triangles", () => {

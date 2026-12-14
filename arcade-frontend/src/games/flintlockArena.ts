@@ -212,8 +212,9 @@ export function faceMesh(L: Layout, set: TexSet, kinds: Face["kind"][] = ["cliff
 
 /** Every static mesh of the arena's ground, by piece. One draw call each (one material each). Walls, stairs and
  *  edges are kit pieces (kitMeshes, Old Fort) or rock pieces (flintlockRock.ts rockMeshes, Quarry). */
-/** `skirt`: the 4 pieces of ground beyond the edge (step 7, skirtMeshes). */
-export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData; skirt: MeshData[] };
+/** `skirt`: the 4 pieces of ground beyond the edge (step 7, skirtMeshes); `shelf`: the rock face from the Quarry's
+ *  rim shelf down to the wall tops (shelfMesh; empty in kit arenas), drawn in the arena's stone set. */
+export type ArenaMeshes = { floors: MeshData[]; cliffs: MeshData; skirt: MeshData[]; shelf: MeshData };
 
 export function arenaMeshes(L: Layout): ArenaMeshes {
   const [floor, stone] = ARENA_TEXTURES[L.arena].sets;
@@ -221,6 +222,7 @@ export function arenaMeshes(L: Layout): ArenaMeshes {
     floors: [0, 1, 2].map((lv) => floorMesh(L, lv, floor)),
     cliffs: faceMesh(L, stone),
     skirt: skirtMeshes(L, ARENA_TEXTURES[L.arena].skirt),
+    shelf: shelfMesh(L, stone),
   };
 }
 
@@ -232,20 +234,86 @@ export const SKIRT = 2600;
 /** The game camera (flintlockScene.ts follow): `up`/`back` above and behind the look point (x farK for the watcher's
  *  whole-map view), vertical fov, far plane. */
 export const CAM = { up: 820, back: 430, fov: 45, far: 6000, farK: 1.9 };
-/** The skirt's height: earth at the fort's foot (Old Fort); the quarry's rim shelf level with the wall tops. */
-export function skirtY(L: Layout): number { return L.kit ? 0 : WALL_DRAW; }
+/** The skirt's height: earth at the fort's foot (Old Fort); the Quarry's rim shelf one level above the wall tops,
+ *  with a rock face down to them (shelfMesh), so the pit reads as cut into the hill (brief L-8). */
+export function skirtY(L: Layout): number { return L.kit ? 0 : WALL_DRAW + L.heights.lh; }
+
+/** Skirt grid cell (world units): each piece is a grid of these, so its vertex colours can carry the big patches. */
+export const SKIRT_CELL = 260;
+
+/** Smooth value noise 0..1 on a lattice of `scale` world units (deterministic: hash3 at the lattice corners). */
+export function valueNoise(x: number, z: number, scale: number, seed = 0): number {
+  const fx = x / scale, fz = z / scale, ix = Math.floor(fx), iz = Math.floor(fz);
+  const tx = fx - ix, tz = fz - iz, sx = tx * tx * (3 - 2 * tx), sz = tz * tz * (3 - 2 * tz);
+  const h = (a: number, b: number) => hash3(a * 17.13, seed * 3.7, b * 11.71);
+  const top = h(ix, iz) + (h(ix + 1, iz) - h(ix, iz)) * sx, bot = h(ix, iz + 1) + (h(ix + 1, iz + 1) - h(ix, iz + 1)) * sx;
+  return top + (bot - top) * sz;
+}
+
+/** The skirt's vertex colour at a point (linear RGB, multiplies the diffuse): big light and dark patches over the
+ *  512 texture's small detail, so the ground past the edge never reads as one flat colour (step 7 review: "flat empty"),
+ *  plus, in kit arenas (Old Fort), dull grass patches on the earth. Grey patches only in rock arenas (Quarry). */
+export function skirtColour(x: number, z: number, grass: boolean): [number, number, number] {
+  const v = 0.6 * valueNoise(x, z, 900, 1) + 0.4 * valueNoise(x, z, 330, 2);
+  const k = 0.74 + 0.46 * v;
+  if (!grass) return [k, k, k];
+  const g0 = valueNoise(x, z, 620, 3), g = Math.min(1, Math.max(0, (g0 - 0.45) / 0.2));
+  const gs = g * g * (3 - 2 * g); // smoothstep: soft-edged patches
+  return [k * (1 - 0.3 * gs), k * (1 - 0.1 * gs), k * (1 - 0.42 * gs)];
+}
 
 /** The ground beyond the arena: 4 flat pieces (north and south full width plus corners, west and east the arena's
- *  height), meeting the arena edge with no gap; decoration only (not in Heights or rayGround, never walkable). */
-export function skirtMeshes(L: Layout, set: TexSet): MeshData[] {
+ *  height), meeting the arena edge with no gap; decoration only (not in Heights or rayGround, never walkable). Each is
+ *  a grid of SKIRT_CELL cells with skirtColour vertex colours; still one draw call per piece, culled on its own. */
+export function skirtMeshes(L: Layout, set: TexSet): (MeshData & { col: number[] })[] {
   const T = L.heights.tile, w = L.heights.cols * T, h = L.heights.rows * T, y = skirtY(L), S = SKIRT;
   const piece = (x0: number, z0: number, x1: number, z1: number) => {
-    const m = mesh();
-    const c: P3[] = [[x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0]];
-    quad(m, c, c.map(([x, , z]) => skirtUv(x, z, set.repeat)), [0, 1, 0]);
+    const m = { ...mesh(), col: [] as number[] };
+    const nx = Math.max(1, Math.round((x1 - x0) / SKIRT_CELL)), nz = Math.max(1, Math.round((z1 - z0) / SKIRT_CELL));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const xa = x0 + ((x1 - x0) * i) / nx, xb = x0 + ((x1 - x0) * (i + 1)) / nx;
+      const za = z0 + ((z1 - z0) * j) / nz, zb = z0 + ((z1 - z0) * (j + 1)) / nz;
+      const c: P3[] = [[xa, y, za], [xa, y, zb], [xb, y, zb], [xb, y, za]];
+      quad(m, c, c.map(([x, , z]) => skirtUv(x, z, set.repeat)), [0, 1, 0]);
+      for (const [x, , z] of c) m.col.push(...skirtColour(x, z, L.kit));
+    }
     return m;
   };
   return [piece(-S, -S, w + S, 0), piece(-S, h, w + S, h + S), piece(-S, 0, 0, h), piece(w, 0, w + S, h)];
+}
+
+/** How far the shelf face runs on down past the wall tops, hidden inside the border rock blocks: their broken tops
+ *  dip below WALL_DRAW, and the face must meet them with no open gap anywhere. */
+export const SHELF_SINK = 24;
+
+/** The Quarry's shelf face (rock arenas only; empty for kit arenas): on the arena's outer edge, from the skirt (rim
+ *  shelf) down past the border walls' tops, facing into the arena, subdivided like a cliff face (FACE_SEG_U per tile,
+ *  FACE_SEG_H tall) with the inner vertices pushed into the arena by 0..JITTER (only over the border wall tiles, never
+ *  over a walkable top). Its top edge is the skirt's inner edge, so shelf and face meet with no gap. World-space UVs. */
+export function shelfMesh(L: Layout, set: TexSet): MeshData {
+  const m = mesh();
+  if (L.kit) return m;
+  const T = L.heights.tile, w = L.heights.cols * T, h = L.heights.rows * T, top = skirtY(L), foot = WALL_DRAW - SHELF_SINK;
+  // each side: its edge from a to b, and the normal into the arena
+  const sides: [[number, number], [number, number], P3][] = [
+    [[0, 0], [w, 0], [0, 0, 1]], [[w, h], [0, h], [0, 0, -1]], [[0, h], [0, 0], [1, 0, 0]], [[w, 0], [w, h], [-1, 0, 0]],
+  ];
+  const sv = Math.max(1, Math.round((top - foot) / FACE_SEG_H));
+  for (const [[ax, az], [bx, bz], n] of sides) {
+    const right: P3 = [n[2], 0, -n[0]];
+    const su = Math.round((Math.hypot(bx - ax, bz - az) / T) * FACE_SEG_U);
+    const flat = (i: number, j: number): P3 => [ax + ((bx - ax) * i) / su, foot + ((top - foot) * j) / sv, az + ((bz - az) * i) / su];
+    const at = (i: number, j: number): P3 => {
+      const [x, y, z] = flat(i, j);
+      const out = i > 0 && i < su && j > 0 && j < sv ? JITTER * hash3(x, y, z) : 0;
+      return [x + n[0] * out, y, z + n[2] * out];
+    };
+    for (let i = 0; i < su; i++) for (let j = 0; j < sv; j++) {
+      const ij: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      quad(m, ij.map(([a, b]) => at(a, b)), ij.map(([a, b]) => faceUv(flat(a, b), right, foot, set)), n);
+    }
+  }
+  return m;
 }
 
 /** The skirt's texture turns SKIRT_TURN deg against the arena grid (CTF Quarry edge review: its repeat lined up with
@@ -395,6 +463,7 @@ export function arenaBudget(L: Layout, M: ArenaMeshes = arenaMeshes(L), K: KitDr
   M.floors.forEach((f, i) => add(`floor${i}`, f));
   add("cliffs", M.cliffs);
   M.skirt.forEach((m, i) => add(`skirt${i}`, m));
+  add("shelf", M.shelf);
   if (R) {
     add("blocks", R.blocks);
     add("steps", R.steps);
@@ -419,6 +488,8 @@ export type ArenaLook = {
   exposure: number;
   /** Floor material colour per level (grey, ≤ 1), tuned with the rig to the brief's rendered values. */
   floorShade: [number, number, number];
+  /** The skirt's colour (multiplies its 512 diffuse; step 7: its own, so the floors can move without it). */
+  skirtShade: number;
   /** Cliff / wall / ramp stone colour (multiplies the graded diffuse). */
   stoneShade: number;
   /** normalScale on the floor and stone/rock materials (step 3 review: the Quarry read as flat clay). */
@@ -438,9 +509,13 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
   "Old Fort": {
     sky: "#8f9aa3",
     sun: { color: "#ffe2bc", elevDeg: 35, azDeg: 247.5, intensity: 4 },
-    hemi: { sky: "#c9d6e2", ground: "#4a4238", intensity: 3.2 }, // step 4 review: shaded faces ≥ 0.20 (now 0.24)
+    // step 4 review: shaded faces ≥ 0.20; step 7 (step 4 fix ruling): a warm ground bounce balances the blue sky on
+    // vertical faces, so shaded stone renders neutral grey (saturation 0.02-0.07, was cool slate 0.08-0.13)
+    hemi: { sky: "#c9d6e2", ground: "#74561e", intensity: 3.2 },
     exposure: 1.3,
-    floorShade: [0.47, 0.69, 1],
+    // step 7 (L-4): floors 0.38/0.45, outside the dye band 0.47-0.68 (Green rendered 0.62-0.68, Red 0.23-0.27)
+    floorShade: [0.377, 0.505, 1],
+    skirtShade: 0.47,
     stoneShade: 0.95,
     normalScale: 1,
     kitShade: { wall: 0.3, pillar: 0.3, stairs: 0.33, parapet: 0.62 }, // rendered (step 4 fix harness): walls lit 0.53 / shade 0.24, stairs 0.51, parapets 0.65 on 0.53 floors
@@ -450,7 +525,11 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     sun: { color: "#fff1dc", elevDeg: 55, azDeg: 200, intensity: 2.4 },
     hemi: { sky: "#d2d4d2", ground: "#4a4238", intensity: 2.2 }, // shaded cliffs 0.23
     exposure: 1.2,
-    floorShade: [0.56, 0.8, 1], // step 5: rocks_ground_01 renders darker than rocky_gravel did
+    // step 7 (step 5 fix ruling, L-4): rendered floors 0.35/0.42/0.70 (targets 0.34/0.45/0.70; level 1 held at 0.42 so
+    // Green, rendered 0.54-0.57, stays ≥ 0.10 above it), level 2 p99 0.86. Level 2 needs a colour over 1: the graded
+    // gravel is 0.52 and the sunlit pale rock must read 0.70 without lifting the light (that would lift the dye too).
+    floorShade: [0.428, 0.573, 1.66],
+    skirtShade: 0.56,
     stoneShade: 0.95,
     normalScale: 1.8,
     lipShade: 1.2,

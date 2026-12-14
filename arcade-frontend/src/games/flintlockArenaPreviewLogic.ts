@@ -47,6 +47,12 @@ export function tourStops(L: Layout, fx: ArenaStatic): TourStop[] {
   const mid = levels.map((lv) => flatSpot(fx.grid, T, lv, W / 2, H / 2)).filter((p): p is XY => !!p)
     .sort((a, b) => Math.hypot(a[0] - W / 2, a[1] - H / 2) - Math.hypot(b[0] - W / 2, b[1] - H / 2))[0];
   if (mid) out.push({ name: "mid-map", x: mid[0], y: mid[1], walk: pace(mid[0], mid[1], 0.8 * T) });
+  // step 7: the west edge at mid-height, where a player spawns: the ground beyond the wall (and the Quarry's shelf face)
+  const row = Math.floor(fx.grid.length / 2), col = [...fx.grid[row]].findIndex((c) => c !== "#");
+  if (col >= 0) {
+    const ex = (col + 0.5) * T, ey = (row + 0.5) * T;
+    out.push({ name: "arena edge (the ground beyond)", x: ex, y: ey, walk: [[[ex - 22, ey - 0.8 * T], [ex - 22, ey + 0.8 * T]], [[ex + 22, ey - 0.8 * T], [ex + 22, ey + 0.8 * T]]] });
+  }
   fx.bases.forEach(([bx, by], t) => {
     const lv = String(hs.levelAt(Math.floor(bx / T), Math.floor(by / T)) ?? "");
     const p = flatSpot(fx.grid.map((r) => r.replace(/b/g, lv)), T, lv, bx, by) ?? [bx, by];

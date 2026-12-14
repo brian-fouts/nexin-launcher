@@ -12,6 +12,10 @@ describe("arena preview tour", () => {
       expect(names.filter((n) => n.startsWith("level")).length).toBeGreaterThanOrEqual(2);
       expect(names.filter((n) => n.startsWith("steps")).length).toBeGreaterThan(0);
       expect(names).toContain("mid-map");
+      // step 7: one stop at the west edge, on the outermost walkable tile, so the preview shows the skirt (and shelf)
+      const edge = stops.find((s) => s.name === "arena edge (the ground beyond)")!;
+      expect(lv(edge.x, edge.y)).not.toBeNull();
+      expect(lv(edge.x - T, edge.y)).toBeNull(); // the border wall right beside it
       expect(names).toEqual(expect.arrayContaining(["Red flag room", "Green flag room"]));
       // step 6: then both flag rooms up close, on the bases
       const close = stops.filter((s) => s.close);
