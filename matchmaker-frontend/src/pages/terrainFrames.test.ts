@@ -41,12 +41,12 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
 })
 
 describe('Capture the Flag arena frames', () => {
-  it('open the arcade arena preview on each arena, flagged for review, Quarry first', () => {
+  it('open the arcade arena preview on each arena (owner OK 2026-12-14: no longer flagged)', () => {
     const live = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
     const q = FRAMES.find((f) => f.id === 'ctf-quarry')!, fort = FRAMES.find((f) => f.id === 'ctf-old-fort')!
     expect(frameUrl(q, toggleState(q), live)).toBe('https://arcade.loki-console.com/capture-the-flag?preview=arena&arena=quarry&gunners=1&watcher=0&close=0')
     expect(frameUrl(fort, toggleState(fort), live)).toBe('https://arcade.loki-console.com/capture-the-flag?preview=arena&arena=fort&gunners=1&watcher=0&close=0')
-    expect(q.review && fort.review).toBeTruthy()
-    expect(initialFrame('')?.id).toBe('ctf-quarry')
+    expect(q.review).toBeUndefined()
+    expect(fort.review).toBeUndefined()
   })
 })
