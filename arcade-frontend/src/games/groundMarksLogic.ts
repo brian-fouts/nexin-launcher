@@ -2,7 +2,9 @@
 // by an archer, there might be a few arrows and some holes in the ground. If it's a grenade then it should look blown
 // up"; brief docs/art/shroom-world.md step 10). The WebGL- and canvas-free part: a fixed pool of marks (holes, stuck
 // arrows, craters) with lifetimes, a hard cap (tech D4: 150 per client, the oldest fade out first, nothing allocated
-// per spawn once the pool is built), where a volley's shots land, and how a stuck arrow stands.
+// per spawn once the pool is built), where a volley's shots land, how a stuck arrow stands, and the arrows on the string
+// or in the air (Flights, step 8: they land as a hole and maybe a stuck arrow).
+import { FLIGHT_CAP, flightPose, nockedPose, planArc, settleTime, SHOOT, type FlightPath, type Pose } from "./arrowFlightLogic";
 
 export const KIND = { hole: 0, arrow: 1, crater: 2 } as const;
 export type Kind = (typeof KIND)[keyof typeof KIND];
@@ -34,6 +36,8 @@ const blank = (): Mark => ({ live: false, kind: 0, seq: 0, x: 0, y: 0, born: 0, 
 
 export class MarkPool {
   readonly marks: Mark[];
+  /** Arrows on the string or in the air (step 8): they become marks when they land. */
+  readonly flights = new Flights();
   private seq = 0;
   constructor(readonly cap = CAP, private readonly rng: () => number = Math.random) {
     this.marks = Array.from({ length: cap }, blank);
@@ -70,10 +74,13 @@ export class MarkPool {
     }
   }
 
-  /** Expired marks free their slots. */
-  update(now: number) { for (const m of this.marks) if (m.live && now >= m.die) m.live = false; }
+  /** Expired marks free their slots; arrows that landed leave their marks. */
+  update(now: number) {
+    for (const m of this.marks) if (m.live && now >= m.die) m.live = false;
+    this.flights.land(this, now);
+  }
 
-  clear() { for (const m of this.marks) m.live = false; }
+  clear() { for (const m of this.marks) m.live = false; this.flights.clear(); }
 }
 
 /** How visible a mark is at `now` (1, fading to 0 over its last FADE ms). */
@@ -116,6 +123,33 @@ export function archerShot(pool: MarkPool, rng: () => number, now: number, sx: n
   a.bury = 1 - (SHOWN[0] + (SHOWN[1] - SHOWN[0]) * rng()) / ARROW_LEN;
   a.size = ARROW_LEN * T;
   return hole;
+}
+
+const POSE: Pose = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1 }, ARC = { H: 0, land: 0 };
+
+/** Looses the arrow nocked in slot `i` at `now` (aimed at the spot `hx`, `hy`, blast radius `r`, tile `T`) to land `dur` ms later: one arrow per shot, onto a point in the circle that `ok`
+ *  accepts (it leaves a hole there and, for STICK of the shots, stands in it, steep and leaning back toward the
+ *  archer); with no such point it flies to the spot's centre and drives fully in, leaving nothing. */
+export function archerLoose(pool: MarkPool, i: number, rng: () => number, now: number, dur: number, hx: number, hy: number, r: number, T: number, ok: (x: number, y: number) => boolean) {
+  const fl = pool.flights, f = fl.slots[i];
+  f.clip = SHOOT.release;
+  fl.pose(i, now, POSE);
+  const p = scatter(rng, hx, hy, r, ok);
+  f.ex = p ? p[0] : hx; f.ez = p ? p[1] : hy;
+  f.hole = p ? T * (0.08 + 0.04 * rng()) : 0;
+  f.stick = !!p && rng() < STICK;
+  f.size = ARROW_LEN * T;
+  f.bury = 1 - (SHOWN[0] + (SHOWN[1] - SHOWN[0]) * rng()) / ARROW_LEN;
+  f.dur = dur;
+  fl.loose(i, now, POSE);
+  // the arc: aimed to land at a random stuck angle, steep (planArc), then stuck at that landing angle (within TILT)
+  const D = Math.hypot(f.ex - f.sx, f.ez - f.sz);
+  planArc(D, f.sy, (TILT[0] + (TILT[1] - TILT[0]) * rng()) * Math.PI / 180, ARC);
+  f.H = ARC.H;
+  f.tilt = Math.min(TILT[1], Math.max(TILT[0], ARC.land * 180 / Math.PI)) * Math.PI / 180;
+  f.ang = Math.atan2(f.ez - f.sz, f.ex - f.sx);
+  const c = Math.cos(f.tilt);
+  f.sdx = Math.cos(f.ang) * c; f.sdz = Math.sin(f.ang) * c; f.sdy = -Math.sin(f.tilt);
 }
 
 /** One dragon blast on the spot (radius `r`): a crater, its scorch out to 1.2 r. */
@@ -166,4 +200,70 @@ export function pathRuns(map: string[]): [number, number, number][] {
     }
   });
   return out;
+}
+
+// ---------------------------------------------------------------- arrows on the string and in the air (step 8)
+export const FLIGHT_STATE = { free: 0, nocked: 1, flying: 2 } as const;
+
+/** One arrow slot: nocked in an archer's hands (her post `ax`, `az`, facing `hd`, her shoot clip at `clip`), then
+ *  flying (FlightPath) until it lands: a hole at the spot (`hole` > 0: its size) when it arrives, and once it has
+ *  settled a stuck arrow (`stick`: its `ang`, `tilt`, `bury`) or nothing more (driven fully in). */
+export type Flight = FlightPath & { state: number; ax: number; az: number; hd: number; clip: number; hole: number; holed: boolean;
+  ang: number; tilt: number };
+
+const blankFlight = (): Flight => ({ state: 0, ax: 0, az: 0, hd: 0, clip: 0, hole: 0, holed: false, ang: 0, tilt: 0, sx: 0, sy: 0, sz: 0,
+  d0x: 0, d0y: 0, d0z: 1, ex: 0, ez: 0, H: 0, t0: 0, dur: 1, size: 1, stick: false, bury: 0, sdx: 0, sdy: -1, sdz: 0 });
+
+/** At most FLIGHT_CAP arrows on strings and in the air, all made up front (no allocation per shot or frame). */
+export class Flights {
+  readonly slots: Flight[] = Array.from({ length: FLIGHT_CAP }, blankFlight);
+
+  /** A free slot for an arrow `size` long put on the string, or -1 if all FLIGHT_CAP are in use (that shot draws no
+   *  arrow). */
+  nock(ax: number, az: number, hd: number, clip: number, size: number): number {
+    let i = 0;
+    while (i < this.slots.length && this.slots[i].state !== FLIGHT_STATE.free) i++;
+    if (i === this.slots.length) return -1;
+    const f = this.slots[i];
+    f.state = FLIGHT_STATE.nocked; f.ax = ax; f.az = az; f.hd = hd; f.clip = clip; f.size = size;
+    return i;
+  }
+
+  /** Arrows in use (nocked or flying). */
+  count(): number { let n = 0; for (const f of this.slots) if (f.state !== FLIGHT_STATE.free) n++; return n; }
+
+  free(i: number) { if (i >= 0) this.slots[i].state = FLIGHT_STATE.free; }
+
+  /** Slot `i` (nocked) is loosed at `now` from its nocked pose at the release frame, at the spot `ex`, `ez`: the caller
+   *  has filled in the rest of its FlightPath (arc, timing, what it leaves). */
+  loose(i: number, now: number, pose: Pose) {
+    const f = this.slots[i];
+    f.state = FLIGHT_STATE.flying; f.holed = false; f.t0 = now;
+    f.d0x = pose.dx; f.d0y = pose.dy; f.d0z = pose.dz;
+    f.sx = pose.x + pose.dx * f.size; f.sy = pose.y + pose.dy * f.size; f.sz = pose.z + pose.dz * f.size; // its head
+  }
+
+  /** Arrows that arrived leave their hole; once settled, their stuck arrow (and free the slot). */
+  land(pool: MarkPool, now: number) {
+    for (const f of this.slots) {
+      if (f.state !== FLIGHT_STATE.flying || now < f.t0 + f.dur) continue;
+      if (!f.holed) {
+        f.holed = true;
+        if (f.hole > 0) pool.spawn(KIND.hole, f.ex, f.ez, now).size = f.hole;
+      }
+      if (now < f.t0 + f.dur + settleTime(f)) continue;
+      f.state = FLIGHT_STATE.free;
+      if (!f.stick) continue;
+      const a = pool.spawn(KIND.arrow, f.ex, f.ez, now);
+      a.ang = f.ang; a.tilt = f.tilt; a.bury = f.bury; a.size = f.size;
+    }
+  }
+
+  /** The pose of slot `i` at `now` (nocked in the hands or flying), into `out`. */
+  pose(i: number, now: number, out: Pose): Pose {
+    const f = this.slots[i];
+    return f.state === FLIGHT_STATE.nocked ? nockedPose(f.ax, f.az, f.hd, f.clip, out) : flightPose(f, now, out);
+  }
+
+  clear() { for (const f of this.slots) f.state = FLIGHT_STATE.free; }
 }

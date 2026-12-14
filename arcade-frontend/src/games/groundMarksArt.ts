@@ -10,7 +10,7 @@ const HOLE = 32, CR = 256, GL = 128;
 const holeCell = (v: number) => [v * HOLE, 0] as const;
 const craterCell = (v: number) => [v * CR, 256] as const;
 const emberCell = (v: number) => [v * CR, 512] as const;
-const GLOW = { heat: [0, 768], shadow: [GL, 768], flash: [2 * GL, 768], smoke: [3 * GL, 768] } as const;
+const GLOW = { heat: [0, 768], shadow: [GL, 768], smoke: [3 * GL, 768] } as const; // (2 GL, 768): free (was the bow flash)
 /** A hole's sprite is this much wider than the hole (its lip of kicked-up grit). */
 const HOLE_LIP = 2.4;
 
@@ -160,7 +160,6 @@ export function buildAtlas(make: (w: number, h: number) => HTMLCanvasElement = (
   soft(g, GLOW.heat[0] + GL / 2, GLOW.heat[1] + GL / 2, GL * 0.3, "255,200,110", 0.7);
   g.restore();
   drawGlow(g, ...GLOW.shadow, [[0, "rgba(8,2,14,.75)"], [0.5, "rgba(8,2,14,.5)"], [1, "rgba(8,2,14,0)"]]);
-  drawGlow(g, ...GLOW.flash, [[0, "rgba(255,245,210,1)"], [0.35, "rgba(255,214,138,.7)"], [1, "rgba(255,180,90,0)"]]);
   drawGlow(g, ...GLOW.smoke, [[0, "rgba(150,118,170,.42)"], [0.6, "rgba(120,92,140,.18)"], [1, "rgba(110,84,130,0)"]]);
   return cv;
 }
@@ -259,14 +258,4 @@ export function drawTells(g: Ctx, atlas: CanvasImageSource, en: any[], now: numb
       g.globalAlpha = 1;
     }
   }
-}
-
-/** A soft flash (a release at the bow, the spark where an arrow hits): the atlas's glow, never a drawn circle. */
-export function drawFlash(g: Ctx, atlas: CanvasImageSource, x: number, y: number, size: number, alpha: number) {
-  if (alpha <= 0) return;
-  g.globalCompositeOperation = "lighter";
-  g.globalAlpha = Math.min(1, alpha);
-  stamp(g, atlas, GLOW.flash[0], GLOW.flash[1], GL, x, y, size, 0);
-  g.globalCompositeOperation = "source-over";
-  g.globalAlpha = 1;
 }

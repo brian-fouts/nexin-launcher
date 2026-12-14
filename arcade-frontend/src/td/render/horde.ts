@@ -55,6 +55,9 @@ export const yawFor = (heading: number) => Math.PI / 2 - heading;
 
 export type HordeDraw = { id: number; x: number; y: number; z: number; heading: number; scale: number; speed: number; frozen: boolean;
   tint: THREE.Color | null; attacking?: boolean;
+  /** the attack clip's time (s) to show while attacking, set by the game every frame (Shroom World's archer holds her
+   *  draw until her arrow's release); unset: the clip plays on by itself */
+  clip?: number;
   /** mid-shriek (Castle Squabble Harpy): castleVat plays the SHRIEK row once, else the attack clip */
   shrieking?: boolean;
   /** standing (or sliding on ice): its idle clip instead of the gait, if it has one; legs don't cycle */
@@ -241,6 +244,7 @@ export class Horde {
         inst.fighting = fight;
         inst.resting = rest;
       }
+      if (fight && d.clip != null) { inst.atk!.setEffectiveTimeScale(0); inst.atk!.time = d.clip; }
       if (!fight && !rest) inst.move.setEffectiveTimeScale(this.spec?.rate != null ? (d.frozen ? 0 : this.spec.rate) : gaitRate(d.speed, height, this.perHeight, d.frozen));
       for (const m of inst.mats) {
         if (!m.emissive) continue;

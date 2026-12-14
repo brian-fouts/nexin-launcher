@@ -20,6 +20,9 @@ const W = Number(arg("w", 1920)), H = Number(arg("h", 1080)), dpr = Number(arg("
 /** The Shroom 2D draw (SW3): patchwork + giant mushrooms + marks/tells/fires + hazards, inclusive time. */
 export const SHROOM_2D = ["drawPatchwork", "drawGiantShroom", "drawMarks", "drawTells", "drawFires", "shroomHazard2D", "drawShroom"];
 
+/** The effects line (SW19): ground marks, tells, fires, archers' arrows (timing, landing, the 3D arrows), inclusive. */
+export const EFFECTS = ["drawMarks", "drawTells", "drawFires", "shroomHazard2D", "land", "drawArrows"];
+
 const prof = mkdtempSync(join(tmpdir(), "shroom-perf-"));
 const chrome = spawn(CHROME, ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
   `--user-data-dir=${prof}`, `--window-size=${W},${H}`, "--use-angle=metal", "--ignore-gpu-blocklist",
@@ -98,6 +101,8 @@ async function main() {
       fillRectSelfMsPerFrame: per(self.get("fillRect") ?? 0), fillRectSelfMsTotal: +(self.get("fillRect") ?? 0).toFixed(0),
       shroom2dMsPerFrame: per(SHROOM_2D.reduce((a, k) => a + (incl.get(k) ?? 0), 0)),
       parts: Object.fromEntries(SHROOM_2D.map((k) => [k, per(incl.get(k) ?? 0)])),
+      effectsMsPerFrame: per(EFFECTS.reduce((a, k) => a + (incl.get(k) ?? 0), 0)),
+      effects: Object.fromEntries(EFFECTS.map((k) => [k, per(incl.get(k) ?? 0)])),
       frameMsPerFrame: per(incl.get("frame") ?? 0),
       // plan step 1c (SW23): three.js update + projection = scene matrices + projection (skeletons included) + the
       // characters' Horde update (mixers); modelLayer = all of ModelLayer.render (that plus the WebGL draw calls)

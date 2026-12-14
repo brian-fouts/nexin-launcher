@@ -346,6 +346,26 @@ plan's test).
   Flying arrows that reuse these materials are unaffected above the ground.
 - The 2D fallback stroke's tuft is the feather colour (no red). Menagerie archer flagged for the owner's review.
 
+### Game-dev part done (2026-12-14)
+
+- Tracer stroke, bow flash and landing spark deleted (`shroomHazards.ts` draws nothing for archers; the atlas's flash
+  cell and `drawFlash` are gone). Landing: no puff, the hole appears as the arrow drives in.
+- Timing: the client times each archer's blast from her period (after one blast) or her fuse rate, and drives her
+  `shoot` clip (`HordeDraw.clip`): reach and draw played fast (0.6 s), full draw held (0.35 s), release on 3.95 s, the
+  last frame of the full-draw hold (after it both hands drop; the Menagerie's hand-gap rule fires at 4.42 s, mid-drop
+  at hip height), then the follow-through. The game LOD has no arrow in hand (her own is parked at her feet), so the
+  arrow on the string is ours: the same instance from the nock (1.45 s) to the stick, placed from the clip's measured
+  hand positions (`arrowFlightLogic.HANDS`). No double arrow, no pop at release.
+- Flight 0.3-0.5 s (by distance), arriving at blast time (within a frame in tests and the recording); arc peak
+  0.3-0.45 x the bow-to-spot line, aimed to land at the stuck angle (>= 55 deg); nose on the tangent after turning off
+  the bow's aim over 2 frames; then it keeps going into the ground and turns onto the stuck pose within 2 frames.
+  Shots that don't leave a standing arrow (60%) drive fully in (about 4-6 frames) instead of vanishing.
+- One instance pool for stuck, nocked and flying arrows (StuckArrows, 150 + 32); THICK only, no smear (the shaft
+  reads in flight in the recording).
+- Review frames (L2 Jester Alley, every 1/15 s, -1.5 s to +0.55 s from the blast; `tools/arrow-review`):
+  full frames and 3x crops of the focus archer in `~/nexin-art-work/arrows-step8/gd/volley3/`, contact sheet
+  `~/nexin-art-work/arrows-step8/gd/volley3-sheet.png`.
+
 ### Open note (not this step)
 
 Castle Squabble's bowmen use the same archer model and drew "lasers" too (owner 2026-12-11). Once this flight works,

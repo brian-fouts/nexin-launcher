@@ -1,9 +1,11 @@
 // Shroom World's 3D marks and tells in the Menagerie model layer (brief docs/art/shroom-world.md step 10): the
-// Effects-page arrow (src/art/arrowProp.ts, the shared copy) stuck in the ground, one InstancedMesh per arrow part for
-// every stuck arrow (tech D4: no allocation per spawn), and a fire dragon's throat and mouth glowing over its fuse.
+// Effects-page arrow (src/art/arrowProp.ts, the shared copy) stuck in the ground, on an archer's string and in flight
+// (step 8), one InstancedMesh per arrow part for all of them (tech D4/SW18: no allocation per spawn or frame), and a
+// fire dragon's throat and mouth glowing over its fuse.
 import * as THREE from "three";
 import { makeArrow } from "../art/arrowProp";
-import { arrowPose, CAP, KIND, type MarkPool } from "./groundMarksLogic";
+import { FLIGHT_CAP } from "./arrowFlightLogic";
+import { arrowPose, CAP, FLIGHT_STATE, KIND, type MarkPool } from "./groundMarksLogic";
 
 /** The arrow is 0.795 m long in arrowProp; `THICK` fattens it across (a real 8 mm shaft is sub-pixel at game camera,
  *  as on the Effects page). */
@@ -34,7 +36,8 @@ export class StuckArrows {
   private readonly fwd = new THREE.Vector3(0, 0, 1);
   private pose = { x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 0 };
 
-  constructor(cap = CAP) {
+  /** `cap`: stuck arrows plus arrows on strings and in the air. */
+  constructor(cap = CAP + FLIGHT_CAP) {
     const proto = makeArrow();
     proto.updateMatrixWorld(true);
     proto.traverse((o) => {
@@ -48,19 +51,30 @@ export class StuckArrows {
     });
   }
 
-  /** This frame's stuck arrows from the pool. */
-  update(pool: MarkPool, now: number) {
+  /** This frame's stuck arrows from the pool, then the ones nocked or flying (pool.flights). */
+  update(pool: MarkPool, now: number) { this.drawArrows(pool, now); }
+
+  private drawArrows(pool: MarkPool, now: number) { // (named for the effects line in tools/shroom-perf, SW19)
     let n = 0;
+    const cap = this.parts[0]?.instanceMatrix.count ?? 0;
     for (const mk of pool.marks) {
-      if (!mk.live || mk.kind !== KIND.arrow) continue;
-      const o = arrowPose(mk, now, this.pose);
-      const k = mk.size / MODEL_LEN;
-      this.q.setFromUnitVectors(this.fwd, this.d.set(o.dx, o.dy, o.dz));
-      this.m.compose(this.p.set(o.x, o.y, o.z), this.q, this.s.set(k * THICK, k * THICK, k));
-      for (const im of this.parts) im.setMatrixAt(n, this.m);
-      n++;
+      if (!mk.live || mk.kind !== KIND.arrow || n >= cap) continue;
+      this.put(n++, arrowPose(mk, now, this.pose), mk.size);
+    }
+    const fl = pool.flights;
+    for (let i = 0; i < fl.slots.length && n < cap; i++) {
+      if (fl.slots[i].state === FLIGHT_STATE.free) continue;
+      this.put(n++, fl.pose(i, now, this.pose), fl.slots[i].size);
     }
     for (const im of this.parts) { im.count = n; im.instanceMatrix.needsUpdate = true; }
+  }
+
+  /** Instance `n`: an arrow `size` long, its nock at o.x, o.y, o.z pointing along o.d*. */
+  private put(n: number, o: { x: number; y: number; z: number; dx: number; dy: number; dz: number }, size: number) {
+    const k = size / MODEL_LEN;
+    this.q.setFromUnitVectors(this.fwd, this.d.set(o.dx, o.dy, o.dz));
+    this.m.compose(this.p.set(o.x, o.y, o.z), this.q, this.s.set(k * THICK, k * THICK, k));
+    for (const im of this.parts) im.setMatrixAt(n, this.m);
   }
 }
 

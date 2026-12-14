@@ -6,6 +6,8 @@ import type { HordeDraw, RosterEntry } from "../td/render/horde";
 
 export type ModelDraw = { key: string; kind: string; x: number; y: number; heading?: number; speed?: number; fight?: boolean;
   tint?: string | null;
+  /** its attack clip at this time (s) while fighting, driven by the game (Shroom World's archer: draw, hold, release) */
+  clip?: number;
   /** the two snapshots being blended put it at the same spot (the server has it standing). false while they differ,
    *  even if no new snapshot came in time and the drawn position waits: a late snapshot is no stop. */
   halt?: boolean };
@@ -89,6 +91,7 @@ export class CastFrame {
       o.id = id; o.x = d.x; o.y = 0; o.z = d.y; o.heading = heading; o.scale = 1; o.speed = speed; o.frozen = false;
       o.tint = d.tint ? this.tint(d.tint) : null;
       o.attacking = !!d.fight;
+      o.clip = d.clip;
       o.still = p.still;
       o.off = d.x < x0 - r / 2 || d.x > x1 + r / 2 || d.y < y0 || d.y > y1 + r;
       arr.push(o);
@@ -144,8 +147,12 @@ export function shroomCast(g: { lvl: { i: number }; pl: any[]; en: any[]; from?:
     else if (e.k === "boom") {
       const kind = e.by === "fire-dragon" ? "fire-dragon" : "archer";
       const [sx, sy] = e.s ?? e.h;
+      // an archer's shoot clip is timed by her arrow (shroomHazards.ts writes it into `ac`: -1 not shooting); until
+      // her blast can be told, she shoots over the end of the fuse
+      const ac: number | undefined = kind === "archer" ? e.ac : undefined;
       out.push({ key, kind, x: sx, y: sy, heading: Math.atan2(e.h[1] - sy, e.h[0] - sx), speed: 0,
-        fight: kind === "archer" ? (e.fz ?? 0) > 0.35 || !!e.bl : !!e.bl });
+        fight: kind === "archer" ? (ac !== undefined ? ac >= 0 : (e.fz ?? 0) > 0.35 || !!e.bl) : !!e.bl,
+        clip: ac !== undefined && ac >= 0 ? ac : undefined });
     }
   });
   return out;
