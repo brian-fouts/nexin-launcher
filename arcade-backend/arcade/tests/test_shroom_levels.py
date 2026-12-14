@@ -7,12 +7,12 @@ shroomgen.survey(), whose margin formula is pinned by hand-computed cases below.
 import math
 import random
 import statistics
-import time
 from collections import deque
 
 import pytest
 
 from arcade.games import escape, levels, shroomgen
+from arcade.tests.timing import best_of
 
 LEVELS = list(zip(levels.SUGAR, [lv for *_, lv in levels.SHROOM_LEVELS]))
 IDS = [L["name"] for L in levels.SUGAR]
@@ -227,9 +227,8 @@ def test_time_and_size(L, lv, surveys):
 
 def test_generation_is_fast_and_never_runs_in_a_tick(monkeypatch):
     for seed, name, hint, lv in levels.SHROOM_LEVELS:
-        t0 = time.process_time()  # CPU time: wall time on a shared, loaded machine measures the other jobs
         got, _ = shroomgen.generate(seed, name, hint, lv)
-        took = time.process_time() - t0
+        took = best_of(lambda: shroomgen.generate(seed, name, hint, lv), 3) / 1000  # CPU time, best of 3 (load)
         assert took <= 0.4, (name, took)  # 200 ms on the Mac (about 30 ms today), 2x slack for CI
         assert got["map"] == next(L for L in levels.SUGAR if L["name"] == name)["map"]  # deterministic from its seed
     from arcade.games import sugar

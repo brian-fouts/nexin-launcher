@@ -1,11 +1,11 @@
 """Castle Squabble big map (docs/arcade/castle-squabble.md "Big map (owner, 2026-12-08)", Done means 1-8) and the
 tick budget (docs/tech/feedback-2026-12-08.md S1/S5). Single interactions only, no simulation loops."""
 import random
-import time
 
 import pytest
 
 from arcade.games import castle as C
+from arcade.tests.timing import cpu_ms, tickwise_min
 
 PAD_HALF = 170  # a castle is drawn on its paving pad, half-width 170
 # plan "Feedback 2026-12-12: a map five screens long" planner call 1: the world width a screen shows at the full height
@@ -186,34 +186,36 @@ def test_tick_at_max_units_is_fast(monkeypatch):
     """U1: 400 units (40 of them Harpies at aggro 450) + 312 buildings: median of 20 ticks <= 20 ms in CI; the target
     is <= 3 ms on the dev Mac and <= 10 ms on a Pi 5 (the printed number goes into the plan's "Built")."""
     assert C.aggro(C.UNITS["wyrm"]) == 450  # step 3a's Harpy aggro (vs its team's enemy flier list)
-    rng = random.Random(7)
-    g, pids = full_map()
-    kinds = [k for k in C.UNITS if k != "wyrm"]
-    units = {}
-    for i in range(2 * C.UNIT_CAP):
-        t = i % 2
-        kind = "wyrm" if i < 40 else rng.choice(kinds)
-        if i % 4 == 3 and not C.UNITS[kind].get("fly"):  # a quarter raids the enemy's build area
-            x0 = C.zone_x0(1 - t)
-            x, y = rng.uniform(x0, x0 + C.COLS * C.CELL), rng.uniform(C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL)
-        else:  # the rest clash in the middle
-            x, y = C.W / 2 + (-1 if t == 0 else 1) * rng.uniform(0, 250), C.CASTLE_Y + rng.uniform(-C.LANE, C.LANE)
-        uid = 10000 + i
-        units[uid] = unit(uid, kind, t, x, y, pids[t])
-        units[uid]["hp"] = units[uid]["max"] = 1e9  # nobody dies: every timed tick runs at the full 400
-    g.units = units
-    for b in g.buildings.values():  # nobody razes a building either
-        b["hp"] = b["max"] = 1e12
-    g.step(1 / C.TICK)  # every unit picks a target once (untimed)
-    for u in g.units.values():  # steady state: retargets staggered over 0.5-0.8 s, as in play
-        u["retarget"] = rng.uniform(0, 0.8)
-        if C.UNITS[u["kind"]].get("shriek"):  # Harpies shriek at their random phase (step 3a), as spawned ones do
-            u["shriek"] = rng.uniform(0, C.SHRIEK_CD)
-    times = []
-    for _ in range(20):
-        t0 = time.perf_counter()
-        g.step(1 / C.TICK)
-        times.append(time.perf_counter() - t0)
+
+    def battle():  # the same seeded battle each replay; each tick's cheapest replay counts (load spikes don't)
+        rng = random.Random(7)
+        g, pids = full_map()
+        kinds = [k for k in C.UNITS if k != "wyrm"]
+        units = {}
+        for i in range(2 * C.UNIT_CAP):
+            t = i % 2
+            kind = "wyrm" if i < 40 else rng.choice(kinds)
+            if i % 4 == 3 and not C.UNITS[kind].get("fly"):  # a quarter raids the enemy's build area
+                x0 = C.zone_x0(1 - t)
+                x, y = rng.uniform(x0, x0 + C.COLS * C.CELL), rng.uniform(C.ZONE_Y, C.ZONE_Y + C.ROWS * C.CELL)
+            else:  # the rest clash in the middle
+                x, y = C.W / 2 + (-1 if t == 0 else 1) * rng.uniform(0, 250), C.CASTLE_Y + rng.uniform(-C.LANE, C.LANE)
+            uid = 10000 + i
+            units[uid] = unit(uid, kind, t, x, y, pids[t])
+            units[uid]["hp"] = units[uid]["max"] = 1e9  # nobody dies: every timed tick runs at the full 400
+        g.units = units
+        for b in g.buildings.values():  # nobody razes a building either
+            b["hp"] = b["max"] = 1e12
+        g.step(1 / C.TICK)  # every unit picks a target once (untimed)
+        for u in g.units.values():  # steady state: retargets staggered over 0.5-0.8 s, as in play
+            u["retarget"] = rng.uniform(0, 0.8)
+            if C.UNITS[u["kind"]].get("shriek"):  # Harpies shriek at their random phase (step 3a), as spawned ones do
+                u["shriek"] = rng.uniform(0, C.SHRIEK_CD)
+        battles.append(g)
+        return [cpu_ms(lambda: g.step(1 / C.TICK)) / 1000 for _ in range(20)]
+    battles = []
+    times = tickwise_min(battle)
+    g = battles[-1]
     times.sort()
     med = (times[9] + times[10]) / 2
     print(f"castle tick at {len(g.units)} units + {len(g.buildings)} buildings: median {med * 1000:.2f} ms, "

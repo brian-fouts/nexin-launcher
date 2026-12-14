@@ -4,7 +4,6 @@ ticks at most; no simulation loops."""
 import json
 import math
 import random
-import time
 
 import pytest
 
@@ -12,6 +11,7 @@ from arcade.games import castle as C
 from arcade.tests.test_castle_bigmap import full_map
 from arcade.tests.test_castle_roster import game as roster_game, tick, tower_at, unit
 from arcade.tests.test_castle_snapshot import STEADY, size
+from arcade.tests.timing import cpu_ms, tickwise_min
 
 DT = 1 / C.TICK
 MID = C.W / 2
@@ -315,17 +315,18 @@ def spread_battle(seed=7):
 def test_m3_tick_with_units_spread_along_the_long_lane_is_fast():
     """M3: U1 at W 12010 with the 400 units spread over the lane: median of 20 ticks <= 20 ms in CI (target <= 10 ms on
     a Pi 5; the printed number goes into the plan's "Built")."""
-    g, _, rng = spread_battle()
-    g.step(DT)  # every unit picks a target once (untimed)
-    for u in g.units.values():
-        u["retarget"] = rng.uniform(0, 0.8)
-        if C.UNITS[u["kind"]].get("shriek"):
-            u["shriek"] = rng.uniform(0, C.SHRIEK_CD)
-    times = []
-    for _ in range(20):
-        t0 = time.perf_counter()
-        g.step(DT)
-        times.append(time.perf_counter() - t0)
+    def battle():  # the same seeded battle each replay; each tick's cheapest replay counts (load spikes don't)
+        g, _, rng = spread_battle()
+        g.step(DT)  # every unit picks a target once (untimed)
+        for u in g.units.values():
+            u["retarget"] = rng.uniform(0, 0.8)
+            if C.UNITS[u["kind"]].get("shriek"):
+                u["shriek"] = rng.uniform(0, C.SHRIEK_CD)
+        battles.append(g)
+        return [cpu_ms(lambda: g.step(DT)) / 1000 for _ in range(20)]
+    battles = []
+    times = tickwise_min(battle)
+    g = battles[-1]
     times.sort()
     med = (times[9] + times[10]) / 2
     print(f"castle tick, 400 units spread on W {C.W}: median {med * 1000:.2f} ms, max {times[-1] * 1000:.2f} ms")

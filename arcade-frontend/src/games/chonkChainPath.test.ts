@@ -323,16 +323,20 @@ describe("step 3e: zero allocations, inside the frame budget", () => {
     expect([m.tracks.get(0)!.pa.pts, m.tracks.get(0)!.pb.pts]).toContain(path);
     // one object per link or point a frame would be > 100 MB over 2000 frames
     expect(grew).toBeLessThan(4 * 1024 * 1024);
-  });
+  }, 30_000); // 2.3 s quiet, past vitest's 5 s default when other Docker jobs load the shared Mac (heap, not time, is checked)
   it("10 L20 Bouncy hooks: chains placed, rounded and drawn well under 2 ms a frame (x4 throttle)", () => {
     const m = new HookMotion(), b = new ChainBatch(), g = light();
     for (const view of [[0, 0, 1280, 612], [0, 0, 1628, 612]] as Rect[]) {
       frames(m, b, g, 50, view, snaps);
+      // CPU time of this test process, best of 30 batches: load from other jobs on the shared Mac only ever slows a
+      // batch, while a real slowdown of the chain code is in every batch (the budget is unchanged)
+      const cpu = (globalThis as any).process.cpuUsage;
       let ms = Infinity;
-      for (let r = 0; r < 10; r++) {
-        const t0 = performance.now();
+      for (let r = 0; r < 30; r++) {
+        const t0 = cpu();
         frames(m, b, g, 20, view, snaps);
-        ms = Math.min(ms, (performance.now() - t0) / 20);
+        const d = cpu(t0);
+        ms = Math.min(ms, (d.user + d.system) / 1000 / 20);
       }
       console.log(`step 3e chains, view ${view[2]}: ${ms.toFixed(3)} ms/frame (x4 = ${(4 * ms).toFixed(2)} ms), ${b.links} links`);
       expect(4 * ms).toBeLessThan(2);

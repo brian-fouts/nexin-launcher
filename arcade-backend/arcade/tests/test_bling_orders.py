@@ -3,10 +3,10 @@ import json
 import math
 import random
 import statistics
-import time
 import uuid
 
 from arcade.games import bling
+from arcade.tests.timing import cpu_ms, tickwise_min
 
 DT = 1 / bling.TICK
 
@@ -202,17 +202,18 @@ def test_tick_is_cheap_at_eight_players_of_26_grunts():
     """tech S1, BG2: median of 20 ticks <= 20 ms on the test machine (a busy Mac measured a 11.6 ms mean); the target
     is <= 10 ms a tick on the Pi at 208 grunts with AGGRO 475 / LEASH 712 (G3: 3.8 ms measured). Same as the Castle
     tick tests (test_castle_longmap.py)."""
-    g = full_house([f"p{k}" for k in range(8)])
-    assert len(g.units) == 208
-    for _ in range(5):  # they meet
-        g.step(DT)
-    times = []
-    fights = sum(u["fight"] for u in g.units.values())
-    for _ in range(20):  # the heaviest second of the match: everyone fights, splash on every swing
-        t0 = time.perf_counter()
-        g.step(DT)
-        times.append(time.perf_counter() - t0)
-    assert fights > 150  # a real brawl, not an idle map
+    fights = []
+
+    def brawl():  # the same seeded brawl each replay; each tick's cheapest replay counts (load spikes don't)
+        g = full_house([f"p{k}" for k in range(8)])
+        assert len(g.units) == 208
+        for _ in range(5):  # they meet
+            g.step(DT)
+        fights.append(sum(u["fight"] for u in g.units.values()))
+        # the heaviest second of the match: everyone fights, splash on every swing
+        return [cpu_ms(lambda: g.step(DT)) / 1000 for _ in range(20)]
+    times = tickwise_min(brawl)
+    assert min(fights) > 150  # a real brawl, not an idle map
     assert bling.AGGRO == 475 and bling.LEASH == 712
     med = statistics.median(times)
     print(f"bling tick at 208 grunts: median {med * 1000:.2f} ms, max {max(times) * 1000:.2f} ms (Pi target 10 ms)")
