@@ -4,7 +4,7 @@ import fixture from "./blingRoads.fixture.json";
 import { describe, expect, it } from "vitest";
 import {
   ASPECT_MAX, clampZoom, GROUND_BYTES_MAX, groundBytes, LODS, MAX_TILES, MAX_ZOOM, MINIMAP_PX, OVERVIEW_MAX, overviewPx,
-  fellText, PAD_PX, pickLod, TILE_PX, roadCentre, roadHalfWidth, roadPolys, polyArea, noise2, ROAD_HW, ROAD_STEP, ROAD_STRAIGHT, ROAD_TILE_VERTS, roadStride, traceRoads, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam,
+  fellText, PAD_PX, pickLod, TILE_PX, roadCentre, roadHalfWidth, roadPolys, polyArea, noise2, ROAD_HW, ROAD_STEP, ROAD_STRAIGHT, ROAD_TILE_VERTS, roadStride, traceRoads, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam, fillZoom, MINIMAP_VIEW, strokeViewRect,
 } from "./blingMap";
 
 // The step 4 layouts as bling_layouts.py builds them (pytest test_bling_map.py checks the server side of the same rule):
@@ -28,33 +28,58 @@ describe("Bling camera limits (tech B8)", () => {
     expect(clampZoom(5, 1)).toBe(MAX_ZOOM);
     expect(clampZoom(1.2, 0.9)).toBe(1.2);
   });
-  it("shows 1100 / zoom units on the short side, never more than view_short / 2.37 x view_short (pillarbox)", () => {
-    expect(viewScale(1280, 720, 1, 1100)).toBeCloseTo(720 / 1100);
-    for (const [w, h] of SCREENS) {
-      const b = viewBox(w, h, 0.8, 1375);
-      expect(b.h / b.s).toBeLessThanOrEqual(1375 + 1e-6);
-      expect(b.w / b.s).toBeLessThanOrEqual(ASPECT_MAX * 1375 + 1e-6);
-      expect(b.w).toBeLessThanOrEqual(w); expect(b.h).toBeLessThanOrEqual(h); // inside the canvas, never resizing it
-      expect(b.x).toBeCloseTo((w - b.w) / 2);
+  it("the view fills the whole canvas at every zoom and aspect, never more than view_short / 2.37 x view_short", () => {
+    expect(viewScale(1280, 720, 1, 1100)).toBeCloseTo(720 / 1100); // 16:9 at zoom 1: the short side shows 1100 units
+    for (const [name, L] of Object.entries(LAYOUTS)) {
+      const vs = 1100 / L.zoom;
+      for (const [w, h] of [...SCREENS, [2880, 795], [2880, 1080], [5120, 795], [600, 1600]] as [number, number][]) {
+        for (const z of [0.1, L.zoom, 1, 1.4, MAX_ZOOM]) {
+          const b = viewBox(w, h, clampZoom(z, fillZoom(w, h, L.zoom, vs)), vs), tag = `${name} ${w}x${h} z${z}`;
+          expect([b.x, b.y, b.w, b.h], `${tag} no bands`).toEqual([0, 0, w, h]); // canvas and HUD never resize
+          expect(b.h / b.s, tag).toBeLessThanOrEqual(vs + 1e-6);
+          expect(b.w / b.s, tag).toBeLessThanOrEqual(ASPECT_MAX * vs + 1e-6);
+          expect(Math.max(b.w, b.h) / b.s, `${tag} inside the map`).toBeLessThan(L.size); // never blank past the edge
+        }
+      }
     }
-    const b = viewBox(1280, 435, 1, 1100); // the real 1280x720 canvas: pillarboxed, full height
-    expect(b.h).toBe(435);
-    expect(b.w).toBeCloseTo(435 * ASPECT_MAX);
   });
-  it("on the real play canvas at min zoom: no view holds two Garages, your whole yard fits", () => {
+  it("art review 2026-12-14: no side bands at 1280x720 (canvas 1280x435) or 2880x1080 (canvas 2880x795)", () => {
+    for (const [w, h] of [[1280, 435], [2880, 795], [2880, 1080]]) {
+      const b = viewBox(w, h, 1, 1100);
+      expect(b.x).toBe(0); expect(b.w).toBe(w); expect(b.y).toBe(0); expect(b.h).toBe(h);
+      expect(b.w / b.s).toBeCloseTo(ASPECT_MAX * 1100); // fully out: min zoom follows the long side
+    }
+  });
+  it("fillZoom: min zoom follows the view's long side, never below min_zoom, safe on a bad canvas", () => {
+    expect(fillZoom(1280, 720, 1, 1100)).toBe(1); // 16:9 fits inside 2.37:1 at min zoom
+    expect(fillZoom(1280, 435, 1, 1100)).toBeCloseTo((1280 / (ASPECT_MAX * 1100)) / (435 / 1100)); // wide: width rules
+    expect(fillZoom(720, 1280, 1, 1100)).toBeCloseTo(1280 / 720); // portrait: height shows at most view_short
+    expect(fillZoom(1024, 1024, 0.8, 1375)).toBe(0.8);
+    expect(fillZoom(0, 720, 0.9, 1100)).toBe(0.9);
+    expect(fillZoom(NaN, 720, 0.9, 1100)).toBe(0.9);
+    expect(fillZoom(1280, 720, 0.9, 0)).toBe(0.9);
+  });
+  it("on the real play canvas at min zoom: no view holds two Garages, the long side holds your whole yard", () => {
     for (const [name, L] of Object.entries(LAYOUTS)) {
       const vs = 1100 / L.zoom;
       for (const [w, h] of SCREENS) {
-        const b = viewBox(w, h, clampZoom(0.1, L.zoom), vs), vw = b.w / b.s, vh = b.h / b.s;
+        const b = viewBox(w, h, clampZoom(0.1, fillZoom(w, h, L.zoom, vs)), vs), vw = b.w / b.s, vh = b.h / b.s;
         for (let i = 0; i < L.c.length; i++) for (let j = i + 1; j < L.c.length; j++) {
           const dx = Math.abs(L.c[i][0] - L.c[j][0]), dy = Math.abs(L.c[i][1] - L.c[j][1]);
           expect(dx >= vw + FOOT_X || dy >= vh + FOOT_Y, `${name} ${w}x${h} seats ${i},${j}`).toBe(true);
         }
-        expect(Math.min(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
+        // the yard fits along the long side always, on both sides for 1:1 to 2.37:1 (wider canvases trade the yard's
+        // height for no unused screen space: owner rule over the step 5 letterbox)
+        expect(Math.max(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
+        const fits = w >= h && w / h <= ASPECT_MAX;
+        if (fits) expect(Math.min(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
         // the camera clamp still lets the view centre on every Garage's yard (EDGE 300 to the map edge)
         for (const [cx, cy] of L.c) {
           const x = clampCam(cx, vw, L.size), y = clampCam(cy, vh, L.size);
-          expect(Math.abs(x - cx) + 475 <= vw / 2 + 1e-6 && Math.abs(y - cy) + 475 <= vh / 2 + 1e-6, `${name} ${w}x${h} home`).toBe(true);
+          // the yard inside the view on each side it fits; on a side it can't, the Garage itself is centred
+          const ok = (d: number, span: number) => (span / 2 >= 475 ? d + 475 <= span / 2 + 1e-6 : d <= 1e-6);
+          expect(ok(Math.abs(x - cx), vw), `${name} ${w}x${h} home x`).toBe(true);
+          expect(ok(Math.abs(y - cy), vh), `${name} ${w}x${h} home y`).toBe(true);
         }
       }
     }
@@ -64,6 +89,42 @@ describe("Bling camera limits (tech B8)", () => {
     expect(clampCam(9000, 2000, 7950)).toBe(6950);
     expect(clampCam(3000, 2000, 7950)).toBe(3000);
     expect(clampCam(10, 9000, 7950)).toBe(3975);
+  });
+});
+
+describe("Bling minimap view rectangle (art review 2026-12-14, check 10)", () => {
+  const rec = () => {
+    const calls: { style: unknown; lw: number; r: number[] }[] = [];
+    const g = { strokeStyle: "" as unknown, lineWidth: 0, strokeRect(x: number, y: number, w: number, h: number) { calls.push({ style: this.strokeStyle, lw: this.lineWidth, r: [x, y, w, h] }); } };
+    return { g, calls };
+  };
+  it("is bone #e4dac4 over a dark hairline, never pure white", () => {
+    expect(MINIMAP_VIEW).toBe("#e4dac4");
+    const { g, calls } = rec();
+    strokeViewRect(g, 10, 20, 30, 40);
+    expect(calls.length).toBe(2);
+    expect(calls[1]).toEqual({ style: "#e4dac4", lw: 1.5, r: [10, 20, 30, 40] }); // the visible line, on top
+    expect(String(calls[0].style)).toMatch(/^rgba\(12,12,12/);
+    for (const c of calls) expect(String(c.style).toLowerCase()).not.toMatch(/^(#fff|#ffffff|white)$/);
+  });
+  it("bling.ts strokes the view rectangle through strokeViewRect and draws no side bands", () => {
+    const src = readFileSync(new URL("./bling.ts", import.meta.url), "utf8") as string;
+    expect(src).toContain("strokeViewRect(g2, vx, vy, vw, vh)");
+    expect(src).not.toMatch(/bandImage|drawBands/);
+    expect(src).not.toMatch(/strokeStyle = MINIMAP_VIEW/);
+  });
+  it("matches the full-canvas view at several aspects (a box inside the minimap, the canvas's shape)", () => {
+    const L = LAYOUTS.ring8, vs = 1100, mm = 170, k = mm / L.size;
+    for (const [w, h] of [[1280, 435], [1920, 795], [2880, 795], [1280, 720], [1024, 1024], [720, 1280]]) {
+      const b = viewBox(w, h, fillZoom(w, h, L.zoom, vs), vs), vw = b.w / b.s, vh = b.h / b.s;
+      const cx = clampCam(0, vw, L.size), cy = clampCam(0, vh, L.size); // pinned in the top-left corner
+      const { g, calls } = rec();
+      strokeViewRect(g, (cx - vw / 2) * k, (cy - vh / 2) * k, vw * k, vh * k);
+      const [x, y, rw, rh] = calls[1].r;
+      expect(x).toBeCloseTo(0); expect(y).toBeCloseTo(0);
+      expect(rw).toBeLessThanOrEqual(mm); expect(rh).toBeLessThanOrEqual(mm);
+      expect(rw / rh).toBeCloseTo(w / h); // no bands: the rectangle has the canvas's aspect
+    }
   });
 });
 

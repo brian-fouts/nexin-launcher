@@ -7,20 +7,37 @@ export const MAX_ZOOM = 1.8;
 export const ASPECT_MAX = 2.37; // the widest screen the separation rule covers (21:9); wider screens see no more
 export const VIEW_UNITS = 1100; // the short screen side shows 1100 / zoom world units
 
+/** The minimap's view rectangle: bone (art brief docs/art/bling-my-grunt.md, check 10), never pure white. */
+export const MINIMAP_VIEW = "#e4dac4";
+/** Strokes the minimap's view rectangle: a dark hairline under a 1.5 px bone line (readable over grass, dirt, fog). */
+export function strokeViewRect(g: { strokeStyle: unknown; lineWidth: number; strokeRect(x: number, y: number, w: number, h: number): void },
+  x: number, y: number, w: number, h: number): void {
+  g.strokeStyle = "rgba(12,12,12,.7)"; g.lineWidth = 3; g.strokeRect(x, y, w, h);
+  g.strokeStyle = MINIMAP_VIEW; g.lineWidth = 1.5; g.strokeRect(x, y, w, h);
+}
+
 /** Zoom kept between the map's min_zoom (fully out: your whole yard, no other Garage) and MAX_ZOOM. */
 export function clampZoom(z: number, minZoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(minZoom, z));
 }
 
-/** The play view on a w x h canvas: px per world unit `s` and the screen rect [x, y, w, h] the world is drawn in. The
- *  short side shows 1100 / zoom units; the view is never more than view_short tall nor 2.37 x view_short wide, so no
- *  view ever holds two Garages (tech B8). A canvas wider than that (the real 1280x720 play canvas is ~1280x435, 2.9:1)
- *  is pillarboxed, a taller one letterboxed: the canvas and HUD never resize, only the drawn world rect narrows, so
- *  your whole yard (view_short tall at min zoom) always fits (verifier, step 5 fix round 1). */
+/** The lowest zoom that keeps the full w x h canvas inside view_short x 2.37 x view_short world units (tech B8: no
+ *  view holds two Garages), never below the server's min_zoom. Min zoom follows the view's long side: a canvas wider
+ *  than 2.37:1 (the real 1280x720 play canvas is ~1280x435, 2.9:1) zooms in until its width shows 2.37 x view_short,
+ *  a taller one until its height shows view_short. The map fills the canvas at every zoom and aspect (owner: no
+ *  unused screen space; the canvas and HUD never resize; art review 2026-12-14: no side bands). */
+export function fillZoom(w: number, h: number, minZoom: number, viewShort: number): number {
+  const k = Math.min(w, h) / VIEW_UNITS; // px per world unit at zoom 1
+  if (!(k > 0) || !(viewShort > 0)) return minZoom;
+  return Math.max(minZoom, VIEW_UNITS / viewShort, w / (ASPECT_MAX * viewShort) / k, h / viewShort / k);
+}
+
+/** The play view on a w x h canvas: px per world unit `s` and the screen rect [x, y, w, h] the world is drawn in,
+ *  always the whole canvas (no pillarbox or letterbox bands). The short side shows 1100 / zoom units, the zoom raised
+ *  to fillZoom so the view is never more than view_short tall nor 2.37 x view_short wide. */
 export function viewBox(w: number, h: number, zoom: number, viewShort: number): { s: number; x: number; y: number; w: number; h: number } {
-  const s = (Math.min(w, h) / VIEW_UNITS) * Math.max(zoom, VIEW_UNITS / viewShort);
-  const bw = Math.min(w, ASPECT_MAX * viewShort * s), bh = Math.min(h, viewShort * s);
-  return { s, x: (w - bw) / 2, y: (h - bh) / 2, w: bw, h: bh };
+  const s = (Math.min(w, h) / VIEW_UNITS) * Math.max(zoom, fillZoom(w, h, 0, viewShort));
+  return { s, x: 0, y: 0, w, h };
 }
 
 /** Screen px per world unit (viewBox's `s`). */

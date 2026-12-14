@@ -49,7 +49,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: ['Nicer ground around the bases'],
+    next: ['Nicer ground around the bases', 'Map fills the whole screen'],
     new: [
       { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['4-player map is a 2x2 grid'] },

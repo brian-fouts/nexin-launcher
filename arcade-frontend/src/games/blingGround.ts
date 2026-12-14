@@ -1,7 +1,7 @@
 // Bling My Grunt's own ground art (plan 2026-12-11 step 6, art brief docs/art/bling-my-grunt.md). Bling-only on purpose:
 // Chonk Sticks' grass/dirt (chonkArt.ts) never change under it. Here: the olive-sage meadow grass (Grass004, no drawn
-// tufts or flowers), drier and lusher macro patches from world-space noise, the dressing atlas and its stamps, and the pillarbox bands' stone + forged-iron image. Everything is drawn into the lazily baked ground tiles
-// (zero draw calls a frame) except the bands (<= 4 drawImage a frame).
+// tufts or flowers), drier and lusher macro patches from world-space noise, the dressing atlas and its stamps. Everything is drawn into
+// the lazily baked ground tiles (zero draw calls a frame).
 import { artUrl } from "../artVersion";
 import { macro, type Atlas, type Stamp } from "./blingDressing";
 
@@ -14,7 +14,6 @@ function img(url: string): HTMLImageElement | null {
 }
 const GRASS = "/art-textures/ice/grass_color.jpg";
 const ATLAS = "/art-textures/bling/ground-dressing.webp", FRAMES = "/art-textures/bling/ground-dressing.json";
-const ROCK = "/art-textures/ice/rock_color.jpg";
 export const GRASS_UNITS = 256; // one Grass004 repeat (as step 5)
 export const MACRO_CELL = 64; // world units per macro-mask pixel
 
@@ -110,45 +109,4 @@ export function paintStamps(g: CanvasRenderingContext2D, stamps: Stamp[], a: Atl
     } else g.drawImage(im, ax, ay, aw, ah, st.x + l * st.s, st.y + t * st.s, aw * k, ah * k);
   }
   g.setTransform(T);
-}
-
-// ------------------------------------------------------------------------------------------------ pillarbox bands
-export const RIVET_EVERY = 120; // px between rivets on the iron edge
-const IRON = "#3d3f42", IRON_HI = "#6b6e72", IRON_LO = "#0c0c0c";
-const bands = new Map<string, HTMLCanvasElement>(); // a few sizes x sides
-/** One band image (`w` x `h` px) of dark weathered stone (Rock035 under the HUD's dark grade) with a forged iron edge
- *  on the side facing the play view (`edge`: "r" = its right side, "l", "b", "t"): 4 px bevel, rivets every 120 px.
- *  Baked once per size and side; null until the stone texture has loaded. */
-export function bandImage(w: number, h: number, edge: "l" | "r" | "t" | "b"): HTMLCanvasElement | null {
-  const key = `${w}x${h}${edge}`;
-  const hit = bands.get(key);
-  if (hit) return hit;
-  const rock = img(ROCK);
-  if (!rock || w < 1 || h < 1) return null;
-  const cv = document.createElement("canvas"); cv.width = Math.ceil(w); cv.height = Math.ceil(h);
-  const g = cv.getContext("2d")!;
-  g.fillStyle = g.createPattern(rock, "repeat")!; g.fillRect(0, 0, cv.width, cv.height);
-  const tint = g.createLinearGradient(0, 0, 0, cv.height);
-  tint.addColorStop(0, "rgba(38,37,35,.88)"); tint.addColorStop(1, "rgba(26,25,24,.9)");
-  g.fillStyle = tint; g.fillRect(0, 0, cv.width, cv.height);
-  // the iron edge: outer shadow, dark core, gunmetal, highlight on the top/inner face
-  const vert = edge === "l" || edge === "r", len = vert ? cv.height : cv.width;
-  const strip = (d: number, t: number, col: string) => { // d px from the view-facing side, t px thick
-    g.fillStyle = col;
-    if (edge === "r") g.fillRect(cv.width - d - t, 0, t, cv.height);
-    else if (edge === "l") g.fillRect(d, 0, t, cv.height);
-    else if (edge === "b") g.fillRect(0, cv.height - d - t, cv.width, t);
-    else g.fillRect(0, d, cv.width, t);
-  };
-  strip(0, 1, IRON_LO); strip(1, 1, IRON_HI); strip(2, 1, "#4a4c50"); strip(3, 2, IRON); strip(5, 1, "#26272a"); strip(6, 2, "rgba(12,12,12,.85)");
-  strip(8, 4, "rgba(0,0,0,.35)"); // the stone's shadow under the iron
-  for (let p = RIVET_EVERY / 2; p < len; p += RIVET_EVERY) { // rivets on the iron band
-    const c = 4.5, x = edge === "r" ? cv.width - c : edge === "l" ? c : p, y = edge === "b" ? cv.height - c : edge === "t" ? c : p;
-    const gr = g.createRadialGradient(x - 0.6, y - 0.7, 0.2, x, y, 2.8);
-    gr.addColorStop(0, "#9a9da2"); gr.addColorStop(0.35, "#5c5f63"); gr.addColorStop(0.75, "#2b2c2f"); gr.addColorStop(0.9, IRON_LO); gr.addColorStop(1, "rgba(12,12,12,0)");
-    g.fillStyle = gr; g.beginPath(); g.arc(x, y, 2.8, 0, Math.PI * 2); g.fill();
-  }
-  if (bands.size >= 8) bands.clear();
-  bands.set(key, cv);
-  return cv;
 }

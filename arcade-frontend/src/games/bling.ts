@@ -17,9 +17,9 @@ import type { CastleBuildings } from "./castleBuildings";
 import { imageUnits } from "./castleBuildingsLogic";
 import { dirtFill, drawRock, groundReady } from "./chonkArt";
 import { buildMask, DRESS_MIN_LOD, forkAprons, stampsIn, type DressMask } from "./blingDressing";
-import { bandImage, blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
+import { blingGroundReady, dressingAtlas, grassFillBling, paintMacro, paintStamps } from "./blingGround";
 import { blingClock, blingHint, blingUnitCells } from "./blingHud";
-import { clampZoom, fellText, MINIMAP_PX, overviewPx, pickLod, polyArea, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
+import { clampZoom, fellText, fillZoom, strokeViewRect, MINIMAP_PX, overviewPx, pickLod, polyArea, roadPolys, roadStride, traceRoads, type RoadPoly, TILE_PX, TileCache, tileRect, tilesIn, touches, viewBox, clampCam } from "./blingMap";
 
 // the eight upgrade tracks live in the shop popover (plan 2026-12-08 step 2): U or a click on your Garage opens it,
 // a left or right click buys, 1-8 still buy straight away
@@ -29,7 +29,6 @@ const SHOP_KEY = SHOP.key;
 const BUILD_KEYS: Record<string, string> = { t: "tower", b: "barricade" };
 const RALLY_KEY = "y"; // owner: "spawned units automatically rally to a point": Y (or the button), then click
 const PAN = 1100;
-const MINIMAP_VIEW = "#e4dac4"; // the minimap's view rectangle: bone (art brief step 6), never pure white
 
 export default function bling(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(130);
@@ -147,7 +146,7 @@ export default function bling(c: GameCtx): GameClient {
     const [w, h] = [c.canvas.clientWidth, c.canvas.clientHeight], mmap = minimap(w, h);
     if (mouse.x >= mmap.x && mouse.y >= mmap.y) { manual(); cam.x = (mouse.x - mmap.x) / mmap.s * stat.size; cam.y = (mouse.y - mmap.y) / mmap.s * stat.size; return; }
     if (c.role !== "player") return;
-    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // the bands
+    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // off the view
     const p = toWorld(f, mouse.x, mouse.y);
     if (placing === "rally") { c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) }); placing = null; fx.push({ kind: "ring", x: p.x, y: p.y, r: 34, t0: performance.now(), life: 600, color: "#ffd166" }); return; }
     const mine = g.bases.find((b: any) => b.id === g.me?.id);
@@ -178,7 +177,7 @@ export default function bling(c: GameCtx): GameClient {
   };
   const order = (e: PointerEvent) => { // right-click: the selected grunts go there; nothing selected: the rally point
     if (!f || c.role !== "player") return;
-    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // the bands
+    if (mouse.x < box.x || mouse.x > box.x + box.w || mouse.y < box.y || mouse.y > box.y + box.h) return; // off the view
     const p = toWorld(f, mouse.x, mouse.y);
     const g = snaps.latest();
     const ids = [...selected].filter((id) => g?.units.some((u: any) => u[0] === id));
@@ -186,8 +185,10 @@ export default function bling(c: GameCtx): GameClient {
     else c.send({ act: "rally", x: Math.round(p.x), y: Math.round(p.y) });
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
   };
-  // zoom limits come only from the server's min_zoom (tech B8): fully out shows your whole yard and no other Garage
-  const wheel = (e: WheelEvent) => { cam.zoom = clampZoom(cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1), stat?.min_zoom ?? 1); e.preventDefault(); };
+  // zoom limits come from the server's min_zoom / view_short (tech B8) and the canvas: fully out fills the canvas and
+  // shows no other Garage (fillZoom: min zoom follows the view's long side)
+  const minZoom = () => fillZoom(c.canvas.clientWidth, c.canvas.clientHeight, stat?.min_zoom ?? 1, stat?.view_short ?? 1100);
+  const wheel = (e: WheelEvent) => { cam.zoom = clampZoom(cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1), minZoom()); e.preventDefault(); };
   const cm = (e: Event) => e.preventDefault();
   window.addEventListener("keydown", kd);
   window.addEventListener("keyup", ku);
@@ -337,17 +338,6 @@ export default function bling(c: GameCtx): GameClient {
   // fog of war: a small offscreen canvas (8 world units a pixel), dark, with soft holes erased where you can see;
   // overlapping sight just merges (owner: "you will need to implement fog of war")
   let fogCv: HTMLCanvasElement | null = null;
-  /** The pillarbox / letterbox bands round a capped view: baked stone + iron images (blingGround.bandImage), the iron
-   *  edge on the side that faces the play view. */
-  function drawBands(g2: CanvasRenderingContext2D, w: number, h: number) {
-    const put = (x: number, y: number, bw: number, bh: number, edge: "l" | "r" | "t" | "b") => {
-      if (bw < 0.5 || bh < 0.5) return;
-      const im = bandImage(Math.ceil(bw), Math.ceil(bh), edge);
-      if (im) g2.drawImage(im, x, y); else { g2.fillStyle = "#1a1918"; g2.fillRect(x, y, bw, bh); }
-    };
-    if (box.x > 0) { put(0, 0, box.x, h, "r"); put(box.x + box.w, 0, w - box.x - box.w, h, "l"); }
-    if (box.y > 0) { put(0, 0, w, box.y, "b"); put(0, box.y + box.h, w, h - box.y - box.h, "t"); }
-  }
 
   function drawFog(g2: CanvasRenderingContext2D, g: any) {
     if (!g.fog || !g.me) return;
@@ -431,7 +421,8 @@ export default function bling(c: GameCtx): GameClient {
         const tx = fp.n ? fp.x : home?.x ?? cam.x, ty = fp.n ? fp.y : home?.y ?? cam.y;
         cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
       }
-      // the world rect: pillarboxed / letterboxed past 2.37 x view_short by view_short (canvas and HUD never resize)
+      // the world rect: the whole canvas, zoom raised so it shows at most 2.37 x view_short by view_short (no bands)
+      cam.zoom = clampZoom(cam.zoom, fillZoom(w, h, stat.min_zoom ?? 1, stat.view_short ?? 1100)); // after a resize too
       box = viewBox(w, h, cam.zoom, stat.view_short ?? 1100);
       const s = box.s;
       cam.x = clampCam(cam.x + mx * PAN * dt / cam.zoom, box.w / s, stat.size); // never pans off the map
@@ -528,7 +519,6 @@ export default function bling(c: GameCtx): GameClient {
       }
       drawFx(g2, fx, now, s);
       g2.restore();
-      if (box.w < w || box.h < h) drawBands(g2, w, h); // dark stone in a forged iron frame, <= 4 drawImage
       for (const id of [...selected]) if (!g.units.some((u: any) => u[0] === id)) selected.delete(id); // fallen
       if (drag) { // the selection box
         g2.strokeStyle = "#69db7c"; g2.lineWidth = 1.5; g2.fillStyle = "rgba(105,219,124,.12)";
@@ -556,8 +546,7 @@ export default function bling(c: GameCtx): GameClient {
       }
       { // the view rectangle: bone over a dark hairline (readable over grass, dirt and the fog)
         const vx = mmap.x + view[0] * k, vy = mmap.y + view[1] * k, vw = (view[2] - view[0]) * k, vh = (view[3] - view[1]) * k;
-        g2.strokeStyle = "rgba(12,12,12,.7)"; g2.lineWidth = 3; g2.strokeRect(vx, vy, vw, vh);
-        g2.strokeStyle = MINIMAP_VIEW; g2.lineWidth = 1.5; g2.strokeRect(vx, vy, vw, vh);
+        strokeViewRect(g2, vx, vy, vw, vh);
       }
       // the clock in the goal plaque, the instruction in the hint row (owner 2026-12-13: nothing over the map); both
       // are written only when their text changes

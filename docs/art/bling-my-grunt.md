@@ -29,7 +29,8 @@ world (docs/art/README.md): photo-scanned CC0 detail, no cartoon outlines, no ca
 - **Paths:** keep step 5's packed dirt and centre rut; may gain faint wheel ruts and boot scuffs **inside** the path
   only if they stay subtle (≤ 0.08 alpha over the path); no stones, tufts or debris on a path.
 - **Dry weather:** nothing wet or glossy; no puddles this step.
-- **Pillarbox / letterbox bands:** dark weathered stone (Rock035 under a dark grade, #26 25 23 → #1a1918, as
+- **Pillarbox / letterbox bands** (superseded 2026-12-14, fix round 1: no bands; the map fills the view at every zoom
+  and aspect, min zoom follows the view's long side, owner rule "no unused screen space"): dark weathered stone (Rock035 under a dark grade, #26 25 23 → #1a1918, as
   docs/art/arcade-hud.md) with a **forged iron edge** on the side facing the play view: 3-4 px bevel, gunmetal
   #3d3f42, top/inner highlight #6b6e72, outer shadow #0c0c0c, small rivets every ~120 px. Today's 2 px #4a4238 line
   is too weak to read as a frame. Baked once per band size, drawn as ≤ 4 drawImage a frame.
