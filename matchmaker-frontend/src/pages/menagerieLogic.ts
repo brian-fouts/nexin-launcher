@@ -87,6 +87,7 @@ export const CHARACTERS: Creature[] = [
   // moves the body on the arc, so the clips stay in place; "In the air" loops 3 times to show the seam.
   // Flintlock directional legs (brief AD5): run_back / run_left / run_right / walk_back / walk_left / walk_right are gaits
   // that move her backwards or sideways along the path while she faces ahead (menagerieGait.ts DIRECTIONAL_GAITS).
+  // `walk` is the same rifle pack's Walk Forward (AD5 ruling 2), so the four walks are one stride family.
   { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
     labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land',
       run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right', walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' } },

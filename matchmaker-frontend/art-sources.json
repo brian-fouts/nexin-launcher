@@ -196,6 +196,13 @@
       "scale": 1,
       "start": 0.1667,
       "loop": true
+    },
+    "walk": {
+      "file": "gunner-legs/src/walk_fwd.glb",
+      "clip": "walk_fwd",
+      "scale": 1,
+      "start": 0.2667,
+      "loop": true
     }
   }
 }

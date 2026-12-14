@@ -55,7 +55,7 @@ describe('credits', () => {
     const a = all.find((c) => c.what.startsWith('Arissa (our Gunner'))!
     expect(a.usedIn).toContain('Menagerie'); expect(a.usedIn).toContain('Capture the Flag')
     expect(a.what).toMatch(/team colour/)
-    expect(a.what).toMatch(/run backward, strafe left\/right, walk backward\/left\/right/) // directional legs (Flintlock AD5)
+    expect(a.what).toMatch(/walk forward\/backward\/left\/right, run backward, strafe left\/right/) // directional legs + forward walk swap (Flintlock AD5)
     const g = all.find((c) => c.url.includes('low-poly-blunderbuss-34418471b8f541749a64bb12592226a8'))!
     expect(g.usedIn).toContain('Capture the Flag')
   })
