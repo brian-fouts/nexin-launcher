@@ -133,7 +133,13 @@ What's next (done at planning): Nexin `next` += "Better Ice Shenanigans picture"
    *Done means:* live Games page shows danger-skates on the Ice Shenanigans card, no black corners or double frame,
    face/beanie/skates/post readable at 128 and 96 px; other cards unchanged; Credits page row present;
    verifier runs `git ls-files artstyle` and gets nothing; What's new shows the entry.
-2. **art-director · -: brief addendum for step B.** Fold "Step B" into the §11 system: render through
+1b. **art-director · -: review step 1 on the live Games page** against "Done means (step A)" 1-5, adapted to the
+   128 px slot: screenshots at 128 and 96 px; no black corners or double frame; face, beanie, skates and post
+   readable; other cards unchanged; Credits row present; `git ls-files artstyle` empty. FAIL goes back to step 1.
+2. **art-director · -: brief addendum for step B.** The addendum overrides Step B's stale lines: a single 256 px
+   WebP at `src/v2/listing/ice-shenanigans.webp` (no 512/@2x pair, no `public/art/icons/`); the pose comes from bone
+   rotations in the spec entry (no new clip or Mixamo file); `ice-shenanigans` changes kind portrait -> scene, which
+   needs new scene code in `tools/listing-bake` (step 3). Fold "Step B" into the §11 system: render through
    `tools/listing-bake` as a *scene* spec entry `ice-shenanigans` (fixed seed, shared rig plus the cold-light
    exception the skates had), name the goblin model to use (the game's own, read in place, never copied to a
    tracked path, L3) and how the spread-eagle pose is made; alt text "Goblin face-down in a snowbank".
@@ -146,7 +152,7 @@ What's next (done at planning): Nexin `next` += "Better Ice Shenanigans picture"
    alt parity, fixed seed), `listingArt.test.ts` size/format, `creditsData.test.ts`. Updates: move "Goblin snowbank
    Ice Shenanigans picture" to Nexin `new` under the deploy date. Deploy matchmaker-frontend.
 4. **art-director · -: review** against "Done means (step B)" 1-6 above on the live page at 128 and 96 px, plus a
-   side-by-side screenshot of danger-skates (from git history) and the render for the owner (point 7). FAIL goes
+   a 64 px downscale (Done means step B item 1), plus a side-by-side screenshot of danger-skates (from git history) and the render for the owner (point 7). FAIL goes
    back to step 3. If the owner picks danger-skates, restore it with `git revert` of step 3's picture commit (or
    `git checkout <sha> -- src/v2/listing/ice-shenanigans.webp`), never by re-exporting from `artstyle/` (tech I5),
    and redeploy.
