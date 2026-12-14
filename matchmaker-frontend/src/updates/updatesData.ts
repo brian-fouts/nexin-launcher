@@ -17,6 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
+      'Better Ice Shenanigans picture',
       'More Menagerie creatures (vampire, wraith)',
     ],
     new: [

@@ -6,6 +6,11 @@ spread-eagled in a snowbank after skating off the ice). The art director decides
 
 ## Where icons show today
 
+> **Superseded (planner, 2026-12-14):** the launcher already shows listing pictures (matchmaker-spec §11, live
+> 2026-12-13): 128 px slot in `GamesPage.tsx`, map in `src/v2/listingArt.ts`, files `src/v2/listing/<slug>.webp`
+> (256 x 256, <= 40 KB, so already sharp at 2x). Ice Shenanigans currently shows baked ice skates. This icon
+> **replaces that picture**; no new slot, no `public/art/icons/`, no @2x file. See "Build plan" below.
+
 None. The launcher's Games page (`matchmaker-frontend/src/v2/GamesPage.tsx`) lists each game as a text card
 (`v2-card`: name link + "n active sessions · n playing"); the catalog (`arcade-backend/arcade/catalog.py` `GameSpec`)
 has no icon field. So this is the **first game icon** and it sets the template for every game, and showing it needs
@@ -98,3 +103,46 @@ sits on the diagonal from the rink edge (lower left) to the bank (upper right).
 
 Every later game icon follows step B: an original in-house render of the game's funniest or most typical moment,
 square full-bleed, 256/512 WebP, house style, no text.
+
+## Build plan (planner, 2026-12-14)
+
+**Goal.** Replace the live Ice Shenanigans listing picture (ice skates) with danger-skates now, then with the
+original goblin "starfish in the snowbank" render. Owner (2026-12-13/14): danger-skates usable as is; "i told you
+to fix it": ship it. Direction is decided above; this section only sequences it. The `artstyle/ice-shenanigans/`
+folder is never `git add`ed (the starfish poster is copyrighted: pose inspiration only). Commit explicit paths only.
+
+What's next (done at planning): Nexin `next` += "Better Ice Shenanigans picture".
+
+1. **artist · matchmaker-frontend: danger-skates as the temporary picture.** Crop the baked frame off
+   `artstyle/ice-shenanigans/danger-skates.jpeg` (64 px each side, check no black corner remains), Lanczos to
+   256 x 256, WebP (q ~80, method 6, no alpha, metadata stripped, <= 30 KB) over
+   `matchmaker-frontend/src/v2/listing/ice-shenanigans.webp`. `listingArt.ts`: alt "Skater about to hit a hazard
+   post" (+ header comment). `tools/listing-bake/specs/pictures.json`: drop the `ice-shenanigans` skates entry (it
+   would fail the alt-parity test; it stays in git history). `listing/CREDITS.txt`: replace the skates row with
+   "danger-skates (TEMPORARY), supplied by the owner, AI-generated, owner-accepted one-off". `creditsData.ts`: drop
+   the Ice Skates row (no longer shown), add the temporary-picture row. `docs/art/README.md`: one line under
+   "Launcher game pictures": the Ice Shenanigans picture is temporary and AI-generated, not a precedent (shared tree
+   has other staged README edits: work in a worktree or commit only this hunk). Tests: existing `listingArt.test.ts`
+   (256 x 256, 4-40 KB, no EXIF) and `listingBake.test.ts` pass; add a `listingArt.test.ts` case for the Ice
+   Shenanigans alt; `creditsData.test.ts` passes. Updates: move "Better Ice Shenanigans picture" to Nexin `new`
+   under the deploy date; add "Goblin snowbank Ice Shenanigans picture" to Nexin `next`. Deploy matchmaker-frontend.
+   *Done means:* live Games page shows danger-skates on the Ice Shenanigans card, no black corners or double frame,
+   face/beanie/skates/post readable at 128 and 96 px; other cards unchanged; Credits page row present;
+   `git ls-files artstyle` is empty; What's new shows the entry.
+2. **art-director · -: brief addendum for step B.** Fold "Step B" into the §11 system: render through
+   `tools/listing-bake` as a *scene* spec entry `ice-shenanigans` (fixed seed, shared rig plus the cold-light
+   exception the skates had), name the goblin model to use (the game's own, read in place, never copied to a
+   tracked path, L3) and how the spread-eagle pose is made; alt text "Goblin face-down in a snowbank".
+3. **artist · matchmaker-frontend: the starfish render.** Per brief + addendum: spec entry in `pictures.json`
+   (alt parity with `listingArt.ts`), bake code only in `tools/listing-bake`, 256 x 256 WebP <= 40 KB replaces
+   `listing/ice-shenanigans.webp`. Credits: goblin/texture/HDRI sources in `listing/CREDITS.txt` + `creditsData.ts`;
+   remove the temporary rows and the README temporary line. Tests: `listingBake.test.ts` (tool holds only code/JSON,
+   alt parity, fixed seed), `listingArt.test.ts` size/format, `creditsData.test.ts`. Updates: move "Goblin snowbank
+   Ice Shenanigans picture" to Nexin `new` under the deploy date. Deploy matchmaker-frontend.
+4. **art-director · -: review** against "Done means (step B)" 1-6 above on the live page at 128 and 96 px, plus a
+   side-by-side screenshot of danger-skates (from git history) and the render for the owner (point 7). FAIL goes
+   back to step 3. If the owner picks danger-skates, revert the picture in one commit and redeploy.
+
+**Done means (whole plan):** the live Games page's Ice Shenanigans card shows the goblin snowbank render (or
+danger-skates if the owner picks it), every check above passes, no poster or `artstyle/` file is in git, and the
+launcher What's new lists the change.
