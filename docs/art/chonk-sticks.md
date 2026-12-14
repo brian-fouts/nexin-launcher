@@ -750,3 +750,20 @@ next to the other seven items. Better than round 2 (skin lifted off the tile, fi
 4. Simplify value: one flat, lighter skin tone per orc (big arm a shade darker than the small orc, or the reverse),
    no camouflage mottling, red wraps reduced so they don't read as a weapon.
 5. Check at 50 px greyscale before handing over: "big hand holding a small upside-down orc" must be the first read.
+
+### Review: `arm` icon round 4 (2026-12-14, 29912893, items-b73bae73.png): FAIL (style only)
+
+Composition fixed: at 84 and 50 px (colour and grey) it reads at once as "a huge fist holding a smaller orc
+upside down", fills the frame, and is distinct from the other seven. Keep the pose, framing and arm size. But the
+look broke the direction ("realistic rendering, not cartoony"; "sits in the set, not brighter, not glossier"):
+- The fist is a smooth, untextured toy mitten (Hulk-hand), no claws visible; the held orc is flat pale lime with no
+  skin texture. It is by far the brightest, most saturated tile in the bar: it looks pasted in from another game.
+- The held orc's head is not findable (the dark loincloth patch in the middle is the strongest shape on the body).
+
+**Round 5 fix list (artist, same pose and framing):**
+1. Use the in-game orc skin (Warrok's textured olive skin and its normals/roughness ~0.7) on both orcs; no flat
+   untextured material, no self-lit glow. Lift brightness only as far as the brightest other icon (the grapple rope).
+2. The big arm: thick dark claws on the knuckles/fingertips, knuckle and vein shading, the leather wrist band kept.
+3. Held orc one value lighter than the arm, not lime; its head at the bottom with a readable tusked jaw/ears
+   silhouette; loincloth darker but smaller than the head in the frame.
+4. Recheck at 50 px greyscale: the read "big clawed hand holding a small upside-down orc" must survive.
