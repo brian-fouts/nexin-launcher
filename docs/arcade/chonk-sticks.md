@@ -2054,6 +2054,9 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
 - Smoothing is drawing only: the client rounds each bounce corner with a small fixed radius. The server path stays
   exact.
 
+**CTO plan review (2026-12-14, CHANGES):** HC1-HC12 (docs/tech/feedback-2026-12-13.md, 70412f9f) replace HL7 and
+HL4; HL1-HL3, HL5 and HL6 stay. Folded into 3a-3e and 3g below.
+
 ### Steps
 3a. **Veering check** (game-dev; arcade-backend arcade-frontend). Live: throw across the river at the fountain and at
     angles round it, and confirm each reflection happens at the drawn fountain. Tests:
@@ -2061,6 +2064,10 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
     - a test that every server reflector (fountain, Walls, edges, spawn shields) has a drawn counterpart;
     - a seeded test that 1000 random river throws reflect only at those objects.
     Record the cause here. If it is not the invisible fountain, fix the cause in this step and test it.
+    CTO [HC11] one `reflectors()` list on the server is the only source of reflections; parity tests against the
+    client draw (1000 seeded throws, math only, < 5 s). [HC12] any reflector change ships backend and frontend in one
+    `deploy.sh` call; add `rules_v` to the static block, and a client whose rules_v is older shows an update message
+    in the HUD message line (not over the map); test both.
 3b. **Speed and length brief** (game-designer; -). Math only.
     - Speed curve: L10 about 1230, L0 much slower (state the value), smooth (each gain >= the one before), L20 top speed.
     - Hook length table recomputed under the chain-return model, so the L20 fully levelled empty reference throw is
@@ -2072,6 +2079,8 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
     - Bouncy cap and BOUNCE_LIMIT under the new path; bots' guess-throw limit (`BOT_GUESS_TRIP`); base TTK at the slow
       start speed, with the levels-per-match band rechecked.
     - Table and Done means in this section.
+    CTO [HC5] also pick the rule for a Wall placed across a laid chain: the chain passes through it, or the chain is
+    cut and the hook goes home in a straight line.
 3c. **Speed and length tables** (level-designer; arcade-backend). The speed table (or formula) and the new
     `HOOK_LENGTH` per 3b, plus `round_trip` for the chain model and the tooltip's `hook` static block. Tests:
     - gains strictly growing for speed and length;
@@ -2093,6 +2102,19 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
     - HL1's stuck guard still sends a trapped hook home in <= 1 s;
     - the HL2 tick budget (10 L20/S20 Bouncy hooks, steep angles, 600 ticks, mean 2 ms, assert 4 ms);
     - snapshot p95 <= 30 KB.
+    CTO requirements (these replace the paid-out point rule above and HL4):
+    - [HC1] Path: while the walk heading stays within 10 deg, the last walk point moves; a new point only on a turn
+      > 10 deg. Cap 160 points (64 bounce + 96 walk). Bounce points never merge; walk points merge only if the merged
+      segment doesn't cross a Wall.
+    - [HC2] Running lengths per point; the return crosses at most 8 points per tick. The tick test adds walking
+      throwers on top of HL2.
+    - [HC3-HC5] Drag safety: a dragged chonk wider than a gap, or a Wall placed across a laid chain, resolves to a free
+      spot on release; the Wall-across-chain rule is from 3b. Tests for each, plus a thrower dragged while their own
+      hook is out, and respawn releasing the hook.
+    - [HC6, HC8] Snapshot: each chain built once per hook per tick, rounded, then cut per viewer; <= 8 KB of chain per
+      client with 10 L20 hooks, p95 <= 30 KB; deltas only if that fails.
+    - [HC7] Fog: the chain is cut at the fog edge per enemy viewer on the server; test that an enemy never receives
+      chain points inside its fog.
 3e. **Chain drawing** (game-dev; arcade-frontend). chonkChain.ts draws the server polyline:
     - rounded bounce corners (fixed radius, drawing only), with paid-out chain trailing behind the moving thrower;
     - the tip visibly retraces the path;
@@ -2101,10 +2123,13 @@ Planner defaults (no question needed; the game-designer or the CTO may change th
     - this includes the in-progress meat-hook draw fix (the CTO HL5 FAIL on d812b186).
     Tests (vitest): rounded corners stay within the radius, the paid-out segment follows the thrower, clipping and the
     link cap, zero allocations; plus a Performance record row.
+    CTO [HC9] the tip and a dragged chonk move along the chain between snapshots (interpolated along the path, not
+    straight). [HC10] corner radius <= 18 u and <= half the shorter segment, <= 4 sub-segments per corner, in reused
+    arrays. HL5's 2 ms per frame still applies.
 3f. **Chain motion review** (art-director mode=review; -). Game-camera recordings: a bounce throw off a wall into the
     fountain and back, a throw while walking an L (chain pays out and the tip retraces), an L20 chaos throw, and a
     drag along a bent chain. The result is PASS pending the owner's motion check; FAILs go back to 3d/3e.
-3g. **CTO review** (cto; -) of steps 3, 3c-3e together, against HL1-HL6 and the new chain snapshot, before step 4.
+3g. **CTO review** (cto; -) of steps 3, 3a and 3c-3e together, against HC1-HC12 plus HL1-HL6, before step 4.
 
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
