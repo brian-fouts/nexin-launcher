@@ -18,6 +18,7 @@ const src = (f: string) => readFileSync(new URL(`./${f}.ts`, import.meta.url), "
 const WORLD_LABELS: Record<string, RegExp[]> = {
   bounty: [/^label\(g2, hu\.n, hu\.x,/, /^label\(g2, "👑 BOUNTY", hu\.x,/],
   chonk: [/^label\(g2, x\.text, st\.at\[i\]\.x,/, /^label\(g2, ic, g\.snack\.x,/, /^label\(g2, nameText\(ch\), keepX\(ch\.x,/,
+    /^label\(g2, nameText\(ch\), keepX\(bx,/, // (the name over the drawn body: held, thrown or pulled, chonkBodyLogic)
     /^label\(g2, ch\.bf\.map/],
   castle: [/^label\(g2, unitLabel\(u\.kind, u\.lvl\), u\.x,/],
   flintlock: [],
