@@ -427,14 +427,31 @@ def test_guns_swap_and_gadgets_sell_only_at_your_base():
     assert not g.swap("a", "blunderbuss") and not g.buy("a", "bomb")
     a.x, a.y = g.arena.flag[0]
     a.x += 60
-    assert g.swap("a", "blunderbuss") and a.lock == F.SWAP_LOCK
+    assert g.swap("a", "blunderbuss") and a.lock == 0 and a.cd == 0
     assert g.buy("a", "bomb") and a.coins == F.START_COINS - 15 and a.inv["bomb"] == 1
     a.coins = 5
     assert not g.buy("a", "bomb")
     a.ax, a.ay = a.x + 100, a.y
     a.fire = True
-    run(g, 1.0)
-    assert a.shots == 0, "the swap lockout stops firing"
+    run(g, 0.1)
+    assert a.shots == 1, "a swapped gun fires at once (owner 2026-12-14: no swap cooldown)"
+
+
+def test_every_swap_at_base_fires_at_once():
+    """Owner 2026-12-14: swapping guns (at match start or later) must not start a cooldown; try each gun in turn."""
+    g = game()
+    a, _ = two(g)
+    a.shield = 0.0
+    a.x, a.y = g.arena.flag[0]
+    a.x += 60
+    a.ax, a.ay = a.x + 100, a.y
+    for gun in [k for k in F.GUNS if k != a.gun] + [a.gun]:
+        before = a.shots
+        assert g.swap("a", gun) and a.lock == 0 and a.cd == 0
+        a.fire = True
+        run(g, 0.1)
+        a.fire = False
+        assert a.shots > before, f"{gun} fired right after the swap"
 
 
 def test_shop_and_armory_open_at_base_or_while_dead():
@@ -885,7 +902,7 @@ def test_the_brief_numbers_for_guns_and_gadgets():
     assert (G["volley"]["balls"], G["volley"]["dmg"], G["volley"]["spread"], G["volley"]["every"], G["volley"]["range"],
             G["volley"]["slow"]) == (15, 11, 1.5, 0.2, 1000, 0.5)
     assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 900)
-    assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 5.0)
+    assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 0.0)
     assert "200 HP" in F.GADGETS["mantlet"]["desc"]
     assert (F.BOMB, F.KEG, F.TONIC) == ((120, 20, 220), (200, 40, 260), (50, 7.0))
     assert {k: v["cost"] for k, v in F.GADGETS.items()} == {"bomb": 15, "tar": 10, "keg": 30, "mantlet": 10, "tonic": 15}

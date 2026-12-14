@@ -278,6 +278,10 @@ describe("the base shop popover (owner: never buy from the bar where you use thi
     expect(tooltip(mortar, 0).can).toBe(true);
     expect(items.filter((i) => i.held).map((i) => i.key)).toEqual(["musket"]);
   });
+  it("with no swap cooldown the Armory says a swapped gun fires at once (owner 2026-12-14)", () => {
+    const items = flintArmoryItems({ ...st, swap_lock: 0 } as Static, { gun: "musket" });
+    expect(items.every((i) => (i.about ?? "").includes("Ready to fire as soon as you swap") && !(i.about ?? "").includes("unpack"))).toBe(true);
+  });
   it("Supplies and the Armory are separate: disjoint items, keys B and C", () => {
     const sup = SHOPS["capture-the-flag"], arm = SHOPS["capture-the-flag-armory"];
     expect(sup.items.map((i) => i.key)).toEqual(Object.keys(st.gadgets));

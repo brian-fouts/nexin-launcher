@@ -8,7 +8,7 @@ What makes it play like that genre:
 - Heights: tiles have levels 0-2 joined by ramps. You see your level and below, not up a cliff (except close to it);
   walls and cliffs block sight. The server sends only what you can see (anti-cheat).
 - The bounty economy: every kill pays (victim's streak + 1) x 5 coins, so a hot streak makes you a target.
-- Guns are free (swap at your base armory, with a reload lockout); gadgets cost coins."""
+- Guns are free (swap at your base armory, ready to fire at once); gadgets cost coins."""
 import math
 from collections import deque
 
@@ -34,7 +34,8 @@ SEE_UP = 150  # you see someone above you (up a cliff) only this close
 HP = 100
 RESPAWN, SHIELD = 6.0, 5.0  # SHIELD: the spawn grace (no damage, tar or knockback; see _break_shield)
 START_COINS, INCOME_EVERY, PAY = 50, 2.5, 5  # kill pays (victim streak + 1) x PAY
-SWAP_LOCK = 5.0
+# owner 2026-12-14: a swapped gun (and the one picked at match start) fires at once, so players can try each gun.
+SWAP_LOCK = 0.0
 FLAG_TOUCH, CAPTURE_R = 34, 80
 FLAG_RETURN, NEW_FLAG = 10.0, 10.0
 BASE_R = 320  # armory and gadget shop: within this of your flag base

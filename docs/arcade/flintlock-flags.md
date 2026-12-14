@@ -35,7 +35,7 @@ Code:
   ground is fast, but climbing back means walking round to a ramp.
 - **The bounty economy makes the hot player a piñata.** A kill pays (the victim's streak + 1) x 5 coins. The kill
   feed shows the streak in brackets, so everyone sees who is worth chasing. Coins buy gadgets at your base.
-- **Four guns with distinct jobs, swapped only at base (5 s unpack) or while dead (ready on respawn).** The long musket is a one-ball sniper
+- **Four guns with distinct jobs, swapped only at base or while dead, ready to fire at once (owner 2026-12-14: no swap cooldown, so players can try each gun).** The long musket is a one-ball sniper
   (50 damage). The blunderbuss shreds at close range and knocks people back. The volley gun cranks out 15 balls but
   slows you to a crawl. The mortar lobs shells over cover. Picking a gun is a commitment, not a menu reflex.
 - **CTF pacing that doesn't stall.** You can score without your own flag at home. A dropped flag goes home on its own
@@ -118,7 +118,7 @@ reaches captures within the first minute.
   (gadgets for coins) and **C = Armory** (pick your gun, free). The bar's Supplies and Armory tiles (lit when you can
   shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
   and both close when you can no longer shop. No buy or gun hotkeys (6-0 and Z X C V do nothing).
-- A gun picked while dead has no unpack wait (it shows on respawn); a swap at your base still unpacks for 5 s.
+- A swapped gun is ready at once, at your base or picked while dead (owner 2026-12-14: no swap cooldown).
 - In a popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
 - Top bar: coins, the score (Red : Green), the clock (or "sudden death"), your K/D and your streak.
 - Scoreboard: K/D, captures and streak in brackets.

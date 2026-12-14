@@ -68,8 +68,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['Switch guns freely, no wait'],
+    next: [],
     new: [
+      { date: '2026-12-14', items: ['Switch guns freely, no wait'] },
       { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',

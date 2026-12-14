@@ -319,11 +319,11 @@ export function flintSupplyItems(st: Static, me: { inv: Record<string, number> }
 }
 
 /** The Armory popover's items (shopLogic SHOPS["capture-the-flag-armory"]): the guns, free; the one in hand is "held". A gun
- *  picked while dead (on the respawn screen) has no unpack wait. */
+ *  swapped in is ready at once (owner 2026-12-14: no swap cooldown). */
 export function flintArmoryItems(st: Static, me: { gun: string }): ShopItem[] {
   return Object.entries(st.guns).map(([k, g]) => ({
     key: k, label: g.name, level: 0, max: 1, cost: 0, held: me.gun === k, badge: "",
-    about: `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.`,
+    about: st.swap_lock > 0 ? `${g.desc} Swapping at your base takes ${st.swap_lock} s to unpack; picked while dead, none.` : `${g.desc} Ready to fire as soon as you swap.`,
   }));
 }
 
