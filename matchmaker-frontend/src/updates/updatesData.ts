@@ -133,10 +133,10 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ["Clearer Giant's Arm shop icon"],
+    next: [],
     new: [
-      { date: '2026-12-14', items: ['River to wade, open banks under fog', 'Hidden throwers flash when hooking',
-        'Bigger teams play to more kills', 'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
+      { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
+        'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
       { date: '2026-12-13', items: ['Hooks bounce off every wall', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['Less crowded map', '5-second spawn shield', 'Teams always even'] },
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
