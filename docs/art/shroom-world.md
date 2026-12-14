@@ -69,8 +69,8 @@ holes in the ground. If it's a grenade then it should look blown up. make it fit
 
 1. Game-camera shot of an archer spot after ~60 s of play (L2 Jester Alley): 2-6 arrows stuck at varied angles plus
    small holes, loosely clustered; no ring, dashed line or red marker anywhere.
-2. Arrows read as the Effects-page arrow at game camera (shaft, steel head, red fletching visible), lean back toward
-   the archer, and none float above or sink fully into the path.
+2. Arrows read as the Effects-page arrow at game camera (shaft and steel head visible), lean back toward the archer,
+   and none float above or sink fully into the path. (Red fletching retired 2026-12-14: see "Step 8: real arrows".)
 3. Archer tell: the shot just before release shows the archer drawn and aimed at the spot and a soft falling shadow
    on it; a player can tell where it will land without any UI shape.
 4. Dragon spot after ~60 s (L5 Peak Experience): at least one fresh crater (ember glow, smoke) and one cooled one
@@ -253,3 +253,90 @@ Kenney, no stock arrow clip art.
 8. In game: a hero respawning on a band faces the chevrons (step 10 recording).
 9. Credits updated for any CC0 texture used. Play area stays clear: no text or labels drawn on the band (the
    "Checkpoint k/n: no way back" message stays in the HUD hint row).
+
+## Step 8: real arrows (feedback f541174a, 5e70a20e; 2026-12-14)
+
+Plan docs/feedback-2026-12-13.md step 8 (art-director A3-A5, CTO SW18/SW19). The players' complaints:
+- "Archer shoots real arrows, not lasers". The "laser" is the 140 ms tracer in `shroomHazards.ts`: a pale stroke from
+  bow to spot plus a flash at the bow.
+- "Spent arrows no longer look like flags". Stuck arrows show a long shaft with bright red vanes, which reads as a
+  pennant on a pole.
+
+### Work split
+
+- **Artist (model):** `makeArrow` in `arcade-frontend/src/art/arrowProp.ts` and its shared twin
+  `matchmaker-frontend/src/pages/menagerieProps.ts`, which `scripts/tests/test_shared_art.sh` keeps identical. The
+  change carries to the Effects page and the Menagerie archer too: one arrow everywhere. The artist also sets the
+  stuck-arrow pose numbers (`tilt`, `bury`, scale) in groundMarksLogic.
+- **Game-dev (flight):** the flight from bow to spot, pooling (StuckArrows' instanced parts or one pooled
+  InstancedMesh, at most 32 in flight, no per-frame allocation), sync with the archer's `shoot` clip, the handover
+  from flying to stuck, and deleting the tracer stroke and bow flash.
+
+### One arrow model, natural fletching
+
+- Same arrow for flight and stuck: wooden shaft (`#a07a4e`, roughness 0.7), steel head (roughness 0.35, metal 0.8),
+  three vanes.
+- **Fletching:** natural feather, drab grey-brown (`#8a7a66`) with 2-3 darker bars (`#4a3f35`), barred like a
+  turkey or goose feather, roughness 0.9. Vanes are about half the current size (about 0.05 m long x 0.009 m tall
+  instead of 0.1 x 0.018) and slightly swept back (trailing edge lower), not rectangles. No red, no solid bright
+  colour.
+- At most 300 tris for the whole arrow (currently about 30; keep it low).
+- In game the arrow keeps `THICK` (fattened across so the shaft isn't sub-pixel) and the same scale in flight and
+  stuck.
+
+### Stuck arrows (no flags)
+
+- About 0.2 T of shaft above the path (was about 0.35 T), so most of the arrow is buried.
+- Steep: 60-75 deg from the ground (was 30-60), still leaning back toward the archer, with small random variation.
+- With half-size drab vanes at the top of a short, steep shaft, the silhouette is a stick with a tuft, not a pole
+  with a pennant.
+- The hole with the grit lip at its foot stays (Step 10 rules: lifetime, cap, clusters).
+
+### Flight
+
+- **Draw held until release:** the archer draws and holds aim through the fuse (as now). On the `shoot` clip's
+  release frame, the nocked arrow leaves the bow hand. Game-dev times the clip so release = blast time minus flight
+  time. If the archer shows a nocked arrow while drawing, it disappears on the same frame the flying arrow appears,
+  at the same pose: no double arrow, no pop.
+- **0.3-0.5 s flight** from the bow hand to the hit spot, arriving exactly at blast time.
+- **Arc:**
+  - The peak is 0.3-0.45 x the shot distance above the straight line, so the arrow comes down steeply (at least 55
+    deg).
+  - The nose follows the tangent of the arc in every frame, with no roll.
+  - It lands at the stuck angle within about 10 deg, then settles into the stuck pose over at most 2 frames: no snap
+    or jump on impact.
+- **One arrow per mark spot:** a volley of n spots looses n arrows (staggered by the clip, not 20 at once).
+- **Visible at the game camera:** the shaft must read in flight. Use the `THICK` fattening first. If that's not enough, add a faint smear behind it:
+  - no longer than the arrow itself
+  - alpha at most 0.25
+  - shaft-coloured and not additive
+  - never a line from bow to target, a beam or a glow streak.
+- **No bow flash.** Bows don't flash: the release flash goes. At the landing, the spark becomes a small puff of path
+  grit (`#5a2a78` specks), or nothing.
+
+### Review in motion (art-director; stills are not enough)
+
+An in-game recording of one L2 (Jester Alley) archer volley at the game camera, with frames every 1/15 s (or finer)
+from the draw to the stick. Per arrow, a player can see the bow drawn, the arrow leaving the hand, arcing nose-first
+and sticking where the hole appears. `grep` finds no tracer stroke or bow flash left in `shroomHazards.ts` (the
+plan's test).
+
+### Done means
+
+1. One arrow model in Shroom World, the Effects page and the Menagerie archer: natural barred grey-brown fletching at
+   about half size, no red; at most 300 tris; shared copies identical (`test_shared_art.sh`).
+2. Stuck arrows: about 0.2 T of shaft showing, 60-75 deg, leaning back toward the archer. At the game camera (L2
+   after about 60 s) none reads as a flag or pennant, and none floats or sinks fully.
+3. Release on the `shoot` clip's release frame; the draw is held until then; no double arrow or popping arrow at the
+   hand.
+4. The flight takes 0.3-0.5 s on an arc, nose on the tangent, landing at blast time where the hole and stuck arrow
+   appear, with no snap between flying and stuck.
+5. The shaft can be seen in flight at the game camera in the frame sequence. No line, beam, glow streak, bow flash or
+   spark anywhere (motion review plus grep).
+6. One arrow per mark spot; at most 32 in flight (cto/verifier: effects at most 3 ms a frame at 4x throttle on L5).
+7. Play area stays clear: no aim lines or UI shapes added; the falling-shadow tell stays as it is.
+
+### Open note (not this step)
+
+Castle Squabble's bowmen use the same archer model and drew "lasers" too (owner 2026-12-11). Once this flight works,
+reuse it there in a Castle step.
