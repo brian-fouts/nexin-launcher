@@ -50,6 +50,7 @@ export class ChainBatch {
   pts = new Float64Array(1024); // x, y pairs of every chain, back to back
   ends = new Int32Array(64); // where each chain's points end (in pairs)
   fades = new Uint8Array(64); // per chain: bit 1 = faded in at its start (a cut), bit 2 = faded out at its end
+  alphas = new Float64Array(64); // per chain: its whole alpha (1, or a hook fading out after it left the view)
   n = 0; chains = 0; links = 0; lines = 0; faded = 0; // this frame: pairs, chains, links drawn, plain-line segments, faded links
   strokes = 0; // strokes this frame (2, plus 2 per fade step in use)
   private clip = new Float64Array(2);
@@ -59,13 +60,14 @@ export class ChainBatch {
   private nf = 0;
   private fadeIn = 0; // the chain being added: faded in at its start
   private fadeOut = 0;
+  private alpha = 1;
 
-  reset() { this.n = 0; this.chains = 0; this.fadeIn = 0; this.fadeOut = 0; }
+  reset() { this.n = 0; this.chains = 0; this.fadeIn = 0; this.fadeOut = 0; this.alpha = 1; }
 
-  /** Starts a chain at the thrower (or, fadeIn, at a cut where it comes out of the fog). */
-  start(x: number, y: number, fadeIn = false) {
+  /** Starts a chain at the thrower (or, fadeIn, at a cut where it comes out of the fog), drawn at `alpha`. */
+  start(x: number, y: number, fadeIn = false, alpha = 1) {
     if (this.chains > 0 || this.n > 0) this.endChain();
-    this.fadeIn = fadeIn ? 1 : 0; this.fadeOut = 0;
+    this.fadeIn = fadeIn ? 1 : 0; this.fadeOut = 0; this.alpha = alpha;
     this.add(x, y);
   }
 
@@ -87,10 +89,12 @@ export class ChainBatch {
     if (this.chains >= this.ends.length) {
       const e = new Int32Array(this.ends.length * 2); e.set(this.ends); this.ends = e;
       const f = new Uint8Array(this.ends.length); f.set(this.fades); this.fades = f;
+      const al = new Float64Array(this.ends.length); al.set(this.alphas); this.alphas = al;
       this.lens = new Float64Array(this.ends.length);
     }
     if (this.chains === 0 || this.ends[this.chains - 1] !== this.n) {
       this.fades[this.chains] = this.fadeIn | this.fadeOut;
+      this.alphas[this.chains] = this.alpha;
       this.ends[this.chains++] = this.n;
     }
   }
@@ -149,7 +153,7 @@ export class ChainBatch {
     const seg = this.seg;
     let from = 0;
     for (let c = 0; c < this.chains; c++) {
-      const to = this.ends[c], fin = this.fades[c] & 1, fout = this.fades[c] & 2, whole = this.lens[c];
+      const to = this.ends[c], fin = this.fades[c] & 1, fout = this.fades[c] & 2, whole = this.lens[c], ca = this.alphas[c];
       let D = 0; // running length along this chain: link j sits at (j + 0.5) pitch, flat and edge-on in turn
       let pen = false; // (merged) the plain line runs on from the last segment's end
       for (let i = from; i + 1 < to; i++) {
@@ -158,14 +162,14 @@ export class ChainBatch {
         if (t0 <= t1) {
           const cs = (x1 - x0) / sl, sn = (y1 - y0) / sl;
           const a = t0 * sl, b = t1 * sl;
-          if (merged) { // one continuous plain line through the visible run (a rounded bend: lineTo only)
+          if (merged && ca >= 1) { // one continuous plain line through the visible run (a rounded bend: lineTo only)
             if (!pen || t0 > 0) g2.moveTo(x0 + cs * a, y0 + sn * a);
             g2.lineTo(x0 + cs * b, y0 + sn * b); this.lines++;
             pen = t1 >= 1;
           }
           for (let j = Math.max(0, Math.ceil((D + a) / pitch - 0.5)); (j + 0.5) * pitch <= D + b && this.links < CHAIN_MAX_LINKS; j++) {
             const dc = (j + 0.5) * pitch, d = dc - D, x = x0 + cs * d, y = y0 + sn * d;
-            const al = Math.min(fin ? chainFade(dc) : 1, fout ? chainFade(whole - dc) : 1);
+            const al = Math.min(fin ? chainFade(dc) : 1, fout ? chainFade(whole - dc) : 1) * ca;
             if (al < 1) { // near a cut: drawn after, in its alpha step (or not at all at the cut)
               if (al * CHAIN_FADE_STEPS >= 1 && this.nf < this.fl.length / 6) {
                 const o = 6 * this.nf++;

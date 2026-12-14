@@ -1,6 +1,6 @@
 import { play } from "../audio";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
-import { ChainBatch, aimEnd, type Rect } from "./chonkChain";
+import { ChainBatch, aimEnd, chainFade, type Rect } from "./chonkChain";
 import { hookEye } from "./chonkArtLogic";
 import { HookMotion } from "./chonkHookMotion";
 import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
@@ -12,7 +12,7 @@ import { CHONK_STOP_KEY } from "./chonkShopLogic";
 import { drawQueue } from "./queuePath";
 import { FOG, enemyBank } from "./chonkFog";
 import { BankFog } from "./chonkBank";
-import { BANK_SWITCH, revealSet, revealSources } from "./chonkBankLogic";
+import { BANK_SWITCH, revealSet, revealSources, seenDepth } from "./chonkBankLogic";
 import { FountainFx, drawFountain } from "./chonkFountain";
 import { FOUNTAIN_R, fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
@@ -64,6 +64,10 @@ export default function chonk(c: GameCtx): GameClient {
   let hookOut = false; // my hook is in flight (the Hook tile shows it out; one hook at a time)
   const motion = new HookMotion(); // step 3e: each hook's tip along its chain, its head's angle, its catch (HC9, AD-A2/A4)
   const hookAngle = motion.angles; // the way each hook's head points (along its chain)
+  // 3f round 2: whose hooks are an enemy's (they may leave my view into the fog): the roster's banks, rebuilt on change
+  let viewTeam = -1, rosterRef: any = null;
+  const teamOf = new Map<any, number>();
+  const isEnemy = (o: any) => { const tm = teamOf.get(o); return viewTeam >= 0 && tm !== undefined && tm !== viewTeam; };
   let lastMotion = performance.now();
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and the status
@@ -273,7 +277,9 @@ export default function chonk(c: GameCtx): GameClient {
       // fog's reveal holes, the chains and the heads below share them)
       const mdt = Math.min(0.1, (now - lastMotion) / 1000);
       lastMotion = now;
-      motion.update(a, b, t, mdt);
+      if (g.roster !== rosterRef) { rosterRef = g.roster; teamOf.clear(); for (const r of g.roster ?? []) teamOf.set(r[0], r[2]); }
+      viewTeam = g.me ? g.me.tm : -1;
+      motion.update(a, b, t, mdt, isEnemy);
       motion.drags(a, b, t, mdt, chonks, now);
       const hooks = motion.list;
       const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
@@ -291,11 +297,14 @@ export default function chonk(c: GameCtx): GameClient {
         if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); chains.start(o.x, o.y); chains.add(ex, ey); }
       }
       chains.draw(g2, seenRect);
+      for (const hk of hooks) hk.al = hk.fa;
       if (g.me && bare) { // the whole enemy bank, revealed round allies there, my team's hook tips and Flares (plan Q2)
         const ex = enemyBank(g.me.tm, g.river, g.w);
         live.chonks = chonks; live.me = g.me; live.fx_on = g.fx_on; live.grapples = g.grapples; // (one reused object)
         live.hooks = hooks; // the tips ride smoothly
         bankFog.draw(g2, g.me.tm, g.river, g.w, g.h, vw, f.s, dpr, revealSources(live, g.me.tm, ex, reveals));
+        // 3f round 2: an enemy's hook head fades out at the fog's edge (the server's cut) and while it lingers
+        for (const hk of hooks) hk.al = isEnemy(hk.o) ? hk.fa * chainFade(seenDepth(hk.x, hk.y, g.me.tm, g.river, reveals)) : hk.fa;
       } else if (g.me) { // fog of war (owner: a very slight fuzzy shadow): only the enemy's bank; my own is always in full view
         const [x0, x1] = enemyBank(g.me.tm, g.river, g.w);
         g2.save(); g2.beginPath(); g2.rect(x0, 0, x1 - x0, g.h); g2.clip();

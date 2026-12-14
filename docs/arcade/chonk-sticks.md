@@ -2489,6 +2489,28 @@ thrower-to-hook line, and its middle jumped about 150 px. Fixed in arcade-fronte
   at least 0.1 s, then the chain is the straight line home.
 - Footage re-recorded with the verifier's harness at 30 fps: /tmp/chonk-3f-r2/.
 
+### 3f round 2 (game-dev, 2026-12-14): the enemy chain and head at the fog's edge
+The art-director failed fog_edge_t21-81 (Bo's player view; the hook is Ana's, the enemy's). Findings:
+- **No leak (HC7 holds).** Every point the server sent Bo, chain and head, lies over the river, on Bo's bank or in
+  Ana's thrower reveal (1016 points checked, 0 in fog). The river is never fogged, so the chain over it may show.
+- **Bug 1: chain gone.** When Ana went out of sight (msg 51), her chain over the river stopped being drawn. With an
+  unseen thrower the path starts at the server's cut point, so its hidden link 0 was a dropped duplicate and the
+  "link 0 hidden" check failed. Fix: `ChainPath.cut0` comes from bg, and the chain is drawn faded in at the cut.
+- **Bug 2: old chain pulled through the fog.** At the same moment the Wall-cut reshape pulled the old chain (from
+  Ana) across the fog. Fix: no reshape when the fog cuts the chain differently (`fogSig`).
+- **Head.** An enemy head is drawn at `chainFade(seenDepth)`: alpha 0 at the server's edge (river line, reveal
+  circles, Flares), fading over FOG_FEATHER on any ground. When its row stops coming (the head entered the fog),
+  the hook flies on for LINGER_S = 0.2 s while head and chain fade out. A hook back out of the fog (thrower unseen)
+  fades in over the same time. Own hooks and hooks home at their thrower never linger.
+- **The dotted line** is my own aim line (chonk.ts `DASH`, plan step 3 HL6: "keep it visible while aiming, end tick at
+  the range"; dim while the hook is out). The owner asked for it; it stays.
+- **Circle chonks** with eyes are the 2D loading fallback. The local harness has no orc models (gitignored art), so
+  it draws them; the live game draws the orcs.
+- Tests: `chonkFogEdge.test.ts` (unseen-thrower chain, no reshape across the fog, seenDepth, head and chain fade
+  out and in, per-chain alpha) and `chonkArt.test.ts` (head drawn at its alpha, none at 0).
+- Footage: /tmp/chonk-3f-r3/fog_fade/ (fog_edge_t21-81 same crop, head_into_fog_t70-100, back_out_of_fog_t108-130;
+  t151-196 dropped).
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.

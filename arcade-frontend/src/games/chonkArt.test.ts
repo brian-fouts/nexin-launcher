@@ -150,4 +150,21 @@ describe("the meat hook's draw cost (CTO HL5, verifier fix round 1: one sprite p
     expect(art.hookNearView(-60.1, 300, r, rect)).toBe(false);
     unstub();
   });
+
+  it("3f round 2: a head is drawn at its alpha (al: the fog edge's fade), not at all at 0, and the alpha is restored", async () => {
+    stub();
+    const art = await import("./chonkArt");
+    const rect = [0, 0, 1000, 600], r = 20;
+    const c = counting();
+    const seen: number[] = [];
+    const g2 = new Proxy(c.g2, { get: (t, k: string) => k === "drawImage" ? (...a: any[]) => { seen.push(t.globalAlpha); return t.drawImage(...a); } : t[k],
+      set: (t, k, v) => { t[k] = v; return true; } });
+    art.drawMeatHooks(g2, [{ x: 500, y: 300, r, o: 1, al: 0.5 }, { x: 600, y: 300, r, o: 2, al: 0 }, { x: 700, y: 300, r, o: 3 }], new Map(), rect);
+    expect(seen.length).toBe(6); // the al 0 head makes no draw call
+    expect(seen[2]).toBe(0.5); // the faded head's body at its alpha, its shadow passes below it
+    expect(Math.max(...seen.slice(0, 3))).toBeLessThanOrEqual(0.5);
+    expect(seen[5]).toBe(1); // the next head at full alpha again
+    expect(g2.globalAlpha).toBe(1);
+    unstub();
+  });
 });

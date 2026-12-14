@@ -561,13 +561,15 @@ export function drawMeatHook(g2: CanvasRenderingContext2D, x: number, y: number,
 
 /** Every flying hook whose head is near the view (`rect` = the visible world [x0, y0, x1, y1]; a hook reaches about 3r
  *  from its head, eye to curve, so a head farther than 3r outside draws nothing: HL5). */
-export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any }[],
+export function drawMeatHooks(g2: CanvasRenderingContext2D, hooks: readonly { x: number; y: number; r: number; o: any; al?: number }[],
   angles: ReadonlyMap<any, number>, rect: readonly number[]) {
   let M: DOMMatrix | null = null, k = 1;
   for (const hk of hooks) {
-    if (!hookNearView(hk.x, hk.y, hk.r, rect)) continue;
+    const al = hk.al ?? 1; // 3f round 2: an enemy head fading out at the fog's edge (0: not drawn)
+    if (al <= 0.01 || !hookNearView(hk.x, hk.y, hk.r, rect)) continue;
     if (!M) { M = g2.getTransform(); k = Math.hypot(M.a, M.b); } // once a frame, only when a hook shows
-    drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k);
+    if (al < 1) { g2.globalAlpha = al; drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k); g2.globalAlpha = 1; }
+    else drawMeatHook(g2, hk.x, hk.y, angles.get(hk.o) ?? 0, hk.r, M, k);
   }
 }
 

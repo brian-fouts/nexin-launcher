@@ -32,6 +32,14 @@ export const RESHAPE_S = 0.15;
 /** ... if any of its points is farther than this (u) from the new chain (less: the new chain is drawn at once). */
 export const RESHAPE_MIN = 4;
 
+/** Art-director 3f round 2: an enemy hook whose row leaves the view (its head went into the fog: the server sends no
+ *  row there, HC7) flies on along its last motion for this long (s) while its chain fades out, never popping. */
+export const LINGER_S = 0.2;
+// (and one coming back out of the fog, its thrower unseen, fades in over the same time: its chain over the river
+// would otherwise appear whole in one frame)
+/** ... unless it ended within this (u) of its thrower (it came home: gone at once). */
+export const HOME_R = 60;
+
 /** Turns `from` toward `to` by at most `max` radians. */
 export function turnToward(from: number, to: number, max = TURN_MAX): number {
   const d = angleDiff(from, to);
@@ -85,8 +93,12 @@ export class HookTrack {
   s0 = 0; s1 = 0; // the tip runs from s0 to s1 along `path` over the pair
   ease = new Ease();
   a = NaN;
-  row = { o: null as any, x: 0, y: 0, r: 0 }; // the drawn row (for the fog's reveal holes and the head draw)
-  seen = 0;
+  row = { o: null as any, x: 0, y: 0, r: 0, al: 1, fa: 1 }; // the drawn row (for the fog's reveal holes and the head
+  // draw): fa = its fade after it left the view (1 while in view), al = the head's alpha (chonk.ts: fa x the fog depth)
+  seen = -1; // the frame it was last placed (-1: never: a new track is fresh)
+  vx = 0; vy = 0; // the drawn head's velocity (u/s), for its flight on after it left the view
+  gone = -1; // s since its row left the view (-1: in view)
+  born = LINGER_S; // s since it came into view out of the fog (an unseen thrower's: its chain fades in over LINGER_S)
   /** The reshape (Wall cut): `pm` is the chain drawn while k < 1, the old chain's points (fp, at fraction fu of its
    *  length, fh = their link's hidden flag) pulled onto the new chain at the same fractions. */
   pm = new ChainPath();
@@ -155,7 +167,7 @@ export class HookTrack {
   /** Places the tip for snapshot rows ra (older, may be null) and rb, blend t. */
   place(ra: any, rb: any, ca: Map<any, any>, cb: Map<any, any>, t: number) {
     if (this.pair[0] !== ra || this.pair[1] !== rb) {
-      const had = this.path !== null;
+      const had = this.path !== null, sig = had ? this.path!.fogSig : -1;
       if (had) this.capture(); // before pa/pb are rebuilt
       if (ra && ra === this.pb.row) { const p = this.pa; this.pa = this.pb; this.pb = p; } // the newer is now the older
       if (ra && this.pa.row !== ra) build(this.pa, ra, ca.get(ra.o));
@@ -173,7 +185,9 @@ export class HookTrack {
         else if (dB <= ON_CHAIN && this.pa.linkAt(sB) <= this.pb.n - 2) { this.path = this.pa; this.mode = 2; this.s0 = this.pa.len; this.s1 = sB; }
         else { this.path = this.pb; this.s0 = this.s1 = this.pb.len; }
       }
-      if (had && this.fn > 2) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
+      // (3f round 2: not when the fog cuts the chain differently, as when its thrower goes out of sight: the old
+      // chain's points pulled across would show in the fog; the server's cut is drawn at once, faded at the cut)
+      if (had && this.fn > 2 && this.path!.fogSig === sig) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
         this.s = this.mode ? this.s0 : this.path!.len;
         const g = this.gap();
         // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began
@@ -203,14 +217,15 @@ function build(p: ChainPath, row: any, o: any) {
 export class HookMotion {
   tracks = new Map<any, HookTrack>();
   /** The drawn hook rows (reused objects): {o, x, y, r}. */
-  list: { o: any; x: number; y: number; r: number }[] = [];
+  list: { o: any; x: number; y: number; r: number; al: number; fa: number }[] = [];
   /** Each hook's head angle, by thrower id (drawMeatHooks reads it). */
   angles = new Map<any, number>();
   private frame = 0;
   private drag = new Map<any, { ease: Ease; a: number; until: number }>();
 
-  /** Places every hook of snapshot b, blended from a at t. */
-  update(a: any, b: any, t: number, dt: number) {
+  /** Places every hook of snapshot b, blended from a at t. `enemy(o)`: the thrower `o` is on the viewer's enemy team
+   *  (its hook may leave the view into the fog: it lingers, LINGER_S); none = no hook lingers. */
+  update(a: any, b: any, t: number, dt: number, enemy?: (o: any) => boolean) {
     const f = ++this.frame;
     const ha = rowsOf(a, "hooks"), ca = rowsOf(a, "chonks"), cb = rowsOf(b, "chonks");
     this.list.length = 0;
@@ -220,17 +235,34 @@ export class HookMotion {
       const ra = a === b ? null : ha.get(rb.o) ?? null;
       const p = tr.place(ra, rb, ca, cb, t);
       const fresh = tr.seen !== f - 1; // a new throw (or back in view): no easing from an old spot
-      if (fresh) { tr.ease.reset(); tr.k = 1; }
+      if (fresh) { tr.ease.reset(); tr.k = 1; tr.born = enemy && enemy(rb.o) && !cb.has(rb.o) ? 0 : LINGER_S; }
+      else tr.born = Math.min(LINGER_S, tr.born + dt);
       tr.reshape(dt, p[0], p[1]);
       tr.ease.step(p[0], p[1], dt);
       const target = tr.tangent();
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
       tr.seen = f;
-      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r;
+      if (!fresh && dt > 0) { tr.vx = (tr.ease.x - tr.row.x) / dt; tr.vy = (tr.ease.y - tr.row.y) / dt; } else if (fresh) tr.vx = tr.vy = 0;
+      tr.row.o = rb.o; tr.row.x = tr.ease.x; tr.row.y = tr.ease.y; tr.row.r = rb.r; tr.gone = -1;
+      const ub = tr.born / LINGER_S;
+      tr.row.fa = ub * ub * (3 - 2 * ub);
       this.list.push(tr.row);
       this.angles.set(rb.o, tr.a);
     }
-    for (const tr of this.tracks.values()) if (tr.seen !== f) { this.tracks.delete(tr.row.o); this.angles.delete(tr.row.o); }
+    for (const tr of this.tracks.values()) {
+      if (tr.seen === f) continue;
+      if (tr.gone < 0) { // just left the view: into the fog (an enemy's, away from home) lingers, anything else ends
+        const o = cb.get(tr.row.o);
+        const home = o && Math.hypot(o.x - tr.row.x, o.y - tr.row.y) < HOME_R;
+        tr.gone = enemy && enemy(tr.row.o) && !home && tr.seen === f - 1 ? 0 : LINGER_S;
+      } else tr.gone += dt;
+      tr.seen = f;
+      if (tr.gone >= LINGER_S) { this.tracks.delete(tr.row.o); this.angles.delete(tr.row.o); continue; }
+      tr.row.x += tr.vx * dt; tr.row.y += tr.vy * dt;
+      const u = tr.gone / LINGER_S;
+      tr.row.fa = 1 - u * u * (3 - 2 * u);
+      this.list.push(tr.row);
+    }
   }
 
   /** Adds every drawn chain to the batch: thrower (where it is drawn) -> the path up to the tip -> the head's eye. A
@@ -239,7 +271,9 @@ export class HookMotion {
     for (const tr of this.tracks.values()) {
       const o = pos.get(tr.row.o), shaping = tr.k < 1, p = shaping ? tr.pm : tr.path;
       if (!p) continue;
-      if (!o && !p.hid[0]) continue; // (an unseen thrower's hook comes out of the fog without its chain)
+      // an unseen thrower: only the chain the server sent past the fog, faded in at its cut (link 0 hidden: cut0); a
+      // chain whose thrower the server shows but this frame doesn't draw yet is left out for that frame
+      if (!o && !tr.pb.cut0) continue;
       // the chain ends at the hook's eye (chonkArtLogic hookEye, inlined: no tuple a frame): up to the tip minus the
       // eye's distance behind it along the head, then on to the eye
       const sc = hookScale(tr.row.r), lx = (HOOK_EYE.x - HOOK_CURVE.cx) * sc, ly = -HOOK_CURVE.cy * sc;
@@ -248,7 +282,7 @@ export class HookMotion {
       const back = Math.max(0, -lx);
       const s1 = shaping ? Math.max(0, p.len - back) : tr.mode ? Math.max(0, tr.s - back) : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
       const x0 = o ? o.x : p.pts[0], y0 = o ? o.y : p.pts[1]; // (the thrower where it is drawn)
-      p.emit(batch, s1, x0, y0, ex, ey);
+      p.emit(batch, s1, x0, y0, ex, ey, !o, tr.row.fa);
     }
   }
 

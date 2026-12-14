@@ -143,6 +143,16 @@ export function revealSources(g: any, team: number, ex: [number, number], out: R
   out.nm = n; out.nf = nf;
   return out;
 }
+/** Art-director 3f round 2: how far (u) the point (x, y) lies inside what a viewer of `team` sees (the server's
+ *  sees(), r = 0): positive on its own bank, over the river and inside a reveal circle or Flare of `rs`, negative in the
+ *  fog. An enemy hook head is drawn at chainFade(seenDepth): gone at the fog's edge, where the server stops sending it
+ *  (and its chain is cut), and faded in over the soft edge (FOG_FEATHER), whatever the ground. */
+export function seenDepth(x: number, y: number, team: number, river: readonly number[], rs: RevealSet): number {
+  let d = team === 0 ? river[1] - x : x - river[0];
+  for (let i = 0; i < rs.nm; i++) { const s = rs.moving[i]; d = Math.max(d, s.r - Math.hypot(x - s.x, y - s.y)); }
+  for (let i = 0; i < rs.nf; i++) { const s = rs.flares[i]; if ((s.a ?? 1) > 0) d = Math.max(d, s.r - Math.hypot(x - s.x, y - s.y)); }
+  return d;
+}
 function put(arr: Reveal[], i: number, x: number, y: number, r: number, a: number, w: number) {
   const s = arr[i] ?? (arr[i] = { x: 0, y: 0, r: 0, a: 1, w: 0 });
   s.x = x; s.y = y; s.r = r; s.a = a; s.w = w;

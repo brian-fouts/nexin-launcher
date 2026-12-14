@@ -26,6 +26,11 @@ export class ChainPath {
   hid = new Uint8Array(128); // hid[j] = 1: link j (points j, j + 1) is in the viewer's fog (bg)
   n = 0;
   len = 0;
+  /** 1: the server hid link 0 (thrower -> first point), so the drawn chain starts at a cut (art-director 3f round 2:
+   *  an unseen thrower's path starts at that cut point, where its own link 0 is a dropped duplicate). */
+  cut0 = 0;
+  /** The server's hidden link count (bg length) + 1000 cut0: a change means the fog cut the chain differently. */
+  fogSig = 0;
   /** The source row this path was built from (rebuilt only when the row changes: once per snapshot). */
   row: any = null;
 
@@ -53,6 +58,8 @@ export class ChainPath {
    *  is dropped (the hidden-link indices are mapped onto the points kept). */
   set(row: any, ox: number, oy: number, b: ArrayLike<number> | undefined, tx: number, ty: number, bg?: ArrayLike<number>) {
     this.row = row; this.n = 0;
+    this.cut0 = bg && bg.length > 0 && bg[0] === 0 ? 1 : 0;
+    this.fogSig = (bg ? bg.length : 0) + 1000 * this.cut0;
     const nb = b ? b.length >> 1 : 0;
     // keep[k] = index in the kept points of server point k (0 = thrower, 1..nb = b, nb + 1 = tip): pushes are in order,
     // so a dropped duplicate maps onto the point before it
@@ -138,8 +145,9 @@ export class ChainPath {
 
   /** Adds the chain from the thrower to running length s1, then on to the hook's eye (ex, ey), to the batch: the
    *  thrower's end drawn from (ox, oy) (where the thrower is drawn), bounce corners rounded (HC10), hidden links left out
-   *  and every cut faded in the batch (AD-A5). */
-  emit(batch: ChainBatch, s1: number, ox: number, oy: number, ex: number, ey: number) {
+   *  and every cut faded in the batch (AD-A5). `cutStart`: the chain starts at a cut (an unseen thrower), faded in
+   *  there; `alpha`: the whole chain's alpha (a hook fading out after it left the view). */
+  emit(batch: ChainBatch, s1: number, ox: number, oy: number, ex: number, ey: number, cutStart = false, alpha = 1) {
     const P = this.pts, n = this.n;
     s1 = Math.min(this.len, Math.max(0, s1));
     const last = s1 >= this.len ? n - 2 : this.linkAt(s1); // the last link drawn (cut at s1)
@@ -150,7 +158,7 @@ export class ChainPath {
         continue;
       }
       const x0 = j === 0 ? ox : P[2 * j], y0 = j === 0 ? oy : P[2 * j + 1];
-      if (!open) { batch.start(x0, y0, j > 0); open = true; }
+      if (!open) { batch.start(x0, y0, j > 0 || cutStart, alpha); open = true; }
       if (j === last) { // the cut point at s1, then the eye
         const l = this.linkLen(j), u = l > 0 ? (s1 - this.cum[j]) / l : 0;
         batch.add(P[2 * j] + (P[2 * j + 2] - P[2 * j]) * u, P[2 * j + 1] + (P[2 * j + 3] - P[2 * j + 1]) * u);
