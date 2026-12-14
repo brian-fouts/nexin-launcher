@@ -207,6 +207,19 @@ describe("Capture the Flag: a click on a popover that just closed never fires or
   });
 });
 
+// Open work 2026-12-14 step 2 (OW3): the server's shop reach (shop_r) covers every spawn, so on the first snapshot
+// after a respawn me.shop is true even where the spawn lies past BASE_R (me.base false); B opens Supplies right away.
+describe("Capture the Flag: Supplies open at every spawn", () => {
+  it("B on the first snapshot after a spawn opens Supplies (me.shop true, me.base false)", () => {
+    state(me({ base: false, alive: false, shop: true, rs: 0.1 }));
+    state(me({ base: false, alive: true, shop: true, sh: true })); // respawned past BASE_R, inside shop_r
+    press("b");
+    expect(popovers().map((p) => p.hidden)).toEqual([false, true]);
+    dom.dispatch(cellOf("bomb"), "pointerdown", { button: 0 });
+    expect(sent.filter((m) => m.act === "buy").map((m) => m.item)).toEqual(["bomb"]);
+  });
+});
+
 describe("Capture the Flag: the popovers' empty tooltips", () => {
   const text = (e: any): string => e.textContent + e.children.map(text).join(" ");
   it("Supplies: click an item to buy it; the Armory (free guns): click a gun to take it", () => {

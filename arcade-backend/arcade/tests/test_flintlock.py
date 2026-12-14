@@ -473,6 +473,52 @@ def test_shop_and_armory_open_at_base_or_while_dead():
     assert g.view("a")["me"]["gun"] == other
 
 
+CORNERS = [(dx, dy) for dx in (-F.SPAWN_JITTER, F.SPAWN_JITTER) for dy in (-F.SPAWN_JITTER, F.SPAWN_JITTER)]
+
+
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_supplies_open_at_every_spawn_spot_and_jitter_corner(name):
+    """OW3-4: shop_r covers every spawn spot x the 4 jitter corners, both teams; deterministic (no sampling)."""
+    g = game(name)
+    a, b = two(g)
+    for p in (a, b):
+        for sx, sy in g.arena.spawns[p.team]:
+            for dx, dy in CORNERS:
+                p.x, p.y = sx + dx, sy + dy
+                assert g.can_shop(p), (name, p.team, (sx, sy), (dx, dy))
+                assert g.view(p.pid)["me"]["shop"]
+
+
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_shop_r_is_computed_once_and_stays_well_short_of_the_enemy(name):
+    """shop_r = max(BASE_R, farthest spawn + 14*sqrt(2) + 24), once per arena; <= 0.3 x flag-to-flag distance
+    (game-designer), so the shop never reaches the middle of the map."""
+    ar = F.Arena(name)
+    far = max(F.dist(sx, sy, *ar.flag[t]) for t in (0, 1) for sx, sy in ar.spawns[t])
+    assert ar.shop_r == pytest.approx(max(F.BASE_R, far + 14 * 2 ** 0.5 + 24))
+    assert ar.shop_r <= 0.3 * F.dist(*ar.flag[0], *ar.flag[1]), name
+    assert ar.shop_r == pytest.approx({"Quarry": 401.6, "Old Fort": 464.7}.get(name, ar.shop_r), abs=0.1)
+
+
+@pytest.mark.parametrize("name", list(ARENAS))
+def test_in_base_grace_and_shield_keep_base_r(name):
+    """Only can_shop uses shop_r: in_base (bots' kit-up, me.base) stays BASE_R and the grace still ends at GRACE_R."""
+    assert F.GRACE_R == 2 * F.BASE_R == 640
+    g = game(name)
+    a, _ = two(g)
+    fx, fy = g.arena.flag[0]
+    a.x, a.y = fx + F.BASE_R + 10, fy  # past BASE_R, inside shop_r
+    if g.arena.shop_r > F.BASE_R + 10:
+        assert g.can_shop(a) and not g.in_base(a) and not g.view("a")["me"]["base"]
+    a.x, a.y = fx + g.arena.shop_r + 1, fy
+    assert not g.can_shop(a) and not g.swap("a", "musket") and not g.buy("a", "bomb")
+    for d, kept in ((F.GRACE_R - 5, True), (F.GRACE_R + 5, False)):  # grace end distance unchanged
+        a.shield, a.mx, a.my = F.SHIELD, 0, 0
+        a.x, a.y = fx + d * (1 if fx < g.arena.w / 2 else -1), fy
+        g._tick_gunner(a, 1.0 / g.TICK)
+        assert (a.shield > 0) == kept, (name, d)
+
+
 def test_buy_and_swap_refuse_after_the_result_for_spectators_and_bad_items():
     g = game()
     a, _ = two(g)

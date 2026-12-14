@@ -40,6 +40,8 @@ FLAG_TOUCH, CAPTURE_R = 34, 80
 FLAG_RETURN, NEW_FLAG = 10.0, 10.0
 BASE_R = 320  # armory and gadget shop: within this of your flag base
 GRACE_R = 2 * BASE_R  # the spawn grace ends past this from your own flag base (the spawn zone)
+SPAWN_JITTER = 14  # _spawn lands within ±SPAWN_JITTER on x and y of a spawn spot
+SHOP_MARGIN = 24  # shop_r slack past the farthest jittered spawn (OW3)
 MERCY = 3
 SUDDEN_MAX = 300.0  # sudden death that long ends in a draw
 G_BALL = 250  # gravity on gun balls (they drop a little)
@@ -173,6 +175,10 @@ class Arena:
         self.spawns = [[self._pt(s) for s in spec["spawns"]], [self._pt(mx(s)) for s in spec["spawns"]]]
         self.powerups = [self._pt(p) for p in spec["powerups"]]
         self.barrels = [self._pt(b) for b in spec["barrels"]] + [self._pt(mx(b)) for b in spec["barrels"]]
+        # OW3: Supplies/Armory reach covers every spawn (incl. diagonal jitter), so B always opens at spawn. Once per
+        # arena load; only can_shop uses it (in_base, GRACE_R and the spawn shield keep BASE_R). Both teams mirror.
+        far = max(dist(sx, sy, *self.flag[t]) for t in (0, 1) for sx, sy in self.spawns[t])
+        self.shop_r = max(BASE_R, far + SPAWN_JITTER * math.sqrt(2) + SHOP_MARGIN)
         self._fields: dict = {}
         # J6: the jump edges are built once per arena layout (module cache) and shared by every game and every field()
         key = tuple(self.grid)
@@ -508,7 +514,7 @@ class Game(BaseGame):
     def _spawn(self, g):
         spots = self.arena.spawns[g.team]
         x, y = spots[self.rng.randrange(len(spots))]
-        g.x, g.y = x + self.rng.uniform(-14, 14), y + self.rng.uniform(-14, 14)
+        g.x, g.y = x + self.rng.uniform(-SPAWN_JITTER, SPAWN_JITTER), y + self.rng.uniform(-SPAWN_JITTER, SPAWN_JITTER)
         g.hp, g.alive, g.shield, g.ward = HP, True, SHIELD, 0.0
         g.kx = g.ky = 0.0
         g.tap = False  # a tap from the last life never fires on the spawn
@@ -524,8 +530,12 @@ class Game(BaseGame):
         return g.alive and dist(g.x, g.y, fx, fy) <= BASE_R
 
     def can_shop(self, g):
-        """Supplies and the Armory are open at your base or while dead (pick next life's gun on the respawn screen)."""
-        return not g.alive or self.in_base(g)
+        """Supplies and the Armory are open near your base (within the arena's shop_r, which covers every spawn) or
+        while dead (pick next life's gun on the respawn screen)."""
+        if not g.alive:
+            return True
+        fx, fy = self.arena.flag[g.team]
+        return dist(g.x, g.y, fx, fy) <= self.arena.shop_r
 
     def lv(self, g):
         lv = self.arena.level(g.x, g.y)

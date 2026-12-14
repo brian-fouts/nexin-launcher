@@ -119,6 +119,11 @@ reaches captures within the first minute.
   shop) and the "B: shop" sign over your base open them too. One at a time; Esc closes; neither ever opens by itself,
   and both close when you can no longer shop. No buy or gun hotkeys (6-0 and Z X C V do nothing).
 - A swapped gun is ready at once, at your base or picked while dead (owner 2026-12-14: no swap cooldown).
+- Shop reach (open work 2026-12-14 step 2, OW3): "at your base" for the two popovers means within the arena's
+  `shop_r` = max(BASE_R, farthest spawn spot from your flag + 14·√2 spawn jitter + 24), computed once per arena
+  (Quarry ~402, Old Fort ~465; both ≤ 0.3 x flag-to-flag). Why: Old Fort spawns sit ~420 u out, past BASE_R 320, so
+  B did nothing right after some respawns. Only `can_shop` uses it; `in_base` (bots' kit-up, `me.base`), GRACE_R
+  and the spawn shield keep BASE_R.
 - In a popover a left (or right) click on an item buys it; the click stays in the popover (no shot, no walk).
 - Top bar: coins, the score (Red : Green), the clock (or "sudden death"), your K/D and your streak.
 - Scoreboard: K/D, captures and streak in brackets.
