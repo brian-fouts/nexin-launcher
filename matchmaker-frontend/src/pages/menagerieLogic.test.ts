@@ -29,8 +29,8 @@ describe('menagerie', () => {
     expect(search(ALL, 'black wolf').map((c) => c.id)).toEqual(['runner'])
     expect(search(ALL, 'dragon').length).toBe(2) // (the Dragon Roost building is in the Stronghold)
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
-    // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow and the four Shroom World heroes' new idle wait
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'ganfaul', 'knight', 'pirate', 'swordsman'])
+    // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14)
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer'])
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
@@ -170,9 +170,9 @@ describe('the new creatures are in the Menagerie for review', () => {
 })
 
 describe('Shroom World heroes idle (docs/art/shroom-world.md "Hero idle breathing", feedback 8307bee6)', () => {
-  it('the four heroes wait for the owner\'s motion check of their new idle', () => {
+  it('the owner OK\'d the four heroes\' new idle (2026-12-14): no longer flagged', () => {
     for (const id of ['swordsman', 'knight', 'pirate', 'ganfaul'])
-      expect(CHARACTERS.find((c) => c.id === id)?.review).toBe('idle: breathing + weight shift')
+      expect(CHARACTERS.find((c) => c.id === id)?.review).toBeUndefined()
   })
 })
 
