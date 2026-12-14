@@ -46,10 +46,11 @@ export function cutoutAt(el: number): number {
   return Math.max(0, Math.min(1, (el - FLIGHT) / FLARE_OPEN, LIFE - el));
 }
 
-/** Floating on the river it bobs in place (height offset units, roll rad); lying on grass it is still. */
+/** Floating on the river it bobs in place, gently but visibly (height offset units, ~±3 = ±7 cm; roll rad, ~±9°);
+ *  lying on grass it is still. */
 export function bob(onWater: boolean, t: number, seed: number): { dy: number; roll: number } {
   if (!onWater) return { dy: 0, roll: 0 };
-  return { dy: 1.1 * Math.sin(t * 2.3 + seed) + 0.5 * Math.sin(t * 3.7 + 2 * seed), roll: 0.07 * Math.sin(t * 1.9 + 3 * seed) };
+  return { dy: 2.2 * Math.sin(t * 2.1 + seed) + 0.9 * Math.sin(t * 3.4 + 2 * seed), roll: 0.16 * Math.sin(t * 1.7 + 3 * seed) };
 }
 
 /** Where an enemy's flare comes from when the server keeps the thrower hidden (no ox, oy): back toward the thrower's

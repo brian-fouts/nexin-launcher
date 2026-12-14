@@ -122,6 +122,8 @@ try {
     await open(`zoom=1&follow=${f}&slow=4`, 1920, 1080);
     await sheet(`4_end_${nm}_strip.png`, [s.x - 70, s.y - 75, s.x + 70, s.y + 25], 10.4 - 1.5, PER, 30, 1 / 15, 6);
   }
+  // 5: the river flare bobbing, one frame every 0.2 s for 2.4 s (zoom=1)
+  if (want("5")) { await open("zoom=1&follow=1&slow=2", 1920, 1080); await sheet("5_river_bob_strip.png", [R.x - 45, R.y - 50, R.x + 45, R.y + 20], 3, PER, 12, 0.2, 6); }
   if (want("perf")) { // the flares' own cost per frame, 4x CPU throttle
     await open("", 1280, 720); await send("Emulation.setCPUThrottlingRate", { rate: 4 }); await waitT(3, PER);
     const ms = await evalJs(`(async () => { const a = []; for (let i = 0; i < 120; i++) { await new Promise((r) => requestAnimationFrame(r)); a.push(__flarePreview.cost().flare); }

@@ -26,7 +26,8 @@ const P: [number, number] = [0, 0]; // scratch point (wakePoint's out)
 let puffC: HTMLCanvasElement | null = null, dustC: HTMLCanvasElement | null = null;
 let sheetGrad: CanvasGradient | null = null, sheetAt = NaN;
 let spout: [number, number][] = [], spoutAt = "";
-function softDot(rgb: string): HTMLCanvasElement {
+/** A feathered round sprite (32 px) of one colour, for soft puffs (made once by its users). */
+export function softDot(rgb: string): HTMLCanvasElement {
   const c = document.createElement("canvas"); c.width = c.height = 32;
   const g = c.getContext("2d")!, gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
   gr.addColorStop(0, `rgba(${rgb},1)`); gr.addColorStop(0.45, `rgba(${rgb},.55)`); gr.addColorStop(1, `rgba(${rgb},0)`);

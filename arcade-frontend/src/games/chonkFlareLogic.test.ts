@@ -52,8 +52,8 @@ describe("down: still on grass, bobbing on the river", () => {
   it("bobs only on water", () => {
     for (const t of [0, 1.3, 4.7]) expect(bob(false, t, 1)).toEqual({ dy: 0, roll: 0 });
     const ys = [0, 0.4, 0.8, 1.2].map((t) => bob(true, t, 1).dy);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.5);
-    for (let t = 0; t < 10; t += 0.37) expect(Math.abs(bob(true, t, 1).dy)).toBeLessThan(2); // in place, gently
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(2); // visible (art-director round 1)
+    for (let t = 0; t < 10; t += 0.37) { expect(Math.abs(bob(true, t, 1).dy)).toBeLessThan(3.5); expect(Math.abs(bob(true, t, 1).roll)).toBeLessThan(0.2); } // in place, gently
   });
   it("an enemy's hidden thrower: the arc comes from its own bank's side, never the real hand", () => {
     expect(originFor(["flare", 0, 1200, 300, 0, 102, 500, 306], RIVER)).toEqual([500, 306]);
@@ -69,6 +69,11 @@ describe("nothing else drawn (owner 2026-12-13 rule)", () => {
     const src = readFileSync(new URL("./chonkFlare.ts", import.meta.url), "utf8") as string;
     expect(src).not.toMatch(/createRadialGradient|shadowBlur|fillText|"lighter"|"screen"|setLineDash/);
     expect((src.match(/function smoke/g) ?? []).length).toBe(1);
+    expect(src).not.toMatch(/\.stroke\(\);\s*\}\s*\n\s*const TONGUES/); // flame: filled tongues, no outline stroke
+    const fl = src.slice(src.indexOf("function flame"), src.indexOf("const TONGUES"));
+    expect(fl).not.toMatch(/stroke/); // no outline on the flame
+    const sm = src.slice(src.indexOf("function smoke"));
+    expect(sm).not.toMatch(/stroke/); // smoke: soft puffs, no hard line
   });
 });
 

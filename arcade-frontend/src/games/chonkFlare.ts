@@ -1,10 +1,13 @@
 // Chonk Sticks' Flare drawn (inventory plan step 5; owner's word "flare": a hand-held burning flare stick): a short
-// wooden stick with a pitch-wrapped tip, burning, and one thin smoke wisp. Thrown from the hand in a tumbling arc over
+// wooden stick (grain, grime) with a rag-wrapped head charred black where it burns, a soft translucent flame of
+// several irregular tongues (white-yellow core to orange-red tips, no outline, a new shape every frame) and one soft
+// grey smoke wisp that widens and fades as it rises (art-director round 1). Thrown from the hand in a tumbling arc over
 // the 0.4 s flight, it lies still on grass or bobs in place on the river, burns 10 s, gutters out over the last second
 // and the burnt stick is gone half a second later. Both teams see the same. Nothing else is drawn: no glow, light pool,
 // tint, ring, disc, outline, countdown, sparks or marker (owner 2026-12-13 rule). The fog's cutout is chonkBank's.
 // Numbers in chonkFlareLogic.ts. Code-drawn (no assets); at most a handful at once (2 per team), no per-frame allocation
 // once a flare is tracked.
+import { blot, softDot } from "./chonkFountain";
 import { TAN } from "./chonkFountainLogic";
 import { intoWater } from "./chonkWadeLogic";
 import {
@@ -13,10 +16,10 @@ import {
 
 type Lit = { tm: number; x: number; y: number; ox: number; oy: number; t0: number; seen: boolean; seed: number; water: boolean };
 
-const C_WOOD = "#6e4a2a", C_WOOD_DARK = "#3e2a18", C_WRAP = "#2b1d14", C_BURNT = "#1d1712", C_EMBER = "#ff8a2a";
-const C_OUTER = "rgba(255,104,28,0.85)", C_MID = "rgba(255,176,56,0.92)", C_CORE = "rgba(255,244,196,0.97)";
-const C_SMOKE = "rgb(58,54,50)";
-const WISP = 9; // smoke wisp points
+const C_WOOD = "#7a5532", C_WOOD_DARK = "#3a2716", C_WOOD_LIT = "#a77a4c", C_GRAIN = "rgba(48,30,16,0.75)", C_GRIME = "rgba(30,24,18,0.55)";
+const C_RAG = "#6b5a44", C_RAG_DARK = "#3b3026", C_CHAR = "#151110", C_BURNT = "#1d1712";
+const SMOKE_PUFFS = 11; // the wisp: soft puffs along one rising, drifting line
+let smokeDot: HTMLCanvasElement | null = null;
 
 /** The flares the client is showing, by landing point and team (rows carry no id), on its own smooth clock. */
 export class FlareFx {
@@ -53,70 +56,106 @@ export class FlareFx {
 
 /** One flare `el` s after its throw (t = clock s, for the flame's flicker and the bob). */
 function drawFlare(g2: CanvasRenderingContext2D, f: Lit, el: number, t: number) {
-  let x: number, y: number, ang: number, vx = 0, vy = 0;
+  let x: number, y: number, ang: number, vx = 0, vy = 0, foreshort = 0.62;
   if (el < FLIGHT) { // the throw: a tumbling arc from the hand (height shows TAN higher on screen)
     const p = flightAt(f.ox, f.oy, f.x, f.y, el / FLIGHT), q = flightAt(f.ox, f.oy, f.x, f.y, (el + 0.02) / FLIGHT);
-    x = p.x; y = p.y - p.h * TAN; ang = p.spin + f.seed * 6;
+    x = p.x; y = p.y - p.h * TAN; ang = p.spin + f.seed * 6; foreshort = 1;
     vx = q.x - p.x; vy = (q.y - q.h * TAN) - y;
   } else { // down: lying at its own angle on the grass, or floating and bobbing in place on the river
     const b = bob(f.water, t, f.seed * 6);
     x = f.x; y = f.y - b.dy; ang = (f.seed - 0.5) * 1.4 + b.roll;
   }
   const out = el >= LIFE, fade = out ? Math.max(0, 1 - (el - LIFE) / OUT_LINGER) : 1;
-  // the stick: lying flat, seen from the tilted camera (its length along the ground foreshortens across the screen's y)
-  const c = Math.cos(ang), s = Math.sin(ang) * (el < FLIGHT ? 1 : 0.62), hl = STICK_LEN / 2;
-  const tx = x + c * hl, ty = y + s * hl, bx = x - c * hl, by = y - s * hl; // tip (burning end) and butt
+  const c = Math.cos(ang), s = Math.sin(ang) * foreshort, hl = STICK_LEN / 2, l = Math.hypot(c, s) || 1;
+  const nx = -s / l, ny = c / l; // across the stick
+  const at = (u: number, o = 0): [number, number] => [x + c * hl * u + nx * o, y + s * hl * u + ny * o]; // u -1 butt .. 1 tip
+  const seg = (u0: number, u1: number, o: number, w: number, col: string) => {
+    const [a0, a1] = at(u0, o), [b0, b1] = at(u1, o);
+    g2.strokeStyle = col; g2.lineWidth = w; g2.beginPath(); g2.moveTo(a0, a1); g2.lineTo(b0, b1); g2.stroke();
+  };
   g2.globalAlpha = fade;
-  g2.strokeStyle = out ? C_BURNT : C_WOOD_DARK; g2.lineWidth = STICK_W + 1;
-  g2.beginPath(); g2.moveTo(bx, by); g2.lineTo(tx, ty); g2.stroke();
+  // the wooden shaft: dark edge, the wood, a lit side, grain lines and a little grime
+  seg(-1, 0.2, 0, STICK_W + 0.9, out ? C_BURNT : C_WOOD_DARK);
   if (!out) {
-    g2.strokeStyle = C_WOOD; g2.lineWidth = STICK_W - 0.6;
-    g2.beginPath(); g2.moveTo(bx, by); g2.lineTo(x + c * hl * 0.3, y + s * hl * 0.3); g2.stroke();
+    seg(-0.97, 0.2, 0, STICK_W - 0.4, C_WOOD);
+    seg(-0.9, 0.15, -STICK_W * 0.22, 0.8, C_WOOD_LIT);
+    g2.lineWidth = 0.45; g2.strokeStyle = C_GRAIN;
+    for (const [u0, u1, o] of GRAIN) { const [a0, a1] = at(u0, o * STICK_W), [b0, b1] = at(u1, o * STICK_W); g2.beginPath(); g2.moveTo(a0, a1); g2.lineTo(b0, b1); g2.stroke(); }
+    g2.fillStyle = C_GRIME;
+    for (const [u, o, r] of GRIME) { const [gx, gy] = at(u, o * STICK_W); g2.beginPath(); g2.arc(gx, gy, r, 0, Math.PI * 2); g2.fill(); }
   }
-  g2.strokeStyle = out ? C_BURNT : C_WRAP; g2.lineWidth = STICK_W + 1.4; // the pitch-wrapped head
-  g2.beginPath(); g2.moveTo(x + c * hl * 0.4, y + s * hl * 0.4); g2.lineTo(tx, ty); g2.stroke();
-  const size = flameSize(el);
+  // the rag-wrapped head: cloth, its wraps, charred black toward the burning end
+  seg(0.15, 1, 0, STICK_W + 1.8, out ? C_BURNT : C_RAG_DARK);
+  if (!out) {
+    seg(0.18, 0.62, 0, STICK_W + 0.9, C_RAG);
+    for (const u of WRAPS) seg(u, u + 0.05, 0, STICK_W + 1.7, C_RAG_DARK);
+  }
+  seg(0.55, 1, 0, STICK_W + 1.5, C_CHAR);
+  const size = flameSize(el), [tx, ty] = at(0.82);
   if (size > 0.02) {
-    g2.fillStyle = C_EMBER; g2.globalAlpha = 0.9; // the burning tip itself
-    g2.beginPath(); g2.ellipse(tx, ty, 1.9, 1.4, 0, 0, Math.PI * 2); g2.fill();
+    for (let i = 0; i < 3; i++) { // glowing embers in the charred cloth, flickering
+      const k = 0.5 + 0.5 * nz(t * 3 + i * 2.3, f.seed * 11 + i), [ex, ey] = at(0.62 + 0.13 * i, (i - 1) * 0.9);
+      g2.fillStyle = EMBER[i]; g2.globalAlpha = (0.45 + 0.55 * k) * Math.min(1, size * 1.5);
+      g2.beginPath(); g2.arc(ex, ey, 0.55 + 0.35 * k, 0, Math.PI * 2); g2.fill();
+    }
     flame(g2, tx, ty, size, t, f.seed, vx, vy);
   }
-  smoke(g2, tx, ty - FLAME_H * size * 0.9, t, f.seed, out ? 0.5 * fade : el < FLIGHT ? 0 : Math.min(1, (el - FLIGHT) / 0.4));
+  smoke(g2, tx, ty - FLAME_H * size * 0.8, t, f.seed, out ? 0.6 * fade : el < FLIGHT ? 0 : Math.min(1, (el - FLIGHT) / 0.5) * (0.5 + 0.5 * size));
   g2.globalAlpha = 1;
 }
+/** Grain lines [from, to, across] and grime spots [along, across, radius] on the shaft (fixed: the same stick each frame). */
+const GRAIN: [number, number, number][] = [[-0.92, -0.35, 0.18], [-0.6, 0.05, -0.05], [-0.3, 0.12, 0.24], [-0.85, -0.55, -0.2]];
+const GRIME: [number, number, number][] = [[-0.7, 0.1, 0.7], [-0.15, -0.15, 0.55], [0.05, 0.2, 0.5]];
+const WRAPS = [0.24, 0.38, 0.5];
+const EMBER = ["#ff7a1c", "#ffb040", "#ff5a14"];
 
 /** Non-repeating-looking flicker (-1..1): three incommensurate waves. */
 const nz = (t: number, p: number) => 0.55 * Math.sin(t * 7.3 + p) + 0.3 * Math.sin(t * 11.9 + 2.1 * p) + 0.15 * Math.sin(t * 17.3 + 3.7 * p);
 
-/** The flame: three tongues (outer orange, mid amber, white-yellow core), each its own height and sway; trailing
- *  against the motion in flight. */
+/** The flame: TONGUES soft translucent tongues of fire, each its own height, lean and ripple from noise (a new shape
+ *  every frame), filled with a hot white-yellow base fading through orange to a red tip that thins to nothing; each
+ *  drawn twice (a wide faint pass under a narrower one) so the edges are soft. No outline, nothing on the ground. */
 function flame(g2: CanvasRenderingContext2D, x: number, y: number, size: number, t: number, seed: number, vx: number, vy: number) {
   const l = Math.hypot(vx, vy), lean = l > 0.01 ? -vx / l : 0, drop = l > 0.01 ? -vy / l : 0;
-  const layers: [string, number, number][] = LAYERS;
-  for (let i = 0; i < 3; i++) {
-    const [col, hk, wk] = layers[i], p = seed * 9 + i * 1.7;
-    const H = FLAME_H * size * hk * (0.85 + 0.2 * nz(t, p)), w = (2.3 + 1.2 * size) * wk * (0.9 + 0.12 * nz(t * 1.3, p + 5));
-    const ax = x + 2.2 * nz(t * 0.9, p + 2) * size + lean * H * 0.6, ay = y - H + drop * H * 0.4;
-    g2.fillStyle = col; g2.globalAlpha = 1;
-    g2.beginPath();
-    g2.moveTo(x - w, y);
-    g2.quadraticCurveTo(x - w * 0.9 + (ax - x) * 0.3, y - H * 0.5, ax, ay);
-    g2.quadraticCurveTo(x + w * 0.9 + (ax - x) * 0.3, y - H * 0.5, x + w, y);
-    g2.arc(x, y, w, 0, Math.PI);
-    g2.fill();
+  for (let i = 0; i < TONGUES; i++) {
+    const p = seed * 17 + i * 2.39, core = i >= TONGUES - 2; // the last two: the short white-hot core
+    const hk = core ? 0.38 + 0.08 * nz(t * 2.1, p) : 0.62 + 0.38 * (0.5 + 0.5 * nz(t * 1.6, p)), H = FLAME_H * size * hk;
+    const bx = x + (core ? 0 : (i - (TONGUES - 3) / 2) * 1.1 * size), w = (core ? 1.5 : 2.3) * (0.75 + 0.35 * size) * (0.85 + 0.2 * nz(t * 2.7, p + 4));
+    const sway = 3.2 * size * nz(t * 1.3, p + 1) + lean * H * 0.7, rise = drop * H * 0.35;
+    const g = g2.createLinearGradient(bx, y, bx + sway, y - H + rise);
+    if (core) { g.addColorStop(0, "rgba(255,252,236,0.95)"); g.addColorStop(0.6, "rgba(255,230,140,0.75)"); g.addColorStop(1, "rgba(255,190,80,0)"); }
+    else { g.addColorStop(0, "rgba(255,240,190,0.8)"); g.addColorStop(0.3, "rgba(255,186,70,0.7)"); g.addColorStop(0.65, "rgba(250,110,30,0.5)"); g.addColorStop(1, "rgba(200,40,12,0)"); }
+    g2.fillStyle = g;
+    for (const [wk, a] of PASSES) {
+      g2.globalAlpha = a;
+      g2.beginPath();
+      for (let k = 0; k <= 6; k++) { // up the left side
+        const u = k / 6, cx = bx + sway * u ** 1.6 + 0.9 * u * nz(t * 4.1 + u * 5, p + 2), cy = y - H * u + rise * u;
+        const hw = w * wk * (u < 0.18 ? Math.sqrt(u / 0.18) * 0.5 + 0.5 : (1 - u) ** 0.75 * 1.1) * (1 + 0.18 * nz(t * 5 + u * 7, p + 3));
+        k === 0 ? g2.moveTo(cx - hw, cy) : g2.lineTo(cx - hw, cy);
+      }
+      for (let k = 6; k >= 0; k--) { // and down the right
+        const u = k / 6, cx = bx + sway * u ** 1.6 + 0.9 * u * nz(t * 4.1 + u * 5, p + 2), cy = y - H * u + rise * u;
+        const hw = w * wk * (u < 0.18 ? Math.sqrt(u / 0.18) * 0.5 + 0.5 : (1 - u) ** 0.75 * 1.1) * (1 + 0.18 * nz(t * 4.6 + u * 6, p + 6));
+        g2.lineTo(cx + hw, cy);
+      }
+      g2.closePath(); g2.fill();
+    }
   }
+  g2.globalAlpha = 1;
 }
-const LAYERS: [string, number, number][] = [[C_OUTER, 1, 1], [C_MID, 0.72, 0.7], [C_CORE, 0.42, 0.42]];
+const TONGUES = 6;
+/** Each tongue: a wide faint pass, then the body. */
+const PASSES: [number, number][] = [[1.45, 0.35], [1, 0.75]];
 
-/** The single thin smoke wisp: rising from the flame, curling and drifting, thinning out (alpha `a`). */
+/** The single smoke wisp: soft grey puffs riding up one curling line, each widening and fading as it rises and drifts
+ *  off (alpha `a`), so it reads as one soft wisp, never a hard line. */
 function smoke(g2: CanvasRenderingContext2D, x: number, y: number, t: number, seed: number, a: number) {
   if (a <= 0.01) return;
-  g2.strokeStyle = C_SMOKE;
-  let px = x, py = y;
-  for (let i = 1; i < WISP; i++) {
-    const k = i / WISP, nx = x + 2.2 * i * nz(t * 0.6 - i * 0.35, seed * 7) + 1.4 * i, ny = y - 6.5 * i;
-    g2.globalAlpha = a * 0.55 * (1 - k); g2.lineWidth = 2.4 - 1.4 * k;
-    g2.beginPath(); g2.moveTo(px, py); g2.lineTo(nx, ny); g2.stroke();
-    px = nx; py = ny;
+  const img = (smokeDot ??= softDot("92,88,84"));
+  for (let j = 0; j < SMOKE_PUFFS; j++) {
+    const u = (t * 0.45 + j / SMOKE_PUFFS + seed) % 1; // 0 at the flame .. 1 gone
+    const px = x + 7 * u * u + 2.4 * u * nz(t * 0.7 - u * 3, seed * 7), py = y - 52 * u;
+    blot(g2, px, py, 1.6 + 7.5 * u, a * 0.34 * (1 - u) * Math.min(1, u * 6), img);
   }
 }
