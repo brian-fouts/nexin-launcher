@@ -8,6 +8,10 @@ import {
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
+import { SPRITE_VER, spriteJsonUrl } from "../spriteVersion";
+
+/** Atlas JSONs: content-versioned in builds (never stale, cached by the browser); the dev server revalidates. */
+const atlasFetch = (url: string) => fetch(spriteJsonUrl(url), SPRITE_VER ? {} : { cache: "no-cache" });
 
 /** The game's atlas: the artist's if it is there and complete, else placeholder icons drawn into one canvas. */
 export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
@@ -15,7 +19,7 @@ export async function loadAtlas(game: string, def: ShopDef): Promise<Atlas> {
   if (!hasAtlas(game)) return drawPlaceholders(def); // no atlas shipped: no request (no 404 in the console)
   try {
     const url = atlasUrl(game);
-    const r = await fetch(url, { cache: "no-cache" });
+    const r = await atlasFetch(url);
     if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
       const a = await r.json();
       const bad = atlasProblems(a, keys, artPendingKeys(def)); // a pending item's cell shows its placeholder (fit)
@@ -31,7 +35,7 @@ export async function loadGroupAtlas(game: string, g: ShopGroup): Promise<Atlas>
   const keys = g.items.map((i) => i.key);
   try {
     const url = `/sprites/${game}/${g.atlas}.json`;
-    const r = await fetch(url, { cache: "no-cache" });
+    const r = await atlasFetch(url);
     if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
       const a = await r.json();
       const bad = atlasProblems(a, keys);

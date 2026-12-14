@@ -10,6 +10,7 @@ import { BANK_SWITCH } from "./chonkBankLogic";
 import { ItemFx } from "./chonkItems";
 import { ITEMS_PERIOD, ITEMS_SPOTS, hookAt, itemEvents, itemRows } from "./chonkItemsScene";
 import { chonkFit } from "./chonkFitLogic";
+import { spriteJsonUrl } from "../spriteVersion";
 import { MOVES_PERIOD, MOVES_SPOTS, moveChonks, moveEvents, moveGrapples, moveHooks, moveRows } from "./chonkMovesScene";
 
 const W = 1628, H = 612, RIVER: [number, number] = [540, 1088];
@@ -89,7 +90,7 @@ export function itemsPreviewPage(app: HTMLElement) {
  *  bar tile and at 160 px, on the HUD's dark stone (docs/art/chonk-sticks.md step 7 G). */
 export async function itemIconsPage(app: HTMLElement) {
   document.title = "Chonk item icons";
-  const a = await (await fetch("/sprites/chonk-sticks/items.json")).json();
+  const a = await (await fetch(spriteJsonUrl("/sprites/chonk-sticks/items.json"))).json();
   const wrap = document.createElement("div");
   Object.assign(wrap.style, { background: "#2b2622", minHeight: "100vh", padding: "24px", display: "flex", flexDirection: "column", gap: "24px" });
   for (const px of [84, 160]) {

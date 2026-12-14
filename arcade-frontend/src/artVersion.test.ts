@@ -35,7 +35,7 @@ describe("art-versioned URLs (stale CloudFront art, 2026-12-11)", () => {
     const v = src("../vite.config.ts");
     expect(v).toMatch(/walk\(resolve\(__dirname, "public\/art"\)\)/);
     expect(v).toMatch(/walk\(resolve\(__dirname, "public\/art-textures"\)\)/);
-    expect(v).toMatch(/command === "build" \? \{ __ART_VER__: JSON\.stringify\(artVersion\(\)\) \}/);
+    expect(v).toMatch(/command === "build" \? \{ __ART_VER__: JSON\.stringify\(artVersion\(\)\)[,} ]/);
     expect(v).toMatch(/artUrl\("\/" \+ f\.path, ver\)/);
     expect(src("./main.ts")).toMatch(/DefaultLoadingManager\.setURLModifier\(\(u\) => artUrl\(u\)\)/);
   });
