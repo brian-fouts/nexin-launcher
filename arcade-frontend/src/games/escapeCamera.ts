@@ -8,6 +8,11 @@ export const MIN_TILE = 30;
 /** Manual camera speed (world units a second) and how fast follow catches up (per second). */
 export const PAN_SPEED = 900;
 export const FOLLOW_RATE = 6;
+/** Manual camera speed per escape game (by theme), set once per game, never branched on in the frame loop. Shroom
+ *  World pans at half speed (feedback 4bb34057, plan docs/feedback-2026-12-13.md step 2); Ice and Polar unchanged. */
+export const PAN_SPEEDS = { ice: PAN_SPEED, polar: PAN_SPEED, sugar: 450 } as const;
+/** A re-centre is done when the camera is this close (world units) to where it is heading. */
+export const RECENTRE_DONE = 1;
 
 export type { CameraMode } from "./hudLogic";
 
@@ -39,11 +44,47 @@ export function follow(c: number, target: number, dt: number): number {
   return target + (c - target) * Math.exp(-FOLLOW_RATE * dt);
 }
 
-/** Manual: arrow keys pan the camera. */
-export function pan(keys: Set<string>, dt: number): [number, number] {
-  const d = PAN_SPEED * dt;
+/** Manual: arrow keys pan the camera at `speed` world units a second. */
+export function pan(keys: Set<string>, dt: number, speed: number = PAN_SPEED): [number, number] {
+  const d = speed * dt;
   return [((keys.has("arrowright") ? 1 : 0) - (keys.has("arrowleft") ? 1 : 0)) * d,
     ((keys.has("arrowdown") ? 1 : 0) - (keys.has("arrowup") ? 1 : 0)) * d];
+}
+
+/** True once when my player goes from down to alive (respawn, revive, team respawn); never while staying alive, and
+ *  not when I first appear (undefined -> alive). */
+export function recentreOnRespawn(prevAlive: boolean | undefined, alive: boolean | undefined): boolean {
+  return prevAlive === false && alive === true;
+}
+
+/**
+ * Manual camera re-centre on respawn (feedback 724f8c29): when my player comes back in Manual, the camera eases onto
+ * them once and stays Manual. Pressing an arrow takes the camera back at once.
+ */
+export class RespawnRecentre {
+  private prev: boolean | undefined = undefined;
+  /** Easing toward my player right now. */
+  active = false;
+  /** Re-centres started (tests). */
+  started = 0;
+
+  /** Once a frame: my player's alive flag (undefined when I'm not playing) and whether the camera is Manual. */
+  watch(alive: boolean | undefined, manual: boolean) {
+    if (recentreOnRespawn(this.prev, alive) && manual) { this.active = true; this.started++; }
+    if (!manual) this.active = false;
+    this.prev = alive;
+  }
+
+  /** The manual camera's next centre: eases to `goal` (my player, kept inside the view's limits) while re-centring,
+   *  else pans with the arrows at `speed`; `s` px per world unit. */
+  step(cam: readonly [number, number], goal: readonly [number, number], keys: Set<string>, dt: number, speed: number, s: number): [number, number] {
+    const [dx, dy] = pan(keys, dt, speed);
+    if (this.active && (dx || dy)) this.active = false; // the player takes the camera back
+    if (!this.active) return [cam[0] + dx / s, cam[1] + dy / s];
+    const x = follow(cam[0], goal[0], dt), y = follow(cam[1], goal[1], dt);
+    if (Math.hypot(x - goal[0], y - goal[1]) < RECENTRE_DONE) this.active = false;
+    return [x, y];
+  }
 }
 
 /** The world rectangle a fit shows in a `vw` x `vh` px view below `top` px, cut to the map: [x0, y0, x1, y1]. */

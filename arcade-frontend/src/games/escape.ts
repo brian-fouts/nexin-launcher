@@ -10,7 +10,7 @@ import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, r
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
-import { cameraFit, cameraScale, clampCenter, follow, pan, steerKeys, visibleRect } from "./escapeCamera";
+import { cameraFit, cameraScale, clampCenter, follow, PAN_SPEEDS, RespawnRecentre, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
 import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
@@ -79,6 +79,8 @@ export default function escape(c: GameCtx): GameClient {
   let boardOf: unknown = null, boardList: ScoreRow[] = [];
   let cam: [number, number] | null = null;
   let camLevel = -1;
+  let panSpeed: number = PAN_SPEEDS.ice; // this game's manual camera speed (set with the theme, not per frame)
+  const recentre = new RespawnRecentre(); // Manual: back onto me once when I respawn (feedback 724f8c29)
   let lastFrame = performance.now();
   // Ice and Polar levels: the real ice landscape in 3D under the game layer (loaded on demand; until it's ready, and
   // for the Sugar Rush candy theme, the flat tiles are drawn)
@@ -270,7 +272,8 @@ export default function escape(c: GameCtx): GameClient {
       if (stat?.map) maps.set(stat.v, stat.map);
       g.lvl.map = maps.get(g.lvl.v);
       if (!g.lvl.map) return; // not here yet
-      theme = g.rules.sugar ? THEMES.sugar : g.rules.boots ? THEMES.polar : THEMES.ice;
+      const tk = g.rules.sugar ? "sugar" : g.rules.boots ? "polar" : "ice";
+      theme = THEMES[tk]; panSpeed = PAN_SPEEDS[tk];
       snaps.push(g, now);
       if (g.lvl.i !== levelShown) {
         levelShown = g.lvl.i;
@@ -340,8 +343,9 @@ export default function escape(c: GameCtx): GameClient {
       hud.hold(loading);
       hud.fit();
       hud.cameraAvailable(worldBiggerThanScreen(W, H, s, w, vh));
+      recentre.watch(mine ? !!mine.al : undefined, hud.cameraMode !== "follow");
       if (hud.cameraMode === "follow") cam = [follow(cam[0], target[0], dt), follow(cam[1], target[1], dt)];
-      else { const [dx, dy] = pan(keys, dt); cam = [cam[0] + dx / s, cam[1] + dy / s]; }
+      else cam = recentre.step(cam, clampCenter(target[0], target[1], w, vh, W, H, s), keys, dt, panSpeed, s);
       cam = clampCenter(cam[0], cam[1], w, vh, W, H, s);
       f = cameraFit(cam[0], cam[1], w, vh, top, s);
       const view = visibleRect(f, w, vh, top, W, H);

@@ -271,4 +271,34 @@ describe("escapeLayers tile window (fix round 1)", () => {
     L.tiles(Object.assign(w.canvas("canvas"), { width: 4000, height: 3000 }), [1000, 500, 2200, 1100], m); // next level
     expect(L.tileCopies).toBe(3);
   });
+  it("a manual-camera re-centre on respawn (step 2) refreshes the window around the new view: no stale copy, no seam", async () => {
+    vi.resetModules();
+    const w = spyWorld();
+    const { EscapeLayers, TILE_MARGIN } = await import("./escapeLayers");
+    const { RespawnRecentre } = await import("./escapeCamera");
+    const L = new EscapeLayers(w.canvas("canvas"));
+    const src = Object.assign(w.canvas("canvas"), { width: 5760, height: 2720 });
+    const m: any = [1, 0, 0, 1, 0, 0];
+    const hw = 600, hh = 300, rc = new RespawnRecentre();
+    let cam: [number, number] = [700, 400];
+    const me: [number, number] = [5000, 2300]; // respawned far across the map
+    const viewOf = (c: [number, number]): [number, number, number, number] => [c[0] - hw, c[1] - hh, c[0] + hw, c[1] + hh];
+    L.tiles(src, viewOf(cam), m);
+    rc.watch(false, true); rc.watch(true, true);
+    for (let i = 0; i < 180; i++) {
+      cam = rc.step(cam, me, new Set(), 1 / 60, 450, 1);
+      const v = viewOf(cam);
+      L.tiles(src, v, m);
+      const win = L.box.children[0] as any; // the tile window always covers the whole view (or the map's edge)
+      const copy = win.g.log.filter(([k]: [string]) => k === "drawImage").pop()[1];
+      const [x0, y0, cw, ch] = copy.slice(1, 5);
+      expect(x0).toBeLessThanOrEqual(Math.max(0, v[0]));
+      expect(y0).toBeLessThanOrEqual(Math.max(0, v[1]));
+      expect(x0 + cw).toBeGreaterThanOrEqual(Math.min(src.width, v[2]));
+      expect(y0 + ch).toBeGreaterThanOrEqual(Math.min(src.height, v[3]));
+    }
+    expect(rc.active).toBe(false);
+    // an ease, not a copy every frame: only when the view leaves the window (well under one copy per TILE_MARGIN moved)
+    expect(L.tileCopies).toBeLessThanOrEqual(2 + Math.ceil(Math.hypot(4300, 1900) / TILE_MARGIN));
+  });
 });
