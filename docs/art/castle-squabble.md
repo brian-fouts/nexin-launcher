@@ -240,6 +240,34 @@ and the step-1 vitest value (game-designer's flag fix allowed a longer stride, n
   fly clip can't trail them; within P5).
 - Body bobs with each downstroke (rises on the downstroke, ≥ 0.03 h); altitude never drops below hover height.
 
+### Step 10 review 3 (art-director, 2026-12-14): in game, 12 fps gait/march, PASS (pending owner motion check)
+
+Images: `/tmp/castle-lod-review/` (e535677c). Side camera now frames the whole body (review 2 fix holds).
+
+- **In-game stills, game and map zoom, both teams, L1/4/7/10: PASS.** The battle LODs and the game LODs read the
+  same: silhouettes, tier armour, Harpy colour, wagon. No message or overlay was added over the play view.
+- **Baked rows per march cycle at 12 fps** (clip length x 12): Orc 8.6, Archer 8.7, Troll 8.8, Shaman 9.1,
+  Minotaur 10.3, Centaur gallop 10.8, Goblin 11.5. At a ~35 % stance that is ~3 baked rows per stance, so the step-3
+  rule "stance has ≥ 2 baked frames" **still holds** for every walker. Planted feet sweep back linearly in both
+  LODs, so the stance doesn't slide.
+- **March, side camera, old 30 fps vs battle 12 fps, 24 frames + seam:**
+  - Orc Grunt: worst flaw is that the stride's extremes are rounded. At f004-f005 the back leg reaches a few px
+    shorter and the pose runs about half a frame late. It reads as the same run, with no pop.
+  - Goblin Raider: none visible beyond the same slight rounding (f012-f013 crouch); seam continuous.
+  - Centaur gallop: seam frame 2 has the hind legs a little more tucked than the old LOD (the suspension extreme
+    is rounded); no jump at the loop.
+  - Minotaur, Troll, Archer, Dark Shaman: none visible (f000-f023 + seam).
+  - Fire Dragon / Harpy (hover at 12 fps): wings beat on every frame and the body bobs. No glide frame and no
+    seam jump.
+- **Not visible in the recordings:** strobing at play speed. The in-game m00-m23 frames are too far apart
+  (units move a whole body length between frames) to judge cadence. That is the owner's check.
+- **Fallback if the owner sees stepping in the march** (game-dev): bake the march row at 15 fps for the three
+  kinds with the fewest rows: Orc Grunt, Archer, Troll (8.6-8.8 rows a cycle -> 10.8-11). That costs about 25 %
+  more on their march rows only. Check the VAT total stays ≤ 24 MB (22.71 now).
+
+Owner check (live Castle Squabble, after the deploy): watch a marching column of Orcs, Archers and Trolls at game
+zoom for stepping in the legs, and a Centaur gallop.
+
 ## Catapult Wagon (code: catapultWagonLogic.ts / catapultWagon.ts)
 
 - Wheel angle from **distance travelled** (θ += Δs / r, r = 6.65 u), never from time; wheels stop when it stops.
