@@ -237,11 +237,17 @@ export const POOL = { flash: 32, pellet: 128, smoke: 96 } as const
 /** Seconds a muzzle flash shows: 2-3 frames at 15-20 fps (AD8). */
 export const FLASH_LIFE = 0.14
 export const POOL_SIZE = POOL.flash + POOL.pellet + POOL.smoke
-const LOOK: Record<Look, { color: string; additive: boolean; soft: number; lumpy: number }> = {
+/** `core` tints the middle of each point (the rim keeps `color`). */
+const LOOK: Record<Look, { color: string; core?: string; additive: boolean; soft: number; lumpy: number }> = {
   flash: { color: '#ffa040', additive: true, soft: 0.2, lumpy: 0 }, // warm orange-yellow, not a white halo (18c2)
   pellet: { color: '#2a2622', additive: false, soft: 0.6, lumpy: 0 },
-  smoke: { color: '#b4ada2', additive: false, soft: 0.05, lumpy: 1 },
+  // a darker grey core so the puff reads against grey cobbles (art director, round 5)
+  smoke: { color: '#b4ada2', core: '#7d776f', additive: false, soft: 0.05, lumpy: 1 },
 }
+/** Smoke opacity at age fraction k (0..1): in over the first 1/8, then out linearly. Peak 0.75 (1.5x the old 0.5,
+ *  art director round 5: the first 0.3 s must read on grey cobbles); same shape, so the drift and fade are unchanged. */
+export const SMOKE_PEAK = 0.75
+export const smokeAlpha = (k: number): number => (k < 0 || k >= 1 ? 0 : SMOKE_PEAK * Math.min(1, k * 8) * (1 - k))
 /** Per fire kind: [flash size m, pellets min/max, cone half-angle rad, smoke puffs min/max, smoke size m]. */
 export const FIRE: Record<FireKind, { flash: number; pellets: [number, number]; cone: number; puffs: [number, number]; smoke: number; lob?: boolean }> = {
   spread: { flash: 0.28, pellets: [8, 12], cone: (5 * Math.PI) / 180, puffs: [4, 6], smoke: 0.3 },
@@ -260,14 +266,14 @@ void main() {
   vAlpha = alpha; vSeed = seed;
 }`
 const FRAG = /* glsl */ `
-uniform vec3 uColor; uniform float uSoft; uniform float uLumpy; varying float vAlpha; varying float vSeed;
+uniform vec3 uColor; uniform vec3 uCore; uniform float uSoft; uniform float uLumpy; varying float vAlpha; varying float vSeed;
 void main() {
   vec2 p = gl_PointCoord - 0.5;
   float d = length(p) * 2.0;
   float lump = 1.0 + uLumpy * 0.18 * (sin(p.x * 13.0 + vSeed * 6.3) * sin(p.y * 11.0 - vSeed * 4.1));
   float a = vAlpha * (1.0 - smoothstep(uSoft, 1.0, d * lump));
   if (a < 0.004) discard;
-  gl_FragColor = vec4(uColor, a);
+  gl_FragColor = vec4(mix(uCore, uColor, smoothstep(0.0, 0.8, d)), a);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`
@@ -299,7 +305,7 @@ class Layer {
     const mat = new THREE.ShaderMaterial({
       vertexShader: VERT, fragmentShader: FRAG, transparent: true, depthWrite: false,
       blending: L.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
-      uniforms: { uScale: { value: 400 }, uColor: { value: new THREE.Color(L.color) }, uSoft: { value: L.soft }, uLumpy: { value: L.lumpy } },
+      uniforms: { uScale: { value: 400 }, uColor: { value: new THREE.Color(L.color) }, uCore: { value: new THREE.Color(L.core ?? L.color) }, uSoft: { value: L.soft }, uLumpy: { value: L.lumpy } },
     })
     this.points = new THREE.Points(g, mat)
     this.points.name = `longgun:fx:${look}`
@@ -341,7 +347,7 @@ class Layer {
       P[j + 1] = Math.max(floor + 0.03, this.p0[j + 1] + this.v0[j + 1] * travel + 0.5 * this.lift[i] * age * age)
       P[j + 2] = this.p0[j + 2] + this.v0[j + 2] * travel
       S[i] = this.size[i] * (1 + (this.grow[i] - 1) * k)
-      A[i] = this.look === 'flash' ? 1 - k : this.look === 'pellet' ? 1 - k * k : 0.5 * Math.min(1, k * 8) * (1 - k)
+      A[i] = this.look === 'flash' ? 1 - k : this.look === 'pellet' ? 1 - k * k : smokeAlpha(k)
     }
     this.points.geometry.setDrawRange(0, any ? this.n : 0)
     this.points.visible = any || !this.rendered // idle: not drawn at all (CTO 18b review)
