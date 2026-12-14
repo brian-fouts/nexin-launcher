@@ -671,3 +671,18 @@ and a Castle match with Harpies shrieking.
    (vitest with a fake clock, per OW15); no text or overlay added with it.
 8. Menagerie: Harpy Shriek button plays it in sync with the shriek frame, once per press, same limits.
 9. Owner listens live and accepts (`RESULT: PASS` from the art-director is pending that).
+
+## Step 11 review 1 (2026-12-14, art-director, babecf3e): PASS (pending owner listen)
+
+Checked: spectrogram /tmp/harpy-review/harpy_shriek_vs_egasp_whoosh1.png, the file (cmp: both copies byte-identical),
+both CREDITS.txt, creditsData.ts, castleShriekVoice.ts, castle.ts hook, menagerieShriek.ts, the Freesound page (CC0 shown).
+1. PASS: 0.83 s, 8,926 B, mono 44.1 kHz; onset ~20 ms; 0.25 s fade, no tail cut; true peak -7.4 dBFS (≤ -1; loudness-matched to the set at -16.4 LUFS).
+2. PASS: Freesound 397690 "Owl Screeches" (Yacob_l) page shows Creative Commons 0; credit lines with URL and edits in both CREDITS.txt; Credits page has the sound and a note on the Harpy.
+3. PASS: harmonic screech, fundamental ~1.6 kHz with a rasp band to ~9 kHz; nothing under 300 Hz; barn owl source, not a person.
+4. PASS: pitched down 4 st only; steady sustain, no slide or squawk shape.
+5. PASS: one call, no second screech, background or hiss visible outside it (faint residue above 9 kHz is at -80 dBFS).
+6. PASS: clearly unlike e_gasp (broadband burst then low breath) and whoosh1 (low-band noise swell); it is the only tonal high voice.
+7. PASS: plays on the shriek event only for an on-screen Harpy (head position), delayed to the scream frame, vol 0.45, gate 0.5 s / 2 at once; decoded once in audio.ts; vitest with a fake clock; no text or overlay added.
+8. PASS: Menagerie Shriek button preloads/decodes once, starts at SHRIEK_AT after the press, same gate; Wendigo's Shriek untouched.
+9. Pending: owner listens live (Menagerie Harpy Shriek button and a Castle match with Harpies).
+Note for later (not a fail): the sustain is flat (peak at 0.575 s); if the owner finds it "beepy", the next pass picks a raspier screech or adds a small pitch fall in the tail.
