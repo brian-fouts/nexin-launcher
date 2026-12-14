@@ -2,6 +2,7 @@ import { play } from "../audio";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, type Rect } from "./chonkChain";
 import { hookEye } from "./chonkArtLogic";
+import { HookMotion } from "./chonkHookMotion";
 import { FogLayer, TerrainLayer, viewWorld } from "./chonkTerrain";
 import { chonkFit } from "./chonkFitLogic";
 import { blendById, color, Snapshots, toWorld, type Fit } from "../util";
@@ -24,7 +25,7 @@ import { SHOP, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type 
 import { ShopAvailability, shopCue } from "./shopLogic";
 import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks } from "./chonkStateLogic";
-import { chonkBoard, chonkHook, chonkStatus } from "./chonkHudLogic";
+import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
 import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
@@ -61,7 +62,9 @@ export default function chonk(c: GameCtx): GameClient {
   const chains = new ChainBatch(), seenRect: Rect = [0, 0, 0, 0], aim = new Float64Array(3); // reused every frame (HL5/HL6)
   const DASH = [3, 6], NO_DASH: number[] = [];
   let hookOut = false; // my hook is in flight (the Hook tile shows it out; one hook at a time)
-  const hookAngle = new Map<number, number>(); // the way each thrower's hook flies (kept when the thrower is out of sight)
+  const motion = new HookMotion(); // step 3e: each hook's tip along its chain, its head's angle, its catch (HC9, AD-A2/A4)
+  const hookAngle = motion.angles; // the way each hook's head points (along its chain)
+  let lastMotion = performance.now();
   // the shop (plan 2026-12-08 step 5): a stall at your bank's outer middle. Owner 2026-12-11: it never pops up by
   // itself; U, the HUD's Shop tile or a click on your stall opens it while you're in reach (the tile lights and the status
   // box says "U or click the stall" then; feedback 3b0742a7: no cue drawn over the map); it closes on its own when you walk off. It's also open to you while you're down (server
@@ -207,7 +210,12 @@ export default function chonk(c: GameCtx): GameClient {
           fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
         else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
-        else if (e.k === "save") { play("e_gasp", { vol: 0.4 }); fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: "#69db7c" }); }
+        else if (e.k === "save") {
+          play("e_gasp", { vol: 0.4 });
+          // step 3d/3e: a Wall cut the chain and dropped its catch: SAVED in the HUD message line only, never on the map
+          if (e.cut) shell.message(wallSaveText(e), SAVE_COLOR, "save");
+          else fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
+        }
         else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.message(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1], "snack"); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
@@ -258,8 +266,28 @@ export default function chonk(c: GameCtx): GameClient {
       g2.restore();
       blood.draw(g2, now);
       const chonks = blendById(a.chonks, b.chonks, t, (e: any) => e.id, (e: any) => e.a, (e: any, v) => (e.a = v));
-      // the hook tips, blended once a frame (CTO step-3 nit): the fog's reveal holes and the hook drawing below share them
-      const hooks = g.hooks.length ? blendById(a.hooks ?? [], b.hooks, t, (e: any) => e.o) : g.hooks;
+      // step 3e (HC9): each tip runs along its chain between snapshots, a dragged chonk rides it (one pass a frame: the
+      // fog's reveal holes, the chains and the heads below share them)
+      const mdt = Math.min(0.1, (now - lastMotion) / 1000);
+      lastMotion = now;
+      motion.update(a, b, t, mdt);
+      motion.drags(a, b, t, mdt, chonks, now);
+      const hooks = motion.list;
+      const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
+      // the visible world rect (the canvas ends at the bottom panel)
+      seenRect[0] = vw[0]; seenRect[1] = vw[1]; seenRect[2] = vw[2]; seenRect[3] = (h - f.oy) / f.s;
+      // meat hooks on chains (owner: "this needs to be a meat hook on a chain"). The chain is the server's path
+      // (step 3d: thrower -> paid-out chain -> throw point -> bounces -> tip), rounded at the bends, every chain in one
+      // clipped batch (HL5). AD-A5: drawn under the fog, faded out where it enters the fog (the server cuts it there).
+      chains.reset();
+      hookOut = false;
+      for (const hk of hooks) if (hk.o === g.me?.id) hookOut = true;
+      motion.emit(chains, pos);
+      for (const l of fountainFx.holds(now)) { // a grapple lodged on the fountain's rim: its chain back to the puller (straight)
+        const o: any = pos.get(l.o);
+        if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); chains.start(o.x, o.y); chains.add(ex, ey); }
+      }
+      chains.draw(g2, seenRect);
       if (g.me && bare) { // the whole enemy bank, revealed round allies there, my team's hook tips and Flares (plan Q2)
         const ex = enemyBank(g.me.tm, g.river, g.w);
         live.chonks = chonks; live.me = g.me; live.fx_on = g.fx_on; live.grapples = g.grapples; // (one reused object)
@@ -285,29 +313,6 @@ export default function chonk(c: GameCtx): GameClient {
       const seen: Box = { x0: Math.max(0, wx0), y0: wy0, x1: Math.min(g.w, wx1), y1: (h - f.oy) / f.s }; // (the canvas ends at the bottom panel)
       const fit = f;
       const avoid: Box[] = []; // the score header and team lists are in the HUD now: nothing on the field to dodge
-      const pos = new Map(chonks.map((ch: any) => [ch.id, ch]));
-      // meat hooks on chains (owner: "this needs to be a meat hook on a chain"). Hook length build (HL4/HL5): the chain
-      // runs thrower -> the hook's last <= 32 bounce points (`b`) -> the hook's eye, every chain in one clipped batch
-      chains.reset();
-      hookOut = false;
-      for (const hk of hooks as any[]) {
-        if (hk.o === g.me?.id) hookOut = true;
-        const o: any = pos.get(hk.o);
-        const b: number[] | undefined = hk.b;
-        const fx0 = b && b.length >= 2 ? b[b.length - 2] : o?.x, fy0 = b && b.length >= 2 ? b[b.length - 1] : o?.y;
-        // the hook faces away from the last thing it left: its last bounce, else its thrower
-        if (fx0 != null && Math.hypot(hk.x - fx0, hk.y - fy0) > 4) hookAngle.set(hk.o, Math.atan2(hk.y - fy0, hk.x - fx0));
-        if (o) { // (an unseen thrower's hook comes out of the fog without its chain)
-          const [ex, ey] = hookEye(hk.x, hk.y, hookAngle.get(hk.o) ?? 0, hk.r); // the chain runs to the hook's eye
-          chains.start(o.x, o.y); chains.addFlat(b); chains.add(ex, ey);
-        }
-      }
-      for (const l of fountainFx.holds(now)) { // a grapple lodged on the fountain's rim: its chain back to the puller
-        const o: any = pos.get(l.o);
-        if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); chains.start(o.x, o.y); chains.add(ex, ey); }
-      }
-      seenRect[0] = wx0; seenRect[1] = wy0; seenRect[2] = wx1; seenRect[3] = (h - f.oy) / f.s;
-      chains.draw(g2, seenRect);
       drawMeatHooks(g2, hooks, hookAngle, seenRect); // step 8: the curve is the hitbox; off-screen hooks skipped (HL5)
       fountainFx.draw(g2, now); // sparks, chips, dust and the lodged hooks
       const me = g.me;

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { CHAIN_MAX_LINKS, CHAIN_PAD, ChainBatch, aimEnd, clipSeg, type ChainCtx, type Rect } from "./chonkChain";
 
 class Count implements ChainCtx {
-  strokes = 0; moves = 0; lines = 0; maxX = -Infinity; minX = Infinity; strokeStyle: any = ""; lineWidth = 1; lineCap: CanvasLineCap = "butt";
+  strokes = 0; moves = 0; lines = 0; maxX = -Infinity; minX = Infinity; strokeStyle: any = ""; lineWidth = 1; lineCap: CanvasLineCap = "butt"; globalAlpha = 1;
   beginPath() {}
   moveTo(x: number) { this.moves++; this.maxX = Math.max(this.maxX, x); this.minX = Math.min(this.minX, x); }
   lineTo(x: number) { this.lines++; this.maxX = Math.max(this.maxX, x); this.minX = Math.min(this.minX, x); }

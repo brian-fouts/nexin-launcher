@@ -34,3 +34,12 @@ export function chonkStatus(row: { n: string; tm: number; k: number; d: number }
   if (me.alive) return { title: row.n, rows, hint };
   return { title: `${row.n} (down)`, respawn: `${me.respawn.toFixed(1)} s`, banner: hasShop && near ? cue : undefined, rows, hint };
 }
+
+/** The SAVED colour (the map's SAVED text and the HUD message line). */
+export const SAVE_COLOR = "#69db7c";
+/** Step 3d/3e: a Wall cut an enemy's chain and dropped its catch (server event `save` with cut: 1, v = the one saved,
+ *  by = the Wall's owner). Shown in the HUD message line only (play area stays clear). */
+export function wallSaveText(e: { v?: string; by?: string }): string {
+  const who = e.v || "a chonk";
+  return e.by ? `SAVED: ${e.by}'s Wall cut the chain on ${who}` : `SAVED: a Wall cut the chain on ${who}`;
+}

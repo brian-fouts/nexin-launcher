@@ -58,6 +58,7 @@ describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
     ["headshot", { k: "headshot", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/],
     ["snack", { k: "snack", who: "Bo", kind: "speed" }, /Bo grabbed speed/],
     ["maxed", { k: "buy", pid: "x", who: "Bo", slot: SHOP.items[0].key, lv: 20 }, /Bo maxed/],
+    ["Wall-cut save", { k: "save", x: 1, y: 1, v: "Cy", by: "Bo", cut: 1 }, /SAVED.*Bo's Wall.*Cy/],
   ])("a %s line lands in the top bar's message line, never ctx.toast", (_k, e, text) => {
     state(view(), [e]);
     const on = msgLine();
@@ -118,6 +119,12 @@ describe("Chonk: the Hook tile's writes (CH2, AD3)", () => {
 });
 
 describe("Chonk: no toasts, ⚔ for kills (grep)", () => {
+  it("step 3e: a Wall cut's SAVED goes to the HUD message line only, never the map's text fx", () => {
+    const src = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
+    const save = src.slice(src.indexOf('e.k === "save"'), src.indexOf('e.k === "snack"'));
+    expect(save).toMatch(/if \(e\.cut\) shell\.message\(wallSaveText\(e\)/);
+    expect(save).toMatch(/else fx\.push/); // (only the other saves keep their map text)
+  });
   const src = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
   it("no ctx.toast left; kills/deaths counter is ⚔, the 🪝 is the Hook tile's", () => {
     expect(src).not.toMatch(/c\.toast\(/);

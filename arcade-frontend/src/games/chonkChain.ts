@@ -3,7 +3,8 @@
 // last 32 of them (the server's `b` points), so the cost is bounded by what is on screen, not by the length:
 // - each segment is clipped to the visible world rect + CHAIN_PAD before any link is made (off screen: skipped);
 // - nothing is allocated per frame: polylines go into a reused Float64Array, links are made in place;
-// - all link bodies go in one path, stroked twice (iron body, then the lit edge): 2 strokes a frame for every chain;
+// - all link bodies go in one path, stroked twice (iron body, then the lit edge): 2 strokes a frame for every chain
+//   (plus 2 per alpha step of the fades where a chain enters the fog, step 3e AD-A5, only while one is on screen);
 // - at most CHAIN_MAX_LINKS links: past that the pitch grows and a plain iron line runs under the links.
 
 export const CHAIN_PITCH = 9, CHAIN_MAX_LINKS = 1500, CHAIN_PAD = 24;
@@ -32,23 +33,44 @@ export function clipSeg(x0: number, y0: number, x1: number, y1: number, r: Rect,
 /** The context calls the batch makes (a CanvasRenderingContext2D, or a counting fake in tests). */
 export interface ChainCtx {
   beginPath(): void; moveTo(x: number, y: number): void; lineTo(x: number, y: number): void;
-  stroke(): void; strokeStyle: any; lineWidth: number; lineCap: CanvasLineCap;
+  stroke(): void; strokeStyle: any; lineWidth: number; lineCap: CanvasLineCap; globalAlpha: number;
 }
 
-/** The frame's chains: polylines of world points (thrower -> bounce points -> hook eye), filled each frame, drawn once. */
+/** AD-A5 (step 3e): where a chain enters the viewer's fog it fades out over this length (u), the reveal circles' soft
+ *  edge (chonkBankLogic FOG_FEATHER), its alpha 0 at the cut. */
+export const CHAIN_FADE = 28;
+/** The fade's alpha steps: each step is one more pair of strokes, only while a cut is on screen. */
+export const CHAIN_FADE_STEPS = 4;
+/** The chain's alpha `d` u from a cut: 0 at the cut, 1 from CHAIN_FADE on (smoothstep). */
+export const chainFade = (d: number) => { const x = Math.min(1, Math.max(0, d / CHAIN_FADE)); return x * x * (3 - 2 * x); };
+
+/** The frame's chains: polylines of world points (thrower -> bounce points -> hook eye), filled each frame, drawn once.
+ *  Links run on at CHAIN_PITCH along each whole chain (corners included), so a rounded bend doesn't bunch them. */
 export class ChainBatch {
   pts = new Float64Array(1024); // x, y pairs of every chain, back to back
   ends = new Int32Array(64); // where each chain's points end (in pairs)
-  n = 0; chains = 0; links = 0; lines = 0; // this frame: pairs, chains, links drawn, plain-line segments drawn
+  fades = new Uint8Array(64); // per chain: bit 1 = faded in at its start (a cut), bit 2 = faded out at its end
+  n = 0; chains = 0; links = 0; lines = 0; faded = 0; // this frame: pairs, chains, links drawn, plain-line segments, faded links
+  strokes = 0; // strokes this frame (2, plus 2 per fade step in use)
   private clip = new Float64Array(2);
+  private lens = new Float64Array(64); // per chain: its whole length (for the fade at its end)
+  private seg = new Float64Array(3 * 512); // per point this frame: its segment's length, visible t0, t1 (t0 > t1: hidden)
+  private fl = new Float64Array(6 * 256); // faded links this frame: x, y, cs, sn, odd, alpha
+  private nf = 0;
+  private fadeIn = 0; // the chain being added: faded in at its start
+  private fadeOut = 0;
 
-  reset() { this.n = 0; this.chains = 0; }
+  reset() { this.n = 0; this.chains = 0; this.fadeIn = 0; this.fadeOut = 0; }
 
-  /** Starts a chain at the thrower. */
-  start(x: number, y: number) {
+  /** Starts a chain at the thrower (or, fadeIn, at a cut where it comes out of the fog). */
+  start(x: number, y: number, fadeIn = false) {
     if (this.chains > 0 || this.n > 0) this.endChain();
+    this.fadeIn = fadeIn ? 1 : 0; this.fadeOut = 0;
     this.add(x, y);
   }
+
+  /** The chain being added ends at a cut into the fog: it fades out toward its end. */
+  fadeEnd() { this.fadeOut = 2; }
 
   add(x: number, y: number) {
     if (2 * this.n + 2 > this.pts.length) { const p = new Float64Array(this.pts.length * 2); p.set(this.pts); this.pts = p; } // rare: grows once
@@ -62,64 +84,117 @@ export class ChainBatch {
   }
 
   private endChain() {
-    if (this.chains >= this.ends.length) { const e = new Int32Array(this.ends.length * 2); e.set(this.ends); this.ends = e; }
-    if (this.chains === 0 || this.ends[this.chains - 1] !== this.n) this.ends[this.chains++] = this.n;
+    if (this.chains >= this.ends.length) {
+      const e = new Int32Array(this.ends.length * 2); e.set(this.ends); this.ends = e;
+      const f = new Uint8Array(this.ends.length); f.set(this.fades); this.fades = f;
+      this.lens = new Float64Array(this.ends.length);
+    }
+    if (this.chains === 0 || this.ends[this.chains - 1] !== this.n) {
+      this.fades[this.chains] = this.fadeIn | this.fadeOut;
+      this.ends[this.chains++] = this.n;
+    }
   }
 
-  /** Visible chain length (world u) in rect r. */
+  /** Visible chain length (world u) in rect r; fills each chain's whole length and each segment's length and clip
+   *  (the draw pass reads them: one hypot and one clip per segment a frame). */
   private visible(r: Rect): number {
+    if (3 * this.n > this.seg.length) this.seg = new Float64Array(6 * this.n); // rare: grows with the longest frame
+    const seg = this.seg;
     let len = 0, from = 0;
     for (let c = 0; c < this.chains; c++) {
       const to = this.ends[c];
+      let whole = 0;
       for (let i = from; i + 1 < to; i++) {
         const x0 = this.pts[2 * i], y0 = this.pts[2 * i + 1], x1 = this.pts[2 * i + 2], y1 = this.pts[2 * i + 3];
-        if (clipSeg(x0, y0, x1, y1, r, this.clip)) len += (this.clip[1] - this.clip[0]) * Math.hypot(x1 - x0, y1 - y0);
+        const sl = Math.hypot(x1 - x0, y1 - y0);
+        whole += sl;
+        seg[3 * i] = sl;
+        if (sl > 0 && clipSeg(x0, y0, x1, y1, r, this.clip)) {
+          seg[3 * i + 1] = this.clip[0]; seg[3 * i + 2] = this.clip[1];
+          len += (this.clip[1] - this.clip[0]) * sl;
+        } else { seg[3 * i + 1] = 1; seg[3 * i + 2] = 0; }
       }
+      this.lens[c] = whole;
       from = to;
     }
     return len;
   }
 
-  /** Draws every chain added since reset(), clipped to `view` (+ CHAIN_PAD): 2 strokes. */
+  /** One link at (x, y) along (cs, sn): seen edge-on (odd) or flat (its two long sides; round caps close the ring;
+   *  ellipse() cost 10x, HL5 budget). */
+  private static link(g2: ChainCtx, x: number, y: number, cs: number, sn: number, odd: boolean) {
+    if (odd) { g2.moveTo(x - cs * 6, y - sn * 6); g2.lineTo(x + cs * 6, y + sn * 6); return; }
+    g2.moveTo(x - cs * 4.5 - sn * 3, y - sn * 4.5 + cs * 3); g2.lineTo(x + cs * 4.5 - sn * 3, y + sn * 4.5 + cs * 3);
+    g2.moveTo(x - cs * 4.5 + sn * 3, y - sn * 4.5 - cs * 3); g2.lineTo(x + cs * 4.5 + sn * 3, y + sn * 4.5 - cs * 3);
+  }
+
+  private static strokeIron(g2: ChainCtx) {
+    g2.strokeStyle = CHAIN_IRON.body; g2.lineWidth = 3.5; g2.stroke();
+    g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke();
+  }
+
+  /** Draws every chain added since reset(), clipped to `view` (+ CHAIN_PAD): 2 strokes, plus 2 per fade step while a
+   *  chain's cut into the fog is on screen (AD-A5). */
   draw(g2: ChainCtx, view: Rect) {
     this.endChain();
-    this.links = 0; this.lines = 0;
+    this.links = 0; this.lines = 0; this.faded = 0; this.strokes = 0; this.nf = 0;
     if (this.chains === 0) return;
     const r: Rect = RECT;
     r[0] = view[0] - CHAIN_PAD; r[1] = view[1] - CHAIN_PAD; r[2] = view[2] + CHAIN_PAD; r[3] = view[3] + CHAIN_PAD;
     const len = this.visible(r);
     if (len <= 0) return;
     const pitch = Math.max(CHAIN_PITCH, len / CHAIN_MAX_LINKS);
-    const merged = pitch > CHAIN_PITCH; // over the cap: a plain iron line under spaced links
+    const merged = pitch > CHAIN_PITCH; // over the cap: a plain iron line under spaced links (AD-A1: same link size)
     g2.beginPath();
+    const seg = this.seg;
     let from = 0;
     for (let c = 0; c < this.chains; c++) {
-      const to = this.ends[c];
-      let k0 = 0; // link parity carries along the chain (alternating flat / edge-on)
+      const to = this.ends[c], fin = this.fades[c] & 1, fout = this.fades[c] & 2, whole = this.lens[c];
+      let D = 0; // running length along this chain: link j sits at (j + 0.5) pitch, flat and edge-on in turn
+      let pen = false; // (merged) the plain line runs on from the last segment's end
       for (let i = from; i + 1 < to; i++) {
         const x0 = this.pts[2 * i], y0 = this.pts[2 * i + 1], x1 = this.pts[2 * i + 2], y1 = this.pts[2 * i + 3];
-        const sl = Math.hypot(x1 - x0, y1 - y0);
-        if (sl > 0 && clipSeg(x0, y0, x1, y1, r, this.clip)) {
+        const sl = seg[3 * i], t0 = seg[3 * i + 1], t1 = seg[3 * i + 2];
+        if (t0 <= t1) {
           const cs = (x1 - x0) / sl, sn = (y1 - y0) / sl;
-          const a = this.clip[0] * sl, b = this.clip[1] * sl;
-          if (merged) { g2.moveTo(x0 + cs * a, y0 + sn * a); g2.lineTo(x0 + cs * b, y0 + sn * b); this.lines++; }
-          for (let j = Math.max(0, Math.ceil(a / pitch - 0.5)); (j + 0.5) * pitch <= b && this.links < CHAIN_MAX_LINKS; j++) {
-            const d = (j + 0.5) * pitch, x = x0 + cs * d, y = y0 + sn * d;
-            if ((k0 + j) % 2 === 1) { g2.moveTo(x - cs * 6, y - sn * 6); g2.lineTo(x + cs * 6, y + sn * 6); }
-            else { // a link seen flat: its two long sides (round caps close the ring); ellipse() cost 10x (HL5 budget)
-              g2.moveTo(x - cs * 4.5 - sn * 3, y - sn * 4.5 + cs * 3); g2.lineTo(x + cs * 4.5 - sn * 3, y + sn * 4.5 + cs * 3);
-              g2.moveTo(x - cs * 4.5 + sn * 3, y - sn * 4.5 - cs * 3); g2.lineTo(x + cs * 4.5 + sn * 3, y + sn * 4.5 - cs * 3);
-            }
+          const a = t0 * sl, b = t1 * sl;
+          if (merged) { // one continuous plain line through the visible run (a rounded bend: lineTo only)
+            if (!pen || t0 > 0) g2.moveTo(x0 + cs * a, y0 + sn * a);
+            g2.lineTo(x0 + cs * b, y0 + sn * b); this.lines++;
+            pen = t1 >= 1;
+          }
+          for (let j = Math.max(0, Math.ceil((D + a) / pitch - 0.5)); (j + 0.5) * pitch <= D + b && this.links < CHAIN_MAX_LINKS; j++) {
+            const dc = (j + 0.5) * pitch, d = dc - D, x = x0 + cs * d, y = y0 + sn * d;
+            const al = Math.min(fin ? chainFade(dc) : 1, fout ? chainFade(whole - dc) : 1);
+            if (al < 1) { // near a cut: drawn after, in its alpha step (or not at all at the cut)
+              if (al * CHAIN_FADE_STEPS >= 1 && this.nf < this.fl.length / 6) {
+                const o = 6 * this.nf++;
+                this.fl[o] = x; this.fl[o + 1] = y; this.fl[o + 2] = cs; this.fl[o + 3] = sn; this.fl[o + 4] = j % 2; this.fl[o + 5] = al;
+              }
+              this.faded++;
+            } else ChainBatch.link(g2, x, y, cs, sn, j % 2 === 1);
             this.links++;
           }
-        }
-        k0 += Math.floor(sl / pitch);
+        } else pen = false;
+        D += sl;
       }
       from = to;
     }
     g2.lineCap = "round";
-    g2.strokeStyle = CHAIN_IRON.body; g2.lineWidth = 3.5; g2.stroke();
-    g2.strokeStyle = CHAIN_IRON.lit; g2.lineWidth = 1; g2.stroke();
+    ChainBatch.strokeIron(g2); this.strokes += 2;
+    if (this.nf > 0) { // AD-A5: the links near a cut, a step of alpha at a time (floored: never brighter than the fade)
+      for (let k = 1; k < CHAIN_FADE_STEPS; k++) {
+        let any = false;
+        for (let i = 0; i < this.nf; i++) {
+          const o = 6 * i;
+          if (Math.floor(this.fl[o + 5] * CHAIN_FADE_STEPS) !== k) continue;
+          if (!any) { g2.globalAlpha = k / CHAIN_FADE_STEPS; g2.beginPath(); any = true; }
+          ChainBatch.link(g2, this.fl[o], this.fl[o + 1], this.fl[o + 2], this.fl[o + 3], this.fl[o + 4] === 1);
+        }
+        if (any) { ChainBatch.strokeIron(g2); this.strokes += 2; }
+      }
+      g2.globalAlpha = 1;
+    }
     g2.lineCap = "butt";
   }
 }

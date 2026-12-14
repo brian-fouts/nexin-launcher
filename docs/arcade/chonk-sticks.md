@@ -185,6 +185,20 @@ Hook length row (2026-12-14, level-designer): Chrome headless with ANGLE Metal (
 canvas page drawing only `ChainBatch` (chonkChain.ts) + `drawMeatHook` x 10 each rAF for 3 s (no terrain, no
 server). Chains alone are inside the 2 ms; chains + hooks are 0.2-0.7 ms over it: the 10 meat hooks (unchanged art)
 cost ~1.5 ms. Links seen flat are now two strokes with round caps: `ellipse()` per link cost 20 ms a frame at 4x.
+
+HL5 and step 3e rows (2026-12-14, game-dev). Same headless page and throttle; the Mac was busy with other queue jobs, so
+the numbers are noisy. JS time a frame (mean / p95):
+| Page | Before HL5 (per-draw outline) | After HL5 (cached Path2D) |
+|---|---|---|
+| 10 hooks only, 1920x1080 | 1.01-1.25 / 1.7-1.8 ms | 0.22-0.35 / 0.6-0.9 ms |
+| 3d chains (old ChainBatch) + 10 hooks, 1280 / 1920 | 1.58 / 1.70 ms total | 1.83 / 1.92 ms total |
+| 3e chains (HookMotion, fades, corners) + 10 hooks, 1280 / 1920 | 1.89-2.00 / 1.82-2.00 ms total | 2.81-3.14 / 2.89-3.41 ms total |
+
+**Open (CTO).** The cached hooks are 4x cheaper on their own. Drawn after 1500 links in the same frame, though, they
+time slower than the old per-draw paths: the first `stroke(Path2D)` seems to pay for the chain raster still pending in
+the canvas. Forcing a flush (`getImageData`) to separate the two costs 80-130 ms a frame, so JS timing cannot split them.
+The 3e chains alone are 1.1-1.3 ms x4 in vitest. Chains + hooks in Chrome are over the 2 ms budget in the "after" column.
+This needs a GPU-side profile (DevTools trace) before any more art cuts. I have not reverted HL5 on this evidence alone.
 A full-game run at L20 is the verifier's.
 
 C44, step 4 switch-on (game-dev, 2026-12-13): `node arcade-frontend/scripts/chonk-bench.mjs` on a built dist
@@ -2360,6 +2374,44 @@ Built in arcade-backend `chonk.py`, tests in `test_chonk_chain.py` (18) plus `te
   deltas needed.
 - AD-A5 (art-director ruling, fix round 1): the server cut stays exactly at the `sees()` edge (HC7: no chain point
   inside unrevealed fog); the fade into the soft fog edge is client-side, in 3e.
+
+### Step 3e build (game-dev, 2026-12-14): the chain drawn along its path (07d91207, 2da98ab9)
+Built in arcade-frontend: `chonkChainPath.ts` (one hook's polyline), `chonkHookMotion.ts` (the tip, head and catch
+between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are in `chonkChainPath.test.ts` (20 tests).
+- **Polyline.** Each chain is drawn as `[thrower] + b + [tip]` from the 3d wire. Its paths are rebuilt once per
+  snapshot, into reused typed arrays. The thrower end starts where the thrower is drawn, so paid-out chain comes off the
+  thrower (AD-A3). Hidden links (`bg`) are left out. A hook whose thrower is out of sight draws only the chain the server
+  sent past the fog.
+- **HC9.** Between snapshots the tip moves along a chain, not in a straight line:
+  - going out, it runs on along the newer chain past the bounces made since;
+  - coming home, it retraces the older chain, and the chain ends at the tip (no tail, AD-A3);
+  - neither (a Wall cut's straight return): a straight lerp.
+
+  A dragged chonk (`dr`) rides the drawn tip with the server's offset and turns at most 30 deg a frame (AD-A4). It is
+  eased for 0.4 s after release. No new foam.
+- **HC10.** Corner radius = min(18, half the shorter link). Each corner is a quadratic curve through the bend in
+  4 sub-segments, and every point stays within the radius (tested). The links run on at pitch 9 along the whole chain,
+  corners included, so a bend doesn't bunch them. AD-A1: under the cap there is no bare line. Over the cap, one
+  continuous iron line runs under the links, which space out at the same size.
+- **AD-A2.** The head lies along the drawn chain's tangent, pointing away from the thrower, and it never flips on the
+  way home. Through a corner the tangent turns like the drawn curve, and the head turns at most 30 deg a frame. Tested
+  at 600, 1230 and 2500 u/s, 30 Hz snapshots, 60 fps:
+  - always within 10 deg of the tangent, except up to 2 catch-up frames each way through a 90 deg bend at 2500 u/s;
+  - never more than 90 deg off it.
+- **AD-A5 (coordinator rule).** The chain is drawn under the fog layer. Where it enters the fog (a `bg` cut) it fades
+  out over CHAIN_FADE = 28 u, the reveal circles' soft edge (FOG_FEATHER). The fade is a smoothstep, alpha 0 at the
+  cut. It is drawn in up to 3 alpha steps (2 strokes each, only while a cut is on screen), floored, so a link is never
+  brighter than its fade. The fog is never fully opaque at a cut: the dead viewer's fog is .36, the bank fog a
+  multiply. So the fade always applies.
+- **Corrections.** Any server correction of the head or a victim is eased by `Ease`. Motion up to 3200 u/s passes
+  straight through. A bigger step in one frame is a correction: the drawn spot slides to the new one in at most 0.1 s,
+  at most 40 u a frame. Past 240 u the 40 u cap wins over the 0.1 s, at 60 fps.
+- **Wall cut.** A `save` with `cut: 1` posts "SAVED: <by>'s Wall cut the chain on <v>" to the HUD message line only
+  (key `save`). Other saves keep their map text.
+- Unchanged: grapples and Giant's Arm stay straight, and there is no reel-in. AD-A6 was already in place: the server's
+  `spark` at a fountain bounce plays the existing fountain sparks, and Walls and edges only make a sound.
+- **Cost.** Vitest, 10 L20 Bouncy hooks (32 bounces each, a new snapshot every other frame), JS only: 0.28-0.33 ms a
+  frame, x4 = 1.1-1.3 ms. Heap flat over 3 x 2000 frames. Chrome: see the Performance record.
 
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
