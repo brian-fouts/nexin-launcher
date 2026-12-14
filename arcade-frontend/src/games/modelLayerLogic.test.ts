@@ -136,7 +136,7 @@ describe("CastFrame: heroes idle when standing", () => {
     const stop = run(cast, pos, 0, 60);
     const at = stop.indexOf(true);
     expect(at).toBeGreaterThan(0); // not on the first stopped frame (smoothed)
-    expect(at).toBeLessThan(30); // within half a second
+    expect(at).toBeLessThan(15); // within 0.25 s: no treading in place after the stop
     expect(stop.slice(at).every(Boolean)).toBe(true);
   });
 
@@ -153,6 +153,13 @@ describe("CastFrame: heroes idle when standing", () => {
     const first = seq.indexOf(false);
     expect(first).toBeLessThan(10);
     expect(seq.slice(first).every((s) => !s)).toBe(true);
+  });
+
+  it("a late snapshot (motion pauses ~70 ms mid-walk) is no stop", () => {
+    const cast = new CastFrame(SHROOM_ROSTER, SHROOM_IDLE), pos = { x: 100 };
+    run(cast, pos, SHROOM_WALK, 30);
+    const seq = [...run(cast, pos, 0, 4), ...run(cast, pos, SHROOM_WALK * 1.2, 4), ...run(cast, pos, SHROOM_WALK, 20)];
+    expect(seq.some(Boolean)).toBe(false);
   });
 
   it("switching idle/run allocates nothing: same draw objects", () => {

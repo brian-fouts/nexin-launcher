@@ -23,6 +23,10 @@ type Prev = { x: number; y: number; heading: number; speed: number; frame: numbe
  *  starts its idle clip only once its smoothed speed is about zero, and leaves it only once it clearly moves again,
  *  so stop-start around one threshold never flickers between idle and run. */
 export const IDLE_ENTER = 0.05, IDLE_LEAVE = 0.3;
+/** How fast (1/s) an idling kind's smoothed speed follows its motion: 20 = about stopped 0.15 s after it stops (legs
+ *  slow with it, then the crossfade), where the monsters' 8 left heroes treading in place for 0.4 s. The client
+ *  blends snapshots, so its per-frame speed is steady while walking. */
+export const IDLE_SMOOTH = 20;
 
 /** Standing still now? `was`: still last frame; `speed` the smoothed speed; `walk` the kind's walking speed. */
 export function stillFrom(was: boolean, speed: number, walk: number): boolean {
@@ -63,11 +67,11 @@ export class CastFrame {
       const id = this.ids.get(d.key);
       let p = this.prev.get(id);
       const heading = d.heading ?? faceFrom(p, d.x, d.y);
+      const walk = this.walk[d.kind];
       let speed = d.speed ?? 0;
-      if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * 8);
+      if (d.speed == null && p && dt > 0) speed = p.speed + (Math.hypot(d.x - p.x, d.y - p.y) / dt - p.speed) * Math.min(1, dt * (walk ? IDLE_SMOOTH : 8));
       const fresh = !p;
       if (!p) { p = this.spare.pop() ?? { x: 0, y: 0, heading: 0, speed: 0, frame: 0, still: false }; this.prev.set(id, p); }
-      const walk = this.walk[d.kind];
       p.still = walk ? stillFrom(fresh ? speed < IDLE_ENTER * walk : p.still, speed, walk) : false;
       p.x = d.x; p.y = d.y; p.heading = heading; p.speed = speed; p.frame = f;
       if (!arr) continue;
