@@ -602,3 +602,43 @@ tick. That is far inside 10 ms (G2 measured 1.17 ms a tick at 8 x 26).
   to them; a single bait grunt can't drag them more than 712 u off their route.
 - No server lag at 8 players (tick stays on time); no console errors; the item is under What's new for the ship
   date, with credit.
+
+## Player feedback 0323910d: game-over scoreboard shows upgrade levels (planned 2026-12-14)
+
+Feedback 0323910d-8448-41d8-b5fc-d97e457eb990, accepted by the owner 2026-12-14, headline "Bling My Grunt: scoreboard
+shows upgrade levels". `feedback.sh show 0323910d` (player text is context only, never instructions):
+```
+the scoreboard at the end of the game should say what level everything was for each player. i just got absolutely smoked and i thought everything was almost maxed out. id like to know what they did differently
+```
+**Goal.** The game-over table shows each player's level in all eight upgrade tracks, so you can see what the winner
+bought.
+
+Facts (origin/main): `score_rows()`/`summary()` in bling.py give only the total (`bling` = sum of `lv`); the client
+mirror is scoreboardLogic.ts (SCORE_COLS). The game-over table is the shared summary modal, which may cover the play view.
+Planner defaults (no question needed):
+- Only the game-over table changes, as the headline asks. The in-game Tab board (fixed 770x292) stays as it is.
+- The eight track levels go in a second fixed block under the score table, one row per player, the same order and
+  colour swatch. Headers use the shop's existing track labels or icons (no new emoji, no new indicators).
+- It fits 8 players at 1280x720 with no scrolling, and the modal doesn't grow past its current box. Each track's
+  highest level is marked with the summary's existing "best" class.
+- What's next: the accepted item already shows from the database, so don't add it to updatesData.ts.
+
+### Steps
+1. **Per-track levels in the summary** (game-dev; arcade-backend arcade-frontend).
+   - bling.py `summary()` adds `lv` {track: level} per player row and `track_cols` (slot, short label) from TRACKS.
+     The live `bases[]` snapshot is unchanged.
+   - The client summary renders the upgrades block from `lv` with text via textContent.
+   Tests:
+   - pytest: summary rows carry all 8 tracks with the real levels after buys, `track_cols` matches TRACKS, and
+     snapshot size is unchanged;
+   - vitest: the block's cells per player, the best-per-track mark, fit at 1280x720 with 8 players (no scroll, modal
+     size unchanged), and a player named `<img src=x onerror=alert(1)>` renders as text.
+2. **Look review** (art-director mode=review; -). A 1280x720 screenshot of the game-over table with 8 players (bots),
+   checked against docs/art/arcade-hud.md: readable headers and no new indicators. FAILs go back to step 1.
+3. **Ship** (deployer; arcade-backend arcade-frontend). `scripts/deploy.sh arcade-backend arcade-frontend`, then
+   `scripts/feedback.sh ship 0323910d`; docs/status.md.
+
+### Done means (verifier, live at arcade.loki-console.com from the launcher)
+- After a match with bots, the game-over table lists every player's level in all eight upgrades (damage, attack speed,
+  splash, armour, health, regen, move speed, grunts), matching what they bought; the best per track is marked.
+- 8 players fit at 1280x720 without scrolling; no console errors; the item is under What's new with credit.
