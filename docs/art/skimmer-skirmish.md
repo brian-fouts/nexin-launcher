@@ -175,6 +175,14 @@ No health or energy bars over any ship, ever (rule 9). Damage reads from the hul
   empty socket blinks.
 - **Switches (Switches mode, step 11):** a floor beacon, cyan-white; takes the claiming team's colour, with a
   claim-progress arc.
+  - *Review 2026-12-14 (open-work step 7, local dev shots at 1366x768, game camera): PASS.* Unclaimed: steel hex pad
+    with a cyan-white lens. Claiming: a 3 px arc in the claimer's team colour fills clockwise from 12 o'clock round
+    the pad, clear past the ship. Claimed (north, south-west): lens turns team red, reads at once against the grey
+    deck and is not confused with a red ship (hex pad, no facets). Goal plaque "Hold all 3 switches for 23 s" and the
+    countdown "We hold all 3: win in 17 s" sit in the top HUD bar; claim lines ("Red took the north switch") in the
+    HUD message slot; nothing over the map; only the final results popover covers it. Not visible in the shots: a
+    green claim. Wish for a later step: a faint team-colour rim light on the pad so a claimed switch reads from
+    farther than the lens alone.
 
 ## Galaxy (V6: ≤ 3 layers, each ≤ 1024², rendered once at load with a fixed seed; ≤ 4 drawImage or one pattern per layer per frame)
 
