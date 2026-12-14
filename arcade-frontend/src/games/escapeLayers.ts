@@ -24,7 +24,7 @@ function mul(m: Mat, a: number, b: number, c: number, d: number, e: number, f: n
  * (cx, cy): sway (dx, dy), breathing scale k, roll rot. Same as translate(ox, oy) scale(s) translate(cx + dx, cy + dy)
  * scale(k) rotate(rot) translate(-cx, -cy) on a canvas. No trip: pass null.
  */
-export function worldMatrix(out: Mat, f: Fit, trip: { cx: number; cy: number; dx: number; dy: number; k: number; rot: number } | null): Mat {
+export function worldMatrix(out: Mat, f: Fit, trip: Trip | null): Mat {
   out[0] = f.s; out[1] = 0; out[2] = 0; out[3] = f.s; out[4] = f.ox; out[5] = f.oy;
   if (trip) {
     const cos = Math.cos(trip.rot), sin = Math.sin(trip.rot);
@@ -32,6 +32,23 @@ export function worldMatrix(out: Mat, f: Fit, trip: { cx: number; cy: number; dx
     mul(out, trip.k * cos, trip.k * sin, -trip.k * sin, trip.k * cos, 0, 0);
     mul(out, 1, 0, 0, 1, -trip.cx, -trip.cy);
   }
+  return out;
+}
+
+/** The trip of a frame (see worldMatrix). */
+export type Trip = { cx: number; cy: number; dx: number; dy: number; k: number; rot: number };
+
+/**
+ * Screen -> world through the frame's matrix `m` (plan step 4, CTO SW6: feedback 4ed033c6): `x, y` in CSS px over the
+ * game canvas, as `m` maps world -> CSS px. Pass the matrix the last frame was drawn with (escape.ts keeps one, `M`,
+ * written by worldMatrix each frame), so a click lands on the spot drawn under the cursor however the trip sways,
+ * breathes and rolls the picture. The exact inverse of the affine, no second copy of the trip maths; writes `out`.
+ */
+export function tripToWorld(m: Mat, x: number, y: number, out: { x: number; y: number }): { x: number; y: number } {
+  const det = m[0] * m[3] - m[1] * m[2];
+  const px = x - m[4], py = y - m[5];
+  out.x = (m[3] * px - m[2] * py) / det;
+  out.y = (m[0] * py - m[1] * px) / det;
   return out;
 }
 

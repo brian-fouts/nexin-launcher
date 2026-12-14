@@ -221,6 +221,16 @@ export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: numbe
   g.drawImage(sp.cv, x + sp.ox, y + sp.oy, sp.w, sp.h);
 }
 
+/** Shroom World's trip for a frame into `out` (worldMatrix's trip): about the view's centre, breathing deeper and
+ *  swaying wider with `trip` shrooms eaten, plus the slow roll every frame has. */
+export function tripFrame(out: { cx: number; cy: number; dx: number; dy: number; k: number; rot: number },
+  view: readonly [number, number, number, number], now: number, trip: number) {
+  const sway = tripSway(now, trip);
+  out.cx = (view[0] + view[2]) / 2; out.cy = (view[1] + view[3]) / 2; out.k = breathe(now, trip * 20);
+  out.dx = sway.dx; out.dy = sway.dy; out.rot = 0.006 * Math.sin(now / 1700) + sway.rot;
+  return out;
+}
+
 /** The trip's camera sway (owner: "the camera starts moving around. you can still see your character, but the ground
  *  starts moving from under your cursor. the more you trip, the more it moves and faster"): world-unit drift and a
  *  slight roll for `trip` shrooms eaten (0..5), never more than `cap` units so your character stays on screen. */

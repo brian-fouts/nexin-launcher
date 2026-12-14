@@ -1,11 +1,11 @@
 import { play } from "../audio";
-import { blendById, color, moveVector, Snapshots, toWorld, type Fit } from "../util";
+import { blendById, color, moveVector, Snapshots, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
 import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLogic";
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
-import { breathe, drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripSway } from "./shroomTheme";
+import { drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripFrame } from "./shroomTheme";
 import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, raceGoal, raceRows, raceTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
@@ -18,7 +18,7 @@ import { MarkPool } from "./groundMarksLogic";
 import { buildAtlas, drawFires, drawMarks, drawTells } from "./groundMarksArt";
 import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
-import { EscapeLayers, setMatrix, worldMatrix, type Mat } from "./escapeLayers";
+import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -57,6 +57,7 @@ export default function escape(c: GameCtx): GameClient {
   const layers = new EscapeLayers(c.canvas);
   const M: Mat = [1, 0, 0, 1, 0, 0];
   const tripAt = { cx: 0, cy: 0, dx: 0, dy: 0, k: 1, rot: 0 };
+  const picked = { x: 0, y: 0 }; // the cursor's world spot (tripToWorld through M, the last drawn frame's matrix)
   let patchNow = 0;
   const patchDraw = (pg: CanvasRenderingContext2D, r: [number, number, number, number]) => drawPatchwork(pg, r, patchNow);
   const NOWHERE: [number, number, number, number] = [0, 0, 0, 0];
@@ -97,7 +98,7 @@ export default function escape(c: GameCtx): GameClient {
   let lastT = "", lastTAt = 0;
   const sendTarget = () => { // checked every frame while the mouse is held: changes (<= 25/s), plus a resend 20 times a second
     if (!f) return;
-    const p = toWorld(f, mouse.x, mouse.y);
+    const p = tripToWorld(M, mouse.x, mouse.y, picked);
     const k = `${Math.round(p.x)},${Math.round(p.y)}`, now = performance.now();
     if (!targetDue(k !== lastT, now - lastTAt)) return; // under the server's input cap (sendRate.ts)
     lastT = k; lastTAt = now;
@@ -122,12 +123,12 @@ export default function escape(c: GameCtx): GameClient {
   const md = (e: PointerEvent) => {
     pos(e);
     if (e.shiftKey && f) { // shift+click: one more waypoint after the ones already ordered (no follow-the-mouse)
-      const p = toWorld(f, mouse.x, mouse.y);
+      const p = tripToWorld(M, mouse.x, mouse.y, { x: 0, y: 0 });
       c.send({ tx: Math.round(p.x), ty: Math.round(p.y), queue: 1 });
       fx.push({ kind: "ring", ...p, r: 10, t0: performance.now(), life: 300, color: "#9be15d" });
       return;
     }
-    mouseDown = true; lastT = ""; sendTarget(); fx.push({ kind: "ring", ...toWorld(f!, mouse.x, mouse.y), r: 14, t0: performance.now(), life: 300, color: "#fff" });
+    mouseDown = true; lastT = ""; sendTarget(); fx.push({ kind: "ring", ...tripToWorld(M, mouse.x, mouse.y, { x: 0, y: 0 }), r: 14, t0: performance.now(), life: 300, color: "#fff" });
   };
   const mm = (e: PointerEvent) => pos(e);
   const mu = () => { mouseDown = false; };
@@ -374,11 +375,9 @@ export default function escape(c: GameCtx): GameClient {
       loading = false;
       const trippy = !!g.rules.sugar;
       if (trippy) { // Shroom World: the world breathes, the void swirls, the paths cycle through the colours
-        // the trip: the more shrooms you've eaten, the more the world sways under your cursor (clicks still land on
-        // the map as it really is, so the ground slides out from under them)
-        const trip = mine?.su ?? 0, sway = tripSway(now, trip);
-        tripAt.cx = (view[0] + view[2]) / 2; tripAt.cy = (view[1] + view[3]) / 2; tripAt.k = breathe(now, trip * 20);
-        tripAt.dx = sway.dx; tripAt.dy = sway.dy; tripAt.rot = 0.006 * Math.sin(now / 1700) + sway.rot;
+        // the trip: the more shrooms you've eaten, the more the world sways (only the picture drifts: clicks map
+        // back through this frame's matrix, so they land on the spot under the cursor, feedback 4ed033c6)
+        tripFrame(tripAt, view, now, mine?.su ?? 0);
       }
       worldMatrix(M, f, trippy ? tripAt : null); // the one matrix of this frame: ground, WebGL layer and overlay
       g2.save();

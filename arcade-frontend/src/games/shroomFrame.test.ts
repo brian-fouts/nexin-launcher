@@ -302,3 +302,39 @@ describe("escapeLayers tile window (fix round 1)", () => {
     expect(L.tileCopies).toBeLessThanOrEqual(2 + Math.ceil(Math.hypot(4300, 1900) / TILE_MARGIN));
   });
 });
+
+describe("clicks under the trip (step 4, SW6, feedback 4ed033c6)", () => {
+  it("tripToWorld inverts the frame's worldMatrix: world -> screen -> world within 0.5 px at trip 0, 1, 2", async () => {
+    const { worldMatrix, tripToWorld } = await import("./escapeLayers");
+    const { tripFrame } = await import("./shroomTheme");
+    const f = { s: 0.83, ox: -1340, oy: -615 } as any, view = [1614, 741, 3928, 2042] as const;
+    const M: any = [1, 0, 0, 1, 0, 0], trip = { cx: 0, cy: 0, dx: 0, dy: 0, k: 1, rot: 0 }, out = { x: 0, y: 0 };
+    let worst = 0, moved = 0;
+    for (const su of [0, 1, 2]) for (const now of [0, 1234.5, 17000, 98765, 3.6e6]) {
+      worldMatrix(M, f, tripFrame(trip, view, now, su));
+      for (const [wx, wy] of [[1700, 800], [2771, 1391], [3900, 2000], [2000, 1900]]) {
+        const sx = M[0] * wx + M[2] * wy + M[4], sy = M[1] * wx + M[3] * wy + M[5]; // where the frame drew it
+        tripToWorld(M, sx, sy, out);
+        worst = Math.max(worst, Math.hypot(out.x - wx, out.y - wy) * f.s); // in screen px
+        moved = Math.max(moved, Math.hypot(sx - (wx * f.s + f.ox), sy - (wy * f.s + f.oy)));
+      }
+    }
+    expect(worst).toBeLessThanOrEqual(0.5);
+    expect(moved).toBeGreaterThan(20); // the trip really moves the picture, so the plain camera inverse would miss
+  });
+
+  it("writes into the given object (no allocation) and matches the camera inverse with no trip", async () => {
+    const { worldMatrix, tripToWorld } = await import("./escapeLayers");
+    const f = { s: 1.5, ox: 40, oy: -90 } as any, M: any = worldMatrix([1, 0, 0, 1, 0, 0], f, null), out = { x: 0, y: 0 };
+    expect(tripToWorld(M, 640, 360, out)).toBe(out);
+    expect(out.x).toBeCloseTo((640 - 40) / 1.5, 9); expect(out.y).toBeCloseTo((360 + 90) / 1.5, 9);
+  });
+
+  it("escape.ts maps every click through the frame's matrix M, never the camera-only toWorld", async () => {
+    // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./escape.ts", import.meta.url), "utf8") as string;
+    expect(src).not.toMatch(/\btoWorld\(/);
+    expect((src.match(/tripToWorld\(M, mouse\.x, mouse\.y/g) ?? []).length).toBe(3); // held mouse, click, shift+click
+  });
+});
