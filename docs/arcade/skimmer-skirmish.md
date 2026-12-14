@@ -353,6 +353,88 @@ order. Tests: arcade-backend `test_skimmer_switches.py`, arcade-frontend `skimme
 flag-grab gate no longer runs a `relay-switches` case (Switches has no flags). Measured: rush defender reaches the
 farthest switch with 3.9 s to spare at w = 5 on both arenas; T1 Switches median 0.6 ms CPU (Mac, 12 ships, cap full).
 
+#### Step 8 brief: Flag forts (open-work 2026-12-14, game-designer; for the level-designer; math only)
+
+**What it teaches / why it's fun (owner rule 41).** The defender gets a fort: firing slits (rule 40 one-way walls,
+letters E/W/N/S) round the flag stand, so a defender behind one lasers attackers who can't laser back. The counter is
+the grenade: it is lobbed over the slit and its blast passes through, so a nest is a strong seat that one grenade
+empties. One new idea, the same on both player arenas: "lasers can't get into a fort; grenades can". It reuses the
+slit players already met at the spawn back doors (rule 40) and the grenade they already have; nothing else changes.
+
+**Scope correction to the plan gate.** Forts go on the launcher arenas, `ARENA_NAMES` = Orbital Yards and Relay
+Station. "Ley Crossing" and "Sunken Courtyard" in the plan are dev arenas (tests only; Ley Crossing is C(5) 0.32 and
+ratio 1.84 today, never in 2-6): they get no forts and their tests stay as they are. Both player arenas are under the
+96 px/s gap today (`test_v2_captures_gate` strict xfail, arena resize is separate open work); the gate below is "no
+worse than now". The step-9 4-way arena uses this same brief.
+
+**Mechanic (one branch, OW8; game-dev or level-designer, after step 7 lands on skimmer.py).** Today `Arena.trace`
+treats a slit's bar as a rail to sight and blasts, so grenade shrapnel stops at it. Rule 41: in `_burst`, shrapnel
+rays ignore slit bars (a `blast` flag on the same DDA: a gate tile reads as open; wall bars still block). Grenade
+flight already ignores every wall. Lasers, ricochets and missiles (and the missile's `_blast`, which uses `los`) keep
+rule 40. `los`, routes, fields and the ship mask are unchanged.
+
+**Layout rules (the level-designer's freedom; numbers below are the gates).**
+1. A slit replaces an existing `#` tile in a wall run round the stand (the stand room and its antechamber). No floor
+   tile changes for the slits themselves, so the routes, the fields and C are unchanged by construction.
+2. Per fort (team 0; team 1 is the mirror, E<->W): 3-8 new slit tiles, in >= 2 wall runs facing different ways
+   (a front and a flank), pointing away from the stand. The rule-40 back doors stay and count toward nothing.
+3. A nest (the open tiles a slit serves) is shallow: grenade-able in one throw (gate F4).
+4. Every slit's front needs cover the attacker can lob from: a wall corner, a low-wall block or a bay out of the
+   slit's fan (gate F3). Open fronts fail: in my trial, slits in Relay Station's col-22 wall over open deck had 0 of
+   6-8 nest tiles reachable; the same slits on Orbital Yards (col-28 wall in front) had 5-7 of 6-8. Extra cover
+   (`#` or `o`) may be added on floor tiles off the shortest routes if F1-F2 still hold.
+
+**Definitions (team 0 forts; `skimmer_metrics.fort_metrics(ar)`, BFS and DDA only, cached once per arena).**
+- Slit S with way w. Front point = S centre + 0.75 tile along w. **Nest(S)** = open tiles t with (t - S)·w < 0,
+  |t S| <= 2.5 tiles, and a clear shot line (`ray(..., shot=True)`) from t's centre to the front point.
+- **Covered(S)** = open tiles A on the front side ((A - S)·w > 0) with a clear shot line of <= 11 tiles (laser range)
+  from some tile of Nest(S). Conservative: lines through a neighbouring slit count.
+- **Attacker tile**: open, reachable on the enemy's normal field, on the front side of S, not in Covered(S).
+- **Grenade reach**: |A D| <= 7 tiles and inside the thrower's half-view, |dx| <= 13.6, |dy| <= 4.85
+  (`skimmer_metrics.HALF_SCREEN`, the rule-34 clamp). The grenade bursts at the aimed point D (or on touch).
+
+**Gates (counted; the level-designer prints a fort table per arena; I check each).**
+- F1 Captures: normal and carrier field costs unchanged within 0.5 tile and C(5) >= the pre-fort value:
+  Orbital Yards 47.49 / 47.49 -> C(5) >= 0.097; Relay Station 41.47 / 47.49 -> C(5) >= 0.106. The strict xfail stays
+  (no fort may make it pass by accident either; it only drops with the resize).
+- F2 Carrier detour <= 1.5x: Orbital Yards 1.00, Relay Station 1.145 stay (ratio may not rise).
+- F3 Grenade counter: for every slit and every D in Nest(S), at least one attacker tile A reaches D (count = 100%,
+  printed per slit as reached / nest). Also printed: the share reachable from an A covered by no slit at all, >= 75%.
+- F4 Nest depth: every nest tile is within 2 tiles of the slit's back face point (S centre - 0.6 tile along w), so a
+  grenade landing just behind the slit hits the whole nest for >= 20 (shrapnel 30 - 24 x 52 / 128 = 20.3).
+- F5 Protection is real: of the enemy runner's shortest route tiles within 11 tiles of the stand, 50-85% are covered
+  by the fort's slits (today the back doors cover 5 of 15 on both arenas; three inner slits in the col-15 wall take
+  it to 11 of 15 in my trial). Below 50% the fort is decoration; above 85% the approach has no shadow to lob from.
+- F6 Every existing map gate stays green (reachability, route 36-48, spawn safety, bounce, lines of fire, pens,
+  pieces, edge, switch sightlines G6, fields <= 50 ms, the 600-tick 6v6 tick gate).
+
+**Balance numbers (closed form, why the fort is strong but grenade-able).** A defender on a nest vs an attacker in
+Covered(S): 30 laser DPS x hit chance one way, 0 back. Vs an attacker on an uncovered tile 7 tiles off: the grenade
+flies 7 x 32 / 120 = 1.87 s; leaving a 2-tile nest takes 64 / 96 = 0.67 s, so a defender who watches the slow grenade
+dodges it, but stops firing for >= 1.9 s per throw (2 charges, then one every 5.65 s); one who stays takes 20-30.
+Either way the grenade, not the laser, opens a fort. The attacker's other answer is to walk round to the fort door,
+which no slit covers from inside the stand room.
+
+**Bots (fair perception; no omniscience).** Not gated here. Nice-to-have for game-dev: an attacking bot whose target
+stands on a nest it can't laser throws a charged grenade from 2-7 tiles; a defending bot with the flag home holds
+the nest nearest a seen attacker.
+
+**Feedback (HUD only, play area stays clear; no new indicators).** A laser stopped by a slit's back shows the
+existing wall spark. Killed by a laser fired through a slit: "Killed by <name>'s laser through a firing slit: lob a
+grenade just past the slit" (the death counter line). Slits read their way from both sides at game camera (art
+brief "Flag forts", art-director next).
+
+**Done means (each a pytest or a printed number).**
+1. Pytest: a grenade bursting 1 tile in front of a slit damages an enemy 1 tile behind it; a laser fired at the slit
+   from the front never enters (no damage); a laser from the nest crosses it and hits.
+2. `fort_metrics` exists; pytest prints the fort table (per slit: way, nest size, F3 reached / nest, F3 no-slit
+   share, F4 max depth; per fort: F5 covered / route tiles) for both ARENA_NAMES.
+3. F1-F5 asserted as above for both arenas; F6 = the existing suites unchanged and green; the strict xfails
+   (`test_v2_captures_gate`, ARENA_GAP) still xfail.
+4. Grid: 3-8 new slit tiles a fort in >= 2 facings, each on a former `#`; mirrored (E<->W); `set(g1)` unchanged.
+5. Vitest: the slit-kill death text lands in the HUD message line, nothing drawn over the map.
+6. "Built" gets the fort table; What's new bullet on ship.
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`
