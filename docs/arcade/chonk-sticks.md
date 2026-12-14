@@ -2225,6 +2225,8 @@ Band: **pace >= 0.65 at even 0 and >= 0.60 at even 6, both aims.** Past even 12 
 there is no band there.
 Owner note (not blocking): matches get ~1.5x longer. 5v5 to 60 kills goes ~7 -> ~11 min. 1v1 to 20 kills was already
 17-26 min with bots and would be ~27-40 min, so the 1v1 kill limit may need the owner's look.
+**Owner decision (2026-12-14):** asked whether to lower the 1v1 kill limit, the owner said "no". The 1v1 kill limit
+stays at 20 (10 + 10 x team size), and longer 1v1 matches are accepted.
 
 **Drag along the chain (G2).** Today a typical drag is 0.9 s. At S0 600 it is 1.85 s, and a catch late in an L20
 path would take 10090 / (0.7 x 600) = 24 s. **DRAG_MAX_S = 2.0**: at the catch, drag speed = max(0.7 x S, path
