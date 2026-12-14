@@ -514,6 +514,16 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   string on the raised left thigh may end a little above its root); walk/run `fwdDeg 35`. Round-1 art fails it (die
   tips 0.38-0.39 m, run 76-85 deg, walk 68 deg); this bake passes (die 0.13/0.16 m, run 14/29 deg, walk 16/23 deg).
   Recorded with art-motion.py on a local dev server: /tmp/gunner-die-review/r2/{side,front,game}/{die,walk,run}{.gif,-strip.png}.
+- **Hip strings review round 2 (2026-12-14, art-director, c9da8162): PASS (pending owner motion check).** Judged from
+  the art-motion.py recordings (side/front/game, die/walk/run, every strip plus frames). Die end pose (f50-f68,
+  t=3.3-4.5 s): the strings lie slack along the thigh and cloak; from the game camera they read as dark strands on the
+  leg, no rake past the hip (round-1 item 1 fixed). Walk: strings hang down and swing a little behind the thigh each
+  step (f4, f33). Run: at the knee-up phase (f6, f45) the short tufts lie along the front of the raised thigh, ~45 deg
+  below horizontal, then drop and hang (f10, f30); no horizontal bristles, and the cloak hides them from the game
+  camera (round-1 item 2 fixed). Worst flaw left: die f38-f46 (t=2.5-3.1 s), front view only, two left strings on the
+  raised left thigh point straight up as stiff parallel rods for ~0.5 s before settling; not visible from the game
+  camera, so it is a wish for any later rig pass, not a gate. Round 2 is better than round 1 and than the pre-string
+  look; keep the art.lock pin. Owner checks the motion in the Menagerie.
 - **Open items:** scripts/art-frames.mjs strips do not run the long-gun pose or
   the death drop (gun one-handed in `attack`, floating after the drop), so judge guns in the live page, not the strips.
 
