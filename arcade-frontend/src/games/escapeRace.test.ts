@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, pickupText, raceLine, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, checkpointText, deathSound, levelClearText, pickupText, raceLine, reviveTip, raceTip } from "./escapeRace";
 
 const TEAMS = ["Red team", "Blue team", "Green team", "Gold team"];
 const pl = [{ tm: 0, n: "A" }, { tm: 1, n: "B" }, { tm: 2, n: "C" }];
@@ -76,5 +76,20 @@ describe("pickup messages (Ice skates, Polar boots): HUD message line text", () 
     expect(pickupText("boots", "Ann", true)).toBe("Boots on");
     expect(pickupText("skates", "Bo", false)).toBe("Bo: skates on (yours for good)");
     expect(pickupText("boots", "Bo", false)).toBe("Bo: boots on");
+  });
+});
+
+describe("revive tip (hint row; the downed marker shows only the name)", () => {
+  const team = [{ id: "a", n: "Me", tm: 0, al: true }, { id: "b", n: "Ann", tm: 0, al: false }, { id: "c", n: "Rival", tm: 1, al: false }];
+  it("names downed teammates while you're alive", () => {
+    expect(reviveTip({ mode: "2 teams", rules: { touch: true } }, team[0], team)).toBe("Touch Ann to revive");
+    expect(reviveTip({ mode: "co-op", rules: { milestones: true } }, team[0], team)).toBe("Touch Ann to revive");
+    expect(reviveTip({ mode: "co-op", rules: {} }, team[0], team)).toBe("Reach a checkpoint to bring Ann back");
+  });
+  it("nothing when you're down, in free for all, or with no teammate down", () => {
+    expect(reviveTip({ rules: { touch: true } }, { ...team[0], al: false }, team)).toBe("");
+    expect(reviveTip({ mode: "free for all", rules: { touch: true } }, team[0], team)).toBe("");
+    expect(reviveTip({ rules: { touch: true } }, team[0], [team[0], team[2]])).toBe("");
+    expect(reviveTip({ rules: { touch: true } }, undefined, team)).toBe("");
   });
 });

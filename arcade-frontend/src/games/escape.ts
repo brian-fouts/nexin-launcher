@@ -6,7 +6,7 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripFrame } from "./shroomTheme";
-import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, pickupText, raceGoal, raceRows, raceTip } from "./escapeRace";
+import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, pickupText, raceGoal, raceRows, raceTip, reviveTip } from "./escapeRace";
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -527,8 +527,7 @@ export default function escape(c: GameCtx): GameClient {
             g2.strokeStyle = color(p.c); g2.lineWidth = 3;
             g2.beginPath(); g2.arc(p.b[0], p.b[1], 12 * pulse, 0, Math.PI * 2); g2.stroke();
             label(g2, "✖", p.b[0], p.b[1] + 5, 14, color(p.c));
-            const how = g.mode === "free for all" ? `${p.n} (starting over)` : g.rules.milestones ? `${p.n} (teammate: touch to revive)` : g.rules.touch ? `${p.n} (touch to revive)` : `${p.n} (reach a checkpoint)`;
-            label(g2, how, p.b[0], p.b[1] - 18, 10, "#fff");
+            label(g2, p.n, p.b[0], p.b[1] - 18, 10, "#fff"); // the name only: how to revive is in the hint row (reviveTip)
           }
           continue;
         }
@@ -597,6 +596,8 @@ export default function escape(c: GameCtx): GameClient {
       if (me) {
         if (g.rules.boots && !me.bt) tip = "No boots: you can't steer on ice! Grab 👢";
         else if (g.rules.skates && !me.sk && g.lvl.map.some((row: string) => row.includes("K"))) tip = "Grab the ⛸️ skates: you can't steer on mirror or fast ice without them";
+        const rv = reviveTip(g, me, g.pl); // a teammate down: the hint row says how to bring them back
+        if (rv) tip = rv;
         if (g.rules.sugar && me.al && (me.act?.length ?? 0) >= 2) tip = WARN_TEXT; // the tiles turn red too
         if (boostTile) hud.bar.update("boost", boostLook(me), now); // the boost meter is the tile's cooldown
         const rt = raceTip(g, me);

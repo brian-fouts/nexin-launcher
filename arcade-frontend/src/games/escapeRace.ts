@@ -84,6 +84,21 @@ export function pickupText(k: "skates" | "boots", who: string, mine: boolean): s
   return mine ? what : `${who}: ${what.charAt(0).toLowerCase()}${what.slice(1)}`;
 }
 
+/** The hint-row tip while a teammate is down and you're alive (owner 2026-12-13: the play area stays clear, so the
+ *  downed marker carries only the name; how to bring them back reads here). "" in free for all, when you're down,
+ *  or with nobody to save. */
+export function reviveTip(
+  g: { mode?: string; rules: { touch?: boolean; milestones?: boolean } },
+  me: { id?: string; tm: number; al?: boolean } | undefined,
+  pl: { id?: string; n: string; tm: number; al?: boolean }[],
+): string {
+  if (!me?.al || g.mode === "free for all") return "";
+  const down = pl.filter((p) => !p.al && p.tm === me.tm && p.id !== me.id).map((p) => p.n);
+  if (!down.length) return "";
+  const who = down.join(", ");
+  return g.rules.touch || g.rules.milestones ? `Touch ${who} to revive` : `Reach a checkpoint to bring ${who} back`;
+}
+
 /** The level-clear toast. Polar Pickup scores the clear plus a time bonus under par (docs/arcade/polar-pickup.md
  * "Goal and score"): "Level clear +100, time +N (par Xs)"; races name the winner; other games give the time. */
 export function levelClearText(e: { n: number; t: number; winner?: string | null; clear?: number; bonus?: number; par?: number }): string {

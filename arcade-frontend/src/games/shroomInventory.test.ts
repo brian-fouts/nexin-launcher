@@ -8,7 +8,7 @@ import {
   BAD_TRIP_LINE, BAD_TRIP_WHY, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot,
   shroomTiles, slotLook, timersText, tripStrength,
 } from "./shroomInventory";
-import { pickupText } from "./escapeRace";
+import { pickupText, reviveTip } from "./escapeRace";
 
 const src = (f: string) => readFileSync(new URL(`./${f}`, import.meta.url), "utf8") as string;
 
@@ -178,6 +178,15 @@ describe("the tiles and timers in the real HUD (SW10)", () => {
     expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
   });
 
+  it("the revive tip sits in the hint row (.hud-bottom), not over the canvas", () => {
+    hud.hint(reviveTip({ mode: "co-op", rules: { touch: true } }, { id: "p1", tm: 0, al: true },
+      [{ id: "p1", n: "Me", tm: 0, al: true }, { id: "p2", n: "Ann", tm: 0, al: false }]));
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(within(hint, "hud-bottom")).toBe(true);
+    expect(hint.textContent).toBe("Touch Ann to revive");
+    expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
+  });
+
   it("Ice/Polar pickups (skates, boots): the text lands in the top bar's message line as good news, nothing over the canvas", () => {
     const texts = (e: MiniEl): string[] => [e.textContent, e.innerHTML, ...e.children.flatMap(texts)];
     for (const [k, want] of [["skates", "Skates on (yours for good)"], ["boots", "Boots on"]] as const) {
@@ -205,6 +214,9 @@ describe("grep: the old trip meter is gone", () => {
     const escape = src("escape.ts");
     expect(escape).not.toMatch(/kind: "text"/); // no floating canvas text fx at all
     expect(escape).not.toMatch(/SKATES ON|BOOTS ON/);
+    expect(escape).not.toMatch(/touch to revive|reach a checkpoint\)|starting over\)/); // the downed marker: name only
+    expect(escape).toMatch(/label\(g2, p\.n, p\.b\[0\], p\.b\[1\] - 18/);
+    expect(escape).toMatch(/reviveTip\(g, me, g\.pl\)/);
     expect(escape).toMatch(/hud\.message\(pickupText\(e\.k, e\.who, .*\), "good", "pickup"\)/);
   });
 });
