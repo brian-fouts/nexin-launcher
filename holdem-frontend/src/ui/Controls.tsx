@@ -4,42 +4,49 @@ import { clampRaise, presets, raiseLabel } from "../game/betMath";
 import { formatChips } from "../game/layout";
 import { EMOTE_ICONS, TEASE_ICONS } from "../audio/sounds";
 import { actionKey, emoteKey } from "../game/keys";
+import { canQueue, offTurnLegal, type Queued } from "../game/queue";
 import { loadTease, nextTease, saveTease, type Menus } from "../game/reactions";
-
-export type Pre = "none" | "check_fold" | "call_any";
-
-/** What a pre-action turns into when your turn comes (client-side only). */
-export function preAction(pre: Pre, legal: { check: boolean; call: number }): Action | null {
-  if (pre === "check_fold") return legal.check ? "check" : "fold";
-  if (pre === "call_any") return legal.check ? "check" : "call";
-  return null;
-}
 
 export const renders = { actionBar: 0, emotes: 0, tease: 0 }; // HQ8 render-counter tests
 
 // The bottom bar (H1): a fixed height and fixed-width groups, nothing wraps. The action group always has the same
 // three slots on the left (hand name + check-fold, the off-turn hint, Fold/Call) and the raise block on the right;
 // a slot with nothing to show stays, empty.
-export const ActionBar = memo(function ActionBar({ view, act, pre, setPre, send }: { view: View; act: (a: Action, amount?: number) => void;
-  pre: Pre; setPre: (p: Pre) => void; send: (m: { type: "sit_in" | "sit_out" | "show" }) => void }) {
+export type QueueKind = "fold" | "checkcall" | "raise";
+export const OFF_TURN_HINT = "Not your turn: click to queue";
+
+/** On your turn the buttons act. Off-turn, in a hand, the same buttons queue (H3: the queued one is shown pressed,
+ *  clicking it again clears it), with the raise controls in place on the estimated limits (H4). */
+export const ActionBar = memo(function ActionBar({ view, act, queued, queue, send }: { view: View;
+  act: (a: Action, amount?: number) => void; queued: Queued | null; queue: (k: QueueKind | null, amount?: number) => void;
+  send: (m: { type: "sit_in" | "sit_out" | "show" }) => void }) {
   renders.actionBar++;
-  const legal = view.you.legal;
   const me = view.seats.find((s) => s.you);
-  const myTurn = !!legal && view.to_act?.seat === view.you.seat;
+  const myTurn = !!view.you.legal && view.to_act?.seat === view.you.seat;
+  const queueing = !myTurn && canQueue(view);
+  const legal = myTurn ? view.you.legal! : queueing ? offTurnLegal(view) : null;
   const [amount, setAmount] = useState(0);
-  useEffect(() => { if (legal?.min_raise_to) setAmount(legal.min_raise_to); }, [legal?.min_raise_to, view.hand?.seq]);
+  const handNo = view.hand?.hand_no;
+  // a fresh amount for each hand and each turn (a queued raise keeps its own amount)
+  useEffect(() => { if (legal?.min_raise_to) setAmount(legal.min_raise_to); }, [handNo, myTurn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const to = legal ? clampRaise(queued?.kind === "raise" && queued.amount != null ? queued.amount : amount, legal) : 0;
+  const isQ = (k: QueueKind) => !!queued && (k === "checkcall" ? queued.kind === "check" || queued.kind === "call" : queued.kind === k);
+  const press = (k: QueueKind, amt?: number) => queue(isQ(k) ? null : k, amt);
+  const setTo = (a: number) => { setAmount(a); if (queued?.kind === "raise" && legal) queue("raise", clampRaise(a, legal)); };
+  const fold = () => (myTurn ? act("fold") : press("fold"));
+  const checkCall = () => (myTurn ? act(legal!.check ? "check" : "call") : press("checkcall"));
+  const raise = () => (myTurn ? act(legal!.bet ? "bet" : "raise", to) : press("raise", to));
   useEffect(() => {
-    if (!myTurn) return;
+    if (!legal || (!myTurn && !queueing)) return;
     const onKey = (e: KeyboardEvent) => {
       const k = actionKey(e);
-      if (!k || !legal) return;
-      if (k === "f") act("fold");
-      else if (k === "c") act(legal.check ? "check" : "call");
-      else if (k === "r" && legal.min_raise_to != null) act(legal.bet ? "bet" : "raise", clampRaise(amount, legal));
+      if (k === "f") fold();
+      else if (k === "c") checkCall();
+      else if (k === "r" && legal.min_raise_to != null) raise();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [myTurn, legal, amount, act]);
+  });
   if (!me || view.state !== "playing") return <div className="actions" />;
   if (view.you.sitting_out) {
     return <div className="actions"><span className="act-msg muted">Check-fold mode: you check when it's free and fold when it would cost chips.</span>
@@ -51,49 +58,32 @@ export const ActionBar = memo(function ActionBar({ view, act, pre, setPre, send 
       <span className="act-msg hand-name">{view.you.hand_name}</span></div>;
   }
   const handName = view.you.hand_name && !me.folded ? view.you.hand_name : "";
-  if (!myTurn || !legal) {
-    const inHand = me.in_hand && !me.folded && !me.all_in && view.hand?.phase !== "done";
-    return (
-      <div className="actions">
-        <div className="act-left">
-          <div className="act-info"><span className="hand-name" title={handName}>{handName}</span>
-            <button className="btn ghost tiny" onClick={() => send({ type: "sit_out" })}
-              title="Stay in, checking when it's free and folding when it would cost chips">Check-fold mode</button></div>
-          <div className="act-hint" />
-          <div className="act-btns">
-            {inHand && (<>
-              <label className="pre"><input type="checkbox" checked={pre === "check_fold"} onChange={(e) => setPre(e.target.checked ? "check_fold" : "none")} />Check/Fold</label>
-              <label className="pre"><input type="checkbox" checked={pre === "call_any"} onChange={(e) => setPre(e.target.checked ? "call_any" : "none")} />Call any</label>
-            </>)}
-          </div>
-        </div>
-        <div className="act-raise" />
-      </div>
-    );
-  }
-  const pot = view.hand?.pot ?? 0;
-  const ps = presets(legal, pot, me.bet ?? 0);
-  const to = clampRaise(amount, legal);
+  const ps = legal ? presets(legal, view.hand?.pot ?? 0, me.bet ?? 0) : [];
+  const on = (k: QueueKind) => (isQ(k) ? " on" : "");
   return (
-    <div className="actions mine">
+    <div className={`actions${myTurn ? " mine" : ""}`}>
       <div className="act-left">
-        <div className="act-info"><span className="hand-name" title={handName}>{handName}</span></div>
-        <div className="act-hint" />
+        <div className="act-info"><span className="hand-name" title={handName}>{handName}</span>
+          {!myTurn && <button className="btn ghost tiny" onClick={() => send({ type: "sit_out" })}
+            title="Stay in, checking when it's free and folding when it would cost chips">Check-fold mode</button>}</div>
+        <div className="act-hint">{queueing ? OFF_TURN_HINT : ""}</div>
         <div className="act-btns">
-          <button className="btn danger" onClick={() => act("fold")} title="F">Fold</button>
-          <button className="btn call" onClick={() => act(legal.check ? "check" : "call")} title="C">
-            {legal.check ? "Check" : `Call ${formatChips(legal.call)}`}</button>
+          {legal && (<>
+            <button className={`btn danger${on("fold")}`} aria-pressed={!myTurn && isQ("fold")} onClick={fold} title="F">Fold</button>
+            <button className={`btn call${on("checkcall")}`} aria-pressed={!myTurn && isQ("checkcall")} onClick={checkCall} title="C">
+              {legal.check ? "Check" : `Call ${formatChips(legal.call)}`}</button>
+          </>)}
         </div>
       </div>
       <div className="act-raise">
-        {legal.min_raise_to != null && legal.max_raise_to != null && (<>
-          <div className="presets">{ps.map((p) => <button key={p.label} className="chip-btn" onClick={() => setAmount(p.to)}>{p.label}</button>)}</div>
+        {legal && legal.min_raise_to != null && legal.max_raise_to != null && (<>
+          <div className="presets">{ps.map((p) => <button key={p.label} className="chip-btn" onClick={() => setTo(p.to)}>{p.label}</button>)}</div>
           <div className="raise-row">
             <input type="range" min={legal.min_raise_to} max={legal.max_raise_to} step={1} value={to}
-                   onChange={(e) => setAmount(Number(e.target.value))} />
+                   onChange={(e) => setTo(Number(e.target.value))} />
             <input type="number" className="amount" value={to} min={legal.min_raise_to} max={legal.max_raise_to}
-                   onChange={(e) => setAmount(Number(e.target.value))} onKeyDown={(e) => e.stopPropagation()} />
-            <button className="btn raise-btn" onClick={() => act(legal.bet ? "bet" : "raise", to)} title="R">{raiseLabel(legal, to)}</button>
+                   onChange={(e) => setTo(Number(e.target.value))} onKeyDown={(e) => e.stopPropagation()} />
+            <button className={`btn raise-btn${on("raise")}`} aria-pressed={!myTurn && isQ("raise")} onClick={raise} title="R">{raiseLabel(legal, to)}</button>
           </div>
         </>)}
       </div>

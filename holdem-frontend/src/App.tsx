@@ -5,7 +5,8 @@ import { clock, formatChips } from "./game/layout";
 import { isMuted, play, setMuted, soundsFor } from "./audio/sounds";
 import { ordinal, Table } from "./ui/Table";
 import { SidePanel } from "./ui/Panels";
-import { ActionBar, preAction, Reactions, type Pre } from "./ui/Controls";
+import { ActionBar, Reactions, type QueueKind } from "./ui/Controls";
+import { makeQueued, stepQueue, type Queued, type TurnKey } from "./game/queue";
 import { Starting } from "./ui/Starting";
 import { mainScreen } from "./game/screen";
 import { watchPing } from "./fpsMeter";
@@ -15,11 +16,14 @@ export default function App() {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
   const ws = useRef<WebSocket | null>(null);
   const [, tick] = useState(0);
-  const [pre, setPre] = useState<Pre>("none");
+  // the queued action (feedback d5d6408b, HQ4): memory only, one at a time
+  const [queued, setQueuedState] = useState<Queued | null>(null);
+  const queuedRef = useRef<Queued | null>(null);
+  const setQueued = useCallback((q: Queued | null) => { queuedRef.current = q; setQueuedState(q); }, []);
   const [muted, setMutedState] = useState(isMuted());
   const [showSide, setShowSide] = useState(false);
   const url = websocketUrl(window.location, new URLSearchParams(window.location.search));
-  const lastTurn = useRef<string>("");
+  const lastTurn = useRef<TurnKey>(null);
 
   const send = useCallback((m: ClientMessage) => {
     if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m));
@@ -63,23 +67,31 @@ export default function App() {
   const tease = useCallback((sound: string) => send({ type: "tease", sound }), [send]);
   const emote = useCallback((id: string) => send({ type: "emote", id }), [send]);
   const clearNotice = useCallback(() => dispatch({ type: "notice", message: "" }), []);
+  const viewRef = useRef(view);
+  viewRef.current = view;
   const act = useCallback((action: Action, amount?: number) => {
     if (!view?.hand) return;
+    setQueued(null);
     send({ type: "act", hand_id: view.hand.hand_no, seq: view.hand.seq, action, amount });
-    setPre("none");
-  }, [view, send]);
+  }, [view, send, setQueued]);
+  const queue = useCallback((k: QueueKind | null, amount?: number) => {
+    setQueued(k && viewRef.current ? makeQueued(k, viewRef.current, amount ?? null) : null);
+  }, [setQueued]);
 
-  // Your turn: a sound, and pre-actions fire.
+  // Each view through the queue (game/queue.ts stepQueue): a queued action fires once on the first view of your turn,
+  // with that view's hand_id/seq, and the queue is emptied before the send (HQ3); a cleared one says why in the top
+  // bar. With nothing sent, your turn plays its sound.
   useEffect(() => {
-    if (!view?.hand || !view.you.legal || view.to_act?.seat !== view.you.seat) return;
-    const key = `${view.hand.hand_no}:${view.hand.seq}`;
-    if (lastTurn.current === key) return;
-    lastTurn.current = key;
-    const a = preAction(pre, view.you.legal);
-    if (a) act(a);
-    else play("turn", { volume: 0.5 });
-  }, [view, pre, act]);
-  useEffect(() => { setPre("none"); }, [view?.hand?.hand_no]);
+    if (!view) return;
+    const r = stepQueue(queuedRef.current, lastTurn.current, view);
+    lastTurn.current = r.last;
+    if (r.queued !== queuedRef.current) setQueued(r.queued);
+    if (r.note) dispatch({ type: "note", text: r.note, now: Date.now() / 1000 });
+    if (r.send) send({ type: "act", ...r.send });
+    else if (r.turn) play("turn", { volume: 0.5 });
+  }, [view, send, setQueued]);
+  // HQ4: a reconnect (new hello) or a lost connection empties the queue
+  useEffect(() => { setQueued(null); }, [store.hello, store.fatal, setQueued]);
 
   if (!url) return <Splash title="Texas Hold'em" text="Start or join a table from the launcher." />;
   if (store.fatal && !view) return <Splash title="Can't join" text={store.fatal} />;
@@ -99,7 +111,7 @@ export default function App() {
       </main>
       <SidePanel chat={store.chat} log={store.log} view={view} me={view.you.name} onSend={(text) => send({ type: "chat", text })} />
       <footer className="bottom">
-        <ActionBar view={view} act={act} pre={pre} setPre={setPre} send={send} />
+        <ActionBar view={view} act={act} queued={queued} queue={queue} send={send} />
         <Reactions menus={store.hello.menus} teaseTarget={teaseTarget} tease={tease} emote={emote} />
       </footer>
     </div>

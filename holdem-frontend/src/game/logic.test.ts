@@ -4,7 +4,6 @@ import { cardUrl, chipStack, clock, formatChips, seatPositions } from "./layout"
 import { initial, reduce, secondsUntil } from "./store";
 import { isSafeRedirect, parse, websocketUrl } from "../net/protocol";
 import { soundsFor, EMOTE_ICONS, TEASE_ICONS } from "../audio/sounds";
-import { preAction } from "../ui/Controls";
 
 const legal = { fold: true, check: false, call: 20, bet: false, min_raise_to: 60, max_raise_to: 1000 };
 
@@ -20,12 +19,6 @@ describe("bet maths (clamped to what the server allows)", () => {
     expect(presets({ ...legal, min_raise_to: null, max_raise_to: null }, 30, 0)).toEqual([]);
     expect(raiseLabel(legal, 1000)).toBe("All in 1000");
     expect(raiseLabel({ ...legal, bet: true }, 60)).toBe("Bet 60");
-  });
-  it("pre-actions: check/fold and call any", () => {
-    expect(preAction("check_fold", { check: true, call: 0 })).toBe("check");
-    expect(preAction("check_fold", { check: false, call: 20 })).toBe("fold");
-    expect(preAction("call_any", { check: false, call: 20 })).toBe("call");
-    expect(preAction("none", { check: true, call: 0 })).toBeNull();
   });
 });
 
