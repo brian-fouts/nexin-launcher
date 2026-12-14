@@ -20,6 +20,10 @@ as a frozen all-floor GIF) is filmed again, up to 3 tries, else the script fails
 the ground where the Gunner is S s into the move (it runs through the view: foot slide can be measured on the floor);
 those clips are named <move>-fixed and film 2 s.
 """
+import os as _hos, sys as _hsys
+if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = _hos.path.join(_hos.path.dirname(_hos.path.abspath(__file__)), *('harness.sh',))
+    _hos.execv(_h, [_h, "--max", "2h", "--", _hsys.executable, _hos.path.abspath(__file__), *_hsys.argv[1:]])
 import argparse
 import json
 import os

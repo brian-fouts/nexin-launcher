@@ -4,6 +4,10 @@ Usage: python3 save.py <base url> <raw dir> <out dir> <slug> [<slug> ...]
 For each picture: headless Chrome (muted), 1024 x 1024 render -> Lanczos to 256 x 256 -> light unsharp (radius 0.6,
 40 %) -> WebP, method 6, quality from 96 down until <= TARGET bytes (never below 4 KB, never over 40 KB: tech L2).
 No alpha, no EXIF/XMP/ICC chunks (Pillow writes none unless asked). Needs Playwright and Pillow (with WebP)."""
+import os as _hos, sys as _hsys
+if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = _hos.path.join(_hos.path.dirname(_hos.path.abspath(__file__)), *('..', '..', '..', 'scripts', 'harness.sh'))
+    _hos.execv(_h, [_h, "--max", "2h", "--", _hsys.executable, _hos.path.abspath(__file__), *_hsys.argv[1:]])
 import base64, io, os, sys, time
 from PIL import Image, ImageFilter
 from playwright.sync_api import sync_playwright

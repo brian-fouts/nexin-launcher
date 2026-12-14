@@ -3,6 +3,13 @@
 // Usage: node save.mjs <vite dev server, e.g. http://localhost:5300> <out dir, e.g. public/sprites/chonk-sticks> <items|icons>
 // Writes the frames as <name>.webp (or <name>.png / .json as the page says) into <out dir>, *-debug.png only if
 // --debug-dir <dir> is given (the debug frame never ships). Fails if the frames together pass 256 KB (icons) / 400 KB (items).
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";

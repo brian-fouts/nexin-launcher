@@ -7,6 +7,13 @@
 //   server tick + view cadence), view -> your hunter starts moving on screen (Snapshots stamp + 100 ms delay,
 //   replayed from the real arrivals with util.ts's stamp rule), and the measured ping and stamp lag.
 // No dependencies (Node 18+: fetch). Budget: <= 60 s of play. Usage: node scripts/bounty-lag.mjs [--taps 24] [--json f]
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from 'child_process'
 import fs from 'fs'
 import os from 'os'

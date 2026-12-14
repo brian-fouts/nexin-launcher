@@ -2,6 +2,9 @@
 headless (muted): every frame as JPEG in <out>/<kind>/<zoom>/, and a 60 fps GIF per kind and zoom (Pillow:
 ~/nexin-art-work/motion-venv). Usage: python3 save.py <base url> <out dir> <kind,kind,...>"""
 import base64, html, json, os, re, subprocess, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 from PIL import Image
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"

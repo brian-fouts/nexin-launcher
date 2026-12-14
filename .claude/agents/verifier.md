@@ -28,6 +28,7 @@ The prompt says mode=local (before deploy: tests + local harness) or mode=live (
 In mode=live, list the screenshot paths so the art-director can review them.
 
 ## Hard limits
+- **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 Read-only: no commits, no deploys, no changes to the cluster or AWS. brian-fouts.com off limits.
 Don't enter real credentials anywhere.
 

@@ -24,6 +24,7 @@ Checkers (game-backend, game-frontend) and Tower Defense as reference implementa
    push, hand off to the deployer.
 
 ## What's new
+- **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 When your step ships something players would notice, update the list. Every owner ask that players would notice goes
   into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` before
   any work starts (if your step's bullet is missing, add it, commit and push FIRST; owner 2026-12-13, hard rule): a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date

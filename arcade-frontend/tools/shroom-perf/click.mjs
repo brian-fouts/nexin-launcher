@@ -5,6 +5,13 @@
 // (walk.py) to what the client sent. Pass: every walk stops within half a tile of the spot clicked.
 //   node click.mjs --rec L1 [--trip 2] [--t 6] [--url http://localhost:5300]
 // Needs the recording (python3 record.py 1 .out/L1.json) and the arcade-frontend dev server.
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";

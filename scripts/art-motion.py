@@ -16,6 +16,10 @@ Usage: art-motion.py <creature id> <out dir> [--base URL] [--views side,front,ga
        [--gait-seconds 3]          how long each gait (walk, run, Stand still) is filmed: an idle with a slow weight
                                    shift needs a whole sway cycle (heroes: 8 s)
 """
+import os as _hos, sys as _hsys
+if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = _hos.path.join(_hos.path.dirname(_hos.path.abspath(__file__)), *('harness.sh',))
+    _hos.execv(_h, [_h, "--max", "2h", "--", _hsys.executable, _hos.path.abspath(__file__), *_hsys.argv[1:]])
 import argparse
 import json
 import os

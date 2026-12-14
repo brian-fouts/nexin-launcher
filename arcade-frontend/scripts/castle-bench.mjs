@@ -6,10 +6,16 @@
 //
 // Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 45]
 //        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js] [--switch]
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+if (!process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "scripts", "harness.sh");
+  process.exit(spawnSync(h, ["--max", "30m", "--", process.execPath, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };

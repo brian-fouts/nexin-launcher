@@ -2,6 +2,10 @@
 in the Mac's Chrome (headless, muted): the five screens at 1512x860 (game zoom), the middle at 1920x1080, a five-screen
 strip, 2x crops round given landmarks, the south side with units, the whole lane at map zoom, and the middle with
 landmarks off. Usage: python3 review.py <base url> <out dir>"""
+import os as _hos, sys as _hsys
+if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = _hos.path.join(_hos.path.dirname(_hos.path.abspath(__file__)), *('..', '..', '..', 'scripts', 'harness.sh'))
+    _hos.execv(_h, [_h, "--max", "2h", "--", _hsys.executable, _hos.path.abspath(__file__), *_hsys.argv[1:]])
 import json, os, sys
 from playwright.sync_api import sync_playwright
 from PIL import Image

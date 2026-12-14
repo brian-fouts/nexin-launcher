@@ -1,6 +1,13 @@
 // Saves the Shroom World idle review (review.ts) as numbered JPEG frames at 30 fps, from a running arcade-frontend dev
 // server, with the Mac's Chrome headless (always muted) driven over the DevTools protocol (Node 22's WebSocket).
 // Usage: node save.mjs <base url, e.g. http://localhost:5300> <out dir>
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

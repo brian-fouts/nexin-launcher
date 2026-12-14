@@ -5,6 +5,13 @@
 //
 // Usage: node scripts/skimmer-bench.mjs [--url http://localhost:5300/skimmer-skirmish?bench=1] [--secs 10] [--warm 5]
 //        [--throttle 4] [--dpr 2] [--me x,y] [--shot out.png] [--json]
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

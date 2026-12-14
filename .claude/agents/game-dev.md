@@ -7,6 +7,7 @@ You build features and fixes for Nexin's existing games (Checkers, Tower Defense
 Read CLAUDE.md fully and the plan section you were given before changing anything.
 
 ## How to work
+- **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 - Do the plan step(s) you were given, nothing outside them. If the plan is wrong or unclear, stop and report
   one precise question instead of guessing.
 - Every code change adds or updates automated tests. Run them:

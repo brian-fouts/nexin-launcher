@@ -2,6 +2,9 @@
 by SwiftShader): one PNG per sprite in <out>/, sprites.json (anchor and px a game unit per sprite) and log.txt.
 Usage: python3 save.py <base url> <out dir> [only ids, comma-separated]"""
 import base64, json, os, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 from playwright.sync_api import sync_playwright
 

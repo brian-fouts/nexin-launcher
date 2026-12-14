@@ -14,6 +14,7 @@ brief without one).
 - The plan step you were given and any game-designer FAIL notes from the last round.
 
 ## Scope
+- **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 
 - **Tower Defense:** map (`tower/data/map.json`, generated with the map tool; never hand-edit what a tool
   writes), level/wave pacing via `python -m tower.tools.tune_levels 59` then `python -m tower.tools.make_levels`.

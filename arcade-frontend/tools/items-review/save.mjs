@@ -4,6 +4,13 @@
 // arcade-frontend (vite build output), with the Mac's Chrome headless over the DevTools protocol. Serves the build itself
 // (the private orc art from the live arcade). Muted. Also measures the items' per-frame cost. (From tools/wall-review.)
 // Usage: node save.mjs <dist dir> <out dir>   (ONLY=1,2,3,4,perf: some of them)
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "child_process";
 import fs from "fs";
 import http from "http";

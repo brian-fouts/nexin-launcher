@@ -5,6 +5,9 @@ Opens tools/stall-bake/index.html, waits for window.__bake = {frames: {name: png
 the unlit ones quantized to a 256-colour palette with alpha (the brief's budget is 250 KB for all four). Needs playwright + pillow.
 """
 import base64, io, os, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 from PIL import Image
 from playwright.sync_api import sync_playwright
 

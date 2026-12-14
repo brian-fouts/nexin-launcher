@@ -3,6 +3,9 @@ Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir> [page: i
 Needs Playwright (pip install playwright; playwright install chromium). Prints the stats (triangles, footprints,
 alpha faults) as JSON. Audio is always muted (headless Chrome plays game sounds otherwise)."""
 import base64, json, os, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 from playwright.sync_api import sync_playwright
 
 base, out = sys.argv[1], sys.argv[2]

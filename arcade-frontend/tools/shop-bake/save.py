@@ -4,6 +4,9 @@ Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir, e.g. ../
 in <out dir>, for compose.py to paste into the shipped atlas; never write those straight into public/)
 Needs Playwright (pip install playwright; playwright install chromium) and the private art in public/art."""
 import base64, json, os, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 from playwright.sync_api import sync_playwright
 
 base, out = sys.argv[1], sys.argv[2]

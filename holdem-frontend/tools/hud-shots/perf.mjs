@@ -1,6 +1,13 @@
 // Frame-cost probe (art review: one live 1024 your-turn shot showed 11 FPS). Opens a scenario in headless Chrome
 // (muted) over the DevTools protocol, records a 4 s performance trace and counts frames, long tasks, React renders
 // of the bars and layouts. Usage: node tools/hud-shots/perf.mjs [shot] [width] [height]  (dev server must not run)
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 

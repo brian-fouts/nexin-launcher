@@ -10,6 +10,7 @@ t4g.nano proxy. Read CLAUDE.md first. You set technical requirements and check t
 you tell the implementer exactly what to change.
 
 ## Performance
+- **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 
 - **Pod resources:** every container has requests and limits for CPU and memory that fit its real use
   (`ssh orangepi@192.168.2.40 sudo k3s kubectl top pods -A`, `describe node` for allocatable vs requested) with

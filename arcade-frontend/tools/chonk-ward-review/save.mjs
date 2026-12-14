@@ -2,6 +2,13 @@
 // Chrome headless over the DevTools protocol (Node 22: global WebSocket). Always muted (headless Chrome plays game
 // sounds otherwise). The perf run sets a 4x CPU throttle.
 // Usage: node save.mjs <base url, e.g. http://localhost:5317> <out dir> [scene:size ...]
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";

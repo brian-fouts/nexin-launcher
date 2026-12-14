@@ -2,6 +2,9 @@
 headless (muted).
 Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir> [page: index (default) or look]"""
 import base64, html, json, os, re, subprocess, sys
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 base, out = sys.argv[1], sys.argv[2]

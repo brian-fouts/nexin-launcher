@@ -2,6 +2,13 @@
 // server, with the Mac's Chrome headless (always muted) over the DevTools protocol (Node 22's WebSocket). Full frames,
 // plus 3x crops when CLIP="x,y,w,h" (page px) is set.
 // Usage: [CLIP=x,y,w,h] node save.mjs <base url, e.g. http://localhost:5300> <out dir> [rec, default L2]
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

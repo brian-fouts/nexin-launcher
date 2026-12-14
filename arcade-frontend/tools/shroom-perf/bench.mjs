@@ -7,6 +7,13 @@
 //      accelerate canvas (the player's profile: fillRect on the CPU).
 //   node bench.mjs shot --rec L1 --trip 0 [--t 6] [--n 1] [--fps 30] [--warm 8] [--half] --out <prefix>   (screenshots of the page, all layers: <prefix>-<i>.png, --half: half-size .jpg)
 // Needs the arcade-frontend dev server (default --url http://localhost:5300).
+import { spawnSync as harnessSpawn } from "node:child_process";
+import { realpathSync as harnessReal } from "node:fs";
+import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
+if (process.argv[1] && import.meta.url === harnessUrl(harnessReal(process.argv[1])).href && !process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+  const h = harnessPath(new URL("../../../scripts/harness.sh", import.meta.url));
+  process.exit(harnessSpawn(h, ["--max", "2h", "--", process.execPath, ...process.execArgv, ...process.argv.slice(1)], { stdio: "inherit" }).status ?? 1);
+}
 import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

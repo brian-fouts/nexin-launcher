@@ -202,6 +202,21 @@ else that touches Docker (`docker build/run/compose`, `docker system prune`, vol
 jobs. Long waits are normal: run queued commands in the background, never delete tickets by hand. Deploy phase
 timings: `.git/deploy-times.log`.
 
+## Harnesses leave nothing behind (owner 2026-12-14)
+
+Leftovers filled the owner's disk and slowed the Mac to a crawl (386 Chrome profiles = 22 GB of temp folders,
+Chrome/node harnesses running for 20 h, a 23 h vite server, 60 stale worktrees, 23 GB of Docker cache). Rules:
+- Anything that starts a browser, dev server or background process runs through `scripts/harness.sh [--max 30m] -- <cmd>`.
+  It gives the command a private TMPDIR and kills the whole process tree and deletes that folder on exit, crash, Ctrl-C,
+  timeout, or SIGKILL of the harness itself. Write outputs you keep (screenshots, reports) outside `$TMPDIR`.
+- Tracked scripts that launch a browser re-run themselves under it (the `NEXIN_HARNESS` preamble). New ones must too:
+  `scripts/tests/test_harness.sh` fails on any browser-launching script without it. Never `nohup`/`&` a server and walk away.
+- Temp worktrees: `git worktree remove` them before finishing. Docker test containers: `--rm`.
+- Safety net: `scripts/reap.sh` (launchd `com.nexin.reap`, every 15 min, log `~/Library/Logs/nexin-reap.log`) kills
+  orphaned harness trees older than 1 h, deletes unused browser profiles and dead harness folders, removes clean stale
+  worktrees (no uncommitted work, commits reachable elsewhere), and trims Docker every 6 h through the queue.
+  `scripts/reap.sh --dry-run` shows what it would do; `--install` (re)installs the launchd agent.
+
 ## Order of work
 
 1. Fix node power; confirm all 4 Pis stable. Prepare the Orange Pi (OS, storage).

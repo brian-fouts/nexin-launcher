@@ -4,6 +4,9 @@ DevTools protocol with a tiny stdlib websocket client. Writes a PNG per shot plu
 Usage: python3 save.py <base url, e.g. http://localhost:5300> <out dir> [gpu|swiftshader] [query]
 query "cpu=4" throttles the CPU 4x (DevTools Emulation.setCPUThrottlingRate); "gate=1" measures the L9 first frames."""
 import base64, json, os, socket, struct, subprocess, sys, tempfile, time, urllib.request
+if not os.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    _h = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "scripts", "harness.sh")
+    os.execv(_h, [_h, "--max", "2h", "--", sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 base, out = sys.argv[1], sys.argv[2]

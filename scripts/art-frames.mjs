@@ -11,7 +11,7 @@
 //   Output: <out>/<id>/<clip>[-low]-strip.png, default out ~/nexin-art-work/strips. Never inside the art folder that
 //   scripts/art-image.sh ships (W7: it copies the whole folder into the public image); art-image.sh refuses strips too.
 //   Budget: the whole creature (7 clips) <= 60 s; over it, the script says so and exits 1.
-import { spawn } from 'child_process'
+import { spawn, spawnSync } from 'child_process'
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
@@ -170,4 +170,10 @@ export async function main(argv) {
   } finally { await c.close() }
 }
 
-if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) main(process.argv.slice(2)).then((code) => { process.exitCode = code })
+if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.realpathSync(process.argv[1])) {
+  if (!process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profile or temp file outlives this script
+    const h = path.join(path.dirname(fileURLToPath(import.meta.url)), 'harness.sh')
+    process.exit(spawnSync(h, ['--max', '2h', '--', process.execPath, ...process.argv.slice(1)], { stdio: 'inherit' }).status ?? 1)
+  }
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code })
+}
