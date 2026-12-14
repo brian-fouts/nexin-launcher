@@ -746,6 +746,7 @@ class Chonk:
         self.items_used: dict = {}
         self.item_spent = 0
         self.hit_t, self.hit_by = -99.0, None  # last enemy hook hit (bots' Wall rule)
+        self.hit_dir = (0.0, 0.0)  # where that hook came from (unit vector, -its velocity): all a player sees of it (C37)
         self.shown_until = -99.0  # Q4: the enemy sees round this chonk until then (its hook just left the fog)
 
     @property
@@ -950,7 +951,7 @@ class Game(BaseGame):
         c.up[slot] += 1
         if slot == "health":
             c.hp += HEALTH_GAIN  # the new max HP comes with the HP to fill it
-        self.emit("buy", pid=pid, slot=slot, lv=c.up[slot], who=c.name)
+        self.emit("buy", pid=pid, slot=slot, lv=c.up[slot], who=c.name, tm=c.team)
         return True
 
     # ---------------------------------------------------------------- inventory (inventory step 2, tech C31-C36)
@@ -978,7 +979,7 @@ class Game(BaseGame):
         c.item_spent += it["price"]
         c.items_bought[item] = c.items_bought.get(item, 0) + 1
         self._inv_changed(c)
-        self.emit("item", pid=pid, item=item, who=c.name)
+        self.emit("item", pid=pid, item=item, who=c.name, tm=c.team)
         return True
 
     @staticmethod
@@ -1706,13 +1707,20 @@ class Game(BaseGame):
                 best, hit = t, c
         return None if hit is None else (best, hit)
 
+    @staticmethod
+    def _came_from(h):
+        """The way back along a hook's last flight (-its velocity), a unit vector: where a hit chonk sees it come from."""
+        vx, vy = h.get("vx", 0.0), h.get("vy", 0.0)
+        d = math.hypot(vx, vy)
+        return (-vx / d, -vy / d) if d > 1e-9 else (0.0, 0.0)
+
     def _backhook_take(self, h, o, hit):
         """Enemy = drag + chomp on landing, no hook damage, no bullseye or headshot; teammate = rescue drag."""
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
         if hit.team != o.team:
-            hit.hit_t, hit.hit_by = self.t, o.pid
+            hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
         self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
 
     def _start_drag(self, h, o):
@@ -2007,7 +2015,7 @@ class Game(BaseGame):
                 hit.dragged_by, h["cargo"] = None, None
                 self.emit("block", x=hit.x, y=hit.y)
             else:
-                hit.hit_t, hit.hit_by = self.t, o.pid
+                hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
                 if close <= self.bullseye_window(o, hit):
                     self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
                     self._damage(o, hit, 0, how="bullseye")
@@ -2283,10 +2291,11 @@ class Game(BaseGame):
                     if use("flare", gx, gy):
                         ai["flare_t"] = self.t
                         return
-        if "wall" in slots and self.t - c.hit_t < 3 and (o := self.chonks.get(c.hit_by)):
-            d = dist(c.x, c.y, o.x, o.y) or 1
+        if "wall" in slots and self.t - c.hit_t < 3 and (c.hit_dir[0] or c.hit_dir[1]):
+            # C37: toward where the hook came from (what a player sees), never the attacker's live position
+            ux, uy = c.hit_dir
             for k in (70, 100):
-                if use("wall", c.x + (o.x - c.x) / d * k, c.y + (o.y - c.y) / d * k):
+                if use("wall", c.x + ux * k, c.y + uy * k):
                     return
         if "totem" in slots and c.hp <= 0.6 * c.max_hp and not any(dist(c.x, c.y, e.x, e.y) < 300 for e in enemies):
             if use("totem", c.x, c.y):
@@ -2566,6 +2575,35 @@ class Game(BaseGame):
         return False
 
     # ---------------------------------------------------------------- vision (C37: one function for players and bots)
+    # C47: per-tick events obey the fog like the view. Kill feed lines stay public but lose a hidden spot; the Flare's
+    # flame is seen by both teams (enemy_sees); buys and items go to the buyer's team only.
+    FX_PUBLIC_FEED = ("kill", "save", "headshot", "bullseye")
+    FX_TEAM_ONLY = ("buy", "item")
+    FX_BOTH_SEE = ("flare",)
+
+    def fx_visible(self, pid, e) -> bool:
+        v = self.chonks.get(pid) if pid is not None else None
+        if v is None:
+            return True  # watchers see everything
+        k = e.get("k")
+        if k in self.FX_TEAM_ONLY:
+            return e.get("tm") == v.team
+        if k in self.FX_PUBLIC_FEED or k in self.FX_BOTH_SEE:
+            return True
+        return self._fx_seen(v, e)
+
+    def fx_strip(self, pid, e) -> dict:
+        v = self.chonks.get(pid) if pid is not None else None
+        if v is None or e.get("k") not in self.FX_PUBLIC_FEED or self._fx_seen(v, e):
+            return e
+        return {k: val for k, val in e.items() if k not in ("x", "y")}
+
+    def _fx_seen(self, v, e) -> bool:
+        x, y = e.get("x"), e.get("y")
+        if not isinstance(x, (int, float)) or not isinstance(y, (int, float)):
+            return True
+        return side_of(v.team, x) != "enemy" or self.sees(v, x, y)
+
     def sees(self, viewer, x, y, r=0.0) -> bool:
         """What the chonk `viewer` (None = a watcher) sees (owner Q2 fog, inventory step 4): its own bank and the river
         always; the enemy bank only within FOG_ALLY_R of a teammate standing on it (water chonks reveal nothing,

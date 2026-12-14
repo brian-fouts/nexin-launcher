@@ -81,6 +81,15 @@ class BaseGame:
         """What this player (None = a watcher) may see. JSON-ready; keep numbers short."""
         raise NotImplementedError
 
+    def fx_visible(self, pid: str | None, e: dict) -> bool:
+        """Game hook (room.py, per socket, next to the `to` rule): may player `pid` (None = a watcher) get event `e`?
+        Default: everyone gets every event. Fogged games hide events the viewer couldn't see (Chonk Sticks C47)."""
+        return True
+
+    def fx_strip(self, pid: str | None, e: dict) -> dict:
+        """Game hook: the event as `pid` gets it (e.g. a public kill feed line without a hidden spot). Default: as is."""
+        return e
+
     def emit(self, _kind: str, **data) -> None:
         self.fx.append({"k": _kind, **{k: (round(v, 1) if isinstance(v, float) else v) for k, v in data.items()}})
 

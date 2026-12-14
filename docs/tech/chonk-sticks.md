@@ -502,3 +502,13 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   see); C42 bar (DOM only on item change, charges/sweep in 5 % steps, tested).
 - C44: the dev-server bench (59.9 fps, fog p95 0.6) may not have drawn the 3D orcs. The verifier repeats it on the
   production build (live, 4x, 5v5 with items): >= 30 fps. No re-measure needed for this fix.
+
+### Step 8 fix (game-dev, 2026-12-14): C47 events obey the fog, C37 bot Wall aim
+- room.py `_send` now asks the game per socket, next to the `to` rule: `BaseGame.fx_visible(pid, e)` (default True)
+  and `fx_strip(pid, e)` (default unchanged), so other games are as before (test_room CTF test still passes).
+- Chonk: watchers get everything; `buy` / `item` carry `tm` and go to the buyer's team only; any event with x, y on
+  the viewer's enemy bank goes only if `sees(viewer, x, y)`; the feed (`kill`, `save`, `headshot`, `bullseye`) stays
+  public and loses x, y when the spot is hidden (the client then posts the HUD line only); `flare` stays public
+  (enemy_sees). Cost: one `side_of` per event per socket, `sees` only for enemy-bank spots (cached fog per tick).
+- C37: a hit stores `hit_dir` (-the hook's velocity, unit); the bot's Wall goes up along it, never toward the
+  attacker's live position. Tests: arcade/tests/test_chonk_fx_fog.py.

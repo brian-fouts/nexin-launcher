@@ -1243,7 +1243,7 @@ def test_bot_walls_up_after_being_hooked_and_plants_mines(bot_items):
     bot.shield = 0
     bot.x, bot.y = ch.RIVER_R + 250, 306  # (Walls keep 88 off the waterline)
     park(a)
-    bot.hit_t, bot.hit_by = g.t, "a"
+    bot.hit_t, bot.hit_by, bot.hit_dir = g.t, "a", (-1.0, 0.0)  # a hook from the left (C37: where it came from)
     a.x, a.y = ch.RIVER_L - 60, 306
     for _ in range(int(1.5 / DT)):
         g._bot(bot, DT)

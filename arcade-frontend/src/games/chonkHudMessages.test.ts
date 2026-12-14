@@ -136,7 +136,7 @@ describe("Chonk: no toasts, ⚔ for kills (grep)", () => {
     const src = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
     const save = src.slice(src.indexOf('e.k === "save"'), src.indexOf('e.k === "snack"'));
     expect(save).toMatch(/if \(e\.cut\) shell\.message\(wallSaveText\(e\)/);
-    expect(save).toMatch(/else fx\.push/); // (only the other saves keep their map text)
+    expect(save).toMatch(/else if \(hasSpot\(e\)\) fx\.push/); // (only the other saves keep their map text, when the spot is seen: C47)
   });
   const src = readFileSync(new URL("./chonk.ts", import.meta.url), "utf8") as string;
   it("no ctx.toast left; kills/deaths counter is ⚔, the 🪝 is the Hook tile's", () => {

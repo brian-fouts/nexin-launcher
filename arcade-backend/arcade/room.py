@@ -334,7 +334,9 @@ class Room:
             else:
                 msg["g"] = self.game.view(pid)
             # an event with "to" is private (e.g. Flintlock's "slots full" refusal): only that player gets it
-            msg["fx"] = [e for e in fx or [] if "to" not in e or e["to"] == pid]
+            # and the game may hide an event the viewer couldn't see (fog: Chonk Sticks C47) or strip parts of it
+            msg["fx"] = [self.game.fx_strip(pid, e) for e in fx or []
+                         if ("to" not in e or e["to"] == pid) and self.game.fx_visible(pid, e)]
             ver = getattr(self.game, "static_version", 0)
             if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
                 msg["static"] = self.game.static()

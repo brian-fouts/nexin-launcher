@@ -290,26 +290,27 @@ export default function chonk(c: GameCtx): GameClient {
         }
         else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); gore(g, e, now, 30); }
         else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
+        // C47: a kill feed line (bullseye, headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
+        // message only, nothing drawn on the map
         else if (e.k === "bullseye") {
-          gore(g, e, now, 60);
+          if (hasSpot(e)) { gore(g, e, now, 60); fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" }); }
           play("e_cheer", { vol: 0.6 });
-          fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" });
           shell.message(bullseyeToast(e), "#ffd43b", "bullseye");
         } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
-          gore(g, e, now, 60);
           play("headshot", { vol: 0.8 });
-          fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
+          if (hasSpot(e)) gore(g, e, now, 60);
+          if (hasSpot(e)) fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
           shell.message(headshotToast(e), HEADSHOT_COLOR, "headshot");
         } else if (e.k === "kill") {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
-          fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
+          if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const kt = killToast(e, myId);
           if (kt) shell.message(kt.text, kt.color, "kill"); // (keyed per kind: a burst replaces in place, CH3)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
-            else fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
+            else if (hasSpot(e)) fx.push({ kind: "text", text: p.text, x: e.x, y: e.y - 16 * i, t0: now + 120 * i, life: p.big ? 1600 : 1100, color: p.color });
           });
         } else if (e.k === "spark") { // a hook bounced off the fountain (step 4 server: {x, y, dx, dy}): sparks, chips, the clang
           fountainFx.spark(e.x, e.y, e.dx, e.dy, now + snaps.delay); play("anvil", { vol: 0.55, gap: 0.1 }); // (drawn 100 ms behind)
@@ -327,7 +328,7 @@ export default function chonk(c: GameCtx): GameClient {
           play("e_gasp", { vol: 0.4 });
           // step 3d/3e: a Wall cut the chain and dropped its catch: SAVED in the HUD message line only, never on the map
           if (e.cut) shell.message(wallSaveText(e), SAVE_COLOR, "save");
-          else fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
+          else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
         }
         else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.message(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1], "snack"); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
@@ -577,5 +578,8 @@ function drawStall(g2: CanvasRenderingContext2D, r: [number, number, number, num
   if (!lit && !stallImgs.has(stallFrame(tm, true))) { const on = new Image(); on.src = `/sprites/chonk-sticks/${stallFrame(tm, true)}`; stallImgs.set(stallFrame(tm, true), on); } // no blank frame when it lights
   if (im.complete && im.naturalWidth) { const [x, y, w, h] = stallPlace(r, tm); g2.drawImage(im, x, y, w, h); }
 }
+
+/** Has the event a spot on the map (C47: a kill feed line in my fog comes without x, y)? */
+const hasSpot = (e: any) => typeof e.x === "number" && typeof e.y === "number";
 
 const nameText = (ch: any) => `${ch.n}${ch.lv ? " ·" + "★".repeat(ch.lv) : ""}`;
