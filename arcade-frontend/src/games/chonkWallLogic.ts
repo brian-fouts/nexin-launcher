@@ -17,17 +17,40 @@ export const WALL_H = 63;
 export const WALL_FRAME = { x0: -40, y0: -60 - Math.ceil(WALL_H * TAN) - 14, w: 128, h: 0 } as { x0: number; y0: number; w: number; h: number };
 WALL_FRAME.h = 60 + 26 - WALL_FRAME.y0;
 export const WALL_SCALE = 2.5;
-/** The sprite names: 4 damage stages and the fallen pose, each for the bank (dirt and moss at the foot) and the river
- *  (wet and dark below the waterline, nothing round it). */
-export const WALL_STAGES = 4;
-export const wallSprite = (stage: number | "fallen", water: boolean) => `wall-${stage === "fallen" ? "fallen" : "s" + stage}${water ? "-river" : ""}.webp`;
+/** The sprite frames, each for the bank (moss at the foot) and the river (a wet dark band at the waterline, darker wet
+ *  wood above it): 4 damage stages; RISE_FRAMES of the stakes rising out of the ground (planting); FALL_FRAMES of
+ *  the stakes toppling along the wall line into a heap, the last one the heap at rest. */
+export const WALL_STAGES = 4, RISE_FRAMES = 3, FALL_FRAMES = 5;
+export const wallSprite = (stage: number | "fallen", water: boolean) => `wall-${stage === "fallen" ? "fall" + FALL_FRAMES : "s" + stage}${water ? "-river" : ""}.webp`;
+export const riseSprite = (k: number, water: boolean) => `wall-rise${k}${water ? "-river" : ""}.webp`;
+export const fallSprite = (k: number, water: boolean) => `wall-fall${k}${water ? "-river" : ""}.webp`;
 
-/** Planting: the stakes drive down from above over PLANT s (no pop-in); a shudder on impact. */
-export const PLANT = 0.25, PLANT_DROP = 46;
-/** A hit or a bounce: a short shudder. */
-export const SHUDDER = 0.15, SHUDDER_AMP = 1.4;
-/** The last CREAK s of its minute: a slow lean and a slight sway. */
-export const CREAK = 3, LEAN = 0.09;
+/** The stakes along the run (shared with the bake, tools/wall-bake, so the client knows each stake's base and height:
+ *  the lean moves each drawn row by its height). x across the wall, z along it (world y), r radius, h height. */
+export const STAKES = 8;
+export const wallRnd = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
+export function wallStakes(): { x: number; z: number; r: number; h: number }[] {
+  const out = [];
+  for (let i = 0; i < STAKES; i++) out.push({
+    x: (wallRnd(i, 1) - 0.5) * 4.4, z: -WALL_L / 2 + 7.5 + i * ((WALL_L - 15) / (STAKES - 1)) + (wallRnd(i, 2) - 0.5) * 2,
+    r: 6.4 + wallRnd(i, 3) * 1.6, h: WALL_H - 9 + wallRnd(i, 4) * 13,
+  });
+  return out;
+}
+/** The height (world units) of the wood drawn on screen row `dy` (world y relative to the centre, with the tilt): the
+ *  front-most stake reaching that row (the nearest one is drawn over the ones behind); 0 below them (the ground). */
+export function rowHeight(dy: number, stakes = wallStakes()): number {
+  let best = -1e9, h = 0;
+  for (const s of stakes) if (dy <= s.z && dy >= s.z - s.h * TAN && s.z > best) { best = s.z; h = (s.z - dy) / TAN; }
+  return h;
+}
+
+/** Planting: the stakes rise out of the ground over PLANT s (baked frames, nothing see-through); a shudder on impact. */
+export const PLANT = 0.25;
+/** A hit or a bounce: a short shudder, ~2-3 units at the game camera. */
+export const SHUDDER = 0.15, SHUDDER_AMP = 2.8;
+/** The last CREAK s of its minute: a slow lean (the tops swing toward +x) and a slight sway. */
+export const CREAK = 3, LEAN = 0.17;
 /** The end: the stakes topple over COLLAPSE s, lie LIE s, fade over FADE s. */
 export const COLLAPSE = 0.4, LIE = 0.35, FADE = 0.5;
 
@@ -39,12 +62,10 @@ export function stageOf(hits: number): number {
 /** Seconds since the plant from a row's tenths left. */
 export const plantedFor = (tenths: number) => Math.max(0, WALL_SECS - tenths / 10);
 
-/** Planting `el` s after the plant: how far above its place it still is (screen units, 0 = down) and its alpha (it
- *  fades in over the first part of the drop, so nothing pops in). */
-export function plantAt(el: number): { dy: number; alpha: number } {
-  if (el >= PLANT) return { dy: 0, alpha: 1 };
-  const u = Math.max(0, el / PLANT);
-  return { dy: -PLANT_DROP * (1 - u * u), alpha: Math.min(1, u * 3) };
+/** Planting `el` s after the plant: the rising frame to show (1..RISE_FRAMES), or 0 once it stands. */
+export function plantFrame(el: number): number {
+  if (el >= PLANT) return 0;
+  return Math.min(RISE_FRAMES, 1 + Math.floor((Math.max(0, el) / PLANT) * RISE_FRAMES));
 }
 
 /** The shudder `t` s after a hit, bounce, bite or the planting impact: a sideways shake (units) dying out in SHUDDER. */
@@ -59,18 +80,16 @@ export function shudderAt(t: number): number {
 export function leanAt(left: number, t: number): number {
   if (left >= CREAK) return 0;
   const k = 1 - Math.max(0, left) / CREAK, e = k * k * (3 - 2 * k);
-  return LEAN * e + 0.018 * k * Math.sin(t * 5.3);
+  return LEAN * e + 0.03 * k * Math.sin(t * 5.3);
 }
 
-/** The collapse `t` s after the wall went: the standing wall's fall angle (rad, 0 up .. pi/2 flat) and alpha, the fallen
- *  pose's alpha (it lies, then fades); done when both are 0 after the fall. */
-export function collapseAt(t: number): { fall: number; stand: number; fallen: number; done: boolean } {
-  const u = Math.max(0, Math.min(1, t / COLLAPSE));
-  const fall = (Math.PI / 2) * u * u; // it tips slowly, then drops
-  const stand = u < 0.55 ? 1 : Math.max(0, 1 - (u - 0.55) / 0.45);
-  const fade = t <= COLLAPSE + LIE ? 1 : Math.max(0, 1 - (t - COLLAPSE - LIE) / FADE);
-  const fallen = Math.min(1, Math.max(0, (u - 0.5) / 0.4)) * fade;
-  return { fall, stand, fallen, done: t >= COLLAPSE + LIE + FADE };
+/** The collapse `t` s after the wall went: the frame (0 = still standing, 1..FALL_FRAMES toppling, the last the heap
+ *  at rest; one after another, no crossfade), its alpha (the heap lies LIE s, then fades over FADE s), how far a river
+ *  heap has sunk (units), and done once it is gone. */
+export function collapseAt(t: number): { frame: number; alpha: number; sink: number; done: boolean } {
+  const frame = t < 0 ? 0 : Math.min(FALL_FRAMES, Math.floor((t / COLLAPSE) * FALL_FRAMES));
+  const f = Math.max(0, Math.min(1, (t - COLLAPSE - LIE) / FADE));
+  return { frame, alpha: 1 - f, sink: 6 * f, done: t >= COLLAPSE + LIE + FADE };
 }
 
 /** The wall's footprint: the server's rect (x0, y0, w, h) for a row centred on (x, y). */

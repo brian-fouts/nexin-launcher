@@ -86,7 +86,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-wall', name: 'Chonk wall', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'wall' },
     blurb: 'Two Walls planted at once, one on the grass and one in the river. A grapple bites the bank one and pulls an ally to it, then enemy hooks hit it until it breaks; the river one is left to time out (its minute run short). A chonk 0 and a chonk 6 stand beside them. Game camera; Close-up shows one at twice the size.',
-    review: 'a war-camp wall of barked stakes, rope and rusted bands; wears down in 4 stages, shudders on hits, leans in its last 3 s, collapses and fades; nothing else drawn',
+    review: 'a war-camp wall of barked stakes, rope and rusted bands; rises out of the ground, wears down in 4 stages, shudders on hits, leans in its last 3 s, topples into a heap along its line and fades; nothing else drawn',
     toggles: [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'follow', label: 'Close-up on the river one', on: false },

@@ -1,16 +1,18 @@
 // Chonk Sticks' Wall drawn (inventory plan step 6, docs/art/chonk-sticks.md "Inventory plan step 6: the Wall"): an
 // orc war-camp wall of rough barked stakes, lashed and banded, baked from a 3D build (tools/wall-bake) into one sprite
-// per damage stage and the fallen pose, for a bank (dirt and moss at the foot) and the river (cut at the waterline, wet
-// below it). Motion is all here: the stakes drive down from above when planted (0.25 s, a shudder on impact), a 0.15 s
-// shudder on each enemy hit, bounce off it or grapple bite, a creak-lean and sway in its last 3 s, then a 0.4 s collapse
-// into the fallen pose that lies a moment and fades. A grapple pulling on a Wall stays lodged in the wood until the pull
+// per damage stage, the stakes rising out of the ground and toppling into a heap, for a bank (moss at the foot) and the
+// river (a wet dark band at the waterline). Planting plays the rising frames over 0.25 s (a shudder on impact); a
+// 0.15 s shudder on each enemy hit, bounce off it or grapple bite; in its last 3 s it leans (each drawn row moved by the
+// height of the stake there, chonkWallLogic rowHeight) and sways; then the toppling frames play over 0.4 s, one after
+// another (no crossfade), the heap lies a moment and fades (sinking a little in the river) (art-director round 1). A grapple pulling on a Wall stays lodged in the wood until the pull
 // ends. Nothing else is drawn: no HP bar, pips, numbers, countdown, outline, glow, ring, disc, team tint, dust,
 // splinters or particles (owner 2026-12-14). Numbers in chonkWallLogic.ts.
 import { drawMeatHook } from "./chonkArt";
 import { TAN } from "./chonkFountainLogic";
 import { intoWater } from "./chonkWadeLogic";
 import {
-  COLLAPSE, PLANT, WALL_FRAME, WALL_H, WALL_STAGES, collapseAt, leanAt, plantAt, plantedFor, shudderAt, stageOf, touches, wallSprite,
+  FALL_FRAMES, PLANT, RISE_FRAMES, WALL_FRAME, WALL_H, WALL_STAGES, collapseAt, fallSprite, leanAt, plantFrame, plantedFor,
+  riseSprite, rowHeight, shudderAt, stageOf, touches, wallSprite,
 } from "./chonkWallLogic";
 
 type Standing = {
@@ -32,7 +34,8 @@ function sprite(name: string): HTMLImageElement | null {
 export function preloadWall() {
   for (const water of [false, true]) {
     for (let s = 0; s < WALL_STAGES; s++) sprite(wallSprite(s, water));
-    sprite(wallSprite("fallen", water));
+    for (let k = 1; k <= RISE_FRAMES; k++) sprite(riseSprite(k, water));
+    for (let k = 1; k <= FALL_FRAMES; k++) sprite(fallSprite(k, water));
   }
 }
 
@@ -116,33 +119,33 @@ function lodgedAt(x: number, y: number, _w: Standing): [number, number] {
   return [x, y - WALL_H * 0.5 * TAN];
 }
 
+/** Each 1-unit row of the sprite and the stake height drawn there (the lean moves a row by height x sin(lean)). */
+let rows: number[] | null = null;
+const rowHeights = () => rows ??= Array.from({ length: Math.ceil(WALL_FRAME.h) }, (_, j) => rowHeight(WALL_FRAME.y0 + j + 0.5));
+
 function drawWall(g2: CanvasRenderingContext2D, w: Standing, now: number) {
   const el = (now - w.t0) / 1000, left = w.left - (now - w.leftAt) / 1000;
   const { x0, y0, w: fw, h: fh } = WALL_FRAME;
-  const p = plantAt(el);
-  let dx = shudderAt((now - w.shook) / 1000) + shudderAt(el - PLANT); // a hit, a bounce, a bite; the planting impact
-  let lean = w.gone < 0 ? leanAt(left, now / 1000) : leanAt(0, now / 1000);
-  let stand = p.alpha, fallen = 0;
+  const dx = shudderAt((now - w.shook) / 1000) + shudderAt(el - PLANT); // a hit, a bounce, a bite; the planting impact
+  let name: string, lean = 0, al = 1, dy = 0;
   if (w.gone >= 0) {
     const c = collapseAt((now - w.gone) / 1000);
-    lean += c.fall * 0.35; stand = c.stand; fallen = c.fallen;
-    dx += 3 * Math.min(1, (now - w.gone) / 1000 / COLLAPSE);
+    if (c.frame === 0) { name = wallSprite(w.stage, w.water); lean = leanAt(0, now / 1000); }
+    else { name = fallSprite(c.frame, w.water); al = c.alpha; dy = w.water ? c.sink : 0; }
+  } else {
+    const k = plantFrame(el);
+    name = k > 0 ? riseSprite(k, w.water) : wallSprite(w.stage, w.water);
+    lean = leanAt(left, now / 1000);
   }
-  const al = g2.globalAlpha;
-  if (stand > 0) {
-    const im = sprite(wallSprite(w.stage, w.water));
-    if (im) {
-      // the lean: the tops swing right (+x), the foot stays put (a shear about the foot's row)
-      const k = Math.tan(lean) / TAN, fy = w.y + 30;
-      g2.save();
-      g2.globalAlpha = al * stand;
-      g2.transform(1, 0, -k, 1, k * fy, 0);
-      g2.drawImage(im, w.x + x0 + dx, w.y + y0 + p.dy, fw, fh);
-      g2.restore();
-    }
+  const im = sprite(name);
+  if (!im || al <= 0) return;
+  const a0 = g2.globalAlpha;
+  g2.globalAlpha = a0 * al;
+  const x = w.x + x0 + dx, y = w.y + y0 + dy;
+  if (Math.abs(lean) < 0.004) g2.drawImage(im, x, y, fw, fh);
+  else { // the tops swing toward +x, the feet stay put: row by row
+    const hs = rowHeights(), sl = Math.sin(lean), k = im.naturalHeight / fh;
+    for (let j = 0; j < hs.length; j++) g2.drawImage(im, 0, j * k, im.naturalWidth, Math.min(k * 1.05, im.naturalHeight - j * k), x + sl * hs[j], y + j, fw, 1.05);
   }
-  if (fallen > 0) {
-    const im = sprite(wallSprite("fallen", w.water));
-    if (im) { g2.save(); g2.globalAlpha = al * fallen; g2.drawImage(im, w.x + x0, w.y + y0, fw, fh); g2.restore(); }
-  }
+  g2.globalAlpha = a0;
 }

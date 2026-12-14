@@ -5,8 +5,9 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import {
-  COLLAPSE, CREAK, FADE, LIE, PLANT, SHUDDER, WALL_FRAME, WALL_H, WALL_HITS, WALL_L, WALL_SCALE, WALL_SECS, WALL_W,
-  collapseAt, footprint, leanAt, plantAt, plantedFor, shudderAt, stageOf, touches, wallSprite,
+  COLLAPSE, CREAK, FADE, FALL_FRAMES, LIE, PLANT, RISE_FRAMES, SHUDDER, SHUDDER_AMP, WALL_FRAME, WALL_H, WALL_HITS, WALL_L, WALL_SCALE,
+  WALL_SECS, WALL_W, collapseAt, fallSprite, footprint, leanAt, plantFrame, plantedFor, riseSprite, rowHeight, shudderAt, stageOf, touches,
+  wallSprite, wallStakes,
 } from "./chonkWallLogic";
 import { TAN } from "./chonkFountainLogic";
 import { GRAPPLE, HIT0, HIT_DT, RIVER_END, WALL_PERIOD, WALL_SPOTS, bankHits, grappleAt, wallEvents, wallRows } from "./chonkWallScene";
@@ -16,25 +17,30 @@ describe("step 6: the Wall's damage stages", () => {
     expect([10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(stageOf)).toEqual([0, 0, 1, 1, 1, 2, 2, 2, 3, 3]);
     for (let h = WALL_HITS; h > 1; h--) expect(stageOf(h - 1)).toBeGreaterThanOrEqual(stageOf(h));
   });
-  it("one sprite per stage and the fallen pose, bank and river", () => {
+  it("one sprite per stage, rising and toppling frames, the heap the last toppling one; bank and river", () => {
     expect(wallSprite(0, false)).toBe("wall-s0.webp");
     expect(wallSprite(3, true)).toBe("wall-s3-river.webp");
-    expect(wallSprite("fallen", true)).toBe("wall-fallen-river.webp");
+    expect(riseSprite(1, false)).toBe("wall-rise1.webp");
+    expect(fallSprite(2, true)).toBe("wall-fall2-river.webp");
+    expect(wallSprite("fallen", true)).toBe(fallSprite(FALL_FRAMES, true));
   });
 });
 
 describe("step 6: planting, shudder, lean and collapse timing", () => {
-  it("the stakes drive down from above over 0.25 s, no pop-in", () => {
+  it("the stakes rise out of the ground over 0.25 s, frame by frame (nothing see-through), then stand", () => {
     expect(PLANT).toBe(0.25);
-    expect(plantAt(0).dy).toBeLessThan(-30);
-    expect(plantAt(0).alpha).toBe(0);
-    expect(plantAt(PLANT * 0.5).dy).toBeLessThan(0);
-    expect(plantAt(PLANT)).toEqual({ dy: 0, alpha: 1 });
+    const seen = [0, 0.05, 0.1, 0.15, 0.2, 0.24].map(plantFrame);
+    expect(seen[0]).toBe(1);
+    expect(Math.max(...seen)).toBe(RISE_FRAMES);
+    for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+    expect(plantFrame(PLANT)).toBe(0);
     expect(plantedFor(10 * WALL_SECS)).toBe(0);
     expect(plantedFor(10 * (WALL_SECS - 2.5))).toBeCloseTo(2.5);
   });
-  it("a hit is a 0.15 s shudder and nothing after", () => {
+  it("a hit is a 0.15 s shudder of 2-3 units and nothing after", () => {
     expect(SHUDDER).toBe(0.15);
+    expect(SHUDDER_AMP).toBeGreaterThanOrEqual(2); expect(SHUDDER_AMP).toBeLessThanOrEqual(3);
+    expect(Math.max(...Array.from({ length: 30 }, (_, i) => Math.abs(shudderAt(i * 0.005))))).toBeGreaterThan(1.8);
     expect(Math.abs(shudderAt(0.02))).toBeGreaterThan(0.3);
     expect(shudderAt(SHUDDER)).toBe(0);
     expect(shudderAt(-0.01)).toBe(0);
@@ -42,17 +48,30 @@ describe("step 6: planting, shudder, lean and collapse timing", () => {
   it("no lean until the last 3 s, then a lean that grows toward the end", () => {
     expect(CREAK).toBe(3);
     for (const t of [0, 1.3, 2.7]) expect(leanAt(CREAK + 0.01, t)).toBe(0);
-    expect(Math.abs(leanAt(1.5, 0))).toBeGreaterThan(0.02);
+    expect(Math.abs(leanAt(1.5, 0))).toBeGreaterThan(0.05);
+    // visible: the tallest stake's top moves several units by the end
+    expect(Math.sin(leanAt(0.05, 0)) * Math.max(...wallStakes().map((s) => s.h))).toBeGreaterThan(6);
     expect(leanAt(0.05, 0)).toBeGreaterThan(leanAt(1.5, 0));
   });
-  it("collapses over 0.4 s, lies a moment, fades over 0.5 s", () => {
+  it("topples frame by frame over 0.4 s (no crossfade), the heap lies a moment, fades over 0.5 s", () => {
     expect(COLLAPSE).toBe(0.4); expect(FADE).toBe(0.5);
-    expect(collapseAt(0)).toMatchObject({ fall: 0, stand: 1, fallen: 0, done: false });
-    expect(collapseAt(COLLAPSE).fall).toBeCloseTo(Math.PI / 2);
-    expect(collapseAt(COLLAPSE).stand).toBeCloseTo(0);
-    expect(collapseAt(COLLAPSE + LIE).fallen).toBe(1);
-    expect(collapseAt(COLLAPSE + LIE + FADE / 2).fallen).toBeCloseTo(0.5);
+    expect(collapseAt(0)).toMatchObject({ frame: 0, alpha: 1, done: false });
+    const fr = Array.from({ length: 9 }, (_, i) => collapseAt((i * COLLAPSE) / 8).frame);
+    for (let i = 1; i < fr.length; i++) expect(fr[i]).toBeGreaterThanOrEqual(fr[i - 1]);
+    expect(collapseAt(COLLAPSE).frame).toBe(FALL_FRAMES);
+    for (let t = 0; t <= COLLAPSE + LIE; t += 0.05) expect(collapseAt(t).alpha).toBe(1);
+    expect(collapseAt(COLLAPSE + LIE + FADE / 2).alpha).toBeCloseTo(0.5);
     expect(collapseAt(COLLAPSE + LIE + FADE).done).toBe(true);
+  });
+});
+
+describe("step 6: the lean follows the stakes", () => {
+  it("rows of wood carry their stake's height; the ground under and round it none", () => {
+    const st = wallStakes(), front = st[st.length - 1];
+    expect(rowHeight(front.z - 0.01)).toBeCloseTo(0, 0);
+    expect(rowHeight(front.z - front.h * TAN + 0.5)).toBeGreaterThan(front.h - 2);
+    expect(rowHeight(WALL_L / 2 + 20)).toBe(0);
+    for (const s of st) { expect(Math.abs(s.x) + s.r).toBeLessThanOrEqual(WALL_W / 2 + 6); expect(Math.abs(s.z) + s.r).toBeLessThanOrEqual(WALL_L / 2 + 6); }
   });
 });
 
