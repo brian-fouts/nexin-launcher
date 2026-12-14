@@ -166,51 +166,36 @@ function orc(clip: string, t: number): THREE.Object3D {
 }
 
 const Q = new URLSearchParams(location.search), HEAD = Number(Q.get("head") ?? 2.8), SPREAD = Number(Q.get("spread") ?? 0.35), FIST = { reach: Number(Q.get("reach") ?? 0.09), fr: Number(Q.get("fr") ?? 0.024), ankle: Number(Q.get("ank") ?? 0.014), wrap: Number(Q.get("wrap") ?? 2.5) };
+const SOFT = Number(Q.get("soft") ?? 0.7), SAT = Number(Q.get("sat") ?? 1.6), ARM_TINT = Number(Q.get("armTint") ?? 0.65), ARM_KNUCKLE = Number(Q.get("knTint") ?? 1.15), CROP = (Q.get("crop") ?? "0.53,0.28").split(",").map(Number), SMALL_TINT = Number(Q.get("smallTint") ?? 2.6);
 const ARM_DX = Number(Q.get("dx") ?? 0.3), SMALL = Number(Q.get("small") ?? 0.38), SWING = Number(new URLSearchParams(location.search).get("sw") ?? 25), YAW_EXTRA = Number(new URLSearchParams(location.search).get("yaw") ?? 0);
-/** One flat skin tone (AD round 4: no mottling): each texel is classed by hue: green/olive skin -> `skin` (its own light
- *  and shade kept a little so the form reads), red wraps -> dark leather, pale bone/tusks -> bone, anything else -> dark hide. */
-function flatSkin(root: THREE.Object3D, skin: string, noHide = false) {
-  const done = new Map<THREE.Texture, THREE.Texture>(), base = new THREE.Color(skin);
+/** Warrok's own skin for built parts (AD round 5: the in-game skin, not a flat material): a patch of its olive skin
+ *  texture and normal map (UV rect x 0.53-0.75, y 0.28-0.48: one of the back/shoulder patches), tiled. */
+function warrokSkin(src: THREE.MeshStandardMaterial, repeat: [number, number], tint: number): THREE.MeshStandardMaterial {
+  const crop = (t: THREE.Texture | null, srgb: boolean) => {
+    if (!t?.image) return null;
+    const img = t.image as CanvasImageSource & { width: number; height: number };
+    const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+    const g2 = cv.getContext("2d")!; if (srgb) g2.filter = `contrast(${SOFT}) saturate(${SAT})`;
+    g2.drawImage(img, img.width * CROP[0], img.height * CROP[1], img.width * 0.22, img.height * 0.2, 0, 0, 128, 128);
+    const ct = new THREE.CanvasTexture(cv); ct.wrapS = ct.wrapT = THREE.MirroredRepeatWrapping; ct.repeat.set(...repeat);
+    ct.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; ct.flipY = t.flipY; ct.needsUpdate = true; return ct;
+  };
+  return new THREE.MeshStandardMaterial({ map: crop(src.map, true), normalMap: crop(src.normalMap, false), color: new THREE.Color(0.92, 1, 0.78).multiplyScalar(tint), roughness: 0.7, metalness: 0 });
+}
+/** `t` with its contrast eased (CSS filter): the same skin, less speckle at 50 px. */
+function soften(t: THREE.Texture, k: number): THREE.Texture {
+  const img = t.image as CanvasImageSource & { width: number; height: number };
+  const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
+  const g = cv.getContext("2d")!; g.filter = `contrast(${k}) saturate(${SAT})`; g.drawImage(img, 0, 0);
+  const ct = new THREE.CanvasTexture(cv); ct.colorSpace = t.colorSpace; ct.flipY = t.flipY; ct.wrapS = t.wrapS; ct.wrapT = t.wrapT; ct.needsUpdate = true; return ct;
+}
+/** The in-game Warrok material on a posed clone (map + normal map kept), `tint` x its colour, roughness 0.7, no glow. */
+function warrokOwn(root: THREE.Object3D, tint: number) {
   root.traverse((o) => {
     const m = o as THREE.Mesh; if (!m.isMesh) return;
-    const src = m.material as THREE.MeshStandardMaterial;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, side: src.side });
-    mat.clippingPlanes = src.clippingPlanes;
-    const map = src.map;
-    if (map?.image) {
-      let t = done.get(map);
-      if (!t) {
-        const img = map.image as CanvasImageSource & { width: number; height: number };
-        const cv = document.createElement("canvas"); cv.width = img.width; cv.height = img.height;
-        const g = cv.getContext("2d")!; g.drawImage(img, 0, 0);
-        const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, hsl = { h: 0, s: 0, l: 0 }, c = new THREE.Color();
-        const W = cv.width, Hh = cv.height, cls = new Uint8Array(W * Hh); // 0 skin, 1 wraps, 2 bone, 3 dark hide
-        for (let i = 0; i < W * Hh; i++) {
-          c.setRGB(d[i * 4] / 255, d[i * 4 + 1] / 255, d[i * 4 + 2] / 255, THREE.SRGBColorSpace); c.getHSL(hsl, THREE.SRGBColorSpace);
-          const hd = hsl.h * 360;
-          cls[i] = hsl.l > 0.7 && hsl.s < 0.3 ? 2 : (hd < 22 || hd > 330) && hsl.s > 0.25 ? 1
-            : (hd >= 38 && hd <= 170 && hsl.l > 0.07) || (hsl.s < 0.1 && hsl.l > 0.14) ? 0 : 3;
-        }
-        const pal = [base, new THREE.Color("#4a3426"), new THREE.Color("#d9cfae"), noHide ? base : new THREE.Color("#3a2f27")].map((x) => x.getHex(THREE.SRGBColorSpace));
-        const R = 4, n = [0, 0, 0, 0]; // majority of a 9 x 9 window: no mottling, only whole patches of one colour
-        for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) {
-          n.fill(0);
-          for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
-            const xx = Math.min(W - 1, Math.max(0, x + dx)), yy = Math.min(Hh - 1, Math.max(0, y + dy)); n[cls[yy * W + xx]]++;
-          }
-          let k = 0; for (let j = 1; j < 4; j++) if (n[j] > n[k]) k = j;
-          if (cls[y * W + x] === 2 && n[2] >= 6) k = 2; // keep small pale bits (tusks, claws)
-          const face = x > W * 0.6 && y > Hh * 0.72; // Warrok's face in its texture: eyes, mouth, teeth stay (a readable head)
-          if (face && k === 0 && cls[y * W + x] !== 0) k = cls[y * W + x];
-          const hx = k === 3 && face ? 0x2a211b : pal[k], o = (y * W + x) * 4; d[o] = hx >> 16; d[o + 1] = (hx >> 8) & 255; d[o + 2] = hx & 255;
-        }
-        g.putImageData(im, 0, 0);
-        t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.flipY = map.flipY; t.needsUpdate = true;
-        done.set(map, t);
-      }
-      mat.map = t;
-    } else mat.color = base.clone();
-    m.material = mat;
+    const mat = (m.material as THREE.MeshStandardMaterial).clone();
+    if (mat.map?.image) mat.map = soften(mat.map, SOFT);
+    mat.color.multiply(new THREE.Color(0.9, 1, 0.72)).multiplyScalar(tint); mat.roughness = 0.7; mat.metalness = 0; mat.emissive.set(0); mat.emissiveIntensity = 0; m.material = mat;
   });
 }
 
@@ -287,7 +272,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
   arm() { // AD round 4 (docs/art/chonk-sticks.md "Review: arm icon round 3"): the arm is the hero. A massive forearm in
     // Warrok's skin comes in from the top edge (cut by the frame, never a stump), its clawed fingers curled round a smaller
     // orc's ankle; that orc (Warrok, ~half the arm's mass) hangs head down, swung ~25° off vertical: one diagonal from the
-    // upper right to the lower left. One flat skin tone per orc (arm a shade darker), wraps dark leather, bone kept pale.
+    // upper right to the lower left. Round 5: Warrok's own textured skin on both (arm a value darker), dark claws, knuckles and veins.
     // Tunables come from the page's query (?only=arm&head=2.8&spread=0.35&sw=25&yaw=0&small=0.38&fill=0.84...) for trials.
     const s = new THREE.Scene();
     const H = orcTemplate!.h;
@@ -306,7 +291,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     // straighten the hunch (spine, neck, head in one line): upside down the head hangs lowest, its jaw and ears clear
     const fwd = new THREE.Vector3().crossVectors(lr, up).normalize();
     for (const [b, c] of [["Spine", "Spine1"], ["Spine1", "Spine2"], ["Spine2", "Neck"], ["Neck", "Head"], ["Head", "HeadTop_End"]]) point(b, c, up.clone().addScaledVector(fwd, b === "Head" ? -0.25 : 0));
-    bone(small, "Head").scale.setScalar(HEAD); bone(small, "Neck").scale.setScalar(1.15); small.updateMatrixWorld(true); // a big readable head (ears, tusks, jaw)
+    bone(small, "Head").scale.setScalar(HEAD); bone(small, "Head").rotateY(Number(Q.get("hy") ?? 0)); bone(small, "Head").rotateX(Number(Q.get("hx") ?? 0)); bone(small, "Neck").scale.setScalar(1.15); small.updateMatrixWorld(true); // a big readable head (ears, tusks, jaw)
     // arms raised overhead and spread (upside down: hanging below the head, a flailing V clear of the face)
     point("LeftArm", "LeftForeArm", lr.clone().multiplyScalar(SPREAD).add(up)); point("LeftForeArm", "LeftHand", lr.clone().multiplyScalar(SPREAD * 0.7).add(up));
     point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-SPREAD).add(up)); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-SPREAD * 0.7).add(up));
@@ -324,11 +309,12 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     const F = hand.clone().addScaledVector(want, H * FIST.reach); // the ankle sits in the fist here
     small.position.add(F.clone().sub(at(bone(small, "LeftFoot"))));
     small.updateMatrixWorld(true);
-    const BIGSKIN = "#4b6629";
-    flatSkin(small, "#9cc25a", true);
+    const src = (() => { let f: THREE.MeshStandardMaterial | null = null; small.traverse((o) => { if (!f && (o as THREE.Mesh).isMesh) f = (o as THREE.Mesh).material as THREE.MeshStandardMaterial; }); return f!; })();
+    warrokOwn(small, SMALL_TINT); // the held orc: Warrok's own skin, one value lighter than the arm
     // the fist (Warrok's own hand is a dark tangle at 84 px): a palm at the wrist and four thick clawed fingers curled round
     // the ankle, a thumb closing from the other side; the same flat skin as the arm, claws bone-pale
-    const skinM = new THREE.MeshStandardMaterial({ color: BIGSKIN, roughness: 0.95 }), clawM = new THREE.MeshStandardMaterial({ color: "#d9cfae", roughness: 0.8 });
+    const skinM = warrokSkin(src, [2, 2], ARM_TINT), clawM = new THREE.MeshStandardMaterial({ color: "#2b2520", roughness: 0.55 }); // thick dark claws
+    const knuckM = warrokSkin(src, [1, 1], ARM_KNUCKLE); // knuckles a shade darker: they read as knuckles
     const ax = at(bone(small, "LeftFoot")).sub(at(bone(small, "LeftLeg"))).normalize(); // the shin's axis at the ankle
     const toWrist = hand.clone().sub(F); const u = toWrist.clone().addScaledVector(ax, -toWrist.dot(ax)).normalize();
     let v = new THREE.Vector3().crossVectors(ax, u); if (v.dot(VIEW) < 0) v.negate(); // the fingers come round the front
@@ -344,6 +330,16 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     fore.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), want.clone().negate()); fore.position.copy(hand); fist.add(fore);
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.064, H * 0.06, H * 0.045, 28), new THREE.MeshStandardMaterial({ color: "#4a3426", roughness: 0.9 }));
     cuff.quaternion.copy(fore.quaternion); cuff.position.copy(hand).addScaledVector(want, -H * 0.045); fist.add(cuff);
+    const veinM = warrokSkin(src, [1, 3], ARM_KNUCKLE), side2 = new THREE.Vector3().crossVectors(want, VIEW).normalize();
+    for (const [a0, a1, y0, y1] of [[-0.3, 0.15, 0.1, 0.4], [0.35, 0.05, 0.13, 0.36], [0.1, 0.45, 0.22, 0.5]]) { // raised veins on the camera side
+      const vp: THREE.Vector3[] = [];
+      for (let i = 0; i <= 10; i++) {
+        const t = i / 10, yy = (y0 + (y1 - y0) * t) * H, ang = a0 + (a1 - a0) * t + Math.sin(t * 7) * 0.08;
+        const rr = (0.073 + 0.016 * Math.min(1, Math.max(0, (yy / H - 0.08) / 0.12))) * H; // the lathe's radius, about
+        vp.push(hand.clone().addScaledVector(want, -yy).addScaledVector(VIEW, Math.cos(ang) * rr).addScaledVector(side2, Math.sin(ang) * rr));
+      }
+      fist.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(vp), 20, H * 0.006, 6, false), veinM));
+    }
     const finger = (off: number, from: number, to: number, r: number, sign = 1) => {
       const pts: THREE.Vector3[] = [];
       for (let i = 0; i <= 16; i++) {
@@ -352,15 +348,24 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
       }
       const cv = new THREE.CatmullRomCurve3(pts);
       fist.add(new THREE.Mesh(new THREE.TubeGeometry(cv, 24, r, 10, false), skinM));
-      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.08, 12, 10), skinM); knuckle.position.copy(pts[0]); fist.add(knuckle);
+      const knuckle = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 12, 10), knuckM); knuckle.position.copy(pts[0]); knuckle.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax); fist.add(knuckle); // poles sideways: no dots
+      for (const kt of [0.5, 0.78]) { // the knuckle ridges facing out, each with a short thick dark claw
+        const i = Math.round(kt * 16), p = pts[i], outw = p.clone().sub(F.clone().addScaledVector(ax, off)).normalize();
+        const kn = new THREE.Mesh(new THREE.SphereGeometry(r * 1.06, 12, 10), knuckM); kn.position.copy(p); kn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), ax); fist.add(kn);
+        const spike = new THREE.Mesh(new THREE.ConeGeometry(r * 0.42, r * 1.3, 8), clawM);
+        const sdir = outw.clone().addScaledVector(VIEW, -outw.dot(VIEW)).normalize(); // in the picture plane: seen side-on as a claw, never end-on as a dot
+        spike.position.copy(p).addScaledVector(sdir, r * 1.15); spike.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), sdir); fist.add(spike);
+      }
       const tip = pts[16], tan = cv.getTangentAt(1).normalize();
-      const claw = new THREE.Mesh(new THREE.ConeGeometry(r * 0.8, r * 3, 10), clawM);
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(r * 0.9, r * 3.2, 10), clawM);
       claw.position.copy(tip).addScaledVector(tan, r * 1.0); claw.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan); fist.add(claw);
     };
     for (let k = 0; k < 4; k++) finger((k - 1.5) * fr * 1.95, 0.25, FIST.wrap, fr * (k === 3 ? 0.85 : 1));
     finger(-2.6 * fr, -0.2, -1.9, fr * 0.95, 1); // the thumb, closing round the back from the other side
     
-    BOOST = Number(Q.get("boost") ?? 1.3); BIG = true;
+    const rim = new THREE.DirectionalLight("#e8f0ff", Number(Q.get("rim") ?? 3)); // a cool rim from behind: the silhouette lifts off the dark tile
+    rim.position.copy(F).addScaledVector(VIEW, -H).addScaledVector(RIGHT, H * 0.4).addScaledVector(SCREEN_UP, H * 0.3); rim.target.position.copy(F); s.add(rim, rim.target);
+    BOOST = Number(Q.get("boost") ?? 1.5); BIG = true;
     const frameOn = new THREE.Plane().setFromNormalAndCoplanarPoint(want, hand.clone().addScaledVector(want, -H * 0.06)); // frame the fist, not the whole arm
     const c = shoot(s, [...pointsOf(fist, [frameOn], 1), ...pointsOf(small, [], 3)], false, Number(Q.get("fill") ?? 0.84), Number(Q.get("low") ?? 0.5));
     BOOST = 1; BIG = false;
