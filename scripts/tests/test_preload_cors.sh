@@ -26,7 +26,9 @@ for g in $GAMES; do
     done
   fi
   echo x > "$html/favicon.svg"; paths="$paths /favicon.svg"
-  cid="$(docker run -d --rm -P -v "$ROOT/$g/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$html:/usr/share/nginx/html:ro" nginx:alpine)"
+  # this build's versions (arcade-frontend: vite writes them, the Dockerfile installs them; only these hashes serve)
+  printf 'set $art_ver "0123abcdef45";\nset $sprite_ver "0123abcdef45";\n' > "$tmp/versions-$g.conf"
+  cid="$(docker run -d --rm -P -v "$ROOT/$g/nginx.conf:/etc/nginx/conf.d/default.conf:ro" -v "$tmp/versions-$g.conf:/etc/nginx/nexin-versions.conf:ro" -v "$html:/usr/share/nginx/html:ro" nginx:alpine)"
   cids+=("$cid")
   port=""; for _ in $(seq 1 50); do port="$(docker port "$cid" 80/tcp 2>/dev/null | head -1 | sed 's/.*://')"; [[ -n "$port" ]] && curl -s -o /dev/null "http://127.0.0.1:$port/" && break; sleep 0.1; done
   for p in $paths; do
@@ -77,7 +79,19 @@ for g in $GAMES; do
       check "$g /$d/_v/<hash>/ file: allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
       hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/$d/_v/0123abcdef45/sub/missing-XYZ.bin" | tr -d '\r')"
       check "$g missing /$d/_v/<hash>/ file: no-store" "no-store" "$(cc "$hdrs")"
+      # CTO step-12 fix: only this build's hash serves; any other (old, made up) is 404 no-store, never a year's cache
+      hdrs="$(curl -s -D - -o /dev/null -H "Origin: $ORIGIN" "http://127.0.0.1:$port/$d/_v/deadbeef0000/sub/ver-probe.bin" | tr -d '\r')"
+      check "$g /$d/_v/<wrong hash>/ file: 404" "404" "$(head -1 <<< "$hdrs" | awk '{print $2}')"
+      check "$g /$d/_v/<wrong hash>/ file: no-store" "no-store" "$(cc "$hdrs")"
+      check "$g /$d/_v/<wrong hash>/ file: still allows the matchmaker" "$ORIGIN" "$(grep -i '^access-control-allow-origin:' <<< "$hdrs" | sed 's/^[^:]*: //')"
     done
+    # sprite atlas JSONs (src/spriteVersion.ts): this build's hash serves the file a year; any other is 404 no-store
+    mkdir -p "$html/sprites/chonk-sticks"; echo '{"v":1}' > "$html/sprites/chonk-sticks/items.json"
+    body="$(curl -s -D "$tmp/h" "http://127.0.0.1:$port/sprites/_v/0123abcdef45/chonk-sticks/items.json")"; hdrs="$(tr -d '\r' < "$tmp/h")"
+    check "$g /sprites/_v/<hash>/items.json: 200, the file" '200 {"v":1}' "$(head -1 <<< "$hdrs" | awk '{print $2}') $body"
+    check "$g /sprites/_v/<hash>/items.json: year cache" "public, max-age=31536000, immutable" "$(cc "$hdrs")"
+    hdrs="$(curl -s -D - -o /dev/null "http://127.0.0.1:$port/sprites/_v/deadbeef0000/chonk-sticks/items.json" | tr -d '\r')"
+    check "$g /sprites/_v/<wrong hash>/items.json: 404 no-store" "404 no-store" "$(head -1 <<< "$hdrs" | awk '{print $2}') $(cc "$hdrs")"
   fi
 done
 # matchmaker-frontend (feedback 2026-12-08 step 14): a missing /assets chunk must be 404 no-store, never the SPA

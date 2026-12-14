@@ -6,7 +6,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { manifest, type BuiltFile } from "./src/preloadManifest";
 import { polarCoat } from "./src/build/polarCoat";
 import { artUrl } from "./src/artVersion";
-import { spriteJsonUrl } from "./src/spriteVersion";
+import { NGINX_VERSIONS, nginxVersions, spriteJsonUrl } from "./src/spriteVersion";
 
 /** The art version (src/artVersion.ts): a hash of every file under public/art (the private art image, copied in by
  *  the Dockerfile before the build) and public/art-textures, paths and contents. Changes whenever any art changes. */
@@ -67,6 +67,9 @@ function preloadManifestPlugin(): Plugin {
       const sv = spriteVersion();
       const versioned = files.map((f) => ({ ...f, path: spriteJsonUrl(artUrl("/" + f.path, ver), sv).slice(1) }));
       writeFileSync(join(out, "preload.json"), JSON.stringify(manifest(versioned)));
+      // nginx accepts only this build's versions under /art/_v/ and /sprites/_v/ (any other hash: 404 no-store), so an
+      // old or made-up hash is never cached for a year as the current file. The Dockerfile moves it out of the site.
+      writeFileSync(join(out, NGINX_VERSIONS), nginxVersions(ver, sv));
     },
   };
 }

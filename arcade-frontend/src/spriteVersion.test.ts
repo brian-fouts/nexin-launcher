@@ -1,7 +1,7 @@
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { SPRITE_VER, spriteJsonUrl } from "./spriteVersion";
+import { NGINX_VERSIONS, SPRITE_VER, nginxVersions, spriteJsonUrl } from "./spriteVersion";
 
 const src = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8") as string;
 
@@ -37,11 +37,21 @@ describe("sprite atlas JSONs at versioned URLs (live check 2026-12-14: items.jso
   });
   it("nginx serves /sprites/_v/<hash>/x.json as the file with a year's cache, before the hour-cached sprites location", () => {
     const n = src("../nginx.conf");
-    const v = n.indexOf("location ~ ^/sprites/_v/[0-9a-f]+/(.*\\.json)$ {");
+    const v = n.indexOf("location ~ ^/sprites/_v/(?<sprite_hash>[0-9a-f]+)/(?<sprite_path>.*\\.json)$ {");
     expect(v).toBeGreaterThan(0);
-    const block = n.slice(v, n.indexOf("}", v));
-    expect(block).toContain("try_files /sprites/$1 =404;");
+    const block = n.slice(v, n.indexOf("\n    }\n", v));
+    expect(block).toContain("try_files /sprites/$sprite_path =404;");
+    expect(block).toContain("if ($sprite_hash != $sprite_ver) { return 404; }"); // only this build's hash
     expect(block).toContain('add_header Cache-Control "public, max-age=31536000, immutable";');
     expect(v).toBeLessThan(n.indexOf("location ~ ^/(models|sfx|textures|sprites|cards|chips|images|img)/ {"));
+  });
+  it("the build writes its real versions for nginx, the Dockerfile installs them where nginx.conf includes them", () => {
+    expect(nginxVersions("0123abcdef45", "fedcba987654")).toBe('set $art_ver "0123abcdef45";\nset $sprite_ver "fedcba987654";\n');
+    expect(() => nginxVersions('x"; return 200; #', "ab")).toThrow(); // only hex ever reaches nginx
+    const n = src("../nginx.conf"), d = src("../Dockerfile");
+    expect(n).toContain("include /etc/nginx/nexin-versions*.conf;");
+    expect(n.indexOf('set $art_ver "";')).toBeLessThan(n.indexOf("include /etc/nginx/nexin-versions*.conf;"));
+    expect(d).toContain(`mv dist/${NGINX_VERSIONS} /app/nginx-versions.conf`);
+    expect(d).toContain("COPY --from=build /app/nginx-versions.conf /etc/nginx/nexin-versions.conf");
   });
 });

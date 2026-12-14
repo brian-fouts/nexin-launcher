@@ -41,9 +41,10 @@ describe("art-versioned URLs (stale CloudFront art, 2026-12-11)", () => {
   });
   it("nginx serves /art/_v/<hash>/ and /art-textures/_v/<hash>/ as the files, a year's cache, before the art location", () => {
     const n = src("../nginx.conf");
-    const v = n.indexOf("location ~ ^/(art|art-textures)/_v/[0-9a-f]+/(.*)$ {");
+    const v = n.indexOf("location ~ ^/(?<art_dir>art|art-textures)/_v/(?<art_hash>[0-9a-f]+)/(?<art_path>.*)$ {");
     expect(v).toBeGreaterThan(0);
-    expect(n.indexOf("try_files /$1/$2 =404;", v)).toBeGreaterThan(v);
+    expect(n.indexOf("try_files /$art_dir/$art_path =404;", v)).toBeGreaterThan(v);
+    expect(n.indexOf("if ($art_hash != $art_ver) { return 404; }", v)).toBeGreaterThan(v); // only this build's hash
     expect(n.indexOf('add_header Cache-Control "public, max-age=31536000, immutable";', v)).toBeGreaterThan(v);
     expect(v).toBeLessThan(n.indexOf("location ~ ^/(art|art-textures)/ {"));
   });

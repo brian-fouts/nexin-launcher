@@ -16,3 +16,11 @@ export function spriteJsonUrl(url: string, ver: string = SPRITE_VER): string {
   return url.replace(SPRITE_JSON, (_m, origin: string | undefined, rest: string) => `${origin ?? ""}/sprites/_v/${ver}/${rest}`);
 }
 
+
+/** dist/nginx-versions.conf (vite.config.ts writes it, the Dockerfile installs it): this build's real ART_VER and
+ *  SPRITE_VER for nginx.conf, which serves only these hashes under /art/_v/ and /sprites/_v/. */
+export const NGINX_VERSIONS = "nginx-versions.conf";
+export function nginxVersions(art: string, sprite: string): string {
+  if (!/^[0-9a-f]+$/.test(art) || !/^[0-9a-f]+$/.test(sprite)) throw new Error("versions must be hex hashes");
+  return `set $art_ver "${art}";\nset $sprite_ver "${sprite}";\n`;
+}

@@ -16,10 +16,12 @@ RUN npm install
 
 COPY . .
 COPY --from=art /art/ ./public/art/
-RUN npm run build
+# the build's versions go to nginx (nginx.conf includes them), not into the site
+RUN npm run build && mv dist/nginx-versions.conf /app/nginx-versions.conf
 
 FROM nginx:alpine
 COPY --from=build /app/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/nginx-versions.conf /etc/nginx/nexin-versions.conf
 EXPOSE 80
 CMD ["nginx", "-g", "daemon off;"]
