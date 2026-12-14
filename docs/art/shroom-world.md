@@ -366,6 +366,17 @@ plan's test).
   full frames and 3x crops of the focus archer in `~/nexin-art-work/arrows-step8/gd/volley3/`, contact sheet
   `~/nexin-art-work/arrows-step8/gd/volley3-sheet.png`.
 
+### Review 2026-12-14 (580c0c7c, in-game L2 volley every 1/15 s): PASS (pending owner motion check)
+
+- Rulings: release on 3.95 s (last frame of the full-draw hold) is right; loosing while the hands drop would be
+  wrong. Arrows that leave no standing arrow drive fully in along their flight line: accepted (reads as an impact
+  at 60 fps; never a vanish in mid-air).
+- Read in motion: drawn and held with the nocked arrow visible along her body (-0.52 to -0.32 s), one arrow leaves
+  the bow hand at -0.25 s, flies nose-first and turns steeper (-0.18 to +0.02 s), lands where the new hole appears
+  (+0.08 s). No line, beam, glow, flash or spark; no double arrow; no flag look. grep: only the troll's chains stroke.
+- Carry to the Castle step / later: the shaft renders pale cream, lighter than `#a07a4e`; brown it slightly so it
+  reads as wood, not a bright rod.
+
 ### Open note (not this step)
 
 Castle Squabble's bowmen use the same archer model and drew "lasers" too (owner 2026-12-11). Once this flight works,
