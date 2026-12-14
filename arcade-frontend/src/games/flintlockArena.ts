@@ -282,6 +282,24 @@ export function stairY(L: Layout, x: number, y: number): number | null {
   }
   return h;
 }
+/** The steepest the drawn ground under a Gunner may change, units a second: a bit over a flight climbed at run speed
+ *  (a level per tile at RUN 200 u/s). Stepping onto a flight from its side bends twice as steep over half a tile;
+ *  the eased height follows it at this rate instead of popping (CTO 2026-12-14: 14-18 px in one frame). */
+export const GROUND_RATE = 240;
+/** Off the stairs, a change bigger than this in one frame is a knock off a cliff: it snaps. On or next to a flight
+ *  it always eases: where a flight's top meets a lower side tile the bent profile still steps up to ~57 units. */
+export const GROUND_SNAP = 48;
+
+/** The drawn ground under a Gunner this frame, eased from last frame's (`prev`, null: first sight or a respawn)
+ *  toward `target` (FlintScene.ground) at GROUND_RATE. `stair`: on a ramp tile this frame or the last. In the air
+ *  (jz > 0) it follows at once: the feet are ground + jz from the server's z, so the arc stays exact. Draw-only. */
+export function easeGround(prev: number | null, target: number, dt: number, air: boolean, stair: boolean): number {
+  if (prev === null || air) return target;
+  const d = target - prev, max = GROUND_RATE * Math.min(Math.max(dt, 0), 0.25);
+  if ((!stair && Math.abs(d) > GROUND_SNAP) || Math.abs(d) <= max) return target;
+  return prev + Math.sign(d) * max;
+}
+
 function stairsOf(L: Layout): Map<number, Stair> {
   let idx = stairIndex.get(L);
   if (!idx) stairIndex.set(L, (idx = new Map(L.stairs.map((s) => [s.cy * L.heights.cols + s.cx, s]))));

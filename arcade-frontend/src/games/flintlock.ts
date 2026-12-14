@@ -389,7 +389,7 @@ export default function flintlock(c: GameCtx): GameClient {
       g2.textAlign = "center";
       for (let i = 0; i < ps.length; i++) {
         const p = ps[i] as any;
-        const s = scene.toScreen(p.x, p.y, overFeet(draw[i].jz, PLATE_LIFT), w, h); // rides the jump (ground + jz)
+        const s = scene.toScreen(p.x, p.y, overFeet(draw[i].jz, PLATE_LIFT), w, h, scene.drawnGround(p.id)); // rides the jump and the model's eased ground
         if (!s.on) continue;
         const label = p.st > 0 ? `${p.n} [${p.st}]` : p.n;
         g2.lineWidth = 3;

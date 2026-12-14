@@ -573,6 +573,15 @@ reproduced locally, so the verifier re-films it live after deploy.
 **Every review from step 3 on** includes a Red and a Green Gunner on each level at the game camera, in colour and
 greyscale, and the measured mean value of each level floor.
 
+
+**CTO follow-up (2026-12-14, game-dev): side-entry pop eased.** Crossing Quarry (8,13) -> (8,12) onto the flight's side
+still popped 14-18 px in a frame: where the flight's top blend meets the lower side tile, stairY steps up to ~57 units
+(a corner where three levels meet cannot be continuous). The Gunner's drawn ground is now eased per actor
+(`easeGround`, `GROUND_RATE` 240 u/s, a bit over climbing a flight at run speed): at most ~4 units a 60 fps frame,
+catching up within 0.3 s. On or next to a ramp tile it always eases; off the stairs a change over `GROUND_SNAP` (48)
+snaps (a knock off a cliff); first sight and respawn snap; in the air it follows at once (feet = ground + jz). The
+name plate and the carried flag ride the same eased ground. Draw-only: Heights, rayGround and aim are unchanged.
+Test: flintlockStairEdges.test.ts walks every x of that edge both ways at 60 fps with 76 ms hitches.
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock

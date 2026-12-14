@@ -45,6 +45,7 @@ vi.mock("./flintlockScene", () => ({
     arena() {} flash() {} shot() {} hit() {} puff() {} boom() {} splat() {} died() {} follow() {} resize() {} draw() {} destroy() {}
     pick() { return { x: 500, y: 500 }; }
     toScreen() { return { x: 640, y: 300, on: true }; }
+    drawnGround() { return null; }
   },
 }));
 

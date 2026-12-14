@@ -37,6 +37,7 @@ vi.mock("./flintlockScene", () => ({
     draw(_now: number, _dt: number, players: any[]) { drawn = players; }
     pick() { return { x: 500, y: 500 }; }
     toScreen(_x: number, _y: number, lift: number) { lifts.push(lift); return { x: 640, y: 300, on: true }; }
+    drawnGround() { return null; }
   },
 }));
 
@@ -140,14 +141,16 @@ describe("Flintlock: jump replaces roll (step 1)", () => {
 
   it("every overlay that rides a Gunner uses the drawn feet (ground + jz): plate, carried flag, grace ring", () => {
     expect(read("./flintlock.ts")).toMatch(/scene\.toScreen\(p\.x, p\.y, overFeet\(draw\[i\]\.jz, PLATE_LIFT\)/);
-    expect(read("./flintlockProps.ts")).toMatch(/ground\(p\.x, p\.y\) \+ overFeet\(p\.jz, FLAG_LIFT\)/);
+    expect(read("./flintlockProps.ts")).toMatch(/const gz = \(p\.id !== undefined \? drawn\?\.\(p\.id\) : null\) \?\? ground\(p\.x, p\.y\);/);
+    expect(read("./flintlockProps.ts")).toMatch(/gz \+ overFeet\(p\.jz, FLAG_LIFT\)/);
+    expect(read("./flintlock.ts")).toMatch(/PLATE_LIFT\), w, h, scene\.drawnGround\(p\.id\)\)/); // plate: the eased ground
     expect(read("./flintlockScene.ts")).toMatch(/this\.grace\.put\(p\.x, gunnerFeet\(gz, p\.jz\)/);
-    expect(read("./flintlockScene.ts")).toMatch(/new THREE\.Vector3\(x, this\.ground\(x, y\) \+ lift, y\)/); // toScreen's ground
+    expect(read("./flintlockScene.ts")).toMatch(/new THREE\.Vector3\(x, \(ground \?\? this\.ground\(x, y\)\) \+ lift, y\)/); // toScreen's ground
   });
 
   it("the scene puts a Gunner's feet at ground + jz (J1 on the client)", () => {
     const src = read("./flintlockScene.ts");
-    expect(src).toMatch(/const gz = this\.ground\(p\.x, p\.y\);/);
+    expect(src).toMatch(/const gz = \(a\.gz = easeGround\(a\.gz, this\.ground\(p\.x, p\.y\), dt, p\.jz > 0, st \|\| a\.st\)\);/);
     expect(src).toMatch(/z: gunnerFeet\(gz, p\.jz\)/);
   });
 

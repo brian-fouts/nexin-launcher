@@ -218,7 +218,8 @@ export class Props {
 
   /** Per frame: the dynamic things from the server's view (g: fl, pu, br, kg, m, pr) plus carried flags. */
   update(now: number, dt: number, g: any, ground: (x: number, y: number) => number,
-    carriers: { x: number; y: number; a: number; carry: number; jz?: number }[]) {
+    carriers: { id?: string; x: number; y: number; a: number; carry: number; jz?: number }[],
+    drawn?: (id: string) => number | null) {
     const { m, q, v, s, c } = this;
     // shots in flight
     this.balls.begin(); this.irons.begin(); this.pots?.begin();
@@ -289,7 +290,8 @@ export class Props {
       if (!o) break;
       o.material = this.teamMats[p.carry] ?? this.teamMats[0];
       o.visible = true;
-      o.position.set(p.x - Math.cos(p.a) * 10, ground(p.x, p.y) + overFeet(p.jz, FLAG_LIFT), p.y - Math.sin(p.a) * 10); // rides the jump
+      const gz = (p.id !== undefined ? drawn?.(p.id) : null) ?? ground(p.x, p.y); // the carrier's eased ground
+      o.position.set(p.x - Math.cos(p.a) * 10, gz + overFeet(p.jz, FLAG_LIFT), p.y - Math.sin(p.a) * 10); // rides the jump
       o.rotation.set(0.08 * Math.sin(now / 180), Math.PI / 2 - p.a + 0.15 * Math.sin(now / 400), 0);
       i++;
     }

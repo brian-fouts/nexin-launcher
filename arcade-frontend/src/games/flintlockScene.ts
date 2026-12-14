@@ -6,7 +6,7 @@
 // HUD shows the loading line, and on a failure its error (the C3 load gate).
 import * as THREE from "three";
 import { Heights, gunnerFeet, rayGround, type Static } from "./flintlockLogic";
-import { WALL_DRAW, arenaLayout, loadGate, stairY, type ArenaStatus, type Layout } from "./flintlockArena";
+import { WALL_DRAW, arenaLayout, easeGround, loadGate, stairY, type ArenaStatus, type Layout } from "./flintlockArena";
 import { arenaFetchUrls, arenaTextureUrls } from "./flintlockArenaTextures";
 import { ArenaView } from "./flintlockArenaView";
 import { KIT_PIECES, kitUrl, parseGlb, type Kit, type KitMesh } from "./flintlockKit";
@@ -22,7 +22,7 @@ const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the ru
 /** input: steering on (flintlockAnim moveInput): decides the land -> run hand-off (A4). */
 export type PlayerDraw = { id: string; tm: number; x: number; y: number; a: number; moving: boolean; jz: number; input?: boolean;
   firing: boolean; carry: number; shield: number | boolean; buffs: string[]; tar?: boolean }; // shield: the server's `sh`
-type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null };
+type Actor = { g: Gunner; tm: number; seen: number; diedAt: number | null; gz: number | null; st: boolean }; // gz: eased drawn ground, st: on a ramp tile last frame
 
 export class FlintScene {
   readonly renderer: THREE.WebGLRenderer;
@@ -161,6 +161,9 @@ export class FlintScene {
     if (H !== this.viewH) { this.viewH = H; this.props.setViewportHeight(H); }
   }
 
+  /** The eased ground a Gunner is drawn on (easeGround), for overlays that ride it; null if not drawn. */
+  drawnGround(id: string): number | null { return this.actors.get(id)?.gz ?? null; }
+
   /** Point the camera at a world spot (follow you; watchers: the middle). */
   follow(x: number, y: number, far = false) {
     const k = far ? 1.9 : 1;
@@ -178,9 +181,9 @@ export class FlintScene {
     return rayGround({ x: o.x, y: o.y, z: o.z }, { x: d.x, y: d.y, z: d.z }, this.hs, WALL_DRAW);
   }
 
-  /** Canvas position (CSS px) of a world point `lift` units above the ground. */
-  toScreen(x: number, y: number, lift: number, w: number, h: number): { x: number; y: number; on: boolean } {
-    const v = new THREE.Vector3(x, this.ground(x, y) + lift, y).project(this.camera);
+  /** Canvas position (CSS px) of a world point `lift` units above the ground (`ground`: a Gunner's drawnGround). */
+  toScreen(x: number, y: number, lift: number, w: number, h: number, ground?: number | null): { x: number; y: number; on: boolean } {
+    const v = new THREE.Vector3(x, (ground ?? this.ground(x, y)) + lift, y).project(this.camera);
     return { x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, on: v.z < 1 && Math.abs(v.x) < 1.2 && Math.abs(v.y) < 1.2 };
   }
 
@@ -221,13 +224,16 @@ export class FlintScene {
     if (this.art) {
       for (const p of players) {
         let a = this.actors.get(p.id);
-        if (!a || a.tm !== p.tm) { a?.g.dispose(); a = { g: new Gunner(this.art, p.tm, this.metres), tm: p.tm, seen: 0, diedAt: null }; this.actors.set(p.id, a); }
+        if (!a || a.tm !== p.tm) { a?.g.dispose(); a = { g: new Gunner(this.art, p.tm, this.metres), tm: p.tm, seen: 0, diedAt: null, gz: null, st: false }; this.actors.set(p.id, a); }
+        if (now - a.seen > 250 || a.diedAt !== null) a.gz = null; // back in sight or respawned: snap
         a.seen = now;
         a.diedAt = null;
         a.g.root.visible = true;
         const speed = p.moving ? RUN * (p.buffs?.includes("haste") ? 1.4 : 1) * (p.tar ? 0.5 : 1) : 0;
         const left = graceLeft(p.shield);
-        const gz = this.ground(p.x, p.y);
+        const st = !!this.layout && stairY(this.layout, p.x, p.y) !== null;
+        const gz = (a.gz = easeGround(a.gz, this.ground(p.x, p.y), dt, p.jz > 0, st || a.st));
+        a.st = st;
         a.g.update(now, dt, { x: p.x, y: p.y, z: gunnerFeet(gz, p.jz), a: p.a, speed, air: p.jz > 0, input: !!p.input, cranking: false,
           shield: left > 0, shieldLeft: left });
         if (left > 0) this.grace.put(p.x, gunnerFeet(gz, p.jz), p.y, graceFrac(p.shield)); // at the drawn feet
@@ -240,7 +246,7 @@ export class FlintScene {
       }
     }
     this.grace.end();
-    this.props.update(now, dt, g, (x, y) => this.ground(x, y), players);
+    this.props.update(now, dt, g, (x, y) => this.ground(x, y), players, (id) => this.drawnGround(id));
     this.renderer.render(this.scene, this.camera);
   }
 
