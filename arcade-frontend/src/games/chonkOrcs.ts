@@ -15,7 +15,7 @@ import { contactTimes, easeLine, footAt, footfallsBetween, waterLine } from "./c
 /** z: height above the ground; spin: a head-over-heels turn about the body's middle (Giant's Arm flight, chonkArm). */
 export type OrcDraw = { id: string; x: number; y: number; a: number; r: number; dragged: boolean; z?: number; spin?: number;
   /** 0..1: being pulled along a grapple's rope (step 7 F): a held reaching pose leaning toward the anchor, no gait. */
-  pulled?: number };
+  pulled?: number; air?: boolean };
 /** The pulled pose: the attack clip held at this share of its length (both arms out front, on the rope). */
 const PULL_POSE = 0.32, PULL_LEAN = 0.55;
 /** A foot planted this frame (wading: a ring where it went in). */
@@ -23,7 +23,7 @@ export type Step = { id: string; x: number; y: number; r: number };
 
 type Orc = { root: THREE.Object3D; mixer: THREE.AnimationMixer; acts: Map<string, THREE.AnimationAction>; current: string;
   last: [number, number] | null; speed: number; oneShot: number; dying: number | null; seen: boolean;
-  clip: THREE.Plane; line: number; pos: [number, number, number]; feet: (THREE.Object3D | undefined)[] };
+  clip: THREE.Plane; line: number; air?: boolean; pos: [number, number, number]; feet: (THREE.Object3D | undefined)[] };
 
 export class ChonkOrcs {
   ready = false;
@@ -226,6 +226,7 @@ export class ChonkOrcs {
       }
       o.last = [d.x, d.y];
       o.root.position.set(d.x, d.z ?? 0, d.y);
+      o.air = !!d.air || (d.z ?? 0) > 1; // held, thrown or on the rope: out of the water (no water line)
       o.pos[0] = d.x; o.pos[1] = d.y; o.pos[2] = d.a;
       o.root.scale.setScalar(orcHeight(d.r) / this.unit);
       if (d.spin) { // tumbling about its middle (half its height up): turn, then move the feet so the middle stays put
@@ -257,8 +258,8 @@ export class ChonkOrcs {
         if (dyingStep(o.dying, false, this.dieLen) === "gone") { this.drop(o); this.orcs.delete(id); continue; }
       } else if (!o.seen) { this.drop(o); this.orcs.delete(id); continue; } // out of sight (fog) or gone
       // the water line: where the ford's surface cuts it (a body lying in it sits half under), eased so it never pops
-      const depth = this.water ? this.water(o.pos[0], o.pos[1]) : 0, r = o.root.scale.x * this.unit / 4.5;
-      o.line = easeLine(o.line, waterLine(depth, r, o.dying !== null), dt);
+      const depth = this.water && !o.air ? this.water(o.pos[0], o.pos[1]) : 0, r = o.root.scale.x * this.unit / 4.5;
+      o.line = o.air ? 0 : easeLine(o.line, waterLine(depth, r, o.dying !== null), dt); // (in the air: no line at once)
       o.clip.constant = o.line > 0.5 ? -o.line : 1e5;
       // footfalls: the walk/run clip passing a foot's contact time
       const gait = o.dying === null && (o.current === "walk" || o.current === "run") ? o.acts.get(o.current) : undefined;

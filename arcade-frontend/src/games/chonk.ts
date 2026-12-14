@@ -18,6 +18,7 @@ import { ChonkOrcs } from "./chonkOrcs";
 import { ArmFlights } from "./chonkArm";
 import { GrapplePulls, drawFlyingGrapples, grapnelEye, preloadGrapnel, ropeTo } from "./chonkGrapple";
 import { WadeFx } from "./chonkWade";
+import { Bodies, headTop } from "./chonkBodyLogic";
 import { FlareFx } from "./chonkFlare";
 import { WallFx } from "./chonkWall";
 import { ItemFx } from "./chonkItems";
@@ -67,6 +68,7 @@ export default function chonk(c: GameCtx): GameClient {
   const wallFx = new WallFx(); // placed Walls: baked stakes, shudder, lean, collapse, lodged grapples (step 6)
   const wallSpots: [number, number][] = [], wallBites: [string, number, number][] = [];
   const flareFx = new FlareFx(); // thrown Flares: the burning stick and its smoke (step 5; the fog's cutout is bankFog's)
+  const drawnBodies = new Bodies(); // where each chonk is drawn this frame (held, thrown, pulled)
   const wade = new WadeFx(); // chonks wading the ford: rings, wakes, splashes (BANK_SWITCH on: plan step 3c/4)
   let river: [number, number] = [0, 0];
   const depthAt = (x: number, y: number) => waterDepth(x, y, river);
@@ -461,13 +463,12 @@ export default function chonk(c: GameCtx): GameClient {
       if (orcs.ready) {
         arms.update(chonks as any[], now); // Giant's Arm lobs: height and tumble from the rows' `th`
         for (const id of arms.landed) orcs.landed(id);
-        const img = orcs.render((chonks as any[]).map((ch) => {
-          const fl = arms.at(ch.id, now), gp = grapPose.get(ch.id); // a lob (held, then thrown); a grapple's pull
-          return { id: ch.id, x: fl ? fl.x : ch.x, y: fl ? fl.y : ch.y, a: gp ? gp.a : ch.a, r: ch.r, dragged: ch.dr,
-            z: fl ? fl.z : gp ? gp.z : 0, spin: fl ? fl.spin : 0, pulled: gp ? gp.lean : 0 };
-        }),
+        // the drawn bodies (a lob held then thrown; a grapple's pull): the orcs, the ford and the name/HP bar all use them
+        const drawn = drawnBodies.update(chonks as any[], (id) => arms.at(id, now), (id) => grapPose.get(id));
+        const img = orcs.render(drawn.map((b) => ({ id: b.id, x: b.x, y: b.y, a: b.a, r: b.r, dragged: !!b.dr, z: b.z,
+          spin: b.spin, pulled: b.pulled, air: b.air })),
           [g.w, g.h], (g.w + 2 * PAD) * f.s, (g.h + 2 * PAD) * f.s, dt);
-        if (bare) wade.update(chonks as any[], now, dt, g.river, depthAt);
+        if (bare) wade.update(drawn, now, dt, g.river, depthAt); // (in the air: no wake, no bow wave)
         if (bare) wade.drawUnder(g2, now, g.river, lineOf);
         // NO circle, ring or disc at or under any chonk: no team ring, no own-player ring, no shadow disc; nothing replaces
         // them (owner 2026-12-13; chonkNoFootCircles.test.ts)
@@ -477,14 +478,16 @@ export default function chonk(c: GameCtx): GameClient {
       for (const ch of chonks as any[]) {
         const mine = ch.id === me?.id;
         const r = ch.r;
-        if (orcs.ready) { // the orc is drawn; the shield, health and name go over it
-          const sy = ch.y - lift(ch.id); // (wading: on the water's surface, never under it)
-          wards.draw(g2, ch.id, ch.x, ch.y - headAbove(r) - 4, sy + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body
-          const top = ch.y - headAbove(r); // over the orc's head
-          bar(g2, ch.x, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
-          if (mine) drawMyLabels(g2, ch, top - 17, ch.y + r + 22, seen, avoid, now);
-          else label(g2, nameText(ch), keepX(ch.x, tw(g2, nameText(ch), 12), seen), top - 17, 12, TEAM[ch.tm]);
-          if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), ch.x, ch.y + r + 16, 12, "#ffe066");
+        if (orcs.ready) { // the orc is drawn; the shield, health and name go over it, following the drawn body (held,
+          // thrown or pulled: AD step 7 pass 2 round 2), not the server row
+          const b = drawnBodies.get(ch.id), ht = b ? headTop(b) : { x: ch.x, y: ch.y - headAbove(r) };
+          const bx = ht.x, by = ht.y + headAbove(r); // the drawn body's feet on screen (lifted when it's in the air)
+          wards.draw(g2, ch.id, bx, ht.y - 4, by - lift(ch.id) + r * 0.35, r * 1.3, fit.s * dpr, now); // the spawn-shield ward round the body (wading: on the surface)
+          const top = ht.y; // over the orc's head
+          bar(g2, bx, top - 12, 40, 5, ch.hp / (ch.mhp || 100), ch.hp > 40 ? "#51cf66" : "#ff6b6b");
+          if (mine) drawMyLabels(g2, b?.air ? { ...ch, x: bx } : ch, top - 17, by + r + 22, seen, avoid, now);
+          else label(g2, nameText(ch), keepX(bx, tw(g2, nameText(ch), 12), seen), top - 17, 12, TEAM[ch.tm]);
+          if (ch.bf?.length) label(g2, ch.bf.map((k: string) => SNACK[k]?.[0] || k).join(" "), bx, by + r + 16, 12, "#ffe066");
           continue;
         }
         g2.save(); // the 2D loading fallback: the body only (no shadow disc, no ring: owner 2026-12-13)

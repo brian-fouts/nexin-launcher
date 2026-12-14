@@ -12,7 +12,8 @@ import {
   type Ring, type TrailPt,
 } from "./chonkWadeLogic";
 
-export type Wader = { id: string; x: number; y: number; r: number; dr?: boolean; z?: number };
+/** `air` (or z over 1): held, thrown or pulled on a rope: no wake, no bow wave, its trail dropped. */
+export type Wader = { id: string; x: number; y: number; r: number; dr?: boolean; z?: number; air?: boolean };
 
 /** One pooled effect: k 2 a drag's foam puff at its leading edge (no rings, no droplets: owner 2026-12-13). */
 type Fx = Ring & { k: number };
@@ -53,7 +54,7 @@ export class WadeFx {
     for (const w of this.ws.values()) w.seen = false;
     for (const c of list) {
       let w = this.ws.get(c.id);
-      const d = depth(c.x, c.y), air = (c.z ?? 0) > 1, wet = d > 0.02;
+      const d = depth(c.x, c.y), air = !!c.air || (c.z ?? 0) > 1, wet = d > 0.02;
       if (!w) {
         w = { id: c.id, wet, air, dragged: !!c.dr, speed: 0, x: c.x, y: c.y, r: c.r, seen: true, trail: Array.from({ length: TRAIL_N }, () => ({ x: 0, y: 0, t: -1e9, k: 0 })), n: 0, head: 0,
           splashAt: 0, sprayAt: 0, dirX: 0, dirY: 1 };

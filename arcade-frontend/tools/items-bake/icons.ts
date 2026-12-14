@@ -240,18 +240,19 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     const s = new THREE.Scene();
     const big = orc("idle", 0.3); s.add(big); big.updateMatrixWorld(true);
     const elbow0 = at(bone(big, "RightForeArm")), hand0 = at(bone(big, "RightHand"));
-    const want = sp(1, 0.3).normalize(); // the arm reaching in from the lower left, the fist up at the right
+    const want = sp(1, 0.05).normalize(); // the arm reaching in from the lower left, the fist up at the right
     big.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(hand0.clone().sub(elbow0).normalize(), want));
     big.updateMatrixWorld(true);
     const elbow = at(bone(big, "RightForeArm")), hand = at(bone(big, "RightHand"));
-    const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(want, elbow.clone().addScaledVector(want, -orcTemplate!.h * 0.12)); // forearm, elbow and fist
+    const cut = new THREE.Plane().setFromNormalAndCoplanarPoint(want, elbow.clone().addScaledVector(want, -orcTemplate!.h * 0.05)); // AD round 2: the forearm level across the top, and the fist
     const shoulder = at(bone(big, "RightArm")), chest = at(bone(big, "Spine2")), out = shoulder.clone().sub(chest);
     out.addScaledVector(want, -out.dot(want)).normalize();
     const side = new THREE.Plane().setFromNormalAndCoplanarPoint(out, shoulder.clone().addScaledVector(out, -orcTemplate!.h * 0.06)); // not the other hand
-    big.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m.material as THREE.Material).clippingPlanes = [cut, side]; (m.material as THREE.Material).side = THREE.DoubleSide; } });
+    const end = new THREE.Plane().setFromNormalAndCoplanarPoint(want.clone().negate(), hand.clone().addScaledVector(want, orcTemplate!.h * 0.07)); // nothing past the fist
+    big.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) { (m.material as THREE.Material).clippingPlanes = [cut, side, end]; (m.material as THREE.Material).side = THREE.DoubleSide; } });
     // the small orc, posed upright first: arms raised overhead (so upside down they hang below its head), the free
     // (right) leg bent out at the knee
-    const small = orc("idle", 0.3); small.scale.setScalar(0.52); s.add(small); small.updateMatrixWorld(true);
+    const small = orc("idle", 0.3); small.scale.setScalar(0.62); s.add(small); small.updateMatrixWorld(true);
     const point = (name: string, child: string, dir: THREE.Vector3) => { // turn bone `name` so it points along dir (world)
       const b = bone(small, name), c = bone(small, child);
       small.updateMatrixWorld(true);
@@ -262,10 +263,11 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     };
     const lr = new THREE.Vector3().subVectors(at(bone(small, "LeftArm")), at(bone(small, "RightArm"))).normalize(), up = new THREE.Vector3(0, 1, 0);
     // arms flung out to the sides (upside down: a flailing T with the head hanging lowest, nothing over the body)
-    point("LeftArm", "LeftForeArm", lr.clone().add(up.clone().multiplyScalar(0.25))); point("LeftForeArm", "LeftHand", lr.clone().add(up.clone().multiplyScalar(-0.35)));
-    point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(0.25))); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(-0.35)));
-    point("RightUpLeg", "RightLeg", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(-0.75)));
-    point("RightLeg", "RightFoot", lr.clone().multiplyScalar(-1).add(up.clone().multiplyScalar(0.2)));
+    // arms raised straight overhead, a little apart (upside down: hanging straight down past the head, clear of the body)
+    point("LeftArm", "LeftForeArm", lr.clone().multiplyScalar(0.12).add(up)); point("LeftForeArm", "LeftHand", lr.clone().multiplyScalar(0.02).add(up));
+    point("RightArm", "RightForeArm", lr.clone().multiplyScalar(-0.12).add(up)); point("RightForeArm", "RightHand", lr.clone().multiplyScalar(-0.02).add(up));
+    point("RightUpLeg", "RightLeg", lr.clone().multiplyScalar(-0.3).add(up.clone().multiplyScalar(-1))); // the free leg straight up beside the held one (a narrow V)
+    point("RightLeg", "RightFoot", lr.clone().multiplyScalar(-0.3).add(up.clone().multiplyScalar(-1)));
     const along = at(bone(small, "Head")).sub(at(bone(small, "LeftFoot"))).normalize(); // foot -> head: turn it to point down
     small.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(along, new THREE.Vector3(0, -1, 0)));
     small.updateMatrixWorld(true);
@@ -277,7 +279,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     small.updateMatrixWorld(true);
     small.position.add(hand.clone().addScaledVector(want, orcTemplate!.h * 0.02).sub(at(bone(small, "LeftFoot"))));
     BOOST = 2.1; BIG = true;
-    const c = shoot(s, [...pointsOf(big, [cut, side], 2), ...pointsOf(small, [], 3)]);
+    const c = shoot(s, [...pointsOf(big, [cut, side, end], 2), ...pointsOf(small, [], 3)]);
     BOOST = 1; BIG = false;
     return c;
   },
