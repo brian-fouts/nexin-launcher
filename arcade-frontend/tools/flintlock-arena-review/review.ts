@@ -5,7 +5,8 @@
 //
 // Run: copy the private art (stage-arcade textures/flintlock and characters/game + guns/game) under
 // tools/flintlock-arena-review/.out/art/ (gitignored), start the arcade-frontend dev server, then
-// `python3 tools/flintlock-arena-review/save.py http://localhost:5300 <out dir> [gpu|swiftshader]`.
+// `python3 tools/flintlock-arena-review/save.py http://localhost:5300 <out dir> [gpu|swiftshader] [query]`;
+// query `film=1` films the stairs, `runstart=1` idle -> run starts on flat ground (the cloak streak fix).
 import * as THREE from "three";
 import { FlintScene, type PlayerDraw } from "../../src/games/flintlockScene";
 import { ARENA_FIXTURES } from "../../src/games/flintlockArena.fixture";
@@ -31,7 +32,8 @@ for (const [a, o] of Object.entries(JSON.parse(q.get("look") ?? "{}") as Record<
 }
 const levelsOnly = q.get("levels") === "1";
 const gapsOnly = q.get("gaps") === "1";
-const filmOnly = q.get("film") === "1"; // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
+const filmOnly = q.get("film") === "1";
+const runStartOnly = q.get("runstart") === "1"; // streak fix: idle -> run starts on flat ground, 50 fps, every frame // step 5 live review: a Gunner walked up and down a flight, 15 fps frames // jump plan step 3 (A8): only the gap shots (+ renderer.info)
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const luma = (r: number, g: number, b: number) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
@@ -242,6 +244,58 @@ async function film(fs: FlintScene, arena: string, st: Any, out: Record<string, 
   report[arena] = { film: rows };
 }
 
+/** Films idle -> run starts on flat ground (the cloak-streak FAIL): per start, a Red and a Green Gunner stand 0.5 s
+ *  facing one way, then run off another way at 250 u/s, drawn at 50 fps (dt 20 ms) like the live capture. Every frame
+ *  of the first 0.4 s is kept as a 240 px crop around each Gunner, and the report lists per frame the cloak's reach
+ *  behind the hips (the Cloak bones' farthest horizontal distance from the Hips, cm) and its tip height. */
+async function runStart(fs: FlintScene, arena: string, st: Any, out: Record<string, unknown>, report: Record<string, unknown>) {
+  const s = fs as Any, T = st.tile, g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] };
+  const spot0 = spot(st, 0, st.w * 0.3, st.h / 2) ?? [st.w / 2, st.h / 2];
+  const [x0, y0] = spot0;
+  const key = arena === "Quarry" ? "quarry" : "fort";
+  const rows: Any[] = [];
+  const v = new THREE.Vector3(), hip = new THREE.Vector3();
+  const reach = (id: string) => { // cm: farthest Cloak bone from the Hips, horizontally; and the lowest cloak bone's height above the feet
+    const a = s.actors.get(id);
+    let far = 0, low = Infinity;
+    if (!a) return { far: 0, low: 0 };
+    let hips: THREE.Object3D | null = null;
+    const cloak: THREE.Object3D[] = [];
+    a.g.root.traverse((o: THREE.Object3D) => { if (/Hips$/.test(o.name)) hips = o; if (/Cloak\d$/.test(o.name)) cloak.push(o); });
+    if (!hips) return { far: 0, low: 0 };
+    (hips as THREE.Object3D).getWorldPosition(hip);
+    for (const c of cloak) { c.getWorldPosition(v); far = Math.max(far, Math.hypot(v.x - hip.x, v.z - hip.z)); low = Math.min(low, v.y); }
+    const k = 100 / 41; // world units -> cm
+    return { far: Math.round(far * k), low: Math.round((low - a.g.root.position.y * 41) * k) };
+  };
+  const STARTS: [number, number][] = [[Math.PI / 2, Math.PI / 2], [0, Math.PI], [Math.PI / 2, 0], [-Math.PI / 2, Math.PI / 4]];
+  let t = 5000, n = 0;
+  for (const [si, [face, dirA]] of STARTS.entries()) {
+    let x = x0, y = y0;
+    const who = (moving: boolean, a: number) => [{ ...P("red", 0, x - 30, y, a), moving, input: moving },
+      { ...P("green", 1, x + 30, y + 40, a), moving, input: moving }];
+    for (let i = 0; i < 25; i++) { fs.follow(x, y); fs.draw(t += 20, 0.02, who(false, face), g); }
+    for (let i = 0; i < 20; i++) {
+      const a = i < 3 ? face + (dirA - face) * (i + 1) / 3 : dirA; // the facing blends over ~3 frames like the view pair
+      x += Math.cos(dirA) * 250 * 0.02; y += Math.sin(dirA) * 250 * 0.02;
+      fs.follow(x, y);
+      fs.draw(t += 20, 0.02, who(true, a), g);
+      const f = `s${si}_${String(i).padStart(2, "0")}`;
+      rows.push({ f, red: reach("red"), green: reach("green") });
+      const c = fs.renderer.domElement, crop = document.createElement("canvas");
+      crop.width = 480; crop.height = 240;
+      const sx = c.width / W, sy = c.height / H; // canvas px per CSS px
+      for (const [k, [px, py]] of [[0, [x - 30, y]], [1, [x + 30, y + 40]]] as const) {
+        const sp = fs.toScreen(px, py, 30, W, H);
+        crop.getContext("2d")!.drawImage(c, (sp.x - 60) * sx, (sp.y - 60) * sy, 120 * sx, 120 * sy, k * 240, 0, 240, 240);
+      }
+      out[`runstart_${key}_${f}`] = crop.toDataURL("image/png");
+      n++;
+    }
+  }
+  report[arena] = { runStart: rows, frames: n };
+}
+
 async function run() {
   const out: Record<string, unknown> = {};
   const report: Record<string, unknown> = {};
@@ -259,6 +313,7 @@ async function run() {
     if (fs.arenaStatus !== "ready") throw new Error(`${arena}: arena ${fs.arenaStatus}`);
     const g = { fl: st.bases.map(([x, y], tm) => ({ tm, st: "home", x, y })), pu: [], br: [], m: [], kg: [], pr: [] };
     if (filmOnly) { await film(fs, arena, st, out, report); fs.destroy(); continue; }
+    if (runStartOnly) { await runStart(fs, arena, st, out, report); fs.destroy(); continue; }
     // first frame after the gate (arena only), then steady frames
     const gl = fs.renderer.getContext(), one = new Uint8Array(4);
     const frame = (players: PlayerDraw[]) => { const a = performance.now(); fs.follow(st.w / 2, st.h / 2); fs.draw(performance.now(), 0.016, players, g); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return performance.now() - a; };

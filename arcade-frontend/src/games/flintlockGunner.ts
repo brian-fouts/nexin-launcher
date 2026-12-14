@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { LongGun, loadGun, muzzleFx, type GunTemplate } from "../art/longGuns";
 import { withTimeout } from "./flintlockLogic";
+import { CloakHang, GAIT, rigidCloak } from "./flintlockCloak";
 import { DERIVED, FADE, JumpAnim, UPPER, baseClip, fadeFor, pickClips, upperTrack, type ClipPick, type ClipState } from "./flintlockAnim";
 
 export const UNITS_PER_M = 41; // the Gunner is 1.79 m: 74 world units, the server's BODY_H
@@ -106,6 +107,9 @@ export class Gunner {
   private pick: ClipPick = { body: "idle", upper: null, scale: 1, fade: FADE };
   private clipState: ClipState = { dead: false, hit: false, attack: false, jump: "ground", speed: 0, cranking: false };
   private gunClip = { name: "", time: 0, duration: 0 };
+  private cloak: CloakHang; // the cloak hangs and sways in the clips that leave it rigid (flintlockCloak.ts)
+  private bodyActs: THREE.AnimationAction[] = []; // every body (not @upper) action, and whether its clip leaves the cloak rigid
+  private bodyRigid: boolean[] = [];
   dead = false;
   seen = 0;
 
@@ -123,10 +127,12 @@ export class Gunner {
       if (ONCE.has(baseClip(name))) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
       this.acts.set(name, a);
       this.base.set(name, baseClip(name));
+      if (!name.endsWith(UPPER)) { this.bodyActs.push(a); this.bodyRigid.push(rigidCloak(c)); }
     }
     this.jump = new JumpAnim(art.clips.get("jump_up")?.duration ?? 0.13, art.clips.get("jump_land")?.duration ?? 0.27);
     const names = new Map<string, THREE.Object3D>();
     body.traverse((o) => { if (o.name.startsWith("mixamorig")) names.set(o.name.replace(/^mixamorig:?/, ""), o); });
+    this.cloak = new CloakHang(this.root, (n) => names.get(n) ?? null);
     this.gun = new LongGun({ bone: (n) => names.get(n) ?? null, world: () => this.root.parent, crowd: true,
       ground: () => this.root.position.y, facing: () => _face.set(0, 0, 1).applyQuaternion(this.root.quaternion) });
     this.apply(this.pick);
@@ -215,11 +221,27 @@ export class Gunner {
 
   /** While dead (not in the server's view any more): the body lies, the gun drops and settles. */
   step(dt: number) {
+    this.cloak.restore();
     this.mixer.update(dt);
     this.root.updateMatrixWorld(true);
+    this.hang(dt);
     const key = this.upper ?? this.body, a = this.acts.get(key);
     if (a) { const c = this.gunClip; c.name = this.base.get(key) ?? key; c.time = a.time; c.duration = a.getClip().duration; }
     this.gun.update(dt, a ? this.gunClip : null, this.dead);
+  }
+
+  /** The rigid-cloak clips' share of the body pose (weights of running body actions), then the hang (no allocation). */
+  private hang(dt: number) {
+    let rigid = 0, all = 0;
+    for (let i = 0; i < this.bodyActs.length; i++) {
+      const a = this.bodyActs[i];
+      if (!a.enabled || !a.isScheduled()) continue;
+      const w = a.getEffectiveWeight();
+      all += w;
+      if (this.bodyRigid[i]) rigid += w;
+    }
+    const b = this.acts.get(this.body), d = b ? b.getClip().duration : 0;
+    this.cloak.apply(all > 0 ? rigid / all : 0, dt, GAIT[this.base.get(this.body) ?? ""] ?? null, b && d > 0 ? (b.time % d) / d : 0);
   }
 
   dispose() {
