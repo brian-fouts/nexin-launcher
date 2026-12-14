@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { CHAIN_FADE, CHAIN_FADE_STEPS, CHAIN_MAX_LINKS, ChainBatch, chainFade, type ChainCtx, type Rect } from "./chonkChain";
 import { CORNER_R, CORNER_SUBS, ChainPath, angleDiff, cornerR } from "./chonkChainPath";
-import { EASE_S, EASE_STEP, Ease, HookMotion, TURN_MAX } from "./chonkHookMotion";
+import { EASE_S, EASE_STEP, Ease, HookMotion, RESHAPE_S, TURN_MAX } from "./chonkHookMotion";
 
 /** A batch that records what a path emits: pieces of points with their fade flags. */
 class Rec {
@@ -218,6 +218,59 @@ describe("AD-A4 + HC9: a dragged chonk rides the drawn tip and turns <= 30 deg a
     const d2 = [{ id: "foe", x: 340, y: 40, a: Math.PI }];
     m.drags(a, b, 0.6, 1 / 60, d2, 1016);
     expect(Math.abs(angleDiff(0, d2[0].a))).toBeLessThanOrEqual(TURN_MAX + 1e-9); // asked to turn 180 deg
+  });
+});
+
+describe("art-director 3f motion fix round 1: a Wall cut never snaps the chain", () => {
+  /** The drawn chain resampled at n fractions of its length (thrower to eye). */
+  const resample = (pts: number[][], n = 60) => {
+    const L = len(pts), out: number[][] = [];
+    let i = 0, acc = 0;
+    for (let k = 0; k <= n; k++) {
+      const want = (k / n) * L;
+      while (i + 1 < pts.length - 1 && acc + Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) < want) {
+        acc += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); i++;
+      }
+      const [x0, y0] = pts[i], [x1, y1] = pts[Math.min(i + 1, pts.length - 1)], l = Math.hypot(x1 - x0, y1 - y0);
+      const u = l ? Math.min(1, (want - acc) / l) : 0;
+      out.push([x0 + (x1 - x0) * u, y0 + (y1 - y0) * u]);
+    }
+    return out;
+  };
+  /** wall_cut's shape: out round a bounce at (600, 200) to (300, 500) (hook speeds under 40 u a frame, so any bigger
+   *  step is the chain's own jump), cut, then straight home at 600 u/s. 30 Hz
+   *  snapshots, 60 fps frames: the drawn chain each frame. */
+  function run() {
+    const snaps: any[] = [];
+    for (let k = 0; k <= 15; k++) snaps.push(snap({ x: 600 - 20 * k, y: 200 + 20 * k, b: [600, 200] })); // out past the bounce (850 u/s)
+    const cut = [300, 500], d = Math.hypot(cut[0], cut[1]);
+    for (let k = 1; k <= 20; k++) snaps.push(snap({ x: cut[0] * (1 - (20 * k) / d), y: cut[1] * (1 - (20 * k) / d), st: 1 })); // no b: straight home
+    const m = new HookMotion(), frames: number[][][] = [];
+    for (let f = 0; f + 2 < 2 * snaps.length; f++) {
+      const k = f >> 1;
+      m.update(snaps[k], snaps[k + 1], (f % 2) / 2, 1 / 60);
+      const r = new Rec();
+      m.emit(asBatch(r), pos);
+      frames.push(r.all);
+    }
+    return frames;
+  }
+  it("no drawn chain point moves more than 40 u in one frame across the cut", () => {
+    const fr = run().map((p) => resample(p));
+    let worst = 0;
+    for (let f = 1; f < fr.length; f++) for (let i = 0; i < fr[f].length; i++)
+      worst = Math.max(worst, Math.hypot(fr[f][i][0] - fr[f - 1][i][0], fr[f][i][1] - fr[f - 1][i][1]));
+    expect(worst).toBeLessThanOrEqual(EASE_STEP);
+  });
+  it(`the bent chain is pulled straight over at least ${RESHAPE_S} s (>= 0.1 s), then it is the straight line home`, () => {
+    const fr = run();
+    const bent = (pts: number[][]) => Math.max(...pts.slice(0, -1).map(([x, y]) => Math.abs(x * 500 - y * 300) / Math.hypot(300, 500)));
+    const cutFrame = 30; // snapshot 15 -> 16 (the first without b)
+    let f = cutFrame;
+    while (f < fr.length && bent(fr[f]) > 2) f++;
+    expect((f - cutFrame) / 60).toBeGreaterThanOrEqual(0.1);
+    expect(f).toBeLessThan(fr.length - 4); // and it does end
+    expect(RESHAPE_S).toBeGreaterThanOrEqual(0.1);
   });
 });
 

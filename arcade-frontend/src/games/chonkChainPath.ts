@@ -70,6 +70,20 @@ export class ChainPath {
     this.len = this.cum[this.n - 1];
   }
 
+  /** Builds the path point by point (the Wall cut's straightening, chonkHookMotion): begin, add each point with the
+   *  hidden flag of the link it starts, end. */
+  begin(row: any) { this.row = row; this.n = 0; }
+  add(x: number, y: number, hid: number) {
+    const from = this.n - 1;
+    if (this.push(x, y) && from >= 0) this.hid[from] = this.pendingHid;
+    this.pendingHid = hid;
+  }
+  end() {
+    if (this.n === 1) { this.grow(2); this.pts[2] = this.pts[0]; this.pts[3] = this.pts[1]; this.cum[1] = 0; this.hid[1] = 0; this.n = 2; }
+    this.len = this.cum[this.n - 1];
+  }
+  private pendingHid = 0;
+
   /** The nearest point of the polyline to (x, y): writes its running length into out[0] and returns the distance.
    *  Searched from the tip's end: on a chain that crosses itself the newest pass wins a tie. */
   project(x: number, y: number, out: Float64Array): number {

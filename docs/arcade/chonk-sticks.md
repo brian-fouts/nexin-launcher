@@ -2472,6 +2472,23 @@ between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are i
 | Player p0 (fogged), 1280 | 0.46-0.63 / 1.15-1.36 | 0.15-0.18 / 0.64-0.71 |
 | Player p0 (fogged), 1920 | 0.33 / 1.01 | 0.17-0.30 / 0.74-1.16 |
 
+### 3f motion fix round 1 (game-dev, 2026-12-14): the Wall cut no longer snaps
+The art-director's 3f review failed wall_cut f28 to f29: in one frame the V-shaped chain became the straight
+thrower-to-hook line, and its middle jumped about 150 px. Fixed in arcade-frontend `chonkHookMotion.ts`:
+- **Reshape.** When a snapshot's chain no longer runs through the chain drawn last frame (any inner point more than
+  RESHAPE_MIN = 4 u off it), the drawn chain is kept and pulled onto the new one. Each old point moves to the new
+  chain's point at the same fraction of the length, over RESHAPE_S = 0.15 s, and no point moves more than 0.75 x 40 u
+  a frame. A reshape that is still running when the next snapshot lands goes on from where it is drawn and keeps its
+  end time. Hidden links stay hidden throughout (fog, AD-A5). A chain that only grows or shrinks along itself
+  (out, home) never reshapes.
+- **Home along the old chain.** The tip now goes home along the older chain only if the newer chain is that chain cut
+  back at the tip. After a Wall cut, the tip is still past a bounce that the newer chain no longer has, so it does not
+  retrace that bounce.
+- **Tests** (`chonkChainPath.test.ts`): through a wall_cut-shaped sequence (out round a bounce, cut, straight home;
+  30 Hz snapshots, 60 fps), no drawn chain point moves more than 40 u in one frame. The bend is pulled straight over
+  at least 0.1 s, then the chain is the straight line home.
+- Footage re-recorded with the verifier's harness at 30 fps: /tmp/chonk-3f-r2/.
+
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
 - Hooks thrown through the river reflect only off things you can see; none veer off.

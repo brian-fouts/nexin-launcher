@@ -7,6 +7,8 @@
 // - A dragged chonk rides the drawn tip (HC9) and turns at most TURN_MAX a frame (AD-A4).
 // - A server correction (the path changed under the tip, a Wall cut, a release) is eased: the drawn spot slides to
 //   the new one within EASE_S, never more than EASE_STEP a frame on top of the thing's own motion.
+// - The chain itself never swaps shape in one frame (art-director 3f, the Wall cut's V turning straight): the last
+//   drawn chain is pulled onto the new one over RESHAPE_S, no point more than EASE_STEP a frame.
 // Built from the raw snapshot rows: the paths are rebuilt once per snapshot, nothing is allocated per frame.
 import { HOOK_CURVE, HOOK_EYE, hookScale } from "./chonkArtLogic";
 import { angleDiff, ChainPath } from "./chonkChainPath";
@@ -24,6 +26,11 @@ export const MOVE_MAX = 3200;
 export const ON_CHAIN = 24;
 /** A dragged chonk is eased this long (s) after its drag ends (the release spot). */
 export const RELEASE_EASE = 0.4;
+/** Art-director 3f motion fix round 1: when the chain's shape changes under it (a Wall cut: the bent chain becomes the
+ *  straight line home), the last drawn chain is pulled onto the new one over at least this long (s) ... */
+export const RESHAPE_S = 0.15;
+/** ... if any of its points is farther than this (u) from the new chain (less: the new chain is drawn at once). */
+export const RESHAPE_MIN = 4;
 
 /** Turns `from` toward `to` by at most `max` radians. */
 export function turnToward(from: number, to: number, max = TURN_MAX): number {
@@ -80,12 +87,76 @@ export class HookTrack {
   a = NaN;
   row = { o: null as any, x: 0, y: 0, r: 0 }; // the drawn row (for the fog's reveal holes and the head draw)
   seen = 0;
+  /** The reshape (Wall cut): `pm` is the chain drawn while k < 1, the old chain's points (fp, at fraction fu of its
+   *  length, fh = their link's hidden flag) pulled onto the new chain at the same fractions. */
+  pm = new ChainPath();
+  k = 1;
+  private fp = new Float64Array(256); private fu = new Float64Array(128); private fh = new Uint8Array(128);
+  private fn = 0; private dk = 0;
+  private age = 0; private age0 = 0; // s since the reshape began; its age when this snapshot's part began
   private pair: [any, any] = [null, null];
   private tmp = new Float64Array(2);
+  private t2 = new Float64Array(2); // (the reshape's: tmp is what place() hands back)
+
+  /** The chain as drawn last frame (up to its tip) into fp/fu/fh. */
+  private capture() {
+    const src = this.k < 1 ? this.pm : this.path;
+    if (!src) { this.fn = 0; return; }
+    const s = src === this.pm ? src.len : Math.min(this.mode ? this.s : src.len, src.len);
+    if (s <= 0) { this.fn = 0; return; }
+    let m = 0;
+    for (let i = 0; i < src.n && src.cum[i] < s; i++) {
+      if (2 * m + 2 > this.fp.length) break; // (128 points: far past any chain's bounces)
+      this.fp[2 * m] = src.pts[2 * i]; this.fp[2 * m + 1] = src.pts[2 * i + 1];
+      this.fu[m] = src.cum[i] / s; this.fh[m] = src.hid[i]; m++;
+    }
+    if (2 * m + 2 <= this.fp.length) { src.at(s, this.t2); this.fp[2 * m] = this.t2[0]; this.fp[2 * m + 1] = this.t2[1]; this.fu[m] = 1; this.fh[m] = 0; m++; }
+    this.fn = m;
+  }
+
+  /** Where the drawn tip is on `path` (running length). */
+  private tipS() { return this.mode ? this.s : this.path!.len; }
+
+  /** How far the captured chain's inner points are off the new chain (0: it runs through them all, as when a chain
+   *  only grows or shrinks along itself), and the farthest any must move to its spot at the same fraction (`far`). */
+  private gap(): number {
+    let g = 0, far = 0;
+    const p = this.path!, s = this.tipS();
+    for (let i = 1; i + 1 < this.fn; i++) {
+      const x = this.fp[2 * i], y = this.fp[2 * i + 1];
+      // (the same bounce point as the new chain's: on it; a chain only growing or shrinking never projects)
+      if (!(i < p.n - 1 && p.pts[2 * i] === x && p.pts[2 * i + 1] === y)) g = Math.max(g, p.project(x, y, this.t2));
+      p.at(this.fu[i] * s, this.t2);
+      far = Math.max(far, Math.hypot(this.t2[0] - this.fp[2 * i], this.t2[1] - this.fp[2 * i + 1]));
+    }
+    this.far = far;
+    return g;
+  }
+  private far = 0;
+
+  /** One frame of the reshape: k toward 1 (at least RESHAPE_S, no point over EASE_STEP a frame), pm rebuilt. */
+  reshape(dt: number, tx: number, ty: number) {
+    if (this.k >= 1) return;
+    this.age += dt;
+    this.k = Math.min(1, this.k + Math.min(dt / Math.max(dt, RESHAPE_S - this.age0), this.dk));
+    if (this.k >= 1) return;
+    const p = this.path!, s = this.tipS(), k = this.k, pm = this.pm;
+    pm.begin(p.row);
+    pm.add(p.pts[0], p.pts[1], this.fh[0]);
+    for (let i = 1; i + 1 < this.fn; i++) {
+      p.at(this.fu[i] * s, this.t2);
+      const x = this.fp[2 * i], y = this.fp[2 * i + 1];
+      pm.add(x + (this.t2[0] - x) * k, y + (this.t2[1] - y) * k, this.fh[i]);
+    }
+    pm.add(tx, ty, 0); // the tip where it is placed this frame
+    pm.end();
+  }
 
   /** Places the tip for snapshot rows ra (older, may be null) and rb, blend t. */
   place(ra: any, rb: any, ca: Map<any, any>, cb: Map<any, any>, t: number) {
     if (this.pair[0] !== ra || this.pair[1] !== rb) {
+      const had = this.path !== null;
+      if (had) this.capture(); // before pa/pb are rebuilt
       if (ra && ra === this.pb.row) { const p = this.pa; this.pa = this.pb; this.pb = p; } // the newer is now the older
       if (ra && this.pa.row !== ra) build(this.pa, ra, ca.get(ra.o));
       if (this.pb.row !== rb) build(this.pb, rb, cb.get(rb.o));
@@ -96,9 +167,19 @@ export class HookTrack {
         const dA = this.pb.project(ra.x, ra.y, this.tmp), sA = this.tmp[0]; // the older tip on the newer chain
         const dB = this.pa.project(rb.x, rb.y, this.tmp), sB = this.tmp[0]; // the newer tip on the older chain
         if (dA <= dB && dA <= ON_CHAIN) { this.path = this.pb; this.mode = 1; this.s0 = sA; this.s1 = this.pb.len; }
-        else if (dB <= ON_CHAIN) { this.path = this.pa; this.mode = 2; this.s0 = this.pa.len; this.s1 = sB; }
+        // home along the older chain only if the newer one is the same chain cut back at the tip: the newer tip on the
+        // older chain's link past the newer's own bounces (a Wall cut's straight line home is not: the tip is still past
+        // a bounce the newer chain no longer has)
+        else if (dB <= ON_CHAIN && this.pa.linkAt(sB) <= this.pb.n - 2) { this.path = this.pa; this.mode = 2; this.s0 = this.pa.len; this.s1 = sB; }
         else { this.path = this.pb; this.s0 = this.s1 = this.pb.len; }
       }
+      if (had && this.fn > 2) { // the new chain far from the drawn one (a Wall cut): pull the drawn one onto it
+        this.s = this.mode ? this.s0 : this.path!.len;
+        const g = this.gap();
+        // a reshape already running goes on from where it is drawn and still ends RESHAPE_S after it began
+        if (g > RESHAPE_MIN) { this.age0 = this.k < 1 ? this.age : 0; this.age = this.age0; this.k = 0; this.dk = (EASE_STEP * 0.75) / this.far; }
+        else this.k = 1;
+      } else this.k = 1;
     }
     const p = this.path!;
     if (this.mode) { this.s = this.s0 + (this.s1 - this.s0) * t; p.at(this.s, this.tmp); return this.tmp; }
@@ -139,7 +220,8 @@ export class HookMotion {
       const ra = a === b ? null : ha.get(rb.o) ?? null;
       const p = tr.place(ra, rb, ca, cb, t);
       const fresh = tr.seen !== f - 1; // a new throw (or back in view): no easing from an old spot
-      if (fresh) tr.ease.reset();
+      if (fresh) { tr.ease.reset(); tr.k = 1; }
+      tr.reshape(dt, p[0], p[1]);
       tr.ease.step(p[0], p[1], dt);
       const target = tr.tangent();
       tr.a = fresh || tr.a !== tr.a ? target : turnToward(tr.a, target);
@@ -155,7 +237,7 @@ export class HookMotion {
    *  hook whose thrower is unseen (not in `pos`, the drawn chonks by id) draws only the chain the server sent past the fog (its first link is hidden). */
   emit(batch: ChainBatch, pos: Map<any, any>) {
     for (const tr of this.tracks.values()) {
-      const p = tr.path, o = pos.get(tr.row.o);
+      const o = pos.get(tr.row.o), shaping = tr.k < 1, p = shaping ? tr.pm : tr.path;
       if (!p) continue;
       if (!o && !p.hid[0]) continue; // (an unseen thrower's hook comes out of the fog without its chain)
       // the chain ends at the hook's eye (chonkArtLogic hookEye, inlined: no tuple a frame): up to the tip minus the
@@ -164,7 +246,7 @@ export class HookMotion {
       const c = Math.cos(tr.a), sn = Math.sin(tr.a);
       const ex = tr.row.x + c * lx - sn * ly, ey = tr.row.y + sn * lx + c * ly;
       const back = Math.max(0, -lx);
-      const s1 = tr.mode ? Math.max(0, tr.s - back) : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
+      const s1 = shaping ? Math.max(0, p.len - back) : tr.mode ? Math.max(0, tr.s - back) : Math.max(0, p.cum[Math.max(0, p.n - 2)]);
       const x0 = o ? o.x : p.pts[0], y0 = o ? o.y : p.pts[1]; // (the thrower where it is drawn)
       p.emit(batch, s1, x0, y0, ex, ey);
     }
