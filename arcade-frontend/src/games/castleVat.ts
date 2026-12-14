@@ -45,7 +45,8 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   model.updateMatrixWorld(true);
   const meshes: THREE.Mesh[] = [];
   model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.visible) meshes.push(m); });
-  const armor = armourMask(file, meshes); // (from the rest pose, before any clip is posed)
+  // (from the rest pose, before any clip is posed); a battle LOD carries its own (`_mask`.x, baked by tools/battle-lod)
+  const armor = battleMask(meshes)?.x ?? armourMask(file, meshes);
   // the merged vertex list: per mesh its offset; attributes uv / color filled where a mesh has none
   let V = 0;
   const offs: number[] = [];
@@ -182,6 +183,12 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   geometry.setAttribute("aVid", new THREE.BufferAttribute(vid, 1));
   geometry.setAttribute("aArmor", new THREE.BufferAttribute(armor, 1));
   geometry.setAttribute("aMat", new THREE.BufferAttribute(aMat.map((x) => Math.max(0, x)), 1));
+  const bm = battleMask(meshes);
+  if (bm) {
+    const mk = new Float32Array(V * 4);
+    for (let v = 0; v < V; v++) { mk[v * 4] = bm.x[v]; mk[v * 4 + 1] = bm.y[v]; mk[v * 4 + 2] = bm.z[v]; mk[v * 4 + 3] = bm.w[v]; }
+    geometry.setAttribute("aMask", new THREE.BufferAttribute(mk, 4));
+  }
   if (anyUv) geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
   if (anyColor) geometry.setAttribute("color", new THREE.BufferAttribute(col3, 3));
   const index: number[] = [];
@@ -202,6 +209,21 @@ export function bakeVat(model: THREE.Object3D, clips: (THREE.AnimationClip | nul
   pos.generateMipmaps = false;
   pos.needsUpdate = true;
   return { geometry, draws, pos, width: W, verts: U, clips: layout, bytes: posData.byteLength };
+}
+
+/** A battle LOD's per-vertex mask (docs/art/README.md "Battle LODs": x armour, y owner paint, z metalness, w roughness),
+ *  split by channel, or null when any of `meshes` has none (an ordinary model: armour from its rules, paint by material). */
+export function battleMask(meshes: THREE.Mesh[]): { x: Float32Array; y: Float32Array; z: Float32Array; w: Float32Array } | null {
+  if (!meshes.length || meshes.some((m) => !m.geometry.attributes._mask)) return null;
+  let n = 0;
+  for (const m of meshes) n += m.geometry.attributes.position.count;
+  const out = { x: new Float32Array(n), y: new Float32Array(n), z: new Float32Array(n), w: new Float32Array(n) };
+  let o = 0;
+  for (const m of meshes) {
+    const a = m.geometry.attributes._mask, c = m.geometry.attributes.position.count;
+    for (let i = 0; i < c; i++, o++) { out.x[o] = a.getX(i); out.y[o] = a.getY(i); out.z[o] = a.getZ(i); out.w[o] = a.getW(i); }
+  }
+  return out;
 }
 
 /** The VAT read in the vertex shader (PERF-1: one RGBA16UI texture; position = three half floats, normal octahedral). */
@@ -307,6 +329,50 @@ ${TIER_FRAG}
   return m;
 }
 
+/** A battle LOD's one draw (docs/art/README.md "Battle LODs"): its one material (the colour atlas) reading the VAT, with
+ *  what the merged materials used to say per vertex (`aMask`): y = 1 takes the instance's side colour (as a `paint`
+ *  member did: the colour, times the atlas), x the tier armour (as aArmor), z metalness, w roughness. */
+export function battleMaterial(src: THREE.Material, b: Baked, hasColor: boolean, file: string): THREE.Material {
+  const m = src.clone() as THREE.MeshStandardMaterial;
+  m.vertexColors = hasColor && (src as THREE.MeshStandardMaterial).vertexColors;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.vatPos = { value: b.pos };
+    sh.uniforms.vatW = { value: b.width };
+    sh.uniforms.vatU = { value: b.verts };
+    sh.uniforms.vatLast = { value: vatRows(b.clips) - 1 };
+    Object.assign(sh.uniforms, tierUniforms(file, TIER_GAIN));
+    const vs = sh.vertexShader;
+    sh.vertexShader = must(must(must(vs, "#include <common>", `#include <common>
+${VAT_VERT_DECL}
+attribute vec4 aMask; varying vec4 vMask;`), "#include <beginnormal_vertex>", `vec3 objectNormal = normalize(mix(vatN(aAnim.x), vatN(aAnim.y), aAnim.z));
+vec3 vatPosition = mix(vatP(aAnim.x), vatP(aAnim.y), aAnim.z);
+vPaint = aPaint.rgb; vFade = aAnim.w; vTier = aPaint.w; vArmor = aArmor; vMask = aMask;`), "#include <begin_vertex>", "vec3 transformed = vatPosition;");
+    const dissolve = "if (vFade < 0.999 && fract(sin(dot(floor(gl_FragCoord.xy), vec2(12.9898, 78.233))) * 43758.5453) > vFade) discard;";
+    let fs = must(sh.fragmentShader, "#include <common>", `#include <common>
+varying vec3 vPaint; varying float vFade; varying vec4 vMask;
+${TIER_FRAG_DECL}`);
+    fs = must(fs, "#include <map_fragment>", `${dissolve}
+if (vMask.y > 0.5) diffuseColor.rgb = vPaint;
+#include <map_fragment>
+if (vMask.y > 0.5) {
+${TIER_PAINT_FRAG}
+} else {
+${TIER_FRAG}
+}`);
+    // the normal atlas' blue is the roughness per texel (tools/battle-lod), its normal's z rebuilt from x and y
+    const rough = !!m.normalMap && !!src.userData?.battleRough;
+    fs = must(fs, "#include <roughnessmap_fragment>", must(THREE.ShaderChunk.roughnessmap_fragment, "float roughnessFactor = roughness;",
+      rough ? "float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;" : "float roughnessFactor = vMask.w;"));
+    if (rough) fs = must(fs, "#include <normal_fragment_maps>", must(THREE.ShaderChunk.normal_fragment_maps,
+      "vec3 mapN = texture2D( normalMap, vNormalMapUv ).xyz * 2.0 - 1.0;",
+      "vec3 mapN = vec3( texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0, 0.0 ); mapN.z = sqrt( max( 0.0, 1.0 - dot( mapN.xy, mapN.xy ) ) );"));
+    fs = must(fs, "#include <metalnessmap_fragment>", must(THREE.ShaderChunk.metalnessmap_fragment, "float metalnessFactor = metalness;", "float metalnessFactor = vMask.z;"));
+    sh.fragmentShader = fs;
+  };
+  m.customProgramCacheKey = () => `castle-vat2-battle-${m.normalMap && src.userData?.battleRough ? 1 : 0}`;
+  return m;
+}
+
 /** All units of one creature kind, one InstancedMesh (Horde's API: kill / update / ready / count). */
 export class VatHorde {
   readonly group = new THREE.Group();
@@ -345,7 +411,7 @@ export class VatHorde {
     const atk = c.clips.get(this.spec?.attack ?? "attack") ?? null;
     const die = c.clips.get("die") ?? null;
     const shriek = c.clips.get("shriek") ?? null;
-    const file = url.replace(/^.*\//, "").replace(/\.glb$/, "");
+    const file = url.replace(/^.*\//, "").replace(/(-battle)?\.glb$/, "");
     // walking kinds: the march clip (the Centaur's code gallop, else the Mixamo run reshaped to the march stride)
     const look = this.spec ? MARCH_LOOKS[this.spec.model] : undefined, stride = MARCH_STRIDE[this.kind], run = c.clips.get("run");
     const march = stride == null ? null : c.clips.get("gallop") ?? (look && run ? marchClip(c.model, run, c.unit, look) : null);
@@ -362,7 +428,10 @@ export class VatHorde {
     this.perHeight = c.perHeight;
     const paint = this.spec?.paint ? new RegExp(this.spec.paint, "i") : null;
     const hasColor = !!b.geometry.attributes.color;
-    const mats = b.draws.map((d) => vatMaterial(d, b, (m) => !!paint?.test(m.name), hasColor, file));
+    // a battle LOD (its `aMask`): one material, the mask says paint, armour, metal and roughness per vertex
+    const battle = !!b.geometry.attributes.aMask && b.draws.length === 1 && b.draws[0].members.length === 1;
+    const mats = battle ? [battleMaterial(b.draws[0].members[0], b, hasColor, file)]
+      : b.draws.map((d) => vatMaterial(d, b, (m) => !!paint?.test(m.name), hasColor, file));
     this.aAnim = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4);
     this.aPaint = new THREE.InstancedBufferAttribute(new Float32Array(this.cap * 4), 4); // side colour, tier
     this.aAnim.setUsage(THREE.DynamicDrawUsage); this.aPaint.setUsage(THREE.DynamicDrawUsage);

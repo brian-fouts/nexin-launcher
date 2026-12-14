@@ -34,6 +34,9 @@ export function drawPasses(r: PassRenderer, camera: THREE.Camera, passes: { scen
   r.toneMappingExposure = exposure;
 }
 
+/** A kind's battle LOD (private art, like the game LODs): `<model>-battle.glb`, built by tools/battle-lod. */
+export const battleUrl = (model: string) => `/art/characters/battle/${model}-battle.glb`;
+
 export class CastleUnits {
   ready = false;
   private renderer: THREE.WebGLRenderer;
@@ -53,7 +56,9 @@ export class CastleUnits {
   /** Dragon breaths to draw with the next render (world units). */
   breaths: Breath[] = [];
 
-  constructor() {
+  /** `battle`: draw each kind from its battle LOD (battleUrl: 1 primitive, 1 material; docs/art/README.md "Battle
+   *  LODs") instead of its game LOD. */
+  constructor(battle = false) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -73,7 +78,7 @@ export class CastleUnits {
       const h = new VatHorde(kind, UNIT_CAP * 2, CASTLE_ROSTER);
       this.hordes.set(kind, h);
       this.scene.add(h.group);
-      h.load(modelUrl(r.model), this.renderer.capabilities.maxTextureSize).then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
+      h.load(battle ? battleUrl(r.model) : modelUrl(r.model), this.renderer.capabilities.maxTextureSize).then(() => { if (!this.dead) this.ready = true; }).catch(() => { /* no art: the 2D markers stay */ });
     }
   }
 

@@ -528,6 +528,29 @@ harpy. Plus the Catapult Wagon (see its own section).
 - **Lighting:** the units' existing rig and UNITS_EXPOSURE; the atlas is authored so the same light gives the same
   colours (check the A/B, don't brighten to compensate).
 
+## Step 10 result (artist, 2026-12-14)
+
+Builder: `arcade-frontend/tools/battle-lod/` (build / ab / motion modes, `save.mjs` drives headless Chrome, muted).
+Each GLB is a finished character (`userData.battle` on its root): code clips stored, weapons skinned, one primitive,
+one material, colour atlas + normal atlas (roughness in its blue), `_MASK` per vertex. Over 2 MB the builder
+simplifies (meshoptimizer, props locked) only as far as the cap needs. A/B at game zoom / map zoom (over % / mean):
+
+| kind | model | tris | VAT MB | 0.67 | 0.126 | state |
+|---|---|---|---|---|---|---|
+| Orc Grunt | warrok | 3350 -> 2637 | 2.54 -> 2.00 | 0.65 / 2.82 | 0.14 / 2.34 | pass |
+| Archer | centaur | 3518 | 1.62 -> 1.60 | 0 / 0.54 | 0 / 0.72 | pass |
+| Wizard | nightshade | 2996 | 1.77 | 0 / 1.31 | 0 / 1.28 | pass |
+| Bowman | archer | 3105 -> 2282 | 2.49 -> 2.00 | 0.27 / 1.49 | 0.25 / 2.34 | pass (nocked arrow added) |
+| Raider | goblin | 3189 -> 2910 | 2.19 -> 1.99 | 0.01 / 1.31 | 0 / 1.13 | pass |
+| Knight | minotaur | 3000 -> 2695 | 2.20 -> 2.00 | 3.03 / 5.4 | 0.72 / 4.21 | held: per-texel metal lost |
+| Troll | troll | 2997 -> 1290 | 3.24 -> 1.99 | 25 / 15.6 | 4.8 / 7.8 | held: 2 MB needs 43 % tris |
+| Drake | fire-dragon | 6152 -> 3382 | 3.59 -> 2.00 | 3.12 / 3.43 | 5.3 / 4.15 | held: wing edges + cut |
+| Wyrm | harpy | 6416 | 5.69 | 0 / 0.17 | 0 / 0.13 | held: VAT (every vertex is a column) |
+
+Held kinds: the bake-rate lever (gaits/march at 12 fps: per-clip fps in castleVat, game-dev) saves ~20 %, not
+enough for Troll (3.24) or Wyrm (5.69) without a visible cut; the CTO decides their VAT cap. The wagon merge is
+not done yet.
+
 ## Catapult Wagon
 
 It is a roster kind but not a VAT horde: catapultWagon.ts moves rigid parts (frame, wheels, arm, rock, flag), 6 draws

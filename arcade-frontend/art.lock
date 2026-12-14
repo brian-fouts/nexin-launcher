@@ -10,6 +10,11 @@
 #   0f9e678543360d9aeb0510b5db9e0d67d019a3d3967b88825b1165c60e119f08  buildings/kit-spire.glb
 #   35a4c817937f0949174644a11c3a6afc54e10da9dc3f8c655bfa013e0f8eb8c5  buildings/log-house-2.glb
 #   e23bc903652039d00e50a2a860f17f201f3bc30a4e0405bd50cc2b635eada2a5  buildings/wall-tower.glb
+#   9c5f9ac00194e196cb8af54417d4cc276925cdfa535b1ea13181933e021c0f92  characters/battle/archer-battle.glb
+#   5ef4f4720bb05467b796204d08578be43ea180f91caf42ba228e75c4a9f096ba  characters/battle/centaur-battle.glb
+#   411da5042e54af5b0e0ef7c1c879d5a250629a98b849308be7ecc89a721aa7fd  characters/battle/goblin-battle.glb
+#   7d3ae6b3ba9330c6453a1164ea191f41e2a992b0d667f22fb895e15e3ef0e9c7  characters/battle/nightshade-battle.glb
+#   98933098c1d4cb83413cef2cc32e5d864d39b30a5091ba8bc0cec2b126a66da2  characters/battle/warrok-battle.glb
 #   a9b09e9df7d90d82b195b7ae0dbb7a33f016d6562d1955502a9cd93983f17fcb  characters/game/archer.glb
 #   af34e4c1bec3a872ef60cf613ed625d30f9f2705ce7a8fb94faeedfa69da1eaf  characters/game/centaur.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
@@ -41,4 +46,4 @@
 #   9f4356773eae3dcbffc19005172cf772fa2af7a26133340b17d28de057b3c369  textures/flintlock/quarry/rock_ground_diff_512.jpg
 #   d325af294129768aa6115fbaa706b51daadb52d54b57b7f0fa9f1e950b04413a  textures/flintlock/quarry/rocks_ground_01_diff.jpg
 #   2243ef1fda7b39c40358faffad1bd60ff6ed00c02c04de9b14f8d03772bfed62  textures/flintlock/quarry/rocks_ground_01_nor_gl.jpg
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:14272a73ee5992107f086321155c5cdf8d391f5efcaa04f000c7a2be48b7111c
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:f7f3d2965b5da7888e21158ec9bdd4d4b9090dbede1741858be9ce8301be0acd

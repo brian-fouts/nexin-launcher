@@ -87,6 +87,8 @@ export type Character = { model: THREE.Object3D; clips: Map<string, THREE.Animat
 export async function loadCharacter(url: string, spec?: RosterEntry): Promise<Character> {
   const g = await new GLTFLoader().loadAsync(url);
   const model = g.scene;
+  const done = battleOf(model);
+  if (done) return prebuilt(model, g.animations, done.unit, spec);
   let anims = g.animations;
   if (isCentaurRig(model)) hideCentaurGear(model, g.parser.json); // melee: no bow, quiver or arrows
   if (isCentaurRig(model) && !anims.some((c) => c.name === "walk")) {
@@ -107,6 +109,29 @@ export async function loadCharacter(url: string, spec?: RosterEntry): Promise<Ch
   wrap.add(model);
   const gait = clips.get(spec?.gait ?? "walk") ?? clips.get("walk");
   return { model: wrap, clips, unit: h, perHeight: gait ? measure(model, gait) / h : 0 };
+}
+
+/** A battle LOD's own record (docs/art/README.md "Battle LODs"; tools/battle-lod): the character as loadCharacter made it
+ *  (gear hidden, weapon skinned in, the centaur's and fliers' code clips, the tail pinned, feet on y = 0), stored in a
+ *  node's extras. `unit` = the height loadCharacter measured (before the weapon). Null: an ordinary model. */
+export function battleOf(scene: THREE.Object3D): { unit: number } | null {
+  let hit: { unit: number } | null = null;
+  scene.traverse((o) => {
+    const b = o.userData?.battle;
+    if (!hit && b && typeof b.unit === "number" && b.unit > 0) hit = { unit: b.unit };
+  });
+  return hit;
+}
+
+/** A battle LOD is finished already: its clips as stored, nothing hidden, attached or reshaped again. */
+function prebuilt(model: THREE.Object3D, anims: THREE.AnimationClip[], unit: number, spec?: RosterEntry): Character {
+  const clips = new Map<string, THREE.AnimationClip>();
+  for (const c of anims) clips.set(c.name, c);
+  const wrap = new THREE.Group();
+  wrap.add(model);
+  wrap.updateMatrixWorld(true);
+  const gait = clips.get(spec?.gait ?? "walk") ?? clips.get("walk");
+  return { model: wrap, clips, unit, perHeight: gait ? measure(model, gait) / unit : 0 };
 }
 
 /** All monsters of one kind as characters. `ready` once the model has loaded (until then the old renderer draws). */
