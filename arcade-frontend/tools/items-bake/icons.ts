@@ -113,7 +113,7 @@ function aim(o: THREE.Object3D, dir: THREE.Vector3) {
   const z = VIEW.clone(), x = dir.clone().sub(z.clone().multiplyScalar(dir.dot(z))).normalize(), y = new THREE.Vector3().crossVectors(z, x);
   o.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
 }
-const iron = () => new THREE.MeshStandardMaterial({ color: "#5a5652", roughness: 0.75, metalness: 0.6 });
+const iron = () => new THREE.MeshStandardMaterial({ color: "#3d3833", roughness: 0.7, metalness: 0.45 }); // dark worn matte iron (the game's hook)
 
 /** The meat hook (chonkArt's outline extruded, an eye, the barb at the point); `back`: the Backhook's second barb on the
  *  shank, raking back toward the eye. Shank along +x, the curve below. */
@@ -126,7 +126,7 @@ function meatHook(back = false): THREE.Group {
   const th = -Math.PI / 2 + Math.PI * 1.05, bx = 6 + Math.cos(th) * 8, by = 10 + Math.sin(th) * 8;
   const barb = (a: THREE.Vector2[]) => new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(a), { depth: 2.4, bevelEnabled: true, bevelThickness: 0.4, bevelSize: 0.3, bevelSegments: 1 }).translate(0, 0, -1.2), iron());
   g.add(barb([new THREE.Vector2(bx + 1.5, -(by - 1.5)), new THREE.Vector2(bx - 6, -(by + 4.5)), new THREE.Vector2(bx + 2.5, -(by + 1.5))]));
-  if (back) g.add(barb([new THREE.Vector2(2, 1.4), new THREE.Vector2(-9, 6.5), new THREE.Vector2(-2, 1.2)])); // up and back toward the eye
+  if (back) g.add(barb([new THREE.Vector2(6, 1.3), new THREE.Vector2(-8, 13), new THREE.Vector2(-3, 1.1)])); // up and back toward the eye (big: reads at 84 px)
   return g;
 }
 /** Iron chain links along `curve` every `pitch` (alternating flat / edge-on). */
@@ -208,11 +208,14 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     const log = stake(await wallMats(), 7.5, 62, 3, 0);
     log.position.copy(sp(-10, -32, -12)); log.updateMatrixWorld(true); s.add(log);
     log.traverse((o) => { if ((o as THREE.Mesh).isMesh) weather(o as THREE.Mesh, false); });
-    const h = meatHook(); aim(h, sp(1, 0.55).normalize()); h.position.copy(sp(14, 10, 2)); h.scale.setScalar(1.1); s.add(h);
+    // the chain comes in from the lower left, strikes the log's face and kinks back sharply; the hook flies off up right
+    const kink = sp(-2.5, 0, 6);
+    const h = meatHook(); aim(h, sp(1, 0.5).normalize()); h.position.copy(kink.clone().add(sp(28, 14))); h.scale.setScalar(1.1); s.add(h);
     h.updateMatrixWorld(true);
     const eye = new THREE.Vector3(-16, 0, 0).applyMatrix4(h.matrixWorld);
-    const kink = sp(-5, -3, 2); // where it struck the log: the chain bends sharply here
-    const c = chainAlong(curve([eye, eye.clone().lerp(kink, 0.5), kink, kink.clone().add(sp(4, -14)), kink.clone().add(sp(9, -30))]));
+    const path = new THREE.CurvePath<THREE.Vector3>();
+    path.add(new THREE.LineCurve3(kink.clone().add(sp(12, -34, 2)), kink)); path.add(new THREE.LineCurve3(kink, eye));
+    const c = chainAlong(path);
     s.add(c);
     return shoot(s, [...pointsOf(h, [], 1), ...pointsOf(c), ...pointsOf(log, [], 4)]);
   },

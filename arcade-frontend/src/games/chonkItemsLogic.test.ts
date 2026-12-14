@@ -30,13 +30,13 @@ describe("step 7: footprints match the server's bodies", () => {
 });
 
 describe("step 7: the totem's placing, topple and snap", () => {
-  it("driven in from above over ~0.25 s frame by frame, eased in (no pop), then a small shudder on impact", () => {
+  it("driven in from above over ~0.25 s frame by frame, solid from the first frame, then a small shudder on impact", () => {
     expect(PLANT).toBeCloseTo(0.25, 2);
     const frames = [0, 0.05, 0.1, 0.17, 0.24].map((t) => plantAt(t).frame);
     expect(frames[0]).toBe(1);
     expect(frames.at(-1)).toBe(PLANT_FRAMES);
     for (let i = 1; i < frames.length; i++) expect(frames[i]).toBeGreaterThanOrEqual(frames[i - 1]);
-    expect(plantAt(0).alpha).toBe(0);
+    expect(plantAt(0).alpha).toBe(1); // no see-through frame (art-director round 1)
     expect(plantAt(PLANT).frame).toBe(0);
     const shake = Array.from({ length: 30 }, (_, i) => Math.abs(plantAt(PLANT + (i / 30) * SHUDDER).dx));
     expect(Math.max(...shake)).toBeGreaterThan(0.5);

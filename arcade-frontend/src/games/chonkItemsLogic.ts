@@ -31,8 +31,9 @@ export const BOOM_FRAME = { x0: -64, y0: -112, w: 128, h: 150 };
 
 // ------------------------------------------------------------------------------------------------ totem
 /** Planting: driven in from above over PLANT s (baked frames: the post high, then lower, its foot going into the
- *  ground), then a small SHUDDER (units) on impact. The first FADE_IN s ease it in (never a pop). */
-export const PLANT = 0.25, PLANT_FRAMES = 3, FADE_IN = 0.06;
+ *  ground), then a small SHUDDER (units) on impact. Solid from the first frame (art-director round 1: no see-through
+ *  frame); it comes down from above, so it never pops up out of the ground. */
+export const PLANT = 0.25, PLANT_FRAMES = 3;
 export const PLANT_RAISE = [0.75, 0.42, 0.14]; // the post's lift (x TOTEM_H) in plant frames 1..3
 export const SHUDDER = 0.15, SHUDDER_AMP = 2;
 /** Expiry: leans and topples over TOPPLE s (frames at the angles below, accelerating), lies LIE s, fades over FADE s. */
@@ -63,7 +64,7 @@ export const totemAge = (tenths: number) => Math.max(0, TOTEM_SECS - tenths / 10
 /** `el` s after the plant: the plant frame (1..PLANT_FRAMES) or 0 once it stands, its alpha and the shudder (units). */
 export function plantAt(el: number): { frame: number; alpha: number; dx: number } {
   const frame = el >= PLANT ? 0 : Math.min(PLANT_FRAMES, 1 + Math.floor((Math.max(0, el) / PLANT) * PLANT_FRAMES));
-  return { frame, alpha: Math.min(1, Math.max(0, el) / FADE_IN), dx: shudderAt(el - PLANT) };
+  return { frame, alpha: el < 0 ? 0 : 1, dx: shudderAt(el - PLANT) };
 }
 /** A sideways shake (units) `t` s after an impact, dying out over SHUDDER. */
 export function shudderAt(t: number, amp = SHUDDER_AMP): number {
@@ -87,7 +88,7 @@ export const SETTLE = 0.3, SETTLE_FRAMES = 3;
 export const SETTLE_SINK = [0, 0.45, 0.8]; // the share of its final depth sunk in settle frames 1..3
 /** The blast: one fireball-and-dirt burst over BOOM s; a short dark smoke puff after it, gone by SMOKE_END s.
  *  On water: a white water column over SPLASH s instead. */
-export const BOOM = 0.4, BOOM_FRAMES = 5, SMOKE_FRAMES = 4, SMOKE_END = 1.2, SPLASH = 0.8, SPLASH_FRAMES = 6;
+export const BOOM = 0.4, BOOM_FRAMES = 6, SMOKE_FRAMES = 6, SMOKE_END = 1.2, SPLASH = 0.8, SPLASH_FRAMES = 8;
 /** A disarmed pot dropped at the thrower's feet lies DROP_LIE s, then fades over FADE s. */
 export const DROP_LIE = 0.5;
 

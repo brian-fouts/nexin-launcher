@@ -13,7 +13,8 @@ import {
   SETTLE_FRAMES, SETTLE_SINK, SMOKE_FRAMES, SNAP_DEG, SNAP_FRAMES, SPLASH_FRAMES, TOPPLE_DEG, TOPPLE_FRAMES, TOTEM_FRAME, TOTEM_R,
   boomSprite, potLooseSprite, potSettleSprite, potSprite, smokeSprite, splashSprite, totemPlantSprite, totemSnapSprite, totemSprite, totemToppleSprite,
 } from "../../src/games/chonkItemsLogic";
-import { boom, itemMats, pot, smoke, splash, totem, type ItemMats } from "./models";
+import { boomFrame, smokeFrame, splashFrame } from "./fx2d";
+import { itemMats, pot, POT_PROFILE, totem, type ItemMats } from "./models";
 
 type Box = { x0: number; y0: number; w: number; h: number };
 /** Renders `obj` into the world box `box` at `scale` px per unit. `clip`: nothing below the ground (or the water);
@@ -54,6 +55,11 @@ function shot(obj: THREE.Object3D, box: Box, scale: number, o: { clip?: boolean;
   return out;
 }
 
+/** The pot's radius at height y (its lathe profile, the belly side). */
+const profileR = (y: number) => {
+  for (let i = 1; i < POT_PROFILE.length; i++) { const [r0, y0] = POT_PROFILE[i - 1], [r1, y1] = POT_PROFILE[i]; if (y1 >= y && y0 <= y) return r0 + (r1 - r0) * ((y - y0) / (y1 - y0 || 1)); }
+  return POT_PROFILE[POT_PROFILE.length - 1][0];
+};
 const RIVER_POT = 5.5; // in the river the pot sits deeper (on the bed): only its spiked top breaks the surface
 
 async function bake() {
@@ -72,6 +78,11 @@ async function bake() {
   const P = (sink: number, water: boolean, debug = false) => { // sink: 0 = on the surface .. 1 = home to its shoulder
     const g = pot(m, { wet: water, collar: water ? 0 : sink });
     g.position.y = (1 - sink) * POT_DEPTH - (water ? RIVER_POT * sink : 0);
+    if (water) { // the waterline cut clean round the pot: a thin dark wet line where the surface meets it (no ripple, no bright ring)
+      const y = -g.position.y, r = profileR(y) + 0.25;
+      const line = new THREE.Mesh(new THREE.TorusGeometry(r, 0.3, 6, 40), new THREE.MeshBasicMaterial({ color: "#2a3440", transparent: true, opacity: 0.45, depthWrite: false }));
+      line.rotation.x = Math.PI / 2; line.position.y = y + 0.15; line.scale.z = 0.4; g.add(line);
+    }
     return shot(g, POT_FRAME, POT_SCALE, { clip: true, ground: water ? 0.34 : 0.46, water, debugR: debug ? MINE_R : 0 });
   };
   for (const water of [false, true]) {
@@ -85,9 +96,10 @@ async function bake() {
     const rim = new THREE.Vector3(9.4, 7.4, 0).applyMatrix4(g.matrix); g.position.sub(rim);
     put(potLooseSprite, shot(hang, LOOSE_FRAME, POT_SCALE, {}));
   }
-  for (let k = 1; k <= BOOM_FRAMES; k++) put(boomSprite(k), shot(boom(m, (k - 0.5) / BOOM_FRAMES), BOOM_FRAME, BOOM_SCALE, { clip: true }));
-  for (let k = 1; k <= SMOKE_FRAMES; k++) put(smokeSprite(k), shot(smoke((k - 0.5) / SMOKE_FRAMES), BOOM_FRAME, BOOM_SCALE, { clip: true }));
-  for (let k = 1; k <= SPLASH_FRAMES; k++) put(splashSprite(k), shot(splash((k - 0.5) / SPLASH_FRAMES), BOOM_FRAME, BOOM_SCALE, { clip: true, water: true }));
+  // the blast, smoke and water column: textured flipbooks painted in 2D (fx2d.ts)
+  for (let k = 1; k <= BOOM_FRAMES; k++) put(boomSprite(k), boomFrame(BOOM_FRAME, BOOM_SCALE, (k - 0.5) / BOOM_FRAMES));
+  for (let k = 1; k <= SMOKE_FRAMES; k++) put(smokeSprite(k), smokeFrame(BOOM_FRAME, BOOM_SCALE, (k - 0.5) / SMOKE_FRAMES));
+  for (let k = 1; k <= SPLASH_FRAMES; k++) put(splashSprite(k), splashFrame(BOOM_FRAME, BOOM_SCALE, (k - 0.5) / SPLASH_FRAMES));
   frames["items-sheet-debug"] = await sheet(frames);
   (window as any).__bake = { frames };
 }

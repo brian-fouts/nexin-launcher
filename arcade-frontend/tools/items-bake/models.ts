@@ -3,7 +3,7 @@
 // code (three.js) with the CC0 ambientCG Wood049 / Bark007 scans the Wall uses (tools/wall-bake/tex). Matte, worn orc
 // war-camp materials; no glow, no team colour. Shared by items.ts (the game's sprites) and icons.ts (the item icons).
 import * as THREE from "three";
-import { noise3, paleWood, rough, rustTexture, tex } from "../wall-bake/wall";
+import { noise3, paleWood, rough, tex } from "../wall-bake/wall";
 import {
   POT_DEPTH, POT_SHOULDER, STUMP_H, TOTEM_BASE, TOTEM_H, TOTEM_TOP, dirVec, type Dir,
 } from "../../src/games/chonkItemsLogic";
@@ -17,22 +17,40 @@ export type ItemMats = {
   clay: THREE.MeshStandardMaterial; tar: THREE.MeshStandardMaterial; dirt: THREE.MeshStandardMaterial; hemp: THREE.MeshStandardMaterial;
 };
 
-/** Weathered grey-brown post wood: Wood049's grain darkened (sun-bleached, rained on). */
-function postWood(scan: THREE.Texture): THREE.CanvasTexture {
-  const t = paleWood(scan), c = t.image as HTMLCanvasElement, g = c.getContext("2d")!;
-  const d = g.getImageData(0, 0, c.width, c.height), p = d.data;
-  for (let i = 0; i < p.length; i += 4) { p[i] *= 0.84; p[i + 1] *= 0.78; p[i + 2] *= 0.7; }
+/** Weathered grey-brown post wood: Wood049's grain (contrast lifted so it reads at sprite size), long dark weather
+ *  cracks running with the grain, and patches of Bark007's bark left on the hewn post (darker, rougher). */
+function postWood(scan: THREE.Texture, bark: THREE.Texture): THREE.CanvasTexture {
+  const t = paleWood(scan), c = t.image as HTMLCanvasElement, g = c.getContext("2d")!, W = c.width, H = c.height;
+  const bi = bark.image as HTMLImageElement, bc = document.createElement("canvas"); bc.width = W; bc.height = H;
+  const bg = bc.getContext("2d")!; bg.drawImage(bi, 0, 0, W, H);
+  const d = g.getImageData(0, 0, W, H), p = d.data, b = bg.getImageData(0, 0, W, H).data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4, u = x / W, v = y / H;
+    const l = (p[i] + p[i + 1] + p[i + 2]) / 765, k = 1 + 1.6 * (l - 0.5); // grain contrast
+    let r = p[i] * 0.86 * k, gg = p[i + 1] * 0.78 * k, bb = p[i + 2] * 0.68 * k;
+    // bark left on: blotches along the post (low-frequency noise), the scan's bark darkened brown
+    const patch = smooth(noise3(u * 9, v * 3.5, 1.7) + 0.18 * noise3(u * 40, v * 25, 4), 0.66, 0.72);
+    const bl = (b[i] + b[i + 1] + b[i + 2]) / 765;
+    r = r * (1 - patch) + (60 + 70 * bl) * patch; gg = gg * (1 - patch) + (46 + 56 * bl) * patch; bb = bb * (1 - patch) + (34 + 40 * bl) * patch;
+    // weather cracks: thin dark lines along the grain (v), wandering a little
+    for (let k2 = 0; k2 < 11; k2++) {
+      const cx = (k2 + 0.37 * Math.sin(k2 * 5.1)) / 11 + 0.012 * Math.sin(v * 13 + k2 * 2) + 0.006 * Math.sin(v * 41 + k2);
+      const len = smooth(noise3(k2 * 3.3, v * 4, 2.2), 0.45, 0.55), dd = Math.abs(u - cx) * W;
+      if (dd < 3 && len > 0) { const a = len * (1 - dd / 3) * 0.9; r *= 1 - a; gg *= 1 - a; bb *= 1 - a; }
+    }
+    p[i] = Math.min(255, r); p[i + 1] = Math.min(255, gg); p[i + 2] = Math.min(255, bb);
+  }
   g.putImageData(d, 0, 0); t.needsUpdate = true;
-  t.repeat.set(1.5, 2);
+  t.repeat.set(2, 1.4);
   return t;
 }
 /** Clay under old tar: a dark brown body with blacker runs of tar from the shoulder down and a few chips of red clay. */
 function clayTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = 256; c.height = 128;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#5a3f2c"; g.fillRect(0, 0, 256, 128);
+  g.fillStyle = "#2c2119"; g.fillRect(0, 0, 256, 128);
   for (let i = 0; i < 90; i++) { // mottling
-    const x = rnd(i, 1) * 256, y = rnd(i, 2) * 128, r = 3 + rnd(i, 3) * 10, l = rnd(i, 4) < 0.5 ? "70,48,32" : "44,30,21";
+    const x = rnd(i, 1) * 256, y = rnd(i, 2) * 128, r = 3 + rnd(i, 3) * 10, l = rnd(i, 4) < 0.5 ? "58,42,30" : "22,16,12";
     const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(${l},.7)`); gr.addColorStop(1, `rgba(${l},0)`);
     g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r);
   }
@@ -43,26 +61,26 @@ function clayTexture(): THREE.CanvasTexture {
   g.fillStyle = "rgba(24,17,12,.9)"; g.fillRect(0, 0, 256, 18);
   for (let i = 0; i < 10; i++) { // chipped tar: the clay shows through
     const x = rnd(i, 8) * 256, y = 30 + rnd(i, 9) * 90;
-    g.fillStyle = "rgba(128,70,44,.7)"; g.beginPath(); g.ellipse(x, y, 2 + rnd(i, 10) * 4, 1.5 + rnd(i, 11) * 2, rnd(i, 12) * 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(92,56,36,.55)"; g.beginPath(); g.ellipse(x, y, 1.5 + rnd(i, 10) * 2.5, 1.5 + rnd(i, 11) * 2, rnd(i, 12) * 3, 0, Math.PI * 2); g.fill();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping;
   return t;
 }
 
 export async function itemMats(): Promise<ItemMats> {
-  const [wc, bn] = await Promise.all([tex("wood049_color_512.jpg", true), tex("bark007_normal_512.jpg", false)]);
+  const [wc, bn, bk] = await Promise.all([tex("wood049_color_512.jpg", true), tex("bark007_normal_512.jpg", false, 2, 1.4), tex("bark007_color_512.jpg", true)]);
   const vc = { vertexColors: true };
   return {
-    wood: new THREE.MeshStandardMaterial({ map: postWood(wc), normalMap: bn, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95, ...vc }),
-    carve: new THREE.MeshStandardMaterial({ color: "#1c140e", roughness: 1 }), // the cut-in eye sockets and mouth (in shadow)
+    wood: new THREE.MeshStandardMaterial({ map: postWood(wc, bk), normalMap: bn, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.95, ...vc }),
+    carve: new THREE.MeshStandardMaterial({ color: "#140e0a", roughness: 1 }), // the cut-in eye sockets and mouth (in shadow)
     rope: new THREE.MeshStandardMaterial({ color: "#6e5f48", roughness: 1 }),
     leather: new THREE.MeshStandardMaterial({ color: "#4a2e1c", roughness: 0.8 }),
     bone: new THREE.MeshStandardMaterial({ color: "#cdbf9f", roughness: 0.75 }),
     herb: new THREE.MeshStandardMaterial({ color: "#6b6d38", roughness: 1 }),
     herbDry: new THREE.MeshStandardMaterial({ color: "#8a7646", roughness: 1 }),
-    iron: new THREE.MeshStandardMaterial({ map: rustTexture(), roughness: 0.75, metalness: 0.45 }),
+    iron: new THREE.MeshStandardMaterial({ color: "#56514c", roughness: 0.6, metalness: 0.7 }), // dark worn iron (a little rust is in the vertex colours)
     clay: new THREE.MeshStandardMaterial({ map: clayTexture(), roughness: 0.85, ...vc }),
-    tar: new THREE.MeshStandardMaterial({ color: "#1d1712", roughness: 0.7, ...vc }),
+    tar: new THREE.MeshStandardMaterial({ color: "#120d0a", roughness: 0.92, ...vc }),
     dirt: new THREE.MeshStandardMaterial({ color: "#3f3125", roughness: 1, flatShading: true, ...vc }),
     hemp: new THREE.MeshStandardMaterial({ color: "#c2ad84", roughness: 1 }), // pale twisted hemp (the grapple's rope)
   };
@@ -134,10 +152,11 @@ function dressing(m: ItemMats): THREE.Group {
   const nose = new THREE.Mesh(new THREE.ConeGeometry(2.4, 7, 4), m.wood);
   { const c = new Float32Array(nose.geometry.attributes.position.count * 3).fill(0.9); nose.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
   nose.rotation.x = Math.PI / 2 + 0.35; nose.position.set(0, 44.2, at(44.2) + 2.2); g.add(nose);
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(11, 2.6, 2), m.carve);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(11, 3.2, 2.4), m.carve);
   mouth.position.set(0, 38.6, at(38.6) + 0.1); g.add(mouth);
   for (let i = 0; i < 4; i++) {
-    const tooth = new THREE.Mesh(new THREE.BoxGeometry(1.3, 2.2, 1.2), m.bone);
+    const tooth = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 1.2), m.wood); // pegs left standing in the cut
+    { const c = new Float32Array(tooth.geometry.attributes.position.count * 3).fill(0.8); tooth.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
     tooth.position.set(-3.6 + i * 2.4 + (i > 1 ? 0.5 : 0), i % 2 ? 39.4 : 37.9, at(38.6) + 0.7); g.add(tooth);
   }
   // rope wraps and a leather band
@@ -149,25 +168,26 @@ function dressing(m: ItemMats): THREE.Group {
   band.position.y = 21; g.add(band);
   // the herb bundle, bound at the top, hanging on the right side
   const herbs = new THREE.Group();
-  for (let i = 0; i < 13; i++) {
-    const len = 11 + rnd(i, 1) * 6, a = rnd(i, 2) * Math.PI * 2, rr = rnd(i, 3) * 1.6;
-    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.55, len, 4), i % 3 ? m.herb : m.herbDry);
-    st.position.set(Math.cos(a) * rr, -len / 2 + 1.5, Math.sin(a) * rr); st.rotation.set((rnd(i, 4) - 0.5) * 0.35, 0, (rnd(i, 5) - 0.5) * 0.35); herbs.add(st);
+  for (let i = 0; i < 22; i++) {
+    const len = 14 + rnd(i, 1) * 9, a = rnd(i, 2) * Math.PI * 2, rr = rnd(i, 3) * 2.2;
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, len, 4), i % 3 ? m.herb : m.herbDry);
+    st.position.set(Math.cos(a) * rr, -len / 2 + 1.5, Math.sin(a) * rr); st.rotation.set((rnd(i, 4) - 0.5) * 0.7, 0, (rnd(i, 5) - 0.5) * 0.7); herbs.add(st);
     if (i % 2) { // a few leafy heads
-      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1.2, 5, 4), m.herbDry);
+      const leaf = new THREE.Mesh(new THREE.SphereGeometry(1.8, 5, 4), m.herbDry);
       leaf.scale.set(1, 1.8, 0.6); leaf.position.set(st.position.x * 1.4, -len + 1.5, st.position.z * 1.4); herbs.add(leaf);
     }
   }
   const tie = new THREE.Mesh(new THREE.TorusGeometry(1.9, 0.6, 5, 12), m.rope); tie.rotation.x = Math.PI / 2; herbs.add(tie);
-  herbs.position.set(postR(57) + 1.2, 57.5, 3.5); herbs.rotation.z = 0.12; g.add(herbs);
-  // two bones on a cord on the left side, crossed
-  for (const [k, rz] of [[0, 0.5], [1, -0.4]] as const) {
+  herbs.position.set(postR(57) * 0.45, 57.5, postR(57) * 0.6); herbs.rotation.set(-0.5, 0, -2.75); g.add(herbs); // tucked under the wrap, fanning up and out
+  // two bones lashed side by side down the post's left front, below the wraps (not crossed)
+  for (const k of [0, 1]) {
     const b = new THREE.Group();
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.75, 10, 6), m.bone); b.add(shaft);
-    for (const e of [-1, 1]) for (const s of [-1, 1]) {
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(1.25, 6, 5), m.bone); knob.position.set(s * 0.8, e * 5, 0); b.add(knob);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.75, 11, 6), m.bone); b.add(shaft);
+    for (const e of [-1, 1]) for (const s2 of [-1, 1]) {
+      const knob = new THREE.Mesh(new THREE.SphereGeometry(1.25, 6, 5), m.bone); knob.position.set(s2 * 0.8, e * 5.5, 0); b.add(knob);
     }
-    b.position.set(-postR(52) - 1.6 - k * 0.6, 50 - k * 1.5, 3 + k); b.rotation.z = rz; g.add(b);
+    const a = -0.85 + k * 0.28, y = 50 - k * 2.5, rr = postR(y) + 1.2;
+    b.position.set(Math.sin(a) * rr, y, Math.cos(a) * rr); b.rotation.set(0, a, 0.3 + k * 0.1); g.add(b);
   }
   return g;
 }
@@ -212,7 +232,7 @@ export function totem(m: ItemMats, water: boolean, pose: TotemPose = {}): THREE.
 
 // ------------------------------------------------------------------------------------------------ the mine
 /** The pot's profile (radius, height) from the foot up: a squat belly, the shoulder at y 0, a short neck and lip. */
-const POT_PROFILE: [number, number][] = [
+export const POT_PROFILE: [number, number][] = [
   [0, -POT_DEPTH], [6.5, -POT_DEPTH], [10, -POT_DEPTH + 3.5], [13.2, -8.5], [13.6, -4], [POT_SHOULDER, 0.4], [9.6, 3.2], [8.2, 4.6],
   [8.4, 5.6], [9.3, 6.1], [9.2, 7], [8.4, 7.1], [7.9, 6.2],
 ];
@@ -239,32 +259,28 @@ export function pot(m: ItemMats, opts: { wet?: boolean; dirty?: boolean; collar?
   // the tarred wooden lid inside the lip, a striker plate, the short tarred fuse with a frayed end
   const lid = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 1.2, 20), m.tar); lid.position.y = 6.1; g.add(lid);
   { const c = new Float32Array(lid.geometry.attributes.position.count * 3).fill(opts.wet ? 0.7 : 1); lid.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(5, 0.7, 3.2), m.iron); plate.position.set(-3, 7, 2.6); plate.rotation.y = 0.4; g.add(plate);
-  const fuse = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(1.5, 6.6, -0.5), new THREE.Vector3(2.2, 9.5, -0.8),
-    new THREE.Vector3(4, 11.2, 0.4), new THREE.Vector3(5.8, 11.4, 1.6)]), 10, 0.65, 6), m.tar);
+  const fuse = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0.5, 6.6, -0.5), new THREE.Vector3(1.2, 9.5, -0.8),
+    new THREE.Vector3(3, 11.2, 0.4), new THREE.Vector3(4.8, 11.4, 1.6)]), 10, 0.65, 6), m.tar);
   { const c = new Float32Array(fuse.geometry.attributes.position.count * 3).fill(opts.wet ? 0.7 : 1); fuse.geometry.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
   g.add(fuse);
-  const fray = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.6, 5), m.rope); fray.position.set(6.4, 11.3, 2); fray.rotation.z = -1.3; g.add(fray);
+  const fray = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.6, 5), m.rope); fray.position.set(5.4, 11.3, 2); fray.rotation.z = -1.3; g.add(fray);
   // rusty spikes round the shoulder, raking up and out; two short ones on the lid
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.3, len = 6.5 + rnd(i, 1) * 2.5;
-    const sp = new THREE.Mesh(new THREE.ConeGeometry(1.2, len, 5), m.iron);
+    const sp = new THREE.Mesh(new THREE.ConeGeometry(1.2, len, 6), m.iron);
     sp.position.set(Math.cos(a) * 10.4, 2.6 + len * 0.3, Math.sin(a) * 10.4);
     sp.lookAt(Math.cos(a) * 40, 2.6 + 34, Math.sin(a) * 40); sp.rotateX(Math.PI / 2); g.add(sp);
-  }
-  for (const [x, z] of [[3.5, -3.8], [-4.2, -1.5]]) {
-    const sp = new THREE.Mesh(new THREE.ConeGeometry(1, 4.5, 5), m.iron); sp.position.set(x, 8.8, z); sp.rotation.set(0.12 * z, 0, -0.1 * x); g.add(sp);
   }
   if (opts.collar && opts.collar > 0) { // earth pressed round the shoulder: a few flattened dark clods, uneven, gaps between
     for (let i = 0; i < 11; i++) {
       if (rnd(i, 51) < 0.2) continue;
       const a = (i / 11) * Math.PI * 2 + rnd(i, 52) * 0.4, d = POT_SHOULDER + 0.2 + rnd(i, 53) * 1.2, s = 1.2 + rnd(i, 54) * 0.9;
       const geo = new THREE.DodecahedronGeometry(s, 1); rough(geo, i + 9, 0.5);
-      const k = 0.75 + 0.3 * rnd(i, 55), c = new Float32Array(geo.attributes.position.count * 3);
+      const k = 0.5 + 0.2 * rnd(i, 55), c = new Float32Array(geo.attributes.position.count * 3);
       for (let j = 0; j < c.length; j += 3) { c[j] = k; c[j + 1] = k * 0.96; c[j + 2] = k * 0.9; }
       geo.setAttribute("color", new THREE.BufferAttribute(c, 3));
       const clod = new THREE.Mesh(geo, m.dirt);
-      clod.scale.set(1.3, 0.32 * opts.collar, 1); clod.rotation.y = -a;
+      clod.scale.set(1.6, 0.22 * opts.collar, 1.1); clod.rotation.y = -a;
       clod.position.set(Math.cos(a) * d * (opts.collarY ? 1.12 : 1), opts.collarY ?? 0, Math.sin(a) * d * (opts.collarY ? 1.12 : 1)); g.add(clod);
     }
   }
