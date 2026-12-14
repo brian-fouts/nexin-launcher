@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { IceLand, iceSky } from "../art/iceLand";
 import type { Ripple } from "../art/iceRipples";
-import { BOARD_MARGIN, CULL_CELL, CULL_MARGIN, METRES_PER_TILE, SCENERY_CHUNK, boardKey, boardMap, cullCellOf, overlaps, pinesClearOfPaths, toMetres, type Box } from "./iceBoardLogic";
+import { boardMargin, CULL_CELL, CULL_MARGIN, METRES_PER_TILE, SCENERY_CHUNK, boardKey, boardMap, cullCellOf, overlaps, pinesClearOfPaths, toMetres, type Box } from "./iceBoardLogic";
 import { treeSpots } from "../art/terrainLogic";
 import { tiltCamera } from "./iceBoardCamera";
 import { shadowBox } from "./iceBoardShadow";
@@ -75,8 +75,9 @@ export class IceBoard {
     this.land?.dispose();
     const board = boardMap(map);
     // the camera looks forward and down: no pines standing where they would cover the path (iceBoardLogic.ts)
-    // the landscape buffer (step 11): drifts, pines and props BOARD_MARGIN tiles past the map's edge all round
-    this.land = new IceLand(board, { margin: BOARD_MARGIN, ripples, trees: pinesClearOfPaths(treeSpots(board, BOARD_MARGIN), board), batch: SCENERY_CHUNK });
+    // the landscape buffer (step 11): drifts, pines and props boardMargin tiles past the map's edge all round
+    const margin = boardMargin(board);
+    this.land = new IceLand(board, { margin, ripples, trees: pinesClearOfPaths(treeSpots(board, margin), board), batch: SCENERY_CHUNK });
     this.scene.add(this.land.group);
     this.cellLand(this.land);
     const W = this.land.width, H = this.land.depth;

@@ -302,8 +302,12 @@ export const SURFACE_NOTES: Record<Surface, string> = {
 
 /**
  * Where snowy pines stand: deep in the drifts (at least `clear` tiles from any path, so they never block the view
- * of play), in clumps (noise), never on water, including the landscape beyond the map's edge. [x, z, scale] in tiles.
+ * of play), in clumps (noise), never on water, including the landscape beyond the map's edge: a dense forest along
+ * the edge, thinner (sparser clumps) more than BUFFER_EDGE tiles out, where a hero in a corner sees half a screen of
+ * it (a full forest there cost Polar Pickup L1 ~12 fps of GPU, step 11). [x, z, scale] in tiles.
  */
+export const BUFFER_EDGE = 6
+
 export function treeSpots(map: TileMap, margin: number, clear = 1.6, seed = 3): [number, number, number][] {
   const out: [number, number, number][] = []
   const rows = map.length, cols = map[0].length
@@ -314,7 +318,8 @@ export function treeSpots(map: TileMap, margin: number, clear = 1.6, seed = 3): 
       if (distanceToWalkable(map, jx, jz, 3) < clear) continue
       const inside = jx >= 0 && jz >= 0 && jx < cols && jz < rows
       const clump = noise2(jx * 0.28, jz * 0.28, seed + 2)
-      if (clump < (inside ? 0.52 : 0.42)) continue
+      const past = Math.max(-jx, -jz, jx - cols, jz - rows) // tiles past the map's edge
+      if (clump < (inside ? 0.52 : past < BUFFER_EDGE ? 0.42 : 0.62)) continue
       out.push([jx, jz, 0.75 + 0.5 * noise2(jx * 5, jz * 5, seed + 3)])
     }
   }

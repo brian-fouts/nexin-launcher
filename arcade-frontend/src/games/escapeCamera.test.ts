@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import escapeSrc from "./escape.ts?raw";
-import { BUFFER_TILES, cameraFit, cameraGoal, cameraScale, clampCenter, follow, halfViewTiles, MIN_TILE, pan, panBound, PAN_SPEEDS, recentreOnRespawn, RespawnRecentre, screenRect, steerKeys, visibleRect, VIEW_TILES } from "./escapeCamera";
+import { BUFFER_TILES, bufferTiles, cameraFit, cameraScale, clampCenter, follow, halfViewTiles, MIN_TILE, pan, panBound, PAN_SPEEDS, recentreOnRespawn, RespawnRecentre, screenRect, steerKeys, SUPPORTED_VIEWS, visibleRect, VIEW_TILES } from "./escapeCamera";
 
 const T = 32;
 describe("escape camera", () => {
@@ -112,10 +112,9 @@ describe("manual camera speed and respawn re-centre (plan docs/feedback-2026-12-
     rc.watch(false, false); rc.watch(true, false);
     expect(rc.started).toBe(0);
     rc.watch(false, true); rc.watch(true, true);
-    // the goal is the hero itself (cameraGoal), not a position clamped inside the map: no clamp any more
+    // the goal is the hero itself, not a position clamped inside the map: no clamp any more
     const W = 5000, H = 3000, vw = 1000, vh = 600, s = 1, me: [number, number] = [10, 10];
-    const goal = cameraGoal(me, vw, vh, W, H, s);
-    expect(goal).toEqual(me);
+    const goal = me;
     let cam: [number, number] = [2500, 1500];
     for (let i = 0; i < 180; i++) cam = panBound(...rc.step(cam, goal, none, 1 / 60, 450, s), W, H);
     expect(rc.active).toBe(false);
@@ -133,7 +132,9 @@ describe("manual camera speed and respawn re-centre (plan docs/feedback-2026-12-
 describe("the camera never stops at the map's edge; a landscape buffer fills the view (plan step 11)", () => {
   const T = 32;
   // Ice L2-ish, Shroom L2-ish and Polar L5-ish maps (tiles), at common window sizes (CSS px of the play view)
-  const maps: [string, number, number][] = [["ice", 145, 97], ["shroom", 185, 89], ["polar", 96, 70]];
+  // plus Polar L1-L3-sized maps, small enough to fit the screen whole (the camera still follows the hero)
+  const maps: [string, number, number][] = [["ice", 145, 97], ["shroom", 185, 89], ["polar", 96, 70],
+    ["polar L1", 50, 25], ["polar L2", 56, 31], ["polar L3", 64, 44]];
   const views: [number, number][] = [[1280, 660], [1366, 708], [1440, 820], [1920, 1020], [1920, 1080], [2560, 1380], [2560, 1080], [3440, 1440],
     [1024, 700], [810, 1000], [390, 760], [760, 390]];
   const corners = (W: number, H: number, inset: number): [number, number][] => [
@@ -142,10 +143,10 @@ describe("the camera never stops at the map's edge; a landscape buffer fills the
   ];
 
   it("with the hero at each corner and edge, Follow settles with the camera centre on the hero", () => {
-    for (const [, c, r] of maps) for (const [vw, vh] of views) {
-      const W = c * T, H = r * T, s = cameraScale(vw, vh, W, H, T);
+    for (const [, c, r] of maps) {
+      const W = c * T, H = r * T;
       for (const hero of corners(W, H, T * 1.5)) {
-        const goal = cameraGoal(hero, vw, vh, W, H, s);
+        const goal = hero;
         let cam: [number, number] = [W / 2, H / 2];
         for (let i = 0; i < 240; i++) cam = [follow(cam[0], goal[0], 1 / 60), follow(cam[1], goal[1], 1 / 60)];
         expect(Math.hypot(cam[0] - hero[0], cam[1] - hero[1])).toBeLessThan(1);
@@ -153,9 +154,23 @@ describe("the camera never stops at the map's edge; a landscape buffer fills the
     }
   });
 
-  it("a map that fits the screen whole stays whole and centred", () => {
-    const W = 50 * T, H = 25 * T, vw = 1920, vh = 1080, s = cameraScale(vw, vh, W, H, T);
-    expect(cameraGoal([T, T], vw, vh, W, H, s)).toEqual([W / 2, H / 2]);
+  it("on a map that fits the screen whole, the camera still follows the hero (owner: character always centred)", () => {
+    const W = 50 * T, H = 25 * T;
+    for (const [vw, vh] of views) {
+      const s = cameraScale(vw, vh, W, H, T), hero: [number, number] = [T, T];
+      let cam: [number, number] = [W / 2, H / 2];
+      for (let i = 0; i < 240; i++) cam = panBound(follow(cam[0], hero[0], 1 / 60), follow(cam[1], hero[1], 1 / 60), W, H);
+      const f = cameraFit(cam[0], cam[1], vw, vh, 0, s);
+      expect(Math.abs(hero[0] * f.s + f.ox - vw / 2), `${vw}x${vh}`).toBeLessThan(1);
+      expect(Math.abs(hero[1] * f.s + f.oy - vh / 2), `${vw}x${vh}`).toBeLessThan(1);
+    }
+    expect(escapeSrc).not.toMatch(/cameraGoal|W \/ 2, H \/ 2\] : \[W \/ 2/);
+  });
+
+  it("bufferTiles is BUFFER_TILES for big maps and grows for small ones to half the widest view", () => {
+    expect(bufferTiles(145, 97)).toBe(BUFFER_TILES);
+    expect(bufferTiles(185, 89)).toBe(BUFFER_TILES);
+    expect(bufferTiles(50, 25)).toBeGreaterThan(BUFFER_TILES); // Polar L1 at 3440x1440 shows ~60 tiles across
   });
 
   it("manual pan goes past the edge until the map would leave the screen, never into empty space", () => {
@@ -172,19 +187,20 @@ describe("the camera never stops at the map's edge; a landscape buffer fills the
   });
 
   it("the buffer is at least half a view wide at every supported window size", () => {
-    for (const [, c, r] of maps) for (const [vw, vh] of views) {
+    expect(SUPPORTED_VIEWS).toEqual(views);
+    for (const [name, c, r] of maps) for (const [vw, vh] of views) {
       const W = c * T, H = r * T, s = cameraScale(vw, vh, W, H, T);
       const [hx, hy] = halfViewTiles(vw, vh, s, T);
-      expect(hx, `${vw}x${vh}`).toBeLessThanOrEqual(BUFFER_TILES);
-      expect(hy, `${vw}x${vh}`).toBeLessThanOrEqual(BUFFER_TILES);
+      expect(hx, `${name} ${vw}x${vh}`).toBeLessThanOrEqual(bufferTiles(c, r));
+      expect(hy, `${name} ${vw}x${vh}`).toBeLessThanOrEqual(bufferTiles(c, r));
     }
   });
 
   it("with the hero at a corner, the whole view lies inside map + buffer (nothing past the landscape)", () => {
     for (const [, c, r] of maps) for (const [vw, vh] of views) {
-      const W = c * T, H = r * T, s = cameraScale(vw, vh, W, H, T), B = BUFFER_TILES * T;
+      const W = c * T, H = r * T, s = cameraScale(vw, vh, W, H, T), B = bufferTiles(c, r) * T;
       for (const hero of [...corners(W, H, 0), ...corners(W, H, T)]) {
-        const [cx, cy] = cameraGoal(hero, vw, vh, W, H, s);
+        const [cx, cy] = hero;
         const r4 = screenRect(cameraFit(cx, cy, vw, vh, 0, s), vw, vh, 0);
         expect(r4[0]).toBeGreaterThanOrEqual(-B - 1e-6); expect(r4[1]).toBeGreaterThanOrEqual(-B - 1e-6);
         expect(r4[2]).toBeLessThanOrEqual(W + B + 1e-6); expect(r4[3]).toBeLessThanOrEqual(H + B + 1e-6);
@@ -201,7 +217,7 @@ describe("the camera never stops at the map's edge; a landscape buffer fills the
 
   it("escape.ts never clamps the camera (Shroom World, Ice Shenanigans, Polar Pickup)", () => {
     expect(escapeSrc).not.toMatch(/clampCenter/);
-    expect(escapeSrc).toMatch(/cameraGoal\(/);
+    expect(escapeSrc).toMatch(/const target: \[number, number\] = lead \? \[lead\.x, lead\.y\]/);
     expect(escapeSrc).toMatch(/panBound\(/);
     expect(escapeSrc).toMatch(/recentre\.step\(cam, target,/); // the re-centre aims at the hero, not a clamped spot
   });

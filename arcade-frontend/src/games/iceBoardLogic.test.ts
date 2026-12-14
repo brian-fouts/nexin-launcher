@@ -88,3 +88,21 @@ describe("the board's landscape buffer is culled by cells (plan step 11: buffer 
     expect(iceBoardSrc).toMatch(/matrixWorldAutoUpdate = false/);
   });
 });
+
+describe("the landscape buffer's pines (step 11)", () => {
+  it("stand dense along the map's edge and thinner deep in the buffer (GPU: half a screen of forest in a corner)", async () => {
+    const { treeSpots, BUFFER_EDGE } = await import("../art/terrainLogic");
+    const cols = 50, rows = 25, margin = 30;
+    const map = Array.from({ length: rows }, (_, r) => (r === 12 ? ".".repeat(cols) : "#".repeat(cols)));
+    const spots = treeSpots(map, margin);
+    const past = ([x, z]: [number, number, number]) => Math.max(-x, -z, x - cols, z - rows);
+    const near = spots.filter((p) => past(p) > 0 && past(p) < BUFFER_EDGE).length;
+    const deep = spots.filter((p) => past(p) >= BUFFER_EDGE).length;
+    // per tile of area: the ring 0..BUFFER_EDGE vs BUFFER_EDGE..margin
+    const area = (a: number, b: number) => (cols + 2 * b) * (rows + 2 * b) - (cols + 2 * a) * (rows + 2 * a);
+    const nearD = near / area(0, BUFFER_EDGE), deepD = deep / area(BUFFER_EDGE, margin);
+    expect(deepD).toBeGreaterThan(0.05); // still a forest out there, not a bare plain
+    expect(deepD).toBeLessThan(nearD * 0.75);
+  });
+});
+

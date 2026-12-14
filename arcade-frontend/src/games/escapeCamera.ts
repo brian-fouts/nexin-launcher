@@ -1,7 +1,6 @@
 // The escape games' camera (owner: big maps scroll left, right, up and down; two modes: follow the player, or manual
 // with the arrow keys; the mode itself lives in the shared HUD, hud.ts). Pure (tested); escape.ts and bling.ts use it.
 import type { Fit } from "../util";
-import { worldBiggerThanScreen } from "./hudLogic";
 
 /** Tiles across the screen when the map is bigger than the screen (a tile is never drawn smaller than MIN_TILE px). */
 export const VIEW_TILES = 32;
@@ -28,7 +27,7 @@ export function cameraScale(vw: number, vh: number, W: number, H: number, T: num
 }
 
 /**
- * Tiles of unwalkable landscape drawn round every escape map (plan docs/feedback-2026-12-13.md step 11; owner: the
+ * The least tiles of unwalkable landscape drawn round every escape map (plan docs/feedback-2026-12-13.md step 11; owner: the
  * follow camera never clamps at the edges, an unreachable landscape buffer means the world edge never shows). At
  * least half the view (halfViewTiles) at every supported window: 16:9 up to 21:9 desktops, laptops, tablets, phones.
  * Shroom World: patchwork + giant mushrooms; Ice/Polar: snow drifts on the 3D board, the bank tiles on the flat one.
@@ -40,12 +39,22 @@ export function halfViewTiles(vw: number, vh: number, s: number, T: number): [nu
   return [vw / s / T / 2, vh / s / T / 2];
 }
 
+/** The play-view sizes (CSS px) the landscape buffer is sized for: laptops to 3440x1440 ultrawide, tablets, phones. */
+export const SUPPORTED_VIEWS: readonly [number, number][] = [[1280, 660], [1366, 708], [1440, 820], [1920, 1020], [1920, 1080],
+  [2560, 1380], [2560, 1080], [3440, 1440], [1024, 700], [810, 1000], [390, 760], [760, 390]];
+
 /**
- * Where the escape games' camera aims: at the hero, everywhere (never clamped at the map's edge: the landscape
- * buffer fills the view there). A map that fits the screen whole is shown whole, centred.
+ * Tiles of landscape round a `cols` x `rows` map: BUFFER_TILES, or more for a small map shown whole (the camera
+ * always centres the hero, so a hero in a corner shows half a view of buffer on two sides): at least half the view
+ * at every SUPPORTED_VIEWS size. Ice Shenanigans and Shroom World maps: 24; Polar Pickup's first levels: more.
  */
-export function cameraGoal(target: readonly [number, number], vw: number, vh: number, W: number, H: number, s: number): [number, number] {
-  return worldBiggerThanScreen(W, H, s, vw, vh) ? [target[0], target[1]] : [W / 2, H / 2];
+export function bufferTiles(cols: number, rows: number, T = 32): number {
+  let b = BUFFER_TILES;
+  for (const [vw, vh] of SUPPORTED_VIEWS) {
+    const [hx, hy] = halfViewTiles(vw, vh, cameraScale(vw, vh, cols * T, rows * T, T), T);
+    b = Math.max(b, Math.ceil(hx), Math.ceil(hy));
+  }
+  return b;
 }
 
 /** The manual camera's only bound: its centre stays over the map, so the map is always on screen (never empty space;
@@ -109,7 +118,7 @@ export class RespawnRecentre {
     this.prev = alive;
   }
 
-  /** The manual camera's next centre: eases to `goal` (my player itself, cameraGoal) while re-centring,
+  /** The manual camera's next centre: eases to `goal` (my player itself: never clamped) while re-centring,
    *  else pans with the arrows at `speed`; `s` px per world unit. */
   step(cam: readonly [number, number], goal: readonly [number, number], keys: Set<string>, dt: number, speed: number, s: number): [number, number] {
     const [dx, dy] = pan(keys, dt, speed);

@@ -10,7 +10,7 @@ import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, p
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
-import { BUFFER_TILES, cameraFit, cameraGoal, cameraScale, follow, PAN_SPEEDS, panBound, RespawnRecentre, screenRect, steerKeys, visibleRect } from "./escapeCamera";
+import { bufferTiles, cameraFit, cameraScale, follow, PAN_SPEEDS, panBound, RespawnRecentre, screenRect, steerKeys, visibleRect } from "./escapeCamera";
 import { Hud } from "./hud";
 import { worldBiggerThanScreen, type ScoreRow } from "./hudLogic";
 import { RESEND_GAP_MS, targetDue } from "./sendRate";
@@ -384,7 +384,8 @@ export default function escape(c: GameCtx): GameClient {
       const mine = g.pl.find((p: any) => p.id === g.me?.id);
       const lead = (mine?.al ? mine : null) ?? g.pl.find((p: any) => p.al && (!g.me || p.tm === g.me.tm)) ?? g.pl.find((p: any) => p.al) ?? mine ?? g.pl[0];
       // the camera aims at the hero itself and never stops at the map's edge (step 11: a landscape buffer fills the view)
-      const target = cameraGoal(lead ? [lead.x, lead.y] : [W / 2, H / 2], w, vh, W, H, s);
+      // (always, even on a map that fits the screen whole: owner, the follow camera keeps the character centred)
+      const target: [number, number] = lead ? [lead.x, lead.y] : [W / 2, H / 2];
       if (!cam || camLevel !== g.lvl.i) { cam = target; camLevel = g.lvl.i; }
       hud.hold(loading);
       hud.fit();
@@ -436,7 +437,7 @@ export default function escape(c: GameCtx): GameClient {
         const pr: [number, number, number, number] = [scr[0] - pad, scr[1] - pad, scr[2] + pad, scr[3] + pad];
         patchNow = now;
         layers.patch(pr, M, patchDraw); // its own low-res layer, scaled up by the GPU (escapeLayers.ts)
-        if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, BUFFER_TILES); shroomKey = g.lvl.i; } // out into the buffer (step 11)
+        if (shroomKey !== g.lvl.i) { shrooms = mushroomSpots(g.lvl.map, 2, 23, bufferTiles(g.lvl.map[0].length, g.lvl.map.length, T)); shroomKey = g.lvl.i; } // out into the buffer (step 11)
         const px = f.s * Math.min(2, window.devicePixelRatio || 1); // screen pixels per world unit (sprite bake size; not the breathing)
         for (const m of shrooms) {
           const x = (m.col + 0.5) * T, y = (m.row + 0.9) * T;

@@ -1,11 +1,11 @@
 // The ice games' 3D board: pure helpers (tested). The server's map letters (arcade-backend escape.py) become the
 // shared ice landscape's letters (src/art/terrainLogic.ts).
 import { distanceToWalkable, noise2, surfaceOf, walkable } from "../art/terrainLogic";
-import { BUFFER_TILES } from "./escapeCamera";
+import { bufferTiles } from "./escapeCamera";
 
 /** Tiles of snow drifts (with pines and props) the board builds past the map's edge all round: the escape games'
  *  landscape buffer (plan docs/feedback-2026-12-13.md step 11), so the camera never shows the world's edge. */
-export const BOARD_MARGIN = BUFFER_TILES;
+export const boardMargin = (map: string[]) => bufferTiles(map[0].length, map.length);
 
 /**
  * Items lie on packed snow. Both ice games skate between snow banks (owner: no open sea in Polar Pickup) with pines

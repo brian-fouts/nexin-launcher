@@ -2,7 +2,7 @@
 // never clamps at the edges, an unreachable landscape buffer means the world edge never shows). Per game, with the
 // hero at a map corner: the camera centres on the hero and what is drawn round the map covers the whole view (no
 // bare background colour). Shroom World: patchwork + giant mushrooms; Ice/Polar: the 3D board renders the whole view
-// (drifts BOARD_MARGIN tiles past the edge), the flat-tile fallback fills it with the theme's bank tiles.
+// (drifts boardMargin tiles past the edge), the flat-tile fallback fills it with the theme's bank tiles.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fixture from "./shroomFrame.fixture.json";
 import iceBoardSrc from "./iceBoard.ts?raw";
@@ -75,7 +75,7 @@ const T = 32, W = MAP[0].length * T, H = MAP.length * T;
 const CORNERS: [number, number][] = [[T / 2, T / 2], [W - T / 2, T / 2], [T / 2, H - T / 2], [W - T / 2, H - T / 2]];
 
 /** An escape client fed the fixture's view with my hero at (x, y), under game rules `rules`. */
-async function client(w: ReturnType<typeof spyWorld>, rules: Record<string, unknown>, x: number, y: number) {
+async function client(w: ReturnType<typeof spyWorld>, rules: Record<string, unknown>, x: number, y: number, stat: any = fixture.static) {
   const escape = (await import("./escape")).default;
   const canvas: any = Object.assign(w.canvas("canvas"), { clientWidth: VW, clientHeight: VH, addEventListener() {}, removeEventListener() {},
     getBoundingClientRect: () => ({ left: 0, top: 0, width: VW, height: VH }) });
@@ -87,7 +87,7 @@ async function client(w: ReturnType<typeof spyWorld>, rules: Record<string, unkn
     Object.assign(g.rules, rules);
     g.en = []; g.items = [];
     Object.assign(g.pl[0], { x, y, su: 0 });
-    c.state(g, [], k === 0 ? fixture.static : undefined, at(k));
+    c.state(g, [], k === 0 ? stat : undefined, at(k));
   };
   const frames = (a: number, b: number) => { for (let k = a; k < b; k++) { state(k); c.frame(at(k) + 5); } };
   return { c, g2, frames };
@@ -139,8 +139,9 @@ describe("landscape buffer: the hero at a map corner, the view is all landscape 
 
   for (const [game, rules] of [["Ice Shenanigans", { sugar: false, boots: false }], ["Polar Pickup", { sugar: false, boots: true }]] as const) {
     it(`${game} (3D board): the board renders the whole view, past the map's edge, and has drifts that far`, async () => {
-      const { BOARD_MARGIN } = await import("./iceBoardLogic");
+      const { boardMargin } = await import("./iceBoardLogic");
       const { BUFFER_TILES } = await import("./escapeCamera");
+      const BOARD_MARGIN = boardMargin(MAP);
       expect(BOARD_MARGIN).toBeGreaterThanOrEqual(BUFFER_TILES);
       for (const [x, y] of CORNERS) {
         vi.resetModules(); board.rects.length = 0; board.sizes.length = 0;
@@ -159,8 +160,9 @@ describe("landscape buffer: the hero at a map corner, the view is all landscape 
         c.destroy();
       }
       // the board is built with that margin, and a snowfield under it catches any wider window
-      expect(iceBoardSrc).toMatch(/margin: BOARD_MARGIN/);
-      expect(iceBoardSrc).toMatch(/treeSpots\(board, BOARD_MARGIN\)/);
+      expect(iceBoardSrc).toMatch(/const margin = boardMargin\(board\)/);
+      expect(iceBoardSrc).toMatch(/\{ margin, ripples/);
+      expect(iceBoardSrc).toMatch(/treeSpots\(board, margin\)/);
       expect(iceBoardSrc).toMatch(/SNOWFIELD_Y/);
     });
 
@@ -183,6 +185,50 @@ describe("landscape buffer: the hero at a map corner, the view is all landscape 
       }
     });
   }
+
+  // A map that fits the screen whole (Polar L1 is 50 x 25): the camera still centres the hero (owner: the follow
+  // camera keeps the character centred, always), so a corner shows half a view of buffer on two sides.
+  const SMALL = MAP.slice(0, 25).map((r) => r.slice(0, 50));
+  const sw = 50 * T, sh = 25 * T;
+  const SMALL_CORNERS: [number, number][] = [[T / 2, T / 2], [sw - T / 2, T / 2], [T / 2, sh - T / 2], [sw - T / 2, sh - T / 2]];
+  it("Polar Pickup, a map that fits the screen whole: the hero stays centred and the board's drifts fill the view", async () => {
+    const { boardMargin } = await import("./iceBoardLogic");
+    const margin = boardMargin(SMALL);
+    for (const [x, y] of SMALL_CORNERS) {
+      vi.resetModules(); board.rects.length = 0;
+      const { c, g2, frames } = await client(w, { sugar: false, boots: true }, x, y, { ...fixture.static, map: SMALL });
+      frames(0, 1);
+      await new Promise((r) => setTimeout(r, 0));
+      frames(1, 20);
+      const m = worldOf(g2);
+      expect(offCentre(m, x, y)).toBeLessThan(2); // not the map's middle
+      const view = viewOf(m), r = board.rects[board.rects.length - 1];
+      expect(covers(r, view)).toBe(true);
+      // half a view of buffer on two sides, and the drifts reach that far
+      expect(Math.max(-view[0], view[2] - sw)).toBeGreaterThan(20 * T);
+      expect(view[0]).toBeGreaterThanOrEqual(-margin * T - 1e-6); expect(view[1]).toBeGreaterThanOrEqual(-margin * T - 1e-6);
+      expect(view[2]).toBeLessThanOrEqual(sw + margin * T + 1e-6); expect(view[3]).toBeLessThanOrEqual(sh + margin * T + 1e-6);
+      c.destroy();
+    }
+  });
+
+  it("Polar Pickup flat tiles, a map that fits the screen whole: the hero stays centred and the banks fill the view", async () => {
+    board.mode = "flat";
+    for (const [x, y] of SMALL_CORNERS) {
+      vi.resetModules();
+      const { c, g2, frames } = await client(w, { sugar: false, boots: true }, x, y, { ...fixture.static, map: SMALL });
+      frames(0, 1);
+      await new Promise((r) => setTimeout(r, 0));
+      g2.log.length = 0;
+      frames(1, 4);
+      const m = worldOf(g2), view = viewOf(m);
+      expect(offCentre(m, x, y)).toBeLessThan(2);
+      const banks = g2.log.filter(([k, , style]: [string, number[], any]) => k === "fillRect" && style?.pattern);
+      const [bx, by, bw, bh] = banks[banks.length - 1][1] as number[];
+      expect(covers([bx, by, bx + bw, by + bh], view)).toBe(true);
+      c.destroy();
+    }
+  });
 
   it("the bank pattern is bakeTiles' '#' checker for the theme, aligned to the tile grid", async () => {
     const { bankPattern, THEMES } = await import("./escape");
