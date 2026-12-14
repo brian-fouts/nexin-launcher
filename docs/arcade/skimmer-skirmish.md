@@ -767,6 +767,26 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 ## Reviews
 
+### Step 8 flag forts review (game-designer, 2026-12-14, aaf24cc5): levels PASS, FAIL fix=game-dev (2 items)
+Checked with fort_table / metrics (math only).
+- F1 PASS: Orbital Yards 47.49 / 47.49, C(5) 0.097; Relay Station 41.47 / 47.49, C(5) 0.106 (unchanged; xfails stay).
+- F2 PASS: ratio 1.00 / 1.145, unchanged.
+- F3 PASS: fort slits 6/6 nest tiles reached each; no-slit share 83% (E) and 100% (N/S), >= 75%.
+- F4 PASS: fort slits 1.72 tiles. The rule-40 back doors read 2.04: accepted (not fort slits; a burst 2.04 tiles off
+  still hits for ~20); the assert covers fort slits only.
+- F5 PASS: 8 / 15 route tiles covered (53%, in 50-85%; doors alone 6).
+- Grid PASS: 4 new slits a fort, all on former `#`, 3 facings (E x2, N, S), mirrored, same on both arenas.
+- Decision 1 (Done means 4 said `set(g1)` unchanged): CONFIRMED the change. E/W/N/S are one piece (the one-way wall
+  players met at the back doors); the teaching table counts them as one. No new idea added.
+- Decision 2 (sight): there is no fog, so players already see past a slit; `los` stays as is (missile blast, spawn
+  safety and deathmatch spawns keep rule 40). But bots must fire like players: FAIL fix=game-dev, rule:
+  `Game.line_of_fire` uses `arena.ray(s.x, s.y, x, y, shot=True)`, so a bot fires through a slit its way and never
+  against it (laser, ricochet and missile; the grenade keeps its lob). Pytest: a bot on a nest fires at an attacker in
+  front of the slit; an attacker bot in front never lasers into it.
+- Done means 5 FAIL fix=game-dev: the slit-kill death line is missing. When the killing laser/ricochet/missile crossed
+  a one-way wall's bar, the counter reads "Killed by <name>'s laser through a firing slit: lob a grenade just past the
+  slit" (HUD message line; vitest: lands in `.hud-msg`, nothing over the map).
+
 - CTO round 1 (2026-12-12): CHANGES. All 12 points are folded into the steps (requirements in
   [docs/tech/skimmer-skirmish.md](../tech/skimmer-skirmish.md)).
 - Art-director round 1 (2026-12-12): CHANGES. All 9 points are folded in: the fantasy theme (above), an art brief
