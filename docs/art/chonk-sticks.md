@@ -260,6 +260,8 @@ runtime cost.
    matches; the bite equals the hitbox at base and at the cap.
 6. No white specks in the grass; yellow flowers in loose clusters.
 
+> **2026-12-13:** the Flare's warm tint below is withdrawn (owner: no unrequested effects); see step 5.
+
 ## Inventory plan step 3: rockless bank dressing + whole-bank fog (2026-12-12)
 
 > Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory: 6 slots", step 3 (art-director
@@ -456,3 +458,65 @@ water, which no longer matches a walkable river.
    shows dust and chips and stays lodged; no text or UI ring.
 6. Never fogged; fits the cached-sprite + overlay budget; sprite sharp at 1920x1080.
 7. Menagerie entry live and flagged; credits rows for every source.
+
+## Inventory plan step 5: the Flare (2026-12-14)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory", step 5. Written 2026-12-14
+> (art-director, mode=brief). Replaces the Flare parts of plan item A1/A2 and of the step 3 brief (light pool,
+> warm tint, flicker): withdrawn under the owner's 2026-12-13 rule (no unrequested indicators, README).
+> Owner's definition, all this brief serves: **"removes the fog of war from a radius for 10 seconds"**.
+> Numbers (chonk.py / plan item table): thrown at the cursor, 0.4 s flight, lands on the river or the enemy bank,
+> radius 200, burns 10 s, both teams see it, at most 2 per team.
+
+Only two things are drawn: **the flare itself** (so players see where the clearing comes from) and **the cleared fog**
+(already built in step 3: the feathered cutout at radius 200). Nothing else.
+
+### A. The flare object
+
+- A **clay fire-pot**: a fist-sized (~25 cm, about 11 units) rough brown-red clay pot with a pitch-soaked rag stuffed in
+  its mouth, burning. Matte, chipped, sooty near the mouth. Orc war-camp, not a modern road flare, not magic.
+- **Flame:** a small real-looking orange-yellow flame (~40 cm tall, so it shows in the tilted camera), licking and
+  wavering (not a looping 2-frame flip), plus a thin dark smoke wisp drifting downstream/away. That is the whole effect.
+- **In flight (0.4 s):** the pot visibly arcs from the thrower's hand to the landing point, tumbling, the flame
+  trailing a little. It must not pop into existence at the landing point.
+- **Landing:** it settles where it lands. On grass it sits tilted on its side; on the river it bobs gently in place
+  (burning pitch floats). No impact burst, no splash ring, no flash.
+- **End:** in the last ~1 s the flame gutters down and goes out; a last smoke wisp; the pot stays a moment as a
+  dark ember-less shard, then is gone. The fog closes over the same last ~1 s (step 3's cutout, alpha 1 -> 0).
+- **Start:** the cutout opens over ~0.3 s as the pot lands (no instant pop).
+- Same for both teams: the enemy sees the same pot and flame and the same clearing.
+
+### B. Not allowed (owner rule)
+
+No light pool, warm tint or glow on the ground; no ring, circle, disc or outline at the flare or at the radius; no
+countdown arc or number; no sparks, embers shower or particles beyond the single smoke wisp; no UI marker. Step 3's
+Flare tint is removed from the fog code (ally, hook-tip and Flare cutouts all look the same).
+
+### C. Delivery
+
+- Pot: a tiny baked sprite (a few angles for the tumble) or code-drawn; flame and smoke code-drawn or from a CC0
+  fire/smoke flipbook (Poly Haven / ambientCG / CC0 source) with a /credits row. Small atlas (<= 128 KB).
+- Pure-function vitest: flight position over 0.4 s, flame size and cutout alpha over the 10 s life (open ~0.3 s,
+  close over the last ~1 s), bob on water only.
+- Frame cost negligible next to the river overlay (CTO judges); 4 Flares lit at once.
+- **Owner review on the live site only:** a Menagerie Effects entry **"Chonk flare"** (thrown onto grass and onto
+  the river, full 10 s life, flagged `review:`) and the preview URL for the game view. Local frames/GIFs are for the
+  art-director only; never hand them to the owner.
+- **Also in this pass:** remove the `review:` flag from the Menagerie "Chonk wading" entry (owner OK'd it).
+
+### D. Review material (art-director)
+
+1. 1280x720 game view, fog on, one Flare burning on the enemy bank and one on the river.
+2. 2x crops of the pot burning on grass and on water.
+3. 1/15 s strips: the throw (flight + landing, 0-0.8 s) and the end (last 1.5 s).
+
+### Done means (step 5)
+
+1. The pot reads as a burning clay fire-pot at 1280x720 and sits at the centre of the cleared area.
+2. The flame moves like fire (no visible 2-frame loop); one thin smoke wisp; nothing else drawn.
+3. The throw is visible as an arc from the thrower; no pop-in at the landing point; no burst, ring or flash.
+4. The cleared area opens in ~0.3 s and closes over the last ~1 s as the flame gutters out.
+5. No light pool, tint, glow, ring, disc, countdown or particles; the Flare's cutout looks like the ally/hook-tip ones.
+6. On the river it bobs in place; on grass it lies still.
+7. The enemy view shows the same pot, flame and clearing.
+8. Menagerie "Chonk flare" live and flagged; "Chonk wading" unflagged; credits row for any new source.

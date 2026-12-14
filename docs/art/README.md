@@ -99,8 +99,13 @@ and not a precedent; it is replaced by our own baked render ([ice-shenanigans-ic
 - **Fog of war look** (2026-12-12, [chonk-sticks.md](chonk-sticks.md) inventory step 3): fogged ground is 25-35%
   darker than lit ground with a slight cool desaturation (a shadow, never night; detail stays visible); reveal
   circles are feathered with the half-fog point on the gameplay radius (what looks seen = what is seen), overlaps
-  merge without seams; only temporary reveals (Flares) carry a warm tint. Maps whose cover is player-placed keep
+  merge without seams; no tint, ring or glow on any reveal (owner 2026-12-13: no unrequested indicators). Maps whose cover is player-placed keep
   the ground dressing strictly flat so nothing reads as cover.
+- **No unrequested indicators** (owner 2026-12-13): no circle, ring, disc or shadow disc at or under a unit's feet,
+  and no ring, particle, glow or effect the owner didn't ask for (rejected so far: wading foam ring, droplets,
+  ripples, team rings, own-player circle, shadow discs). Briefs describe only what makes the owner's words read.
+- **Owner review is live only** (2026-12-13): the owner reviews art on the website (preview URL + Menagerie entry),
+  never local images or GIFs; local frames are for the art-director's review only.
 - **Letterbox/pillarbox bands** around a capped play view are HUD: dark stone with a forged iron edge (bevel, rivets),
   never a thin line ([arcade-hud.md](arcade-hud.md) palette).
 - **Team colour vs ground** (2026-12-11): the mean grey of each team's colour differs from every walkable floor by
