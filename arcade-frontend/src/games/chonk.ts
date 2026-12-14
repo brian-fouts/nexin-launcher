@@ -18,6 +18,7 @@ import { FOUNTAIN_R, fountainAt } from "./chonkFountainLogic";
 import { ChonkOrcs } from "./chonkOrcs";
 import { WadeFx } from "./chonkWade";
 import { FlareFx } from "./chonkFlare";
+import { WallFx } from "./chonkWall";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -53,6 +54,8 @@ export default function chonk(c: GameCtx): GameClient {
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
   const fountainFx = new FountainFx(); // the river fountain's hits (BANK_SWITCH on: plan step 3b/4)
+  const wallFx = new WallFx(); // placed Walls: baked stakes, shudder, lean, collapse, lodged grapples (step 6)
+  const wallSpots: [number, number][] = [], wallBites: [string, number, number][] = [];
   const flareFx = new FlareFx(); // thrown Flares: the burning stick and its smoke (step 5; the fog's cutout is bankFog's)
   const wade = new WadeFx(); // chonks wading the ford: rings, wakes, splashes (BANK_SWITCH on: plan step 3c/4)
   let river: [number, number] = [0, 0];
@@ -217,7 +220,9 @@ export default function chonk(c: GameCtx): GameClient {
         } else if (e.k === "bite") { // a grapple bit the fountain's rim (step 4 server: {x, y, r, s, o}): dust, chips, lodged for s
           fountainFx.bite(e.x, e.y, e.r ?? 13, e.s ?? 0.4, e.o ?? "", now + snaps.delay); play("thud2", { vol: 0.3, gap: 0.1 });
         } else if (e.k === "clang") { play("anvil", { vol: 0.7 }); fx.push({ kind: "text", text: "CLANG", x: e.x, y: e.y, t0: now, life: 700, color: "#dee2e6" }); }
-        else if (e.k === "boing") play("e_boing", { vol: 0.35, gap: 0.2 });
+        else if (e.k === "boing") { play("e_boing", { vol: 0.35, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
+        else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
+        else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
         else if (e.k === "save") {
           play("e_gasp", { vol: 0.4 });
           // step 3d/3e: a Wall cut the chain and dropped its catch: SAVED in the HUD message line only, never on the map
@@ -290,6 +295,8 @@ export default function chonk(c: GameCtx): GameClient {
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain"). The chain is the server's path
       // (step 3d: thrower -> paid-out chain -> throw point -> bounces -> tip), rounded at the bends, every chain in one
       // clipped batch (HL5). AD-A5: drawn under the fog, faded out where it enters the fog (the server cuts it there).
+      wallFx.draw(g2, g.fx_on, now, g.river, g.grapples, pos as any); // the Walls (under the chains and the orcs)
+      orcs.occludeWalls(wallFx.standing(wallSpots));
       chains.reset();
       hookOut = false;
       for (const hk of hooks) if (hk.o === g.me?.id) hookOut = true;
@@ -297,6 +304,10 @@ export default function chonk(c: GameCtx): GameClient {
       for (const l of fountainFx.holds(now)) { // a grapple lodged on the fountain's rim: its chain back to the puller (straight)
         const o: any = pos.get(l.o);
         if (o) { const [ex, ey] = hookEye(l.x, l.y, l.a, l.r); chains.start(o.x, o.y); chains.add(ex, ey); }
+      }
+      for (const [o, ex, ey] of wallFx.lodged(g.grapples, wallBites)) { // a grapple lodged in a Wall: its chain to the puller
+        const p: any = pos.get(o);
+        if (p) { chains.start(p.x, p.y); chains.add(ex, ey); }
       }
       chains.draw(g2, seenRect);
       for (const hk of hooks) hk.al = hk.fa;

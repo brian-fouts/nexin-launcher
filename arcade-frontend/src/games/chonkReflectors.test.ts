@@ -13,6 +13,7 @@ vi.mock("../audio", () => ({ play: () => {} }));
 const DRAWN: Record<string, string> = {
   edges: "the map's bounds (w, h): the view never shows past them (chonkCamera)",
   fountain: "drawFountain at the static block's [x, y, r]",
+  wall: "WallFx (chonkWall) at each fx_on wall row's 24 x 120 rect (inventory step 6)",
 };
 
 /** A context that records the transform and the arcs drawn (radius in world units after scale()). */
@@ -36,11 +37,10 @@ function recorder() {
 }
 
 describe("step 3a: each server reflector has a drawn counterpart (HC11)", () => {
-  it("every kind that can stand in a live match is drawn; Walls only while no live path places one", () => {
+  it("every kind that can stand in a live match is drawn (Walls too, since step 6)", () => {
     const undrawn = fixture.kinds.filter((k) => !DRAWN[k]);
-    // Walls come only from items: none live (bots don't use items, the client has no item shop). The day
-    // fixture.walls_live turns true the client must draw them first: this fails until DRAWN has "wall".
-    expect(undrawn).toEqual(fixture.walls_live ? [] : ["wall"]);
+    // Walls are drawn since inventory step 6 (chonkWall), so they may go live
+    expect(undrawn).toEqual([]);
     for (const r of fixture.reflectors) expect(DRAWN[r[0] as string]).toBeTruthy();
   });
 

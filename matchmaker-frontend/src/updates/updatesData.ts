@@ -130,7 +130,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Chains bend at every bounce', 'Hooks come home along their chain', 'Fountain drawn where hooks bounce'],
+    next: ['Chains bend at every bounce', 'Hooks come home along their chain', 'Fountain drawn where hooks bounce', 'Walls: log palisades that wear down'],
     new: [
       { date: '2026-12-14', items: ['River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Bigger teams play to more kills', 'No circles under chonks', 'Flares: a burning stick you see fly'] },

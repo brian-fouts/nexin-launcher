@@ -29,6 +29,12 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=flare&zoom=0&follow=0&enemy=0')
     expect(initialFrame('?pick=chonk-flare')?.id).toBe('chonk-flare')
   })
+  it('the Chonk wall entry is listed, flagged for review, close-up / river off at first', () => {
+    const f = FRAMES.find((x) => x.id === 'chonk-wall')!
+    expect(f.review).toBeTruthy()
+    expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=wall&zoom=0&follow=0')
+    expect(initialFrame('?pick=chonk-wall')?.id).toBe('chonk-wall')
+  })
   it('points at the arcade sibling host on the live site, the local arcade dev server otherwise', () => {
     expect(gameOrigin('arcade', LIVE)).toBe('https://arcade.loki-console.com')
     expect(gameOrigin('arcade', { protocol: 'http:', hostname: 'localhost' })).toBe('http://localhost:5300')

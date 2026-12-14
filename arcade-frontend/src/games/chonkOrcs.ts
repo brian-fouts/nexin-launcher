@@ -7,6 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { tiltCamera } from "./iceBoardCamera";
 import { OCCLUDER } from "./chonkFountainLogic";
+import { WALL_H, WALL_L, WALL_W } from "./chonkWallLogic";
 import { CAMERA_DIST, DIE_LEN, ORC_URL, PAD, dyingStep, gaitFor, orcHeight, yawFor } from "./chonkOrcsLogic";
 import { contactTimes, easeLine, footAt, footfallsBetween, waterLine } from "./chonkWadeLogic";
 
@@ -150,6 +151,21 @@ export class ChonkOrcs {
     this.occluder.visible = true;
     this.occluder.position.set(at[0], 0, at[1]);
   }
+
+  /** The standing Walls (chonkWall, inventory step 6): a depth-only 24 x 63 x 120 box at each centre, so an orc behind
+   *  a Wall is hidden by its stakes (like the fountain's occluder). Boxes are reused; extras hidden. */
+  occludeWalls(at: readonly [number, number][]) {
+    for (let i = 0; i < Math.max(at.length, this.wallBoxes.length); i++) {
+      let b = this.wallBoxes[i];
+      if (i >= at.length) { if (b) b.visible = false; continue; }
+      if (!b) {
+        b = new THREE.Mesh(new THREE.BoxGeometry(WALL_W - 4, WALL_H - 4, WALL_L - 4), new THREE.MeshBasicMaterial({ colorWrite: false }));
+        b.renderOrder = -1; this.scene.add(b); this.wallBoxes[i] = b;
+      }
+      b.visible = true; b.position.set(at[i][0], (WALL_H - 4) / 2, at[i][1]);
+    }
+  }
+  private wallBoxes: THREE.Mesh[] = [];
 
   /** A chonk threw its hook: a quick swing (the attack clip, sped up to the throw). */
   thrown(id: string) {

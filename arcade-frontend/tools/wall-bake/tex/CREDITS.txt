@@ -1,0 +1,4 @@
+Chonk Sticks Wall sprites (wall-*.webp), baked by arcade-frontend/tools/wall-bake from a three.js build made in code
+(stakes, rope, iron bands, prop, dirt) with these textures (copies in tools/wall-bake/tex, downscaled to 512 px):
+- Bark007 by ambientCG, https://ambientcg.com/view?id=Bark007, CC0 1.0 (https://docs.ambientcg.com/license/)
+- Wood049 by ambientCG, https://ambientcg.com/view?id=Wood049, CC0 1.0 (https://docs.ambientcg.com/license/)
