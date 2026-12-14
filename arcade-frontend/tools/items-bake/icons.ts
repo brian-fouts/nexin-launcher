@@ -277,7 +277,19 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     const yaw = Math.atan2(sd.x, sd.z) - Math.atan2(r0.x, r0.z); // about the vertical only (it stays head down)
     small.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI - yaw)); // (its free leg on the side away from the arm)
     small.updateMatrixWorld(true);
-    small.position.add(hand.clone().addScaledVector(want, orcTemplate!.h * 0.02).sub(at(bone(small, "LeftFoot"))));
+    small.position.add(hand.clone().addScaledVector(want, orcTemplate!.h * 0.02).addScaledVector(SCREEN_UP, -orcTemplate!.h * 0.12).sub(at(bone(small, "LeftFoot"))));
+    // AD round 3: read at 84 px: a gap of air between the fist and the ankle (the grip reads as two shapes), the hanging orc's
+    // skin lifted well off the dark tile (own materials: brighter, a little self-lit), a key from the front and a rim behind
+    const lift = (o3: THREE.Object3D, tint: string, glow: string, k: number) => o3.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.isMesh) return;
+      const src = m.material as THREE.MeshStandardMaterial, mat = src.clone();
+      mat.color = (mat.color ?? new THREE.Color("#fff")).clone().multiply(new THREE.Color(tint));
+      mat.emissive = new THREE.Color(glow); mat.emissiveIntensity = k; if (mat.map) mat.emissiveMap = mat.map;
+      mat.clippingPlanes = src.clippingPlanes; mat.side = src.side; m.material = mat;
+    });
+    lift(small, "#ffffff", "#d6e89a", 0.95); lift(big, "#ffffff", "#f0c49a", 0.6);
+    const key = new THREE.DirectionalLight("#fff4e0", 2.2); key.position.copy(small.position).addScaledVector(VIEW, 50).addScaledVector(SCREEN_UP, 30); key.target = small; s.add(key);
+    const rim = new THREE.DirectionalLight("#e8f4ff", 5); rim.position.copy(small.position).addScaledVector(VIEW, -60).addScaledVector(RIGHT, 25).addScaledVector(SCREEN_UP, 10); rim.target = small; s.add(rim);
     BOOST = 2.1; BIG = true;
     const c = shoot(s, [...pointsOf(big, [cut, side, end], 2), ...pointsOf(small, [], 3)]);
     BOOST = 1; BIG = false;
