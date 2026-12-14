@@ -70,6 +70,34 @@ def test_kill_feed_stays_public_without_a_hidden_spot():
     assert g.fx_visible("a", flare)  # both teams see a Flare's flame (enemy_sees)
 
 
+def test_fogged_headshot_sends_no_position_at_all():
+    """CTO re-review 8562620a: a headshot also carries the two hook tips (x1, y1, x2, y2): none reach the enemy."""
+    g = game()
+    a, b = g.chonks["a"], g.chonks["b"]
+    hide(g, a, b)
+    e = {"k": "headshot", "x": b.x, "y": b.y, "by": "C", "v": "B", "with": "D",
+         "x1": b.x - 20, "y1": b.y, "x2": b.x + 20, "y2": b.y, "dx": 1, "dy": 0}
+    assert g.fx_visible("a", e)
+    out = g.fx_strip("a", e)
+    assert out == {"k": "headshot", "by": "C", "v": "B", "with": "D"}
+    assert g.fx_strip("b", e) == e
+
+
+def test_no_public_feed_line_carries_an_unknown_position_key():
+    """Every key of every public feed event chonk.py emits is either known safe or in FX_POS_KEYS (a new
+    position-like key must be added there, or the fog leaks it)."""
+    import inspect
+    import re
+    src = inspect.getsource(ch)
+    keys = set()
+    for k in ch.Game.FX_PUBLIC_FEED:
+        for m in re.finditer(r'self\.emit\("%s",([^\n]*)' % k, src):
+            keys |= set(re.findall(r"(\w+)=", m.group(1)))
+    keys |= set(re.findall(r'fx\["(\w+)"\]', src)) | {"x", "y", "by", "v"}  # the headshot dict built in _second_hook
+    pos = {k for k in keys if re.fullmatch(r"[xy]\d*|d[xy]", k)}
+    assert pos <= ch.Game.FX_POS_KEYS, pos - ch.Game.FX_POS_KEYS
+
+
 @pytest.mark.asyncio
 async def test_room_sends_each_socket_only_what_it_may_see():
     r = make_room("chonk-sticks", {}, lineup(["a"], ["b"]))

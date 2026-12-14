@@ -522,3 +522,6 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   `x1, y1, x2, y2` (chonk.py `_second_hook` fx), which sit on the victim, so a fogged headshot still gives away the
   spot. Fix: strip a POS_KEYS set (`x, y, x1, y1, x2, y2, dx, dy`), or any key whose value is a coordinate, and add
   a fogged-headshot case to test_chonk_fx_fog.py that asserts none of those keys reach the enemy.
+- Re-review fix (8562620a): `fx_strip` drops every position key of a fogged feed line (`FX_POS_KEYS` x, y, x1, y1,
+  x2, y2, dx, dy: the headshot's two hook tips too). Audited: kill/save/bullseye carry only x, y among positions
+  (kill's other keys are names, ids, how, tip, aid and gold); a test fails if a feed event gains a new x*/y*/dx/dy key.

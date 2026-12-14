@@ -2580,6 +2580,8 @@ class Game(BaseGame):
     FX_PUBLIC_FEED = ("kill", "save", "headshot", "bullseye")
     FX_TEAM_ONLY = ("buy", "item")
     FX_BOTH_SEE = ("flare",)
+    # every position-like key a public feed line may carry (headshot: the two hook tips x1,y1,x2,y2): all dropped in fog
+    FX_POS_KEYS = frozenset(("x", "y", "x1", "y1", "x2", "y2", "dx", "dy"))
 
     def fx_visible(self, pid, e) -> bool:
         v = self.chonks.get(pid) if pid is not None else None
@@ -2596,7 +2598,7 @@ class Game(BaseGame):
         v = self.chonks.get(pid) if pid is not None else None
         if v is None or e.get("k") not in self.FX_PUBLIC_FEED or self._fx_seen(v, e):
             return e
-        return {k: val for k, val in e.items() if k not in ("x", "y")}
+        return {k: val for k, val in e.items() if k not in self.FX_POS_KEYS}
 
     def _fx_seen(self, v, e) -> bool:
         x, y = e.get("x"), e.get("y")
