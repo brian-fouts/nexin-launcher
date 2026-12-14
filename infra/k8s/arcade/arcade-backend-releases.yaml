@@ -150,7 +150,7 @@ spec:
   ports:
     - { port: 8030, targetPort: http, name: http }
 #@end 80163d6cf5b6
-#@shared 80163d6cf5b6
+#@shared bfb9743c756e
 ---
 # The serving release (the newest, once its rollout passed): /api and plain /ws (links without ?r=) go here.
 apiVersion: v1
@@ -158,7 +158,7 @@ kind: Service
 metadata:
   name: arcade-backend
 spec:
-  selector: { app: arcade-backend, release: "80163d6cf5b6" }
+  selector: { app: arcade-backend, release: "bfb9743c756e" }
   ports:
     - { port: 8030, targetPort: http, name: http }
 ---
@@ -167,7 +167,7 @@ kind: ConfigMap
 metadata:
   name: arcade-backend-release
 data:
-  current: "80163d6cf5b6"
+  current: "bfb9743c756e"
 ---
 # One WebSocket route per live release, so a reconnect reaches the pod holding the match. Only /r/<tag>/ws:
 # /internal (the matchmaker's control API) is never routed (CTO X3).
