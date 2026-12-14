@@ -1249,6 +1249,13 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    off-screen on the first filmed frames), and `&fixed=<s>` holds the camera on the ground where the Gunner is s into
    the move (`ctf-motion.py --fixed 2`: `<move>-fixed` clips, 2 s, for foot slide). No volley gun model exists yet (art
    step 9); the game draws the blunderbuss for every gun, so the crank clips show it.
+   **Fix round 3 (2026-12-14, art-director round-2 review: shot FX, die, forward and back-diagonal cloak PASS).**
+   (1) The strafe-right cloak (a slab sideways over the shoulders, barely moving) is the bake, not the game: with no
+   shot, every cloak bone equals the baked `run_right` track (checked per frame), the same with the full-detail model
+   as the game LOD; that clip holds the cloak 33-39 deg off world-down with ~5 deg of motion, where `run_left` gives
+   19-31 deg (`walk_right` 46-51). Firing pins the same pose (34-43 deg). Handed to the artist. (2) The shot ball drew
+   0.2 m across, bigger than the blunderbuss bell: it is now capped at the bore, `BORE_M` 0.062 m (the barrel;
+   docs/art/menagerie.md), pellets 0.6 of that.
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.

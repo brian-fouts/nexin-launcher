@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { BALL_LOOK } from "./flintlockProps";
+import { BALL_LOOK, BORE_M } from "./flintlockProps";
+import { UNITS_PER_M } from "./flintlockAnim";
 
 const src = readFileSync(new URL("./flintlockProps.ts", import.meta.url), "utf8") as string;
 
@@ -16,7 +17,10 @@ describe("shot balls (AD8)", () => {
     }
     expect(BALL_LOOK.stretch).toBeGreaterThan(1);
     expect(BALL_LOOK.stretch).toBeLessThan(2);
-    expect(BALL_LOOK.ballR).toBeLessThanOrEqual(5);
+    // never wider than the bore (round 2: the ball drew bigger than the blunderbuss bell): 0.062 m, the barrel
+    expect(2 * BALL_LOOK.ballR).toBeLessThanOrEqual(BORE_M * UNITS_PER_M + 1e-9);
+    expect(BALL_LOOK.pelletR).toBeLessThan(BALL_LOOK.ballR);
+    expect(BORE_M).toBeLessThan(0.171); // the bell mouth
   });
 
   it("lit (MeshStandardMaterial) and round enough not to read as a polygon", () => {

@@ -10,7 +10,7 @@ import { base, kitPiece, loadTex } from "./flintlockAssets";
 import { BallLaunches } from "./flintlockFxLogic";
 import { clothAttrs, clothMaterial } from "./flintlockCloth";
 import { WOOL_PATH } from "./flintlockClothLogic";
-import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
+import { DYES, UNITS_PER_M } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
 import { BANNER_SCALE, BrazierFire, ROOM, carriedSide, carriedYaw, flagSway, type Rooms } from "./flintlockRooms";
 
 export const SCORCH_SLOTS = 60, TAR_SLOTS = 32, TAR_LIFE = 2600, MAX_BLASTS = 8;
@@ -29,9 +29,13 @@ export function dotTexture(n = 32): THREE.DataTexture {
   return t;
 }
 
-/** Shot balls (AD8): dark lead, lit (roughness/metalness), radius in world units, a little long along the flight. */
-export const BALL_LOOK = { ball: "#3a3632", pellet: "#2e2a27", ballR: 4, pelletR: 3, stretch: 1.4,
-  mat: { roughness: 0.4, metalness: 0.6 } } as const;
+/** The gun's bore: the blunderbuss barrel, 0.062 m across (docs/art/menagerie.md; its bell mouth is 0.171 m). A ball
+ *  never draws wider than this (art-director round 2: the ball was bigger than the bell). */
+export const BORE_M = 0.062;
+/** Shot balls (AD8): dark lead, lit (roughness/metalness), radius in world units (a ball fills the bore, a pellet is
+ *  smaller), a little long along the flight. */
+export const BALL_LOOK = { ball: "#3a3632", pellet: "#2e2a27", ballR: (BORE_M / 2) * UNITS_PER_M, pelletR: 0.6 * (BORE_M / 2) * UNITS_PER_M,
+  stretch: 1.4, mat: { roughness: 0.4, metalness: 0.6 } } as const;
 
 /** A fixed-size instanced batch: begin(), add() per thing this frame, end(). */
 export class Batch {
