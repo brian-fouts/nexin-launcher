@@ -20,6 +20,7 @@ import { pathRuns } from "./groundMarksLogic";
 import { shroomHazard2D, type HazardCtx, type Shot } from "./shroomHazards";
 import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./escapeLayers";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
+import { bandForward, drawBands } from "./shroomBands";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -182,7 +183,7 @@ export default function escape(c: GameCtx): GameClient {
       else if (ch === "j") fill = "#f1f3f5";
       else if (ch === "r") fill = "#6b7178"; // Polar's rocks (the 3D board draws snow-capped boulders)
       if (!markersOnly) { g.fillStyle = fill; g.fillRect(x, y, T, T); }
-      if (!markersOnly && theme === THEMES.sugar && ch !== "#") { // dark purple paving that glitters
+      if (!markersOnly && theme === THEMES.sugar && ch !== "#" && ch !== "C") { // dark purple paving that glitters (not on the calm bands)
         for (let k = 0; k < 14; k++) {
           const hh = ((col * 928371 + r * 123457 + k * 7919) >>> 0) % 1000;
           g.fillStyle = hh % 3 ? "rgba(170,80,230,.55)" : "rgba(255,140,255,.6)";
@@ -220,7 +221,7 @@ export default function escape(c: GameCtx): GameClient {
         g.strokeStyle = "#6f6a60"; g.lineWidth = 1.5; g.stroke();
         g.fillStyle = "#5c574e"; g.font = "bold 9px system-ui"; g.textAlign = "center"; g.fillText("M", x + T / 2, y + 17);
       }
-      if (ch === "C") { // a checkpoint: brick paving, safe from every monster (owner); one flag in the middle of the pad
+      if (ch === "C" && theme !== THEMES.sugar) { // a checkpoint (Shroom World: mycelium bands, drawBands below): brick paving, safe from every monster (owner); one flag in the middle of the pad
         if (!markersOnly) {
           g.fillStyle = "#3a2018"; g.fillRect(x, y, T, T); // mortar
           for (let k = 0; k < 4; k++) for (let j = -1; j < 2; j++) {
@@ -243,6 +244,9 @@ export default function escape(c: GameCtx): GameClient {
       if (ch === "S") { g.fillStyle = "rgba(255,255,255,.35)"; g.fillRect(x + 4, y + 4, T - 8, T - 8); }
       if (ch === "E") { g.fillStyle = "#ffd43b"; g.fillRect(x + 2, y + 2, T - 4, T - 4); g.fillStyle = "#e67700"; g.font = "bold 18px system-ui"; g.textAlign = "center"; g.fillText("⇲", x + T / 2, y + T / 2 + 6); }
     }));
+    // Shroom World's checkpoints: mycelium bands with forward chevrons and a one-way lip (shroomBands.ts, step 7),
+    // under the raised glowing edges so they tuck under the wall's edge
+    if (theme === THEMES.sugar) drawBands(g, rows, T, bandForward(lvl), markersOnly);
     if (markersOnly) return cv;
     if (theme === THEMES.sugar) { // raised glowing purple edges, then giant mushrooms growing out of the rainbow
       g.save();

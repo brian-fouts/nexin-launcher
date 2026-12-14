@@ -1,7 +1,7 @@
 """Records ~12 s of a Shroom World level from the real server game (arcade-backend) for perf.ts to replay through the
 real client (escape.ts) in real time. One player stands still on the open tile nearest the map's middle (kept alive),
 so the camera frames the busy middle of the level. Pure simulation: no sockets, no Django.
-Usage: python3 record.py <level 1-5> <out.json> [seconds, default 12]"""
+Usage: python3 record.py <level 1-5> <out.json> [seconds, default 12] [band k: stand 3 tiles behind checkpoint band k]"""
 import json, os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../arcade-backend"))
@@ -16,6 +16,9 @@ g.begin()
 H, W = len(g.grid), len(g.grid[0])
 cells = [(abs(c - W / 2) + abs(r - H / 2), c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch not in "#C"]
 _, c, r = min(cells)
+if len(sys.argv) > 4:  # stand just behind a checkpoint band (step 7 review: the band, its chevrons and lip in view)
+    route, band = [tuple(t) for t in g.L["route"]], {tuple(t) for t in g.L["bands"][int(sys.argv[4]) - 1]}
+    c, r = route[min(i for i, t in enumerate(route) if t in band) - 3]
 px, py = (c + .5) * T, (r + .5) * T
 p = g.players["p1"]
 snaps, dt = [], 1 / g.TICK
