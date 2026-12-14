@@ -186,7 +186,7 @@ export default function bling(c: GameCtx): GameClient {
     fx.push({ kind: "ring", x: p.x, y: p.y, r: 30, t0: performance.now(), life: 500, color: ids.length ? "#69db7c" : "#fff" });
   };
   // zoom limits come from the server's min_zoom / view_short (tech B8) and the canvas: fully out fills the canvas and
-  // shows no other Garage (fillZoom: min zoom follows the view's long side)
+  // shows your whole yard height up to 3.0:1 (fillZoom; wider canvases just show more meadow)
   const minZoom = () => fillZoom(c.canvas.clientWidth, c.canvas.clientHeight, stat?.min_zoom ?? 1, stat?.view_short ?? 1100);
   const wheel = (e: WheelEvent) => { cam.zoom = clampZoom(cam.zoom * (e.deltaY > 0 ? 0.9 : 1.1), minZoom()); e.preventDefault(); };
   const cm = (e: Event) => e.preventDefault();
@@ -421,7 +421,7 @@ export default function bling(c: GameCtx): GameClient {
         const tx = fp.n ? fp.x : home?.x ?? cam.x, ty = fp.n ? fp.y : home?.y ?? cam.y;
         cam.x = follow(cam.x, tx, dt); cam.y = follow(cam.y, ty, dt);
       }
-      // the world rect: the whole canvas, zoom raised so it shows at most 2.37 x view_short by view_short (no bands)
+      // the world rect: the whole canvas, zoom raised so it shows at most viewLong x view_short (no bands)
       cam.zoom = clampZoom(cam.zoom, fillZoom(w, h, stat.min_zoom ?? 1, stat.view_short ?? 1100)); // after a resize too
       box = viewBox(w, h, cam.zoom, stat.view_short ?? 1100);
       const s = box.s;

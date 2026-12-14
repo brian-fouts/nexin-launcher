@@ -21,20 +21,26 @@ export function clampZoom(z: number, minZoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(minZoom, z));
 }
 
-/** The lowest zoom that keeps the full w x h canvas inside view_short x 2.37 x view_short world units (tech B8: no
- *  view holds two Garages), never below the server's min_zoom. Min zoom follows the view's long side: a canvas wider
- *  than 2.37:1 (the real 1280x720 play canvas is ~1280x435, 2.9:1) zooms in until its width shows 2.37 x view_short,
- *  a taller one until its height shows view_short. The map fills the canvas at every zoom and aspect (owner: no
- *  unused screen space; the canvas and HUD never resize; art review 2026-12-14: no side bands). */
+export const YARD_VIEW = 1050; // a yard's height with a margin (PLOT 950 + 100): min zoom always shows it top to bottom
+export const ASPECT_CLAMP = 3.0; // the widest canvas that still shows the whole yard height (1280x720's is 2.94:1)
+/** The widest view in world units: 2.37 x view_short (tech B8), widened so a canvas up to 3.0:1 still shows the whole
+ *  yard height (art review fix round 2, 2026-12-14). The yard rule wins over "no two Garages in view": on canvases
+ *  wider than 2.37:1 a neighbour's Garage can show at the side edge on the tighter layouts (zoom 0.9 / 1.0 maps). */
+export const viewLong = (viewShort: number) => Math.max(ASPECT_MAX * viewShort, ASPECT_CLAMP * YARD_VIEW);
+
+/** The lowest zoom that keeps the full w x h canvas inside view_short x viewLong world units, never below the
+ *  server's min_zoom. Up to 3.0:1 the whole yard height fits (the extra width just shows more meadow); a wider canvas
+ *  zooms in until its width shows viewLong; a taller one until its height shows view_short. The map fills the canvas
+ *  at every zoom and aspect (owner: no unused screen space; the canvas and HUD never resize; no side bands). */
 export function fillZoom(w: number, h: number, minZoom: number, viewShort: number): number {
   const k = Math.min(w, h) / VIEW_UNITS; // px per world unit at zoom 1
   if (!(k > 0) || !(viewShort > 0)) return minZoom;
-  return Math.max(minZoom, VIEW_UNITS / viewShort, w / (ASPECT_MAX * viewShort) / k, h / viewShort / k);
+  return Math.max(minZoom, VIEW_UNITS / viewShort, w / viewLong(viewShort) / k, h / viewShort / k);
 }
 
 /** The play view on a w x h canvas: px per world unit `s` and the screen rect [x, y, w, h] the world is drawn in,
  *  always the whole canvas (no pillarbox or letterbox bands). The short side shows 1100 / zoom units, the zoom raised
- *  to fillZoom so the view is never more than view_short tall nor 2.37 x view_short wide. */
+ *  to fillZoom so the view is never more than view_short tall nor viewLong wide. */
 export function viewBox(w: number, h: number, zoom: number, viewShort: number): { s: number; x: number; y: number; w: number; h: number } {
   const s = (Math.min(w, h) / VIEW_UNITS) * Math.max(zoom, fillZoom(w, h, 0, viewShort));
   return { s, x: 0, y: 0, w, h };

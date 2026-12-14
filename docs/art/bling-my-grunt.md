@@ -225,3 +225,12 @@ the same box (bots perceive fairly). (2) artist: ruts curve (turn radius ≥ ~15
 up along their length, alpha ≤ ~0.5 of today so they stay "faint"; one or two curving pairs per yard, not a frame.
 (3) artist: the (d) table on the grunts' team cloth (10 teams vs earth, path and grass, lit and fog); any team
 < 0.10 gets its dye lightness shifted (same hue), not the ground.
+
+## Game-dev, fix round 2 (min zoom), 2026-12-14
+
+Min zoom (blingMap.ts `fillZoom` / `viewLong`) now shows the whole yard height (1050 units) at every aspect up to 3.0:1:
+the widest view is max(2.37 x view_short, 3.0 x 1050) units, the extra width is meadow, no bands. At 1280x720 (canvas
+2.94:1) a zoom 1.0 map now shows ~3150 x 1071 units (was ~2607 x 887). Trade, per the yard-height rule: past 2.37:1 on
+the zoom 0.9 / 1.0 maps a neighbour's Garage can show at the side edge (tech B8 "one Garage per screen" holds up to
+2.37:1, and on the zoom 0.8 maps at any aspect). Tile bakes: pickLod still caps at MAX_TILES (tested). Bling bots use
+no screen box (they act on fog sight and Garage HP), so nothing server-side changes.

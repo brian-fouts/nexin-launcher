@@ -4,7 +4,7 @@ import fixture from "./blingRoads.fixture.json";
 import { describe, expect, it } from "vitest";
 import {
   ASPECT_MAX, clampZoom, GROUND_BYTES_MAX, groundBytes, LODS, MAX_TILES, MAX_ZOOM, MINIMAP_PX, OVERVIEW_MAX, overviewPx,
-  fellText, PAD_PX, pickLod, TILE_PX, roadCentre, roadHalfWidth, roadPolys, polyArea, noise2, ROAD_HW, ROAD_STEP, ROAD_STRAIGHT, ROAD_TILE_VERTS, roadStride, traceRoads, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam, fillZoom, MINIMAP_VIEW, strokeViewRect,
+  fellText, PAD_PX, pickLod, TILE_PX, roadCentre, roadHalfWidth, roadPolys, polyArea, noise2, ROAD_HW, ROAD_STEP, ROAD_STRAIGHT, ROAD_TILE_VERTS, roadStride, traceRoads, TileCache, tileRect, tilesIn, tileWorld, viewBox, viewScale, clampCam, fillZoom, MINIMAP_VIEW, strokeViewRect, viewLong, YARD_VIEW, ASPECT_CLAMP,
 } from "./blingMap";
 
 // The step 4 layouts as bling_layouts.py builds them (pytest test_bling_map.py checks the server side of the same rule):
@@ -28,51 +28,90 @@ describe("Bling camera limits (tech B8)", () => {
     expect(clampZoom(5, 1)).toBe(MAX_ZOOM);
     expect(clampZoom(1.2, 0.9)).toBe(1.2);
   });
-  it("the view fills the whole canvas at every zoom and aspect, never more than view_short / 2.37 x view_short", () => {
+  it("the view fills the whole canvas at every zoom and aspect, never more than view_short x viewLong", () => {
     expect(viewScale(1280, 720, 1, 1100)).toBeCloseTo(720 / 1100); // 16:9 at zoom 1: the short side shows 1100 units
     for (const [name, L] of Object.entries(LAYOUTS)) {
       const vs = 1100 / L.zoom;
-      for (const [w, h] of [...SCREENS, [2880, 795], [2880, 1080], [5120, 795], [600, 1600]] as [number, number][]) {
+      for (const [w, h] of [...SCREENS, [2880, 795], [2880, 1080], [2385, 795], [5120, 795], [600, 1600]] as [number, number][]) {
         for (const z of [0.1, L.zoom, 1, 1.4, MAX_ZOOM]) {
           const b = viewBox(w, h, clampZoom(z, fillZoom(w, h, L.zoom, vs)), vs), tag = `${name} ${w}x${h} z${z}`;
           expect([b.x, b.y, b.w, b.h], `${tag} no bands`).toEqual([0, 0, w, h]); // canvas and HUD never resize
           expect(b.h / b.s, tag).toBeLessThanOrEqual(vs + 1e-6);
-          expect(b.w / b.s, tag).toBeLessThanOrEqual(ASPECT_MAX * vs + 1e-6);
+          expect(b.w / b.s, tag).toBeLessThanOrEqual(viewLong(vs) + 1e-6);
           expect(Math.max(b.w, b.h) / b.s, `${tag} inside the map`).toBeLessThan(L.size); // never blank past the edge
         }
       }
     }
   });
-  it("art review 2026-12-14: no side bands at 1280x720 (canvas 1280x435) or 2880x1080 (canvas 2880x795)", () => {
-    for (const [w, h] of [[1280, 435], [2880, 795], [2880, 1080]]) {
-      const b = viewBox(w, h, 1, 1100);
-      expect(b.x).toBe(0); expect(b.w).toBe(w); expect(b.y).toBe(0); expect(b.h).toBe(h);
-      expect(b.w / b.s).toBeCloseTo(ASPECT_MAX * 1100); // fully out: min zoom follows the long side
+  it("viewLong: 2.37 x view_short, widened to 3.0 x the yard height (1050) on the tighter maps", () => {
+    expect(YARD_VIEW).toBe(1050); expect(ASPECT_CLAMP).toBe(3.0);
+    expect(viewLong(1375)).toBeCloseTo(ASPECT_MAX * 1375); // zoom 0.8 maps: unchanged (3259 > 3150)
+    expect(viewLong(1100)).toBe(3150); // zoom 1.0 maps
+    expect(viewLong(1100 / 0.9)).toBe(3150); // zoom 0.9 (2896 -> 3150)
+  });
+  it("art review fix round 2: min zoom shows the whole yard height (1050) at every aspect up to 3.0, no bands", () => {
+    // 2.94 = the real 1280x720 play canvas (1280x435); 2880x1080 -> 2880x795 (3.62, past the clamp)
+    for (const [name, L] of Object.entries(LAYOUTS)) {
+      const vs = 1100 / L.zoom;
+      for (const [w, h] of [[1280, 435], [1280, 720], [1920, 795], [1920, 1080], [2385, 795], [2560, 1080], [1305, 435], [1024, 1024]]) {
+        const b = viewBox(w, h, fillZoom(w, h, L.zoom, vs), vs), tag = `${name} ${w}x${h}`;
+        expect(w / h).toBeLessThanOrEqual(ASPECT_CLAMP + 1e-9);
+        expect([b.x, b.w, b.y, b.h], `${tag} no bands`).toEqual([0, w, 0, h]);
+        expect(b.h / b.s, `${tag} yard height`).toBeGreaterThanOrEqual(YARD_VIEW - 1e-6);
+        expect(b.w / b.s, `${tag} yard width`).toBeGreaterThanOrEqual(YARD_VIEW - 1e-6);
+        // the wheel can't zoom out past it, and it is the start zoom (clampZoom with fillZoom as the floor)
+        expect(clampZoom(0.1, fillZoom(w, h, L.zoom, vs))).toBeCloseTo(fillZoom(w, h, L.zoom, vs));
+      }
+    }
+    // the reviewed 2.94:1 canvas on a zoom 1.0 map: ~1071 units tall (was ~887 in fix round 1)
+    const b = viewBox(1280, 435, fillZoom(1280, 435, 1, 1100), 1100);
+    expect(b.h / b.s).toBeCloseTo(435 * 3150 / 1280, 3);
+    expect(b.w / b.s).toBeCloseTo(3150);
+  });
+  it("past 3.0:1 the width caps at viewLong and the canvas still fills (no bands)", () => {
+    for (const [w, h] of [[2880, 795], [3440, 795], [5120, 795]]) {
+      const b = viewBox(w, h, fillZoom(w, h, 1, 1100), 1100);
+      expect([b.x, b.w]).toEqual([0, w]);
+      expect(b.w / b.s).toBeCloseTo(3150);
     }
   });
-  it("fillZoom: min zoom follows the view's long side, never below min_zoom, safe on a bad canvas", () => {
-    expect(fillZoom(1280, 720, 1, 1100)).toBe(1); // 16:9 fits inside 2.37:1 at min zoom
-    expect(fillZoom(1280, 435, 1, 1100)).toBeCloseTo((1280 / (ASPECT_MAX * 1100)) / (435 / 1100)); // wide: width rules
+  it("fillZoom: never below min_zoom, safe on a bad canvas", () => {
+    expect(fillZoom(1280, 720, 1, 1100)).toBe(1); // 16:9 fits at min zoom
+    expect(fillZoom(1280, 435, 1, 1100)).toBeCloseTo((1280 / 3150) / (435 / 1100)); // 2.94: width shows 3150
     expect(fillZoom(720, 1280, 1, 1100)).toBeCloseTo(1280 / 720); // portrait: height shows at most view_short
     expect(fillZoom(1024, 1024, 0.8, 1375)).toBe(0.8);
     expect(fillZoom(0, 720, 0.9, 1100)).toBe(0.9);
     expect(fillZoom(NaN, 720, 0.9, 1100)).toBe(0.9);
     expect(fillZoom(1280, 720, 0.9, 0)).toBe(0.9);
   });
-  it("on the real play canvas at min zoom: no view holds two Garages, the long side holds your whole yard", () => {
+  it("tile bakes stay in budget at min zoom on every aspect (<= MAX_TILES, LOD still >= screen px/unit)", () => {
+    for (const [name, L] of Object.entries(LAYOUTS)) {
+      const vs = 1100 / L.zoom;
+      for (const [w, h] of [...SCREENS, [2385, 795], [2880, 795], [5120, 795]] as [number, number][]) {
+        const b = viewBox(w, h, fillZoom(w, h, L.zoom, vs), vs), vw = b.w / b.s, vh = b.h / b.s;
+        const cx = clampCam(L.size / 2, vw, L.size), cy = clampCam(L.size / 2, vh, L.size);
+        const view: [number, number, number, number] = [cx - vw / 2, cy - vh / 2, cx + vw / 2, cy + vh / 2];
+        const lod = pickLod(view, b.s, L.size);
+        expect(tilesIn(view, lod, L.size).length, `${name} ${w}x${h}`).toBeLessThanOrEqual(MAX_TILES);
+        // sharp up to the 3.0 clamp; past it (e.g. 5120x795, 6.4:1) pickLod steps the LOD down to stay in budget
+        if (w / h <= ASPECT_CLAMP) expect(lod, `${name} ${w}x${h} sharp`).toBeGreaterThanOrEqual(Math.min(b.s, LODS[LODS.length - 1]) * 0.999);
+      }
+    }
+  });
+  it("at min zoom: no view holds two Garages up to 2.37:1 (and on the zoom 0.8 maps at any aspect); the yard fits", () => {
     for (const [name, L] of Object.entries(LAYOUTS)) {
       const vs = 1100 / L.zoom;
       for (const [w, h] of SCREENS) {
         const b = viewBox(w, h, clampZoom(0.1, fillZoom(w, h, L.zoom, vs)), vs), vw = b.w / b.s, vh = b.h / b.s;
-        for (let i = 0; i < L.c.length; i++) for (let j = i + 1; j < L.c.length; j++) {
-          const dx = Math.abs(L.c[i][0] - L.c[j][0]), dy = Math.abs(L.c[i][1] - L.c[j][1]);
-          expect(dx >= vw + FOOT_X || dy >= vh + FOOT_Y, `${name} ${w}x${h} seats ${i},${j}`).toBe(true);
-        }
-        // the yard fits along the long side always, on both sides for 1:1 to 2.37:1 (wider canvases trade the yard's
-        // height for no unused screen space: owner rule over the step 5 letterbox)
-        expect(Math.max(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
-        const fits = w >= h && w / h <= ASPECT_MAX;
-        if (fits) expect(Math.min(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(950 + 100 - 1e-6);
+        // the yard-height rule wins past 2.37:1: there a neighbour's Garage may show at the side edge on the
+        // zoom 0.9 / 1.0 maps (art review fix round 2, owner-ruled trade)
+        if (w / h <= ASPECT_MAX + 1e-9 || viewLong(vs) === ASPECT_MAX * vs)
+          for (let i = 0; i < L.c.length; i++) for (let j = i + 1; j < L.c.length; j++) {
+            const dx = Math.abs(L.c[i][0] - L.c[j][0]), dy = Math.abs(L.c[i][1] - L.c[j][1]);
+            expect(dx >= vw + FOOT_X || dy >= vh + FOOT_Y, `${name} ${w}x${h} seats ${i},${j}`).toBe(true);
+          }
+        expect(Math.max(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(YARD_VIEW - 1e-6);
+        if (w >= h && w / h <= ASPECT_CLAMP) expect(Math.min(vw, vh), `${name} ${w}x${h} yard`).toBeGreaterThanOrEqual(YARD_VIEW - 1e-6);
         // the camera clamp still lets the view centre on every Garage's yard (EDGE 300 to the map edge)
         for (const [cx, cy] of L.c) {
           const x = clampCam(cx, vw, L.size), y = clampCam(cy, vh, L.size);
