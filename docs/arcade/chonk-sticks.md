@@ -1844,6 +1844,8 @@ Many bounces and chaos are wanted. Reading (orchestrator, CTO HL7): the 8 s is a
 
 ### Hook length curve brief (step 2, game-designer 2026-12-13)
 
+**Superseded by "Speed and length brief (step 3b)" below (chain model, 2026-12-14).**
+
 Owner Q1: "extreme", "if it doesn't seem broken, then it isn't correct", full-length hook at max level ~8 s to return.
 Orchestrator: max level = hook length 20 **and** hook speed 20 (2952 u/s), empty, every bounce. The hook flies home in a
 straight line, not back along its bounces (CTO HL7), so **round trip = range / speed + straight-line distance home / speed**.
@@ -2158,6 +2160,114 @@ Done means below.
     along a bent chain; the link-cap case at 1280x720 and 1920x1080. Result is PASS pending the owner's motion check;
     FAILs go back to 3d/3e.
 3g. **CTO review** (cto; -) of steps 3, 3a and 3c-3e together, against HC1-HC12 plus HL1-HL6, before step 4.
+
+### Speed and length brief (step 3b, game-designer 2026-12-14)
+
+This brief replaces the step 2 table above. It uses the chain model: the tip goes out along its path and comes back
+along the same path, then along any chain the thrower paid out by walking. Math only. The model is
+test_chonk_economy.py's TTK formula, with the throw cycle changed as described below.
+
+**Speed: S(L) = 600 x 1.0744^L.** L0 is 600, about half today's start of 1230. L10 = 1230 (the player's "what it
+should be at level 10"). L20 = 2521. It is exponential, so every gain is larger than the last (45 at L1 up to 174 at
+L20). That is smooth, with no kinks. HOOK_SPEED_GAIN goes; the table below is the source.
+
+**Length: L0 980, then gains x1.0941 each level from 170**, up to L20 = 4 x S20 = 10090. This keeps the fully
+levelled empty reference throw at 8 s: a retraced round trip is 2 x range / speed. L1 1150 is unchanged. L5 is 2010:
+from your bank's middle it bounces off the enemy back wall at up to ~49 degrees. Every gain is >= 170 and larger than
+the one before.
+
+| Level | Range | Gain | Map widths | Speed | Round trip at speed 0 | speed 10 | same speed level | speed 20 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 980 | - | 0.6 | 600 | 3.3 | 1.6 | 3.3 | 0.78 |
+| 1 | 1150 | 170 | 0.7 | 645 | 3.8 | 1.9 | 3.6 | 0.91 |
+| 2 | 1340 | 190 | 0.8 | 693 | 4.5 | 2.2 | 3.9 | 1.06 |
+| 3 | 1540 | 200 | 0.9 | 744 | 5.1 | 2.5 | 4.1 | 1.22 |
+| 4 | 1760 | 220 | 1.1 | 800 | 5.9 | 2.9 | 4.4 | 1.40 |
+| 5 | 2010 | 250 | 1.2 | 859 | 6.7 | 3.3 | 4.7 | 1.59 |
+| 6 | 2270 | 260 | 1.4 | 923 | 7.6 | 3.7 | 4.9 | 1.80 |
+| 7 | 2560 | 290 | 1.6 | 992 | 8.5 | 4.2 | 5.2 | 2.03 |
+| 8 | 2880 | 320 | 1.8 | 1066 | 9.6 | 4.7 | 5.4 | 2.28 |
+| 9 | 3230 | 350 | 2.0 | 1145 | 10.8 | 5.3 | 5.6 | 2.56 |
+| 10 | 3610 | 380 | 2.2 | 1230 | 12.0 | 5.9 | 5.9 | 2.86 |
+| 11 | 4030 | 420 | 2.5 | 1322 | 13.4 | 6.6 | 6.1 | 3.20 |
+| 12 | 4490 | 460 | 2.8 | 1420 | 15.0 | 7.3 | 6.3 | 3.56 |
+| 13 | 4990 | 500 | 3.1 | 1526 | 16.6 | 8.1 | 6.5 | 3.96 |
+| 14 | 5540 | 550 | 3.4 | 1639 | 18.5 | 9.0 | 6.8 | 4.40 |
+| 15 | 6130 | 590 | 3.8 | 1761 | 20.4 | 10.0 | 7.0 | 4.86 |
+| 16 | 6790 | 660 | 4.2 | 1892 | 22.6 | 11.0 | 7.2 | 5.39 |
+| 17 | 7510 | 720 | 4.6 | 2033 | 25.0 | 12.2 | 7.4 | 5.96 |
+| 18 | 8290 | 780 | 5.1 | 2184 | 27.6 | 13.5 | 7.6 | 6.58 |
+| 19 | 9150 | 860 | 5.6 | 2347 | 30.5 | 14.9 | 7.8 | 7.26 |
+| 20 | 10090 | 940 | 6.2 | 2521 | 33.6 | 16.4 | 8.0 | 8.00 |
+
+L20 is 6 map widths, not 14: the 8 s now covers the trip both ways. The chain draws the whole path, so the screen
+shows the same chaos as before or more. An L20 hook with no speed levels locks you out for 34 s on a miss. That is the
+owner's rule: no reel-in, "you have to live with the consequence".
+
+**Throw cycle in the economy model** (replaces THROW_CYCLE 3.1): max(HOOK_CD, (1 - p) x 2R/S + p x (d/S + drag)),
+with d = RIVER_W + reach/2, and p and reach from the existing formulas.
+
+**Hook radius: HOOK_R 13 -> 18, HOOK_R_CAP 38 -> 43** (hitbox L20 = 18 + 25). A slow hook is easier to dodge, and the
+bigger hook pays some of that back. It fits the "big chunky hooks" look. The bullseye share goes from 20 % to 17.5 %.
+
+**Kill pace (G4, revised by the math).** TTK by kill pace, base (even 0) / early (even 6 levels) / mid (even 12),
+skilled (aim e 35) and casual (e 70):
+
+| | e 35 today | e 35 new | pace | e 70 today | e 70 new | pace |
+|---|---|---|---|---|---|---|
+| even 0 | 23.5 | 34.5 | 0.68 | 29.1 | 39.8 | 0.73 |
+| even 6 | 24.3 | 38.4 | 0.63 | 29.9 | 44.1 | 0.68 |
+| even 12 | 25.1 | 42.5 | 0.59 | 30.7 | 48.6 | 0.63 |
+
+The ~70 % I asked for in G4 isn't reachable with the owner's slow start: the dodge term alone (run speed x flight
+time) costs ~35 % at S0 600. Damage doesn't help, because hooks-to-kill is discrete: 35 and 60 both take 2 hooks.
+Band: **pace >= 0.65 at even 0 and >= 0.60 at even 6, both aims.** Past even 12 the model undercounts bounce hits, so
+there is no band there.
+Owner note (not blocking): matches get ~1.5x longer. 5v5 to 60 kills goes ~7 -> ~11 min. 1v1 to 20 kills was already
+17-26 min with bots and would be ~27-40 min, so the 1v1 kill limit may need the owner's look.
+
+**Drag along the chain (G2).** Today a typical drag is 0.9 s. At S0 600 it is 1.85 s, and a catch late in an L20
+path would take 10090 / (0.7 x 600) = 24 s. **DRAG_MAX_S = 2.0**: at the catch, drag speed = max(0.7 x S, path
+left / 2.0). Chain paid out after the catch adds its own length at that speed (the thrower's choice: walking away
+gives the victim's team more time). A long catch becomes a 2 s whip across the map.
+**Bot headshot and save share:** BOT_HEADSHOT and BOT_SAVE per tick x (0.9 / T_drag), where T_drag is this drag's
+planned seconds. The expected number of bot tries per drag stays at the calibrated 30 x 0.013 x 0.9 = 0.35. That
+keeps the headshot share at the measured ~11 % (band 8-15 %) and saves at ~4 % at any speed level. Humans get the
+longer windows: more saves, more teamplay.
+
+**Paid-out chain.** Walking adds paid-out length / S to the return: 3 s of walking at 125 u/s adds 0.6 s at S0 and
+0.15 s at S20. It is never range (G1).
+
+**Wall across a laid chain (HC5, G3).** An enemy Wall cuts the chain at the crossing. An empty hook flies straight home
+from the cut. A carried victim is dropped at the cut, on the side away from the thrower, with "SAVED" in the HUD
+message line. Your own team's Walls let the chain through. The Wall is rare (110 gold, 250 s recast) and placed on
+your own side or the river, so it's a save you earn, not a counter to hooks.
+
+**Bouncy and limits.** Cap = max(2800, 1.5 x range) stays (L20: 15135, 12 s at S20). BOUNCE_LIMIT 64 stays: the worst
+case is L20 Bouncy near-vertical, 15135 / 586 = 26 bounces. HC1's 64 bounce points cover it.
+
+**Bots.** BOT_REACT 0.29 s stays: it is time-based, so slow hooks give the same dodge rule. Bot lead already uses
+hook_speed. **BOT_GUESS_TRIP 3.0 -> 4.0 s**: L0/S0 is 3.3 s, so bots can still scout at the start. Bots stop guessing
+at around 2 levels each of length and speed. Bots keep buying evenly.
+
+**Feedback.** The tooltips show the round trip, as built (now 2R/S plus "+ chain you walk"). A miss that leaves you
+waiting shows on the Hook tile as out. The death tip "Out-ranged" is unchanged.
+
+**Done means (3c, level-designer; I check the printed tables):**
+1. The speed table and HOOK_LENGTH are exactly as above (±1 u/s, ±10 u). Test: every gain in both is larger than the
+   one before; HOOK_SPEED_GAIN is removed.
+2. Test: the L1/L5 geometry (ray trace plus a live throw each); a live L20/S20 empty reference throw is home in 7.5-8.5 s.
+3. `round_trip` = 2 x range / S (+ paid-out / S); test: it matches the table's columns within 0.1 s.
+4. HOOK_R 18, HOOK_R_CAP 43; DRAG_MAX_S 2.0. Test: a catch at the end of an L20 path drags in <= 2.0 s (+ walk
+   added after the catch).
+5. The bot per-tick headshot and save chance scales by 0.9 / T_drag. Test (formula): expected bot tries per drag =
+   0.35 ± 0.02 at S0, S10 and S20.
+6. BOT_GUESS_TRIP 4.0; test: bots guess at L0/S0 and not at L4/S0.
+7. Economy: THROW_CYCLE becomes the chain cycle above. Test: pace >= 0.65 (even 0) and >= 0.60 (even 6) for both aims.
+   The hook-length L5 KD stays in 2.0-4.0, and the other six stats stay in their bands. Levels per match may rise
+   by up to 3 over the 30/32 top (longer matches); report the numbers. If any band fails, report it to me; don't
+   retune it yourself.
+8. Bouncy cap and BOUNCE_LIMIT are unchanged; the Wall rule is per G3 (tests in 3d).
 
 ### Done means (verifier, live at 1280x720 from the launcher)
 - A new chonk's hook is visibly much slower than before, and every hook-speed level is faster than the last.
