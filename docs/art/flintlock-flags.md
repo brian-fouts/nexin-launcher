@@ -434,7 +434,10 @@ Decisions for step 3 (game-dev):
    pelvis to the aim stance, cloak baked, timeScale printed. Add the credit. Keep `run`.
    *Built (artist, 2026-12-14):* `walk` is now Walk Forward (c9ce9616): 1.00 s, 31 frames, starts on the left-foot
    contact (offset 0), pelvis -5..+5 deg around the aim stance, gun +14 deg, cloak swayed and clear of the legs (+0.23 m),
-   carried 1.81 m/s, so crank timeScale 1.68 (2.36 with haste). Size: full +11.8 KB, game LOD +5.7 KB (525 KB).
+   carried 1.81 m/s, so crank timeScale 1.68 (2.36 with haste). Size: full +12.5 KB, game LOD +6.3 KB (526 KB).
+   *Fix round 1:* the source cloak stood out ~40 deg and edge-on (rolled) because the chest squares up in this clip; it now
+   hangs 17-28 deg from vertical (peak where the rear leg pushes it), twisted down the chain to the strafes' heading so the
+   sheet opens, swaying once and bobbing twice per stride with lag, 7 cm clear of the legs.
 3. **Blend.** Use 4-way for now (forward, right, back, left), with weights from the move-vs-aim angle summing to 1, in
    one sync group. The group's cycle period is the weight-mixed slide-free period of the active clips. Each clip's time
    is `phase x its duration`. The run set and the walk set never blend with each other: cranking picks the walk set,
