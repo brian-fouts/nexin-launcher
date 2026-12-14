@@ -266,3 +266,15 @@ Before the dye shift, red #d62828 measured .315 on earth (Δ .086, FAIL; anti-al
 of its flat .361). Fix per README: the red mark is now #e23c3c, the same hue, lighter (`MARK_DYES` in
 blingGround.ts). No ground value changed, and no ring or outline was added. **(d) PASS**: the smallest margin is .147
 (purple on earth).
+
+## Art-director review, fix round 2 (final), 2026-12-14: PASS
+
+Artist's local frames (/tmp/bling-art-review/round2; 714c8f5b + 4169d3bd, not yet deployed).
+- Min zoom: PASS. At 1280x720 the whole yard (all four walls and gates) fits with meadow either side; no bands.
+- Ruts: PASS. One or two soft curving pairs per yard read as cart tracks, fainter than the boot scuffs, no frame.
+- Yard: PASS. Scuffs, straw, planks and curved ruts make a trampled, lived-in yard at game and max zoom; nothing
+  reads as a blocker; walls, aprons and paths clear.
+- (d): PASS on the grunts' existing foot ring (grunts have no cloth); smallest margin .147; red's ring lightened
+  within its hue (#e23c3c), ground unchanged, no new indicator.
+- Neighbour Garage at the view edge on > 2.37:1 for zoom 0.9/1.0 maps: accepted (more map, no bands).
+Verifier checks the same views live after the deploy.
