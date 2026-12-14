@@ -38,6 +38,17 @@ export function flagSway(now: number, team: number): number {
   return FLAG_YAW[team] + SWAY_RAD * Math.sin(now / SWAY_MS + team * 1.7);
 }
 
+/** The carried flag's side (step 6 live FAIL: trailing straight behind a carrier running north or south, the cloth
+ *  was edge-on to the steep camera and only the pole showed). The cloth always faces the camera like the base flags and
+ *  trails on the side away from the run along x: -1 flies west (running east), +1 east. Flips only once the run along x
+ *  is clear (|cos a| > 0.3), so it never flickers on a north-south run. */
+export function carriedSide(a: number, side: number): number {
+  const c = Math.cos(a);
+  return c > 0.3 ? -1 : c < -0.3 ? 1 : side;
+}
+/** The carried flag's yaw: FLAG_YAW's camera-facing pose for its side, a small flutter (±0.1 rad). */
+export const carriedYaw = (side: number, now: number) => (side < 0 ? FLAG_YAW[0] : FLAG_YAW[1]) + 0.1 * Math.sin(now / 400);
+
 export type FlagAt = { x: number; y: number; z: number; team: number };
 export type Rooms = { flags: FlagAt[]; banners: Placement[][]; poles: Placement[]; braziers: Placement[]; fires: [number, number, number][] };
 

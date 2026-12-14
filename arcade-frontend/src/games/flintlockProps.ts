@@ -11,7 +11,7 @@ import { BallLaunches } from "./flintlockFxLogic";
 import { clothAttrs, clothMaterial } from "./flintlockCloth";
 import { WOOL_PATH } from "./flintlockClothLogic";
 import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
-import { BANNER_SCALE, BrazierFire, ROOM, flagSway, type Rooms } from "./flintlockRooms";
+import { BANNER_SCALE, BrazierFire, ROOM, carriedSide, carriedYaw, flagSway, type Rooms } from "./flintlockRooms";
 
 export const SCORCH_SLOTS = 60, TAR_SLOTS = 32, TAR_LIFE = 2600, MAX_BLASTS = 8;
 export const SIZES = { barrel: 40, keg: 26, flag: ROOM.flagH, flask: 30, mantlet: 80 };
@@ -308,7 +308,8 @@ export class Props {
       o.visible = true;
       const gz = (p.id !== undefined ? drawn?.(p.id) : null) ?? ground(p.x, p.y); // the carrier's eased ground
       o.position.set(p.x - Math.cos(p.a) * 10, gz + overFeet(p.jz, FLAG_LIFT), p.y - Math.sin(p.a) * 10); // rides the jump
-      o.rotation.set(0.08 * Math.sin(now / 180), Math.PI / 2 - p.a + 0.15 * Math.sin(now / 400), 0);
+      const side = o.userData.side = carriedSide(p.a, o.userData.side ?? 1); // the cloth faces the camera, trailing the run
+      o.rotation.set(0.08 * Math.sin(now / 180), carriedYaw(side, now), 0);
       i++;
     }
     for (; i < this.carried.length; i++) this.carried[i].visible = false;

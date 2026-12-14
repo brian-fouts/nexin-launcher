@@ -335,6 +335,17 @@ async function roomsFilm(fs: FlintScene, arena: string, st: Any, g: Any, out: Re
     fs.renderer.render(s.scene, fs.camera);
     out[`rooms_${key}_room${tm}_close`] = fs.renderer.domElement.toDataURL("image/png");
   }
+  // the carried flag (step 6 live FAIL: only the pole showed): each team's flag carried by the other team's Gunner
+  // running north, east, south and west near the carrier's own base, at the game camera (a crop) and a closer camera
+  for (const tm of [0, 1]) {
+    const [cx, cy] = st.bases[1 - tm], x0 = cx + 180, y0 = cy + 260;
+    for (const [dir, a] of [["north", -Math.PI / 2], ["east", 0], ["south", Math.PI / 2], ["west", Math.PI]] as const) {
+      const who = [{ ...P(`carrier${tm}`, 1 - tm, x0, y0, a), moving: true, carry: tm }, ...pair(...(st.bases[1] as [number, number]))]; // the stills' pair stays (a Gunner dropped from the list lies down)
+      const gc = { ...g, fl: g.fl.map((f: Any) => (f.tm === tm ? { ...f, st: "carried" } : f)) };
+      for (let i = 0; i < 20; i++) { fs.follow(x0, y0); fs.draw(t += 33, 0.033, who, gc); }
+      out[`rooms_${key}_carried${tm}_${dir}_game`] = crop(fs, x0, y0, 40, 420, 260);
+    }
+  }
   const [bx, by] = st.bases[0], loop = 2 * Math.PI * SWAY_MS, N = 82, dt = loop / N / 1000;
   for (let i = 0; i < 30; i++) draw(bx, by, 1 / 30);
   t = Math.ceil(t / loop) * loop; // the loop starts at a whole period: its last frame lands on the next period

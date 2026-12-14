@@ -2,7 +2,7 @@
 // docs/arcade/flintlock-flags.md "Owner feedback: shop, keys, armory, spawn grace" step 1, tech F1). Drives the real
 // flintlock client through respawn -> enter base -> fire in base -> die -> respawn screen -> respawn in base, with the
 // three.js scene, HUD and shop popover stubbed, and asserts the popover never opens unless the player asks (B, the
-// HUD Shop tile or the "B: shop" sign).
+// HUD Shop tile; no sign over the base: the play area stays clear).
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -111,7 +111,7 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     const [shop, armory] = shops;
     step(me({ sh: true }), [], ST); // respawned, outside the base, shielded
     step(me({ base: true, sh: true })); // walks into the base
-    // fires in the base: the left button goes down on the canvas away from the "B: shop" sign
+    // fires in the base: the left button goes down on the canvas
     fire(cvs, "pointerdown", { button: 0, clientX: 100, clientY: 650 });
     step(me({ base: true, cd: 1.2 }), [{ k: "shot", pid: "me", gun: "musket", x: 40, y: 40 }]);
     fire(win, "pointerup", { button: 0 });
@@ -127,7 +127,7 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     }
   });
 
-  it("opens only on request (B, the Shop tile, the sign) and closes by itself when you leave or die", () => {
+  it("opens only on request (B, the Shop tile) and closes by itself when you leave or die", () => {
     const shop = shops[0];
     step(me({ base: true }), [], ST);
     fire(win, "keydown", { key: "b", repeat: false, target: {} });
@@ -141,9 +141,9 @@ describe("Flintlock: the shop never opens by itself (F1)", () => {
     step(me({ base: true, alive: false, rs: 5 })); // dies in the base: closes
     expect(shop.isOpen).toBe(false);
     step(me({ base: true }));
-    fire(cvs, "pointerdown", { button: 0, clientX: 640, clientY: 295 }); // the "B: shop" sign over the base
-    expect(shop.isOpen).toBe(true);
-    expect(shop.open).toHaveBeenCalledTimes(3);
+    fire(cvs, "pointerdown", { button: 0, clientX: 640, clientY: 295 }); // where the old "B: shop" sign was: just a shot
+    expect(shop.isOpen).toBe(false);
+    expect(shop.open).toHaveBeenCalledTimes(2);
   });
 
   it("B opens Supplies, C the Armory, one at a time; both on the respawn screen (me.shop); Esc closes", () => {

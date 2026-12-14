@@ -625,6 +625,15 @@ Kenney hexagon-nut emblem is gone (its faces dyed like the field: plain banners)
 material per team (`flintlockCloth.ts`, pure parts `flintlockClothLogic.ts`); the props no longer load the ice rock
 texture, so the texture count is unchanged. Draw calls and tris unchanged. Review: .../step6/fix1/out/.
 
+**Step 6 live fix 1 (2026-12-14, artist; live FAIL on bfb9743c756e).** (1) The carried flag showed only its pole: it
+trailed straight behind the carrier, so on a north-south run the cloth was edge-on to the steep camera. It now faces
+the camera like the base flags (`carriedYaw`), trailing on the side away from the run along x (`carriedSide`, flips
+only past |cos a| > 0.3), with a ±0.1 rad flutter. Test: the cloth's projected area at the game camera is ≥ 200 px² for
+every heading (the old yaw running north: a sliver under 100 px²). (2) The world-space "B: shop" sign over your base is
+gone (play area stays clear); the shop opens with B / C or the HUD tiles, the HUD hint row says where. Test: no shop
+sign, no sprite/CSS2D/text-mesh labels; only name plates, health bars, coin pops and "Protected" are drawn in the
+world. Review: ~/nexin-art-work/flintlock-level-art/step6-live/fix1/out/.
+
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock

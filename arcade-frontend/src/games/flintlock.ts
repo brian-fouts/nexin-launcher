@@ -10,7 +10,7 @@ import { Snapshots, lerp, moveVector } from "../util";
 import { moveInput } from "./flintlockAnim";
 import { Hud } from "./hud";
 import { Shop } from "./shop";
-import { SHOPS, ShopAvailability, shopCue } from "./shopLogic";
+import { SHOPS, ShopAvailability } from "./shopLogic";
 import type { Tile } from "./commandBar";
 import {
   GADGET_ICON, MoveLatch, CliffToast, PLATE_LIFT, blendJz, overFeet, flintArmoryItems, flintSupplyItems, gunVerb, jumpVerb, GUN_ICON,
@@ -25,7 +25,6 @@ import { baseHint } from "./flintlockRooms";
 import { InputPacer, type Action } from "./flintlockNet";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
-const CUE = shopCue(SHOPS["capture-the-flag"]); // "B: shop"
 const GUN_SOUND: Record<string, [string, number]> = {
   musket: ["boom2", 0.3], blunderbuss: ["boom3", 0.35], volley: ["thud2", 0.22], mortar: ["lowboom1", 0.4],
 };
@@ -60,13 +59,11 @@ export default function flintlock(c: GameCtx): GameClient {
     send({ act: "gun", gun: k });
     armory?.close(); // owner 2026-12-13: picking a gun closes the Armory at once (left open, it felt like it didn't work)
   }) : null;
-  // owner 2026-12-11: a shop never pops up by itself. B / C, the HUD's Supplies / Armory tiles or a click on the
-  // "B: shop" sign over your base open them while the server says you can shop (me.shop: in your base or dead); they
-  // close on their own when that stops. (A click on the base circle itself would eat shots fired at intruders on
-  // your flag, so the sign is the click target.)
+  // owner 2026-12-11: a shop never pops up by itself. B / C or the HUD's Supplies / Armory tiles open them while the
+  // server says you can shop (me.shop: in your base or dead); they close on their own when that stops. No sign over
+  // the base (step 6 live FAIL, owner rule: the play area stays clear): the HUD hint row says where to shop.
   const avail = new ShopAvailability();
   const armoryAvail = new ShopAvailability();
-  const cue = { x: 0, y: 0, w: 0, h: 0, on: false }; // the sign's screen rect, for the click
   const canShop = (me: any) => !!(me?.shop ?? (me?.base && me?.alive)); // older servers sent only `base`
   /** Fill a popover with the latest view (only ever the open one, or the one being opened: closed ones get no DOM writes). */
   const paint = (which: "supplies" | "armory") => {
@@ -142,7 +139,6 @@ export default function flintlock(c: GameCtx): GameClient {
     pm(e);
     // a click meant for a popover (open there, or closed there a moment ago: respawned, left the base) never fires or walks
     if (shop?.covers(e.clientX, e.clientY) || armory?.covers(e.clientX, e.clientY)) return;
-    if (e.button === 0 && cue.on && mouse.x >= cue.x && mouse.x <= cue.x + cue.w && mouse.y >= cue.y && mouse.y <= cue.y + cue.h) { toggleShop("supplies"); return; }
     if (e.button === 0) { mouse.down = true; if (isPlayer) pacer.firePressed(performance.now()); }
     if (e.button === 2) { mouse.right = true; walk(); }
   };
@@ -405,21 +401,6 @@ export default function flintlock(c: GameCtx): GameClient {
         g2.fillStyle = p.hp > 50 ? "#69db7c" : p.hp > 25 ? "#ffd43b" : "#ff6b6b";
         g2.fillRect(s.x - 18, s.y - 2, 36 * Math.max(0, Math.min(1, p.hp / 100)), 5);
         if (p.wd > 0) { g2.fillStyle = "#69a7ff"; g2.fillRect(s.x - 18, s.y + 4, 36 * Math.min(1, p.wd / 50), 3); }
-      }
-      // the availability cue: "B: shop" over my base while I'm in it and the shop is closed (it never opens itself)
-      cue.on = false;
-      const myBase = me && me.alive && avail.available && shop && !shop.isOpen && !armory?.isOpen ? st.bases[me.tm] : null;
-      if (myBase) {
-        const s = scene.toScreen(myBase[0], myBase[1], 150, w, h);
-        if (s.on) {
-          g2.font = "700 15px system-ui, sans-serif";
-          const tw = g2.measureText(CUE).width;
-          cue.x = s.x - tw / 2 - 6; cue.y = s.y - 18; cue.w = tw + 12; cue.h = 24; cue.on = true;
-          g2.fillStyle = "rgba(0,0,0,.55)";
-          g2.fillRect(cue.x, cue.y, cue.w, cue.h);
-          g2.fillStyle = "#ffd43b";
-          g2.fillText(CUE, s.x, s.y);
-        }
       }
       // floating coin pops
       for (let i = floats.length - 1; i >= 0; i--) {

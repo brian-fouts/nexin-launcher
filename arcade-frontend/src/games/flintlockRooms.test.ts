@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { arenaBudget, arenaLayout, arenaMeshes, kitMeshes, tris, type Layout } from "./flintlockArena";
+import { CAM, arenaBudget, arenaLayout, arenaMeshes, kitMeshes, tris, type Layout } from "./flintlockArena";
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
 import { ArenaView } from "./flintlockArenaView";
@@ -15,7 +15,7 @@ import { parseGlb } from "./flintlockKit";
 import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { rockMeshes } from "./flintlockRock";
 import {
-  BANNER_SCALE, BANNER_TRIS, BrazierFire, FIRE, FLAG_TRIS, FLAG_YAW, ROOM, ROOM_CALLS, SWAY_RAD, baseHint, boxUv, fireLive,
+  BANNER_SCALE, BANNER_TRIS, BrazierFire, carriedSide, carriedYaw, FIRE, FLAG_TRIS, FLAG_YAW, ROOM, ROOM_CALLS, SWAY_RAD, baseHint, boxUv, fireLive,
   flagSway, poleMesh, roomLayout, roomStoneMesh, type FireEmit,
 } from "./flintlockRooms";
 
@@ -177,6 +177,47 @@ describe("flag sway: slow, never spins", () => {
     expect(ROOM.carried).toBe(0.55);
     expect(p).toMatch(/new THREE\.Mesh\(this\.flagGeo, this\.teamMats\[0\]\); o\.scale\.setScalar\(SIZES\.flag \/ 0\.87 \* ROOM\.carried\)/);
     expect(p).toMatch(/new THREE\.Mesh\(this\.flagGeo, this\.teamMats\[f\.team\]\)/);
+    expect(p).toMatch(/o\.material = this\.teamMats\[p\.carry\]/); // the carried flag's team dye
+    expect(p).toMatch(/o\.rotation\.set\([^;]*carriedYaw\(side, now\)/);
+  });
+});
+
+describe("the carried flag shows its team-dyed cloth at the game camera (step 6 live FAIL)", () => {
+  // the kit flag as the props build it (non-indexed, scaled to the carried size), the cloth's projected area on a
+  // 1280x720 game camera for carriers running every way, both teams' dyes on the same geometry
+  const flag = kitFlat("../../public/models/castle/flag.glb"), kinds = flagKinds(flag.pos);
+  const cam = new THREE.PerspectiveCamera(CAM.fov, 1280 / 720, 10, CAM.far);
+  cam.position.set(1000, CAM.up, 1000 + CAM.back); cam.lookAt(1000, 0, 1000); cam.updateMatrixWorld();
+  const clothPx = (yaw: number, tilt = 0) => {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(1000, 0, 1000), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, yaw, 0)),
+      new THREE.Vector3().setScalar(ROOM.flagH / 0.87 * ROOM.carried));
+    let area = 0;
+    for (let t = 0; t < kinds.length; t += 3) {
+      if (kinds[t] !== DYED) continue;
+      const q = [0, 1, 2].map((c) => new THREE.Vector3(flag.pos[3 * (t + c)], flag.pos[3 * (t + c) + 1], flag.pos[3 * (t + c) + 2]).applyMatrix4(m).project(cam))
+        .map((v) => [(v.x + 1) * 640, (1 - v.y) * 360]);
+      area += Math.abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1])) / 4; // both faces: half each
+    }
+    return area;
+  };
+  it("the flag has a dyed cloth (both teams use these vertices with their own dye)", () => {
+    expect(kinds.filter((k) => k === DYED).length).toBeGreaterThan(40);
+    expect(new Set(DYES).size).toBe(2);
+  });
+  it("whichever way the carrier runs, the cloth shows ≥ 200 px² (the old trailing-behind yaw, running north: < 100 px², a sliver)", () => {
+    let side = 1;
+    for (let deg = 0; deg < 360; deg += 15) {
+      const a = (deg * Math.PI) / 180;
+      side = carriedSide(a, side);
+      for (const now of [0, 300, 900]) expect(clothPx(carriedYaw(side, now), 0.08 * Math.sin(now / 180)), `heading ${deg}°`).toBeGreaterThan(200);
+    }
+    expect(clothPx(Math.PI / 2 - -Math.PI / 2)).toBeLessThan(100); // the old yaw (π/2 - a) for a carrier running north (a = -90°): a sliver
+  });
+  it("the cloth trails away from the run along x and never flickers on a north-south run", () => {
+    expect(carriedSide(0, 1)).toBe(-1); // running east: flies west
+    expect(carriedSide(Math.PI, -1)).toBe(1); // running west: flies east
+    expect(carriedSide(Math.PI / 2, -1)).toBe(-1); // running south: keeps its side
+    expect(carriedSide(-Math.PI / 2, 1)).toBe(1);
   });
 });
 
@@ -221,6 +262,18 @@ describe("scans: no circles, no runtime lights (step 6, L5)", () => {
     const s = src(f);
     for (const bad of ["RingGeometry", "CircleGeometry", "PointLight", "SpotLight", "shadowMap.enabled"]) expect(s, `${f}: ${bad}`).not.toContain(bad);
     expect(s).not.toMatch(/castShadow\s*=\s*true/);
+  });
+});
+
+describe("no world-space tips or labels in the flag rooms (play area stays clear; step 6 live FAIL)", () => {
+  it("no \"B: shop\" sign over the base; no sprite, CSS2D or text mesh labels; only name plates, health bars, coin pops and Protected are drawn in the world", () => {
+    const game = src("flintlock.ts");
+    expect(game).not.toMatch(/shopCue|CUE\b|toScreen\(myBase/);
+    for (const f of ["flintlock.ts", "flintlockScene.ts", "flintlockProps.ts", "flintlockRooms.ts", "flintlockArenaView.ts", "flintlockCloth.ts"]) {
+      for (const bad of ["SpriteMaterial", "new THREE.Sprite", "CSS2DObject", "CSS3DObject", "TextGeometry"]) expect(src(f), `${f}: ${bad}`).not.toContain(bad);
+    }
+    const texts = [...game.matchAll(/g2\.fillText\(([^,]+),/g)].map((m) => m[1].trim());
+    expect(texts).toEqual(["label", "f.text", '"Protected"']);
   });
 });
 
