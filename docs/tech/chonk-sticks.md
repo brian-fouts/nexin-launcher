@@ -475,3 +475,30 @@ C46 River/bank effects together at 4x: fog (0.35) + fountain (0.94) + wading ove
   mean 1.66 / p95 2.3 ms (dev server; the 3D orcs may not have rendered headless, so compare fps, not the frame total,
   with the step-4 row). C44 PASS.
 
+
+### Review step 8 (mode=review, 2026-12-14, 8365271f, items live): FAIL (C36/C40/C37)
+- C47 FAIL: the per-tick `fx` list goes to every socket unfiltered (room.py `_send` keeps only the `to` rule), so
+  the fog is bypassed for players:
+  - `item` (base fx at buy: pid, item, buyer's name) tells the enemy every item each opponent buys. C36 says enemy
+    inventories are hidden. New exposure in step 8, because ITEMS_LIVE is on.
+  - `throw` (x, y = the thrower's centre on every hook throw) gives away hidden throwers on every throw. At 5v5,
+    Q4's reveal is 0 s. Pre-existing since ff3922cb, but now the fog covers the whole bank. Same for `arm`, `bite`,
+    `grapple`, `land`, `spawn`, `snack`, `hit`/`block`/`snag`/`clang`/`thunk` and the `kill`/`save`/`headshot` x,y
+    when they sit in the viewer's fog.
+  Fix (game-dev): add `BaseGame.fx_visible(pid, e) -> bool` (default True), called per consumer in room.py next to
+  the `to` rule. Chonk's rules:
+  - watchers see everything;
+  - `item` and `buy` go to the buyer's team only (add `tm`);
+  - any event with x, y on the viewer's enemy bank is sent only if `self.sees(viewer, x, y)`;
+  - the kill feed (`kill`, `save`, `headshot`) stays public but drops x, y when the viewer can't see the spot.
+  Cost: O(fx x sockets x reveal sources) per tick, small. Tests: hidden thrower -> no `throw` fx to the enemy; an
+  enemy's buy -> no `item` fx; a visible throw -> sent; a watcher gets all.
+- C37 FAIL (small): `_bot_items` Wall-up aims at `self.chonks[c.hit_by]`'s *current* x, y for 3 s after a hit, even
+  when that attacker is hidden. A player only sees where the hook came from. Store the incoming hook's direction at
+  the hit (`c.hit_dir` = -vx, -vy) and wall along it, or use `mem.guess(hit_by)` when the bot remembers a sighting.
+- PASS: C33/X2 validation unchanged from step 2 (slot int, whitelist, `num`, range clamp, one use per tick, gold,
+  `can_shop`, refused when ITEMS_LIVE is off); C36 sizes (catalog 1.5 KB with names, `me.inv` + refill int); flare
+  `n` (enemy_sees is on, so both teams see the lit circle; n counts centres inside it, never more than what they
+  see); C42 bar (DOM only on item change, charges/sweep in 5 % steps, tested).
+- C44: the dev-server bench (59.9 fps, fog p95 0.6) may not have drawn the 3D orcs. The verifier repeats it on the
+  production build (live, 4x, 5v5 with items): >= 30 fps. No re-measure needed for this fix.
