@@ -223,7 +223,7 @@ export const MSG_MAX_PENDING = 8;
  *  the level-clear message must survive a long board build). */
 export const MSG_STEP_MS = 100;
 
-export interface HudMessage { text: string; kind: MsgKind; key?: string; count: number; shown: number }
+export interface HudMessage { text: string; kind: MsgKind; key?: string; count: number; shown: number; top?: boolean }
 
 /** The top bar's message line (owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud";
  *  CTO D5): one visible line, ~MSG_MS each, at most MSG_MAX_PENDING waiting; a message with a `key` replaces the one
@@ -236,10 +236,28 @@ export class MessageQueue {
   /** Bumps on every change of the visible line (text, kind or count): the DOM key. */
   version = 0;
 
-  post(text: string, kind: MsgKind = "normal", key?: string) {
+  /** `top` (with a key): the line outranks the queue while it runs (a live countdown): it goes on the line at once,
+   *  never ages out, and leaves only when cleared by its key; what it displaced waits at the front. */
+  post(text: string, kind: MsgKind = "normal", key?: string, top = false) {
     if (!text) { if (key) this.clear(key); return; }
     const all = this.current ? [this.current, ...this.pending] : this.pending;
     const keyed = key ? all.find((m) => m.key === key) : undefined;
+    if (top && key) {
+      const m = keyed ?? { text, kind, key, count: 1, shown: 0, top: true };
+      if (m === this.current) {
+        m.top = true;
+        if (m.text === text && m.kind === kind) return; // nothing new: no DOM write
+        m.text = text; m.kind = kind; this.version++;
+        return;
+      }
+      if (keyed) this.pending.splice(this.pending.indexOf(keyed), 1);
+      m.text = text; m.kind = kind; m.count = 1; m.shown = 0; m.top = true;
+      if (this.current) this.pending.unshift(this.current);
+      if (this.pending.length > MSG_MAX_PENDING) this.pending.pop();
+      this.current = m;
+      this.version++;
+      return;
+    }
     if (keyed) { // replace in place
       keyed.text = text; keyed.kind = kind; keyed.count = 1;
       if (keyed === this.current) { keyed.shown = 0; this.version++; }
@@ -269,7 +287,7 @@ export class MessageQueue {
     const dt = this.last === null ? 0 : Math.min(MSG_STEP_MS, Math.max(0, now - this.last));
     this.last = now;
     const m = this.current;
-    if (!m || hold) return;
+    if (!m || hold || m.top) return;
     m.shown += dt;
     if (m.shown >= (this.pending.length ? MSG_BUSY_MS : MSG_MS)) this.next();
   }

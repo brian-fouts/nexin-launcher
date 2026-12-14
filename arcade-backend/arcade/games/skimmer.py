@@ -89,6 +89,10 @@ MATCH_MIN = 10  # owner rule 26: every match lasts 10 minutes; most captures win
 PORTAL_CD = 2.0  # a skiff that came through a portal stone can't use one again for this long
 NEUTRAL_RESPAWN = 10.0  # a captured neutral banner is back on its stand after this
 OBELISK_R, OBELISK_GUARD, OBELISK_CLAIM = 1 * TILE, 2 * TILE, 1.0  # claim: within 1 tile for 1 s, no enemy within 2
+# Switches (open-work 2026-12-14 step 7 brief): holding every switch wins after the hold time T(w), long enough for a
+# defender killed as the sweep completes to wait out the pen, fly the farthest trip D at SPEED and win one claim fight:
+# T(w) = ceil(w + D x TILE / SPEED + OBELISK_CLAIM + SWITCH_DUEL), D per arena (switch_reach)
+SWITCH_DUEL = 1.6  # s: the Normal 4-tile duel, 100 / (60 x 0.81 + 15.1) = 1.57, to clear the guard (a claim needs no foe in 2 tiles)
 NEUTRAL_TEAM = 2  # the neutral banner's index in Game.flags (and a carrier's `carry`)
 HIT_CELL = 4 * TILE
 # T3b (CTO 2026-12-12): bot path fields only for a fixed goal set chosen at map load (<= MAX_FIELDS per rule set),
@@ -184,7 +188,7 @@ HIT_R = R + BOLT["r"]  # 15 px
 
 SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "bot_skill": "normal", "neutral": False,
                    "respawn_wait": int(RESPAWN)}
-MODES = ("ctf", "switches", "deathmatch")  # the lobby offers capture the flag and deathmatch (Switches: step 12)
+MODES = ("ctf", "switches", "deathmatch")  # the lobby choices; anything else falls back to "ctf" (G5)
 DM = "deathmatch"  # owner What's next 2026-12-13: every ship for itself, first to the kill limit (kill_limit)
 
 
@@ -313,7 +317,43 @@ def settings_ok(settings: dict) -> dict:
     return s
 
 
-MODE_CHOICES = {"capture the flag": "ctf", "deathmatch": DM}  # the lobby choice -> the mode id
+MODE_CHOICES = {"capture the flag": "ctf", "switches": "switches", "deathmatch": DM}  # the lobby choice -> the mode id
+
+
+_SWITCH_D: dict = {}  # arena name -> D (tiles): computed once per process, never per tick (OW7)
+
+
+def switch_reach(ar) -> float:
+    """D for the Switches hold time (tiles): the farthest trip from any spawn spot of either team to any switch, each
+    trip the longer of the geometric route and the normal field cost (a portal may be shorter, the ship may not take
+    it). Two Dijkstras per switch, once per arena name per process (cached)."""
+    d = _SWITCH_D.get(ar.name)
+    if d is None:
+        d = 0.0
+        for o in ar.obelisks:
+            g = ar.open_near(*ar.tile(*o))
+            geo, f = ar.geo_from(g), ar.field(g, False)
+            for t in (0, 1):
+                for p in ar.spawns[t]:
+                    i = ar.tile(*p)
+                    j = i[1] * ar.cols + i[0]
+                    d = max(d, min(geo[j], 1e9), min(f[j], 1e9))
+        _SWITCH_D[ar.name] = d
+    return d
+
+
+def switch_hold_time(arena, w) -> int:
+    """T(w), whole seconds: w + D x TILE / SPEED + OBELISK_CLAIM + SWITCH_DUEL, rounded up (Switches brief)."""
+    ar = arena if isinstance(arena, Arena) else Arena(arena)
+    return math.ceil(w + switch_reach(ar) * TILE / SPEED + OBELISK_CLAIM + SWITCH_DUEL - 1e-9)
+
+
+def switch_name(x, y, w, h) -> str:
+    """A switch's name in the news ("north", "south-west"): its half of the map, and its side when off the middle."""
+    ns = "north" if y < h / 2 else "south"
+    if abs(x - w / 2) <= TILE:
+        return ns
+    return f"{ns}-{'west' if x < w / 2 else 'east'}"
 
 
 def kill_limit(respawn_wait: float) -> int:
@@ -741,6 +781,34 @@ class Arena:
                     f[p] = d + 0.5
                     heapq.heappush(heap, (d + 0.5, p % cols, p // cols))
 
+    def geo_from(self, goal) -> list:
+        """Geometric distance (tiles, 8-way, no corner cutting, no portals, one-way walls their way only) from every
+        tile to the goal tile (1e9 = unreachable). Used once per arena (switch_reach), never per tick."""
+        import heapq
+        cols, rows = self.cols, self.rows
+        f = [1e9] * (rows * cols)
+        gx, gy = goal
+        f[gy * cols + gx] = 0.0
+        heap = [(0.0, gx, gy)]
+        r2 = math.sqrt(2)
+        while heap:
+            d, cx, cy = heapq.heappop(heap)
+            if d > f[cy * cols + cx]:
+                continue
+            for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nx, ny = cx + ddx, cy + ddy
+                if not self.passable(nx, ny) or (ddx and ddy and (not self.passable(cx + ddx, cy) or
+                                                                  not self.passable(cx, cy + ddy))):
+                    continue
+                # the ship moves from (nx, ny) to (cx, cy)
+                if self.gate_against(ny * cols + nx, -ddx, -ddy) or self.gate_against(cy * cols + cx, -ddx, -ddy):
+                    continue
+                nd = d + (r2 if ddx and ddy else 1.0)
+                if nd < f[ny * cols + nx] - 1e-12:
+                    f[ny * cols + nx] = nd
+                    heapq.heappush(heap, (nd, nx, ny))
+        return f
+
     def route(self, a, b) -> float:
         """The shortest open route between two points, in tiles (8-way, edge costs ignored): the captures formula's L."""
         cols, rows = self.cols, self.rows
@@ -791,6 +859,7 @@ class Skiff:
         self.cause = None  # the last death: {"by": name | None, "bt": team, "w": weapon id}
         self.hinted: set = set()  # carrier hints shown this match
         self.kills = self.deaths = self.caps = self.returns = 0
+        self.claims = 0  # Switches: switches this ship helped claim (the end board)
         self.shots = self.hits = 0
         self.kills_by = {w: 0 for w in WEAPONS}
         self.special = DEFAULT_SPECIAL  # the selected special (wheel / Q / a HUD tile; owner rule 18)
@@ -835,12 +904,19 @@ class Game(BaseGame):
         self.mode = self.settings.get("mode", "ctf")
         nteams = 3 if self.settings["neutral"] and self.arena.neutral else 2  # index 2: the neutral banner
         self.dm = self.mode == DM
-        self.flags = [] if self.dm else [self._flag_at_home(t) for t in range(nteams)]  # Deathmatch: no banners
+        self.sw = self.mode == "switches"
+        # Deathmatch and Switches: no banners (Switches ignores the Neutral setting: the switches are the only rule)
+        self.flags = [] if self.dm or self.sw else [self._flag_at_home(t) for t in range(nteams)]
         self.kill_limit = kill_limit(self.settings["respawn_wait"]) if self.dm else 0
         # rune obelisks (Switches mode only): owner team (-1 none), the claiming team and its claim time
-        self.obelisks = [{"x": x, "y": y, "own": -1, "by": -1, "hold": 0.0} for x, y in self.arena.obelisks] \
-            if self.mode == "switches" else []
-        self._hit_grid: dict = {}  # per tick: bucket cell -> enemy-candidate skiffs (T4)
+        ar = self.arena
+        self.obelisks = [{"x": x, "y": y, "own": -1, "by": -1, "hold": 0.0, "nm": switch_name(x, y, ar.w, ar.h)}
+                         for x, y in ar.obelisks] if self.sw else []
+        # Switches: the hold time T for this lobby's Respawn wait, and the running countdown (team -1: none)
+        self.hold_need = switch_hold_time(ar, self.settings["respawn_wait"]) if self.obelisks else 0
+        self.hold_team, self.hold_left = -1, 0.0
+        self._hit_grid = None  # per tick: bucket cell -> enemy-candidate skiffs (T4)
+        self._hit_tick = -1
         self.events: list = []  # (id, tick, event): positional and personal events, filtered per viewer in view()
         self.ev_id = 0
         self._sight_at = -1
@@ -1034,6 +1110,9 @@ class Game(BaseGame):
                 ks = sorted((s.kills for s in self.skiffs.values()), reverse=True) + [0, 0]
                 top = [s for s in self.skiffs.values() if s.kills == ks[0]]
                 self.result = f"{top[0].name} won with {ks[0]} kills" if ks[0] > ks[1] else f"Draw at {ks[0]} kills"
+            elif self.sw and self._count() != 0:  # most switches held wins (kills never score)
+                t = 0 if self.score[0] > self.score[1] else 1
+                self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]} on switches"
             elif self.score[0] != self.score[1]:
                 self._win(0 if self.score[0] > self.score[1] else 1)
             else:
@@ -1222,6 +1301,7 @@ class Game(BaseGame):
         ar = self.arena
         live = []
         grid = self._buckets() if self.bolts else None
+        self._hit_grid, self._hit_tick = grid, self.tick  # Switches reuses it this tick (OW7)
         for b in self.bolts:
             x1, y1 = b["x"], b["y"]
             x2, y2 = x1 + b["vx"] * dt, y1 + b["vy"] * dt
@@ -1689,19 +1769,33 @@ class Game(BaseGame):
         return True
 
     # ------------------------------------------------------------ rune obelisks (Switches mode)
+    def _count(self) -> int:
+        """Switches at the clock: the board's held counts, fresh; their difference."""
+        self.score = self._held()
+        return self.score[0] - self.score[1]
+
+    def _held(self) -> list:
+        """Switches: how many switches each team owns."""
+        return [sum(1 for o in self.obelisks if o["own"] == t) for t in (0, 1)]
+
     def _obelisks(self, dt):
-        """Claim: a team's skiff within 1 tile for 1.0 s with no enemy within 2 tiles (Rules). The team holding every
-        obelisk wins."""
+        """Claim: a team's ship within 1 tile for 1.0 s with no enemy within 2 tiles (Rules). Ships come from the
+        tick's hit grid (O(switches x ships in radius), OW7). Holding every switch starts the hold-time countdown; a
+        claim by the other team resets it (not pauses); it running out wins (Switches brief)."""
+        grid = self._hit_grid if self._hit_tick == self.tick and self._hit_grid is not None else self._buckets()
         for ob in self.obelisks:
-            near, guard = set(), set()
-            for s in self.skiffs.values():
-                if not s.alive:
-                    continue
-                d = dist(s.x, s.y, ob["x"], ob["y"])
-                if d <= OBELISK_GUARD:
-                    guard.add(s.team)
-                    if d <= OBELISK_R:
-                        near.add(s.team)
+            near, guard = {}, set()
+            cx, cy = int(ob["x"] // HIT_CELL), int(ob["y"] // HIT_CELL)
+            for gx in (cx - 1, cx, cx + 1):
+                for gy in (cy - 1, cy, cy + 1):
+                    for s in grid.get((gx, gy), ()):
+                        if not s.alive:
+                            continue
+                        d = dist(s.x, s.y, ob["x"], ob["y"])
+                        if d <= OBELISK_GUARD:
+                            guard.add(s.team)
+                            if d <= OBELISK_R:
+                                near.setdefault(s.team, []).append(s)
             t = next(iter(near)) if len(near) == 1 else -1
             if t < 0 or t == ob["own"] or (guard - {t}):
                 ob["hold"], ob["by"] = 0.0, -1
@@ -1711,10 +1805,24 @@ class Game(BaseGame):
             ob["hold"] += dt
             if ob["hold"] >= OBELISK_CLAIM - 1e-9:
                 ob["own"], ob["hold"], ob["by"] = t, 0.0, -1
-                self._event("obelisk", x=ob["x"], y=ob["y"], tm=t)
+                for s in near[t]:
+                    s.claims += 1
+                stop = self.hold_team >= 0 and self.hold_team != t
+                self._event("obelisk", x=ob["x"], y=ob["y"], tm=t, nm=ob["nm"], stop=stop)
+        self.score = self._held()  # the board: switches held
         owners = {ob["own"] for ob in self.obelisks}
-        if len(owners) == 1 and -1 not in owners:
-            self._win(owners.pop())
+        if len(owners) != 1 or -1 in owners:
+            self.hold_team, self.hold_left = -1, 0.0  # reset: re-holding all needs a full T again
+            return
+        t = next(iter(owners))
+        if self.hold_team != t:
+            self.hold_team, self.hold_left = t, float(self.hold_need)
+            self._event("hold", tm=t, T=self.hold_need)
+            return
+        self.hold_left -= dt
+        if self.hold_left <= 1e-6:
+            self.hold_left = 0.0
+            self.result = f"{TEAM_NAMES[t]} held all {len(self.obelisks)} switches"
 
     # ------------------------------------------------------------ bot perception (T2) and events
     def _sight(self):
@@ -1860,7 +1968,11 @@ class Game(BaseGame):
             "t": math.ceil(self.time_left), "score": self.score,
             "s": skiffs, "b": bolts, "r": rics, "w": wisps, "g": flasks, "d": dots, "fl": flags,
             **({"ob": [[o["own"], o["by"], round(o["hold"], 1)] for o in self.obelisks]} if self.obelisks else {}),
-            "board": [{"id": s.pid, "n": s.name, "tm": s.side, "k": s.kills, "d": s.deaths, "c": s.caps,
+            # Switches: the hold countdown while one team holds every switch, [team, seconds left]
+            **({"ht": [self.hold_team, round(self.hold_left, 1)]} if self.hold_team >= 0 else {}),
+            # "c": captures, or in Switches the claims (the board's first number)
+            "board": [{"id": s.pid, "n": s.name, "tm": s.side, "k": s.kills, "d": s.deaths,
+                       "c": s.claims if self.sw else s.caps,
                        "bot": s.ai is not None} for s in self.skiffs.values()],
             "ev": self._events_for(me, since, box),
             "bv": self.ev_id,
@@ -1925,7 +2037,8 @@ class Game(BaseGame):
                 "special_ids": SPECIAL_IDS, "ric_speed": RICOCHET["speed"], "seeker_speed": SEEKER["speed"],
                 "grenade_speed": GRENADE["speed"], "mode": self.mode, "kill_limit": self.kill_limit,
                 "neutral": [round(v) for v in ar.neutral] if len(self.flags) > 2 else None,
-                "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD}
+                "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD,
+                **({"hold_t": self.hold_need, "switch_names": [o["nm"] for o in self.obelisks]} if self.obelisks else {})}
 
     # ------------------------------------------------------------ end of game
     def summary(self):
@@ -1950,10 +2063,14 @@ class Game(BaseGame):
                 for w in WEAPONS:
                     row["k_" + w] = s.kills_by.get(w, 0)
                 rows.append(row)
-            rows.sort(key=lambda r: (-r["c"], -r["k"]))
-            teams.append({"name": TEAM_NAMES[t], "won": won == t, "draw": won is None,
-                          "note": f"{self.score[t]} captures", "players": rows})
-        cols = [["c", "Captures"], ["r", "Returns"], ["k", "Kills"], ["d", "Deaths"]]
+                if self.sw:
+                    row["cl"] = s.claims
+            rows.sort(key=lambda r: (-r.get("cl", r["c"]), -r["k"]))
+            note = f"{self.score[t]} switches held" if self.sw else f"{self.score[t]} captures"
+            teams.append({"name": TEAM_NAMES[t], "won": won == t, "draw": won is None, "note": note, "players": rows})
+        # Switches: claims and kills per player (no flags: no captures or returns)
+        cols = [["cl", "Claims"], ["k", "Kills"], ["d", "Deaths"]] if self.sw else \
+            [["c", "Captures"], ["r", "Returns"], ["k", "Kills"], ["d", "Deaths"]]
         cols += [["k_" + w, f"{CAUSES[w]['name'].capitalize()} kills"] for w in WEAPONS]
         cols += [["acc", "Bolt accuracy %"]]
         return {"teams": teams, "cols": cols}
@@ -2055,6 +2172,8 @@ class Game(BaseGame):
         me, them = s.team, 1 - s.team
         own, enemy = (self.flags[me], self.flags[them]) if self.flags else ({"state": "home"},) * 2
         role = "hunter" if self.dm else s.ai["role"]  # Deathmatch: no banners, every bot hunts
+        if self.obelisks:
+            return self._bot_switch_goal(s, foes)
         if s.carry is not None:
             return ar.stand[me]
         if own["state"] in ("dropped", "carried") and role != "runner":
@@ -2063,17 +2182,7 @@ class Game(BaseGame):
             fx, fy = ar.stand[me]
             return fx + self.rng.uniform(-96, 96), fy + self.rng.uniform(-96, 96)
         if role == "hunter":
-            if foes:
-                e = min(foes, key=lambda e: dist(s.x, s.y, e.x, e.y))
-                return e.x, e.y
-            mem = s.ai["mem"]
-            for key, _m in mem.fresh(self.t):
-                spot = mem.guess(key, self.t, ok=lambda x, y: ar.passable(*ar.tile(x, y)))
-                if spot is None or dist(s.x, s.y, *spot) < 2 * TILE:
-                    mem.drop(key)
-                    continue
-                return spot
-            return ar.w / 2 + self.rng.uniform(-160, 160), self.rng.uniform(TILE * 3, ar.h - TILE * 3)
+            return self._bot_hunt(s, foes)
         # runner: the enemy banner (or the neutral one when it is nearer and free), or escort its carrier
         if len(self.flags) > 2:
             nb = self.flags[NEUTRAL_TEAM]
@@ -2084,6 +2193,48 @@ class Game(BaseGame):
         if enemy["state"] in ("home", "dropped", "carried"):
             return enemy["x"], enemy["y"]
         return ar.w / 2, ar.h / 2
+
+    def _bot_hunt(self, s, foes):
+        """Hunt: the nearest enemy in sight, else the freshest remembered sighting, else a random mid-field spot."""
+        ar = self.arena
+        if foes:
+            e = min(foes, key=lambda e: dist(s.x, s.y, e.x, e.y))
+            return e.x, e.y
+        mem = s.ai["mem"]
+        for key, _m in mem.fresh(self.t):
+            spot = mem.guess(key, self.t, ok=lambda x, y: ar.passable(*ar.tile(x, y)))
+            if spot is None or dist(s.x, s.y, *spot) < 2 * TILE:
+                mem.drop(key)
+                continue
+            return spot
+        return ar.w / 2 + self.rng.uniform(-160, 160), self.rng.uniform(TILE * 3, ar.h - TILE * 3)
+
+    def switch_guards(self, team) -> dict:
+        """Switches, when `team` holds every switch: one live bot per switch guards it, nearest pairs first (greedy);
+        bot pid -> the switch index. The rest hunt."""
+        bots = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == team
+                and self.skiffs[b].alive]
+        pairs = sorted((dist(b.x, b.y, o["x"], o["y"]), k, i) for k, b in enumerate(bots)
+                       for i, o in enumerate(self.obelisks))
+        out, used = {}, set()
+        for _d, k, i in pairs:
+            if bots[k].pid not in out and i not in used:
+                out[bots[k].pid] = i
+                used.add(i)
+        return out
+
+    def _bot_switch_goal(self, s, foes):
+        """Switches brief "Bots" (ownership is HUD/minimap info, so bots may know it): go to the nearest switch the
+        team doesn't own (all enemy-held when the enemy holds every one); when the team holds all, guard or hunt."""
+        obs = self.obelisks
+        todo = [o for o in obs if o["own"] != s.team]
+        if todo:
+            o = min(todo, key=lambda o: dist(s.x, s.y, o["x"], o["y"]))
+            return o["x"], o["y"]
+        i = self.switch_guards(s.team).get(s.pid)
+        if i is not None:
+            return obs[i]["x"], obs[i]["y"]
+        return self._bot_hunt(s, foes)
 
     def _goal_tile(self, goal):
         ar = self.arena

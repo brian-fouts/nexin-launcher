@@ -346,6 +346,34 @@ export function flagLine(e: { e: string; tm: number; who?: string | null }, team
   }
 }
 
+// ------------------------------------------------------------------------------------------------ Switches (step 7)
+export const SWITCHES = "switches";
+/** The countdown's message key: one line, replaced in place once a second, ahead of the queue while it runs. */
+export const HOLD_KEY = "sw-hold";
+export interface HudLine { text: string; kind: "normal" | "warn" | "good" }
+
+/** A switch claim as a message-line entry: "Green took the north switch", or when it stopped the other team's
+ *  countdown "Countdown stopped: Green retook the south switch". Good news for your team, a warning for theirs. */
+export function switchClaimLine(e: { tm: number; nm?: string; stop?: boolean }, teams: string[], myTeam: number | null): HudLine {
+  const who = teams[e.tm] ?? "A team", nm = e.nm ? `the ${e.nm} switch` : "a switch";
+  const kind = myTeam == null ? "normal" : e.tm === myTeam ? "good" : "warn";
+  return { text: e.stop ? `Countdown stopped: ${who} retook ${nm}` : `${who} took ${nm}`, kind };
+}
+
+/** The hold countdown line from the view's `ht` ([team, seconds left]): "We hold all 3: win in 23 s" (brass) for the
+ *  holding team, "Red holds all 3: retake one in 23 s" (rust) for the other; a watcher's is plain. Whole seconds,
+ *  rounded up, so the text changes once a second. */
+export function holdLine(ht: number[], teams: string[], myTeam: number | null, n: number): HudLine {
+  const [tm, left] = ht, s = Math.max(0, Math.ceil(left - 1e-6)), who = teams[tm] ?? "A team";
+  if (myTeam == null) return { text: `${who} holds all ${n}: wins in ${s} s`, kind: "normal" };
+  return tm === myTeam ? { text: `We hold all ${n}: win in ${s} s`, kind: "good" }
+    : { text: `${who} holds all ${n}: retake one in ${s} s`, kind: "warn" };
+}
+
+/** The board's head in Switches: switches held per team ("Red 2  ·  Green 1 switches"). */
+export function switchScoreText(score: number[], teams: string[] = TEAM_NAMES): string {
+  return `${scoreText(score, teams)} switches`;
+}
 
 // ------------------------------------------------------------------------------------------------ arena chunks (C1, C2)
 /** World px per chunk side; at chunk scale <= 2 a chunk canvas is <= 1024 px (C1). */

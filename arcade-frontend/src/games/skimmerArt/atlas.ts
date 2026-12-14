@@ -467,14 +467,18 @@ const GATE_WAYS: Record<string, [number, number]> = { E: [1, 0], W: [-1, 0], N: 
 const isRail = (ch: string) => isWall(ch) || ch in GATE_WAYS;
 const CONV = ">v<^";
 /** The arena's live pieces, found once (typed arrays: no allocation per frame). */
+/** switches: each switch's centre in half-tile units (x2, y2), in the server's order (row-major): a `**` pair is ONE
+ *  switch centred on the line between its tiles (the server's mirror-line switch), not two. */
 export interface ArenaIndex { conv: Int32Array; portals: Int32Array; switches: Int32Array }
+/** Is (x, y) the right tile of a `**` pair (drawn and counted with its left tile)? */
+const pairRight = (row: string, x: number) => x > 0 && row[x - 1] === "*";
 export function indexArena(m: ArenaMap): ArenaIndex {
   const conv: number[] = [], portals: number[] = [], sw: number[] = [];
   m.grid.forEach((row, y) => { for (let x = 0; x < row.length; x++) {
     const ch = row[x], d = CONV.indexOf(ch), p = "pqrw".indexOf(ch);
     if (d >= 0) conv.push(x, y, d);
     if (p >= 0) portals.push(x, y, p);
-    if (ch === "*") sw.push(x, y);
+    if (ch === "*" && !pairRight(row, x)) sw.push(row[x + 1] === "*" ? 2 * x + 2 : 2 * x + 1, 2 * y + 1);
   } });
   return { conv: Int32Array.from(conv), portals: Int32Array.from(portals), switches: Int32Array.from(sw) };
 }
@@ -633,7 +637,14 @@ export function bakeArena(g: CanvasRenderingContext2D, r: { x: number; y: number
   };
   m.stands.forEach(([sx, sy]) => stand(sx, sy));
   if (m.neutral) stand(m.neutral[0], m.neutral[1]);
-  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "*") { const s = pa.switchBase.width / PS; g.drawImage(pa.switchBase, X(cx) + TILE / 2 - s / 2, Y(cy) + TILE / 2 - s / 2, s, s); }
+  // one base per switch: a `**` pair's base sits on the line between its tiles (drawn from the left tile, or from the
+  // right one when the left is outside this chunk)
+  for (let cy = y0; cy < y1; cy++) for (let cx = x0; cx < x1; cx++) if (at(cx, cy) === "*") {
+    const left = at(cx - 1, cy) === "*", right = at(cx + 1, cy) === "*";
+    if (left && cx - 1 >= x0) continue;
+    const s = pa.switchBase.width / PS, ox = left ? 0 : right ? TILE : TILE / 2;
+    g.drawImage(pa.switchBase, X(cx) + ox - s / 2, Y(cy) + TILE / 2 - s / 2, s, s);
+  }
   g.restore();
 }
 
@@ -661,7 +672,7 @@ export function drawArenaLive(g: CanvasRenderingContext2D, pa: PlatformArt, ix: 
   }
   g.globalAlpha = 1;
   for (let i = 0, j = 0; i < ix.switches.length; i += 2, j++) {
-    const wx = (ix.switches[i] + 0.5) * tile, wy = (ix.switches[i + 1] + 0.5) * tile;
+    const wx = ix.switches[i] / 2 * tile, wy = ix.switches[i + 1] / 2 * tile;
     const tm = switchTeam ? switchTeam[j] : -1, c = pa.switchGlow[tm >= 0 ? colIdx(tm) : 5], s = c.width / PS;
     g.globalAlpha = 0.75 + 0.25 * Math.sin(t * 3 + j);
     g.setTransform(k, 0, 0, k, k * wx + cam.ox, k * wy + cam.oy);

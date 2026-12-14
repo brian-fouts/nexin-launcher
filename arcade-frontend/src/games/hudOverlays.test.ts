@@ -62,7 +62,8 @@ describe("V3: no screen-space overlays in Bounty, Chonk, Castle, Flintlock", () 
     expect(escape).toMatch(/hud\.board\(boardList\)/);
     expect(escape).toMatch(/hud\.hint\(tip/);
     expect(skimmer).not.toMatch(/MessageLine|sk-msg|penLabelPos|strokeText\(tx/);
-    expect(skimmer).toMatch(/const say = \(text: string\) => \{ if \(text\) shell\.message\(text\); \}/);
+    expect(skimmer).toMatch(/const say = \(text: string, kind\?: string\) => \{ if \(text\) shell\.message\(text, kind\); \}/);
+    expect(skimmer).toMatch(/shell\.message\(l\.text, l\.kind, HOLD_KEY, true\)/); // Switches countdown: the message line
     expect(skimmer).toMatch(/notice: shell\.notice/);
   });
   it("Castle's map fills the canvas: no strips above or below for HP or the hint", () => {

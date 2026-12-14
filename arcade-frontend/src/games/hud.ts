@@ -175,9 +175,10 @@ export class Hud {
   hold(on: boolean) { this.held = on; }
 
   /** Posts a line to the top bar's message line. `color` is a kind ("warn", "good", "normal") or a legacy hex colour
-   *  (mapped to a kind: the line shows HUD palette colours only). A `key` replaces the earlier line with that key. */
-  message(text: string, color?: string, key?: string) {
-    this.msgs.post(text, msgKind(color), key);
+   *  (mapped to a kind: the line shows HUD palette colours only). A `key` replaces the earlier line with that key; `top`
+   *  (with a key) keeps it on the line, ahead of the queue, until cleared (a live countdown). */
+  message(text: string, color?: string, key?: string, top = false) {
+    this.msgs.post(text, msgKind(color), key, top);
     this.paintMessages();
   }
 

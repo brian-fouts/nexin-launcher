@@ -19,6 +19,7 @@ import {
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
+  SWITCHES, HOLD_KEY, holdLine, switchClaimLine, switchScoreText,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
@@ -34,7 +35,7 @@ interface Static {
   capture_r: number; teams: string[]; mana_max: number; bolt_mana: number; bolt_cd?: number; bolt_speed?: number; hp: number; respawn: number;
   causes: Causes;
   specials?: Record<string, SpecialInfo>; special_ids?: string[]; ric_speed?: number; seeker_speed?: number; grenade_speed?: number;
-  mode?: string; kill_limit?: number; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
+  mode?: string; hold_t?: number; kill_limit?: number; neutral?: number[] | null; obelisks?: number[][]; portal_cd?: number;
 }
 /** Placeholder colours per portal pair (step 10's art replaces them): a pair shares its colour and letter. */
 const PORTAL_COLORS = ["#b78cff", "#5fd3c6", "#ffb35c", "#ff7aa8"];
@@ -129,6 +130,7 @@ export default function skimmer(c: GameCtx): GameClient {
   let puffAt = 0, puffSeed = 0;
   const PUFF_MS = 420;
   const switchTeam = new Int8Array(8).fill(-1);
+  const SWITCH_IDLE = "#bff3ff"; // the neutral emissive (art brief: unclaimed switches)
   const clip = { x: 0, y: 0, dx: 1, dy: 0, hit: 0 };
   const bolts = new BoltTracker();
   const mz = { x: 0, y: 0 };
@@ -267,7 +269,8 @@ export default function skimmer(c: GameCtx): GameClient {
   const rowEls: HTMLDivElement[] = [];
   const paintBoard = (g: any, teams: string[]) => {
     const dm = st?.mode === DEATHMATCH;
-    const head = dm ? dmScoreText(g.score, st?.kill_limit ?? 0, !g.me) : scoreText(g.score, teams);
+    const head = dm ? dmScoreText(g.score, st?.kill_limit ?? 0, !g.me)
+      : st?.mode === SWITCHES ? switchScoreText(g.score, teams) : scoreText(g.score, teams);
     if (boardHead.textContent !== head) boardHead.textContent = head;
     const rows = g.board as any[];
     while (rowEls.length < rows.length) {
@@ -284,7 +287,21 @@ export default function skimmer(c: GameCtx): GameClient {
     }
   };
   const paintPen = (t: string) => { if (penEl.textContent !== t) penEl.textContent = t; }; // only on change
-  const say = (text: string) => { if (text) shell.message(text); }; // the HUD's message line (queued, one at a time)
+  const say = (text: string, kind?: string) => { if (text) shell.message(text, kind); }; // the HUD's message line (queued, one at a time)
+  // Switches: the hold countdown on the message line under one key, written only when its text changes (once a second),
+  // ahead of the queue while it runs (brief: "the countdown outranks queued messages"); never over the map
+  let holdShown = "";
+  const paintHold = (g: any) => {
+    if (st?.mode !== SWITCHES) return;
+    const n = st.obelisks?.length ?? 3;
+    shell.goal(`${st.hold_t ?? 0} s`, `Hold all ${n} switches for`); // the goal plaque (written only on change)
+    const l = g.ht ? holdLine(g.ht, st.teams ?? TEAM_NAMES, g.me ? g.me.tm : null, n) : null;
+    const key = l ? `${l.kind}\u0001${l.text}` : "";
+    if (key === holdShown) return;
+    holdShown = key;
+    if (l) shell.message(l.text, l.kind, HOLD_KEY, true);
+    else shell.clearMessage(HOLD_KEY);
+  };
 
   // ------------------------------------------------------------------------------- input
   const send = (extra?: Record<string, unknown>) => {
@@ -629,22 +646,24 @@ export default function skimmer(c: GameCtx): GameClient {
     }
   }
 
-  // ------------------------------------------------------------------------------- obelisks (step 9; Switches)
+  // ------------------------------------------------------------------------------- switch beacons (Switches)
+  // Art brief "Switches": a floor beacon, cyan-white, taking its owner's colour (the platform art's base + glow, drawn
+  // by drawArenaLive), with a claim-progress arc in the claiming team's colour. Without the art: a plain floor disc.
   function drawObelisks(g2: CanvasRenderingContext2D, ob: number[][] | undefined, now: number) {
     const spots = st?.obelisks;
     if (!spots || !ob) return;
     for (let i = 0; i < spots.length && i < ob.length; i++) {
       const [x, y] = spots[i], [own, by, hold] = ob[i];
-      g2.fillStyle = "#5b5850"; g2.fillRect(x - 6, y - 18, 12, 24); // the stone
-      g2.fillStyle = own >= 0 ? DYES[own] : "#9a948a"; g2.fillRect(x - 4, y - 14, 8, 8); // the owner's swatch
-      if (by >= 0) { // a claim in progress: a ring filling over the claim time
+      if (!plat) {
+        g2.globalAlpha = 0.55 + 0.2 * Math.sin(now / 300 + i);
+        g2.fillStyle = own >= 0 ? DYES[own] ?? SWITCH_IDLE : SWITCH_IDLE;
+        g2.beginPath(); g2.arc(x, y, 12, 0, Math.PI * 2); g2.fill();
+        g2.globalAlpha = 1;
+      }
+      if (by >= 0) { // a claim in progress: the arc fills over the claim time (1 s)
         g2.strokeStyle = FRINGE[by] ?? MAGIC; g2.lineWidth = 3;
         g2.beginPath(); g2.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, hold), false); g2.stroke();
       }
-      g2.globalAlpha = 0.35 + 0.15 * Math.sin(now / 300 + i);
-      g2.strokeStyle = own >= 0 ? FRINGE[own] : "#cfc8b8"; g2.lineWidth = 1;
-      g2.beginPath(); g2.arc(x, y, 32, 0, Math.PI * 2); g2.stroke();
-      g2.globalAlpha = 1;
     }
   }
 
@@ -818,7 +837,8 @@ export default function skimmer(c: GameCtx): GameClient {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
         play(SFX.portal, { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
       } else if (e.k === "obelisk") {
-        say(`${(st?.teams ?? TEAM_NAMES)[e.tm]} claimed a beacon`);
+        const l = switchClaimLine(e, st?.teams ?? TEAM_NAMES, me ? me.tm : null);
+        say(l.text, l.kind);
         play(SFX.obelisk, { vol: 0.3 });
       }
     }
@@ -832,6 +852,9 @@ export default function skimmer(c: GameCtx): GameClient {
     const res: any[] = dm ? [
       { key: "score", icon: "☠", value: `${g.score[0]}/${st?.kill_limit ?? 0}`, title: dmScoreText(g.score, st?.kill_limit ?? 0, !me) },
       { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (then most kills wins; a tie is a draw)" },
+    ] : st?.mode === SWITCHES ? [
+      { key: "score", icon: "◈", value: `${g.score[0]}-${g.score[1]}`, title: switchScoreText(g.score, teams) },
+      { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (then most switches held wins; a tie is a draw)" },
     ] : [
       { key: "score", icon: "🏳", value: `${g.score[0]}-${g.score[1]}`, title: scoreText(g.score, teams) },
       { key: "clock", icon: "⏱", value: clockText(g.t), title: "time left (most captures wins; a tie is a draw)" },
@@ -839,6 +862,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (me) res.push({ key: "kd", icon: "⚔", value: `${me.k}/${me.d}`, title: "kills / deaths" });
     shell.resources(res);
     paintBoard(g, teams); // in the bottom HUD (fix round 1: the shared top-right scoreboard sat over the map)
+    paintHold(g);
     // bottom HUD: hull (red) and energy (blue), the selector, the message line
     const hpMax = st?.hp ?? 100, enMax = st?.mana_max ?? 100;
     const hp = me ? Math.max(0, me.hp) : 0, en = me ? me.mana : 0;

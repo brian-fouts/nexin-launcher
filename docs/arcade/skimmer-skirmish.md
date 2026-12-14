@@ -343,6 +343,16 @@ Done means (each a test or a grep):
    in radius)).
 9. No weapon, speed or arena number changes; the CTF and Deathmatch tests are unchanged and green.
 
+**Built (game-dev, 2026-12-14).** `skimmer.switch_reach` (D, cached per arena name, two Dijkstras per switch once per
+process) and `switch_hold_time`; `Game.hold_team` / `hold_left`, the view's `ht` [team, s left], static `hold_t` and
+`switch_names`; the switch check reads the tick's hit grid (3 x 3 cells per switch). Clock-end text "<Team> won 2-1
+on switches"; the board's `c` is claims in Switches. Client: `switchClaimLine` / `holdLine` (skimmerLogic.ts), the
+countdown posted with `top` (new MessageQueue option: on the line at once, never ages out, cleared by its key).
+Beacons: a `**` pair on the mirror line is one switch (indexArena, bake), so the live glow matches the server's switch
+order. Tests: arcade-backend `test_skimmer_switches.py`, arcade-frontend `skimmerSwitches.test.ts`. The CTF-only
+flag-grab gate no longer runs a `relay-switches` case (Switches has no flags). Measured: rush defender reaches the
+farthest switch with 3.9 s to spare at w = 5 on both arenas; T1 Switches median 0.6 ms CPU (Mac, 12 ships, cap full).
+
 ### Captures per match (2-6 at Normal, default 5 s wait)
 
 `C = 20 x (A x 60 / cycle x 0.3) x exp(-λ x carrier x 32 / v_c)`, with `cycle = normal x 32 / 216 + 4 + w`

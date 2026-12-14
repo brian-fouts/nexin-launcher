@@ -110,12 +110,13 @@ GAMES = {g.slug: g for g in [
     # renamed from Flintlock Flags (owner 2026-12-11): same matchmaker App
     ], env="FLINTLOCK_FLAGS", lobby=_grid(("Red", "Green"), 6, fill_button=True)),
     # 2026-12-12 (docs/arcade/skimmer-skirmish.md): team skiff capture the flag in the ARC genre, 2 teams of 6 seats
-    # (the Flintlock seat grid: players sit, the host seats bots). The mode setting arrives with Switches (step 12);
+    # (the Flintlock seat grid: players sit, the host seats bots). Modes: capture the flag, switches, deathmatch;
     # bad values fall back to these defaults server side (skimmer.settings_ok, S3). No time limit setting: every match is
     # 10 minutes, most captures wins (owner rule 26)
     GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
-        {"key": "mode", "type": "choice", "label": "Mode (deathmatch: every ship for itself, first to the kill limit)",
-         "choices": ["capture the flag", "deathmatch"], "default": "capture the flag"},
+        {"key": "mode", "type": "choice",
+         "label": "Mode (switches: hold all 3 switches to win; deathmatch: every ship for itself, first to the kill limit)",
+         "choices": ["capture the flag", "switches", "deathmatch"], "default": "capture the flag"},
         {"key": "arena", "type": "choice", "label": "Arena", "choices": ["Orbital Yards", "Relay Station", "random"],
          "default": "Orbital Yards"},
         {"key": "neutral", "type": "boolean", "label": "Neutral flag (on arenas with a neutral flag stand: scores 1 at your stand)",
@@ -127,6 +128,7 @@ GAMES = {g.slug: g for g in [
     ], lobby=_grid(("Red", "Green"), 6),
         # deathmatch: every ship for itself, so one list of 12 and a bots count (game-designer 1)
         layout_by_setting={"key": "mode", "layouts": {"capture the flag": _grid(("Red", "Green"), 6),
+                                                      "switches": _grid(("Red", "Green"), 6),  # always 2 teams
                                                       "deathmatch": _list(12, "Ships")}}),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),

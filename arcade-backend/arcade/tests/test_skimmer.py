@@ -377,13 +377,19 @@ def test_settings_fall_back_to_defaults():
     assert sk.settings_ok({"neutral": "yes"})["neutral"] is False  # S3: only a real bool
     assert sk.settings_ok({"mode": "switches"})["mode"] == "switches"
     assert "mode" not in sk.settings_ok({"mode": "chaos"})
+    # G5 (Switches brief): the lobby's words and the ids are accepted; anything else falls back to "ctf"
+    assert sk.settings_ok({"mode": "capture the flag"}).get("mode", "ctf") == "ctf"
+    assert sk.settings_ok({"mode": "deathmatch"})["mode"] == "deathmatch"
+    for bad in (None, 7, [], "", "Switches!", "king", {"mode": "switches"}, True):
+        assert sk.settings_ok({"mode": bad}).get("mode", "ctf") == "ctf", bad
+        assert sk.Game({"mode": bad}, random.Random(1)).mode == "ctf", bad
     assert sk.Game({"arena": "random"}, random.Random(1)).arena.name in sk.ARENA_NAMES
     spec = catalog.GAMES["skimmer-skirmish"]
     assert [f for f in spec.schema if f["key"] == "arena"][0]["choices"] == sk.ARENA_NAMES + ["random"]
     defaults = {f["key"]: f["default"] for f in spec.schema}
     assert defaults.pop("mode") == "capture the flag" and defaults == sk.SCHEMA_DEFAULTS
     modes = [f for f in spec.schema if f["key"] == "mode"][0]["choices"]
-    assert [sk.MODE_CHOICES[m] for m in modes] == ["ctf", "deathmatch"]  # Switches arrives with its own step
+    assert [sk.MODE_CHOICES[m] for m in modes] == ["ctf", "switches", "deathmatch"]
     assert spec.env_prefix == "SKIMMER_SKIRMISH" and spec.players == (1, 12)
 
 
@@ -939,8 +945,9 @@ async def test_launcher_lobby_layout_and_a_bot_lineup_plays():
     from .conftest import BOT, Sock, lineup, make_room, seat
 
     lay = catalog.GAMES["skimmer-skirmish"].layout_by_setting
-    assert lay["key"] == "mode" and set(lay["layouts"]) == {"capture the flag", "deathmatch"}
+    assert lay["key"] == "mode" and set(lay["layouts"]) == {"capture the flag", "switches", "deathmatch"}
     assert lay["layouts"]["capture the flag"]["teams"] == ["Red", "Green"]
+    assert lay["layouts"]["switches"] == lay["layouts"]["capture the flag"]  # Switches: always 2 teams of 6
     assert lay["layouts"]["deathmatch"] == {"teams": ["Ships"], "seats": 12, "bots": "count", "bots_max": 11}
     r = make_room("skimmer-skirmish", {}, lineup(["a", BOT], [None, None, None, BOT]))
     await r.connect(Sock(), seat("a"))
@@ -2167,7 +2174,11 @@ def test_obelisk_claim_contest_and_win():
         a.vx = a.vy = 0
         a.x, a.y = o1["x"] + 10, o1["y"]
         g.step(DT)
-    assert o1["own"] == 0 and g.result.startswith("Red won")
+    # holding every switch starts the hold-time countdown; it running out wins (Switches brief)
+    assert o1["own"] == 0 and not g.result and g.hold_team == 0
+    for _ in range(int((g.hold_need + 0.2) / DT)):
+        g.step(DT)
+    assert g.result == "Red held all 2 switches"
 
 
 def test_piece_events_only_in_the_static_once():
@@ -2581,12 +2592,12 @@ def six_a_side(settings, seed=1):
     return g
 
 
-@pytest.mark.parametrize("settings,need", [pytest.param(V2_ROOMS[0], 7, marks=ARENA_GAP), (V2_ROOMS[1], 7),
-                                          (V2_ROOMS[2], 5)], ids=["orbital", "relay-neutral", "relay-switches"])
+@pytest.mark.parametrize("settings,need", [pytest.param(V2_ROOMS[0], 7, marks=ARENA_GAP), (V2_ROOMS[1], 7)],
+                         ids=["orbital", "relay-neutral"])
 def test_v2_six_a_side_grabs_with_the_briefed_role_split(settings, need):
     """Brief v2 gate 11: 6v6 matches have flag grabs. Over seeds 1-8 at MATCH_TICKS (owner rule 25: relay-neutral 3-5
-    a seed; relay-switches 0-3, three empty seeds since rule 36's belt layout: 5 of 8 until bigger arenas;
-    Orbital none: ARENA_GAP), at least `need` of the 8 have a grab."""
+    a seed; Orbital none: ARENA_GAP), at least `need` of the 8 have a grab. (Switches has no flags since open-work
+    2026-12-14 step 7: its bots claim switches, test_skimmer_switches.py.)"""
     counts = [len(match_grabs(six_a_side(settings, seed), MATCH_TICKS)) for seed in range(1, 9)]
     print(f"\n6v6 3/1/2 {settings}: grabs per seed 1-8 {counts}")
     assert sum(1 for c in counts if c) >= need
