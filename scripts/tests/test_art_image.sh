@@ -222,6 +222,16 @@ has "pose: ...leans into the move" "it leans into the move" "$out"
 node "$FX" "$T/fx/pose-hem-no-cloak" pose-hem-no-cloak gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-hem-no-cloak"); code=$?
 check "pose: a gunner with no cloak joints fails" 1 "$code"
 has "pose: no cloak joints named" "no Cloak1..CloakN joints in the skin" "$out"
+# the art build runs the gunner's pose rules (--clip-pose --all) on the files the folder has; a regression blocks it
+node "$CHECK" --clip-pose --all "$T/fx/pose-hem-pass" > /dev/null; check "pose gate: the art build passes a trailing hem" 0 $?
+out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-hem-into"); check "pose gate: the art build fails a hem into the move" 1 $?
+has "pose gate: it names the rule" "x pose-hem: run_left" "$out"
+mkdir -p "$T/fx/pose-hem-game/characters/game" && cp "$T/fx/pose-hem-into/characters/game/gunner.glb" "$T/fx/pose-hem-game/characters/game/"
+out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-hem-game"); check "pose gate: a game-LOD-only folder (arcade) is checked too" 1 $?
+has "pose gate: the missing full model is skipped, not failed" "skip     characters/gunner.glb" "$out"
+mkdir -p "$T/fx/pose-none"; node "$CHECK" --clip-pose --all "$T/fx/pose-none" > /dev/null; check "pose gate: a folder with no gated model passes" 0 $?
+node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
+has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
 node "$CHECK" --clip-pose mummy "$T/fx/missing" > /dev/null 2>&1; check "pose: no folder, usage error" 2 $?
 out=$(node "$CHECK" "$T/fx/pose-reach"); check "pose: the default gate does not run the pose check (a pose failure passes the gate)" 0 $?
@@ -327,7 +337,7 @@ has "frames: seeks by clip time through the hook, never by wall clock" "window._
 
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
-cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$R/scripts/"
+cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-pose.mjs" "$R/scripts/"
 cp "$DIR/../matchmaker-frontend/src/pages/menagerieClips.json" "$R/matchmaker-frontend/src/pages/"
 printf '# old lock\nREF@sha256:old\n' > "$R/svc/art.lock"; before=$(shasum "$R/svc/art.lock")
 for t in docker aws; do printf '#!/bin/sh\necho %s >> "%s/called"\n' "$t" "$T" > "$T/bin/$t"; chmod +x "$T/bin/$t"; done

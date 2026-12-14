@@ -9,7 +9,7 @@ const by = (id: string) => MOVES.find((m) => m.id === id)!;
 describe("Gunner motion preview script", () => {
   it("has the AD6 moves: run, strafe both ways, backpedal, diagonals, crank while walking, die -> body -> respawn", () => {
     expect(MOVES.map((m) => m.id)).toEqual(["forward", "strafe-right", "strafe-left", "back", "diagonal", "back-diagonal", "turn",
-      "crank", "crank-strafe", "die"]);
+      "crank", "crank-strafe", "crank-strafe-left", "die"]);
   });
 
   it("the motion between frames matches the move's angle against the aim (what the game computes)", () => {
@@ -62,6 +62,12 @@ describe("Gunner motion preview script", () => {
     expect(moveAt(by("die"), DIE_AT + LIE_S + 0.1, 0.02, 0, 0, true).respawn).toBe(false);
   });
 
+  it("crank-strafe-left films the walk set's left strafe (walk_left, 89006b01 round 3): cranking, 90 deg left of the aim", () => {
+    const m = by("crank-strafe-left"), r = by("crank-strafe");
+    expect(m.crank).toBe(true);
+    expect(m.rel).toBeCloseTo(-r.rel, 9);
+    expect(moveAt(m, 1, 0.02, 0, 0, true).cranking).toBe(true);
+  });
   it("the yard is flat inside walls", () => {
     const y = flatYard(6, 4);
     expect(y).toEqual(["######", "#0000#", "#0000#", "######"]);

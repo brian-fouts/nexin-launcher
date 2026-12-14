@@ -37,7 +37,7 @@ def make_gif(paths, fps, out):
     ims[0].save(out, save_all=True, append_images=ims[1:], duration=int(1000 / fps), loop=0, optimize=True)
 
 
-MOVES = ["forward", "strafe-right", "strafe-left", "back", "diagonal", "back-diagonal", "turn", "crank", "crank-strafe", "die"]
+MOVES = ["forward", "strafe-right", "strafe-left", "back", "diagonal", "back-diagonal", "turn", "crank", "crank-strafe", "crank-strafe-left", "die"]
 SECONDS = {"turn": 8.0, "die": 10.0}  # flintlockMotionLogic.ts filmSeconds; others 4 s
 LEAD = 1.5  # s of each move run before filming (under the fake clock the Gunner's first ~0.5 s after a move starts drew
 # off camera or without its body; in real time it draws from the first frame)

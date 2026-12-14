@@ -280,12 +280,16 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
 }
 
 /** Check one model's full file and game LOD in an art folder: { lines, failed }. */
-export function checkModelPose(dir, id, rules = POSE[id]) {
+export function checkModelPose(dir, id, rules = POSE[id], { present = false } = {}) {
   if (!rules) return { lines: [`no pose rules for ${id} (known: ${Object.keys(POSE).join(', ')})`], failed: 1, usage: true }
   const lines = [], fullFile = path.join(dir, `characters/${id}.glb`), gameFile = path.join(dir, `characters/game/${id}.glb`)
   let failed = 0, idleFrames = null
   for (const [rel, file, kind] of [[`characters/${id}.glb`, fullFile, 'full'], [`characters/game/${id}.glb`, gameFile, 'game']]) {
-    if (!fs.existsSync(file)) { lines.push(`FAIL     ${rel}`, `           x pose-file: missing`); failed++; continue }
+    if (!fs.existsSync(file)) {
+      // present: an art folder may ship only the game LOD (arcade-frontend); check the files it has
+      if (present) { lines.push(`skip     ${rel}  (not in this folder)`); continue }
+      lines.push(`FAIL     ${rel}`, `           x pose-file: missing`); failed++; continue
+    }
     let fails
     try {
       const model = loadModel(file)
@@ -300,7 +304,27 @@ export function checkModelPose(dir, id, rules = POSE[id]) {
   return { lines, failed }
 }
 
+/** Models whose POSE rules gate the art build (scripts/art-image.sh): the Gunner (89006b01 round 3: the strafe hem).
+ *  The mummy stays a by-hand check (see the 2a note in scripts/tests/test_art_image.sh). */
+export const POSE_GATE = ['gunner']
+/** The art build's pose gate: each POSE_GATE model that has a file in the folder (full or game LOD) is checked on the
+ *  files present, so a regression blocks the image. */
+export function checkFolderPoses(dir, ids = POSE_GATE) {
+  const lines = []; let failed = 0
+  for (const id of ids) {
+    if (![`characters/${id}.glb`, `characters/game/${id}.glb`].some((r) => fs.existsSync(path.join(dir, r)))) continue
+    const r = checkModelPose(dir, id, POSE[id], { present: true }); lines.push(...r.lines); if (r.failed) failed++
+  }
+  lines.push(`clip pose (art build): ${failed ? `${failed} model(s) failing` : 'pass'}`)
+  return { lines, failed }
+}
+
 export function main(argv) {
+  if (argv[0] === '--all') {
+    const dir = argv[1]
+    if (!dir || !fs.existsSync(dir)) { console.error('usage: node scripts/art-check.mjs --clip-pose --all <art folder>'); return 2 }
+    const { lines, failed } = checkFolderPoses(dir); console.log(lines.join('\n')); return failed ? 1 : 0
+  }
   // generic motion checks for any model id (plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5): art-motion.mjs
   if (argv[0] === '--motion') return import('./art-motion.mjs').then((m) => m.main(argv.slice(1)))
   const [id, dir] = argv

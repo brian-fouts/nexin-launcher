@@ -96,7 +96,9 @@ art_tag() { echo "$1-$(art_files "$2" | shasum -a 256 | cut -c1-12)"; }
 # the asset gate (plan 2026-12-08 step 15b): needs node (any version >= 16), no npm packages, no network
 art_check() {
   command -v node > /dev/null || { echo "art-check needs node on PATH" >&2; return 1; }
-  node "$ROOT/scripts/art-check.mjs" "$1"
+  node "$ROOT/scripts/art-check.mjs" "$1" || return 1
+  # the clip pose rules (scripts/art-pose.mjs POSE, e.g. the Gunner's strafe hem, 89006b01) on every model the folder has
+  node "$ROOT/scripts/art-check.mjs" --clip-pose --all "$1"
 }
 
 # review frame strips that must never ship (W7): *strip*.png anywhere in the folder

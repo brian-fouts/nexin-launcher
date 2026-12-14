@@ -8,6 +8,9 @@
 //   characters/guns/*.glb + characters/guns/game/*.glb (plan 18, docs/tech/gunner.md G1-G4); nothing else.
 //   --report prints the same table but always exits 0 (rollout, F5).
 // Usage: node scripts/art-check.mjs --clip-pose <model id> <folder>
+//        node scripts/art-check.mjs --clip-pose --all <folder>
+//   The art build's pose gate (scripts/art-image.sh): every POSE_GATE model (the Gunner) the folder has, on the files
+//   it has (the arcade folder ships only game LODs).
 //   Clip pose check for one model (scripts/art-pose.mjs, plan feedback-2026-12-11 step 2a, CTO M2/M3): joint world
 //   positions over sampled frames of the full model and its game LOD, against that model's rules in POSE.
 //

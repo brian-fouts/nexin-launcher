@@ -16,6 +16,7 @@ export const MOVES: Move[] = [
   { id: "turn", label: "Turning (all angles)", rel: 0, turn: true },
   { id: "crank", label: "Volley crank walking", rel: 0, crank: true },
   { id: "crank-strafe", label: "Volley crank strafing", rel: 90 * D, crank: true },
+  { id: "crank-strafe-left", label: "Volley crank strafing left", rel: -90 * D, crank: true }, // walk_left (89006b01 round 3)
   { id: "die", label: "Die -> body -> respawn", rel: 0, die: true },
 ];
 export const MOVE_S = 8; // seconds per move when cycling (the turn sweeps 360 degrees over this)
