@@ -268,3 +268,45 @@ body, so limbs through the body and broken joints are visible.
 14. Credits: `listing/CREDITS.txt` row for `ice-shenanigans.webp` (goblin: Mixamo; one skate: IsaacTheMaverick,
     CC BY 4.0; snow/ice textures and pines as already credited for Polar Pickup; cap, ice, bank: made in code); the
     temporary danger-skates rows and the README temporary line are gone.
+
+## Round 3: last fix round (art director, 2026-12-14; plan open-work-2026-12-14 step 5)
+
+Last round. Two fix rounds failed; only two flaws remain. **Change nothing else**: pose table, camera, cap, skate,
+bank, furrow, ice, pines and spray stay exactly as in the round-2 bake (code on branch `ice-starfish`, last pushed
+commit 3c2fcd38 plus the round-2 changes). Round-2 review notes and the round-2 render were not committed to
+docs/art/; this section replaces them. If round 3 fails, danger-skates stays (plan step 5) and no round 4 is run.
+
+**Flaw 1: hip-cloth sliver between the knees.** A small, thin, dark flat shape shows in the gap between his thighs
+and knees: it is the goblin's own hip cloth (loincloth flap) hanging away from the body in the prone pose, and it
+reads at 128 px as a stray black splinter or a hole in the X. Fix, in this order of preference (all in
+`starfish.ts` or the spec; never edit or copy `goblin.glb`):
+1. If the flap is driven by its own bone(s), aim them in the spec `pose` table so the flap lies flat along the backs
+   of the thighs (follows the body, no gap between cloth and thigh).
+2. Otherwise cover it with snow: a low heap of pushed-up snow between the thighs (part of the furrow rim, snow
+   material, soft rounded, same height as the rim beside the legs) that hides the flap to the crotch.
+3. Not allowed: scaling the cloth to zero, deleting it, tinting it, or adding any new prop to hide it.
+
+**Flaw 2: faint shadow.** The brief asks for a low cold key that throws a long, soft blue shadow of the body across
+the bank; the current one is too faint to read and is not clearly the body's. Fix:
+- The body's (and raised shin + skate's) shadow on the snow is clearly darker than the lit snow: in the 256 px
+  WebP, shadowed snow next to the body is at least ~25% darker in luminance than lit snow a body-length away, blue-
+  grey (not black, not neutral grey), soft-edged (`shadow.radius` stays ~6), attached to the body (no gap: check
+  `shadow.bias`/`normalBias` so it does not detach or peter-pan).
+- It falls away from the key (upper left), toward lower right / onto the bank, not onto the ice and not across the
+  X: the X silhouette stays the strongest shape at 64 px.
+- No other faint, ghost or detached shadow anywhere (from the hidden/pose-check meshes, the cap, pines, flakes,
+  the sliver fix, or shadow-map acne/banding on the bank). Levers: key intensity vs hemisphere/fill/env (lower
+  the fill or env a little rather than overexposing the key), shadow map size/camera frustum fitted to the body.
+
+**Review images to hand over** (paths in the report, not in the repo): round-2 and round-3 1024 px raws side by
+side; the 256 px WebP; a 64 px Lanczos downscale; a 4x nearest-neighbour crop of the 256 px WebP around the hips
+and knees; the `?posecheck=1` render (unchanged pose).
+
+### Done means (round 3; checked together with 8-14 above)
+
+15. Between the knees and thighs only snow or the thighs themselves show at 256 and 128 px: no dark sliver, splinter
+    or hole; the cloth (if visible) lies on the body. Nothing new hides it except snow.
+16. The body has one readable soft blue-grey shadow across the bank, attached at the body, falling away from the
+    upper-left key; no other faint or detached shadow and no shadow acne or banding in the frame.
+17. Nothing else changed: pose check identical to round 2, X still the strongest shape at 64 px, cap still the only
+    warm spot, file still <= 40 KB with no ICCP/EXIF/XMP chunk, two bakes pixel-identical.
