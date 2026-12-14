@@ -226,8 +226,8 @@ def test_switches_mode_has_no_flags_two_teams_and_a_clock_end():
     for t in (0, 1, 2, 3, 0, 1, 2, 3, 0, 1, 2):
         g.add_bot(t)
     assert {s.team for s in g.skiffs.values()} == {0, 1} and len(g.skiffs) == 12
-    assert sk.settings_ok({"mode": "switches", "teams": 4}) == {**sk.SCHEMA_DEFAULTS, "mode": "switches"}
-    assert sk.TEAM_NAMES == ("Red", "Green")
+    assert sk.settings_ok({"mode": "switches", "teams": 4}) == {**sk.SCHEMA_DEFAULTS, "mode": "switches", "teams": 2}
+    assert g.static()["teams"] == ["Red", "Green"]  # step 9: TEAM_NAMES has 4, a 2-team room names 2
 
 
 def test_claim_events_names_board_and_end_board_claims():
@@ -371,4 +371,5 @@ def test_no_number_changes():
     """Done 9: Switches adds no weapon, speed or arena number."""
     assert sk.SPEED == 96 and sk.OBELISK_CLAIM == 1.0 and sk.OBELISK_R == TILE and sk.OBELISK_GUARD == 2 * TILE
     assert sk.BOLT["dmg"] == 12 and sk.BOLT["speed"] == 400.0 and sk.MATCH_MIN == 10
-    assert sk.SCHEMA_DEFAULTS == {"arena": "Orbital Yards", "bot_skill": "normal", "neutral": False, "respawn_wait": 5}
+    assert sk.SCHEMA_DEFAULTS == {"arena": "Orbital Yards", "bot_skill": "normal", "neutral": False, "respawn_wait": 5,
+                                "teams": 2}

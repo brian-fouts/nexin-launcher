@@ -130,6 +130,12 @@ def test_the_matchmaker_accepts_every_layout(slug):
     ("capture-the-flag", {}, [6, 6], "seat"),
     ("skimmer-skirmish", {"mode": "capture the flag"}, [6, 6], "seat"),
     ("skimmer-skirmish", {"mode": "deathmatch"}, [12], "count"),
+    # open work 2026-12-14 step 9: the Teams setting under the mode (3 x 8, 4 x 6, Deathmatch 24; Switches stays 2)
+    ("skimmer-skirmish", {"mode": "capture the flag", "teams": "3"}, [8, 8, 8], "seat"),
+    ("skimmer-skirmish", {"mode": "capture the flag", "teams": "4"}, [6, 6, 6, 6], "seat"),
+    ("skimmer-skirmish", {"mode": "capture the flag", "teams": "2"}, [6, 6], "seat"),
+    ("skimmer-skirmish", {"mode": "deathmatch", "teams": "4"}, [24], "count"),
+    ("skimmer-skirmish", {"mode": "switches", "teams": "4"}, [6, 6], "seat"),
     ("castle-squabble", {"seats": 4}, [2, 2], "fill_on_start"),
     ("castle-squabble", {"seats": 7}, [4, 3], "fill_on_start"),
     ("bling-my-grunt", {}, [8], "count"),

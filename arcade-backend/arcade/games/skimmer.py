@@ -24,8 +24,8 @@ import math
 import os
 
 from .base import BaseGame, Sightings, circle_rect_push, clamp, dist, num, seg_circle_hit
-from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, GATES, LOW_WALL, NEUTRAL, OBELISK, PENS, PORTALS, SOLID, SPACE,
-                           TILE, WARD)
+from .skimmer_maps import (ARENA_NAMES, ARENAS, CURRENTS, FOUR_WAY_ARENAS, GATES, LOW_WALL, NEUTRAL, OBELISK, PORTALS,
+                           SOLID, SPACE, TEAM_PENS, TEAM_SPAWNS, TEAM_STANDS, TILE, WARD)
 
 # ------------------------------------------------------------------------------------------------ physics (T7)
 # One place for every movement constant; exported to skimmer_phys.json, which the frontend's prediction reads.
@@ -104,7 +104,13 @@ FIELD_POPS = 200
 STRAIGHT = 8 * TILE  # the per-tick bucket grid for bolt hits (T4)
 MAX_PROJECTILES = 200  # per room (T4): the oldest bolt is dropped
 INPUT_STALE = 0.35  # s without input from a human: thrust and fire stop (the client sends every 50 ms)
-TEAM_NAMES = ("Red", "Green")  # owner 2026-12-13: green vs red (v2 step 7: no fantasy names)
+# owner 2026-12-13: green vs red (v2 step 7: no fantasy names); step 9 (3-4 teams): Blue and Yellow, in quadrant order
+# clockwise from NW on the 4-way arena (art brief dyes: red #e8343a, green #39e46a, blue #3b8cff, yellow #ffd23a)
+TEAM_NAMES = ("Red", "Green", "Blue", "Yellow")
+TEAM_COUNTS = (2, 3, 4)  # the lobby's `teams` setting (step 9 brief, OW11): anything else plays 2
+# seats a team per team count (step 9 brief): 24 ships split evenly at 3-4 teams; 2 teams keep their 12 (their arenas
+# are sized for 12)
+SEATS_PER_TEAM = {2: 6, 3: 8, 4: 6}
 
 # what killed you (the HUD message line: killer + cause + its counter line) and the end board's per-weapon kill columns
 CAUSES = {
@@ -180,14 +186,16 @@ def bot_roles(n: int) -> list:
     return ["runner"] * runners + ["hunter"] * (n - runners - defenders) + ["defender"] * defenders
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
 BOT_MEMORY = 6.0
-BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars"]
+# one name per seat (24 at 3-4 teams): plain first names, no real people
+BOT_NAMES = ["Ann", "Bram", "Cora", "Dain", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Joss", "Kira", "Lars",
+             "Mira", "Nils", "Oona", "Pim", "Quill", "Rhea", "Sten", "Tova", "Ulla", "Vik", "Wren", "Yara"]
 REF_V_PERP = SPEED  # Rules v2 hit model: the reference target strafes across the line of fire at full speed ...
 REF_REVERSE = 1.0  # ... and reverses every 1.0 s (a triangle wave; no momentum, so the reversal is instant)
 REF_PHASES = 200  # quadrature points over the reversal phase (closed form, evaluated numerically: no simulation)
 HIT_R = R + BOLT["r"]  # 15 px
 
 SCHEMA_DEFAULTS = {"arena": ARENA_NAMES[0], "bot_skill": "normal", "neutral": False,
-                   "respawn_wait": int(RESPAWN)}
+                   "respawn_wait": int(RESPAWN), "teams": 2}
 MODES = ("ctf", "switches", "deathmatch")  # the lobby choices; anything else falls back to "ctf" (G5)
 DM = "deathmatch"  # owner What's next 2026-12-13: every ship for itself, first to the kill limit (kill_limit)
 
@@ -314,7 +322,21 @@ def settings_ok(settings: dict) -> dict:
     m = MODE_CHOICES.get(m, m) if isinstance(m, str) else None  # the lobby's words, or the mode ids
     if m in MODES and m != "ctf":
         s["mode"] = m
+    s["teams"] = team_count(src.get("teams"), s.get("mode", "ctf"))
     return s
+
+
+def team_count(v, mode="ctf") -> int:
+    """Step 9 / OW11: the `teams` setting, a whole number in TEAM_COUNTS (as respawn_wait: 3, 3.0 and "3" are 3),
+    anything else 2; Switches always 2 (its arenas and hold time are 2-team)."""
+    if mode == "switches" or isinstance(v, bool):
+        return 2
+    try:
+        f = float(v)
+        n = int(f)
+    except (TypeError, ValueError, OverflowError):
+        return 2
+    return n if f == n and n in TEAM_COUNTS else 2
 
 
 MODE_CHOICES = {"capture the flag": "ctf", "switches": "switches", "deathmatch": DM}  # the lobby choice -> the mode id
@@ -449,10 +471,10 @@ class Arena:
         self.ward = bytearray(self.rows * self.cols)  # warded ramparts (also solid)
         self.cur: list = [None] * (self.rows * self.cols)  # ley current direction per tile, or None
         self.pen_of = bytearray(self.rows * self.cols)  # holding pen tiles: 0 none, else 1 + the team (V5)
-        self.pens: list = [[], []]  # the pen tile centres per team
+        self.pens: list = [[] for _ in TEAM_PENS]  # the pen tile centres per team (4 lists: [ ] { })
         self.portal: dict = {}  # tile index -> the partner stone's tile index
         self.gate: dict = {}  # one-way walls: tile index -> (its way (dx, dy), its bar)
-        stands, spawns = {}, {0: [], 1: []}
+        stands, spawns = {}, {t: [] for t in range(len(TEAM_SPAWNS))}
         stones: dict = {}
         neutral, self.obelisks = [], []
         for cy, row in enumerate(grid):
@@ -467,9 +489,9 @@ class Arena:
                 elif ch == SPACE:  # the low-wall masks: ships no, shots and sight yes; nothing falls
                     self.low[i] = 1
                     self.space[i] = 1
-                elif ch in PENS:
-                    self.pen_of[i] = 1 + PENS.index(ch)
-                    self.pens[PENS.index(ch)].append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
+                elif ch in TEAM_PENS:  # [ ] { }: teams 0-3 (step 9: the 4-way arena)
+                    self.pen_of[i] = 1 + TEAM_PENS.index(ch)
+                    self.pens[TEAM_PENS.index(ch)].append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 elif ch in CURRENTS:
                     self.cur[i] = CURRENTS[ch]
                 elif ch in GATES:
@@ -487,12 +509,12 @@ class Arena:
                     else:
                         self.obelisks.append(((cx + 0.5) * TILE, (cy + 0.5) * TILE))
                 c = ((cx + 0.5) * TILE, (cy + 0.5) * TILE)
-                if ch in "12":
-                    stands[int(ch) - 1] = c
-                elif ch in "st":
-                    spawns["st".index(ch)].append(c)
-        self.stand = [stands[0], stands[1]]
-        self.spawns = [spawns[0], spawns[1]]
+                if ch in TEAM_STANDS:  # stands 1-4, spawns s t u y (step 9: teams 2-3 on the 4-way arena)
+                    stands[TEAM_STANDS.index(ch)] = c
+                elif ch in TEAM_SPAWNS:
+                    spawns[TEAM_SPAWNS.index(ch)].append(c)
+        self.stand = [stands[t] for t in range(len(stands))]  # the live teams' stands (3 on the 3-team arena)
+        self.spawns = [spawns[t] for t in range(len(self.stand))]
         # owner rule 37: every wall tile is a thin bar along its centre, joined to its wall neighbours
         self.bars = {i: wall_bars(grid, i % self.cols, i // self.cols) for i in range(self.rows * self.cols)
                      if self.solid[i]}
@@ -511,8 +533,34 @@ class Arena:
         self._fields: dict = {}
         self._pending: list = []  # T3b: fields queued for the resumable build, (goal, carrier)
         self._build = None  # (key, generator) of the field being built
+        self.reach = self._reachable()
         self.goals = self._fixed_goals()
         self._goal_set = set(self.goals)
+
+    def _reachable(self) -> bytearray:
+        """Tiles a ship can reach from the first stand (4-way flood over the ship mask): the 3-team arena's sealed
+        Yellow base is floor nobody reaches, so no waypoint, spawn or random goal goes there (field >= 1e9)."""
+        out = bytearray(self.rows * self.cols)
+        if not self.stand:
+            return bytearray(b"\x01" * (self.rows * self.cols))
+        sx, sy = self.tile(*self.stand[0])
+        stack = [(sx, sy)]
+        out[sy * self.cols + sx] = 1
+        while stack:
+            x, y = stack.pop()
+            for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if 0 <= nx < self.cols and 0 <= ny < self.rows and not out[ny * self.cols + nx] \
+                        and not self.block[ny * self.cols + nx]:
+                    out[ny * self.cols + nx] = 1
+                    stack.append((nx, ny))
+            j = self.portal.get(y * self.cols + x)  # a teleporter's partner pad is reachable too
+            if j is not None and not out[j]:
+                out[j] = 1
+                stack.append((j % self.cols, j // self.cols))
+        return out
+
+    def reachable(self, cx, cy) -> bool:
+        return 0 <= cx < self.cols and 0 <= cy < self.rows and self.reach[cy * self.cols + cx] == 1
 
     def _fixed_goals(self) -> list:
         """T3b: the only tiles bots get a path field for, chosen at map load: the banner stands, the neutral stand,
@@ -530,7 +578,7 @@ class Arena:
             for bx in range(0, self.cols, b):
                 mx, my = bx + (b - 1) / 2, by + (b - 1) / 2
                 cands = [(x, y) for y in range(by, min(by + b, self.rows)) for x in range(bx, min(bx + b, self.cols))
-                         if self.passable(x, y) and (y * self.cols + x) not in self.portal]
+                         if self.passable(x, y) and self.reach[y * self.cols + x] and (y * self.cols + x) not in self.portal]
                 if cands:
                     add(min(cands, key=lambda t: (t[0] - mx) ** 2 + (t[1] - my) ** 2))
         assert len(goals) <= MAX_FIELDS, (self.name, len(goals))
@@ -877,8 +925,8 @@ class Skiff:
 class Game(BaseGame):
     TICK = TICK
     SEND_EVERY = 2  # views at 15 Hz
-    MAX_BOTS = 11
-    TEAM_SEATS = 6  # the lobby is the Flintlock seat grid: 2 teams x 6 seats, the host seats bots
+    MAX_BOTS = 23  # step 9: 24 seats at 3-4 teams, someone has to play
+    TEAM_SEATS = 6  # the lobby is the Flintlock seat grid: 2 teams x 6 seats (3 x 8, 4 x 6: SEATS_PER_TEAM)
     TEAM_NAMES = TEAM_NAMES
     BOT_NAMES = BOT_NAMES
     view_since = True  # room passes the previous view's `bv`: each socket gets each event once (fog-filtered)
@@ -887,10 +935,9 @@ class Game(BaseGame):
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
         self.settings = settings_ok(settings)
-        name = self.settings["arena"]
-        if name not in ARENAS:
-            name = self.rng.choice(ARENA_NAMES)
-        self.arena = Arena(name)
+        self.nteams = self.settings["teams"]  # step 9: 2-4; capped by the seated ships at begin()
+        self.winner = None  # the winning team once the match is over (None: a draw, or Deathmatch)
+        self.arena = Arena(self._arena_name(self.nteams))
         self.bot_order: list = []  # bot pids in the order they joined (deterministic, unlike the base set)
         self.skill = self.settings["bot_skill"]
         self.time_left = MATCH_MIN * 60.0  # owner rule 26: fixed, no lobby setting
@@ -901,13 +948,10 @@ class Game(BaseGame):
         self.wisps: list = []  # missiles (seeker)
         self.flasks: list = []  # grenades
         self.pid_seq = 0
-        self.score = [0, 0]
         self.mode = self.settings.get("mode", "ctf")
-        nteams = 3 if self.settings["neutral"] and self.arena.neutral else 2  # index 2: the neutral banner
         self.dm = self.mode == DM
         self.sw = self.mode == "switches"
-        # Deathmatch and Switches: no banners (Switches ignores the Neutral setting: the switches are the only rule)
-        self.flags = [] if self.dm or self.sw else [self._flag_at_home(t) for t in range(nteams)]
+        self._team_setup()
         self.kill_limit = kill_limit(self.settings["respawn_wait"]) if self.dm else 0
         # rune obelisks (Switches mode only): owner team (-1 none), the claiming team and its claim time
         ar = self.arena
@@ -924,14 +968,44 @@ class Game(BaseGame):
         self._sight_tab: dict = {}
         self.sight_tests = 0  # pair tests done (T2: <= 66 per view tick at 12 skiffs)
 
+    def _arena_name(self, n) -> str:
+        """Step 9: 3-4 teams play the 4-way arena (the Arena and Neutral settings are ignored there); 2 teams the
+        lobby's arena (random: one of ARENA_NAMES)."""
+        if n >= 3:
+            return FOUR_WAY_ARENAS[n]
+        name = self.settings["arena"]
+        return name if name in ARENAS else self.rng.choice(ARENA_NAMES)
+
+    def _team_setup(self):
+        """Score, banners and the end board's "flags lost to" table for self.nteams teams on self.arena. The neutral
+        banner (index NEUTRAL_TEAM) only with 2 teams, on an arena with a neutral stand; Deathmatch and Switches have
+        no banners (Switches ignores the Neutral setting: the switches are the only rule)."""
+        n = self.nteams
+        self.score = [0] * n
+        self.lost = [[0] * n for _ in range(n)]  # lost[team][by]: that team's flags captured by `by`
+        self.has_neutral = bool(n == 2 and self.settings["neutral"] and self.arena.neutral and not (self.dm or self.sw))
+        self.flags = [] if self.dm or self.sw else [self._flag_at_home(t) for t in range(n + self.has_neutral)]
+
+    def seats(self) -> int:
+        """Ships the room seats (step 9): 2 x 6, 3 x 8 or 4 x 6; anyone past them watches (rule 31)."""
+        return SEATS_PER_TEAM[self.nteams] * self.nteams
+
+    def _neutral(self, t) -> bool:
+        return self.has_neutral and t == NEUTRAL_TEAM
+
+    def _assign_roles(self, team):
+        bots = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == team]
+        for b, role in zip(bots, bot_roles(len(bots))):
+            b.ai["role"] = role
+
     # ------------------------------------------------------------ players
     def add_player(self, pid, name):
         if pid in self.skiffs:
             return True
-        if len(self.skiffs) >= 2 * self.TEAM_SEATS:
+        if len(self.skiffs) >= self.seats():
             return False
-        sizes = [sum(1 for s in self.skiffs.values() if s.team == t) for t in (0, 1)]
-        team = self._seat_team if self._seat_team in (0, 1) else (0 if sizes[0] <= sizes[1] else 1)
+        sizes = [sum(1 for s in self.skiffs.values() if s.team == t) for t in range(self.nteams)]
+        team = self._seat_team if self._seat_team in range(self.nteams) else sizes.index(min(sizes))
         s = Skiff(pid, name, team)
         if self.dm:  # its own side: the lowest number no ship holds
             used = {o.side for o in self.skiffs.values()}
@@ -960,9 +1034,7 @@ class Game(BaseGame):
             s.ai = {"role": "runner", "i": len(self.bots), "goal": None,
                     "mem": Sightings(BOT_MEMORY), "first": {}, "target": None}
             s.aspect = BOT_ASPECT  # its view box and grenade clamp = its perception box (BOT_SCREEN)
-            team = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == s.team]
-            for b, role in zip(team, bot_roles(len(team))):
-                b.ai["role"] = role
+            self._assign_roles(s.team)
         return pid
 
     STAND_INS = True
@@ -979,11 +1051,30 @@ class Game(BaseGame):
         else:
             self.bot_order = [b for b in self.bot_order if b != pid]
             s.ai = None
-        team = [self.skiffs[b] for b in self.bot_order if b in self.bots and self.skiffs[b].team == s.team]
-        for b, role in zip(team, bot_roles(len(team))):
-            b.ai["role"] = role
+        self._assign_roles(s.team)
+
+    def cap_teams(self):
+        """Step 9 (OW11): at Start the team count is capped by the seated ships (teams = min(teams, ships), at least
+        2). A smaller count re-picks the arena (3 teams: the 4-way arena with Yellow's base sealed; 2: the lobby's
+        arena), and ships seated on a team past the count move to the smallest live team, in seat order."""
+        n = max(2, min(self.nteams, len(self.skiffs)))
+        if n == self.nteams:
+            return
+        self.nteams = n
+        self.arena = Arena(self._arena_name(n))
+        self._team_setup()
+        for s in self.skiffs.values():
+            if s.team >= n:
+                sizes = [sum(1 for o in self.skiffs.values() if o.team == t) for t in range(n)]
+                s.team = sizes.index(min(sizes))
+                if not self.dm:
+                    s.side = s.team
+            self._enter(s)
+        for t in range(n):
+            self._assign_roles(t)
 
     def begin(self):
+        self.cap_teams()
         # T3b: the stand fields are queued first (every bot needs them); the build runs FIELD_POPS pops a tick
         if self.bots:
             for p in self.arena.stand:
@@ -1001,7 +1092,7 @@ class Game(BaseGame):
     def dm_spots(self):
         """Deathmatch spawn spots: both bases' spawn spots, both stands and the 3 switch spots (spread over the map)."""
         ar = self.arena
-        return list(ar.spawns[0]) + list(ar.spawns[1]) + [tuple(p) for p in ar.stand] + [tuple(o) for o in ar.obelisks]
+        return [p for sp in ar.spawns for p in sp] + [tuple(p) for p in ar.stand] + [tuple(o) for o in ar.obelisks]
 
     def safe_spot(self, s):
         """Deathmatch spawn (safe from spawn-camping, by sightlines): the spot no living enemy has a clear line to,
@@ -1027,7 +1118,9 @@ class Game(BaseGame):
         s.home = (x, y)
         s.x, s.y = x + self.rng.uniform(-6, 6), y + self.rng.uniform(-6, 6)
         s.vx = s.vy = 0.0
-        s.hd = 0.0 if s.team == 0 else math.pi
+        # facing the enemy: across the 2-team arenas, toward the hub on the 4-way one
+        s.hd = (0.0 if s.team == 0 else math.pi) if self.nteams == 2 else \
+            math.atan2(self.arena.h / 2 - y, self.arena.w / 2 - x)
         s.a = s.hd
         s.hp, s.alive, s.shield = HP, True, SHIELD  # the 3 s spawn shield from leaving the pen (Rules v2)
         s.pen = False
@@ -1113,14 +1206,25 @@ class Game(BaseGame):
                 self.result = f"{top[0].name} won with {ks[0]} kills" if ks[0] > ks[1] else f"Draw at {ks[0]} kills"
             elif self.sw and self._count() != 0:  # most switches held wins (kills never score)
                 t = 0 if self.score[0] > self.score[1] else 1
+                self.winner = t
                 self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]} on switches"
-            elif self.score[0] != self.score[1]:
-                self._win(0 if self.score[0] > self.score[1] else 1)
-            else:
-                self.result = f"Draw {self.score[0]}-{self.score[1]}"
+            else:  # most captures wins; a tie at the top is a draw (owner rule 26, every team count)
+                top = max(self.score)
+                best = [t for t, v in enumerate(self.score) if v == top]
+                if len(best) == 1:
+                    self._win(best[0])
+                elif self.nteams == 2:
+                    self.result = f"Draw {self.score[0]}-{self.score[1]}"
+                else:  # "Draw: Red and Blue 3 each" (step 9 brief)
+                    names = [TEAM_NAMES[t] for t in best]
+                    self.result = f"Draw: {', '.join(names[:-1])} and {names[-1]} {top} each"
 
     def _win(self, t):
-        self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]}"
+        self.winner = t
+        if self.nteams == 2:
+            self.result = f"{TEAM_NAMES[t]} won {self.score[t]}-{self.score[1 - t]}"
+        else:
+            self.result = f"{TEAM_NAMES[t]} won with {self.score[t]} captures"
 
     def _tick_skiff(self, s, dt):
         s.cd = max(0.0, s.cd - dt)
@@ -1695,7 +1799,7 @@ class Game(BaseGame):
             f = self.flags[v.carry]
             v.carry = None
             f.update(state="dropped", x=v.x, y=v.y, pid=None, timer=FLAG_RETURN, wait=PICKUP_DELAY)
-            self._event("flag", e="dropped", tm=f["team"], who=v.name)
+            self._event("flag", e="dropped", tm=f["team"], who=v.name, by=v.team)
         if by is not None and by.side != v.side:
             by.kills += 1
             by.kills_by[weapon] = by.kills_by.get(weapon, 0) + 1
@@ -1724,7 +1828,7 @@ class Game(BaseGame):
     # ------------------------------------------------------------ banners (Flintlock rules)
     def stand_of(self, t):
         """A banner's stand: a team's, or (t == NEUTRAL_TEAM) the neutral one."""
-        return self.arena.neutral if t == NEUTRAL_TEAM else self.arena.stand[t]
+        return self.arena.neutral if self._neutral(t) else self.arena.stand[t]
 
     def _flag_at_home(self, t):
         x, y = self.stand_of(t)
@@ -1738,7 +1842,7 @@ class Game(BaseGame):
         for f in self.flags:
             if f["state"] == "dropped":
                 f["wait"] = max(0.0, f["wait"] - dt)
-                if f["team"] == NEUTRAL_TEAM:
+                if self._neutral(f["team"]):
                     continue  # the neutral banner never goes home on its own
                 f["timer"] -= dt
                 if f["timer"] <= 0:
@@ -1764,11 +1868,11 @@ class Game(BaseGame):
                 if f["team"] != s.team and s.carry is None and (f["state"] == "home" or f["wait"] <= 0):
                     f.update(state="carried", pid=s.pid)
                     s.carry = f["team"]
-                    self._event("flag", e="taken", tm=f["team"], who=s.name, pid=s.pid)
+                    self._event("flag", e="taken", tm=f["team"], who=s.name, pid=s.pid, by=s.team)
                 elif f["team"] == s.team and f["state"] == "dropped":
                     self._home(f)
                     s.returns += 1
-                    self._event("flag", e="returned", tm=f["team"], who=s.name)
+                    self._event("flag", e="returned", tm=f["team"], who=s.name, by=s.team)
             if s.carry is not None and dist(s.x, s.y, *self.arena.stand[s.team]) <= CAPTURE_R:
                 self._capture(s)
 
@@ -1777,10 +1881,11 @@ class Game(BaseGame):
         s.carry = None
         s.caps += 1
         self.score[s.team] += 1
-        if f["team"] == NEUTRAL_TEAM:  # scores 1, then is gone for NEUTRAL_RESPAWN s
+        if self._neutral(f["team"]):  # scores 1, then is gone for NEUTRAL_RESPAWN s
             f.update(state="gone", pid=None, timer=NEUTRAL_RESPAWN, wait=0.0)
             f["x"], f["y"] = self.arena.neutral
         else:
+            self.lost[f["team"]][s.team] += 1  # the end board's "flags lost to" (step 9)
             self._home(f)
         self._event("flag", e="captured", tm=f["team"], who=s.name, by=s.team)  # no early end (owner rule 26)
 
@@ -1847,6 +1952,7 @@ class Game(BaseGame):
         self.hold_left -= dt
         if self.hold_left <= 1e-6:
             self.hold_left = 0.0
+            self.winner = t
             self.result = f"{TEAM_NAMES[t]} held all {len(self.obelisks)} switches"
 
     # ------------------------------------------------------------ bot perception (T2) and events
@@ -2058,12 +2164,12 @@ class Game(BaseGame):
         ar = self.arena
         return {"arena": ar.name, "blurb": ARENAS[ar.name]["blurb"], "tile": TILE, "grid": ar.grid, "w": ar.w,
                 "h": ar.h, "stands": [[round(x), round(y)] for x, y in ar.stand], "base_zone": BASE_ZONE,
-                "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES), "phys": SKIMMER_PHYS,
+                "capture_r": CAPTURE_R, "screen": list(BOT_SCREEN), "teams": list(TEAM_NAMES[:self.nteams]), "phys": SKIMMER_PHYS,
                 "mana_max": MANA_MAX, "bolt_mana": BOLT["mana"], "bolt_cd": BOLT["cd"], "bolt_speed": BOLT["speed"], "hp": HP, "respawn": self.settings["respawn_wait"],
                 "causes": CAUSES, "skill": self.skill, "specials": SPECIALS,
                 "special_ids": SPECIAL_IDS, "ric_speed": RICOCHET["speed"], "seeker_speed": SEEKER["speed"],
                 "grenade_speed": GRENADE["speed"], "mode": self.mode, "kill_limit": self.kill_limit,
-                "neutral": [round(v) for v in ar.neutral] if len(self.flags) > 2 else None,
+                "neutral": [round(v) for v in ar.neutral] if self.has_neutral else None,
                 "obelisks": [[round(o["x"]), round(o["y"])] for o in self.obelisks], "portal_cd": PORTAL_CD,
                 **({"hold_t": self.hold_need, "switch_names": [o["nm"] for o in self.obelisks]} if self.obelisks else {})}
 
@@ -2074,11 +2180,9 @@ class Game(BaseGame):
             return None
         if self.dm:
             return self._dm_summary()
-        if self.result.startswith("Draw"):
-            order, won = (0, 1), None
-        else:
-            won = 0 if self.result.startswith(TEAM_NAMES[0]) else 1
-            order = (won, 1 - won)
+        won = self.winner
+        top = max(self.score) if self.score else 0
+        order = sorted(range(self.nteams), key=lambda t: (t != won, -self.score[t], t))  # the winner, then by score
         teams = []
         for t in order:
             rows = []
@@ -2094,7 +2198,11 @@ class Game(BaseGame):
                     row["cl"] = s.claims
             rows.sort(key=lambda r: (-r.get("cl", r["c"]), -r["k"]))
             note = f"{self.score[t]} switches held" if self.sw else f"{self.score[t]} captures"
-            teams.append({"name": TEAM_NAMES[t], "won": won == t, "draw": won is None, "note": note, "players": rows})
+            if self.nteams > 2:  # step 9: who robbed this team (which side to fort up next time)
+                by = [f"{TEAM_NAMES[k]} {self.lost[t][k]}" for k in range(self.nteams) if self.lost[t][k]]
+                note += f" · flags lost to {', '.join(by)}" if by else " · no flags lost"
+            draw = won is None and (self.nteams == 2 or self.score[t] == top)
+            teams.append({"name": TEAM_NAMES[t], "won": won == t, "draw": draw, "note": note, "players": rows})
         # Switches: claims and kills per player (no flags: no captures or returns)
         cols = [["cl", "Claims"], ["k", "Kills"], ["d", "Deaths"]] if self.sw else \
             [["c", "Captures"], ["r", "Returns"], ["k", "Kills"], ["d", "Deaths"]]
@@ -2196,6 +2304,8 @@ class Game(BaseGame):
 
     def _bot_goal(self, s, foes):
         ar = self.arena
+        if self.nteams > 2 and self.flags:
+            return self._bot_goal_teams(s, foes)
         me, them = s.team, 1 - s.team
         own, enemy = (self.flags[me], self.flags[them]) if self.flags else ({"state": "home"},) * 2
         role = "hunter" if self.dm else s.ai["role"]  # Deathmatch: no banners, every bot hunts
@@ -2211,7 +2321,7 @@ class Game(BaseGame):
         if role == "hunter":
             return self._bot_hunt(s, foes)
         # runner: the enemy banner (or the neutral one when it is nearer and free), or escort its carrier
-        if len(self.flags) > 2:
+        if self.has_neutral:
             nb = self.flags[NEUTRAL_TEAM]
             if nb["state"] in ("home", "dropped") and (enemy["state"] not in ("home", "dropped") or
                                                          dist(s.x, s.y, nb["x"], nb["y"]) <
@@ -2220,6 +2330,61 @@ class Game(BaseGame):
         if enemy["state"] in ("home", "dropped", "carried"):
             return enemy["x"], enemy["y"]
         return ar.w / 2, ar.h / 2
+
+    def _bot_goal_teams(self, s, foes):
+        """Step 9 (3-4 teams): carriers go home; hunters and defenders chase their own carried-off or dropped flag;
+        defenders hold the stand, hunters hunt; a runner takes the enemy flag `_runner_flag` picks, else escorts a
+        team-mate's carrier, else heads for the hub."""
+        ar, me, role = self.arena, s.team, s.ai["role"]
+        own = self.flags[me]
+        if s.carry is not None:
+            return ar.stand[me]
+        if own["state"] in ("dropped", "carried") and role != "runner":
+            return own["x"], own["y"]  # carriers and dropped banners are public (HUD / minimap): chase / return it
+        if role == "defender":
+            fx, fy = ar.stand[me]
+            return fx + self.rng.uniform(-96, 96), fy + self.rng.uniform(-96, 96)
+        if role == "hunter":
+            return self._bot_hunt(s, foes)
+        f = self._runner_flag(s)
+        if f is not None:
+            return f["x"], f["y"]
+        for f in self.flags[:self.nteams]:  # escort a team-mate's carrier
+            c = self.skiffs.get(f["pid"]) if f["state"] == "carried" else None
+            if c is not None and c.team == me and c is not s:
+                return c.x, c.y
+        return ar.w / 2, ar.h / 2
+
+    def flag_cost(self, s, t) -> float:
+        """A runner's cost (tiles) for team t's flag (step 9 brief "Bots"): the normal field cost from its tile to a
+        flag at home (the straight distance while that field is still being built, or for a dropped one), plus 4
+        tiles per enemy ship it remembers near that stand (seen within BOT_MEMORY s: fair perception, its own
+        sightings only), so runners spread out and avoid a fortified base."""
+        ar, f = self.arena, self.flags[t]
+        d = dist(s.x, s.y, f["x"], f["y"]) / TILE
+        if f["state"] == "home":
+            fld = ar.ready(self._goal_tile(ar.stand[t]))
+            cx, cy = ar.tile(s.x, s.y)
+            if fld is not None and 0 <= cx < ar.cols and 0 <= cy < ar.rows and fld[cy * ar.cols + cx] < 1e9:
+                d = fld[cy * ar.cols + cx]
+        sx, sy = ar.stand[t]
+        near = sum(1 for _k, m in s.ai["mem"].fresh(self.t) if dist(m["x"], m["y"], sx, sy) <= BASE_ZONE)
+        return d + 4 * near
+
+    def _runner_flag(self, s):
+        """The enemy flag a runner goes for: the cheapest at home or dropped (flag_cost), kept unless another is 4+
+        tiles cheaper (no dithering between two equal bases)."""
+        cands = {t: self.flag_cost(s, t) for t in range(self.nteams)
+                 if t != s.team and self.flags[t]["state"] in ("home", "dropped")}
+        if not cands:
+            s.ai["flag"] = None
+            return None
+        best = min(cands, key=lambda t: (cands[t], t))
+        cur = s.ai.get("flag")
+        if cur in cands and cands[cur] <= cands[best] + 4:
+            best = cur
+        s.ai["flag"] = best
+        return self.flags[best]
 
     def _bot_hunt(self, s, foes):
         """Hunt: the nearest enemy in sight, else the freshest remembered sighting, else a random mid-field spot."""
@@ -2292,8 +2457,14 @@ class Game(BaseGame):
         tx, ty = goal
         if f is not None and (cx, cy) != gt and 0 <= cx < ar.cols and 0 <= cy < ar.rows:
             best, nxt = f[cy * ar.cols + cx], None
+            inside = not ar.passable(cx, cy)  # owner rule 37's thin walls: a centre can sit in a wall tile's open part
             for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 nx, ny = cx + ddx, cy + ddy
+                if inside:  # step 9 (a bot wedged in a wall corner): only a neighbour it can drive to straight
+                    if ar.passable(nx, ny) and f[ny * ar.cols + nx] < best and \
+                            ar.clear_line(s.x, s.y, (nx + 0.5) * TILE, (ny + 0.5) * TILE):
+                        best, nxt = f[ny * ar.cols + nx], (nx, ny)
+                    continue
                 if not ar.passable(nx, ny) or (ddx and ddy and (not ar.passable(cx + ddx, cy) or
                                                                 not ar.passable(cx, cy + ddy))):
                     continue

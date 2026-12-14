@@ -113,7 +113,9 @@ GAMES = {g.slug: g for g in [
     # (the Flintlock seat grid: players sit, the host seats bots). Modes: capture the flag, switches, deathmatch;
     # bad values fall back to these defaults server side (skimmer.settings_ok, S3). No time limit setting: every match is
     # 10 minutes, most captures wins (owner rule 26)
-    GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 12), [
+    # Open work 2026-12-14 step 9: a Teams setting (2-4); 3-4 teams play the 4-way arena Spoke Station with 24 seats
+    # (3 x 8, 4 x 6; Deathmatch a list of 24); Switches stays 2 teams. The lobby picks the layout by mode, then teams.
+    GameSpec("skimmer-skirmish", "Skimmer Skirmish", "skimmer", (1, 24), [
         {"key": "mode", "type": "choice",
          "label": "Mode (switches: hold all 3 switches to win; deathmatch: every ship for itself, first to the kill limit)",
          "choices": ["capture the flag", "switches", "deathmatch"], "default": "capture the flag"},
@@ -125,11 +127,18 @@ GAMES = {g.slug: g for g in [
          "default": "normal"},
         {"key": "respawn_wait", "type": "number", "label": "Respawn wait (seconds in the holding pen)",
          "min": 0, "max": 30, "default": 5},
+        {"key": "teams", "type": "choice",
+         "label": "Teams (3 or 4: up to 24 ships on Spoke Station, a 4-way arena; switches is always 2 teams)",
+         "choices": ["2", "3", "4"], "default": "2"},
     ], lobby=_grid(("Red", "Green"), 6),
-        # deathmatch: every ship for itself, so one list of 12 and a bots count (game-designer 1)
-        layout_by_setting={"key": "mode", "layouts": {"capture the flag": _grid(("Red", "Green"), 6),
-                                                      "switches": _grid(("Red", "Green"), 6),  # always 2 teams
-                                                      "deathmatch": _list(12, "Ships")}}),
+        # deathmatch: every ship for itself, so one list of 12 (24 at 3-4 teams) and a bots count (game-designer 1)
+        layout_by_setting={"key": "mode", "layouts": {
+            "capture the flag": {"key": "teams", "layouts": {"2": _grid(("Red", "Green"), 6),
+                                                             "3": _grid(("Red", "Green", "Blue"), 8),
+                                                             "4": _grid(("Red", "Green", "Blue", "Yellow"), 6)}},
+            "switches": _grid(("Red", "Green"), 6),  # always 2 teams
+            "deathmatch": {"key": "teams", "layouts": {"2": _list(12, "Ships"), "3": _list(24, "Ships"),
+                                                       "4": _list(24, "Ships")}}}}),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),

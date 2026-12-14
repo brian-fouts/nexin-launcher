@@ -372,7 +372,7 @@ def test_settings_fall_back_to_defaults():
         assert sk.settings_ok({"arena": dev})["arena"] == "Orbital Yards"
     assert sk.settings_ok({"arena": "Relay Station"})["arena"] == "Relay Station"
     s = sk.settings_ok({"arena": "random", "time_limit": "7", "bot_skill": "hard"})  # owner rule 26: no time setting
-    assert s == {"arena": "random", "bot_skill": "hard", "neutral": False, "respawn_wait": 5}
+    assert s == {"arena": "random", "bot_skill": "hard", "neutral": False, "respawn_wait": 5, "teams": 2}
     assert sk.settings_ok({"neutral": True})["neutral"] is True
     assert sk.settings_ok({"neutral": "yes"})["neutral"] is False  # S3: only a real bool
     assert sk.settings_ok({"mode": "switches"})["mode"] == "switches"
@@ -387,10 +387,11 @@ def test_settings_fall_back_to_defaults():
     spec = catalog.GAMES["skimmer-skirmish"]
     assert [f for f in spec.schema if f["key"] == "arena"][0]["choices"] == sk.ARENA_NAMES + ["random"]
     defaults = {f["key"]: f["default"] for f in spec.schema}
-    assert defaults.pop("mode") == "capture the flag" and defaults == sk.SCHEMA_DEFAULTS
+    assert defaults.pop("mode") == "capture the flag" and sk.team_count(defaults.pop("teams")) == 2
+    assert defaults == {k: v for k, v in sk.SCHEMA_DEFAULTS.items() if k != "teams"}
     modes = [f for f in spec.schema if f["key"] == "mode"][0]["choices"]
     assert [sk.MODE_CHOICES[m] for m in modes] == ["ctf", "switches", "deathmatch"]
-    assert spec.env_prefix == "SKIMMER_SKIRMISH" and spec.players == (1, 12)
+    assert spec.env_prefix == "SKIMMER_SKIRMISH" and spec.players == (1, 24)  # step 9: 4 x 6
 
 
 # ------------------------------------------------------------------------------- banners (CTF)
@@ -946,9 +947,11 @@ async def test_launcher_lobby_layout_and_a_bot_lineup_plays():
 
     lay = catalog.GAMES["skimmer-skirmish"].layout_by_setting
     assert lay["key"] == "mode" and set(lay["layouts"]) == {"capture the flag", "switches", "deathmatch"}
-    assert lay["layouts"]["capture the flag"]["teams"] == ["Red", "Green"]
-    assert lay["layouts"]["switches"] == lay["layouts"]["capture the flag"]  # Switches: always 2 teams of 6
-    assert lay["layouts"]["deathmatch"] == {"teams": ["Ships"], "seats": 12, "bots": "count", "bots_max": 11}
+    ctf = lay["layouts"]["capture the flag"]  # step 9: then the Teams setting (test_skimmer_teams.py)
+    assert ctf["key"] == "teams" and ctf["layouts"]["2"]["teams"] == ["Red", "Green"]
+    assert lay["layouts"]["switches"] == ctf["layouts"]["2"]  # Switches: always 2 teams of 6
+    assert lay["layouts"]["deathmatch"]["layouts"]["2"] == {"teams": ["Ships"], "seats": 12, "bots": "count",
+                                                            "bots_max": 11}
     r = make_room("skimmer-skirmish", {}, lineup(["a", BOT], [None, None, None, BOT]))
     await r.connect(Sock(), seat("a"))
     assert r.phase == "playing" and len(r.game.skiffs) == 3

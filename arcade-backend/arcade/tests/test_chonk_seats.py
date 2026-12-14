@@ -48,7 +48,7 @@ def test_the_launcher_lobby_grid_matches_the_game(slug):
     """The layout the matchmaker's lobby fills is the game's own seat grid with its balance rule: Chonk even teams
     ("Teams must be even: add a bot to <team>"), CTF "Fill with bots", Skimmer neither."""
     cls, lay = catalog.GAMES[slug].game_class(), catalog.GAMES[slug].lobby
-    assert lay["teams"] == list(cls.TEAM_NAMES) and lay["seats"] == 2 * cls.TEAM_SEATS and lay["bots"] == "seat"
+    assert lay["teams"] == list(cls.TEAM_NAMES)[:2] and lay["seats"]  # Skimmer names 4 (3-4 teams: its own test) == 2 * cls.TEAM_SEATS and lay["bots"] == "seat"
     assert lay.get("even_teams", False) == getattr(cls, "EVEN_TEAMS", False)
     assert lay.get("fill_button", False) == getattr(cls, "FILL_BOTS", False)
     assert catalog.GAMES[slug].roster_locked

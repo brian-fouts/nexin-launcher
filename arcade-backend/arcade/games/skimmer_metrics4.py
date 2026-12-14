@@ -8,37 +8,16 @@ import time
 
 from . import skimmer as sk
 from . import skimmer_metrics as SM
-from .skimmer_maps import (FOUR_WAY_ARENAS, LOW_WALL, SPACE, TEAM_PENS, TEAM_SPAWNS, TEAM_STANDS, WALL, WARD)
+from .skimmer_maps import (FOUR_WAY_ARENAS, LOW_WALL, SPACE, TEAM_PENS, WALL, WARD)
 
 ATTACKERS = {4: 3, 3: 4}  # bot_roles runners per team: 6 seats (4 teams) -> 3, 8 seats (3 teams) -> 4
 TEAM_NAMES = ("Red", "Green", "Blue", "Yellow")
 
 
 def arena(teams):
-    """The 4-way arena for `teams` (3 or 4) as an `skimmer.Arena`, with every team's stand, spawns and pen. Until the
-    game reads stands 3-4, spawns u/y and pens {/} itself (game-dev, step 9), they are added here: pen tiles join the
-    ship mask like `[` and `]`. A no-op once `Arena` parses them."""
-    ar = sk.Arena(FOUR_WAY_ARENAS[teams])
-    stands, spawns, pens = {}, [[] for _ in range(4)], [[] for _ in range(4)]
-    for y, row in enumerate(ar.grid):
-        for x, ch in enumerate(row):
-            c = ((x + 0.5) * sk.TILE, (y + 0.5) * sk.TILE)
-            if ch in TEAM_STANDS:
-                stands[TEAM_STANDS.index(ch)] = c
-            elif ch in TEAM_SPAWNS:
-                spawns[TEAM_SPAWNS.index(ch)].append(c)
-            elif ch in TEAM_PENS:
-                t = TEAM_PENS.index(ch)
-                pens[t].append(c)
-                i = y * ar.cols + x
-                if not ar.pen_of[i]:
-                    ar.pen_of[i] = 1 + t
-                    ar.block[i] = 1
-    ar._fields.clear()
-    ar.stand = [stands[t] for t in sorted(stands)]
-    ar.spawns = spawns[:len(ar.stand)]
-    ar.pens = pens
-    return ar
+    """The 4-way arena for `teams` (3 or 4) as an `skimmer.Arena`: the game parses every team's stand (1-4), spawns
+    (s t u y) and pen ([ ] { }) itself (step 9, game-dev)."""
+    return sk.Arena(FOUR_WAY_ARENAS[teams])
 
 
 def quadrant(ar, t):
