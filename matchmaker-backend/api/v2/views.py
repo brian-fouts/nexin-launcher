@@ -73,8 +73,7 @@ def register(request):
             d["lobby"], schema=schema, players_max=pmax)
         by_setting = layouts.validate_by_setting(d.get("layout_by_setting"), schema=schema, players_max=pmax)
         if by_setting and lobby is None:
-            field = next(f for f in schema if f["key"] == by_setting["key"])
-            if {str(c) for c in field["choices"]} - set(by_setting["layouts"]):
+            if not layouts.covers_every_choice(by_setting, schema):
                 raise ValueError("layout_by_setting needs a layout for every choice, or a lobby for the rest.")
         roster_locked = d.get("roster_locked", True)
         if not isinstance(roster_locked, bool):

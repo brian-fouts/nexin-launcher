@@ -7,7 +7,7 @@ import pytest
 from rest_framework.test import APIClient
 
 from api.tests.test_v2 import app_client, make_app, register
-from api.v2 import control, identity as ident, lobby as lobby_views, registry as reg, tickets, views
+from api.v2 import control, identity as ident, layouts, lobby as lobby_views, registry as reg, tickets, views
 from api.v2.registry import REGISTRY
 
 ORIGIN = "https://matchmaker.loki-console.com"
@@ -129,6 +129,7 @@ def cells(data):
     {"teams": ["A"] * 5, "seats": 5},
     {"teams": ["x" * 17], "seats": 2},
     {"teams": ["A"], "seats": 17},
+    {"teams": ["A"], "seats": 25},  # past MAX_SEATS (24)
     {"teams": ["A"], "seats": 3},  # more than players.max (2)
     {"teams": ["A"]},  # no seats
     {"teams": ["A"], "seats": 2, "seats_setting": "seats"},
@@ -235,6 +236,55 @@ def test_skimmer_layout_follows_mode(game_api):
     assert ctf["layout"]["per_team"] == [6, 6] and ctf["layout"]["bots"] == "seat"
     dm = ok(poll(a, open_lobby(a, g, {"mode": "deathmatch"})))
     assert dm["layout"]["per_team"] == [12] and dm["layout"]["bots"] == "count"
+
+
+SKIMMER4_SCHEMA = SKIMMER_SCHEMA + [{"key": "teams", "type": "choice", "choices": ["2", "3", "4"], "default": "2"}]
+SKIMMER4_BY = {"key": "mode", "layouts": {
+    "capture the flag": {"key": "teams", "layouts": {
+        "2": CTF, "3": {"teams": ["Red", "Green", "Blue"], "seats": 24, "bots": "seat", "bots_max": 23},
+        "4": {"teams": ["Red", "Green", "Blue", "Yellow"], "seats": 24, "bots": "seat", "bots_max": 23}}},
+    "deathmatch": {"key": "teams", "layouts": {
+        "2": SKIMMER_BY["layouts"]["deathmatch"],
+        "4": {"teams": ["Ships"], "seats": 24, "bots": "count", "bots_max": 23}}}}}
+
+
+@pytest.mark.django_db
+def test_skimmer_layout_follows_mode_then_teams(game_api):
+    """Open work 2026-12-14 step 9: a mode's entry may hold a second setting (teams): 3 x 8 and 4 x 6 seats (24, the
+    new MAX_SEATS); a missing or unknown second value takes that setting's first layout."""
+    assert layouts.MAX_SEATS == 24
+    g = game(players_max=24, schema=SKIMMER4_SCHEMA, lobby=CTF, layout_by_setting=SKIMMER4_BY)
+    a = person()
+    for settings, per_team in [({"mode": "capture the flag", "teams": "3"}, [8, 8, 8]),
+                               ({"mode": "capture the flag", "teams": "4"}, [6, 6, 6, 6]),
+                               ({"mode": "capture the flag", "teams": "2"}, [6, 6]),
+                               ({"mode": "capture the flag"}, [6, 6]),
+                               ({"mode": "deathmatch", "teams": "4"}, [24]),
+                               ({"mode": "deathmatch"}, [12]),  # no teams: its first layout (the default)
+                               ({"mode": "deathmatch", "teams": "3"}, [12])]:  # no layout for it: the first
+        lay = ok(poll(a, open_lobby(a, g, settings)))["layout"]
+        assert lay["per_team"] == per_team, settings
+    assert layouts.resolve(CTF, layouts.validate_by_setting(SKIMMER4_BY, schema=SKIMMER4_SCHEMA, players_max=24),
+                           {"mode": "capture the flag", "teams": "4"}, 24)["teams"] == ["Red", "Green", "Blue", "Yellow"]
+
+
+@pytest.mark.django_db
+def test_bad_nested_layout_by_setting_is_refused():
+    c = app_client(make_app())
+    base = {"players": {"min": 1, "max": 24}, "settings_schema": SKIMMER4_SCHEMA, "lobby": CTF}
+    deep = {"key": "mode", "layouts": {"deathmatch": {"key": "teams", "layouts": {"2": {"key": "mode", "layouts": {}}}}}}
+    same = {"key": "mode", "layouts": {"deathmatch": {"key": "mode", "layouts": {"deathmatch": CTF}}}}
+    bad_choice = {"key": "mode", "layouts": {"deathmatch": {"key": "teams", "layouts": {"5": CTF}}}}
+    too_big = {"key": "mode", "layouts": {"deathmatch": {"key": "teams", "layouts": {
+        "4": {"teams": ["Ships"], "seats": 25, "bots": "count"}}}}}
+    for by in (deep, same, bad_choice, too_big):
+        assert register(c, **base, layout_by_setting=by).status_code == 400, by
+    # by setting alone must cover every choice, nested ones too
+    no_lobby = {k: v for k, v in base.items() if k != "lobby"}
+    assert register(c, **no_lobby, layout_by_setting=SKIMMER4_BY).status_code == 400  # deathmatch lacks teams 3
+    full = {"key": "mode", "layouts": {**SKIMMER4_BY["layouts"], "deathmatch": CTF}}
+    assert register(c, **no_lobby, layout_by_setting=full).status_code == 201
+    assert register(c, **base, layout_by_setting=SKIMMER4_BY).status_code == 201
 
 
 # ---------------------------------------------------------------------------------------- seats and host

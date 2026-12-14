@@ -20,7 +20,7 @@ log = logging.getLogger("nexin_game")
 CREATOR_TIMEOUT = 60  # a new session whose creator never connects is closed as "game abandoned"
 NO_SHOW_TIMEOUT = 60  # a lineup session none of whose humans connected is ended "game abandoned" (F3)
 REGISTER_BACKOFF_MAX = 300  # a refused registration (400) is retried after 1x, 2x, 4x ... the heartbeat, up to this
-MAX_TEAMS, MAX_SEATS = 4, 16  # launcher lobby layout bounds (matchmaker api/v2/layouts.py)
+MAX_TEAMS, MAX_SEATS = 4, 24  # launcher lobby layout bounds (matchmaker api/v2/layouts.py; 24: Skimmer 3 x 8 / 4 x 6)
 LINEUP_HUMAN_KEYS = {"team", "seat", "identity_id", "name"}
 LINEUP_BOT_KEYS = {"team", "seat", "bot"}
 ACTIVE_SECONDS = 60  # a player counts as active this long after their last WebSocket message
@@ -59,10 +59,17 @@ def write_status(path: str, servers, release: str = "", draining: bool = False, 
 def layout_for(lobby, layout_by_setting, settings: dict, players_max: int):
     """The concrete lobby layout for these settings, as the matchmaker resolves it (api/v2/layouts.resolve): teams,
     per_team seat counts, seats, bots, bots_max. None if the game declared no lobby."""
-    layout = lobby
-    if layout_by_setting:
-        choice = str((settings or {}).get(layout_by_setting["key"]))
-        layout = (layout_by_setting.get("layouts") or {}).get(choice, lobby)
+    layout, by, depth = lobby, layout_by_setting, 0
+    while by:  # a value's entry is a layout, or (one level down) another {key, layouts} (Skimmer: mode, then teams)
+        opts = by.get("layouts") or {}
+        v = opts.get(str((settings or {}).get(by["key"])))
+        if v is None and depth and opts:  # a missing or unknown second value: that setting's first layout
+            v = next(iter(opts.values()))
+        by, depth = (v if isinstance(v, dict) and "layouts" in v else None), depth + 1
+        if v is None:
+            layout = lobby
+        elif by is None:
+            layout = v
     if layout is None:
         return None
     teams = list(layout.get("teams") or ["Players"])

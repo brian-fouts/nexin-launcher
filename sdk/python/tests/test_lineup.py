@@ -196,3 +196,22 @@ def test_refused_reregistration_after_a_404_backs_off_too():
     gs.tick()
     gs.tick()
     assert sum(1 for p, _ in mm.calls if p == "server/register") == 2 and gs.server_id is None
+
+
+def test_layout_for_resolves_a_nested_second_setting():
+    """Open work 2026-12-14 step 9 (Skimmer teams): a mode's entry may hold a second {key, layouts} (teams), resolved
+    as the matchmaker does (api/v2/layouts.resolve); 24 seats fit (MAX_SEATS); a missing value takes that setting's first layout."""
+    grid = lambda names, per: {"teams": list(names), "seats": len(names) * per, "bots": "seat"}  # noqa: E731
+    lobby = grid(("Red", "Green"), 6)
+    by = {"key": "mode", "layouts": {
+        "capture the flag": {"key": "teams", "layouts": {"2": lobby, "3": grid(("Red", "Green", "Blue"), 8),
+                                                          "4": grid(("Red", "Green", "Blue", "Yellow"), 6)}},
+        "deathmatch": {"teams": ["Ships"], "seats": 12, "bots": "count"}}}
+    assert srv.MAX_SEATS == 24
+    lay = lambda s: srv.layout_for(lobby, by, s, 24)  # noqa: E731
+    assert lay({"mode": "capture the flag", "teams": "3"})["per_team"] == [8, 8, 8]
+    assert lay({"mode": "capture the flag", "teams": 4})["per_team"] == [6, 6, 6, 6]
+    assert lay({"mode": "capture the flag"})["per_team"] == [6, 6]  # no teams: its first layout (the default)
+    assert lay({"mode": "capture the flag", "teams": "9"})["teams"] == ["Red", "Green"]
+    assert lay({"mode": "deathmatch", "teams": "4"})["per_team"] == [12]
+    assert lay({"mode": "chaos"})["teams"] == ["Red", "Green"]

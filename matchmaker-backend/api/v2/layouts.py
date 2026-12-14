@@ -1,14 +1,15 @@
 """Launcher lobby layouts (docs/matchmaker-spec.md §13, docs/tech/launcher-lobby.md D4).
 
 A game declares its lobby at registration: `lobby` (the layout), optionally `layout_by_setting` (a layout per value of
-one choice setting, e.g. Skimmer `mode`) and `roster_locked` (false = Create launches at once, players drop in).
+one choice setting, e.g. Skimmer `mode`; a value may instead hold one more `{key, layouts}` on a second choice setting,
+e.g. Skimmer's `teams` under capture the flag) and `roster_locked` (false = Create launches at once, players drop in).
 Validated here (bad -> 400) and resolved per lobby from the chosen settings into concrete seats per team.
 """
 from __future__ import annotations
 
 BOT_MODES = ("none", "count", "seat", "fill_on_start")
 MAX_TEAMS = 4
-MAX_SEATS = 16
+MAX_SEATS = 24  # Skimmer Skirmish 3 x 8 / 4 x 6 (open-work 2026-12-14 step 9)
 TEAM_NAME_MAX = 16
 LAYOUT_KEYS = {"teams", "seats", "seats_setting", "bots", "bots_max", "even_teams", "fill_button", "min_humans",
                "auto_start_when_full", "rematch", "watch_bots"}
@@ -96,7 +97,12 @@ def validate_layout(raw, *, schema: list, players_max: int) -> dict:
     return out
 
 
-def validate_by_setting(raw, *, schema: list, players_max: int) -> dict | None:
+def _nested(v) -> bool:
+    """A `layouts` value that is itself a {key, layouts} (a second setting), not a layout."""
+    return isinstance(v, dict) and "layouts" in v
+
+
+def validate_by_setting(raw, *, schema: list, players_max: int, depth: int = 0) -> dict | None:
     if raw is None:
         return None
     if not isinstance(raw, dict) or set(raw) != {"key", "layouts"} or not isinstance(raw["layouts"], dict):
@@ -107,8 +113,25 @@ def validate_by_setting(raw, *, schema: list, players_max: int) -> dict | None:
     choices = {str(c) for c in field["choices"]}
     if not raw["layouts"] or not set(raw["layouts"]) <= choices:
         raise LayoutError("layout_by_setting.layouts must be keyed by that setting's choices.")
-    return {"key": raw["key"], "layouts": {k: validate_layout(v, schema=schema, players_max=players_max)
-                                           for k, v in raw["layouts"].items()}}
+    out = {}
+    for k, v in raw["layouts"].items():
+        if _nested(v):  # one level down only, on another setting
+            if depth >= 1:
+                raise LayoutError("layout_by_setting nests at most two settings deep.")
+            if v.get("key") == raw["key"]:
+                raise LayoutError("layout_by_setting: a nested layout must use another setting.")
+            out[k] = validate_by_setting(v, schema=schema, players_max=players_max, depth=depth + 1)
+        else:
+            out[k] = validate_layout(v, schema=schema, players_max=players_max)
+    return {"key": raw["key"], "layouts": out}
+
+
+def covers_every_choice(by_setting: dict, schema: list) -> bool:
+    """Every value of the setting (and of a nested setting) has a layout: needed when the game declares no lobby."""
+    field = next(f for f in schema if f["key"] == by_setting["key"])
+    if {str(c) for c in field["choices"]} - set(by_setting["layouts"]):
+        return False
+    return all(covers_every_choice(v, schema) for v in by_setting["layouts"].values() if _nested(v))
 
 
 def split(total: int, teams: int) -> list[int]:
@@ -119,9 +142,16 @@ def split(total: int, teams: int) -> list[int]:
 def resolve(lobby: dict | None, by_setting: dict | None, settings: dict, players_max: int) -> dict | None:
     """The concrete layout for these settings: the setting's own layout if declared, else `lobby`. Adds `per_team`
     (seats per team) and `seats` (total). None if the game declared no lobby."""
-    layout = lobby
-    if by_setting:
-        layout = by_setting["layouts"].get(str(settings.get(by_setting["key"])), lobby)
+    layout, by, depth = lobby, by_setting, 0
+    while by:  # a value's entry is a layout, or one more {key, layouts} on a second setting
+        v = by["layouts"].get(str(settings.get(by["key"])))
+        if v is None and depth:  # a missing or unknown second value: that setting's first layout (list the default first)
+            v = next(iter(by["layouts"].values()))
+        by, depth = (v if _nested(v) else None), depth + 1
+        if v is None:
+            layout = lobby
+        elif by is None:
+            layout = v
     if layout is None:
         return None
     layout = dict(layout)
