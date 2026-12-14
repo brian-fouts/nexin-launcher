@@ -253,6 +253,12 @@ if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).h
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "wade") {
   // the wadeable ford preview (no server), the Menagerie's "Chonk wading" (docs/art/chonk-sticks.md step 3c)
   import("./games/chonkWadePreview").then(({ wadePreviewPage }) => wadePreviewPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "itemicons") {
+  // the item icon atlas at bar and full size, the Menagerie's "Chonk item icons" (docs/art/chonk-sticks.md step 7 G)
+  import("./games/chonkItemsPreview").then(({ itemIconsPage }) => itemIconsPage(app));
+} else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "items") {
+  // the items preview (no server), the Menagerie's "Chonk totem" / "Chonk mines" (docs/art/chonk-sticks.md step 7)
+  import("./games/chonkItemsPreview").then(({ itemsPreviewPage }) => itemsPreviewPage(app));
 } else if (launch.slug === "chonk-sticks" && new URLSearchParams(location.search).get("preview") === "wall") {
   // the Wall preview (no server), the Menagerie's "Chonk wall" (docs/art/chonk-sticks.md step 6)
   import("./games/chonkWallPreview").then(({ wallPreviewPage }) => wallPreviewPage(app));

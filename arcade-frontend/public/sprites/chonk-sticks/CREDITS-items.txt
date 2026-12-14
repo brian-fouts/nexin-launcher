@@ -1,0 +1,8 @@
+Chonk Sticks totem and mine sprites (totem*.webp, mine*.webp) and the item icon atlas (items.json + items-*.png), baked by
+arcade-frontend/tools/items-bake from three.js builds made in code (the carved post and its face, herbs, bones, rope and
+leather; the tarred clay pot, spikes, fuse and dirt; the blast, smoke and water column; the grapnel and hemp rope; the
+flare stick), with these textures (copies in tools/wall-bake/tex):
+- Wood049 by ambientCG, https://ambientcg.com/view?id=Wood049, CC0 1.0 (https://docs.ambientcg.com/license/)
+- Bark007 by ambientCG, https://ambientcg.com/view?id=Bark007, CC0 1.0 (https://docs.ambientcg.com/license/)
+The Wall and bouncy icons reuse the Wall's build (tools/wall-bake); the giant's arm icon renders the game's Warrok model
+(Mixamo, private art: never in git, credited with the game's characters).

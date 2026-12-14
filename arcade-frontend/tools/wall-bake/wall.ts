@@ -21,10 +21,10 @@ import {
 
 const TEX = "/tools/wall-bake/tex/";
 const rnd = wallRnd;
-const noise3 = (x: number, y: number, z: number) =>
+export const noise3 = (x: number, y: number, z: number) =>
   0.5 + 0.25 * Math.sin(x * 0.31 + y * 0.17 + 1.3) * Math.sin(z * 0.27 - x * 0.11) + 0.25 * Math.sin(y * 0.53 + z * 0.41 + x * 0.07);
 
-async function tex(name: string, color: boolean, rx = 1, ry = 1): Promise<THREE.Texture> {
+export async function tex(name: string, color: boolean, rx = 1, ry = 1): Promise<THREE.Texture> {
   const t = await new THREE.TextureLoader().loadAsync(TEX + name);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry);
   if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -33,7 +33,7 @@ async function tex(name: string, color: boolean, rx = 1, ry = 1): Promise<THREE.
 }
 
 /** Bark: the scan's own detail on a dark weathered brown (Bark007 is lichen-grey; brief: matte, worn). */
-function barkColour(scan: THREE.Texture, lift = 0): THREE.CanvasTexture {
+export function barkColour(scan: THREE.Texture, lift = 0): THREE.CanvasTexture {
   const im = scan.image as HTMLImageElement, c = document.createElement("canvas");
   c.width = im.width; c.height = im.height;
   const g = c.getContext("2d")!; g.drawImage(im, 0, 0);
@@ -48,7 +48,7 @@ function barkColour(scan: THREE.Texture, lift = 0): THREE.CanvasTexture {
 }
 
 /** Split/hacked wood: Wood049's grain, bleached grey-tan by weather. */
-function paleWood(scan: THREE.Texture): THREE.CanvasTexture {
+export function paleWood(scan: THREE.Texture): THREE.CanvasTexture {
   const im = scan.image as HTMLImageElement, c = document.createElement("canvas");
   c.width = im.width; c.height = im.height;
   const g = c.getContext("2d")!; g.drawImage(im, 0, 0);
@@ -63,7 +63,7 @@ function paleWood(scan: THREE.Texture): THREE.CanvasTexture {
 }
 
 /** Dark iron eaten by rust: orange-brown blooms and streaks running down. */
-function rustTexture(): THREE.CanvasTexture {
+export function rustTexture(): THREE.CanvasTexture {
   const c = document.createElement("canvas"); c.width = 256; c.height = 32;
   const g = c.getContext("2d")!;
   g.fillStyle = "#2e2622"; g.fillRect(0, 0, 256, 32);
@@ -78,7 +78,7 @@ function rustTexture(): THREE.CanvasTexture {
 }
 
 /** Rough-hewn: pushes each vertex in/out by smooth noise (no two stakes alike). */
-function rough(geo: THREE.BufferGeometry, seed: number, amt: number) {
+export function rough(geo: THREE.BufferGeometry, seed: number, amt: number) {
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 1 + amt * (noise3(x * 2.3 + seed * 5, y * 0.7, z * 2.1 - seed) - 0.5);
@@ -89,7 +89,7 @@ function rough(geo: THREE.BufferGeometry, seed: number, amt: number) {
 }
 
 /** Vertex colours by world height: moss and dirt at the foot on a bank; wet and dark below the waterline in the river. */
-function weather(mesh: THREE.Mesh, water: boolean) {
+export function weather(mesh: THREE.Mesh, water: boolean) {
   mesh.updateMatrixWorld(true);
   const g = mesh.geometry, p = g.attributes.position, cols = new Float32Array(p.count * 3), v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
@@ -108,12 +108,12 @@ function weather(mesh: THREE.Mesh, water: boolean) {
   g.setAttribute("color", new THREE.BufferAttribute(cols, 3));
 }
 
-type Mats = { bark: THREE.Material; tip: THREE.Material; pale: THREE.Material; rope: THREE.Material; iron: THREE.Material; dark: THREE.Material; dirt: THREE.Material; moss: THREE.Material };
+export type Mats = { bark: THREE.Material; tip: THREE.Material; pale: THREE.Material; rope: THREE.Material; iron: THREE.Material; dark: THREE.Material; dirt: THREE.Material; moss: THREE.Material };
 
 const N = 8; // stakes along the 120-unit run
 /** One stake: a rough barked log of radius r and height h, its top hacked to a faceted pale point (chipped: blunter,
  *  knocked askew); `broken`: snapped off at that height with a jagged pale break instead. */
-function stake(m: Mats, r: number, h: number, seed: number, chipped: number, broken = 0): THREE.Group {
+export function stake(m: Mats, r: number, h: number, seed: number, chipped: number, broken = 0): THREE.Group {
   const g = new THREE.Group(), tipH = 15 + rnd(seed, 3) * 6; // hacked to a long point: reads as a stake, not a disc
   const shaftH = broken > 0 ? broken : h - tipH;
   const shaft = new THREE.Mesh(rough(new THREE.CylinderGeometry(r, r * 1.06, shaftH, 11, 16), seed, 0.16), m.bark);
@@ -143,7 +143,7 @@ function crack(m: Mats, x: number, y: number, z: number, len: number, tilt: numb
 }
 
 /** A rope run along the wall on one side at height y, wrapping in and out round each stake and sagging between. */
-function rope(m: Mats, side: number, y: number, xs: number[], zs: number[], rs: number[], sag: number): THREE.Mesh {
+export function rope(m: Mats, side: number, y: number, xs: number[], zs: number[], rs: number[], sag: number): THREE.Mesh {
   const pts: THREE.Vector3[] = [];
   for (let i = 0; i < xs.length; i++) {
     pts.push(new THREE.Vector3(xs[i] + side * (rs[i] + 0.2), y, zs[i] - 4));
@@ -156,7 +156,7 @@ function rope(m: Mats, side: number, y: number, xs: number[], zs: number[], rs: 
 /** The wall at a damage stage (0..3), for a bank or the river; `rise` < 1: the stakes still coming up out of the ground
  *  (the frame clips at the ground); `fall` > 0: toppling (stage 1 wood) along the wall line toward its middle into a
  *  heap, 1 = at rest. */
-function wall(m: Mats, stage: number, water: boolean, rise = 1, fall = 0): THREE.Group {
+export function wall(m: Mats, stage: number, water: boolean, rise = 1, fall = 0): THREE.Group {
   const root = new THREE.Group(), body = new THREE.Group();
   root.add(body);
   const st = wallStakes(), xs = st.map((s) => s.x), zs = st.map((s) => s.z), rs = st.map((s) => s.r), hs = st.map((s) => s.h);
@@ -228,7 +228,7 @@ function wall(m: Mats, stage: number, water: boolean, rise = 1, fall = 0): THREE
   return root;
 }
 
-async function mats(): Promise<Mats> {
+export async function mats(): Promise<Mats> {
   const [bc, bn, wc] = await Promise.all([tex("bark007_color_512.jpg", true), tex("bark007_normal_512.jpg", false), tex("wood049_color_512.jpg", true)]);
   const vc = { vertexColors: true };
   return {
@@ -289,4 +289,4 @@ async function bake() {
   frames["wall-debug"] = (await frame(m, 0, false, true)).toDataURL("image/png");
   (window as any).__bake = { frames };
 }
-bake().catch((e) => { (window as any).__bake = { error: String(e) }; });
+if (location.pathname.includes("wall-bake")) bake().catch((e) => { (window as any).__bake = { error: String(e) }; });

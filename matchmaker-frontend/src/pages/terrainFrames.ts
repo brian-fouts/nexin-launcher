@@ -92,6 +92,28 @@ export const FRAMES: FrameEntry[] = [
       { key: 'follow', label: 'Close-up on the river one', on: false },
     ],
   },
+  {
+    id: 'chonk-totem', name: 'Chonk totem', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items' },
+    blurb: 'Two totems driven in on the grass: one is left until its time runs out (run short), an enemy hook kills the other. The scene also has the mines. A chonk 0 and a chonk 6 stand nearby. Game camera; Close-up shows them at twice the size.',
+    review: 'a carved weathered post (crude face, herbs, bones, rope and leather wraps, ochre smears); driven in from above with a small shudder, topples and fades at the end, snaps and falls away from the hook when killed; no timer, radius, ring or glow',
+    toggles: [
+      { key: 'zoom', label: 'Close-up (2x)', on: false },
+    ],
+  },
+  {
+    id: 'chonk-mines', name: 'Chonk mines', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', follow: 'mines' },
+    blurb: 'Three mines dropped: an enemy hooks one and drags it across to his feet, one goes off on the grass, one in the river. The scene also has the totems. Game camera; Close-up shows them at twice the size, or the river one.',
+    review: 'a tarred clay powder pot with rusty spikes and a fuse, sunk to its shoulder; settles in when dropped; no armed tell; a fireball-and-dirt burst and a short dark smoke puff (a white water column in the river); on a hook it hangs by a spike and swings',
+    toggles: [
+      { key: 'zoom', label: 'Close-up (2x)', on: false },
+      { key: 'river', label: 'Close-up on the river one', on: false },
+    ],
+  },
+  {
+    id: 'chonk-item-icons', name: 'Chonk item icons', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'itemicons' },
+    blurb: 'The eight item icons (flare, wall, totem, backhook, bouncy, grapple, giant\'s arm, mines) at the 84 px bar tile size and at full 160 px, on the HUD stone.',
+    review: 'shop-icon rig (three-quarter camera, warm key upper left, cool fill, rim light); transparent, no text, each subject clear of the corners',
+  },
 ]
 
 /** The game host for a frame: the sibling subdomain on the live site (matchmaker.loki-console.com -> arcade.), else the

@@ -19,6 +19,7 @@ import { ChonkOrcs } from "./chonkOrcs";
 import { WadeFx } from "./chonkWade";
 import { FlareFx } from "./chonkFlare";
 import { WallFx } from "./chonkWall";
+import { ItemFx } from "./chonkItems";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop } from "./shop";
@@ -54,6 +55,7 @@ export default function chonk(c: GameCtx): GameClient {
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
   const fountainFx = new FountainFx(); // the river fountain's hits (BANK_SWITCH on: plan step 3b/4)
+  const itemFx = new ItemFx(); // totems and mines: baked posts and pots, plant/settle, topple/snap, blasts, hooked pots (step 7)
   const wallFx = new WallFx(); // placed Walls: baked stakes, shudder, lean, collapse, lodged grapples (step 6)
   const wallSpots: [number, number][] = [], wallBites: [string, number, number][] = [];
   const flareFx = new FlareFx(); // thrown Flares: the burning stick and its smoke (step 5; the fog's cutout is bankFog's)
@@ -223,6 +225,9 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "boing") { play("e_boing", { vol: 0.35, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
+        else if (e.k === "mine") itemFx.blast(e.x, e.y, now + snaps.delay, river); // step 7: a burst (a water column in the river)
+        else if (e.k === "totem_down") itemFx.down(e.x, e.y, now + snaps.delay); // snaps and falls the way it was hit
+        else if (e.k === "disarm") itemFx.disarm(e.x, e.y, now + snaps.delay, river); // the hooked pot drops at the thrower's feet
         else if (e.k === "save") {
           play("e_gasp", { vol: 0.4 });
           // step 3d/3e: a Wall cut the chain and dropped its catch: SAVED in the HUD message line only, never on the map
@@ -295,6 +300,7 @@ export default function chonk(c: GameCtx): GameClient {
       // meat hooks on chains (owner: "this needs to be a meat hook on a chain"). The chain is the server's path
       // (step 3d: thrower -> paid-out chain -> throw point -> bounces -> tip), rounded at the bends, every chain in one
       // clipped batch (HL5). AD-A5: drawn under the fog, faded out where it enters the fog (the server cuts it there).
+      itemFx.draw(g2, g.fx_on, now, g.river, g.hooks, pos as any); // totems and planted mines (under the chains and the orcs)
       wallFx.draw(g2, g.fx_on, now, g.river, g.grapples, pos as any); // the Walls (under the chains and the orcs)
       orcs.occludeWalls(wallFx.standing(wallSpots));
       chains.reset();
@@ -340,7 +346,9 @@ export default function chonk(c: GameCtx): GameClient {
       const fit = f;
       const avoid: Box[] = []; // the score header and team lists are in the HUD now: nothing on the field to dodge
       drawMeatHooks(g2, hooks, hookAngle, seenRect); // step 8: the curve is the hitbox; off-screen hooks skipped (HL5)
+      itemFx.drawCarried(g2, hooks, now); // a hooked pot hanging from the hook point, swinging behind it
       fountainFx.draw(g2, now); // sparks, chips, dust and the lodged hooks
+      itemFx.drawBlasts(g2, now); // mine bursts and smoke, water columns
       const me = g.me;
       const dt = Math.min(0.1, (now - lastFrame) / 1000);
       lastFrame = now;

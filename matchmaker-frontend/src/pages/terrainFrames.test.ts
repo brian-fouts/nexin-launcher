@@ -29,6 +29,15 @@ describe('Terrain frames (game-drawn 2D terrain in a frame)', () => {
     expect(frameUrl(f, toggleState(f), LIVE)).toBe('https://arcade.loki-console.com/chonk-sticks?preview=flare&zoom=0&follow=0&enemy=0')
     expect(initialFrame('?pick=chonk-flare')?.id).toBe('chonk-flare')
   })
+  it('the Chonk totem, mines and item icons entries are listed and flagged for review (step 7)', () => {
+    for (const id of ['chonk-totem', 'chonk-mines', 'chonk-item-icons']) {
+      const f = FRAMES.find((x) => x.id === id)!
+      expect(f.review).toBeTruthy()
+      expect(f.path).toBe('/chonk-sticks')
+    }
+    expect(FRAMES.find((x) => x.id === 'chonk-totem')!.query).toEqual({ preview: 'items' })
+    expect(FRAMES.find((x) => x.id === 'chonk-item-icons')!.query).toEqual({ preview: 'itemicons' })
+  })
   it('the Chonk wall entry is listed, flagged for review, close-up / river off at first', () => {
     const f = FRAMES.find((x) => x.id === 'chonk-wall')!
     expect(f.review).toBeTruthy()
