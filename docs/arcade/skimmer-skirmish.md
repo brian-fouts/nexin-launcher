@@ -937,6 +937,33 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 ## Reviews
 
+### Step 9 game-side review (game-designer, 2026-12-14, ff7d1a87..1cd2d72c): FAIL fix=game-dev (Q8 bot packs)
+Done means 4-7 PASS on the Built numbers: teams/seats/cap, scoring and draws, dyed HUD, 24-ship budgets (Pi CTF
+2.45 / 11.1 ms, DM 2.30 / 18.9 ms, view 2.7 / 7.8 KB, 1.8 MB). Flag lines: ACCEPTED as written; the longest
+("Yellow took Green's flag", "Yellow returned its flag") is exactly 24, and brass/rust keeps who gained and who lost.
+**Q8 FAIL: why lone runners die (closed form).** A defender's DPS is 20.98 (laser 30 x hit chance + specials). Inside
+the 11-tile laser range a runner flies 11 x 32 / 96 = 3.7 s in and, carrying, 11 x 32 / 52.8 = 6.7 s out: 10.4 s
+exposed. Against 2 defenders (42 DPS) a lone runner dies in 2.4 s, before it reaches the stand. `flag_cost` adds
+4 tiles per enemy seen near a stand, so a team's 3 runners spread over 3 targets: every attack is a lone runner.
+Bots also never grenade a target they have no laser line to, so a defender in a fort nest is untouchable.
+**Fix (game-dev, bots only; no arena, speed or weapon change).** At 3-4 teams:
+1. One target a team: the lowest-index live runner picks with `flag_cost` (hysteresis as now); the other runners
+   take the same flag.
+2. Rally: runners stop at the first tile on their route to that stand that is more than 12 tiles from it (out of
+   laser range). They go in when every live runner out of the pen is there, or 10 s after the first arrived. Then
+   they fly as a pack (each one steers to the target, no spreading), and the non-carriers escort the carrier home.
+3. Nest grenade: a bot that sees a target 2-7 tiles off, inside its BOT_SCREEN box, with no line of fire (a slit),
+   throws a charged grenade at the target's tile (fair: it sees the ship; owner rule 34's clamp applies).
+Why it works (Lanchester, equal DPS): 3 runners vs 2 defenders win with sqrt(9 - 4) = 2.2 ships left. A killed
+defender is out 5 s pen + 15.6 tiles x 32 / 96 = 10.2 s, longer than the 6.7 s a carrier needs to leave the
+11-tile zone. If the gate still misses: at 3-4 teams bot_roles(6) becomes 4 runners / 2 defenders (the hunter
+runs): 16 - 4 gives 3.5 left. Nothing else may change.
+**Gate (replaces the Q8 match line; drop the `Q8_GAP` xfail).** 4 x 6 bots on Spoke Station, seeds 1-4,
+MATCH_TICKS: every seed has >= 1 grab; in >= 3 seeds >= 3 of the 4 teams grab; >= 1 capture in >= 2 seeds. Pytests:
+the 3 runners share one target; none enters the 12-tile ring alone before the 10 s timeout; a bot facing a nest
+defender behind a slit throws a grenade at it. The 2-team arenas and Switches/DM bots are unchanged (their tests
+stay as they are).
+
 ### Step 9 Spoke Station review (game-designer, 2026-12-14, 6df143da): levels PASS
 Checked by rerunning `skimmer_metrics4.metrics4(4 / 3)` (math only, no matches).
 - Q1 PASS: adjacent 24.14 / 24.14 -> C(5) 2.80 (4 teams, band 2.5-4.5) and 3.73 (3 teams, 2-6); C(0) < C(5) < C(30).
