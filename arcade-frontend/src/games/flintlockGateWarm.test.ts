@@ -118,6 +118,18 @@ describe.each(["Quarry", "Old Fort"] as const)("L9 %s: everything compiles insid
     scene.destroy();
   });
 
+  it("the Gunners' muzzle-FX pool and a spawn-grace ring exist before the compile (live: 1 late ShaderMaterial program)", async () => {
+    const { scene, r } = await readyScene(arena);
+    const metres = (scene as any).metres as THREE.Object3D;
+    const fx: any[] = [];
+    metres.traverse((o: any) => { if (o.isPoints && o.material?.isShaderMaterial) fx.push(o); });
+    expect(fx.length).toBeGreaterThan(0);
+    expect(scene.grace.size).toBeGreaterThan(0);
+    for (const o of fx) expect(r.info.programs).toContain(`${o.material.uuid}|P`);
+    scene.grace.group.traverse((o: any) => { if (o.isMesh) expect(o.visible).toBe(false); });
+    scene.destroy();
+  });
+
   it("after the gate every pool is back to empty and the carried flags hidden (the warm draw is never seen)", async () => {
     const { scene } = await readyScene(arena);
     for (const o of scene.props.pools()) {

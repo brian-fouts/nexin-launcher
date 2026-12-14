@@ -175,7 +175,9 @@ describe("flag sway: slow, never spins", () => {
   it("the carried flag shares the base flag's geometry and team material at 0.55", () => {
     const p = src("flintlockProps.ts");
     expect(ROOM.carried).toBe(0.55);
-    expect(p).toMatch(/new THREE\.Mesh\(this\.flagGeo, this\.teamMats\[0\]\); o\.scale\.setScalar\(SIZES\.flag \/ 0\.87 \* ROOM\.carried\)/);
+    // pooled in load() (L9: nothing created after the load gate), with the base flag's geometry (this.flagGeo = flag)
+    expect(p).toMatch(/this\.flagGeo = flag;/);
+    expect(p).toMatch(/new THREE\.Mesh\(flag, this\.teamMats\[i\]\);\s*o\.scale\.setScalar\(SIZES\.flag \/ 0\.87 \* ROOM\.carried\)/);
     expect(p).toMatch(/new THREE\.Mesh\(this\.flagGeo, this\.teamMats\[f\.team\]\)/);
     expect(p).toMatch(/o\.material = this\.teamMats\[p\.carry\]/); // the carried flag's team dye
     expect(p).toMatch(/o\.rotation\.set\([^;]*carriedYaw\(side, now\)/);

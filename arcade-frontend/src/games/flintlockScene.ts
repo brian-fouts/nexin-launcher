@@ -17,6 +17,7 @@ import { base } from "./flintlockAssets";
 import { artUrl } from "../artVersion";
 import { BRAZIER_PATH } from "./flintlockRooms";
 import { CAM } from "./flintlockArena";
+import { muzzleFx } from "../art/longGuns";
 
 const RUN = 250; // the server's run speed (haste x1.4, tar x0.5): drives the run clip's pace
 
@@ -141,10 +142,13 @@ export class FlintScene {
       this.rooms();
       for (const t of this.props.textures) this.renderer.initTexture(t);
       this.props.warm(true);
+      muzzleFx(this.metres); // the Gunners' muzzle flash/pellet/smoke pool (a ShaderMaterial), else made on the first shot
+      this.grace.begin(); this.grace.put(0, -1e4, 0, 1); this.grace.end(); // one spawn-grace ring, shown for the warm draw
       return view.prepare(this.renderer, this.scene, this.camera).then(() => {
         if (this.dead || token !== this.arenaToken) return;
         this.renderer.render(this.scene, this.camera); // L4: uploads the arena's buffers inside the gate (behind the loading line)
         this.props.warm(false);
+        this.grace.begin(); this.grace.end(); // the warm ring hidden again
         this.arenaState = "ready";
       }).finally(() => this.props.warm(false));
     }).catch((e) => { // a failed fetch, a bad GLB or a failed compile: the HUD error, no fallback shapes (C3)

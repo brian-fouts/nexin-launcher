@@ -219,6 +219,11 @@ L9 (fix for the FAIL above; game-dev, `flintlockScene.ts`/`flintlockProps.ts`): 
    `linkProgram` spy) does not grow between "ready" and the 60th frame of a scripted match with fire, blast, tar and a
    flag pickup. Target live: first full frame after the gate < 50 ms at 1x and < 100 ms at 4x CPU, and no frame
    interval > 100 ms in the 3 s after the gate.
+   **Done (game-dev 2026-12-14, 561763b7 + follow-up):** props load inside the gate; rooms, every pool (one instance
+   each for the hidden draw, carried flags pooled), the Gunners' muzzle-FX pool and one grace ring are in the scene
+   before the compile. Harness `gate=1` (M2, headless Chrome): 0 programs after ready (21 at ready) on both arenas;
+   first frame 1x Old Fort 28-29 ms, Quarry 18-19 ms, longest gap 17-33 ms; 4x Old Fort 95-100 ms (gap 100),
+   Quarry 66-67 ms (gap 67). The 4x first frame includes building 12 Gunners in that frame.
 
 ## Owner feedback: shop, keys, armory, spawn grace (plan steps 1-5; cto mode=plan 2026-12-11)
 

@@ -403,6 +403,7 @@ async function spawnShots(fs: FlintScene, arena: string, st: Static, g: Any, out
 async function gateRun(fs: FlintScene, arena: string, st: Any, gateMs: number, report: Record<string, unknown>) {
   const gl = fs.renderer.getContext(), one = new Uint8Array(4), info = fs.renderer.info as Any;
   const programsAtReady = info.programs?.length ?? -1;
+  const keysAtReady = new Set((info.programs ?? []).map((p: Any) => p.cacheKey));
   const cx = st.w / 2, cy = st.h / 2, T = st.tile;
   const frames: number[] = [], stamps: number[] = [];
   const t0 = performance.now();
@@ -432,7 +433,8 @@ async function gateRun(fs: FlintScene, arena: string, st: Any, gateMs: number, r
     requestAnimationFrame(step);
   });
   const gaps = stamps.slice(1).map((s, i) => s - stamps[i]);
-  report[arena] = { gateMs: Math.round(gateMs), programsAtReady, programsAfter: info.programs?.length ?? -1, frames: frames.length,
+  const late = (info.programs ?? []).filter((p: Any) => !keysAtReady.has(p.cacheKey)).map((p: Any) => `${p.name}: ${String(p.cacheKey).slice(0, 160)}`);
+  report[arena] = { gateMs: Math.round(gateMs), programsAtReady, late, programsAfter: info.programs?.length ?? -1, frames: frames.length,
     firstFrameMs: +frames[0].toFixed(1), maxFrameMs: +Math.max(...frames).toFixed(1), maxGapMs: +Math.max(...gaps).toFixed(1),
     first10: frames.slice(0, 10).map((f) => +f.toFixed(1)), gapsOver50: gaps.map((g, i) => [i + 1, +g.toFixed(0)]).filter(([, g]) => g > 50) };
 }
