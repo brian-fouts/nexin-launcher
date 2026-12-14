@@ -25,9 +25,14 @@ export function eatSlot(key: string): number | null {
 /** How strongly the world sways for `active` shrooms (tripFrame's 0..5 scale): 0, 2, 4 (the old trip at 2 and 4). */
 export const tripStrength = (active: number) => 2 * Math.max(0, Math.min(BAD_TRIP - 1, active | 0));
 
+/** The bad-trip death line's start: the cause first and the name last, so on the top bar's narrowest message line
+ *  (200 px at a 1280 px window) the whole cause always shows and only a long name is cut (verifier 2026-12-14: "alice
+ *  had a bad trip: 3 shroo..." was cut off). */
+export const BAD_TRIP_LINE = "Bad trip (3 shrooms): ";
+
 /** The death line for the top bar's message line. */
 export function deathText(who: string, why: string): string {
-  if (why === BAD_TRIP_WHY || why === "bad trip") return `${who} had a ${BAD_TRIP_WHY}`;
+  if (why === BAD_TRIP_WHY || why === "bad trip") return `${BAD_TRIP_LINE}${who}`;
   return `${who} ${why.includes(" ") && !why.startsWith("a ") ? why : "was caught by " + why}`;
 }
 

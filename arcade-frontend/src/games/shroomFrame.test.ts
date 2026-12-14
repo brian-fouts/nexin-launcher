@@ -387,7 +387,7 @@ describe("Shroom World inventory texts stay in the HUD (step 5, owner: play area
     const toasts: string[] = [];
     const { calls, texts } = await run({ su: 0, inv: 0, act: [], al: false },
       [{ k: "die", x: 2064, y: 1360, who: "Bench", why: "bad trip: 3 shrooms active", c: 0 }]);
-    expect(calls("message").map((a) => a[0])).toContain("Bench had a bad trip: 3 shrooms active");
+    expect(calls("message").map((a) => a[0])).toContain("Bad trip (3 shrooms): Bench");
     expect(toasts).toEqual([]);
     for (const t of texts) expect(t).not.toMatch(/bad trip/i);
   });

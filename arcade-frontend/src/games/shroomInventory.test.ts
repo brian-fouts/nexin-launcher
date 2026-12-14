@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  BAD_TRIP_WHY, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot,
+  BAD_TRIP_LINE, BAD_TRIP_WHY, EAT_TEXT, INV_SLOTS, SHROOM_SVG, ShroomSlots, ShroomTeach, TEACH_ORDER, WARN_TEXT, deathText, eatSlot,
   shroomTiles, slotLook, timersText, tripStrength,
 } from "./shroomInventory";
 import { pickupText } from "./escapeRace";
@@ -23,9 +23,25 @@ describe("shroom inventory logic", () => {
   });
 
   it("the death line names the bad trip", () => {
-    expect(deathText("Ann", BAD_TRIP_WHY)).toBe("Ann had a bad trip: 3 shrooms active");
+    expect(deathText("Ann", BAD_TRIP_WHY)).toBe("Bad trip (3 shrooms): Ann");
     expect(deathText("Ann", "a mutant")).toBe("Ann was caught by a mutant");
     expect(deathText("Ann", "fell off the road")).toBe("Ann fell off the road");
+  });
+
+  it("the bad-trip line fits the top bar's message line in full at the standard 1280 px window (the HUD never resizes)", () => {
+    // .hud-msg: clamp(200px, 100vw - 1080px, 380px) wide, 10 px padding each side, Georgia 13 px. 6.6 px a character
+    // is generous for 13 px Georgia (lowercase averages about 6.3 px)
+    const css = readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
+    expect(css).toMatch(/\.hud-msg \{ --hud-msg-w: clamp\(200px, calc\(100vw - 1080px\), 380px\)/);
+    expect(css).toMatch(/font-family: var\(--hud-serif\); font-size: 13px;/);
+    const room = (win: number) => Math.min(380, Math.max(200, win - 1080)) - 2 * 10, charW = 6.6;
+    for (const name of ["alice", "Bench", "Ann"]) { // the verifier's names; a longer name is what gets cut, never the cause
+      const line = deathText(name, BAD_TRIP_WHY);
+      expect(line.length * charW, line).toBeLessThanOrEqual(room(1280));
+      expect(line.length * charW, line).toBeLessThanOrEqual(room(1920));
+    }
+    expect(BAD_TRIP_LINE.trim().length * charW).toBeLessThanOrEqual(room(1280) / 1.2); // the cause shows even beside a long name
+    expect(deathText("averyveryverylongname", BAD_TRIP_WHY).startsWith("Bad trip (3 shrooms)")).toBe(true);
   });
 
   it("timers: whole seconds, soonest first; empty with nothing active", () => {
@@ -156,7 +172,7 @@ describe("the tiles and timers in the real HUD (SW10)", () => {
     const texts = (e: MiniEl): string[] => [e.textContent, e.innerHTML, ...e.children.flatMap(texts)];
     const line = dom.hud.all("hud-msg-line").find((l) => l.classList.contains("on"))!;
     expect(within(line, "hud-top")).toBe(true);
-    expect(texts(line).join(" ")).toContain("Ann had a bad trip: 3 shrooms active");
+    expect(texts(line).join(" ")).toContain("Bad trip (3 shrooms): Ann");
     // nothing else on the stage: the HUD has exactly its two bars, no overlay over the canvas
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
     expect(dom.stage.children.filter((c) => c !== dom.canvas && c !== dom.hud)).toEqual([]);
