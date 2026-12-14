@@ -19,6 +19,7 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'More Menagerie creatures (vampire, wraith)',
       'Goblin snowbank Ice Shenanigans picture',
+      'Menagerie crowds of one creature',
     ],
     new: [
       { date: '2026-12-14', items: ['Better Ice Shenanigans picture'] },
@@ -61,7 +62,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: [],
+    next: ['Backstab notes moved off the arena'],
     new: [
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
@@ -70,9 +71,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['Land beyond the arena walls'],
+    next: ['B opens Supplies at every spawn'],
     new: [
-      { date: '2026-12-14', items: ['Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see'] },
+      { date: '2026-12-14', items: ['Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
       { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
@@ -91,7 +92,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Switches mode', 'Flag forts with firing slits'],
+    next: ['Switches mode', 'Flag forts with firing slits', 'Three and four team matches'],
     new: [
       {
         date: '2026-12-13',
@@ -105,8 +106,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field'],
+    next: ['Harpies get a scary shriek', 'Smoother play with big armies'],
     new: [
+      { date: '2026-12-14', items: ['Ruins, stones and banners along the field'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
       {
         date: '2026-12-12',
@@ -130,10 +132,10 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Chains bend at every bounce', 'Hooks come home along their chain', 'Fountain drawn where hooks bounce'],
+    next: ["Clearer Giant's Arm shop icon"],
     new: [
       { date: '2026-12-14', items: ['River to wade, open banks under fog', 'Hidden throwers flash when hooking',
-        'Bigger teams play to more kills', 'No circles under chonks', '6 item slots: Flares, Walls, mines, more'] },
+        'Bigger teams play to more kills', 'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
       { date: '2026-12-13', items: ['Hooks bounce off every wall', 'Messages moved off the play area'] },
       { date: '2026-12-12', items: ['Less crowded map', '5-second spawn shield', 'Teams always even'] },
       { date: '2026-12-11', items: ['Spawn at your shop stall', 'Shop while dead', 'Shop never pops up uninvited', 'Bots only see what you see'] },
