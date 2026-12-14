@@ -62,7 +62,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: ['Backstab notes moved off the arena'],
+    next: ['Backstab and shield notes moved off the arena'],
     new: [
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },

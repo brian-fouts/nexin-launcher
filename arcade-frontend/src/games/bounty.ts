@@ -64,7 +64,8 @@ export default function bounty(c: GameCtx): GameClient {
         }
         else if (e.k === "hit") {
           play("thud1|thud2", { vol: 0.6 });
-          if (e.back) fx.push({ kind: "text", text: "BACKSTAB!", x: e.x, y: e.y, t0: now, life: 900, color: "#ff5a5a" });
+          // notes go to the HUD message line, never over the arena (play area stays clear, owner 2026-12-13)
+          if (e.back && (e.by === myId || e.v === myId)) shell.message(e.by === myId ? "Backstab!" : "Backstabbed!", e.by === myId ? "good" : "warn");
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 350, color: "#ff6b6b" });
         } else if (e.k === "kill") {
           play("groan1|groan2", { vol: 0.7 });
@@ -78,7 +79,7 @@ export default function bounty(c: GameCtx): GameClient {
         } else if (e.k === "cloak") { play("beam", { vol: 0.25 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 400, color: "#9b8cff" }); }
         else if (e.k === "decoy" || e.k === "poof") { play("bubbles", { vol: 0.35 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 30, t0: now, life: 400, color: "#ccc" }); }
         else if (e.k === "heal") { play("level", { vol: 0.4 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 35, t0: now, life: 500, color: "#3ddc84" }); }
-        else if (e.k === "block") fx.push({ kind: "text", text: "shield", x: e.x, y: e.y, t0: now, life: 600, color: "#8fd3f4" });
+        else if (e.k === "block" && (e.by === myId || e.v === myId)) shell.message(e.v === myId ? "Your shield blocked a stab" : "Stab blocked by a shield", e.v === myId ? "good" : "warn");
       }
     },
     frame(now) {

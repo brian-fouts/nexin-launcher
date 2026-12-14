@@ -68,6 +68,7 @@ describe("Bounty Hunters: chat off the arena", () => {
   });
 
   it("one DOM write per change; HUD and canvas sizes equal before and after 10 long messages", () => {
+    // (the shield/backstab notes use this same shell.message line: steady state 0 writes, H1/D2)
     client.frame(1000);
     const before = sizes();
     for (let i = 0; i < 10; i++) client.notice(`message ${i} ${"long ".repeat(i * 10)}`);
@@ -75,10 +76,36 @@ describe("Bounty Hunters: chat off the arena", () => {
     const lines = dom.hud.all("hud-msg-line");
     let writes = 0;
     for (const l of lines) { const rc = l.replaceChildren.bind(l); l.replaceChildren = (...els: any[]) => { writes++; rc(...els); }; }
-    for (let f = 0; f < 30; f++) client.frame(1000 + f * 16); // frames with nothing new: no writes
+    for (let f = 0; f < 100; f++) client.frame(1000 + f * 16); // frames with nothing new: no writes
     expect(writes).toBe(0);
     client.frame(2000);
     expect(sizes()).toEqual(before);
+  });
+
+  // open work 2026-12-14 step 1 (OW1-2): shield and backstab notes go to the HUD message line, not over the arena
+  it("a shield block posts to .hud-msg inside .hud-top, not the stage's .toasts overlay", () => {
+    client.state(g, [{ k: "block", x: 300, y: 200, by: "p1", v: "me" }], undefined, 1000);
+    expect(msgLines()).toEqual(["Your shield blocked a stab"]);
+    expect(dom.hud.all("hud-msg")[0].parent!.parent).toBe(top());
+    expect(toasts).toEqual([]);
+    expect(toastEl.children).toHaveLength(0);
+  });
+
+  it("my stab on a shield and a backstab reach the striker and victim only; a third player gets nothing", () => {
+    client.state(g, [{ k: "block", x: 0, y: 0, by: "p1", v: "p2" }, { k: "hit", x: 0, y: 0, back: true, by: "p1", v: "p2" }],
+      undefined, 1000);
+    expect(shown()).toHaveLength(0);
+    client.state(g, [{ k: "block", x: 0, y: 0, by: "me", v: "p2" }], undefined, 1000);
+    expect(msgLines()).toEqual(["Stab blocked by a shield"]);
+    client.state(g, [{ k: "block", x: 0, y: 0, by: "me", v: "p2" }], undefined, 1001); // same text in the TTL: coalesced
+    expect(msgLines()).toHaveLength(1);
+    expect(msgLines()[0]).toMatch(/^Stab blocked by a shield.*2/);
+  });
+
+  it("bounty.ts draws no floating text fx over the arena", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    expect(readFileSync(new URL("./bounty.ts", import.meta.url), "utf8")).not.toMatch(/kind: "text"/);
   });
 
   it("main.ts: no lag notice and no top-bar ping; the ping goes to the FPS badge", async () => {

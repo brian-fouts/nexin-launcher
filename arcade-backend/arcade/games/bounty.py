@@ -308,12 +308,13 @@ class Game(BaseGame):
 
     def _hit(self, att, h):
         if h.shield > 0:
-            self.emit("block", x=h.x, y=h.y)
+            # ids only (OW2): the client posts the note to the HUD message line when it is the striker or the victim
+            self.emit("block", x=h.x, y=h.y, by=att.pid, v=h.pid)
             return
         # every hit is one of two (owner: "you can survive 1 hit, you die after the second hit"); no instant kills
         h.hp -= DAGGER_DMG
         h.cloak = 0.0
-        self.emit("hit", x=h.x, y=h.y, back=False, v=h.pid)
+        self.emit("hit", x=h.x, y=h.y, back=False, by=att.pid, v=h.pid)
         if h.hp <= 0:
             self._kill(att, h)
 
