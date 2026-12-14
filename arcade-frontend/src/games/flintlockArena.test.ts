@@ -282,6 +282,10 @@ describe("light, sky, pixel ratio (L5, L7)", () => {
     // step 7 (L-4): Old Fort's floors are graded, never over 1; the Quarry's sunlit top (0.70 rendered on a 0.52
     // gravel) is the one colour over 1, kept below 1.7 (level 2 p99 measured 0.86, the brief's cap 0.92)
     expect(ARENA_LOOK["Old Fort"].floorShade[1]).toBeLessThanOrEqual(1);
+    // step 7 fix 1: Old Fort's two levels are clear steps (rendered 0.42/0.51; level 1 ≤ 0.52 under Green 0.62)
+    const fs = ARENA_LOOK["Old Fort"].floorShade;
+    expect(fs[1] / fs[0]).toBeGreaterThan(1.35);
+    expect(fs[1]).toBeLessThanOrEqual(0.66);
     expect(ARENA_LOOK.Quarry.floorShade[2]).toBeLessThanOrEqual(1.7);
     for (const a of ARENAS) expect(ARENA_LOOK[a].skirtShade).toBeGreaterThan(0);
     const [x, y, z] = sunPosition(35, 247.5);

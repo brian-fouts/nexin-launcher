@@ -513,8 +513,8 @@ export const ARENA_LOOK: Record<ArenaName, ArenaLook> = {
     // vertical faces, so shaded stone renders neutral grey (saturation 0.02-0.07, was cool slate 0.08-0.13)
     hemi: { sky: "#c9d6e2", ground: "#74561e", intensity: 3.2 },
     exposure: 1.3,
-    // step 7 (L-4): floors 0.38/0.45, outside the dye band 0.47-0.68 (Green rendered 0.62-0.68, Red 0.23-0.27)
-    floorShade: [0.377, 0.505, 1],
+    // step 7 fix 1 (art-director): floors 0.42/0.51, two clear steps; level 1 ≤ 0.52 keeps Green (0.62-0.64) 0.10 off
+    floorShade: [0.448, 0.648, 1],
     skirtShade: 0.47,
     stoneShade: 0.95,
     normalScale: 1,

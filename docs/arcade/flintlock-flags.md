@@ -523,7 +523,8 @@ the Quarry shelf has a rock face; temporary stand-ins are listed per step.
    on vertical faces: shaded stone renders sat 0.02-0.06 (was 0.08-0.13). Floors (L-4: every floor outside 0.47-0.68
    and ≥ 0.28, ≥ 0.10 from each dye): Quarry floorShade 0.428/0.573/1.66 -> rendered 0.35/0.42/0.70 (level 1 held at
    0.42, not 0.45: Green renders 0.54 at the east edge spawn); Old Fort 0.377/0.505 -> 0.38/0.44 (Green 0.62 sat
-   0.09 above the old 0.53 level 1). Preview tour: new stop "arena edge (the ground beyond)". Review:
+   0.09 above the old 0.53 level 1). Fix 1 (art-director: Old Fort levels too close): Old Fort floorShade 0.448/0.648 ->
+   rendered 0.42/0.51 (spawns 0.41-0.42/0.51, Green 0.62-0.68, Red 0.22-0.27); light unchanged. Review: step7/fix1/. Preview tour: new stop "arena edge (the ground beyond)". Review:
    ~/nexin-art-work/flintlock-level-art/step7/{game-camera,full,preview}/.
 8. **Perf and docs** (verifier with cto budget). Live GPU check on a laptop-class GPU, 12 players, both arenas,
    ≥ 30 FPS p95; B2 frame-budget split on both arenas (render submit ≤ 8 ms); arena texture total
