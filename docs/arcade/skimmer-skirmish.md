@@ -937,6 +937,33 @@ The 0 captures in 2-3 minutes is roughly what the formula predicts today, not pr
 
 ## Reviews
 
+### Step 9 Q8 decision (game-designer, 2026-12-14, after fix round 1 on skimmer-q8-fix1 92488e3c): (a) side lanes
+Round 1 measured about 70% of runner deaths at the hub. My step-9 brief caused this: it sent every route through the
+1-tile centre gap (24,24), so packs from all 4 teams meet there and wipe each other out (equal packs, Lanchester:
+no one left). Packs are only good if their routes don't cross. **Decision (a): neighbour lanes plus clockwise bot
+targets.** Each lane carries one team's pack out and that same team's carrier home, so no two packs ever meet.
+**Level-designer (Spoke Station, both variants):** open one gap in each spine arm (D4: 4 gaps, one per neighbour
+pair; suggested near row/col 7, between the two bases and short of the edge). Gates:
+- L1 adjacent field cost via the lane L in **22.5-23.1** (4 teams C(5) 3.31-3.57, 3 teams 4.41-4.75: Q1 bands hold).
+- L2 the hub route for the same pair (lane gaps closed) >= L + 1, so the shortest field takes the lane, not the hub.
+- Q3 relaxed to diagonal / adjacent <= **1.17** and Q4 to <= **1.27**. Diagonal 26.14 is unchanged; at L = 22.5 the
+  ratio is 1.162 / 1.263, at L = 23 it is 1.137 / 1.228. Cost: the 3-team middle team gets up to 27% more chances by
+  formula (was 15%). Accepted: the alternative is a 4-team mode where bots never score.
+- Every other gate holds: Q1, Q2, Q5a 0, Q6 (F5 over every route, lanes included), Q7 (longest stretch <= 14, stand
+  seen <= 60%, spawn safety), D4, goals <= MAX_FIELDS 64 (gaps add no goals). Print the lane table.
+**Game-dev (bots, 3-4 teams only; take round 1's packs, rally and nest grenade from 92488e3c):** a team's target is
+the next live team clockwise (Red -> Green -> Blue -> Yellow -> Red; 3 teams Red -> Green -> Blue -> Red), or the next
+clockwise flag that is home or dropped if that one is carried. The role split is 4 runners / 2 defenders (the
+fallback measured best). Rally 12 tiles out along the field route, which now lies in the lane. Lanchester check:
+4 runners vs 2 defenders leaves sqrt(16 - 4) = 3.5. A killed defender is out 10.2 s, longer than the 6.7 s a carrier
+needs to get out of range.
+**Gate Q8 (unchanged from round 1):** 4 x 6 bots, seeds 1-4, MATCH_TICKS: every seed >= 1 grab; >= 3 seeds with
+>= 3 of 4 teams grabbing; >= 1 capture in >= 2 seeds. Printed only, not gated: share of runner deaths within 3 tiles
+of the hub (round 1: ~70%; expect <= 30%).
+**If this round still misses Q8, take (c) without another round:** ship 3-4 teams with the gate as a strict xfail.
+The lobby's teams choice reads "3 / 4 teams (bots learning)", and What's next gets "Skimmer: smarter bots for
+3-4 teams".
+
 ### Step 9 game-side review (game-designer, 2026-12-14, ff7d1a87..1cd2d72c): FAIL fix=game-dev (Q8 bot packs)
 Done means 4-7 PASS on the Built numbers: teams/seats/cap, scoring and draws, dyed HUD, 24-ship budgets (Pi CTF
 2.45 / 11.1 ms, DM 2.30 / 18.9 ms, view 2.7 / 7.8 KB, 1.8 MB). Flag lines: ACCEPTED as written; the longest
