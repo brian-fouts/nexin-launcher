@@ -18,7 +18,7 @@ function spyCtx() {
       if (k === "createImageData") return (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h });
       return (...a: unknown[]) => { log.push([k, a]); };
     },
-    set(t: any, k: string, v) { if (/Style$|Color$/.test(k)) { styles.push(String(v).toLowerCase()); log.push([`=${k}`, [v]]); } t[k] = v; return true; },
+    set(t: any, k: string, v) { if (/Style$|Color$/.test(k)) styles.push(String(v).toLowerCase()); if (/Style$|Color$|^lineWidth$/.test(k)) log.push([`=${k}`, [v]]); t[k] = v; return true; },
   });
   return { g, log, styles };
 }
@@ -100,6 +100,54 @@ describe("chevrons follow the forward helper", () => {
       const b = tiles[i], mx = (lx + rx) / 2, my = (ly + ry) / 2;
       expect((tx - mx) * b.fx + (ty - my) * b.fy).toBeGreaterThan(0.3 * T);
     });
+  });
+});
+
+describe("the one-way lip (art review round 1: a bright ridge, a step up from behind)", () => {
+  it("its top is clearly lighter than the mat, and sits on the back edge; the drop face and shadow lie on the path behind", () => {
+    expect(hsl(BAND.lip)![2] - hsl(BAND.base)![2]).toBeGreaterThan(0.1);
+    const L = (levels as any).L5, T = 32, bands = bandForward(L), { g, log } = spyCtx();
+    drawBands(g, L.map, T, bands);
+    const inBand = new Map<string, (typeof bands)[number]>(bands.flatMap((b) => b.tiles.map(([c, r]) => [`${c},${r}`, b] as [string, typeof b])));
+    let fill = "", tops = 0, drops = 0;
+    for (const [k, a] of log) {
+      if (k === "=fillStyle") fill = String(a[0]);
+      if (k !== "fillRect" || (fill !== BAND.lip && fill !== BAND.drop)) continue;
+      const [x, y, w, h] = a as number[], cx = x + w / 2, cy = y + h / 2;
+      if (fill === BAND.lip) { // inside a band tile, against its back edge, about 0.2 T deep
+        const b = inBand.get(`${Math.floor(cx / T)},${Math.floor(cy / T)}`)!;
+        expect(b).toBeTruthy();
+        expect(Math.abs(b.fx ? w : h)).toBeCloseTo(0.2 * T, 5);
+        const into = b.fx ? (b.fx > 0 ? cx % T : T - (cx % T)) : (b.fy > 0 ? cy % T : T - (cy % T));
+        expect(into).toBeLessThan(0.15 * T);
+        tops++;
+      } else { // just outside the band, behind it
+        const tile = `${Math.floor(cx / T)},${Math.floor(cy / T)}`;
+        expect(inBand.has(tile)).toBe(false);
+        const owner = [...inBand.entries()].find(([kk]) => { const [c, r] = kk.split(",").map(Number); return `${c - inBand.get(kk)!.fx},${r - inBand.get(kk)!.fy}` === tile; });
+        expect(owner, `drop face at ${tile} is behind a band`).toBeTruthy();
+        drops++;
+      }
+    }
+    expect(tops).toBeGreaterThan(0);
+    expect(drops).toBe(tops);
+  });
+});
+
+describe("chevrons are grown: bundled, tapering strands (art review round 1)", () => {
+  it("each arm is several strands, thinner and dimmer towards the arm's end", () => {
+    const L = { map: ["S__C__E"] }, T = 32, { g, log } = spyCtx();
+    drawBands(g, L.map, T, bandForward(L));
+    let stroke = "", width = 0;
+    const segs: number[] = [];
+    for (const [k, a] of log) {
+      if (k === "=strokeStyle") stroke = String(a[0]);
+      if (k === "=lineWidth") width = Number(a[0]);
+      if (k === "stroke" && stroke === BAND.core) segs.push(width);
+    }
+    expect(segs.length).toBeGreaterThanOrEqual(2 * 5 * 5); // 2 arms x >= 5 strands x >= 5 segments
+    for (let i = 0; i + 5 < 60 && i + 5 < segs.length; i += 6) expect(segs[i + 5]).toBeLessThan(segs[i]); // tapers outwards
+    expect(new Set(segs.map((w) => w.toFixed(2))).size).toBeGreaterThan(10); // uneven widths
   });
 });
 

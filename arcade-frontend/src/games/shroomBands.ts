@@ -73,7 +73,8 @@ export function chevron(cx: number, cy: number, fx: number, fy: number, T: numbe
 /** The band's palette (brief): path purple lifted, pale lilac threads, cool PATCH hues only (never the warm hazards). */
 export const BAND = {
   base: "#4b2168", // the path purple #3a1552, lifted
-  lip: "#5a2a78", // the lip's top face
+  lip: "#7a3fa0", // the lip's top face: a bright lilac ridge, clearly lighter than the mat
+  crest: "#efe4ff", // the dense pale threads along its crest
   drop: "#1e0b2c", // its drop face (the backward side)
   thread: "#e9dcff",
   core: "#f4ecff", // chevron threads
@@ -173,19 +174,25 @@ export function drawBands(g: G, rows: string[], T: number, bands: Band[], marker
         if (fx) g.fillRect(bx + fx * (fx > 0 ? a : a + d), by, d, T);
         else g.fillRect(bx, by + fy * (fy > 0 ? a : a + d), T, d);
       };
-      for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(8,0,16,${0.07 + k * 0.06})`; strip(-9 + k, -8 + k); } // soft cast shadow
-      g.fillStyle = BAND.drop; strip(-3, 0);
+      // behind: a soft cast shadow (~0.13 T) on the path, then the dark drop face of the step up (as the walls' raised edge)
+      const sh = 0.13 * T, drop = 0.08 * T;
+      for (let k = 0; k < 6; k++) { g.fillStyle = `rgba(6,0,14,${0.06 + k * 0.07})`; strip(-drop - sh + (k * sh) / 6, -drop - sh + ((k + 1) * sh) / 6); }
+      g.fillStyle = BAND.drop; strip(-drop, 0);
+      g.fillStyle = "rgba(0,0,0,.35)"; strip(-drop, -drop + 0.8); // the foot of the drop face
+      // the top: a bright lilac ridge, clearly lighter than the mat, lit along its back crest
       g.fillStyle = BAND.lip; strip(0, lipD);
-      g.fillStyle = "rgba(205,165,245,.7)"; strip(0, 1.6); // the lit crest
-      g.fillStyle = "rgba(20,4,34,.5)"; strip(lipD - 1.3, lipD); // where the ridge meets the mat
+      g.fillStyle = "rgba(225,195,255,.75)"; strip(0.4, 1.8); // the lit crest
+      g.fillStyle = "rgba(20,4,34,.55)"; strip(lipD - 1.2, lipD); // where the ridge meets the mat
       g.save();
       g.beginPath(); if (fx) g.rect(fx > 0 ? bx : bx - lipD, by, lipD, T); else g.rect(bx, fy > 0 ? by : by - lipD, T, lipD); g.clip();
-      g.strokeStyle = BAND.thread; g.globalAlpha = 0.35; g.lineWidth = 0.8; g.beginPath(); // matted mycelium on the top
-      for (let k = 0; k < 6; k++) {
-        const s = rnd() * T, x = fx ? bx + fx * rnd() * lipD : bx + s, y = fy ? by + fy * rnd() * lipD : by + s;
-        thread(g, rnd, x, y, Math.atan2(fx, -fy) + (rnd() - 0.5) * 1.4, 0.2 * T, 1);
+      g.lineCap = "round"; g.strokeStyle = BAND.crest; g.shadowColor = BAND.thread; g.shadowBlur = 3;
+      g.globalAlpha = 0.8; g.lineWidth = 0.8; g.beginPath(); // dense pale threads matted along the crest
+      const along = Math.atan2(fx, -fy); // across the road, along the ridge
+      for (let k = 0; k < 14; k++) {
+        const s0 = rnd() * T, d0 = 0.5 + rnd() * (lipD - 1.5), x = fx ? bx + fx * d0 : bx + s0, y = fy ? by + fy * d0 : by + s0;
+        thread(g, rnd, x, y, along + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5, 0.3 * T, 1);
       }
-      g.stroke(); g.globalAlpha = 1;
+      g.stroke(); g.shadowBlur = 0; g.globalAlpha = 1;
       g.restore();
     }
     // 5. forward chevrons, one per tile, grown from the same threads: a teal halo, then ragged bright cores
@@ -196,23 +203,32 @@ export function drawBands(g: G, rows: string[], T: number, bands: Band[], marker
       g.shadowColor = BAND.halo; g.shadowBlur = 8;
       g.strokeStyle = BAND.haloStroke; g.lineWidth = 0.14 * T;
       g.beginPath(); g.moveTo(left[0], left[1]); g.lineTo(tip[0], tip[1]); g.lineTo(right[0], right[1]); g.stroke();
-      g.shadowBlur = 2; g.shadowColor = BAND.core;
-      g.strokeStyle = BAND.core; g.globalAlpha = 0.8;
-      for (let k = 0; k < 5; k++) { // several thin jittered strands make one grown stroke (0.08-0.1 T together)
-        const j = () => (rnd() - 0.5) * 0.1 * T;
-        g.lineWidth = 0.6 + rnd() * 0.5;
-        g.setLineDash(k ? [3 + rnd() * 7, 0.8 + rnd() * 1.6] : []); // ragged: broken strands round one whole one
-        g.beginPath(); g.moveTo(left[0] + j(), left[1] + j());
-        g.quadraticCurveTo((left[0] + tip[0]) / 2 + j(), (left[1] + tip[1]) / 2 + j(), tip[0] + j(), tip[1] + j());
-        g.quadraticCurveTo((right[0] + tip[0]) / 2 + j(), (right[1] + tip[1]) / 2 + j(), right[0] + j(), right[1] + j());
-        g.stroke();
+      // each arm a bundle of threads: together at the apex, diverging and frayed towards the arm's end, each strand
+      // tapering (thinner, dimmer) outwards, with its own width and brightness
+      g.shadowBlur = 2; g.shadowColor = BAND.core; g.strokeStyle = BAND.core;
+      const px = -fy, py = fx; // across the band
+      for (const end of [left, right]) for (let k = 0; k < 6; k++) {
+        const spread = (rnd() - 0.5) * 0.16 * T, near = (rnd() - 0.5) * 0.04 * T, bow = (rnd() - 0.5) * 0.05 * T;
+        const reach = 1 + (rnd() - 0.3) * 0.18; // some strands stop short, some run past the end (frayed tips)
+        const w0 = 0.9 + rnd() * 0.8, a0 = 0.55 + rnd() * 0.45;
+        const ox = tip[0] + near * px, oy = tip[1] + near * py; // strands meet (almost) at the apex
+        const ex = tip[0] + (end[0] - tip[0]) * reach, ey = tip[1] + (end[1] - tip[1]) * reach;
+        // the arm's own sideways direction (perpendicular to the arm), for the spread at its end
+        const ax = end[0] - tip[0], ay = end[1] - tip[1], al = Math.hypot(ax, ay) || 1, nx = -ay / al, ny = ax / al;
+        const N = 6;
+        for (let i = 0; i < N; i++) {
+          const t0 = i / N, t1 = (i + 1) / N;
+          const pt = (t: number) => {
+            const sp = spread * t * t, bw = bow * Math.sin(Math.PI * t);
+            return [ox + (ex - ox) * t + nx * (sp + bw), oy + (ey - oy) * t + ny * (sp + bw)];
+          };
+          const [x0, y0] = pt(t0), [x1, y1] = pt(t1), taper = 1 - 0.75 * t1;
+          g.lineWidth = w0 * taper; g.globalAlpha = a0 * (0.45 + 0.55 * (1 - t0));
+          g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+        }
       }
-      g.setLineDash([]);
-      g.shadowBlur = 0; g.lineWidth = 0.6; g.globalAlpha = 0.6; g.beginPath(); // filaments off the arms (grown, not pasted)
-      for (const end of [left, right]) for (let k = 0; k < 3; k++) {
-        const f = rnd(), x = end[0] + (tip[0] - end[0]) * f, y = end[1] + (tip[1] - end[1]) * f;
-        thread(g, rnd, x, y, rnd() * Math.PI * 2, 0.15 * T, 1);
-      }
+      g.shadowBlur = 0; g.lineWidth = 0.5; g.globalAlpha = 0.5; g.beginPath(); // a few loose fibres off each arm's end
+      for (const end of [left, right]) for (let k = 0; k < 3; k++) thread(g, rnd, end[0], end[1], Math.atan2(end[1] - tip[1], end[0] - tip[0]) + (rnd() - 0.5) * 1.6, 0.1 * T, 0);
       g.stroke(); g.globalAlpha = 1;
       g.restore();
     }
