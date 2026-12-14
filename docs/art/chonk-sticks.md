@@ -520,3 +520,79 @@ Flare tint is removed from the fog code (ally, hook-tip and Flare cutouts all lo
 6. On the river it bobs in place; on grass it lies still.
 7. The enemy view shows the same pot, flame and clearing.
 8. Menagerie "Chonk flare" live and flagged; "Chonk wading" unflagged; credits row for any new source.
+
+## Inventory plan step 6: the Wall (2026-12-14)
+
+> Plan: [docs/arcade/chonk-sticks.md](../arcade/chonk-sticks.md), "Inventory", step 6. Written 2026-12-14
+> (art-director, mode=brief). Owner's words, all this brief serves: **"wall (consumable) - survives 10 hits from enemy
+> hooks, or 1 minute. whichever is less"**; Walls replace the old map rocks and are what grapples attach to.
+> Data (plan item table): a **24 x 120** vertical rect (world units; `M` = 45 units/m, so ~0.5 m thick, ~2.7 m long),
+> placed on your own bank or in the river; blocks walking and every hook (hooks bounce); only enemy hook hits count;
+> gone at the 10th enemy hit or after 60 s. Binding rules (README): the owner's noun, realistic not cartoony, nothing
+> unrequested, owner reviews live only. Supersedes the plan's step 6 extras (team pigment shift, dust) and README
+> mentions of a team tint for Walls.
+
+### A. What it is
+
+- **A wall**, orc war-camp style: a short run of rough split logs and sharpened stakes driven upright into the ground,
+  side by side, lashed with rope and a couple of rusted iron bands, braced by one slanted prop on the back. Bark on,
+  split faces pale and weathered, ends hacked to points, dirt and moss at the foot. Matte, worn.
+- **Height ~1.4 m** (chest-high on a 2.2 m orc): clearly a wall, never taller than an orc, so in the tilted camera it
+  hides at most the lower half of an orc standing behind it.
+- **Footprint = the 24 x 120 rect within ±6 units** (what players see is what blocks hooks and feet); the stakes rise
+  up the screen in the tilted view, like the stall and the fountain. Same sun (top left) and soft cast shadow down
+  right as the stall and fountain. It reads as solid and unpassable at 1280x720 and never as a rock or a chonk.
+- **In the river:** the same wall standing in the water, cut cleanly at the waterline, wood darker and wet below
+  ~0.3 m. No foam, ripples, rings or splash around it.
+- Same for both teams: no team colour, tint, flag or marker.
+
+### B. Hits and time as physical damage only (no UI)
+
+- **Hits (10 -> 0):** each enemy hook hit leaves visible damage: 3-4 damage stages are enough (fresh / chipped and
+  cracked / stakes split and a band hanging loose / leaning, gaps, one stake broken off). A player can tell "nearly
+  broken" at a glance from the wood itself.
+- **On each hit** (and when any hook bounces off it): a short burst of 3-6 wood splinters from the contact point and
+  a small shudder of the wall (~0.15 s). No sparks (it's wood), no flash, no number.
+- **Time (60 s):** nothing shows until the last ~3 s, then the wall creaks visibly: a slow lean and a slight sway, so
+  its fall is not a surprise. No countdown, bar or fade.
+- **End (10th hit or 60 s):** it collapses: stakes topple and fall flat over ~0.4 s, lie a moment, then fade
+  (~0.5 s). In the river the fallen logs sink/fade at the waterline.
+- **Placing:** no pop-in: the stakes drive down into the ground from above over ~0.25 s with a little shudder on
+  impact. No dust cloud, no ring, no preview outline on the ground beyond what the game-dev already needs for aiming
+  (if a placement preview is needed, it is a ghosted version of the wall itself, never a rectangle or circle).
+- **Grapple:** the grapple's hook bites into the wood and stays lodged until the pull ends, with the same 3-6
+  splinters; consistent with the fountain bite.
+
+### C. Not allowed
+
+No HP bar, pips, numbers, countdown, outline, glow, rings, discs, team tint, flag or dust; nothing at any chonk's feet.
+
+### D. Delivery
+
+- Baked sprites from a 3D build (like the stall/fountain bake: one orientation, the rect is always vertical), one per
+  damage stage plus the fallen pose; sharp at 1920x1080, <= 512 px long side, all stages <= 256 KB. Splinters, shudder,
+  planting, lean and collapse in code.
+- Sources: Poly Haven / ambientCG CC0 wood, bark, rope and rusted metal textures or log/plank models, or a Sketchfab
+  CC0/CC-BY original if one fits; /credits rows; bake script committed.
+- Pure-function vitest: damage stage from hits (10 -> 0), planting/lean/collapse timing, footprint matches the rect.
+- **Owner review live only:** a Menagerie Effects entry **"Chonk wall"** (placed on grass and in the river; hit one
+  by one to destruction; one left to time out; a grapple biting it), flagged `review:`, plus the preview URL
+  `/chonk-sticks?preview=wall`. Local frames are for the art-director only.
+
+### E. Review material (art-director)
+
+1. 1280x720 game view: a wall on a bank and one in the river, chonk-0 and chonk-6 beside them.
+2. 2x crops of each damage stage and of the waterline; a debug image with the 24 x 120 rect outlined (review only).
+3. 1/15 s strips: planting; a hit with splinters; the last 3 s of a timeout; the collapse; a grapple bite.
+
+### Done means (step 6)
+
+1. Reads as a realistic orc-camp wall of lashed stakes and logs, chest-high, not a rock, fence prop or cartoon.
+2. Footprint matches the 24 x 120 rect within ±6 (debug image); same sun and shadow as stall and fountain.
+3. Damage visibly grows over the hits in 3-4 stages; "nearly broken" readable at 1280x720 without any UI.
+4. Each hit or bounce: 3-6 splinters and a short shudder; no sparks, flash or numbers.
+5. Timeout: a creak/lean in the last ~3 s; collapse in ~0.4 s, then gone; no countdown or fade-out bar.
+6. Planting drives in over ~0.25 s, no pop-in, no dust, no ring or rectangle on the ground.
+7. In the river: clean waterline, wet dark wood, no foam/ripples/rings.
+8. No team tint, outline, glow, HP display or marker anywhere; nothing at any chonk's feet.
+9. Menagerie "Chonk wall" live and flagged, preview URL works; credits rows for every source.
