@@ -26,8 +26,17 @@ export const AIM = 0;
 /** The die move: falls at 1.5 s; the die clip runs about 3.8 s, so the body lies 7 s (over 3 s held still) and then
  *  respawns back at the start. */
 export const DIE_AT = 1.5, LIE_S = 7;
-/** Seconds of each move to film (scripts/ctf-motion.py): a full turn, and the die move through the respawn. */
-export const filmSeconds = (m: Move) => (m.die ? DIE_AT + LIE_S + 2 : m.turn ? MOVE_S : 4);
+/** How long a move runs before it starts again: the die move through the fall, 7 s down and 3.5 s back up. */
+export const moveLength = (m: Move) => (m.die ? DIE_AT + LIE_S + 3.5 : MOVE_S);
+/** Seconds of each move to film (scripts/ctf-motion.py, from 1 s in): a full turn, the die move through the respawn. */
+export const filmSeconds = (m: Move) => (m.die ? DIE_AT + LIE_S + 1.5 : m.turn ? MOVE_S : 4);
+/** Which move runs t s into "Cycle all", and how far into it. */
+export function cycleAt(t: number): { m: Move; t: number } {
+  const total = MOVES.reduce((s, m) => s + moveLength(m), 0);
+  let r = t % total;
+  for (const m of MOVES) { if (r < moveLength(m)) return { m, t: r }; r -= moveLength(m); }
+  return { m: MOVES[0], t: 0 };
+}
 
 export type MoveFrame = { x: number; y: number; a: number; rel: number; moving: boolean; dead: boolean; respawn: boolean;
   shot: boolean; cranking: boolean };

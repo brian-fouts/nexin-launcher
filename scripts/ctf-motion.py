@@ -13,7 +13,7 @@ and <out>/index.json. Sound is muted (--mute-audio).
 Needs Python 3 with playwright + Pillow and Google Chrome (venv: ~/nexin-art-work/motion-venv).
 Usage: ctf-motion.py <out dir> [--base http://localhost:5173] [--moves forward,strafe-right,...] [--fps 15]
        [--fire 1] [--close 0] [--zoom 6]
-Filming starts 1 s into each move (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10.5 s (fall,
+Filming starts 1 s into each move (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10 s (fall,
 7 s down, respawn). --zoom moves the game camera n times closer along its own line of sight (same angle and fov), so
 the Gunner stands about 300 px tall at 960x640. A move whose page stops drawing (data-frames not advancing, seen once
 as a frozen all-floor GIF) is filmed again, up to 3 tries, else the script fails.
@@ -36,7 +36,7 @@ def make_gif(paths, fps, out):
 
 
 MOVES = ["forward", "strafe-right", "strafe-left", "back", "diagonal", "back-diagonal", "turn", "crank", "crank-strafe", "die"]
-SECONDS = {"turn": 8.0, "die": 10.5}  # flintlockMotionLogic.ts filmSeconds; others 4 s
+SECONDS = {"turn": 8.0, "die": 10.0}  # flintlockMotionLogic.ts filmSeconds; others 4 s
 LEAD = 1.0  # s of each move run before filming
 
 

@@ -8,7 +8,7 @@
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import type { Static } from "./flintlockLogic";
 import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
-import { MOVES, MOVE_S, flatYard, moveAt, type Move } from "./flintlockMotionLogic";
+import { MOVES, cycleAt, flatYard, moveAt, moveLength, type Move } from "./flintlockMotionLogic";
 
 export function motionPreviewPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
@@ -56,11 +56,11 @@ export function motionPreviewPage(app: HTMLElement) {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"; fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
     const t = (now - t0) / 1000;
-    const m = pinned ?? MOVES[Math.floor(t / MOVE_S) % MOVES.length];
+    const c = pinned ? { m: pinned, t: pinned.die ? t % moveLength(pinned) : t } : cycleAt(t), m = c.m;
     const fresh = m !== cur || t0 !== started;
     if (m !== cur) { if (cur) fs.spawned("gunner"); cur = m; }
     started = t0;
-    const f = moveAt(m, pinned ? t % (m.die ? MOVE_S : 1e9) : t % MOVE_S, dt, cx, cy, fire);
+    const f = moveAt(m, c.t, dt, cx, cy, fire);
     if (f.respawn) fs.spawned("gunner");
     const p: PlayerDraw = { id: "gunner", tm: 0, x: f.x, y: f.y, a: f.a, moving: f.moving, jz: 0, input: f.moving,
       firing: f.shot, carry: -1, shield: 0, buffs: [], dead: f.dead || undefined, rel: f.rel, cranking: f.cranking };

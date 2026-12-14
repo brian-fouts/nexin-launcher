@@ -1189,7 +1189,7 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    tops; decoration only). A pure test puts the game camera at every arena edge and corner (up to 32:9, and the
    watcher at the middle) and checks the frustum meets only arena or skirt. Old Fort's roads out of gates are not
    built (it has no outward gate). (3) The preview walks straight lines on an 80x80 open yard with the aim held fixed
-   (`AIM` 0) and only the move direction changing; turn holds the path while the aim sweeps 360 degrees over 8 s; die
+   (`AIM` 0) and only the move direction changing; turn holds the path while the aim sweeps 360 degrees over 8 s; die (its own 12 s cycle, "Cycle all" runs each move for its length)
    lies 7 s (over 3 s held after the 3.8 s clip). `&zoom=6` moves the game camera closer along its own line of sight
    (same angle and fov; the Gunner about 300 px tall at 960x640), and a new move starts with the camera on the Gunner; the recorder films from 1 s into each move (its first fake-clock frames drew nothing).
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie

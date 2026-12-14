@@ -1,7 +1,7 @@
 // The Gunner motion preview's script (art AD6): each move holds its angle, fires at the gun's pace, and the die move
 // lies still until the respawn at the start; the aim stays fixed.
 import { describe, expect, it } from "vitest";
-import { AIM, DIE_AT, FIRE_EVERY, LIE_S, MOVES, MOVE_S, RUN, filmSeconds, flatYard, moveAt } from "./flintlockMotionLogic";
+import { AIM, DIE_AT, FIRE_EVERY, LIE_S, MOVES, MOVE_S, RUN, cycleAt, filmSeconds, flatYard, moveAt, moveLength } from "./flintlockMotionLogic";
 import { moveRel } from "./flintlockLogic";
 
 const by = (id: string) => MOVES.find((m) => m.id === id)!;
@@ -49,6 +49,8 @@ describe("Gunner motion preview script", () => {
   it("die: lies still where it fell for over 3 s after the die clip (about 3.8 s), then respawns at the start once", () => {
     expect(LIE_S - 3.833).toBeGreaterThanOrEqual(3);
     expect(filmSeconds(by("die"))).toBeGreaterThan(DIE_AT + LIE_S);
+    // filmed from 1 s in, the die move does not start again before the film ends (round 1: it restarted at 8 s)
+    expect(1 + filmSeconds(by("die"))).toBeLessThan(moveLength(by("die")));
     const fall = moveAt(by("die"), DIE_AT + 0.1, 0.02, 0, 0, true), lie = moveAt(by("die"), DIE_AT + LIE_S - 0.1, 0.02, 0, 0, true);
     expect(fall.dead && lie.dead).toBe(true);
     expect([lie.x, lie.y]).toEqual([fall.x, fall.y]);
@@ -63,5 +65,13 @@ describe("Gunner motion preview script", () => {
   it("the yard is flat inside walls", () => {
     const y = flatYard(6, 4);
     expect(y).toEqual(["######", "#0000#", "#0000#", "######"]);
+  });
+  it("Cycle all runs each move for its own length, the die move whole", () => {
+    expect(cycleAt(0)).toEqual({ m: by("forward"), t: 0 });
+    expect(cycleAt(MOVE_S + 1)).toEqual({ m: by("strafe-right"), t: 1 });
+    const dieStart = MOVES.slice(0, -1).length * MOVE_S;
+    expect(cycleAt(dieStart + 9).m.id).toBe("die");
+    expect(cycleAt(dieStart + 9).t).toBeCloseTo(9, 9);
+    expect(cycleAt(dieStart + moveLength(by("die")) + 0.5).m.id).toBe("forward");
   });
 });
