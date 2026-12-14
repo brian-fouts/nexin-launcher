@@ -1265,6 +1265,14 @@ typical ranges; the musket stays a two-hit kill or gets a bigger hit, game-desig
    cloak about the vertical onto the shot's squared chest (52 cloak vertices are co-skinned to Spine2): it moved the hem
    ~20 deg further sideways. Added a guard test (firing vs not, same frame, `run_right`/`run_left`: Cloak1 angle from
    down, hem angle and bearing, Cloak1 world orientation all within 5 deg; fails without the legs-chest pin).
+   **Live check 112e2600 (2026-12-14): the strafe cloak FAIL is the bake, not the game or a cache.** Live serves the
+   locked game LOD (sha256 1620a2a7..., also at the versioned /art/_v/8b96214c0da1/ URL) and full model (fea2f1a8...).
+   With no shot every cloak bone equals its own clip track. The game LOD and full model both bake `run_left` with the
+   hem 114-144 deg off straight behind the move (into the move) and `walk_left` 135-147 deg; `run_right` -28..-13
+   (swing 15 deg, tilt 26-37 deg), `walk_right` -18..-10. New clip pose rule `gunner` hemTrails in
+   scripts/art-pose.mjs (`node scripts/art-check.mjs --clip-pose gunner <art folder>`): every strafe's hem within 45 deg
+   of straight behind the move; it fails the current art on `run_left`/`walk_left`. Fix: re-bake those two like
+   `run_right` (artist).
 4. **Motion review** (art-director mode=review; -). [AD6] Game-camera recordings (art-motion.py via the Menagerie
    buttons) of run+fire, strafe+fire, backpedal+fire, volley crank while walking, die -> held body, respawn. Result is
    PASS pending the owner's motion check; the recordings go to the owner. FAILs go back to step 2 or 3.

@@ -21,7 +21,9 @@ export const PLANT_HEIGHT = 0.03
  * (every frame); reach: both hands this far in front of Hips (+Z) at the clamp (the frame where the nearer hand is
  * furthest forward); start: frame 0 Hips Y max, spine (Hips->Head) max degrees from horizontal, face up; endUpright:
  * last-frame spine max degrees from vertical; feetPlanted: each foot's X/Z drift max while on the floor; endLikeIdle:
- * last frame vs `idle` frame 0 (of the full model): Hips height difference and spine angle.
+ * last frame vs `idle` frame 0 (of the full model): Hips height difference and spine angle. hemTrails (cloaked models): on
+ * every frame the cloak's hem (Cloak1 -> Cloak<last>, seen from above) points within maxDeg of straight behind the
+ * clip's move direction `move` ([x, z] in model space; the model faces +Z, its right is -X).
  */
 export const POSE = {
   mummy: {
@@ -33,6 +35,19 @@ export const POSE = {
         seconds: [2.0, 4.5], start: { hipsY: 0.35, fromHorizontalDeg: 25, faceUp: true }, endUprightDeg: 10, feetPlanted: 0.05,
         endLikeIdle: { hips: 0.05, spineDeg: 10 },
       },
+    },
+  },
+  // CTF live check 112e2600 (89006b01): the strafes' cloak trails behind-opposite the move, never into it (run_left's
+  // hem pointed 114-144 deg off behind the move, i.e. into it; the brief and the run_right re-bake: within 45 deg).
+  // Floor: not judged here (the die clip's gun and cloak lie on the floor).
+  gunner: {
+    floor: -1,
+    idle: 'idle',
+    clips: {
+      run_right: { hemTrails: { move: [-1, 0], maxDeg: 45 } },
+      run_left: { hemTrails: { move: [1, 0], maxDeg: 45 } },
+      walk_right: { hemTrails: { move: [-1, 0], maxDeg: 45 } },
+      walk_left: { hemTrails: { move: [1, 0], maxDeg: 45 } },
     },
   },
 }
@@ -230,6 +245,24 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
           if (d > worst.d) worst = { d, t: f.t }
         }
         if (worst.d > r.feetPlanted) fail('pose-foot-slide', clip.name, `${side} foot slides ${f2(worst.d)} m on the floor (by t ${f2(worst.t)} s), want <= ${r.feetPlanted}`)
+      }
+    }
+    // the cloak's hem trails the move (hemTrails)
+    if (r.hemTrails) {
+      const top = model.byBone.Cloak1, hems = Object.keys(model.byBone).filter((b) => /^Cloak\d+$/.test(b)).sort((a, b) => +a.slice(5) - +b.slice(5))
+      const hem = hems.length ? model.byBone[hems[hems.length - 1]] : undefined
+      if (top === undefined || hem === undefined || hem === top) fail('pose-hem', clip.name, 'no Cloak1..CloakN joints in the skin')
+      else {
+        const [mx, mz] = unit([r.hemTrails.move[0], 0, r.hemTrails.move[1]]).filter((_, i) => i !== 1)
+        let lo = Infinity, hi = -Infinity, worst = { d: -1 }
+        for (const t of frameTimes(clip.seconds)) {
+          const w = pose(model, clip, t), a = pos(w[top]), b = pos(w[hem]), hx = b[0] - a[0], hz = b[2] - a[2]
+          // bearing of the hem off straight behind the move (-move), signed, degrees
+          const d = deg(Math.atan2(hx * -mz - hz * -mx, hx * -mx + hz * -mz))
+          lo = Math.min(lo, d); hi = Math.max(hi, d)
+          if (Math.abs(d) > worst.d) worst = { d: Math.abs(d), t }
+        }
+        if (worst.d > r.hemTrails.maxDeg) fail('pose-hem', clip.name, `hem ${lo.toFixed(0)}..${hi.toFixed(0)} deg off straight behind the move (worst t ${f2(worst.t)} s), want within ${r.hemTrails.maxDeg}${worst.d > 90 ? ': it leans into the move' : ''}`)
       }
     }
     // M2: the last frame blends into idle frame 0

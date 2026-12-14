@@ -211,6 +211,17 @@ done
 has "pose: face down is not face up" "face 180 deg from up" "$(node "$CHECK" --clip-pose mummy "$T/fx/pose-face-down")"
 [[ $(node "$CHECK" --clip-pose mummy "$T/fx/pose-end-idle" | grep -c "x ") == 2 ]]; check "pose: one rule fails per broken clip (end-idle: full + game)" 0 $?
 [[ $(wc -c < "$T/fx/pose-pass/characters/mummy.glb") -lt 10240 ]]; check "pose: fixtures stay under 10 KB" 0 $?
+# CTF live check 112e2600 (89006b01): a strafe's cloak hem trails behind-opposite the move (gunner hemTrails)
+node "$FX" "$T/fx/pose-hem-pass" pose-hem-pass gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-hem-pass"); code=$?
+check "pose: strafe cloaks trailing the move pass (gunner, full and game LOD)" 0 "$code"
+node "$FX" "$T/fx/pose-hem-into" pose-hem-into gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-hem-into"); code=$?
+check "pose: a strafe-left cloak leaning into the move fails" 1 "$code"
+has "pose: it names the clip and says into the move" "x pose-hem: run_left: hem " "$out"
+has "pose: ...leans into the move" "it leans into the move" "$out"
+[[ $(grep -c "x pose-hem" <<< "$out") == 2 ]]; check "pose: only run_left fails, in the full model and the game LOD" 0 $?
+node "$FX" "$T/fx/pose-hem-no-cloak" pose-hem-no-cloak gunner; out=$(node "$CHECK" --clip-pose gunner "$T/fx/pose-hem-no-cloak"); code=$?
+check "pose: a gunner with no cloak joints fails" 1 "$code"
+has "pose: no cloak joints named" "no Cloak1..CloakN joints in the skin" "$out"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?
 node "$CHECK" --clip-pose mummy "$T/fx/missing" > /dev/null 2>&1; check "pose: no folder, usage error" 2 $?
 out=$(node "$CHECK" "$T/fx/pose-reach"); check "pose: the default gate does not run the pose check (a pose failure passes the gate)" 0 $?
