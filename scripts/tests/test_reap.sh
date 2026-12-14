@@ -95,9 +95,11 @@ has() { grep -qF -- "$2" <<< "$1" && echo yes || echo no; }
 src=$(cat "$DIR/reap.sh")
 check "docker: volume prune without --all (anonymous only)" no "$(grep -q 'volume prune.*\(-a\|--all\)' <<< "$src" && echo yes || echo no)"
 check "docker: goes through the queue" yes "$(has "$src" 'queue.sh" run --name "reap: docker trim"')"
+check "piped in (launchd): ROOT comes from REAP_ROOT" /some/repo "$(REAP_ROOT=/some/repo REAP_LIB_ONLY=1 bash -s <<< "$src; echo \$ROOT")"
 p=$(plist)
 check "launchd: every 15 min" yes "$(has "$p" '<key>StartInterval</key><integer>900</integer>')"
-check "launchd: runs this script" yes "$(has "$p" "$DIR/reap.sh")"
+main_repo=$(dirname "$(git -C "$DIR" rev-parse --path-format=absolute --git-common-dir)")
+check "launchd: runs the pushed reaper from the main checkout" yes "$(has "$p" "git -C '$main_repo' show origin/main:scripts/reap.sh | REAP_ROOT='$main_repo' /bin/bash -s")"
 check "launchd: plist is valid" 0 "$(plutil -lint - <<< "$p" > /dev/null; echo $?)"
 
 echo; if [[ $fails -eq 0 ]]; then echo "all passed"; else echo "$fails failed"; exit 1; fi

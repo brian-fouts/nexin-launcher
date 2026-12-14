@@ -22,7 +22,7 @@
 # 4. Docker, at most every 6 h and through scripts/queue.sh: stopped containers older than 2 h, images unused for
 #    72 h, build cache unused for 72 h, anonymous volumes. Named volumes (databases, node_modules) are kept.
 set -uo pipefail
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="${REAP_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." && pwd)}"  # launchd pipes origin/main's copy in
 STATE="${REAP_STATE:-$HOME/Library/Caches/nexin-reap}"
 PROC_AGE_MIN="${REAP_PROC_AGE_MIN:-60}"
 TEMP_AGE_MIN="${REAP_TEMP_AGE_MIN:-10}"
@@ -200,18 +200,19 @@ reap_docker() {
   due docker "$DOCKER_EVERY_S" || return 0
   if (( DRY )); then log "docker: would trim (stopped containers > 2 h, unused images/cache > 72 h, anonymous volumes)"; return 0; fi
   log "docker: trimming"
-  NEXIN_QUEUE_WAIT=900 "$ROOT/scripts/queue.sh" run --name "reap: docker trim" -- bash "$ROOT/scripts/reap.sh" --docker-trim 2>&1 | sed 's/^/  /'
+  NEXIN_QUEUE_WAIT=900 "$ROOT/scripts/queue.sh" run --name "reap: docker trim" -- bash -c "$(declare -f docker_trim); docker_trim" 2>&1 | sed 's/^/  /'
 }
 
 # ---------------------------------------------------------------------------------------------------- launchd
-plist() {
+plist() { # runs the reaper as pushed to origin/main (the shared checkout may lag or hold other sessions' edits)
+  local repo; repo=$(dirname "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)")
   cat << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
   <key>Label</key><string>$LABEL</string>
-  <key>ProgramArguments</key><array><string>/bin/bash</string><string>$ROOT/scripts/reap.sh</string></array>
+  <key>ProgramArguments</key><array><string>/bin/bash</string><string>-c</string><string>git -C '$repo' show origin/main:scripts/reap.sh | REAP_ROOT='$repo' /bin/bash -s</string></array>
   <key>StartInterval</key><integer>900</integer>
   <key>RunAtLoad</key><true/>
   <key>LowPriorityIO</key><true/>
@@ -235,7 +236,6 @@ main() {
   case "${1:-}" in
     --install) install_agent; return ;;
     --uninstall) launchctl bootout "gui/$(id -u)/$LABEL" 2> /dev/null; rm -f "$HOME/Library/LaunchAgents/$LABEL.plist"; echo removed; return ;;
-    --docker-trim) docker_trim; return ;;
     --dry-run) DRY=1 ;;
   esac
   mkdir -p "$STATE"
