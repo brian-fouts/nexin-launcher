@@ -702,6 +702,22 @@ L-10. /credits lists `stone_brick_wall_001`, `rocks_ground_01`, `quarry_wall`, `
   - Every floor must sit outside 0.47-0.68 and be ≥ 0.28.
   - Old Fort passes (Red 0.18-0.22, Green 0.63-0.65 against 0.42/0.53) and keeps its values.
 
+### Step 7 review rulings (2026-12-14, 0bc3b1cf)
+
+- Accepted:
+  - The skirt and the Quarry shelf: no sky in the spawn frames, no gap at the edge, and land that doesn't compete
+    with the arena.
+  - The single 29° skirt turn with a large-scale blend, instead of a different turn per piece.
+  - Quarry floors 0.35 / 0.42 / 0.70 (level 1 kept at 0.42 so Green stays 0.16 clear).
+  - Quarry skirt saturation 0.23.
+- Quarry shaded rock at saturation 0.22 is accepted. The Quarry is warm pale rock by design, and the "neutral shade"
+  rule (step 4 follow-up) is for Old Fort's grey stone only. Shaded faces must still never be bluer than the lit
+  ones.
+- **Old Fort floors regressed to 0.38 / 0.44.** Level 1 is outside the 0.51 ± 0.05 target, and the two levels are
+  only 0.06 apart. Restore them to level 0 0.40-0.44 and level 1 0.50-0.52 (Green renders 0.62-0.64, so level 1
+  stays ≤ 0.52). Raise the floor material shade, not the light, so the warmed ground light and the neutral shaded
+  stone stay as they are.
+
 ### What stays temporary in this pass
 
 Steps 3-4: Quarry box walls, ramps and railings (until step 5); steps 3-5: base ring and disc (until step 6);
