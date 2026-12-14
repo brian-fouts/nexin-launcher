@@ -9,6 +9,8 @@ import { arenaBudget, arenaLayout, arenaMeshes, kitMeshes, tris, type Layout } f
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { ARENA_TEXTURES, arenaTextureUrls, type ArenaName } from "./flintlockArenaTextures";
 import { ArenaView } from "./flintlockArenaView";
+import { bannerKinds, CLOTH_DESAT, CLOTH_TILE, clothUvs, DYED, flagKinds, isBannerEmblem, TRIM, WOOD, WOOL_PATH } from "./flintlockClothLogic";
+import { DYES } from "./flintlockGunner";
 import { parseGlb } from "./flintlockKit";
 import { brazierFromDisk, kitFromDisk } from "./flintlockKit.fixture";
 import { rockMeshes } from "./flintlockRock";
@@ -215,7 +217,7 @@ describe("the braziers' pooled fire", () => {
 });
 
 describe("scans: no circles, no runtime lights (step 6, L5)", () => {
-  it.each(["flintlockArena.ts", "flintlockArenaView.ts", "flintlockRooms.ts", "flintlockProps.ts", "flintlockScene.ts"])("%s", (f) => {
+  it.each(["flintlockArena.ts", "flintlockArenaView.ts", "flintlockRooms.ts", "flintlockProps.ts", "flintlockScene.ts", "flintlockCloth.ts"])("%s", (f) => {
     const s = src(f);
     for (const bad of ["RingGeometry", "CircleGeometry", "PointLight", "SpotLight", "shadowMap.enabled"]) expect(s, `${f}: ${bad}`).not.toContain(bad);
     expect(s).not.toMatch(/castShadow\s*=\s*true/);
@@ -240,21 +242,82 @@ describe("the base hint fits the fixed bar at 1280 px (H1)", () => {
   });
 });
 
-describe("only the flag's cloth takes the dye", () => {
-  it("the kit flag: a thin cloth off the pole along -z, the rest pole; unpaintPole clears the pole only", async () => {
-    const { isFlagCloth, unpaintPole } = await import("./flintlockProps");
-    const b = file("../../public/models/castle/flag.glb");
-    const k = parseGlb(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "flag");
-    const n = k.pos.length / 3, cloth = Array.from({ length: n }, (_, i) => isFlagCloth(k.pos[3 * i], k.pos[3 * i + 2]));
-    const r = (i: number) => Math.hypot(k.pos[3 * i], k.pos[3 * i + 2]);
-    expect(cloth.filter(Boolean).length).toBe(60);
-    for (let i = 0; i < n; i++) if (r(i) > 0.065) expect(cloth[i]).toBe(true); // all the far vertices are cloth
-    for (let i = 0; i < n; i++) if (!cloth[i]) expect(r(i)).toBeLessThanOrEqual(0.065); // the pole is the axis
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(k.pos, 3));
-    g.setAttribute("aPaint", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
-    unpaintPole(g);
-    const a = g.getAttribute("aPaint");
-    for (let i = 0; i < n; i++) expect(a.getX(i)).toBe(cloth[i] ? 1 : 0);
+/** A kit GLB's first primitive de-indexed (as flintlockAssets.kitPiece gives it): positions and uvs per corner. */
+function kitFlat(rel: string) {
+  const b = file(rel), j = glbJson(b), dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const bin = 20 + dv.getUint32(12, true) + 8, pr = j.meshes[0].primitives[0];
+  const read = (a: number) => {
+    const acc = j.accessors[a], bv = j.bufferViews[acc.bufferView], n = ({ SCALAR: 1, VEC2: 2, VEC3: 3 } as Record<string, number>)[acc.type];
+    const sz = acc.componentType === 5126 || acc.componentType === 5125 ? 4 : acc.componentType === 5123 ? 2 : 1;
+    const st = bv.byteStride ?? sz * n, o = bin + (bv.byteOffset ?? 0) + (acc.byteOffset ?? 0);
+    return Array.from({ length: acc.count }, (_, k) => Array.from({ length: n }, (_, c) => {
+      const at = o + st * k + sz * c;
+      return sz === 4 ? (acc.componentType === 5126 ? dv.getFloat32(at, true) : dv.getUint32(at, true)) : sz === 2 ? dv.getUint16(at, true) : dv.getUint8(at);
+    }));
+  };
+  const P = read(pr.attributes.POSITION), U = read(pr.attributes.TEXCOORD_0), I = read(pr.indices).map((v) => v[0]);
+  return { pos: I.flatMap((k) => P[k]), uv: I.flatMap((k) => U[k]) };
+}
+
+describe("cloth: team-dyed wool, undyed trim, no emblem, a wooden flag pole (art-director fix 1)", () => {
+  const flag = kitFlat("../../public/models/castle/flag.glb"), banner = kitFlat("../../public/models/castle/flag-banner-long.glb");
+  it("the flag: the sheet off the pole along -z is dyed, everything on the pole's axis is wood", () => {
+    const k = flagKinds(flag.pos), n = k.length;
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot(flag.pos[3 * i], flag.pos[3 * i + 2]);
+      if (r > 0.065) expect(k[i]).toBe(DYED); // all the far vertices are cloth
+      if (k[i] === WOOD) expect(r).toBeLessThanOrEqual(0.065);
+    }
+    expect(k.filter((v) => v === DYED).length).toBeGreaterThan(40);
+    expect(k.filter((v) => v === WOOD).length).toBeGreaterThan(100);
+  });
+  it("the banner: the hexagon-nut emblem is gone (dyed like the field); the border and top bar are undyed trim", () => {
+    const k = bannerKinds(banner.pos, banner.uv);
+    let emblem = 0;
+    for (let t = 0; t < k.length; t += 3) {
+      const corners = [0, 1, 2].map((c) => banner.pos.slice(3 * (t + c), 3 * (t + c) + 3));
+      if (corners.every(([x, y, z]) => isBannerEmblem(x, y, z))) { emblem++; expect(k[t]).toBe(DYED); }
+      if (corners.some(([, , z]) => Math.abs(z) > 0.2)) expect(k[t]).toBe(TRIM); // the side borders
+    }
+    expect(emblem).toBe(16); // the kit's 12 emblem faces and the 4 painted faces inside the nut
+    // the front face (x 0.04) of the field is all dyed now: no unpainted face left inside the field's width
+    for (let t = 0; t < k.length; t += 3) {
+      const c = [0, 1, 2].map((q) => banner.pos.slice(3 * (t + q), 3 * (t + q) + 3));
+      if (c.every(([x, y, z]) => x > 0.035 && Math.abs(z) <= 0.157 && y < 2.1)) expect(k[t]).toBe(DYED);
+    }
+  });
+  it("one weave tile (3 folds) across the banner's dyed field; the same scale on the flag", () => {
+    const uv = clothUvs(banner.pos), u: number[] = [];
+    for (let i = 0; i < uv.length / 2; i++) if (Math.abs(banner.pos[3 * i + 2]) <= 0.158) u.push(uv[2 * i]);
+    expect(Math.min(...u)).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...u)).toBeLessThanOrEqual(1);
+    expect(Math.max(...u) - Math.min(...u)).toBeGreaterThan(0.85);
+    expect(CLOTH_TILE).toBeCloseTo(0.36, 6);
+  });
+  it("the wool file: CC0 weave + folds, ≤ 512 px greyscale JPEG, credited; the cloth loads it with artUrl (loadTex)", () => {
+    const b = file(`../../public/${WOOL_PATH}`);
+    expect(b[0]).toBe(0xff); expect(b[1]).toBe(0xd8); // JPEG
+    expect(b.length).toBeLessThan(160_000);
+    expect(readFileSync(new URL("../../public/art-textures/flintlock/CREDITS.txt", import.meta.url), "utf8")).toMatch(/wool_weave_512\.jpg\s+poly_wool_herringbone/);
+    expect(src("flintlockProps.ts")).toMatch(/loadTex\(WOOL_PATH\)/);
+  });
+  it("Gunner dye limits: the dye pulled toward grey (half, all of it on the brightest folds); Red more than Green", () => {
+    // the rendered check (brightest 10% of the cloth pixels, HSV saturation p90 ≤ 0.75 Red, ≤ 0.55 Green) is in the
+    // step 6 fix 1 review; here: the shader's own sRGB result at full light stays under the limits
+    const srgb = (c: number) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+    const ss = (e0: number, e1: number, x: number) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+    expect(CLOTH_DESAT[0]).toBeGreaterThan(CLOTH_DESAT[1]);
+    DYES.forEach((d, t) => {
+      const c = new THREE.Color(d), wool = 1; // linear
+      let r = c.r * wool, g = c.g * wool, bl = c.b * wool;
+      const l = 0.2126 * r + 0.7152 * g + 0.0722 * bl, f = CLOTH_DESAT[t] * (0.5 + 0.5 * ss(0.6, 1, wool));
+      r += (l - r) * f; g += (l - g) * f; bl += (l - bl) * f;
+      const s = [r, g, bl].map(srgb), sat = 1 - Math.min(...s) / Math.max(...s);
+      expect(sat, `team ${t}`).toBeLessThanOrEqual(t ? 0.55 : 0.75);
+    });
+    expect(src("flintlockCloth.ts")).toContain("uDesat * (0.5 + 0.5 * smoothstep(0.6, 1.0, wool))");
+  });
+  it("the props drop the stone/rock look for the cloth (no ice rock texture loaded for the flags)", () => {
+    expect(src("flintlockProps.ts")).not.toMatch(/loadRock|stoneShader/);
   });
 });

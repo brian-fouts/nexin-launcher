@@ -115,6 +115,7 @@ describe('credits', () => {
       // the props and marks (art redo steps 5-6)
       barrel_03: ['Serhii Khromov'], stone_fire_pit: ['Sebastian Platen'], ceramic_pot: ['Aron Lyczek'],
       weathered_planks: ['Dario Barresi', 'Dimitrios Savva'], burned_ground_01: ['Rob Tuytel'], asphalt_02: ['Rob Tuytel'],
+      poly_wool_herringbone: ['colormass', 'Rico Cilliers'], // the flag-room wool (step 6 fix 1)
     }
     for (const [id, authors] of Object.entries(want)) {
       const c = all.find((x) => x.url === `https://polyhaven.com/a/${id}`)!

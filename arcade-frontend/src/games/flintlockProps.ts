@@ -8,7 +8,8 @@ import { Particles } from "../td/render/particles";
 import { FLAG_LIFT, POWER_LOOK, overFeet } from "./flintlockLogic";
 import { base, kitPiece, loadTex } from "./flintlockAssets";
 import { BallLaunches } from "./flintlockFxLogic";
-import { loadRock, paintAttr, stone } from "./stoneShader";
+import { clothAttrs, clothMaterial } from "./flintlockCloth";
+import { WOOL_PATH } from "./flintlockClothLogic";
 import { DYES } from "./flintlockGunner"; // the team dye on every team cloth too (brief "Team colour")
 import { BANNER_SCALE, BrazierFire, ROOM, flagSway, type Rooms } from "./flintlockRooms";
 
@@ -86,16 +87,6 @@ export function flaskGeometry(): { glass: THREE.BufferGeometry; liquid: THREE.Bu
   return { glass, liquid, cork };
 }
 
-/** The kit flag's cloth: the sheet hanging off the pole along local -z (beyond the finial's 0.064 radius, plus its
- *  inner edge on the pole's axis plane); everything else is the pole, its finial and foot. */
-export const isFlagCloth = (x: number, z: number) => z < -0.07 || (z < -0.02 && Math.abs(x) < 0.005);
-/** Clears the dye on the kit flag's pole (the kit paints pole and cloth alike): only the cloth takes the team dye. */
-export function unpaintPole(flag: THREE.BufferGeometry) {
-  const p = flag.getAttribute("position"), a = flag.getAttribute("aPaint") as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) if (!isFlagCloth(p.getX(i), p.getZ(i))) a.setX(i, 0);
-  a.needsUpdate = true;
-}
-
 type Blast = { t0: number; x: number; y: number; z: number; r: number };
 
 export class Props {
@@ -149,10 +140,10 @@ export class Props {
 
   /** Loads the props (CC0 files, kit pieces). The scene draws without them until they are in. */
   async load(): Promise<void> {
-    const [barrel, pot, planks, rock, flag, banner, atlas] = await Promise.all([
+    const [barrel, pot, planks, flag, banner, atlas, wool] = await Promise.all([
       glbMesh(`${base()}models/flintlock/barrel.glb`),
       glbMesh(`${base()}models/flintlock/tar-pot.glb`), loadTex("art-textures/flintlock/weathered_planks_diff_512.jpg"),
-      loadRock(), kitPiece("flag"), kitPiece("flag-banner-long"), loadTex("art-textures/flintlock/decals.png")]);
+      kitPiece("flag"), kitPiece("flag-banner-long"), loadTex("art-textures/flintlock/decals.png"), loadTex(WOOL_PATH)]);
     // powder barrel: staves painted dull red; keg: the same barrel smaller, unpainted dark oak
     const red = barrel.mat.clone(); red.color.set("#c0604c"); red.roughness = 0.8;
     const oak = barrel.mat.clone(); oak.color.set("#7a6450"); oak.roughness = 0.85;
@@ -170,13 +161,14 @@ export class Props {
     this.scorch = this.decals(atlas, 1, SCORCH_SLOTS, "ff-scorch");
     this.tar = this.decals(atlas, 0.15, TAR_SLOTS, "ff-tar");
     this.tarAlpha = this.tar.mesh.geometry.getAttribute("aDecal") as THREE.InstancedBufferAttribute;
-    // the flag rooms: kit flag and banners, the cloth in the team dye (painted texels); the braziers are the arena's
-    // (flintlockArenaView.ts, in its stone set)
-    for (const g of [flag, banner]) paintAttr(g, true);
-    unpaintPole(flag); // only the cloth takes the dye: the pole and finial stay stone
+    // the flag rooms: kit flag and banners in team-dyed wool (weave + folds), undyed trim, no emblem, the flag's pole
+    // dark weathered wood (flintlockCloth.ts); the braziers are the arena's (flintlockArenaView.ts, in its stone set)
+    clothAttrs(flag, "flag");
+    clothAttrs(banner, "banner");
+    wool.colorSpace = THREE.NoColorSpace; // a plain multiplier, no sRGB decode (only the cloth uses this file)
     this.flagGeo = flag;
     this.bannerGeo = banner;
-    this.teamMats = DYES.map((d) => stone(new THREE.MeshStandardMaterial({ color: "#b9b4aa" }), rock, 1 / 30, { value: new THREE.Color(d) }));
+    this.teamMats = DYES.map((d, t) => clothMaterial(d, t, wool, planks));
     for (const b of [this.barrels, this.kegs, this.mantlets, this.cork, this.liquid, this.glass, this.pots, this.scorch, this.tar]) this.group.add(b.mesh);
     this.ready = true;
   }

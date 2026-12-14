@@ -601,6 +601,16 @@ flag room (close)". **For the art-director:** the brief hangs banners on walls; 
 arenas (the walls near the Old Fort bases face ±x, edge-on to the game camera, and Quarry has none). Green cloth reads
 low against Quarry gravel in grey. Review: ~/nexin-art-work/flintlock-level-art/step6/{game-camera,preview}/.
 
+**Step 6 fix 1 (2026-12-14, artist; art-director FAIL on the cloth look).** Flag and banners are dyed wool: the team
+dye times `wool_weave_512.jpg` (Poly Haven `poly_wool_herringbone`, colormass/Rico Cilliers, CC0: greyscale weave with
+3 soft folds per tile baked in, 512 px, 99 KB, loaded linear; one weave tile across the banner's dyed field), dye pulled
+toward grey (Red 0.5, Green 0.1; half of it, all of it on the brightest folds). Rendered (brightest 10% of cloth
+pixels, HSV saturation p90): Red 0.74 Old Fort / 0.71 Quarry (≤ 0.75), Green 0.34 / 0.36 (≤ 0.55). The banner's
+Kenney hexagon-nut emblem is gone (its faces dyed like the field: plain banners); border and top bar undyed wool
+`#6f685c`. Flag pole dark weathered wood (`#5e4838` times the mantlets' planks grain around the pole). One cloth
+material per team (`flintlockCloth.ts`, pure parts `flintlockClothLogic.ts`); the props no longer load the ice rock
+texture, so the texture count is unchanged. Draw calls and tris unchanged. Review: .../step6/fix1/out/.
+
 **Done means** (verifier, live at https://arcade.loki-console.com/flintlock-flags, both arenas, 6+ bot match):
 - Brief Done-means 5-9 and 14 hold: Old Fort reads as a grey keep in late afternoon (cobbles, crenellated kit walls,
   stone stairs, coping parapets); Quarry as a sunken pit at midday haze (gravel, tool-marked cliffs, rock steps, rock
