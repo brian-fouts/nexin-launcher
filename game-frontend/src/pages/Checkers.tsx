@@ -14,6 +14,7 @@ import {
   websocketUrl,
   type GameView,
 } from '../game/protocol'
+import { LAUNCHER_LINK, LOST_TEXT, afterNoTicket, boot, dropTicket, nav } from '../game/rejoin'
 
 const BOARD_SIZE = 8
 const CELL_SIZE = 60
@@ -45,7 +46,11 @@ export default function Checkers() {
   const mouseDownRef = useRef<{ from: [number, number]; piece: number; x: number; y: number } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const url = websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? '')
+  // read once: the ticket leaves the URL on the first state (rejoin R3), the socket must not follow it
+  const [{ url, sessionId }] = useState(() => ({
+    url: websocketUrl(window.location, searchParams, import.meta.env.VITE_GAME_API_URL ?? ''),
+    sessionId: searchParams.get('session_id') ?? '',
+  }))
 
   const connect = useCallback(() => {
     if (!url) return
@@ -56,10 +61,20 @@ export default function Checkers() {
     ws.onclose = () => setStatus('disconnected')
     ws.addEventListener('close', watchPing(ws)) // ping every second, shown next to the framerate (fpsMeter.ts)
     ws.onerror = () => setStatus('disconnected')
+    let welcomed = false
     ws.onmessage = (e) => {
       const msg = parseMessage(e.data)
       if (!msg) return
-      if (msg.type === 'error') {
+      if (msg.type === 'state' && !welcomed) {
+        dropTicket() // first thing: the used ticket leaves the URL before any other request (R3); session_id stays
+        welcomed = true
+      }
+      if (msg.type === 'error' && !welcomed) {
+        // the ticket was refused (used by a reload, expired, game over): one hop to the launcher's rejoin page (R5)
+        const next = afterNoTicket(sessionId, msg.message, LAUNCHER_URL, sessionStorage, Date.now())
+        if (next.kind === 'hop') nav.replace(next.url)
+        else setError(next.kind === 'notice' ? next.text : msg.message)
+      } else if (msg.type === 'error') {
         setError(msg.message)
       } else if (msg.type === 'redirect') {
         if (isSafeRedirect(msg.url)) window.location.assign(msg.url)
@@ -70,7 +85,7 @@ export default function Checkers() {
         setSelected(mc && Array.isArray(mc) && mc.length >= 2 ? [mc[0], mc[1]] : null)
       }
     }
-  }, [url])
+  }, [url, sessionId])
 
   useEffect(() => {
     connect()
@@ -383,25 +398,18 @@ export default function Checkers() {
         <a href={LAUNCHER_URL}>← Back to games</a>
       </p>
 
-      {!url && (
-        <p>
-          Start or join a game from the <a href={LAUNCHER_URL}>game launcher</a>.
-        </p>
-      )}
-      {error && (
-        <p>
-          <span className="badge badge-error">{error}</span>
-        </p>
-      )}
-      {url && !error && status === 'connecting' && (
-        <p style={{ color: 'var(--text-muted)' }}>Connecting…</p>
-      )}
-      {url && !error && status === 'disconnected' && (
-        <p>
-          <span className="badge badge-error">Disconnected</span>{' '}
-          <a href={LAUNCHER_URL}>Back to games</a> to resume.
-        </p>
-      )}
+      {/* the status line above the board: notices never cover the board (owner 2026-12-13); no Rejoin/Resume in the
+          game, that's the launcher's (spec §15) */}
+      <p className="hud-status" role="status" style={{ minHeight: '1.5rem' }}>
+        {!url && (boot.notice
+          ? <><span className="badge badge-error">{boot.notice}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>
+          : <>Start or join a game from the <a href={LAUNCHER_URL}>game launcher</a>.</>)}
+        {error && <><span className="badge badge-error">{error}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>}
+        {url && !error && status === 'connecting' && <span style={{ color: 'var(--text-muted)' }}>Connecting…</span>}
+        {url && !error && status === 'disconnected' && (
+          <><span className="badge badge-error">{LOST_TEXT}</span> <a href={LAUNCHER_URL}>{LAUNCHER_LINK}</a></>
+        )}
+      </p>
 
       {state && screen === 'starting' && status === 'connected' && (
         <div className="card" role="status" style={{ padding: '1.5rem', maxWidth: 420 }}>
