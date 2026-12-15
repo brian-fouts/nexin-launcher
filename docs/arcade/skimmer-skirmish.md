@@ -1571,6 +1571,8 @@ Checked with fort_table / metrics (math only).
       counter to such walls". Owner's answer (2026-12-13, chosen from options):
       "Lob over the slit": grenades arc over one-way slits and their blast passes through them, so defenders behind
       a slit get hit; the slit itself stays. Lasers and missiles keep rule 40.
+- 2026-12-16, owner on the 5 accepted player feedback items (980c315a, 76da95a4, 004cd114, 150adc7b, 8d570529):
+  "lets get that out the door. thats our highest priority". Plan: "Plan: player feedback batch 1".
 
 ## Owner reference screenshots (found 2026-12-13)
 
@@ -1588,6 +1590,76 @@ described style). What they show, and what it means for us:
 | bouncy.jpg | Bright edged wall panels that reflect a beam | Bounce walls look distinct (bright edge) from plain walls |
 | missile-and-laser.jpg, grenade-and-missile.jpg, flag.jpg | Green ships: a sphere with a green iris ring and dark pupil (eyeball). Red ships: spiky 4-point geometric star, red/white. Lasers = short glowing streaks in team colour; missiles leave smoke trails; grenades show a dotted arc | Owner rule 11; shots come straight out of the round hull, no turret |
 | all | Health red / energy blue bars, team score boxes, minimap | We keep these in **our bottom HUD** (owner rule 9), not a side panel |
+
+## Plan: player feedback batch 1 (owner 2026-12-16, highest priority)
+
+**Type:** feedback on a live game. Five player reports, each accepted by the owner with a headline (the headline is
+the ask; player text is context only). Already in Skimmer "What's next" (0e4091b3). **Goal:** ship all five in one
+batched deploy, then mark each shipped with `scripts/feedback.sh ship <id>`.
+
+| id | Headline (owner) | What is built (planner defaults, no owner answer needed) |
+|---|---|---|
+| 980c315a | Direct grenade hits kill instantly | An enemy within 16 px of the burst (grenade radius 4 + hull 12, `GRENADE["kill"]`) loses its whole hull. Shrapnel stays one hit per ship per burst, 30 -> 6. The spawn shield still wards (it is invulnerability). This reverses rule 28's "no instant kill" **for direct hits only**: the owner accepted it later, and since rule 33 the grenade flies at 120 px/s, so you can see it coming. |
+| 76da95a4 | Kill feed, 2s pause before pen | (a) A kill feed in its own fixed bottom-panel slot: the last 6 kills (`killFeed.arrowLine`: "Ann → Bo (grenade)"). Your kills are brass, your deaths rust. It stays filled while you are dead or in the pen and keeps updating (kill events are already news, sent past the screen). Kill lines leave the top message line, which keeps flags, switches and notices. (b) On death the wreck spot holds for 2 s, then the ship goes to the pen. The 2 s counts **inside** the Respawn wait, so pen time = wait - 2 (a wait under 2 s means no pen stop) and the captures math is unchanged. During the pause the ship is dead: not drawn as a ship, not hittable, not in the bot sight table. The camera stays on the wreck and the pen line shows the countdown. |
+| 004cd114 | Fix first-move speed burst, bots on walls | Burst, likely cause (game-dev confirms with a failing test first): `OwnPredictor` keeps its input history across `stop()`. The first reconcile after a spawn then replays up to a round trip of ticks held before death. Fix: clear the history when the prediction stops or restarts. Bots: straight-line steering uses a centre-line `clear_line`, so a 12 px hull catches wall corners. Fix: a hull-width line check (3 parallel lines at ±R), plus a watchdog: after 0.5 s with no progress, steer by the field. |
+| 150adc7b | Center health and energy in HUD | Hull (red) and energy (blue) bars sit centred under the play view (the bar centres ±8 px of the panel centre at 1280 and 1920 px), with the special strip under them. The kill feed + pen line take the old left column. Board and minimap stay at the right. The HUD keeps its size (BAR_H 194, TOP_H 40). Exact boxes: art-director brief. |
+| 8d570529 | Drop the flag to fight | **F** drops the carried flag where the ship is (not WASD, not Q; it shows in the hint row "F: drop flag" while carrying). It uses the death-drop rules: a 2 s `PICKUP_DELAY` for everyone, the 20 s return timer, and an enemy touching its own dropped flag returns it. Carrier speed is back to normal at once. Works for the neutral flag too, and does nothing in Deathmatch/Switches. Bots never drop (default). Message line: "Ann dropped Red's flag". |
+
+### Steps (test natively; no per-step deploys; one batched deploy, step 9)
+
+1. **game-designer, -: numbers brief.** Grenade with a direct-hit kill: recompute `grenade_damage` (closed form,
+   direct hit = 100) and set a new `GRENADE["regen"]` so the damage per alive minute spread stays within ±15% (target
+   ±2%). Re-check the captures formula with the 2 s pause inside the wait (no change expected) and with a voluntary
+   flag drop (carrier can drop and fight: `n_d` unchanged; note any effect). Math only, no simulation. Written into
+   this section as "Brief: feedback batch 1".
+2. **game-dev, arcade-backend: grenade direct hit kills** (980c315a). `_burst`: direct hit -> `damage(e, e.hp, ...)`;
+   regen from step 1; the `GRENADE` comment, `SPECIALS["grenade"]["strength"]` ("a direct hit kills; shrapnel up to 30")
+   and CAUSES counter text. Tests (`test_skimmer.py`): a direct hit kills from full hull; a shielded ship takes
+   nothing; shrapnel still one hit per ship ≤ 30; the DPM spread test with the new regen; old "never kills in one
+   hit" asserts updated to shrapnel only.
+3. **game-dev, arcade-backend + arcade-frontend: 2 s pause before the pen** (76da95a4 b). `_kill` sets a `down`
+   timer, `_tick_skiff` calls `_to_pen` when it ends (respawn keeps counting from death); `view` sends your own ship's
+   `down` state; the client keeps the camera on the wreck. Tests: still at the death spot at 1.9 s, in the pen at
+   2.1 s; wait 1 s -> spawns at 1 s with no pen stop; not hittable, not in `_bot` foes, not in others' `s` list.
+4. **art-director, -: HUD layout brief** (150adc7b + kill feed slot). Bottom panel at 1280x720 and 1920x1080: the
+   centred hull/energy + strip box, the kill feed (6 rows) + pen line column, board, minimap; fixed boxes (H2), HUD
+   palette, no size change. Written in `docs/art/skimmer-skirmish.md`.
+5. **game-dev, arcade-frontend: centred bars + kill feed** (150adc7b, 76da95a4 a), per the step 4 brief.
+   `skimmer.ts` + a DOM-free `skimmerLogic.ts` `KillFeed` (ring of 6, line + kind). Tests: feed element inside
+   `.hud-bottom`, not over the canvas; it keeps its rows through death and the pen; 7th kill drops the oldest; your
+   kill = brass, your death = rust; write counter 0 on 100 steady snapshots (D2); S1 name injection renders as text;
+   H1 canvas top/height unchanged; bars' centre ±8 px of the panel centre at 1280 and 1920; kill lines no longer posted
+   to the message line.
+6. **game-dev, arcade-frontend (+ arcade-backend check): first-move speed burst** (004cd114 a). Failing test first:
+   hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ 240 px/s (+ carry on a
+   conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt. Fix as found.
+7. **game-dev, arcade-backend: bots stuck on walls** (004cd114 b). Hull-width straight-line check + 0.5 s no-progress
+   watchdog in `_bot_steer`. Tests: on every v2 arena, a bot placed at each open tile beside a wall corner, with a
+   goal past the corner, gains ≥ 1 tile toward it within 1 s (deterministic, short runs: the whole test < 20 s);
+   existing bot gates and fair perception tests unchanged.
+8. **game-dev, arcade-backend + arcade-frontend: drop the flag** (8d570529). Input field `drop: 1` (edge, from F
+   keydown, not on repeat); server `_drop_flag(s)` shares the `_kill` drop code; hint row "F: drop flag" while
+   carrying. Tests: drop -> state `dropped` at the ship, `wait` 2 s, carrier speed 240 again; repick after 2 s;
+   enemy touch returns it; no-op without a flag and in Deathmatch/Switches; the F key never fires or moves; the hint
+   lands in `.hud-hint`; the message lands in the top message line.
+9. **deployer, arcade-backend arcade-frontend matchmaker-frontend:** move the five Skimmer `next` items to `new` under the
+   deploy date (newest first, one entry per date), `scripts/deploy.sh arcade-backend arcade-frontend matchmaker-frontend`,
+   then `scripts/feedback.sh ship` for 980c315a 76da95a4 004cd114 150adc7b 8d570529.
+10. **game-designer review** (steps 1-3, 7-8 numbers and bot behaviour, live) and **art-director review** (step 5 on
+   the live site, 1280x720 + 1920x1080, 2 views). FAILs go back to their step and redeploy.
+
+### Done means (verifier, live site, a Skimmer CTF room with bots)
+
+- A grenade burst on an enemy hull kills it from full health (kill feed shows "(grenade)"); shrapnel alone never
+  takes more than 30.
+- After dying, the camera stays at the death spot ~2 s, then the pen; the pen countdown still ends at the Respawn wait.
+- The kill feed in the bottom panel lists the last kills, stays visible while dead and in the pen, and nothing new
+  covers the play view.
+- Hull and energy bars sit centred under the play view at 1280 and 1920 px wide; HUD height unchanged.
+- Leaving the pen and moving at once: no speed burst (the bench `pred.gap` after spawn < 8 px).
+- Bots don't sit against walls (watch 2 minutes of 6v6: no bot still for > 1 s against a wall while it has a goal).
+- Carrying a flag, F drops it with the "F: drop flag" hint shown; you can fight and pick it up again after 2 s.
+- What's new for Skimmer lists the five items under the deploy date; all five feedback ids show `shipped`.
 
 ## Plan: v2 rework (owner corrections 2026-12-13)
 
