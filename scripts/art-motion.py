@@ -2,7 +2,8 @@
 """Motion review recorder: films every clip of one Menagerie creature, frame by frame, as the page really plays it.
 
 Stills hide motion faults (owner 2026-12-11: the werewolf and the harpy passed reviews made from single frames). This opens
-the real Menagerie (live by default) with ?review=<view>, which pins the camera to the creature's heading, fakes the
+the real Menagerie (local vite preview by default; --live for the public site, which spends the CloudFront
+allowance: owner 2026-12-16) with ?review=<view>, which pins the camera to the creature's heading, fakes the
 page clock (Playwright clock: requestAnimationFrame and performance.now) and steps it 1/fps s at a time, so every frame
 lands at an exact time however slow the render. Per view and clip it writes:
   <out>/<view>/<clip>/f000.png ...   every frame
@@ -11,7 +12,7 @@ lands at an exact time however slow the render. Per view and clip it writes:
 and <out>/index.json (clip, view, seconds, frame count, paths).
 
 Needs Python 3 with playwright 1.49 + Pillow, and Google Chrome (venv: ~/nexin-art-work/motion-venv). Sound is muted.
-Usage: art-motion.py <creature id> <out dir> [--base URL] [--views side,front,game] [--fps 15] [--detail high|low]
+Usage: art-motion.py <creature id> <out dir> [--base URL | --live] [--views side,front,game] [--fps 15] [--detail high|low]
        [--only 'Talon rake,Hit']   film only these buttons
        [--gait-seconds 3]          how long each gait (walk, run, Stand still) is filmed: an idle with a slow weight
                                    shift needs a whole sway cycle (heroes: 8 s)
@@ -84,23 +85,41 @@ def record(page, view_dir, label, fps, until_done, gait_seconds=GAIT_SECONDS):
     return paths, times
 
 
-def main(argv=None):
+LOCAL = "http://localhost:4173"  # vite preview of matchmaker-frontend with the art at /art (as scripts/art-frames.mjs)
+LIVE = "https://matchmaker.loki-console.com"
+
+
+def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("pick")
     ap.add_argument("out")
-    ap.add_argument("--base", default="https://matchmaker.loki-console.com")
+    # Local by default: every live run downloads the creature's models through CloudFront, whose free allowance we
+    # nearly use up on our own (owner 2026-12-16). --live only to check what players get after a deploy.
+    ap.add_argument("--base", default=None)
+    ap.add_argument("--live", action="store_true", help=f"film the public site ({LIVE})")
     ap.add_argument("--views", default="side,front,game")
     ap.add_argument("--fps", type=int, default=15)
     ap.add_argument("--detail", default="high")
     ap.add_argument("--only", default="", help="comma-separated button labels to film (default: every button)")
     ap.add_argument("--gait-seconds", type=float, default=GAIT_SECONDS, help="seconds to film each gait (idle included)")
     a = ap.parse_args(argv)
+    if a.live and a.base:
+        ap.error("--live and --base: pick one")
+    a.base = (LIVE if a.live else a.base or LOCAL).rstrip("/")
+    return a
+
+
+def main(argv=None):
+    a = parse_args(argv)
     from playwright.sync_api import sync_playwright
     index = []
     with sync_playwright() as pw:
         b = pw.chromium.launch(channel="chrome", args=["--mute-audio", "--use-angle=metal", "--autoplay-policy=user-gesture-required"])
+        # One context for every view: its HTTP cache keeps the models after the first view (a page per new context
+        # downloaded the whole creature again per view).
+        ctx = b.new_context(viewport={"width": 1280, "height": 900})
         for v in a.views.split(","):
-            page = b.new_page(viewport={"width": 1280, "height": 900})
+            page = ctx.new_page()
             page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:300], file=sys.stderr))
             page.goto(f"{a.base}/menagerie?pick={a.pick}&review={v}&detail={a.detail}")
             page.wait_for_function("window.menagerie && !document.querySelector('.mng-loading')", timeout=120000)
@@ -132,6 +151,7 @@ def main(argv=None):
                     page.locator(".mng-buttons button").first.click()  # bring it back for the next view
                     page.clock.run_for(800)
             page.close()
+        ctx.close()
         b.close()
     with open(os.path.join(a.out, "index.json"), "w") as f:
         json.dump(index, f, indent=1)

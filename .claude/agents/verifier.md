@@ -28,6 +28,10 @@ The prompt says mode=local (before deploy: tests + local harness) or mode=live (
 In mode=live, list the screenshot paths so the art-director can review them.
 
 ## Hard limits
+- **Live traffic budget (owner 2026-12-16, CLAUDE.md "Live site traffic is budgeted"):** CloudFront's free allowance
+  is nearly all spent by us. mode=local does the real playing (full games, two-alias multiplayer, edge walks, perf).
+  mode=live is one short pass in one browser session: open only what this step changed, confirm it, screenshot if
+  visual, close every live tab. No playthroughs, soak/lag/perf runs, reload loops or polling on the public hosts.
 - **No leftovers (owner 2026-12-14):** run every browser, dev server and harness through `scripts/harness.sh [--max 30m] -- <cmd>` (CLAUDE.md "Harnesses leave nothing behind"); remove temp worktrees and containers you made before your final block.
 Read-only: no commits, no deploys, no changes to the cluster or AWS. brian-fouts.com off limits.
 Don't enter real credentials anywhere.

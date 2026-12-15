@@ -416,3 +416,9 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   target 30m). Heartbeats cause under 40% of the db's connection churn (App cache refresh, 12/min); the rest is other
   API traffic + autovacuum across 6 databases, so the pooling fallback was not applied (docs/tech/rejoin.md P1).
   matchmaker-backend `requests.cpu` 100m -> 62m (p95 51m x 1.2).
+- 2026-12-16: **CloudFront free-tier warning (50% by Dec 16).** Found: origin logs (24 h, probes/heartbeats excluded)
+  ~3.4k public requests/day, HeadlessChrome (our harnesses) 42%; unversioned TD/arcade art is no-cache (revalidated
+  every load), and fresh headless profiles re-download everything. The game-server heartbeats (15k/h) are in-cluster and
+  never touch CloudFront; game sockets stream 0.03-0.27 GB/h each. Changes: scripts/art-motion.py defaults to the local
+  preview (`--live` opt-in) and reuses one browser context across views; CLAUDE.md "Live site traffic is budgeted";
+  verifier mode=live = one short pass. Couldn't read CloudFront metrics: nexin-terraform lacks cloudwatch:GetMetricStatistics.

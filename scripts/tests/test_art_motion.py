@@ -21,5 +21,17 @@ class FilmSeconds(unittest.TestCase):
     def test_actions_keep_their_cap(self):
         self.assertEqual(m.film_seconds(True, 8.5), m.MAX_ACTION_SECONDS)
 
+class Base(unittest.TestCase):
+    """Local by default: live runs spend the CloudFront free allowance (owner 2026-12-16)."""
+    def test_default_is_the_local_preview(self):
+        self.assertEqual(m.parse_args(["wolf", "/tmp/o"]).base, m.LOCAL)
+    def test_live_is_opt_in(self):
+        self.assertEqual(m.parse_args(["wolf", "/tmp/o", "--live"]).base, m.LIVE)
+    def test_base_overrides(self):
+        self.assertEqual(m.parse_args(["wolf", "/tmp/o", "--base", "http://x:1/"]).base, "http://x:1")
+    def test_live_and_base_conflict(self):
+        with self.assertRaises(SystemExit):
+            m.parse_args(["wolf", "/tmp/o", "--live", "--base", "http://x:1"])
+
 if __name__ == "__main__":
     unittest.main()

@@ -52,7 +52,8 @@ Owner 2026-12-11: every animation so far was bad and the art director caught non
 frames. Rules:
 
 1. Record it yourself, from the real page: `~/nexin-art-work/motion-venv/bin/python scripts/art-motion.py <id> <out>`
-   (live site by default; `--base http://localhost:5173` for a local build). It films every button of the creature in
+   (local preview at localhost:4173 by default, `--base <url>` for another local build; `--live` only for the
+   one post-deploy check, since live runs spend the CloudFront allowance). It films every button of the creature in
    the Menagerie from side, front and the game camera, and writes a 12-frame strip per clip plus every frame and a GIF.
 2. Open **every** clip's strip in **every** view with Read. Where something changes fast (a strike, a hit, a death, a
    loop seam), open the individual frames around it (`<view>/<clip>/fNNN.png`, 1/15 s apart). Check the loop seam: the

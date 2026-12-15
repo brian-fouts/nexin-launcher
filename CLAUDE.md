@@ -202,6 +202,18 @@ else that touches Docker (`docker build/run/compose`, `docker system prune`, vol
 jobs. Long waits are normal: run queued commands in the background, never delete tickets by hand. Deploy phase
 timings: `.git/deploy-times.log`.
 
+## Live site traffic is budgeted (owner 2026-12-16)
+
+AWS warned that CloudFront was at 50% of its monthly free allowance by Dec 16, and our own agents are nearly all of
+the traffic (24 h of origin logs: HeadlessChrome 42% of page/asset requests, more than any real player; fresh
+profiles download every bundle, model and texture again). Rules:
+- Develop, film, benchmark and soak-test against **local** builds (vite preview / docker-compose), never the public
+  hosts. Scripts that can target live default to local; `--live` is opt-in (scripts/art-frames.mjs, scripts/art-motion.py).
+- After a deploy, the live check is **one short pass**: one browser session, only the pages the step changed, a few
+  minutes, then close it. No full playthroughs, perf/lag runs, reload loops or polling of public URLs on live.
+  Prefer `curl -sI` when rendering isn't needed. Reuse one browser context per run so its cache works.
+- Never leave a tab on a live game open: game sockets stream state until closed.
+
 ## Harnesses leave nothing behind (owner 2026-12-14)
 
 Leftovers filled the owner's disk and slowed the Mac to a crawl (386 Chrome profiles = 22 GB of temp folders,
