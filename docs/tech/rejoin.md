@@ -10,8 +10,13 @@ Facts checked (2026-12-15):
 - `REGISTRY.check_player_ticket` returns early for any rostered identity (no full/reserved check), and
   `POST sessions/<id>/tickets` hands a **join** ticket to any non-member while seats are free. So "no ticket for
   non-members" is today only enforced by the client choosing not to POST.
-- **No rate limiting exists** in matchmaker-backend (no DRF throttles, no `NUM_PROXIES`): `sharing-links.md` S4 was
-  never implemented.
+- Rate limits and write-Origin checks already exist on origin (corrected in round 2): `api/v2/throttles.py`
+  (per-IP / per-identity DRF throttles, LocMem), `NUM_PROXIES=2`, 30/min per IP on tickets (S4, landed with §12),
+  `NEXIN_WRITE_ORIGINS`. Missing for this plan: per-identity limits on tickets and `me/sessions`, and the Origin check
+  on ticket/create/`identity/*` POSTs.
+- Scope: 8 roster-locked games (Castle Squabble, Chonk Sticks, Capture the Flag, Skimmer Skirmish, Bling My Grunt,
+  Checkers, Hold'em, Tower Defense). Bounty Hunters, Ice Shenanigans, Polar Pickup and Shroom World are not
+  roster-locked and are out of scope.
 - Heartbeat load, live (60 s of logs): 252 `POST server/heartbeat`/min (21 game servers x 5 s), 9 app-token/min,
   ~19 `GET games`/min. `kubectl top`: **matchmaker-backend 258m CPU** (request 100m, no CPU limit), **db 126m**.
   Each heartbeat authenticates with `App.objects.get(...)` (`api/authentication.py`) and Django's default
@@ -51,10 +56,10 @@ Facts checked (2026-12-15):
   sessionStorage key `rejoin:<session_id>` with a timestamp; at most one hop per 30 s per session per tab; a second
   failure shows the notice in the HUD status slot with a link to the launcher. Tests on both sides, incl. a
   non-UUID `session_id` and a ticket response pointing at `https://evil.com`.
-- **R6 Rate limits.** Implement `sharing-links.md` S4 now (DRF scoped throttles, LocMem, client IP from our proxy
-  chain via `NUM_PROXIES`, never the first XFF entry), plus: `POST sessions/<id>/tickets` 30/min per identity and
-  60/min per IP; `GET me/sessions` 60/min per identity. 429 with `Retry-After`. Tests: 429 after the limit; spoofed
-  leading XFF entry does not reset the bucket.
+- **R6 Rate limits.** Reuse `api/v2/throttles.py` and the existing S4 per-IP rates / `NUM_PROXIES` (client IP never
+  the first XFF entry). Add: `POST sessions/<id>/tickets` 30/min per identity and 60/min per IP; `GET me/sessions`
+  60/min per identity. 429 with `Retry-After`. Tests: 429 after the limit; spoofed leading XFF entry does not reset
+  the bucket.
 - **R7 Session end.** On `complete`, abandon (arcade 90 s / lobby 120 s, Checkers lobby 120 s) or the 15-minute
   grace: the session drops out of `me/sessions` and `actions` on the next request (no stale chip longer than one
   poll), `POST tickets` -> 404 `ENDED`, and a ticket minted just before the end is refused by the game server
@@ -87,7 +92,7 @@ Facts checked (2026-12-15):
 
 ## State-restore test standard (every roster game, backend)
 
-One test module per game family (`arcade/tests/test_rejoin.py` parametrized over the catalog, Hold'em, Checkers,
+One test module per game family (`arcade/tests/test_rejoin.py` parametrized over the 5 roster-locked arcade games, Hold'em, Checkers,
 TD), using the real room/session code with a fake clock, no sleeps, < 2 s per game:
 
 1. Two identities A, B (TD: A only) join with tickets and start; advance to a non-trivial state (A has score/kills,
@@ -103,7 +108,8 @@ TD), using the real room/session code with a fake clock, no sleeps, < 2 s per ga
 7. A different identity C with a valid player ticket cannot take A's seat; after the abandon window/complete, A's new
    ticket is refused and no session is re-created.
 8. Two sockets for A: both receive updates; closing one leaves A connected.
-9. Frontend (per family): reload with used ticket -> exactly one hop; URL has no `ticket` after hello but keeps
-   `session_id`; notice renders in the HUD status slot, nothing over the play area.
+9. Frontend (per family, its own test file, e.g. `arcade-frontend/src/rejoin.test.ts`): reload with used ticket ->
+   exactly one hop; URL has no `ticket` after hello but keeps `session_id`; guard blocks a second hop within 30 s;
+   notice renders in the HUD status slot, nothing over the play area; nginx config sets `Referrer-Policy`.
 
 A game that cannot pass 5 without code changes gets them in its step; no game is skipped.
