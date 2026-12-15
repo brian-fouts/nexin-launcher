@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LobbyInfo, SessionInfo } from './api'
 import {
   aliasError, botsAtStart, botsStepper, defaultSettings, lobbyNextPollMs, lobbyPollMs, parseRetryAfter, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
-  sessionButtons, settingsError,
+  isMine, sessionButtons, settingsError, YOU_ARE_IN,
 } from './logic'
 
 const s = (actions: Partial<SessionInfo['actions']>): SessionInfo => ({
@@ -15,10 +15,21 @@ describe('sessionButtons', () => {
   it('free seat: Join + Watch', () => {
     expect(kinds(sessionButtons(s({ join: true, watch: true }), true, 'creatable'))).toEqual(['join', 'watch'])
   })
-  it('rostered player who left: Resume', () => {
-    const r = sessionButtons(s({ resume: true, watch: true }), true, 'creatable')
-    expect(kinds(r)).toEqual(['resume', 'watch'])
+  it('your seat (spec §15): Rejoin, also from the old `resume` key alone', () => {
+    const r = sessionButtons(s({ rejoin: true, resume: true, watch: true }), true, 'creatable')
+    expect(kinds(r)).toEqual(['rejoin', 'watch'])
+    expect(r.buttons[0].label).toBe('Rejoin')
     expect(r.status).toBeNull()
+    expect(kinds(sessionButtons(s({ resume: true }), true, 'creatable'))).toEqual(['rejoin'])
+    expect(kinds(sessionButtons(s({ rejoin: false, resume: false, join: true }), true, 'creatable'))).toEqual(['join'])
+  })
+  it("isMine: you_are_in, else actions.rejoin, else resume; the chip text", () => {
+    expect(isMine({ ...s({}), you_are_in: true })).toBe(true)
+    expect(isMine({ ...s({ resume: true }), you_are_in: false })).toBe(false)
+    expect(isMine(s({ rejoin: true }))).toBe(true)
+    expect(isMine(s({ resume: true }))).toBe(true)
+    expect(isMine(s({}))).toBe(false)
+    expect(YOU_ARE_IN).toBe("You're in this game")
   })
   it('full: (Full) + Watch, no Join', () => {
     const r = sessionButtons(s({ full: true, watch: true }), true, 'creatable')

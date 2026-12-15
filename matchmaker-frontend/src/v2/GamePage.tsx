@@ -5,7 +5,8 @@ import { v2, type GameDetail, type SettingField } from './api'
 import { REFRESH_MS } from './GamesPage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { synopsis } from './synopsis'
-import { defaultSettings, lobbyRowLabel, sessionButtons, settingsError, stateLabel } from './logic'
+import { defaultSettings, isMine, lobbyRowLabel, sessionButtons, settingsError, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
+import { pickTicket } from './InvitePage'
 import { UpdatesPanel } from '../updates/Updates'
 import { gamePath, gameUrl, inviteUrl, shareLink, type ShareResult } from './share'
 import FeedbackForm from '../feedback/FeedbackForm'
@@ -17,11 +18,13 @@ function go(url: string) {
 export default function GamePage() {
   const { gameId = '' } = useParams()
   const me = useIdentity()
-  const game = useQuery({ queryKey: ['v2', 'game', gameId], queryFn: () => v2.game(gameId), refetchInterval: REFRESH_MS })
+  // paused while the tab is hidden (rejoin.md P3)
+  const game = useQuery({ queryKey: ['v2', 'game', gameId], queryFn: () => v2.game(gameId), refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: false })
   const [creating, setCreating] = useState(false)
   const [giving, setGiving] = useState(false)
   const ticket = useMutation({
-    mutationFn: (a: { sessionId: string; role: 'player' | 'watcher' }) => v2.ticket(a.sessionId, a.role),
+    mutationFn: (a: { sessionId: string; kind: ButtonKind }) => pickTicket(a.sessionId, a.kind),
     onSuccess: (r) => go(r.url),
   })
   const hasIdentity = !!me.data
@@ -105,6 +108,7 @@ export default function GamePage() {
                     {s.watchers_allowed && s.watchers.max > 0 ? ` · ${s.watchers.count}/${s.watchers.max} watching` : ''}
                   </span>
                   <span data-testid="roster" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    {isMine(s) && <span className="v2-chip v2-chip-mine" data-testid="you-are-in">{YOU_ARE_IN}</span>}
                     {(s.roster ?? []).map((p, i) => (
                       <span key={i} className="v2-chip">{p.host ? '👑 ' : ''}{p.name}</span>
                     ))}
@@ -121,7 +125,7 @@ export default function GamePage() {
                         disabled={b.disabled || ticket.isPending}
                         title={b.hint}
                         onClick={() =>
-                          ticket.mutate({ sessionId: s.session_id, role: b.kind === 'watch' ? 'watcher' : 'player' })
+                          ticket.mutate({ sessionId: s.session_id, kind: b.kind })
                         }
                       >
                         {b.label}

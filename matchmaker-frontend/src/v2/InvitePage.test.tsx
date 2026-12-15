@@ -102,10 +102,19 @@ describe('InvitePage', () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/tickets'))?.body).toEqual({ role: 'watcher' }))
   })
 
-  it('a rostered player gets Resume', async () => {
-    sessionReply = () => ({ status: 200, body: invite({ state: 'in_progress' }, { resume: true, join: false }) })
+  it("a rostered player sees You're in this game + Rejoin, which asks only for their own seat", async () => {
+    sessionReply = () => ({ status: 200, body: invite({ state: 'in_progress', you_are_in: true }, { rejoin: true, resume: true, join: false }) })
     renderPage()
-    expect(await screen.findByRole('button', { name: 'Resume' })).toBeTruthy()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejoin' }))
+    expect(screen.getByTestId('you-are-in').textContent).toBe("You're in this game")
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith('/tickets'))?.body).toEqual({ role: 'player', intent: 'rejoin' }))
+  })
+
+  it("others see no chip and no Rejoin", async () => {
+    renderPage()
+    await screen.findByRole('button', { name: 'Join' })
+    expect(screen.queryByTestId('you-are-in')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Rejoin' })).toBeNull()
   })
 
   it('a live match links to its game by friendly name', async () => {

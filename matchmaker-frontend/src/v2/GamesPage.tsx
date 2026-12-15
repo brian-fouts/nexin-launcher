@@ -1,7 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { v2 } from './api'
+import { v2, type MySession } from './api'
+import { stateLabel, YOU_ARE_IN } from './logic'
+import { safeGameUrl } from './rejoin'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { listingPicture, type ListingPicture } from './listingArt'
 import { synopsis } from './synopsis'
@@ -9,6 +11,8 @@ import FeedbackForm from '../feedback/FeedbackForm'
 import { gamePath } from './share'
 
 export const REFRESH_MS = 3000
+/** "Your games" poll (rejoin.md P3): 10 s, never the 3 s list cadence. */
+export const MY_GAMES_MS = 10000
 /** Cards above the fold load their picture eagerly; the rest lazily (tech L5). */
 export const EAGER_PICTURES = 4
 
@@ -44,9 +48,50 @@ function PitchCard() {
   )
 }
 
-export default function GamesPage() {
+/** "Your games" (spec §15): the fixed-roster matches you hold a seat in, each with Rejoin. Only with a name; polled
+ * every 10 s while the tab is visible, again on focus and whenever the landing page mounts. */
+function YourGames({ refreshMs }: { refreshMs: number }) {
+  const mine = useQuery({
+    queryKey: ['v2', 'me', 'sessions'], queryFn: v2.mySessions, refetchInterval: refreshMs,
+    refetchIntervalInBackground: false, refetchOnWindowFocus: 'always', refetchOnMount: 'always',
+  })
+  const rejoin = useMutation({
+    mutationFn: (s: MySession) => v2.rejoin(s.session_id),
+    onSuccess: (r) => {
+      const url = r.kind === 'url' ? safeGameUrl(r.url) : null
+      if (url) window.location.assign(url)
+      else void mine.refetch()  // ended or no longer yours: the row goes away
+    },
+  })
+  const rows = mine.data ?? []
+  if (rows.length === 0) return null
+  return (
+    <section aria-label="Your games">
+      <h2 style={{ margin: '0.5rem 0' }}>Your games</h2>
+      <ul className="v2-list">
+        {rows.map((s) => (
+          <li key={s.session_id} className="v2-card" data-testid="my-game">
+            <div className="v2-card-body">
+              <Link to={gamePath(s.game_id)} className="v2-title">{s.game_name}</Link>
+              <span className="v2-muted">{stateLabel(s)}</span>
+            </div>
+            <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: 'auto' }}>
+              <span className="v2-chip v2-chip-mine">{YOU_ARE_IN}</span>
+              <button type="button" disabled={rejoin.isPending} onClick={() => rejoin.mutate(s)}>Rejoin</button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      {rejoin.isError && <p role="alert" className="v2-error">{(rejoin.error as Error).message}</p>}
+    </section>
+  )
+}
+
+export default function GamesPage({ myGamesMs = MY_GAMES_MS }: { myGamesMs?: number }) {
   const me = useIdentity()
-  const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: REFRESH_MS })
+  // paused while the tab is hidden (rejoin.md P3)
+  const games = useQuery({ queryKey: ['v2', 'games'], queryFn: v2.games, refetchInterval: REFRESH_MS,
+    refetchIntervalInBackground: false })
   return (
     <div className="v2-page">
       <div className="v2-row">
@@ -54,6 +99,7 @@ export default function GamesPage() {
         <IdentityBadge />
       </div>
       {me.isSuccess && !me.data && <AliasPrompt />}
+      {me.data && <YourGames refreshMs={myGamesMs} />}
       {games.isLoading && <p className="v2-muted">Loading…</p>}
       {games.isError && <p className="v2-error">Couldn't load the games list.</p>}
       {games.data?.length === 0 && <p className="v2-muted">No games are running right now.</p>}

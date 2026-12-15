@@ -319,6 +319,7 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 
 /* a player in a session's roster (owner: show who is in each game) */
 .v2-chip { background: rgba(255,255,255,.08); border-radius: 999px; padding: 0.1rem 0.55rem; font-size: 0.85em; }
+.v2-chip-mine { background: rgba(80, 200, 120, .22); font-weight: 600; }
 
 /* What's next / What's new (owner 2026-12-12: short bullets, next on top, newest first) */
 .v2-updates { display: flex; flex-direction: column; gap: 0.75rem; }

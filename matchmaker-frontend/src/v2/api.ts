@@ -10,7 +10,8 @@ export interface SettingField {
   max?: number
   default?: string | number | boolean
 }
-export interface Actions { resume: boolean; join: boolean; watch: boolean; full: boolean }
+/** `rejoin`: you hold a seat in this fixed-roster match (spec §15); `resume` is its old name, kept one deploy. */
+export interface Actions { rejoin?: boolean; resume: boolean; join: boolean; watch: boolean; full: boolean }
 export interface SessionInfo {
   session_id: string
   state: 'waiting' | 'in_progress' | 'complete'
@@ -21,7 +22,19 @@ export interface SessionInfo {
   watchers: { count: number; max: number }
   watchers_allowed: boolean
   actions: Actions
+  /** you hold a seat in this fixed-roster match (same rule as `actions.rejoin`) */
+  you_are_in?: boolean
 }
+/** "Your games" (`GET me/sessions`, spec §15): the live fixed-roster matches you hold a seat in. */
+export interface MySession {
+  game_id: string
+  game_name: string
+  session_id: string
+  state: SessionInfo['state']
+  you_are_in: boolean
+}
+/** `POST tickets {intent: rejoin}`: your seat's URL, or why there is none (never a join of someone else's game). */
+export type RejoinResult = { kind: 'url'; url: string } | { kind: 'ended' } | { kind: 'not_in' }
 export interface GameSummary {
   game_id: string
   /** friendly URL name (`/games/checkers`); UUIDs in launcher URLs are for sessions only */
@@ -126,7 +139,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   const body = await res.json().catch(() => ({}))
   if (!res.ok) {
     const retry = res.status === 429 ? parseRetryAfter(res.headers.get('Retry-After'), Date.now()) : null
-    throw new ApiError(res.status, body.detail ?? `Request failed (${res.status})`, body, retry)
+    throw new ApiError(res.status, body.detail ?? body.error ?? `Request failed (${res.status})`, body, retry)
   }
   return body as T
 }
@@ -167,9 +180,23 @@ export const v2 = {
   feedback: (input: FeedbackInput) =>
     call<{ id: string }>('/feedback', { method: 'POST', body: JSON.stringify(input) }),
   updates: () => call<unknown>('/updates'),
-  ticket: (sessionId: string, role: 'player' | 'watcher') =>
+  ticket: (sessionId: string, role: 'player' | 'watcher', intent?: 'rejoin') =>
     call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
       method: 'POST',
-      body: JSON.stringify({ role }),
+      body: JSON.stringify(intent ? { role, intent } : { role }),
     }),
+  mySessions: async (): Promise<MySession[]> => (await call<{ sessions: MySession[] }>('/me/sessions')).sessions,
+  rejoin: async (sessionId: string): Promise<RejoinResult> => {
+    try {
+      const r = await call<{ url: string }>(`/sessions/${encodeURIComponent(sessionId)}/tickets`, {
+        method: 'POST',
+        body: JSON.stringify({ role: 'player', intent: 'rejoin' }),
+      })
+      return { kind: 'url', url: r.url }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) return { kind: 'ended' }
+      if (e instanceof ApiError && e.status === 409) return { kind: 'not_in' }
+      throw e
+    }
+  },
 }

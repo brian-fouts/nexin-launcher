@@ -44,8 +44,16 @@ function Where() {
   return <span data-testid="where">{useLocation().pathname}</span>
 }
 
-function renderPage(at = '/games/checkers') {
+function renderPageWithClient(at = '/games/checkers') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return { qc, ...renderWith(qc, at) }
+}
+
+function renderPage(at = '/games/checkers') {
+  return renderWith(new QueryClient({ defaultOptions: { queries: { retry: false } } }), at)
+}
+
+function renderWith(qc: QueryClient, at: string) {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[at]}>
@@ -195,6 +203,43 @@ describe('GamePage', () => {
     fireEvent.click(rows[0].querySelector('button')!)
     await waitFor(() => expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=j'))
     expect(calls.find((c) => c.path === '/sessions/s1/tickets')?.body).toEqual({ role: 'player' })
+  })
+
+  it("your match (spec §15): You're in this game + Rejoin, asking only for your own seat; others get neither", async () => {
+    const mine = { ...game.sessions[1], session_id: 's2', you_are_in: true,
+      actions: { rejoin: true, resume: true, join: false, watch: true, full: true } }
+    handler = (path, init) => path === '/games/checkers'
+      ? { status: 200, body: { ...game, sessions: [game.sessions[0], mine] } } : signedIn(path, init)
+    renderPage()
+    const rows = await screen.findAllByTestId('session')
+    expect(rows[0].querySelector('[data-testid="you-are-in"]')).toBeNull()
+    expect(rows[0].textContent).not.toContain('Rejoin')
+    expect(rows[1].querySelector('[data-testid="you-are-in"]')?.textContent).toBe("You're in this game")
+    expect(rows[1].textContent).not.toContain('(Full)')
+    const rejoin = rows[1].querySelector('button')!
+    expect(rejoin.textContent).toBe('Rejoin')
+    fireEvent.click(rejoin)
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=j'))
+    expect(calls.find((c) => c.path === '/sessions/s2/tickets')?.body).toEqual({ role: 'player', intent: 'rejoin' })
+  })
+
+  it('Rejoin refused (not yours any more) shows the reason', async () => {
+    const mine = { ...game.sessions[1], you_are_in: true, actions: { rejoin: true, resume: true, join: false, watch: true, full: true } }
+    handler = (path, init) => path === '/games/checkers' ? { status: 200, body: { ...game, sessions: [mine] } }
+      : path.endsWith('/tickets') ? { status: 409, body: { error: "You're not in this game." } } : signedIn(path, init)
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Rejoin' }))
+    expect((await screen.findByRole('alert')).textContent).toBe("You're not in this game.")
+    expect(assign).not.toHaveBeenCalled()
+  })
+
+  it('the 3 s game poll pauses while the tab is hidden (P3)', async () => {
+    handler = signedIn
+    const { qc } = renderPageWithClient()
+    await screen.findAllByTestId('session')
+    const q = qc.getQueryCache().find({ queryKey: ['v2', 'game', 'checkers'] })!
+    expect((q.options as { refetchInterval?: unknown }).refetchInterval).toBe(3000)
+    expect((q.options as { refetchIntervalInBackground?: unknown }).refetchIntervalInBackground).toBe(false)
   })
 
   it('Create with Allow watchers unticked sends watchers_allowed false', async () => {

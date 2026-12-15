@@ -5,6 +5,7 @@ import Health from './pages/Health'
 import GamesPage from './v2/GamesPage'
 import GamePage from './v2/GamePage'
 import LobbyPage from './v2/LobbyPage'
+import RejoinPage from './v2/RejoinPage'
 import LFGGroups from './pages/LFGGroups'
 import LFGDetail from './pages/LFGDetail'
 import CreateLFG from './pages/CreateLFG'
@@ -284,6 +285,7 @@ function App() {
             <Route path="/" element={<GamesPage />} />
             <Route path="/games/:gameId" element={<GamePage />} />
             <Route path="/join/:sessionId" element={<LobbyPage />} />
+            <Route path="/rejoin/:sessionId" element={<RejoinPage />} />
             <Route path="/health" element={<Health />} />
             <Route path="/updates" element={<LauncherUpdatesPage />} />
             <Route path="/feedback" element={<FeedbackPage />} />

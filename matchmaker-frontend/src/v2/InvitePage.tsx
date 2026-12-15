@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { v2, type InviteInfo } from './api'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
-import { sessionButtons, stateLabel } from './logic'
+import { isMine, sessionButtons, stateLabel, YOU_ARE_IN, type ButtonKind } from './logic'
 import { UUID_RE } from './returnTo'
 import { gamePath } from './share'
 
@@ -12,7 +12,7 @@ export const INVITE_REFRESH_MS = 5000
 
 /**
  * Invite link landing page `/join/:sessionId` (matchmaker spec §10 step 4): "<host>'s <Game>", the roster and
- * settings, and the usual Join / Resume / Watch buttons. Never joins by itself; a visitor without a name picks
+ * settings, and the usual Join / Rejoin / Watch buttons. Never joins by itself; a visitor without a name picks
  * one inline. All user text is JSX text (S8).
  */
 export default function InvitePage({ refreshMs = INVITE_REFRESH_MS }: { refreshMs?: number }) {
@@ -30,7 +30,7 @@ export default function InvitePage({ refreshMs = INVITE_REFRESH_MS }: { refreshM
     refetchOnWindowFocus: (q) => !left && !q.state.data?.ended,
   })
   const ticket = useMutation({
-    mutationFn: (a: { role: 'player' | 'watcher' }) => v2.ticket(sessionId, a.role),
+    mutationFn: (a: { kind: ButtonKind }) => pickTicket(sessionId, a.kind),
     onSuccess: (r) => window.location.assign(r.url),
     onError: () => setLeft(false),
   })
@@ -62,18 +62,24 @@ export default function InvitePage({ refreshMs = INVITE_REFRESH_MS }: { refreshM
       )}
       {valid && info.isError && <p role="alert" className="v2-error">Couldn't load this game. Trying again…</p>}
       {live && <InviteCard info={live} hasIdentity={hasIdentity} busy={ticket.isPending || left}
-        onPick={(role) => { setLeft(true); ticket.mutate({ role }) }} />}
+        onPick={(kind) => { setLeft(true); ticket.mutate({ kind }) }} />}
       {live && me.isSuccess && !me.data && <AliasPrompt />}
       {ticket.error && <p role="alert" className="v2-error">{(ticket.error as Error).message}</p>}
     </div>
   )
 }
 
-function InviteCard({ info, hasIdentity, busy, onPick }: {
+/** The ticket a row's button asks for: Rejoin only ever your own seat (`intent: rejoin`, R1). */
+export function pickTicket(sessionId: string, kind: ButtonKind) {
+  return kind === 'watch' ? v2.ticket(sessionId, 'watcher')
+    : kind === 'rejoin' ? v2.ticket(sessionId, 'player', 'rejoin') : v2.ticket(sessionId, 'player')
+}
+
+export function InviteCard({ info, hasIdentity, busy, onPick }: {
   info: Extract<InviteInfo, { ended: false }>
   hasIdentity: boolean
   busy: boolean
-  onPick: (role: 'player' | 'watcher') => void
+  onPick: (kind: ButtonKind) => void
 }) {
   const s = info.session
   const host = (s.roster ?? []).find((p) => p.host)?.name
@@ -88,6 +94,7 @@ function InviteCard({ info, hasIdentity, busy, onPick }: {
           {s.watchers_allowed && s.watchers.max > 0 ? ` · ${s.watchers.count}/${s.watchers.max} watching` : ''}
         </span>
         <span data-testid="roster" style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+          {isMine(s) && <span className="v2-chip v2-chip-mine" data-testid="you-are-in">{YOU_ARE_IN}</span>}
           {(s.roster ?? []).map((p, i) => (
             <span key={i} className="v2-chip">{p.host ? '👑 ' : ''}{p.name}</span>
           ))}
@@ -99,7 +106,7 @@ function InviteCard({ info, hasIdentity, busy, onPick }: {
           {status && <span className="v2-muted">({status.toLowerCase()})</span>}
           {buttons.map((b) => (
             <button key={b.kind} type="button" disabled={b.disabled || busy} title={b.hint}
-              onClick={() => onPick(b.kind === 'watch' ? 'watcher' : 'player')}>
+              onClick={() => onPick(b.kind)}>
               {b.label}
             </button>
           ))}

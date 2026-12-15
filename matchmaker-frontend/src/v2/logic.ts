@@ -1,18 +1,25 @@
 // Pure launcher rules (docs/matchmaker-spec.md §1). Unit-tested in logic.test.ts.
 import type { GameDetail, LobbyInfo, SessionInfo, SettingField } from './api'
 
-export type ButtonKind = 'resume' | 'join' | 'watch'
+export type ButtonKind = 'rejoin' | 'join' | 'watch'
 export interface SessionButton { kind: ButtonKind; label: string; disabled: boolean; hint?: string }
 
-/** Buttons for one session row: Resume (rostered player who left) / Join / (full) / Watch. */
+/** You hold a seat in this fixed-roster match (spec §15): the "You're in this game" chip and Rejoin. */
+export function isMine(s: SessionInfo): boolean {
+  return !!(s.you_are_in ?? s.actions.rejoin ?? s.actions.resume)
+}
+
+export const YOU_ARE_IN = "You're in this game"
+
+/** Buttons for one session row: Rejoin (your seat: even before a disconnect is noticed) / Join / (full) / Watch. */
 export function sessionButtons(s: SessionInfo, hasIdentity: boolean, mode: GameDetail['mode']): {
   buttons: SessionButton[]
   status: string | null
 } {
   const buttons: SessionButton[] = []
   let status: string | null = null
-  if (s.actions.resume) {
-    buttons.push({ kind: 'resume', label: 'Resume', disabled: false })
+  if (s.actions.rejoin ?? s.actions.resume) {
+    buttons.push({ kind: 'rejoin', label: 'Rejoin', disabled: false })
   } else if (s.actions.full) {
     status = mode === 'singleton' ? 'Server is full' : 'Full'
   } else if (!hasIdentity) {
@@ -24,7 +31,7 @@ export function sessionButtons(s: SessionInfo, hasIdentity: boolean, mode: GameD
   return { buttons, status }
 }
 
-export function stateLabel(s: SessionInfo): string {
+export function stateLabel(s: Pick<SessionInfo, 'state'>): string {
   return s.state === 'waiting' ? 'Waiting for players' : s.state === 'in_progress' ? 'In progress' : 'Finished'
 }
 
