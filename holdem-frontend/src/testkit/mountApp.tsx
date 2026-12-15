@@ -12,10 +12,11 @@ export type Mounted = { root: Root; el: HTMLElement; ws: FakeSocket; emit: (...m
   key: (init: KeyboardEventInit, target?: EventTarget) => void; click: (sel: string | Element) => void;
   $: (sel: string) => HTMLElement | null; unmount: () => void };
 
-export function mountApp(): Mounted {
+/** `path`: the page URL the game opens with (the launcher's ticket link by default). */
+export function mountApp(path = "/?ticket=test"): Mounted {
   setMuted(true);
   (globalThis as { WebSocket: unknown }).WebSocket = FakeSocket;
-  window.history.replaceState({}, "", "/?ticket=test");
+  window.history.replaceState({}, "", path);
   const el = document.createElement("div");
   document.body.append(el);
   const root = createRoot(el);

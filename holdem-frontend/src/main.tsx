@@ -3,11 +3,17 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import { mountFps } from "./fpsMeter";
+import { bootRejoin, nav } from "./net/rejoin";
+import { LAUNCHER_URL } from "./net/protocol";
 
-mountFps(); // owner: every game shows its framerate at all times, its ping next to it
-
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>
-);
+// a reload after hello (the ticket is gone from the URL): one hop to the launcher's /rejoin/<id> (rejoin R5)
+const boot = bootRejoin(window.location.search, LAUNCHER_URL, sessionStorage, Date.now());
+if (boot.kind === "hop") nav.replace(boot.url);
+else {
+  mountFps(); // owner: every game shows its framerate at all times, its ping next to it
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App notice={boot.kind === "notice" ? boot.text : ""} />
+    </StrictMode>
+  );
+}
