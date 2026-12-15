@@ -1613,7 +1613,18 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    direct hit = 100) and set a new `GRENADE["regen"]` so the damage per alive minute spread stays within ±15% (target
    ±2%). Re-check the captures formula with the 2 s pause inside the wait (no change expected) and with a voluntary
    flag drop (carrier can drop and fight: `n_d` unchanged; note any effect). Math only, no simulation. Written into
-   this section as "Brief: feedback batch 1".
+   this section as "Brief: feedback batch 1". Game-designer pre-check (plan review): a direct hit = 100 lifts the
+   Normal damage per charge at 2 tiles from 25.8 to 65.8 (57% direct hits); regen ~11.6 s (was 5.65) puts all three
+   specials at 225 damage per alive minute at L = 15, spread -7% .. +7% for L 10-30. Also check non-strafing
+   targets: against a still target the grenade does ~100 at 2 tiles and 91 at 4, ~37% above the ricochet per alive
+   minute (was ~10%); against a carrier (52.8 px/s) ~5% above. Report these and cap the still-target lead via the
+   regen (≤ 40% above). F-drop: no abuse found (your own flag needn't be home; a dropped flag doesn't move); a carrier
+   can fight at 96 px/s instead of 52.8, so humans get slightly more captures. Bots never drop, so this is a
+   human-only edge, accepted; note it in the brief.
+   **Known trade-off (game-designer point 1, declined by the orchestrator):** no arming distance. The accepted
+   feedback asks for an instant kill with no exceptions, so we don't add one. A point-blank grenade becomes a
+   near-certain kill at close range and may bring back the rule-28 "insta-die" complaint; revisit only if the owner
+   asks.
 2. **game-dev, arcade-backend: grenade direct hit kills** (980c315a). `_burst`: direct hit -> `damage(e, e.hp, ...)`;
    regen from step 1; the `GRENADE` comment, `SPECIALS["grenade"]["strength"]` ("a direct hit kills; shrapnel up to 30")
    and CAUSES counter text. Tests (`test_skimmer.py`): a direct hit kills from full hull; a shielded ship takes
@@ -1646,7 +1657,7 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    wrap), and the pen countdown is never pushed out (test at 1280 with 12-char names). No two bottom-panel boxes
    overlap, and with 12 players at 1280 no board row is clipped (tests).
 6. **game-dev, arcade-frontend (+ arcade-backend check): first-move speed burst** (004cd114 a). Failing test first:
-   hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ 240 px/s (+ carry on a
+   hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ `SPEED` (96 px/s, owner rules 25/32) (+ carry on a
    conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt + conveyor carry x dt (FB3). Cause confirmed
    by the CTO: `replayCount` uses the RTT (≤ 10 ticks) without checking `hseq > ack`, and `stop()` keeps the history,
    so the first reconcile after a spawn replays held-W ticks from before death (up to 80 px). Fix (FB3):
@@ -1661,7 +1672,7 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    max ≤ 15 ms) and put the numbers in the commit message.
 8. **game-dev, arcade-backend + arcade-frontend: drop the flag** (8d570529). Input field `drop: 1` (edge, from F
    keydown, not on repeat); server `_drop_flag(s)` shares the `_kill` drop code; hint row "F: drop flag" while
-   carrying. Tests: drop -> state `dropped` at the ship, `wait` 2 s, carrier speed 240 again; repick after 2 s;
+   carrying. Tests: drop -> state `dropped` at the ship, `wait` 2 s, ship speed back from `CARRIER` (52.8 px/s) to `SPEED` (96 px/s); repick after 2 s;
    enemy touch returns it; no-op without a flag and in Deathmatch/Switches; the F key never fires or moves; the hint
    lands in `.hud-hint`; the message lands in the top message line. CTO FB5: `drop` is coerced with `bool()` and
    stored as a flag in `command()`, then acted on in the next `_tick_skiff`. The flag is cleared on death and when not
@@ -1682,6 +1693,9 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
 
 ### Done means (verifier, live site, a Skimmer CTF room with bots)
 
+- Step 1 numbers recorded in the brief and in code: the new `GRENADE["regen"]` (~11.6 s), the damage per alive minute
+  spread at L = 10 / 15 / 30 (within ±15%), the direct-hit chance at 2 and 4 tiles, the still-target lead (≤ 40%),
+  the captures figure (unchanged), and the note that only ~46% of lives get a grenade (69% before).
 - A grenade burst on an enemy hull kills it from full health (kill feed shows "(grenade)"); shrapnel alone never
   takes more than 30.
 - After dying, the camera stays at the death spot ~2 s, then the pen; the pen countdown still ends at the Respawn wait.
