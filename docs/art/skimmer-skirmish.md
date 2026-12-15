@@ -218,6 +218,8 @@ All layers tile seamlessly (no seam or obvious repeat at 1920x1080). No per-star
   missile, the canister, the mine) from the same generator as the in-game objects; the picked one has a lit frame; a
   lock glyph when away from base/pen. No emoji.
 - Team score boxes in team colours, the message line (killer/cause, captures), the pen countdown while waiting.
+- **Superseded for layout by "Bottom panel layout v3" below (feedback batch 1, 2026-12-16):** kill lines move to
+  the kill feed, and the hull/energy bars and special tiles sit centred.
 
 ## Animation needs (code-driven, deterministic per time so the Menagerie can film them)
 
@@ -300,6 +302,70 @@ Sounds (plan step 12). One-way wall art (step 10, from `1-way-wall.jpg`). Blue a
 20. Credits updated for any CC0 texture used; nothing from `artstyle/arc/` in git.
 21. Menagerie entries live with review flags; every button filmed and reviewed in motion; the art-director's best
     verdict is `RESULT: PASS (pending owner motion check)` with the GIF paths for the owner.
+
+## Bottom panel layout v3 (feedback batch 1 step 4, art-director 2026-12-16; for game-dev step 5)
+
+Feedback 150adc7b (centre hull and energy) and 76da95a4 (a, kill feed). Owner rules: the HUD never resizes, the play
+area stays clear, no unrequested indicators. Only the inside of the bottom panel changes. The panel's height, padding,
+stone/iron look, hint row and the top bar stay the same: BAR_H 194, TOP_H 40, ROW_H 146, PAD 10, HINT_H 22.
+
+**Grid.** The content row is y 10..156 (panel coordinates). It holds three columns: `1fr | 264px | 1fr`, with a 10 px gap.
+The middle column is the centre by construction: centre box x = W/2 - 132 .. W/2 + 132. Scope it to Skimmer, e.g. an
+`sk-bar` class on the panel. Don't change `.cmdbar` rules used by other games.
+
+| Box (x, panel px) | 1280 x 720 | 1920 x 1080 | Contents |
+|---|---|---|---|
+| Left: kill feed + pen line | 10..498 (488) | 10..530 (520, max width; stone to its right) | 6 feed rows, then the pen line |
+| Centre | 508..772 (264), centre 640 | 828..1092 (264), centre 960 | hull bar, energy bar, the 3 special tiles |
+| Right: minimap | 782..992 (210) | 1320..1600 (280) | unchanged content |
+| Right: scoreboard | 1002..1270 (268) | 1610..1910 (300) | unchanged content, new row format (below) |
+
+From 1500 px wide up, use the 1920 widths, right-aligned. Below 1500, use the 1280 widths. Below 1280 (not checked
+in this step) nothing may overlap: the minimap shrinks first, to 120 px at the least.
+
+**Centre box** (264 x 128, vertically centred in the row: y 19..147).
+- Hull bar: y 19..35, 264 x 16. Energy bar: y 41..57, 264 x 16. Same red/blue fills, recessed tracks and number
+  text as today.
+- The 3 special tiles (ricochet, missile, grenade): 84 x 84 with 6 px gaps (= 264), y 63..147. Same tiles, lit
+  frame and n/max as today.
+- Nothing else goes in this box.
+
+**Left column** (146 high).
+- **Kill feed:** a recessed box like `.cmdbar-status` (`--hud-recess` background and shadow). It has 6 fixed rows of
+  15 px (font 600 12px/15px system-ui), y 10..100, newest row at the top. Empty rows stay blank, and the box is always
+  there.
+- Row format: `Killer → Victim (cause)`. The arrow is the text glyph U+2192, no emoji or icon. Each name is its own
+  span with `white-space:nowrap; overflow:hidden; text-overflow:ellipsis`, at most 42% of the row. The arrow and
+  `(cause)` never shrink and are never cut. The cause words are the same CAUSES names the pen line uses.
+- Colours, the whole row in one colour: your kills `--hud-brass-hi` #d2ad5a; your deaths `--hud-danger-text` #ff8f7d
+  (the HUD's rust text, AA on the recess); every other row bone `--hud-text` #e4dac4. No team colours, no
+  icons, no fading or animation. A new row just appears at the top.
+- **Pen line:** y 106..156 (50 px), the same recess, font 500 12px/16px, padding 1px 8px. At most 3 lines
+  (`-webkit-line-clamp: 3`, ellipsis at the end). The countdown text ("Released in N") stays the **first** words, as
+  `penText` writes it today, so a long counter text is cut at the end and the countdown is never cut. While down
+  (step 3) it shows the same countdown. Empty when alive (the box stays, blank).
+
+**Scoreboard rows** (268 px at 1280, 2 columns of 129 px). In 2-team and Deathmatch rows, the stats never get cut:
+each row is a flex row, with the name (`flex:1; min-width:0`, ellipsis) then the stats (`flex:none`,
+`font-variant-numeric: tabular-nums`). Multi-team rows keep today's stats-first text. Height at 12 players: head
+16 + 2 + 6 rows x 14 = 102 ≤ 146, so no row is clipped.
+
+**Stays as is:** the hint row ("F: drop flag" while carrying), the top message line (flags, switches, notices; no
+kill lines), the minimap drawing, team colours on the board. Nothing new is drawn on the play view or the deck.
+
+### Done means (step 5; the art-director checks the step 8b local shots and the step 10 live shots, 1280 + 1920)
+
+1. Hull, energy and the 3 tiles form one 264 px box whose centre is within ±8 px of the panel centre at 1280 and 1920.
+2. Panel height, canvas top and canvas height are the same as before at both sizes. No bottom-panel box overlaps
+   another, and no box overlaps the hint row.
+3. The feed shows 6 rows, newest at the top, the arrow as text. Your kills are brass, your deaths rust, the others
+   bone. A 12-character name ellipsizes and never wraps, and `(cause)` stays visible.
+4. The feed keeps its rows while you are down, in the pen and after you respawn.
+5. The pen line's countdown is visible with the longest counter text (cut at the end, at most 3 lines).
+6. With 12 players at 1280: the board shows all rows, every row's k/d and captures are readable, and only names
+   ellipsize.
+7. The minimap is readable at 210 px (stands, flags, your screen box).
+8. Nothing new appears over the play view or on the deck. No kill lines appear on the top message line.
 
 ## Flag forts (open-work 2026-12-14 step 8; art-director brief 2026-12-14)
 
