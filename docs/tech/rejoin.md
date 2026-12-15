@@ -76,6 +76,10 @@ Facts checked (2026-12-15):
   for 60 s (keyed by app_id; invalidated on app secret change/delete). Targets at 21 servers, idle play:
   matchmaker-backend <= 80m, db <= 30m in `kubectl top` (today 258m / 126m). Test: N authenticated heartbeats do
   <= 1 `App` query (`django_assert_max_num_queries`). Heartbeat interval stays 5 s; rejoin must not shorten it.
+  *Done 2026-12-15 (step 3): App cache only; `CONN_MAX_AGE` stays 0. Under daphne each request's sync code runs in
+  its own thread (Django 5.2 `ThreadSensitiveContext`), so persistent connections would leak one per request (Django
+  ticket #33497). With the cache a heartbeat makes no query and opens no connection. Pooling (`OPTIONS.pool`, needs
+  `psycopg[pool]`) is the option if other endpoints still cost too much.*
 - **P2 Endpoint cost.** `me/sessions` walks the live sessions once (no DB, no per-server prune of everything):
   <= 5 ms p95 at 200 sessions on a Pi. `actions.rejoin` adds O(1) per row.
 - **P3 Polling.** "Your games" uses `me/sessions` at 10 s (not 3 s), only when an identity exists, paused while
