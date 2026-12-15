@@ -77,6 +77,14 @@ class TicketThrottle(_PerIP):
     scope = "v2_session_ticket"  # POST sessions/<id>/tickets
 
 
+class TicketIdentityThrottle(_PerIdentity):
+    scope = "v2_session_ticket_identity"  # POST sessions/<id>/tickets, one player (docs/tech/rejoin.md R6)
+
+
+class MySessionsThrottle(_PerIdentity):
+    scope = "v2_me_sessions"  # GET me/sessions ("Your games" polls every 10 s, rejoin.md R6/P3)
+
+
 class _CountOnSuccess:
     """Checks the limit but records nothing: the view calls `count_success` after a 201, so rejected requests (400,
     403, 413, 415, 429, ...) never use up quota (owner 2026-12-13: feedback must not be tightly limited)."""

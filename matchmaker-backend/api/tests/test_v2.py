@@ -321,7 +321,7 @@ def test_join_until_full_then_full(checkers, game_api):
     r = c.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json")  # race for the last seat
     assert r.status_code == 409 and "full" in r.json()["detail"]
     detail = c.get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]
-    assert detail["actions"] == {"resume": False, "join": False, "watch": True, "full": True}
+    assert detail["actions"] == {"rejoin": False, "resume": False, "join": False, "watch": True, "full": True}
 
 
 @pytest.mark.django_db
@@ -807,7 +807,8 @@ def test_rematch_goes_to_the_newest_release(checkers, game_api, clock):
 
 
 # ------------------------------------------------------------- invite links: GET /api/v2/sessions/<id> (spec §10)
-SESSION_KEYS = {"session_id", "state", "settings", "players", "roster", "watchers", "watchers_allowed", "actions"}
+SESSION_KEYS = {"session_id", "state", "settings", "players", "roster", "watchers", "watchers_allowed", "actions",
+                "you_are_in"}
 ENDED = {"error": "This game has ended."}
 
 
@@ -842,7 +843,7 @@ def test_session_info_waiting_match_anonymous(checkers, uuid_game_api):
     assert set(s) == SESSION_KEYS
     assert s["session_id"] == sid and s["state"] == "waiting"
     assert s["roster"] == [{"name": "A", "host": True}] and s["players"] == {"count": 1, "max": 2}
-    assert s["actions"] == {"resume": False, "join": False, "watch": True, "full": False}  # no identity: no join
+    assert s["actions"] == {"rejoin": False, "resume": False, "join": False, "watch": True, "full": False}  # no identity: no join
     assert not uuid_game_api["calls"][1:]  # GET issues nothing (S10)
 
 
@@ -864,7 +865,7 @@ def test_session_info_full_and_in_progress(checkers, uuid_game_api):
     beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ia, ib], state="in_progress"))
     s = _info(c, sid).json()["session"]
     assert s["state"] == "in_progress"
-    assert s["actions"] == {"resume": False, "join": False, "watch": True, "full": True}
+    assert s["actions"] == {"rejoin": False, "resume": False, "join": False, "watch": True, "full": True}
     assert [p["name"] for p in s["roster"]] == ["A", "B"]
 
 
@@ -943,3 +944,208 @@ def test_session_info_leaks_nothing_internal(checkers, uuid_game_api):
     for secret in (checkers["server_id"], TOKEN, "game-backend.checkers", "identity_id", a.me["identity_id"],
                    "created_by", "ticket", "frontend_url", "control"):
         assert secret not in text
+
+
+# ---------------------------------------------- rejoin a fixed-roster game (spec §15, docs/tech/rejoin.md R1-R8)
+NOT_IN = {"error": "You're not in this game."}
+ME_KEYS = {"game_id", "game_name", "session_id", "state", "you_are_in"}
+LAUNCHER = "https://matchmaker.loki-console.com"
+
+
+def _rejoin(c, sid, **headers):
+    return c.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player", "intent": "rejoin"}, format="json", **headers)
+
+
+def _mine(c):
+    return c.get("/api/v2/me/sessions")
+
+
+def _started(checkers, game_api, a, b, connected="b"):
+    """A creates, A and B are on the locked roster, the match is in progress; `connected` says who is still there."""
+    sid = _session(checkers, game_api, a)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    on = {"a": [ia], "b": [ib], "ab": [ia, ib], "": []}[connected]
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=on, state="in_progress"))
+    return sid
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("connected", ["b", "ab"])  # A dropped / A still in another tab: both get their seat back
+def test_rejoin_ticket_for_rostered_player(checkers, uuid_game_api, connected):
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b, connected)
+    r = _rejoin(a, sid)
+    assert r.status_code == 200
+    t = tickets.redeem(ticket_of(r.json()["url"]), game_id=checkers["game_id"])
+    assert t["identity_id"] == a.me["identity_id"] and t["role"] == "player" and t["session_id"] == sid
+    assert "session_id=" + sid in r.json()["url"]
+
+
+@pytest.mark.django_db
+def test_rejoin_refuses_a_non_member_even_with_free_seats(checkers, uuid_game_api):
+    a, c = browser("A"), browser("C")
+    sid = _session(checkers, uuid_game_api, a)
+    beat(checkers["c"], checkers["server_id"], snap(sid, roster=[a.me["identity_id"]], connected=[]))
+    assert REGISTRY.actions_for(REGISTRY.sessions[sid], c.me["identity_id"], views._now())["join"] is True
+    r = _rejoin(c, sid)
+    assert r.status_code == 409 and r.json() == NOT_IN
+    assert "ticket" not in r.content.decode() and "url" not in r.json()
+    assert c.me["identity_id"] not in REGISTRY.sessions[sid].pending  # no seat held either
+
+
+@pytest.mark.django_db
+def test_rejoin_needs_an_identity(checkers, uuid_game_api):
+    sid = _started(checkers, uuid_game_api, browser("A"), browser("B"))
+    assert _rejoin(browser(), sid).status_code == 401
+
+
+@pytest.mark.django_db
+def test_rejoin_complete_unknown_non_uuid_or_server_gone_is_ended(checkers, uuid_game_api, clock):
+    import uuid
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b)
+    other = _started(checkers, uuid_game_api, a, b)
+    checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "B won"}, format="json")
+    for bad in (sid, str(uuid.uuid4()), "s1", "<x>"):
+        r = _rejoin(a, bad)
+        assert r.status_code == 404 and r.json() == ENDED, bad
+    assert _rejoin(a, other).status_code == 200
+    clock.t += reg.SERVER_TTL_SECONDS + 1  # the game stopped heartbeating
+    assert _rejoin(a, other).status_code == 404
+
+
+@pytest.mark.django_db
+def test_rejoin_refuses_an_unlocked_roster_leaver(uuid_game_api):
+    app = make_app("Drop In")
+    c = app_client(app)
+    server_id = register(c, roster="unlocked", players={"min": 1, "max": 4}).json()["server_id"]
+    a = browser("A")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia = a.me["identity_id"]
+    beat(c, server_id, snap(sid, roster=[], connected=[], locked=False, state="in_progress"))  # left: seat freed
+    assert _rejoin(a, sid).json() == NOT_IN
+    # even a stale roster entry on an unlocked session holds no seat to come back to
+    beat(c, server_id, snap(sid, roster=[ia], connected=[], locked=False, state="in_progress"))
+    assert _rejoin(a, sid).status_code == 409
+    beat(c, server_id, snap(sid, roster=[ia], connected=[], locked=True, state="in_progress"))  # game locked it
+    assert _rejoin(a, sid).status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("body", [{"role": "player", "intent": "steal"}, {"role": "watcher", "intent": "rejoin"}])
+def test_rejoin_bad_intent_is_400(checkers, uuid_game_api, body):
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b)
+    assert a.post(f"/api/v2/sessions/{sid}/tickets", body, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_rejoin_action_and_you_are_in_use_the_one_predicate(checkers, uuid_game_api):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _started(checkers, uuid_game_api, a, b, connected="ab")  # shown even before any disconnect
+    url = f"/api/v2/games/{checkers['game_id']}"
+    for who, inside in ((a, True), (b, True), (c, False), (browser(), False)):
+        row = who.get(url).json()["sessions"][0]
+        assert row["actions"]["rejoin"] is inside and row["actions"]["resume"] is inside  # `resume`: old alias
+        assert row["you_are_in"] is inside
+        assert _info(who, sid).json()["session"]["you_are_in"] is inside
+    assert [s["session_id"] for s in _mine(a).json()["sessions"]] == [sid]
+
+
+@pytest.mark.django_db
+def test_my_sessions_keys_privacy_and_cache(checkers, uuid_game_api):
+    a, b, c = browser("A"), browser("B"), browser("C")
+    sid = _started(checkers, uuid_game_api, a, b)
+    other = _started(checkers, uuid_game_api, c, browser("D"))
+    r = _mine(a)
+    assert r.status_code == 200 and r["Cache-Control"] == "no-store"
+    assert r.json() == {"sessions": [{"game_id": checkers["game_id"], "game_name": "Checkers", "session_id": sid,
+                                      "state": "in_progress", "you_are_in": True}]}
+    assert all(set(row) == ME_KEYS for row in r.json()["sessions"])
+    text = r.content.decode()
+    for secret in (checkers["server_id"], TOKEN, "game-backend", a.me["identity_id"], b.me["identity_id"], "ticket",
+                   "http", other):
+        assert secret not in text
+    assert [s["session_id"] for s in _mine(c).json()["sessions"]] == [other]  # C never sees A's, A never C's
+    assert _mine(browser("E")).json() == {"sessions": []}
+    anon = _mine(browser())
+    assert anon.status_code == 401 and anon["Cache-Control"] == "no-store"
+
+
+@pytest.mark.django_db
+def test_my_sessions_drops_an_ended_match_on_the_next_request(checkers, uuid_game_api, clock):
+    a, b = browser("A"), browser("B")
+    done = _started(checkers, uuid_game_api, a, b)
+    grace = _started(checkers, uuid_game_api, a, b, connected="")
+    assert {s["session_id"] for s in _mine(a).json()["sessions"]} == {done, grace}
+    checkers["c"].post(f"/api/v2/server/sessions/{done}/complete", {"reason": "A won"}, format="json")
+    assert [s["session_id"] for s in _mine(a).json()["sessions"]] == [grace]
+    ib = b.me["identity_id"]
+    clock.t += reg.GRACE_SECONDS + 1  # nobody came back for 15 minutes
+    beat(checkers["c"], checkers["server_id"], snap(grace, roster=[a.me["identity_id"], ib], state="in_progress"))
+    assert _mine(a).json() == {"sessions": []}
+
+
+@pytest.mark.django_db
+def test_my_sessions_is_one_pass_without_prune(checkers, uuid_game_api, monkeypatch):
+    a, b = browser("A"), browser("B")
+    _started(checkers, uuid_game_api, a, b)
+    monkeypatch.setattr(REGISTRY, "prune", lambda now: pytest.fail("me/sessions must not prune everything"))
+    assert len(_mine(a).json()["sessions"]) == 1
+
+
+@pytest.mark.django_db
+def test_late_ticket_cannot_revive_a_closed_session(checkers, uuid_game_api):
+    """R7: a ticket minted just before the end; the game reports the old id again: it stays closed, no rejoin."""
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b)
+    assert _rejoin(a, sid).status_code == 200  # the late ticket
+    checkers["c"].post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "B won"}, format="json")
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    r = beat(checkers["c"], checkers["server_id"], snap(sid, roster=[ia, ib], connected=[ia], state="in_progress"))
+    assert r.json()["close"] == [{"session_id": sid, "reason": "B won"}]
+    assert sid not in REGISTRY.sessions
+    assert _rejoin(a, sid).json() == ENDED and _mine(a).json() == {"sessions": []}
+
+
+@pytest.mark.django_db
+def test_rejoin_old_id_after_rematch_never_joins_the_rematch(checkers, uuid_game_api):
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b)
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    c = checkers["c"]
+    c.post(f"/api/v2/server/sessions/{sid}/complete", {"reason": "A won"}, format="json")
+    offer = c.post(f"/api/v2/server/sessions/{sid}/rematch", {"proposer": {"identity_id": ia, "name": "A"}},
+                   format="json").json()
+    new = c.post(f"/api/v2/server/rematch/{offer['offer_id']}/accept", {"identity": {"identity_id": ib, "name": "B"}},
+                 format="json").json()["session_id"]
+    beat(c, checkers["server_id"], snap(new, roster=[ia, ib], connected=[ib], state="in_progress"))
+    pending = dict(REGISTRY.sessions[new].pending)
+    r = _rejoin(a, sid)
+    assert r.status_code == 404 and r.json() == ENDED  # no ticket, no url, not the new match
+    assert REGISTRY.sessions[new].pending == pending
+    assert [s["session_id"] for s in _mine(a).json()["sessions"]] == [new]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("path,body", [
+    ("/api/v2/sessions/{sid}/tickets", {"role": "player", "intent": "rejoin"}),
+    ("/api/v2/sessions/{sid}/tickets", {"role": "player"}),
+    ("/api/v2/sessions/{sid}/tickets", {"role": "watcher"}),
+    ("/api/v2/games/{game}/sessions", {}),
+    ("/api/v2/identity/alias", {"name": "Eve"}),
+    ("/api/v2/identity/logout", {}),
+], ids=["rejoin", "join", "watch", "create", "alias", "logout"])
+def test_launcher_writes_check_origin(checkers, uuid_game_api, path, body):
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b)
+    url = path.format(sid=sid, game=checkers["game_id"])
+    for headers in ({"HTTP_ORIGIN": "https://evil.com"}, {"HTTP_ORIGIN": "https://game.loki-console.com"},
+                    {"HTTP_ORIGIN": "null"}, {"HTTP_SEC_FETCH_SITE": "same-site"},
+                    {"HTTP_SEC_FETCH_SITE": "cross-site"}):
+        r = a.post(url, body, format="json", **headers)
+        assert r.status_code == 403, headers
+        assert "ticket" not in r.content.decode()
+    for headers in ({"HTTP_ORIGIN": LAUNCHER}, {"HTTP_SEC_FETCH_SITE": "same-origin"}, {}):
+        r = a.post(url, body, format="json", **headers)
+        assert r.status_code in (200, 201, 204), (headers, r.status_code)

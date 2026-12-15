@@ -14,7 +14,8 @@ from ..permissions import IsAppAuthenticated
 from . import control, identity as ident, layouts, tickets
 from .game_settings import SettingsError, resolve, validate_schema
 from .registry import (HEARTBEAT_SECONDS, REMATCH_RESERVE_SECONDS, REGISTRY, RuleError)
-from .throttles import AliasThrottle, CreateSessionThrottle, SessionInfoThrottle, TicketThrottle
+from .throttles import (AliasThrottle, CreateSessionThrottle, MySessionsThrottle, SessionInfoThrottle,
+                        TicketIdentityThrottle, TicketThrottle)
 
 DEFAULT_FRONTEND_URL_PATTERN = r"^https://[a-z0-9-]+\.loki-console\.com(/[^\s?#]*)?$"
 
@@ -25,6 +26,19 @@ def _now():
 
 def _err(message, code):
     return Response({"detail": str(message)}, status=code)
+
+
+def _foreign_origin(request) -> bool:
+    """CSRF guard on launcher POSTs that mint tickets, sessions or identities (docs/tech/rejoin.md R4): an Origin must
+    be the launcher's; without one, only a same-origin (or non-browser) request passes. SameSite=Lax already keeps the
+    cookie off cross-site POSTs, but game./arcade. hosts are same-site."""
+    origin = request.META.get("HTTP_ORIGIN")
+    if origin is not None:
+        return origin not in settings.NEXIN_WRITE_ORIGINS
+    return request.META.get("HTTP_SEC_FETCH_SITE", "same-origin") != "same-origin"
+
+
+LAUNCHER_ONLY = "This can only come from the launcher."
 
 
 def _int(v, name, lo=0, hi=1000):
@@ -349,6 +363,8 @@ def _rematch_accept_lobby(offer, who, wid, names, now):
 @permission_classes([AllowAny])
 @throttle_classes([AliasThrottle])
 def identity_alias(request):
+    if _foreign_origin(request):
+        return _err(LAUNCHER_ONLY, 403)
     try:
         who = ident.new_alias((request.data or {}).get("name"))
     except ident.IdentityError as e:
@@ -370,6 +386,8 @@ def identity_me(request):
 @api_view(["POST"])
 @permission_classes([AllowAny])
 def identity_logout(request):
+    if _foreign_origin(request):
+        return _err(LAUNCHER_ONLY, 403)
     resp = Response(status=status.HTTP_204_NO_CONTENT)
     resp.delete_cookie(ident.COOKIE)
     return resp
@@ -430,6 +448,7 @@ def _session_row(x, server, me, now):
                    for i in sorted(taken, key=lambda i: (i != x.created_by, x.names.get(i, "")))],
         "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
         "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
+        "you_are_in": REGISTRY.is_rostered_live(x, me, now),
     }
 
 
@@ -478,6 +497,8 @@ def _lobby_layout(servers, server, chosen) -> dict | None:
 @permission_classes([AllowAny])
 @throttle_classes([CreateSessionThrottle])
 def create_session(request, game):
+    if _foreign_origin(request):
+        return _err(LAUNCHER_ONLY, 403)
     who = ident.from_request(request)
     if not who:
         return _err("Pick a name first.", 401)
@@ -515,13 +536,21 @@ def create_session(request, game):
 
 @api_view(["POST"])
 @permission_classes([AllowAny])
-@throttle_classes([TicketThrottle])
+@throttle_classes([TicketThrottle, TicketIdentityThrottle])
 def session_ticket(request, session_id):
+    if _foreign_origin(request):
+        return _err(LAUNCHER_ONLY, 403)
     now = _now()
-    role = (request.data or {}).get("role")
+    d = request.data or {}
+    role = d.get("role")
     if role not in ("player", "watcher"):
         return _err("role must be player or watcher.", 400)
+    intent = d.get("intent", "join")
+    if intent not in ("join", "rejoin") or (intent == "rejoin" and role != "player"):
+        return _err("intent must be join or rejoin (players only).", 400)
     who = ident.from_request(request)
+    if intent == "rejoin":
+        return _rejoin_ticket(str(session_id), who, now)
     try:
         REGISTRY.prune(now)
         session = REGISTRY.session(str(session_id))
@@ -539,6 +568,46 @@ def session_ticket(request, session_id):
     except RuleError as e:
         return _err(e, e.status)
     return Response({"url": url})
+
+
+NOT_IN_GAME = "You're not in this game."
+
+
+def _rejoin_ticket(sid, who, now):
+    """`intent=rejoin` (docs/tech/rejoin.md R1, R7): a ticket only for a rostered identity of a live session, else no
+    ticket. Never falls back to a join, even with free seats: `/rejoin/<id>` can't put a stranger into a game."""
+    if not who:
+        return _err("Pick a name first.", 401)
+    found = REGISTRY.live_session(sid.lower(), now) if UUID_RE.fullmatch(sid) else None
+    if found is None:
+        return Response({"error": ENDED}, status=status.HTTP_404_NOT_FOUND)
+    session, server = found
+    if not REGISTRY.is_rostered_live(session, who["identity_id"], now):
+        return Response({"error": NOT_IN_GAME}, status=status.HTTP_409_CONFLICT)
+    try:
+        url = _player_url(server, session, who, now)
+    except RuleError as e:
+        return _err(e, e.status)
+    return Response({"url": url})
+
+
+@api_view(["GET"])
+@permission_classes([AllowAny])
+@throttle_classes([MySessionsThrottle])
+def my_sessions(request):
+    """"Your games" on the landing page (rejoin.md R2, P2): the live matches the caller holds a seat in. Only these
+    keys; never identities, servers, URLs or tickets. Never cached."""
+    who = ident.from_request(request)
+    if not who:
+        resp = _err("Pick a name first.", 401)
+    else:
+        now = _now()
+        resp = Response({"sessions": [
+            {"game_id": server.game_id, "game_name": server.name, "session_id": session.session_id,
+             "state": session.state, "you_are_in": True}
+            for session, server in REGISTRY.my_sessions(who["identity_id"], now)]})
+    resp["Cache-Control"] = "no-store"
+    return resp
 
 
 def new_control_token() -> str:

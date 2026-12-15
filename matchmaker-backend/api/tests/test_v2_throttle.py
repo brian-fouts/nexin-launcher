@@ -14,7 +14,7 @@ LIMITS = [  # (method, path, data, limit/min)
     ("get", lambda: f"/api/v2/sessions/{uuid.uuid4()}", None, 120),
     ("post", lambda: "/api/v2/identity/alias", {"name": "Ann"}, 10),
     ("post", lambda: "/api/v2/games/checkers/sessions", {}, 10),
-    ("post", lambda: f"/api/v2/sessions/{uuid.uuid4()}/tickets", {"role": "nope"}, 30),
+    ("post", lambda: f"/api/v2/sessions/{uuid.uuid4()}/tickets", {"role": "nope"}, 60),
 ]
 IDS = ["session_info", "identity_alias", "create_session", "session_ticket"]
 
@@ -76,3 +76,30 @@ def test_scopes_are_separate():
 def test_unthrottled_endpoints_stay_open():
     for _ in range(150):
         assert APIClient().get("/api/v2/games", HTTP_X_FORWARDED_FOR=from_ip("203.0.113.5")).status_code == 200
+
+
+# ------------------------------------------------- per-identity limits (docs/tech/rejoin.md R6, matchmaker-spec §15)
+def _named(ip="203.0.113.7"):
+    c = APIClient()
+    c.post("/api/v2/identity/alias", {"name": "Ann"}, format="json", HTTP_X_FORWARDED_FOR=from_ip(ip))
+    return c
+
+
+@pytest.mark.parametrize("method,path,data,limit", [
+    ("post", lambda: f"/api/v2/sessions/{uuid.uuid4()}/tickets", {"role": "player", "intent": "rejoin"}, 30),
+    ("get", lambda: "/api/v2/me/sessions", None, 60),
+], ids=["session_ticket", "me_sessions"])
+def test_per_identity_limit_follows_the_player_across_ips(method, path, data, limit):
+    c = _named()
+    for i in range(limit):
+        ip = f"203.0.113.{100 + i % 50}"  # a new IP each time: the per-IP bucket never fills
+        r = c.get(path(), HTTP_X_FORWARDED_FOR=from_ip(ip)) if method == "get" else \
+            c.post(path(), data, format="json", HTTP_X_FORWARDED_FOR=from_ip(ip))
+        assert r.status_code != 429, f"request {i + 1} of {limit} throttled"
+    r = c.get(path(), HTTP_X_FORWARDED_FOR=from_ip("198.51.100.1", spoof="1.2.3.4")) if method == "get" else \
+        c.post(path(), data, format="json", HTTP_X_FORWARDED_FOR=from_ip("198.51.100.1", spoof="1.2.3.4"))
+    assert r.status_code == 429
+    assert 0 < int(r["Retry-After"]) <= 60
+    other = _named("203.0.113.8")  # another player has their own bucket
+    assert (other.get(path(), HTTP_X_FORWARDED_FOR=from_ip("198.51.100.1")) if method == "get" else
+            other.post(path(), data, format="json", HTTP_X_FORWARDED_FOR=from_ip("198.51.100.1"))).status_code != 429

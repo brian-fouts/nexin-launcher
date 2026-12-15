@@ -131,7 +131,9 @@ REST_FRAMEWORK = {
         "v2_session_info": "120/min",
         "v2_identity_alias": "10/min",
         "v2_create_session": "10/min",
-        "v2_session_ticket": "30/min",
+        "v2_session_ticket": "60/min",  # per IP; and 30/min per identity (docs/tech/rejoin.md R6)
+        "v2_session_ticket_identity": "30/min",
+        "v2_me_sessions": "60/min",  # per identity: "Your games" polls every 10 s
         # docs/tech/player-feedback.md F3: per IP and per identity, both checked; only 201s count. Loose on purpose
         # (owner 2026-12-13): a whole household behind one IP fits; the pending caps bound the database.
         "v2_feedback_ip": "120/h",

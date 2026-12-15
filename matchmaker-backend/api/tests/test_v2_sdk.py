@@ -68,7 +68,7 @@ def test_sdk_game_hosts_a_session_end_to_end(monkeypatch, settings):
     assert detail["active_users"] == 2
     s = detail["sessions"][0]
     assert s["state"] == "in_progress" and s["players"]["count"] == 2 and s["watchers"]["count"] == 1
-    assert s["actions"] == {"resume": False, "join": False, "watch": True, "full": True}
+    assert s["actions"] == {"rejoin": False, "resume": False, "join": False, "watch": True, "full": True}
 
     gs.complete(sid, "A won")
     assert browser().get(f"/api/v2/games/{app.app_id}").json()["sessions"] == []

@@ -538,14 +538,35 @@ class Registry:
             return server.players_max
         return max(1, min(server.players_max, n))
 
+    def is_rostered_live(self, session: Session, identity_id: str | None, now: float) -> bool:
+        """The one "you're in this game" predicate (docs/tech/rejoin.md R1): behind `actions.rejoin`, `you_are_in`,
+        `GET me/sessions` and `POST tickets {intent: rejoin}`. True while the session is live (still registered, not
+        complete, its server heartbeating) and the identity holds a seat on its reported roster. An unlocked roster
+        frees a leaver's seat (the SDK drops them), so there only a locked session counts. O(1)."""
+        if not identity_id or self.sessions.get(session.session_id) is not session or session.state == "complete":
+            return False
+        server = self.servers.get(session.server_id)
+        if not self._alive(server, now) or identity_id not in session.roster:
+            return False
+        return session.roster_locked or server.roster == "locked"
+
+    def my_sessions(self, identity_id: str, now: float) -> list[tuple[Session, GameServer]]:
+        """The live sessions this identity is rostered in: one pass over the live sessions, no prune (rejoin.md P2)."""
+        with self._lock:
+            out = [(s, self.servers[s.server_id]) for s in list(self.sessions.values())
+                   if identity_id in s.roster and self.is_rostered_live(s, identity_id, now)]
+        return sorted(out, key=lambda x: -x[0].created_at)
+
     def actions_for(self, session: Session, identity_id: str | None, now: float) -> dict:
-        """What the launcher offers this viewer: resume / join / watch, and whether the session is full."""
+        """What the launcher offers this viewer: rejoin / join / watch, and whether the session is full. `resume` is
+        the old name of `rejoin`, kept through one deploy (spec §15)."""
         server = self.servers.get(session.server_id)
         if not server:
-            return {"resume": False, "join": False, "watch": False, "full": True}
+            return {"rejoin": False, "resume": False, "join": False, "watch": False, "full": True}
         taken = self.seats_taken(session, server, now)
         is_rostered = bool(identity_id) and identity_id in session.roster
-        resume = is_rostered and identity_id not in session.connected_players
+        # shown whenever they hold the seat, not only once a heartbeat saw them go (a second tab is fine)
+        resume = self.is_rostered_live(session, identity_id, now)
         free = len(taken) < self.seat_cap(session, server)
         reserved = bool(session.reserved_for) and now < session.reserved_until
         # their own ticket's seat hold (they left before a heartbeat saw them) must not lock them out of their own
@@ -556,7 +577,7 @@ class Registry:
                     and not session.lineup
                     and (not reserved or identity_id in session.reserved_for))
         watch = server.watchers_max > 0 and session.watchers_allowed and session.watchers < server.watchers_max
-        return {"resume": resume, "join": can_join, "watch": watch, "full": not free and not resume}
+        return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch, "full": not free and not resume}
 
     def check_player_ticket(self, session: Session, identity_id: str, now: float) -> None:
         """Raise RuleError unless this identity may take (or resume) a player seat now; then hold the seat."""

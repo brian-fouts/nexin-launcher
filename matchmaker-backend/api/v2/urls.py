@@ -16,6 +16,7 @@ urlpatterns = [
     path("identity/alias", views.identity_alias),
     path("identity/me", views.identity_me),
     path("identity/logout", views.identity_logout),
+    path("me/sessions", views.my_sessions),
     path("games", views.games),
     path("games/<str:game>", views.game_detail),  # friendly name (slug); old links: game id
     path("games/<str:game>/sessions", views.create_session),
