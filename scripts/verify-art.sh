@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # After a deploy: the private art players get (through CloudFront) is the art <service>/art.lock lists, byte for byte.
+# Scope: only the private art in art.lock (served unversioned from /art/, so a cache can hold an old copy). Pictures
+# and other files bundled from src/ (e.g. the launcher's listing .webp) get content-hashed names from vite and can't be
+# served stale, so they are not checked here (2026-12-15: an icon-only deploy printed "no art changed", which read as
+# a skipped change).
 # Live check 90d32450: art.lock pinned the re-baked Gunner (826ac5c5), the image held it, but the public
 # /art/characters/game/gunner.glb still answered the old bake (1620a2a7) from CloudFront's hour cache, and nothing
 # noticed. The frontends now send unversioned art with no-cache; this check makes any stale copy fail the deploy.
@@ -67,7 +71,9 @@ main() {
     if [[ -n "${VERIFY_ART_BASE:-}" ]]; then base="${VERIFY_ART_BASE%/}"
     else base="https://$(host_for "$s")" || { echo "verify-art: no public host known for $s" >&2; exit 2; }; fi
     todo=$(wanted "$s" "$since")
-    [[ -n "$todo" ]] || { echo "verify-art: $s: no art changed since ${since:-?}"; continue; }
+    [[ -n "$todo" ]] || {
+      echo "verify-art: $s: no private art (art.lock) changed since ${since:-?}; nothing to check (bundled files under src/ get hashed names, so no cache can serve them stale)"
+      continue; }
     if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ verify $(grep -c . <<< "$todo") art file(s) of $s at $base/art/"; continue; fi
     deadline=$(( $(date +%s) + WAIT ))
     while :; do

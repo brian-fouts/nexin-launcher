@@ -39,6 +39,10 @@ cp "$T/v2-gunner.glb" "$served/art/characters/game/gunner.glb"
 out=$(run --since "$v1" arcade-frontend); code=$?
 check "--since: only files whose hash changed are checked" 0 $code
 has "--since: one file checked" "1 art file(s) served as art.lock lists" "$out"
+git -C "$repo" add -A; git -C "$repo" -c user.email=t@t -c user.name=t commit -qm v2  # nothing in art.lock changed since v2
+out=$(run --since "$(git -C "$repo" rev-parse HEAD)" arcade-frontend); code=$?
+check "--since the same lock: passes" 0 $code
+has "--since the same lock: names the scope, not 'no art changed'" "no private art (art.lock) changed since" "$out"
 out=$(run arcade-frontend); code=$?
 check "without --since every file is checked (the junk mask fails)" 1 $code
 out=$(run --since deadbeef arcade-frontend); code=$?
