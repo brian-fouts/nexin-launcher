@@ -11,7 +11,7 @@ import { glintPoints, rng, snowMaterial, softDot } from './parts'
 
 type V3 = [number, number, number]
 type Pic = { seed: number; /** pines: [screen x, metres in from the top edge, scale] */ camera: V3; target: V3; keyColor?: string; pose: Record<string, V3>; splay: number; heading: number; pitch: number
-  hips: V3; bury: Record<string, number>; bank: number; edge: number; pines: [number, number, number][]; fogNear: number; fogFar: number; vignette: number }
+  hips: V3; bury: Record<string, number>; /** [top y, from along, to along] metres */ heap?: V3; bank: number; edge: number; pines: [number, number, number][]; fogNear: number; fogFar: number; vignette: number }
 type Fig = { wrap: THREE.Group; root: THREE.Object3D; bone: (n: string) => THREE.Object3D; at: (n: string) => THREE.Vector3 }
 type Rig = { key: THREE.DirectionalLight; fill: THREE.DirectionalLight; rim: THREE.DirectionalLight }
 export type StarCtx = {
@@ -248,7 +248,7 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
   const headU = along(headP.x, headP.z), feetU = along(feetP.x, feetP.z)
   const bumps = Array.from({ length: 14 }, () => [R() * 6 - 3, R() * 6 - 3, 0.3 + R() * 0.8, 0.02 + R() * 0.05])
   const edgeAt = (w: number) => p.edge + 0.12 * Math.sin(w * 0.9 + 0.4) - 0.05 * w // the rink edge, a gentle curve
-  const height = (x: number, z: number) => {
+  const height = (x: number, z: number, heaped = true) => {
     const u = along(x, z), w = across(x, z), e = edgeAt(w)
     const top = p.bank - Math.max(u, -0.25) * Math.tan(pitch) // the bank leans with him: lower where his head went in
     let y = -0.12 + (top + 0.12) * ss(e - 0.1, e + 0.6, u) // a soft rounded lip, no wall
@@ -257,7 +257,13 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
     y -= fz * p.bank * 0.85 * Math.exp(-((w / 0.24) ** 2))
     y += fz * 0.12 * Math.exp(-(((Math.abs(w) - 0.4) / 0.12) ** 2)) // its sides heaped up
     y = pressed(x, z, y, ss(e + 0.05, e + 0.35, u)) // (not on the lip: his feet come off it)
-    const [d, k] = d2(x, z), rim = k * (0.07 + 0.08 * ss(feetU, headU + 0.2, u)) // the pushed-up rim, thickest at the head
+    const [d, k] = d2(x, z)
+    if (p.heap && heaped) { // snow pushed up between his thighs, crotch to past the knees: hides the hip cloth's skin there
+      const [top, u0, u1] = p.heap, half = 0.04 + 0.6 * Math.max(0, -u) // the gap between the thighs widens to the knees
+      const t = ss(u1 - 0.1, u1, u) * (1 - ss(u0 - 0.06, u0, u)) * Math.exp(-2 * (w / half) ** 2) * ss(-0.03, 0.03, d)
+      if (top > y) y += (top - y) * t
+    }
+    const rim = k * (0.07 + 0.08 * ss(feetU, headU + 0.2, u)) // the pushed-up rim, thickest at the head
     if (u > e && d > -0.02) y += rim * Math.exp(-(((d - 0.08) / 0.08) ** 2)) * ss(e, e + 0.4, u) * ss(-0.02, 0.03, d)
     return y
   }
@@ -283,7 +289,7 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
     const c = hp.clone().addScaledVector(h, e0 - L / 2 + 0.05).add(new THREE.Vector3(h.z, 0, -h.x).multiplyScalar(off))
     g.position.set(c.x, 0.002, c.z); marks.add(g)
     const ga = c.clone().addScaledVector(h, L / 2), gb = hp.clone().addScaledVector(h, feetU).add(new THREE.Vector3(h.z, 0, -h.x).multiplyScalar(off)) // on into the furrow floor
-    const pts = Array.from({ length: 24 }, (_, i) => { const q = ga.clone().lerp(gb, i / 23); return new THREE.Vector3(q.x, height(q.x, q.z) + 0.006, q.z) })
+    const pts = Array.from({ length: 24 }, (_, i) => { const q = ga.clone().lerp(gb, i / 23); return new THREE.Vector3(q.x, height(q.x, q.z, false) + 0.006, q.z) }) // (under the heap between his thighs)
     marks.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.008, 4), grooveMat))
   }
   const fc = document.createElement('canvas'); fc.width = 512; fc.height = 64
@@ -344,7 +350,7 @@ export async function starfishScene(ctx: StarCtx, cam: THREE.PerspectiveCamera) 
   scene.add(pines.group)
   const lights = ctx.rig(scene, cam, V(p.target), 2.4, p)
   lights.key.shadow.radius = 6
-  lights.fill.color.set('#a9c6f0')
-  scene.add(new THREE.HemisphereLight('#9fbde6', '#2e3e52', 0.55)) // snow in shadow goes blue-grey
-  return { scene, vignette: p.vignette, env: 0.55 } // a dim sky: the low key's shadows carry
+  lights.fill.color.set('#a9c6f0'); lights.fill.intensity *= 0.3 // a weak fill and sky: the body's shadow reads on the bank
+  scene.add(new THREE.HemisphereLight('#9fbde6', '#2e3e52', 0.2)) // snow in shadow goes blue-grey
+  return { scene, vignette: p.vignette, env: 0.25 } // a dim sky: the low key's shadows carry
 }
