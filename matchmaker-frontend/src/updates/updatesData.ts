@@ -104,7 +104,7 @@ export const UPDATES: Record<string, Updates> = {
   'Skimmer Skirmish': {
     next: [
       'Direct grenade hits kill instantly',
-      'Kill feed, 2s pause before pen',
+      'Kill feed; watch your death, then pen',
       'Fix first-move speed burst, bots on walls',
       'Center health and energy in HUD',
       'Drop the flag to fight',
