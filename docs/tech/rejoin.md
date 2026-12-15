@@ -1,0 +1,109 @@
+# Rejoin a fixed-roster game (CTO requirements)
+
+Plan: `docs/matchmaker-spec.md` §13 (owner 2026-12-15). Scope: matchmaker-backend (`actions.rejoin`, `you_are_in`,
+`GET /api/v2/me/sessions`), launcher (`/rejoin/:sessionId`, "Your games", chip), reload/rejoin in arcade, Hold'em,
+Checkers and Tower Defense (frontend + backend).
+
+Facts checked (2026-12-15):
+- Tickets (`api/v2/tickets.py`): HS256 JWT, 60 s, single use (jti kept in memory until exp). Identity cookie
+  `nexin_identity` is Django-signed, HttpOnly, Secure, SameSite=Lax; `identity_id` inside a ticket is not a credential.
+- `REGISTRY.check_player_ticket` returns early for any rostered identity (no full/reserved check), and
+  `POST sessions/<id>/tickets` hands a **join** ticket to any non-member while seats are free. So "no ticket for
+  non-members" is today only enforced by the client choosing not to POST.
+- **No rate limiting exists** in matchmaker-backend (no DRF throttles, no `NUM_PROXIES`): `sharing-links.md` S4 was
+  never implemented.
+- Heartbeat load, live (60 s of logs): 252 `POST server/heartbeat`/min (21 game servers x 5 s), 9 app-token/min,
+  ~19 `GET games`/min. `kubectl top`: **matchmaker-backend 258m CPU** (request 100m, no CPU limit), **db 126m**.
+  Each heartbeat authenticates with `App.objects.get(...)` (`api/authentication.py`) and Django's default
+  `CONN_MAX_AGE=0` opens a new Postgres connection per request: ~60 ms CPU per heartbeat across the two pods.
+- Launcher polls `GET games` / `GET games/<id>` every 3 s (`REFRESH_MS`), not paused when the tab is hidden.
+- Workers: lab-node-1/2/4 up, 7-8% memory used; all game pods 67-87 Mi, 0 restarts, no OOMKills.
+
+## Security
+
+- **R1 Roster check is server-side.** `POST sessions/<id>/tickets` accepts `{"role": "player", "intent": "rejoin"}`.
+  With `intent=rejoin` the server mints a ticket only if `identity_id in session.roster` and the session is live;
+  otherwise `409 {"error": "You're not in this game."}` and no ticket, even when seats are free. `/rejoin/:id` always
+  sends `intent=rejoin`, so a client bug can never auto-join a stranger. `actions.rejoin`, `you_are_in`,
+  `me/sessions` and this check use one predicate (`REGISTRY.is_rostered_live(session, identity_id, now)`).
+  Tests: rostered connected + disconnected -> 200; non-member with free seats + intent=rejoin -> 409; no identity ->
+  401; complete/unknown -> 404 `ENDED`; unlocked-roster lobby leaver -> 409.
+- **R2 Nothing new leaks.** `me/sessions` returns exactly `game_id, game_name, session_id, state` per row (plus the
+  row's `you_are_in`), only for the caller's identity, `Cache-Control: no-store`, `401` without identity. Never
+  identity ids, server ids, frontend/control URLs, IPs, ports or tickets. Session ids stay uuid4; they are not
+  credentials (rejoin needs the cookie + roster), already public on the game page; still never logged with identity.
+  Test: exact key sets; identity B never sees A's sessions.
+- **R3 Ticket replay and leakage.** Tickets stay 60 s, single use, bound to `game_id` (no change). Game pages remove
+  `ticket` with `history.replaceState` as soon as the server says hello (before any other fetch, image or link
+  click), keep `session_id`. The four game frontends' nginx send `Referrer-Policy: strict-origin-when-cross-origin`
+  (or stricter) so a ticket never leaves in a Referer. Replaying a used ticket still fails server-side; the page
+  then takes the rejoin hop (R5), never retries the ticket.
+- **R4 CSRF.** Tickets are minted only by `POST` (never on `GET /rejoin` or any GET). Keep SameSite=Lax (cross-site
+  POSTs carry no cookie). Add an `Origin` check on `POST sessions/<id>/tickets`, `games/<id>/sessions` and
+  `identity/*`: Origin must be the launcher origin (absent Origin from same-origin fetch allowed only if
+  `Sec-Fetch-Site` is `same-origin` or missing); otherwise 403. A forged link to `/rejoin/<id>` can at most put the
+  victim back into their own game. Tests: foreign Origin -> 403; launcher Origin -> 200.
+- **R5 Redirects are allowlisted; no loops.** `/rejoin/:id` accepts only a canonical UUID (`UUID_RE`, else the ended
+  page, id not echoed). It `location.replace`s only to the `url` from the ticket response and only if its origin is in
+  the launcher's fixed list of game origins (`https://game.`, `arcade.`, `holdem.`, `towerdefense.loki-console.com`
+  or whatever the build constant lists); anything else -> show the row. Game pages build the hop URL from their
+  compile-time launcher origin + `/rejoin/` + UUID-checked `session_id`, never from a query parameter. Loop guard:
+  sessionStorage key `rejoin:<session_id>` with a timestamp; at most one hop per 30 s per session per tab; a second
+  failure shows the notice in the HUD status slot with a link to the launcher. Tests on both sides, incl. a
+  non-UUID `session_id` and a ticket response pointing at `https://evil.com`.
+- **R6 Rate limits.** Implement `sharing-links.md` S4 now (DRF scoped throttles, LocMem, client IP from our proxy
+  chain via `NUM_PROXIES`, never the first XFF entry), plus: `POST sessions/<id>/tickets` 30/min per identity and
+  60/min per IP; `GET me/sessions` 60/min per identity. 429 with `Retry-After`. Tests: 429 after the limit; spoofed
+  leading XFF entry does not reset the bucket.
+- **R7 Session end.** On `complete`, abandon (arcade 90 s / lobby 120 s, Checkers lobby 120 s) or the 15-minute
+  grace: the session drops out of `me/sessions` and `actions` on the next request (no stale chip longer than one
+  poll), `POST tickets` -> 404 `ENDED`, and a ticket minted just before the end is refused by the game server
+  ("This game has ended." in the HUD slot, no hop). After a rematch, `/rejoin/<old id>` shows "This game has ended"
+  plus the game's link; it never auto-joins the rematch. Games must not re-create a closed session id on a late
+  ticket. Tests per family (S-standard item 7).
+- **R8 Identity scope.** The identity cookie stays on the launcher's host; game frontends never receive or store it.
+  Rejoin restores the seat by `identity_id` from the ticket only, never by name or a client-sent seat/entity id.
+
+## Performance
+
+- **P1 Heartbeat cost (fix in this plan).** Each heartbeat <= 5 ms CPU on a Pi. Do both: `CONN_MAX_AGE=60` +
+  `CONN_HEALTH_CHECKS=True` in `config/settings.py`, and cache the `App` lookup in `AppJWTAuthentication` in-process
+  for 60 s (keyed by app_id; invalidated on app secret change/delete). Targets at 21 servers, idle play:
+  matchmaker-backend <= 80m, db <= 30m in `kubectl top` (today 258m / 126m). Test: N authenticated heartbeats do
+  <= 1 `App` query (`django_assert_max_num_queries`). Heartbeat interval stays 5 s; rejoin must not shorten it.
+- **P2 Endpoint cost.** `me/sessions` walks the live sessions once (no DB, no per-server prune of everything):
+  <= 5 ms p95 at 200 sessions on a Pi. `actions.rejoin` adds O(1) per row.
+- **P3 Polling.** "Your games" uses `me/sessions` at 10 s (not 3 s), only when an identity exists, paused while
+  `document.hidden`, refetched on window focus and on landing-page mount. Existing 3 s `games`/`game` polls also
+  pause while hidden (`refetchIntervalInBackground: false`). `/rejoin/:id` makes at most 1 GET + 1 POST.
+- **P4 Reconnect cost in games.** A rejoining socket gets one full-state snapshot: <= 64 KB JSON for arcade games,
+  <= 16 KB for Hold'em/Checkers/TD, built in <= 2 ms on a Pi and sent outside the tick loop's hot path (no per-tick
+  full snapshots to everyone). No game tick exceeds its existing budget during a reconnect.
+- **P5 Frontend.** Rejoin/strip/hop code runs once at load, outside the render loop; no new npm/pip dependencies;
+  <= 2 KB gzip per frontend.
+- **P6 Pods.** No new pods. After the P1 fix, set matchmaker-backend `requests.cpu` to the measured p95 x 1.2
+  (expect 100m holds; raise if not) and keep `limits.memory` 512Mi (87Mi used). Game backends unchanged (67-84Mi
+  used, limits hold 1.5x). Sum of requests on the 3 workers stays below allocatable with any one worker down.
+
+## State-restore test standard (every roster game, backend)
+
+One test module per game family (`arcade/tests/test_rejoin.py` parametrized over the catalog, Hold'em, Checkers,
+TD), using the real room/session code with a fake clock, no sleeps, < 2 s per game:
+
+1. Two identities A, B (TD: A only) join with tickets and start; advance to a non-trivial state (A has score/kills,
+   gold/items or chips/hole cards, B has moved/acted; Checkers several moves; TD wave >= 2 with towers).
+2. Snapshot A's per-player state from the game's own state object (seat/entity id, team/colour, host flag, score,
+   inventory/gold/chips, position, cooldowns).
+3. Close all of A's sockets; advance time below the abandon window (arcade 60 s of ticks; TD paused).
+4. Redeem a **new** ticket for the same `identity_id`, connect.
+5. Assert: same seat/entity id, team/colour, host flag (if no one else took it); per-player state equals the snapshot
+   or evolved only by the rules for the disconnected period (Hold'em: check-fold, chips as rules dictate); no
+   duplicate entity; first message to A is a full state; B's state unchanged except A's connected flag.
+6. Privacy: A's private state (hole cards, fog-hidden info) goes only to A's sockets; B and watchers never get it.
+7. A different identity C with a valid player ticket cannot take A's seat; after the abandon window/complete, A's new
+   ticket is refused and no session is re-created.
+8. Two sockets for A: both receive updates; closing one leaves A connected.
+9. Frontend (per family): reload with used ticket -> exactly one hop; URL has no `ticket` after hello but keeps
+   `session_id`; notice renders in the HUD status slot, nothing over the play area.
+
+A game that cannot pass 5 without code changes gets them in its step; no game is skipped.
