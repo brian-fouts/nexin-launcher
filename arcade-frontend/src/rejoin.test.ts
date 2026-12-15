@@ -1,0 +1,157 @@
+// Rejoin standard item 9 (docs/tech/rejoin.md R3, R5): reload with a used ticket -> exactly one hop; no `ticket` in the
+// URL after hello but `session_id` kept; the guard blocks a second hop within 30 s; the notice lands in the HUD status
+// slot, nothing over the play area; nginx sends Referrer-Policy.
+import { beforeAll, describe, expect, it } from "vitest";
+import { miniDom } from "./games/miniDom.fixture";
+import {
+  ENDED_TEXT, HOP_FAILED_TEXT, HOP_GUARD_MS, LAUNCHER_LINK, LOST_TEXT, ROSTER_LOCKED, afterNoTicket, dropTicket, hopAllowed,
+  hopUrl, isEnded, stripTicket, statusNotice,
+} from "./rejoin";
+import { launcherUrl } from "./roomState";
+import { parseLaunch } from "./util";
+
+let fs: any;
+beforeAll(async () => {
+  // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
+  fs = await import("node:fs");
+});
+const read = (rel: string): string => fs.readFileSync(new URL(rel, import.meta.url), "utf8") as string;
+
+const SID = "0b6f3c1e-8a2d-4f5e-9c7b-1d2e3f4a5b6c";
+const LAUNCHER = launcherUrl("arcade.loki-console.com");
+
+class Store {
+  m = new Map<string, string>();
+  getItem(k: string) { return this.m.has(k) ? this.m.get(k)! : null; }
+  setItem(k: string, v: string) { this.m.set(k, v); }
+}
+
+describe("R3: the ticket leaves the URL on hello, session_id stays", () => {
+  it("stripTicket keeps the path, session_id and r", () => {
+    const to = stripTicket(`https://arcade.loki-console.com/chonk-sticks?ticket=abc.def&session_id=${SID}&r=a1b2c3d`);
+    expect(to).toBe(`/chonk-sticks?session_id=${SID}&r=a1b2c3d`);
+    expect(to).not.toContain("ticket");
+    expect(parseLaunch("/chonk-sticks", to!.slice(to!.indexOf("?"))).sessionId).toBe(SID);
+  });
+
+  it("a URL without a ticket is left alone", () => {
+    expect(stripTicket(`https://arcade.loki-console.com/chonk-sticks?session_id=${SID}`)).toBeNull();
+  });
+
+  it("dropTicket calls history.replaceState once with the stripped URL", () => {
+    const calls: unknown[][] = [];
+    const hist = { replaceState: (...a: unknown[]) => { calls.push(a); } };
+    expect(dropTicket({ href: `https://arcade.loki-console.com/castle-squabble?ticket=t&session_id=${SID}` }, hist)).toBe(true);
+    expect(calls).toEqual([[null, "", `/castle-squabble?session_id=${SID}`]]);
+    expect(dropTicket({ href: `https://arcade.loki-console.com/castle-squabble?session_id=${SID}` }, hist)).toBe(false);
+    expect(calls.length).toBe(1);
+  });
+
+  it("main.ts drops the ticket first thing on hello", () => {
+    const main = read("./main.ts");
+    const hello = main.slice(main.indexOf('m.type === "hello"'));
+    expect(hello.split("\n")[1].trim().startsWith("dropTicket()")).toBe(true);
+  });
+});
+
+describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
+  it("the hop URL is the launcher origin + /rejoin/ + a UUID, nothing else", () => {
+    expect(hopUrl(LAUNCHER, SID)).toBe(`https://matchmaker.loki-console.com/rejoin/${SID}`);
+    for (const bad of ["", "abc", `${SID}/../x`, "https://evil.com", SID.toUpperCase(), `${SID}?x=1`]) {
+      expect(hopUrl(LAUNCHER, bad)).toBeNull();
+    }
+  });
+
+  it("reload with a used ticket -> exactly one hop; a second within 30 s -> the notice", () => {
+    const s = new Store();
+    const first = afterNoTicket("chonk-sticks", SID, "Ticket already used.", LAUNCHER, s, 1_000_000);
+    expect(first).toEqual({ kind: "hop", url: `https://matchmaker.loki-console.com/rejoin/${SID}` });
+    expect(s.getItem(`rejoin:${SID}`)).toBe("1000000");
+    const second = afterNoTicket("chonk-sticks", SID, "Ticket already used.", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS - 1);
+    expect(second).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+    expect(afterNoTicket("chonk-sticks", SID, "", LAUNCHER, s, 1_000_000 + HOP_GUARD_MS).kind).toBe("hop");
+  });
+
+  it("a load with session_id and no ticket hops once too", () => {
+    const s = new Store();
+    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 5).kind).toBe("hop");
+    expect(afterNoTicket("bling-my-grunt", SID, "", LAUNCHER, s, 6)).toEqual({ kind: "notice", text: HOP_FAILED_TEXT });
+  });
+
+  it("the guard is per session", () => {
+    const s = new Store();
+    afterNoTicket("chonk-sticks", SID, "", LAUNCHER, s, 5);
+    expect(hopAllowed(s, SID, 6)).toBe(false);
+    expect(hopAllowed(s, SID.replace(/^0/, "1"), 6)).toBe(true);
+  });
+
+  it("an ended game never hops", () => {
+    const s = new Store();
+    for (const m of ["This session is over.", "This game is gone.", "This game has ended."]) {
+      expect(isEnded(m)).toBe(true);
+      expect(afterNoTicket("castle-squabble", SID, m, LAUNCHER, s, 5)).toEqual({ kind: "notice", text: ENDED_TEXT });
+    }
+    expect(s.m.size).toBe(0);
+  });
+
+  it("a non-UUID session_id or a game without a fixed roster never hops", () => {
+    const s = new Store();
+    expect(afterNoTicket("chonk-sticks", "nope", "", LAUNCHER, s, 5)).toEqual({ kind: "none" });
+    expect(afterNoTicket("bounty-hunters", SID, "", LAUNCHER, s, 5)).toEqual({ kind: "none" });
+    expect(afterNoTicket("bounty-hunters", SID, "Ticket expired.", LAUNCHER, s, 5)).toEqual({ kind: "notice", text: "Ticket expired." });
+    expect(s.m.size).toBe(0);
+  });
+
+  it("the 5 roster-locked games are the ones that hop", () => {
+    expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "skimmer-skirmish"]);
+  });
+});
+
+describe("the notice lands in the HUD status slot, nothing over the play area", () => {
+  it("statusNotice writes text + a launcher link into the status element", () => {
+    const dom = miniDom();
+    const status = dom.document.createElement("span");
+    status.className = "status";
+    statusNotice(status as any, HOP_FAILED_TEXT, LAUNCHER, dom.document as any);
+    expect(status.children.map((c) => c.tagName)).toEqual(["SPAN", "A"]);
+    expect(status.children[0].textContent).toBe(HOP_FAILED_TEXT + " ");
+    expect(status.children[1].attrs.href).toBe(LAUNCHER);
+    expect(status.children[1].textContent).toBe(LAUNCHER_LINK);
+    expect(dom.hud.children.some((c) => /overlay|card/.test(c.className))).toBe(false);
+  });
+
+  it("untrusted server text stays text", () => {
+    const dom = miniDom();
+    const status = dom.document.createElement("span");
+    statusNotice(status as any, "<img src=x onerror=alert(1)>", LAUNCHER, dom.document as any);
+    expect(status.children[0].textContent).toContain("<img");
+    expect(status.children[0].innerHTML).toBe("");
+  });
+
+  it("main.ts puts refusals and a lost connection in the status slot, not the overlay; no Rejoin/Resume in the game", () => {
+    const main = read("./main.ts");
+    expect(main).not.toContain("showMessage");
+    expect(main).not.toMatch(/Resume|"Rejoin/);
+    expect(main).toContain("statusNotice(status, LOST_TEXT, LAUNCHER)");
+    const at = main.indexOf("function refused(");
+    const refusedFn = main.slice(at, main.indexOf("\n  }\n", at));
+    expect(refusedFn).toContain("statusNotice(status");
+    expect(refusedFn).not.toContain("overlay");
+    expect(LOST_TEXT).toBe("Connection lost.");
+  });
+});
+
+describe("R3: no ticket in a Referer", () => {
+  it("every nginx location sends Referrer-Policy strict-origin-when-cross-origin", () => {
+    const conf = read("../nginx.conf");
+    const blocks = conf.split(/\n\s*location\s/).slice(1);
+    expect(blocks.length).toBeGreaterThanOrEqual(9);
+    for (const b of blocks) {
+      expect(b.slice(0, b.indexOf("\n    }"))).toContain('add_header Referrer-Policy "strict-origin-when-cross-origin" always;');
+    }
+  });
+
+  it("index.html sets the same policy", () => {
+    expect(read("../index.html")).toContain('<meta name="referrer" content="strict-origin-when-cross-origin" />');
+  });
+});

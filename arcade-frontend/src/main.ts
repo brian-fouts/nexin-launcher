@@ -23,6 +23,7 @@ import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
+import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
 
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
@@ -86,9 +87,10 @@ function topBar(title: string, accent: string) {
 }
 
 // ------------------------------------------------------------------------------- no ticket: a landing page
-function landing() {
+function landing(notice = "") {
   document.title = "Nexin Arcade";
-  const { bar } = topBar("", "#e8b04a");
+  const { bar, status } = topBar("", "#e8b04a");
+  if (notice) statusNotice(status, notice, LAUNCHER);
   const grid = el("div", { class: "grid" });
   for (const g of GAMES) grid.append(gameCard(g));
   app.append(bar, el("div", { class: "landing" },
@@ -141,17 +143,21 @@ function playPage(gi: GameInfo) {
   document.addEventListener("keydown", unlock);
 
   ws.onopen = () => { status.textContent = "connected"; };
+  // notices go in the top bar's status slot, never over the play area (owner 2026-12-13); no Rejoin inside a game:
+  // that's the launcher's (spec §15)
   ws.onclose = () => {
-    status.textContent = "disconnected";
-    if (!fatal && phase !== "ended") showMessage("Connection lost", "Rejoin from the launcher (your seat is kept: use Resume).");
+    if (fatal) return;
+    if (phase !== "ended") statusNotice(status, LOST_TEXT, LAUNCHER);
+    else status.textContent = "disconnected";
   };
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "hello") {
+      dropTicket(); // first thing: the used ticket leaves the URL before any other request (R3); session_id stays
       me = m.you;
       status.textContent = me.role === "watcher" ? `watching as ${me.name}` : `playing as ${me.name}`;
     } else if (m.type === "error") {
-      if (m.fatal) { fatal = true; showMessage("Can't join", m.message); }
+      if (m.fatal) { fatal = true; refused(String(m.message || "")); }
       else toast(m.message, "warn"); // the HUD message line, never a popup over the play view
     } else if (m.type === "redirect") {
       location.href = m.url;
@@ -184,10 +190,12 @@ function playPage(gi: GameInfo) {
     else overlay.classList.add("hidden");
   }
 
-  function showMessage(title: string, text: string) {
-    overlay.classList.remove("hidden");
-    overlay.replaceChildren(el("div", { class: "card" }, el("h1", {}, title), el("p", {}, text),
-      el("div", { class: "row" }, el("a", { class: "btn", href: LAUNCHER, style: "text-decoration:none" }, "Back to the launcher"))));
+  /** The server refused the ticket (used, expired, ended...): one hop to the launcher's rejoin page, else a notice in
+   *  the status slot (R5). */
+  function refused(message: string) {
+    const next = afterNoTicket(gi.slug, launch.sessionId, message, LAUNCHER, sessionStorage, Date.now());
+    if (next.kind === "hop") location.replace(next.url);
+    else statusNotice(status, next.kind === "notice" ? next.text : message, LAUNCHER);
   }
 
   /** The launcher lobby already filled every seat: the game only waits (<= 10 s) for the lineup to connect. */
@@ -272,4 +280,9 @@ if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).h
   // the Gunner motion preview (no server), the Menagerie's "Capture the Flag: Gunner motion" (docs/art/flintlock-flags.md AD6)
   import("./games/flintlockMotionPreview").then(({ motionPreviewPage }) => motionPreviewPage(app));
 } else if (info && launch.ticket) playPage(info);
-else landing();
+else if (info && launch.sessionId) {
+  // a reload after hello (the ticket is gone from the URL): one hop to the launcher's /rejoin/<id> (R5)
+  const next = afterNoTicket(info.slug, launch.sessionId, "", LAUNCHER, sessionStorage, Date.now());
+  if (next.kind === "hop") location.replace(next.url);
+  else landing(next.kind === "notice" ? next.text : "");
+} else landing();
