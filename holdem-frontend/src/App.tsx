@@ -11,8 +11,10 @@ import { Starting } from "./ui/Starting";
 import { mainScreen } from "./game/screen";
 import { watchPing } from "./fpsMeter";
 import { MessageLine, pickMessage } from "./ui/MessageLine";
+import { afterNoTicket, dropTicket, nav } from "./net/rejoin";
 
-export default function App() {
+/** `notice`: why a load without a ticket didn't hop back into the game (main.tsx bootRejoin). */
+export default function App({ notice = "" }: { notice?: string }) {
   const [store, dispatch] = useReducer((s: Store, m: Parameters<typeof reduce>[1]) => reduce(s, m), initial);
   const ws = useRef<WebSocket | null>(null);
   const [, tick] = useState(0);
@@ -22,7 +24,11 @@ export default function App() {
   const setQueued = useCallback((q: Queued | null) => { queuedRef.current = q; setQueuedState(q); }, []);
   const [muted, setMutedState] = useState(isMuted());
   const [showSide, setShowSide] = useState(false);
-  const url = websocketUrl(window.location, new URLSearchParams(window.location.search));
+  // read once: the ticket leaves the URL on hello (rejoin R3), the socket must not follow it
+  const [{ url, sessionId }] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    return { url: websocketUrl(window.location, q), sessionId: q.get("session_id") ?? "" };
+  });
   const lastTurn = useRef<TurnKey>(null);
 
   const send = useCallback((m: ClientMessage) => {
@@ -33,9 +39,20 @@ export default function App() {
     if (!url) return;
     const sock = new WebSocket(url);
     ws.current = sock;
+    let welcomed = false;
     sock.onmessage = (ev) => {
       const m = parse(ev.data);
       if (!m) return;
+      if (m.type === "hello") {
+        dropTicket(); // first thing: the used ticket leaves the URL before any other request (R3); session_id stays
+        welcomed = true;
+      }
+      if (m.type === "error" && m.fatal && !welcomed) {
+        // the ticket was refused (used by a reload, expired, game over): one hop to the launcher's rejoin page (R5)
+        const next = afterNoTicket(sessionId, m.message, LAUNCHER_URL, sessionStorage, Date.now());
+        if (next.kind === "hop") { nav.replace(next.url); return; }
+        if (next.kind === "notice") { dispatch({ ...m, message: next.text }); return; }
+      }
       if (m.type === "redirect") {
         if (isSafeRedirect(m.url)) window.location.href = m.url;
         return;
@@ -50,7 +67,7 @@ export default function App() {
     // pings every second (also keeps the socket alive); the round trip shows next to the framerate (fpsMeter.ts)
     const stopPing = watchPing(sock);
     return () => { stopPing(); sock.onclose = null; sock.onmessage = null; sock.close(); };
-  }, [url, send]);
+  }, [url, sessionId, send]);
 
   useEffect(() => {
     const t = window.setInterval(() => { tick((n) => n + 1); dispatch({ type: "expire", now: Date.now() / 1000 }); }, 250);
@@ -93,7 +110,7 @@ export default function App() {
   // HQ4: a reconnect (new hello) or a lost connection empties the queue
   useEffect(() => { setQueued(null); }, [store.hello, store.fatal, setQueued]);
 
-  if (!url) return <Splash title="Texas Hold'em" text="Start or join a table from the launcher." />;
+  if (!url) return <Splash title="Texas Hold'em" text={notice || "Start or join a table from the launcher."} />;
   if (store.fatal && !view) return <Splash title="Can't join" text={store.fatal} />;
   if (!view || !store.hello) return <Splash title="Texas Hold'em" text="Connecting…" />;
 
