@@ -19,7 +19,7 @@ import {
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, SLIT_NOTE, killLine, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
-  SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText,
+  SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
 import { buildGalaxy, drawGalaxy, type GalaxyLayer } from "./skimmerSpace";
 import { crosshairCursor, drawShip, muzzle, overEnemy, type ShipState } from "./skimmerShip";
@@ -136,6 +136,16 @@ export default function skimmer(c: GameCtx): GameClient {
   const mz = { x: 0, y: 0 };
   let cursorHot = false, cursorSet = false;
   const drawnMe = { x: 0, y: 0, on: false }; // your ship where it was last drawn (the muzzle's origin)
+  // walking dead (owner 2026-12-16): your death is shown when the shot that killed you visibly lands, not when the view
+  // saying so arrives. `lastDrawn`: your living ship on the last frame; `heldG`: the newest view while held (its HUD
+  // waits too); `wreck`: the camera stays on the spot through the break-up (0.6 s) before following you to the pen.
+  const wd = new WalkingDead();
+  const lastDrawn: SkiffDraw = { id: "", tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, hl: 4, sh: false, fl: -1, fa: 0, live: true };
+  let haveDrawn = false;
+  let heldG: any = null;
+  let deathSpot: { x: number; y: number } | null = null;
+  const wreck = { x: 0, y: 0, until: 0 };
+  const WRECK_MS = 600; // the kill burst's life
   // a remote bolt's first drawn point: its shooter's drawn muzzle (a ship within 40 px of the bolt's path start)
   let drawnShips: SkiffDraw[] = [];
   const shooterAt = (r: number[], out: { x: number; y: number }) => {
@@ -826,7 +836,8 @@ export default function skimmer(c: GameCtx): GameClient {
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
       else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); if (e.pid === me?.id) play(SFX.pen, { vol: 0.4 }); }
       else if (e.k === "kill") {
-        if (e.x != null) burst(e.x, e.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
+        const at = e.vid === me?.id && deathSpot ? deathSpot : e; // your own: on your ship as you saw it
+        if (at.x != null) burst(at.x, at.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
         play(SFX.kill, { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
         say(killLine(e.by, e.v ?? "", e.w));
         if (e.sl && e.vid === me?.id) say(SLIT_NOTE, "warn"); // step 8: shot through a firing slit (HUD line, not the map)
@@ -924,18 +935,35 @@ export default function skimmer(c: GameCtx): GameClient {
     p.replay = pred.replayed; p.gap = Math.round(pred.gap * 10) / 10; p.rtt = Math.round(pred.rttMs()); p.snaps++;
   }
 
+  /** The shot landed: your death plays now (its held events, the HUD of the newest view) and the camera holds on the
+   *  wreck through the break-up. */
+  function release(now: number) {
+    deathSpot = { x: wd.ship.x, y: wd.ship.y };
+    wreck.x = wd.ship.x; wreck.y = wd.ship.y; wreck.until = now + WRECK_MS;
+    onEvents(wd.end(), lastMe, now);
+    deathSpot = null;
+    if (heldG) { hudPaint(heldG); heldG = null; }
+  }
+
   return {
     state(g, events, stat, now) {
       const t0 = performance.now();
       if (stat) { st = stat; chunks = []; grid = new TileGrid(stat.grid, stat.tile); }
       snaps.push(g, now);
-      onEvents(g.ev || [], g.me, now);
+      const evs = g.ev || [];
+      if (wd.on && (!g.me || g.me.alive)) release(now); // back already (a 0 s wait) or gone: show it at once
+      if (wd.on) wd.hold(evs);
+      else if (isPlayer && haveDrawn && g.me && !g.me.alive && lastMe?.alive) { // the view saying you died
+        const buf = snaps.buf, n = buf.length;
+        wd.start(now, buf[n - 1].t, n > 1 ? buf[n - 2].t : buf[n - 1].t, lastDrawn, evs);
+      } else onEvents(evs, g.me, now);
       void events;
       names.clear();
       for (const r of g.board) names.set(r.id, r.n);
       if (st) reconcile(g);
       lastMe = g.me;
-      hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
+      if (wd.on) heldG = g; // walking dead: the HUD still shows you alive until the shot lands
+      else hudPaint(g); // the HUD changes only with a snapshot (15 Hz), never per frame (C4)
       perf.ms.net = 0.9 * perf.ms.net + 0.1 * (performance.now() - t0);
     },
     frame(now) {
@@ -969,6 +997,10 @@ export default function skimmer(c: GameCtx): GameClient {
       if (mine && pred.active) {
         mine.x = pred.drawX(); mine.y = pred.drawY(); mine.hd = pred.drawHd();
       }
+      if (wd.on) { // walking dead: your ship stays where you last saw it until the shot lands
+        if (mine) Object.assign(mine, wd.ship);
+        else { mine = wd.ship; skiffs.push(mine); }
+      } else { haveDrawn = !!mine; if (mine) Object.assign(lastDrawn, mine); }
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
       // space sounds: a hum as your own (living) ship gets onto a conveyor belt
       const onBelt = !!(mine && grid && g.me?.alive && grid.currentAt(mine.x, mine.y) >= 0);
@@ -986,8 +1018,8 @@ export default function skimmer(c: GameCtx): GameClient {
         cam.x = fcam.x; cam.y = fcam.y;
       } else {
         // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge)
-        cam.x = mine ? mine.x : g.me.x;
-        cam.y = mine ? mine.y : g.me.y;
+        cam.x = now < wreck.until ? wreck.x : mine ? mine.x : g.me.x;
+        cam.y = now < wreck.until ? wreck.y : mine ? mine.y : g.me.y;
       }
       aspect = clampAspect(w, h);
       viewRect(cam.x, cam.y, w, h, zoom, view);
@@ -1039,7 +1071,8 @@ export default function skimmer(c: GameCtx): GameClient {
       for (const s of skiffs) drawSkiff(g2, s, s.id === meId, now);
       // bolts fly straight: placed at render time from the newer snapshot (behind it when blending toward it)
       const since = Math.max(-0.2, Math.min(0.2, (now - snaps.delay - pr.bt) / 1000));
-      bolts.sync(g.b, since, performance.now(), shooterAt, grid, skiffs);
+      const touched = bolts.sync(g.b, since, performance.now(), shooterAt, grid, skiffs, wd.on ? wd.ship : null);
+      if (wd.due(now, now - snaps.delay, touched)) release(now);
       for (const bo of bolts.list) {
         if (bo.spent) continue; // your bolt reached an enemy hull (verify fix 2)
         if (fx) drawLaser(g2, fx, bo.tm, bo.x, bo.y, Math.atan2(bo.dy, bo.dx), Math.hypot(bo.x - bo.fx0, bo.y - bo.fy0), camArt);

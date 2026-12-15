@@ -217,6 +217,37 @@ describe("Skimmer Skirmish client", () => {
     expect(penText()).toBe("");
   });
 
+  it("walking dead (owner 2026-12-16): your death shows when the shot lands on screen, not when the view arrives", () => {
+    client.state(view(meAlive), [], stat, 0);
+    client.state(view(meAlive), [], undefined, 67);
+    client.frame(100);
+    const dead = { ...meAlive, alive: false, rs: 5, cause: { by: "Ann", bt: 1, w: "bolt" } };
+    const kill = { k: "kill", x: 60, y: 60, tm: 0, v: "Me", vid: "me", by: "Ann", kid: "x", bt: 1, w: "bolt" };
+    client.state(view(dead, [kill]), [], undefined, 133);
+    const shown = () => messages.includes("Ann → Me (laser)");
+    expect(shown()).toBe(false); // the server has you dead; on screen the shot is still on its way
+    expect(penText()).toBe("");
+    client.frame(200);
+    client.frame(300); // the render clock (~100 ms behind) has not drawn the shot landing yet
+    expect(shown()).toBe(false);
+    expect(penText()).toBe("");
+    client.state(view(dead), [], undefined, 200);
+    expect(penText()).toBe(""); // a later view doesn't give it away either
+    client.frame(420); // render clock past the death view + the dropped bolt's flight: it landed
+    expect(shown()).toBe(true);
+    expect(penText()).toMatch(/Destroyed by Ann's laser/);
+  });
+
+  it("walking dead never holds your death longer than WALKING_DEAD_MAX_MS", async () => {
+    const { WALKING_DEAD_MAX_MS } = await import("./skimmerLogic");
+    client.state(view(meAlive), [], stat, 0);
+    client.frame(50);
+    const dead = { ...meAlive, alive: false, rs: 5, cause: { by: "Ann", bt: 1, w: "bolt" } };
+    client.state(view(dead, [{ k: "kill", x: 60, y: 60, tm: 0, v: "Me", vid: "me", by: "Ann", bt: 1, w: "bolt" }]), [], undefined, 67);
+    client.frame(67 + WALKING_DEAD_MAX_MS);
+    expect(messages).toContain("Ann → Me (laser)");
+  });
+
   it("kill news goes on the message line as text", () => {
     client.state(view(meAlive, [{ k: "kill", x: 1, y: 1, tm: 1, v: "<b>bot</b>", by: "Me", bt: 0, w: "bolt" }]), [], stat, 0);
     expect(msgText()).toBe("Me → <b>bot</b> (laser)");

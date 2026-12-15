@@ -915,7 +915,14 @@ export interface DrawnBolt {
   /** your bolt reached an enemy's drawn hull: not drawn any more (verify fix 2); the server still decides the hit, and
    *  the entry stays until its row goes so the server bolt is never re-drawn */
   spent: boolean;
+  /** when the server's row went (ms, 0 = still there): it flies on for up to BOLT_LINGER_MS to the hull or wall that
+   *  ended it, since the row goes a whole view before the bolt is drawn reaching it (owner 2026-12-16: "i absolutely
+   *  cannot just be declared dead while it looks like the kill shot hasn't connected yet") */
+  tg: number;
 }
+/** How long a bolt the server dropped keeps flying (ms): one view (67 ms) plus the timeline's slack, so the bolt that
+ *  hit reaches the hull it hit. It stops at the first hull or wall it meets on the way. */
+export const BOLT_LINGER_MS = 150;
 /** The hull radius a drawn own bolt stops at (world px; the server's skiff radius). */
 export const BOLT_HULL_R = 12;
 export const BOLT_FADE_MS = 100;
@@ -939,8 +946,8 @@ export class BoltTracker {
   private seen = new Set<number>();
 
   private take(): DrawnBolt {
-    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false };
-    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false;
+    const b = this.pool.pop() ?? { id: -1, seq: 0, own: false, tm: 0, bx: 0, by: 0, tb: 0, vx: 0, vy: 0, ox: 0, oy: 0, tf: 0, x: 0, y: 0, fx0: 0, fy0: 0, ax: 0, ay: 0, dx: 1, dy: 0, seen: false, on: true, mine: false, spent: false, tg: 0 };
+    b.on = true; b.ox = b.oy = 0; b.seen = false; b.mine = false; b.spent = false; b.tg = 0;
     this.list.push(b);
     return b;
   }
@@ -959,9 +966,12 @@ export class BoltTracker {
   }
 
   /** This frame's server bolts: rows [id, x, y, vx, vy, tm, seq?] placed `since` s after their snapshot. `shooter`
-   *  finds the drawn muzzle for a new bolt (null: none, start on the server path). */
+   *  finds the drawn muzzle for a new bolt (null: none, start on the server path). `ghost`: your own ship while the
+   *  server already has it dead (WalkingDead); returns whether an enemy bolt reached its hull this frame. */
   sync(rows: number[][], since: number, now: number, shooter: (row: number[], out: { x: number; y: number }) => boolean,
-    grid?: TileGrid | null, hulls?: ArrayLike<{ x: number; y: number; tm: number; fa?: number }>) {
+    grid?: TileGrid | null, hulls?: ArrayLike<{ x: number; y: number; tm: number; fa?: number }>,
+    ghost?: { x: number; y: number; tm: number } | null): boolean {
+    let touched = false;
     for (const b of this.list) b.seen = false;
     const m = { x: 0, y: 0 };
     for (const r of rows) {
@@ -993,11 +1003,15 @@ export class BoltTracker {
         b.bx = sx; b.by = sy; b.tb = now; b.vx = r[3]; b.vy = r[4];
       }
       b.seen = true;
+      b.tg = 0;
       b.ax = r[1]; b.ay = r[2]; // the server's point: its bolts never pass a wall
     }
     for (let i = this.list.length - 1; i >= 0; i--) {
       const b = this.list[i];
-      if (b.id >= 0 && !b.seen) this.drop(i); // the server's bolt is gone (a hit or its range)
+      if (b.id >= 0 && !b.seen) { // the server's bolt is gone (a hit, a wall or its range): on to what ended it
+        if (!b.tg) b.tg = now;
+        if (b.spent || now - b.tg > BOLT_LINGER_MS) this.drop(i);
+      }
       else if (b.id < 0 && now - b.tb > BOLT_ORPHAN_MS) this.drop(i); // never confirmed
     }
     for (const b of this.list) {
@@ -1012,9 +1026,15 @@ export class BoltTracker {
         clipShot(grid, ax, ay, b.x, b.y, clipOut);
         b.x = clipOut.x; b.y = clipOut.y;
         if (clipOut.hit === 2) { b.dx = clipOut.dx; b.dy = clipOut.dy; } // reflected: the head turns before the server says
+        if (b.tg && clipOut.hit) b.spent = true; // a gone bolt met its wall: it ends there (the server's puff or bounce)
       }
-      // verify fix 2: your bolt ends at the first enemy hull it crosses this frame (no flying on past it)
-      if (b.mine && !b.spent && hulls) {
+      // walking dead: an enemy bolt reaching your doomed ship's hull is the moment you are shown dead; it ends there
+      if (ghost && b.tm !== ghost.tm && !b.spent && segCircle(lx, ly, b.x, b.y, ghost.x, ghost.y, BOLT_HULL_R)) {
+        b.spent = true; touched = true;
+      }
+      // verify fix 2: your bolt ends at the first enemy hull it crosses this frame (no flying on past it); so does a
+      // bolt the server dropped (it hit that hull)
+      if ((b.mine || b.tg) && !b.spent && hulls) {
         for (let i = 0; i < hulls.length; i++) {
           const h = hulls[i];
           if (h.tm === b.tm || (h.fa ?? 0) > 0) continue;
@@ -1022,6 +1042,7 @@ export class BoltTracker {
         }
       }
     }
+    return touched;
   }
   private fade(b: DrawnBolt, now: number) { return Math.max(0, 1 - (now - b.tf) / BOLT_FADE_MS); }
   private posX(b: DrawnBolt, now: number) { return b.bx + (b.vx * (now - b.tb)) / 1000 + b.ox * this.fade(b, now); }
@@ -1034,6 +1055,56 @@ export class BoltTracker {
   lastFire = -1e9;
   /** Predicted bolts not confirmed yet (their mana is spent client side). */
   pending() { let n = 0; for (const b of this.list) if (b.id < 0) n++; return n; }
+}
+
+// ------------------------------------------------------------------------------------------------ walking dead
+/** After the render clock reaches the view your death came in, how long a dropped bolt still has to land (ms):
+ *  BOLT_LINGER_MS, so it is never cut short. */
+export const WALKING_DEAD_LINGER_MS = BOLT_LINGER_MS;
+/** Never hold your death back longer than this (ms from the view's arrival), whatever the network does. */
+export const WALKING_DEAD_MAX_MS = 800;
+
+/** Owner 2026-12-16: "even if im already dead as far as the server is concerned, i still need to see the kill shots
+ *  complete on my end ... a walking dead state that is just from the perspective of the person that is dead".
+ *  Your own ship is drawn ahead (prediction) and the shots at it ~100 ms behind (interpolation), so the view saying you
+ *  died arrives while the killing shot is still short of you on screen. From that view on, your ship stays where you
+ *  last saw it and the death (its events, the pen line, the HUD) is held back until the shot visibly lands: an enemy
+ *  bolt reaches your hull once the render clock is past the view before your death, or the render clock is
+ *  WALKING_DEAD_LINGER_MS past your death's view (missiles, grenades, shrapnel: their views carry the impact), or
+ *  WALKING_DEAD_MAX_MS went by. Only you see it; the server's rules don't change. */
+export class WalkingDead {
+  on = false;
+  /** your ship as last drawn alive (the ghost) */
+  readonly ship: SkiffDraw = { id: "", tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, hl: 4, sh: false, fl: -1, fa: 0, live: true };
+  /** the held views' events, oldest first, played when the shot lands */
+  held: any[] = [];
+  private t0 = 0;
+  private from = 0; // the render-clock stamp of the view before your death's
+  private stamp = 0; // ... and of your death's view
+
+  /** Your death's view arrived at `now` (ms), stamped `stamp` on the render clock, the view before it `from`;
+   *  `last`: your ship as drawn on the last frame. */
+  start(now: number, stamp: number, from: number, last: SkiffDraw, events: any[]) {
+    this.on = true; this.t0 = now; this.stamp = stamp; this.from = from;
+    Object.assign(this.ship, last);
+    this.ship.vx = this.ship.vy = 0; // it stops where it was (the server stopped it)
+    this.held = events.slice();
+  }
+  /** A later view while you're held: its events wait behind the death's (they happened after it). */
+  hold(events: any[]) { for (const e of events) this.held.push(e); }
+  /** Is it time to show the death? `rt`: the render clock (now - the interpolation delay); `touched`: an enemy bolt
+   *  reached your hull this frame. */
+  due(now: number, rt: number, touched: boolean): boolean {
+    if (!this.on) return false;
+    return (touched && rt >= this.from) || rt >= this.stamp + WALKING_DEAD_LINGER_MS || now - this.t0 >= WALKING_DEAD_MAX_MS;
+  }
+  /** Ends it; returns the held events to play now. */
+  end(): any[] {
+    this.on = false;
+    const ev = this.held;
+    this.held = [];
+    return ev;
+  }
 }
 
 // ------------------------------------------------------------------------------------------------ specials (owner rules 14-21)
