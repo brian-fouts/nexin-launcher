@@ -1149,3 +1149,23 @@ def test_launcher_writes_check_origin(checkers, uuid_game_api, path, body):
     for headers in ({"HTTP_ORIGIN": LAUNCHER}, {"HTTP_SEC_FETCH_SITE": "same-origin"}, {}):
         r = a.post(url, body, format="json", **headers)
         assert r.status_code in (200, 201, 204), (headers, r.status_code)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("game", ["Bounty Hunters", "Ice Shenanigans", "Polar Pickup", "Shroom World"])
+def test_non_roster_locked_leaver_gets_a_plain_join_not_rejoin(uuid_game_api, game):
+    """§13 Q1 games register roster_locked=false (SDK roster "locked" keeps the seat): out of rejoin's scope."""
+    app = make_app(game)
+    c = app_client(app)
+    server_id = register(c, name=game, roster_locked=False, players={"min": 1, "max": 4}).json()["server_id"]
+    a, b = browser("A"), browser("B")
+    sid = a.post(f"/api/v2/games/{app.app_id}/sessions", {}, format="json").json()["session_id"]
+    ia, ib = a.me["identity_id"], b.me["identity_id"]
+    beat(c, server_id, snap(sid, roster=[ia, ib], connected=[ib], locked=True, state="in_progress"))
+    row = a.get(f"/api/v2/games/{app.app_id}").json()["sessions"][0]
+    assert row["actions"]["rejoin"] is False and row["actions"]["resume"] is False and row["you_are_in"] is False
+    assert row["actions"]["join"] is True and row["actions"]["full"] is False
+    assert _mine(a).json() == {"sessions": []}
+    assert _rejoin(a, sid).json() == NOT_IN
+    assert a.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
+    assert b.get(f"/api/v2/games/{app.app_id}").json()["sessions"][0]["actions"]["join"] is False  # B is in it

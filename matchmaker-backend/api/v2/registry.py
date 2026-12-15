@@ -541,12 +541,14 @@ class Registry:
     def is_rostered_live(self, session: Session, identity_id: str | None, now: float) -> bool:
         """The one "you're in this game" predicate (docs/tech/rejoin.md R1): behind `actions.rejoin`, `you_are_in`,
         `GET me/sessions` and `POST tickets {intent: rejoin}`. True while the session is live (still registered, not
-        complete, its server heartbeating) and the identity holds a seat on its reported roster. An unlocked roster
-        frees a leaver's seat (the SDK drops them), so there only a locked session counts. O(1)."""
+        complete, its server heartbeating) and the identity holds a seat on its reported roster. Only fixed-roster games
+        count: not the non-roster-locked ones (registered `roster_locked: false`, e.g. Bounty Hunters; a leaver takes a
+        plain Join back, §13 Q1), and an unlocked roster frees a leaver's seat (the SDK drops them), so there only a
+        locked session counts. O(1)."""
         if not identity_id or self.sessions.get(session.session_id) is not session or session.state == "complete":
             return False
         server = self.servers.get(session.server_id)
-        if not self._alive(server, now) or identity_id not in session.roster:
+        if not self._alive(server, now) or identity_id not in session.roster or not server.roster_locked:
             return False
         return session.roster_locked or server.roster == "locked"
 
@@ -573,11 +575,14 @@ class Registry:
         # seat (Checkers 2026-12-13: a host who left could only Watch for 60 s)
         own_hold = bool(identity_id) and session.pending.get(identity_id, 0) > now
         free = free or own_hold
-        can_join = (free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
-                    and not session.lineup
-                    and (not reserved or identity_id in session.reserved_for))
+        # a non-roster-locked game keeps a leaver's seat but offers no Rejoin: they take it back with a plain Join
+        drop_in_leaver = (is_rostered and not server.roster_locked
+                          and identity_id not in session.connected_players)
+        can_join = drop_in_leaver or (
+            free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
+            and not session.lineup and (not reserved or identity_id in session.reserved_for))
         watch = server.watchers_max > 0 and session.watchers_allowed and session.watchers < server.watchers_max
-        return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch, "full": not free and not resume}
+        return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch, "full": not free and not resume and not drop_in_leaver}
 
     def check_player_ticket(self, session: Session, identity_id: str, now: float) -> None:
         """Raise RuleError unless this identity may take (or resume) a player seat now; then hold the seat."""
