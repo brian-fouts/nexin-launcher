@@ -102,7 +102,13 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: [
+      'Direct grenade hits kill instantly',
+      'Kill feed, 2s pause before pen',
+      'Fix first-move speed burst, bots on walls',
+      'Center health and energy in HUD',
+      'Drop the flag to fight',
+    ],
     new: [
       { date: '2026-12-14', items: ['Three and four team matches', 'Switches mode: claim the beacons', 'Flag forts with firing slits'] },
       {
