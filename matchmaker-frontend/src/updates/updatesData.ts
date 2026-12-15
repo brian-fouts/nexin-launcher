@@ -18,6 +18,7 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
+      'Share links to Menagerie, Terrain, Stronghold',
     ],
     new: [
       {
