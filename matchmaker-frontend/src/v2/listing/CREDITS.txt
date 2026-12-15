@@ -48,10 +48,14 @@ polar-pickup.webp (Polar Pickup: snowman)
 shroom-world.webp (Shroom World: mushroom)
   Mushroom, path and patchwork backdrop: made in code (Nexin), Shroom World's colours (shroomTheme.ts)
 
-ice-shenanigans.webp (Ice Shenanigans: skater about to hit a hazard post)
-  danger-skates (TEMPORARY), supplied by the owner, AI-generated, owner-accepted one-off (not a precedent).
-    Not baked: frame cropped off, sRGB, Lanczos to 256 px, WebP without metadata (docs/art/ice-shenanigans-icon.md).
-    To be replaced by our own baked render.
+ice-shenanigans.webp (Ice Shenanigans: goblin face-down in a snowbank)
+  Goblin: the game's Goblin, Adobe Mixamo (Mixamo terms: rendered output in games), https://www.mixamo.com (posed in
+    code from specs/pictures.json; its right foot drawn in to fit the skate)
+  One skate: Ice Skates, IsaacTheMaverick (Sketchfab), CC BY 4.0,
+    https://sketchfab.com/3d-models/ice-skates-623771273fd44848bd3e4e55dc358190 (one of the pair, its ice left out)
+  Snow: Snow006, ambientCG, CC0 1.0, https://ambientcg.com/view?id=Snow006
+  Snowy pines: the Terrain page's pines (Nexin, code: terrainPines.ts)
+  Lake ice, skate grooves, snowbank, furrow, spray and the wool cap: made in code (Nexin)
 
 checkers.webp (Checkers: 3x3 board, red man bottom-left, black man in the centre)
   Squares: Ash Veneer and Black Walnut Veneer 02, Jenelle van Heerden, Poly Haven, CC0 1.0,

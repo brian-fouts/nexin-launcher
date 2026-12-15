@@ -18,9 +18,9 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
-      'Goblin snowbank Ice Shenanigans picture',
     ],
     new: [
+      { date: '2026-12-15', items: ['Goblin snowbank Ice Shenanigans picture'] },
       { date: '2026-12-14', items: ['Better Ice Shenanigans picture', 'Menagerie crowds of one creature'] },
       {
         date: '2026-12-13',

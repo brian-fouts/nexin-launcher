@@ -21,7 +21,8 @@ import { PLAYER_COLORS } from '../../src/pages/menagerieLogic'
 import { gunnerMaterials } from '../../../arcade-frontend/src/games/flintlockGunner'
 import { batchC } from './batchc'
 import { arcPicture } from './arc'
-import { brassBell, captionLayer, clearHair, hidePauldron, loadCinzel, meatHook, rng, rustedIron, wink, type Wink } from './parts'
+import { brassBell, captionLayer, clearHair, glintPoints, hidePauldron, loadCinzel, meatHook, rng, rustedIron, snowMaterial, softDot, wink, type Wink } from './parts'
+import { starfishScene } from './starfish'
 
 type V3 = [number, number, number]
 type Pic = { game: string; alt: string; kind: 'scene' | 'portrait' | 'canvas'; seed: number; fov: number; camera: V3; target: V3;
@@ -33,16 +34,6 @@ const SLUG = Q.get('pic') ?? 'castle-squabble'
 const PIC = (SPEC.pictures as Record<string, Pic>)[SLUG]
 const N = SPEC.bake
 const RED = PLAYER_COLORS[0]
-
-function softDot(): THREE.CanvasTexture {
-  const c = document.createElement('canvas')
-  c.width = c.height = 64
-  const g = c.getContext('2d')!
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
-  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64)
-  return new THREE.CanvasTexture(c)
-}
 
 /** A smooth radial backdrop (centre colour to corner colour), drawn as the scene background (no grain: P/L2 bytes). */
 function backdrop(centre: string, corner: string, cx = 0.5, cy = 0.45): THREE.CanvasTexture {
@@ -404,8 +395,7 @@ async function snowScene(cam: THREE.PerspectiveCamera): Promise<Built> {
   const scene = new THREE.Scene()
   scene.background = backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
   scene.fog = new THREE.Fog('#16222e', 5, 13)
-  const [sc, sn] = await Promise.all([tex('/art-textures/ice/snow_color.jpg', 3), tex('/art-textures/ice/snow_normal.jpg', 3, false)])
-  const snow = new THREE.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new THREE.Vector2(0.8, 0.8), color: '#eef5ff', roughness: 0.82 })
+  const snow = await snowMaterial(tex, 3)
   const bark = new THREE.MeshStandardMaterial({ map: barkTexture(), roughness: 0.95 })
   const mats: PropMats = { snow, rock: snow, bark, ice: snow }
   const own = <X,>(x: X) => x
@@ -442,9 +432,7 @@ async function snowScene(cam: THREE.PerspectiveCamera): Promise<Built> {
     for (const [bx, bz, w, hgt] of bumps) y += hgt * Math.exp(-((x - bx) ** 2 + (z - bz) ** 2) / (w * w))
     glints.push(x, y, z)
   }
-  const gGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(glints, 3))
-  scene.add(new THREE.Points(gGeo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true,
-    opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })))
+  scene.add(glintPoints(glints))
   const flakes: number[] = []
   for (let i = 0; i < 28; i++) flakes.push(r() * 4 - 2, 0.4 + r() * 2.2, r() * 2.4 - 0.6)
   const fGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(flakes, 3))
@@ -639,7 +627,7 @@ async function shroomScene(cam: THREE.PerspectiveCamera): Promise<Built> {
 async function figure(url: string, clip: string, phase: number, height: number, yaw = 0) {
   const g = await new GLTFLoader().loadAsync(url)
   const root = g.scene
-  const c = g.animations.find((a) => a.name === clip) ?? g.animations[0]
+  const c = clip ? g.animations.find((a) => a.name === clip) ?? g.animations[0] : undefined // '': the bind pose
   if (c) {
     const mixer = new THREE.AnimationMixer(root)
     mixer.clipAction(c).play()
@@ -1054,7 +1042,8 @@ const BUILDERS: Record<string, (cam: THREE.PerspectiveCamera, r: THREE.WebGLRend
   'bounty-hunters': assassinScene,
   'capture-the-flag': gunnerScene,
   'chonk-sticks': chonkScene,
-  ...batchC({ pic: PIC, N, rig, backdrop, tex }), // skates, checkers, cards (batchc.ts)
+  ...batchC({ pic: PIC, N, rig, backdrop, tex }), // checkers, cards (batchc.ts)
+  'ice-shenanigans': (cam) => starfishScene({ pic: PIC as never, rig: rig as never, tex, figure }, cam), // starfish.ts
 }
 
 async function main() {

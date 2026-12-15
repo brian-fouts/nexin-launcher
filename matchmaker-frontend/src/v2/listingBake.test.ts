@@ -45,6 +45,22 @@ describe('listing bake tool', () => {
     expect(() => checkersSquares({ red: [[3, 1]], black: [] })).toThrow(/off the board/)
   })
 
+  it('Ice Shenanigans is the starfish scene: fixed seed, the pose as bone aims, built by starfish.ts (icon plan step 3)', () => {
+    const spec = JSON.parse(readFileSync(TOOL + 'specs/pictures.json', 'utf8') as string) as
+      { pictures: Record<string, { kind: string; seed: number; alt: string; pose: Record<string, number[]> }> }
+    const p = spec.pictures['ice-shenanigans']
+    expect([p.kind, p.seed, p.alt]).toEqual(['scene', 37, 'Goblin face-down in a snowbank'])
+    for (const b of ['LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftHand', 'RightHand', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'LeftFoot', 'RightFoot', 'Neck']) {
+      expect(p.pose[b], b).toHaveLength(3)
+      expect(Math.hypot(...p.pose[b]), b).toBeGreaterThan(0.5) // a direction, not a zero vector
+    }
+    expect(p.pose.LeftArm[0]).toBeCloseTo(-p.pose.RightArm[0]) // the X is symmetric in the arms
+    const bake = readFileSync(TOOL + 'bake.ts', 'utf8') as string
+    expect(bake).toMatch(/'ice-shenanigans': \(cam\) => starfishScene\(/)
+    expect(readFileSync(TOOL + 'batchc.ts', 'utf8') as string).not.toMatch(/skatesScene|'ice-shenanigans'/)
+    expect(readFileSync(TOOL + 'starfish.ts', 'utf8') as string).toMatch(/\/art\/characters\/game\/goblin\.glb/) // the game's goblin, read in place
+  })
+
   it('the bake page is not a build input (vite builds only the app index.html)', () => {
     const cfg = readFileSync(new URL('../../vite.config.ts', import.meta.url).pathname, 'utf8') as string
     expect(cfg).not.toMatch(/listing-bake/)

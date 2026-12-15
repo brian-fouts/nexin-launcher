@@ -1,8 +1,7 @@
-// Listing pictures, batch C (docs/art/game-listing.md 5, 7, 10): Ice Shenanigans' skates, the Checkers 3x3 position
-// and Texas Hold'em's 7-2 offsuit, ALL IN. Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
+// Listing pictures, batch C (docs/art/game-listing.md 5, 7, 10): the Checkers 3x3 position and Texas Hold'em's 7-2
+// offsuit, ALL IN (Ice Shenanigans' picture: starfish.ts). Built from bake.ts's shared helpers (passed in: rig, backdrop, textures),
 // kept apart only for the tool's per-file size limit.
 import * as THREE from 'three'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { captionLayer, loadCinzel, rng } from './parts'
 import { checkersSquares, type CheckersBoard } from './checkers'
 
@@ -26,83 +25,6 @@ function shadowCatcher(size: number, y: number, opacity: number) {
   m.receiveShadow = true
   return m
 }
-
-// ------------------------------------------------------------------------------------------------ Ice Shenanigans
-/** Lake ice: blue-white, a few long skate scratches, frost crystals gathered toward the edges (canvas, seeded). */
-function iceTexture(seed: number): THREE.CanvasTexture {
-  const S = 1024, c = document.createElement('canvas'); c.width = c.height = S
-  const g = c.getContext('2d')!, R = rng(seed)
-  const bg = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.7)
-  bg.addColorStop(0, '#9ec4dc'); bg.addColorStop(0.6, '#86b0cc'); bg.addColorStop(1, '#b8d4e6')
-  g.fillStyle = bg; g.fillRect(0, 0, S, S)
-  for (let i = 0; i < 40; i++) { // cloudy depth under the surface
-    const x = R() * S, y = R() * S, r = 40 + R() * 160
-    const gr = g.createRadialGradient(x, y, 0, x, y, r)
-    gr.addColorStop(0, `rgba(${R() < 0.5 ? '230,242,250' : '60,100,130'},${0.05 + R() * 0.08})`); gr.addColorStop(1, 'rgba(0,0,0,0)')
-    g.fillStyle = gr; g.fillRect(x - r, y - r, 2 * r, 2 * r)
-  }
-  g.lineCap = 'round'
-  for (let i = 0; i < 26; i++) { // skate scratches: long shallow arcs
-    const x = R() * S, y = R() * S, a = R() * Math.PI, L = 200 + R() * 500, bend = (R() - 0.5) * 160
-    g.strokeStyle = `rgba(240,248,255,${0.25 + R() * 0.35})`; g.lineWidth = 0.8 + R() * 1.6
-    g.beginPath(); g.moveTo(x, y)
-    g.quadraticCurveTo(x + Math.cos(a) * L / 2 - Math.sin(a) * bend, y + Math.sin(a) * L / 2 + Math.cos(a) * bend, x + Math.cos(a) * L, y + Math.sin(a) * L)
-    g.stroke()
-  }
-  for (let i = 0; i < 900; i++) { // frost crystals, thicker toward the edges
-    const x = R() * S, y = R() * S, e = Math.max(Math.abs(x / S - 0.5), Math.abs(y / S - 0.5)) * 2
-    if (R() > e ** 3) continue
-    const r = 2 + R() * 7, a0 = R() * Math.PI
-    g.strokeStyle = `rgba(250,253,255,${0.4 + R() * 0.5})`; g.lineWidth = 0.7
-    for (let k = 0; k < 3; k++) { const a = a0 + (k * Math.PI) / 3; g.beginPath(); g.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke() }
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8
-  return t
-}
-
-async function skatesScene(ctx: Ctx, cam: THREE.PerspectiveCamera): Promise<Built> {
-  const p = ctx.pic
-  const scene = new THREE.Scene()
-  scene.background = ctx.backdrop(p.backdrop![0], p.backdrop![1], 0.5, 0.42)
-  // the pair as modelled (one standing, one tipped onto its side), without the model's own ice and stray helpers
-  const gl = await new GLTFLoader().loadAsync('/art/skates/skates.glb')
-  const keep = /^(blades|shoe|tongue|lace)default/ // (three drops the ":" from node names)
-  const drop: THREE.Object3D[] = []
-  gl.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && !keep.test(o.name)) drop.push(o) })
-  for (const o of drop) o.removeFromParent()
-  gl.scene.traverse((o) => {
-    const m = o as THREE.Mesh
-    if (!m.isMesh) return
-    m.castShadow = m.receiveShadow = true
-    const mt = m.material as THREE.MeshStandardMaterial
-    if (/^blades/.test(m.name)) Object.assign(mt, { metalness: 1, roughness: 0.2, envMapIntensity: 2.5 }) // steel
-    else if (/^lace/.test(m.name)) Object.assign(mt, { roughness: 0.85 })
-    else Object.assign(mt, { metalness: 0, roughness: 0.6 }) // leather
-  })
-  const box = new THREE.Box3().setFromObject(gl.scene)
-  const pair = new THREE.Group()
-  pair.add(gl.scene)
-  gl.scene.position.set(-(box.min.x + box.max.x) / 2, -box.min.y, -(box.min.z + box.max.z) / 2)
-  pair.scale.setScalar(1 / (box.max.y - box.min.y)) // the pair one unit tall
-  pair.rotation.y = (p.yaw as number) ?? 0
-  scene.add(pair)
-  // the ice: glossy, a little clear, reflecting the studio
-  // a patch of ice that fades into the night backdrop at its rim (no hard horizon)
-  const fc = document.createElement('canvas'); fc.width = fc.height = 256
-  const fg = fc.getContext('2d')!, fr = fg.createRadialGradient(128, 128, 0, 128, 128, 128)
-  fr.addColorStop(0, '#fff'); fr.addColorStop(0.45, '#fff'); fr.addColorStop(1, '#000')
-  fg.fillStyle = fr; fg.fillRect(0, 0, 256, 256)
-  const ice = new THREE.Mesh(new THREE.PlaneGeometry(4.5, 4.5).rotateX(-Math.PI / 2),
-    new THREE.MeshPhysicalMaterial({ map: iceTexture(p.seed), color: (p.ice as string) ?? '#a8c0d4', alphaMap: new THREE.CanvasTexture(fc), transparent: true,
-      roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 1.2 }))
-  ice.receiveShadow = true
-  scene.add(ice)
-  const target = V(p.target)
-  ctx.rig(scene, cam, target, 1.4, p as never)
-  return { scene, vignette: 0.9 }
-}
-
 
 // ------------------------------------------------------------------------------------------------ Checkers
 /** A checkers man: a lathe with a ridged rim (diameter 1, height `h`), lacquer, the rim's top edge worn paler. */
@@ -276,7 +198,6 @@ async function holdemScene(ctx: Ctx, cam: THREE.PerspectiveCamera): Promise<Buil
 // ------------------------------------------------------------------------------------------------ registry
 export function batchC(ctx: Ctx): Record<string, (cam: THREE.PerspectiveCamera) => Promise<Built>> {
   return {
-    'ice-shenanigans': (cam) => skatesScene(ctx, cam),
     checkers: (cam) => checkersScene(ctx, cam),
     'texas-holdem': (cam) => holdemScene(ctx, cam),
   }

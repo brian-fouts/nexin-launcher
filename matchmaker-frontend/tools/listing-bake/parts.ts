@@ -1,5 +1,5 @@
 // Parts for the listing picture bake (bake.ts): seeded random, the Gunner's wink edit, Chonk's hook and iron, and
-// the caption layer. Code only (tech L3): nothing here reads or writes model files.
+// the caption layer, and the snow shared by Polar Pickup and Ice Shenanigans. Code only (tech L3): nothing here reads or writes model files.
 import * as THREE from 'three'
 
 /** Seeded random in [0, 1) (mulberry32). The bake also replaces Math.random with one, so the games' particle code
@@ -291,4 +291,30 @@ export function brassBell(gun: THREE.Object3D) {
     barrel.geometry.deleteAttribute('color')
     for (const x of [bell, barrel]) { x.castShadow = x.receiveShadow = true; m.add(x) }
   }
+}
+
+/** A soft round dot (flakes, smoke, glow sprites). */
+export function softDot(): THREE.CanvasTexture {
+  const c = document.createElement('canvas')
+  c.width = c.height = 64
+  const g = c.getContext('2d')!
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32)
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.75)'); r.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64)
+  return new THREE.CanvasTexture(c)
+}
+
+type Tex = (url: string, repeat?: number, srgb?: boolean) => Promise<THREE.Texture>
+
+/** The Terrain snow (Snow006: /art-textures/ice), soft and matte, `repeat` tiles across its mesh's UVs. */
+export async function snowMaterial(tex: Tex, repeat: number, roughness = 0.82) {
+  const [sc, sn] = await Promise.all([tex('/art-textures/ice/snow_color.jpg', repeat), tex('/art-textures/ice/snow_normal.jpg', repeat, false)])
+  return new THREE.MeshStandardMaterial({ map: sc, normalMap: sn, normalScale: new THREE.Vector2(0.8, 0.8), color: '#eef5ff', roughness })
+}
+
+/** Snow sparkle: tiny additive glints at the given points (x, y, z flat), a fixed 2.2 px at any distance. */
+export function glintPoints(xyz: number[]) {
+  const geo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+  return new THREE.Points(geo, new THREE.PointsMaterial({ color: '#ffffff', size: 2.2, sizeAttenuation: false, transparent: true,
+    opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
 }
