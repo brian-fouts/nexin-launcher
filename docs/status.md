@@ -406,3 +406,13 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
 - Live tags: matchmaker-backend d77689ab7b5b, arcade/checkers/holdem frontends + arcade-backend 137cc87669d6, game/holdem/TD backends f9f729050f17.
 - §13 step 8: matchmaker refuses creatable registrations without `lobby` (draining old releases allowed, drain-only). Kill switch: env NEXIN_REQUIRE_LOBBY=0.
 - Open (cosmetic): Checkers "Back to games" link low contrast; Hold'em "Blinds go up every: 10" has no unit; with a blocked clipboard the share link box covers a wrapped game name.
+
+## 2026-12-15: matchmaker-spec §15 rejoin (shipped)
+- Fixed-roster games are re-joinable as the same person: launcher "Your games" + "You're in this game" + Rejoin,
+  `/rejoin/<session_id>`, reload keeps the seat (ticket stripped on hello, one hop via the launcher). Steps 1-8 built
+  per the spec; step 9: What's new (Nexin, 2026-12-15) lists "Rejoin your game after a disconnect" and "Reload keeps
+  your seat".
+- P1/P6 measured (5 readings 1 min apart): matchmaker-backend 49/42/33/36/51m (was 258m), db ~32m steady (was 126m;
+  target 30m). Heartbeats cause under 40% of the db's connection churn (App cache refresh, 12/min); the rest is other
+  API traffic + autovacuum across 6 databases, so the pooling fallback was not applied (docs/tech/rejoin.md P1).
+  matchmaker-backend `requests.cpu` 100m -> 62m (p95 51m x 1.2).

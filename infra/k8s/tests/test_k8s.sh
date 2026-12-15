@@ -31,6 +31,8 @@ check "db-backup: backoffLimit 2, retries are new pods" "2 Never" \
 check "db-backup: on the master next to Postgres" "orangepi5b" "$(q "$BKP | .nodeSelector[\"kubernetes.io/hostname\"]")"
 check "db-backup: requests 50m/64Mi, limit 256Mi" "50m 64Mi 256Mi" \
   "$(q "$BKP | .containers[0].resources | \"\\(.requests.cpu) \\(.requests.memory) \\(.limits.memory)\"")"
+check "matchmaker-backend: requests.cpu = measured p95 51m x 1.2 (rejoin.md P6), limit 512Mi" "62m 192Mi 512Mi" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "matchmaker-backend") | .spec.template.spec.containers[] | select(.name == "matchmaker-backend") | .resources | "\(.requests.cpu) \(.requests.memory) \(.limits.memory)"')"
 check "db-backup: keeps 7" "7" "$(q "$BKP | .containers[0].env[] | select(.name == \"KEEP\") | .value")"
 check "db-backup: password from db-secret, never inline" "db-secret POSTGRES_PASSWORD" \
   "$(q "$BKP | .containers[0].env[] | select(.name == \"PGPASSWORD\") | \"\\(.valueFrom.secretKeyRef.name) \\(.valueFrom.secretKeyRef.key)\"")"

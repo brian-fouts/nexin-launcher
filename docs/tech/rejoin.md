@@ -80,6 +80,16 @@ Facts checked (2026-12-15):
   its own thread (Django 5.2 `ThreadSensitiveContext`), so persistent connections would leak one per request (Django
   ticket #33497). With the cache a heartbeat makes no query and opens no connection. Pooling (`OPTIONS.pool`, needs
   `psycopg[pool]`) is the option if other endpoints still cost too much.*
+  *Measured 2026-12-15 (step 9, 5 readings 1 min apart, ~20 min after rollout, 21 servers idle): matchmaker-backend
+  49/42/33/36/51m (target met), db 77/32/32/32/35m (77m = residue of a pg_stat_activity sampling loop; steady ~32m,
+  just over 30m). Cause, from `pg_stat_database` deltas over 60 s (pg_stat_statements is not installed): nexin 31 new
+  connections/min, 46 transactions/min; heartbeats are 252/min but only the App cache refresh reaches the DB, at most
+  12/min (12 Apps, one lookup per App per 60 s), so heartbeats are under 40% of the connection churn. The rest is the
+  launcher/API traffic outside heartbeats and Postgres's own background work over 6 databases (autovacuum visits each
+  of nexin, checkers, holdem, towerdefense, postgres, template1 every minute: ~2 transactions and ~900 tuples read per
+  database per minute even when idle). Heartbeat DB work is not the cause, so the pooling fallback was not applied;
+  db at ~32m vs 126m before is accepted. Next lever if needed: `autovacuum_naptime` 5min on the db pod, or pooling
+  for the non-heartbeat endpoints.*
 - **P2 Endpoint cost.** `me/sessions` walks the live sessions once (no DB, no per-server prune of everything):
   <= 5 ms p95 at 200 sessions on a Pi. `actions.rejoin` adds O(1) per row.
 - **P3 Polling.** "Your games" uses `me/sessions` at 10 s (not 3 s), only when an identity exists, paused while
@@ -93,6 +103,8 @@ Facts checked (2026-12-15):
 - **P6 Pods.** No new pods. After the P1 fix, set matchmaker-backend `requests.cpu` to the measured p95 x 1.2
   (expect 100m holds; raise if not) and keep `limits.memory` 512Mi (87Mi used). Game backends unchanged (67-84Mi
   used, limits hold 1.5x). Sum of requests on the 3 workers stays below allocatable with any one worker down.
+  *Done 2026-12-15: p95 51m x 1.2 = `requests.cpu: 62m` in `infra/k8s/matchmaker/backend.yaml` (checked by
+  `infra/k8s/tests/test_k8s.sh`).*
 
 ## State-restore test standard (every roster game, backend)
 

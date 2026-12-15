@@ -915,7 +915,7 @@ Sources: docs/arcade/*.md "Rules", `catalog.py` modes/seats, `game-backend/games
 - Over 10 s of the 3 s poll the synopsis doesn't flicker or re-render out of place.
 - What's new (Nexin) shows "How to play for every game" and "Launcher fits phone screens" under the deploy date.
 
-## 15. Rejoin a fixed-roster game as the same person (owner 2026-12-15, planned)
+## 15. Rejoin a fixed-roster game as the same person (owner 2026-12-15, shipped 2026-12-15)
 
 Owner (verbatim): "every game with a fixed roster should be re-joinable as the same person. if you disconnect, the
 matches screen should indicate that you are on the roster for a game, and should offer a rejoin button"

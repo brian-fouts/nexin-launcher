@@ -50,7 +50,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
           resources:
-            requests: { cpu: 100m, memory: 192Mi }
+            requests: { cpu: 62m, memory: 192Mi }  # p95 51m x 1.2, measured 2026-12-15 (docs/tech/rejoin.md P6)
             limits: { memory: 512Mi }
 ---
 apiVersion: v1
