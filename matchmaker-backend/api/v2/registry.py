@@ -567,8 +567,11 @@ class Registry:
             return {"rejoin": False, "resume": False, "join": False, "watch": False, "full": True}
         taken = self.seats_taken(session, server, now)
         is_rostered = bool(identity_id) and identity_id in session.roster
-        # shown whenever they hold the seat, not only once a heartbeat saw them go (a second tab is fine)
-        resume = self.is_rostered_live(session, identity_id, now)
+        # Rejoin only while they're not connected (owner: "if you disconnect, ... offer a rejoin button"), as the old
+        # Resume did, by the heartbeat's connected players. The ticket itself (intent=rejoin) isn't gated on this: a
+        # reload hops before the next heartbeat sees the drop. `mine`: they hold the seat (chip, never "full").
+        mine = self.is_rostered_live(session, identity_id, now)
+        resume = mine and not self.is_connected(session, identity_id)
         free = len(taken) < self.seat_cap(session, server)
         reserved = bool(session.reserved_for) and now < session.reserved_until
         # their own ticket's seat hold (they left before a heartbeat saw them) must not lock them out of their own
@@ -582,7 +585,13 @@ class Registry:
             free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
             and not session.lineup and (not reserved or identity_id in session.reserved_for))
         watch = server.watchers_max > 0 and session.watchers_allowed and session.watchers < server.watchers_max
-        return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch, "full": not free and not resume and not drop_in_leaver}
+        return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch,
+                "full": not free and not mine and not drop_in_leaver}
+
+    @staticmethod
+    def is_connected(session: Session, identity_id: str | None) -> bool:
+        """The last heartbeat saw this identity connected to the session (a socket open in the game)."""
+        return bool(identity_id) and identity_id in session.connected_players
 
     def check_player_ticket(self, session: Session, identity_id: str, now: float) -> None:
         """Raise RuleError unless this identity may take (or resume) a player seat now; then hold the seat."""

@@ -396,7 +396,10 @@ def identity_logout(request):
 def _game_summary(game_id, servers, sessions, slug):
     s = servers[-1]
     active_users = {p for x in sessions for p in x.active_players}
-    return {"game_id": game_id, "slug": slug, "name": s.name, "mode": s.mode, "roster": s.roster,
+    # a non-roster-locked game (Bounty Hunters: players drop in, a leaver's seat isn't kept for a Rejoin) reports
+    # "unlocked" whatever its SDK roster mode
+    roster = s.roster if s.roster_locked else "unlocked"
+    return {"game_id": game_id, "slug": slug, "name": s.name, "mode": s.mode, "roster": roster,
             "players": {"min": s.players_min, "max": s.players_max}, "watchers": {"max": s.watchers_max},
             "active_sessions": len(sessions), "active_users": len(active_users)}
 
@@ -449,6 +452,8 @@ def _session_row(x, server, me, now):
         "watchers": {"count": x.watchers, "max": server.watchers_max if x.watchers_allowed else 0},
         "watchers_allowed": x.watchers_allowed, "actions": REGISTRY.actions_for(x, me, now),
         "you_are_in": REGISTRY.is_rostered_live(x, me, now),
+        # you have the game open (last heartbeat): the chip without Rejoin
+        "connected": REGISTRY.is_connected(x, me),
     }
 
 
@@ -604,7 +609,8 @@ def my_sessions(request):
         now = _now()
         resp = Response({"sessions": [
             {"game_id": server.game_id, "game_name": server.name, "session_id": session.session_id,
-             "state": session.state, "you_are_in": True}
+             "state": session.state, "you_are_in": True,
+             "connected": REGISTRY.is_connected(session, who["identity_id"])}
             for session, server in REGISTRY.my_sessions(who["identity_id"], now)]})
     resp["Cache-Control"] = "no-store"
     return resp

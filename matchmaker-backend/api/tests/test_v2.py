@@ -808,7 +808,7 @@ def test_rematch_goes_to_the_newest_release(checkers, game_api, clock):
 
 # ------------------------------------------------------------- invite links: GET /api/v2/sessions/<id> (spec §10)
 SESSION_KEYS = {"session_id", "state", "settings", "players", "roster", "watchers", "watchers_allowed", "actions",
-                "you_are_in"}
+                "you_are_in", "connected"}
 ENDED = {"error": "This game has ended."}
 
 
@@ -948,7 +948,7 @@ def test_session_info_leaks_nothing_internal(checkers, uuid_game_api):
 
 # ---------------------------------------------- rejoin a fixed-roster game (spec §15, docs/tech/rejoin.md R1-R8)
 NOT_IN = {"error": "You're not in this game."}
-ME_KEYS = {"game_id", "game_name", "session_id", "state", "you_are_in"}
+ME_KEYS = {"game_id", "game_name", "session_id", "state", "you_are_in", "connected"}
 LAUNCHER = "https://matchmaker.loki-console.com"
 
 
@@ -1040,16 +1040,34 @@ def test_rejoin_bad_intent_is_400(checkers, uuid_game_api, body):
 
 
 @pytest.mark.django_db
-def test_rejoin_action_and_you_are_in_use_the_one_predicate(checkers, uuid_game_api):
+def test_you_are_in_while_rostered_rejoin_only_while_disconnected(checkers, uuid_game_api):
+    """Owner: "if you disconnect, the matches screen should indicate that you are on the roster ... and offer a rejoin
+    button". The chip (you_are_in) whenever you hold the seat; Rejoin only when the heartbeat doesn't see you
+    connected (live check 7e4295be: B, still playing, was offered Rejoin)."""
     a, b, c = browser("A"), browser("B"), browser("C")
-    sid = _started(checkers, uuid_game_api, a, b, connected="ab")  # shown even before any disconnect
+    sid = _started(checkers, uuid_game_api, a, b, connected="b")  # A dropped, B still playing
     url = f"/api/v2/games/{checkers['game_id']}"
-    for who, inside in ((a, True), (b, True), (c, False), (browser(), False)):
+    for who, inside, rejoin, connected in ((a, True, True, False), (b, True, False, True), (c, False, False, False),
+                                          (browser(), False, False, False)):
         row = who.get(url).json()["sessions"][0]
-        assert row["actions"]["rejoin"] is inside and row["actions"]["resume"] is inside  # `resume`: old alias
-        assert row["you_are_in"] is inside
-        assert _info(who, sid).json()["session"]["you_are_in"] is inside
-    assert [s["session_id"] for s in _mine(a).json()["sessions"]] == [sid]
+        assert row["actions"]["rejoin"] is rejoin and row["actions"]["resume"] is rejoin  # `resume`: old alias
+        assert row["you_are_in"] is inside and row["connected"] is connected
+        assert row["actions"]["full"] is (not inside)  # the seat-holder is never told "full"
+        assert row["actions"]["join"] is False
+        info = _info(who, sid).json()["session"]
+        assert info["you_are_in"] is inside and info["actions"]["rejoin"] is rejoin and info["connected"] is connected
+    assert _mine(a).json()["sessions"][0]["connected"] is False
+    assert _mine(b).json()["sessions"][0]["connected"] is True
+    assert [s["session_id"] for s in _mine(b).json()["sessions"]] == [sid]  # "Your games" lists it while connected
+
+
+@pytest.mark.django_db
+def test_rejoin_ticket_is_not_gated_on_disconnect(checkers, uuid_game_api):
+    """A reload hops before the next heartbeat sees the drop: the ticket works while still 'connected'."""
+    a, b = browser("A"), browser("B")
+    sid = _started(checkers, uuid_game_api, a, b, connected="ab")
+    assert a.get(f"/api/v2/games/{checkers['game_id']}").json()["sessions"][0]["actions"]["rejoin"] is False
+    assert _rejoin(a, sid).status_code == 200
 
 
 @pytest.mark.django_db
@@ -1060,7 +1078,7 @@ def test_my_sessions_keys_privacy_and_cache(checkers, uuid_game_api):
     r = _mine(a)
     assert r.status_code == 200 and r["Cache-Control"] == "no-store"
     assert r.json() == {"sessions": [{"game_id": checkers["game_id"], "game_name": "Checkers", "session_id": sid,
-                                      "state": "in_progress", "you_are_in": True}]}
+                                      "state": "in_progress", "you_are_in": True, "connected": False}]}
     assert all(set(row) == ME_KEYS for row in r.json()["sessions"])
     text = r.content.decode()
     for secret in (checkers["server_id"], TOKEN, "game-backend", a.me["identity_id"], b.me["identity_id"], "ticket",
@@ -1169,3 +1187,5 @@ def test_non_roster_locked_leaver_gets_a_plain_join_not_rejoin(uuid_game_api, ga
     assert _rejoin(a, sid).json() == NOT_IN
     assert a.post(f"/api/v2/sessions/{sid}/tickets", {"role": "player"}, format="json").status_code == 200
     assert b.get(f"/api/v2/games/{app.app_id}").json()["sessions"][0]["actions"]["join"] is False  # B is in it
+    game = next(g for g in a.get("/api/v2/games").json() if g["game_id"] == str(app.app_id))
+    assert game["roster"] == "unlocked"  # reported as what players get: drop in, no seat kept for a Rejoin
