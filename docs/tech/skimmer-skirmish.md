@@ -183,3 +183,49 @@ V6b (cto 2026-12-13, replaces V6's 64 MB line) Offscreen canvas budget, by `navi
    - < 4 GB: total ≤ 64 MB; `chunkScale` gets a 28 MB chunk budget (≈ 2x on the 1536x960 arena), the rest ≤ 36 MB.
    - The chunk budget is passed to `chunkScale`, so a bigger arena lowers its own scale instead of breaking the total.
      vitest: both tiers' totals for every arena; B2 records the measured total.
+
+## Feedback batch 1 (owner 2026-12-16; cto mode=plan 2026-12-16)
+
+Plan: [skimmer-skirmish.md, "Plan: player feedback batch 1"](../arcade/skimmer-skirmish.md#plan-player-feedback-batch-1-owner-2026-12-16-highest-priority)
+(6c4762ea). Everything above still applies. No new endpoint, DB, dependency, pod resource or AWS change.
+Read from origin/main 6c4762ea: `OwnPredictor.replayCount` takes n from the round trip (≤ 10) and replays the last n
+history slots without checking `hseq > ack`; `ticks`/history are not reset by `stop()` (skimmer.ts:918 stops it
+whenever `!me.alive`), so the first reconcile after a spawn replays up to 10 pre-death held ticks (≤ 80 px jump at
+240 px/s). `_bot_steer` runs every tick for every bot (decisions every BOT_THINK = 8 ticks); `clear_line` = one
+`ray` + half-tile `low_at` samples.
+
+FB1 Grenade direct hit (step 2): `_burst` direct hit goes through `damage()` (so the spawn shield and `alive`
+   checks stay in one place) with `amount = e.hp`; the ship is added to the per-burst set so shrapnel can't hit it
+   again; one kill event, weapon "grenade". `grenade_damage`/`shrapnel` stay closed form (no simulation); the DPM
+   spread test runs ≤ 5 s. Shrapnel alone ≤ 30 per ship per burst (pytest).
+FB2 Death pause (step 3): server-side state, not client. During `down` (2 s, counted inside `respawn`): `command()`
+   inputs are stored but `_tick_skiff` neither moves, fires, casts nor drops; not hittable (`damage` early-out), not
+   in `_sight`/bot foes, not in other players' ship list, not a capture/return/obelisk toucher; the carried flag
+   dropped at the death spot at kill time (unchanged). `down` and the wreck spot go to the own view only (N2 size
+   unchanged ± 16 B). `respawn_wait` < 2: spawn at the wait, no pen. A match ending during `down` and a player
+   rejoining during `down` both work (pytest each). Moving to the pen and to the spawn is a snap on the client
+   (never smoothed, V2), and the predictor stays stopped during `down`.
+FB3 First-move burst (step 6): (a) replay only inputs not yet acked: n = min(rtt ticks, count of history slots with
+   `hseq > ack`, maxReplay); (b) `stop()` and the first reconcile after inactive clear the history (ticks or a
+   generation counter) so no pre-stop slot can replay. vitest: hold W, die, stop, spawn, first reconcile:
+   `replayed` = 0, drawn speed over 0.5 s ≤ 240 px/s (+ carry on a conveyor), `gap` < 8 px; C6 limits unchanged.
+   pytest: first tick after `_spawn` moves ≤ (speed + carry) x dt.
+FB4 Bots on walls (step 7), T3/T3b hold: (a) the hull-width check (3 parallel lines at 0 and ±R) runs at most once
+   per bot per BOT_THINK decision or when the bot's tile or goal tile changes, cached in `s.ai`, never 3 rays per bot
+   per tick; (b) the watchdog is O(1) per tick (last position + timer in `s.ai`), and when it fires it uses the
+   existing anchor field (`nearest_goal`), never keys a new field (fields ≤ 64 per rule set); (c) the step 7 corner
+   test < 20 s total; (d) the T3b gate reruns: 600-tick 6v6 bot match per arena, Mac tick p99 ≤ 5 ms, max ≤ 15 ms,
+   numbers in the commit message.
+FB5 Flag drop (step 8): S1/S2 apply: `drop` coerced with `bool()`, latched in `command()` and consumed by the next
+   `_tick_skiff` (deterministic per tick; 100 `drop` messages in one tick = at most one drop; a latch is cleared at
+   death and when not carrying, so an early F can't fire later). Only alive, not `down`, not pen, carrying, CTF
+   modes. Shares the `_kill` drop code (one helper). Message line text via `textContent` (S4).
+FB6 Kill feed (step 5): built from `kill` events, deduplicated by event id (a kill seen in two views = one row;
+   pytest/vitest that an event id reaches a socket once, and the feed ignores a repeat). 6 row nodes created once;
+   per snapshot only rows whose text/kind changed are written (`textContent`, class swap), write counter 0 on 100
+   steady snapshots; names never via `innerHTML` (S4 injection test). HUD/DOM line ≤ 2 ms per frame at 4x throttle.
+FB7 HUD (step 5): C7/H1 unchanged: canvas top/height and BAR_H 194 / TOP_H 40 identical at 1280x720 and 1920x1080
+   (vitest), no node over the canvas (V7 scan still passes), bar centres ±8 px of the panel centre.
+FB8 Deploy gate (step 9, V8): full arcade-backend, arcade-frontend and matchmaker-frontend suites pass in the queue
+   before `scripts/deploy.sh`; live: B2 10 s 6v6 fight at 4x throttle with the kill feed filling (≥ 30 fps median,
+   p95 ≤ 33 ms, HUD ≤ 2 ms), `pred.gap` after 5 spawns < 8 px, `kubectl top` arcade-backend ≤ 256 Mi (R1); in "Built".
