@@ -1607,6 +1607,8 @@ batched deploy, then mark each shipped with `scripts/feedback.sh ship <id>`.
 
 ### Steps (test natively; no per-step deploys; one batched deploy, step 9)
 
+CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; folded into the steps below.
+
 1. **game-designer, -: numbers brief.** Grenade with a direct-hit kill: recompute `grenade_damage` (closed form,
    direct hit = 100) and set a new `GRENADE["regen"]` so the damage per alive minute spread stays within ±15% (target
    ±2%). Re-check the captures formula with the 2 s pause inside the wait (no change expected) and with a voluntary
@@ -1616,11 +1618,17 @@ batched deploy, then mark each shipped with `scripts/feedback.sh ship <id>`.
    regen from step 1; the `GRENADE` comment, `SPECIALS["grenade"]["strength"]` ("a direct hit kills; shrapnel up to 30")
    and CAUSES counter text. Tests (`test_skimmer.py`): a direct hit kills from full hull; a shielded ship takes
    nothing; shrapnel still one hit per ship ≤ 30; the DPM spread test with the new regen; old "never kills in one
-   hit" asserts updated to shrapnel only.
+   hit" asserts updated to shrapnel only. CTO FB1: the direct hit goes through `damage(e, e.hp, ...)` so the shield
+   check stays in one place; the ship joins the burst's hit set so shrapnel can't hit it again; the damage-spread
+   test runs ≤ 5 s.
 3. **game-dev, arcade-backend + arcade-frontend: 2 s pause before the pen** (76da95a4 b). `_kill` sets a `down`
    timer, `_tick_skiff` calls `_to_pen` when it ends (respawn keeps counting from death); `view` sends your own ship's
    `down` state; the client keeps the camera on the wreck. Tests: still at the death spot at 1.9 s, in the pen at
    2.1 s; wait 1 s -> spawns at 1 s with no pen stop; not hittable, not in `_bot` foes, not in others' `s` list.
+   CTO FB2: the server enforces `down`: no move, fire, special or flag drop; it takes no damage and can't capture,
+   return a flag or claim an obelisk. The `down` state and the wreck spot go to your own view only. The predictor stays
+   stopped, and the moves to the pen and to the spawn snap. Tests also cover the match ending while down and a rejoin
+   while down.
 4. **art-director, -: HUD layout brief** (150adc7b + kill feed slot). Bottom panel at 1280x720 and 1920x1080: the
    centred hull/energy + strip box, the kill feed (6 rows) + pen line column, board, minimap; fixed boxes (H2), HUD
    palette, no size change. Written in `docs/art/skimmer-skirmish.md`.
@@ -1629,22 +1637,36 @@ batched deploy, then mark each shipped with `scripts/feedback.sh ship <id>`.
    `.hud-bottom`, not over the canvas; it keeps its rows through death and the pen; 7th kill drops the oldest; your
    kill = brass, your death = rust; write counter 0 on 100 steady snapshots (D2); S1 name injection renders as text;
    H1 canvas top/height unchanged; bars' centre ±8 px of the panel centre at 1280 and 1920; kill lines no longer posted
-   to the message line.
+   to the message line. CTO FB6/FB7: dedupe by event id (a kill seen in two views = one row; test). The 6 row nodes
+   are created once and only changed rows are written, via `textContent`. HUD/DOM ≤ 2 ms a frame at 4x CPU throttle.
+   C7/H1 HUD size and V7 no-overlay checks still pass.
 6. **game-dev, arcade-frontend (+ arcade-backend check): first-move speed burst** (004cd114 a). Failing test first:
    hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ 240 px/s (+ carry on a
-   conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt. Fix as found.
+   conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt. Cause confirmed
+   by the CTO: `replayCount` uses the RTT (≤ 10 ticks) without checking `hseq > ack`, and `stop()` keeps the history,
+   so the first reconcile after a spawn replays held-W ticks from before death (up to 80 px). Fix (FB3):
+   n = min(RTT ticks, unacked slots, 10); clear the history in `stop()` and on the first reconcile after the predictor
+   was off; test `replayed` = 0 on that first reconcile.
 7. **game-dev, arcade-backend: bots stuck on walls** (004cd114 b). Hull-width straight-line check + 0.5 s no-progress
    watchdog in `_bot_steer`. Tests: on every v2 arena, a bot placed at each open tile beside a wall corner, with a
    goal past the corner, gains ≥ 1 tile toward it within 1 s (deterministic, short runs: the whole test < 20 s);
-   existing bot gates and fair perception tests unchanged.
+   existing bot gates and fair perception tests unchanged. CTO FB4: cache the hull-width result in `s.ai` and recheck
+   it once per BOT_THINK, or when the bot's tile or the goal tile changes. The watchdog is O(1) a tick and uses the
+   existing anchor field: no new field (≤ 64 per rule set). Rerun the T3b gate (600 ticks 6v6, Mac p99 ≤ 5 ms,
+   max ≤ 15 ms) and put the numbers in the commit message.
 8. **game-dev, arcade-backend + arcade-frontend: drop the flag** (8d570529). Input field `drop: 1` (edge, from F
    keydown, not on repeat); server `_drop_flag(s)` shares the `_kill` drop code; hint row "F: drop flag" while
    carrying. Tests: drop -> state `dropped` at the ship, `wait` 2 s, carrier speed 240 again; repick after 2 s;
    enemy touch returns it; no-op without a flag and in Deathmatch/Switches; the F key never fires or moves; the hint
-   lands in `.hud-hint`; the message lands in the top message line.
+   lands in `.hud-hint`; the message lands in the top message line. CTO FB5: `drop` is coerced with `bool()` and
+   stored as a flag in `command()`, then acted on in the next `_tick_skiff`. The flag is cleared on death and when not
+   carrying. Test: 100 drop messages in one tick give ≤ 1 drop. The `_kill` drop code becomes one shared helper.
 9. **deployer, arcade-backend arcade-frontend matchmaker-frontend:** move the five Skimmer `next` items to `new` under the
    deploy date (newest first, one entry per date), `scripts/deploy.sh arcade-backend arcade-frontend matchmaker-frontend`,
-   then `scripts/feedback.sh ship` for 980c315a 76da95a4 004cd114 150adc7b 8d570529.
+   then `scripts/feedback.sh ship` for 980c315a 76da95a4 004cd114 150adc7b 8d570529. CTO FB8: before the deploy, the
+   full arcade-backend, arcade-frontend and matchmaker-frontend suites pass in the queue. On the live site, record in
+   "Built": a 10 s 6v6 fight at 4x throttle with the feed filling, ≥ 30 fps median and p95 ≤ 33 ms; `pred.gap` < 8 px
+   after 5 spawns; `kubectl top` arcade-backend ≤ 256 Mi.
 10. **game-designer review** (steps 1-3, 7-8 numbers and bot behaviour, live) and **art-director review** (step 5 on
    the live site, 1280x720 + 1920x1080, 2 views). FAILs go back to their step and redeploy.
 
