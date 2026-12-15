@@ -1,14 +1,15 @@
 // Tower Defense's HUD bars (owner 2026-12-13: "nothing will obscure the play area unless it can't fit on the hud").
 // A fixed stone top bar (stats, the wave box, the message line, the controls) and a fixed bottom bar (the help legend,
 // the watch badge, build/place hints, who is watching). The map viewport sits between them; the bars never change
-// size (TOP_H / BOTTOM_H). Only the pause, game-over and connection-lost screens, the build menu and the selection
-// panel (actions that can't fit) cover the map.
+// size (TOP_H / BOTTOM_H). Only the pause and game-over screens, the build menu and the selection panel (actions that
+// can't fit) cover the map; a lost connection is a line in the message slot with a launcher link (rejoin, spec §15).
 // Tech (docs/tech/hud-messages.md): every bar part is React.memo with primitive props (T1); the countdown changes once
 // per whole second (T2); toasts expire with one setTimeout each, cleared on unmount (T2); text only as React children
 // (escaped, S1); no colour from data reaches a style (S2: message kinds are three class names).
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { formatClock, formatNumber } from "../game/rules";
 import { Clock, Coin, Eye, Heart, PauseGlyph, Waves } from "./icons";
+import { LAUNCHER_LINK } from "../game/rejoin";
 
 /** The bars' fixed heights, px (index.css --td-top-h / --td-bottom-h). */
 export const TOP_H = 52;
@@ -24,8 +25,11 @@ export const msgKind = (k: unknown): MsgKind => (k === "warn" || k === "good" ? 
 /** S2: a colour for a style, if it is a plain hex colour; else null (the default look). */
 export const safeColor = (c: unknown): string | null => (typeof c === "string" && /^#[0-9a-fA-F]{3,8}$/.test(c) ? c : null);
 
-/** What the message line shows now: a fresh toast first, then the 3-2-1 countdown, then the wave banner. */
-export function messageNow(o: { toast: string | null; count: number | null; countWave: string; banner: { title: string; sub: string; boss?: boolean; good?: boolean } | null }): { text: string; kind: MsgKind } {
+/** What the message line shows now: a lost connection first (it stays), then a fresh toast, then the 3-2-1 countdown,
+ *  then the wave banner. */
+export function messageNow(o: { toast: string | null; count: number | null; countWave: string; banner: { title: string; sub: string; boss?: boolean; good?: boolean } | null;
+  lost?: string | null }): { text: string; kind: MsgKind } {
+  if (o.lost) return { text: o.lost, kind: "warn" };
   if (o.toast) return { text: o.toast, kind: "warn" };
   if (o.count != null) return { text: `${o.countWave} in ${o.count}…`, kind: "normal" };
   if (o.banner) return { text: o.banner.sub ? `${o.banner.title} · ${o.banner.sub}` : o.banner.title, kind: o.banner.boss ? "warn" : o.banner.good ? "good" : "normal" };
@@ -96,10 +100,16 @@ export const WaveBox = memo(function WaveBox({ phase, name, seconds, total, size
   return <div className="wave-pill" />;
 });
 
-/** The one message line: the wave banner, the 3-2-1 countdown and toasts, as text (S1), kind as a class (S2). */
-export const MessageLine = memo(function MessageLine({ text, kind }: { text: string; kind: string }) {
+/** The one message line: the wave banner, the 3-2-1 countdown and toasts, as text (S1), kind as a class (S2).
+ *  `link`: a launcher link after the text (a lost connection, rejoin spec §15). */
+export const MessageLine = memo(function MessageLine({ text, kind, link }: { text: string; kind: string; link?: string }) {
   counted("msg");
-  return <div className={`td-msg ${msgKind(kind)}`} title={text}><span>{text}</span></div>;
+  return (
+    <div className={`td-msg ${msgKind(kind)}`} title={text}>
+      <span>{text}</span>
+      {link && <a className="td-msg-link" href={link} onMouseDown={(e) => e.stopPropagation()}>{LAUNCHER_LINK}</a>}
+    </div>
+  );
 });
 
 function MuteButton({ sound }: { sound: SoundLike }) {

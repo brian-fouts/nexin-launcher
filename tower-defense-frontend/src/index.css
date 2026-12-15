@@ -95,6 +95,7 @@ button { font: inherit; color: inherit; }
 .td-msg span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .td-msg.warn { color: var(--td-danger); box-shadow: var(--td-recess-shadow), inset 3px 0 0 var(--td-danger); }
 .td-msg.good { color: var(--td-brass-hi); }
+.td-msg-link { flex: none; margin-left: 10px; color: var(--td-brass-hi); white-space: nowrap; }
 
 .watch-badge { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; color: var(--td-dim); white-space: nowrap; }
 

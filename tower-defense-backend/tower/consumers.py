@@ -121,6 +121,18 @@ async def run_session(sid: str) -> None:
         _loops.pop(sid, None)
 
 
+def full_snapshot(game, spectators: list) -> dict:
+    """The whole state for one socket that just joined (a rejoin after a reload or a closed tab: docs/tech/rejoin.md
+    item 5, P4), without taking the pending one-shot events from the next broadcast; those still go to everyone."""
+    pending, game.events = game.events, []
+    try:
+        snap = game.snapshot(spectators)
+    finally:
+        game.events = pending
+    snap["events"] = []
+    return snap
+
+
 def ensure_loop(sid: str) -> None:
     task = _loops.get(sid)
     if task is None or task.done():
@@ -179,10 +191,11 @@ class TowerDefenseConsumer(AsyncWebsocketConsumer):
         player = session.names.get(session.roster[0]) if session.roster else None
         await self._send({"type": "hello", "role": self.seat.role, "me": self.seat.name, "player": player,
                           "map": game.map, "config": game.cfg})
+        # the full state at once, outside the tick loop (rejoin P4): a rejoining player sees their towers, gold and wave
+        # straight away, unpaused
+        await self._send(full_snapshot(game, _spectators(session)))
         if session.state != "complete":
             ensure_loop(sid)
-        else:
-            await self._send(game.snapshot(_spectators(session)))
 
     async def disconnect(self, _code):
         if not self.seat:
