@@ -493,6 +493,22 @@ Pause). The message line shows a toast first, then the 3-2-1 before a wave, then
 boss in rust, "cleared" in brass). A fixed **bottom bar** (36 px) holds the help legend, the place hint (it used to
 follow the cursor over the map), the watch badge and the spectator names. The 3D view fills exactly the space between
 the bars, and the camera frames the play area symmetrically in it (`FIT_X`/`FIT_Y`). The forest fills the rest, so
-there is no blank band. Still over the map: the pause, game-over and connection-lost screens, the build menu and the
+there is no blank band. Still over the map: the pause and game-over screens, the build menu and the
 selection panel (actions that can't fit in a bar). Tech: every bar part is `React.memo` with primitive props, the wave
 box changes once a second, and toasts use one timer each (`src/ui/bars.tsx`, tests in `bars.test.tsx`).
+
+## Rejoin after a reload or a closed tab (owner, 2026-12-15)
+
+Owner: "every game with a fixed roster should be re-joinable as the same person" (`docs/matchmaker-spec.md` §15,
+requirements `docs/tech/rejoin.md`). Tower Defense always pauses when its player leaves; now the way back works:
+- The page drops only `ticket` from its URL on hello (it used to drop `session_id` too, so a reload had nothing to
+  rejoin with) and keeps `session_id` and `?q=low`. A reload, or a refused ticket, hops once to the launcher's
+  `/rejoin/<session_id>`, which hands out a fresh ticket for the same game (at most one hop per 30 s per tab;
+  `src/game/rejoin.ts`). An ended game says "This game has ended." and never hops.
+- Coming back unpauses the game, with the same wave, gold, lives, towers and position. The server sends the full
+  snapshot right after hello (`consumers.full_snapshot`, without taking the pending one-shot events from the next
+  broadcast), so the map is there at once instead of on the next tick; it is <= 16 KB and built in <= 2 ms.
+- The connection-lost screen over the map is gone (it said "Resume it from the launcher"): a lost connection is the
+  message line's first entry, "Connection lost." with an "Open the launcher" link. Rejoin itself lives in the launcher.
+- Tests: `tower/tests/test_rejoin.py` (state restore, unpause, stranger refused, ended session never revived, two
+  tabs, snapshot size/time), `src/game/rejoin.test.tsx`. nginx sends `Referrer-Policy: strict-origin-when-cross-origin`.

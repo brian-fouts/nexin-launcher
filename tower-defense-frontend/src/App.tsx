@@ -6,6 +6,7 @@ import {
   type ClientMessage, type GameConfig, type Hello, type MonsterRow, type ServerMessage, type Snapshot, type TowerRow,
   type Priority,
 } from "./game/protocol";
+import { LOST_TEXT, afterNoTicket, dropTicket, nav } from "./game/rejoin";
 import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRange, levelTwins, monsterEffects, moveDirection, STREAM_ATTACKS } from "./game/rules";
 
 /** While the character walks to build, show the tower it is going to build. */
@@ -29,7 +30,8 @@ const now = () => performance.now() / 1000;
 /** ?q=low: no bloom, small shadows, pixel ratio 1 (slow machines; the view also downgrades itself when slow). */
 const QUALITY: "high" | "low" = new URLSearchParams(window.location.search).get("q") === "low" ? "low" : "high";
 
-export default function App() {
+/** `notice`: why a load without a ticket didn't hop back into the game (main.tsx bootRejoin). */
+export default function App({ notice = "" }: { notice?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const worldRef = useRef<World | null>(null);
@@ -123,7 +125,9 @@ export default function App() {
 
   // ------------------------------------------------------------------------------- connection
   useEffect(() => {
-    const url = websocketUrl(window.location, new URLSearchParams(window.location.search));
+    const search = new URLSearchParams(window.location.search);
+    const url = websocketUrl(window.location, search);
+    const sessionId = search.get("session_id") ?? "";
     if (!url) {
       setConn("no-ticket");
       return;
@@ -135,6 +139,7 @@ export default function App() {
     // Pings every second: the round trip shows next to the framerate (fpsMeter.ts), and the socket stays busy (after
     // game over the server goes quiet and proxies drop idle connections).
     ws.addEventListener("close", watchPing(ws));
+    let welcomed = false;
     ws.onmessage = (e) => {
       let msg: ServerMessage;
       try {
@@ -143,8 +148,9 @@ export default function App() {
         return;
       }
       if (msg.type === "hello") {
+        dropTicket(); // first thing: the used ticket leaves the URL (R3); session_id and ?q=low stay for a reload
+        welcomed = true;
         setHello(msg);
-        window.history.replaceState(null, "", window.location.pathname + (QUALITY === "low" ? "?q=low" : "")); // tickets are single use
       } else if (msg.type === "snap") {
         bufferRef.current.push(msg, now());
         worldRef.current?.onSnapshot(msg);
@@ -173,8 +179,12 @@ export default function App() {
           }
         }
         setSnap(msg);
+      } else if (msg.type === "error" && !welcomed) {
+        // the ticket was refused (used by a reload, expired, game over): one hop to the launcher's rejoin page (R5)
+        const next = afterNoTicket(sessionId, msg.message, LAUNCHER_URL, sessionStorage, Date.now());
+        if (next.kind === "hop") nav.replace(next.url);
+        else setCloseReason(next.kind === "notice" ? next.text : msg.message);
       } else if (msg.type === "error") {
-        if (ws.readyState !== WebSocket.OPEN || !hello) setCloseReason(msg.message);
         toast(msg.message);
         if (msg.relaunch) relaunchSoon();
         setStarting(false);
@@ -352,13 +362,15 @@ export default function App() {
   const onSpeed = useCallback((speed: number) => send({ type: "speed", speed }), [send]);
   // the message line: a toast, else the 3-2-1 (whole seconds, T2), else the wave banner
   const count = snap ? countdownSecond(snap.phase, !!snap.paused, snap.countdown) : null;
+  // a lost connection is a line in the message slot with a launcher link, never a screen over the map (spec §15)
+  const lost = conn === "closed" && snap?.phase !== "over";
   const msgNow = messageNow({ toast: toastNow, count, countWave: snap?.endless ? "Endless wave" : `Wave ${snap?.level ?? 1}`,
-    banner: banner && snap?.phase !== "over" ? banner : null });
+    banner: banner && snap?.phase !== "over" ? banner : null, lost: lost ? LOST_TEXT : null });
 
   // ------------------------------------------------------------------------------------ render
   if (conn === "no-ticket") {
     return (
-      <Splash title="Tower Defense" text="Start a game from the launcher to play or watch.">
+      <Splash title="Tower Defense" text={notice || "Start a game from the launcher to play or watch."}>
         <a className="btn primary" href={LAUNCHER_URL}>Open the launcher</a>
       </Splash>
     );
@@ -388,7 +400,7 @@ export default function App() {
           seconds={Math.ceil(snap.countdown ?? 0)} total={snap.level === 1 ? 30 : 10} size={snap.nextWaveSize ?? 0}
           title={hello.config.levels?.[snap.level - 1]?.title ?? ""} remaining={snap.remaining ?? 0} endless={snap.endless}
           canStart={isPlayer && !snap.paused && (snap.countdown ?? 0) > 1} onStartNow={onStartNow} />}
-        <MessageLine text={msgNow.text} kind={msgNow.kind} />
+        <MessageLine text={msgNow.text} kind={msgNow.kind} link={lost ? LAUNCHER_URL : undefined} />
         {snap && <Controls time={Math.floor(snap.t)} spectators={snap.spectators.join("\n")} speed={snap.speed ?? 1}
           isPlayer={isPlayer} over={snap.phase === "over"} pausedByPlayer={snap.pausedBy === "player"} launcherUrl={LAUNCHER_URL}
           sound={sound} onSpeed={onSpeed} onConcede={onConcede} onPause={onPause} />}
@@ -457,15 +469,6 @@ export default function App() {
               <a className="btn" href={LAUNCHER_URL}>Back to the launcher</a>
             </div>
             {!isPlayer && <p className="muted small">If {hello.player ?? "the player"} plays again, you'll follow along.</p>}
-          </div>
-        </div>
-      )}
-      {conn === "closed" && snap?.phase !== "over" && (
-        <div className="scrim">
-          <div className="card center">
-            <div className="card-title">Connection lost</div>
-            <p className="muted">{isPlayer ? "The game is paused. Resume it from the launcher." : "Watch again from the launcher."}</p>
-            <a className="btn primary" href={LAUNCHER_URL}>Back to the launcher</a>
           </div>
         </div>
       )}
