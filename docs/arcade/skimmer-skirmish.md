@@ -1691,6 +1691,38 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    the live site at 1280x720 + 1920x1080: feed full, down state, pen, carrying with the hint). FAILs go back to their
    step and redeploy.
 
+### Brief: feedback batch 1 (game-designer, step 1, 2026-12-16; math only)
+
+Computed with the closed forms in `skimmer.py` (`grenade_damage` with a direct hit = 100, `hit_chance`,
+`charges_per_second`, L = 15 s, Normal aim, best use at 2 tiles). No simulation.
+
+- **`GRENADE["regen"]` = 11.8 s** (was 5.65). A grenade now does 65.8 a charge on the 96 px/s strafing reference
+  (25.8 before); 57% of Normal throws at 2 tiles are direct hits (Hard 55%, Easy 32%), and 6% at 4 tiles.
+- **Damage per alive minute** (ricochet / missile / grenade): L = 15: 225 / 225 / 220, spread -1.5% .. +0.9% (target
+  ±2%: PASS). L = 10: +8.0 / 0.0 / -8.0%; L = 30: -6.1 / +1.4 / +4.6% (gate ±15%: PASS).
+- **Still target** (a nest behind a firing slit, a camper): grenade 100 a charge at 2 tiles, 91 at 4. Damage per alive
+  minute is +38% above the ricochet at 2 tiles, +33% at 4 (was +8% / +14%; cap ≤ 40%: PASS). This is intended:
+  it is rule 41's answer to slits. 11.6 s, the exact reference balance, gives +41%, which is why the regen is 11.8.
+- **Carrier target** (52.8 px/s): +6% above the ricochet at 2 tiles (was +5%), -50% at 4 tiles. Carriers are not
+  hunted harder than before.
+- **Charges per life:** the first grenade comes 11.8 s after leaving the pen, so 45% of lives (exponential, L = 15) ever
+  get one (69% before). The grenade is now rarer and decisive. Opening ramp: laser, ricochet at 5 s, missile at 9 s,
+  grenade at 11.8 s.
+- **Captures:** defender specials DPS 11.25 -> 11.17 (λ -0.3%), and the 2 s down pause counts inside the Respawn wait,
+  so dead time and `n_d = 1.5 x 20 / (15 + w)` don't change. Captures don't change (within rounding; the
+  `ARENA_GAP` xfails stay as they are).
+- **F drop:** no abuse path. Your own flag needn't be home to score, a dropped flag doesn't move, and the 2 s
+  `PICKUP_DELAY` covers the dropper too. A carrier who drops it fights at 96 px/s instead of 52.8: Normal laser hit
+  chance against them at 4 tiles is 0.72 instead of 0.80 (about 10% longer to kill). That slightly raises human
+  captures. **Bots never drop, so this is a human-only edge: accepted.** The failure is readable: an enemy touch
+  returns the flag at once, with a message.
+- **Known trade-off (declined, owner may revisit):** no arming distance; point-blank direct hits kill.
+- **Feedback:** the kill feed shows "(grenade)", the death line names the killer and cause, and the CAUSES counter
+  says to sidestep the slow grenade. The "F: drop flag" hint while carrying is the teaching moment for the drop.
+
+Step 2 checks: `GRENADE["regen"] == 11.8`; the `special_dpm` spread is within ±2% at L = 15 and within ±15% at
+L = 10 and 30; a still target at 2 tiles is ≤ 1.40 x the ricochet (a test with v_perp 0).
+
 ### Done means (verifier, live site, a Skimmer CTF room with bots)
 
 - Step 1 numbers recorded in the brief and in code: the new `GRENADE["regen"]` (~11.6 s), the damage per alive minute
