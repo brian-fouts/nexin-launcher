@@ -22,8 +22,10 @@ export interface SessionInfo {
   watchers: { count: number; max: number }
   watchers_allowed: boolean
   actions: Actions
-  /** you hold a seat in this fixed-roster match (same rule as `actions.rejoin`) */
+  /** you hold a seat in this fixed-roster match (the chip, whether or not you're playing right now) */
   you_are_in?: boolean
+  /** you have the game open right now (the game's last heartbeat): the chip without Rejoin */
+  connected?: boolean
 }
 /** "Your games" (`GET me/sessions`, spec §15): the live fixed-roster matches you hold a seat in. */
 export interface MySession {
@@ -32,6 +34,8 @@ export interface MySession {
   session_id: string
   state: SessionInfo['state']
   you_are_in: boolean
+  /** you have the game open right now: "Playing", no Rejoin */
+  connected?: boolean
 }
 /** `POST tickets {intent: rejoin}`: your seat's URL, or why there is none (never a join of someone else's game). */
 export type RejoinResult = { kind: 'url'; url: string } | { kind: 'ended' } | { kind: 'not_in' }

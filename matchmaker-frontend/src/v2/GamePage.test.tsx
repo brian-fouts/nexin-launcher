@@ -223,6 +223,19 @@ describe('GamePage', () => {
     expect(calls.find((c) => c.path === '/sessions/s2/tickets')?.body).toEqual({ role: 'player', intent: 'rejoin' })
   })
 
+  it('still playing in another tab (connected): the chip and "Playing", no Rejoin', async () => {
+    const mine = { ...game.sessions[1], session_id: 's2', you_are_in: true, connected: true,
+      actions: { rejoin: false, resume: false, join: false, watch: true, full: false } }
+    handler = (path, init) => path === '/games/checkers'
+      ? { status: 200, body: { ...game, sessions: [mine] } } : signedIn(path, init)
+    renderPage()
+    const row = await screen.findByTestId('session')
+    expect(row.querySelector('[data-testid="you-are-in"]')?.textContent).toBe("You're in this game")
+    expect(row.textContent).toContain('Playing')
+    expect(screen.queryByRole('button', { name: 'Rejoin' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull()
+  })
+
   it('Rejoin refused (not yours any more) shows the reason', async () => {
     const mine = { ...game.sessions[1], you_are_in: true, actions: { rejoin: true, resume: true, join: false, watch: true, full: true } }
     handler = (path, init) => path === '/games/checkers' ? { status: 200, body: { ...game, sessions: [mine] } }

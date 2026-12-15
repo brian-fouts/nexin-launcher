@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { v2, type MySession } from './api'
-import { stateLabel, YOU_ARE_IN } from './logic'
+import { PLAYING, stateLabel, YOU_ARE_IN } from './logic'
 import { safeGameUrl } from './rejoin'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import { listingPicture, type ListingPicture } from './listingArt'
@@ -48,7 +48,7 @@ function PitchCard() {
   )
 }
 
-/** "Your games" (spec §15): the fixed-roster matches you hold a seat in, each with Rejoin. Only with a name; polled
+/** "Your games" (spec §15): the fixed-roster matches you hold a seat in, each with Rejoin (or "Playing" while you have it open). Only with a name; polled
  * every 10 s while the tab is visible, again on focus and whenever the landing page mounts. */
 function YourGames({ refreshMs }: { refreshMs: number }) {
   const mine = useQuery({
@@ -77,7 +77,9 @@ function YourGames({ refreshMs }: { refreshMs: number }) {
             </div>
             <span style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', marginLeft: 'auto' }}>
               <span className="v2-chip v2-chip-mine">{YOU_ARE_IN}</span>
-              <button type="button" disabled={rejoin.isPending} onClick={() => rejoin.mutate(s)}>Rejoin</button>
+              {s.connected
+                ? <span className="v2-muted" data-testid="playing">{PLAYING}</span>
+                : <button type="button" disabled={rejoin.isPending} onClick={() => rejoin.mutate(s)}>Rejoin</button>}
             </span>
           </li>
         ))}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { LobbyInfo, SessionInfo } from './api'
 import {
   aliasError, botsAtStart, botsStepper, defaultSettings, lobbyNextPollMs, lobbyPollMs, parseRetryAfter, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
-  isMine, sessionButtons, settingsError, YOU_ARE_IN,
+  canRejoin, isMine, PLAYING, sessionButtons, settingsError, YOU_ARE_IN,
 } from './logic'
 
 const s = (actions: Partial<SessionInfo['actions']>): SessionInfo => ({
@@ -22,6 +22,18 @@ describe('sessionButtons', () => {
     expect(r.status).toBeNull()
     expect(kinds(sessionButtons(s({ resume: true }), true, 'creatable'))).toEqual(['rejoin'])
     expect(kinds(sessionButtons(s({ rejoin: false, resume: false, join: true }), true, 'creatable'))).toEqual(['join'])
+  })
+  it('connected (you have the game open): the chip stays, Rejoin becomes "Playing" (live check 7e4295be)', () => {
+    const open = { ...s({ rejoin: true, resume: true, watch: true }), you_are_in: true, connected: true }
+    const r = sessionButtons(open, true, 'creatable')
+    expect(kinds(r)).toEqual(['watch'])
+    expect(r.status).toBe(PLAYING)
+    expect(isMine(open)).toBe(true)
+    expect(canRejoin(open)).toBe(false)
+    expect(canRejoin({ ...open, connected: false })).toBe(true)
+    // the server's own answer for a connected player (rejoin false, never full): still Playing, no Join
+    const srv = { ...s({ rejoin: false, resume: false, full: false }), you_are_in: true, connected: true }
+    expect(sessionButtons(srv, true, 'creatable')).toEqual({ buttons: [], status: PLAYING })
   })
   it("isMine: you_are_in, else actions.rejoin, else resume; the chip text", () => {
     expect(isMine({ ...s({}), you_are_in: true })).toBe(true)

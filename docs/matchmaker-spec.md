@@ -945,7 +945,10 @@ cost ~60 ms CPU each (new DB connection + `App` lookup per request): matchmaker-
 
 **Defaults *(design choice)***
 - "On the roster" = one predicate `REGISTRY.is_rostered_live(session, identity_id, now)` (R1): in the reported roster
-  and live. The chip and Rejoin show whenever it holds (not only after the heartbeat notices); a second tab is fine.
+  and live. The chip ("You're in this game", "Your games" row) shows whenever it holds. The Rejoin button shows only
+  while you're not connected (the game's heartbeat `connected_players`, as the old Resume did; rows carry `connected`);
+  connected rows say "Playing" (live check 7e4295be: B, still playing, was offered Rejoin). The `intent=rejoin` ticket
+  is not gated on that: a reload hops before the next heartbeat notices the drop; a second tab is fine.
 - Reload path: the game page `replaceState`s `ticket` away on hello, before any other request, keeping `session_id`
   (R3). A load with `session_id` and no ticket, or a refused ticket, hops once to the launcher's `/rejoin/<id>`,
   which POSTs `intent=rejoin` and `location.replace`s only to an allowlisted game origin (R5); otherwise it shows the
@@ -998,7 +1001,8 @@ cost ~60 ms CPU each (new DB connection + `App` lookup per request): matchmaker-
 **Done means** (verifier, live site, browsers A and B; per family: one arcade roster game with 2 humans, Hold'em,
 Checkers; Tower Defense with A alone):
 - Start the match, A closes the tab: A's landing page shows "Your games" with the match + Rejoin; the game's page row
-  shows "You're in this game" + Rejoin; B sees no Rejoin.
+  shows "You're in this game" + Rejoin; B (still playing) sees the chip and "Playing" (landing page and game page),
+  no Rejoin. Within ~5 s of A reconnecting A's Rejoin turns into "Playing".
 - A clicks Rejoin: back as the same seat (colour/team/entity), score, chips/cards, gold, board or wave intact.
 - A reloads mid-match: one hop through the launcher, same seat, never "Ticket already used"; the game URL has no
   `ticket` after load.

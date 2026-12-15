@@ -110,6 +110,15 @@ describe('InvitePage', () => {
     await waitFor(() => expect(calls.find((c) => c.path.endsWith('/tickets'))?.body).toEqual({ role: 'player', intent: 'rejoin' }))
   })
 
+  it('a rostered player with the game open sees the chip and no Rejoin', async () => {
+    sessionReply = () => ({ status: 200, body: invite({ state: 'in_progress', you_are_in: true, connected: true },
+      { rejoin: false, resume: false, join: false }) })
+    renderPage()
+    expect((await screen.findByTestId('you-are-in')).textContent).toBe("You're in this game")
+    expect(screen.queryByRole('button', { name: 'Rejoin' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull()
+  })
+
   it("others see no chip and no Rejoin", async () => {
     renderPage()
     await screen.findByRole('button', { name: 'Join' })

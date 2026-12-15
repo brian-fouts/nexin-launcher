@@ -61,6 +61,15 @@ describe('Your games', () => {
     expect(screen.getByRole('heading', { name: 'Your games' })).toBeTruthy()
   })
 
+  it('a match you have open (connected) keeps the chip and shows Playing, no Rejoin', async () => {
+    mine = [{ ...row, connected: true }]
+    renderPage()
+    const r = await screen.findByTestId('my-game')
+    expect(r.textContent).toContain("You're in this game")
+    expect(screen.getByTestId('playing').textContent).toBe('Playing')
+    expect(screen.queryByRole('button', { name: 'Rejoin' })).toBeNull()
+  })
+
   it('Rejoin asks for your own seat (intent rejoin) and goes to the allowlisted game URL', async () => {
     renderPage()
     fireEvent.click(await screen.findByRole('button', { name: 'Rejoin' }))

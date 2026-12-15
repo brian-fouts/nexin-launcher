@@ -10,16 +10,25 @@ export function isMine(s: SessionInfo): boolean {
 }
 
 export const YOU_ARE_IN = "You're in this game"
+/** Shown instead of Rejoin while you have the game open (owner: Rejoin is for after a disconnect). */
+export const PLAYING = 'Playing'
 
-/** Buttons for one session row: Rejoin (your seat: even before a disconnect is noticed) / Join / (full) / Watch. */
+/** Rejoin only when you hold the seat and aren't connected (spec §15: "if you disconnect ... offer a rejoin button"). */
+export function canRejoin(s: Pick<SessionInfo, 'actions' | 'connected'>): boolean {
+  return !!(s.actions.rejoin ?? s.actions.resume) && !s.connected
+}
+
+/** Buttons for one session row: Rejoin (your seat, while you're not connected) / Playing / Join / (full) / Watch. */
 export function sessionButtons(s: SessionInfo, hasIdentity: boolean, mode: GameDetail['mode']): {
   buttons: SessionButton[]
   status: string | null
 } {
   const buttons: SessionButton[] = []
   let status: string | null = null
-  if (s.actions.rejoin ?? s.actions.resume) {
+  if (canRejoin(s)) {
     buttons.push({ kind: 'rejoin', label: 'Rejoin', disabled: false })
+  } else if (isMine(s) && s.connected) {
+    status = PLAYING
   } else if (s.actions.full) {
     status = mode === 'singleton' ? 'Server is full' : 'Full'
   } else if (!hasIdentity) {
