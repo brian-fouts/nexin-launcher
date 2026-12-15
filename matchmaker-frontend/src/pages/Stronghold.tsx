@@ -3,12 +3,13 @@ import { useEffect, useRef, useState } from 'react'
 import { BUILDINGS, GROUPS, LEVELS, SQUABBLE_LEVELS, STAGES, startBuilding, type Building } from './strongholdLogic'
 import { PLAYER_COLORS } from './menagerieLogic'
 import type { StrongholdScene } from './strongholdScene'
+import { showInAddress } from './shareLink'
 import './menagerie.css'
 
 export default function Stronghold() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<StrongholdScene | null>(null)
-  const [b, setB] = useState<Building>(() => startBuilding(window.location.search))
+  const [b, setB] = useState<Building>(() => startBuilding(window.location.search, window.location.pathname))
   const [level, setLevel] = useState(1)
   const [stage, setStage] = useState(0)
   const [burning, setBurning] = useState(false)
@@ -42,6 +43,7 @@ export default function Stronghold() {
 
   function pick(x: Building) {
     setB(x)
+    showInAddress('stronghold', BUILDINGS, x)
     rebuild(x, level)
   }
 

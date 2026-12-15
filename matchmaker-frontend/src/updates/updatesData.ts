@@ -18,12 +18,12 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
-      'Share links to Menagerie, Terrain, Stronghold',
     ],
     new: [
       {
         date: '2026-12-15',
         items: [
+          'Share links to Menagerie, Terrain, Stronghold',
           'Rejoin your game after a disconnect',
           'Reload keeps your seat',
           'Ice Shenanigans picture: cleaner snow, clear shadow',

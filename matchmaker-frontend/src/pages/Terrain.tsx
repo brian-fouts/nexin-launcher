@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react'
 import { PIECES, type Piece } from './terrainLogic'
 import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
-import { FRAMES, frameUrl, initialFrame, toggleState, type FrameEntry } from './terrainFrames'
+import { FRAMES, TERRAIN_ENTRIES, frameUrl, initialTerrain, toggleState, type FrameEntry } from './terrainFrames'
+import { showInAddress } from './shareLink'
 import './menagerie.css'
 
 const GROUPS = [...new Set(PIECES.map((p) => p.group))]
@@ -16,10 +17,11 @@ const ripOf = (p: Piece) => ({ amp: p.ripples?.[0]?.amp ?? 0, freq: p.ripples?.[
 export default function Terrain() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<TerrainScene | null>(null)
-  const [piece, setPiece] = useState<Piece>(PIECES[0])
+  const [start] = useState(() => initialTerrain(window.location.search, window.location.pathname))
+  const [piece, setPiece] = useState<Piece>(start.piece)
   const [loading, setLoading] = useState<string | null>('Loading…')
-  const [rip, setRip] = useState(() => ripOf(PIECES[0]))
-  const [frame, setFrame] = useState<FrameEntry | null>(() => initialFrame(window.location.search))
+  const [rip, setRip] = useState(() => ripOf(start.piece))
+  const [frame, setFrame] = useState<FrameEntry | null>(start.frame)
   const [toggles, setToggles] = useState<Record<string, boolean>>(() => (frame ? toggleState(frame) : {}))
 
   useEffect(() => {
@@ -38,10 +40,12 @@ export default function Terrain() {
   function pickFrame(f: FrameEntry) {
     setFrame(f)
     setToggles(toggleState(f))
+    showInAddress('terrain', TERRAIN_ENTRIES, f)
   }
   function pick(p: Piece) {
     setFrame(null)
     setPiece(p)
+    showInAddress('terrain', TERRAIN_ENTRIES, p)
     sceneRef.current?.show(p)
     setRip(ripOf(p))
   }

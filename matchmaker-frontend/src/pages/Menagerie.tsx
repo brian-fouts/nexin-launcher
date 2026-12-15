@@ -5,13 +5,14 @@ import type { MenagerieScene, SceneState } from './menagerieScene'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
+import { showInAddress } from './shareLink'
 import './menagerie.css'
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<MenagerieScene | null>(null)
   const shriek = useRef<ShriekSound | null>(null) // the Harpy's Shriek button voice (art step 11)
-  const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search))
+  const [creature, setCreature] = useState<Creature>(() => startCreature(window.location.search, window.location.pathname))
   const [loading, setLoading] = useState<string | null>('Loading…')
   const [btns, setBtns] = useState<Button[]>([])
   const [state, setState] = useState<SceneState>({ gait: 'walk', acting: null, dead: false })
@@ -37,7 +38,7 @@ export default function Menagerie() {
       s.review = reviewView(window.location.search)
       s.levels = levels
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py
-      void load(startCreature(window.location.search), detail).then(() => {
+      void load(startCreature(window.location.search, window.location.pathname), detail).then(() => {
         // frame strips for motion reviews (scripts/art-frames.mjs): only for ?frames=1&pick=<a character's id>
         if (disposed || !framesRequest(window.location.search, ALL)) return
         const hook = s.framesHook()
@@ -90,7 +91,7 @@ export default function Menagerie() {
   const list = (items: Creature[]) => (
     <div className="mng-group">
       {items.map((c) => (
-        <button key={c.id} className={'mng-pick' + (c.id === creature.id ? ' on' : '')} onClick={() => void load(c)}>
+        <button key={c.id} className={'mng-pick' + (c.id === creature.id ? ' on' : '')} onClick={() => { showInAddress('menagerie', ALL, c); void load(c) }}>
           <span>{c.name}{c.review && <em className="mng-flag">Review</em>}</span>
           {c.role && <small>{c.role}</small>}
           {c.review && <small className="mng-review">{c.review}</small>}

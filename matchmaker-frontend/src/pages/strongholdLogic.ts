@@ -1,6 +1,7 @@
 // The Stronghold: the buildings our games use (owner: buildings on the matchmaker page), one at a time. Pure data,
 // tested. The models are Tower Defense's own (src/stronghold/td is a copy of tower-defense-frontend's render code,
 // checked by scripts/tests/test_shared_art.sh).
+import { fromAddress } from './shareLink'
 
 export type Building = {
   id: string
@@ -98,10 +99,9 @@ export const GROUPS: [Building['kind'], string][] = [
   ['model', 'New buildings (for review)'], ['squabble', 'Castle Squabble'], ['shop', 'Shop'], ['castle', 'Castles'], ['tower', 'Towers'],
 ]
 
-/** The building the page opens on: ?pick=<id> in the address (a link to new art for review), else the first. */
-export function startBuilding(search: string): Building {
-  const id = new URLSearchParams(search).get('pick')
-  return BUILDINGS.find((b) => b.id === id) ?? BUILDINGS[0]
+/** The building the page opens on: /stronghold/<name> or ?pick=<id> in the address (a shared link), else the first. */
+export function startBuilding(search: string, pathname = ''): Building {
+  return fromAddress(BUILDINGS, 'stronghold', pathname, search) ?? BUILDINGS[0]
 }
 
 /** Castle Squabble buildings at the game's scale (a kit tile is 65 game units, a game unit 0.0225 m: an orc grunt is

@@ -4,6 +4,7 @@ import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
+import { fromAddress } from './shareLink'
 
 /**
  * The clip names every Menagerie creature needs, one of each kind (owner: move, attack, being hit, dying). The same
@@ -226,7 +227,6 @@ export function search(list: Creature[], query: string): Creature[] {
   })
 }
 
-/** The creature the page opens on: ?pick=<id> in the address (a link to new art for review), else FIRST. */
 /** The test rods the Menagerie gun picker offers besides a character's own gun (names as in longGuns.ts GUNS). */
 export const TEST_RODS: readonly [string, string][] = [['rod06', 'Test rod 0.6 m'], ['rod16', 'Test rod 1.6 m']]
 /** The gun picker (OW16): the character's own long gun first, then the 0.6 and 1.6 m test rods. None without a long gun. */
@@ -237,9 +237,9 @@ export function gunChoices(c: Pick<Creature, 'prop'>): [string, string][] {
   return [[own, name], ...TEST_RODS.filter(([id]) => id !== own)]
 }
 
-export function startCreature(address: string): Creature {
-  const id = new URLSearchParams(address).get('pick')
-  return ALL.find((c) => c.id === id) ?? FIRST
+/** The creature the page opens on: /menagerie/<name> or ?pick=<id> in the address (a shared link), else FIRST. */
+export function startCreature(search: string, pathname = ''): Creature {
+  return fromAddress(ALL, 'menagerie', pathname, search) ?? FIRST
 }
 
 const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }

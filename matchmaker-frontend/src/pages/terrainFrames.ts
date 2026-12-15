@@ -1,6 +1,8 @@
 // Terrain entries drawn by a game's own client (2D canvas art), shown in a frame on the Terrain page: the arcade
 // serves a preview page with the real drawing code, so what the owner reviews here is exactly what the game draws.
 // Pure (tested).
+import { PIECES, type Piece } from './terrainLogic'
+import { fromAddress } from './shareLink'
 
 export type Toggle = { key: string; label: string; on: boolean }
 export type FrameEntry = {
@@ -160,4 +162,15 @@ export function initialFrame(search: string): FrameEntry | null {
   const id = new URLSearchParams(search).get('pick')
   if (id) return FRAMES.find((f) => f.id === id) ?? null
   return FRAMES.find((f) => f.review) ?? null
+}
+
+/** Every entry the Terrain page lists, for share links (/terrain/<name>): the game-drawn frames, then the 3D pieces. */
+export const TERRAIN_ENTRIES: (FrameEntry | Piece)[] = [...FRAMES, ...PIECES]
+
+/** What the Terrain page opens on: the entry /terrain/<name> or ?pick=<id> names, else the first flagged frame. */
+export function initialTerrain(search: string, pathname = ''): { frame: FrameEntry | null; piece: Piece } {
+  const hit = fromAddress(TERRAIN_ENTRIES, 'terrain', pathname, search)
+  if (hit && (FRAMES as (FrameEntry | Piece)[]).includes(hit)) return { frame: hit as FrameEntry, piece: PIECES[0] }
+  if (hit) return { frame: null, piece: hit as Piece }
+  return { frame: initialFrame(search), piece: PIECES[0] }
 }

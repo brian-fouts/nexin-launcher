@@ -292,9 +292,9 @@ function App() {
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
             <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/effects" element={<Suspense fallback={<p>Loading…</p>}><Effects /></Suspense>} />
-            <Route path="/terrain" element={<Suspense fallback={<p>Loading…</p>}><Terrain /></Suspense>} />
-            <Route path="/stronghold" element={<Suspense fallback={<p>Loading…</p>}><Stronghold /></Suspense>} />
-            <Route path="/menagerie" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
+            <Route path="/terrain/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Terrain /></Suspense>} />
+            <Route path="/stronghold/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Stronghold /></Suspense>} />
+            <Route path="/menagerie/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
             <Route path="/lfg" element={<LFGGroups />} />
             <Route path="/lfg/new" element={<CreateLFG />} />
             <Route path="/lfg/:lfgId" element={<LFGDetail />} />
