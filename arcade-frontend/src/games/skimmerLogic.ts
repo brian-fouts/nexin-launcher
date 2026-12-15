@@ -205,7 +205,7 @@ export class InputSeq {
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
 // ------------------------------------------------------------------------------------------------ interpolation (C4)
-export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number }
+export interface SkiffView { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp?: number; hl?: number; sh?: number; fl?: number; fa?: number; pn?: number }
 export interface SkiffDraw { id: string; tm: number; x: number; y: number; vx: number; vy: number; hd: number; a: number; hp: number; hl: number; sh: boolean; fl: number; fa: number; live: boolean }
 
 const lerpA = (a: number, b: number, t: number) => {
@@ -240,8 +240,9 @@ export class SkiffBlender {
       for (let j = 0; j < a.length; j++) if (a[j].id === nb.id) { na = a[j]; break; }
       let d = this.pool.get(nb.id);
       if (!d) { d = { id: nb.id, tm: 0, x: 0, y: 0, vx: 0, vy: 0, hd: 0, a: 0, hp: 0, hl: 4, sh: false, fl: -1, fa: 0, live: true }; this.pool.set(nb.id, d); }
-      // a teleporter jump (or a respawn) snaps to the new spot instead of sliding across the map (V2)
-      const f = na && Math.abs(nb.x - na.x) + Math.abs(nb.y - na.y) < PREDICT.snapPx ? t : 1;
+      // a teleporter jump (or a respawn) snaps to the new spot instead of sliding across the map (V2); so does any
+      // move into or out of the pen, however short (FB2: never smoothed)
+      const f = na && !na.pn === !nb.pn && Math.abs(nb.x - na.x) + Math.abs(nb.y - na.y) < PREDICT.snapPx ? t : 1;
       const from = na ?? nb;
       // CTO fix 3: others come as a 0-4 level (hl); your own exact hull is cut to the same level
       d.tm = nb.tm; d.hp = nb.hp ?? 0; d.hl = nb.hl ?? hullLevel(nb.hp ?? PHYS_HP); d.sh = !!nb.sh; d.fl = nb.fl ?? -1;
@@ -320,6 +321,19 @@ export function penText(rs: number): string {
 /** The pen's message line: why you are there (a fresh start has no cause: you weren't destroyed). */
 export function penTitle(c: Cause | undefined | null, causes: Causes | undefined): { title: string; counter: string } {
   return c ? deathText(c, causes) : { title: "In your holding pen", counter: "" };
+}
+
+/** Your own ship's state from the view's `me` (FB2): "down" at the death spot for 2 s (`dn`), then "pen", or "alive". */
+export interface OwnShip { alive: boolean; dn?: number; x: number; y: number }
+/** FB2: the prediction runs only while you are alive and your row is in the snapshot; down or in the pen it stays
+ *  stopped (a respawn is the server's to show). */
+export const predicts = (me: OwnShip | null | undefined, hasRow: boolean): boolean => !!me && me.alive && !me.dn && hasRow;
+/** FB2 + owner rule 22: the camera centre for your own ship: down, the death spot from `me` (no ship is drawn there);
+ *  else your drawn ship (pen or alive), else the server's spot. Written into `out` (C4). */
+export function ownCamera(me: OwnShip, mine: { x: number; y: number } | undefined, out: { x: number; y: number }) {
+  const p = !me.dn && mine ? mine : me;
+  out.x = p.x; out.y = p.y;
+  return out;
 }
 
 export function manaFrac(mana: number, max: number): number {

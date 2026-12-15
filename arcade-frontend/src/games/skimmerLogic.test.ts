@@ -7,7 +7,7 @@ import { TEAMS } from "./skimmerArt/ships";
 import trace from "./skimmerTrace.fixture.json";
 import {
   DT, FreeCam, grenadeAt, penText, penTitle, OwnPredictor, PREDICT, TileGrid, chunkPad, moveSkiff,
-  SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
+  SELECT_KEY, DYES, InputSeq, PHYS, SkiffBlender, predicts, ownCamera, shipSpeed, VIEW_AREA, STREAK, boltAt, chunkRects, chunkScale,
   GALAXY_LAYERS, layerBytes, layerOffset, seeded,
   SETTLE_PXS, clockText, deathText, flagLine, gameZoom, manaFrac, scoreText, shotsLeft, tileHash, viewRect,
 } from "./skimmerLogic";
@@ -74,6 +74,25 @@ describe("interpolation (C4)", () => {
     const r2 = bl.blend([sk("a", 0, 0)], [sk("a", 4, 0)], 0.25);
     expect(r2[0]).toBe(obj);
     expect(r2[0].x).toBe(1);
+  });
+  it("FB2: a move into or out of the pen snaps, however short (never smoothed)", () => {
+    const bl = new SkiffBlender();
+    expect(bl.blend([sk("a", 0, 0, { pn: 1 })], [sk("a", 20, 0)], 0.25)[0].x).toBe(20); // pen -> spawn
+    expect(bl.blend([sk("a", 0, 0)], [sk("a", 20, 0, { pn: 1 })], 0.25)[0].x).toBe(20); // -> pen
+    expect(bl.blend([sk("a", 0, 0, { pn: 1 })], [sk("a", 20, 0, { pn: 1 })], 0.25)[0].x).toBe(5); // inside it: smooth
+  });
+  it("FB2: the prediction runs only alive and not down; the camera holds the death spot while down", () => {
+    const me = { alive: true, x: 10, y: 20 };
+    expect(predicts(me, true)).toBe(true);
+    expect(predicts(me, false)).toBe(false);
+    expect(predicts({ ...me, alive: false }, true)).toBe(false);
+    expect(predicts({ ...me, alive: false, dn: 1 }, true)).toBe(false);
+    expect(predicts(null, true)).toBe(false);
+    const out = { x: 0, y: 0 };
+    expect(ownCamera({ alive: false, dn: 1, x: 150, y: 90 }, { x: 40, y: 40 }, out)).toBe(out); // C4: scratch object
+    expect(out).toEqual({ x: 150, y: 90 });
+    expect(ownCamera({ alive: false, x: 150, y: 90 }, { x: 40, y: 40 }, out)).toEqual({ x: 40, y: 40 }); // in the pen
+    expect(ownCamera({ alive: true, x: 150, y: 90 }, undefined, out)).toEqual({ x: 150, y: 90 });
   });
   it("a skiff new in the newer snapshot appears there; one gone is dropped", () => {
     const bl = new SkiffBlender();

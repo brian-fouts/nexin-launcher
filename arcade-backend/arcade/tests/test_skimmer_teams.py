@@ -413,14 +413,20 @@ def test_q8_split_is_four_runners_two_defenders_at_3_4_teams_only():
 
 def test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout():
     """A runner crosses into RALLY_R tiles of its target stand (flag at home) only with its wave: every runner at the
-    rally spot, or RALLY_WAIT s after the first got there."""
+    rally spot, or RALLY_WAIT s after the first got there. "Every runner" is every live one when the wave went: a lone
+    survivor (its teammates down or in the pen) is a whole wave."""
     g = full(4, 2)
     inside = {}
+    live_at_go = {}  # team -> live runners when its wave went
     entries = 0
     for _ in range(MATCH_TICKS):
         g.step(DT)
         for t in range(4):
             p = g._pack(t)
+            if not p["go"]:
+                live_at_go.pop(t, None)
+            elif t not in live_at_go:
+                live_at_go[t] = len(g._team_runners(t))
             # not rallying (no target, the flag is off its stand, or escorting a carrier home): forget where the
             # runners were, so a runner already inside when the flag returns (it chased the dropped flag in) is no
             # "entry"; only an outside -> inside move seen while rallying counts
@@ -434,7 +440,7 @@ def test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout():
                 if now and inside.get(r.pid) is False:
                     entries += 1
                     assert p["go"] and r.pid in p["wave"], (g.t, t, r.pid)
-                    assert len(p["wave"]) >= 2 or g.t - p["first"] >= sk.RALLY_WAIT, (g.t, t, p)
+                    assert len(p["wave"]) >= min(2, live_at_go[t]) or g.t - p["first"] >= sk.RALLY_WAIT, (g.t, t, p)
                 inside[r.pid] = now
         for pid, s in g.skiffs.items():
             if not s.alive:

@@ -1647,6 +1647,12 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    return a flag or claim an obelisk. The `down` state and the wreck spot go to your own view only. The predictor stays
    stopped, and the moves to the pen and to the spawn snap. Tests also cover the match ending while down and a rejoin
    while down.
+   **Done 2026-12-16 (game-dev):** server `DOWN = 2.0`; `_kill` sets `down` (the ship stays dead at the spot, so every
+   alive gate covers it: no input acted on, no damage, not in `_sight`, no flag take/return, no switch claim);
+   `_tick_skiff` moves it to the pen when it ends, and the Respawn wait still spawns it (≤ 2 s: no pen stop). Own view:
+   `me.dn = 1` with the spot in `me.x/y` and `hp` 0; nobody's `s` list has the ship. Client: `predicts()` keeps the
+   predictor stopped, `ownCamera()` holds the death spot, and `SkiffBlender` snaps any move into or out of the pen.
+   The Q8 rally test now accepts a wave of one when that runner is the team's only live one.
 4. **art-director, -: HUD layout brief** (150adc7b + kill feed slot). Bottom panel at 1280x720 and 1920x1080: the
    centred hull/energy + strip box, the kill feed (6 rows) + pen line column, board, minimap; fixed boxes (H2), HUD
    palette, no size change. Board, minimap and tile widths (tiles ≥ MIN_W 60) are set so the row fits at 1280.

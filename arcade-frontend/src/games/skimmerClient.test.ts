@@ -152,6 +152,34 @@ describe("Skimmer Skirmish client", () => {
     }
   });
 
+  it("FB2: down at the death spot: the camera holds there, your hull reads 0, the countdown is only on the pen line, then the pen snaps", () => {
+    const perf = () => (globalThis as any).window.__skimPerf;
+    client.state(view(meAlive), [], stat, 0);
+    // killed at (150, 90): your row is gone from `s` (nothing is drawn there), `me` has dn and the spot
+    const down = { ...meAlive, alive: false, dn: 1, hp: 0, rs: 4.5, x: 150, y: 90, cause: { by: "Ann", bt: 1, w: "bolt" } };
+    const dv = (m: any) => { const v: any = view(m); v.s = v.s.slice(1); return v; };
+    client.state(dv(down), [], undefined, 100);
+    client.state(dv({ ...down, rs: 4.0 }), [], undefined, 200);
+    client.frame(500);
+    expect(perf().cam.x).toBeCloseTo(150, 0);
+    expect(perf().cam.y).toBeCloseTo(90, 0);
+    expect(texts()).toContain("Hull 0/100");
+    expect(penText()).toBe("Released in 4 · Destroyed by Ann's laser. Counter: Strafe across its line");
+    expect(dom.hud.children.filter((c: any) => c !== dom.hud.all("cmdbar")[0]).length).toBe(0); // nothing over the map
+    expect(perf().pred.snaps).toBe(1); // the prediction is stopped: only the alive snapshot reconciled
+    // the pen 3 tiles away: the camera is there at once (a snap, never a slide)
+    const pen = { ...meAlive, alive: false, hp: 100, rs: 2.9, x: 40, y: 40, cause: down.cause };
+    const pv = (m: any) => { const v: any = view(m); v.s = [{ ...v.s[0], x: 40, y: 40, pn: 1 }, v.s[1]]; return v; };
+    client.state(pv(pen), [], undefined, 300);
+    client.state(pv({ ...pen, rs: 2.8 }), [], undefined, 400);
+    for (const now of [700, 717, 734]) {
+      client.frame(now);
+      expect(perf().cam.x).toBeCloseTo(40, 0);
+      expect(perf().cam.y).toBeCloseTo(40, 0);
+    }
+    expect(perf().pred.snaps).toBe(1);
+  });
+
   it("V6: the galaxy (<= 3 layers) and the chunks are built once; a frame makes no canvas, pattern, gradient or blur", () => {
     const made: string[] = [];
     const real = dom.document.createElement;

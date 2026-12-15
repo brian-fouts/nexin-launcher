@@ -17,7 +17,7 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, SLIT_NOTE, killLine, SFX, beltEntered, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, predicts, ownCamera, SLIT_NOTE, killLine, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
@@ -926,7 +926,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const me = g.me;
     let row: any = null;
     if (me) for (let i = 0; i < g.s.length; i++) if (g.s[i].id === me.id) { row = g.s[i]; break; }
-    if (!isPlayer || !grid || !me || !me.alive || !row) { pred.stop(); return; }
+    if (!isPlayer || !grid || !predicts(me, !!row)) { pred.stop(); return; } // FB2: stopped while down and in the pen
     mySpeed = shipSpeed(me.fl >= 0);
     const r0 = performance.now();
     pred.reconcile(me, row.hd, r0, grid, mySpeed);
@@ -1017,9 +1017,12 @@ export default function skimmer(c: GameCtx): GameClient {
         zoom = fcam.zoom;
         cam.x = fcam.x; cam.y = fcam.y;
       } else {
-        // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge)
-        cam.x = now < wreck.until ? wreck.x : mine ? mine.x : g.me.x;
-        cam.y = now < wreck.until ? wreck.y : mine ? mine.y : g.me.y;
+        // owner rule 22: the camera is your ship, always (in the pen too; never clamped at the platform's edge);
+        // walking dead: it holds on the wreck through the break-up; FB2: and on through the 2 s down (nothing new is
+        // drawn there), then snaps to the pen
+        if (g.me.alive) wreck.until = 0;
+        if (now < wreck.until || (g.me.dn && wreck.until > 0)) { cam.x = wreck.x; cam.y = wreck.y; }
+        else ownCamera(g.me, mine, cam);
       }
       aspect = clampAspect(w, h);
       viewRect(cam.x, cam.y, w, h, zoom, view);

@@ -54,6 +54,10 @@ PHYS_JSON = os.path.join(os.path.dirname(__file__), "skimmer_phys.json")
 HP = 100
 RESPAWN = 5.0  # the default Respawn wait (s) in the holding pen; the lobby picks 0-30 (respawn_wait)
 RESPAWN_MAX = 30
+# feedback 76da95a4 (batch 1 step 3): a destroyed ship stays at its death spot ("down") for DOWN s before the pen. It
+# counts inside the Respawn wait (pen time = wait - DOWN; a wait under DOWN spawns at the wait with no pen stop), so the
+# captures math is unchanged. While down the ship is dead: not drawn, not hittable, not seen, no input acted on.
+DOWN = 2.0
 SHIELD = 3.0  # invulnerable, may fire; ends early once you leave your base zone
 BASE_ZONE = 6 * TILE  # from your banner stand: spawns, the shield, the Loadout (step 7)
 # owner rule 17: every screen shows VIEW_AREA world px² (the client's zoom = sqrt(w h / VIEW_AREA)). Bots perceive only
@@ -922,6 +926,7 @@ class Skiff:
         self.seen = 0.0  # game time of the last input
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
         self.pen = False  # dead and waiting in the team's holding pen (V5)
+        self.down = 0.0  # s left at the death spot before the pen (DOWN; 0 = not down)
         self.mana = MANA_MAX
         self.cd = 0.0
         self.carry = None  # the team whose banner I carry
@@ -1143,7 +1148,7 @@ class Game(BaseGame):
             math.atan2(self.arena.h / 2 - y, self.arena.w / 2 - x)
         s.a = s.hd
         s.hp, s.alive, s.shield = HP, True, SHIELD  # the 3 s spawn shield from leaving the pen (Rules v2)
-        s.pen = False
+        s.pen, s.down = False, 0.0
         s.mana, s.cd = MANA_MAX, 0.0
         s.carry = None
 
@@ -1257,6 +1262,11 @@ class Game(BaseGame):
             if s.respawn <= 0:  # only the timer takes you out of the pen, to a spawn (V5)
                 self._spawn(s)
                 self._event("spawn", x=s.x, y=s.y, tm=s.side, pid=s.pid)
+            elif s.down > 0:  # FB2: at the death spot; no move, fire, special or drop (inputs are only stored)
+                s.down -= dt
+                if s.down <= 1e-9:
+                    s.down = 0.0
+                    self._to_pen(s)
             elif s.pen:  # moving inside the pen only; never fires or casts (V5: server-side)
                 self.move(s, dt)
                 if s.mx or s.my:
@@ -1830,7 +1840,8 @@ class Game(BaseGame):
         self._event("kill", x=v.x, y=v.y, tm=v.side, v=v.name, vt=v.side, vid=v.pid,
                     by=by.name if by is not None else None, bt=by.side if by is not None else -1,
                     kid=by.pid if by is not None else None, w=weapon, **({"sl": 1} if slit else {}))
-        self._to_pen(v)
+        v.down = DOWN  # FB2: the death spot for DOWN s (inside the Respawn wait), then _tick_skiff puts it in the pen
+        v.mx = v.my = 0.0
         if self.dm and by is not None and by is not v and by.kills >= self.kill_limit and not self.result:
             self.result = f"{by.name} won with {by.kills} kills"  # first to the kill limit
 
@@ -1842,7 +1853,7 @@ class Game(BaseGame):
         x, y = spots[self.rng.randrange(len(spots))]
         v.x, v.y = x + self.rng.uniform(-4, 4), y + self.rng.uniform(-4, 4)
         v.mx = v.my = v.vx = v.vy = 0.0
-        v.pen = True
+        v.pen, v.down = True, 0.0
         v.hp = HP  # owner rule 27: a ship in the pen shows an undamaged hull (it gets a fresh one at spawn anyway)
 
     # ------------------------------------------------------------ banners (Flintlock rules)
@@ -2141,6 +2152,8 @@ class Game(BaseGame):
                  "rf": [round(me.refill[k] / SPECIALS[k]["regen"], 2) for k in SPECIAL_IDS]}
             if not me.alive and me.cause:
                 m["cause"] = me.cause
+            if me.down > 0:
+                m["dn"] = 1  # FB2: down at the death spot (x, y above); your own view only
             out["me"] = m
         if tv is not None:
             self._remap(out, tv, me)

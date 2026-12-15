@@ -373,3 +373,15 @@ def test_no_number_changes():
     assert sk.BOLT["dmg"] == 12 and sk.BOLT["speed"] == 400.0 and sk.MATCH_MIN == 10
     assert sk.SCHEMA_DEFAULTS == {"arena": "Orbital Yards", "bot_skill": "normal", "neutral": False, "respawn_wait": 5,
                                 "teams": 2}
+
+
+def test_a_down_ship_never_claims_a_switch():
+    """FB2: a ship down at its death spot (2 s) on a switch is dead: it doesn't claim it."""
+    g, a, b = switches()
+    a.shield = b.shield = 0.0
+    o = g.obelisks[0]
+    a.x, a.y = o["x"] + 6, o["y"]
+    g._kill(a, b, "bolt")
+    park(g, b)
+    run(g, 1.9)
+    assert a.down > 0 and (a.x, a.y) == (o["x"] + 6, o["y"]) and o["own"] == -1 and a.claims == 0

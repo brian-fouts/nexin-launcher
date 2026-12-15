@@ -625,7 +625,10 @@ def test_rule22_spectators_and_the_pen():
     g, a, b = duel()
     cx, cy, *_ = g.view_boxes(None)
     assert (cx, cy) == (g.arena.w / 2, g.arena.h / 2)
+    spot = (a.x, a.y)
     g._kill(a, b, "bolt")
+    assert not a.pen and g.view_boxes(a)[:2] == spot  # FB2: down, centred on the death spot
+    pen_now(g, a, b)
     assert a.pen and g.view_boxes(a)[:2] == (a.x, a.y)  # centred on where it waits in the pen
 
 
@@ -819,6 +822,14 @@ def pen_tiles(ar, team):
     return {(i % ar.cols, i // ar.cols) for i in range(len(ar.pen_of)) if ar.pen_of[i] == 1 + team}
 
 
+def pen_now(g, v, by, weapon="bolt"):
+    """Kill v and skip its 2 s down at the death spot (FB2): straight to the pen, the Respawn wait counted on."""
+    g._kill(v, by, weapon)
+    v.respawn -= v.down
+    v.down = 0.0
+    g._to_pen(v)
+
+
 @pytest.mark.parametrize("name", list(sk.ARENA_NAMES) + DEV_ARENAS)
 def test_every_arena_has_one_walled_pen_per_team(name):
     ar = sk.Arena(name)
@@ -845,32 +856,155 @@ def test_respawn_wait_setting_falls_back_to_5():
     assert (rw["min"], rw["max"], rw["default"]) == (0, 30, 5)
 
 
-@pytest.mark.parametrize("wait", [0, 5, 12])
+@pytest.mark.parametrize("wait", [0, 1, 2, 5, 12])
 def test_a_dead_ship_waits_in_its_pen_for_the_respawn_wait(wait):
+    """FB2 (feedback 76da95a4): 2 s down at the death spot, then the pen; both inside the Respawn wait, so the ship
+    still spawns at the wait. A wait of 2 s or less spawns at the wait with no pen stop."""
     g = game(arena="Sunken Courtyard", respawn_wait=wait)
     g.seat("a", "Ann", 0)
     g.seat("b", "Bob", 1)
     g.begin()
     a, b = g.skiffs["a"], g.skiffs["b"]
     assert g.static()["respawn"] == wait
+    a.x, a.y = g.arena.w / 2, g.arena.h / 2
+    spot = (a.x, a.y)
     g._kill(a, b, "bolt")
-    assert a.pen and not a.alive and g.arena.tile(a.x, a.y) in pen_tiles(g.arena, 0)
-    ticks = 0
+    assert not a.pen and not a.alive and a.down == sk.DOWN == 2.0 and (a.x, a.y) == spot
+    ticks, penned = 0, False
     while not a.alive:
         g.step(DT)
         ticks += 1
         if not a.alive:
-            assert g.arena.tile(a.x, a.y) in pen_tiles(g.arena, 0)
+            if ticks < sk.DOWN * 30:
+                assert (a.x, a.y) == spot and not a.pen and a.down > 0
+            else:
+                assert a.pen and a.down == 0 and g.arena.tile(a.x, a.y) in pen_tiles(g.arena, 0)
+                penned = True
         assert ticks < 40 * 30
-    assert abs(ticks - wait * 30) <= 1
+    assert abs(ticks - max(1, wait * 30)) <= 1
+    assert penned is (wait > sk.DOWN)
     # out to a spawn with the 3 s spawn shield (Rules v2)
-    assert not a.pen and a.shield == sk.SHIELD == 3.0 and a.hp == sk.HP
+    assert not a.pen and a.down == 0 and a.shield == sk.SHIELD == 3.0 and a.hp == sk.HP
     assert min(sk.dist(a.x, a.y, *p) for p in g.arena.spawns[0]) <= 10
+
+
+def test_down_at_the_death_spot_for_two_seconds_then_the_pen():
+    """FB2: at 1.9 s still at the death spot, at 2.1 s in the pen. While down: your own view has `dn` and your hull
+    at 0 and the spot (x, y) to hold the camera on; nobody's ship list has you (yours neither: nothing new is drawn)."""
+    g, a, b = duel()
+    put(a, 10, 10)
+    put(b, 13, 10)  # a's spot on b's screen
+    spot = (a.x, a.y)
+    g._kill(a, b, "bolt")
+    for _ in range(round(1.9 / DT)):
+        g.step(DT)
+        put(b, 13, 10)
+    assert (a.x, a.y) == spot and not a.pen and not a.alive and a.down > 0
+    me = g.view("a")["me"]
+    assert me["dn"] == 1 and me["hp"] == 0 and not me["alive"] and (me["x"], me["y"]) == (round(spot[0], 1),
+                                                                                         round(spot[1], 1))
+    assert me["cause"]["by"] == "Bob" and me["rs"] == pytest.approx(sk.RESPAWN - 1.9, abs=0.05)
+    assert "a" not in [p["id"] for p in g.view("b")["s"]] and "a" not in [p["id"] for p in g.view("a")["s"]]
+    assert "dn" not in g.view("b")["me"]  # your own view only
+    for _ in range(round(0.2 / DT)):
+        g.step(DT)
+    assert a.pen and a.down == 0 and (a.x, a.y) != spot
+    me = g.view("a")["me"]
+    assert "dn" not in me and me["hp"] == sk.HP
+    b.x, b.y = a.x + 40, a.y
+    assert next(p for p in g.view("b")["s"] if p["id"] == "a")["pn"] == 1
+
+
+def test_a_down_ship_acts_on_nothing_and_nothing_acts_on_it():
+    """FB2: the server enforces down: inputs are stored but it doesn't move, fire, cast; it takes no damage, isn't
+    seen by bots, and can't take or return a flag."""
+    g, a, b = duel()
+    put(a, 10, 10)
+    put(b, 13, 10)
+    g._kill(a, b, "bolt")
+    spot = (a.x, a.y)
+    a.mana, a.cd = sk.MANA_MAX, 0.0
+    for sp in sk.SPECIAL_IDS:
+        a.charges[sp] = 3
+    a.special = "seeker"
+    for _ in range(20):
+        g.command("a", {"mx": 1, "my": 0, "ax": b.x, "ay": b.y, "fire": 1, "fire2": 1})
+        g.step(DT)
+        put(b, 13, 10)
+    assert (a.x, a.y) == spot and a.mx == 1  # stored, not acted on
+    assert not [p for p in g.bolts + g.rics + g.wisps + g.flasks if p.get("o") == "a"] and a.shots == 0
+    g.damage(a, 50, b, "bolt")
+    g._burst({"o": "b", "tm": 1, "a": 0.0}, a.x, a.y)
+    assert a.deaths == 1 and a.hp == 0 and a.down > 0
+    g._sight_at = -1
+    assert "a" not in g._sight()["b"] and "b" not in g._sight()["a"]
+    # an enemy flag at home under it: not taken; its own dropped flag under it: not returned
+    ef, of = g.flags[1], g.flags[0]
+    ef.update(x=a.x, y=a.y)
+    of.update(state="dropped", x=a.x, y=a.y, pid=None, timer=20.0, wait=0.0)
+    g.step(DT)
+    assert ef["state"] == "home" and of["state"] == "dropped" and a.carry is None and a.returns == 0
+    assert a.down > 0
+
+
+def test_a_bot_doesnt_target_a_down_ship():
+    g, a, _b = duel()
+    pid = g.add_bot(1)
+    s = g.skiffs[pid]
+    s.shield = 0.0
+    put(a, 10, 10)
+    put(s, 13, 10)
+    g._kill(a, s, "bolt")
+    for _ in range(10):
+        g.step(DT)
+        put(s, 13, 10)
+    assert a.down > 0 and s.ai["target"] != "a" and not s.fire
+
+
+def test_match_ends_while_down():
+    """FB2: the match ending during the down pause: the views and the end board still work, nothing moves after."""
+    g, a, b = duel()
+    g._kill(a, b, "bolt")
+    g.step(DT)
+    g.time_left = DT / 2
+    g.step(DT)
+    assert g.result and a.down > 0
+    spot = (a.x, a.y)
+    g.step(DT)
+    assert (a.x, a.y) == spot and a.down > 0  # the clock is stopped
+    assert g.view("a")["me"]["dn"] == 1 and g.view("b")["me"]["alive"]
+    assert g.summary()["cols"]
+
+
+def test_rejoin_while_down():
+    """FB2: a player who drops and rejoins during the down pause: a bot stands in (dead: it does nothing), the seat
+    comes back still down, then goes to the pen at 2 s and spawns at the wait."""
+    g, a, b = duel()
+    put(a, 10, 10)
+    spot = (a.x, a.y)
+    g._kill(a, b, "bolt")
+    g.set_connected("a", False)
+    g.stand_in("a", True)
+    for _ in range(15):
+        g.step(DT)
+    g.stand_in("a", False)
+    g.set_connected("a", True)
+    v = g.view("a")
+    assert v["me"]["dn"] == 1 and (a.x, a.y) == spot and a.mx == 0 and not a.fire
+    ticks = 15
+    while not a.pen:
+        g.step(DT)
+        ticks += 1
+    assert abs(ticks - sk.DOWN * 30) <= 1
+    while not a.alive:
+        g.step(DT)
+        ticks += 1
+    assert abs(ticks - sk.RESPAWN * 30) <= 1
 
 
 def test_a_pen_ship_cannot_fire_cast_or_be_hurt_and_bots_dont_see_it():
     g, a, b = duel()
-    g._kill(a, b, "bolt")
+    pen_now(g, a, b)
     a.mana, a.cd = sk.MANA_MAX, 0.0
     for sp in sk.SPECIAL_IDS:
         a.special = sp
@@ -916,7 +1050,8 @@ def test_nobody_drives_into_or_out_of_a_pen():
             assert ar.tile(a.x, a.y) not in pen
             assert all(ar.tile(a.x + dx, a.y + dy) not in pen for dx in (-sk.R + 1, sk.R - 1) for dy in (-sk.R + 1, sk.R - 1))
     # a pen ship drives at every pen wall: it stays on its pen tiles
-    g._kill(a, b, "bolt")
+    pen_now(g, a, b)
+    a.respawn = 60.0  # long enough for every push below
     for mx, my in ((1, 0), (-1, 0), (0, 1), (0, -1), (0.71, -0.71)):
         for _ in range(30):
             hold(g, a, mx=mx, my=my)
@@ -2917,7 +3052,7 @@ def test_a_penned_ship_shows_an_undamaged_hull():
     b.x, b.y = a.x + 60, a.y  # on b's screen
     g.damage(a, 70, b, "bolt")
     assert next(p for p in g.view("b")["s"] if p["id"] == "a")["hl"] == 1
-    g._kill(a, b, "bolt")
+    pen_now(g, a, b)
     assert a.pen
     b.x, b.y = a.x + 60, a.y  # the pen on b's screen
     assert next(p for p in g.view("b")["s"] if p["id"] == "a")["hl"] == sk.HP_LEVELS
