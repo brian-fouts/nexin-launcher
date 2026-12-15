@@ -1011,12 +1011,12 @@ def test_no_mines_no_items_no_shop():
 
 def test_damage_per_charge_matches_the_rules():
     """Damage per charge at the best use (2 tiles, Normal aim, strafing target), owner rules 25 and 28 (96 px/s
-    ships, 400 px/s shots, a grenade hits a ship once for at most 30): ricochet 24 x 0.926 = 22.2, missile 50 x 0.926 =
-    46.3, grenade 28.9."""
+    ships, 400 px/s shots), feedback 980c315a (a grenade's direct hit takes the whole hull, shrapnel one hit of at most
+    30): ricochet 24 x 0.926 = 22.2, missile 50 x 0.926 = 46.3, grenade 65.8 (57% direct hits)."""
     assert sk.hit_chance("normal", 2 * TILE) == pytest.approx(0.926, abs=0.001)
     u = sk.damage_per_use()
     assert u["ricochet"] == pytest.approx(22.2, abs=0.05) and u["seeker"] == pytest.approx(46.3, abs=0.05)
-    assert u["grenade"] == pytest.approx(25.8, abs=0.1)  # rule 33: 120 px/s, the target strafes further meanwhile
+    assert u["grenade"] == pytest.approx(65.8, abs=0.1)  # feedback batch 1 brief: a direct hit = 100
     # the closed form's shrapnel: one hit at most, so 26 at 1 tile, 19 at 2, 9 at 3 (hull centre distance)
     assert [sk.shrapnel(t * TILE) for t in (1, 2, 3)] == \
         [pytest.approx(26.25, abs=0.1), pytest.approx(19.45, abs=0.1), pytest.approx(9.1, abs=0.1)]
@@ -1024,35 +1024,52 @@ def test_damage_per_charge_matches_the_rules():
     assert max(sk.shrapnel(r) for r in range(12, 160)) <= sk.GRENADE["piece_max"]
     e = [sk.grenade_damage("normal", t * TILE) for t in (3, 5, 7)]
     # owner rule 33 (120 px/s, "really obvious it's coming"): a strafing target walks out of a long throw
-    assert e == [pytest.approx(19.3, abs=0.1), pytest.approx(4.9, abs=0.1), pytest.approx(0.1, abs=0.1)]
+    assert e == [pytest.approx(39.6, abs=0.1), pytest.approx(4.9, abs=0.1), pytest.approx(0.1, abs=0.1)]
 
 
 def test_special_charges_match_the_rules():
     """Owner rules 18-20 (rule 20 re-check, 5c4bc438): regen per charge / max / refire gap: ricochet 5.0 / 3 / 0.4,
-    missile 9.0 / 3 / 0.6, grenade 5.65 / 2 / 1.0 (owner rule 28 capped it at 30 a throw and rule 33 slowed it, so it
-    recharges faster). Every
+    missile 9.0 / 3 / 0.6, grenade 11.8 / 2 / 1.0 (feedback batch 1 brief: a direct hit kills, so it recharges slower).
+    Every
     regen <= 30 s (owner: "30 seconds is the absolute max")."""
     got = {k: (v["regen"], v["max"], v["cd"]) for k, v in sk.SPECIALS.items()}
-    assert got == {"ricochet": (5.0, 3, 0.4), "seeker": (9.0, 3, 0.6), "grenade": (5.65, 2, 1.0)}
+    assert got == {"ricochet": (5.0, 3, 0.4), "seeker": (9.0, 3, 0.6), "grenade": (11.8, 2, 1.0)}
+    assert sk.GRENADE["regen"] == 11.8
     assert all(v["regen"] <= 30 for v in sk.SPECIALS.values())
     assert sk.DEFAULT_SPECIAL == "ricochet"
 
 
 def test_damage_per_alive_minute_within_fifteen_percent():
     """Rules v2 balance axis: charges per alive second 1 / (L (e^(r/L) - 1)) x damage per charge; at L = 15 s:
-    ricochet 225, missile 225, grenade 226 (owner rules 25/28 numbers); within +-15% for any L from 10 to 30 s."""
+    ricochet 225, missile 225, grenade 220 (feedback batch 1 brief, regen 11.8), spread within +-2%; within +-15% at
+    L = 10 and 30 (and between). Closed form only: runs well under 5 s (CTO FB1)."""
+    t0 = time.perf_counter()
     assert sk.charges_per_second(5.0, 15.0) == pytest.approx(1 / (15 * (math.exp(1 / 3) - 1)))
     d = sk.special_dpm()
     assert [round(d[k]) for k in sk.SPECIAL_IDS] == [pytest.approx(225, abs=1), pytest.approx(225, abs=1),
-                                                       pytest.approx(226, abs=1)]
+                                                       pytest.approx(220, abs=1)]
     mean = sum(d.values()) / len(d)
-    assert all(abs(v / mean - 1) <= 0.015 for v in d.values())
+    assert all(abs(v / mean - 1) <= 0.02 for v in d.values()), d
     for life in (10, 15, 20, 25, 30):
         d = sk.special_dpm(life=life)
         mean = sum(d.values()) / len(d)
         assert all(abs(v / mean - 1) <= 0.15 for v in d.values()), (life, d)
-    # what the specials add per defender in the captures formula: 11.3 DPS
-    assert sum(sk.special_dps().values()) == pytest.approx(11.3, abs=0.1)
+    # what the specials add per defender in the captures formula: 11.17 DPS (was 11.25)
+    assert sum(sk.special_dps().values()) == pytest.approx(11.17, abs=0.02)
+    assert time.perf_counter() - t0 <= 5.0
+
+
+def test_grenade_on_a_still_target_stays_within_forty_percent_of_the_ricochet():
+    """Feedback batch 1 brief: against a still target (v_perp 0: a nest behind a slit, a camper) the grenade does ~100
+    a charge at 2 tiles and ~91 at 4; its damage per alive minute stays <= 1.40x the ricochet's (the regen cap)."""
+    for tiles, dmg in ((2, 100.0), (4, 91.4)):
+        d = tiles * TILE
+        gren = sk.grenade_damage("normal", d, v_perp=0.0)
+        assert gren == pytest.approx(dmg, abs=0.2)
+        ric = sk.RICOCHET["dmg"] * sk.hit_chance("normal", d, v_perp=0.0)
+        ratio = (sk.charges_per_second(sk.GRENADE["regen"]) * gren) / (sk.charges_per_second(sk.RICOCHET["regen"]) * ric)
+        assert ratio <= 1.40, (tiles, ratio)
+    assert ratio < 1.38  # 4 tiles: +33%
 
 
 def charged(g, s, sp, n=None):
@@ -1073,8 +1090,8 @@ def test_a_match_starts_with_no_charges_and_regens_each_at_its_pace():
         for k in sk.SPECIAL_IDS:
             if a.charges[k] and k not in got:
                 got[k] = tick
-    # the opening ramp: ricochet at 5 s, missile at 9 s, grenade at 5.65 s (owner rules 28/33)
-    assert got == {"ricochet": 150, "seeker": 270, "grenade": 170}
+    # the opening ramp: ricochet at 5 s, missile at 9 s, grenade at 11.8 s (feedback batch 1)
+    assert got == {"ricochet": 150, "seeker": 270, "grenade": 354}
     # full stacks after 15 / 27 / 29 s, and the timers pause at max (no banking past it)
     assert a.charges == {"ricochet": 3, "seeker": 3, "grenade": 2}
     assert a.refill == {"ricochet": 0, "seeker": 0, "grenade": 0}
@@ -1448,21 +1465,90 @@ def test_grenade_flies_over_low_walls():
     assert ev["x"] == pytest.approx(16 * TILE, abs=1)
 
 
-def test_grenade_direct_hit_is_thirty_never_an_instant_kill():
-    """Owner rule 28 ("insta-die by the bot"): a direct hit takes 30 once; the shrapnel never adds to it."""
+def test_grenade_direct_hit_kills_from_a_full_hull():
+    """Feedback 980c315a: a direct hit (within 16 px of the burst) takes the whole hull: one kill event, weapon
+    "grenade", and the hit ship takes no shrapnel on top (CTO FB1: it joins the burst's hit set)."""
     g, a, b = boxed()
     at(a, 3 * TILE, 3 * TILE)
-    at(b, 8 * TILE + 15, 3 * TILE + 3)  # 15.3 px from the aimed point
-    b.hp = 100
+    at(b, 8 * TILE + 12, 3 * TILE + 3)  # 12.4 px from the aimed point: inside the 16 px direct-hit radius
+    b.hp = sk.HP
     throw(g, a, 8 * TILE, 3 * TILE)
     g.flasks[-1]["a"] = 0.0
+    seen = []
+    orig = g.damage
+    g.damage = lambda v, amount, by, weapon, slit=False: (seen.append((v.pid, amount, weapon)),
+                                                          orig(v, amount, by, weapon, slit))
     for _ in range(50):
         g._fly_flasks(DT)
-    assert not g.flasks and b.alive and 100 - sk.GRENADE["piece_max"] <= b.hp < 100  # one hit, 30 at most
+    assert not g.flasks and not b.alive and b.deaths == 1 and a.kills_by.get("grenade") == 1
+    assert seen == [("b", sk.HP, "grenade")]  # through damage(), once: no shrapnel hit after the kill
+    kills = [e for _i, _t, e, _to in g.events if e["k"] == "kill"]
+    assert len(kills) == 1 and kills[0]["w"] == "grenade" and kills[0]["kid"] == "a" and kills[0]["vid"] == "b"
+
+
+def test_grenade_direct_hit_kills_a_damaged_ship_too_and_the_shield_wards_it():
+    g, a, b = boxed()
+    at(a, 3 * TILE, 3 * TILE)
+    at(b, 8 * TILE, 3 * TILE)
+    b.hp = 37
+    throw(g, a, 8 * TILE, 3 * TILE)
+    for _ in range(50):
+        g._fly_flasks(DT)
+    assert not b.alive and b.deaths == 1
+    # the spawn shield: a direct hit takes nothing (damage() wards it), and no shrapnel gets through either
+    g, a, b = boxed()
+    at(a, 3 * TILE, 3 * TILE)
+    at(b, 8 * TILE, 3 * TILE)
+    b.hp, b.shield = sk.HP, 2.0
+    throw(g, a, 8 * TILE, 3 * TILE)
+    for _ in range(50):
+        g._fly_flasks(DT)
+    assert b.alive and b.hp == sk.HP and b.deaths == 0
+    assert [e for _i, _t, e, _to in g.events if e["k"] == "ward" and e["pid"] == "b"]
+
+
+def test_grenade_shrapnel_alone_is_at_most_thirty_a_ship():
+    """Shrapnel stays one hit per ship per burst, <= 30, for ships at every spot just outside the direct-hit radius."""
+    for off in (17, 20, 24, 30, 40, 60, 100):
+        for ang in (0.0, 0.4, 1.3, -1.3):  # away from the throw line (a ship on it is touched in flight)
+            g, a, b = boxed()
+            at(a, 3 * TILE, 3 * TILE)
+            at(b, 9 * TILE + off * math.cos(ang), 5 * TILE + off * math.sin(ang))
+            b.hp = sk.HP
+            throw(g, a, 9 * TILE, 5 * TILE)
+            for _ in range(80):
+                g._fly_flasks(DT)
+            assert b.alive and sk.HP - sk.GRENADE["piece_max"] <= b.hp <= sk.HP, (off, ang, b.hp)
+
+
+def test_a_bot_grenade_direct_hit_kills():
+    """A bot throwing at a still enemy 3 tiles off (in sight, a clear line): its grenade lands on the hull and kills
+    it outright (kill event weapon "grenade" from the bot)."""
+    g, a, b = boxed()
+    pid = g.add_bot(0)
+    s = g.skiffs[pid]
+    s.shield = 0.0
+    at(a, 17 * TILE, 10 * TILE)
+    at(s, 5 * TILE, 3.5 * TILE)
+    at(b, 8 * TILE, 3.5 * TILE)
+    b.hp = sk.HP
+    g.rng.seed(7)
+    for sp in sk.SPECIAL_IDS:
+        s.charges[sp] = 0
+    s.charges["grenade"] = 1
+    for _ in range(int(3 / DT)):
+        s.mana = 0  # no laser: the grenade alone does it
+        at(b, 8 * TILE, 3.5 * TILE)  # held still
+        g.step(DT)
+        if not b.alive:
+            break
+    kills = [e for _i, _t, e, _to in g.events if e["k"] == "kill" and e["vid"] == "b"]
+    assert kills and kills[0]["w"] == "grenade" and kills[0]["kid"] == pid
 
 
 def test_a_close_burst_hits_a_ship_once():
-    """Owner rule 28: just outside the direct-hit radius, several shrapnel pieces cross the hull; only one counts."""
+    """Owner rule 28 (shrapnel only since 980c315a): just outside the direct-hit radius, several shrapnel pieces cross
+    the hull; only one counts."""
     g, a, b = boxed()
     at(a, 3 * TILE, 3 * TILE)
     at(b, 8 * TILE, 3 * TILE + 20)  # 20 px off the burst: ~4 of the 16 pieces cross its hull
@@ -1483,7 +1569,7 @@ def test_grenade_bursts_on_touching_an_enemy():
     for _ in range(20):
         g._fly_flasks(DT)
     ev = [e for _i, _t, e, _to in g.events if e["k"] == "burst"][-1]
-    assert ev["x"] == pytest.approx(6 * TILE - 16, abs=1) and b.alive and b.hp == 70
+    assert ev["x"] == pytest.approx(6 * TILE - 16, abs=1) and not b.alive  # a direct hit: the whole hull
 
 
 def test_grenade_shrapnel_damage_falls_off_and_walls_block_it():
@@ -2426,12 +2512,12 @@ def test_bounce_gate_catches_a_bank_shot_into_a_base():
 
 
 def test_captures_formula_is_rules_v2():
-    """Rules v2 (owner rules 18-21) at owner rules 25/26/28's numbers: defender DPS 21.0 = laser 30 x 0.32 + 11.3 from
-    the special charges; runners 0.9 x 96, carriers 0.9 x 52.8, a 10-minute match. Worked numbers at w = 5, normal 40:
+    """Rules v2 (owner rules 18-21) at owner rules 25/26/28's numbers: defender DPS 20.9 = laser 30 x 0.32 + 11.17 from
+    the special charges (feedback batch 1: grenade regen 11.8, was 21.0 / 11.25); runners 0.9 x 96, carriers 0.9 x 52.8, a 10-minute match. Worked numbers at w = 5, normal 40:
     carrier 48 / 52 / 56 / 60 -> 0.10 / 0.06 / 0.04 / 0.02; the v2 arenas (Orbital Yards 51.1 / 53.3, Relay Station
     41.5 / 51.4) -> 0.04 / 0.06. KNOWN GAP: the v2 arenas were sized for 240 px/s ships; at 96 px/s the formula's
     2-6 captures per match needs smaller arenas (raised with the owner 2026-12-13)."""
-    assert SM.LASER_DPS == 30 and SM.DEFENDER_DPS == pytest.approx(21.0, abs=0.05)
+    assert SM.LASER_DPS == 30 and SM.DEFENDER_DPS == pytest.approx(20.89, abs=0.05)
     assert 30 * sk.hit_chance("normal", 8 * TILE) + sum(sk.special_dps().values()) == pytest.approx(SM.DEFENDER_DPS)
     assert (SM.RUN_SPEED, SM.CARRY_SPEED, SM.MATCH_S) == (pytest.approx(86.4), pytest.approx(47.52), 600)
     for c, want in ((48, 0.10), (52, 0.06), (56, 0.04), (60, 0.02)):
@@ -2838,9 +2924,9 @@ def test_a_penned_ship_shows_an_undamaged_hull():
     assert next(p for p in g.view("a")["s"] if p["id"] == "a")["hp"] == sk.HP
 
 
-def test_nothing_kills_a_full_hull_in_one_hit():
+def test_nothing_but_a_grenade_direct_hit_kills_a_full_hull_in_one_hit():
     """Owner rule 28: no single hit of any weapon takes a full hull (laser 12, ricochet 24, missile 50 + its blast
-    can't stack on one target, a grenade 30 at most)."""
+    can't stack on one target, grenade shrapnel 30 at most); the one exception is a grenade's direct hit (980c315a)."""
     assert max(sk.BOLT["dmg"], sk.RICOCHET["dmg"], sk.SEEKER["dmg"], sk.GRENADE["piece_max"]) < sk.HP
     assert sk.BOLT["speed"] == sk.RICOCHET["speed"] == sk.SEEKER["speed"] == 400 and sk.GRENADE["speed"] == 120
 

@@ -421,10 +421,14 @@ def test_q8_no_runner_enters_the_ring_alone_before_the_rally_timeout():
         g.step(DT)
         for t in range(4):
             p = g._pack(t)
-            if p["t"] is None or g.flags[p["t"]]["state"] != "home":
+            # not rallying (no target, the flag is off its stand, or escorting a carrier home): forget where the
+            # runners were, so a runner already inside when the flag returns (it chased the dropped flag in) is no
+            # "entry"; only an outside -> inside move seen while rallying counts
+            if p["t"] is None or g.flags[p["t"]]["state"] != "home" or \
+                    any(g.skiffs[f["pid"]].team == t for f in g.flags if f["state"] == "carried"):
+                for r in g._team_runners(t):
+                    inside.pop(r.pid, None)
                 continue
-            if any(g.skiffs[f["pid"]].team == t for f in g.flags if f["state"] == "carried"):
-                continue  # escorting a carrier home
             for r in g._team_runners(t):
                 now = math.dist((r.x, r.y), g.arena.stand[p["t"]]) <= sk.RALLY_R * sk.TILE
                 if now and inside.get(r.pid) is False:

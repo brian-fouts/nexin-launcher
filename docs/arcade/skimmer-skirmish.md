@@ -1632,6 +1632,11 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    hit" asserts updated to shrapnel only. CTO FB1: the direct hit goes through `damage(e, e.hp, ...)` so the shield
    check stays in one place; the ship joins the burst's hit set so shrapnel can't hit it again; the damage-spread
    test runs ≤ 5 s.
+   **Done 2026-12-16 (game-dev):** regen 11.8; `grenade_damage` takes a direct hit as 100 (and a `v_perp` for the
+   still-target check: 100 / 91.4 at 2 / 4 tiles, 1.38x / 1.33x the ricochet). A grenade that touches a ship in
+   flight bursts exactly 16 px off it, so the direct-hit radius check got a 1e-6 tolerance (it used to miss that
+   ship by float error). Captures pins moved ~1% (defender DPS 21.0 -> 20.9). The Q8 rally test no longer counts a
+   runner that was already inside the ring (chasing the dropped flag) when the flag returns home as an "entry".
 3. **game-dev, arcade-backend + arcade-frontend: 2 s pause before the pen** (76da95a4 b). `_kill` sets a `down`
    timer, `_tick_skiff` calls `_to_pen` when it ends (respawn keeps counting from death); `view` sends your own ship's
    `down` state; the client keeps the camera on the wreck. Tests: still at the death spot at 1.9 s, in the pen at

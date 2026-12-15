@@ -120,8 +120,8 @@ CAUSES = {
                                                       "corners but has travel time."},
     "seeker": {"name": "missile", "counter": "Keep your distance and keep reversing: it is slow to reload and has "
                                              "travel time."},
-    "grenade": {"name": "grenade", "counter": "Watch for the slow grenade and sidestep; put a wall between you and "
-                                              "the burst."},
+    "grenade": {"name": "grenade", "counter": "A direct hit kills: watch for the slow grenade and sidestep; put a "
+                                              "wall between you and the burst."},
 }
 
 # ------------------------------------------------------------------------------------------------ specials (v2)
@@ -141,13 +141,16 @@ RICOCHET = {"dmg": 24, "cd": 0.4, "regen": 5.0, "max": 3, "speed": 400.0, "leg":
 SEEKER = {"dmg": 50, "cd": 0.6, "regen": 9.0, "max": 3, "speed": 400.0, "range": 11 * TILE, "r": 3.0, "blast": 32.0, "blast_max": 15,
           "blast_min": 3, "per_ship": 3}
 SEEKER_LIFE = SEEKER["range"] / SEEKER["speed"]  # 0.88 s
-# Grenade (owner rule 14, softened by rule 28): 120 px/s (rule 33) straight to the aimed point (anywhere on your screen, rule 34), lobbed over every
-# wall, low wall and space (owner rule 30); bursts on touching an enemy or at the aimed point. An enemy within 16 px
-# of the burst (grenade radius 4 + hull 12) takes 30 (no instant kill: rule 28); 16 shrapnel pieces fly out at once
+# Grenade (owner rule 14; rule 28's "no instant kill" reversed for direct hits by feedback 980c315a): 120 px/s (rule 33)
+# straight to the aimed point (anywhere on your screen, rule 34), lobbed over every wall, low wall and space (owner rule
+# 30); bursts on touching an enemy or at the aimed point. An enemy within 16 px of the burst (grenade radius 4 + hull
+# 12) loses its whole hull (a direct hit kills; the spawn shield still wards). 16 shrapnel pieces fly out at once
 # (evenly spaced, the first along the throw), each up to 128 px, hitting the first enemy hull it crosses for 30 -> 6
 # (linear in the distance from the burst to the hull), blocked by walls (they pass over low walls, space and one-way
-# walls: rule 41); never the thrower or teammates. Each ship takes at most one hit per burst, so a grenade never does more than 30.
-GRENADE = {"cd": 1.0, "regen": 5.65,  # rules 28/33: 30 max a throw at 120 px/s: a charge every 5.65 s keeps the others' DPM
+# walls: rule 41); never the thrower or teammates. Each ship takes at most one hit per burst (a direct-hit ship takes
+# no shrapnel), so shrapnel alone never does more than 30. No arming distance (owner-accepted feedback, no exceptions).
+GRENADE = {"cd": 1.0, "regen": 11.8,  # feedback batch 1 brief: a direct hit kills; a charge every 11.8 s keeps the
+           # others' DPM (spread -1.5 .. +0.9% at L 15) and a still target <= 1.40x the ricochet
            "max": 2, "speed": 120.0, "r": 4.0, "kill": 4.0 + R, "pieces": 16, "reach": 128.0,
            "piece_max": 30, "piece_min": 6, "per_ship": 2}
 SPECIALS = {
@@ -155,8 +158,8 @@ SPECIALS = {
                                                      "up to 10 times: the only shot that banks round a corner."},
     "seeker": {"cd": SEEKER["cd"], "regen": SEEKER["regen"], "max": SEEKER["max"], "strength": "Flies straight as fast as the laser and hits for half a hull; a near "
                                                 "miss on a wall still hurts."},
-    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (anywhere on your screen): bursts into "
-                                                  "shrapnel in a ring, blocked by walls; up to 30 a ship."},
+    "grenade": {"cd": GRENADE["cd"], "regen": GRENADE["regen"], "max": GRENADE["max"], "strength": "Slow, lobbed over every wall to the cursor (anywhere on your screen): a direct "
+                                                  "hit kills; shrapnel up to 30 in a ring, blocked by walls."},
 }
 for _k, _v in SPECIALS.items():
     _v["name"] = CAUSES[_k]["name"]
@@ -257,27 +260,32 @@ def shrapnel(r: float) -> float:
     return pieces * (g["piece_max"] - (g["piece_max"] - g["piece_min"]) * max(0.0, r - R) / g["reach"])
 
 
-def grenade_damage(skill: str, d: float, n: int = 40, phases: int = 100) -> float:
+def grenade_damage(skill: str, d: float, n: int = 40, phases: int = 100, v_perp: float = REF_V_PERP) -> float:
     """Expected grenade damage at d px (closed form, evaluated by quadrature; no simulation): thrown at the led point
-    (t = d / 120) of the strafing reference target, the burst lands at a 2D Gaussian around it (sigma = d tan(aim
-    error)), offset by the target's miss b over its reversal phase; a hull within 16 px takes 30, else shrapnel(r)."""
+    (t = d / 120) of the strafing reference target (lateral speed v_perp; 0 = a still target), the burst lands at a 2D
+    Gaussian around it (sigma = d tan(aim error)), offset by the target's miss b over its reversal phase; a hull within
+    16 px takes a whole hull (HP: a direct hit kills, feedback 980c315a), else shrapnel(r)."""
     s = BOT_SKILL[skill]
     sigma = d * math.tan(math.radians(s["err"]))
     t = d / GRENADE["speed"]
-    tot = 0.0
     span = 8 * sigma
     cell = (span / n) ** 2
+    # the burst grid around the led point is the same for every phase: precompute damage x weight-free terms once
+    xs = [-4 * sigma + (i + 0.5) * span / n for i in range(n)]
+    ys = [-4 * sigma + (j + 0.5) * span / n for j in range(n)]
+    gy = [math.exp(-y * y / (2 * sigma * sigma)) for y in ys]
+    norm = cell / (2 * math.pi * sigma * sigma)
+    tot = 0.0
     for k in range(phases):
-        b = strafe_move(t, (k + 0.5) * REF_REVERSE / phases) - s["lead"] * REF_V_PERP * t
+        b = strafe_move(t, (k + 0.5) * REF_REVERSE / phases, v_perp) - s["lead"] * v_perp * t
         acc = 0.0
-        for i in range(n):
-            x = b - 4 * sigma + (i + 0.5) * span / n
-            for j in range(n):
-                y = -4 * sigma + (j + 0.5) * span / n
-                w = math.exp(-((x - b) ** 2 + y * y) / (2 * sigma * sigma)) / (2 * math.pi * sigma * sigma) * cell
+        for x0 in xs:
+            x = b + x0
+            gx = math.exp(-x0 * x0 / (2 * sigma * sigma))
+            for y, wy in zip(ys, gy):
                 r = math.hypot(x, y)
-                acc += w * (GRENADE["piece_max"] if r <= GRENADE["kill"] else shrapnel(r))
-        tot += acc
+                acc += gx * wy * (HP if r <= GRENADE["kill"] else shrapnel(r))
+        tot += acc * norm
     return tot / phases
 
 
@@ -1758,20 +1766,20 @@ class Game(BaseGame):
         return g["piece_max"] - (g["piece_max"] - g["piece_min"]) * max(0.0, d_hull) / g["reach"]
 
     def _burst(self, f, x, y):
-        """The burst: every enemy within 16 px takes 30; then 16 pieces in a ring (the first along the throw) each hit
-        the first enemy hull they cross within 128 px, blocked by walls but not by one-way walls (rule 41: a grenade
-        empties a firing slit's nest). Owner rule 28: one hit per ship per burst (never an instant kill). Returns the
-        piece reach list."""
+        """The burst: every enemy within 16 px loses its whole hull (feedback 980c315a: a direct hit kills; it goes
+        through damage(), so the spawn shield wards it there); then 16 pieces in a ring (the first along the throw) each
+        hit the first enemy hull they cross within 128 px, blocked by walls but not by one-way walls (rule 41: a grenade
+        empties a firing slit's nest). One hit per ship per burst: a direct-hit ship takes no shrapnel, and shrapnel
+        alone never does more than 30. Returns the piece reach list."""
         o = self.skiffs.get(f["o"])
         ar = self.arena
         killed = set()  # ships this burst already hit
         for e in list(self.skiffs.values()):
-            if e.alive and e.side != f["tm"] and dist(x, y, e.x, e.y) <= GRENADE["kill"]:
+            if e.alive and e.side != f["tm"] and dist(x, y, e.x, e.y) <= GRENADE["kill"] + 1e-6:  # a touch in flight is exactly 16 px
                 killed.add(e.pid)
                 if e.shield > 0:
-                    self._event("ward", x=e.x, y=e.y, tm=f["tm"], pid=e.pid)
-                else:
-                    self.damage(e, GRENADE["piece_max"], o, "grenade")
+                    self._event("ward", x=e.x, y=e.y, tm=f["tm"], pid=e.pid)  # the look only; damage() gates it
+                self.damage(e, e.hp, o, "grenade")
         n, reach = GRENADE["pieces"], GRENADE["reach"] + R  # a piece reaches a hull 128 px away
         ends = []
         for k in range(n):

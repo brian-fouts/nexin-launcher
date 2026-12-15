@@ -193,11 +193,12 @@ def test_fourway_stand_fields_load_fast(teams):
 
 
 def test_captures_gate_numbers_match_the_brief():
-    """The brief's worked Q1 numbers (A = 3 / 4) with skimmer_metrics.captures unchanged."""
-    assert SM.captures(20, 22) == pytest.approx(4.01, abs=0.01)
-    assert SM.captures(20, 22, attackers=4) == pytest.approx(5.35, abs=0.01)
-    assert SM.captures(21, 23) == pytest.approx(3.46, abs=0.01)
-    assert SM.captures(22, 26.4) == pytest.approx(2.19, abs=0.01)
+    """The brief's worked Q1 numbers (A = 3 / 4) with skimmer_metrics.captures unchanged (feedback batch 1: grenade
+    regen 11.8 trims the defender DPS 21.0 -> 20.9, so each figure is ~1% higher)."""
+    assert SM.captures(20, 22) == pytest.approx(4.06, abs=0.01)
+    assert SM.captures(20, 22, attackers=4) == pytest.approx(5.42, abs=0.01)
+    assert SM.captures(21, 23) == pytest.approx(3.50, abs=0.01)
+    assert SM.captures(22, 26.4) == pytest.approx(2.23, abs=0.01)
     # A = the bot_roles runners at 6 seats (4 teams) and 8 seats (3 teams); defenders stay 2, so n_d is unchanged
     assert M4.ATTACKERS == {4: sk.bot_roles(6).count("runner"), 3: sk.bot_roles(8).count("runner")} == {4: 3, 3: 4}
     assert sk.bot_roles(6).count("defender") == sk.bot_roles(8).count("defender") == 2
