@@ -18,11 +18,17 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
-      'Rejoin your game after a disconnect',
-      'Reload keeps your seat',
     ],
     new: [
-      { date: '2026-12-15', items: ['Ice Shenanigans picture: cleaner snow, clear shadow', 'Goblin snowbank Ice Shenanigans picture'] },
+      {
+        date: '2026-12-15',
+        items: [
+          'Rejoin your game after a disconnect',
+          'Reload keeps your seat',
+          'Ice Shenanigans picture: cleaner snow, clear shadow',
+          'Goblin snowbank Ice Shenanigans picture',
+        ],
+      },
       { date: '2026-12-14', items: ['Better Ice Shenanigans picture', 'Menagerie crowds of one creature'] },
       {
         date: '2026-12-13',

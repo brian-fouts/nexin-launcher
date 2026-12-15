@@ -46,6 +46,13 @@ describe('update data (for humans: a few words per bullet)', () => {
     }
   })
 
+  it('ships rejoin for the launcher (matchmaker-spec §15, 2026-12-15)', () => {
+    for (const item of ['Rejoin your game after a disconnect', 'Reload keeps your seat']) {
+      expect(UPDATES[LAUNCHER].next).not.toContain(item)
+      expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-15')?.items).toContain(item)
+    }
+  })
+
   it('keeps every bullet to a few words and every entry short', () => {
     for (const [game, u] of Object.entries(UPDATES)) {
       const bullets = [...u.next, ...u.new.flatMap((e) => e.items)]
