@@ -1,6 +1,6 @@
 # Rejoin a fixed-roster game (CTO requirements)
 
-Plan: `docs/matchmaker-spec.md` §13 (owner 2026-12-15). Scope: matchmaker-backend (`actions.rejoin`, `you_are_in`,
+Plan: `docs/matchmaker-spec.md` §15 (owner 2026-12-15). Scope: matchmaker-backend (`actions.rejoin`, `you_are_in`,
 `GET /api/v2/me/sessions`), launcher (`/rejoin/:sessionId`, "Your games", chip), reload/rejoin in arcade, Hold'em,
 Checkers and Tower Defense (frontend + backend).
 

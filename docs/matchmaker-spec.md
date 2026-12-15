@@ -914,3 +914,94 @@ Sources: docs/arcade/*.md "Rules", `catalog.py` modes/seats, `game-backend/games
 - At 1280 px: sidebar 256 px wide, left of main; main padding 2.5 rem, header padding 1rem 2rem (unchanged).
 - Over 10 s of the 3 s poll the synopsis doesn't flicker or re-render out of place.
 - What's new (Nexin) shows "How to play for every game" and "Launcher fits phone screens" under the deploy date.
+
+## 15. Rejoin a fixed-roster game as the same person (owner 2026-12-15, planned)
+
+Owner (verbatim): "every game with a fixed roster should be re-joinable as the same person. if you disconnect, the
+matches screen should indicate that you are on the roster for a game, and should offer a rejoin button"
+
+**Goal:** a player who drops out of a roster game (closed tab, reload, lost network) sees "You're in this game" +
+**Rejoin** in the launcher and gets back the same seat and state; reloading a game page restores the seat instead of
+showing "Ticket already used".
+
+**Owner answers so far:** this also answers the open Hold'em question: a reload or rejoin restores your seat. Rest:
+defaults below *(design choice)*.
+
+**CTO requirements:** [tech/rejoin.md](tech/rejoin.md) R1-R8, P1-P6 and the state-restore standard (folded in
+2026-12-15; that doc says §13, which is this section).
+
+**Scope (origin/main 2026-12-15).** Fixed roster = catalog `roster_locked=True` (arcade) / SDK `roster="locked"` or
+`lock_roster()`: Castle Squabble, Chonk Sticks, Capture the Flag, Skimmer Skirmish, Bling My Grunt, Checkers, Hold'em,
+Tower Defense. Out: the non-roster-locked games (§13 Q1: Bounty Hunters, Ice Shenanigans, Polar Pickup, Shroom World),
+which take you back with a plain Join anyway. No singleton games are registered.
+
+**Today.** Seat resume works server-side: SDK `join()` re-seats a rostered identity (`Seat.resumed`); arcade rooms
+re-attach the entity (`set_connected`; in team games §13's stand-in bot hands the seat back); Hold'em check-folds an
+absent player and sits them back in; Checkers keeps colour; TD pauses. Gaps: (1) tickets are single use and stay in
+the game URL, so a reload re-sends a used ticket ("Ticket already used."); TD strips the ticket but also `session_id`.
+(2) The launcher shows "Resume" only on the game page, only after the 5 s heartbeat notices the disconnect, with no
+indicator and nothing on the landing page. (3) A non-member can get a player ticket by POSTing (R1). (4) Heartbeats
+cost ~60 ms CPU each (new DB connection + `App` lookup per request): matchmaker-backend 258m, db 126m (P1).
+
+**Defaults *(design choice)***
+- "On the roster" = one predicate `REGISTRY.is_rostered_live(session, identity_id, now)` (R1): in the reported roster
+  and live. The chip and Rejoin show whenever it holds (not only after the heartbeat notices); a second tab is fine.
+- Reload path: the game page `replaceState`s `ticket` away on hello, before any other request, keeping `session_id`
+  (R3). A load with `session_id` and no ticket, or a refused ticket, hops once to the launcher's `/rejoin/<id>`,
+  which POSTs `intent=rejoin` and `location.replace`s only to an allowlisted game origin (R5); otherwise it shows the
+  row (never auto-joins) or "This game has ended" (R7).
+- Rejoin windows unchanged: arcade 90 s with no human, lobbies 120 s, otherwise the 15-minute rule.
+- Launcher only: no Rejoin or roster indicator inside a game; game notices go in the HUD status slot, never over the
+  play area. Launcher label "Resume" becomes "Rejoin"; the API's `resume` key stays through this deploy (removed in
+  a later one).
+
+**Steps** (tests native per step; one batched deploy at the end)
+1. **game-dev · matchmaker-frontend: What's next.** `Nexin` `next` += "Rejoin your game after a disconnect",
+   "Reload keeps your seat"; `Updates.test.tsx` passes; commit + push.
+2. **game-dev · matchmaker-backend: rejoin API + guards.** `REGISTRY.is_rostered_live` behind `actions.rejoin`,
+   `you_are_in`, `GET /api/v2/me/sessions` and `POST sessions/<id>/tickets {role: player, intent: rejoin}` (non-member
+   -> 409 "You're not in this game.", no ticket; complete/unknown -> 404 `ENDED`) (R1, R7). `me/sessions`: exact keys
+   `game_id, game_name, session_id, state, you_are_in`, `no-store`, 401 anonymous, one pass over live sessions (R2, P2).
+   `resume` key kept as an alias. Throttles in the existing `api/v2/throttles.py` (S4 per-IP rates and `NUM_PROXIES`
+   already landed in §12): tickets + 30/min per identity, 60/min per IP; `me/sessions` 60/min per identity (R6).
+   Origin check (`NEXIN_WRITE_ORIGINS`, `Sec-Fetch-Site` rule) on tickets, create and `identity/*` POSTs (R4).
+   Tests `api/tests/test_v2.py` + `test_v2_throttle.py`: every R1 case, key sets, B never sees A's sessions, foreign
+   Origin 403, 429 + Retry-After, spoofed leading XFF doesn't reset, rematch: old id -> 404 and no ticket (R7).
+3. **game-dev · matchmaker-backend: heartbeat cost (P1, P6).** `config/settings.py` `CONN_MAX_AGE=60`,
+   `CONN_HEALTH_CHECKS=True`; `AppJWTAuthentication` caches the `App` 60 s by app_id (dropped on secret change/delete).
+   Test: N heartbeats -> <= 1 `App` query (`django_assert_max_num_queries`). After deploy (step 8): `kubectl top`
+   matchmaker-backend <= 80m, db <= 30m; set `requests.cpu` = measured p95 x 1.2 in `infra/k8s/matchmaker/`.
+4. **game-dev · matchmaker-frontend: chip, Rejoin, "Your games", `/rejoin/:sessionId`.** `logic.ts` (rejoin ->
+   "You're in this game" + Rejoin), `GamePage.tsx`, `GamesPage.tsx` "Your games" (polls `me/sessions` every 10 s,
+   only with an identity, paused while hidden, refetch on focus/mount); existing 3 s polls pause while hidden (P3).
+   `RejoinPage.tsx`: UUID only, 1 GET + 1 POST `intent=rejoin`, replace only to allowlisted game origins (R5).
+   Tests: `logic.test.ts`, `GamePage.test.tsx`, `GamesPage.test.tsx`, `RejoinPage.test.tsx` (redirect, 409 shows
+   row and never joins, ended, non-UUID, `https://evil.com` url refused, old id after rematch -> "This game has
+   ended" and no join of the new match (R7)), polling pause tests.
+5. **game-dev · arcade-frontend + arcade-backend: arcade roster games.** Frontend `src/rejoin.ts`: strip on hello,
+   hop URL from the compile-time launcher origin + UUID-checked `session_id`, sessionStorage guard `rejoin:<id>` (1 hop
+   per 30 s per tab), second failure -> HUD status slot notice + launcher link (R3, R5, P5); nginx
+   `Referrer-Policy: strict-origin-when-cross-origin`. Backend `arcade/tests/test_rejoin.py` over the 5 roster games:
+   the full state-restore standard (items 1-8: same entity/team/host/score/gold, stand-in bot hands back, fog-hidden
+   info never reaches B or watchers, C can't take the seat, late ticket after abandon refused and no session
+   re-created, two sockets), full snapshot <= 64 KB in <= 2 ms (P4). Fix any game that fails.
+6. **game-dev · holdem-frontend + holdem-backend: Hold'em.** Same frontend pattern + nginx header. Backend standard:
+   same seat, chips as the check-fold rules dictate, hole cards only to A, snapshot <= 16 KB.
+7. **game-dev · game-frontend + game-backend: Checkers.** Same pattern; drop the "Back to games to resume" text.
+   Backend standard: colour, board, host; snapshot <= 16 KB.
+8. **game-dev · tower-defense-frontend + tower-defense-backend: Tower Defense.** Keep `session_id` when stripping;
+   same pattern. Backend standard (A only): unpauses, same gold/lives/towers/wave.
+9. **game-dev · ship.** Move both bullets from `Nexin` `next` to `new` under the deploy date; `scripts/deploy.sh
+   matchmaker-backend matchmaker-frontend arcade-backend arcade-frontend holdem-backend holdem-frontend game-backend
+   game-frontend tower-defense-backend tower-defense-frontend`; step 3 measurements + CPU request; `docs/status.md`.
+
+**Done means** (verifier, live site, browsers A and B; per family: one arcade roster game with 2 humans, Hold'em,
+Checkers; Tower Defense with A alone):
+- Start the match, A closes the tab: A's landing page shows "Your games" with the match + Rejoin; the game's page row
+  shows "You're in this game" + Rejoin; B sees no Rejoin.
+- A clicks Rejoin: back as the same seat (colour/team/entity), score, chips/cards, gold, board or wave intact.
+- A reloads mid-match: one hop through the launcher, same seat, never "Ticket already used"; the game URL has no
+  `ticket` after load.
+- C opens `/rejoin/<session_id>`: no join, normal buttons; a finished or rematched match says "This game has ended".
+  No Rejoin or indicator inside any game; nothing covers the play view.
+- `kubectl top`: matchmaker-backend <= 80m, db <= 30m. What's new (Nexin) lists both bullets under the deploy date.
