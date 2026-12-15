@@ -1602,7 +1602,7 @@ batched deploy, then mark each shipped with `scripts/feedback.sh ship <id>`.
 | 980c315a | Direct grenade hits kill instantly | An enemy within 16 px of the burst (grenade radius 4 + hull 12, `GRENADE["kill"]`) loses its whole hull. Shrapnel stays one hit per ship per burst, 30 -> 6. The spawn shield still wards (it is invulnerability). This reverses rule 28's "no instant kill" **for direct hits only**: the owner accepted it later, and since rule 33 the grenade flies at 120 px/s, so you can see it coming. |
 | 76da95a4 | Kill feed, 2s pause before pen | (a) A kill feed in its own fixed bottom-panel slot: the last 6 kills (`killFeed.arrowLine`: "Ann → Bo (grenade)"). Your kills are brass, your deaths rust. It stays filled while you are dead or in the pen and keeps updating (kill events are already news, sent past the screen). Kill lines leave the top message line, which keeps flags, switches and notices. (b) On death the wreck spot holds for 2 s, then the ship goes to the pen. The 2 s counts **inside** the Respawn wait, so pen time = wait - 2 (a wait under 2 s means no pen stop) and the captures math is unchanged. During the pause the ship is dead: not drawn as a ship, not hittable, not in the bot sight table. The camera stays on the wreck and the pen line shows the countdown. |
 | 004cd114 | Fix first-move speed burst, bots on walls | Burst, likely cause (game-dev confirms with a failing test first): `OwnPredictor` keeps its input history across `stop()`. The first reconcile after a spawn then replays up to a round trip of ticks held before death. Fix: clear the history when the prediction stops or restarts. Bots: straight-line steering uses a centre-line `clear_line`, so a 12 px hull catches wall corners. Fix: a hull-width line check (3 parallel lines at ±R), plus a watchdog: after 0.5 s with no progress, steer by the field. |
-| 150adc7b | Center health and energy in HUD | Hull (red) and energy (blue) bars sit centred under the play view (the bar centres ±8 px of the panel centre at 1280 and 1920 px), with the special strip under them. The kill feed + pen line take the old left column. Board and minimap stay at the right. The HUD keeps its size (BAR_H 194, TOP_H 40). Exact boxes: art-director brief. |
+| 150adc7b | Center health and energy in HUD | Hull (red) and energy (blue) bars sit centred under the play view (the bar centres ±8 px of the panel centre at 1280 and 1920 px), with the special strip under them. The kill feed + pen line take the old left column. Board and minimap go to the right, and their widths and the tile width (down to MIN_W 60) may change to fit at 1280 (centring at x 640 leaves ~450 px for them, they need 580 + gaps today). The height never changes (BAR_H 194, TOP_H 40, ROW_H 146). The step 4 brief fixes the exact widths. |
 | 8d570529 | Drop the flag to fight | **F** drops the carried flag where the ship is (not WASD, not Q; it shows in the hint row "F: drop flag" while carrying). It uses the death-drop rules: a 2 s `PICKUP_DELAY` for everyone, the 20 s return timer, and an enemy touching its own dropped flag returns it. Carrier speed is back to normal at once. Works for the neutral flag too, and does nothing in Deathmatch/Switches. Bots never drop (default). Message line: "Ann dropped Red's flag". |
 
 ### Steps (test natively; no per-step deploys; one batched deploy, step 9)
@@ -1625,13 +1625,16 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    timer, `_tick_skiff` calls `_to_pen` when it ends (respawn keeps counting from death); `view` sends your own ship's
    `down` state; the client keeps the camera on the wreck. Tests: still at the death spot at 1.9 s, in the pen at
    2.1 s; wait 1 s -> spawns at 1 s with no pen stop; not hittable, not in `_bot` foes, not in others' `s` list.
+   Look (art review): only the existing 0.6 s break-up, the same for everyone. No new wreck sprite, ring, marker or
+   countdown on the map; the countdown is only in the pen line, and your own hull bar reads 0 while down.
    CTO FB2: the server enforces `down`: no move, fire, special or flag drop; it takes no damage and can't capture,
    return a flag or claim an obelisk. The `down` state and the wreck spot go to your own view only. The predictor stays
    stopped, and the moves to the pen and to the spawn snap. Tests also cover the match ending while down and a rejoin
    while down.
 4. **art-director, -: HUD layout brief** (150adc7b + kill feed slot). Bottom panel at 1280x720 and 1920x1080: the
    centred hull/energy + strip box, the kill feed (6 rows) + pen line column, board, minimap; fixed boxes (H2), HUD
-   palette, no size change. Written in `docs/art/skimmer-skirmish.md`.
+   palette, no size change. Board, minimap and tile widths (tiles ≥ MIN_W 60) are set so the row fits at 1280.
+   The left column holds 6 feed rows (~16 px) + 2-3 pen lines in 146 px. Written in `docs/art/skimmer-skirmish.md`.
 5. **game-dev, arcade-frontend: centred bars + kill feed** (150adc7b, 76da95a4 a), per the step 4 brief.
    `skimmer.ts` + a DOM-free `skimmerLogic.ts` `KillFeed` (ring of 6, line + kind). Tests: feed element inside
    `.hud-bottom`, not over the canvas; it keeps its rows through death and the pen; 7th kill drops the oldest; your
@@ -1639,10 +1642,12 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    H1 canvas top/height unchanged; bars' centre ±8 px of the panel centre at 1280 and 1920; kill lines no longer posted
    to the message line. CTO FB6/FB7: dedupe by event id (a kill seen in two views = one row; test). The 6 row nodes
    are created once and only changed rows are written, via `textContent`. HUD/DOM ≤ 2 ms a frame at 4x CPU throttle.
-   C7/H1 HUD size and V7 no-overlay checks still pass.
+   C7/H1 HUD size and V7 no-overlay checks still pass. Art review: one row per kill, long names ellipsized (no
+   wrap), and the pen countdown is never pushed out (test at 1280 with 12-char names). No two bottom-panel boxes
+   overlap, and with 12 players at 1280 no board row is clipped (tests).
 6. **game-dev, arcade-frontend (+ arcade-backend check): first-move speed burst** (004cd114 a). Failing test first:
    hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ 240 px/s (+ carry on a
-   conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt. Cause confirmed
+   conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt + conveyor carry x dt (FB3). Cause confirmed
    by the CTO: `replayCount` uses the RTT (≤ 10 ticks) without checking `hseq > ack`, and `stop()` keeps the history,
    so the first reconcile after a spawn replays held-W ticks from before death (up to 80 px). Fix (FB3):
    n = min(RTT ticks, unacked slots, 10); clear the history in `stop()` and on the first reconcile after the predictor
@@ -1660,7 +1665,11 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    enemy touch returns it; no-op without a flag and in Deathmatch/Switches; the F key never fires or moves; the hint
    lands in `.hud-hint`; the message lands in the top message line. CTO FB5: `drop` is coerced with `bool()` and
    stored as a flag in `command()`, then acted on in the next `_tick_skiff`. The flag is cleared on death and when not
-   carrying. Test: 100 drop messages in one tick give ≤ 1 drop. The `_kill` drop code becomes one shared helper.
+   carrying. Test: 100 drop messages in one tick give ≤ 1 drop. Look: the existing dropped-flag look only; no new
+   marker, ring or label. The `_kill` drop code becomes one shared helper.
+8b. **verifier (local), -: layout check before the deploy.** Native dev build, screenshots at 1280x720 and
+   1920x1080 with the feed full, while down and in the pen, and while carrying (hint shown). Overlap, clipping or
+   anything new on the map goes back to step 5/3/8.
 9. **deployer, arcade-backend arcade-frontend matchmaker-frontend:** move the five Skimmer `next` items to `new` under the
    deploy date (newest first, one entry per date), `scripts/deploy.sh arcade-backend arcade-frontend matchmaker-frontend`,
    then `scripts/feedback.sh ship` for 980c315a 76da95a4 004cd114 150adc7b 8d570529. CTO FB8: before the deploy, the
@@ -1668,7 +1677,8 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    "Built": a 10 s 6v6 fight at 4x throttle with the feed filling, ≥ 30 fps median and p95 ≤ 33 ms; `pred.gap` < 8 px
    after 5 spawns; `kubectl top` arcade-backend ≤ 256 Mi.
 10. **game-designer review** (steps 1-3, 7-8 numbers and bot behaviour, live) and **art-director review** (step 5 on
-   the live site, 1280x720 + 1920x1080, 2 views). FAILs go back to their step and redeploy.
+   the live site at 1280x720 + 1920x1080: feed full, down state, pen, carrying with the hint). FAILs go back to their
+   step and redeploy.
 
 ### Done means (verifier, live site, a Skimmer CTF room with bots)
 
@@ -1680,7 +1690,13 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
 - Hull and energy bars sit centred under the play view at 1280 and 1920 px wide; HUD height unchanged.
 - Leaving the pen and moving at once: no speed burst (the bench `pred.gap` after spawn < 8 px).
 - Bots don't sit against walls (watch 2 minutes of 6v6: no bot still for > 1 s against a wall while it has a goal).
-- Carrying a flag, F drops it with the "F: drop flag" hint shown; you can fight and pick it up again after 2 s.
+- Carrying a flag, F drops it with the "F: drop flag" hint shown; you can fight and pick it up again after 2 s. The
+  dropped flag looks as it does today: no new marker, ring or label.
+- During the 2 s down: only the existing 0.6 s break-up shows, nothing new on the map, the countdown is only in the
+  pen line, and your hull bar reads 0.
+- The feed uses the HUD palette (brass = your kills, rust = your deaths, the rest bone), the arrow is a text glyph
+  (no emoji), one row per kill and long names ellipsized. Board and minimap are fully readable at 1280. The centred
+  box holds only the hull and energy bars and the special tiles.
 - What's new for Skimmer lists the five items under the deploy date; all five feedback ids show `shipped`.
 
 ## Plan: v2 rework (owner corrections 2026-12-13)
