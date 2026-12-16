@@ -42,7 +42,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 1. ~~Day/night length and match length~~ answered 2026-12-16.
 2. ~~Daytime vampire creatures~~ answered 2026-12-16.
 3. ~~Capture, kill, possess~~ answered 2026-12-16 (capture parked: "lets revisit that later").
-4. Enchanted/influenced humans: what they do, and can humans cure them?
+4. ~~Influenced humans and cures~~ answered 2026-12-16.
 5. Blood: how it drains, what it comes from, what happens at zero.
 6. Sunlight: what it does to a vampire, and can humans find and attack hiding vampires by day?
 7. Resources and buildings (what to gather, what to build).
@@ -83,6 +83,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > but eventually the other humans are likely to notice and will probably deal with them one way or another. lets
   > also say that humans get sick naturally but less visibly, so over optimizing for "exterminating all sick humans"
   > will potentially severely disadvantage the humans"
+- 2026-12-16, Q4/12 influence and cure:
+  > "i think a possessed human is a big deal and for now once the vampire has it, its theirs until it expires. it wont
+  > happen every round for sure. maybe not every game. so there shouldn't be an easy way to cure the human. the cure is
+  > for the humans to kick them out of the settlement or execute them"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -125,12 +129,21 @@ outside is a choice with a price (matches "consequence of choice").
   at first, then visible; the other humans will likely notice and deal with them one way or another.
 - **Natural sickness:** humans also get sick naturally, less visibly, so "kill every sick human" badly hurts the
   humans. Telling the two apart is a judgment call (consequence of choice).
+- **Possession is rare and permanent:** "influenced/enchanted" humans = possessed (one mechanic). A big deal: not
+  every round, maybe not every game. No cure. The humans' only answers: **banish** the human from the settlement or
+  **execute** them.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
 - *default:* the blood trail runs from the kill toward where the vampire went, fades after one full day/night;
   a dog led onto it follows it at walking speed. Feeding far from the nest, or crossing water, breaks the trail.
 - *default:* feeding = the vampire drinks from a human it has caught alone (kills them, leaves blood).
+- *default (rarity):* possessing needs vampire level 3+, a human alone outside the walls at night, and the full 3 s
+  channel uninterrupted (no partial success); then a 2-night cooldown for that vampire; at most 1 possessed human per
+  vampire at a time.
+- *default:* banish and execute are hero verbs on a human in the village (execute takes a few seconds, can't be
+  undone). A banished human walks out: if possessed, it keeps serving its vampire outside; if innocent, it is lost to
+  the village and alone in the dark.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
