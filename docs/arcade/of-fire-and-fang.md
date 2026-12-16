@@ -496,7 +496,8 @@ margin ≥ 1.2.
 
 All distances are path lengths on the nav grid at 3 m/s. The validator checks them at Slow, Normal and Fast.
 - **Size and layout:**
-  - At least 640 x 640 m. Village clearing centre-south, clearing radius ≥ 34 m (the 6v6 enclosure r = 24 m plus a
+  - World at least 640 x 640 m, reachable play area at least 400 x 400 m (accepted at the step 3 review: 2 m nav
+    grid within the cto I1 cap of 40k cells; every walk band fits). Village clearing centre-south, clearing radius ≥ 34 m (the 6v6 enclosure r = 24 m plus a
     10 m build margin).
   - Plus the unreachable landscape buffer (the camera rule).
 - **Water:** river or pond at 10 ± 3 s from the storehouse spot.
