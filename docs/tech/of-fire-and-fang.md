@@ -367,8 +367,15 @@ SH1 One sun function, `sun(s)` with s = elapsed share of the day phase (0 = dawn
    - test pair: pytest writes 60 samples (3 speeds × 20 shares) to a fixture; vitest asserts the TS function agrees
      within 1e-6 rad. The renderer's directional light and the server's shade read only these functions.
 SH2 One caster model, server data in `fang_maps.py` (+ the N2 export), the only thing either side casts shade from:
-   - tree = crown proxy {x, y, z_c, r_c} (sphere or a 2-radius ellipsoid; trunk ignored), z_c/r_c from a per-kind ×
-     scale table that the art guide copies (the visible crown stays within the proxy ± 0.5 m, art-director checks)
+   - tree = crown proxy, one of three primitives (trunk ignored), from a per-kind × scale table that the art guide
+     copies (docs/art 1.4c; the visible crown stays within the proxy ± 0.5 m, art-director checks):
+     - sphere {z_c, r_c} or 2-radius ellipsoid {z_c, r_h, r_v} (broadleaf)
+     - upright cone {z_base, z_apex, r_base} (spruce: 0.20h-0.99h, r_base = 0.20h + 0.35 m; decided 2026-12-17:
+       the best ellipsoid misses the spruce crown by 1.8 m, two stacked spheres leave notches at the cone's sides)
+     - cost: ray-vs-cone is analytic (one quadratic + a base-cap test), the same order as ray-vs-ellipsoid, so the
+       per-vampire `shaded()` ray stays inside SH4's ≤ 1 ms; the static layer is offline, so cones add no Pi
+       precompute; client proxy = one instanced ConeGeometry (12 segments, 24 tris, inside SH7's ≤ 30)
+     - pytest + vitest: the same ray-vs-primitive cases (hit/miss/grazing, all three kinds) agree on both sides
    - occluders and buildings/walls/gates/towers (player-built included) = boxes with a top height (H1)
    - nest covers (cave, crypt, cellar, hollow-tree) = roofed cover: shaded at every sun position
    - terrain casts (hills, cliffs) from the heightfield; actors never count as casters (SH8)
@@ -411,7 +418,7 @@ SH6 Night: sun damage is off, but moon shade counts for concealment (CL1): `moon
    SH7 match tests (night shares), at ≤ the SH9 cost (same single shadow map, the light switches sun → moon).
 SH7 Rendering matches the server: "it looks shaded" == "it is shaded".
    - the directional light direction is `sun(s)` from the interpolated server clock (N3), never a client timer
-   - tree shadows come from instanced crown proxies (castShadow on, colorWrite off; ≤ 2 draw calls, ≤ 30 tris per
+   - tree shadows come from instanced crown proxies (castShadow on, colorWrite off; one draw call per primitive kind, ≤ 3, ≤ 30 tris per
      proxy); the visible foliage does not cast. Buildings cast with their model only if its silhouette stays within
      the server box + 0.3 m, else with a proxy box. Terrain chunks cast.
    - match test (vitest, CI): from the server fixture (6 shares: 0.05, 0.25, 0.5, 0.75, 0.95 + one with 20 built
