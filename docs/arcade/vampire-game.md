@@ -39,7 +39,7 @@ Design tests that follow from this (every rule added later is checked against th
 Owner 2026-12-16: "you need to tell me how many questions are left with every question". This list does not grow:
 new follow-ups get a sensible default written into Rules (marked *default*) unless they block the build.
 
-1. Day/night length and match length; does the match end after N nights or only on a wipe?
+1. ~~Day/night length and match length~~ answered 2026-12-16.
 2. Daytime vampire creatures: which, how they get enchanted, what they may do.
 3. Capture, kill, possess: what each does to a human.
 4. Enchanted/influenced humans: what they do, and can humans cure them?
@@ -67,6 +67,9 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - 2026-12-16, Q1 (what a human player controls):
   > "the human team is generally controlling a villiage, but we probably want 1 hero unit per player that is
   > essentially the commander of the team with extra verbs"
+- 2026-12-16, Q1/12 day and night length:
+  > "i'd like to have a configurable speed rating that can speed it up or slow it down, but by default, a day should be
+  > long enough to to do a mission or 2, and a night should feel like eternity for an unprepared team of humans"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -92,7 +95,19 @@ Humans have to go out to survive and to build, and going out is exactly what exp
 Vampires have to feed, so they have to come close to the humans. Both sides are forced into contact, and every trip
 outside is a choice with a price (matches "consequence of choice").
 
+- **Speed setting:** launcher/lobby setting scales the clock (day, night and everything timed with them) up or down.
+- **Day (normal speed):** long enough for **a mission or two**: a trip out of the village to gather, scout or hunt and
+  come back.
+- **Night:** should feel like an eternity for an unprepared human team: long and relentless, survivable only with
+  walls, light and planning made during the day.
+
 ### Defaults (not asked; owner can override any time)
+- *default:* speed setting choices Slow (x1.5 time), Normal, Fast (x0.6 time).
+- *default (Normal):* day 5 min (a mission out and back is ~2 min), night 4 min. Game-designer checks these with math
+  once units and buildings exist.
+- *default:* no night limit; a match ends only when one side has no units alive (owner's win rule).
+- *default:* a "mission" is not a scripted quest: it means any trip outside the walls (gather, scout, hunt) that the
+  team plans and returns from.
 - *default:* any human player can order any villager (shared control, like shared bases in Castle Squabble).
 
 Not written yet beyond this: filled in as the questions are answered. Shared arcade rules that already apply:
