@@ -20,15 +20,19 @@ matching open question. Tech plan: [docs/tech/vampire-game.md](../tech/vampire-g
   - Night: vampires attack settlements and try to **capture**, **kill** or **possess** humans. Humans try to survive.
 - **Win:** a side wins when the other side has **no units alive**.
 
-## What makes it fun (proposal, to confirm with the owner)
+## What makes it fun (owner, 2026-12-16)
 
-- **Two games in one match.** Day is a calm economy/build game with a ticking clock. Night is a tense siege. The
-  sunset countdown makes every daytime choice matter: one more wall, or one more load of wood?
-- **The hunted become hunters at noon.** Vampires are weakest in daylight. If humans can find a vampire's hiding
-  place by day, they can strike back. Vampires must hide well and use their creatures to scout and mislead.
-- **Losses feed the enemy.** A captured or possessed human is not only lost, it can join the vampires. Mistakes
-  snowball, so a well-walled town that loses nobody is the humans' goal.
-- **Asymmetric roles.** Few strong vampires against many weak humans: both sides play a different game.
+> "the fun comes from the consequence of choice (good and bad). feels good to feel like you are smart and made good
+> decisions in planning and in conflict. also the replayability. play against someone new and they make different
+> choices, and your own choices need to adapt to overcome/synergize"
+
+Design tests that follow from this (every rule added later is checked against them):
+- **Choices have visible consequences.** Each day/night decision (what to build, where, who goes out to gather, which
+  house to hit, whom to convert) pays off or backfires in a way the player can trace back to it.
+- **Smart beats fast.** Winning comes from planning (day) and reading the fight (night), not from clicking speed.
+- **No dominant strategy.** Several viable builds and attack plans per side, each with a counter, so a new opponent
+  means a new answer (game-designer checks choice viability with math).
+- **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
 ## Open questions (one at a time, answers recorded here)
 
@@ -51,7 +55,7 @@ matching open question. Tech plan: [docs/tech/vampire-game.md](../tech/vampire-g
 
 ## Owner answers
 
-(none yet)
+- 2026-12-16, what makes it fun: recorded above.
 
 ## Rules
 
