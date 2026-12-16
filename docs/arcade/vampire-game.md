@@ -48,7 +48,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 7. ~~Resources and buildings~~ answered 2026-12-16.
 8. ~~The human hero's extra verbs~~ answered 2026-12-16.
 9. ~~Win details~~ answered 2026-12-16.
-10. Look: 2D canvas or 3D three.js; tone (spooky-serious, cartoony).
+10. ~~Look~~ answered 2026-12-16 (tone got a default).
 11. Map: fixed, several, or generated; size.
 12. Name.
 
@@ -111,6 +111,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > but that vampire will be substantially weaker in some cases. worker: remains at low level, soldier: can level up a
   > bit beyond worker. hero: can become a full on vampire but starts off less pwerful than a player that starts as a
   > vampire. maybe a vampire starts at level 3 or something and a freshly minted vampire is level 1"
+- 2026-12-16, Q10/12 look and control:
+  > "i think it kinda has to at least be somewhat 3d. bats need to fly over buildings, fortifications need to have
+  > towers above ground level. i think that we generally won't have a ton of things on screen at the same time. it
+  > isn't meant to be a ton of micro managing. it's mostly controlling a single main character and using that
+  > character to influence other characters in the world"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -179,6 +184,10 @@ outside is a choice with a price (matches "consequence of choice").
   starts at **level 1** and is capped by what it was: worker = stays low level; soldier = can level a bit beyond a
   worker; hero = can become a full vampire. Vampires who start as vampires begin at **level 3**.
 - **Humans lose** when no humans are alive (workers, soldiers, heroes).
+- **3D:** at least somewhat 3D (three.js, like Flintlock Flags): fliers pass over buildings, towers stand above
+  ground. Few things on screen at once.
+- **Control model:** not micro-management. Each player mostly controls **one main character** (hero or vampire) and
+  uses it to influence the other characters (workers, soldiers, creatures), who act on their orders.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -228,6 +237,11 @@ outside is a choice with a price (matches "consequence of choice").
   promotes a soldier to hero after 30 s.
 - *default:* turning takes a full channel on a human caught alone at night, like possession, and only while the coven
   is below its starting size.
+- *default (tone):* dark folk-horror, readable and a bit stylised (low-poly, moody light), not gory. The art-director
+  writes the style guide before any art.
+- *default (controls):* WASD moves your main character (movement only, arcade rule); mouse aims and selects; orders go
+  to nearby followers through the command bar ("follow me", "gather here", "build this", "hold", "guard"). Camera
+  follows your character (third-person top-down tilt).
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,

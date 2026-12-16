@@ -9,7 +9,8 @@ firmed up once the design's open questions 1-4 and 8 are answered; the cto revie
   `Game` class (`add_player`, `command`, `step`, `view`), never awaits. One entry in `arcade/catalog.py`
   (slug `vampire` until named, players, settings schema). Server-authoritative: browsers send inputs only.
 - **Frontend:** `arcade-frontend/src/games/vampire.ts` + DOM-free `vampireLogic.ts` (tested with vitest). Shared
-  `hud.ts` / `commandBar.ts`. 2D canvas or three.js depending on design question 8.
+  `hud.ts` / `commandBar.ts`. **three.js 3D** (owner Q10), reusing Flintlock Flags' scene, height and line-of-sight
+  code where it fits (`flintlock*.ts`, heights in `flintlock.py`).
 - **Infra:** none new. Same arcade-backend/arcade-frontend pods, host `arcade.loki-console.com/<slug>`. Launcher
   listing + credentials through `nexin.py` / `ensure_game_app` in `infra/k8s/apply.sh`.
 - **Deploy:** `scripts/deploy.sh arcade-backend arcade-frontend`. Tests: `scripts/test-backend.sh arcade-backend`,
@@ -33,6 +34,13 @@ firmed up once the design's open questions 1-4 and 8 are answered; the cto revie
 
 Up to 6 v 6 = 12 players (catalog `players` (1, 12), seats per side like Castle Squabble). Size the tick and snapshot
 budgets for 12 players + a full village (villagers count still to set) + 6 vampires + their enchanted creatures.
+
+## 3D in the simulation (owner Q10)
+
+Server positions carry height: ground units on a heightfield, buildings/walls/towers as boxes with heights, fliers at
+a flight height that ignores walls. Line of sight is 3D (towers see over walls; walls block ground units). Few
+entities on screen by design, so the client budget is dominated by lighting (night, torches, shadows): cap dynamic
+lights (nearest N torches cast light, the rest are baked glow) and test the frame time on the owner's Mac.
 
 ## Budgets (carried over from the arcade baseline, cto confirms)
 
