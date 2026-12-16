@@ -17,7 +17,8 @@
 #   6. apply exactly what was pushed (infra/k8s/apply.sh, fast-forwarded to origin/main again) and wait for each rollout
 #   7. check the private art players get (scripts/verify-art.sh): every art file whose hash changed in <service>/art.lock
 #      since the tag it replaced must be served, through CloudFront, byte for byte (live check 90d32450: the public URL
-#      kept the old model after a lock bump and nothing noticed); a stale file fails the deploy before `stable` moves
+#      kept the old model after a lock bump and nothing noticed); a stale file fails the deploy before `stable` moves,
+#      and that service is rolled back (kubectl rollout undo + wait; 2026-12-17: a 403-for-all-art image stayed live)
 #   8. move the ECR tag `stable` to the deployed images (the lifecycle policy never expires `stable`)
 # Why 4-6 in this order: apply.sh applies every namespace, so the tree it applies must carry every other deploy's
 # tags. A tree snapshot from before the build rolled back a concurrent deploy (feedback 2026-12-08 step 11).
@@ -451,6 +452,35 @@ run_origin_copy() { # args...: if this copy of deploy.sh isn't origin/main's, ex
   DEPLOY_SELF_COPY="$want" DEPLOY_SRC_ROOT="$ROOT" exec bash "$want" "$@"
 }
 
+verify_art() { scripts/verify-art.sh "$@"; }  # seam for tests
+
+rollback_service() { # service: undo its last rollout and wait for it (a verify-art failure must not stay live)
+  local ns name; ns=$(namespace_for "$1"); name=$(deploy_name "$1")
+  echo "rolling back $1: kubectl -n $ns rollout undo deploy/$name" >&2
+  if run ssh -n "$SERVER" "sudo k3s kubectl -n $ns rollout undo deploy/$name && sudo k3s kubectl -n $ns rollout status deploy/$name --timeout=300s"; then
+    echo "ROLLED BACK $1 to its previous rollout (main still names the new tag: fix the art, then deploy again)" >&2
+  else
+    echo "ROLLBACK OF $1 FAILED: undo it by hand (kubectl -n $ns rollout undo deploy/$name)" >&2
+  fi
+}
+
+# Step 7: the art players get is the art the image pins. entries: "service x/repo:tag" lines. Every service whose art
+# check fails is rolled back (2026-12-17: a 403-for-all-art image stayed live after verify-art failed); returns 1 if
+# any failed, so `stable` never moves to it.
+verify_art_step() { # entry...
+  local entry s failed=()
+  for entry in "$@"; do
+    s=${entry%% *}
+    [[ -f "$s/art.lock" ]] || continue
+    lock_check "verify art $s"
+    if ! run verify_art --since "$(awk -v s="$s" '$1 == s { print $2; exit }' "$ART_PREV")" "$s"; then failed+=("$s"); fi
+  done
+  (( ${#failed[@]} )) || return 0
+  echo "art check failed for: ${failed[*]}" >&2
+  for s in "${failed[@]}"; do lock_check "roll back $s"; rollback_service "$s"; done
+  return 1
+}
+
 move_stable() { # repo tag
   local manifest media
   manifest=$(aws ecr batch-get-image --region "$REGION" --repository-name "$1" --image-ids "imageTag=$2" \
@@ -567,12 +597,7 @@ main() {
   done
   entries=()
   while IFS= read -r entry; do [[ -n "$entry" ]] && entries+=("$entry"); done < "$DEPLOY_TAGS"
-  for entry in ${entries[@]+"${entries[@]}"}; do  # the art players get is the art the image pins (step 7)
-    s=${entry%% *}
-    [[ -f "$s/art.lock" ]] || continue
-    lock_check "verify art $s"
-    run scripts/verify-art.sh --since "$(awk -v s="$s" '$1 == s { print $2; exit }' "$ART_PREV")" "$s"
-  done
+  verify_art_step ${entries[@]+"${entries[@]}"} || exit 1  # step 7; a failure rolled its service back
   for entry in ${entries[@]+"${entries[@]}"}; do
     line=${entry#* }; repo=${line#*/}; repo=${repo%:*}; tag=${line##*:}
     lock_check "stable $repo"; run move_stable "$repo" "$tag"

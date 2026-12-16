@@ -243,4 +243,25 @@ check "cleanup trap survives set -u" "done" "$out"
 grep -q 'export AWS_PROFILE="${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/deploy.sh" && grep -q -- '--profile "${NEXIN_AWS_PROFILE:-nexin-terraform}"' "$DIR/build-push.sh"
 check "pipeline AWS identity is nexin-terraform" 0 $?
 
+# Step 7 (2026-12-17): a failing art check rolls that service back, exactly once, and fails the deploy before stable
+V="$T/verify"; mkdir -p "$V/matchmaker-frontend" "$V/arcade-frontend" && touch "$V/matchmaker-frontend/art.lock" "$V/arcade-frontend/art.lock"
+ART_PREV="$T/art_prev"; echo "matchmaker-frontend 111111111111" > "$ART_PREV"; SSH_LOG="$T/ssh7.log"; : > "$SSH_LOG"
+ssh() { echo "$*" >> "$SSH_LOG"; }
+verify_art() { echo "$*" >> "$T/verify.log"; [[ "$*" != *matchmaker-frontend* ]]; }  # matchmaker's art is served wrong
+: > "$T/verify.log"
+out=$(cd "$V" && verify_art_step "matchmaker-frontend x/r:a" "arcade-frontend x/r:b" "game-backend x/r:c" 2>&1); rc=$?
+check "verify-art fail: step fails" 1 "$rc"
+check "verify-art fail: exactly one rollout undo, for that service" "1 1" \
+  "$(grep -c 'rollout undo' "$SSH_LOG") $(grep -c 'kubectl -n matchmaker rollout undo deploy/matchmaker-frontend && .*rollout status deploy/matchmaker-frontend' "$SSH_LOG")"
+check "verify-art fail: says it rolled back" 1 "$(grep -c 'ROLLED BACK matchmaker-frontend' <<< "$out")"
+check "verify-art: passes --since the replaced tag; services without art.lock skipped" "--since 111111111111 matchmaker-frontend|--since  arcade-frontend" "$(paste -sd'|' - < "$T/verify.log")"
+: > "$SSH_LOG"; (cd "$V" && verify_art_step "arcade-frontend x/r:b" > /dev/null 2>&1); check "verify-art pass: step passes" 0 $?
+check "verify-art pass: nothing rolled back" 0 "$(grep -c 'rollout undo' "$SSH_LOG")"
+ssh() { return 1; }
+out=$(cd "$V" && verify_art_step "matchmaker-frontend x/r:a" 2>&1); check "verify-art fail + failed undo: step still fails" 1 $?
+check "verify-art fail + failed undo: says to undo by hand" 1 "$(grep -c 'ROLLBACK OF matchmaker-frontend FAILED' <<< "$out")"
+unset -f ssh verify_art
+check "main: a failed art step exits before stable moves" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/verify_art_step/ { v = NR } /move_stable/ { m = NR } END { print (v && m && v < m) }')"
+grep -q 'verify_art_step .* || exit 1' "$DIR/deploy.sh"; check "main: a failed art step exits non-zero" 0 $?
+
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }

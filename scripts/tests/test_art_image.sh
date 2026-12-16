@@ -475,4 +475,17 @@ G="$T/git"; mkdir -p "$G/svc" && git -C "$G" init -q && printf '# x\nREF@%s\n' "
 check "main lock: origin/main's digest" "$E2" "$(ROOT=$G main_digest svc)"
 check "main lock: none for a service without one" "" "$(ROOT=$G main_digest other)"
 
+# 2026-12-17: a source file with mode 0700 shipped as -rwx------ root and nginx answered 403 for all private art
+mkdir -p "$T/perm/src/sub" && echo a > "$T/perm/src/sub/m.glb" && chmod 0700 "$T/perm/src/sub/m.glb" "$T/perm/src/sub"
+art_context "$T/perm/src" "$T/perm/ctx"; check "context: builds" 0 $?
+check "context: a 0700 file becomes 0644" 644 "$(stat -f %Lp "$T/perm/ctx/art/sub/m.glb" 2>/dev/null || stat -c %a "$T/perm/ctx/art/sub/m.glb")"
+check "context: a 0700 dir becomes 0755" 755 "$(stat -f %Lp "$T/perm/ctx/art/sub" 2>/dev/null || stat -c %a "$T/perm/ctx/art/sub")"
+check "context: the source is left as it was" 700 "$(stat -f %Lp "$T/perm/src/sub/m.glb" 2>/dev/null || stat -c %a "$T/perm/src/sub/m.glb")"
+mkdir -p "$T/nochmod" && printf '#!/bin/sh\nexit 0\n' > "$T/nochmod/chmod" && command chmod +x "$T/nochmod/chmod"
+# a chmod that changes nothing: the build must fail, not ship unreadable files
+out=$(PATH="$T/nochmod:$PATH" art_context "$T/perm/src" "$T/perm/ctx2" 2>&1); check "context: still unreadable -> fails" 1 $?
+has "context: names the unreadable file" "sub/m.glb" "$out"
+chmod -R u+rwx "$T/perm"
+has "art-image: main builds the context with art_context" 'art_context "$src" "$ctx"' "$(sed -n '/^main()/,/^}/p' "$DIR/art-image.sh")"
+
 [[ $fails == 0 ]] && echo "all passed" || { echo "$fails failed"; exit 1; }

@@ -104,6 +104,15 @@ art_check() {
 # review frame strips that must never ship (W7): *strip*.png anywhere in the folder
 strip_files() { find "$1" -type f -iname '*strip*.png' | LC_ALL=C sort; }
 
+# Build context <ctx>/art from <folder>: files world-readable, dirs traversable, whatever the source's modes were.
+# 2026-12-17: files copied as -rwx------ root made nginx answer 403 for every private art file (rolled back by hand).
+art_context() { # folder ctx
+  mkdir -p "$2/art" && cp -R "$1"/. "$2/art/" || return 1
+  find "$2/art" -type d -exec chmod 0755 {} + && find "$2/art" -type f -exec chmod 0644 {} + || return 1
+  local bad; bad=$(find "$2/art" \( -type f ! -perm -0444 \) -o \( -type d ! -perm -0555 \))
+  [[ -z "$bad" ]] || { echo "not world-readable after chmod (nginx would answer 403):" >&2; echo "$bad" >&2; return 1; }
+}
+
 lock_text() { # service ref listing
   echo "# Private art for $1, built by scripts/art-image.sh from these files (sha256  path under /art):"
   sed 's/^/#   /' <<< "$3"
@@ -126,7 +135,7 @@ main() {
   aws ecr get-login-password --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" |
     docker login --username AWS --password-stdin "$REGISTRY" > /dev/null
   local ctx; ctx=$(mktemp -d); trap 'rm -rf "$ctx"' RETURN
-  mkdir -p "$ctx/art" && cp -R "$src"/. "$ctx/art/"
+  art_context "$src" "$ctx" || { echo "could not build the art context: nothing built, $svc/art.lock unchanged" >&2; exit 1; }
   printf 'FROM scratch\nCOPY art /art\n' > "$ctx/Dockerfile"
   if ! aws ecr describe-images --region "$REGION" --profile "${NEXIN_AWS_PROFILE:-nexin-terraform}" \
       --repository-name "$REPO" --image-ids imageTag="$tag" > /dev/null 2>&1; then
