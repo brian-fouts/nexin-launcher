@@ -1,8 +1,8 @@
-# Vampire game (working title, DRAFT)
+# Of Fire and Fang (DRAFT)
 
 Status: **design in progress, nothing built.** Started 2026-12-16. Owner input comes first:
 every rule below marked *Proposal* is a suggestion until the owner answers the
-matching open question. Tech plan: [docs/tech/vampire-game.md](../tech/vampire-game.md).
+matching open question. Tech plan: [docs/tech/of-fire-and-fang.md](../tech/of-fire-and-fang.md).
 
 ## Owner's brief (verbatim, 2026-12-16)
 
@@ -50,7 +50,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 9. ~~Win details~~ answered 2026-12-16.
 10. ~~Look~~ answered 2026-12-16 (tone got a default).
 11. ~~Map~~ answered 2026-12-16 (size got a default).
-12. Name.
+12. ~~Name~~ answered 2026-12-16: **Of Fire and Fang** (slug `of-fire-and-fang`). Quick web check: no game, slot or
+    vampire title with that name (near: novel "By Fang and Fire", fan story "Fire and Fangs"); not a trademark search.
 
 ## Owner answers
 
@@ -125,6 +126,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > day/night cycle. i think walking from the human settlement to a vampire settlement should take between 10-30% of
   > the day, leaving some time to do some sort of quest or action at the vampire settlement and make it home before
   > night"
+- 2026-12-16, Q12/12 name: "Of Fire and Fang" ("yeah that sounds good"). Rejected: Bloodrite (taken: Steam "Blood
+  Rite" 2023, "Hedon Bloodrite", two itch.io games); Fang & Fire (near a Play'n GO slot "Fangs & Fire").
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules

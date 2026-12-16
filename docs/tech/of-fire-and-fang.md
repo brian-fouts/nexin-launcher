@@ -1,14 +1,14 @@
-# Technical plan: Vampire game (DRAFT)
+# Technical plan: Of Fire and Fang (DRAFT)
 
-Design: [docs/arcade/vampire-game.md](../arcade/vampire-game.md). Status 2026-12-16: skeleton. Numbers and steps get
+Design: [docs/arcade/of-fire-and-fang.md](../arcade/of-fire-and-fang.md). Status 2026-12-16: skeleton. Numbers and steps get
 firmed up once the design's open questions 1-4 and 8 are answered; the cto reviews the plan before any build.
 
 ## Where it lives (follows the arcade architecture, docs/arcade/README.md)
 
-- **Backend:** `arcade-backend/arcade/games/vampire.py` (+ `vampire_maps.py` if maps are data), a plain Python
+- **Backend:** `arcade-backend/arcade/games/fang.py` (+ `fang_maps.py` if maps are data), a plain Python
   `Game` class (`add_player`, `command`, `step`, `view`), never awaits. One entry in `arcade/catalog.py`
-  (slug `vampire` until named, players, settings schema). Server-authoritative: browsers send inputs only.
-- **Frontend:** `arcade-frontend/src/games/vampire.ts` + DOM-free `vampireLogic.ts` (tested with vitest). Shared
+  (slug `of-fire-and-fang`, players, settings schema). Server-authoritative: browsers send inputs only.
+- **Frontend:** `arcade-frontend/src/games/fang.ts` + DOM-free `fangLogic.ts` (tested with vitest). Shared
   `hud.ts` / `commandBar.ts`. **three.js 3D** (owner Q10), reusing Flintlock Flags' scene, height and line-of-sight
   code where it fits (`flintlock*.ts`, heights in `flintlock.py`).
 - **Infra:** none new. Same arcade-backend/arcade-frontend pods, host `arcade.loki-console.com/<slug>`. Launcher
@@ -37,7 +37,7 @@ budgets for 12 players + a full village (villagers count still to set) + 6 vampi
 
 ## Map data (owner Q11)
 
-One fixed map in v1, as data (`vampire_maps.py`: heightfield, terrain zones, resource nodes, nest spots, spawn
+One fixed map in v1, as data (`fang_maps.py`: heightfield, terrain zones, resource nodes, nest spots, spawn
 points, shade/occluder boxes), with a validator test (reachability, water within reach of the village, every nest spot
 in shade, village-to-vampire-settlement walk = 10-30% of a day at walk speed, owner Q11). The speed setting scales
 day/night and timers together with unit speeds so those shares hold. A future generator emits the same format and must pass the same validator.
@@ -56,14 +56,39 @@ lights (nearest N torches cast light, the rest are baked glow) and test the fram
 - Client frame budget as in Castle P2 (2D) or Flintlock (3D).
 - Input through the existing InputLimiter; every `act` validates ownership, side, phase and cost on the server.
 
-## Build steps (outline; filled in after the design questions)
+## First iteration (proposed 2026-12-16, owner to confirm scope)
 
-1. Playable skeleton: catalog entry, map, day/night clock, one human unit type and one vampire, move + attack, win
-   check, HUD clock. Deploy so the owner can play it in the launcher.
-2. Economy + buildings (day loop).
-3. Night: capture / kill / possess and conversion.
-4. Daytime vampire creatures.
-5. Bots on both sides (fair perception).
-6. Art pass (art-director brief, then artist), balance pass (game-designer).
+Goal: a playable 1 v bots to 6v6 match on the live launcher that already has the core tension: humans must go out by
+day, vampires must feed by night, and evidence links the two. Everything else is layered on after playtests.
 
-Each step: tests, `updatesData.ts` "next" entry when planned and "new" when shipped, deploy, verifier on the live site.
+**In v1**
+- Fixed map at the Q11 walk times: village clearing, forest, river, herds, quarry, one vampire settlement with nest
+  spots (cave, crypt) in shade. 3D (three.js) terrain, trees, walls and towers with heights; shade zones.
+- Day/night clock + Slow/Normal/Fast setting; night lighting with torches; HUD clock (top bar).
+- Humans: hero per player (WASD, command bar: follow, gather, build, hold), shared workers and soldiers; resources
+  food, water, wood, stone; upkeep (eat/drink); buildings: wall, gate, watchtower, torch/brazier, alarm bell,
+  storehouse.
+- Vampires: one vampire per player; night: move, attack, feed (human = heal + level, animal = heal), hide the kill,
+  blood meter, levels 1-8, start at 3; sun damage formula + no sun pathing at level 1-2; nest. Day: enchant and
+  control big creatures (bear, boar, wolf) with the blood + 3 s channel ritual.
+- Evidence: unhidden human bodies and drained carcasses stay on the map; humans who see one learn the vampire's
+  direction. Nest raids by day.
+- Per-player knowledge: hero sight + manned watchtowers + alarm bell; last-known markers.
+- Win: all vampires dead / all humans dead. Bots on both sides with fair perception.
+
+**Later (after playtests)**: possession + sickness (natural and vampire), banish/execute, turning humans and
+inhabiting hosts, tracking dogs + kennel + blood trails, small creatures (crow, owl, rat, bat), iron + mine, traps,
+chapel, well, signal fires, quests, capture (parked), map generator.
+
+## Build steps (v1)
+
+1. game-builder: skeleton on the SDK: catalog entry, fang.py + fang.ts, fixed map data + validator, 3D scene, day/night
+   clock + speed, hero and vampire moving, win check, HUD clock. Deploy (playable empty map).
+2. game-dev: human economy: workers/soldiers, gather + deliver, upkeep, build wall/gate/tower/torch/bell/storehouse.
+3. game-dev: vampire core: feed, blood, levels, sun damage + shade pathing, nest, hide the kill, combat both ways.
+4. game-dev: per-player knowledge (perception.py: sight, towers, bell, last-known) used by views and bots.
+5. game-dev: daytime creatures: enchant ritual (blood + channel) and control of bear/boar/wolf; evidence + nest raids.
+6. game-dev: bots for both sides.
+7. game-designer brief -> level-designer: tune map + numbers (math); art-director brief -> artist: art pass.
+
+Each step: cto requirements first, tests, "next"/"new" entries in updatesData.ts, deploy, verifier on the live site.
