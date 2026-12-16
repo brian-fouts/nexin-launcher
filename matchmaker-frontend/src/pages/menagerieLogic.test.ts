@@ -31,7 +31,8 @@ describe('menagerie', () => {
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
     // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'gunner'])
+    // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-vampire', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -404,3 +405,25 @@ describe('buildFailText (live bug 2026-12-12: a skinning error read as missing a
     expect(buildFailText('Wolf', false, new Error('fetch for "x" responded with 404'))).toMatch(/^Could not build Wolf/)
   })
 })
+
+// Of Fire and Fang plan v1 step 4a (docs/art/of-fire-and-fang.md): its vampire and the red deer wait for the owner
+describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
+  it('has the wingless vampire and the red deer stag and hind, flagged, with every clip kind', () => {
+    const clips = MODEL_CLIPS as unknown as Record<string, string[]>
+    for (const id of ['fang-vampire', 'red-deer', 'red-deer-hind']) {
+      const c = CHARACTERS.find((x) => x.id === id)!
+      expect(c, id).toMatchObject({ model: id })
+      expect(c.review, id).toBeTruthy()
+      const have = clips[id]
+      expect(have.some((n) => ['walk', 'run', 'gallop'].includes(n)), id).toBe(true) // move
+      for (const k of ['attack', 'hit', 'die', 'idle']) expect(have, id).toContain(k)
+    }
+    expect(clipsFang('red-deer')).toEqual(expect.arrayContaining(['graze', 'walk', 'run', 'gallop']))
+    expect(CHARACTERS.find((c) => c.id === 'red-deer')!.labels).toMatchObject({ run: 'Trot', gallop: 'Flee (gallop)', attack: 'Rear and strike' })
+    // the vampire has no wing clips (wings removed: no wingstrike)
+    expect(clipsFang('fang-vampire')).not.toContain('wingstrike')
+    // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
+    expect(CHARACTERS.find((c) => c.id === 'red-deer')!.height!).toBeGreaterThan(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.height!)
+  })
+})
+const clipsFang = (id: string) => (MODEL_CLIPS as unknown as Record<string, string[]>)[id]

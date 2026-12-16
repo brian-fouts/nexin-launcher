@@ -272,7 +272,7 @@ export class CharacterActor {
         this.wingsUp = up
       }
     }
-    body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$/.test(o.name)) this.hips = o })
+    body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$|^RigPelvis(_\d+)?$/.test(o.name)) this.hips = o }) // RigPelvis: the red deer
     if (hasWings(body) && this.hips) this.reach = this.measureReach(body, animations, this.hips)
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
@@ -372,10 +372,11 @@ export class CharacterActor {
 
   /** Plays the clip in place on the (still unplaced) body and reads both feet on the ground. */
   private measureGait(body: THREE.Object3D, clip: THREE.AnimationClip): { speed: number; left: FootSample[]; right: FootSample[] } {
-    // Mixamo: LeftToeBase / LeftFoot; the dragon (Rigify): DEF-toe.L_nnn / DEF-foot.L_nnn (dots dropped by the loader)
+    // Mixamo: LeftToeBase / LeftFoot; the deer: RigLBLegAnkle_06; the dragon (Rigify): DEF-toe.L_nnn / DEF-foot.L_nnn (dots dropped by the loader)
     const find = (re: RegExp) => { let hit: THREE.Object3D | undefined; body.traverse((o) => { if (!hit && re.test(o.name)) hit = o }); return hit }
     const foot = (side: string) => { const s = side[0]; return find(new RegExp(`^mixamorig${side}ToeBase$`)) ?? find(new RegExp(`^mixamorig${side}Foot$`)) ??
       find(new RegExp(`^CATRig${s}LegDigit12_`)) ?? // the centaur's hind hooves
+      find(new RegExp(`^Rig${s}BLegAnkle_`)) ?? // the red deer's hind hooves (WildMesh_3D elk rig)
       find(new RegExp(`^DEF-toe\\.?${s}_`)) ?? find(new RegExp(`^DEF-foot\\.?${s}_`)) }
     const l = foot('Left'), r = foot('Right')
     if (!l || !r) return { speed: 0, left: [], right: [] }

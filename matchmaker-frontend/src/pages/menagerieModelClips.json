@@ -29,5 +29,8 @@
   "warrok": ["attack","die","hit","idle","roar","run","walk"],
   "wendigo": ["attack","die","hit","idle","roar","run","walk"],
   "zombie": ["attack","die","hit","idle","run","walk"],
-  "wraith": ["attack","die","hit","idle","walk"]
+  "wraith": ["attack","die","hit","idle","walk"],
+  "fang-vampire": ["attack","die","hit","idle","run","walk"],
+  "red-deer": ["attack","die","gallop","graze","hit","idle","run","walk"],
+  "red-deer-hind": ["attack","die","gallop","graze","hit","idle","run","walk"]
 }

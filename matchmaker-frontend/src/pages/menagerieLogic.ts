@@ -119,6 +119,15 @@ export const CHARACTERS: Creature[] = [
   // Mixamo with the wings split off and reattached on 12 wing joints; wings ride folded until 17d. Bloodreaver stays.
   // height 2.05 = the folded wing peaks; the head top stands at ~2.0 m (17c2)
   { id: 'vampire-demon', species: 'human', name: 'Vampire', model: 'vampire-demon', seed: 1, height: 1.9, labels: { attack: 'Claw rake', bite: 'Feed', hiss: 'Hiss', pounce: 'Pounce', rise: 'Rise', dash: 'Dash', punch: 'Fist strike', wingstrike: 'Wing strike' } },
+  // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
+  // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
+  { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
+    review: 'Of Fire and Fang vampire: the approved Vampire with no wings and the back slits closed; claw rake, hit, die', labels: { attack: 'Claw rake' } },
+  // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
+  { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
+    review: 'Red deer stag (1.3 m at the shoulder, antlers): graze, walk, trot, gallop when it flees, rear and strike, hit, die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+  { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
+    review: 'Red deer hind (1.15 m at the shoulder, no antlers): graze, walk, trot, gallop when it flees, rear and strike, hit, die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.

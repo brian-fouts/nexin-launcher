@@ -204,5 +204,121 @@
       "start": 0.2667,
       "loop": true
     }
+  },
+  "fang-vampire": {
+    "idle": {
+      "file": "vr/src/idle2.glb",
+      "clip": "idle2",
+      "scale": 100
+    },
+    "walk": {
+      "file": "vr/src/walk.glb",
+      "clip": "walk",
+      "scale": 100
+    },
+    "run": {
+      "file": "vr/src/run.glb",
+      "clip": "run",
+      "scale": 100
+    },
+    "attack": {
+      "file": "vr/src/attack.glb",
+      "clip": "attack",
+      "scale": 100
+    },
+    "hit": {
+      "file": "vr/src/hit.glb",
+      "clip": "hit",
+      "scale": 100
+    },
+    "die": {
+      "file": "vr/src/die.glb",
+      "clip": "die",
+      "scale": 100
+    }
+  },
+  "red-deer": {
+    "idle": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Stand_Breathing_01",
+      "scale": 1
+    },
+    "graze": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Stand_Eating_01",
+      "scale": 1
+    },
+    "walk": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "WalkSlow",
+      "scale": 1
+    },
+    "run": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Trot",
+      "scale": 1
+    },
+    "gallop": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Sprint",
+      "scale": 1
+    },
+    "attack": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "JumpStand",
+      "scale": 1
+    },
+    "hit": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Hit_Stand_L01",
+      "scale": 1
+    },
+    "die": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Death_Stand_R01",
+      "scale": 1
+    }
+  },
+  "red-deer-hind": {
+    "idle": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Stand_Breathing_01",
+      "scale": 1
+    },
+    "graze": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Stand_Eating_01",
+      "scale": 1
+    },
+    "walk": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "WalkSlow",
+      "scale": 1
+    },
+    "run": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Trot",
+      "scale": 1
+    },
+    "gallop": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Sprint",
+      "scale": 1
+    },
+    "attack": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "JumpStand",
+      "scale": 1
+    },
+    "hit": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Hit_Stand_L01",
+      "scale": 1
+    },
+    "die": {
+      "file": "fang/dl/elk/model.glb",
+      "clip": "Death_Stand_R01",
+      "scale": 1
+    }
   }
 }
