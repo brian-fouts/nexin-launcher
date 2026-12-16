@@ -59,8 +59,8 @@ Goal: a playable 1 v bots to 6v6 match on the live launcher that already has the
 day, vampires must feed by night, and evidence links the two. Everything else is layered on after playtests.
 
 **In v1**
-- Fixed map at the Q11 walk times: village clearing, forest, river, herds, quarry, one vampire settlement with nest
-  spots (cave, crypt) in shade. 3D (three.js) terrain, trees, walls and towers with heights; shade zones.
+- Fixed map at the Q11 walk times: village clearing, forest, river, herds, quarry, 3 vampire nest areas (A Hollow
+  30-40 s, B Crypt 50-60 s, C Deep Wood 75-90 s; 3 spots each, in shade; numbers brief "Map brief"). 3D (three.js) terrain, trees, walls and towers with heights; shade zones.
 - Day/night clock + Slow/Normal/Fast setting; night lighting with torches; HUD clock (top bar).
 - Humans: hero per player (WASD, command bar: follow, gather, build, hold), shared workers and soldiers; resources
   food, water, wood, stone; upkeep (eat/drink); buildings: wall, gate, watchtower, torch/brazier, alarm bell,

@@ -293,6 +293,243 @@ Not written yet beyond this: filled in as the questions are answered. Shared arc
 shared HUD with fixed message slots, play area stays clear, WASD = movement only, shop is a popover, game view fills
 the screen, bots perceive fairly (fog + screen size, last-seen memory).
 
+### Numbers v1 (game-designer, step 1 brief, 2026-12-16)
+
+Math only. Every number below comes from a formula and can be checked by hand. Units: metres, seconds, at **Normal**
+speed. Slow/Fast multiply every time by f = 1.5 / 0.6 and every speed by 1/f, so distances, walk *shares* and
+every ratio below are the same at all speeds. Steps 5-9 build these numbers as constants in `fang.py`. Each step's
+game-designer math check compares the code against this table. Step 10 retunes it.
+
+**N1. Clock and movement**
+- Day 300 s, night 240 s, cycle 540 s. Dusk is the last 20 s of the day and dawn the first 20 s (lighting only).
+- Human walk speed v_h = 3.0 m/s. This is the map unit: 1 s of walk = 3 m. Carrying a load or carcass: x0.7.
+- Vampire 4.5 m/s. Bear 3.3, boar 4.2, wolf 5.0. Herd animals 3.0 (5.0 when fleeing).
+
+**N2. Team-size scaling** (H = human seats, V = vampire seats, each 1-6; open seats are always bots)
+- Starting villagers S0 = 4H + 4V (8 at 1v1, 48 at 6v6). Soldiers = round(S0/4), the rest are workers.
+  Plus 1 hero per human seat. The villager cap is min(60, S0 + 12).
+- Vampire scaling k_V = min(2, sqrt(H/V)) when H > V, else 1. It multiplies the vampire's max blood and damage, so
+  a lone vampire facing 6 heroes (k_V = 2) is not decided by the first raid.
+- Vampire death is final in v1 (no host, no turning). Its player spectates their team.
+- Creature cap per vampire: 2, rising to 3 at level 6+ or when H/V ≥ 3. Total at most 18.
+- Wild creatures: 2V + 2, split bear : boar : wolf ≈ 1 : 1 : 2.
+- Herd animals: clamp(ceil(S0/3), 6, 16) in 3 herds. Wild + herd ≤ 30 (cto cap).
+- Lights ≤ 32 and buildings ≤ 200 (cto caps). Building past a cap is a no-op, and the HUD hint slot says why.
+
+**N3. Economy**
+- A worker carries 5. Each load takes 5 s at the node. Gather rate = 5 / (2d/3 + 5) per s, with d = node-to-storehouse
+  distance in metres.
+  - Water at 30 m: 60 a day.
+  - Wood at 45 m: 43 a day.
+  - Berries at 60 m: 33 a day.
+  - Stone at 105 m: 20 a day.
+  - Hunting a herd at 105 m: 12 food per ~90 s round trip = ~40 a day.
+  - A forward storehouse halves d at a resource. That trades rate for exposure (the "expand" choice).
+- **Upkeep: 2 food + 2 water per human (heroes included) at each dawn.** This replaces the "1 + 1" default. At 1 + 1,
+  upkeep was ~5% of labour and going out had no weight; at 2 + 2 it is ~15-20%.
+  - Unfed at dawn: the human is Hungry (moves and gathers at x0.75).
+  - Unfed at two dawns in a row: the human dies (the summary line says "starved").
+- **Berries** (non-herd food, so herd denial can't starve the village alone) refill each dawn: 1.5 x S0 food a day,
+  in 5-food bushes.
+- **Herds:** an animal gives 12 food. Each dawn a herd regrows ceil(0.25 x alive); an extinct herd never regrows.
+  Over-hunting is a choice with a price.
+  - Sustainable food ≈ 1.5 S0 (berries) + 0.25 x herd x 12 (herds), against a need of 2(S0 + H).
+  - 1v1: 12 + 18 = 30 vs 18. 6v6: 72 + 48 = 120 vs 108.
+  - With every herd gone, 6v6 berries feed 36 of 54 humans: the village shrinks by a third but does not starve out.
+- A carcass the vampire drained gives no food.
+- Starting stock: 2(S0 + H) food, 2(S0 + H) water, 200 wood, 20 stone.
+- **Settler** (Build popover item, added to step 5): 20 food + 10 water. A new worker arrives at the storehouse at the
+  next dawn, up to the villager cap. This is where the out-gather strategy spends its surplus.
+
+**N4. Buildings** (W = wood, St = stone)
+
+| Building | Cost | HP | Notes |
+|---|---|---|---|
+| Wall segment (4 m) | 10 W | 300 | Stone upgrade: +15 St, HP 900 |
+| Gate | 25 W | 400 | Stone upgrade: +30 St, HP 1200. Only your own side passes |
+| Watchtower | 30 W + 10 St | 500 | 1 archer post (a soldier mans it); bow range 30 m from the tower |
+| Torch | 3 W | 60 | Light radius 10 m; burns 2 W each night (paid at dusk, unlit if unpaid) |
+| Brazier | 8 W + 4 St | 150 | Light radius 18 m; burns 4 W each night |
+| Alarm bell | 15 W + 5 St | 200 | |
+| Storehouse | 20 W | 400 | Delivery point; more than one allowed |
+
+- Enclosure radius r = 12 + 0.25 x S0 m, so perimeter P = 2πr: 88 m (22 segments) at 1v1, 151 m (38 segments) at 6v6.
+- **Day-1 preparation share** = labour for a closed wall + gate + towers (ceil(P/60) + floor(V/2)) + torches
+  (P/20) + bell, divided by day-1 labour after upkeep.
+  - 1v1: 70%. 1v6: 50%. 6v6: 40%. 6v1: 30% (the human-favoured edge, offset by k_V = 2).
+  - Target band 30-80%. Preparing is possible on day 1 but costs most of the day at small sizes, and leaves room
+    for stone, settlers or a raid at large ones.
+
+**N5. Combat** (damage per second; a vampire hits buildings at x0.25)
+- Worker: HP 30, 3 dps.
+- Soldier: HP 50, 6 dps melee, or a bow at 8 damage every 2 s (4 dps), range 25 m (30 m from a tower). Archers need
+  to see the target.
+- Hero: HP 80, 8 dps.
+- Vampire at level L: max blood = HP = (60 + 15L) x k_V; damage (10 + 3L) x k_V.
+- Bear: HP 200, 10 dps, x1.0 on buildings. Boar: HP 120, 8 dps, x1.5 on buildings. Wolf: HP 60, 7 dps, does not
+  damage buildings.
+
+| Level | Vampire HP | Vampire dmg | Kills worker / soldier / hero in | Killed by 2 archers | Killed by 4 melee soldiers |
+|---|---|---|---|---|---|
+| L3 | 105 | 19 | 2 / 3 / 5 s | 13 s | 4.4 s |
+| L5 | 135 | 25 | 2 / 2 / 4 s | 17 s | 5.6 s |
+| L8 | 180 | 34 | 1 / 2 / 3 s | 22.5 s | 7.5 s |
+
+**N6. Blood, levels, sun**
+- Blood drains 0.05/s while awake at night (12 a night) and 0.02/s asleep (6 a day).
+- At 0 blood the vampire starves: damage and speed x0.5 / x0.75. If it is still at 0 at the next dawn, it dies.
+- Feeding on a downed human: 4 s, +60 blood, +1 XP.
+- Feeding on an animal: 3 s, +30 blood, 0 XP. A vampire that never feeds on humans never levels.
+- Hiding a kill: 6 s, removes the evidence.
+- XP needed for L4..L8: 1, 2, 2, 3, 3 (cumulative 1, 3, 5, 8, 11).
+  - **Pacing target:** a good vampire feeds on 1.5 humans a night: L4 after night 1, L5 after night 2, L6 after
+    night 4, L7 after night 6.
+  - Top play (2 a night) reaches L8 by night 6.
+- **Sun** (default formula): dps = K/L x 2^(t/1.5) with **K = 12**. Damage over t s = K/L x 2.164 x (2^(t/1.5) - 1).
+  - The safe hop costs ≤ 25% of max blood. Hop distance = hop time x 4.5 m/s.
+  - Levels 1-2: sunlit ground is a wall for pathing.
+
+| Level | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|
+| Safe sun hop | 3.0 s / 13 m | 3.7 s / 17 m | 4.4 s / 20 m | 4.9 s / 22 m | 5.4 s / 24 m | 5.8 s / 26 m |
+| Death in the sun | 5.6 s | 6.4 s | 7.1 s | 7.7 s | 8.3 s | 8.7 s |
+
+- **Level payoff, felt in v1:**
+  - +15 max blood and +3 damage per level.
+  - A longer sun hop (above).
+  - +4% ritual odds per level.
+  - A 3rd creature slot at L6.
+
+**N7. Creatures and ritual**
+- Blood cost: bear 25, boar 25, wolf 20.
+- Success chance = (base + 0.04(L - 3), capped at 0.98) x the share of the 3 s channel finished without moving or
+  being hit. Base: bear 0.90, boar 0.85, wolf 0.70.
+- A failed ritual spends the blood, and the creature fights or flees.
+- Expected blood per wolf: 29 at L3, 23 at L7.
+- **Siege (turtle counter):**
+  - Breaching a wood wall: 1 bear 30 s, 1 boar 25 s, 2 bears 15 s. A stone wall: 90 s / 67 s / 45 s.
+  - Killing a bear: 2 archers alone 25 s; 2 archers + 2 melee soldiers 10 s.
+  - Rebuilding a segment costs 10 W ≈ 70 s of one worker.
+
+**N8. Night survival** (the step 1 checks)
+- A vampire's kill cycle is T_c = 10 s approach + kill time + 4 s feed (+ 6 s hide): 16-22 s at L3.
+- Kills per vampire-night ≤ min(exposed humans, (240 - 2 x nest distance / 4.5) / T_c).
+  - From the near nest area (100 m): ≤ 8.9 kills hidden, ≤ 12 not hidden.
+  - From the far area (255 m): ≤ 5.8 kills hidden.
+- **Unprepared** (workers outside, no closed wall): exposure ≥ S0/V = 8 per vampire at H = V. One L3 vampire kills
+  ≥ 8 in a night: the village is wiped in 1 night (and in ~2 at 6v6 per vampire share). PASS "eternity".
+- **Prepared** (closed wall, every segment lit and within reach of 2 tower archers, bell, everyone inside by
+  dusk): no humans are exposed, so the vampire must breach.
+  - Night margin M = wall breach time / vampire time-to-die at that segment.
+  - L3 on wood: 63 / 13 = 4.8. L8 on wood: 35 / 22.5 = 1.6.
+  - k_V = 2: L3 on wood 32 / 26 = 1.2. L8 on wood 0.4 (it breaches), so stone is needed: 53 / 45 = 1.2.
+  - A prepared village survives a night against 1 L3 vampire with 0 losses. PASS.
+  - Late game needs stone walls, braziers and more towers (progression inside a match).
+  - One unlit segment: breached in 63 s unseen. Expected 1-3 losses before the bell brings soldiers (consequence).
+
+**N9. Match length** (target 3-6 cycles at Normal; no night limit, owner rule)
+- Pressures that force an end:
+  - Upkeep (2 + 2) keeps humans going out every day.
+  - Herds can only shrink under hunting by both sides plus vampire denial.
+  - Blood drain (18 a cycle) and animal-only feeding never level the vampire, so it must take risks for humans.
+  - Creature sieges open walls by day for night breaches.
+  - Evidence piles up toward nests.
+- **Finding a nest:**
+  - Without evidence, scouting all 3 areas and their spots takes about 470 s (> 1 day), so a careful vampire (hides
+    kills, moves nest) is found in ~3-4 days.
+  - One unhidden kill or carcass names the area (bearings ≥ 60° apart, error ±20°): the nest is found the next day.
+- **Nest raid:** in its own nest a vampire takes x0.5 damage, and the entrance admits 2 attackers at a time.
+  - Storming with 2 heroes takes 13 s at L3 and costs 2-3 heroes (each promoted back from a soldier after 30 s).
+  - Burning takes 20 W and 20 s at the entrance. Then the vampire is in the sun: it flees along its area's shade
+    path (spots ≤ 1 L3 hop apart) or dies.
+  - So a raid needs the team to cover the area's spots (coordination).
+- Estimate: a careless vampire dies on day 2. A careful one fights to night 4-6, by which time it is L5-L7 and its
+  sieges have forced breaches.
+  - At V ≥ 2 the coven's first loss is around day 2-4.
+  - A vampire win (village wiped) needs sieges plus breaches over nights 3-6.
+  - Both land in 3-6 cycles.
+
+**N10. Counter matrix** (3 strategies per side; each wins at least one pairing and loses at least one; none dominant)
+
+| Vampire \ Human | H1 Turtle + light | H2 Nest hunt | H3 Out-gather + expand |
+|---|---|---|---|
+| **V1 Hunt lone villagers at night** | H wins: no one exposed, M = 4.8 at L3 | H wins if kills are left unhidden (next-day raid); even if all are hidden (+6 s per kill = -27% kills) | V wins: forward storehouses and dusk stragglers raise exposure; kills ≥ 5 a night |
+| **V2 Creature siege by day** | V wins: 2 bears breach wood in 15 s vs 25 s to kill one bear with 2 archers | V wins: heroes and soldiers away leave the walls with ≤ 2 archers | H wins: surplus stone makes walls 45 s+ vs 10 s bear kills with field soldiers |
+| **V3 Herd denial (feed on animals)** | V wins: turtles don't hunt, herds die, village shrinks to its berry cap (2/3) | H wins: every unhidden carcass names the nest area; hiding costs 6 s each | Even: humans out-hunt and stockpile (16 animals ≈ 6 hunter-days), but over-hunting kills the herds too |
+
+Step 10 recomputes every cell's margin from the built numbers. A cell flips only when a counter is meant to.
+Strategy shares in bot play aren't measured (no simulation). Viability = each strategy has ≥ 1 winning cell with a
+margin ≥ 1.2.
+
+**N11. Sight and evidence**
+- Humans see 40 m by day and 8 m at night unlit. A lit pool is visible to anyone in line of sight within 30 m.
+  Towers add 15 m.
+- Vampires see 30 m at night and lit pools from 50 m. By day the vampire player sees through its creatures: bear
+  25 m, boar 20 m, wolf 35 m.
+- Bell: rung when a villager within 20 m sees a vampire or creature; heard by humans within 120 m (village-wide).
+- Evidence lasts until the end of the next day (≤ 540 s), cap 40 (oldest removed first). Its direction points to
+  the vampire's nest at the time of the kill, ±20°.
+
+**N12. Bot skill**
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Reaction | 1.2 s | 0.7 s | 0.4 s |
+| Hit chance on moving targets | 0.6 | 0.8 | 0.9 |
+| Human plan | 60% of perimeter lit, 1 tower | Full preparation by dusk | Full preparation + stone by day 3 + raid on evidence |
+| Vampire plan | Never hides, no creatures, fixed nest | Hides 50%, 1 creature | Hides all, 2-3 creatures for siege, moves nest after evidence |
+
+**N13. Feedback**
+- The first-match hint order is in the plan (steps 5 and 8).
+- End-of-match summary lines come from the server event log and name the choice behind each result. Examples:
+  - "6 villagers caught outside after dusk"
+  - "south wall unlit: breached at 1:10"
+  - "bear broke the east gate (wood)"
+  - "nest found from an unhidden carcass"
+  - "herds extinct on day 3"
+  - "starved: 4"
+  - For the vampire: "burned at the crypt", "starved".
+- Live HUD feedback: "wall breached" in the bell direction, sun hop time left (status slot), ritual odds before
+  channelling (info slot).
+
+### Map brief (step 3, level-designer)
+
+All distances are path lengths on the nav grid at 3 m/s. The validator checks them at Slow, Normal and Fast.
+- **Size and layout:**
+  - At least 640 x 640 m. Village clearing centre-south, clearing radius ≥ 34 m (the 6v6 enclosure r = 24 m plus a
+    10 m build margin).
+  - Plus the unreachable landscape buffer (the camera rule).
+- **Water:** river or pond at 10 ± 3 s from the storehouse spot.
+- **Berries:** 2-3 patches at 15-25 s, yield per N3. One patch lies on the way to nest area A (a risk).
+- **Forest:** forest edge at 10-20 s all round.
+- **Quarry:** at 30-40 s, on one side (east).
+- **Tower sites:** 2 hills at the clearing edge give towers +sight.
+- **3 nest areas**, 3 spots each (9 ≥ 6 vampires), bearings from the village ≥ 60° apart:
+  - **A "Hollow" (cave), 30-40 s.** Close but exposed: on the herd route; one sunlit gap of ≤ 13 m between its spots
+    (L3 hop).
+  - **B "Crypt" (ruin), 50-60 s.** The middle option; gaps ≤ 10 m.
+  - **C "Deep Wood", 75-90 s.** Far but safe: fully shaded links (gaps ≤ 5 m). The cost: about half of each night
+    is spent walking.
+  - Every spot is in shade all day. A spot is visible only within 6 m by day.
+- **Herds:** 3 herd zones at 30-40 s from the village. Each zone is ≤ 90 m from one nest area, so feeding near home
+  leaves carcasses that point home.
+- **Wild dens:** wolves at 40-60 s, a bear den at 50-70 s, boar in the forest. Counts per N2.
+- **Validator additions:** nest-area bearings, herd-to-nest ≤ 90 m, shade gaps per area, clearing radius, ≥ 9 nest
+  spots, berry patch count. No map-specific constants.
+
+### Done means (step 1 brief; level-designer and game-designer check with numbers)
+1. The map passes the validator: water 10 ± 3 s; nest areas A 30-40 s, B 50-60 s, C 75-90 s; bearings ≥ 60°; shade
+   gaps A ≤ 13 m, B ≤ 10 m, C ≤ 5 m; herd-to-nest ≤ 90 m; clearing ≥ 34 m; ≥ 9 spots. All at Slow, Normal and Fast.
+2. Day-1 preparation share (N4 formula, on the built map distances) is within 30-80% at 1v1, 1v6, 6v1 and 6v6.
+3. Night margin M ≥ 1.2 for a prepared village: L3 on wood, L8 on stone, k_V = 1 and 2. Unprepared kills per night
+   ≥ S0/V.
+4. Sustainable food ≥ 1.1 x need at 1v1 and 6v6. Berries alone ≥ 0.6 x need.
+5. The kill cycle from area C allows ≤ 6 kills a night, and from A ≤ 9 (the trade-off holds).
+6. Every counter-matrix strategy has ≥ 1 winning cell with margin ≥ 1.2 and ≥ 1 losing cell.
+7. All counts stay within the cto caps (60 villagers, 18 + 30 creatures, 200 buildings, 40 evidence, 32 lights).
+8. Steps 5-9: built constants match N1-N12 (or the table is updated with the reason); the pacing target (L5 by
+   night 2-3 at 1.5 feeds a night) still holds.
+
 ## Plan v1 (planned 2026-12-16)
 
 **Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical
