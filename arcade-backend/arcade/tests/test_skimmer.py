@@ -445,6 +445,134 @@ def test_dropped_banner_pickup_delay_return_and_auto_return():
     assert f["state"] == "home"
 
 
+# ------------------------------------------------------------------------------- FB5: F drops the flag (8d570529)
+def _carrying(g, a):
+    ex, ey = g.arena.stand[1]
+    a.x, a.y = ex, ey
+    g.step(DT)
+    assert a.carry == 1 and g.flags[1]["state"] == "carried"
+    put(a, 30, 1)
+    g.step(DT)
+
+
+def test_f_drops_the_flag_like_a_death_drop():
+    """F (`drop: 1`): the flag goes down at the ship, the same as a death drop (2 s before anyone takes it, 20 s to go
+    home); the ship is back to full speed at once; the dropper can take it again after the 2 s."""
+    g, a, b = duel()
+    _carrying(g, a)
+    assert g.speed_of(a) == pytest.approx(sk.SPEED * sk.CARRIER)
+    hold(g, a, drop=1)
+    assert a.carry == 1  # latched in command(), acted on by the next tick
+    g.step(DT)
+    f = g.flags[1]
+    assert a.carry is None and a.alive
+    assert f["state"] == "dropped" and (f["x"], f["y"]) == pytest.approx((a.x, a.y), abs=sk.SPEED * DT + 1)
+    assert f["wait"] == pytest.approx(sk.PICKUP_DELAY - 0, abs=DT + 1e-9) and f["timer"] == pytest.approx(
+        sk.FLAG_RETURN, abs=DT + 1e-9)
+    assert g.speed_of(a) == sk.SPEED
+    hold(g, a, mx=1, my=0)
+    x0 = a.x
+    g.step(DT)
+    assert a.x - x0 == pytest.approx(sk.SPEED * DT)
+    ev = [e for e in g.view("a", 0)["ev"] if e["k"] == "flag"]
+    assert ev[-1]["e"] == "dropped" and ev[-1]["who"] == "Ann"
+    # the dropper sits on it: no pickup for 2 s, then it takes it again
+    a.x, a.y = f["x"], f["y"]
+    hold(g, a)
+    g.step(DT)
+    assert a.carry is None
+    for _ in range(int(sk.PICKUP_DELAY / DT) + 1):
+        a.x, a.y = f["x"], f["y"]
+        hold(g, a)
+        g.step(DT)
+    assert a.carry == 1
+
+
+def test_dropped_by_f_an_enemy_touch_returns_it():
+    g, a, b = duel()
+    _carrying(g, a)
+    hold(g, a, drop=1)
+    g.step(DT)
+    f = g.flags[1]
+    b.shield = 0
+    b.x, b.y = f["x"], f["y"]
+    g.step(DT)
+    assert f["state"] == "home" and b.returns == 1
+
+
+def test_a_hundred_drop_messages_in_one_tick_drop_once():
+    """FB5: `drop` is a latch, consumed by one tick: a flood is one drop, and a latch never outlives the carry."""
+    g, a, b = duel()
+    _carrying(g, a)
+    for _ in range(100):
+        g.command("a", {"drop": 1})
+    g.step(DT)
+    assert g.flags[1]["state"] == "dropped"
+    drops = [e for e in g.view("a", 0)["ev"] if e["k"] == "flag" and e["e"] == "dropped"]
+    assert len(drops) == 1
+    # an F sent while not carrying is dropped at once: picking the flag up later doesn't drop it
+    g.flags[1].update(state="home", x=g.arena.stand[1][0], y=g.arena.stand[1][1], wait=0.0, timer=0.0)
+    g.command("a", {"drop": True})
+    assert not a.drop
+    _carrying(g, a)
+    g.step(DT)
+    assert a.carry == 1
+    # a latch set while carrying is cleared by death (a death drop, not a second one)
+    g.command("a", {"drop": "yes"})
+    assert a.drop is True
+    g.damage(a, 999, b, "bolt")
+    assert not a.drop and g.flags[1]["state"] == "dropped"
+
+
+@pytest.mark.parametrize("bad", [0, None, "", [], {}, False])
+def test_a_falsy_drop_does_nothing(bad):
+    g, a, b = duel()
+    _carrying(g, a)
+    g.command("a", {"drop": bad})
+    g.step(DT)
+    assert a.carry == 1
+
+
+def test_no_drop_while_down_or_in_the_pen_or_without_a_flag():
+    g, a, b = duel()
+    g.command("a", {"drop": 1})  # no flag: nothing latched, nothing happens
+    g.step(DT)
+    assert all(f["state"] == "home" for f in g.flags)
+    _carrying(g, a)
+    g.damage(a, 999, b, "bolt")  # the death drop
+    assert a.down > 0 and a.carry is None
+    g.command("a", {"drop": 1})
+    assert not a.drop
+    g.step(DT)
+
+
+@pytest.mark.parametrize("mode", ["switches", "deathmatch"])
+def test_drop_is_a_no_op_without_flags(mode):
+    g = game(mode=mode)
+    g.seat("a", "Ann", 0)
+    g.seat("b", "Bob", 1)
+    g.begin()
+    a = g.skiffs["a"]
+    for _ in range(3):
+        g.command("a", {"drop": 1, "mx": 1})
+        g.step(DT)
+    assert a.carry is None and not a.drop
+
+
+def test_bots_never_drop():
+    """Bots never use F: in a 6v6 bot match every flag drop is a death drop (the dropper is dead), no latch is set."""
+    g = game()
+    for i in range(12):
+        g.add_bot(i % 2)
+    g.begin()
+    drops, real = [], g._drop_flag
+    g._drop_flag = lambda s: (drops.append(s.alive), real(s))
+    for _ in range(int(60 / DT)):
+        g.step(DT)
+        assert not any(s.drop for s in g.skiffs.values())
+    assert not any(drops)  # every drop by a dead ship
+
+
 def test_carrier_hint_at_most_once_per_match():
     g, a, _ = duel()
     assert g.carrier_hint(a, "portal") is True

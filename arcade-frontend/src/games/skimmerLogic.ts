@@ -1135,6 +1135,10 @@ export class WalkingDead {
 // ------------------------------------------------------------------------------------------------ specials (owner rules 14-21)
 /** Q cycles the selected special (owner rule 18: the mouse wheel too; anywhere, no loadout). Never a WASD key. */
 export const SELECT_KEY = "q";
+/** FB5 (feedback 8d570529): F drops the flag you carry (an edge: one press, one `drop: 1`; never fires or moves). */
+export const DROP_KEY = "f";
+/** The HUD hint while you carry a flag (the bottom panel's hint slot, never on the map). */
+export const DROP_HINT = "F: drop flag";
 /** The server's static `specials` table: shown name, refire gap, regen per charge, max charges, strength / weakness. */
 export interface SpecialInfo { name: string; cd: number; regen?: number; max?: number; strength: string; weak: string }
 export interface SpecialRow {

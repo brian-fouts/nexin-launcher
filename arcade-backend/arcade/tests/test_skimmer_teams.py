@@ -559,3 +559,19 @@ def test_room_memory_at_24_ships():
         tracemalloc.stop()
     print(f"\n24-ship room: {cur / 1e6:.2f} MB")
     assert cur <= 10e6
+
+
+@pytest.mark.parametrize("teams", [3, 4])
+def test_f_drops_another_teams_flag_with_3_and_4_teams(teams):
+    """FB5 (8d570529) with 3-4 teams: F drops the carried flag at the ship like a death drop."""
+    g = game(teams, ships=teams)
+    g.begin()
+    assert g.nteams == teams
+    h = out(g, "p0")
+    f = g.flags[teams - 1]
+    h.carry = f["team"]
+    f.update(state="carried", pid="p0")
+    g.command("p0", {"drop": 1})
+    g.step(DT)
+    assert h.carry is None and f["state"] == "dropped" and f["wait"] > 0
+    assert (f["x"], f["y"]) == pytest.approx((h.x, h.y), abs=sk.SPEED * DT + 1)

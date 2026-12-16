@@ -954,6 +954,7 @@ class Skiff:
         self.kills_by = {w: 0 for w in WEAPONS}
         self.special = DEFAULT_SPECIAL  # the selected special (wheel / Q / a HUD tile; owner rule 18)
         self.fire2 = False  # right mouse held
+        self.drop = False  # FB5: F pressed while carrying, acted on by the next tick (a latch, not a queue)
         self.charges = {k: 0 for k in SPECIAL_IDS}  # owner rules 18-20: a match starts with none
         self.refill = {k: 0.0 for k in SPECIAL_IDS}  # s toward the next charge (paused at max, 0 while dead)
         self.gap = {k: 0.0 for k in SPECIAL_IDS}  # the refire gap left per special
@@ -1190,6 +1191,8 @@ class Game(BaseGame):
             s.ay = num(msg.get("ay"), s.y, -500, ar.h + 500)
         s.fire = bool(msg.get("fire"))  # a held state: the cooldown and mana decide when it fires (S2)
         s.fire2 = bool(msg.get("fire2"))  # the special, held: its charges and refire gap decide (S2)
+        if bool(msg.get("drop")) and s.carry is not None and s.alive:  # FB5: F, latched (any number = one drop)
+            s.drop = True
         if "special" in msg:  # a selection: a known id, anywhere, alive or in the pen (owner rule 18; G2)
             sp = msg.get("special")
             if isinstance(sp, str) and sp in SPECIALS:
@@ -1273,6 +1276,8 @@ class Game(BaseGame):
             if s.gap[k] > 0:
                 s.gap[k] = s.gap[k] - dt if s.gap[k] - dt > 1e-9 else 0.0  # float ticks: 12 x 1/30 = 0.4
         s.mana = min(MANA_MAX, s.mana + MANA_REGEN * dt)
+        if s.drop and (not s.alive or s.carry is None):
+            s.drop = False  # FB5: an old F never fires later (dead, or not carrying)
         if not s.alive:
             s.respawn -= dt
             if s.respawn <= 0:  # only the timer takes you out of the pen, to a spawn (V5)
@@ -1288,6 +1293,9 @@ class Game(BaseGame):
                 if s.mx or s.my:
                     s.hd = math.atan2(s.my, s.mx)
             return
+        if s.drop:  # FB5: F while carrying (alive, not down, not in the pen: only live ships get here)
+            s.drop = False
+            self._drop_flag(s)
         self._regen(s, dt)
         s.shield = max(0.0, s.shield - dt)
         if s.shield > 0 and dist(s.x, s.y, *self.base_of(s)) > BASE_ZONE:
@@ -1841,11 +1849,9 @@ class Game(BaseGame):
         v.fire = v.fire2 = False
         self._empty(v)
         v.deaths += 1
+        v.drop = False
         if v.carry is not None:
-            f = self.flags[v.carry]
-            v.carry = None
-            f.update(state="dropped", x=v.x, y=v.y, pid=None, timer=FLAG_RETURN, wait=PICKUP_DELAY)
-            self._event("flag", e="dropped", tm=f["team"], who=v.name, by=v.team)
+            self._drop_flag(v)
         if by is not None and by.side != v.side:
             by.kills += 1
             by.kills_by[weapon] = by.kills_by.get(weapon, 0) + 1
@@ -1860,6 +1866,14 @@ class Game(BaseGame):
         v.mx = v.my = 0.0
         if self.dm and by is not None and by is not v and by.kills >= self.kill_limit and not self.result:
             self.result = f"{by.name} won with {by.kills} kills"  # first to the kill limit
+
+    def _drop_flag(self, v):
+        """The carried flag goes down where the ship is: a death drop, or F (FB5, 8d570529). PICKUP_DELAY s before
+        anyone takes it (its own team returns it at once), home after FLAG_RETURN s untouched."""
+        f = self.flags[v.carry]
+        v.carry = None
+        f.update(state="dropped", x=v.x, y=v.y, pid=None, timer=FLAG_RETURN, wait=PICKUP_DELAY)
+        self._event("flag", e="dropped", tm=f["team"], who=v.name, by=v.team)
 
     def _to_pen(self, v):
         """V5: the dead ship goes to its team's holding pen until the Respawn wait is up (only death puts you in)."""

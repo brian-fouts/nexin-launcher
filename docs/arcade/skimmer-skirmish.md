@@ -1717,6 +1717,15 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    stored as a flag in `command()`, then acted on in the next `_tick_skiff`. The flag is cleared on death and when not
    carrying. Test: 100 drop messages in one tick give ≤ 1 drop. Look: the existing dropped-flag look only; no new
    marker, ring or label. The `_kill` drop code becomes one shared helper.
+   **Done 2026-12-16 (game-dev):** server: `Skiff.drop` latch, set in `command()` only for `bool(drop)` while alive
+   and carrying; the next `_tick_skiff` drops (live ships only, so never while down or in the pen) and clears it; it
+   is also cleared at death and whenever not carrying. `_drop_flag(v)` is the one drop (death and F): `dropped`,
+   PICKUP_DELAY 2 s, FLAG_RETURN 20 s, the same `flag` event. Bots never set it. Client: F (`DROP_KEY`, not a held
+   key, not on repeat) sends one `drop: 1`; hint slot `F: drop flag` while alive, not down, carrying. The news uses
+   the existing message line text; the look is the existing dropped flag. F was unbound in Skimmer. Tests: pytest drop
+   at the ship / speed 52.8 -> 96 / repick after 2 s / enemy touch returns it / 100 messages = 1 drop / latch cleared
+   (not carrying, death) / falsy values / Switches + Deathmatch no-op / 3-4 teams / 6v6 bots never drop; vitest F
+   sends one drop (no fire, no move, no repeat), the hint in the hint slot, the news on the message line.
 8b. **verifier (local), -: layout check before the deploy.** Native dev build, screenshots at 1280x720 and
    1920x1080 with the feed full, while down and in the pen, and while carrying (hint shown). Overlap, clipping or
    anything new on the map goes back to step 5/3/8.

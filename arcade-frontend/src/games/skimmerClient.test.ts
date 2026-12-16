@@ -149,6 +149,33 @@ describe("Skimmer Skirmish client", () => {
     expect(off).toBeLessThan(0.5); // never carried east by the pre-death D (it was: ~13 px of replayed ticks)
   });
 
+  it("FB5: F sends one drop (not on repeat), never fires or moves; the hint slot says F: drop flag only while carrying", () => {
+    client.state(view(meAlive), [], stat, 0);
+    expect(hints[hints.length - 1]).toBe("");
+    client.state(view({ ...meAlive, fl: 1 }), [], undefined, 100);
+    expect(hints[hints.length - 1]).toBe("F: drop flag"); // the HUD hint slot, nothing on the map
+    sent.length = 0;
+    dom.dispatch(dom.document.body, "keydown", { key: "f" });
+    expect(sent.length).toBe(1);
+    expect(sent[0]).toMatchObject({ drop: 1, mx: 0, my: 0, fire: 0 });
+    dom.dispatch(dom.document.body, "keydown", { key: "f", repeat: true });
+    dom.dispatch(dom.document.body, "keydown", { key: "F", repeat: true });
+    expect(sent.length).toBe(1);
+    vi.advanceTimersByTime(120); // the 50 ms input stream: F is never a held key, so no later input carries drop
+    expect(sent.length).toBeGreaterThan(1);
+    expect(sent.slice(1).every((m) => !m.drop && m.mx === 0 && m.my === 0 && !m.fire)).toBe(true);
+    // dropped: the hint goes; down or in the pen: no hint either
+    client.state(view({ ...meAlive, fl: -1 }), [], undefined, 200);
+    expect(hints[hints.length - 1]).toBe("");
+    client.state(view({ ...meAlive, fl: 1, alive: false, dn: 1, hp: 0, rs: 4 }), [], undefined, 300);
+    expect(hints[hints.length - 1]).toBe("");
+  });
+
+  it("FB5: a drop's news goes on the top message line, as a death drop's", () => {
+    client.state(view(meAlive, [{ k: "flag", e: "dropped", tm: 1, who: "Me", by: 0, i: 7 }]), [], stat, 0);
+    expect(messages).toContain("Me dropped the Green flag");
+  });
+
   it("draws a frame: arena chunks, skiffs, bolts", () => {
     client.state(view(meAlive), [], stat, 0);
     client.state(view(meAlive), [], undefined, 100);

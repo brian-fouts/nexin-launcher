@@ -13,7 +13,7 @@ import { play } from "../audio";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import {
-  DOT, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
+  DOT, DROP_HINT, DROP_KEY, FreeCam, NEUTRAL, hullLevel, sparkKey, clampAspect, clipShot, influenceBox, minimapCell, minimapFit, DYES, FRINGE, HULL_LEN, InputSeq, BoltTracker, MAGIC, OwnPredictor, PHYS, SkiffBlender, TEAM_NAMES,
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
@@ -405,6 +405,7 @@ export default function skimmer(c: GameCtx): GameClient {
     const k = e.key.toLowerCase();
     if (k === " " || k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat && k === SELECT_KEY) { pick(nextSpecial(st?.special_ids, held())); return; }
+    if (k === DROP_KEY) { if (!e.repeat) send({ drop: 1 }); return; } // FB5: never a held key (no fire, no move)
     const had = keys.has(k);
     keys.add(k);
     if (!had && "wasd".includes(k) && k.length === 1) send();
@@ -972,7 +973,8 @@ export default function skimmer(c: GameCtx): GameClient {
       const d = penTitle(me.cause, st?.causes);
       paintPen(`${penText(me.rs)} · ${d.counter ? `${d.title}. Counter: ${d.counter}` : d.title}`);
     } else paintPen("");
-    shell.hint(me ? "" : "Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
+    shell.hint(me ? (me.alive && !me.dn && me.fl >= 0 ? DROP_HINT : "")
+      : "Watching the whole map: WASD, arrows or drag to move, wheel to zoom, click the minimap to jump");
   }
 
   /** Step 6: your skiff from this snapshot, replayed forward (only while alive: a respawn is the server's to show). */
