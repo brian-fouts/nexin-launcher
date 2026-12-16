@@ -40,7 +40,7 @@ Owner 2026-12-16: "you need to tell me how many questions are left with every qu
 new follow-ups get a sensible default written into Rules (marked *default*) unless they block the build.
 
 1. ~~Day/night length and match length~~ answered 2026-12-16.
-2. Daytime vampire creatures: which, how they get enchanted, what they may do.
+2. ~~Daytime vampire creatures~~ answered 2026-12-16.
 3. Capture, kill, possess: what each does to a human.
 4. Enchanted/influenced humans: what they do, and can humans cure them?
 5. Blood: how it drains, what it comes from, what happens at zero.
@@ -70,6 +70,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - 2026-12-16, Q1/12 day and night length:
   > "i'd like to have a configurable speed rating that can speed it up or slow it down, but by default, a day should be
   > long enough to to do a mission or 2, and a night should feel like eternity for an unprepared team of humans"
+- 2026-12-16, Q2/12 creatures:
+  > "any creature is potentially enchantable, but i think that we should have a difficult scale. big creatures that
+  > will be noticed are easy to enchant but easy to spot and counter. small creatures that are more effective at
+  > slipping through defenses or hide more easily are only enchantable at later levels. enchantment process involves
+  > blood and a channeled ritual. the channeling is brief, but it contributes to whether an attempt is effective"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -101,7 +106,21 @@ outside is a choice with a price (matches "consequence of choice").
 - **Night:** should feel like an eternity for an unprepared human team: long and relentless, survivable only with
   walls, light and planning made during the day.
 
+- **Enchanting creatures:** any creature can be enchanted, on a difficulty scale. Big creatures: easy to enchant,
+  but easy to spot and counter. Small creatures: better at slipping through defenses and hiding, enchantable only at
+  later vampire **levels** (so vampires level up).
+- **Ritual:** costs blood plus a brief channel; how the channel goes affects whether the attempt works.
+
 ### Defaults (not asked; owner can override any time)
+- *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
+  owl; L4 rat, bat (tiny, fit through gaps under walls, hard to see).
+- *default:* enchanting happens at night (the vampire is out) on wild creatures in the woods; enchanted creatures act
+  through the next day and stay until killed.
+- *default:* channel 3 s; blood paid up front. Success chance = tier base x share of the channel finished without
+  being hit or moving. A failed attempt spends the blood and alerts the creature (it flees or fights).
+- *default:* vampire level comes from blood drunk (from humans; animals give a little).
+- *default:* creature verbs: all scout; big ones fight and batter walls/gates; medium ones hunt lone villagers; small
+  ones slip inside to spy, steal and sabotage (e.g. snuff torches, spoil food).
 - *default:* speed setting choices Slow (x1.5 time), Normal, Fast (x0.6 time).
 - *default (Normal):* day 5 min (a mission out and back is ~2 min), night 4 min. Game-designer checks these with math
   once units and buildings exist.
