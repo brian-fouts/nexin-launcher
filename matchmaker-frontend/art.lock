@@ -46,8 +46,8 @@
 #   db98f10e172d612b91168b32c1ed46ea79460db42773688aa723bf3918ebe0f5  characters/game/nightshade.glb
 #   be57139508c06724c1cc37b1c3804cf8dcf0a79738901161ec9327d0774c4f84  characters/game/ninja.glb
 #   30b5d48096ae7d662b4fb57bc160dc8a6b582647ade75ae56027cea9d09f459a  characters/game/pirate.glb
-#   5c1d7c3be0938565c7dce829e9e7def87131eeeea05123806b7b3c8f327eb406  characters/game/red-deer-hind.glb
-#   4b10f5337be16404d64ea61dc759d9cfbb084bcb449e2db580256804fd317149  characters/game/red-deer.glb
+#   138c842b1d0be7eef4305cef34628001addf8aca12052166ad227e96f5788cd1  characters/game/red-deer-hind.glb
+#   d284c7e5fb1c34657b33819acda4767fbbcf0db67bb139fef5a0655935393621  characters/game/red-deer.glb
 #   89c89e6b01a82be01c221bab7b9ccdb3376ff07583d4de9c9c9a9d8509e2e8ea  characters/game/scarecrow.glb
 #   4b9ed2360a3aadfa52a60e18b16c33e08078d66ea4380a3ffc601966a6d525a5  characters/game/skeleton.glb
 #   05519c93b96f2827d3aae99bb53da01f7258d4bc2c21f2e02c8dfd2a33f93eb6  characters/game/swordsman.glb
@@ -73,8 +73,8 @@
 #   356fc788bcd9700c7ada551b5d347f964051a8f28625c04f8b176a5d89fda7f2  characters/nightshade.glb
 #   cdfe2efd840c952d7c5f45bc4d1f53e5c1cfe1fc3965e2542f4e2155b97dd037  characters/ninja.glb
 #   de6f2f16cb282d4d0fca9070df084afeb465e4cce35c5a3d0e490d2c8795ffcd  characters/pirate.glb
-#   642005b042347fc96ea7ba78ded3b2f41f0ddbaa5973b793dce7cdac731fb7f4  characters/red-deer-hind.glb
-#   4ab2fdc8887c96904763d1733a7fd137b65e8c28c81e5b16aac07390ea40cc53  characters/red-deer.glb
+#   fd82469d2128bc28406c8b4975ca94e55690090b6760740f82028c4cd8b4d385  characters/red-deer-hind.glb
+#   371340f816d87eedff05dcbda187961ee535bb0eec13005adbc3f9f935abb6dd  characters/red-deer.glb
 #   a06a32d5bde112b1da0572b8da75308a9a267cbb018c2dfa90c209ebdf97a191  characters/scarecrow.glb
 #   5e4998f114e731b927efc9b19f0993ebc103a1572f873e616124832a20b986bb  characters/skeleton.glb
 #   32b7e16390ace5c00134f4e8afbc6c61ad960c044d3ffb34246b36fc0e64050d  characters/swordsman.glb
@@ -91,4 +91,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:6eebfe87f3efa7e687af5627997feaf298a0947d2cb673e47c30c30fc29d23d9
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:1a6ba4c28ccc4554c6cdb12cf7ee8fe6e4ede20315f73abe77c32ff43acf95de

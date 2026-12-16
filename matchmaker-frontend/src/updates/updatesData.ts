@@ -20,7 +20,7 @@ export const UPDATES: Record<string, Updates> = {
       'More Menagerie creatures (vampire, wraith)',
       'New game: Of Fire and Fang',
       'Menagerie: red deer, wingless vampire',
-      'Terrain: Of Fire and Fang woods, day to night',
+      'Terrain: Fang woods, day to night',
     ],
     new: [
       {

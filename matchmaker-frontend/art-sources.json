@@ -265,7 +265,7 @@
     },
     "attack": {
       "file": "fang/dl/elk/model.glb",
-      "clip": "JumpStand",
+      "clip": "Stand_Breathing_01",
       "scale": 1
     },
     "hit": {
@@ -307,7 +307,7 @@
     },
     "attack": {
       "file": "fang/dl/elk/model.glb",
-      "clip": "JumpStand",
+      "clip": "Stand_Breathing_01",
       "scale": 1
     },
     "hit": {

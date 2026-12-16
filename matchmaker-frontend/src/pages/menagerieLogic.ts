@@ -125,9 +125,9 @@ export const CHARACTERS: Creature[] = [
     review: 'Of Fire and Fang vampire: the approved Vampire with no wings and the back slits closed; claw rake, hit, die', labels: { attack: 'Claw rake' } },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
-    review: 'Red deer stag (1.3 m at the shoulder, antlers): graze, walk, trot, gallop when it flees, rear and strike, hit, die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+    review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
   { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
-    review: 'Red deer hind (1.15 m at the shoulder, no antlers): graze, walk, trot, gallop when it flees, rear and strike, hit, die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+    review: 'Red deer hind, round 2: bigger raised ears and a slimmer neck, idle with flicks and a head turn, rears and strikes down with the forelegs, lands bending', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.

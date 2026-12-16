@@ -419,7 +419,9 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
       for (const k of ['attack', 'hit', 'die', 'idle']) expect(have, id).toContain(k)
     }
     expect(clipsFang('red-deer')).toEqual(expect.arrayContaining(['graze', 'walk', 'run', 'gallop']))
-    expect(CHARACTERS.find((c) => c.id === 'red-deer')!.labels).toMatchObject({ run: 'Trot', gallop: 'Flee (gallop)', attack: 'Rear and strike' })
+    // art review 4a round 1: the stag butts with his antlers, the hind rears and strikes with her forelegs
+    expect(CHARACTERS.find((c) => c.id === 'red-deer')!.labels).toMatchObject({ run: 'Trot', gallop: 'Flee (gallop)', attack: 'Antler butt' })
+    expect(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.labels).toMatchObject({ attack: 'Rear and strike' })
     // the vampire has no wing clips (wings removed: no wingstrike)
     expect(clipsFang('fang-vampire')).not.toContain('wingstrike')
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
