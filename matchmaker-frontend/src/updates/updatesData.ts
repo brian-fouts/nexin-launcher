@@ -107,8 +107,7 @@ export const UPDATES: Record<string, Updates> = {
       {
         date: '2026-12-16',
         items: [
-          'Kill shots land before you die',
-          'Direct grenade hits kill instantly',
+          'Kill shots and grenade hits kill instantly',
           'Kill feed, 2s pause before pen',
           'Fix first-move speed burst, bots on walls',
           'Center health and energy in HUD',
