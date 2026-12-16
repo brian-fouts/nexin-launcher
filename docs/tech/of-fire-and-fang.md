@@ -82,13 +82,24 @@ chapel, well, signal fires, quests, capture (parked), map generator.
 
 ## Build steps (v1)
 
-1. game-builder: skeleton on the SDK: catalog entry, fang.py + fang.ts, fixed map data + validator, 3D scene, day/night
-   clock + speed, hero and vampire moving, win check, HUD clock. Deploy (playable empty map).
+**Art from the start (owner 2026-12-16):** "you have to make somewhat interesting graphics. they don't need to be
+perfect, but if you use dev graphics i won't learn what it feels like to play". No grey boxes in any deployed step:
+step 0 sets the look, and every step ships real (CC0) models, animation, lighting and sound for what it adds.
+
+0. art-director: style guide `docs/art/of-fire-and-fang.md` (dark folk-horror, low-poly, moody night light, torch
+   glow, readable silhouettes) + CC0 asset list (terrain, trees, village buildings, walls/towers, villagers, vampire,
+   bear/boar/wolf, herds) and the day/night lighting look. Reuse the repo's three.js/procedural-animals setup.
+
+1. game-builder + artist: skeleton on the SDK: catalog entry, fang.py + fang.ts, fixed map data + validator, 3D scene
+   in the style-guide look (terrain, forest, river, village, settlement, day/night light), clock + speed, animated
+   hero and vampire moving, win check, HUD clock. Deploy (a world that already feels like the game).
 2. game-dev: human economy: workers/soldiers, gather + deliver, upkeep, build wall/gate/tower/torch/bell/storehouse.
 3. game-dev: vampire core: feed, blood, levels, sun damage + shade pathing, nest, hide the kill, combat both ways.
 4. game-dev: per-player knowledge (perception.py: sight, towers, bell, last-known) used by views and bots.
 5. game-dev: daytime creatures: enchant ritual (blood + channel) and control of bear/boar/wolf; evidence + nest raids.
 6. game-dev: bots for both sides.
-7. game-designer brief -> level-designer: tune map + numbers (math); art-director brief -> artist: art pass.
+   Steps 2-6 each pair game-dev with the artist for what the step adds (buildings, villagers, feeding, creatures),
+   art-director reviews renders before deploy.
+7. game-designer brief -> level-designer: tune map + numbers (math); art-director: polish pass from playtest notes.
 
 Each step: cto requirements first, tests, "next"/"new" entries in updatesData.ts, deploy, verifier on the live site.
