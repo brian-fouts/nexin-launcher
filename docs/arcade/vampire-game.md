@@ -44,7 +44,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 3. ~~Capture, kill, possess~~ answered 2026-12-16 (capture parked: "lets revisit that later").
 4. ~~Influenced humans and cures~~ answered 2026-12-16.
 5. ~~Blood~~ answered 2026-12-16.
-6. Sunlight: what it does to a vampire, and can humans find and attack hiding vampires by day?
+6. ~~Sunlight~~ answered 2026-12-16 (nest raids got a default).
 7. Resources and buildings (what to gather, what to build).
 8. The human hero's extra verbs.
 9. Win details: do creatures/enchanted humans keep the vampire side alive; is a dead vampire out for good?
@@ -92,6 +92,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > takes the blood. this can be another way to find vampires if the vampires dont hide the kills properly. vampires
   > rejuvinate and level up by feeding off of humans. they can rejuvinate to a lesser extent by feeding off of animals,
   > but they won't level up and become more powerful"
+- 2026-12-16, Q6/12 sunlight:
+  > "i think that they lose health over time, at a rate that is inversely proportional to their level. so at level 1,
+  > i think the game wont even let them path to the daylight. at a high enough level, i think the vampire can survive
+  > in the sun for very brief periods of time, but they have to hop between shadows because it becomes exponentially
+  > more damaging the longer they remain in the sun"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -141,6 +146,9 @@ outside is a choice with a price (matches "consequence of choice").
   takes only the blood and leaves a drained carcass. A drained carcass that isn't hidden is evidence that leads the
   humans to the vampire.
 - **Feeding:** on humans = rejuvenate + level up. On animals = rejuvenate less, never level up.
+- **Sunlight:** a vampire in the sun loses health over time at a rate inversely proportional to its level. Level 1:
+  the game won't let it path into daylight. High levels: can survive very brief sun exposure, hopping between
+  shadows, because the damage grows exponentially the longer it stays in the sun.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -158,6 +166,12 @@ outside is a choice with a price (matches "consequence of choice").
 - *default:* "hide the kill" is a vampire verb (a few seconds: drag into bushes, bury, sink in water). Hidden carcasses
   and bodies leave no evidence; unhidden ones stay until found or the next day ends.
 - *default:* hunting the shared animals thins the herds both sides need; herds regrow slowly each day.
+- *default (sun formula):* damage per second = K / level x 2^(t / 1.5 s), t = seconds continuously in the sun; t resets
+  after 2 s in shadow. Shadows by day: trees, buildings, walls, cliffs (they move with the sun? no, fixed in v1).
+  Levels 1-2: pathing treats sunlit ground as a wall.
+- *default (nest raids):* by day a vampire sleeps in its nest (a hidden spot it picks: cave, cellar, crypt, deep
+  woods). Humans who find it (blood trail, dog, carcass, scouting) can attack it there. A sleeping vampire wakes when
+  attacked and fights, but only inside the nest's shade. Burning the nest or breaking its roof lets the sun in.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
