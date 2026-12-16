@@ -1,6 +1,6 @@
 # Of Fire and Fang (DRAFT)
 
-Status: **design in progress, nothing built.** Started 2026-12-16. Owner input comes first:
+Status: **design done, v1 planned (see Plan v1), nothing built.** Started 2026-12-16. Owner input comes first:
 every rule below marked *Proposal* is a suggestion until the owner answers the
 matching open question. Tech plan: [docs/tech/of-fire-and-fang.md](../tech/of-fire-and-fang.md).
 
@@ -290,3 +290,126 @@ outside is a choice with a price (matches "consequence of choice").
 Not written yet beyond this: filled in as the questions are answered. Shared arcade rules that already apply:
 shared HUD with fixed message slots, play area stays clear, WASD = movement only, shop is a popover, game view fills
 the screen, bots perceive fairly (fog + screen size, last-seen memory).
+
+## Plan v1 (planned 2026-12-16)
+
+**Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical
+requirements: [docs/tech/of-fire-and-fang.md](../tech/of-fire-and-fang.md) (cto). Art: `docs/art/of-fire-and-fang.md`
+(art-director, step 2).
+
+**Type:** new game in the arcade (one more `GameSpec` on the shared arcade-backend/arcade-frontend).
+**Goal.** A playable 1 v bots to 6v6 match of Of Fire and Fang on the live launcher, with the v1 scope in the tech
+doc's "First iteration" (humans go out by day, vampires feed by night, evidence links the two), in real styled art
+from the first deployed step.
+
+**Owner's answers so far:** all 12 design questions answered 2026-12-16 (see "Owner answers" and "Rules" above);
+v1 scope confirmed as written in the tech doc ("First iteration"); possession and sickness after v1 ("lets say that
+isn't essential for the first version"); real art from the first playable ("if you use dev graphics i won't learn
+what it feels like to play"). Name and slug: Of Fire and Fang, `of-fire-and-fang`. Arcade rule for new games: no
+blocking questions until a play-testable version is live; open points use the defaults below.
+
+**Defaults taken for the build (change on request):**
+- Infra: same host `arcade.loki-console.com/of-fire-and-fang` and ECR repos, so no Route 53 / CloudFront / Terraform
+  change and no AWS cost change. Credentials: add `"OF_FIRE_AND_FANG:Of Fire and Fang"` to `ARCADE_GAMES` in
+  `infra/k8s/apply.sh` (`ensure_game_app` runs in `scripts/deploy.sh`).
+- Lobby: Flintlock-style seat grid, teams "Humans" / "Vampires", 6 seats each, catalog `players (1, 12)`; host
+  seats bots; empty seats are bots on Start. Settings: speed (Slow / Normal / Fast), bot skill (Easy/Normal/Hard).
+- Enchanting: the vampire performs the ritual on a wild creature at **night** (it is out); its enchanted creatures
+  are what the vampire player controls by **day** (Rules default). That is how v1 reads "Day: enchant and control".
+- Controls: WASD = movement only; mouse aims/selects; command bar for follow / gather / build / hold (keys off WASD);
+  building choices in a **Build popover** (shop-is-a-popover rule), never in the bar. Esc closes it.
+- HUD (shared `hud.ts`, fixed size): top bar = clock + phase + time-to-next-phase, human resources food/water/wood/
+  stone, vampire blood meter + level. Every message (bell direction, "evidence found", sun warning, night falls)
+  goes in the HUD's status/info/hint slots, never over the 3D view; only the Build popover and final results cover it.
+- View fills the screen, no letterbox; follow camera keeps the character centred, world edge never shows.
+- Per-side views from step 4 on: humans never receive vampire positions they can't see (simple sight radius in step
+  4, full per-player knowledge in step 7).
+- Bots perceive fairly (fog + screen + `Sightings` memory in `games/base.py`); every bot change adds a case to
+  `arcade/tests/test_bot_perception.py`.
+- Tuning is math only (formulas, walk times, kill times); tests step a few hundred ticks at most; never more than
+  1 min of simulation without asking the owner.
+- Art: CC0 (or clearly compatible, credited) only, credits in `arcade-frontend/public/**/CREDITS.txt` + /credits; no
+  grey boxes in any deployed step (owner). Every art part runs art-director (brief) -> artist -> art-director
+  (review on the live site / Menagerie), and is deployed with its step.
+- Deploys only via `scripts/deploy.sh <services>`. Per step: test natively, then deploy the listed services.
+- What's next / What's new: `Nexin` next has "New game: Of Fire and Fang"; the game key holds its `next` items.
+  Each step that ships moves its items to `new` under the deploy date (step 4 also moves the Nexin item).
+
+### Steps
+
+1. **Rules + numbers brief** (game-designer; -). A numbers table in "Rules" (above), every number from a formula:
+   walk speed (map unit), day 300 s / night 240 s at Normal and the speed factors; villager count at start
+   (workers/soldiers), gather rates, carry size, upkeep; costs and HP of wall, gate, watchtower, torch/brazier, bell,
+   storehouse; vampire blood drain, feed gains (human vs animal), level curve 1-8 (start 3), sun constant K
+   (the default formula), vampire and soldier damage/HP (time-to-kill both ways, by level); bear/boar/wolf stats
+   and ritual blood cost + success chance; evidence lifetime; sight radii by phase and light. Checks by math: a
+   prepared village survives a night against 1 vampire at level 3, an unprepared one does not; a vampire that never
+   feeds on humans can't out-level the village; no strategy dominates (at least 2 viable day plans per side).
+   Plus the **map brief** for step 3 (zones, walk times per Rules defaults). No code, no deploy.
+2. **Art style guide + asset list** (art-director; -). `docs/art/of-fire-and-fang.md`: dark folk-horror, low-poly,
+   moody night light, torch glow, readable silhouettes, not gory (Rules default); day/night lighting look (light
+   cap: nearest N torches real lights, the rest baked glow); CC0 sources for terrain, trees, river, village
+   buildings, walls/towers, villagers (worker/soldier/hero), vampire, bear/boar/wolf, herds (deer/sheep), carcass,
+   nest spots; which existing repo pieces to reuse (Flintlock scene/terrain, procedural animals, Menagerie
+   creatures). Per-step art briefs for steps 4-9. No deploy.
+3. **Fixed map** (game-designer brief from step 1 -> level-designer -> game-designer review; -). Files:
+   `arcade-backend/arcade/games/fang_maps.py` (heightfield, zones, resource nodes, herds, nest spots, spawns, shade
+   boxes). Tests: `arcade/tests/test_fang_maps.py` validator: every spot reachable, water ~10 s from the village,
+   every nest spot in shade, village -> vampire settlement walk = 10-30% of a Normal day (30-90 s), speed setting
+   leaves the shares unchanged. Deployed with step 4.
+4. **Skeleton: a world that already feels like the game** (game-builder + artist, art parts art-director brief ->
+   artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Files: `arcade/catalog.py`
+   (slug, lobby grid, settings), `arcade/games/fang.py`, `infra/k8s/apply.sh` (`ARCADE_GAMES`),
+   `arcade-frontend/src/games/fang.ts` + `fangLogic.ts` + `fangScene.ts` (reusing `flintlockScene/Arena` where it
+   fits), CC0 assets + CREDITS, `matchmaker-frontend/src/updates/Updates.test.tsx` GAMES list. Content: 3D map in
+   the style-guide look (terrain, forest, river, village, settlement), day/night clock + speed + lighting, animated
+   hero (WASD) and vampire moving, per-side sight radius, win check, HUD clock. Tests: catalog/lobby, clock + speed
+   scaling, movement, win check, per-side view hides unseen vampires, HUD clock lands in the top bar, tick ≤ 10 ms
+   and snapshot ≤ 10 KB at 12 players (cto ids), credits present.
+5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
+   matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
+   popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
+   wall/gate/watchtower/torch-brazier/bell/storehouse with HP; gates pass own side only; nav grid recomputed on
+   build. Art: villagers (walk/carry/chop), buildings, resources. Tests: gather/deliver/upkeep math, costs, gate
+   rules, pathing around walls, build only via popover, resource counts in the HUD top bar.
+6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
+   Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
+   sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire attack/feed/hide,
+   blood meter, sun burn, carcass. Tests: each formula, sun pathing at L1-2, hide removes evidence, combat TTK,
+   sun warning lands in the HUD status slot.
+7. **Per-player knowledge** (game-dev + artist for markers; arcade-backend arcade-frontend matchmaker-frontend).
+   `arcade/games/perception.py` (on top of `base.py` `Sightings`): hero sight + manned watchtowers + alarm bell
+   (direction in the HUD info slot) + reports when units reach the hero/bell; last-known markers greyed; 3D line of
+   sight (walls block, towers see over). Tests: per-player view never leaks, tower and bell cases, report delay,
+   bell message lands in the HUD.
+8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
+   matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
+   night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence
+   (unhidden bodies/carcasses point to the vampire's direction for humans who see them); nest raids by day (sleeping
+   vampire fights only in nest shade). Art: bear/boar/wolf rigged + animated, enchanted look, evidence. Tests:
+   ritual odds, day/night control switch, evidence direction, nest raid rules, "evidence found" in the HUD.
+9. **Bots, both sides** (game-dev; arcade-backend). Day bots gather/build by a simple plan; night humans hold
+   inside walls with light; vampire bots feed on what they see or remember, hide kills, enchant, sleep in nests.
+   Tests: `test_bot_perception.py` cases (no omniscience), a bot-only match ends within a bounded tick count
+   (≤ few hundred ticks per test), tick budget at 6v6 bots.
+10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
+    numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
+    validator. Tests: map validator + formula tests updated.
+11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). From playtest notes:
+    lighting, silhouettes at night, sound (CC0 SFX + credits). Frame time on the owner's Mac within the cto budget.
+12. **Ship v1** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Move remaining `next` items to
+    `new` under the deploy date; verifier pass below.
+
+### Done means (verifier, live site, one short pass)
+
+- The launcher lists **Of Fire and Fang**; a room starts 1 v bots (and a 2-browser human + vampire game) at
+  `arcade.loki-console.com/of-fire-and-fang`; the lobby shows Humans / Vampires seats and the speed setting.
+- The 3D world is styled (no grey boxes): village, forest, river, quarry, vampire settlement; day turns to night
+  with torch light; the HUD top bar shows clock + phase; the view fills the screen with no letterbox.
+- Human: hero walks on WASD, orders workers to gather and build a wall, gate, tower, torch, bell, storehouse from
+  the Build popover; resources and upkeep change in the HUD.
+- Vampire: feeds at night (blood + level change), burns in the sun, hides a kill, sleeps in a nest by day, controls
+  an enchanted bear/boar/wolf by day.
+- A human who sees an unhidden carcass gets a direction; the bell gives a direction marker; no message ever
+  appears over the 3D view (all in HUD slots); the human browser never shows a vampire it can't see.
+- The match ends with a winner when one side has no units alive; What's new lists the game.

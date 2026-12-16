@@ -18,6 +18,7 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'More Menagerie creatures (vampire, wraith)',
+      'New game: Of Fire and Fang',
     ],
     new: [
       {
@@ -55,6 +56,10 @@ export const UPDATES: Record<string, Updates> = {
       { date: '2026-12-06', items: ['Menagerie of creatures'] },
       { date: '2026-11-28', items: ['New launcher: pick a name, play'] },
     ],
+  },
+  'Of Fire and Fang': {
+    next: ['Humans build by day', 'Vampires hunt by night', 'Enchanted beasts serve vampires by day'],
+    new: [],
   },
   'Bling My Grunt': {
     next: [],
