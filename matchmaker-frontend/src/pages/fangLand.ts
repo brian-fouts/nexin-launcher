@@ -1,0 +1,603 @@
+// Of Fire and Fang pieces for the Terrain page (art brief docs/art/of-fire-and-fang.md, step 4a, deliverable 4):
+// ground sets, spruce/oak/birch with their far versions, a river bend, the palisade with a torch, the three nest
+// spots and the resource spots, each a small patch in a ring of far forest (the world edge never shows). Everything
+// is code-built low-poly geometry wearing CC0 photo textures. Loaded only on the Terrain page.
+import * as THREE from 'three'
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { noise2, smoothstep, type FangKind } from './terrainLogic'
+import { LIGHT_KEYS, TORCH, lineDistance, palisadeLogs, riverLine, type FangPhase } from './fangLogic'
+import { TexCache, flameMaterial, foliageMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from './fangMaterials'
+import { Forest, limb, treeKits, tris, type TreeSpot } from './fangTrees'
+
+function rand(seed: number) {
+  let s = seed >>> 0 || 1
+  return () => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (s >>> 8) / 16777216 }
+}
+const n3 = (x: number, y: number, z: number, seed = 1) => noise2(x + z * 0.71, y + z * 0.37, seed) * 0.5 + noise2(y * 1.13 + x * 0.29, z + 0.5, seed + 7) * 0.5
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z)
+
+type Weights = [number, number, number] // meadow, forest floor, mud
+type GroundSpec = { inner: number; h: (x: number, z: number) => number; w: (x: number, z: number) => Weights }
+
+/** Gentle rolling ground; far out it rolls a little more (hills under the far forest). */
+function baseHeight(x: number, z: number) {
+  const r = Math.hypot(x, z)
+  return 0.35 * (noise2(x * 0.08, z * 0.08) - 0.5) + 0.12 * (noise2(x * 0.3, z * 0.3, 5) - 0.5) + 3.0 * smoothstep(60, 200, r) * (noise2(x * 0.015, z * 0.015, 9) - 0.3)
+}
+
+/** One ground mesh: dense in the middle (`inner` metres), stretching out to 320 m; <= 66k triangles (cto R2: 80k). */
+function groundGeometry(spec: GroundSpec): THREE.BufferGeometry {
+  const N = 180, k = 0.7, H = spec.inner / 2, R = 320
+  const warp = (u: number) => (Math.abs(u) <= k ? (u / k) * H : Math.sign(u) * (H + (R - H) * ((Math.abs(u) - k) / (1 - k)) ** 2))
+  const g = new THREE.PlaneGeometry(2, 2, N, N).rotateX(-Math.PI / 2)
+  const p = g.attributes.position as THREE.BufferAttribute
+  const mix = new Float32Array(p.count * 3)
+  for (let i = 0; i < p.count; i++) {
+    const x = warp(p.getX(i)), z = warp(p.getZ(i))
+    p.setXYZ(i, x, spec.h(x, z), z)
+    const w = spec.w(x, z)
+    mix.set(w, i * 3)
+  }
+  g.setAttribute('aMix', new THREE.BufferAttribute(mix, 3))
+  g.deleteAttribute('uv')
+  g.computeVertexNormals()
+  return g
+}
+
+/** A lumpy rock: a merged icosphere pushed in and out by noise (smooth normals, no facets). */
+function rockGeometry(seed: number, detail = 3, lumps = 0.28): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail)
+  g.deleteAttribute('normal'); g.deleteAttribute('uv')
+  g = mergeVertices(g)
+  const p = g.attributes.position as THREE.BufferAttribute
+  const v = new THREE.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    const d = 1 + lumps * (n3(v.x * 1.3 + seed, v.y * 1.3, v.z * 1.3, seed) - 0.5) * 2 + 0.08 * (n3(v.x * 4, v.y * 4, v.z * 4 + seed, seed + 3) - 0.5)
+    v.multiplyScalar(d)
+    if (v.y < -0.2) v.y = -0.2 + (v.y + 0.2) * 0.4 // a flatter underside (rocks sit, they don't balance)
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+/** A box roughened by noise (quarry blocks, broken masonry tops). `top` > 0 also breaks its top edge down by that much. */
+function roughBox(w: number, h: number, d: number, seed: number, amp: number, top = 0): THREE.BufferGeometry {
+  let g: THREE.BufferGeometry = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w * 2)), Math.max(2, Math.round(h * 2)), Math.max(2, Math.round(d * 2)))
+  g.deleteAttribute('normal'); g.deleteAttribute('uv')
+  g = mergeVertices(g)
+  const p = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i)
+    x += (n3(x * 0.9, y * 0.9, z * 0.9, seed) - 0.5) * amp
+    z += (n3(z * 0.9 + 3, y * 0.9, x * 0.9, seed + 1) - 0.5) * amp
+    y += (n3(y * 0.9 + 5, x * 0.9, z * 0.9, seed + 2) - 0.5) * amp * 0.6
+    if (top && p.getY(i) > h / 2 - 0.01) y -= top * smoothstep(0.3, 0.8, noise2(x * 0.7 + seed, z * 0.7, seed + 4))
+    p.setXYZ(i, x, y, z)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
+function place(g: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, ry = 0): THREE.BufferGeometry {
+  return g.clone().scale(sx, sy, sz).rotateY(ry).translate(x, y, z)
+}
+
+export type FangView = { camera: [number, number, number]; target: [number, number, number]; radius: number }
+
+/** Spots for a ring of far forest round a piece (between `from` and `to` metres), clumped, deterministic. */
+function forestRing(from: number, to: number, seed: number, step = 7): TreeSpot[] {
+  const out: TreeSpot[] = []
+  const r = rand(seed)
+  for (let z = -to; z <= to; z += step) for (let x = -to; x <= to; x += step) {
+    const jx = x + (r() - 0.5) * step, jz = z + (r() - 0.5) * step
+    const d = Math.hypot(jx, jz)
+    if (d < from || d > to) continue
+    if (noise2(jx * 0.03, jz * 0.03, seed) < 0.3) continue // clearings
+    const pick = r()
+    out.push({ kind: pick < 0.5 ? 'spruce' : pick < 0.78 ? 'oak' : 'birch', x: jx, y: baseHeight(jx, jz) - 0.2, z: jz, scale: 0.85 + r() * 0.35, rot: r() * 6.28 })
+  }
+  return out
+}
+
+export class FangLand {
+  readonly group = new THREE.Group()
+  /** Flame positions: the light pool lights the nearest (cto L1). */
+  readonly torches: THREE.Vector3[] = []
+  view: FangView = { camera: [0, 12, 26], target: [0, 1, 0], radius: 30 }
+  /** Resolves when textures are in and the far trees are baked (the page shows the piece complete). */
+  readonly ready: Promise<void>
+  private tex = new TexCache()
+  private owned: { dispose(): void }[] = []
+  private forests: Forest[] = []
+  private flames: THREE.ShaderMaterial[] = []
+  private flameMeshes: THREE.Object3D[] = []
+  private waters: ReturnType<typeof waterMaterial>[] = []
+  private trees: ReturnType<typeof treeKits>
+  private disposed = false
+
+  constructor(readonly kind: FangKind, renderer: THREE.WebGLRenderer) {
+    const spots: TreeSpot[] = []
+    const spec = this.build(kind, spots)
+    const ground = new THREE.Mesh(groundGeometry(spec), groundMaterial(this.tex))
+    ground.receiveShadow = true
+    this.add(ground)
+    spots.push(...forestRing(Math.max(55, spec.inner * 0.9), 170, 77))
+    for (const s of spots) if (s.y === undefined || Number.isNaN(s.y)) s.y = spec.h(s.x, s.z) - 0.2
+    // the far trees are baked from the textured near trees once every photo has arrived
+    this.trees = treeKits(renderer, this.tex)
+    this.ready = this.trees.baked.then(() => {
+      if (this.disposed) return
+      const f = new Forest(this.trees.kits, spots)
+      this.forests.push(f)
+      this.group.add(f.group)
+    })
+  }
+
+  private add<T extends THREE.Object3D>(o: T, cast = false, receive = true): T {
+    o.traverse((c) => { if ((c as THREE.Mesh).isMesh) { c.castShadow = cast; c.receiveShadow = receive } })
+    this.group.add(o)
+    o.traverse((c) => {
+      const m = c as THREE.Mesh
+      if (m.isMesh) { this.owned.push(m.geometry); (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => this.owned.push(x)) }
+    })
+    return o
+  }
+
+  private mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast = true): THREE.Mesh {
+    return this.add(new THREE.Mesh(geo, mat), cast)
+  }
+
+  private rocks(list: [number, number, number, number, number, number, number][], mat?: THREE.Material, detail = 3) {
+    const m = mat ?? triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.6, key: 'rock' })
+    const geos = list.map(([x, y, z, sx, sy, sz, seed]) => place(rockGeometry(seed, detail), x, y, z, sx, sy, sz, seed))
+    this.mesh(mergeGeometries(geos)!, m)
+    geos.forEach((g) => g.dispose())
+  }
+
+  /** Bracken (autumn fern) clumps: arching fronds of the needle-spray card, rust-brown. */
+  private ferns(spots: [number, number, number, number][]) {
+    const fronds: THREE.BufferGeometry[] = []
+    const r = rand(3)
+    for (let i = 0; i < 7; i++) {
+      const len = 0.9 + r() * 0.45
+      const g = new THREE.PlaneGeometry(len, len * 0.5).translate(len / 2, 0, 0)
+      g.rotateX(-Math.PI / 2 + 0.3).rotateZ(0.45 + r() * 0.35).rotateY((i / 7) * Math.PI * 2 + r() * 0.5)
+      fronds.push(g)
+    }
+    const clump = mergeGeometries(fronds)!
+    fronds.forEach((g) => g.dispose())
+    const nrm = clump.attributes.normal as THREE.BufferAttribute
+    for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0)
+    const inst = new THREE.InstancedMesh(clump, foliageMaterial(this.tex, 'spruce_branch.png', '#c08a52'), spots.length)
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion()
+    spots.forEach(([x, y, z, s], i) => inst.setMatrixAt(i, m.compose(v3(x, y, z), q.setFromAxisAngle(v3(0, 1, 0), x * 3.1 + z), v3(s, s, s))))
+    this.add(inst, true)
+  }
+
+  /** A bush: leaf clusters on a dome. */
+  private bushGeometry(seed: number, radius: number, height: number, clusters: number): THREE.BufferGeometry {
+    const r = rand(seed)
+    const cards: THREE.BufferGeometry[] = []
+    for (let i = 0; i < clusters; i++) {
+      const a = r() * Math.PI * 2, e = r() * 1.2
+      const c = v3(Math.cos(a) * Math.cos(e) * radius * 0.75, 0.25 + Math.sin(e) * height * 0.7, Math.sin(a) * Math.cos(e) * radius * 0.75)
+      const yaw = r() * Math.PI
+      for (let k = 0; k < 3; k++) {
+        const g = new THREE.PlaneGeometry(radius * 1.1, radius * 1.1)
+        if (k === 2) g.rotateX(-Math.PI / 2)
+        else g.rotateY(yaw + k * Math.PI / 2)
+        cards.push(g.translate(c.x, c.y, c.z))
+      }
+    }
+    const g = mergeGeometries(cards)!
+    cards.forEach((x) => x.dispose())
+    const p = g.attributes.position as THREE.BufferAttribute, n = g.attributes.normal as THREE.BufferAttribute
+    const v = new THREE.Vector3()
+    for (let i = 0; i < p.count; i++) { v.set(p.getX(i), p.getY(i) - height * 0.3, p.getZ(i)).normalize(); v.y += 0.4; v.normalize(); n.setXYZ(i, v.x, v.y, v.z) }
+    return g
+  }
+
+  /** A torch on a post (<= 200 triangles, cto R2): pine post, iron basket, pitch rag, flame; lit from Dusk. */
+  private torch(x: number, y: number, z: number) {
+    const t = torchParts()
+    const iron = new THREE.MeshStandardMaterial({ color: '#2a2622', metalness: 0.6, roughness: 0.55 })
+    this.mesh(t.post.translate(x, y, z), photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg'))
+    this.mesh(t.iron.translate(x, y, z), iron)
+    this.mesh(t.rag.translate(x, y, z), new THREE.MeshStandardMaterial({ color: '#1c1612', roughness: 0.95 }))
+    const fm = flameMaterial()
+    this.flames.push(fm)
+    const flame = new THREE.Mesh(t.flame, fm)
+    flame.position.set(x, y, z)
+    flame.renderOrder = 2
+    this.add(flame, false, false)
+    this.flameMeshes.push(flame)
+    this.torches.push(v3(x, y + TORCH.flame + 0.25, z))
+  }
+
+  /** A pond or river surface from a centre line (metres): across/along UVs, flow direction, shallows by the banks. */
+  private waterRibbon(line: [number, number][], half: number, y: number) {
+    const pts: THREE.Vector2[] = []
+    for (let i = 0; i + 1 < line.length; i++) {
+      const a = new THREE.Vector2(...line[i]), b = new THREE.Vector2(...line[i + 1])
+      const n = Math.max(1, Math.ceil(a.distanceTo(b) / 1.0))
+      for (let k = 0; k < n; k++) pts.push(a.clone().lerp(b, k / n))
+    }
+    pts.push(new THREE.Vector2(...line[line.length - 1]))
+    const across = 8
+    const pos: number[] = [], uv: number[] = [], flow: number[] = [], col: number[] = [], idx: number[] = []
+    const deep = new THREE.Color('#1e2a2c'), shallow = new THREE.Color('#3f4a44'), c = new THREE.Color()
+    let along = 0
+    pts.forEach((p, i) => {
+      const t = (pts[Math.min(pts.length - 1, i + 1)].clone().sub(pts[Math.max(0, i - 1)])).normalize()
+      if (i > 0) along += p.distanceTo(pts[i - 1])
+      for (let j = 0; j <= across; j++) {
+        const s = (j / across) * 2 - 1, o = s * half
+        pos.push(p.x + t.y * o, y, p.y - t.x * o)
+        uv.push(o, along)
+        flow.push(t.x, t.y)
+        c.copy(deep).lerp(shallow, smoothstep(0.55, 1.0, Math.abs(s)))
+        col.push(c.r, c.g, c.b)
+      }
+      if (i > 0) for (let j = 0; j < across; j++) {
+        const a = (i - 1) * (across + 1) + j, b = a + across + 1
+        idx.push(a, b, a + 1, a + 1, b, b + 1)
+      }
+    })
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2))
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
+    g.setIndex(idx)
+    g.computeVertexNormals()
+    const n = g.attributes.normal as THREE.BufferAttribute
+    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0)
+    const m = waterMaterial()
+    this.waters.push(m)
+    this.mesh(g, m, false)
+  }
+
+  /** The palisade: `count` segments of 4 m along x, centred at (x0, z0), walkway side toward +z. */
+  private palisade(x0: number, z0: number, count: number) {
+    const seg = palisadeSegment()
+    const inst = new THREE.InstancedMesh(seg, photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg', { vertexColors: true }), count)
+    for (let i = 0; i < count; i++) inst.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x0 + (i - (count - 1) / 2) * 4, 0, z0))
+    this.add(inst, true)
+    const plank = new THREE.InstancedMesh(walkwayGeometry(), photoMaterial(this.tex, 'planks_diff.jpg', 'planks_nor.jpg'), count)
+    for (let i = 0; i < count; i++) plank.setMatrixAt(i, new THREE.Matrix4().makeTranslation(x0 + (i - (count - 1) / 2) * 4, 0, z0))
+    this.add(plank, true)
+  }
+
+  /** Builds the piece; fills tree spots; returns its ground. */
+  private build(kind: FangKind, spots: TreeSpot[]): GroundSpec {
+    const r = rand(kind.length * 31 + 7)
+    const tree = (k: TreeSpot['kind'], x: number, z: number, scale = 1, far = false) => spots.push({ kind: k, x, y: NaN, z, scale, rot: r() * 6.28, far })
+    const meadow = (): Weights => [1, 0, 0]
+    switch (kind) {
+      case 'ground': {
+        this.view = { camera: [-3, 16, 24], target: [0, 0, 0], radius: 26 }
+        return {
+          inner: 40, h: (x, z) => baseHeight(x, z) - 0.35 * smoothstep(4, 14, x),
+          w: (x, z) => {
+            const t = x + 5 * (noise2(x * 0.15, z * 0.15, 4) - 0.5)
+            const far = Math.hypot(x, z) > 24 ? 1 : 0
+            const m = 1 - smoothstep(-8, -4, t), mud = smoothstep(4, 8, t) * (1 - far)
+            return [m * (1 - far), 1 - m * (1 - far) - mud, mud]
+          },
+        }
+      }
+      case 'trees': {
+        this.view = { camera: [0, 12, 52], target: [0, 8, 0], radius: 34 }
+        tree('spruce', -26, 0); tree('spruce', -18, 0, 1, true)
+        tree('oak', -6, 0); tree('oak', 6, 0, 1, true)
+        tree('birch', 17.5, 0); tree('birch', 24, 0, 1, true)
+        return { inner: 70, h: baseHeight, w: (x, z) => (Math.hypot(x, z) > 40 ? [0.2, 0.8, 0] : meadow()) }
+      }
+      case 'forest': {
+        this.view = { camera: [-12, 20, 38], target: [0, 5, 0], radius: 30 }
+        const kinds: TreeSpot['kind'][] = ['spruce', 'oak', 'birch', 'spruce', 'birch', 'spruce', 'oak']
+        const placed: [number, number][] = []
+        for (let tries = 0; placed.length < 20 && tries < 2000; tries++) {
+          const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 17
+          const x = Math.cos(a) * d, z = Math.sin(a) * d
+          if (placed.some(([px, pz]) => Math.hypot(px - x, pz - z) < 4.2)) continue
+          placed.push([x, z])
+          tree(kinds[placed.length % kinds.length], x, z, 0.85 + r() * 0.3)
+        }
+        const fern: [number, number, number, number][] = []
+        for (let i = 0; i < 28; i++) {
+          const a = r() * Math.PI * 2, d = Math.sqrt(r()) * 19, x = Math.cos(a) * d, z = Math.sin(a) * d
+          fern.push([x, baseHeight(x, z) - 0.05, z, 0.8 + r() * 0.5])
+        }
+        this.ferns(fern)
+        return { inner: 50, h: baseHeight, w: (x, z) => { const f = 1 - smoothstep(18, 24, Math.hypot(x, z) + 4 * (noise2(x * 0.2, z * 0.2, 2) - 0.5)); return [1 - f, f, 0] } }
+      }
+      case 'deadwood': {
+        this.view = { camera: [-4, 7, 13], target: [0, 0.6, -0.5], radius: 12 }
+        const bark = photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
+        const end = photoMaterial(this.tex, 'planks_diff.jpg', null, { tint: '#d9b98c' })
+        // the fallen spruce: trunk, snapped branch stubs, a small root plate
+        const a = v3(-4.5, 0.32, 1.2), b = v3(5.5, 0.22, -2.6)
+        const parts = [limb(a, b, 0.36, 0.2, 9, 2.0, 3)]
+        for (let i = 0; i < 7; i++) {
+          const p = a.clone().lerp(b, 0.25 + i * 0.1), s = i % 2 ? 1 : -1
+          parts.push(limb(p, p.clone().add(v3(0.25 * s, 0.35 + r() * 0.4, 0.5 * s)), 0.06, 0.02, 5, 1.0))
+        }
+        this.mesh(mergeGeometries(parts)!, bark)
+        parts.forEach((g) => g.dispose())
+        const cap = new THREE.CircleGeometry(0.2, 9).rotateY(Math.PI / 2).rotateY(Math.atan2(-(b.z - a.z), b.x - a.x)).translate(b.x, b.y, b.z)
+        this.mesh(cap, end)
+        // stumps with their cut tops
+        const stumps: THREE.BufferGeometry[] = [], tops: THREE.BufferGeometry[] = []
+        for (const [x, z, rr, h] of [[2.6, 2.2, 0.42, 0.55], [-2.2, -2.8, 0.34, 0.75], [4.8, 0.9, 0.3, 0.4]]) {
+          stumps.push(limb(v3(x, -0.3, z), v3(x, h, z), rr * 1.15, rr, 9, 2.0))
+          tops.push(new THREE.CircleGeometry(rr, 9).rotateX(-Math.PI / 2).translate(x, h, z))
+        }
+        this.mesh(mergeGeometries(stumps)!, bark); this.mesh(mergeGeometries(tops)!, end)
+        stumps.forEach((g) => g.dispose()); tops.forEach((g) => g.dispose())
+        this.rocks([[-2.8, 0.2, 2.6, 1.1, 0.8, 0.9, 3], [0.8, 0.1, -3.6, 1.6, 0.9, 1.2, 5], [3.8, 0.05, -1.2, 0.6, 0.45, 0.55, 8], [-5.6, 0.1, -0.8, 1.3, 1.0, 1.1, 11]])
+        const bush = this.bushGeometry(9, 1.0, 1.4, 11)
+        const bm = foliageMaterial(this.tex, 'oak_leaves.png', '#9a9070')
+        this.mesh(place(bush, -0.5, 0, 3.6), bm); this.mesh(place(bush, 6.5, 0, -3.2, 1.2, 1.1, 1.2, 1), bm.clone())
+        bush.dispose()
+        this.ferns([[1.2, 0, 1.6, 1], [-1.4, 0, 0.2, 0.9], [2.6, 0, -0.6, 1.1], [-3.8, 0, 1.2, 0.8], [0.2, 0, 3.0, 1], [4.2, 0, 2.8, 0.9], [-1.2, 0, -2.0, 1.2], [3.0, 0, -3.6, 1]])
+        tree('spruce', -7, -9); tree('oak', 4, -11); tree('birch', -1, -10.5); tree('spruce', 9, -6, 0.9)
+        return { inner: 34, h: (x, z) => baseHeight(x, z) * 0.4, w: (x, z) => { const f = 1 - smoothstep(7, 12, Math.hypot(x, z) + 3 * (noise2(x * 0.3, z * 0.3, 3) - 0.5)); return [1 - f * 0.9, f * 0.9, 0.1 * f] } }
+      }
+      case 'river': {
+        this.view = { camera: [-4, 17, 30], target: [0, -0.5, -4], radius: 30 }
+        const line = riverLine()
+        const half = 5
+        this.waterRibbon(line, half + 1.6, -0.6)
+        const bank = (x: number, z: number) => lineDistance(line, x, z).d
+        this.rocks([[-6.5, -0.2, -4.8, 0.8, 0.6, 0.7, 4], [3.5, -0.25, -2.0, 0.6, 0.45, 0.6, 6], [9.5, -0.3, -0.4, 1.0, 0.7, 0.8, 9], [-2, -0.1, -15.5, 1.2, 0.8, 1.0, 13]])
+        tree('spruce', -14, -20); tree('oak', 0, -24, 1.1); tree('birch', 9, -19); tree('spruce', 15, -12, 0.9)
+        tree('birch', -16, 6); tree('oak', 14, 9, 0.9)
+        this.ferns([[-4, 0, 1.0, 1], [5, 0, 4, 0.9], [-9, 0, -12, 1.1], [7, 0, -9, 1]])
+        return {
+          inner: 64,
+          h: (x, z) => { const d = bank(x, z); return baseHeight(x, z) * 0.6 - 1.5 * smoothstep(half + 3, half - 0.5, d) + 0.25 * smoothstep(half + 1, half + 4, d) * (1 - smoothstep(half + 4, half + 9, d)) },
+          w: (x, z) => { const d = bank(x, z) + 1.5 * (noise2(x * 0.25, z * 0.25, 6) - 0.5); const mud = smoothstep(half + 5, half + 2, d); const f = smoothstep(14, 22, d) * 0.6; return [(1 - mud) * (1 - f), (1 - mud) * f, mud] },
+        }
+      }
+      case 'palisade': {
+        this.view = { camera: [7, 6.5, 15], target: [0, 1.8, 0], radius: 16 }
+        this.palisade(0, 0, 3)
+        this.torch(1.3, 0, 1.8)
+        tree('spruce', -8, -12); tree('oak', 3, -15); tree('spruce', 10, -10, 0.9); tree('birch', -2, -9)
+        return { inner: 40, h: (x, z) => baseHeight(x, z) * 0.3, w: (x, z) => { const trail = smoothstep(3.5, 1.2, Math.abs(z - 2.2) + 0.8 * (noise2(x * 0.4, z * 0.4, 8) - 0.5)) * 0.75; return [1 - trail, 0, trail] } }
+      }
+      case 'hollow': {
+        this.view = { camera: [2.5, 6.5, 15], target: [0, 1.5, -1.5], radius: 14 }
+        const rock = triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
+        this.rocks([
+          [-3.0, 1.1, -2.2, 2.0, 2.2, 2.6, 21], [3.0, 1.0, -2.0, 1.9, 2.0, 2.5, 23], [0, 1.6, -5.0, 4.6, 2.8, 2.2, 25],
+          [0.1, 3.25, -1.7, 4.4, 0.95, 3.1, 27], [-5.4, 0.4, 0.6, 1.2, 0.9, 1.1, 29], [5.0, 0.3, 0.9, 0.9, 0.7, 0.9, 31],
+        ], rock)
+        // the inside of the cave: its walls and roof seen through the mouth, darker (no sky reaches in)
+        const cave = triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#6a6460', key: 'rock-inner' })
+        cave.side = THREE.BackSide
+        this.mesh(new THREE.BoxGeometry(2.6, 2.5, 3.6).translate(0, 1.0, -3.0), cave, false)
+        this.ferns([[-1.9, 0, 1.0, 0.8], [2.0, 0, 1.4, 0.7], [-4.5, 0, 2.6, 1], [4.4, 0, 2.6, 0.9]])
+        tree('spruce', -6.5, 7.5); tree('spruce', 6.8, 8.5, 0.9); tree('oak', -8, -9); tree('spruce', 5, -10); tree('birch', 10, -3)
+        return { inner: 36, h: (x, z) => baseHeight(x, z) * 0.4 + 0.25 * smoothstep(3, 8, -z), w: (x, z) => { const mouth = smoothstep(3.2, 1.0, Math.hypot(x * 0.8, z + 1.0)); const f = 0.75; return [(1 - mouth) * (1 - f), (1 - mouth) * f, mouth] } }
+      }
+      case 'crypt': {
+        this.view = { camera: [6, 7, 14], target: [0, 0, -1.5], radius: 14 }
+        const stone = triplanarMaterial(this.tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { topMoss: 0.8, key: 'crypt' })
+        const g: THREE.BufferGeometry[] = []
+        const W = 4.6, D = 6.2, z0 = 0 // the crypt's front (with the door) at z0, the body runs north
+        const floor = -1.6, top = 1.7
+        const wall = (x: number, z: number, w: number, d: number, y0: number, y1: number, seed: number, broken = 0.7) => g.push(roughBox(w, y1 - y0, d, seed, 0.06, broken).translate(x, (y0 + y1) / 2, z))
+        wall(-W / 2 + 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top, 41) // west
+        wall(W / 2 - 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top - 0.3, 43, 1.1) // east, more broken
+        wall(0, z0 - D + 0.25, W, 0.5, floor - 0.4, top + 0.5, 45) // back gable wall
+        wall(-1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 47) // front, either side of the door
+        wall(1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 49)
+        wall(0, z0 - 0.25, 1.0, 0.5, floor + 2.0, top, 51, 0.2) // over the doorway (2.0 m high)
+        g.push(roughBox(1.5, 0.28, 0.62, 53, 0.03).translate(0, floor + 2.12, z0 - 0.2)) // lintel
+        // roof: the west half of the gable, broken short; a fallen slab leaning on the east wall
+        g.push(roughBox(2.9, 0.26, D * 0.62, 55, 0.05).rotateZ(0.42).translate(-1.2, top + 0.55, z0 - D * 0.62))
+        g.push(roughBox(2.6, 0.24, 2.2, 57, 0.05).rotateZ(-0.9).rotateY(0.2).translate(W / 2 + 0.9, -0.2, z0 - 2.4))
+        // steps down to the door, between two retaining walls
+        for (let i = 0; i < 6; i++) { const y = -0.27 * i, h = y - floor; g.push(new THREE.BoxGeometry(1.5, h, 0.58).translate(0, y - h / 2, z0 + 3.2 - i * 0.58)) }
+        wall(-1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 59, 0.15); wall(1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 61, 0.15)
+        this.mesh(mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x }))!, stone)
+        g.forEach((x) => x.dispose())
+        const dark = triplanarMaterial(this.tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#4a4644', key: 'crypt-inner' })
+        dark.side = THREE.BackSide
+        this.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2, z0 - D / 2), dark, false)
+        this.rocks([[-3.6, 0, 1.6, 0.5, 0.35, 0.5, 63], [3.4, 0, 2.8, 0.4, 0.3, 0.45, 65]], stone, 2)
+        this.ferns([[-3.4, 0, -1.2, 0.9], [3.2, 0, 0.8, 0.8], [-2.8, 0, -7.2, 1]])
+        tree('oak', -7.5, 5.5); tree('spruce', 7, -9); tree('birch', -6, -10); tree('spruce', -10, -3, 0.9)
+        const inPit = (x: number, z: number) => Math.abs(x) < 1.25 && z > z0 - 0.4 && z < z0 + 3.6
+        const inside = (x: number, z: number) => Math.abs(x) < W / 2 - 0.2 && z < z0 - 0.1 && z > z0 - D + 0.3
+        return {
+          inner: 36,
+          h: (x, z) => (inside(x, z) || inPit(x, z) ? floor - 0.05 : baseHeight(x, z) * 0.3),
+          w: (x, z) => { const near = smoothstep(5, 2.5, Math.hypot(x, (z + 2.5) * 0.7)); return [0.6 * (1 - near), 0.4 + 0.3 * near, 0.3 * near] },
+        }
+      }
+      case 'deepwood': {
+        this.view = { camera: [-12, 6, 10], target: [-2.5, 0.8, -1], radius: 16 }
+        const bark = photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
+        const base = v3(-1.5, 0.75, -1.0), tip = v3(15, 0.6, -7)
+        const dir = tip.clone().sub(base).normalize()
+        const parts = [limb(base, tip, 0.8, 0.35, 12, 2.0, 4)]
+        const side = v3(-dir.z, 0, dir.x)
+        for (let i = 0; i < 16; i++) { // roots fanning out of the upturned plate, some reaching back down into the earth
+          const a = (i / 16) * Math.PI * 2 + r() * 0.3
+          const out = side.clone().multiplyScalar(Math.cos(a) * 2.2).add(v3(0, Math.sin(a) * 2.2, 0))
+          const from = base.clone().add(v3(0, 0.6, 0)).add(out.clone().multiplyScalar(0.3))
+          const to = base.clone().add(v3(0, 0.6, 0)).add(out).add(dir.clone().multiplyScalar(-0.6 - r() * 0.8))
+          if (to.y < -0.3) to.y = -0.3 - r() * 0.3
+          parts.push(limb(from, to, 0.16, 0.03, 5, 1.0))
+        }
+        this.mesh(mergeGeometries(parts)!, bark)
+        parts.forEach((g) => g.dispose())
+        // the root plate: a slab of earth and roots stood on edge where the tree tore out of the ground
+        const plate = roughBox(0.7, 4.0, 4.2, 71, 0.35).rotateY(Math.atan2(-dir.z, dir.x)).translate(base.x - dir.x * 0.6, 1.15, base.z - dir.z * 0.6)
+        this.mesh(plate, triplanarMaterial(this.tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' }))
+        this.ferns([[-6, 0, 1.5, 1.1], [-4, 0, 3.0, 0.9], [-7.5, 0, -2, 1], [0, 0, 2.5, 1], [2.5, 0, -4.5, 1.1], [-5.5, 0, -4, 0.9]])
+        tree('spruce', -9, -11); tree('spruce', -13, -5); tree('oak', 4, 6); tree('spruce', -3, -10); tree('spruce', 8, 2.5, 0.9); tree('birch', 9, -12); tree('spruce', -18, -9)
+        const pit = (x: number, z: number) => Math.hypot(x - (base.x - dir.x * 2.2), (z - (base.z - dir.z * 2.2)) * 1.2)
+        return {
+          inner: 40,
+          h: (x, z) => baseHeight(x, z) * 0.5 - 1.6 * smoothstep(2.8, 0.9, pit(x, z)),
+          w: (x, z) => { const m = smoothstep(3.5, 1.5, pit(x, z)); return [0.1 * (1 - m), 0.9 * (1 - m), m] },
+        }
+      }
+      case 'resources': {
+        this.view = { camera: [0, 16, 27], target: [0, 0.5, -1.5], radius: 26 }
+        // water: a pond edge
+        const pond = { x: -17, z: -3, r: 5.5 }
+        const disc = new THREE.CircleGeometry(pond.r + 1.5, 40).rotateX(-Math.PI / 2).translate(pond.x, -0.45, pond.z)
+        const uvs = disc.attributes.uv as THREE.BufferAttribute, dp = disc.attributes.position as THREE.BufferAttribute
+        const flow = new Float32Array(dp.count * 2), col = new Float32Array(dp.count * 3)
+        const deep = new THREE.Color('#1e2a2c'), shallow = new THREE.Color('#3f4a44'), c = new THREE.Color()
+        for (let i = 0; i < dp.count; i++) {
+          uvs.setXY(i, dp.getX(i), dp.getZ(i)); flow[i * 2] = 0.3; flow[i * 2 + 1] = 1
+          c.copy(deep).lerp(shallow, smoothstep(pond.r - 2.5, pond.r + 0.5, Math.hypot(dp.getX(i) - pond.x, dp.getZ(i) - pond.z))); col.set([c.r, c.g, c.b], i * 3)
+        }
+        disc.setAttribute('aFlow', new THREE.BufferAttribute(flow, 2)); disc.setAttribute('color', new THREE.BufferAttribute(col, 3))
+        const wm = waterMaterial(); this.waters.push(wm); this.mesh(disc, wm, false)
+        this.rocks([[-12.2, -0.1, -1.0, 0.6, 0.4, 0.5, 81], [-20.5, -0.1, 1.8, 0.7, 0.5, 0.6, 83]])
+        // berry bush: leaves + dark red-black berries in bunches (<= 1.5k triangles)
+        const bush = this.bushGeometry(17, 1.1, 1.4, 12)
+        this.mesh(place(bush, -5, 0, 0.5), foliageMaterial(this.tex, 'oak_leaves.png', '#7d8a62'))
+        bush.dispose()
+        const berry = new THREE.IcosahedronGeometry(0.055, 0)
+        const berries = new THREE.InstancedMesh(berry, new THREE.MeshStandardMaterial({ color: '#3a0d14', roughness: 0.32, metalness: 0 }), 66)
+        const m = new THREE.Matrix4(), q = new THREE.Quaternion()
+        for (let i = 0; i < 66; i++) {
+          const bunch = Math.floor(i / 6), a = bunch * 2.4 + 0.3, e = 0.2 + (bunch % 3) * 0.32
+          const cx = Math.cos(a) * Math.cos(e) * 1.0, cy = 0.35 + Math.sin(e) * 1.0, cz = Math.sin(a) * Math.cos(e) * 1.0
+          berries.setMatrixAt(i, m.compose(v3(-5 + cx + (r() - 0.5) * 0.16, cy + (r() - 0.5) * 0.16, 0.5 + cz + (r() - 0.5) * 0.16), q, v3(1, 1, 1)))
+        }
+        this.add(berries, true)
+        // felling stand: a log pile, two stumps and an axe in the chopping block
+        const bark = photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
+        const end = photoMaterial(this.tex, 'planks_diff.jpg', null, { tint: '#d9b98c' })
+        const logs: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = []
+        const L = 3.2
+        for (const [row, n] of [[0, 3], [1, 2], [2, 1]]) for (let i = 0; i < n; i++) {
+          const rr = 0.2, x = 4.2 + (i - (n - 1) / 2) * 0.42, y = rr + row * 0.36
+          logs.push(limb(v3(x, y, -L / 2 - 0.8), v3(x, y, L / 2 - 0.8), rr, rr * 0.95, 8, 2.0))
+          for (const s of [-1, 1]) ends.push(new THREE.CircleGeometry(rr * (s < 0 ? 1 : 0.95), 8).rotateY(s < 0 ? Math.PI : 0).translate(x, y, s * L / 2 - 0.8))
+        }
+        for (const [x, z, rr, h] of [[7.3, 1.5, 0.36, 0.5], [2.6, 1.8, 0.3, 0.35]]) {
+          logs.push(limb(v3(x, -0.3, z), v3(x, h, z), rr * 1.15, rr, 9, 2.0))
+          ends.push(new THREE.CircleGeometry(rr, 9).rotateX(-Math.PI / 2).translate(x, h, z))
+        }
+        this.mesh(mergeGeometries(logs)!, bark); this.mesh(mergeGeometries(ends)!, end)
+        logs.forEach((g) => g.dispose()); ends.forEach((g) => g.dispose())
+        const handle = limb(v3(7.25, 0.46, 1.5), v3(7.0, 1.05, 2.05), 0.022, 0.02, 6, 1.0)
+        this.mesh(handle, photoMaterial(this.tex, 'planks_diff.jpg', null, { tint: '#b89a70' }))
+        const head = new THREE.BoxGeometry(0.05, 0.13, 0.2).rotateX(-0.75).translate(7.27, 0.52, 1.46)
+        this.mesh(head, new THREE.MeshStandardMaterial({ color: '#3a3a3c', metalness: 0.7, roughness: 0.45 }))
+        // quarry face with loose stones at its foot
+        const quarry = triplanarMaterial(this.tex, 'quarry_diff.jpg', 'quarry_nor.jpg', 1.8, { key: 'quarry' })
+        const q2: THREE.BufferGeometry[] = [
+          roughBox(8, 4.6, 3, 91, 0.5).translate(17, 2.0, -5.5), roughBox(3.2, 2.4, 2.4, 93, 0.35).translate(14.5, 1.0, -2.6),
+          roughBox(2.8, 1.5, 2.2, 95, 0.3).translate(19.5, 0.55, -2.8), roughBox(4, 5.6, 3, 97, 0.5).translate(22.5, 2.4, -6.5),
+        ]
+        this.mesh(mergeGeometries(q2)!, quarry)
+        q2.forEach((g) => g.dispose())
+        const stone = rockGeometry(5, 1, 0.35)
+        const loose = new THREE.InstancedMesh(stone, quarry, 26)
+        for (let i = 0; i < 26; i++) {
+          const s = 0.14 + r() * 0.32
+          loose.setMatrixAt(i, m.compose(v3(13 + r() * 9, s * 0.3, -1 + r() * 2.6), q.setFromAxisAngle(v3(0, 1, 0), r() * 6), v3(s * 1.2, s, s)))
+        }
+        this.add(loose, true)
+        tree('spruce', -22, -12); tree('oak', -9, -11); tree('birch', 3, -9); tree('spruce', 10, -12, 0.9); tree('oak', 27, -14)
+        return {
+          inner: 56,
+          h: (x, z) => baseHeight(x, z) * 0.4 - 1.3 * smoothstep(pond.r + 1.2, pond.r - 1.2, Math.hypot(x - pond.x, z - pond.z)),
+          w: (x, z) => {
+            const pd = Math.hypot(x - pond.x, z - pond.z), mud = Math.max(smoothstep(pond.r + 3, pond.r + 0.5, pd), smoothstep(6, 2, Math.hypot(x - 17, (z + 2) * 1.5)) * 0.8)
+            const chips = smoothstep(4, 1.5, Math.hypot(x - 5, z - 0.3)) * 0.7
+            return [(1 - mud) * (1 - chips), chips * (1 - mud), mud]
+          },
+        }
+      }
+    }
+  }
+
+  /** Day / Dusk / Night: torches burn from Dusk; the water reflects that phase's sky. */
+  setPhase(phase: FangPhase, sky: THREE.Texture | null) {
+    const on = LIGHT_KEYS[phase].torches
+    this.flames.forEach((f) => { f.uniforms.fOn.value = on ? 1 : 0 })
+    this.flameMeshes.forEach((o) => { o.visible = on })
+    this.waters.forEach((w) => { w.envMap = sky; w.envMapIntensity = phase === 'night' ? 0.5 : 0.8; w.needsUpdate = true })
+  }
+
+  update(_dt: number, now: number, camera: THREE.Camera) {
+    const t = now / 1000
+    this.flames.forEach((f) => { f.uniforms.fTime.value = t })
+    this.waters.forEach((w) => { w.userData.time.value = t })
+    this.forests.forEach((f) => f.update(camera))
+  }
+
+  dispose() {
+    this.disposed = true
+    this.group.removeFromParent()
+    this.forests.forEach((f) => f.dispose())
+    this.owned.forEach((o) => o.dispose())
+    this.trees.dispose()
+    this.tex.dispose()
+  }
+}
+
+/**
+ * One 4 m wall segment (<= 300 triangles, cto R2): sharpened logs (bark shafts, fresh-cut pale points by vertex
+ * colour), a rail on the walkway side and two struts. Origin at the segment's foot centre; walkway side +z.
+ */
+export function palisadeSegment(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = []
+  const paint = (g: THREE.BufferGeometry, c: [number, number, number]) => {
+    const n = g.attributes.position.count, a = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) a.set(c, i * 3)
+    g.setAttribute('color', new THREE.BufferAttribute(a, 3))
+    return g
+  }
+  for (const l of palisadeLogs(1)) {
+    const tipLen = 0.42
+    const base = v3(l.x, -0.4, 0), neck = v3(l.x + l.lean * (l.h - tipLen), l.h - tipLen, 0), point = v3(l.x + l.lean * l.h, l.h, 0)
+    parts.push(paint(limb(base, neck, l.r, l.r * 0.97, 6, 2.0), [1, 1, 1]))
+    const cone = new THREE.ConeGeometry(l.r * 0.97, tipLen, 5, 1, true).translate(0, tipLen / 2, 0)
+    cone.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), point.clone().sub(neck).normalize())).translate(neck.x, neck.y, neck.z)
+    parts.push(paint(cone, [2.1, 1.75, 1.35]))
+  }
+  parts.push(paint(limb(v3(-2, 1.12, 0.2), v3(2, 1.12, 0.2), 0.075, 0.07, 5, 2.0), [0.9, 0.9, 0.9]))
+  for (const x of [-1.2, 1.2]) parts.push(paint(limb(v3(x, -0.2, 1.3), v3(x, 1.05, 0.26), 0.07, 0.06, 5, 2.0), [0.9, 0.9, 0.9]))
+  const g = mergeGeometries(parts)!
+  parts.forEach((p) => p.dispose())
+  return g
+}
+
+/** A torch's parts at its foot (0, 0, 0): post, iron basket + rim, pitch rag, flame quads. */
+export function torchParts(): { post: THREE.BufferGeometry; iron: THREE.BufferGeometry; rag: THREE.BufferGeometry; flame: THREE.BufferGeometry } {
+  const post = limb(v3(0, -0.3, 0), v3(0, TORCH.post - 0.12, 0), 0.075, 0.06, 6, 2.0)
+  const basket = new THREE.CylinderGeometry(0.12, 0.075, 0.26, 8, 1, true).translate(0, TORCH.post - 0.02, 0)
+  const rim = new THREE.TorusGeometry(0.12, 0.012, 4, 8).rotateX(Math.PI / 2).translate(0, TORCH.post + 0.11, 0)
+  const iron = mergeGeometries([basket, rim])!
+  basket.dispose(); rim.dispose()
+  const rag = new THREE.CylinderGeometry(0.09, 0.07, 0.22, 7).translate(0, TORCH.post, 0)
+  const quads = [0, Math.PI / 2].map((a) => new THREE.PlaneGeometry(0.5, 0.95).translate(0, 0.475 + TORCH.post + 0.04, 0).rotateY(a + 0.4))
+  const flame = mergeGeometries(quads)!
+  quads.forEach((g) => g.dispose())
+  return { post, iron, rag, flame }
+}
+
+/** The walkway plank resting on the rail (one box, 12 triangles). */
+export function walkwayGeometry(): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(3.96, 0.06, 0.42).translate(0, 1.22, 0.42)
+  const uv = g.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * 0.25)
+  return g
+}
+
+export { tris }

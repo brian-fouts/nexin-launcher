@@ -174,7 +174,7 @@ export const LANDSCAPES: Landscape[] = [ICE_FIELD]
  * trees the spots to plant them on ([x, z, scale] in tiles).
  */
 export type Piece = {
-  id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water' | 'Weather'; blurb: string; map: TileMap
+  id: string; name: string; group: 'Trees' | 'Rocks' | 'Snow' | 'Ice' | 'Water' | 'Weather' | 'Of Fire and Fang'; blurb: string; map: TileMap
   trees?: [number, number, number][]
   /** Extra scenery to show (none if left out: a piece shows only what it's about). */
   props?: Prop[]
@@ -182,7 +182,15 @@ export type Piece = {
   fog?: boolean
   /** Frozen waves shaping its ice. */
   ripples?: Ripple[]
+  /** Of Fire and Fang: built by fangLand (its own ground, trees and light rig, with the Day / Dusk / Night switch). */
+  fang?: FangKind
+  /** Waiting for the owner's review: what to look at (flagged in the list). */
+  review?: string
 }
+
+/** The Of Fire and Fang pieces (art brief docs/art/of-fire-and-fang.md, step 4a, deliverable 4). */
+export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
+const FANG_REVIEW = 'step 4a look check: real textures, autumn palette; try Day, Dusk and Night'
 
 /** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
 export type PropKind = 'log' | 'snowman' | 'rock-round' | 'rock-slab' | 'rock-spire' | 'rock-split' | 'puddle' | 'waterfall'
@@ -283,6 +291,18 @@ export const PIECES: Piece[] = [
   { id: 'fast', name: 'Fast ice', group: 'Ice', blurb: 'Polished blue ice with speed streaks: you slide faster.', map: ring('f') },
   { id: 'sea', name: 'Polar sea with floes', group: 'Water', blurb: 'Open water with ice floes you can stand on.',
     map: ['########', '#~~~~~~#', '#~..~~~#', '#~..~.~#', '#~~~~.~#', '#~~~~~~#', '########'] },
+  ...([
+    ['ground', 'Ground', 'Three grounds side by side: the meadow (grass and leaf litter), the forest floor under the trees (fallen oak and birch leaves) and the muddy river bank / trail.'],
+    ['trees', 'Spruce, oak and birch', 'Each tree near (as you see it up close) with its far version beside it (what the game draws past 60 m).'],
+    ['forest', 'Forest patch', 'About twenty spruces, oaks and birches on the forest floor, ferns between them. Zoom out: trees past 60 m switch to their far version.'],
+    ['deadwood', 'Fallen trunk, stumps, rocks, ferns', 'A fallen spruce, stumps, mossy rocks, bushes and bracken.'],
+    ['river', 'River bend', 'A cold dark river bending past muddy banks, the water flowing.'],
+    ['palisade', 'Palisade with torch', 'Three 4 m wall segments of sharpened logs (3 m high), braces and a walkway plank inside, and a torch on a post: lit from Dusk.'],
+    ['hollow', 'Nest: the Hollow', 'A cave mouth under a rock shelf, in the shade of spruces: where a vampire sleeps out the day.'],
+    ['crypt', 'Nest: the Crypt', 'A ruined stone crypt with a broken roof and steps down to its doorway.'],
+    ['deepwood', 'Nest: the Deep Wood', 'A root hollow under a fallen giant tree, deep in the wood.'],
+    ['resources', 'Resource spots', 'What the village gathers: water at the pond edge, a berry bush, a felling stand (log pile, stumps, axe in the block) and a quarry face with loose stones.'],
+  ] as const).map(([fang, name, blurb]): Piece => ({ id: `fang-${fang}`, name, group: 'Of Fire and Fang', blurb, map: ['#'], fang, review: FANG_REVIEW })),
 ]
 
 /** What each surface is, for the page's key and the games' rules. */

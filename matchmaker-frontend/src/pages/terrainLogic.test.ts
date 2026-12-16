@@ -76,7 +76,7 @@ describe('surface masks', () => {
 
 describe('terrain pieces', () => {
   it('has trees, rocks, snow, ice and water, each a rectangular patch with unique ids', () => {
-    expect(new Set(PIECES.map((p) => p.group))).toEqual(new Set(['Trees', 'Rocks', 'Snow', 'Ice', 'Water', 'Weather']))
+    expect(new Set(PIECES.map((p) => p.group))).toEqual(new Set(['Trees', 'Rocks', 'Snow', 'Ice', 'Water', 'Weather', 'Of Fire and Fang']))
     expect(new Set(PIECES.map((p) => p.id)).size).toBe(PIECES.length)
     for (const p of PIECES) expect(new Set(p.map.map((r) => r.length)).size).toBe(1)
   })

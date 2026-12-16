@@ -6,9 +6,13 @@ import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
 import { FRAMES, TERRAIN_ENTRIES, frameUrl, initialTerrain, toggleState, type FrameEntry } from './terrainFrames'
 import { showInAddress } from './shareLink'
+import { FANG_PHASES, startPhase, type FangPhase } from './fangLogic'
 import './menagerie.css'
 
-const GROUPS = [...new Set(PIECES.map((p) => p.group))]
+/** Groups with pieces waiting for the owner's review come first (like the flagged frames). */
+const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p) => p.group))]
+const PHASE_NAMES: Record<FangPhase, string> = { day: 'Day', dusk: 'Dusk', night: 'Night' }
+
 /** The game-drawn entries' groups (2D art in a frame), listed first: flagged ones wait for the owner's review. */
 const FRAME_GROUPS = [...new Set(FRAMES.map((f) => f.group))]
 /** A rippled piece's slider start: its first source's amplitude and intensity. */
@@ -23,6 +27,7 @@ export default function Terrain() {
   const [rip, setRip] = useState(() => ripOf(start.piece))
   const [frame, setFrame] = useState<FrameEntry | null>(start.frame)
   const [toggles, setToggles] = useState<Record<string, boolean>>(() => (frame ? toggleState(frame) : {}))
+  const [phase, setPhase] = useState<FangPhase>(() => startPhase(window.location.search))
 
   useEffect(() => {
     let disposed = false
@@ -30,6 +35,7 @@ export default function Terrain() {
       if (disposed || !host.current) return
       const s = new TerrainScene(host.current)
       sceneRef.current = s
+      s.setPhase(phase)
       s.show(piece)
       setLoading(null)
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
@@ -48,6 +54,10 @@ export default function Terrain() {
     showInAddress('terrain', TERRAIN_ENTRIES, p)
     sceneRef.current?.show(p)
     setRip(ripOf(p))
+  }
+  function light(p: FangPhase) {
+    setPhase(p)
+    sceneRef.current?.setPhase(p)
   }
   function tune(k: 'amp' | 'freq', v: number) {
     const next = { ...rip, [k]: v }
@@ -78,7 +88,7 @@ export default function Terrain() {
               <h2>{g}</h2>
               {PIECES.filter((p) => p.group === g).map((p) => (
                 <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
-                  <span>{p.name}</span>
+                  <span>{p.name}{p.review && <em className="mng-flag">Review</em>}</span>
                 </button>
               ))}
             </div>
@@ -87,8 +97,17 @@ export default function Terrain() {
         <section className="mng-stage">
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption"><b>{piece.name}</b> · {piece.blurb}</div>
+            <div className="mng-caption"><b>{piece.name}</b> · {piece.blurb}{piece.review && <><br /><span className="mng-review">Review: {piece.review}</span></>}</div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
+            {piece.fang && !frame ? (
+              <div className="mng-sliders mng-light" role="group" aria-label="Light">
+                <div className="mng-buttons">
+                  {FANG_PHASES.map((p) => (
+                    <button key={p} className={'mng-pick' + (p === phase ? ' on' : '')} aria-pressed={p === phase} onClick={() => light(p)}>{PHASE_NAMES[p]}</button>
+                  ))}
+                </div>
+              </div>
+            ) : null}
             {piece.ripples?.length ? (
               <div className="mng-sliders">
                 <label>Amplitude <input type="range" aria-label="Amplitude" {...RIPPLE_SLIDERS.amp} value={rip.amp}
