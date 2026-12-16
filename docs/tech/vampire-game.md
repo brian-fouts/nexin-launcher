@@ -21,6 +21,7 @@ firmed up once the design's open questions 1-4 and 8 are answered; the cto revie
 |---|---|
 | Day/night clock | Server-owned phase + time-to-next-phase in every view; HUD top bar shows it (not over the play area). Lighting on the client follows it. |
 | Fog of war + light | Per-player views. Vision radius depends on phase and light sources (torches, fires, buildings). No shared perception helper exists in arcade-backend yet: build one here (`arcade/games/perception.py`: `can_see(viewer, target)` + last-seen memory) so bots and views use the same rule, and later games can reuse it. |
+| Per-player knowledge (owner Q8) | Human players do NOT share team vision. Each player's view = their hero's sight + manned watchtowers + reports that arrived (units reaching the hero/bell, bells heard, signal fires seen). Server keeps a per-player "known" map with timestamps; the view sends live entities in sight and last-known markers otherwise. Bots use the same knowledge store. |
 | Asymmetric sides | Separate unit tables and command sets per side; per-side views (humans never receive hidden vampire positions). |
 | Economy + building | Gather/deliver, build grid or free placement, walls with HP and gates that own units pass. Reuse Castle Squabble's slot index pattern (tech U2) if grid-based. |
 | Unit conversion | Capture/possess moves a unit between sides (owner and team change, stats change). One code path, tested both ways. |

@@ -46,7 +46,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 5. ~~Blood~~ answered 2026-12-16.
 6. ~~Sunlight~~ answered 2026-12-16 (nest raids got a default).
 7. ~~Resources and buildings~~ answered 2026-12-16.
-8. The human hero's extra verbs.
+8. ~~The human hero's extra verbs~~ answered 2026-12-16.
 9. Win details: do creatures/enchanted humans keep the vampire side alive; is a dead vampire out for good?
 10. Look: 2D canvas or 3D three.js; tone (spooky-serious, cartoony).
 11. Map: fixed, several, or generated; size.
@@ -99,6 +99,12 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > more damaging the longer they remain in the sun"
 - 2026-12-16, Q7/12 resources and buildings: > "lets say that resources include: food, water, wood, stone, iron. all of
   those buildings make sense" (the buildings offered: walls, gates, watchtowers, torches/braziers, traps, kennel, chapel)
+- 2026-12-16, Q8/12 hero verbs and information:
+  > "leading a raid, attacking a nest, commanding workers/soldiers. dealing with sick/possessed humans. keeping animals
+  > out. commanding the building of fortifications and expansion. leading quests. actions taken by the workers and
+  > soldiers are effectively the consequence of the human player's command. but access to information is not
+  > immediate. a vampire attack on the south end of town isn't instantly known by the north end without line of sight,
+  > alarm bells, signal fires, or crossing that path."
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -153,6 +159,13 @@ outside is a choice with a price (matches "consequence of choice").
   shadows, because the damage grows exponentially the longer it stays in the sun.
 - **Resources:** food, water, wood, stone, iron (5 HUD top-bar slots; the shared HUD has 6).
 - **Buildings:** walls, gates, watchtowers, torches/braziers, traps, kennel (dogs), chapel.
+- **Human hero (commander):** leads raids, attacks nests, commands workers and soldiers, deals with sick/possessed
+  humans (banish/execute), keeps animals out, commands building of fortifications and expansion, leads quests.
+  Workers' and soldiers' actions are the consequence of the player's commands.
+- **Units:** villagers split into **workers** and **soldiers**.
+- **Information travels (key rule):** a player does not know what happens out of sight. An attack on the south end
+  isn't known in the north without line of sight, **alarm bells**, **signal fires**, or someone crossing that path.
+  Knowledge is per player, not shared team vision.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -185,6 +198,13 @@ outside is a choice with a price (matches "consequence of choice").
   the light are gone), traps (iron; snare or spikes, hidden from vampires), kennel (food; trains tracking dogs),
   chapel (stone; villagers inside at night can't be possessed and recover from natural sickness, does NOT reveal
   possession), well (stone; water inside the walls), storehouse (deliver point). Costs set by the game-designer.
+- *default (information):* each human player sees what their hero sees, plus what manned watchtowers see. A worker or
+  soldier who sees something reports it when they reach the hero or a bell. Alarm bell (building): rung by any unit
+  in earshot of trouble, heard village-wide; the player gets a direction marker, not a picture. Signal fire: lit by a
+  unit far out, seen from any watchtower/hero with line of sight. The map shows last-known info, greyed out.
+- *default (orders):* orders reach units instantly (keeps control playable); only information is delayed.
+- *default (quests):* a quest is a hero-led mission outside the walls with a goal the map offers each day (clear a
+  wolf den, reach the iron mine, follow a blood trail, rescue a lost worker).
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
