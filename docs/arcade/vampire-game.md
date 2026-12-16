@@ -68,6 +68,7 @@ Design tests that follow from this (every rule added later is checked against th
 - 2026-12-16, Q1 (what a human player controls):
   > "the human team is generally controlling a villiage, but we probably want 1 hero unit per player that is
   > essentially the commander of the team with extra verbs"
+- 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
 
@@ -79,6 +80,8 @@ Design tests that follow from this (every rule added later is checked against th
 - **Teams:** the human team can be all bots, one player, or many players. Each team (humans and vampires) supports at
   least 2 people and can scale further (max still to set). So a vampire team can have several vampires, one per player.
   Bots fill seats (bots perceive fairly, arcade rule).
+- **Team sizes:** minimum 1 player vs a bot team; maximum 6 v 6 (up to 6 humans + 6 vampires = 12 players). Sides
+  can be uneven in between; empty seats are bots. With 6 vampires there are 6 vampire heroes at night.
 - **Human players:** the human team controls one shared village (villagers, buildings: RTS-style). Each human player
   also has **1 hero unit**, a commander with extra verbs (abilities villagers don't have). Which verbs: open.
 - **Social fun (owner):** shared challenges, victories and defeats with friends. Team play must give teammates reasons
@@ -93,7 +96,6 @@ outside is a choice with a price (matches "consequence of choice").
 ### Follow-ups raised (asked later, one at a time)
 - Who may order which villagers when several humans share the village (anyone orders anyone, or claimed groups)?
 - The human hero's extra verbs (e.g. rally, build special defenses, cure enchantment, light torches, inspire).
-- Max players per team, and the ratio humans : vampires.
 - What does an influenced/enchanted human do: spy, sabotage, open a gate, walk out at night, fight for the vampire?
   Can humans cure it?
 - How blood works: a meter that drains over time? Fed by humans only, or by animals too? What happens at zero?

@@ -28,6 +28,11 @@ firmed up once the design's open questions 1-4 and 8 are answered; the cto revie
 | Bots, both sides | Day bots: gather/build by a simple plan. Night bots: vampire picks a target it can see or remembers; humans hold inside walls. Fair perception rule applies. |
 | Win check | Each tick: a side with no live units loses (which units count is design question 7). |
 
+## Scale (owner 2026-12-16)
+
+Up to 6 v 6 = 12 players (catalog `players` (1, 12), seats per side like Castle Squabble). Size the tick and snapshot
+budgets for 12 players + a full village (villagers count still to set) + 6 vampires + their enchanted creatures.
+
 ## Budgets (carried over from the arcade baseline, cto confirms)
 
 - Server tick ≤ 10 ms median on a Pi 5 at the design's max units; CI test asserts the ceiling and prints the number.
