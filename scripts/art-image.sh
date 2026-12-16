@@ -91,7 +91,11 @@ pin_locks() {
 # sha256 of every file, path-sorted: "hash  relative/path" lines
 art_files() { (cd "$1" && find . -type f ! -name '.DS_Store' | sed 's#^\./##' | LC_ALL=C sort | while IFS= read -r f; do
   printf '%s  %s\n' "$(shasum -a 256 "$f" | cut -c1-64)" "$f"; done) ; }
-art_tag() { echo "$1-$(art_files "$2" | shasum -a 256 | cut -c1-12)"; }
+# ART_FORMAT is part of the tag: bump it when the image's layout changes without the files changing (format 2,
+# 2026-12-17: art_context makes files 0644/dirs 0755; format 1 images kept the source's 0700 modes and the tag reuse
+# made the fixed script re-pin the broken image).
+ART_FORMAT=2
+art_tag() { echo "$1-$({ echo "format $ART_FORMAT"; art_files "$2"; } | shasum -a 256 | cut -c1-12)"; }
 
 # the asset gate (plan 2026-12-08 step 15b): needs node (any version >= 16), no npm packages, no network
 art_check() {

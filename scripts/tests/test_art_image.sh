@@ -21,6 +21,7 @@ has "listing: paths are relative to the folder" "  characters/x.glb" "$l"
 t1=$(art_tag svc "$T/a")
 [[ "$t1" =~ ^svc-[0-9a-f]{12}$ ]]; check "tag: service + content hash" 0 $?
 check "tag: same files, same tag" "$t1" "$(art_tag svc "$T/a")"
+[[ "$(ART_FORMAT=1 art_tag svc "$T/a")" != "$t1" ]]; check "tag: new image format, new tag (no reuse of a format-1 image)" 0 $?
 echo three > "$T/a/y.txt"
 [[ "$(art_tag svc "$T/a")" != "$t1" ]]; check "tag: changed file, new tag" 0 $?
 lock=$(lock_text svc REF@sha256:abc "$l")
