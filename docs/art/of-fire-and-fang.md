@@ -57,9 +57,9 @@ sprite on the ground (L1). Transitions lerp uniforms and fog only (L3). Shadow: 
 
 | Phase (Normal speed) | Directional | Hemisphere sky / ground | Fog | Look |
 |---|---|---|---|---|
-| **Day** (300 s) | sun `#fff1dc`, 1.0, elevation 35-45°, from the south-east | `#b8c4cf` / `#4a4234`, 0.45 | `#9aa3a3`, far 220-300 m | overcast-bright autumn; shadows soft but clearly there (shade is gameplay: tree and building shade must be visible on the ground) |
-| **Dusk** (last 20 s of day) | sun `#ffb27a`, 0.6, elevation 8-12° (long shadows) | `#c9805a` / `#2e2630`, 0.35 | `#6e5560`, 140-200 m | amber to violet; torches visibly light up here |
-| **Night** (240 s) | moon `#9fb3d9`, 0.30-0.40, elevation 45° | `#2b3550` / `#14121a`, 0.30 | `#1a2030`, 60-120 m | **moonlit, never pitch black** (targets below) |
+| **Day** (300 s) | sun `#fff1dc`, 1.0, elevation 35-45°, from the south (matches the shade in fang_maps.py) | `#b8c4cf` / `#4a4234`, 0.45 | `#9aa3a3`, far 220-300 m | overcast-bright autumn; shadows soft but clearly there (shade is gameplay: tree and building shade must be visible on the ground) |
+| **Dusk** (last 20 s of day) | sun `#ffb27a`, 0.6, elevation 8-12°, from the south-west (long shadows); ground mean between Night and Day, never below Night | `#c9805a` / `#2e2630`, 0.35 | `#6e5560`, 140-200 m | amber to violet; torches visibly light up here |
+| **Night** (240 s) | moon `#9fb3d9`, 0.30-0.40, elevation 45°, from the north | `#2b3550` / `#14121a`, 0.30 as hue; intensity is whatever meets the targets (4a: sky fill ~9.5x, exposure 1.9) | `#1a2030`, 60-120 m | **moonlit, never pitch black** (targets below) |
 | **Dawn** (first 20 s) | sun `#e8b8a8`, 0.5, elevation 8-12° | `#8c95a8` / `#2e2a2e`, 0.35 | `#a0a2a8` mist, 80-140 m | cold pink-grey mist, lifting |
 
 Measurable night targets (rendered frame, game camera, sRGB luminance 0-1):
