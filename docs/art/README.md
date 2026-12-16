@@ -68,6 +68,13 @@ github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still 
   like real animals pushed darker (a Harpy screeches like a raptor/owl, not a human or a cartoon); cut, mono,
   normalized, credited in that game's `public/sfx/CREDITS.txt` with author, URL and edits. Brief:
   [castle-squabble.md](castle-squabble.md#step-11-brief-2026-12-14-harpy-shriek-sound-game--menagerie-shriek-button).
+- **Sounds made for Nexin (2026-12-17):** besides CC0 clips, we may make our own sounds: synthesized with sox,
+  Web Audio rendered offline, or a script in `tools/sfx/`. They must be original work: no samples from non-CC0
+  sources. Credit each in `public/sfx/CREDITS.txt` as "made for Nexin (CC0)" with the generating script or the
+  recipe. All game sounds are soft and harmonic: no clicks or pops (attack >= 15 ms), little energy above 4 kHz, and
+  tonal clips tuned to one pentatonic scale per game, so overlapping sounds never clash. Files are mastered to one
+  level, and loudness is set per event in code. Brief, targets and measurement: [arcade-sounds.md](arcade-sounds.md)
+  (owner tps 2026-12-16: "less loud, and more.. harmonic? they feel sharp on my ears").
 - **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
   either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
   straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge

@@ -158,3 +158,55 @@ name and link it.
 - **Combat text:** BULLSEYE still carries a 🎯 emoji (plan step 7 removes it with the HEADSHOT text).
 - **Grass specks:** the evenly spread white specks in the grass tile may read as snow (README ground-dressing rule);
   keep the yellow flowers, drop or cluster the white.
+
+## Part E: Bloodletter item icon (2026-12-17, tps feedback plan step 11)
+
+> Plan: [docs/feedback-2026-12-17.md](../feedback-2026-12-17.md#steps) steps 11-14, item d3ff0928 ("a Bloodletter
+> item that causes the hooked enemy to lose health for the distance that they are dragged"). Rig, frame and atlas
+> contract: [chonk-sticks.md](chonk-sticks.md) "G. Item icons". The game-dev wires it into step 14, which waits
+> for this icon (no dev graphics).
+
+**The icon.** The 9th cell of the items atlas, `bloodletter`, at (320, 320) (the cell that is empty today). The
+atlas stays 480 x 480.
+
+| Key | Subject | Reads as |
+|---|---|---|
+| `bloodletter` | the meat hook's head alone (no chain) with a row of 5-6 crude saw teeth filed into the inside of its curve; three dark blood drips hang from the teeth and the point, and a short broken line of 4-5 drops trails behind it on the transparent ground, in the direction it was dragged | a hook that bleeds what it drags |
+
+- **Tell it apart from the other hook icons.** Backhook has a reverse barb and its chain. Bouncy has a palisade log
+  and a kinked chain. Bloodletter has no chain, saw teeth on the inside curve, and drips plus a trail of drops.
+  The saw teeth and the drop trail must still read at 84 px and in greyscale.
+- **Materials:**
+  - Iron: the same dark worn iron as the other hook icons, roughness ~0.7, no chrome, edge wear where the teeth
+    were filed.
+  - Blood: dark and slightly brown (#5a1410 .. #7a1c16), wet (roughness ~0.25) but not glossy-bright. Drips only.
+    No pool, spray or gore: the game shows blood only as drips.
+- **Lighting:** the same rig as the 8 item icons: three-quarter camera 20-30° above, warm key upper left, cool
+  fill, rim light, transparent background.
+  - The subject fills ~70% of the frame and stays clear of the hotkey and charges corners.
+  - No text, emoji or glow.
+- **In game:** nothing changes the look of the hook or the dragged chonk (plan AD3). No blood trail, particles or
+  numbers: the dragged chonk's health bar dropping is the only cue. The icon is the only new art.
+- **Delivery:**
+  - The atlas is re-baked with the same rig, and the 8 old frames stay pixel for pixel.
+  - The new hashed `items-<hash>.png` and `items.json` frame `bloodletter` are added; growth is at most 20 KB
+    and the total stays within 256 KB.
+  - `atlasProblems` covers 9 keys.
+  - /credits: extend the Chonk item icons row (hook made in code, baked with the shop rig).
+
+### Review images (Part E)
+
+1. The new cell at 2x on black and on the stone HUD colour.
+2. The 9 item icons side by side at 84 px, in colour and in greyscale, plus the shop popover at 1280x720 with
+   Bloodletter hovered.
+3. The `Chonk item icons` Menagerie entry flagged for the owner.
+
+### Done means (Part E)
+
+1. At 84 px a player reads "a jagged hook that makes them bleed". It isn't mistaken for Backhook or Bouncy in
+   the greyscale strip: no chain, the teeth are visible, the drop trail is visible.
+2. It sits in the set: same rig, light, scale and iron as the other 8 icons, not brighter or glossier.
+3. The blood is dark and matte-wet, drips and drops only, with no pool, spray or gore. No text, emoji or glow.
+4. Clean alpha (no halo or specks). The 8 old frames are unchanged, the atlas is 480 x 480 at <= 256 KB, the atlas
+   check passes for 9 keys, and the credits row is present.
+5. In game nothing else changes: no trail, particles or numbers on a bleeding chonk.
