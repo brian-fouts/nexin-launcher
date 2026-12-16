@@ -288,3 +288,138 @@ shots of the same moments taken on the live site before the deploy, for the size
 - **Hold'em and Tower Defense keep their own palettes** (Hold'em's cabaret pink/cyan/orange, TD's own bars); the
   stone/iron slot look is for the arcade HUD. The rule that applies to them is the layout one: nothing over the table
   or map, messages in their bars.
+
+## Bottom-panel message log + CTF layout (2026-12-17, tps feedback plan step 1)
+
+> Plan: [docs/feedback-2026-12-17.md](../feedback-2026-12-17.md#steps) steps 1, 2, 7 (+ 4, 8 for what goes in the
+> log). Tech: [docs/tech/feedback-2026-12-17.md](../tech/feedback-2026-12-17.md) G1-G2, F2-F3; hud-messages.md H1-H3.
+> Owner (tps, da285863): "6 inventory slots on the right, and then the player actions on the left ... 3(w) x 2(h)
+> grid ... the scoreboard needs to be arranged vertically ... a message log in the bottom of the hud that says who
+> got killed by who with what". Rules that hold: the HUD never resizes and the play area stays clear. Only the
+> inside of the bottom panel changes.
+
+**Fixed numbers (unchanged, every game):** BAR_H 194, TOP_H 40, PAD 10, content row y 10..156 (ROW_H 146), hint
+row y 162..184 (HINT_H 22, full width, unchanged). All y values below are panel coordinates. Widths switch at
+1500 px: below it, use the 1280 column; from 1500 up, use the 1920 column. Nothing may overlap down to 1280. Below
+1280 is not checked in this step.
+
+### The shared log (`.hud-log`, step 2), the same in every game that uses it
+
+- **Place:** the top of the left column, where the status box is today. The status box shrinks to the strip
+  under the log. The left column widens from 260 to **340 px** (1280) / **400 px** (>= 1500) in games that use the
+  log (Chonk, CTF, the escape games). Other games keep 260. `LEFT_W` becomes a per-game value that `barLayout`
+  and `freeWidth` take as an input, and CSS reads the same value from a variable (`--hud-left-w`).
+  - Log box: y 10..102 (92 px). 5 rows of 16 px (font 600 12px/16px system-ui), padding 6px 10px.
+  - Status strip: y 108..156 (48 px), the same recess, at most 2 lines (13px/1.4, `-webkit-line-clamp: 2`).
+    Respawn countdowns and "(down)" stay the first words, so a cut only removes the end.
+  - Hover: a tile's description shows in a box covering the whole left column (y 10..156), only while the
+    pointer is over the tile. It is inside the HUD, so the play view stays clear. It disappears on leave.
+- **Look:** the carved recess (`--hud-recess`, `--hud-recess-shadow`), like Skimmer's feed. Newest line at the
+  **bottom**. The box is always there; empty rows stay blank.
+  - Older lines step down in opacity: newest 1.0, then 0.85, 0.7, 0.6, 0.55, set by one class per row node
+    (D4, G1 ring of 5).
+  - A new line fades in over 150 ms. No slide, glow, flash or shake.
+- **Colours** (whole line one colour, HUD palette only):
+  - Your kills and good news (BULLSEYE, a flag captured by your team): `--hud-brass-hi`.
+  - Your deaths: `--hud-danger-text`.
+  - Everything else: bone `--hud-text`.
+  - Teach lines (Ice "New:" and first-touch explanations): bone with a 2 px brass left edge, the same "new" mark
+    as the afford tip.
+  - No team colours, icons or emoji in log lines. Names are text only (S1).
+- **Line length:** one line per row, never wrapped; it ellipsizes at the end, and the full text goes in `title`.
+  - Writers keep lines within budget: <= 46 characters for the 340 px log, assuming 12-character names. Each name
+    is cut to 12 characters with "…" before the line is built, so the weapon or cause at the end survives.
+  - A teach explanation longer than the budget is sent as two log lines, never one cut line. Example: "Mirror
+    ice: left and right swap" / "until you leave the purple ice".
+- **What goes where** (in the games that use the log):
+  - Log: things that *happened* (kills, deaths, bullseyes, headshots, revives, pickups, the level name + hint at
+    level start, teach lines).
+  - Top message line (380 px): things about *now* that answer the player ("walk up to your shop", "all 6 slots
+    full"). A kill line never goes on the top line in these games.
+- **Kill line text:** "<killer> killed <victim> with <weapon>" (plan D9), with lower-case weapon words:
+  - CTF: the gun's name (musket, volley gun, mortar, blunderbuss, ...) or the gadget's name.
+  - Chonk: hook, bullseye, headshot, chomp, river, bleeding.
+
+### Capture the Flag bottom panel (step 7), scoped as `ff-bar`
+
+From left to right: actions | log column | scoreboard | inventory. Both tile grids use **70 x 70 tiles** with 6 px
+gaps (2 rows = 146 = the content row). This is the only size at which a 3x2 grid fits in an unchanged BAR_H. The
+other games keep 84.
+
+| Box (x, panel px) | 1280 x 720 | 1920 x 1080 | Contents |
+|---|---|---|---|
+| Actions 2x2 | 10..156 (146) | 10..156 (146) | Fire (LMB), Jump (Space) / Supplies (B), Armory (C) |
+| Log column | 166..638 (472) | 166..1062 (896) | log y 10..102, status strip y 108..156 (banner state, respawn) |
+| Scoreboard | 648..1038 (390) | 1072..1678 (606) | 2 team columns, players stacked vertically |
+| Inventory 3x2 | 1048..1270 (222) | 1688..1910 (222) | Q E R top row, F G V bottom row |
+
+- The log column takes whatever width is left (`flex: 1`, at least 340). The 46-character budget is therefore
+  always met, and in CTF a full kill line with 12-character names fits without a cut.
+- **Inventory:** the same slot tiles as today (icon, name, `x3` count, drag to swap), at 70 px. Hotkey letter in the
+  top-left, count in the bottom-right.
+  - Names must pass `nameFits` at 70 px (NAME_W 58). A gadget name that doesn't fit gets a shorter tile label;
+    the full name stays in the description.
+  - Empty slots are blank recessed tiles, always drawn, so the grid shape never changes.
+  - The 6th key is V, because C is Armory here. Chonk's 6th key stays C: CTF can't match it.
+- **Actions:** Fire shows the gun in hand (relabelled in place, as today). Supplies and Armory light up as today.
+- **Scoreboard:** one column per team, each `(390 - 6) / 2 = 192` px wide (1280) or 300 px (1920).
+  - Team head, 16 px: a team-colour 6 px swatch, the team name, and the captures as a tabular number, right
+    aligned.
+  - Below it, one row per player, 18 px each (font 600 12px/18px, recessed slab, 2 px gap).
+  - Row layout: swatch, then the name (`flex: 1; min-width: 0`, ellipsis), then `k/d` (tabular, `flex: none`),
+    then a small brass flag mark while the player carries the flag.
+  - Your own row gets the brass edge, and dead players are dim. Sorted by kills, then deaths.
+  - 6 per team: 16 + 6 x 20 = 136 <= 146, so a full 12-player game shows every row. "+N more" (H3) is only the
+    fallback for a later bigger team, and your own row always shows.
+- **Stays:** the hint row, the minimap (none in CTF), the top message line for "now" notices.
+
+### Chonk Sticks (steps 2, 4): only the left column changes
+
+| Box (x) | 1280 x 720 | 1920 x 1080 |
+|---|---|---|
+| Left column (log + status) | 10..350 (340) | 10..410 (400) |
+| Tiles (Hook, 6 slots, Shop; 84 px, one row) | 360..1074 | 420..1134 |
+| Board | 1084..1252 (1 column, 5 rows: own row + "+N more") | 1144..1828 (4 columns, all 10) |
+
+At 1280 the board keeps the single column it has today (free 186 px >= 168), so nothing is lost. The bullseye,
+headshot, kill and bleed lines go in the log, and the shop/hook "now" answers stay on the top line.
+
+### Ice and the escape games (steps 2, 8)
+
+Left column 340 / 400 as above. The tiles (Boost, shroom slots) follow it, and the board takes the free width:
+4 columns at 1280 for 8 players. The log takes the level name + hint at level start (today `c.toast`), the
+teach lines (once per mechanic, two lines at most), deaths, revives and pickups. Today's top-line death, revive and
+pickup messages move to the log, and the top line keeps only "now" notices. The hint row keeps reviveTip and the
+afford tip.
+
+### Skimmer Skirmish: keeps its own 6-row kill feed
+
+Its v3 layout (owner-approved, shipped 2026-12-16, [skimmer-skirmish.md](skimmer-skirmish.md#bottom-panel-layout-v3-feedback-batch-1-step-4-art-director-2026-12-16-for-game-dev-step-5))
+stays as it is, and Skimmer does not get the shared log. Follow-up, not in this plan: flip its feed to newest at
+the bottom, so every log in the arcade reads the same way.
+
+### Review images (game-dev provides, local build; the live pass is plan step 19)
+
+At 1280x720 and 1920x1080, bottom panel crops plus full frames:
+- CTF with 12 players (6v6 with bots), 6 gadgets owned, 5+ kill lines in the log, dead with a respawn countdown,
+  one tile hovered.
+- Chonk 5v5 with 5+ log lines including a BULLSEYE.
+- Ice at a level start with a teach line, and a death line.
+- Before shots of the same games for the size compare.
+
+### Done means (art-director, on those images; each PASS/FAIL)
+
+1. Panel height, canvas top and canvas height are identical to the before shots at both sizes. No box overlaps
+   another or the hint row.
+2. CTF: actions are a 2x2 block at the left edge, the inventory is a 3x2 grid at the right edge (Q E R over F G V),
+   and every tile is 70 x 70 with every name readable, nothing clipped.
+3. CTF: the scoreboard shows 2 team columns with players stacked vertically. All 12 rows are visible at 1280, and
+   k/d and the flag mark are never cut; only names ellipsize.
+4. The log shows 5 rows, newest at the bottom, older rows dimmer. Your kills are brass, your deaths rust, teach
+   lines have the brass edge, and the rest is bone. No team colours or emoji.
+5. A kill line with two 12-character names reads to the end (weapon visible) in CTF, and in Chonk at 1280 (340 px).
+6. The status strip shows the respawn countdown first, and hovering a tile shows its description inside the left
+   column only.
+7. No kill, teach or level-hint text anywhere over the play view, and none on the top message line in Chonk, CTF or
+   Ice.
+8. Everything reads as carved stone/iron (recesses, bone/brass/rust). Nothing new looks like flat web UI.
