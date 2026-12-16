@@ -141,6 +141,13 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > "if the vampire makes it into your town, it should be able to hide in a shadow and go undetected. the player
   > should not know they are there, and the ai characters should not see it. playing with darkenss is a big part of
   > how the vampire defends its nest too"
+- 2026-12-17, dogs and missing people:
+  > "dogs dont smell the vampire exactly, they become familiar with the scent of the people in town and can be
+  > instructed to go find the person. this means that there is a mechanic where if an ai character disappears,
+  > someone in town notices"
+- 2026-12-17, what reveals a hidden vampire:
+  > "vampire touching distance should reveal it, attacking too. but only for the character involved. there is no
+  > shared fog of war in the shadows"
 
 ## Rules
 
@@ -167,7 +174,17 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   humans see at night only inside light they make (torches, braziers, fires) plus a short unlit range (cto NV).
 - **Hiding in darkness (owner 2026-12-17):** a vampire in shadow or darkness is undetected by human players and human
   bots even in line of sight (exceptions such as very close range are game-designer numbers); darkness is part of
-  nest defence (cto CL).
+  nest defence (cto CL). Only two things reveal it (owner, settled): **touching distance** and **the vampire
+  attacking** (feeding included), and only **to the character involved** (the one touched or attacked). No shared
+  fog of war in shadows: that character's teammates, other players and other bots learn nothing from it; a human
+  player sees it only if their own hero is the one involved; if an AI townsperson is involved, the knowledge spreads
+  only through normal channels (its shout/alarm, line of sight to that bot, bells) with their delays. Dogs never
+  smell a vampire (below). Game-designer sets only the exact touch range.
+- **Dogs and missing people (owner 2026-12-17):** dogs know the scent of the townspeople, not of vampires. A dog can
+  be told to "find <person>" and follows that person's trail to wherever they are (alive, a body, blood), which can
+  lead the humans to the vampire or its nest. When an AI townsperson disappears (killed, drained, lured away),
+  someone in town notices after a delay; that notice is knowledge and spreads like other information (seen, bell,
+  report), never instantly everywhere. Replaces the "dog led onto the blood trail" default below.
 
 ### Core tension this creates (follows from the answers)
 Humans have to go out to survive and to build, and going out is exactly what exposes them to enchantment and attack.
@@ -599,6 +616,12 @@ v1 scope confirmed as written in the tech doc ("First iteration"); possession an
 isn't essential for the first version"); real art from the first playable ("if you use dev graphics i won't learn
 what it feels like to play"). Name and slug: Of Fire and Fang, `of-fire-and-fang`. Arcade rule for new games: no
 blocking questions until a play-testable version is live; open points use the defaults below.
+Owner rules 2026-12-17 (see "Owner answers"): moving tree/building shadows the player can hide in ("doesn't have to
+be part of the first deliverable, but ... build things so that good shadows ... are possible"); vampire night vision,
+humans need light; a vampire in shadow/darkness is undetected by human players and AI; dogs track townspeople's
+scent (not vampires) and a missing townsperson gets noticed; touch and attack reveal a hidden vampire only to the
+character involved (no shared fog of war in shadows). Technical requirements: cto SH1-SH12, NV1-NV5, CL1-CL5
+(tech doc "Requirements (cto)", commit 9c2c5a6a); revision 2026-12-17 below folds them in (steps 4b, 6a, 6-11).
 
 **Defaults taken for the build (change on request):**
 - Infra: same host `arcade.loki-console.com/of-fire-and-fang` and ECR repos, so no Route 53 / CloudFront / Terraform
@@ -615,7 +638,15 @@ blocking questions until a play-testable version is live; open points use the de
   goes in the HUD's status/info/hint slots, never over the 3D view; only the Build popover and final results cover it.
 - View fills the screen, no letterbox; follow camera keeps the character centred, world edge never shows.
 - Per-side views from step 4 on: humans never receive vampire positions they can't see (simple sight radius in step
-  4, full per-player knowledge in step 7).
+  4, full per-player knowledge in step 7). Night sight is per side (NV1): vampires near-day, humans 8 m unlit + lit
+  pools; from step 6 human bots and from step 7 human views use one `detects()` (CL2), so a vampire in shadow or
+  darkness is simply not in the human view (not just drawn dark).
+- **One sun, one light model (SH1, CL1):** `sun(s)`/`moon(s)` and `light(x, y, t)` live in `fang_sun.py` with a
+  mirrored `fangSun.ts` and a pytest/vitest agreement pair; the server decides shade and light, the renderer only
+  draws what those functions say ("it looks shaded" == "it is shaded"). Sun damage never ships with a fixed server
+  sun under a moving rendered sun.
+- **Missing people are news, not radar:** a missing-person notice is knowledge (K1) that spreads by sight, bell and
+  reports like any other; dogs track townspeople, never vampires.
 - Bots perceive fairly (fog + screen + `Sightings` memory in `games/base.py`); every bot change adds a case to
   `arcade/tests/test_bot_perception.py`.
 - **Speed setting** scales the clock, all timers **and unit speeds** together (Slow x1.5 time = speeds x1/1.5,
@@ -726,7 +757,49 @@ blocking questions until a play-testable version is live; open points use the de
    day -> night -> 32 torches) since night lighting ships here; **B1** `renderer.info` read recorded. Before the
    deploy, `scripts/test-frontend.sh matchmaker-frontend` (Docker queue) must be green (Updates GAMES list + the
    `next` entries).
-5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
+   **4b additions (cto SH12, NV5; revision 2026-12-17; the 4b builder already has these):** before 4b's art, the
+   art-director adds to `docs/art/of-fire-and-fang.md` the **vampire night-vision look** (palette/tint, contrast, how
+   light pools read to a vampire; uniform/fog/tone-map + at most one post-pass, no extra lights, NV3) and the **tree
+   crown-shape table** (per kind x scale: z_c, r_c; visible crown within the proxy +-0.5 m, SH2). The game-designer
+   sets N11 night sight first (point in 6a's brief, needed here): vampire night sight -> about the human day 40 m.
+   Build: shared `fang_sun.py` `sun(s)`/`moon(s)` + `fangSun.ts` with the SH1 fixture pair (60 samples, 1e-6 rad);
+   the directional light driven by them from the interpolated server clock (moves on screen dawn -> noon -> dusk,
+   moon at night); crown-proxy data (z_c, r_c per tree) in the map schema + N2 `fangMap.json` export (hash pair
+   updated); instanced caster proxies (castShadow, colorWrite off, <= 2 draw calls), foliage does not cast; SH9
+   fitted ortho shadow camera (2048², PCF, texel-snapped, extended toward the sun by L_max, re-render only on
+   move/sun/caster change); per-side sight radius with the NV1 numbers; the two night looks picked from the view's
+   side (human: moonlit + warm pools; vampire: night vision). No server shade change in 4b (H4 still decides).
+   Tests: SH1 pair, light direction == `sun(s)` at 5 shares (vitest), crown data in the export + hash pair, proxy
+   draw calls <= 2, shadow camera snaps to texels, L1 light-count constant in both looks, per-side night radius in
+   the K2 leak harness (a human client never holds a vampire past 8 m unlit), look picked by side. B1 adds shadow
+   pass draw calls. Art review: owner sees both night looks and the moving shadows live (Terrain page, `review:`).
+6a. **Sun, shade and light** (game-designer brief -> game-dev + level-designer -> game-designer review;
+   arcade-backend arcade-frontend matchmaker-frontend). Lands before step 6 so sun damage is built on moving shade.
+   - **game-designer brief (first, minutes, math only):** confirm sun angles E_min 10° (dawn/dusk), E_max 50° (noon),
+     moon E_max 35°; hiding numbers: T_detect 0.4, shade 0.3, deep shade/roofed 0.15, moon 0.15 / moon shade 0.05,
+     reveal exceptions are owner-settled (touch + attack, to the character involved only); the designer sets only
+     the touch range (default 2 m) and how long an attack keeps the attacked character seeing it; L1-2
+     shade-window W (3 buckets) and the caught-in-sun grace time; shade gaps per nest tier vs the L3 sun hop; update
+     the N11 sight table (vampire night sight ~40 m) and add N13 "Shade and light" to the numbers table.
+   - **game-dev:** SH2 caster model in `fang_maps.py` (crowns, boxes incl. player-built, roofed nest covers, terrain);
+     SH3 `shaded(x, y, s)` + `shade_layer(bucket)` (72 buckets); SH4 offline `fang_shade_<map>.bin` script + hash
+     check + incremental dynamic layer (time-sliced next bucket, pointer swap); SH5 L1-2 rules (window pathing,
+     refuse step into sun, `shade_ends_in` warning, auto-retreat); SH6 moon layer (48 buckets); CL1 `light()` in
+     `fang_sun.py` + `fangSun.ts`; H4 bitmap retired; vampire HUD in-shade/in-sun + hidden/visible from server
+     values (status slot).
+   - **level-designer:** re-check the step 3 map on all 72 day buckets (SH10): every nest shaded all day, sunlit
+     gaps per nest area within tier (A <= 13 m, B <= 10 m, C <= 5 m), shade-only L1-2 paths or "night exit only";
+     fix the map (tree placement, covers) where it fails, then spot ratings + tuning record.
+   - Tests: SH3 layer == `shaded()` at 2 000 points, single-box shadow west/north/east with length h·cot(E) +-1 cell;
+     SH4 offline-file hash vs map hash, 100 random builds/destroys == full recompute, cells touched = shadow polygon,
+     per-tick shade work counter in T1 (<= 1 ms median Pi); SH5 L2 path never crosses a cell sunlit within W, L2
+     caught by moving shade reaches shade without crossing sun, L2 cannot WASD into sun, `shade_ends_in` lands in the
+     HUD status slot; SH7 vitest match (6 shares + 20 built walls/towers, 500 points, >= 99%) and harness shadow-mask
+     render (>= 95% cells, mismatches within 1 cell of an edge, muted, `scripts/harness.sh`); CL1 pytest/vitest pair
+     (0.02 at 2 000 points x 6 shares); SH10 validator on all buckets <= 2 s; T1 re-run + B1 (shadow pass ms).
+   - Done means (live): the sun visibly swings east -> south -> west and shadows of trees and a freshly built wall
+     move and lengthen at dusk; the vampire HUD's in-shade marker flips exactly at the drawn shadow edge.
+ (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
    wall/gate/watchtower/torch-brazier/bell/storehouse with HP, soldiers shoot arrows; gates pass own side only; nav grid recomputed on
@@ -747,13 +820,16 @@ blocking questions until a play-testable version is live; open points use the de
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/
    burn/sleep clips, blood meter in a HUD slot in arcade-hud style, carcass. Showcase: those clips in the Menagerie
    (motion review + owner check). Art Done means: feed, hide and burn not gory (smoke/embers, no blood spray); hide
-   is a visible drag or bury; vampire strikes readable from the game camera. In-sun checks and L1-2 day pathing share **one shade bitmap** (cto H4, the one
-   step 3 validates), O(1) per vampire per tick, updated on build/destroy. Tests: each formula, an L2 path never
-   crosses a sunlit cell, L5 burn matches the formula within 1%, hide removes evidence, combat TTK, sun warning lands
-   in the HUD status slot, S2 tests for attack/feed/hide/nest pick, T1 re-run + B1.
+   is a visible drag or bury; vampire strikes readable from the game camera. Sun damage and L1-2 day pathing use
+   step 6a's moving shade only: `shaded()` (SH3) per vampire per tick for damage, the SH5 window layer for L1-2
+   pathing (no H4 bitmap). Tests: each formula, an L2 path never crosses a cell sunlit within W at any bucket, L5 burn
+   in moving shade matches the formula within 1% (t resets after 2 s in shade), hide removes evidence, combat TTK,
+   sun warning lands in the HUD status slot, S2 tests for attack/feed/hide/nest pick, T1 re-run + B1.
    **First playable loop:** minimal bots move here so the owner can play 1 v bots at step 6: a vampire bot feeds on
    what it sees (fair perception) and goes home by dawn; a human bot gathers by day and goes inside at night.
-   Tests: `test_bot_perception.py` cases for both, short bounded runs. game-designer math check vs the step 1 table
+   Human bots perceive vampires only via CL2 `detects()` (light >= T_detect, LOS, range; touch/attack reveal only
+   to the character involved). Tests: `test_bot_perception.py` cases for both, short bounded runs, and **"a hidden vampire changes
+   nothing a human bot does"** (seeded: vampire concealed in LOS vs no vampire -> identical bot actions). game-designer math check vs the step 1 table
    (TTK, blood, sun hop); the step 6 review notes "day is risk-free for humans until step 8" (no creatures yet).
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
@@ -766,6 +842,29 @@ blocking questions until a play-testable version is live; open points use the de
    (wall blocks ground, tower sees over), **H3** light gates night sight, **S3** unknown id gets the same reply as a
    missing id, bell message lands in the HUD, T1 re-run + B1 + Pi number (B2). game-designer math check vs the
    step 1 table (sight radii, report delay vs walk time).
+   **Night vision + concealment (NV1-NV2, CL2-CL4):** per-side night sight in the K1 store (vampire ~40 m at night,
+   human 8 m unlit + lit pools, lit pools seen at 30 m humans / 50 m vampires, carried torches count); one
+   `detects(observer, vampire)` for human views and human bots; a concealed vampire is absent from the human view
+   (no id, position, sound/fx, marker, last-known update, HUD count, bell) and the view is fixed-shape; the vampire
+   HUD shows hidden/visible from the server value. Tests: NV2 leak per side (human at night never holds a vampire
+   outside light + 8 m; human in light seen by a vampire at 50 m, not 51 m; torch carried vs dropped), CL3 leak day
+   and night (shade concealment, last-known marker frozen while concealed, view size independent of concealed units),
+   shade never hides humans from vampires.
+   **Reveal is per observer (owner 2026-12-17, "no shared fog of war in the shadows"):** touch range and the vampire
+   attacking reveal a concealed vampire to the touched/attacked character only; `detects()` is per observer and the
+   K1 store never copies it to teammates. A human player sees it only if their hero is that character; an AI
+   townsperson's reveal spreads only via its shout/alarm, LOS to that bot, or a bell, with their delays. Leak tests:
+   a teammate (player and bot) standing next to a vampire in shadow that is revealed to one character still gets
+   nothing (no id, position, sound, marker); the attacked hero's player sees it, their teammate's view stays
+   unchanged; a touched AI villager's knowledge reaches a hero only after the report walk time or the bell; reveal
+   ends when touch/attack ends (+ designer hold time).
+   **Missing-person notice (owner 2026-12-17):** each AI townsperson has a "last seen" by the village; when one has
+   been gone (killed, drained, lured away, out of anyone's sight) longer than the notice delay while expected home
+   (night, or past their job time), the villager who notices it knows "<name> is missing"; that knowledge reaches
+   human players only through sight, the bell and reports (HUD info slot), never instantly everywhere. Tests: notice
+   fires after the delay and not before, a returning townsperson cancels it, the notice reaches a far hero only
+   after the report walk time or a bell, the message lands in the HUD info slot, no position of the missing person
+   or vampire leaks with it (K2 case), S3 unchanged.
 8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence
@@ -777,10 +876,27 @@ blocking questions until a play-testable version is live; open points use the de
    tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1. Day-2
    hints (evidence, nest) in the HUD hint slot. game-designer math check vs the step 1 table (ritual odds, wall break
    rate vs rebuild cost).
+8a. **Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
+   artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Owner rule 2026-12-17 moves
+   kennel + tracking dogs from "Later" into v1 (cto to update the tech doc's scope list; tracking runs on townspeople
+   scent, not blood trails of the vampire). Kennel building (Build popover, food cost) trains dogs (cap from the
+   game-designer, within cto caps); hero verb **"find <person>"** on a missing townsperson (picked from the missing
+   notices the player knows): a dog follows that person's scent trail at walk speed to wherever they are (alive,
+   lured, a body, blood, a drained carcass), and the hero/humans following learn what is there, which can point to
+   the vampire or its nest; the trail fades (time) and breaks over water. Dogs never detect vampires (no scent
+   exception to CL2). Art: dog from the procedural-animals quadruped rig (idle/walk/run/sniff/bark), kennel model;
+   Menagerie + Stronghold entries, owner look + motion check. Tests: trail follows the person's recorded path, ends
+   at the body/person, breaks over water and after its lifetime, "find" only on persons the player knows are
+   missing, a dog ignores a concealed vampire next to the trail (CL3 leak case), S2 tests for kennel/find, dog count
+   cap, "dog found <name>" in the HUD info slot, T1 re-run + B1. game-designer math check (trail lifetime, dog speed,
+   kennel cost, notice delay vs night length).
 9. **Full bots, both sides** (game-dev; arcade-backend), building on step 6's minimal bots. Day bots gather/build by a simple plan; night humans hold
    inside walls with light; vampire bots feed on what they see or remember, hide kills, enchant, sleep in nests.
    Bots think ≤ 4 Hz, staggered by tick slot (`tick % 5 == slot`), villager jobs on a timer (cto I3), working only
-   from their K1 knowledge store. Tests: `test_bot_perception.py` fang case per bot behaviour (no omniscience),
+   from their K1 knowledge store. Vampire bots plan day moves on the SH5 shade layer + buildings they know and seek
+   shade/darkness near humans; human bots react to missing notices (send a dog, ring the bell) only once they know
+   them. Tests: `test_bot_perception.py` fang case per bot behaviour (no omniscience), "a hidden vampire changes
+   nothing a human bot does" re-run with full bots, a bot never sends a dog for a person it doesn't know is missing,
    stagger test, bounded short runs (≤ a few hundred ticks), T1 with 12 bots thinking + `tracemalloc` peak printed.
    Measure the Pi tick median + match memory and set pod resources from them (cto P1: CPU request 400m if Pi median
    > 8 ms; memory limit 512 Mi if RSS growth > 100 Mi; otherwise unchanged), recorded in "Built". Results screen
@@ -792,11 +908,14 @@ blocking questions until a play-testable version is live; open points use the de
     validator, using the owner's playtest notes from the step 9 deploy. Done means (numbers in the doc): night
     survival margin prepared vs unprepared; time-to-kill both ways at L3/L5/L8; nights for 1 vampire to wipe an
     unprepared village; match length in cycles (target 3-6 at Normal); each counter pair's margin, none dominant;
-    bot Easy/Normal/Hard differences. Tests: map validator + formula tests updated.
+    bot Easy/Normal/Hard differences; hiding numbers (T_detect, shade levels, close range, reveal time) and the
+    sunlit-gap tiers vs the L3 hop; missing-person notice delay, dog trail lifetime and speed. Tests: map validator
+    (all 72 buckets) + formula tests updated.
 11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). Only polishes from
     playtest notes (the night look already ships in 4b):
     lighting, silhouettes at night, sound (CC0 SFX + credits). B3 live pass (one short run): ≥ 30 fps median, p95
-    ≤ 33 ms, R1-R3, A2 heap check, first-visit download ≤ 15 MB.
+    ≤ 33 ms, R1-R3, A2 heap check, first-visit download ≤ 15 MB; records shadow-pass ms and draw calls (SH9: ≤ 60
+    draw calls, ≤ 150k tris, ≤ 2.5 ms at 4x throttle) in both night looks.
 12. **Ship v1** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Move remaining `next` items to
     `new` under the deploy date; verifier pass below. The live pass records `kubectl top` for the arcade-backend
     pod during the match and the game WebSocket traffic in bytes/s (cto P1, B3; target ≤ 0.6 MB/s for 12 players).
@@ -819,4 +938,20 @@ blocking questions until a play-testable version is live; open points use the de
 - Art: night silhouettes readable; watchtowers stand above walls; arrows fly and land; evidence readable by day and
   in torch light; every asset on /credits; the launcher shows the 256x256 picture; the game's Menagerie / Terrain /
   Stronghold entries are owner-checked (no `review:` flags left).
-- Recorded in "Built": `kubectl top` for the arcade-backend pod during the match, game traffic bytes/s.
+- Shadows of trees and buildings (a new wall too) move with the sun dawn -> noon -> dusk; a vampire standing in a
+  drawn shadow shows "hidden" in its HUD and is absent from the human browser and ignored by human bots; at night
+  the vampire browser shows the night-vision look and sees far, the human browser sees only near and in torch light.
+- A hidden vampire that touches or attacks one hero shows up only in that hero's browser; a second human browser
+  standing next to it sees nothing.
+- A townsperson lost outside is reported missing to the humans (HUD info slot, not instantly everywhere); a dog told
+  to "find" them leads to them or their body.
+- Recorded in "Built": `kubectl top` for the arcade-backend pod during the match, game traffic bytes/s, shadow pass
+  ms and draw calls.
+
+### Design hooks (no step yet; game-designer, cto CL5)
+
+- Vampires putting out torches/braziers (act with S2 checks, light list update ≤ 1 tick, leak case).
+- Nests in deep shade as defence (deep-shade level 0.15; humans must bring light to see in), humans lighting the nest
+  area.
+- Flares / thrown torches that reveal a radius for N s.
+Each becomes a step only when the owner or a playtest asks; every added verb gets an S2 row and a leak case.
