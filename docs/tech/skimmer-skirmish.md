@@ -229,3 +229,9 @@ FB7 HUD (step 5): C7/H1 unchanged: canvas top/height and BAR_H 194 / TOP_H 40 id
 FB8 Deploy gate (step 9, V8): full arcade-backend, arcade-frontend and matchmaker-frontend suites pass in the queue
    before `scripts/deploy.sh`; live: B2 10 s 6v6 fight at 4x throttle with the kill feed filling (≥ 30 fps median,
    p95 ≤ 33 ms, HUD ≤ 2 ms), `pred.gap` after 5 spawns < 8 px, `kubectl top` arcade-backend ≤ 256 Mi (R1); in "Built".
+
+Review 2026-12-16 (6a44ded6..311d9d08): FB1-FB7 PASS; FB8 checked live after deploy. Accepted departures:
+FB3 replays slots with `hseq >= ack` (still capped by RTT ticks and 10) and keeps recording while off, with `stop()`
+moving a `from` mark so no pre-stop tick replays (tests: 0 replayed after stop; held W through the pen at SPEED;
+pred.gap ≤ 3.2 px). FB4's watchdog skips within R + 4 px of the target or when a ship touches the hull, checked only
+when the 0.5 s timer runs out, anchor steer ≤ 1 s (T3b gate: Mac p99 0.51-0.79 ms, max ≤ 0.89 ms).
