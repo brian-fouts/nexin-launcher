@@ -294,7 +294,10 @@ the screen, bots perceive fairly (fog + screen size, last-seen memory).
 ## Plan v1 (planned 2026-12-16)
 
 **Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical
-requirements: [docs/tech/of-fire-and-fang.md](../tech/of-fire-and-fang.md) (cto). Art: `docs/art/of-fire-and-fang.md`
+requirements: [docs/tech/of-fire-and-fang.md](../tech/of-fire-and-fang.md#requirements-cto-modeplan-2026-12-16)
+(cto, ids T/N/K/H/I/F/R/L/A/M/S/P/B and the **max-load caps**: 60 villagers, 18 + 30 creatures, 200 buildings,
+40 evidence, 32 lights). Each step's review marks the ids it touches PASS/FAIL; the cto review of 2026-12-16
+(10 points) is folded into the steps below. Art: `docs/art/of-fire-and-fang.md`
 (art-director, step 2).
 
 **Type:** new game in the arcade (one more `GameSpec` on the shared arcade-backend/arcade-frontend).
@@ -326,6 +329,12 @@ blocking questions until a play-testable version is live; open points use the de
   4, full per-player knowledge in step 7).
 - Bots perceive fairly (fog + screen + `Sightings` memory in `games/base.py`); every bot change adds a case to
   `arcade/tests/test_bot_perception.py`.
+- **Speed setting** scales the clock, all timers **and unit speeds** together (Slow x1.5 time = speeds x1/1.5,
+  Fast x0.6 time = speeds x1/0.6), never distances, so the 10-30% walk share holds at every speed (cto M3).
+- **Every new act ships with its S2 security test** (bad case is a no-op) and the S1 allowlist entry, steps 4-9.
+- **Perf is per step, not step 11:** steps 4-9 re-run the T1 max-load tick test and record a B1 `renderer.info`
+  read (night, village, 12 actors, `scripts/harness.sh`, muted) in the step's "Built" note; steps 4, 7, 9 add one
+  Pi number (B2).
 - Tuning is math only (formulas, walk times, kill times); tests step a few hundred ticks at most; never more than
   1 min of simulation without asking the owner.
 - Art: CC0 (or clearly compatible, credited) only, credits in `arcade-frontend/public/**/CREDITS.txt` + /credits; no
@@ -342,7 +351,9 @@ blocking questions until a play-testable version is live; open points use the de
    (workers/soldiers), gather rates, carry size, upkeep; costs and HP of wall, gate, watchtower, torch/brazier, bell,
    storehouse; vampire blood drain, feed gains (human vs animal), level curve 1-8 (start 3), sun constant K
    (the default formula), vampire and soldier damage/HP (time-to-kill both ways, by level); bear/boar/wolf stats
-   and ritual blood cost + success chance; evidence lifetime; sight radii by phase and light. Checks by math: a
+   and ritual blood cost + success chance; evidence lifetime; sight radii by phase and light. Every count stays
+   within the cto max-load caps (≤ 60 villagers, ≤ 3 creatures per vampire + ≤ 30 wild/herd, ≤ 200 buildings,
+   ≤ 40 evidence, ≤ 32 lights); lowering is fine, raising needs a cto re-review. Checks by math: a
    prepared village survives a night against 1 vampire at level 3, an unprepared one does not; a vampire that never
    feeds on humans can't out-level the village; no strategy dominates (at least 2 viable day plans per side).
    Plus the **map brief** for step 3 (zones, walk times per Rules defaults). No code, no deploy.
@@ -351,12 +362,16 @@ blocking questions until a play-testable version is live; open points use the de
    cap: nearest N torches real lights, the rest baked glow); CC0 sources for terrain, trees, river, village
    buildings, walls/towers, villagers (worker/soldier/hero), vampire, bear/boar/wolf, herds (deer/sheep), carcass,
    nest spots; which existing repo pieces to reuse (Flintlock scene/terrain, procedural animals, Menagerie
-   creatures). Per-step art briefs for steps 4-9. No deploy.
+   creatures). Copies the cto R2 triangle budgets verbatim (terrain ≤ 80k, tree ≤ 1.5k near / ≤ 100 far,
+   villager/hero ≤ 4k, vampire ≤ 5k, bear/boar/wolf ≤ 3k, herd ≤ 1.5k, building ≤ 2.5k, wall ≤ 300, torch ≤ 200),
+   R3 texture sizes and the L1 light rig. Per-step art briefs for steps 4-9. No deploy.
 3. **Fixed map** (game-designer brief from step 1 -> level-designer -> game-designer review; -). Files:
    `arcade-backend/arcade/games/fang_maps.py` (heightfield, zones, resource nodes, herds, nest spots, spawns, shade
-   boxes). Tests: `arcade/tests/test_fang_maps.py` validator: every spot reachable, water ~10 s from the village,
-   every nest spot in shade, village -> vampire settlement walk = 10-30% of a Normal day (30-90 s), speed setting
-   leaves the shares unchanged. Deployed with step 4.
+   boxes) + the I1 nav grid builder and the H4 shade bitmap it validates on. Tests: `arcade/tests/test_fang_maps.py`
+   validator (M1-M5), runs ≤ 2 s: schema/bounds, reachability on the nav grid, village -> each vampire settlement
+   30-90 s and water ≤ 10 s ± 3, **checked at Slow, Normal and Fast** (speed scales unit speed with the clock),
+   every nest in shade all day on the shade bitmap with a shade-only path for L1-2 (or marked "night exit only"),
+   static budgets; no map-specific constants (a future generator must pass it). Deployed with step 4.
 4. **Skeleton: a world that already feels like the game** (game-builder + artist, art parts art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Files: `arcade/catalog.py`
    (slug, lobby grid, settings), `arcade/games/fang.py`, `infra/k8s/apply.sh` (`ARCADE_GAMES`),
@@ -364,41 +379,63 @@ blocking questions until a play-testable version is live; open points use the de
    fits), CC0 assets + CREDITS, `matchmaker-frontend/src/updates/Updates.test.tsx` GAMES list. Content: 3D map in
    the style-guide look (terrain, forest, river, village, settlement), day/night clock + speed + lighting, animated
    hero (WASD) and vampire moving, per-side sight radius, win check, HUD clock. Tests: catalog/lobby, clock + speed
-   scaling, movement, win check, per-side view hides unseen vampires, HUD clock lands in the top bar, tick ≤ 10 ms
-   and snapshot ≤ 10 KB at 12 players (cto ids), credits present.
+   scaling, movement, win check, per-side view hides unseen vampires, HUD clock lands in the top bar, credits
+   present, S2 tests for move + lobby settings. Perf from day one (cto): **T1** `test_fang_tick_at_max_load` with
+   synthetic stand-in units at the max-load caps (night, 32 lights; median printed, ≤ 20 ms asserted) + one Pi
+   number (B2); **N1** view size pytest; **N2** `fangMap.json` export script + pytest/vitest hash pair, view carries
+   only `map_id` + `map_hash`; **K2** leak-test harness `test_fang_perception.py` started (300 seeded states, simple
+   radius); **L1** fixed light rig (1 directional, 1 hemisphere, 4 pooled point lights; vitest: light count constant
+   day -> night -> 32 torches) since night lighting ships here; **B1** `renderer.info` read recorded. Before the
+   deploy, `scripts/test-frontend.sh matchmaker-frontend` (Docker queue) must be green (Updates GAMES list + the
+   `next` entries).
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
    wall/gate/watchtower/torch-brazier/bell/storehouse with HP; gates pass own side only; nav grid recomputed on
-   build. Art: villagers (walk/carry/chop), buildings, resources. Tests: gather/deliver/upkeep math, costs, gate
-   rules, pathing around walls, build only via popover, resource counts in the HUD top bar.
+   build. Pathing (cto I1/I2): a build/destroy dirties only its footprint nav cells and bumps `nav_version`; A* is
+   time-sliced (≤ 3 000 expansions per tick, resumes next tick) with a path cache by (start, goal, layer,
+   nav_version) and lazy repair. Art: villagers (walk/carry/chop), buildings, resources. Tests: gather/deliver/upkeep
+   math, costs, caps (act past a cap is a no-op), gate rules, pathing around walls, cells touched = footprint, 60
+   requests finish in ≤ 10 ticks within the expansion budget, cache hit = 0 expansions, build only via popover,
+   resource counts in the HUD top bar, S2 tests for order/build/gate/bell, T1 re-run + B1.
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire attack/feed/hide,
-   blood meter, sun burn, carcass. Tests: each formula, sun pathing at L1-2, hide removes evidence, combat TTK,
-   sun warning lands in the HUD status slot.
+   blood meter, sun burn, carcass. In-sun checks and L1-2 day pathing share **one shade bitmap** (cto H4, the one
+   step 3 validates), O(1) per vampire per tick, updated on build/destroy. Tests: each formula, an L2 path never
+   crosses a sunlit cell, L5 burn matches the formula within 1%, hide removes evidence, combat TTK, sun warning lands
+   in the HUD status slot, S2 tests for attack/feed/hide/nest pick, T1 re-run + B1.
 7. **Per-player knowledge** (game-dev + artist for markers; arcade-backend arcade-frontend matchmaker-frontend).
    `arcade/games/perception.py` (on top of `base.py` `Sightings`): hero sight + manned watchtowers + alarm bell
    (direction in the HUD info slot) + reports when units reach the hero/bell; last-known markers greyed; 3D line of
-   sight (walls block, towers see over). Tests: per-player view never leaks, tower and bell cases, report delay,
-   bell message lands in the HUD.
+   sight (walls block, towers see over). Sight cost cap (cto K5): ≤ 5 Hz per viewer time-sliced over 4 ticks, LOS
+   cache per (viewer cell, target cell, nav_version) for 0.2 s, ≤ 1 500 LOS rays per tick asserted in T1. Tests: K2
+   leak test extended, tower and bell cases (bell payload has no x/y), report delay = walk time, **H2** LOS DDA cases
+   (wall blocks ground, tower sees over), **H3** light gates night sight, **S3** unknown id gets the same reply as a
+   missing id, bell message lands in the HUD, T1 re-run + B1 + Pi number (B2).
 8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence
    (unhidden bodies/carcasses point to the vampire's direction for humans who see them); nest raids by day (sleeping
    vampire fights only in nest shade). Art: bear/boar/wolf rigged + animated, enchanted look, evidence. Tests:
-   ritual odds, day/night control switch, evidence direction, nest raid rules, "evidence found" in the HUD.
+   ritual odds, day/night control switch, evidence direction, nest raid rules, "evidence found" in the HUD, S2
+   tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1.
 9. **Bots, both sides** (game-dev; arcade-backend). Day bots gather/build by a simple plan; night humans hold
    inside walls with light; vampire bots feed on what they see or remember, hide kills, enchant, sleep in nests.
-   Tests: `test_bot_perception.py` cases (no omniscience), a bot-only match ends within a bounded tick count
-   (≤ few hundred ticks per test), tick budget at 6v6 bots.
+   Bots think ≤ 4 Hz, staggered by tick slot (`tick % 5 == slot`), villager jobs on a timer (cto I3), working only
+   from their K1 knowledge store. Tests: `test_bot_perception.py` fang case per bot behaviour (no omniscience),
+   stagger test, bounded short runs (≤ a few hundred ticks), T1 with 12 bots thinking + `tracemalloc` peak printed.
+   Measure the Pi tick median + match memory and set pod resources from them (cto P1: CPU request 400m if Pi median
+   > 8 ms; memory limit 512 Mi if RSS growth > 100 Mi; otherwise unchanged), recorded in "Built".
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
     validator. Tests: map validator + formula tests updated.
 11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). From playtest notes:
-    lighting, silhouettes at night, sound (CC0 SFX + credits). Frame time on the owner's Mac within the cto budget.
+    lighting, silhouettes at night, sound (CC0 SFX + credits). B3 live pass (one short run): ≥ 30 fps median, p95
+    ≤ 33 ms, R1-R3, A2 heap check, first-visit download ≤ 15 MB.
 12. **Ship v1** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Move remaining `next` items to
-    `new` under the deploy date; verifier pass below.
+    `new` under the deploy date; verifier pass below. The live pass records `kubectl top` for the arcade-backend
+    pod during the match and the game WebSocket traffic in bytes/s (cto P1, B3; target ≤ 0.6 MB/s for 12 players).
 
 ### Done means (verifier, live site, one short pass)
 
@@ -413,3 +450,4 @@ blocking questions until a play-testable version is live; open points use the de
 - A human who sees an unhidden carcass gets a direction; the bell gives a direction marker; no message ever
   appears over the 3D view (all in HUD slots); the human browser never shows a vampire it can't see.
 - The match ends with a winner when one side has no units alive; What's new lists the game.
+- Recorded in "Built": `kubectl top` for the arcade-backend pod during the match, game traffic bytes/s.
