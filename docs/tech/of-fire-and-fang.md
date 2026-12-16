@@ -441,6 +441,7 @@ SH12 What lands when:
      camera; tree foliage set to not cast. No server shade change.
    - **6a (new step, before vampire core):** SH2-SH5, SH7 match tests, SH10 validator + map re-check, H4 retired.
      Sun damage never ships on a fixed server sun under a moving rendered sun.
+   - CL6 missing-person notice lands with step 7 (knowledge).
    - **6a** also lands CL1 (`light()` + test pair); **6:** sun damage, L1-2 rules and minimal bots on SH3/SH5, human
      bots already use CL2 `detects()`; **7:** CL2-CL4 in `perception.py` with the leak tests. **9:** bots use the layer (SH5). **11:** B3 records the
      shadow pass ms and draw calls.
@@ -485,11 +486,27 @@ CL1 One server light level per point, `light(x, y, t)` in [0, 1], the same model
    - constants in `fang_sun.py` + `fangSun.ts`, exported with the map hash; vitest/pytest pair agree within 0.02 at
      2 000 sampled points × 6 day/night shares; the harness mask test (SH7) extends to a light-level render
 CL2 Detection rule in the K1 store, one function `detects(observer, vampire)`, used by human players' views AND
-   human bots (fair perception, same call): human observers see a vampire only if LOS (H2) holds, it is within their
-   range, and `light(vampire) ≥ T_detect` (default 0.4). Exceptions are game-designer numbers (flagged open):
-   very close range (default 2 m), the vampire attacking / feeding / moving faster than walk speed (reveals for
-   N s), dogs by scent (later), a torch thrown at it. Sight cost stays inside K5 (light is an O(1) layer lookup +
-   ≤ 32 light terms via the T2 grid).
+   human bots (fair perception, same call): a human observer character sees a vampire only if LOS (H2) holds, it is
+   within range, and `light(vampire) ≥ T_detect` (default 0.4). Exceptions (owner 2026-12-17: "touching distance
+   should reveal it, attacking too. but only for the character involved"):
+   - touch range (game-designer sets it; cto placeholder 1.5 m) and the vampire attacking/feeding that character
+     reveal it for a reveal duration (game-designer sets it)
+   - the reveal is per observer character only: never shared with the team, the player's other units or the
+     knowledge store of anyone else. It spreads only via the normal channels (K4: a report reaching a hero/bell,
+     the bell, the character surviving to tell)
+   - no scent detection: dogs do not smell vampires (owner); dogs/kennel stay out of v1 until the owner decides
+   - sight cost stays inside K5 (light is an O(1) layer lookup + ≤ 32 light terms via the T2 grid)
+   - leak test: a vampire revealed to one character (touch or attack) gives nothing to a teammate standing beside it
+     (that teammate's player view and bot inputs are identical to the no-vampire run) until a K4 report arrives
+CL6 Missing-person notice (owner 2026-12-17): an AI townsperson who doesn't come back (killed, hidden, enchanted away)
+   is noticed as knowledge, not as a global alarm:
+   - a villager is "missing" when it is unseen by any human for the game-designer's time (e.g. past its job's
+     expected return, or at a roll call at dusk/dawn) and not known dead
+   - the notice enters the K1 store of the human who would notice (the storehouse/bell area, its job giver) and
+     spreads like any other info (K4 reports, bell); it holds the last-known position and time, never the cause or
+     the vampire
+   - tests: a notice never carries the killer, cause or current body position; it reaches a far hero only after the
+     K4 walk delay; a villager hidden-killed produces exactly one notice
 CL3 A concealed vampire is absent from the human view (K2/NV2 leak test extended, per side, day and night):
    - no id, position, level, footstep/sound/fx event, minimap/marker, last-known update, HUD count or bell
    - no bot reaction that reveals it: human bots act only on `detects()`; test that a bot's behaviour with a

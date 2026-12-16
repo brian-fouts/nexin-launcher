@@ -60,7 +60,13 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Of Fire and Fang': {
-    next: ['Humans build by day', 'Vampires hunt by night', 'Enchanted beasts serve vampires by day'],
+    next: [
+      'Humans build by day, vampires hunt',
+      'Enchanted beasts serve vampires by day',
+      'Hide in moving shadows',
+      'Vampires see in the dark',
+      'Missing townsfolk get noticed',
+    ],
     new: [],
   },
   'Bling My Grunt': {
