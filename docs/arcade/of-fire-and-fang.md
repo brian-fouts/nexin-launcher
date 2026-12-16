@@ -530,6 +530,34 @@ All distances are path lengths on the nav grid at 3 m/s. The validator checks th
 8. Steps 5-9: built constants match N1-N12 (or the table is updated with the reason); the pacing target (L5 by
    night 2-3 at 1.5 feeds a night) still holds.
 
+### Map built (step 3, level-designer, 2026-12-16): "Fang Vale"
+
+`arcade-backend/arcade/games/fang_maps.py` (map data + `NavGrid` nav/shade + `validate()`), tests
+`arcade/tests/test_fang_maps.py` (23 tests, validator ~0.3 s). Path lengths on the 2 m nav grid (16 neighbours, within
+~3% of a straight walk); Slow/Normal/Fast give the same shares (speeds x1/f, clock x f). Times below at Normal.
+- **Size:** world 640 x 640 m; the reachable play rectangle is 400 x 400 m (200 x 200 = 40 000 nav cells, the cto I1
+  cap), the outer 120 m is the unreachable landscape buffer. Every walk band fits inside it. *Deviation for review:*
+  the brief's "≥ 640 x 640 playable" would need 102 400 cells at 2 m (over I1); the walk times are what matter.
+- **Water** 9.3 s from the storehouse (28 m). **Clearing** 34 m clear; edge (first canopy or the river) 37-53 m on
+  all 16 bearings. **Tower hills** 2, +4.4 m. **Wood** 44.9 / 45.4 / 50 m from the storehouse (N3/N4 assume 45 m:
+  day-1 preparation shares unchanged). **Quarry** 33 s (east). **Berries** 3 patches, 15-17 s, 16 bushes (6v6 needs
+  15); one on the way to the Hollow.
+- **Nest areas** (village -> each spot; sunlit gap = longest sun crossing linking all 3 spots; hidden kills a night
+  from the nearest spot, N8 at T_c = 22 s):
+
+| Area | Bearing | Walk s | Gap | Kills/night | Day cover (shade-only) |
+|---|---|---|---|---|---|
+| A Hollow (cave, near) | 284° | 34.9-37.8 | 10 m | 8.8 (≤ 9) | 2 spots; the copse spot is "night exit only" |
+| B Crypt (ruin, mid) | 70° | 51.6-57.6 | 8 m | 7.8 | 2 spots; the cellar is "night exit only" |
+| C Deep Wood (far) | 357° | 81.5-84.4 | 0 m | 5.97 (≤ 6) | all 3 |
+
+- **Herds** 3 zones at 30.6-32.5 s; nearest nest 30 m (A), 61 m (B), 67 m (A): feeding near A or B leaves carcasses
+  that point home; C has no herd within 90 m (its safety costs food runs). **Dens:** wolves 49 s and 53 s, bear 60 s,
+  boar 32 s.
+- **Budgets:** 897 trees, 11 occluders, heightfield 256², map JSON 221 KB / 23 KB gzipped, hash in the view (N2).
+- **Close margins:** C kills 5.97 vs 6; B1 51.6 s vs 50; bear den 59.6 s vs 70 (ok). Sun is fixed from the south at
+  45°: a box of height h shades h m north of it (one rule for rocks, ruins and buildings, the H4 bitmap).
+
 ## Plan v1 (planned 2026-12-16)
 
 **Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical

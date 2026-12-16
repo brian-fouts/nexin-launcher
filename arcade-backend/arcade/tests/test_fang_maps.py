@@ -1,0 +1,213 @@
+"""Of Fire and Fang map validator (plan v1 step 3; tech doc M1-M5, I1, H4, N2). Math only: path lengths, shade
+bitmap lookups and formulas, no simulation."""
+import copy
+import gzip
+import math
+
+import pytest
+
+from arcade.games import fang_maps as F
+from arcade.tests.timing import best_of
+
+VALE = F.MAPS[F.DEFAULT_MAP]
+
+
+@pytest.fixture(scope="module")
+def report():
+    errors, rep = F.validate(VALE)
+    assert errors == []
+    return rep
+
+
+def _errors(mutate):
+    m = copy.deepcopy(VALE)
+    mutate(m)
+    return F.validate(m)[0]
+
+
+def test_vale_passes_and_prints_the_review_table(report):
+    print(f"\n{report['map_id']} hash {report['hash']} nav {report['nav']}")
+    print(f"water {report['water']}")
+    for aid, a in report["areas"].items():
+        print(f"nest {aid} ({a['tier']}) bearing {a['bearing']} gap {a['max_gap_m']} m kills/night "
+              f"{a['kills_per_night']} walk s {[s['s'] for s in a['spots']]}")
+    for h in report["herds"]:
+        print(f"herd {h['s']} -> nest {h['nearest_nest']} {h['to_nest_m']} m")
+    for r in report["resources"] + report["dens"]:
+        print(f"{r['kind']} {r['s']} store {r.get('from_store_m')}")
+    print(f"budgets {report['budgets']} forest edge {report['forest_edge_m']}")
+
+
+def test_validator_runs_within_2s():
+    assert best_of(lambda: F.validate(VALE), n=2) <= 2000
+
+
+@pytest.mark.parametrize("speed", list(F.SPEEDS))
+def test_speed_scales_unit_speeds_with_the_clock(speed):
+    f = F.time_factor(speed)
+    assert F.day_s(speed) == pytest.approx(F.DAY_S * f)
+    assert F.unit_speed(F.WALK_SPEED, speed) == pytest.approx(F.WALK_SPEED / f)
+    # distance covered in a day never changes, so every walk share is the same at every speed
+    assert F.unit_speed(F.WALK_SPEED, speed) * F.day_s(speed) == pytest.approx(F.WALK_SPEED * F.DAY_S)
+
+
+def test_walk_shares_hold_at_slow_normal_fast(report):
+    """Owner Q11: village -> each nest area = 10-30% of the day, at every speed; bands per tier from the brief."""
+    for aid, a in report["areas"].items():
+        lo, hi = F.RULES["tiers"][a["tier"]]["band_s"]
+        for spot in a["spots"]:
+            shares = {sp: spot["s"][sp] / F.day_s(sp) for sp in F.SPEEDS}
+            assert max(shares.values()) - min(shares.values()) < 1e-3, (aid, shares)
+            assert 0.10 <= shares["normal"] <= 0.30
+            for sp, f in F.SPEEDS.items():
+                assert lo * f <= spot["s"][sp] <= hi * f, (aid, sp, spot)
+    w = report["water"]["s"]
+    for sp, f in F.SPEEDS.items():
+        assert 7 * f <= w[sp] <= 13 * f
+
+
+def test_three_nest_areas_tiers_gaps_and_bearings(report):
+    areas = report["areas"]
+    assert sorted(a["tier"] for a in areas.values()) == ["far", "mid", "near"]
+    assert sum(len(a["spots"]) for a in areas.values()) >= 9
+    for a in areas.values():
+        assert a["max_gap_m"] <= F.RULES["tiers"][a["tier"]]["max_gap_m"]
+        assert a["day_cover_spots"] >= 1
+    by_tier = {a["tier"]: a for a in areas.values()}
+    assert by_tier["near"]["max_gap_m"] > by_tier["far"]["max_gap_m"]  # close but exposed vs far but safe
+    # N8 / Done means 5: the far area costs kills, the near one does not hand out more than 9
+    assert by_tier["far"]["kills_per_night"] <= 6 < by_tier["near"]["kills_per_night"] <= 9
+    b = [a["bearing"] for a in areas.values()]
+    for i in range(3):
+        for j in range(i + 1, 3):
+            d = abs(b[i] - b[j]) % 360
+            assert min(d, 360 - d) >= 60
+
+
+def test_every_nest_spot_is_shaded_on_the_bitmap():
+    nav = F.NavGrid(VALE)
+    for a in VALE["nest_areas"]:
+        for s in a["spots"]:
+            assert not nav.in_sun(s["x"], s["y"]), (a["id"], s)
+
+
+def test_herds_near_a_nest_and_berries_present(report):
+    assert len(report["herds"]) >= 3
+    assert all(h["to_nest_m"] <= 90 for h in report["herds"])
+    assert report["bushes"] >= F.RULES["bushes_min"]
+    assert {r["kind"] for r in report["resources"]} == {"wood", "stone", "berries"}
+
+
+def test_gather_distances_match_the_numbers_brief(report):
+    """N3/N4 assume wood at 45 m and water at 30 m from the storehouse; the built map stays close so the day-1
+    preparation shares (30-80%) carry over: the nearest wood is within 10% of 45 m."""
+    wood = min(r["from_store_m"] for r in report["resources"] if r["kind"] == "wood")
+    assert abs(F.gather_rate(wood) / F.gather_rate(45.0) - 1) <= 0.10
+    assert abs(F.gather_rate(report["water"]["path_m"]) / F.gather_rate(30.0) - 1) <= 0.10
+
+
+def test_kills_per_night_formula():
+    # N8 worked values: 100 m -> 8.9 hidden kills, 255 m -> 5.8
+    assert F.kills_per_night(100) == pytest.approx(8.9, abs=0.05)
+    assert F.kills_per_night(255) == pytest.approx(5.76, abs=0.05)
+
+
+# --- the validator has no map-specific constants: break a copy, it must fail ----------------------------------------
+def _spot(m, aid, i):
+    return next(a for a in m["nest_areas"] if a["id"] == aid)["spots"][i]
+
+
+def test_rejects_a_sunlit_nest_spot():
+    def move(m):
+        _spot(m, "C", 0).update(x=300.0, y=380.0)  # open meadow
+    assert any(e.startswith("M4") and "sunlit" in e for e in _errors(move))
+
+
+def test_rejects_a_spawn_in_water():
+    def move(m):
+        m["spawns"]["heroes"][0] = [320.0, 158.0]
+    assert any("hero spawns" in e for e in _errors(move))
+
+
+def test_rejects_a_far_area_beyond_its_band():
+    def push(m):
+        for s in next(a for a in m["nest_areas"] if a["id"] == "C")["spots"]:
+            s["y"] += 50
+    assert any(e.startswith("M3 village -> nest C") for e in _errors(push))
+
+
+def test_rejects_a_wider_crypt_gap():
+    def widen(m):
+        for o in m["occluders"]:
+            if o["kind"] == "ruin" and o["x0"] > 470:
+                o["x0"] += 6
+                o["x1"] += 6
+        _spot(m, "B", 2)["x"] += 6
+    assert any("area B sunlit gap" in e for e in _errors(widen))
+
+
+def test_rejects_an_unmarked_spot_without_a_shade_path():
+    def unmark(m):
+        _spot(m, "A", 2)["night_exit_only"] = False
+    assert any(e.startswith("M4 area A") for e in _errors(unmark))
+
+
+def test_rejects_missing_water_and_berries():
+    errs = _errors(lambda m: m.update(water=[{"kind": "river", "width": 2.0, "pts": [[130, 130], [131, 130]]}]))
+    assert any(e.startswith("M3 water") for e in errs)
+    errs = _errors(lambda m: m.update(resources=[r for r in m["resources"] if r["kind"] != "berries"]))
+    assert any("berry patches" in e for e in errs)
+
+
+def test_rejects_a_bad_schema_and_budget():
+    assert any("schema" in e for e in _errors(lambda m: m.pop("nest_areas")))
+    assert any("trees" in e for e in _errors(lambda m: m.update(trees=m["trees"] * 4)))
+
+
+# --- nav grid (cto I1) and shade bitmap (cto H4) --------------------------------------------------------------------
+def test_nav_grid_size_within_i1():
+    nav = F.NavGrid(VALE)
+    assert nav.cell <= 2.0 and nav.w * nav.h <= 40_000
+
+
+def test_building_touches_only_its_footprint_and_shade_follows():
+    nav = F.NavGrid(VALE)
+    walk0, shade0, v0 = bytes(nav.walk), bytes(nav.shade), nav.nav_version
+    x, y = 330.0, 210.0  # open clearing
+    assert nav.in_sun(x + 1, y + 5)
+    foot = nav.add_building("w1", x, y, x + 4, y + 2, 3.0)  # one 4 m wall segment, 3 m high
+    assert len(foot) == 2 * 1
+    assert nav.nav_version == v0 + 1
+    changed = [k for k in range(len(walk0)) if walk0[k] != nav.walk[k]]
+    assert sorted(changed) == sorted(foot)
+    assert not nav.in_sun(x + 1, y + 3)  # its 3 m shadow strip to the north
+    nav.remove_building("w1")
+    assert bytes(nav.walk) == walk0 and bytes(nav.shade) == shade0 and nav.nav_version == v0 + 2
+
+
+def test_shade_only_path_links_the_day_cover_spots():
+    """A level 1-2 vampire (sun = wall) walks between the unmarked spots of an area in shade only."""
+    nav = F.NavGrid(VALE)
+    for a in VALE["nest_areas"]:
+        day = [s for s in a["spots"] if not s["night_exit_only"]]
+        dist = nav.dijkstra([nav.cell_of(day[0]["x"], day[0]["y"])], limit=120, allowed=nav.shade)
+        for s in day[1:]:
+            assert dist[nav.cell_of(s["x"], s["y"])] < math.inf, (a["id"], s)
+
+
+def test_ground_is_bilinear_on_the_heightfield():
+    hf = VALE["height"]
+    sp = VALE["world"][0] / (hf["n"] - 1)
+    for i, j in ((10, 20), (128, 81), (200, 3)):
+        assert F.ground(VALE, i * sp, j * sp) == pytest.approx(hf["data"][j * hf["n"] + i] * hf["step"])
+    v = VALE["village"]
+    assert F.ground(VALE, v["x"], v["y"]) == pytest.approx(4.0, abs=0.05)
+
+
+# --- client export (cto N2) -----------------------------------------------------------------------------------------
+def test_export_is_deterministic_and_small():
+    rebuilt = F._build_vale()
+    assert F.map_hash(rebuilt) == F.map_hash(VALE)
+    raw = F.export_json(VALE)
+    assert len(gzip.compress(raw, 9)) <= 150 * 1024
+    assert len(F.map_hash(VALE)) == 16
