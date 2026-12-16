@@ -265,6 +265,14 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
   return { fails, rows }
 }
 
+/** Built clip time -> source clip time for a record: `start` s in, `rate` source seconds per built second (a build that
+ *  slowed the clip down, e.g. the fang-vampire run at 0.9, records rate 0.9; default 1), and with `loop` the source time
+ *  wraps at its length (the built clip is one cycle of a looping source begun at `start`). */
+export function sourceTime(r, seconds) {
+  const start = r.start ?? 0, rate = r.rate ?? 1
+  return (t) => (r.loop && seconds > 0 ? (start + t * rate) % seconds : start + t * rate)
+}
+
 /** Source lookup for one model id from an art-sources.json record (W3). */
 export function sourceLookup(id, record, sourcesDir) {
   const cache = new Map()
@@ -278,9 +286,7 @@ export function sourceLookup(id, record, sourcesDir) {
     const m = cache.get(file), c = m.clips.find((x) => x.name === r.clip)
     if (!c) return { error: `source ${r.file} has no clip "${r.clip}" (has ${m.clips.map((x) => x.name).join(', ')})` }
     if (m.byBone.Hips === undefined) return { error: `source ${r.file} has no Hips joint` }
-    const start = r.start ?? 0
-    // loop: the built clip is one cycle of a looping source begun at `start`, so the source time wraps at its length
-    const at = (t) => (r.loop && c.seconds > 0 ? (start + t) % c.seconds : start + t)
+    const at = sourceTime(r, c.seconds)
     return { label: `source ${path.basename(r.file)} "${r.clip}" x ${r.scale}`, hipsY: (t) => P(posed(m, c, at(t)).world[m.byBone.Hips])[1] * r.scale }
   }
 }

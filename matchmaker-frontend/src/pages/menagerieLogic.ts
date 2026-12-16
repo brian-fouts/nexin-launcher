@@ -123,6 +123,10 @@ export const CHARACTERS: Creature[] = [
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
     review: 'Of Fire and Fang vampire: the approved Vampire with no wings and the back slits closed; claw rake, hit, die', labels: { attack: 'Claw rake' } },
+  // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
+  // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
+  { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
+    review: 'Of Fire and Fang hero: long coat, sash and hat band in the player colour, hand axe; idle, walk, jog, axe swing, hit, die', labels: { run: 'Jog', attack: 'Axe swing' } },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },

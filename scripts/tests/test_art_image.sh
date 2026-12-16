@@ -302,6 +302,8 @@ out=$(motion motion-sink); has "motion: sink" "x motion-sink: die: LeftToeBase a
 out=$(motion motion-float); has "motion: float while planted" "lowest joint LeftToeBase at Y 0.060 m while a foot is planted" "$out"
 out=$(motion motion-loop); has "motion: loop pop (W2)" "x motion-loop: idle: Spine is 30 deg apart between the last frame and frame 0, want <= 10" "$out"
 out=$(motion motion-hip-lift); has "motion: hip lift vs the source clip (W3)" "x motion-hip-lift: die: Hips Y 0.050 m off source werewolf-src.glb \"Source die\" x 1" "$out"
+# a build that slowed a clip (TEMPO) records rate: built time t reads the source at start + t x rate, wrapped for loops
+check "motion: source time follows start, rate and loop" "0.5 0.95 0.445 0.25" "$(cd "$(dirname "$POSE")" && node --input-type=module -e 'import { sourceTime } from "./art-motion.mjs"; const a = sourceTime({ start: 0.5 }, 1), b = sourceTime({ start: 0.5, rate: 0.9 }, 1), c = sourceTime({ start: 0.5, rate: 0.9, loop: true }, 1), d = sourceTime({ rate: 0.5 }, 1); console.log([a(0), b(0.5), c(1.05), d(0.5)].map((x) => +x.toFixed(4)).join(" "))')"
 out=$(motion motion-no-record); has "motion: a missing source record fails (W3)" "x motion-source: hit: no source recorded for werewolf hit" "$out"
 out=$(motion motion-joints); has "motion: missing Mixamo bones are named (W4)" "no LeftForeArm joint in the skin" "$out"
 out=$(node "$POSE" --motion werewolf "$T/mo/motion-pass/art" --sources "$T/mo/nowhere" --record "$T/mo/motion-pass/art-sources.json")

@@ -2,6 +2,7 @@
 // clips (idle, walk, run, hit, die and its signature moves). Walk/run loop in place while the scene moves the
 // character around its circle; every other clip plays once, then the character goes back to what it was doing
 // (die holds its last frame until the character is told to move again).
+import { dyeMaterials } from './characterDye'
 import { adoptPinnedTail, airborneClips, isHover, pinTail } from './airborne'
 import * as THREE from 'three'
 import { NECK_BONE, LUNGE, RECOIL, dragonPose, fallStep, lungeStep, neckOrder, wingsUpTime, type Pose } from './dragonPose'
@@ -61,6 +62,8 @@ export type CharacterOptions = {
   floats?: boolean
   /** Multiplies every material's base colour (the frost giant's blue-white): on per-actor clones, never the cached ones. */
   tint?: string
+  /** The player colour on the model's dye rect (characterDye.ts: the Of Fire and Fang hero's sash); setDye changes it. */
+  dye?: string
   /** Castle Squabble's march (art step 3): the Mixamo run reshaped to this look's stride, a `march` gait button. */
   march?: MarchLook
 }
@@ -176,6 +179,8 @@ export class CharacterActor {
   private fast: string | null = null
   /** Materials cloned for a tint (tintMaterials): this actor's own, disposed with it. */
   private tinted: THREE.Material[] = []
+  /** Dyed clones (characterDye.ts), original -> clone: setDye only changes their colour. */
+  private dyed = new Map<THREE.Material, THREE.Material>()
   private constructor(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves: Record<string, Move> = {},
     opts: CharacterOptions = {}, gun?: GunTemplate) {
     const body = SkeletonUtils.clone(model) as THREE.Group
@@ -200,6 +205,7 @@ export class CharacterActor {
       }
     })
     if (opts.tint) this.tinted = tintMaterials(body, opts.tint)
+    if (opts.dye) dyeMaterials(body, opts.dye, this.dyed)
     // stand it on the ground at HEIGHT tall
     body.updateMatrixWorld(true)
     const box = new THREE.Box3().setFromObject(body, true) // precise: the skinned shape, not the raw buffers
@@ -411,6 +417,11 @@ export class CharacterActor {
   static fromModel(model: THREE.Group, animations: THREE.AnimationClip[], at: THREE.Vector3, prop?: PropSpec, moves?: Record<string, Move>,
     opts?: CharacterOptions, gun?: GunTemplate): CharacterActor {
     return new CharacterActor(model, animations, at, prop, moves, opts, gun)
+  }
+
+  /** The player colour on the dye rect (no-op for a model without one). */
+  setDye(css: string) {
+    dyeMaterials(this.object, css, this.dyed)
   }
 
   /** Kind `longgun`: hands the character another gun (attached within the frame, P1). */
@@ -643,6 +654,7 @@ export class CharacterActor {
     this.props?.dispose()
     this.breath?.dispose()
     this.tinted.forEach((m) => m.dispose())
+    this.dyed.forEach((m) => m.dispose())
     this.object.removeFromParent()
   }
 }
