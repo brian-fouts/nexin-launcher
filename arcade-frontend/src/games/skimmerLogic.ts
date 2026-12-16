@@ -791,6 +791,7 @@ export class OwnPredictor implements Body {
   private soft = false; // the offset left by a release: it settles at SETTLE_PXS, never in one lurch
   private releaseSeq = -1; // the input that released the keys (the server stops on it)
   private ticks = 0;
+  private from = 0; // FB3: the first history tick that may be replayed (stop() moves it up to `ticks`)
   private readonly hmx = new Float64Array(PREDICT.history);
   private readonly hmy = new Float64Array(PREDICT.history);
   private readonly hseq = new Int32Array(PREDICT.history);
@@ -822,7 +823,12 @@ export class OwnPredictor implements Body {
     return m;
   }
 
-  stop() { this.active = false; this.ox = this.oy = 0; this.rest = false; this.soft = false; this.releaseSeq = -1; }
+  /** Off (down, in the pen, spectating). FB3: the history is cleared too (`from` moves up to now), so no tick from
+   *  before the stop (a held W at death) can be replayed onto the spawn. */
+  stop() {
+    if (this.active) this.from = this.ticks;
+    this.active = false; this.ox = this.oy = 0; this.rest = false; this.soft = false; this.releaseSeq = -1;
+  }
 
   private tick(mx: number, my: number, speed: number, grid: TileGrid) {
     moveSkiff(this, mx, my, speed, grid);
@@ -844,26 +850,31 @@ export class OwnPredictor implements Body {
       const k = Math.exp((-dtSec * 1000) / (PREDICT.smoothMs / 4)); // ~2% of a gap left after 100 ms
       this.ox *= k; this.oy *= k;
     }
-    if (!this.active) return;
     this.acc += dtSec;
     for (let n = 0; this.acc >= DT && n < PREDICT.maxReplay; n++) {
       const i = this.ticks % PREDICT.history;
       this.hmx[i] = this.inMx; this.hmy[i] = this.inMy; this.hseq[i] = this.inSeq;
       this.ticks++;
+      this.acc -= DT;
+      // FB3: while off (down, in the pen) the inputs you send are still recorded, nothing moves: the first snapshot
+      // after the spawn replays only those the server hasn't applied (a W held through the pen), never a pre-stop one
+      if (!this.active) continue;
       this.px = this.x; this.py = this.y; this.phd = this.hd;
       this.tick(this.inMx, this.inMy, speed, grid);
-      this.acc -= DT;
     }
     if (this.acc >= DT) this.acc = 0;
   }
 
-  /** Ticks to replay: one round trip's worth (else the ticks sent after the echoed seq), at most 10. */
+  /** Ticks to replay (FB3): one round trip's worth, but only ticks the server may not have applied yet (run with the
+   *  echoed input or a newer one: the echoed seq's own ticks started half a round trip before the server's) and none
+   *  from before the last stop(), at most 10 (C6). */
   private replayCount(ack: number): number {
+    let unacked = 0;
+    const lo = Math.max(this.from, this.ticks - PREDICT.history);
+    for (let i = this.ticks - 1; i >= lo; i--) { if (this.hseq[i % PREDICT.history] < ack) break; unacked++; }
     const rtt = this.rttMs();
-    let n = 0;
-    if (rtt >= 0) n = Math.round((rtt / 1000) * PHYS.tick);
-    else for (let i = this.ticks - 1; i >= 0 && i >= this.ticks - PREDICT.history; i--) { if (this.hseq[i % PREDICT.history] <= ack) break; n++; }
-    return Math.max(0, Math.min(n, PREDICT.maxReplay, this.ticks));
+    const n = rtt >= 0 ? Math.min(Math.round((rtt / 1000) * PHYS.tick), unacked) : unacked;
+    return Math.max(0, Math.min(n, PREDICT.maxReplay));
   }
 
   /** A snapshot of your skiff: the server's position/velocity (N4: `seq` = the last input it processed). */

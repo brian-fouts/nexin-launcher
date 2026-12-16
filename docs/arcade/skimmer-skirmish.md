@@ -1680,6 +1680,17 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    so the first reconcile after a spawn replays held-W ticks from before death (up to 80 px). Fix (FB3):
    n = min(RTT ticks, unacked slots, 10); clear the history in `stop()` and on the first reconcile after the predictor
    was off; test `replayed` = 0 on that first reconcile.
+   **Done 2026-12-16 (game-dev):** `OwnPredictor.stop()` moves a `from` mark up to now, so no tick from before the stop
+   can replay; `replayCount` = min(RTT ticks, ticks run with the echoed seq or newer since `from`, 10). Two deviations
+   from FB3's letter, both measured: (1) `>= ack`, not `> ack`: the echoed seq's own ticks start half a round trip
+   before the server applies it, and `> ack` added a steady 102-108 px/s reconcile wobble in normal play (old code:
+   96); (2) while off, `advance()` still records the inputs you send (nothing moves), so a W held through the pen
+   replays only its own unapplied ticks on the spawn (exactly 96 px/s). Clearing on that first reconcile instead
+   made it start a round trip behind and catch up at 120-145 px/s, a new burst. Tests: vitest `stop()` then reconcile
+   replays 0 (old: 6); a death/pen/spawn sim at 50/185/300 ms: let go in the pen, the ship sits on the spawn
+   (old: carried 13-30 px), pressed or held, never faster over 0.5 s than SPEED or the life before (+ CARRY on a
+   conveyor); the client through state() (down, pen, spawn) never moves the camera off the spawn (old: 12.8 px).
+   pytest: first tick after the pen moves exactly (SPEED + CARRY) x dt, open water and conveyor (server was right).
 7. **game-dev, arcade-backend: bots stuck on walls** (004cd114 b). Hull-width straight-line check + 0.5 s no-progress
    watchdog in `_bot_steer`. Tests: on every v2 arena, a bot placed at each open tile beside a wall corner, with a
    goal past the corner, gains ≥ 1 tile toward it within 1 s (deterministic, short runs: the whole test < 20 s);

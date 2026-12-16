@@ -14,6 +14,7 @@ const tileSets: any[][] = [];
 const tileState = new Map<string, any>();
 vi.mock("../audio", () => ({ play: () => {} }));
 import { setShipArt } from "./skimmerShip";
+import { PREDICT } from "./skimmerLogic";
 vi.mock("./hud", () => ({
   Hud: class {
     cameraMode = "follow";
@@ -113,6 +114,39 @@ describe("Skimmer Skirmish client", () => {
     expect(sent.map((m) => m.seq)).toEqual([1, 2, 3]);
     dom.dispatch(dom.document.body, "keydown", { key: "d" });
     expect(sent[sent.length - 1]).toMatchObject({ mx: 1, my: 0, seq: 4 });
+  });
+
+  it("FB3: the first snapshot after the pen replays no tick from before your death (D held at death, released in the pen)", () => {
+    const perf = () => (globalThis as any).window.__skimPerf;
+    const at = (m: any, x: number, y: number, pn = 0) => { const v: any = view({ ...m, x, y }); v.s = [{ ...v.s[0], x, y, pn }, v.s[1]]; return v; };
+    let now = 1000;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => now); // the round trip is measured on it
+    const run = (ms: number) => { for (let t = 0; t < ms; t += 20) { vi.advanceTimersByTime(20); now += 20; client.frame(now); } };
+    client.state(at(meAlive, 60, 60), [], stat, 0);
+    dom.dispatch(dom.document.body, "keydown", { key: "d" });
+    run(300);
+    // the server echoes a seq sent ~200 ms ago: the round trip is known (6 ticks), as in play
+    const echo = sent[sent.length - 4].seq;
+    client.state(at({ ...meAlive, seq: echo, vx: 96 }, 70, 60), [], undefined, 100);
+    expect(perf().pred.rtt).toBeGreaterThan(120);
+    run(100);
+    // killed: down, then the pen; D let go meanwhile (every input still goes out, and the server echoes them)
+    const down = { ...meAlive, alive: false, dn: 1, hp: 0, rs: 4.5, cause: { by: "Ann", bt: 1, w: "bolt" } };
+    const dv = (m: any) => { const v: any = view(m); v.s = v.s.slice(1); return v; };
+    client.state(dv({ ...down, x: 90, y: 60 }), [], undefined, 200);
+    dom.dispatch(dom.document.body, "keyup", { key: "d" });
+    run(1000);
+    client.state(at({ ...meAlive, alive: false, rs: 1, seq: sent[sent.length - 2].seq }, 40, 40, 1), [], undefined, 300);
+    run(500);
+    const snaps = perf().pred.snaps;
+    // released: the first alive snapshot echoes a recent seq (D up); the drawn ship is where the server has it
+    client.state(at({ ...meAlive, seq: sent[sent.length - 3].seq }, 40, 40), [], undefined, 400);
+    expect(perf().pred.snaps).toBe(snaps + 1);
+    expect(perf().pred.replay).toBeLessThanOrEqual(PREDICT.maxReplay);
+    let off = 0;
+    for (let t = 0; t < 500; t += 20) { vi.advanceTimersByTime(20); now += 20; client.frame(now); off = Math.max(off, Math.abs(perf().cam.x - 40)); }
+    clock.mockRestore();
+    expect(off).toBeLessThan(0.5); // never carried east by the pre-death D (it was: ~13 px of replayed ticks)
   });
 
   it("draws a frame: arena chunks, skiffs, bolts", () => {

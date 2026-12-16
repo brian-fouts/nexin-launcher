@@ -2135,6 +2135,33 @@ def ride(g, s, ticks, mx=0.0, my=0.0):
 LANE = ["#" * 60, "#" + "." * 58 + "#", "#1s" + ">" * 54 + "t2#", "#" + "." * 58 + "#", "#" * 60]
 
 
+@pytest.mark.parametrize("on_conveyor", [False, True])
+def test_first_tick_after_a_spawn_moves_at_most_speed_plus_carry(on_conveyor):
+    """FB3 (feedback 004cd114): W held at death, through the 2 s down and the pen, into the spawn: the first tick out
+    of the pen moves at most SPEED x dt (+ the conveyor's CARRY x dt under it); no stored velocity or input burst."""
+    g, a, b = boxed(LANE)
+    y = 2.5 * TILE
+    spot = (10.5 * TILE, y) if on_conveyor else (30.5 * TILE, 1.5 * TILE)
+    assert (g.arena.current_at(*spot) is not None) == on_conveyor
+    g.arena.spawns[a.team] = [spot]
+    at(a, 20 * TILE, 1.5 * TILE, vx=sk.SPEED)
+    hold(g, a, mx=1, my=0)
+    g._kill(a, b, "bolt")
+    assert a.down > 0  # the death-spot wait first, then the pen
+    for _ in range(int(30 / DT)):
+        hold(g, a, mx=1, my=0)
+        g.step(DT)
+        if a.alive:
+            break
+    assert a.alive and not a.pen and a.vx == 0 and a.vy == 0  # out of the pen this tick, nothing carried over
+    x0, y0 = a.x, a.y
+    hold(g, a, mx=1, my=0)
+    g.step(DT)
+    limit = (sk.SPEED + (sk.CARRY if on_conveyor else 0.0)) * DT
+    assert math.hypot(a.x - x0, a.y - y0) <= limit + 1e-9
+    assert math.hypot(a.x - x0, a.y - y0) == pytest.approx(limit)  # and it does move at once, at the rules' speed
+
+
 def test_conveyor_speeds_match_the_rules():
     """Rules v2 "Conveyors" at owner rule 25's speeds: with it 96 + 56 = 152 px/s (under the 480 cap), against it
     40 px/s (v2's, kept on purpose), a carrier against it makes no headway (52.8 - 56: carried back), a still ship is

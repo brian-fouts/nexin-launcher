@@ -348,6 +348,107 @@ describe("release gap (v2 step 7: the verifier's 'out of sync' note)", () => {
     (t) => (t < 500 ? [0, 0] : t < 1900 ? (t % 140 < 80 ? [1, 0] : [0, 0]) : t < 3100 ? [0, 0] : t < 3400 ? [-1, 0] : [0, 0]), 4500);
 });
 
+/** FB3: a life, a death and a respawn at `rttMs`, 60 fps frames against a 30 Hz server, inputs every 50 ms (sent
+ *  while down and in the pen too, as the client does). Snapshots of a dead ship stop() the predictor (skimmer.ts
+ *  reconcile: `predicts` is false while down and in the pen); the first alive one after the spawn restarts it. */
+function respawn(rttMs: number, grid: TileGrid, start: [number, number], spawn: [number, number],
+  script: (t: number) => [number, number], dieAt: number, spawnAt: number, ms: number) {
+  const p = new OwnPredictor();
+  const srv = { x: start[0], y: start[1], vx: 0, vy: 0, seq: 0, mx: 0, my: 0, alive: true };
+  const up: { at: number; seq: number; mx: number; my: number }[] = [], down: { at: number; me: typeof srv }[] = [];
+  let seq = 0, lastSend = -1e9, lmx = 0, lmy = 0, tick = 0, first = -1, replayed = -1, firstErr = -1;
+  const drawn: [number, number, number][] = [], life: [number, number, number][] = [], gaps: number[] = [];
+  p.reconcile(srv, 0, 0, grid, PHYS.speed);
+  for (let t = 0; t <= ms; t += 1000 / 60) {
+    const [mx, my] = script(t);
+    if (mx !== lmx || my !== lmy || t - lastSend >= 50) { lmx = mx; lmy = my; lastSend = t; seq++; p.input(seq, mx, my, t); up.push({ at: t + rttMs / 2, seq, mx, my }); }
+    while (tick * DT * 1000 <= t) {
+      const tt = tick * DT * 1000;
+      while (up.length && up[0].at <= tt) { const u = up.shift()!; srv.mx = u.mx; srv.my = u.my; srv.seq = u.seq; }
+      if (srv.alive && tt >= dieAt && tt < spawnAt) { srv.alive = false; srv.vx = srv.vy = 0; }
+      if (!srv.alive && tt >= spawnAt) { srv.alive = true; srv.x = spawn[0]; srv.y = spawn[1]; srv.vx = srv.vy = 0; } // _spawn
+      else if (srv.alive) moveSkiff(srv, srv.mx, srv.my, PHYS.speed, grid);
+      if (tick % 2 === 1) down.push({ at: tt + rttMs / 2, me: { ...srv } });
+      tick++;
+    }
+    while (down.length && down[0].at <= t) {
+      const me = down.shift()!.me;
+      if (!me.alive) { p.stop(); continue; }
+      const was = p.active;
+      p.reconcile(me, p.hd, t, grid, PHYS.speed);
+      if (!was && t > spawnAt) { first = t; replayed = p.replayed; firstErr = Math.hypot(p.x - me.x, p.y - me.y); }
+      else if (first >= 0) gaps.push(p.gap);
+    }
+    p.advance(1 / 60, grid, PHYS.speed);
+    if (first >= 0) drawn.push([t - first, p.drawX(), p.drawY()]);
+    else if (t >= 500 && t < dieAt) life.push([t, p.drawX(), p.drawY()]);
+  }
+  // the fastest the drawn ship goes over any 0.5 s: from the first snapshot after the spawn, and in the life before
+  // (the round trip's own reconcile jitter, the same before this fix: e.g. 102 px/s at 300 ms)
+  const fastest = (d: [number, number, number][]) => {
+    let f = 0;
+    for (let i = 0, j = 0; i < d.length; i++) {
+      while (j < d.length && d[j][0] - d[i][0] < 500) j++;
+      if (j >= d.length) break;
+      f = Math.max(f, Math.hypot(d[j][1] - d[i][1], d[j][2] - d[i][2]) / ((d[j][0] - d[i][0]) / 1000));
+    }
+    return f;
+  };
+  return { replayed, firstErr, fastest: fastest(drawn), steady: fastest(life), gap: Math.max(0, ...gaps) };
+}
+
+describe("FB3: the first move after a respawn (feedback 004cd114)", () => {
+  const home: [number, number] = [24 * 32, 9.5 * 32];
+  const W = (): [number, number] => [0, -1];
+  for (const rtt of [50, 185, 300]) {
+    it(`D/W held at death, let go in the pen: no pre-death tick is replayed, the ship stays on the spawn (${rtt} ms)`, () => {
+      const r = respawn(rtt, new TileGrid(trace.grid), home, home, (t) => (t < 2500 ? W() : [0, 0]), 2000, 4000, 5500);
+      expect(r.firstErr).toBeLessThan(1e-9); // replayed ticks (if any) carry the pen's empty input, never the old W
+      expect(r.fastest).toBeLessThan(1e-6);
+      expect(r.gap).toBeLessThan(8);
+    });
+    it(`W held at death, let go in the pen, pressed after the spawn: never faster than SPEED (${rtt} ms)`, () => {
+      const r = respawn(rtt, new TileGrid(trace.grid), home, home, (t) => (t < 2500 ? W() : t < 4400 ? [0, 0] : W()), 2000, 4000, 6000);
+      expect(r.firstErr).toBeLessThan(1e-9);
+      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-6);
+      expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07); // the life before: the round trip's own jitter only
+      expect(r.gap).toBeLessThan(8);
+    });
+    it(`W held through death, the pen and the spawn: SPEED from the first snapshot, no catch-up burst (${rtt} ms)`, () => {
+      const r = respawn(rtt, new TileGrid(trace.grid), home, home, W, 2000, 4000, 5500);
+      expect(r.replayed).toBeLessThanOrEqual(Math.round((rtt / 1000) * PHYS.tick)); // only the pen's unapplied W
+      expect(r.fastest).toBeLessThanOrEqual(Math.max(PHYS.speed, r.steady) + 1e-6);
+      expect(r.steady).toBeLessThanOrEqual(PHYS.speed * 1.07);
+      expect(r.gap).toBeLessThan(8);
+    });
+  }
+  it("stop() clears the history: the first reconcile after it replays 0 ticks, though the round trip says 6", () => {
+    const grid = new TileGrid(trace.grid);
+    const p = new OwnPredictor();
+    p.reconcile({ x: 24 * 32, y: 9.5 * 32, vx: 0, vy: 0, seq: 0 }, 0, 0, grid, PHYS.speed);
+    for (let k = 1; k <= 12; k++) { p.input(k, 0, -1, k * 50); p.advance(0.05, grid, PHYS.speed); }
+    p.reconcile({ x: p.x, y: p.y, vx: 0, vy: -PHYS.speed, seq: 8 }, 0, 8 * 50 + 200, grid, PHYS.speed);
+    expect(p.rttMs()).toBe(200);
+    expect(p.replayed).toBeGreaterThan(0);
+    p.stop(); // killed: the held W is still in the ring
+    p.reconcile({ x: 100, y: 100, vx: 0, vy: 0, seq: 12 }, 0, 1000, grid, PHYS.speed); // the spawn, straight after
+    expect(p.replayed).toBe(0);
+    expect([p.drawX(), p.drawY()]).toEqual([100, 100]);
+  });
+  it("on a conveyor: held across the respawn, never faster than SPEED + CARRY; let go, only the carry", () => {
+    const rows = ["#".repeat(30), "#" + ">".repeat(28) + "#", "#" + ">".repeat(28) + "#", "#" + ">".repeat(28) + "#", "#".repeat(30)];
+    const grid = new TileGrid(rows);
+    const at: [number, number] = [2.5 * 32, 2.5 * 32];
+    expect(grid.currentAt(at[0], at[1])).toBe(0);
+    const held = respawn(185, grid, at, at, () => [1, 0], 500, 2500, 4000);
+    expect(held.fastest).toBeLessThanOrEqual(PHYS.speed + PHYS.carry + 1e-6); // 152 px/s, no burst on top
+    expect(held.fastest).toBeGreaterThan(PHYS.speed + PHYS.carry - 1);
+    const let_go = respawn(185, grid, at, at, (t) => (t < 1000 ? [1, 0] : [0, 0]), 500, 2500, 4000);
+    expect(let_go.fastest).toBeLessThanOrEqual(PHYS.carry + 1e-6); // carried (predicted, as the server will), never driven
+    expect(let_go.gap).toBeLessThan(8);
+  });
+});
+
 describe("own-skiff prediction: reconcile (C6)", () => {
   const zigzag = (k: number): [number, number] => (Math.floor(k / 20) % 2 ? [1, 0] : [0, 1]);
   it("at the live ping (~185 ms) the prediction agrees with the server: gaps stay a few px, never a snap", () => {
