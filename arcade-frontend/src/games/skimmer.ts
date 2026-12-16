@@ -17,7 +17,8 @@ import {
   TileGrid, chunkPad, chunkRects, chunkScale, chunkSize, offscreenBudget, clockText, flagLine, gameZoom,
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
-  wispAt, grenadeAt, penText, penTitle, predicts, ownCamera, SLIT_NOTE, killLine, SFX, beltEntered, type SpecialInfo,
+  wispAt, grenadeAt, penText, penTitle, predicts, ownCamera, SLIT_NOTE,
+  KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
@@ -51,6 +52,8 @@ export interface SkimPerf {
   cam: { x: number; y: number }; offscreenMB: number; layers: number; budgetMB?: number;
   pred: { replay: number; gap: number; rtt: number; reconcileMs: number; snaps: number };
   heap: number[];
+  /** FB6: DOM writes by the kill feed (0 while it doesn't change) */
+  feedWrites: number;
 }
 
 /** A pooled particle; `key` = an FX-atlas spark frame drawn along its velocity ("" or no atlas: a small square). */
@@ -72,7 +75,7 @@ export default function skimmer(c: GameCtx): GameClient {
   const parts: Particle[] = Array.from({ length: MAX_PARTICLES }, () => ({ x: 0, y: 0, vx: 0, vy: 0, t0: 0, life: 0, c: "", r: 0, key: "", on: false }));
   const perf: SkimPerf = { ms: { net: 0, ships: 0, fx: 0, arena: 0, hud: 0, total: 0 }, frames: [],
     cam: { x: 0, y: 0 }, offscreenMB: 0, layers: 0,
-    pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [] };
+    pred: { replay: 0, gap: 0, rtt: -1, reconcileMs: 0, snaps: 0 }, heap: [], feedWrites: 0 };
   const pred = new OwnPredictor();
   let grid: TileGrid | null = null;
   let wasOnBelt = false;
@@ -179,44 +182,74 @@ export default function skimmer(c: GameCtx): GameClient {
   const drag = { on: false, x: 0, y: 0 };
   let aspect = 16 / 9; // the map canvas's w / h, clamped: sent with every input (owner rule 22: the server's view box)
 
-  // ------------------------------------------------------------------------------- bottom HUD (v2 step 6)
-  // Inside the shared bottom panel's fixed-size left column (never over the map): hull (red) and energy (blue) bars,
-  // then your pen line (killer, cause, counter and the countdown; textContent only, S4/V7). News goes on the HUD's one
-  // message line in the top bar (owner 2026-12-13: one message line only). The panel's own selection text is not used.
+  // ------------------------------------------------------------------------------- bottom HUD (layout v3)
+  // docs/art/skimmer-skirmish.md "Bottom panel layout v3" (feedback batch 1 step 5): the bottom panel's content row is
+  // 1fr | 264px | 1fr (hud.css .cmdbar.sk-bar, Skimmer only). Left: the kill feed (6 rows, newest on top) and your pen
+  // line (killer, cause, counter and the countdown); centre: hull (red), energy (blue) and the 3 special tiles; right:
+  // minimap then scoreboard. Never over the map; text set with textContent only (S4/V7); the size never changes.
+  const bar = shell.bar.el;
+  bar.classList.add("sk-bar");
   const box = document.createElement("div");
   box.classList.add("sk-box");
-  box.style.cssText = "display:flex;flex-direction:column;gap:6px;height:100%;font:600 12px system-ui,sans-serif;color:#e8e4da";
-  const mkBar = (fill: string, back: string) => {
+  const feedEl = document.createElement("div");
+  feedEl.classList.add("sk-feed");
+  // the 6 row nodes, made once (FB6): killer, arrow (U+2192, text), victim, "(cause)"; only changed spans are written
+  const feedRows = Array.from({ length: FEED_ROWS }, () => {
     const row = document.createElement("div");
-    row.style.cssText = `position:relative;height:16px;background:${back};border:1px solid #0a0c10;border-radius:2px;overflow:hidden`;
+    row.className = "sk-feed-row";
+    const parts = ["sk-fn", "sk-fa", "sk-fn", "sk-ft"].map((cls) => {
+      const sp = document.createElement("span"); sp.className = cls; row.append(sp); return sp;
+    });
+    feedEl.append(row);
+    return { row, parts, kind: "", text: ["", "", "", ""] };
+  });
+  const feed = new KillFeed();
+  let feedShown = -1;
+  const paintFeed = () => { // only when the feed moved; then only the spans whose text changed (FB6)
+    if (feed.version === feedShown) return;
+    feedShown = feed.version;
+    for (let i = 0; i < FEED_ROWS; i++) {
+      const r = feed.rows[i], el = feedRows[i];
+      const want = r ? [r.by, r.by ? " \u2192 " : "", r.v, r.tail] : ["", "", "", ""];
+      for (let k = 0; k < 4; k++) if (el.text[k] !== want[k]) { el.text[k] = want[k]; el.parts[k].textContent = want[k]; perf.feedWrites++; }
+      const kind = r ? r.kind : "";
+      if (el.kind !== kind) { el.kind = kind; el.row.className = kind ? `sk-feed-row sk-k-${kind}` : "sk-feed-row"; perf.feedWrites++; }
+    }
+  };
+  const penEl = document.createElement("div");
+  penEl.classList.add("sk-pen");
+  box.append(feedEl, penEl);
+  shell.bar.status.style.display = "none";
+  shell.bar.status.parentElement?.append(box);
+  const mkBar = (cls: string, fill: string, back: string) => {
+    const row = document.createElement("div");
+    row.classList.add(cls);
+    row.style.cssText = `position:relative;height:16px;background:${back};border:1px solid #0a0c10;border-radius:2px;overflow:hidden;` +
+      "box-sizing:border-box;font:600 12px system-ui,sans-serif;color:#e8e4da";
     const f = document.createElement("div");
     f.style.cssText = `position:absolute;left:0;top:0;bottom:0;width:0;background:${fill}`;
     const t = document.createElement("span");
-    t.style.cssText = "position:absolute;left:6px;top:0;line-height:16px;font-size:11px;text-shadow:0 1px 1px #000";
+    t.style.cssText = "position:absolute;left:6px;top:0;line-height:14px;font-size:11px;text-shadow:0 1px 1px #000";
     row.append(f, t);
-    box.append(row);
-    return { f, t };
+    bar.append(row); // centre column (hud.css: grid rows 2 and 4), above the special tiles
+    return { el: row, f, t };
   };
-  const hpBar = mkBar("#d9534a", "#4a1814");
-  const enBar = mkBar("#3d7bff", "#10203f");
-  const penEl = document.createElement("div");
-  penEl.classList.add("sk-pen");
-  penEl.style.cssText = "flex:1;min-height:0;overflow:hidden;font-weight:500;line-height:1.35;color:#efe8d8";
-  box.append(penEl);
-  shell.bar.status.style.display = "none";
-  shell.bar.status.parentElement?.append(box);
-  // the scoreboard: team scores and each player's captures · kills/deaths, at the bottom panel's right end (never over
-  // the map); rows are reused, text set with textContent only
+  const hpBar = mkBar("sk-hp", "#d9534a", "#4a1814");
+  const enBar = mkBar("sk-en", "#3d7bff", "#10203f");
+  // the right column: minimap then scoreboard, right-aligned; their widths follow skBarLayout (set on resize only)
+  const right = document.createElement("div");
+  right.classList.add("sk-right");
+  bar.append(right);
   // the minimap (owner rule 23): in the bottom panel (fixed size), never over the map: the platform around you out to
   // the influence box, your ship, the dots the server sends, flags / stands and your screen's rectangle
   const miniBoxEl = document.createElement("div"); // a flex box (the HUD's canvases are positioned: this holds its place)
-  miniBoxEl.style.cssText = "flex:none;position:relative;width:280px;height:100%;margin-left:auto;background:#05060c;" +
-    "border:1px solid #2a2f3a;border-radius:2px;overflow:hidden";
+  miniBoxEl.style.cssText = "flex:none;position:relative;height:100%;background:#05060c;" +
+    "border:1px solid #2a2f3a;border-radius:2px;overflow:hidden;box-sizing:border-box";
   const mini = document.createElement("canvas");
   mini.classList.add("sk-mini");
   mini.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%";
   miniBoxEl.append(mini);
-  shell.bar.el.append(miniBoxEl);
+  right.append(miniBoxEl);
   let miniMap: HTMLCanvasElement | null = null; // the whole platform at 2 px per tile, built once
   const miniBox = { x: 0, y: 0, w: 0, h: 0 }, miniFit = { s: 1, ox: 0, oy: 0 };
   const paintMini = (g: any) => {
@@ -268,15 +301,29 @@ export default function skimmer(c: GameCtx): GameClient {
 
   const board = document.createElement("div");
   board.classList.add("sk-board");
-  board.style.cssText = "flex:none;width:300px;display:flex;flex-direction:column;gap:2px;overflow:hidden;" +
+  board.style.cssText = "flex:none;display:flex;flex-direction:column;overflow:hidden;" +
     "font:600 11px system-ui,sans-serif;color:#e8e4da";
   const boardHead = document.createElement("div");
-  boardHead.style.cssText = "font-size:13px;margin-bottom:2px";
+  boardHead.style.cssText = `font-size:13px;height:${BOARD_HEAD_H}px;line-height:${BOARD_HEAD_H}px;margin-bottom:2px;white-space:nowrap;overflow:hidden`;
   const boardRows = document.createElement("div");
-  boardRows.style.cssText = "display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row dense;column-gap:10px;row-gap:1px";
+  boardRows.style.cssText = `display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row dense;column-gap:10px;row-gap:1px;grid-auto-rows:${BOARD_ROW_H - 1}px`;
   board.append(boardHead, boardRows);
-  shell.bar.el.append(board);
-  const rowEls: HTMLDivElement[] = [];
+  right.append(board);
+  // the panel's width is read only after a resize (CTO D1: no layout reads per frame); the boxes follow skBarLayout
+  let layoutDirty = true;
+  const onResize = () => { layoutDirty = true; };
+  window.addEventListener("resize", onResize);
+  const fitBar = () => {
+    if (!layoutDirty) return;
+    layoutDirty = false;
+    const l = skBarLayout(Number(c.canvas.parentElement?.clientWidth) || Number(window.innerWidth) || 1280);
+    miniBoxEl.style.width = `${l.mini.w}px`;
+    board.style.width = `${l.board.w}px`;
+  };
+  fitBar();
+  // each 2-team / Deathmatch row: the name (ellipsized) then the stats, never cut (brief: flex row, tabular figures);
+  // 3-4 team rows keep the stats-first text in the name span
+  const rowEls: { d: HTMLDivElement; n: HTMLSpanElement; s: HTMLSpanElement }[] = [];
   let boardCols = 2;
   const paintBoard = (g: any, teams: string[]) => {
     const dm = st?.mode === DEATHMATCH;
@@ -299,13 +346,19 @@ export default function skimmer(c: GameCtx): GameClient {
     const rows = g.board as any[];
     while (rowEls.length < rows.length) {
       const d = document.createElement("div");
-      d.style.cssText = "white-space:nowrap;overflow:hidden;text-overflow:ellipsis";
-      boardRows.append(d); rowEls.push(d);
+      d.className = "sk-brow";
+      const n = document.createElement("span"), sp = document.createElement("span");
+      n.className = "sk-bn"; sp.className = "sk-bs";
+      d.append(n, sp);
+      boardRows.append(d); rowEls.push({ d, n, s: sp });
     }
     for (let i = 0; i < rowEls.length; i++) {
-      const r = rows[i], d = rowEls[i];
-      const t = r ? (dm ? `${r.n}  ${r.k}/${r.d}` : multi ? `${r.c}·${r.k} ${r.n}` : `${r.n}  ${r.c} · ${r.k}/${r.d}`) : ""; // server bot names already end in "(bot)"
-      if (d.textContent !== t) d.textContent = t;
+      const r = rows[i], { d, n, s: sp } = rowEls[i];
+      // server bot names already end in "(bot)"
+      const nt = r ? (multi ? `${r.c}·${r.k} ${r.n}` : r.n) : "";
+      const stt = r && !multi ? (dm ? `${r.k}/${r.d}` : `${r.c} · ${r.k}/${r.d}`) : "";
+      if (n.textContent !== nt) n.textContent = nt;
+      if (sp.textContent !== stt) sp.textContent = stt;
       const gc = multi && r ? String(r.tm + 1) : ""; // each team's ships in its own column
       if (d.style.gridColumn !== gc) d.style.gridColumn = gc;
       const col = r ? (r.id === g.me?.id ? "#ffffff" : FRINGE[r.tm] ?? "#ccc") : "";
@@ -839,7 +892,7 @@ export default function skimmer(c: GameCtx): GameClient {
         const at = e.vid === me?.id && deathSpot ? deathSpot : e; // your own: on your ship as you saw it
         if (at.x != null) burst(at.x, at.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
         play(SFX.kill, { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
-        say(killLine(e.by, e.v ?? "", e.w));
+        feed.push(e, me?.id, st?.causes); // the kill feed (bottom panel), never the top message line (layout v3)
         if (e.sl && e.vid === me?.id) say(SLIT_NOTE, "warn"); // step 8: shot through a firing slit (HUD line, not the map)
       } else if (e.k === "flag") {
         const teams = st?.teams ?? TEAM_NAMES;
@@ -912,6 +965,7 @@ export default function skimmer(c: GameCtx): GameClient {
     if (hpBar.t.textContent !== hpT) hpBar.t.textContent = hpT;
     if (enBar.t.textContent !== enT) enBar.t.textContent = enT;
     if (isPlayer && st) paintTiles();
+    paintFeed();
     paintMini(g);
     // your own killer / cause / counter line with the countdown: the pen line in the bottom panel while you wait
     if (me && !me.alive) {
@@ -972,6 +1026,7 @@ export default function skimmer(c: GameCtx): GameClient {
       const dt = lastNow ? Math.min(0.1, (now - lastNow) / 1000) : 0;
       lastNow = now;
       shell.fit();
+      fitBar();
       const g2 = c.g2;
       // sizeCanvas without its tuple (C4)
       const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -1121,6 +1176,7 @@ export default function skimmer(c: GameCtx): GameClient {
     },
     notice: shell.notice, // arcade notices (lag recovery) go to the HUD message line: no popups
     destroy() {
+      window.removeEventListener("resize", onResize);
       c.canvas.style.cursor = "";
       clearInterval(timer);
       clearInterval(heapTimer);

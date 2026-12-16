@@ -200,8 +200,9 @@ describe("Skimmer Skirmish client", () => {
     client.state(view(meAlive), [], stat, 0);
     client.state(view(meAlive), [], undefined, 100);
     client.frame(400);
-    const rows = (dom.hud.all("sk-board")[0] as any).children[1].children.map((d: any) => d.textContent);
-    expect(rows).toEqual(["Me  1 · 1/2", "<b>bot</b> (bot)  0 · 0/0"]);
+    // layout v3: each row is the name (ellipsized) then the stats (never cut)
+    const rows = (dom.hud.all("sk-board")[0] as any).children[1].children.map((d: any) => d.children.map((c: any) => c.textContent));
+    expect(rows).toEqual([["Me", "1 · 1/2"], ["<b>bot</b> (bot)", "0 · 0/0"]]);
     expect((dom.hud.all("sk-board")[0] as any).children[0].textContent).toBe("Red 1  ·  Green 0");
   });
 
@@ -222,6 +223,8 @@ describe("Skimmer Skirmish client", () => {
   });
 
   const msgText = () => messages[messages.length - 1] ?? ""; // the HUD message line's newest post
+  // the kill feed's rows, top (newest) first: killer + arrow + victim + "(cause)"
+  const feedLines = () => dom.hud.all("sk-feed-row").map((r: any) => r.children.map((c: any) => c.textContent).join(""));
   const penText = () => dom.hud.all("sk-pen")[0].textContent as string;
   const texts = () => { const out: string[] = []; const walk = (n: any) => { out.push(n.textContent); n.children.forEach(walk); }; walk(dom.hud); return out; };
 
@@ -240,7 +243,9 @@ describe("Skimmer Skirmish client", () => {
       { k: "flag", e: "captured", tm: 0, who: "Ann", by: 1 }]), [], undefined, 100);
     client.frame(400);
     expect(penText()).toMatch(/Destroyed by Ann's laser/);
-    expect(messages).toContain("Ann → Bob (laser)");
+    expect(feedLines()[0]).toBe("Ann \u2192 Bob (laser)"); // layout v3: kills go to the feed, not the message line
+    expect(messages.some((m) => m.includes("\u2192"))).toBe(false);
+    expect(messages).toContain("Ann captured the Red flag!");
     client.state(view(meAlive), [], undefined, 200); // out of the pen: the pen line empties
     expect(penText()).toBe("");
   });
@@ -252,7 +257,7 @@ describe("Skimmer Skirmish client", () => {
     const dead = { ...meAlive, alive: false, rs: 5, cause: { by: "Ann", bt: 1, w: "bolt" } };
     const kill = { k: "kill", x: 60, y: 60, tm: 0, v: "Me", vid: "me", by: "Ann", kid: "x", bt: 1, w: "bolt" };
     client.state(view(dead, [kill]), [], undefined, 133);
-    const shown = () => messages.includes("Ann → Me (laser)");
+    const shown = () => feedLines()[0] === "Ann \u2192 Me (laser)";
     expect(shown()).toBe(false); // the server has you dead; on screen the shot is still on its way
     expect(penText()).toBe("");
     client.frame(200);
@@ -273,12 +278,51 @@ describe("Skimmer Skirmish client", () => {
     const dead = { ...meAlive, alive: false, rs: 5, cause: { by: "Ann", bt: 1, w: "bolt" } };
     client.state(view(dead, [{ k: "kill", x: 60, y: 60, tm: 0, v: "Me", vid: "me", by: "Ann", bt: 1, w: "bolt" }]), [], undefined, 67);
     client.frame(67 + WALKING_DEAD_MAX_MS);
-    expect(messages).toContain("Ann → Me (laser)");
+    expect(feedLines()[0]).toBe("Ann \u2192 Me (laser)");
   });
 
-  it("kill news goes on the message line as text", () => {
-    client.state(view(meAlive, [{ k: "kill", x: 1, y: 1, tm: 1, v: "<b>bot</b>", by: "Me", bt: 0, w: "bolt" }]), [], stat, 0);
-    expect(msgText()).toBe("Me → <b>bot</b> (laser)");
+  it("layout v3: kill news goes in the kill feed as text (S1: a name is never HTML), never on the message line", () => {
+    client.state(view(meAlive, [{ k: "kill", i: 7, x: 1, y: 1, tm: 1, v: "<b>bot</b> (bot)", vid: "<b>bot</b>", by: "Me", kid: "me", bt: 0, w: "bolt" }]), [], stat, 0);
+    expect(feedLines()[0]).toBe("Me \u2192 <b>bot</b> (laser)");
+    const row = dom.hud.all("sk-feed-row")[0] as any;
+    expect(row.children.map((c: any) => c.innerHTML)).toEqual(["", "", "", ""]); // textContent only
+    expect(row.className).toBe("sk-feed-row sk-k-mine");
+    expect(messages).toEqual([]);
+  });
+
+  it("FB6: the feed: 6 rows made once, newest on top, a repeat event id ignored, yours brass / your deaths rust / others bone", () => {
+    const rows = dom.hud.all("sk-feed-row");
+    expect(rows).toHaveLength(6);
+    const feed = dom.hud.all("sk-feed")[0] as any;
+    let inLeft = false; for (let p = feed; p; p = p.parent) if (p.classList?.contains("cmdbar-left")) inLeft = true;
+    expect(inLeft).toBe(true); // inside the bottom panel's left column, never over the canvas
+    const k = (i: number, by: string, kid: string, v: string, vid: string, w = "bolt") => ({ k: "kill", i, x: 1, y: 1, tm: 1, by, kid, v, vid, bt: 0, w });
+    client.state(view(meAlive, [k(1, "Me", "me", "Bo", "b1"), k(2, "Ann", "a1", "Me", "me"), k(3, "Ann", "a1", "Bo", "b1")]), [], stat, 0);
+    // the same kill again in the next view (seen twice): one row
+    client.state(view(meAlive, [k(3, "Ann", "a1", "Bo", "b1")]), [], undefined, 70);
+    expect(feedLines().slice(0, 4)).toEqual(["Ann \u2192 Bo (laser)", "Ann \u2192 Me (laser)", "Me \u2192 Bo (laser)", ""]);
+    expect(dom.hud.all("sk-feed-row").map((r: any) => r.className).slice(0, 4))
+      .toEqual(["sk-feed-row sk-k-other", "sk-feed-row sk-k-death", "sk-feed-row sk-k-mine", "sk-feed-row"]); // other = bone
+    for (let i = 4; i <= 8; i++) client.state(view(meAlive, [k(i, "Cy", "c1", `V${i}`, `v${i}`)]), [], undefined, 70 * i);
+    expect(feedLines()).toEqual(["Cy \u2192 V8 (laser)", "Cy \u2192 V7 (laser)", "Cy \u2192 V6 (laser)", "Cy \u2192 V5 (laser)",
+      "Cy \u2192 V4 (laser)", "Ann \u2192 Bo (laser)"]); // the 7th and 8th pushed the oldest two out
+    expect(dom.hud.all("sk-feed-row")).toEqual(rows); // the same 6 nodes
+    // D2: 100 steady snapshots (no new kill, the last one repeated) write nothing
+    const perf = (globalThis as any).window.__skimPerf;
+    const w0 = perf.feedWrites;
+    for (let i = 0; i < 100; i++) client.state(view(meAlive, i % 2 ? [k(8, "Cy", "c1", "V8", "v8")] : []), [], undefined, 1000 + 70 * i);
+    expect(perf.feedWrites).toBe(w0);
+  });
+
+  it("layout v3: the feed keeps its rows while you are down, in the pen and after you respawn", () => {
+    const kill = { k: "kill", i: 11, x: 60, y: 60, tm: 0, v: "Me", vid: "me", by: "Ann", kid: "a1", bt: 1, w: "bolt" };
+    client.state(view({ ...meAlive, alive: false, dn: 1, hp: 0, rs: 5, cause: { by: "Ann", bt: 1, w: "bolt" } }, [kill]), [], stat, 0);
+    client.frame(900);
+    expect(feedLines()[0]).toBe("Ann \u2192 Me (laser)");
+    client.state(view({ ...meAlive, alive: false, rs: 2, cause: { by: "Ann", bt: 1, w: "bolt" } }), [], undefined, 1000);
+    expect(feedLines()[0]).toBe("Ann \u2192 Me (laser)");
+    client.state(view(meAlive), [], undefined, 2000);
+    expect(feedLines()[0]).toBe("Ann \u2192 Me (laser)");
   });
 
   it("server msg events (old hints and refusals) go on the message line, never a tip or a toast", () => {
@@ -292,10 +336,13 @@ describe("Skimmer Skirmish client", () => {
     client.state(view({ ...meAlive, hp: 80, mana: 60 }), [], stat, 0);
     expect(texts()).toContain("Hull 80/100");
     expect(texts()).toContain("Energy 60/100 · 6 shots");
+    // layout v3: the bars sit in the panel's centre column (hud.css .cmdbar.sk-bar rows 2 and 4), above the tiles
+    const bars = ["sk-hp", "sk-en"].map((c) => dom.hud.all(c)[0] as any);
+    expect(bars.map((r: any) => r.children[0].style.width)).toEqual(["80%", "60%"]);
+    for (const b of bars) expect(b.parent.classList.contains("cmdbar")).toBe(true); // inside the bottom panel
+    expect(bars[0].parent.classList.contains("sk-bar")).toBe(true);
     const box = dom.hud.all("sk-box")[0] as any;
-    const fills = box.children.slice(0, 2).map((r: any) => r.children[0].style.width);
-    expect(fills).toEqual(["80%", "60%"]);
-    expect(box.parent.classList.contains("cmdbar-left")).toBe(true); // inside the bottom panel, never over the map
+    expect(box.parent.classList.contains("cmdbar-left")).toBe(true);
   });
 
   it("the selector: one tile per special; a pick shows its strength / counter line; a tile click never fires", () => {

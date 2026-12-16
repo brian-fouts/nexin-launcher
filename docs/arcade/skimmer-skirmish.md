@@ -1667,6 +1667,12 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    C7/H1 HUD size and V7 no-overlay checks still pass. Art review: one row per kill, long names ellipsized (no
    wrap), and the pen countdown is never pushed out (test at 1280 with 12-char names). No two bottom-panel boxes
    overlap, and with 12 players at 1280 no board row is clipped (tests).
+   **Done 2026-12-16 (game-dev):** `.cmdbar.sk-bar` grid in hud.css (Skimmer only; `1fr | 264px | 1fr`, centre tracks
+   9/16/6/16/6/84/9); `skBarLayout` (the brief's table, 1500 px breakpoint, minimap shrinks first to 120) sets the
+   minimap and board widths on resize only. `KillFeed` (6 rows, newest first, dedupe by the kill event's new `i` =
+   event id from arcade-backend, CAUSES names) paints 6 row nodes made once, writing only changed spans (`feedWrites`
+   0 on 100 steady snapshots). Kill lines left the top message line. Board rows: name span (ellipsis) + stats span
+   (never cut). The 2 ms/frame at 4x throttle check is for the verifier's B2 run (not measurable natively).
 6. **game-dev, arcade-frontend (+ arcade-backend check): first-move speed burst** (004cd114 a). Failing test first:
    hold W at death, `stop()`, spawn, first reconcile: drawn speed over the first 0.5 s ≤ `SPEED` (96 px/s, owner rules 25/32) (+ carry on a
    conveyor) and 0 stale ticks replayed. Server test: first tick after `_spawn` moves ≤ speed x dt + conveyor carry x dt (FB3). Cause confirmed

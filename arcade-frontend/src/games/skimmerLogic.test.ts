@@ -789,3 +789,89 @@ describe("status numbers are whole (verifier 2026-12-14: 'Hull 71.42065852155536
     expect(energyText(39.9, 100)).toBe("Energy 39/100");
   });
 });
+
+// ------------------------------------------------------------------ bottom panel v3 (feedback batch 1 step 5)
+import { BOARD_ROW_H, FEED_ROWS, FEED_ROW_H, KillFeed, PEN_H, PEN_LINES, SK_CENTRE_ROWS, SK_ROW_H, boardHeight, skBarLayout } from "./skimmerLogic";
+import { BAR_H, GAP as TILE_GAP, HINT_H, PAD as BAR_PAD, ROW_H, TILE_W, barLayout } from "./commandBarLogic";
+
+describe("bottom panel layout v3 (docs/art/skimmer-skirmish.md; FB7)", () => {
+  const span = (b: { x: number; w: number }) => [b.x, b.x + b.w];
+  it("the brief's table at 1280 and 1920", () => {
+    const a = skBarLayout(1280), b = skBarLayout(1920);
+    expect([a.left, a.centre, a.mini, a.board].map(span)).toEqual([[10, 498], [508, 772], [782, 992], [1002, 1270]]);
+    expect([b.left, b.centre, b.mini, b.board].map(span)).toEqual([[10, 530], [828, 1092], [1320, 1600], [1610, 1910]]);
+  });
+  it("hull, energy and the 3 tiles: one 264 px box whose centre is within 8 px of the panel centre", () => {
+    for (const w of [1280, 1440, 1500, 1920, 2560]) {
+      const c = skBarLayout(w).centre;
+      expect(Math.abs(c.x + c.w / 2 - w / 2)).toBeLessThanOrEqual(8);
+      const t = barLayout(3, w); // the 3 special tiles fill the centre column exactly
+      expect(t.rows).toBe(1);
+      expect(3 * t.tileW + 2 * TILE_GAP).toBe(c.w);
+    }
+  });
+  it("no two boxes overlap and all stay inside the panel's padding, 1024 to 2560 px", () => {
+    for (let w = 1024; w <= 2560; w += 16) {
+      const l = skBarLayout(w);
+      const boxes = [l.left, l.centre, l.mini, l.board].map(span);
+      for (let i = 1; i < boxes.length; i++) expect(boxes[i][0] - boxes[i - 1][1], `${w} ${i}`).toBeGreaterThanOrEqual(10);
+      expect(boxes[0][0]).toBe(10);
+      expect(boxes[3][1]).toBeLessThanOrEqual(w - 10);
+      expect(l.mini.w).toBeGreaterThanOrEqual(120);
+    }
+  });
+  it("H1/C7: the panel height never changes; the centre column's tracks and the left column fill the 146 px row", () => {
+    expect([BAR_H, HINT_H, ROW_H, BAR_PAD]).toEqual([194, 22, 146, 10]);
+    expect(SK_ROW_H).toBe(ROW_H);
+    expect(SK_CENTRE_ROWS.reduce((a, b) => a + b, 0)).toBe(ROW_H);
+    expect(SK_CENTRE_ROWS[5]).toBe(TILE_W); // full-size tiles
+    expect(FEED_ROWS * FEED_ROW_H + 6 + PEN_H).toBe(ROW_H); // feed 90 + 6 + pen 50
+    expect(PEN_LINES * 16).toBeLessThanOrEqual(PEN_H - 2);
+  });
+  it("hud.css: the grid is scoped to .sk-bar; the shared .cmdbar rule is untouched", () => {
+    const css = readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
+    const rule = /\.cmdbar\.sk-bar \{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(rule).toContain("grid-template-columns: minmax(0, 1fr) 264px minmax(0, 1fr)");
+    expect(rule).toContain(`grid-template-rows: ${SK_CENTRE_ROWS.map((r) => `${r}px`).join(" ")}`);
+    expect(css).toMatch(/\n\.cmdbar \{ --tile-w: 84px; position: absolute; left: 0; right: 0; bottom: 0; display: flex;/);
+    expect(css).toMatch(/\.sk-fn \{[^}]*max-width: 42%;[^}]*text-overflow: ellipsis/);
+    expect(css).toMatch(/\.sk-fa, \.sk-ft \{ flex: none;/); // the arrow and "(cause)" never shrink
+    expect(css).toMatch(/\.sk-feed-row\.sk-k-mine \{ color: var\(--hud-brass-hi\); \}/);
+    expect(css).toMatch(/\.sk-feed-row\.sk-k-death \{ color: var\(--hud-danger-text\); \}/);
+    expect(css).toMatch(/\.sk-pen \{[^}]*-webkit-line-clamp: 3/);
+    expect(css).toMatch(/\.sk-bs \{ flex: none;/); // board stats never cut
+  });
+  it("12 players at 1280: every board row fits (6 a column; 24 ships at 4 teams also 6 a column)", () => {
+    expect(boardHeight(6)).toBe(16 + 2 + 6 * BOARD_ROW_H);
+    expect(boardHeight(6)).toBeLessThanOrEqual(SK_ROW_H);
+    // a 2-team row at 1280 (2 columns of 129 px): the widest stats ("99 · 99/99", 11 px, ~6.6 px a char) leave a name
+    const col = (skBarLayout(1280).board.w - 10) / 2;
+    expect(col).toBe(129);
+    expect("99 · 99/99".length * 6.6 + 6).toBeLessThan(col - 30);
+  });
+  it("12-character names at 1280: the feed's arrow and (cause) stay whole, the pen countdown is on its first line", () => {
+    const inner = skBarLayout(1280).left.w - 16; // the feed's padding
+    const charW = 7.3; // 600 12px system-ui, generous
+    for (const w of ["bolt", "ricochet", "seeker", "grenade"]) {
+      const f = new KillFeed();
+      f.push({ by: "Maximilian12", v: "Bartholomew9", w }, "x", { bolt: { name: "laser", counter: "" },
+        ricochet: { name: "bouncing laser", counter: "" }, seeker: { name: "missile", counter: "" }, grenade: { name: "grenade", counter: "" } });
+      const r = f.rows[0];
+      const fixed = (" → ".length + r.tail.length) * charW;
+      expect(fixed + 2 * 3 * charW, w).toBeLessThan(inner); // the names keep >= 3 characters + "…" each
+      expect(r.tail).toMatch(/^ \((laser|bouncing laser|missile|grenade)\)$/);
+    }
+    const pen = `${penText(29)} · Destroyed by Maximilian12's bouncing laser. Counter: Keep reversing and stay out of corridors: it banks round corners but has travel time.`;
+    expect(pen.startsWith("Released in 29")).toBe(true);
+    expect("Released in 29 · ".length * charW).toBeLessThan(inner); // the countdown is whole on line 1 (3 lines, cut at the end)
+  });
+  it("KillFeed: no killer reads 'V destroyed (cause)'; bot suffixes dropped; your own death is rust", () => {
+    const f = new KillFeed();
+    f.push({ by: null, v: "Hugo (bot)", vid: "h", w: "seeker" }, "me");
+    f.push({ by: "Me", kid: "me", v: "Me", vid: "me", w: "grenade" }, "me");
+    expect(f.rows.map((r) => [r.by, r.v, r.tail, r.kind])).toEqual([["Me", "Me", " (grenade)", "death"], ["", "Hugo", " destroyed (missile)", "other"]]);
+    expect(f.push({ i: 5, by: "A", v: "B", w: "bolt" }, "me")).toBe(true);
+    expect(f.push({ i: 5, by: "A", v: "B", w: "bolt" }, "me")).toBe(false);
+    expect(f.version).toBe(3);
+  });
+});

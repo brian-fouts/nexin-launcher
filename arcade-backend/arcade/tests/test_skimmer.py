@@ -660,6 +660,22 @@ def test_kill_news_reaches_everyone_its_place_only_on_screen():
     assert ev and "x" in ev[0]
 
 
+def test_kill_events_carry_their_event_id_for_the_feed():
+    """FB6: each kill event carries its event id (`i`), the same in every view, so the kill feed shows it once."""
+    g, a, b = duel()
+    put(a, 3, 1)
+    put(b, 40, 25)
+    since = g.ev_id
+    g._kill(b, a, "bolt")
+    va, vb = g.view("a", since)["ev"], g.view("b", since)["ev"]
+    ka = [e for e in va if e["k"] == "kill"]
+    kb = [e for e in vb if e["k"] == "kill"]
+    assert len(ka) == len(kb) == 1 and ka[0]["i"] == kb[0]["i"] == g.events[-1][0]
+    assert not [e for e in va if e["k"] != "kill" and "i" in e]  # only kills (N2)
+    g._kill(a, b, "bolt")
+    assert [e["i"] for e in g.view("a", since)["ev"] if e["k"] == "kill"] == [ka[0]["i"], g.ev_id]
+
+
 def test_events_reach_each_socket_once():
     g, a, b = duel()
     put(a, 3, 1)

@@ -120,8 +120,8 @@ describe("3-4 teams in the HUD, not over the map (real Hud)", () => {
     expect(spans.map((s: any) => s.textContent)).toEqual(["Red 2", "Green 1", "Blue 3", "Yellow 0"]);
     expect(spans.map((s: any) => s.style.color)).toEqual(DYES);
     expect(rows.style.gridTemplateColumns).toBe("repeat(4,minmax(0,1fr))");
-    expect(rows.children.filter((r: any) => r.textContent).map((r: any) => r.style.gridColumn)).toEqual(["1", "1", "2", "2", "3", "3", "4", "4"]);
-    expect(b.style.cssText).toContain("width:300px"); // fixed: the HUD never resizes
+    expect(rows.children.filter((r: any) => r.children[0].textContent).map((r: any) => r.style.gridColumn)).toEqual(["1", "1", "2", "2", "3", "3", "4", "4"]);
+    expect(b.style.width).toBe("268px"); // layout v3 at 1280: fixed (the HUD never resizes)
     expect(dom.hud.all("hud-goal")[0].title).toBe("Most flags in 10 min wins");
   });
 });

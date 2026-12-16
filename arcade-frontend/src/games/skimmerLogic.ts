@@ -1254,3 +1254,67 @@ export function beltEntered(wasOn: boolean, nowOn: boolean): boolean {
  *  with any hull left never reads 0), energy rounds down (it never promises a shot you can't fire). */
 export const hullText = (hp: number, max: number) => `Hull ${Math.ceil(Math.max(0, hp))}/${Math.round(max)}`;
 export const energyText = (en: number, max: number) => `Energy ${Math.floor(Math.max(0, en))}/${Math.round(max)}`;
+
+// ------------------------------------------------------------------ bottom panel v3 (feedback batch 1 step 5)
+// docs/art/skimmer-skirmish.md "Bottom panel layout v3": the content row is three columns, 1fr | 264px | 1fr with 10 px
+// gaps, so the centre box (hull, energy, the 3 special tiles) sits on the panel's centre by construction. Left: the kill
+// feed (6 rows) and the pen line; right: minimap then scoreboard, right-aligned. Height never changes (BAR_H 194).
+export const SK_PAD = 10, SK_GAP = 10, SK_CENTRE_W = 264, SK_LEFT_MAX = 520, SK_WIDE = 1500, SK_MINI_MIN = 120;
+/** The content row's height (BAR_H 194 - 10 top pad - 38 bottom: the hint row) and its vertical tracks in the centre
+ *  column: 9 | hull 16 | 6 | energy 16 | 6 | tiles 84 | 9 (= 146; hud.css .cmdbar.sk-bar). */
+export const SK_ROW_H = 146;
+export const SK_CENTRE_ROWS = [9, 16, 6, 16, 6, 84, 9] as const;
+/** Kill feed: 6 rows of 15 px (y 10..100), then 6 px, then the pen line (50 px, at most 3 lines of 16 px). */
+export const FEED_ROWS = 6, FEED_ROW_H = 15, PEN_H = 50, PEN_LINES = 3;
+/** Scoreboard: a 16 px head + 2 px, then rows of 13 px + 1 px gap. */
+export const BOARD_HEAD_H = 16, BOARD_ROW_H = 14;
+
+export interface SkBox { x: number; w: number }
+/** The four boxes' x spans (panel px) at a panel `width`: 1280-wide widths below 1500 px, the 1920 widths from there
+ *  up. Below 1280 the minimap shrinks first (to 120 px), then the board, so nothing overlaps. */
+export function skBarLayout(width: number): { left: SkBox; centre: SkBox; mini: SkBox; board: SkBox } {
+  const wide = width >= SK_WIDE;
+  const centre = { x: width / 2 - SK_CENTRE_W / 2, w: SK_CENTRE_W };
+  const col = Math.max(0, (width - 2 * SK_PAD - 2 * SK_GAP - SK_CENTRE_W) / 2); // each 1fr column
+  const left = { x: SK_PAD, w: Math.min(SK_LEFT_MAX, col) };
+  let boardW = wide ? 300 : 268;
+  const miniW = Math.max(SK_MINI_MIN, Math.min(wide ? 280 : 210, col - boardW - SK_GAP));
+  boardW = Math.max(0, Math.min(boardW, col - miniW - SK_GAP));
+  const board = { x: width - SK_PAD - boardW, w: boardW };
+  return { left, centre, mini: { x: board.x - SK_GAP - miniW, w: miniW }, board };
+}
+
+/** The scoreboard's height with `perCol` rows in its fullest column (2 teams / Deathmatch: 2 columns). */
+export const boardHeight = (perCol: number) => BOARD_HEAD_H + 2 + perCol * BOARD_ROW_H;
+
+export type FeedKind = "mine" | "death" | "other";
+export interface FeedRow { by: string; v: string; tail: string; kind: FeedKind }
+/** A kill event as the server sends it (`i`: its event id, FB6). */
+export interface KillEvent { i?: number; by?: string | null; kid?: string | null; v?: string; vid?: string; w: string }
+
+/** The kill feed (76da95a4, FB6): the last 6 kills, newest first, each event id once (a kill seen in two views is one
+ *  row). Your kills are "mine" (brass), your deaths "death" (rust), the rest "other" (bone). Cause words are the CAUSES
+ *  names the pen line uses. No allocation past the 6 rows and a bounded id set. */
+export class KillFeed {
+  readonly rows: FeedRow[] = [];
+  /** Bumped on every new row: the DOM repaints only when it moved (FB6). */
+  version = 0;
+  private seen = new Set<number>();
+  private order: number[] = [];
+  push(e: KillEvent, meId: string | null | undefined, causes?: Causes): boolean {
+    if (e.i != null) {
+      if (this.seen.has(e.i)) return false;
+      this.seen.add(e.i); this.order.push(e.i);
+      if (this.order.length > 64) this.seen.delete(this.order.shift()!);
+    }
+    const clean = (n: string) => n.replace(/\s*\(bot\)$/i, "");
+    const kind: FeedKind = meId && e.vid === meId ? "death" : meId && e.kid === meId ? "mine" : "other";
+    const word = causes?.[e.w]?.name ?? KILL_WORD[e.w] ?? e.w;
+    const row = this.rows.length >= FEED_ROWS ? this.rows.pop()! : { by: "", v: "", tail: "", kind: "other" as FeedKind };
+    row.by = e.by ? clean(e.by) : ""; row.v = clean(e.v ?? ""); row.tail = e.by ? ` (${word})` : ` destroyed (${word})`;
+    row.kind = kind;
+    this.rows.unshift(row);
+    this.version++;
+    return true;
+  }
+}

@@ -334,3 +334,34 @@
 .cmdtile.shroom-empty .nm { color: var(--hud-dim); }
 .cmdtile.shroom-warn { border-color: var(--hud-danger) !important; box-shadow: 0 0 0 1px var(--hud-danger), inset 0 0 16px rgba(168, 68, 58, .45); }
 .cmdtile.shroom-warn .shroom-cap { fill: #ff5a4a; }
+
+/* ---- Skimmer Skirmish bottom panel v3 (docs/art/skimmer-skirmish.md "Bottom panel layout v3"; skimmer.ts adds
+   .sk-bar to its own panel only: the shared .cmdbar rules above are unchanged). The content row (146 px) is three
+   columns 1fr | 264px | 1fr, so the centre box (hull, energy, the 3 special tiles) sits on the panel's centre. Centre
+   tracks: 9 | hull 16 | 6 | energy 16 | 6 | tiles 84 | 9 (skimmerLogic SK_CENTRE_ROWS). */
+.cmdbar.sk-bar { display: grid; grid-template-columns: minmax(0, 1fr) 264px minmax(0, 1fr); grid-template-rows: 9px 16px 6px 16px 6px 84px 9px;
+  column-gap: 10px; row-gap: 0; }
+.cmdbar.sk-bar > .cmdbar-left { grid-column: 1; grid-row: 1 / -1; width: auto; max-width: 520px; min-width: 0; }
+.cmdbar.sk-bar > .sk-hp { grid-column: 2; grid-row: 2; }
+.cmdbar.sk-bar > .sk-en { grid-column: 2; grid-row: 4; }
+.cmdbar.sk-bar > .cmdbar-grid { grid-column: 2; grid-row: 6; }
+.cmdbar.sk-bar > .sk-right { grid-column: 3; grid-row: 1 / -1; display: flex; justify-content: flex-end; gap: 10px; min-width: 0; }
+.cmdbar.sk-bar > .hud-board { display: none !important; }
+.sk-box { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 6px; }
+/* the kill feed: 6 fixed rows of 15 px, newest on top; one colour a row (yours brass, your deaths rust, others bone) */
+.sk-feed { flex: none; height: 90px; box-sizing: border-box; padding: 0 8px; overflow: hidden; contain: strict; border-radius: 2px;
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); }
+.sk-feed-row { display: flex; height: 15px; font: 600 12px/15px system-ui, sans-serif; color: var(--hud-text); white-space: nowrap; overflow: hidden; }
+.sk-feed-row.sk-k-mine { color: var(--hud-brass-hi); }
+.sk-feed-row.sk-k-death { color: var(--hud-danger-text); }
+.sk-fn { flex: 0 1 auto; min-width: 0; max-width: 42%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-fa, .sk-ft { flex: none; white-space: pre; }
+/* the pen line: countdown first, then killer / cause / counter, cut at the end after 3 lines */
+.sk-pen { flex: none; height: 50px; box-sizing: border-box; padding: 1px 8px; border-radius: 2px; overflow: hidden;
+  background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); font: 500 12px/16px system-ui, sans-serif; color: var(--hud-text);
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; }
+/* scoreboard rows: the name ellipsizes, the stats never get cut */
+.sk-brow { display: flex; gap: 6px; min-width: 0; white-space: nowrap; overflow: hidden; line-height: 13px; }
+.sk-bn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sk-bs { flex: none; font-variant-numeric: tabular-nums; }
+.sk-bs:empty { display: none; }

@@ -2060,6 +2060,8 @@ class Game(BaseGame):
                             continue
                         # news about someone off screen: the text only (CTO fix 4)
                         e = {k: v for k, v in e.items() if k not in ("pid", "x", "y", "tx", "ty")}
+            if e["k"] == "kill":
+                e = {**e, "i": eid}  # FB6: the kill feed dedupes by event id (a kill seen in two views is one row)
             out.append(e)
         return out
 
