@@ -199,6 +199,9 @@ def team_bot_roles(n: int, nteams: int) -> list:
 
 
 BOT_THINK = 8  # ticks between a bot's decisions (0.27 s), staggered by bot index (T3)
+BOT_STUCK = 0.5  # FB4: s with no BOT_PROGRESS px of progress while driving = stuck (the watchdog)
+BOT_PROGRESS = 4.0  # px
+BOT_UNSTICK = 1.0  # s on the anchor field after the watchdog fires
 BOT_MEMORY = 6.0
 # Step 9 fix round 1 (game-designer Q8, 3-4 teams): runners rally out of laser range, then attack as a pack
 RALLY_R = 12  # tiles from the target stand: the rally spot is the last route tile farther than this
@@ -638,6 +641,19 @@ class Arena:
             if self.low_at(x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n):
                 return False
         return True
+
+    def hull_line(self, x1, y1, x2, y2) -> bool:
+        """FB4: clear_line for a whole hull: the centre line and both edge lines (R + 1 px either side) clear. The
+        centre line alone lets a hull catch a wall's end (or squeeze for a gap under its width) and push on it."""
+        if not self.clear_line(x1, y1, x2, y2):
+            return False
+        dx, dy = x2 - x1, y2 - y1
+        d = math.hypot(dx, dy)
+        if d < 1e-9:
+            return True
+        ox, oy = -dy / d * (R + 1), dx / d * (R + 1)
+        return self.clear_line(x1 + ox, y1 + oy, x2 + ox, y2 + oy) and \
+            self.clear_line(x1 - ox, y1 - oy, x2 - ox, y2 - oy)
 
     def ready(self, goal, carrier=False):
         """T3b: the field for a fixed goal if it is built; else queue it for the resumable build and return None."""
@@ -2568,6 +2584,75 @@ class Game(BaseGame):
         ar = self.arena
         return ar.open_near(*ar.tile(clamp(goal[0], 1, ar.w - 1), clamp(goal[1], 1, ar.h - 1)))
 
+    def _bot_near(self, s, goal, gt):
+        """FB4 (feedback 004cd114: bots stuck on walls), a moving target within STRAIGHT: (clear, step).
+        `clear`: the whole hull can drive straight at it (the centre line and both hull-edge lines, R + 1 px either
+        side, all clear); the centre line alone let the hull catch a wall's end and push on it forever. Else `step`:
+        the neighbour tile (8-way, no corner cutting) nearest the target's tile, if nearer than this one (round the
+        corner), or None (the anchor field then). Cached in s.ai, redone once per BOT_THINK decision or when the
+        bot's tile or the target's tile changes: never 3 rays per bot per tick."""
+        ar = self.arena
+        cx, cy = ar.tile(s.x, s.y)
+        epoch = (self.tick + s.ai.get("i", 0)) // BOT_THINK
+        memo = s.ai.get("hull")
+        if memo is not None and memo[0] == (cx, cy) and memo[1] == gt and memo[2] == epoch:
+            return memo[3], memo[4]
+        ok = ar.hull_line(s.x, s.y, *goal)
+        step = None
+        if not ok:
+            def octile(x, y):
+                a, b = abs(x - gt[0]), abs(y - gt[1])
+                return max(a, b) + 0.41421 * min(a, b)
+            best = octile(cx, cy)
+            inside = not ar.passable(cx, cy)  # rule 37's thin walls: a centre in a wall tile's open part
+            for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nx, ny = cx + ddx, cy + ddy
+                if not ar.passable(nx, ny) or (ar.cols * ny + nx) in ar.portal:
+                    continue
+                if inside:
+                    if not ar.hull_line(s.x, s.y, (nx + 0.5) * TILE, (ny + 0.5) * TILE):
+                        continue
+                elif ddx and ddy and (not ar.passable(cx + ddx, cy) or not ar.passable(cx, cy + ddy)):
+                    continue
+                v = octile(nx, ny)
+                if v < best - 1e-9:
+                    best, step = v, (nx, ny)
+        s.ai["hull"] = ((cx, cy), gt, epoch, ok, step)
+        return ok, step
+
+    def _bot_way_out(self, s, f, cx, cy):
+        """Step 9 (a bot wedged in a wall tile's open part): the open neighbour lowest on the field that the whole
+        hull can drive to straight (FB4: the centre line alone chose a gap narrower than the hull), or None."""
+        ar = self.arena
+        for line in (ar.hull_line, ar.clear_line):  # none fits the hull: the centre line's pick, as before
+            best, nxt = f[cy * ar.cols + cx], None
+            for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                nx, ny = cx + ddx, cy + ddy
+                if ar.passable(nx, ny) and f[ny * ar.cols + nx] < best and \
+                        line(s.x, s.y, (nx + 0.5) * TILE, (ny + 0.5) * TILE):
+                    best, nxt = f[ny * ar.cols + nx], (nx, ny)
+            if nxt is not None:
+                return nxt
+        return None
+
+    def _bot_watchdog(self, s, goal) -> bool:
+        """FB4: no progress for BOT_STUCK s while driving = stuck on something the steering didn't see. O(1) a tick:
+        a reference point and its time in s.ai. Stuck, the bot drives by the anchor field (nearest_goal's, the
+        existing field set: no new field) instead of straight at a moving target. Never within R + 4 px of the target
+        (it is there), and not when another ship is against the hull (it moves on; only walls need the way round:
+        a rallying runner jostled by its wave must not be sent past its rally spot). That ship check runs only when
+        the timer runs out, never every tick."""
+        ai = s.ai
+        w = ai.get("wd")
+        if w is None or s.mx == s.my == 0 or (s.x - w[0]) ** 2 + (s.y - w[1]) ** 2 > BOT_PROGRESS ** 2:
+            ai["wd"] = w = (s.x, s.y, self.t, w[3] if w is not None else -1.0)
+        elif self.t - w[2] >= BOT_STUCK:
+            touch = 2 * R + BOT_PROGRESS
+            free = dist(s.x, s.y, *goal) > R + BOT_PROGRESS and not any(
+                o is not s and o.alive and dist(s.x, s.y, o.x, o.y) <= touch for o in self.skiffs.values())
+            ai["wd"] = w = (s.x, s.y, self.t, self.t + BOT_UNSTICK if free else w[3])
+        return self.t < w[3]
+
     def _bot_steer(self, s, goal):
         """Thrust toward the next tile down a fixed goal's field (O(1) a tick), T3b: a goal
         on a fixed tile (stands, obelisks) uses its own field; a moving target (a foe, a dropped banner, a random
@@ -2580,27 +2665,45 @@ class Game(BaseGame):
         if gt is None:
             return 0.0, 0.0
         carrier = s.carry is not None  # T3: carriers path on their own fields (no portals, no up-currents)
+        stuck = self._bot_watchdog(s, goal)
+        step = None
         if gt not in ar._goal_set:
-            if dist(s.x, s.y, *goal) <= STRAIGHT and ar.clear_line(s.x, s.y, *goal):
+            # the anchor: the fixed goal nearest the target (its field is the way round). FB4: committed to it
+            # (memo[2]) when there is no way round from here; that ends on a clear hull line, never a greedy step
+            # (no ping-pong), or at the anchor. The watchdog's `stuck` window uses the anchor field too, 1 s only.
+            memo = s.ai.get("wp")
+            if memo is None or memo[0] != gt:
+                memo = s.ai["wp"] = (gt, ar.nearest_goal(*goal), False)
+            if memo[2] and ar.tile(s.x, s.y) == memo[1]:
+                memo = s.ai["wp"] = (gt, memo[1], False)  # at the anchor: look at the target again
+            clear = False
+            near = dist(s.x, s.y, *goal) <= STRAIGHT
+            if near and not stuck:
+                clear, step = self._bot_near(s, goal, gt)
+                if memo[2]:
+                    step = None
+                    if clear:
+                        memo = s.ai["wp"] = (gt, memo[1], False)
+            if clear or step is not None:  # straight at it, or round the corner first
                 gt = None
             else:
-                memo = s.ai.get("wp")
-                if memo is None or memo[0] != gt:
-                    memo = s.ai["wp"] = (gt, ar.nearest_goal(*goal))
+                if near and not stuck and not memo[2]:
+                    memo = s.ai["wp"] = (gt, memo[1], True)
                 gt = memo[1]
         f = ar.ready(gt, carrier) if gt is not None else None
         cx, cy = ar.tile(s.x, s.y)
-        tx, ty = goal
+        tx, ty = goal if step is None else ((step[0] + 0.5) * TILE, (step[1] + 0.5) * TILE)
         if f is not None and (cx, cy) != gt and 0 <= cx < ar.cols and 0 <= cy < ar.rows:
             best, nxt = f[cy * ar.cols + cx], None
             inside = not ar.passable(cx, cy)  # owner rule 37's thin walls: a centre can sit in a wall tile's open part
-            for ddx, ddy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            if inside:  # FB4: the whole hull must fit the way out; picked once per BOT_THINK or tile, kept in s.ai
+                epoch = (self.tick + s.ai.get("i", 0)) // BOT_THINK
+                out = s.ai.get("out")
+                if out is None or out[:3] != ((cx, cy), gt, epoch):
+                    out = s.ai["out"] = ((cx, cy), gt, epoch, self._bot_way_out(s, f, cx, cy))
+                nxt = out[3]
+            for ddx, ddy in () if inside else ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
                 nx, ny = cx + ddx, cy + ddy
-                if inside:  # step 9 (a bot wedged in a wall corner): only a neighbour it can drive to straight
-                    if ar.passable(nx, ny) and f[ny * ar.cols + nx] < best and \
-                            ar.clear_line(s.x, s.y, (nx + 0.5) * TILE, (ny + 0.5) * TILE):
-                        best, nxt = f[ny * ar.cols + nx], (nx, ny)
-                    continue
                 if not ar.passable(nx, ny) or (ddx and ddy and (not ar.passable(cx + ddx, cy) or
                                                                 not ar.passable(cx, cy + ddy))):
                     continue

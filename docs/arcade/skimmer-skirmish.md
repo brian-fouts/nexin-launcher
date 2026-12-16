@@ -1698,6 +1698,17 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    it once per BOT_THINK, or when the bot's tile or the goal tile changes. The watchdog is O(1) a tick and uses the
    existing anchor field: no new field (≤ 64 per rule set). Rerun the T3b gate (600 ticks 6v6, Mac p99 ≤ 5 ms,
    max ≤ 15 ms) and put the numbers in the commit message.
+   **Done 2026-12-16 (game-dev):** cause confirmed: the centre line cleared a wall's end (or a gap under the hull's
+   width, a thin bar beside a low wall) and the hull pushed on it for good (4 spots on Relay Station). `Arena.hull_line`
+   = centre + both edge lines (R + 1 px), low walls included. A moving target within STRAIGHT: straight only on a clear
+   hull line, else a greedy round-the-corner neighbour step (8-way, no corner cutting), else the anchor field
+   (`nearest_goal`), committed until a clear hull line or the anchor (no greedy/field ping-pong). The step 9 way out
+   of a wall tile also needs a hull line. Both cached in `s.ai` per BOT_THINK / tile / target tile. Watchdog: O(1) a
+   tick (point + time in `s.ai`); no 4 px of progress for 0.5 s while driving = 1 s on the anchor field, never within
+   R + 4 px of the target and never with a ship against the hull (Q8: a jostled rally runner must not be sent past
+   its rally spot; the ship scan runs only when the timer runs out). No new field. Tests: every corner of both v2
+   arenas (148 spots, 1 s each, < 1 s total) gains a tile; a pinned bot comes off within 1.5 s. T3b p99 0.51-0.79 ms
+   (was 0.48-0.79), max <= 0.89 ms.
 8. **game-dev, arcade-backend + arcade-frontend: drop the flag** (8d570529). Input field `drop: 1` (edge, from F
    keydown, not on repeat); server `_drop_flag(s)` shares the `_kill` drop code; hint row "F: drop flag" while
    carrying. Tests: drop -> state `dropped` at the ship, `wait` 2 s, ship speed back from `CARRIER` (52.8 px/s) to `SPEED` (96 px/s); repick after 2 s;

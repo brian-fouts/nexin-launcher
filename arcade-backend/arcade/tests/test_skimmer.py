@@ -1,5 +1,6 @@
 """Skimmer Skirmish step 3 (docs/arcade/skimmer-skirmish.md, plan step 3; tech docs/tech/skimmer-skirmish.md).
 Numbers are checked against the Rules' formulas; runs are tick-bounded (<= 300 ticks), never a long simulation."""
+import collections
 import json
 import math
 import os
@@ -2465,6 +2466,111 @@ def test_bots_play_the_crossing_with_the_neutral_banner():
     alive = [s for s in g.skiffs.values() if s.alive]
     assert alive and all(0 < s.x < g.arena.w and 0 < s.y < g.arena.h for s in alive)
     assert took >= 0
+
+
+# ------------------------------------------------------------------------------- FB4: bots stuck on walls
+def _tile_steps(ar, goal):
+    """Tiles from every open tile to `goal` (8-way, no corner cutting, the field's own rule), by BFS."""
+    d, q = {goal: 0}, collections.deque([goal])
+    while q:
+        cx, cy = q.popleft()
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+            n = (cx + dx, cy + dy)
+            if n in d or not ar.passable(*n) or \
+                    (dx and dy and (not ar.passable(cx + dx, cy) or not ar.passable(cx, cy + dy))):
+                continue
+            d[n] = d[(cx, cy)] + 1
+            q.append(n)
+    return d
+
+
+def _corner_cases(ar):
+    """Every open tile diagonal to a wall corner (the wall tile's two sides next to it open), with a target on the
+    open tile just past the corner along each side: the centre line clears the corner, the hull may not."""
+    out = []
+    for py in range(ar.rows):
+        for px in range(ar.cols):
+            i = py * ar.cols + px
+            if not ar.passable(px, py) or not ar.reach[i] or i in ar.portal or ar.cur[i] is not None:
+                continue
+            for dx, dy in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+                if ar.passable(px + dx, py + dy) or not (ar.passable(px + dx, py) and ar.passable(px, py + dy)):
+                    continue
+                for gx, gy in ((px + dx, py + 2 * dy), (px + 2 * dx, py + dy)):
+                    j = gy * ar.cols + gx
+                    if ar.passable(gx, gy) and j not in ar.portal and ar.cur[j] is None:
+                        out.append(((px, py), (gx, gy)))
+    return out
+
+
+def _steer_run(g, s, start, goal, ticks):
+    """Only the bot's steering and the ship's motion, `ticks` ticks: the open tiles it passed through."""
+    s.ai = {"i": 0}
+    s.carry = None
+    s.x, s.y, s.vx, s.vy, s.mx, s.my = (start[0] + 0.5) * TILE, (start[1] + 0.5) * TILE, 0.0, 0.0, 0.0, 0.0
+    seen = set()
+    for _ in range(ticks):
+        s.mx, s.my = g._bot_steer(s, goal)
+        g.move(s, DT)
+        g.t += DT
+        g.tick += 1
+        seen.add(g.arena.tile(s.x, s.y))
+    return seen
+
+
+def _corner_game(name):
+    g = game(arena=name)
+    g.seat("a", "Ann", 0)
+    g.begin()
+    for gt in g.arena.goals:  # the fields a match builds over its first ticks (T3b), built up front here
+        g.arena.field(gt, False)
+    return g, g.skiffs["a"]
+
+
+@pytest.mark.parametrize("name", sk.ARENA_NAMES)
+def test_bots_get_round_wall_corners(name):
+    """FB4 (feedback 004cd114: bots stuck on walls): beside every wall corner of every arena, a bot whose target is
+    just past the corner gains at least 1 tile of path toward it within 1 s. Before: the centre line cleared the
+    corner, the hull caught the wall's end, and the bot pushed on it for good (4 spots on Relay Station)."""
+    g, s = _corner_game(name)
+    ar = g.arena
+    cases = _corner_cases(ar)
+    assert len(cases) >= 40
+    steps = {}
+    for start, gt in cases:
+        d = steps.get(gt) or steps.setdefault(gt, _tile_steps(ar, gt))
+        if start not in d:
+            continue
+        seen = _steer_run(g, s, start, ((gt[0] + 0.5) * TILE, (gt[1] + 0.5) * TILE), int(1 / DT))
+        assert min(d.get(t, 99) for t in seen) <= d[start] - 1, (name, start, gt, sorted(seen))
+
+
+def test_a_bot_stuck_on_a_corner_recovers():
+    """FB4: the watchdog. A bot that makes no 4 px of progress for 0.5 s while driving (here: told the way is clear
+    when it isn't, the old centre-line check) drives by the anchor field for 1 s: it comes off the wall at once."""
+    g, s = _corner_game("Relay Station")
+    ar = g.arena
+    g._bot_near = lambda s, goal, gt: (True, None)  # the old check: the centre line clears this corner
+    start, gt = (27, 11), (29, 12)
+    assert ar.clear_line((start[0] + 0.5) * TILE, (start[1] + 0.5) * TILE, (gt[0] + 0.5) * TILE, (gt[1] + 0.5) * TILE)
+    goal = ((gt[0] + 0.5) * TILE, (gt[1] + 0.5) * TILE)
+    s.ai = {"i": 0}
+    s.carry = None
+    s.x, s.y, s.vx, s.vy, s.mx, s.my = (start[0] + 0.5) * TILE, (start[1] + 0.5) * TILE, 0.0, 0.0, 0.0, 0.0
+    pinned, pin, off = None, None, None
+    for k in range(int(4 / DT)):
+        s.mx, s.my = g._bot_steer(s, goal)
+        x0, y0 = s.x, s.y
+        g.move(s, DT)
+        g.t += DT
+        g.tick += 1
+        if pinned is None and k > 10 and math.hypot(s.x - x0, s.y - y0) < 0.1:
+            pinned, pin = k, (s.x, s.y)
+        if pin is not None and sk.dist(s.x, s.y, *pin) >= TILE:
+            off = k
+            break
+    assert pinned is not None and pinned * DT < 1.0  # it did get stuck on the corner (no other ship near)
+    assert off is not None and (off - pinned) * DT <= sk.BOT_STUCK + sk.BOT_UNSTICK, (s.x, s.y)
 
 
 # ------------------------------------------------------------------------------- T3b: a fixed field set (CTO fix)
