@@ -41,7 +41,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 
 1. ~~Day/night length and match length~~ answered 2026-12-16.
 2. ~~Daytime vampire creatures~~ answered 2026-12-16.
-3. Capture, kill, possess: what each does to a human.
+3. ~~Capture, kill, possess~~ answered 2026-12-16 (capture parked: "lets revisit that later").
 4. Enchanted/influenced humans: what they do, and can humans cure them?
 5. Blood: how it drains, what it comes from, what happens at zero.
 6. Sunlight: what it does to a vampire, and can humans find and attack hiding vampires by day?
@@ -75,6 +75,14 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > will be noticed are easy to enchant but easy to spot and counter. small creatures that are more effective at
   > slipping through defenses or hide more easily are only enchantable at later levels. enchantment process involves
   > blood and a channeled ritual. the channeling is brief, but it contributes to whether an attempt is effective"
+- 2026-12-16, Q3/12 kill / capture / possess:
+  > "a killed human leaves blood behind that can be tracked by human's working animals such as dogs. vampires do
+  > require blood to live, so they need to be careful about not leading evidence of where their nest is. humans
+  > aren't really intended to be captured, but maybe that makes sense. lets revisit that later. a posessed human is
+  > under the vampires control until they die. lets say that they get sick over time, and it goes un-noticed at first
+  > but eventually the other humans are likely to notice and will probably deal with them one way or another. lets
+  > also say that humans get sick naturally but less visibly, so over optimizing for "exterminating all sick humans"
+  > will potentially severely disadvantage the humans"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -111,7 +119,20 @@ outside is a choice with a price (matches "consequence of choice").
   later vampire **levels** (so vampires level up).
 - **Ritual:** costs blood plus a brief channel; how the channel goes affects whether the attempt works.
 
+- **Kill leaves a blood trail:** a killed human leaves blood that the humans' working animals (dogs) can track.
+  Vampires need blood to live, so feeding risks leading the humans to their **nest**.
+- **Possess:** a possessed human is under the vampire's control until they die. They get sick over time: unnoticed
+  at first, then visible; the other humans will likely notice and deal with them one way or another.
+- **Natural sickness:** humans also get sick naturally, less visibly, so "kill every sick human" badly hurts the
+  humans. Telling the two apart is a judgment call (consequence of choice).
+- **Capture:** parked; owner will revisit. Not in v1.
+
 ### Defaults (not asked; owner can override any time)
+- *default:* the blood trail runs from the kill toward where the vampire went, fades after one full day/night;
+  a dog led onto it follows it at walking speed. Feeding far from the nest, or crossing water, breaks the trail.
+- *default:* feeding = the vampire drinks from a human it has caught alone (kills them, leaves blood).
+- *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
+  coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
   owl; L4 rat, bat (tiny, fit through gaps under walls, hard to see).
 - *default:* enchanting happens at night (the vampire is out) on wild creatures in the woods; enchanted creatures act
