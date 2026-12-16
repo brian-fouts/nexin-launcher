@@ -35,6 +35,12 @@ firmed up once the design's open questions 1-4 and 8 are answered; the cto revie
 Up to 6 v 6 = 12 players (catalog `players` (1, 12), seats per side like Castle Squabble). Size the tick and snapshot
 budgets for 12 players + a full village (villagers count still to set) + 6 vampires + their enchanted creatures.
 
+## Map data (owner Q11)
+
+One fixed map in v1, as data (`vampire_maps.py`: heightfield, terrain zones, resource nodes, nest spots, spawn
+points, shade/occluder boxes), with a validator test (reachability, water within reach of the village, every nest spot
+in shade). A future generator emits the same format and must pass the same validator.
+
 ## 3D in the simulation (owner Q10)
 
 Server positions carry height: ground units on a heightfield, buildings/walls/towers as boxes with heights, fliers at

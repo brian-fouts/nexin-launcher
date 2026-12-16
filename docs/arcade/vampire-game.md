@@ -49,7 +49,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 8. ~~The human hero's extra verbs~~ answered 2026-12-16.
 9. ~~Win details~~ answered 2026-12-16.
 10. ~~Look~~ answered 2026-12-16 (tone got a default).
-11. Map: fixed, several, or generated; size.
+11. ~~Map~~ answered 2026-12-16 (size got a default).
 12. Name.
 
 ## Owner answers
@@ -116,6 +116,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > towers above ground level. i think that we generally won't have a ton of things on screen at the same time. it
   > isn't meant to be a ton of micro managing. it's mostly controlling a single main character and using that
   > character to influence other characters in the world"
+- 2026-12-16, Q11/12 map:
+  > "i think we start with a fixed map, learn what makes for a fun map, and then we build a rules engine to generate
+  > dynamic maps in the future. id love to start with dynamic maps, but i dont think we'll reliably get something we
+  > can tune if we don't start with something simple"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -188,6 +192,8 @@ outside is a choice with a price (matches "consequence of choice").
   ground. Few things on screen at once.
 - **Control model:** not micro-management. Each player mostly controls **one main character** (hero or vampire) and
   uses it to influence the other characters (workers, soldiers, creatures), who act on their orders.
+- **Map:** start with **one fixed map**; learn what makes a map fun; later build a rules engine that generates dynamic
+  maps. The fixed map is stored as data in the same format a generator will produce later.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -242,6 +248,11 @@ outside is a choice with a price (matches "consequence of choice").
 - *default (controls):* WASD moves your main character (movement only, arcade rule); mouse aims and selects; orders go
   to nearby followers through the command bar ("follow me", "gather here", "build this", "hold", "guard"). Camera
   follows your character (third-person top-down tilt).
+- *default (map size and layout):* about 5 x 5 screens. Village clearing near the centre-south; river and pond within
+  a short walk (water); forest ring around the village (wood, herds, wolves, nest spots); quarry on one side; iron
+  mine a full day's round trip away (the risky mission); caves, a ruined crypt and cellars as vampire nest spots;
+  hills for watchtower sight lines. Level-designer builds it from the game-designer's brief; the game-designer writes
+  down "what made it fun" after playtests, as rules for the future generator.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
