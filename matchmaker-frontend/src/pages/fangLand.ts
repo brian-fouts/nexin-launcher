@@ -117,8 +117,11 @@ export class FangLand {
   private trees: ReturnType<typeof treeKits>
   private disposed = false
 
+  /** Every tree of the piece (near, far-marked and the forest ring), for the budget counts. */
+  readonly spots: TreeSpot[] = []
+
   constructor(readonly kind: FangKind, renderer: THREE.WebGLRenderer) {
-    const spots: TreeSpot[] = []
+    const spots = this.spots
     const spec = this.build(kind, spots)
     const ground = new THREE.Mesh(groundGeometry(spec), groundMaterial(this.tex))
     ground.receiveShadow = true
@@ -133,6 +136,19 @@ export class FangLand {
       this.forests.push(f)
       this.group.add(f.group)
     })
+  }
+
+  /** Triangles drawn by the piece's own meshes (instanced counted per instance), ground separately; trees not included. */
+  stats(): { ground: number; props: number } {
+    let ground = 0, props = 0
+    this.group.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      const n = tris(m.geometry) * ((o as THREE.InstancedMesh).isInstancedMesh ? (o as THREE.InstancedMesh).count : 1)
+      if ((m.material as THREE.Material).customProgramCacheKey?.() === 'fang-ground') ground += n
+      else props += n
+    })
+    return { ground, props }
   }
 
   private add<T extends THREE.Object3D>(o: T, cast = false, receive = true): T {
@@ -156,21 +172,10 @@ export class FangLand {
     geos.forEach((g) => g.dispose())
   }
 
-  /** Bracken (autumn fern) clumps: arching fronds of the needle-spray card, rust-brown. */
+  /** Bracken (autumn fern) clumps: arching fronds of the scanned fern card, green going rust-brown to the tips. */
   private ferns(spots: [number, number, number, number][]) {
-    const fronds: THREE.BufferGeometry[] = []
-    const r = rand(3)
-    for (let i = 0; i < 7; i++) {
-      const len = 0.9 + r() * 0.45
-      const g = new THREE.PlaneGeometry(len, len * 0.5).translate(len / 2, 0, 0)
-      g.rotateX(-Math.PI / 2 + 0.3).rotateZ(0.45 + r() * 0.35).rotateY((i / 7) * Math.PI * 2 + r() * 0.5)
-      fronds.push(g)
-    }
-    const clump = mergeGeometries(fronds)!
-    fronds.forEach((g) => g.dispose())
-    const nrm = clump.attributes.normal as THREE.BufferAttribute
-    for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0)
-    const inst = new THREE.InstancedMesh(clump, foliageMaterial(this.tex, 'spruce_branch.png', '#c08a52'), spots.length)
+    const clump = fernClump(3)
+    const inst = new THREE.InstancedMesh(clump, foliageMaterial(this.tex, 'fern_frond.png'), spots.length)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion()
     spots.forEach(([x, y, z, s], i) => inst.setMatrixAt(i, m.compose(v3(x, y, z), q.setFromAxisAngle(v3(0, 1, 0), x * 3.1 + z), v3(s, s, s))))
     this.add(inst, true)
@@ -421,28 +426,47 @@ export class FangLand {
         }
       }
       case 'deepwood': {
-        this.view = { camera: [-12, 6, 10], target: [-2.5, 0.8, -1], radius: 16 }
+        this.view = { camera: [-12, 5.0, 11], target: [-0.5, 1.3, -1.5], radius: 18 }
         const bark = photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
-        const base = v3(-1.5, 0.75, -1.0), tip = v3(15, 0.6, -7)
+        const soil = triplanarMaterial(this.tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
+        soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
+        // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
+        const base = v3(-1.0, 2.2, -1.4), tip = v3(11, 0.6, -14) // falls to the north-east: the plate faces the south-west sun
         const dir = tip.clone().sub(base).normalize()
-        const parts = [limb(base, tip, 0.8, 0.35, 12, 2.0, 4)]
-        const side = v3(-dir.z, 0, dir.x)
-        for (let i = 0; i < 16; i++) { // roots fanning out of the upturned plate, some reaching back down into the earth
-          const a = (i / 16) * Math.PI * 2 + r() * 0.3
-          const out = side.clone().multiplyScalar(Math.cos(a) * 2.2).add(v3(0, Math.sin(a) * 2.2, 0))
-          const from = base.clone().add(v3(0, 0.6, 0)).add(out.clone().multiplyScalar(0.3))
-          const to = base.clone().add(v3(0, 0.6, 0)).add(out).add(dir.clone().multiplyScalar(-0.6 - r() * 0.8))
-          if (to.y < -0.3) to.y = -0.3 - r() * 0.3
-          parts.push(limb(from, to, 0.16, 0.03, 5, 1.0))
+        const flat = v3(dir.x, 0, dir.z).normalize(), side = v3(-flat.z, 0, flat.x)
+        this.mesh(limb(base.clone().addScaledVector(dir, 0.2), tip, 0.8, 0.35, 12, 2.0, 4), bark)
+        // the root plate: a ragged disc of earth 5 m across stood on edge where the tree tore out, its foot lifted off
+        // the ground so a dark way in opens under it
+        const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8, base.z - flat.z * 0.5)
+        const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
+        this.mesh(plate, soil)
+        // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
+        const roots: THREE.BufferGeometry[] = []
+        for (let i = 0; i < 22; i++) {
+          const a = (i / 22) * Math.PI * 2 + r() * 0.25, rr = R * (0.35 + 0.6 * r())
+          const radial = side.clone().multiplyScalar(Math.cos(a)).add(v3(0, Math.sin(a), 0))
+          const on = plateC.clone().addScaledVector(radial, rr).addScaledVector(flat, -0.3)
+          const mid = on.clone().addScaledVector(radial, 0.3 + r() * 0.35).addScaledVector(flat, -(0.25 + r() * 0.35)).add(v3(0, -0.25, 0))
+          const end = mid.clone().addScaledVector(radial, 0.1 + r() * 0.25).addScaledVector(flat, -(0.05 + r() * 0.25)).add(v3(0, -(0.9 + r() * 1.1), 0))
+          if (end.y < 0.05) end.y = 0.05 + r() * 0.2
+          const th = 0.07 + (1 - rr / R) * 0.12
+          roots.push(limb(on, mid, th, th * 0.6, 5, 1.0), limb(mid, end, th * 0.6, th * 0.15, 5, 1.0))
         }
-        this.mesh(mergeGeometries(parts)!, bark)
-        parts.forEach((g) => g.dispose())
-        // the root plate: a slab of earth and roots stood on edge where the tree tore out of the ground
-        const plate = roughBox(0.7, 4.0, 4.2, 71, 0.35).rotateY(Math.atan2(-dir.z, dir.x)).translate(base.x - dir.x * 0.6, 1.15, base.z - dir.z * 0.6)
-        this.mesh(plate, triplanarMaterial(this.tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' }))
+        // and a ragged fringe of hair roots hanging over the way in
+        for (let i = 0; i < 16; i++) {
+          const x = (i / 15 - 0.5) * 2.6, from = plateC.clone().addScaledVector(side, x).add(v3(0, -R * 0.86 + Math.abs(x) * 0.25, 0)).addScaledVector(flat, -0.35)
+          roots.push(limb(from, from.clone().add(v3((r() - 0.5) * 0.15, -0.3 - r() * 0.4, 0)).addScaledVector(flat, -0.08), 0.03, 0.008, 4, 1.0))
+        }
+        this.mesh(mergeGeometries(roots)!, bark)
+        roots.forEach((g) => g.dispose())
+        // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
+        const den = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 1.5, 1.8)
+        const denC = plateC.clone().addScaledVector(flat, 0.5).add(v3(0, -4.05, 0))
+        den.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(1, 0, 0), flat)).translate(denC.x, denC.y, denC.z)
+        this.mesh(den, new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 1, side: THREE.BackSide }), false)
         this.ferns([[-6, 0, 1.5, 1.1], [-4, 0, 3.0, 0.9], [-7.5, 0, -2, 1], [0, 0, 2.5, 1], [2.5, 0, -4.5, 1.1], [-5.5, 0, -4, 0.9]])
-        tree('spruce', -9, -11); tree('spruce', -13, -5); tree('oak', 4, 6); tree('spruce', -3, -10); tree('spruce', 8, 2.5, 0.9); tree('birch', 9, -12); tree('spruce', -18, -9)
-        const pit = (x: number, z: number) => Math.hypot(x - (base.x - dir.x * 2.2), (z - (base.z - dir.z * 2.2)) * 1.2)
+        tree('spruce', -9, -11); tree('spruce', -13, -5); tree('oak', 4, 6); tree('spruce', -3, -10); tree('spruce', 8, 2.5, 0.9); tree('birch', 13, -4); tree('spruce', -18, -9)
+        const pit = (x: number, z: number) => Math.hypot(x - (plateC.x - flat.x * 0.5), (z - (plateC.z - flat.z * 0.5)) * 1.2)
         return {
           inner: 40,
           h: (x, z) => baseHeight(x, z) * 0.5 - 1.6 * smoothstep(2.8, 0.9, pit(x, z)),
@@ -450,7 +474,7 @@ export class FangLand {
         }
       }
       case 'resources': {
-        this.view = { camera: [0, 16, 27], target: [0, 0.5, -1.5], radius: 26 }
+        this.view = { camera: [-1.5, 21, 35], target: [-1.5, 0.5, -3], radius: 36 }
         // water: a pond edge
         const pond = { x: -17, z: -3, r: 5.5 }
         const disc = new THREE.CircleGeometry(pond.r + 1.5, 40).rotateX(-Math.PI / 2).translate(pond.x, -0.45, pond.z)
@@ -468,12 +492,12 @@ export class FangLand {
         const bush = this.bushGeometry(17, 1.1, 1.4, 12)
         this.mesh(place(bush, -5, 0, 0.5), foliageMaterial(this.tex, 'oak_leaves.png', '#7d8a62'))
         bush.dispose()
-        const berry = new THREE.IcosahedronGeometry(0.055, 0)
-        const berries = new THREE.InstancedMesh(berry, new THREE.MeshStandardMaterial({ color: '#3a0d14', roughness: 0.32, metalness: 0 }), 66)
+        const berry = new THREE.IcosahedronGeometry(0.07, 1)
+        const berries = new THREE.InstancedMesh(berry, new THREE.MeshStandardMaterial({ color: '#7a1424', roughness: 0.28, metalness: 0 }), 84)
         const m = new THREE.Matrix4(), q = new THREE.Quaternion()
-        for (let i = 0; i < 66; i++) {
-          const bunch = Math.floor(i / 6), a = bunch * 2.4 + 0.3, e = 0.2 + (bunch % 3) * 0.32
-          const cx = Math.cos(a) * Math.cos(e) * 1.0, cy = 0.35 + Math.sin(e) * 1.0, cz = Math.sin(a) * Math.cos(e) * 1.0
+        for (let i = 0; i < 84; i++) { // bunches of 7 sitting on the outside of the leaves, most on the side the paths see
+          const bunch = Math.floor(i / 7), a = bunch * 2.1 + 0.9, e = 0.15 + (bunch % 3) * 0.3
+          const cx = Math.cos(a) * Math.cos(e) * 1.18, cy = 0.35 + Math.sin(e) * 1.1, cz = Math.sin(a) * Math.cos(e) * 1.18
           berries.setMatrixAt(i, m.compose(v3(-5 + cx + (r() - 0.5) * 0.16, cy + (r() - 0.5) * 0.16, 0.5 + cz + (r() - 0.5) * 0.16), q, v3(1, 1, 1)))
         }
         this.add(berries, true)
@@ -493,15 +517,18 @@ export class FangLand {
         }
         this.mesh(mergeGeometries(logs)!, bark); this.mesh(mergeGeometries(ends)!, end)
         logs.forEach((g) => g.dispose()); ends.forEach((g) => g.dispose())
-        const handle = limb(v3(7.25, 0.46, 1.5), v3(7.0, 1.05, 2.05), 0.022, 0.02, 6, 1.0)
-        this.mesh(handle, photoMaterial(this.tex, 'planks_diff.jpg', null, { tint: '#b89a70' }))
-        const head = new THREE.BoxGeometry(0.05, 0.13, 0.2).rotateX(-0.75).translate(7.27, 0.52, 1.46)
-        this.mesh(head, new THREE.MeshStandardMaterial({ color: '#3a3a3c', metalness: 0.7, roughness: 0.45 }))
+        // the axe: bitten into the block's top at an angle, a 90 cm pale ash handle, a forged head with a bright edge
+        const handle = limb(v3(7.3, 0.55, 1.45), v3(6.95, 1.35, 2.1), 0.03, 0.026, 6, 1.0)
+        this.mesh(handle, photoMaterial(this.tex, 'planks_diff.jpg', null, { tint: '#e0c49a' }))
+        const head = new THREE.BoxGeometry(0.07, 0.17, 0.3).translate(0, 0, -0.06).rotateX(-0.9).translate(7.32, 0.56, 1.42)
+        this.mesh(head, new THREE.MeshStandardMaterial({ color: '#55575c', metalness: 0.75, roughness: 0.38 }))
+        const edge = new THREE.BoxGeometry(0.075, 0.18, 0.05).translate(0, 0, -0.22).rotateX(-0.9).translate(7.32, 0.56, 1.42)
+        this.mesh(edge, new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.9, roughness: 0.22 }))
         // quarry face with loose stones at its foot
         const quarry = triplanarMaterial(this.tex, 'quarry_diff.jpg', 'quarry_nor.jpg', 1.8, { key: 'quarry' })
         const q2: THREE.BufferGeometry[] = [
-          roughBox(8, 4.6, 3, 91, 0.5).translate(17, 2.0, -5.5), roughBox(3.2, 2.4, 2.4, 93, 0.35).translate(14.5, 1.0, -2.6),
-          roughBox(2.8, 1.5, 2.2, 95, 0.3).translate(19.5, 0.55, -2.8), roughBox(4, 5.6, 3, 97, 0.5).translate(22.5, 2.4, -6.5),
+          roughBox(8, 4.6, 3, 91, 0.5).translate(13, 2.0, -5.5), roughBox(3.2, 2.4, 2.4, 93, 0.35).translate(10.5, 1.0, -2.6),
+          roughBox(2.8, 1.5, 2.2, 95, 0.3).translate(15.5, 0.55, -2.8), roughBox(4, 5.6, 3, 97, 0.5).translate(18.5, 2.4, -6.5),
         ]
         this.mesh(mergeGeometries(q2)!, quarry)
         q2.forEach((g) => g.dispose())
@@ -509,15 +536,15 @@ export class FangLand {
         const loose = new THREE.InstancedMesh(stone, quarry, 26)
         for (let i = 0; i < 26; i++) {
           const s = 0.14 + r() * 0.32
-          loose.setMatrixAt(i, m.compose(v3(13 + r() * 9, s * 0.3, -1 + r() * 2.6), q.setFromAxisAngle(v3(0, 1, 0), r() * 6), v3(s * 1.2, s, s)))
+          loose.setMatrixAt(i, m.compose(v3(9 + r() * 9, s * 0.3, -1 + r() * 2.6), q.setFromAxisAngle(v3(0, 1, 0), r() * 6), v3(s * 1.2, s, s)))
         }
         this.add(loose, true)
-        tree('spruce', -22, -12); tree('oak', -9, -11); tree('birch', 3, -9); tree('spruce', 10, -12, 0.9); tree('oak', 27, -14)
+        tree('spruce', -22, -12); tree('oak', -9, -11); tree('birch', 3, -9); tree('spruce', 7, -13, 0.9); tree('oak', 24, -14)
         return {
           inner: 56,
           h: (x, z) => baseHeight(x, z) * 0.4 - 1.3 * smoothstep(pond.r + 1.2, pond.r - 1.2, Math.hypot(x - pond.x, z - pond.z)),
           w: (x, z) => {
-            const pd = Math.hypot(x - pond.x, z - pond.z), mud = Math.max(smoothstep(pond.r + 3, pond.r + 0.5, pd), smoothstep(6, 2, Math.hypot(x - 17, (z + 2) * 1.5)) * 0.8)
+            const pd = Math.hypot(x - pond.x, z - pond.z), mud = Math.max(smoothstep(pond.r + 3, pond.r + 0.5, pd), smoothstep(6, 2, Math.hypot(x - 13, (z + 2) * 1.5)) * 0.8)
             const chips = smoothstep(4, 1.5, Math.hypot(x - 5, z - 0.3)) * 0.7
             return [(1 - mud) * (1 - chips), chips * (1 - mud), mud]
           },
@@ -531,7 +558,7 @@ export class FangLand {
     const on = LIGHT_KEYS[phase].torches
     this.flames.forEach((f) => { f.uniforms.fOn.value = on ? 1 : 0 })
     this.flameMeshes.forEach((o) => { o.visible = on })
-    this.waters.forEach((w) => { w.envMap = sky; w.envMapIntensity = phase === 'night' ? 0.5 : 0.8; w.needsUpdate = true })
+    this.waters.forEach((w) => { w.envMap = sky; w.envMapIntensity = phase === 'night' ? 0.5 : 0.8; w.userData.glint.value = phase === 'night' ? 0 : 1; w.needsUpdate = true }) // no moon glitter on the ripples at night (it read as noise)
   }
 
   update(_dt: number, now: number, camera: THREE.Camera) {
@@ -575,6 +602,43 @@ export function palisadeSegment(): THREE.BufferGeometry {
   for (const x of [-1.2, 1.2]) parts.push(paint(limb(v3(x, -0.2, 1.3), v3(x, 1.05, 0.26), 0.07, 0.06, 5, 2.0), [0.9, 0.9, 0.9]))
   const g = mergeGeometries(parts)!
   parts.forEach((p) => p.dispose())
+  return g
+}
+
+/** One bracken clump at its foot (0, 0, 0): 9 fronds rising from the centre and arching over, each bent in 4 steps. */
+export function fernClump(seed: number): THREE.BufferGeometry {
+  const r = rand(seed)
+  const fronds: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 9; i++) {
+    const len = 0.85 + r() * 0.4, rise = 0.55 + r() * 0.35
+    const g = new THREE.PlaneGeometry(len, len * 0.25, 4, 1).translate(len / 2, 0, 0).rotateX(-Math.PI / 2)
+    const p = g.attributes.position as THREE.BufferAttribute
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getX(k) / len // 0 at the root, 1 at the tip: up steeply, then over and down (an arch)
+      p.setY(k, len * (rise * t * 1.6 - (rise * 0.6 + 0.35) * t * t) + 0.02)
+      p.setZ(k, p.getZ(k) * (1 - 0.35 * t))
+    }
+    g.rotateY((i / 9) * Math.PI * 2 + r() * 0.5)
+    const n = g.attributes.normal as THREE.BufferAttribute
+    for (let k = 0; k < n.count; k++) n.setXYZ(k, 0, 1, 0)
+    fronds.push(g)
+  }
+  const clump = mergeGeometries(fronds)!
+  fronds.forEach((g) => g.dispose())
+  return clump
+}
+
+/** A torn-up root plate: a ragged, lumpy disc of radius `r` and thickness `t`, axis +y (rotate it to face out). */
+export function rootPlate(r: number, t: number, seed: number): THREE.BufferGeometry {
+  const g = mergeVertices(new THREE.CylinderGeometry(r, r * 0.92, t, 24, 2, false).deleteAttribute('normal').deleteAttribute('uv'))
+  const p = g.attributes.position as THREE.BufferAttribute
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i), a = Math.atan2(z, x), d = Math.hypot(x, z) / r
+    const rag = 1 + (noise2(Math.cos(a) * 2.3, Math.sin(a) * 2.3, seed) - 0.5) * 0.45 * d
+    const bulge = (noise2(x * 0.9, z * 0.9, seed + 3) - 0.5) * 0.5 + (y > 0 ? 0.25 : 0.1) * (1 - d * d) * Math.sign(y)
+    p.setXYZ(i, x * rag, y + bulge, z * rag)
+  }
+  g.computeVertexNormals()
   return g
 }
 

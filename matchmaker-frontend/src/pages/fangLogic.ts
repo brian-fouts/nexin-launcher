@@ -52,8 +52,8 @@ export const LIGHT_KEYS: Record<FangPhase, LightKey> = {
     fog: { color: '#6e5560', near: 80, far: 200 },
     sky: { zenith: '#3c3550', horizon: '#c9805a' },
     torches: true,
-    exposure: 1.0,
-    ambient: 1.3,
+    exposure: 1.25,
+    ambient: 4.0, // the low sun barely lights flat ground: amber sky fill keeps Dusk ground 0.15-0.20, never darker than Night
   },
   night: {
     sun: { color: '#9fb3d9', intensity: 0.35, elevation: 45, azimuth: 340 },

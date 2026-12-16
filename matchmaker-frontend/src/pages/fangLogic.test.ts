@@ -75,7 +75,7 @@ describe('Of Fire and Fang pieces (budgets cto R2, sizes brief 1.5)', () => {
   it('credits every photo source the pieces use (CC0, Poly Haven and ambientCG)', () => {
     const used = CREDITS.flatMap((s) => s.items).filter((c) => c.usedIn.includes('Of Fire and Fang') && c.usedIn.includes('Terrain'))
     const urls = used.map((c) => c.url).join(' ')
-    for (const id of ['leafy_grass', 'dry_decay_leaves', 'mud_forest', 'pine_bark', 'jolcham_oak_bark_01', 'mossy_rock', 'quarry_wall', 'stone_brick_wall_001', 'weathered_planks', 'LeafSet030', 'LeafSet007', 'LeafSet019', 'Bark005'])
+    for (const id of ['leafy_grass', 'dry_decay_leaves', 'mud_forest', 'pine_bark', 'jolcham_oak_bark_01', 'mossy_rock', 'quarry_wall', 'stone_brick_wall_001', 'weathered_planks', 'LeafSet030', 'LeafSet007', 'LeafSet019', 'Bark005', 'fern_02'])
       expect(urls).toContain(id)
     for (const c of used) expect(c.license).toContain('CC0')
   })

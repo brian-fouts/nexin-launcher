@@ -11,6 +11,7 @@ rock_*: Mossy Rock, Rob Tuytel, https://polyhaven.com/a/mossy_rock
 quarry_*: Quarry Wall, Dimitrios Savva, https://polyhaven.com/a/quarry_wall
 crypt_*: Stone Brick Wall 001, Dimitrios Savva and Rico Cilliers, https://polyhaven.com/a/stone_brick_wall_001
 planks_*: Weathered Planks, Dario Barresi and Dimitrios Savva, https://polyhaven.com/a/weathered_planks
+fern_frond.png: Fern 02, Rob Tuytel and Rico Cilliers (one frond cut out, browned toward the tip), https://polyhaven.com/a/fern_02
 oak_leaves.png: ambientCG LeafSet030 (leaves scattered into a cluster card), https://ambientcg.com/view?id=LeafSet030
 birch_leaves.png: ambientCG LeafSet007 (leaves scattered into a cluster card), https://ambientcg.com/view?id=LeafSet007
 spruce_branch.png: ambientCG LeafSet019 (sprays fanned along a twig), https://ambientcg.com/view?id=LeafSet019

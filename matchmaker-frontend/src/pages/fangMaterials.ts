@@ -160,14 +160,16 @@ export function foliageMaterial(tex: TexCache, card: string, tint = '#ffffff'): 
  * Dark river/pond water (brief: deep #1e2a2c, shallows #3f4a44, reflective, never cyan): ripples are normals from a
  * moving wave sum along the flow (`uv` = metres across, metres along); shallows by the vertex colour.
  */
-export function waterMaterial(): THREE.MeshStandardMaterial & { userData: { time: { value: number } } } {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.07, metalness: 0, envMapIntensity: 1 }) as THREE.MeshStandardMaterial & { userData: { time: { value: number } } }
-  const time = { value: 0 }
+export function waterMaterial(): THREE.MeshStandardMaterial & { userData: { time: { value: number }; glint: { value: number } } } {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.07, metalness: 0, envMapIntensity: 1 }) as THREE.MeshStandardMaterial & { userData: { time: { value: number }; glint: { value: number } } }
+  const time = { value: 0 }, glint = { value: 1 }
   m.userData.time = time
+  m.userData.glint = glint // how much of the sun's / moon's direct highlight the ripples show (the sky reflection stays)
   m.onBeforeCompile = (shader) => {
     shader.uniforms.wTime = time
+    shader.uniforms.wGlint = glint
     shader.vertexShader = 'attribute vec2 aFlow;\nvarying vec2 vFlow;\nvarying vec2 vWuv;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vFlow = aFlow; vWuv = uv;')
-    shader.fragmentShader = 'uniform float wTime;\nvarying vec2 vFlow;\nvarying vec2 vWuv;\n' + NOISE_GLSL + shader.fragmentShader.replace('#include <normal_fragment_maps>', `
+    shader.fragmentShader = 'uniform float wTime, wGlint;\nvarying vec2 vFlow;\nvarying vec2 vWuv;\n' + NOISE_GLSL + shader.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n  reflectedLight.directSpecular *= wGlint;').replace('#include <normal_fragment_maps>', `
   vec2 q = vec2(vWuv.x, vWuv.y - wTime * 0.55);
   float e = 0.05;
   #define WH(p) (fangNoise((p) * vec2(1.3, 0.55)) * 0.6 + fangNoise((p) * vec2(3.1, 1.4) + 3.0) * 0.3 + fangNoise((p) * vec2(7.0, 3.3) + vec2(0.0, wTime * 0.4)) * 0.12)
