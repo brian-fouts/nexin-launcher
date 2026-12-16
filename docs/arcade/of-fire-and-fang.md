@@ -337,6 +337,15 @@ blocking questions until a play-testable version is live; open points use the de
 - **Perf is per step, not step 11:** steps 4-9 re-run the T1 max-load tick test and record a B1 `renderer.info`
   read (night, village, 12 actors, `scripts/harness.sh`, muted) in the step's "Built" note; steps 4, 7, 9 add one
   Pi number (B2).
+- **v1 game shape** (game-designer review 2026-12-16): no night limit (owner's win rule stays) but a target match
+  length with pressures that force an end; vampire death is final in v1 (no hosts/turning until after v1); berry
+  bushes are a non-herd human food in v1 (Rules default "food = herds, berries"), so herd denial can't starve the
+  village alone; several nest areas so evidence leads somewhere; a math check against the step 1 numbers table in
+  each of steps 5-9 (game-designer, a few minutes, no simulation).
+- **Teaching + readable failure:** a first-match hint order in the HUD hint slot (day 1: water, wood, wall; dusk:
+  torches; night: the bell; day 2: evidence and the nest) and an end-of-match summary on the results screen
+  (e.g. "4 villagers caught outside at night", "bear broke the south gate", "nest found from an unhidden carcass").
+  Hints never cover the 3D view; only the final results may.
 - Tuning is math only (formulas, walk times, kill times); tests step a few hundred ticks at most; never more than
   1 min of simulation without asking the owner.
 - Art: CC0 (or clearly compatible, credited) only, credits in `arcade-frontend/public/**/CREDITS.txt` + /credits; no
@@ -364,10 +373,25 @@ blocking questions until a play-testable version is live; open points use the de
    (the default formula), vampire and soldier damage/HP (time-to-kill both ways, by level); bear/boar/wolf stats
    and ritual blood cost + success chance; evidence lifetime; sight radii by phase and light. Every count stays
    within the cto max-load caps (≤ 60 villagers, ≤ 3 creatures per vampire + ≤ 30 wild/herd, ≤ 200 buildings,
-   ≤ 40 evidence, ≤ 32 lights); lowering is fine, raising needs a cto re-review. Checks by math: a
-   prepared village survives a night against 1 vampire at level 3, an unprepared one does not; a vampire that never
-   feeds on humans can't out-level the village; no strategy dominates (at least 2 viable day plans per side).
-   Plus the **map brief** for step 3 (zones, walk times per Rules defaults). No code, no deploy.
+   ≤ 40 evidence, ≤ 32 lights); lowering is fine, raising needs a cto re-review. Also, all by math:
+   - **Team-size scaling** 1 v bots to 6v6: villager count, vampire count and creature caps by seat count; empty
+     seats are always filled with bots (lobby default); vampire death is final in v1, so a 1-vampire team gets a
+     time-to-kill margin that a single death doesn't decide too early.
+   - **Match length:** target 3-6 day/night cycles at Normal; show the pressures that force an end without a night
+     limit (upkeep stocks, shrinking herds and slow regrowth, blood drain).
+   - **Night survival:** a prepared village survives a night against 1 vampire at level 3, an unprepared one does
+     not; nights for 1 vampire to wipe an unprepared village.
+   - **Counter matrix**, 3 strategies per side, each with its counter and margin, none dominant: vampire = hunt lone
+     villagers / creature siege / herd denial; human = turtle with light / nest hunt / out-gather and expand. Herd
+     denial is answered by berries (non-herd food). Turtling is answered by big creatures: big-creature wall/gate
+     break rate vs the wood cost to rebuild.
+   - **Levels 4-8 pay off** in v1: longer sun hop (the sun formula), better ritual odds, a 3rd creature slot (cap
+     3 per vampire); a pacing target for the level reached by night N; a vampire that never feeds on humans can't
+     out-level the village.
+   - Bot skill Easy/Normal/Hard differences (reaction, aim, plan quality) in numbers.
+   Plus the **map brief** for step 3: zones and walk times per the Rules defaults; **3 nest areas**, each 30-90 s
+   from the village, with different trade-offs (close but exposed vs far but safe); herds placed so feeding near
+   your own nest is risky (carcass evidence points home); berry bushes. No code, no deploy.
 2. **Art style guide + asset list** (art-director; -). `docs/art/of-fire-and-fang.md`: dark folk-horror, "low-poly"
    settled as low triangle counts with real CC0 textures and lighting (not flat cartoon); wooden folk-horror
    palisades and how they sit with the castle building rule; vampire = humanoid on foot (default above); moody night
@@ -389,6 +413,7 @@ blocking questions until a play-testable version is live; open points use the de
    validator (M1-M5), runs ≤ 2 s: schema/bounds, reachability on the nav grid, village -> each vampire settlement
    30-90 s and water ≤ 10 s ± 3, **checked at Slow, Normal and Fast** (speed scales unit speed with the clock),
    every nest in shade all day on the shade bitmap with a shade-only path for L1-2 (or marked "night exit only"),
+   ≥ 3 nest areas each 30-90 s from the village, herds within reach of at least one nest area, berries present,
    static budgets; no map-specific constants (a future generator must pass it). Deployed with step 4b.
 4a. **Look checkpoint** (art-director brief -> artist -> art-director review, then owner look + motion check;
    matchmaker-frontend). Hero and vampire (model + idle/walk) and the herd animals in the Menagerie, terrain pieces
@@ -427,7 +452,9 @@ blocking questions until a play-testable version is live; open points use the de
    popover icons are renders of the models (arcade-shop), resource icons per arcade-hud. Tests: gather/deliver/upkeep
    math, costs, caps (act past a cap is a no-op), gate rules, pathing around walls, cells touched = footprint, 60
    requests finish in ≤ 10 ticks within the expansion budget, cache hit = 0 expansions, build only via popover,
-   resource counts in the HUD top bar, S2 tests for order/build/gate/bell, T1 re-run + B1.
+   resource counts in the HUD top bar, S2 tests for order/build/gate/bell, T1 re-run + B1. Berry bushes gathered
+   as food. First-match hints (day 1 water/wood/wall, dusk torches, night bell) with a test they land in the HUD hint
+   slot. game-designer math check vs the step 1 table (costs, gather rates, upkeep).
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/
@@ -437,6 +464,10 @@ blocking questions until a play-testable version is live; open points use the de
    step 3 validates), O(1) per vampire per tick, updated on build/destroy. Tests: each formula, an L2 path never
    crosses a sunlit cell, L5 burn matches the formula within 1%, hide removes evidence, combat TTK, sun warning lands
    in the HUD status slot, S2 tests for attack/feed/hide/nest pick, T1 re-run + B1.
+   **First playable loop:** minimal bots move here so the owner can play 1 v bots at step 6: a vampire bot feeds on
+   what it sees (fair perception) and goes home by dawn; a human bot gathers by day and goes inside at night.
+   Tests: `test_bot_perception.py` cases for both, short bounded runs. game-designer math check vs the step 1 table
+   (TTK, blood, sun hop); the step 6 review notes "day is risk-free for humans until step 8" (no creatures yet).
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
    (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.
@@ -446,7 +477,8 @@ blocking questions until a play-testable version is live; open points use the de
    cache per (viewer cell, target cell, nav_version) for 0.2 s, ≤ 1 500 LOS rays per tick asserted in T1. Tests: K2
    leak test extended, tower and bell cases (bell payload has no x/y), report delay = walk time, **H2** LOS DDA cases
    (wall blocks ground, tower sees over), **H3** light gates night sight, **S3** unknown id gets the same reply as a
-   missing id, bell message lands in the HUD, T1 re-run + B1 + Pi number (B2).
+   missing id, bell message lands in the HUD, T1 re-run + B1 + Pi number (B2). game-designer math check vs the
+   step 1 table (sight radii, report delay vs walk time).
 8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence
@@ -455,17 +487,25 @@ blocking questions until a play-testable version is live; open points use the de
    enchanted look as a shared material swap (no glow ring), evidence. Art Done means: carcass/body readable from the
    game camera by day and in torch light at night, no gore. Tests:
    ritual odds, day/night control switch, evidence direction, nest raid rules, "evidence found" in the HUD, S2
-   tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1.
-9. **Bots, both sides** (game-dev; arcade-backend). Day bots gather/build by a simple plan; night humans hold
+   tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1. Day-2
+   hints (evidence, nest) in the HUD hint slot. game-designer math check vs the step 1 table (ritual odds, wall break
+   rate vs rebuild cost).
+9. **Full bots, both sides** (game-dev; arcade-backend), building on step 6's minimal bots. Day bots gather/build by a simple plan; night humans hold
    inside walls with light; vampire bots feed on what they see or remember, hide kills, enchant, sleep in nests.
    Bots think ≤ 4 Hz, staggered by tick slot (`tick % 5 == slot`), villager jobs on a timer (cto I3), working only
    from their K1 knowledge store. Tests: `test_bot_perception.py` fang case per bot behaviour (no omniscience),
    stagger test, bounded short runs (≤ a few hundred ticks), T1 with 12 bots thinking + `tracemalloc` peak printed.
    Measure the Pi tick median + match memory and set pod resources from them (cto P1: CPU request 400m if Pi median
-   > 8 ms; memory limit 512 Mi if RSS growth > 100 Mi; otherwise unchanged), recorded in "Built".
+   > 8 ms; memory limit 512 Mi if RSS growth > 100 Mi; otherwise unchanged), recorded in "Built". Results screen
+   end-of-match summary (who was caught outside, what broke, how the nest was found) from a server event log, with a
+   test. game-designer math check vs the step 1 table (bot skill levels). The step 9 deploy goes to the owner for a
+   playtest; notes feed step 10.
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
-    validator. Tests: map validator + formula tests updated.
+    validator, using the owner's playtest notes from the step 9 deploy. Done means (numbers in the doc): night
+    survival margin prepared vs unprepared; time-to-kill both ways at L3/L5/L8; nights for 1 vampire to wipe an
+    unprepared village; match length in cycles (target 3-6 at Normal); each counter pair's margin, none dominant;
+    bot Easy/Normal/Hard differences. Tests: map validator + formula tests updated.
 11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). Only polishes from
     playtest notes (the night look already ships in 4b):
     lighting, silhouettes at night, sound (CC0 SFX + credits). B3 live pass (one short run): ≥ 30 fps median, p95
@@ -486,7 +526,9 @@ blocking questions until a play-testable version is live; open points use the de
   an enchanted bear/boar/wolf by day.
 - A human who sees an unhidden carcass gets a direction; the bell gives a direction marker; no message ever
   appears over the 3D view (all in HUD slots); the human browser never shows a vampire it can't see.
-- The match ends with a winner when one side has no units alive; What's new lists the game.
+- The match ends with a winner when one side has no units alive, and the results screen shows the end-of-match
+  summary; a first match shows the hints in the HUD hint slot in order; What's new lists the game.
+- Play 1 v bots works from step 6 on (vampire bot feeds and goes home by dawn; human bot gathers and goes inside).
 - Art: night silhouettes readable; watchtowers stand above walls; arrows fly and land; evidence readable by day and
   in torch light; every asset on /credits; the launcher shows the 256x256 picture; the game's Menagerie / Terrain /
   Stronghold entries are owner-checked (no `review:` flags left).
