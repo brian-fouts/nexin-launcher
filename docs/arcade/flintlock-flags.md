@@ -1435,3 +1435,22 @@ spends it whether it fired or not (a tap during a reload is not saved up). Holdi
    - mortar flight time
    - bot aim error 34
 4. Optional: a top-down minimap with flag positions. Spectator follow-cam on the flag carriers.
+
+## Mortar range brief: tps feedback 2026-12-17 (plan docs/feedback-2026-12-17.md step 10, game-designer)
+
+tps: "mortar gun's range is too long".
+- Today the mortar reaches 900, but you only see 760 (VIEW), so it shells targets the gunner can't see. Its TTK row
+  reaches 760, into the musket's band.
+- New range: **650** (0.19 x the musket's 3400; 0.86 x VIEW).
+- The mortar keeps its job: over cover, on groups, on anyone standing still, at 0-650. It no longer reaches the
+  musket's band (past 760), and every shell lands on screen.
+- TTK table change: the mortar columns 760 and 1000 become "-". Bands are otherwise unchanged:
+  - blunderbuss <= 250;
+  - volley 250-760;
+  - musket past 760;
+  - mortar behind cover.
+- Bot `reach` follows `gun["range"]` (flintlock.py ~1277), so bots stop lobbing past 650 with no other change.
+
+**Done means:**
+5. `GUNS["mortar"]["range"] == 650`, and the Armory text reads it from GUNS. A math test prints the TTK row with "-"
+   at 760 and 1000, and asserts 650 < VIEW and < the musket's band start (760).

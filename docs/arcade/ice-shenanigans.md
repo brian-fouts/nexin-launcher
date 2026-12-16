@@ -193,3 +193,102 @@ bank, route cells 9/33/77/115/144 (gaps >= 24, first > 8). 3 PASS: W hard 1.82-2
 banks. 6 PASS: `K` on L2-L6 pads, hints as briefed. 7 PASS: L2-L6 maps JSON-identical to the pre-step-4 generator;
 pack test in place (7 Shroom mutant meetings are Shroom's own follow-up). 8 PASS: `bank_depth=4.0`, x1.5 on easy.
 Next Ice pass (carried): L1 -> L2 is now a big step (3-tile lanes, 12 monsters, skates + mirror + fast at once).
+
+## Brief: tps feedback 2026-12-17 (plan docs/feedback-2026-12-17.md step 10, game-designer)
+
+tps (446dbf94): "when you introduce something new, it should be easy at first (eg. big lake to skate in with
+infrequent obstacles) and then over time it calls for more precision. reverse ice this thin where you can't really
+turn around is like final level hard". 1189e772: a snow bank kills on contact, with no exceptions.
+
+**Level count: 6 -> 9.**
+- Today L2 brings skates, mirror and fast ice at once. Black ice, goblin packs, centaurs, trolls and ripples arrive
+  unannounced in L2-L6.
+- That is 7 new things after L1, so each gets its own level. L1 keeps the core set (steering, wolves, portals,
+  walking paths, milestones, boost), which is fine for a first level.
+- The owner limit stays at 3-5 min a level, so the campaign grows from about 25 to about 36 min. Continues and
+  milestones keep failure cheap.
+- Skates are not a separate thing: they are how you steer special ice, so they arrive with mirror ice.
+
+**Margin math.**
+- Turn diameter D = 2v / TURN: 48 u on plain and mirror ice (210 u/s), 79 u on fast ice (346.5 u/s). R = 9.
+- U-turn margin m = lane width - (D + 2R).
+- 5-tile lane (160 u): plain/mirror 94, fast 63.
+- 4-tile lane (128 u): plain/mirror 62, fast 31.
+- 3-tile lane (96 u): plain/mirror 30, fast -1 (no U-turn).
+- Mirror ice also costs a wrong-way correction. At 210 u/s, 0.3 s of steering the wrong way puts the body about 30 u
+  sideways. So mirror lanes need m >= 60 (4+ tiles) everywhere except the last level.
+
+**Lake.** The first appearance of a new surface is a lake:
+- an open area of that surface at least 9 x 12 tiles (288 x 384 u, m >= 220);
+- 0 monsters in it, and at least 2 route cells of plain ice before it;
+- in section 1, 8 or more route cells after the start.
+Black ice can't be steered, so its "lake" is instead one straight of 4 cells or more in a 5-tile lane, entered from
+2+ cells of plain ice lined up with it, with the exit straight ahead.
+
+**Easy mode.**
+- Banks now kill on contact on every difficulty (D10), so easy loses its bank depth and grace.
+- Easy gets **ice speed x 0.85** on every ice surface and boost. D shrinks to 41 u (fast 67), so every margin above
+  gains 7-12 u, and you get 18% more time to react.
+- Enemies stay x 0.7 and continues stay 5.
+- One map serves every difficulty, so this is a speed change (game-dev, escape.py, in step 8 with D10), not a width
+  change. That replaces the plan's "easy widths".
+
+**Mechanic order and curve.**
+- Lane = the level's ordinary lane width in tiles.
+- Mirror lane = the narrowest mirror stretch allowed.
+- `hard` = the generator's difficulty field.
+- W = the safe window by the 2026-12-11 box formula on hard mode, for the first two of each new monster kind / for
+  all monsters.
+
+| L | Name | New (taught by its lake / first meeting) | Lane | Mirror lane | Monsters (cap; kinds) | W hard first two / all | hard |
+|---|---|---|---|---|---|---|---|
+| 1 | Bunny Slope | steering, wolves, portals, walking paths, milestones, boost | 5 | - | 5; wolves | >= 1.5 / 1.5 | 0.0 |
+| 2 | Mirror Lake | skates + mirror ice (purple, reversed) | 5 | 5 | 5; wolves | - / 1.5 | 0.05 |
+| 3 | Zig and Zag | fast ice (blue) | 5 | 5 | 6; wolves | - / 1.5 | 0.1 |
+| 4 | Frostbite Run | goblin packs | 4 | 4 | 8; + packs | 1.5 / 1.2 | 0.2 |
+| 5 | Black Ice Bend | black ice (no steering) | 4 | 4 | 9 | - / 1.2 | 0.3 |
+| 6 | Glacier Maze | centaurs | 4 | 4 | 10; + centaurs | 1.5 / 1.0 | 0.4 |
+| 7 | Teleport Tundra | trolls on walking paths | 3 | 4 | 11; + trolls | 1.5 / 0.8 | 0.55 |
+| 8 | Ripple Rink | ripples (ice rings, harder to read) | 3 | 4 | 12 | - / 0.8 | 0.7 |
+| 9 | The Long Freeze | nothing: everything at once | 3 | 3 | today's L6 | - / 0.6 | 0.85 |
+
+Surfaces by level:
+- L2 has mirror only; fast ice starts on L3 and black ice on L5.
+- Special ice share (f+m+u tiles on the route) climbs: L2 <= 25%, L3 <= 30%, then about +5% a level to today's weights
+  on L9.
+- Ripples appear from L8 only.
+- Trolls only appear where walking paths are (they now arrive on L7; L1-L6 walking paths are troll-free).
+
+Breathers:
+- each new-thing level opens with its lake, which is easier than the end of the previous level;
+- L5's new thing is a surface, not a monster, so the monster cap grows by 1 only.
+
+Hints (and step 8's log "New:" line) name only the level's new thing. Proposals:
+- L2: "New: grab the skates on the pad. Purple MIRROR ice flips your steering: try it on the lake."
+- L3: "New: blue FAST ice. Same steering, much faster: turn early."
+- L4: "New: goblin packs trot in single file. Wait for the whole file to pass."
+- L5: "New: black ice can't be steered, even on skates. Line up before you reach it."
+- L6: "New: centaurs gallop down long straights. Cross behind them."
+- L7: "New: trolls guard the walking paths. They wind up, then lunge where you were."
+- L8: "New: rippled ice. It steers the same, it just looks wild."
+- L9: "Everything at once. Revive each other and don't give up."
+
+First-touch log lines (D10) cover the surfaces, skates, portals, milestones and boost.
+
+**Feedback.**
+- Death lines name what killed you: "Touched the snow bank", "...on mirror ice (purple flips your steering)",
+  "...on black ice (line up first)", or the monster.
+- The game-over coach names the surface or monster that killed you most.
+
+**Done means (step 17 checks the printed tables):**
+6. `ICE_LEVELS` has 9 rows in the order above, and each row's hint names only its new thing. Every seed generates on
+   its first try, and all levels build in <= 1.0 s at import.
+7. Per level, printed:
+   - the first route cell of each surface and monster kind, matching the "New" column (nothing appears before its
+     level);
+   - the lake (or black-ice straight) at the first appearance of m, f and u, with the sizes above;
+   - min lane width (tiles) on plain, fast and mirror ice, with m per surface, matching the Lane and Mirror lane
+     columns (mirror m >= 60 on L2-L8);
+   - monster count <= cap, and W hard per monster meeting its column;
+   - special-ice share and the owner limits (3-5 min, 30-100 turns, >= 20 screens, ground <= 15%, >= 2 breaks).
+8. Easy: ice speed x 0.85 (test). Bank contact kills on every surface and difficulty (step 8 tests).

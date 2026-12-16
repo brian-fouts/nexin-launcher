@@ -329,3 +329,63 @@ Play check, 62 s each: L2 (normal) marks 65 at 10 s, 150 from 30 s on, never abo
 46 s; easy, full 62 s) 150 cap held, 8 oldest fading. No archer/puffball reach rings, aim lines, boom rings or red
 ellipses on screen; holes, stuck arrows and craters with scorch visible. Ice Shenanigans L1 and Polar Pickup L4
 still draw their red danger rings. Console: only a dev-server favicon 404.
+
+### Shroom branch brief v2: one risky side path (tps feedback 2026-12-17, plan step 10, game-designer)
+
+tps:
+- c6a3f48d: "it should be risky. it should be harder than the main path. and it should take about a minute off of
+  the main path to get to. ... somewhere between the middle and the end".
+- e3f64fa9: "precisely 1 shroom per level".
+
+"Take about a minute off of the main path" means the detour *costs* about a minute; it is not a shortcut. This
+replaces B1, B2, B6, B7, B8 and B9 of the 2026-12-14 branch brief. B3 (a clear turn-off), B4 (never a shortcut) and
+B5 (never near a band) stay as written. B10's 200 ms becomes the plan's R2 (every seed on its first try, all levels
+<= 1.0 s at import).
+
+- **S1 Count:** exactly 1 branch and 1 shroom per level (`BRANCHES` -> 1), with 0 shrooms on the route. It is one
+  shroom for the whole room: the first eater's team gets the +10.
+- **S2 Where:** the junction's route time from S is 50-90% of the level's route time (item 12's estimate). It is not
+  in the level's last leg if that leg starts after 90%.
+- **S3 Length and shape:** 35-55 tiles from the junction (exclusive) to the shroom, width 1, dead end at the shroom. It
+  may turn (B3 only fixes the junction), with a 1-tile void bank against all other road (B4).
+  - Visible: the first 6 branch tiles fit on the screen centred on the junction.
+  - Each stretch of the branch shows the next turn or the shroom (no blind dead ends).
+- **S4 Harder than the road:**
+  - width 1 where the road is 3;
+  - 2-4 hazards on the branch;
+  - hazards per tile >= 1.5x the route's average over the 20 route tiles either side of the junction;
+  - the branch's minimum `margin(hazard, 1)` is 0.75-1.0x the level's route minimum (item 11: L1 4.0, L2 3.0, L3 2.2,
+    L4 1.6, L5 1.1 s, so the branch floor is 3.0 / 2.25 / 1.65 / 1.2 / 0.83 s), never under 0.5 s on hard.
+  - Hazard kinds: only kinds met on the route before the junction. The level's new kind is allowed after its 3rd
+    route appearance (B7's rule).
+  - Reach covers branch tiles and void only, never a route or band tile.
+- **S5 Cost:** extra = 2 x length / 2.34 + 2 x TURN_COST + sum over hazards (READ + 2 x wait(hazard, 1)), in
+  **50-70 s**. Route time + extra <= 420 s (today's routes are 254-304 s, so <= 374 s).
+- **S6 Why take it (choice viability):**
+  - Skipping costs exactly 10 points, nothing else.
+  - Taking it costs about a minute, a real death risk (a death spends a shared continue) and a 60 s trip that sways the
+    camera.
+  - The win is the level's only bonus (+10), and in race mode it is contested: one shroom, so a team that goes for it
+    races the other team for it and gives up about a minute on the finish order.
+  - Both choices are right sometimes: take it with a continue to spare or a lead in the race; skip it when continues
+    are low.
+  - The "3 active = bad trip" rule stays, but with one shroom a level it only bites hoarders, so the L1 hint drops it.
+    Step 5's 2-active warning stays in the HUD.
+- **S7 L1 hint ("The Come-Up"):** "Stay on the road. Mutants cross it: wait for your window. Bands across the road are
+  checkpoints: safe, no way back, and crossing one brings fallen friends back. Past the middle, a risky side path
+  hides this level's one shroom: 1-6 eats it (+10)." The "a side path: a shroom" tip fires within 4 tiles of the
+  junction, as today.
+- **Feedback:**
+  - a death on the branch names the hazard, as today;
+  - the kill line says "on the shroom path";
+  - eating says "+10: the world starts to trip" in the HUD log.
+
+**Done means (step 17 checks `shroomgen.survey()["branches"]`, printed by `test_shroom_branches.py`):**
+9. Every level: 1 branch, 1 shroom, 0 route shrooms, junction at 50-90% of route time, and B3, B4 and B5 hold (also on
+   20 more seeds per level).
+10. Per level, printed:
+    - branch length 35-55, width 1, hazards 2-4, hazard density >= 1.5x the route's;
+    - min margin 0.75-1.0x the level minimum (>= 0.5 s on hard);
+    - extra 50-70 s, and route + extra <= 420 s;
+    - first 6 branch tiles on the junction's screen.
+11. The L1 hint is as S7, and the level builds on its first try.

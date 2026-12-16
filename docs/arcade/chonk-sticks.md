@@ -2546,3 +2546,99 @@ The art-director failed fog_edge_t21-81 (Bo's player view; the hook is Ana's, th
   to the play view, never over the HUD bars.
 - 30 fps or more with several L20 hooks out; no console errors; all four items under What's new with credit.
 
+
+## Balance brief: tps feedback 2026-12-17 (plan docs/feedback-2026-12-17.md step 10, game-designer)
+
+Math only. Level-designer applies in step 16 (`chonk.py` constants, `test_chonk_*.py` prints the tables); game-dev
+builds the rules in steps 4 and 14. Reference: HP 100, hook 35, chomp 30, body r 22 + 3/kill level, hook r 18 +
+1.25/hitbox level, D_TYP 683 u, range L0 980 / L20 10090, speed L0 600 / L20 2521.
+
+**Bullseye (D4).** Bullseyes do happen today: a hit's lateral offset is about uniform over 0..(r_t + r_h), so
+P(bullseye | hit) = W / (r_t + r_h), W = (BULLSEYE + 2 x attacker kill level) x (1 - 0.025 x armor). At chonk 0 with no
+upgrades that is 7 / 40 = 17.5%. tps sees none because the only cue is one queued line. So the fix is the cue, not
+the odds: BULLSEYE stays 7, and the band is **15-20% at chonk 0 vs chonk 0 with no upgrades**. That replaces the
+plan's 10-15%: lowering the odds would answer "they don't exist" with fewer of them. Bigger chonks still get easier
+bullseyes and armor narrows them (Decision 4). Step 4 test: a throw through the dead centre emits `bullseye`, and every
+client's HUD log shows "<killer> BULLSEYE <victim>".
+
+| Attacker vs target | P(bullseye given a hit) |
+|---|---|
+| chonk 0 vs chonk 0, no upgrades | 17.5% |
+| chonk 0, hitbox 10, vs chonk 0 | 13.3% |
+| chonk 3 vs chonk 3 | 26.5% |
+| chonk 0 vs armor 20 | 8.8% |
+
+**Bouncy (D7; f810388e "max length and lose effectiveness after each bounce").**
+- Length: each bounce adds a smaller share of the throw's own range R. The 1st bounce adds +0.3 R, the 2nd +0.2 R and
+  the 3rd +0.1 R. Bounces 4-6 add nothing.
+- Hard cap: the whole path is at most **1.6 R**, and the 2800 floor goes.
+  - L0: 1568. L5: 3216. L20: 16144, which is >= the max-level plain reach of 10090 (extreme hooks).
+  - The L20 Bouncy round trip is 2 x 16144 / 2521 = 12.8 s.
+- At most **6 bounces**, then the hook comes home (K6).
+- Falloff: after b bounces the hook damage and the bullseye window are x 0.75^b. Damage runs 35, 26, 20, 15, 11, 8, 6.
+  Chomp stays the same: the drag is the same drag.
+- These rules apply to Bouncy only. Plain hooks keep bouncing with no extra length, as today.
+- Tooltip: "Bounces add reach (+30/20/10%), up to 1.6x your range; each bounce hits 25% softer."
+- Price: start at 350 and set it inside the existing KD band 0.8-1.25, alone and in pairs (test_chonk_items model).
+
+**Bloodletter (D5; d3ff0928).**
+- Permanent item. While you drag an enemy, they lose **3 HP per 100 u dragged**.
+  - Applied each tick from that tick's distance (K7).
+  - Capped at **20 per drag**.
+  - Flat: armor doesn't reduce it and the damage stat doesn't raise it.
+  - Rescue drags of a teammate never bleed.
+- Bleeding can kill. The kill goes to the dragger through the one kill-credit function (K2), with "bled out" in the
+  kill line.
+- Per drag:
+  - a river-width drag (548 u) bleeds 16;
+  - a D_TYP drag bleeds 20 (capped);
+  - with hook and chomp, the total at D_TYP is 85 vs 65 without.
+- Role: it beats Health stacking.
+  - Two hits kill up to 170 HP with it, vs 130 HP without.
+  - Health 18+ (172+ HP) still needs 3 hits, so Health keeps a counter.
+- One-hit check:
+  - base 35 + 20 + 30 = 85 < 100;
+  - damage 20 (97.5) + 20 = 117.5 kills a 100 HP target after a drag of 667 u or more. That is an intended late-game
+    exception (2350 gold invested). Its counter is Health 5 (120 HP) or more, and the death tip says so: "Bled out:
+    Health outlasts the Bloodletter".
+- Price: start at 350 (permanents are 350-450), set inside KD band 0.8-1.25 alone and paired with each other permanent.
+  It must not be the best item in more than 2 of the 5 build styles the model checks.
+- Bots may buy it at the normal BOT_ITEM_SHARE.
+- Cue: the health bar dropping is the only cue (AD3).
+
+**River snacks (D8; never starve the economy).**
+- Snacks spawn at one map edge of the river lane and float with the drawn current to the other edge at **45 u/s**.
+  They are on the map for (612 + 36) / 45 = 14.4 s. They pass through everything, only hooks take them, and past the
+  edge they are gone.
+- Spawning is now spawn-to-spawn **every 8 s**, with **at most 2** on the river (a third waits). The first spawn stays
+  at 10 s.
+- Today the rate is 60 / (14 + T) per minute, where T is the seconds until someone hooks it: at most 4.3/min, 3.3 at
+  T = 4.
+- New rate: 7.5 x p per minute, where p is the share hooked. It is >= today when p >= 0.57 (T = 0) or p >= 0.44
+  (T = 4). The ceiling is 7.5/min.
+- Kinds are unchanged.
+
+**Hook while hooked (D2).** No new numbers. The cooldown is unchanged: being dragged is not a reason to block a ready
+hook.
+
+**Done means (step 17 checks the printed tables):**
+1. BULLSEYE = 7, and the table above is printed by a math test; base share 17.5% (band 15-20%). The dead-centre test
+   emits `bullseye` to every client's log.
+2. Bouncy:
+   - the path is <= 1.6 R at L0, L5, L10 and L20 (ray-trace test);
+   - L20 cap >= 10090;
+   - <= 6 bounces;
+   - damage after b bounces = 35 x 0.75^b;
+   - the 2800 floor is gone;
+   - price inside KD 0.8-1.25.
+3. Bloodletter:
+   - bleed = 3 per 100 u, capped at 20 per drag;
+   - no bleed on ally rescues;
+   - a bleed kill credits the dragger;
+   - price inside KD 0.8-1.25 alone and in every pair;
+   - best item in <= 2 of 5 build styles;
+   - the one-hit case and its Health 5 counter are printed.
+4. Snacks:
+   - 45 u/s, one way, gone past the edge;
+   - every 8 s, at most 2 at a time;
+   - the parity table (p needed vs T = 0, 2, 4, 8) is printed, with p_needed <= 0.57.
