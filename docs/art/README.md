@@ -77,6 +77,9 @@ github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still 
   style** = Kenney Castle Kit shapes + stoneShader (matte grey stone, real rock grain), as on the main castle, is the
   style for every arcade building (Castle Squabble, Bling My Grunt, shop stalls). Sketchfab Fortress Kit / realistic
   building models are not used for them. Brief: [castle-buildings.md](castle-buildings.md).
+  **Timber exception (2026-12-16):** games set in a timber village (Of Fire and Fang) build their wood-tier walls,
+  gates, towers and houses from CC0 photo textures of logs, planks and thatch; their stone tier stays castle-style grey
+  stone. See "Low-poly, timber and night (2026-12-16)".
 
 ## Buildings and ground (2026-12-09)
 
@@ -553,6 +556,25 @@ seeks each clip by clip time and writes one PNG per clip, side view over game ca
   to make dynamic art"): when a shape must be exact (symmetry, parameters) the vehicle may be generated in code, with
   CC0 textures for materials, one swappable look preset, and states as parameters. It must still read as a rendered
   object (grain, seams, shading, shadow), never a flat vector icon. Creatures still come from the art package (rule 11).
+
+## Low-poly, timber and night (2026-12-16, Of Fire and Fang)
+
+Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
+- **"Low-poly" = low triangle counts with real textures and real light** (PBR, photo-scanned CC0/CC-BY), never
+  flat-shaded facets, vertex-colour cartoon, toon/cel shading or outlines. "A bit stylised" is spent only on
+  readability (silhouette, value separation, props slightly larger than life).
+- **Timber buildings:** the castle style is for stone. A timber game's wood tier (palisade, gate, tower, storehouse,
+  houses) is code-built or CC0 low-poly shapes with CC0 bark/plank/thatch textures; its stone upgrade uses the
+  castle-style grey stone, so stone reads the same in every game. Wood vs stone must differ in material and top
+  shape. No plinths, no player colour on a shared village.
+- **Night is moonlit, never pitch black:** open ground at night renders at mean luminance 0.08-0.16 (sRGB), never
+  < 0.04 over a whole region; torch/brazier pools are warm (2000-2200 K), soft-edged, centre 0.40-0.65. Darkness is a
+  look, never information: what a player may not see is hidden by sight rules, not painted black.
+- **Game speed picks the gait:** a unit moving at a jog in the game plays a jog/run clip whose planted foot sweeps at
+  that speed (playback 0.85-1.15 of native), never a walk sped up. Every mover has a slow walk and a travel gait.
+- **Rip check for animals:** a Sketchfab animal with dozens of clips from an account that also uploads game
+  characters or brand items is presumed a rip (2026-12-16: a CC-BY "Wild Boar" with 84 clips was the same mesh as a
+  "from COTW game" upload). Prefer an author's own freed older versions (e.g. WildMesh_3D's CC-BY elk) or procedural.
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

@@ -1,0 +1,364 @@
+# Art brief: Of Fire and Fang (style guide, asset list, per-step briefs)
+
+> Plan: [docs/arcade/of-fire-and-fang.md, Plan v1](../arcade/of-fire-and-fang.md#plan-v1-planned-2026-12-16), step 2
+> (art-director, mode=brief, 2026-12-16). Tech limits: [docs/tech/of-fire-and-fang.md "Requirements (cto)"](../tech/of-fire-and-fang.md#requirements-cto-modeplan-2026-12-16)
+> (R, L, A, F ids). Numbers: design doc "Numbers v1" (N1-N13) and "Map brief". House rules: [README.md](README.md).
+> Authority, in order: the owner's words, this brief, README.md.
+
+## Owner's words (verbatim; they bind)
+
+- "you have to make somewhat interesting graphics. they don't need to be perfect, but if you use dev graphics i won't
+  learn what it feels like to play" (2026-12-16). So: **no grey boxes, capsules, flat colours or Kenney stand-ins in
+  any deployed step**. Rough is fine; placeholder is not.
+- "i think it kinda has to at least be somewhat 3d. bats need to fly over buildings, fortifications need to have towers
+  above ground level ... it's mostly controlling a single main character" (Q10).
+- "a night should feel like an eternity for an unprepared team of humans" (Q1).
+- Defaults the owner can override: tone = **dark folk-horror, readable, a bit stylised (low-poly, moody light), not
+  gory**; v1 vampire = a humanoid on foot, no flight.
+
+## 1. Style guide
+
+### 1.1 What "low-poly" means here (settled)
+
+Low-poly = **low triangle counts** (the R2 budgets below) with **real CC0/CC-BY photo-scanned textures and real
+lighting** (PBR: albedo + normal + roughness where the budget allows). It never means flat-shaded faceted colour,
+vertex-colour cartoon, toon/cel shading, outlines or saturated "stylised" palettes. "A bit stylised" is spent only on
+**readability**: slightly exaggerated silhouettes (a longer coat hem, bigger antlers, a hunched vampire), cleaner
+value separation between actors and ground, and slightly larger props than life (torches, bells) so they read from the
+game camera. This is the README's "realistic rendering of a fantasy universe" at a game-camera distance.
+
+### 1.2 Setting and mood
+
+A late-autumn clearing in an old northern European forest, early-modern folk era (no plate armour, no guns, no
+modern items): a timber village of the poor, ringed by a dark wood of oak, spruce and birch, a cold river, a grey
+quarry, and in the woods the places vampires sleep (a hollow under rock, a ruined crypt, the roots of a fallen giant
+tree). The horror is quiet: mist, long shadows, the edge of the torchlight. Never gore (Rules default): no blood spray,
+no dismemberment, no pools; death and feeding read through pose, pallor and a small dark stain (README "Blood" rule:
+dried `#3e0a0c`, fresh `#6e0f12`, never cartoon red, never emissive). Burning in the sun = smoke and embers.
+
+### 1.3 Palette (sRGB, albedo before light)
+
+| Group | Colours | Notes |
+|---|---|---|
+| Forest floor, grass | moss `#4a5233`, dry grass `#7a6f4a`, leaf litter `#5a4430`, mud `#3d3026` | desaturated: saturation of the mean ≤ 0.30 |
+| Trees | spruce `#2c3a2a`, oak leaf (autumn) `#6b5a2e` / `#7d4a24`, birch bark `#bdb7a8`, dark bark `#3a3029` | no bright green, no orange "fall" postcard |
+| Water | deep `#1e2a2c`, shallows `#3f4a44` | reflective, dark; never blue-cyan pool water |
+| Stone | the house grey (README: stoneShader keeps ≤ ¼ of hue), mean 0.42-0.50 | quarry and stone upgrades |
+| Timber (walls, houses) | weathered log `#5e5245`, fresh-cut ends `#a38a64`, thatch `#6f6141` | wood reads warmer and darker than stone |
+| Humans' cloth | undyed wool oat `#a89a7c`, brown `#5d4632`, grey `#6c6a64`, faded madder `#7a3b2e`, faded woad `#46566a` | the player colour is the only strong hue on a human (hero sash, 1.6) |
+| Vampire | ash skin `#b9b2a8` → shadow `#6d6660`, black-burgundy cloth `#2a1518`, dark horn claws `#2a2220` | must read under moonlight: never a black blob |
+| Light | sun `#fff1dc`, moon `#9fb3d9`, torch/brazier `#ffb062` (≈ 2000-2200 K), dusk sky `#c9805a` → `#3c3550` | |
+
+### 1.4 Light and time of day (colour keys; L1-L3 decide the rig)
+
+One rig for all phases (L1): 1 directional (sun → moon), 1 hemisphere, exactly 4 pooled PointLights for the 4 light
+sources nearest the camera focus; every other torch/brazier draws as emissive flame + one instanced additive glow
+sprite on the ground (L1). Transitions lerp uniforms and fog only (L3). Shadow: the one directional map (L2).
+
+| Phase (Normal speed) | Directional | Hemisphere sky / ground | Fog | Look |
+|---|---|---|---|---|
+| **Day** (300 s) | sun `#fff1dc`, 1.0, elevation 35-45°, from the south-east | `#b8c4cf` / `#4a4234`, 0.45 | `#9aa3a3`, far 220-300 m | overcast-bright autumn; shadows soft but clearly there (shade is gameplay: tree and building shade must be visible on the ground) |
+| **Dusk** (last 20 s of day) | sun `#ffb27a`, 0.6, elevation 8-12° (long shadows) | `#c9805a` / `#2e2630`, 0.35 | `#6e5560`, 140-200 m | amber to violet; torches visibly light up here |
+| **Night** (240 s) | moon `#9fb3d9`, 0.30-0.40, elevation 45° | `#2b3550` / `#14121a`, 0.30 | `#1a2030`, 60-120 m | **moonlit, never pitch black** (targets below) |
+| **Dawn** (first 20 s) | sun `#e8b8a8`, 0.5, elevation 8-12° | `#8c95a8` / `#2e2a2e`, 0.35 | `#a0a2a8` mist, 80-140 m | cold pink-grey mist, lifting |
+
+Measurable night targets (rendered frame, game camera, sRGB luminance 0-1):
+- Moonlit open ground outside any light: mean **0.08-0.16**. Forest floor under trees ≥ 0.05. Never < 0.04 over a
+  whole screen region (pitch black is a FAIL).
+- Torch pool centre **0.40-0.65**, warm (R > G > B, hue 25-40°), falling off to moonlight by the light radius (torch
+  10 m, brazier 18 m, N4). The pool reads as a pool: soft edge, no hard ring.
+- A hero or vampire standing in moonlight separates from the ground by ≥ 0.06 mean luminance or by a rim (the moon is
+  behind-above in the default camera; the vampire's ash skin and the hero's light shirt/sash give the separation).
+- Night darkness is a look, never information (L3, H3): what the player may not see is hidden by the game's sight
+  rules, not by painting it black.
+
+### 1.5 Scale (metres; the map unit is human walk 3 m/s)
+
+| Thing | Size | Check from the game camera |
+|---|---|---|
+| Human (worker, soldier, hero) | 1.70-1.82 m | reference |
+| Vampire | 1.90 m, hunched to ~1.8 m in idle | a head over the hero, never giant |
+| Bear (grizzly, procedural) | ~1.1 m at the shoulder on all fours, ~2.3 m long | bigger than a man lying down; smaller than a gate |
+| Boar | 0.85-0.95 m shoulder, ~1.5 m long, tusks visible | knee-to-hip high on a human, heavy front |
+| Wolf (grey, procedural) | 0.80 m shoulder | |
+| Red deer | hind 1.15 m shoulder; stag 1.3 m shoulder, antler tips ~2.1 m | |
+| Wall segment (palisade) | 4.0 m long (N4), 3.0 m high (1.7x a human), logs 25-35 cm thick | a human cannot see over it |
+| Gate | 3.0 m wide opening, 3.4 m posts | two people abreast |
+| Watchtower | platform floor at 5.5-6.0 m (clearly above the 3 m wall), roof to ~8.5 m, 3x3 m footprint | archer stands at the rail, visible from the camera |
+| Torch | 2.0 m post, flame at ~2.1 m | |
+| Brazier | iron bowl at 1.1 m on a stone/iron stand, 0.8 m wide | |
+| Alarm bell | 3.0 m timber frame, bell ~0.6 m | |
+| Storehouse | 6 x 4 m, eaves 2.6 m, ridge 4.5 m | |
+| Trees | spruce 14-20 m, oak 12-16 m, birch 10-14 m | far taller than everything; canopy shade must cover the nest spots |
+| River | 6-12 m wide | |
+| Nest spot | cave mouth ~2.2 m high; crypt doorway 2.0 m; root hollow 1.6 m | a person must duck or stoop; spot is in deep shade |
+
+### 1.6 Readability from the game camera (third-person top-down tilt, follow cam)
+
+- Every actor reads by **silhouette** at the game camera's default zoom, day and night: hero = upright, coat/cloak
+  flare, weapon; worker = tool or load on the shoulder; soldier = bow or spear + helmet; vampire = hunched,
+  long-armed, pale head and hands against dark clothes; bear = mass; boar = wedge head, high shoulders; wolf = long
+  low body, tail; deer = long legs, neck, antlers on stags.
+- **Who is mine** (several human players): the hero wears a sash/scarf + hood lining in the player's colour (README
+  "team colour on characters = dyed cloth the camera sees"; the darker/lighter dye shade rule vs the ground applies).
+  No rings, discs, outlines or glows under anyone (README "No unrequested indicators").
+- Workers and soldiers are shared village units: no player colour on them.
+- Enchanted creatures (step 8): one shared material swap (darker, greyed coat, faint dull-red eyeshine like a real
+  animal's eyes at night), never a glow ring or particles.
+
+### 1.7 Buildings: timber folk style vs the castle style (README rule)
+
+The arcade's building rule is the **castle style** (Kenney Castle Kit shapes + stoneShader). Of Fire and Fang is a
+timber village, so it is the README's **timber exception** (added with this brief): the wood tier of walls, gates,
+towers, houses and the storehouse is built from sharpened logs, planks, wattle and thatch with CC0 photo textures
+(bark, weathered planks, reed thatch), low-poly shapes made in code or from CC0 models. The **stone upgrade** (N4: wall
++15 stone, gate +30 stone) uses the castle style's grey stone (stoneShader grey, Poly Haven `stone_brick_wall_001` /
+castle-kit stone), so stone reads the same as stone in every other arcade game. Wood vs stone must differ at a glance
+(silhouette too: a stone wall is lower-topped and crenellated or capped, a palisade is pointed logs). No player colour
+on buildings (one shared village); a building is never on a plinth or disc (README).
+
+### 1.8 UI
+
+Arcade-hud style (dark weathered stone, forged iron, bone text; [arcade-hud.md](arcade-hud.md)). Top bar: clock + phase
+(a sun/moon disc icon, baked render, not emoji) + time to next phase, resources food/water/wood/stone (baked icons),
+vampire blood meter (deep dried-blood red fill in an iron tube, README blood colours, no glow) + level. Every message
+(bell direction, evidence found, sun warning, night falls, hints) goes in the HUD status/info/hint slots; **only** the
+Build popover and the end-of-match results may cover the 3D view (owner 2026-12-13). Off-screen and last-known markers
+= forged iron plaques with a muted emblem, last-known greyed, never rings/particles/neon. Build popover icons are
+renders of the models (arcade-shop.md).
+
+## 2. Budgets (copied verbatim from the cto requirements)
+
+**R2** Triangles on screen ≤ 400k:
+   - terrain ≤ 80k
+   - tree near LOD ≤ 1.5k, far LOD/impostor ≤ 100 (switch at 60 m)
+   - villager/hero ≤ 4k, vampire ≤ 5k, bear/boar/wolf ≤ 3k, herd animal ≤ 1.5k
+   - building ≤ 2.5k, wall segment ≤ 300, torch ≤ 200
+   - the art guide (step 2) copies these lines
+
+**R3** Textures:
+   - GPU memory ≤ 96 MB, mips included
+   - terrain ≤ 3 sets at 1024; characters ≤ 1024 atlas each; props ≤ 512
+   - first-visit download for a match ≤ 15 MB (record it at step 4 and step 11)
+
+**L1** A fixed light rig, created once at load: 1 directional (sun → moon, colour/intensity lerped), 1 hemisphere and
+   exactly **4 pooled PointLights**.
+   - The pool goes to the 4 light sources nearest the camera focus; the rest render as emissive + one instanced
+     additive glow.
+   - Never add or remove lights at runtime: unused pool lights get intensity 0, so shaders never recompile.
+   - Vitest: the scene light count is constant across day → night → 32 torches.
+
+Art consequences: R1 (≤ 120 draw calls) means trees, rocks, wall segments and torches are **instanced per kind**
+(one material per kind, atlas textures); characters are 1 primitive / 1 material at game LOD (README "Battle LODs"
+pattern if needed); R4/A3: one shared material per kind, looks swapped by reference, never cloned per actor. Showcase
+pages may show the full model; the game uses the game LOD within the R2 numbers.
+
+## 3. Asset list and sources
+
+Allowed sources only (README): Poly Haven / ambientCG (CC0), procedural-animals (MIT), Mixamo (private S3, never in
+git), Sketchfab CC-BY/CC0 **original work** (no rips, no AI: README fae rule). Kenney is out for this game (cartoony),
+including `public/models/trees/` (Kenney Nature Kit).
+
+| Asset | Source (pick, then fallback) | Reuse in repo | First step |
+|---|---|---|---|
+| Ground sets (≤ 3 at 1024, R3) | Poly Haven `forest_ground_04` (credited already), `forest_leaves_02` (credited already), `brown_mud_dry` or a CC0 muddy-bank set for the river and trails; `rocks_ground_01` / `quarry_wall` for the quarry (Flintlock, credited) | Flintlock arena textures + grading tools (`~/nexin-art-work/ff-arena/tools`); world-scale UV rule | 4a |
+| Trees: spruce, oak, birch (near ≤ 1.5k, far ≤ 100) | code-built low-poly trunks + alphaTest leaf/needle cards (the Terrain page's `PineForest` approach, without snow) with Poly Haven bark (`bark_willow_02` credited; a CC0 pine/oak bark) and CC0 leaf/needle atlas; far LOD = a baked 2-quad impostor of the same tree | Terrain snowy pine code | 4a |
+| Fallen trunk, stumps, rocks, bushes, ferns | Poly Haven `dead_tree_trunk_02`, `rock_moss_set_01/02`, `mossy_rock`, `dry_branches_medium_01` (all credited already), decimated | Castle Squabble landmarks | 4a |
+| River / pond | code mesh + dark reflective water material (normal-map ripples scrolling slowly, no foam ring, no droplets: README) with muddy banks | Terrain "sea" water shader as a base | 4a |
+| Palisade wall segment (wood) | code-built sharpened logs (≤ 300 tris, instanced), Poly Haven bark + `weathered_planks` (credited) for the walkway/braces | | 4a |
+| Gate, watchtower, torch, brazier, bell, storehouse | code-built timber kit with the same textures; brazier iron + castle-style stone; bell = a CC0 bell model or code lathe in dark bronze | `stone_fire_pit` (credited) as brazier base option | 5 (torch in 4b) |
+| Stone upgrades | castle-style stone (stoneShader grey) on the palisade/gate footprint | Castle kit + stoneShader | 5 |
+| Resource nodes: water edge, berry bush, felling stand (log pile + stumps), quarry face | Poly Haven bush/plant models (berry clusters added in code, dark red-black, ≤ 1.5k), log pile code-built, quarry = Flintlock quarry rocks (`flintlockRock.ts`) | Flintlock quarry | 4a |
+| Nest spots: A Hollow (cave mouth), B Crypt (ruin), C Deep Wood (root hollow) | Poly Haven rocks + `stone_brick_wall_001` / `modular_fort_01` pieces for the crypt (credited), fallen trunk + roots for C | | 4a |
+| Hero (commander) | Mixamo (owner-approved pipeline) or Sketchfab CC-BY dressed source; criteria in the 4a brief | gunner/longGuns prop pattern for held weapon | 4a |
+| Workers (2 body variants) and soldiers | Mixamo "Peasant Man" / "Peasant Girl" for workers (Peasant Man is the Scarecrow's base: workers keep him human, a different head/hat/cloth grade); soldier = a dressed Mixamo/CC-BY body with gambeson, kettle helmet, bow + spear | `arrowProp.ts` arrows (barred grey-brown fletching) | 5 |
+| **Vampire (v1, on foot)** | the owner-approved human vampire (`vampire-demon`, "Eric Rigged 001" by Renderpeople, CC-BY 4.0) **without wings**: new id `fang-vampire`; wings, wing joints and `vampireWings.ts` not used; the back slits closed | its build scripts `~/nexin-art-work/vr/scripts` | 4a |
+| Bear | procedural-animals grizzly (MIT), game LOD ≤ 3k | Menagerie `brute` / `bear-black` | 8 |
+| Wolf | procedural-animals grey wolf (MIT) | Menagerie `wolf-grey` | 8 |
+| **Boar** | **fallback taken:** procedural-animals bear rig re-proportioned (shorter legs, high shoulders, long wedge snout, tusks, ridge of bristles, dark grey-brown coarse coat as its own textures), like `polarCoat.ts` overrides. Shape reference only: "Sus scrofa (Wild boar)" scan by MammalResearchInstitutePAS (Sketchfab CC-BY, uid bc940109e8f6436c8460ab44f1d7fd93) | `polarCoat.ts` pattern | 8 |
+| **Herd: red deer** | "Realistic Animated Elk 3D Model" by WildMesh_3D, Sketchfab **CC-BY 4.0**, 7,886 faces, 53 clips, 2025, https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7 (the author's own older version, freed; page warns of "known rigging problems": the motion review decides). Scaled to red deer (≈ 0.8), coat regraded red-brown, antlers cut for hinds, decimated to ≤ 1.5k. **Fallback:** sheep on the procedural-animals quadruped (wolf) rig, re-proportioned, wool coat from Poly Haven `poly_wool_herringbone`-like CC0 fibre texture | | 4a |
+| Carcass (drained animal), human body | the creature's die end pose baked static, drained = paler/greyer grade (shared material swap), small dark stain decal (README blood colours), no pool | | 6 / 8 |
+| Arrows | existing `arrowProp.ts` arrow (shaft, head, barred fletching), flies on an arc and sticks | Effects "arrows" | 5 |
+| Sun burn | smoke + embers particles (pooled, ≤ 512 live, A1), skin darkening via a shared uniform; no flash, no runtime light | Effects "smoke", "fire" | 6 |
+| Launcher picture 256x256 | per [game-listing.md](game-listing.md): scene, see 4b brief | | 4b |
+
+**Source search 2026-12-16 (why the fallbacks):** Sketchfab's CC-BY animated boars are rips or toys: "Wild Boar" by
+emptypen2477 (34,092 faces, 84 clips) is the same mesh as "wild boar from COTW game" by game-ripper; "Wild Boar - Male"
+by Dakta.Grower.Nzl (73 clips) comes from an account of re-uploads (game characters, car parts). The rest are
+Blockbench/toy boars. WildMesh_3D's realistic boar/deer/wolf demos are CC BY-NC (not allowed). So the boar takes the
+plan's fallback and the herd is red deer from WildMesh's CC-BY elk. New README rule: an animal with dozens of clips
+from an account that also uploads game characters is presumed a rip.
+
+## 4. Clip lists (per creature; every clip gets a motion review: `scripts/art-motion.py`, 2 views x clip strips)
+
+Menagerie gate: every entry needs move, attack, hit and die kinds (`menagerieClips.json`). **Clip speed matches game
+speed** (README "Fast travel gaits"): the planted foot sweeps the ground at the unit's speed (playback rate 0.85-1.15 of
+the clip's native speed). Speeds (N1): human 3.0 m/s (a jog, not a walk), carrying 2.1 m/s (a loaded walk), vampire
+4.5 m/s (a run), bear 3.3, boar 4.2, wolf 5.0, herds 3.0 (trot) / 5.0 fleeing. Each mover therefore needs a **slow
+walk** (~1.3-1.6 m/s, for approach/wander) and a **travel gait** at its game speed.
+
+| Creature | Clips | Step |
+|---|---|---|
+| Hero | idle, walk, run (travel 3.0 m/s), strike (weapon swing), hit, die; carry (2.1 m/s), chop | 4a: idle/walk/run/strike/hit/die; carry, chop in 5 |
+| Worker | idle, walk, run, carry (tool/load in hand), chop (axe on a trunk), strike, hit, die | 5 |
+| Soldier | idle, walk, run, strike (spear), shoot (bow: draw, loose, a visible arrow), hit, die | 5 |
+| Vampire | idle, walk (stalk), run (travel 4.5 m/s), strike (claw rake), hit, die; feed, hide-drag, burn, sleep | 4a: idle/walk/run/strike/hit/die; feed/hide-drag/burn/sleep in 6 |
+| Bear / boar / wolf | idle, walk, run, attack, batter (bear, boar: shoulder/head into a wall), hit, die | 8 (wolf has no batter: N5) |
+| Herd (red deer) | idle, graze (head down, chewing, steps), walk, trot (3.0 m/s), flee (gallop 5.0 m/s), attack (stag antler butt / hind fore-kick), hit, die | 4a |
+
+## 5. Per-step briefs
+
+### Step 4a: Look checkpoint (artist starts here)
+
+**Goal:** the owner sees the game's look before any game exists: hero, vampire and red deer moving in the Menagerie,
+the land in pieces on the Terrain page, all in the style above. The in-game scene (4b) is built from what he OKs.
+
+**Deliverables (matchmaker-frontend; showcase only, `review:` flags on every new entry):**
+1. **Hero** (`fang-hero`, Menagerie): a village commander / warden, 1.80 m. Dressed source (README clothes rule):
+   long dark wool or waxed-leather coat to the knee over a linen shirt and jerkin, belt with pouch, boots, a short
+   hooded cape or hood down; a **sash or scarf in the player colour** (the page offers the player colours: `colors:
+   true`) with the dye-lightness rule; weapon = a hand axe or short sword held in the right hand (held prop, README
+   `prop` pattern; never floating). No plate armour, no fantasy pauldrons, no guns, no hood-over-face (the owner
+   faulted a faceless hood before). Must not look like the Flintlock Gunner or the Castle Squabble units. Source: Mixamo
+   characters or a CC-BY dressed Sketchfab body (original work, not AI); the artist sends a 1-image contact sheet of
+   the pick + 2 alternates in its report before rigging work. Clips: idle, walk, run (jog at 3.0 m/s), strike (one
+   weapon swing, feet planted), hit, die. ≤ 4k tris game LOD, ≤ 1024 atlas.
+2. **Vampire** (`fang-vampire`, Menagerie): the owner-approved `vampire-demon` man (Eric, CC-BY) **without wings**:
+   wings and wing joints removed from the export, `vampireWings.ts` not applied, the back slits in shirt and
+   waistcoat closed (cloth continuous, no holes), ears/claws/fangs/ash skin/snarl kept exactly. Optional, if it helps the
+   night silhouette: a long dark frock coat (modelled garment, CC0/CC-BY, rigged with the body), not painted on.
+   Clips: idle (Breathing Idle + hunch, as approved), walk (Sneaking Forward, as approved), run (a predatory run at
+   4.5 m/s: low, fast, arms back; Zombie Running only if it reads predatory, not shambling), strike (Claw rake),
+   hit, die (Falling Forward Death). ≤ 5k tris game LOD.
+3. **Red deer** (`red-deer`, Menagerie, with a hind/stag variant button or two entries): from the WildMesh elk (CC-BY)
+   per section 3; clips idle, graze, walk, trot, flee, attack, hit, die. Coat red-brown with the pale rump patch and
+   darker neck, real fur texture (no flat fill); antlers on the stag only. ≤ 1.5k tris game LOD. If its rig fails the
+   motion review twice, switch to the sheep fallback (section 3) and say so in the report.
+4. **Terrain pieces** (Terrain page, a new group **"Of Fire and Fang"**, each a small patch like the existing pieces):
+   - Ground: forest meadow (grass + leaf litter), forest floor under trees, muddy river bank/trail. World-scale UVs
+     (README), macro variation so no grid shows.
+   - Trees: spruce, oak (autumn), birch, each near LOD + its far impostor side by side; a forest patch of ~20 mixed.
+   - Fallen trunk + stumps, mossy rocks, bushes/ferns.
+   - River: a 10 m bend of moving dark water with banks.
+   - Palisade: 3 wood wall segments in a row (sharpened logs, braces, a walkway plank inside), one torch on a post.
+   - Nest spots: Hollow (cave mouth under a rock shelf), Crypt (ruined stone crypt, broken roof, steps down), Deep
+     Wood (root hollow under a fallen giant tree), each with its shade.
+   - Resource nodes: water edge, berry bush (dark red-black berries), felling stand (log pile, stumps, axe in a
+     block), quarry face with loose stones.
+   - A **Day / Dusk / Night** light switch for this group, using the section 1.4 keys and the L1 rig (the one torch
+     on the palisade is a pooled point light), so the owner sees the night before 4b.
+5. Credits for every source on /credits (`creditsData.ts`), with author, licence, URL and what changed. Mixamo files
+   stay in the private art image (never in git). Asset gate passes (`scripts/art-check.mjs`).
+6. Tests: menagerie entries present with move/attack/hit/die kinds; terrain pieces present; credits present.
+
+**Temporary (allowed in 4a):** the hero's carry/chop, the vampire's feed/hide/burn/sleep, buildings beyond the
+palisade + torch, boar/bear/wolf game variants. Nothing else is temporary.
+
+**Done means (4a; the art-director checks on the frames and the live pages):**
+1. The hero reads at a glance as a human village commander of a dark folk-tale: coat, sash in the chosen player
+   colour, held weapon; nothing cartoony (no outlines, flat fills, chunky toy proportions), no plate armour or guns.
+2. The weapon stays in the hand in every hero clip (no float, no drift > 2 cm from the palm across frames).
+3. The vampire is the approved man on foot: no wings, no wing stubs, no back holes, no stretched cloth where the wings
+   were; ears, claws, fangs and ash skin unchanged; ~1.9 m next to the 1.8 m hero (a head taller, not a giant).
+4. Hero run plants its feet at 3.0 m/s and the vampire run at 4.5 m/s with no foot slide in the Menagerie gait;
+   walks plant at their own speed.
+5. Every clip passes the motion review: body reacts to each step (hips bob, shoulders counter, cloth/coat follows),
+   no stiff rail, no limbs through body or floor, loop seams clean (last frame vs first).
+6. The vampire's strike is a readable claw rake from the game camera view of `art-motion.py`; the hero's strike reads
+   as a weapon swing; both die clips end lying still on the floor.
+7. The deer read as red deer (not elk-giant, not cartoon): hind ~1.15 m shoulder, stag ~1.3 m with antlers; graze puts
+   the muzzle to the ground; flee is a gallop with the body bounding (spine flex, head bob), not a sped-up walk.
+8. Ground textures at true world scale, no visible tiling grid at the Terrain camera; meadow vs forest floor vs mud
+   bank distinguishable by colour and grain.
+9. Trees read as spruce, oak and birch by silhouette alone; the far impostor matches the near tree's colour and
+   size (no pop in hue or height); near ≤ 1.5k, far ≤ 100 tris.
+10. Palisade: pointed logs, 3 m high (taller than the hero), ≤ 300 tris a segment, real bark; the torch flame sits on
+    the post and lights a warm pool on the logs and ground at Night.
+11. Night switch: moonlit ground mean 0.08-0.16, torch pool centre 0.40-0.65 warm, nothing pitch black; Dusk long
+    amber shadows; Day shade under trees and at the nest spots clearly visible.
+12. Nest spots read as places a vampire would sleep (dark, enclosed, in shade), each distinct (rock / stone ruin /
+    roots); a human must stoop to enter.
+13. Resource nodes say what they give without a label: water, berries, wood, stone.
+14. Tri counts and textures within section 2 (artist's report lists each asset's tris and texture size).
+15. Credits on /credits for every new source; no Kenney, no AI, no rips.
+
+Owner check: static models + idle/walk live in the Menagerie, then the full sets (README motion rules). The
+art-director cannot pass motion alone: `RESULT: PASS (pending owner motion check)`.
+
+### Step 4b: Skeleton world (art parts)
+
+- The map in game: ground sets on the heightfield (≤ 16 culled chunks, ≤ 80k tris), instanced forest (spruce/oak/birch
+  with the 60 m impostor switch), river and pond, quarry, the three nest areas, herds grazing, village clearing with a
+  storehouse and a starter ring of torches. Landscape buffer beyond the play area is more forest/hills (camera rule:
+  the world edge never shows).
+- Day/dusk/night/dawn per section 1.4 lerped on the clock; torches lit from dusk; 4 pooled lights + glow sprites.
+- Hero and vampire animated with the 4a clips (walk/run blended by speed, phase-matched).
+- Launcher picture 256x256 ([game-listing.md](game-listing.md) rig and grade): a **scene**: night, moonlit edge of the
+  palisade with one torch, the hero inside the torchlight facing out, the pale vampire half in shadow at the treeline;
+  no text; vignette to 6-12% at the corners.
+- **Done means (4b):** 1. dusk/night/dawn keys match 1.4 (night targets measured on a game-camera frame); 2. moonlit
+  night, not pitch black; 3. hero and vampire silhouettes readable from the game camera at night, in and out of torch
+  light; 4. torch light reads as warm pools with soft edges, no rings; 5. no grey boxes or placeholder shapes anywhere
+  in the frame; 6. world edge never visible; 7. HUD clock/phase in the top bar, no message over the 3D view; 8. no
+  foot slide at game speed; 9. the launcher picture reads at 96 px (pale figure, torch, palisade) and matches the set;
+  10. R1/R2/R3 numbers recorded (`renderer.info`), first-visit download recorded.
+
+### Step 5: Human economy (art parts)
+
+- Workers (2 bodies) and soldiers per section 3/4; tools and loads held in the hand or on the shoulder (log, stone,
+  water bucket, berry basket, carcass over the shoulders at 0.7 speed).
+- Buildings: gate (opens/closes, animated hinges), watchtower (platform above the wall, ladder, rail, an archer post),
+  torch, brazier, alarm bell (swings when rung), storehouse; stone upgrades of wall and gate in castle-style stone.
+- Arrows from soldiers and towers: shaft + head + fletching on an arc, stick in the ground or target (never a line,
+  beam or flash). Build popover icons rendered from the models; resource icons per arcade-hud.
+- **Done means (5):** 1. watchtower platform clearly above the wall from the game camera; 2. wood vs stone tiers
+  differ at a glance (material and top shape); 3. gate open/close animated, no snapping; 4. workers hold tools/loads in
+  hand, no float, no foot slide at 3.0 and 2.1 m/s; 5. arrows fly and land; 6. soldier strike and bow shot readable
+  from the game camera; 7. popover icons are renders of the models, one rig; 8. budgets: building ≤ 2.5k, wall ≤ 300,
+  torch ≤ 200, instanced; 9. no message over the 3D view.
+
+### Step 6: Vampire core (art parts)
+
+- Vampire clips: feed (lunges, grips and bites a downed human/animal from a crouch; no spray, the victim goes pale),
+  hide-drag (drags the body by the collar/legs a few metres backwards, feet pushing), burn (flinches, shields the face,
+  smoke rising from skin and clothes, embers, skin darkens; stops when back in shade), sleep (curled or lying in the
+  nest, slow breathing), and the step 4a set.
+- Carcass and human body: the die end pose as a static instanced mesh; drained = greyer, paler shared material; a small
+  dark stain decal; readable by day and in torch light.
+- Blood meter in the HUD top bar (iron tube, dried-blood fill, level numeral in system serif); sun warning in the HUD
+  status slot.
+- **Done means (6):** 1. feed, hide and burn not gory (no spray, no pools, smoke/embers only for burn); 2. hide is a
+  visible drag, the body moves with the hands (no slide, no float); 3. vampire strike readable from the game camera;
+  4. burn reads as burning in sunlight from the game camera (smoke column visible at day exposure); 5. sleep reads as a
+  sleeping figure in the nest, in shade; 6. carcass/body readable as a dead animal/person, no gore; 7. blood meter in
+  the HUD in arcade-hud style, nothing over the 3D view.
+
+### Step 7: Per-player knowledge (art parts)
+
+- Markers: bell direction, last-known vampire/creature, evidence: forged iron plaques with muted emblems (README
+  off-screen marker rule), last-known greyed; in-world last-known ghosts (if used) are greyed, translucent shared
+  material, ≤ 64 instanced (L4), never rings or particles.
+- Fog of knowledge look per README "Fog of war look" (darker + cool, never night-black, feathered at the sight radius).
+- **Done means (7):** 1. markers are iron plaques with muted emblems, no neon/team colour; 2. last-known is greyed
+  and distinct from live; 3. no rings/particles/glows; 4. the fog look is a shadow, detail still visible; 5. bell
+  direction in the HUD info slot.
+
+### Step 8: Creatures, evidence, nest raids (art parts)
+
+- Bear and wolf from procedural-animals (game LOD ≤ 3k); boar per the fallback in section 3; clips per section 4
+  (batter = shoulder/head into the wall, the wall shakes and chips; wood splinters, stone dust).
+- Enchanted look: one shared material swap (darker, greyer coat, faint dull-red eyeshine), no glow ring, no particles.
+- Evidence: bodies and drained carcasses readable from the game camera by day and in torch light.
+- Nest raid: burning the nest = fire and smoke at the entrance (Effects fire), the roof/opening lets light in.
+- **Done means (8):** 1. bear/boar/wolf read as their species at the game camera, boar clearly not a small bear
+  (snout, tusks, shoulder hump, bristles); 2. batter hits the wall with visible contact and debris; 3. enchanted look
+  readable but not glowing; 4. evidence readable day and torch-lit night, no gore; 5. all clips pass motion review
+  (owner motion check pending); 6. budgets ≤ 3k tris.
+
+### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
+
+## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
+
+Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips; bear/boar/wolf
+game variants (8). Terrain: group "Of Fire and Fang" (4a). Stronghold: palisade/gate/watchtower/torch/brazier/bell/
+storehouse with wood and stone tiers (5). Effects: sun burn, nest fire (6, 8).
