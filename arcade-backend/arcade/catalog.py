@@ -139,6 +139,14 @@ GAMES = {g.slug: g for g in [
             "switches": _grid(("Red", "Green"), 6),  # always 2 teams
             "deathmatch": {"key": "teams", "layouts": {"2": _list(12, "Ships"), "3": _list(24, "Ships"),
                                                        "4": _list(24, "Ships")}}}}),
+    # 2026-12-16 (docs/arcade/of-fire-and-fang.md, Plan v1 step 4b): humans build by day, vampires hunt by night.
+    # Seat grid Humans / Vampires, 6 seats each; bad setting values fall back to these defaults in fang.py (cto S2)
+    GameSpec("of-fire-and-fang", "Of Fire and Fang", "fang", (1, 12), [
+        {"key": "speed", "type": "choice", "label": "Speed (day and night length)", "choices": ["slow", "normal", "fast"],
+         "default": "normal"},
+        {"key": "bot_skill", "type": "choice", "label": "Bot skill", "choices": ["easy", "normal", "hard"],
+         "default": "normal"},
+    ], lobby=_grid(("Humans", "Vampires"), 6)),
     GameSpec("ice-shenanigans", "Ice Shenanigans", "ice", (1, 8), _ICE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("polar-pickup", "Polar Pickup", "polar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),
     GameSpec("sugar-rush", "Shroom World", "sugar", (1, 8), _ESCAPE + [_SEATS], lobby=_MAZE, roster_locked=False),

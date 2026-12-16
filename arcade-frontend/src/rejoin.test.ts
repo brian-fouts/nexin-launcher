@@ -102,8 +102,8 @@ describe("R5: one hop to the launcher's /rejoin/<id>, guarded", () => {
     expect(s.m.size).toBe(0);
   });
 
-  it("the 5 roster-locked games are the ones that hop", () => {
-    expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "skimmer-skirmish"]);
+  it("the roster-locked games are the ones that hop", () => {
+    expect([...ROSTER_LOCKED].sort()).toEqual(["bling-my-grunt", "capture-the-flag", "castle-squabble", "chonk-sticks", "of-fire-and-fang", "skimmer-skirmish"]);
   });
 });
 

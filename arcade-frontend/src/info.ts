@@ -80,6 +80,14 @@ export const GAMES: GameInfo[] = [
       "Watching (Watch in the launcher): you see the whole map. WASD or drag moves the camera, the wheel zooms"],
     fun: "Nothing on your ship shows where you aim, so strafe past a wall and shoot from where they don't expect it. Lasers bank off bright walls and fly over low ones. A flag carrier is slower, so the chase is always on.",
   },
+  {
+    slug: "of-fire-and-fang", name: "Of Fire and Fang", accent: "#c8442a",
+    tagline: "Humans build by day, vampires hunt by night. Hide in the shadows, or keep the torches burning.",
+    controls: ["WASD moves your hero or vampire (up is north)",
+      "The clock in the top bar runs Dawn, Day, Dusk, Night: the lobby picks Slow, Normal or Fast days",
+      "Humans: stay in the light at night. Vampires: you see in the dark, but keep to your nest and the shade by day"],
+    fun: "Light is everything. A vampire in shadow is invisible, so every torch you keep lit is ground you hold, and every dark corner of the village is a door.",
+  },
 ];
 
 export function infoFor(slug: string): GameInfo | undefined {

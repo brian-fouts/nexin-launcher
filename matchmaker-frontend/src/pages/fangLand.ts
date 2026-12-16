@@ -9,7 +9,7 @@ import { LIGHT_KEYS, TORCH, lineDistance, palisadeLogs, riverLine, type FangPhas
 import { TexCache, flameMaterial, foliageMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from './fangMaterials'
 import { Forest, limb, treeKits, tris, type TreeSpot } from './fangTrees'
 
-function rand(seed: number) {
+export function rand(seed: number) {
   let s = seed >>> 0 || 1
   return () => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return (s >>> 8) / 16777216 }
 }
@@ -45,7 +45,7 @@ function groundGeometry(spec: GroundSpec): THREE.BufferGeometry {
 }
 
 /** A lumpy rock: a merged icosphere pushed in and out by noise (smooth normals, no facets). */
-function rockGeometry(seed: number, detail = 3, lumps = 0.28): THREE.BufferGeometry {
+export function rockGeometry(seed: number, detail = 3, lumps = 0.28): THREE.BufferGeometry {
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, detail)
   g.deleteAttribute('normal'); g.deleteAttribute('uv')
   g = mergeVertices(g)
@@ -63,7 +63,7 @@ function rockGeometry(seed: number, detail = 3, lumps = 0.28): THREE.BufferGeome
 }
 
 /** A box roughened by noise (quarry blocks, broken masonry tops). `top` > 0 also breaks its top edge down by that much. */
-function roughBox(w: number, h: number, d: number, seed: number, amp: number, top = 0): THREE.BufferGeometry {
+export function roughBox(w: number, h: number, d: number, seed: number, amp: number, top = 0): THREE.BufferGeometry {
   let g: THREE.BufferGeometry = new THREE.BoxGeometry(w, h, d, Math.max(2, Math.round(w * 2)), Math.max(2, Math.round(h * 2)), Math.max(2, Math.round(d * 2)))
   g.deleteAttribute('normal'); g.deleteAttribute('uv')
   g = mergeVertices(g)

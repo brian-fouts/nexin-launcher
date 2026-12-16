@@ -1,0 +1,38 @@
+// Of Fire and Fang's HUD writes (play area stays clear, owner 2026-12-13): the clock, your health and the speed in the
+// top bar's counters; phase lines in the top bar's message line; loading and the hero-model wait in the bottom panel's
+// status box. Nothing is ever drawn over the 3D view.
+import type { Hud } from "./hud";
+import { HUMANS, hudClock, phaseLine } from "./fangLogic";
+
+export interface FangMe { side: number; hp: number; max: number; alive: boolean }
+
+export class FangHud {
+  private statusKey = "";
+  constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
+
+  /** Top bar: the clock (phase, time left, day), then your health. */
+  top(t: number, speed: string, me: FangMe | null | undefined, teams: string[]) {
+    const list: { key: string; icon: string; value: string | number; title?: string }[] = [hudClock(t, speed)];
+    if (me) list.push({ key: "hp", icon: me.side === HUMANS ? "🛡️" : "🩸", value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
+    this.hud.resources(list);
+  }
+
+  /** fx "phase": one line in the top bar's message slot. */
+  phase(p: string, side: number) {
+    const l = phaseLine(p, side);
+    if (l) this.hud.message(l.text, l.kind, "phase");
+  }
+
+  /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
+  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[]) {
+    let s: { title: string; text?: string } | null;
+    if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
+    else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
+    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: me.side === HUMANS ? "WASD to walk. Stay in the light at night." : "WASD to move. Keep to the shadows by day." };
+    else s = { title: "Watching" };
+    const key = JSON.stringify(s);
+    if (key === this.statusKey) return;
+    this.statusKey = key;
+    this.hud.select(s);
+  }
+}

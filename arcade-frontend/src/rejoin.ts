@@ -5,7 +5,7 @@
 // after that, and for an ended game, a notice in the HUD status slot (never over the play area) with a launcher link.
 
 /** The arcade games with a fixed roster (catalog.py roster_locked): a leaver keeps the seat and can rejoin it. */
-export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt"]);
+export const ROSTER_LOCKED = new Set(["castle-squabble", "chonk-sticks", "capture-the-flag", "skimmer-skirmish", "bling-my-grunt", "of-fire-and-fang"]);
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export const HOP_GUARD_MS = 30_000;
 export const ENDED_TEXT = "This game has ended.";

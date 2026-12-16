@@ -21,6 +21,7 @@ import bling from "./games/bling";
 import escape from "./games/escape";
 import flintlock from "./games/flintlock";
 import skimmer from "./games/skimmer";
+import fang from "./games/fang";
 import { icePreload } from "./games/iceLoading";
 import { NoticeBuffer } from "./noticeBuffer";
 import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
@@ -28,7 +29,7 @@ import { LOST_TEXT, afterNoTicket, dropTicket, statusNotice } from "./rejoin";
 const FACTORIES: Record<string, GameFactory> = {
   "bounty-hunters": bounty, "chonk-sticks": chonk, "castle-squabble": castle, "bling-my-grunt": bling,
   "ice-shenanigans": escape, "polar-pickup": escape, "sugar-rush": escape, "capture-the-flag": flintlock,
-  "skimmer-skirmish": skimmer,
+  "skimmer-skirmish": skimmer, "of-fire-and-fang": fang,
 };
 
 const app = document.getElementById("app")!;
@@ -243,7 +244,10 @@ function playPage(gi: GameInfo) {
   void lastRoom;
 }
 
-if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).has("bench")) {
+if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("bench")) {
+  // Of Fire and Fang's bench scene (no server: fangBenchPage.ts), for scripts/fang-bench.mjs (cto B1)
+  import("./games/fangBenchPage").then(({ benchPage }) => benchPage(app));
+} else if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).has("bench")) {
   // Skimmer Skirmish's bench scene (no server: skimmerBenchPage.ts), for scripts/skimmer-bench.mjs (B2)
   import("./games/skimmerBenchPage").then(({ benchPage }) => benchPage(app));
 } else if (launch.slug === "castle-squabble" && new URLSearchParams(location.search).has("bench")) {

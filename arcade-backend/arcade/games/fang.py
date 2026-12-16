@@ -1,0 +1,558 @@
+"""Of Fire and Fang (docs/arcade/of-fire-and-fang.md; cto requirements docs/tech/of-fire-and-fang.md).
+
+Plan v1 step 4b, the skeleton: humans (one hero per human seat) against vampires (one per vampire seat) on the fixed
+map `fang_maps.MAPS["fang-vale"]`. A day/night clock at the lobby's speed (Slow / Normal / Fast scale the clock and
+every unit speed together, N1), WASD movement on the nav grid, the deer herds grazing, the village's starter ring of
+torches (lit from dusk to dawn), per-side sight by a simple radius (N11; full per-player knowledge is step 7) and the
+win check (a side with no units alive loses; vampire death is final in v1). The economy, combat, creatures and
+evidence come in steps 5-9; their caps are here already (cto: caps are module constants, an act past a cap is a no-op).
+
+The static map never goes in a snapshot (cto N2): views carry only `map_id` + `map_hash`; the client has its copy
+(arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
+import math
+
+from . import fang_maps, fang_sun
+from .base import BaseGame, clamp, num
+
+# --- sides, kinds, settings -------------------------------------------------------------------------------------------
+HUMANS, VAMPIRES, WILD = 0, 1, 2
+TEAM_NAMES = ("Humans", "Vampires")
+HERO, VAMPIRE, VILLAGER, CREATURE, STAG, HIND = 0, 1, 2, 3, 4, 5  # unit kinds (the view's int codes)
+SPEED_CHOICES = ("slow", "normal", "fast")
+BOT_SKILLS = ("easy", "normal", "hard")
+
+# --- cto max-load caps (an act past a cap is a no-op) -----------------------------------------------------------------
+MAX_VILLAGERS = 60
+MAX_CREATURES = 18  # 3 per vampire at most (CREATURES_PER_VAMPIRE)
+CREATURES_PER_VAMPIRE = 3
+MAX_WILD = 30  # wild creatures + herd animals
+MAX_BUILDINGS = 200
+MAX_EVIDENCE = 40  # N11: past the cap the oldest goes first
+MAX_LIGHTS = 32
+
+# --- numbers (Numbers v1) ---------------------------------------------------------------------------------------------
+EDGE_S = 20.0  # dawn = the first 20 s of the day, dusk = the last 20 s (lighting only), x the speed factor
+HERO_SPEED = fang_maps.WALK_SPEED  # 3.0 m/s (N1)
+VAMPIRE_SPEED = 4.5
+HERD_SPEED = 3.0
+HERO_HP = 80
+START_LEVEL = 3
+# Sight per side and phase (N11 + owner 2026-12-17: "vampires have night vision ... basically as good as day light.
+# humans must create light sources to see at night"): `see` = range on open ground, `lit` = range to a unit standing in a
+# lit pool. One table, read by `sight_range`; the knowledge store (step 7) takes it over unchanged.
+SIGHT = {
+    0: {"day": {"see": 40.0, "lit": 40.0}, "night": {"see": 8.0, "lit": 30.0}},  # humans: torches or nothing
+    1: {"day": {"see": 30.0, "lit": 30.0}, "night": {"see": 40.0, "lit": 50.0}},  # vampires: night vision
+}
+SIGHT_WILD = 20.0
+TORCH_R = 10.0  # a torch's lit pool (fangLogic TORCH.range)
+# Light and concealment (owner 2026-12-17: "if the vampire makes it into your town, it should be able to hide in a
+# shadow and go undetected ... the ai characters should not see it"). `light_level(x, y)` in 0..1: by day the sun
+# (SUN_LIGHT) or shade (SHADE_LIGHT) from the shade query with the current sun; by night the moon plus each lit torch,
+# 1 - (d / TORCH_R)^2 near it. Humans see a vampire only in range AND where light_level >= CONCEAL_LIGHT; a concealed
+# vampire is left out of human views entirely, and human bots (step 7) ask the same `sees`. Tunables.
+SUN_LIGHT = 1.0
+SHADE_LIGHT = 0.35
+MOON_LIGHT = 0.1
+CONCEAL_LIGHT = 0.5
+GRID = max(r for side in SIGHT.values() for ph in side.values() for r in ph.values()) / 2  # T2: one uniform grid, cell = the largest sight radius / 2
+STARTER_TORCHES = 8
+
+
+def vampire_hp(level: int, humans: int, vampires: int) -> int:
+    """N2/N5: (60 + 15 L) x k_V, k_V = min(2, sqrt(H/V)) when H > V, else 1."""
+    k = min(2.0, math.sqrt(humans / vampires)) if vampires and humans > vampires else 1.0
+    return round((60 + 15 * level) * k)
+
+
+def clock_at(t: float, speed: str):
+    """(phase, seconds left in it, day number) at `t` seconds into the match; the match starts at dawn of day 1."""
+    f = fang_maps.time_factor(speed)
+    day, night, edge = fang_maps.DAY_S * f, fang_maps.NIGHT_S * f, EDGE_S * f
+    cyc = day + night
+    n = int(t // cyc)
+    p = t - n * cyc
+    if p < edge:
+        return "dawn", edge - p, n + 1
+    if p < day - edge:
+        return "day", day - edge - p, n + 1
+    if p < day:
+        return "dusk", day - p, n + 1
+    return "night", cyc - p, n + 1
+
+
+class Unit:
+    def __init__(self, uid, kind, side, x, y, hp, base, pid=None):
+        self.uid, self.kind, self.side = uid, kind, side
+        self.x, self.y, self.a = float(x), float(y), 90.0
+        self.hp = self.max = hp
+        self.pid = pid
+        self.mx = self.my = 0.0
+        self.state = 0  # 0 idle, 1 moving, 3 grazing, 4 dead (the view's codes)
+        self.alive = True
+        self.home = (float(x), float(y), 0.0)  # wander centre and radius (herds, bots, stand-ins)
+        self.goal = None
+        self.wait = 0.0
+        self.base = base  # speed at Normal, m/s
+        self.lit = False  # inside a torch's lit pool (set by the sight pass)
+        self.light = 1.0  # light_level at its feet (set by the sight pass)
+
+    def row(self):
+        return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
+                4 if not self.alive else self.state, round(100 * self.hp / self.max) if self.max else 0]
+
+
+class Game(BaseGame):
+    TICK = 20  # cto T1
+    SEND_EVERY = 2
+    MAX_BOTS = 11
+    TEAM_SEATS = 6
+    TEAM_NAMES = TEAM_NAMES
+    _seat_team = None
+
+    def __init__(self, settings, rng=None):
+        super().__init__(settings, rng)
+        sp = self.settings.get("speed")
+        self.speed = sp if sp in SPEED_CHOICES else "normal"  # S2: enums fall back to the defaults
+        sk = self.settings.get("bot_skill")
+        self.bot_skill = sk if sk in BOT_SKILLS else "normal"
+        self.map_id = fang_maps.DEFAULT_MAP
+        self.m = fang_maps.MAPS[self.map_id]
+        self.map_hash = MAP_HASH
+        self.nav = fang_maps.build_nav(self.m)
+        x0, y0, x1, y1 = self.m["play"]
+        self.play = (float(x0), float(y0), float(x1), float(y1))
+        self.units: dict = {}  # uid -> Unit
+        self.by_pid: dict = {}  # player id -> their unit's uid
+        self.uid = 0
+        self.lights: list = []  # [x, y] torches (lit from dusk to dawn)
+        self.buildings: dict = {}
+        self.evidence: list = []
+        self.static_version = 0
+        self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
+        self.phase, self.left, self.day = clock_at(0.0, self.speed)
+        self.sun = fang_sun.sun_at(0.0, self.speed)  # (azimuth, elevation): the renderer mirrors it (fangSun.ts)
+        self.pair_checks = 0  # T2: sight pair checks in the last pass (a counting test reads it)
+        self.started = False
+
+    # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
+    def add_player(self, pid, name):
+        if pid in self.by_pid:
+            return True
+        if len(self.by_pid) >= 12:
+            return False
+        side = self._seat_team if self._seat_team in (HUMANS, VAMPIRES) else self._smaller_side()
+        if sum(1 for u in self._players() if u.side == side) >= self.TEAM_SEATS:
+            side = 1 - side
+            if sum(1 for u in self._players() if u.side == side) >= self.TEAM_SEATS:
+                return False
+        self.names[pid] = name
+        if side == HUMANS:
+            spots = self.m["spawns"]["heroes"]
+            x, y = spots[sum(1 for u in self._players() if u.side == HUMANS) % len(spots)]
+            u = self._unit(HERO, HUMANS, x, y, HERO_HP, HERO_SPEED, pid)
+            u.home = (self.m["village"]["x"], self.m["village"]["y"], 25.0)
+        else:
+            # one vampire per nest area first (A, B, C), then the second spots: spread over the map
+            areas = [[s for s in a["spots"] if not s["night_exit_only"]] for a in self.m["nest_areas"]]
+            spots = [a[i] for i in range(max(len(a) for a in areas)) for a in areas if i < len(a)]
+            sp = spots[sum(1 for u in self._players() if u.side == VAMPIRES) % len(spots)]
+            x, y = sp["x"], sp["y"]
+            u = self._unit(VAMPIRE, VAMPIRES, x, y, 1, VAMPIRE_SPEED, pid)
+            u.home = (x, y, 0.0)
+        self.by_pid[pid] = u.uid
+        return True
+
+    def seat(self, pid, name, team) -> bool:
+        """A player from the lobby's seat on `team` (0 Humans, 1 Vampires)."""
+        self._seat_team = team
+        try:
+            return self.add_player(pid, name)
+        finally:
+            self._seat_team = None
+
+    def add_bot(self, team=None):
+        self._seat_team = team
+        try:
+            return super().add_bot()
+        finally:
+            self._seat_team = None
+
+    @property
+    def seats(self):
+        """Player id -> their hero / vampire (the rejoin suite's per-seat record)."""
+        return {pid: self.units[uid] for pid, uid in self.by_pid.items()}
+
+    def _players(self):
+        return (self.units[u] for u in self.by_pid.values())
+
+    def _smaller_side(self):
+        h = sum(1 for u in self._players() if u.side == HUMANS)
+        v = sum(1 for u in self._players() if u.side == VAMPIRES)
+        return HUMANS if h <= v else VAMPIRES
+
+    def _unit(self, kind, side, x, y, hp, base, pid=None):
+        self.uid += 1
+        u = Unit(self.uid, kind, side, x, y, hp, base, pid)
+        self.units[u.uid] = u
+        return u
+
+    # ------------------------------------------------------------ spawns past a cap are no-ops (cto)
+    def spawn(self, kind, side, x, y, owner=None):
+        """A villager, creature or herd animal (steps 5-9 grow these); None when its cap is reached."""
+        units = self.units.values()
+        if kind == VILLAGER:
+            if sum(1 for u in units if u.kind == VILLAGER and u.alive) >= MAX_VILLAGERS:
+                return None
+            return self._unit(VILLAGER, HUMANS, x, y, 30, HERO_SPEED)
+        if kind == CREATURE and side == VAMPIRES:
+            mine = sum(1 for u in units if u.kind == CREATURE and u.side == VAMPIRES and u.alive and u.pid == owner)
+            if mine >= CREATURES_PER_VAMPIRE or sum(1 for u in units if u.kind == CREATURE and u.side == VAMPIRES
+                                                    and u.alive) >= MAX_CREATURES:
+                return None
+            u = self._unit(CREATURE, VAMPIRES, x, y, 60, 5.0)
+            u.pid = owner
+            return u
+        if kind in (CREATURE, STAG, HIND):
+            if sum(1 for u in units if u.side == WILD and u.alive) >= MAX_WILD:
+                return None
+            return self._unit(kind, WILD, x, y, 60, HERD_SPEED if kind != CREATURE else 4.0)
+        return None
+
+    def add_light(self, x, y):
+        if len(self.lights) >= MAX_LIGHTS:
+            return False
+        self.lights.append([round(float(x), 1), round(float(y), 1)])
+        self.static_version += 1
+        return True
+
+    def add_building(self, x0, y0, x1, y1, h):
+        if len(self.buildings) >= MAX_BUILDINGS:
+            return None
+        bid = len(self.buildings) + 1
+        while bid in self.buildings:
+            bid += 1
+        self.buildings[bid] = [x0, y0, x1, y1, h]
+        self.nav.add_building(bid, x0, y0, x1, y1, h)
+        self.static_version += 1
+        return bid
+
+    def add_evidence(self, x, y, kind="carcass"):
+        """N11: past the cap the oldest piece goes first."""
+        self.evidence.append({"x": x, "y": y, "k": kind, "t": self.t})
+        del self.evidence[:-MAX_EVIDENCE]
+
+    # ------------------------------------------------------------ start
+    def begin(self):
+        if self.started:
+            return
+        self.started = True
+        # a side nobody sat on gets one bot (open seats are bots: a match always has both sides)
+        for side in (HUMANS, VAMPIRES):
+            if not any(u.side == side for u in self._players()):
+                self.add_bot(side)
+        h = sum(1 for u in self._players() if u.side == HUMANS)
+        v = sum(1 for u in self._players() if u.side == VAMPIRES)
+        hp = vampire_hp(START_LEVEL, h, v)
+        for u in self._players():
+            if u.kind == VAMPIRE:
+                u.hp = u.max = hp
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        s0 = 4 * h + 4 * v  # N2
+        r = 12 + 0.25 * s0  # the enclosure radius: the starter torches stand on it
+        for k in range(STARTER_TORCHES):
+            a = 2 * math.pi * (k + 0.5) / STARTER_TORCHES
+            self.add_light(vx + r * math.cos(a), vy + r * math.sin(a))
+        # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
+        n = max(6, min(16, math.ceil(s0 / 3)))
+        herds = self.m["herds"]
+        for i in range(n):
+            hd = herds[i % len(herds)]
+            a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, hd["r"])
+            x, y = self._walkable(hd["x"] + d * math.cos(a), hd["y"] + d * math.sin(a))
+            u = self.spawn(STAG if i % 4 == 0 else HIND, WILD, x, y)
+            if u:
+                u.home = (hd["x"], hd["y"], hd["r"])
+                u.wait = self.rng.uniform(0, 6)
+        self._sight()
+
+    def _walkable(self, x, y):
+        k = self.nav.cell_of(x, y)
+        if k >= 0 and self.nav.walk[k]:
+            return x, y
+        near = self.nav.cells_near(x, y, 6)
+        return self.nav.center(near[0]) if near else (x, y)
+
+    # ------------------------------------------------------------ input (never trusted: cto S1/S2)
+    ACTS = ("move", "stop")
+
+    def command(self, pid, msg):
+        if not isinstance(msg, dict) or self.result:
+            return
+        t = msg.get("t")
+        if t not in self.ACTS:
+            return
+        uid = self.by_pid.get(pid)
+        u = self.units.get(uid) if uid is not None else None
+        if u is None or not u.alive or pid in self.bots:
+            return
+        if "u" in msg and msg.get("u") != u.uid:
+            return  # S2: move only your own hero / vampire (creatures from step 8)
+        if t == "stop":
+            u.mx = u.my = 0.0
+            return
+        dx, dy = num(msg.get("dx"), 0, -1, 1), num(msg.get("dy"), 0, -1, 1)
+        n = math.hypot(dx, dy)
+        if n > 1:
+            dx, dy = dx / n, dy / n
+        u.mx, u.my = dx, dy
+
+    # ------------------------------------------------------------ simulation
+    def step(self, dt):
+        if self.result:
+            return
+        self.t += dt
+        was = self.phase
+        self.phase, self.left, self.day = clock_at(self.t, self.speed)
+        self.sun = fang_sun.sun_at(self.t, self.speed)
+        if (self.phase == "night") != (was == "night"):
+            self.emit("phase", p=self.phase)  # global: everyone knows night falls
+        for u in self.units.values():
+            if not u.alive:
+                continue
+            if u.pid is not None and u.pid in self.bots:
+                self._bot(u, dt)
+            elif u.pid is None:
+                self._wander(u, dt)
+            self._move(u, dt)
+        self._sight()
+        self._win()
+
+    def _move(self, u, dt):
+        if not (u.mx or u.my):
+            if u.state == 1:
+                u.state = 0
+            return
+        v = fang_maps.unit_speed(u.base, self.speed) * dt
+        nx, ny = u.x + u.mx * v, u.y + u.my * v
+        u.a = math.degrees(math.atan2(u.my, u.mx))
+        if u.state != 3:
+            u.state = 1
+        if self._free(nx, ny):
+            u.x, u.y = nx, ny
+        elif self._free(nx, u.y):
+            u.x = nx
+        elif self._free(u.x, ny):
+            u.y = ny
+        else:
+            u.goal = None  # blocked: a wanderer picks a new goal
+
+    def _free(self, x, y):
+        x0, y0, x1, y1 = self.play
+        if not (x0 + 1 <= x <= x1 - 1 and y0 + 1 <= y <= y1 - 1):
+            return False
+        k = self.nav.cell_of(x, y)
+        return k >= 0 and self.nav.walk[k] == 1
+
+    def _wander(self, u, dt):
+        """Herds graze around their herd centre: amble to a spot, graze a while, amble on (stand-ins do the same)."""
+        if u.wait > 0:
+            u.wait -= dt
+            u.mx = u.my = 0.0
+            u.state = 3 if u.kind in (STAG, HIND) else 0
+            return
+        if u.goal is None:
+            hx, hy, hr = u.home
+            a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, max(hr, 1.0))
+            u.goal = (hx + d * math.cos(a), hy + d * math.sin(a))
+        gx, gy = u.goal
+        dx, dy = gx - u.x, gy - u.y
+        d = math.hypot(dx, dy)
+        if d < 0.6:
+            u.goal = None
+            u.wait = self.rng.uniform(3, 9) * fang_maps.time_factor(self.speed)
+            u.mx = u.my = 0.0
+            return
+        u.state = 1
+        u.mx, u.my = dx / d, dy / d
+
+    def _bot(self, u, dt):
+        """Bots act on the map and their own state only (they perceive nothing of the enemy in step 4b: fair by
+        construction). A hero walks its village round; a vampire keeps to its nest by day and prowls the forest edge,
+        ~60 m out from the village, at night."""
+        if u.kind == VAMPIRE:
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            nx, ny, _ = u.home
+            if self.night():
+                a = math.atan2(ny - vy, nx - vx)
+                cx, cy, r = vx + 60 * math.cos(a), vy + 60 * math.sin(a), 15.0
+            else:
+                cx, cy, r = nx, ny, 0.0
+            if u.goal is None or math.hypot(u.goal[0] - cx, u.goal[1] - cy) > r + 1:
+                a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, r)
+                u.goal = (cx + d * math.cos(a), cy + d * math.sin(a))
+                u.wait = 0.0
+        elif u.goal is None:
+            hx, hy, hr = u.home
+            a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(4, hr)
+            u.goal = (hx + d * math.cos(a), hy + d * math.sin(a))
+        self._seek(u, dt)
+
+    def _seek(self, u, dt):
+        if u.wait > 0:
+            u.wait -= dt
+            u.mx = u.my = 0.0
+            return
+        if u.goal is None:
+            return
+        dx, dy = u.goal[0] - u.x, u.goal[1] - u.y
+        d = math.hypot(dx, dy)
+        if d < 0.8:
+            u.goal = None
+            u.wait = self.rng.uniform(2, 6)
+            u.mx = u.my = 0.0
+            return
+        u.mx, u.my = dx / d, dy / d
+
+    # ------------------------------------------------------------ sight (N11, simple radius; cto T2 grid, K2)
+    def night(self):
+        return self.phase == "night"
+
+    def shaded(self, x, y) -> bool:
+        """Out of the sun at x, y now (the vampire sun check, step 6, and hiding in shadow): asks with the sun."""
+        return fang_sun.in_shade(self.nav, x, y, self.sun)
+
+    def lights_on(self):
+        return self.phase != "day"  # torches burn from dusk to dawn
+
+    def sight_range(self, side, lit=False) -> float:
+        """How far `side` sees now: its range on open ground, or to a unit in a lit pool (lights burn dusk to dawn)."""
+        r = SIGHT[side]["night" if self.night() else "day"]
+        return r["lit"] if lit and self.lights_on() else r["see"]
+
+    def torch_light(self, x, y) -> float:
+        if not self.lights_on():
+            return 0.0
+        best = 0.0
+        for lx, ly in self.lights:
+            d2 = (lx - x) ** 2 + (ly - y) ** 2
+            if d2 < TORCH_R * TORCH_R:
+                best = max(best, 1.0 - d2 / (TORCH_R * TORCH_R))
+        return best
+
+    def light_level(self, x, y, torch=None) -> float:
+        """0..1 light at x, y now: the sun or shade by day (asked with the sun: fang_sun.in_shade), the moon by night,
+        the brightest torch pool from dusk to dawn. `torch` = a precomputed torch_light (the sight pass)."""
+        sky = MOON_LIGHT if self.night() else SHADE_LIGHT if self.shaded(x, y) else SUN_LIGHT
+        return max(sky, self.torch_light(x, y) if torch is None else torch)
+
+    def sees(self, viewer, target) -> bool:
+        """Does `viewer` (a unit) see `target` right now? The one rule the sight pass, the views, the bots (step 7) and
+        the tests share. A vampire in the dark (light < CONCEAL_LIGHT) is hidden from humans at any range."""
+        d2 = (viewer.x - target.x) ** 2 + (viewer.y - target.y) ** 2
+        if viewer.side not in SIGHT:
+            return d2 <= SIGHT_WILD ** 2
+        if viewer.side == HUMANS and target.kind == VAMPIRE and target.light < CONCEAL_LIGHT:
+            return False
+        return d2 <= max(self.sight_range(viewer.side), self.sight_range(viewer.side, target.lit)) ** 2
+
+    def _sight(self):
+        """Who each side sees, through one uniform grid rebuilt once a pass (T2): a viewer checks only the cells within
+        its largest radius, so a lone unit with nothing near costs 0 pair checks."""
+        grid: dict = {}
+        on = self.lights_on()
+        lgrid: dict = {}
+        if on:
+            for lx, ly in self.lights:
+                lgrid.setdefault((int(lx // GRID), int(ly // GRID)), []).append((lx, ly))
+        for u in self.units.values():
+            if not u.alive:
+                continue
+            cx, cy = int(u.x // GRID), int(u.y // GRID)
+            grid.setdefault((cx, cy), []).append(u)
+            torch = 0.0
+            if on:
+                for i in (cx - 1, cx, cx + 1):
+                    for j in (cy - 1, cy, cy + 1):
+                        for lx, ly in lgrid.get((i, j), ()):
+                            d2 = (lx - u.x) ** 2 + (ly - u.y) ** 2
+                            if d2 < TORCH_R * TORCH_R:
+                                torch = max(torch, 1.0 - d2 / (TORCH_R * TORCH_R))
+            u.lit = torch >= CONCEAL_LIGHT
+            u.light = self.light_level(u.x, u.y, torch)
+        checks = 0
+        seen = {HUMANS: set(), VAMPIRES: set()}
+        reach = 2  # cells: the largest radius is 2 cells
+        for v in self.units.values():
+            if not v.alive or v.side not in (HUMANS, VAMPIRES):
+                continue
+            out = seen[v.side]
+            cx, cy = int(v.x // GRID), int(v.y // GRID)
+            for i in range(cx - reach, cx + reach + 1):
+                for j in range(cy - reach, cy + reach + 1):
+                    for t in grid.get((i, j), ()):
+                        if t.side == v.side or t.uid in out:
+                            continue
+                        checks += 1
+                        if self.sees(v, t):
+                            out.add(t.uid)
+        self.pair_checks = checks
+        self.seen = seen
+
+    # ------------------------------------------------------------ the end
+    def _win(self):
+        if not self.started:
+            return
+        humans = any(u.alive for u in self.units.values() if u.side == HUMANS)
+        vamps = any(u.alive for u in self.units.values() if u.side == VAMPIRES and u.kind == VAMPIRE)
+        if humans and vamps:
+            return
+        self.result = "Draw" if not humans and not vamps else "Humans won" if humans else "Vampires won"
+        self.emit("end", r=self.result)
+
+    def kill(self, uid):
+        """A unit dies (combat lands in steps 5-8; tests and the win check use this). A vampire's death is final."""
+        u = self.units.get(uid)
+        if u and u.alive:
+            u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
+
+    def summary(self):
+        if not self.result:
+            return None
+        won = None if self.result == "Draw" else HUMANS if self.result.startswith("Humans") else VAMPIRES
+        teams = []
+        for side in ((won, 1 - won) if won is not None else (HUMANS, VAMPIRES)):
+            rows = [{"n": self.names.get(u.pid, "?"), "bot": u.pid in self.bots, "st": "alive" if u.alive else "fell"}
+                    for u in self._players() if u.side == side]
+            teams.append({"name": TEAM_NAMES[side], "won": won == side, "draw": won is None,
+                          "note": f"{sum(1 for r in rows if r['st'] == 'alive')} of {len(rows)} standing", "players": rows})
+        return {"teams": teams, "cols": [["st", "At the end"]]}
+
+    # ------------------------------------------------------------ views (cto N1/N2/N3, K2)
+    def fx_visible(self, pid, e):
+        return e.get("k") in ("phase", "end")  # only global events in step 4b (K2: nothing positional)
+
+    def view(self, pid):
+        uid = self.by_pid.get(pid)
+        me = self.units.get(uid) if uid is not None else None
+        if me is None:
+            rows = [x for u in self.units.values() for x in u.row()]  # watchers see all
+        else:
+            seen = self.seen[me.side]
+            rows = [x for u in self.units.values() if u.side == me.side or u.uid in seen for x in u.row()]
+        out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
+               "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
+        if me is not None:
+            out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
+        return out
+
+    def static(self):
+        """Sent once per connection and again when `static_version` changes (a light or a building)."""
+        f = fang_maps.time_factor(self.speed)
+        return {"map_id": self.map_id, "map_hash": self.map_hash, "teams": list(TEAM_NAMES), "speed": self.speed,
+                "day_s": fang_maps.DAY_S * f, "night_s": fang_maps.NIGHT_S * f, "edge_s": EDGE_S * f,
+                "players": [[u.uid, self.names.get(u.pid, ""), u.side, u.kind] for u in self._players()],
+                "lights": self.lights, "buildings": list(self.buildings.values()), "torch_r": TORCH_R}
+
+
+MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])

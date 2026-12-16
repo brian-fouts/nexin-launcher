@@ -1,0 +1,430 @@
+"""Of Fire and Fang step 4b (docs/arcade/of-fire-and-fang.md Plan v1 4b; cto docs/tech/of-fire-and-fang.md T1, N1-N3,
+S1-S2, caps): catalog + lobby, clock + speed scaling, the sun, movement, win check, per-side views, acts, budgets."""
+import json
+import math
+import random
+import statistics
+
+import pytest
+
+from arcade import catalog
+from arcade.games import fang, fang_maps, fang_sun
+from arcade.tests.timing import cpu_ms
+
+
+def game(humans=1, vampires=1, settings=None, seed=1):
+    g = fang.Game(settings or {}, random.Random(seed))
+    for i in range(humans):
+        assert g.seat(f"h{i}", f"Hero {i}", fang.HUMANS)
+    for i in range(vampires):
+        assert g.seat(f"v{i}", f"Vamp {i}", fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def unit(g, pid):
+    return g.units[g.by_pid[pid]]
+
+
+def compact(o):
+    return len(json.dumps(o, separators=(",", ":")))
+
+
+# ---------------------------------------------------------------------------------------------- catalog + lobby
+def test_catalog_entry_lobby_grid_and_settings():
+    spec = catalog.GAMES["of-fire-and-fang"]
+    assert spec.name == "Of Fire and Fang" and spec.module == "fang" and spec.players == (1, 12)
+    assert spec.lobby["teams"] == ["Humans", "Vampires"] and spec.lobby["seats"] == 12 and spec.lobby["bots"] == "seat"
+    keys = {f["key"]: f for f in spec.schema}
+    assert keys["speed"]["choices"] == ["slow", "normal", "fast"] and keys["speed"]["default"] == "normal"
+    assert keys["bot_skill"]["choices"] == ["easy", "normal", "hard"] and keys["bot_skill"]["default"] == "normal"
+    assert spec.env_prefix == "OF_FIRE_AND_FANG"
+    assert spec.game_class() is fang.Game
+
+
+def test_seats_put_players_on_their_side_and_a_side_nobody_took_gets_a_bot():
+    g = fang.Game({}, random.Random(1))
+    g.seat("a", "A", fang.HUMANS)
+    g.add_bot(fang.HUMANS)
+    g.begin()
+    sides = sorted(u.side for u in g._players())
+    assert sides == [0, 0, 1]  # a vampire bot joined the empty side
+    assert unit(g, "a").kind == fang.HERO
+    vamp = next(u for u in g._players() if u.side == fang.VAMPIRES)
+    assert vamp.kind == fang.VAMPIRE and vamp.pid in g.bots
+
+
+def test_vampires_start_in_different_nest_areas_and_hp_scales_with_the_odds():
+    g = game(humans=6, vampires=3)
+    spots = {(unit(g, f"v{i}").x, unit(g, f"v{i}").y) for i in range(3)}
+    areas = {a["id"] for a in g.m["nest_areas"] for s in a["spots"] if (s["x"], s["y"]) in spots}
+    assert areas == {"A", "B", "C"}
+    # N2/N5: (60 + 15 x 3) x min(2, sqrt(6/3))
+    assert unit(g, "v0").max == round(105 * math.sqrt(2))
+    assert fang.vampire_hp(3, 1, 1) == 105 and fang.vampire_hp(3, 6, 1) == 210 and fang.vampire_hp(3, 1, 6) == 105
+
+
+def test_bad_lobby_settings_fall_back_to_the_defaults():  # S2 lobby settings
+    for bad in ({"speed": "warp"}, {"speed": 3}, {"speed": None}, {"bot_skill": "god"}, {"bot_skill": ["hard"]}):
+        g = fang.Game(bad, random.Random(1))
+        assert g.speed == "normal" and g.bot_skill == "normal"
+    g = fang.Game({"speed": "fast", "bot_skill": "hard"}, random.Random(1))
+    assert g.speed == "fast" and g.bot_skill == "hard"
+
+
+# ---------------------------------------------------------------------------------------------- clock (N1, N3)
+@pytest.mark.parametrize("speed,f", [("slow", 1.5), ("normal", 1.0), ("fast", 0.6)])
+def test_clock_phases_scale_with_speed(speed, f):
+    at = lambda t: fang.clock_at(t * f, speed)  # noqa: E731
+    assert at(0)[0] == "dawn" and at(19.9)[0] == "dawn"
+    assert at(20)[0] == "day" and at(279.9)[0] == "day"
+    assert at(280)[0] == "dusk" and at(299.9)[0] == "dusk"
+    assert at(300)[0] == "night" and at(539.9)[0] == "night"
+    assert at(540) == ("dawn", pytest.approx(20 * f), 2)
+    assert at(100)[1] == pytest.approx(180 * f)  # day phase: 180 s to dusk
+
+
+def test_view_carries_the_clock_and_never_the_map():  # N2, N3
+    g = game(settings={"speed": "fast"})
+    g.step(0.05)
+    v = g.view("h0")
+    assert {"map_id", "map_hash", "phase", "t_phase_left", "speed", "clock"} <= set(v)
+    assert v["map_id"] == "fang-vale" and v["map_hash"] == fang_maps.map_hash(fang_maps.MAPS["fang-vale"])
+    assert v["speed"] == "fast" and v["phase"] == "dawn"
+    for k in ("height", "trees", "canopy", "occluders"):
+        assert k not in json.dumps(v)
+    st = g.static()
+    assert st["day_s"] == pytest.approx(180) and st["night_s"] == pytest.approx(144) and st["edge_s"] == pytest.approx(12)
+
+
+def test_night_falls_once_as_a_global_event():
+    g = game()
+    g.t = 299.9
+    g.step(0.05)
+    g.step(0.05)
+    assert [e for e in g.fx if e["k"] == "phase"] == [{"k": "phase", "p": "night"}]
+    assert g.fx_visible("h0", g.fx[0]) and g.fx_visible("v0", g.fx[0])
+
+
+# ---------------------------------------------------------------------------------------------- the sun (owner 2026-12-17)
+def test_sun_rises_east_crosses_south_at_noon_sets_west_and_is_down_at_night():
+    az, el = fang_sun.sun_at(0.0)
+    assert az == pytest.approx(90) and el == pytest.approx(fang_sun.EL_MIN)
+    az, el = fang_sun.sun_at(150.0)
+    assert az == pytest.approx(180) and el == pytest.approx(fang_sun.EL_MAX)
+    az, el = fang_sun.sun_at(299.99)
+    assert az == pytest.approx(270, abs=0.1) and el == pytest.approx(fang_sun.EL_MIN, abs=0.1)
+    assert fang_sun.sun_at(400.0)[1] < 0
+    # every speed: the same arc over the scaled day
+    assert fang_sun.sun_at(150 * 1.5, "slow") == pytest.approx(fang_sun.sun_at(150.0))
+    assert fang_sun.sun_at(150 * 0.6, "fast") == pytest.approx(fang_sun.sun_at(150.0))
+    x, y, z = fang_sun.sun_vector(180, 45)
+    assert x == pytest.approx(0, abs=1e-9) and y == pytest.approx(-math.sqrt(0.5)) and z == pytest.approx(math.sqrt(0.5))
+
+
+def test_the_game_keeps_the_sun_and_asks_shade_with_it():
+    g = game()
+    g.step(0.05)
+    assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
+    # under the Deep Wood canopy: shade by day; the open clearing: sun by day; night: shade everywhere
+    assert g.shaded(307.0, 455.0) and not g.shaded(320.0, 215.0)
+    assert fang_sun.in_shade(g.nav, 320.0, 215.0, (270.0, -20.0))
+
+
+def test_sun_samples_cover_every_speed_for_the_frontend_mirror():
+    s = fang_sun.samples()
+    assert {x["speed"] for x in s} == {"slow", "normal", "fast"} and len(s) == 75
+    assert any(x["el"] < 0 for x in s) and any(x["el"] > 40 for x in s)
+
+
+# ---------------------------------------------------------------------------------------------- movement (S1, S2)
+@pytest.mark.parametrize("speed", ["slow", "normal", "fast"])
+def test_hero_walks_three_metres_a_second_at_normal_and_speed_scales_it(speed):
+    g = game(settings={"speed": speed})
+    h = unit(g, "h0")
+    x0 = h.x
+    g.command("h0", {"t": "move", "dx": 1, "dy": 0})
+    for _ in range(20):
+        g.step(0.05)
+    assert h.x - x0 == pytest.approx(3.0 / fang_maps.SPEEDS[speed], rel=1e-6)
+    assert h.state == 1 and h.a == pytest.approx(0)
+    g.command("h0", {"t": "stop"})
+    g.step(0.05)
+    assert h.state == 0
+
+
+def test_vampire_runs_four_and_a_half_metres_a_second():
+    g = game()
+    v = unit(g, "v0")
+    y0 = v.y
+    g.command("v0", {"t": "move", "dx": 0, "dy": 1})
+    for _ in range(20):
+        g.step(0.05)
+    assert v.y - y0 == pytest.approx(4.5)
+
+
+def test_the_river_and_the_map_edge_stop_you():
+    g = game()
+    h = unit(g, "h0")
+    h.x, h.y = 320.0, 175.0  # the river's north bank is at ~168
+    g.command("h0", {"t": "move", "dx": 0, "dy": -1})
+    for _ in range(100):
+        g.step(0.05)
+    k = g.nav.cell_of(h.x, h.y)
+    assert g.nav.walk[k] and not g.nav.water[k] and h.y > 160
+    h.x, h.y = 300.0, 515.0
+    g.command("h0", {"t": "move", "dx": 0, "dy": 1})
+    for _ in range(100):
+        g.step(0.05)
+    assert h.y <= g.play[3]
+
+
+def test_move_is_your_own_unit_only_and_garbage_is_a_no_op():  # S1 allowlist, S2 move
+    g = game(humans=2)
+    a, b = unit(g, "h0"), unit(g, "h1")
+    g.command("h0", {"t": "move", "dx": 1, "dy": 0, "u": b.uid})  # someone else's unit
+    assert (a.mx, a.my, b.mx, b.my) == (0, 0, 0, 0)
+    for bad in (None, [], "move", {"t": "teleport", "x": 1}, {"t": "move", "dx": "nan", "dy": 1e9},
+                {"t": ["move"]}, {"dx": 1}):
+        g.command("h0", bad)
+    assert a.mx == 0 and a.my == pytest.approx(1.0)  # the nan/huge one: clamped, normalized
+    g.command("h0", {"t": "move", "dx": 1, "dy": 1})
+    assert math.hypot(a.mx, a.my) == pytest.approx(1.0)
+    g.command("nobody", {"t": "move", "dx": 1, "dy": 0})
+    g.kill(a.uid)
+    g.command("h0", {"t": "move", "dx": 1, "dy": 0})
+    assert (a.mx, a.my) == (0, 0)
+
+
+def test_a_player_cannot_steer_a_bot():
+    g = fang.Game({}, random.Random(1))
+    g.seat("h0", "H", fang.HUMANS)
+    g.begin()
+    vb = next(u for u in g._players() if u.side == fang.VAMPIRES)
+    g.command(vb.pid, {"t": "move", "dx": 1, "dy": 0})
+    assert vb.mx == 0 or vb.goal is not None  # the bot's own steering only (never the command's 1, 0 + no goal)
+
+
+# ---------------------------------------------------------------------------------------------- win check
+def test_humans_win_when_every_vampire_falls_and_vampires_when_every_human_does():
+    g = game(humans=2, vampires=2)
+    for i in range(2):
+        g.kill(unit(g, f"v{i}").uid)
+    g.step(0.05)
+    assert g.result == "Humans won"
+    s = g.summary()
+    assert s["teams"][0]["name"] == "Humans" and s["teams"][0]["won"] and s["teams"][1]["note"] == "0 of 2 standing"
+    g = game(humans=2, vampires=1)
+    g.kill(unit(g, "h0").uid)
+    g.step(0.05)
+    assert g.result is None  # one hero still stands
+    g.kill(unit(g, "h1").uid)
+    g.step(0.05)
+    assert g.result == "Vampires won"
+    g.command("v0", {"t": "move", "dx": 1, "dy": 0})
+    assert unit(g, "v0").mx == 0  # over: no more acts
+
+
+def test_a_villager_keeps_the_humans_alive():
+    g = game()
+    g.spawn(fang.VILLAGER, fang.HUMANS, 320, 200)
+    g.kill(unit(g, "h0").uid)
+    g.step(0.05)
+    assert g.result is None
+
+
+# ---------------------------------------------------------------------------------------------- sight per side (N11)
+def place(g, pid, x, y):
+    u = unit(g, pid)
+    u.x, u.y, u.mx, u.my, u.goal = float(x), float(y), 0.0, 0.0, None
+    return u
+
+
+def uids(view):
+    return {view["u"][i] for i in range(0, len(view["u"]), 7)}
+
+
+def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchlight():
+    g = game()
+    h, v = place(g, "h0", 300, 300), place(g, "v0", 335, 300)
+    g._sight()
+    assert v.uid in uids(g.view("h0"))  # day, in the sun, 35 m
+    g.t = 320.0
+    g.step(0.0)
+    place(g, "h0", 300, 300), place(g, "v0", 335, 300)
+    g._sight()
+    assert g.phase == "night" and v.uid not in uids(g.view("h0"))  # 35 m in the dark: unseen
+    place(g, "v0", 302, 300)
+    g._sight()
+    assert v.uid not in uids(g.view("h0"))  # owner 2026-12-17: in the dark, even 2 m away, a vampire goes unseen
+    lx, ly = g.lights[0]
+    place(g, "v0", lx + 2, ly)
+    place(g, "h0", lx + 27, ly)
+    g._sight()
+    assert v.lit and v.uid in uids(g.view("h0"))  # in a torch pool, 25 m off
+    place(g, "h0", lx + 36, ly)
+    g._sight()
+    assert v.uid not in uids(g.view("h0"))
+
+
+def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():  # owner 2026-12-17 leak test
+    g = game(humans=2)
+    v = place(g, "v0", 307, 455)  # under the Deep Wood canopy: shade all day
+    place(g, "h0", 309, 455)
+    place(g, "h1", 120 + 5, 120 + 5)
+    g._sight()
+    assert g.phase == "dawn" and g.shaded(v.x, v.y)
+    assert v.light == pytest.approx(fang.SHADE_LIGHT) and fang.SHADE_LIGHT < fang.CONCEAL_LIGHT
+    for pid in ("h0", "h1"):
+        view = g.view(pid)
+        assert v.uid not in uids(view) and f"{v.uid}, 1," not in json.dumps(view)
+    assert not any(g.sees(unit(g, p), v) for p in ("h0", "h1"))  # the bots' check is the same
+    place(g, "v0", 320, 215)  # out in the sunlit clearing, 5 m from the hero
+    place(g, "h0", 325, 215)
+    g._sight()
+    assert v.light == fang.SUN_LIGHT and v.uid in uids(g.view("h0"))
+    # the vampire's own side still sees it, and it sees the humans by its night vision rule
+    assert v.uid in uids(g.view("v0"))
+
+
+def test_light_level_follows_sun_shade_moon_and_torches():
+    g = game()
+    g._sight()
+    assert g.light_level(320, 215) == fang.SUN_LIGHT and g.light_level(307, 455) == fang.SHADE_LIGHT
+    g.t = 320.0
+    g.step(0.0)
+    lx, ly = g.lights[0]
+    assert g.light_level(307, 455) == fang.MOON_LIGHT
+    assert g.light_level(lx, ly) == 1.0 and g.light_level(lx + 5, ly) == pytest.approx(0.75)
+    assert g.light_level(lx + fang.TORCH_R + 1, ly) == fang.MOON_LIGHT
+
+
+def test_vampires_see_at_night_almost_as_humans_do_by_day():  # owner 2026-12-17: night vision
+    g = game()
+    g.t = 320.0
+    g.step(0.0)
+    place(g, "v0", 300, 300)
+    h = place(g, "h0", 338, 300)
+    g._sight()
+    assert h.uid in uids(g.view("v0"))
+    assert g.sight_range(fang.VAMPIRES) >= 0.9 * fang.SIGHT[fang.HUMANS]["day"]["see"]
+    assert g.sight_range(fang.HUMANS) == fang.SIGHT[fang.HUMANS]["night"]["see"] < g.sight_range(fang.HUMANS, lit=True)
+
+
+def test_a_lone_unit_with_nothing_near_costs_no_pair_checks():  # T2
+    g = game()
+    place(g, "h0", 150, 500)
+    place(g, "v0", 500, 150)
+    for u in g.units.values():
+        if u.side == fang.WILD:
+            u.alive = False
+    g._sight()
+    assert g.pair_checks == 0
+
+
+# ---------------------------------------------------------------------------------------------- caps
+def test_spawns_lights_and_buildings_past_their_caps_are_no_ops():
+    g = game()
+    for _ in range(fang.MAX_VILLAGERS - sum(1 for u in g.units.values() if u.kind == fang.VILLAGER)):
+        assert g.spawn(fang.VILLAGER, fang.HUMANS, 320, 200)
+    n = len(g.units)
+    assert g.spawn(fang.VILLAGER, fang.HUMANS, 320, 200) is None and len(g.units) == n
+    for _ in range(fang.CREATURES_PER_VAMPIRE):
+        assert g.spawn(fang.CREATURE, fang.VAMPIRES, 300, 300, owner="v0")
+    assert g.spawn(fang.CREATURE, fang.VAMPIRES, 300, 300, owner="v0") is None
+    while sum(1 for u in g.units.values() if u.side == fang.WILD and u.alive) < fang.MAX_WILD:
+        assert g.spawn(fang.STAG, fang.WILD, 215, 198)
+    assert g.spawn(fang.HIND, fang.WILD, 215, 198) is None
+    while len(g.lights) < fang.MAX_LIGHTS:
+        assert g.add_light(300, 300)
+    ver = g.static_version
+    assert not g.add_light(300, 300) and g.static_version == ver
+    for i in range(fang.MAX_BUILDINGS):
+        assert g.add_building(130 + (i % 40) * 3, 470 + (i // 40) * 3, 131 + (i % 40) * 3, 471 + (i // 40) * 3, 2)
+    assert g.add_building(300, 300, 302, 302, 2) is None
+    for i in range(fang.MAX_EVIDENCE + 5):
+        g.add_evidence(300, 300 + i)
+    assert len(g.evidence) == fang.MAX_EVIDENCE and g.evidence[0]["y"] == 305  # the oldest went first
+
+
+# ---------------------------------------------------------------------------------------------- budgets (T1, N1)
+def max_load(seed=7):
+    """cto T1: 6v6 bots thinking, 60 villagers, 18 creatures + 30 wild, 200 buildings, 40 evidence, 32 lights, night."""
+    g = fang.Game({}, random.Random(seed))
+    for t in (0, 1):
+        for _ in range(6):
+            g.add_bot(t)
+    g.begin()
+    g.t = 320.0
+    rng = random.Random(seed)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    while sum(1 for u in g.units.values() if u.kind == fang.VILLAGER) < fang.MAX_VILLAGERS:
+        u = g.spawn(fang.VILLAGER, fang.HUMANS, *g._walkable(vx + rng.uniform(-20, 20), vy + rng.uniform(-15, 15)))
+        u.home = (vx, vy, 30.0)
+    vamps = [u for u in g._players() if u.kind == fang.VAMPIRE]
+    for i in range(fang.MAX_CREATURES):
+        v = vamps[i % len(vamps)]
+        u = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(v.x + 3, v.y + 3), owner=v.pid)
+        u.home = (vx, vy, 70.0)
+    while sum(1 for u in g.units.values() if u.side == fang.WILD) < fang.MAX_WILD:
+        u = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(rng.uniform(160, 480), rng.uniform(280, 480)))
+        u.home = (u.x, u.y, 30.0)
+    while len(g.lights) < fang.MAX_LIGHTS:
+        a = rng.uniform(0, 2 * math.pi)
+        g.add_light(vx + 25 * math.cos(a), vy + 25 * math.sin(a))
+    for i in range(fang.MAX_BUILDINGS):
+        g.add_building(130 + (i % 40) * 3, 490 + (i // 40) * 3, 131 + (i % 40) * 3, 491 + (i // 40) * 3, 2)
+    for i in range(fang.MAX_EVIDENCE):
+        g.add_evidence(rng.uniform(150, 500), rng.uniform(250, 500))
+    g.step(0.05)
+    return g
+
+
+def test_fang_tick_at_max_load():
+    def run():
+        g = max_load()
+        return [cpu_ms(lambda: g.step(1 / g.TICK)) for _ in range(40)]
+    runs = [run() for _ in range(3)]
+    ticks = [min(c) for c in zip(*runs)]
+    med = statistics.median(ticks)
+    g = max_load()
+    print(f"\nfang max-load tick: median {med:.2f} ms, max {max(ticks):.2f} ms, units {len(g.units)}, "
+          f"pair checks {g.pair_checks}")
+    assert g.phase == "night" and len(g.lights) == 32 and len(g.buildings) == 200
+    assert sum(1 for u in g.units.values() if u.kind == fang.VILLAGER) == 60
+    assert med <= 20.0
+
+
+def test_view_sizes_at_max_load():  # N1
+    g = max_load()
+    for _ in range(10):
+        g.step(0.05)
+    sizes = {pid: compact(g.view(pid)) for pid in g.by_pid}
+    watcher = compact(g.view(None))
+    first = max(sizes.values()) + compact(g.static())
+    print(f"\nfang view bytes: player max {max(sizes.values())}, watcher {watcher}, first view + static {first}")
+    assert max(sizes.values()) <= 6 * 1024 and watcher <= 6 * 1024
+    assert first <= 48 * 1024
+
+
+def test_catalog_settings_start_a_game_that_runs():
+    spec = catalog.GAMES["of-fire-and-fang"]
+    g = spec.game_class()({f["key"]: f["default"] for f in spec.schema}, random.Random(1))
+    assert g.add_player("h1", "Human")
+    g.begin()
+    for _ in range(60):
+        g.step(0.05)
+    json.dumps(g.view("h1")), json.dumps(g.view(None)), json.dumps(g.static())
+
+
+# ---------------------------------------------------------------------------------------------- N2 hash pair
+# the same literal is pinned in arcade-frontend/src/games/fangLogic.ts (FANG_MAP_HASH, vitest fangMap.test.ts hashes
+# fangMap.json); scripts/fang-map-export.py --check (test_shared_art.sh) keeps the file current
+PINNED_MAP_HASH = "5d3339ddd2a1f973"
+
+
+def test_map_hash_pair_and_the_client_copy_size():
+    import gzip
+    m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    assert fang.MAP_HASH == fang_maps.map_hash(m) == PINNED_MAP_HASH
+    assert len(gzip.compress(fang_maps.export_json(m))) <= 150 * 1024

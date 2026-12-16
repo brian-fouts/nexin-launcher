@@ -1,0 +1,18 @@
+Of Fire and Fang terrain textures (Terrain page, docs/art/of-fire-and-fang.md step 4a). All CC0 (public domain):
+Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/). Credited anyway.
+Diffuse maps regraded (colour share, mean value, hue: the brief's autumn palette); props downscaled to 512.
+
+meadow_*: Leafy Grass, Charlotte Baglioni, https://polyhaven.com/a/leafy_grass
+forest_*: Dry Decay Leaves, Amal Kumar, https://polyhaven.com/a/dry_decay_leaves
+mud_*: Mud Forest, eye-candy.xyz, https://polyhaven.com/a/mud_forest
+pine_bark_*: Pine Bark, Dimitrios Savva, https://polyhaven.com/a/pine_bark
+oak_bark_*: Jolcham Oak Bark 01, Charlotte Baglioni, https://polyhaven.com/a/jolcham_oak_bark_01
+rock_*: Mossy Rock, Rob Tuytel, https://polyhaven.com/a/mossy_rock
+quarry_*: Quarry Wall, Dimitrios Savva, https://polyhaven.com/a/quarry_wall
+crypt_*: Stone Brick Wall 001, Dimitrios Savva and Rico Cilliers, https://polyhaven.com/a/stone_brick_wall_001
+planks_*: Weathered Planks, Dario Barresi and Dimitrios Savva, https://polyhaven.com/a/weathered_planks
+fern_frond.png: Fern 02, Rob Tuytel and Rico Cilliers (one frond cut out, browned toward the tip), https://polyhaven.com/a/fern_02
+oak_leaves.png: ambientCG LeafSet030 (leaves scattered into a cluster card), https://ambientcg.com/view?id=LeafSet030
+birch_leaves.png: ambientCG LeafSet007 (leaves scattered into a cluster card), https://ambientcg.com/view?id=LeafSet007
+spruce_branch.png: ambientCG LeafSet019 (sprays fanned along a twig), https://ambientcg.com/view?id=LeafSet019
+birch_bark_diff.jpg: ambientCG Bark005, regraded near white, lenticels painted on, https://ambientcg.com/view?id=Bark005

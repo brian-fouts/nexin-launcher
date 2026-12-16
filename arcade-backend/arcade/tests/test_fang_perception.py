@@ -1,0 +1,80 @@
+"""cto K2 (Of Fire and Fang, started in step 4b with the simple sight radius; step 7 extends it to the knowledge store):
+300 seeded ticks with random moves, day and night. For every player and every send, the serialized view and its
+effects never hold an enemy unit (id or position) that player's side does not see by the rule, measured independently
+here from the positions at send time; vampires see by rule too, never omnisciently."""
+import json
+import math
+import random
+
+import pytest
+
+from arcade.games import fang
+
+ROW = 7
+
+
+def independent_sees(g, viewer, target):
+    """The N11 rule + concealment (owner 2026-12-17), written again from the tables (not via Game.sees)."""
+    night = g.phase == "night"
+    torch = 0.0
+    if g.phase != "day":
+        for lx, ly in g.lights:
+            d = math.hypot(lx - target.x, ly - target.y)
+            if d < fang.TORCH_R:
+                torch = max(torch, 1 - (d / fang.TORCH_R) ** 2)
+    sky = fang.MOON_LIGHT if night else fang.SUN_LIGHT if g.nav.in_sun(target.x, target.y) else fang.SHADE_LIGHT
+    if viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE and max(sky, torch) < fang.CONCEAL_LIGHT:
+        return False
+    r = fang.SIGHT[viewer.side]["night" if night else "day"]
+    reach = max(r["see"], r["lit"] if torch >= fang.CONCEAL_LIGHT and g.phase != "day" else 0.0)
+    return math.hypot(viewer.x - target.x, viewer.y - target.y) <= reach + 1e-9
+
+
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_no_view_or_effect_holds_an_unseen_enemy(seed):
+    rng = random.Random(seed)
+    g = fang.Game({"speed": "fast"}, random.Random(seed))
+    humans = [f"h{i}" for i in range(4)]
+    vamps = [f"v{i}" for i in range(3)]
+    for p in humans:
+        g.seat(p, p, fang.HUMANS)
+    for p in vamps:
+        g.seat(p, p, fang.VAMPIRES)
+    g.add_bot(fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for p in humans + vamps:  # everyone near the village, so sight edges are crossed all the time
+        u = g.units[g.by_pid[p]]
+        u.x, u.y = g._walkable(vx + rng.uniform(-50, 50), vy + rng.uniform(-30, 60))
+    checked = enemies_seen = 0
+    for tick in range(300):
+        if tick == 150:
+            g.t = g.static()["day_s"] - 1.0  # into dusk and the night for the second half
+        if tick % 10 == 0:
+            for p in humans + vamps:
+                g.command(p, {"t": "move", "dx": rng.uniform(-1, 1), "dy": rng.uniform(-1, 1)})
+        g.step(1 / g.TICK)
+        fx, g.fx = g.fx, []
+        if tick % g.SEND_EVERY:
+            continue
+        for p in humans + vamps:
+            me = g.units[g.by_pid[p]]
+            v = g.view(p)
+            text = json.dumps(v) + json.dumps([e for e in fx if g.fx_visible(p, e)])
+            own = [u for u in g.units.values() if u.side == me.side and u.alive]
+            rows = v["u"]
+            for i in range(0, len(rows), ROW):
+                t = g.units[rows[i]]
+                if t.side == me.side:
+                    continue
+                checked += 1
+                if t.side != fang.WILD:
+                    enemies_seen += 1
+                assert any(independent_sees(g, o, t) for o in own), (tick, p, t.uid)
+            for u in g.units.values():  # an unseen enemy's id never appears as a unit row
+                if u.side not in (me.side, fang.WILD) and not any(independent_sees(g, o, u) for o in own):
+                    assert u.uid not in rows[::ROW]
+            assert "x" not in json.dumps([e for e in fx if g.fx_visible(p, e)])  # effects: nothing positional
+            assert '"me"' in text
+    assert g.phase in ("dusk", "night") and checked > 0 and enemies_seen > 0

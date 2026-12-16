@@ -146,3 +146,28 @@ def test_bounty_bot_hunts_the_last_seen_spot_not_your_real_one():
     h.x, h.y = 200.0, 900.0  # gone, unseen
     g._bot(bot, 1 / 30)
     assert (bot.ax, bot.ay) == (1000.0, 250.0) and bot.mx > 0.9
+
+
+# ------------------------------------------------------------------ Of Fire and Fang (step 4b)
+def test_fang_bots_act_the_same_wherever_the_unseen_enemy_is():
+    """Step 4b bots read only the map, the clock and their own state: moving the human hero anywhere (seen or not)
+    never changes a vampire bot's path, day or night (step 7 adds memory through the same `sees` rule)."""
+    from arcade.games import fang
+
+    def run(hero_at):
+        g = fang.Game({"speed": "fast"}, random.Random(5))
+        g.seat("h", "H", fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+        g.begin()
+        h = g.seats["h"]
+        bot = next(u for u in g._players() if u.pid in g.bots)
+        path = []
+        for i in range(400):
+            if i == 200:
+                g.t = g.static()["day_s"] + 1.0  # night
+            h.x, h.y = hero_at
+            g.step(1 / g.TICK)
+            path.append((round(bot.x, 6), round(bot.y, 6)))
+        return path
+
+    assert run((320.0, 205.0)) == run((150.0, 500.0))

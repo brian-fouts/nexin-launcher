@@ -773,6 +773,18 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    draw calls <= 2, shadow camera snaps to texels, L1 light-count constant in both looks, per-side night radius in
    the K2 leak harness (a human client never holds a vampire past 8 m unlit), look picked by side. B1 adds shadow
    pass draw calls. Art review: owner sees both night looks and the moving shadows live (Terrain page, `review:`).
+   **Built (game-builder, 2026-12-17, not deployed: waiting on `fang-hero`):** sun = `fang_sun.sun_at(t, speed)`
+   (arcade-backend/arcade/games/fang_sun.py), mirrored by `sunAt` in arcade-frontend/src/games/fangSun.ts, checked
+   against 75 Python samples + the clock (`fangSunSamples.json`, `scripts/fang-map-export.py`); shade API
+   `fang_sun.in_shade(nav, x, y, sun)` behind `Game.shaded` / `Game.light_level` (step 4b: the static bitmap at
+   night-or-day sun; time-bucketed maps drop in behind it). Concealment: a vampire with light < `CONCEAL_LIGHT` is left
+   out of human views and human bots' sight (K2). Night sight per side in `fang.SIGHT`. **T1** max-load tick median
+   1.8 ms (120 units, 32 lights). **N1** player view 1.8 KB, watcher 3.1 KB, first view + static 6.7 KB. **N2** map hash
+   `5d3339ddd2a1f973`, export 226 KB (23.6 KB gzip). **B1** (`arcade-frontend/scripts/fang-bench.mjs`, 1280x800, 4x
+   throttle, 32 torches, 24 palisade runs, 36 animated units): 63-75 draw calls, ~245k triangles, 25 programs, p95
+   17 ms. Remaining 4b items: `fang-hero` model (heroes and villagers wait for it, status line says so), the launcher
+   picture (it shows the hero), crown proxies + caster proxies (trees cast with their real meshes today), the shadow
+   box extended toward the sun, the art-director's night-vision look (provisional key in `fangLogic.NIGHT_LOOK`).
 6a. **Sun, shade and light** (game-designer brief -> game-dev + level-designer -> game-designer review;
    arcade-backend arcade-frontend matchmaker-frontend). Lands before step 6 so sun damage is built on moving shade.
    - **game-designer brief (first, minutes, math only):** confirm sun angles E_min 10° (dawn/dusk), E_max 50° (noon),

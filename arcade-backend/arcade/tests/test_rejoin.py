@@ -22,21 +22,22 @@ ROSTER_GAMES = {  # slug -> (settings, lineup): A on one side, B on the other (B
     "chonk-sticks": ({}, lineup(["a"], ["b"])),
     "capture-the-flag": ({}, lineup(["a"], ["b"])),
     "skimmer-skirmish": ({}, lineup(["a"], ["b"])),
+    "of-fire-and-fang": ({}, lineup(["a"], ["b"])),
     "bling-my-grunt": ({"bots": 0}, lineup(["a", "b"])),
 }
 CONTAINER = {"castle-squabble": "players", "chonk-sticks": "chonks", "capture-the-flag": "gunners",
-             "skimmer-skirmish": "skiffs", "bling-my-grunt": "p"}
+             "skimmer-skirmish": "skiffs", "bling-my-grunt": "p", "of-fire-and-fang": "seats"}
 # per-player state that must survive a reconnect (present keys only)
 STATE_KEYS = ("team", "side", "color", "gold", "coins", "kills", "deaths", "caps", "streak", "level", "up", "inv",
               "lv", "gun", "charges", "special", "built", "spent", "upgrades", "dmg", "home", "garage", "x", "y", "hp",
               "alive", "items_bought")
 COUNTERS = ("kills", "deaths", "caps", "built", "spent", "upgrades")  # never go down while you're away
-FOG_GAMES = ("chonk-sticks", "capture-the-flag", "bling-my-grunt")
+FOG_GAMES = ("chonk-sticks", "capture-the-flag", "bling-my-grunt", "of-fire-and-fang")
 ARCADE_SNAPSHOT_BYTES = 64 * 1024  # P4
 SNAPSHOT_MS = 2.0
 
 
-def test_scope_is_the_five_roster_locked_arcade_games():
+def test_scope_is_the_roster_locked_arcade_games():
     """Bounty Hunters and the co-op mazes are not roster-locked (§13 Q1): a leaver takes a plain Join back."""
     assert sorted(s for s, g in catalog.GAMES.items() if g.roster_locked) == sorted(ROSTER_GAMES)
 
@@ -240,6 +241,12 @@ def _hide(m, who, other):
                 c.x, c.y = float(x), float(y)
                 if not g._sees(o, c):
                     return lambda v: [r for r in v["p"] if r["id"] == c.pid]
+    elif slug == "of-fire-and-fang":
+        c, o = g.seats[m.pid(who)], g.seats[m.pid(other)]
+        c.x, c.y = o.x + 60.0 if o.x < 300 else o.x - 60.0, o.y  # 60 m: past every sight range
+        g._sight()
+        if c.uid not in g.seen[o.side]:
+            return lambda v: [v["u"][i] for i in range(0, len(v["u"]), 7) if v["u"][i] == c.uid]
     elif slug == "bling-my-grunt":
         mine = [u for u in g.units.values() if u["owner"] == m.pid(who)]
         hidden = [u["id"] for u in mine if not g._sees(m.pid(other), u["x"], u["y"])]

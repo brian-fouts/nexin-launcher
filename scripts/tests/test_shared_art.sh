@@ -10,6 +10,20 @@ check() { if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1"; fails
 for f in iceLand.ts terrainLogic.ts terrainPines.ts iceProps.ts iceRipples.ts sceneryBatch.ts longGuns.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
+# Of Fire and Fang's terrain pieces (step 4a, the Terrain page) are the game's scene pieces (step 4b), copied the same way
+for f in fangLogic.ts fangMaterials.ts fangTrees.ts fangLand.ts; do
+  cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
+done
+diff -rq "$ROOT/matchmaker-frontend/public/art-textures/fang" "$ROOT/arcade-frontend/public/art-textures/fang" > /dev/null
+check "arcade-frontend fang textures match (CREDITS.txt included)" 0 $?
+# ... and the client's map + sun samples are the server's (cto N2, the owner's moving sun 2026-12-17)
+python3 "$ROOT/scripts/fang-map-export.py" --check > /dev/null; check "arcade-frontend fangMap.json + fangSunSamples.json are current (scripts/fang-map-export.py)" 0 $?
+# the arcade's vampire and red deer are the Menagerie's files (same sha256 in both art.locks)
+lock_sha() { grep -E "^#   [0-9a-f]{64}  $2\$" "$ROOT/$1/art.lock" | awk '{print $2}'; }
+for f in characters/game/fang-vampire.glb characters/game/red-deer.glb characters/game/red-deer-hind.glb; do
+  a=$(lock_sha arcade-frontend "$f"); m=$(lock_sha matchmaker-frontend "$f")
+  [[ -n "$a" && "$a" == "$m" ]]; check "arcade-frontend art.lock $f is the matchmaker's file" 0 $?
+done
 # the Effects-page arrow, stuck in Shroom World's ground (docs/art/shroom-world.md step 10)
 cmp -s "$ROOT/matchmaker-frontend/src/pages/arrowProp.ts" "$ROOT/arcade-frontend/src/art/arrowProp.ts"; check "arcade-frontend/src/art/arrowProp.ts is the shared copy" 0 $?
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null
