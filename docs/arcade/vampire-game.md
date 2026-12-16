@@ -56,9 +56,33 @@ Design tests that follow from this (every rule added later is checked against th
 ## Owner answers
 
 - 2026-12-16, what makes it fun: recorded above.
+- 2026-12-16, Q1 (vampire side; human side still open):
+  > "vampire team controls a single vampire during the night, but during the day has enchanted creatures that it is
+  > able to control. also, humans that venture away from their settlement can become influenced/enchanted. vampires
+  > need to consume blood to survive, and humans need to leave the protection of their settlements to gather resources
+  > to survive and construct defenses"
 
 ## Rules
 
-Not written yet: filled in as the questions are answered. Shared arcade rules that already apply:
+### Decided so far
+- **Vampire player, night:** controls one vampire (a single hero unit).
+- **Vampire player, day:** the vampire hides; the player controls the creatures it has enchanted.
+- **Enchanting humans:** humans who venture away from their settlement can become influenced/enchanted.
+- **Blood:** vampires must consume blood to survive (blood is the vampires' survival resource).
+- **Humans must go out:** resources for survival and for defenses are outside the settlement's protection.
+
+### Core tension this creates (follows from the answers)
+Humans have to go out to survive and to build, and going out is exactly what exposes them to enchantment and attack.
+Vampires have to feed, so they have to come close to the humans. Both sides are forced into contact, and every trip
+outside is a choice with a price (matches "consequence of choice").
+
+### Follow-ups raised (asked later, one at a time)
+- What does an influenced/enchanted human do: spy, sabotage, open a gate, walk out at night, fight for the vampire?
+  Can humans cure it?
+- How blood works: a meter that drains over time? Fed by humans only, or by animals too? What happens at zero?
+- Is the vampire's death the end for that player (the "no units alive" rule), or do enchanted creatures/humans keep the
+  side alive?
+
+Not written yet beyond this: filled in as the questions are answered. Shared arcade rules that already apply:
 shared HUD with fixed message slots, play area stays clear, WASD = movement only, shop is a popover, game view fills
 the screen, bots perceive fairly (fog + screen size, last-seen memory).
