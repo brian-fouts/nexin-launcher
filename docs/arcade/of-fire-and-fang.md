@@ -286,6 +286,8 @@ outside is a choice with a price (matches "consequence of choice").
 - *default:* a "mission" is not a scripted quest: it means any trip outside the walls (gather, scout, hunt) that the
   team plans and returns from.
 - *default:* any human player can order any villager (shared control, like shared bases in Castle Squabble).
+- *default (vampire body, 2026-12-16, from the owner's answers):* the v1 vampire is a humanoid on foot, no flight;
+  bats are L4 small creatures (after v1). The Menagerie's winged part-bat demon is not the player vampire.
 
 Not written yet beyond this: filled in as the questions are answered. Shared arcade rules that already apply:
 shared HUD with fixed message slots, play area stays clear, WASD = movement only, shop is a popover, game view fills
@@ -340,9 +342,18 @@ blocking questions until a play-testable version is live; open points use the de
 - Art: CC0 (or clearly compatible, credited) only, credits in `arcade-frontend/public/**/CREDITS.txt` + /credits; no
   grey boxes in any deployed step (owner). Every art part runs art-director (brief) -> artist -> art-director
   (review on the live site / Menagerie), and is deployed with its step.
+- **Owner reviews art only live** (art-director review 2026-12-16): every art step names its showcase entries
+  (Menagerie / Terrain / Stronghold, `review:` flag until the owner OKs, then unflag + deploy). New creature motion
+  needs the owner's look + motion check; the art-director cannot pass it alone. Every clip gets a motion review
+  (filmed with `scripts/art-motion.py`, 2 views x clip strips).
+- **Art Done means for every step:** not gory (smoke/embers, never blood spray); strikes and arrows readable from the
+  game camera; arrows visibly fly and land (never a beam/line); no floating props, no foot slide; off-screen and
+  last-known markers follow the arcade marker rule (forged iron plaque, muted emblem, no neon/team colour), greyed
+  for last-known, never rings/particles; HUD pieces in arcade-hud style; popover icons are renders of the models
+  (arcade-shop).
 - Deploys only via `scripts/deploy.sh <services>`. Per step: test natively, then deploy the listed services.
 - What's next / What's new: `Nexin` next has "New game: Of Fire and Fang"; the game key holds its `next` items.
-  Each step that ships moves its items to `new` under the deploy date (step 4 also moves the Nexin item).
+  Each step that ships moves its items to `new` under the deploy date (step 4b also moves the Nexin item).
 
 ### Steps
 
@@ -357,28 +368,43 @@ blocking questions until a play-testable version is live; open points use the de
    prepared village survives a night against 1 vampire at level 3, an unprepared one does not; a vampire that never
    feeds on humans can't out-level the village; no strategy dominates (at least 2 viable day plans per side).
    Plus the **map brief** for step 3 (zones, walk times per Rules defaults). No code, no deploy.
-2. **Art style guide + asset list** (art-director; -). `docs/art/of-fire-and-fang.md`: dark folk-horror, low-poly,
-   moody night light, torch glow, readable silhouettes, not gory (Rules default); day/night lighting look (light
+2. **Art style guide + asset list** (art-director; -). `docs/art/of-fire-and-fang.md`: dark folk-horror, "low-poly"
+   settled as low triangle counts with real CC0 textures and lighting (not flat cartoon); wooden folk-horror
+   palisades and how they sit with the castle building rule; vampire = humanoid on foot (default above); moody night
+   light, dusk/night/dawn colour keys (moonlit night, never pitch black), warm torch pools, torch glow, readable silhouettes, not gory (Rules default); day/night lighting look (light
    cap: nearest N torches real lights, the rest baked glow); CC0 sources for terrain, trees, river, village
    buildings, walls/towers, villagers (worker/soldier/hero), vampire, bear/boar/wolf, herds (deer/sheep), carcass,
    nest spots; which existing repo pieces to reuse (Flintlock scene/terrain, procedural animals, Menagerie
    creatures). Copies the cto R2 triangle budgets verbatim (terrain ≤ 80k, tree ≤ 1.5k near / ≤ 100 far,
    villager/hero ≤ 4k, vampire ≤ 5k, bear/boar/wolf ≤ 3k, herd ≤ 1.5k, building ≤ 2.5k, wall ≤ 300, torch ≤ 200),
-   R3 texture sizes and the L1 light rig. Per-step art briefs for steps 4-9. No deploy.
+   R3 texture sizes and the L1 light rig. The clip list per creature (hero, worker, soldier: idle/walk/run/carry/
+   chop/strike/die; vampire: idle/walk/run/strike/feed/hide-drag/burn/sleep/die; bear/boar/wolf: idle/walk/run/
+   attack/batter/die; herds: idle/graze/flee/die). Sources: procedural-animals covers wolf and bear only, so step 2
+   finds an allowed CC0 boar and deer/sheep herd; fallback if none: herds = sheep built on the procedural-animals
+   quadruped rig, boar = the bear rig re-proportioned with its own textures (still real art). Per-step art briefs
+   for steps 4-9. No deploy.
 3. **Fixed map** (game-designer brief from step 1 -> level-designer -> game-designer review; -). Files:
    `arcade-backend/arcade/games/fang_maps.py` (heightfield, zones, resource nodes, herds, nest spots, spawns, shade
    boxes) + the I1 nav grid builder and the H4 shade bitmap it validates on. Tests: `arcade/tests/test_fang_maps.py`
    validator (M1-M5), runs ≤ 2 s: schema/bounds, reachability on the nav grid, village -> each vampire settlement
    30-90 s and water ≤ 10 s ± 3, **checked at Slow, Normal and Fast** (speed scales unit speed with the clock),
    every nest in shade all day on the shade bitmap with a shade-only path for L1-2 (or marked "night exit only"),
-   static budgets; no map-specific constants (a future generator must pass it). Deployed with step 4.
-4. **Skeleton: a world that already feels like the game** (game-builder + artist, art parts art-director brief ->
+   static budgets; no map-specific constants (a future generator must pass it). Deployed with step 4b.
+4a. **Look checkpoint** (art-director brief -> artist -> art-director review, then owner look + motion check;
+   matchmaker-frontend). Hero and vampire (model + idle/walk) and the herd animals in the Menagerie, terrain pieces
+   (ground sets, trees, river, palisade, nest spots, resource nodes) on the Terrain page, filmed with
+   `scripts/art-motion.py`, `review:` flags on. Tests: menagerie/terrain entries present, credits on /credits.
+   The in-game scene (4b) builds on what the owner OKs.
+4b. **Skeleton: a world that already feels like the game** (game-builder + artist, art parts art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Files: `arcade/catalog.py`
    (slug, lobby grid, settings), `arcade/games/fang.py`, `infra/k8s/apply.sh` (`ARCADE_GAMES`),
    `arcade-frontend/src/games/fang.ts` + `fangLogic.ts` + `fangScene.ts` (reusing `flintlockScene/Arena` where it
    fits), CC0 assets + CREDITS, `matchmaker-frontend/src/updates/Updates.test.tsx` GAMES list. Content: 3D map in
    the style-guide look (terrain, forest, river, village, settlement), day/night clock + speed + lighting, animated
-   hero (WASD) and vampire moving, per-side sight radius, win check, HUD clock. Tests: catalog/lobby, clock + speed
+   hero (WASD) and vampire moving, herds and resource nodes in real art (not boxes), per-side sight radius, win
+   check, HUD clock; the 256x256 launcher picture per `docs/art/game-listing.md` (no placeholder). Art Done means:
+   dusk/night/dawn colour keys; moonlit night, not pitch black; hero and vampire silhouettes readable from the game
+   camera at night; torch light reads as warm pools. Tests: catalog/lobby, clock + speed
    scaling, movement, win check, per-side view hides unseen vampires, HUD clock lands in the top bar, credits
    present, S2 tests for move + lobby settings. Perf from day one (cto): **T1** `test_fang_tick_at_max_load` with
    synthetic stand-in units at the max-load caps (night, 32 lights; median printed, ≤ 20 ms asserted) + one Pi
@@ -391,21 +417,29 @@ blocking questions until a play-testable version is live; open points use the de
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
-   wall/gate/watchtower/torch-brazier/bell/storehouse with HP; gates pass own side only; nav grid recomputed on
+   wall/gate/watchtower/torch-brazier/bell/storehouse with HP, soldiers shoot arrows; gates pass own side only; nav grid recomputed on
    build. Pathing (cto I1/I2): a build/destroy dirties only its footprint nav cells and bumps `nav_version`; A* is
    time-sliced (≤ 3 000 expansions per tick, resumes next tick) with a path cache by (start, goal, layer,
-   nav_version) and lazy repair. Art: villagers (walk/carry/chop), buildings, resources. Tests: gather/deliver/upkeep
+   nav_version) and lazy repair. Art: villagers (walk/carry/chop/strike), buildings, arrows. Showcase: workers and
+   soldiers in the Menagerie, buildings in the Stronghold (owner look + motion check). Art Done means: watchtower
+   platform clearly above the wall; wood vs stone upgrade look different; gate open/close animated; workers hold
+   tools/loads in hand, no foot slide; arrows fly and land; soldier strikes readable from the game camera; Build
+   popover icons are renders of the models (arcade-shop), resource icons per arcade-hud. Tests: gather/deliver/upkeep
    math, costs, caps (act past a cap is a no-op), gate rules, pathing around walls, cells touched = footprint, 60
    requests finish in ≤ 10 ticks within the expansion budget, cache hit = 0 expansions, build only via popover,
    resource counts in the HUD top bar, S2 tests for order/build/gate/bell, T1 re-run + B1.
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
-   sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire attack/feed/hide,
-   blood meter, sun burn, carcass. In-sun checks and L1-2 day pathing share **one shade bitmap** (cto H4, the one
+   sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/
+   burn/sleep clips, blood meter in a HUD slot in arcade-hud style, carcass. Showcase: those clips in the Menagerie
+   (motion review + owner check). Art Done means: feed, hide and burn not gory (smoke/embers, no blood spray); hide
+   is a visible drag or bury; vampire strikes readable from the game camera. In-sun checks and L1-2 day pathing share **one shade bitmap** (cto H4, the one
    step 3 validates), O(1) per vampire per tick, updated on build/destroy. Tests: each formula, an L2 path never
    crosses a sunlit cell, L5 burn matches the formula within 1%, hide removes evidence, combat TTK, sun warning lands
    in the HUD status slot, S2 tests for attack/feed/hide/nest pick, T1 re-run + B1.
-7. **Per-player knowledge** (game-dev + artist for markers; arcade-backend arcade-frontend matchmaker-frontend).
+7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
+   review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
+   (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.
    `arcade/games/perception.py` (on top of `base.py` `Sightings`): hero sight + manned watchtowers + alarm bell
    (direction in the HUD info slot) + reports when units reach the hero/bell; last-known markers greyed; 3D line of
    sight (walls block, towers see over). Sight cost cap (cto K5): ≤ 5 Hz per viewer time-sliced over 4 ticks, LOS
@@ -417,7 +451,9 @@ blocking questions until a play-testable version is live; open points use the de
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence
    (unhidden bodies/carcasses point to the vampire's direction for humans who see them); nest raids by day (sleeping
-   vampire fights only in nest shade). Art: bear/boar/wolf rigged + animated, enchanted look, evidence. Tests:
+   vampire fights only in nest shade). Art: bear/boar/wolf clips (motion review + owner check in the Menagerie),
+   enchanted look as a shared material swap (no glow ring), evidence. Art Done means: carcass/body readable from the
+   game camera by day and in torch light at night, no gore. Tests:
    ritual odds, day/night control switch, evidence direction, nest raid rules, "evidence found" in the HUD, S2
    tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1.
 9. **Bots, both sides** (game-dev; arcade-backend). Day bots gather/build by a simple plan; night humans hold
@@ -430,7 +466,8 @@ blocking questions until a play-testable version is live; open points use the de
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
     validator. Tests: map validator + formula tests updated.
-11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). From playtest notes:
+11. **Art polish** (art-director brief -> artist -> art-director review; arcade-frontend). Only polishes from
+    playtest notes (the night look already ships in 4b):
     lighting, silhouettes at night, sound (CC0 SFX + credits). B3 live pass (one short run): ≥ 30 fps median, p95
     ≤ 33 ms, R1-R3, A2 heap check, first-visit download ≤ 15 MB.
 12. **Ship v1** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Move remaining `next` items to
@@ -450,4 +487,7 @@ blocking questions until a play-testable version is live; open points use the de
 - A human who sees an unhidden carcass gets a direction; the bell gives a direction marker; no message ever
   appears over the 3D view (all in HUD slots); the human browser never shows a vampire it can't see.
 - The match ends with a winner when one side has no units alive; What's new lists the game.
+- Art: night silhouettes readable; watchtowers stand above walls; arrows fly and land; evidence readable by day and
+  in torch light; every asset on /credits; the launcher shows the 256x256 picture; the game's Menagerie / Terrain /
+  Stronghold entries are owner-checked (no `review:` flags left).
 - Recorded in "Built": `kubectl top` for the arcade-backend pod during the match, game traffic bytes/s.
