@@ -39,7 +39,8 @@ budgets for 12 players + a full village (villagers count still to set) + 6 vampi
 
 One fixed map in v1, as data (`vampire_maps.py`: heightfield, terrain zones, resource nodes, nest spots, spawn
 points, shade/occluder boxes), with a validator test (reachability, water within reach of the village, every nest spot
-in shade). A future generator emits the same format and must pass the same validator.
+in shade, village-to-vampire-settlement walk = 10-30% of a day at walk speed, owner Q11). The speed setting scales
+day/night and timers together with unit speeds so those shares hold. A future generator emits the same format and must pass the same validator.
 
 ## 3D in the simulation (owner Q10)
 

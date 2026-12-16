@@ -120,6 +120,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > "i think we start with a fixed map, learn what makes for a fun map, and then we build a rules engine to generate
   > dynamic maps in the future. id love to start with dynamic maps, but i dont think we'll reliably get something we
   > can tune if we don't start with something simple"
+- 2026-12-16, Q11/12 map size:
+  > "in terms of how big a map is, it is largely dependent on how far we expect a unit to be able to travel in the
+  > day/night cycle. i think walking from the human settlement to a vampire settlement should take between 10-30% of
+  > the day, leaving some time to do some sort of quest or action at the vampire settlement and make it home before
+  > night"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -194,6 +199,9 @@ outside is a choice with a price (matches "consequence of choice").
   uses it to influence the other characters (workers, soldiers, creatures), who act on their orders.
 - **Map:** start with **one fixed map**; learn what makes a map fun; later build a rules engine that generates dynamic
   maps. The fixed map is stored as data in the same format a generator will produce later.
+- **Map size comes from travel time:** walking from the human settlement to a vampire settlement takes **10-30% of
+  the day**, leaving time for a quest/action there and the walk home before night. (So vampires have a settlement:
+  their nest area.)
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -248,7 +256,11 @@ outside is a choice with a price (matches "consequence of choice").
 - *default (controls):* WASD moves your main character (movement only, arcade rule); mouse aims and selects; orders go
   to nearby followers through the command bar ("follow me", "gather here", "build this", "hold", "guard"). Camera
   follows your character (third-person top-down tilt).
-- *default (map size and layout):* about 5 x 5 screens. Village clearing near the centre-south; river and pond within
+- *default (map size):* at Normal speed (day 300 s) a walk to a vampire settlement is 30-90 s. Human walk speed is the
+  unit of the map: nearest vampire settlement ~30 s away, farthest ~90 s; the iron mine ~90 s too (a day mission);
+  water ~10 s. The speed setting scales the clock, never distances, so the 10-30% holds at every speed. Test: the
+  map validator checks walk times (path length / walk speed) against these shares.
+- *default (layout):* village clearing near the centre-south; river and pond within
   a short walk (water); forest ring around the village (wood, herds, wolves, nest spots); quarry on one side; iron
   mine a full day's round trip away (the risky mission); caves, a ruined crypt and cellars as vampire nest spots;
   hills for watchtower sight lines. Level-designer builds it from the game-designer's brief; the game-designer writes
