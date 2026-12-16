@@ -311,3 +311,66 @@ export class MessageQueue {
   }
 }
 
+
+// ------------------------------------------------------------------------- message log (bottom panel, G1/G2)
+/** The bottom panel's message log (docs/art/arcade-hud.md "Bottom-panel message log", CTO G1/G2): LOG_ROWS rows,
+ *  newest at the bottom; at most LOG_RATE new lines per second (the rest wait, at most LOG_ROWS of them, the oldest
+ *  waiting dropped first); identical text within LOG_MERGE_MS merges into one line with an "x2" count. */
+export const LOG_ROWS = 5, LOG_RATE = 4, LOG_MERGE_MS = 4000;
+/** A name in a log line is cut to this many characters (with "…") before the line is built, so the end survives. */
+export const LOG_NAME_MAX = 12;
+/** good: your kills and good news (brass); warn: your deaths (rust); teach: a mechanic explained (brass edge). */
+export type LogKind = "normal" | "good" | "warn" | "teach";
+export interface LogLine { text: string; kind: LogKind; count: number; at: number; rev: number }
+
+/** A log line's kind: a LogKind, or a legacy colour/kind mapped like the message line (msgKind). */
+export const logKind = (k?: string | null): LogKind => (k === "teach" ? "teach" : msgKind(k));
+
+/** A player name cut to LOG_NAME_MAX characters for a log line. */
+export const logName = (n: string) => (n.length > LOG_NAME_MAX ? `${n.slice(0, LOG_NAME_MAX)}…` : n);
+
+/** The log's lines (no DOM): a ring of LOG_ROWS slots; `head` is the newest. `version` bumps on every visible change,
+ *  each slot's line carries its own `rev`, so the Hud writes only what changed (D2). No allocation per tick. */
+export class LogRing {
+  readonly slots: (LogLine | null)[] = new Array(LOG_ROWS).fill(null);
+  head = LOG_ROWS - 1;
+  readonly pending: LogLine[] = [];
+  version = 0;
+  private sent = new Array(LOG_RATE).fill(-Infinity); // the last LOG_RATE release times (a ring)
+  private sentAt = 0;
+  private rev = 0;
+
+  post(text: string, kind: LogKind = "normal", now = 0) {
+    if (!text) return;
+    for (const l of this.slots) {
+      if (l && l.text === text && l.kind === kind && now - l.at < LOG_MERGE_MS) {
+        l.count++; l.at = now; l.rev = ++this.rev; this.version++;
+        return;
+      }
+    }
+    for (const l of this.pending) if (l.text === text && l.kind === kind) { l.count++; l.at = now; return; }
+    this.pending.push({ text, kind, count: 1, at: now, rev: 0 });
+    if (this.pending.length > LOG_ROWS) this.pending.shift(); // a flood: the oldest waiting line goes
+    this.tick(now);
+  }
+
+  /** Releases waiting lines while the rate allows (call once a frame; O(1) when nothing waits). */
+  tick(now: number) {
+    while (this.pending.length && now - this.sent[this.sentAt] >= 1000) {
+      const l = this.pending.shift()!;
+      l.at = now; l.rev = ++this.rev;
+      this.head = (this.head + 1) % LOG_ROWS;
+      this.slots[this.head] = l;
+      this.sent[this.sentAt] = now;
+      this.sentAt = (this.sentAt + 1) % LOG_RATE;
+      this.version++;
+    }
+  }
+
+  /** The visible lines, oldest first (tests). */
+  get lines(): string[] {
+    const out: string[] = [];
+    for (let i = 1; i <= LOG_ROWS; i++) { const l = this.slots[(this.head + i) % LOG_ROWS]; if (l) out.push(l.text); }
+    return out;
+  }
+}

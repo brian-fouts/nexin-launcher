@@ -2,7 +2,7 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { ROW_H, barLayout, coolStep, freeWidth } from "./commandBarLogic";
+import { ROW_H, barLayout, coolStep, freeWidth, leftWidth } from "./commandBarLogic";
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
 export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void };
@@ -34,8 +34,13 @@ export class CommandBar {
   private layers = new Map<string, { sweep: HTMLElement; fillbar: HTMLElement }>();
   private descs = new Map<string, string>();
   private height = 0;
+  /** The bottom-panel message log (hud.ts fills its rows; null in games without one). */
+  readonly log: HTMLDivElement | null = null;
+  /** With the log: a hovered tile's details cover the whole left column (log + status), only while hovered. */
+  private desc: HTMLDivElement | null = null;
+  private leftW = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement) {
+  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement, opts: { log?: boolean } = {}) {
     this.el.className = "cmdbar";
     const left = document.createElement("div");
     left.className = "cmdbar-left";
@@ -44,7 +49,14 @@ export class CommandBar {
     const statusBox = document.createElement("div"); // flex item; the status inside is a relayout boundary (CTO D7)
     statusBox.className = "cmdbar-status-box";
     statusBox.append(this.status);
-    left.append(statusBox);
+    if (opts.log) { // the log on top, the status shrinks to a 2-line strip under it (docs/art/arcade-hud.md)
+      this.el.classList.add("has-log");
+      this.log = document.createElement("div");
+      this.log.className = "hud-log";
+      this.desc = document.createElement("div");
+      this.desc.className = "cmdbar-desc";
+      left.append(this.log, statusBox, this.desc);
+    } else left.append(statusBox);
     this.grid.className = "cmdbar-grid";
     this.board.className = "hud-board";
     this.el.append(left, this.grid, this.board, this.hint); // the hint: across the bottom (hud.css)
@@ -83,11 +95,13 @@ export class CommandBar {
     if (!this.dirty) return this.height;
     this.dirty = false;
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
-    const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width);
+    const leftW = leftWidth(!!this.log, width);
+    if (leftW !== this.leftW) { this.leftW = leftW; this.el.style.setProperty("--hud-left-w", `${leftW}px`); }
+    const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width, leftW);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
-    this.boardFit = boardLayout(freeWidth(this.tiles.size, width), ROW_H);
+    this.boardFit = boardLayout(freeWidth(this.tiles.size, width, leftW), ROW_H);
     this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
     this.showBoard();
     if (height !== this.height) {
@@ -170,7 +184,7 @@ export class CommandBar {
     x.className = "hud-sel-text"; x.textContent = s.desc;
     d.append(t, x);
     this.descs.set(key, d.innerHTML);
-    if (this.hovered === key) this.status.innerHTML = d.innerHTML;
+    if (this.hovered === key) (this.desc ?? this.status).innerHTML = d.innerHTML;
   }
 
   /** A tile's button (a game hooks extra pointer handling on it, e.g. Flintlock's drag-to-swap slots). */
@@ -188,11 +202,16 @@ export class CommandBar {
   /** The selection panel's content (hud.ts); shown unless a tile is hovered. */
   setStatus(html: string) {
     this.statusHtml = html;
-    if (!this.hovered) patchHtml(this.status, html);
+    if (!this.hovered || this.desc) patchHtml(this.status, html);
   }
 
   private show(key: string | null) {
     this.hovered = key;
+    if (this.desc) { // the log stays; the details cover the left column while the pointer is on the tile
+      this.desc.innerHTML = key ? this.descs.get(key) ?? "" : "";
+      this.desc.classList.toggle("on", !!key);
+      return;
+    }
     this.status.innerHTML = key ? this.descs.get(key) ?? this.statusHtml : this.statusHtml;
   }
 

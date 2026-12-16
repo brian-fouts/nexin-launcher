@@ -54,7 +54,7 @@ export default function chonk(c: GameCtx): GameClient {
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
   // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
   // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-7 buy)
-  const shell = new Hud(c, { game: "chonk-sticks", onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
+  const shell = new Hud(c, { game: "chonk-sticks", log: true, onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
@@ -297,18 +297,18 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "bullseye") {
           if (hasSpot(e)) { gore(g, e, now, 60); fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" }); }
           play("e_cheer", { vol: 0.6 });
-          shell.message(bullseyeToast(e), "#ffd43b", "bullseye");
+          shell.log(bullseyeToast(e), "good"); // the bottom panel's log: things that happened
         } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
           play("headshot", { vol: 0.8 });
           if (hasSpot(e)) gore(g, e, now, 60);
           if (hasSpot(e)) fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });
-          shell.message(headshotToast(e), HEADSHOT_COLOR, "headshot");
+          shell.log(headshotToast(e));
         } else if (e.k === "kill") {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
           const kt = killToast(e, myId);
-          if (kt) shell.message(kt.text, kt.color, "kill"); // (keyed per kind: a burst replaces in place, CH3)
+          if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
             if (mine) floats.push({ text: p.text, color: p.color, t0: now + 120 * i, life: p.big ? 1600 : 1100, px: p.big ? 16 : 14 });
@@ -332,7 +332,7 @@ export default function chonk(c: GameCtx): GameClient {
           if (e.cut) shell.message(wallSaveText(e), SAVE_COLOR, "save");
           else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
         }
-        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.message(`${e.who} grabbed ${e.kind}`, SNACK[e.kind]?.[1], "snack"); }
+        else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.log(`${e.who} grabbed ${e.kind}`); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
         else if (e.k === "buy") { if (e.pid === myId) play("chips1|chips2", { vol: 0.5 }); if (e.lv === 20) shell.message(`${e.who} maxed ${stat?.stats[e.slot]?.label ?? e.slot}!`, "#ffd166", "maxed"); }

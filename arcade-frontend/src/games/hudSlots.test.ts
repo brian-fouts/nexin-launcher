@@ -6,10 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./hud.css?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  BOARD_GAP, BOARD_ROW, BOARD_W, MSG_BUSY_MS, MSG_MAX_PENDING, MSG_MS, MSG_STEP_MS, MessageQueue, boardLayout, boardRows, msgKind, safeColor,
+  BOARD_GAP, BOARD_ROW, BOARD_W, LOG_MERGE_MS, LOG_NAME_MAX, LOG_RATE, LOG_ROWS, LogRing, logKind, logName, MSG_BUSY_MS, MSG_MAX_PENDING, MSG_MS, MSG_STEP_MS, MessageQueue, boardLayout, boardRows, msgKind, safeColor,
   type ScoreRow,
 } from "./hudLogic";
-import { BAR_H, coolStep, freeWidth } from "./commandBarLogic";
+import { BAR_H, LOG_LEFT_W, LOG_LEFT_W_WIDE, ROW_H, barLayout, coolStep, freeWidth, leftWidth } from "./commandBarLogic";
 import { NoticeBuffer, NOTICE_HOLD } from "../noticeBuffer";
 
 // ------------------------------------------------------------------------------------------------ pure logic
@@ -329,5 +329,191 @@ describe("every slot is a fixed box (H2) and the page has no overlay toasts", ()
     expect(style).not.toMatch(/^\.(toasts|toast|lag) /m);
     for (const g of ["bounty", "chonk", "castle", "bling", "escape", "flintlock"]) expect(read(`./${g}.ts`), g).toMatch(/notice: (shell|hud)\.notice/);
     expect(read("./skimmer.ts")).toMatch(/notice: shell\.notice/); // Skimmer too: one message line, the HUD's (step 3)
+  });
+});
+
+// ------------------------------------------------------------------------------------------------ bottom-panel log
+describe("the message log (G1, G2): 5 rows, newest at the bottom, <= 4 new lines a second, x2 merges", () => {
+  it("50 posts in one frame: 4 shown at once, at most 5 wait (the oldest dropped), released at <= 4 a second", () => {
+    const q = new LogRing();
+    for (let i = 0; i < 50; i++) q.post(`kill ${i}`, "normal", 1000);
+    expect(q.lines).toEqual(["kill 0", "kill 1", "kill 2", "kill 3"]);
+    expect(q.pending.map((l) => l.text)).toEqual(["kill 45", "kill 46", "kill 47", "kill 48", "kill 49"]);
+    q.tick(1999);
+    expect(q.lines).toHaveLength(4); // still inside the second
+    q.tick(2000);
+    expect(q.lines).toEqual(["kill 0", "kill 1", "kill 2", "kill 3", "kill 45", "kill 46", "kill 47", "kill 48"].slice(-LOG_ROWS));
+    q.tick(3000);
+    expect(q.lines.at(-1)).toBe("kill 49");
+    expect(q.pending).toHaveLength(0);
+    expect(LOG_RATE).toBe(4);
+  });
+  it("identical text within LOG_MERGE_MS merges into the shown line with a count; later it is a new line", () => {
+    const q = new LogRing();
+    q.post("Ann grabbed speed", "normal", 0);
+    q.post("Ann grabbed speed", "normal", 500);
+    expect(q.lines).toEqual(["Ann grabbed speed"]);
+    expect(q.slots[q.head]!.count).toBe(2);
+    q.post("Ann grabbed speed", "normal", 500 + LOG_MERGE_MS);
+    expect(q.lines).toEqual(["Ann grabbed speed", "Ann grabbed speed"]);
+  });
+  it("kinds: legacy colours map like the message line, teach passes; names are cut to 12 characters", () => {
+    expect(logKind("teach")).toBe("teach");
+    expect(logKind("#ff8787")).toBe("warn");
+    expect(logKind("good")).toBe("good");
+    expect(logKind("javascript:x")).toBe("normal");
+    expect(logName("Abcdefghijklmnop")).toBe("Abcdefghijkl…");
+    expect(logName("Ann")).toBe("Ann");
+    expect(LOG_NAME_MAX).toBe(12);
+  });
+  it("the left column is 340 px below 1500, 400 from 1500 up, 260 without the log; the tiles and board take the rest", () => {
+    expect(leftWidth(true, 1280)).toBe(LOG_LEFT_W);
+    expect(leftWidth(true, 1499)).toBe(340);
+    expect(leftWidth(true, 1500)).toBe(LOG_LEFT_W_WIDE);
+    expect(leftWidth(true, 1920)).toBe(400);
+    expect(leftWidth(false, 1920)).toBe(260);
+    // Chonk at 1280 (Hook, 6 slots, Shop): 84 px tiles in one row and room for the one-column board (layout brief)
+    const L = barLayout(8, 1280, 340);
+    expect(L).toMatchObject({ cols: 8, rows: 1, tileW: 84, height: BAR_H });
+    expect(freeWidth(8, 1280, 340)).toBeGreaterThanOrEqual(BOARD_W);
+    expect(freeWidth(8, 1920, 400)).toBeGreaterThanOrEqual(4 * BOARD_W + 3 * BOARD_GAP); // 4 columns at 1920
+  });
+});
+
+describe("the Hud's log slot (G1, V1, H1, D2, S1)", () => {
+  let dom: MiniDom, hud: any, clock: number;
+  const within = (el: MiniEl, cls: string) => { for (let n: MiniEl | null = el; n; n = n.parent) if (n.classList.contains(cls)) return true; return false; };
+  const rows = () => dom.hud.all("hud-log-row");
+  const byAge = () => [4, 3, 2, 1, 0].map((a) => rows().find((r) => r.classList.contains(`a${a}`))!);
+  let reads = 0;
+
+  beforeEach(async () => {
+    dom = miniDom();
+    clock = 1000;
+    reads = 0;
+    (dom.document as any).querySelector = () => null;
+    (dom.canvas as any).parentElement = dom.stage;
+    vi.stubGlobal("document", dom.document);
+    vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, setTimeout: () => 1 }));
+    vi.stubGlobal("performance", { now: () => clock });
+    const { Hud } = await import("./hud");
+    hud = new Hud({ canvas: dom.canvas, g2: {} as any, hud: dom.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any,
+      { game: "test", log: true });
+    hud.setTiles([{ key: "a", hot: "1", label: "A", icon: "", desc: "does a", onClick: () => {} }]);
+    hud.fit();
+  });
+  afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it("the log is a fixed box at the top of the bottom panel's left column, with 5 rows, not in the top bar or over the canvas", () => {
+    hud.log("Ann killed Bob with hook", "good");
+    const log = dom.hud.all("hud-log")[0];
+    expect(within(log, "hud-bottom")).toBe(true);
+    expect(within(log, "cmdbar-left")).toBe(true);
+    expect(within(log, "hud-top")).toBe(false);
+    expect(log.parent!.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-log", "cmdbar-status-box", "cmdbar-desc"]);
+    expect(log.children).toHaveLength(LOG_ROWS);
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]);
+    expect(hud.bar.el.style["--hud-left-w"]).toBe("340px");
+    const newest = byAge()[4];
+    expect(newest.children[0].textContent).toBe("Ann killed Bob with hook");
+    expect(newest.className).toBe("hud-log-row a0 good");
+    expect(dom.hud.all("hud-msg-text").every((t) => t.textContent === "")).toBe(true); // not on the top line
+  });
+
+  it("50 posts in one frame leave at most 5 nodes, no layout reads, and the canvas never moves", () => {
+    for (const el of [dom.stage, dom.canvas, dom.hud]) for (const k of ["clientWidth", "clientHeight", "offsetHeight", "offsetWidth"])
+      Object.defineProperty(el, k, { get: () => { reads++; return 1280; }, configurable: true });
+    const before = { top: dom.canvas.style.top, height: dom.canvas.style.height, bar: hud.bar.el.style.height };
+    for (let i = 0; i < 50; i++) hud.log(`Player${i} killed Victim${i} with musket`, i % 2 ? "warn" : "normal");
+    clock += 16; hud.fit();
+    const log = dom.hud.all("hud-log")[0];
+    expect(log.children.length).toBeLessThanOrEqual(5);
+    expect(rows().length).toBeLessThanOrEqual(5);
+    expect(dom.hud.all("hud-log-text")).toHaveLength(5);
+    expect(reads).toBe(0);
+    expect({ top: dom.canvas.style.top, height: dom.canvas.style.height, bar: hud.bar.el.style.height }).toEqual(before);
+    for (let i = 0; i < 200; i++) { clock += 16; hud.fit(); } // the waiting lines drain at <= 4 a second
+    expect(hud.logShown.at(-1)).toBe("Player49 killed Victim49 with musket");
+    expect(rows().length).toBe(5);
+  });
+
+  it("newest at the bottom, older rows step down (one age class per row), the full text in the title", () => {
+    for (const t of ["one", "two", "three", "four"]) hud.log(t);
+    clock += 1000; hud.fit();
+    hud.log("five"); hud.log("six");
+    expect(byAge().map((r) => r.children[0].textContent)).toEqual(["two", "three", "four", "five", "six"]);
+    expect(byAge()[4].title).toBe("six");
+    const css2 = css.replace(/\n\s+/g, " ");
+    const op = (a: number) => Number(css2.match(new RegExp(`\\.hud-log-row\\.a${a} \\{[^}]*opacity: ([\\d.]+)`))![1]);
+    expect([0, 1, 2, 3, 4].map(op)).toEqual([1, 0.85, 0.7, 0.6, 0.55]);
+    expect(css2).toMatch(/\.hud-log-row\.a0 \{[^}]*animation: hud-log-in \.15s/);
+  });
+
+  it("D2: 100 steady frames write nothing; a repeat merges in place with x2", () => {
+    hud.log("Ann grabbed speed");
+    const w = hud.writes.log;
+    for (let i = 0; i < 100; i++) { clock += 16; hud.fit(); }
+    expect(hud.writes.log).toBe(w);
+    hud.log("Ann grabbed speed");
+    expect(hud.writes.log).toBe(w + 1);
+    expect(byAge()[4].children[1].textContent).toBe("x2");
+    expect(hud.logShown).toEqual(["Ann grabbed speed"]);
+  });
+
+  it("S1: a hostile name stays text", () => {
+    const evil = "<img src=x onerror=alert(1)>";
+    hud.log(`${evil} killed you`, "warn");
+    expect(byAge()[4].children[0].textContent).toBe(`${evil} killed you`);
+    expect(dom.hud.all("hud-log").flatMap((l) => [l.innerHTML, ...l.children.map((c) => c.innerHTML)]).join("")).not.toContain("<img");
+  });
+
+  it("a hovered tile's details cover the left column only while hovered; the status strip keeps the selection", () => {
+    hud.select({ title: "You (down)", respawn: "3" });
+    const tile = hud.bar.tileEl("a"), desc = dom.hud.all("cmdbar-desc")[0], status = dom.hud.all("cmdbar-status")[0];
+    tile.onpointerenter();
+    expect(desc.classList.contains("on")).toBe(true);
+    expect(desc.innerHTML).toContain("does a");
+    expect(status.innerHTML).toContain("Respawn");
+    tile.onpointerleave();
+    expect(desc.classList.contains("on")).toBe(false);
+  });
+
+  it("from 1500 px the column is 400 wide; a game without the log keeps 260 and log() falls back to the top line", async () => {
+    (dom.stage as any).clientWidth = 1920;
+    (dom.window.listeners.resize ?? []).forEach((f) => f({}));
+    hud.fit();
+    expect(hud.bar.el.style["--hud-left-w"]).toBe("400px");
+    const { Hud } = await import("./hud");
+    const d2 = miniDom();
+    (d2.canvas as any).parentElement = d2.stage;
+    const plain = new Hud({ canvas: d2.canvas, g2: {} as any, hud: d2.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any, { game: "t2" });
+    expect(d2.hud.all("hud-log")).toHaveLength(0);
+    expect((plain.bar.el.style as any)["--hud-left-w"]).toBe("260px");
+    plain.log("hello");
+    expect(d2.hud.all("hud-msg-text")[0].textContent).toBe("hello");
+    plain.destroy();
+  });
+});
+
+describe("the log's CSS: a fixed carved box (H2), the column width from one variable", () => {
+  const flat = css.replace(/\n\s+/g, " ");
+  const rule = (sel: string) => flat.match(new RegExp(`(^|\\n)${sel.replace(/\./g, "\\.").replace(/>/g, ">")} \\{([^}]*)\\}`))?.[2] ?? "";
+  it("92 px log, 16 px rows, 48 px status strip, recessed, ellipsized; the left column reads --hud-left-w", () => {
+    expect(rule(".hud-log")).toMatch(/height: 92px/);
+    expect(rule(".hud-log")).toContain("overflow: hidden");
+    expect(rule(".hud-log")).toContain("contain: strict");
+    expect(rule(".hud-log")).toContain("var(--hud-recess)");
+    expect(rule(".hud-log-row")).toMatch(/height: 16px/);
+    expect(rule(".hud-log-row")).toContain("font: 600 12px/16px");
+    expect(rule(".hud-log-text")).toContain("text-overflow: ellipsis");
+    expect(rule(".hud-log-row.good")).toContain("var(--hud-brass-hi)");
+    expect(rule(".hud-log-row.warn")).toContain("var(--hud-danger-text)");
+    expect(rule(".hud-log-row.teach")).toContain("inset 2px 0 0 var(--hud-brass)");
+    expect(rule(".cmdbar.has-log > .cmdbar-left")).toContain("width: var(--hud-left-w");
+    expect(rule(".cmdbar.has-log .cmdbar-status-box")).toContain("flex: 0 0 48px");
+    expect(92 + 6 + 48).toBe(ROW_H); // log + gap + status strip = the content row
+    expect(flat).toContain(".cmdbar.has-log .cmdbar-status > :nth-child(n+3) { display: none; }"); // a 2-line strip
+    expect(rule(".cmdbar.has-log .hud-sel-respawn")).toContain("order: -1"); // the countdown first
+    expect(rule(".cmdbar-desc")).toMatch(/background-color: #[0-9a-f]{6};/); // opaque: the log never shows through
   });
 });

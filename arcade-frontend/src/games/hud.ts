@@ -11,7 +11,7 @@ import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import { ROW_H } from "./commandBarLogic";
 import {
-  AffordTip, MessageQueue, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, LOG_ROWS, LogRing, MessageQueue, logKind, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -32,6 +32,9 @@ export interface HudOptions {
   /** Opt-in: camera jump buttons right of the camera toggle, all on one carved plate (Castle Squabble H / M / E). The
    *  game handles the hotkeys; a button's click calls onClick. */
   jumps?: JumpButton[];
+  /** Opt-in: the bottom panel's message log at the top of a wider left column (kills, deaths, pickups, teach lines:
+   *  things that happened; docs/art/arcade-hud.md "Bottom-panel message log"). Hud.log writes to it. */
+  log?: boolean;
 }
 
 /** A camera jump button: an inline SVG icon (no images, no emoji), the hotkey engraved bottom-right, words in the
@@ -78,8 +81,12 @@ export class Hud {
   private fpsEl: HTMLElement | null = null;
   private fpsCss = "";
   private goalBox: HTMLElement;
+  private logLines = new LogRing();
+  private logVersion = 0;
+  /** The log's 5 row nodes (G1: reused, never one per line) with their text and count spans, and what each shows. */
+  private logRows: { row: HTMLDivElement; text: HTMLSpanElement; n: HTMLSpanElement; rev: number; cls: string }[] = [];
   /** DOM writes per slot (tests: only on change; 100 steady frames = 0). */
-  writes = { msg: 0, goal: 0, board: 0, status: 0, hint: 0 };
+  writes = { msg: 0, goal: 0, board: 0, status: 0, hint: 0, log: 0 };
   cameraMode: CameraMode;
 
   constructor(private readonly c: GameCtx, private readonly opts: HudOptions) {
@@ -122,7 +129,17 @@ export class Hud {
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
     c.hud.append(this.top);
-    this.bar = new CommandBar(c.canvas, c.hud);
+    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log });
+    if (this.bar.log) {
+      for (let i = 0; i < LOG_ROWS; i++) {
+        const row = document.createElement("div"), text = document.createElement("span"), n = document.createElement("span");
+        text.className = "hud-log-text"; n.className = "hud-log-n";
+        row.append(text, n);
+        this.logRows.push({ row, text, n, rev: 0, cls: "" });
+        this.bar.log.append(row);
+      }
+      this.paintLog(true);
+    }
     this.bar.el.classList.add("hud-bottom");
     // the tip lives in the bottom panel's hint row (never over the world); click still dismisses it
     this.tipEl = this.bar.hint;
@@ -162,8 +179,10 @@ export class Hud {
   /** Lays the play area out between the top bar and the bottom panel and ages the message line (call every frame;
    *  cheap: no layout reads, no DOM writes unless something changed). */
   fit() {
-    this.msgs.tick(performance.now(), this.held);
+    const now = performance.now();
+    this.msgs.tick(now, this.held);
     this.paintMessages();
+    if (this.logRows.length) { this.logLines.tick(now); this.paintLog(); }
     const h = this.bar.fit();
     if (h === this.bottom) return;
     this.bottom = h;
@@ -181,6 +200,39 @@ export class Hud {
   message(text: string, color?: string, key?: string, top: boolean | "now" = false) {
     this.msgs.post(text, msgKind(color), key, top);
     this.paintMessages();
+  }
+
+  /** Adds a line to the bottom panel's log (something that happened: a kill, a death, a pickup, a teach line).
+   *  `kind`: "good" (your kills, good news), "warn" (your deaths), "teach" (a mechanic explained), "normal", or a
+   *  legacy colour. Games without the log (opts.log) get it on the top message line instead. */
+  log(text: string, kind?: string) {
+    if (!this.logRows.length) { this.message(text, kind); return; }
+    this.logLines.post(text, logKind(kind), performance.now());
+    this.paintLog();
+  }
+
+  /** The log's visible lines, oldest first (tests). */
+  get logShown(): string[] { return this.logLines.lines; }
+
+  /** Writes the log rows that changed: a new line rewrites one row's text and every row's age class (one class
+   *  each: position, opacity, the fade-in; D4); a merge rewrites that row's count. Nothing when nothing changed. */
+  private paintLog(force = false) {
+    const L = this.logLines;
+    if (!force && L.version === this.logVersion) return;
+    this.logVersion = L.version;
+    this.writes.log++;
+    for (let i = 0; i < LOG_ROWS; i++) {
+      const r = this.logRows[i], l = L.slots[i];
+      const age = (L.head - i + LOG_ROWS) % LOG_ROWS;
+      const cls = `hud-log-row a${age}${l ? ` ${l.kind}` : ""}`;
+      if (cls !== r.cls) { r.cls = cls; r.row.className = cls; }
+      if (l && l.rev !== r.rev) {
+        r.rev = l.rev;
+        r.text.textContent = l.text; // S1: text only
+        r.n.textContent = l.count > 1 ? `x${l.count}` : "";
+        r.row.title = l.count > 1 ? `${l.text} (x${l.count})` : l.text;
+      }
+    }
   }
 
   /** Takes the line with `key` off the message line. */

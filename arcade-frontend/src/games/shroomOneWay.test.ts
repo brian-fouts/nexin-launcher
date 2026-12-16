@@ -50,7 +50,7 @@ describe("band geometry from the server", () => {
     const escape = src("escape.ts");
     expect(escape).toMatch(/bandsOf\.set\(stat\.v, stat\.bd\)/);
     expect(escape).toMatch(/checkpoint: checkpointMoment\(me\.cr, g\.lvl\.bd\)/);
-    expect(escape).toMatch(/hud\.message\(reviveText\(e\), "good"\)/);
+    expect(escape).toMatch(/hud\.log\(reviveText\(e\), "good"\)/);
     expect(escape).not.toMatch(/c\.toast\(`\$\{e\.by\} saved/);
   });
 });

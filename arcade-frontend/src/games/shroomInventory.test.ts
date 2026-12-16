@@ -228,7 +228,7 @@ describe("grep: the old trip meter is gone", () => {
     expect(escape).not.toMatch(/Trip \$\{/);
     expect(escape).not.toMatch(/TRIP_DEATH|BAD TRIP 🍄/);
     expect(escape).not.toMatch(/text: "\+10"/); // the +10 shows in the score, not floating over the world
-    expect(escape).toMatch(/hud\.message\(deathText\(e\.who, e\.why\), "warn"\)/);
+    expect(escape).toMatch(/hud\.log\(deathText\(e\.who, e\.why\), e\.who === myName\(g\) \? "warn" : "normal"\)/); // the log: yours rust
   });
 
   it("no text on the canvas in any escape game (Shroom, Ice, Polar share escape.ts): pickups go to the HUD", () => {
@@ -240,6 +240,6 @@ describe("grep: the old trip meter is gone", () => {
     expect(escape).toMatch(/reviveTip\(g, me, g\.pl\)/);
     expect(escape).not.toMatch(/"ready…"|"GO!"/); // the respawn countdown left the canvas
     expect(escape).toMatch(/if \(me\?\.al && me\.rd > 0\) tip = readyText\(me\.rd\)/);
-    expect(escape).toMatch(/hud\.message\(pickupText\(e\.k, e\.who, .*\), "good", "pickup"\)/);
+    expect(escape).toMatch(/hud\.log\(pickupText\(e\.k, e\.who, .*\), "good"\)/); // the bottom panel's log
   });
 });

@@ -41,6 +41,8 @@ export const THEMES: Record<string, Theme> = {
 /** The flat board's landscape buffer (step 11): the theme's '#' tiles (deadly / deadly2, as bakeTiles' checker) as a
  *  pattern aligned to the tile grid, so the buffer and the map's own border are seamless. Built once per theme. */
 const banks = new Map<string, CanvasPattern | string>();
+/** Your name in this snapshot (a log line about you gets your colour). */
+const myName = (g: any): string | undefined => g.pl?.find((p: any) => p.id === g.me?.id)?.n;
 export function bankPattern(g: CanvasRenderingContext2D, theme: Theme, T: number): CanvasPattern | string {
   const key = `${theme.deadly}|${theme.deadly2}|${T}`;
   let p = banks.get(key);
@@ -103,7 +105,7 @@ export default function escape(c: GameCtx): GameClient {
   // the camera (owner: big maps scroll; "if the game world is larger than 1 screen, then I should be able to choose my
   // camera mode (follow or manual)"): the shared HUD's toggle or C; Manual pans with the arrow keys. S = stop.
   // (the camera toggle shows its own mode: no toast on a switch, owner 2026-12-13)
-  const hud = new Hud(c, { game: "escape", camera: "follow", onStop: () => c.send({ stop: 1 }) });
+  const hud = new Hud(c, { game: "escape", log: true, camera: "follow", onStop: () => c.send({ stop: 1 }) });
   let boostTile: boolean | null = null; // the Boost tile is on the bar for boost levels (set once per change of rule)
   // Shroom World: the 6 inventory tiles (keys 1-6), their looks, and the first level's one-at-a-time tips (step 5)
   let shroomBar: boolean | null = null;
@@ -326,8 +328,8 @@ export default function escape(c: GameCtx): GameClient {
         if (e.k === "die") {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
-          hud.message(deathText(e.who, e.why), "warn"); // the top bar's message line, never over the play view
-        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) hud.message(reviveText(e), "good"); } // the top bar's message line
+          hud.log(deathText(e.who, e.why), e.who === myName(g) ? "warn" : "normal"); // the bottom panel's log, never over the play view
+        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) hud.log(reviveText(e), "good"); } // the bottom panel's log
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
           c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
@@ -357,7 +359,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates" || e.k === "boots") { // the HUD message line, never floating text over the play view
           play("wrench", { vol: 0.5 });
-          hud.message(pickupText(e.k, e.who, e.who === g.pl.find((p: any) => p.id === g.me?.id)?.n), "good", "pickup");
+          hud.log(pickupText(e.k, e.who, e.who === myName(g)), "good");
         }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
       }

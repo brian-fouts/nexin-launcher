@@ -1,5 +1,10 @@
 // The WebGL/DOM-free part of commandBar.ts: how many tile columns fit and how tall the bar is (every tile visible).
 export const TILE_W = 84, TILE_H = 84, GAP = 6, LEFT_W = 260, PAD = 10;
+/** The left column in games with the bottom-panel message log (docs/art/arcade-hud.md "Bottom-panel message log"):
+ *  LOG_LEFT_W below LOG_WIDE_AT px of window width, LOG_LEFT_W_WIDE from it up. Other games keep LEFT_W. */
+export const LOG_LEFT_W = 340, LOG_LEFT_W_WIDE = 400, LOG_WIDE_AT = 1500;
+/** The left column's width for a game (with or without the log) at this window width (hud.css --hud-left-w). */
+export const leftWidth = (log: boolean, width: number) => (!log ? LEFT_W : width >= LOG_WIDE_AT ? LOG_LEFT_W_WIDE : LOG_LEFT_W);
 
 /** The bar's height in px: the same in every game, at every window size, whatever the tiles (owner 2026-12-11: "the
  *  size of the hud ... cannot change. ever. in any game for any reason"). Room for two rows of full-size tiles. */
@@ -12,8 +17,8 @@ const MIN_W = 60; // narrowest a tile gets before the tiles go to more (shorter)
 
 /** How `n` tiles sit in the fixed-height bar at this window width: as few rows as keep tiles at least MIN_W wide
  *  (narrower tiles before more rows; extra rows share BAR_H). `height` is always BAR_H. */
-export function barLayout(n: number, width: number): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
-  const room = Math.max(0, width - LEFT_W - 3 * PAD);
+export function barLayout(n: number, width: number, leftW = LEFT_W): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
+  const room = Math.max(0, width - leftW - 3 * PAD);
   const inner = ROW_H;
   const fit = (rows: number) => {
     const cols = Math.max(1, Math.ceil(Math.max(1, n) / rows));
@@ -52,10 +57,10 @@ export const nameFits = (label: string, charW = 6.8) =>
   nameLines(label, charW).length <= 2 && nameLines(label, charW).every((l) => l.length * charW <= NAME_W);
 
 /** The bottom panel's width left over right of the tiles at this window width (px): where the board goes (hud.ts). */
-export function freeWidth(n: number, width: number): number {
-  const room = Math.max(0, width - LEFT_W - 3 * PAD);
+export function freeWidth(n: number, width: number, leftW = LEFT_W): number {
+  const room = Math.max(0, width - leftW - 3 * PAD);
   if (n <= 0) return room;
-  const { cols, tileW } = barLayout(n, width);
+  const { cols, tileW } = barLayout(n, width, leftW);
   return Math.max(0, room - cols * (tileW + GAP) - PAD);
 }
 

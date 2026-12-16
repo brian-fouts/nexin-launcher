@@ -1,7 +1,8 @@
 // Feedback 3b0742a7 (plan docs/arcade/chonk-sticks.md step 1; CTO CH1-CH3 + hud-messages.md V1-V3; art-director
 // AD2-AD3): "the messages about who is getting hooked live in the hud". The real chonk client with the real shared Hud
-// in a tiny DOM: every kill/bullseye/headshot/snack/maxed/walk-to-stall line lands in the top bar's message line (never
-// ctx.toast), hostile names stay text, the Hook tile is 🪝 and cools with <= 21 style writes per cooldown.
+// in a tiny DOM: every maxed/walk-to-stall line lands in the top bar's message line (never ctx.toast); kill, bullseye,
+// headshot and snack lines (things that happened) land in the bottom panel's log (feedback 2026-12-17 step 2), never
+// on the top line; hostile names stay text, the Hook tile is 🪝 and cools with <= 21 style writes per cooldown.
 // (Score, board, respawn status and the V3 label grep: hudOverlays.test.ts.)
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
@@ -35,6 +36,9 @@ const state = (g: any, events: any[] = [], st?: unknown) => { clock += 16; clien
 const top = () => dom.hud.all("hud-top")[0];
 const bottom = () => dom.hud.all("hud-bottom")[0];
 const msgLine = () => dom.hud.all("hud-msg-line").filter((l) => l.classList.contains("on"));
+/** The log's rows that hold a line, oldest first (age class a4 .. a0). */
+const logRows = () => [4, 3, 2, 1, 0].map((a) => dom.hud.all("hud-log-row").find((r) => r.classList.contains(`a${a}`))!)
+  .filter((r) => r && r.title);
 const inside = (el: MiniEl, root: MiniEl) => { for (let n: MiniEl | null = el; n; n = n.parent) if (n === root) return true; return false; };
 
 beforeEach(async () => {
@@ -54,10 +58,22 @@ afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); }
 
 describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
   it.each([
-    ["kill", kill, /got you/],
-    ["bullseye", { k: "bullseye", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/],
-    ["headshot", { k: "headshot", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/],
-    ["snack", { k: "snack", who: "Bo", kind: "speed" }, /Bo grabbed speed/],
+    ["kill", kill, /got you/, "warn"],
+    ["bullseye", { k: "bullseye", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/, "good"],
+    ["headshot", { k: "headshot", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/, ""],
+    ["snack", { k: "snack", who: "Bo", kind: "speed" }, /Bo grabbed speed/, ""],
+  ])("a %s line lands in the bottom panel's log, never on the top line or ctx.toast", (_k, e, text, kind) => {
+    state(view(), [e]);
+    const rows = logRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].title).toMatch(text);
+    expect(rows[0].className).toBe(`hud-log-row a0${kind ? ` ${kind}` : " normal"}`);
+    expect(inside(rows[0], bottom())).toBe(true);
+    expect(msgLine()).toHaveLength(0);
+    expect(toasts).toEqual([]);
+  });
+
+  it.each([
     ["maxed", { k: "buy", pid: "x", who: "Bo", slot: SHOP.items[0].key, lv: 20 }, /Bo maxed/],
     ["Wall-cut save", { k: "save", x: 1, y: 1, v: "Cy", by: "Bo", cut: 1 }, /SAVED.*Bo's Wall.*Cy/],
   ])("a %s line lands in the top bar's message line, never ctx.toast", (_k, e, text) => {
@@ -69,12 +85,12 @@ describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
     expect(toasts).toEqual([]);
   });
 
-  it("CH3: a burst of kills replaces in place (keyed), and a hostile name stays plain text", () => {
+  it("CH3/G2: a burst of 20 kills in one second: 4 log lines at once (the rest wait), 5 row nodes, hostile names plain text", () => {
     for (let i = 0; i < 20; i++) state(view(), [{ ...kill, by: `${EVIL}${i}` }]);
-    const line = msgLine()[0];
-    expect(line.children[0].textContent).toBe(`${EVIL}19 got you`); // textContent, never markup
-    expect(line.innerHTML).toBe("");
-    expect(msgLine()).toHaveLength(1);
+    expect(logRows().map((r) => r.children[0].textContent)).toEqual([0, 1, 2, 3].map((i) => `${EVIL}${i} got you`)); // textContent
+    expect(dom.hud.all("hud-log-row")).toHaveLength(5);
+    for (const r of dom.hud.all("hud-log-row")) expect(r.innerHTML).toBe("");
+    expect(msgLine()).toHaveLength(0);
   });
 
   it("step 3a (HC12): a server on newer rules shows the reload notice in the top bar's message line; same rules: none", () => {

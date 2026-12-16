@@ -86,6 +86,11 @@ to choose my camera mode (follow or manual)".
   Manual). Castle Squabble (big map, step 6): Follow = your castle centred; Manual = arrows, screen edge, drag.
 - One-time tip the first time you can afford something in a shop (Bling, Castle; remembered per game in localStorage).
 - **Look:** all HUD styling is in `src/games/hud.css` (CSS variables first); the stone/iron art pass restyles only that file.
+- **Message log (feedback 2026-12-17 step 2):** games with `new Hud(c, { log: true })` (Chonk Sticks, the escape games;
+  Capture the Flag in step 7) get a 5-row log at the top of a wider left column (340 px, 400 px from 1500 px), the
+  status as a 2-line strip under it, a hovered tile's details over the whole column. `hud.log(text, kind)` takes what
+  *happened* (kills, deaths, bullseyes, headshots, revives, pickups, teach lines); the top message line keeps "now"
+  notices. Layout: docs/art/arcade-hud.md "Bottom-panel message log + CTF layout"; limits: hud-messages.md D5.
 
 ## Play area stays clear: HUD message slots (owner 2026-12-13)
 

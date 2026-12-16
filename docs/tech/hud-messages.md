@@ -35,6 +35,16 @@ only because it runs per event); TD `App` re-renders the whole 800-line tree on 
 - D5. Message queue: one visible line, ~4 s each, max 8 pending; same `key` replaces in place; identical text within
   the TTL is coalesced (x2 counter) instead of queued. `post` and the per-frame check are O(queue), no allocation per
   frame when nothing changes.
+  **Bottom-panel log (feedback 2026-12-17, CTO G1/G2; replaces this single line for "what happened" lines in the
+  games that opt in with `Hud` `log: true`: Chonk Sticks, the escape games, later Capture the Flag):** a fixed 92 px
+  box at the top of the bottom panel's left column (`.hud-log`, `contain: strict`; the column is 340 px, 400 px from
+  1500 px: `commandBarLogic.leftWidth`, CSS `--hud-left-w`), 5 rows, newest at the bottom. Exactly 5 row nodes, made
+  once and reused (`LogRing` in hudLogic.ts is a ring of 5 slots; text via `textContent`, S1); a new line rewrites one
+  row's text and each row's single age class (place by transform, opacity, 150 ms fade-in on the newest: D4).
+  Identical text within 4 s merges (x2). At most 4 new lines per second; the rest wait (at most 5, the oldest waiting
+  dropped first). `Hud.log` writes only on change (`writes.log`; 100 steady frames = 0) and reads no layout. Tests
+  (hudSlots.test.ts): 50 posts in one frame leave 5 row nodes, 0 layout reads, the canvas unmoved. The top message
+  line keeps "now" notices only. Games without the log: `Hud.log` falls back to the top line.
 - D6. Arcade measurement: 10 s of the heaviest scene (Castle Squabble late game; Flintlock 8 players with kill feed),
   4x throttle: HUD update (all `hud.*` calls in the frame) p95 ≤ 1 ms, Recalculate Style + Layout attributable to the HUD
   p95 ≤ 1 ms per frame, no forced reflow warnings in the console/Performance panel.

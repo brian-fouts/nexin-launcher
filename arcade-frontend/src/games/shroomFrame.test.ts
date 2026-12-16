@@ -386,11 +386,12 @@ describe("Shroom World inventory texts stay in the HUD (step 5, owner: play area
     for (const t of texts) expect(t).not.toMatch(/press 1|eat/i);
   });
 
-  it("a bad trip death: the message line says so; no toast over the play view, nothing on the canvas", async () => {
+  it("a bad trip death: the bottom panel's log says so; no toast over the play view, nothing on the canvas", async () => {
     const toasts: string[] = [];
     const { calls, texts } = await run({ su: 0, inv: 0, act: [], al: false },
       [{ k: "die", x: 2064, y: 1360, who: "Bench", why: "bad trip: 3 shrooms active", c: 0 }]);
-    expect(calls("message").map((a) => a[0])).toContain("Bad trip (3 shrooms): Bench");
+    expect(calls("log").map((a) => a[0])).toContain("Bad trip (3 shrooms): Bench");
+    expect(calls("message").map((a) => a[0])).not.toContain("Bad trip (3 shrooms): Bench"); // not on the top line
     expect(toasts).toEqual([]);
     for (const t of texts) expect(t).not.toMatch(/bad trip/i);
   });
