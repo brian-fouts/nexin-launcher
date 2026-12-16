@@ -34,24 +34,23 @@ Design tests that follow from this (every rule added later is checked against th
   means a new answer (game-designer checks choice viability with math).
 - **Synergy.** Choices combine (with teammates and with your own earlier choices) into more than their sum.
 
-## Open questions (one at a time, answers recorded here)
+## Open questions (fixed list of 12, asked in order, shown as "n/12")
 
-1. **Who plays which side, and what does a player control?** e.g. one human player = a whole settlement (RTS:
-   many villagers) vs one human player = one villager; vampires = one vampire lord per player? Team sizes, and
-   are bots allowed on either side?
-2. Day/night length and how many cycles a match should last (target match length).
-3. Daytime vampire creatures: which creatures (bats, wolves, rats, crows, ...), how they get enchanted, what they may
-   do (scout, steal, sabotage, fight).
-4. What capture, kill and possess each do. Does a captured human become a vampire, a thrall, or food? Does possession
-   give control of the human (and for how long)?
-5. Can humans find and attack hiding vampires by day? What happens to a vampire in sunlight?
-6. Resources and buildings (wood/stone/food? garlic, silver, holy water? walls, gates, towers, torches, traps?).
-7. Win-condition details: do enchanted creatures count as "units alive"? Is there a time limit or a sunrise that
-   ends the match?
-8. Look: 2D canvas (like Castle Squabble) or 3D three.js (like Flintlock Flags)? Theme/tone (spooky-serious,
-   cartoony)?
-9. Map: one fixed map, several, or generated? Size (fits one screen or bigger with camera)?
-10. Name of the game.
+Owner 2026-12-16: "you need to tell me how many questions are left with every question". This list does not grow:
+new follow-ups get a sensible default written into Rules (marked *default*) unless they block the build.
+
+1. Day/night length and match length; does the match end after N nights or only on a wipe?
+2. Daytime vampire creatures: which, how they get enchanted, what they may do.
+3. Capture, kill, possess: what each does to a human.
+4. Enchanted/influenced humans: what they do, and can humans cure them?
+5. Blood: how it drains, what it comes from, what happens at zero.
+6. Sunlight: what it does to a vampire, and can humans find and attack hiding vampires by day?
+7. Resources and buildings (what to gather, what to build).
+8. The human hero's extra verbs.
+9. Win details: do creatures/enchanted humans keep the vampire side alive; is a dead vampire out for good?
+10. Look: 2D canvas or 3D three.js; tone (spooky-serious, cartoony).
+11. Map: fixed, several, or generated; size.
+12. Name.
 
 ## Owner answers
 
@@ -93,14 +92,8 @@ Humans have to go out to survive and to build, and going out is exactly what exp
 Vampires have to feed, so they have to come close to the humans. Both sides are forced into contact, and every trip
 outside is a choice with a price (matches "consequence of choice").
 
-### Follow-ups raised (asked later, one at a time)
-- Who may order which villagers when several humans share the village (anyone orders anyone, or claimed groups)?
-- The human hero's extra verbs (e.g. rally, build special defenses, cure enchantment, light torches, inspire).
-- What does an influenced/enchanted human do: spy, sabotage, open a gate, walk out at night, fight for the vampire?
-  Can humans cure it?
-- How blood works: a meter that drains over time? Fed by humans only, or by animals too? What happens at zero?
-- Is the vampire's death the end for that player (the "no units alive" rule), or do enchanted creatures/humans keep the
-  side alive?
+### Defaults (not asked; owner can override any time)
+- *default:* any human player can order any villager (shared control, like shared bases in Castle Squabble).
 
 Not written yet beyond this: filled in as the questions are answered. Shared arcade rules that already apply:
 shared HUD with fixed message slots, play area stays clear, WASD = movement only, shop is a popover, game view fills
