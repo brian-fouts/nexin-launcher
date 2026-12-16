@@ -61,6 +61,10 @@ Design tests that follow from this (every rule added later is checked against th
   > able to control. also, humans that venture away from their settlement can become influenced/enchanted. vampires
   > need to consume blood to survive, and humans need to leave the protection of their settlements to gather resources
   > to survive and construct defenses"
+- 2026-12-16, Q1 (team structure):
+  > "human team is either controlled by bots, one, or many players. part of the fun is the social aspect of sharing
+  > challenges, victories, and defeats with friends. so each team needs to support at least 2 people, but could scale
+  > further"
 
 ## Rules
 
@@ -69,6 +73,11 @@ Design tests that follow from this (every rule added later is checked against th
 - **Vampire player, day:** the vampire hides; the player controls the creatures it has enchanted.
 - **Enchanting humans:** humans who venture away from their settlement can become influenced/enchanted.
 - **Blood:** vampires must consume blood to survive (blood is the vampires' survival resource).
+- **Teams:** the human team can be all bots, one player, or many players. Each team (humans and vampires) supports at
+  least 2 people and can scale further (max still to set). So a vampire team can have several vampires, one per player.
+  Bots fill seats (bots perceive fairly, arcade rule).
+- **Social fun (owner):** shared challenges, victories and defeats with friends. Team play must give teammates reasons
+  to coordinate (cover each other outside the walls, split jobs by day, gang up at night).
 - **Humans must go out:** resources for survival and for defenses are outside the settlement's protection.
 
 ### Core tension this creates (follows from the answers)
@@ -77,6 +86,8 @@ Vampires have to feed, so they have to come close to the humans. Both sides are 
 outside is a choice with a price (matches "consequence of choice").
 
 ### Follow-ups raised (asked later, one at a time)
+- What one human player controls (one villager, a group, or the whole settlement shared with teammates). Asked next.
+- Max players per team, and the ratio humans : vampires.
 - What does an influenced/enchanted human do: spy, sabotage, open a gate, walk out at night, fight for the vampire?
   Can humans cure it?
 - How blood works: a meter that drains over time? Fed by humans only, or by animals too? What happens at zero?
