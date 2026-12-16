@@ -1,0 +1,48 @@
+# Technical plan: Vampire game (DRAFT)
+
+Design: [docs/arcade/vampire-game.md](../arcade/vampire-game.md). Status 2026-12-16: skeleton. Numbers and steps get
+firmed up once the design's open questions 1-4 and 8 are answered; the cto reviews the plan before any build.
+
+## Where it lives (follows the arcade architecture, docs/arcade/README.md)
+
+- **Backend:** `arcade-backend/arcade/games/vampire.py` (+ `vampire_maps.py` if maps are data), a plain Python
+  `Game` class (`add_player`, `command`, `step`, `view`), never awaits. One entry in `arcade/catalog.py`
+  (slug `vampire` until named, players, settings schema). Server-authoritative: browsers send inputs only.
+- **Frontend:** `arcade-frontend/src/games/vampire.ts` + DOM-free `vampireLogic.ts` (tested with vitest). Shared
+  `hud.ts` / `commandBar.ts`. 2D canvas or three.js depending on design question 8.
+- **Infra:** none new. Same arcade-backend/arcade-frontend pods, host `arcade.loki-console.com/<slug>`. Launcher
+  listing + credentials through `nexin.py` / `ensure_game_app` in `infra/k8s/apply.sh`.
+- **Deploy:** `scripts/deploy.sh arcade-backend arcade-frontend`. Tests: `scripts/test-backend.sh arcade-backend`,
+  `scripts/test-frontend.sh arcade-frontend`.
+
+## Systems the design needs (whatever the answers)
+
+| System | Notes |
+|---|---|
+| Day/night clock | Server-owned phase + time-to-next-phase in every view; HUD top bar shows it (not over the play area). Lighting on the client follows it. |
+| Fog of war + light | Per-player views. Vision radius depends on phase and light sources (torches, fires, buildings). No shared perception helper exists in arcade-backend yet: build one here (`arcade/games/perception.py`: `can_see(viewer, target)` + last-seen memory) so bots and views use the same rule, and later games can reuse it. |
+| Asymmetric sides | Separate unit tables and command sets per side; per-side views (humans never receive hidden vampire positions). |
+| Economy + building | Gather/deliver, build grid or free placement, walls with HP and gates that own units pass. Reuse Castle Squabble's slot index pattern (tech U2) if grid-based. |
+| Unit conversion | Capture/possess moves a unit between sides (owner and team change, stats change). One code path, tested both ways. |
+| Pathing around walls | Walls make pathfinding matter (attackers path to the weakest point / gates). Grid A* over a coarse nav grid, recomputed only when buildings change. |
+| Bots, both sides | Day bots: gather/build by a simple plan. Night bots: vampire picks a target it can see or remembers; humans hold inside walls. Fair perception rule applies. |
+| Win check | Each tick: a side with no live units loses (which units count is design question 7). |
+
+## Budgets (carried over from the arcade baseline, cto confirms)
+
+- Server tick ≤ 10 ms median on a Pi 5 at the design's max units; CI test asserts the ceiling and prints the number.
+- Snapshot ≤ 10 KB per player steady state; static things (buildings, walls) sent only when they change (Castle U5).
+- Client frame budget as in Castle P2 (2D) or Flintlock (3D).
+- Input through the existing InputLimiter; every `act` validates ownership, side, phase and cost on the server.
+
+## Build steps (outline; filled in after the design questions)
+
+1. Playable skeleton: catalog entry, map, day/night clock, one human unit type and one vampire, move + attack, win
+   check, HUD clock. Deploy so the owner can play it in the launcher.
+2. Economy + buildings (day loop).
+3. Night: capture / kill / possess and conversion.
+4. Daytime vampire creatures.
+5. Bots on both sides (fair perception).
+6. Art pass (art-director brief, then artist), balance pass (game-designer).
+
+Each step: tests, `updatesData.ts` "next" entry when planned and "new" when shipped, deploy, verifier on the live site.
