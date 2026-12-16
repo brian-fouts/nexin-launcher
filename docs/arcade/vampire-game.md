@@ -43,7 +43,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 2. ~~Daytime vampire creatures~~ answered 2026-12-16.
 3. ~~Capture, kill, possess~~ answered 2026-12-16 (capture parked: "lets revisit that later").
 4. ~~Influenced humans and cures~~ answered 2026-12-16.
-5. Blood: how it drains, what it comes from, what happens at zero.
+5. ~~Blood~~ answered 2026-12-16.
 6. Sunlight: what it does to a vampire, and can humans find and attack hiding vampires by day?
 7. Resources and buildings (what to gather, what to build).
 8. The human hero's extra verbs.
@@ -87,6 +87,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > "i think a possessed human is a big deal and for now once the vampire has it, its theirs until it expires. it wont
   > happen every round for sure. maybe not every game. so there shouldn't be an easy way to cure the human. the cure is
   > for the humans to kick them out of the settlement or execute them"
+- 2026-12-16, Q5/12 blood:
+  > "humans and vampires can use the same animals to survive. the humans take the whole animal and the vampire just
+  > takes the blood. this can be another way to find vampires if the vampires dont hide the kills properly. vampires
+  > rejuvinate and level up by feeding off of humans. they can rejuvinate to a lesser extent by feeding off of animals,
+  > but they won't level up and become more powerful"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -132,6 +137,10 @@ outside is a choice with a price (matches "consequence of choice").
 - **Possession is rare and permanent:** "influenced/enchanted" humans = possessed (one mechanic). A big deal: not
   every round, maybe not every game. No cure. The humans' only answers: **banish** the human from the settlement or
   **execute** them.
+- **Shared animals:** humans and vampires survive on the same animals. Humans take the whole animal (food); a vampire
+  takes only the blood and leaves a drained carcass. A drained carcass that isn't hidden is evidence that leads the
+  humans to the vampire.
+- **Feeding:** on humans = rejuvenate + level up. On animals = rejuvenate less, never level up.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -144,6 +153,11 @@ outside is a choice with a price (matches "consequence of choice").
 - *default:* banish and execute are hero verbs on a human in the village (execute takes a few seconds, can't be
   undone). A banished human walks out: if possessed, it keeps serving its vampire outside; if innocent, it is lost to
   the village and alone in the dark.
+- *default:* blood is the vampire's health bar and food: it drains slowly all the time and faster in sunlight or when
+  hurt. At zero the vampire starves: it gets weak and slow, then dies after one more night without feeding.
+- *default:* "hide the kill" is a vampire verb (a few seconds: drag into bushes, bury, sink in water). Hidden carcasses
+  and bodies leave no evidence; unhidden ones stay until found or the next day ends.
+- *default:* hunting the shared animals thins the herds both sides need; herds regrow slowly each day.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
@@ -152,7 +166,7 @@ outside is a choice with a price (matches "consequence of choice").
   through the next day and stay until killed.
 - *default:* channel 3 s; blood paid up front. Success chance = tier base x share of the channel finished without
   being hit or moving. A failed attempt spends the blood and alerts the creature (it flees or fights).
-- *default:* vampire level comes from blood drunk (from humans; animals give a little).
+- *default:* vampire level comes only from human blood (owner Q5: animals never level up).
 - *default:* creature verbs: all scout; big ones fight and batter walls/gates; medium ones hunt lone villagers; small
   ones slip inside to spy, steal and sabotage (e.g. snuff torches, spoil food).
 - *default:* speed setting choices Slow (x1.5 time), Normal, Fast (x0.6 time).
