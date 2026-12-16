@@ -56,7 +56,7 @@ lights (nearest N torches cast light, the rest are baked glow) and test the fram
 - Client frame budget as in Castle P2 (2D) or Flintlock (3D).
 - Input through the existing InputLimiter; every `act` validates ownership, side, phase and cost on the server.
 
-## First iteration (proposed 2026-12-16, owner to confirm scope)
+## First iteration (scope confirmed by owner 2026-12-16)
 
 Goal: a playable 1 v bots to 6v6 match on the live launcher that already has the core tension: humans must go out by
 day, vampires must feed by night, and evidence links the two. Everything else is layered on after playtests.
@@ -75,6 +75,8 @@ day, vampires must feed by night, and evidence links the two. Everything else is
   direction. Nest raids by day.
 - Per-player knowledge: hero sight + manned watchtowers + alarm bell; last-known markers.
 - Win: all vampires dead / all humans dead. Bots on both sides with fair perception.
+
+Owner on possession in v1: "lets say that isn't essential for the first version".
 
 **Later (after playtests)**: possession + sickness (natural and vampire), banish/execute, turning humans and
 inhabiting hosts, tracking dogs + kennel + blood trails, small creatures (crow, owl, rat, bat), iron + mine, traps,
