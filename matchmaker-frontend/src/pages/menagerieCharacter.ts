@@ -272,7 +272,7 @@ export class CharacterActor {
         this.wingsUp = up
       }
     }
-    body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$|^RigPelvis(_\d+)?$/.test(o.name)) this.hips = o }) // RigPelvis: the red deer
+    body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$/.test(o.name)) this.hips = o })
     if (hasWings(body) && this.hips) this.reach = this.measureReach(body, animations, this.hips)
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
     this.position.copy(at)
