@@ -47,7 +47,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 6. ~~Sunlight~~ answered 2026-12-16 (nest raids got a default).
 7. ~~Resources and buildings~~ answered 2026-12-16.
 8. ~~The human hero's extra verbs~~ answered 2026-12-16.
-9. Win details: do creatures/enchanted humans keep the vampire side alive; is a dead vampire out for good?
+9. ~~Win details~~ answered 2026-12-16.
 10. Look: 2D canvas or 3D three.js; tone (spooky-serious, cartoony).
 11. Map: fixed, several, or generated; size.
 12. Name.
@@ -105,6 +105,12 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > soldiers are effectively the consequence of the human player's command. but access to information is not
   > immediate. a vampire attack on the south end of town isn't instantly known by the north end without line of sight,
   > alarm bells, signal fires, or crossing that path."
+- 2026-12-16, Q9/12 win and vampire death:
+  > "the vampires lose if all vampires are dead. when a vampire dies, they can inhabit any possessed or controlled
+  > unit. i think a vampire should be able to transform a human into a vampire if they lose a member of their coven,
+  > but that vampire will be substantially weaker in some cases. worker: remains at low level, soldier: can level up a
+  > bit beyond worker. hero: can become a full on vampire but starts off less pwerful than a player that starts as a
+  > vampire. maybe a vampire starts at level 3 or something and a freshly minted vampire is level 1"
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -166,6 +172,13 @@ outside is a choice with a price (matches "consequence of choice").
 - **Information travels (key rule):** a player does not know what happens out of sight. An attack on the south end
   isn't known in the north without line of sight, **alarm bells**, **signal fires**, or someone crossing that path.
   Knowledge is per player, not shared team vision.
+- **Vampires lose** when all vampires are dead (creatures and possessed humans don't count as vampires).
+- **Vampire death:** a dying vampire can inhabit any possessed human or enchanted creature it controls, and goes on
+  from that body.
+- **Turning (coven):** when the coven loses a member, a vampire can transform a human into a vampire. The new vampire
+  starts at **level 1** and is capped by what it was: worker = stays low level; soldier = can level a bit beyond a
+  worker; hero = can become a full vampire. Vampires who start as vampires begin at **level 3**.
+- **Humans lose** when no humans are alive (workers, soldiers, heroes).
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -205,6 +218,16 @@ outside is a choice with a price (matches "consequence of choice").
 - *default (orders):* orders reach units instantly (keeps control playable); only information is delayed.
 - *default (quests):* a quest is a hero-led mission outside the walls with a goal the map offers each day (clear a
   wolf den, reach the iron mine, follow a blood trail, rescue a lost worker).
+- *default (level caps):* worker-born vampire max level 2, soldier-born max 4, hero-born and starting vampires max 8.
+- *default (inhabit):* the vampire's player takes over the host; a hosted body has the vampire's verbs except
+  feeding-to-level and turning, and must feed to grow a new vampire body (a hosted body heals into a level-1 vampire
+  after one night of feeding). If a vampire dies with no host, its player joins as a spectator for their team, or
+  takes over a newly turned vampire.
+- *default (turning a hero):* if a human player's hero is turned, that player switches to the vampire team and plays
+  the new vampire (side counts may become uneven: that is the consequence). A human player whose hero dies otherwise
+  promotes a soldier to hero after 30 s.
+- *default:* turning takes a full channel on a human caught alone at night, like possession, and only while the coven
+  is below its starting size.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
