@@ -45,7 +45,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 4. ~~Influenced humans and cures~~ answered 2026-12-16.
 5. ~~Blood~~ answered 2026-12-16.
 6. ~~Sunlight~~ answered 2026-12-16 (nest raids got a default).
-7. Resources and buildings (what to gather, what to build).
+7. ~~Resources and buildings~~ answered 2026-12-16.
 8. The human hero's extra verbs.
 9. Win details: do creatures/enchanted humans keep the vampire side alive; is a dead vampire out for good?
 10. Look: 2D canvas or 3D three.js; tone (spooky-serious, cartoony).
@@ -97,6 +97,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   > i think the game wont even let them path to the daylight. at a high enough level, i think the vampire can survive
   > in the sun for very brief periods of time, but they have to hop between shadows because it becomes exponentially
   > more damaging the longer they remain in the sun"
+- 2026-12-16, Q7/12 resources and buildings: > "lets say that resources include: food, water, wood, stone, iron. all of
+  those buildings make sense" (the buildings offered: walls, gates, watchtowers, torches/braziers, traps, kennel, chapel)
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
 
 ## Rules
@@ -149,6 +151,8 @@ outside is a choice with a price (matches "consequence of choice").
 - **Sunlight:** a vampire in the sun loses health over time at a rate inversely proportional to its level. Level 1:
   the game won't let it path into daylight. High levels: can survive very brief sun exposure, hopping between
   shadows, because the damage grows exponentially the longer it stays in the sun.
+- **Resources:** food, water, wood, stone, iron (5 HUD top-bar slots; the shared HUD has 6).
+- **Buildings:** walls, gates, watchtowers, torches/braziers, traps, kennel (dogs), chapel.
 - **Capture:** parked; owner will revisit. Not in v1.
 
 ### Defaults (not asked; owner can override any time)
@@ -172,6 +176,15 @@ outside is a choice with a price (matches "consequence of choice").
 - *default (nest raids):* by day a vampire sleeps in its nest (a hidden spot it picks: cave, cellar, crypt, deep
   woods). Humans who find it (blood trail, dog, carcass, scouting) can attack it there. A sleeping vampire wakes when
   attacked and fights, but only inside the nest's shade. Burning the nest or breaking its roof lets the sun in.
+- *default (upkeep):* every villager eats 1 food and drinks 1 water per day; short of either, they slow down and
+  then fall sick (natural sickness, which muddies the possession hunt).
+- *default (where):* food = hunting the shared herds, berries, later a farm plot; water = river/pond outside, later a
+  well (stone); wood = forest; stone = quarry; iron = a far, dangerous mine.
+- *default (buildings):* walls (wood, then stone upgrade), gates (only your side opens them), watchtower (wood + stone,
+  sees far, archer post), torch/brazier (wood each night; light pushes back vampire vision advantage, shadows inside
+  the light are gone), traps (iron; snare or spikes, hidden from vampires), kennel (food; trains tracking dogs),
+  chapel (stone; villagers inside at night can't be possessed and recover from natural sickness, does NOT reveal
+  possession), well (stone; water inside the walls), storehouse (deliver point). Costs set by the game-designer.
 - *default:* possession sickness shows in 3 stages over about 2 days: none, pale (seen only up close / by the hero),
   coughing and slow (seen by all). Natural sickness only ever reaches the pale look and passes after a day.
 - *default:* tiers (level needed): L1 bear, boar, ox (big, strong, slow, seen from far); L2 wolf, wild dog; L3 crow,
