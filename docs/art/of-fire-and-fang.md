@@ -57,7 +57,7 @@ sprite on the ground (L1). Transitions lerp uniforms and fog only (L3). Shadow: 
 
 | Phase (Normal speed) | Directional | Hemisphere sky / ground | Fog | Look |
 |---|---|---|---|---|
-| **Day** (300 s) | sun `#fff1dc`, 1.0, elevation 35-45°, from the south (matches the shade in fang_maps.py) | `#b8c4cf` / `#4a4234`, 0.45 | `#9aa3a3`, far 220-300 m | overcast-bright autumn; shadows soft but clearly there (shade is gameplay: tree and building shade must be visible on the ground) |
+| **Day** (300 s) | sun `#fff1dc`, 1.0; direction from `sun(s)` (1.4a: east → south → west, 10-50°) | `#b8c4cf` / `#4a4234`, 0.45 | `#9aa3a3`, far 220-300 m | overcast-bright autumn; shadows soft but clearly there (shade is gameplay: tree and building shade must be visible on the ground) |
 | **Dusk** (last 20 s of day) | sun `#ffb27a`, 0.6, elevation 8-12°, from the south-west (long shadows); ground mean between Night and Day, never below Night | `#c9805a` / `#2e2630`, 0.35 | `#6e5560`, 140-200 m | amber to violet; torches visibly light up here |
 | **Night** (240 s) | moon `#9fb3d9`, 0.30-0.40, elevation 45°, from the north | `#2b3550` / `#14121a`, 0.30 as hue; intensity is whatever meets the targets (4a: sky fill ~9.5x, exposure 1.9) | `#1a2030`, 60-120 m | **moonlit, never pitch black** (targets below) |
 | **Dawn** (first 20 s) | sun `#e8b8a8`, 0.5, elevation 8-12° | `#8c95a8` / `#2e2a2e`, 0.35 | `#a0a2a8` mist, 80-140 m | cold pink-grey mist, lifting |
@@ -71,6 +71,86 @@ Measurable night targets (rendered frame, game camera, sRGB luminance 0-1):
   behind-above in the default camera; the vampire's ash skin and the hero's light shirt/sash give the separation).
 - Night darkness is a look, never information (L3, H3): what the player may not see is hidden by the game's sight
   rules, not by painting it black.
+
+### 1.4a Shadows you can hide in (owner 2026-12-17; cto SH1-SH12)
+
+Owner: "shadows are incredibly important in this game ... good shadows (that the player can hide in!)". Shade is
+gameplay (sun damage, concealment), so a shadow must read as a place on every frame, at every sun angle.
+
+- The sun moves (SH1): east at dawn, south at noon, west at dusk, elevation 10° → 50° → 10°. The 1.4 table's sun
+  directions are superseded by `sun(s)`; its colours and intensities still apply, picked by phase.
+- **Shadow contrast target** (sRGB luminance on a game-camera frame, the same ground type measured in two 2 x 2 m
+  patches side by side, one in a tree or building shadow, one in sun; ratio = lit / shaded):
+
+| When | Sun elevation | Ratio lit / shaded | Shaded patch mean |
+|---|---|---|---|
+| Day, noon | 40-50° | **≥ 2.2** | ≥ 0.08 (shade is dark, never black) |
+| Day, morning/afternoon | 20-40° | **≥ 2.0** | ≥ 0.07 |
+| Dawn and dusk | 10-20° | **≥ 1.7** | ≥ 0.06 |
+| Night, vampire view (1.4b) | moon 35° | **≥ 1.6** | ≥ 0.07 |
+| Night, human view | moon 35° | ≥ 1.25 (moon shade is a hint, not a wall) | ≥ 0.05 |
+
+- How to meet it at dusk (the builder reports dusk shadows read weak): the shade side is lit only by the hemisphere,
+  so contrast = (sun + sky) / sky. At low sun, raise the sun's share, not the overall level: keep the dusk *colours*,
+  raise dusk sun intensity toward 0.9-1.1 and drop the hemisphere to 0.20-0.25 (ground colour darker, `#241e26`), then
+  re-check the dusk ground mean stays 0.11-0.20. Fog never reaches a shadow 40 m from the camera with more than 15%.
+- Shadow edges: PCF soft, penumbra ≤ 1 m at the game camera's usual 25-40 m distance, no stair-stepping visible, no
+  shimmer while the sun moves (SH9 snapping). A gap between two crowns' shadows ≥ 2 m must read as a sunlit gap.
+- Shade colour: cool and a little desaturated vs the lit side (the hemisphere sky colour does this); never pure grey,
+  never a black decal. No painted or decal shadows anywhere: every shadow on the ground comes from the shadow map
+  (SH7: what looks shaded is shaded).
+- Nest covers (cave, crypt, hollow, cellar) read as the darkest places on screen by day (≤ 0.06 inside the mouth).
+
+### 1.4b Vampire night vision (owner 2026-12-17; cto NV1-NV2, CL)
+
+Owner: "vampires have night vision. its stylized but it's basically as good as day light. humans must create light
+sources to see at night." The vampire side's client renders night with its own key; the human side keeps the 1.4
+night. Rendering never decides what is seen (NV1); this is only how the allowed view looks.
+
+- **Look:** a cold, silver-blue, low-saturation "moon-day". Day-level clarity, not a green NVG goggle, not a thermal
+  view. Albedos keep their hue at 35-45% of day saturation (autumn reds read as rust-grey, the grass grey-olive);
+  highlights `#c9d6ff`, shade `#1e2740`. Sky `#28324c` → horizon `#4a5878`. Fog far (80-280 m) so the whole view is
+  readable. A slight vignette (corners -10%) is allowed; no scanlines, grain, colour fringes or screen tint overlays.
+- **Readability targets** (game camera, sRGB luminance): open ground mean **0.17-0.24** (day is 0.19-0.29: "basically
+  as good as day light", a touch below); forest floor under trees ≥ 0.10; moon shade per 1.4a (ratio ≥ 1.6, so the
+  vampire player still sees where it can hide). Never < 0.08 over a screen region.
+- **Light pools in night vision** are the warning sign of human sight: torch/brazier/fire pools stay **warm and
+  bright** (centre 0.60-0.80, hue 25-40°, the only saturated warm colour on screen) with a firmer edge than in the
+  human view (falloff from 80% to 20% of the pool's light over the outer 25% of its radius) so the vampire player can
+  see where the lit ground ends. Still no ring, no drawn line (no unrequested indicators).
+- **Humans in night vision:** read by silhouette and their own clothing at day-level brightness, the same models and
+  textures as by day, desaturated like everything else. No outlines, no heat glow, no heartbeat pulse, no highlight on
+  living things (none were asked for; the owner decides any such effect).
+- **Transition:** the grade and key blend in over the second half of dusk and out over the first half of dawn (the
+  builder's `night` factor), ≥ 4 s at Fast speed, no pop at the phase change.
+- **The provisional key** (`fangLogic.NIGHT_LOOK[VAMPIRES]`, f29937ee: moon `#c9d6ff` 0.85 at 45°, hemi `#8ea2c8` /
+  `#3c4250` 0.42, exposure 1.3) is the right direction; tune it to the numbers above, not the other way round. Moon
+  elevation follows `moon(s)` (SH6), not a fixed 45°.
+- **Hidden vampire, seen by its own player** (the HUD "hidden" status is cto's; this is the model): while hidden from
+  humans (in shade or darkness, CL) its own vampire draws **darkened and cooled**: model luminance × 0.6, saturation
+  × 0.5, a soft dark edge (fresnel darkening, not a glow). Exposed (in sun, in a light pool, or revealed by touch or
+  attack) it draws normally. The change blends over 0.3 s. The difference between hidden and exposed is ≥ 30% of the
+  model's mean luminance, visible from the game camera in day and night vision. Never a ring, icon or outline on the
+  model; humans and other players never see this state (they don't see the vampire at all).
+
+### 1.4c Tree crown proxies (cto SH2: what trees cast shade from)
+
+Shade comes from one proxy per tree, the same on server and client. The visible crown must stay within **± 0.5 m** of
+its proxy (art-director checks on the bench: side view, proxy wireframe over the tree, per kind at scale 0.8, 1.0,
+1.2). Numbers scale with the tree's height h = base height × instance scale; the crown is centred on the trunk (birch:
+add the lean offset to the centre when it exceeds 0.3 m). Trunks are ignored.
+
+| Kind | Base h | Proxy | Centre z_c | Horizontal r | Vertical r | Notes |
+|---|---|---|---|---|---|---|
+| Oak | 14 m | ellipsoid | **0.70 h** (9.8 m) | **0.39 h** (5.4 m) | **0.21 h** (2.95 m) | crown from 0.49 h to 0.91 h; broad, flat underside |
+| Birch | 12 m | ellipsoid | **0.67 h** (8.0 m) | **0.21 h** (2.5 m) | **0.30 h** (3.6 m) | narrow, airy; casts a lighter-looking but full shadow |
+| Spruce | 17 m | **cone** | base 0.20 h (3.4 m), apex 0.99 h (16.8 m) | base radius **0.20 h + 0.35** (3.75 m) | n/a | no ellipsoid fits a spruce within ± 0.5 m (best fit errs 1.8 m); a ≤ 16-tri cone proxy keeps the narrow spire shadow |
+
+- The spruce cone is a change to SH2's "sphere or 2-radius ellipsoid": raised with the cto. If the cto keeps
+  ellipsoids only, the fallback is two stacked spheres per spruce (lower 0.32 h at r 0.17 h, upper 0.62 h at r 0.10 h),
+  never a reshaped spruce (the narrow cone silhouette is 4a Done means 9).
+- The artist adjusts the leaf cards (not the proxy) where a crown overshoots by more than 0.5 m, and reports the worst
+  deviation per kind.
 
 ### 1.5 Scale (metres; the map unit is human walk 3 m/s)
 
@@ -302,6 +382,12 @@ art-director cannot pass motion alone: `RESULT: PASS (pending owner motion check
   in the frame; 6. world edge never visible; 7. HUD clock/phase in the top bar, no message over the 3D view; 8. no
   foot slide at game speed; 9. the launcher picture reads at 96 px (pale figure, torch, palisade) and matches the set;
   10. R1/R2/R3 numbers recorded (`renderer.info`), first-visit download recorded.
+  11. shadow contrast per 1.4a measured on bench frames at sun shares 0.05, 0.25, 0.5, 0.75, 0.95 and one night
+  frame per side (lit/shaded ratio and shaded mean, same ground type); every row meets its target; shadows move with
+  the sun; no decal shadows; 12. vampire night vision per 1.4b: open ground 0.17-0.24, light pools warm 0.60-0.80 with
+  a readable edge, humans clear by silhouette with no outline or glow, human-side night unchanged; 13. own hidden
+  vampire reads darker and cooler than exposed (≥ 30% luminance difference), no ring/icon; 14. crown proxies per 1.4c,
+  worst crown-vs-proxy deviation ≤ 0.5 m per kind, shown as wireframe over each tree kind.
 
 ### Step 5: Human economy (art parts)
 
