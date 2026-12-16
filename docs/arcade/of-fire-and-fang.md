@@ -129,6 +129,18 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - 2026-12-16, Q12/12 name: "Of Fire and Fang" ("yeah that sounds good"). Rejected: Bloodrite (taken: Steam "Blood
   Rite" 2023, "Hedon Bloodrite", two itch.io games); Fang & Fire (near a Play'n GO slot "Fangs & Fire").
 - 2026-12-16, team sizes: > "minimum 1vbot. maximum 6v6"
+- 2026-12-17, shadows:
+  > "shadows are incredibly important in this game, which are different than fog of war. i really need you to get
+  > shadows right, specifically from trees and buildings, changing the angle as dawn becomes noon becomes dusk. it
+  > doesn't have to be part of the first deliverable, but you have to build things so that good shadows (that the
+  > player can hide in!) are possible"
+- 2026-12-17, night vision:
+  > "vampires have night vision. its stylized but it's basically as good as day light. humans must create light
+  > sources to see at night."
+- 2026-12-17, does shade hide a vampire from sight?:
+  > "if the vampire makes it into your town, it should be able to hide in a shadow and go undetected. the player
+  > should not know they are there, and the ai characters should not see it. playing with darkenss is a big part of
+  > how the vampire defends its nest too"
 
 ## Rules
 
@@ -147,6 +159,15 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - **Social fun (owner):** shared challenges, victories and defeats with friends. Team play must give teammates reasons
   to coordinate (cover each other outside the walls, split jobs by day, gang up at night).
 - **Humans must go out:** resources for survival and for defenses are outside the settlement's protection.
+- **Shadows (owner 2026-12-17):** shadows from trees and buildings (player-built included) move with the sun, dawn
+  -> noon -> dusk; what looks shaded is shaded. Shade is cover from the sun and concealment from humans; it is not fog
+  of war. Built so it is possible from 4b on, moving shade in gameplay from step 6a (cto SH). Replaces the "fixed in
+  v1" sun default below.
+- **Night vision (owner 2026-12-17):** vampires see at night about as well as by day (stylised night-vision look);
+  humans see at night only inside light they make (torches, braziers, fires) plus a short unlit range (cto NV).
+- **Hiding in darkness (owner 2026-12-17):** a vampire in shadow or darkness is undetected by human players and human
+  bots even in line of sight (exceptions such as very close range are game-designer numbers); darkness is part of
+  nest defence (cto CL).
 
 ### Core tension this creates (follows from the answers)
 Humans have to go out to survive and to build, and going out is exactly what exposes them to enchantment and attack.

@@ -51,7 +51,7 @@ lights (nearest N torches cast light, the rest are baked glow) and test the fram
 
 ## Budgets
 
-Superseded by "Requirements (cto)" at the end of this doc (T, N, K, H, I, F, R, L, A, M, S, P, B ids).
+Superseded by "Requirements (cto)" at the end of this doc (T, N, K, H, I, F, R, L, A, M, S, P, B, SH, NV, CL ids).
 
 ## First iteration (scope confirmed by owner 2026-12-16)
 
@@ -180,9 +180,10 @@ H2 LOS = a segment from eye to target centre, sampled along a grid DDA (step ≤
    - a target at the edge of light is seen only inside the light radius at night
 H3 Light gates human sight at night:
    - a human sees a target at night only within their own night radius, or when the target stands inside a light
-     source's radius and LOS holds
+     source's radius and LOS holds (per-side rules: NV1-NV3 below; vampires have night vision)
    - lights come from the server's light list (`radius` per kind); rendering never decides visibility
-H4 Sun and shade (step 6):
+H4 Sun and shade (step 6; **superseded by SH below** from step 6a on: the static bitmap stays only as the
+   fixed-sun fallback that steps 3-5 validate on):
    - shade is a static bitmap grid from `fang_maps.py` + building footprints, updated on build/destroy
    - the in-sun check is O(1) per vampire per tick
    - L1-2 day pathing uses the same bitmap as walls
@@ -260,6 +261,7 @@ L2 Shadows:
    - casters are buildings, walls, trees near LOD and actors
    - no point-light shadows
    - at night the moon shadow may be off; if it stays on, it counts in render submit (F)
+   - from step 6a, SH7-SH9 refine this (shadow casters, fitted camera, match test)
 L3 Day/night transition only lerps uniforms and fog, at ≤ 10 Hz: no material or texture swaps.
    Night fog/darkness is a scene look; it never hides or reveals gameplay info (H3 decides).
 L4 The fog-of-war / last-known overlay:
@@ -347,3 +349,157 @@ B3 Step 11, live, real GPU: 10 s at night with the village under attack, 6v6 bot
    - ≥ 30 fps median, p95 ≤ 33 ms
    - the F split from a `performance.now()` breakdown
    - R1-R3 counts, the A2 heap check and the N1 bytes/s from the WebSocket frames
+
+### SH: sun, shade and shadows (cto, mode=plan 2026-12-17, owner rule "shadows are incredibly important")
+
+Owner (2026-12-17): good shadows from trees and buildings that the player can hide in, angle moving dawn → noon →
+dusk; not required in the first deliverable, but everything must be built so it is possible. Today: fixed sun (south,
+45°), static canopy disks + box strips (`NavGrid.shade`, H4). SH replaces that with one time-aware model. Proposed
+numbers are cto defaults; the game-designer confirms their gameplay effect (shade gaps, L3 hop) in step 6a.
+
+SH1 One sun function, `sun(s)` with s = elapsed share of the day phase (0 = dawn, 1 = dusk), in `fang_sun.py` and a
+   mirrored `fangSun.ts`. Because it takes the day share, Slow/Normal/Fast give the same sun at the same share
+   (speed only stretches time; M3 shares hold).
+   - azimuth = 90° + 180° s (east at dawn, south at noon, west at dusk; x east, y north)
+   - elevation = E_min + (E_max − E_min) sin(π s); defaults E_min = 10°, E_max = 50°; constants in one place, exported
+     in `fangMap.json` with the map hash (N2)
+   - night: `moon(s_night)` with the same shape, E_max 35°, light only (SH6)
+   - test pair: pytest writes 60 samples (3 speeds × 20 shares) to a fixture; vitest asserts the TS function agrees
+     within 1e-6 rad. The renderer's directional light and the server's shade read only these functions.
+SH2 One caster model, server data in `fang_maps.py` (+ the N2 export), the only thing either side casts shade from:
+   - tree = crown proxy {x, y, z_c, r_c} (sphere or a 2-radius ellipsoid; trunk ignored), z_c/r_c from a per-kind ×
+     scale table that the art guide copies (the visible crown stays within the proxy ± 0.5 m, art-director checks)
+   - occluders and buildings/walls/gates/towers (player-built included) = boxes with a top height (H1)
+   - nest covers (cave, crypt, cellar, hollow-tree) = roofed cover: shaded at every sun position
+   - terrain casts (hills, cliffs) from the heightfield; actors never count as casters (SH8)
+   - the canopy disks become scatter areas only; shade comes from the trees in them
+SH3 Two server queries on the SH2 casters, nothing else decides shade:
+   - `shaded(x, y, s)`: exact ray from the ground point toward `sun(s)`, DDA over the T2 grid, length capped at
+     L_max = h_max · cot(E_min). Used for sun damage and the HUD status, per vampire per tick (continuous, matches
+     the rendered shadow).
+   - `shade_layer(bucket)`: a bitmap on the I1 2 m cells, cell = shaded at its centre, for nav, bots and the
+     validator. 72 buckets per day (2.5° of azimuth; 4.2 s at Normal).
+   - test: at 2 000 random (x, y, s) the layer equals `shaded()` at cell centres (100%), and `shaded()` on a single
+     box gives a shadow pointing west at dawn, north at noon, east at dusk, length h · cot(E) ± 1 cell.
+SH4 Layer cost on a Pi 5 (inside T1's 10 ms median):
+   - static part (trees, occluders, terrain, covers) per bucket is precomputed offline by a script into
+     `fang_shade_<map>.bin` (bit-packed, ≤ 400 KB raw for 72 × 40 000 cells), loaded once per process, shared by
+     matches; its hash is checked against the map hash by a pytest (stale file = fail). No per-match precompute; match
+     start adds ≤ 200 ms.
+   - dynamic part (≤ 200 buildings) is a per-cell count array for the current and the next bucket: build/destroy
+     adds/subtracts only that building's shadow polygon (box swept along the sun, ≤ ~60 cells) and bumps
+     `shade_version`; the next bucket's dynamic layer is built time-sliced (≤ 25 buildings per tick) during the
+     current bucket, so a bucket switch is a pointer swap.
+   - per-tick shade work (exact queries for ≤ 6 vampires + slicing) ≤ 1 ms median, ≤ 3 ms p99 on a Pi; a counter in T1.
+   - test: after 100 random builds/destroys across 10 buckets the incremental layer equals a full recompute;
+     cells touched per build = that building's shadow polygon.
+SH5 Moving shade and level 1-2 vampires (owner Q6: "the game won't even let them path to the daylight"):
+   - L1-2 day pathing treats as walls the cells not shaded for the next window W = 3 buckets (≈ 12 s at Normal,
+     scaled by speed); path cache key adds the shade bucket (I2), repaired lazily when the next waypoint loses shade
+   - movement (WASD and path steps) of an L1-2 vampire into a point where `shaded()` is false is refused at the
+     shade edge, like a wall
+   - shade vanishing under it: the server warns (`shade_ends_in` seconds, own vampire only, HUD status slot) when its
+     cell leaves the window; if it is still caught in sun, it auto-retreats to the nearest cell shaded for W (BFS on the
+     layer inside the I2 expansion budget, player move input ignored until in shade) and takes sun damage per the
+     formula meanwhile (game-designer may set a grace time; number goes in N-table)
+   - L3+ move freely; sun damage uses `shaded()` only
+   - bots plan on the static layer + buildings in their K1 store; they sense the sun on their own position
+   - tests: an L2 path never crosses a cell sunlit within W; an L2 caught by moving shade reaches shade and is
+     never steered through sun; an L2 cannot WASD into sun; L5 burn follows the formula within 1%
+SH6 Night: sun damage is off, but moon shade counts for concealment (CL1): `moon(s)` uses the same casters and
+   queries (SH3, own 48-bucket offline layer). The moon shadow is rendered from the same function and passes the same
+   SH7 match tests (night shares), at ≤ the SH9 cost (same single shadow map, the light switches sun → moon).
+SH7 Rendering matches the server: "it looks shaded" == "it is shaded".
+   - the directional light direction is `sun(s)` from the interpolated server clock (N3), never a client timer
+   - tree shadows come from instanced crown proxies (castShadow on, colorWrite off; ≤ 2 draw calls, ≤ 30 tris per
+     proxy); the visible foliage does not cast. Buildings cast with their model only if its silhouette stays within
+     the server box + 0.3 m, else with a proxy box. Terrain chunks cast.
+   - match test (vitest, CI): from the server fixture (6 shares: 0.05, 0.25, 0.5, 0.75, 0.95 + one with 20 built
+     walls/towers, 500 points each, `shaded()` truth), raycast the client's caster proxies toward `fangSun.ts`:
+     ≥ 99% agreement
+   - match test (harness, the step that lands it): a top-down shadow-mask render (ShadowMaterial on a flat white
+     ground) at the same shares vs `shade_layer`: ≥ 95% of cells agree and every mismatch is within 1 cell of a
+     shadow edge
+   - the vampire's HUD shows in-sun/in-shade from the server value, so a player can always check
+SH8 Actors cast small shadows for grounding (cosmetic); they shade nothing on the server and are left out of SH7.
+SH9 Shadow quality inside F/R (one directional shadow map, L2):
+   - 2048², PCF soft (no VSM), one fitted ortho camera, ≤ 80 m around the player, snapped to texels (no shimmer),
+     extended toward the sun by L_max so long dawn/dusk shadows from casters outside the view still land
+   - no cascades (CSM multiplies the shadow pass); revisit only if B3 shows blurry near shadows
+   - shadow pass ≤ 60 draw calls, ≤ 150k triangles, ≤ 2.5 ms of the 8 ms render submit at 4x throttle
+   - the shadow map re-renders only when the camera moved ≥ 1 texel or the sun ≥ 0.1°, or casters changed
+   - bias tuned so acne/peter-panning stays ≤ 0.2 m (the mask test catches it)
+SH10 Validator (M4, M5) runs on all 72 buckets: every nest spot shaded all day (roofed covers pass by rule), sunlit
+   gaps per nest area measured at the worst bucket against the tiers (A ≤ 13 m, B ≤ 10 m, C ≤ 5 m), shade-only
+   L1-2 paths (or "night exit only") at every bucket; still ≤ 2 s (it reads the offline layers).
+SH11 Shade is not fog of war (fog = what a viewer knows; shade/light = a property of the spot), but it IS
+   concealment against humans (owner 2026-12-17, see CL). Shade and darkness never hide humans from vampires.
+SH12 What lands when:
+   - **4b (now):** `sun(s)` + `fangSun.ts` with the SH1 test pair; the directional light driven by it and `moon(s)` at night (the sun moves
+     on screen; nothing in 4b depends on shade, so the static H4 bitmap is not contradicted); crown-proxy data in the
+     map schema + N2 export (z_c, r_c per tree, can be table-derived); caster proxies instanced and the SH9 fitted
+     camera; tree foliage set to not cast. No server shade change.
+   - **6a (new step, before vampire core):** SH2-SH5, SH7 match tests, SH10 validator + map re-check, H4 retired.
+     Sun damage never ships on a fixed server sun under a moving rendered sun.
+   - **6a** also lands CL1 (`light()` + test pair); **6:** sun damage, L1-2 rules and minimal bots on SH3/SH5, human
+     bots already use CL2 `detects()`; **7:** CL2-CL4 in `perception.py` with the leak tests. **9:** bots use the layer (SH5). **11:** B3 records the
+     shadow pass ms and draw calls.
+
+### NV: night vision (owner rule 2026-12-17, "vampires have night vision ... humans must create light sources")
+
+NV1 Per-side night sight in the K1 store (server decides; rendering never does):
+   - vampire side: at night sees about as far as by day (game-designer sets it: N11 night 30 m → ≈ the human day
+     40 m); LOS (H2) still applies; forest canopy limits as by day
+   - human side: at night sees a target only inside a lit area (torch, brazier, fire, carried torch, signal fire)
+     with LOS, or within the short unlit range (N11: 8 m); moonlight adds no sight in v1 unless the game-designer
+     sets a moon factor
+   - light sources are visible from far: a lit pool and anyone standing in it is visible to both sides within its
+     visibility range (N11: 30 m humans, 50 m vampires) along LOS; a human carrying a torch is easy to spot
+   - lights come from the server light list only (H3), ≤ 32 (cap); carried torches count
+NV2 Leak test per side (K2 extended): at night a human client's view never holds a vampire/creature outside lit areas
+   + unlit range; a vampire client sees humans at the night-vision range; dark areas never leak via fx, sounds or HUD.
+   Tests also: a human standing in light is seen by a vampire at 50 m, not at 51 m; torch carried vs dropped.
+NV3 Rendering per side (one client build, the look picked by the player's side from the view):
+   - human view: the existing night look (moonlit, torches as warm pools, darkness outside lights), L1 rig
+   - vampire view: a stylised night-vision look at near-day readability (art-director defines it in the style guide:
+     palette/tint, contrast, how light pools look to a vampire); done as uniform/fog/tone-map changes and one
+     post-pass at most (≤ 1 ms at 4x throttle), no extra lights, no material swaps (L3, R4)
+   - both views are in the same F/R budgets; the vitest light-count test (L1) covers both looks
+   - the human view must not render what the human cannot know: unknown units are not in the scene at all (K1), so
+     darkness is never the only thing hiding them
+NV4 Shade and light together give one light level per point (CL1): by day shade decides sun damage and concealment,
+   at night light pools and moon shade decide concealment. Light pools never hurt vampires unless the design adds it.
+NV5 When: 4b uses the per-side sight radius with the NV1 numbers (vampire near-day at night, human 8 m unlit +
+   light pools from the static/torch list) and the two looks (art-director brief for the vampire look);
+   step 7 does the full NV1/NV2 in `perception.py`.
+
+### CL: concealment in shadow and darkness (owner rule 2026-12-17, "hide in a shadow and go undetected")
+
+Replaces the earlier "a unit in shade is still visible in LOS" default. A vampire whose spot is dark enough is not
+known to human players or human bots, even in LOS. Shade and darkness never hide humans from vampires (night vision).
+CL1 One server light level per point, `light(x, y, t)` in [0, 1], the same model the client renders:
+   - day: sun if `shaded()` is false (SH3), else a shade level (default 0.3; deep shade under ≥ 2 overlapping
+     casters or roofed cover 0.15)
+   - night: moon level (default 0.15 in moonlight, 0.05 in moon shade) + light pools from the H3 light list
+     (falloff curve shared with the renderer's point-light/glow falloff; carried torches included)
+   - constants in `fang_sun.py` + `fangSun.ts`, exported with the map hash; vitest/pytest pair agree within 0.02 at
+     2 000 sampled points × 6 day/night shares; the harness mask test (SH7) extends to a light-level render
+CL2 Detection rule in the K1 store, one function `detects(observer, vampire)`, used by human players' views AND
+   human bots (fair perception, same call): human observers see a vampire only if LOS (H2) holds, it is within their
+   range, and `light(vampire) ≥ T_detect` (default 0.4). Exceptions are game-designer numbers (flagged open):
+   very close range (default 2 m), the vampire attacking / feeding / moving faster than walk speed (reveals for
+   N s), dogs by scent (later), a torch thrown at it. Sight cost stays inside K5 (light is an O(1) layer lookup +
+   ≤ 32 light terms via the T2 grid).
+CL3 A concealed vampire is absent from the human view (K2/NV2 leak test extended, per side, day and night):
+   - no id, position, level, footstep/sound/fx event, minimap/marker, last-known update, HUD count or bell
+   - no bot reaction that reveals it: human bots act only on `detects()`; test that a bot's behaviour with a
+     concealed vampire in LOS equals its behaviour with no vampire (same seeded actions)
+   - the last-known marker from earlier sightings stays where it was last detected, never updated while concealed
+   - timing: no branch that makes the view size or send time depend on a concealed unit (fixed-shape view)
+CL4 Rendering: the human client draws only what its view holds, so a concealed vampire is not in the scene (not just
+   dark). The vampire player gets an in-shadow/visible indicator from the server value (HUD status slot) so "I look
+   hidden" == "I am hidden".
+CL5 Design hooks for the game-designer (numbers + rules, not built until a step names them): vampires putting out
+   torches/braziers (act with S2 checks; light list update ≤ 1 tick), nests in deep shade as defence, humans
+   lighting the nest area, flares/thrown torches revealing a radius. Each added verb gets an S2 row and a leak case.
+
