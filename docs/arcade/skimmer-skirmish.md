@@ -1739,6 +1739,14 @@ CTO requirements FB1-FB8: `docs/tech/skimmer-skirmish.md` (28d5c33b), binding; f
    the live site at 1280x720 + 1920x1080: feed full, down state, pen, carrying with the hint). FAILs go back to their
    step and redeploy.
 
+**Built: FB8 live numbers (verifier, 2026-12-16, tag 9968c817e253).** One headless session on
+arcade.loki-console.com, 6v6 CTF bot match (Orbital Yards, Normal). (1) A 10 s 6v6 fight at 4x CPU throttle, 1280x720
+dpr 2, with the kill feed full (6 rows, rows changing): 609 frames, 59.9 fps median, p95 16.8 ms (limits ≥ 30 fps, p95
+≤ 33 ms); frame parts total 0.11 ms. (2) `pred.gap` 0 px 1.5 s after each of 4 spawns (rtt 196-201 ms, replay 6; the
+5th death didn't come inside the pass's time cap); limit < 8 px. (3) `kubectl top pod -n arcade`: arcade-backend
+(9968c817e253) 73 Mi during the match, the old pod (7e4295be24e7) 75 Mi; limit ≤ 256 Mi. Hull/energy centred at 640 /
+960 (panel centre 640 / 960) at 1280 / 1920; hull reads 0/100 while down; no console errors.
+
 ### Brief: feedback batch 1 (game-designer, step 1, 2026-12-16; math only)
 
 Computed with the closed forms in `skimmer.py` (`grenade_damage` with a direct hit = 100, `hit_chance`,
