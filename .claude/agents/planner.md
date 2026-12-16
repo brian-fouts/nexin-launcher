@@ -31,6 +31,8 @@ arcade) on a home k3s cluster behind a small AWS proxy. Read CLAUDE.md fully fir
   into `next` of that game (or `Nexin` for the launcher) in `matchmaker-frontend/src/updates/updatesData.ts` before
   you write the plan (commit + push it yourself; never leave it as a later build step; owner 2026-12-13, hard rule): a few words, the gist (max 7, no tech talk). When it ships, move it to `new` under the deploy date
   (newest first, one entry per date) and deploy `matchmaker-frontend`. Skip changes nobody would notice.
+  A new game is announced (`New game: <working name>` in `Nexin` `next`) the moment the owner pitches it, before
+  the first design question or draft, not when the plan is written (owner 2026-12-17).
 - Every code change has automated tests. Deploys only via `scripts/deploy.sh <service>...`.
 - Tower Defense tuning is math-only: no simulation loops; a retune pass takes minutes; never more than 1 min
   of simulation without asking. After game.json/map.json changes: spot_ratings + tuning record.

@@ -18,6 +18,9 @@ Keep the task list (update_plan) current: one item per stage and per plan step.
    ask as a <=7-word bullet to that game's `next` (`Nexin` for the launcher) in
    `matchmaker-frontend/src/updates/updatesData.ts`, run `cd matchmaker-frontend && npx vitest run src/updates`,
    commit and push. Skip only changes no player would notice. This is how the owner tracks what is still coming.
+   **A new game counts the moment the owner pitches it**, before any design questions or drafts: add
+   `New game: <working name>` to `Nexin` `next` and push, then rename the bullet when the game gets its name
+   (missed for Of Fire and Fang: 14 hours of design Q&A before it was announced; owner 2026-12-17).
 1. **Plan.** Start `planner` with the owner's words verbatim (`$ARGUMENTS`) plus any earlier answers.
    - Last block `QUESTION: <one question>` -> ask the owner that one question (AskUserQuestion, or plain text),
      then continue the same planner with SendMessage, passing the answer. Repeat until it returns a plan.
