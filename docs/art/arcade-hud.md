@@ -373,16 +373,35 @@ other games keep 84.
     fallback for a later bigger team, and your own row always shows.
 - **Stays:** the hint row, the minimap (none in CTF), the top message line for "now" notices.
 
-### Chonk Sticks (steps 2, 4): only the left column changes
+### Chonk Sticks (steps 2, 4): left column + a 5 x 2 tile grid (ruling 2026-12-17, after the step-2 images)
+
+Chonk has 9 tiles (Hook, 6 slots, Shop, Stop). The brief first counted 8. At 84 px in one row the tiles end at
+x 1164 at 1280, which leaves no room for the board, so the scoreboard was lost. Ruling: Chonk's tiles become a
+**5 x 2 grid of 70 x 70 tiles** at every width. This is the same tile size as CTF, and the slots form the same
+3 x 2 inventory block:
+
+```
+[Space Hook] [Q] [E] [R] [U Shop]
+[X Stop]     [F] [G] [C] [ empty ]
+```
+
+The empty cell is drawn as a blank recess, so the grid keeps its shape.
 
 | Box (x) | 1280 x 720 | 1920 x 1080 |
 |---|---|---|
 | Left column (log + status) | 10..350 (340) | 10..410 (400) |
-| Tiles (Hook, 6 slots, Shop; 84 px, one row) | 360..1074 | 420..1134 |
-| Board | 1084..1252 (1 column, 5 rows: own row + "+N more") | 1144..1828 (4 columns, all 10) |
+| Tiles (5 x 2 at 70 px, 6 px gaps = 374 x 146) | 360..734 | 420..794 |
+| Board | 744..1260 (3 columns x 5 rows: all 10 players) | 804..1834 (6 columns) |
 
-At 1280 the board keeps the single column it has today (free 186 px >= 168), so nothing is lost. The bullseye,
-headshot, kill and bleed lines go in the log, and the shop/hook "now" answers stay on the top line.
+- At 1280, the board shows all 10 players, more than the "+6 more" it shows today.
+- Tile names must pass `nameFits` at 70 px (NAME_W 58). "Bloodletter" doesn't, so its tile label is "Bleed" and
+  the full name stays in the shop and in the description.
+- Rejected: (a) no board at 1280 (a regression); (b) 74-76 px tiles in one row (the board stays at "+6 more");
+  (c) a 260 px left column (kill lines with 12-character names don't fit).
+
+The bullseye, headshot, kill and bleed lines go in the log. The shop and hook "now" answers stay on the top line.
+**Hint row:** when the 2-line status strip clips a line, an instruction line ("U: shop while you wait") goes to
+the hint row instead, so it is never lost.
 
 ### Ice and the escape games (steps 2, 8)
 
