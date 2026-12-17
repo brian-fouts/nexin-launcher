@@ -1172,6 +1172,32 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    to the character involved). Tests: `test_bot_perception.py` cases for both, short bounded runs, and **"a hidden vampire changes
    nothing a human bot does"** (seeded: vampire concealed in LOS vs no vampire -> identical bot actions). game-designer math check vs the step 1 table
    (TTK, blood, sun hop); the step 6 review notes "day is risk-free for humans until step 8" (no creatures yet).
+   **Built (game-dev, 2026-12-17):** `arcade/games/fang_vampire.py` (`VampireCore` mixin). Blood = HP: drain 0.05/s
+   awake, 0.02/s asleep at the nest by day; at 0 blood starving (damage x0.5, speed x0.75), dead at the next dawn.
+   Feed (night, a fresh body within 2 m): human 4 s +60 +1 XP, animal 3 s +30; levels by XP 1/3/5/8/11 (L4-L8), a
+   level adds its max blood. Sun damage = the exact N6 integral over each tick's burnable sun seconds (6a `u.burn`,
+   t resets after 2 s in shade); L1-2 paths use the SH5 window layer. Hide = 3 s drag (1 m/s, vampire and body moved
+   by the server; a human who can't see the vampire keeps the body at its fall spot) + 3 s cover; it removes the body
+   and its evidence. Strikes both ways once a second (N5 dps), first strike after a 1 s wind-up; vampires hit known
+   buildings x0.25; k_V per N5. Nest pick (N, a free shaded spot within 4 m). Bodies: dead units (cap 40), states
+   35 drained / 36 sinking. Minimal bots: vampire bot (fair perception, feeds, hides on Normal/Hard odds, home by
+   dawn), hero bot (strikes only what `detects()` shows), a bot-run village goes inside the torch ring at dusk and
+   back to work at dawn. Client: Strike/Feed/Hide/Nest tiles (X/F/H/N, dim with nothing to do, never hidden; bone SVG
+   until the artist's `act-*` atlas frames land), blood tube + `L<n>` with XP pips in the top bar, burning/starving
+   in the status slot, fed / kill hidden / level / nest bearing in the info (hint) slot; clips `feed`, `hide-drag`,
+   `hide-cover`, `sleep` wired by name with fallbacks to the existing fang-vampire clips; burn layer + smoke from
+   the view's `sun` list are left to the art step (6.2). Tests: `test_fang_vampire.py` (26), the hidden-vampire
+   bot case in `test_bot_perception.py`, HUD slot and tile tests in vitest.
+   - Numbers not in the tables (flagged for the game-designer, not invented as balance): strike cadence 1.0 s and
+     wind-up, melee reach 2 m (+1.5 to pick a target), leash 8 m, feed reach 2 m, nest pick 4 m, at-nest 2.5 m,
+     bot home margin x1.3 of the walk time, hero bot aggro 12 m, bot hide odds (Easy 0 / Normal 0.5 / Hard 1).
+   - TTK check: L3 kills worker/soldier/hero in 2/3/5 s (table); 4 melee soldiers kill an L3 (105) in ~5 s; 2 archers
+     take 13-18.5 s at Normal (table 13 s, misses add), x0.6 at Fast. The step 5 "2 soldiers in ~5 s" was not
+     reproduced; note k_V doubles vampire HP when humans outnumber vampires (4 v 1: 210 HP).
+   - Day is risk-free for humans until step 8 (no creatures yet). `sees()` has no line of sight yet (step 7).
+   - T1 (Mac, max load): median 1.37 ms, max 1.91 ms (Pi-equivalent ~2.9 ms at the B2 x2.1; target <= 10 ms); view
+     bytes player 1 884, watcher 3 087, first + static 10 141. B1 not re-run: this step adds no 3D scene work (HUD,
+     tiles and clip names only) and the pinned art image is a Docker pull; the verifier's live pass covers it.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
    (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.

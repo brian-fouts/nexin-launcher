@@ -45,6 +45,17 @@ const SHAPES = {
   shield: path("M9 1L16 3.4V8.6C16 12.8 13 15.6 9 17C5 15.6 2 12.8 2 8.6V3.4Z"),
   // a drop of blood
   blood: path("M9 1C9 1 3.6 7.6 3.6 11.4A5.4 5.4 0 0 0 14.4 11.4C14.4 7.6 9 1 9 1Z"),
+  // step 6 vampire tiles (art 6.4): three curved claw slashes
+  strike: path("M3 2.4C6.4 6 7.4 10.4 6.4 15.6L5.2 15.4C5.8 10.8 4.8 6.8 2 3.2Z") + path("M7.6 1.6C11 5.4 12 10.2 11 15.8L9.8 15.6C10.4 10.8 9.4 6.4 6.6 2.4Z")
+    + path("M12.2 2.4C15.4 6 16.4 10.4 15.4 15.6L14.2 15.4C14.8 10.8 13.8 6.8 11.2 3.2Z"),
+  // two fangs over a drop
+  feed: path("M2.4 1.6H15.6V3.4H2.4Z") + path("M4.2 3.4H7.2L5.7 8.6Z") + path("M10.8 3.4H13.8L12.3 8.6Z")
+    + path("M9 9.4C9 9.4 6.4 12.6 6.4 14.4A2.6 2.6 0 0 0 11.6 14.4C11.6 12.6 9 9.4 9 9.4Z"),
+  // a body shape dragged toward a leaf mound
+  hide: path("M9.6 16.8A5.4 4.2 0 0 1 17.4 16.8Z") + oval(13.4, 11.6, 1.6, 0.9, -30) + oval(15.6, 12.2, 1.4, 0.8, 25)
+    + oval(4.6, 13.4, 3.6, 1.3, -8) + disc(1.8, 12.4, 1.2) + path("M6.6 6.4H10.8L9.8 4.6L13.6 7.2L9.8 9.8L10.8 8H6.6Z"),
+  // a cave arch with a dark mouth (evenodd: the mouth is a hole)
+  nest: '<path fill-rule="evenodd" d="M1 17V9.4C1 4.6 4.6 1.4 9 1.4C13.4 1.4 17 4.6 17 9.4V17ZM5 17V10.6C5 8 6.8 6 9 6C11.2 6 13 8 13 10.6V17Z"/>',
 } as const;
 export type FangIcon = keyof typeof SHAPES;
 
@@ -61,6 +72,33 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring,
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer
+
+/** The vampire's action tiles (art 6.4), and the hero's Strike. The artist's atlas icons replace these by frame name
+ *  once they land (VAMPIRE_FRAME); never emoji. */
+export const VAMPIRE_ICON: Readonly<Record<string, string>> = {
+  strike: FANG_ICON.strike, feed: FANG_ICON.feed, hide: FANG_ICON.hide, nest: FANG_ICON.nest,
+};
+export const VAMPIRE_FRAME = { strike: "act-strike", feed: "act-feed", hide: "act-hide", nest: "act-nest" } as const;
+
+/** The blood meter (art 6.4): a forged-iron tube, dried-blood fill to `frac` (quantised to 1/16 so the top bar
+ *  rebuilds at most 16 times over a full meter), a thin iron tick at 25% (the starving warning). No glow, no sheen. */
+export function bloodTube(frac: number): string {
+  const q = Math.round(Math.max(0, Math.min(1, frac)) * 16) / 16;
+  const top = 2, h = 14, fy = +(top + h * (1 - q)).toFixed(2);
+  return `<svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">`
+    + `<defs><linearGradient id="fang-blood" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#3e0a0c"/><stop offset="1" stop-color="#6e0f12"/></linearGradient></defs>`
+    + `<rect x="5.5" y="1" width="7" height="16" rx="2" fill="#1b1b1d" stroke="#5c5852" stroke-width="1.2"/>`
+    + (q > 0 ? `<rect x="6.6" y="${fy}" width="4.8" height="${+(top + h - fy).toFixed(2)}" fill="url(#fang-blood)"/>` : "")
+    + `<rect x="4.6" y="${top + h * 0.75}" width="2.2" height="0.8" fill="#8a847a"/></svg>`;
+}
+
+/** The XP pips to the next level (art 6.4; N6 gaps 1, 2, 2, 3, 3): filled pips bone, empty ones a dark recess. */
+export function xpPips(have: number, need: number): string {
+  const n = Math.max(1, need), w = 6 * n;
+  let out = "";
+  for (let i = 0; i < n; i++) out += `<circle cx="${3 + 6 * i}" cy="9" r="2.2" fill="${i < have ? BONE : "#1b1b1d"}" stroke="#5c5852" stroke-width=".8"/>`;
+  return `<svg viewBox="0 0 ${w} 18" width="${w}" height="18" aria-hidden="true">${out}</svg>`;
+}
 
 /** The artist's baked clock discs in the Build atlas (wired by name; the SVG until they land). */
 export const PHASE_FRAME = { day: "phase-sun", night: "phase-moon" } as const;

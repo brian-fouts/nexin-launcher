@@ -6,14 +6,16 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
-import { ORDER_ICON } from "./fangIcons";
+import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, type FangMe } from "./fangHud";
-import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, lookAt, moveIntent, unitRows } from "./fangLogic";
+import { FangHud, vampireInfo, type FangMe } from "./fangHud";
+import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
+/** The map's nest spots (the Nest tile dims away from them). */
+const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
   BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, footprint, nearest, villageOf,
   type BuildingRow, type Kind, type Village,
@@ -22,6 +24,14 @@ import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
+/** Step 6 acts (art 6.4; never on WASD): X strikes (both sides), F feeds, H hides the kill, N picks the nest here. */
+const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest"> = { x: "strike", f: "feed", h: "hide", n: "nest" };
+const ACTS = [
+  { key: "strike", hot: "X", label: "Strike", desc: "strike the nearest foe you see in reach" },
+  { key: "feed", hot: "F", label: "Feed", desc: "feed on a fresh body at your feet (night): a human +60 blood and XP, an animal +30" },
+  { key: "hide", hot: "H", label: "Hide", desc: "drag the body off and cover it (night, 6 s): no evidence left" },
+  { key: "nest", hot: "N", label: "Nest", desc: "make the shaded nest spot here your nest (you sleep there by day)" },
+] as const;
 
 export default function fang(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
@@ -48,6 +58,9 @@ export default function fang(c: GameCtx): GameClient {
   let mouse: { x: number; y: number } | null = null;
   let hero: { x: number; y: number } | null = null;
   let tiles = false;
+  let seen: UnitRow[] = [];
+  let dimmed = "";
+  let levelSeen: number | undefined;
   let note: string | null = null;
   let noteAt = 0;
   const say = (t: string) => { note = t; noteAt = performance.now(); };
@@ -86,13 +99,34 @@ export default function fang(c: GameCtx): GameClient {
     if (o === "ring") c.send({ t: "ring" });
     else c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
   };
+  /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
+  const act = (k: string) => {
+    if (!isPlayer || !me?.alive) return;
+    if (k === "strike") c.send({ t: "attack" });
+    else if (me.side !== HUMANS) c.send({ t: k });
+  };
   function setTiles() {
-    if (tiles || !isPlayer || me?.side !== HUMANS) return;
+    if (tiles || !isPlayer || !me) return;
     tiles = true;
+    const strike = { key: "strike", hot: "X", label: "Strike", icon: VAMPIRE_ICON.strike, desc: ACTS[0].desc, onClick: () => act("strike") };
+    if (me.side !== HUMANS) {
+      shell.setTiles(ACTS.map((a) => ({ key: a.key, hot: a.hot, label: a.label, icon: VAMPIRE_ICON[a.key], desc: a.desc, onClick: () => act(a.key) })));
+      return;
+    }
     shell.setTiles([
       { key: "build", hot: BUILD_SHOP.key.toUpperCase(), label: "Build", icon: ORDER_ICON.build, desc: "the Build menu: pick a building, then click the ground near your hero", onClick: toggleShop },
       ...ORDERS.map((o) => ({ key: o.key, hot: o.hot, label: o.label, icon: ORDER_ICON[o.key], desc: o.desc, onClick: () => order(o.key) })),
+      strike,
     ]);
+  }
+  /** The vampire tiles dim with nothing to do (art 6.4: never hidden); written on change only. */
+  function dimTiles(night: boolean) {
+    if (!tiles || !me || me.side === HUMANS) return;
+    const on = vampireTiles(me, seen, night, NEST_SPOTS);
+    const key = JSON.stringify(on);
+    if (key === dimmed) return;
+    dimmed = key;
+    for (const a of ACTS) shell.bar.update(a.key, { dim: !on[a.key] });
   }
 
   /** Where the picked building would stand (the server's own snap), or null. */
@@ -116,6 +150,7 @@ export default function fang(c: GameCtx): GameClient {
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k]); return; }
     }
+    if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
     keys.add(k);
     send(performance.now());
   };
@@ -172,7 +207,11 @@ export default function fang(c: GameCtx): GameClient {
       setTiles();
       paintBuild();
       const side = me?.side ?? HUMANS;
+      const prevLevel = levelSeen;
+      levelSeen = me?.level ?? levelSeen;
       for (const e of fx ?? []) {
+        const info = side !== HUMANS ? vampireInfo(e, me, prevLevel, hero?.x, hero?.y) : null;
+        if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
         if (e.k === "phase") ui.phase(e.p, side);
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) ui.note("The alarm bell rings: a vampire was seen", "warn", "bell"); }
@@ -207,11 +246,13 @@ export default function fang(c: GameCtx): GameClient {
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
         ui.hint(note ?? (hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null));
-      } else ui.hint(null);
+      } else ui.hint(isPlayer && me && me.side !== HUMANS ? note : null); // the vampire's info slot
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
       const [a, b, k] = pair;
       const units = blendUnits(a.u, b.u, k);
+      seen = b.u;
+      dimTiles(phase !== "day");
       const mine = units.find((u) => u.uid === me?.u);
       hero = mine ? { x: mine.x, y: mine.y } : null;
       if (mine) scene.follow(mine.x, mine.y);

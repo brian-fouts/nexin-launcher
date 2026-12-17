@@ -742,9 +742,9 @@ def test_a_shot_holds_the_shoot_clip_and_the_arrow_hits_only_after_the_loose(): 
     t0 = g.t
     v.mx = v.my = 0
     run(g, e["lo"] / 1000 + e["fl"] - 0.15)
-    assert v.hp == hp and s.state == fv.SHOOTING  # the bow is still drawn / the arrow in the air
+    assert v.hp > hp - 1 and s.state == fv.SHOOTING  # the bow is still drawn / the arrow in the air (step 6: blood drains)
     run(g, 0.4)
-    assert v.hp < hp
+    assert v.hp < hp - 5  # the arrow (8)
     run(g, max(0.0, t0 + fv.SHOOT_S * f - g.t - 0.1))
     assert s.state == fv.SHOOTING  # the whole clip plays
 
@@ -757,7 +757,7 @@ def test_soldiers_never_shoot_a_vampire_hidden_in_the_dark():  # bots perceive f
     s.x, s.y, s.job = 300.0, 295.0, ("hold", 300.0, 295.0)
     g.fx = []
     run(g, 3.0)
-    assert v.light < fang.CONCEAL_LIGHT and v.hp == v.max
+    assert v.light < fang.CONCEAL_LIGHT and v.hp > v.max - 1  # only the blood drain (step 6), no arrow
     assert not [e for e in g.fx if e["k"] == "arrow"]
 
 

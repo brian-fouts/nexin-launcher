@@ -12,9 +12,10 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_maps, fang_shade, fang_sun, fang_village
+from . import fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_sunrules import REVEAL_RANGE, SunRules
+from .fang_vampire import VampireCore
 from .fang_village import Building, Village
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
@@ -132,13 +133,31 @@ class Unit:
         self.navv = -1  # fang_village: the nav_version its path legs were last checked against (I2b)
         self.stuck = (0.0, 0, math.inf)  # (t, waypoints left, distance to the next) at the last progress check
         self.herd = None  # herd animals: the index of their herd in the map (N3 regrowth, hunting)
+        # step 6 (fang_vampire): XP, sun seconds (the formula's t) and shade seconds (its reset), the burn seconds
+        # already turned into damage, a channel (feed / drag / cover), a strike target, the nest; bodies: drained,
+        # hidden, who drags it, where it fell
+        self.xp = 0
+        self.sun_t = 0.0
+        self.shade_t = 0.0
+        self.burn_seen = 0.0
+        self.act = None
+        self.target = None
+        self.next_strike = 0.0
+        self.strike_end = 0.0
+        self.nest = None
+        self.drained = False
+        self.hidden = False
+        self.drag = None
+        self.body = None
+        self.left_bodies = set()
 
     def row(self):
+        dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING) else 4
         return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
-                4 if not self.alive else self.state, round(100 * self.hp / self.max) if self.max else 0]
+                dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(SunRules, Village, BaseGame):
+class Game(VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     SEND_EVERY = 2
     MAX_BOTS = 11
@@ -146,7 +165,10 @@ class Game(SunRules, Village, BaseGame):
     TEAM_NAMES = TEAM_NAMES
     _seat_team = None
     HERO, VILLAGER, SOLDIER, CREATURE, VAMPIRE = HERO, VILLAGER, SOLDIER, CREATURE, VAMPIRE  # for the mixins
-    HUMANS_SIDE = HUMANS
+    HUMANS_SIDE, VAMPIRES_SIDE, WILD_SIDE = HUMANS, VAMPIRES, WILD
+    STAG, HIND = STAG, HIND
+    MAX_EVIDENCE = MAX_EVIDENCE
+    T_DETECT, GRID = T_DETECT, GRID
     starter_torches = staticmethod(starter_torches)
     MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS = MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS
 
@@ -184,6 +206,7 @@ class Game(SunRules, Village, BaseGame):
         self.started = False
         self._village_init()
         self._sun_init()
+        self._vampire_init()
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -336,6 +359,7 @@ class Game(SunRules, Village, BaseGame):
             if u.kind == VAMPIRE:
                 u.hp = u.max = hp
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
+        self._vampire_begin(h, v)  # k_V, nests (fang_vampire)
         self.vknown = set(self.buildings)  # the starter village is known to everyone
         s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
@@ -353,7 +377,7 @@ class Game(SunRules, Village, BaseGame):
         return self.nav.center(near[0]) if near else (x, y)
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
-    ACTS = ("move", "stop", "order", "place", "upgrade", "settler", "ring")
+    ACTS = ("move", "stop", "order", "place", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -372,6 +396,9 @@ class Game(SunRules, Village, BaseGame):
         if t == "stop":
             u.mx = u.my = 0.0
             return
+        if t in ("attack",) + fang_vampire.VAMPIRE_ACTS:
+            self.vampire_act(pid, u, t, msg)  # step 6; every bad case a no-op (S2/S3)
+            return
         if t != "move":
             self.village_act(pid, u, t, msg)  # humans only; every bad case a no-op (S2)
             return
@@ -379,6 +406,8 @@ class Game(SunRules, Village, BaseGame):
         n = math.hypot(dx, dy)
         if n > 1:
             dx, dy = dx / n, dy / n
+        if (dx or dy) and u.act is not None:
+            self.cancel_act(u)  # walking away breaks a feed or a hide
         u.mx, u.my = dx, dy
 
     # ------------------------------------------------------------ simulation
@@ -409,6 +438,10 @@ class Game(SunRules, Village, BaseGame):
                 self._wander(u, dt)
             if u.post is None:
                 self._move(u, dt)
+        if self.started:
+            # blood, last tick's sun seconds as damage, feed / hide, strikes, sleep (fang_vampire); before the sight
+            # pass, so a unit that dies this tick sees nothing this tick
+            self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
         t0 = time.perf_counter()
@@ -440,6 +473,14 @@ class Game(SunRules, Village, BaseGame):
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
+
+    def on_phase(self, was, now):
+        """Torches at dusk, upkeep at dawn (fang_village); a starving vampire dies at dawn, a bot-run village goes in
+        at dusk and back out at dawn (fang_vampire)."""
+        super().on_phase(was, now)
+        if now == "dawn":
+            self.at_dawn_starve()
+        self.village_night(now)
 
     def _round_posts(self, x, y, nx, ny):
         """A step from x, y to nx, ny that would end inside a torch post's circle slides along it instead (head-on:
@@ -524,9 +565,15 @@ class Game(SunRules, Village, BaseGame):
         u.mx, u.my = dx / d, dy / d
 
     def _bot(self, u, dt):
-        """Bots act on the map and their own state only (they perceive nothing of the enemy in step 4b: fair by
-        construction). A hero walks its village round; a vampire keeps to its nest by day and prowls the forest edge,
-        ~60 m out from the village, at night."""
+        """Step 6 (fang_vampire): a vampire bot feeds on what its side sees, goes home by dawn and sleeps; a hero bot
+        walks the village by day, is inside the torch ring by night and strikes only a vampire it detects. Before
+        `begin` (no village yet) the 4b wander below."""
+        if self.started:
+            if u.kind == VAMPIRE:
+                self.vampire_bot(u, dt)
+            else:
+                self.hero_bot(u, dt)
+            return
         if u.kind == VAMPIRE:
             vx, vy = self.m["village"]["x"], self.m["village"]["y"]
             nx, ny, _ = u.home
@@ -681,6 +728,9 @@ class Game(SunRules, Village, BaseGame):
                         elif self.sees(v, t):
                             out.add(t.uid)
         self.pair_checks = checks
+        if self.bodies:
+            for side, ids in self.bodies_seen(grid).items():
+                seen[side] |= ids  # step 6: bodies in sight (feed / hide targets, evidence)
         self.seen = seen
         self.private = private
         self.ugrid = grid
@@ -729,12 +779,6 @@ class Game(SunRules, Village, BaseGame):
         self.result = "Draw" if not humans and not vamps else "Humans won" if humans else "Vampires won"
         self.emit("end", r=self.result)
 
-    def kill(self, uid):
-        """A unit dies (combat lands in steps 5-8; tests and the win check use this). A vampire's death is final."""
-        u = self.units.get(uid)
-        if u and u.alive:
-            u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
-
     def summary(self):
         if not self.result:
             return None
@@ -746,6 +790,11 @@ class Game(SunRules, Village, BaseGame):
             note = f"{sum(1 for r in rows if r['st'] == 'alive')} of {len(rows)} standing"
             if side == HUMANS and self.starved:
                 note += f" · starved: {self.starved}"  # N13
+            if side == VAMPIRES:  # N14: "burned", "starved"
+                for cause in ("burned", "starved"):
+                    n = sum(1 for c in self.vdeaths.values() if c == cause)
+                    if n:
+                        note += f" · {cause}: {n}"
             teams.append({"name": TEAM_NAMES[side], "won": won == side, "draw": won is None, "note": note, "players": rows})
         return {"teams": teams, "cols": [["st", "At the end"]]}
 
@@ -778,10 +827,11 @@ class Game(SunRules, Village, BaseGame):
         if me is None:
             # K2/CL3: a watcher (no unit) sees the units only when nobody's hiding can be given away: a bots-only room
             # ("Watch bots") or a match that is over; else the clock alone (a second account must not spot vampires)
-            rows = [x for u in self.units.values() for x in u.row()] if self.result or self.bots_only() else []
+            rows = [x for u in self.units.values() if not u.hidden for x in u.row()] if self.result or self.bots_only() else []
         else:
             seen = self.seen[me.side] | self.private.get(me.uid, set())  # + reveals to my own character only (CL2)
-            rows = [x for u in self.units.values() if u.side == me.side or u.uid in seen for x in u.row()]
+            rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or u.uid in seen)
+                    for x in (self.body_row(u, me.side) if u.drag is not None else u.row())]
         out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
@@ -795,10 +845,15 @@ class Game(SunRules, Village, BaseGame):
                 out["me"]["shade"] = None if self.night() else me.in_shade  # in shade / in sun (night: None)
                 out["me"]["light"] = round(me.light, 2)
                 out["me"]["level"] = me.level
+                out["me"].update(self.vampire_me(me))  # step 6: XP, starving, sun seconds, nest, channel
                 if me.shade_end is not None:
                     out["me"]["shade_end"] = round(me.shade_end, 1)  # SH5: young vampires, within the window
                 if me.retreat is not None:
                     out["me"]["retreat"] = True
+        if me is not None:
+            sun = self.sun_rows(self.seen[me.side] | {me.uid} | ({u.uid for u in self.units.values() if u.side == me.side}))
+            if sun:
+                out["sun"] = sun  # step 6: burning vampires in view, [uid, sun seconds x 10] (art 6.2 smoke)
         return out
 
     def _vampire_side(self, pid):

@@ -1,0 +1,687 @@
+"""Of Fire and Fang step 6, the vampire core, as the `VampireCore` mixin on `fang.Game` (docs/arcade/of-fire-and-fang.md
+step 6, numbers N5 combat, N6 blood / levels / sun, N12 bot skill; cto S2 acts, I3 bots, CL2 reveals; art brief 6.1-6.4).
+
+Blood is the vampire's health bar and food (N5/N6): max blood = HP = (60 + 15 L) x k_V. It drains 0.05/s awake and
+0.02/s asleep; at 0 the vampire starves (damage x0.5, speed x0.75) and dies if still at 0 at the next dawn. Feeding on a
+downed human: 4 s, +60 blood, +1 XP; on an animal: 3 s, +30, 0 XP. XP for L4..L8: 1, 3, 5, 8, 11 (cumulative). Sun:
+dps = K / L x 2^(t / 1.5 s), K = 12, t = seconds continuously in the sun (reset after 2 s in shade); applied as the exact
+integral over each tick, so a burn matches the formula at any tick length. Every time scales with the speed factor f
+(and so every rate by 1/f), never the totals.
+
+Combat both ways (N5): strikes every STRIKE_S (x f) of dps x STRIKE_S, the first one STRIKE_S after engaging, so the
+kill times are the table's (L3 kills a worker in 2 s, a soldier in 3, a hero in 5). Vampire on buildings x0.25. Worker 3,
+soldier 6 (melee; arrows stay in fang_village), hero 8 dps. A vampire's hit reveals it to the one it hits (CL2,
+`on_vampire_hit`); a building has no eyes.
+
+Hide (art 6.1): 3 s drag (vampire and body move 1.0 m/s backward, toward its nest) + 3 s cover (the body sinks), then
+the body and its evidence are gone. In a human view a body never moves by itself: while the dragging vampire is
+unseen by the humans, the body's row stays at its start spot (`body_row`).
+
+Numbers not in the N-table (flagged for the game-designer, see the plan's step 6 Built note): STRIKE_S, MELEE_R, FEED_R,
+NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
+import math
+
+from . import fang_maps
+from .base import Sightings, num
+
+# --- N6 blood, levels, sun ----------------------------------------------------------------------------------------
+DRAIN_AWAKE, DRAIN_ASLEEP = 0.05, 0.02  # blood per s at Normal
+STARVE_DMG, STARVE_SPEED = 0.5, 0.75
+FEED = {"human": (4.0, 60, 1), "animal": (3.0, 30, 0)}  # seconds, blood, XP
+HIDE_DRAG_S, HIDE_COVER_S, DRAG_SPEED = 3.0, 3.0, 1.0  # art 6.1: hide = 3 s drag at 1.0 m/s + 3 s cover (N6: 6 s)
+XP_FOR = {4: 1, 5: 3, 6: 5, 7: 8, 8: 11}  # cumulative XP to reach each level (N6: 1, 2, 2, 3, 3)
+MAX_LEVEL = 8
+SUN_K, SUN_DOUBLE_S, SUN_RESET_S = 12.0, 1.5, 2.0
+# --- N5 combat ------------------------------------------------------------------------------------------------------
+DPS = {"worker": 3.0, "soldier": 6.0, "hero": 8.0}
+BUILDING_MULT = 0.25
+STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a second after engaging (flagged)
+MELEE_R = 2.0  # strike reach, centre to centre (flagged)
+LEASH_R = 8.0  # an engaged target further than this is let go (flagged)
+FEED_R = 2.0  # a body within this is "within reach" for feed / hide (flagged)
+NEST_PICK_R = 4.0  # pick a nest spot standing this close to it (flagged)
+NEST_R = 2.5  # asleep by day within this of its nest (flagged)
+BOT_HOME_MARGIN = 1.3  # a vampire bot heads home when night left <= walk time x this + 10 s (flagged)
+BOT_HIDE = {"easy": 0.0, "normal": 0.5, "hard": 1.0}  # N12 vampire plan: hides 0 / 50% / all
+BOT_REACT = {"easy": 1.2, "normal": 0.7, "hard": 0.4}  # N12 reaction
+HERO_BOT_AGGRO = 12.0  # a hero bot attacks a vampire it detects this close (flagged)
+VAMPIRE_ACTS = ("feed", "hide", "nest")
+
+# vampire / body states in the view (fang.Unit.state; 0-24 are taken: idle, moving, grazing, dead, villager work)
+FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
+DRAINED, SINKING = 35, 36  # a body: drained (the pale look), sinking under the cover
+ATTACKING = 9
+
+
+def level_for_xp(xp: int) -> int:
+    lv = 3
+    for L in range(4, MAX_LEVEL + 1):
+        if xp >= XP_FOR[L]:
+            lv = L
+    return lv
+
+
+def k_v(humans: int, vampires: int) -> float:
+    """N2: k_V = min(2, sqrt(H/V)) when H > V, else 1."""
+    return min(2.0, math.sqrt(humans / vampires)) if vampires and humans > vampires else 1.0
+
+
+def vampire_damage(level: int, kv: float = 1.0) -> float:
+    """N5: (10 + 3 L) x k_V a second."""
+    return (10 + 3 * level) * kv
+
+
+def sun_dps(level: int, t: float) -> float:
+    """N6 at Normal: K / L x 2^(t / 1.5)."""
+    return SUN_K / level * 2 ** (t / SUN_DOUBLE_S)
+
+
+def sun_damage(level: int, t0: float, t1: float, f: float = 1.0) -> float:
+    """The integral of the sun dps over sun seconds t0..t1 (real seconds at speed factor f: the rate is x 1/f and the
+    doubling time x f, so the factor cancels in the integral's scale)."""
+    d = SUN_DOUBLE_S * f
+    return SUN_K / level * (SUN_DOUBLE_S / math.log(2)) * (2 ** (t1 / d) - 2 ** (t0 / d))
+
+
+class VampireCore:
+    """Mixin: works on `fang.Game`'s units, clock, sight and the village (fang_village)."""
+
+    def _vampire_init(self):
+        self.bodies: list = []  # uids of dead units that are bodies (not hidden), oldest first
+        self.kv = 1.0
+        self.vdeaths: dict = {}  # vampire uid -> cause ("burned", "starved", "slain")
+        self.memory: dict = {}  # bot uid -> Sightings (fair perception: what it saw, remembered a while)
+        self.night_jobs: dict = {}  # villager uid -> day job, while a bot-run village sits inside at night
+
+    def _vampire_begin(self, h, v):
+        self.kv = k_v(h, v)
+        for u in self.units.values():
+            if u.kind == self.VAMPIRE:
+                u.nest = (u.home[0], u.home[1], self._spot_area(u.home[0], u.home[1]))
+
+    # ------------------------------------------------------------------------------------------- helpers
+    def _f(self):
+        return fang_maps.time_factor(self.speed)
+
+    def _spot_area(self, x, y):
+        for a in self.m["nest_areas"]:
+            for s in a["spots"]:
+                if math.hypot(s["x"] - x, s["y"] - y) < 0.5:
+                    return a["name"]
+        return ""
+
+    def vampire_max(self, level):
+        return round((60 + 15 * level) * self.kv)
+
+    def strike_dmg(self, u):
+        if u.kind == self.VAMPIRE:
+            return vampire_damage(u.level, self.kv) * (STARVE_DMG if u.hp <= 0 else 1.0) * STRIKE_S
+        if u.kind == self.HERO:
+            return DPS["hero"] * STRIKE_S
+        if u.kind == self.SOLDIER:
+            return DPS["soldier"] * STRIKE_S
+        if u.kind == self.VILLAGER:
+            return DPS["worker"] * STRIKE_S
+        return 0.0
+
+    def is_body(self, b, kinds=None):
+        """A dead human or herd animal a vampire may feed on / hide (not hidden; `kinds` "human" / "animal")."""
+        if b is None or b.alive or b.hidden:
+            return False
+        k = self.body_kind(b)
+        return k is not None and (kinds is None or k in kinds)
+
+    def body_kind(self, b):
+        if b.kind in (self.HERO, self.VILLAGER, self.SOLDIER):
+            return "human"
+        if b.kind in (self.STAG, self.HIND):
+            return "animal"
+        return None
+
+    # ------------------------------------------------------------------------------------------- death and bodies
+    def kill(self, uid, by=None, cause="slain"):
+        u = self.units.get(uid)
+        if not u or not u.alive:
+            return
+        u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
+        u.target = None
+        u.act = None
+        if u.kind == self.VAMPIRE:
+            self.vdeaths[u.uid] = cause
+            return
+        if self.body_kind(u) is None:
+            return
+        u.body = (u.x, u.y)  # where it fell (a human view's body spot while an unseen vampire drags it)
+        self.bodies.append(u.uid)
+        killer = self.units.get(by) if by is not None else None
+        if killer is not None and killer.kind == self.VAMPIRE:
+            self._evidence_for(u, killer)
+        while len(self.bodies) > self.MAX_EVIDENCE:  # oldest bodies go first (cap 40, like evidence)
+            self._remove_body(self.units.get(self.bodies[0]))
+
+    def _evidence_for(self, body, vampire):
+        if any(e.get("b") == body.uid for e in self.evidence):
+            return
+        nx, ny = vampire.nest[:2] if vampire.nest else (vampire.x, vampire.y)
+        self.add_evidence(body.x, body.y, "body" if self.body_kind(body) == "human" else "carcass")
+        e = self.evidence[-1]
+        e["b"] = body.uid
+        e["dir"] = round(math.degrees(math.atan2(ny - body.y, nx - body.x)))  # N11: toward the nest (step 8 reads it)
+        e["until"] = self.t + (fang_maps.DAY_S + fang_maps.NIGHT_S) * self._f()  # N11: <= one cycle
+
+    def _remove_body(self, b):
+        if b is None:
+            return
+        if b.uid in self.bodies:
+            self.bodies.remove(b.uid)
+        b.hidden = True
+        self.evidence[:] = [e for e in self.evidence if e.get("b") != b.uid]
+        self.carcasses.pop(b.uid, None)
+        if b.pid is None:
+            self.units.pop(b.uid, None)
+
+    def _expire_evidence(self):
+        if self.evidence:
+            self.evidence[:] = [e for e in self.evidence if e.get("until", math.inf) > self.t]
+
+    # ------------------------------------------------------------------------------------------- acts (cto S2)
+    def vampire_act(self, pid, u, t, msg):
+        """attack (both sides), feed / hide / nest (vampires). Every bad case is a no-op, unknown ids included (S3)."""
+        if t == "attack":
+            self.engage(u, msg.get("tg"), msg.get("b"))
+            return
+        if u.kind != self.VAMPIRE:
+            return
+        if t == "nest":
+            self.pick_nest(u)
+        elif t in ("feed", "hide"):
+            b = self._body_in_reach(u, msg.get("tg"))
+            if t == "feed":
+                self.start_feed(u, b)
+            else:
+                self.start_hide(u, b)
+
+    def _visible_to(self, u, uid):
+        """uid is a unit u's side sees now (or u itself sees by a reveal): an attack / feed target must be (S2, S3)."""
+        return uid in self.seen.get(u.side, ()) or uid in self.private.get(u.uid, ())
+
+    def _body_in_reach(self, u, tg=None, kinds=None):
+        if tg is not None:
+            if not isinstance(tg, int) or isinstance(tg, bool) or not self._visible_to(u, tg) and \
+                    not (tg in self.units and self.units[tg].side == u.side):
+                return None
+            b = self.units.get(tg)
+            return b if self.is_body(b, kinds) and math.hypot(b.x - u.x, b.y - u.y) <= FEED_R else None
+        best = None  # bodies are few (<= 40) and not in the living's grid: a plain scan
+        for uid in self.bodies:
+            b = self.units.get(uid)
+            if not self.is_body(b, kinds) or not (self._visible_to(u, uid) or b.side == u.side):
+                continue
+            d = math.hypot(b.x - u.x, b.y - u.y)
+            if d <= FEED_R and (best is None or d < best[0]):
+                best = (d, b)
+        return best[1] if best else None
+
+    def engage(self, u, tg=None, bid=None):
+        """Attack: a named target u sees (or the nearest it sees within reach), or (vampires) a building it knows."""
+        f = self._f()
+        if bid is not None:
+            if u.kind != self.VAMPIRE or not isinstance(bid, int) or isinstance(bid, bool) or bid not in self.vknown:
+                return False
+            b = self.buildings.get(bid)
+            if b is None or self._rect_dist(b, u.x, u.y) > MELEE_R:
+                return False
+            u.target, u.act = ("b", bid), None
+            u.next_strike = self.t + STRIKE_S * f
+            return True
+        foes = self._foes(u)
+        if tg is not None:
+            if not isinstance(tg, int) or isinstance(tg, bool):
+                return False
+            t = next((x for x in foes if x.uid == tg), None)
+            if t is None or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R:
+                return False
+        else:
+            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R + 1.5]
+            if not near:
+                return False
+            t = min(near, key=lambda x: math.hypot(x.x - u.x, x.y - u.y))
+        if u.target != t.uid:
+            u.next_strike = self.t + STRIKE_S * f
+        u.target, u.act = t.uid, None
+        return True
+
+    def _foes(self, u):
+        """Living enemies u may strike: ones it sees (humans: by `detects`, so never a concealed vampire), plus herd
+        animals for a vampire (its food)."""
+        out = []
+        for x in self.near(u.x, u.y, LEASH_R):
+            if not x.alive or x.side == u.side or x is u:
+                continue
+            if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)):
+                continue
+            if self.sees(u, x) or self.revealed(u, x):
+                out.append(x)
+        return out
+
+    @staticmethod
+    def _rect_dist(b, x, y):
+        dx = max(b.x0 - x, 0.0, x - b.x1)
+        dy = max(b.y0 - y, 0.0, y - b.y1)
+        return math.hypot(dx, dy)
+
+    def start_feed(self, u, b):
+        """S2 feed: vampire; night; a body within reach; not drained or hidden."""
+        if b is None or not self.night() or b.drained or b.hidden or u.act is not None:
+            return False
+        secs = FEED[self.body_kind(b)][0] * self._f()
+        u.act = ("feed", b.uid, self.t + secs)
+        u.target = None
+        u.mx = u.my = 0.0
+        u.a = math.degrees(math.atan2(b.y - u.y, b.x - u.x))
+        return True
+
+    def start_hide(self, u, b):
+        """S2 hide: vampire; night; a body within reach; not hidden. Drag 3 s toward its nest, then cover 3 s."""
+        if b is None or not self.night() or b.hidden or u.act is not None:
+            return False
+        f = self._f()
+        nx, ny = u.nest[:2] if u.nest else (u.x, u.y)
+        a = math.atan2(ny - b.y, nx - b.x) if math.hypot(nx - b.x, ny - b.y) > 1 else math.atan2(u.y - b.y, u.x - b.x)
+        u.act = ("drag", b.uid, self.t + HIDE_DRAG_S * f, math.cos(a), math.sin(a))
+        u.target = None
+        u.mx = u.my = 0.0
+        u.a = math.degrees(a) + 180.0  # backward: it faces the body
+        b.drag = u.uid
+        return True
+
+    def pick_nest(self, u):
+        """S2 nest pick: a map nest spot (shaded all day: the validator) within reach, not another vampire's; one per
+        vampire (the new one replaces the old)."""
+        best = None
+        for a in self.m["nest_areas"]:
+            for s in a["spots"]:
+                d = math.hypot(s["x"] - u.x, s["y"] - u.y)
+                if d <= NEST_PICK_R and (best is None or d < best[0]):
+                    best = (d, s, a["name"])
+        if best is None:
+            return False
+        _, s, name = best
+        if not self.shaded(s["x"], s["y"]):
+            return False
+        for o in self.units.values():
+            if o is not u and o.kind == self.VAMPIRE and o.alive and o.nest and \
+                    math.hypot(o.nest[0] - s["x"], o.nest[1] - s["y"]) < 0.5:
+                return False
+        u.nest = (float(s["x"]), float(s["y"]), name)
+        if u.pid is not None:
+            self.emit("nest", side=self.VAMPIRES_SIDE, to=u.pid, n=name)
+        return True
+
+    def cancel_act(self, u):
+        """A move by the player breaks a feed or a hide (the body stays where it got to)."""
+        if u.act is not None:
+            b = self.units.get(u.act[1])
+            if b is not None:
+                b.drag = None
+                if b.state == SINKING:
+                    b.state = DRAINED if b.drained else 4
+            u.act = None
+
+    # ------------------------------------------------------------------------------------------- the tick
+    def vampire_step(self, dt):
+        """After the sight pass and the sun rules: blood, sun damage, channels, strikes, sleep, villager melee."""
+        f = self._f()
+        day = self._sun_up()
+        for u in list(self.units.values()):
+            if not u.alive:
+                continue
+            if u.kind == self.VAMPIRE:
+                self._blood(u, dt, f, day)
+                if not u.alive:
+                    continue
+                self._channel(u, dt, f)
+            elif u.side == self.HUMANS_SIDE and u.kind in (self.VILLAGER, self.SOLDIER) and u.target is None and \
+                    (self.tick_no + u.uid) % 5 == 0:
+                self._villager_melee(u)
+            if u.target is not None:
+                self._strike(u, f)
+        self._expire_evidence()
+
+    def _blood(self, u, dt, f, day):
+        # the sun (N6): the burnable seconds fang_sunrules counted this tick (young vampires only past the grace)
+        exposure = u.burn - u.burn_seen
+        u.burn_seen = u.burn
+        if exposure > 0:
+            t0 = u.sun_t
+            u.sun_t += exposure
+            u.shade_t = 0.0
+            dmg = sun_damage(max(1, u.level), t0, u.sun_t, f)
+            if u.hp - dmg <= 0:
+                self.kill(u.uid, cause="burned")
+                self.emit("vdeath", side=self.VAMPIRES_SIDE, c="burned")
+                return
+            u.hp -= dmg
+        else:
+            u.shade_t += dt
+            if u.shade_t >= SUN_RESET_S * f:
+                u.sun_t = 0.0
+        # blood drain (N6)
+        asleep = u.state == SLEEPING
+        if u.hp > 0:
+            u.hp = max(0.0, u.hp - (DRAIN_ASLEEP if asleep else DRAIN_AWAKE) * dt / f)
+        u.mult = STARVE_SPEED if u.hp <= 0 else 1.0
+        # sleep by day at its nest, standing still with nothing to do
+        if day and u.nest and not (u.mx or u.my) and u.act is None and u.target is None and u.retreat is None and \
+                math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) <= NEST_R:
+            u.state = SLEEPING
+        elif u.state == SLEEPING:
+            u.state = 0
+
+    def _channel(self, u, dt, f):
+        if u.act is None:
+            return
+        kind, buid = u.act[0], u.act[1]
+        b = self.units.get(buid)
+        if b is None or b.hidden or b.alive:
+            u.act = None
+            return
+        u.mx = u.my = 0.0
+        if kind == "feed":
+            u.state = FEEDING
+            if self.t >= u.act[2]:
+                secs, gain, xp = FEED[self.body_kind(b)]
+                b.drained, b.state = True, DRAINED
+                if self.body_kind(b) == "animal":
+                    self._evidence_for(b, u)  # a drained carcass is evidence (a human body already is, from the kill)
+                u.hp = min(u.max, u.hp + gain)
+                u.xp += xp
+                u.act = None
+                u.state = 0
+                lv = min(MAX_LEVEL, level_for_xp(u.xp))
+                if lv > u.level:
+                    old = u.max
+                    u.level = lv
+                    u.max = self.vampire_max(lv)
+                    u.hp += u.max - old
+                if u.pid is not None:
+                    self.emit("fed", side=self.VAMPIRES_SIDE, to=u.pid, g=gain, h=int(self.body_kind(b) == "human"),
+                              lv=u.level)
+        elif kind == "drag":
+            u.state = DRAGGING
+            _, _, end, cx, cy = u.act
+            step = DRAG_SPEED / f * dt
+            nx, ny = u.x + cx * step, u.y + cy * step
+            if self._free(nx, ny, u.side) and self.step_ok(u, nx, ny):
+                u.x, u.y = nx, ny
+                b.x, b.y = b.x + cx * step, b.y + cy * step
+            if self.t >= end:
+                u.act = ("cover", buid, self.t + HIDE_COVER_S * f)
+                b.drag = None
+                b.state = SINKING
+        elif kind == "cover":
+            u.state = COVERING
+            if self.t >= u.act[2]:
+                self._remove_body(b)
+                u.act = None
+                u.state = 0
+                if u.pid is not None:
+                    self.emit("hidden", side=self.VAMPIRES_SIDE, to=u.pid)
+
+    def _strike(self, u, f):
+        tg = u.target
+        if isinstance(tg, tuple):  # a building (vampires: x0.25)
+            b = self.buildings.get(tg[1])
+            if b is None or self._rect_dist(b, u.x, u.y) > LEASH_R:
+                u.target = None
+                return
+            if self._rect_dist(b, u.x, u.y) > MELEE_R:
+                return
+            if self.t >= u.next_strike:
+                u.next_strike = self.t + STRIKE_S * f
+                u.strike_end = self.t + 0.6 * f
+                u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
+                b.hp -= self.strike_dmg(u) * BUILDING_MULT
+                if b.hp <= 0:
+                    self.destroy_building(b.bid)
+                    u.target = None
+            if self.t < getattr(u, "strike_end", 0):
+                u.state = ATTACKING
+            return
+        t = self.units.get(tg)
+        if t is None or not t.alive or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R or \
+                not (self.sees(u, t) or self.revealed(u, t)):
+            u.target = None
+            if u.state == ATTACKING:
+                u.state = 0
+            return
+        d = math.hypot(t.x - u.x, t.y - u.y)
+        if d > MELEE_R:
+            if u.pid is None or u.pid in self.bots:  # AI and bots close in; a player closes in with WASD
+                dx, dy = t.x - u.x, t.y - u.y
+                u.mx, u.my = dx / d, dy / d
+            return
+        if u.pid is None or u.pid in self.bots:
+            u.mx = u.my = 0.0
+        if self.t >= u.next_strike:
+            u.next_strike = self.t + STRIKE_S * f
+            u.strike_end = self.t + 0.6 * f
+            u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
+            self.hurt(t, self.strike_dmg(u), u)
+        if self.t < getattr(u, "strike_end", 0) and u.state < 10:
+            u.state = ATTACKING
+
+    def hurt(self, t, dmg, by):
+        """Damage `t` by `dmg` from unit `by`: a vampire's hit reveals it to the one it hits (CL2)."""
+        if by is not None and by.kind == self.VAMPIRE:
+            self.on_vampire_hit(by, t)
+        t.hp -= dmg
+        if t.hp <= 0:
+            self.kill(t.uid, by=by.uid if by is not None else None)
+            if t.kind == self.VAMPIRE:
+                self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
+
+    def _villager_melee(self, u):
+        """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee)."""
+        for v in self.near(u.x, u.y, MELEE_R):
+            if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= MELEE_R and \
+                    (self.sees(u, v) or self.revealed(u, v)):
+                u.target = v.uid
+                u.next_strike = self.t + STRIKE_S * self._f()
+                return
+
+    def at_dawn_starve(self):
+        """N6: a vampire still at 0 blood at dawn dies (the summary says starved)."""
+        for u in list(self.units.values()):
+            if u.alive and u.kind == self.VAMPIRE and u.hp <= 0:
+                self.kill(u.uid, cause="starved")
+                self.emit("vdeath", side=self.VAMPIRES_SIDE, c="starved")
+
+    # ------------------------------------------------------------------------------------------- view helpers
+    def body_row(self, b, viewer_side):
+        """A body's row; in a human view a body an unseen vampire drags stays where it fell (art 6.3)."""
+        r = b.row()
+        if viewer_side == self.HUMANS_SIDE and b.drag is not None and b.drag not in self.seen[self.HUMANS_SIDE]:
+            r[2], r[3] = round(b.body[0] * 10), round(b.body[1] * 10)
+        return r
+
+    def bodies_seen(self, grid):
+        """Bodies each side sees this pass: within its sight range of a living unit (lit range in a pool)."""
+        out = {self.HUMANS_SIDE: set(), self.VAMPIRES_SIDE: set()}
+        for uid in self.bodies:
+            b = self.units.get(uid)
+            if b is None or b.hidden:
+                continue
+            lit = self.torch_light(b.x, b.y) >= self.T_DETECT
+            for side in out:
+                if b.side == side:
+                    out[side].add(uid)
+                    continue
+                r = self.sight_range(side, lit)
+                n = int(r // self.GRID) + 1
+                cx, cy = int(b.x // self.GRID), int(b.y // self.GRID)
+                found = False
+                for i in range(cx - n, cx + n + 1):
+                    for j in range(cy - n, cy + n + 1):
+                        for v in grid.get((i, j), ()):
+                            if v.side == side and (v.x - b.x) ** 2 + (v.y - b.y) ** 2 <= r * r:
+                                found = True
+                                break
+                        if found:
+                            break
+                    if found:
+                        break
+                if found:
+                    out[side].add(uid)
+        return out
+
+    def vampire_me(self, me):
+        """The own vampire's HUD values (blood = hp, level, XP to next, nest, act)."""
+        nxt = XP_FOR.get(me.level + 1)
+        prev = XP_FOR.get(me.level, 0)
+        out = {"xp": me.xp - prev if nxt else 0, "xp_need": (nxt - prev) if nxt else 0,
+               "starving": me.alive and me.hp <= 0, "sun_t": round(me.sun_t, 1)}
+        if me.nest:
+            out["nest"] = [round(me.nest[0], 1), round(me.nest[1], 1), me.nest[2]]
+        if me.act is not None:
+            out["act"] = me.act[0]
+        return out
+
+    def sun_rows(self, seen):
+        """Flat [uid, sun seconds x 10] for vampires burning that this viewer sees (smoke + burn layer, art 6.2)."""
+        out = []
+        for u in self.units.values():
+            if u.alive and u.kind == self.VAMPIRE and u.sun_t > 0 and u.shade_t < 0.05 and (u.uid in seen):
+                out += [u.uid, round(u.sun_t * 10)]
+        return out
+
+    # ------------------------------------------------------------------------------------------- bots (step 6 minimal)
+    def _mem(self, u):
+        m = self.memory.get(u.uid)
+        if m is None:
+            m = self.memory[u.uid] = Sightings(forget=6.0)
+        return m
+
+    def vampire_bot(self, u, dt):
+        """Feeds on what it sees (its side's sight pass: fair) or remembers, goes home by dawn and sleeps (N12 hides)."""
+        f = self._f()
+        mem = self._mem(u)
+        if (self.tick_no + u.uid) % 5 != 0:
+            return  # cto I3: thinks at 4 Hz
+        seen = self.seen[self.VAMPIRES_SIDE]
+        for uid in seen:
+            x = self.units.get(uid)
+            if x is not None and x.alive and x.side == self.HUMANS_SIDE:
+                mem.saw(uid, self.t, x.x, x.y, lit=x.lit)
+        mem.prune(self.t)
+        if u.act is not None:
+            return
+        nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        home_d = math.hypot(nx - u.x, ny - u.y)
+        speed = fang_maps.unit_speed(u.base, self.speed)
+        left = self.left if self.night() else 0.0
+        if not self.night() or left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
+            u.target = None
+            if home_d > 1.0:
+                self._goto(u, nx, ny, layer="o")
+            else:
+                self._halt(u)
+            return
+        # a body it sees in reach: feed, then (skill) hide
+        b = self._body_in_reach(u)
+        if b is not None:
+            if not b.drained and self.start_feed(u, b):
+                return
+            if b.drained and b.uid not in u.left_bodies:
+                u.left_bodies.add(b.uid)  # one hide-or-leave choice per body (N12: hides 0 / 50% / all)
+                if self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and self.start_hide(u, b):
+                    return
+        if u.target is not None:
+            return
+        # prey: the nearest human it sees or remembers, keeping out of the torch pools when it can
+        prey = None
+        for key, e in mem.fresh(self.t):
+            x = self.units.get(key)
+            if x is None or not x.alive:
+                continue
+            d = math.hypot(e["x"] - u.x, e["y"] - u.y)
+            score = d + (40.0 if e.get("lit") else 0.0)
+            if prey is None or score < prey[0]:
+                prey = (score, x, e)
+        fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
+                        self.is_body(self.units[b]) and not self.units[b].drained]
+        if fresh_bodies:
+            fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
+            if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0]:
+                self._goto(u, fb.x, fb.y, layer="o")
+                return
+        if prey is not None:
+            _, x, e = prey
+            if x.uid in seen and math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R + 1.5:
+                self.engage(u, x.uid)
+                self._halt(u)
+            else:
+                self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
+            return
+        # nothing seen: prowl the forest edge (step 4b), ~60 m out toward its nest
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        a = math.atan2(ny - vy, nx - vx)
+        cx, cy = vx + 60 * math.cos(a), vy + 60 * math.sin(a)
+        if u.goal is None or math.hypot(u.goal[0] - cx, u.goal[1] - cy) > 16:
+            r, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, 15)
+            u.goal = (cx + d * math.cos(r), cy + d * math.sin(r))
+        if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
+            u.goal = None
+            self._halt(u)
+        else:
+            self._goto(u, *u.goal, layer="o", repath=2.0)
+
+    def hero_bot(self, u, dt):
+        """A human hero bot: by day it walks the village and its work; by dusk it is inside the torch ring; it strikes a
+        vampire only once it detects it (CL2 `detects`, the same rule as a player's view)."""
+        if (self.tick_no + u.uid) % 5 != 0:
+            return
+        if u.target is not None:
+            return
+        for v in self.near(u.x, u.y, HERO_BOT_AGGRO):
+            if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= HERO_BOT_AGGRO and \
+                    self.sees(u, v):
+                u.target = v.uid
+                u.next_strike = self.t + STRIKE_S * self._f()
+                return
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        r = 8.0 if self.phase in ("dusk", "night") else u.home[2]
+        if u.goal is None or math.hypot(u.goal[0] - vx, u.goal[1] - vy) > r + 1:
+            a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(2, max(3.0, r))
+            u.goal = self._walkable(vx + d * math.cos(a), vy + d * math.sin(a))
+        if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.0:
+            u.goal = None
+            self._halt(u)
+        else:
+            self._goto(u, *u.goal, repath=2.0)
+
+    def bot_village(self) -> bool:
+        """Nobody real plays the humans: the bots run the village's day and night routine."""
+        return all(u.pid in self.bots for u in self._players() if u.side == self.HUMANS_SIDE)
+
+    def village_night(self, now):
+        """A bot-run village (N12 plan, minimal): at dusk the workers leave their jobs and wait inside the torch ring;
+        at dawn they go back to them."""
+        if not self.bot_village():
+            return
+        sx, sy = self.m["village"]["storehouse"]
+        if now == "dusk":
+            crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
+                    v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt")]
+            spots = self._slots(sx, sy - 4.0, len(crew)) if crew else []
+            for v, (x, y) in zip(crew, spots):
+                self.night_jobs[v.uid] = v.job
+                v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
+                v.job = ("hold", x, y)
+                v.path = []
+        elif now == "dawn":
+            for uid, job in self.night_jobs.items():
+                v = self.units.get(uid)
+                if v is not None and v.alive and v.job and v.job[0] == "hold":
+                    v.job = job
+            self.night_jobs = {}

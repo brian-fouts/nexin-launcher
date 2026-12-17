@@ -1,6 +1,7 @@
 """Owner 2026-12-11: bots perceive other players with the same rules and limits as players (fog, line of sight, the
 size of the screen) and act on what they remember: where someone was last seen, which way they were heading, and what
 showed (carrying a flag, low health). "I've seen bots attack me from off screen and they shouldn't have known."""
+import math
 import random
 
 import pytest
@@ -171,3 +172,59 @@ def test_fang_bots_act_the_same_wherever_the_unseen_enemy_is():
         return path
 
     assert run((320.0, 205.0)) == run((150.0, 500.0))
+
+
+def test_fang_a_hidden_vampire_changes_nothing_a_human_bot_does():
+    """Step 6 (CL3): human bots act only on `detects()`. A vampire concealed in shade, within their sight range by
+    day, vs no vampire near at all: every human unit does exactly the same, tick for tick (seeded)."""
+    from arcade.games import fang
+
+    def spots(g, v):
+        """Spots near the village where the humans' own sight pass says the vampire is concealed (shade, no pool)."""
+        hx, hy = g.m["village"]["x"], g.m["village"]["y"]
+        for r in range(16, 40, 2):
+            for k in range(48):
+                a = 2 * math.pi * k / 48
+                x, y = hx + r * math.cos(a), hy + r * math.sin(a)
+                if not g._free(x, y, fang.VAMPIRES):
+                    continue
+                v.x, v.y = x, y
+                g.step(0.0)
+                if v.uid not in g.seen[fang.HUMANS] and v.light < fang.CONCEAL_LIGHT:
+                    yield x, y
+
+    def run(at):
+        g = fang.Game({"speed": "fast"}, random.Random(9))
+        g.add_bot(fang.HUMANS)
+        g.seat("v", "V", fang.VAMPIRES)
+        g.begin()
+        g.t = g.static()["day_s"] * 0.3
+        g.step(0.0)
+        v = g.seats["v"]
+        if at == "find":
+            return list(spots(g, v))
+        v.x, v.y = at
+        v.hp = v.max = 1e9  # the far spot is in the sun: it must not burn to death and end the match
+        trace, touched = [], False
+        for _ in range(300):
+            v.mx = v.my = 0.0
+            g.step(1 / g.TICK)
+            # a touch (CL2) or the shade moving off it is a real detection: that spot doesn't count
+            touched |= bool(g.private) or v.uid in g.seen[fang.HUMANS]
+            trace.append(tuple((u.uid, round(u.x, 6), round(u.y, 6), u.job, u.target) for u in g.units.values()
+                               if u.side == fang.HUMANS))
+        near = min(math.hypot(u.x - v.x, u.y - v.y) for u in g.units.values() if u.side == fang.HUMANS and u.alive)
+        return trace, near, touched
+
+    far, _, seen = run((150.0, 500.0))
+    assert not seen
+    checked = 0
+    for at in run("find"):
+        hid, near, touched = run(at)
+        if touched or near >= 40.0:  # only spots within the humans' day sight range, never touched
+            continue
+        assert hid == far, at
+        checked += 1
+        if checked == 2:
+            break
+    assert checked >= 1

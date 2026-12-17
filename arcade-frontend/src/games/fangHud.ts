@@ -2,8 +2,8 @@
 // top bar's counters; phase lines in the top bar's message line; loading and the hero-model wait in the bottom panel's
 // status box. Nothing is ever drawn over the 3D view.
 import type { Hud } from "./hud";
-import { HUMANS, hudClock, phaseLine } from "./fangLogic";
-import { FANG_ICON, PHASE_FRAME } from "./fangIcons";
+import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
+import { FANG_ICON, PHASE_FRAME, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { STOCK_ICON, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
@@ -14,6 +14,32 @@ export interface FangMe {
   // own vampire only (step 6a, server values): in shade (null at night), light level, seen by a touch / attack,
   // level, young vampires' seconds until the sun reaches them (SH5) and whether the auto-retreat is steering
   shade?: boolean | null; light?: number; seen_by?: string | null; level?: number; shade_end?: number; retreat?: boolean;
+  // own vampire only (step 6, server values): XP into this level and the gap to the next (0 at L8), starving (0 blood),
+  // seconds in the sun this exposure, the nest [x, y, area name], and the act under way (feed / drag / cover)
+  xp?: number; xp_need?: number; starving?: boolean; sun_t?: number; nest?: [number, number, string]; act?: string;
+}
+
+/** The vampire's sun / blood warning for the status box (art 6.4: rust text), or null: burning beats starving. */
+export function burnLine(me: FangMe): string | null {
+  if (me.shade === false && (me.sun_t ?? 0) > 0) return `Burning ${(me.sun_t ?? 0).toFixed(1)} s: get to shade`;
+  if (me.starving) return "Starving: feed before dawn or die";
+  return null;
+}
+
+/** The info slot's line for a step 6 event sent to you alone (fed, kill hidden, level, nest), or null. `x, y`: you. */
+export function vampireInfo(e: { k: string; g?: number; h?: number; lv?: number; n?: string }, me: FangMe | null, prevLevel: number | undefined,
+  x?: number, y?: number): string | null {
+  if (e.k === "fed") {
+    const up = e.lv !== undefined && prevLevel !== undefined && e.lv > prevLevel ? `. Level ${e.lv}` : "";
+    return `Fed on ${e.h ? "a townsperson" : "an animal"}: +${e.g ?? 0} blood${up}`;
+  }
+  if (e.k === "hidden") return "Kill hidden: no trace left";
+  if (e.k === "nest") {
+    const n = me?.nest;
+    const where = n && x !== undefined && y !== undefined ? `, ${bearing(x, y, n[0], n[1])}` : "";
+    return `Nest: the ${e.n ?? n?.[2] ?? "spot"}${where}`;
+  }
+  return null;
 }
 
 /** The own vampire's rows in the status box (step 6a, N13): shade / sun and hidden / visible, from the server. */
@@ -46,7 +72,11 @@ export class FangHud {
     const frame = this.atlas?.frames[night ? PHASE_FRAME.night : PHASE_FRAME.day];
     const disc = frame && this.atlas ? spriteCss(this.atlas, frame, STOCK_ICON) : null;
     const list: Resource[] = [{ ...clock, ...(disc && this.atlas ? { sprite: { image: this.atlas.image, size: disc.size, pos: disc.pos } } : { svg: night ? FANG_ICON.moon : FANG_ICON.sun }) }];
-    if (me) list.push({ key: "hp", icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
+    if (me && me.side !== HUMANS && me.level !== undefined) { // art 6.4: the blood meter, then the level with XP pips
+      list.push({ key: "hp", icon: "", svg: bloodTube(me.alive && me.max ? me.hp / me.max : 0), value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · blood` });
+      list.push({ key: "level", icon: "", svg: xpPips(me.xp ?? 0, me.xp_need || 1), value: `L${me.level}`,
+        title: me.xp_need ? `level ${me.level} · ${me.xp ?? 0}/${me.xp_need} to the next` : `level ${me.level} · the highest` });
+    } else if (me) list.push({ key: "hp", icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
     if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas));
     this.hud.resources(list);
   }
@@ -67,6 +97,9 @@ export class FangHud {
     return null;
   }
 
+  /** The info slot (the bottom panel's hint line, nothing over the view): fed, kill hidden, level, nest bearing. */
+  info(text: string | null) { this.hint(text); }
+
   /** A village event line (dusk's dark torches, dawn's upkeep): the top bar's message slot. */
   note(text: string, kind: "warn" | "good" | "normal", key: string) { this.hud.message(text, kind, key); }
 
@@ -83,7 +116,7 @@ export class FangHud {
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
-      text: (me.alive && shadeLine(me)) || "WASD to move. Keep to the shadows by day.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
+      text: (me.alive && (burnLine(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: villageRows(village) } : {}) };
     else s = { title: "Watching" };

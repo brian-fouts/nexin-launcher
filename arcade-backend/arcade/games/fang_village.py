@@ -792,6 +792,10 @@ class Village:
             prey = min((a for a in herds[herd] if a.alive),
                        key=lambda a: (a.uid in taken, math.hypot(a.x - u.x, a.y - u.y)))  # an untaken one first
             u.job = ("hunt", herd, spare, prey.uid)
+        if prey.drained or prey.hidden:  # step 6: a vampire drained (or hid) it: no food left in it
+            self.carcasses.pop(prey.uid, None)
+            u.job = ("hunt", herd, spare)
+            return
         if prey.alive:
             if not self._arrive(u, prey.x, prey.y, think, near=1.5):
                 return
@@ -880,12 +884,16 @@ class Village:
         self._goto(u, x, y)
         return False
 
-    def _goto(self, u, x, y, repath=0.5):
+    def _goto(self, u, x, y, repath=0.5, layer="h"):
+        """Walk u to x, y on a path; `layer` "h" (humans: gates open) or "o" (others: gates shut; a young vampire's
+        shade window layer instead, SH5)."""
+        if layer != "h" and self.young(u):
+            layer = self.young_layer()
         if u.dest is None or math.hypot(u.dest[0] - x, u.dest[1] - y) > repath or (not u.path and u.preq is None):
             u.dest = (x, y)
             u.path = []
             s, g = self.nav.cell_of(u.x, u.y), self.nav.cell_of(*self._near_walk(x, y))
-            u.preq = self.paths.request(s, g, "h") if s >= 0 and g >= 0 else None
+            u.preq = self.paths.request(s, g, layer) if s >= 0 and g >= 0 else None
         if u.preq is not None:
             if not u.preq.done:
                 u.mx = u.my = 0.0

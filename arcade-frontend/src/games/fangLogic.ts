@@ -10,7 +10,11 @@ export const FANG_MAP_HASH = "167c16a7742c1dcf";
 
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6 } as const;
-export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9 } as const;
+export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
+  // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
+  feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36 } as const;
+/** A body's row (dead, drained or sinking under a hide): it lies in its die end pose. */
+export const isBody = (state: number) => state === STATE.dead || state === STATE.drained || state === STATE.sinking;
 /** The loads a worker carries (state 10 + k): the worker clips carry_<load> (art 5.7). */
 export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
 /** The soldier's shoot clip (art 5.7, round 2): 2.07 s long, nocked at 0.60 s, the arrow leaves the string 1.43 s in (the server holds state 8
@@ -40,7 +44,7 @@ export function blendUnits(a: UnitRow[], b: UnitRow[], t: number): UnitRow[] {
   const prev = new Map(a.map((u) => [u.uid, u]));
   return b.map((u) => {
     const p = prev.get(u.uid);
-    if (!p || u.state === STATE.dead) return u;
+    if (!p || (isBody(u.state) && !isBody(p.state))) return u; // a fresh fall stands where it fell; a dragged body glides
     const da = ((u.a - p.a + 540) % 360) - 180;
     return { ...u, x: p.x + (u.x - p.x) * t, y: p.y + (u.y - p.y) * t, a: p.a + da * t };
   });
@@ -406,7 +410,11 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
  *  (a loaded walk per load), chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers),
  *  attack (state 9: a soldier's spear thrust, a worker's axe swing). A model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
-  if (state === STATE.dead) return "die";
+  if (isBody(state)) return "die";
+  if (state === STATE.feeding) return "feed";
+  if (state === STATE.dragging) return "hide-drag";
+  if (state === STATE.covering) return "hide-cover";
+  if (state === STATE.sleeping) return "sleep";
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
@@ -421,6 +429,8 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
   build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
   attack: ["strike", "idle"], hit: ["idle"],
+  // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
+  feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   ...Object.fromEntries(LOADS.map((l) => [`carry_${l}`, ["carry", "walk", "run", "idle"]])),
 };
 export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
@@ -464,3 +474,36 @@ export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${c
 /** The player colour a hero wears (sash, hat band: characterDye) by seat order; villagers wear the village's. */
 
 export const modelUrl = (name: string) => `/art/characters/game/${name}.glb`;
+
+/** The view's "sun" list ([uid, sun seconds x 10] flat): who burns and for how long, for the burn layer and its smoke
+ *  (art 6.2: scaled by time in the sun, stopped in shade). */
+export function burning(flat: readonly number[] | undefined): Map<number, number> {
+  const out = new Map<number, number>();
+  for (let i = 0; flat && i + 1 < flat.length; i += 2) out.set(flat[i], flat[i + 1] / 10);
+  return out;
+}
+
+/** Reaches (fang_vampire MELEE_R 2, + 1.5 for a strike's pick, FEED_R 2, NEST_PICK_R 4). */
+export const REACH = { strike: 3.5, body: 2, nest: 4 } as const;
+
+/** Which vampire tiles can act now (art 6.4: a tile with nothing to do dims, never hides). The server decides; this
+ *  only dims. `units` are the ones this view holds, `spots` the map's nest spots, `night` from the clock. */
+export function vampireTiles(me: { u?: number; act?: string }, units: readonly UnitRow[], night: boolean,
+  spots: readonly { x: number; y: number }[]): Record<"strike" | "feed" | "hide" | "nest", boolean> {
+  const self = units.find((u) => u.uid === me.u);
+  if (!self) return { strike: false, feed: false, hide: false, nest: false };
+  const d = (u: { x: number; y: number }) => Math.hypot(u.x - self.x, u.y - self.y);
+  const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && d(u) <= REACH.strike);
+  const fresh = units.some((u) => u.state === STATE.dead && d(u) <= REACH.body);
+  const body = units.some((u) => (u.state === STATE.dead || u.state === STATE.drained) && d(u) <= REACH.body);
+  return { strike: foe, feed: night && fresh, hide: night && body, nest: spots.some((p) => d(p) <= REACH.nest) };
+}
+
+/** A bearing in words from (x, y) to (tx, ty), map north = +y: "60 m NE". */
+export function bearing(x: number, y: number, tx: number, ty: number): string {
+  const dx = tx - x, dy = ty - y, m = Math.round(Math.hypot(dx, dy));
+  if (m < 3) return "here";
+  const a = (Math.atan2(dx, dy) * 180) / Math.PI; // 0 = north, clockwise
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  return `${m} m ${dirs[Math.round(((a + 360) % 360) / 45) % 8]}`;
+}

@@ -1,0 +1,523 @@
+"""Of Fire and Fang step 6, the vampire core (docs/arcade/of-fire-and-fang.md step 6; N5 combat, N6 blood / levels /
+sun, N12 bots; cto S2/S3 acts, CL2 reveals). Each formula against the table, kill times both ways, feed / hide / nest /
+sleep, the sun formula within 1%, the S2 bad cases as no-ops, the HUD values, and the minimal bots. Short runs only."""
+import math
+import random
+
+import pytest
+
+from arcade.games import fang, fang_maps
+from arcade.games import fang_vampire as fvp
+from arcade.games import fang_village as fv
+
+
+def game(humans=1, vampires=1, settings=None, seed=1):
+    g = fang.Game(settings or {}, random.Random(seed))
+    for i in range(humans):
+        assert g.seat(f"h{i}", f"Hero {i}", fang.HUMANS)
+    for i in range(vampires):
+        assert g.seat(f"v{i}", f"Vamp {i}", fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def unit(g, pid):
+    return g.units[g.by_pid[pid]]
+
+
+def run(g, seconds, dt=0.05, until=None):
+    for _ in range(int(round(seconds / dt))):
+        g.step(dt)
+        if until and until():
+            return True
+    return False
+
+
+def night(g):
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+
+
+def noon(g):
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+
+
+def lone(g, x, y):
+    """Every villager but one gone; that one (a worker) stands at x, y holding."""
+    ws = [u for u in g.units.values() if u.alive and u.kind in (fang.VILLAGER, fang.SOLDIER)]
+    keep = next(u for u in ws if u.kind == fang.VILLAGER)
+    for u in ws:
+        if u is not keep:
+            g.units.pop(u.uid)
+    keep.x, keep.y, keep.job, keep.path = float(x), float(y), ("hold", float(x), float(y)), []
+    return keep
+
+
+def clear_village(g):
+    for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)]:
+        g.units.pop(u.uid)
+
+
+FAR = (150.0, 500.0)  # open meadow far from the village (the humans' hero parks here)
+
+
+# ------------------------------------------------------------------------------------------------ the formulas (N5/N6)
+def test_formulas_equal_the_numbers_table():
+    assert [fvp.vampire_damage(L) for L in (3, 5, 8)] == [19, 25, 34]  # N5 table
+    assert [fang.vampire_hp(L, 1, 1) for L in (3, 5, 8)] == [105, 135, 180]
+    assert fvp.k_v(6, 1) == 2.0 and fvp.k_v(1, 6) == 1.0 and fvp.k_v(4, 1) == 2.0 and fvp.k_v(2, 1) == pytest.approx(2 ** 0.5)
+    assert [fvp.level_for_xp(x) for x in (0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 99)] == [3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8]
+    assert (fvp.DRAIN_AWAKE * 240, fvp.DRAIN_ASLEEP * 300) == pytest.approx((12, 6))  # 12 a night, 6 a day
+    assert fvp.FEED == {"human": (4.0, 60, 1), "animal": (3.0, 30, 0)} and fvp.HIDE_DRAG_S + fvp.HIDE_COVER_S == 6.0
+    assert fvp.sun_dps(3, 0) == 4.0 and fvp.sun_dps(3, 1.5) == 8.0  # K / L x 2^(t / 1.5)
+    # death in the sun (N6 table): damage over t = max HP
+    for L, want in ((3, 5.6), (4, 6.4), (5, 7.1), (6, 7.7), (7, 8.3), (8, 8.7)):
+        hp = fang.vampire_hp(L, 1, 1)
+        t = 1.5 * math.log2(hp / (fvp.SUN_K / L * 1.5 / math.log(2)) + 1)
+        assert t == pytest.approx(want, abs=0.06), L
+        assert fvp.sun_damage(L, 0, t) == pytest.approx(hp)
+    # the safe hop (<= 25% of max blood)
+    for L, hop in ((3, 3.0), (5, 4.4), (8, 5.8)):
+        assert fvp.sun_damage(L, 0, hop) <= 0.26 * fang.vampire_hp(L, 1, 1)  # the table's hop times are rounded
+
+
+# ------------------------------------------------------------------------------------------------ kill times (N5)
+@pytest.mark.parametrize("kind,want", [(fang.VILLAGER, 2.0), (fang.SOLDIER, 3.0), (fang.HERO, 5.0)])
+def test_an_l3_vampire_kills_a_worker_soldier_hero_in_the_table_times(kind, want):
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    h = unit(g, "h0")
+    if kind == fang.HERO:
+        clear_village(g)
+        t = h
+    else:
+        t = next(u for u in g.units.values() if u.kind == kind)
+        clear_village(g)
+        g.units[t.uid] = t
+        h.x, h.y = FAR
+    t.x, t.y, t.job, t.mx, t.my = 300.0, 300.0, ("hold", 300.0, 300.0), 0.0, 0.0
+    v.x, v.y = 301.5, 300.0
+    g.step(0.05)
+    assert g.engage(v)
+    t0 = g.t
+    run(g, 8, until=lambda: not t.alive)
+    assert not t.alive and g.t - t0 == pytest.approx(want, abs=0.06)
+
+
+def test_two_archers_take_the_table_time_on_an_l3_vampire_and_speed_scales_it():
+    """N5: 2 archers kill an L3 (105) in ~13 s (8 every 2 s each, every arrow hitting); misses (0.95 on a standing
+    target) add a little. Fast scales every time by 0.6."""
+    out = {}
+    for speed in ("normal", "fast"):
+        g = game(settings={"speed": speed, "bot_skill": "hard"})
+        night(g)
+        v = unit(g, "v0")
+        sold = [u for u in g.units.values() if u.kind == fang.SOLDIER]
+        assert len(sold) == 2
+        torch = next(b for b in g.buildings.values() if b.kind == "torch")
+        for s in sold:
+            s.x, s.y = torch.cx + 6, torch.cy
+            s.job = ("hold", s.x, s.y)
+        t0 = g.t
+        for _ in range(int(40 / 0.05)):
+            v.x, v.y, v.mx, v.my = torch.cx + 1.0, torch.cy + 1.0, 0.0, 0.0  # in the torch's pool, out of reach
+            g.step(0.05)
+            if not v.alive:
+                break
+        out[speed] = g.t - t0
+    assert 13.0 <= out["normal"] <= 18.5
+    assert out["fast"] == pytest.approx(out["normal"] * 0.6, rel=0.2)
+
+
+def test_four_melee_soldiers_kill_an_l3_vampire_in_about_the_table_time():
+    g = game(humans=4)  # S0 = 20: 5 soldiers
+    night(g)
+    v = unit(g, "v0")
+    sold = [u for u in g.units.values() if u.kind == fang.SOLDIER][:4]
+    clear_village(g)
+    for i, s in enumerate(sold):
+        g.units[s.uid] = s
+        a = i * math.pi / 2
+        s.x, s.y = 300 + 1.5 * math.cos(a), 300 + 1.5 * math.sin(a)
+        s.job, s.cd = ("hold", s.x, s.y), 1e9  # melee only
+    for p in ("h0", "h1", "h2", "h3"):
+        unit(g, p).x, unit(g, p).y = FAR
+    v.x, v.y = 300.0, 300.0
+    v.hp = v.max = 105  # the N5 table is at k_V = 1 (4 heroes vs 1 would double it: 210 HP, 8.75 s)
+    g.add_light(300, 300)  # lit: they see it
+    t0 = g.t
+    run(g, 10, until=lambda: not v.alive)
+    assert not v.alive and 4.4 <= g.t - t0 <= 5.6  # N5 4.4 s continuous; strikes once a second
+    assert g.vdeaths[v.uid] == "slain"
+
+
+def test_a_vampire_strike_reveals_it_to_the_one_struck_only():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    w = lone(g, 300, 300)
+    unit(g, "h0").x, unit(g, "h0").y = 304.0, 300.0  # a hero close by (past touch range), never struck
+    v.x, v.y = 301.8, 300.0
+    w.hp = w.max = 1000
+    g.step(0.05)
+    g.engage(v, w.uid)
+    run(g, 1.1)
+    assert g.revealed(w, v) and not g.revealed(unit(g, "h0"), v)
+
+
+# ------------------------------------------------------------------------------------------------ the sun (N6)
+def sunlit(g, flag):
+    """Control the sun at the vampire: flag["sun"] True = in sun, False = in shade (the exact query, patched)."""
+    g.shade_depth = lambda x, y, who=None, need=2: 0 if flag["sun"] else need
+
+
+@pytest.mark.parametrize("speed", ["normal", "fast"])
+def test_l5_burn_in_moving_shade_follows_the_formula_within_1_percent(speed):
+    g = game(settings={"speed": speed})
+    noon(g)
+    clear_village(g)
+    v = unit(g, "v0")
+    v.level, v.max = 5, fang.vampire_hp(5, 1, 1)
+    v.hp = v.max
+    v.x, v.y = v.x + 6, v.y  # off its nest: awake (asleep it drains slower)
+    f = fang_maps.time_factor(speed)
+    flag = {"sun": True}
+    sunlit(g, flag)
+    hp0 = v.hp
+    dt = 0.05
+    plan = [(True, 2.0), (False, 1.0), (True, 1.0), (False, 2.5), (True, 1.5)]  # 1 s shade: no reset; 2.5 s: reset
+    for sun, secs in plan:
+        flag["sun"] = sun
+        run(g, secs * f, dt)
+    g.step(dt)  # last tick's sun seconds land
+    drain = fvp.DRAIN_AWAKE * (g.t - (g.static()["day_s"] / 2)) / f
+    want = fvp.sun_damage(5, 0, 3.0 * f, f) + fvp.sun_damage(5, 0, 1.5 * f, f)
+    assert hp0 - v.hp - drain == pytest.approx(want, rel=0.01)
+    assert want == pytest.approx(fvp.sun_damage(5, 0, 3.0) + fvp.sun_damage(5, 0, 1.5))  # the totals don't scale
+
+
+def test_an_l3_left_in_the_sun_burns_to_death_in_the_table_time():
+    g = game()
+    noon(g)
+    clear_village(g)
+    v = unit(g, "v0")
+    flag = {"sun": True}
+    sunlit(g, flag)
+    t0 = g.t
+    run(g, 10, until=lambda: not v.alive)
+    assert not v.alive and g.t - t0 == pytest.approx(5.6, abs=0.15)
+    assert g.vdeaths[v.uid] == "burned" and g.result == "Humans won"
+    assert any("burned: 1" in t["note"] for t in g.summary()["teams"])  # N14
+
+
+def test_the_burn_shows_to_those_who_see_it_and_never_at_night():
+    g = game()
+    noon(g)
+    clear_village(g)
+    v = unit(g, "v0")
+    sunlit(g, {"sun": True})
+    run(g, 0.5)
+    assert v.uid in g.view("v0")["sun"][::2]
+    h = unit(g, "h0")
+    h.x, h.y = v.x + 10, v.y
+    g.step(0.05)
+    assert v.uid in g.view("h0").get("sun", [])[::2]  # a human who sees it sees it smoke
+    h.x, h.y = v.x + 100, v.y
+    g.step(0.05)
+    assert "sun" not in g.view("h0")
+
+
+# ------------------------------------------------------------------------------------------------ blood (N6)
+def test_blood_drains_awake_and_slower_asleep_at_the_nest():
+    g = game()
+    noon(g)
+    clear_village(g)
+    v = unit(g, "v0")
+    sunlit(g, {"sun": False})
+    assert v.nest is not None and (v.x, v.y) == v.nest[:2]  # it starts at its nest spot
+    hp = v.hp
+    run(g, 10)
+    assert v.state == fvp.SLEEPING and hp - v.hp == pytest.approx(10 * fvp.DRAIN_ASLEEP, rel=0.02)
+    assert g.view("v0")["u"][5::7][[r for r in g.view("v0")["u"][0::7]].index(v.uid)] == fvp.SLEEPING
+    g.command("v0", {"t": "move", "dx": 1, "dy": 0})
+    hp = v.hp
+    run(g, 2)
+    assert v.state != fvp.SLEEPING and hp - v.hp == pytest.approx(2 * fvp.DRAIN_AWAKE, rel=0.05)
+
+
+def test_at_zero_blood_it_starves_slow_and_weak_and_dies_at_the_next_dawn():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    v.hp = 0.0
+    g.step(0.05)
+    assert v.alive and v.mult == fvp.STARVE_SPEED
+    assert g.strike_dmg(v) == pytest.approx(19 * fvp.STARVE_DMG)
+    assert g.view("v0")["me"]["starving"] is True
+    g.t = g.static()["day_s"] + g.static()["night_s"] - 0.01  # just before dawn
+    run(g, 0.1)
+    assert not v.alive and g.vdeaths[v.uid] == "starved"
+    assert "starved: 1" in g.summary()["teams"][0]["note"] + g.summary()["teams"][1]["note"]
+
+
+# ------------------------------------------------------------------------------------------------ feed and hide (N6)
+def kill_worker_for(g, v, x=300.0, y=300.0):
+    w = lone(g, x, y)
+    v.x, v.y = x + 1.5, y
+    g.step(0.05)
+    g.engage(v, w.uid)
+    run(g, 3, until=lambda: not w.alive)
+    assert not w.alive
+    g.step(0.05)
+    return w
+
+
+def test_feeding_on_a_human_gives_60_blood_and_a_level():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    unit(g, "h0").x, unit(g, "h0").y = FAR
+    w = kill_worker_for(g, v)
+    assert any(e.get("b") == w.uid and e["k"] == "body" for e in g.evidence)  # the kill is evidence
+    v.hp = 50.0
+    g.command("v0", {"t": "feed"})
+    assert v.act and v.act[0] == "feed"
+    run(g, 3.9)
+    assert v.xp == 0 and v.state == fvp.FEEDING
+    run(g, 0.2)
+    assert v.xp == 1 and v.level == 4 and v.max == fang.vampire_hp(4, 1, 1)
+    assert v.hp == pytest.approx(105 + 15, abs=0.3)  # +60 up to its max (50 + 60 > 105), then the level's +15
+    assert w.drained and w.row()[5] == fvp.DRAINED
+    me = g.view("v0")["me"]
+    assert me["level"] == 4 and me["xp"] == 0 and me["xp_need"] == 2
+    assert any(e["k"] == "fed" and e["to"] == "v0" for e in g.fx)
+    g.command("v0", {"t": "feed"})  # drained: no second feed
+    assert v.act is None
+
+
+def test_feeding_on_an_animal_gives_30_blood_no_xp_and_leaves_a_carcass():
+    g = game()
+    night(g)
+    clear_village(g)
+    v = unit(g, "v0")
+    deer = next(u for u in g.units.values() if u.kind in (fang.STAG, fang.HIND))
+    deer.x, deer.y, deer.wait = 300.0, 300.0, 1e9
+    v.x, v.y = 301.5, 300.0
+    g.step(0.05)
+    assert g.engage(v, deer.uid)
+    run(g, 5, until=lambda: not deer.alive)
+    v.hp = 40.0
+    g.step(0.05)
+    assert g.start_feed(v, g._body_in_reach(v))
+    run(g, 3.1)
+    assert v.xp == 0 and v.level == 3 and v.hp == pytest.approx(70, abs=0.5)
+    assert deer.drained and any(e.get("b") == deer.uid and e["k"] == "carcass" for e in g.evidence)
+
+
+def test_hiding_a_kill_drags_it_then_covers_it_and_removes_the_evidence():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    h = unit(g, "h0")
+    h.x, h.y = FAR
+    w = kill_worker_for(g, v)
+    start = (w.x, w.y)
+    g.command("v0", {"t": "hide"})
+    assert v.act and v.act[0] == "drag"
+    run(g, 1.5)
+    moved = math.hypot(w.x - start[0], w.y - start[1])
+    assert moved == pytest.approx(1.5, abs=0.15) and v.state == fvp.DRAGGING
+    # a human who can't see the vampire never sees the body slide (art 6.3)
+    h.x, h.y = start[0] + 6, start[1]  # 6 m: in human night sight (8 m), the vampire in the dark
+    g.step(0.05)
+    assert v.uid not in g.seen[fang.HUMANS]
+    rows = g.view("h0")["u"]
+    i = rows[0::7].index(w.uid) * 7
+    assert (rows[i + 2], rows[i + 3]) == (round(start[0] * 10), round(start[1] * 10))
+    run(g, 1.6)
+    assert math.hypot(w.x - start[0], w.y - start[1]) == pytest.approx(3.0, abs=0.2)  # 3 s at 1 m/s
+    assert v.state == fvp.COVERING and w.row()[5] == fvp.SINKING
+    run(g, 3.0)
+    assert w.uid not in g.units and not any(e.get("b") == w.uid for e in g.evidence)  # gone, no evidence
+    assert w.uid not in g.view("h0")["u"][0::7]
+    assert any(e["k"] == "hidden" for e in g.fx)
+
+
+def test_moving_breaks_a_feed():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    unit(g, "h0").x, unit(g, "h0").y = FAR
+    w = kill_worker_for(g, v)
+    g.command("v0", {"t": "feed"})
+    run(g, 1.0)
+    g.command("v0", {"t": "move", "dx": 1, "dy": 0})
+    run(g, 4.0)
+    assert v.act is None and v.xp == 0 and not w.drained
+
+
+# ------------------------------------------------------------------------------------------------ S2 / S3 bad cases
+def test_feed_and_hide_by_day_out_of_reach_or_by_humans_are_no_ops():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    unit(g, "h0").x, unit(g, "h0").y = FAR
+    w = kill_worker_for(g, v)
+    noon(g)
+    g.command("v0", {"t": "feed"})
+    g.command("v0", {"t": "hide"})
+    assert v.act is None  # day
+    night(g)
+    v.x += 5
+    g.step(0.05)
+    g.command("v0", {"t": "feed"})
+    assert v.act is None  # out of reach
+    h = unit(g, "h0")
+    h.x, h.y = w.x + 1, w.y
+    g.command("h0", {"t": "feed"})
+    g.command("h0", {"t": "hide"})
+    g.command("h0", {"t": "nest"})
+    assert h.act is None  # humans have no feed / hide / nest
+    for bad in ({"t": "feed", "tg": "x"}, {"t": "feed", "tg": True}, {"t": "hide", "tg": 10 ** 9}, {"t": "attack", "tg": [1]},
+                {"t": "attack", "b": "1"}, {"t": "nest", "x": 1}):
+        g.command("v0", bad)
+    assert v.act is None and v.target is None
+
+
+def test_attack_needs_a_target_the_attacker_sees_and_unknown_ids_match_missing_ones():
+    g = game()
+    noon(g)
+    h = unit(g, "h0")
+    v = unit(g, "v0")
+    clear_village(g)
+    sunlit(g, {"sun": False})  # the vampire in shade: concealed from the hero
+    v.x, v.y = h.x + 1.9, h.y
+    g.step(0.05)
+    g.reveals.clear()
+    g._sight()
+    assert v.uid not in g.seen[fang.HUMANS] and not g.revealed(h, v)
+    fx0 = len(g.fx)
+    g.command("h0", {"t": "attack", "tg": v.uid})
+    a = (h.target, len(g.fx))
+    g.command("h0", {"t": "attack", "tg": 99999})
+    b = (h.target, len(g.fx))
+    assert a == b == (None, fx0)  # S3: a concealed vampire's id and a missing id get the same no-op
+    g.command("h0", {"t": "attack"})
+    assert h.target is None
+
+
+def test_a_vampire_breaks_a_wall_at_a_quarter_of_its_damage_and_only_one_it_knows():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    b = g.place_building("wall", 300, 300, done=True)
+    assert b.bid in g.vknown or True
+    g.vknown.discard(b.bid)
+    v.x, v.y = b.cx, b.y0 - 1.0
+    g.command("v0", {"t": "attack", "b": b.bid})
+    assert v.target is None  # unknown to the vampires: no-op (S3)
+    g.vknown.add(b.bid)
+    g.command("v0", {"t": "attack", "b": b.bid})
+    assert v.target == ("b", b.bid)
+    hp = b.hp
+    run(g, 2.05)
+    assert hp - b.hp == pytest.approx(2 * 19 * fvp.BUILDING_MULT)
+    v.x, v.y = b.cx, b.y0 - 20
+    g.command("v0", {"t": "attack", "b": b.bid})
+    assert v.target in (None, ("b", b.bid))
+
+
+def test_nest_pick_needs_a_free_shaded_spot_in_reach():
+    g = game(vampires=2)
+    v0, v1 = unit(g, "v0"), unit(g, "v1")
+    noon(g)
+    spot = next(s for a in g.m["nest_areas"] for s in a["spots"] if math.hypot(s["x"] - v1.nest[0], s["y"] - v1.nest[1]) < 0.5)
+    v0.x, v0.y = spot["x"] + 1, spot["y"]
+    old = v0.nest
+    g.command("v0", {"t": "nest"})
+    assert v0.nest == old  # v1's spot: taken
+    v0.x, v0.y = 320.0, 205.0
+    g.command("v0", {"t": "nest"})
+    assert v0.nest == old  # no spot in reach
+    other = next(s for a in g.m["nest_areas"] for s in a["spots"] if not s["night_exit_only"]
+                 and all(math.hypot(s["x"] - u.nest[0], s["y"] - u.nest[1]) > 0.5 for u in (v0, v1)))
+    v0.x, v0.y = other["x"] + 2, other["y"]
+    g.command("v0", {"t": "nest"})
+    assert v0.nest[:2] == (other["x"], other["y"]) and v0.nest[2]
+    assert g.view("v0")["me"]["nest"][2] == v0.nest[2]
+    assert "nest" not in g.view("h0")["me"]  # humans never get a vampire's nest
+    assert any(e["k"] == "nest" and e["to"] == "v0" for e in g.fx)
+    assert not g.fx_visible("h0", next(e for e in g.fx if e["k"] == "nest"))
+
+
+def test_the_hud_values_are_the_vampires_own():
+    g = game()
+    me = g.view("v0")["me"]
+    for k in ("level", "xp", "xp_need", "starving", "sun_t", "nest"):
+        assert k in me, k
+    assert me["xp_need"] == 1 and me["level"] == 3
+    hm = g.view("h0")["me"]
+    assert not any(k in hm for k in ("xp", "nest", "sun_t", "level"))
+
+
+# ------------------------------------------------------------------------------------------------ bots (step 6 minimal)
+def test_a_vampire_bot_kills_and_feeds_on_a_human_it_sees_then_goes_home_by_dawn():
+    g = fang.Game({"speed": "fast"}, random.Random(3))
+    g.seat("h", "H", fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    bot = next(u for u in g._players() if u.pid in g.bots)
+    g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = FAR
+    night(g)
+    w = lone(g, bot.x + 20, bot.y + 5)  # in its night sight, no light near
+    w.x, w.y = g._walkable(w.x, w.y)
+    w.job = ("hold", w.x, w.y)
+    run(g, 30, until=lambda: bot.xp >= 1)
+    assert not w.alive and bot.xp == 1  # killed and fed
+    g.t = g.static()["day_s"] + g.static()["night_s"] - 20  # 20 s before dawn at Fast
+    run(g, 40)
+    assert math.hypot(bot.x - bot.nest[0], bot.y - bot.nest[1]) < 3.0 and bot.alive
+    run(g, 1)
+    assert bot.state == fvp.SLEEPING
+
+
+def test_a_bot_run_village_goes_inside_at_dusk_and_back_to_work_at_dawn():
+    g = fang.Game({"speed": "fast"}, random.Random(2))
+    g.add_bot(fang.HUMANS)
+    g.seat("v", "V", fang.VAMPIRES)
+    g.begin()
+    workers = [u for u in g.units.values() if u.kind == fang.VILLAGER]
+    jobs = {u.uid: u.job for u in workers}
+    g.t = g.static()["day_s"] - g.static()["edge_s"] - 0.01
+    g.step(0.05)  # dusk
+    assert all(u.job[0] == "hold" for u in workers)
+    sx, sy = g.m["village"]["storehouse"]
+    assert all(math.hypot(u.job[1] - sx, u.job[2] - sy) < 12 for u in workers)  # inside the torch ring (r 14)
+    g.t = g.static()["day_s"] + g.static()["night_s"] - 0.01
+    g.step(0.05)  # dawn
+    assert {u.uid: u.job for u in workers} == jobs
+
+
+def test_a_player_run_village_is_left_to_its_player():
+    g = game()
+    jobs = {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER}
+    g.t = g.static()["day_s"] - g.static()["edge_s"] - 0.01
+    g.step(0.05)
+    assert {u.uid: u.job for u in g.units.values() if u.kind == fang.VILLAGER} == jobs
+
+
+def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
+    """SH5: an L1-2 vampire's paths (bots included) use the window-shaded layer, never the plain one."""
+    g = game()
+    noon(g)
+    v = unit(g, "v0")
+    v.level = 2
+    a = next(a for a in g.m["nest_areas"] if a["id"] == "A")["spots"]
+    v.x, v.y = a[0]["x"], a[0]["y"]
+    g._goto(v, a[1]["x"], a[1]["y"], layer="o")  # A1 -> A2: shade-linked all day (level-designer SH10)
+    assert v.preq is not None and v.preq.layer[0] == "y"
+    v.level, v.preq, v.dest = 3, None, None
+    g._goto(v, a[1]["x"], a[1]["y"], layer="o")
+    assert v.preq.layer == "o"

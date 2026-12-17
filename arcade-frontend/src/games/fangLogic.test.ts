@@ -13,6 +13,7 @@ import {
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
   FALLBACK, LOADS, MODELS, ONE_SHOT, SCREEN, SHOOT_CLIP_S, SOLDIER_LOOSE, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, heightFor, modelName, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
+import { KIND as KIND_6, STATE as STATE_6, bearing, burning, vampireTiles } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, SPEEDS, moonAt, sunAt, sunScene } from "./fangSun";
 
 const m = mapData as any;
@@ -458,5 +459,41 @@ describe("art 5.6: the vampire at dawn and dusk is never a black shape on black 
     expect(lookAt(cyc + 10, "normal", HUMANS).key).toEqual(LIGHT_KEYS.dawn);
     const night = DAY_S + NIGHT_S / 2, h = lookAt(night, "normal", HUMANS);
     expect(onScreen(lightAt(h.key, 0).shade)).toBeLessThan(VAMP_FLOOR.shade * 3); // stays dark; never lifted
+  });
+});
+
+describe("step 6: the vampire core's clips, bodies and tiles", () => {
+  const S = STATE_6;
+  it("states 30-36 play the step 6 clips by name, falling back to the vampire's existing clips", () => {
+    expect([S.feeding, S.dragging, S.covering, S.sleeping].map((s) => clipFor(KIND_6.vampire, s))).toEqual(["feed", "hide-drag", "hide-cover", "sleep"]);
+    expect(clipFor(KIND_6.villager, S.drained)).toBe("die");
+    expect(clipFor(KIND_6.villager, S.sinking)).toBe("die");
+    const old = new Set(["idle", "walk", "run", "strike", "die"]); // fang-vampire today
+    for (const c of ["feed", "hide-drag", "hide-cover", "sleep", "attack"]) expect(clipOrFallback((n) => old.has(n), c), c).not.toBe(null);
+    expect(clipOrFallback((n) => n === "feed" || n === "idle", "feed")).toBe("feed"); // the real file wins once it lands
+  });
+  it("a fresh fall stands where it fell; a dragged body glides (nothing snaps)", () => {
+    const a = [{ uid: 1, kind: 2, x: 0, y: 0, a: 0, state: 1, hp: 50 }], b = [{ uid: 1, kind: 2, x: 1, y: 0, a: 0, state: S.dead, hp: 0 }];
+    expect(blendUnits(a, b, 0.5)[0].x).toBe(1);
+    const c = [{ ...b[0], x: 2 }];
+    expect(blendUnits(b, c, 0.5)[0].x).toBe(1.5);
+  });
+  it("tiles dim with nothing to do (never hidden); feed and hide only by night", () => {
+    const me = { u: 9 };
+    const v = { uid: 9, kind: KIND_6.vampire, x: 100, y: 100, a: 0, state: 0, hp: 100 };
+    const body = { uid: 3, kind: KIND_6.villager, x: 101.5, y: 100, a: 0, state: S.dead, hp: 0 };
+    const spots = [{ x: 103, y: 100 }];
+    expect(vampireTiles(me, [v, body], true, spots)).toEqual({ strike: false, feed: true, hide: true, nest: true });
+    expect(vampireTiles(me, [v, body], false, [])).toEqual({ strike: false, feed: false, hide: false, nest: false });
+    expect(vampireTiles(me, [v, { ...body, state: S.drained }], true, [])).toMatchObject({ feed: false, hide: true });
+    expect(vampireTiles(me, [v, { ...body, state: 0, hp: 100 }], true, [])).toMatchObject({ strike: true });
+    expect(vampireTiles(me, [], true, spots)).toEqual({ strike: false, feed: false, hide: false, nest: false });
+  });
+  it("the nest bearing and the burn list", () => {
+    expect(bearing(0, 0, 0, 60)).toBe("60 m N");
+    expect(bearing(0, 0, 42, 42)).toBe("59 m NE");
+    expect(bearing(0, 0, -10, -10)).toBe("14 m SW");
+    expect(bearing(0, 0, 1, 1)).toBe("here");
+    expect([...burning([5, 18, 7, 3]).entries()]).toEqual([[5, 1.8], [7, 0.3]]);
   });
 });

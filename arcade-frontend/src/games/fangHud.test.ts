@@ -3,10 +3,10 @@
 // nothing is added to the stage over the 3D view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud } from "./fangHud";
+import { FangHud, burnLine, vampireInfo } from "./fangHud";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
-import { FANG_ICON, ORDER_ICON, PHASE_FRAME } from "./fangIcons";
+import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -184,5 +184,53 @@ describe("Of Fire and Fang's HUD slots", () => {
       expect(ic.style.backgroundPosition, k).toBe(`${-f.x * s}px ${-f.y * s}px`);
       expect(emoji.test(ic.textContent), k).toBe(false);
     }
+  });
+
+  it("step 6: the blood meter and the level with XP pips are top-bar counters; the sun warning lands in the status slot", () => {
+    const ui = new FangHud(hud);
+    const teams = ["Humans", "Vampires"];
+    const v = { side: 1, hp: 60, max: 120, alive: true, level: 4, xp: 1, xp_need: 2, shade: false, sun_t: 1.84, hidden: false };
+    const stage = dom.stage.children.length;
+    ui.top(100, "normal", v, teams);
+    const hp = dom.hud.all("hud-res-hp")[0], lv = dom.hud.all("hud-res-level")[0];
+    expect(within(hp, "hud-top") && within(lv, "hud-top")).toBe(true);
+    expect(hp.children[0].innerHTML).toBe(bloodTube(0.5));
+    expect(hp.children[1].textContent).toBe("60/120");
+    expect(lv.children[0].innerHTML).toBe(xpPips(1, 2));
+    expect(lv.children[1].textContent).toBe("L4");
+    ui.status("ready", "ready", v, teams);
+    expect(within(dom.hud.all("cmdbar-status")[0], "hud-bottom")).toBe(true);
+    expect((hud.bar as any).statusHtml).toContain("Burning 1.8 s");
+    ui.status("ready", "ready", { ...v, shade: true, starving: true }, teams);
+    expect((hud.bar as any).statusHtml).toContain("Starving");
+    expect(dom.stage.children.length).toBe(stage); // nothing over the 3D view
+  });
+
+  it("step 6: fed, kill hidden, level and the nest bearing land in the bottom panel's info slot", () => {
+    const ui = new FangHud(hud);
+    const me = { side: 1, hp: 60, max: 120, alive: true, level: 4, nest: [217, 265, "Hollow"] as [number, number, string] };
+    const stage = dom.stage.children.length;
+    ui.info(vampireInfo({ k: "fed", g: 60, h: 1, lv: 4 }, me, 3));
+    const slot = dom.hud.all("hud-hint")[0];
+    expect(slot.textContent).toBe("Fed on a townsperson: +60 blood. Level 4");
+    expect(within(slot, "hud-bottom")).toBe(true);
+    ui.info(vampireInfo({ k: "hidden" }, me, 4));
+    expect(slot.textContent).toBe("Kill hidden: no trace left");
+    ui.info(vampireInfo({ k: "nest", n: "Hollow" }, me, 4, 175, 223));
+    expect(slot.textContent).toBe("Nest: the Hollow, 59 m NE");
+    expect(vampireInfo({ k: "fed", g: 30, h: 0, lv: 4 }, me, 4)).toBe("Fed on an animal: +30 blood");
+    expect(dom.stage.children.length).toBe(stage);
+  });
+
+  it("step 6: burnLine needs the sun now; the vampire icons are bone SVGs, never emoji", () => {
+    expect(burnLine({ side: 1, hp: 1, max: 1, alive: true, shade: true, sun_t: 1.2 })).toBe(null);
+    expect(burnLine({ side: 1, hp: 1, max: 1, alive: true, shade: null })).toBe(null);
+    const emoji = /\p{Extended_Pictographic}/u;
+    for (const [k, svg] of Object.entries(VAMPIRE_ICON)) {
+      expect(svg.startsWith("<svg"), k).toBe(true);
+      expect(emoji.test(svg), k).toBe(false);
+    }
+    expect(bloodTube(0)).not.toContain("fang-blood)\""); // empty: no fill rect
+    expect(bloodTube(0.51)).toBe(bloodTube(0.5)); // quantised: few rebuilds
   });
 });
