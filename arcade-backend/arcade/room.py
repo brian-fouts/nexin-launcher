@@ -4,8 +4,9 @@ methods never await, so no locks are needed. Matchmaker calls go to threads.
 No lobby here (owner 2026-12-13: "every game that has a multiplayer aspect will be resolved in the lobby"): seats, bots
 and inviting all happen in the launcher lobby (docs/matchmaker-spec.md §13), which launches the session with its
 lineup. The Room builds the game from that lineup at once and shows "Starting..." until every rostered human has
-connected (at most STARTING_SECONDS), then plays. Non-roster-locked games (no lineup: the co-op mazes, Bounty
-Hunters) play as soon as the first player arrives and take players mid-game.
+connected (at most STARTING_SECONDS), then plays. Non-roster-locked games (the co-op mazes, Bounty Hunters) open the
+same lobby (feedback 2026-12-17 step 3) and still take players mid-game, up to their seats; launched by an older
+matchmaker without a lineup they play as soon as the first player arrives.
 
 Protocol (JSON over /ws/arcade/<slug>/?ticket=…&session_id=…)
   client -> server: input {...game specific...} | rematch | ping
@@ -164,6 +165,11 @@ class Room:
         if not self.lineup:  # a lineup session is born in progress (SDK handle_control)
             self._later(self.server.mark_started, self.session.session_id)
 
+    def drop_ins(self) -> bool:
+        """Players not in the lineup may join mid-game: every non-roster-locked game (with or without a lineup), and
+        any game launched without one (the pre-lobby flow)."""
+        return not self.lineup or not self.spec.roster_locked
+
     def watch_bots(self) -> bool:
         """A lineup of bots only (the lobby's "Watch bots", Castle balance round 2): a watcher stands in for the humans
         who must come (F3: still no bot match ticks with nobody there)."""
@@ -189,7 +195,7 @@ class Room:
             if pid in self.game.names:
                 self.game.stand_in(pid, False)  # a bot played the seat until now: it's theirs again
                 self.game.set_connected(pid, True)
-            elif not self.lineup and self.game.add_player(pid, seat.name):  # drop in (non-roster-locked)
+            elif self.drop_ins() and self.game.add_player(pid, seat.name):  # drop in (non-roster-locked)
                 self.ords[seat.identity_id] = pid
                 self.order.append(pid)
                 self.game.set_connected(pid, True)

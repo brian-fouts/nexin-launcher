@@ -92,6 +92,7 @@ def register(request):
         roster_locked = d.get("roster_locked", True)
         if not isinstance(roster_locked, bool):
             raise ValueError("roster_locked must be true or false.")
+        lineup_drop_in = d.get("lineup_drop_in") is True  # newer SDKs (R3): a lobby for non-roster-locked games
         draining = d.get("draining") is True
         pre_lobby = (lobby is None and by_setting is None and mode == "creatable"
                      and getattr(settings, "NEXIN_REQUIRE_LOBBY", True))
@@ -106,6 +107,7 @@ def register(request):
         control_token=control_token, mode=mode, roster=roster, players_min=pmin, players_max=pmax,
         watchers_max=wmax, settings_schema=schema, now=_now(), release=release, draining=draining,
         lobby=lobby, layout_by_setting=by_setting, roster_locked=roster_locked, drain_only=pre_lobby,
+        lineup_drop_in=lineup_drop_in,
     )
     return Response({"server_id": server.server_id, "heartbeat_seconds": HEARTBEAT_SECONDS},
                     status=status.HTTP_201_CREATED)
@@ -235,13 +237,17 @@ def _lobby_url(lobby_id: str) -> str:
 
 
 def _rematch_layout(servers, server, chosen):
-    """How a rematch starts (spec §13 Rematch): ("lobby", layout) for roster-locked lobby games, ("now", None) for
-    non-roster-locked lobby games (the new session starts at once, the others follow as they accept), (None, None)
-    for servers without a lobby (today's offer flow)."""
+    """How a rematch starts (spec §13 Rematch): ("lobby", layout) for every game whose Create opens a lobby, roster-
+    locked or not (feedback 2026-12-17 step 3, CTO L4: the rematch goes back to the lobby, old seats kept, drop-ins
+    too); ("now", None) for a non-roster-locked lobby game on an older SDK that would lock a lineup (R3: the new
+    session starts at once, the others follow as they accept); (None, None) for servers without a lobby (today's
+    offer flow)."""
+    layout = _lobby_layout(servers, server, chosen)
+    if layout is not None:
+        return "lobby", layout
     if server.lobby_capable and not server.draining and not server.roster_locked:
         return "now", None
-    layout = _lobby_layout(servers, server, chosen)
-    return ("lobby", layout) if layout is not None else (None, None)
+    return None, None
 
 
 def _rematch_launch(offer, server, layout, names, now):
@@ -490,9 +496,13 @@ def session_info(request, session_id):
 
 def _lobby_layout(servers, server, chosen) -> dict | None:
     """The launcher lobby layout if Create opens a lobby, else None (today's flow: a session at once). A lobby only
-    when every serving server registered one and none is draining (capability, not game id: D1/D2), the game is
-    roster-locked and the layout has more than one seat (spec §13)."""
-    if not all(s.lobby_capable and not s.draining for s in servers) or not server.roster_locked:
+    when every serving server registered one and none is draining (capability, not game id: D1/D2) and the layout
+    has more than one seat (spec §13, CTO L5). Non-roster-locked games (Bounty Hunters, the mazes) open one too
+    (feedback 2026-12-17 step 3, owner: "every multiplayer game ... the same lobby"), but only when every serving
+    server's SDK says it plays a lineup and still takes drop-ins (`lineup_drop_in`, R3)."""
+    if not all(s.lobby_capable and not s.draining for s in servers):
+        return None
+    if not server.roster_locked and not all(s.lineup_drop_in for s in servers):
         return None
     layout = server.layout_for(chosen)
     return layout if layout is not None and layout["seats"] > 1 else None

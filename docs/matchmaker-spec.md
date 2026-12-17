@@ -573,11 +573,19 @@ once you are in the game, you are playing. you aren't sharing. ever. NEVER EVER 
 
 **Goal:** all waiting, seat picking, bots and inviting happen in the launcher lobby (`/join/<session_id>`); a game is
 only launched with its full roster (every seat a human or a bot the host placed), and the game itself never waits for
-players or offers sharing. Games flagged non-roster-locked launch at once and take players mid-game.
+players or offers sharing. Games flagged non-roster-locked open the same lobby (host Start) and still take players
+mid-game after Start (owner feedback 2026-12-17 6f35b413: "every multiplayer game except tower defense").
 
 **Owner answers so far:**
 - Q1 (which games are non-roster-locked), answered (owner 2026-12-13): "Co-op mazes + Bounty". Ice Shenanigans,
   Polar Pickup, Shroom World and Bounty Hunters are non-roster-locked; all others wait for a full roster (bots may fill).
+  Since 2026-12-17 (feedback step 3) "non-roster-locked" means only "drop-ins after Start": these games open the same
+  launcher lobby at Create too (Bounty: list of 8 Hunters + the host's bots count, at most 8 - seated humans; mazes:
+  list of `seats`, no bots, Start with 1+ human; a 1-seat maze launches at once). The game's SDK must register
+  `lineup_drop_in: true` (it plays the lineup without locking the roster); without it (an older SDK, or any serving
+  server of the game lacking it) Create still launches at once (CTO R3). Once launched, a lobby viewer not in the
+  lineup sees **Join** (`drop_in` in the lobby payload) and takes a normal player ticket; a 9th Bounty player gets
+  "This session is full." (409).
 
 **Supersedes:** §1 "the game decides when seats lock" and Rematch wording, §3 session state `waiting` inside games,
 §9 "Starts: when the 2nd player joins", §10 steps 5-6 (in-game Invite, being reverted now), Checkers §1 in-game lobby
@@ -595,8 +603,8 @@ players or offers sharing. Games flagged non-roster-locked launch at once and ta
 | Capture the Flag | seat grid 2x6, host seats bots, Fill with bots | same grid + Fill with bots | locked |
 | Skimmer Skirmish (ARC) | seat grid 2x6, host seats bots | by `mode`: capture the flag = 2x6 grid; deathmatch = 1 list of 12, host sets a bots count | locked |
 | Bling My Grunt | list + bots count, `LATE_JOIN=False` | 1 list (8) + bots count, at most 8 - seated humans | locked |
-| Bounty Hunters | list + bots count, drop-in | none: launches at Create with the form's "Bots" | non-roster-locked (Q1) |
-| Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | none: launches at Create | non-roster-locked (Q1) |
+| Bounty Hunters | list + bots count, drop-in | 1 list (8 Hunters) + bots count (form's Bots = default), drop-ins after Start (2026-12-17) | non-roster-locked (Q1) |
+| Ice / Polar / Shroom | lobby, no bots, drop-in up to `seats` | 1 list of `seats`, no bots, drop-ins after Start (2026-12-17) | non-roster-locked (Q1) |
 
 No singleton games are live; singletons stay as they are (always open, never a lobby).
 
@@ -613,7 +621,8 @@ No singleton games are live; singletons stay as they are (always open, never a l
   `bots_max`, `even_teams`, `fill_button`, `min_humans`, `auto_start_when_full`, `watch_bots` (needs `fill_on_start`:
   with nobody seated, the creator, still host and standing, may Start a bot-only match and watch it; needs watchers
   allowed; the SDK then accepts a lineup of bots only and counts the watcher as "came", F3); plus `roster_locked` (default true;
-  false = non-roster-locked: Create launches at once, Join works mid-game as today). No `lobby` = today's behaviour
+  false = non-roster-locked: Join works mid-game after Start; Create opens the lobby only if the SDK registers
+  `lineup_drop_in: true`, else it launches at once). No `lobby` = today's behaviour
   (rollout compatibility, removed in step 8). A game whose seats depend on a setting declares `layout_by_setting`
   (`{key, layouts: {value: layout}}`), e.g. Skimmer `mode`: capture the flag -> 2x6 grid, deathmatch -> one list of 12
   with a bots count (game-designer 1).
@@ -655,14 +664,15 @@ No singleton games are live; singletons stay as they are (always open, never a l
   If no rostered human connects within 60 s the game ends "game abandoned" and **stops its sim loop** (CTO F3).
 - **Launcher pages:** Create -> lobby page (`/join/<id>`, the §10 invite page grows into the lobby: seats, Sit here,
   host bot controls, Start, and Invite = the §10 share link, which is fine outside the game). Match rows: "Lobby n/m" +
-  Join (goes to the lobby). Non-roster-locked / 1-seat games: Create goes straight into the game, as today. A closed
+  Join (goes to the lobby). 1-seat games (and non-roster-locked games on an SDK without `lineup_drop_in`): Create goes straight into the game. A closed
   lobby (expired or matchmaker restart) shows "This lobby closed" + one-click **Create again** (same game and
   settings) (CTO R1).
 - **Rematch:** in-game Rematch stays (it isn't sharing). Accepting sends players to the new session's launcher lobby,
   old seats and bots pre-filled, seats reserved 60 s for the previous players; host Starts. When everyone accepted
   (or Play again / bot games: one human) the roster is already full and it launches directly: Checkers swaps colours,
-  seat grids keep every seat (changing teams goes through the lobby). Non-roster-locked games: the new session starts
-  at once and the others follow as they accept (game-designer 7).
+  seat grids keep every seat (changing teams goes through the lobby). Non-roster-locked games go back to the lobby
+  too since 2026-12-17 (`_rematch_layout` -> "lobby", CTO L4; who dropped in keeps a seat while seats last); only on
+  an SDK without `lineup_drop_in` does the new session start at once with the others following (game-designer 7).
 
 **CTO review:** round 1 CHANGES (2026-12-13), requirements [tech/launcher-lobby.md](tech/launcher-lobby.md) L1, L3, L5,
 F1, F3, T1-T6, R1-R2, D1-D3, G1: all folded in above and below. **Game-designer review:** round 1 CHANGES

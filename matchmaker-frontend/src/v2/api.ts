@@ -107,6 +107,8 @@ export interface LobbyInfo {
   go: string | null
   /** open: Start now plays bots only, for you (the creator, standing) to watch; launched: it did */
   watch_bots?: boolean
+  /** launched non-roster-locked game (Bounty Hunters, the mazes): you are not in its lineup but may still drop in */
+  drop_in?: boolean
 }
 /**
  * A lobby poll: the lobby, `closed` (404: expired, abandoned, unknown or a matchmaker restart), or `match` (200

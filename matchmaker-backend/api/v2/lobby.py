@@ -120,7 +120,9 @@ def _launch(lobby_id: str, token: str, now: float) -> str | None:
     info = REGISTRY.lobby_launch_info(lobby_id, token)
     if info is None:
         return None
-    servers = [s for s in REGISTRY.serving_servers(info["game_id"], now) if s.lobby_capable and not s.draining]
+    # a non-roster-locked game's lineup only goes to an SDK that keeps drop-ins open (R3: mixed releases mid-rollout)
+    servers = [s for s in REGISTRY.serving_servers(info["game_id"], now) if s.lobby_capable and not s.draining
+               and (s.roster_locked or s.lineup_drop_in)]
     if not servers:
         REGISTRY.finish_lobby_start(lobby_id, token, now, message=NO_SERVER)
         return NO_SERVER

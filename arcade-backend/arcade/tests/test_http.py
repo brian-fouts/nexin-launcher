@@ -146,6 +146,7 @@ def test_layouts_resolve_per_settings(slug, settings, per_team, bots):
     assert lay["per_team"] == per_team and lay["bots"] == bots
 
 
-def test_bounty_create_form_says_bots():
+def test_bounty_create_form_bots_is_the_lobby_default():
+    """Feedback 2026-12-17 step 3: Bounty opens the lobby now, so its form's Bots is the lobby's starting count."""
     bots = next(f for f in catalog.GAMES["bounty-hunters"].schema if f["key"] == "bots")
-    assert bots["label"] == "Bots" and "lobby" not in bots["label"].lower()
+    assert "lobby" in bots["label"].lower() and bots["default"] == 3 and bots["max"] == 7

@@ -86,7 +86,10 @@ class GameServer:
     drain_only: bool = False  # pre-lobby, let in only because it drained (spec §13 step 8): never serves again
     lobby: dict | None = None  # launcher lobby layout (layouts.validate_layout); None = pre-lobby flow (D1)
     layout_by_setting: dict | None = None  # {key, layouts}: a layout per value of one choice setting
-    roster_locked: bool = True  # False: Create launches at once and players drop in (non-roster-locked, owner Q1)
+    roster_locked: bool = True  # False: players drop in mid-game (non-roster-locked, owner Q1)
+    # the game's SDK plays a lobby lineup for a non-roster-locked game and still takes drop-ins (feedback 2026-12-17
+    # step 3). Without it (an older SDK would lock the roster to the lineup) such a game launches at Create (R3).
+    lineup_drop_in: bool = False
 
     @property
     def lobby_capable(self) -> bool:
@@ -187,6 +190,7 @@ class Lobby:
     message: str | None = None  # last start failure, shown in the lobby
     names: dict = field(default_factory=dict)  # identity_id -> name for seats held by people not present (rematch)
     reserved_until: float = 0.0  # rematch: seats of previous players who aren't here yet are kept until then
+    drop_in: bool = False  # a non-roster-locked game: once launched, people not in the lineup may still join it
     launched_lineup: list = field(default_factory=list)  # the lineup sent to the game (go tickets go to its humans)
     go: dict = field(default_factory=dict)  # identity_id -> (player URL, expiry): minted on that viewer's own poll
 
@@ -289,7 +293,7 @@ class Registry:
     # ---------------------------------------------------------------- servers
     def register(self, *, game_id, name, frontend_url, control_url, control_token, mode, roster, players_min,
                  players_max, watchers_max, settings_schema, now, release="", draining=False, lobby=None,
-                 layout_by_setting=None, roster_locked=True, drain_only=False) -> GameServer:
+                 layout_by_setting=None, roster_locked=True, drain_only=False, lineup_drop_in=False) -> GameServer:
         with self._lock:
             if mode == "singleton":
                 # One world per singleton game: a new registration replaces the old server (covers restarts).
@@ -303,7 +307,7 @@ class Registry:
                 players_min=players_min, players_max=players_max, watchers_max=watchers_max,
                 settings_schema=settings_schema, last_heartbeat=now, release=release, draining=bool(draining),
                 registered_at=now, lobby=lobby, layout_by_setting=layout_by_setting, roster_locked=roster_locked,
-                drain_only=bool(drain_only),
+                drain_only=bool(drain_only), lineup_drop_in=bool(lineup_drop_in),
             )
             self.servers[server.server_id] = server
             return server
@@ -402,9 +406,9 @@ class Registry:
                     session.watchers_allowed = bool(snap["watchers_allowed"])
                 session.roster = _ids(snap.get("roster"))
                 session.roster_locked = bool(snap.get("roster_locked"))
-                if snap.get("lineup"):  # rebuilt after a restart: the lineup keeps the roster locked (R2)
+                if snap.get("lineup"):  # rebuilt after a restart: the lineup keeps the roster locked (R2) ...
                     session.lineup = _clean_lineup(snap["lineup"])
-                    session.roster_locked = True
+                    session.roster_locked = session.roster_locked or server.roster_locked  # ... if the game is
                 session.connected_players = _ids(snap.get("connected_players"))
                 session.active_players = _ids(snap.get("active_players"))
                 session.watchers = max(0, int(snap.get("watchers") or 0))
@@ -459,7 +463,8 @@ class Registry:
                             creator: str, now: float, connect=None, reserved_for=None,
                             reserve_seconds: float = 0.0, lineup: list | None = None) -> Session:
         """A session the game just created. With a `lineup` (launched from a lobby) it is born in progress with the
-        roster locked to the lineup's humans, like the game holds it (spec §13)."""
+        roster = the lineup's humans, like the game holds it (spec §13): locked to them unless the game is
+        non-roster-locked (drop-ins still join, feedback 2026-12-17 step 3)."""
         with self._lock:
             session = Session(
                 session_id=str(session_id), game_id=server.game_id, server_id=server.server_id,
@@ -470,7 +475,7 @@ class Registry:
             if lineup:
                 session.lineup = _clean_lineup(lineup)
                 session.roster = lineup_humans(session.lineup)
-                session.roster_locked, session.state = True, "in_progress"
+                session.roster_locked, session.state = server.roster_locked, "in_progress"
                 session.names.update({e["identity_id"]: e["name"] for e in session.lineup if not e.get("bot")})
             self.sessions[session.session_id] = session
             return session
@@ -525,6 +530,7 @@ class Registry:
         """Identities holding a seat: rostered players (locked roster) or connected players (unlocked), plus anyone
         holding an unused player ticket."""
         held = set(session.roster) if session.roster_locked else set(session.connected_players)
+        held |= set(lineup_humans(session.lineup))  # a lobby's players keep their seats (non-roster-locked: L3)
         held |= {i for i, exp in session.pending.items() if exp > now}
         return held
 
@@ -583,7 +589,8 @@ class Registry:
                           and identity_id not in session.connected_players)
         can_join = drop_in_leaver or (
             free and bool(identity_id) and not is_rostered and (identity_id not in taken or own_hold)
-            and not session.lineup and (not reserved or identity_id in session.reserved_for))
+            and (not session.lineup or not server.roster_locked)
+            and (not reserved or identity_id in session.reserved_for))
         watch = server.watchers_max > 0 and session.watchers_allowed and session.watchers < server.watchers_max
         return {"rejoin": resume, "resume": resume, "join": can_join, "watch": watch,
                 "full": not free and not mine and not drop_in_leaver}
@@ -602,7 +609,7 @@ class Registry:
             taken = self.seats_taken(session, server, now)
             if identity_id in taken:
                 return
-            if session.lineup:  # the lobby filled every seat: nobody else plays (T3)
+            if session.lineup and server.roster_locked:  # the lobby filled every seat: nobody else plays (T3)
                 raise RuleError("This game's seats are all taken.")
             if session.reserved_for and now < session.reserved_until and identity_id not in session.reserved_for:
                 raise RuleError("Seats are reserved for the previous players for a moment.")
@@ -666,6 +673,7 @@ class Registry:
                 lobby_id=str(uuid.uuid4()), game_id=server.game_id, game_name=server.name, settings=dict(settings),
                 watchers_allowed=watchers_allowed, layout=layout, creator=cid, created_at=now,
                 grid=[[None] * n for n in layout["per_team"]], host=cid, host_since=now,
+                drop_in=not server.roster_locked,
             )
             lobby.members[cid] = Member(name=_name(creator), last_seen=now, joined_at=now)
             lobby.grid[0][0] = cid
@@ -984,7 +992,7 @@ class Registry:
                 lobby_id=str(uuid.uuid4()), game_id=server.game_id, game_name=server.name,
                 settings=dict(offer.settings), watchers_allowed=offer.watchers_allowed, layout=layout, creator=cid,
                 created_at=now, grid=[[None] * n for n in layout["per_team"]], host=cid, host_since=now,
-                reserved_until=now + REMATCH_RESERVE_SECONDS,
+                reserved_until=now + REMATCH_RESERVE_SECONDS, drop_in=not server.roster_locked,
             )
             old = offer.old_lineup or [{"team": 0, "seat": i, "identity_id": p} for i, p in enumerate(offer.eligible)]
             placed = layouts.rematch_seats(old, layout)
@@ -997,6 +1005,13 @@ class Registry:
                 elif e["identity_id"] in offer.eligible:
                     lobby.grid[e["team"]][e["seat"]] = e["identity_id"]
                     lobby.names[e["identity_id"]] = _name({"name": names.get(e["identity_id"]) or e.get("name")})
+            if lobby.drop_in:  # who dropped in mid-game (not in the old lineup) keeps a seat too, while seats last
+                open_ = [(t, i) for t, team in enumerate(lobby.grid) for i, c in enumerate(team) if c is None]
+                for pid in [p for p in offer.eligible if lobby.seat_of(p) is None][:len(open_)]:
+                    t, i = open_.pop(0)
+                    lobby.grid[t][i] = pid
+                    if names.get(pid):
+                        lobby.names[pid] = _name({"name": names[pid]})
             if layout["bots"] == "count":
                 lobby.bots_count = min(lobby.bots_count, lobby.bots_limit())
             lobby.members[cid] = Member(name=lobby.names.get(cid) or _name({"name": names.get(cid)}), last_seen=now,
@@ -1061,6 +1076,9 @@ class Registry:
             "session_id": lobby.session_id if lobby.state == "launched" else None,
             "watch": (lobby.state == "launched" and lobby.watchers_allowed
                       and (me is None or me not in lineup_humans(lobby.launched_lineup))),
+            # launched non-roster-locked game: someone not in the lineup may still drop in (the match's Join)
+            "drop_in": (lobby.state == "launched" and lobby.drop_in
+                        and (me is None or me not in lineup_humans(lobby.launched_lineup))),
             "go": None,
         }
 

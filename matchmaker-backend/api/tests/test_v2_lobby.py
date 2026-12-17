@@ -15,7 +15,7 @@ HOP = "10.42.1.1"
 SEAT_KEYS = {"team", "seat", "name", "host", "bot", "you"}
 TOP_KEYS = {"lobby_id", "game_id", "game_name", "state", "settings", "watchers_allowed", "layout", "seats", "standing",
             "bots", "bots_limit", "host", "you", "start_in", "refusal", "fill", "full", "message", "session_id", "watch",
-            "go", "watch_bots"}
+            "go", "watch_bots", "drop_in"}
 
 # Layouts as the games will declare them (spec §13 survey table)
 CHECKERS = {"teams": ["Black", "Red"], "seats": 2, "bots": "fill_on_start"}
@@ -173,7 +173,8 @@ def test_server_without_lobby_keeps_todays_create(game_api, settings):
 @pytest.mark.django_db
 @pytest.mark.parametrize("over", [
     {"lobby": {"teams": ["Player"], "seats": 1}, "players_max": 1},  # Tower Defense: 1 seat
-    {"lobby": {"teams": ["Players"], "seats": 8}, "players_max": 8, "roster_locked": False},  # Ice / Bounty
+    # Ice / Bounty on an older SDK (no lineup_drop_in: it would lock the roster to a lineup, CTO R3)
+    {"lobby": {"teams": ["Players"], "seats": 8}, "players_max": 8, "roster_locked": False},
 ])
 def test_one_seat_and_non_roster_locked_games_launch_at_create(game_api, over):
     data = ok(create(person(), game(**over)), 201)

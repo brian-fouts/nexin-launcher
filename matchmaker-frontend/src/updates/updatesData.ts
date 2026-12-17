@@ -85,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: [],
+    next: ['Starts from the lobby; join anytime'],
     new: [
       { date: '2026-12-14', items: ['Backstab and shield notes off the arena'] },
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
@@ -179,7 +179,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['New picture in the games list', 'Message log in the bottom panel'],
+    next: ['New picture in the games list', 'Message log in the bottom panel', 'Starts from the lobby; join anytime'],
     new: [
       { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
@@ -188,7 +188,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: ['Message log in the bottom panel'],
+    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
@@ -196,7 +196,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Message log in the bottom panel'],
+    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },

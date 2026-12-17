@@ -13,8 +13,9 @@ class GameSpec:
     env: str = ""  # credential prefix when it differs from the slug's (a renamed game keeps its matchmaker App)
     # launcher lobby (docs/matchmaker-spec.md §13): the seats the matchmaker's lobby fills before the game is launched
     # with that lineup (keys: matchmaker api/v2/layouts.py). `layout_by_setting` picks a layout per value of one choice
-    # setting (Skimmer mode). roster_locked=False (owner Q1: the co-op mazes and Bounty Hunters): Create launches at
-    # once and players drop in mid-game; owner rule: every other game waits for its full roster in the lobby.
+    # setting (Skimmer mode). roster_locked=False (owner Q1: the co-op mazes and Bounty Hunters): they open the same
+    # lobby (feedback 2026-12-17 step 3, owner: every multiplayer game but Tower Defense) and players still drop in
+    # mid-game after Start; every other game plays only its lobby roster.
     lobby: dict | None = None
     layout_by_setting: dict | None = None
     roster_locked: bool = True
@@ -42,7 +43,8 @@ def _list(seats: int, name: str = "Players") -> dict:
     return {"teams": [name], "seats": seats, "bots": "count", "bots_max": seats - 1}
 
 
-# the co-op mazes: no bots, seats from the "Max players" setting; non-roster-locked, so this only sizes the session
+# the co-op mazes: a list of "Max players" seats, no bots, Start with 1+ human (a solo maze, seats 1, skips the lobby);
+# non-roster-locked: drop-ins fill the rest mid-game
 _MAZE = {"teams": ["Players"], "seats_setting": "seats", "bots": "none"}
 
 
@@ -65,9 +67,10 @@ _ICE = _ESCAPE + [
 ]
 
 GAMES = {g.slug: g for g in [
-    # non-roster-locked (owner Q1): launches at Create with the form's bots; a human dropping in at 8 sends a bot home
+    # a list of 8 Hunters and the host's bots count (at most 8 - seated humans, the matchmaker enforces it); the form's
+    # Bots is the lobby default. Non-roster-locked (owner Q1): a human dropping in at 8 sends a bot home
     GameSpec("bounty-hunters", "Bounty Hunters", "bounty", (1, 8), [
-        _bots(3, label="Bots"),
+        _bots(3),
         {"key": "kill_limit", "type": "number", "label": "Points to win", "min": 5, "max": 50, "default": 15},
     ], lobby=_list(8, "Hunters"), roster_locked=False),
     # owner 2026-12-12: 2 teams of seats; players sit on either bank, the host puts bots in empty seats, Start needs

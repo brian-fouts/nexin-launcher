@@ -197,6 +197,11 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
     mutationFn: () => v2.ticket(l.session_id ?? '', 'watcher'),
     onSuccess: (r) => window.location.assign(r.url),
   })
+  // a launched non-roster-locked game (Bounty Hunters, the mazes) still takes players: drop in with a player ticket
+  const join = useMutation({
+    mutationFn: () => v2.ticket(l.session_id ?? '', 'player'),
+    onSuccess: (r) => window.location.assign(r.url),
+  })
   // Watch bots: the creator started a bot-only match; take them to it as a watcher (once)
   const watchedBots = useRef(false)
   useEffect(() => {
@@ -257,6 +262,9 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
       {l.state === 'launched' && !l.go && (
         <p role="status">
           The game has started.{' '}
+          {l.drop_in && l.session_id && hasIdentity && (
+            <><button type="button" data-testid="drop-in" disabled={join.isPending} onClick={() => join.mutate()}>Join</button>{' '}</>
+          )}
           {l.watch && l.session_id && (
             <button type="button" disabled={watch.isPending} onClick={() => watch.mutate()}>Watch</button>
           )}
@@ -281,6 +289,7 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
       {(err || l.message) && <p role="alert" className="v2-error">{err ?? l.message}</p>}
       {me.isSuccess && !me.data && open && <AliasPrompt />}
       {watch.error && <p role="alert" className="v2-error">{(watch.error as Error).message}</p>}
+      {join.error && <p role="alert" className="v2-error">{(join.error as Error).message}</p>}
       <p className="v2-muted">
         <Link to={gamePath(l.game_id)} className="v2-link">See all {l.game_name} games</Link>
       </p>

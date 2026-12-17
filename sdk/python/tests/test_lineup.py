@@ -215,3 +215,65 @@ def test_layout_for_resolves_a_nested_second_setting():
     assert lay({"mode": "capture the flag", "teams": "9"})["teams"] == ["Red", "Green"]
     assert lay({"mode": "deathmatch", "teams": "4"})["per_team"] == [12]
     assert lay({"mode": "chaos"})["teams"] == ["Red", "Green"]
+
+
+# ---- non-roster-locked games launched from the lobby (feedback 2026-12-17 step 3, CTO L2/L3, R3) ----
+BOUNTY = {"teams": ["Hunters"], "seats": 8, "bots": "count", "bots_max": 7}
+
+
+def _hunters(n_humans, n_bots):
+    return ([{"team": 0, "seat": i, "identity_id": f"h{i}", "name": f"H{i}"} for i in range(n_humans)]
+            + [{"team": 0, "seat": n_humans + i, "bot": True} for i in range(n_bots)])
+
+
+def test_register_says_this_sdk_takes_a_lineup_with_drop_ins():
+    mm, _, _ = make(lobby=BOUNTY, players=(1, 8), roster_locked=False)
+    reg = next(b for p, b in mm.calls if p == "server/register")
+    assert reg["lineup_drop_in"] is True and reg["roster_locked"] is False
+
+
+def test_new_matchmaker_lineup_for_a_non_roster_locked_game_is_accepted_and_stays_open():
+    """New matchmaker -> new game: the lobby's lineup is played and players still drop in up to the seats."""
+    mm, gs, _ = make(lobby=BOUNTY, players=(1, 8), roster_locked=False)
+    status, body = control(gs, _hunters(2, 5))
+    assert status == 201
+    s = gs.get(body["session_id"])
+    assert s.state == "in_progress" and not s.roster_locked and s.roster == ["h0", "h1"]
+    assert gs.snapshot()[0]["roster_locked"] is False
+    seat = gs.join(mm.ticket("Cy", body["session_id"], identity="cy"))  # a drop-in, not in the lineup
+    assert seat.role == "player" and seat.team is None and gs.get(body["session_id"]).roster == ["h0", "h1", "cy"]
+    assert gs.join(mm.ticket("H0", body["session_id"], identity="h0")).slot == 0  # lineup seat still comes from it
+
+
+def test_ninth_drop_in_gets_full_not_a_crash():
+    mm, gs, _ = make(lobby=BOUNTY, players=(1, 8), roster_locked=False)
+    sid = control(gs, _hunters(1, 7))[1]["session_id"]
+    for i in range(7):  # 7 drop-ins: each sends a bot home in the game; 8 humans now
+        gs.join(mm.ticket(f"d{i}", sid))
+    with pytest.raises(SeatError, match="full"):
+        gs.join(mm.ticket("ninth", sid))
+    assert len(gs.get(sid).roster) == 8
+
+
+def test_too_many_bots_for_the_seats_is_still_refused():
+    """The game re-validates: 1 human + 8 bots don't fit 8 seats (bots <= seats - humans, L2)."""
+    _, gs, _ = make(lobby={**BOUNTY, "bots_max": 8}, players=(1, 8), roster_locked=False)
+    assert control(gs, _hunters(1, 8))[0] == 400
+    assert control(gs, _hunters(1, 7))[0] == 201
+
+
+def test_old_matchmaker_without_lineup_still_launches_at_once():
+    """Old matchmaker -> new game (R3): no lineup, today's non-roster-locked flow (waiting, first player starts)."""
+    mm, gs, _ = make(lobby=BOUNTY, players=(1, 8), roster_locked=False)
+    status, body = control(gs, None)
+    s = gs.get(body["session_id"])
+    assert status == 201 and s.state == "waiting" and not s.roster_locked and s.lineup == []
+    assert gs.join(mm.ticket("Ann", s.session_id, identity="ann")).role == "player"
+
+
+def test_roster_locked_game_still_refuses_drop_ins_after_a_lineup():
+    mm, gs, _ = make()
+    sid = control(gs, [ANN, BOB])[1]["session_id"]
+    assert gs.get(sid).roster_locked
+    with pytest.raises(SeatError, match="lineup"):
+        gs.join(mm.ticket("cy", sid))

@@ -205,6 +205,44 @@ async def test_bounty_drop_in_at_8_sends_a_bot_home_and_starts_at_0():
 
 
 @pytest.mark.asyncio
+async def test_bounty_from_the_lobby_seats_the_lineup_bots_and_a_second_human_drops_in_mid_game():
+    """Feedback 2026-12-17 step 3: Bounty opens the launcher lobby; its lineup's bots play (not the form's), and a 2nd
+    human still drops in mid-game, sending a bot home at 8."""
+    r = make_room("bounty-hunters", {"bots": 1}, line=lineup(["a", BOT, BOT, BOT, BOT, BOT, BOT, BOT]))
+    assert len(r.game.hunters) == 8 and len(r.game.bots) == 7  # the lineup's 7 bots, not the form's 1
+    await r.connect(Sock(), seat("a"))
+    assert r.phase == "playing" and len(r.game.bots) == 7
+    for _ in range(10):
+        r.tick(1 / 30)
+    assert await r.connect(Sock(), seat("b")) == "player"  # not in the lineup: a drop-in
+    assert len(r.game.hunters) == 8 and len(r.game.bots) == 6 and r.game.hunters["p2"].score == 0
+
+
+@pytest.mark.asyncio
+async def test_maze_from_the_lobby_takes_drop_ins():
+    r = make_room("ice-shenanigans", {"seats": 4}, line=lineup(["a"]))
+    await r.connect(Sock(), seat("a"))
+    assert r.phase == "playing"
+    assert await r.connect(Sock(), seat("late")) == "player" and "p2" in r.game.players
+
+
+@pytest.mark.asyncio
+async def test_roster_locked_lineup_still_turns_outsiders_into_watchers():
+    r = make_room("chonk-sticks", line=lineup(["a"], [BOT]))
+    await r.connect(Sock(), seat("a"))
+    assert await r.connect(Sock(), seat("x")) == "watcher"
+
+
+def test_non_roster_locked_games_declare_their_lobby():
+    bounty = catalog.GAMES["bounty-hunters"]
+    assert bounty.lobby == {"teams": ["Hunters"], "seats": 8, "bots": "count", "bots_max": 7}
+    assert not bounty.roster_locked
+    for slug in ("ice-shenanigans", "polar-pickup", "sugar-rush"):
+        spec = catalog.GAMES[slug]
+        assert spec.lobby == {"teams": ["Players"], "seats_setting": "seats", "bots": "none"} and not spec.roster_locked
+
+
+@pytest.mark.asyncio
 async def test_ice_two_teams_drop_in_goes_to_the_empty_team():
     r = make_room("ice-shenanigans", {"mode": "2 teams"})
     await r.connect(Sock(), seat("a"))

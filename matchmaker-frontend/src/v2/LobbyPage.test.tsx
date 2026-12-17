@@ -205,6 +205,34 @@ describe('LobbyPage', () => {
     expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=w')
   })
 
+  it('Bounty Hunters: one list of 8 Hunters with the host\'s bots count; after Start a drop-in gets Join', async () => {
+    const hunters = { teams: ['Hunters'], per_team: [8], seats: 8, bots: 'count' as const, bots_max: 7 }
+    lobbyReply = () => ({ status: 200, body: lobby({ game_name: 'Bounty Hunters',
+      seats: grid(['Hunters'], 8, (_, i) => (i === 0 ? ME : {})), bots: 3, bots_limit: 7 }, hunters) })
+    renderPage()
+    await tick()
+    expect(screen.getAllByTestId('seat')).toHaveLength(8)
+    expect(screen.getByLabelText('Bots count').textContent).toBe('3')
+    expect(screen.getByTestId('start')).toBeTruthy()
+    cleanup()
+    lobbyReply = () => ({ status: 200, body: lobby({ game_name: 'Bounty Hunters', state: 'launched', session_id: SID,
+      watch: true, drop_in: true, you: { host: false, seated: false } }, hunters) })
+    renderPage()
+    await tick()
+    fireEvent.click(screen.getByTestId('drop-in'))
+    await tick()
+    expect(calls.find((c) => c.path === `/sessions/${SID}/tickets`)?.body).toEqual({ role: 'player' })
+    expect(assign).toHaveBeenCalledWith('https://game.loki-console.com/checkers?ticket=w')
+  })
+
+  it('a launched roster-locked lobby offers no Join to outsiders', async () => {
+    lobbyReply = () => ({ status: 200, body: lobby({ state: 'launched', session_id: SID, watch: true, drop_in: false, you: { host: false, seated: false } }) })
+    renderPage()
+    await tick()
+    expect(screen.queryByTestId('drop-in')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Watch' })).toBeTruthy()
+  })
+
   it('Watch bots: the standing creator starts a bot-only match and is taken to it as a watcher (once)', async () => {
     const standing = { seats: [[seat(0, 0)], [seat(1, 0)]], standing: ['A'], you: { host: true, seated: false }, watch_bots: true }
     lobbyReply = () => ({ status: 200, body: lobby(standing, { watch_bots: true }) })

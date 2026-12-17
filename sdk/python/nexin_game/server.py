@@ -242,6 +242,9 @@ class GameServer:
             "players": {"min": self.players_min, "max": self.players_max}, "watchers": {"max": self.watchers_max},
             "settings_schema": self.settings_schema, "release": self.release, "draining": self.is_draining(),
             "roster_locked": self.roster_locked,
+            # this SDK takes a lobby lineup for a non-roster-locked game and still lets players drop in (spec §13 Q1,
+            # feedback 2026-12-17 step 3): the matchmaker opens a lobby for such a game only when this says so (R3)
+            "lineup_drop_in": True,
         }
         if self.lobby is not None:
             body["lobby"] = self.lobby
@@ -354,14 +357,16 @@ class GameServer:
                     watchers_allowed=bool(body.get("watchers_allowed", True)) and self.watchers_max > 0,
                     creator_id=str(creator.get("identity_id") or ""), created_at=self.clock())
         if "lineup" in body:
-            # launched from the launcher lobby: born in progress, roster locked to the lineup's humans (spec §13)
+            # launched from the launcher lobby: born in progress, roster = the lineup's humans (spec §13). Locked to
+            # them for roster-locked games; a non-roster-locked game (Bounty, the mazes) still takes drop-ins up to
+            # its seats (feedback 2026-12-17 step 3, CTO L2/L3)
             bad = check_lineup(body["lineup"], self.layout_for(s.settings))
             if bad:
                 return 400, {"reason": bad}
             s.lineup = [dict(e) for e in body["lineup"]]
             s.roster = [e["identity_id"] for e in s.lineup if not e.get("bot")]
             s.names = {e["identity_id"]: e["name"] for e in s.lineup if not e.get("bot")}
-            s.state, s.roster_locked = "in_progress", True
+            s.state, s.roster_locked = "in_progress", self.roster_locked
         try:
             if self.on_create:
                 self.on_create(s)
@@ -412,7 +417,7 @@ class GameServer:
                     s.ever_connected = True  # a bot-only lineup ("Watch bots"): its watcher is who had to come (F3)
                 return Seat(sid, who, name, t.get("kind", ""), "watcher")
             entry = s.lineup_entry(who) if s.lineup else None
-            if s.lineup and entry is None:  # a valid ticket, but not one of the lobby's players (T3)
+            if s.lineup and entry is None and self.roster_locked:  # a valid ticket, not one of the lobby's (T3)
                 raise SeatError("You're not in this game's lineup.")
             resumed = who in s.roster and (not s.lineup or s.ever_connected and who in s.last_active)
             if who not in s.roster:
