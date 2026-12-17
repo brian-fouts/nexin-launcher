@@ -28,6 +28,7 @@ const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 5)), throttle = 
 export const LIMITS = [
   ["C44", "fog p95 ms", (r) => r.fog.p95, 1, "max"],
   ["C46", "fps (median)", (r) => r.fps, 30, "min"],
+  ["K8", "frame p95 ms", (r) => r.frame.p95, 33, "max"], // CTO K8 (feedback 2026-12-17 step 14): 5v5 at 4x
 ];
 
 const prof = mkdtempSync(join(tmpdir(), "chonk-bench-"));
@@ -78,7 +79,7 @@ async function main() {
     return { mean: r2(v.reduce((a, x) => a + x, 0) / v.length), p95: r2(v[Math.min(v.length - 1, Math.ceil(0.95 * v.length) - 1)]) }; };
   const dts = rows.map((x) => x.dt).sort((a, b) => a - b);
   const r = { url, throttle, dpr, frames: rows.length, fps: r2(1000 / dts[Math.floor(dts.length / 2)]),
-    fog: stat("fog"), fountain: stat("fountain"), wade: stat("wade"), flow: stat("flow"), total: stat("total") };
+    frame: stat("dt"), fog: stat("fog"), fountain: stat("fountain"), wade: stat("wade"), flow: stat("flow"), total: stat("total") };
   const checks = LIMITS.map(([p, label, f, lim, kind]) => ({ p, label, value: f(r), lim, ok: kind === "min" ? f(r) >= lim : f(r) <= lim, kind }));
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else {

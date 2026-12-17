@@ -232,6 +232,17 @@ top layer at 30 Hz) were not needed. The whole frame includes the 3D orc render 
 UI/DOM budget (tech 1.1): <= 2 ms: met. Script time 1.6 ms/frame. Snapshot (S3) well under 30 KB. Server tick (S1):
 `test_tick_budget_10_chonks_with_hooks` passes (<= 4 ms asserted, 2 ms target with 2x slack).
 
+K8 row (feedback 2026-12-17 step 14, game-dev, 2026-12-17). `scripts/chonk-bench.mjs` on a native `vite build` with
+the private art copied into dist/art, `?preview=bench` (5v5, 4 Flares, bank fog, fountain, waders), Chrome headless,
+1280x720, CPU 4x throttled, 10 s after a 5 s warm-up. Server: `test_k8_5v5_server_tick_with_bouncy_and_bloodletter`
+(10 bots, each carrying Bouncy and the Bloodletter, hooks thrown every tick).
+
+| Run | FPS (median) | Frame mean / p95 | JS a frame mean / p95 | Fog p95 | Server tick mean (p95) |
+|---|---|---|---|---|---|
+| 5v5 bench, 4x | 59.9 | 16.7 / 16.8 ms | 1.5 / 2.3 ms | 0.5 ms | 0.25 ms (0.34 ms) |
+
+K8 is met: >= 30 fps, frame p95 <= 33 ms, server tick <= 3 ms. The bench now also checks frame p95 <= 33 ms.
+
 ## Owner feedback 2026-12-11: crowding, shop, spawn, even teams (planned)
 
 (Round 2 on 2026-12-12 added a wider map, team seats, hook length upgrade and headshots: see below.)
@@ -2692,3 +2703,33 @@ hook.
   y = H + 18 (14.4 s on the map). First at 10 s, then spawn-to-spawn every 8 s, at most 2 (a due one waits). The
   state keeps `snack` (the oldest) and adds `snacks` (all) when 2 are on the river. Frontend: draw `snacks ?? [snack]`
   (today only `snack` is drawn).
+
+### Feedback 2026-12-17 step 14 build (game-dev): Bouncy cap + falloff, Bloodletter, bullseye table, 5v5 perf
+- **Bouncy:** the first three bounces add +30%, +20% and +10% of the throw's own range. Reach is capped at 1.6x the
+  range, and the 2800 floor is gone. After the 6th bounce, the next wall sends the hook home. Hook damage and the
+  bullseye window fall x0.75 per bounce: 35, 26, 20, 15, 11, 8, 6. Plain hooks are unchanged.
+  - Price stays 350 g, which gives KD 0.97-1.16 in the 0.8-1.25 band.
+  - Side effect: the back-wall double-bounce shot now needs hook length 2. At L0 the range is 980 and the cap is 1568,
+    too short for it. The tests use L2.
+  - K5: 1000 random throws (L0-L20) never pass the cap by more than one tick's step or make more than 6 bounces
+    (`test_chonk_step14.py`).
+- **Bloodletter** (a permanent item, tile "Bleed", icon `bloodletter`):
+  - An enemy the owner drags loses 3 HP per 100 u, applied per tick, up to 20 a drag. The bleed is flat: armor and
+    the damage stat don't change it.
+  - No bleed on teammate rescues or on shielded chonks.
+  - A bleed kill credits the dragger, even if the dragger dies the same tick. It shows "X bled out!" to the killer
+    and "Bled out by X: Health outlasts the Bloodletter" to the victim. These go in the HUD toasts, as with other
+    kills.
+  - Bots may buy it (it is in PERMANENTS).
+  - **Price 550 g, not 350.** 550 is the lowest price in the brief's KD band 0.8-1.25. At 350-525 some pairs
+    score above 1.25, because the continuous hit model counts the bleed as about +31% kill speed.
+  - **Open:** the brief's "best item in <= 2 of 5 build styles" does not hold at 550. With the five styles I defined
+    (balanced, hook speed, health stack, damage stack, runner), it is the best item in all 5. It needs about 1100 g
+    to drop to 2 of 5, which is above the band. `test_1217_bloodletter_best_in_at_most_2_of_5_styles` is a strict
+    xfail until the game-designer picks between the two rules.
+- **Bullseye:** BULLSEYE stays 7. `test_bullseye_table` prints P(bullseye | hit):
+  - chonk 0 vs chonk 0: 17.5% (band 15-20%);
+  - hitbox 10: 13.3%;
+  - chonk 3 vs chonk 3: 26.5%;
+  - vs armor 20: 8.8%.
+- **K8:** the 5v5 perf row is in "Performance record" above.

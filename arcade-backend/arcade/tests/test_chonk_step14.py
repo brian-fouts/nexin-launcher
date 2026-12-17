@@ -199,3 +199,23 @@ def test_shop_sells_the_bloodletter_as_a_permanent_and_selling_drops_its_effect(
     from arcade.tests.test_chonk_inventory import at_shop
     at_shop(a)
     assert g.sell_item(a.pid, s) and "bloodletter" not in a.mods
+
+
+def test_k8_5v5_server_tick_with_bouncy_and_bloodletter():
+    """CTO K8: a 5v5 where every chonk carries Bouncy and the Bloodletter, hooks always flying: mean tick <= 3 ms."""
+    g = ch.Game({"kill_limit": 999}, random.Random(9))
+    for _ in range(10):
+        g.add_bot()
+    g.begin()
+    for c in g.chonks.values():
+        give(g, c, "bouncy", "bloodletter")
+    for _ in range(90):
+        g.step(DT)
+    t0 = time.perf_counter()
+    for _ in range(300):
+        for c in g.chonks.values():
+            c.cd, c.want_hook = 0, True
+        g.step(DT)
+    mean = (time.perf_counter() - t0) / 300
+    print(f"K8 5v5 server tick mean {mean * 1000:.2f} ms")
+    assert mean <= 0.003
