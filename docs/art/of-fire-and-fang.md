@@ -282,7 +282,7 @@ walk** (~1.3-1.6 m/s, for approach/wander) and a **travel gait** at its game spe
 | Hero | idle, walk, run (travel 3.0 m/s), strike (weapon swing), hit, die; carry (2.1 m/s), chop | 4a: idle/walk/run/strike/hit/die; carry, chop in 5 |
 | Worker | idle, walk, run, carry (tool/load in hand), chop (axe on a trunk), strike, hit, die | 5 |
 | Soldier | idle, walk, run, strike (spear), shoot (bow: draw, loose, a visible arrow), hit, die | 5 |
-| Vampire | idle, walk (stalk), run (travel 4.5 m/s), strike (claw rake), hit, die; feed, hide-drag, burn, sleep | 4a: idle/walk/run/strike/hit/die; feed/hide-drag/burn/sleep in 6 |
+| Vampire | idle, walk (stalk), run (travel 4.5 m/s), strike (claw rake), hit, die; feed, hide-drag, hide-cover, burn (upper-body layer), lie-down, sleep, get-up | 4a: idle/walk/run/strike/hit/die; the rest in 6 (6.1) |
 | Bear / boar / wolf | idle, walk, run, attack, batter (bear, boar: shoulder/head into a wall), hit, die | 8 (wolf has no batter: N5) |
 | Herd (red deer) | idle, graze (head down, chewing, steps), walk, trot (3.0 m/s), flee (gallop 5.0 m/s), attack (stag antler butt / hind fore-kick), hit, die | 4a |
 
@@ -596,19 +596,122 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
 
 ### Step 6: Vampire core (art parts)
 
-- Vampire clips: feed (lunges, grips and bites a downed human/animal from a crouch; no spray, the victim goes pale),
-  hide-drag (drags the body by the collar/legs a few metres backwards, feet pushing), burn (flinches, shields the face,
-  smoke rising from skin and clothes, embers, skin darkens; stops when back in shade), sleep (curled or lying in the
-  nest, slow breathing), and the step 4a set.
-- Carcass and human body: the die end pose as a static instanced mesh; drained = greyer, paler shared material; a small
-  dark stain decal; readable by day and in torch light.
-- Blood meter in the HUD top bar (iron tube, dried-blood fill, level numeral in system serif); sun warning in the HUD
-  status slot.
-- **Done means (6):** 1. feed, hide and burn not gory (no spray, no pools, smoke/embers only for burn); 2. hide is a
-  visible drag, the body moves with the hands (no slide, no float); 3. vampire strike readable from the game camera;
-  4. burn reads as burning in sunlight from the game camera (smoke column visible at day exposure); 5. sleep reads as a
-  sleeping figure in the nest, in shade; 6. carcass/body readable as a dead animal/person, no gore; 7. blood meter in
-  the HUD in arcade-hud style, nothing over the 3D view.
+> art-director, mode=brief, 2026-12-17. Plan: [step 6](../arcade/of-fire-and-fang.md#steps). The vampire side becomes
+> playable (1 v bots): feed, hide the kill, burn in the sun, sleep in a nest, fight both ways. The owner reviews only
+> on the live site: Menagerie (`fang-vampire` new buttons, `review:` kept), Effects (sun burn), and the game itself.
+> Possession / freshly turned vampires are after v1: one vampire look in v1. Creatures and enchanted looks are step 8.
+
+**6.1 Vampire clips (Menagerie `fang-vampire`, Mixamo on its existing rig; every one motion-reviewed)**
+
+| Clip | What the body does (what a player must recognise) | Length / loop | Notes |
+|---|---|---|---|
+| strike (exists: claw rake) | weight shifts onto the front foot, the arm sweeps from high-outside to low-across, shoulders turn into it | as built | must read from the game camera at 25-40 m: the sweep crosses the body width; if not, a bigger rake from Mixamo "zombie attack"/"mutant swiping" |
+| **feed** | drops into a crouch over the downed body, both hands grip it (shoulder + head/collar), head dips to the neck, then rhythmic pulls: shoulders and back pump with each draw (~1 Hz), a hand tightens | crouch-in 0.5 s, loop 1-1.5 s, rise 0.5 s; the game loops it for 4 s (human) / 3 s (animal) | no spray, no drip, no red on the ground; the victim pales over the feed (6.3) |
+| **hide-drag** | crouched backward walk, both hands on the body's collar/shoulders (animal: a hind leg), feet push and plant, back bent, the body slides **with** the hands | loop ~1 s at **1.0 m/s** backward | planted feet do not slide; the body is parented to the hand grip, no gap > 5 cm (6.3) |
+| **hide-cover** | kneels at the body and sweeps leaf litter/earth over it with both arms, 3-4 big sweeps toward the body | ~3 s, once | the body sinks under (6.3); no mound stays (hidden = no evidence) |
+| **burn** (upper-body layer over idle/walk/run) | flinches, a forearm thrown up to shield the face, head turned down from the sun, shoulders hunched; legs keep their gait | layer blends in 0.2 s on entering sun, out 0.4 s in shade | it moves while burning (the sun hop): never a full-body clip that roots it; plus the 6.2 effect |
+| **lie-down** | from standing: kneels, turns, lies on its side curled (knees up, arm under the head) inside the nest mouth | ~2 s, once | dawn sleep start; no snap from idle |
+| **sleep** | lying curled, slow breathing (ribs/shoulders ~0.25 Hz), an occasional hand twitch | loop ≥ 6 s, no visible seam | reads as a sleeping figure, not a corpse (breathing visible in the Menagerie close-up) |
+| **get-up** | rolls to a knee, pushes up, straightens into idle | ~1.5 s, once | dusk wake (and step 8's woken-by-attack) |
+
+- Mixamo search terms: "zombie biting", "zombie eating", "crouch idle", "dragging", "pulling", "kneeling",
+  "searching pockets"/"picking up" (for cover sweeps), "terrified", "blocking"/"covering face" (burn layer),
+  "laying idle"/"sleeping", "lying down", "getting up". Speed rule (section 4): hide-drag native speed 0.85-1.15 of 1.0 m/s.
+- Hide total = 6 s (N6): drag 3 s (3 m backward) + cover 3 s. The **server moves the vampire and the body** 3 m along
+  the drag (or the client's offset ends where the server ends): no snap back at the end (game-dev).
+- No per-level look (none asked): level lives in the HUD (6.4). No auras, no red eyes glow, no hit flash, no damage
+  numbers. Starving (0 blood) shows only through the game's slower speed (playback rate follows speed, section 4).
+
+**6.2 Sun burn (Effects page "Of Fire and Fang: sun burn", and in game)**
+
+- Grey-white smoke rising from shoulders, head and hands, column 2-3 m, drifting with no wind fast; a few small
+  embers (`#ffb062` core, `#c8702e` edge, 3-6 px at 1280x720) lifting and dying in 0.5-1 s. Pooled, ≤ 512 live (A1).
+- Strength follows t (seconds in the sun, the damage formula): wisps at t = 0, a full column by t = 3 s, so a player
+  reads "this is getting worse". Stops emitting the frame the vampire is in shade (`shaded()`), the last puffs rise
+  and fade over ~1 s.
+- Skin darkening via a shared uniform (R4/A3): skin albedo lerps toward scorched `#4a3a32`, 0 at t = 0 to 50% at
+  t ≥ 3 s, back to normal over 5 s in shade. No emissive, no flash, no runtime light (L1), no orange glow on the ground.
+- Must read at day exposure from the game camera: the smoke is lighter than the meadow (mean ≥ 0.15 brighter at the
+  column's base) and taller than the vampire by t = 2 s.
+
+**6.3 Bodies and carcasses (the victim of feed, hide and kills)**
+
+- A dead/downed human or animal = that creature's **die end pose baked to a static mesh**, instanced per kind
+  (worker man, worker woman, soldier, hero, red deer hind, stag; game LOD ≤ the creature's budget, its own atlas).
+  Lies on the ground (no float, no sink > 3 cm), rotated to the ground slope.
+- **Drained** = one shared material swap per kind: albedo desaturated 60% and lifted toward ash `#9a948c`, lips/eyes
+  darker; a small dark stain at the neck (decal ≤ 0.25 m, dried `#3e0a0c`, roughness lower = slightly wet). No pool,
+  no spray, no wound geometry. The swap blends over the feed time (the victim visibly pales while fed on).
+- Feed and drag grip points per kind (shoulder/collar for humans, hind leg for deer), so the hands meet the body.
+- **Hide:** during cover the body sinks 0.4 m into the ground over the last 2 s while a litter puff (6-10 leaf-litter
+  particles, ground colours, no glow) rises at the sweeps; at the end nothing remains.
+- **Human view while the vampire is concealed** (CL): a body is never drawn sliding by itself. Where a human's view
+  does not show the vampire, the body stays still at its start spot and vanishes when the hide ends (cto/game-dev own
+  the rule; the art requirement is "no self-moving body").
+- Readable from the game camera by day and in torch light at night: a body, not a rock or log (limbs/antlers
+  visible, the cloth colours of 1.3).
+
+**6.4 HUD (arcade-hud style; nothing over the 3D view)**
+
+- **Blood meter** (top bar, replaces the vampire's `105/105` slot): a forged-iron tube, fill deep dried-blood
+  (`#3e0a0c` → `#6e0f12` at the top edge), the number `105/135` in bone serif beside it; a thin iron tick at 25%
+  (the starving warning). No glow, no pulse, no gradient sheen. Humans keep their shield + HP slot.
+- **Level** beside it: `L3` in the system serif + XP pips to the next level (N6: 1, 2, 2, 3, 3), filled pips bone,
+  empty pips dark recess. No stars, no emoji.
+- **Vampire action tiles** (bottom panel, same tiles as the humans' Follow/Gather/Build, hand-drawn SVG in
+  `fangIcons.ts` style, bone on iron, no fill colour): **Strike** (three curved claw slashes), **Feed** (two fangs over
+  a drop), **Hide** (a hand dragging a shape toward a leaf mound), **Nest** (a cave arch with a dark mouth). Disabled
+  tiles dim (no target in reach), never hidden, so the grid shape never changes. Hotkeys never on WASD.
+- **Messages** go in the HUD slots: sun warning and "burning 1.8 s" in the **status** slot (rust text), "fed on
+  <name> +60 blood", "kill hidden", "level 4" in the **info** slot, nest choice + bearing ("Nest: the Hollow, 60 m NE")
+  in the **info** slot, dawn countdown in the top-bar clock. No banner, toast or text over the play view.
+- No in-world nest marker, no ring under a feed target, no highlight on the target body (none asked).
+
+**6.5 Nest and sleep look**
+
+- The nest spots are the 4a models (Hollow, Crypt, Deep Wood); no new nest art. The sleeping vampire lies **inside**
+  the mouth, in its deepest shade (≤ 0.06 per 1.4a), visible to its own player with the hidden look (1.4b: darkened,
+  cooled), its head toward the back. The lie-down plays at the entrance spot the game uses, the body does not clip
+  through the rock (the artist checks all 3 spots from the game camera).
+
+**6.6 Carry-overs from earlier reviews (part of this step's review)**
+
+1. **Arrows in flight and stuck** (e0d8630c enlarged them to 1.1 m; never seen live because no vampire came near):
+   the review films (local build, 15 fps strips, game camera) a soldier and a manned watchtower shooting at the
+   vampire by day and inside a torch pool at night. Check: a shaft + head + pale fletching leaves the string at the
+   loose frame, flies an arc pointing along its path, a hit **sticks in the vampire and moves with it** (no arrow
+   left hanging in the air), a miss sticks in the ground at its landing angle, stuck arrows fade after ~4 s, and when
+   the vampire conceals in the human view its stuck arrows vanish with it. No line, tracer, flash or beam (rule 5).
+   One short live pass confirms.
+2. **Soft curved line across the start boulder tops at dawn** (`6a-live-r2/01-dawn-boulder-tops-zoom-bright.png`):
+   **confirmed a far shadow edge, not a fault.** At 3.7 s (sun ~10° from the east) the whole meadow around the start
+   is in the eastern forest's long shadow (the vampire reads "In shade", lit ground with crown-shaped edges shows only
+   top-left); the boulder tops rise above that shadow into the low sun, so both boulders are split top-lit /
+   bottom-shaded along one soft curve at the same height. A self-shadow terminator under an east sun would split them
+   east/west (left/right), not top/bottom, and at clock 20 (`02-clock20-...`) the meadow is lit and the line is gone.
+   Edge is soft, no stair steps, no acne. No action.
+
+**Done means (6)** (artist and art-director check on the review images and motion strips):
+1. Feed reads as "crouches over the body and bites the neck, shoulders pumping" from the side and the game camera;
+   no spray, drip, pool or bright red anywhere; the victim visibly pales to the drained look.
+2. Hide is a visible drag (body moves with the hands, gap ≤ 5 cm, planted feet do not slide) then a cover; the body
+   sinks away and nothing remains; no body ever slides by itself in a human view.
+3. Strike readable from the game camera at default zoom: the rake crosses the body width, the target reacts (hit clip).
+4. Burn: smoke column visible at day exposure from the game camera, growing with time in the sun, stopping in shade;
+   embers small; skin darkens and recovers; no flash, glow or ground light; the vampire keeps moving while burning.
+5. Sleep reads as a sleeping figure curled inside each of the 3 nest mouths, in shade, breathing; lie-down and
+   get-up play without a snap from/to idle and the body never clips through the rock.
+6. Bodies of every kind (2 workers, soldier, hero, hind, stag) read as a dead person/animal from the game camera by
+   day and in torch light, lying on the ground (no float), fresh vs drained distinct; no gore.
+7. Blood meter (iron tube, dried-blood fill), level + XP pips and the 4 action tiles are in the HUD in arcade-hud
+   style; every step 6 message is in a HUD slot; nothing new over the 3D view, no rings/markers/highlights.
+8. Arrows (6.6.1): arrow seen in flight, stuck in the moving vampire, in the ground on a miss, vanishing with a
+   concealed vampire; no beam.
+9. The vampire still reads as ash skin over dark cloth in day light from the game camera (the 6a live shots show it as
+   a near-black figure at dawn and noon: check it separates from the meadow by ≥ 0.06 mean luminance or a rim; if
+   not, lift the skin/cloth albedo within 1.3, never an outline).
+10. Every new clip passes the motion review (art-motion.py, side + game camera strips; feed/hide/burn/sleep around
+    their fast frames), then `RESULT: PASS (pending owner motion check)` with the Menagerie buttons for the owner.
 
 ### Step 7: Per-player knowledge (art parts)
 
@@ -636,6 +739,6 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
-Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips; bear/boar/wolf
+Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); bear/boar/wolf
 game variants (8). Terrain: group "Of Fire and Fang" (4a). Stronghold: palisade/gate/watchtower/torch/brazier/bell/
 storehouse with wood and stone tiers (5). Effects: sun burn, nest fire (6, 8).
