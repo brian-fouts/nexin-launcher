@@ -217,7 +217,8 @@ I1b Building rebuild on the client: a static change re-merges only what changed 
    calls (R1) with 20 gates. The artist's kit (`src/art/fangBuildings.ts`) must keep: geometry built once per
    kind × stone (kit cache), the shared material set, the placement origin/yaw and stage scaling of `placeOf`/`STAGE_H`,
    the fit inside shade box + 0.3 m, and R2 caps per kit (wall/gate ≤ 300 tris, tower/storehouse ≤ 2.5k, torch ≤ 200;
-   a vitest counts them).
+   a vitest counts them). Gate (frame + both leaves) ≤ 600 tris (cto round 2: wood 352, stone 516); brazier and bell
+   ≤ 2.5k as buildings, in the same vitest.
 I3 Bots and units think ≤ 4 Hz:
    - each bot gets a tick offset (`tick % 5 == slot`), so 12 bots spread over 5 ticks
    - villager job choice runs on a timer, not per tick
