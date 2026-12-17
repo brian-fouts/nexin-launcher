@@ -74,11 +74,9 @@ describe("crown proxy meshes (SH7, cto d1670d5f)", () => {
   });
 });
 
-/** Art 1.4c target: every leaf card within 0.5 m of its proxy. The artist trims the overshooting cards (not the
- *  proxy); until then these are today's worst card-centre overshoots (4b, at scale 1.2) as a ceiling that may only
- *  fall. Birch already meets the target. */
+/** Art 1.4c: every leaf card within 0.5 m of its proxy (the kits pull overshooting cards in: fangTrees trimToProxy). */
 const TARGET = 0.5;
-const CEILING: Record<string, number> = { spruce: 1.17, oak: 1.34, birch: TARGET };
+const CEILING: Record<string, number> = { spruce: TARGET, oak: TARGET, birch: TARGET };
 
 describe("visible crown vs proxy (art 1.4c: within ± 0.5 m; the wireframe check's numbers)", () => {
   for (const kind of ["spruce", "oak", "birch"]) {

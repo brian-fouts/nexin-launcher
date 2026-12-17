@@ -54,6 +54,54 @@ function cluster(c: THREE.Vector3, size: number, r: () => number): THREE.BufferG
   return out
 }
 
+/**
+ * The shade proxy a crown must stay within (art brief 1.4c, cto SH2), in kit space for a tree `height` tall: spruce a
+ * cone (base 0.20 h, apex 0.99 h, base radius 0.20 h + 0.35 m at 17 m), oak an ellipsoid (centre 0.70 h, radii 0.39 h
+ * and 0.21 h). Same numbers as fang_maps' crown table (arcade fangCrowns.test.ts measures the kits against it).
+ */
+export function crownOvershoot(kind: 'spruce' | 'oak', height: number, x: number, y: number, z: number): number {
+  if (kind === 'spruce') {
+    const yb = 0.2 * height, rv = 0.79 * height, rh = 0.2 * height + 0.35 * (height / 17)
+    const r = Math.hypot(x, z), t = (y - yb) / rv
+    if (t < 0) return Math.max(yb - y, r - rh > 0 ? Math.hypot(yb - y, r - rh) : 0)
+    if (t > 1) return Math.hypot(y - yb - rv, r)
+    return Math.max(0, (r - rh * (1 - t)) * (rv / Math.hypot(rv, rh)))
+  }
+  const dy = y - 0.7 * height, rh = 0.39 * height, rv = 0.21 * height
+  const k = Math.sqrt((x / rh) ** 2 + (z / rh) ** 2 + (dy / rv) ** 2)
+  return k <= 1 ? 0 : Math.hypot(x, dy, z) * (1 - 1 / k)
+}
+
+/** Most a leaf card's centre may sit outside its proxy at scale 1 (0.4 m: still within 1.4c's 0.5 m at scale 1.2). */
+export const CARD_SLACK = 0.4
+
+/**
+ * Pulls the leaf cards whose centre overshoots the proxy by more than CARD_SLACK in toward it (each card moved whole,
+ * not reshaped), so the shade the game casts from the proxy matches the crown you see (1.4c). Cards are 4 vertices.
+ */
+function trimToProxy(leaves: THREE.BufferGeometry, kind: 'spruce' | 'oak', height: number) {
+  const a = leaves.attributes.position
+  const c = new THREE.Vector3(), q = new THREE.Vector3(), step = new THREE.Vector3(), start = new THREE.Vector3()
+  for (let i = 0; i + 3 < a.count; i += 4) {
+    c.set(0, 0, 0)
+    for (let j = 0; j < 4; j++) c.add(q.fromBufferAttribute(a, i + j))
+    c.multiplyScalar(0.25)
+    start.copy(c)
+    for (let n = 0; n < 40; n++) {
+      const d = crownOvershoot(kind, height, c.x, c.y, c.z)
+      if (d <= CARD_SLACK - 0.01) break
+      if (kind === 'spruce') q.set(0, Math.min(Math.max(c.y, 0.2 * height + 0.5), 0.99 * height), 0)
+      else q.set(0, 0.7 * height, 0)
+      step.subVectors(q, c)
+      if (step.lengthSq() < 1e-6) break
+      c.addScaledVector(step.normalize(), Math.max(0.02, d - CARD_SLACK + 0.02))
+    }
+    step.subVectors(c, start)
+    if (step.lengthSq() > 0) for (let j = 0; j < 4; j++) a.setXYZ(i + j, a.getX(i + j) + step.x, a.getY(i + j) + step.y, a.getZ(i + j) + step.z)
+  }
+  a.needsUpdate = true
+}
+
 export type TreeParts = { trunk: THREE.BufferGeometry; leaves: THREE.BufferGeometry; height: number }
 
 /** Spruce: straight tapering trunk, whorls of drooping needle branches, narrow dark cone (14-20 m). */
@@ -87,6 +135,7 @@ export function buildSpruce(seed: number, height: number): TreeParts {
   }
   const leaves = mergeGeometries(cards)!
   cards.forEach((g) => g.dispose())
+  trimToProxy(leaves, 'spruce', height)
   crownNormals(leaves, new THREE.Vector3(0, height * 0.45, 0), new THREE.Vector3(1, 3, 1), 0.25)
   return { trunk, leaves, height }
 }
@@ -119,6 +168,7 @@ export function buildOak(seed: number, height: number): TreeParts {
   }
   const leaves = mergeGeometries(cards)!
   cards.forEach((g) => g.dispose())
+  trimToProxy(leaves, 'oak', height)
   crownNormals(leaves, centre, crown)
   const trunk = mergeGeometries(parts)!
   parts.forEach((g) => g.dispose())

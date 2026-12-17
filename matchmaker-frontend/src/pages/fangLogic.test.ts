@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BUDGET, FANG_PHASES, LIGHT_KEYS, POOLED_LIGHTS, TREE_HEIGHT, lineDistance, palisadeLogs, poolLights, riverLine, shadeContrast, startTime, sunDirection, sunOfDay, timeLight, toneGrey } from './fangLogic'
-import { buildBirch, buildOak, buildSpruce, farQuads, tris } from './fangTrees'
+import { CARD_SLACK, buildBirch, buildOak, buildSpruce, crownOvershoot, farQuads, tris } from './fangTrees'
 import { palisadeSegment, torchParts, walkwayGeometry } from './fangLand'
 import { PIECES } from './terrainLogic'
 import { CREDITS } from './creditsData'
@@ -79,6 +79,18 @@ describe('Of Fire and Fang shadows you can hide in (brief 1.4a)', () => {
 })
 
 describe('Of Fire and Fang pieces (budgets cto R2, sizes brief 1.5)', () => {
+  it('spruce and oak leaf cards stay within 0.4 m of their shade proxy (1.4c: 0.5 m up to scale 1.2)', () => {
+    for (const [kind, t] of [['spruce', buildSpruce(7, 17)], ['oak', buildOak(11, 14)]] as const) {
+      const a = t.leaves.attributes.position
+      let worst = 0
+      for (let i = 0; i + 3 < a.count; i += 4) {
+        let x = 0, y = 0, z = 0
+        for (let j = 0; j < 4; j++) { x += a.getX(i + j) / 4; y += a.getY(i + j) / 4; z += a.getZ(i + j) / 4 }
+        worst = Math.max(worst, crownOvershoot(kind, t.height, x, y, z))
+      }
+      expect(worst).toBeLessThanOrEqual(CARD_SLACK)
+    }
+  })
   it('near trees stay within 1.5k triangles, far versions within 100', () => {
     for (const t of [buildSpruce(7, 17), buildOak(11, 14), buildBirch(5, 12)]) expect(tris(t.trunk) + tris(t.leaves)).toBeLessThanOrEqual(BUDGET.treeNear)
     expect(tris(farQuads(6, 17))).toBeLessThanOrEqual(BUDGET.treeFar)
