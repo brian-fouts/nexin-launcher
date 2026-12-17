@@ -2733,3 +2733,36 @@ hook.
   - chonk 3 vs chonk 3: 26.5%;
   - vs armor 20: 8.8%.
 - **K8:** the 5v5 perf row is in "Performance record" above.
+
+### Bloodletter decision (game-designer, step 17 review, 2026-12-17)
+
+The brief's "best in <= 2 of 5 build styles" rule can't be met by any item in the test_chonk_items model. Every
+permanent's effect is style-independent, so all 5 styles rank the permanents in the same order (grapple is 2nd in all
+5, and so on): whatever item is on top is on top in 5 of 5. That rule is replaced by a **parity rule**: in every style,
+the Bloodletter's alone KD is <= the best other permanent's + 0.05. The KD band 0.8-1.25 (alone and in pairs) stays.
+
+At 3 HP / 100 u, cap 20, the model can't fix it with price either: at 350-550 g it is +0.08 to +0.17 over the best
+other permanent. So the bleed changes to a lower rate with a higher cap. Distance then matters all the way out to a
+2000 u drag, which matches tps's ask ("lose health for the distance") and extreme hooks.
+
+| per 100 u / cap / price | Bloodletter minus best other, per style | alone KD | all rows | bleed at D_TYP |
+|---|---|---|---|---|
+| 3 / 20 / 550 (built) | +0.08..+0.17 | 1.25 | 1.13-1.25 | 20 |
+| 2 / 12 / 450 | +0.05..+0.05 | 1.09 | 1.05-1.15 | 12 |
+| **1.5 / 30 / 400 (chosen)** | **+0.03..+0.04** | **1.07** | **1.04-1.13** | **10** |
+| 1 / 30 / 350 | -0.02..+0.01 | 1.03 | 1.00-1.09 | 7 |
+
+**Set:** `ITEMS["bloodletter"]` price **400**, params `per_100` **1.5**, `cap` **30**.
+- Bleed per drag:
+  - river drag (548 u): 8;
+  - D_TYP: 10;
+  - 2000 u or more: 30.
+- One-hit check:
+  - with no stats: 35 + 30 + 30 = 95 < 100;
+  - the damage-20 exception (97.5 + bleed) now needs Health 7+ (128 HP) to survive a capped drag. Update that number
+    in the death tip and notes if they name a Health level.
+- Tests:
+  - replace the strict xfail `test_1217_bloodletter_best_in_at_most_2_of_5_styles` with the parity rule above;
+  - keep the KD-band test;
+  - `test_1217_bloodletter_lowest_price_in_band` no longer applies: the price is set by parity, not the band floor.
+    Assert price == 400 instead.
