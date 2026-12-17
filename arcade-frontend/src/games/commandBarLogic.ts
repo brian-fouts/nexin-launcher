@@ -73,6 +73,27 @@ export function gridLayout(g: TileGrid): { cols: number; rows: number; height: n
 }
 export interface TileGrid { cols: number; rows: number; tile: number }
 
+/** A split panel (CTF): `lead` is the grid of the first tiles at the left edge (actions); the rest go in the bar's
+ *  `grid` at the right edge (inventory); the log column and the board sit between. */
+export interface SplitBar { lead: TileGrid }
+
+/** The board's width in a split panel (docs/art/arcade-hud.md CTF table): 390 px at 1280, 606 px at 1920, straight in
+ *  between, held at the ends; the log column takes the rest (472 / 896 px). */
+export const SPLIT_BOARD = { at: 1280, w: 390, wideAt: 1920, wideW: 606 } as const;
+export function splitBoardW(width: number): number {
+  const B = SPLIT_BOARD, k = Math.max(0, Math.min(1, (width - B.at) / (B.wideAt - B.at)));
+  return Math.round(B.w + k * (B.wideW - B.w));
+}
+/** Where a split panel's boxes sit at this width (panel x, px): the CTF table, for tests and review. */
+export function splitBoxes(width: number, lead: TileGrid, grid: TileGrid) {
+  const span = (g: TileGrid) => g.cols * g.tile + (g.cols - 1) * GAP;
+  const a = [PAD, PAD + span(lead)];
+  const inv = [width - PAD - span(grid), width - PAD];
+  const board = [inv[0] - PAD - splitBoardW(width), inv[0] - PAD];
+  const log = [a[1] + PAD, board[0] - PAD];
+  return { actions: a, log, board, inventory: inv };
+}
+
 /** The free width right of a fixed tile grid (px): where the board goes. */
 export function freeWidthGrid(width: number, leftW: number, g: TileGrid): number {
   return Math.max(0, width - leftW - 3 * PAD - g.cols * (g.tile + GAP) - PAD);

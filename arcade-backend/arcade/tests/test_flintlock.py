@@ -537,24 +537,25 @@ def test_stacking_a_held_gadget_always_works_and_static_sends_the_slots():
     a, _ = two(g)
     a.x, a.y = g.arena.flag[0]
     a.coins = 1000
-    for k in F.GADGET_IDS:  # all 5 kinds held: every slot full
+    for k in F.GADGET_IDS:  # all 5 kinds held (6 slots: da285863)
         assert g.buy("a", k)
-    assert sum(1 for n in a.inv.values() if n) == F.SLOTS == g.static()["slots"] == 5
+    assert sum(1 for n in a.inv.values() if n) == 5 and F.SLOTS == g.static()["slots"] == 6
     assert g.buy("a", "bomb") and a.inv["bomb"] == 2, "a held gadget stacks in its slot"
 
 
 @pytest.fixture
 def sixth_gadget(monkeypatch):
     monkeypatch.setitem(F.GADGETS, "flare", {"name": "Flare", "cost": 5, "desc": "test"})
+    monkeypatch.setitem(F.GADGETS, "horn", {"name": "Horn", "cost": 5, "desc": "test"})
     monkeypatch.setattr(F, "GADGET_IDS", list(F.GADGETS))
 
 
-def test_a_sixth_distinct_gadget_is_refused_to_the_buyer_only_and_a_used_up_one_frees_its_slot(sixth_gadget):
+def test_a_seventh_distinct_gadget_is_refused_to_the_buyer_only_and_a_used_up_one_frees_its_slot(sixth_gadget):
     g = game()
     a, _ = two(g)
     a.x, a.y = g.arena.flag[0]
     a.coins = 1000
-    for k in ["bomb", "tar", "keg", "mantlet", "tonic"]:
+    for k in ["bomb", "tar", "keg", "mantlet", "tonic", "horn"]:
         assert g.buy("a", k)
     g.fx.clear()
     coins = a.coins
@@ -563,7 +564,7 @@ def test_a_sixth_distinct_gadget_is_refused_to_the_buyer_only_and_a_used_up_one_
     a.inv["tonic"] = 1
     assert g.use(a, "tonic") and a.inv["tonic"] == 0
     assert g.buy("a", "flare") and a.inv["flare"] == 1, "the used-up tonic freed its slot"
-    assert not g.buy("a", "tonic"), "now the tonic is the 6th kind"
+    assert not g.buy("a", "tonic"), "now the tonic is the 7th kind"
 
 
 def test_bots_buy_through_the_same_slot_limit(sixth_gadget):
@@ -571,11 +572,11 @@ def test_bots_buy_through_the_same_slot_limit(sixth_gadget):
     bot = g.gunners[g.add_bot(team=0)]
     bot.x, bot.y = g.arena.flag[0]
     bot.coins = 1000
-    for k in ["flare", "tar", "keg", "mantlet", "tonic"]:
+    for k in ["flare", "horn", "tar", "keg", "mantlet", "tonic"]:
         bot.inv[k] = 1
     bot.hp = 100
     g._bot(bot, 1.0 / g.TICK)  # in base: its shop wants bombs
-    assert bot.inv["bomb"] == 0 and bot.coins == 1000, "a bot's 6th kind is refused like anyone's"
+    assert bot.inv["bomb"] == 0 and bot.coins == 1000, "a bot's 7th kind is refused like anyone's"
     bot.inv["flare"] = 0
     g._bot(bot, 1.0 / g.TICK)
     assert bot.inv["bomb"] == 1
@@ -1167,3 +1168,19 @@ def test_stop_and_stale_input_drop_the_latch():
     g.t += F.INPUT_STALE + 0.1  # inputs stopped coming: the human holds fire
     run(g, 0.5, connected=False)
     assert n["k"] == 0
+
+
+def test_blast_kills_name_what_blew_and_the_board_says_who_is_alive_and_carries():
+    """da285863 (plan D9): the log's kill line names the gadget ("with powder bomb"); the team board dims the dead and
+    marks the flag carrier."""
+    g = game()
+    a, b = two(g)
+    b.hp = 1
+    g.explode(b.x, b.y, g.arena.ground(b.x, b.y) + 20, 200, 80, 40, a, a.team, "bomb")
+    kill = next(e for e in g.fx if e["k"] == "kill")
+    assert kill["gun"] == "bomb" and kill["by"] == a.name
+    assert a.gun_kills["gadgets"] == 1, "gadget kills still count together on the end screen"
+    a.carry = 1
+    rows = {r["id"]: r for r in g.view(a.pid)["board"]}
+    assert rows[b.pid]["a"] == 0 and rows[a.pid]["a"] == 1
+    assert rows[a.pid]["f"] == 1 and rows[b.pid]["f"] == 0

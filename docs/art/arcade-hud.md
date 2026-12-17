@@ -372,6 +372,14 @@ other games keep 84.
   - 6 per team: 16 + 6 x 20 = 136 <= 146, so a full 12-player game shows every row. "+N more" (H3) is only the
     fallback for a later bigger team, and your own row always shows.
 - **Stays:** the hint row, the minimap (none in CTF), the top message line for "now" notices.
+**Built (step 7, 2026-12-17).** Shared `split` option on the Hud (`SplitBar`, `splitBoxes`; class `split` instead of
+`ff-bar`), so any game can reuse it. Boxes measured in Chrome match the table above at 1280 and 1920. The board is
+`Hud.teams()`: one column per team (swatch, name, captures), up to 6 rows of 18 px each (name, k/d, brass flag mark
+when carrying, dimmed when dead), your row kept, then "+N more". 70 px tiles (class `small-tiles`): hotkey 10 px,
+icon pushed 13 px down and 23 px tall, so "Space" never touches it. "Blunderbuss" gets the tile label "Blunder- buss"
+(the only name over the 58 px budget). One deviation: the inventory count (x2) stays top right, because bottom right
+would collide with two-line names. Blast kills now name the gadget ("with powder keg").
+
 
 ### Chonk Sticks (steps 2, 4): left column + a 5 x 2 tile grid (ruling 2026-12-17, after the step-2 images)
 

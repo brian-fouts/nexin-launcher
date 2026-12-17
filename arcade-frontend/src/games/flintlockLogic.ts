@@ -3,7 +3,9 @@
 
 import type { ShopItem } from "./shopLogic";
 import { blendById } from "../util";
-import { arrowLine } from "./killFeed";
+import { killedLine } from "./killFeed";
+import type { TileGrid } from "./commandBarLogic";
+import type { TeamCol } from "./hudLogic";
 
 export const TEAM = ["#e0473a", "#3fbf6a"]; // Red, Green: the flag circles, rings and name plates
 export const TEAM_NAMES = ["Red", "Green"];
@@ -80,16 +82,15 @@ export function rayGround(o: V3, d: V3, hs: Heights, wallDraw: number, step = 6)
   return { x: o.x + d.x * t0, y: o.z + d.z * t0 };
 }
 
-/** Short gun words for the kill feed (the full names are in the shop and the end screen). */
-const KILL_WORD: Record<string, string> = { musket: "musket", blunderbuss: "blunder", volley: "volley", mortar: "mortar", gadgets: "blast" };
+/** The weapon words for the log's kill line (lower case; docs/art/arcade-hud.md "Kill line text"): guns by name,
+ *  blasts by what blew (the server sends bomb, keg or barrel; "gadgets" from an older server). */
+export const KILL_WORD: Record<string, string> = { musket: "musket", blunderbuss: "blunderbuss", volley: "volley gun", mortar: "mortar",
+  bomb: "powder bomb", keg: "powder keg", barrel: "powder barrel", gadgets: "a blast" };
 
-/** A kill feed line, short like Skimmer's so the HUD message line shows it whole: "Ann → Bo (musket) +15" (the bounty
- *  paid, when any). Plain text (owner 2026-12-13: the feed is the HUD's message line, written with textContent, never
- *  over the arena). */
-export function killLine(e: { by: string | null; kt: number; v: string; vt: number; b: number; pay: number; gun: string },
-  gunName: (g: string) => string): string {
-  const tail = ` (${KILL_WORD[e.gun] ?? gunName(e.gun).toLowerCase()})${e.by && e.pay > 0 ? ` +${e.pay}` : ""}`;
-  return e.by ? arrowLine(e.by, e.v, tail, "") : arrowLine(null, e.v, "", " was blown up");
+/** The log's kill line: "Ann killed Bo with musket" (names cut to 12 characters, " (bot)" dropped, plain text: the
+ *  HUD writes it with textContent); no killer (a barrel, your own blast): "Bo was blown up". */
+export function killLine(e: { by: string | null; v: string; gun: string }, gunName: (g: string) => string): string {
+  return killedLine(e.by, e.v, KILL_WORD[e.gun] ?? String(gunName(e.gun) ?? "a blast").toLowerCase(), "was blown up");
 }
 
 export function flagLine(e: { e: string; tm: number; who: string | null; by?: number }): string {
@@ -133,23 +134,26 @@ export function gunState(me: { cd: number; lock: number; burst: number; gun: str
   return `${gunName}: ready`;
 }
 
-/** The gadget bar (feedback d0cc4645): 5 fixed slots on the keys around WASD, by physical position (`e.code`, so
- *  AZERTY works; owner 2026-12-11 "next to wasd - not 1234"). Each slot holds one gadget you own (copies stack); you
- *  arrange them by dragging, and each gadget's slot is remembered (FS2). Slots are client-only (FS4): the server only
- *  ever sees `use <gadget kind>` and checks you hold it. 1-0 and every other key use nothing. */
-export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG"];
-export const SLOT_HOT = SLOT_CODES.map((c) => c.slice(3)); // Q E R F G, the tiles' key labels
+/** The gadget bar (feedback d0cc4645, da285863): 6 fixed slots on the keys around WASD, by physical position (`e.code`,
+ *  so AZERTY works; owner 2026-12-11 "next to wasd - not 1234"), a 3 x 2 grid: Q E R over F G V (V: C is the Armory;
+ *  CTO F2). Each slot holds one gadget you own (copies stack); you arrange them by dragging, and each gadget's slot is
+ *  remembered (FS2). Slots are client-only (FS4): the server only ever sees `use <gadget kind>` and checks you hold it.
+ *  1-0 and every other key use nothing. */
+export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG", "KeyV"];
+export const SLOT_HOT = SLOT_CODES.map((c) => c.slice(3)); // Q E R F G V, the tiles' key labels
 export const SLOT_COUNT = SLOT_CODES.length;
 export type Slots = (string | null)[];
-/** gadget id -> its saved slot (0-4) */
+/** gadget id -> its saved slot (0-5) */
 export type Prefs = Record<string, number>;
-export const PREFS_KEY = "flintlock.slots.v1";
+/** v2: 6 slots (F2). A v1 layout (5 slots, the same keys for 0-4) is read once if there is no v2 yet. */
+export const PREFS_KEY = "flintlock.slots.v2";
+export const PREFS_V1 = "flintlock.slots.v1";
 export const PREFS_MAX = 1024; // FS2: at most 1 KB stored
 
 export function emptySlots(): Slots { return Array(SLOT_COUNT).fill(null); }
 
 /** The bar after an inventory update: gadgets at 0 leave their slot; a newly held gadget goes to its saved slot if that
- *  is empty, else to the first empty one (a full bar: it waits, the server refuses a 6th kind anyway). A gadget with no
+ *  is empty, else to the first empty one (a full bar: it waits, the server refuses a 7th kind anyway). A gadget with no
  *  saved slot keeps the first slot it lands in as its preference [GD5]; `changed` says the prefs need saving. */
 export function reconcile(slots: Slots, inv: Record<string, number>, prefs: Prefs): { slots: Slots; prefs: Prefs; changed: boolean } {
   const out: Slots = slots.map((g) => (g && (inv[g] ?? 0) > 0 ? g : null));
@@ -179,18 +183,21 @@ export function swap(slots: Slots, prefs: Prefs, i: number, j: number): { slots:
 
 type Store = { getItem(k: string): string | null; setItem(k: string, v: string): void };
 
-/** The saved layout (FS2): one versioned key, at most 1 KB, parsed in try/catch; only known gadget ids with a slot 0-4
- *  survive, one gadget per slot (the first wins). Anything else is ignored: the layout starts empty. */
+/** The saved layout (FS2, F2): one versioned key, at most 1 KB, parsed in try/catch; only known gadget ids with a slot
+ *  0-5 survive, one gadget per slot (the first wins). Anything else is ignored: the layout starts empty. With no v2
+ *  layout, a v1 one (5 slots: Q E R F G kept on the same keys) is migrated; the next save writes v2. */
 export function loadPrefs(store: Store | null | undefined, known: string[]): Prefs {
   try {
-    const raw = store?.getItem(PREFS_KEY);
+    const v2 = store?.getItem(PREFS_KEY);
+    const raw = v2 ?? store?.getItem(PREFS_V1);
+    const max = v2 != null ? SLOT_COUNT : 5;
     if (!raw || raw.length > PREFS_MAX) return {};
     const obj = JSON.parse(raw);
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
     const out: Prefs = {}, used = new Set<number>();
     for (const g of known) {
       const v = Object.prototype.hasOwnProperty.call(obj, g) ? obj[g] : undefined;
-      if (Number.isInteger(v) && v >= 0 && v < SLOT_COUNT && !used.has(v)) { out[g] = v; used.add(v); }
+      if (Number.isInteger(v) && v >= 0 && v < max && !used.has(v)) { out[g] = v; used.add(v); }
     }
     return out;
   } catch {
@@ -220,7 +227,7 @@ export function keyName(e: KeyLike): string {
   return e.code && /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
 }
 
-/** Which gadget this press uses (null = none): the item in that key's slot (Q E R F G by `e.code`). A held key uses
+/** Which gadget this press uses (null = none): the item in that key's slot (Q E R F G V by `e.code`). A held key uses
  *  one (auto-repeat ignored); modifier combos are ignored. Buying and guns are clicks in the Supplies (B) and Armory
  *  (C) popovers (owner 2026-12-11; C must open the Armory, never swap a gun). */
 export function keyAction(e: KeyLike, slots: Slots): { act: "use"; item: string } | null {
@@ -373,3 +380,25 @@ export function moveRel(q: { x: number; y: number; dead?: number } | undefined, 
 export function bodyLook(p: { dead?: number; fl?: number }): { plate: boolean; carry: number } {
   return p.dead ? { plate: false, carry: -1 } : { plate: true, carry: p.fl ?? -1 };
 }
+
+/** The bottom panel's tile grids (docs/art/arcade-hud.md "Capture the Flag bottom panel"): 70 px tiles, the actions
+ *  2x2 at the left edge (Fire, Jump / Supplies, Armory), the inventory 3x2 at the right edge (Q E R / F G V). */
+export const FF_ACTIONS: TileGrid = { cols: 2, rows: 2, tile: 70 };
+export const FF_INVENTORY: TileGrid = { cols: 3, rows: 2, tile: 70 };
+
+/** A board entry from the server (a: alive, f: carrying a flag; older servers send neither). */
+export type BoardEntry = { id: string; n: string; tm: number; k: number; d: number; st?: number; c?: number; a?: number; f?: number };
+
+/** The team board (D9): one column per team, its captures in the head, players sorted by kills then deaths. */
+export function teamBoard(board: readonly BoardEntry[], score: readonly number[], me: string | undefined): TeamCol[] {
+  return TEAM_NAMES.map((name, tm) => ({
+    name, color: TEAM[tm], score: score?.[tm] ?? 0,
+    rows: board.filter((p) => p.tm === tm).sort((a, b) => b.k - a.k || a.d - b.d)
+      .map((p) => ({ name: p.n, color: TEAM[tm], score: `${p.k}/${p.d}`, me: p.id === me, flag: !!p.f, dead: p.a === 0 })),
+  }));
+}
+
+/** A name too wide for a 70 px tile (nameFits, NAME_W 58) gets a shorter tile label; the full name stays in the
+ *  description and the shops (docs/art/arcade-hud.md "Inventory"). */
+const TILE_LABELS: Record<string, string> = { Blunderbuss: "Blunder- buss" };
+export const tileLabel = (name: string) => TILE_LABELS[name] ?? name;

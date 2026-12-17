@@ -216,6 +216,21 @@ export function boardRows(rows: readonly ScoreRow[], capacity: number): { rows: 
   return { rows: shown, more: rows.length - shown.length };
 }
 
+/** A team column of the split board (CTF): a head over its players; a row may carry the flag or be dead. */
+export interface TeamRow extends ScoreRow { flag?: boolean; dead?: boolean }
+export interface TeamCol { name: string; color: string; score: string | number; rows: readonly TeamRow[] }
+/** A team column's head and player row heights in px (hud.css .hud-team-head / .hud-team .hud-board-row; 2 px gaps). */
+export const TEAM_HEAD_H = 16, TEAM_ROW_H = 18;
+
+/** A team column's rows in its `cap` (the rows that fit under the head): "+N more" past it, your own row always shown. */
+export function teamColumn(rows: readonly TeamRow[], cap: number): { rows: TeamRow[]; more: number } {
+  return boardRows(rows, cap) as { rows: TeamRow[]; more: number };
+}
+
+/** The team board's change key (D2). */
+export const teamsKey = (cols: readonly TeamCol[], cap: number) => `teams|${cap}|` + cols.map((t) => `${t.name}\u0001${t.color}\u0001${t.score}\u0003`
+  + t.rows.map((r) => `${r.name}\u0001${r.color}\u0001${r.score ?? ""}\u0001${r.me ? 1 : 0}${r.out ? 1 : 0}${r.flag ? 1 : 0}${r.dead ? 1 : 0}`).join("\u0002")).join("\u0004");
+
 /** The board's change key: the DOM is written only when this changes (D2). */
 export const boardKey = (rows: readonly ScoreRow[], capacity: number, cols: number) =>
   `${capacity}|${cols}|` + rows.map((r) => `${r.name}\u0001${r.color}\u0001${r.score ?? ""}\u0001${r.me ? 1 : 0}${r.out ? 1 : 0}`).join("\u0002");

@@ -38,7 +38,9 @@ vi.mock("./hud", () => ({
         els.set(t.key, b);
       });
     }
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
+    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} hold() {}
+    log(t: string, k?: string) { logged.push([t, k ?? ""]); }
+    message(t: string) { messages.push(t); } goal() {} hint() {} clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({
@@ -72,6 +74,8 @@ const view = (m: ReturnType<typeof me>) => ({
 let client: any;
 let sent: Record<string, any>[];
 let toasts: string[];
+let logged: [string, string][] = [];
+let messages: string[] = [];
 let stored: Record<string, string>;
 let now = 1000;
 const state = (inv: Record<string, number>, s?: unknown, events: unknown[] = []) => {
@@ -84,7 +88,7 @@ const start = async () => {
   state({}, ST);
   sent = [];
 };
-const slotLabels = () => [0, 1, 2, 3, 4].map((i) => labels.get(`slot-${i}`)?.label ?? "");
+const slotLabels = () => [0, 1, 2, 3, 4, 5].map((i) => labels.get(`slot-${i}`)?.label ?? "");
 const key = (code: string) => dom.dispatch(dom.window, "keydown", { key: code.slice(3).toLowerCase(), code, repeat: false });
 const tile = (i: number) => els.get(`slot-${i}`)!;
 const mid = (i: number) => { const r = tile(i).getBoundingClientRect(); return [r.left + 30, r.top + 30] as const; };
@@ -108,21 +112,34 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in tests")));
   vi.useFakeTimers(); // the 50 ms input packet never runs: every send below comes from the input under test
   vi.stubGlobal("performance", { now: () => now });
-  built = []; labels = new Map(); costs = new Map(); toasts = []; sent = [];
+  built = []; labels = new Map(); costs = new Map(); toasts = []; sent = []; logged = []; messages = [];
   await start();
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 describe("the gadget slot bar", () => {
-  it("is 5 blank slots Q E R F G at spawn, built once: the bar size is the same with 0 and 5 gadgets", () => {
+  it("is the 2x2 actions then 6 blank slots Q E R / F G V at spawn, built once: the bar size is the same with 0 and 5 gadgets", () => {
     expect(built).toHaveLength(1);
     const keys = built[0].map((t) => t.key);
-    expect(keys).toEqual(["fire", "jump", "slot-0", "slot-1", "slot-2", "slot-3", "slot-4", "shop", "armory"]);
-    expect(built[0].filter((t) => t.key.startsWith("slot-")).map((t) => t.hot).join("")).toBe("QERFG");
-    expect(slotLabels()).toEqual(["", "", "", "", ""]); // nothing you don't own
+    // da285863: Fire, Jump / Supplies, Armory (the lead 2x2), then the 3x2 inventory in grid order
+    expect(keys).toEqual(["fire", "jump", "shop", "armory", "slot-0", "slot-1", "slot-2", "slot-3", "slot-4", "slot-5"]);
+    expect(built[0].filter((t) => t.key.startsWith("slot-")).map((t) => t.hot).join("")).toBe("QERFGV");
+    expect(slotLabels()).toEqual(["", "", "", "", "", ""]); // nothing you don't own
     state(Object.fromEntries(GADGETS.map((k) => [k, 1])));
     expect(built).toHaveLength(1);
-    expect(slotLabels()).toEqual(GADGETS.map((k) => `N-${k}`));
+    expect(slotLabels()).toEqual([...GADGETS.map((k) => `N-${k}`), ""]);
+  });
+
+  it("V uses the 6th slot (F2)", () => {
+    const inv = Object.fromEntries(GADGETS.map((k) => [k, 1]));
+    state(inv);
+    sent = [];
+    key("KeyV");
+    expect(sent.filter((m) => m.act)).toEqual([]); // empty 6th slot
+    drag(4, ...mid(5)); // G's gadget onto V
+    expect(slotLabels()[5]).toBe(`N-${GADGETS[4]}`);
+    key("KeyV");
+    expect(sent.at(-1)).toMatchObject({ act: "use", item: GADGETS[4] });
   });
 
   it("a bomb goes in Q, a second shows x2 in the same slot, tar goes in the next empty slot; Q uses the bomb", () => {
@@ -131,7 +148,7 @@ describe("the gadget slot bar", () => {
     state({ bomb: 2 });
     expect(costs.get("slot-0")).toBe("x2");
     state({ bomb: 2, tar: 1 });
-    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", ""]);
+    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", "", ""]);
     key("KeyQ");
     expect(sent.at(-1)).toMatchObject({ act: "use", item: "bomb" });
     key("KeyE");
@@ -141,7 +158,7 @@ describe("the gadget slot bar", () => {
     key("KeyW"); // WASD only moves
     expect(sent.filter((m) => m.act)).toEqual([]);
     state({ bomb: 0, tar: 1 }); // the last bomb used: Q empties
-    expect(slotLabels()).toEqual(["", "N-tar", "", "", ""]);
+    expect(slotLabels()).toEqual(["", "N-tar", "", "", "", ""]);
     expect(JSON.parse(stored[PREFS_KEY])).toEqual({ bomb: 0, tar: 1 }); // first slots saved without a drag [GD5]
   });
 
@@ -150,7 +167,7 @@ describe("the gadget slot bar", () => {
     sent = [];
     drag(1, ...mid(0)); // E's tile released over Q's
     expect(gameInput()).toEqual([]); // no fire, walk, aim or use from the drag or its click
-    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", ""]);
+    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", "", ""]);
     key("KeyQ");
     expect(sent.at(-1)).toMatchObject({ act: "use", item: "tar" });
     expect(JSON.parse(stored[PREFS_KEY])).toEqual({ bomb: 1, tar: 0 });
@@ -159,16 +176,16 @@ describe("the gadget slot bar", () => {
     built = []; labels = new Map();
     await start();
     state({ bomb: 1 });
-    expect(slotLabels()).toEqual(["", "N-bomb", "", "", ""]);
+    expect(slotLabels()).toEqual(["", "N-bomb", "", "", "", ""]);
     state({ bomb: 1, tar: 1 });
-    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", ""]);
+    expect(slotLabels()).toEqual(["N-tar", "N-bomb", "", "", "", ""]);
   });
 
   it("a drag released on the arena does nothing; a plain click still uses the gadget", () => {
     state({ bomb: 1, tar: 1 });
     sent = [];
     drag(0, 600, 300); // over the arena
-    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", ""]);
+    expect(slotLabels()).toEqual(["N-bomb", "N-tar", "", "", "", ""]);
     expect(gameInput()).toEqual([]);
     const t = tile(1);
     const [x, y] = mid(1);
@@ -194,6 +211,20 @@ describe("the gadget slot bar", () => {
     state({ bomb: 1 });
     expect(slotLabels()[0]).toBe("N-bomb");
     state({ bomb: 1 }, undefined, [{ k: "full", to: "me" }]);
-    expect(toasts.at(-1)).toBe("All 5 gadget slots are full: use one up first");
+    expect(toasts.at(-1)).toBe("All 6 gadget slots are full: use one up first");
+  });
+});
+
+describe("kill and flag lines go to the bottom-panel log (D9), never the top line", () => {
+  it("'<killer> killed <victim> with <weapon>': yours brass, your death rust, others bone", () => {
+    const kill = (by: string | null, kid: string | null, v: string, vid: string, gun: string) =>
+      ({ k: "kill", by, kid, kt: 0, v, vid, vt: 1, b: 0, pay: 5, gun, x: 0, y: 0 });
+    state({}, undefined, [kill("Me", "me", "Bo", "bo", "musket"), kill("Bo", "bo", "Me", "me", "bomb"), kill("Ann", "ann", "Bo", "bo", "volley")]);
+    expect(logged.slice(-3)).toEqual([["Me killed Bo with musket", "good"], ["Bo killed Me with powder bomb", "warn"],
+      ["Ann killed Bo with volley gun", "normal"]]);
+    state({}, undefined, [{ k: "flag", e: "captured", tm: 1, who: "Me", by: 0 }]);
+    expect(logged.at(-1)).toEqual(["Me CAPTURED the Green flag!", "good"]);
+    expect(messages.some((m) => /killed|CAPTURED/.test(m))).toBe(false);
+    expect(toasts.some((m) => /killed|got you/.test(m))).toBe(false);
   });
 });

@@ -26,7 +26,7 @@ vi.mock("./hud", () => ({
     bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     setTiles(list: { key: string; label: string; onClick?: () => void }[]) { tiles = list; }
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
+    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} log() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({

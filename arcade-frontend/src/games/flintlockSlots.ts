@@ -25,7 +25,7 @@ export class SlotDrag {
     private readonly tile: (i: number) => El | null | undefined,
     private readonly filled: (i: number) => boolean,
     private readonly onSwap: (i: number, j: number) => void,
-    private readonly count = 5,
+    private readonly count = 6, // the 6 slots (da285863)
   ) {}
 
   /** Hooks slot i's tile (call once per built bar). */

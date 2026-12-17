@@ -9,9 +9,9 @@
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
-import { ROW_H, type TileGrid } from "./commandBarLogic";
+import { ROW_H, type SplitBar, type TileGrid } from "./commandBarLogic";
 import {
-  AffordTip, LOG_ROWS, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, LOG_ROWS, TEAM_HEAD_H, TEAM_ROW_H, teamColumn, teamsKey, type TeamCol, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -37,6 +37,9 @@ export interface HudOptions {
   log?: boolean;
   /** Opt-in: the tiles as a fixed grid (`cols` x `rows` of `tile` px at every width; Chonk 5 x 2 at 70). */
   grid?: TileGrid;
+  /** Opt-in, with `grid`: a split panel (CTF): the first `split.lead` tiles at the left edge, the log column, the board,
+   *  then the other tiles (`grid`) at the right edge (docs/art/arcade-hud.md "Capture the Flag bottom panel"). */
+  split?: SplitBar;
   /** Where Stop goes among the tiles (default: last). */
   stopAt?: number;
 }
@@ -135,7 +138,7 @@ export class Hud {
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
     c.hud.append(this.top);
-    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log, grid: opts.grid });
+    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log, grid: opts.grid, split: opts.split });
     if (this.bar.log) {
       for (let i = 0; i < LOG_ROWS; i++) {
         const row = document.createElement("div"), text = document.createElement("span"), n = document.createElement("span");
@@ -438,6 +441,55 @@ export class Hud {
       els.push(m);
     }
     this.fillBoard(...els);
+  }
+
+  /** The board as team columns (CTF, docs/art/arcade-hud.md "Scoreboard"): per team a head (swatch, name, score) over
+   *  its players stacked one row each (swatch, name, k/d, a brass flag mark while carrying), your row brass-edged,
+   *  dead rows dim. Rows past the column collapse to "+N more", your own row always shows (H3). Text only (S1);
+   *  written only on change. */
+  teams(cols: readonly TeamCol[]) {
+    const cap = Math.floor((ROW_H - TEAM_HEAD_H) / (TEAM_ROW_H + 2));
+    const key = teamsKey(cols, cap);
+    if (key === this.boardKey) return;
+    this.boardKey = key;
+    this.boardRows = null;
+    this.writes.board++;
+    this.bar.board.classList.add("teams");
+    this.fillBoard(...cols.map((t) => {
+      const col = document.createElement("div");
+      col.className = "hud-team";
+      const head = document.createElement("div");
+      head.className = "hud-team-head";
+      const sw = document.createElement("i");
+      const c = safeColor(t.color);
+      if (c) sw.style.background = c;
+      const n = document.createElement("span"); n.textContent = t.name;
+      const b = document.createElement("b"); b.textContent = String(t.score);
+      head.append(sw, n, b);
+      head.title = `${t.name}: ${t.score}`;
+      col.append(head);
+      const { rows, more } = teamColumn(t.rows, cap);
+      for (const r of rows) {
+        const d = document.createElement("div");
+        d.className = `hud-board-row${r.me ? " me" : ""}${r.out ? " out" : ""}${r.dead ? " dead" : ""}`;
+        const rs = document.createElement("i");
+        const rc = safeColor(r.color);
+        if (rc) rs.style.background = rc;
+        const rn = document.createElement("span"); rn.textContent = r.name;
+        const kd = document.createElement("b"); kd.textContent = String(r.score ?? "");
+        d.append(rs, rn, kd);
+        if (r.flag) { const f = document.createElement("em"); f.className = "hud-flagmark"; d.append(f); }
+        d.title = `${r.name}: ${r.score ?? ""}${r.flag ? ", has the flag" : ""}`;
+        col.append(d);
+      }
+      if (more > 0) {
+        const m = document.createElement("div");
+        m.className = "hud-board-row more";
+        m.textContent = `+${more} more`;
+        col.append(m);
+      }
+      return col;
+    }));
   }
 
   /** The bottom panel's selection details (or yours, where you are the one unit). */

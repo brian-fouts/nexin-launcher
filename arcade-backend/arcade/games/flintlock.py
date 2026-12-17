@@ -99,7 +99,7 @@ GADGETS = {
     "tonic": {"name": "Healing tonic", "cost": 15, "desc": "Heals 50 over 7 s."},
 }
 GADGET_IDS = list(GADGETS)
-SLOTS = 5  # gadget slots (feedback d0cc4645, FS1): at most 5 different gadgets held; copies stack in one slot
+SLOTS = 6  # gadget slots (feedback d0cc4645 FS1, da285863: 3 x 2): at most 6 different gadgets held; copies stack
 BOMB = (120, 20, 220)  # damage at the centre, at the edge, radius
 TAR_R, TAR_STUCK, TAR_SLOW = 160, 1.0, 2.5
 KEG = (200, 40, 260)
@@ -1021,7 +1021,7 @@ class Game(BaseGame):
                             inner=(gun["r"], gun["dmg"] * mult)) and o is not None:
                 self._credit(s, o)
         elif s["k"] == "bomb":
-            self.explode(x, y, z, BOMB[2], BOMB[0] * s["mult"], BOMB[1] * s["mult"], o, s["tm"], "gadgets")
+            self.explode(x, y, z, BOMB[2], BOMB[0] * s["mult"], BOMB[1] * s["mult"], o, s["tm"], "bomb")
         elif s["k"] == "tar":
             for g in self.gunners.values():
                 if g.alive and g.team != s["tm"] and dist(g.x, g.y, x, y) <= TAR_R and g.shield <= 0:
@@ -1077,14 +1077,14 @@ class Game(BaseGame):
         self.kegs.remove(kg)
         o = self.gunners.get(kg["o"])
         self.explode(kg["x"], kg["y"], self.arena.ground(kg["x"], kg["y"]) + 20, KEG[2], KEG[0], KEG[1], o, kg["tm"],
-                     "gadgets")
+                     "keg")
 
     def _barrel_blow(self, b, owner):
         if b["timer"] > 0:
             return
         b["timer"], b["lit"] = BARREL_BACK, False
         self.explode(b["x"], b["y"], self.arena.ground(b["x"], b["y"]) + 24, BARREL[2], BARREL[0], BARREL[1],
-                     owner, -1, "gadgets", everyone=True)
+                     owner, -1, "barrel", everyone=True)
 
     def damage(self, v, amount, by, gun):
         if not v.alive or v.shield > 0 or amount <= 0:
@@ -1462,7 +1462,7 @@ class Game(BaseGame):
                    for k in self.kegs if near(k["x"], k["y"], k["tm"])],
             "br": [[b["x"], b["y"]] for b in self.barrels if b["timer"] <= 0],
             "board": [{"id": g.pid, "n": g.name, "tm": g.team, "k": g.kills, "d": g.deaths, "st": g.streak,
-                       "c": g.caps} for g in self.gunners.values()],
+                       "c": g.caps, "a": int(g.alive), "f": int(g.carry is not None)} for g in self.gunners.values()],
         }
         if me:
             out["me"] = {"id": me.pid, "tm": me.team, "alive": me.alive, "rs": round(max(0.0, me.respawn), 1),

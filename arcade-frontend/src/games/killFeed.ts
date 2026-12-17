@@ -1,3 +1,5 @@
+import { logName } from "./hudLogic";
+
 // The short kill-feed line every arcade game writes on the HUD's message line (owner 2026-12-13: plain text in the
 // HUD, never over the play area): "Ann → Hugo (bounce)", sized to the message line so nothing is cut off with "...".
 
@@ -17,4 +19,14 @@ export function arrowLine(by: string | null | undefined, v: string, tail: string
     if (a.length <= 2 && b.length <= 2) break;
   }
   return by ? `${a} → ${b}${tail}` : `${b}${alone}${tail}`;
+}
+
+/** A name for a log line: a stand-in's " (bot)" suffix goes (bots are marked on the board), cut to 12 (hudLogic). */
+export function logPlayer(n: string | null | undefined): string {
+  return logName(String(n ?? "?").replace(/\s*\(bot\)$/i, ""));
+}
+
+/** The log's kill line (plan D9): "<killer> killed <victim> with <weapon>", or "<victim> <alone>" with no killer. */
+export function killedLine(by: string | null | undefined, v: string, weapon: string, alone = "died"): string {
+  return by ? `${logPlayer(by)} killed ${logPlayer(v)} with ${weapon}` : `${logPlayer(v)} ${alone}`;
 }

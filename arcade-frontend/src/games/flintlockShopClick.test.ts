@@ -13,7 +13,7 @@ vi.mock("./hud", () => ({
     bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     tipShowing = false;
-    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} hideTip() {} tipLift() {} destroy() {}
+    setTiles() {} resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} log() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} hideTip() {} tipLift() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({

@@ -396,3 +396,27 @@
 .sk-bn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .sk-bs { flex: none; font-variant-numeric: tabular-nums; }
 .sk-bs:empty { display: none; }
+
+/* ---- 70 px tile grids (Chonk, CTF; art-director 2026-12-17: "Space" touched the icon on a 70 px tile): the hotkey
+   and count at 10 px, the icon starts below them and is ~10 % smaller (commandBar adds .small-tiles under 84 px). */
+.cmdbar.small-tiles .cmdtile { padding-top: 13px; }
+.cmdbar.small-tiles .cmdtile .hot, .cmdbar.small-tiles .cmdtile .cost { top: 2px; font-size: 10px; line-height: 11px; }
+.cmdbar.small-tiles .cmdtile .ic { font-size: 23px; }
+.cmdbar.small-tiles .cmdtile .ic img { max-width: 52px; max-height: 36px; }
+
+/* ---- split panel (CTF, docs/art/arcade-hud.md "Capture the Flag bottom panel"): actions 2x2 | log column (the rest,
+   at least 340) | board (commandBarLogic splitBoardW: 390 at 1280, 606 at 1920) | inventory 3x2 at the right edge */
+.cmdbar.split > .cmdbar-left { flex: 1 1 0; width: auto; min-width: 340px; }
+.cmdbar.split > .cmdbar-grid { flex: none; }
+/* the team board: one column per team, a head over its players stacked (16 + 6 x 20 = 136 <= 146) */
+.hud-board.teams { display: flex; gap: 6px; }
+.hud-team { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+.hud-team-head { flex: none; height: 16px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box;
+  font: 700 12px/16px var(--hud-serif); color: var(--hud-text); white-space: nowrap; }
+.hud-team-head i { flex: none; width: 6px; height: 6px; border-radius: 1px; box-shadow: 0 0 0 1px rgba(0,0,0,.6); }
+.hud-team-head span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.hud-team-head b { flex: none; font-variant-numeric: tabular-nums; color: var(--hud-brass-hi); }
+.hud-team .hud-board-row { flex: none; height: 18px; font: 600 12px/18px system-ui, sans-serif; }
+.hud-board-row.dead { opacity: .5; }
+/* the flag carrier's mark: a small brass pennant (CSS, no emoji) */
+.hud-flagmark { flex: none; width: 7px; height: 9px; background: var(--hud-brass-hi); clip-path: polygon(0 0, 100% 30%, 0 60%); }

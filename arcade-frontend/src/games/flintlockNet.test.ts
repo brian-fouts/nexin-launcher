@@ -35,7 +35,7 @@ vi.mock("./hud", () => ({
     bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     setTiles() {}
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
+    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} log() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({

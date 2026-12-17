@@ -36,7 +36,7 @@ vi.mock("./hud", () => ({
     bar = { update: () => {}, relabel: () => {}, tileEl: () => undefined };
     bottomH = 120;
     setTiles(list: { key: string; onClick?: () => void }[]) { tiles = list; }
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
+    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} log() {} hold() {} goal() {} hint() {} message() {} clearMessage() {} destroy() {}
   },
 }));
 vi.mock("./flintlockScene", () => ({
@@ -234,7 +234,7 @@ describe("Capture the Flag: gadget keys around WASD by position (step 4, F5; slo
     expect([sent.at(-1)!.mx, sent.at(-1)!.my]).toEqual([-1, 0]);
   });
 
-  it("B and C still open Supplies and the Armory by position; the bar's slot tiles read Q E R F G", () => {
+  it("B and C still open Supplies and the Armory by position; the bar's slot tiles read Q E R F G V", () => {
     step(me({ base: true, shop: true }), [], ST);
     kd({ key: "b", code: "KeyB" });
     expect(shops[0].isOpen).toBe(true);
@@ -242,14 +242,14 @@ describe("Capture the Flag: gadget keys around WASD by position (step 4, F5; slo
     expect(shops[1].isOpen).toBe(true);
     expect(uses()).toEqual([]);
     const hot = (tiles as any[]).filter((t: any) => t.key.startsWith("slot-")).map((t: any) => t.hot);
-    expect(hot.join(" ")).toBe("Q E R F G");
+    expect(hot.join(" ")).toBe("Q E R F G V");
   });
 
-  it("the bar always has the same 5 slot tiles whatever the server sells (the HUD never resizes)", () => {
+  it("the bar always has the same 6 slot tiles whatever the server sells (the HUD never resizes)", () => {
     const g = (name: string) => ({ name, desc: "", cost: 20 });
     step(me({}), [], { ...ST, gadgets: { bomb: g("Powder bomb"), tar: g("Tar pot"), keg: g("Keg"), mantlet: g("Mantlet"), tonic: g("Tonic") } });
     const slots = (tiles as any[]).filter((t: any) => t.key.startsWith("slot-"));
-    expect(slots.map((t: any) => t.key)).toEqual(["slot-0", "slot-1", "slot-2", "slot-3", "slot-4"]);
+    expect(slots.map((t: any) => t.key)).toEqual(["slot-0", "slot-1", "slot-2", "slot-3", "slot-4", "slot-5"]);
     expect((tiles as any[]).some((t: any) => t.key.startsWith("use-"))).toBe(false);
   });
 });
