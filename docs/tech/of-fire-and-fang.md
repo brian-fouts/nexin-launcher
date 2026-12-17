@@ -568,6 +568,9 @@ CL3 A concealed vampire is absent from the human view (K2/NV2 leak test extended
      drag ends); a body hidden while unseen leaves a human view only once no human sees its spot. Leak test: a
      concealed vampire feeding on, then hiding, a body a human watches gives that human the same view as a run with
      no vampire.
+   - ruling (cto step 6 round 2): a human within 2 m of a masked body nobody is working on sees its real state
+     (drained, moved, gone). That is evidence of a past visit (owner: evidence links the sides), not current presence,
+     so it is allowed. While a vampire works the body it stays masked even at 2 m (only touch/attack reveal the vampire).
 CL4 Rendering: the human client draws only what its view holds, so a concealed vampire is not in the scene (not just
    dark). The vampire player gets an in-shadow/visible indicator from the server value (HUD status slot) so "I look
    hidden" == "I am hidden".
