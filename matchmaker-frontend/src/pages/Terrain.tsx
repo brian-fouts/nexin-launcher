@@ -18,6 +18,8 @@ const FRAME_GROUPS = [...new Set(FRAMES.map((f) => f.group))]
 /** A rippled piece's slider start: its first source's amplitude and intensity. */
 const ripOf = (p: Piece) => ({ amp: p.ripples?.[0]?.amp ?? 0, freq: p.ripples?.[0]?.freq ?? 1 })
 
+const HINT = <div className="mng-hint">drag to orbit · scroll to zoom</div>
+
 export default function Terrain() {
   const host = useRef<HTMLDivElement>(null)
   const sceneRef = useRef<TerrainScene | null>(null)
@@ -98,7 +100,7 @@ export default function Terrain() {
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
             <div className="mng-caption"><b>{piece.name}</b> · {piece.blurb}{piece.review && <><br /><span className="mng-review">Review: {piece.review}</span></>}</div>
-            <div className="mng-hint">drag to orbit · scroll to zoom</div>
+            {/* with the bottom panel (light bar or sliders) the hint is its last line: never side by side, so they can't overlap */}
             {piece.fang && !frame ? (
               <div className="mng-sliders mng-light" role="group" aria-label="Light">
                 <div className="mng-buttons">
@@ -106,14 +108,16 @@ export default function Terrain() {
                     <button key={p} className={'mng-pick' + (p === time ? ' on' : '')} aria-pressed={p === time} onClick={() => light(p)}>{TIME_NAMES[p]}</button>
                   ))}
                 </div>
+                {HINT}
               </div>
-            ) : null}
+            ) : piece.ripples?.length ? null : HINT}
             {piece.ripples?.length ? (
               <div className="mng-sliders">
                 <label>Amplitude <input type="range" aria-label="Amplitude" {...RIPPLE_SLIDERS.amp} value={rip.amp}
                   onChange={(e) => tune('amp', +e.target.value)} /> <span>{rip.amp.toFixed(2)} m</span></label>
                 <label>Intensity <input type="range" aria-label="Intensity" {...RIPPLE_SLIDERS.freq} value={rip.freq}
                   onChange={(e) => tune('freq', +e.target.value)} /> <span>{rip.freq.toFixed(2)} rings / tile</span></label>
+                {HINT}
               </div>
             ) : null}
             {frame && (
