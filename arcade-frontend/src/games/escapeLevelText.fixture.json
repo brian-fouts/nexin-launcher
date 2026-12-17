@@ -1,0 +1,93 @@
+[
+ {
+  "game": "Ice",
+  "levels": [
+   {
+    "name": "Bunny Slope",
+    "hint": "On ice you never stop: click (or WASD) to choose where you face. Wolves pace across the lane: circle to wait, then slide behind them. Violet portals carry you on."
+   },
+   {
+    "name": "Mirror Lake",
+    "hint": "New: grab the ⛸️ skates on the pad. Purple MIRROR ice flips your steering: try it on the lake."
+   },
+   {
+    "name": "Zig and Zag",
+    "hint": "New: blue FAST ice. Same steering, much faster: turn early."
+   },
+   {
+    "name": "Frostbite Run",
+    "hint": "New: goblin packs trot in single file. Wait for the whole file to pass."
+   },
+   {
+    "name": "Black Ice Bend",
+    "hint": "New: black ice can't be steered, even on skates. Line up before you reach it."
+   },
+   {
+    "name": "Glacier Maze",
+    "hint": "New: centaurs gallop down long straights. Cross behind them."
+   },
+   {
+    "name": "Teleport Tundra",
+    "hint": "New: trolls guard the walking paths. They wind up, then lunge where you were."
+   },
+   {
+    "name": "Ripple Rink",
+    "hint": "New: rippled ice. It steers the same, it just looks wild."
+   },
+   {
+    "name": "The Long Freeze",
+    "hint": "Everything at once. Revive each other and don't give up."
+   }
+  ]
+ },
+ {
+  "game": "Shroom World / Sugar Rush",
+  "levels": [
+   {
+    "name": "The Come-Up",
+    "hint": "Stay on the road. Mutants cross it: wait for your window. Bands across the road are checkpoints: safe, no way back, and crossing one brings fallen friends back. Past the middle, a risky side path hides this level's one shroom: 1-6 eats it (+10)."
+   },
+   {
+    "name": "Jester Alley",
+    "hint": "New: archers. Their ring fills while they aim, then the arrows land. Go right after a volley."
+   },
+   {
+    "name": "Spiral Garden",
+    "hint": "New: trolls swing flails over the narrow road. Let the ball pass, then go."
+   },
+   {
+    "name": "The Melting Room",
+    "hint": "New: a necromancer haunts some stretches and comes after you. Keep moving."
+   },
+   {
+    "name": "Peak Experience",
+    "hint": "New: the fire dragon. Big blasts, short windows. Breathe on the bricks."
+   }
+  ]
+ },
+ {
+  "game": "Polar",
+  "levels": [
+   {
+    "name": "Boot Camp",
+    "hint": "Packed snow is solid ground: walk on it. Grab the BOOTS (B) to steer on ice, then reach the exit."
+   },
+   {
+    "name": "Bootless",
+    "hint": "No boots yet: on ice you slide straight. Line up on the snow and walk off aimed where you want to go."
+   },
+   {
+    "name": "Rock Garden",
+    "hint": "A maze on foot: rocks block the way. Shift+click queues your steps; dead ends are short."
+   },
+   {
+    "name": "Seal Patrol",
+    "hint": "Seals patrol the ice. Wait on the snow for a gap. Reach a checkpoint and fallen teammates come back."
+   },
+   {
+    "name": "The Big Thaw",
+    "hint": "Blue streaks are FAST ice: you turn wider. Steer early."
+   }
+  ]
+ }
+]

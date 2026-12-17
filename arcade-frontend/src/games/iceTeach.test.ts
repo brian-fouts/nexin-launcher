@@ -4,8 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import escapeSrc from "./escape.ts?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { ICE_TEACH, IceTeach, LOG_CHARS, levelLines } from "./iceTeach";
-import levelsPy from "../../../arcade-backend/arcade/games/levels.py?raw";
-import polarPy from "../../../arcade-backend/arcade/games/polarmaps.py?raw";
+import escapeLevelText from "./escapeLevelText.fixture.json";
+
+// The level name + hint tables of every escape game: escapeLevelText.fixture.json, written and kept current by
+// arcade-backend arcade/tests/test_escape_level_text.py (the Docker test mounts only arcade-frontend). On a full checkout
+// the backend source is read too and must agree with the fixture (a glob: an absent file is no load error).
+const backendPy = import.meta.glob<string>(["../../../arcade-backend/arcade/games/levels.py",
+  "../../../arcade-backend/arcade/games/polarmaps.py"], { query: "?raw", import: "default", eager: true });
+const levelsPy = backendPy["../../../arcade-backend/arcade/games/levels.py"];
+const polarPy = backendPy["../../../arcade-backend/arcade/games/polarmaps.py"];
 
 // Python string literals of a span, adjacent literals joined ("a " "b" -> "a b"), as Python reads them
 const pyStrings = (src: string) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"(?:\s*"(?:[^"\\]|\\.)*")*/g)]
@@ -18,7 +25,7 @@ const pyList = (src: string, name: string) => { // the text of `NAME = [ ... ]` 
 const tuples = (list: string) => list.split(/\n    \(/).slice(1).map((t) => pyStrings(t.replace(/#.*$/gm, "")));
 const words = (s: string) => s.trim().split(/\s+/).join(" ");
 /** The level name + hint tables of every escape game, read from the backend source (the step-15 rewrite included). */
-function escapeLevelTables() {
+function escapeLevelTablesFromSource(levelsPy: string, polarPy: string) {
   const ice = tuples(pyList(levelsPy, "ICE_LEVELS")).map(([name, hint]) => ({ name, hint }));
   const shroom = tuples(pyList(levelsPy, "SHROOM_LEVELS")).map(([name, hint]) => ({ name, hint }));
   const names = pyStrings(polarPy.match(/^NAMES = \[(.*)\]$/m)?.[1] ?? ""), hints = pyStrings(pyList(polarPy, "HINTS"));
@@ -66,8 +73,12 @@ describe("IceTeach: each new thing explained once, at first touch", () => {
     for (const rows of Object.values(ICE_TEACH)) for (const l of rows) expect(l.length, l).toBeLessThanOrEqual(46);
   });
 
+  it.skipIf(!levelsPy || !polarPy)("the fixture matches the backend source (full checkout only; pytest checks it too)", () => {
+    expect(escapeLevelText).toEqual(escapeLevelTablesFromSource(levelsPy, polarPy));
+  });
+
   it("every level hint of every escape game reaches the log in rows of <= 46 characters, never cut", () => {
-    const tables = escapeLevelTables();
+    const tables = escapeLevelText;
     expect(tables.map((t) => t.game)).toEqual(["Ice", "Shroom World / Sugar Rush", "Polar"]);
     for (const { game, levels } of tables) {
       expect(levels.length, game).toBeGreaterThanOrEqual(5);
