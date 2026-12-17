@@ -38,7 +38,8 @@ vi.mock("./hud", () => ({
         els.set(t.key, b);
       });
     }
-    resources() {} scoreboard() {} select() {} afford() {} fit() {} board() {} teams() {} hold() {}
+    resources() {} scoreboard() {} afford() {} fit() {} board() {} teams() {} hold() {}
+    select(x: any) { selected.push(x); }
     log(t: string, k?: string) { logged.push([t, k ?? ""]); }
     message(t: string) { messages.push(t); } goal() {} hint() {} clearMessage() {} destroy() {}
   },
@@ -76,6 +77,7 @@ let sent: Record<string, any>[];
 let toasts: string[];
 let logged: [string, string][] = [];
 let messages: string[] = [];
+let selected: any[] = [];
 let stored: Record<string, string>;
 let now = 1000;
 const state = (inv: Record<string, number>, s?: unknown, events: unknown[] = []) => {
@@ -112,7 +114,7 @@ beforeEach(async () => {
   vi.stubGlobal("fetch", () => Promise.reject(new Error("no network in tests")));
   vi.useFakeTimers(); // the 50 ms input packet never runs: every send below comes from the input under test
   vi.stubGlobal("performance", { now: () => now });
-  built = []; labels = new Map(); costs = new Map(); toasts = []; sent = []; logged = []; messages = [];
+  built = []; labels = new Map(); costs = new Map(); toasts = []; sent = []; logged = []; messages = []; selected = [];
   await start();
 });
 afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -226,5 +228,16 @@ describe("kill and flag lines go to the bottom-panel log (D9), never the top lin
     expect(logged.at(-1)).toEqual(["Me CAPTURED the Green flag!", "good"]);
     expect(messages.some((m) => /killed|CAPTURED/.test(m))).toBe(false);
     expect(toasts.some((m) => /killed|got you/.test(m))).toBe(false);
+  });
+});
+
+describe("the respawn countdown is a state in the status strip under the log, never the top line", () => {
+  it("dead: 'Respawn' + whole seconds in the status, no banner; alive again: gone", () => {
+    now += 50; client.state({ ...view(me({})), me: { ...me({}), alive: false, base: false, rs: 3.2 } }, [], undefined, now); client.frame(now);
+    expect(selected.at(-1)).toMatchObject({ title: "Down", respawn: "4 s", banner: undefined });
+    expect(messages.some((m) => /respawn/i.test(m))).toBe(false);
+    expect(toasts.some((m) => /respawn in/i.test(m))).toBe(false);
+    state({});
+    expect(selected.at(-1).respawn).toBeUndefined();
   });
 });
