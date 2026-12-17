@@ -20,6 +20,7 @@ import random
 
 KINDS = ("spruce", "oak", "birch")
 SPHERE, ELLIPSOID, CONE = 0, 1, 2
+BOULDER = 3  # a rock occluder's fitted ellipsoid (rock_proxy): smooth, three radii (live 6a: faceted proxies cast corners)
 
 # art brief 1.4c (fractions of h = base x scale); the kit heights are fangTrees' kits (buildSpruce(7, 17) etc.)
 TABLE = {
@@ -80,6 +81,19 @@ def _ellipsoid_hits(cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:
     if disc < 0 or a == 0:
         return False
     return (-b + math.sqrt(disc)) / a >= 0  # the far root ahead of the point (or the point is inside)
+
+
+def _ellipsoid3_hits(cx, cy, cz, rx, ry, rz, px, py, pz, dx, dy, dz) -> bool:
+    """Ray from p along d (t >= 0) against the solid ellipsoid with radii (rx, ry, rz), axis aligned."""
+    ox, oy, oz = (px - cx) / rx, (py - cy) / ry, (pz - cz) / rz
+    ux, uy, uz = dx / rx, dy / ry, dz / rz
+    a = ux * ux + uy * uy + uz * uz
+    b = ox * ux + oy * uy + oz * uz
+    c = ox * ox + oy * oy + oz * oz - 1.0
+    disc = b * b - a * c
+    if disc < 0 or a == 0:
+        return False
+    return (-b + math.sqrt(disc)) / a >= 0
 
 
 def _cone_hits(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz) -> bool:
@@ -209,6 +223,8 @@ def _convex_hits(planes, ox, oy, oz, ux, uy, uz, sx=1.0, sy=1.0, sz=1.0) -> bool
 
 def extent(shape, rh, rv):
     """The drawn proxy's outer horizontal radius and its height range about cz: (r_out, z_lo, z_hi) offsets."""
+    if shape == BOULDER:
+        return rh * BOULDER_SCALE, -rv * BOULDER_SCALE, rv * BOULDER_SCALE
     if shape == CONE:
         return rh * CONE_R, 0.0, rv
     r = rh if shape == SPHERE else rv
@@ -219,8 +235,11 @@ def ray_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz, ry=None) -> bool
     """Does the ray from (px, py, pz) along (dx, dy, dz) (toward the sun; any length) meet the drawn proxy? Map axes
     (x east, y north, z up). (cx, cy, cz) = the ellipsoid's centre / the cone's base centre, absolute. `ry`: a
     different north-south radius (the boulders' fitted ellipsoids, `rock_proxy`); r_h is then the east-west one."""
-    sv = rv if shape != SPHERE else rh
     sy = rh if ry is None else ry
+    if shape == BOULDER:  # the smooth ellipsoid, each radius pulled in by the margin (the drawn one is within 1.7 cm)
+        m = SHADE_MARGIN
+        return _ellipsoid3_hits(cx, cy, cz, rh - m, sy - m, rv - m, px, py, pz, dx, dy, dz)
+    sv = rv if shape != SPHERE else rh
     planes = CONE_PLANES if shape == CONE else ICO_PLANES
     return _convex_hits(planes, (px - cx) / rh, (py - cy) / sy, (pz - cz) / sv, dx / rh, dy / sy, dz / sv, rh, sy, sv)
 
@@ -230,6 +249,8 @@ def inside(shape, cx, cy, cz, rh, rv, px, py, pz, ry=None) -> bool:
     sv = rv if shape != SPHERE else rh
     sy = rh if ry is None else ry
     q = ((px - cx) / rh, (py - cy) / sy, (pz - cz) / sv)
+    if shape == BOULDER:
+        return q[0] * q[0] + q[1] * q[1] + q[2] * q[2] <= 1.0
     return all(nx * q[0] + ny * q[1] + nz * q[2] <= d for nx, ny, nz, d in (CONE_PLANES if shape == CONE else ICO_PLANES))
 
 
@@ -238,11 +259,16 @@ def inside(shape, cx, cy, cz, rh, rv, px, py, pz, ry=None) -> bool:
 # (a lumpy unit icosahedron with a flattened underside) scaled (w/2, h/1.1, d/2), its origin ROCK_LIFT x h above the
 # ground at the footprint's centre. ROCK_FIT[i] is that unit rock's bounding box, map axes: centre (x, y, z) and half
 # extents; vitest fangCrowns.test.ts recomputes it from rockGeometry and fails when a rock is added or reseeded. The
-# proxy is the crown ellipsoid polyhedron, centred on the box and scaled so its axis extents (ICO_AXIS x radius) are
-# the box's. Ruins (boxy) keep their box.
+# proxy is a smooth ellipsoid (shape BOULDER) centred on the box, its radii the box's half extents; the client draws it
+# as IcosahedronGeometry(BOULDER_SCALE, BOULDER_DETAIL), 1280 faces straddling the surface within +-0.23% (1.7 cm on
+# the biggest rock, under SHADE_MARGIN). Live check 6a: the 20-face crown polyhedron cast parallelograms with sharp
+# corners and cut the rock tops with straight terminators. The same ellipse (rock_footprint) blocks walking, not the
+# box, so nobody wedges in a box corner the rock doesn't fill. Ruins (boxy) keep their box.
 ROCK_LIFT = 0.12
 ROCK_RV = 1.0 / 1.1
 ROCK_SEED = 31
+BOULDER_DETAIL = 7
+BOULDER_SCALE = 1.00227  # 2 / (1 + the detail-7 polyhedron's smallest face distance 0.99547): vertices out, faces in
 ICO_AXIS = ICO_SCALE * (1 + math.sqrt(5)) / 2 / math.sqrt(1 + ((1 + math.sqrt(5)) / 2) ** 2)  # the polyhedron's x/y/z extent
 ROCK_FIT = (
     (0.028, 0.068, 0.206, 1.019, 1.031, 0.761),
@@ -265,7 +291,13 @@ def rock_proxy(i, o, ground):
     fx, fy, fz, hx, hy, hz = ROCK_FIT[i]
     sx, sy, sz = (o["x1"] - o["x0"]) / 2, (o["y1"] - o["y0"]) / 2, o["h"] * ROCK_RV
     return ((o["x0"] + o["x1"]) / 2 + fx * sx, (o["y0"] + o["y1"]) / 2 + fy * sy, ground + ROCK_LIFT * o["h"] + fz * sz,
-            hx * sx / ICO_AXIS, hy * sy / ICO_AXIS, hz * sz / ICO_AXIS)
+            hx * sx, hy * sy, hz * sz)
+
+
+def rock_footprint(i, o):
+    """(cx, cy, rx, ry): the plan ellipse of rock occluder i's fitted ellipsoid (its widest section): walk blocking."""
+    cx, cy, _cz, rx, ry, _rz = rock_proxy(i, o, 0.0)
+    return cx, cy, rx, ry
 
 
 def smooth_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:

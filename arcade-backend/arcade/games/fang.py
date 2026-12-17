@@ -428,6 +428,8 @@ class Game(SunRules, Village, BaseGame):
             u.state = 1
         if self.posts:
             nx, ny = self._round_posts(u.x, u.y, nx, ny)
+        if self.nav.rocks:
+            nx, ny = self._round_rocks(u.x, u.y, nx, ny)
         s = u.side
         young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
         if self._free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
@@ -465,6 +467,25 @@ class Game(SunRules, Village, BaseGame):
                 nx, ny = px + dx / d * TORCH_POST_R, py + dy / d * TORCH_POST_R
         return nx, ny
 
+    def _round_rocks(self, x, y, nx, ny):
+        """A step that would end inside a boulder's walk ellipse keeps only its part along the rock (live 6a: WASD
+        slides round a round rock instead of wedging); straight at it, the walker stops at its surface."""
+        r = self.nav.in_rock(nx, ny)
+        if r is None:
+            return nx, ny
+        ex, ey, rx, ry = r
+        gx, gy = (x - ex) / (rx * rx), (y - ey) / (ry * ry)  # outward normal at the walker
+        g = math.hypot(gx, gy) or 1e-9
+        gx, gy = gx / g, gy / g
+        mx, my = nx - x, ny - y
+        inward = mx * gx + my * gy
+        tx, ty = (mx - inward * gx, my - inward * gy) if inward < 0 else (mx, my)
+        nx, ny = x + tx, y + ty
+        q = math.hypot((nx - ex) / rx, (ny - ey) / ry)
+        if q < 1.0:  # still inside (the surface curves): back out along the radius onto it
+            nx, ny = ex + (nx - ex) / q * 1.0001, ey + (ny - ey) / q * 1.0001
+        return nx, ny
+
     def near_post(self, x, y, r=TORCH_POST_R):
         return any(math.hypot(x - px, y - py) < r for px, py in self.posts.values())
 
@@ -474,7 +495,11 @@ class Game(SunRules, Village, BaseGame):
         if not (x0 + 1 <= x <= x1 - 1 and y0 + 1 <= y <= y1 - 1):
             return False
         k = self.nav.cell_of(x, y)
-        return k >= 0 and self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.gate[k])
+        if k < 0 or self.nav.in_rock(x, y) is not None:
+            return False
+        if k in self.nav.rock_cells:  # a boulder's cell: walkable wherever outside its ellipse
+            return True
+        return self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.gate[k])
 
     def _wander(self, u, dt):
         """Herds graze around their herd centre: amble to a spot, graze a while, amble on (stand-ins do the same)."""

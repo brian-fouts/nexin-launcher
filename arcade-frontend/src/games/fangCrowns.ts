@@ -6,11 +6,21 @@
 import * as THREE from "three";
 
 export const SPHERE = 0, ELLIPSOID = 1, CONE = 2;
+/** fang_crowns.BOULDER: a rock occluder's fitted ellipsoid (rockProxy), smooth, three radii. */
+export const BOULDER = 3;
 export const KINDS = ["spruce", "oak", "birch"] as const;
 /** [kind, shape, ox, oy, z, r_h, r_v] per tree (fang_crowns.crown): see the Python for the fields. */
 export type Crown = [number, number, number, number, number, number, number];
 /** Segments of the instanced cone (cto: 12-segment cone, 24 triangles). */
 export const CONE_SEGMENTS = 12;
+
+function ellipsoid3Hits(cx: number, cy: number, cz: number, rx: number, ry: number, rz: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number): boolean {
+  const ox = (px - cx) / rx, oy = (py - cy) / ry, oz = (pz - cz) / rz, ux = dx / rx, uy = dy / ry, uz = dz / rz;
+  const a = ux * ux + uy * uy + uz * uz, b = ox * ux + oy * uy + oz * uz, c = ox * ox + oy * oy + oz * oz - 1.0;
+  const disc = b * b - a * c;
+  if (disc < 0 || a === 0) return false;
+  return (-b + Math.sqrt(disc)) / a >= 0;
+}
 
 function ellipsoidHits(cx: number, cy: number, cz: number, rh: number, rv: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number): boolean {
   const ox = (px - cx) / rh, oy = (py - cy) / rh, oz = (pz - cz) / rv;
@@ -84,6 +94,7 @@ export const SHADE_MARGIN = 0.02;
 /** fang_crowns.ray_hits: does the ray from p along d (toward the sun) meet the drawn proxy? Map axes (x east, y north,
  *  z up); c = the ellipsoid's centre / the cone's base centre. */
 export function rayHits(shape: number, cx: number, cy: number, cz: number, rh: number, rv: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number, ry = rh): boolean {
+  if (shape === BOULDER) return ellipsoid3Hits(cx, cy, cz, rh - SHADE_MARGIN, ry - SHADE_MARGIN, rv - SHADE_MARGIN, px, py, pz, dx, dy, dz);
   const sv = shape === SPHERE ? rh : rv;
   const ox = (px - cx) / rh, oy = (py - cy) / ry, oz = (pz - cz) / sv, ux = dx / rh, uy = dy / ry, uz = dz / sv;
   let lo = 0, hi = Infinity;
@@ -162,13 +173,21 @@ export function outside(c: Crown, x: number, y: number, z: number): number {
 
 /** fang_crowns.rock_proxy: the ellipsoid fitted to a drawn boulder (fangScene buildRocks: rockGeometry(ROCK_SEED + i)
  *  scaled (w/2, h/1.1, d/2), origin ROCK_LIFT x h above the ground at the footprint's centre). ROCK_FIT[i] = that unit
- *  rock's bounding box in map axes (centre x, y, z, half extents); the proxy is the crown ellipsoid polyhedron centred
- *  on it, its axis extents (ICO_AXIS x radius) the box's. Boulders cast from it on both sides (art 1.4c, art-director
- *  6a: a box cast a sharp rectangle under a round rock); ruins keep their box. vitest checks the table against both the
+ *  rock's bounding box in map axes (centre x, y, z, half extents); the proxy is a smooth ellipsoid (BOULDER) centred on
+ *  it with the box's half extents as radii, drawn as boulderGeometry (1280 faces within +-0.23%, 1.7 cm on the
+ *  biggest rock: under SHADE_MARGIN). Boulders cast from it on both sides (art 1.4c; live 6a: the 20-face crown
+ *  polyhedron cast parallelograms with sharp corners and cut straight terminators on the rock tops); ruins keep
+ *  their box. vitest checks the table against both the
  *  server's (fangShadeSamples.json) and rockGeometry. */
 export const ROCK_LIFT = 0.12, ROCK_RV = 1 / 1.1, ROCK_SEED = 31;
 const PHI = (1 + Math.sqrt(5)) / 2;
 export const ICO_AXIS = (ICO_SCALE * PHI) / Math.sqrt(1 + PHI * PHI);
+/** fang_crowns.BOULDER_DETAIL / BOULDER_SCALE: the drawn boulder ellipsoid, vertices out and faces in by the same
+ *  0.23% (2 / (1 + its smallest face distance)). */
+export const BOULDER_DETAIL = 7, BOULDER_SCALE = 1.00227;
+export function boulderGeometry(): THREE.BufferGeometry {
+  return new THREE.IcosahedronGeometry(BOULDER_SCALE, BOULDER_DETAIL);
+}
 export const ROCK_FIT: [number, number, number, number, number, number][] = [
   [0.028, 0.068, 0.206, 1.019, 1.031, 0.761],
   [0.054, -0.004, 0.22, 1.086, 1.057, 0.773],
@@ -187,5 +206,5 @@ export type Occluder = { x0: number; y0: number; x1: number; y1: number; h: numb
 export function rockProxy(i: number, o: Occluder, ground: number): [number, number, number, number, number, number] {
   const [fx, fy, fz, hx, hy, hz] = ROCK_FIT[i];
   const sx = (o.x1 - o.x0) / 2, sy = (o.y1 - o.y0) / 2, sz = o.h * ROCK_RV;
-  return [(o.x0 + o.x1) / 2 + fx * sx, (o.y0 + o.y1) / 2 + fy * sy, ground + ROCK_LIFT * o.h + fz * sz, (hx * sx) / ICO_AXIS, (hy * sy) / ICO_AXIS, (hz * sz) / ICO_AXIS];
+  return [(o.x0 + o.x1) / 2 + fx * sx, (o.y0 + o.y1) / 2 + fy * sy, ground + ROCK_LIFT * o.h + fz * sz, hx * sx, hy * sy, hz * sz];
 }

@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { Forest, buildBirch, buildOak, buildSpruce, crownHides, crownOf as leafCrown } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
-import { CONE, CONE_SEGMENTS, ELLIPSOID, ICO_AXIS, KINDS, ROCK_FIT, ROCK_SEED, SPHERE, buildProxies, outside, proxyGeometries, proxyPlanes, rayHits, rockProxy, smoothHits, type Crown } from "./fangCrowns";
+import { BOULDER, BOULDER_DETAIL, BOULDER_SCALE, CONE, CONE_SEGMENTS, ELLIPSOID, ICO_AXIS, SHADE_MARGIN, boulderGeometry, KINDS, ROCK_FIT, ROCK_SEED, SPHERE, buildProxies, outside, proxyGeometries, proxyPlanes, rayHits, rockProxy, smoothHits, type Crown } from "./fangCrowns";
 import SHADE from "./fangShadeSamples.json";
 import { rockGeometry } from "../art/fangLand";
 
@@ -160,22 +160,40 @@ describe("boulders cast from a fitted ellipsoid (art 1.4c, art-director 6a)", ()
       fit.forEach((v, j) => expect(Math.abs(v - ROCK_FIT[i][j]), `rock ${i} field ${j}`).toBeLessThan(6e-4));
     });
   });
-  it("the proxy's axis extents are the rock's box: ICO_AXIS is the drawn icosahedron's half width", () => {
-    const g = proxyGeometries()[ELLIPSOID];
-    g.computeBoundingBox();
-    const b = g.boundingBox!;
-    expect(b.max.x).toBeCloseTo(ICO_AXIS, 6); expect(b.max.y).toBeCloseTo(ICO_AXIS, 6); expect(b.max.z).toBeCloseTo(ICO_AXIS, 6);
+  it("the proxy's radii are the rock's box half extents; the drawn boulder straddles the smooth ellipsoid within the margin", () => {
     const o = { x0: 0, y0: 0, x1: 10, y1: 6, h: 4, kind: "rock" };
     const [cx, cy, cz, rx, ry, rz] = rockProxy(0, o, 2);
     const [fx, fy, fz, hx, hy, hz] = ROCK_FIT[0];
     expect(cx).toBeCloseTo(5 + fx * 5); expect(cy).toBeCloseTo(3 + fy * 3); expect(cz).toBeCloseTo(2 + 0.12 * 4 + (fz * 4) / 1.1);
-    expect(rx * ICO_AXIS).toBeCloseTo(hx * 5); expect(ry * ICO_AXIS).toBeCloseTo(hy * 3); expect(rz * ICO_AXIS).toBeCloseTo((hz * 4) / 1.1);
+    expect(rx).toBeCloseTo(hx * 5); expect(ry).toBeCloseTo(hy * 3); expect(rz).toBeCloseTo((hz * 4) / 1.1);
+    expect([BOULDER_DETAIL, BOULDER_SCALE]).toEqual([SHADE.boulder_detail, SHADE.boulder_scale]);
+    // live 6a: the 20-face polyhedron cast corners. The drawn boulder: every vertex out by <= 0.23%, every face in by
+    // <= 0.23% (1.7 cm on the biggest rock, 7.2 m: under SHADE_MARGIN, so server shade is always drawn shade)
+    const g = boulderGeometry(), p = g.attributes.position;
+    expect(p.count / 3).toBe(1280);
+    const big = Math.max(...(MAP as any).occluders.map((q: any, i: number) => q.kind === "rock" ? Math.max(...rockProxy(i, q, 0).slice(3)) : 0));
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
+    let vOut = 0, fIn = 0;
+    for (let f = 0; f < p.count; f += 3) {
+      A.fromBufferAttribute(p, f); B.fromBufferAttribute(p, f + 1); C.fromBufferAttribute(p, f + 2);
+      vOut = Math.max(vOut, A.length() - 1);
+      const n = B.clone().sub(A).cross(C.clone().sub(A)).normalize();
+      fIn = Math.max(fIn, 1 - Math.abs(n.dot(A)));
+    }
+    expect(vOut).toBeLessThan(0.0023); expect(fIn).toBeLessThan(0.0023);
+    expect(big * Math.max(vOut, fIn)).toBeLessThan(SHADE_MARGIN);
+    g.dispose();
+  });
+  it("the server's boulder answers (smooth, margin) match the client's", () => {
+    const hits = (SHADE as any).boulder_hits as number[][];
+    expect(hits.length).toBeGreaterThan(50);
+    for (const [cx, cy, cz, rx, ry, rz, px, py, pz, dx, dy, dz, hit] of hits) expect(rayHits(BOULDER, cx, cy, cz, rx, rz, px, py, pz, dx, dy, dz, ry)).toBe(hit === 1);
   });
   it("a round rock casts a round shadow: the old box's corner shade is gone, its middle stays", () => {
     const o = { x0: 0, y0: 0, x1: 10, y1: 6, h: 4, kind: "rock" };
     const [cx, cy, cz, rx, ry, rz] = rockProxy(0, o, 0);
     const up: [number, number, number] = [0, 0, 1];
-    expect(rayHits(ELLIPSOID, cx, cy, cz, rx, rz, 5, 3, 0.05, ...up, ry)).toBe(true); // under its middle
-    expect(rayHits(ELLIPSOID, cx, cy, cz, rx, rz, 0.3, 0.3, 0.05, ...up, ry)).toBe(false); // the box's corner
+    expect(rayHits(BOULDER, cx, cy, cz, rx, rz, 5, 3, 0.05, ...up, ry)).toBe(true); // under its middle
+    expect(rayHits(BOULDER, cx, cy, cz, rx, rz, 0.3, 0.3, 0.05, ...up, ry)).toBe(false); // the box's corner
   });
 });

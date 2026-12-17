@@ -123,6 +123,14 @@ describe("SH7 mask readout samples where the server does (verifier 6a)", () => {
     // the cell centre (i + 0.5) * px floors to the pixel whose centre it is
     for (let i = 0; i < 20; i++) expect(Math.floor((i + 0.5) * px) + 0.5).toBeCloseTo((i + 0.5) * px, 9);
   });
+  it("boulders cast and shade from the smooth BOULDER ellipsoid on the client (live 6a: no 20-face corners)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const scene: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    const shade: string = readFileSync(new URL("./fangShade.ts", import.meta.url), "utf8");
+    expect(scene).toContain("const ball = boulderGeometry();"); // the rocks' shadow proxy
+    expect(shade).toContain("shape: BOULDER, c: [cx, cy, cz], rh: rx, rv: rz, ry"); // the client's shade test
+  });
   it("a centimetre graze is sun on the client too (SHADE_MARGIN, the server's)", () => {
     const rb = 2 / Math.sqrt(Math.cos(Math.PI / 12)), hh = 5, tip = hh - (SHADE_MARGIN * Math.hypot(hh, rb)) / rb;
     expect(rayHits(CONE, 0, 0, 0, 2, hh, -9, 0, tip + 0.005, 1, 0, 0)).toBe(false);

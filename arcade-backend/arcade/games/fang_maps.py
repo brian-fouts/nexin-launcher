@@ -141,7 +141,7 @@ def _build_vale():
         # A Hollow: the cave outcrop; its shadow holds A1/A2
         {"kind": "rock", "x0": 210, "y0": 216, "x1": 224, "y1": 222, "h": 6.0},
         # its west shoulder (step 6a SH10): at dusk (sun due west) its shadow joins the A1/A2 covers (one patch)
-        {"kind": "rock", "x0": 204, "y0": 222, "x1": 209, "y1": 228, "h": 4.5},
+        {"kind": "rock", "x0": 204, "y0": 222, "x1": 209, "y1": 228, "h": 5.0},
         # B Crypt: two ruined crypt walls with an 8 m sunlit gap between their shadows
         {"kind": "ruin", "x0": 460, "y0": 254, "x1": 470, "y1": 258, "h": 4.0},
         {"kind": "ruin", "x0": 478, "y0": 254, "x1": 484, "y1": 258, "h": 4.0},
@@ -344,6 +344,9 @@ for _dx, _dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1
     _MOVES.append((_dx, _dy, math.hypot(_dx, _dy), _via))
 
 
+ROCK_BODY_R = 0.3  # a walker's body radius against a boulder's ellipse (the drawn rock's widest section)
+
+
 class NavGrid:
     """Walk cells (cto I1) over the play rectangle; cell (i, j) covers [x0 + i c, x0 + (i+1) c) x
     [y0 + j c, y0 + (j+1) c), and a shape covers a cell when it covers the cell centre.
@@ -379,7 +382,23 @@ class NavGrid:
                 cx, cy = self.center(k)
                 if (cx - cx0) ** 2 + (cy - cy0) ** 2 <= r * r:
                     self.canopy[k] = 1
-        for o in m["occluders"]:
+        # boulders: the drawn rock's ellipse (+ ROCK_BODY_R) blocks, not its box (live 6a: a vampire wedged in a box
+        # corner the rock doesn't fill). Paths use the cells (centre inside = blocked); a walker is tested against the
+        # ellipse itself (`in_rock`) and slides round it (fang.Fang._round_rocks), so `rock_cells` stay passable
+        # wherever the point is outside every rock.
+        self.rocks = []
+        self.rock_cells = set()
+        for i, o in enumerate(m["occluders"]):
+            if o["kind"] == "rock":
+                ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
+                rx, ry = rx + ROCK_BODY_R, ry + ROCK_BODY_R
+                self.rocks.append((ex, ey, rx, ry))
+                for k in self._cells_in_rect(ex - rx, ey - ry, ex + rx, ey + ry):
+                    cx, cy = self.center(k)
+                    if ((cx - ex) / rx) ** 2 + ((cy - ey) / ry) ** 2 <= 1.0 and not self.water[k]:
+                        self.walk[k] = 0
+                        self.rock_cells.add(k)
+                continue
             for k in self._cells_in_rect(o["x0"], o["y0"], o["x1"], o["y1"]):
                 self.walk[k] = 0
         self._mark_slopes(m)
@@ -399,6 +418,14 @@ class NavGrid:
             gy = (data[(j + 1) * n + i] - data[(j - 1) * n + i]) * step / (2 * sp)
             if math.hypot(gx, gy) > limit:
                 self.walk[k] = 0
+
+    def in_rock(self, x, y):
+        """The boulder (ex, ey, rx, ry) whose walk ellipse holds the point, or None."""
+        for r in self.rocks:
+            ex, ey, rx, ry = r
+            if ((x - ex) / rx) ** 2 + ((y - ey) / ry) ** 2 < 1.0:
+                return r
+        return None
 
     # --- cells
     def cell_of(self, x, y):

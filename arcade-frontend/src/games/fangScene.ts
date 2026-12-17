@@ -15,7 +15,7 @@ import { GROUND_POOLS, TexCache, addPools, flameMaterial, groundMaterial, photoM
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
-import { ELLIPSOID, KINDS, buildProxies, proxyGeometries, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
+import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
 import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
@@ -385,9 +385,9 @@ export class FangScene {
     if (rocks.length) this.keep(new THREE.Mesh(mergeGeometries(rocks)!, rock), false);
     if (ruins.length) this.keep(new THREE.Mesh(mergeGeometries(ruins)!, crypt), false);
     rocks.concat(ruins).forEach((g) => g.dispose());
-    // boulders cast from their fitted ellipsoid (fang_crowns.rock_proxy, the crown ellipsoid polyhedron), ruins from
-    // their box: the same casters as the server's shade (art 1.4c, art-director 6a)
-    const ball = proxyGeometries()[ELLIPSOID];
+    // boulders cast from their fitted smooth ellipsoid (fang_crowns.rock_proxy, BOULDER), ruins from their box: the
+    // same casters as the server's shade (art 1.4c, art-director 6a; live 6a: no faceted corners)
+    const ball = boulderGeometry(); // non-indexed, like the boxes
     const boxes = (MAP.occluders as any[]).map((o, i) => {
       if (o.kind === "rock") {
         const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));

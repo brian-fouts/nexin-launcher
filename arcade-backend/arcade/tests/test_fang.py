@@ -443,7 +443,7 @@ def test_catalog_settings_start_a_game_that_runs():
 # ---------------------------------------------------------------------------------------------- N2 hash pair
 # the same literal is pinned in arcade-frontend/src/games/fangLogic.ts (FANG_MAP_HASH, vitest fangMap.test.ts hashes
 # fangMap.json); scripts/fang-map-export.py --check (test_shared_art.sh) keeps the file current
-PINNED_MAP_HASH = "a4dd562d3ff2dbaf"
+PINNED_MAP_HASH = "167c16a7742c1dcf"
 
 
 def test_map_hash_pair_and_the_client_copy_size():
@@ -451,3 +451,50 @@ def test_map_hash_pair_and_the_client_copy_size():
     m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
     assert fang.MAP_HASH == fang_maps.map_hash(m) == PINNED_MAP_HASH
     assert len(gzip.compress(fang_maps.export_json(m))) <= 150 * 1024
+
+
+# ---------------------------------------------------------------------------------------------- boulders (live 6a)
+def test_a_boulder_blocks_walking_by_its_drawn_ellipse_not_its_box():
+    from arcade.games import fang_crowns
+    m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    nav = fang_maps.NavGrid(m)
+    rocks = [(i, o) for i, o in enumerate(m["occluders"]) if o["kind"] == "rock"]
+    assert len(nav.rocks) == len(rocks)
+    for (i, o), (ex, ey, rx, ry) in zip(rocks, nav.rocks):
+        fx, fy, frx, fry = fang_crowns.rock_footprint(i, o)
+        assert (ex, ey) == (fx, fy) and rx == pytest.approx(frx + fang_maps.ROCK_BODY_R) and ry == pytest.approx(fry + fang_maps.ROCK_BODY_R)
+        for k in nav._cells_in_rect(o["x0"] - 4, o["y0"] - 4, o["x1"] + 4, o["y1"] + 4):
+            cx, cy = nav.center(k)
+            inside = ((cx - ex) / rx) ** 2 + ((cy - ey) / ry) ** 2 <= 1
+            if inside and not nav.water[k]:
+                assert k in nav.rock_cells and not nav.walk[k]
+        # the box's corners (no rock drawn there) are open ground
+        assert nav.in_rock(o["x0"] + 0.1, o["y0"] + 0.1) is None and nav.in_rock(o["x1"] - 0.1, o["y1"] - 0.1) is None
+
+
+def test_wasd_slides_round_a_boulder_never_wedges():
+    """live 6a: the vampire wedged at (208.1, 222.3) against the west shoulder rock. From there every WASD direction
+    either moves the walker (sliding along the rock) or presses straight into it; nobody ends inside a rock."""
+    g = noon(game())
+    hero = unit(g, "h0")
+    rock = g.nav.in_rock(208.1, 222.3)
+    assert rock is not None  # the old spot is inside the walk ellipse (body radius): it gets pushed out
+    ex, ey, rx, ry = rock
+    for deg in range(0, 360, 45):
+        hero.x, hero.y = 208.1, 222.3
+        a = math.radians(deg)
+        hero.mx, hero.my = math.cos(a), math.sin(a)
+        x0, y0 = hero.x, hero.y
+        for _ in range(40):
+            g._move(hero, 0.05)
+            assert g.nav.in_rock(hero.x, hero.y) is None, (deg, hero.x, hero.y)
+        gx, gy = (x0 - ex) / rx ** 2, (y0 - ey) / ry ** 2
+        head_on = -(hero.mx * gx + hero.my * gy) / math.hypot(gx, gy) > 0.95
+        if not head_on:
+            assert math.hypot(hero.x - x0, hero.y - y0) > 1.0, (deg, hero.x, hero.y)
+    # pressing west along the rock's east flank (it curves away): the walker slides round it, not stopped
+    hero.x, hero.y = ex + rx + 0.05, ey
+    hero.mx, hero.my = -math.sqrt(0.5), math.sqrt(0.5)
+    for _ in range(60):
+        g._move(hero, 0.05)
+    assert hero.y > ey + 2.0 and g.nav.in_rock(hero.x, hero.y) is None

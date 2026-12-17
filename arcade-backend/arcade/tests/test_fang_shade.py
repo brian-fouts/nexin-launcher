@@ -185,14 +185,66 @@ def test_boulders_cast_from_their_fitted_ellipsoid_and_ruins_from_their_box():
         if o["kind"] != "rock":
             continue
         cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
-        assert k[1] == fang_crowns.ELLIPSOID and k[2:7] == (cx, cy, cz, rx, rz) and k[9] == ry
+        assert k[1] == fang_crowns.BOULDER and k[2:7] == (cx, cy, cz, rx, rz) and k[9] == ry
         # centred on its footprint within the drawn rock's lumps, and its bottom under the ground (on its base)
         assert abs(cx - (o["x0"] + o["x1"]) / 2) < 0.12 * (o["x1"] - o["x0"]) and abs(cy - (o["y0"] + o["y1"]) / 2) < 0.12 * (o["y1"] - o["y0"])
-        assert cz - rz * fang_crowns.ICO_AXIS < fang_maps.ground(m, cx, cy)
+        assert cz - rz < fang_maps.ground(m, cx, cy)
         # straight up: under the middle is shade, the box's corner is sun
         z0 = fang_maps.ground(m, cx, cy) + fang_shade.LIFT
         assert fang_crowns.ray_hits(k[1], cx, cy, cz, rx, rz, cx, cy, z0, 0, 0, 1, ry)
         assert not fang_crowns.ray_hits(k[1], cx, cy, cz, rx, rz, o["x0"] + 0.2, o["y0"] + 0.2, z0, 0, 0, 1, ry)
+
+
+def test_boulders_cast_a_smooth_ellipse_no_corners():
+    """live 6a: a boulder's shadow has no corners. The ground shadow of the BOULDER caster under a low sun is an ellipse:
+    its edge points, found by bisection along rays from the shadow's centre, fit one ellipse to a centimetre (no
+    straight runs, no corners), unlike the 20-face polyhedron's."""
+    m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    o = m["occluders"][0]
+    cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(0, o, 0.0)
+    el = math.radians(20)
+    d = (math.cos(el), 0.0, math.sin(el))  # sun due east, 20 degrees up: the shadow stretches west
+    z0 = cz - rz * 1.01  # a plane just under the rock (on the real ground its own footprint joins the shadow)
+    sc = (cx - (cz - z0) / math.tan(el), cy)  # the centre's shadow on that plane
+
+    def edge(shape, a):
+        ux, uy = math.cos(a), math.sin(a)
+        lo, hi = 0.0, 60.0
+        for _ in range(40):
+            t = (lo + hi) / 2
+            if fang_crowns.ray_hits(shape, cx, cy, cz, rx, rz, sc[0] + ux * t, sc[1] + uy * t, z0, *d, ry):
+                lo = t
+            else:
+                hi = t
+        return lo
+
+    def off_ellipse(shape):
+        # fit one conic A x^2 + B xy + C y^2 + D x + E y = 1 to the edge points (least squares) and return the worst
+        # point's distance off it (metres): an ellipse fits a smooth shadow to millimetres, not a faceted one
+        pts = []
+        for a in range(0, 360, 3):
+            t = edge(shape, math.radians(a))
+            pts.append((math.cos(math.radians(a)) * t, math.sin(math.radians(a)) * t))
+        rows = [(x * x, x * y, y * y, x, y) for x, y in pts]
+        n = [[sum(r[i] * r[j] for r in rows) for j in range(5)] + [sum(r[i] for r in rows)] for i in range(5)]
+        for i in range(5):  # Gauss-Jordan
+            p = max(range(i, 5), key=lambda k: abs(n[k][i]))
+            n[i], n[p] = n[p], n[i]
+            for k in range(5):
+                if k != i:
+                    f = n[k][i] / n[i][i]
+                    n[k] = [a - f * b for a, b in zip(n[k], n[i])]
+        A, B, C, D, E = (n[i][5] / n[i][i] for i in range(5))
+        worst = 0.0
+        for x, y in pts:
+            f = A * x * x + B * x * y + C * y * y + D * x + E * y - 1
+            gx, gy = 2 * A * x + B * y + D, B * x + 2 * C * y + E
+            worst = max(worst, abs(f) / math.hypot(gx, gy))
+        return worst
+
+    smooth, faceted = off_ellipse(fang_crowns.BOULDER), off_ellipse(fang_crowns.ELLIPSOID)
+    assert smooth < 0.01, smooth
+    assert faceted > 0.1, faceted  # what live showed: corners
 
 
 def test_the_server_tests_the_drawn_polyhedra():

@@ -18,6 +18,7 @@ samples from the server's sources, so the two never drift.
 Usage: scripts/fang-map-export.py [--check]   (--check: exit 1 if either file is out of date; test_shared_art.sh)"""
 import json
 import math
+import random
 import sys
 from pathlib import Path
 
@@ -98,7 +99,32 @@ def shade_samples():
             "pool_edge": fang_sun.POOL_EDGE, "light": {k: getattr(fang_sun, k) for k in (
                 "SUN_LIGHT", "SHADE_LIGHT", "DEEP_LIGHT", "MOON_LIGHT", "MOON_SHADE_LIGHT", "T_DETECT")},
             "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light,
-            "rock_fit": [list(f) for f in fang_crowns.ROCK_FIT], "ico_axis": fang_crowns.ICO_AXIS}
+            "rock_fit": [list(f) for f in fang_crowns.ROCK_FIT], "ico_axis": fang_crowns.ICO_AXIS,
+            "boulder_detail": fang_crowns.BOULDER_DETAIL, "boulder_scale": fang_crowns.BOULDER_SCALE, "boulder_hits": boulder_hits()}
+
+
+def boulder_hits(n=120, seed=77):
+    """BOULDER ray answers (the smooth ellipsoid with the margin) for vitest: random rays at the map's rocks, half of
+    them aimed within a few centimetres of the edge (the grazes the margin decides)."""
+    m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    rng = random.Random(seed)
+    rocks = [(i, o) for i, o in enumerate(m["occluders"]) if o["kind"] == "rock"]
+    out = []
+    while len(out) < n:
+        i, o = rocks[len(out) % len(rocks)]
+        cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
+        az, el = rng.uniform(0, 2 * math.pi), rng.uniform(0.1, 1.4)
+        d = (math.cos(el) * math.sin(az), math.cos(el) * math.cos(az), math.sin(el))
+        a = rng.uniform(0, 2 * math.pi)
+        k = rng.uniform(0.98, 1.02) if len(out) % 2 else rng.uniform(0.0, 1.5)
+        q = (cx + rx * k * math.cos(a), cy + ry * k * math.sin(a), cz + rng.uniform(-0.5, 0.5) * rz)  # a point the ray passes
+        t = rng.uniform(5, 15)
+        p = (q[0] - d[0] * t, q[1] - d[1] * t, q[2] - d[2] * t)
+        row = [round(v, 6) for v in (cx, cy, cz, rx, ry, rz, *p, *d)]
+        c0, c1, c2, r0, r1, r2 = row[:6]
+        hit = fang_crowns.ray_hits(fang_crowns.BOULDER, c0, c1, c2, r0, r2, *row[6:12], r1)  # on the rounded numbers
+        out.append(row + [1 if hit else 0])
+    return out
 
 
 def pack_bits(cells) -> str:
@@ -139,7 +165,7 @@ def shade_mask():
         az, el = fang_sun.bucket_sun(b)
         # cells whose centre is inside a caster's own box or a boulder's ellipsoid: nobody stands there, and the drawn solid (a rock sunk in
         # the ground, a wall) shades its inside only by its back faces, so the inside is left out of the check
-        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"]]  # a rock's box still blocks walking
+        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"] if o["kind"] != "rock"]  # ruins
         rocks = [k for key, (k, _) in s.casters.items() if key[0] == "o" and k[0] == "crown"]  # fitted ellipsoids
         if dyn is not None:
             boxes += [bb.box[:4] for bb in allb if bb.box]

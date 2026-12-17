@@ -3,7 +3,7 @@
 // the same casters the renderer draws shadows from: the crown proxies (fangCrowns), the occluder and building boxes, and
 // the roofed nest covers (always deep shade). fangShade.test.ts runs it on the server's samples (fangShadeSamples.json)
 // and checks the CL1 light level. Brute force over the casters: a test and debug tool, never per frame.
-import { ELLIPSOID, rayHits, rockProxy, type Crown } from "./fangCrowns";
+import { BOULDER, rayHits, rockProxy, type Crown } from "./fangCrowns";
 import { groundAt, type HeightField } from "./fangLogic";
 
 export const LIFT = 0.05; // fang_shade.LIFT: the ground point sits this far up (no self-hit on the terrain)
@@ -60,7 +60,7 @@ export class ClientShade {
     m.occluders.forEach((o, i) => {
       if (o.kind !== "rock") { box(o.x0, o.y0, o.x1, o.y1, o.h); return; }
       const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, g((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
-      this.casters.push({ kind: "crown", shape: ELLIPSOID, c: [cx, cy, cz], rh: rx, rv: rz, ry });
+      this.casters.push({ kind: "crown", shape: BOULDER, c: [cx, cy, cz], rh: rx, rv: rz, ry });
     });
     for (const b of boxes) box(...b);
     for (const a of m.nest_areas ?? []) for (const s of a.spots) if (ROOFED.includes(s.kind)) this.covers.push([s.x, s.y]);

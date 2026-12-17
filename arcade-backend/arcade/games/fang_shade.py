@@ -66,7 +66,8 @@ def _box_hits(x0, y0, z0, x1, y1, z1, px, py, pz, dx, dy, dz) -> bool:
 
 def outer(k) -> float:
     """A crown/rock proxy caster's outer horizontal radius (the drawn polyhedron pokes out of r_h)."""
-    return max(k[5], k[9]) * (fang_crowns.CONE_R if k[1] == fang_crowns.CONE else fang_crowns.ICO_SCALE)
+    f = {fang_crowns.CONE: fang_crowns.CONE_R, fang_crowns.BOULDER: fang_crowns.BOULDER_SCALE}.get(k[1], fang_crowns.ICO_SCALE)
+    return max(k[5], k[9]) * f
 
 
 def _hits(k, x, y, pz, ux, uy, rise, dx, dy, dz) -> bool:
@@ -144,8 +145,9 @@ class Shade:
         for i, o in enumerate(m["occluders"]):
             if o["kind"] == "rock":  # a round boulder casts from its fitted ellipsoid (art 1.4c); ruins stay boxes
                 cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
-                k = ("crown", fang_crowns.ELLIPSOID, cx, cy, cz, rx, rz, cz - rz * fang_crowns.ICO_SCALE, cz + rz * fang_crowns.ICO_SCALE, ry)
-                ox, oy = rx * fang_crowns.ICO_SCALE, ry * fang_crowns.ICO_SCALE
+                bs = fang_crowns.BOULDER_SCALE
+                k = ("crown", fang_crowns.BOULDER, cx, cy, cz, rx, rz, cz - rz * bs, cz + rz * bs, ry)
+                ox, oy = rx * bs, ry * bs
                 self._add(("o", i), k, cx - ox, cy - oy, cx + ox, cy + oy)
             else:
                 self.add_box(("o", i), o["x0"], o["y0"], o["x1"], o["y1"], o["h"])

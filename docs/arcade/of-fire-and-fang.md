@@ -1035,6 +1035,19 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    ACES, this one does. Bench (`fang-bench.mjs --pools`, median of 24 bearings): hot spot 0.669, 0.5 R 0.431,
    0.9 R 0.180, outside 0.104, saturation 0.458; two overlapping torches + actors: 0.672 / 0.433 / 0.186 / 0.107 /
    0.471. Shots in ~/nexin-art-work/fang/review/6a-pools/.
+   **Smooth boulders, walk by the drawn rock (live check on a7e53ed6, round 1):** the start boulders still cast
+   parallelograms with sharp corners and had straight terminators across their tops: the fitted ellipsoid was drawn
+   (and tested) as the 20-face crown polyhedron, whose silhouette is a polygon. Boulders are now their own shape,
+   `BOULDER`: the server and `ClientShade` test the smooth ellipsoid (radii = the rock's box half extents, each
+   pulled in by `SHADE_MARGIN`), the scene draws it as `IcosahedronGeometry(1.00227, 7)` (1280 faces, vertices out
+   and faces in by <= 0.23%, 1.7 cm on the biggest rock: inside the margin, so server shade is always drawn shade).
+   The vampire wedged at (208.1, 222.3): walking was blocked by the rock's box (2 m cells), so the drawn rock's tip
+   met an invisible wall. Boulders now block by their plan ellipse + a 0.3 m body (`NavGrid.rocks`, cells whose centre
+   is inside stay blocked for paths), and a step into one keeps its part along the rock (`Game._round_rocks`), so WASD
+   slides round it. The smaller smooth proxy split area A at dusk bucket 66 again: the west shoulder rock goes
+   4.5 -> 5.0 m (map hash a4dd562d -> 167c16a7). SH10 worst gaps: A 11.7 m @27, B 6.0 m @29, C 0. Mask, all 8 pass:
+   0.01 99.86% / 0 far, 0.05 99.87% / 2, 0.25 99.90% / 0, 0.5 99.94% / 0, 0.75 99.93% / 0, 0.95 99.90% / 1,
+   0.99 99.85% / 0, 0.3 + 26 built 99.91% / 0.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
