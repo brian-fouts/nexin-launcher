@@ -11,7 +11,7 @@ for f in iceLand.ts terrainLogic.ts terrainPines.ts iceProps.ts iceRipples.ts sc
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 # Of Fire and Fang's terrain pieces (step 4a, the Terrain page) are the game's scene pieces (step 4b), copied the same way
-for f in fangLogic.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts characterDye.ts; do
+for f in fangLogic.ts fangBurn.ts fangBodies.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts characterDye.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/fang" "$ROOT/arcade-frontend/public/art-textures/fang" > /dev/null

@@ -621,13 +621,22 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   the drag (or the client's offset ends where the server ends): no snap back at the end (game-dev).
 - No per-level look (none asked): level lives in the HUD (6.4). No auras, no red eyes glow, no hit flash, no damage
   numbers. Starving (0 blood) shows only through the game's slower speed (playback rate follows speed, section 4).
-- **Shipped (artist, 2026-12-17), names for the game-dev:** `fang-vampire.glb` clips `feed` (loop 2.37 s), `hide-drag`
-  (loop 1.20 s, in place, native 1.0 m/s backward: rate = speed / 1.0), `hide-cover` (once 3.03 s, kneeling sweeps),
-  `burn` (loop 3.73 s, **upper body only**: play it additively/at weight 1 on top of idle/walk/run, it has no
-  Hips/leg channels), `lie-down` (once 2.03 s, ends in the `sleep` pose), `sleep` (loop 8.03 s, curled on its side,
-  breathing), `get-up` (once 1.73 s, starts in the `sleep` pose). Hips within 1 cm of the sources, no floor sink.
-  Sources: Mixamo "Zombie Biting", "Crouch Walking Backwards" + "Pull Heavy Object" arms, "Dig And Plant Seeds",
-  "Agony Holding The Head", "Zombie Stand Up" (lie-down = reversed). Review strips: ~/nexin-art-work/fang/review/6/.
+- **Shipped (artist, 2026-12-17, round 2 after the art-director's 6.1 review), names for the game-dev:**
+  `fang-vampire.glb` clips `feed` (loop 1.07 s: kneeling over the body, one hand down, a 1 Hz pull), `hide-drag` (loop
+  1.20 s, in place, native 1.0 m/s backward: rate = speed / 1.0), `hide-cover` (once 3.27 s, three big kneeling
+  sweeps), `burn` (loop 3.33 s, **upper body only**, no Hips/leg channels: play it at effective weight 10 over
+  idle/walk/run, about 91% of the upper body, the legs keep the gait; fangScene does this), `lie-down` (once 2.73 s,
+  ends in the `sleep` pose), `sleep` (loop 6.90 s, curled on its side, knees up, breathing), `get-up` (once 2.73 s,
+  starts in the `sleep` pose, ends blended onto idle's first frame). Sources: Mixamo "Zombie Biting", "Crouch Walking
+  Backwards" + "Pull Heavy Object" arms, "Pull Plant" (feed, cover), "Kneeling Down", "Sleeping Idle", "Getting Up",
+  "Agony Holding The Head". The Menagerie shows the victim body at the hands on Feed / Drag body / Cover body.
+  Review strips: ~/nexin-art-work/fang/review/6/r2/{side,game}/.
+- **6.2-6.4 shipped (artist):** `art/fangBurn.ts` (SunBurnFx pooled smoke + embers, `addScorch` skin uniform) and
+  `art/fangBodies.ts` (drained look, neck stain, sink), copies of the matchmaker pages files. fangScene takes
+  `Viewer.burn` (uid -> seconds in sun): **the game-dev passes `burn: burning(view.sun)` in fang.ts's draw call.**
+  Bodies in state `drained` / `sinking` get the drained look + stain and sink 0.4 m; drawn as the die-clip actors
+  (instanced static bodies not done). Build atlas frames `act-strike`, `act-feed`, `act-hide`, `act-nest`.
+
 
 **6.2 Sun burn (Effects page "Of Fire and Fang: sun burn", and in game)**
 

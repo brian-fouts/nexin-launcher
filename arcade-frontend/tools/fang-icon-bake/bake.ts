@@ -11,6 +11,8 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { FangBuildingKit, berryMaterials, type FangBuild } from "../../src/art/fangBuildings";
 import { TexCache } from "../../src/art/fangMaterials";
+import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
+import { VAMPIRE_FRAME, VAMPIRE_ICON } from "../../src/games/fangIcons";
 
 const FRAME = 160, COLS = 4;
 export const BUILD_ICONS: [string, FangBuild, "wood" | "stone"][] = [
@@ -20,7 +22,10 @@ export const BUILD_ICONS: [string, FangBuild, "wood" | "stone"][] = [
 const RESOURCES = ["food", "water", "fang-wood", "fang-stone"];
 /** The top bar's phase discs (brief 1.8): forged iron discs, a muted gold sun / a bone crescent moon, seen face on. */
 const PHASES = ["phase-sun", "phase-moon"];
-const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES, ...PHASES];
+/** The vampire's action tiles (brief 6.4): the HUD's hand-drawn glyphs (fangIcons.ts) raised in bone on a forged iron
+ *  disc, seen face on like the phase discs: Strike, Feed, Hide, Nest (frames act-*). */
+const ACTS = Object.keys(VAMPIRE_FRAME) as (keyof typeof VAMPIRE_FRAME)[];
+const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES, ...PHASES, ...ACTS.map((k) => VAMPIRE_FRAME[k])];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(FRAME * 2, FRAME * 2); // 2x, downsampled into the atlas
@@ -142,6 +147,23 @@ async function main() {
   const cres = new THREE.Shape(cp);
   moon.add(new THREE.Mesh(new THREE.ExtrudeGeometry(cres, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 2, curveSegments: 32 }).translate(-0.04, -0.02, 0.03), bone));
   out["phase-moon"] = shoot(moon, true);
+  // the action tiles: each glyph's shapes (the bone layer of its SVG, 18 x 18 units) extruded and bevelled in bone,
+  // centred on the iron disc; the nest's mouth is a recess in the iron (near black), never a fill colour
+  const svgL = new SVGLoader(), mouth = new THREE.MeshStandardMaterial({ color: "#0d0c0c", roughness: 0.95 });
+  for (const k of ACTS) {
+    const d = disc(), bone2 = bone.clone(), glyph = new THREE.Group();
+    const inner = VAMPIRE_ICON[k].replace(/^.*<g fill="#e4dac4"[^>]*>/, "").replace(/<\/g><\/svg>$/, "");
+    const data = svgL.parse(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><g fill="#fff">${inner}</g></svg>`);
+    for (const path of data.paths) for (const sh of SVGLoader.createShapes(path)) {
+      glyph.add(new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 0.6, bevelEnabled: true, bevelThickness: 0.25, bevelSize: 0.18, bevelSegments: 2, curveSegments: 16 }), bone2));
+    }
+    const bb = new THREE.Box3().setFromObject(glyph), c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());
+    const s = 0.6 / Math.max(sz.x, sz.y, 1e-3); // the glyph's own outline -> 0.6 m across, centred (inside the rim)
+    glyph.scale.set(s, -s, s); glyph.position.set(-c.x * s, c.y * s, 0.03); // SVG y down -> up
+    d.add(glyph);
+    if (k === "nest") d.add(mesh(new THREE.CircleGeometry(0.135, 24).scale(1, 1.45, 1), mouth, [0, -0.12, 0.032]));
+    out[VAMPIRE_FRAME[k]] = shoot(d, true);
+  }
   // the atlas
   const rows = Math.ceil(KEYS.length / COLS), atlas = document.createElement("canvas");
   atlas.width = COLS * FRAME; atlas.height = rows * FRAME;

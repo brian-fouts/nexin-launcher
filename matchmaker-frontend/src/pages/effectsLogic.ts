@@ -26,9 +26,10 @@ export const RAMPS = {
   oil: [[0, [0.08, 0.07, 0.06]], [1, [0.05, 0.05, 0.05]]],
 } satisfies Record<string, Ramp>
 
-export type EffectId = 'arrows' | 'fire' | 'frost' | 'water' | 'oil' | 'poison' | 'plague' | 'missile' | 'laser' | 'beam' | 'smoke' | 'explosion' | 'lightning' | 'blunderbuss'
+export type EffectId = 'arrows' | 'fire' | 'frost' | 'water' | 'oil' | 'poison' | 'plague' | 'missile' | 'laser' | 'beam' | 'smoke' | 'explosion' | 'lightning' | 'blunderbuss' | 'fang-burn'
 
-export type Effect = { id: EffectId; name: string; blurb: string; usedIn?: string; period: number }
+/** `review`: new or changed art waiting for the owner's OK (shown flagged, like the Menagerie's). */
+export type Effect = { id: EffectId; name: string; blurb: string; usedIn?: string; period: number; review?: string }
 
 /** Everything on the Effects page (owner's list, docs/art/README.md item 7, plus a few the games need). */
 export const EFFECTS: Effect[] = [
@@ -45,6 +46,7 @@ export const EFFECTS: Effect[] = [
   { id: 'smoke', name: 'Smoke cloud', blurb: 'A thick, billowing cloud of smoke that spreads and drifts.', usedIn: 'Castle Squabble, Bling My Grunt', period: 5 },
   { id: 'explosion', name: 'Explosion', blurb: 'A flash, a fireball, flying debris and a smoke column.', usedIn: 'Tower Defense (cannon, rocket)', period: 3.5 },
   { id: 'lightning', name: 'Lightning', blurb: 'A forked bolt that jumps between targets.', usedIn: 'Tower Defense (tesla)', period: 2 },
+  { id: 'fang-burn', name: 'Of Fire and Fang: sun burn', blurb: 'A vampire in daylight: smoke rising off it, growing the longer it stays in the sun, a few embers, the skin scorching darker; into the shade it stops and the skin recovers.', usedIn: 'Of Fire and Fang', period: 10, review: 'step 6.2: smoke column, embers, scorch' },
   { id: 'blunderbuss', name: 'Blunderbuss shot', blurb: 'A flared black-powder gun on a rest fires: a short flash, a fan of lead shot and soft grey smoke.', usedIn: 'Gunner (Menagerie)', period: 3 },
 ]
 

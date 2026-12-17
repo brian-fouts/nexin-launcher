@@ -24,7 +24,7 @@ export const UPDATES: Record<string, Updates> = {
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps'] },
+      { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
         items: [

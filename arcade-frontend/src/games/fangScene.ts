@@ -21,12 +21,14 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  clipOrFallback, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
+  STATE, clipOrFallback, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
+import { SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
+import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 
 export const MAP = mapData as any;
 const WORLD = MAP.world[0] as number;
@@ -48,6 +50,9 @@ export const CAM = { up: 17, back: 15, fov: 42 };
 /** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
 const BRAZIER_FLAME = 1.35;
 const RAY = new THREE.Raycaster();
+/** The burn layer's weight over the playing clip: three blends same-bone channels by weight, so 10 : 1 = the layer's ~91%
+ *  (its clip has upper-body channels only: the legs keep the walk or run). */
+const BURN_LAYER = 10;
 
 /** The light rig, cto L1: one directional (the sun / moon), one hemisphere, exactly POOLED_LIGHTS point lights. */
 export function makeRig() {
@@ -140,9 +145,15 @@ const SIZE = new THREE.Vector2();
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
+  /** vampires (art 6.2): the skin's scorch uniform on its own material copies, the smoke anchors, the burn layer */
+  /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
+  body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; swapped: boolean };
+  burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
 }
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
-export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number }
+export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number;
+  /** vampires in the sun: uid -> seconds in the sun (fangLogic.burning(view.sun)); absent = in shade (art 6.2) */
+  burn?: Map<number, number> }
 
 /** The night-vision grade (art 1.4b) as a full-screen pass after tone mapping: fangLogic.nvGrade's maths. */
 export const GRADE_FRAG = `
@@ -181,8 +192,9 @@ const RIM = new THREE.Color(VAMP_FLOOR.rimColor);
 const RIM_LUM = 0.2126 * RIM.r + 0.7152 * RIM.g + 0.0722 * RIM.b; // three keeps Color linear
 type HideU = { uHide: { value: number }; uDark: { value: number }; uRim: { value: number } };
 function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
-  const t = m.clone();
-  t.onBeforeCompile = (sh) => {
+  const t = m.clone(), prev = m.onBeforeCompile.bind(m); // keeps the material's own patches (sun scorch, torch pools)
+  t.onBeforeCompile = (sh, r) => {
+    prev(sh, r);
     Object.assign(sh.uniforms, u);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uHide; uniform float uDark; uniform float uRim;")
@@ -214,6 +226,8 @@ export class FangScene {
   private bg = new THREE.Color();
   private look = v3(320, 0, -205);
   private flame = flameMaterial();
+  /** vampires' sun burn smoke + embers (art 6.2): one pooled points draw, no light */
+  private burnFx = new SunBurnFx();
   private water = waterMaterial();
   private torchGroup = new THREE.Group();
   private buildGroup = new THREE.Group();
@@ -250,7 +264,8 @@ export class FangScene {
     this.renderer.info.autoReset = false; // B1 counts the whole frame: shadow pass (when it runs), scene, grade pass
     this.gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.gradeMat));
     this.scene.fog = this.fog;
-    this.scene.add(this.rig.group, this.torchGroup, this.buildGroup);
+    this.scene.add(this.rig.group, this.torchGroup, this.buildGroup, this.burnFx.points);
+    this.owned.push(this.burnFx);
     this.buildGround();
     this.buildRiver();
     this.buildRocks();
@@ -569,7 +584,26 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      return { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
+      if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
+        const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
+        const one = (x: THREE.Material) => {
+          let c = done.get(x);
+          if (!c) { // clone() drops the patches (pools, dye): carried over, then the scorch chained on
+            const k = x.clone(); k.onBeforeCompile = x.onBeforeCompile; k.customProgramCacheKey = x.customProgramCacheKey;
+            c = addScorch(k, bu); done.set(x, c); a.mats.push(c);
+          }
+          return c;
+        };
+        root.traverse((o) => {
+          const me = o as THREE.Mesh;
+          if (me.isMesh) me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material);
+          if (/(Head|LeftShoulder|RightShoulder|LeftHand|RightHand)$/.test(o.name)) anchors.push(o);
+        });
+        const burn = m.clips.get("burn");
+        a.burn = { u: bu, anchors, pts: anchors.map(() => new THREE.Vector3()), layer: burn ? a.mixer.clipAction(burn) : null, on: false };
+      }
+      return a;
     });
   }
 
@@ -602,6 +636,53 @@ export class FangScene {
     }
   }
 
+  /** Sun burn (art 6.2): the burn layer over whatever it plays, smoke and embers growing with t (seconds in the sun),
+   *  the skin scorching; in shade (t null) the layer stops, the puffs fade and the skin recovers. */
+  private sunBurn(a: Actor, uid: number, t: number | null, dt: number) {
+    const b = a.burn!;
+    b.u.uScorch.value = scorchStep(b.u.uScorch.value, t, dt);
+    if (b.layer && (t !== null) !== b.on) { // over the run: its legs keep going; faded out in shade
+      b.on = t !== null;
+      if (b.on) b.layer.reset().setEffectiveWeight(BURN_LAYER).fadeIn(0.3).play();
+      else b.layer.fadeOut(0.5);
+    }
+    if (t === null) { this.burnFx.emit(uid, b.pts, null, dt); return; }
+    a.root.updateMatrixWorld(true);
+    b.anchors.forEach((o, i) => o.getWorldPosition(b.pts[i]));
+    this.burnFx.emit(uid, b.pts, t, dt);
+  }
+
+  /** Bodies (art 6.3): fed on = the drained look (desaturated, ashen) eased in plus the small neck stain; under a hide
+   *  it sinks BODY.sink into the litter at BODY.sink / BODY.sinkS m/s. The drained copies are compiled off the frame
+   *  (compileAsync) before they are swapped in, so a body never hitches the frame (R4). */
+  private bodyLook(a: Actor, state: number, dt: number) {
+    if (!a.body) {
+      let neck: THREE.Object3D | undefined;
+      a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
+      const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, swapped: false };
+      a.body = b;
+      const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+      const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); a.mats.push(c); } return c; };
+      a.root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) swaps.push([me, Array.isArray(me.material) ? me.material.map(one) : one(me.material)]); });
+      const probe = new THREE.Group(); // the drained copies on stand-ins, compiled without touching the drawn body
+      swaps.forEach(([me, m]) => { const s = new THREE.Mesh(me.geometry, m); s.frustumCulled = false; probe.add(s); });
+      stain.visible = false;
+      stain.scale.divideScalar(a.root.scale.x || 1); // a child of the body (hidden with it), at world size
+      a.root.add(stain);
+      a.mats.push(stain.material as THREE.Material);
+      this.owned.push(stain.geometry);
+      const swap = () => { if (!this.disposed && a.body === b) { swaps.forEach(([me, m]) => { me.material = m; }); b.swapped = true; } };
+      this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
+    }
+    const b = a.body;
+    if (state === STATE.drained || state === STATE.sinking) b.u.uDrain.value = Math.min(1, b.u.uDrain.value + dt / 0.6);
+    b.sunk = state === STATE.sinking ? Math.min(BODY.sink, b.sunk + dt * BODY.sink / BODY.sinkS) : 0;
+    a.root.position.y -= b.sunk;
+    a.root.updateMatrixWorld(true);
+    a.root.worldToLocal(b.neck.getWorldPosition(b.stain.position));
+    b.stain.visible = b.swapped && b.u.uDrain.value > 0;
+  }
+
   private play(a: Actor, name: string, rate = 1) {
     const cur = a.clip ? a.mixer.existingAction(a.clips.get(a.clip)!) : null;
     if (cur) cur.timeScale = rate;
@@ -627,6 +708,7 @@ export class FangScene {
       this.renderer.setSize(W, H, false);
       this.camera.aspect = W / H;
       this.camera.updateProjectionMatrix();
+      this.burnFx.setViewport(H, this.camera.fov);
     }
   }
 
@@ -677,9 +759,13 @@ export class FangScene {
       const clip = clipFor(u.kind, u.state);
       this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
+      if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
+      if (u.state === STATE.drained || u.state === STATE.sinking || a.body) this.bodyLook(a, u.state, dt);
       a.mixer.update(dt);
     }
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
+    this.burnFx.update(dt);
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r),
       (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit
     this.applyLook(look);

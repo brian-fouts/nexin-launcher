@@ -283,7 +283,7 @@ export function sourceLookup(id, record, sourcesDir) {
   const cache = new Map()
   return (clip) => {
     const r = record?.[id]?.[clip.name]
-    if (r?.layer) return { layer: r.layer }
+    if (r?.layer || r?.chain) return { layer: r.layer ?? 'chain' } // an upper-body layer or a clip chained from several sources: no single hips source
     if (!r || !r.file || !r.clip || typeof r.scale !== 'number') return { error: `no source recorded for ${id} ${clip.name} in art-sources.json (file, clip, scale)` }
     const file = path.resolve(sourcesDir, r.file)
     if (!fs.existsSync(file)) return { error: `source file ${r.file} not found under ${sourcesDir}` }

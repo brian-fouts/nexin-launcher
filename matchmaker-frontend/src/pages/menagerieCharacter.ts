@@ -119,7 +119,13 @@ const DRIFT = new THREE.Vector3() // scratch for drift(): no allocation per fram
 export type Move = { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number
   /** Seconds the one-shot cross-fades in over the loop (default 0.15), and a ground walker eases its speed to 0 over the
    *  same time instead of stopping dead (owner 2026-12-11, the Mummy's walk -> Grasp snapped its leaning torso upright). */
-  blendIn?: number }
+  blendIn?: number
+  /** An upper-body layer (Of Fire and Fang's sun burn): the button plays the clip once over whatever loops (the run
+   *  keeps its legs), weighted so its channels win over the loop's; it never stops the walk or run. */
+  layer?: boolean }
+
+/** Weight of a layer clip over the loop: three blends same-bone channels by weight, so 10 : 1 is the layer's ~91%. */
+export const LAYER_WEIGHT = 10
 
 /** Playback rate at clip time t: the first warp segment that t hasn't passed yet. */
 export function warpRate(warp: [number, number][] | undefined, t: number): number {
@@ -472,6 +478,13 @@ export class CharacterActor {
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
 
+  /** A clip's seconds (0 if it has none): the Menagerie victim times its sink by it. */
+  clipSeconds(name: string): number { return this.clips.get((this.moves[name] ?? { clip: name }).clip)?.getClip().duration ?? 0 }
+
+  /** The layer button playing now (moves[...].layer), or null; layerDone ends it. */
+  layerOn: string | null = null
+  private layerDone: (() => void) | null = null
+
   /** Clip rate multiplier (Castle Squabble levels: a bigger unit walks at 1/scale so its feet stay planted). */
   rate = 1
 
@@ -480,6 +493,13 @@ export class CharacterActor {
     const move: Move = this.moves[button] ?? { clip: button }
     const name = move.clip
     let action = this.clips.get(name)
+    if (action && move.layer) { // once through over the loop, never stopping the walk or run
+      action.reset().setLoop(THREE.LoopOnce, 1).setEffectiveWeight(LAYER_WEIGHT).play()
+      action.clampWhenFinished = false
+      this.layerOn = button
+      this.emit('actionStart', { name: button })
+      return new Promise((resolve) => { this.layerDone = () => { this.layerOn = null; this.layerDone = null; this.emit('actionEnd', { name: button }); resolve('done') } })
+    }
     if (!action && name === 'die' && this.pose) { // no clip: the wings stall and it falls (dragonPose)
       if (this.oneShot) { this.oneShot.action.fadeOut(FADE); this.oneShot.resolve('interrupted'); this.oneShot = null }
       this.speed = 0; this.dead = true; this.dying = 0; this.fallSpeed = 0; this.recoil = null
@@ -526,6 +546,7 @@ export class CharacterActor {
   }
 
   private finished(action: THREE.AnimationAction) {
+    if (this.layerOn && this.layerDone && action === this.clips.get((this.moves[this.layerOn] ?? { clip: this.layerOn }).clip)) { this.layerDone(); return }
     const s = this.oneShot
     if (!s || s.action !== action) return
     if (s.left > 0) { // again, straight away (a volley never lowers the bow)

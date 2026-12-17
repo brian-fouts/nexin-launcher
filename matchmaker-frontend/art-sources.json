@@ -272,10 +272,8 @@
       "scale": 100
     },
     "feed": {
-      "file": "fang/s6v/src/feed.glb",
-      "clip": "feed",
-      "scale": 100,
-      "loop": true
+      "chain": "Mixamo Pull Plant (kneeling) 1.4-2.4 s ping-pong at 2x, 1 Hz",
+      "file": "fang/s6v/src/pullplant.glb"
     },
     "burn": {
       "layer": "upper",
@@ -284,10 +282,8 @@
       "scale": 100
     },
     "sleep": {
-      "file": "fang/s6v/src/upside.glb",
-      "clip": "upside",
-      "scale": 100,
-      "hold": 1.0
+      "chain": "Mixamo Sleeping Idle (Sleeping Deeply), raised 4.5 cm (its fingers dip under the floor), breathing",
+      "file": "fang/s6v/src/sleepdeep.glb"
     },
     "hide-drag": {
       "file": "fang/s6v/src/drag.glb",
@@ -297,25 +293,16 @@
       "loop": true
     },
     "hide-cover": {
-      "file": "fang/s6v/src/cover.glb",
-      "clip": "cover",
-      "scale": 100,
-      "start": 0.6
+      "chain": "Mixamo Pull Plant 0.8-2.6 s at 2x, three sweeps, 0.25 s blends",
+      "file": "fang/s6v/src/pullplant.glb"
     },
     "lie-down": {
-      "file": "fang/s6v/src/upside.glb",
-      "clip": "upside",
-      "scale": 100,
-      "start": 1.07,
-      "reverse": 2.4,
-      "rate": 1.2
+      "chain": "Mixamo Kneeling Down 0-2.7 s at 1.5x, 0.9 s blend into Sleeping Idle",
+      "file": "fang/s6v/src/kneeldown.glb"
     },
     "get-up": {
-      "file": "fang/s6v/src/upside.glb",
-      "clip": "upside",
-      "scale": 100,
-      "start": 0.99,
-      "rate": 1.4118
+      "chain": "Sleeping Idle end, 0.5 s blend, Mixamo Getting Up 0-2.7 s at 1.5x, 0.4 s blend into idle",
+      "file": "fang/s6v/src/upknock.glb"
     }
   },
   "red-deer": {

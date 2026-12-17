@@ -6,6 +6,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { KICK, RAMPS, arc, bolt, phase, rampAt, recoil, type EffectId, type Ramp } from './effectsLogic'
 import { loadGun, muzzleFx, type GunTemplate, type MuzzleFx } from './longGuns'
 import { makeArrow } from './menagerieProps'
+import { SunBurnFx, addScorch, scorchStep, type ScorchU } from './fangBurn'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+
+/** Of Fire and Fang sun burn (art 6.2): the vampire runs in place in daylight for SUN_S of the loop, then in shade. */
+const SUN_S = 6
 
 const TARGET = new THREE.Vector3(0, 1.1, -3)
 const ORIGIN = new THREE.Vector3(0, 1.4, 7)
@@ -105,6 +110,12 @@ export class EffectsScene {
   private gunLoading = false
   private shotAt = -1e9
   private scratch = { at: new THREE.Vector3(), dir: new THREE.Vector3() }
+  // the sun burn (art 6.2): the private-art vampire under a day sun (its own rig, on only for this effect)
+  private burnFx = new SunBurnFx()
+  private vamp: { root: THREE.Object3D; mixer: THREE.AnimationMixer; u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[] } | null = null
+  private vampLoading = false
+  private day = new THREE.Group()
+  private daySun = new THREE.DirectionalLight('#fff1dc', 3.2)
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -133,6 +144,10 @@ export class EffectsScene {
     court.receiveShadow = true
     this.scene.add(grass, court, this.target())
     this.gun.visible = false
+    this.daySun.position.set(6, 14, 8); this.daySun.castShadow = true
+    this.day.add(this.daySun, this.daySun.target, new THREE.HemisphereLight('#bcd2ee', '#5a5040', 1.4))
+    this.day.visible = false
+    this.scene.add(this.day, this.burnFx.points)
     this.gun.add(this.gunKick)
     this.scene.add(this.gun)
     this.parts = new Particles(this.scene)
@@ -198,7 +213,7 @@ export class EffectsScene {
   show(id: EffectId) {
     if (id !== this.effect || !this.framed) { // frame each effect (arrows are small: watch them from the side, close)
       this.framed = true
-      const [cam, at] = id === 'arrows' ? [[7, 3.2, 3.5], [0, 2.3, 1.5]] : id === 'blunderbuss' ? [[2.3, 1.9, 6.1], [-0.1, 1.15, 1.2]] : [[9, 6, 11], [0, 1.2, 0]]
+      const [cam, at] = id === 'arrows' ? [[7, 3.2, 3.5], [0, 2.3, 1.5]] : id === 'blunderbuss' ? [[2.3, 1.9, 6.1], [-0.1, 1.15, 1.2]] : id === 'fang-burn' ? [[5, 6.5, 10], [0, 1.7, 1]] : [[9, 6, 11], [0, 1.2, 0]]
       this.camera.position.set(cam[0], cam[1], cam[2])
       this.controls.target.set(at[0], at[1], at[2])
     }
@@ -210,6 +225,12 @@ export class EffectsScene {
     this.state = {}
     this.light.intensity = 0
     this.gun.visible = id === 'blunderbuss'
+    const burn = id === 'fang-burn'
+    this.day.visible = burn
+    this.scene.background = new THREE.Color(burn ? '#9fb6cf' : '#1b2330'); (this.scene.fog as THREE.Fog).color.set(burn ? '#9fb6cf' : '#1b2330')
+    if (this.vamp) { this.vamp.root.visible = burn; this.vamp.u.uScorch.value = 0 }
+    for (let k = 0; k < 4; k++) this.burnFx.drop(k)
+    if (burn) this.loadVampire()
     this.shotAt = -1e9
     if (id === 'blunderbuss') this.loadBlunderbuss()
   }
@@ -369,6 +390,19 @@ export class EffectsScene {
         this.gunKick.rotation.x = -KICK.lift * k
         break
       }
+      case 'fang-burn': {
+        const v = this.vamp
+        if (!v) break
+        const ph = phase(t, 10) * 10, inSun = ph < SUN_S
+        this.daySun.intensity = inSun ? 3.2 : 0.7 // the shade: the sun off the vampire (a cloud's shadow over the court)
+        v.mixer.update(dt)
+        v.root.updateMatrixWorld(true)
+        v.anchors.forEach((b, i) => b.getWorldPosition(v.pts[i]))
+        this.burnFx.light = inSun ? 1 : 0.55
+        this.burnFx.emit(0, v.pts, inSun ? ph : null, dt)
+        v.u.uScorch.value = scorchStep(v.u.uScorch.value, inSun ? ph : null, dt)
+        break
+      }
       case 'arrows': {
         if (this.crossed(0.02, 3)) this.state.volley = Array.from({ length: 6 }, (_, i) => ({ at: TARGET.clone().add(v3(rnd(-0.45, 0.45), rnd(-0.45, 0.45), 0.25)), from: ORIGIN.clone().add(v3(rnd(-1.5, 1.5), 0, rnd(0, 1))), delay: i * 0.09, a: null as THREE.Object3D | null }))
         const ph = phase(t, 3) * 3
@@ -389,6 +423,35 @@ export class EffectsScene {
       }
     }
     for (const s of this.stuck) if (t > s.until) s.o.visible = false
+  }
+
+  /** The fang-vampire (private art at /art) running in place on the court with the burn layer over the run; loaded once.
+   *  Its materials get the shared scorch uniform (fangBurn.addScorch). Missing art: the court stays empty. */
+  private loadVampire() {
+    if (this.vamp || this.vampLoading) return
+    this.vampLoading = true
+    new GLTFLoader().loadAsync('/art/characters/fang-vampire.glb').then((g) => {
+      const root = g.scene, u: ScorchU = { uScorch: { value: 0 } }
+      root.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(root, true)
+      root.scale.multiplyScalar(1.9 / Math.max(0.1, box.max.y - box.min.y))
+      root.position.set(0, 0, 1)
+      root.rotation.y = Math.PI / 2
+      const anchors: THREE.Object3D[] = []
+      root.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => addScorch(x, u)) }
+        if (/(Head|LeftShoulder|RightShoulder|LeftHand|RightHand)$/.test(o.name)) anchors.push(o)
+      })
+      const mixer = new THREE.AnimationMixer(root), clip = (n: string) => g.animations.find((c) => c.name === n)
+      const run = clip('run'), burn = clip('burn')
+      if (run) mixer.clipAction(run).play()
+      if (burn) mixer.clipAction(burn).setEffectiveWeight(10).play() // the upper-body layer wins over the run's arms
+      this.scene.add(root)
+      this.vamp = { root, mixer, u, anchors, pts: anchors.map(() => new THREE.Vector3()) }
+      root.visible = this.effect === 'fang-burn'
+      this.burnFx.setViewport(this.renderer.domElement.height || 600, this.camera.fov)
+    }, () => { this.vampLoading = false })
   }
 
   /** The blunderbuss on a wooden shooting rest, aimed at the target; loaded once (the gun file is cached, P1). */
@@ -630,6 +693,7 @@ export class EffectsScene {
       b.m.rotation.x += b.v.length() * dt
     }
     this.parts.update(dt)
+    this.burnFx.update(dt)
     this.gunFx?.tick()
   }
 
@@ -647,6 +711,7 @@ export class EffectsScene {
     this.resizeObs.disconnect()
     this.show(this.effect)
     this.parts.dispose()
+    this.burnFx.dispose()
     this.controls.dispose()
     this.renderer.dispose()
     this.renderer.domElement.remove()

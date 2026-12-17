@@ -4,6 +4,10 @@ import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
 import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
+
+/** A body for a creature's feed / drag / cover buttons (Of Fire and Fang 6.1, 6.3): `model` in its die end pose, `height`
+ *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). */
+export type VictimSpec = { model: string; height: number; buttons: Record<string, 'feed' | 'drag' | 'cover'> }
 import { fromAddress } from './shareLink'
 
 /**
@@ -44,7 +48,9 @@ export type Creature = {
   /** Always in the air (dragons: owner). */
   flies?: boolean
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
-  moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number }>
+  moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number; layer?: boolean }>
+  /** A victim body for some buttons (Of Fire and Fang 6.1/6.3): menagerieVictim.ts */
+  victim?: VictimSpec
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
   vehicle?: 'wagon' | 'skimmer'
   /** Skimmer Skirmish's 2D art (menagerieSkimmer.ts): the eye ship, the geometric template ship, or the platform. */
@@ -126,8 +132,10 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
-    review: 'Of Fire and Fang step 6: new feed, drag body (backwards, 1.0 m/s), cover body, lie down, sleep, get up and sun burn (upper body only: the game plays it over walk/run); claw rake, hit, die unchanged',
-    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', burn: 'Sun burn (upper body)', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+    review: 'Of Fire and Fang step 6, round 2: feed kneels over the body and pulls at 1 Hz; cover body = three big kneeling sweeps, the body sinks away; lie down + sleep curled on the side, breathing; get up ends on idle; the drag, feed and cover buttons show the body in the hands; sun burn plays over the run',
+    victim: { model: 'fang-worker', height: 1.72, buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-cover': 'cover' } },
+    moves: { burn: { clip: 'burn', layer: true } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

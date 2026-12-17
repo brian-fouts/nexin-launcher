@@ -6,6 +6,7 @@ import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { CAMERA_DIR, PLAYER_COLORS, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
+import { VictimRig } from './menagerieVictim'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
@@ -52,6 +53,7 @@ export class MenagerieScene {
   private camera = new THREE.PerspectiveCamera(35, 1, 0.05, 400)
   private controls: OrbitControls
   private animal: Actor | null = null
+  private victim: VictimRig | null = null // a feed / drag / cover body (Creature.victim)
   private angle = 0
   private speed = 0
   private gaitName = 'walk'
@@ -139,8 +141,12 @@ export class MenagerieScene {
       if (side && x instanceof WagonActor) x.levelScale(levelLook('wagon', lvl).scale)
       return x
     }
-    const [a, ...row] = await Promise.all((side ? SIDE_LEVELS : [1]).map(make))
-    if (token !== this.token) { a.dispose(); row.forEach((r) => r.dispose()); return null }
+    const [[a, ...row], victim] = await Promise.all([Promise.all((side ? SIDE_LEVELS : [1]).map(make)),
+      c.victim && !side ? VictimRig.load(characterUrl(c.victim.model, characterDetail(quality === 'low' ? 'low' : 'high')), c.victim) : Promise.resolve(null)])
+    if (token !== this.token) { a.dispose(); row.forEach((r) => r.dispose()); victim?.dispose(); return null }
+    this.victim?.dispose()
+    this.victim = victim
+    if (victim) this.scene.add(victim.object)
     this.animal?.dispose()
     this.row.forEach((r) => r.dispose())
     this.animal = a
@@ -150,7 +156,7 @@ export class MenagerieScene {
     this.acting = null
     this.dead = false
     this.scene.add(a.object)
-    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; this.emit() })
+    a.on('actionStart', (e) => { this.acting = (e as { name: string }).name; if (victim && isCharacter(a)) victim.start(this.acting, a.clipSeconds(this.acting)); this.emit() })
     a.on('actionEnd', () => { this.acting = null; this.emit() })
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
@@ -200,6 +206,7 @@ export class MenagerieScene {
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()
     this.animal?.dispose(); this.animal = null
+    this.victim?.dispose(); this.victim = null
     this.row.forEach((r) => r.dispose()); this.row = []
     this.renderer.domElement.remove()
     cancelAnimationFrame(this.raf)
@@ -320,6 +327,7 @@ export class MenagerieScene {
         a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
       }
       a.update(dt)
+      this.victim?.update(dt, a.object)
       this.driveRow(a, dt)
       // the camera keeps its offset and follows the animal
       PREV.copy(this.follow)
@@ -371,6 +379,7 @@ export class MenagerieScene {
     this.token++
     this.resizeObs.disconnect()
     this.animal?.dispose()
+    this.victim?.dispose(); this.victim = null
     this.row.forEach((r) => r.dispose())
     this.controls.dispose()
     this.renderer.dispose()

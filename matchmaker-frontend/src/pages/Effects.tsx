@@ -36,7 +36,7 @@ export default function Effects() {
           <div className="mng-group">
             {[...EFFECTS].sort((a, b) => a.name.localeCompare(b.name)).map((e) => (
               <button key={e.id} className={'mng-pick' + (e.id === effect.id ? ' on' : '')} onClick={() => pick(e)}>
-                <span>{e.name}</span>
+                <span>{e.name}{e.review && <em className="mng-flag">Review</em>}</span>
                 {e.usedIn && <small>{e.usedIn}</small>}
               </button>
             ))}
