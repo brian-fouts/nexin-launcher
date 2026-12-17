@@ -374,6 +374,14 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - **Herds:** an animal gives 12 food. Each dawn a herd regrows ceil(0.25 x alive); an extinct herd never regrows.
   Over-hunting is a choice with a price.
   - Sustainable food ≈ 1.5 S0 (berries) + 0.25 x herd x 12 (herds), against a need of 2(S0 + H).
+  - **Default hunters' floor (step 5 round 2 review):** start-job hunters spare each herd down to a floor of **5** if
+    the herd started with 5+ animals, else **1** (the last). ceil(0.25 x 5) = 2 a day beats 1 a day at a floor of 1.
+    Default-village food / need: 1v1 (15 + 36) / 18 = 2.8; 3v3 72 / 54 = 1.33; 4v4 84 / 72 = 1.17; 5v5 120 / 90 =
+    1.33; 6v6 147 / 108 = 1.36; 6v1 78 / 68 = 1.15. With a floor of 1 everywhere, 5v5 is 1.07 and 6v6 1.03 (fails
+    Done means 4). A player's ordered hunt still takes a herd to its last animal.
+  - 1v1 surplus ~33 food a day buys ~1.6 settlers a day, so the cap (+12) is reached around day 7-8 only if every
+    surplus goes to settlers: past the 3-6 cycle match. Herd denial removes 36 of 51: berries 15 vs 18 shrink the
+    village, so V3 still bites. The vampire's own need (18 blood a cycle = 0.6 animal) coexists with day hunting.
   - 1v1: 12 + 18 = 30 vs 18. 6v6: 72 + 48 = 120 vs 108.
   - With every herd gone, 6v6 berries feed 36 of 54 humans: the village shrinks by a third but does not starve out.
 - A carcass the vampire drained gives no food.
