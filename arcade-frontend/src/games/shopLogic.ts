@@ -244,7 +244,7 @@ export const ATLAS_MAX = 1024;
 export const atlasUrl = (game: string) => `/sprites/${game}/shop.json`;
 /** Games that ship an artist's atlas (public/sprites/<game>/shop.json; the test keeps this list in step with the
  *  files). Only these are fetched: the others use placeholders with no request, so no 404 in the console. */
-export const SHIPPED_ATLASES: readonly string[] = ["bling-my-grunt", "chonk-sticks"];
+export const SHIPPED_ATLASES: readonly string[] = ["bling-my-grunt", "chonk-sticks", "of-fire-and-fang-build"];
 export const hasAtlas = (game: string) => SHIPPED_ATLASES.includes(game);
 
 /** What's wrong with an atlas for these item keys ([] = usable): size cap, a missing frame, a frame off the image.

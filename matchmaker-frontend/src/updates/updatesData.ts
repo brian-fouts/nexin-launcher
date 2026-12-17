@@ -66,6 +66,7 @@ export const UPDATES: Record<string, Updates> = {
       'Enchanted beasts serve vampires by day',
       'Vampires see in dark, hide in shadows',
       'Missing townsfolk get noticed',
+      'Real villagers, soldiers and Build icons',
     ],
     new: [
       { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food'] },

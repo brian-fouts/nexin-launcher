@@ -20,7 +20,8 @@ check "arcade-frontend fang textures match (CREDITS.txt included)" 0 $?
 python3 "$ROOT/scripts/fang-map-export.py" --check > /dev/null; check "arcade-frontend fangMap.json + fangSunSamples.json + fangCrownSamples.json are current (scripts/fang-map-export.py)" 0 $?
 # the arcade's vampire and red deer are the Menagerie's files (same sha256 in both art.locks)
 lock_sha() { grep -E "^#   [0-9a-f]{64}  $2\$" "$ROOT/$1/art.lock" | awk '{print $2}'; }
-for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characters/game/red-deer.glb characters/game/red-deer-hind.glb; do
+for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characters/game/red-deer.glb characters/game/red-deer-hind.glb \
+         characters/game/fang-worker.glb characters/game/fang-worker-girl.glb characters/game/fang-soldier.glb; do
   a=$(lock_sha arcade-frontend "$f"); m=$(lock_sha matchmaker-frontend "$f")
   [[ -n "$a" && "$a" == "$m" ]]; check "arcade-frontend art.lock $f is the matchmaker's file" 0 $?
 done

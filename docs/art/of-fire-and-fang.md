@@ -581,6 +581,10 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   The held props and loads are in the files and shown by the clip (each prop rides a `prop_<name>` bone whose scale
   the clip keys 1/0; nothing to attach in the game). Deviation from 5.1: the berry basket rides the left hand in
   `carry_berries` and the hip in `pick`; workers' fingers hold one baked grip (no finger animation, file budget).
+- **Icons** (5.5): `arcade-frontend/public/sprites/of-fire-and-fang-build/shop.json` (the Build popover's atlas, in
+  `SHIPPED_ATLASES`): frames `wall gate tower torch brazier bell storehouse settler upgrade` (the BUILD_SHOP keys) and
+  the top bar's resources `food water fang-wood fang-stone` (the HUD keys; 160 px frames, transparent; show them at
+  20-24 px instead of the emoji). Rebake: `tools/fang-icon-bake` (bake.ts + save.py).
 
 ### Step 6: Vampire core (art parts)
 
