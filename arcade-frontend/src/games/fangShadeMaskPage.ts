@@ -23,7 +23,7 @@ export async function shadeMaskPage(app: HTMLElement) {
     const client = scene.shadowMask(c.sun, g, tile);
     const server = unpackBits(c.layer, n);
     const solid = unpackBits(c.solid, n), off = skip.map((v, k) => v | solid[k]);
-    const r = maskCompare(server, client, g.w, g.h, off);
+    const r = maskCompare(server, client, g.w, g.h, off, c.sun[1]);
     // the diff picture: shade both (grey), sun both (white), server-only (red), drawn-only (blue); north up
     const cv = document.createElement("canvas"); cv.width = g.w; cv.height = g.h;
     const cx = cv.getContext("2d")!, img = cx.createImageData(g.w, g.h);
@@ -34,7 +34,7 @@ export async function shadeMaskPage(app: HTMLElement) {
     }
     cx.putImageData(img, 0, 0);
     out.push({ u: c.u, bucket: c.bucket, sun: c.sun, built: c.buildings.length, cells: r.cells, agree: r.agree,
-      share: Math.round(r.share * 10000) / 100, far: r.far, depth: r.depth, farAt: r.farAt.map((k: number) => [g.x0 + (k % g.w + 0.5) * g.c, g.y0 + (Math.floor(k / g.w) + 0.5) * g.c, server[k] ? "server" : "drawn"]),
+      share: Math.round(r.share * 10000) / 100, far: r.far, depth: r.depth, biggest: r.biggest, lowSun: r.lowSun, farAt: r.farAt.map((k: number) => [g.x0 + (k % g.w + 0.5) * g.c, g.y0 + (Math.floor(k / g.w) + 0.5) * g.c, server[k] ? "server" : "drawn"]),
       pass: r.pass, drawn: client.reduce((a: number, v: number) => a + v, 0), ms: Math.round(performance.now() - t0), png: cv.toDataURL("image/png") });
   }
   scene.village.setBuildings([]);

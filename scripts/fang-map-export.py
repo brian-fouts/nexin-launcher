@@ -44,6 +44,7 @@ def mulberry32(seed):
 
 
 SH7_SHARES = (0.05, 0.25, 0.5, 0.75, 0.95)  # cto SH7: 5 day shares + one with 20 built walls / towers
+MASK_SHARES = (0.01,) + SH7_SHARES + (0.99,)  # the harness adds dawn's and dusk's first/last bucket (verifier 6a)
 CL1_SHARES = ((False, 0.05), (False, 0.5), (False, 0.95), (True, 0.1), (True, 0.5), (True, 0.9))  # 3 day + 3 night
 
 
@@ -111,7 +112,8 @@ def pack_bits(cells) -> str:
 
 
 def shade_mask():
-    """SH7 harness: shade_layer (static + buildings) at the 5 shares + one with 20 real walls / towers."""
+    """SH7 harness: shade_layer (static + buildings) at the 5 shares, dawn's/dusk's edge (0.01, 0.99) and one with 20
+    real walls / towers."""
     from arcade.tests.test_fang import game
 
     g = game()
@@ -128,10 +130,10 @@ def shade_mask():
     allb = list(g.buildings.values())  # the starter village (storehouse, torches) + the 20
     rows = [b.row() for b in allb]
     cases = []
-    for c, u in enumerate(SH7_SHARES + (0.3,)):
+    for c, u in enumerate(MASK_SHARES + (0.3,)):
         b = fang_sun.bucket_of(u)
         st = s.static.get(b)
-        dyn = s.dyn.full(b) if c == len(SH7_SHARES) else None
+        dyn = s.dyn.full(b) if c == len(MASK_SHARES) else None
         cells = [1 if st[k] or (dyn is not None and dyn[k]) else 0 for k in range(s.w * s.h)]
         az, el = fang_sun.bucket_sun(b)
         # cells whose centre is inside a caster's own box: nobody stands there, and the drawn solid (a rock sunk in

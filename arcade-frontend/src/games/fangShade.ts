@@ -88,8 +88,10 @@ export function unpackBits(b64: string, n: number): Uint8Array {
 
 /** SH7 harness verdict: the drawn mask against the server's layer on the same w x h cells. A mismatch counts as "at an
  *  edge" when a cell within 1 cell of it (8 neighbours) has the other server value; `skip` cells (roofed covers: the
- *  server's, no drawn roof yet) are left out. Pass = >= 95% agree and no mismatch away from an edge. */
-export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h: number, skip?: Uint8Array) {
+ *  server's, no drawn roof yet) are left out. Pass = >= 95% agree and no mismatch away from an edge; with the sun
+ *  below 20 degrees (`sunEl`, cto 6a round 2 ruling) far mismatches may stand only as isolated specks (8-connected
+ *  groups of <= 2 cells), <= 20 cells, with >= 98.5% agreement. */
+export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h: number, skip?: Uint8Array, sunEl = 90) {
   let cells = 0, agree = 0, far = 0;
   const farAt: number[] = [];
   const depth = [0, 0, 0, 0, 0, 0, 0]; // far mismatches by Chebyshev distance (cells) to the other server value
@@ -121,5 +123,33 @@ export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h
     }
   }
   const share = cells ? agree / cells : 1;
-  return { cells, agree, share, far, farAt, depth, pass: share >= 0.95 && far === 0 };
+  // the far cells' 8-connected groups (the low-sun ruling allows specks of <= 2 cells)
+  const isFar = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+  if (far) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (skip?.[k] || server[k] === client[k]) continue;
+    let edge = false;
+    for (let dj = -1; dj <= 1 && !edge; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && a < w && b >= 0 && b < h && server[b * w + a] !== server[k]) { edge = true; break; }
+    }
+    if (!edge) isFar[k] = 1;
+  }
+  let biggest = 0;
+  for (let k = 0; k < w * h; k++) {
+    if (!isFar[k] || seen[k]) continue;
+    let size = 0;
+    const stack = [k]; seen[k] = 1;
+    while (stack.length) {
+      const q = stack.pop()!, qi = q % w, qj = (q - qi) / w; size++;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = qi + di, b = qj + dj, n = b * w + a;
+        if (a >= 0 && a < w && b >= 0 && b < h && isFar[n] && !seen[n]) { seen[n] = 1; stack.push(n); }
+      }
+    }
+    biggest = Math.max(biggest, size);
+  }
+  const lowSun = sunEl < 20;
+  const pass = lowSun ? share >= 0.985 && far <= 20 && biggest <= 2 : share >= 0.95 && far === 0;
+  return { cells, agree, share, far, farAt, depth, biggest, lowSun, pass };
 }

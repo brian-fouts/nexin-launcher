@@ -92,6 +92,16 @@ describe("the SH7 harness verdict (scripts/fang-shade-mask.mjs)", () => {
     const skip = new Uint8Array(w * h); skip[2 * w + 5] = 1;
     expect(maskCompare(server, client, w, h, skip)).toMatchObject({ cells: 23, far: 0, pass: true });
   });
+  it("below 20 degrees of sun only isolated specks (<= 2 cells, <= 20 in all, >= 98.5%) may stand off an edge (cto ruling)", () => {
+    const w = 20, h = 20, server = new Uint8Array(w * h), client = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < 5; i++) server[j * w + i] = 1;
+    client.set(server);
+    client[5 * w + 15] = 1; client[5 * w + 16] = 1; // one 2-cell speck deep in the sun
+    expect(maskCompare(server, client, w, h, undefined, 12)).toMatchObject({ far: 2, biggest: 2, lowSun: true, pass: true });
+    expect(maskCompare(server, client, w, h, undefined, 30)).toMatchObject({ far: 2, pass: false }); // >= 20 degrees: 1-cell rule
+    client[5 * w + 17] = 1; // the speck grows to 3 cells: a real shadow, fails even at low sun
+    expect(maskCompare(server, client, w, h, undefined, 12)).toMatchObject({ biggest: 3, pass: false });
+  });
   it("unpacks the export's bit layers", () => {
     expect([...unpackBits(btoa(String.fromCharCode(0b101, 0b1)), 10)]).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
   });

@@ -994,6 +994,17 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    < T_detect (1 000+ points of a live game + every sky depth); the validator reports `steepest_slope` (10 m and 20 m)
    and `python -m arcade.games.fang_maps` prints it: Fang Vale 3.3 m over 10 m (18.2 deg) and 4.3 m over 20 m
    (12.1 deg), both over E_min 10 deg, so terrain casting must land before the generator (SH13).
+   **Built, verifier 6a local round 1 (game-dev, 2026-12-17):** (1) the directional light IS the server sun whenever
+   its elevation is > 0 (dawn and dusk included) and the moon only at night; the night blend changes colour and
+   intensity only (`lookAt`; vitest sweeps dawn and dusk at all speeds, both sides). (2) Human-view torch pools are
+   drawn on the ground in the server's shape, 1 - 0.6 (d/R)^2 out to each light's R (brazier 18 m), faded over
+   0.94-1.0 R (`groundMaterial` pool term, nearest 24 lit lights; the point lights no longer light the ground in that
+   view, only what stands on it). One torch, bench: ground ~0.5 near the post, ~0.31 just inside R, 0.10 moonlight
+   just outside (gain 0.45; art-director to eye it). The vampire view is unchanged. (3) Fang's What's next merged to 5.
+   Dawn's message replaces the night line at once. SH7 mask with the cto low-sun ruling encoded (`maskCompare` sunEl)
+   and dawn/dusk edge shares added: 0.01 (10.9 deg) 98.77%, 29 far cells, largest group 3; 0.99 98.82%, 34, group 3
+   (over the ruling's 20 cells / 2-cell groups, all grazing tree-tip streaks); 0.05 and 0.95 pass; 0.25, 0.5 and the
+   built case keep their one far cell each (as at the round 2 PASS); 0.75 0. Open for the cto.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
