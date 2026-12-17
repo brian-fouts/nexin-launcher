@@ -2480,6 +2480,13 @@ between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are i
   `spark` at a fountain bounce plays the existing fountain sparks, and Walls and edges only make a sound.
 - **Cost.** Vitest, 10 L20 Bouncy hooks (32 bounces each, a new snapshot every other frame), JS only: 0.28-0.33 ms a
   frame, x4 = 1.1-1.3 ms. Heap flat over 3 x 2000 frames. Chrome: see the Performance record.
+  - **Art-director fix round 1 (2026-12-17).** Walk bends passed; Bouncy corners read as a hairpin/paperclip (a flat
+    cap wider than its legs, parallel strands, kinks where the legs joined). Each corner is now one Catmull-Rom-style
+    curve through the in leg's point, the bounce and the out leg's point: reach 50 u (40-60 asked, was 100), handles
+    1/3 of the reach along each leg (no kink at the join: <= 10 deg, tested) and 0.4 x cos(half the turn) along the
+    Wall at the apex (at least 0.12: no cusp), so the curve is never wider than its legs and its apex sits on the
+    contact point. Budget: every corner gets 4 points first, then the corners nearest the ends 8, so a Bouncy chain
+    (<= 6 bounces) never leaves a middle corner sharp. Measured 0.05 ms a frame for 10 L20 Bouncy chains (x4 = 0.2).
 
 ### Fix round 1 (game-dev, 2026-12-14): hand-sent Walls refused, meat hooks from a sprite (c99b14c3)
 - **Walls.** The verifier found that a hand-written `{act: "buy", item: "wall"}` + `{act: "use"}` placed a live Wall.

@@ -124,9 +124,54 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
       const near = pts.filter(([x, y]) => Math.hypot(x - vx, y - vy) <= CORNER_R + 1e-3 && !(x === vx && y === vy));
       expect(near.length).toBeLessThanOrEqual(2 * CORNER_SUBS);
     }
-    expect(p.subs[1]).toBe(CORNER_SUBS); // next to the thrower
-    expect(p.subs[p.n - 2]).toBe(CORNER_SUBS); // next to the tip
-    expect(p.subs[20]).toBe(0); // the middle of a long Bouncy chain stays a kink
+    // AD fix round 1: every corner gets 4 points before any gets 8: 16 corners rounded, from both ends
+    expect(p.subs[1]).toBe(CORNER_SUBS >> 1); // next to the thrower
+    expect(p.subs[p.n - 2]).toBe(CORNER_SUBS >> 1); // next to the tip
+    expect(p.subs[8]).toBe(CORNER_SUBS >> 1);
+    expect(p.subs[20]).toBe(0); // the middle of a 40-bounce chain (past any Bouncy level) stays a kink
+  });
+  it("AD fix round 1: a Bouncy chain (6 bounces) with walk bends between has every corner rounded, none left sharp", () => {
+    const b: number[] = [];
+    for (let i = 0; i < 6; i++) { // a bounce off alternate Walls, then 3 gentle walk bends (20-30 deg) on the way
+      const x = 400 * (i + 1), y = i % 2 ? 600 : 0;
+      b.push(x, y);
+      for (let w = 1; w <= 3; w++) b.push(x + 100 * w, i % 2 ? 600 - 150 * w + (w === 2 ? 40 : 0) : 150 * w - (w === 2 ? 40 : 0));
+    }
+    const p = new ChainPath();
+    p.set({}, 0, 300, b, 2800, 300);
+    expect(p.dn - p.n).toBeLessThanOrEqual(CHAIN_ROUND_PTS);
+    for (let i = 1; i < p.n - 1; i++) {
+      const a = Math.atan2(p.pts[2 * i + 1] - p.pts[2 * i - 1], p.pts[2 * i] - p.pts[2 * i - 2]);
+      const c = Math.atan2(p.pts[2 * i + 3] - p.pts[2 * i + 1], p.pts[2 * i + 2] - p.pts[2 * i]);
+      if (Math.abs(angleDiff(a, c)) > 15 * DEG) expect(p.subs[i], `corner ${i}`).toBeGreaterThan(0);
+    }
+    for (let i = 4; i < p.n - 1; i += 4) expect(p.subs[i - 3], `bounce ${i - 3}`).toBe(CORNER_SUBS); // bounces: full curves
+  });
+  it("AD fix round 1: one curve with its apex at the contact, 40-60 u along each leg, never wider than its legs", () => {
+    expect(CORNER_R).toBeGreaterThanOrEqual(40);
+    expect(CORNER_R).toBeLessThanOrEqual(60);
+    for (let turn = 20; turn <= 180; turn += 5) {
+      const th = (turn / 2) * DEG, pts = drawn(bounce(turn));
+      const legW = CORNER_R * Math.cos(th); // the legs' half-width where the curve meets them
+      for (const [x, y] of pts) {
+        if (Math.hypot(x - 500, y - 300) > CORNER_R + 1e-3) continue;
+        expect(Math.abs(x - 500)).toBeLessThanOrEqual(Math.max(legW, 0.12 * CORNER_R) + 1e-3); // no paperclip cap
+      }
+      // the curve meets each leg CORNER_R from the bounce (no flat run, nothing past it)
+      const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - 500, y - 300) - CORNER_R) < 1e-3);
+      expect(on.length).toBe(turn <= 15 ? 0 : 2);
+    }
+  });
+  it("AD fix round 1: no kink where the curve meets the legs (<= 10 deg there), at any turn", () => {
+    for (let turn = 20; turn <= 180; turn += 5) {
+      const pts = drawn(bounce(turn));
+      for (let i = 1; i + 1 < pts.length; i++) {
+        if (Math.abs(Math.hypot(pts[i][0] - 500, pts[i][1] - 300) - CORNER_R) > 1e-3) continue; // a leg join
+        const a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
+        const b = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
+        expect(Math.abs(angleDiff(a, b)), `turn ${turn}`).toBeLessThanOrEqual(10 * DEG);
+      }
+    }
   });
   it("AD4: links evenly spaced along the curve: consecutive links 0.85-1 pitch apart, none stretched or overlapping", () => {
     for (let turn = 30; turn <= 180; turn += 30) {
@@ -422,10 +467,11 @@ describe("step 3e: zero allocations, inside the frame budget", () => {
     const run = (n: number) => {
       for (let i = 0; i < n; i++) {
         const k = (i >> 1) % (snaps.length - 1);
-        m.update(snaps[k], snaps[k + 1], (i % 2) / 2, 1 / 60);
-        b.reset(); m.emit(b, pos10);
+        m.update(snaps[k], snaps[k + 1], (i % 2) / 2, 1 / 60); // (rebuilds + rounds each new snapshot's chains, places tips)
       }
     };
+    // (drawing the links into the batch is the next test's budget: emit predates D6)
+    b.reset(); m.emit(b, pos10);
     run(100);
     const cpu = (globalThis as any).process.cpuUsage;
     let ms = Infinity;

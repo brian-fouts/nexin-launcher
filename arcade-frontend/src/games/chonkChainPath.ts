@@ -8,8 +8,9 @@
 import type { ChainBatch } from "./chonkChain";
 
 /** D6 (feedback d3ff0928, curved chains): a corner's reach (u) along each of its links: at most this and at most half
- *  of each link (the tip's link: its whole length may be shorter, the curve runs on past the tip and is cut there). */
-export const CORNER_R = 100;
+ *  of each link (the tip's link: its whole length may be shorter, the curve runs on past the tip and is cut there).
+ *  Art-director fix round 1: 50 (40-60 u along each leg; 100 drew a Bouncy hairpin as a wide paperclip cap). */
+export const CORNER_R = 50;
 /** D6: segments per half corner (in: from the curve's start to the bend; out: from the bend to its end). A corner adds
  *  2 x CORNER_SUBS points (K7: <= 8): its start, 3 + 3 points of curve and its end; the bend itself is the server's. */
 export const CORNER_SUBS = 4;
@@ -20,10 +21,14 @@ const COS_MIN = Math.cos(CORNER_MIN_TURN), COS_SOFT = Math.cos(CORNER_SOFT_TURN)
 export const CORNER_MIN_R = 6;
 /** K7: rounding points per chain at most (corners nearest the two ends first; past it a corner stays a plain kink). */
 export const CHAIN_ROUND_PTS = 64;
-/** D6 shape: the cubic halves' handles as fractions of the reach: CORNER_K1 along the link, CORNER_K2 along the bend's
- *  tangent (art-director AD4: the curve passes through the bend, flat along what it bends on: a rounded cap that
- *  touches the Wall, the fountain or the walked spot, never cutting inside the corner away from it). */
-export const CORNER_K1 = 0.3, CORNER_K2 = 0.6;
+/** D6 shape (art-director fix round 1): each corner is one Catmull-Rom curve through the in leg's point, the bend and
+ *  the out leg's point (apex at the contact: AD4, touching the Wall, the fountain or the walked spot), a little fuller
+ *  than plain Catmull-Rom (1/3) at the apex. Its cubic halves' handles as fractions of the reach: CORNER_K1 along the leg (no kink where it meets the leg) and CORNER_KA x cos of
+ *  half the turn along the bend's tangent (the Catmull-Rom tangent (B - A) / 2: as wide as the legs are apart there, so
+ *  a sharp bounce is a narrow round apex, never a flat cap wider than its legs). */
+export const CORNER_K1 = 1 / 3, CORNER_KA = 0.4;
+/** The apex handle at least (fraction of the reach): a near 180 deg bounce keeps a small round apex, no cusp. */
+const CORNER_KMIN = 0.12;
 /** Fine samples per half corner (SHAPES, at load): the drawn points are picked at equal turning (no joint over ~40 deg). */
 const FINE = 32;
 
@@ -41,8 +46,8 @@ const TAN_BLEND = 12;
  *  along the bend's tangent (cos phi/2, sin phi/2) at the bend. Its S - 1 inner points, picked at equal turning from
  *  FINE samples, as x, y and their share of the half's length, written into out at o. Run once per table entry. */
 function halfShape(phi: number, S: number, out: Float64Array, o: number) {
-  const tx = Math.cos(phi / 2), ty = Math.sin(phi / 2);
-  const x0 = -1, y0 = 0, x1 = -1 + CORNER_K1, y1 = 0, x2 = -tx * CORNER_K2, y2 = -ty * CORNER_K2;
+  const tx = Math.cos(phi / 2), ty = Math.sin(phi / 2), k2 = Math.max(CORNER_KA * tx, CORNER_KMIN);
+  const x0 = -1, y0 = 0, x1 = -1 + CORNER_K1, y1 = 0, x2 = -tx * k2, y2 = -ty * k2;
   const FX = new Float64Array(FINE + 1), FY = new Float64Array(FINE + 1), FA = new Float64Array(FINE + 1), FT = new Float64Array(FINE + 1);
   const pt = (t: number, k: number) => { const m = 1 - t; return m * m * m * (k ? y0 : x0) + 3 * m * m * t * (k ? y1 : x1) + 3 * m * t * t * (k ? y2 : x2); };
   let pa = 0;
@@ -256,15 +261,25 @@ export class ChainPath {
   /** D6/K7: the drawn chain from the server's: every bend is drawn through (AD4: the chain touches the Wall face, the
    *  fountain or the walked spot it bends on), rounded into a curve that runs flat along the bend's tangent there (the
    *  mirror line of a bounce: never into what it bounced off) and joins each link CORNER_R (or half the link) away.
-   *  At most CHAIN_ROUND_PTS added points, given to the corners nearest the tip and the thrower first. */
+   *  At most CHAIN_ROUND_PTS added points: every corner gets 4 first, then those nearest the tip and the thrower 8. */
   private round() {
     const n = this.n, P = this.pts;
+    // art-director fix round 1: every corner is rounded first (CORNER_SUBS / 2 a half: 4 points), then the corners
+    // nearest the tip and the thrower get their full CORNER_SUBS while the budget lasts (no middle corner left sharp
+    // while the ends take 8 each); past 16 corners the middle ones stay kinks
+    const H = CORNER_SUBS >> 1;
     let budget = CHAIN_ROUND_PTS;
     for (let lo = 1, hi = n - 2, k = 0; lo <= hi; k++) {
       const i = k % 2 === 0 ? hi-- : lo++;
-      let S = budget >= 2 * (CORNER_SUBS >> 1) ? this.want(i) : 0;
-      if (2 * S > budget) S = S > CORNER_SUBS >> 1 && 2 * (CORNER_SUBS >> 1) <= budget ? CORNER_SUBS >> 1 : 0;
-      this.subs[i] = S; budget -= 2 * S;
+      const S = budget >= 2 * H ? this.want(i) : 0;
+      this.subs[i] = S > H ? H + 0x80 : S; // (0x80: wants the full count)
+      budget -= 2 * Math.min(S, H);
+    }
+    for (let lo = 1, hi = n - 2, k = 0; lo <= hi; k++) {
+      const i = k % 2 === 0 ? hi-- : lo++;
+      if (!(this.subs[i] & 0x80)) continue;
+      this.subs[i] &= 0x7f;
+      if (budget >= 2 * (CORNER_SUBS - H)) { this.subs[i] = CORNER_SUBS; budget -= 2 * (CORNER_SUBS - H); }
     }
     this.dn = 0;
     this.dadd(P[0], P[1], 0, 0);
