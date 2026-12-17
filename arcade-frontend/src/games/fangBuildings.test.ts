@@ -55,8 +55,8 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
       expect(bb.max.y).toBeGreaterThanOrEqual(h - 0.3);
     });
   }
-  const CAP: Partial<Record<FangBuild, number>> = { wall: 300, watchtower: 2500, storehouse: 2500, torch: 200 };
-  it("triangle caps in every state and tier: wall <= 300, watchtower and storehouse <= 2.5k, torch <= 200", () => {
+  const CAP: Partial<Record<FangBuild, number>> = { wall: 300, gate: 600, watchtower: 2500, storehouse: 2500, torch: 200, brazier: 2500, bell: 2500 };
+  it("triangle caps in every state and tier (cto I1b): wall <= 300, gate <= 600 (frame + both leaves), watchtower, storehouse, brazier, bell <= 2.5k, torch <= 200", () => {
     for (const [kind, cap] of Object.entries(CAP) as [FangBuild, number][]) for (const tier of ["wood", "stone"] as FangTier[]) for (const st of STATES) {
       const m = buildingModel(kind, tier, st);
       const n = Object.values(m.parts).reduce((s, g) => s + tris(g!), 0) + m.moving.reduce((s, mv) => s + Object.values(mv.parts).reduce((t, g) => t + tris(g!), 0), 0);
@@ -71,7 +71,7 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
       const leaves = m.moving.reduce((s, mv) => s + Object.values(mv.parts).reduce((t, g) => t + tris(g!), 0), 0);
       console.log(`gate ${tier}: frame ${frame} tris, moving ${leaves} tris, all ${m.tris}`);
       expect(frame).toBeLessThanOrEqual(300);
-      expect(m.tris).toBeLessThanOrEqual(2500);
+      expect(m.tris).toBeLessThanOrEqual(600); // frame + both leaves + bar (cto I1b)
     }
   });
   it("rows map to the kit's looks: tower = watchtower, stages 0-1 are sites, HP < 50% damaged, 0 rubble", () => {
