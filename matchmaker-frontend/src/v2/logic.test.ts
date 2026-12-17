@@ -140,8 +140,11 @@ describe('launcher lobby rules', () => {
     expect(lobbyTeamHint(empty)).toBe('')
   })
   it('team hint: different humans per side, non-blocking text', () => {
-    expect(lobbyTeamHint(L([[1, 1, 1], [2, 2, 2]]))).toBe("3 humans vs 0: the bots' side is weaker.")
-    expect(lobbyTeamHint(L([[1, 1, 2], [1, 2, 2]]))).toBe('2 humans vs 1: T1 (more bots) is weaker.')
+    expect(lobbyTeamHint(L([[1, 1, 1], [2, 2, 2]]))).toBe("3 humans vs 3 bots: the bots' side is weaker.")
+    expect(lobbyTeamHint(L([[1, 1, 2], [1, 2, 2]]))).toBe('2 humans + 1 bot vs 1 human + 2 bots: T1 (more bots) is weaker.')
+    // Of Fire and Fang 4b live check: one bot on the Vampires side is a side, not "0" (bots count)
+    expect(lobbyTeamHint(L([[1, 0, 0, 0, 0, 0], [2, 0, 0, 0, 0, 0]]))).toBe("1 human vs 1 bot: the bots' side is weaker.")
+    expect(lobbyTeamHint(L([[1, 0, 0], [0, 0, 0]]))).toBe("1 human vs 0: the bots' side is weaker.")
     expect(lobbyTeamHint(L([[1, 2], [1, 2]]))).toBe('')
     expect(lobbyTeamHint(L([[1], [0]]))).toBe('') // Checkers 1v1: you vs the bot is no "weaker side"
     expect(lobbyTeamHint(L([[1], [2]]))).toBe('')

@@ -149,17 +149,29 @@ export function humansPerTeam(l: LobbyInfo): number[] {
   return l.seats.map((team) => team.filter((s) => s.name !== null && !s.bot).length)
 }
 
+/** Seated bots per team. */
+export function botsPerTeam(l: LobbyInfo): number[] {
+  return l.seats.map((team) => team.filter((s) => s.name !== null && s.bot).length)
+}
+
+/** "2 humans + 1 bot", "1 bot", "3 humans": one side of the team hint (bots count: Of Fire and Fang 4b live check). */
+function sideText(humans: number, bots: number): string {
+  const h = `${humans} human${humans === 1 ? '' : 's'}`, b = `${bots} bot${bots === 1 ? '' : 's'}`
+  return humans && bots ? `${h} + ${b}` : bots ? b : humans ? h : '0'
+}
+
 /** Non-blocking hint when teams have different numbers of people (game-designer D5, same text as the arcade lobby):
- * "3 humans vs 0: the bots' side is weaker." Empty with one team, equal humans, or while Start is refused / filling,
- * and for 1-seat sides (Checkers 1v1: "1 human vs 0" just means "you vs the bot", not a weaker team). */
+ * "3 humans vs 3 bots: the bots' side is weaker." Seated bots count in the numbers (a side with only a bot is not
+ * "0"). Empty with one team, equal humans, or while Start is refused / filling, and for 1-seat sides (Checkers 1v1:
+ * "you vs the bot" is not a weaker team). */
 export function lobbyTeamHint(l: LobbyInfo): string {
   if (l.refusal || l.fill || l.layout.bots === 'none') return ''
   if (l.seats.every((team) => team.length <= 1)) return ''
-  const h = humansPerTeam(l)
+  const h = humansPerTeam(l), b = botsPerTeam(l)
   if (h.length < 2 || h.every((n) => n === h[0])) return ''
   const lo = h.indexOf(Math.min(...h))
   const side = h[lo] === 0 ? "the bots' side" : `${l.layout.teams[lo] ?? 'that side'} (more bots)`
-  return `${h[0]} human${h[0] === 1 ? '' : 's'} vs ${h.slice(1).join(' vs ')}: ${side} is weaker.`
+  return `${h.map((n, t) => sideText(n, b[t])).join(' vs ')}: ${side} is weaker.`
 }
 
 /** The host's bots stepper (count layouts, e.g. Bling: at most 8 - seated humans; the server sends the limit). */

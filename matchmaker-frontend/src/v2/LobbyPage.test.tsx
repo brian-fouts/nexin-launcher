@@ -471,7 +471,7 @@ describe('LobbyPage', () => {
     }, { teams: ['Blue', 'Red'], per_team: [3, 3], seats: 6, bots: 'seat', bots_max: 5, even_teams: true, fill_button: true }) })
     renderPage()
     await tick()
-    expect(screen.getByTestId('team-hint').textContent).toBe("3 humans vs 0: the bots' side is weaker.")
+    expect(screen.getByTestId('team-hint').textContent).toBe("3 humans vs 3 bots: the bots' side is weaker.")
     expect(startBtn().disabled).toBe(false)
   })
 
