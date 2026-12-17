@@ -74,7 +74,7 @@ async function main() {
   if (flag("casters")) console.log(await evalJs("window.__shadeCasters"));
   for (const e of errors.slice(0, 5)) console.error(`page error: ${e}`);
   if (flag("json")) console.log(JSON.stringify(rows));
-  else for (const c of rows) console.log(`${c.pass ? "ok  " : "FAIL"} SH7 share ${c.u} (bucket ${c.bucket}, sun ${c.sun.map((v) => v.toFixed(1)).join("/")})${c.built ? ` + ${c.built} built` : ""}: ${c.share}% of ${c.cells} cells agree, ${c.far} mismatches away from an edge (by distance ${JSON.stringify(c.depth)}, largest group ${c.biggest}${c.lowSun ? ", low sun: specks allowed" : ""})${c.far ? ` e.g. ${JSON.stringify(c.farAt.slice(0, 12))}` : ""} (${c.ms} ms, drawn shaded ${c.drawn})`);
+  else for (const c of rows) console.log(`${c.pass ? "ok  " : "FAIL"} SH7 share ${c.u} (bucket ${c.bucket}, sun ${c.sun.map((v) => v.toFixed(1)).join("/")})${c.built ? ` + ${c.built} built` : ""}: ${c.share}% of ${c.cells} cells agree, ${c.far} mismatches away from an edge (by distance ${JSON.stringify(c.depth)}, largest group ${c.biggest}${c.lowSun ? `, sun ${c.el} deg: specks allowed (${c.el < 12 ? "<= 3 cells, <= 40" : "<= 2 cells, <= 20"})` : ""})${c.far ? ` e.g. ${JSON.stringify(c.farAt.slice(0, 12))}` : ""} (${c.ms} ms, drawn shaded ${c.drawn})`);
   return rows.length >= 8 && rows.every((c) => c.pass) ? 0 : 1; // 7 shares (0.01 ... 0.99) + the built case
 }
 

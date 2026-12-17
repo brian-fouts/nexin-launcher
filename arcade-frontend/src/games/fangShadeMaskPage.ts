@@ -4,6 +4,7 @@
 // at every nav-cell centre and compared with the server's shade_layer (fangShade.maskCompare). Results in
 // window.__shadeMask (one row a case, with a diff picture); driven by scripts/fang-shade-mask.mjs (muted, harness).
 import { FangScene } from "./fangScene";
+import { sunOf } from "./fangSun";
 import { maskCompare, unpackBits } from "./fangShade";
 import { buildingRows } from "./fangVillage";
 
@@ -23,7 +24,7 @@ export async function shadeMaskPage(app: HTMLElement) {
     const client = scene.shadowMask(c.sun, g, tile);
     const server = unpackBits(c.layer, n);
     const solid = unpackBits(c.solid, n), off = skip.map((v, k) => v | solid[k]);
-    const r = maskCompare(server, client, g.w, g.h, off, c.sun[1]);
+    const r = maskCompare(server, client, g.w, g.h, off, sunOf(c.u)[1]); // the share's band from fangSun (cto ruling 2)
     // the diff picture: shade both (grey), sun both (white), server-only (red), drawn-only (blue); north up
     const cv = document.createElement("canvas"); cv.width = g.w; cv.height = g.h;
     const cx = cv.getContext("2d")!, img = cx.createImageData(g.w, g.h);
@@ -34,7 +35,7 @@ export async function shadeMaskPage(app: HTMLElement) {
     }
     cx.putImageData(img, 0, 0);
     out.push({ u: c.u, bucket: c.bucket, sun: c.sun, built: c.buildings.length, cells: r.cells, agree: r.agree,
-      share: Math.round(r.share * 10000) / 100, far: r.far, depth: r.depth, biggest: r.biggest, lowSun: r.lowSun, farAt: r.farAt.map((k: number) => [g.x0 + (k % g.w + 0.5) * g.c, g.y0 + (Math.floor(k / g.w) + 0.5) * g.c, server[k] ? "server" : "drawn"]),
+      share: Math.round(r.share * 10000) / 100, far: r.far, depth: r.depth, biggest: r.biggest, lowSun: r.lowSun, el: Math.round(sunOf(c.u)[1] * 10) / 10, farAt: r.farAt.map((k: number) => [g.x0 + (k % g.w + 0.5) * g.c, g.y0 + (Math.floor(k / g.w) + 0.5) * g.c, server[k] ? "server" : "drawn"]),
       pass: r.pass, drawn: client.reduce((a: number, v: number) => a + v, 0), ms: Math.round(performance.now() - t0), png: cv.toDataURL("image/png") });
   }
   scene.village.setBuildings([]);

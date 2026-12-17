@@ -1005,6 +1005,12 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    and dawn/dusk edge shares added: 0.01 (10.9 deg) 98.77%, 29 far cells, largest group 3; 0.99 98.82%, 34, group 3
    (over the ruling's 20 cells / 2-cell groups, all grazing tree-tip streaks); 0.05 and 0.95 pass; 0.25, 0.5 and the
    built case keep their one far cell each (as at the round 2 PASS); 0.75 0. Open for the cto.
+   **SH7 ruling 2 (b19fd269), harness only:** `maskCompare` takes the band from the share's elevation (fangSun
+   `sunOf`): < 12 deg groups <= 3, <= 40 far cells, >= 98.5%; 12-20 deg <= 2, <= 20, >= 98.5%; >= 20 deg every
+   mismatch within 1 cell. All shares re-run: 0.01 (11.3 deg) ok 98.77% / 29 / group 3; 0.05 ok 98.97% / 10; 0.75 ok
+   99.1% / 0; 0.95 ok 98.94% / 6; 0.99 ok 98.82% / 34 / group 3. FAIL (>= 20 deg, one isolated far cell each, unchanged
+   since the round 2 PASS): 0.25 99.32% (291,137 server-only), 0.5 99.22% (255,197 server-only, 5 cells in), 0.3 + 26
+   built 99.27%. Open for the cto: these three single cells.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,

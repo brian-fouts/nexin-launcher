@@ -88,9 +88,14 @@ export function unpackBits(b64: string, n: number): Uint8Array {
 
 /** SH7 harness verdict: the drawn mask against the server's layer on the same w x h cells. A mismatch counts as "at an
  *  edge" when a cell within 1 cell of it (8 neighbours) has the other server value; `skip` cells (roofed covers: the
- *  server's, no drawn roof yet) are left out. Pass = >= 95% agree and no mismatch away from an edge; with the sun
- *  below 20 degrees (`sunEl`, cto 6a round 2 ruling) far mismatches may stand only as isolated specks (8-connected
- *  groups of <= 2 cells), <= 20 cells, with >= 98.5% agreement. */
+ *  server's, no drawn roof yet) are left out. Pass by the sun's elevation `sunEl` (cto SH7 rulings, `MASK_BANDS`):
+ *  >= 20 degrees, >= 95% agree and no mismatch away from an edge; lower, far mismatches only as isolated specks
+ *  (8-connected groups up to `group` cells), at most `far` of them, with >= 98.5% agreement. */
+export const MASK_BANDS = [
+  { below: 12, group: 3, far: 40, share: 0.985 }, // ruling 2 (b19fd269): the first/last dawn and dusk buckets
+  { below: 20, group: 2, far: 20, share: 0.985 }, // ruling 1 (c8d1092f)
+];
+export const maskBand = (sunEl: number) => MASK_BANDS.find((b) => sunEl < b.below) ?? null;
 export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h: number, skip?: Uint8Array, sunEl = 90) {
   let cells = 0, agree = 0, far = 0;
   const farAt: number[] = [];
@@ -149,7 +154,7 @@ export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h
     }
     biggest = Math.max(biggest, size);
   }
-  const lowSun = sunEl < 20;
-  const pass = lowSun ? share >= 0.985 && far <= 20 && biggest <= 2 : share >= 0.95 && far === 0;
+  const band = maskBand(sunEl), lowSun = band !== null;
+  const pass = band ? share >= band.share && far <= band.far && biggest <= band.group : share >= 0.95 && far === 0;
   return { cells, agree, share, far, farAt, depth, biggest, lowSun, pass };
 }

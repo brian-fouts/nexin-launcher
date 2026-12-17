@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import map from "./fangMap.json";
 import samples from "./fangShadeSamples.json";
-import { ClientShade, COVER_R, LIFT, ROOFED, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
+import { ClientShade, COVER_R, LIFT, ROOFED, maskBand, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
 import { BUCKETS, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, POOL_EDGE, SHADE_LIGHT, SUN_LIGHT, T_DETECT, light, pool, sunOf } from "./fangSun";
 
 const m = map as unknown as ShadeMap & { play: number[]; village: { x: number; y: number } };
@@ -92,15 +92,19 @@ describe("the SH7 harness verdict (scripts/fang-shade-mask.mjs)", () => {
     const skip = new Uint8Array(w * h); skip[2 * w + 5] = 1;
     expect(maskCompare(server, client, w, h, skip)).toMatchObject({ cells: 23, far: 0, pass: true });
   });
-  it("below 20 degrees of sun only isolated specks (<= 2 cells, <= 20 in all, >= 98.5%) may stand off an edge (cto ruling)", () => {
+  it("below 20 degrees of sun only isolated specks may stand off an edge: < 12 deg <= 3 cells, <= 40; 12-20 deg <= 2, <= 20 (cto rulings)", () => {
     const w = 20, h = 20, server = new Uint8Array(w * h), client = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < 5; i++) server[j * w + i] = 1;
     client.set(server);
     client[5 * w + 15] = 1; client[5 * w + 16] = 1; // one 2-cell speck deep in the sun
     expect(maskCompare(server, client, w, h, undefined, 12)).toMatchObject({ far: 2, biggest: 2, lowSun: true, pass: true });
     expect(maskCompare(server, client, w, h, undefined, 30)).toMatchObject({ far: 2, pass: false }); // >= 20 degrees: 1-cell rule
-    client[5 * w + 17] = 1; // the speck grows to 3 cells: a real shadow, fails even at low sun
+    client[5 * w + 17] = 1; // the speck grows to 3 cells: fails at 12-20 degrees ...
     expect(maskCompare(server, client, w, h, undefined, 12)).toMatchObject({ biggest: 3, pass: false });
+    expect(maskCompare(server, client, w, h, undefined, 11)).toMatchObject({ biggest: 3, pass: true }); // ... allowed below 12 (ruling 2)
+    client[5 * w + 18] = 1; // 4 cells: fails in every band
+    expect(maskCompare(server, client, w, h, undefined, 11)).toMatchObject({ biggest: 4, pass: false });
+    expect(maskBand(11)?.far).toBe(40); expect(maskBand(15)?.far).toBe(20); expect(maskBand(20)).toBeNull();
   });
   it("unpacks the export's bit layers", () => {
     expect([...unpackBits(btoa(String.fromCharCode(0b101, 0b1)), 10)]).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
