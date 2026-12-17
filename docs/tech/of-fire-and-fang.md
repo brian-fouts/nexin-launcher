@@ -563,6 +563,11 @@ CL3 A concealed vampire is absent from the human view (K2/NV2 leak test extended
      concealed vampire in LOS equals its behaviour with no vampire (same seeded actions)
    - the last-known marker from earlier sightings stays where it was last detected, never updated while concealed
    - timing: no branch that makes the view size or send time depend on a concealed unit (fixed-shape view)
+   - bodies (cto step 6 review): a body that a vampire undetected by humans feeds on, drags or covers keeps, in every
+     human view, the position and state it had when last seen untouched (not drained, not sinking, no jump when the
+     drag ends); a body hidden while unseen leaves a human view only once no human sees its spot. Leak test: a
+     concealed vampire feeding on, then hiding, a body a human watches gives that human the same view as a run with
+     no vampire.
 CL4 Rendering: the human client draws only what its view holds, so a concealed vampire is not in the scene (not just
    dark). The vampire player gets an in-shadow/visible indicator from the server value (HUD status slot) so "I look
    hidden" == "I am hidden".
