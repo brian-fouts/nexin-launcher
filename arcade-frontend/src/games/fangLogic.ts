@@ -95,7 +95,7 @@ export function hudClock(t: number, speed: string) {
   const [phase, left, day] = clockAt(t, speed);
   const night = phase === "night" || phase === "dusk";
   return {
-    key: "clock", icon: night ? "🌙" : "☀️", value: `Day ${day} · ${PHASE_NAME[phase]} ${mmss(left)}`,
+    key: "clock", icon: "", night, value: `Day ${day} · ${PHASE_NAME[phase]} ${mmss(left)}`,
     title: `${PHASE_NAME[phase]} of day ${day}: ${NEXT[phase]} in ${mmss(left)} (${speed} days)`,
   };
 }

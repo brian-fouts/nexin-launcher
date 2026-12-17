@@ -45,7 +45,8 @@ describe("the Build popover (owner: buying lives in a popover, never the command
       const { cell, fits } = shopLayout(BUILD_SHOP.items.length, w, h);
       expect(fits).toBe(true);
       for (const it of items) {
-        const r = tileRects(cell, it.hot ?? "", it);
+        const r = tileRects(cell, it.hot ?? "", it, BUILD_SHOP.bigPics);
+        expect(r.pic.x1 - r.pic.x0, `${it.key}: the picture fills ~80% (DM14)`).toBeGreaterThanOrEqual(0.76 * cell);
         const where = `${it.key} @${W}x${H} cell ${cell}`;
         expect(rectsOverlap(r.hot, r.cost), `${where}: number/price`).toBe(false);
         expect(rectsOverlap(r.pic, r.cost), `${where}: icon/price`).toBe(false);
@@ -63,6 +64,8 @@ describe("the Build popover (owner: buying lives in a popover, never the command
     const css: string = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.shop-cell \.cost \{[^}]*white-space: nowrap;[^}]*line-height: 12px;/);
     expect(css).toMatch(/\.shop-cell \.cost\.parts \{[^}]*bottom: 2px;/);
+    expect(css).toMatch(/\.shop\.big \.shop-cell \{[^}]*align-items: flex-end; padding-bottom: 2px;/);
+    expect(css).toMatch(/\.shop\.big \.shop-cell \.cost\.parts \{[^}]*top: 2px;[^}]*right: 4px;/);
     expect(css).toMatch(new RegExp(`\\.shop-cell \\.cost \\.ic \\{[^}]*width: ${TILE.icon}px; height: ${TILE.icon}px;`));
     expect(css).toMatch(/\.shop-cell \.hot \{[^}]*left: 4px; top: 2px; font-size: 10px;/);
   });

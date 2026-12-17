@@ -15,6 +15,9 @@ export interface ShopDef {
   /** More item groups under the first, each under its heading, each from its own atlas (public/sprites/<game>/<atlas>.json):
    *  Chonk Sticks' Items (inventory step 8) under the seven stats, in the same popover. */
   groups?: ShopGroup[];
+  /** Big pictures (Of Fire and Fang's Build popover, art-director DM14): the picture fills ~80% of the tile, under
+   *  the top row (hotkey left, price right); no level line. */
+  bigPics?: boolean;
 }
 export interface ShopGroup { title: string; atlas: string; items: { key: string; placeholder: string }[] }
 export const DEFAULT_HINT = "Click an item to buy it";
@@ -203,22 +206,21 @@ export const isMax = (i: ShopItem) => i.level >= i.max;
 /** A shop tile's text metrics, as hud.css sets them (.shop-cell .hot/.cost/.lv/.ic): 10 px bold text (~0.62 em a
  *  character), rows 12 px tall 2 px in from the edge, side padding 4 px, a parts icon 12 px + 3 px around it; the
  *  picture is a centred square of 0.62 x the cell (shop.ts). */
-export const TILE = { pad: 4, edge: 2, row: 12, charW: 6.2, icon: 12, iconGap: 3, pic: 0.62 };
+export const TILE = { pad: 4, edge: 2, row: 12, charW: 6.2, icon: 12, iconGap: 3, pic: 0.62, bigPic: 0.8 };
+/** A tile's picture box in px: 0.62 x the cell, or (bigPics) up to 0.8 x the cell in the space under the top row. */
+export const picBox = (cell: number, big = false) =>
+  big ? Math.min(Math.round(cell * TILE.bigPic), cell - 2 * TILE.edge - TILE.row) : Math.round(cell * TILE.pic);
 export interface TileRect { x0: number; y0: number; x1: number; y1: number }
 /** Where a tile's hotkey, picture and price sit in a `cell`-px tile (the layout test checks they never overlap). */
-export function tileRects(cell: number, hot: string, it: ShopItem): { hot: TileRect; pic: TileRect; cost: TileRect } {
+export function tileRects(cell: number, hot: string, it: ShopItem, big = false): { hot: TileRect; pic: TileRect; cost: TileRect } {
   const T = TILE, w = (t: string) => t.length * T.charW;
-  const p = cell * T.pic, p0 = (cell - p) / 2;
+  const p = picBox(cell, big), x0 = (cell - p) / 2, y0 = big ? cell - T.edge - p : x0; // big: sits on the bottom edge
   const hotR = { x0: T.pad, y0: T.edge, x1: T.pad + w(hot), y1: T.edge + T.row };
-  let cost: TileRect;
-  if (it.parts?.length) { // bottom row, centred
-    const cw = it.parts.reduce((s, q) => s + w(String(q.n)) + T.icon + T.iconGap, 0);
-    cost = { x0: (cell - cw) / 2, y0: cell - T.edge - T.row, x1: (cell + cw) / 2, y1: cell - T.edge };
-  } else {
-    const cw = w(costText(it));
-    cost = { x0: cell - T.pad - cw, y0: T.edge, x1: cell - T.pad, y1: T.edge + T.row };
-  }
-  return { hot: hotR, pic: { x0: p0, y0: p0, x1: p0 + p, y1: p0 + p }, cost };
+  const cw = it.parts?.length ? it.parts.reduce((s, q) => s + w(String(q.n)) + T.icon + T.iconGap, 0) : w(costText(it));
+  const cost = it.parts?.length && !big // bottom row, centred
+    ? { x0: (cell - cw) / 2, y0: cell - T.edge - T.row, x1: (cell + cw) / 2, y1: cell - T.edge }
+    : { x0: cell - T.pad - cw, y0: T.edge, x1: cell - T.pad, y1: T.edge + T.row }; // top right
+  return { hot: hotR, pic: { x0, y0, x1: x0 + p, y1: y0 + p }, cost };
 }
 export const rectsOverlap = (a: TileRect, b: TileRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));

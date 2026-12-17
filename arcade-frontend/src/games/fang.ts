@@ -6,6 +6,7 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
+import { ORDER_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
@@ -89,7 +90,7 @@ export default function fang(c: GameCtx): GameClient {
     if (tiles || !isPlayer || me?.side !== HUMANS) return;
     tiles = true;
     shell.setTiles([
-      { key: "build", hot: BUILD_SHOP.key.toUpperCase(), label: "Build", icon: "🔨", desc: "the Build menu: pick a building, then click the ground near your hero", onClick: toggleShop },
+      { key: "build", hot: BUILD_SHOP.key.toUpperCase(), label: "Build", icon: ORDER_ICON.build, desc: "the Build menu: pick a building, then click the ground near your hero", onClick: toggleShop },
       ...ORDERS.map((o) => ({ key: o.key, hot: o.hot, label: o.label, icon: ORDER_ICON[o.key], desc: o.desc, onClick: () => order(o.key) })),
     ]);
   }
@@ -242,4 +243,3 @@ export default function fang(c: GameCtx): GameClient {
   };
 }
 
-const ORDER_ICON: Record<string, string> = { follow: "👣", gather: "🧺", build: "🔨", hunt: "🏹", hold: "✋", ring: "🔔" };

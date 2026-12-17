@@ -60,7 +60,8 @@
     var(--hud-rivet) left 2px bottom 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px bottom 2px / 6px 6px no-repeat, var(--hud-recess);
   box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
 .hud-res-slot .ic { font-size: 15px; filter: saturate(.7); }  /* temporary emoji (step 2 replaces them), toned down */
-.hud-res-slot .ic.sprite { flex: none; align-self: center; width: 22px; height: 22px; background-repeat: no-repeat; filter: none; }  /* an atlas frame at 22 px */
+.hud-res-slot .ic.sprite { flex: none; align-self: center; width: 24px; height: 24px; background-repeat: no-repeat; filter: none; }  /* an atlas frame at 24 px (DM14) */
+.hud-res-slot .ic.svg { flex: none; align-self: center; display: inline-flex; width: 18px; height: 18px; filter: none; }  /* a bone SVG (DM14) */
 .hud-res-slot b { font-family: var(--hud-serif); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
 .hud-res-slot small { color: var(--hud-dim); font-size: 11px; }
 .hud-res-coins b { color: var(--hud-gold); }
@@ -250,6 +251,10 @@
 .shop-cell .cost { position: absolute; right: 4px; top: 2px; font-size: 10px; font-weight: 700; color: var(--hud-gold); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 12px; }
 /* a multi-good price (shopLogic ShopItem.parts): amounts with 12 px icons from the atlas, centred in the bottom row */
 .shop-cell .cost.parts { top: auto; bottom: 2px; left: 0; right: 0; text-align: center; }
+/* big pictures (ShopDef.bigPics, DM14): the picture on the bottom edge under the top row, the parts price top right */
+.shop.big .shop-cell { align-items: flex-end; padding-bottom: 2px; box-sizing: border-box; }
+.shop.big .shop-cell .cost.parts { top: 2px; bottom: auto; left: auto; right: 4px; text-align: right; }
+.shop.big .shop-cell .lv { display: none; }
 .shop-cell .cost .ic { display: inline-block; width: 12px; height: 12px; margin: 0 3px 0 1px; vertical-align: -2px; background-repeat: no-repeat; }
 .shop-cell .lv { position: absolute; left: 0; right: 0; bottom: 2px; text-align: center; font-family: var(--hud-serif); font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .shop-cell.poor .cost { color: #9c8450; }

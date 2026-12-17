@@ -4,7 +4,7 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, TILE, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, TILE, picBox, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
   isPoor,
 } from "./shopLogic";
@@ -82,7 +82,7 @@ export class Shop {
 
   constructor(hud: HTMLElement, private readonly def: ShopDef, game: string, private readonly onBuy: (key: string) => void,
     private readonly onSell?: (key: string) => void) {
-    this.el.className = "shop";
+    this.el.className = def.bigPics ? "shop big" : "shop";
     this.el.hidden = true;
     const head = document.createElement("div");
     head.className = "shop-head";
@@ -165,7 +165,7 @@ export class Shop {
     this.cell = L.cell;
     this.el.style.setProperty("--shop-cell", `${L.cell}px`);
     this.grid.style.gridTemplateColumns = `repeat(${L.cols}, var(--shop-cell))`;
-    const box = Math.round(L.cell * 0.62);
+    const box = picBox(L.cell, !!this.def.bigPics);
     for (const [k, c] of this.cells) {
       if (this.paintPic(k)) continue;
       const gi = this.atlasOf.get(k);

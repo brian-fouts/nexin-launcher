@@ -6,6 +6,7 @@ import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { FangHud } from "./fangHud";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
+import { FANG_ICON, ORDER_ICON, PHASE_FRAME } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -92,6 +93,37 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(text.textContent).toContain("No herd near here");
     expect(within(text, "hud-top")).toBe(true);
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
+  it("DM14: no emoji in any Fang HUD text; the clock and health are bone SVGs, the clock takes the baked disc once in", async () => {
+    const emoji = /\p{Extended_Pictographic}/u;
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    for (const f of ["fang.ts", "fangHud.ts", "fangVillage.ts", "fangLogic.ts", "fangIcons.ts"]) // every Fang HUD string
+      expect(emoji.test(readFileSync(new URL(`./${f}`, import.meta.url), "utf8")), f).toBe(false);
+    for (const [k, svg] of Object.entries(FANG_ICON)) {
+      expect(svg, k).toMatch(/^<svg viewBox="0 0 18 18" width="18" height="18"/);
+      expect(svg, k).toContain('fill="#e4dac4" opacity=".9"'); // one colour: bone at 90%
+    }
+    for (const k of ["build", "follow", "gather", "hunt", "hold", "ring"]) expect(ORDER_ICON[k], k).toMatch(/^<svg/);
+    const ui = new FangHud(hud);
+    const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);
+    ui.top(100, "normal", { side: 0, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v);
+    const clock = dom.hud.all("hud-res-clock")[0].children[0], hp = dom.hud.all("hud-res-hp")[0].children[0];
+    expect(clock.innerHTML).toBe(FANG_ICON.sun);
+    expect(hp.innerHTML).toBe(FANG_ICON.shield);
+    expect(within(clock, "hud-top")).toBe(true);
+    const text = (n: MiniEl): string => n.textContent + n.children.map(text).join("");
+    expect(emoji.test(text(dom.hud))).toBe(false);
+    ui.top(DAY_S + 1, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"]);
+    expect(dom.hud.all("hud-res-clock")[0].children[0].innerHTML).toBe(FANG_ICON.moon);
+    expect(dom.hud.all("hud-res-hp")[0].children[0].innerHTML).toBe(FANG_ICON.blood);
+    // the artist's phase-sun / phase-moon frames, wired by name: the disc replaces the SVG
+    ui.atlas = { image: "/sprites/x.png", width: 64, height: 32, frames: { [PHASE_FRAME.day]: { x: 0, y: 0, w: 32, h: 32 }, [PHASE_FRAME.night]: { x: 32, y: 0, w: 32, h: 32 } } } as any;
+    ui.top(DAY_S + 1, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"]);
+    const disc = dom.hud.all("hud-res-clock")[0].children[0];
+    expect(disc.classList.contains("sprite")).toBe(true);
+    expect(disc.style.backgroundImage).toContain("/sprites/x.png");
   });
 
   it("artist swap (c): the stock counters show the Build atlas's frames in the top bar, never emoji", async () => {

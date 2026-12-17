@@ -3,7 +3,9 @@
 // status box. Nothing is ever drawn over the 3D view.
 import type { Hud } from "./hud";
 import { HUMANS, hudClock, phaseLine } from "./fangLogic";
-import { stockCounters, villageRows, type Village } from "./fangVillage";
+import { FANG_ICON, PHASE_FRAME } from "./fangIcons";
+import { spriteCss } from "./shopLogic";
+import { STOCK_ICON, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
 import type { Resource } from "./hudLogic";
 
@@ -19,8 +21,12 @@ export class FangHud {
 
   /** Top bar: the clock (phase, time left, day), your health, then (humans) the village's food, water, wood, stone. */
   top(t: number, speed: string, me: FangMe | null | undefined, teams: string[], village?: Village | null) {
-    const list: Resource[] = [hudClock(t, speed)];
-    if (me) list.push({ key: "hp", icon: me.side === HUMANS ? "🛡️" : "🩸", value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
+    const { night, ...clock } = hudClock(t, speed);
+    // the clock: the artist's baked sun / moon disc when the atlas has it, else the bone SVG (DM14, never emoji)
+    const frame = this.atlas?.frames[night ? PHASE_FRAME.night : PHASE_FRAME.day];
+    const disc = frame && this.atlas ? spriteCss(this.atlas, frame, STOCK_ICON) : null;
+    const list: Resource[] = [{ ...clock, ...(disc && this.atlas ? { sprite: { image: this.atlas.image, size: disc.size, pos: disc.pos } } : { svg: night ? FANG_ICON.moon : FANG_ICON.sun }) }];
+    if (me) list.push({ key: "hp", icon: "", svg: me.side === HUMANS ? FANG_ICON.shield : FANG_ICON.blood, value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
     if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas));
     this.hud.resources(list);
   }

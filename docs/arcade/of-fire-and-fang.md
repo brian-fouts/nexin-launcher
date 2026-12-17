@@ -951,6 +951,12 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    0.5 m post walkers slide round, not a 2 m nav block (nothing builds over it). Crowns between the camera and your
    hero are cut from the drawn forest (trunks stay); shadows come from the crown proxies, so shade stays true.
    New buildings are checked against vampire sight as they are placed (K2 race seen in the perception test).
+   **Built, art-director live round 1 (game-dev, 2026-12-17):** DM14: order tiles and the top bar's clock and health
+   are bone SVG icons (`fangIcons.ts`, 18 px, no emoji anywhere in the Fang HUD); the clock uses the artist's
+   `phase-sun` / `phase-moon` atlas frames once they are in, else the SVG; stock icons 24 px; Build tiles
+   (`ShopDef.bigPics`) draw the picture at ~80% of the tile under the top row (hotkey left, price right). DM7: an
+   arrow that hits stays in the body at the hit point, moving and turning with it, for STICK_S (4 s); misses stay in
+   the ground as long; all from the 64-arrow pool.
 
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { BOX_SLACK, BELL, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
-import { Batch, KIT_KIND, batchable, STAGE_H, VillageView, arrowAt, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
+import { Batch, KIT_KIND, MAX_ARROWS, STICK_S, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
 import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
 
 const PARTS: PartKey[] = ["bark", "plank", "stone", "roof", "iron", "bronze", "pitch", "flame"];
@@ -233,6 +233,38 @@ describe("arrows (art 5.2, 5.7): a ballistic arc from the loose, pointing along 
     expect(pool.count).toBe(0);
     v.update(1000 + 1500, 0.016, () => false);
     expect(pool.count).toBe(1);
+    v.dispose();
+  });
+  it("DM7: a hit stays in the body at the hit point and moves (and turns) with it for 3-5 s; a miss stays in the ground", () => {
+    expect(STICK_S).toBeGreaterThanOrEqual(3);
+    expect(STICK_S).toBeLessThanOrEqual(5);
+    const v = new VillageView(testKit(), () => 0);
+    const pool = v.group.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh;
+    const body = { x: 20, y: 0, z: 0, a: 0 };
+    const bodyAt = (uid: number) => (uid === 7 ? body : null);
+    v.shoot({ x0: 0, y0: 0, x1: 20, y1: 0, fl: 0.5, h: 1, tw: 0, tg: 7 }, 0); // a hit on uid 7
+    v.shoot({ x0: 0, y0: 0, x1: 0, y1: 20, fl: 0.5, h: 0, tw: 0 }, 0); // a miss into the ground
+    const where = (k: number) => { const m = new THREE.Matrix4(), p = new THREE.Vector3(); pool.getMatrixAt(k, m); return p.setFromMatrixPosition(m); };
+    v.update(600, 0.016, () => false, bodyAt); // both landed
+    const hit0 = where(0).clone(), miss0 = where(1).clone();
+    body.x = 26; // the vampire runs on 6 m (scene x = map x)
+    v.update(2000, 0.016, () => false, bodyAt);
+    expect(where(0).x - hit0.x).toBeCloseTo(6, 5); // moved with the body
+    expect(where(1).distanceTo(miss0)).toBeCloseTo(0, 9); // the miss stays put
+    body.a = 90; // it turns: the arrow turns round it
+    const turned = stuckIn({ dx: 1, dy: 0, dz: 1.1, dir: [1, 0, 0], a: 0 }, body);
+    turned.pos.forEach((c, i) => expect(c).toBeCloseTo([26, 1, 1.1][i], 9));
+    turned.dir.forEach((c, i) => expect(c).toBeCloseTo([0, 1, 0][i], 9));
+    v.update(500 + 1000 * STICK_S - 100, 0.016, () => false, bodyAt);
+    expect(pool.count).toBe(2); // still there just before STICK_S
+    v.update(500 + 1000 * STICK_S + 100, 0.016, () => false, bodyAt);
+    expect(pool.count).toBe(0); // then gone
+    v.shoot({ x0: 0, y0: 0, x1: 20, y1: 0, fl: 0.5, h: 1, tw: 0, tg: 8 }, 10000); // its body out of sight: not drawn
+    v.update(10600, 0.016, () => false, bodyAt);
+    expect(pool.count).toBe(0);
+    for (let k = 0; k < MAX_ARROWS + 10; k++) v.shoot({ x0: 0, y0: 0, x1: 10, y1: 0, fl: 0.5, h: 0, tw: 0 }, 20000);
+    v.update(20600, 0.016, () => false, bodyAt);
+    expect(pool.count).toBe(MAX_ARROWS); // pooled (cto R4): never more instances than the pool
     v.dispose();
   });
   it("one geometry with colours (one draw call for the whole pool), ~0.75 m long", () => {

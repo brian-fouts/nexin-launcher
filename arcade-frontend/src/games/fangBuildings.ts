@@ -40,6 +40,23 @@ export function placeOf(b: Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">) {
   return { cx, cy, yaw: alongX(b) ? 0 : Math.PI / 2 };
 }
 
+/** Where a body is now (map x, y, feet height z, yaw a in degrees as the unit rows), or null when not shown. */
+export type BodyAt = (uid: number) => { x: number; y: number; z: number; a: number } | null;
+/** An arrow in the pool: its flight, its target (a hit) and, once landed in a body, where in it (art-director DM7). */
+interface Flight {
+  x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; fl: number; t0: number;
+  tg?: number; // the body it hit (fx h=1): it stays in that body, moving with it, for STICK_S
+  at?: { dx: number; dy: number; dz: number; dir: [number, number, number]; a: number }; // offset and yaw at the hit
+}
+
+/** A stuck arrow's place now: the offset (and direction) it landed with, turned by how far the body has turned since. */
+export function stuckIn(at: NonNullable<Flight["at"]>, body: { x: number; y: number; z: number; a: number }) {
+  const r = ((body.a - at.a) * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r);
+  const turn = (x: number, y: number): [number, number] => [x * c - y * s, x * s + y * c];
+  const [ox, oy] = turn(at.dx, at.dy), [dx, dy] = turn(at.dir[0], at.dir[1]);
+  return { pos: [body.x + ox, body.y + oy, body.z + at.dz] as [number, number, number], dir: [dx, dy, at.dir[2]] as [number, number, number] };
+}
+
 /** One arrow's flight (fx "arrow"): from (x0, y0) at bow height to (x1, y1), `fl` s from t0, peak dist/6 (art 5.2). */
 export function arrowAt(a: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; fl: number; t0: number }, t: number) {
   const k = Math.min(1, Math.max(0, (t - a.t0) / Math.max(0.05, a.fl)));
@@ -156,7 +173,7 @@ export class VillageView {
   private bushAt: [number, number][] = [];
   private bushKey = "";
   private arrows: THREE.InstancedMesh;
-  private flying: { x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; fl: number; t0: number }[] = [];
+  private flying: Flight[] = [];
   private ghost: THREE.Mesh | null = null;
   private ghostKey = "";
   private ghostMat = new THREE.MeshStandardMaterial({ color: "#d8c8a0", transparent: true, opacity: 0.45, depthWrite: false });
@@ -323,10 +340,11 @@ export class VillageView {
 
   /** fx "arrow": a new flight from the shooter (tower platform height when manned) to the target or the miss spot,
    *  leaving the bow `lo` ms after the fx (the soldier's shoot clip looses at SOLDIER_LOOSE). */
-  shoot(e: { x0: number; y0: number; x1: number; y1: number; fl: number; h: number; tw: number; lo?: number }, now: number) {
-    if (this.flying.length >= MAX_ARROWS) this.flying.shift();
+  shoot(e: { x0: number; y0: number; x1: number; y1: number; fl: number; h: number; tw: number; lo?: number; tg?: number }, now: number) {
+    if (this.flying.length >= MAX_ARROWS) this.flying.shift(); // the pool (cto R4): the oldest stuck arrow goes first
     this.flying.push({ x0: e.x0, y0: e.y0, z0: this.ground(e.x0, e.y0) + (e.tw ? 6.6 : 1.45), x1: e.x1, y1: e.y1,
-      z1: this.ground(e.x1, e.y1) + (e.h ? 1.1 : 0.05), fl: e.fl, t0: now / 1000 + (e.lo ?? 0) / 1000 });
+      z1: this.ground(e.x1, e.y1) + (e.h ? 1.1 : 0.05), fl: e.fl, t0: now / 1000 + (e.lo ?? 0) / 1000,
+      tg: e.h && e.tg !== undefined ? e.tg : undefined });
   }
 
   /** fx "bell": the bell swings. */
@@ -334,13 +352,19 @@ export class VillageView {
 
   /** Per frame: arrows along their arcs (then stuck, then gone; none before its loose), gate leaves toward open when
    *  one of your side is near, bells swinging. `near(x, y, r)` says whether a unit of the gate's side stands within r. */
-  update(now: number, dt: number, near: (x: number, y: number, r: number) => boolean) {
+  update(now: number, dt: number, near: (x: number, y: number, r: number) => boolean, bodyAt: BodyAt = () => null) {
     const t = (this.time = now / 1000);
     this.flying = this.flying.filter((a) => t - a.t0 < a.fl + STICK_S);
     let i = 0;
     for (const a of this.flying) {
       if (t < a.t0) continue; // still on the string
-      const f = arrowAt(a, t);
+      let f: { pos: [number, number, number]; dir: [number, number, number] } = arrowAt(a, t);
+      if (a.tg !== undefined && (f as ReturnType<typeof arrowAt>).landed) { // DM7: in the body, moving with it
+        const body = bodyAt(a.tg);
+        if (!body) continue; // out of sight (or gone): not drawn, never left hanging in the air
+        a.at ??= { dx: f.pos[0] - body.x, dy: f.pos[1] - body.y, dz: f.pos[2] - body.z, dir: f.dir, a: body.a };
+        f = stuckIn(a.at, body);
+      }
       const [sx, sz] = toScene(f.pos[0], f.pos[1]);
       const [dx, dz] = toScene(f.dir[0], f.dir[1]);
       const d = v3(dx, f.dir[2], dz);

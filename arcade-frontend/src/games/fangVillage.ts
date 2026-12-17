@@ -35,11 +35,11 @@ export const BOX: Record<Kind, [number, number, number] | null> = {
 /** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
  *  ground to place; R turns a wall or gate, Esc drops the pick. */
 export const BUILD_SHOP: ShopDef = {
-  title: "Build", key: "b", hint: "Click a building, then the ground near your hero",
+  title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true,
   items: [
     { key: "wall", hot: "1", placeholder: "▭" }, { key: "gate", hot: "2", placeholder: "⊓" }, { key: "tower", hot: "3", placeholder: "⊼" },
     { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },
-    { key: "storehouse", hot: "7", placeholder: "⌂" }, { key: "settler", hot: "8", placeholder: "☺" }, { key: "upgrade", hot: "9", placeholder: "▦" },
+    { key: "storehouse", hot: "7", placeholder: "⌂" }, { key: "settler", hot: "8", placeholder: "+" }, { key: "upgrade", hot: "9", placeholder: "▦" },
   ],
 };
 export const PICK_KEYS: Record<string, string> = Object.fromEntries(BUILD_SHOP.items.map((i) => [i.hot!, i.key]));
@@ -91,7 +91,7 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
  *  Build atlas (public/sprites/of-fire-and-fang-build/shop.json, frames food, water, fang-wood, fang-stone) at
  *  STOCK_ICON px; until the atlas is in, the slot shows no icon (never emoji). */
 export const STOCK_KEYS = ["food", "water", "fang-wood", "fang-stone"] as const;
-export const STOCK_ICON = 22;
+export const STOCK_ICON = 24; // art-director DM14: 24 px in the top bar
 /** The atlas group the top bar's stock icons come from (shop.loadGroupAtlas). */
 export const STOCK_ATLAS: ShopGroup = { title: "Stock", atlas: "shop", items: STOCK_KEYS.map((key) => ({ key, placeholder: key.replace("fang-", "")[0].toUpperCase() })) };
 export function stockCounters(v: Village, atlas?: Atlas | null): Resource[] {
