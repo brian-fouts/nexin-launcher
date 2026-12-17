@@ -497,3 +497,21 @@ describe("step 6: the vampire core's clips, bodies and tiles", () => {
     expect([...burning([5, 18, 7, 3]).entries()]).toEqual([[5, 1.8], [7, 0.3]]);
   });
 });
+
+describe("the scene viewer carries the sun burn (art 6.2)", () => {
+  it("maps the view's sun list to uid -> seconds in the sun, empty when nobody burns", async () => {
+    const { fangViewer } = await import("./fangLogic");
+    const v = fangViewer({ side: 1, u: 7, hidden: true }, 0.6, [7, 25, 12, 3]);
+    expect(v).toMatchObject({ side: 1, uid: 7, hidden: true, timeFactor: 0.6 });
+    expect([...v.burn]).toEqual([[7, 2.5], [12, 0.3]]);
+    expect(fangViewer(null, 1, undefined).burn.size).toBe(0);
+    expect(fangViewer(null, 1, undefined).side).toBe(0);
+  });
+  it("fang.ts draws the scene with it (the burn reaches fangScene's Viewer.burn)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node)
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(new URL("./fang.ts", import.meta.url), "utf8") as string;
+    expect(src).toMatch(/scene\.draw\([^)]*fangViewer\(me, factor\(speed\), sun, HUMANS\)\)/);
+    expect(src).toMatch(/sun = g\.sun;/);
+  });
+});

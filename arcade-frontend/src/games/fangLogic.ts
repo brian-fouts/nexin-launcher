@@ -483,6 +483,13 @@ export function burning(flat: readonly number[] | undefined): Map<number, number
   return out;
 }
 
+/** The scene's viewer for this frame: whose eyes (side, own unit, hidden look), the speed factor, and the vampires
+ *  burning in view (uid -> seconds in the sun, from the latest view's "sun" list: art 6.2 smoke + scorch). */
+export function fangViewer(me: { side?: number; u?: number; hidden?: boolean } | null, timeFactor: number,
+  sun: readonly number[] | undefined, humans = 0): { side: number; uid?: number; hidden: boolean; timeFactor: number; burn: Map<number, number> } {
+  return { side: me?.side ?? humans, uid: me?.u, hidden: !!me?.hidden, timeFactor, burn: burning(sun) };
+}
+
 /** Reaches (N5 melee timing: strike 2 m, feed / hide 2 m; fang_vampire NEST_PICK_R 4). */
 export const REACH = { strike: 2, body: 2, nest: 4 } as const;
 

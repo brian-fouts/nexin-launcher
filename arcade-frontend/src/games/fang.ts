@@ -11,7 +11,7 @@ import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, vampireInfo, type FangMe } from "./fangHud";
-import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
+import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, fangViewer, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
 /** The map's nest spots (the Nest tile dims away from them). */
@@ -59,6 +59,7 @@ export default function fang(c: GameCtx): GameClient {
   let hero: { x: number; y: number } | null = null;
   let tiles = false;
   let seen: UnitRow[] = [];
+  let sun: number[] | undefined; // the latest view's burning vampires [uid, s x 10, ...] (art 6.2)
   let dimmed = "";
   let levelSeen: number | undefined;
   let note: string | null = null;
@@ -204,6 +205,7 @@ export default function fang(c: GameCtx): GameClient {
       village = villageOf(g.r);
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       snaps.push({ u: unitRows(g.u), me: g.me }, now);
+      sun = g.sun;
       setTiles();
       paintBuild();
       const side = me?.side ?? HUMANS;
@@ -261,7 +263,7 @@ export default function fang(c: GameCtx): GameClient {
       scene.resize(w, h, dpr);
       const s = picked ? site() : null;
       scene.village.setGhost(s ? picked : null, s?.f ?? null);
-      scene.draw(now, dt, units, look, { side: me?.side ?? HUMANS, uid: me?.u, hidden: !!me?.hidden, timeFactor: factor(speed) });
+      scene.draw(now, dt, units, look, fangViewer(me, factor(speed), sun, HUMANS));
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
       (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
