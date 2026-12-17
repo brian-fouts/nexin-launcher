@@ -355,8 +355,10 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - Lights ≤ 32 and buildings ≤ 200 (cto caps). Building past a cap is a no-op, and the HUD hint slot says why.
 
 **N3. Economy**
-- A worker carries 5. Each load takes 5 s at the node. Gather rate = 5 / (2d/3 + 5) per s, with d = node-to-storehouse
-  distance in metres.
+- A worker carries **6** (step 5 review, 2026-12-17: was 5). Each load takes 5 s at the node. The walk home is at the
+  N1 carry speed (2.1 m/s), so gather rate = 6 / (d/3 + 5 + d/2.1) per s, with d = node-to-storehouse distance in
+  metres. The carry slowdown stays (a laden worker is visibly slower and easier to catch); the load went up instead of
+  the rates going down (owner rule: never starve the economy). The rates below hold within 2%.
   - Water at 30 m: 60 a day.
   - Wood at 45 m: 43 a day.
   - Berries at 60 m: 33 a day.
@@ -391,6 +393,15 @@ game-designer math check compares the code against this table. Step 10 retunes i
 | Alarm bell | 15 W + 5 St | 200 | |
 | Storehouse | 20 W | 400 | Delivery point; more than one allowed |
 
+- **Build times** (worker-seconds, step 5 review: OK): wall 4, gate 6, watchtower 15, torch 2, brazier 3, bell 5,
+  storehouse 12; stone upgrade instant. A closed 1v1 ring (22 walls, gate, 2 towers, 5 torches, bell) is ~140
+  worker-s, ~3% of day-1 labour: gathering is the cost, building is quick. Rebuilding a breached segment (4 s) next to
+  a bear is still a choice (a bear kills a worker in 3 s).
+- **Hunting gap (step 5 review):** step 5 has no human hunting and no herd regrowth, and no later step names them.
+  Berries alone give ceil(1.5 S0 / 5) x 5 food a day (15 at 1v1, 75 at 6v6) against a need of 2(S0 + H) (18, 108),
+  so a village without hunting starts losing people at dawn 4-5 and can never afford a settler. Hunting (12 food an
+  animal, carry x0.7) and the dawn regrowth ceil(0.25 x alive) must land with step 6's animal feeding, before the
+  step 9 playtest.
 - Enclosure radius r = 12 + 0.25 x S0 m, so perimeter P = 2πr: 88 m (22 segments) at 1v1, 151 m (38 segments) at 6v6.
 - **Day-1 preparation share** = labour for a closed wall + gate + towers (ceil(P/60) + floor(V/2)) + torches
   (P/20) + bell, divided by day-1 labour after upkeep.
