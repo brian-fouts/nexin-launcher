@@ -1256,6 +1256,27 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    - T1 (Mac, max load): median 1.37 ms, max 1.91 ms (Pi-equivalent ~2.9 ms at the B2 x2.1; target <= 10 ms); view
      bytes player 1 884, watcher 3 087, first + static 10 141. B1 not re-run: this step adds no 3D scene work (HUD,
      tiles and clip names only) and the pinned art image is a Docker pull; the verifier's live pass covers it.
+   - Review round 2 (game-designer N12 bot rules + artist efa2c4b4, 2026-12-17): vampire bots engage only when the
+     seen threat near the prey x 6 s <= half their blood, take a soldier/hero only alone at >= 75% blood, prefer
+     prey with nobody within 4 m, never share prey (or come within 8 m of another bot's), and break off (2 soldier /
+     hero strikes, arrows included; blood under half since the hunt began; or caught in a lit pool) to a dark spot
+     >= 10 m from every human they see, staying 15 m clear of it for 30 s; under half blood animals come first. They
+     never walk a straight way through a lit pool to prey, and steer every tick (a 4 Hz waypoint overshoot had a bot
+     ping-pong outside the Hollow until the sun burned it). Seeded Normal runs (tests): 6v6 night 1, 0 of 6 vampires
+     dead (5 seeds) and they feed on people; 1v1 three nights, the vampire lives; no engage over the threat cap.
+     **Flag (game-designer):** 1v1 three nights gives the vampire 0 human feeds (kept as a strict xfail test): the
+     Normal village is inside the brazier light (R 18) by nightfall, and at dusk the shade from the Hollow only
+     reaches ~40 m east (25% of cells shaded, the nest's shade region 16-60 cells), so the "leave at dusk through the
+     long dusk shade" straggler catch in the N12 math has no shaded way; L3 dies in ~5 s of sun. Client: the scene's
+     viewer carries `burn` from the view's `sun` list (smoke + scorch show in game); the vampire tiles wear the
+     artist's `act-*` Build atlas frames (bone SVG until the atlas loads). Nest models: the Terrain page's 4a pieces
+     (`fangLand.nestParts`, shared with the Terrain page, on flat ground in the game: crypt floor at the ground
+     without steps, root plate lifted 1 m) stand at every nest spot (cave -> Hollow, crypt and cellar -> Crypt,
+     deep-wood and hollow-tree -> Deep Wood), the spot being the sleeper's place deep in the mouth, mouth turned away
+     from the rock / ruin box behind it (else toward the village); a sleeping vampire at its nest faces into it.
+     They cast no shadow and add no server shade or collision (SH10 and the mask unchanged). **Gaps:** nest rock
+     casts no drawn shadow and units can walk through the model's side rocks and crypt walls (both need server
+     occluder boxes + an SH10 re-check); hollow-tree and cellar spots wear the nearest 4a piece.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
    (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.

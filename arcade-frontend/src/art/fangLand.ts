@@ -84,6 +84,117 @@ function place(g: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1,
   return g.clone().scale(sx, sy, sz).rotateY(ry).translate(x, y, z)
 }
 
+/** Rocks [x, y, z, sx, sy, sz, seed] merged into one geometry (each a lumpy rock, scaled, turned by its seed). */
+export function rockPile(list: [number, number, number, number, number, number, number][], detail = 3): THREE.BufferGeometry {
+  const geos = list.map(([x, y, z, sx, sy, sz, seed]) => place(rockGeometry(seed, detail), x, y, z, sx, sy, sz, seed))
+  const g = mergeGeometries(geos)!
+  geos.forEach((x) => x.dispose())
+  return g
+}
+
+export type NestKind = 'hollow' | 'crypt' | 'deepwood'
+/** Where the nest pieces' meshes go: the Terrain page's piece, or the game's nest group. */
+export type NestSink = {
+  mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean): unknown
+  rocks(list: [number, number, number, number, number, number, number][], mat?: THREE.Material, detail?: number): unknown
+}
+/** A nest's shape in its own frame: where a sleeper lies (on the ground, deepest in the mouth) and the mouth's
+ *  outward direction (x, z): the game turns and places the model by these (art 6.5). */
+export type NestShape = { sleep: THREE.Vector3; mouth: THREE.Vector2; plateC: THREE.Vector3; flat: THREE.Vector3 }
+const CRYPT = { W: 4.6, D: 6.2, z0: 0, floor: -1.6, top: 1.7 } // the crypt's front (with the door) at z0, the body runs north
+/** The game's deep-wood lift: on the map's flat ground (no pit) the plate and trunk stand this much higher, so the
+ *  root hollow's mouth keeps its stoop height. */
+export const DEEPWOOD_LIFT = 1.0
+
+/** The three nest spots' own geometry (art 4a: the cave under a rock shelf, the ruined crypt, the fallen giant's root
+ *  hollow), shared by the Terrain page and the game (art 6.5). `game`: on flat ground (the crypt's floor raised to the
+ *  ground without its steps, the root plate lifted); `r` the piece's random stream (the roots use it). */
+export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () => number, game = false): NestShape {
+  const none = v3(0, 0, 0)
+  switch (kind) {
+    case 'hollow': {
+  const rock = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
+  sink.rocks([
+    [-3.0, 1.1, -2.2, 2.0, 2.2, 2.6, 21], [3.0, 1.0, -2.0, 1.9, 2.0, 2.5, 23], [0, 1.6, -5.0, 4.6, 2.8, 2.2, 25],
+    [0.1, 3.25, -1.7, 4.4, 0.95, 3.1, 27], [-5.4, 0.4, 0.6, 1.2, 0.9, 1.1, 29], [5.0, 0.3, 0.9, 0.9, 0.7, 0.9, 31],
+  ], rock)
+  // the inside of the cave: its walls and roof seen through the mouth, darker (no sky reaches in)
+  const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#6a6460', key: 'rock-inner' })
+  cave.side = THREE.BackSide
+  sink.mesh(new THREE.BoxGeometry(2.6, 2.5, 3.6).translate(0, 1.0, -3.0), cave, false)
+      return { sleep: v3(0, 0, -2.2), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
+    }
+    case 'crypt': {
+  const stone = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { topMoss: 0.8, key: 'crypt' })
+  const g: THREE.BufferGeometry[] = []
+  const { W, D, z0, floor, top } = CRYPT
+  const up = game ? -floor : 0 // in the game the floor sits on the map's ground (no pit, no steps)
+  const wall = (x: number, z: number, w: number, d: number, y0: number, y1: number, seed: number, broken = 0.7) => g.push(roughBox(w, y1 - y0, d, seed, 0.06, broken).translate(x, (y0 + y1) / 2, z))
+  wall(-W / 2 + 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top, 41) // west
+  wall(W / 2 - 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top - 0.3, 43, 1.1) // east, more broken
+  wall(0, z0 - D + 0.25, W, 0.5, floor - 0.4, top + 0.5, 45) // back gable wall
+  wall(-1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 47) // front, either side of the door
+  wall(1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 49)
+  wall(0, z0 - 0.25, 1.0, 0.5, floor + 2.0, top, 51, 0.2) // over the doorway (2.0 m high)
+  g.push(roughBox(1.5, 0.28, 0.62, 53, 0.03).translate(0, floor + 2.12, z0 - 0.2)) // lintel
+  // roof: the west half of the gable, broken short; a fallen slab leaning on the east wall
+  g.push(roughBox(2.9, 0.26, D * 0.62, 55, 0.05).rotateZ(0.42).translate(-1.2, top + 0.55, z0 - D * 0.62))
+  g.push(roughBox(2.6, 0.24, 2.2, 57, 0.05).rotateZ(-0.9).rotateY(0.2).translate(W / 2 + 0.9, -0.2, z0 - 2.4))
+  // steps down to the door, between two retaining walls
+  if (!game) for (let i = 0; i < 6; i++) { const y = -0.27 * i, h = y - floor; g.push(new THREE.BoxGeometry(1.5, h, 0.58).translate(0, y - h / 2, z0 + 3.2 - i * 0.58)) }
+  if (!game) { wall(-1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 59, 0.15); wall(1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 61, 0.15) }
+  sink.mesh(mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x }))!.translate(0, up, 0), stone)
+  g.forEach((x) => x.dispose())
+  const dark = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#4a4644', key: 'crypt-inner' })
+  dark.side = THREE.BackSide
+  sink.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2 + up, z0 - D / 2), dark, false)
+  sink.rocks([[-3.6, 0, 1.6, 0.5, 0.35, 0.5, 63], [3.4, 0, 2.8, 0.4, 0.3, 0.45, 65]], stone, 2)
+      return { sleep: v3(0, 0, CRYPT.z0 - 2.5), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
+    }
+    case 'deepwood': {
+      const lift = game ? DEEPWOOD_LIFT : 0
+  const bark = photoMaterial(tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
+  const soil = triplanarMaterial(tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
+  soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
+  // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
+  const base = v3(-1.0, 2.2 + lift, -1.4), tip = v3(11, 0.6, -14) // falls to the north-east: the plate faces the south-west sun
+  const dir = tip.clone().sub(base).normalize()
+  const flat = v3(dir.x, 0, dir.z).normalize(), side = v3(-flat.z, 0, flat.x)
+  sink.mesh(limb(base.clone().addScaledVector(dir, 0.2), tip, 0.8, 0.35, 12, 2.0, 4), bark)
+  // the root plate: a ragged disc of earth 5 m across stood on edge where the tree tore out, its foot lifted off
+  // the ground so a dark way in opens under it
+  const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8 + lift, base.z - flat.z * 0.5)
+  const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
+  sink.mesh(plate, soil)
+  // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
+  const roots: THREE.BufferGeometry[] = []
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * Math.PI * 2 + r() * 0.25, rr = R * (0.35 + 0.6 * r())
+    const radial = side.clone().multiplyScalar(Math.cos(a)).add(v3(0, Math.sin(a), 0))
+    const on = plateC.clone().addScaledVector(radial, rr).addScaledVector(flat, -0.3)
+    const mid = on.clone().addScaledVector(radial, 0.3 + r() * 0.35).addScaledVector(flat, -(0.25 + r() * 0.35)).add(v3(0, -0.25, 0))
+    const end = mid.clone().addScaledVector(radial, 0.1 + r() * 0.25).addScaledVector(flat, -(0.05 + r() * 0.25)).add(v3(0, -(0.9 + r() * 1.1), 0))
+    if (end.y < 0.05) end.y = 0.05 + r() * 0.2
+    const th = 0.07 + (1 - rr / R) * 0.12
+    roots.push(limb(on, mid, th, th * 0.6, 5, 1.0), limb(mid, end, th * 0.6, th * 0.15, 5, 1.0))
+  }
+  // and a ragged fringe of hair roots hanging over the way in
+  for (let i = 0; i < 16; i++) {
+    const x = (i / 15 - 0.5) * 2.6, from = plateC.clone().addScaledVector(side, x).add(v3(0, -R * 0.86 + Math.abs(x) * 0.25, 0)).addScaledVector(flat, -0.35)
+    roots.push(limb(from, from.clone().add(v3((r() - 0.5) * 0.15, -0.3 - r() * 0.4, 0)).addScaledVector(flat, -0.08), 0.03, 0.008, 4, 1.0))
+  }
+  sink.mesh(mergeGeometries(roots)!, bark)
+  roots.forEach((g) => g.dispose())
+  // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
+  const den = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 1.5, 1.8)
+  const denC = plateC.clone().addScaledVector(flat, 0.5).add(v3(0, game ? -plateC.y : -4.05, 0))
+  den.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(1, 0, 0), flat)).translate(denC.x, denC.y, denC.z)
+  sink.mesh(den, new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 1, side: THREE.BackSide }), false)
+      return { sleep: v3(denC.x, 0, denC.z), mouth: new THREE.Vector2(-flat.x, -flat.z), plateC, flat }
+    }
+  }
+}
+
 export type FangView = { camera: [number, number, number]; target: [number, number, number]; radius: number }
 
 /** Spots for a ring of far forest round a piece (between `from` and `to` metres), clumped, deterministic. */
@@ -165,11 +276,13 @@ export class FangLand {
     return this.add(new THREE.Mesh(geo, mat), cast)
   }
 
+  private sink(): NestSink {
+    return { mesh: (g, m, c) => this.mesh(g, m, c), rocks: (l, m, d) => this.rocks(l, m, d) }
+  }
+
   private rocks(list: [number, number, number, number, number, number, number][], mat?: THREE.Material, detail = 3) {
     const m = mat ?? triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.6, key: 'rock' })
-    const geos = list.map(([x, y, z, sx, sy, sz, seed]) => place(rockGeometry(seed, detail), x, y, z, sx, sy, sz, seed))
-    this.mesh(mergeGeometries(geos)!, m)
-    geos.forEach((g) => g.dispose())
+    this.mesh(rockPile(list, detail), m)
   }
 
   /** Bracken (autumn fern) clumps: arching fronds of the scanned fern card, green going rust-brown to the tips. */
@@ -376,47 +489,17 @@ export class FangLand {
       }
       case 'hollow': {
         this.view = { camera: [2.5, 6.5, 15], target: [0, 1.5, -1.5], radius: 14 }
-        const rock = triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
-        this.rocks([
-          [-3.0, 1.1, -2.2, 2.0, 2.2, 2.6, 21], [3.0, 1.0, -2.0, 1.9, 2.0, 2.5, 23], [0, 1.6, -5.0, 4.6, 2.8, 2.2, 25],
-          [0.1, 3.25, -1.7, 4.4, 0.95, 3.1, 27], [-5.4, 0.4, 0.6, 1.2, 0.9, 1.1, 29], [5.0, 0.3, 0.9, 0.9, 0.7, 0.9, 31],
-        ], rock)
-        // the inside of the cave: its walls and roof seen through the mouth, darker (no sky reaches in)
-        const cave = triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#6a6460', key: 'rock-inner' })
-        cave.side = THREE.BackSide
-        this.mesh(new THREE.BoxGeometry(2.6, 2.5, 3.6).translate(0, 1.0, -3.0), cave, false)
+        nestParts('hollow', this.tex, this.sink(), r)
         this.ferns([[-1.9, 0, 1.0, 0.8], [2.0, 0, 1.4, 0.7], [-4.5, 0, 2.6, 1], [4.4, 0, 2.6, 0.9]])
         tree('spruce', -6.5, 7.5); tree('spruce', 6.8, 8.5, 0.9); tree('oak', -8, -9); tree('spruce', 5, -10); tree('birch', 10, -3)
         return { inner: 36, h: (x, z) => baseHeight(x, z) * 0.4 + 0.25 * smoothstep(3, 8, -z), w: (x, z) => { const mouth = smoothstep(3.2, 1.0, Math.hypot(x * 0.8, z + 1.0)); const f = 0.75; return [(1 - mouth) * (1 - f), (1 - mouth) * f, mouth] } }
       }
       case 'crypt': {
         this.view = { camera: [6, 7, 14], target: [0, 0, -1.5], radius: 14 }
-        const stone = triplanarMaterial(this.tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { topMoss: 0.8, key: 'crypt' })
-        const g: THREE.BufferGeometry[] = []
-        const W = 4.6, D = 6.2, z0 = 0 // the crypt's front (with the door) at z0, the body runs north
-        const floor = -1.6, top = 1.7
-        const wall = (x: number, z: number, w: number, d: number, y0: number, y1: number, seed: number, broken = 0.7) => g.push(roughBox(w, y1 - y0, d, seed, 0.06, broken).translate(x, (y0 + y1) / 2, z))
-        wall(-W / 2 + 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top, 41) // west
-        wall(W / 2 - 0.25, z0 - D / 2, 0.5, D, floor - 0.4, top - 0.3, 43, 1.1) // east, more broken
-        wall(0, z0 - D + 0.25, W, 0.5, floor - 0.4, top + 0.5, 45) // back gable wall
-        wall(-1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 47) // front, either side of the door
-        wall(1.4, z0 - 0.25, 1.8, 0.5, floor - 0.4, top, 49)
-        wall(0, z0 - 0.25, 1.0, 0.5, floor + 2.0, top, 51, 0.2) // over the doorway (2.0 m high)
-        g.push(roughBox(1.5, 0.28, 0.62, 53, 0.03).translate(0, floor + 2.12, z0 - 0.2)) // lintel
-        // roof: the west half of the gable, broken short; a fallen slab leaning on the east wall
-        g.push(roughBox(2.9, 0.26, D * 0.62, 55, 0.05).rotateZ(0.42).translate(-1.2, top + 0.55, z0 - D * 0.62))
-        g.push(roughBox(2.6, 0.24, 2.2, 57, 0.05).rotateZ(-0.9).rotateY(0.2).translate(W / 2 + 0.9, -0.2, z0 - 2.4))
-        // steps down to the door, between two retaining walls
-        for (let i = 0; i < 6; i++) { const y = -0.27 * i, h = y - floor; g.push(new THREE.BoxGeometry(1.5, h, 0.58).translate(0, y - h / 2, z0 + 3.2 - i * 0.58)) }
-        wall(-1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 59, 0.15); wall(1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 61, 0.15)
-        this.mesh(mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x }))!, stone)
-        g.forEach((x) => x.dispose())
-        const dark = triplanarMaterial(this.tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#4a4644', key: 'crypt-inner' })
-        dark.side = THREE.BackSide
-        this.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2, z0 - D / 2), dark, false)
-        this.rocks([[-3.6, 0, 1.6, 0.5, 0.35, 0.5, 63], [3.4, 0, 2.8, 0.4, 0.3, 0.45, 65]], stone, 2)
+        nestParts('crypt', this.tex, this.sink(), r)
         this.ferns([[-3.4, 0, -1.2, 0.9], [3.2, 0, 0.8, 0.8], [-2.8, 0, -7.2, 1]])
         tree('oak', -7.5, 5.5); tree('spruce', 7, -9); tree('birch', -6, -10); tree('spruce', -10, -3, 0.9)
+        const { W, D, z0, floor } = CRYPT
         const inPit = (x: number, z: number) => Math.abs(x) < 1.25 && z > z0 - 0.4 && z < z0 + 3.6
         const inside = (x: number, z: number) => Math.abs(x) < W / 2 - 0.2 && z < z0 - 0.1 && z > z0 - D + 0.3
         return {
@@ -427,43 +510,7 @@ export class FangLand {
       }
       case 'deepwood': {
         this.view = { camera: [-12, 5.0, 11], target: [-0.5, 1.3, -1.5], radius: 18 }
-        const bark = photoMaterial(this.tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg')
-        const soil = triplanarMaterial(this.tex, 'mud_diff.jpg', 'mud_nor.jpg', 2.35, { roughness: 0.95, key: 'soil' })
-        soil.color.setScalar(1.7) // fresh torn earth reads lighter than the trodden bank mud
-        // the fallen giant: its root end rests high on the torn-up root plate, the crown end on the ground far behind
-        const base = v3(-1.0, 2.2, -1.4), tip = v3(11, 0.6, -14) // falls to the north-east: the plate faces the south-west sun
-        const dir = tip.clone().sub(base).normalize()
-        const flat = v3(dir.x, 0, dir.z).normalize(), side = v3(-flat.z, 0, flat.x)
-        this.mesh(limb(base.clone().addScaledVector(dir, 0.2), tip, 0.8, 0.35, 12, 2.0, 4), bark)
-        // the root plate: a ragged disc of earth 5 m across stood on edge where the tree tore out, its foot lifted off
-        // the ground so a dark way in opens under it
-        const R = 2.5, plateC = v3(base.x - flat.x * 0.5, 2.8, base.z - flat.z * 0.5)
-        const plate = rootPlate(R, 0.75, 7).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), flat.clone().negate())).translate(plateC.x, plateC.y, plateC.z)
-        this.mesh(plate, soil)
-        // roots: out of the plate's face and rim, arching out and drooping to the earth; thick near the middle
-        const roots: THREE.BufferGeometry[] = []
-        for (let i = 0; i < 22; i++) {
-          const a = (i / 22) * Math.PI * 2 + r() * 0.25, rr = R * (0.35 + 0.6 * r())
-          const radial = side.clone().multiplyScalar(Math.cos(a)).add(v3(0, Math.sin(a), 0))
-          const on = plateC.clone().addScaledVector(radial, rr).addScaledVector(flat, -0.3)
-          const mid = on.clone().addScaledVector(radial, 0.3 + r() * 0.35).addScaledVector(flat, -(0.25 + r() * 0.35)).add(v3(0, -0.25, 0))
-          const end = mid.clone().addScaledVector(radial, 0.1 + r() * 0.25).addScaledVector(flat, -(0.05 + r() * 0.25)).add(v3(0, -(0.9 + r() * 1.1), 0))
-          if (end.y < 0.05) end.y = 0.05 + r() * 0.2
-          const th = 0.07 + (1 - rr / R) * 0.12
-          roots.push(limb(on, mid, th, th * 0.6, 5, 1.0), limb(mid, end, th * 0.6, th * 0.15, 5, 1.0))
-        }
-        // and a ragged fringe of hair roots hanging over the way in
-        for (let i = 0; i < 16; i++) {
-          const x = (i / 15 - 0.5) * 2.6, from = plateC.clone().addScaledVector(side, x).add(v3(0, -R * 0.86 + Math.abs(x) * 0.25, 0)).addScaledVector(flat, -0.35)
-          roots.push(limb(from, from.clone().add(v3((r() - 0.5) * 0.15, -0.3 - r() * 0.4, 0)).addScaledVector(flat, -0.08), 0.03, 0.008, 4, 1.0))
-        }
-        this.mesh(mergeGeometries(roots)!, bark)
-        roots.forEach((g) => g.dispose())
-        // the den: a dark hollow under the plate and the trunk, its mouth about 1.8 m wide and 1.3 m high: a human stoops in
-        const den = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1.4, 1.5, 1.8)
-        const denC = plateC.clone().addScaledVector(flat, 0.5).add(v3(0, -4.05, 0))
-        den.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(1, 0, 0), flat)).translate(denC.x, denC.y, denC.z)
-        this.mesh(den, new THREE.MeshStandardMaterial({ color: '#120e0b', roughness: 1, side: THREE.BackSide }), false)
+        const { plateC, flat } = nestParts('deepwood', this.tex, this.sink(), r)
         this.ferns([[-6, 0, 1.5, 1.1], [-4, 0, 3.0, 0.9], [-7.5, 0, -2, 1], [0, 0, 2.5, 1], [2.5, 0, -4.5, 1.1], [-5.5, 0, -4, 0.9]])
         tree('spruce', -9, -11); tree('spruce', -13, -5); tree('oak', 4, 6); tree('spruce', -3, -10); tree('spruce', 8, 2.5, 0.9); tree('birch', 13, -4); tree('spruce', -18, -9)
         const pit = (x: number, z: number) => Math.hypot(x - (plateC.x - flat.x * 0.5), (z - (plateC.z - flat.z * 0.5)) * 1.2)

@@ -16,7 +16,8 @@ import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, boulderGeometry, buildProxies, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
-import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
+import { nestParts, rand, rockGeometry, rockPile, roughBox, torchParts, type NestSink } from "../art/fangLand";
+import { modelYaw, nestPlaces, sleepFacing, type NestModel, type NestPlace } from "./fangNests";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import {
@@ -269,6 +270,7 @@ export class FangScene {
     this.buildGround();
     this.buildRiver();
     this.buildRocks();
+    this.buildNests();
     this.buildResources();
     this.kit = new FangBuildingKit(this.tex);
     this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
@@ -421,6 +423,44 @@ export class FangScene {
       px.receiveShadow = false;
       boxes.forEach((g) => g.dispose());
     }
+  }
+
+  /** The nest models (art 6.5: the Terrain page's 4a pieces, fangLand nestParts on flat ground) at the map's nest
+   *  spots, each turned so its mouth faces out (fangNests) and placed so the server's spot is the sleeper's place deep
+   *  in the mouth. They cast nothing (SH7: the server's shade there is the roofed cover rule, unchanged) and receive
+   *  the scene's shadows; one model is built per kind and shared by its spots. */
+  readonly nests: NestPlace[] = nestPlaces();
+  private buildNests() {
+    const built = new Map<NestModel, { group: THREE.Group; shape: ReturnType<typeof nestParts> }>();
+    const model = (kind: NestModel) => {
+      let b = built.get(kind);
+      if (!b) {
+        const group = new THREE.Group();
+        const sink: NestSink = {
+          mesh: (g, m) => group.add(new THREE.Mesh(g, m)),
+          rocks: (list, m, detail) => group.add(new THREE.Mesh(rockPile(list, detail), m ?? triplanarMaterial(this.tex, "rock_diff.jpg", "rock_nor.jpg", 3.0, { topMoss: 0.6, key: "rock" }))),
+        };
+        const shape = nestParts(kind, this.tex, sink, rand(kind.length * 31 + 7), true);
+        b = { group, shape };
+        built.set(kind, b);
+      }
+      return b;
+    };
+    const root = new THREE.Group();
+    root.name = "nests";
+    for (const p of this.nests) {
+      const { group, shape } = model(p.model);
+      const g = built.get(p.model)!.group.parent ? group.clone() : group; // the first spot takes the built one
+      const yaw = modelYaw(shape.mouth, p.face);
+      g.rotation.y = yaw;
+      const off = shape.sleep.clone().applyAxisAngle(v3(0, 1, 0), yaw);
+      const [sx, sz] = toScene(p.x, p.y);
+      g.position.set(sx - off.x, ground(p.x, p.y), sz - off.z);
+      g.userData.nest = p;
+      root.add(g);
+    }
+    this.keep(root, false); // receive only (clones share geometry and materials: kept once each by Set below)
+    this.owned = [...new Set(this.owned)];
   }
 
   /** Wood nodes (log pile, chopping block, a big readable axe), the quarry (chiselled blocks, broken edges, loose
@@ -755,7 +795,8 @@ export class FangScene {
       const [sx, sz] = toScene(u.x, u.y);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(u.x, u.y), sz);
-      a.root.rotation.y = yawOf(u.a);
+      const lie = u.kind === KIND.vampire && u.state === STATE.sleeping ? sleepFacing(u.x, u.y, this.nests) : null;
+      a.root.rotation.y = yawOf(lie ?? u.a); // asleep at its nest: head to the back of the mouth (art 6.5)
       const clip = clipFor(u.kind, u.state);
       this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
