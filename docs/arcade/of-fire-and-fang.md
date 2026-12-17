@@ -518,11 +518,13 @@ Step 10 recomputes every cell's margin from the built numbers. A cell flips only
 Strategy shares in bot play aren't measured (no simulation). Viability = each strategy has ≥ 1 winning cell with a
 margin ≥ 1.2.
 
-**N11. Sight and evidence**
+**N11. Sight and evidence** (night sight updated in the step 6a brief, 2026-12-17, owner night-vision rule)
 - Humans see 40 m by day and 8 m at night unlit. A lit pool is visible to anyone in line of sight within 30 m.
-  Towers add 15 m.
-- Vampires see 30 m at night and lit pools from 50 m. By day the vampire player sees through its creatures: bear
-  25 m, boar 20 m, wolf 35 m.
+  Towers add 15 m. The 8 m unlit range sees humans, animals and creatures, **never a vampire**: a vampire is seen
+  only per N13 (lit enough, or touch / attack).
+- Vampires see **40 m at night** (night vision = the human day range; was 30 m) and lit pools from 50 m. By day a
+  vampire's own eyes see 30 m from shade; the player also sees through its creatures: bear 25 m, boar 20 m, wolf 35 m.
+  Shade and darkness never hide humans from vampires.
 - Bell: rung when a villager within 20 m sees a vampire or creature; heard by humans within 120 m (village-wide).
 - Evidence lasts until the end of the next day (≤ 540 s), cap 40 (oldest removed first). Its direction points to
   the vampire's nest at the time of the kill, ±20°.
@@ -536,7 +538,59 @@ margin ≥ 1.2.
 | Human plan | 60% of perimeter lit, 1 tower | Full preparation by dusk | Full preparation + stone by day 3 + raid on evidence |
 | Vampire plan | Never hides, no creatures, fixed nest | Hides 50%, 1 creature | Hides all, 2-3 creatures for siege, moves nest after evidence |
 
-**N13. Feedback**
+**N13. Shade and light** (game-designer, step 6a brief, 2026-12-17; cto SH1-SH12 / CL1-CL6 carry the build rules)
+- **Sun** (SH1, confirmed): azimuth 90° + 180° s (east -> south -> west), elevation E = E_min + (E_max - E_min) sin(πs)
+  with **E_min 10°** (built 8°: set to 10°, inside the art range 8-12°, and the cto L_max cap assumes it),
+  **E_max 50°**; **moon E_max 35°**. Shadow length = h cot E:
+
+| Caster (top height) | Dawn/dusk 10° | 30° | Noon 50° |
+|---|---|---|---|
+| Wall/gate 2.8 m | 15.9 m | 4.8 m | 2.3 m |
+| Storehouse 3.5 m | 19.8 m | 6.1 m | 2.9 m |
+| Watchtower 8.2 m | 46.5 m | 14.2 m | 6.9 m |
+| Tree crown top 12 m | 68 m | 21 m | 10.1 m |
+
+  - What this teaches: **dawn and dusk are the vampire's hours** (a tower's shadow crosses the whole 1v1 enclosure,
+    r = 14 m); **noon is the humans' hour** (walls shade a 2.3 m strip). At the old fixed 45° a 12 m crown shaded 12 m;
+    at noon it is 10.1 m, so north-south sun gaps widen by ~16% of caster height at noon (level-designer re-check).
+  - Fastest shade edge: tall-caster tips at dawn/dusk shrink or grow up to ~2.4 m/s (h 10 m, dE/dt 0.42°/s), below
+    vampire speed 4.5 m/s: a vampire that moves when warned always outruns it.
+- **Light level** (CL1; built values differ, change to these): sun 1.0; shade **0.3**; deep shade / roofed **0.15**;
+  moon **0.15**, moon shade **0.05**; **T_detect 0.4** (built: shade 0.35, moon 0.1, CONCEAL 0.5).
+  - Light pool (torch R 10 m, brazier R 18 m, N4): **pool(d) = 1 - 0.6 (d/R)^2 for d ≤ R, else 0**, light =
+    max(sky, pools). So the pool edge is exactly T_detect: **"inside the drawn pool = seen, outside = hidden"**.
+    *Why:* the built 1 - (d/R)^2 with 0.5 reveals only within R/√2 = 7.1 m of a 10 m torch; on a 1v1 ring (5 torches,
+    17.6 m apart, vampire 2.2 m off the torch line) 21 of 88 m of wall face (24%) would look lit but hide a breaching
+    vampire, breaking N8's prepared margin. The renderer's pool falloff ends at R (one constant set, CL1 pair).
+  - Consequence (v1): detection is binary and readable. By day: sun = seen within 40 m, any shade = hidden. By night:
+    inside a pool = seen within 30 m (towers 45 m), anywhere else = hidden. Deep-shade and moon values change the
+    look only (all < 0.4), so the SH6 server moon layer is not needed for gameplay in v1 (render only; cto may defer
+    it). They are kept so later light verbs (CL5: carried torches by day, flares) have room.
+- **Torch cover rule** (N4 update): full cover of a wall face needs torch spacing ≤ 2 sqrt(R^2 - o^2) with o 2.2 m
+  = **19.5 m (torch), 35.7 m (brazier)**; plan for **ceil(P/18) torches** (was P/20): 1v1 5 torches (unchanged),
+  6v6 9 (was 8; 8 leave 18.9 m spacing = dark slivers). +3 W, +2 W a night: no economy cut.
+- **Reveal exceptions** (owner-settled; only to the character involved, never shared, CL2):
+  - **Touch range 1.5 m** centre to centre (two 0.35 m bodies + arm's reach; inside one 2 m nav cell, so a human
+    walking a 1-cell shaded alley always finds a vampire standing in it). Reveal lasts while within 1.5 m **+ 3 s**
+    (covers the Easy bot reaction 1.2 s + a shout).
+  - **Attack / feed reveal: 5 s after each hit or feed tick** to the character attacked. At 4.5 m/s the vampire is
+    22 m away by then, so a survivor sees which way it went, then loses it in shade. A hero fighting back gets
+    5 s x 8 dps = 40 damage (38% of an L3) per renewal: fighting back matters.
+  - Attacking a **building** reveals nothing (no character involved): an unlit segment is breached unseen (N8).
+- **L1-2 vampires and moving shade** (SH5):
+  - **Window W = 3 buckets** (12.5 s at Normal, 2.5° azimuth each; x speed factor). L1-2 path only on cells shaded
+    for the next W; `shade_ends_in` shows in the HUD status slot from 12.5 s down.
+  - **Auto-retreat starts at shade_ends_in ≤ 2 s** (before the sun arrives), not after. **Grace 2 s** of no sun
+    damage after sudden shade loss (a shading building destroyed): covers a 9 m retreat. Why: L1 dies in 2.9 s of sun
+    (75 HP), L2 in 4.5 s; with the default formula a caught L1 is dead before a player can react. Owner rule "won't
+    let them path into daylight": an L1-2 never burns from shade motion alone.
+- **Shade gaps per nest tier vs the L3 hop** (worst of the 72 buckets, SH10): A ≤ 13 m (= the L3 safe hop, 23% of
+  max blood), B ≤ 10 m (15%), C ≤ 5 m (5.5%). Built under the fixed sun: A 10, B 8, C 0; the noon widening above can
+  push A/B to ~12/~10 m, so re-check at every bucket. Every nest spot shaded all 72 buckets (roofed covers pass).
+- **Hiding numbers summary:** a vampire is invisible to humans when light < 0.4 (day shade, night outside pools),
+  except to the one character within 1.5 m (+3 s) or attacked (+5 s). Bots use the same `detects()`.
+
+**N14. Feedback**
 - The first-match hint order is in the plan (steps 5 and 8).
 - End-of-match summary lines come from the server event log and name the choice behind each result. Examples:
   - "6 villagers caught outside after dusk"
@@ -548,6 +602,10 @@ margin ≥ 1.2.
   - For the vampire: "burned at the crypt", "starved".
 - Live HUD feedback: "wall breached" in the bell direction, sun hop time left (status slot), ritual odds before
   channelling (info slot).
+- Shade and light (step 6a): vampire status slot shows in shade / in sun and hidden / visible from server values;
+  `shade_ends_in` counts down from 12.5 s for L1-2. Summary lines: "burned: 3.1 s in the sun (dusk shade moved)",
+  "seen in the north torch pool", "found by touch in the storehouse shadow", "<n> killed by an unseen vampire in
+  the shade of <building>", "east wall: 4 m unlit between torches".
 
 ### Map brief (step 3, level-designer)
 
@@ -585,7 +643,7 @@ All distances are path lengths on the nav grid at 3 m/s. The validator checks th
 5. The kill cycle from area C allows ≤ 6 kills a night, and from A ≤ 9 (the trade-off holds).
 6. Every counter-matrix strategy has ≥ 1 winning cell with margin ≥ 1.2 and ≥ 1 losing cell.
 7. All counts stay within the cto caps (60 villagers, 18 + 30 creatures, 200 buildings, 40 evidence, 32 lights).
-8. Steps 5-9: built constants match N1-N12 (or the table is updated with the reason); the pacing target (L5 by
+8. Steps 5-9: built constants match N1-N13 (or the table is updated with the reason); the pacing target (L5 by
    night 2-3 at 1.5 feeds a night) still holds.
 
 ### Map built (step 3, level-designer, 2026-12-16): "Fang Vale"
@@ -615,6 +673,31 @@ All distances are path lengths on the nav grid at 3 m/s. The validator checks th
 - **Budgets:** 897 trees, 11 occluders, heightfield 256², map JSON 221 KB / 23 KB gzipped, hash in the view (N2).
 - **Close margins:** C kills 5.97 vs 6; B1 51.6 s vs 50; bear den 59.6 s vs 70 (ok). Sun is fixed from the south at
   45°: a box of height h shades h m north of it (one rule for rocks, ruins and buildings, the H4 bitmap).
+
+### Step 6a brief: shade and light (game-designer, 2026-12-17)
+
+Numbers in N13 (and N11, N4 torch rule, N14 feedback). In-match introduction order (no levels; the day cycle is the
+progression): day 1 noon, short shade, the village is safe in the sun (humans learn walls shade little); dusk 1,
+shadows stretch across the village and torches light (the vampire learns pools reveal, shadows hide); night 1, the
+pool edge is the visibility edge (humans learn to close dark gaps); day 2+, L3+ hops between shadows (13 m at L3),
+dawn/dusk become the dangerous hours. One new idea per phase; nothing new arrives at noon.
+Choice viability: hiding needs no specific build (any shade works), and every hide has a counter (light, walking in
+pairs/touch, sunlit clearings at noon); torches are never mandatory (a dark segment is a choice with N8's 1-3 losses).
+Readable failure: the vampire always sees hidden/visible and the shade countdown; humans get summary lines naming
+the dark spot or the shadow.
+
+**Done means (step 6a; level-designer + game-dev, checked by game-designer with numbers)**
+1. Constants equal N13: E_min 10°, E_max 50°, moon 35°; sun 1.0, shade 0.3, deep/roofed 0.15, moon 0.15/0.05,
+   T_detect 0.4; pool(d) = 1 - 0.6(d/R)^2: light at d = R is 0.40 ± 0.01 (torch and brazier).
+2. Shadow length of a single box at E 10° / 50° = h cot E ± 1 cell (2.8 m wall: 15.9 / 2.3 m).
+3. Touch 1.5 m, touch reveal +3 s, attack reveal +5 s, per character only (CL2 leak test: teammate beside gets nothing).
+4. L1-2: W = 3 buckets; auto-retreat at shade_ends_in ≤ 2 s; grace 2 s; 0 sun damage to an L1-2 from moving shade
+   over a full day (test across all 72 buckets).
+5. Level-designer, all 72 buckets: every nest spot shaded; worst sunlit gap A ≤ 13 m, B ≤ 10 m, C ≤ 5 m; L1-2
+   shade-only path or "night exit only" per spot; table of worst gap + bucket per area in the tuning record.
+6. Default village (1v1 and 6v6) with ceil(P/18) torches: every point on the outer wall face within R of a lit torch
+   (0 m of dark wall face); report dark metres at P/20 for comparison.
+7. HUD in-shade/in-sun flips within 0.5 m of the drawn shadow edge (gate tolerance) at dawn, noon and dusk.
 
 ## Plan v1 (planned 2026-12-16)
 
