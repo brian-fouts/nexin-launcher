@@ -985,7 +985,7 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
-        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG])
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
                   tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
@@ -999,6 +999,8 @@ class Village:
                 continue
             t = self.units.get(a[1])
             if a[2] and t is not None and t.alive:
+                if t.kind == self.VAMPIRE and a[4] in (self.SOLDIER, self.HERO):
+                    self.count_hit(t)  # an arrow from a soldier is one of its strikes (N12 bot break off)
                 t.hp -= a[3]
                 if t.hp <= 0:
                     self.kill(t.uid)

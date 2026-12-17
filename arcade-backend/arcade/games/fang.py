@@ -150,6 +150,11 @@ class Unit:
         self.drag = None
         self.body = None
         self.left_bodies = set()
+        self.hits_taken, self.last_hit = 0, -1e9  # vampire bots: strikes taken from soldiers / heroes (N12 break off)
+        self.prey = None  # vampire bots: the prey it hunts (no two bots on one prey)
+        self.engage_blood = 1.0  # vampire bots: blood share when the hunt began (break off when it falls under 50%)
+        self.flee = None  # vampire bots: the dark / shaded spot it runs to after breaking off
+        self.calm = None  # vampire bots: (x, y, until): no engaging within CALM_R of x, y before until
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):

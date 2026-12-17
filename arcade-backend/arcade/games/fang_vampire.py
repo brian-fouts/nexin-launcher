@@ -48,6 +48,18 @@ HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 VAMPIRE_ACTS = ("feed", "hide", "nest")
+# N12 vampire bot engage and break-off rules (step 6 review round 2)
+THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
+THREAT_S = 6.0  # threat (dps) x this many seconds (kill + feed) ...
+THREAT_SHARE = 0.5  # ... must be at most this share of the bot's current blood
+CROWD_R = 4.0  # prefer prey with no other human this close (out of touch range of the strike spot)
+CLAIM_R = 8.0  # no two vampire bots on one prey or within this of each other's prey
+BIG_PREY_BLOOD = 0.75  # a soldier / hero only when alone and blood >= 75% of max
+BREAK_BLOOD = 0.5  # break off under 50% blood (and feed on animals before humans)
+BREAK_HITS = 2  # ... or after 2 strikes from soldiers / heroes
+HIT_FORGET_S = 10.0  # strikes older than this no longer count (not in the tables)
+FLEE_CLEAR = 10.0  # run to a dark / shaded spot at least this far from every human it sees
+CALM_R, CALM_S = 15.0, 30.0  # then no engaging within 15 m of that spot for 30 s
 
 # vampire / body states in the view (fang.Unit.state; 0-24 are taken: idle, moving, grazing, dead, villager work)
 FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
@@ -523,11 +535,19 @@ class VampireCore:
         """Damage `t` by `dmg` from unit `by`: a vampire's hit reveals it to the one it hits (CL2)."""
         if by is not None and by.kind == self.VAMPIRE:
             self.on_vampire_hit(by, t)
+        if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
+            self.count_hit(t)
         t.hp -= dmg
         if t.hp <= 0:
             self.kill(t.uid, by=by.uid if by is not None else None)
             if t.kind == self.VAMPIRE:
                 self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
+
+    def count_hit(self, v):
+        """A strike (blow or arrow) from a soldier or hero on vampire v: N12 bots break off after 2 recent ones."""
+        if self.t - v.last_hit > HIT_FORGET_S * self._f():
+            v.hits_taken = 0
+        v.hits_taken, v.last_hit = v.hits_taken + 1, self.t
 
     def _villager_melee(self, u):
         """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee); a soldier
@@ -614,68 +634,157 @@ class VampireCore:
             m = self.memory[u.uid] = Sightings(forget=6.0)
         return m
 
+    def _dps_of(self, x):
+        return {self.SOLDIER: DPS["soldier"], self.HERO: DPS["hero"], self.VILLAGER: DPS["worker"]}.get(x.kind, 0.0)
+
+    def _seen_humans(self):
+        """The living humans the vampires' side sees now (fair perception: its sight pass, nothing more)."""
+        out = []
+        for uid in self.seen[self.VAMPIRES_SIDE]:
+            x = self.units.get(uid)
+            if x is not None and x.alive and x.side == self.HUMANS_SIDE:
+                out.append(x)
+        return out
+
+    def bot_threat(self, prey, px=None, py=None, humans=None):
+        """N12: the summed dps of every human the bot's side sees within THREAT_R of the prey, the prey left out."""
+        px = prey.x if px is None else px
+        py = prey.y if py is None else py
+        return sum(self._dps_of(h) for h in (self._seen_humans() if humans is None else humans)
+                   if h is not prey and math.hypot(h.x - px, h.y - py) <= THREAT_R)
+
+    def bot_affords(self, u, threat):
+        """N12: engage only if threat x 6 s <= 0.5 x current blood."""
+        return threat * THREAT_S <= THREAT_SHARE * max(0.0, u.hp)
+
+    def _flee_spot(self, u, humans):
+        """The nearest dark (outside every lit pool) or shaded (by day) walkable spot >= FLEE_CLEAR from every human
+        the bot sees; failing that, 20 m straight away from them."""
+        best = None
+        for r in (10.0, 15.0, 20.0, 25.0, 30.0):
+            for i in range(12):
+                a = i * math.pi / 6
+                x, y = self._walkable(u.x + r * math.cos(a), u.y + r * math.sin(a))
+                if self.torch_light(x, y) >= self.T_DETECT or (not self.night() and not self.shaded(x, y)):
+                    continue
+                if any(math.hypot(h.x - x, h.y - y) < FLEE_CLEAR for h in humans):
+                    continue
+                d = math.hypot(x - u.x, y - u.y)
+                if best is None or d < best[0]:
+                    best = (d, x, y)
+            if best is not None:
+                return best[1:]
+        if not humans:
+            return u.x, u.y
+        cx = sum(h.x for h in humans) / len(humans)
+        cy = sum(h.y for h in humans) / len(humans)
+        d = math.hypot(u.x - cx, u.y - cy) or 1.0
+        return self._walkable(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
+
+    def _break_off(self, u, humans):
+        if u.act is not None:
+            self.cancel_act(u)
+        u.target, u.prey, u.hits_taken = None, None, 0
+        u.flee = self._flee_spot(u, humans)
+        u.calm = (u.flee[0], u.flee[1], self.t + CALM_S * self._f())
+        if u.state == ATTACKING:
+            u.state = 0
+
+    def _claimed(self, u, uid, x, y):
+        """Another vampire bot hunts this prey or one within CLAIM_R of it (its side's own bots: no perception)."""
+        for o in self.units.values():
+            if o is u or not o.alive or o.kind != self.VAMPIRE or o.pid not in self.bots or o.prey is None:
+                continue
+            if o.prey == uid:
+                return True
+            m = self._mem(o).last(o.prey, self.t)  # where that bot last saw its prey
+            if m is not None and math.hypot(m["x"] - x, m["y"] - y) <= CLAIM_R:
+                return True
+        return False
+
     def vampire_bot(self, u, dt):
-        """Feeds on what it sees (its side's sight pass: fair) or remembers, goes home by dawn and sleeps (N12 hides)."""
+        """Feeds on what it sees (its side's sight pass: fair) or remembers, goes home by dawn and sleeps (N12 hides).
+        N12 round 2: picks prey it can afford (threat), never two bots on one prey, breaks off when hurt."""
         f = self._f()
         mem = self._mem(u)
         if (self.tick_no + u.uid) % 5 != 0:
+            if u.path and u.dest is not None and u.act is None and u.target is None:
+                self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
             return  # cto I3: thinks at 4 Hz
         seen = self.seen[self.VAMPIRES_SIDE]
+        humans = self._seen_humans()
         for uid in seen:
             x = self.units.get(uid)
-            if x is not None and x.alive and x.side == self.HUMANS_SIDE:
+            if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
                 mem.saw(uid, self.t, x.x, x.y, lit=x.lit)
         mem.prune(self.t)
+        if u.calm is not None and self.t >= u.calm[2]:
+            u.calm = None
+        # break off: 2 strikes from soldiers / heroes (fresh ones), or blood under 50% in a fight with a human
+        blood = u.hp / u.max if u.max else 0.0
+        tg = self.units.get(u.target) if isinstance(u.target, int) else None
+        hunting = u.prey is not None or u.target is not None or (u.act is not None and u.act[0] == "feed")
+        if u.hits_taken and self.t - u.last_hit > HIT_FORGET_S * f:
+            u.hits_taken = 0
+        if not hunting:
+            u.engage_blood = blood
+        elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
+            self._break_off(u, humans)  # hurt, bled under half since the hunt began, or caught in a lit pool
         if u.act is not None:
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         home_d = math.hypot(nx - u.x, ny - u.y)
         speed = fang_maps.unit_speed(u.base, self.speed)
-        left = self.left if self.night() else 0.0
-        if not self.night() or left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
-            u.target = None
+        if not self.night() or self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
+            u.target, u.prey, u.flee = None, None, None
             if home_d > 1.0:
                 self._goto(u, nx, ny, layer="o")
             else:
                 self._halt(u)
             return
+        if u.flee is not None:
+            if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) > 1.5:
+                self._goto(u, *u.flee, layer="o", repath=2.0)
+                return
+            u.flee = None
+            self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
         b = self._body_in_reach(u)
         if b is not None:
             if not b.drained and self.start_feed(u, b):
+                u.prey = None
                 return
             if b.drained and b.uid not in u.left_bodies:
                 u.left_bodies.add(b.uid)  # one hide-or-leave choice per body (N12: hides 0 / 50% / all)
                 if self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and self.start_hide(u, b):
                     return
         if u.target is not None:
-            return
-        # prey: the nearest human it sees or remembers outside the light (N12 review: a kill in a pool is seen at once
-        # and the defenders win the race, so a bot leaves lit prey alone and waits for stragglers)
-        prey = None
-        for key, e in mem.fresh(self.t):
-            x = self.units.get(key)
-            if x is None or not x.alive or e.get("lit"):
-                continue
-            score = math.hypot(e["x"] - u.x, e["y"] - u.y)
-            if prey is None or score < prey[0]:
-                prey = (score, x, e)
+            if tg is not None and tg.alive and not self.bot_affords(u, self.bot_threat(tg, humans=humans)):
+                u.target, u.prey = None, None  # the threat grew past what it can afford: let go
+                if u.state == ATTACKING:
+                    u.state = 0
+            else:
+                return
+        prey = self._bot_prey(u, mem, humans, blood)
+        u.prey = prey[1].uid if prey else None
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
                         self.is_body(self.units[b]) and not self.units[b].drained]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
-            if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0]:
+            if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0][-1]:
                 self._goto(u, fb.x, fb.y, layer="o")
                 return
         if prey is not None:
             _, x, e = prey
             if x.uid in seen and math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R:
-                self.engage(u, x.uid)
+                if self.bot_affords(u, self.bot_threat(x, humans=humans)):
+                    self.engage(u, x.uid)
                 self._halt(u)
             else:
                 self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
             return
-        # nothing seen: prowl the forest edge (step 4b), ~60 m out toward its nest
+        u.prey = None
+        # nothing to hunt: prowl the forest edge (step 4b), ~60 m out toward its nest
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         a = math.atan2(ny - vy, nx - vx)
         cx, cy = vx + 60 * math.cos(a), vy + 60 * math.sin(a)
@@ -687,6 +796,41 @@ class VampireCore:
             self._halt(u)
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
+
+    def _dark_way(self, x0, y0, x1, y1):
+        """The straight way from x0, y0 to x1, y1 stays out of every lit pool (sampled every 2 m): a bot never walks
+        through the light to its prey (archers see a lit vampire at range)."""
+        if not self.lights_on():
+            return True
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 2))
+        return all(self.torch_light(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) < self.T_DETECT for i in range(n + 1))
+
+    def _bot_prey(self, u, mem, humans, blood):
+        """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a
+        soldier / hero unless alone and blood >= 75%, only prey it can afford, none another bot hunts or near it, none
+        near its calm spot; below 50% blood animals first; then prey with nobody within 4 m first, then the nearest.
+        Returns ((tier, crowded, distance), unit, sighting) or None."""
+        best = None
+        for key, e in mem.fresh(self.t):
+            x = self.units.get(key)
+            if x is None or not x.alive or e.get("lit"):
+                continue
+            px, py = (x.x, x.y) if x.uid in self.seen[self.VAMPIRES_SIDE] else (e["x"], e["y"])
+            if u.calm is not None and math.hypot(px - u.calm[0], py - u.calm[1]) <= CALM_R:
+                continue
+            others = [h for h in humans if h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R]
+            if x.kind in (self.SOLDIER, self.HERO) and (others or blood < BIG_PREY_BLOOD):
+                continue
+            if not self.bot_affords(u, self.bot_threat(x, px, py, humans)):
+                continue
+            if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
+                continue
+            human = x.side == self.HUMANS_SIDE
+            crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
+            score = (1 if human and blood < BREAK_BLOOD else 0, 1 if crowded else 0, math.hypot(px - u.x, py - u.y))
+            if best is None or score < best[0]:
+                best = (score, x, {"x": px, "y": py})
+        return best
 
     def hero_bot(self, u, dt):
         """A human hero bot: by day it walks the village and its work; by dusk it is inside the torch ring; it strikes a

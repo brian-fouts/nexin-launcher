@@ -671,3 +671,160 @@ def test_strikes_work_by_day_and_need_the_2_m_reach():
     hp = h.hp
     run(g, 1.1)
     assert h.hp == hp - fvp.vampire_damage(3)
+
+
+# ------------------------------------------------------------------- N12 vampire bot engage / break-off (review round 2)
+def hunt_game(bots=1, seed=5):
+    """Vampire bot(s) at night in an empty meadow (the village cleared, the human player's hero parked far away)."""
+    g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
+    g.seat("h", "H", fang.HUMANS)
+    for _ in range(bots):
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    clear_village(g)
+    g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = 150.0, 560.0
+    for u in [u for u in g.units.values() if u.kind in (fang.STAG, fang.HIND)]:
+        g.units.pop(u.uid)
+    night(g)
+    vs = [u for u in g._players() if u.pid in g.bots]
+    for i, v in enumerate(vs):
+        v.x, v.y = g._walkable(150.0 + 30 * i, 500.0)
+    return g, vs
+
+
+def put(g, kind, x, y, side=fang.HUMANS):
+    x, y = g._walkable(x, y)
+    hp = {fang.SOLDIER: fv.SOLDIER_HP, fang.VILLAGER: fv.WORKER_HP}.get(kind, 100)
+    u = g._unit(kind, side, x, y, hp, 1.0)
+    u.job = ("hold", x, y)
+    return u
+
+
+def think(g, s=0.3):
+    run(g, s)
+
+
+def test_the_threat_is_the_dps_of_the_seen_humans_near_the_prey_and_caps_engaging():
+    g, (v,) = hunt_game()
+    w = put(g, fang.VILLAGER, v.x + 6, v.y)
+    put(g, fang.SOLDIER, w.x + 5, w.y)  # 6 dps
+    put(g, fang.VILLAGER, w.x, w.y + 7)  # 3 dps
+    put(g, fang.HERO, w.x, w.y - 9.5)  # out of 8 m
+    g.step(0.05)
+    assert g.bot_threat(w) == 9.0
+    v.hp = 108.0
+    assert g.bot_affords(v, 9.0)  # 54 <= 54
+    v.hp = 100.0
+    assert not g.bot_affords(v, 9.0)
+
+
+def test_a_bot_takes_a_soldier_only_alone_and_at_three_quarters_blood():
+    g, (v,) = hunt_game()
+    s = put(g, fang.SOLDIER, v.x + 8, v.y)
+    v.hp = 0.7 * v.max
+    think(g)
+    assert v.prey is None and v.target is None
+    v.hp = v.max
+    think(g)
+    assert v.prey == s.uid
+    w = put(g, fang.VILLAGER, s.x, s.y + 6)  # no longer alone: the worker is the prey (threat 6 x 6 <= 0.5 x blood)
+    think(g)
+    assert v.prey == w.uid
+
+
+def test_a_bot_prefers_prey_out_of_touch_range_and_under_half_blood_animals_first():
+    g, (v,) = hunt_game()
+    a = put(g, fang.VILLAGER, v.x + 5, v.y)
+    put(g, fang.VILLAGER, a.x + 3, a.y)  # a's neighbour (within 4 m): both crowded
+    b = put(g, fang.VILLAGER, v.x - 9, v.y)  # alone, further
+    think(g)
+    assert v.prey == b.uid
+    v.hp = 0.45 * v.max  # bled under half mid-hunt: breaks off
+    think(g)
+    assert v.prey is None and v.flee is not None
+    g, (v,) = hunt_game()
+    v.hp = 0.45 * v.max  # under half before the hunt: the animal first, though the worker is nearer
+    w = put(g, fang.VILLAGER, v.x + 5, v.y)
+    hind = put(g, fang.HIND, v.x, v.y + 12, side=g.WILD_SIDE)
+    think(g)
+    assert v.prey == hind.uid and w.alive
+
+
+def test_no_two_vampire_bots_hunt_one_prey_or_near_each_others_prey():
+    g, (v1, v2) = hunt_game(bots=2)
+    v2.x, v2.y = g._walkable(v1.x + 4, v1.y)
+    w1 = put(g, fang.VILLAGER, v1.x + 8, v1.y + 3)
+    put(g, fang.VILLAGER, w1.x + 6, w1.y)  # 6 m from w1: inside the 8 m claim
+    think(g, 0.05)
+    for _ in range(10):
+        g.step(0.05)
+        preys = [p for p in (v1.prey, v2.prey) if p is not None]
+        assert len(preys) <= 1  # one claims, the other waits
+    assert preys
+
+
+def test_two_soldier_strikes_break_it_off_to_a_dark_spot_and_it_stays_away_30_s():
+    g, (v,) = hunt_game()
+    w = put(g, fang.VILLAGER, v.x + 1.5, v.y)
+    s = put(g, fang.SOLDIER, v.x + 1.0, v.y + 7.0)
+    think(g)
+    assert v.target == w.uid or v.act is not None or not w.alive
+    g.hurt(v, 1.0, s)
+    g.hurt(v, 1.0, s)
+    think(g)
+    assert v.flee is not None and v.target is None and v.prey is None
+    seen = [h for h in g._seen_humans()]
+    assert all(math.hypot(h.x - v.flee[0], h.y - v.flee[1]) >= fvp.FLEE_CLEAR - 0.5 for h in seen)
+    assert g.torch_light(*v.flee) < g.T_DETECT
+    cx, cy, until = v.calm
+    assert until == pytest.approx(g.t + fvp.CALM_S - 0.3, abs=0.3)
+    run(g, 10)
+    assert v.target is None or math.hypot(g.units[v.target].x - cx, g.units[v.target].y - cy) > fvp.CALM_R
+
+
+def _bot_match(n, nights, seed):
+    """All-bot n v n at Normal (speed and skill), seeded; every vampire bot engage checked against the threat cap."""
+    g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
+    for _ in range(n):
+        g.add_bot(fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    over = []
+    engage = g.engage
+
+    def checked(u, tg=None, bid=None):
+        t = g.units.get(tg) if tg is not None else None
+        if u.kind == fang.VAMPIRE and u.pid in g.bots and t is not None:
+            threat = g.bot_threat(t)
+            if threat * fvp.THREAT_S > fvp.THREAT_SHARE * u.hp:
+                over.append((g.t, u.uid, threat, u.hp))
+        return engage(u, tg, bid)
+    g.engage = checked
+    st = g.static()
+    end = nights * (st["day_s"] + st["night_s"])
+    vs = [u for u in g._players() if u.side == fang.VAMPIRES]
+    for _ in range(int(end / 0.05) + 1):  # bounded
+        if g.t >= end or g.result:
+            break
+        g.step(0.05)
+    return g, vs, over
+
+
+def test_all_bot_6v6_night_1_loses_at_most_one_vampire_and_never_engages_over_the_threat_cap():
+    """N12 round 2 Done means: <= 1 of 6 vampires dead after night 1 (seeded, Normal). ~8 s."""
+    g, vs, over = _bot_match(6, 1, seed=1)
+    assert sum(not v.alive for v in vs) <= 1 and not over
+    assert sum(v.xp for v in vs) >= 1  # they still feed on people
+
+
+def test_all_bot_1v1_three_nights_the_vampire_lives_and_never_engages_over_the_threat_cap():
+    g, (v,), over = _bot_match(1, 3, seed=1)
+    assert v.alive and not over
+
+
+@pytest.mark.xfail(strict=True, reason="N12 Done means flagged to the game-designer: a Normal 1v1 bot village is all "
+                   "inside the brazier light (R 18) by nightfall and the dusk shade from the Hollow reaches only ~40 m "
+                   "east, so no human is ever dark and reachable in nights 1-3")
+def test_all_bot_1v1_the_vampire_feeds_on_a_human_in_three_nights():
+    g, (v,), _ = _bot_match(1, 3, seed=1)
+    assert v.xp >= 1
