@@ -568,21 +568,39 @@ shade never hides humans from vampires):**
 - **Break off:** at blood < 50% of max, or after 2 strikes from soldiers/heroes, the bot runs to the nearest dark or
   shaded spot ≥ 10 m from every human it sees and does not engage within 15 m of that spot for 30 s. A bot below
   50% blood feeds on animals before humans.
-- **Done means (game-dev, the builder's bounded bot runs, seeded, Normal):** all-bot 6v6 night 1: ≤ 1 of 6 vampires
-  dead; all-bot 1v1 nights 1-3: the vampire alive with ≥ 1 human feed in total; no vampire bot ever engages with
-  threat above the limit (assert in the bot test).
+- **Animal feeds (round 3):** a vampire bot feeds on an animal only below 60% of max blood (an L3 drops 42 in 2.3
+  cycles), and only from a herd with ≥ 2 alive when one is in sight (it never takes a herd's last animal unless
+  blood < 25%). Keeps the 1v1 herds (3 x 2, floor 1) from going extinct by accident.
+- **Done means (game-dev, the builder's bounded bot runs, seeded; round 3 replaces the 1v1 line):** all-bot 6v6
+  Normal night 1: ≤ 1 of 6 vampires dead; all-bot 1v1 **Easy** nights 1-3: the vampire alive with ≥ 1 human feed;
+  all-bot 1v1 **Normal** nights 1-3: the vampire alive at every dawn on animal feeds, 0 human feeds is correct, and
+  no herd extinct by vampire feeding; no vampire bot ever engages with threat above the limit (assert in the bot
+  test).
 
 **Human-feed cadence vs a bot village (step 6 review, math):** the 1v1 torch ring sits at r = 14 m with R 10 m, so
 the storehouse and everything within ~4-9 m of it is dark. A vampire crosses the ~10 m lit band in ~2 s and is
 concealed among the huddled workers: up to 8.8 kills a night from A, L8 by night 2, village gone night 1 (the N8
 "unprepared" case). With a brazier at the storehouse (R 18 m covers r ≤ 18 m, all of the 1v1 enclosure and the 6v6
 huddle) a kill inside is seen at once and 2 soldiers + hero (20 dps) kill an L3 in 5.3 s, less than kill 2 s + feed
-4 s: 0 safe feeds inside. The feed then comes from stragglers: a hunter recalled at dusk start walks ~95 m unladen
-(32 s) and reaches home 12 s into the night; a vampire from A (herd zone 30 m away) that leaves at dusk through the
-long dusk shade (E 10-18°) kills it then and feeds at nightfall: ~1 human a night -> L4 night 1, L5 night 3, L6
-night 5, inside the 3-6 cycle match and slightly under the 1.5-a-night target (which counts human players going out).
-Hard (recall 30 s earlier) gives 0: creatures (step 8) are the answer, as N10 V1 vs H1 says. Blood is not the limit:
-an L3 holds 105 and spends 18 a cycle (5.8 cycles unfed), animals add 30 each.
+4 s: 0 safe feeds inside.
+**Round 3 correction (2026-12-17):** the dusk-straggler catch above has no route. At dusk about 25% of the map is
+shaded, the Hollow's shaded way out reaches ~40 m east and the village is ~100 m away, and an L3 dies in ~5.6 s of
+sun. So a Normal or Hard bot village (lit huddle, recall at dusk start) gives **0 human feeds before step 8**, which
+is the N10 cell "V1 vs H1 Turtle + light: humans win", working as designed. Decisions:
+- No stragglers forced out, no brazier change. Making a fully prepared village leak a villager a night would make
+  Normal the unprepared case; shrinking the brazier would reopen the dark-huddle wipe (8.8 kills a night).
+- **Normal before step 8:** the vampire lives on animals (an L3 holds 105, spends 18 a cycle, +30 an animal) and
+  stays L3. **Easy** is the vampire-learning setting until creatures land (unlit huddle, recall at nightfall). The
+  launcher hint for a vampire seat at Normal says so ("bots turtle: try Easy, or wait for creatures").
+- The 1.5-a-night pacing target stays for human players who go out (N6, N10 H3). Step 8's Done means re-checks the
+  Normal 1v1 cadence with creatures: wolves on lone villagers by day, sieges opening walls, ≥ 1 human feed by night 3.
+**Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
+not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
+looks shaded is shaded", and step 8 nest raids need a real entrance (2 attackers at a time, N9). Boxes or the
+fitted-ellipsoid boulder model, top height from the model ± 0.3 m; nav-blocking except the entrance (≥ 2 cells
+wide). Added shade can only shrink sunlit gaps, but blocking can lengthen paths, so re-run SH10 + the walk bands:
+gaps A ≤ 13, B ≤ 10, C ≤ 5 m at all 72 buckets; all 9 spots shaded; walk A 30-40, B 50-60, C 75-90 s; kills a night
+A ≤ 9, C ≤ 6; A3/B3 stay "night exit only" or better. The level-designer re-runs the tuning record.
 **Herd note for step 10:** at 1v1 the herds are 3 x 2 with a hunters' floor of 1, so a vampire animal feed at night
 takes a herd's last animal and that herd never regrows: 3 animal feeds end the herds (V3 by accident). Watch it.
 
