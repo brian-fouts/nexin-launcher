@@ -13,8 +13,9 @@
 - Paths are cached by (start cell, goal cell, layer, nav_version): a hit costs 0 expansions.
 - An in-flight request is not restarted on a `nav_version` bump; a stale path is repaired lazily by its follower
   (fang_village._goto: the cells along its legs are re-checked once per nav_version, plus a stuck check).
-- `layer` names the passability: "h" = humans (gates open), "o" = others (gates shut). The sun layers of step 6 plug in
-  here (SH5) with their own key.
+- `layer` names the passability: "h" = humans (gates open), "o" = others (gates shut). The young vampires' sun layer
+  (SH5) plugs in with its own key ("y", window buckets, shade version) and a cell mask (`masks[layer]`, 1 = shaded for
+  the whole window) ANDed onto "o": the cache key thus carries the shade bucket (I2).
 """
 import bisect
 import heapq
@@ -54,6 +55,7 @@ class PathQueue:
         self.W = nav.w + 2 * PAD
         self._pass = {}  # layer -> (nav_version, padded bytearray)
         self._regions = {}  # layer -> (nav_version, per-row (run starts, run ends, run labels))
+        self.masks = {}  # extra layers: layer key -> cell mask bytes ANDed onto the "o" passability (SH5)
         W, c = self.W, nav.cell
         self._straight = [(dy * W + dx, c * L) for dx, dy, L, via in _MOVES if not via]
         self._via = [(dy * W + dx, c * L, via[0][1] * W + via[0][0], via[1][1] * W + via[1][0])
@@ -61,7 +63,17 @@ class PathQueue:
 
     def ok(self, k, layer):
         nav = self.nav
-        return nav.walk[k] and (layer == "h" or not nav.gate[k])
+        return nav.walk[k] and (layer == "h" or not nav.gate[k]) and (layer not in self.masks or self.masks[layer][k])
+
+    def add_mask(self, layer, mask):
+        """Register an extra layer (SH5); older extra layers and their caches are dropped (one live at a time)."""
+        if layer in self.masks:
+            return
+        for old in list(self.masks):
+            self.masks.pop(old)
+            self._pass.pop(old, None)
+            self._regions.pop(old, None)
+        self.masks[layer] = mask
 
     def passable(self, layer):
         """The padded passability bytes of a layer for the current nav_version (rebuilt once per version)."""
@@ -74,7 +86,10 @@ class PathQueue:
         if layer != "h":  # walk and not gate, as one big-int op
             n = len(nav.walk)
             wi, gi = int.from_bytes(nav.walk, "big"), int.from_bytes(nav.gate, "big")
-            src = (wi ^ (wi & gi)).to_bytes(n, "big")
+            v = wi ^ (wi & gi)
+            if layer in self.masks:
+                v &= int.from_bytes(self.masks[layer], "big")
+            src = v.to_bytes(n, "big")
         p = bytearray(W * (h + 2 * PAD))
         for j in range(h):
             o = (j + PAD) * W + PAD

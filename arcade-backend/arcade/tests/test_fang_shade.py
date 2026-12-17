@@ -8,7 +8,7 @@ import time
 import pytest
 
 from arcade.games import fang, fang_crowns, fang_maps, fang_shade, fang_sun
-from arcade.tests.test_fang import game, max_load, place, uids, unit
+from arcade.tests.test_fang import game, max_load, noon, place, uids, unit
 
 DAY = fang_maps.DAY_S
 TIMES = {"dawn": 0.02, "morning": 0.25, "noon": 0.5, "afternoon": 0.75, "dusk": 0.98}
@@ -86,26 +86,25 @@ def test_night_is_all_shade_and_shade_ignores_casters_beyond_reach():
 
 
 def test_buildings_cast_once_placed():
-    g = game()
-    g.step(0.05)
+    g = noon(game())
     x, y = 354.0, 215.0
     assert not g.shaded(x, y)
     az, el = g.sun
     sx, sy, _ = fang_sun.sun_vector(az, el)
-    bx, by = x + sx / math.hypot(sx, sy) * 4, y + sy / math.hypot(sx, sy) * 4  # 4 m toward the sun
-    g.add_building(bx - 1, by - 1, bx + 1, by + 1, 3)
+    bx, by = x + sx / math.hypot(sx, sy) * 3, y + sy / math.hypot(sx, sy) * 3  # 3 m toward the sun
+    g.add_building(bx - 1, by - 1, bx + 1, by + 1, 8)  # 8 m: a 6.7 m noon shadow
     assert g.shaded(x, y)
 
 
 def test_only_vampires_cost_shade_rays_and_the_gate_keeps_a_still_one_cheap():
-    g = game(humans=2)
-    v = place(g, "v0", 307, 455)
-    place(g, "h0", 309, 455)
+    g = noon(game(humans=2))
+    v = place(g, "v0", 300, 455)
+    place(g, "h0", 302, 455)
     place(g, "h1", 125, 125)
     g.shade.asked = 0
     g._sight()
     assert g.shade.asked == 1  # the one vampire; heroes and villagers use the sun value
-    assert unit(g, "h0").light == fang.SUN_LIGHT and v.light == fang.SHADE_LIGHT
+    assert unit(g, "h0").light == fang.SUN_LIGHT and v.light == fang.DEEP_LIGHT
     for _ in range(3):
         g._sight()  # standing still, the sun turned < 0.1 degree
     assert g.shade.asked == 1

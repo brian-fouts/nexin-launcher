@@ -179,8 +179,9 @@ class Village:
         self.place_building("storehouse", sx, sy, along_x=True, done=True)
         # the starter ring of torches on the enclosure radius (4b look), as torch buildings (they burn wood at dusk)
         r = 12 + 0.25 * s0
-        for k in range(self.STARTER_TORCHES):
-            a = 2 * math.pi * (k + 0.5) / self.STARTER_TORCHES
+        n = self.starter_torches(s0)  # ceil(P / 18): no dark metres on the wall face (N13)
+        for k in range(n):
+            a = 2 * math.pi * (k + 0.5) / n
             self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
         # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries,
         # wood and hunting (round robin) so a village nobody orders still eats (berries alone give 15 food a day at 1v1

@@ -20,14 +20,18 @@ def independent_sees(g, viewer, target):
     if g.phase != "day":
         for lx, ly, lr, lit in g.lights:
             d = math.hypot(lx - target.x, ly - target.y)
-            if lit and d < lr:
-                torch = max(torch, 1 - (d / lr) ** 2)
-    sky = fang.MOON_LIGHT if night else fang.SHADE_LIGHT if target.kind == fang.VAMPIRE and g.shade.in_shade(target.x, target.y, g.sun) else fang.SUN_LIGHT
-    if viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE and max(sky, torch) < fang.CONCEAL_LIGHT:
-        return False
+            if lit and d <= lr:
+                torch = max(torch, 1 - 0.6 * (d / lr) ** 2)  # N13 pool
+    depth = 0 if night or target.kind != fang.VAMPIRE else g.shade.depth(target.x, target.y, g.sun)
+    sky = fang.MOON_LIGHT if night else (fang.SUN_LIGHT, fang.SHADE_LIGHT)[depth] if depth < 2 else fang.DEEP_LIGHT
+    dist = math.hypot(viewer.x - target.x, viewer.y - target.y)
+    if viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE and max(sky, torch) < 0.4:
+        # hidden, except to the one character it touched or attacked (CL2): within 1.5 m now, or still revealed
+        return dist <= 1.5 + 1e-9 or (g.revealed(viewer, target) and dist <= 40.0)
     r = fang.SIGHT[viewer.side]["night" if night else "day"]
-    reach = max(r["see"], r["lit"] if torch >= fang.CONCEAL_LIGHT and g.phase != "day" else 0.0)
-    return math.hypot(viewer.x - target.x, viewer.y - target.y) <= reach + 1e-9
+    reach = max(r["see"], r["lit"] if torch >= 0.4 and g.phase != "day" else 0.0)
+    return dist <= reach + 1e-9 or (viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE
+                                    and g.revealed(viewer, target) and dist <= 40.0)
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])

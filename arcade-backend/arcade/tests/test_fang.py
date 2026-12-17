@@ -123,13 +123,22 @@ def test_sun_rises_east_crosses_south_at_noon_sets_west_and_is_down_at_night():
     assert x == pytest.approx(0, abs=1e-9) and y == pytest.approx(-math.sqrt(0.5)) and z == pytest.approx(math.sqrt(0.5))
 
 
+def noon(g):
+    """Set the clock to noon (step 6a: at dawn's 10 degree sun the forest's shadows cover the whole village)."""
+    g.t = 0.5 * fang_maps.DAY_S * fang_maps.time_factor(g.speed) - 0.05
+    g.step(0.05)
+    return g
+
+
 def test_the_game_keeps_the_sun_and_asks_shade_with_it():
     g = game()
     g.step(0.05)
     assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
-    # under the Deep Wood crowns: shade by day; open ground east of the village (no caster toward the low dawn sun):
-    # sun; night: shade everywhere
-    assert g.shaded(307.0, 455.0) and not g.shaded(354.0, 215.0)
+    assert g.shaded(354.0, 215.0)  # dawn (10 degrees, sun due east): the east forest's shadow reaches the village
+    noon(g)
+    assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
+    # under the Deep Wood crowns: shade by day; open ground east of the village at noon: sun; night: shade everywhere
+    assert g.shaded(300.0, 455.0) and not g.shaded(354.0, 215.0)
     assert fang_sun.in_shade(g.shade, 354.0, 215.0, (270.0, -20.0))
 
 
@@ -278,13 +287,13 @@ def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchligh
 
 
 def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():  # owner 2026-12-17 leak test
-    g = game(humans=2)
-    v = place(g, "v0", 307, 455)  # under the Deep Wood canopy: shade all day
-    place(g, "h0", 309, 455)
+    g = noon(game(humans=2))
+    v = place(g, "v0", 300, 455)  # under the Deep Wood crowns: deep shade all day
+    place(g, "h0", 302, 455)
     place(g, "h1", 120 + 5, 120 + 5)
     g._sight()
-    assert g.phase == "dawn" and g.shaded(v.x, v.y)
-    assert v.light == pytest.approx(fang.SHADE_LIGHT) and fang.SHADE_LIGHT < fang.CONCEAL_LIGHT
+    assert g.phase == "day" and g.shaded(v.x, v.y)
+    assert v.light == pytest.approx(fang.DEEP_LIGHT) and fang.SHADE_LIGHT < fang.T_DETECT
     for pid in ("h0", "h1"):
         view = g.view(pid)
         assert v.uid not in uids(view) and f"{v.uid}, 1," not in json.dumps(view)
@@ -298,15 +307,18 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
 
 
 def test_light_level_follows_sun_shade_moon_and_torches():
-    g = game()
+    g = noon(game())
     g._sight()
-    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(307, 455) == fang.SHADE_LIGHT
+    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(300, 455) == fang.DEEP_LIGHT
+    assert g.light_level(296, 447) == fang.SHADE_LIGHT  # one crown between it and the noon sun
     g.t = 320.0
     g.step(0.0)
     lx, ly = g.lights[0][:2]
-    assert g.light_level(307, 455) == fang.MOON_LIGHT
-    assert g.light_level(lx, ly) == 1.0 and g.light_level(lx + 5, ly) == pytest.approx(0.75)
-    assert g.light_level(lx + fang.TORCH_R + 1, ly) == fang.MOON_LIGHT
+    assert g.light_level(300, 455) == fang.MOON_LIGHT
+    # N13: pool 1 - 0.6 (d / R)^2: 0.85 half way, T_DETECT 0.4 at the edge (inside the drawn pool = seen), then moon
+    assert g.light_level(lx, ly) == 1.0 and g.light_level(lx + 5, ly) == pytest.approx(0.85)
+    assert g.light_level(lx + fang.TORCH_R, ly) == pytest.approx(fang.T_DETECT)
+    assert g.light_level(lx + fang.TORCH_R + 0.01, ly) == fang.MOON_LIGHT
 
 
 def test_vampires_see_at_night_almost_as_humans_do_by_day():  # owner 2026-12-17: night vision

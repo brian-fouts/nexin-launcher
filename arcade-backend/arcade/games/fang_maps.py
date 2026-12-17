@@ -3,16 +3,16 @@ I1, H4, N2). A map is plain data (a dict) in the format a future generator will 
 
 - `MAPS`: the fixed v1 map, "fang-vale", built once by `_build_vale()` (hand-placed anchors; trees scattered with a
   fixed seed, so the data never changes between runs).
-- `NavGrid` (cto I1): 2 m walk cells over the map's play rectangle + the shade bitmap (cto H4) the vampire sun check
-  and level 1-2 day pathing share. A build/destroy touches only its footprint (+ its shadow strip) and bumps
-  `nav_version`.
+- `NavGrid` (cto I1): 2 m walk cells over the map's play rectangle. A build/destroy touches only its footprint and
+  bumps `nav_version`. Shade is not here any more (step 6a retired the fixed-sun H4 bitmap): it comes from
+  fang_shade (the exact ray + the 72 bucket layers on these same cells, cto SH3/SH4).
 - `validate(m)` (cto M1-M5): schema/bounds, reachability, walk times at Slow/Normal/Fast, nest shade and shade gaps,
   herds/berries/dens/forest/clearing, static budgets. Every threshold comes from `RULES` (the numbers brief), never
   from a particular map, so a generated map must pass the same function.
 - `export_json` / `map_hash` (cto N2): the client copy of the map and the hash the view carries.
 
-Coordinates: metres, x east, y north, z up. The sun is fixed in v1 (Rules default) and stands in the south at 45
-degrees, so a box of height h shades h metres of ground north of it. Forest canopy shades the ground under it.
+Coordinates: metres, x east, y north, z up. The sun moves (fang_sun, cto SH1): east at dawn (10 degrees), south at noon
+(50), west at dusk; the validator checks nest shade and gaps at every one of the 72 day buckets (SH10).
 
 Math only: one Dijkstra from the village (16 neighbours, so a path is within ~3% of the straight walk), a few
 bounded ones, and a Voronoi sweep for the sunlit gaps. No simulation."""
@@ -31,7 +31,6 @@ WALK_SPEED = 3.0  # human walk speed at Normal, m/s: the map unit (N1)
 DAY_S = 300.0  # Normal day (N1)
 NIGHT_S = 240.0
 SPEEDS = {"slow": 1.5, "normal": 1.0, "fast": 0.6}  # time factor f: clock and timers x f, unit speeds x 1/f (N1)
-SHADOW_PER_M = 1.0  # fixed sun at 45 degrees from the south: shade length north of a box per metre of its height
 
 RULES = {
     "world_min_m": 640,  # brief: at least 640 x 640 m (the play rectangle + the unreachable landscape buffer)
@@ -344,12 +343,12 @@ for _dx, _dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1
 
 
 class NavGrid:
-    """Walk cells (cto I1) and the shade bitmap (cto H4) over the play rectangle; cell (i, j) covers
-    [x0 + i c, x0 + (i+1) c) x [y0 + j c, y0 + (j+1) c), and a shape covers a cell when it covers the cell centre.
+    """Walk cells (cto I1) over the play rectangle; cell (i, j) covers [x0 + i c, x0 + (i+1) c) x
+    [y0 + j c, y0 + (j+1) c), and a shape covers a cell when it covers the cell centre.
 
-    `walk[k]` 1 = walkable; `shade[k]` 1 = shaded all day (canopy, a box's shadow strip, a building and its shadow);
-    `water[k]` 1 = water. The in-sun check is one lookup (`in_sun`). `add_building` / `remove_building` touch only the
-    footprint for walking (+ the shadow strip for shade) and bump `nav_version`."""
+    `walk[k]` 1 = walkable; `water[k]` 1 = water; `canopy[k]` 1 = under a forest canopy disk (scatter area: its shade
+    comes from the trees in it, fang_shade). `add_building` / `remove_building` touch only the footprint and bump
+    `nav_version`."""
 
     def __init__(self, m):
         self.cell = c = float(m["cell"])
@@ -358,7 +357,6 @@ class NavGrid:
         self.w, self.h = int(round((x1 - x0) / c)), int(round((y1 - y0) / c))
         size = self.w * self.h
         self.walk = bytearray(b"\x01") * size
-        self.shade = bytearray(size)
         self.water = bytearray(size)
         self.canopy = bytearray(size)
         self.gate = bytearray(size)  # 1 = a gate: humans pass, nobody else (cto S2 gate)
@@ -379,16 +377,11 @@ class NavGrid:
                 cx, cy = self.center(k)
                 if (cx - cx0) ** 2 + (cy - cy0) ** 2 <= r * r:
                     self.canopy[k] = 1
-                    self.shade[k] = 1
         for o in m["occluders"]:
             for k in self._cells_in_rect(o["x0"], o["y0"], o["x1"], o["y1"]):
                 self.walk[k] = 0
-                self.shade[k] = 1
-            for k in self._cells_in_rect(o["x0"], o["y1"], o["x1"], o["y1"] + o["h"] * SHADOW_PER_M):
-                self.shade[k] = 1
         self._mark_slopes(m)
         self.static_walk = bytes(self.walk)
-        self.static_shade = bytes(self.shade)
 
     def _mark_slopes(self, m):
         hf = m["height"]
@@ -425,40 +418,27 @@ class NavGrid:
         j1 = min(self.h, math.ceil((y1 - self.y0) / c - 0.5))
         return [j * self.w + i for j in range(j0, j1) for i in range(i0, i1)]
 
-    def in_sun(self, x, y):
-        """O(1) sun check (cto H4): True when the ground at x, y is sunlit by day."""
-        k = self.cell_of(x, y)
-        return k >= 0 and not self.shade[k]
-
-    # --- buildings (cto I1: only the footprint is touched; H4: the shade bitmap follows)
-    def add_building(self, bid, x0, y0, x1, y1, h, gate=False):
+    # --- buildings (cto I1: only the footprint is touched; its shade is fang_shade's dynamic layer, SH4)
+    def add_building(self, bid, x0, y0, x1, y1, h=0.0, gate=False):
         """Block (or, for a gate, gate) the footprint cells; returns them (cto I1: only these are touched)."""
         foot = self._cells_in_rect(x0, y0, x1, y1)
-        strip = self._cells_in_rect(x0, y1, x1, y1 + h * SHADOW_PER_M)
-        self.buildings[bid] = (foot, strip, gate)
+        self.buildings[bid] = (foot, gate)
         for k in foot:
             if gate:
                 self.gate[k] = 1
             else:
                 self.walk[k] = 0
-            self.shade[k] = 1
-        for k in strip:
-            self.shade[k] = 1
         self.nav_version += 1
         return foot
 
     def remove_building(self, bid):
-        foot, strip, gate = self.buildings.pop(bid)
-        cover, blocked, gated = set(), set(), set()
-        for f, s, gt in self.buildings.values():
-            cover.update(f)
-            cover.update(s)
+        foot, gate = self.buildings.pop(bid)
+        blocked, gated = set(), set()
+        for f, gt in self.buildings.values():
             (gated if gt else blocked).update(f)
         for k in foot:
             self.walk[k] = self.static_walk[k] if k not in blocked else 0
             self.gate[k] = 1 if k in gated else 0
-        for k in set(foot) | set(strip):
-            self.shade[k] = 1 if (self.static_shade[k] or k in cover) else 0
         self.nav_version += 1
         return foot
 
@@ -507,10 +487,11 @@ class NavGrid:
                 out.append(k)
         return out
 
-    def sun_gaps(self, rect):
-        """The sunlit gaps between shade patches inside `rect` (x0, y0, x1, y1): a multi-source sweep from every
-        walkable shade cell over walkable sunlit cells (8 neighbours). Returns (comp, edges): comp[k] = the shade
-        patch id of a walkable shade cell; edges = {(a, b): metres of sun on the shortest crossing from patch a to b}."""
+    def sun_gaps(self, rect, shade):
+        """The sunlit gaps between shade patches inside `rect` (x0, y0, x1, y1) for one shade layer (`shade[k]` 1 =
+        shaded, fang_shade.Shade.layer): a multi-source sweep from every walkable shade cell over walkable sunlit cells
+        (8 neighbours). Returns (comp, edges): comp[k] = the shade patch id of a walkable shade cell; edges =
+        {(a, b): metres of sun on the shortest crossing from patch a to b}."""
         cells = [k for k in self._cells_in_rect(*rect) if self.walk[k]]
         inside = set(cells)
         comp = {}
@@ -528,13 +509,13 @@ class NavGrid:
                     yield nk, L
 
         for k in cells:  # shade patches: 8-connected walkable shade cells
-            if self.shade[k] and k not in comp:
+            if shade[k] and k not in comp:
                 comp[k] = n_comp
                 stack = [k]
                 while stack:
                     u = stack.pop()
                     for v, _ in neighbours(u):
-                        if self.shade[v] and v not in comp:
+                        if shade[v] and v not in comp:
                             comp[v] = n_comp
                             stack.append(v)
                 n_comp += 1
@@ -547,7 +528,7 @@ class NavGrid:
             if d > dist[u]:
                 continue
             for v, L in neighbours(u):
-                if self.shade[v]:
+                if shade[v]:
                     continue
                 if d + L < dist.get(v, math.inf):
                     dist[v] = d + L
@@ -566,6 +547,75 @@ class NavGrid:
 
 def build_nav(m):
     return NavGrid(m)
+
+
+# --- shade at every bucket (cto SH10) ---------------------------------------------------------------------------------
+def shade_layers(m, err=None, buckets=None):
+    """{bucket: static shade layer} of map m (fang_shade: the offline file when fresh, else computed here, ~0.15 s a
+    bucket, and for a shipped map an error: re-run `python -m arcade.tools.fang_shade_layers`)."""
+    from . import fang_shade, fang_sun  # fang_shade imports this module
+
+    s = fang_shade.Shade(m)
+    if s.static.packed is None and err is not None and MAPS.get(m.get("id")) is m:
+        err.append("SH4 static shade layer file missing or stale: python -m arcade.tools.fang_shade_layers")
+    return {b: s.static.get(b) for b in (range(fang_sun.BUCKETS) if buckets is None else buckets)}
+
+
+def _bottleneck(gaps, need):
+    """Smallest "longest sunlit crossing" that links every patch in `need` (a bottleneck spanning tree), or None."""
+    parent = {}
+
+    def find(u):
+        while parent.get(u, u) != u:
+            u = parent[u]
+        return u
+
+    worst = 0.0
+    for (u, v), g in sorted(gaps.items(), key=lambda e: e[1]):
+        if len({find(c) for c in need}) == 1:
+            break
+        ru, rv = find(u), find(v)
+        if ru != rv:
+            parent[ru] = rv
+            worst = g
+    return worst if len({find(c) for c in need}) == 1 else None
+
+
+def area_shade(nav, layers, a, tier, row, err):
+    """One nest area against SH10 at every bucket: each spot shaded (roofed covers pass by rule), the worst sunlit gap
+    linking all its spots within the tier (A 13, B 10, C 5 m), and its day-cover spots (not "night exit only") on one
+    shade-only patch (a level 1-2 vampire's day path). Writes the worst gap and its bucket into `row`."""
+    pad = tier["max_gap_m"] + 12
+    rect = (min(s["x"] for s in a["spots"]) - pad, min(s["y"] for s in a["spots"]) - pad,
+            max(s["x"] for s in a["spots"]) + pad, max(s["y"] for s in a["spots"]) + pad)
+    cells = [nav.cell_of(s["x"], s["y"]) for s in a["spots"]]
+    worst, worst_b, sunlit, split = 0.0, None, [], []
+    for b, shade in layers.items():
+        for s, k in zip(a["spots"], cells):
+            if k >= 0 and not shade[k]:
+                sunlit.append((b, s["x"], s["y"]))
+        comp, gaps = nav.sun_gaps(rect, shade)
+        sc = [comp.get(k) for k in cells]
+        if None in sc:
+            continue  # a sunlit spot: reported above
+        g = _bottleneck(gaps, set(sc))
+        if g is None or g > worst:
+            worst, worst_b = (math.inf if g is None else g), b
+        day = {c for s, c in zip(a["spots"], sc) if not s["night_exit_only"]}
+        if len(day) > 1:
+            split.append(b)
+    row["max_gap_m"] = None if worst == math.inf else round(worst, 1)
+    row["max_gap_bucket"] = worst_b
+    row["day_cover_spots"] = sum(not s["night_exit_only"] for s in a["spots"])
+    for b, x, y in sunlit[:3]:
+        err.append(f"M4/SH10 nest spot {a['id']} ({x}, {y}) is sunlit at bucket {b}")
+    if len(sunlit) > 3:
+        err.append(f"M4/SH10 area {a['id']}: {len(sunlit)} sunlit spot-buckets in all")
+    if worst > tier["max_gap_m"]:
+        err.append(f"SH10 area {a['id']} sunlit gap {row['max_gap_m']} m > {tier['max_gap_m']} m at bucket {worst_b}")
+    if split:
+        err.append(f"M4/SH10 area {a['id']}: spots without night_exit_only are not on one shade-only patch at "
+                   f"buckets {split[:6]}{'...' if len(split) > 6 else ''}")
 
 
 # --- client export (cto N2) ------------------------------------------------------------------------------------------
@@ -667,15 +717,18 @@ def _schema(m, err):
     return not err
 
 
-def validate(m):
-    """Check a map against M1-M5 and the step 3 brief. Returns (errors, report): errors is a list of strings (empty
-    = pass); report holds every measured number (walk times per speed, gaps, bearings, budgets) for the review."""
+def validate(m, buckets=None):
+    """Check a map against M1-M5, the step 3 brief and SH10 (nest shade at every day bucket). Returns (errors,
+    report): errors is a list of strings (empty = pass); report holds every measured number (walk times per speed,
+    gaps and their buckets, bearings, budgets) for the review. `buckets` limits the shade checks to some buckets (a
+    test's modified map has no offline layer file, and computing all 72 takes ~10 s); None = all 72."""
     err = []
     rep = {"map_id": m.get("id")}
     if not _schema(m, err):
         return err, rep
     nav = NavGrid(m)
     rep["nav"] = {"cell_m": nav.cell, "cells": nav.w * nav.h}
+    layers = shade_layers(m, err, buckets)
     if nav.cell > RULES["nav_cell_max_m"] or nav.w * nav.h > RULES["nav_cells_max"]:
         err.append(f"I1/M5 nav grid {nav.w}x{nav.h} at {nav.cell} m over the cap")
     vil = m["village"]
@@ -729,7 +782,7 @@ def validate(m):
     r0 = RULES["clear_r"]
     for k in nav._cells_in_rect(vx - r0, vy - r0, vx + r0, vy + r0):
         cx, cy = nav.center(k)
-        if math.hypot(cx - vx, cy - vy) <= r0 and (not nav.walk[k] or nav.canopy[k] or nav.shade[k]):
+        if math.hypot(cx - vx, cy - vy) <= r0 and (not nav.walk[k] or nav.canopy[k]):
             err.append(f"brief: clearing radius {r0} m not clear at ({cx}, {cy})")
             break
     edges = []
@@ -810,8 +863,6 @@ def validate(m):
             spawn_ok(s["x"], s["y"], f"nest spot {a['id']}")
             if k < 0:
                 continue
-            if not nav.shade[k]:
-                err.append(f"M4 nest spot {a['id']} ({s['x']}, {s['y']}) is sunlit")
             pm = dist[k]
             row["spots"].append({"path_m": round(pm, 1),
                                  "s": band(f"village -> nest {a['id']}", pm, tier["band_s"]) if pm < math.inf else None})
@@ -825,38 +876,7 @@ def validate(m):
         cx = sum(s["x"] for s in a["spots"]) / len(a["spots"])
         cy = sum(s["y"] for s in a["spots"]) / len(a["spots"])
         bearings[a["id"]] = row["bearing"] = round(_bearing(vx, vy, cx, cy), 1)
-        # shade gaps: smallest "longest sunlit crossing" that links every spot of the area (bottleneck tree)
-        pad = tier["max_gap_m"] + 12
-        rect = (min(s["x"] for s in a["spots"]) - pad, min(s["y"] for s in a["spots"]) - pad,
-                max(s["x"] for s in a["spots"]) + pad, max(s["y"] for s in a["spots"]) + pad)
-        comp, gaps = nav.sun_gaps(rect)
-        sc = [comp.get(nav.cell_of(s["x"], s["y"])) for s in a["spots"]]
-        if None not in sc:
-            parent = {}
-
-            def find(u):
-                while parent.get(u, u) != u:
-                    u = parent[u]
-                return u
-
-            need = set(sc)
-            worst = 0.0
-            for (u, v), g in sorted(gaps.items(), key=lambda e: e[1]):
-                if len({find(c) for c in need}) == 1:
-                    break
-                ru, rv = find(u), find(v)
-                if ru != rv:
-                    parent[ru] = rv
-                    worst = g
-            linked = len({find(c) for c in need}) == 1
-            row["max_gap_m"] = round(worst, 1) if linked else None
-            if not linked or worst > tier["max_gap_m"]:
-                err.append(f"brief: area {a['id']} sunlit gap {row['max_gap_m']} m > {tier['max_gap_m']} m")
-            # M4: spots not marked "night exit only" share one shade patch (a level 1-2 vampire's day cover)
-            day = {comp[nav.cell_of(s["x"], s["y"])] for s in a["spots"] if not s["night_exit_only"]}
-            row["day_cover_spots"] = sum(not s["night_exit_only"] for s in a["spots"])
-            if len(day) != 1:
-                err.append(f"M4 area {a['id']}: spots without night_exit_only are not on one shade-only patch")
+        area_shade(nav, layers, a, tier, row, err)  # SH10: nest shade, gaps and L1-2 cover at all 72 buckets
         near_m = min((p["path_m"] for p in row["spots"]), default=math.inf)
         row["kills_per_night"] = round(kills_per_night(near_m), 2)
         if tier["max_kills"] is not None and row["kills_per_night"] > tier["max_kills"]:

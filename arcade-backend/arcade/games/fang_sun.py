@@ -16,10 +16,56 @@ import math
 
 from . import fang_maps
 
-EL_MIN = 8.0  # dawn / dusk sun elevation (art brief: dawn 8-12 degrees, dusk 10)
+EL_MIN = 10.0  # dawn / dusk sun elevation (N13: 10, inside the art range 8-12; the cto L_max cap assumes it)
 EL_MAX = 50.0  # noon
 NIGHT_EL = -20.0
 MOON_EL_MAX = 35.0  # cto SH1/SH6: the moon has the sun's shape over the night, lower (light only: no sun damage)
+
+
+# --- light (cto CL1, N13): one level per point in 0..1, the same numbers fangSun.ts renders with -------------------
+SUN_LIGHT = 1.0
+SHADE_LIGHT = 0.3  # one caster between the point and the sun
+DEEP_LIGHT = 0.15  # deep shade: >= 2 casters, or a roofed nest cover
+MOON_LIGHT = 0.15
+MOON_SHADE_LIGHT = 0.05  # render only in v1: the server has no moon layer (SH6 deferred, N13: every night value < T_DETECT)
+T_DETECT = 0.4  # a vampire is seen by humans only where light >= T_DETECT (CL2), else touch / attack reveals (N13)
+POOL_EDGE = 0.6  # a light pool: 1 - POOL_EDGE (d / R)^2 inside R, 0 beyond: the drawn pool's edge is exactly T_DETECT
+
+# --- shade buckets (cto SH3): 72 a day, 2.5 degrees of azimuth each; a bucket's layer uses the sun at its centre ----
+BUCKETS = 72
+
+
+def pool(d: float, r: float) -> float:
+    """A torch / brazier pool's light at d metres from it (N13): 1 at the flame's foot, T_DETECT at the edge R, then 0."""
+    return 1.0 - POOL_EDGE * (d / r) ** 2 if d <= r else 0.0
+
+
+def sky_light(night: bool, depth: int) -> float:
+    """The light the sky gives a point: by day sun / shade / deep shade by `depth` (casters between it and the sun,
+    0, 1 or 2+), by night the moon (no moon shade on the server in v1: SH6 is render-only, N13)."""
+    if night:
+        return MOON_LIGHT
+    return SUN_LIGHT if depth <= 0 else SHADE_LIGHT if depth == 1 else DEEP_LIGHT
+
+
+def light(night: bool, depth: int, pools=()) -> float:
+    """CL1: max(sky, the brightest pool). `pools` = the lit pools' values at the point (`pool(d, r)`)."""
+    return max([sky_light(night, depth), *pools])
+
+
+def bucket_of(u: float) -> int:
+    """The shade bucket of day share u in [0, 1)."""
+    return min(BUCKETS - 1, max(0, int(u * BUCKETS)))
+
+
+def bucket_sun(b: int):
+    """The sun a bucket's layer is cast with: at the bucket's centre share."""
+    return sun_of((b + 0.5) / BUCKETS)
+
+
+def sun_of(u: float):
+    """(azimuth, elevation) at day share u (SH1: the same at every speed)."""
+    return 90.0 + 180.0 * u, EL_MIN + (EL_MAX - EL_MIN) * math.sin(math.pi * u)
 
 
 def day_progress(t: float, speed: str):
@@ -35,7 +81,7 @@ def sun_at(t: float, speed: str = "normal"):
     u = day_progress(t, speed)
     if u is None:
         return 270.0, NIGHT_EL
-    return 90.0 + 180.0 * u, EL_MIN + (EL_MAX - EL_MIN) * math.sin(math.pi * u)
+    return sun_of(u)
 
 
 def night_progress(t: float, speed: str):

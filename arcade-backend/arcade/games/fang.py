@@ -10,9 +10,11 @@ evidence come in steps 5-9; their caps are here already (cto: caps are module co
 The static map never goes in a snapshot (cto N2): views carry only `map_id` + `map_hash`; the client has its copy
 (arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
 import math
+import time
 
 from . import fang_maps, fang_shade, fang_sun, fang_village
 from .base import BaseGame, clamp, num
+from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_village import Building, Village
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
@@ -49,16 +51,25 @@ SIGHT = {
 SIGHT_WILD = 20.0
 TORCH_R = 10.0  # a torch's lit pool (fangLogic TORCH.range)
 # Light and concealment (owner 2026-12-17: "if the vampire makes it into your town, it should be able to hide in a
-# shadow and go undetected ... the ai characters should not see it"). `light_level(x, y)` in 0..1: by day the sun
-# (SUN_LIGHT) or shade (SHADE_LIGHT) from the shade query with the current sun; by night the moon plus each lit torch,
-# 1 - (d / TORCH_R)^2 near it. Humans see a vampire only in range AND where light_level >= CONCEAL_LIGHT; a concealed
-# vampire is left out of human views entirely, and human bots (step 7) ask the same `sees`. Tunables.
-SUN_LIGHT = 1.0
-SHADE_LIGHT = 0.35
-MOON_LIGHT = 0.1
-CONCEAL_LIGHT = 0.5
+# shadow and go undetected ... the ai characters should not see it"). `light_level(x, y)` in 0..1 (cto CL1, N13; the
+# numbers live in fang_sun, mirrored by fangSun.ts): by day sun 1.0 / shade 0.3 / deep shade 0.15 from the exact shade
+# query, by night the moon 0.15, and each lit pool 1 - 0.6 (d / R)^2 inside R. Humans see a vampire only in range AND
+# where light >= T_DETECT (0.4 = the drawn pool's edge), or by a touch / attack reveal to that one character
+# (fang_sunrules); a concealed vampire is left out of human views entirely, and human bots ask the same `detects`.
+SUN_LIGHT = fang_sun.SUN_LIGHT
+SHADE_LIGHT = fang_sun.SHADE_LIGHT
+DEEP_LIGHT = fang_sun.DEEP_LIGHT
+MOON_LIGHT = fang_sun.MOON_LIGHT
+T_DETECT = CONCEAL_LIGHT = fang_sun.T_DETECT
 GRID = max(r for side in SIGHT.values() for ph in side.values() for r in ph.values()) / 2  # T2: one uniform grid, cell = the largest sight radius / 2
-STARTER_TORCHES = 8
+TORCH_SPACING = 18.0  # N4/N13: plan ceil(P / 18) torches for a ring of perimeter P (full cover of the wall face)
+
+
+def starter_torches(s0: int) -> int:
+    """The starter ring's torch count: ceil(P / 18) on the enclosure ring r = 12 + 0.25 S0 (1v1 5, 6v6 9)."""
+    return math.ceil(2 * math.pi * (12 + 0.25 * s0) / TORCH_SPACING)
+
+
 TORCH_POST_R = fang_village.TORCH_POST_R
 
 
@@ -99,6 +110,13 @@ class Unit:
         self.base = base  # speed at Normal, m/s
         self.lit = False  # inside a torch's lit pool (set by the sight pass)
         self.light = 1.0  # light_level at its feet (set by the sight pass)
+        self.level = START_LEVEL if kind == VAMPIRE else 0  # vampires: levels 1-2 follow the shade rules (SH5)
+        self.in_shade = True  # vampires: out of the sun now (exact, set by the sight pass)
+        self.sun_since = None  # young vampires: when it found itself in sun (the grace)
+        self.burn = 0.0  # vampires: burnable sun seconds (step 6 turns them into damage)
+        self.shade_end = None  # young vampires: seconds until the sun reaches its spot (None = not within the window)
+        self.retreat = None  # young vampires: auto-retreat waypoints (player input ignored meanwhile)
+        self.sunmemo = None  # young vampires: the look-ahead memo
         self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7: fang_village)
         # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
         self.job = None
@@ -120,16 +138,17 @@ class Unit:
                 4 if not self.alive else self.state, round(100 * self.hp / self.max) if self.max else 0]
 
 
-class Game(Village, BaseGame):
+class Game(SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     SEND_EVERY = 2
     MAX_BOTS = 11
     TEAM_SEATS = 6
     TEAM_NAMES = TEAM_NAMES
     _seat_team = None
-    HERO, VILLAGER, SOLDIER, CREATURE = HERO, VILLAGER, SOLDIER, CREATURE  # for the fang_village mixin
+    HERO, VILLAGER, SOLDIER, CREATURE, VAMPIRE = HERO, VILLAGER, SOLDIER, CREATURE, VAMPIRE  # for the mixins
+    HUMANS_SIDE = HUMANS
+    starter_torches = staticmethod(starter_torches)
     MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS = MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS
-    STARTER_TORCHES = STARTER_TORCHES
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -164,6 +183,7 @@ class Game(Village, BaseGame):
         self.pair_checks = 0  # T2: sight pair checks in the last pass (a counting test reads it)
         self.started = False
         self._village_init()
+        self._sun_init()
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -347,6 +367,8 @@ class Game(Village, BaseGame):
             return
         if "u" in msg and msg.get("u") != u.uid:
             return  # S2: move only your own hero / vampire (creatures from step 8)
+        if u.retreat is not None and t in ("move", "stop"):
+            return  # SH5: a young vampire's auto-retreat ignores the player's moves until it stands in shade
         if t == "stop":
             u.mx = u.my = 0.0
             return
@@ -367,6 +389,9 @@ class Game(Village, BaseGame):
         was = self.phase
         self.phase, self.left, self.day = clock_at(self.t, self.speed)
         self.sun = fang_sun.sun_at(self.t, self.speed)
+        t0 = time.perf_counter()
+        self._advance_layers()  # SH4: live buckets, the coming one time-sliced
+        shade_s = time.perf_counter() - t0
         if (self.phase == "night") != (was == "night"):
             self.emit("phase", p=self.phase)  # global: everyone knows night falls
         if self.phase != was and self.started:
@@ -376,13 +401,19 @@ class Game(Village, BaseGame):
         for u in self.units.values():
             if not u.alive:
                 continue
-            if u.pid is not None and u.pid in self.bots:
+            if u.retreat is not None:
+                self._steer_retreat(u)
+            elif u.pid is not None and u.pid in self.bots:
                 self._bot(u, dt)
             elif u.pid is None and u.kind not in (VILLAGER, SOLDIER):
                 self._wander(u, dt)
             if u.post is None:
                 self._move(u, dt)
+        spent = self.shade.spent
         self._sight()
+        t0 = time.perf_counter()
+        self._sun_units(dt)  # SH5 look-ahead / retreat / grace, burn seconds (fang_sunrules)
+        self.shade_ms = 1000 * (shade_s + time.perf_counter() - t0 + self.shade.spent - spent)
         self._win()
 
     def _move(self, u, dt):
@@ -398,11 +429,12 @@ class Game(Village, BaseGame):
         if self.posts:
             nx, ny = self._round_posts(u.x, u.y, nx, ny)
         s = u.side
-        if self._free(nx, ny, s):
+        young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
+        if self._free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
             u.x, u.y = nx, ny
-        elif self._free(nx, u.y, s):
+        elif self._free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
             u.x = nx
-        elif self._free(u.x, ny, s):
+        elif self._free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
@@ -509,11 +541,21 @@ class Game(Village, BaseGame):
         return self.phase == "night"
 
     def shaded(self, x, y, who=None) -> bool:
-        """Out of the sun at x, y now (the vampire sun check, step 6, and hiding in shadow): asks with the sun. `who`
-        (a unit id) lets a unit that stands still under a slowly turning sun keep its answer (fang_shade gate)."""
-        if who is not None and self.sun[1] > 0:
-            return self.shade.gated(who, x, y, self.sun)
-        return fang_sun.in_shade(self.shade, x, y, self.sun)
+        """Out of the sun at x, y now (cto SH3 `shaded()`: the vampire sun check and hiding in shadow): asks with the
+        sun. `who` (a unit id) lets a unit that stands still under a slowly turning sun keep its answer (gate)."""
+        return self.shade_depth(x, y, who, 1) > 0
+
+    def shade_depth(self, x, y, who=None, need=2) -> int:
+        """Casters between x, y and the sun now, up to `need` (CL1: 0 sun, 1 shade, 2 deep). Night: `need`."""
+        if self.sun[1] <= 0:
+            return need
+        if who is not None:
+            return self.shade.gated(who, x, y, self.sun, need)
+        return self.shade.depth(x, y, self.sun, need)
+
+    def shade_layer(self, b):
+        """cto SH3: bucket b's layer on the nav cells (1 = shaded), static + buildings."""
+        return self.shade.layer(b)
 
     def lights_on(self):
         return self.phase != "day"  # torches burn from dusk to dawn
@@ -524,29 +566,38 @@ class Game(Village, BaseGame):
         return r["lit"] if lit and self.lights_on() else r["see"]
 
     def torch_light(self, x, y) -> float:
+        """The brightest lit pool at x, y (N13: 1 - 0.6 (d / R)^2 inside R), from dusk to dawn."""
         if not self.lights_on():
             return 0.0
         best = 0.0
         for lx, ly, r, lit in self.lights:
-            d2 = (lx - x) ** 2 + (ly - y) ** 2
-            if lit and d2 < r * r:
-                best = max(best, 1.0 - d2 / (r * r))
+            if lit:
+                best = max(best, fang_sun.pool(math.hypot(lx - x, ly - y), r))
         return best
 
     def light_level(self, x, y, torch=None, exact=True, who=None) -> float:
-        """0..1 light at x, y now: the sun or shade by day (asked with the sun: fang_sun.in_shade), the moon by night,
-        the brightest torch pool from dusk to dawn. `torch` = a precomputed torch_light (the sight pass)."""
-        sky = MOON_LIGHT if self.night() else SHADE_LIGHT if exact and self.shaded(x, y, who) else SUN_LIGHT
-        return max(sky, self.torch_light(x, y) if torch is None else torch)
+        """CL1: 0..1 light at x, y now: sun / shade / deep shade by day (the exact query, `exact`), the moon by night,
+        the brightest pool from dusk to dawn. `torch` = a precomputed torch_light (the sight pass)."""
+        night = self.night()
+        depth = 0 if night or not exact else self.shade_depth(x, y, who)
+        return fang_sun.light(night, depth, (self.torch_light(x, y) if torch is None else torch,))
+
+    def detects(self, observer, vampire) -> bool:
+        """CL2, the one detection rule for human players' views and human bots: in range and lit enough (light >=
+        T_DETECT), or revealed to this one character by touch or attack (fang_sunrules)."""
+        d2 = (observer.x - vampire.x) ** 2 + (observer.y - vampire.y) ** 2
+        if vampire.light >= T_DETECT and d2 <= max(self.sight_range(HUMANS), self.sight_range(HUMANS, vampire.lit)) ** 2:
+            return True
+        return self.revealed(observer, vampire) and d2 <= REVEAL_RANGE ** 2
 
     def sees(self, viewer, target) -> bool:
         """Does `viewer` (a unit) see `target` right now? The one rule the sight pass, the views, the bots (step 7) and
-        the tests share. A vampire in the dark (light < CONCEAL_LIGHT) is hidden from humans at any range."""
+        the tests share. Humans see a vampire only by `detects` (dark = hidden at any range)."""
         d2 = (viewer.x - target.x) ** 2 + (viewer.y - target.y) ** 2
         if viewer.side not in SIGHT:
             return d2 <= SIGHT_WILD ** 2
-        if viewer.side == HUMANS and target.kind == VAMPIRE and target.light < CONCEAL_LIGHT:
-            return False
+        if viewer.side == HUMANS and target.kind == VAMPIRE:
+            return self.detects(viewer, target)
         return d2 <= max(self.sight_range(viewer.side), self.sight_range(viewer.side, target.lit)) ** 2
 
     def _sight(self):
@@ -570,12 +621,20 @@ class Game(Village, BaseGame):
                     for j in (cy - 1, cy, cy + 1):
                         for lx, ly, r2 in lgrid.get((i, j), ()):
                             d2 = (lx - u.x) ** 2 + (ly - u.y) ** 2
-                            if d2 < r2:
-                                torch = max(torch, 1.0 - d2 / r2)
-            u.lit = torch >= CONCEAL_LIGHT
-            u.light = self.light_level(u.x, u.y, torch, exact=u.kind == VAMPIRE, who=u.uid)  # shade rays for vampires only (SH7)
+                            if d2 <= r2:
+                                torch = max(torch, 1.0 - fang_sun.POOL_EDGE * d2 / r2)
+            u.lit = torch >= T_DETECT  # inside a drawn pool (its edge is exactly T_DETECT)
+            if u.kind == VAMPIRE:  # shade rays for vampires only (SH7)
+                depth = 0 if self.night() else self.shade_depth(u.x, u.y, u.uid)
+                u.in_shade = depth > 0
+                u.light = fang_sun.light(self.night(), depth, (torch,))
+            else:
+                u.light = fang_sun.light(self.night(), 0, (torch,))
+        self.ugrid = grid
+        self._touch_reveals()  # CL2: a touch this tick reveals in this tick's sight (on this pass's grid)
         checks = 0
         seen = {HUMANS: set(), VAMPIRES: set()}
+        private: dict = {}  # observer uid -> vampires it sees by a reveal only (never the side's, CL2)
         reach = 2  # cells: the largest radius is 2 cells
         for v in self.units.values():
             if not v.alive or v.side not in (HUMANS, VAMPIRES):
@@ -588,14 +647,25 @@ class Game(Village, BaseGame):
                         if t.side == v.side or t.uid in out:
                             continue
                         checks += 1
-                        if self.sees(v, t):
+                        if v.side == HUMANS and t.kind == VAMPIRE:
+                            if self.detects(v, t):
+                                if t.light >= T_DETECT and self._lit_seen(v, t):
+                                    out.add(t.uid)
+                                else:
+                                    private.setdefault(v.uid, set()).add(t.uid)
+                        elif self.sees(v, t):
                             out.add(t.uid)
         self.pair_checks = checks
         self.seen = seen
+        self.private = private
         self.ugrid = grid
         self.sight_no += 1
         if self.sight_no % 5 == 0:
             self._vampires_see_buildings()
+
+    def _lit_seen(self, v, t):
+        d2 = (v.x - t.x) ** 2 + (v.y - t.y) ** 2
+        return d2 <= max(self.sight_range(HUMANS), self.sight_range(HUMANS, t.lit)) ** 2
 
     def near(self, x, y, r):
         """Units within the grid cells around x, y that a radius r can reach (T2; the last sight pass's grid)."""
@@ -685,7 +755,7 @@ class Game(Village, BaseGame):
             # ("Watch bots") or a match that is over; else the clock alone (a second account must not spot vampires)
             rows = [x for u in self.units.values() for x in u.row()] if self.result or self.bots_only() else []
         else:
-            seen = self.seen[me.side]
+            seen = self.seen[me.side] | self.private.get(me.uid, set())  # + reveals to my own character only (CL2)
             rows = [x for u in self.units.values() if u.side == me.side or u.uid in seen for x in u.row()]
         out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
@@ -693,8 +763,17 @@ class Game(Village, BaseGame):
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
             if me.side == HUMANS:
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
-            if me.kind == VAMPIRE:  # own vampire only: hidden from humans right now (art 1.4b draws it darker; CL)
-                out["me"]["hidden"] = me.alive and me.light < CONCEAL_LIGHT
+            if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
+                revealed = any(me.uid in r for r in self.private.values())
+                out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
+                out["me"]["seen_by"] = "touch" if revealed else None  # a reveal to one character (touch / attack)
+                out["me"]["shade"] = None if self.night() else me.in_shade  # in shade / in sun (night: None)
+                out["me"]["light"] = round(me.light, 2)
+                out["me"]["level"] = me.level
+                if me.shade_end is not None:
+                    out["me"]["shade_end"] = round(me.shade_end, 1)  # SH5: young vampires, within the window
+                if me.retreat is not None:
+                    out["me"]["retreat"] = True
         return out
 
     def _vampire_side(self, pid):
