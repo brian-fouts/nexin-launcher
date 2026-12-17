@@ -957,6 +957,10 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    (`ShopDef.bigPics`) draw the picture at ~80% of the tile under the top row (hotkey left, price right). DM7: an
    arrow that hits stays in the body at the hit point, moving and turning with it, for STICK_S (4 s); misses stay in
    the ground as long; all from the 64-arrow pool.
+   **Built, live r2 (game-dev, 2026-12-17):** Build tiles: number top left (2 px in), picture 68% at the top centre,
+   the price a strip along the bottom. `node arcade-frontend/scripts/fang-shop-check.mjs --url <dev>/of-fire-and-fang?bench=1`
+   (headless Chrome, muted, harness.sh) measures every tile's rendered number, price and picture at 1280x720 and
+   1920x1080 and fails on any overlap: all 9 tiles clear at both sizes (76 px tiles, 52 px pictures).
 
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2

@@ -38,7 +38,11 @@ export function benchPage(app: HTMLElement) {
   buildings.push([61, 4, vx + 5, vy - 1, vx + 7, vy + 1, 0, 3, 100], [62, 4, vx - 7, vy - 1, vx - 5, vy + 1, 0, 3, 100], [63, 5, vx - 1, vy + 6, vx + 1, vy + 8, 0, 3, 100]);
   for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + 0.4, x = Math.round((vx + Math.cos(a) * 32) / 2) * 2, y = Math.round((vy + Math.sin(a) * 32) / 2) * 2; buildings.push([50 + i, 2, x - 2, y - 2, x + 2, y + 2, 0, 3, 100]); }
   buildings.push([60, 6, vx - 3, vy - 12, vx + 3, vy - 8, 0, 3, 100]);
-  const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]] };
+  // the server's prices (fang_village COST, UPGRADE, SETTLER): the Build popover's tiles as in a match (fang-shop-check)
+  const cost = { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
+    bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } };
+  const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
+    cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]] };
   let k = 0;
   const push = () => {
     const mx = vx + ox, my = vy + oy;

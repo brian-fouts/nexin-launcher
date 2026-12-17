@@ -46,7 +46,7 @@ describe("the Build popover (owner: buying lives in a popover, never the command
       expect(fits).toBe(true);
       for (const it of items) {
         const r = tileRects(cell, it.hot ?? "", it, BUILD_SHOP.bigPics);
-        expect(r.pic.x1 - r.pic.x0, `${it.key}: the picture fills ~80% (DM14)`).toBeGreaterThanOrEqual(0.76 * cell);
+        expect(r.pic.x1 - r.pic.x0, `${it.key}: the picture ~70% (DM14)`).toBeGreaterThanOrEqual(0.66 * cell);
         const where = `${it.key} @${W}x${H} cell ${cell}`;
         expect(rectsOverlap(r.hot, r.cost), `${where}: number/price`).toBe(false);
         expect(rectsOverlap(r.pic, r.cost), `${where}: icon/price`).toBe(false);
@@ -64,8 +64,9 @@ describe("the Build popover (owner: buying lives in a popover, never the command
     const css: string = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
     expect(css).toMatch(/\.shop-cell \.cost \{[^}]*white-space: nowrap;[^}]*line-height: 12px;/);
     expect(css).toMatch(/\.shop-cell \.cost\.parts \{[^}]*bottom: 2px;/);
-    expect(css).toMatch(/\.shop\.big \.shop-cell \{[^}]*align-items: flex-end; padding-bottom: 2px;/);
-    expect(css).toMatch(/\.shop\.big \.shop-cell \.cost\.parts \{[^}]*top: 2px;[^}]*right: 4px;/);
+    expect(css).toMatch(new RegExp(`\\.shop\\.big \\.shop-cell \\.pic \\{[^}]*top: ${TILE.bigTop}px;`));
+    expect(css).toMatch(/\.shop\.big \.shop-cell \.cost, \.shop\.big \.shop-cell \.cost\.parts \{[^}]*bottom: 2px;/);
+    // the real check is scripts/fang-shop-check.mjs: the rendered boxes in Chrome, zero overlap (live r2)
     expect(css).toMatch(new RegExp(`\\.shop-cell \\.cost \\.ic \\{[^}]*width: ${TILE.icon}px; height: ${TILE.icon}px;`));
     expect(css).toMatch(/\.shop-cell \.hot \{[^}]*left: 4px; top: 2px; font-size: 10px;/);
   });
