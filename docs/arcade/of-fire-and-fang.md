@@ -433,6 +433,12 @@ game-designer math check compares the code against this table. Step 10 retunes i
 | L5 | 135 | 25 | 2 / 2 / 4 s | 17 s | 5.6 s |
 | L8 | 180 | 34 | 1 / 2 / 3 s | 22.5 s | 7.5 s |
 
+- **Melee timing (step 6 review, 2026-12-17):** one strike a second at the table dps, the first 1.0 s after engaging
+  (this is what gives the table's 2 / 3 / 5 s at L3). Strike reach 2 m centre to centre (beyond the 1.5 m touch range:
+  a strike reveals anyway); feed and hide reach 2 m; an engaged target past 8 m is let go (leash; a 3 m/s worker
+  can't outrun 4.5 m/s, so the leash only ends chases into a crowd or a lit pool). Archers 13 s at 100% hits, ~16-18.5 s
+  at the N12 0.8-0.9 hit chance. Strikes work by day too; feeding is night only.
+
 **N6. Blood, levels, sun**
 - Blood drains 0.05/s while awake at night (12 a night) and 0.02/s asleep (6 a day).
 - At 0 blood the vampire starves: damage and speed x0.5 / x0.75. If it is still at 0 at the next dawn, it dies.
@@ -530,7 +536,7 @@ margin ≥ 1.2.
 - Evidence lasts until the end of the next day (≤ 540 s), cap 40 (oldest removed first). Its direction points to
   the vampire's nest at the time of the kill, ±20°.
 
-**N12. Bot skill**
+**N12. Bot skill** (step 6 rows added 2026-12-17)
 
 | | Easy | Normal | Hard |
 |---|---|---|---|
@@ -538,6 +544,25 @@ margin ≥ 1.2.
 | Hit chance on moving targets | 0.6 | 0.8 | 0.9 |
 | Human plan | 60% of perimeter lit, 1 tower | Full preparation by dusk | Full preparation + stone by day 3 + raid on evidence |
 | Vampire plan | Never hides, no creatures, fixed nest | Hides 50%, 1 creature | Hides all, 2-3 creatures for siege, moves nest after evidence |
+| Vampire hide odds (step 6) | 0 | 0.5 | 1.0 |
+| Vampire bot heads home | night left ≤ 1.3 x walk home + 10 s (all levels; costs ~26 s of a C night) | | |
+| Hero bot engages a detected vampire | within 12 m (4 s of walking; it can't catch a fleeing vampire) | | |
+| Village night spot (step 6 review) | at the storehouse, **unlit** (a vampire that crosses the lit ring feeds unseen) | at the storehouse **inside a starter brazier** (R 18 m) | same as Normal |
+| Village recall | at nightfall | at dusk start (as built) | at dusk start - 30 s (no stragglers) |
+
+**Human-feed cadence vs a bot village (step 6 review, math):** the 1v1 torch ring sits at r = 14 m with R 10 m, so
+the storehouse and everything within ~4-9 m of it is dark. A vampire crosses the ~10 m lit band in ~2 s and is
+concealed among the huddled workers: up to 8.8 kills a night from A, L8 by night 2, village gone night 1 (the N8
+"unprepared" case). With a brazier at the storehouse (R 18 m covers r ≤ 18 m, all of the 1v1 enclosure and the 6v6
+huddle) a kill inside is seen at once and 2 soldiers + hero (20 dps) kill an L3 in 5.3 s, less than kill 2 s + feed
+4 s: 0 safe feeds inside. The feed then comes from stragglers: a hunter recalled at dusk start walks ~95 m unladen
+(32 s) and reaches home 12 s into the night; a vampire from A (herd zone 30 m away) that leaves at dusk through the
+long dusk shade (E 10-18°) kills it then and feeds at nightfall: ~1 human a night -> L4 night 1, L5 night 3, L6
+night 5, inside the 3-6 cycle match and slightly under the 1.5-a-night target (which counts human players going out).
+Hard (recall 30 s earlier) gives 0: creatures (step 8) are the answer, as N10 V1 vs H1 says. Blood is not the limit:
+an L3 holds 105 and spends 18 a cycle (5.8 cycles unfed), animals add 30 each.
+**Herd note for step 10:** at 1v1 the herds are 3 x 2 with a hunters' floor of 1, so a vampire animal feed at night
+takes a herd's last animal and that herd never regrows: 3 animal feeds end the herds (V3 by accident). Watch it.
 
 **N13. Shade and light** (game-designer, step 6a brief, 2026-12-17; cto SH1-SH12 / CL1-CL6 carry the build rules)
 - **Sun** (SH1, confirmed): azimuth 90° + 180° s (east -> south -> west), elevation E = E_min + (E_max - E_min) sin(πs)
