@@ -412,7 +412,7 @@ game-designer math check compares the code against this table. Step 10 retunes i
   step 9 playtest. **Closed 2026-12-17:** built in step 5 (see its Built note).
 - Enclosure radius r = 12 + 0.25 x S0 m, so perimeter P = 2πr: 88 m (22 segments) at 1v1, 151 m (38 segments) at 6v6.
 - **Day-1 preparation share** = labour for a closed wall + gate + towers (ceil(P/60) + floor(V/2)) + torches
-  (P/20) + bell, divided by day-1 labour after upkeep.
+  (ceil(P/18) since step 6a, N13; was P/20) + bell, divided by day-1 labour after upkeep.
   - 1v1: 70%. 1v6: 50%. 6v6: 40%. 6v1: 30% (the human-favoured edge, offset by k_V = 2).
   - Target band 30-80%. Preparing is possible on day 1 but costs most of the day at small sizes, and leaves room
     for stone, settlers or a raid at large ones.
@@ -937,6 +937,30 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      (0.02 at 2 000 points x 6 shares); SH10 validator on all buckets <= 2 s; T1 re-run + B1 (shadow pass ms).
    - Done means (live): the sun visibly swings east -> south -> west and shadows of trees and a freshly built wall
      move and lengthen at dusk; the vampire HUD's in-shade marker flips exactly at the drawn shadow edge.
+
+   **Built (game-dev, 2026-12-17, not deployed):** N13 constants in `fang_sun.py` + `fangSun.ts` (E_min 10, light
+   levels, `pool` 1 - 0.6 (d/R)^2, `light`, 72 buckets); the human pool's drawn falloff now ends at R too
+   (`POOL[HUMANS].reach` 1.6 -> 1.0, art-director to eye it). **SH3/SH4 decision:** the exact ray (`Shade.depth`)
+   stays the truth for units; on top of it a bucket layer, because the exact ray alone can't do the 72-bucket
+   validator in 2 s or the young vampires' window paths. Static part offline (`python -m arcade.tools.fang_shade_layers`,
+   ~4 s, `fang_shade_fang-vale.bin` 51 KB, hash-checked by pytest, loads in ~5 ms once per process); buildings part a
+   per-cell count array per live bucket, a build/destroy touching only its own shadow cells, the next bucket sliced
+   10 buildings a tick (cap 25). The layer runs the same hit test as the exact query: 0 mismatches at 2 000 points.
+   Terrain casts on neither side (the client ground only receives) and the SH6 moon layer is **deferred**: every
+   night value is below T_detect, so it changes the look only. H4 bitmap retired. SH5 (`fang_sunrules.py`): L1-2
+   refused steps into sun, a window-shaded path layer in `fang_path` (key carries buckets + shade version),
+   `shade_ends_in` (0.5 s look-ahead, bisected) in the vampire's own view, auto-retreat at <= 2 s through
+   window-shaded cells, 2 s grace, `burn` seconds counted for step 6. CL2: touch 1.5 m (+3 s) and attack (+5 s per
+   hit, `on_vampire_hit` for step 6) reveal to that character only (`private` sight, never the side). Starter torches
+   ceil(P/18): 1v1 5, 6v6 9, 0 m dark wall face (P/20 = 8 left 0.4 m dark at 6v6). HUD status slot: in shade / in
+   sun, hidden / visible, the shade-ends countdown. Numbers (Mac, 6v6 max load, every vampire young): shade work a
+   tick median 0.03-0.07 ms, p99 <= 0.3 ms (dawn's first bucket after start 0.2 ms median); validator, all 72
+   buckets, 1.0 s. Full day, 6 young vampires on shadow edges, Fast: 90 retreats, 0 sun seconds. Tests:
+   `test_fang_light.py`, `fangShade.test.ts` (SH7 500 x 6 incl. 20 built, CL1 2 000 x 6), `fangHud.test.ts`.
+   **Open for the level-designer (SH10):** area A's day spots split at dusk buckets 69-71 (no shade-only link);
+   worst gaps A 12.5 m at bucket 70, B 6.0 m at 29, C 0. Re-check: `python -m arcade.tools.fang_shade_layers` after
+   a map edit, then `pytest arcade/tests/test_fang_maps.py` (strict xfail `test_vale_passes_sh10_at_every_bucket` +
+   `OPEN_6A` to remove once fixed). Left to the verifier: SH7 harness shadow-mask render, B1 shadow pass ms, Done 7.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,

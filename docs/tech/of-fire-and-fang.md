@@ -418,6 +418,8 @@ SH4 Layer cost on a Pi 5 (inside T1's 10 ms median):
    - per-tick shade work (exact queries for ≤ 6 vampires + slicing) ≤ 1 ms median, ≤ 3 ms p99 on a Pi; a counter in T1.
    - test: after 100 random builds/destroys across 10 buckets the incremental layer equals a full recompute;
      cells touched per build = that building's shadow polygon.
+   - built (step 6a, game-dev 2026-12-17): as above, terrain not a caster (neither side draws it, see the plan's 6a
+     Built note), slice 10 buildings a tick; Mac at 6v6 max load: median 0.03-0.07 ms, p99 <= 0.3 ms (`shade_ms`).
 SH5 Moving shade and level 1-2 vampires (owner Q6: "the game won't even let them path to the daylight"):
    - L1-2 day pathing treats as walls the cells not shaded for the next window W = 3 buckets (≈ 12 s at Normal,
      scaled by speed); path cache key adds the shade bucket (I2), repaired lazily when the next waypoint loses shade
@@ -431,7 +433,9 @@ SH5 Moving shade and level 1-2 vampires (owner Q6: "the game won't even let them
    - bots plan on the static layer + buildings in their K1 store; they sense the sun on their own position
    - tests: an L2 path never crosses a cell sunlit within W; an L2 caught by moving shade reaches shade and is
      never steered through sun; an L2 cannot WASD into sun; L5 burn follows the formula within 1%
-SH6 Night: sun damage is off, but moon shade counts for concealment (CL1): `moon(s)` uses the same casters and
+SH6 (**deferred at step 6a**, game-dev 2026-12-17: every night light value outside a pool, moon 0.15 or moon shade
+   0.05, is below T_detect 0.4, so moon shade changes the look and never the detection; the server uses moon 0.15 by
+   night until a step makes moon shade matter) Night: sun damage is off, but moon shade counts for concealment (CL1): `moon(s)` uses the same casters and
    queries (SH3, own 48-bucket offline layer). The moon shadow is rendered from the same function and passes the same
    SH7 match tests (night shares), at ≤ the SH9 cost (same single shadow map, the light switches sun → moon).
 SH7 Rendering matches the server: "it looks shaded" == "it is shaded".
