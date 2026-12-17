@@ -2,11 +2,14 @@
 // tested. The models are Tower Defense's own (src/stronghold/td is a copy of tower-defense-frontend's render code,
 // checked by scripts/tests/test_shared_art.sh).
 import { fromAddress } from './shareLink'
+import type { YardScene } from './fangYard'
 
 export type Building = {
   id: string
   name: string
-  kind: 'tower' | 'castle' | 'model' | 'squabble' | 'shop'
+  kind: 'tower' | 'castle' | 'model' | 'squabble' | 'shop' | 'fang'
+  /** an Of Fire and Fang piece: the building kind (fangBuildings.ts), the mixed wall run or the berry bushes */
+  yard?: YardScene
   /** a 'squabble' building or the 'shop': its Castle Squabble RECIPES kind (src/castle/castleBuildingsLogic.ts) or
    *  'shop', built live by strongholdBuilding.ts */
   recipe?: string
@@ -92,11 +95,25 @@ export const SHOP_STALL: Building = {
   blurb: 'The shared merchant stall, lanterns lit; the same for every side.', usedIn: 'Chonk Sticks and every game with a walk-up shop',
 }
 
-BUILDINGS.push(...SQUABBLE, SHOP_STALL)
+/** Of Fire and Fang's village (art brief 5.3-5.4): code-built, shared with the game (src/pages/fangBuildings.ts). */
+const R = 'Step 5: size against the person, both tiers, the build stages, damage and rubble, Day and Night'
+export const FANG_BUILDINGS: Building[] = ([
+  ['wall', 'Wall', 'Pointed logs on a bark-stripped rail, or dry-laid stone with a squared coping; 4 m long, 2.8 m high.', R],
+  ['gate', 'Gate', 'Two plank leaves on iron strap hinges, barred inside; they swing inward in a second. Press Open/Close.', R + '; the gate swing'],
+  ['watchtower', 'Watchtower', 'Four posts with cross braces, a ladder, a plank platform at 5.8 m and a shingled roof; the stone tier stands on a 3 m plinth.', R],
+  ['storehouse', 'Storehouse', 'A log store with a shingled roof and a lean-to over the log pile, barrels and sacks. Wood only.', R],
+  ['torch', 'Torch', 'A 2 m pitch-headed post; it burns at dusk and night (one of the four pooled lights).', R],
+  ['brazier', 'Brazier', 'An iron bowl on a dry-stone stand, burning bright at night; lights a wider circle than a torch.', R],
+  ['bell', 'Alarm bell', 'A bronze bell in a 3 m timber frame; press Ring: it swings, the clapper lags, it settles.', R + '; the swing'],
+  ['run', 'Wall run', 'Wood and stone wall sections side by side with the gate, a watchtower and a torch, as a village grows.', 'Step 5: how wood and stone sections butt together'],
+  ['bush', 'Berry bush', 'Dark berries on a low shrub, full to picked (left to right); picking takes the berries one cluster at a time.', 'Step 5: the berries read from the game camera; picked states'],
+] as [YardScene, string, string, string][]).map(([yard, name, blurb, review]) => ({ id: `fang-${yard}`, name, kind: 'fang' as const, yard, blurb, usedIn: 'Of Fire and Fang', review }))
+
+BUILDINGS.push(...SQUABBLE, SHOP_STALL, ...FANG_BUILDINGS)
 
 /** The list's groups, in order, and their headings. */
 export const GROUPS: [Building['kind'], string][] = [
-  ['model', 'New buildings (for review)'], ['squabble', 'Castle Squabble'], ['shop', 'Shop'], ['castle', 'Castles'], ['tower', 'Towers'],
+  ['model', 'New buildings (for review)'], ['fang', 'Of Fire and Fang'], ['squabble', 'Castle Squabble'], ['shop', 'Shop'], ['castle', 'Castles'], ['tower', 'Towers'],
 ]
 
 /** The building the page opens on: /stronghold/<name> or ?pick=<id> in the address (a shared link), else the first. */

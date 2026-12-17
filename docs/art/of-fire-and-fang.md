@@ -556,6 +556,25 @@ later steps. `VILLAGER_DYE` on `fang-hero` stays in game only until the new work
 Owner check: workers + soldiers static + idle/walk live in the Menagerie, buildings (both tiers, gate and bell
 animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pending owner motion check)` at best.
 
+#### 5.7 Names for the game-dev (artist, 2026-12-17)
+
+- **Buildings** are code-built and shared: `arcade-frontend/src/art/fangBuildings.ts` (= matchmaker
+  `src/pages/fangBuildings.ts`, checked by `scripts/tests/test_shared_art.sh`). `new FangBuildingKit(texCache)`, then
+  `kit.make(kind, tier, state)` gives a `FangBuildingObject` (`.group` at the building centre, long side along x;
+  `rotation.y = PI/2` for a wall along y; `.setGate(open 0..1)`, `.setBell(secondsSinceRung)`, `.lit` for the torch
+  pool at `FLAME_AT[kind]`). Kinds: `wall gate watchtower storehouse torch brazier bell`; the server's kind codes map
+  through `SERVER_KINDS[code]` (its `tower` = `watchtower`). Tier `wood` / `stone` (`STONE_TIER`: wall, gate,
+  watchtower). State from the row: `buildState(stage, hpPct)` -> `site1 site2 built damaged rubble`. Models and
+  materials are cached per kind/tier/state (one material per part key, cto R4). Gate and watchtower cast through
+  `proxyBox(kind)` (SH7, `SHADOW_MODE`); torch, brazier and bell never cast. Gate: ease `open` over `GATE_SECONDS`.
+- **Berry bushes:** `berryBush()` (one geometry for every bush) + `berryMaterials(tex, true)`: an `InstancedMesh`
+  per part with a per-instance `aBerry` (0 picked, 1/3, 2/3, 1 full: `BERRY_STEPS`) on the berries geometry.
+- **Villagers** (private art, `/art/characters/game/<model>.glb`): `fang-worker` (Peasant Man), `fang-worker-girl`
+  (Peasant Girl), `fang-soldier`. Worker clips: `idle walk run carry_wood carry_stone carry_water carry_food chop
+  mine fill pick build hit die` (server state 10+k = `carry_<kind>`, 20+k = chop / mine / fill / pick, 7 = build).
+  Soldier clips: `idle walk run attack shoot hit die` (state 8 = `shoot`; the arrow leaves at `SOLDIER_LOOSE` s).
+  The held props and loads are in the files and shown by the clip (nothing to attach in the game).
+
 ### Step 6: Vampire core (art parts)
 
 - Vampire clips: feed (lunges, grips and bites a downed human/animal from a crouch; no spray, the victim goes pale),

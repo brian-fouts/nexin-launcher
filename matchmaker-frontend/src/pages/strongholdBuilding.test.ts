@@ -28,8 +28,8 @@ describe('Castle Squabble buildings live in the Stronghold (owner 2026-12-11: "t
     expect(menagerieSceneSrc).not.toMatch(/BuildingActor/)
   })
 
-  it('no building waits for review: the owner approved them all (2026-12-13); the flag still renders when one is set', () => {
-    expect(BUILDINGS.filter((b) => b.review)).toEqual([])
+  it('no building waits for review but the new Of Fire and Fang village: the owner approved the rest (2026-12-13); the flag still renders when one is set', () => {
+    expect(BUILDINGS.filter((b) => b.review && b.kind !== 'fang')).toEqual([])
     expect(startBuilding('?pick=building-bank').review).toBeUndefined()
     expect(pageSrc).toMatch(/x\.review && <em className="mng-flag">Review<\/em>/)
   })

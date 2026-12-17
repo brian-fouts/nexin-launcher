@@ -2,9 +2,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { BUILDINGS, GROUPS, LEVELS, SQUABBLE_LEVELS, STAGES, startBuilding, type Building } from './strongholdLogic'
 import { PLAYER_COLORS } from './menagerieLogic'
-import type { StrongholdScene } from './strongholdScene'
+import type { FangView, StrongholdScene } from './strongholdScene'
+import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
+import { BERRY_STEPS, FANG_STATES, STONE_TIER, type FangState, type FangTier } from './fangBuildings'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
+
+const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
+const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', damaged: 'Damaged', rubble: 'Rubble' }
+const hasStone = (b: Building) => b.yard === 'run' || (!!b.yard && b.yard !== 'bush' && STONE_TIER[b.yard])
+
+/** An Of Fire and Fang piece's opening settings: ?tier=stone&state=damaged&light=night&cam=game (review shots). */
+function fangStart(search: string): FangView {
+  const q = new URLSearchParams(search)
+  return {
+    tier: q.get('tier') === 'stone' ? 'stone' : 'wood',
+    state: FANG_STATES.find((st) => st === q.get('state')) ?? 'built',
+    time: startTime(search), gameCam: q.get('cam') === 'game',
+  }
+}
 
 export default function Stronghold() {
   const host = useRef<HTMLDivElement>(null)
@@ -18,6 +34,9 @@ export default function Stronghold() {
   const [color, setColor] = useState<string>(PLAYER_COLORS[0])
   const [gameCam, setGameCam] = useState(false)
   const camHost = useRef<HTMLDivElement>(null)
+  const [fang, setFang] = useState<FangView>(() => fangStart(window.location.search))
+  const [boxes, setBoxes] = useState(false)
+  const [fill, setFill] = useState(-1) // -1: the bushes side by side, full to picked
   const live = b.kind === 'squabble' || b.kind === 'shop' // built live from a game recipe
 
   // a Castle Squabble building's "game camera" view: its baked sprite on grass at 1x (full map) and 3x, per colour
@@ -35,7 +54,7 @@ export default function Stronghold() {
       if (disposed || !host.current) return
       const s = new StrongholdScene(host.current)
       sceneRef.current = s
-      void s.show(b, level, stage, burning).then(() => { if (!disposed) setLoading(null) })
+      void s.show(b, level, stage, burning, fang).then(() => { if (!disposed) setLoading(null) })
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
     return () => { disposed = true; sceneRef.current?.dispose(); sceneRef.current = null }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -44,15 +63,27 @@ export default function Stronghold() {
   function pick(x: Building) {
     setB(x)
     showInAddress('stronghold', BUILDINGS, x)
-    rebuild(x, level)
+    const f = { ...fang, tier: hasStone(x) ? fang.tier : 'wood' as FangTier }
+    setFang(f); setFill(-1)
+    rebuild(x, level, f)
+  }
+
+  /** An Of Fire and Fang setting changed: rebuild in the new tier / state (time and camera need no rebuild). */
+  function fangSet(p: Partial<FangView>) {
+    const f = { ...fang, ...p }
+    setFang(f)
+    const s = sceneRef.current
+    if (p.time) s?.setFangTime(p.time)
+    if (p.gameCam !== undefined) s?.setFangCam(p.gameCam)
+    if (p.tier || p.state) { setFill(-1); rebuild(b, level, f) }
   }
 
   /** (Re)builds `x` at level `l` (a Castle Squabble building's level adds its tier pieces). */
-  function rebuild(x: Building, l: number) {
+  function rebuild(x: Building, l: number, f = fang) {
     const s = sceneRef.current
     if (!s) return
     setLoading(`Building ${x.name}…`)
-    s.show(x, l, stage, burning).then(() => setLoading(null), (e) => setLoading(`Could not build ${x.name}: ${String(e)}`))
+    s.show(x, l, stage, burning, f).then(() => { setLoading(null); s.setFangBoxes(boxes) }, (e) => setLoading(`Could not build ${x.name}: ${String(e)}`))
   }
 
   return (
@@ -84,7 +115,20 @@ export default function Stronghold() {
             {live && gameCam && <div className="mng-gamecam" ref={camHost} aria-label="baked sprite at the game camera" />}
           </div>
           <div className="mng-detail">
-            {live ? (<>
+            {b.kind === 'fang' ? (<>
+              {b.yard !== 'bush' && hasStone(b) && (['wood', 'stone'] as FangTier[]).map((t) => (
+                <button key={t} className={'mng-btn' + (fang.tier === t ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ tier: t })}>{t === 'wood' ? 'Wood' : 'Stone'}</button>
+              ))}
+              {b.yard !== 'bush' && FANG_STATES.map((st) => (
+                <button key={st} className={'mng-btn' + (fang.state === st ? ' on' : '')} disabled={!!loading} onClick={() => fangSet({ state: st })}>{STATE_NAMES[st]}</button>
+              ))}
+              {b.yard === 'bush' && BERRY_STEPS.slice().reverse().map((v, i) => (
+                <button key={v} className={'mng-btn' + (fill === v ? ' on' : '')} onClick={() => { setFill(v); sceneRef.current?.setBushFill(v) }}>{['Full', '2/3', '1/3', 'Picked'][i] ?? v}</button>
+              ))}
+              {(b.yard === 'gate' || b.yard === 'run') && <button className="mng-btn" onClick={() => sceneRef.current?.toggleGate()}>Open / close gate</button>}
+              {b.yard === 'bell' && <button className="mng-btn" onClick={() => sceneRef.current?.ringBell()}>Ring</button>}
+              {b.yard !== 'bush' && <button className={'mng-btn' + (boxes ? ' on' : '')} onClick={() => { setBoxes(!boxes); sceneRef.current?.setFangBoxes(!boxes) }}>Server shade box</button>}
+            </>) : live ? (<>
               View:
               <button className={'mng-btn' + (!gameCam ? ' on' : '')} onClick={() => setGameCam(false)}>3D (orbit)</button>
               <button className={'mng-btn' + (gameCam ? ' on' : '')} disabled={!!loading} onClick={() => setGameCam(true)}>Game camera (baked sprite, 1x)</button>
@@ -101,6 +145,16 @@ export default function Stronghold() {
               <button className={'mng-btn' + (burning ? ' on' : '')} onClick={() => { const f = !burning; setBurning(f); sceneRef.current?.setBurning(f) }}>Burning</button>
             </>)}
           </div>
+          {b.kind === 'fang' && (
+            <div className="mng-detail">
+              {FANG_TIMES.map((t) => (
+                <button key={t} className={'mng-btn' + (fang.time === t ? ' on' : '')} onClick={() => fangSet({ time: t })}>{TIME_NAMES[t]}</button>
+              ))}
+              View:
+              <button className={'mng-btn' + (!fang.gameCam ? ' on' : '')} onClick={() => fangSet({ gameCam: false })}>3D (orbit)</button>
+              <button className={'mng-btn' + (fang.gameCam ? ' on' : '')} onClick={() => fangSet({ gameCam: true })}>Game camera</button>
+            </div>
+          )}
           {b.kind === 'squabble' && (
             <div className="mng-detail">
               Level:

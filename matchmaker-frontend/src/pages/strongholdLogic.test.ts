@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { BUILDINGS, LEVELS, STAGES } from './strongholdLogic'
+import { BUILDINGS, FANG_BUILDINGS, GROUPS, LEVELS, STAGES } from './strongholdLogic'
+import { FANG_BUILDS } from './fangBuildings'
 
 describe('stronghold', () => {
   it('lists the castle, all twelve Tower Defense towers and the arrow tower, unique ids', () => {
@@ -34,3 +35,13 @@ describe('realistic building candidates (owner: the kit towers "dont match the a
   })
 })
 
+
+describe('Of Fire and Fang (art brief 5.3)', () => {
+  it('shows every buildable kind, the wall run and the berry bush in its own group, each flagged for review', () => {
+    expect(GROUPS.map(([k]) => k)).toContain('fang')
+    const yards = FANG_BUILDINGS.map((b) => b.yard)
+    for (const k of FANG_BUILDS) expect(yards).toContain(k)
+    expect(yards).toContain('run'); expect(yards).toContain('bush')
+    for (const b of FANG_BUILDINGS) { expect(b.review).toBeTruthy(); expect(BUILDINGS).toContain(b) }
+  })
+})

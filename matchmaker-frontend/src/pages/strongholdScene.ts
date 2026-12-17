@@ -16,6 +16,12 @@ import type { Building } from './strongholdLogic'
 import { arc, dummyAt, fireOf, flight, shotsDue } from './strongholdFire'
 import { BuildingActor } from './strongholdBuilding'
 import { PLAYER_COLORS } from './menagerieLogic'
+import type { FangYard } from './fangYard'
+import type { FangState, FangTier } from './fangBuildings'
+import type { FangTime } from './fangLogic'
+
+/** An Of Fire and Fang piece's settings: tier, build state, time of day, and the game camera instead of the orbit. */
+export type FangView = { tier: FangTier; state: FangState; time: FangTime; gameCam: boolean }
 
 /** How far the practice dummy walks from the tower (Tower Defense units; tower ranges are ~28-45). */
 const RANGE = 30
@@ -86,6 +92,10 @@ export class StrongholdScene {
   private nextId = 1
   private level = 1
   private firingOn = false
+  private hemi = new THREE.HemisphereLight('#dfeaf7', '#5d6b3c', 1.2)
+  private ground: THREE.Mesh
+  private yard: FangYard | null = null
+  private fangView: FangView = { tier: 'wood', state: 'built', time: 'noon', gameCam: false }
 
   get firing() { return this.firingOn }
   /** Fire at a practice dummy walking round the tower (each tower's real Tower Defense attack). */
@@ -110,8 +120,8 @@ export class StrongholdScene {
     this.sun.shadow.mapSize.set(2048, 2048)
     Object.assign(this.sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 })
     this.sun.shadow.bias = -0.0004
-    this.scene.add(this.sun, new THREE.HemisphereLight('#dfeaf7', '#5d6b3c', 1.2))
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 64).rotateX(-Math.PI / 2),
+    this.scene.add(this.sun, this.hemi)
+    const ground = this.ground = new THREE.Mesh(new THREE.CircleGeometry(300, 64).rotateX(-Math.PI / 2),
       new THREE.MeshStandardMaterial({ color: '#6f8a4a', roughness: 1 }))
     ground.receiveShadow = true
     this.scene.add(ground)
@@ -161,10 +171,39 @@ export class StrongholdScene {
     this.model = null
   }
 
-  /** Shows a building: a tower at `level`, or the castle at damage `stage` (burning or not). */
-  async show(b: Building, level: number, stage: number, burning: boolean) {
+  /** The page's own sky, sun and grass (hidden while an Of Fire and Fang piece shows its game's light and meadow). */
+  private ownLook(on: boolean) {
+    this.sun.visible = this.hemi.visible = this.ground.visible = on
+    if (this.yard) this.yard.group.visible = !on
+    if (!on) return
+    this.scene.background = new THREE.Color('#a9c3dc')
+    Object.assign(this.scene.fog as THREE.Fog, { near: 140, far: 420 }); (this.scene.fog as THREE.Fog).color.set('#a9c3dc')
+    this.renderer.toneMappingExposure = 1
+    this.camera.fov = 40; this.camera.updateProjectionMatrix()
+    this.controls.enabled = true
+  }
+
+  /** Shows a building: a tower at `level`, or the castle at damage `stage` (burning or not), or an Of Fire and Fang
+   *  piece in `fang`'s tier, state and light. */
+  async show(b: Building, level: number, stage: number, burning: boolean, fang?: FangView) {
     const token = ++this.token
     this.clear()
+    if (fang) this.fangView = fang
+    if (b.kind === 'fang') {
+      if (!this.yard) {
+        const { FangYard } = await import('./fangYard')
+        if (token !== this.token) return
+        this.yard ??= new FangYard(this.renderer, this.scene)
+      }
+      this.ownLook(false)
+      const v = this.fangView
+      this.yard.setTime(v.time)
+      await this.yard.show(b.yard!, v.tier, v.state)
+      if (token !== this.token) return
+      this.frameYard()
+      return
+    }
+    this.ownLook(true)
     if (b.kind === 'tower') {
       const t = buildTower(b.type!, b.color!)
       t.setLevel(level)
@@ -233,6 +272,36 @@ export class StrongholdScene {
     this.controls.minDistance = r * 0.8
     this.controls.maxDistance = dist * 3
   }
+
+  /** An Of Fire and Fang piece from its own focus: the orbit three-quarter view, or the game's follow camera (CAM:
+   *  17 m up, 15 m back, 42 degree field of view, looking north) on the piece. */
+  private frameYard() {
+    const y = this.yard!, f = y.focus
+    if (this.fangView.gameCam) {
+      this.camera.fov = 42; this.camera.updateProjectionMatrix()
+      const look = new THREE.Vector3(f.x, 0, f.z)
+      this.camera.position.set(look.x, 17, look.z + 15)
+      this.camera.lookAt(look)
+      this.controls.target.copy(look)
+      this.controls.enabled = false
+      return
+    }
+    this.camera.fov = 40; this.camera.updateProjectionMatrix()
+    this.controls.enabled = true
+    const dist = y.radius / Math.sin(THREE.MathUtils.degToRad(20)) * 0.95
+    this.controls.target.copy(f)
+    this.camera.position.copy(f).add(new THREE.Vector3(0.55, 0.32, 0.78).normalize().multiplyScalar(dist))
+    this.controls.minDistance = 2
+    this.controls.maxDistance = dist * 3
+  }
+
+  /** Of Fire and Fang controls: time of day, the camera, the server's shade box, the gate and the bell. */
+  setFangTime(t: FangTime) { this.fangView.time = t; this.yard?.setTime(t) }
+  setFangCam(game: boolean) { this.fangView.gameCam = game; if (this.yard?.group.visible) this.frameYard() }
+  setFangBoxes(on: boolean) { this.yard?.setBoxes(on) }
+  toggleGate() { this.yard?.toggleGate() }
+  ringBell() { this.yard?.ring() }
+  setBushFill(f: number) { this.yard?.setBushFill(f) }
 
   setLevel(level: number) { this.level = level; if (this.tower) { this.tower.setLevel(level); this.frameObject(this.tower.root, this.firingOn ? RANGE + 6 : 0) } }
 
@@ -336,12 +405,14 @@ export class StrongholdScene {
     if (this.castle) { this.castle.group.updateMatrixWorld(true); this.castle.update(this.t, dt, this.fx) }
     this.fx.glow.update(dt)
     this.fx.smoke.update(dt)
-    this.controls.update()
+    if (this.yard?.group.visible) this.yard.update(dt, now)
+    if (this.controls.enabled) this.controls.update()
     this.renderer.render(this.scene, this.camera)
   }
 
   dispose() {
     cancelAnimationFrame(this.raf)
+    this.yard?.dispose()
     this.resizeObs.disconnect()
     this.controls.dispose()
     this.renderer.dispose()

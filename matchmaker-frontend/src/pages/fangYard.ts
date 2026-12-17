@@ -1,0 +1,235 @@
+// The Stronghold's Of Fire and Fang group (art brief 5.3-5.4): the village buildings in their tiers and states on a
+// patch of autumn meadow, lit by the game's Dawn ... Night keys (fangLogic, brief 1.4/1.4a; cto L1: one sun/moon, one
+// hemisphere, 4 pooled torch lights), with a person for scale, the gate and bell animated, the server shade box as a
+// wireframe on request, and the game camera's view. Loaded only on the Stronghold page.
+import * as THREE from 'three'
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
+import { TexCache, photoMaterial } from './fangMaterials'
+import { BERRY_STEPS, FANG_BOXES, FLAME_AT, FangBuildingKit, GATE_SECONDS, STONE_TIER, berryBush, berryMaterials, proxyBox, type FangBuild, type FangBuildingObject, type FangState, type FangTier } from './fangBuildings'
+
+/** What a Stronghold entry shows: one building kind, the mixed wall run, or the berry bushes. */
+export type YardScene = FangBuild | 'run' | 'bush'
+/** The game's follow camera (arcade fangScene CAM): metres up and back (south) of the player, field of view. */
+export const GAME_CAM = { up: 17, back: 15, fov: 42 }
+
+type Placed = { obj: FangBuildingObject; kind: FangBuild; at: THREE.Vector3 }
+
+export class FangYard {
+  readonly group = new THREE.Group()
+  private tex = new TexCache()
+  private kit = new FangBuildingKit(this.tex)
+  private sun = new THREE.DirectionalLight('#fff1dc', SUN_UNITS)
+  private hemi = new THREE.HemisphereLight('#b8c4cf', '#4a4234', 1)
+  private pool: THREE.PointLight[] = []
+  private placed: Placed[] = []
+  private extra = new THREE.Group() // bushes, figures, boxes: rebuilt with the scene
+  private boxes = new THREE.Group()
+  private figures: { mixer: THREE.AnimationMixer }[] = []
+  private time: FangTime = 'noon'
+  private key: FangKey = 'day'
+  private open = 0
+  private opening = false
+  private ringAt = -1
+  private t = 0
+  private bushes: { fills: THREE.InstancedBufferAttribute; mats: THREE.Material[]; geos: THREE.BufferGeometry[] } | null = null
+  private token = 0
+  scene: YardScene = 'wall'
+  tier: FangTier = 'wood'
+  state: FangState = 'built'
+  /** The target the orbit camera looks at and the view radius (the shadow box). */
+  focus = new THREE.Vector3()
+  radius = 10
+
+  constructor(private renderer: THREE.WebGLRenderer, private host: THREE.Scene) {
+    this.sun.castShadow = true
+    this.sun.shadow.mapSize.set(4096, 4096)
+    this.sun.shadow.bias = -0.0004
+    this.sun.shadow.normalBias = 0.03
+    this.group.add(this.sun, this.sun.target, this.hemi)
+    for (let i = 0; i < POOLED_LIGHTS; i++) { const l = new THREE.PointLight(TORCH.color, 0, TORCH.range, 2); this.pool.push(l); this.group.add(l) }
+    const g = new THREE.CircleGeometry(160, 48).rotateX(-Math.PI / 2)
+    const uv = g.attributes.uv as THREE.BufferAttribute, p = g.attributes.position as THREE.BufferAttribute
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, p.getX(i) / 2.0, p.getZ(i) / 2.0) // the meadow photo at 2 m (GROUND_METRES)
+    const ground = new THREE.Mesh(g, photoMaterial(this.tex, 'meadow_diff.jpg', 'meadow_nor.jpg', { roughness: 0.95 }))
+    ground.receiveShadow = true
+    this.group.add(ground, this.extra, this.boxes)
+    this.boxes.visible = false
+    host.add(this.group)
+  }
+
+  /** Builds `scene` in `tier` and `state` (the gate shut, the bell still). Resolves when the textures are in. */
+  async show(scene: YardScene, tier: FangTier, state: FangState) {
+    const token = ++this.token
+    this.scene = scene; this.tier = tier; this.state = state
+    for (const p of this.placed) p.obj.group.removeFromParent()
+    this.placed = []
+    this.clearExtra()
+    const put = (kind: FangBuild, x: number, z: number, ry = 0, t = tier, st = state) => {
+      const obj = this.kit.make(kind, t, st)
+      obj.group.position.set(x, 0, z); obj.group.rotation.y = ry
+      this.group.add(obj.group)
+      this.placed.push({ obj, kind, at: new THREE.Vector3(x, 0, z) })
+      const px = proxyBox(kind)
+      if (px && st !== 'rubble' && (kind === 'gate' || kind === 'watchtower')) { px.position.copy(obj.group.position); px.rotation.y = ry; this.extra.add(px) }
+      const box = FANG_BOXES[kind]
+      if (box) {
+        const w = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(box.w, box.h, box.d).translate(0, box.h / 2, 0)), new THREE.LineBasicMaterial({ color: '#e8dcc0' }))
+        w.position.copy(obj.group.position); w.rotation.y = ry
+        this.boxes.add(w)
+      }
+      return obj
+    }
+    let figureAt: [number, number, number][] = []
+    if (scene === 'run') { // a mixed run (brief 5.3: wood and stone butt cleanly), the gate, a watchtower behind, a torch
+      put('wall', -8, 0, 0, 'wood'); put('wall', -4, 0, 0, 'stone'); put('gate', 0, 0, 0); put('wall', 4, 0, 0, 'stone'); put('wall', 8, 0, 0, 'wood')
+      put('watchtower', 12, 3.5, 0); put('torch', -3, 2.2, 0, 'wood', state === 'rubble' ? 'rubble' : state === 'damaged' ? 'built' : state)
+      figureAt = [[-1.5, 0, 2.8], [12, 5.8, 3.5]]
+      this.focus.set(2, 2.5, 1.5); this.radius = 15
+    } else if (scene === 'bush') {
+      // the game's path: one instanced leaves mesh and one instanced berries mesh, each bush's fill an instance attribute
+      const b = berryBush(), m = berryMaterials(this.tex, true), n = BERRY_STEPS.length
+      const fills = new THREE.InstancedBufferAttribute(new Float32Array(n), 1)
+      const berries = b.berries.clone()
+      berries.setAttribute('aBerry', fills)
+      const leaves = new THREE.InstancedMesh(b.leaves, m.leaves, n), fruit = new THREE.InstancedMesh(berries, m.berries, n)
+      const at = new THREE.Matrix4(), q = new THREE.Quaternion()
+      BERRY_STEPS.slice().reverse().forEach((fill, i) => { // full ... picked, left to right
+        at.compose(new THREE.Vector3(-4.5 + i * 3, 0, 0), q.setFromEuler(new THREE.Euler(0, i * 1.3, 0)), new THREE.Vector3(1, 1, 1))
+        leaves.setMatrixAt(i, at); fruit.setMatrixAt(i, at)
+        fills.setX(i, fill)
+      })
+      for (const o of [leaves, fruit]) { o.castShadow = true; o.receiveShadow = true; this.extra.add(o) }
+      this.bushes = { fills, mats: [m.leaves, m.berries], geos: [b.leaves, berries, b.berries] }
+      figureAt = [[6.2, 0, 1.2]]
+      this.focus.set(0, 0.7, 0); this.radius = 6
+    } else {
+      put(scene, 0, 0)
+      if (scene === 'gate' || scene === 'wall') { put('wall', -4, 0, 0, scene === 'wall' ? tier : 'wood', scene === 'wall' ? state : 'built'); put('wall', 4, 0, 0, scene === 'wall' ? tier : 'wood', scene === 'wall' ? state : 'built') }
+      const box = FANG_BOXES[scene]
+      const w = box ? Math.max(box.w, box.d) : 1.6
+      figureAt = [[w / 2 + 1.4, 0, (box?.d ?? 1) / 2 + 1.2]]
+      if (scene === 'watchtower' && state !== 'rubble' && state !== 'site1' && state !== 'site2') figureAt.push([0, 5.8, -0.4])
+      this.focus.set(0, (box?.h ?? 2.5) * 0.45, 0); this.radius = scene === 'wall' || scene === 'gate' ? 8 : Math.max(4, (box ? Math.hypot(box.w, box.d, box.h) : 3) * 0.6 + 1.5)
+    }
+    this.open = 0; this.opening = false; this.ringAt = -1
+    this.placed.forEach((p) => { p.obj.setGate(0); p.obj.setBell(99) })
+    this.figuresAt(figureAt, token)
+    this.setTime(this.time)
+    await this.tex.ready()
+  }
+
+  /** People for scale (the soldier when it is in the private art, else the hero), idle. */
+  private figuresAt(spots: [number, number, number][], token: number) {
+    if (!spots.length) return
+    const load = (name: string) => new GLTFLoader().loadAsync(`/art/characters/${name}.glb`)
+    load('fang-soldier').catch(() => load('fang-hero')).then((g) => {
+      if (token !== this.token) return
+      for (const [x, y, z] of spots) {
+        const root = (g.scene.clone(true) as THREE.Object3D)
+        const skinned: THREE.SkinnedMesh[] = []
+        root.traverse((o) => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned.push(o as THREE.SkinnedMesh); if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+        // SkeletonUtils-free clone: rebind each skinned mesh to the cloned bones by name
+        const bones = new Map<string, THREE.Bone>()
+        root.traverse((o) => { if ((o as THREE.Bone).isBone) bones.set(o.name, o as THREE.Bone) })
+        for (const s of skinned) s.bind(new THREE.Skeleton(s.skeleton.bones.map((b) => bones.get(b.name) ?? b), s.skeleton.boneInverses), s.bindMatrix)
+        root.position.set(x, y, z)
+        root.rotation.y = y > 1 ? Math.PI : -0.5
+        const mixer = new THREE.AnimationMixer(root)
+        const idle = g.animations.find((a) => a.name === 'idle') ?? g.animations[0]
+        if (idle) mixer.clipAction(idle).play()
+        mixer.setTime(x * 0.37 % 2)
+        this.figures.push({ mixer })
+        this.extra.add(root)
+      }
+    }).catch(() => undefined) // no private art in this build: no figure
+  }
+
+  private clearExtra() {
+    for (const o of [...this.extra.children]) {
+      o.removeFromParent()
+    }
+    for (const o of [...this.boxes.children]) { o.removeFromParent(); (o as THREE.LineSegments).geometry.dispose() }
+    this.figures = []
+    this.bushes?.mats.forEach((m) => m.dispose())
+    this.bushes?.geos.forEach((g) => g.dispose())
+    this.bushes = null
+  }
+
+  /** Dawn ... Night: the game's moving sun and that time's key (brief 1.4, 1.4a; cto L1). */
+  setTime(time: FangTime) {
+    this.time = time
+    const { key, light: k, azimuth, elevation } = timeLight(time)
+    this.key = key
+    const [dx, dy, dz] = sunDirection(elevation, azimuth), f = this.focus
+    this.sun.color.set(k.sun.color)
+    this.sun.intensity = k.sun.intensity * SUN_UNITS
+    this.sun.position.set(f.x + dx * 80, dy * 80, f.z + dz * 80)
+    this.sun.target.position.set(f.x, 0, f.z)
+    const r = this.radius * 1.6, sc = this.sun.shadow.camera
+    Object.assign(sc, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 220 })
+    sc.updateProjectionMatrix()
+    this.hemi.color.set(k.hemi.sky); this.hemi.groundColor.set(k.hemi.ground); this.hemi.intensity = k.hemi.intensity * HEMI_UNITS * k.ambient
+    const fog = this.host.fog as THREE.Fog | null
+    if (fog) { fog.color.set(k.fog.color); fog.near = k.fog.near; fog.far = k.fog.far }
+    this.host.background = new THREE.Color(k.fog.color)
+    this.renderer.toneMappingExposure = k.exposure
+    this.kit.mats.flame.uniforms.fOn.value = k.torches ? 1 : 0
+  }
+
+  setBoxes(on: boolean) { this.boxes.visible = on }
+  /** Opens a shut gate, shuts an open one (eased over GATE_SECONDS). */
+  toggleGate() { this.opening = !this.opening }
+  ring() { this.ringAt = this.t }
+
+  /** The flames of the lit kinds (the pool lights the 4 nearest the focus). */
+  private flames(): THREE.Vector3[] {
+    const out: THREE.Vector3[] = []
+    for (const p of this.placed) {
+      const f = FLAME_AT[p.kind]
+      if (f && p.obj.lit) out.push(p.at.clone().add(new THREE.Vector3(...f)))
+    }
+    return out
+  }
+
+  update(dt: number, now: number) {
+    this.t += dt
+    this.kit.mats.flame.uniforms.fTime.value = now / 1000
+    const target = this.opening ? 1 : 0
+    this.open += Math.sign(target - this.open) * Math.min(Math.abs(target - this.open), dt / GATE_SECONDS)
+    for (const p of this.placed) {
+      if (p.kind === 'gate') p.obj.setGate(this.open)
+      if (p.kind === 'bell') p.obj.setBell(this.ringAt < 0 ? 99 : this.t - this.ringAt)
+    }
+    this.figures.forEach((f) => f.mixer.update(dt))
+    const fires = LIGHT_KEYS[this.key].torches ? this.flames() : []
+    const pick = poolLights(fires.map((v) => v.toArray() as [number, number, number]), this.focus.toArray() as [number, number, number])
+    this.pool.forEach((l, i) => {
+      const k = pick[i]
+      if (k < 0) { l.intensity = 0; return }
+      l.position.copy(fires[k])
+      const brazier = this.placed.some((p) => p.kind === 'brazier' && p.at.distanceTo(fires[k]) < 2)
+      l.distance = brazier ? 18 : TORCH.range
+      const fl = Math.sin(now * 0.011 + k) * 0.5 + Math.sin(now * 0.023 + k * 2) * 0.3 + Math.sin(now * 0.0047) * 0.2
+      l.intensity = TORCH.intensity * (brazier ? 2.2 : 1) * (1 + TORCH.flicker * fl)
+    })
+  }
+
+  /** The bush fills (the "picked" buttons): every bush at `fill`. */
+  setBushFill(fill: number) {
+    const f = this.bushes?.fills
+    if (!f) return
+    for (let i = 0; i < f.count; i++) f.setX(i, fill)
+    f.needsUpdate = true
+  }
+
+  /** Whether a kind has a stone tier. */
+  static stoneTier(scene: YardScene) { return scene === 'run' || (scene !== 'bush' && STONE_TIER[scene]) }
+
+  dispose() {
+    this.clearExtra()
+    this.group.removeFromParent()
+    this.kit.dispose()
+    this.tex.dispose()
+  }
+}

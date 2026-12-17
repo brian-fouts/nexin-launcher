@@ -16,3 +16,4 @@ oak_leaves.png: ambientCG LeafSet030 (leaves scattered into a cluster card), htt
 birch_leaves.png: ambientCG LeafSet007 (leaves scattered into a cluster card), https://ambientcg.com/view?id=LeafSet007
 spruce_branch.png: ambientCG LeafSet019 (sprays fanned along a twig), https://ambientcg.com/view?id=LeafSet019
 birch_bark_diff.jpg: ambientCG Bark005, regraded near white, lenticels painted on, https://ambientcg.com/view?id=Bark005
+iron_*: Rusty Metal 02, Rob Tuytel, https://polyhaven.com/a/rusty_metal_02 (regraded to dull dark iron, 512)
