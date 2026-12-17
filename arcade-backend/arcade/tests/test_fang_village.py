@@ -4,11 +4,13 @@ buildings (costs, caps, build, shade boxes, lights), gates, pathing, stone upgra
 the alarm bell. Short runs only (a few hundred ticks at most)."""
 import math
 import random
+import statistics
 
 import pytest
 
 from arcade.games import fang, fang_maps, fang_path
 from arcade.games import fang_village as fv
+from arcade.tests.timing import cpu_ms, tickwise_min
 
 
 def game(humans=1, vampires=1, settings=None, seed=1):
@@ -371,6 +373,25 @@ def test_bad_builds_are_no_ops(case):  # S2 build
     assert len(g.buildings) == n and g.res == res and g.static_version == ver
 
 
+def test_a_hidden_vampire_on_the_spot_gets_the_same_answer_as_empty_ground_and_is_pushed_out():  # CL3/S3
+    g = game()
+    hero = unit(g, "h0")
+    x, y = open_spot(g, (hero.x + 4, hero.y + 4))
+    hero.x, hero.y = x - 6, y
+    empty = g.can_place("wall", x, y, hero=hero)
+    assert empty is None
+    v = at(g, "v0", x, y)
+    g.seen[fang.HUMANS].discard(v.uid)  # concealed: the human side doesn't see it
+    assert g.can_place("wall", x, y, hero=hero) == empty
+    g.seen[fang.HUMANS].add(v.uid)  # seen: it blocks like anyone standing there
+    assert g.can_place("wall", x, y, hero=hero) == "Someone is standing there"
+    g.seen[fang.HUMANS].discard(v.uid)
+    b = g.place_building("wall", x, y, pay=True, hero=hero)
+    assert b is not None
+    assert not (b.x0 - 0.5 <= v.x <= b.x1 + 0.5 and b.y0 - 0.5 <= v.y <= b.y1 + 0.5)  # stepped out of the footprint
+    assert g.nav.walk[g.nav.cell_of(v.x, v.y)]
+
+
 def test_light_cap_stops_torches_and_the_hint_says_why():
     g = game()
     while len(g.lights) < fang.MAX_LIGHTS:
@@ -491,7 +512,7 @@ def test_paths_go_around_walls_and_never_through_them():
     assert length > 60  # around the end of the 80 m line, not across it
 
 
-def test_sixty_requests_finish_in_ten_ticks_within_the_budget_and_a_cache_hit_is_free():  # I2
+def test_sixty_requests_share_the_budget_round_robin_and_a_cache_hit_is_free():  # I2, I2b
     g = game()
     q = fang_path.PathQueue(g.nav)
     rng = random.Random(3)
@@ -499,16 +520,102 @@ def test_sixty_requests_finish_in_ten_ticks_within_the_budget_and_a_cache_hit_is
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     near = [k for k in walk if math.hypot(g.nav.center(k)[0] - vx, g.nav.center(k)[1] - vy) < 60]
     reqs = [q.request(rng.choice(near), rng.choice(near)) for _ in range(60)]
-    for _ in range(10):
+    for _ in range(60):
         assert q.run() <= fang_path.BUDGET
         if all(r.done for r in reqs):
             break
-    assert all(r.done for r in reqs)
+    assert all(r.done and r.path for r in reqs)
     r0 = reqs[0]
     again = q.request(r0.start, r0.goal)
     assert again.done and again.path == r0.path and q.run() == 0  # 0 expansions
     g.place_building("wall", vx + 30, vy + 20, done=True)
     assert not q.request(r0.start, r0.goal).done or r0.start == r0.goal  # a new nav_version misses the cache
+
+
+def far_pairs(g, n, seed=3):
+    """Long requests across the map (the expensive case: big open lists)."""
+    rng = random.Random(seed)
+    q = fang_path.PathQueue(g.nav)
+    walk = [k for k in range(len(g.nav.walk)) if g.nav.walk[k]]
+    return q, [q.request(rng.choice(walk), rng.choice(walk)) for _ in range(n)]
+
+
+def test_a_saturated_path_tick_costs_at_most_1_5_ms():  # I2b, measured on the Mac
+    g = game()
+
+    def scenario():
+        q, _ = far_pairs(g, 80)
+        q.regions("h")
+        return [cpu_ms(q.run) for _ in range(30)]
+    ticks = tickwise_min(scenario, 3)
+    q, _ = far_pairs(g, 80)
+    assert all(q.run() == fang_path.BUDGET for _ in range(30))  # every measured tick was saturated
+    med = statistics.median(ticks)
+    print(f"\nfang path tick: {fang_path.BUDGET} expansions, median {med:.2f} ms "
+          f"({1000 * med / fang_path.BUDGET:.1f} us an expansion)")
+    assert med <= 1.5
+
+
+def long_requests(g, q, n):
+    """n live requests between far corners of the same region (each needs many ticks)."""
+    home = q.region(g.nav.cell_of(*g._near_walk(g.m["village"]["x"], g.m["village"]["y"])))
+    walk = sorted((k for k in range(len(g.nav.walk)) if q.region(k) == home), key=lambda k: sum(g.nav.center(k)))
+    out = [q.request(walk[i], walk[-1 - i]) for i in range(n)]
+    assert not any(r.done for r in out)
+    return out
+
+
+def test_one_long_search_never_blocks_a_short_one():  # I2b round-robin
+    g = game()
+    q = fang_path.PathQueue(g.nav)
+    longs = long_requests(g, q, 3)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    short = q.request(g.nav.cell_of(*g._near_walk(vx, vy)), g.nav.cell_of(*g._near_walk(vx + 6, vy)))
+    for _ in range(2):
+        q.run()
+    assert short.done and short.path
+    assert all(r.spent <= 2 * fang_path.PER_REQUEST for r in longs)
+
+
+def ring(g, cx, cy, half=8):
+    """A closed square of walls around (cx, cy)."""
+    for t in range(-half, half, 4):
+        g.place_building("wall", cx + t + 2, cy - half, done=True)
+        g.place_building("wall", cx + t + 2, cy + half, done=True)
+        g.place_building("wall", cx - half, cy + t + 2, along_x=False, done=True)
+        g.place_building("wall", cx + half, cy + t + 2, along_x=False, done=True)
+
+
+def test_a_walled_off_goal_fails_at_once_without_searching():  # I2b
+    g = game()
+    cx, cy = open_spot(g, (330.0, 240.0))
+    ring(g, cx, cy)
+    q = fang_path.PathQueue(g.nav)
+    inside, outside = g.nav.cell_of(cx, cy), g.nav.cell_of(cx + 30, cy)
+    assert g.nav.walk[inside] and g.nav.walk[outside]
+    r = q.request(outside, inside)
+    for _ in range(2):
+        assert q.run() <= fang_path.BUDGET
+    assert r.done and r.path is None and r.spent == 0
+    assert q.region(inside) != q.region(outside) and q.region(outside) == q.region(g.nav.cell_of(cx + 40, cy))
+
+
+def test_a_search_in_flight_is_not_restarted_when_the_grid_changes():  # I2b
+    g = game()
+    q = fang_path.PathQueue(g.nav)
+    (r,) = long_requests(g, q, 1)
+    q.run()
+    spent = r.spent
+    assert not r.done and spent == fang_path.BUDGET
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    g.place_building("torch", vx + 10, vy + 10, done=True)  # nav_version bump
+    q.run()
+    assert r.spent > spent  # it went on from where it was
+    for _ in range(200):
+        if r.done:
+            break
+        q.run()
+    assert r.done and r.path
 
 
 def test_a_path_built_over_is_repaired_lazily():
@@ -524,6 +631,40 @@ def test_a_path_built_over_is_repaired_lazily():
     g.place_building("torch", wx, wy, done=True)  # built over the next waypoint
     assert run(g, 20, until=lambda: math.hypot(w.x - w.job[1], w.y - w.job[2]) <= 1.0 if w.job[0] == "hold" else False)
     assert all(g.nav.walk[g.nav.cell_of(x, y)] for x, y in w.path[:-1])
+
+
+def walker_across_a_new_wall(g):
+    """A worker walking a long straight leg north to south; then an 80 m wall goes up across the leg's middle."""
+    for u in villagers(g):
+        g.kill(u.uid)
+    w = g.spawn(fang.VILLAGER, fang.HUMANS, 300.0, 288.0)
+    w.job = ("hold", 300.0, 312.0)
+    run(g, 0.3)
+    assert w.path and w.path[0][1] > 305  # one straight leg across y = 300 (the next waypoint is the far end)
+    for x in range(260, 340, 4):
+        g.place_building("wall", x + 2, 300.0, done=True)
+    return w
+
+
+def arrived(w):
+    return w.job[0] == "hold" and math.hypot(w.x - w.job[1], w.y - w.job[2]) <= 1.0
+
+
+def test_a_wall_built_across_a_long_leg_is_seen_and_walked_around():  # I2b lazy repair along the leg
+    g = game()
+    w = walker_across_a_new_wall(g)
+    g.step(0.05)
+    assert not w.path or w.path[0][1] < 300  # the leg was checked and dropped (only the waypoint cell is free)
+    assert run(g, 60, dt=0.1, until=lambda: arrived(w))
+
+
+def test_a_walker_that_makes_no_progress_for_a_second_asks_for_a_new_path():  # I2b stuck check
+    g = game()
+    w = walker_across_a_new_wall(g)
+    w.navv = g.nav.nav_version  # as if the leg check missed the wall: only the stuck check can save it
+    run(g, 3, dt=0.1)
+    assert w.y < 300  # pushed against the wall, never through it
+    assert run(g, 60, dt=0.1, until=lambda: arrived(w))
 
 
 # ------------------------------------------------------------------------------------------------ orders (S2)

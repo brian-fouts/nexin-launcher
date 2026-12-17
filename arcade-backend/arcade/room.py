@@ -343,9 +343,12 @@ class Room:
             # and the game may hide an event the viewer couldn't see (fog: Chonk Sticks C47) or strip parts of it
             msg["fx"] = [self.game.fx_strip(pid, e) for e in fx or []
                          if ("to" not in e or e["to"] == pid) and self.game.fx_visible(pid, e)]
-            ver = getattr(self.game, "static_version", 0)
+            # a game with `static_key(pid)` sends each viewer its own static (fog: Of Fire and Fang K2), keyed by what
+            # that viewer may know; the others send one static to all, keyed by `static_version`
+            per = hasattr(self.game, "static_key")
+            ver = self.game.static_key(pid) if per else getattr(self.game, "static_version", 0)
             if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
-                msg["static"] = self.game.static()
+                msg["static"] = self.game.static(pid) if per else self.game.static()
                 self.static_sent[consumer] = ver
         try:
             await consumer.send_json(msg)

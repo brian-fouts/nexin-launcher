@@ -110,6 +110,8 @@ class Unit:
         self.post = None
         self.cd = 0.0
         self.shoot_end = 0.0
+        self.navv = -1  # fang_village: the nav_version its path legs were last checked against (I2b)
+        self.stuck = (0.0, 0, math.inf)  # (t, waypoints left, distance to the next) at the last progress check
         self.herd = None  # herd animals: the index of their herd in the map (N3 regrowth, hunting)
 
     def row(self):
@@ -151,6 +153,11 @@ class Game(Village, BaseGame):
         self.evidence: list = []
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
+        self.vknown: set = set()  # K2: building ids the vampire side has seen (the starter village counts as seen)
+        self.vknown_ver = 0
+        self._vstatic = None  # ((static_version, vknown_ver), key, payload) of the vampire side's static
+        self.sight_no = 0
+        self.ugrid: dict = {}  # the last sight pass's uniform grid (T2): (cell i, j) -> units
         self.phase, self.left, self.day = clock_at(0.0, self.speed)
         self.sun = fang_sun.sun_at(0.0, self.speed)  # (azimuth, elevation): the renderer mirrors it (fangSun.ts)
         self.pair_checks = 0  # T2: sight pair checks in the last pass (a counting test reads it)
@@ -252,6 +259,8 @@ class Game(Village, BaseGame):
             u.home = (hd["x"], hd["y"], hd["r"])
             u.wait = self.rng.uniform(0, 6)
             u.herd = i
+            if self._herds is not None:
+                self._herds[1][i].append(u)
         return u
 
     def regrow_herds(self):
@@ -306,6 +315,7 @@ class Game(Village, BaseGame):
             if u.kind == VAMPIRE:
                 u.hp = u.max = hp
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
+        self.vknown = set(self.buildings)  # the starter village is known to everyone
         s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
         n = max(6, min(16, math.ceil(s0 / 3)))
@@ -550,6 +560,35 @@ class Game(Village, BaseGame):
                             out.add(t.uid)
         self.pair_checks = checks
         self.seen = seen
+        self.ugrid = grid
+        self.sight_no += 1
+        if self.sight_no % 5 == 0:
+            self._vampires_see_buildings()
+
+    def near(self, x, y, r):
+        """Units within the grid cells around x, y that a radius r can reach (T2; the last sight pass's grid)."""
+        out = []
+        n = int(r // GRID) + 1
+        cx, cy = int(x // GRID), int(y // GRID)
+        for i in range(cx - n, cx + n + 1):
+            for j in range(cy - n, cy + n + 1):
+                out.extend(self.ugrid.get((i, j), ()))
+        return out
+
+    def _vampires_see_buildings(self):
+        """K2: a building (or site) joins the vampire side's static once one of its units sees it (its sight radius;
+        a lit light reaches the lit radius at night). Checked every 5th sight pass, only for unknown buildings."""
+        unknown = [b for bid, b in self.buildings.items() if bid not in self.vknown]
+        if not unknown:
+            return
+        eyes = [u for u in self.units.values() if u.alive and u.side == VAMPIRES]
+        r = SIGHT[VAMPIRES]["night" if self.night() else "day"]
+        for b in unknown:
+            reach = r["lit"] if b.light is not None and b.light[3] and self.phase != "day" else r["see"]
+            reach += math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2
+            if any(math.hypot(u.x - b.cx, u.y - b.cy) <= reach for u in eyes):
+                self.vknown.add(b.bid)
+                self.vknown_ver += 1
 
     # ------------------------------------------------------------ the end
     def _win(self):
@@ -623,8 +662,37 @@ class Game(Village, BaseGame):
                 out["me"]["hidden"] = me.alive and me.light < CONCEAL_LIGHT
         return out
 
-    def static(self):
-        """Sent once per connection and again when `static_version` changes (a light or a building)."""
+    def _vampire_side(self, pid):
+        uid = self.by_pid.get(pid)
+        return uid is not None and self.units[uid].side == VAMPIRES
+
+    def static_key(self, pid):
+        """What a viewer's static depends on (room.py resends on change). Vampires: the content of their filtered
+        static, so a change to a building they don't know never even triggers a resend (K2)."""
+        if not self._vampire_side(pid):
+            return self.static_version
+        return self._vampire_static()[0]
+
+    def _vampire_static(self):
+        ver = (self.static_version, self.vknown_ver)
+        if self._vstatic is None or self._vstatic[0] != ver:
+            hidden = [b for bid, b in self.buildings.items() if bid not in self.vknown]
+            dark = {id(b.light) for b in hidden if b.light is not None}
+            payload = {"buildings": [b.row() for bid, b in self.buildings.items() if bid in self.vknown],
+                       "lights": [list(lt) for lt in self.lights if id(lt) not in dark]}
+            key = ("v", hash(repr(payload)))
+            self._vstatic = (ver, key, payload)
+        return self._vstatic[1], self._vstatic[2]
+
+    def static(self, pid=None):
+        """Sent once per connection and again when the viewer's `static_key` changes (a light or a building).
+        The vampire side gets only the buildings it has seen and their lights (K2)."""
+        out = self._static_all()
+        if self._vampire_side(pid):
+            out.update(self._vampire_static()[1])
+        return out
+
+    def _static_all(self):
         f = fang_maps.time_factor(self.speed)
         return {"map_id": self.map_id, "map_hash": self.map_hash, "teams": list(TEAM_NAMES), "speed": self.speed,
                 "day_s": fang_maps.DAY_S * f, "night_s": fang_maps.NIGHT_S * f, "edge_s": EDGE_S * f,

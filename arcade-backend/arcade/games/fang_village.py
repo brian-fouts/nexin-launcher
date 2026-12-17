@@ -71,6 +71,8 @@ WORKER_HP, SOLDIER_HP = 30, 50
 BOW_DMG, BOW_CD, BOW_R, TOWER_R = 8, 2.0, 25.0, 30.0
 ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+STUCK_S, STUCK_M = 1.0, 0.3  # I2b: a walker that got less than STUCK_M closer to its next waypoint in STUCK_S
+# (and passed none) asks for a new path
 POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
 
 # --- N11 alarm bell ---------------------------------------------------------------------------------------------------
@@ -149,7 +151,9 @@ class Village:
         self.vcap = 0
         self.bot_plan_day = 0
         self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
-        self.carcasses = {}  # dead animal uid -> the hunter butchering it
+        self.carcasses = {}
+        self._herds = None  # (tick_no, per-herd animal lists): T2, built once a tick
+        self._hunters = None  # dead animal uid -> the hunter butchering it
 
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
@@ -282,8 +286,11 @@ class Village:
             for s in a["spots"]:
                 if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
                     return "Blocked: pick open ground"
-        for u in self.units.values():
-            if u.alive and x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
+        seen = self.seen[HUMANS]
+        for u in self.units.values():  # CL3/S3: only your own side and what your side sees block a spot; a hidden
+            # vampire or animal never does (the answer is the same as on empty ground), it is pushed out on placing
+            if u.alive and (u.side == HUMANS or u.uid in seen) and \
+                    x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
                 return "Someone is standing there"
         if not self._afford(COST[kind]):
             return "Not enough " + " and ".join(k for k, n in COST[kind].items() if self.res[k] < n)
@@ -309,11 +316,27 @@ class Village:
         b = Building(bid, kind, x0, y0, x1, y1, along_x)
         self.buildings[bid] = b
         self.nav.add_building(bid, x0, y0, x1, y1, 0.0, gate=kind == "gate")
+        self._push_out(b)
         b.door = self._door(b)
         self.static_version += 1
         if done:
             self._complete(b, quiet=True)
         return b
+
+    def _push_out(self, b):
+        """Units the new footprint covers (hidden ones: can_place doesn't see them) step to the nearest free cell
+        outside it; a gate only pushes those it shuts out (non-humans)."""
+        nav = self.nav
+        for u in self.units.values():
+            if not u.alive or not (b.x0 - 0.5 <= u.x <= b.x1 + 0.5 and b.y0 - 0.5 <= u.y <= b.y1 + 0.5):
+                continue
+            if b.kind == "gate" and u.side == HUMANS:
+                continue
+            free = [k for k in nav.cells_near(u.x, u.y, 8) if not nav.gate[k]
+                    and not (b.x0 - 0.5 <= nav.center(k)[0] <= b.x1 + 0.5 and b.y0 - 0.5 <= nav.center(k)[1] <= b.y1 + 0.5)]
+            if free:
+                u.x, u.y = nav.center(min(free, key=lambda k: math.hypot(nav.center(k)[0] - u.x, nav.center(k)[1] - u.y)))
+                u.path, u.dest, u.goal = [], None, None
 
     def _new_bid(self):
         self.bid_seq = getattr(self, "bid_seq", 0) + 1
@@ -477,8 +500,19 @@ class Village:
                 best, bd = i, d
         return best
 
+    def herds(self):
+        """T2: each herd's animals, listed once per tick (one pass over the units); readers filter on `alive`, spawns
+        append (fang._herd_animal)."""
+        if self._herds is None or self._herds[0] != self.tick_no:
+            lists = [[] for _ in self.m["herds"]]
+            for a in self.units.values():
+                if a.alive and a.herd is not None:
+                    lists[a.herd].append(a)
+            self._herds = (self.tick_no, lists)
+        return self._herds[1]
+
     def herd_alive(self, i):
-        return sum(1 for a in self.units.values() if a.alive and a.herd == i)
+        return sum(1 for a in self.herds()[i] if a.alive)
 
     def node_at(self, x, y, r=14.0):
         """The resource node a point names: the nearest node within r (water: the river bank point near it)."""
@@ -691,12 +725,11 @@ class Village:
         if prey is None or not ((prey.alive and prey.herd == herd) or self.carcasses.get(prey.uid) == u.uid):
             if not think:
                 return
-            taken = {v.job[3] for v in self.units.values()
-                     if v is not u and v.alive and v.job and v.job[0] == "hunt" and len(v.job) > 3}
+            taken = self._prey_taken(u)
+            herds = self.herds()
             if spare:
-                ok = [i for i in range(len(self.m["herds"]))
-                      if sum(1 for a in self.units.values() if a.alive and a.herd == i and a.uid not in taken)
-                      > self.herd_floor[i]]
+                ok = [i for i in range(len(herds))
+                      if sum(1 for a in herds[i] if a.alive and a.uid not in taken) > self.herd_floor[i]]
                 herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
                            default=None)
                 if herd is None:
@@ -705,7 +738,7 @@ class Village:
             elif herd is None or not self.herd_alive(herd):
                 u.job = ("hold", u.x, u.y)  # the herd is gone
                 return
-            prey = min((a for a in self.units.values() if a.alive and a.herd == herd),
+            prey = min((a for a in herds[herd] if a.alive),
                        key=lambda a: (a.uid in taken, math.hypot(a.x - u.x, a.y - u.y)))  # an untaken one first
             u.job = ("hunt", herd, spare, prey.uid)
         if prey.alive:
@@ -725,6 +758,14 @@ class Village:
             u.carry = ("meat", ANIMAL_FOOD)
             self.carcasses.pop(prey.uid, None)  # the carcass is used up
             u.job = ("hunt", herd, spare)
+
+    def _prey_taken(self, u):
+        """Prey uids other hunters have picked (T2: the hunters are listed once per tick)."""
+        if self._hunters is None or self._hunters[0] != self.tick_no:
+            self._hunters = (self.tick_no, [v for v in self.units.values()
+                                            if v.alive and v.job and v.job[0] == "hunt"])
+        return {v.job[3] for v in self._hunters[1] if v is not u and v.alive and v.job and v.job[0] == "hunt"
+                and len(v.job) > 3}
 
     def _halt(self, u):
         u.mx = u.my = 0.0
@@ -757,13 +798,22 @@ class Village:
                 u.job = ("hold", u.x, u.y)  # walled off: stand and wait for orders
                 return
             u.path = (simplify(self.nav, cells) if len(cells) > 1 else []) + [(x, y)]  # simplify drops the start cell
+            u.navv = self.nav.nav_version
+            u.stuck = (self.t, len(u.path), math.inf)
         if not u.path:
             return
+        if u.navv != self.nav.nav_version:  # I2b lazy repair, once per nav_version: a leg built across
+            u.navv = self.nav.nav_version
+            if not self._legs_clear(u):
+                u.path, u.dest = [], None
+                return
         wx, wy = u.path[0]
-        k = self.nav.cell_of(wx, wy)
-        if k >= 0 and not self.nav.walk[k] and len(u.path) > 1:  # I2 lazy repair: the next waypoint was built over
-            u.path, u.dest = [], None
-            return
+        if self.t - u.stuck[0] >= STUCK_S:  # I2b: no progress toward the next waypoint for 1 s -> a new request
+            left = math.hypot(wx - u.x, wy - u.y)
+            if len(u.path) == u.stuck[1] and u.stuck[2] - left < STUCK_M:
+                u.path, u.dest = [], None
+                return
+            u.stuck = (self.t, len(u.path), left)
         dx, dy = wx - u.x, wy - u.y
         d = math.hypot(dx, dy)
         if d < 0.4:
@@ -772,6 +822,24 @@ class Village:
         u.mx, u.my = dx / d, dy / d
         if u.state < CARRYING or u.state >= WORKING:
             u.state = 1
+
+    def _legs_clear(self, u):
+        """Every cell along the remaining legs (from u through its waypoints) is still walkable. The last leg stops
+        short of its end: the target itself (a door, a bush) may stand in a blocked cell next to the walk cell."""
+        nav = self.nav
+        pts = [(u.x, u.y)] + u.path
+        step = nav.cell / 2
+        for n, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
+            d = math.hypot(bx - ax, by - ay)
+            if n == len(pts) - 2:
+                d -= nav.cell * 0.75
+            m = int(d / step)
+            for i in range(1, m + 1):
+                t = i * step / max(1e-9, math.hypot(bx - ax, by - ay))
+                k = nav.cell_of(ax + (bx - ax) * t, ay + (by - ay) * t)
+                if k >= 0 and not nav.walk[k]:
+                    return False
+        return True
 
     # ------------------------------------------------------------------------------------------- soldiers and bells
     def _man_tower(self, u):
@@ -836,10 +904,12 @@ class Village:
         if not foes:
             return
         for b in bells:
+            ears = [v for v in self.near(b.cx, b.cy, BELL_SEE) if v.alive and v.side == HUMANS
+                    and math.hypot(v.x - b.cx, v.y - b.cy) <= BELL_SEE]  # T2: from the sight grid
+            if not ears:
+                continue
             for e in foes:
-                if math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE + 40.0 and any(
-                        math.hypot(v.x - b.cx, v.y - b.cy) <= BELL_SEE and self.sees(v, e)
-                        for v in self.units.values() if v.alive and v.side == HUMANS):
+                if math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE + 40.0 and any(self.sees(v, e) for v in ears):
                     self.ring(b)
                     break
 

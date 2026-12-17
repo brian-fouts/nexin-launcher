@@ -48,7 +48,13 @@ def test_no_view_or_effect_holds_an_unseen_enemy(seed):
         u = g.units[g.by_pid[p]]
         u.x, u.y = g._walkable(vx + rng.uniform(-50, 50), vy + rng.uniform(-30, 60))
     checked = enemies_seen = 0
+    sites = []
     for tick in range(300):
+        if tick % 30 == 5:  # humans keep building, some sites far from every vampire (K2: static leak)
+            h = g.units[g.by_pid[humans[tick // 30 % len(humans)]]]
+            b = g.place_building("torch", *g._walkable(h.x + rng.uniform(-8, 8), h.y + rng.uniform(-8, 8)))
+            if b is not None:
+                sites.append(b)
         if tick == 150:
             g.t = g.static()["day_s"] - 1.0  # into dusk and the night for the second half
         if tick % 10 == 0:
@@ -86,7 +92,42 @@ def test_no_view_or_effect_holds_an_unseen_enemy(seed):
                 else:
                     assert "x" not in json.dumps(e)
             assert '"me"' in text
-    assert g.phase in ("dusk", "night") and checked > 0 and enemies_seen > 0
+            if me.side == fang.VAMPIRES:  # K2: the static holds only buildings the vampire side has seen
+                st = g.static(p)
+                ids = {row[0] for row in st["buildings"]}
+                assert ids == {bid for bid in g.buildings if bid in g.vknown}
+                hidden = [b for bid, b in g.buildings.items() if bid not in g.vknown]
+                for b in hidden:
+                    assert b.light is None or list(b.light) not in st["lights"]
+                    eyes = [u for u in g.units.values() if u.alive and u.side == fang.VAMPIRES]
+                    assert not any(math.hypot(u.x - b.cx, u.y - b.cy) < 8 for u in eyes)  # nobody this close missed it
+    assert g.phase in ("dusk", "night") and checked > 0 and enemies_seen > 0 and sites
+
+
+def test_vampires_learn_a_new_building_only_by_seeing_it_and_hidden_changes_never_resend_their_static():  # K2
+    g = fang.Game({"speed": "normal"}, random.Random(4))
+    g.seat("h", "h", fang.HUMANS)
+    g.seat("v", "v", fang.VAMPIRES)
+    g.begin()
+    starter = set(g.buildings)
+    assert {r[0] for r in g.static("v")["buildings"]} == starter  # the starter village counts as seen
+    v = g.units[g.by_pid["v"]]
+    v.x, v.y = g._walkable(150, 450)  # far off
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    key = g.static_key("v")
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    b = g.place_building("wall", *g._walkable(vx + 25, vy + 25))
+    assert b is not None and b.bid not in {r[0] for r in g.static("v")["buildings"]}
+    assert b.bid in {r[0] for r in g.static("h")["buildings"]}
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    assert g.static_key("v") == key  # nothing changed for the vampire: no resend
+    v.x, v.y = b.cx + 3, b.cy + 3
+    v.mx = v.my = 0.0
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    assert b.bid in {r[0] for r in g.static("v")["buildings"]} and g.static_key("v") != key
 
 
 def test_own_vampire_learns_whether_it_is_hidden_and_humans_never_do():
