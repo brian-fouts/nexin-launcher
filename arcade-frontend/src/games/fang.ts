@@ -224,6 +224,10 @@ export default function fang(c: GameCtx): GameClient {
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
       (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
+      (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
+        const [sx, sy] = scene.screenOf(x, y, w, h, up), b = g2.canvas.getBoundingClientRect();
+        return [b.left + (sx * b.width) / w, b.top + (sy * b.height) / h];
+      };
     },
 
     busy: () => scene.status === "loading",

@@ -1,42 +1,110 @@
-// Verifier 6a: in the human view the torch pool is drawn on the ground in the server's shape and ends at R, the
-// detection edge (N13 pool 1 - 0.6 (d/R)^2; seen where light >= T_detect, i.e. inside R).
+// Verifier + art-director 6a: in the human view the torch pool is firelight drawn on the ground (and on the actors
+// standing in it), brightness (1 - 0.6 x^2)^2.2, gone at R, the detection edge (N13; seen where light >= T_detect,
+// i.e. inside R). Flicker moves the brightness only, never the radius; overlapping pools take the brighter, capped.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { GROUND_POOLS, GROUND_POOL_EDGE, groundMaterial, groundPoolShape, type GroundPools } from "./fangMaterials";
-import { POOL_EDGE, T_DETECT } from "../games/fangSun";
+import {
+  GROUND_POOLS, POOL_CAP, POOL_COLORS, POOL_FADE, addPools, groundMaterial, makePools, poolBrightness, poolColor, poolCombine,
+  poolFlicker, poolFlickerAt, poolLight, poolPhase, type GroundPools,
+} from "./fangMaterials";
 
+const physical = () => {
+  const lib = THREE.ShaderLib.physical;
+  return { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
+};
 const compiled = () => {
   const m = groundMaterial({ get: () => new THREE.Texture() } as any);
-  const lib = THREE.ShaderLib.physical;
-  const sh = { uniforms: THREE.UniformsUtils.clone(lib.uniforms), vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader } as any;
+  const sh = physical();
   m.onBeforeCompile(sh, undefined as any);
   return { m, sh };
 };
 
-describe("ground torch pools (human view)", () => {
-  it("follow the server's pool shape and are clearly lit at 0.95 R, gone at 1.05 R", () => {
-    for (const x of [0, 0.3, 0.6, 0.9]) expect(groundPoolShape(x)).toBeCloseTo(1 - 0.6 * x * x, 9);
-    const server = (x: number) => (x <= 1 ? 1 - POOL_EDGE * x * x : 0);
-    expect(server(0.95)).toBeGreaterThanOrEqual(T_DETECT); // the vampire is seen at 0.95 R ...
-    expect(groundPoolShape(0.95)).toBeGreaterThan(0.6 * server(0.95)); // ... where the ground clearly looks lit
-    expect(groundPoolShape(0.95)).toBeGreaterThan(0.25); // at least a quarter of the centre's light added
-    expect(groundPoolShape(1.0)).toBe(0);
-    expect(groundPoolShape(1.05)).toBe(0); // ... and not at 1.05 R, where the ground is unlit moonlight
+describe("torch pools as firelight (human view)", () => {
+  it("brightness is (1 - 0.6 x^2)^2.2 inside the fade, monotone, and nothing at or past R", () => {
+    for (const x of [0, 0.3, 0.5, 0.7, 0.9]) expect(poolBrightness(x)).toBeCloseTo((1 - 0.6 * x * x) ** 2.2, 12);
+    expect(POOL_FADE).toBe(0.92);
+    expect(poolBrightness(0.96)).toBeCloseTo((1 - 0.6 * 0.96 ** 2) ** 2.2 * 0.5, 12); // halfway down the smoothstep
+    expect(poolBrightness(1)).toBe(0);
+    expect(poolBrightness(1.0001)).toBe(0);
+    expect(poolBrightness(1.5)).toBe(0);
     let prev = 1;
-    for (let i = 0; i <= 1000; i++) { const v = groundPoolShape(i / 1000); expect(v).toBeLessThanOrEqual(prev + 1e-12); prev = v; } // no ring
-    expect(GROUND_POOL_EDGE).toBeGreaterThanOrEqual(0.9);
+    for (let i = 0; i <= 2000; i++) { const v = poolBrightness(i / 1000); expect(v).toBeLessThanOrEqual(prev + 1e-12); prev = v; } // no ring
+    // the targets' shape: 0.5 R about 70% of the centre, 0.9 R about a quarter
+    expect(poolBrightness(0.5)).toBeCloseTo(0.699, 3);
+    expect(poolBrightness(0.9)).toBeCloseTo(0.231, 3);
   });
-  it("the shader runs that shape for every pool and takes the point lights off the ground", () => {
+  it("flicker changes brightness only: the lit radius is the same at every instant, the rim is steady", () => {
+    for (let t = 0; t < 10; t += 0.037) {
+      const phi = poolPhase(3);
+      const f = poolFlicker(t, phi);
+      expect(Math.abs(f - 1)).toBeLessThanOrEqual(0.065 + 1e-12);
+      for (const x of [0.9, 0.95, 0.99]) expect(poolFlickerAt(x, t, phi)).toBe(1); // the rim never moves
+      expect(poolFlickerAt(0.5, t, phi)).toBe(f);
+      // lit exactly up to R and never past it, whatever the flicker
+      expect(poolBrightness(0.999) * poolFlickerAt(0.999, t, phi)).toBeGreaterThan(0);
+      expect(poolBrightness(1) * poolFlickerAt(1, t, phi)).toBe(0);
+    }
+    expect(poolPhase(0)).not.toBeCloseTo(poolPhase(1), 1); // neighbours don't pulse together
+  });
+  it("the light added rises with f, from 0 to 1 (the bench-fitted display -> light map)", () => {
+    expect(poolLight(0)).toBe(0);
+    expect(poolLight(1)).toBeCloseTo(1, 12);
+    let prev = 0;
+    for (let i = 1; i <= 100; i++) { const v = poolLight(i / 100); expect(v).toBeGreaterThan(prev); prev = v; }
+    // relative to the hot spot: 0.5 R ~0.40, 0.9 R ~0.07 (screen luma 0.43 and 0.18 on the bench)
+    expect(poolLight(poolBrightness(0.5)) / poolLight(poolBrightness(0.125))).toBeCloseTo(0.396, 2);
+    expect(poolLight(poolBrightness(0.9)) / poolLight(poolBrightness(0.125))).toBeCloseTo(0.07, 2);
+  });
+  it("overlapping pools combine by max, capped", () => {
+    expect(poolCombine([0.4, 0.7])).toBe(0.7);
+    expect(poolCombine([0.4, 0.4])).toBe(0.4); // never summed
+    expect(poolCombine([1.2, 0.3])).toBe(POOL_CAP);
+    expect(POOL_CAP).toBeGreaterThan(1); // a lone torch's centre itself is never clipped, only its flicker peaks
+    expect(POOL_CAP).toBeLessThan(1.065);
+    expect(poolCombine([])).toBe(0);
+  });
+  it("the colour runs centre -> mid at 0.5 R -> rim from 0.9 R", () => {
+    const hex = (x: number) => "#" + poolColor(x).getHexString();
+    expect(hex(0)).toBe(POOL_COLORS.centre);
+    expect(hex(0.5)).toBe(POOL_COLORS.mid);
+    expect(hex(0.9)).toBe(POOL_COLORS.rim);
+    expect(hex(1)).toBe(POOL_COLORS.rim);
+  });
+  it("the ground shader runs that maths for every pool and multiplies the ground colour; point lights off the ground", () => {
     const { m, sh } = compiled();
     expect(sh.fragmentShader).toContain("directLight.color *= gPointScale;");
     expect(sh.fragmentShader).toContain(`uniform vec4 gPoolPos[${GROUND_POOLS}]`);
-    expect(sh.fragmentShader).toContain("max(0.0, 1.0 - 0.6 * x * x)");
-    expect(sh.fragmentShader).toContain(`clamp((x - ${GROUND_POOL_EDGE.toFixed(2)})`);
-    expect(sh.fragmentShader).toContain("reflectedLight.directDiffuse += fangPool");
+    expect(sh.fragmentShader).toContain("pow(max(0.0, 1.0 - 0.6 * x * x), 2.200)");
+    expect(sh.fragmentShader).toContain("smoothstep(0.920, 1.0, x)");
+    expect(sh.fragmentShader).toContain("if (x >= 1.0) continue;");
+    expect(sh.fragmentShader).toContain("if (v > best)"); // max, not a sum
+    expect(sh.fragmentShader).toContain("min(best, 1.030)");
+    expect(sh.fragmentShader).toContain("col = mix(col, vec3(1.0), 0.120)"); // saturation <= 0.50 inside
+    expect(sh.fragmentShader).toContain("(best * best * best * best + 0.4 * best) / 1.4"); // poolLight
+    expect(sh.fragmentShader).toContain("mix(fl, 1.0, smoothstep(0.8, 0.9, x))"); // flicker inside 0.9 R only
+    expect(sh.fragmentShader).toContain("vec3 fangPl = fangPoolLight(vFangWp);");
+    expect(sh.fragmentShader).toContain("reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor)"); // x the ground colour
     expect(sh.fragmentShader).not.toContain("#include <lights_fragment_begin>");
     const u = m.userData.pools as GroundPools;
     expect(sh.uniforms.gPoolPos).toBe(u.gPoolPos);
     expect(u.gPointScale.value).toBe(1); // the vampire view's approved point-light pools stay until the scene says human
     expect(u.gPoolPos.value.every((p) => p.w === 0)).toBe(true);
+  });
+  it("actors get the same pool light, on top of their own patch (the dye), sharing the ground's uniforms", () => {
+    const pools = makePools();
+    const mat = new THREE.MeshStandardMaterial();
+    let dyed = false;
+    mat.onBeforeCompile = () => { dyed = true; };
+    mat.customProgramCacheKey = () => "dye-x";
+    addPools(mat, pools);
+    addPools(mat, pools); // once
+    const sh = physical();
+    mat.onBeforeCompile(sh, undefined as any);
+    expect(dyed).toBe(true);
+    expect(sh.fragmentShader.match(/fangPoolLight\(vFangPw\)/g)?.length).toBe(1);
+    expect(sh.fragmentShader).toContain("directLight.color *= gPointScale;");
+    expect(sh.uniforms.gPoolK).toBe(pools.gPoolK);
+    expect(mat.customProgramCacheKey()).toBe("dye-x|pools");
+    expect(addPools(new THREE.MeshBasicMaterial(), pools).userData.fangPools).toBeUndefined(); // unlit: left alone
   });
 });

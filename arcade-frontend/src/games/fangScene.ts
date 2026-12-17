@@ -11,7 +11,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
-import { GROUND_POOLS, TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
@@ -41,7 +41,7 @@ export const MASK_LAYER = 5;
 /** SH7 mask: pixels per grid cell in the readout, odd so a pixel centre sits on each cell centre (the server samples there). */
 export const MASK_PX = 5;
 /** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
-export const GROUND_POOL_GAIN = 0.45;
+export const GROUND_POOL_GAIN = 0.55;
 
 /** Follow camera: metres up and back (south) of the player, field of view. */
 export const CAM = { up: 17, back: 15, fov: 42 };
@@ -222,7 +222,6 @@ export class FangScene {
   torches: THREE.Vector3[] = [];
   torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
   private groundMat: THREE.MeshStandardMaterial | null = null;
-  private poolCol = new THREE.Color(TORCH.color); // linear
   private models = new Map<string, Model | "loading" | "missing">();
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
   private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
@@ -471,9 +470,11 @@ export class FangScene {
     this.torchR = lit.map((l) => l[2] ?? 10);
     if (!lit.length) return;
     const parts = torchParts();
-    const flames = lit.map(([x, y, r]) => {
+    const flames = lit.map(([x, y, r], i) => {
       const p = at(x, y), big = (r ?? 10) > 12;
-      return parts.flame.clone().translate(0, -TORCH.post, 0).scale(big ? 1.6 : 1, big ? 1.3 : 1, big ? 1.6 : 1).translate(p.x, p.y + (big ? BRAZIER_FLAME - 0.1 : TORCH.post), p.z);
+      const g = parts.flame.clone().translate(0, -TORCH.post, 0).scale(big ? 1.6 : 1, big ? 1.3 : 1, big ? 1.6 : 1).translate(p.x, p.y + (big ? BRAZIER_FLAME - 0.1 : TORCH.post), p.z);
+      g.setAttribute("aPhase", new THREE.Float32BufferAttribute(new Array(g.attributes.position.count).fill(poolPhase(i)), 1)); // its pool's flicker
+      return g;
     });
     const mesh = new THREE.Mesh(mergeGeometries(flames)!, this.flame);
     flames.forEach((g) => g.dispose());
@@ -492,6 +493,13 @@ export class FangScene {
   /** Berry bushes from the static's nodes ("b" = berries, in the view's "bush" order). */
   setNodes(nodes: [string, number, number][]) {
     this.village.setBushes(nodes.filter((n) => n[0] === "b").map((n) => [n[1], n[2]]));
+  }
+
+  /** The client pixel (canvas-relative, of a w x h canvas) a map point `up` metres above the ground is drawn at: the
+   *  inverse of pick (the pool bench measures the ground there). */
+  screenOf(x: number, y: number, w: number, h: number, up = 0): [number, number] {
+    const v = at(x, y, up).project(this.camera);
+    return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
   }
 
   /** A map point (x, y) under a client pixel (canvas-relative px), or null: the ray marched to the height field. */
@@ -559,6 +567,8 @@ export class FangScene {
       this.scene.add(root);
       const dye = dyeFor(u.kind, name, this.dyes.get(u.uid));
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
+      const pools = this.groundMat?.userData.pools as GroundPools | undefined;
+      if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
       return { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
     });
   }
@@ -704,14 +714,14 @@ export class FangScene {
       order = this.torches.map((_, i) => i).sort((a, b) => this.torches[a].distanceToSquared(f) - this.torches[b].distanceToSquared(f));
     }
     for (let i = 0; i < GROUND_POOLS; i++) {
-      const p = u.gPoolPos.value[i], c = u.gPoolCol.value[i];
+      const p = u.gPoolPos.value[i], c = u.gPoolK.value[i];
       if (i >= n) { p.w = 0; continue; }
       const k = order ? order[i] : i, t = this.torches[k], fh = t.y - ground(t.x, -t.z);
       p.set(t.x, t.y, t.z, this.torchR[k]);
-      const fl = Math.sin(now * 0.011 + k) * 0.5 + Math.sin(now * 0.023 + k * 2) * 0.3 + Math.sin(now * 0.0047) * 0.2;
-      const e = GROUND_POOL_GAIN * (TORCH.intensity / Math.max(1, fh * fh)) * (1 + TORCH.flicker * fl); // the point light's irradiance at its foot
-      c.set(this.poolCol.r * e, this.poolCol.g * e, this.poolCol.b * e);
+      c.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(k)); // a brazier's higher flame: a dimmer foot
     }
+    u.gPoolTime.value = now / 1000; // the flames' clock (same flicker, flameMaterial)
+    u.gPoolScale.value = GROUND_POOL_GAIN * (TORCH.intensity / (TORCH.flame * TORCH.flame)); // a torch's foot, brightness 1
   }
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */

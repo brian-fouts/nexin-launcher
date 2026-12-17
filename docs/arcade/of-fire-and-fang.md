@@ -1025,6 +1025,16 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    gaps: A 11.7 m @ bucket 29 (was @34), B 6.0 m @29, C 0. Layer file v2 regenerated. Mask, all 8 cases pass: 0.01
    99.87% / 0 far, 0.05 99.89% / 1, 0.25 99.91% / 0, 0.5 99.94% / 0, 0.75 99.94% / 0, 0.95 99.89% / 1, 0.99 99.85% /
    0, 0.3 + 26 built 99.91% / 0.
+   **Torch pools as firelight (same art-director FAIL, human view):** each pool is drawn by the ground shader (and
+   the same code on the actors, `addPools`), not by point lights (`gPointScale` 0 in the human view). Brightness
+   f = (1 - 0.6 x^2)^2.2, x = d / R, smoothstep fade 0.92-1.0 R, nothing at or past R (the detection edge). The
+   flicker (0.7 / 7.3 / 11.1 Hz, per-torch phase) scales brightness inside 0.8-0.9 R only, never the radius; the
+   flame sprite gets the same factor. Overlaps take the max, capped at 1.03 (luma 0.70). The light added is
+   (f^4 + 0.4 f) / 1.4 x unit-luminance tint (#ffd9a8 -> #ffb062 at 0.5 R -> #c8702e from 0.9 R, 12% white so the
+   lit meadow stays under saturation 0.50), times the ground colour: no single power of f fits the targets through
+   ACES, this one does. Bench (`fang-bench.mjs --pools`, median of 24 bearings): hot spot 0.669, 0.5 R 0.431,
+   0.9 R 0.180, outside 0.104, saturation 0.458; two overlapping torches + actors: 0.672 / 0.433 / 0.186 / 0.107 /
+   0.471. Shots in ~/nexin-art-work/fang/review/6a-pools/.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,

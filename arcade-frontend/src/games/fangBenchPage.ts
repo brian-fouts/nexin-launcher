@@ -29,6 +29,20 @@ export function benchPage(app: HTMLElement) {
   // n torches round the village, a ring of 40 wall segments (every 3rd stone) with 2 gates, 4 watchtowers, a storehouse,
   // 2 braziers and the bell (cto B1: night, the village, 12 actors with &villagers=12, ~40 walls)
   const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos(i / nl * 6.283) * 22, vy + Math.sin(i / nl * 6.283) * 22, 10, 1]);
+  // &gap=m: a twin of torch 0 m metres east of it (two pools overlapping, art-director 6a); &poolActors=1: a villager at
+  // torch 0's post and an enemy vampire 9.6 m west of it (lit by the pool's falloff). window.__fangPoolProbe() gives the
+  // canvas pixels of ground points round torch 0 at d / R (scripts/fang-bench.mjs --pools measures them).
+  const gap = Number(q.get("gap") ?? 0), poolActors = q.get("poolActors") === "1";
+  if (gap > 0) lights.push([lights[0][0] + gap, lights[0][1], 10, 1]);
+  (window as any).__fangPoolProbe = () => {
+    const [tx, ty, r] = lights[0], out: [number, number, number, number][] = [];
+    for (const x of [0.1, 0.15, 0.3, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98, 1.03, 1.08]) for (let a = 0; a < 360; a += 15) {
+      const rad = (a * Math.PI) / 180, px = tx + Math.cos(rad) * x * r, py = ty + Math.sin(rad) * x * r;
+      const s = (window as any).__fangScreen?.(px, py);
+      if (s) out.push([x, a, s[0], s[1]]);
+    }
+    return { dpr: devicePixelRatio, pts: out };
+  };
   const buildings: number[][] = lights.map(([x, y], i) => [100 + i, 3, x - 1, y - 1, x + 1, y + 1, 0, 3, 100]);
   for (let i = 0; i < 42; i++) {
     const a = i / 42 * 6.283, x = Math.round((vx + Math.cos(a) * 26) / 2) * 2, y = Math.round((vy + Math.sin(a) * 26) / 2) * 2;
@@ -49,6 +63,10 @@ export function benchPage(app: HTMLElement) {
     const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), 90, 1, 100];
     for (let i = 0; i < vamps; i++) { const a = k / 30 + i; u.push(10 + i, 1, Math.round((vx + Math.cos(a) * 18) * 10), Math.round((vy + Math.sin(a) * 18) * 10), (a * 57) % 360 | 0, 1, 100); }
     for (let i = 0; i < 2; i++) u.push(20 + i, 0, Math.round((mx + 3 + i * 2) * 10), Math.round((my + 2) * 10), 90, i, 100); // two more heroes (player colours)
+    if (poolActors) {
+      u.push(30, 2, Math.round((lights[0][0] - 0.9) * 10), Math.round((lights[0][1] - 0.4) * 10), 0, 1, 100); // a villager at the post
+      u.push(31, 1, Math.round((lights[0][0] - 9.6) * 10), Math.round(lights[0][1] * 10), 90, 1, 100); // a vampire at 9.6 m
+    }
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
     client.state({ map_hash: undefined, phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, [], k === 0 ? stat : undefined, performance.now());

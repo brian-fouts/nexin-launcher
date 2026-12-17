@@ -62,28 +62,142 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
  * sampled at its real size twice (a turned, offset second sample at 0.37x mixed by noise breaks the repeat) and
  * graded by a large-scale noise (patches tens of metres across).
  */
-/** Torch pools drawn on the ground itself in the human view (verifier 6a): the server's pool shape 1 - 0.6 (d/R)^2 out
- *  to R, then gone by R (a short smoothstep from 0.94 R), so the drawn edge IS the detection edge. Up to GROUND_POOLS
- *  lit lights; the point lights then leave the ground alone (gPointScale 0) and light only what stands on it. */
+/** Torch pools as firelight, drawn on the ground itself in the human view (verifier 6a, art-director 6a): brightness
+ *  f(x) = (1 - 0.6 x^2)^2.2 at x = d / R, faded by a smoothstep over [POOL_FADE, 1] and nothing at or past R (the
+ *  detection edge); it multiplies the ground's own colour (the texture shows through), tinted from POOL_COLORS.centre
+ *  through .mid (0.5 R) to .rim (0.9-1 R); a brightness-only flicker inside 0.9 R (the rim and the radius never move);
+ *  overlapping pools take the brighter, capped at POOL_CAP. Up to GROUND_POOLS lit lights. The actors standing in a
+ *  pool get the same light (addPools); the point lights then leave the ground and the actors alone (gPointScale 0). */
 export const GROUND_POOLS = 24
-export const GROUND_POOL_EDGE = 0.94
-/** The ground pool's shape at d / R = x (the shader's maths): 1 - 0.6 x^2, faded out over [GROUND_POOL_EDGE, 1]. */
-export function groundPoolShape(x: number): number {
-  const t = Math.min(1, Math.max(0, (x - GROUND_POOL_EDGE) / (1 - GROUND_POOL_EDGE)))
-  return Math.max(0, 1 - 0.6 * x * x) * (1 - t * t * (3 - 2 * t))
+export const POOL_FADE = 0.92
+export const POOL_GAMMA = 2.2
+/** f is the brightness the eye sees (the art-director's targets are screen luma); the light added is poolLight(f),
+ *  f through the night exposure and ACES backwards: (f^4 + 0.4 f) / 1.4, fitted on the bench (2026-12-17) so the
+ *  hot spot, 0.5 R and 0.9 R all land in their bands (no single power of f does: the tone curve is steeper mid-pool
+ *  than near the rim). Monotone, 0 at 0, 1 at 1. */
+export const poolLight = (f: number) => (f ** 4 + 0.4 * f) / 1.4
+/** Overlapping pools combine by max, never brighter than this: luma 0.70 on the meadow (the art-director's cap). A
+ *  lone torch's centre (1) flickers up to it and is clipped at its brightest instants only. */
+export const POOL_CAP = 1.03
+/** Share of white in the light's tint: keeps the lit meadow's mean saturation under 0.50 (bench: 0.505 without). */
+export const POOL_WHITE = 0.12
+export const POOL_COLORS = { centre: '#ffd9a8', mid: '#ffb062', rim: '#c8702e' }
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** The pool's brightness at d / R = x (the shader's maths), before flicker: 1 at the post, 0 at and past R. */
+export function poolBrightness(x: number): number {
+  if (x >= 1) return 0
+  return Math.max(0, 1 - 0.6 * x * x) ** POOL_GAMMA * (1 - smooth(POOL_FADE, 1, x))
 }
-export interface GroundPools { gPoolPos: { value: THREE.Vector4[] }; gPoolCol: { value: THREE.Vector3[] }; gPointScale: { value: number } }
+/** The flicker factor at time t (s) for a torch of phase phi: brightness only (1 +- 6.5%). */
+export function poolFlicker(t: number, phi: number): number {
+  const w = 2 * Math.PI
+  return 1 + 0.03 * Math.sin(w * 0.7 * t) + 0.02 * Math.sin(w * 7.3 * t + phi) + 0.015 * Math.sin(w * 11.1 * t + 2 * phi)
+}
+/** The flicker as applied at x: full inside 0.8 R, eased out by 0.9 R (the rim is steady). */
+export function poolFlickerAt(x: number, t: number, phi: number): number {
+  const f = poolFlicker(t, phi)
+  return f + (1 - f) * smooth(0.8, 0.9, x)
+}
+/** A torch's flicker phase (spread by the golden angle so neighbours never pulse together). */
+export const poolPhase = (k: number) => (k * 2.39996) % (2 * Math.PI)
+/** The light's colour at x (linear RGB): centre -> mid by 0.5 R -> rim by 0.9 R. */
+export function poolColor(x: number, out = new THREE.Color()): THREE.Color {
+  const c0 = new THREE.Color(POOL_COLORS.centre), c1 = new THREE.Color(POOL_COLORS.mid), c2 = new THREE.Color(POOL_COLORS.rim)
+  return x <= 0.5 ? out.copy(c0).lerp(c1, x / 0.5) : out.copy(c1).lerp(c2, Math.min(1, (x - 0.5) / 0.4))
+}
+/** The same hue at unit luminance (the shader's tint): the brightness is f's alone, the colour only tints. */
+export function poolTint(x: number, out = new THREE.Color()): THREE.Color {
+  const c = poolColor(x, out), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b
+  return c.multiplyScalar(1 / l)
+}
+/** Several pools at one point: the brighter one, capped. `v` = each pool's gain x brightness x flicker. */
+export const poolCombine = (v: number[]) => Math.min(POOL_CAP, Math.max(0, ...v))
+
+export interface GroundPools {
+  gPoolPos: { value: THREE.Vector4[] } // xyz world (scene), w = R (0 off)
+  gPoolK: { value: THREE.Vector2[] } // x = gain (1 = a torch on its post), y = flicker phase
+  gPoolTime: { value: number } // seconds
+  gPoolScale: { value: number } // irradiance (linear) of brightness 1
+  gPointScale: { value: number }
+}
+export function makePools(): GroundPools {
+  return {
+    gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
+    gPoolK: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector2(0, 0)) },
+    gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 },
+  }
+}
+const glv = (css: string) => { const c = new THREE.Color(css), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return `(vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)}) / ${l.toFixed(5)})` }
+const f2 = (v: number) => v.toFixed(3)
+/** GLSL: the uniforms and fangPoolLight(world position) -> linear irradiance; the same maths as the TS above. */
+export const POOL_GLSL = `uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
+uniform float gPoolTime, gPoolScale, gPointScale;
+vec3 fangPoolLight(vec3 wp) {
+  float best = 0.0, bx = 0.0;
+  float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
+  for (int i = 0; i < ${GROUND_POOLS}; i++) {
+    vec4 pp = gPoolPos[i];
+    if (pp.w <= 0.0) continue;
+    float x = length(wp.xz - pp.xz) / pp.w;
+    if (x >= 1.0) continue;
+    float f = pow(max(0.0, 1.0 - 0.6 * x * x), ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x));
+    float ph = gPoolK[i].y;
+    float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
+    float v = gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
+    if (v > best) { best = v; bx = x; }
+  }
+  best = min(best, ${f2(POOL_CAP)});
+  vec3 col = bx <= 0.5 ? mix(${glv(POOL_COLORS.centre)}, ${glv(POOL_COLORS.mid)}, bx / 0.5) : mix(${glv(POOL_COLORS.mid)}, ${glv(POOL_COLORS.rim)}, min(1.0, (bx - 0.5) / 0.4));
+  col /= dot(col, vec3(0.2126, 0.7152, 0.0722)); // unit luminance: the tint never changes the brightness
+  col = mix(col, vec3(1.0), ${f2(POOL_WHITE)}); // on green grass the amber alone reads past saturation 0.50
+  return gPoolScale * (best * best * best * best + 0.4 * best) / 1.4 * col; // poolLight
+}
+`
+/** Adds the pools to a lit material's shader (after its own patch): point lights x gPointScale, + the pool light. */
+function poolShader(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, unknown> }, pools: GroundPools, wp: string) {
+  Object.assign(shader.uniforms, pools)
+  shader.fragmentShader = POOL_GLSL + shader.fragmentShader
+    .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+      'getPointLightInfo( pointLight, geometryPosition, directLight );',
+      'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
+    .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  {
+    // the tint colours the light but never its brightness on this surface: red light on green grass would
+    // otherwise read darker than f says (the bench's rim came out at a third of its target)
+    vec3 fangPl = fangPoolLight(${wp});
+    float fangLr = dot(fangPl * material.diffuseColor, vec3(0.2126, 0.7152, 0.0722));
+    if (fangLr > 0.0) fangPl *= dot(fangPl, vec3(0.2126, 0.7152, 0.0722)) * dot(material.diffuseColor, vec3(0.2126, 0.7152, 0.0722)) / fangLr;
+    reflectedLight.directDiffuse += fangPl * BRDF_Lambert(material.diffuseColor);
+  }`)
+}
+/** Actors in a pool get the ground's light (same falloff, colour, flicker): patches `mat` in place, once, keeping
+ *  its own onBeforeCompile (the dye). Lit materials only. */
+export function addPools(mat: THREE.Material, pools: GroundPools): THREE.Material {
+  const m = mat as THREE.MeshStandardMaterial
+  if (m.userData.fangPools || !(m as any).isMeshStandardMaterial) return mat
+  m.userData.fangPools = true
+  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  m.onBeforeCompile = (shader, r) => {
+    prev(shader, r)
+    shader.vertexShader = 'varying vec3 vFangPw;\n' + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  vec4 fangPw = vec4(transformed, 1.0);
+  #ifdef USE_INSTANCING
+    fangPw = instanceMatrix * fangPw;
+  #endif
+  vFangPw = (modelMatrix * fangPw).xyz;`)
+    shader.fragmentShader = 'varying vec3 vFangPw;\n' + shader.fragmentShader
+    poolShader(shader as any, pools, 'vFangPw')
+  }
+  m.customProgramCacheKey = () => key() + '|pools'
+  m.needsUpdate = true
+  return mat
+}
 
 export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
-  const pools: GroundPools = {
-    gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz world, w = R (0 off)
-    gPoolCol: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector3()) }, // linear colour x irradiance at the centre
-    gPointScale: { value: 1 },
-  }
+  const pools = makePools()
   m.userData.pools = pools
   const u = {
-    ...pools,
     gD0: { value: tex.get('meadow_diff.jpg') }, gN0: { value: tex.get('meadow_nor.jpg', false) },
     gD1: { value: tex.get('forest_diff.jpg') }, gN1: { value: tex.get('forest_nor.jpg', false) },
     gD2: { value: tex.get('mud_diff.jpg') }, gN2: { value: tex.get('mud_nor.jpg', false) },
@@ -95,7 +209,6 @@ export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
     worldVaryings(shader)
     shader.fragmentShader = `varying vec3 vMix;
 uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2; uniform vec3 gScale;
-uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec3 gPoolCol[${GROUND_POOLS}]; uniform float gPointScale;
 vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 0.77); }
 ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -110,19 +223,6 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 alb = c0 * w.x + c1 * w.y + c2 * w.z;
   alb *= 0.86 + 0.26 * big;
   diffuseColor.rgb *= alb;`)
-      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
-        'getPointLightInfo( pointLight, geometryPosition, directLight );',
-        'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  vec3 fangPool = vec3(0.0);
-  for (int i = 0; i < ${GROUND_POOLS}; i++) {
-    vec4 pp = gPoolPos[i];
-    if (pp.w <= 0.0) continue;
-    float x = length(vFangWp.xz - pp.xz) / pp.w;
-    float t = clamp((x - ${GROUND_POOL_EDGE.toFixed(2)}) / ${(1 - GROUND_POOL_EDGE).toFixed(2)}, 0.0, 1.0);
-    fangPool = max(fangPool, gPoolCol[i] * max(0.0, 1.0 - 0.6 * x * x) * (1.0 - t * t * (3.0 - 2.0 * t)));
-  }
-  reflectedLight.directDiffuse += fangPool * BRDF_Lambert(material.diffuseColor);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.72, w.z * 0.6);`)
       .replace('#include <normal_fragment_maps>', `
@@ -133,6 +233,7 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 Bw = cross(Nw, Tw);
   vec3 nWorld = normalize(Tw * nt.x * 1.2 + Bw * nt.y * 1.2 + Nw * nt.z);
   normal = normalize((viewMatrix * vec4(nWorld, 0.0)).xyz);`)
+    poolShader(shader as any, pools, 'vFangWp')
   }
   m.customProgramCacheKey = () => 'fang-ground'
   return m
@@ -220,20 +321,22 @@ export function waterMaterial(): THREE.MeshStandardMaterial & { userData: { time
   return m
 }
 
-/** A torch flame: crossed quads, additive, licking upward (procedural, no light of its own: the pool lights it). */
+/** A torch flame: crossed quads, additive, licking upward (procedural, no light of its own: the pool lights it); its
+ *  brightness flickers with its pool (poolFlicker, phase per torch in the `aPhase` attribute). */
 export function flameMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
     uniforms: { fTime: { value: 0 }, fOn: { value: 1 } },
-    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: NOISE_GLSL + `uniform float fTime, fOn; varying vec2 vUv;
+    vertexShader: 'attribute float aPhase; varying vec2 vUv; varying float vPhase; void main(){ vUv = uv; vPhase = aPhase; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: NOISE_GLSL + `uniform float fTime, fOn; varying vec2 vUv; varying float vPhase;
       void main(){
         vec2 p = vUv; float t = fTime;
         float n = fangNoise(vec2(p.x * 5.0, p.y * 3.0 - t * 4.0)) * 0.6 + fangNoise(vec2(p.x * 11.0, p.y * 7.0 - t * 7.0)) * 0.4;
         float w = (0.34 - 0.30 * p.y) * (0.75 + 0.5 * n);
         float body = smoothstep(w, w * 0.25, abs(p.x - 0.5 + (n - 0.5) * 0.12 * p.y)) * smoothstep(1.0, 0.45, p.y + n * 0.25) * smoothstep(0.0, 0.08, p.y);
         vec3 col = mix(vec3(1.0, 0.42, 0.10), vec3(1.0, 0.86, 0.55), smoothstep(0.35, 0.95, body) * (1.0 - p.y * 0.6));
-        gl_FragColor = vec4(col * body * 1.6 * fOn, 1.0);
+        float fl = 1.0 + 0.03 * sin(6.28319 * 0.7 * t) + 0.02 * sin(6.28319 * 7.3 * t + vPhase) + 0.015 * sin(6.28319 * 11.1 * t + 2.0 * vPhase); // its pool's flicker (poolFlicker)
+        gl_FragColor = vec4(col * body * 1.6 * fl * fOn, 1.0);
       }`,
   })
 }
