@@ -22,7 +22,7 @@ import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./e
 import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 import { bandForward, drawBands } from "./shroomBands";
-import { IceTeach, levelLines } from "./iceTeach";
+import { IceTeach, levelLines, wrapLog } from "./iceTeach";
 import { BankLip } from "./iceBankLip";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
@@ -110,6 +110,9 @@ export default function escape(c: GameCtx): GameClient {
   // camera mode (follow or manual)"): the shared HUD's toggle or C; Manual pans with the arrow keys. S = stop.
   // (the camera toggle shows its own mode: no toast on a switch, owner 2026-12-13)
   const hud = new Hud(c, { game: "escape", log: true, camera: "follow", onStop: () => c.send({ stop: 1 }) });
+  // every log line (level name + hint, teach, deaths, revives, pickups) in every escape game goes through here:
+  // word-wrapped to rows of <= 46 characters, so the bottom log never cuts a line (art-director step 8 fix round 2)
+  const logRows = (text: string, kind?: string) => { for (const r of wrapLog(text)) hud.log(r, kind); };
   let boostTile: boolean | null = null; // the Boost tile is on the bar for boost levels (set once per change of rule)
   // Shroom World: the 6 inventory tiles (keys 1-6), their looks, and the first level's one-at-a-time tips (step 5)
   let shroomBar: boolean | null = null;
@@ -325,18 +328,18 @@ export default function escape(c: GameCtx): GameClient {
       snaps.push(g, now);
       if (g.lvl.i !== levelShown) {
         levelShown = g.lvl.i;
-        for (const l of levelLines(g.lvl)) hud.log(l, "teach"); // the bottom panel's log, never over the play view (AD9)
+        for (const l of levelLines(g.lvl)) logRows(l, "teach"); // the bottom panel's log, never over the play view (AD9)
       }
       if (tk === "ice") { // first touch of each new thing: one teach line in the log (D10)
         const T = g.lvl.t, map: string[] = g.lvl.map;
-        for (const l of iceTeach.next(g.pl.find((p: any) => p.id === g.me?.id), (x, y) => map[Math.floor(y / T)]?.[Math.floor(x / T)], g.rules)) hud.log(l, "teach");
+        for (const l of iceTeach.next(g.pl.find((p: any) => p.id === g.me?.id), (x, y) => map[Math.floor(y / T)]?.[Math.floor(x / T)], g.rules)) logRows(l, "teach");
       }
       for (const e of events) {
         if (e.k === "die") {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });
-          hud.log(deathText(e.who, e.why), e.who === myName(g) ? "warn" : "normal"); // the bottom panel's log, never over the play view
-        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) hud.log(reviveText(e), "good"); } // the bottom panel's log
+          logRows(deathText(e.who, e.why), e.who === myName(g) ? "warn" : "normal"); // the bottom panel's log, never over the play view
+        } else if (e.k === "revive") { play("e_boing", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 40, t0: now, life: 500, color: "#69db7c" }); if (e.by) logRows(reviveText(e), "good"); } // the bottom panel's log
         else if (e.k === "milestone") {
           play("turn", { vol: 0.6 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 60, t0: now, life: 700, color: "#ffd8a8" });
           c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
@@ -366,7 +369,7 @@ export default function escape(c: GameCtx): GameClient {
         else if (e.k === "golden") { play("e_moneyrain", { vol: 0.7 }); c.toast(`🌟 ${e.who} found the golden shroom: +1 continue!`, "#ffd43b"); }
         else if (e.k === "skates" || e.k === "boots") { // the HUD message line, never floating text over the play view
           play("wrench", { vol: 0.5 });
-          hud.log(pickupText(e.k, e.who, e.who === myName(g)), "good");
+          logRows(pickupText(e.k, e.who, e.who === myName(g)), "good");
         }
         else if (e.k === "boost") { play("whoosh1|whoosh2|whoosh3", { vol: 0.5 }); fx.push({ kind: "ring", x: e.x, y: e.y, r: 22, t0: now, life: 350, color: "#ffd43b" }); }
       }

@@ -3,8 +3,28 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import escapeSrc from "./escape.ts?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { ICE_TEACH, IceTeach, LOG_CHARS, levelLines, wrapLog } from "./iceTeach";
+import { ICE_TEACH, IceTeach, LOG_CHARS, levelLines } from "./iceTeach";
 import levelsPy from "../../../arcade-backend/arcade/games/levels.py?raw";
+import polarPy from "../../../arcade-backend/arcade/games/polarmaps.py?raw";
+
+// Python string literals of a span, adjacent literals joined ("a " "b" -> "a b"), as Python reads them
+const pyStrings = (src: string) => [...src.matchAll(/"((?:[^"\\]|\\.)*)"(?:\s*"(?:[^"\\]|\\.)*")*/g)]
+  .map((m) => [...m[0].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((p) => p[1]).join(""));
+const pyList = (src: string, name: string) => { // the text of `NAME = [ ... ]` (to its closing bracket at column 0)
+  const at = src.indexOf(`\n${name} = [`);
+  expect(at, name).toBeGreaterThan(-1);
+  return src.slice(src.indexOf("\n", at + 1), src.indexOf("\n]", at));
+};
+const tuples = (list: string) => list.split(/\n    \(/).slice(1).map((t) => pyStrings(t.replace(/#.*$/gm, "")));
+const words = (s: string) => s.trim().split(/\s+/).join(" ");
+/** The level name + hint tables of every escape game, read from the backend source (the step-15 rewrite included). */
+function escapeLevelTables() {
+  const ice = tuples(pyList(levelsPy, "ICE_LEVELS")).map(([name, hint]) => ({ name, hint }));
+  const shroom = tuples(pyList(levelsPy, "SHROOM_LEVELS")).map(([name, hint]) => ({ name, hint }));
+  const names = pyStrings(polarPy.match(/^NAMES = \[(.*)\]$/m)?.[1] ?? ""), hints = pyStrings(pyList(polarPy, "HINTS"));
+  return [{ game: "Ice", levels: ice }, { game: "Shroom World / Sugar Rush", levels: shroom },
+    { game: "Polar", levels: hints.map((hint, k) => ({ name: names[k], hint })) }];
+}
 
 const T = 32;
 // a little lake: plain ice, then mirror, fast, black ice, a portal and a milestone in a row
@@ -46,16 +66,27 @@ describe("IceTeach: each new thing explained once, at first touch", () => {
     for (const rows of Object.values(ICE_TEACH)) for (const l of rows) expect(l.length, l).toBeLessThanOrEqual(46);
   });
 
-  it("every level hint reaches the log in rows of <= 46 characters, words kept whole and in order", () => {
-    const hints = [...levelsPy.matchAll(/\(\d+, "([^"]+)", "([^"]+)"/g)].map((m) => ({ name: m[1], hint: m[2] }));
-    expect(hints.length).toBeGreaterThanOrEqual(6); // Ice and Shroom World level tables
-    hints.forEach(({ name, hint }, i) => {
-      const rows = levelLines({ i, name, hint });
-      for (const r of rows) expect(r.length, r).toBeLessThanOrEqual(46);
-      expect(rows.slice(1).join(" ")).toBe(hint.trim().split(/\s+/).join(" ")); // (a hint split over Python lines: its first part)
-    });
-    const long = "x".repeat(100);
-    expect(wrapLog(`a ${long} b`).every((r) => r.length <= 46)).toBe(true);
+  it("every level hint of every escape game reaches the log in rows of <= 46 characters, never cut", () => {
+    const tables = escapeLevelTables();
+    expect(tables.map((t) => t.game)).toEqual(["Ice", "Shroom World / Sugar Rush", "Polar"]);
+    for (const { game, levels } of tables) {
+      expect(levels.length, game).toBeGreaterThanOrEqual(5);
+      levels.forEach(({ name, hint }, i) => {
+        expect(name, game).toBeTruthy();
+        expect(hint, `${game} ${name}: whole hint read (multi-line literals joined)`).toMatch(/[.!?]$/);
+        const rows = levelLines({ i, name, hint });
+        for (const r of rows) expect(r.length, `${game}: ${r}`).toBeLessThanOrEqual(LOG_CHARS);
+        expect(rows.join(" "), `${game} ${name}`).toBe(words(`Level ${i + 1}: ${name} ${hint}`)); // every word, in order
+      });
+    }
+  });
+
+  it("a synthetic long hint (and an over-long word) wraps, nothing dropped", () => {
+    const hint = "New: " + Array.from({ length: 40 }, (_, k) => `word${k}`).join(" ") + " " + "x".repeat(100) + " end.";
+    const rows = levelLines({ i: 9, name: "A Very Long Level Name That Goes On And On Forever", hint });
+    expect(rows.length).toBeGreaterThan(6);
+    for (const r of rows) expect(r.length, r).toBeLessThanOrEqual(LOG_CHARS);
+    expect(rows.join(" ").replace(/\s+/g, "")).toBe(`Level 10: A Very Long Level Name That Goes On And On Forever ${hint}`.replace(/\s+/g, ""));
   });
 });
 
@@ -63,8 +94,13 @@ describe("escape.ts sends the level hint and teach lines to the HUD log, not a t
   it("no c.toast for the level name or hint; levelLines and teach lines go to hud.log as teach", () => {
     expect(escapeSrc).not.toMatch(/c\.toast\(`Level/);
     expect(escapeSrc).not.toMatch(/c\.toast\(g\.lvl\.hint/);
-    expect(escapeSrc).toMatch(/for \(const l of levelLines\(g\.lvl\)\) hud\.log\(l, "teach"\)/);
-    expect(escapeSrc).toMatch(/iceTeach\.next\([^]*?\)\) hud\.log\(l, "teach"\)/);
+    expect(escapeSrc).toMatch(/for \(const l of levelLines\(g\.lvl\)\) logRows\(l, "teach"\)/);
+    expect(escapeSrc).toMatch(/iceTeach\.next\([^]*?\)\) logRows\(l, "teach"\)/);
+  });
+
+  it("every escape log line (all games) goes through the 46-character word wrap: hud.log only inside logRows", () => {
+    expect(escapeSrc).toMatch(/const logRows = \(text: string, kind\?: string\) => \{ for \(const r of wrapLog\(text\)\) hud\.log\(r, kind\); \}/);
+    expect(escapeSrc.match(/hud\.log\(/g)?.length).toBe(1);
   });
 });
 
