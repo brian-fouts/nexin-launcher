@@ -61,6 +61,21 @@ describe('listing bake tool', () => {
     expect(readFileSync(TOOL + 'starfish.ts', 'utf8') as string).toMatch(/\/art\/characters\/game\/goblin\.glb/) // the game's goblin, read in place
   })
 
+  it('Of Fire and Fang lights the vampire with a moon shaft of its own: pale face and hands at 96 px, nothing else (4b)', () => {
+    type Shaft = { color: string; intensity: number; angle: number; distance: number; aim: number; az: number; el: number }
+    const spec = JSON.parse(readFileSync(TOOL + 'specs/pictures.json', 'utf8') as string) as
+      { pictures: Record<string, { vampire: { at: number[] }; hero: { at: number[] }; torch: number[]; vignette: number; vampireMoon: Shaft }> }
+    const p = spec.pictures['of-fire-and-fang'], v = p.vampireMoon
+    expect(v.angle).toBeLessThanOrEqual(8) // a tight cone: the hero, torch and palisade stay in their own light
+    expect(v.aim).toBeGreaterThan(1) // aimed at his chest and face, not his feet
+    expect(v.aim).toBeLessThan(1.9)
+    expect(v.el).toBeGreaterThan(15) // from above, as the moon
+    expect(Math.hypot(p.hero.at[0] - p.vampire.at[0], p.hero.at[2] - p.vampire.at[2])).toBeGreaterThan(v.distance * Math.tan(v.angle * Math.PI / 180) * 3)
+    expect(p.vignette).toBe(0.9) // the corners stay as baked
+    const fang = readFileSync(TOOL + 'fang.ts', 'utf8') as string
+    expect(fang).toMatch(/new THREE\.SpotLight\(v\.color, v\.intensity, v\.distance \+ 1\.2,/) // its reach ends just past him: no ground pool
+  })
+
   it('the bake page is not a build input (vite builds only the app index.html)', () => {
     const cfg = readFileSync(new URL('../../vite.config.ts', import.meta.url).pathname, 'utf8') as string
     expect(cfg).not.toMatch(/listing-bake/)

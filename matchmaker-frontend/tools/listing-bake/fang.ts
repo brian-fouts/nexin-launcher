@@ -19,6 +19,9 @@ export type FangPic = {
   /** [kind, x, z, height, yaw] */ trees: [string, number, number, number, number][]
   moon: { az: number; el: number; color: string; intensity: number }; sky: { color: string; ground: string; intensity: number }
   torchLight: { intensity: number; distance: number }; fog: [string, number, number]; vignette: number; red: string
+  /** a narrow moon shaft on the vampire alone (pale face and hands at 96 px): from az/el (moon convention) at distance m,
+   *  aimed at height aim; its reach ends 1.2 m past him, so no pool on the ground behind */
+  vampireMoon?: { color: string; intensity: number; angle: number; distance: number; aim: number; az: number; el: number }
 }
 type Fig = { wrap: THREE.Group; root: THREE.Object3D }
 export type FangCtx = { pic: FangPic; figure: (url: string, clip: string, phase: number, height: number, yaw?: number) => Promise<Fig> }
@@ -97,6 +100,16 @@ export async function fangScene(ctx: FangCtx, cam: THREE.PerspectiveCamera): Pro
   moon.shadow.normalBias = 0.05
   Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 })
   scene.add(moon, moon.target, new THREE.HemisphereLight(p.sky.color, p.sky.ground, p.sky.intensity))
+  // the moon finding the vampire through a gap in the crowns: a tight cone from high in front of him, only on him (the
+  // hero, torch and palisade keep their light), so his pale face and hands read against the treeline at card size
+  if (p.vampireMoon) {
+    const v = p.vampireMoon, at = new THREE.Vector3(p.vampire.at[0], v.aim, p.vampire.at[2])
+    const ve = THREE.MathUtils.degToRad(v.el), va = THREE.MathUtils.degToRad(v.az)
+    const shaft = new THREE.SpotLight(v.color, v.intensity, v.distance + 1.2, THREE.MathUtils.degToRad(v.angle), 0.6, 1)
+    shaft.position.copy(at).add(new THREE.Vector3(Math.sin(va) * Math.cos(ve), Math.sin(ve), -Math.cos(va) * Math.cos(ve)).multiplyScalar(v.distance))
+    shaft.target.position.copy(at)
+    scene.add(shaft, shaft.target)
+  }
   await tex.ready()
   cam.lookAt(focus)
   return { scene, vignette: p.vignette, env: 0.05 }

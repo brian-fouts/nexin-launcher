@@ -167,7 +167,8 @@
       "torchLight": {"intensity": 30, "distance": 12},
       "fog": ["#28324c", 14, 60],
       "vignette": 0.9,
-      "red": "#d62828"
+      "red": "#d62828",
+      "vampireMoon": {"color": "#dfe8ff", "intensity": 280, "angle": 5, "distance": 8, "aim": 1.4, "az": 150, "el": 40}
     },
     "ice-shenanigans": {
       "game": "Ice Shenanigans",
