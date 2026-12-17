@@ -37,6 +37,12 @@ describe("Of Fire and Fang's HUD slots", () => {
     const text = dom.hud.all("hud-msg-text")[0];
     expect(within(text, "hud-top")).toBe(true);
     expect(text.textContent).toContain("Night falls");
+    ui.phase("dawn", 0); // day 2 morning: the night line goes at once (verifier 6a)
+    hud.fit();
+    const dawn = dom.hud.all("hud-msg-text")[0];
+    expect(within(dawn, "hud-top")).toBe(true);
+    expect(dawn.textContent).toContain("Dawn");
+    expect(dawn.textContent).not.toContain("Night");
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });
 

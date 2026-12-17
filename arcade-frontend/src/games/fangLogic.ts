@@ -100,10 +100,11 @@ export function hudClock(t: number, speed: string) {
   };
 }
 
-/** The one game-wide message when the light turns (fx "phase"): the HUD message line, never over the play view. */
+/** The one game-wide message when the light turns (fx "phase"): the HUD message line, never over the play view. Night
+ *  and dawn each say theirs; dawn's replaces the night line the moment the sky turns (verifier 6a). */
 export function phaseLine(p: string, side: number): { text: string; kind: "warn" | "good" | "normal" } | null {
   if (p === "night") return side === VAMPIRES ? { text: "Night: hunt", kind: "good" } : { text: "Night falls: stay in the light", kind: "warn" };
-  if (p === "day") return side === VAMPIRES ? { text: "Dawn: get back to your nest", kind: "warn" } : { text: "Dawn: the vampires go to ground", kind: "good" };
+  if (p === "dawn") return side === VAMPIRES ? { text: "Dawn: get back to your nest", kind: "warn" } : { text: "Dawn: the vampires go to ground", kind: "good" };
   return null;
 }
 
@@ -235,7 +236,7 @@ export interface Look { key: LightKey; dir: [number, number, number]; night: num
 /**
  * The light at match time t for one side: Day's key with the moving sun (fangSun, the server's sun); dusk fades
  * day -> dusk -> night over the edge, dawn the other way; `night` is how far into the night key (0..1). The
- * directional light points along the sun while it is up, swinging to the moon as night comes in.
+ * directional light points along the server's sun whenever it is up and along the moon only at night (SH7).
  */
 export function lookAt(t: number, speed: string, side: number): Look {
   const [phase, left] = clockAt(t, speed);
@@ -250,9 +251,9 @@ export function lookAt(t: number, speed: string, side: number): Look {
   const [az, el] = sunAt(t, speed);
   // the moon (SH1/SH6): its own path over the night; at dusk the light swings to where it rises, at dawn from where it sets
   const [maz, mel] = phase === "night" ? moonAt(t, speed) : phase === "dusk" ? [90, EL_MIN] : [270, EL_MIN];
-  const moon = sunScene(maz, mel);
-  const sun = el > 0 ? sunScene(az, el) : moon;
-  const d = sun.map((v, i) => v + (moon[i] - v) * night);
+  // SH7 (verifier 6a): the shadow-casting light IS the server sun while it is up (dawn and dusk included), so drawn
+  // shadows and server shade agree at every t; the night blend changes colour and intensity only, never direction
+  const d = el > 0 ? sunScene(az, el) : sunScene(maz, mel);
   const n = Math.hypot(d[0], d[1], d[2]) || 1;
   if (night > 0) key = moonKey(key, mel, night);
   const dir: [number, number, number] = [d[0] / n, d[1] / n, d[2] / n];

@@ -13,7 +13,7 @@ import {
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
   FALLBACK, LOADS, MODELS, ONE_SHOT, SCREEN, SHOOT_CLIP_S, SOLDIER_LOOSE, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, heightFor, modelName, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
-import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
+import { DAY_S, EL_MIN, NIGHT_S, SPEEDS, moonAt, sunAt, sunScene } from "./fangSun";
 
 const m = mapData as any;
 
@@ -92,6 +92,10 @@ describe("N3: the client clock follows the server", () => {
     expect(phaseLine("night", HUMANS)?.kind).toBe("warn");
     expect(phaseLine("night", VAMPIRES)?.text).toMatch(/hunt/i);
     expect(phaseLine("dusk", HUMANS)).toBeNull();
+    // the server's phases run dawn -> day -> dusk -> night: dawn replaces the night line at once (verifier 6a)
+    expect(phaseLine("dawn", HUMANS)?.text).toMatch(/^Dawn/);
+    expect(phaseLine("dawn", VAMPIRES)?.text).toMatch(/^Dawn/);
+    expect(phaseLine("day", HUMANS)).toBeNull();
   });
 });
 
@@ -125,6 +129,19 @@ describe("the look by side (owner 2026-12-17: night vision; humans make light)",
     for (const u of [0.15, 0.3, 0.5, 0.7, 0.85]) {
       const t = DAY_S * u, want = sunScene(...sunAt(t, "normal"));
       lookAt(t, "normal", HUMANS).dir.forEach((v, i) => expect(v).toBeCloseTo(want[i], 9));
+    }
+  });
+  it("through dawn and dusk the light is the server's sun whenever it is up, the moon only at night (SH7)", () => {
+    for (const speed of ["normal", "fast", "slow"]) {
+      const f = SPEEDS[speed];
+      const day = DAY_S * f, cyc = (DAY_S + NIGHT_S) * f;
+      const ts: number[] = [];
+      for (let t = 0; t <= 30 * f; t += 0.25) ts.push(t, cyc + t, day - t, cyc + day - t);
+      for (const t of ts) for (const side of [HUMANS, VAMPIRES]) {
+        const [az, el] = sunAt(t, speed), d = lookAt(t, speed, side).dir;
+        if (el > 0) sunScene(az, el).forEach((v, i) => expect(d[i]).toBeCloseTo(v, 9));
+        else sunScene(...moonAt(t, speed)).forEach((v, i) => expect(d[i]).toBeCloseTo(v, 9));
+      }
     }
   });
   it("dusk fades day -> dusk -> night without a jump", () => {
