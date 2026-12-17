@@ -570,10 +570,17 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
 - **Berry bushes:** `berryBush()` (one geometry for every bush) + `berryMaterials(tex, true)`: an `InstancedMesh`
   per part with a per-instance `aBerry` (0 picked, 1/3, 2/3, 1 full: `BERRY_STEPS`) on the berries geometry.
 - **Villagers** (private art, `/art/characters/game/<model>.glb`): `fang-worker` (Peasant Man), `fang-worker-girl`
-  (Peasant Girl), `fang-soldier`. Worker clips: `idle walk run carry_wood carry_stone carry_water carry_food chop
-  mine fill pick build hit die` (server state 10+k = `carry_<kind>`, 20+k = chop / mine / fill / pick, 7 = build).
-  Soldier clips: `idle walk run attack shoot hit die` (state 8 = `shoot`; the arrow leaves at `SOLDIER_LOOSE` s).
-  The held props and loads are in the files and shown by the clip (nothing to attach in the game).
+  (Peasant Girl), `fang-soldier`. Worker clips: `idle walk run carry_wood carry_stone carry_water carry_berries
+  carry_meat chop mine fill pick butcher build attack hit die`: state 10+k = `carry_${LOADS[k]}` (wood stone water
+  berries meat; there is no plain `carry`), 20+k = chop / mine / fill / pick / butcher, 7 = build; `attack` = an axe
+  swing when a worker fights. Soldier clips: `idle walk run attack shoot hit die` (`attack` =
+  spear thrust, state 8 = `shoot`). **The arrow leaves the string 1.43 s into `shoot`** (clip 2.03 s; spawn the flying
+  arrow then: `SOLDIER_LOOSE = 1.43`); the nocked arrow in the hand hides from that frame. Loops: idle, walk, run,
+  carry_*, chop, mine, fill, pick, butcher, build; one-shot: attack, shoot, hit, die. Heights: man 1.72 m, girl 1.64 m,
+  soldier 1.76 m (no scaling needed).
+  The held props and loads are in the files and shown by the clip (each prop rides a `prop_<name>` bone whose scale
+  the clip keys 1/0; nothing to attach in the game). Deviation from 5.1: the berry basket rides the left hand in
+  `carry_berries` and the hip in `pick`; workers' fingers hold one baked grip (no finger animation, file budget).
 
 ### Step 6: Vampire core (art parts)
 

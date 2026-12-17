@@ -163,6 +163,13 @@ check "cut-down: <= 30 keys/s, fixture clip less than half, a steady turn under 
 check "cut-down: kept keys follow the curve, tolerance 1e-4" "true 0.0001" "$(sed -n 3p <<< "$out")"
 out=$(node --input-type=module -e "
   import { cutTrack } from '$DIR/art-anim.mjs'
+  const times = Float32Array.from({ length: 61 }, (_, i) => i / 30), s3 = (f) => Float32Array.from({ length: 183 }, (_, j) => f(Math.floor(j / 3)))
+  const r = (node, f) => cutTrack({ node, path: 'scale', times, values: s3(f), rest: [1, 1, 1] })
+  const arrow = r('prop_arrow', (i) => (i < 40 ? 1 : 0)), hidden = r('prop_axe', () => 0), shown = r('prop_axe', () => 1), spine = r('mixamorig:Spine', (i) => (i < 40 ? 1 : 0))
+  console.log(Array.from(arrow.times, (t) => Math.round(t * 30)).join(','), Array.from(arrow.values).filter((_, j) => j % 3 === 0).join(','), hidden.times.length, hidden.values[0], shown.times.length, shown.values[0], spine)")
+check "cut-down: a prop bone's show/hide scale keeps its switch (arrow hidden at the loose), hidden props stay hidden, shown ones keep 2 keys" "0,39,40,60 1,1,0,0 2 0 2 1 null" "$out"
+out=$(node --input-type=module -e "
+  import { cutTrack } from '$DIR/art-anim.mjs'
   const q = [0, 0.3, 0, Math.sqrt(1 - 0.09)], one = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0], values: q, rest: [0, 0, 0, 1] })
   const flat = cutTrack({ node: 'mixamorig:Head', path: 'rotation', times: [0.5, 0.5], values: [...q, ...q], rest: [0, 0, 0, 1] })
   console.log(Array.from(one.times).join(','), Array.from(flat.times).join(','), one.values.length)")

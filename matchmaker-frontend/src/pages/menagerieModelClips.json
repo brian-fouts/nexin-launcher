@@ -31,6 +31,9 @@
   "zombie": ["attack","die","hit","idle","run","walk"],
   "wraith": ["attack","die","hit","idle","walk"],
   "fang-hero": ["attack","die","hit","idle","run","walk"],
+  "fang-soldier": ["attack","die","hit","idle","run","shoot","walk"],
+  "fang-worker": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
+  "fang-worker-girl": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
   "fang-vampire": ["attack","die","hit","idle","run","walk"],
   "red-deer": ["attack","die","gallop","graze","hit","idle","run","walk"],
   "red-deer-hind": ["attack","die","gallop","graze","hit","idle","run","walk"]

@@ -1,5 +1,5 @@
 // Animation cut-down shared by the full model and its game LOD (plan 2026-12-08 step 17b, CTO V2).
-// Per channel: translation only on the Hips, no scale tracks, constant tracks at the rest pose dropped (other
+// Per channel: translation only on the Hips, no scale tracks (but prop_* bones' show/hide scale, cut to its switches), constant tracks at the rest pose dropped (other
 // constant tracks keep 2 keys, or 1 when the source spans no time), at most MAX_FPS keys per second, then resample at TOLERANCE (a key goes when
 // interpolating its kept neighbours lands within TOLERANCE on every component, as gltf-transform's resample()).
 //
@@ -13,6 +13,17 @@ export const TOLERANCE = 1e-4
 export const MAX_FPS = 30
 /** Mixamo names the root bone mixamorig:Hips (mixamorig_Hips after some exporters, mixamorigHips after three.js's
  * FBXLoader + GLTFExporter: the fae, 2026-12-10), others just Hips. */
+// a held prop's own bone (prop_<name>, e.g. Of Fire and Fang's villagers): its clips show it (scale 1) or hide it (0)
+export const isProp = (name) => /(^|[:_|])prop_[A-Za-z0-9]+$/.test(name ?? '')
+/** A prop bone's show/hide scale track: the keys where it switches and the ends (kept even when always shown, so a clip
+ * never inherits the previous clip's hidden prop). */
+export function propScale(times, values, tol = TOLERANCE) {
+  const n = times.length, same = (i, j) => Math.abs(values[i * 3] - values[j * 3]) <= tol
+  const keep = []
+  for (let i = 0; i < n; i++) if (i === 0 || i === n - 1 || !same(i, i - 1) || !same(i, i + 1)) keep.push(i)
+  if (!(times[n - 1] > times[0])) keep.splice(1)
+  return { times: Float32Array.from(keep, (i) => times[i]), values: Float32Array.from(keep.flatMap((i) => [values[i * 3], values[i * 3 + 1], values[i * 3 + 2]])) }
+}
 export const isHips = (name) => /(^|[:_|]|^mixamorig\d*)Hips$/.test(name ?? '')
 
 const dot4 = (v, i, j) => v[i * 4] * v[j * 4] + v[i * 4 + 1] * v[j * 4 + 1] + v[i * 4 + 2] * v[j * 4 + 2] + v[i * 4 + 3] * v[j * 4 + 3]
@@ -88,7 +99,7 @@ function constant(values, k, rest, quat, tol) {
  * `rest` = the node's rest value for that path. Returns null (drop the channel) or { times, values, why }.
  */
 export function cutTrack({ node, path, times, values, rest, interpolation = 'LINEAR' }, tol = TOLERANCE, fps = MAX_FPS) {
-  if (path === 'scale') return null
+  if (path === 'scale') return isProp(node) ? propScale(times, values, tol) : null
   if (path === 'translation' && !isHips(node)) return null
   if (interpolation !== 'LINEAR') return { times: Float32Array.from(times), values: Float32Array.from(values), why: `${interpolation} kept as is` }
   const k = values.length / times.length, quat = path === 'rotation'

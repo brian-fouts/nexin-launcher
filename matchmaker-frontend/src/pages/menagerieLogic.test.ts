@@ -32,7 +32,7 @@ describe('menagerie', () => {
     // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-hero', 'fang-vampire', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -410,7 +410,7 @@ describe('buildFailText (live bug 2026-12-12: a skinning error read as missing a
 describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
   it('has the wingless vampire and the red deer stag and hind, flagged, with every clip kind', () => {
     const clips = MODEL_CLIPS as unknown as Record<string, string[]>
-    for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind']) {
+    for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-worker-girl', 'fang-soldier']) {
       const c = CHARACTERS.find((x) => x.id === id)!
       expect(c, id).toMatchObject({ model: id })
       expect(c.review, id).toBeTruthy()
@@ -426,6 +426,10 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-hero')).toMatchObject({ colors: true, height: 1.8, labels: { run: 'Jog', attack: 'Axe swing' } })
     // the vampire has no wing clips (wings removed: no wingstrike)
     expect(clipsFang('fang-vampire')).not.toContain('wingstrike')
+    // the villagers (step 5): every work clip of brief 5.7; the soldier thrusts a spear and shoots a bow
+    for (const id of ['fang-worker', 'fang-worker-girl']) expect(clipsFang(id), id).toEqual(expect.arrayContaining(['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat', 'chop', 'mine', 'fill', 'pick', 'build', 'butcher']))
+    expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['attack', 'shoot']))
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier')!.labels).toMatchObject({ attack: 'Spear thrust', shoot: 'Bow shot' })
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
     expect(CHARACTERS.find((c) => c.id === 'red-deer')!.height!).toBeGreaterThan(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.height!)
   })

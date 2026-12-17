@@ -75,6 +75,10 @@ export const CREATURES: Creature[] = [
 ])
 
 /** People and monsters from Mixamo, added one at a time (owner: ship incrementally). */
+/** Of Fire and Fang villagers' work clips (brief 5.7 names) */
+const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood', carry_stone: 'Carry stone', carry_water: 'Carry water', carry_berries: 'Carry berries', carry_meat: 'Carry meat',
+  chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', butcher: 'Butcher', attack: 'Axe swing' }
+
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
   { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: 'new arrow: small barred grey-brown feathers, no red (Shroom World)', moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
@@ -127,6 +131,15 @@ export const CHARACTERS: Creature[] = [
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
     review: 'Of Fire and Fang hero: long coat, sash and hat band in the player colour, hand axe; idle, walk, jog, axe swing, hit, die', labels: { run: 'Jog', attack: 'Axe swing' } },
+  // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
+  // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
+  // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
+  { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
+    review: 'Of Fire and Fang villager (man): carries wood, stone, water, berries and meat; chops, mines, fills a bucket, picks, builds, butchers; axe swing, hit, die', labels: FANG_WORK },
+  { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
+    review: 'Of Fire and Fang villager (woman): the same work clips and loads as the man', labels: FANG_WORK },
+  { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
+    review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
