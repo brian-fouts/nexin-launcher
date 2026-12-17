@@ -115,10 +115,12 @@ export const NIGHT_LOOK: Record<number, NightLook> = {
   [HUMANS]: { key: dimNight(LIGHT_KEYS.night), grade: 0 },
   [VAMPIRES]: {
     // art brief 1.4b: a cold silver-blue "moon-day": highlights #c9d6ff, shade #1e2740, sky #28324c -> #4a5878, fog
-    // far (80-280 m); open ground a touch below day (NV.groundVsDay), forest floor >= 0.10, moon shade ratio >= 1.6
+    // far (80-280 m); open meadow 0.19-0.22 on screen = 55-75% of day (NV.groundVsDay, on-screen share = linear share
+    // ^ NV.screenGamma, fitted on bench shots: 0.725 -> 0.75, 0.38 -> 0.43); moon shade >= 0.10 (art review 4b r2:
+    // 0.275 read as an overcast afternoon; sky fill raised against the moon so the shade keeps its 0.10)
     key: {
-      sun: { color: "#c9d6ff", intensity: 0.9, elevation: 35, azimuth: 180 },
-      hemi: { sky: "#8ea2c8", ground: "#1e2740", intensity: 0.36 },
+      sun: { color: "#c9d6ff", intensity: 0.57, elevation: 35, azimuth: 180 },
+      hemi: { sky: "#8ea2c8", ground: "#1e2740", intensity: 0.315 },
       fog: { color: "#3a4560", near: 80, far: 280 },
       sky: { zenith: "#28324c", horizon: "#4a5878" },
       torches: true,
@@ -132,7 +134,7 @@ export const NIGHT_LOOK: Record<number, NightLook> = {
 /** The night-vision grade (art 1.4b), applied by the scene's grade pass (fangScene GRADE_FRAG mirrors `nvGrade`):
  *  albedo saturation to 35-45% of day, a cold tint, a slight vignette (corners -10%); bright warm light (the torch
  *  pools, hue 25-40 degrees) keeps its colour: the only saturated warm thing on screen. */
-export const NV = { saturation: 0.4, tint: [0.88, 0.95, 1.12] as [number, number, number], vignette: 0.1, warmLum: [0.3, 0.5] as [number, number], warmHue: [15, 50] as [number, number], groundVsDay: [0.6, 0.9] as [number, number] };
+export const NV = { saturation: 0.4, tint: [0.88, 0.95, 1.12] as [number, number, number], vignette: 0.1, warmLum: [0.3, 0.5] as [number, number], warmHue: [15, 50] as [number, number], groundVsDay: [0.55, 0.75] as [number, number], screenGamma: 0.86 };
 const lumOf = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Hue in degrees of an rgb (0..1). */
@@ -160,12 +162,22 @@ export function nvGrade(c: number[], k: number): number[] {
 /** Torch pools by side (art 1.4b): the vampire view gets a firmer edge (falloff from ~80% to ~20% over the outer
  *  quarter) so it can see where the lit ground ends; the human view keeps the soft pool. three.js point light:
  *  distance `reach` x TORCH.range, decay `decay`. */
-export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.0, decay: 0, gain: 0.38 } };
+// Vampire pools (art review 4b r2): decay -1.1 grows with distance as fast as the ground's cos(incidence) shrinks, so the
+// ground under the torch is flat to ~0.6 of the radius and then falls 80% -> 20% over ~0.27 of it (three.js's cutoff
+// window); any steeper and a bright ring appears (poolGround). Centre 0.71 on screen at gain 0.155.
+export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.0, decay: -1.1, gain: 0.155 } };
 /** three.js's point-light falloff at d metres (the same formula as the shader's getDistanceAttenuation), 1 at d = 1. */
 export function poolFalloff(side: number, d: number, range: number): number {
   const p = POOL[side] ?? POOL[HUMANS], cutoff = p.reach * range;
   const win = Math.max(0, 1 - (d / cutoff) ** 4) ** 2;
-  return (p.decay > 0 ? Math.max(d, 1) ** -p.decay : 1) * win;
+  return (p.decay !== 0 ? Math.max(d, 1) ** -p.decay : 1) * win; // shader: 1 / max(d ^ decay, 0.01)
+}
+
+/** The light a torch pool puts on flat ground r metres from the torch's foot (flame `h` m up): poolFalloff along the
+ *  ray times the cosine of incidence. */
+export function poolGround(side: number, r: number, range: number, h: number): number {
+  const d = Math.hypot(r, h);
+  return poolFalloff(side, d, range) * (h / d);
 }
 
 /** Own vampire while hidden from humans (art 1.4b): drawn darker and cooler, blended over 0.3 s; the shader does

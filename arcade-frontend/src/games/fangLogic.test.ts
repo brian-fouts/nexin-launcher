@@ -5,12 +5,12 @@ import { createHash } from "node:crypto";
 // @ts-ignore: a Node builtin
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LIGHT_KEYS } from "../art/fangLogic";
+import { LIGHT_KEYS, TORCH } from "../art/fangLogic";
 import mapData from "./fangMap.json";
 import {
   CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, HUMAN_NIGHT, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
   VAMPIRES, blendUnits, brightness, modelUrl, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
-  moveIntent, nvGrade, phaseLine, poolFalloff, shadowFrame, snapTexel, unitRows, warmth, yawOf,
+  moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
 } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
 
@@ -99,8 +99,10 @@ describe("the look by side (owner 2026-12-17: night vision; humans make light)",
   it("at night a vampire sees about as well as by day; a human sees far less", () => {
     const day = brightness(lookAt(150, "normal", HUMANS).key);
     const v = brightness(lookAt(night, "normal", VAMPIRES).key), h = brightness(lookAt(night, "normal", HUMANS).key);
-    expect(v / day).toBeGreaterThan(NV.groundVsDay[0]);
-    expect(v / day).toBeLessThan(NV.groundVsDay[1]); // art 1.4b: "basically as good as day light", a touch below
+    const screen = (v / day) ** NV.screenGamma; // art review 4b r2: on screen 55-75% of day (meadow 0.19-0.22), not 86%
+    expect(screen).toBeGreaterThan(NV.groundVsDay[0]);
+    expect(screen).toBeLessThan(NV.groundVsDay[1]);
+    expect(NV.groundVsDay).toEqual([0.55, 0.75]);
     expect(h / v).toBeLessThan(0.72);
     expect(lookAt(night, "normal", VAMPIRES).key.fog.far).toBeGreaterThan(2 * lookAt(night, "normal", HUMANS).key.fog.far);
   });
@@ -223,8 +225,8 @@ describe("the moon (SH1/SH6): the night light follows moonAt", () => {
     const day = brightness(lookAt(150, "normal", HUMANS).key);
     for (const u of [0.02, 0.25, 0.5, 0.75, 0.98]) {
       const r = brightness(lookAt(DAY_S + NIGHT_S * u, "normal", VAMPIRES).key) / day;
-      expect(r, `share ${u}`).toBeGreaterThan(0.55);
-      expect(r, `share ${u}`).toBeLessThan(NV.groundVsDay[1]);
+      expect(r ** NV.screenGamma, `share ${u}`).toBeGreaterThan(0.5); // a low moon (moonKey's x 2.5 cap): a little below
+      expect(r ** NV.screenGamma, `share ${u}`).toBeLessThan(NV.groundVsDay[1]);
     }
   });
 });
@@ -248,7 +250,7 @@ describe("night vision (art 1.4b)", () => {
     const r = brightness(h) / brightness(n);
     expect(r).toBeGreaterThan(0.12);
     expect(r).toBeLessThan(0.55);
-    expect(brightness(h)).toBeLessThan(brightness(NIGHT_LOOK[VAMPIRES].key) / 2.5); // the vampire's advantage shows
+    expect(brightness(h)).toBeLessThan(brightness(NIGHT_LOOK[VAMPIRES].key) / 1.5); // the vampire's advantage shows
   });
   it("albedos keep their hue at 35-45% of their saturation; brightness kept; a cold cast", () => {
     for (const c of [[0.35, 0.42, 0.2], [0.45, 0.2, 0.08], [0.3, 0.25, 0.2], [0.2, 0.3, 0.12]]) {
@@ -270,13 +272,16 @@ describe("night vision (art 1.4b)", () => {
     expect(warmth(leaf)).toBeLessThan(0.05);
     expect(sat(nvGrade(leaf, 1))).toBeLessThan(0.6 * sat(leaf));
   });
-  it("vampire-view pools have a firm edge (80% -> 20% within 0.3 of the radius, ending at it); human pools stay soft", () => {
-    const R = 10, v = (d: number) => poolFalloff(VAMPIRES, d, R) / poolFalloff(VAMPIRES, 0, R);
-    const at = (f: number) => { let d = 0; while (v(d) > f) d += 0.01; return d; };
-    expect(at(0.2) - at(0.8)).toBeLessThanOrEqual(0.3 * R); // art review 4b: firmer than round 1 (0.34 R)
-    expect(v(0.5 * R)).toBeGreaterThan(0.85); // a flat centre
-    expect(v(R)).toBe(0);
-    expect(POOL[VAMPIRES].gain).toBeGreaterThan(0.3); // centre 0.60-0.80 on screen (was 0.54 at gain 0.16)
+  it("vampire-view pools on the ground: flat, then 80% -> 20% over <= 0.28 of the radius, no ring; human pools stay soft", () => {
+    const R = TORCH.range, fh = TORCH.flame, edge = Math.sqrt((POOL[VAMPIRES].reach * R) ** 2 - fh * fh);
+    const v = (r: number) => poolGround(VAMPIRES, r, R, fh) / poolGround(VAMPIRES, 0, R, fh);
+    const prof = Array.from({ length: 1001 }, (_, i) => v((i / 1000) * edge));
+    expect(Math.max(...prof)).toBeLessThan(1.03); // no bright ring (art review 4b r2)
+    const at = (f: number) => prof.findIndex((x) => x < f) / 1000;
+    expect(at(0.2) - at(0.8)).toBeLessThanOrEqual(0.28); // round 1 (decay 0): 0.49 of the radius on the ground
+    expect(at(0.8)).toBeGreaterThan(0.55); // a flat centre
+    expect(v(edge)).toBe(0);
+    expect(POOL[VAMPIRES]).toEqual({ reach: 1.0, decay: -1.1, gain: 0.155 }); // centre 0.71 on screen (bench, 4b r3)
     const h = (d: number) => poolFalloff(HUMANS, d, R) / poolFalloff(HUMANS, 1, R);
     expect(h(0.5 * R)).toBeLessThan(0.1); // inverse square: soft all the way
     expect(POOL[HUMANS]).toEqual({ reach: 1.6, decay: 2, gain: 1 });
