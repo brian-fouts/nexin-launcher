@@ -167,7 +167,8 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Message log in the bottom panel'],
+    next: ['Message log in the bottom panel', 'Throw your hook while hooked', 'Powerups float down the river',
+      'Team-kills show in the kill feed'],
     new: [
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },

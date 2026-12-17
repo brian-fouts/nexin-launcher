@@ -2642,3 +2642,27 @@ hook.
    - 45 u/s, one way, gone past the edge;
    - every 8 s, at most 2 at a time;
    - the parity table (p needed vs T = 0, 2, 4, 8) is printed, with p_needed <= 0.57.
+
+### Feedback 2026-12-17 step 4 build (game-dev): hook while hooked, kill credit, bullseye feed, river snacks
+- **D2 hook while hooked (b66ce248).** A dragged chonk throws when its hook is ready (cooldown unchanged); the hook
+  leaves from where it is being dragged and the drag still ends when it lands. Bots do it too (their nearest
+  undragged enemy is usually the dragger). The first time a person is dragged by an enemy with the hook ready, the
+  server sends `{"k": "hooktip", "to": <pid>, "text": "Hooked? Your hook still works: throw it!"}` to that socket
+  only (once a match). Frontend: log `e.text` in the HUD log on `hooktip` (not wired yet).
+- **K1 no drag cycles.** `draggers(c)` = the chonks up c's drag chain. A hook thrown while dragged that hits an
+  enemy up its chain is a normal hit (shield / bullseye / hook damage) with no drag; a teammate up its chain (a
+  rescue) is flown through; the Backhook never catches one. So C28 holds (one carrier per chonk) and drags stay a
+  tree. Tests: own-dragger hit, own-dragger bullseye, a 3-chonk chain, 2000-tick 5v5 bot soak.
+- **K2/D3 kill credit.** `_credit(att, v, how, assist)` is the one place a death counts (hook, far, bullseye, chomp,
+  headshot, mine, Arm; the step-14 bleed goes through `_damage` too). A team-kill = the victim's death (+`team_killed`)
+  and a public `kill` line with `tk: 1` and no gold fields; no kill, level, score or gold. Repro: no hook, chomp,
+  headshot, mine or Arm path damages a teammate today (a teammate's hook rescues, saves or flies through), so the
+  report most likely saw the dragged-enemy headshot from the dragger's side (the assist gets no kill); that path is a
+  full kill for the headshot thrower (test). Frontend: on `tk`, show "<by> team-killed <v>" instead of the
+  killer's "level up" toast (not wired yet).
+- **K3 bullseye feed.** `bullseye` is a public feed line (names kept for every client, the spot dropped in fog);
+  BULLSEYE stays 7 (7/40 = 17.5% at chonk 0). The client already logs it.
+- **D8 river snacks (213ba0d3).** Spawn at y = -18 mid-river, float +y at 45 u/s through everything, gone past
+  y = H + 18 (14.4 s on the map). First at 10 s, then spawn-to-spawn every 8 s, at most 2 (a due one waits). The
+  state keeps `snack` (the oldest) and adds `snacks` (all) when 2 are on the river. Frontend: draw `snacks ?? [snack]`
+  (today only `snack` is drawn).

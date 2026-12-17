@@ -70,7 +70,15 @@ MAX_CHONK = 6
 RESPAWN, SHIELD = 3.0, 5.0
 BOT_SHIELD_IDLE = (1.0, 2.0)  # a freshly spawned bot stands this long (s) before moving or throwing (G4)
 BOT_REACT = 0.29  # s: bots dodge / drop the spawn idle when an enemy hook is this far out in flight time
-SNACK_LANE = 0.16  # the snack drifts between this fraction of H from either edge
+SNACK_LANE = 0.16  # (old up/down drift lane; kept for the layout test's reach check)
+# D8 river snacks (feedback 213ba0d3, game-designer step-10 brief): spawn at the river's upstream map edge and float
+# with the drawn current (+y) at SNACK_SPEED, passing through everything (only hooks take them); past the far edge gone.
+# Spawn-to-spawn every SNACK_EVERY s (the first at 10 s), at most SNACK_MAX on the river (another waits for a slot).
+SNACK_SPEED = 45.0
+SNACK_EVERY = 8.0
+SNACK_MAX = 2
+SNACK_FIRST = 10.0
+HOOK_TIP_TEXT = "Hooked? Your hook still works: throw it!"  # D2 [GD6]: the one-time HUD log line
 SNACK_R = 18  # the snack's hook radius (hooked within SNACK_R + the hook's radius)
 
 
@@ -714,6 +722,8 @@ class Chonk:
         self.hp, self.alive, self.respawn, self.shield = HP, False, 0.0, 0.0
         self.level = 0
         self.kills = self.deaths = 0
+        self.team_killed = 0  # D3: deaths to a teammate (a death, never anyone's kill)
+        self.hook_tip = False  # D2: the one-time "your hook still works" line went out
         self.headshots = 0  # step 7: headshots thrown (MATCHLOG / summary count, C30)
         self.cd = 0.0
         self.mx = self.my = 0.0
@@ -808,8 +818,8 @@ class Game(BaseGame):
         self.chonks: dict = {}
         self.hooks: list = []
         self.score = [0, 0]
-        self.snack = None
-        self.snack_timer = 10.0
+        self.snacks: list = []  # D8: up to SNACK_MAX floating down the river, oldest first
+        self.snack_timer = SNACK_FIRST
         self.hid = 0
         self.ticks = 0
         self.effects: list = []  # timed and placed item entities: flare, wall, totem, mine (C32)
@@ -822,6 +832,15 @@ class Game(BaseGame):
         self._want_items: set = set()  # players whose next view carries the item catalog (C36)
         self._roster = self._board_rows = None
         self._rv = self._bv = 0
+
+    @property
+    def snack(self):
+        """The oldest snack on the river (or None): tests and tools set it to None to clear the river, or to a dict."""
+        return self.snacks[0] if self.snacks else None
+
+    @snack.setter
+    def snack(self, s):
+        self.snacks = [] if s is None else [s]
 
     def add_player(self, pid, name):
         if pid in self.chonks:
@@ -1350,7 +1369,9 @@ class Game(BaseGame):
                 if m > 0:
                     self._walk(c, c.x + c.mx / m * c.speed * dt, c.y + c.my / m * c.speed * dt)
             c.a = math.atan2(c.ay - c.y, c.ax - c.x)
-            if (c.want_hook and c.cd <= 0 and c.dragged_by is None and not pulled
+            # D2 (b66ce248): a dragged chonk throws too, from where it is being dragged (K1: _drags_back keeps drags
+            # acyclic)
+            if (c.want_hook and c.cd <= 0 and not pulled
                     and not any(h["o"] == c.pid for h in self.hooks)):
                 self._throw(c)
             c.want_hook = False
@@ -1359,6 +1380,7 @@ class Game(BaseGame):
         self._hooks(dt)
         self._effects(dt)
         self._snack(dt)
+        self._hook_tips()
         for t in (0, 1):
             if self.score[t] >= self.limit:
                 self.result = f"{'Left' if t == 0 else 'Right'} bank won {self.score[t]}-{self.score[1 - t]}"
@@ -1696,11 +1718,12 @@ class Game(BaseGame):
 
     def _backhook_hit(self, h, o, x1, y1, x2, y2):
         """Backhook: a return step's segment against every chonk (same seg_circle_hit as outgoing): (t, chonk) or None.
-        Dragged and thrown chonks are skipped; a shielded enemy isn't caught."""
+        Dragged and thrown chonks are skipped; a shielded enemy isn't caught, nor o's own dragger(s) (K1: no cycles)."""
         hit, best = None, 2.0
+        up = self.draggers(o)
         for c in self.chonks.values():
             if (c is o or not c.alive or c.dragged_by is not None or c.thrown is not None
-                    or (c.team != o.team and c.shield > 0)):
+                    or (c.team != o.team and c.shield > 0) or c.pid in up):
                 continue
             t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
             if t is not None and t < best:
@@ -1958,11 +1981,14 @@ class Game(BaseGame):
         """What the outgoing segment meets first: a chonk (hit / bullseye / block / save / headshot), a totem or mine
         (C: hooked like a chonk circle), the snack, an enemy hook (clang). True if the hook's tick ends here."""
         hit, best, close, hfx = None, 2.0, 99.0, None
+        up = self.draggers(o)  # K1: o's own dragger(s), when o threw while being dragged
         for c in self.chonks.values():
             if c is o or not c.alive or c.thrown is not None:  # step 7: outgoing hooks hit dragged chonks too
                 continue
             if c.team == o.team and c.dragged_by is not None and (dr := self.chonks.get(c.dragged_by)) \
                     and dr.team == o.team:  # case 4 (review of 1f332565): a teammate's rescue: fly through it
+                continue
+            if c.team == o.team and c.pid in up:  # K1: a teammate dragging me (a rescue): fly through it
                 continue
             t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
             if t is not None and t < best:
@@ -1976,12 +2002,16 @@ class Game(BaseGame):
                 t = seg_circle_hit(x1, y1, x2, y2, e["x"], e["y"], e["r"] + h["r"])
                 if t is not None and t < best:
                     best, hit, hfx = t, None, e
-        if self.snack and hit is None and hfx is None:
-            t = seg_circle_hit(x1, y1, x2, y2, self.snack["x"], self.snack["y"], SNACK_R + h["r"])
-            if t is not None:
-                h["cargo"], h["back"], h["caught"] = self.snack, True, True
-                self.snack = None
-                h["x"], h["y"] = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+        if self.snacks and hit is None and hfx is None:
+            st, sn = None, None
+            for cand in self.snacks:  # D8: the first snack along the segment
+                t = seg_circle_hit(x1, y1, x2, y2, cand["x"], cand["y"], SNACK_R + h["r"])
+                if t is not None and (st is None or t < st):
+                    st, sn = t, cand
+            if sn is not None:
+                h["cargo"], h["back"], h["caught"] = sn, True, True
+                self.snacks.remove(sn)
+                h["x"], h["y"] = x1 + (x2 - x1) * st, y1 + (y2 - y1) * st
                 self.emit("snag", x=h["x"], y=h["y"])
                 return True
         # hook vs hook
@@ -2008,6 +2038,9 @@ class Game(BaseGame):
         h["x"], h["y"] = x1 + (x2 - x1) * best, y1 + (y2 - y1) * best
         h["back"], h["caught"] = True, True
         hit.grapple = None  # being hooked cancels a grapple
+        if hit.pid in up:  # K1: my hook hits the enemy dragging me: a normal hit, no second drag (C28 holds)
+            self._plain_hit(h, o, hit, close)
+            return True
         if hit.dragged_by is not None:
             self._second_hook(h, o, hit)
             return True
@@ -2017,22 +2050,39 @@ class Game(BaseGame):
         if hit.team != o.team:
             if hit.shield > 0:
                 hit.dragged_by, h["cargo"] = None, None
-                self.emit("block", x=hit.x, y=hit.y)
-            else:
-                hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
-                if close <= self.bullseye_window(o, hit):
-                    self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
-                    self._damage(o, hit, 0, how="bullseye")
-                else:
-                    hit.life_hits += 1
-                    hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
-                    hit.last_out = h["out"]
-                    hit.last_d = dist(o.x, o.y, hit.x, hit.y)
-                    self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
-                    self.emit("hit", x=hit.x, y=hit.y)
+            self._plain_hit(h, o, hit, close)
         else:
             self.emit("save", x=hit.x, y=hit.y)
         return True
+
+    def _plain_hit(self, h, o, hit, close):
+        """An outgoing hook's hit on enemy `hit`: blocked by a shield, else a bullseye (instant kill) or hook damage. The
+        drag (if any) is the caller's; K1 calls this alone for a hit on the thrower's own dragger."""
+        if hit.shield > 0:
+            self.emit("block", x=hit.x, y=hit.y)
+            return
+        hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
+        if close <= self.bullseye_window(o, hit):
+            self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
+            self._damage(o, hit, 0, how="bullseye")
+        else:
+            hit.life_hits += 1
+            hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
+            hit.last_out = h["out"]
+            hit.last_d = dist(o.x, o.y, hit.x, hit.y)
+            self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
+            self.emit("hit", x=hit.x, y=hit.y)
+
+    def draggers(self, c):
+        """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
+        close a cycle, so a hook c threw while dragged never drags them (_hook_hits, _second_hook, the Backhook).
+        Bounded by the chonk count (no cycle can exist, but a loop guard costs nothing)."""
+        up, d = set(), c.dragged_by
+        while d is not None and d not in up and len(up) < len(self.chonks):
+            up.add(d)
+            nxt = self.chonks.get(d)
+            d = nxt.dragged_by if nxt is not None else None
+        return up
 
     def _second_hook(self, h2, o2, v):
         """Step 7 (C28/C29): outgoing hook h2 (owner o2) reaches v, the cargo of another returning hook h1. In order:
@@ -2109,24 +2159,36 @@ class Game(BaseGame):
             return
         v.hp = 0 if how in ("bullseye", "headshot") else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
-            v.alive, v.respawn, v.hp = False, RESPAWN, 0
-            v.deaths += 1
-            v.level = max(0, v.level - 1)
-            v.buffs.clear()
-            for h in self.hooks:  # a dead chonk's hook falls; a hook carrying them lets go
-                if h["cargo"] == v.pid:
-                    h["cargo"] = None
-            v.dragged_by = None
-            v.grapple = v.thrown = None
-            v.route.clear()  # an order from before dying never walks you (and drops your shield) on respawn
-            v.kx = v.ky = v.mx = v.my = 0.0
-            att.kills += 1
-            att.level = min(MAX_CHONK, att.level + 1)
-            gold = self._pay_kill(att, v)
-            self.score[att.team] += 1
-            extra = {"aid": assist} if assist else {}
-            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how,
-                      tip=self.death_tip(att, v, how), **extra, **gold)
+            self._credit(att, v, how, assist)
+
+    def _credit(self, att, v, how, assist=None):
+        """K2: the one place a death is counted, for every death path (hook, far hook, bullseye, chomp, headshot incl. an
+        enemy dragged by the killer's teammate, mine, Giant's Arm, and later the Bloodletter's bleed): the victim's death,
+        then the killer's kill, level, team score, gold and the feed line. D3: a team-kill (att is v's teammate) is the
+        victim's death and a feed line (`tk`: 1) but no kill, level, score or gold for anyone."""
+        v.alive, v.respawn, v.hp = False, RESPAWN, 0
+        v.deaths += 1
+        v.level = max(0, v.level - 1)
+        v.buffs.clear()
+        for h in self.hooks:  # a dead chonk's hook falls; a hook carrying them lets go
+            if h["cargo"] == v.pid:
+                h["cargo"] = None
+        v.dragged_by = None
+        v.grapple = v.thrown = None
+        v.route.clear()  # an order from before dying never walks you (and drops your shield) on respawn
+        v.kx = v.ky = v.mx = v.my = 0.0
+        if att.team == v.team:
+            v.team_killed += 1
+            self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how, tk=1,
+                      tip=f"Killed by your teammate {att.name}")
+            return
+        att.kills += 1
+        att.level = min(MAX_CHONK, att.level + 1)
+        gold = self._pay_kill(att, v)
+        self.score[att.team] += 1
+        extra = {"aid": assist} if assist else {}
+        self.emit("kill", x=v.x, y=v.y, by=att.name, v=v.name, kid=att.pid, vid=v.pid, how=how,
+                  tip=self.death_tip(att, v, how), **extra, **gold)
 
     def _pay_kill(self, att, v):
         """Decision 6: every member of the killing team gets the team share (x comeback when trailing by 2+), the killer
@@ -2174,25 +2236,32 @@ class Game(BaseGame):
         self.emit("snack", x=c.x, y=c.y, kind=kind, who=c.name)
 
     def _snack(self, dt):
-        """The snack drifts up and down the river's middle in one half of the lane: it turns at the lane's end and at
-        the fountain (the lane skips the stone: River brief), so it never sits inside it."""
-        lo, hi = SNACK_LANE * H, (1 - SNACK_LANE) * H
-        gap = FOUNTAIN[2] + SNACK_R
-        if self.snack is None:
-            self.snack_timer -= dt
-            if self.snack_timer <= 0:
-                self.snack_timer = 14.0
-                top = self.rng.random() < 0.5
-                y = self.rng.uniform(lo, H / 2 - gap) if top else self.rng.uniform(H / 2 + gap, hi)
-                self.snack = {"x": MID, "y": y, "kind": self.rng.choice(SNACKS), "dir": self.rng.choice((-1, 1))}
-        else:
-            s = self.snack
-            s["y"] += s["dir"] * 60 * dt
-            if s["y"] < lo or s["y"] > hi or abs(s["y"] - H / 2) < gap:
-                s["dir"] *= -1
-                s["y"] = clamp(s["y"], lo, hi)
-                if abs(s["y"] - H / 2) < gap:
-                    s["y"] = H / 2 + (gap if s["y"] > H / 2 else -gap)
+        """D8 (213ba0d3): snacks spawn at the river's upstream map edge (y = -SNACK_R, mid-river) and float with the
+        current (+y) at SNACK_SPEED: no collisions (they pass through the fountain, Walls and chonks; only a hook takes
+        one), never turn back, and past the far edge they are gone. Spawn-to-spawn every SNACK_EVERY s, at most
+        SNACK_MAX on the river: a due snack waits for a free slot."""
+        for sn in self.snacks:
+            sn["y"] += SNACK_SPEED * dt
+        if self.snacks and self.snacks[0]["y"] > H + SNACK_R:
+            self.snacks = [sn for sn in self.snacks if sn["y"] <= H + SNACK_R]
+        self.snack_timer -= dt
+        if self.snack_timer <= 0:
+            if len(self.snacks) < SNACK_MAX:
+                self.snack_timer += SNACK_EVERY  # spawn-to-spawn, no drift
+                self.snacks.append({"x": MID, "y": -SNACK_R, "kind": self.rng.choice(SNACKS)})
+            else:
+                self.snack_timer = 0.0  # due: waits for a free slot
+
+    def _hook_tips(self):
+        """D2 [GD6]: the first time a person is dragged by an enemy with their hook ready (off cooldown, none out), their
+        HUD log says HOOK_TIP_TEXT, once a match. Only to them (`to`: room.py sends it to that socket alone)."""
+        for c in self.chonks.values():
+            if (c.dragged_by is None or c.hook_tip or not c.alive or c.cd > 0 or c.pid in self.bots
+                    or (dr := self.chonks.get(c.dragged_by)) is None or dr.team == c.team
+                    or any(h["o"] == c.pid for h in self.hooks)):
+                continue
+            c.hook_tip = True
+            self.emit("hooktip", to=c.pid, text=HOOK_TIP_TEXT)
 
     # ---------------------------------------------------------------- bots
     def _bot_shop(self, c):
@@ -2458,8 +2527,9 @@ class Game(BaseGame):
             self._bot_items(c, dt, enemies, mem)
         if self._bot_second_hook(c, sees):
             return
-        if self.snack and self.rng.random() < 0.3 and dist(c.x, c.y, self.snack["x"], self.snack["y"]) < c.hook_range:
-            c.ax, c.ay = self.snack["x"], self.snack["y"] + self.snack["dir"] * 40
+        sn = min(self.snacks, key=lambda q: dist(c.x, c.y, q["x"], q["y"])) if self.snacks else None
+        if sn and self.rng.random() < 0.3 and dist(c.x, c.y, sn["x"], sn["y"]) < c.hook_range:
+            c.ax, c.ay = sn["x"], sn["y"] + SNACK_SPEED * dist(c.x, c.y, sn["x"], sn["y"]) / c.hook_speed  # lead it
             if c.cd <= 0 and self.rng.random() < 0.05:
                 c.want_hook = True
             return
@@ -2750,8 +2820,11 @@ class Game(BaseGame):
             "score": self.score,
             "chonks": [self._row(c, pid) for c in self.chonks.values() if c.alive and seen(c)],
             "hooks": [self._hook_row(h, me if fog else None) for h in self.hooks if hook_seen(h)],
+            # D8: every snack on the river; `snack` (the oldest) stays for clients that draw one until they read `snacks`
             "snack": self.snack and {"x": r1(self.snack["x"]), "y": r1(self.snack["y"]), "k": self.snack["kind"]},
         }
+        if len(self.snacks) > 1:
+            out["snacks"] = [{"x": r1(q["x"]), "y": r1(q["y"]), "k": q["kind"]} for q in self.snacks]
         fx_on = self.fx_on(me)
         if fx_on:
             out["fx_on"] = fx_on

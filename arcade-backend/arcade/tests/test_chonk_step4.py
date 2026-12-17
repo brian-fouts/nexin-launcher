@@ -347,13 +347,7 @@ def test_a_hurt_water_bot_grapples_out(monkeypatch):
 
 
 # ================================================================== the snack
-def test_the_snack_never_enters_the_fountain():
-    g = game()
-    g.snack, g.snack_timer = None, 0.0
-    for _ in range(round(120 / DT)):
-        g._snack(DT)
-        if g.snack:
-            assert abs(g.snack["y"] - FY) >= FR + ch.SNACK_R - 1e-6
+# (the up/down drift that turned at the fountain is gone: D8 snacks float through it, test_chonk_feedback_1217.py)
 
 
 # ================================================================== owner Q4: a thrower shows when its hook leaves the fog
