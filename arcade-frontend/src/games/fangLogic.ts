@@ -483,8 +483,8 @@ export function burning(flat: readonly number[] | undefined): Map<number, number
   return out;
 }
 
-/** Reaches (fang_vampire MELEE_R 2, + 1.5 for a strike's pick, FEED_R 2, NEST_PICK_R 4). */
-export const REACH = { strike: 3.5, body: 2, nest: 4 } as const;
+/** Reaches (N5 melee timing: strike 2 m, feed / hide 2 m; fang_vampire NEST_PICK_R 4). */
+export const REACH = { strike: 2, body: 2, nest: 4 } as const;
 
 /** Which vampire tiles can act now (art 6.4: a tile with nothing to do dims, never hides). The server decides; this
  *  only dims. `units` are the ones this view holds, `spots` the map's nest spots, `night` from the clock. */

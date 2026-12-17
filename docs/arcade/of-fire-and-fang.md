@@ -1220,6 +1220,17 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      take 13-18.5 s at Normal (table 13 s, misses add), x0.6 at Fast. The step 5 "2 soldiers in ~5 s" was not
      reproduced; note k_V doubles vampire HP when humans outnumber vampires (4 v 1: 210 HP).
    - Day is risk-free for humans until step 8 (no creatures yet). `sees()` has no line of sight yet (step 7).
+   - Review round 1 (cto + game-designer, 2026-12-17): CL3 bodies: a body a vampire undetected by humans works on
+     keeps, in human views, its last-seen-untouched row (`hrow`: place and state, no pale turn, no jump, no sinking);
+     one hidden unseen stays as a ghost row until no human sees its spot; a human standing at a masked body nobody
+     works on sees it as it is. Hero bots strike back at a vampire revealed to them by its attack. N5/N12 numbers
+     set: strike reach 2 m (the strike pick too), feed / hide 2 m, leash 8 m, hero aggro 12 m, hide odds 0/0.5/1,
+     home at night left <= 1.3 x walk + 10 s. Bot villages: Normal and Hard get a starter brazier by the storehouse
+     and huddle in its light with their soldiers, who close in on a vampire within the 8 m leash (a villager in
+     melee leaves its job until the target is gone); recall Easy at nightfall (unlit, before the storehouse door),
+     Normal at dusk start, Hard 30 s earlier. Vampire bots leave prey last seen lit alone (they wait for
+     stragglers). Watch: a 6v6 of bots loses all 6 vampire bots on night 1 (4 of 6 even without the brazier): the
+     village economy test now seats idle vampire players; bot balance at 6v6 is for the game-designer.
    - T1 (Mac, max load): median 1.37 ms, max 1.91 ms (Pi-equivalent ~2.9 ms at the B2 x2.1; target <= 10 ms); view
      bytes player 1 884, watcher 3 087, first + static 10 141. B1 not re-run: this step adds no 3D scene work (HUD,
      tiles and clip names only) and the pinned art image is a Docker pull; the verifier's live pass covers it.

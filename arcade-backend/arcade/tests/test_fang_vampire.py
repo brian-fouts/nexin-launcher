@@ -341,7 +341,12 @@ def test_hiding_a_kill_drags_it_then_covers_it_and_removes_the_evidence():
     assert v.state == fvp.COVERING and w.row()[5] == fvp.SINKING
     run(g, 3.0)
     assert w.uid not in g.units and not any(e.get("b") == w.uid for e in g.evidence)  # gone, no evidence
-    assert w.uid not in g.view("h0")["u"][0::7]
+    rows = g.view("h0")["u"]  # CL3: the watching human still sees it lie where it fell, untouched
+    i = rows[0::7].index(w.uid) * 7
+    assert rows[i + 2:i + 4] == [round(start[0] * 10), round(start[1] * 10)] and rows[i + 5] == 4
+    h.x, h.y = FAR
+    run(g, 0.2)
+    assert w.uid not in g.view("h0")["u"][0::7]  # gone once no human sees the spot
     assert any(e["k"] == "hidden" for e in g.fx)
 
 
@@ -483,21 +488,75 @@ def test_a_vampire_bot_kills_and_feeds_on_a_human_it_sees_then_goes_home_by_dawn
     assert bot.state == fvp.SLEEPING
 
 
-def test_a_bot_run_village_goes_inside_at_dusk_and_back_to_work_at_dawn():
-    g = fang.Game({"speed": "fast"}, random.Random(2))
+def bot_village(skill, speed="fast", seed=2):
+    g = fang.Game({"speed": speed, "bot_skill": skill}, random.Random(seed))
     g.add_bot(fang.HUMANS)
     g.seat("v", "V", fang.VAMPIRES)
     g.begin()
+    return g
+
+
+def to_clock(g, t):
+    g.t = t
+    g.step(0.05)
+
+
+@pytest.mark.parametrize("skill", ["easy", "normal", "hard"])
+def test_a_bot_village_huddles_by_skill_and_goes_back_to_work_at_dawn(skill):
+    """N12 (step 6 review): recall at nightfall (Easy), dusk start (Normal), dusk start - 30 s (Hard); Normal and Hard
+    huddle in a starter brazier's light by the storehouse, Easy by the dark storehouse."""
+    g = bot_village(skill)
+    f = fang_maps.time_factor(g.speed)
+    st = g.static()
+    braziers = [b for b in g.buildings.values() if b.kind == "brazier"]
+    assert len(braziers) == (0 if skill == "easy" else 1)
     workers = [u for u in g.units.values() if u.kind == fang.VILLAGER]
-    jobs = {u.uid: u.job for u in workers}
-    g.t = g.static()["day_s"] - g.static()["edge_s"] - 0.01
-    g.step(0.05)  # dusk
+    dusk = st["day_s"] - st["edge_s"]
+    recall = {"easy": st["day_s"], "normal": dusk, "hard": dusk - 30 * f}[skill]
+    to_clock(g, recall - 0.5)
+    run(g, 0.25)
+    assert not any(u.job[0] == "hold" for u in workers)  # not yet
+    run(g, 0.5)
     assert all(u.job[0] == "hold" for u in workers)
-    sx, sy = g.m["village"]["storehouse"]
-    assert all(math.hypot(u.job[1] - sx, u.job[2] - sy) < 12 for u in workers)  # inside the torch ring (r 14)
-    g.t = g.static()["day_s"] + g.static()["night_s"] - 0.01
-    g.step(0.05)  # dawn
+    jobs = {uid: j for uid, j in g.night_jobs.items() if uid in {u.uid for u in workers}}
+    hx, hy = g.huddle_at
+    assert all(math.hypot(u.job[1] - hx, u.job[2] - hy) < 12 for u in workers)
+    if skill != "easy":
+        to_clock(g, st["day_s"] + 5)  # night: the brazier is lit (paid at dusk)
+        assert braziers[0].light[3] and all(g.torch_light(u.job[1], u.job[2]) >= 0.4 for u in workers)
+    to_clock(g, st["day_s"] + st["night_s"] - 0.01)  # dawn
     assert {u.uid: u.job for u in workers} == jobs
+
+
+def test_an_l3_that_kills_inside_a_normal_huddle_dies_before_its_feed_ends():
+    """N12 math: 2 soldiers + hero (20 dps) kill an L3 (105) in 5.3 s < kill 2 s + feed 4 s: no safe feed inside."""
+    g = bot_village("normal", speed="normal")
+    st = g.static()
+    to_clock(g, st["day_s"] - st["edge_s"] + 0.1)
+    to_clock(g, st["day_s"] + 5)
+    workers = [u for u in g.units.values() if u.kind == fang.VILLAGER]
+    for u in workers:  # everyone at their huddle spot
+        u.x, u.y, u.path = u.job[1], u.job[2], []
+    for u in g.units.values():
+        if u.side == fang.HUMANS and u.kind == fang.SOLDIER:  # at their guard spots in the huddle
+            assert u.uid in g.guards and u.job[0] == "hold"
+            u.x, u.y, u.path = u.job[1], u.job[2], []
+        elif u.side == fang.HUMANS and u.kind == fang.HERO:
+            u.x, u.y = g._walkable(g.huddle_at[0] + 3, g.huddle_at[1] + 3)
+    v = g.seats["v"]
+    w = workers[0]
+    v.x, v.y = w.x + 1.5, w.y
+    g.step(0.05)
+    assert v.uid in g.seen[fang.HUMANS]  # in the brazier's light: seen at once
+    g.engage(v, w.uid)
+    for _ in range(int(20 / 0.05)):
+        if not w.alive and v.act is None and v.alive and not w.drained:
+            g.command("v", {"t": "feed"})
+        v.mx = v.my = 0.0
+        g.step(0.05)
+        if not v.alive or w.drained:
+            break
+    assert not w.alive and not v.alive and not w.drained and v.xp == 0
 
 
 def test_a_player_run_village_is_left_to_its_player():
@@ -521,3 +580,94 @@ def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
     v.level, v.preq, v.dest = 3, None, None
     g._goto(v, a[1]["x"], a[1]["y"], layer="o")
     assert v.preq.layer == "o"
+
+
+def _watched_body_run(with_vampire):
+    """A worker dies (by the vampire, or by a no-vampire stand-in kill) at night 6 m from a watching hero; with the
+    vampire, it feeds on the body and hides it, concealed in the dark the whole time. The hero's view per tick."""
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    h = unit(g, "h0")
+    h.x, h.y = FAR
+    w = lone(g, 300.0, 300.0)
+    v.x, v.y = 301.5, 300.0
+    g.step(0.05)
+    if with_vampire:
+        g.engage(v, w.uid)
+        run(g, 3, until=lambda: not w.alive)
+    else:
+        g.units.pop(v.uid)
+        g.kill(w.uid)
+    g.step(0.05)
+    h.x, h.y, h.mx, h.my = 294.0, 300.0, 0.0, 0.0  # 6 m: in night sight, the body in the dark, unlit
+    g.step(0.05)
+    views = []
+    if with_vampire:
+        assert v.uid not in g.seen[fang.HUMANS]
+        g.command("v0", {"t": "feed"})
+        assert v.act
+    for k in range(int(12 / 0.05)):
+        if with_vampire and v.act is None and w.drained and w.uid in g.units and not w.hidden:
+            g.command("v0", {"t": "hide"})
+        h.mx = h.my = 0.0
+        g.step(0.05)
+        if with_vampire:
+            assert v.uid not in g.seen[fang.HUMANS] and not g.private  # concealed throughout
+        u = g.view("h0")["u"]
+        views.append([u[i:i + 7] for i in range(0, len(u), 7) if u[i] == w.uid])
+    return views, w
+
+
+def test_a_concealed_vampire_feeding_on_then_hiding_a_watched_body_leaks_nothing():
+    """cto CL3 (step 6 review): the watching human's view of the body equals a run with no vampire: no pale turn,
+    no jump when the drag ends, no sinking, no vanishing while he still sees the spot."""
+    hid, w = _watched_body_run(True)
+    assert w.drained and w.hidden  # fed on, then hidden
+    plain, _ = _watched_body_run(False)
+    assert [r[0][2:4] + r[0][5:6] for r in hid if r] == [r[0][2:4] + r[0][5:6] for r in plain if r]
+    assert len([r for r in hid if r]) == len(plain)  # never dropped from his view
+
+
+def test_a_hero_bot_struck_by_a_concealed_vampire_strikes_back():
+    g = fang.Game({}, random.Random(4))
+    g.add_bot(fang.HUMANS)
+    g.seat("v", "V", fang.VAMPIRES)
+    g.begin()
+    night(g)
+    hero = next(u for u in g.units.values() if u.kind == fang.HERO)
+    v = g.seats["v"]
+    clear_village(g)
+    hero.x, hero.y, hero.goal, hero.path = 300.0, 300.0, (300.0, 300.0), []
+    v.x, v.y = 301.8, 300.0
+    g.step(0.05)
+    assert v.uid not in g.seen[fang.HUMANS] and not g.sees(hero, v)  # in the dark
+    assert g.engage(v, hero.uid)
+    for _ in range(40):
+        v.x, v.y, v.mx, v.my = 301.8, 300.0, 0.0, 0.0  # both hold their ground (the hero bot would stroll off)
+        if hero.target is None:
+            hero.x, hero.y = 300.0, 300.0
+        g.step(0.05)
+        if hero.target is not None:
+            break
+    assert g.revealed(hero, v) and hero.target == v.uid
+
+
+def test_strikes_work_by_day_and_need_the_2_m_reach():
+    """N5 melee timing: strikes by day too (feeding is night only); a strike reaches 2 m."""
+    g = game()
+    noon(g)
+    clear_village(g)
+    v, h = unit(g, "v0"), unit(g, "h0")
+    sunlit(g, {"sun": False})
+    v.x, v.y, h.x, h.y = 300.0, 300.0, 302.3, 300.0
+    g.step(0.05)
+    g.command("v0", {"t": "attack"})
+    assert v.target is None  # 2.3 m: out of reach
+    h.x = 301.9
+    g.step(0.05)
+    g.command("v0", {"t": "attack"})
+    assert v.target == h.uid
+    hp = h.hp
+    run(g, 1.1)
+    assert h.hp == hp - fvp.vampire_damage(3)

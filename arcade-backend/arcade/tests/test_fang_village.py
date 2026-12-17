@@ -248,9 +248,9 @@ def test_a_6v6_village_on_its_default_jobs_earns_1_3_times_its_food_need_on_day_
     """Designer round 2 (N3): default hunters keep the big herds at 5, so each regrows 2 a day: 6v6 day 2 food income
     = 75 berries + 6 animals x 12 = 147 against a need of 108 (1.36). ~650 game-seconds at Fast, 10 Hz."""
     g = fang.Game({"speed": "fast"}, random.Random(1))
-    for _ in range(6):
+    for i in range(6):  # the village's own economy: the vampires are idle players at their nests (step 6 bots hunt)
         g.add_bot(fang.HUMANS)
-        g.add_bot(fang.VAMPIRES)
+        g.seat(f"v{i}", f"V{i}", fang.VAMPIRES)
     g.begin()
     food = []
     dawn = g._dawn
@@ -260,8 +260,11 @@ def test_a_6v6_village_on_its_default_jobs_earns_1_3_times_its_food_need_on_day_
         dawn()
         food.append((before, g.res["food"]))
     g._dawn = logged
-    while len(food) < 2:
+    for _ in range(int(1200 / 0.1)):  # bounded: a match that ends early fails, never hangs
         g.step(0.1)
+        if len(food) >= 2:
+            break
+    assert len(food) == 2 and not g.result
     income = food[1][0] - food[0][1]  # delivered between dawn 2 (after upkeep) and dawn 3 (before it)
     need = 2 * (g.s0 + 6)
     assert need == 108 and income / need >= 1.3

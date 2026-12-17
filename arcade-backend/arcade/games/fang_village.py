@@ -665,6 +665,8 @@ class Village:
             elif think:
                 self._shoot(u, TOWER_R)
             return
+        if getattr(u, "target", None) is not None:
+            return  # in melee (fang_vampire `_strike` closes in and strikes); the job waits
         if u.kind == self.SOLDIER and think:
             self._shoot(u, BOW_R)
         job = u.job

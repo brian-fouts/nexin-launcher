@@ -38,13 +38,15 @@ BUILDING_MULT = 0.25
 STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a second after engaging (flagged)
 MELEE_R = 2.0  # strike reach, centre to centre (flagged)
 LEASH_R = 8.0  # an engaged target further than this is let go (flagged)
-FEED_R = 2.0  # a body within this is "within reach" for feed / hide (flagged)
-NEST_PICK_R = 4.0  # pick a nest spot standing this close to it (flagged)
-NEST_R = 2.5  # asleep by day within this of its nest (flagged)
-BOT_HOME_MARGIN = 1.3  # a vampire bot heads home when night left <= walk time x this + 10 s (flagged)
-BOT_HIDE = {"easy": 0.0, "normal": 0.5, "hard": 1.0}  # N12 vampire plan: hides 0 / 50% / all
+FEED_R = 2.0  # N5 melee timing: feed and hide reach 2 m
+NEST_PICK_R = 4.0  # pick a nest spot standing this close to it (not in the tables)
+NEST_R = 2.5  # asleep by day within this of its nest (not in the tables)
+BOT_HOME_MARGIN = 1.3  # N12: a vampire bot heads home when night left <= 1.3 x walk home + 10 s
+BOT_HIDE = {"easy": 0.0, "normal": 0.5, "hard": 1.0}  # N12 vampire hide odds
 BOT_REACT = {"easy": 1.2, "normal": 0.7, "hard": 0.4}  # N12 reaction
-HERO_BOT_AGGRO = 12.0  # a hero bot attacks a vampire it detects this close (flagged)
+HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
+VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
+RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 VAMPIRE_ACTS = ("feed", "hide", "nest")
 
 # vampire / body states in the view (fang.Unit.state; 0-24 are taken: idle, moving, grazing, dead, villager work)
@@ -88,6 +90,10 @@ class VampireCore:
 
     def _vampire_init(self):
         self.bodies: list = []  # uids of dead units that are bodies (not hidden), oldest first
+        # CL3 (cto step 6 review): bodies hidden by a vampire humans did not see, kept in human views as last seen
+        # (uid -> row) until no human sees the spot
+        self.ghosts: dict = {}
+        self.guards: set = set()  # soldiers standing guard at a lit bot-village huddle tonight (N12)
         self.kv = 1.0
         self.vdeaths: dict = {}  # vampire uid -> cause ("burned", "starved", "slain")
         self.memory: dict = {}  # bot uid -> Sightings (fair perception: what it saw, remembered a while)
@@ -98,7 +104,23 @@ class VampireCore:
         for u in self.units.values():
             if u.kind == self.VAMPIRE:
                 u.nest = (u.home[0], u.home[1], self._spot_area(u.home[0], u.home[1]))
+        sx, sy = self.m["village"]["storehouse"]
+        self.huddle_at = (sx, sy - 4.0)  # Easy: before the storehouse door, unlit
+        if self.bot_village() and VILLAGE_BRAZIER[self.bot_skill]:
+            b = self._starter_brazier()
+            if b is not None:
+                self.huddle_at = (b.cx, b.cy)
 
+    def _starter_brazier(self):
+        """N12 (step 6 review): a Normal / Hard bot village gets a brazier by its storehouse (R 18 m) to huddle in."""
+        sx, sy = self.m["village"]["storehouse"]
+        for r in (5.0, 6.0, 7.0, 8.0, 9.0):
+            for k in range(16):
+                a = 2 * math.pi * k / 16 - math.pi / 2  # south first (the storehouse door side)
+                x, y = sx + r * math.cos(a), sy + r * math.sin(a)
+                if self.can_place("brazier", x, y) is None:
+                    return self.place_building("brazier", x, y, done=True)
+        return None
     # ------------------------------------------------------------------------------------------- helpers
     def _f(self):
         return fang_maps.time_factor(self.speed)
@@ -179,6 +201,27 @@ class VampireCore:
         self.carcasses.pop(b.uid, None)
         if b.pid is None:
             self.units.pop(b.uid, None)
+        if b.hrow is not None:
+            self.ghosts[b.uid] = b.hrow  # humans saw it lying there: it leaves their view once nobody sees the spot
+
+    def _mask(self, u, b):
+        """CL3: a vampire the humans don't see works on a body: humans keep the row they last saw of it untouched
+        (place, state); once they see the vampire at it, the truth shows."""
+        if u.uid in self.seen[self.HUMANS_SIDE]:
+            b.hrow = None
+        elif b.hrow is None:
+            b.hrow = b.row()
+
+    def _unmask_bodies(self):
+        """A human standing at a masked body nobody is working on sees it as it is (drained, moved)."""
+        working = {v.act[1] for v in self.units.values() if v.kind == self.VAMPIRE and v.alive and v.act is not None}
+        for uid in self.bodies:
+            b = self.units.get(uid)
+            if b is None or b.hrow is None or uid in working:
+                continue
+            if any(h.alive and h.side == self.HUMANS_SIDE and math.hypot(h.x - b.x, h.y - b.y) <= FEED_R
+                   for h in self.near(b.x, b.y, FEED_R)):
+                b.hrow = None
 
     def _expire_evidence(self):
         if self.evidence:
@@ -242,7 +285,7 @@ class VampireCore:
             if t is None or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R:
                 return False
         else:
-            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R + 1.5]
+            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R]  # N5: strike reach 2 m
             if not near:
                 return False
             t = min(near, key=lambda x: math.hypot(x.x - u.x, x.y - u.y))
@@ -347,6 +390,10 @@ class VampireCore:
             if u.target is not None:
                 self._strike(u, f)
         self._expire_evidence()
+        if self.tick_no % 5 == 0:
+            self.village_recall()
+        if self.tick_no % 5 == 0 and self.bodies:
+            self._unmask_bodies()
 
     def _blood(self, u, dt, f, day):
         # the sun (N6): the burnable seconds fang_sunrules counted this tick (young vampires only past the grace)
@@ -387,6 +434,7 @@ class VampireCore:
             u.act = None
             return
         u.mx = u.my = 0.0
+        self._mask(u, b)
         if kind == "feed":
             u.state = FEEDING
             if self.t >= u.act[2]:
@@ -482,9 +530,12 @@ class VampireCore:
                 self.emit("vdeath", side=self.VAMPIRES_SIDE, c="slain")
 
     def _villager_melee(self, u):
-        """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee)."""
-        for v in self.near(u.x, u.y, MELEE_R):
-            if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= MELEE_R and \
+        """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee); a soldier
+        standing guard at a lit bot-village huddle closes in on one within the 8 m leash (N12 review: 2 soldiers + hero
+        in melee, 20 dps)."""
+        r = LEASH_R if u.uid in self.guards else MELEE_R
+        for v in self.near(u.x, u.y, r):
+            if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= r and \
                     (self.sees(u, v) or self.revealed(u, v)):
                 u.target = v.uid
                 u.next_strike = self.t + STRIKE_S * self._f()
@@ -499,40 +550,41 @@ class VampireCore:
 
     # ------------------------------------------------------------------------------------------- view helpers
     def body_row(self, b, viewer_side):
-        """A body's row; in a human view a body an unseen vampire drags stays where it fell (art 6.3)."""
-        r = b.row()
-        if viewer_side == self.HUMANS_SIDE and b.drag is not None and b.drag not in self.seen[self.HUMANS_SIDE]:
-            r[2], r[3] = round(b.body[0] * 10), round(b.body[1] * 10)
-        return r
+        """A body's row; in a human view a body an unseen vampire worked on is the one they last saw (CL3, art 6.3)."""
+        if viewer_side == self.HUMANS_SIDE and b.hrow is not None:
+            return list(b.hrow)
+        return b.row()
+
+    def ghost_rows(self):
+        """Human views: bodies hidden unseen, still lying where the humans see them (CL3)."""
+        return [x for r in self.ghosts.values() for x in r]
+
+    def _side_sees_spot(self, grid, side, x, y):
+        r = self.sight_range(side, self.torch_light(x, y) >= self.T_DETECT)
+        n = int(r // self.GRID) + 1
+        cx, cy = int(x // self.GRID), int(y // self.GRID)
+        for i in range(cx - n, cx + n + 1):
+            for j in range(cy - n, cy + n + 1):
+                for v in grid.get((i, j), ()):
+                    if v.side == side and (v.x - x) ** 2 + (v.y - y) ** 2 <= r * r:
+                        return True
+        return False
 
     def bodies_seen(self, grid):
-        """Bodies each side sees this pass: within its sight range of a living unit (lit range in a pool)."""
+        """Bodies each side sees this pass: within its sight range of a living unit (lit range in a pool). Humans
+        look for a masked body where they last saw it (CL3); a ghost goes once no human sees its spot."""
         out = {self.HUMANS_SIDE: set(), self.VAMPIRES_SIDE: set()}
         for uid in self.bodies:
             b = self.units.get(uid)
             if b is None or b.hidden:
                 continue
-            lit = self.torch_light(b.x, b.y) >= self.T_DETECT
             for side in out:
-                if b.side == side:
+                x, y = (b.hrow[2] / 10, b.hrow[3] / 10) if side == self.HUMANS_SIDE and b.hrow is not None else (b.x, b.y)
+                if b.side == side or self._side_sees_spot(grid, side, x, y):
                     out[side].add(uid)
-                    continue
-                r = self.sight_range(side, lit)
-                n = int(r // self.GRID) + 1
-                cx, cy = int(b.x // self.GRID), int(b.y // self.GRID)
-                found = False
-                for i in range(cx - n, cx + n + 1):
-                    for j in range(cy - n, cy + n + 1):
-                        for v in grid.get((i, j), ()):
-                            if v.side == side and (v.x - b.x) ** 2 + (v.y - b.y) ** 2 <= r * r:
-                                found = True
-                                break
-                        if found:
-                            break
-                    if found:
-                        break
-                if found:
-                    out[side].add(uid)
+        for uid, r in list(self.ghosts.items()):
+            if not self._side_sees_spot(grid, self.HUMANS_SIDE, r[2] / 10, r[3] / 10):
+                del self.ghosts[uid]
         return out
 
     def vampire_me(self, me):
@@ -598,14 +650,14 @@ class VampireCore:
                     return
         if u.target is not None:
             return
-        # prey: the nearest human it sees or remembers, keeping out of the torch pools when it can
+        # prey: the nearest human it sees or remembers outside the light (N12 review: a kill in a pool is seen at once
+        # and the defenders win the race, so a bot leaves lit prey alone and waits for stragglers)
         prey = None
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
-            if x is None or not x.alive:
+            if x is None or not x.alive or e.get("lit"):
                 continue
-            d = math.hypot(e["x"] - u.x, e["y"] - u.y)
-            score = d + (40.0 if e.get("lit") else 0.0)
+            score = math.hypot(e["x"] - u.x, e["y"] - u.y)
             if prey is None or score < prey[0]:
                 prey = (score, x, e)
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
@@ -617,7 +669,7 @@ class VampireCore:
                 return
         if prey is not None:
             _, x, e = prey
-            if x.uid in seen and math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R + 1.5:
+            if x.uid in seen and math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R:
                 self.engage(u, x.uid)
                 self._halt(u)
             else:
@@ -638,14 +690,14 @@ class VampireCore:
 
     def hero_bot(self, u, dt):
         """A human hero bot: by day it walks the village and its work; by dusk it is inside the torch ring; it strikes a
-        vampire only once it detects it (CL2 `detects`, the same rule as a player's view)."""
+        vampire only once it detects it (CL2 `detects`, or revealed to him by its touch / attack, as `_villager_melee`)."""
         if (self.tick_no + u.uid) % 5 != 0:
             return
         if u.target is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):
             if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= HERO_BOT_AGGRO and \
-                    self.sees(u, v):
+                    (self.sees(u, v) or self.revealed(u, v)):  # an attack / touch reveals it to him (CL2)
                 u.target = v.uid
                 u.next_strike = self.t + STRIKE_S * self._f()
                 return
@@ -665,23 +717,48 @@ class VampireCore:
         return all(u.pid in self.bots for u in self._players() if u.side == self.HUMANS_SIDE)
 
     def village_night(self, now):
-        """A bot-run village (N12 plan, minimal): at dusk the workers leave their jobs and wait inside the torch ring;
-        at dawn they go back to them."""
+        """A bot-run village (N12): the workers leave their jobs and wait at the huddle spot (Normal / Hard: in the
+        starter brazier's light; Easy: by the dark storehouse), recalled at nightfall (Easy), dusk start (Normal) or
+        30 s before it (Hard, `village_recall`); at dawn they go back to them."""
         if not self.bot_village():
             return
-        sx, sy = self.m["village"]["storehouse"]
-        if now == "dusk":
-            crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
-                    v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt")]
-            spots = self._slots(sx, sy - 4.0, len(crew)) if crew else []
-            for v, (x, y) in zip(crew, spots):
-                self.night_jobs[v.uid] = v.job
-                v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
-                v.job = ("hold", x, y)
-                v.path = []
+        early = RECALL_EARLY_S[self.bot_skill]
+        if (now == "dusk" and early is not None) or (now == "night" and early is None):
+            self._recall()
         elif now == "dawn":
-            for uid, job in self.night_jobs.items():
-                v = self.units.get(uid)
-                if v is not None and v.alive and v.job and v.job[0] == "hold":
-                    v.job = job
-            self.night_jobs = {}
+            self._release()
+
+    def village_recall(self):
+        """Per tick: Hard recalls the village `early` seconds before dusk (x the speed factor)."""
+        early = RECALL_EARLY_S[self.bot_skill]
+        if early and self.phase == "day" and not self.night_jobs and self.left <= early * self._f() and \
+                self.bot_village():
+            self._recall()
+
+    def _recall(self):
+        if self.night_jobs:
+            return
+        hx, hy = self.huddle_at
+        crew = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and
+                v.kind == self.VILLAGER and v.job and v.job[0] in ("gather", "hunt")]
+        spots = self._slots(hx, hy, len(crew), ring0=False) if crew else []
+        for v, (x, y) in zip(crew, spots):
+            self.night_jobs[v.uid] = v.job
+            v.carry = None if v.carry and v.carry[0] == "meat" else v.carry
+            v.job = ("hold", x, y)
+            v.path = []
+        if VILLAGE_BRAZIER[self.bot_skill]:  # the soldiers stand with them in the brazier's light (N12 math: 20 dps)
+            sold = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.kind == self.SOLDIER]
+            ring = self._slots(hx, hy, len(spots) + len(sold), ring0=False)[len(spots):]
+            for v, (x, y) in zip(sold, ring):
+                self.night_jobs[v.uid] = v.job
+                v.job, v.path = ("hold", x, y), []
+                self.guards.add(v.uid)
+
+    def _release(self):
+        self.guards = set()
+        for uid, job in self.night_jobs.items():
+            v = self.units.get(uid)
+            if v is not None and v.alive and v.job and v.job[0] == "hold":
+                v.job = job
+        self.night_jobs = {}

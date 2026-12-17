@@ -150,6 +150,7 @@ class Unit:
         self.drag = None
         self.body = None
         self.left_bodies = set()
+        self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):
         dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING) else 4
@@ -728,7 +729,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
                         elif self.sees(v, t):
                             out.add(t.uid)
         self.pair_checks = checks
-        if self.bodies:
+        if self.bodies or self.ghosts:
             for side, ids in self.bodies_seen(grid).items():
                 seen[side] |= ids  # step 6: bodies in sight (feed / hide targets, evidence)
         self.seen = seen
@@ -831,7 +832,9 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         else:
             seen = self.seen[me.side] | self.private.get(me.uid, set())  # + reveals to my own character only (CL2)
             rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or u.uid in seen)
-                    for x in (self.body_row(u, me.side) if u.drag is not None else u.row())]
+                    for x in (self.body_row(u, me.side) if not u.alive else u.row())]
+            if me.side == HUMANS and self.ghosts:
+                rows += self.ghost_rows()
         out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
