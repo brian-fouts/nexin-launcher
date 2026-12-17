@@ -180,7 +180,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   player sees it only if their own hero is the one involved; if an AI townsperson is involved, the knowledge spreads
   only through normal channels (its shout/alarm, line of sight to that bot, bells) with their delays. Dogs never
   smell a vampire (below). Game-designer sets only the exact touch range.
-- **Dogs and missing people (owner 2026-12-17):** dogs know the scent of the townspeople, not of vampires. A dog can
+- **Dogs and missing people (owner 2026-12-17):** *Dogs (step 8a) come after v1: "dogs can wait until after v1"
+  (owner 2026-12-17). The missing-person notice stays in v1.* Dogs know the scent of the townspeople, not of vampires. A dog can
   be told to "find <person>" and follows that person's trail to wherever they are (alive, a body, blood), which can
   lead the humans to the vampire or its nest. When an AI townsperson disappears (killed, drained, lured away),
   someone in town notices after a delay; that notice is knowledge and spreads like other information (seen, bell,
@@ -1162,7 +1163,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1. Day-2
    hints (evidence, nest) in the HUD hint slot. game-designer math check vs the step 1 table (ritual odds, wall break
    rate vs rebuild cost).
-8a. **Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
+8a. **AFTER V1 (owner 2026-12-17: "dogs can wait until after v1"). Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Owner rule 2026-12-17 moves
    kennel + tracking dogs from "Later" into v1 (cto to update the tech doc's scope list; tracking runs on townspeople
    scent, not blood trails of the vampire). Kennel building (Build popover, food cost) trains dogs (cap from the
