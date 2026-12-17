@@ -8,7 +8,7 @@ import { PineForest, barkTexture } from './terrainPines'
 import { IceMist, buildProp } from './iceProps'
 import { batchPieces, gridChunks, piecesOf, type Piece } from './sceneryBatch'
 import { rippleDetail, rippleHeight, type Ripple } from './iceRipples'
-import { ICE_SHAPE, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, surfaceOf, heightSampler, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
+import { ICE_SHAPE, ROCK_SNOW, distanceToWalkable, floeEdges, heightAt, noise2, smoothstep, surfaceAt, surfaceMask, surfaceOf, heightSampler, tilesOf, treeSpots, propSpots, bankSnowmen, type Prop, type Surface, type TileMap } from './terrainLogic'
 
 const TEX = '/art-textures/ice/'
 const T = ICE_SHAPE.tile
@@ -293,6 +293,10 @@ export type IceLandOptions = {
 export const BOULDER_VARIANTS = 8
 /** Shapes of each kind of prop on a batched map (logs, rocks, snowmen...): built once, placed many times. */
 export const PROP_VARIANTS = 6
+/** AD7 (feedback 2026-12-17): a snow bank reads apart from rock by shape and colour. Rock: grey granite, snow only on
+ * its flattest top (terrainLogic ROCK_SNOW); bank: soft white drift with cold blue shade at its foot. */
+export const ROCK_COLOR = '#b0b6bd'
+export const BANK_FOOT = '#86a9cf', BANK_FOOT_MIX = 0.85, BANK_FOOT_H = 2.2
 /** Icosahedron detail of a boulder: 20 * (detail + 1)^2 triangles (320), the snow cap as many again. */
 export const BOULDER_DETAIL = 3
 let boulderCache: { rock: THREE.BufferGeometry; cap: THREE.BufferGeometry }[] | null = null
@@ -326,7 +330,8 @@ export function boulderShapes(): { rock: THREE.BufferGeometry; cap: THREE.Buffer
     for (let i = 0; i < cp.count; i++) {
       v.fromBufferAttribute(cp, i)
       n.fromBufferAttribute(nrm, i)
-      const w = smoothstep(0.35, 0.6, n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5))
+      // only the flattest top holds snow (AD7 2026-12-17: from above a boulder must read as grey rock, not a snow lump)
+      const w = smoothstep(ROCK_SNOW[0], ROCK_SNOW[1], n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5))
       v.addScaledVector(n, size * (0.07 * w - 0.12 * (1 - w)))
       cp.setXYZ(i, v.x, v.y, v.z)
     }
@@ -440,6 +445,7 @@ export class IceLand {
     const colors = new Float32Array(pos.count * 3)
     const hAt = heightSampler(map)
     const white = new THREE.Color('#ffffff'), wetRock = new THREE.Color('#3d5566'), hollow = new THREE.Color('#dce9f7'), c = new THREE.Color()
+    const foot = new THREE.Color(BANK_FOOT)
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i) / T, z = pos.getZ(i) / T
       // drifts settle down onto the (rounded) edge of the walkable ground
@@ -450,6 +456,9 @@ export class IceLand {
       const wet = THREE.MathUtils.smoothstep(-y, 0.1, 0.9)
       c.copy(white).lerp(wetRock, wet)
       if (y > 0) c.lerp(hollow, 0.35 * (1 - noise2(x * 0.7, z * 0.7, 5)))
+      // the foot of a bank: cold blue snow shade where the drift rises off the path (AD7: a soft snow bank, its edge
+      // reads at the game camera; rock is grey)
+      if (y > -0.1 && walk < 0.5) c.lerp(foot, BANK_FOOT_MIX * (1 - smoothstep(0, BANK_FOOT_H, Math.max(0, y))))
       colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b
     }
     geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
@@ -606,7 +615,8 @@ export class IceLand {
 
     // --- boulders: rough rock with a cap of snow
     const rockMat = own(new THREE.MeshStandardMaterial({
-      map: own(tuned('rock_color.jpg', 'brightness(2.1) contrast(0.85) saturate(0.5)', 1)), normalMap: own(plain('rock_normal.jpg', 1)), roughness: 0.95,
+      // dark wet grey granite (AD7): clearly not snow at the game camera
+      map: own(tuned('rock_color.jpg', 'brightness(1.6) contrast(1.1) saturate(0.35)', 1)), normalMap: own(plain('rock_normal.jpg', 1)), roughness: 0.9, color: ROCK_COLOR,
     }))
     const capMat = own(snowMat.clone())
     capMat.vertexColors = false

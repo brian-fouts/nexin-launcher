@@ -71,3 +71,5 @@ arcade-frontend/tools/shroom-perf/.out/
 
 # Bling ground review recordings, shots and the private art they borrow (tools/bling-ground-review)
 arcade-frontend/tools/bling-ground-review/.out/
+# Ice Shenanigans board review (recordings and images; tools/ice-review)
+arcade-frontend/tools/ice-review/.out/

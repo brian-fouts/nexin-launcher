@@ -59,6 +59,9 @@ export type Shape = { drift: number; depth: number; tile: number; rim?: number }
 /** A tile is 2 m; drifts reach ~1.4 m (head height on someone who fell in), water is 1.2 m down. */
 // rim: the puffy snowbank lip right at the edge of the paths (owner's Ice Escape reference shots: every lane is walled
 // by a lumpy raised snowbank that casts a soft shadow onto the ice)
+/** Where a rock's snow cap starts and is full, by its surface's up-normal (AD7 2026-12-17: only the flattest top holds
+ * snow, so from above a rock reads as grey rock, not as a lump of the deadly snow bank). */
+export const ROCK_SNOW: [number, number] = [0.84, 0.98]
 export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2, rim: 0.5 }
 
 /**
