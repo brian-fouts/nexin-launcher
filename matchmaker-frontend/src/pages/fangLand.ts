@@ -5,7 +5,7 @@
 import * as THREE from 'three'
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { noise2, smoothstep, type FangKind } from './terrainLogic'
-import { LIGHT_KEYS, TORCH, lineDistance, palisadeLogs, riverLine, type FangPhase } from './fangLogic'
+import { LIGHT_KEYS, TORCH, lineDistance, palisadeLogs, riverLine, type FangKey } from './fangLogic'
 import { TexCache, flameMaterial, foliageMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from './fangMaterials'
 import { Forest, limb, treeKits, tris, type TreeSpot } from './fangTrees'
 
@@ -553,8 +553,8 @@ export class FangLand {
     }
   }
 
-  /** Day / Dusk / Night: torches burn from Dusk; the water reflects that phase's sky. */
-  setPhase(phase: FangPhase, sky: THREE.Texture | null) {
+  /** Light key: torches burn from Dusk to Dawn; the water reflects that key's sky. */
+  setPhase(phase: FangKey, sky: THREE.Texture | null) {
     const on = LIGHT_KEYS[phase].torches
     this.flames.forEach((f) => { f.uniforms.fOn.value = on ? 1 : 0 })
     this.flameMeshes.forEach((o) => { o.visible = on })

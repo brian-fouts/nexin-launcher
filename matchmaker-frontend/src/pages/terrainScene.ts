@@ -7,7 +7,7 @@ import { IceLand, iceSky } from './iceLand'
 import { RIPPLE_SLIDERS, rippleDetail, type Ripple } from './iceRipples'
 import { ICE_SHAPE, framePropPiece, type Landscape, type Piece } from './terrainLogic'
 import { FangLand } from './fangLand'
-import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, type FangPhase } from './fangLogic'
+import { HEMI_UNITS, LIGHT_KEYS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights, sunDirection, timeLight, type FangKey, type FangTime } from './fangLogic'
 
 const T = ICE_SHAPE.tile
 const MARGIN_LEVEL = 10 // tiles of landscape beyond a level's edge, so it never ends in a cliff
@@ -33,10 +33,11 @@ export class TerrainScene {
   private hemi = new THREE.HemisphereLight('#cfe0f5', '#8796a8', 1.1)
   /** Of Fire and Fang: the piece shown, its phase, and the fixed light pool (cto L1: created once, never removed). */
   private fang: FangLand | null = null
-  private phase: FangPhase = 'day'
+  private time: FangTime = 'noon'
+  private key: FangKey = 'day'
   private pool: THREE.PointLight[] = []
   private ice: { env: THREE.Texture | null; bg: THREE.Color | THREE.Texture | null } = { env: null, bg: null }
-  private skies = new Map<FangPhase, THREE.Texture>()
+  private skies = new Map<FangKey, THREE.Texture>()
   private fangBg = new THREE.Color()
 
   constructor(private host: HTMLElement) {
@@ -161,11 +162,11 @@ export class TerrainScene {
     this.persp.position.fromArray(v.camera)
     this.controls.update()
     this.scene.environment = null
-    this.setPhase(this.phase)
+    this.setTime(this.time)
   }
 
   /** A gradient sky for the water's reflections, one per phase (built once). */
-  private skyFor(phase: FangPhase): THREE.Texture {
+  private skyFor(phase: FangKey): THREE.Texture {
     let t = this.skies.get(phase)
     if (t) return t
     const k = LIGHT_KEYS[phase].sky
@@ -184,12 +185,13 @@ export class TerrainScene {
     return t
   }
 
-  /** Day / Dusk / Night for the Of Fire and Fang pieces (brief section 1.4; one rig, cto L1). */
-  setPhase(phase: FangPhase) {
-    this.phase = phase
+  /** Dawn ... Night for the Of Fire and Fang pieces: the game's moving sun and that time's key (brief 1.4, 1.4a; cto L1). */
+  setTime(time: FangTime) {
+    this.time = time
     if (!this.fang) return
-    const k = LIGHT_KEYS[phase], v = this.fang.view
-    const [dx, dy, dz] = sunDirection(k.sun.elevation, k.sun.azimuth)
+    const { key, light: k, azimuth, elevation } = timeLight(time), v = this.fang.view
+    this.key = key
+    const [dx, dy, dz] = sunDirection(elevation, azimuth)
     const [tx, , tz] = v.target
     this.sun.color.set(k.sun.color)
     this.sun.intensity = k.sun.intensity * SUN_UNITS
@@ -202,12 +204,12 @@ export class TerrainScene {
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far
     this.scene.background = this.fangBg.set(k.fog.color)
     this.renderer.toneMappingExposure = k.exposure
-    this.fang.setPhase(phase, this.skyFor(phase))
+    this.fang.setPhase(key, this.skyFor(key))
   }
 
   /** Points the pooled lights at the fires nearest the camera's focus; the rest stay dark (never removed). */
   private lightPool(now: number) {
-    const torches = this.fang && LIGHT_KEYS[this.phase].torches ? this.fang.torches : []
+    const torches = this.fang && LIGHT_KEYS[this.key].torches ? this.fang.torches : []
     const pick = poolLights(torches.map((t) => t.toArray() as [number, number, number]), this.controls.target.toArray() as [number, number, number])
     this.pool.forEach((l, i) => {
       const k = pick[i]

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BUDGET, FANG_PHASES, LIGHT_KEYS, POOLED_LIGHTS, TREE_HEIGHT, lineDistance, palisadeLogs, poolLights, riverLine, startPhase, sunDirection } from './fangLogic'
+import { BUDGET, FANG_PHASES, LIGHT_KEYS, POOLED_LIGHTS, TREE_HEIGHT, lineDistance, palisadeLogs, poolLights, riverLine, shadeContrast, startTime, sunDirection, sunOfDay, timeLight, toneGrey } from './fangLogic'
 import { buildBirch, buildOak, buildSpruce, farQuads, tris } from './fangTrees'
 import { palisadeSegment, torchParts, walkwayGeometry } from './fangLand'
 import { PIECES } from './terrainLogic'
@@ -26,11 +26,55 @@ describe('Of Fire and Fang light keys (brief 1.4, cto L1)', () => {
     expect(pick).toHaveLength(POOLED_LIGHTS)
     expect(pick).toEqual([31, 30, 29, 28])
   })
-  it('opens on the light the address names (review shots), else Day', () => {
-    expect(startPhase('?light=night')).toBe('night')
-    expect(startPhase('?light=dusk&pick=fang-river')).toBe('dusk')
-    expect(startPhase('?light=noon')).toBe('day')
-    expect(startPhase('')).toBe('day')
+  it('opens on the time the address names (review shots; old Day = noon), else noon', () => {
+    expect(startTime('?light=night')).toBe('night')
+    expect(startTime('?light=dusk&pick=fang-river')).toBe('dusk')
+    expect(startTime('?light=day')).toBe('noon')
+    expect(startTime('?light=morning')).toBe('morning')
+    expect(startTime('')).toBe('noon')
+  })
+  it('the page sun is the game sun: east at dawn, south and 50 degrees at noon, west at dusk (brief 1.4a, fangSun)', () => {
+    expect(sunOfDay(0)).toEqual([90, 8]); expect(sunOfDay(0.5)).toEqual([180, 50]); expect(sunOfDay(1)[0]).toBe(270)
+    expect(timeLight('dawn').key).toBe('dawn'); expect(timeLight('noon').key).toBe('day'); expect(timeLight('dusk').key).toBe('dusk')
+    for (const t of ['dawn', 'dusk'] as const) { const e = timeLight(t).elevation; expect(e).toBeGreaterThanOrEqual(10); expect(e).toBeLessThanOrEqual(20) }
+    for (const t of ['morning', 'afternoon'] as const) { const e = timeLight(t).elevation; expect(e).toBeGreaterThanOrEqual(20); expect(e).toBeLessThanOrEqual(40) }
+    expect(timeLight('night').elevation).toBe(LIGHT_KEYS.night.sun.elevation)
+  })
+})
+
+describe('Of Fire and Fang shadows you can hide in (brief 1.4a)', () => {
+  const at = (key: 'day' | 'dawn' | 'dusk', el: number) => shadeContrast(LIGHT_KEYS[key], el)
+  it('tone curve is three.js ACES + sRGB (mid grey, black, white)', () => {
+    expect(toneGrey(0)).toBeCloseTo(0, 2); expect(toneGrey(100)).toBeCloseTo(1, 2)
+    expect(toneGrey(0.18)).toBeGreaterThan(0.4); expect(toneGrey(0.18)).toBeLessThan(0.6)
+  })
+  it('noon: lit / shaded >= 2.2, shade >= 0.08 (dark, never black)', () => {
+    const c = at('day', timeLight('noon').elevation)
+    expect(c.ratio).toBeGreaterThanOrEqual(2.2); expect(c.shade).toBeGreaterThanOrEqual(0.08)
+  })
+  it('morning and afternoon (sun 20-40 degrees): >= 2.0, shade >= 0.07', () => {
+    for (const el of [20, 30, 40, timeLight('morning').elevation, timeLight('afternoon').elevation]) {
+      const c = at('day', el)
+      expect(c.ratio).toBeGreaterThanOrEqual(2.0); expect(c.shade).toBeGreaterThanOrEqual(0.07)
+    }
+  })
+  it('dawn and dusk (sun 10-20 degrees): >= 1.7, shade >= 0.06; dusk ground 0.11-0.20 and the sun carries it', () => {
+    for (const key of ['dawn', 'dusk'] as const) for (const el of [10, 15, 20, timeLight(key).elevation]) {
+      const c = at(key, el)
+      expect(c.ratio).toBeGreaterThanOrEqual(1.7); expect(c.shade).toBeGreaterThanOrEqual(0.06)
+    }
+    const d = at('dusk', timeLight('dusk').elevation)
+    expect(d.lit).toBeGreaterThanOrEqual(0.11); expect(d.lit).toBeLessThanOrEqual(0.20)
+    for (const key of ['dawn', 'dusk'] as const) {
+      expect(LIGHT_KEYS[key].sun.intensity).toBeGreaterThanOrEqual(0.9); expect(LIGHT_KEYS[key].sun.intensity).toBeLessThanOrEqual(1.1)
+      expect(LIGHT_KEYS[key].hemi.intensity).toBeGreaterThanOrEqual(0.2); expect(LIGHT_KEYS[key].hemi.intensity).toBeLessThanOrEqual(0.25)
+    }
+  })
+  it('fog leaves a shadow 40 m from the camera clear (<= 15%) by day, dawn and dusk', () => {
+    for (const key of ['day', 'dawn', 'dusk'] as const) {
+      const f = LIGHT_KEYS[key].fog
+      expect(Math.max(0, (40 - f.near) / (f.far - f.near))).toBeLessThanOrEqual(0.15)
+    }
   })
 })
 

@@ -132,6 +132,19 @@ describe("the look by side (owner 2026-12-17: night vision; humans make light)",
   });
 });
 
+describe("dawn light (brief 1.4 Dawn key, 1.4a shade)", () => {
+  const cyc = DAY_S + 240;
+  it("mid-dawn is the Dawn key, and dawn fades night -> dawn -> day without a jump", () => {
+    expect(lookAt(cyc + 10, "normal", HUMANS).key).toEqual(LIGHT_KEYS.dawn);
+    let prev = brightness(lookAt(cyc - 0.01, "normal", HUMANS).key);
+    for (let t = cyc; t <= cyc + 21; t += 0.5) {
+      const b = brightness(lookAt(t, "normal", HUMANS).key);
+      expect(Math.abs(b - prev)).toBeLessThan(0.15);
+      prev = b;
+    }
+  });
+});
+
 describe("shadows (L1, owner 2026-12-17)", () => {
   it("the sun's shadow box is <= 80 m across at 2048 texels and moves in whole texels", () => {
     expect(SHADOW_HALF * 2).toBeLessThanOrEqual(80);

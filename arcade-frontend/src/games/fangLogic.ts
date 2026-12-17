@@ -125,16 +125,27 @@ const toHex = (v: number[]) => "#" + v.map((x) => Math.round(Math.max(0, Math.mi
 export const mixHex = (a: string, b: string, t: number) => { const x = hex(a), y = hex(b); return toHex(x.map((v, i) => v + (y[i] - v) * t)); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Two light keys blended (colours in sRGB, numbers linearly; torches from the side nearer night). */
+/**
+ * Two light keys blended: colours in sRGB; the amounts of light (sun and sky, as luminance x intensity) and the exposure
+ * geometrically, so a dark-and-bright key pair (Dusk: strong sun, little sky, high exposure; Night: much sky, low
+ * exposure) passes without a mid-blend flash (brief 1.4a values, 2026-12-17). Torches from the side nearer night.
+ */
 export function mixKey(a: LightKey, b: LightKey, t: number): LightKey {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const geo = (x: number, y: number) => (x > 0 && y > 0 ? x * (y / x) ** t : mix(x, y, t));
+  const sunColor = mixHex(a.sun.color, b.sun.color, t), skyColor = mixHex(a.hemi.sky, b.hemi.sky, t);
+  const hemiI = mix(a.hemi.intensity, b.hemi.intensity, t);
+  const sunI = geo(lum(a.sun.color) * a.sun.intensity, lum(b.sun.color) * b.sun.intensity) / (lum(sunColor) || 1);
+  const sky = geo(lum(a.hemi.sky) * a.hemi.intensity * a.ambient, lum(b.hemi.sky) * b.hemi.intensity * b.ambient);
   return {
-    sun: { color: mixHex(a.sun.color, b.sun.color, t), intensity: mix(a.sun.intensity, b.sun.intensity, t), elevation: mix(a.sun.elevation, b.sun.elevation, t), azimuth: mix(a.sun.azimuth, b.sun.azimuth, t) },
-    hemi: { sky: mixHex(a.hemi.sky, b.hemi.sky, t), ground: mixHex(a.hemi.ground, b.hemi.ground, t), intensity: mix(a.hemi.intensity, b.hemi.intensity, t) },
+    sun: { color: sunColor, intensity: sunI, elevation: mix(a.sun.elevation, b.sun.elevation, t), azimuth: mix(a.sun.azimuth, b.sun.azimuth, t) },
+    hemi: { sky: skyColor, ground: mixHex(a.hemi.ground, b.hemi.ground, t), intensity: hemiI },
     fog: { color: mixHex(a.fog.color, b.fog.color, t), near: mix(a.fog.near, b.fog.near, t), far: mix(a.fog.far, b.fog.far, t) },
     sky: { zenith: mixHex(a.sky.zenith, b.sky.zenith, t), horizon: mixHex(a.sky.horizon, b.sky.horizon, t) },
     torches: t < 0.5 ? a.torches : b.torches,
-    exposure: mix(a.exposure, b.exposure, t),
-    ambient: mix(a.ambient, b.ambient, t),
+    exposure: geo(a.exposure, b.exposure),
+    ambient: sky / ((lum(skyColor) * hemiI) || 1),
   };
 }
 
@@ -154,7 +165,7 @@ export function lookAt(t: number, speed: string, side: number): Look {
   if (phase === "day") { key = LIGHT_KEYS.day; night = 0; }
   else if (phase === "night") { key = nl.key; night = 1; }
   else if (phase === "dusk") { key = p < 0.5 ? mixKey(LIGHT_KEYS.day, LIGHT_KEYS.dusk, p * 2) : mixKey(LIGHT_KEYS.dusk, nl.key, p * 2 - 1); night = Math.max(0, p * 2 - 1); }
-  else { key = p < 0.5 ? mixKey(nl.key, LIGHT_KEYS.dusk, p * 2) : mixKey(LIGHT_KEYS.dusk, LIGHT_KEYS.day, p * 2 - 1); night = Math.max(0, 1 - p * 2); }
+  else { key = p < 0.5 ? mixKey(nl.key, LIGHT_KEYS.dawn, p * 2) : mixKey(LIGHT_KEYS.dawn, LIGHT_KEYS.day, p * 2 - 1); night = Math.max(0, 1 - p * 2); } // dawn: its own cold-pink key (brief 1.4)
   const [az, el] = sunAt(t, speed);
   const moon = sunScene(nl.key.sun.azimuth, nl.key.sun.elevation);
   const sun = el > 0 ? sunScene(az, el) : moon;

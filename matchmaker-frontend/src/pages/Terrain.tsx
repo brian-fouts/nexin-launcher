@@ -6,12 +6,12 @@ import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
 import { FRAMES, TERRAIN_ENTRIES, frameUrl, initialTerrain, toggleState, type FrameEntry } from './terrainFrames'
 import { showInAddress } from './shareLink'
-import { FANG_PHASES, startPhase, type FangPhase } from './fangLogic'
+import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import './menagerie.css'
 
 /** Groups with pieces waiting for the owner's review come first (like the flagged frames). */
 const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p) => p.group))]
-const PHASE_NAMES: Record<FangPhase, string> = { day: 'Day', dusk: 'Dusk', night: 'Night' }
+const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
 
 /** The game-drawn entries' groups (2D art in a frame), listed first: flagged ones wait for the owner's review. */
 const FRAME_GROUPS = [...new Set(FRAMES.map((f) => f.group))]
@@ -27,7 +27,7 @@ export default function Terrain() {
   const [rip, setRip] = useState(() => ripOf(start.piece))
   const [frame, setFrame] = useState<FrameEntry | null>(start.frame)
   const [toggles, setToggles] = useState<Record<string, boolean>>(() => (frame ? toggleState(frame) : {}))
-  const [phase, setPhase] = useState<FangPhase>(() => startPhase(window.location.search))
+  const [time, setTime] = useState<FangTime>(() => startTime(window.location.search))
 
   useEffect(() => {
     let disposed = false
@@ -35,7 +35,7 @@ export default function Terrain() {
       if (disposed || !host.current) return
       const s = new TerrainScene(host.current)
       sceneRef.current = s
-      s.setPhase(phase)
+      s.setTime(time)
       s.show(piece)
       setLoading(null)
     }).catch((e) => setLoading('Could not start 3D: ' + String(e)))
@@ -55,9 +55,9 @@ export default function Terrain() {
     sceneRef.current?.show(p)
     setRip(ripOf(p))
   }
-  function light(p: FangPhase) {
-    setPhase(p)
-    sceneRef.current?.setPhase(p)
+  function light(p: FangTime) {
+    setTime(p)
+    sceneRef.current?.setTime(p)
   }
   function tune(k: 'amp' | 'freq', v: number) {
     const next = { ...rip, [k]: v }
@@ -102,8 +102,8 @@ export default function Terrain() {
             {piece.fang && !frame ? (
               <div className="mng-sliders mng-light" role="group" aria-label="Light">
                 <div className="mng-buttons">
-                  {FANG_PHASES.map((p) => (
-                    <button key={p} className={'mng-pick' + (p === phase ? ' on' : '')} aria-pressed={p === phase} onClick={() => light(p)}>{PHASE_NAMES[p]}</button>
+                  {FANG_TIMES.map((p) => (
+                    <button key={p} className={'mng-pick' + (p === time ? ' on' : '')} aria-pressed={p === time} onClick={() => light(p)}>{TIME_NAMES[p]}</button>
                   ))}
                 </div>
               </div>

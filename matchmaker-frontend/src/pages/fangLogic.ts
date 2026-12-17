@@ -4,11 +4,35 @@ import { noise2 } from './terrainLogic'
 
 export type FangPhase = 'day' | 'dusk' | 'night'
 export const FANG_PHASES: FangPhase[] = ['day', 'dusk', 'night']
+/** A light key: the three phases plus Dawn (the game's morning edge, brief 1.4 table). */
+export type FangKey = FangPhase | 'dawn'
 
-/** The light the Terrain page opens on: ?light=day|dusk|night (review shots), else Day. */
-export function startPhase(search: string): FangPhase {
+/**
+ * The Terrain page's sun clock (brief 1.4a): the five sun positions of the game's day plus Night. `u` is how far
+ * through the day (arcade games/fangSun.ts sunAt: east at dawn, south at noon, west at dusk); `key` is the light key
+ * the game shows then (its dawn and dusk edges pass through the Dawn and Dusk keys).
+ */
+export type FangTime = 'dawn' | 'morning' | 'noon' | 'afternoon' | 'dusk' | 'night'
+export const FANG_TIMES: FangTime[] = ['dawn', 'morning', 'noon', 'afternoon', 'dusk', 'night']
+const TIME_KEY: Record<FangTime, FangKey> = { dawn: 'dawn', morning: 'day', noon: 'day', afternoon: 'day', dusk: 'dusk', night: 'night' }
+const TIME_U: Record<Exclude<FangTime, 'night'>, number> = { dawn: 0.033, morning: 0.25, noon: 0.5, afternoon: 0.75, dusk: 0.967 }
+
+/** [azimuth, elevation] of the game's sun u of the way through the day (fangSun.sunAt: elevation 8 -> 50 -> 8). */
+export function sunOfDay(u: number): [number, number] {
+  return [90 + 180 * u, 8 + 42 * Math.sin(Math.PI * u)]
+}
+
+/** The key and sun position of a time on the Terrain page (night: the key's own moon). */
+export function timeLight(time: FangTime): { key: FangKey; light: LightKey; azimuth: number; elevation: number } {
+  const light = LIGHT_KEYS[TIME_KEY[time]]
+  const [azimuth, elevation] = time === 'night' ? [light.sun.azimuth, light.sun.elevation] : sunOfDay(TIME_U[time])
+  return { key: TIME_KEY[time], light, azimuth, elevation }
+}
+
+/** The time the Terrain page opens on: ?light=<time> (review shots; the old `day` is noon), else noon. */
+export function startTime(search: string): FangTime {
   const l = new URLSearchParams(search).get('light')
-  return FANG_PHASES.find((p) => p === l) ?? 'day'
+  return l === 'day' ? 'noon' : FANG_TIMES.find((p) => p === l) ?? 'noon'
 }
 
 /** Brief intensities are relative (sun 1.0 by day); the renderer's physical units need this much more. */
@@ -32,28 +56,39 @@ export type LightKey = {
 }
 
 /**
- * Section 1.4 colour keys. The game's sun is fixed in the south at 45 degrees (fang_maps.py), so Day stands there;
- * Dusk swings it low into the south-west for the long shadows; the moon stands behind the scene (north) at 45 degrees,
- * so actors facing the camera get a rim. Azimuth: degrees from north, clockwise (east 90, south 180).
+ * Section 1.4 colour keys. The sun moves (1.4a, the game's fangSun: east at dawn, south at noon, west at dusk), so a
+ * key's own sun position is only its typical one; the moon stands behind the scene (north) at 45 degrees, so actors
+ * facing the camera get a rim. Azimuth: degrees from north, clockwise (east 90, south 180). Day, Dawn and Dusk are
+ * balanced for shadows you can hide in (1.4a): the shade side is lit by the sky alone, so the sun carries the light
+ * and the sky only keeps shade from going black (shadeContrast checks the ratios).
  */
-export const LIGHT_KEYS: Record<FangPhase, LightKey> = {
+export const LIGHT_KEYS: Record<FangKey, LightKey> = {
   day: {
     sun: { color: '#fff1dc', intensity: 1.0, elevation: 45, azimuth: 180 },
     hemi: { sky: '#b8c4cf', ground: '#4a4234', intensity: 0.45 },
     fog: { color: '#9aa3a3', near: 90, far: 300 },
     sky: { zenith: '#8a9cb0', horizon: '#c4cac8' },
     torches: false,
-    exposure: 1.0,
-    ambient: 1,
+    exposure: 1.15,
+    ambient: 0.8, // brief 1.4a: shade you can hide in, lit/shaded >= 2.2 at noon, >= 2.0 from 20 degrees (shadeContrast)
+  },
+  dawn: {
+    sun: { color: '#e8b8a8', intensity: 1.0, elevation: 10, azimuth: 95 },
+    hemi: { sky: '#8c95a8', ground: '#241e26', intensity: 0.22 },
+    fog: { color: '#a0a2a8', near: 80, far: 140 },
+    sky: { zenith: '#6a7488', horizon: '#c8b4b0' },
+    torches: true,
+    exposure: 3.6, // the sun comes from behind the trees toward the camera: a touch more so Dawn ground stays above Night
+    ambient: 1, // as Dusk: the low sun carries the light so its shadows read (brief 1.4a)
   },
   dusk: {
-    sun: { color: '#ffb27a', intensity: 0.6, elevation: 10, azimuth: 225 },
-    hemi: { sky: '#c9805a', ground: '#2e2630', intensity: 0.35 },
+    sun: { color: '#ffb27a', intensity: 1.0, elevation: 10, azimuth: 265 },
+    hemi: { sky: '#c9805a', ground: '#241e26', intensity: 0.22 },
     fog: { color: '#6e5560', near: 80, far: 200 },
     sky: { zenith: '#3c3550', horizon: '#c9805a' },
     torches: true,
-    exposure: 1.25,
-    ambient: 4.0, // the low sun barely lights flat ground: amber sky fill keeps Dusk ground 0.15-0.20, never darker than Night
+    exposure: 3.2, // the low sun lights flat ground at sin(12 deg): exposure, not sky fill, keeps Dusk ground 0.11-0.20
+    ambient: 1, // brief 1.4a: sun 0.9-1.1 over sky 0.20-0.25 so dusk shade stays a place (lit/shaded >= 1.7)
   },
   night: {
     sun: { color: '#9fb3d9', intensity: 0.35, elevation: 45, azimuth: 340 },
@@ -152,4 +187,31 @@ export function lineDistance(pts: [number, number][], x: number, z: number): { d
     acc += L
   }
   return { d: best, along }
+}
+
+// ------------------------------------------------------------------------------------- shadow contrast (brief 1.4a)
+/** Linear luminance of an sRGB hex colour. */
+export function linLum(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => { const x = parseInt(hex.slice(i, i + 2), 16) / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4 })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+/** three.js ACESFilmicToneMapping + sRGB output on a grey value (exposure already applied). */
+export function toneGrey(x: number): number {
+  const v = x / 0.6
+  const i = [0.59719 + 0.35458 + 0.04823, 0.07600 + 0.90834 + 0.01566, 0.02840 + 0.13383 + 0.83777].map((k) => k * v)
+  const f = i.map((a) => (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081))
+  const g = Math.min(1, Math.max(0, -0.10208 * f[0] + 1.10813 * f[1] - 0.00605 * f[2])) // ODT row for green ~ luminance
+  return g <= 0.0031308 ? 12.92 * g : 1.055 * g ** (1 / 2.4) - 0.055
+}
+/** Meadow ground's effective albedo in these units, measured from Terrain renders (lit vs sun-off frames, 2026-12-17). */
+export const MEADOW_ALBEDO = 0.027
+/**
+ * Flat open ground under a key with the sun at `elevation`: its rendered luminance in sun and in shade (sky only),
+ * and lit / shaded, the brief 1.4a contrast. Matches the renders within ~10% (lit/sun-off frame pairs).
+ */
+export function shadeContrast(k: LightKey, elevation: number, albedo = MEADOW_ALBEDO): { lit: number; shade: number; ratio: number } {
+  const sun = linLum(k.sun.color) * k.sun.intensity * SUN_UNITS * Math.max(0, Math.sin((elevation * Math.PI) / 180))
+  const sky = linLum(k.hemi.sky) * k.hemi.intensity * HEMI_UNITS * k.ambient
+  const lit = toneGrey(albedo * (sun + sky) * k.exposure), shade = toneGrey(albedo * sky * k.exposure)
+  return { lit, shade, ratio: lit / shade }
 }

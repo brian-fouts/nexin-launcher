@@ -182,7 +182,7 @@ export type Piece = {
   fog?: boolean
   /** Frozen waves shaping its ice. */
   ripples?: Ripple[]
-  /** Of Fire and Fang: built by fangLand (its own ground, trees and light rig, with the Day / Dusk / Night switch). */
+  /** Of Fire and Fang: built by fangLand (its own ground, trees and light rig, with the Dawn ... Dusk sun clock and Night). */
   fang?: FangKind
   /** Waiting for the owner's review: what to look at (flagged in the list). */
   review?: string
@@ -190,7 +190,7 @@ export type Piece = {
 
 /** The Of Fire and Fang pieces (art brief docs/art/of-fire-and-fang.md, step 4a, deliverable 4). */
 export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
-const FANG_REVIEW = 'step 4a look check: real textures, autumn palette; try Day, Dusk and Night'
+const FANG_REVIEW = 'shadows you can hide in (1.4a): step Dawn to Dusk, tree and wall shade must read at every sun angle; then Night'
 
 /** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
 export type PropKind = 'log' | 'snowman' | 'rock-round' | 'rock-slab' | 'rock-spire' | 'rock-split' | 'puddle' | 'waterfall'
