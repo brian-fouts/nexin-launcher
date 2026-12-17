@@ -457,6 +457,11 @@ SH7 Rendering matches the server: "it looks shaded" == "it is shaded".
      doubt. Any larger group fails. The crown scale (1.18) must keep the visible crown within the proxy ± 0.5 m (SH2;
      art-director checks); if it doesn't, scale the server crown table to match rather than the proxy alone.
      Measured 6a: 98.94-99.32%, 0-10 far cells per share.
+   - ruling 2 (cto, 6a at 261c3983): below 12° elevation (shares ≈ 0-0.03 and 0.97-1) a grazing ray stretches any
+     crown error by cot(E) ≥ 4.7, so groups ≤ 3 cells, ≤ 40 off-edge cells per share, agreement ≥ 98.5%. 12-20° keeps
+     ruling 1 (groups ≤ 2, ≤ 20), ≥ 20° the 1-cell rule. No code change: a larger shadow bias would detach shadows at
+     every share (SH9 ≤ 0.2 m), and scaling the server crown table would move gameplay shade and re-open SH10. Measured:
+     0.01 98.77% / 29 / group 3, 0.99 98.82% / 34 / group 3.
 SH8 Actors cast small shadows for grounding (cosmetic); they shade nothing on the server and are left out of SH7.
 SH9 Shadow quality inside F/R (one directional shadow map, L2):
    - 2048², PCF soft (no VSM), one fitted ortho camera, ≤ 80 m around the player, snapped to texels (no shimmer),
