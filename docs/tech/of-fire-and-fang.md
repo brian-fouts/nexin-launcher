@@ -450,6 +450,13 @@ SH7 Rendering matches the server: "it looks shaded" == "it is shaded".
      ground) at the same shares vs `shade_layer`: ≥ 95% of cells agree and every mismatch is within 1 cell of a
      shadow edge
    - the vampire's HUD shows in-sun/in-shade from the server value, so a player can always check
+   - ruling (cto 6a round 2, 2026-12-17): at sun elevation < 20° the harness mask may have mismatches > 1 cell from an
+     edge only as isolated specks (connected group ≤ 2 cells, far tree tips grazed by a low ray), ≤ 20 cells per
+     share, overall agreement ≥ 98.5%; at ≥ 20° the 1-cell rule stands. No finer proxy (would push the SH9 shadow
+     pass for ~0.03% of cells). Specks are too small to plan around and the HUD status (server truth) settles any
+     doubt. Any larger group fails. The crown scale (1.18) must keep the visible crown within the proxy ± 0.5 m (SH2;
+     art-director checks); if it doesn't, scale the server crown table to match rather than the proxy alone.
+     Measured 6a: 98.94-99.32%, 0-10 far cells per share.
 SH8 Actors cast small shadows for grounding (cosmetic); they shade nothing on the server and are left out of SH7.
 SH9 Shadow quality inside F/R (one directional shadow map, L2):
    - 2048², PCF soft (no VSM), one fitted ortho camera, ≤ 80 m around the player, snapped to texels (no shimmer),
