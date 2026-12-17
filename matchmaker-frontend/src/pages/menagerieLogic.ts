@@ -126,7 +126,8 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang (plan v1 step 4a, docs/art/of-fire-and-fang.md): the approved Vampire without its wings, the
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
-    review: 'Of Fire and Fang vampire: the approved Vampire with no wings and the back slits closed; claw rake, hit, die', labels: { attack: 'Claw rake' } },
+    review: 'Of Fire and Fang step 6: new feed, drag body (backwards, 1.0 m/s), cover body, lie down, sleep, get up and sun burn (upper body only: the game plays it over walk/run); claw rake, hit, die unchanged',
+    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', burn: 'Sun burn (upper body)', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,

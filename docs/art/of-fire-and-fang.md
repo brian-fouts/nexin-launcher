@@ -621,6 +621,13 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   the drag (or the client's offset ends where the server ends): no snap back at the end (game-dev).
 - No per-level look (none asked): level lives in the HUD (6.4). No auras, no red eyes glow, no hit flash, no damage
   numbers. Starving (0 blood) shows only through the game's slower speed (playback rate follows speed, section 4).
+- **Shipped (artist, 2026-12-17), names for the game-dev:** `fang-vampire.glb` clips `feed` (loop 2.37 s), `hide-drag`
+  (loop 1.20 s, in place, native 1.0 m/s backward: rate = speed / 1.0), `hide-cover` (once 3.03 s, kneeling sweeps),
+  `burn` (loop 3.73 s, **upper body only**: play it additively/at weight 1 on top of idle/walk/run, it has no
+  Hips/leg channels), `lie-down` (once 2.03 s, ends in the `sleep` pose), `sleep` (loop 8.03 s, curled on its side,
+  breathing), `get-up` (once 1.73 s, starts in the `sleep` pose). Hips within 1 cm of the sources, no floor sink.
+  Sources: Mixamo "Zombie Biting", "Crouch Walking Backwards" + "Pull Heavy Object" arms, "Dig And Plant Seeds",
+  "Agony Holding The Head", "Zombie Stand Up" (lie-down = reversed). Review strips: ~/nexin-art-work/fang/review/6/.
 
 **6.2 Sun burn (Effects page "Of Fire and Fang: sun burn", and in game)**
 

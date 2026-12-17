@@ -254,7 +254,8 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
     }
     // W3 no hip lift
     const src = source(clip)
-    if (src.error) { fail('motion-source', src.error); rows0.hips = null } else {
+    if (src.layer) rows0.hips = null // an upper-body layer (fang-vampire burn): no Hips track, the base gait keeps them
+    else if (src.error) { fail('motion-source', src.error); rows0.hips = null } else {
       let off = { d: 0, t: 0 }
       fr.forEach((f, i) => { const d = P(f.world[B.Hips])[1] - src.hipsY(times[i]); if (Math.abs(d) > Math.abs(off.d)) off = { d, t: times[i] } })
       rows0.hips = off.d
@@ -267,9 +268,13 @@ export function checkMotion(model, { source = () => ({ error: 'no source lookup'
 
 /** Built clip time -> source clip time for a record: `start` s in, `rate` source seconds per built second (a build that
  *  slowed the clip down, e.g. the fang-vampire run at 0.9, records rate 0.9; default 1), and with `loop` the source time
- *  wraps at its length (the built clip is one cycle of a looping source begun at `start`). */
+ *  wraps at its length (the built clip is one cycle of a looping source begun at `start`). `hold` (source seconds): the
+ *  built clip holds that one source pose (fang-vampire sleep); `reverse` (source seconds): the built clip plays the
+ *  span start .. start + reverse backwards (fang-vampire lie_down is its get-up reversed). */
 export function sourceTime(r, seconds) {
   const start = r.start ?? 0, rate = r.rate ?? 1
+  if (typeof r.hold === 'number') return () => r.hold
+  if (typeof r.reverse === 'number') return (t) => start + r.reverse - t * rate
   return (t) => (r.loop && seconds > 0 ? (start + t * rate) % seconds : start + t * rate)
 }
 
@@ -278,6 +283,7 @@ export function sourceLookup(id, record, sourcesDir) {
   const cache = new Map()
   return (clip) => {
     const r = record?.[id]?.[clip.name]
+    if (r?.layer) return { layer: r.layer }
     if (!r || !r.file || !r.clip || typeof r.scale !== 'number') return { error: `no source recorded for ${id} ${clip.name} in art-sources.json (file, clip, scale)` }
     const file = path.resolve(sourcesDir, r.file)
     if (!fs.existsSync(file)) return { error: `source file ${r.file} not found under ${sourcesDir}` }
