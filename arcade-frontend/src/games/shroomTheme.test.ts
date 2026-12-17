@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { breathe, mushroomSpots, tripFrame, tripHue, vortexStops } from "./shroomTheme";
+import { NO_SWAY, breathe, mushroomSpots, tripFrame, tripHue, tripSway, vortexStops } from "./shroomTheme";
 import { tripStrength } from "./shroomInventory";
 import { infoFor } from "../info";
 
@@ -54,5 +54,16 @@ describe("sober Shroom camera (D13, feedback aa1da580: the camera trips only aft
       if (Math.abs(f.dx) > 1 || Math.abs(f.rot) > 0.001 || Math.abs(f.k - 1) > 0.001) moved = true;
     }
     expect(moved).toBe(true);
+  });
+});
+
+describe("tripSway allocates nothing while sober (CTO E4)", () => {
+  it("two sober calls return the same frozen zero object", () => {
+    const a = tripSway(1000, 0), b = tripSway(5000, 0);
+    expect(a).toBe(b);
+    expect(a).toBe(NO_SWAY);
+    expect(a).toEqual({ dx: 0, dy: 0, rot: 0 });
+    expect(Object.isFrozen(a)).toBe(true);
+    expect(tripSway(1000, 2)).not.toBe(NO_SWAY); // tripping still sways
   });
 });

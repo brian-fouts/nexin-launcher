@@ -237,9 +237,11 @@ export function tripFrame(out: { cx: number; cy: number; dx: number; dy: number;
 /** The trip's camera sway (owner: "the camera starts moving around. you can still see your character, but the ground
  *  starts moving from under your cursor. the more you trip, the more it moves and faster"): world-unit drift and a
  *  slight roll for `trip` shrooms eaten (0..5), never more than `cap` units so your character stays on screen. */
-export function tripSway(now: number, trip: number, cap = 140): { dx: number; dy: number; rot: number } {
+/** The sober sway: one shared frozen zero, so a sober frame allocates nothing (CTO E4). */
+export const NO_SWAY: Readonly<{ dx: number; dy: number; rot: number }> = Object.freeze({ dx: 0, dy: 0, rot: 0 });
+export function tripSway(now: number, trip: number, cap = 140): Readonly<{ dx: number; dy: number; rot: number }> {
   const k = Math.max(0, Math.min(1, trip / 5));
-  if (k === 0) return { dx: 0, dy: 0, rot: 0 };
+  if (k === 0) return NO_SWAY;
   const amp = Math.min(cap, 22 + 150 * k * k), w = (0.35 + 1.4 * k) / 1000; // wider and faster with every shroom
   return {
     dx: amp * Math.sin(now * w * 1.3) * Math.cos(now * w * 0.37),
