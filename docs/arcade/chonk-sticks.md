@@ -2449,6 +2449,18 @@ between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are i
   4 sub-segments, and every point stays within the radius (tested). The links run on at pitch 9 along the whole chain,
   corners included, so a bend doesn't bunch them. AD-A1: under the cap there is no bare line. Over the cap, one
   continuous iron line runs under the links, which space out at the same size.
+  - **Replaced 2026-12-17 (D6, feedback d3ff0928 "chains should round out into curves", plan step 5).** At 18 u the
+    corners still read as sharp angles. Each bend (a bounce or a walk bend) is now drawn as a curve that passes
+    through the bend itself, flat along the bend's tangent there (a bounce's mirror line: along the Wall face, the
+    fountain's rim), and joins each link up to 100 u away (at most half of each link; the tip's own link is not
+    counted, the curve is cut at the tip). Why through the bend (art-director AD4): a curve that cuts inside the
+    corner leaves the Wall by about 0.4-0.9 x its reach, so the chain would float off what it bounced on; the price
+    is a small outward swing before the cap. The shape (two cubic halves, handles 0.3 and 0.6 of the reach, points
+    picked at equal turning, joints <= 40 deg) is a table per turn built once at load. K7: a corner adds <= 8
+    points, a chain <= 64 (the corners nearest the tip and the thrower first; past that a corner stays a kink);
+    built once per snapshot into reused arrays (Float32 points); measured 0.06 ms a frame for 10 L20 Bouncy chains
+    (x4 = 0.24 <= 0.3 ms). The tip, the head's angle and a dragged chonk follow the drawn curve, so the tip never
+    leaves the chain. Server path unchanged.
 - **AD-A2.** The head lies along the drawn chain's tangent, pointing away from the thrower, and it never flips on the
   way home. Through a corner the tangent turns like the drawn curve, and the head turns at most 30 deg a frame. Tested
   at 600, 1230 and 2500 u/s, 30 Hz snapshots, 60 fps:
