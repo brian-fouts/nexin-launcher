@@ -31,7 +31,7 @@ export function bullseyeToast(e: { by: string; v: string }): string {
 
 /** The victim's kill toast: the server's headshot tip already names the thrower ("Headshot by O2: ..."). */
 export function victimToast(e: { by: string; tip?: string }): string {
-  if (e.tip?.startsWith("Headshot by")) return e.tip;
+  if (e.tip?.startsWith("Headshot by") || e.tip?.startsWith("Bled out by")) return e.tip; // (they name the killer)
   return e.tip ? `${e.by} got you. ${e.tip}` : `${e.by} got you`;
 }
 
@@ -40,7 +40,12 @@ export function victimToast(e: { by: string; tip?: string }): string {
 export function killToast(e: { kid: string; vid: string; aid?: string; how?: string; by: string; v: string; tip?: string },
   myId: string | undefined): { text: string; color: string } | null {
   if (!myId) return null;
-  if (e.kid === myId) return { text: e.how === "headshot" ? `HEADSHOT on ${e.v}! Chonk level up` : `You chomped ${e.v}! Chonk level up`, color: e.how === "headshot" ? HEADSHOT_COLOR : "#ffd43b" };
+  if (e.kid === myId) {
+    const text = e.how === "headshot" ? `HEADSHOT on ${e.v}! Chonk level up`
+      : e.how === "bleed" ? `${e.v} bled out! Chonk level up` // Bloodletter (feedback 2026-12-17 D5): "bled out"
+      : `You chomped ${e.v}! Chonk level up`;
+    return { text, color: e.how === "headshot" ? HEADSHOT_COLOR : "#ffd43b" };
+  }
   if (e.aid === myId) return { text: `Headshot assist on ${e.v}`, color: HEADSHOT_COLOR };
   if (e.vid === myId) return { text: victimToast(e), color: "#ff8787" };
   return null;

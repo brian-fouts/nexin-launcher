@@ -43,6 +43,8 @@ describe("Chonk Sticks headshot text (step 7 Done means 4)", () => {
     expect(victimToast({ by: "Ann", tip })).toBe(tip);
     expect(victimToast({ by: "Ann", tip: "Ann: no upgrades" })).toBe("Ann got you. Ann: no upgrades");
     expect(victimToast({ by: "Ann" })).toBe("Ann got you");
+    const bled = "Bled out by Ann: Health outlasts the Bloodletter"; // Bloodletter (feedback 2026-12-17 D5)
+    expect(victimToast({ by: "Ann", tip: bled })).toBe(bled);
   });
 });
 
@@ -50,6 +52,7 @@ describe("kill toasts by how (headshot tuning brief item 5)", () => {
   const base = { kid: "k", vid: "v", by: "Kat", v: "Vic" };
   it("the killer of a headshot sees HEADSHOT, of a chomp the chomp line", () => {
     expect(killToast({ ...base, how: "headshot", aid: "a" }, "k")?.text).toBe("HEADSHOT on Vic! Chonk level up");
+    expect(killToast({ ...base, how: "bleed" }, "k")?.text).toBe("Vic bled out! Chonk level up");
     expect(killToast({ ...base, how: "chomp" }, "k")?.text).toBe("You chomped Vic! Chonk level up");
   });
   it("the first-hook teammate sees the assist; others see nothing", () => {
