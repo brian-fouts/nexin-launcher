@@ -201,6 +201,23 @@ I2 A* is time-sliced:
    - a stale path is repaired lazily when the next waypoint becomes blocked, not on every version bump
    - tests: 60 simultaneous requests finish within 10 ticks with ≤ 3 000 expansions each tick, and a cache hit costs
      0 expansions
+I2b (cto step 5 review 2026-12-17, measured on the Mac at 23347d72): a saturated `PathQueue.run()` (3 000
+   expansions) costs 50-70 ms Mac (17-23 µs an expansion), so the 3 000 count above is not affordable in Python. From
+   now on the budget is time, checked in pytest:
+   - a saturated `run()` ≤ 1.5 ms Mac (≈ 4 ms Pi); `BUDGET` is whatever count meets that after the inner loop is made
+     cheap (target ≤ 5 µs an expansion Mac: flat index deltas, one passability bytearray per layer, inline corner check)
+   - a request to an unreachable goal fails fast: per-request cap ≈ 8 × octile cell distance + 400 expansions (or
+     component labels); a walled-off goal finishes (path None) within 2 ticks
+   - requests share the budget round-robin (≤ 300 a request a tick), so one long search never blocks the rest
+   - an in-flight request is not restarted on a `nav_version` bump (lazy repair covers it)
+   - lazy repair checks the cells along the segment to the next waypoint once per `nav_version` (not only the
+     waypoint cell), plus a stuck check (no progress for 1 s → new request)
+I1b Building rebuild on the client: a static change re-merges only what changed (per-chunk merge or InstancedMesh per
+   kind × material × stage), ≤ 4 ms at 200 buildings; gate leaves and bells are instanced, so buildings stay ≤ 30 draw
+   calls (R1) with 20 gates. The artist's kit (`src/art/fangBuildings.ts`) must keep: geometry built once per
+   kind × stone (kit cache), the shared material set, the placement origin/yaw and stage scaling of `placeOf`/`STAGE_H`,
+   the fit inside shade box + 0.3 m, and R2 caps per kit (wall/gate ≤ 300 tris, tower/storehouse ≤ 2.5k, torch ≤ 200;
+   a vitest counts them).
 I3 Bots and units think ≤ 4 Hz:
    - each bot gets a tick offset (`tick % 5 == slot`), so 12 bots spread over 5 ticks
    - villager job choice runs on a timer, not per tick
