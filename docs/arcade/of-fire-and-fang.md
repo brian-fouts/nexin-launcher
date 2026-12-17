@@ -1011,6 +1011,20 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    99.1% / 0; 0.95 ok 98.94% / 6; 0.99 ok 98.82% / 34 / group 3. FAIL (>= 20 deg, one isolated far cell each, unchanged
    since the round 2 PASS): 0.25 99.32% (291,137 server-only), 0.5 99.22% (255,197 server-only, 5 cells in), 0.3 + 26
    built 99.27%. Open for the cto: these three single cells.
+   **Three cells fixed, round rocks (art-director FAIL on 261c3983), no harness loosened:** the cause was the
+   harness readout, not the casters: 4 px per cell put the cell centre on a pixel corner, so the drawn side was read
+   0.25 m off the point the server tests, which flipped cells on thin slivers of shade. `MASK_PX` = 5 now (a pixel
+   centre on every cell centre). With it the casters agree exactly: the server (and `ClientShade`) ray-test the
+   drawn proxies themselves (`fang_crowns.ray_hits`: the 20-face icosahedron x 1.18 and the 12-side cone, by face
+   planes; the smooth shapes stay as `smooth_hits`), and a ray counts as shade only if it passes `SHADE_MARGIN`
+   0.02 m (half a shadow texel) inside every face, so a 4 mm graze (291,141) is sun on both sides. Boulders cast
+   from an ellipsoid fitted to the drawn rock (`ROCK_FIT`: rockGeometry's bounding box per seed, vitest recomputes
+   it; same polyhedron as the crowns) instead of their box, so no more sharp rectangles or a shadow off the rock's
+   base; ruins and buildings keep boxes. SH10 then split area A's two caves at dusk (bucket 65): the west shoulder
+   rock's box corner had been linking them, so its height goes 3.5 -> 4.5 m (map hash 887d951f -> a4dd562d). Worst
+   gaps: A 11.7 m @ bucket 29 (was @34), B 6.0 m @29, C 0. Layer file v2 regenerated. Mask, all 8 cases pass: 0.01
+   99.87% / 0 far, 0.05 99.89% / 1, 0.25 99.91% / 0, 0.5 99.94% / 0, 0.75 99.94% / 0, 0.95 99.89% / 1, 0.99 99.85% /
+   0, 0.3 + 26 built 99.91% / 0.
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,

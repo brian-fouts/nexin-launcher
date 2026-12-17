@@ -24,7 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "arcade-backend"))
 sys.path.insert(0, str(ROOT / "sdk" / "python"))
-from arcade.games import fang, fang_crowns, fang_maps, fang_sun  # noqa: E402
+from arcade.games import fang, fang_crowns, fang_maps, fang_shade, fang_sun  # noqa: E402
 
 OUT = ROOT / "arcade-frontend" / "src" / "games"
 
@@ -97,7 +97,8 @@ def shade_samples():
     return {"lift": fang_shade_mod().LIFT, "cover_r": fang_shade_mod().COVER_R, "roofed": list(fang_shade_mod().ROOFED),
             "pool_edge": fang_sun.POOL_EDGE, "light": {k: getattr(fang_sun, k) for k in (
                 "SUN_LIGHT", "SHADE_LIGHT", "DEEP_LIGHT", "MOON_LIGHT", "MOON_SHADE_LIGHT", "T_DETECT")},
-            "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light}
+            "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light,
+            "rock_fit": [list(f) for f in fang_crowns.ROCK_FIT], "ico_axis": fang_crowns.ICO_AXIS}
 
 
 def pack_bits(cells) -> str:
@@ -136,15 +137,18 @@ def shade_mask():
         dyn = s.dyn.full(b) if c == len(MASK_SHARES) else None
         cells = [1 if st[k] or (dyn is not None and dyn[k]) else 0 for k in range(s.w * s.h)]
         az, el = fang_sun.bucket_sun(b)
-        # cells whose centre is inside a caster's own box: nobody stands there, and the drawn solid (a rock sunk in
+        # cells whose centre is inside a caster's own box or a boulder's ellipsoid: nobody stands there, and the drawn solid (a rock sunk in
         # the ground, a wall) shades its inside only by its back faces, so the inside is left out of the check
-        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"]]
+        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"]]  # a rock's box still blocks walking
+        rocks = [k for key, (k, _) in s.casters.items() if key[0] == "o" and k[0] == "crown"]  # fitted ellipsoids
         if dyn is not None:
             boxes += [bb.box[:4] for bb in allb if bb.box]
         solid = [0] * (s.w * s.h)
         for k in range(s.w * s.h):
             x, y = s.cell_center(k)
-            if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in boxes):
+            pz = fang_maps.ground(g.m, x, y) + fang_shade.LIFT
+            if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in boxes) or any(
+                    fang_crowns.inside(k[1], *k[2:7], x, y, pz, k[9]) for k in rocks):
                 solid[k] = 1
         cases.append({"u": u, "bucket": b, "sun": [round(az, 6), round(el, 6)],
                       "buildings": rows if dyn is not None else [], "layer": pack_bits(cells), "solid": pack_bits(solid)})

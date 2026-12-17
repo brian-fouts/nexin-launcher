@@ -109,9 +109,167 @@ def _cone_hits(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz) -> bool:
     return False
 
 
-def ray_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:
-    """Does the ray from (px, py, pz) along (dx, dy, dz) (toward the sun; any length) meet the proxy? Map axes (x east,
-    y north, z up). (cx, cy, cz) = the ellipsoid's centre / the cone's base centre, absolute."""
+# --- the drawn proxies, exactly (cto SH7, verifier 6a: a smooth ellipsoid on the server and a 20-face polyhedron on the
+# client disagree by up to 6% of a radius, which at a 2 m cell left hiding spots nobody could see). The server tests the
+# very polyhedra the client instances (fangCrowns.ts proxyGeometries): three.js's detail-0 icosahedron of radius
+# ICO_SCALE, and its 12-segment cone with base radius 1 / sqrt(cos 15 deg), base at 0 and apex at 1; both scaled by
+# (r_h, r_h, r_v) and never rotated. Scene axes (x, y up, z south) map to (x, -z, y).
+ICO_SCALE = 1.18
+CONE_SEGMENTS = 12
+CONE_R = 1.0 / math.sqrt(math.cos(math.pi / CONE_SEGMENTS))
+
+
+def _planes(verts, faces):
+    """Outward face planes (n, d) of a convex polyhedron round the origin: inside iff n . p <= d for every plane."""
+    out = []
+    for a, b, c in faces:
+        pa, pb, pc = verts[a], verts[b], verts[c]
+        u = [pb[i] - pa[i] for i in range(3)]
+        v = [pc[i] - pa[i] for i in range(3)]
+        n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+        ln = math.sqrt(sum(x * x for x in n))
+        n = [x / ln for x in n]
+        d = sum(n[i] * pa[i] for i in range(3))
+        if d < 0:
+            n, d = [-x for x in n], -d
+        out.append((n[0], n[1], n[2], d))
+    return out
+
+
+def _ico_planes():
+    t = (1 + math.sqrt(5)) / 2
+    raw = [-1, t, 0, 1, t, 0, -1, -t, 0, 1, -t, 0, 0, -1, t, 0, 1, t, 0, -1, -t, 0, 1, -t, t, 0, -1, t, 0, 1, -t, 0, -1,
+           -t, 0, 1]  # three.js IcosahedronGeometry
+    idx = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3,
+           4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1]
+    verts = []
+    for k in range(12):
+        x, y, z = raw[3 * k:3 * k + 3]
+        ln = math.sqrt(x * x + y * y + z * z)
+        verts.append((x / ln * ICO_SCALE, -z / ln * ICO_SCALE, y / ln * ICO_SCALE))
+    return _planes(verts, [idx[3 * f:3 * f + 3] for f in range(20)])
+
+
+def _cone_planes():
+    ring = []
+    for i in range(CONE_SEGMENTS):
+        th = 2 * math.pi * i / CONE_SEGMENTS  # three.js CylinderGeometry: x = r sin, z = r cos
+        ring.append((CONE_R * math.sin(th), -CONE_R * math.cos(th), 0.0))
+    apex = (0.0, 0.0, 1.0)
+    verts = ring + [apex, (0.0, 0.0, 0.0)]
+    faces = [(CONE_SEGMENTS, i, (i + 1) % CONE_SEGMENTS) for i in range(CONE_SEGMENTS)]
+    planes = _planes(verts, faces)
+    return planes + [(0.0, 0.0, -1.0, 0.0)]  # the base (z >= 0); the side planes pass through the apex, not the origin
+
+
+ICO_PLANES = _ico_planes()
+
+
+def _cone_side_planes():
+    # the cone's origin (base centre) lies on the base plane, so orient each side plane away from the axis instead
+    out = []
+    for nx, ny, nz, d in _cone_planes()[:-1]:
+        cx, cy, cz = 0.0, 0.0, 0.5  # a point on the axis, inside
+        if nx * cx + ny * cy + nz * cz > d:
+            nx, ny, nz, d = -nx, -ny, -nz, -d
+        out.append((nx, ny, nz, d))
+    return out + [(0.0, 0.0, -1.0, 0.0)]
+
+
+CONE_PLANES = _cone_side_planes()
+
+
+# A ray counts as hitting a proxy only if it passes at least SHADE_MARGIN metres inside every face (half a texel of
+# the 80 m / 2048 shadow map): a centimetre graze is a coin toss in the drawn shadow (verifier 6a: a 4 mm chord at a
+# cell centre counted as shade the screen showed as sun). Never more shade than is drawn.
+SHADE_MARGIN = 0.02
+
+
+def _convex_hits(planes, ox, oy, oz, ux, uy, uz, sx=1.0, sy=1.0, sz=1.0) -> bool:
+    """Ray o + t u (t >= 0) against a convex polyhedron given by its face planes (unit space; the proxy is the unit
+    one scaled by (sx, sy, sz) metres, each face pulled in by SHADE_MARGIN)."""
+    lo, hi = 0.0, math.inf
+    for nx, ny, nz, d in planes:
+        d -= SHADE_MARGIN * math.sqrt((nx / sx) ** 2 + (ny / sy) ** 2 + (nz / sz) ** 2)
+        den = nx * ux + ny * uy + nz * uz
+        num = d - (nx * ox + ny * oy + nz * oz)
+        if abs(den) < 1e-15:
+            if num < 0:
+                return False
+            continue
+        t = num / den
+        if den > 0:
+            hi = min(hi, t)
+        else:
+            lo = max(lo, t)
+        if lo > hi:
+            return False
+    return True
+
+
+def extent(shape, rh, rv):
+    """The drawn proxy's outer horizontal radius and its height range about cz: (r_out, z_lo, z_hi) offsets."""
+    if shape == CONE:
+        return rh * CONE_R, 0.0, rv
+    r = rh if shape == SPHERE else rv
+    return rh * ICO_SCALE, -r * ICO_SCALE, r * ICO_SCALE
+
+
+def ray_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz, ry=None) -> bool:
+    """Does the ray from (px, py, pz) along (dx, dy, dz) (toward the sun; any length) meet the drawn proxy? Map axes
+    (x east, y north, z up). (cx, cy, cz) = the ellipsoid's centre / the cone's base centre, absolute. `ry`: a
+    different north-south radius (the boulders' fitted ellipsoids, `rock_proxy`); r_h is then the east-west one."""
+    sv = rv if shape != SPHERE else rh
+    sy = rh if ry is None else ry
+    planes = CONE_PLANES if shape == CONE else ICO_PLANES
+    return _convex_hits(planes, (px - cx) / rh, (py - cy) / sy, (pz - cz) / sv, dx / rh, dy / sy, dz / sv, rh, sy, sv)
+
+
+def inside(shape, cx, cy, cz, rh, rv, px, py, pz, ry=None) -> bool:
+    """Is the point inside the drawn proxy (the shade mask leaves a solid's inside out of its check)?"""
+    sv = rv if shape != SPHERE else rh
+    sy = rh if ry is None else ry
+    q = ((px - cx) / rh, (py - cy) / sy, (pz - cz) / sv)
+    return all(nx * q[0] + ny * q[1] + nz * q[2] <= d for nx, ny, nz, d in (CONE_PLANES if shape == CONE else ICO_PLANES))
+
+
+# Boulders cast from an ellipsoid fitted to the drawn rock (art 1.4c, SH2; art-director 6a: a box cast a sharp
+# rectangle under a round rock, one off its base). fangScene draws occluder i of kind "rock" as rockGeometry(31 + i)
+# (a lumpy unit icosahedron with a flattened underside) scaled (w/2, h/1.1, d/2), its origin ROCK_LIFT x h above the
+# ground at the footprint's centre. ROCK_FIT[i] is that unit rock's bounding box, map axes: centre (x, y, z) and half
+# extents; vitest fangCrowns.test.ts recomputes it from rockGeometry and fails when a rock is added or reseeded. The
+# proxy is the crown ellipsoid polyhedron, centred on the box and scaled so its axis extents (ICO_AXIS x radius) are
+# the box's. Ruins (boxy) keep their box.
+ROCK_LIFT = 0.12
+ROCK_RV = 1.0 / 1.1
+ROCK_SEED = 31
+ICO_AXIS = ICO_SCALE * (1 + math.sqrt(5)) / 2 / math.sqrt(1 + ((1 + math.sqrt(5)) / 2) ** 2)  # the polyhedron's x/y/z extent
+ROCK_FIT = (
+    (0.028, 0.068, 0.206, 1.019, 1.031, 0.761),
+    (0.054, -0.004, 0.220, 1.086, 1.057, 0.773),
+    (0.110, -0.007, 0.208, 1.054, 0.983, 0.745),
+    (-0.010, -0.058, 0.252, 1.004, 1.051, 0.763),
+    (-0.075, 0.084, 0.237, 1.072, 0.999, 0.816),
+    (0.009, 0.048, 0.253, 1.094, 1.012, 0.724),
+    (0.107, -0.086, 0.194, 0.967, 0.977, 0.666),
+    (0.008, 0.009, 0.206, 1.012, 1.105, 0.768),
+    (-0.045, -0.017, 0.256, 1.038, 1.024, 0.765),
+    (-0.013, 0.025, 0.257, 1.136, 1.059, 0.804),
+    (-0.085, 0.079, 0.282, 1.006, 1.051, 0.778),
+    (0.052, -0.089, 0.298, 0.926, 0.957, 0.821),
+)
+
+
+def rock_proxy(i, o, ground):
+    """(cx, cy, cz, rx, ry, rz) of the fitted ellipsoid of rock occluder i; `ground` = the ground at its centre."""
+    fx, fy, fz, hx, hy, hz = ROCK_FIT[i]
+    sx, sy, sz = (o["x1"] - o["x0"]) / 2, (o["y1"] - o["y0"]) / 2, o["h"] * ROCK_RV
+    return ((o["x0"] + o["x1"]) / 2 + fx * sx, (o["y0"] + o["y1"]) / 2 + fy * sy, ground + ROCK_LIFT * o["h"] + fz * sz,
+            hx * sx / ICO_AXIS, hy * sy / ICO_AXIS, hz * sz / ICO_AXIS)
+
+
+def smooth_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:
+    """The smooth shapes the table describes (ellipsoid, cone): the proxies' design; `ray_hits` tests what is drawn."""
     if shape == CONE:
         return _cone_hits(cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz)
     return _ellipsoid_hits(cx, cy, cz, rh, rh if shape == SPHERE else rv, px, py, pz, dx, dy, dz)
@@ -137,28 +295,25 @@ def samples(n: int = 120, seed: int = 4242) -> list:
             mid = c[2] + (rv / 2 if shape == CONE else 0.0)  # aim around the shadow of the shape's middle
             p = (c[0] - d[0] * mid / d[2] + rng.uniform(-2, 2) * rh, c[1] - d[1] * mid / d[2] + rng.uniform(-2, 2) * rh, 0.0)
             add(shape, c + (rh, rv), p, d, "random")
-        for _ in range(n // 4):
+        for _ in range(n // 4):  # grazing pairs: 1 cm either side of the drawn polyhedron's silhouette edge
             rh = rng.uniform(1.5, 6.0)
             c = (rng.uniform(-5, 5), rng.uniform(-5, 5), rng.uniform(2, 10))
-            if shape == CONE:
-                hh = rng.uniform(4.0, 14.0)
-                a = rng.uniform(0, 2 * math.pi)
-                ex, ey = math.cos(a), math.sin(a)
-                b = (c[0] + rh * ex, c[1] + rh * ey, c[2])  # a base rim point
-                g = (-rh * ex, -rh * ey, hh)  # along the side to the apex
-                nn = math.sqrt(hh * hh + rh * rh)
-                nrm = (hh * ex / nn, hh * ey / nn, rh / nn)  # outward normal of the side
-                for sgn, kind in ((1, "graze-out"), (-1, "graze-in")):
-                    p = tuple(b[i] - 0.5 * g[i] + sgn * 0.01 * nrm[i] for i in range(3))
-                    add(shape, c + (rh, hh), p, g, kind)
-                continue
-            rv = rh if shape == SPHERE else rng.uniform(1.5, 4.5)
+            rv = rh if shape == SPHERE else rng.uniform(4.0, 14.0) if shape == CONE else rng.uniform(1.5, 4.5)
             az, el = rng.uniform(0, 2 * math.pi), math.radians(rng.uniform(8, 60))
-            dn = (math.cos(el) * math.sin(az), math.cos(el) * math.cos(az), math.sin(el))  # in the unit-sphere space
-            e = (math.cos(az), -math.sin(az), 0.0)  # perpendicular to dn
-            for sgn, kind in ((1, "graze-out"), (-1, "graze-in")):
-                k = 1.0 + sgn * 0.01 / max(rh, rv)
-                pu = tuple(e[i] * k - 3.0 * dn[i] for i in range(3))
-                p = (c[0] + pu[0] * rh, c[1] + pu[1] * rh, c[2] + pu[2] * rv)
-                add(shape, c + (rh, rv), p, (dn[0] * rh, dn[1] * rh, dn[2] * rv), kind)
+            d = (math.cos(el) * math.sin(az), math.cos(el) * math.cos(az), math.sin(el))
+            e = (math.cos(az), -math.sin(az), 0.0)  # horizontal, perpendicular to d
+            mid = (c[0], c[1], c[2] + (rv / 2 if shape == CONE else 0.0))
+
+            def at(k):
+                return tuple(mid[i] + e[i] * k - 30.0 * d[i] for i in range(3))
+
+            lo_k, hi_k = 0.0, 3.0 * rh
+            for _ in range(60):
+                k = (lo_k + hi_k) / 2
+                if ray_hits(shape, *c, rh, rv, *at(k), *d):
+                    lo_k = k
+                else:
+                    hi_k = k
+            for kk, kind in ((hi_k + 0.01, "graze-out"), (lo_k - 0.01, "graze-in")):
+                add(shape, c + (rh, rv), at(kk), d, kind)
     return out

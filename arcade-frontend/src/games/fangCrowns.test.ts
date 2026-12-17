@@ -3,7 +3,9 @@ import * as THREE from "three";
 import { Forest, buildBirch, buildOak, buildSpruce, crownHides, crownOf as leafCrown } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
-import { CONE, CONE_SEGMENTS, ELLIPSOID, KINDS, SPHERE, buildProxies, outside, proxyGeometries, rayHits, type Crown } from "./fangCrowns";
+import { CONE, CONE_SEGMENTS, ELLIPSOID, ICO_AXIS, KINDS, ROCK_FIT, ROCK_SEED, SPHERE, buildProxies, outside, proxyGeometries, proxyPlanes, rayHits, rockProxy, smoothHits, type Crown } from "./fangCrowns";
+import SHADE from "./fangShadeSamples.json";
+import { rockGeometry } from "../art/fangLand";
 
 const TABLE = (MAP as any).crown_table;
 const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
@@ -124,5 +126,56 @@ describe("crowns never hide your hero", () => {
     const src: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
     expect(src).toContain("this.forest.group.traverse((o) => { o.castShadow = false; })");
     expect(src).toContain("this.forest?.update(this.camera, this.look)");
+  });
+});
+
+describe("the drawn proxies are the casters (verifier 6a: no hiding spot the eye can't see)", () => {
+  it("rayHits tests the faceted polyhedra the renderer instances, not the smooth shapes", () => {
+    expect(proxyPlanes()[ELLIPSOID].length).toBe(20); // the detail-0 icosahedron
+    expect(proxyPlanes()[CONE].length).toBe(CONE_SEGMENTS + 1); // 12 sides + the base
+    // straight up through the ellipsoid's equator at 0.97 r: inside the smooth ellipsoid, outside the drawn facets
+    // in some direction, and the two answers differ somewhere on a ring there (the server's old 1-cell mismatches)
+    let differ = 0;
+    for (let a = 0; a < 360; a += 3) {
+      const x = 0.97 * Math.sin((a * Math.PI) / 180), y = 0.97 * Math.cos((a * Math.PI) / 180);
+      if (rayHits(ELLIPSOID, 0, 0, 0, 1, 1, x, y, -5, 0, 0, 1) !== smoothHits(ELLIPSOID, 0, 0, 0, 1, 1, x, y, -5, 0, 0, 1)) differ++;
+    }
+    expect(differ).toBeGreaterThan(0);
+  });
+});
+
+describe("boulders cast from a fitted ellipsoid (art 1.4c, art-director 6a)", () => {
+  it("ROCK_FIT is the server's table", () => {
+    const s = SHADE as any;
+    expect(ROCK_FIT).toEqual(s.rock_fit);
+    expect(ICO_AXIS).toBeCloseTo(s.ico_axis, 12);
+  });
+  it("ROCK_FIT[i] is the bounding box of the rock the scene draws for occluder i (map axes)", () => {
+    (MAP as any).occluders.forEach((o: any, i: number) => {
+      if (o.kind !== "rock") return;
+      const p = rockGeometry(ROCK_SEED + i, 3).attributes.position;
+      const mx = [-9, -9, -9], mn = [9, 9, 9];
+      for (let k = 0; k < p.count; k++) [p.getX(k), -p.getZ(k), p.getY(k)].forEach((v, j) => { mx[j] = Math.max(mx[j], v); mn[j] = Math.min(mn[j], v); });
+      const fit = [0, 1, 2].map((j) => (mx[j] + mn[j]) / 2).concat([0, 1, 2].map((j) => (mx[j] - mn[j]) / 2));
+      fit.forEach((v, j) => expect(Math.abs(v - ROCK_FIT[i][j]), `rock ${i} field ${j}`).toBeLessThan(6e-4));
+    });
+  });
+  it("the proxy's axis extents are the rock's box: ICO_AXIS is the drawn icosahedron's half width", () => {
+    const g = proxyGeometries()[ELLIPSOID];
+    g.computeBoundingBox();
+    const b = g.boundingBox!;
+    expect(b.max.x).toBeCloseTo(ICO_AXIS, 6); expect(b.max.y).toBeCloseTo(ICO_AXIS, 6); expect(b.max.z).toBeCloseTo(ICO_AXIS, 6);
+    const o = { x0: 0, y0: 0, x1: 10, y1: 6, h: 4, kind: "rock" };
+    const [cx, cy, cz, rx, ry, rz] = rockProxy(0, o, 2);
+    const [fx, fy, fz, hx, hy, hz] = ROCK_FIT[0];
+    expect(cx).toBeCloseTo(5 + fx * 5); expect(cy).toBeCloseTo(3 + fy * 3); expect(cz).toBeCloseTo(2 + 0.12 * 4 + (fz * 4) / 1.1);
+    expect(rx * ICO_AXIS).toBeCloseTo(hx * 5); expect(ry * ICO_AXIS).toBeCloseTo(hy * 3); expect(rz * ICO_AXIS).toBeCloseTo((hz * 4) / 1.1);
+  });
+  it("a round rock casts a round shadow: the old box's corner shade is gone, its middle stays", () => {
+    const o = { x0: 0, y0: 0, x1: 10, y1: 6, h: 4, kind: "rock" };
+    const [cx, cy, cz, rx, ry, rz] = rockProxy(0, o, 0);
+    const up: [number, number, number] = [0, 0, 1];
+    expect(rayHits(ELLIPSOID, cx, cy, cz, rx, rz, 5, 3, 0.05, ...up, ry)).toBe(true); // under its middle
+    expect(rayHits(ELLIPSOID, cx, cy, cz, rx, rz, 0.3, 0.3, 0.05, ...up, ry)).toBe(false); // the box's corner
   });
 });

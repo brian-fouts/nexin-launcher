@@ -3,7 +3,7 @@
 // the same casters the renderer draws shadows from: the crown proxies (fangCrowns), the occluder and building boxes, and
 // the roofed nest covers (always deep shade). fangShade.test.ts runs it on the server's samples (fangShadeSamples.json)
 // and checks the CL1 light level. Brute force over the casters: a test and debug tool, never per frame.
-import { rayHits, type Crown } from "./fangCrowns";
+import { ELLIPSOID, rayHits, rockProxy, type Crown } from "./fangCrowns";
 import { groundAt, type HeightField } from "./fangLogic";
 
 export const LIFT = 0.05; // fang_shade.LIFT: the ground point sits this far up (no self-hit on the terrain)
@@ -12,13 +12,13 @@ export const ROOFED = ["cave", "crypt", "cellar", "hollow-tree"]; // fang_shade.
 
 export interface ShadeMap {
   world: number[]; height: HeightField; trees: number[][]; crowns: Crown[];
-  occluders: { x0: number; y0: number; x1: number; y1: number; h: number }[];
+  occluders: { x0: number; y0: number; x1: number; y1: number; h: number; kind?: string }[];
   nest_areas?: { spots: { x: number; y: number; kind: string }[] }[];
 }
 /** A box caster: [x0, y0, x1, y1, h] standing on the ground at its centre (a building's or occluder's shade box). */
 export type Box = [number, number, number, number, number];
 
-type Caster = { kind: "crown"; shape: number; c: [number, number, number]; rh: number; rv: number } | { kind: "box"; lo: [number, number, number]; hi: [number, number, number] };
+type Caster = { kind: "crown"; shape: number; c: [number, number, number]; rh: number; rv: number; ry: number } | { kind: "box"; lo: [number, number, number]; hi: [number, number, number] };
 
 /** The shared point PRNG (scripts/fang-map-export.py `mulberry32`): the samples' points are drawn, not stored. */
 export function mulberry32(seed: number): () => number {
@@ -51,13 +51,17 @@ export class ClientShade {
     const g = (x: number, y: number) => groundAt(m.height, m.world[0], x, y);
     m.trees.forEach(([tx, ty], i) => {
       const [, shape, ox, oy, z, rh, rv] = m.crowns[i];
-      this.casters.push({ kind: "crown", shape, c: [tx + ox, ty + oy, g(tx, ty) + z], rh, rv });
+      this.casters.push({ kind: "crown", shape, c: [tx + ox, ty + oy, g(tx, ty) + z], rh, rv, ry: rh });
     });
     const box = (x0: number, y0: number, x1: number, y1: number, h: number) => {
       const z = g((x0 + x1) / 2, (y0 + y1) / 2);
       this.casters.push({ kind: "box", lo: [x0, y0, z], hi: [x1, y1, z + h] });
     };
-    for (const o of m.occluders) box(o.x0, o.y0, o.x1, o.y1, o.h);
+    m.occluders.forEach((o, i) => {
+      if (o.kind !== "rock") { box(o.x0, o.y0, o.x1, o.y1, o.h); return; }
+      const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, g((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
+      this.casters.push({ kind: "crown", shape: ELLIPSOID, c: [cx, cy, cz], rh: rx, rv: rz, ry });
+    });
     for (const b of boxes) box(...b);
     for (const a of m.nest_areas ?? []) for (const s of a.spots) if (ROOFED.includes(s.kind)) this.covers.push([s.x, s.y]);
   }
@@ -72,7 +76,7 @@ export class ClientShade {
     const p = [x, y, groundAt(this.m.height, this.m.world[0], x, y) + LIFT];
     let n = 0;
     for (const k of this.casters) {
-      const hit = k.kind === "crown" ? rayHits(k.shape, k.c[0], k.c[1], k.c[2], k.rh, k.rv, p[0], p[1], p[2], d[0], d[1], d[2]) : boxHits(k.lo, k.hi, p, d);
+      const hit = k.kind === "crown" ? rayHits(k.shape, k.c[0], k.c[1], k.c[2], k.rh, k.rv, p[0], p[1], p[2], d[0], d[1], d[2], k.ry) : boxHits(k.lo, k.hi, p, d);
       if (hit && ++n >= need) return n;
     }
     return n;

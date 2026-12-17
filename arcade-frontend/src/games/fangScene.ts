@@ -15,7 +15,7 @@ import { GROUND_POOLS, TexCache, flameMaterial, groundMaterial, photoMaterial, t
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
-import { KINDS, buildProxies, proxyMaterial, type Crown } from "./fangCrowns";
+import { ELLIPSOID, KINDS, buildProxies, proxyGeometries, proxyMaterial, ROCK_LIFT, ROCK_RV, ROCK_SEED, rockProxy, type Crown } from "./fangCrowns";
 import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
@@ -38,6 +38,8 @@ const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); r
 
 /** The ground chunks are also on this layer: the SH7 shadow-mask camera sees only them in its colour pass. */
 export const MASK_LAYER = 5;
+/** SH7 mask: pixels per grid cell in the readout, odd so a pixel centre sits on each cell centre (the server samples there). */
+export const MASK_PX = 5;
 /** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
 export const GROUND_POOL_GAIN = 0.45;
 
@@ -373,7 +375,7 @@ export class FangScene {
       const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2, w = o.x1 - o.x0, d = o.y1 - o.y0;
       const p = at(cx, cy);
       if (o.kind === "rock") {
-        const g = rockGeometry(31 + i, 3).scale(w / 2, o.h / 1.1, d / 2).translate(p.x, p.y + o.h * 0.12, p.z);
+        const g = rockGeometry(ROCK_SEED + i, 3).scale(w / 2, o.h * ROCK_RV, d / 2).translate(p.x, p.y + o.h * ROCK_LIFT, p.z);
         rocks.push(g);
       } else {
         ruins.push(roughBox(w, o.h, d, 61 + i, 0.12, o.h * 0.35).translate(p.x, p.y + o.h / 2 - 0.2, p.z));
@@ -384,10 +386,20 @@ export class FangScene {
     if (rocks.length) this.keep(new THREE.Mesh(mergeGeometries(rocks)!, rock), false);
     if (ruins.length) this.keep(new THREE.Mesh(mergeGeometries(ruins)!, crypt), false);
     rocks.concat(ruins).forEach((g) => g.dispose());
-    const boxes = (MAP.occluders as any[]).map((o) => {
+    // boulders cast from their fitted ellipsoid (fang_crowns.rock_proxy, the crown ellipsoid polyhedron), ruins from
+    // their box: the same casters as the server's shade (art 1.4c, art-director 6a)
+    const ball = proxyGeometries()[ELLIPSOID];
+    const boxes = (MAP.occluders as any[]).map((o, i) => {
+      if (o.kind === "rock") {
+        const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
+        const [sx, sz] = toScene(cx, cy);
+        return ball.clone().scale(rx, rz, ry).translate(sx, cz, sz); // non-indexed, like the box below
+      }
       const [sx, sz] = toScene((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2);
-      return new THREE.BoxGeometry(o.x1 - o.x0, o.h, o.y1 - o.y0).translate(sx, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) + o.h / 2, sz);
+      const b = new THREE.BoxGeometry(o.x1 - o.x0, o.h, o.y1 - o.y0).translate(sx, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) + o.h / 2, sz);
+      return b.toNonIndexed();
     });
+    ball.dispose();
     if (boxes.length) {
       const px = new THREE.Mesh(mergeGeometries(boxes)!, proxyMaterial());
       px.name = "occluder-proxy";
@@ -711,7 +723,9 @@ export class FangScene {
    *  ShadowMaterial on white, read at each cell centre (dark = shaded). Restores the scene after. */
   shadowMask(sunAzEl: [number, number], g: { x0: number; y0: number; w: number; h: number; c: number }, tile = 60): Uint8Array {
     const out = new Uint8Array(g.w * g.h), r = this.renderer, { sun } = this.rig;
-    const n = Math.round(tile / g.c), px = 4, size = n * px, half = (n * g.c) / 2;
+    // px odd: one pixel's centre is each cell's centre (with 4 the centre fell on a pixel corner and the read was
+    // 0.25 m off it, which flipped cells on thin shade the server counts at the centre: verifier 6a)
+    const n = Math.round(tile / g.c), px = MASK_PX, size = n * px, half = (n * g.c) / 2;
     const rt = new THREE.WebGLRenderTarget(size, size);
     const cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 2000);
     cam.layers.set(MASK_LAYER);

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import map from "./fangMap.json";
 import samples from "./fangShadeSamples.json";
+import { CONE, SHADE_MARGIN, rayHits } from "./fangCrowns";
 import { ClientShade, COVER_R, LIFT, ROOFED, maskBand, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
 import { BUCKETS, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, POOL_EDGE, SHADE_LIGHT, SUN_LIGHT, T_DETECT, light, pool, sunOf } from "./fangSun";
 
@@ -108,5 +109,23 @@ describe("the SH7 harness verdict (scripts/fang-shade-mask.mjs)", () => {
   });
   it("unpacks the export's bit layers", () => {
     expect([...unpackBits(btoa(String.fromCharCode(0b101, 0b1)), 10)]).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
+  });
+});
+
+describe("SH7 mask readout samples where the server does (verifier 6a)", () => {
+  it("the mask reads one pixel centred on each cell centre (odd pixels per cell)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const src: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    const px = Number(/export const MASK_PX = (\d+);/.exec(src)?.[1]);
+    expect(px % 2).toBe(1);
+    expect(src).toContain("px = MASK_PX");
+    // the cell centre (i + 0.5) * px floors to the pixel whose centre it is
+    for (let i = 0; i < 20; i++) expect(Math.floor((i + 0.5) * px) + 0.5).toBeCloseTo((i + 0.5) * px, 9);
+  });
+  it("a centimetre graze is sun on the client too (SHADE_MARGIN, the server's)", () => {
+    const rb = 2 / Math.sqrt(Math.cos(Math.PI / 12)), hh = 5, tip = hh - (SHADE_MARGIN * Math.hypot(hh, rb)) / rb;
+    expect(rayHits(CONE, 0, 0, 0, 2, hh, -9, 0, tip + 0.005, 1, 0, 0)).toBe(false);
+    expect(rayHits(CONE, 0, 0, 0, 2, hh, -9, 0, tip - 0.05, 1, 0, 0)).toBe(true);
   });
 });

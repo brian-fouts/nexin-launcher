@@ -202,7 +202,15 @@ def young(g, pid="v0", x=None, y=None):
 
 
 def edge_cell(g, lost_in=1):
-    """A walkable cell near the village shaded in the current bucket but sunlit `lost_in` buckets later."""
+    """A walkable cell near the village shaded in the current bucket but sunlit `lost_in` buckets later, on a straight
+    shade edge (the cells one step toward the sun are sunlit) when the map has one, else any such cell."""
+    try:
+        return _edge_cell(g, lost_in, True)
+    except AssertionError:
+        return _edge_cell(g, lost_in, False)
+
+
+def _edge_cell(g, lost_in, straight):
     b = g.bucket_at(g.t)
     s, nav = g.shade, g.nav
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
@@ -212,7 +220,12 @@ def edge_cell(g, lost_in=1):
             if k < 0 or not nav.walk[k]:
                 continue
             x, y = nav.center(k)
+            sx, sy, _ = fang_sun.sun_vector(*g.sun)
+            sl = math.hypot(sx, sy)
+            ahead = (x + CELL * sx / sl, y + CELL * sy / sl)  # one cell toward the sun: sunlit now (a real edge)
             if (s.cell_shaded(b, k) and not s.cell_shaded(b + lost_in, k) and s.in_shade(x, y, g.sun)
+                    and not (straight and any(s.in_shade(ahead[0] + q * sy / sl * CELL, ahead[1] - q * sx / sl * CELL, g.sun)
+                                for q in (-1, 0, 1)))  # a straight edge: no shade to slide along toward the sun
                     and all(nav.walk[k + o] for o in (1, -1, nav.w, -nav.w))):
                 return x, y
     raise AssertionError("no edge cell")

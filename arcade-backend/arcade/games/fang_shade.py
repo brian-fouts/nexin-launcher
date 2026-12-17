@@ -43,7 +43,7 @@ ROOFED = ("cave", "crypt", "cellar", "hollow-tree")  # nest spot kinds with a ro
 COVER_R = 2.0  # a roofed cover's radius round its spot (one nav cell + a body)
 SLICE = 10  # buildings a tick into a coming bucket's dynamic layer (SH4 cap 25; 10 keeps a slicing tick ~0.3 ms Mac)
 TILE = 16.0  # ground min/max tiles: bound a caster's shadow reach by the ground near it
-LAYER_VERSION = 1  # bump when the layer's maths change (the offline file goes stale)
+LAYER_VERSION = 2  # 2: drawn polyhedra + rock ellipsoids (6a); bump when the layer's maths change (the offline file goes stale)
 HERE = Path(__file__).resolve().parent
 
 
@@ -64,21 +64,27 @@ def _box_hits(x0, y0, z0, x1, y1, z1, px, py, pz, dx, dy, dz) -> bool:
     return True
 
 
+def outer(k) -> float:
+    """A crown/rock proxy caster's outer horizontal radius (the drawn polyhedron pokes out of r_h)."""
+    return max(k[5], k[9]) * (fang_crowns.CONE_R if k[1] == fang_crowns.CONE else fang_crowns.ICO_SCALE)
+
+
 def _hits(k, x, y, pz, ux, uy, rise, dx, dy, dz) -> bool:
     """One caster against the ray from (x, y, pz) along d (ground track u, `rise` metres up per metre along it)."""
     if k[0] == "crown":
-        _, shape, cx, cy, cz, rh, rv, lo, hi = k
-        # cheap reject (a vertical cylinder around the proxy): the track's stretch within rh of its axis, and the ray's
-        # height over that stretch against the proxy's height range
+        _, shape, cx, cy, cz, rh, rv, lo, hi, ry = k
+        # cheap reject (a vertical cylinder around the drawn proxy, radius ro): the track's stretch within ro of its
+        # axis, and the ray's height over that stretch against the proxy's height range
+        ro = outer(k)
         ax, ay = cx - x, cy - y
         s = ax * ux + ay * uy
         off2 = ax * ax + ay * ay - s * s
-        if off2 > rh * rh:
+        if off2 > ro * ro:
             return False
-        half = math.sqrt(rh * rh - off2)
+        half = math.sqrt(ro * ro - off2)
         if s + half < 0 or pz + (s - half) * rise > hi or pz + (s + half) * rise < lo:
             return False
-        return fang_crowns.ray_hits(shape, cx, cy, cz, rh, rv, x, y, pz, dx, dy, dz)
+        return fang_crowns.ray_hits(shape, cx, cy, cz, rh, rv, x, y, pz, dx, dy, dz, ry)
     return _box_hits(*k[1:], x, y, pz, dx, dy, dz)
 
 
@@ -132,10 +138,17 @@ class Shade:
             _kind, shape, ox, oy, z, rh, rv = c
             cx, cy = tx + ox, ty + oy
             g = fang_maps.ground(m, tx, ty)
-            lo, hi = (g + z, g + z + rv) if shape == fang_crowns.CONE else (g + z - rv, g + z + rv)
-            self._add(("t", i), ("crown", shape, cx, cy, g + z, rh, rv, lo, hi), cx - rh, cy - rh, cx + rh, cy + rh)
+            ro, zlo, zhi = fang_crowns.extent(shape, rh, rv)  # the drawn polyhedron's bounds (it pokes out of r_h)
+            lo, hi = g + z + zlo, g + z + zhi
+            self._add(("t", i), ("crown", shape, cx, cy, g + z, rh, rv, lo, hi, rh), cx - ro, cy - ro, cx + ro, cy + ro)
         for i, o in enumerate(m["occluders"]):
-            self.add_box(("o", i), o["x0"], o["y0"], o["x1"], o["y1"], o["h"])
+            if o["kind"] == "rock":  # a round boulder casts from its fitted ellipsoid (art 1.4c); ruins stay boxes
+                cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
+                k = ("crown", fang_crowns.ELLIPSOID, cx, cy, cz, rx, rz, cz - rz * fang_crowns.ICO_SCALE, cz + rz * fang_crowns.ICO_SCALE, ry)
+                ox, oy = rx * fang_crowns.ICO_SCALE, ry * fang_crowns.ICO_SCALE
+                self._add(("o", i), k, cx - ox, cy - oy, cx + ox, cy + oy)
+            else:
+                self.add_box(("o", i), o["x0"], o["y0"], o["x1"], o["y1"], o["h"])
         # static=False: compute every bucket here (the offline script); None: the shared file-backed layers
         self.static = StaticLayers(self) if static is False else static if static is not None else StaticLayers.for_map(m, self)
         self.dyn = DynLayer(self)
@@ -150,7 +163,7 @@ class Shade:
         cells = self._span(x0, y0, x1, y1)
         self.casters[key] = (caster, cells)
         self.version += 1
-        top = caster[-1] if caster[0] == "crown" else caster[6]
+        top = caster[8] if caster[0] == "crown" else caster[6]
         self.max_top = max(self.max_top, top)
         for c in cells:
             self.cells.setdefault(c, []).append(key)
@@ -277,7 +290,8 @@ class Shade:
         flat = math.hypot(dx, dy)
         ux, uy, rise = dx / flat, dy / flat, dz / flat
         if k[0] == "crown":
-            cx, cy, rh, lo, hi = k[2], k[3], k[5], k[7], k[8]
+            cx, cy, lo, hi = k[2], k[3], k[7], k[8]
+            rh = outer(k)
             bx0, by0, bx1, by1 = cx - rh, cy - rh, cx + rh, cy + rh
         else:
             bx0, by0, lo, bx1, by1, hi = k[1:]

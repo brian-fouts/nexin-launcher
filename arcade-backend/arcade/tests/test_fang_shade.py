@@ -173,3 +173,46 @@ def test_watch_bots_shows_every_unit():
     g.begin()
     g.step(1 / g.TICK)
     assert g.bots_only() and len(uids(g.view(None))) == len(g.units)
+
+
+def test_boulders_cast_from_their_fitted_ellipsoid_and_ruins_from_their_box():
+    """art 1.4c / art-director 6a: a round rock casts a round shadow (no box corners), on its base; ruins stay boxes."""
+    m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+    s = fang_shade.Shade(m)
+    for i, o in enumerate(m["occluders"]):
+        k = s.casters[("o", i)][0]
+        assert k[0] == ("crown" if o["kind"] == "rock" else "box"), (i, o)
+        if o["kind"] != "rock":
+            continue
+        cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
+        assert k[1] == fang_crowns.ELLIPSOID and k[2:7] == (cx, cy, cz, rx, rz) and k[9] == ry
+        # centred on its footprint within the drawn rock's lumps, and its bottom under the ground (on its base)
+        assert abs(cx - (o["x0"] + o["x1"]) / 2) < 0.12 * (o["x1"] - o["x0"]) and abs(cy - (o["y0"] + o["y1"]) / 2) < 0.12 * (o["y1"] - o["y0"])
+        assert cz - rz * fang_crowns.ICO_AXIS < fang_maps.ground(m, cx, cy)
+        # straight up: under the middle is shade, the box's corner is sun
+        z0 = fang_maps.ground(m, cx, cy) + fang_shade.LIFT
+        assert fang_crowns.ray_hits(k[1], cx, cy, cz, rx, rz, cx, cy, z0, 0, 0, 1, ry)
+        assert not fang_crowns.ray_hits(k[1], cx, cy, cz, rx, rz, o["x0"] + 0.2, o["y0"] + 0.2, z0, 0, 0, 1, ry)
+
+
+def test_the_server_tests_the_drawn_polyhedra():
+    """verifier 6a: the server's crown test is the faceted proxy the client draws (20-face icosahedron, 12-side cone)."""
+    assert len(fang_crowns.ICO_PLANES) == 20 and len(fang_crowns.CONE_PLANES) == fang_crowns.CONE_SEGMENTS + 1
+    # a vertical ray at 0.97 r: inside the smooth sphere; the facets (inradius 0.938 r) miss some
+    hits = [fang_crowns.ray_hits(fang_crowns.SPHERE, 0, 0, 0, 1, 1, 0.97 * math.sin(a), 0.97 * math.cos(a), -5, 0, 0, 1)
+            for a in [k * math.pi / 60 for k in range(120)]]
+    smooth = [fang_crowns.smooth_hits(fang_crowns.SPHERE, 0, 0, 0, 1, 1, 0.97 * math.sin(a), 0.97 * math.cos(a), -5, 0, 0, 1)
+              for a in [k * math.pi / 60 for k in range(120)]]
+    assert all(smooth) and hits != smooth
+    assert fang_crowns.inside(fang_crowns.CONE, 0, 0, 0, 2, 5, 0, 0, 1) and not fang_crowns.inside(fang_crowns.CONE, 0, 0, 0, 2, 5, 0, 0, 5.1)
+
+
+def test_a_centimetre_graze_is_not_shade():
+    """verifier 6a: a ray must pass SHADE_MARGIN inside the drawn proxy; a 4 mm chord (a coin toss on screen) is sun."""
+    m = fang_crowns.SHADE_MARGIN
+    # sideways past a cone proxy's apex: the margin pulls each face in by m, so the tip drops by m / sin(half angle)
+    rb, hh = 2.0 * fang_crowns.CONE_R, 5.0
+    tip = hh - m * math.hypot(hh, rb) / rb
+    assert not fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, tip + 0.005, 1, 0, 0)
+    assert fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, tip - 0.05, 1, 0, 0)
+    assert fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, 4.0, 1, 0, 0)
