@@ -304,3 +304,9 @@ with the full-speed turn rate, so D shrinks to 41 u (fast 67). Client: `iceTeach
 lines in the HUD log; the level toast is gone). Art (AD7, shared ice art): boulders and rock props keep snow only on
 their flattest top (`ROCK_SNOW` 0.84-0.98) in darker grey granite, and the bank's foot is shaded cold blue, so a bank
 reads as soft snow and rock as rock at the game camera. Review shots: `arcade-frontend/tools/ice-review`.
+
+**Step 8 fix round 1 (art-director, 2026-12-17).** Rocks: mid-grey granite (`ROCK_COLOR`, `ROCK_FILL` lifts the shadow
+side, ~45-50% value at the game camera, never below ~40%), stronger grain, snow only as one soft cap on the top of the
+rock (`rockSnow`: height past `ROCK_SNOW` 0.91-0.97 and facing up; <= 35% from above, none down the sides). Bank lip
+(`iceBankLip.ts`): on the exact collision edge, a 2.5 px bright line inside the snow and a 2 px cold shade on the path,
+Ice only (Polar unchanged). Teach rows <= 46 characters; level hints are word-wrapped into rows of <= 46 (`wrapLog`).

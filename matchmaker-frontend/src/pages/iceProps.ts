@@ -3,7 +3,7 @@
 // iceLand.ts places them. Shared art: arcade-frontend/src/art keeps an identical copy (scripts/tests/test_shared_art.sh).
 import * as THREE from 'three'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { ROCK_SHAPES, ROCK_SNOW, noise2, smoothstep, type Prop } from './terrainLogic'
+import { ROCK_SHAPES, rockSnow, noise2, type Prop } from './terrainLogic'
 
 export type PropMats = { snow: THREE.Material; rock: THREE.Material; bark: THREE.Material; ice: THREE.Material }
 type Own = <X extends { dispose(): void }>(x: X) => X
@@ -34,13 +34,15 @@ export function buildRock(shape: keyof typeof ROCK_SHAPES, size: number, seed: n
   out.add(shadowed(new THREE.Mesh(g, mats.rock)))
   // the snow cap: the same rock pushed out a little where it faces up and sunk inside it elsewhere, so the snow's
   // edge is a smooth line across the rock (with a noisy wobble), not a ragged row of triangles
+  g.computeBoundingBox()
+  const yLo = g.boundingBox!.min.y, yHi = g.boundingBox!.max.y
   const cap = own(g.clone())
   const cp = cap.attributes.position as THREE.BufferAttribute, nrm = g.attributes.normal as THREE.BufferAttribute
   const n = new THREE.Vector3()
   for (let i = 0; i < cp.count; i++) {
     v.fromBufferAttribute(cp, i)
     n.fromBufferAttribute(nrm, i)
-    const w = smoothstep(ROCK_SNOW[0], ROCK_SNOW[1], n.y + 0.3 * (noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4) - 0.5)) // AD7: grey rock, snow on top
+    const w = rockSnow(n.y, (v.y - yLo) / (yHi - yLo || 1), noise2(v.x * 2.5 + seed, v.z * 2.5, seed + 4)) // AD7: grey rock, one cap on top
     v.addScaledVector(n, size * (0.07 * w - 0.12 * (1 - w)))
     cp.setXYZ(i, v.x, v.y, v.z)
   }

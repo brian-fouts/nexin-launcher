@@ -59,9 +59,17 @@ export type Shape = { drift: number; depth: number; tile: number; rim?: number }
 /** A tile is 2 m; drifts reach ~1.4 m (head height on someone who fell in), water is 1.2 m down. */
 // rim: the puffy snowbank lip right at the edge of the paths (owner's Ice Escape reference shots: every lane is walled
 // by a lumpy raised snowbank that casts a soft shadow onto the ice)
-/** Where a rock's snow cap starts and is full, by its surface's up-normal (AD7 2026-12-17: only the flattest top holds
- * snow, so from above a rock reads as grey rock, not as a lump of the deadly snow bank). */
-export const ROCK_SNOW: [number, number] = [0.84, 0.98]
+/** Where a rock's snow cap starts and is full, by height up the rock (AD7 2026-12-17: only the top holds snow, so from
+ * above a rock reads as grey rock, not as a lump of the deadly snow bank). */
+export const ROCK_SNOW: [number, number] = [0.91, 0.97]
+/** How much noise wobbles the cap's edge (small: one soft-edged cap on top, no white flecks down the sides). */
+export const ROCK_SNOW_WOBBLE = 0.08
+/** How much snow (0..1) a rock vertex holds (art-director, step 8 fix round 1: one soft-edged cap on the top of the
+ *  rock, at most ~35% of it from above, none down the sides): by its height up the rock (`yFrac` 0 bottom .. 1 top,
+ *  past ROCK_SNOW), only where the surface faces up (`ny`); `wob` 0..1 is noise for a soft, uneven edge. */
+export function rockSnow(ny: number, yFrac: number, wob: number): number {
+  return smoothstep(ROCK_SNOW[0], ROCK_SNOW[1], yFrac + ROCK_SNOW_WOBBLE * (wob - 0.5)) * smoothstep(0.45, 0.7, ny)
+}
 export const ICE_SHAPE: Shape = { drift: 1.4, depth: 1.2, tile: 2, rim: 0.5 }
 
 /**

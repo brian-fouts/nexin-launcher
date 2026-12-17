@@ -23,6 +23,7 @@ import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 import { bandForward, drawBands } from "./shroomBands";
 import { IceTeach, levelLines } from "./iceTeach";
+import { BankLip } from "./iceBankLip";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -83,6 +84,7 @@ export default function escape(c: GameCtx): GameClient {
   const aiming: typeof aims = [];
   let levelShown = -1;
   const iceTeach = new IceTeach(); // Ice: each mechanic explained once, in the log
+  let lip: BankLip | null = null, lipKey: unknown = null; // Ice: the bank lip of the level shown (built once a level)
   // the WebGL canvas (ice board or the cast) and a 2D overlay are layers over c.canvas, never copied into it (step 1b):
   // one world -> screen matrix a frame (camera + trip) for all of them (escapeLayers.ts)
   const layers = new EscapeLayers(c.canvas);
@@ -463,6 +465,10 @@ export default function escape(c: GameCtx): GameClient {
         const [x0, y0, x1, y1] = view.map(Math.floor);
         const vw2 = Math.min(tiles.width - x0, x1 - x0 + 1), vh2 = Math.min(tiles.height - y0, y1 - y0 + 1);
         if (vw2 > 0 && vh2 > 0) g2.drawImage(tiles, x0, y0, vw2, vh2, x0, y0, vw2, vh2);
+      }
+      if (land && !g.rules.sugar && !g.rules.boots) { // Ice: the exact deadly edge over the board's soft snow (AD fix, step 8)
+        if (lipKey !== g.lvl.v) { lip = new BankLip(g.lvl.map, T); lipKey = g.lvl.v; }
+        lip!.draw(g2, view, f.s);
       }
       frameNow = now;
       if (trippy) { // the ground keeps the damage, and shows where the next hit lands (no rings: docs/art/shroom-world.md)

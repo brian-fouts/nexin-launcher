@@ -3,7 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import escapeSrc from "./escape.ts?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { ICE_TEACH, IceTeach, levelLines } from "./iceTeach";
+import { ICE_TEACH, IceTeach, LOG_CHARS, levelLines, wrapLog } from "./iceTeach";
+import levelsPy from "../../../arcade-backend/arcade/games/levels.py?raw";
 
 const T = 32;
 // a little lake: plain ice, then mirror, fast, black ice, a portal and a milestone in a row
@@ -15,20 +16,20 @@ const RULES = { boost: true, skates: "fm" };
 describe("IceTeach: each new thing explained once, at first touch", () => {
   it("the snow rule first, then each surface/object the first time you're on it, never twice", () => {
     const t = new IceTeach();
-    expect(t.next(at(1, 1), tileAt, RULES)).toEqual([ICE_TEACH.snow]); // on the start pad
-    expect(t.next(at(2, 1, { ice: true }), tileAt, RULES)).toEqual([ICE_TEACH.boost]);
-    expect(t.next(at(3, 1, { ice: true }), tileAt, RULES)).toEqual([ICE_TEACH.m]);
+    expect(t.next(at(1, 1), tileAt, RULES)).toEqual([...ICE_TEACH.snow]); // on the start pad
+    expect(t.next(at(2, 1, { ice: true }), tileAt, RULES)).toEqual([...ICE_TEACH.boost]);
+    expect(t.next(at(3, 1, { ice: true }), tileAt, RULES)).toEqual([...ICE_TEACH.m]);
     expect(t.next(at(3, 1, { ice: true }), tileAt, RULES)).toEqual([]);
-    expect(t.next(at(4, 1, { ice: true }), tileAt, RULES)).toEqual([ICE_TEACH.f]);
-    expect(t.next(at(5, 1, { ice: true }), tileAt, RULES)).toEqual([ICE_TEACH.u]);
-    expect(t.next(at(1, 2), tileAt, RULES)).toEqual([ICE_TEACH.T]);
-    expect(t.next(at(2, 2, { sk: true }), tileAt, RULES)).toEqual([ICE_TEACH.M, ICE_TEACH.skates]);
+    expect(t.next(at(4, 1, { ice: true }), tileAt, RULES)).toEqual([...ICE_TEACH.f]);
+    expect(t.next(at(5, 1, { ice: true }), tileAt, RULES)).toEqual([...ICE_TEACH.u]);
+    expect(t.next(at(1, 2), tileAt, RULES)).toEqual([...ICE_TEACH.T]);
+    expect(t.next(at(2, 2, { sk: true }), tileAt, RULES)).toEqual([...ICE_TEACH.M, ...ICE_TEACH.skates]);
     for (const [c, r] of [[3, 1], [4, 1], [5, 1], [1, 2], [2, 2]]) expect(t.next(at(c, r, { ice: true, sk: true }), tileAt, RULES)).toEqual([]);
   });
 
   it("nothing for a downed player or a spectator but the snow rule; no boost/skates lines without those rules", () => {
     const t = new IceTeach();
-    expect(t.next(at(3, 1, { al: false }), tileAt, RULES)).toEqual([ICE_TEACH.snow]);
+    expect(t.next(at(3, 1, { al: false }), tileAt, RULES)).toEqual([...ICE_TEACH.snow]);
     expect(t.next(undefined, tileAt, RULES)).toEqual([]);
     expect(t.next(at(2, 1, { ice: true, sk: true }), tileAt, {})).toEqual([]);
   });
@@ -36,10 +37,25 @@ describe("IceTeach: each new thing explained once, at first touch", () => {
   it("level lines: the name, then the hint", () => {
     expect(levelLines({ i: 1, name: "Zig and Zag", hint: "New: skates." })).toEqual(["Level 2: Zig and Zag", "New: skates."]);
     expect(levelLines({ i: 0, name: "Bunny Slope" })).toEqual(["Level 1: Bunny Slope"]);
+    expect(levelLines({ i: 0, name: "Bunny Slope", hint: "On ice you never stop: click (or WASD) to choose where you face." }))
+      .toEqual(["Level 1: Bunny Slope", "On ice you never stop: click (or WASD) to", "choose where you face."]);
   });
 
-  it("lines are short and plain (no over-long text for the log row)", () => {
-    for (const l of Object.values(ICE_TEACH)) expect(l.length).toBeLessThanOrEqual(80);
+  it("every teach row is <= 46 characters (a log row shows ~46; art-director step 8 fix)", () => {
+    expect(LOG_CHARS).toBe(46);
+    for (const rows of Object.values(ICE_TEACH)) for (const l of rows) expect(l.length, l).toBeLessThanOrEqual(46);
+  });
+
+  it("every level hint reaches the log in rows of <= 46 characters, words kept whole and in order", () => {
+    const hints = [...levelsPy.matchAll(/\(\d+, "([^"]+)", "([^"]+)"/g)].map((m) => ({ name: m[1], hint: m[2] }));
+    expect(hints.length).toBeGreaterThanOrEqual(6); // Ice and Shroom World level tables
+    hints.forEach(({ name, hint }, i) => {
+      const rows = levelLines({ i, name, hint });
+      for (const r of rows) expect(r.length, r).toBeLessThanOrEqual(46);
+      expect(rows.slice(1).join(" ")).toBe(hint.trim().split(/\s+/).join(" ")); // (a hint split over Python lines: its first part)
+    });
+    const long = "x".repeat(100);
+    expect(wrapLog(`a ${long} b`).every((r) => r.length <= 46)).toBe(true);
   });
 });
 
@@ -72,10 +88,12 @@ describe("teach lines land in the bottom panel's log element (play area stays cl
 
   it("the level name, hint and a first-touch line are rows of .hud-log in .hud-bottom, not the top line or the stage", () => {
     for (const l of levelLines({ i: 1, name: "Zig and Zag", hint: "New: purple MIRROR ice." })) hud.log(l, "teach");
-    for (const l of new IceTeach().next(at(3, 1, { ice: true }), tileAt, RULES)) hud.log(l, "teach");
+    const t = new IceTeach();
+    t.next(undefined, tileAt, RULES); // the snow rule went out earlier
+    for (const l of t.next(at(3, 1, { ice: true }), tileAt, { skates: "fm" })) hud.log(l, "teach");
     const texts = dom.hud.all("hud-log-text");
     const shown = texts.map((t) => t.textContent);
-    for (const want of ["Level 2: Zig and Zag", "New: purple MIRROR ice.", ICE_TEACH.snow, ICE_TEACH.m]) {
+    for (const want of ["Level 2: Zig and Zag", "New: purple MIRROR ice.", ...ICE_TEACH.m]) {
       const el = texts[shown.indexOf(want)];
       expect(el, want).toBeTruthy();
       expect(within(el, "hud-log")).toBe(true);
