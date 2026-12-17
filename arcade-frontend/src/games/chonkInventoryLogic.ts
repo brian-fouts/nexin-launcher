@@ -6,6 +6,13 @@ import type { InvRow, ItemCatalog } from "./chonkShopLogic";
 /** The slots' keys by physical position (e.code): Q E R F G C on QWERTY. */
 export const SLOT_CODES = ["KeyQ", "KeyE", "KeyR", "KeyF", "KeyG", "KeyC"] as const;
 export const SLOT_HOT = ["Q", "E", "R", "F", "G", "C"] as const;
+/** The bottom panel's tiles: a 5 x 2 grid of 70 px tiles at every width, so the board fits beside the log (art ruling
+ *  2026-12-17, docs/art/arcade-hud.md "Chonk Sticks"); Stop opens the second row. */
+export const CHONK_GRID = { cols: 5, rows: 2, tile: 70 }, CHONK_STOP_AT = 5;
+/** Tile labels for item names too wide for a 70 px tile (art ruling 2026-12-17: the full name stays in the shop and
+ *  the details). */
+export const SHORT_LABEL: Record<string, string> = { "Grappling hook": "Grapple", Bloodletter: "Bleed" };
+export const tileLabel = (name: string) => SHORT_LABEL[name] ?? name;
 /** Keys a slot never takes, whatever the layout: walking (WASD, arrows), Space (hook), U (shop), X (Stop), Esc. The
  *  game's walking reads e.key, so on AZERTY the physical Q key ("a") walks left and must not also cast slot 1. */
 const RESERVED = new Set(["w", "a", "s", "d", "u", "x", " ", "escape", "arrowup", "arrowdown", "arrowleft", "arrowright"]);
@@ -67,7 +74,7 @@ export class SlotLooks {
       const how = passive ? "always on" : HOLD_CAST.has(item) ? `hold ${hot}: grab the chonk nearest the mouse, release over where it lands`
         : `${hot} or click: at the mouse`;
       return {
-        item, label: name, desc: `${it?.text ?? name} (${how})`,
+        item, label: tileLabel(name), desc: `${it?.text ?? name} (${how})`,
         cost: counted ? String(n) : "", cool: passive ? 0 : cool,
         fill: mines && refill > 0 ? 1 - refill / this.fillMax[i] : undefined,
         dim: mines && n <= 0, passive, empty: false,

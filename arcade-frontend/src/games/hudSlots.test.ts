@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import css from "./hud.css?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  BOARD_GAP, BOARD_ROW, BOARD_W, LOG_MERGE_MS, LOG_NAME_MAX, LOG_RATE, LOG_ROWS, LogRing, logKind, logName, MSG_BUSY_MS, MSG_MAX_PENDING, MSG_MS, MSG_STEP_MS, MessageQueue, boardLayout, boardRows, msgKind, safeColor,
+  BOARD_GAP, BOARD_ROW, BOARD_W, LOG_MERGE_MS, LOG_NAME_MAX, LOG_RATE, LOG_ROWS, LogRing, logKind, logName, stripOverflow, MSG_BUSY_MS, MSG_MAX_PENDING, MSG_MS, MSG_STEP_MS, MessageQueue, boardLayout, boardRows, msgKind, safeColor,
   type ScoreRow,
 } from "./hudLogic";
 import { BAR_H, LOG_LEFT_W, LOG_LEFT_W_WIDE, ROW_H, barLayout, coolStep, freeWidth, leftWidth } from "./commandBarLogic";
@@ -493,6 +493,64 @@ describe("the Hud's log slot (G1, V1, H1, D2, S1)", () => {
     expect(d2.hud.all("hud-msg-text")[0].textContent).toBe("hello");
     plain.destroy();
   });
+});
+
+describe("the status strip's clipped instructions go to the hint row (art ruling 2026-12-17)", () => {
+  it("stripOverflow: the cue past the 2 shown lines, the hint line past them; nothing when shown or watching", () => {
+    expect(stripOverflow({ title: "Ann (down)", respawn: "4", banner: "U: shop", rows: [["Bank", "Left"]], hint: "X stops" }))
+      .toEqual({ cue: "U: shop", hint: "X stops" });
+    expect(stripOverflow({ title: "Ann", banner: "U: shop", hint: "X stops" })).toEqual({ cue: "", hint: "X stops" });
+    expect(stripOverflow({ title: "Ann", hint: "X stops" })).toEqual({ cue: "", hint: "" });
+    expect(stripOverflow({ title: "Watching", watching: true, hint: "x" })).toEqual({ cue: "", hint: "" });
+  });
+});
+
+describe("a fixed tile grid (Chonk 5 x 2 at 70 px) beside the log", () => {
+  let dom: MiniDom, hud: any;
+  beforeEach(async () => {
+    dom = miniDom();
+    (dom.document as any).querySelector = () => null;
+    (dom.canvas as any).parentElement = dom.stage;
+    vi.stubGlobal("document", dom.document);
+    vi.stubGlobal("window", Object.assign(dom.window, { localStorage: undefined, innerWidth: 1280, setTimeout: () => 1, clearTimeout: () => {} }));
+    vi.stubGlobal("performance", { now: () => 1000 });
+    const { Hud } = await import("./hud");
+    hud = new Hud({ canvas: dom.canvas, g2: {} as any, hud: dom.hud, send: () => {}, meId: "p1", role: "player", toast: () => {} } as any,
+      { game: "test", log: true, grid: { cols: 5, rows: 2, tile: 70 }, stopAt: 5, onStop: () => {}, stopKey: "x" });
+    const t = (key: string, hot: string) => ({ key, hot, label: key, icon: "", desc: "", onClick: () => {} });
+    hud.setTiles([t("hook", "Space"), t("q", "Q"), t("e", "E"), t("r", "R"), t("shop", "U"), t("f", "F"), t("g", "G"), t("c", "C"),
+      { ...t("blank", ""), blank: true }]);
+    hud.fit();
+  });
+  afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it("Stop opens the second row, the blank recess closes it; 70 px tiles; 3 board columns at 1280 show all 10 players", () => {
+    const tiles = dom.hud.all("cmdtile");
+    expect(tiles.map((b) => /class="hot">([^<]*)</.exec(b.innerHTML)?.[1])).toEqual(["Space", "Q", "E", "R", "U", "X", "F", "G", "C", undefined]);
+    expect(tiles[9].className).toBe("cmdtile empty blank");
+    expect(hud.bar.el.style["--tile-w"]).toBe("70px");
+    expect(hud.bar.el.style["--tile-h"]).toBe("70px");
+    expect(hud.bar.el.style.height).toBe(`${BAR_H}px`);
+    expect(hud.bar.boardFit.cols).toBe(3);
+    hud.board(Array.from({ length: 10 }, (_, i) => ({ name: `p${i}`, color: "#fff", score: "0/0", me: i === 0 })));
+    const rows = dom.hud.all("hud-board-row");
+    expect(rows).toHaveLength(10);
+    expect(rows.some((r) => r.classList.contains("more"))).toBe(false);
+  });
+
+  it("a cue the status strip clips (down: respawn first) shows in the hint row; back up, the game's hint returns", () => {
+    hud.hint("right-click: walk");
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(hint.textContent).toBe("right-click: walk");
+    hud.select({ title: "Ann (down)", respawn: "4.0 s", banner: "U: shop", rows: [["Bank", "Left"]], hint: "X stops" });
+    expect(hint.textContent).toBe("U: shop");
+    expect(within(hint, "hud-bottom")).toBe(true);
+    hud.select({ title: "Ann", rows: [["Bank", "Left"]], hint: "X stops" });
+    expect(hint.textContent).toBe("right-click: walk");
+    hud.hint("");
+    expect(hint.textContent).toBe("X stops"); // no game hint: the clipped hint line
+  });
+  const within = (el: MiniEl, cls: string) => { for (let n: MiniEl | null = el; n; n = n.parent) if (n.classList.contains(cls)) return true; return false; };
 });
 
 describe("the log's CSS: a fixed carved box (H2), the column width from one variable", () => {

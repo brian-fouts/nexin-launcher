@@ -5,6 +5,7 @@
 // Run: node save.mjs <out dir> (starts the dev server and a muted headless Chrome under scripts/harness.sh).
 import { Hud } from "../../src/games/hud";
 import { SITE_HEADER_H } from "../../src/games/chonkFitLogic";
+import { CHONK_GRID, CHONK_STOP_AT, tileLabel } from "../../src/games/chonkInventoryLogic";
 
 const q = new URLSearchParams(location.search);
 const scene = q.get("scene") ?? "chonk", size = Number(q.get("size") ?? 720), log = q.get("log") !== "0", hover = q.get("hover") === "1";
@@ -16,14 +17,19 @@ const c: any = { canvas, g2: canvas.getContext("2d"), hud: document.getElementBy
 const names = ["Ann", "Bartholomew12", "Cy", "Dorotheaxxxx", "Ed", "Flo", "Gus", "Hildegardexx", "Ivo", "Jo"];
 
 if (scene === "chonk") {
-  const hud = new Hud(c, { game: "review-chonk", log, onStop: () => {}, stopKey: "x" });
-  const items = [["hook", "Space", "Hook", "🪝"], ["s1", "Q", "Bouncy", "🏀"], ["s2", "E", "Wall", "🧱"], ["s3", "R", "Totem", "🗿"],
-    ["s4", "F", "Mine", "💣"], ["s5", "G", "Flare", "🔥"], ["s6", "C", "", ""], ["shop", "U", "Shop", "🛒"]];
-  hud.setTiles(items.map(([key, hot, label, icon]) => ({ key, hot, label, icon, desc: `${label || "Empty slot"}: what it does, in a sentence or two.`, onClick: () => {} })));
+  const hud = new Hud(c, { game: "review-chonk", log, onStop: () => {}, stopKey: "x", ...(log ? { grid: CHONK_GRID, stopAt: CHONK_STOP_AT } : {}) });
+  const T = (key: string, hot: string, label: string, icon: string) => ({ key, hot, label, icon, desc: `${label || "Empty slot"}: what it does, in a sentence or two.`, onClick: () => {} });
+  const slots = [T("s1", "Q", "Bouncy hook", "🏀"), T("s2", "E", "Wall", "🧱"), T("s3", "R", "Healing totem", "🗿"),
+    T("s4", "F", "Land mines", "💣"), T("s5", "G", tileLabel("Grappling hook"), "🪝"), T("s6", "C", "Empty", "C")];
+  const shopT = T("shop", "U", "Shop", "⚒");
+  hud.setTiles(log ? [T("hook", "Space", "Hook", "🪝"), ...slots.slice(0, 3), shopT, ...slots.slice(3), { ...T("blank", "", "", ""), blank: true }]
+    : [T("hook", "Space", "Hook", "🪝"), ...slots, shopT]);
+  hud.bar.tileEl("s6")?.classList.add("empty");
   hud.resources([{ key: "score", icon: "🏆", value: "7 : 5" }, { key: "kd", icon: "⚔", value: "3/1" }, { key: "level", icon: "★", value: 4 }]);
   hud.goal("15", "First to");
   hud.board(names.map((n, i) => ({ name: n, color: i % 2 ? "#4dabf7" : "#ff6b6b", score: `${9 - i}/${i}`, me: i === 0 })));
-  hud.select({ title: "Ann (down)", respawn: "4", text: "U: shop while you wait" });
+  hud.select({ title: "Ann (down)", respawn: "4.0 s", banner: "U: shop while you wait", rows: [["Bank", "Left"], ["Kills / deaths", "3/1"]],
+    hint: "right-click: walk · shift queues · X stops · U shop at your stall" });
   if (log) {
     hud.log("Ann BULLSEYED Bartholomew1…!", "good");
     hud.log("Cy grabbed speed");

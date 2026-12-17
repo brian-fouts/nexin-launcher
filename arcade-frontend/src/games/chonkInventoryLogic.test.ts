@@ -2,9 +2,10 @@
 // nothing on w a s d u space x, a held key's repeat ignored, AZERTY; each slot tile's look; Giant's Arm's two targets;
 // the bar's layout (BAR_H unchanged); the shop with the Items group fits with no scrollbar; the Items group's cells.
 import { describe, expect, it } from "vitest";
-import { ARM_GRAB, ARM_THROW, PASSIVE, SLOT_CODES, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp } from "./chonkInventoryLogic";
+import { ARM_GRAB, ARM_THROW, PASSIVE, SLOT_CODES, SLOT_HOT, SlotLooks, tileLabel, CHONK_GRID, armGrab, armLanding, flareText, slotKey, slotKeyUp } from "./chonkInventoryLogic";
 import { ITEM_KEYS, chonkItemShopItems, sellValue, type ItemCatalog, type InvRow } from "./chonkShopLogic";
-import { BAR_H, TILE_W, barLayout } from "./commandBarLogic";
+import { BAR_H, GAP, PAD, ROW_H, TILE_W, barLayout, freeWidthGrid, gridLayout, leftWidth, nameFits, nameW } from "./commandBarLogic";
+import { boardLayout } from "./hudLogic";
 import { HUD_BAR, SHOPS, playArea, shopDefLayout, tooltip } from "./shopLogic";
 
 const CAT: ItemCatalog = {
@@ -62,10 +63,29 @@ describe("slot tiles (A6, C42)", () => {
     expect(L.looks([["wall", 1, 2500], 0, 0, 0, 0, 0], CAT)[0].cool).toBe(1);
     expect(L.looks([["wall", 1, 1250], 0, 0, 0, 0, 0], CAT)[0].cool).toBeCloseTo(0.5);
   });
-  it("8 tiles + Stop (Hook, six slots, Shop, Stop) stay full size in one row at 1280 px; BAR_H unchanged", () => {
-    const L = barLayout(9, 1280);
-    expect(L).toMatchObject({ rows: 1, height: BAR_H, tileW: TILE_W });
+  it("Hook, six slots, Shop, Stop + a blank: a 5 x 2 grid of 70 px tiles that fills the content row; BAR_H unchanged", () => {
+    expect(CHONK_GRID).toEqual({ cols: 5, rows: 2, tile: 70 });
+    const L = gridLayout(CHONK_GRID);
+    expect(L).toMatchObject({ cols: 5, rows: 2, height: BAR_H, tileW: 70, tileH: 70 });
+    expect(2 * 70 + GAP).toBe(ROW_H);
     expect(BAR_H).toBe(HUD_BAR);
+    expect(barLayout(9, 1280).height).toBe(BAR_H);
+    expect(TILE_W).toBe(84); // the other games keep 84
+  });
+  it("beside the 340 / 400 px log column the board fits 3 columns at 1280 (all 10 players) and 6 at 1920", () => {
+    const at = (w: number) => boardLayout(freeWidthGrid(w, leftWidth(true, w), CHONK_GRID), ROW_H);
+    expect(at(1280)).toMatchObject({ cols: 3, rows: 5 });
+    expect(at(1280).capacity).toBeGreaterThanOrEqual(10);
+    expect(at(1920).cols).toBe(6);
+    // tiles x 360..734 at 1280 (layout brief)
+    expect(PAD + leftWidth(true, 1280) + PAD + 5 * 70 + 4 * GAP).toBe(734);
+  });
+  it("every item's tile label fits a 70 px tile (Grappling hook -> Grapple, Bloodletter -> Bleed)", () => {
+    // arcade-backend chonk.py ITEMS names
+    for (const n of ["Flare", "Wall", "Healing totem", "Backhook", "Bouncy hook", "Grappling hook", "Giant's Arm", "Land mines", "Bloodletter", "Empty"])
+      expect(nameFits(tileLabel(n), 6.8, nameW(70)), n).toBe(true);
+    expect(nameFits("Grappling hook", 6.8, nameW(70))).toBe(false);
+    expect(tileLabel("Bloodletter")).toBe("Bleed");
   });
 });
 

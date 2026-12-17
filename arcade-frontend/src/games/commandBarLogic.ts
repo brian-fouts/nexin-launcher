@@ -53,8 +53,10 @@ export function nameLines(label: string, charW = 6.8, width = NAME_W): string[] 
 }
 
 /** Does the name fit its tile: at most two lines, no word wider than the tile? */
-export const nameFits = (label: string, charW = 6.8) =>
-  nameLines(label, charW).length <= 2 && nameLines(label, charW).every((l) => l.length * charW <= NAME_W);
+export const nameFits = (label: string, charW = 6.8, width = NAME_W) =>
+  nameLines(label, charW, width).length <= 2 && nameLines(label, charW, width).every((l) => l.length * charW <= width);
+/** A tile's name room at a tile width (2 px borders, 4 px side padding): 58 at the 70 px grids (Chonk, CTF). */
+export const nameW = (tile: number) => tile - 2 * 2 - 2 * 4;
 
 /** The bottom panel's width left over right of the tiles at this window width (px): where the board goes (hud.ts). */
 export function freeWidth(n: number, width: number, leftW = LEFT_W): number {
@@ -62,6 +64,18 @@ export function freeWidth(n: number, width: number, leftW = LEFT_W): number {
   if (n <= 0) return room;
   const { cols, tileW } = barLayout(n, width, leftW);
   return Math.max(0, room - cols * (tileW + GAP) - PAD);
+}
+
+/** A fixed tile grid (Chonk, CTF: `cols` x `rows` of `tile` px at every width, docs/art/arcade-hud.md): the bar's
+ *  layout, as barLayout returns it. */
+export function gridLayout(g: TileGrid): { cols: number; rows: number; height: number; tileW: number; tileH: number } {
+  return { cols: g.cols, rows: g.rows, height: BAR_H, tileW: g.tile, tileH: g.tile };
+}
+export interface TileGrid { cols: number; rows: number; tile: number }
+
+/** The free width right of a fixed tile grid (px): where the board goes. */
+export function freeWidthGrid(width: number, leftW: number, g: TileGrid): number {
+  return Math.max(0, width - leftW - 3 * PAD - g.cols * (g.tile + GAP) - PAD);
 }
 
 /** A cooldown or charge (0..1) rounded up to 5 % steps (CTO D3): a 10 s cooldown is 20 writes, not 600. */

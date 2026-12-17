@@ -90,7 +90,10 @@ to choose my camera mode (follow or manual)".
   Capture the Flag in step 7) get a 5-row log at the top of a wider left column (340 px, 400 px from 1500 px), the
   status as a 2-line strip under it, a hovered tile's details over the whole column. `hud.log(text, kind)` takes what
   *happened* (kills, deaths, bullseyes, headshots, revives, pickups, teach lines); the top message line keeps "now"
-  notices. Layout: docs/art/arcade-hud.md "Bottom-panel message log + CTF layout"; limits: hud-messages.md D5.
+  notices. A cue or hint the 2-line status strip clips goes to the hint row. `grid`/`stopAt`: fixed tile grids (Chonk
+  5 x 2 at 70 px: Hook Q E R Shop / Stop F G C blank, so the board fits 3 columns at 1280; long item names get a
+  short tile label, `chonkInventoryLogic.SHORT_LABEL`). Layout: docs/art/arcade-hud.md "Bottom-panel message log + CTF
+  layout"; limits: hud-messages.md D5.
 
 ## Play area stays clear: HUD message slots (owner 2026-12-13)
 

@@ -25,7 +25,7 @@ import { ItemFx } from "./chonkItems";
 import { surfaceLift, waterDepth } from "./chonkWadeLogic";
 import { PAD, headAbove } from "./chonkOrcsLogic";
 import { Shop, loadGroupAtlas } from "./shop";
-import { HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
+import { CHONK_GRID, CHONK_STOP_AT, HOLD_CAST, PASSIVE, SLOT_HOT, SlotLooks, armGrab, armLanding, flareText, slotKey, slotKeyUp, type Body } from "./chonkInventoryLogic";
 import { keepX, labelStack, stallFrame, stallPlace, type Box, type Tag } from "./chonkStallLogic";
 import { ITEM_KEYS, SHOP, chonkItemShopItems, chonkShopItems, goldPopups, hotkeySlot, onStall, reachTick, type ChonkStatic,
   type InvRow, type ItemCatalog } from "./chonkShopLogic";
@@ -39,6 +39,7 @@ import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP
 import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
 const TEAM = ["#ff7b54", "#4cc9f0"];
+const BLANK_TILE = (key: string) => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
 const CUE = shopCue(SHOP); // "U: shop"
 const SNACK: Record<string, [string, string]> = { speed: ["⚡", "#ffe066"], double: ["✖2", "#ff6b6b"], big: ["◎", "#b197fc"], heal: ["✚", "#69db7c"] };
 
@@ -54,7 +55,7 @@ export default function chonk(c: GameCtx): GameClient {
   const input = c.role === "player" ? arenaInput(c.canvas, () => f, c.send, { " ": "hook" }, "hook") : null;
   // the shared HUD (hud.ts): your counters on top, you in the bottom panel, Stop (X: clears your move orders). Owner
   // 2026-12-12: "s is bound to wasd down", so Chonk's Stop is X (free: WASD/arrows walk, Space hooks, U shop, 1-7 buy)
-  const shell = new Hud(c, { game: "chonk-sticks", log: true, onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
+  const shell = new Hud(c, { game: "chonk-sticks", log: true, grid: CHONK_GRID, stopAt: CHONK_STOP_AT, onStop: () => input?.act("stop"), stopKey: CHONK_STOP_KEY });
   const blood = new Blood();
   const terrain = new TerrainLayer(), fogLayer = new FogLayer();
   const bankFog = new BankFog(), reveals = revealSet(); // the rockless bank's fog (BANK_SWITCH on: plan step 3/4)
@@ -160,14 +161,18 @@ export default function chonk(c: GameCtx): GameClient {
     else if (near) shop.open();
     else shell.message("Walk up to your shop (the stall at your bank's outer edge) to buy, or shop while you're down", "#ffd43b", "shop");
   };
+  const slotTiles = SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
+    onClick: () => useSlot(i) }));
   // the Hook is a tile with its cooldown (owner 2026-12-13: nothing over the play area; it was a box over the river)
   if (c.role === "player") shell.setTiles([{ key: "hook", hot: "Space", label: "Hook", icon: "🪝",
     desc: "throw your hook at the mouse (Space or left click)", onClick: () => input?.act("hook") },
-  // the six slots (a click uses the slot at the mouse; never buys: buying is the shop popover's alone)
-  ...SLOT_HOT.map((hot, i) => ({ key: `slot-${i}`, hot, label: "Empty", icon: hot, desc: `Empty slot (${hot}): buy items in the shop`,
-    onClick: () => useSlot(i) })),
-  ...(shop ? [{ key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
-    desc: "the seven upgrades and the items: lit while you stand at your stall (or click the stall); click one to buy", onClick: toggleShop }] : [])]);
+  // the six slots (a click uses the slot at the mouse; never buys: buying is the shop popover's alone), as a 5 x 2 grid
+  // (art ruling 2026-12-17): Hook Q E R Shop / Stop F G C blank; the Hud puts Stop at CHONK_STOP_AT
+  ...slotTiles.slice(0, 3),
+  shop ? { key: "shop", hot: SHOP.key.toUpperCase(), label: "Shop", icon: "⚒",
+    desc: "the seven upgrades and the items: lit while you stand at your stall (or click the stall); click one to buy", onClick: toggleShop }
+    : BLANK_TILE("no-shop"),
+  ...slotTiles.slice(3), BLANK_TILE("blank")]);
   let hookMax = 0; // the longest cooldown seen since the hook was last ready (upgrades shorten it)
   let boardOf: unknown = null, boardRows: ScoreRow[] = [];
   const kd = (e: KeyboardEvent) => {

@@ -2,10 +2,11 @@
 // hud around all of these games, and make it so the bottom of the hud has a place for upgrade and status"; "it should
 // be a pallette with every single option visible at all times"): a strip along the bottom of the screen with the
 // player's status on the left and every build/upgrade as a tile in a grid; the play area shrinks to sit above it.
-import { ROW_H, barLayout, coolStep, freeWidth, leftWidth } from "./commandBarLogic";
+import { ROW_H, barLayout, coolStep, freeWidth, freeWidthGrid, gridLayout, leftWidth, type TileGrid } from "./commandBarLogic";
 import { BOARD_GAP, BOARD_W, boardLayout } from "./hudLogic";
 
-export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void };
+/** `blank`: an empty recessed cell that keeps a fixed grid's shape (no hotkey, no click, no details). */
+export type Tile = { key: string; hot: string; label: string; icon: string; desc: string; onClick: () => void; blank?: boolean };
 
 /** What a tile shows (commandBar update): the last written look, so the DOM is touched only on change (CTO D3). */
 type TileLook = { cost: string; disabled: boolean; on: boolean; ready: boolean; cooling: boolean; cool: number; coolAt: number;
@@ -40,7 +41,10 @@ export class CommandBar {
   private desc: HTMLDivElement | null = null;
   private leftW = 0;
 
-  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement, opts: { log?: boolean } = {}) {
+  private readonly tileGrid: TileGrid | null;
+
+  constructor(private readonly canvas: HTMLCanvasElement, hud: HTMLElement, opts: { log?: boolean; grid?: TileGrid } = {}) {
+    this.tileGrid = opts.grid ?? null;
     this.el.className = "cmdbar";
     const left = document.createElement("div");
     left.className = "cmdbar-left";
@@ -73,6 +77,12 @@ export class CommandBar {
     for (const t of tiles) {
       const b = document.createElement("button");
       b.className = "cmdtile";
+      if (t.blank) { // a blank recess: holds the grid's shape
+        b.className = "cmdtile empty blank";
+        b.disabled = true;
+        this.grid.append(b);
+        continue;
+      }
       b.innerHTML = `<span class="hot">${t.hot}</span><span class="ic">${t.icon}</span><span class="nm">${t.label}</span><span class="cost"></span>`;
       const sweep = document.createElement("i"), fillbar = document.createElement("i");
       sweep.className = "sweep"; fillbar.className = "fillbar";
@@ -97,11 +107,12 @@ export class CommandBar {
     const width = this.canvas.parentElement?.clientWidth ?? window.innerWidth;
     const leftW = leftWidth(!!this.log, width);
     if (leftW !== this.leftW) { this.leftW = leftW; this.el.style.setProperty("--hud-left-w", `${leftW}px`); }
-    const { cols, height, tileW, tileH } = barLayout(this.tiles.size, width, leftW);
+    const n = this.grid.children.length; // every cell, blanks included
+    const { cols, height, tileW, tileH } = this.tileGrid ? gridLayout(this.tileGrid) : barLayout(n, width, leftW);
     this.grid.style.gridTemplateColumns = `repeat(${cols}, var(--tile-w))`;
     this.el.style.setProperty("--tile-w", `${tileW}px`);
     this.el.style.setProperty("--tile-h", `${tileH}px`);
-    this.boardFit = boardLayout(freeWidth(this.tiles.size, width, leftW), ROW_H);
+    this.boardFit = boardLayout(this.tileGrid ? freeWidthGrid(width, leftW, this.tileGrid) : freeWidth(n, width, leftW), ROW_H);
     this.board.style.gridTemplateColumns = `repeat(${this.boardFit.cols}, var(--hud-board-w))`;
     this.showBoard();
     if (height !== this.height) {

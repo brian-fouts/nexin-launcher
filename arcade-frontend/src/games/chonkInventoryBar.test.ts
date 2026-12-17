@@ -90,9 +90,12 @@ describe("Chonk inventory bar (plan step 8)", () => {
     expect(sent.filter((m) => m.act === "items")).toHaveLength(1);
   });
 
-  it("Hook, six slots Q E R F G C, Shop, Stop", () => {
+  it("a 5 x 2 grid (art ruling 2026-12-17): Hook Q E R Shop / Stop F G C, then a blank recess", () => {
     const hot = tiles().map((t) => /class="hot">([^<]*)</.exec(t.innerHTML)?.[1]);
-    expect(hot).toEqual(["Space", "Q", "E", "R", "F", "G", "C", "U", "X"]);
+    expect(hot).toEqual(["Space", "Q", "E", "R", "U", "X", "F", "G", "C", undefined]);
+    const blank = tiles().at(-1)!;
+    expect(blank.className).toBe("cmdtile empty blank");
+    expect(blank.disabled).toBe(true);
   });
 
   it("a click on any bar tile never buys", () => {

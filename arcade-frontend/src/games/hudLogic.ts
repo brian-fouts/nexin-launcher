@@ -37,6 +37,14 @@ export interface Selection { title: string; text?: string; rows?: [string, strin
   /** Watching someone: the title shows dim (art brief). */
   watching?: boolean }
 
+/** What the 2-line status strip (log games: hud.css shows the first two lines, the respawn countdown first) clips
+ *  of a selection's instructions: `cue` = the banner ("U: shop"), `hint` = the hint line. Empty when shown. */
+export function stripOverflow(s: Selection | null): { cue: string; hint: string } {
+  if (!s || s.watching) return { cue: "", hint: "" };
+  const second = s.respawn ?? s.banner ?? s.text ?? (s.rows?.length ? s.rows[0] : undefined) ?? s.hint;
+  return { cue: s.banner && second !== s.banner ? s.banner : "", hint: s.hint && second !== s.hint ? s.hint : "" };
+}
+
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
 /** The selection panel's markup (all text escaped). */

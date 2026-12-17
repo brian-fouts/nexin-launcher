@@ -9,9 +9,9 @@
 // never resize (TOP_H, BAR_H) and each slot is written only when its key changes (writes.*).
 import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
-import { ROW_H } from "./commandBarLogic";
+import { ROW_H, type TileGrid } from "./commandBarLogic";
 import {
-  AffordTip, LOG_ROWS, LogRing, MessageQueue, logKind, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, LOG_ROWS, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -35,6 +35,10 @@ export interface HudOptions {
   /** Opt-in: the bottom panel's message log at the top of a wider left column (kills, deaths, pickups, teach lines:
    *  things that happened; docs/art/arcade-hud.md "Bottom-panel message log"). Hud.log writes to it. */
   log?: boolean;
+  /** Opt-in: the tiles as a fixed grid (`cols` x `rows` of `tile` px at every width; Chonk 5 x 2 at 70). */
+  grid?: TileGrid;
+  /** Where Stop goes among the tiles (default: last). */
+  stopAt?: number;
 }
 
 /** A camera jump button: an inline SVG icon (no images, no emoji), the hotkey engraved bottom-right, words in the
@@ -52,7 +56,9 @@ export class Hud {
   /** DOM writes of the jump buttons' pressed state (tests: only on change). */
   jumpWrites = 0;
   private tipEl: HTMLDivElement;
-  private hintText = "";
+  private hintText = ""; // what the hint row shows when no tip is up: the game's hint, or a clipped status instruction
+  private gameHint = "";
+  private strip = { cue: "", hint: "" }; // instructions the 2-line status strip clipped (log games): the hint row shows them
   private boardKey = "";
   private unitsKeyShown = "";
   private onPick: ((id: number) => void) | null = null;
@@ -129,7 +135,7 @@ export class Hud {
     this.cameraMode = opts.camera ?? "follow";
     this.paintCamera();
     c.hud.append(this.top);
-    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log });
+    this.bar = new CommandBar(c.canvas, c.hud, { log: opts.log, grid: opts.grid });
     if (this.bar.log) {
       for (let i = 0; i < LOG_ROWS; i++) {
         const row = document.createElement("div"), text = document.createElement("span"), n = document.createElement("span");
@@ -169,7 +175,8 @@ export class Hud {
     const stop = this.opts.onStop && this.c.role === "player"
       ? [{ key: "stop", hot: stopKeyOf(this.opts.stopKey).toUpperCase(), label: "Stop", icon: "✋", desc: "clears the move queue and stops (still fights back)", onClick: this.opts.onStop }]
       : [];
-    this.bar.setTiles([...tiles, ...stop]);
+    const at = Math.min(tiles.length, this.opts.stopAt ?? tiles.length);
+    this.bar.setTiles([...tiles.slice(0, at), ...stop, ...tiles.slice(at)]);
     this.fit();
   }
 
@@ -440,6 +447,7 @@ export class Hud {
     this.selKey = html;
     this.writes.status++;
     this.bar.setStatus(html);
+    if (this.bar.log) { this.strip = stripOverflow(s); this.paintHint(); }
   }
 
   /** Shows or hides the camera toggle (only when the world is bigger than the screen). */
@@ -496,6 +504,14 @@ export class Hud {
   /** The hint row's standing text (Castle's "B: Build menu ..."): shown whenever no one-time tip is up. Written only
    *  on change. */
   hint(text: string) {
+    this.gameHint = text;
+    this.paintHint();
+  }
+
+  /** The hint row's standing text (art ruling 2026-12-17: a clipped instruction is never lost): a cue the status strip
+   *  clipped ("U: shop"), else the game's hint, else the selection's clipped hint line. Written only on change. */
+  private paintHint() {
+    const text = this.strip.cue || this.gameHint || this.strip.hint;
     if (text === this.hintText) return;
     this.hintText = text;
     if (this.tipShowing) return; // a tip is up: the hint shows once it goes
