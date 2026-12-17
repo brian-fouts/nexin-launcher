@@ -62,11 +62,11 @@ export const UPDATES: Record<string, Updates> = {
   },
   'Of Fire and Fang': {
     next: [
-      'Humans build by day, vampires hunt',
+      'Vampires feed, level up, burn in sun',
+      'Vampires sleep in nests, hide kills',
       'Enchanted beasts serve vampires by day',
       'Missing townsfolk get noticed',
-      'Vampires see in dark; torchlight reveals them',
-      'Moving shadows hide vampires; fledglings avoid sun',
+      'Shadows and darkness hide vampires',
     ],
     new: [
       { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
