@@ -6,7 +6,7 @@ import escape from "../../src/games/escape";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function run() {
-  const rec = new URLSearchParams(location.search).get("rec") ?? "L2m";
+  const q = new URLSearchParams(location.search), rec = q.get("rec") ?? "L2m", until = Number(q.get("until") ?? Infinity); // until: stop the replay at that recording time (s)
   (window as any).__prog = "fetch";
   const data = await (await fetch(`/tools/ice-review/.out/${rec}.json`)).json();
   const canvas = document.getElementById("game") as HTMLCanvasElement;
@@ -18,7 +18,7 @@ async function run() {
   client.state(snaps[0].g, [], data.static, at(snaps[0].t));
   (window as any).__prog = "state0";
   for (let k = 0; k < 40; k++) { client.frame(at(snaps[0].t) + 1); await wait(250); (window as any).__prog = `warm ${k}`; } // models and textures load
-  for (let i = 0; i < snaps.length; i++) {
+  for (let i = 0; i < snaps.length && snaps[i].t <= until; i++) {
     const s = snaps[i], next = snaps[i + 1]?.t ?? s.t + 1 / 15;
     client.state(s.g, s.fx, undefined, at(s.t));
     (window as any).__prog = `snap ${i}`;

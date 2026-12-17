@@ -197,7 +197,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'],
+    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },

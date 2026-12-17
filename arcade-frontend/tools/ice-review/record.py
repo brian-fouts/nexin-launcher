@@ -2,16 +2,18 @@
 through the real client (escape.ts) at the game camera (feedback 2026-12-17 step 8, AD7: snow bank vs rock, mirror
 ice, cold ice). One reviewer is held still on a spot where a snow bank, plain ice and the wanted surface meet, so the
 camera frames all three. Pure simulation: no sockets, no Django.
-Usage: python3 record.py <level 1-6> <surface: m | f | u | .> <out.json> [seconds, default 3]"""
+Usage: python3 record.py <level 1-6> <surface: m | f | u | . | _> <out.json> [seconds, default 3] [game: ice | sugar]
+(sugar = Shroom World, for the sober-camera shots of feedback 2026-12-17 step 9)"""
 import json, os, sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "../../../arcade-backend"))
-from arcade.games import ice  # noqa: E402
+from arcade.games import ice, sugar  # noqa: E402
 from arcade.games.escape import T  # noqa: E402
 
 level, want, out = int(sys.argv[1]), sys.argv[2], sys.argv[3]
 secs = float(sys.argv[4]) if len(sys.argv) > 4 else 3.0
-g = ice.Game({"start_level": level})
+game = {"ice": ice, "sugar": sugar}[sys.argv[5] if len(sys.argv) > 5 else "ice"]
+g = game.Game({"start_level": level})
 g.add_player("p1", "Reviewer")
 g.begin()
 grid = g.grid

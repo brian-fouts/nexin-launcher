@@ -6,9 +6,11 @@
 /** The world's hue shift (degrees) at `now` ms: one full trip round the colour wheel every 24 s. */
 export const tripHue = (now: number) => ((now / 24000) * 360) % 360;
 
-/** How much the world breathes at `now` ms (a scale around 1), deeper the higher you are (trip 0..100). */
+/** How much the world breathes at `now` ms (a scale around 1), deeper the higher you are (trip 0..100). Sober (trip 0)
+ *  it holds still: exactly 1 (D13, feedback aa1da580: the camera trips only after you eat a shroom). */
 export function breathe(now: number, trip = 0): number {
-  return 1 + (0.006 + 0.018 * Math.min(1, Math.max(0, trip) / 100)) * Math.sin(now / 900);
+  if (!(trip > 0)) return 1;
+  return 1 + (0.006 + 0.018 * Math.min(1, trip / 100)) * Math.sin(now / 900);
 }
 
 /** The vortex's rainbow stops at `now` (hsl strings), shifted round the wheel. */
@@ -222,12 +224,13 @@ export function drawGiantShroom(g: CanvasRenderingContext2D, x: number, y: numbe
 }
 
 /** Shroom World's trip for a frame into `out` (worldMatrix's trip): about the view's centre, breathing deeper and
- *  swaying wider with `trip` shrooms eaten, plus the slow roll every frame has. */
+ *  swaying wider with `trip` shrooms eaten, plus a slow roll while tripping. Sober (trip 0) it is the identity: no
+ *  offset, roll 0, scale 1 (D13, feedback aa1da580: a still camera until you eat a shroom). */
 export function tripFrame(out: { cx: number; cy: number; dx: number; dy: number; k: number; rot: number },
   view: readonly [number, number, number, number], now: number, trip: number) {
   const sway = tripSway(now, trip);
   out.cx = (view[0] + view[2]) / 2; out.cy = (view[1] + view[3]) / 2; out.k = breathe(now, trip * 20);
-  out.dx = sway.dx; out.dy = sway.dy; out.rot = 0.006 * Math.sin(now / 1700) + sway.rot;
+  out.dx = sway.dx; out.dy = sway.dy; out.rot = trip > 0 ? 0.006 * Math.sin(now / 1700) + sway.rot : 0;
   return out;
 }
 

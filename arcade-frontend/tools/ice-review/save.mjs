@@ -1,6 +1,7 @@
 // Saves the Ice Shenanigans board review shots (review.ts): starts the arcade-frontend dev server and the Mac's Chrome
 // headless (always muted) under scripts/harness.sh, then writes one PNG per recording and size.
-// Usage: node save.mjs <out dir> <rec...>   (recordings from record.py in tools/ice-review/.out/<rec>.json)
+// Usage: node save.mjs <out dir> <rec[@seconds]...>   (recordings from record.py in tools/ice-review/.out/<rec>.json;
+// @seconds stops the replay at that time, e.g. two shots of one recording to compare frames)
 import { spawnSync as harnessSpawn } from "node:child_process";
 import { realpathSync as harnessReal } from "node:fs";
 import { fileURLToPath as harnessPath, pathToFileURL as harnessUrl } from "node:url";
@@ -41,15 +42,16 @@ const send = (method, params = {}) => new Promise((r) => { const i = ++id; pendi
 const evalJs = async (expr) => (await send("Runtime.evaluate", { expression: expr, returnByValue: true })).result?.result?.value;
 await send("Runtime.enable");
 try {
-  for (const rec of recs) {
+  for (const spec of recs) {
+    const [rec, until] = spec.split("@");
     await send("Emulation.setDeviceMetricsOverride", { width: 1280, height: 720, deviceScaleFactor: 1, mobile: false });
-    await send("Page.navigate", { url: `${base}/tools/ice-review/index.html?rec=${rec}` });
+    await send("Page.navigate", { url: `${base}/tools/ice-review/index.html?rec=${rec}${until ? `&until=${until}` : ""}` });
     let r;
     for (let i = 0; i < 240 && !r; i++) { await sleep(250); r = await evalJs("window.__review && JSON.stringify(window.__review)"); }
     if (!r) console.error("import:", (await send("Runtime.evaluate", { expression: "import('/tools/ice-review/review.ts').then(() => 'ok', (e) => String(e))", awaitPromise: true, returnByValue: true })).result?.result?.value);
     if (!r || r !== '"done"') throw new Error(`${rec}: ${r ?? "no output"} (${await evalJs("window.__prog")}) ${await evalJs("location.href + ' ' + document.readyState + ' ' + document.title")}`);
     const shot = await send("Page.captureScreenshot", { format: "png" });
-    const f = path.join(outDir, `${rec}.png`);
+    const f = path.join(outDir, `${spec.replace("@", "_at")}.png`);
     fs.writeFileSync(f, Buffer.from(shot.result.data, "base64"));
     console.log(f);
   }

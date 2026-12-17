@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { breathe, mushroomSpots, tripHue, vortexStops } from "./shroomTheme";
+import { breathe, mushroomSpots, tripFrame, tripHue, vortexStops } from "./shroomTheme";
+import { tripStrength } from "./shroomInventory";
 import { infoFor } from "../info";
 
 describe("Shroom World (owner: not candy; everything psychedelic)", () => {
@@ -18,10 +19,11 @@ describe("Shroom World (owner: not candy; everything psychedelic)", () => {
     expect(vortexStops(0)).not.toEqual(vortexStops(3000));
   });
 
-  it("the world breathes, harder the higher you are", () => {
+  it("the world breathes only while you trip, harder the higher you are; sober it holds still (D13)", () => {
     const peak = 900 * Math.PI / 2; // sin = 1
-    expect(breathe(peak, 0)).toBeGreaterThan(1);
-    expect(breathe(peak, 100) - 1).toBeGreaterThan(3 * (breathe(peak, 0) - 1));
+    expect(breathe(peak, 0)).toBe(1);
+    expect(breathe(peak, 1)).toBeGreaterThan(1);
+    expect(breathe(peak, 100) - 1).toBeGreaterThan(3 * (breathe(peak, 1) - 1));
     expect(breathe(peak, 100)).toBeLessThan(1.03); // never enough to lose your footing
   });
 
@@ -33,5 +35,24 @@ describe("Shroom World (owner: not candy; everything psychedelic)", () => {
       expect(map[m.row][m.col]).toBe("#");
       expect(Math.abs(m.row - 7)).toBeGreaterThan(2); // the path is row 7
     }
+  });
+});
+
+describe("sober Shroom camera (D13, feedback aa1da580: the camera trips only after you eat a shroom)", () => {
+  const frame = (now: number, trip: number) => tripFrame({ cx: 0, cy: 0, dx: 9, dy: 9, k: 9, rot: 9 }, [0, 0, 1280, 720], now, trip);
+  it("at 0 active shrooms the frame is the identity at any time: no offset, roll 0, scale 1", () => {
+    for (let now = 0; now < 120_000; now += 137) {
+      const f = frame(now, tripStrength(0));
+      expect([f.dx, f.dy, f.rot, f.k]).toEqual([0, 0, 0, 1]);
+      expect([f.cx, f.cy]).toEqual([640, 360]);
+    }
+  });
+  it("one active shroom starts the trip: the camera moves", () => {
+    let moved = false;
+    for (let now = 0; now < 20_000; now += 250) {
+      const f = frame(now, tripStrength(1));
+      if (Math.abs(f.dx) > 1 || Math.abs(f.rot) > 0.001 || Math.abs(f.k - 1) > 0.001) moved = true;
+    }
+    expect(moved).toBe(true);
   });
 });
