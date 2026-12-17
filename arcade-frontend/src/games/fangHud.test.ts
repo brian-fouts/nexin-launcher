@@ -234,3 +234,29 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(bloodTube(0.51)).toBe(bloodTube(0.5)); // quantised: few rebuilds
   });
 });
+
+describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () => {
+  // @ts-ignore: a Node builtin (vitest runs in Node)
+  const read = async (u: string) => (await import("node:fs")).readFileSync(new URL(u, import.meta.url), "utf8") as string;
+  it("each tile icon is its act-* frame once the atlas holds it, else the bone SVG; never emoji", async () => {
+    const { actIcon, ACT_ICON_BOX } = await import("./fangHud");
+    const { VAMPIRE_FRAME, VAMPIRE_ICON } = await import("./fangIcons");
+    const atlas = JSON.parse(await read("../../public/sprites/of-fire-and-fang-build/shop.json"));
+    atlas.image = "/sprites/of-fire-and-fang-build/" + atlas.image;
+    for (const k of ["strike", "feed", "hide", "nest"] as const) {
+      const html = actIcon(k, atlas);
+      expect(html).toContain(`data-frame="${VAMPIRE_FRAME[k]}"`);
+      expect(html).toContain(`url('${atlas.image}')`);
+      const f = atlas.frames[VAMPIRE_FRAME[k]], s = ACT_ICON_BOX / Math.max(f.w, f.h);
+      expect(html).toContain(`background-position:${-f.x * s}px ${-f.y * s}px`);
+      expect(actIcon(k, null)).toBe(VAMPIRE_ICON[k]);
+      expect(actIcon(k, { ...atlas, frames: {} })).toBe(VAMPIRE_ICON[k]);
+      expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
+    }
+  });
+  it("fang.ts builds the vampire tiles with them and rebuilds once the atlas lands", async () => {
+    const src = await read("./fang.ts");
+    expect(src).toContain("icon: actIcon(a.key, ui.atlas)");
+    expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = false; dimmed = ""; setTiles\(\); \}/);
+  });
+});

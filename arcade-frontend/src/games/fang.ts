@@ -10,7 +10,7 @@ import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, vampireInfo, type FangMe } from "./fangHud";
+import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, fangViewer, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
@@ -39,7 +39,10 @@ export default function fang(c: GameCtx): GameClient {
   const scene = new FangScene();
   const shell = new Hud(c, { game: "of-fire-and-fang" });
   const ui = new FangHud(shell);
-  void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { ui.atlas = a; }); // the top bar's stock icons
+  void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
+    ui.atlas = a;
+    if (tiles && me && me.side !== HUMANS) { tiles = false; dimmed = ""; setTiles(); } // swap the SVG fallbacks for the frames
+  });
   const isPlayer = c.role === "player";
   const keys = new Set<string>();
   let st: any = null;
@@ -111,7 +114,7 @@ export default function fang(c: GameCtx): GameClient {
     tiles = true;
     const strike = { key: "strike", hot: "X", label: "Strike", icon: VAMPIRE_ICON.strike, desc: ACTS[0].desc, onClick: () => act("strike") };
     if (me.side !== HUMANS) {
-      shell.setTiles(ACTS.map((a) => ({ key: a.key, hot: a.hot, label: a.label, icon: VAMPIRE_ICON[a.key], desc: a.desc, onClick: () => act(a.key) })));
+      shell.setTiles(ACTS.map((a) => ({ key: a.key, hot: a.hot, label: a.label, icon: actIcon(a.key, ui.atlas), desc: a.desc, onClick: () => act(a.key) })));
       return;
     }
     shell.setTiles([

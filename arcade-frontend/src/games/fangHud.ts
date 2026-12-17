@@ -3,7 +3,7 @@
 // status box. Nothing is ever drawn over the 3D view.
 import type { Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
-import { FANG_ICON, PHASE_FRAME, bloodTube, xpPips } from "./fangIcons";
+import { FANG_ICON, PHASE_FRAME, VAMPIRE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { STOCK_ICON, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
@@ -125,4 +125,15 @@ export class FangHud {
     this.statusKey = key;
     this.hud.select(s);
   }
+}
+
+/** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
+ *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
+export const ACT_ICON_BOX = 46;
+export function actIcon(key: keyof typeof VAMPIRE_FRAME, atlas: Atlas | null, box = ACT_ICON_BOX): string {
+  const f = atlas?.frames[VAMPIRE_FRAME[key]];
+  if (!atlas || !f) return VAMPIRE_ICON[key];
+  const c = spriteCss(atlas, f, box);
+  return `<span class="act-ic" data-frame="${VAMPIRE_FRAME[key]}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
+    `background-image:url('${atlas.image}');background-size:${c.size};background-position:${c.pos};background-repeat:no-repeat"></span>`;
 }
