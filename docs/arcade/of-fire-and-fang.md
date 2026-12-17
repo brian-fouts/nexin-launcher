@@ -960,7 +960,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    **Open for the level-designer (SH10):** area A's day spots split at dusk buckets 69-71 (no shade-only link);
    worst gaps A 12.5 m at bucket 70, B 6.0 m at 29, C 0. Re-check: `python -m arcade.tools.fang_shade_layers` after
    a map edit, then `pytest arcade/tests/test_fang_maps.py` (strict xfail `test_vale_passes_sh10_at_every_bucket` +
-   `OPEN_6A` to remove once fixed). Left to the verifier: SH7 harness shadow-mask render, B1 shadow pass ms, Done 7.
+   `OPEN_6A` to remove once fixed). Left to the verifier: Done 7.
    **Level-designer re-check (SH10, 2026-12-17, not deployed):** fix = one low rock, the Hollow outcrop's west
    shoulder (x 204-209, y 222-228, h 3.5 m): with the sun due west (buckets 69-71, E 10-14°) its 12-20 m shadow
    joins the A1/A2 covers. No tree or resource moved (3 wood, 1 stone, 16 berry bushes, herds and dens unchanged:
@@ -976,6 +976,23 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
 
    Spot ratings: all 9 spots shaded 72/72 buckets (A1-A3, B1-B2 roofed covers; B3 cellar roofed; C under canopy).
    A at 11.7 m is a 21% max-blood L3 hop (under 23%); kills/night A 8.79, B 7.78, C 5.97 (unchanged).
+   **Built, cto 6a review round 1 (game-dev, 2026-12-17):** SH7 harness mask: `node scripts/fang-shade-mask.mjs`
+   (arcade-frontend, vite on :5300 or `--url`; muted headless under scripts/harness.sh, `--out dir` writes diff PNGs;
+   fixture `fangShadeMask.json` from `scripts/fang-map-export.py`, re-run it after any map edit). Top-down
+   ShadowMaterial on the ground chunks per 40 m tile vs `shade_layer` on the 2 m nav cells (200 x 200 round the
+   village), skipping nest covers and cells inside a caster box. Agreement / mismatches > 1 cell from a server shadow
+   edge: u 0.05 98.96% / 10, u 0.25 99.32% / 1, u 0.5 99.23% / 1, u 0.75 99.1% / 0, u 0.95 98.94% / 6, u 0.3 + 26
+   built (20 walls/towers + the starter village) 99.27% / 1. Every far mismatch sits exactly 2 cells (4 m) from the
+   edge; dawn/dusk ones are specks at the tips of 15-23 m trees 50-80 m up-sun, where the sun ray passes 0.1-0.5 m
+   above the analytic crown (cone apex, ellipsoid top) and the 20-face proxy grazes it. Fixes made to get here:
+   rocks/ruins cast from hidden server-box proxies (the lumpy meshes don't fill the box), resource props cast nothing
+   (not server casters), ICO_SCALE 1.12 -> 1.18 (1.06/1.12/1.18/1.24 measured, 1.18 fewest far cells). The tips can't
+   reach 0 with <= 30 tris per proxy (SH7): open for the cto (allow 2 cells at sun < 20 deg, or a finer proxy).
+   SH9/B1 shadow pass (`node scripts/fang-bench.mjs`, 4x throttle, 12 villagers, night and `--day`): 32 draw calls,
+   91 316 triangles, 0.73-0.75 ms (limits 60 / 150k / 2.5 ms). SH13: pytest pins every night light outside a lit pool
+   < T_detect (1 000+ points of a live game + every sky depth); the validator reports `steepest_slope` (10 m and 20 m)
+   and `python -m arcade.games.fang_maps` prints it: Fang Vale 3.3 m over 10 m (18.2 deg) and 4.3 m over 20 m
+   (12.1 deg), both over E_min 10 deg, so terrain casting must land before the generator (SH13).
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
