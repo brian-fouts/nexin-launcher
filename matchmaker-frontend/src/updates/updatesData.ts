@@ -116,7 +116,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Softer sounds; every special weapon heard'],
     new: [
       {
         date: '2026-12-16',
@@ -167,7 +167,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Message log in the bottom panel', 'Throw your hook while hooked', 'Powerups float down the river',
+    next: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'Powerups float down the river',
       'Team-kills show in the kill feed'],
     new: [
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
@@ -180,7 +180,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['New picture in the games list', 'Message log in the bottom panel', 'Starts from the lobby; join anytime'],
+    next: ['Softer, gentler sounds', 'New picture in the games list', 'Message log in the bottom panel', 'Starts from the lobby; join anytime'],
     new: [
       { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
