@@ -549,6 +549,28 @@ margin ≥ 1.2.
 | Hero bot engages a detected vampire | within 12 m (4 s of walking; it can't catch a fleeing vampire) | | |
 | Village night spot (step 6 review) | at the storehouse, **unlit** (a vampire that crosses the lit ring feeds unseen) | at the storehouse **inside a starter brazier** (R 18 m) | same as Normal |
 | Village recall | at nightfall | at dusk start (as built) | at dusk start - 30 s (no stragglers) |
+| Huddle soldiers (as built, accepted) | soldiers and villagers close in on a vampire they detect (lit, or revealed by touch / attack) within the 8 m leash; a villager in melee drops its job until the target is gone | | |
+
+**Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
+shade never hides humans from vampires):**
+- **Why 6 of 6 die at 6v6:** not k_V. At H = V each vampire's share is the 1v1 village (8 villagers, 2 soldiers, 1
+  hero), so k_V = 1 is right. The loss is concentration: one shared huddle holds 12 soldiers + 6 heroes = 120 dps
+  inside the 8 m leash, versus 20 dps at 1v1, so an L3 (105) dies in 0.9 s instead of 5.3 s. The bots arrive one by
+  one from A, B and C and never break off. In a dark huddle (slots 2 m apart) a strike is within the 1.5 m touch range
+  of 2-4 neighbours, so even unlit it is revealed: 4 x 3 dps + nearby soldiers ≥ 18 dps x 6 s (kill + feed) = 108 ≥
+  105. Fix the behaviour, not the numbers: more HP would break the human-player game, where the huddle IS the defence.
+- **Engage only if the threat is affordable:** threat = sum of the dps of every human the bot sees within 8 m of the
+  prey (soldier 6, hero 8, worker 3), excluding the prey. Engage only if threat x 6 s ≤ 0.5 x current blood (an L3 at
+  full blood: threat ≤ 8.75 dps, so at most 1 soldier, or 2 workers, near the prey).
+- **Prey choice:** never a soldier or hero unless it is alone (no other human within 8 m) and blood ≥ 75% of max.
+  Prefer prey with no other human within 4 m (out of touch range of the strike spot). No two vampire bots on the same
+  prey or within 8 m of each other's prey; the second picks another or waits.
+- **Break off:** at blood < 50% of max, or after 2 strikes from soldiers/heroes, the bot runs to the nearest dark or
+  shaded spot ≥ 10 m from every human it sees and does not engage within 15 m of that spot for 30 s. A bot below
+  50% blood feeds on animals before humans.
+- **Done means (game-dev, the builder's bounded bot runs, seeded, Normal):** all-bot 6v6 night 1: ≤ 1 of 6 vampires
+  dead; all-bot 1v1 nights 1-3: the vampire alive with ≥ 1 human feed in total; no vampire bot ever engages with
+  threat above the limit (assert in the bot test).
 
 **Human-feed cadence vs a bot village (step 6 review, math):** the 1v1 torch ring sits at r = 14 m with R 10 m, so
 the storehouse and everything within ~4-9 m of it is dark. A vampire crosses the ~10 m lit band in ~2 s and is
