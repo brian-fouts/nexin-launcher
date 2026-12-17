@@ -102,8 +102,9 @@ def test_night_falls_once_as_a_global_event():
     g.t = 299.9
     g.step(0.05)
     g.step(0.05)
-    assert [e for e in g.fx if e["k"] == "phase"] == [{"k": "phase", "p": "night"}]
-    assert g.fx_visible("h0", g.fx[0]) and g.fx_visible("v0", g.fx[0])
+    night = [e for e in g.fx if e["k"] == "phase"]
+    assert night == [{"k": "phase", "p": "night"}]
+    assert g.fx_visible("h0", night[0]) and g.fx_visible("v0", night[0])
 
 
 # ---------------------------------------------------------------------------------------------- the sun (owner 2026-12-17)
@@ -221,6 +222,11 @@ def test_humans_win_when_every_vampire_falls_and_vampires_when_every_human_does(
     assert g.result is None  # one hero still stands
     g.kill(unit(g, "h1").uid)
     g.step(0.05)
+    assert g.result is None  # the villagers still stand (step 5)
+    for u in list(g.units.values()):
+        if u.side == fang.HUMANS:
+            g.kill(u.uid)
+    g.step(0.05)
     assert g.result == "Vampires won"
     g.command("v0", {"t": "move", "dx": 1, "dy": 0})
     assert unit(g, "v0").mx == 0  # over: no more acts
@@ -247,6 +253,9 @@ def uids(view):
 
 def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchlight():
     g = game()
+    for u in list(g.units.values()):  # the hero's own eyes only (the villagers would share theirs)
+        if u.kind in (fang.VILLAGER, fang.SOLDIER):
+            g.kill(u.uid)
     h, v = place(g, "h0", 300, 300), place(g, "v0", 335, 300)
     g._sight()
     assert v.uid in uids(g.view("h0"))  # day, in the sun, 35 m
@@ -258,7 +267,7 @@ def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchligh
     place(g, "v0", 302, 300)
     g._sight()
     assert v.uid not in uids(g.view("h0"))  # owner 2026-12-17: in the dark, even 2 m away, a vampire goes unseen
-    lx, ly = g.lights[0]
+    lx, ly = g.lights[0][:2]
     place(g, "v0", lx + 2, ly)
     place(g, "h0", lx + 27, ly)
     g._sight()
@@ -294,7 +303,7 @@ def test_light_level_follows_sun_shade_moon_and_torches():
     assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(307, 455) == fang.SHADE_LIGHT
     g.t = 320.0
     g.step(0.0)
-    lx, ly = g.lights[0]
+    lx, ly = g.lights[0][:2]
     assert g.light_level(307, 455) == fang.MOON_LIGHT
     assert g.light_level(lx, ly) == 1.0 and g.light_level(lx + 5, ly) == pytest.approx(0.75)
     assert g.light_level(lx + fang.TORCH_R + 1, ly) == fang.MOON_LIGHT
@@ -326,7 +335,7 @@ def test_a_lone_unit_with_nothing_near_costs_no_pair_checks():  # T2
 # ---------------------------------------------------------------------------------------------- caps
 def test_spawns_lights_and_buildings_past_their_caps_are_no_ops():
     g = game()
-    for _ in range(fang.MAX_VILLAGERS - sum(1 for u in g.units.values() if u.kind == fang.VILLAGER)):
+    for _ in range(fang.MAX_VILLAGERS - sum(1 for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER))):
         assert g.spawn(fang.VILLAGER, fang.HUMANS, 320, 200)
     n = len(g.units)
     assert g.spawn(fang.VILLAGER, fang.HUMANS, 320, 200) is None and len(g.units) == n
@@ -340,7 +349,7 @@ def test_spawns_lights_and_buildings_past_their_caps_are_no_ops():
         assert g.add_light(300, 300)
     ver = g.static_version
     assert not g.add_light(300, 300) and g.static_version == ver
-    for i in range(fang.MAX_BUILDINGS):
+    for i in range(fang.MAX_BUILDINGS - len(g.buildings)):  # the storehouse and the starter torches count
         assert g.add_building(130 + (i % 40) * 3, 470 + (i // 40) * 3, 131 + (i % 40) * 3, 471 + (i // 40) * 3, 2)
     assert g.add_building(300, 300, 302, 302, 2) is None
     for i in range(fang.MAX_EVIDENCE + 5):
@@ -359,9 +368,9 @@ def max_load(seed=7):
     g.t = 320.0
     rng = random.Random(seed)
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    while sum(1 for u in g.units.values() if u.kind == fang.VILLAGER) < fang.MAX_VILLAGERS:
+    while sum(1 for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)) < fang.MAX_VILLAGERS:
         u = g.spawn(fang.VILLAGER, fang.HUMANS, *g._walkable(vx + rng.uniform(-20, 20), vy + rng.uniform(-15, 15)))
-        u.home = (vx, vy, 30.0)
+        u.job = ("gather", rng.randrange(len(g.nodes)))  # step 5: every villager at work (paths, loads, deliveries)
     vamps = [u for u in g._players() if u.kind == fang.VAMPIRE]
     for i in range(fang.MAX_CREATURES):
         v = vamps[i % len(vamps)]
@@ -373,11 +382,12 @@ def max_load(seed=7):
     while len(g.lights) < fang.MAX_LIGHTS:
         a = rng.uniform(0, 2 * math.pi)
         g.add_light(vx + 25 * math.cos(a), vy + 25 * math.sin(a))
-    for i in range(fang.MAX_BUILDINGS):
+    for i in range(fang.MAX_BUILDINGS - len(g.buildings)):
         g.add_building(130 + (i % 40) * 3, 490 + (i // 40) * 3, 131 + (i % 40) * 3, 491 + (i // 40) * 3, 2)
     for i in range(fang.MAX_EVIDENCE):
         g.add_evidence(rng.uniform(150, 500), rng.uniform(250, 500))
-    g.step(0.05)
+    for _ in range(20):  # the first path requests are in flight (I2 budget), as in a running match
+        g.step(0.05)
     return g
 
 
@@ -392,7 +402,7 @@ def test_fang_tick_at_max_load():
     print(f"\nfang max-load tick: median {med:.2f} ms, max {max(ticks):.2f} ms, units {len(g.units)}, "
           f"pair checks {g.pair_checks}")
     assert g.phase == "night" and len(g.lights) == 32 and len(g.buildings) == 200
-    assert sum(1 for u in g.units.values() if u.kind == fang.VILLAGER) == 60
+    assert sum(1 for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)) == 60
     assert med <= 20.0
 
 

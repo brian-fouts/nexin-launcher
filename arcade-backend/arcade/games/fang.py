@@ -11,13 +11,15 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 (arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
 import math
 
-from . import fang_maps, fang_shade, fang_sun
+from . import fang_maps, fang_shade, fang_sun, fang_village
 from .base import BaseGame, clamp, num
+from .fang_village import Building, Village
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
 HUMANS, VAMPIRES, WILD = 0, 1, 2
 TEAM_NAMES = ("Humans", "Vampires")
-HERO, VAMPIRE, VILLAGER, CREATURE, STAG, HIND = 0, 1, 2, 3, 4, 5  # unit kinds (the view's int codes)
+HERO, VAMPIRE, VILLAGER, CREATURE, STAG, HIND, SOLDIER = 0, 1, 2, 3, 4, 5, 6  # unit kinds (the view's int codes);
+# VILLAGER = a worker
 SPEED_CHOICES = ("slow", "normal", "fast")
 BOT_SKILLS = ("easy", "normal", "hard")
 
@@ -96,19 +98,34 @@ class Unit:
         self.base = base  # speed at Normal, m/s
         self.lit = False  # inside a torch's lit pool (set by the sight pass)
         self.light = 1.0  # light_level at its feet (set by the sight pass)
+        self.mult = 1.0  # speed multiplier (hungry x0.75, carrying x0.7: fang_village)
+        # villagers (fang_village): order, load, path, work timer, hunger, watchtower post, bow cooldown
+        self.job = None
+        self.carry = None
+        self.path = []
+        self.preq = None
+        self.dest = None
+        self.work = 0.0
+        self.hungry = 0
+        self.post = None
+        self.cd = 0.0
+        self.shoot_end = 0.0
 
     def row(self):
         return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
                 4 if not self.alive else self.state, round(100 * self.hp / self.max) if self.max else 0]
 
 
-class Game(BaseGame):
+class Game(Village, BaseGame):
     TICK = 20  # cto T1
     SEND_EVERY = 2
     MAX_BOTS = 11
     TEAM_SEATS = 6
     TEAM_NAMES = TEAM_NAMES
     _seat_team = None
+    HERO, VILLAGER, SOLDIER, CREATURE = HERO, VILLAGER, SOLDIER, CREATURE  # for the fang_village mixin
+    MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS = MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS
+    STARTER_TORCHES = STARTER_TORCHES
 
     def __init__(self, settings, rng=None):
         super().__init__(settings, rng)
@@ -126,8 +143,10 @@ class Game(BaseGame):
         self.units: dict = {}  # uid -> Unit
         self.by_pid: dict = {}  # player id -> their unit's uid
         self.uid = 0
-        self.lights: list = []  # [x, y] torches (lit from dusk to dawn)
-        self.buildings: dict = {}
+        self.lights: list = []  # [x, y, r, lit] torches and braziers (lit from dusk to dawn when paid: fang_village)
+        self.buildings: dict = {}  # bid -> fang_village.Building
+        self.starved = 0
+        self.s0 = 0
         self.evidence: list = []
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
@@ -135,6 +154,7 @@ class Game(BaseGame):
         self.sun = fang_sun.sun_at(0.0, self.speed)  # (azimuth, elevation): the renderer mirrors it (fangSun.ts)
         self.pair_checks = 0  # T2: sight pair checks in the last pass (a counting test reads it)
         self.started = False
+        self._village_init()
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -202,10 +222,11 @@ class Game(BaseGame):
     def spawn(self, kind, side, x, y, owner=None):
         """A villager, creature or herd animal (steps 5-9 grow these); None when its cap is reached."""
         units = self.units.values()
-        if kind == VILLAGER:
-            if sum(1 for u in units if u.kind == VILLAGER and u.alive) >= MAX_VILLAGERS:
+        if kind in (VILLAGER, SOLDIER):
+            if sum(1 for u in units if u.kind in (VILLAGER, SOLDIER) and u.alive) >= MAX_VILLAGERS:
                 return None
-            return self._unit(VILLAGER, HUMANS, x, y, 30, HERO_SPEED)
+            hp = fang_village.SOLDIER_HP if kind == SOLDIER else fang_village.WORKER_HP
+            return self._unit(kind, HUMANS, x, y, hp, HERO_SPEED)
         if kind == CREATURE and side == VAMPIRES:
             mine = sum(1 for u in units if u.kind == CREATURE and u.side == VAMPIRES and u.alive and u.pid == owner)
             if mine >= CREATURES_PER_VAMPIRE or sum(1 for u in units if u.kind == CREATURE and u.side == VAMPIRES
@@ -220,20 +241,24 @@ class Game(BaseGame):
             return self._unit(kind, WILD, x, y, 60, HERD_SPEED if kind != CREATURE else 4.0)
         return None
 
-    def add_light(self, x, y):
+    def add_light(self, x, y, r=TORCH_R):
+        """A bare lit light (tests and the max-load state); torches and braziers add theirs when built."""
         if len(self.lights) >= MAX_LIGHTS:
             return False
-        self.lights.append([round(float(x), 1), round(float(y), 1)])
+        self.lights.append([round(float(x), 1), round(float(y), 1), r, 1])
         self.static_version += 1
         return True
 
-    def add_building(self, x0, y0, x1, y1, h):
+    def add_building(self, x0, y0, x1, y1, h, kind="wall"):
+        """A finished building on exactly this rect with this shade box (tests and the max-load state); players build
+        through `place_building` (fang_village), which snaps to the grid, charges and checks."""
         if len(self.buildings) >= MAX_BUILDINGS:
             return None
-        bid = len(self.buildings) + 1
-        while bid in self.buildings:
-            bid += 1
-        self.buildings[bid] = [x0, y0, x1, y1, h]
+        bid = self._new_bid()
+        b = Building(bid, kind, x0, y0, x1, y1, (x1 - x0) >= (y1 - y0))
+        b.done, b.box = True, (x0, y0, x1, y1, h)
+        b.door = (b.cx, b.y1 + 1.0)
+        self.buildings[bid] = b
         self.nav.add_building(bid, x0, y0, x1, y1, h)
         self.shade.add_box(("b", bid), x0, y0, x1, y1, h)
         self.static_version += 1
@@ -259,12 +284,8 @@ class Game(BaseGame):
         for u in self._players():
             if u.kind == VAMPIRE:
                 u.hp = u.max = hp
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        s0 = 4 * h + 4 * v  # N2
-        r = 12 + 0.25 * s0  # the enclosure radius: the starter torches stand on it
-        for k in range(STARTER_TORCHES):
-            a = 2 * math.pi * (k + 0.5) / STARTER_TORCHES
-            self.add_light(vx + r * math.cos(a), vy + r * math.sin(a))
+        self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
+        s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
         n = max(6, min(16, math.ceil(s0 / 3)))
         herds = self.m["herds"]
@@ -286,7 +307,7 @@ class Game(BaseGame):
         return self.nav.center(near[0]) if near else (x, y)
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
-    ACTS = ("move", "stop")
+    ACTS = ("move", "stop", "order", "place", "upgrade", "settler", "ring")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -302,6 +323,9 @@ class Game(BaseGame):
             return  # S2: move only your own hero / vampire (creatures from step 8)
         if t == "stop":
             u.mx = u.my = 0.0
+            return
+        if t != "move":
+            self.village_act(pid, u, t, msg)  # humans only; every bad case a no-op (S2)
             return
         dx, dy = num(msg.get("dx"), 0, -1, 1), num(msg.get("dy"), 0, -1, 1)
         n = math.hypot(dx, dy)
@@ -319,14 +343,19 @@ class Game(BaseGame):
         self.sun = fang_sun.sun_at(self.t, self.speed)
         if (self.phase == "night") != (was == "night"):
             self.emit("phase", p=self.phase)  # global: everyone knows night falls
+        if self.phase != was and self.started:
+            self.on_phase(was, self.phase)  # torches burn at dusk, upkeep at dawn (fang_village)
+        if self.started:
+            self.villagers_step(dt)
         for u in self.units.values():
             if not u.alive:
                 continue
             if u.pid is not None and u.pid in self.bots:
                 self._bot(u, dt)
-            elif u.pid is None:
+            elif u.pid is None and u.kind not in (VILLAGER, SOLDIER):
                 self._wander(u, dt)
-            self._move(u, dt)
+            if u.post is None:
+                self._move(u, dt)
         self._sight()
         self._win()
 
@@ -335,26 +364,28 @@ class Game(BaseGame):
             if u.state == 1:
                 u.state = 0
             return
-        v = fang_maps.unit_speed(u.base, self.speed) * dt
+        v = fang_maps.unit_speed(u.base, self.speed) * u.mult * dt
         nx, ny = u.x + u.mx * v, u.y + u.my * v
         u.a = math.degrees(math.atan2(u.my, u.mx))
-        if u.state != 3:
+        if u.state not in (3,) and u.state < fang_village.CARRYING:
             u.state = 1
-        if self._free(nx, ny):
+        s = u.side
+        if self._free(nx, ny, s):
             u.x, u.y = nx, ny
-        elif self._free(nx, u.y):
+        elif self._free(nx, u.y, s):
             u.x = nx
-        elif self._free(u.x, ny):
+        elif self._free(u.x, ny, s):
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
 
-    def _free(self, x, y):
+    def _free(self, x, y, side=HUMANS):
+        """Walkable for `side`: gates pass humans only (S2 gate)."""
         x0, y0, x1, y1 = self.play
         if not (x0 + 1 <= x <= x1 - 1 and y0 + 1 <= y <= y1 - 1):
             return False
         k = self.nav.cell_of(x, y)
-        return k >= 0 and self.nav.walk[k] == 1
+        return k >= 0 and self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.gate[k])
 
     def _wander(self, u, dt):
         """Herds graze around their herd centre: amble to a spot, graze a while, amble on (stand-ins do the same)."""
@@ -439,10 +470,10 @@ class Game(BaseGame):
         if not self.lights_on():
             return 0.0
         best = 0.0
-        for lx, ly in self.lights:
+        for lx, ly, r, lit in self.lights:
             d2 = (lx - x) ** 2 + (ly - y) ** 2
-            if d2 < TORCH_R * TORCH_R:
-                best = max(best, 1.0 - d2 / (TORCH_R * TORCH_R))
+            if lit and d2 < r * r:
+                best = max(best, 1.0 - d2 / (r * r))
         return best
 
     def light_level(self, x, y, torch=None, exact=True, who=None) -> float:
@@ -468,8 +499,9 @@ class Game(BaseGame):
         on = self.lights_on()
         lgrid: dict = {}
         if on:
-            for lx, ly in self.lights:
-                lgrid.setdefault((int(lx // GRID), int(ly // GRID)), []).append((lx, ly))
+            for lx, ly, lr, lit in self.lights:
+                if lit:
+                    lgrid.setdefault((int(lx // GRID), int(ly // GRID)), []).append((lx, ly, lr * lr))
         for u in self.units.values():
             if not u.alive:
                 continue
@@ -479,10 +511,10 @@ class Game(BaseGame):
             if on:
                 for i in (cx - 1, cx, cx + 1):
                     for j in (cy - 1, cy, cy + 1):
-                        for lx, ly in lgrid.get((i, j), ()):
+                        for lx, ly, r2 in lgrid.get((i, j), ()):
                             d2 = (lx - u.x) ** 2 + (ly - u.y) ** 2
-                            if d2 < TORCH_R * TORCH_R:
-                                torch = max(torch, 1.0 - d2 / (TORCH_R * TORCH_R))
+                            if d2 < r2:
+                                torch = max(torch, 1.0 - d2 / r2)
             u.lit = torch >= CONCEAL_LIGHT
             u.light = self.light_level(u.x, u.y, torch, exact=u.kind == VAMPIRE, who=u.uid)  # shade rays for vampires only (SH7)
         checks = 0
@@ -529,13 +561,28 @@ class Game(BaseGame):
         for side in ((won, 1 - won) if won is not None else (HUMANS, VAMPIRES)):
             rows = [{"n": self.names.get(u.pid, "?"), "bot": u.pid in self.bots, "st": "alive" if u.alive else "fell"}
                     for u in self._players() if u.side == side]
-            teams.append({"name": TEAM_NAMES[side], "won": won == side, "draw": won is None,
-                          "note": f"{sum(1 for r in rows if r['st'] == 'alive')} of {len(rows)} standing", "players": rows})
+            note = f"{sum(1 for r in rows if r['st'] == 'alive')} of {len(rows)} standing"
+            if side == HUMANS and self.starved:
+                note += f" · starved: {self.starved}"  # N13
+            teams.append({"name": TEAM_NAMES[side], "won": won == side, "draw": won is None, "note": note, "players": rows})
         return {"teams": teams, "cols": [["st", "At the end"]]}
 
     # ------------------------------------------------------------ views (cto N1/N2/N3, K2)
     def fx_visible(self, pid, e):
-        return e.get("k") in ("phase", "end")  # only global events in step 4b (K2: nothing positional)
+        """K2: global events for all; a side's own news (upkeep, bells, builds) to that side; an arrow to the humans
+        and to a vampire who sees the archer or is the target. A watcher gets side events only when nothing can leak."""
+        k = e.get("k")
+        if k in ("phase", "end"):
+            return True
+        uid = self.by_pid.get(pid)
+        me = self.units.get(uid) if uid is not None else None
+        if me is None:
+            return bool(self.result) or self.bots_only()
+        if k == "arrow":
+            return me.side == HUMANS or e.get("a") in self.seen[me.side] or e.get("tg") == me.uid
+        if "side" in e:
+            return e["side"] == me.side
+        return False
 
     def bots_only(self) -> bool:
         """No human holds a seat (a bot standing in for one still counts as that human's)."""
@@ -555,6 +602,8 @@ class Game(BaseGame):
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
+            if me.side == HUMANS:
+                out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
             if me.kind == VAMPIRE:  # own vampire only: hidden from humans right now (art 1.4b draws it darker; CL)
                 out["me"]["hidden"] = me.alive and me.light < CONCEAL_LIGHT
         return out
@@ -565,7 +614,10 @@ class Game(BaseGame):
         return {"map_id": self.map_id, "map_hash": self.map_hash, "teams": list(TEAM_NAMES), "speed": self.speed,
                 "day_s": fang_maps.DAY_S * f, "night_s": fang_maps.NIGHT_S * f, "edge_s": EDGE_S * f,
                 "players": [[u.uid, self.names.get(u.pid, ""), u.side, u.kind] for u in self._players()],
-                "lights": self.lights, "buildings": list(self.buildings.values()), "torch_r": TORCH_R}
+                "lights": self.lights, "buildings": [b.row() for b in self.buildings.values()], "torch_r": TORCH_R,
+                "kinds": list(fang_village.KINDS), "cost": fang_village.COST, "upgrade": fang_village.UPGRADE,
+                "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
+                "command_r": fang_village.COMMAND_R}
 
 
 MAP_HASH = fang_maps.map_hash(fang_maps.MAPS[fang_maps.DEFAULT_MAP])

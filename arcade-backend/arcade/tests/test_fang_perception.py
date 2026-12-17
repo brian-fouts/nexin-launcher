@@ -18,10 +18,10 @@ def independent_sees(g, viewer, target):
     night = g.phase == "night"
     torch = 0.0
     if g.phase != "day":
-        for lx, ly in g.lights:
+        for lx, ly, lr, lit in g.lights:
             d = math.hypot(lx - target.x, ly - target.y)
-            if d < fang.TORCH_R:
-                torch = max(torch, 1 - (d / fang.TORCH_R) ** 2)
+            if lit and d < lr:
+                torch = max(torch, 1 - (d / lr) ** 2)
     sky = fang.MOON_LIGHT if night else fang.SHADE_LIGHT if target.kind == fang.VAMPIRE and g.shade.in_shade(target.x, target.y, g.sun) else fang.SUN_LIGHT
     if viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE and max(sky, torch) < fang.CONCEAL_LIGHT:
         return False
@@ -75,7 +75,16 @@ def test_no_view_or_effect_holds_an_unseen_enemy(seed):
             for u in g.units.values():  # an unseen enemy's id never appears as a unit row
                 if u.side not in (me.side, fang.WILD) and not any(independent_sees(g, o, u) for o in own):
                     assert u.uid not in rows[::ROW]
-            assert "x" not in json.dumps([e for e in fx if g.fx_visible(p, e)])  # effects: nothing positional
+            for e in fx:  # effects: nothing positional about the enemy, except an attack on you (owner 2026-12-17)
+                if not g.fx_visible(p, e):
+                    continue
+                if e["k"] == "arrow":  # step 5: archers shoot only what the humans see; the vampire learns of the
+                    shooter = g.units[e["a"]]  # archer only by being shot or by seeing it
+                    assert me.side == fang.HUMANS or e["tg"] == me.uid or any(independent_sees(g, o, shooter) for o in own)
+                elif "side" in e:
+                    assert e["side"] == me.side  # the side's own news (bells, builds, upkeep)
+                else:
+                    assert "x" not in json.dumps(e)
             assert '"me"' in text
     assert g.phase in ("dusk", "night") and checked > 0 and enemies_seen > 0
 

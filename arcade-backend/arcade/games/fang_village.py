@@ -1,0 +1,759 @@
+"""Of Fire and Fang, plan v1 step 5: the human economy (docs/arcade/of-fire-and-fang.md "Numbers v1" N2-N5, N11).
+
+A mixin for `fang.Game`: villagers (workers + soldiers, shared by every human player), their orders (follow, gather,
+build, hold), gathering and delivering to a storehouse, upkeep at dawn, the buildings (wall, gate, watchtower, torch,
+brazier, alarm bell, storehouse) with costs, HP, build time, stone upgrades and the torches' nightly wood, settlers,
+soldiers' arrows, and the alarm bell. Pathing goes through `fang_path.PathQueue` (cto I1/I2). Every act is checked
+here before any effect (cto S2): the bad case is a no-op.
+
+Buildings sit on the 2 m nav grid, axis-aligned (walls and gates along x or y: the server's shade boxes don't rotate,
+art brief 5.3, cto SH7). Each has a nav footprint (whole cells) and, for the tall ones, a shade box from the art spec
+(wall/gate 4.0 x 0.6 x 2.8, watchtower 3 x 3 x 8.2, storehouse 6 x 4 x 3.5) registered with `fang_shade` on completion.
+Torches, braziers and bells are not shade casters (art 5.3)."""
+import math
+
+from . import fang_maps
+from .fang_path import PathQueue, simplify
+from .base import num
+
+HUMANS, VAMPIRES, WILD = 0, 1, 2
+
+# --- N3 economy -------------------------------------------------------------------------------------------------------
+CARRY = 5  # a load
+LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
+CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
+HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
+UPKEEP = {"food": 2, "water": 2}  # per human (heroes included) at each dawn
+BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are in fruit (N3)
+SETTLER = {"food": 20, "water": 10}  # a new worker at the storehouse at the next dawn, up to the villager cap
+RESOURCES = ("food", "water", "wood", "stone")
+NODE_KINDS = ("wood", "stone", "water", "berries")  # gather kinds; the view's load codes follow this order
+FOOD_OF = {"wood": "wood", "stone": "stone", "water": "water", "berries": "food"}
+
+# --- N4 buildings -----------------------------------------------------------------------------------------------------
+KINDS = ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse")  # the static's kind codes
+COST = {"wall": {"wood": 10}, "gate": {"wood": 25}, "tower": {"wood": 30, "stone": 10}, "torch": {"wood": 3},
+        "brazier": {"wood": 8, "stone": 4}, "bell": {"wood": 15, "stone": 5}, "storehouse": {"wood": 20}}
+HP = {"wall": 300, "gate": 400, "tower": 500, "torch": 60, "brazier": 150, "bell": 200, "storehouse": 400}
+UPGRADE = {"wall": (15, 900), "gate": (30, 1200)}  # stone, HP after the stone upgrade
+# Build time in worker-seconds (not in the step 1 table: game-designer check). Short next to the gathering it costs:
+# a 4 m wall is 10 wood = ~70 s of one worker's gathering, 4 s of building.
+BUILD_S = {"wall": 4.0, "gate": 6.0, "tower": 15.0, "torch": 2.0, "brazier": 3.0, "bell": 5.0, "storehouse": 12.0}
+FOOT = {"wall": (2, 1), "gate": (2, 1), "tower": (2, 2), "torch": (1, 1), "brazier": (1, 1), "bell": (1, 1),
+        "storehouse": (3, 2)}  # nav cells (2 m), along x before rotation
+# shade boxes (w along x, d, h) from the art brief 5.3; None = not a shade caster
+BOX = {"wall": (4.0, 0.6, 2.8), "gate": (4.0, 0.6, 2.8), "tower": (3.0, 3.0, 8.2), "storehouse": (6.0, 4.0, 3.5),
+       "torch": None, "brazier": None, "bell": None}
+LIGHT_R = {"torch": 10.0, "brazier": 18.0}
+BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
+COMMAND_R = 30.0  # orders reach villagers this close to your hero; you build this close to your hero (S2)
+NEST_CLEAR = 4.0  # nobody builds on a nest spot
+
+# --- N5 soldiers ------------------------------------------------------------------------------------------------------
+WORKER_HP, SOLDIER_HP = 30, 50
+BOW_DMG, BOW_CD, BOW_R, TOWER_R = 8, 2.0, 25.0, 30.0
+ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
+HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
+
+# --- N11 alarm bell ---------------------------------------------------------------------------------------------------
+BELL_SEE = 20.0  # a villager this close to the bell who sees a vampire or creature rings it
+BELL_HEAR = 120.0
+BELL_EAR = 20.0  # a hero this close rings it by hand
+BELL_CD = 10.0
+
+# unit states in the view (fang.Unit.state): 0 idle, 1 moving, 3 grazing, 4 dead, then
+CARRYING = 10  # + the NODE_KINDS index of the load: walking home with it
+WORKING = 20  # + the NODE_KINDS index: chopping, mining, filling, picking
+BUILDING, SHOOTING = 7, 8
+
+
+class Building:
+    __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
+                 "light", "bell_at", "post", "door", "box")
+
+    def __init__(self, bid, kind, x0, y0, x1, y1, along_x=True):
+        self.bid, self.kind = bid, kind
+        self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
+        self.cx, self.cy = (x0 + x1) / 2, (y0 + y1) / 2
+        self.along_x = along_x
+        self.stone = False
+        self.hp = self.max = HP.get(kind, 300)
+        self.work = 0.0
+        self.done = False
+        self.light = None  # the torch/brazier's entry in Game.lights ([x, y, r, lit])
+        self.bell_at = -1e9
+        self.post = None  # the soldier manning a watchtower
+        self.door = None  # where workers stand to build / deliver
+        self.box = None  # the shade box, once built
+
+    def stage(self):
+        """0..3: a site in 3 visible stages (art 5.3), 3 = built."""
+        if self.done:
+            return 3
+        return min(2, int(3 * self.work / BUILD_S.get(self.kind, 1.0)))
+
+    def row(self):
+        return [self.bid, KINDS.index(self.kind) if self.kind in KINDS else 0, round(self.x0, 1), round(self.y0, 1),
+                round(self.x1, 1), round(self.y1, 1), int(self.stone), self.stage(), round(100 * self.hp / self.max)]
+
+
+def shade_box(kind, cx, cy, along_x):
+    b = BOX.get(kind)
+    if not b:
+        return None
+    w, d, h = b if along_x else (b[1], b[0], b[2])
+    return cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2, h
+
+
+def gather_trip_s(d_m, speed="normal"):
+    """Seconds for one load at a node d metres from the storehouse: out at 3 m/s, LOAD_S at the node, back carrying
+    at 2.1 m/s (N1 x0.7). The N3 table's 5 / (2d/3 + 5) leaves the carry slowdown out; this is what the game does."""
+    f = fang_maps.time_factor(speed)
+    v = fang_maps.unit_speed(fang_maps.WALK_SPEED, speed)
+    return d_m / v + LOAD_S * f + d_m / (v * CARRY_MULT)
+
+
+def upkeep_need(humans):
+    return {k: n * humans for k, n in UPKEEP.items()}
+
+
+class Village:
+    """Mixin: everything here works on `fang.Game`'s units, nav and clock."""
+
+    # ------------------------------------------------------------------------------------------- setup
+    def _village_init(self):
+        self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
+        self.paths = PathQueue(self.nav)
+        self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
+        self.settlers = 0
+        self.arrows = []  # in flight: [land_t, target uid, hit, dmg]
+        self.tick_no = 0
+        self.vcap = 0
+        self.bot_plan_day = 0
+
+    def _village_begin(self, h, v):
+        s0 = 4 * h + 4 * v  # N2
+        self.s0 = s0
+        self.vcap = min(self.MAX_VILLAGERS, s0 + 12)
+        humans = s0 + h
+        self.res = {"food": 2 * humans, "water": 2 * humans, "wood": 200, "stone": 20}  # N3 starting stock
+        self._make_nodes()
+        self._refill_berries()
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        sx, sy = self.m["village"]["storehouse"]
+        self.place_building("storehouse", sx, sy, along_x=True, done=True)
+        # the starter ring of torches on the enclosure radius (4b look), as torch buildings (they burn wood at dusk)
+        r = 12 + 0.25 * s0
+        for k in range(self.STARTER_TORCHES):
+            a = 2 * math.pi * (k + 0.5) / self.STARTER_TORCHES
+            self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
+        # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries and
+        # wood (round robin) so a village nobody orders still eats; soldiers hold by the storehouse
+        soldiers = round(s0 / 4)
+        jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
+                self._nearest_node("wood", sx, sy)]
+        for i in range(s0):
+            a = 2 * math.pi * i / max(1, s0)
+            x, y = self._walkable(sx + 9 * math.cos(a), sy + 9 * math.sin(a))
+            u = self.spawn(self.SOLDIER if i < soldiers else self.VILLAGER, HUMANS, x, y)
+            if u is None:
+                break
+            if u.kind == self.SOLDIER:
+                u.job = ("hold", x, y)
+            else:
+                n = jobs[i % len(jobs)]
+                u.job = ("gather", n["i"]) if n else None
+
+    def _make_nodes(self):
+        self.nodes = []
+        for r in self.m["resources"]:
+            if r["kind"] == "berries":
+                for bx, by in r["bushes"]:
+                    self._add_node("berries", bx, by, patch=(r["x"], r["y"]))
+            else:
+                self._add_node(r["kind"], r["x"], r["y"])
+        sx, sy = self.m["village"]["storehouse"]
+        best = None
+        for k in self.nav._cells_in_rect(sx - 50, sy - 50, sx + 50, sy + 50):
+            if not self.nav.walk[k]:
+                continue
+            j, i = divmod(k, self.nav.w)
+            if not any(0 <= i + di < self.nav.w and 0 <= j + dj < self.nav.h and self.nav.water[(j + dj) * self.nav.w + i + di]
+                       for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1))):
+                continue
+            cx, cy = self.nav.center(k)
+            d = math.hypot(cx - sx, cy - sy)
+            if best is None or d < best[0]:
+                best = (d, cx, cy)
+        if best:
+            self._add_node("water", best[1], best[2])
+
+    def _add_node(self, kind, x, y, patch=None):
+        sx, sy = self._near_walk(x, y)
+        self.nodes.append({"i": len(self.nodes), "kind": kind, "x": float(x), "y": float(y), "sx": sx, "sy": sy,
+                           "amt": 0 if kind == "berries" else None, "patch": patch})
+
+    def _near_walk(self, x, y, r=8.0):
+        """The walkable cell centre nearest x, y (or x, y itself when it is walkable)."""
+        k = self.nav.cell_of(x, y)
+        if k >= 0 and self.nav.walk[k]:
+            return float(x), float(y)
+        best = None
+        for c in self.nav.cells_near(x, y, r):
+            cx, cy = self.nav.center(c)
+            d = (cx - x) ** 2 + (cy - y) ** 2
+            if best is None or d < best[0]:
+                best = (d, cx, cy)
+        return (best[1], best[2]) if best else (float(x), float(y))
+
+    def _nearest_node(self, kind, x, y, near=None, within=math.inf):
+        best = None
+        for n in self.nodes:
+            if n["kind"] != kind or (kind == "berries" and n["amt"] <= 0):
+                continue
+            if near is not None and n["patch"] != near:
+                continue
+            d = math.hypot(n["x"] - x, n["y"] - y)
+            if d <= within and (best is None or d < best[0]):
+                best = (d, n)
+        return best[1] if best else None
+
+    def _refill_berries(self):
+        bushes = [n for n in self.nodes if n["kind"] == "berries"]
+        # spread the bushes in fruit over the patches (round robin), so every patch has some
+        patches = {}
+        for n in bushes:
+            patches.setdefault(n["patch"], []).append(n)
+        order = [p[i] for i in range(max((len(p) for p in patches.values()), default=0)) for p in patches.values()
+                 if i < len(p)]
+        fruit = min(len(order), math.ceil(1.5 * self.s0 / BERRY_BUSH)) if order else 0
+        for i, n in enumerate(order):
+            n["amt"] = BERRY_BUSH if i < fruit else 0
+
+    # ------------------------------------------------------------------------------------------- buildings
+    def footprint(self, kind, x, y, along_x=True):
+        """The nav rect (x0, y0, x1, y1) of `kind` centred near x, y, snapped to whole 2 m cells."""
+        w, d = FOOT[kind] if along_x else FOOT[kind][::-1]
+        c, ox, oy = self.nav.cell, self.nav.x0, self.nav.y0
+        i0 = round((x - ox) / c - w / 2)
+        j0 = round((y - oy) / c - d / 2)
+        return ox + i0 * c, oy + j0 * c, ox + (i0 + w) * c, oy + (j0 + d) * c
+
+    def can_place(self, kind, x, y, along_x=True, hero=None):
+        """None when `kind` may stand there now, else the reason (the HUD hint slot shows it)."""
+        if kind not in COST:
+            return "unknown"
+        if len(self.buildings) >= self.MAX_BUILDINGS:
+            return "Building limit reached (200)"
+        if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
+            return "Light limit reached (32)"
+        x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
+        px0, py0, px1, py1 = self.play
+        if not (px0 + 2 <= x0 and x1 <= px1 - 2 and py0 + 2 <= y0 and y1 <= py1 - 2):
+            return "Out of bounds"
+        if hero is not None and math.hypot((x0 + x1) / 2 - hero.x, (y0 + y1) / 2 - hero.y) > COMMAND_R:
+            return "Too far from your hero"
+        cells = self.nav._cells_in_rect(x0, y0, x1, y1)
+        if not cells or any(not self.nav.walk[k] or self.nav.gate[k] or self.nav.water[k] for k in cells):
+            return "Blocked: pick open ground"
+        for a in self.m["nest_areas"]:
+            for s in a["spots"]:
+                if x0 - NEST_CLEAR <= s["x"] <= x1 + NEST_CLEAR and y0 - NEST_CLEAR <= s["y"] <= y1 + NEST_CLEAR:
+                    return "Blocked: pick open ground"
+        for u in self.units.values():
+            if u.alive and x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
+                return "Someone is standing there"
+        if not self._afford(COST[kind]):
+            return "Not enough " + " and ".join(k for k, n in COST[kind].items() if self.res[k] < n)
+        return None
+
+    def _afford(self, cost):
+        return all(self.res[k] >= n for k, n in cost.items())
+
+    def _pay(self, cost):
+        for k, n in cost.items():
+            self.res[k] -= n
+
+    def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None):
+        """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand."""
+        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero) is not None:
+            return None
+        if len(self.buildings) >= self.MAX_BUILDINGS or (kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS):
+            return None
+        if pay:
+            self._pay(COST[kind])
+        x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
+        bid = self._new_bid()
+        b = Building(bid, kind, x0, y0, x1, y1, along_x)
+        self.buildings[bid] = b
+        self.nav.add_building(bid, x0, y0, x1, y1, 0.0, gate=kind == "gate")
+        b.door = self._door(b)
+        self.static_version += 1
+        if done:
+            self._complete(b, quiet=True)
+        return b
+
+    def _new_bid(self):
+        self.bid_seq = getattr(self, "bid_seq", 0) + 1
+        return self.bid_seq
+
+    def _door(self, b):
+        """A walkable spot next to the footprint, on the side facing the village centre."""
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        best = None
+        for k in self.nav._cells_in_rect(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3):
+            if not self.nav.walk[k]:
+                continue
+            cx, cy = self.nav.center(k)
+            if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:
+                continue
+            d = math.hypot(cx - b.cx, cy - b.cy) + 0.01 * math.hypot(cx - vx, cy - vy)
+            if best is None or d < best[0]:
+                best = (d, cx, cy)
+        return (best[1], best[2]) if best else (b.cx, b.cy)
+
+    def _complete(self, b, quiet=False):
+        b.done = True
+        b.work = BUILD_S.get(b.kind, 0.0)
+        box = shade_box(b.kind, b.cx, b.cy, b.along_x)
+        if box:
+            b.box = box
+            self.shade.add_box(("b", b.bid), *box)  # a caster from now on (6a's moving shade sees it, SH7)
+        if b.kind in LIGHT_R:
+            b.light = [round(b.cx, 1), round(b.cy, 1), LIGHT_R[b.kind], 1]
+            self.lights.append(b.light)
+        self.static_version += 1
+        if not quiet:
+            self.emit("built", b=b.bid, kd=b.kind, side=HUMANS)
+
+    def destroy_building(self, bid):
+        b = self.buildings.pop(bid, None)
+        if b is None:
+            return
+        self.nav.remove_building(bid)
+        if b.box:
+            self.shade.remove(("b", bid))
+        if b.light is not None and b.light in self.lights:
+            self.lights.remove(b.light)
+        if b.post is not None and b.post in self.units:
+            self.units[b.post].post = None
+        self.static_version += 1
+
+    def upgrade(self, b):
+        st, hp = UPGRADE[b.kind]
+        if b.stone or not b.done or self.res["stone"] < st:
+            return False
+        self.res["stone"] -= st
+        b.stone = True
+        b.hp = round(b.hp * hp / b.max)
+        b.max = hp
+        self.static_version += 1
+        return True
+
+    def storehouses(self):
+        return [b for b in self.buildings.values() if b.kind == "storehouse" and b.done]
+
+    # ------------------------------------------------------------------------------------------- acts (cto S1/S2)
+    def village_act(self, pid, u, t, msg):
+        """A human player's economy act; `u` is their living hero. Every bad case is a no-op."""
+        if u.side != HUMANS:
+            return
+        if t == "order":
+            o = msg.get("o")
+            if o not in ("follow", "gather", "build", "hold"):
+                return
+            x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
+            self.order(u, o, x, y)
+        elif t == "place":
+            kind = msg.get("k")
+            if kind not in COST:
+                return
+            x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
+            if math.isnan(x) or math.isnan(y):
+                return
+            b = self.place_building(kind, x, y, along_x=not msg.get("r"), pay=True, hero=u)
+            if b is not None:
+                self._send_builders(u, b)
+        elif t == "upgrade":
+            b = self.buildings.get(msg.get("b")) if isinstance(msg.get("b"), int) else None
+            if b is None or b.kind not in UPGRADE or math.hypot(b.cx - u.x, b.cy - u.y) > COMMAND_R:
+                return
+            self.upgrade(b)
+        elif t == "settler":
+            alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
+            if alive + self.settlers >= self.vcap or not self._afford(SETTLER):
+                return
+            self._pay(SETTLER)
+            self.settlers += 1
+        elif t == "ring":
+            bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),
+                       key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
+            if bell is None or math.hypot(bell.cx - u.x, bell.cy - u.y) > BELL_EAR:
+                return
+            self.ring(bell, force=True)
+
+    def _crew(self, hero, workers_only=False, free_only=False):
+        """Villagers this hero's orders reach: within COMMAND_R of the hero, or following them."""
+        out = []
+        for v in self.units.values():
+            if not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER):
+                continue
+            if workers_only and v.kind != self.VILLAGER:
+                continue
+            follows = v.job and v.job[0] == "follow" and v.job[1] == hero.uid
+            if not follows and math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R:
+                continue
+            if free_only and v.job and v.job[0] in ("gather", "build") and not follows:
+                continue
+            out.append(v)
+        return out
+
+    def order(self, hero, o, x, y):
+        """follow: everyone near you follows you. gather: the free workers near you gather the resource nearest
+        x, y (wood, stone, water, berries). build: the workers near you build the nearest sites. hold: stay here."""
+        if o == "follow":
+            for v in self._crew(hero):
+                self._leave_post(v)
+                v.job = ("follow", hero.uid)
+            return
+        if o == "hold":
+            for v in self._crew(hero):
+                self._leave_post(v)
+                v.job = ("hold", v.x, v.y)
+                v.path = []
+            return
+        if o == "gather":
+            node = self.node_at(x, y)
+            if node is None:
+                return
+            for v in self._crew(hero, workers_only=True, free_only=True):
+                v.job = ("gather", node["i"])
+                v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
+            return
+        if o == "build":
+            sites = [b for b in self.buildings.values() if not b.done]
+            if not sites:
+                return
+            for v in self._crew(hero, workers_only=True):
+                s = min(sites, key=lambda b: math.hypot(b.cx - v.x, b.cy - v.y))
+                v.job = ("build", s.bid)
+
+    def node_at(self, x, y, r=14.0):
+        """The resource node a point names: the nearest node within r (water: the river bank point near it)."""
+        best = None
+        for n in self.nodes:
+            d = math.hypot(n["x"] - x, n["y"] - y)
+            if n["kind"] == "berries" and n["amt"] <= 0:
+                d += 0.5  # an empty bush still names its patch, but a full one wins
+            if best is None or d < best[0]:
+                best = (d, n)
+        if best and best[0] <= r:
+            return best[1]
+        k = self.nav.cell_of(x, y)
+        if k >= 0 and self.nav.water[k]:
+            return next((n for n in self.nodes if n["kind"] == "water"), None)
+        return None
+
+    def _send_builders(self, hero, b):
+        """A new site: the nearest worker near the hero who isn't already building goes to build it."""
+        free = [v for v in self._crew(hero, workers_only=True) if not (v.job and v.job[0] == "build")]
+        if free:
+            v = min(free, key=lambda v: math.hypot(v.x - b.cx, v.y - b.cy))
+            v.job = ("build", b.bid)
+
+    def _leave_post(self, v):
+        if v.post is not None:
+            b = self.buildings.get(v.post)
+            if b is not None and b.post == v.uid:
+                b.post = None
+                v.x, v.y = b.door
+            v.post = None
+
+    # ------------------------------------------------------------------------------------------- the day's turns
+    def on_phase(self, was, now):
+        if now == "dusk" and was != "dusk":
+            self._burn()
+        if now == "dawn" and was == "night":
+            self._dawn()
+
+    def _burn(self):
+        """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
+        dark = 0
+        for b in sorted(self.buildings.values(), key=lambda b: b.bid):
+            if b.kind in BURN and b.done and b.light is not None:
+                if self.res["wood"] >= BURN[b.kind]:
+                    self.res["wood"] -= BURN[b.kind]
+                    b.light[3] = 1
+                else:
+                    b.light[3] = 0
+                    dark += 1
+        self.static_version += 1
+        self.emit("burn", dark=dark, side=HUMANS)
+
+    def _dawn(self):
+        """N3 upkeep: 2 food + 2 water per human; unfed = Hungry (x0.75), unfed two dawns running = starved. Then the
+        berries refill and the settlers bought yesterday arrive."""
+        people = [u for u in self.units.values() if u.alive and u.side == HUMANS]
+        people.sort(key=lambda u: (u.kind != self.HERO, u.kind != self.SOLDIER, u.uid))  # heroes, soldiers, workers
+        fed = hungry = starved = 0
+        for u in people:
+            if self.res["food"] >= UPKEEP["food"] and self.res["water"] >= UPKEEP["water"]:
+                self.res["food"] -= UPKEEP["food"]
+                self.res["water"] -= UPKEEP["water"]
+                u.hungry = 0
+                fed += 1
+            elif u.hungry:
+                self.kill(u.uid)
+                self.starved += 1
+                starved += 1
+            else:
+                u.hungry = 1
+                hungry += 1
+        self._refill_berries()
+        came = 0
+        sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
+        while self.settlers > 0:
+            self.settlers -= 1
+            u = self.spawn(self.VILLAGER, HUMANS, *self._walkable(sx, sy))
+            if u is None:
+                break
+            came += 1
+        self.settlers = 0
+        self.emit("dawn", fed=fed, hungry=hungry, starved=starved, came=came, side=HUMANS)
+
+    # ------------------------------------------------------------------------------------------- villagers each tick
+    def villagers_step(self, dt):
+        self.tick_no += 1
+        self.paths.run()
+        f = fang_maps.time_factor(self.speed)
+        for u in self.units.values():
+            if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
+                think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
+                self._villager(u, dt, f, think)
+        self._arrows()
+        if self.tick_no % 5 == 0:
+            self._bells()
+
+    def _villager(self, u, dt, f, think):
+        u.mult = (HUNGRY_MULT if u.hungry else 1.0) * (CARRY_MULT if u.carry else 1.0)
+        if u.post is not None:
+            u.mx = u.my = 0.0
+            b = self.buildings.get(u.post)
+            if b is None or not b.done:
+                u.post = None
+            elif think:
+                self._shoot(u, TOWER_R)
+            return
+        if u.kind == self.SOLDIER and think:
+            self._shoot(u, BOW_R)
+        job = u.job
+        kind = job[0] if job else None
+        if kind == "follow":
+            hero = self.units.get(job[1])
+            if hero is None or not hero.alive:
+                u.job = ("hold", u.x, u.y)
+                return
+            if math.hypot(hero.x - u.x, hero.y - u.y) > 4.0:
+                if think or not u.path:
+                    self._goto(u, hero.x, hero.y, repath=3.0)
+            else:
+                self._halt(u)
+        elif kind == "hold":
+            if self._arrive(u, job[1], job[2], think):
+                self._halt(u)
+                if u.kind == self.SOLDIER and think:
+                    self._man_tower(u)
+        elif kind == "gather":
+            self._gather(u, dt, f, think)
+        elif kind == "build":
+            b = self.buildings.get(job[1])
+            if b is None or b.done:
+                nxt = [s for s in self.buildings.values() if not s.done and math.hypot(s.cx - u.x, s.cy - u.y) <= COMMAND_R]
+                if nxt:
+                    u.job = ("build", min(nxt, key=lambda s: math.hypot(s.cx - u.x, s.cy - u.y)).bid)
+                else:
+                    u.job = ("hold", u.x, u.y)
+                return
+            if self._arrive(u, *b.door, think, near=1.5):
+                self._halt(u)
+                u.state = BUILDING
+                u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
+                st = b.stage()
+                b.work += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
+                if b.work >= BUILD_S[b.kind]:
+                    self._complete(b)
+                elif b.stage() != st:
+                    self.static_version += 1  # the next of the 3 visible stages (art 5.3)
+        else:
+            self._halt(u)
+
+    def _gather(self, u, dt, f, think):
+        node = self.nodes[u.job[1]] if 0 <= u.job[1] < len(self.nodes) else None
+        if node is None:
+            u.job = None
+            return
+        if u.carry:
+            homes = self.storehouses()
+            if not homes:
+                self._halt(u)
+                return
+            home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
+            if self._arrive(u, *home.door, think, near=1.5):
+                k, n = u.carry
+                self.res[FOOD_OF[k]] += n
+                u.carry = None
+                u.work = 0.0
+            else:
+                u.state = CARRYING + NODE_KINDS.index(u.carry[0])
+            return
+        if node["kind"] == "berries" and node["amt"] <= 0:
+            nxt = self._nearest_node("berries", u.x, u.y, near=node["patch"])
+            if nxt is None:
+                u.job = ("hold", u.x, u.y)  # the patch is picked bare until dawn
+                return
+            u.job = ("gather", nxt["i"])
+            node = nxt
+        if self._arrive(u, node["sx"], node["sy"], think, near=1.2):
+            self._halt(u)
+            u.state = WORKING + NODE_KINDS.index(node["kind"])
+            u.a = math.degrees(math.atan2(node["y"] - u.y, node["x"] - u.x)) if (node["x"], node["y"]) != (u.x, u.y) else u.a
+            u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
+            if u.work >= LOAD_S * f:
+                u.work = 0.0
+                n = CARRY
+                if node["kind"] == "berries":
+                    n = min(CARRY, node["amt"])
+                    node["amt"] -= n
+                u.carry = (node["kind"], n)
+
+    def _halt(self, u):
+        u.mx = u.my = 0.0
+        u.path = []
+        u.preq = None
+        u.dest = None
+        if u.state not in (3, 4) and not (u.state == SHOOTING and self.t < u.shoot_end):
+            u.state = 0
+
+    def _arrive(self, u, x, y, think, near=1.0):
+        """Walks u toward x, y along a path; True once there."""
+        if math.hypot(x - u.x, y - u.y) <= near:
+            return True
+        self._goto(u, x, y)
+        return False
+
+    def _goto(self, u, x, y, repath=0.5):
+        if u.dest is None or math.hypot(u.dest[0] - x, u.dest[1] - y) > repath or (not u.path and u.preq is None):
+            u.dest = (x, y)
+            u.path = []
+            s, g = self.nav.cell_of(u.x, u.y), self.nav.cell_of(*self._near_walk(x, y))
+            u.preq = self.paths.request(s, g, "h") if s >= 0 and g >= 0 else None
+        if u.preq is not None:
+            if not u.preq.done:
+                u.mx = u.my = 0.0
+                return
+            cells = u.preq.path
+            u.preq = None
+            if cells is None:
+                u.job = ("hold", u.x, u.y)  # walled off: stand and wait for orders
+                return
+            u.path = (simplify(self.nav, cells) if len(cells) > 1 else []) + [(x, y)]  # simplify drops the start cell
+        if not u.path:
+            return
+        wx, wy = u.path[0]
+        k = self.nav.cell_of(wx, wy)
+        if k >= 0 and not self.nav.walk[k] and len(u.path) > 1:  # I2 lazy repair: the next waypoint was built over
+            u.path, u.dest = [], None
+            return
+        dx, dy = wx - u.x, wy - u.y
+        d = math.hypot(dx, dy)
+        if d < 0.4:
+            u.path.pop(0)
+            return
+        u.mx, u.my = dx / d, dy / d
+        if u.state < CARRYING or u.state >= WORKING:
+            u.state = 1
+
+    # ------------------------------------------------------------------------------------------- soldiers and bells
+    def _man_tower(self, u):
+        for b in self.buildings.values():
+            if b.kind == "tower" and b.done and b.post is None and math.hypot(b.cx - u.x, b.cy - u.y) <= POST_R:
+                b.post = u.uid
+                u.post = b.bid
+                u.x, u.y = b.cx, b.cy
+                return
+
+    def _shoot(self, u, reach):
+        if self.t < u.cd:
+            return
+        seen = self.seen[HUMANS]
+        best = None
+        for uid in seen:
+            t = self.units.get(uid)
+            if t is None or not t.alive or t.side == HUMANS:
+                continue
+            if t.side == WILD and t.kind != self.CREATURE:
+                continue  # herds are food, not foes (hunting comes later)
+            d = math.hypot(t.x - u.x, t.y - u.y)
+            if d <= reach and self.sees(u, t) and (best is None or d < best[0]):
+                best = (d, t)
+        if best is None:
+            return
+        d, t = best
+        f = fang_maps.time_factor(self.speed)
+        u.cd = self.t + BOW_CD * f
+        moving = bool(t.mx or t.my)
+        hit = self.rng.random() < (HIT_MOVING[self.bot_skill] if moving else HIT_STILL)
+        fly = d / fang_maps.unit_speed(ARROW_SPEED, self.speed)
+        u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
+        u.state = SHOOTING
+        u.shoot_end = self.t + 0.8 * f
+        tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
+        self.arrows.append([self.t + fly, t.uid, hit, BOW_DMG])
+        self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
+                  tw=int(u.post is not None))
+
+    def _arrows(self):
+        if not self.arrows:
+            return
+        keep = []
+        for a in self.arrows:
+            if a[0] > self.t:
+                keep.append(a)
+                continue
+            t = self.units.get(a[1])
+            if a[2] and t is not None and t.alive:
+                t.hp -= a[3]
+                if t.hp <= 0:
+                    self.kill(t.uid)
+        self.arrows = keep
+
+    def _bells(self):
+        """N11: a bell rings when a villager near it sees a vampire or creature (and by hand: the "ring" act)."""
+        bells = [b for b in self.buildings.values() if b.kind == "bell" and b.done]
+        if not bells:
+            return
+        foes = [self.units[uid] for uid in self.seen[HUMANS] if uid in self.units and self.units[uid].side == VAMPIRES]
+        if not foes:
+            return
+        for b in bells:
+            for e in foes:
+                if math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE + 40.0 and any(
+                        math.hypot(v.x - b.cx, v.y - b.cy) <= BELL_SEE and self.sees(v, e)
+                        for v in self.units.values() if v.alive and v.side == HUMANS):
+                    self.ring(b)
+                    break
+
+    def ring(self, b, force=False):
+        if not force and self.t - b.bell_at < BELL_CD * fang_maps.time_factor(self.speed):
+            return
+        b.bell_at = self.t
+        self.emit("bell", b=b.bid, x=b.cx, y=b.cy, side=HUMANS)
+
+    # ------------------------------------------------------------------------------------------- the human view
+    def village_view(self):
+        alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
+        hungry = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS and v.hungry)
+        people = sum(1 for v in self.units.values() if v.alive and v.side == HUMANS)
+        return {"r": [int(self.res[k]) for k in RESOURCES] + [alive, self.vcap, self.settlers, hungry, people],
+                "bush": [n["amt"] for n in self.nodes if n["kind"] == "berries"]}

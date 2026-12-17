@@ -361,6 +361,7 @@ class NavGrid:
         self.shade = bytearray(size)
         self.water = bytearray(size)
         self.canopy = bytearray(size)
+        self.gate = bytearray(size)  # 1 = a gate: humans pass, nobody else (cto S2 gate)
         self.nav_version = 0
         self.buildings = {}
         for wtr in m["water"]:
@@ -430,12 +431,16 @@ class NavGrid:
         return k >= 0 and not self.shade[k]
 
     # --- buildings (cto I1: only the footprint is touched; H4: the shade bitmap follows)
-    def add_building(self, bid, x0, y0, x1, y1, h):
+    def add_building(self, bid, x0, y0, x1, y1, h, gate=False):
+        """Block (or, for a gate, gate) the footprint cells; returns them (cto I1: only these are touched)."""
         foot = self._cells_in_rect(x0, y0, x1, y1)
         strip = self._cells_in_rect(x0, y1, x1, y1 + h * SHADOW_PER_M)
-        self.buildings[bid] = (foot, strip)
+        self.buildings[bid] = (foot, strip, gate)
         for k in foot:
-            self.walk[k] = 0
+            if gate:
+                self.gate[k] = 1
+            else:
+                self.walk[k] = 0
             self.shade[k] = 1
         for k in strip:
             self.shade[k] = 1
@@ -443,16 +448,15 @@ class NavGrid:
         return foot
 
     def remove_building(self, bid):
-        foot, strip = self.buildings.pop(bid)
-        cover = set()
-        for f, s in self.buildings.values():
+        foot, strip, gate = self.buildings.pop(bid)
+        cover, blocked, gated = set(), set(), set()
+        for f, s, gt in self.buildings.values():
             cover.update(f)
             cover.update(s)
-        blocked = set()
-        for f, _ in self.buildings.values():
-            blocked.update(f)
+            (gated if gt else blocked).update(f)
         for k in foot:
             self.walk[k] = self.static_walk[k] if k not in blocked else 0
+            self.gate[k] = 1 if k in gated else 0
         for k in set(foot) | set(strip):
             self.shade[k] = 1 if (self.static_shade[k] or k in cover) else 0
         self.nav_version += 1
