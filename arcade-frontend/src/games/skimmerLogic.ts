@@ -1252,13 +1252,29 @@ export function clipShot(grid: TileGrid, x0: number, y0: number, x1: number, y1:
   return out;
 }
 
-/** Space sounds (owner 2026-12-13, What's next "Space sounds"): each game event's clip (public/sfx/sk_*.mp3, Kenney
- *  Sci-Fi Sounds, CC0). "a|b" picks one at random. */
+/** Space sounds (docs/art/arcade-sounds.md, plan step 18): each game event's clip (public/sfx/sk2_*.mp3, soft and
+ *  harmonic, D minor pentatonic). "a|b" picks one at random. The 3 specials: ricochet `ric` (its hits use `hit`),
+ *  seeker missile `wisp` + `blast`, grenade `toss` + `burst`. */
 export const SFX = {
-  shot: "sk_laser1|sk_laser2", ric: "sk_ric", wisp: "sk_missile", toss: "sk_toss", blast: "sk_blast", burst: "sk_burst",
-  kill: "sk_kill", hit: "sk_hit1|sk_hit2", portal: "sk_portal", pen: "sk_pen", taken: "sk_taken", returned: "sk_return",
-  captured: "sk_capture", belt: "sk_belt", obelisk: "sk_taken",
+  shot: "sk2_laser1|sk2_laser2|sk2_laser3", ric: "sk2_ric", wisp: "sk2_seeker", toss: "sk2_toss", blast: "sk2_seeker_hit",
+  burst: "sk2_burst", kill: "sk2_kill", hit: "sk2_hit1|sk2_hit2", portal: "sk2_portal", pen: "sk2_pen", taken: "sk2_taken",
+  returned: "sk2_return", captured: "sk2_capture", belt: "sk2_belt", obelisk: "sk2_obelisk",
 } as const;
+export type SfxKey = keyof typeof SFX;
+
+/** The brief's vol per event: [your own, other players'] (others -6 dB); vol = 10^((heard + 20) / 20). */
+export const SFX_VOL: Record<SfxKey, readonly [number, number]> = {
+  shot: [0.13, 0.06], ric: [0.25, 0.13], wisp: [0.32, 0.16], blast: [0.32, 0.16], toss: [0.25, 0.13], burst: [0.4, 0.2],
+  hit: [0.2, 0.1], kill: [0.4, 0.2], captured: [0.63, 0.63], taken: [0.4, 0.4], returned: [0.32, 0.32],
+  portal: [0.25, 0.13], pen: [0.25, 0.25], belt: [0.13, 0.13], obelisk: [0.4, 0.4],
+};
+/** Noise-based clips (the rest are tonal and play exact: a random detune would move them off the scale). */
+const SFX_NOISE = new Set<SfxKey>(["blast", "burst"]);
+/** The play() options for an event: its vol (own or others'), exact unless noise-based, rapid fire >= 60 ms apart. */
+export function sfxOpts(key: SfxKey, own: boolean): { vol: number; exact: boolean; gap?: number } {
+  const o = { vol: SFX_VOL[key][own ? 0 : 1], exact: !SFX_NOISE.has(key) };
+  return key === "belt" ? { ...o, gap: 0.5 } : o;
+}
 
 /** The belt sound plays as your own ship gets onto a conveyor (not every frame it rides one). */
 export function beltEntered(wasOn: boolean, nowOn: boolean): boolean {

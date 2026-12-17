@@ -18,7 +18,7 @@ import {
   manaFrac, scoreText, dmScoreText, PEN_CHARS, penLive, teamFlagLine, teamScoreParts, goalPlaque, DEATHMATCH, shipSpeed, shotsLeft, hullText, energyText, tileHash, viewRect, type Causes, type SkiffDraw,
   SELECT_KEY, STREAK, MSG_TEXT, WheelSteps, boltAt, nextSpecial, pickLine, shrapnelLines, specialRows, stripTile,
   wispAt, grenadeAt, penText, penTitle, predicts, ownCamera, SLIT_NOTE,
-  KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, beltEntered, type SpecialInfo,
+  KillFeed, FEED_ROWS, BOARD_HEAD_H, BOARD_ROW_H, skBarLayout, SFX, sfxOpts, type SfxKey, beltEntered, type SpecialInfo,
   CURRENT_CHARS, CURRENT_DIRS, PORTAL_CHARS, bannerDye, PLATFORM_MARGIN, PLATFORM_RIM, PLATFORM_SHADOW, layerBytes,
   SWITCHES, HOLD_KEY, CLAIM_KEY, holdLine, switchClaimLine, switchScoreText, WalkingDead,
 } from "./skimmerLogic";
@@ -878,21 +878,22 @@ export default function skimmer(c: GameCtx): GameClient {
     if (f.st === "dropped") { g2.strokeStyle = FRINGE[f.tm]; g2.lineWidth = 1.5; g2.beginPath(); g2.arc(f.x, f.y, 14, 0, Math.PI * 2); g2.stroke(); }
   }
 
+  const sfx = (k: SfxKey, own: boolean) => play(SFX[k], sfxOpts(k, own)); // the brief's vol, tonal clips exact (step 18)
   function onEvents(evs: any[], me: any, now: number) {
     for (const e of evs) {
-      if (e.k === "shot") play(SFX.shot, { vol: e.pid === me?.id ? 0.18 : 0.08, gap: 0.05 });
+      if (e.k === "shot") sfx("shot", e.pid === me?.id);
       else if (e.k === "hit") {
-        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); play(SFX.hit, { vol: 0.3 });
+        burst(e.x, e.y, FRINGE[e.tm] ?? MAGIC, 8, 90, 300, 2.2, sparkKey(fx?.frames, e.tm)); sfx("hit", e.pid === me?.id);
         const v = e.pid != null ? drawnShips.find((d) => d.id === e.pid) : undefined;
         if (v) hits.set(v.id, { t: performance.now(), dir: Math.atan2(e.y - v.y, e.x - v.x), tm: e.tm ?? 0 });
       }
       else if (e.k === "puff") burst(e.x, e.y, "rgba(200,190,170,.9)", 5, 50, 260, 1.6);
       else if (e.k === "ward") burst(e.x, e.y, MAGIC, 6, 70, 260);
-      else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); if (e.pid === me?.id) play(SFX.pen, { vol: 0.4 }); }
+      else if (e.k === "spawn") { if (e.x != null) burst(e.x, e.y, MAGIC, 10, 60, 450); if (e.pid === me?.id) sfx("pen", true); }
       else if (e.k === "kill") {
         const at = e.vid === me?.id && deathSpot ? deathSpot : e; // your own: on your ship as you saw it
         if (at.x != null) burst(at.x, at.y, "#ffb060", 18, 120, 600, 2.8, sparkKey(fx?.frames, "fire"));
-        play(SFX.kill, { vol: e.vid === me?.id || e.kid === me?.id ? 0.5 : 0.2 });
+        sfx("kill", e.vid === me?.id || e.kid === me?.id);
         feed.push(e, me?.id, st?.causes); // the kill feed (bottom panel), never the top message line (layout v3)
         if (e.sl && e.vid === me?.id) say(SLIT_NOTE, "warn"); // step 8: shot through a firing slit (HUD line, not the map)
       } else if (e.k === "flag") {
@@ -904,20 +905,20 @@ export default function skimmer(c: GameCtx): GameClient {
           const line = flagLine(e, teams);
           if (line) say(line);
         }
-        if (e.e === "captured") play(SFX.captured, { vol: 0.5 });
-        else if (e.e === "taken") play(SFX.taken, { vol: 0.35 });
-        else if (e.e === "returned") play(SFX.returned, { vol: 0.3 });
+        if (e.e === "captured") sfx("captured", true);
+        else if (e.e === "taken") sfx("taken", true);
+        else if (e.e === "returned") sfx("returned", true);
       } else if (e.k === "msg") { const t = MSG_TEXT[e.m]; if (t) say(t); }
-      else if (e.k === "ric") play(SFX.ric, { vol: e.pid === me?.id ? 0.3 : 0.12, gap: 0.05 });
-      else if (e.k === "wisp") play(SFX.wisp, { vol: e.pid === me?.id ? 0.25 : 0.1, gap: 0.05 });
-      else if (e.k === "toss") play(SFX.toss, { vol: e.pid === me?.id ? 0.2 : 0.08, gap: 0.05 });
+      else if (e.k === "ric") sfx("ric", e.pid === me?.id);
+      else if (e.k === "wisp") sfx("wisp", e.pid === me?.id);
+      else if (e.k === "toss") sfx("toss", e.pid === me?.id);
       else if (e.k === "blast") {
         if (fx) boom(e.x, e.y, 32); else burst(e.x, e.y, "#ffb060", 10, 80, 320, 2);
-        play(SFX.blast, { vol: 0.25 });
+        sfx("blast", !!me && e.tm === me.tm);
       }
       else if (e.k === "burst") {
         if (fx) boom(e.x, e.y, 48); else { burst(e.x, e.y, "#ff9a3c", 18, 130, 480, 3); burst(e.x, e.y, "#ffd27a", 8, 60, 360, 2); }
-        play(SFX.burst, { vol: 0.3 });
+        sfx("burst", e.pid != null ? e.pid === me?.id : !!me && e.tm === me.tm);
         if (Array.isArray(e.r) && e.r.length) {
           const sh = shards.find((x) => !x.on) ?? shards[0];
           shrapnelLines(e.x, e.y, e.a ?? 0, e.r, sh.pts); sh.t0 = performance.now(); sh.tm = e.tm ?? 0; sh.on = true;
@@ -925,13 +926,13 @@ export default function skimmer(c: GameCtx): GameClient {
       }
       else if (e.k === "portal") {
         burst(e.x, e.y, MAGIC, 10, 80, 350); if (e.tx != null) burst(e.tx, e.ty, MAGIC, 10, 80, 350);
-        play(SFX.portal, { vol: e.pid === me?.id ? 0.35 : 0.12, gap: 0.05 });
+        sfx("portal", e.pid === me?.id);
       } else if (e.k === "obelisk") {
         // one claim line at a time (CLAIM_KEY); a retake that stops the countdown goes on the line at once, ahead of the
         // countdown (cleared in paintHold this same view) and of any older claim line (verifier fix round 1)
         const l = switchClaimLine(e, st?.teams ?? TEAM_NAMES, me ? me.tm : null);
         shell.message(l.text, l.kind, CLAIM_KEY, e.stop ? "now" : false);
-        play(SFX.obelisk, { vol: 0.3 });
+        sfx("obelisk", true);
       }
     }
     void now;
@@ -1061,7 +1062,7 @@ export default function skimmer(c: GameCtx): GameClient {
       drawnMe.on = !!mine; if (mine) { drawnMe.x = mine.x; drawnMe.y = mine.y; }
       // space sounds: a hum as your own (living) ship gets onto a conveyor belt
       const onBelt = !!(mine && grid && g.me?.alive && grid.currentAt(mine.x, mine.y) >= 0);
-      if (beltEntered(wasOnBelt, onBelt)) play(SFX.belt, { vol: 0.25, gap: 0.5 });
+      if (beltEntered(wasOnBelt, onBelt)) sfx("belt", true);
       wasOnBelt = onBelt;
       drawnShips = skiffs;
       zoom = gameZoom(w, h);

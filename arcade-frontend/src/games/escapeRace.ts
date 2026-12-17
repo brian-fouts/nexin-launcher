@@ -130,3 +130,29 @@ export function boostLook(me: { al?: boolean; bo?: number; bc?: number }) {
   if (bc > 0) return { ready: false, cool: Math.min(1, bc / BOOST_CD), cost: `${Math.ceil(bc)}s`, disabled: false, on: false };
   return { ready: true, cool: 0, cost: "", disabled: false, on: false };
 }
+
+/** Ice Shenanigans' sounds (docs/art/arcade-sounds.md, plan step 18): wood and glass in C major pentatonic, Ice only
+ *  (Polar Pickup and Shroom World keep theirs). Per event kind: the clip, vol [yours, other players'] (others -6 dB),
+ *  and whether it is tonal (played exact: a random detune would move it off the scale). */
+export const ICE_SFX: Record<string, { name: string; vol: readonly [number, number]; tonal: boolean }> = {
+  die: { name: "ice_die", vol: [0.32, 0.16], tonal: false },
+  revive: { name: "ice_revive", vol: [0.32, 0.16], tonal: true },
+  checkpoint: { name: "ice_checkpoint", vol: [0.32, 0.32], tonal: true },
+  milestone: { name: "ice_milestone", vol: [0.4, 0.4], tonal: true },
+  teleport: { name: "ice_teleport", vol: [0.25, 0.13], tonal: true },
+  boost: { name: "ice_boost", vol: [0.2, 0.1], tonal: false },
+  skates: { name: "ice_pickup", vol: [0.32, 0.16], tonal: true },
+  boots: { name: "ice_pickup", vol: [0.32, 0.16], tonal: true },
+  finish: { name: "ice_finish", vol: [0.5, 0.5], tonal: true },
+  level: { name: "ice_level", vol: [0.63, 0.63], tonal: true },
+  team_out: { name: "ice_out", vol: [0.32, 0.32], tonal: true },
+  eliminated: { name: "ice_out", vol: [0.32, 0.32], tonal: true },
+  continue: { name: "ice_out", vol: [0.32, 0.32], tonal: true },
+  gameover: { name: "ice_gameover", vol: [0.5, 0.5], tonal: true },
+};
+
+/** Ice's clip for an event (null: the kind has none); `own`: you (or, for a revive, your rescuer) are in it. */
+export function iceSound(k: string, own: boolean): { name: string; opts: { vol: number; exact: boolean } } | null {
+  const s = ICE_SFX[k];
+  return s ? { name: s.name, opts: { vol: s.vol[own ? 0 : 1], exact: s.tonal } } : null;
+}

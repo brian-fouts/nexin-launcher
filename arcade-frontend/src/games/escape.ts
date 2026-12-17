@@ -1,4 +1,4 @@
-import { play } from "../audio";
+import { play as playSfx } from "../audio";
 import { blendById, color, moveVector, Snapshots, type Fit } from "../util";
 import { drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 import type { IceBoard } from "./iceBoard";
@@ -6,7 +6,8 @@ import { beastFor, heroKind, placeHeroes, placeMonsters } from "./iceMonstersLog
 import { rideScale, rippleHeight } from "../art/iceRipples";
 import { drawLoading, icePreload, progress } from "./iceLoading";
 import { drawGiantShroom, drawPatchwork, drawShroom, mushroomSpots, tripFrame } from "./shroomTheme";
-import { WAITING_RIVAL, boostLook, checkpointText, deathSound, levelClearText, pickupText, raceGoal, raceRows, raceTip, readyText, reviveTip } from "./escapeRace";
+import { WAITING_RIVAL, boostLook, checkpointText, deathSound, iceSound, levelClearText, pickupText, raceGoal, raceRows, raceTip, readyText, reviveTip } from "./escapeRace";
+const noSfx = (_n: string, _o?: unknown) => {};
 import { drawQueue } from "./queuePath";
 import type { ModelLayer } from "./modelLayer";
 import { HEROES, SHROOM_IDLE, SHROOM_ROSTER, shroomBreaths, shroomCast } from "./modelLayerLogic";
@@ -334,7 +335,12 @@ export default function escape(c: GameCtx): GameClient {
         const T = g.lvl.t, map: string[] = g.lvl.map;
         for (const l of iceTeach.next(g.pl.find((p: any) => p.id === g.me?.id), (x, y) => map[Math.floor(y / T)]?.[Math.floor(x / T)], g.rules)) logRows(l, "teach");
       }
+      const mine = myName(g);
       for (const e of events) {
+        // Ice: its own soft clips for every event in the brief (step 18); the other escape games keep theirs below
+        const ice = tk === "ice" ? iceSound(e.k, e.who === mine || e.by === mine) : null;
+        if (ice) playSfx(ice.name, ice.opts);
+        const play = ice ? noSfx : playSfx; // Ice no longer plays the shared e_*/turn/zap/whoosh/wrench/thud clips
         if (e.k === "die") {
           { const ds = deathSound(!!g.rules.sugar); play(ds.name, { vol: ds.vol }); }
           fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 600, color: color(e.c) });

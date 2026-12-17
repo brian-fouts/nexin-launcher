@@ -1,0 +1,73 @@
+// The step-18 sound wiring (docs/art/arcade-sounds.md tables): every Skimmer SFX key and every Ice event kind maps to
+// a file audio.ts loads that exists in public/sfx; volumes are the table's (own / others, never louder); tonal clips
+// play exact (no random detune off the scale); the silent and unmapped sk_* files are gone.
+import { describe, expect, it } from "vitest";
+// @ts-ignore: Node builtins (vitest runs in Node; the app has no @types/node)
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { SFX, SFX_VOL, sfxOpts, type SfxKey } from "./skimmerLogic";
+import { ICE_SFX, iceSound } from "./escapeRace";
+
+const audioSrc = readFileSync(new URL("../audio.ts", import.meta.url), "utf8");
+const filesList = audioSrc.slice(audioSrc.indexOf("export const FILES"), audioSrc.indexOf("];") + 2);
+const loaded = (n: string) => filesList.includes(`"${n}"`);
+const exists = (n: string) => existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url));
+
+describe("Skimmer Skirmish: the brief's table", () => {
+  const TABLE: Record<SfxKey, [string, number, number, boolean]> = { // clip(s), vol own, vol others, tonal
+    shot: ["sk2_laser1|sk2_laser2|sk2_laser3", 0.13, 0.06, true], ric: ["sk2_ric", 0.25, 0.13, true],
+    wisp: ["sk2_seeker", 0.32, 0.16, true], blast: ["sk2_seeker_hit", 0.32, 0.16, false], toss: ["sk2_toss", 0.25, 0.13, true],
+    burst: ["sk2_burst", 0.4, 0.2, false], hit: ["sk2_hit1|sk2_hit2", 0.2, 0.1, true], kill: ["sk2_kill", 0.4, 0.2, true],
+    captured: ["sk2_capture", 0.63, 0.63, true], taken: ["sk2_taken", 0.4, 0.4, true], returned: ["sk2_return", 0.32, 0.32, true],
+    portal: ["sk2_portal", 0.25, 0.13, true], pen: ["sk2_pen", 0.25, 0.25, true], belt: ["sk2_belt", 0.13, 0.13, true],
+    obelisk: ["sk2_obelisk", 0.4, 0.4, true],
+  };
+  it("every event key: its clip(s), loaded and on disk; vol own/others <= the table; tonal clips exact", () => {
+    expect(Object.keys(SFX).sort()).toEqual(Object.keys(TABLE).sort());
+    for (const [k, [clip, own, other, tonal]] of Object.entries(TABLE) as [SfxKey, [string, number, number, boolean]][]) {
+      expect(SFX[k], k).toBe(clip);
+      for (const n of clip.split("|")) { expect(loaded(n), n).toBe(true); expect(exists(n), n).toBe(true); }
+      expect(sfxOpts(k, true).vol, k).toBeLessThanOrEqual(own);
+      expect(sfxOpts(k, false).vol, k).toBeLessThanOrEqual(other);
+      expect(sfxOpts(k, true).exact, k).toBe(tonal);
+      expect(SFX_VOL[k][1], k).toBeLessThanOrEqual(SFX_VOL[k][0]);
+    }
+  });
+  it("the 3 specials each have a fire sound; the missile and grenade an impact; ricochet hits use hit", () => {
+    for (const k of ["ric", "wisp", "toss", "blast", "burst", "hit"] as SfxKey[]) expect(exists(SFX[k].split("|")[0])).toBe(true);
+    const src = readFileSync(new URL("./skimmer.ts", import.meta.url), "utf8");
+    for (const k of ["ric", "wisp", "toss", "blast", "burst", "hit"]) expect(src, k).toContain(`sfx("${k}"`);
+    expect(src).not.toMatch(/play\(SFX\./); // every event goes through the table's vol
+  });
+  it("the silent and unmapped sk_* files are gone from FILES, public/sfx and CREDITS", () => {
+    const dir = readdirSync(new URL("../../public/sfx/", import.meta.url)) as string[];
+    expect(dir.filter((f) => f.startsWith("sk_"))).toEqual([]);
+    expect(filesList).not.toMatch(/"sk_/);
+    expect(readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8")).not.toMatch(/\bsk_(laser1|kill|pen|portal)\b/);
+  });
+});
+
+describe("Ice Shenanigans: the brief's table (Ice only)", () => {
+  const TABLE: Record<string, [string, number, number, boolean]> = {
+    die: ["ice_die", 0.32, 0.16, false], revive: ["ice_revive", 0.32, 0.16, true], checkpoint: ["ice_checkpoint", 0.32, 0.32, true],
+    milestone: ["ice_milestone", 0.4, 0.4, true], teleport: ["ice_teleport", 0.25, 0.13, true], boost: ["ice_boost", 0.2, 0.1, false],
+    skates: ["ice_pickup", 0.32, 0.16, true], boots: ["ice_pickup", 0.32, 0.16, true], finish: ["ice_finish", 0.5, 0.5, true],
+    level: ["ice_level", 0.63, 0.63, true], team_out: ["ice_out", 0.32, 0.32, true], eliminated: ["ice_out", 0.32, 0.32, true],
+    continue: ["ice_out", 0.32, 0.32, true], gameover: ["ice_gameover", 0.5, 0.5, true],
+  };
+  it("every event kind: its clip, loaded and on disk; vol <= the table; tonal clips exact; other kinds have none", () => {
+    expect(Object.keys(ICE_SFX).sort()).toEqual(Object.keys(TABLE).sort());
+    for (const [k, [clip, own, other, tonal]] of Object.entries(TABLE)) {
+      expect(loaded(clip), clip).toBe(true);
+      expect(exists(clip), clip).toBe(true);
+      expect(iceSound(k, true), k).toEqual({ name: clip, opts: { vol: own, exact: tonal } });
+      expect(iceSound(k, false)!.opts.vol, k).toBeLessThanOrEqual(other);
+    }
+    expect(iceSound("boom", true)).toBeNull();
+    expect(iceSound("candy", true)).toBeNull();
+  });
+  it("escape.ts plays Ice's clips only on Ice; the shared e_*/turn/zap/whoosh/wrench/thud clips are muted there", () => {
+    const src = readFileSync(new URL("./escape.ts", import.meta.url), "utf8");
+    expect(src).toMatch(/const ice = tk === "ice" \? iceSound\(/);
+    expect(src).toMatch(/const play = ice \? noSfx : playSfx;/);
+  });
+});

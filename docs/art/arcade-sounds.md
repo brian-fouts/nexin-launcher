@@ -122,6 +122,17 @@ grenade also have an impact (`blast`, `burst`). The ricochet's hit uses `hit`. N
 - Tests (plan step 18): every Skimmer `SFX` key and every Ice event kind in the tables maps to a file in `FILES`
   that exists. Volumes are <= the table value, and T clips play exact.
 
+**Built (step 18, 2026-12-17).**
+- Skimmer: `SFX`, `SFX_VOL` and `sfxOpts` (skimmerLogic.ts) carry the table above. Every event plays through
+  `sfx(key, own)`: tonal clips play exact, the two noise clips (`blast`, `burst`) keep the small random detune.
+  Missile and grenade impacts count as "own" when they come from your team.
+- Ice: `ICE_SFX` / `iceSound` (escapeRace.ts). In escape.ts, when tk is "ice", Ice plays its own clips and skips the
+  shared ones. Polar Pickup and Shroom World are unchanged.
+- audio.ts (CTO A2): the same clip or group never plays twice within `MIN_GAP` (60 ms), even when a caller asks for
+  less. At most `MAX_VOICES` (8) sounds play at once; extra ones are dropped and a slot frees when a sound ends.
+- All 16 `sk_*` files and their CREDITS lines are removed.
+- Tests: src/audio.test.ts and src/games/sounds.test.ts.
+
 ## Review (art-director, plan step 13, before deploy)
 
 The check script's table (every row and every target in "Targets per file"), the CREDITS lines, and the file list

@@ -796,9 +796,9 @@ import { SFX, beltEntered } from "./skimmerLogic";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { existsSync, readFileSync } from "node:fs";
 describe("space sounds (owner What's next, 2026-12-13)", () => {
-  it("every event's clip is a loaded sk_ file that exists in public/sfx", () => {
+  it("every event's clip is a loaded sk2_ file that exists in public/sfx (step 18: soft harmonic set)", () => {
     for (const v of Object.values(SFX)) for (const n of v.split("|")) {
-      expect(n.startsWith("sk_")).toBe(true);
+      expect(n.startsWith("sk2_")).toBe(true);
       expect(readFileSync(new URL("../audio.ts", import.meta.url), "utf8")).toContain(`"${n}"`); // loaded by audio.ts
       expect(existsSync(new URL(`../../public/sfx/${n}.mp3`, import.meta.url))).toBe(true);
     }
