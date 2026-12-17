@@ -1,0 +1,164 @@
+// Of Fire and Fang, the human economy's client logic (docs/arcade/of-fire-and-fang.md plan v1 step 5; no DOM, no
+// three.js, tested): the Build popover's items (buy only in the popover: shared shop rules), the command bar's orders
+// (WASD stays movement only), the top bar's stock, the first-match hints for the HUD hint slot, the server's building
+// rows and footprints (the placement ghost snaps exactly where the server will put it).
+import type { ShopDef, ShopItem } from "./shopLogic";
+
+/** The static's kind codes (fang_village.KINDS, same order). */
+export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"] as const;
+export type Kind = typeof KINDS[number];
+export const LABEL: Record<string, string> = {
+  wall: "Wall", gate: "Gate", tower: "Watchtower", torch: "Torch", brazier: "Brazier", bell: "Alarm bell",
+  storehouse: "Storehouse", settler: "Settler", upgrade: "Stone upgrade",
+};
+const ABOUT: Record<string, string> = {
+  wall: "A 4 m log wall. Blocks everyone; R turns it.",
+  gate: "Your side walks through, vampires don't. R turns it.",
+  tower: "A soldier holding next to it climbs up and shoots farther.",
+  torch: "Light, radius 10 m. Burns 2 wood each night.",
+  brazier: "Light, radius 18 m. Burns 4 wood each night.",
+  bell: "Rings when a vampire is seen near it: everyone hears.",
+  storehouse: "Workers deliver here: a nearer one is a shorter trip.",
+  settler: "A new worker arrives at the next dawn.",
+  upgrade: "The nearest wall or gate turns to stone (more HP).",
+};
+/** Nav cells (2 m) a kind covers along x before turning (fang_village.FOOT). */
+export const FOOT: Record<Kind, [number, number]> = {
+  wall: [2, 1], gate: [2, 1], tower: [2, 2], torch: [1, 1], brazier: [1, 1], bell: [1, 1], storehouse: [3, 2],
+};
+/** The art spec's server boxes (w along x, d, h; art 5.3); null = not a shade caster. */
+export const BOX: Record<Kind, [number, number, number] | null> = {
+  wall: [4.0, 0.6, 2.8], gate: [4.0, 0.6, 2.8], tower: [3.0, 3.0, 8.2], storehouse: [6.0, 4.0, 3.5], torch: null, brazier: null, bell: null,
+};
+
+/** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
+ *  ground to place; R turns a wall or gate, Esc drops the pick. */
+export const BUILD_SHOP: ShopDef = {
+  title: "Build", key: "b", hint: "Click a building, then the ground near your hero",
+  items: [
+    { key: "wall", hot: "1", placeholder: "▭" }, { key: "gate", hot: "2", placeholder: "⊓" }, { key: "tower", hot: "3", placeholder: "⊼" },
+    { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },
+    { key: "storehouse", hot: "7", placeholder: "⌂" }, { key: "settler", hot: "8", placeholder: "☺" }, { key: "upgrade", hot: "9", placeholder: "▦" },
+  ],
+};
+export const PICK_KEYS: Record<string, string> = Object.fromEntries(BUILD_SHOP.items.map((i) => [i.hot!, i.key]));
+
+/** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
+export const ORDERS = [
+  { key: "follow", hot: "F", label: "Follow", desc: "villagers near you follow you" },
+  { key: "gather", hot: "G", label: "Gather", desc: "workers near you gather what you stand by (trees, quarry, river, bushes)" },
+  { key: "build", hot: "E", label: "Build sites", desc: "workers near you finish the building sites" },
+  { key: "hold", hot: "H", label: "Hold", desc: "villagers near you stand here (soldiers by a watchtower climb it)" },
+  { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
+] as const;
+export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
+
+export type Stock = Record<"food" | "water" | "wood" | "stone", number>;
+/** The human view's "r": [food, water, wood, stone, villagers alive, cap, settlers, hungry, people]. */
+export interface Village { stock: Stock; alive: number; cap: number; settlers: number; hungry: number; people: number }
+export function villageOf(r: readonly number[] | undefined): Village | null {
+  if (!r || r.length < 9) return null;
+  return { stock: { food: r[0], water: r[1], wood: r[2], stone: r[3] }, alive: r[4], cap: r[5], settlers: r[6], hungry: r[7], people: r[8] };
+}
+
+/** "10 wood", "30 wood + 10 stone". */
+export const costLine = (c: Record<string, number> | undefined) => Object.entries(c ?? {}).map(([k, v]) => `${v} ${k}`).join(" + ");
+const afford = (c: Record<string, number> | undefined, s: Stock) => Object.entries(c ?? {}).every(([k, v]) => (s as any)[k] >= v);
+
+/** The Build popover's cells: each one's cost as text (shop.cost is a single number, so `unit` carries the rest). */
+export function buildItems(st: any, v: Village | null): ShopItem[] {
+  const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
+  const cost = (k: string): Record<string, number> =>
+    k === "settler" ? st?.settler ?? {} : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
+  return BUILD_SHOP.items.map((i) => {
+    const c = cost(i.key);
+    const full = i.key === "settler" && !!v && v.alive + v.settlers >= v.cap;
+    return {
+      key: i.key, hot: i.hot, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor: !afford(c, s),
+      about: ABOUT[i.key], full, fullText: full ? "The village is full (villager cap)" : undefined,
+    };
+  });
+}
+
+/** The top bar's stock counters, after the clock and your health (6 slots in all). Keys are the game's own so they
+ *  stay in this order (hudLogic.RESOURCE_ORDER would pull wood/stone first). */
+export function stockCounters(v: Village) {
+  const s = v.stock;
+  return [
+    { key: "food", icon: "🫐", value: s.food, title: `Food: ${s.food} · everyone eats 2 at dawn` },
+    { key: "water", icon: "🪣", value: s.water, title: `Water: ${s.water} · everyone drinks 2 at dawn` },
+    { key: "fang-wood", icon: "🪵", value: s.wood, title: `Wood: ${s.wood} · buildings, torches burn it at dusk` },
+    { key: "fang-stone", icon: "🪨", value: s.stone, title: `Stone: ${s.stone} · towers, braziers, stone upgrades` },
+  ];
+}
+
+/** One line for the bottom panel's status rows: villagers, the cap, settlers coming, hungry. */
+export function villageRows(v: Village): [string, string][] {
+  const rows: [string, string][] = [["Villagers", `${v.alive}/${v.cap}${v.settlers ? ` (+${v.settlers} at dawn)` : ""}`]];
+  if (v.hungry) rows.push(["Hungry", `${v.hungry}: feed them by dawn or they starve`]);
+  return rows;
+}
+
+/**
+ * The first-match hints (HUD hint slot, never over the view): day 1 water, wood, a wall; at dusk torches; at night
+ * the bell. Each shows until its goal is met or its phase is over; `null` = no hint now. Only for the humans.
+ */
+export interface HintState { day: number; phase: string; v: Village; built: Record<string, number>; litTorches: number }
+export function firstHint(h: HintState): string | null {
+  const { day, phase, v, built } = h;
+  if (day > 1 && phase !== "dusk" && phase !== "night") return null;
+  if (phase === "day" || phase === "dawn") {
+    const need = 2 * v.people;
+    if (v.stock.water < need) return `Day 1: send workers to the river (G by the water): ${v.stock.water}/${need} water for dawn`;
+    if (v.stock.food < need) return `Day 1: pick berries (G by a bush): ${v.stock.food}/${need} food for dawn`;
+    if (v.stock.wood < 60 && !built.wall) return "Day 1: chop wood (G by the trees), then build walls (B)";
+    if (!built.wall) return "Day 1: build a wall (B, then click near your hero)";
+    return null;
+  }
+  if (phase === "dusk") return h.litTorches < 10 ? "Dusk: torches keep the vampires off: build more (B, 4) and keep wood for them" : null;
+  if (phase === "night") return built.bell ? "Night: Q by the bell rings the alarm; soldiers shoot what the light shows" : "Night: an alarm bell (B, 6) warns everyone when a vampire is seen";
+  return null;
+}
+
+/** A building row from the static: [bid, kind, x0, y0, x1, y1, stone, stage 0..3, hp%]. */
+export interface BuildingRow { bid: number; kind: Kind; x0: number; y0: number; x1: number; y1: number; stone: boolean; stage: number; hp: number }
+export function buildingRows(list: readonly (readonly number[])[] | undefined): BuildingRow[] {
+  return (list ?? []).filter((r) => r.length >= 9 && KINDS[r[1]]).map((r) => ({
+    bid: r[0], kind: KINDS[r[1]], x0: r[2], y0: r[3], x1: r[4], y1: r[5], stone: !!r[6], stage: r[7], hp: r[8],
+  }));
+}
+/** Along x: the footprint is wider than deep (walls, gates); square ones count as along x. */
+export const alongX = (b: { x0: number; y0: number; x1: number; y1: number }) => b.x1 - b.x0 >= b.y1 - b.y0;
+
+/** fang_village.footprint: the nav rect of `kind` centred near x, y, snapped to whole cells of the play grid. */
+export function footprint(kind: Kind, x: number, y: number, along: boolean, grid: { cell: number; play: number[] }) {
+  const [w, d] = along ? FOOT[kind] : [FOOT[kind][1], FOOT[kind][0]];
+  const c = grid.cell, ox = grid.play[0], oy = grid.play[1];
+  const pyRound = (v: number) => { const r = Math.round(v); return Math.abs(v % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; }; // Python's round()
+  const i0 = pyRound((x - ox) / c - w / 2), j0 = pyRound((y - oy) / c - d / 2);
+  return { x0: ox + i0 * c, y0: oy + j0 * c, x1: ox + (i0 + w) * c, y1: oy + (j0 + d) * c };
+}
+
+/** The server's shade box on a footprint (fang_village.shade_box, art 5.3): centred, w along the long side. */
+export function boxOn(kind: Kind, f: { x0: number; y0: number; x1: number; y1: number }): [number, number, number, number, number] | null {
+  const b = BOX[kind];
+  if (!b) return null;
+  const cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2, [w, d] = alongX(f) ? [b[0], b[1]] : [b[1], b[0]];
+  return [cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2, b[2]];
+}
+
+/** What the unit is doing, from its view state (fang_village: 10+k carrying, 20+k working, 7 building, 8 shooting;
+ *  k = 0 wood, 1 stone, 2 water, 3 berries). */
+export const LOADS = ["wood", "stone", "water", "berries"] as const;
+export const WORK_CLIP = ["chop", "mine", "fill", "pick"] as const;
+
+/** The nearest building of a kind to a point (the stone upgrade's target: the nearest wall or gate). */
+export function nearest(rows: BuildingRow[], x: number, y: number, kinds: readonly string[], within = Infinity): BuildingRow | null {
+  let best: BuildingRow | null = null, bd = within;
+  for (const b of rows) {
+    if (!kinds.includes(b.kind)) continue;
+    const d = Math.hypot((b.x0 + b.x1) / 2 - x, (b.y0 + b.y1) / 2 - y);
+    if (d <= bd) { bd = d; best = b; }
+  }
+  return best;
+}

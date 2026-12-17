@@ -11,6 +11,7 @@ import {
   CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, HUMAN_NIGHT, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
   VAMPIRES, blendUnits, brightness, modelUrl, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
+  FALLBACK, SCREEN, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
 
@@ -330,16 +331,85 @@ describe("clip rates (no foot slide at game speed)", () => {
 
 describe("every drawn unit kind has its model in the art image (art review 4b: no unit without its model)", () => {
   const lock = readFileSync(new URL("../../art.lock", import.meta.url), "utf8") as string;
-  it("heroes, villagers, vampires and deer wear a model listed in arcade-frontend/art.lock", () => {
-    for (const kind of [KIND.hero, KIND.villager, KIND.vampire, KIND.stag, KIND.hind]) {
-      const url = modelUrl(MODEL[kind]);
-      expect(url.startsWith("/art/"), url).toBe(true);
-      expect(lock, `${url} is not in the art image`).toMatch(new RegExp(`\\s${url.slice(5).replace(/[.]/g, "\\.")}\\n`));
+  it("every kind draws a model listed in arcade-frontend/art.lock: its own, or its FALLBACK until that lands", () => {
+    const has = (name: string) => new RegExp(`\\s${modelUrl(name).slice(5).replace(/[.]/g, "\\.")}\\n`).test(lock);
+    for (const kind of [KIND.hero, KIND.villager, KIND.soldier, KIND.vampire, KIND.stag, KIND.hind]) {
+      const name = MODEL[kind], drawn = has(name) ? name : FALLBACK[name];
+      expect(modelUrl(name).startsWith("/art/")).toBe(true);
+      expect(drawn && has(drawn), `${name} (or its fallback) is not in the art image`).toBe(true);
     }
   });
-  it("heroes and villagers both wear fang-hero, vampires fang-vampire", () => {
+  it("models by name (art 5.1): workers the peasants, soldiers the gambeson rig; both stand in as fang-hero meanwhile", () => {
     expect(MODEL[KIND.hero]).toBe("fang-hero");
-    expect(MODEL[KIND.villager]).toBe("fang-hero");
+    expect(MODEL[KIND.villager]).toBe("fang-worker");
+    expect(MODEL[KIND.soldier]).toBe("fang-soldier");
     expect(MODEL[KIND.vampire]).toBe("fang-vampire");
+    expect(FALLBACK).toEqual({ "fang-worker": "fang-hero", "fang-soldier": "fang-hero" });
+  });
+  it("no player colour on villagers: the stand-in worker and the soldier wear the village cloth, the peasants their own", () => {
+    expect(dyeFor(KIND.hero, "fang-hero", "#ff0000")).toBe("#ff0000");
+    expect(dyeFor(KIND.villager, "fang-hero", "#ff0000")).toBe(VILLAGER_DYE);
+    expect(dyeFor(KIND.villager, "fang-worker", undefined)).toBe("");
+    expect(dyeFor(KIND.soldier, "fang-soldier", "#ff0000")).toBe(VILLAGER_DYE);
+    expect(dyeFor(KIND.vampire, "fang-vampire", "#ff0000")).toBe("");
+  });
+});
+
+describe("step 5 clips: carry, the four gathers, build, shoot; a model without one falls back, never a T-pose", () => {
+  it("states map to clips", () => {
+    expect(clipFor(KIND.villager, 10)).toBe("carry");
+    expect([20, 21, 22, 23].map((st) => clipFor(KIND.villager, st))).toEqual(["chop", "mine", "fill", "pick"]);
+    expect(clipFor(KIND.villager, 7)).toBe("build");
+    expect(clipFor(KIND.soldier, 8)).toBe("shoot");
+    expect(clipFor(KIND.soldier, 1)).toBe("run");
+  });
+  it("fallbacks: carry walks, work strikes or stands", () => {
+    const hero = new Set(["idle", "walk", "run", "die"]);
+    expect(clipOrFallback((n) => hero.has(n), "carry")).toBe("walk");
+    expect(clipOrFallback((n) => hero.has(n), "chop")).toBe("idle");
+    expect(clipOrFallback((n) => n === "strike" || hero.has(n), "mine")).toBe("strike");
+    expect(clipOrFallback((n) => n === "carry", "carry")).toBe("carry");
+    expect(clipOrFallback(() => false, "shoot")).toBe(null);
+  });
+});
+
+describe("art 5.6: the vampire at dawn and dusk is never a black shape on black ground", () => {
+  const cyc = DAY_S + NIGHT_S;
+  const ts: number[] = [];
+  for (let t = 0; t < cyc; t += 0.5) ts.push(t);
+  const elOf = (dir: number[]) => (Math.asin(dir[1]) * 180) / Math.PI;
+  it("the screen model puts the vampires' night meadow at 0.19-0.22 and the humans' at 0.08-0.16", () => {
+    const night = DAY_S + NIGHT_S / 2;
+    const v = lookAt(night, "normal", VAMPIRES), h = lookAt(night, "normal", HUMANS);
+    expect(onScreen(lightAt(v.key, v.key.sun.elevation).open)).toBeGreaterThan(0.18);
+    expect(onScreen(lightAt(v.key, v.key.sun.elevation).open)).toBeLessThan(0.23);
+    expect(onScreen(lightAt(h.key, h.key.sun.elevation).open)).toBeGreaterThan(0.08);
+    expect(onScreen(lightAt(h.key, h.key.sun.elevation).open)).toBeLessThan(0.16);
+    expect(SCREEN.dayGround).toBe(0.35);
+  });
+  it("vampire view, every half second of a whole day: open ground >= 0.12, shade >= 0.06 (at the real sun or moon)", () => {
+    for (const sp of ["slow", "normal", "fast"]) for (const t0 of ts) {
+      const t = t0 * (sp === "slow" ? 1.5 : sp === "fast" ? 0.5 : 1);
+      const l = lookAt(t, sp, VAMPIRES), g = lightAt(l.key, elOf(l.dir));
+      expect(onScreen(g.open), `${sp} t=${t}`).toBeGreaterThanOrEqual(VAMP_FLOOR.ground - 1e-9);
+      expect(onScreen(g.shade), `${sp} t=${t}`).toBeGreaterThanOrEqual(VAMP_FLOOR.shade - 1e-9);
+    }
+  });
+  it("own vampire >= 0.05 off the shade it hides in (its body or its moon-rim edge), in every phase", () => {
+    for (const t of ts) {
+      const sep = vampSeparation(lookAt(t, "normal", VAMPIRES).key);
+      expect(Math.max(sep.body, sep.edge), `t=${t}`).toBeGreaterThanOrEqual(VAMP_FLOOR.sep - 1e-9);
+      expect(hideDarken(lookAt(t, "normal", VAMPIRES).key)).toBeGreaterThanOrEqual(HIDE.lum); // never darker than x 0.6
+    }
+  });
+  it("the hidden edge is a faint cool moon-rim (#c9d6ff, <= +0.08), and hidden still reads >= 30% darker", () => {
+    expect(VAMP_FLOOR.rimColor).toBe("#c9d6ff");
+    expect(VAMP_FLOOR.rim).toBeLessThanOrEqual(0.08);
+    expect(HIDE.lum).toBeLessThanOrEqual(0.7);
+  });
+  it("the human view is unchanged (no floor: humans need light)", () => {
+    expect(lookAt(cyc + 10, "normal", HUMANS).key).toEqual(LIGHT_KEYS.dawn);
+    const night = DAY_S + NIGHT_S / 2, h = lookAt(night, "normal", HUMANS);
+    expect(onScreen(lightAt(h.key, 0).shade)).toBeLessThan(VAMP_FLOOR.shade * 3); // stays dark; never lifted
   });
 });

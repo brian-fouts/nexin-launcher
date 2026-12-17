@@ -16,13 +16,15 @@ import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, buildProxies, type Crown } from "./fangCrowns";
-import { palisadeSegment, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
+import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import {
-  CHUNKS, HEIGHT, HIDE, HUMANS, KIND, MODEL, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VILLAGER_DYE, chunkRanges, clipFor,
-  clipRate, groundAt, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
+  CHUNKS, FALLBACK, HEIGHT, HIDE, HUMANS, KIND, MODEL, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor,
+  clipOrFallback, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
+import { VillageView } from "./fangBuildings";
+import { buildingRows } from "./fangVillage";
 
 export const MAP = mapData as any;
 const WORLD = MAP.world[0] as number;
@@ -34,6 +36,9 @@ const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); r
 
 /** Follow camera: metres up and back (south) of the player, field of view. */
 export const CAM = { up: 17, back: 15, fov: 42 };
+/** A brazier's flame height (its bowl at 1.1 m, art 5.3). */
+const BRAZIER_FLAME = 1.35;
+const RAY = new THREE.Raycaster();
 
 /** The light rig, cto L1: one directional (the sun / moon), one hemisphere, exactly POOLED_LIGHTS point lights. */
 export function makeRig() {
@@ -125,7 +130,7 @@ const SIZE = new THREE.Vector2();
 
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
-  model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: { value: number } | null; dye: string;
+  model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
 }
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
 export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number }
@@ -160,20 +165,24 @@ void main() {
   gl_FragColor = vec4(g, 1.0);
 }`;
 
-/** The hidden look on a vampire's materials (art 1.4b): albedo saturation x HIDE.sat, luminance x HIDE.lum, cooler,
- *  and a soft fresnel darkening at the rim (not a glow), blended by uHide 0..1. */
-function hideMaterial(m: THREE.Material, uHide: { value: number }): THREE.Material {
+/** The hidden look on a vampire's materials (art 1.4b, 5.6): albedo saturation x HIDE.sat, luminance x uDark (HIDE.lum
+ *  unless that sinks it into the shade: fangLogic.hideDarken), cooler, and a faint cool moon-rim at grazing angles
+ *  (#c9d6ff, <= VAMP_FLOOR.rim on screen: uRim is that over the exposure; not a glow, nothing past the mesh). */
+const RIM = new THREE.Color(VAMP_FLOOR.rimColor);
+const RIM_LUM = 0.2126 * RIM.r + 0.7152 * RIM.g + 0.0722 * RIM.b; // three keeps Color linear
+type HideU = { uHide: { value: number }; uDark: { value: number }; uRim: { value: number } };
+function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
   const t = m.clone();
   t.onBeforeCompile = (sh) => {
-    sh.uniforms.uHide = uHide;
+    Object.assign(sh.uniforms, u);
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uHide;")
+      .replace("#include <common>", "#include <common>\nuniform float uHide; uniform float uDark; uniform float uRim;")
       .replace("#include <map_fragment>", `#include <map_fragment>
   { float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-    diffuseColor.rgb = (vec3(hl) + (diffuseColor.rgb - vec3(hl)) * (1.0 - ${(1 - HIDE.sat).toFixed(2)} * uHide)) * (1.0 - ${(1 - HIDE.lum).toFixed(2)} * uHide);
+    diffuseColor.rgb = (vec3(hl) + (diffuseColor.rgb - vec3(hl)) * (1.0 - ${(1 - HIDE.sat).toFixed(2)} * uHide)) * (1.0 - (1.0 - uDark) * uHide);
     diffuseColor.rgb *= vec3(1.0 - 0.08 * uHide, 1.0, 1.0 + 0.08 * uHide); }`)
-      .replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
-    outgoingLight *= 1.0 - ${HIDE.edge.toFixed(2)} * fr * uHide; }
+      .replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0);
+    outgoingLight += vec3(${(RIM.r / RIM_LUM).toFixed(3)}, ${(RIM.g / RIM_LUM).toFixed(3)}, ${(RIM.b / RIM_LUM).toFixed(3)}) * uRim * fr * uHide; }
 #include <opaque_fragment>`);
   };
   t.customProgramCacheKey = () => `fang-hide-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
@@ -199,6 +208,7 @@ export class FangScene {
   private water = waterMaterial();
   private torchGroup = new THREE.Group();
   private buildGroup = new THREE.Group();
+  readonly village: VillageView;
   torches: THREE.Vector3[] = [];
   private models = new Map<string, Model | "loading" | "missing">();
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
@@ -233,7 +243,8 @@ export class FangScene {
     this.buildRiver();
     this.buildRocks();
     this.buildResources();
-    this.buildVillage();
+    this.village = new VillageView(this.tex, ground);
+    this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
     const treeAt = (i: number): [number, number, number] => { const [x, y] = MAP.trees[i]; const [sx, sz] = toScene(x, y); return [sx, ground(x, y), sz]; };
     this.proxies = buildProxies(crowns, treeAt); // the trees' only shadow casters (SH2/SH7)
@@ -417,73 +428,87 @@ export class FangScene {
     axe.handle.dispose(); axe.head.dispose(); axe.edge.dispose();
   }
 
-  /** The storehouse at the village centre: a log cabin (stacked logs, plank roof) that casts a real shadow. */
-  private buildVillage() {
-    const [x, y] = MAP.village.storehouse as [number, number];
-    const c = at(x, y);
-    const bark = photoMaterial(this.tex, "pine_bark_diff.jpg", "pine_bark_nor.jpg");
-    const planks = photoMaterial(this.tex, "planks_diff.jpg", "planks_nor.jpg");
-    const W = 6, D = 4.5, logs: THREE.BufferGeometry[] = [];
-    for (let k = 0; k < 9; k++) {
-      const yy = c.y + 0.15 + k * 0.32;
-      logs.push(limb(v3(c.x - W / 2 - 0.3, yy, c.z - D / 2), v3(c.x + W / 2 + 0.3, yy, c.z - D / 2), 0.17, 0.16, 7, 2.0));
-      logs.push(limb(v3(c.x - W / 2 - 0.3, yy, c.z + D / 2), v3(c.x + W / 2 + 0.3, yy, c.z + D / 2), 0.17, 0.16, 7, 2.0));
-      logs.push(limb(v3(c.x - W / 2, yy + 0.16, c.z - D / 2 - 0.3), v3(c.x - W / 2, yy + 0.16, c.z + D / 2 + 0.3), 0.17, 0.16, 7, 2.0));
-      logs.push(limb(v3(c.x + W / 2, yy + 0.16, c.z - D / 2 - 0.3), v3(c.x + W / 2, yy + 0.16, c.z + D / 2 + 0.3), 0.17, 0.16, 7, 2.0));
-    }
-    this.keep(new THREE.Mesh(mergeGeometries(logs)!, bark));
-    logs.forEach((g) => g.dispose());
-    const top = c.y + 3.1;
-    const roof = [-1, 1].map((s) => new THREE.BoxGeometry(W + 1.2, 0.1, D / 2 + 0.9).rotateX(s * 0.5).translate(c.x, top + 0.75, c.z + s * (D / 4 + 0.15)));
-    this.keep(new THREE.Mesh(mergeGeometries(roof)!, planks));
-    roof.forEach((g) => g.dispose());
-  }
-
   // --------------------------------------------------------------------------------------- static (lights, buildings)
-  /** Torches at the static's light spots (instanced: post, iron basket, rag, flame); the pool lights the nearest. */
-  setLights(list: [number, number][]) {
+  /** Flames at the static's lit lights ([x, y, r, lit]: r 10 a torch, 18 a brazier; an unpaid one is dark tonight);
+   *  the pool lights the nearest lit ones. The posts and bowls are buildings (VillageView). */
+  setLights(list: number[][]) {
     this.disposeGroup(this.torchGroup);
-    this.torches = list.map(([x, y]) => at(x, y, TORCH.flame));
-    if (!list.length) return;
+    const lit = list.filter((l) => l[3] !== 0);
+    const up = (r: number) => (r > 12 ? BRAZIER_FLAME : TORCH.flame);
+    this.torches = lit.map(([x, y, r]) => at(x, y, up(r ?? 10)));
+    if (!lit.length) return;
     const parts = torchParts();
-    const mats: [THREE.BufferGeometry, THREE.Material, boolean][] = [
-      [parts.post, photoMaterial(this.tex, "pine_bark_diff.jpg", "pine_bark_nor.jpg"), true],
-      [parts.iron, new THREE.MeshStandardMaterial({ color: "#2b2b2e", metalness: 0.7, roughness: 0.5 }), true],
-      [parts.rag, new THREE.MeshStandardMaterial({ color: "#3a2a1c", roughness: 1 }), true],
-      [parts.flame, this.flame, false],
-    ];
-    for (const [geo, mat, cast] of mats) { // merged per part (the flame's own shader has no instancing)
-      const list2 = list.map(([x, y]) => { const p = at(x, y); return geo.clone().translate(p.x, p.y, p.z); });
-      const mesh = new THREE.Mesh(mergeGeometries(list2)!, mat);
-      list2.forEach((g) => g.dispose());
-      mesh.castShadow = cast; mesh.receiveShadow = cast;
-      this.torchGroup.add(mesh);
-    }
+    const flames = lit.map(([x, y, r]) => {
+      const p = at(x, y), big = (r ?? 10) > 12;
+      return parts.flame.clone().translate(0, -TORCH.post, 0).scale(big ? 1.6 : 1, big ? 1.3 : 1, big ? 1.6 : 1).translate(p.x, p.y + (big ? BRAZIER_FLAME - 0.1 : TORCH.post), p.z);
+    });
+    const mesh = new THREE.Mesh(mergeGeometries(flames)!, this.flame);
+    flames.forEach((g) => g.dispose());
+    mesh.castShadow = false;
+    this.torchGroup.add(mesh);
     Object.values(parts).forEach((g) => g.dispose());
   }
 
-  /** Buildings from the static ([x0, y0, x1, y1, h]): thin ones are palisade runs (4 m log segments), the rest log
-   *  walls; every one casts a shadow, and the server's shade bitmap has them too. */
-  setBuildings(list: [number, number, number, number, number][]) {
-    this.disposeGroup(this.buildGroup);
+  /** Buildings from the static rows ([bid, kind, x0, y0, x1, y1, stone, stage, hp%]): the timber kit (VillageView),
+   *  every one a shadow caster matching the server's box (art 5.3, SH7). */
+  setBuildings(list: number[][]) {
+    this.village.setBuildings(buildingRows(list));
     this.casters++;
-    if (!list.length) return;
-    const seg = palisadeSegment();
-    const bark = photoMaterial(this.tex, "pine_bark_diff.jpg", "pine_bark_nor.jpg", { vertexColors: true });
-    const spots: THREE.Matrix4[] = [];
-    for (const [x0, y0, x1, y1] of list) {
-      const w = x1 - x0, d = y1 - y0, alongX = w >= d, len = Math.max(w, d), n = Math.max(1, Math.round(len / 4));
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n;
-        const x = alongX ? x0 + w * t : (x0 + x1) / 2, y = alongX ? (y0 + y1) / 2 : y0 + d * t;
-        spots.push(new THREE.Matrix4().compose(at(x, y), new THREE.Quaternion().setFromAxisAngle(v3(0, 1, 0), alongX ? 0 : Math.PI / 2), v3(len / n / 4, 1, 1)));
-      }
+  }
+
+  /** Berry bushes from the static's nodes ("b" = berries, in the view's "bush" order). */
+  setNodes(nodes: [string, number, number][]) {
+    this.village.setBushes(nodes.filter((n) => n[0] === "b").map((n) => [n[1], n[2]]));
+  }
+
+  /** The Build popover's pictures (art 5.5): each building rendered as it stands in the game, one fixed rig for all
+   *  (three-quarter, 25 degrees above, long lens, the Day key, a soft key light from the upper left), baked once. */
+  bakeIcons(kinds: { key: string; kind: string; stone?: boolean }[], size = 128): Map<string, HTMLCanvasElement> {
+    const out = new Map<string, HTMLCanvasElement>();
+    const r3 = this.renderer, dom = r3.domElement;
+    if (dom.width < size || dom.height < size) return out;
+    const sc = new THREE.Scene();
+    sc.background = new THREE.Color("#26221e"); // the popover's dark stone
+    const key = new THREE.DirectionalLight("#fff1dc", 3.2); key.position.set(-4, 7, 5);
+    sc.add(key, new THREE.HemisphereLight("#b8c4cf", "#4a4234", 1.6));
+    const cam = new THREE.PerspectiveCamera(22, 1, 0.5, 200);
+    const prevExp = r3.toneMappingExposure, vp = r3.getViewport(new THREE.Vector4()), pr = r3.getPixelRatio();
+    r3.toneMappingExposure = 1.15;
+    for (const k of kinds) {
+      const g = this.village.model(k.kind as any, !!k.stone);
+      sc.add(g);
+      const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
+      const d = (r / Math.sin((cam.fov * Math.PI) / 360)) * 1.05, el = (25 * Math.PI) / 180, az = Math.PI / 4;
+      cam.position.set(c.x + d * Math.cos(el) * Math.sin(az), c.y + d * Math.sin(el), c.z + d * Math.cos(el) * Math.cos(az));
+      cam.lookAt(c);
+      r3.setViewport(0, 0, size / pr, size / pr); // the bottom-left corner of the canvas (kept: preserveDrawingBuffer)
+      r3.render(sc, cam);
+      sc.remove(g);
+      const cv = document.createElement("canvas");
+      cv.width = cv.height = size;
+      cv.getContext("2d")!.drawImage(dom, 0, dom.height - size, size, size, 0, 0, size, size);
+      out.set(k.key, cv);
     }
-    const inst = new THREE.InstancedMesh(seg, bark, spots.length);
-    spots.forEach((m, i) => inst.setMatrixAt(i, m));
-    inst.castShadow = inst.receiveShadow = true;
-    this.buildGroup.add(inst);
-    this.casters++;
+    r3.setViewport(vp);
+    r3.toneMappingExposure = prevExp;
+    return out;
+  }
+
+  /** A map point (x, y) under a client pixel (canvas-relative px), or null: the ray marched to the height field. */
+  pick(px: number, py: number, w: number, h: number): [number, number] | null {
+    RAY.setFromCamera(new THREE.Vector2((px / w) * 2 - 1, -(py / h) * 2 + 1), this.camera);
+    const o = RAY.ray.origin, d = RAY.ray.direction;
+    let prev = 0;
+    for (let s = 1; s < 500; s += 1) {
+      const x = o.x + d.x * s, y = -(o.z + d.z * s), above = o.y + d.y * s - ground(x, y);
+      if (above < 0) {
+        let lo = prev, hi = s; // bisect the crossing
+        for (let k = 0; k < 12; k++) { const m = (lo + hi) / 2; if (o.y + d.y * m - ground(o.x + d.x * m, -(o.z + d.z * m)) < 0) hi = m; else lo = m; }
+        return [o.x + d.x * hi, -(o.z + d.z * hi)];
+      }
+      prev = s;
+    }
+    return null;
   }
 
   private disposeGroup(g: THREE.Group) {
@@ -504,7 +529,15 @@ export class FangScene {
       if (this.disposed) return;
       c.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       this.models.set(name, { model: c.model, clips: c.clips, unit: c.unit });
-    }, () => this.models.set(name, "missing"));
+    }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
+  }
+
+  /** The model a kind wears now: its own (art 5.1, by name) once in, its FALLBACK while that is missing. */
+  private modelFor(kind: number): [string, Model | null] {
+    let name = MODEL[kind];
+    let m = this.models.get(name);
+    if (m === "missing" && FALLBACK[name]) { name = FALLBACK[name]; m = this.models.get(name); }
+    return [name, m && typeof m !== "string" ? m : null];
   }
 
   /** The hero model's state (the hook for `fang-hero`): the HUD status line shows it until it is in. */
@@ -515,14 +548,14 @@ export class FangScene {
 
   private actor(u: UnitRow): Actor | null {
     return this.actors.get(u.uid, () => {
-      const m = this.models.get(MODEL[u.kind]);
-      if (!m || typeof m === "string") return null; // not in yet: nothing drawn (never a grey box)
+      const [name, m] = this.modelFor(u.kind);
+      if (!m) return null; // not in yet: nothing drawn (never a grey box)
       const root = SkeletonUtils.clone(m.model);
       root.scale.setScalar((HEIGHT[u.kind] ?? 1.8) / (m.unit || 1));
       this.scene.add(root);
-      const dye = u.kind === KIND.hero || u.kind === KIND.villager ? this.dyes.get(u.uid) ?? VILLAGER_DYE : "";
-      if (dye) this.dyeCache.apply(root, dye); // player colour sash, shared per colour
-      return { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: MODEL[u.kind], x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
+      const dye = dyeFor(u.kind, name, this.dyes.get(u.uid));
+      if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
+      return { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
     });
   }
 
@@ -536,10 +569,10 @@ export class FangScene {
   private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.casters++; }
 
   /** Own vampire's hidden look (art 1.4b), blended over HIDE.blendS. Materials are swapped in on first use. */
-  private hideLook(a: Actor, hidden: boolean, dt: number) {
+  private hideLook(a: Actor, hidden: boolean, dt: number, look: Look) {
     a.hide = hideStep(a.hide, hidden ? 1 : 0, dt);
     if (!a.uHide && a.hide > 0) {
-      const u = { value: 0 }, done = new Map<THREE.Material, THREE.Material>();
+      const u: HideU = { uHide: { value: 0 }, uDark: { value: HIDE.lum }, uRim: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>();
       a.root.traverse((o) => {
         const m = o as THREE.Mesh;
         if (!m.isMesh) return;
@@ -548,14 +581,19 @@ export class FangScene {
       });
       a.uHide = u;
     }
-    if (a.uHide) a.uHide.value = a.hide;
+    if (a.uHide) {
+      a.uHide.uHide.value = a.hide;
+      a.uHide.uDark.value = hideDarken(look.key);
+      a.uHide.uRim.value = VAMP_FLOOR.rim / Math.max(0.5, look.key.exposure); // <= 0.08 on screen (pre tone map)
+    }
   }
 
   private play(a: Actor, name: string, rate = 1) {
     const cur = a.clip ? a.mixer.existingAction(a.clips.get(a.clip)!) : null;
     if (cur) cur.timeScale = rate;
     if (a.clip === name) return;
-    const clip = a.clips.get(name) ?? a.clips.get(name === "graze" ? "idle" : name === "run" ? "walk" : "idle");
+    const have = clipOrFallback((n) => a.clips.has(n), name);
+    const clip = have ? a.clips.get(have) : undefined;
     if (!clip) return;
     const prev = a.clip ? a.mixer.existingAction(a.clips.get(a.clip) ?? clip) : null;
     const act = a.mixer.clipAction(clip);
@@ -597,7 +635,7 @@ export class FangScene {
     sun.target.updateMatrixWorld();
     const cam = sun.shadow.camera;
     if (cam.near !== f.near || cam.far !== f.far) { cam.near = f.near; cam.far = f.far; cam.updateProjectionMatrix(); }
-    if (this.gate.needs(f, look.dir, this.casters)) this.renderer.shadowMap.needsUpdate = true;
+    if (this.gate.needs(f, look.dir, this.casters + this.village.casters)) this.renderer.shadowMap.needsUpdate = true;
     hemi.color.set(k.hemi.sky); hemi.groundColor.set(k.hemi.ground);
     hemi.intensity = k.hemi.intensity * HEMI_UNITS * k.ambient;
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far;
@@ -623,10 +661,11 @@ export class FangScene {
       a.root.rotation.y = yawOf(u.a);
       const clip = clipFor(u.kind, u.state);
       this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
-      if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt);
+      if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       a.mixer.update(dt);
     }
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
+    this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r));
     this.applyLook(look);
     this.forest?.update(this.camera);
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
@@ -649,7 +688,7 @@ export class FangScene {
 
   destroy() {
     this.disposed = true;
-    this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup);
+    this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose();
     this.forest?.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();

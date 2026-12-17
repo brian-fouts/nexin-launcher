@@ -9,8 +9,10 @@ import { EDGE_S, EL_MIN, clockAt, factor, moonAt, sunAt, sunScene, type Phase } 
 export const FANG_MAP_HASH = "ea99109c19eee4fb";
 
 export const HUMANS = 0, VAMPIRES = 1;
-export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5 } as const;
-export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4 } as const;
+export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6 } as const;
+export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8 } as const;
+/** Step 5 states (fang_village): 10 + k carrying load k, 20 + k working node k (k: 0 wood, 1 stone, 2 water, 3 berries). */
+export const CARRYING = 10, WORKING = 20;
 /** One unit row in the view: [uid, kind, x*10, y*10, angle (deg, ccw from east), state, hp%]. */
 export const ROW = 7;
 
@@ -182,7 +184,7 @@ export function poolGround(side: number, r: number, range: number, h: number): n
 
 /** Own vampire while hidden from humans (art 1.4b): drawn darker and cooler, blended over 0.3 s; the shader does
  *  luminance x lum, saturation x sat and a soft fresnel darkening at the rim (no glow, no outline). */
-export const HIDE = { lum: 0.6, sat: 0.5, edge: 0.5, blendS: 0.3 };
+export const HIDE = { lum: 0.6, sat: 0.5, blendS: 0.3 };
 /** The blend toward hidden (1) or exposed (0) after dt seconds: linear, HIDE.blendS for the whole way. */
 export const hideStep = (cur: number, target: number, dt: number) => { const step = dt / HIDE.blendS; return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step); };
 /** One albedo through the hidden look at blend h (the shader's maths, before the rim). */
@@ -245,7 +247,51 @@ export function lookAt(t: number, speed: string, side: number): Look {
   const d = sun.map((v, i) => v + (moon[i] - v) * night);
   const n = Math.hypot(d[0], d[1], d[2]) || 1;
   if (night > 0) key = moonKey(key, mel, night);
-  return { key, dir: [d[0] / n, d[1] / n, d[2] / n], night, grade: nl.grade * night, torches: phase !== "day" };
+  const dir: [number, number, number] = [d[0] / n, d[1] / n, d[2] / n];
+  if (side === VAMPIRES) key = vampireFloor(key, (Math.asin(Math.max(-1, Math.min(1, dir[1]))) * 180) / Math.PI);
+  return { key, dir, night, grade: nl.grade * night, torches: phase !== "day" };
+}
+
+// ------------------------------------------------------------------------- art 5.6: the vampire at dawn and dusk
+/**
+ * The screen model (art review 4b fits): open ground on screen = dayGround x (light / day light) ^ NV.screenGamma,
+ * the light taken at the real sun or moon elevation (the directional light follows the real one, not the key's).
+ * dayGround 0.35: the vampires' night meadow (share 0.58) lands at 0.20 (brief 0.19-0.22), the humans' at 0.11.
+ */
+export const SCREEN = { dayGround: 0.35, groundAlbedo: 0.2, vampAlbedo: 0.16 };
+/** Art 5.6 targets in the vampire view: open ground >= 0.12 and shade >= 0.06 in every phase, own vampire >= 0.05
+ *  off the ground, the hidden edge a cool moon-rim adding <= 0.08 at grazing angles. */
+export const VAMP_FLOOR = { ground: 0.12, shade: 0.06, sep: 0.05, rim: 0.08, rimColor: "#c9d6ff" };
+/** The light on open ground (sun at elevation `el` + sky) and in shade (sky only), times exposure. */
+export function lightAt(k: LightKey, el: number): { open: number; shade: number } {
+  const sun = lum(k.sun.color) * k.sun.intensity * 2.8 * Math.max(0, Math.sin((el * Math.PI) / 180));
+  const sky = lum(k.hemi.sky) * k.hemi.intensity * 4.0 * k.ambient;
+  return { open: (sun + sky) * k.exposure, shade: sky * k.exposure };
+}
+const DAY_LIGHT = () => brightness(LIGHT_KEYS.day);
+export const onScreen = (light: number) => SCREEN.dayGround * Math.max(0, light / DAY_LIGHT()) ** NV.screenGamma;
+/** The vampires' eyes adapt (art 5.6 fix 3): the exposure rises just enough that open ground stays >= 0.12 and shade
+ *  >= 0.06 on screen, so the night-vision grade fading out over dawn never leaves a dark dip. Never lowers it. */
+export function vampireFloor(k: LightKey, el: number): LightKey {
+  const l = lightAt(k, el);
+  const need = (target: number, have: number) => (have > 0 ? (target / SCREEN.dayGround) ** (1 / NV.screenGamma) * DAY_LIGHT() / have : 1);
+  const s = Math.max(1, need(VAMP_FLOOR.ground, l.open), need(VAMP_FLOOR.shade, l.shade));
+  return s > 1 ? { ...k, exposure: k.exposure * s } : k;
+}
+/**
+ * The hidden look's darkening this frame (art 5.6 fix 1): x HIDE.lum, unless that would sink the vampire into the
+ * shade it hides in (within VAMP_FLOOR.sep of it); then it darkens only as far as keeps the gap, lifting toward its
+ * unhidden self (never brighter). Where even that can't, the moon-rim edge (+ <= 0.08) carries the separation.
+ */
+export function hideDarken(k: LightKey): number {
+  const g = onScreen(lightAt(k, 0).shade), v = (g * SCREEN.vampAlbedo) / SCREEN.groundAlbedo;
+  if (Math.abs(v * HIDE.lum - g) >= VAMP_FLOOR.sep || v <= 0) return HIDE.lum;
+  return Math.min(1, (g + VAMP_FLOOR.sep) / v);
+}
+/** The own vampire against the shade it hides in: the body's and the rim edge's gap to the ground (screen units). */
+export function vampSeparation(k: LightKey): { body: number; edge: number } {
+  const g = onScreen(lightAt(k, 0).shade), v = ((g * SCREEN.vampAlbedo) / SCREEN.groundAlbedo) * hideDarken(k);
+  return { body: Math.abs(v - g), edge: Math.abs(v + VAMP_FLOOR.rim - g) };
 }
 
 /** The night keys were solved for the moon at the key's elevation; the real moon (moonAt) is often lower, so the
@@ -347,24 +393,52 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
   return h < 0.5 ? "spruce" : h < 0.8 ? "oak" : "birch";
 }
 
-/** What a unit's model plays: idle, walking/running, grazing, dying (state from the row). */
+/** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5: carry (loaded walk),
+ *  chop / mine / fill / pick at a node, build at a site, shoot (soldiers). A model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
   if (state === STATE.dead) return "die";
   if (state === STATE.grazing) return "graze";
-  if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire ? "run" : "walk";
+  if (state === STATE.building) return "build";
+  if (state === STATE.shooting) return "shoot";
+  if (state >= WORKING && state < WORKING + 4) return (["chop", "mine", "fill", "pick"] as const)[state - WORKING];
+  if (state >= CARRYING && state < CARRYING + 4) return "carry";
+  if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire || kind === KIND.soldier ? "run" : "walk";
   return "idle";
+}
+/** A clip the model lacks: the nearest one it has (carry walks, work and shooting stand; never a T-pose). */
+export const CLIP_FALLBACK: Record<string, string[]> = {
+  graze: ["idle"], run: ["walk", "idle"], carry: ["walk", "run", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
+  build: ["strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["shoot", "strike", "attack", "idle"],
+};
+export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
+  if (has(name)) return name;
+  for (const f of CLIP_FALLBACK[name] ?? ["idle"]) if (has(f)) return f;
+  return null;
 }
 
 /** Model heights in metres (art brief 1.5; the Menagerie's entries). */
-export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager]: 1.75, [KIND.vampire]: 1.9, [KIND.stag]: 2.12, [KIND.hind]: 1.33 };
-/** The private-art model each kind wears; heroes and villagers wait for `fang-hero` (no stand-in, no grey box). */
+export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager]: 1.75, [KIND.soldier]: 1.8, [KIND.vampire]: 1.9, [KIND.stag]: 2.12, [KIND.hind]: 1.33 };
+/** The private-art model each kind wears, by name (art 5.1): workers the Mixamo peasants (`fang-worker`), soldiers the
+ *  hero rig in gambeson and helmet (`fang-soldier`). Until a file lands in the art image the kind wears its FALLBACK
+ *  (fang-hero in the village cloth, never a grey box); the artist's file drops in with no code change. */
 export const MODEL: Record<number, string> = {
-  [KIND.hero]: "fang-hero", [KIND.villager]: "fang-hero", [KIND.vampire]: "fang-vampire", [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
+  [KIND.hero]: "fang-hero", [KIND.villager]: "fang-worker", [KIND.soldier]: "fang-soldier", [KIND.vampire]: "fang-vampire",
+  [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
 };
+/** The village cloth (workers on the stand-in, soldiers' gambeson). */
+export const VILLAGER_DYE = "#7d6a4a";
+export const FALLBACK: Record<string, string> = { "fang-worker": "fang-hero", "fang-soldier": "fang-hero" };
+/** Who wears which cloth: heroes their player colour; workers on the stand-in and soldiers the village cloth
+ *  (art 5.1: no player colour on villagers); the landed peasant model keeps its own colours. */
+export function dyeFor(kind: number, model: string, playerColour: string | undefined): string {
+  if (kind === KIND.hero) return playerColour ?? VILLAGER_DYE;
+  if (kind === KIND.soldier || (kind === KIND.villager && model === "fang-hero")) return VILLAGER_DYE;
+  return "";
+}
 /** Clip playback rates so feet match the ground at game speed (no foot slide): clip speed -> unit speed.
  *  fang-hero run 2.86 m/s at 3.0 (x1.05); fang-vampire run 4.94 m/s at 4.5 (x0.91). */
 export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94 };
 export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${clip}`] ?? 1;
 /** The player colour a hero wears (sash, hat band: characterDye) by seat order; villagers wear the village's. */
-export const VILLAGER_DYE = "#7d6a4a";
+
 export const modelUrl = (name: string) => `/art/characters/game/${name}.glb`;

@@ -3,6 +3,7 @@
 // status box. Nothing is ever drawn over the 3D view.
 import type { Hud } from "./hud";
 import { HUMANS, hudClock, phaseLine } from "./fangLogic";
+import { stockCounters, villageRows, type Village } from "./fangVillage";
 
 export interface FangMe { side: number; hp: number; max: number; alive: boolean; hidden?: boolean }
 
@@ -10,12 +11,25 @@ export class FangHud {
   private statusKey = "";
   constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
 
-  /** Top bar: the clock (phase, time left, day), then your health. */
-  top(t: number, speed: string, me: FangMe | null | undefined, teams: string[]) {
+  private hintKey: string | null = null;
+
+  /** Top bar: the clock (phase, time left, day), your health, then (humans) the village's food, water, wood, stone. */
+  top(t: number, speed: string, me: FangMe | null | undefined, teams: string[], village?: Village | null) {
     const list: { key: string; icon: string; value: string | number; title?: string }[] = [hudClock(t, speed)];
     if (me) list.push({ key: "hp", icon: me.side === HUMANS ? "🛡️" : "🩸", value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
+    if (village && me?.side === HUMANS) list.push(...stockCounters(village));
     this.hud.resources(list);
   }
+
+  /** The first-match hints and placement notes: the bottom panel's hint slot (never over the view), on change only. */
+  hint(text: string | null) {
+    if (text === this.hintKey) return;
+    this.hintKey = text;
+    this.hud.hint(text ?? "");
+  }
+
+  /** A village event line (dusk's dark torches, dawn's upkeep): the top bar's message slot. */
+  note(text: string, kind: "warn" | "good" | "normal", key: string) { this.hud.message(text, kind, key); }
 
   /** fx "phase": one line in the top bar's message slot. */
   phase(p: string, side: number) {
@@ -24,11 +38,13 @@ export class FangHud {
   }
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
-  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[]) {
+  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null) {
     let s: { title: string; text?: string } | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
-    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: me.side === HUMANS ? "WASD to walk. Stay in the light at night." : "WASD to move. Keep to the shadows by day." };
+    else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
+    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: me.side === HUMANS ? "WASD to walk. Stay in the light at night." : "WASD to move. Keep to the shadows by day.",
+      ...(village && me.side === HUMANS ? { rows: villageRows(village) } : {}) };
     else s = { title: "Watching" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;

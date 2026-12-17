@@ -1,0 +1,104 @@
+// Of Fire and Fang step 5's client logic: the Build popover (buy only there), the orders' keys (never WASD), the stock
+// counters, the first-match hints, the server's building rows and its footprint snap (the ghost stands where the
+// server will build).
+import { describe, expect, it } from "vitest";
+import { HUD_BAR, playArea, shopLayout, tooltip, costText } from "./shopLogic";
+import {
+  BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
+  villageOf, villageRows,
+} from "./fangVillage";
+import mapData from "./fangMap.json";
+
+const ST = {
+  cost: { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
+    bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } },
+  upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, command_r: 30,
+};
+const V = (food = 50, water = 50, wood = 200, stone = 20, alive = 8, cap = 20, settlers = 0, hungry = 0, people = 9) =>
+  villageOf([food, water, wood, stone, alive, cap, settlers, hungry, people])!;
+
+describe("the Build popover (owner: buying lives in a popover, never the command bar)", () => {
+  it("every building, a settler and the stone upgrade, in one grid that fits 1280 x 720 without scrolling", () => {
+    expect(BUILD_SHOP.items.map((i) => i.key)).toEqual([...KINDS, "settler", "upgrade"]);
+    const { w, h } = playArea(1280, 720, HUD_BAR);
+    expect(shopLayout(BUILD_SHOP.items.length, w, h).fits).toBe(true);
+    expect(BUILD_SHOP.key).toBe("b");
+  });
+  it("prices are in goods ('30 wood + 10 stone'); a cell you can't pay is poor, and the tooltip says so", () => {
+    const items = buildItems(ST, V(50, 50, 25, 5));
+    const tower = items.find((i) => i.key === "tower")!, wall = items.find((i) => i.key === "wall")!;
+    expect(costText(tower)).toBe("30 wood + 10 stone");
+    expect(tower.poor).toBe(true);
+    expect(wall.poor).toBe(false);
+    expect(tooltip(tower, 0).lines[0]).toBe("Cost: 30 wood + 10 stone");
+    expect(tooltip(tower, 0).can).toBe(false);
+    expect(tooltip(wall, 0).can).toBe(true);
+    expect(costText(items.find((i) => i.key === "settler")!)).toBe("20 food + 10 water");
+    expect(costText(items.find((i) => i.key === "upgrade")!)).toBe("15 stone");
+  });
+  it("a full village greys the settler out", () => {
+    const s = buildItems(ST, V(99, 99, 99, 99, 19, 20, 1)).find((i) => i.key === "settler")!;
+    expect(s.full).toBe(true);
+    expect(tooltip(s, 0).can).toBe(false);
+  });
+});
+
+describe("orders on the command bar (WASD is movement only)", () => {
+  it("follow, gather, build sites, hold, ring: keys clear of WASD, B (Build), R (turn), C and the build digits", () => {
+    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hold", "ring"]);
+    const taken = ["w", "a", "s", "d", "b", "r", "c", "escape", ...Object.keys(PICK_KEYS)];
+    for (const k of Object.keys(ORDER_KEYS)) expect(taken).not.toContain(k);
+    expect(new Set(Object.keys(ORDER_KEYS)).size).toBe(ORDERS.length);
+  });
+});
+
+describe("stock in the top bar, villagers in the status box", () => {
+  it("food, water, wood, stone in that order; the hungry show in the status rows", () => {
+    const v = V(12, 34, 56, 7, 8, 20, 2, 3);
+    expect(stockCounters(v).map((r) => r.value)).toEqual([12, 34, 56, 7]);
+    expect(villageRows(v)).toEqual([["Villagers", "8/20 (+2 at dawn)"], ["Hungry", "3: feed them by dawn or they starve"]]);
+    expect(villageOf([1, 2, 3])).toBe(null);
+  });
+});
+
+describe("first-match hints (HUD hint slot)", () => {
+  const h = (o: Partial<Parameters<typeof firstHint>[0]>) => firstHint({ day: 1, phase: "day", v: V(), built: {}, litTorches: 8, ...o });
+  it("day 1: water, then food, then wood, then a wall; then quiet", () => {
+    expect(h({ v: V(50, 4) })).toContain("river");
+    expect(h({ v: V(4, 50) })).toContain("berries");
+    expect(h({ v: V(50, 50, 20) })).toContain("chop wood");
+    expect(h({})).toContain("build a wall");
+    expect(h({ built: { wall: 1 } })).toBe(null);
+  });
+  it("dusk: torches; night: the bell; day 2: nothing", () => {
+    expect(h({ phase: "dusk" })).toContain("torches");
+    expect(h({ phase: "night" })).toContain("alarm bell");
+    expect(h({ phase: "night", built: { bell: 1 } })).toContain("Q by the bell");
+    expect(h({ day: 2, phase: "day" })).toBe(null);
+  });
+});
+
+describe("building rows and the server's snap (fang_village.footprint)", () => {
+  it("rows parse; unknown kinds are dropped", () => {
+    const r = buildingRows([[7, 2, 298, 212, 302, 216, 0, 3, 100], [8, 99, 0, 0, 1, 1, 0, 0, 0]]);
+    expect(r).toEqual([{ bid: 7, kind: "tower", x0: 298, y0: 212, x1: 302, y1: 216, stone: false, stage: 3, hp: 100 }]);
+    expect(nearest(r, 300, 214, ["tower"])?.bid).toBe(7);
+    expect(nearest(r, 300, 214, ["wall"])).toBe(null);
+  });
+  it("the same rect as the server's (Python round, half to even), turned with R", () => {
+    const m = mapData as any;
+    expect(footprint("wall", 300, 215, true, m)).toEqual({ x0: 298, y0: 214, x1: 302, y1: 216 });
+    expect(footprint("wall", 301, 215, false, m)).toEqual({ x0: 300, y0: 212, x1: 302, y1: 216 });
+    expect(footprint("tower", 300.9, 214.2, true, m)).toEqual({ x0: 298, y0: 212, x1: 302, y1: 216 });
+    expect(footprint("storehouse", 333, 250, true, m)).toEqual({ x0: 330, y0: 248, x1: 336, y1: 252 });
+    expect(footprint("gate", 299, 215, true, m)).toEqual({ x0: 296, y0: 214, x1: 300, y1: 216 });
+  });
+  it("shade boxes are the art spec's, centred and turned with the footprint; torch, brazier, bell cast none", () => {
+    expect(boxOn("wall", { x0: 298, y0: 214, x1: 302, y1: 216 })!.map((v) => +v.toFixed(2))).toEqual([298, 214.7, 302, 215.3, 2.8]);
+    const g = boxOn("gate", { x0: 300, y0: 212, x1: 302, y1: 216 })!;
+    expect([g[2] - g[0], g[3] - g[1], g[4]].map((v) => +v.toFixed(2))).toEqual([0.6, 4, 2.8]);
+    expect(BOX.tower).toEqual([3, 3, 8.2]);
+    expect(BOX.storehouse).toEqual([6, 4, 3.5]);
+    expect([BOX.torch, BOX.brazier, BOX.bell]).toEqual([null, null, null]);
+  });
+});

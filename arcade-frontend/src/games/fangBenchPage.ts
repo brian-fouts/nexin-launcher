@@ -25,11 +25,16 @@ export function benchPage(app: HTMLElement) {
   const client = fang({ canvas, g2, hud, send: () => {}, meId: "p0", role: "player", toast: () => {} } as any);
   const vx = MAP.village.x as number, vy = MAP.village.y as number;
   const nl = Number(q.get("torches") ?? 32); // &torches=n: n torches round the village (1: a single pool to measure)
-  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos(i / nl * 6.283) * 22, vy + Math.sin(i / nl * 6.283) * 22]);
-  const buildings = Array.from({ length: 24 }, (_, i) => {
-    const a = i / 24 * 6.283, x = vx + Math.cos(a) * 26, y = vy + Math.sin(a) * 26;
-    return Math.abs(Math.cos(a)) > 0.7 ? [x - 0.4, y - 2, x + 0.4, y + 2, 3] : [x - 2, y - 0.4, x + 2, y + 0.4, 3];
-  });
+  // step 5 shape: lights [x, y, r, lit]; buildings [bid, kind, x0, y0, x1, y1, stone, stage, hp%] (fangVillage.KINDS):
+  // n torches round the village, a ring of 24 wall segments (every 3rd stone), 4 watchtowers, a storehouse
+  const lights = Array.from({ length: nl }, (_, i) => [vx + Math.cos(i / nl * 6.283) * 22, vy + Math.sin(i / nl * 6.283) * 22, 10, 1]);
+  const buildings: number[][] = lights.map(([x, y], i) => [100 + i, 3, x - 1, y - 1, x + 1, y + 1, 0, 3, 100]);
+  for (let i = 0; i < 24; i++) {
+    const a = i / 24 * 6.283, x = Math.round((vx + Math.cos(a) * 26) / 2) * 2, y = Math.round((vy + Math.sin(a) * 26) / 2) * 2;
+    buildings.push(Math.abs(Math.cos(a)) > 0.7 ? [i, 0, x - 1, y - 2, x + 1, y + 2, i % 3 === 0 ? 1 : 0, 3, 100] : [i, 0, x - 2, y - 1, x + 2, y + 1, i % 3 === 0 ? 1 : 0, 3, 100]);
+  }
+  for (let i = 0; i < 4; i++) { const a = i / 4 * 6.283 + 0.4, x = Math.round((vx + Math.cos(a) * 32) / 2) * 2, y = Math.round((vy + Math.sin(a) * 32) / 2) * 2; buildings.push([50 + i, 2, x - 2, y - 2, x + 2, y + 2, 0, 3, 100]); }
+  buildings.push([60, 6, vx - 3, vy - 12, vx + 3, vy - 8, 0, 3, 100]);
   const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]] };
   let k = 0;
   const push = () => {

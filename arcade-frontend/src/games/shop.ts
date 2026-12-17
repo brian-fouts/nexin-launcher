@@ -6,6 +6,7 @@
 import {
   ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
+  isPoor,
 } from "./shopLogic";
 import { cropToContent } from "./commandBar";
 import { SPRITE_VER, spriteJsonUrl } from "../spriteVersion";
@@ -204,7 +205,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra]), g, disabled]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor]), g, disabled]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;
@@ -216,7 +217,7 @@ export class Shop {
       c.cost.textContent = costText(it);
       c.el.classList.toggle("off", disabled); // not `disabled`: a disabled button gets no hover, and the tooltip must show
       c.el.classList.toggle("max", isMax(it) || !!it.held);
-      c.el.classList.toggle("poor", !isMax(it) && !it.held && g < it.cost);
+      c.el.classList.toggle("poor", !isMax(it) && !it.held && isPoor(it, g));
       c.el.classList.toggle("full", !!it.full);
       c.sell.hidden = it.sell === undefined;
       if (it.sell !== undefined) c.sell.textContent = `Sell ${it.sell}g`;

@@ -189,10 +189,16 @@ export interface ShopItem {
   extra?: string[]; // more facts on the cost line (charges, sell value)
   fullText?: string; // why it is greyed out (`full`): "Inventory full", "Stack full", "Yours"
   sell?: number; // you own it here: the cell offers "Sell <n>g" (clicked = sold, never bought)
+  // a price in several goods (Of Fire and Fang's Build popover: "30 wood + 10 stone"): shown instead of cost + unit,
+  // and `poor` says whether you can pay it (the gold comparison does not apply)
+  price?: string;
+  poor?: boolean;
 }
 
 export const isMax = (i: ShopItem) => i.level >= i.max;
-export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.cost ? `${i.cost}${i.unit ?? "g"}` : "free");
+export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
+/** Can't pay it: `poor` when the item says, else less gold than its cost. */
+export const isPoor = (i: ShopItem, gold: number) => i.poor ?? gold < i.cost;
 
 /** Items whose atlas frame may be missing for now (their placeholder shows until the artist's frame lands). */
 export const artPendingKeys = (def: ShopDef) => def.items.filter((i) => i.artPending).map((i) => i.key);
@@ -209,7 +215,9 @@ export function tooltip(i: ShopItem, gold: number): { title: string; lines: stri
     const title = i.badge ? `${i.label} · ${i.badge}` : i.label;
     if (i.held) return { title, lines: ["In your hands", ...(i.about ? [i.about] : [])], can: false };
     const u = i.unit ?? "g";
-    const rich = gold >= i.cost, can = rich && !i.full;
+    const rich = !isPoor(i, gold), can = rich && !i.full;
+    if (i.price !== undefined) return { title, can, lines: [`Cost: ${i.price}`, ...(i.about ? [i.about] : []),
+      i.full ? i.fullText ?? "Full" : can ? "Click to get it" : "Not enough in the stores"] };
     return { title, can, lines: [i.cost ? `Cost: ${i.cost}${u}${rich ? "" : ` (need ${i.cost - Math.floor(gold)} more)`}` : "Free",
       ...(i.about ? [i.about] : []), i.full ? "All 5 slots are full: use one up first" : can ? "Click to get it" : "Not enough coins"] };
   }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { FangHud } from "./fangHud";
 import { DAY_S } from "./fangSun";
+import { villageOf } from "./fangVillage";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -50,5 +51,30 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect((hud.bar as any).statusHtml).toContain("hero");
     ui.status("ready", "missing", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"]);
     expect((hud.bar as any).statusHtml).toContain("Vampires");
+  });
+
+  it("step 5: food, water, wood, stone are top-bar counters (humans only); hints and notes land in the HUD slots", () => {
+    const ui = new FangHud(hud);
+    const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);
+    ui.top(100, "normal", { side: 0, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v);
+    for (const k of ["food", "water", "fang-wood", "fang-stone"]) {
+      const el = dom.hud.all(`hud-res-${k}`)[0];
+      expect(el, k).toBeTruthy();
+      expect(within(el, "hud-top")).toBe(true);
+    }
+    expect(dom.hud.all("hud-res-food")[0].children.map((c) => c.textContent).join(" ")).toContain("12");
+    ui.hint("Day 1: send workers to the river (G by the water): 4/18 water for dawn");
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(hint.textContent).toContain("river");
+    expect(within(hint, "hud-bottom")).toBe(true); // the bottom panel's hint slot, never over the view
+    ui.note("2 lights dark tonight: not enough wood", "warn", "burn");
+    hud.fit();
+    const text = dom.hud.all("hud-msg-text")[0];
+    expect(text.textContent).toContain("dark tonight");
+    expect(within(text, "hud-top")).toBe(true);
+    ui.status("ready", "ready", { side: 0, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v, "Watchtower");
+    expect((hud.bar as any).statusHtml).toContain("Placing: Watchtower");
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+    ui.top(100, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v); // vampires: no village stock
   });
 });

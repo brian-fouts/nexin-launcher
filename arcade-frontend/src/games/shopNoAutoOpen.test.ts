@@ -24,8 +24,8 @@ const OPEN = /\b(shop|armory|build)[?!]?\.(open|toggle)\(/g;
 const OPEN_ANY = /\b\w+[?!]?\.(open|toggle)\(\)/g;
 
 describe("no game opens its shop by itself (tech C5)", () => {
-  it("finds the shop games (Bling, Castle Squabble, Chonk, Flintlock)", () => {
-    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "flintlock.ts"]);
+  it("finds the shop games (Bling, Castle Squabble, Chonk, Of Fire and Fang, Flintlock)", () => {
+    expect(games.map((g) => g.f).sort()).toEqual(["bling.ts", "castle.ts", "chonk.ts", "fang.ts", "flintlock.ts"]);
   });
   for (const { f, src } of games) {
     it(`${f}: shop.open()/toggle() only inside toggleShop or a tile's onClick`, () => {
