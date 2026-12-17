@@ -851,6 +851,38 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    resource counts in the HUD top bar, S2 tests for order/build/gate/bell, T1 re-run + B1. Berry bushes gathered
    as food. First-match hints (day 1 water/wood/wall, dusk torches, night bell) with a test they land in the HUD hint
    slot. game-designer math check vs the step 1 table (costs, gather rates, upkeep).
+   **Built (game-dev, 2026-12-17):** server `fang_village.py` (the `Village` mixin on `fang.Game`) + `fang_path.py`;
+   client `fangVillage.ts` (logic), `fangBuildings.ts` (3D kit), Build popover (B, shared `Shop`), orders on the
+   command bar (F follow, G gather, E build sites, H hold, Q ring; never WASD), stock in the top bar, first-match hints
+   in the hint slot (`fangHud.test.ts` checks the slots). Choices to review:
+   - **Walls/gates snap to the axes** (R turns them 90 degrees); server boxes stay axis-aligned, so SH7 holds with no
+     rotated boxes. Nav footprint = whole 2 m cells (wall/gate 2x1, tower 2x2, storehouse 3x2, torch/brazier/bell 1x1);
+     shade box = art 5.3 (wall/gate 4.0x0.6x2.8, tower 3x3x8.2, storehouse 6x4x3.5; torch/brazier/bell not casters).
+     Every kit model is fitted inside box + 0.3 m (`fangBuildings.test.ts`).
+   - **Build times** (not in the step 1 table, game-designer check): wall 4, gate 6, tower 15, torch 2, brazier 3,
+     bell 5, storehouse 12 worker-seconds. Stone upgrade is instant (pay 15/30 stone).
+   - **Gather trip** = d/v + 5 s x f + d/(0.7 v): the N1 carry slowdown is applied, so wood at 45 m gives ~36 a day,
+     not the N3 table's 43 (which ignores it). game-designer: keep the slowdown or retune the table.
+   - Starter torches are torch buildings that burn 2 wood at dusk (brazier 4); unpaid = dark tonight (fx `burn`).
+     The map storehouse is a building. Workers start on water / berries / wood so an unordered village eats.
+     Upkeep at dawn feeds heroes, then soldiers, then workers; unfed = Hungry (x0.75 speed), unfed twice = starved
+     (summary note). Settlers 20 food + 10 water, arrive next dawn, up to the cap. No hunting in step 5.
+   - Pathing (I1/I2): footprint-only nav updates, `PathQueue` <= 3 000 expansions a tick, cache by (start, goal, layer,
+     nav_version), lazy repair; 60 requests done in <= 10 ticks, cache hit = 0 (`test_fang_village.py`).
+   - Soldiers shoot only what they see (CL2 `sees`), arrows fly (fx `arrow`: shown to humans, the shooter's watchers,
+     and the target); a manned tower shoots 30 m instead of 25. The bell rings itself when a vampire is seen within
+     20 m, by hand (Q) within 20 m.
+   - Models by name: workers `fang-worker`, soldiers `fang-soldier`; until those files land they wear `fang-hero` in
+     the village cloth (no grey box); clips fall back (carry -> walk, work -> strike/idle). Popover icons are baked at
+     load from the in-game kit (the settler shows the storehouse until a worker render exists); top-bar resource
+     icons are still glyphs (artist: baked prop icons, art 5.5). Not yet: building damage looks and rubble.
+   - Art 5.6 (vampire at dawn): vampire view exposure floor (open ground >= 0.12, shade >= 0.06 on screen, at the
+     real sun/moon elevation), hidden darkening x 0.6 unless it sinks into the shade, dark fresnel edge replaced by a
+     #c9d6ff moon-rim (<= +0.08); human view unchanged (`fangLogic.test.ts`).
+   - T1 (Mac, max load, every villager on a gather job with paths in flight): median 0.85 ms (1.66 ms on a busy run), max 2.07 ms (CI <= 20,
+     Pi target <= 10 ms); view bytes: player 1 887, watcher 3 092, first + static 10 136. B1 not re-run (needs the
+     deployed art image).
+   - Lobby: the team hint counts seated bots ("1 human vs 1 bot: the bots' side is weaker.").
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/

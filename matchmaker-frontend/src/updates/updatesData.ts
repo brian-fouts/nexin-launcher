@@ -64,11 +64,12 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Humans build by day, vampires hunt',
       'Enchanted beasts serve vampires by day',
-      'Villagers gather and build walls, towers, torches',
       'Vampires see in dark, hide in shadows',
       'Missing townsfolk get noticed',
     ],
-    new: [],
+    new: [
+      { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches'] },
+    ],
   },
   'Bling My Grunt': {
     next: [],
