@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import { LIGHT_KEYS } from "../art/fangLogic";
 import mapData from "./fangMap.json";
 import {
-  CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
-  VAMPIRES, blendUnits, brightness, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
+  CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, HUMAN_NIGHT, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
+  VAMPIRES, blendUnits, brightness, modelUrl, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
   moveIntent, nvGrade, phaseLine, poolFalloff, shadowFrame, snapTexel, unitRows, warmth, yawOf,
 } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
@@ -238,7 +238,17 @@ describe("night vision (art 1.4b)", () => {
     expect(k.hemi.ground).toBe("#1e2740");
     expect(k.sky).toEqual({ zenith: "#28324c", horizon: "#4a5878" });
     expect([k.fog.near, k.fog.far]).toEqual([80, 280]);
-    expect(NIGHT_LOOK[HUMANS].key).toEqual(LIGHT_KEYS.night); // the human night is unchanged
+  });
+  it("the humans' night is the Terrain night key dimmed (art review 4b: open meadow 0.08-0.16, was ~0.21)", () => {
+    const h = NIGHT_LOOK[HUMANS].key, n = LIGHT_KEYS.night;
+    expect(h.sun.intensity).toBeCloseTo(n.sun.intensity * HUMAN_NIGHT.moon);
+    expect(h.hemi.intensity).toBeCloseTo(n.hemi.intensity * HUMAN_NIGHT.fill);
+    expect({ ...h, sun: { ...h.sun, intensity: 0 }, hemi: { ...h.hemi, intensity: 0 } }).toEqual({ ...n, sun: { ...n.sun, intensity: 0 }, hemi: { ...n.hemi, intensity: 0 } });
+    // display ~ linear^(1/2.2): 0.21 -> 0.08..0.16 is x 0.12..0.55 of the light
+    const r = brightness(h) / brightness(n);
+    expect(r).toBeGreaterThan(0.12);
+    expect(r).toBeLessThan(0.55);
+    expect(brightness(h)).toBeLessThan(brightness(NIGHT_LOOK[VAMPIRES].key) / 2.5); // the vampire's advantage shows
   });
   it("albedos keep their hue at 35-45% of their saturation; brightness kept; a cold cast", () => {
     for (const c of [[0.35, 0.42, 0.2], [0.45, 0.2, 0.08], [0.3, 0.25, 0.2], [0.2, 0.3, 0.12]]) {
@@ -260,11 +270,13 @@ describe("night vision (art 1.4b)", () => {
     expect(warmth(leaf)).toBeLessThan(0.05);
     expect(sat(nvGrade(leaf, 1))).toBeLessThan(0.6 * sat(leaf));
   });
-  it("vampire-view pools have a firm edge (about 80% -> 20% over the outer quarter); human pools stay soft", () => {
+  it("vampire-view pools have a firm edge (80% -> 20% within 0.3 of the radius, ending at it); human pools stay soft", () => {
     const R = 10, v = (d: number) => poolFalloff(VAMPIRES, d, R) / poolFalloff(VAMPIRES, 0, R);
-    expect(v(0.75 * R)).toBeGreaterThan(0.65);
-    expect(v(R)).toBeLessThan(0.3);
-    expect(v(1.25 * R)).toBe(0);
+    const at = (f: number) => { let d = 0; while (v(d) > f) d += 0.01; return d; };
+    expect(at(0.2) - at(0.8)).toBeLessThanOrEqual(0.3 * R); // art review 4b: firmer than round 1 (0.34 R)
+    expect(v(0.5 * R)).toBeGreaterThan(0.85); // a flat centre
+    expect(v(R)).toBe(0);
+    expect(POOL[VAMPIRES].gain).toBeGreaterThan(0.3); // centre 0.60-0.80 on screen (was 0.54 at gain 0.16)
     const h = (d: number) => poolFalloff(HUMANS, d, R) / poolFalloff(HUMANS, 1, R);
     expect(h(0.5 * R)).toBeLessThan(0.1); // inverse square: soft all the way
     expect(POOL[HUMANS]).toEqual({ reach: 1.6, decay: 2, gain: 1 });
@@ -308,5 +320,21 @@ describe("clip rates (no foot slide at game speed)", () => {
     expect(clipRate("fang-hero", "run")).toBeCloseTo(1.05, 2);
     expect(clipRate("fang-vampire", "run")).toBeCloseTo(0.91, 2);
     expect(clipRate("red-deer", "walk")).toBe(1);
+  });
+});
+
+describe("every drawn unit kind has its model in the art image (art review 4b: no unit without its model)", () => {
+  const lock = readFileSync(new URL("../../art.lock", import.meta.url), "utf8") as string;
+  it("heroes, villagers, vampires and deer wear a model listed in arcade-frontend/art.lock", () => {
+    for (const kind of [KIND.hero, KIND.villager, KIND.vampire, KIND.stag, KIND.hind]) {
+      const url = modelUrl(MODEL[kind]);
+      expect(url.startsWith("/art/"), url).toBe(true);
+      expect(lock, `${url} is not in the art image`).toMatch(new RegExp(`\\s${url.slice(5).replace(/[.]/g, "\\.")}\\n`));
+    }
+  });
+  it("heroes and villagers both wear fang-hero, vampires fang-vampire", () => {
+    expect(MODEL[KIND.hero]).toBe("fang-hero");
+    expect(MODEL[KIND.villager]).toBe("fang-hero");
+    expect(MODEL[KIND.vampire]).toBe("fang-vampire");
   });
 });

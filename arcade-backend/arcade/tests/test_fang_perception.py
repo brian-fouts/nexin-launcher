@@ -22,7 +22,7 @@ def independent_sees(g, viewer, target):
             d = math.hypot(lx - target.x, ly - target.y)
             if d < fang.TORCH_R:
                 torch = max(torch, 1 - (d / fang.TORCH_R) ** 2)
-    sky = fang.MOON_LIGHT if night else fang.SUN_LIGHT if g.nav.in_sun(target.x, target.y) else fang.SHADE_LIGHT
+    sky = fang.MOON_LIGHT if night else fang.SHADE_LIGHT if target.kind == fang.VAMPIRE and g.shade.in_shade(target.x, target.y, g.sun) else fang.SUN_LIGHT
     if viewer.side == fang.HUMANS and target.kind == fang.VAMPIRE and max(sky, torch) < fang.CONCEAL_LIGHT:
         return False
     r = fang.SIGHT[viewer.side]["night" if night else "day"]

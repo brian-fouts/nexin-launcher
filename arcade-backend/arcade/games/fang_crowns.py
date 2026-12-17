@@ -82,27 +82,31 @@ def _ellipsoid_hits(cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:
     return (-b + math.sqrt(disc)) / a >= 0  # the far root ahead of the point (or the point is inside)
 
 
-def _cone_slack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, t):
-    """How far inside the cone's side the ray's point at t is (m, >= 0 inside)."""
-    qx, qy, z = px + t * dx - cx, py + t * dy - cy, pz + t * dz
-    return rb * (1.0 - (z - z0) / hh) - math.sqrt(qx * qx + qy * qy)
-
-
 def _cone_hits(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz) -> bool:
-    """Upright solid cone (base at z0, radius rb, apex hh above). The ray meets it iff the concave slack has a
-    non-negative maximum on the stretch of the ray between the base and apex heights (ternary search)."""
+    """Upright solid cone (base at z0, radius rb, apex hh above). Between the base and apex heights a point is inside
+    iff k (apex_z - z) >= its distance from the axis (k = rb / hh), i.e. f(t) = k^2 (apex_z - z)^2 - r^2 >= 0: a
+    quadratic in the ray's t. The ray meets the cone iff f's maximum on that stretch is >= 0 (ends, and the vertex
+    when f opens downward). Exact and closed-form (cto SH7: cheap enough to ask per vampire per tick)."""
     if dz <= 0:
         return False  # the sun is above the horizon whenever shade is asked
     lo, hi = max(0.0, (z0 - pz) / dz), (z0 + hh - pz) / dz
     if hi < lo:
         return False
-    for _ in range(100):
-        m1, m2 = lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0
-        if _cone_slack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, m1) < _cone_slack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, m2):
-            lo = m1
-        else:
-            hi = m2
-    return _cone_slack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, (lo + hi) / 2.0) >= 0
+    k2 = (rb / hh) ** 2
+    ex, ey, ez = px - cx, py - cy, z0 + hh - pz
+    a = k2 * dz * dz - dx * dx - dy * dy
+    b = -2.0 * (k2 * ez * dz + ex * dx + ey * dy)
+    c = k2 * ez * ez - ex * ex - ey * ey
+
+    def f(t):
+        return (a * t + b) * t + c
+
+    if f(lo) >= 0 or f(hi) >= 0:
+        return True
+    if a < 0:
+        t = -b / (2.0 * a)
+        return lo < t < hi and f(t) >= 0
+    return False
 
 
 def ray_hits(shape, cx, cy, cz, rh, rv, px, py, pz, dx, dy, dz) -> bool:

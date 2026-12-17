@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import mapData from "./fangMap.json";
 import { TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
-import { dyeMaterials } from "../art/characterDye";
+import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
 import { KINDS, buildProxies, type Crown } from "./fangCrowns";
 import { palisadeSegment, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
@@ -121,9 +121,11 @@ export function axeParts(): { handle: THREE.BufferGeometry; head: THREE.BufferGe
   return { handle, head, edge };
 }
 
+const SIZE = new THREE.Vector2();
+
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
-  model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: { value: number } | null;
+  model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: { value: number } | null; dye: string;
 }
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
 export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number }
@@ -199,7 +201,8 @@ export class FangScene {
   private buildGroup = new THREE.Group();
   torches: THREE.Vector3[] = [];
   private models = new Map<string, Model | "loading" | "missing">();
-  private actors = new Map<number, Actor>();
+  private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
+  private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
   private proxies: ReturnType<typeof buildProxies>;
   private gate = new ShadowGate();
   private casters = 0; // bumps when a shadow caster changes (buildings, actors moving)
@@ -511,25 +514,26 @@ export class FangScene {
   }
 
   private actor(u: UnitRow): Actor | null {
-    let a = this.actors.get(u.uid);
-    if (a) return a;
-    const m = this.models.get(MODEL[u.kind]);
-    if (!m || typeof m === "string") return null; // not in yet: nothing drawn (never a grey box)
-    const root = SkeletonUtils.clone(m.model);
-    root.scale.setScalar((HEIGHT[u.kind] ?? 1.8) / (m.unit || 1));
-    this.scene.add(root);
-    a = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: MODEL[u.kind], x: NaN, z: NaN, mats: [], hide: 0, uHide: null };
-    if (u.kind === KIND.hero || u.kind === KIND.villager) a.mats.push(...dyeMaterials(root, this.dyes.get(u.uid) ?? VILLAGER_DYE)); // player colour sash
-    this.actors.set(u.uid, a);
-    return a;
+    return this.actors.get(u.uid, () => {
+      const m = this.models.get(MODEL[u.kind]);
+      if (!m || typeof m === "string") return null; // not in yet: nothing drawn (never a grey box)
+      const root = SkeletonUtils.clone(m.model);
+      root.scale.setScalar((HEIGHT[u.kind] ?? 1.8) / (m.unit || 1));
+      this.scene.add(root);
+      const dye = u.kind === KIND.hero || u.kind === KIND.villager ? this.dyes.get(u.uid) ?? VILLAGER_DYE : "";
+      if (dye) this.dyeCache.apply(root, dye); // player colour sash, shared per colour
+      return { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: MODEL[u.kind], x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
+    });
   }
 
   /** Player colours by seat (static.players: [uid, name, side, kind]): heroes wear their seat's colour. */
   setPlayers(players: [number, string, number, number][]) {
     let i = 0;
     for (const [uid, , , kind] of players) if (kind === KIND.hero) this.dyes.set(uid, color(i++));
-    for (const [uid, a] of this.actors) if (a.kind === KIND.hero) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.actors.delete(uid); } // re-made dyed next frame
+    for (const [uid, a] of [...this.actors.all]) if (a.kind === KIND.hero && a.dye !== this.dyes.get(uid)) this.actors.drop(uid, (x) => this.forget(x)); // re-made in its colour next frame
   }
+
+  private forget(a: Actor) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.casters++; }
 
   /** Own vampire's hidden look (art 1.4b), blended over HIDE.blendS. Materials are swapped in on first use. */
   private hideLook(a: Actor, hidden: boolean, dt: number) {
@@ -612,7 +616,7 @@ export class FangScene {
     for (const u of units) {
       const a = this.actor(u);
       if (!a) continue;
-      a.seen = this.frameNo;
+      if (this.actors.show(a, this.frameNo)) this.casters++;
       const [sx, sz] = toScene(u.x, u.y);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(u.x, u.y), sz);
@@ -622,12 +626,12 @@ export class FangScene {
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt);
       a.mixer.update(dt);
     }
-    for (const [uid, a] of this.actors) if (a.seen !== this.frameNo) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.actors.delete(uid); this.casters++; } // out of sight: gone (K2)
+    if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
     this.applyLook(look);
     this.forest?.update(this.camera);
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
-    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    const size = this.renderer.getDrawingBufferSize(SIZE); // A2: a module scratch, no allocation a frame
     if (!this.gradeRT || this.gradeRT.width !== size.x || this.gradeRT.height !== size.y) {
       this.gradeRT?.dispose();
       this.gradeRT = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
@@ -649,7 +653,8 @@ export class FangScene {
     this.forest?.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
-    for (const a of this.actors.values()) a.mats.forEach((m) => m.dispose());
+    for (const a of this.actors.all.values()) a.mats.forEach((m) => m.dispose());
+    this.dyeCache.dispose();
     this.trees.dispose();
     this.owned.forEach((o) => o.dispose());
     this.flame.dispose(); this.water.dispose();

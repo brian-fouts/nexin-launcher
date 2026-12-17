@@ -126,9 +126,10 @@ def test_the_game_keeps_the_sun_and_asks_shade_with_it():
     g = game()
     g.step(0.05)
     assert g.sun == pytest.approx(fang_sun.sun_at(g.t))
-    # under the Deep Wood canopy: shade by day; the open clearing: sun by day; night: shade everywhere
-    assert g.shaded(307.0, 455.0) and not g.shaded(320.0, 215.0)
-    assert fang_sun.in_shade(g.nav, 320.0, 215.0, (270.0, -20.0))
+    # under the Deep Wood crowns: shade by day; open ground east of the village (no caster toward the low dawn sun):
+    # sun; night: shade everywhere
+    assert g.shaded(307.0, 455.0) and not g.shaded(354.0, 215.0)
+    assert fang_sun.in_shade(g.shade, 354.0, 215.0, (270.0, -20.0))
 
 
 def test_sun_samples_cover_every_speed_for_the_frontend_mirror():
@@ -279,8 +280,8 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
         view = g.view(pid)
         assert v.uid not in uids(view) and f"{v.uid}, 1," not in json.dumps(view)
     assert not any(g.sees(unit(g, p), v) for p in ("h0", "h1"))  # the bots' check is the same
-    place(g, "v0", 320, 215)  # out in the sunlit clearing, 5 m from the hero
-    place(g, "h0", 325, 215)
+    place(g, "v0", 354, 215)  # out on sunlit open ground, 5 m from the hero
+    place(g, "h0", 359, 215)
     g._sight()
     assert v.light == fang.SUN_LIGHT and v.uid in uids(g.view("h0"))
     # the vampire's own side still sees it, and it sees the humans by its night vision rule
@@ -290,7 +291,7 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
 def test_light_level_follows_sun_shade_moon_and_torches():
     g = game()
     g._sight()
-    assert g.light_level(320, 215) == fang.SUN_LIGHT and g.light_level(307, 455) == fang.SHADE_LIGHT
+    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(307, 455) == fang.SHADE_LIGHT
     g.t = 320.0
     g.step(0.0)
     lx, ly = g.lights[0]

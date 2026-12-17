@@ -6,9 +6,8 @@ in!) are possible").
 (degrees above the horizon) at `t` seconds into the match. The renderer's directional light and shadow camera use the
 same formula (arcade-frontend/src/games/fangSun.ts, checked against samples this module writes:
 scripts/fang-map-export.py -> arcade-frontend/src/games/fangSunSamples.json, vitest fangSun.test.ts). The server's shade
-query `in_shade(nav, x, y, sun)` takes the sun, not just a position, so time-bucketed shade maps from tree and building
-geometry (cto, docs/tech/of-fire-and-fang.md) drop in behind it; step 4b still answers from the static shade bitmap
-(fang_maps.NavGrid.shade: canopy, rocks and buildings with their noon shadow strips).
+query `in_shade(shade, x, y, sun)` casts a ray toward the sun against the crown proxies, occluders and buildings
+(fang_shade.Shade, cto SH7): the same casters the client's shadow map draws.
 
 The day: the sun rises in the east at dawn (elevation EL_MIN), crosses the south at noon (EL_MAX) and sets in the west
 at dusk (EL_MIN again): azimuth 90 -> 180 -> 270 linearly with the day's progress, elevation EL_MIN + (EL_MAX - EL_MIN)
@@ -62,13 +61,13 @@ def sun_vector(az: float, el: float):
     return math.cos(e) * math.sin(a), math.cos(e) * math.cos(a), math.sin(e)
 
 
-def in_shade(nav, x: float, y: float, sun) -> bool:
-    """Is the ground at x, y out of the sun for sun = (azimuth, elevation)? Night (sun down) is all shade. Step 4b
-    answers by day from the static shade bitmap; the time-bucketed shade maps (cto) replace this body, not its callers."""
+def in_shade(shade, x: float, y: float, sun) -> bool:
+    """Is the ground at x, y out of the sun for sun = (azimuth, elevation)? Night (sun down) is all shade. By day a ray
+    toward the sun against the casters the client draws shadows from (`shade` = fang_shade.Shade, cto SH7)."""
     _az, el = sun
     if el <= 0:
         return True
-    return not nav.in_sun(x, y)
+    return shade.in_shade(x, y, sun)
 
 
 def samples():

@@ -11,7 +11,7 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 (arcade-frontend/src/games/fangMap.json, written by scripts/fang-map-export.py). Units go as one flat int list (N1)."""
 import math
 
-from . import fang_maps, fang_sun
+from . import fang_maps, fang_shade, fang_sun
 from .base import BaseGame, clamp, num
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
@@ -120,6 +120,7 @@ class Game(BaseGame):
         self.m = fang_maps.MAPS[self.map_id]
         self.map_hash = MAP_HASH
         self.nav = fang_maps.build_nav(self.m)
+        self.shade = fang_shade.Shade(self.m)  # exact shade from the casters the client draws (cto SH7)
         x0, y0, x1, y1 = self.m["play"]
         self.play = (float(x0), float(y0), float(x1), float(y1))
         self.units: dict = {}  # uid -> Unit
@@ -234,6 +235,7 @@ class Game(BaseGame):
             bid += 1
         self.buildings[bid] = [x0, y0, x1, y1, h]
         self.nav.add_building(bid, x0, y0, x1, y1, h)
+        self.shade.add_box(("b", bid), x0, y0, x1, y1, h)
         self.static_version += 1
         return bid
 
@@ -418,9 +420,12 @@ class Game(BaseGame):
     def night(self):
         return self.phase == "night"
 
-    def shaded(self, x, y) -> bool:
-        """Out of the sun at x, y now (the vampire sun check, step 6, and hiding in shadow): asks with the sun."""
-        return fang_sun.in_shade(self.nav, x, y, self.sun)
+    def shaded(self, x, y, who=None) -> bool:
+        """Out of the sun at x, y now (the vampire sun check, step 6, and hiding in shadow): asks with the sun. `who`
+        (a unit id) lets a unit that stands still under a slowly turning sun keep its answer (fang_shade gate)."""
+        if who is not None and self.sun[1] > 0:
+            return self.shade.gated(who, x, y, self.sun)
+        return fang_sun.in_shade(self.shade, x, y, self.sun)
 
     def lights_on(self):
         return self.phase != "day"  # torches burn from dusk to dawn
@@ -440,10 +445,10 @@ class Game(BaseGame):
                 best = max(best, 1.0 - d2 / (TORCH_R * TORCH_R))
         return best
 
-    def light_level(self, x, y, torch=None) -> float:
+    def light_level(self, x, y, torch=None, exact=True, who=None) -> float:
         """0..1 light at x, y now: the sun or shade by day (asked with the sun: fang_sun.in_shade), the moon by night,
         the brightest torch pool from dusk to dawn. `torch` = a precomputed torch_light (the sight pass)."""
-        sky = MOON_LIGHT if self.night() else SHADE_LIGHT if self.shaded(x, y) else SUN_LIGHT
+        sky = MOON_LIGHT if self.night() else SHADE_LIGHT if exact and self.shaded(x, y, who) else SUN_LIGHT
         return max(sky, self.torch_light(x, y) if torch is None else torch)
 
     def sees(self, viewer, target) -> bool:
@@ -479,7 +484,7 @@ class Game(BaseGame):
                             if d2 < TORCH_R * TORCH_R:
                                 torch = max(torch, 1.0 - d2 / (TORCH_R * TORCH_R))
             u.lit = torch >= CONCEAL_LIGHT
-            u.light = self.light_level(u.x, u.y, torch)
+            u.light = self.light_level(u.x, u.y, torch, exact=u.kind == VAMPIRE, who=u.uid)  # shade rays for vampires only (SH7)
         checks = 0
         seen = {HUMANS: set(), VAMPIRES: set()}
         reach = 2  # cells: the largest radius is 2 cells
@@ -532,11 +537,17 @@ class Game(BaseGame):
     def fx_visible(self, pid, e):
         return e.get("k") in ("phase", "end")  # only global events in step 4b (K2: nothing positional)
 
+    def bots_only(self) -> bool:
+        """No human holds a seat (a bot standing in for one still counts as that human's)."""
+        return bool(self.names) and all(p in self.bots and p not in self.standins for p in self.names)
+
     def view(self, pid):
         uid = self.by_pid.get(pid)
         me = self.units.get(uid) if uid is not None else None
         if me is None:
-            rows = [x for u in self.units.values() for x in u.row()]  # watchers see all
+            # K2/CL3: a watcher (no unit) sees the units only when nobody's hiding can be given away: a bots-only room
+            # ("Watch bots") or a match that is over; else the clock alone (a second account must not spot vampires)
+            rows = [x for u in self.units.values() for x in u.row()] if self.result or self.bots_only() else []
         else:
             seen = self.seen[me.side]
             rows = [x for u in self.units.values() if u.side == me.side or u.uid in seen for x in u.row()]

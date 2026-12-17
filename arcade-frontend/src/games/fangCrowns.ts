@@ -23,21 +23,21 @@ function ellipsoidHits(cx: number, cy: number, cz: number, rh: number, rv: numbe
   return (-b + Math.sqrt(disc)) / a >= 0;
 }
 
-function coneSlack(cx: number, cy: number, z0: number, rb: number, hh: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number, t: number) {
-  const qx = px + t * dx - cx, qy = py + t * dy - cy, z = pz + t * dz;
-  return rb * (1.0 - (z - z0) / hh) - Math.sqrt(qx * qx + qy * qy);
-}
-
+/** fang_crowns._cone_hits: inside iff f(t) = k^2 (apex_z - z)^2 - r^2 >= 0 between the base and apex heights (a
+ *  quadratic in t); the ray meets the cone iff f's maximum on that stretch is >= 0. */
 function coneHits(cx: number, cy: number, z0: number, rb: number, hh: number, px: number, py: number, pz: number, dx: number, dy: number, dz: number): boolean {
   if (dz <= 0) return false;
-  let lo = Math.max(0.0, (z0 - pz) / dz), hi = (z0 + hh - pz) / dz;
+  const lo = Math.max(0.0, (z0 - pz) / dz), hi = (z0 + hh - pz) / dz;
   if (hi < lo) return false;
-  for (let i = 0; i < 100; i++) {
-    const m1 = lo + (hi - lo) / 3.0, m2 = hi - (hi - lo) / 3.0;
-    if (coneSlack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, m1) < coneSlack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, m2)) lo = m1;
-    else hi = m2;
-  }
-  return coneSlack(cx, cy, z0, rb, hh, px, py, pz, dx, dy, dz, (lo + hi) / 2.0) >= 0;
+  const k2 = (rb / hh) ** 2;
+  const ex = px - cx, ey = py - cy, ez = z0 + hh - pz;
+  const a = k2 * dz * dz - dx * dx - dy * dy;
+  const b = -2.0 * (k2 * ez * dz + ex * dx + ey * dy);
+  const c = k2 * ez * ez - ex * ex - ey * ey;
+  const f = (t: number) => (a * t + b) * t + c;
+  if (f(lo) >= 0 || f(hi) >= 0) return true;
+  if (a < 0) { const t = -b / (2.0 * a); return lo < t && t < hi && f(t) >= 0; }
+  return false;
 }
 
 /** fang_crowns.ray_hits: does the ray from p along d (toward the sun) meet the proxy? Map axes (x east, y north,

@@ -796,6 +796,19 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    `fang-hero` wired for heroes (player colour) and villagers (`VILLAGER_DYE`, provisional for the art-director); run
    played at 3.0/2.86 (hero) and 4.5/4.94 (vampire). Launcher picture `of-fire-and-fang.webp` (tools/listing-bake/fang.ts).
    B1: 64-66 draw calls, ~237k triangles, p95 17 ms, 0 page errors.
+   **Built, cto round 1 fixes (game-builder, 2026-12-17):** SH7/CL1 exact shade: `fang_shade.Shade` casts a ray toward
+   the sun against the crown proxies (closed-form cone test, same answers as before on 200k random rays), occluder and
+   building/palisade boxes, in a 16 m cell grid capped at H_MAX cot(el), per-cell top bound; asked for vampires only
+   (others use the sun value), re-asked past 0.05 m / 0.1 deg / a caster change; the static bitmap stays for map
+   planning. K2/CL3: a watcher gets units only in a bots-only room or after the end, else the clock. R4/A1/A2: actors
+   pooled (hidden out of sight, never re-cloned), dyed materials shared per colour (`fangActors.ts`), no per-frame
+   Vector2. **B2 (Pi 5, lab-node-1, arcade-backend pod, Python 3.12):** max-load tick median 1.79 ms (night, 120
+   units), day tick median 1.05 ms; shade for 6 moving vampires 0.12 / 0.07 / 0.05 ms a tick at el 8 / 30 / 50.
+   **Built, art review 4b fixes (game-builder, 2026-12-17):** art image re-pinned with the fist-locked fang-hero
+   (24be8a96); a test fails if a hero, villager, vampire or deer model is missing from `arcade-frontend/art.lock`.
+   Human night = Terrain night key x `HUMAN_NIGHT` (moon 0.45, fill 0.6): open meadow 0.10 (was 0.21), torch light
+   unchanged. Vampire pools `POOL[VAMPIRES]` reach 1.0, gain 0.38: centre 0.68 (was 0.54), 80% -> 20% within 0.3 R,
+   vampire meadow 0.28. Review shots: `~/nexin-art-work/fang/review/4b-r2/` (01-06).
 6a. **Sun, shade and light** (game-designer brief -> game-dev + level-designer -> game-designer review;
    arcade-backend arcade-frontend matchmaker-frontend). Lands before step 6 so sun damage is built on moving shade.
    - **game-designer brief (first, minutes, math only):** confirm sun angles E_min 10° (dawn/dusk), E_max 50° (noon),

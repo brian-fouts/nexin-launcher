@@ -104,8 +104,15 @@ export function phaseLine(p: string, side: number): { text: string; kind: "warn"
  * at night "basically as good as day light", stylised: a near-day key under a cold night-vision grade (`grade`).
  */
 export interface NightLook { key: LightKey; grade: number }
+/** The humans' night against the Terrain page's night key: moon x moon, sky fill x fill (art review 4b). */
+export const HUMAN_NIGHT = { moon: 0.45, fill: 0.6 };
+function dimNight(k: LightKey): LightKey {
+  return { ...k, sun: { ...k.sun, intensity: k.sun.intensity * HUMAN_NIGHT.moon }, hemi: { ...k.hemi, intensity: k.hemi.intensity * HUMAN_NIGHT.fill } };
+}
 export const NIGHT_LOOK: Record<number, NightLook> = {
-  [HUMANS]: { key: LIGHT_KEYS.night, grade: 0 },
+  // art review 4b: the humans' open meadow away from torches reads 0.08-0.16 (the Terrain night key reads ~0.21): the
+  // moon and sky fill are dimmed (HUMAN_NIGHT); torches are their own lights, so the pools keep their ~0.53
+  [HUMANS]: { key: dimNight(LIGHT_KEYS.night), grade: 0 },
   [VAMPIRES]: {
     // art brief 1.4b: a cold silver-blue "moon-day": highlights #c9d6ff, shade #1e2740, sky #28324c -> #4a5878, fog
     // far (80-280 m); open ground a touch below day (NV.groundVsDay), forest floor >= 0.10, moon shade ratio >= 1.6
@@ -153,7 +160,7 @@ export function nvGrade(c: number[], k: number): number[] {
 /** Torch pools by side (art 1.4b): the vampire view gets a firmer edge (falloff from ~80% to ~20% over the outer
  *  quarter) so it can see where the lit ground ends; the human view keeps the soft pool. three.js point light:
  *  distance `reach` x TORCH.range, decay `decay`. */
-export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.18, decay: 0, gain: 0.16 } };
+export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.0, decay: 0, gain: 0.38 } };
 /** three.js's point-light falloff at d metres (the same formula as the shader's getDistanceAttenuation), 1 at d = 1. */
 export function poolFalloff(side: number, d: number, range: number): number {
   const p = POOL[side] ?? POOL[HUMANS], cutoff = p.reach * range;
