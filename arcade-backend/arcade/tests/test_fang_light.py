@@ -452,3 +452,43 @@ def test_the_vampire_view_carries_shade_and_hidden_and_humans_never_do():
     g.t = 320.0
     g.step(0.05)
     assert g.view("v0")["me"]["shade"] is None  # night: no sun, the HUD shows the light instead
+
+
+# --- SH13 deferral rulings (cto 6a review) -----------------------------------------------------------------------------
+def test_every_night_light_outside_a_pool_is_under_t_detect():
+    """SH6 (moon shade) is deferred only while moon shade cannot change detection: by night every sky value, and the
+    game's light at every point no lit pool reaches, stays < T_DETECT."""
+    assert all(fang_sun.sky_light(True, d) < fang_sun.T_DETECT for d in range(4))
+    assert fang_sun.MOON_SHADE_LIGHT < fang_sun.T_DETECT and fang_sun.MOON_LIGHT < fang_sun.T_DETECT
+    g = game(2, 2)
+    g.t = (DAY + 0.5 * fang_maps.NIGHT_S) * fang_maps.time_factor(g.speed) - 0.05  # mid-night of day 1
+    g.step(0.05)
+    assert g.night()
+    lit = [(x, y, r) for x, y, r, on in g.lights if on]
+    w = g.m["world"]
+    checked = 0
+    for x in range(5, int(w[0]), 10):
+        for y in range(5, int(w[1]), 10):
+            if any(math.hypot(x - lx, y - ly) <= r for lx, ly, r in lit):
+                continue
+            assert g.light_level(x, y) < fang_sun.T_DETECT, (x, y)
+            checked += 1
+    assert checked > 1000
+
+
+def test_the_validator_reports_the_steepest_slope():
+    """SH13: terrain casting is deferred while no slope beats E_min over >= 10 m; the validator reports the number
+    (Fang Vale ~4.3 m over 20 m, about 12 degrees) and finds a known ramp exactly."""
+    sl = fang_maps.steepest_slope(fang_maps.MAPS["fang-vale"], 20.0)
+    assert 19.0 <= sl["over_m"] <= 21.0 and 2.0 <= sl["rise_m"] <= 8.0
+    assert sl["deg"] == pytest.approx(math.degrees(math.atan2(sl["rise_m"], sl["over_m"])), abs=0.1)
+    m = {"world": [100.0, 100.0], "height": {"n": 51, "step": 0.1, "data": [0] * (51 * 51)}}
+    for j in range(51):
+        for i in range(20, 31):  # x 40-60 m: a ramp rising 0.5 m per metre, flat beyond
+            m["height"]["data"][j * 51 + i] = (i - 20) * 10
+    for i in range(31, 51):
+        for j in range(51):
+            m["height"]["data"][j * 51 + i] = 100
+    ramp = fang_maps.steepest_slope(m, 10.0)
+    assert ramp["rise_m"] == pytest.approx(5.0) and ramp["over_m"] == pytest.approx(10.0)
+    assert ramp["deg"] == pytest.approx(26.6, abs=0.1) and 40.0 <= ramp["at"][0] <= 50.0

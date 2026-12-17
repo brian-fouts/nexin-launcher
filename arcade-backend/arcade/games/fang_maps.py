@@ -719,6 +719,31 @@ def _schema(m, err):
     return not err
 
 
+def steepest_slope(m, span=20.0):
+    """SH13: the steepest ground rise over `span` metres along the heightfield's rows, columns and diagonals:
+    {rise_m, over_m, deg, at: [x, y] of the low end}. Terrain does not cast yet (deferred), which holds only while no
+    slope is steeper than the sun's lowest elevation (E_min) over >= 10 m; the validator reports this number."""
+    hf = m["height"]
+    n, step, data = hf["n"], hf["step"], hf["data"]
+    sp = m["world"][0] / (n - 1)
+    best = (0.0, 0.0, 0, 0)
+    for di, dj in ((1, 0), (0, 1), (1, 1), (1, -1)):
+        k = max(1, round(span / (sp * math.hypot(di, dj))))
+        over = k * sp * math.hypot(di, dj)
+        for j in range(n):
+            j2 = j + dj * k
+            if not 0 <= j2 < n:
+                continue
+            for i in range(n - di * k):
+                rise = abs(data[j2 * n + i + di * k] - data[j * n + i]) * step
+                if rise / over > best[0] / max(best[1], 1e-9):
+                    lo = (i, j) if data[j * n + i] <= data[j2 * n + i + di * k] else (i + di * k, j2)
+                    best = (rise, over, *lo)
+    rise, over, i, j = best
+    return {"rise_m": round(rise, 2), "over_m": round(over, 1), "deg": round(math.degrees(math.atan2(rise, over)), 1),
+            "at": [round(i * sp, 1), round(j * sp, 1)]}
+
+
 def validate(m, buckets=None):
     """Check a map against M1-M5, the step 3 brief and SH10 (nest shade at every day bucket). Returns (errors,
     report): errors is a list of strings (empty = pass); report holds every measured number (walk times per speed,
@@ -936,6 +961,10 @@ def validate(m, buckets=None):
         err.append(f"M5 {len(m['occluders'])} occluders > {RULES['occluders_max']}")
     if gz > RULES["json_gz_max"]:
         err.append(f"M5/N2 map JSON {gz} bytes gzipped > {RULES['json_gz_max']}")
+    # SH13: terrain casting is deferred while no slope beats E_min over >= 10 m; the number is always reported
+    from . import fang_sun  # fang_sun imports this module
+    rep["steepest_slope"] = {"10m": steepest_slope(m, 10.0), "20m": steepest_slope(m, 20.0),
+                             "e_min_deg": fang_sun.EL_MIN}
     rep["hash"] = map_hash(m)
     return err, rep
 
@@ -948,3 +977,8 @@ if __name__ == "__main__":  # python -m arcade.games.fang_maps [out.json]: expor
         with open(sys.argv[1], "wb") as fh:
             fh.write(data)
     print(MAPS[DEFAULT_MAP]["id"], map_hash(MAPS[DEFAULT_MAP]), len(data), "bytes")
+    from . import fang_sun
+    for span in (10.0, 20.0):
+        sl = steepest_slope(MAPS[DEFAULT_MAP], span)
+        print(f"steepest slope over {sl['over_m']} m: {sl['rise_m']} m rise ({sl['deg']} deg, E_min {fang_sun.EL_MIN}) "
+              f"at {sl['at']}")
