@@ -981,9 +981,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    fixture `fangShadeMask.json` from `scripts/fang-map-export.py`, re-run it after any map edit). Top-down
    ShadowMaterial on the ground chunks per 40 m tile vs `shade_layer` on the 2 m nav cells (200 x 200 round the
    village), skipping nest covers and cells inside a caster box. Agreement / mismatches > 1 cell from a server shadow
-   edge: u 0.05 98.96% / 10, u 0.25 99.32% / 1, u 0.5 99.23% / 1, u 0.75 99.1% / 0, u 0.95 98.94% / 6, u 0.3 + 26
-   built (20 walls/towers + the starter village) 99.27% / 1. Every far mismatch sits exactly 2 cells (4 m) from the
-   edge; dawn/dusk ones are specks at the tips of 15-23 m trees 50-80 m up-sun, where the sun ray passes 0.1-0.5 m
+   edge: u 0.05 98.97% / 10, u 0.25 99.32% / 1, u 0.5 99.22% / 1, u 0.75 99.1% / 0, u 0.95 98.94% / 6, u 0.3 + 26
+   built (20 walls/towers + the starter village) 99.27% / 1 (map 887d951f). Far ones are 2 cells off the edge (14 of
+   19; the rest 3-5 cells); dawn/dusk ones are specks at the tips of 15-23 m trees 50-80 m up-sun, where the sun ray passes 0.1-0.5 m
    above the analytic crown (cone apex, ellipsoid top) and the 20-face proxy grazes it. Fixes made to get here:
    rocks/ruins cast from hidden server-box proxies (the lumpy meshes don't fill the box), resource props cast nothing
    (not server casters), ICO_SCALE 1.12 -> 1.18 (1.06/1.12/1.18/1.24 measured, 1.18 fewest far cells). The tips can't
