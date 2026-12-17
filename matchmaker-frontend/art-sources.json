@@ -214,7 +214,8 @@
     "walk": {
       "file": "fang/hero/src/walk.glb",
       "clip": "walk",
-      "scale": 100
+      "scale": 100,
+      "rate": 1.1935
     },
     "run": {
       "file": "fang/hero/src/run.glb",
