@@ -358,7 +358,7 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - A worker carries **6** (step 5 review, 2026-12-17: was 5). Each load takes 5 s at the node. The walk home is at the
   N1 carry speed (2.1 m/s), so gather rate = 6 / (d/3 + 5 + d/2.1) per s, with d = node-to-storehouse distance in
   metres. The carry slowdown stays (a laden worker is visibly slower and easier to catch); the load went up instead of
-  the rates going down (owner rule: never starve the economy). The rates below hold within 2%.
+  the rates going down (owner rule: never starve the economy). The rates below hold within 3% (water 61, wood 43, berries 34, stone 20).
   - Water at 30 m: 60 a day.
   - Wood at 45 m: 43 a day.
   - Berries at 60 m: 33 a day.
