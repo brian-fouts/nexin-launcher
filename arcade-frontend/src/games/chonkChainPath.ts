@@ -7,10 +7,13 @@
 // Reused typed arrays: nothing is allocated per frame once a path has grown to its longest chain.
 import type { ChainBatch } from "./chonkChain";
 
-/** D6 (feedback d3ff0928, curved chains): a corner's reach (u) along each of its links: at most this and at most half
- *  of each link (the tip's link: its whole length may be shorter, the curve runs on past the tip and is cut there).
- *  Art-director fix round 1: 50 (40-60 u along each leg; 100 drew a Bouncy hairpin as a wide paperclip cap). */
-export const CORNER_R = 50;
+/** D6 (feedback d3ff0928, curved chains): a walk bend's reach (u) along each of its links: at most this and at most
+ *  half of each link (the tip's link: its whole length may be shorter, the curve runs on past the tip and is cut
+ *  there). Its shape is the soft S-bend the art director passed (fix round 2: walk bends keep it). */
+export const CORNER_R = 100;
+/** Art-director fix round 2: a bounce corner's reach: BOUNCE_R along each leg, at most BOUNCE_FRAC of the shorter leg
+ *  (the tip's link not counted), so even the sharpest bounce reads as a round U on screen. */
+export const BOUNCE_R = 130, BOUNCE_FRAC = 0.4;
 /** D6: segments per half corner (in: from the curve's start to the bend; out: from the bend to its end). A corner adds
  *  2 x CORNER_SUBS points (K7: <= 8): its start, 3 + 3 points of curve and its end; the bend itself is the server's. */
 export const CORNER_SUBS = 4;
@@ -21,14 +24,17 @@ const COS_MIN = Math.cos(CORNER_MIN_TURN), COS_SOFT = Math.cos(CORNER_SOFT_TURN)
 export const CORNER_MIN_R = 6;
 /** K7: rounding points per chain at most (corners nearest the two ends first; past it a corner stays a plain kink). */
 export const CHAIN_ROUND_PTS = 64;
-/** D6 shape (art-director fix round 1): each corner is one Catmull-Rom curve through the in leg's point, the bend and
+/** D6 walk-bend shape (round 1, passed): handles CORNER_W1 along the link and CORNER_W2 along the bend's tangent. */
+const CORNER_W1 = 0.3, CORNER_W2 = 0.6;
+/** D6 bounce shape (art-director fix rounds 1-2): each bounce corner is one Catmull-Rom curve through the in leg's point, the bend and
  *  the out leg's point (apex at the contact: AD4, touching the Wall, the fountain or the walked spot), a little fuller
  *  than plain Catmull-Rom (1/3) at the apex. Its cubic halves' handles as fractions of the reach: CORNER_K1 along the leg (no kink where it meets the leg) and CORNER_KA x cos of
  *  half the turn along the bend's tangent (the Catmull-Rom tangent (B - A) / 2: as wide as the legs are apart there, so
  *  a sharp bounce is a narrow round apex, never a flat cap wider than its legs). */
 export const CORNER_K1 = 1 / 3, CORNER_KA = 0.4;
-/** The apex handle at least (fraction of the reach): a near 180 deg bounce keeps a small round apex, no cusp. */
-const CORNER_KMIN = 0.12;
+/** The apex handle at least (fraction of the reach): a near 180 deg bounce keeps a round U tip (fix round 2: about
+ *  30 u across at BOUNCE_R, ~12 px at 1280x720), slightly wider than its legs there, never a point or a flat run. */
+export const CORNER_KMIN = 0.22;
 /** Fine samples per half corner (SHAPES, at load): the drawn points are picked at equal turning (no joint over ~40 deg). */
 const FINE = 32;
 
@@ -45,9 +51,9 @@ const TAN_BLEND = 12;
 /** The in half of a corner that turns left by phi, reach 1: the bend at (0, 0), the curve from (-1, 0) along +x, flat
  *  along the bend's tangent (cos phi/2, sin phi/2) at the bend. Its S - 1 inner points, picked at equal turning from
  *  FINE samples, as x, y and their share of the half's length, written into out at o. Run once per table entry. */
-function halfShape(phi: number, S: number, out: Float64Array, o: number) {
-  const tx = Math.cos(phi / 2), ty = Math.sin(phi / 2), k2 = Math.max(CORNER_KA * tx, CORNER_KMIN);
-  const x0 = -1, y0 = 0, x1 = -1 + CORNER_K1, y1 = 0, x2 = -tx * k2, y2 = -ty * k2;
+function halfShape(phi: number, S: number, out: Float64Array, o: number, bounce: boolean) {
+  const tx = Math.cos(phi / 2), ty = Math.sin(phi / 2), k2 = bounce ? Math.max(CORNER_KA * tx, CORNER_KMIN) : CORNER_W2;
+  const x0 = -1, y0 = 0, x1 = -1 + (bounce ? CORNER_K1 : CORNER_W1), y1 = 0, x2 = -tx * k2, y2 = -ty * k2;
   const FX = new Float64Array(FINE + 1), FY = new Float64Array(FINE + 1), FA = new Float64Array(FINE + 1), FT = new Float64Array(FINE + 1);
   const pt = (t: number, k: number) => { const m = 1 - t; return m * m * m * (k ? y0 : x0) + 3 * m * m * t * (k ? y1 : x1) + 3 * m * t * t * (k ? y2 : x2); };
   let pa = 0;
@@ -73,12 +79,29 @@ function halfShape(phi: number, S: number, out: Float64Array, o: number) {
 /** D6/K7: the half-corner shapes for every turn 0..180 deg in TABLE_N steps (built once at load), for CORNER_SUBS and
  *  CORNER_SUBS / 2 segments: a corner is a lookup, a rotation and a scale, nothing sampled per rebuild. */
 const TABLE_N = 180;
+/** One table per S: the walk-bend shapes, then the bounce shapes (at TABLE_N + 1 entries in). */
 function table(S: number): Float64Array {
-  const w = 3 * (S - 1), out = new Float64Array((TABLE_N + 1) * w);
-  for (let i = 0; i <= TABLE_N; i++) halfShape((Math.PI * i) / TABLE_N, S, out, i * w);
+  const w = 3 * (S - 1), out = new Float64Array(2 * (TABLE_N + 1) * w);
+  for (let b = 0; b < 2; b++) for (let i = 0; i <= TABLE_N; i++) halfShape((Math.PI * i) / TABLE_N, S, out, (b * (TABLE_N + 1) + i) * w, b === 1);
   return out;
 }
-const SHAPES: Record<number, Float64Array> = { [CORNER_SUBS]: table(CORNER_SUBS), [CORNER_SUBS >> 1]: table(CORNER_SUBS >> 1) };
+const SHAPE_FULL = table(CORNER_SUBS), SHAPE_HALF = table(CORNER_SUBS >> 1);
+
+/** The fountain's circle (map u) and the hook radius a bounce off it sits at (set by the game each frame it draws
+ *  the fountain): a bend there is a bounce. */
+let RX = 0, RY = 0, RR = -1e9; // (plain numbers: no property access in the per-bend check)
+export function setChainReflector(x: number, y: number, r: number) { RX = x; RY = y; RR = r; }
+/** A bend is a bounce when the chain mirrors there about an axis (the map edges and the Walls are axis-aligned: one
+ *  component flips, the other stays, within the int rounding) or it sits on the fountain's rim at hook radius hr. */
+const MIRROR_TOL = 0.035;
+export function isBounce(ux: number, uy: number, qx: number, qy: number, vx: number, vy: number, hr: number): boolean {
+  const mx = Math.abs(ux + qx) < MIRROR_TOL && Math.abs(uy - qy) < MIRROR_TOL && Math.abs(ux) > MIRROR_TOL;
+  const my = Math.abs(uy + qy) < MIRROR_TOL && Math.abs(ux - qx) < MIRROR_TOL && Math.abs(uy) > MIRROR_TOL;
+  const dx = vx - RX, dy = vy - RY, onRim = Math.abs(Math.sqrt(dx * dx + dy * dy) - (RR + hr + 0.5)) <= 2;
+  return mx || my || onRim;
+}
+
+const hookR = (row: any): number => { const r = row ? row.r : undefined; return typeof r === "number" ? r : 18; };
 
 export class ChainPath {
   pts = new Float64Array(256); // x, y pairs: [thrower] + b + [tip] (the server's polyline, sharp)
@@ -95,6 +118,10 @@ export class ChainPath {
   dn = 0;
   /** Per bend: its half-corner segments this rebuild (0: a plain kink). */
   subs = new Uint8Array(128);
+  /** Per bend: 1 a bounce (a Wall, a map edge, the fountain), 0 a walk bend. */
+  bnc = new Uint8Array(128);
+  /** The hook's radius (its row's r): a bounce off the fountain sits this far off the rim. */
+  hr = 18;
   /** 1: the server hid link 0 (thrower -> first point), so the drawn chain starts at a cut (art-director 3f round 2:
    *  an unseen thrower's path starts at that cut point, where its own link 0 is a dropped duplicate). */
   cut0 = 0;
@@ -110,7 +137,7 @@ export class ChainPath {
     const p = new Float64Array(2 * m); p.set(this.pts); this.pts = p;
     const c = new Float64Array(m); c.set(this.cum); this.cum = c;
     const h = new Uint8Array(m); h.set(this.hid); this.hid = h;
-    this.subs = new Uint8Array(m);
+    this.subs = new Uint8Array(m); this.bnc = new Uint8Array(m);
     const dm = m + CHAIN_ROUND_PTS + 2;
     this.dp = new Float32Array(2 * dm); this.ds = new Float64Array(dm); this.dh = new Uint8Array(dm);
   }
@@ -129,7 +156,7 @@ export class ChainPath {
   /** The polyline [thrower (ox, oy)] + b + [tip (tx, ty)], with bg's hidden links. A point equal to the one before it
    *  is dropped (the hidden-link indices are mapped onto the points kept). */
   set(row: any, ox: number, oy: number, b: ArrayLike<number> | undefined, tx: number, ty: number, bg?: ArrayLike<number>) {
-    this.row = row; this.n = 0;
+    this.row = row; this.n = 0; this.hr = hookR(row);
     this.cut0 = bg && bg.length > 0 && bg[0] === 0 ? 1 : 0;
     this.fogSig = (bg ? bg.length : 0) + 1000 * this.cut0;
     const nb = b ? b.length >> 1 : 0;
@@ -150,7 +177,7 @@ export class ChainPath {
 
   /** Builds the path point by point (the Wall cut's straightening, chonkHookMotion): begin, add each point with the
    *  hidden flag of the link it starts, end. */
-  begin(row: any) { this.row = row; this.n = 0; }
+  begin(row: any) { this.row = row; this.n = 0; this.hr = hookR(row); }
   add(x: number, y: number, hid: number) {
     const from = this.n - 1;
     if (this.push(x, y) && from >= 0) this.hid[from] = this.pendingHid;
@@ -221,8 +248,8 @@ export class ChainPath {
   /** The reach of the corner at bend i (0: a plain kink): half of each link, the tip's link not counted. */
   private reach(i: number): number {
     if (this.hid[i - 1] || this.hid[i]) return 0; // (a corner at a fog cut stays as the server cut it)
-    const lin = this.linkLen(i - 1), lout = this.linkLen(i);
-    return Math.min(CORNER_R, 0.5 * lin, i === this.n - 2 ? Infinity : 0.5 * lout);
+    const lin = this.linkLen(i - 1), lout = this.linkLen(i), f = this.bnc[i] ? BOUNCE_FRAC : 0.5;
+    return Math.min(this.bnc[i] ? BOUNCE_R : CORNER_R, f * lin, i === this.n - 2 ? Infinity : f * lout);
   }
 
   /** The half-corner segments bend i asks for: 0, CORNER_SUBS / 2 (a gentle corner) or CORNER_SUBS. */
@@ -248,8 +275,9 @@ export class ChainPath {
    *  to the left (side 1) or right (-1): its inner points in order (rev: from the bend outward, the out half drawn as
    *  the in half of the reversed corner), each standing for the running length s0 + r x its share (rev: from the bend). */
   private half(phi: number, S: number, vx: number, vy: number, ux: number, uy: number, side: number, r: number,
-    s0: number, rev: boolean, link: number) {
-    const T = SHAPES[S], w = 3 * (S - 1), f = (phi / Math.PI) * TABLE_N, i0 = Math.min(TABLE_N - 1, Math.floor(f)), fr = f - i0;
+    s0: number, rev: boolean, link: number, bend: number) {
+    const T = S === CORNER_SUBS ? SHAPE_FULL : SHAPE_HALF, w = 3 * (S - 1), f = (phi / Math.PI) * TABLE_N;
+    const i0 = Math.min(TABLE_N - 1, Math.floor(f)) + this.bnc[bend] * (TABLE_N + 1), fr = f - Math.min(TABLE_N - 1, Math.floor(f));
     const nx = -uy * side, ny = ux * side; // the left of the way in (for a left turn)
     for (let kk = 1; kk < S; kk++) {
       const k = rev ? S - kk : kk, o0 = i0 * w + 3 * (k - 1), o1 = o0 + w;
@@ -267,7 +295,12 @@ export class ChainPath {
     // art-director fix round 1: every corner is rounded first (CORNER_SUBS / 2 a half: 4 points), then the corners
     // nearest the tip and the thrower get their full CORNER_SUBS while the budget lasts (no middle corner left sharp
     // while the ends take 8 each); past 16 corners the middle ones stay kinks
-    const H = CORNER_SUBS >> 1;
+    const H = CORNER_SUBS >> 1, hr = this.hr;
+    for (let i = 1; i < n - 1; i++) {
+      const lin = this.linkLen(i - 1), lout = this.linkLen(i);
+      this.bnc[i] = lin > 0 && lout > 0 && isBounce((P[2 * i] - P[2 * i - 2]) / lin, (P[2 * i + 1] - P[2 * i - 1]) / lin,
+        (P[2 * i + 2] - P[2 * i]) / lout, (P[2 * i + 3] - P[2 * i + 1]) / lout, P[2 * i], P[2 * i + 1], hr) ? 1 : 0;
+    }
     let budget = CHAIN_ROUND_PTS;
     for (let lo = 1, hi = n - 2, k = 0; lo <= hi; k++) {
       const i = k % 2 === 0 ? hi-- : lo++;
@@ -292,9 +325,9 @@ export class ChainPath {
       const qx = (P[2 * i + 2] - vx) / lout, qy = (P[2 * i + 3] - vy) / lout;
       const cr = ux * qy - uy * qx, phi = Math.abs(Math.atan2(cr, ux * qx + uy * qy)), side = cr >= 0 ? 1 : -1;
       this.dadd(vx - ux * r, vy - uy * r, si - r, i - 1); // the curve's start on the way in
-      this.half(phi, S, vx, vy, ux, uy, side, r, si - r, false, i - 1);
+      this.half(phi, S, vx, vy, ux, uy, side, r, si - r, false, i - 1, i);
       this.dadd(vx, vy, si, i - 1); // the bend itself (AD4: touching what it bends on)
-      this.half(phi, S, vx, vy, -qx, -qy, -side, r, si, true, i); // the out half: the reversed corner's in half
+      this.half(phi, S, vx, vy, -qx, -qy, -side, r, si, true, i, i); // the out half: the reversed corner's in half
       this.dadd(vx + qx * r, vy + qy * r, si + r, i); // its end on the way out
     }
     if (this.dn < 2) { this.dp[2] = this.dp[0]; this.dp[3] = this.dp[1]; this.ds[1] = this.ds[0]; this.dh[0] = this.dh[1] = 0; this.dn = 2; }

@@ -2,7 +2,7 @@
 // the server's polyline. HC9 (tip along the chain), HC10 (rounded corners), AD-A1..A5, and the meat-hook fix (HL5).
 import { describe, expect, it } from "vitest";
 import { CHAIN_FADE, CHAIN_FADE_STEPS, CHAIN_MAX_LINKS, ChainBatch, chainFade, type ChainCtx, type Rect } from "./chonkChain";
-import { CHAIN_ROUND_PTS, CORNER_R, CORNER_SUBS, ChainPath, angleDiff } from "./chonkChainPath";
+import { BOUNCE_FRAC, BOUNCE_R, CHAIN_ROUND_PTS, CORNER_R, CORNER_SUBS, ChainPath, angleDiff, setChainReflector } from "./chonkChainPath";
 import { EASE_S, EASE_STEP, Ease, HookMotion, RESHAPE_S, TURN_MAX } from "./chonkHookMotion";
 
 /** A batch that records what a path emits: pieces of points with their fade flags. */
@@ -147,26 +147,45 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
     }
     for (let i = 4; i < p.n - 1; i += 4) expect(p.subs[i - 3], `bounce ${i - 3}`).toBe(CORNER_SUBS); // bounces: full curves
   });
-  it("AD fix round 1: one curve with its apex at the contact, 40-60 u along each leg, never wider than its legs", () => {
-    expect(CORNER_R).toBeGreaterThanOrEqual(40);
-    expect(CORNER_R).toBeLessThanOrEqual(60);
+  it("AD fix round 2: a bounce is one round U with its apex on the contact, 100-150 u along each leg (<= 40% of the shorter)", () => {
+    expect(BOUNCE_R).toBeGreaterThanOrEqual(100);
+    expect(BOUNCE_R).toBeLessThanOrEqual(150);
+    expect(BOUNCE_FRAC).toBe(0.4);
     for (let turn = 20; turn <= 180; turn += 5) {
-      const th = (turn / 2) * DEG, pts = drawn(bounce(turn));
-      const legW = CORNER_R * Math.cos(th); // the legs' half-width where the curve meets them
-      for (const [x, y] of pts) {
-        if (Math.hypot(x - 500, y - 300) > CORNER_R + 1e-3) continue;
-        expect(Math.abs(x - 500)).toBeLessThanOrEqual(Math.max(legW, 0.12 * CORNER_R) + 1e-3); // no paperclip cap
+      const p = bounce(turn), pts = drawn(p), reach = Math.min(BOUNCE_R, BOUNCE_FRAC * 300);
+      expect(p.bnc[1], `turn ${turn}`).toBe(1);
+      const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - 500, y - 300) - reach) < 1e-3); // the two leg joins
+      expect(on.length).toBe(2);
+      expect(pts.some(([x, y]) => x === 500 && y === 300)).toBe(true); // the apex on the contact
+      // no flat run along the Wall: no drawn segment within 12 deg of the Wall face longer than 12 u
+      for (let k = 0; k + 1 < pts.length && turn >= 90; k++) { // (a shallower bounce runs near the Wall anyway: its legs do)
+        if (Math.hypot(pts[k][0] - 500, pts[k][1] - 300) > reach + 1e-3 || Math.hypot(pts[k + 1][0] - 500, pts[k + 1][1] - 300) > reach + 1e-3) continue;
+        const dx = pts[k + 1][0] - pts[k][0], dy = pts[k + 1][1] - pts[k][1], l = Math.hypot(dx, dy);
+        if (Math.abs(dy) < Math.sin(12 * DEG) * l) expect(l, `turn ${turn}`).toBeLessThanOrEqual(12);
       }
-      // the curve meets each leg CORNER_R from the bounce (no flat run, nothing past it)
-      const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - 500, y - 300) - CORNER_R) < 1e-3);
-      expect(on.length).toBe(turn <= 15 ? 0 : 2);
+      if (turn >= 150) { // the sharpest bounces: a round U >= 14 u across 15 u off the Wall (~12 px at 1280x720), not a point
+        const xs = pts.filter(([, y]) => 300 - y <= 15).map(([x]) => x);
+        expect(Math.max(...xs) - Math.min(...xs), `turn ${turn}`).toBeGreaterThanOrEqual(14);
+      }
     }
+  });
+  it("AD fix round 2: a walk bend keeps round 1's soft S-bend (100 u along each leg); a bend on the fountain's rim is a bounce", () => {
+    const p = new ChainPath();
+    p.set({}, 0, 0, [300, 0], 300, 300); // a 90 deg walk bend (no mirror: the thrower turned)
+    expect(p.bnc[1]).toBe(0);
+    expect(drawn(p).filter(([x, y]) => Math.abs(Math.hypot(x - 300, y) - CORNER_R) < 1e-3)).toHaveLength(2);
+    expect(CORNER_R).toBeGreaterThanOrEqual(100);
+    setChainReflector(1000, 600, 41);
+    const q = new ChainPath(); // the same turn, its bend on the rim (41 + hook 18 + 0.5 off the centre)
+    q.set({ r: 18 }, 700, 300, [1000 - 59.5, 600], 700, 900);
+    expect(q.bnc[1]).toBe(1);
+    setChainReflector(0, 0, -1e9);
   });
   it("AD fix round 1: no kink where the curve meets the legs (<= 10 deg there), at any turn", () => {
     for (let turn = 20; turn <= 180; turn += 5) {
       const pts = drawn(bounce(turn));
       for (let i = 1; i + 1 < pts.length; i++) {
-        if (Math.abs(Math.hypot(pts[i][0] - 500, pts[i][1] - 300) - CORNER_R) > 1e-3) continue; // a leg join
+        if (Math.abs(Math.hypot(pts[i][0] - 500, pts[i][1] - 300) - Math.min(BOUNCE_R, BOUNCE_FRAC * 300)) > 1e-3) continue; // a leg join
         const a = Math.atan2(pts[i][1] - pts[i - 1][1], pts[i][0] - pts[i - 1][0]);
         const b = Math.atan2(pts[i + 1][1] - pts[i][1], pts[i + 1][0] - pts[i][0]);
         expect(Math.abs(angleDiff(a, b)), `turn ${turn}`).toBeLessThanOrEqual(10 * DEG);

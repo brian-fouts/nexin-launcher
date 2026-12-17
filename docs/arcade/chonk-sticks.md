@@ -2487,6 +2487,13 @@ between snapshots), and `chonkChain.ts` (the batch, now with fades). Tests are i
     Wall at the apex (at least 0.12: no cusp), so the curve is never wider than its legs and its apex sits on the
     contact point. Budget: every corner gets 4 points first, then the corners nearest the ends 8, so a Bouncy chain
     (<= 6 bounces) never leaves a middle corner sharp. Measured 0.05 ms a frame for 10 L20 Bouncy chains (x4 = 0.2).
+  - **Art-director fix round 2 (2026-12-17).** Round 1's 50 u bounce corners were invisible at 1280x720 and it had
+    also shrunk walk bends. Now two corner kinds: a **bounce** (the chain mirrors about an axis there, a map edge or a
+    Wall face, or the bend sits on the fountain's rim at hook radius) is the round-1 curve with its apex on the contact
+    at BOUNCE_R 130 u along each leg (at most 40% of the shorter leg) and an apex handle of at least 0.22, so the
+    sharpest bounce is a round U about 20 u across near the Wall (tested >= 14 u at 15 u off it), joins <= 10 deg, no
+    flat run; a **walk bend** keeps the passed soft S-bend (100 u, handles 0.3 / 0.6). The reflector is plain module
+    numbers (a property read there deoptimized the rebuild 24 times in a mixed run: 0.12-0.3 ms, now 0.055 ms).
 
 ### Fix round 1 (game-dev, 2026-12-14): hand-sent Walls refused, meat hooks from a sprite (c99b14c3)
 - **Walls.** The verifier found that a hand-written `{act: "buy", item: "wall"}` + `{act: "use"}` placed a live Wall.
