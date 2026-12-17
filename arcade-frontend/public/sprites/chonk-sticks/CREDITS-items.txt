@@ -6,3 +6,6 @@ flare stick), with these textures (copies in tools/wall-bake/tex):
 - Bark007 by ambientCG, https://ambientcg.com/view?id=Bark007, CC0 1.0 (https://docs.ambientcg.com/license/)
 The Wall and bouncy icons reuse the Wall's build (tools/wall-bake); the giant's arm icon renders the game's Warrok model
 (Mixamo, private art: never in git, credited with the game's characters).
+The Bloodletter icon (items atlas cell 9, tps feedback 2026-12-17) is the same meat hook made in code (three.js) with saw
+teeth filed into its inside curve, blood drips and a trail of drops, baked with the same rig (tools/items-bake/icons.ts,
+?only=bloodletter: the 8 older cells keep their pixels). No outside assets.

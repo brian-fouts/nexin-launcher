@@ -96,8 +96,10 @@ export async function itemIconsPage(app: HTMLElement) {
   for (const px of [84, 160]) {
     const row = document.createElement("div");
     Object.assign(row.style, { display: "flex", gap: "12px", flexWrap: "wrap" });
-    for (const k of ["flare", "wall", "totem", "backhook", "bouncy", "grapple", "arm", "mines"]) {
-      const f = a.frames[k], tile = document.createElement("div"), s = px / f.w;
+    for (const k of ["flare", "wall", "totem", "backhook", "bouncy", "grapple", "arm", "mines", "bloodletter"]) {
+      const f = a.frames[k];
+      if (!f) continue;
+      const tile = document.createElement("div"), s = px / f.w;
       Object.assign(tile.style, { width: `${px}px`, height: `${px}px`, background: `url(/sprites/chonk-sticks/${a.image}) ${-f.x * s}px ${-f.y * s}px / ${a.width * s}px ${a.height * s}px no-repeat, #3a332d`,
         border: "2px solid #5a4f44", borderRadius: "6px" });
       tile.dataset.key = k;

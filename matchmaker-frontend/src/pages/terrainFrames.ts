@@ -131,8 +131,8 @@ export const FRAMES: FrameEntry[] = [
   },
   {
     id: 'chonk-item-icons', name: 'Chonk item icons', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'itemicons' },
-    blurb: 'The eight item icons (flare, wall, totem, backhook, bouncy, grapple, giant\'s arm, mines) at the 84 px bar tile size and at full 160 px, on the HUD stone.',
-    review: 'shop-icon rig (three-quarter camera, warm key upper left, cool fill, rim light); transparent, no text, each subject clear of the corners',
+    blurb: 'The nine item icons (flare, wall, totem, backhook, bouncy, grapple, giant\'s arm, mines, Bloodletter) at the 84 px bar tile size and at full 160 px, on the HUD stone.',
+    review: 'new: the Bloodletter (last): a jagged hook that makes them bleed: no chain, saw teeth on the inside curve, dark drips and a trail of drops; same rig and iron as the other eight',
     toggles: [],
   },
 ]

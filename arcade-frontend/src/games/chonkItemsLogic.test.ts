@@ -133,13 +133,18 @@ describe("step 7: the items preview scene", () => {
 });
 
 describe("step 7: the item icon atlas (items.json)", () => {
-  const KEYS = ["flare", "wall", "totem", "backhook", "bouncy", "grapple", "arm", "mines"];
+  const KEYS = ["flare", "wall", "totem", "backhook", "bouncy", "grapple", "arm", "mines", "bloodletter"];
   const atlas = JSON.parse(readFileSync(new URL("items.json", SPRITES), "utf8"));
   it("a 3 x 3 atlas of 160 px frames (480 x 480), a frame for every item key, at most 256 KB", () => {
     expect(atlasProblems(atlas, KEYS)).toEqual([]);
     expect([atlas.width, atlas.height]).toEqual([480, 480]);
     for (const k of KEYS) expect([atlas.frames[k].w, atlas.frames[k].h]).toEqual([160, 160]);
     expect(statSync(new URL(atlas.image, SPRITES)).size).toBeLessThanOrEqual(256 * 1024);
+  });
+  it("the Bloodletter fills the ninth cell (320, 320); the 8 older cells keep their places", () => {
+    expect(atlas.frames.bloodletter).toEqual({ x: 320, y: 320, w: 160, h: 160 });
+    expect(atlas.frames.mines).toEqual({ x: 160, y: 320, w: 160, h: 160 });
+    expect(atlas.frames.flare).toEqual({ x: 0, y: 0, w: 160, h: 160 });
   });
 });
 

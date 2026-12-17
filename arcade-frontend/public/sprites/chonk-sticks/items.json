@@ -1,5 +1,5 @@
 {
- "image": "items-bd2dce37.png",
+ "image": "items-8422e191.png",
  "width": 480,
  "height": 480,
  "frames": {
@@ -47,6 +47,12 @@
   },
   "mines": {
    "x": 160,
+   "y": 320,
+   "w": 160,
+   "h": 160
+  },
+  "bloodletter": {
+   "x": 320,
    "y": 320,
    "w": 160,
    "h": 160

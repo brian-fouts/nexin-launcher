@@ -2,21 +2,22 @@
 // the same rig and contract as the shop icons (docs/art/chonk-shop.md Part B, tools/shop-bake): three-quarter camera 25°
 // above from the front right, warm key upper left, cool fill, rim light; transparent, no text, the subject ~70% of the
 // frame. 160 px frames in a 3 x 3 atlas (480 x 480, the ninth cell empty) = public/sprites/chonk-sticks/items.json +
-// items-<hash>.png, at most 256 KB. Subjects: the game's own builds (models.ts, the Wall's tools/wall-bake, the meat
+// items-<hash>.png, at most 256 KB. The ninth cell (2, 2) is the Bloodletter (docs/art/chonk-shop.md Part E). Subjects: the game's own builds (models.ts, the Wall's tools/wall-bake, the meat
 // hook's outline in chonkArt) and Warrok (private art: /art/characters/game/warrok.glb must be served by the dev server).
 // Run: node tools/items-bake/save.mjs http://localhost:<port> public/sprites/chonk-sticks icons
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { hookOutline } from "../../src/games/chonkArt";
+import { HOOK_CURVE, HOOK_SWEEP, hookHalfWidth } from "../../src/games/chonkArtLogic";
 import { mats as wallMats, stake, wall, weather } from "../wall-bake/wall";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { blob, fireCol, grapnel, itemMats, pot, ropeAlong, totem, type ItemMats } from "./models";
 
 const FRAME = 160, SS = 3, FILL = 0.7, LOW = 0.52;
-/** Fixed cells (col, row): adding an item never moves the others; (2, 2) is empty. */
+/** Fixed cells (col, row): adding an item never moves the others. */
 export const ITEM_CELLS: Record<string, [number, number]> = {
-  flare: [0, 0], wall: [1, 0], totem: [2, 0], backhook: [0, 1], bouncy: [1, 1], grapple: [2, 1], arm: [0, 2], mines: [1, 2],
+  flare: [0, 0], wall: [1, 0], totem: [2, 0], backhook: [0, 1], bouncy: [1, 1], grapple: [2, 1], arm: [0, 2], mines: [1, 2], bloodletter: [2, 2],
 };
 const rnd = (i: number, s: number) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
 
@@ -129,6 +130,32 @@ function meatHook(back = false): THREE.Group {
   if (back) g.add(barb([new THREE.Vector2(6, 1.3), new THREE.Vector2(-8, 13), new THREE.Vector2(-3, 1.1)])); // up and back toward the eye (big: reads at 84 px)
   return g;
 }
+/** The Bloodletter's saw teeth (Part E): `n` raked teeth filed into the inside of meatHook()'s curve, their tips toward
+ *  the curve's centre and leaning toward the point. Edge-worn iron (lighter where the file bit). Returns the teeth and
+ *  their tips in the hook's local frame. */
+function sawTeeth(n = 6, depth = 2.9): { g: THREE.Group; tips: THREE.Vector3[] } {
+  const { cx, cy, R } = HOOK_CURVE, g = new THREE.Group(), tips: THREE.Vector3[] = [];
+  const worn = new THREE.MeshStandardMaterial({ color: "#57514a", roughness: 0.62, metalness: 0.5 });
+  const inner = (t: number, extra = 0) => { const th = -Math.PI / 2 + t * HOOK_SWEEP, r = R - hookHalfWidth(t) + 0.4 - extra; return new THREE.Vector2(cx + Math.cos(th) * r, -(cy + Math.sin(th) * r)); };
+  for (let i = 0; i < n; i++) {
+    const t0 = 0.14 + i * 0.1, t1 = t0 + 0.085, tip = inner(t1 - 0.012, depth); // raked: the tip sits near the tooth's point-side end
+    const sh = new THREE.Shape([inner(t0), tip, inner(t1)]);
+    g.add(new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: 2.6, bevelEnabled: true, bevelThickness: 0.3, bevelSize: 0.2, bevelSegments: 1 }).translate(0, 0, -1.3), worn));
+    tips.push(new THREE.Vector3(tip.x, tip.y, 0));
+  }
+  return { g, tips };
+}
+/** A hanging blood drip (teardrop, its top at the origin, hanging down `len`): dark, wet, never bright. */
+const BLOOD = () => new THREE.MeshStandardMaterial({ color: "#46110c", roughness: 0.25, metalness: 0.05 });
+function drip(len: number, r: number): THREE.Mesh { // a thin neck widening into a round bulb at the bottom
+  const prof: THREE.Vector2[] = [], yc = -len + r;
+  for (let i = 0; i <= 24; i++) {
+    const y = -(i / 24) * len;
+    const w = y > yc ? r * (0.3 + 0.7 * Math.pow(-y / (len - r), 2)) : Math.sqrt(Math.max(0, r * r - (y - yc) * (y - yc)));
+    prof.push(new THREE.Vector2(Math.max(0.001, w), y));
+  }
+  return new THREE.Mesh(new THREE.LatheGeometry(prof, 16), BLOOD());
+}
 /** Iron chain links along `curve` every `pitch` (alternating flat / edge-on). */
 function chainAlong(curve: THREE.Curve<THREE.Vector3>, pitch = 5.4, scale = 1): THREE.Group {
   const g = new THREE.Group(), n = Math.floor(curve.getLength() / pitch);
@@ -197,6 +224,36 @@ function warrokOwn(root: THREE.Object3D, tint: number) {
     if (mat.map?.image) mat.map = soften(mat.map, SOFT);
     mat.color.multiply(new THREE.Color(0.9, 1, 0.72)).multiplyScalar(tint); mat.roughness = 0.7; mat.metalness = 0; mat.emissive.set(0); mat.emissiveIntensity = 0; m.material = mat;
   });
+}
+
+/** Part E: the hook's head alone (no chain), saw teeth on the inside curve, three drips (two teeth and the point), a
+ *  broken trail of drops on the ground behind it. `ang`: the shank's direction in the picture plane, degrees. */
+function bloodletter(ang: number): HTMLCanvasElement {
+  const a = THREE.MathUtils.degToRad(ang), dir = sp(Math.cos(a), Math.sin(a)).normalize();
+  const s = new THREE.Scene(), h = meatHook(), teeth = sawTeeth();
+  h.add(teeth.g); aim(h, dir); h.scale.setScalar(1.3); s.add(h); h.updateMatrixWorld(true);
+  const tipsW = teeth.tips.map((p) => p.clone().applyMatrix4(h.matrixWorld));
+  const { cx, cy, R } = HOOK_CURVE, the = -Math.PI / 2 + HOOK_SWEEP;
+  const point = new THREE.Vector3(cx + Math.cos(the) * R, -(cy + Math.sin(the) * R), 0).applyMatrix4(h.matrixWorld);
+  const centre = new THREE.Vector3(cx, -cy, 0).applyMatrix4(h.matrixWorld);
+  const downness = (p: THREE.Vector3) => p.clone().sub(centre).normalize().dot(SCREEN_UP); // the top teeth point down at the centre
+  const hangs = [...tipsW].sort((p, q) => downness(q) - downness(p)).filter((_, i) => i === 0 || i === 2); // two of the teeth pointing down drip (not neighbours)
+  const blood = new THREE.Group(); s.add(blood);
+  ([[hangs[0], 8.5, 1.9], [hangs[1], 6, 1.55], [point, 7, 1.7]] as const).forEach(([p, len, r]) => {
+    const d = drip(len, r); d.position.copy(p).add(new THREE.Vector3(0, 0.6, 0)).addScaledVector(VIEW, 1.2); blood.add(d);
+  });
+  // the trail: drops on the ground below and behind the hook (dragged along dir), a broken line fading out
+  let lowest = Infinity; h.traverse((o) => { if ((o as THREE.Mesh).isMesh) lowest = Math.min(lowest, new THREE.Box3().setFromObject(o).min.y); });
+  blood.children.forEach((o) => { lowest = Math.min(lowest, new THREE.Box3().setFromObject(o).min.y); });
+  const back = RIGHT.clone().negate().addScaledVector(new THREE.Vector3(VIEW.x, 0, VIEW.z).normalize(), 0.35).normalize(); // to the left, a little toward the camera
+  const start = point.clone(); start.y = lowest - 5;
+  ([[0, 3.0], [9, 2.6], [17, 2.2], [26, 1.9], [34, 1.6]] as const).forEach(([at, r], i) => {
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(1, 18, 10), BLOOD());
+    drop.scale.set(r * (1.2 + 0.2 * rnd(i, 7)), r * 0.5, r * (1 + 0.2 * rnd(i, 8)));
+    drop.position.copy(start).addScaledVector(back, at).add(new THREE.Vector3(0, 0, (rnd(i, 9) - 0.5) * 2.5));
+    blood.add(drop);
+  });
+  return shoot(s, [...pointsOf(h, [], 1), ...pointsOf(blood, [], 1)]);
 }
 
 const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>> = {
@@ -371,6 +428,7 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
     BOOST = 1; BIG = false;
     return c;
   },
+  bloodletter: () => bloodletter(Number(Q.get("bang") ?? 40)),
   mines() { // the spiked pot half sunk, its fuse on top
     const s = new THREE.Scene(), p = pot(M, { collar: 1, collarY: -5 }); p.position.y = 5; p.rotation.y = AZ + 0.6; s.add(p);
     return shoot(s, pointsOf(p, [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)], 1), true);
@@ -379,15 +437,17 @@ const ICONS: Record<string, () => HTMLCanvasElement | Promise<HTMLCanvasElement>
 
 async function bake() {
   M = await itemMats();
-  const g = await new GLTFLoader().loadAsync("/art/characters/game/warrok.glb");
-  g.scene.updateMatrixWorld(true);
-  const b = new THREE.Box3().setFromObject(g.scene, true);
-  orcTemplate = { scene: g.scene, clips: g.animations, h: b.max.y - b.min.y };
+  const only = new URLSearchParams(location.search).get("only")?.split(",").filter(Boolean) ?? null;
+  if (!only || only.includes("arm")) { // Warrok (private art) only when the arm icon is baked
+    const g = await new GLTFLoader().loadAsync("/art/characters/game/warrok.glb");
+    g.scene.updateMatrixWorld(true);
+    const b = new THREE.Box3().setFromObject(g.scene, true);
+    orcTemplate = { scene: g.scene, clips: g.animations, h: b.max.y - b.min.y };
+  }
   const atlas = document.createElement("canvas"); atlas.width = atlas.height = 3 * FRAME;
   const ga = atlas.getContext("2d")!, frames: Record<string, { x: number; y: number; w: number; h: number }> = {};
   const out: Record<string, string> = {};
   // ?only=arm,totem: rebake just those cells into the shipped atlas (the other icons keep their pixels)
-  const only = new URLSearchParams(location.search).get("only")?.split(",").filter(Boolean) ?? null;
   if (only) {
     const cur = await (await fetch("/sprites/chonk-sticks/items.json")).json();
     const img = new Image(); img.src = `/sprites/chonk-sticks/${cur.image}`; await img.decode();
@@ -425,6 +485,13 @@ async function bake() {
     }
   });
   out["items-sizes-debug"] = rs.toDataURL("image/png");
+  for (const v of (new URLSearchParams(location.search).get("variants") ?? "").split(",").filter(Boolean)) out[`bloodletter-a${v}-debug`] = bloodletter(Number(v)).toDataURL("image/png"); // trials
+  for (const k of only ?? []) { // review only: each rebaked cell at 2x on black and on the HUD's stone colour
+    const [cx, cy] = ITEM_CELLS[k], c2 = document.createElement("canvas"); c2.width = 4 * FRAME + 30; c2.height = 2 * FRAME + 20;
+    const g3 = c2.getContext("2d")!;
+    ["#000000", "#2b2622"].forEach((bg, i) => { g3.fillStyle = bg; g3.fillRect(i * (2 * FRAME + 30), 0, 2 * FRAME + (i ? 0 : 30), c2.height); g3.drawImage(atlas, cx * FRAME, cy * FRAME, FRAME, FRAME, i * (2 * FRAME + 30), 10, 2 * FRAME, 2 * FRAME); });
+    out[`${k}-2x-debug`] = c2.toDataURL("image/png");
+  }
   bigShots.forEach((u, i) => { out[`icon-big${i}-debug`] = u; });
   (window as any).__bake = { frames: out, json: { "items.json": { image: `items-${hash}.png`, width: atlas.width, height: atlas.height, frames } } };
 }
