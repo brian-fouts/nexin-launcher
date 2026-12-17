@@ -375,3 +375,20 @@ and a troll's wind-up was fixed at 0.6 - 0.35 x hard. New icegen knobs, set on L
 
 Note for the game-designer: in 3-tile lanes a wolf's whole crossing is 64 u, so W 0.8 needs speed 0.37 (wolves look
 slow on L7/L8). Lower W on 3-tile lanes, or 4-tile lanes, would let them move faster.
+
+### Wolf speed decision (game-designer, step 17 re-check, 2026-12-17)
+
+The W rows now meet the brief on every level (a41dfd97). In 3-tile lanes a wolf crosses only 64 u, so on hard
+W = 24 / v + 0.06 (v = 87.5 x speed). A target of 0.8 forces speed 0.37, which is slower than L1's wolves on the
+hardest levels.
+
+**Decision:** the L7 and L8 "all" W target drops from 0.8 to **0.6** (the same as L9). That gives speed 0.51 in
+3-tile lanes and matches L9's 0.50. L7's trolls keep their first-two W of 1.5.
+- Late precision still rises through lane width, fast-ice share, ripples (L8+) and 3-tile mirror lanes (L9 only).
+- The late levels don't need sluggish monsters to be fair.
+
+Set in `ICE_LEVELS`: `w_hard` L7 = (1.5, 0.6), L8 = (None, 0.6). L1-L6 and L9 are unchanged.
+
+Done-means 7 then reads:
+- W hard "all" >= 0.6 on L7-L9;
+- wolf speed in 3-tile lanes is 0.45-0.55.
