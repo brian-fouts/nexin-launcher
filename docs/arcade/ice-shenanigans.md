@@ -352,3 +352,26 @@ TURN_PAUSE, centaurs 200 u/s + rest, troll = wind-up).
   with the speed solved from the column's W (as shroomgen does for its hazards). Same for short goblin files.
   Trolls: the wind-up is 0.6 - 0.35 x hard (0.41 s on L7), against 1.5 for the first two. That needs a wind-up knob
   or a troll W the game-designer defines.
+
+### W window fix (game-dev, 2026-12-17, after step 16)
+
+Step 16's GAP rows came from the generator: rolled wolves paced only the middle 3 tiles at speed ~1.0 (W hard ~0.3 s),
+and a troll's wind-up was fixed at 0.6 - 0.35 x hard. New icegen knobs, set on L4-L9 in levels.py:
+- `w_hard=(first, all)` and `new`: wolves pace wall to wall (a 4-tile lane is 3 tiles centre to centre, a 3-tile
+  lane 2). Every wolf's, goblin file's and centaur's speed is capped at the speed the box formula gives for the
+  level's W (`icegen.window` solved for speed, `_fit_window`: a formula, no search; rounded down so W >= target;
+  never faster than the roll). A troll's wind-up is raised to W. The first two of the level's `new` kind get the
+  first column (L7 trolls: wind-up 1.5 s).
+- Seeds/first unchanged (each still accepted on its first try); ICE_MAPS_SHA256 re-pinned (monster speeds changed).
+
+| L | W hard first-two / all (brief) | wolf speed | goblin speed | troll wind-up |
+|---|---|---|---|---|
+| 4 | 1.68 / 1.20 (1.5 / 1.2) | 0.56 | 1.33-1.57 | - |
+| 5 | - / 1.20 (1.2) | 0.56 | 0.94-1.33 | - |
+| 6 | 2.44 / 1.00 (1.5 / 1.0) | 0.68 | 0.75 | - |
+| 7 | 1.50 / 0.80 (1.5 / 0.8) | 0.37-0.86 | 1.55-1.68 | 1.5 first two, 0.8 |
+| 8 | - / 0.80 (0.8) | 0.37 | 1.56-1.6 | 0.8 |
+| 9 | - / 0.60 (0.6) | 0.50 | 0.64-1.96 | 0.6 |
+
+Note for the game-designer: in 3-tile lanes a wolf's whole crossing is 64 u, so W 0.8 needs speed 0.37 (wolves look
+slow on L7/L8). Lower W on 3-tile lanes, or 4-tile lanes, would let them move faster.

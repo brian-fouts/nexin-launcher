@@ -215,3 +215,42 @@ def test_review_table(capsys):
     with capsys.disabled():
         print("\nIce levels (brief 2026-12-17):\n" + "\n".join(rows))
     assert len(rows) == 9
+
+
+@pytest.mark.parametrize("i", range(9), ids=IDS)
+def test_every_monster_leaves_the_briefs_window_on_hard(i):
+    """Brief W column "all": every monster's W hard (box formula) meets the level's floor (fix 2026-12-17)."""
+    assert windows(ICE[i], i + 1)[1] >= W_BRIEF[i][1]
+
+
+@pytest.mark.parametrize("lv", [4, 6, 7], ids=["L4 pack", "L6 centaur", "L7 troll"])
+def test_the_first_two_of_each_new_kind_meet_the_first_column(lv):
+    assert windows(ICE[lv - 1], lv)[0] >= W_BRIEF[lv - 1][0]
+
+
+def test_generator_window_matches_the_review_formula():
+    for L in ICE:
+        for e in L["enemies"]:
+            assert icegen.window(e) == pytest.approx(window(e))
+
+
+@pytest.mark.parametrize("w", [0.6, 0.8, 1.2, 1.5])
+def test_fit_window_solves_speed_for_the_target(w):
+    """The speed comes from the box formula solved for W (no search): W >= target, and within 0.01 speed of it."""
+    assert icegen.HIT == HIT
+    wolf = {"type": "patrol", "path": [[1, 5], [4, 5]], "speed": 3.0}
+    assert icegen._fit_window(wolf, w) and window(wolf) >= w
+    faster = {**wolf, "speed": wolf["speed"] + 0.01}
+    assert window(faster) < w
+    troll = {"type": "guard", "windup": 0.4}
+    assert icegen._fit_window(troll, w) and troll["windup"] == w
+
+
+@pytest.mark.parametrize("i", range(3, 9), ids=IDS[3:])
+def test_wolves_pace_wall_to_wall_from_l4(i):
+    """Wolves in 4/3-tile lanes cross the whole lane (a 4-tile lane = 3 tiles centre to centre)."""
+    spans = {abs(b[0] - a[0]) + abs(b[1] - a[1]) for e in ICE[i]["enemies"] if e["type"] == "patrol"
+             for a, b in [e["path"]]}
+    assert spans and min(spans) >= 2
+    if i < 6:  # L4-L6: 4-tile lanes everywhere
+        assert spans == {3} or spans == {3, 4}

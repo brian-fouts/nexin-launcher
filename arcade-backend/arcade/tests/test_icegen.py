@@ -74,7 +74,7 @@ def test_ground_survey_by_hand():
 # accepted on (`first`), so each level takes exactly one attempt and the maps are the ones shipped before S6a.
 # Plan 2026-12-11 step 4: Bunny Slope (L1) is a new GENTLE map (its own pin below, unchanged since). Plan 2026-12-17 step
 # 15: 9 levels, L2-L9 new maps from the per-level knobs (step 16 picked the final seeds).
-ICE_MAPS_SHA256 = "b58e690f4b3875e84f531231f8db5d5d14ceb63af1e06d033eda18f5c35c9178"
+ICE_MAPS_SHA256 = "444179bdba14e1cb7ff3379096afdfa802d5bfff6fca896186ec78eba3346f19"
 ICE_L1_SHA256 = "639dbfe745442e522e10feff1735983cdcb24a2fc85ea95722c28a61253d3bd2"  # Bunny Slope, unchanged since 2026-12-11
 
 

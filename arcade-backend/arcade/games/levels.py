@@ -27,16 +27,16 @@ ICE_LEVELS = [  # (seed, name, hint, hard, first, knobs)
     (1, "Zig and Zag", "New: blue FAST ice. Same steering, much faster: turn early.", 0.1, 0,
      knobs(5, surfaces="mf", lake="f", kinds=_W, cap=6, special_max=0.30, wolves=_WIDE)),
     (15, "Frostbite Run", "New: goblin packs trot in single file. Wait for the whole file to pass.", 0.2, 30,
-     knobs(4, surfaces="mf", kinds=_WP, cap=8, special_max=0.35, need={"pack": 2})),
+     knobs(4, surfaces="mf", kinds=_WP, cap=8, special_max=0.35, need={"pack": 2}, new="pack", w_hard=(1.5, 1.2))),
     (3, "Black Ice Bend", "New: black ice can't be steered, even on skates. Line up before you reach it.", 0.3, 13,
-     knobs(4, lanes={"u": 5}, surfaces="mfu", lake="u", kinds=_WP, cap=9, special_max=0.40)),
+     knobs(4, lanes={"u": 5}, surfaces="mfu", lake="u", kinds=_WP, cap=9, special_max=0.40, w_hard=(None, 1.2))),
     (4, "Glacier Maze", "New: centaurs gallop down long straights. Cross behind them.", 0.4, 13,
-     knobs(4, surfaces="mfu", kinds=_WPC, cap=10, special_max=0.45, need={"centaur": 2})),
+     knobs(4, surfaces="mfu", kinds=_WPC, cap=10, special_max=0.45, need={"centaur": 2}, new="centaur", w_hard=(1.5, 1.0))),
     (1, "Teleport Tundra", "New: trolls guard the walking paths. They wind up, then lunge where you were.", 0.55, 13,
-     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=11, special_max=0.50, need={"troll": 1})),
+     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=11, special_max=0.50, need={"troll": 1}, new="troll", w_hard=(1.5, 0.8))),
     (8, "Ripple Rink", "New: rippled ice. It steers the same, it just looks wild.", 0.7, 5,
-     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=12, ripples=True, special_max=0.55)),
-    (12, "The Long Freeze", "Everything at once. Revive each other and don't give up.", 0.85, 16, knobs(3, ripples=True, need={"troll": 1})),
+     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=12, ripples=True, special_max=0.55, w_hard=(None, 0.8))),
+    (12, "The Long Freeze", "Everything at once. Revive each other and don't give up.", 0.85, 16, knobs(3, ripples=True, need={"troll": 1}, w_hard=(None, 0.6))),
 ]
 ICE = [generate(seed, name, hint, hard, first=first, knobs=kn)[0] for seed, name, hint, hard, first, kn in ICE_LEVELS]
 

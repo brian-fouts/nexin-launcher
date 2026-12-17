@@ -8,6 +8,7 @@ The route is a self-avoiding walk on a coarse grid of cells, CS tiles each (a co
 tile wide between neighbours). It comes in sections: each ends on a teleporter that sends you to the next section's
 start pad. `generate` retries seeds until the estimated time and the turn count are inside the owner's limits.
 """
+import math
 import random
 from collections import deque
 
@@ -47,6 +48,11 @@ MAX_WALK_CELLS = 4  # a walking path segment is at most this many cells, and a s
 #   cap       at most this many monsters (an evenly spread subset of the roll), None: no cap.
 #   ease      {"kind", "n", "speed"}: the first n monsters of `kind` move at `speed` x their roll (the new kind's
 #             gentle first meetings), None: off.
+#   w_hard    (first, all): the safe window W (s) on hard by the 2026-12-11 box formula (`window`) every monster
+#             leaves, and the first two of the level's `new` kind; None: off. Wolves then pace the whole lane, and a
+#             wolf's or goblin file's speed is capped at the speed that leaves W (`solve`, a formula); a centaur's
+#             too; a troll's wind-up (its window, the tell) is raised to W.
+#   new       the level's new monster kind (for w_hard's first two), None: none.
 #   ripples   rippled ice (owner: frozen rings, same steering, harder to read); None: only with special ice.
 #   special_max  most of the route (tiles S -> E) that may be special ice (f + m + u), None: no limit.
 #   need      {kind: n}: the level has at least n monsters of each kind (its new monster is met there), None: no need.
@@ -57,6 +63,7 @@ BLACK_CELLS = 4  # black ice's "lake": a straight of at least this many cells
 DEFAULT = {"cs": CS, "special": True, "gw": 36, "gh": 24, "sections": 3, "cells": (200, 330),
            "time": (MIN_TIME, MAX_TIME), "turns": (MIN_TURNS, MAX_TURNS), "wolves": None,
            "surfaces": "fmu", "lanes": None, "lake": None, "lake_at": 8, "kinds": KINDS, "cap": None, "ease": None,
+           "w_hard": None, "new": None,
            "ripples": None, "special_max": None, "need": None}
 GENTLE = {**DEFAULT, "cs": 6, "special": False, "gw": 24, "gh": 16, "sections": 5, "cells": (150, 230),
           "time": (180.0, 220.0), "turns": (30, 45), "surfaces": "", "kinds": ("wolf",),
@@ -141,9 +148,50 @@ def _pick_surfaces(segs, rng, hard, special=True, walked=False):
     return out
 
 
-def _monsters(cs, d, k, rng, hard, kinds=KINDS, cen=None):
+HARD_MULT = 1.25  # escape.py enemy_mult on hard
+HIT = 9 + 11  # escape.R + escape.ENEMY_R: a monster's body touches you within this many units
+
+
+def window(e, mult=HARD_MULT):
+    """The 2026-12-11 box formula (safe window, s) at the worst line across a mover's path, on hard by default:
+    (span - 2 hit - file) / v + pause - 2 hit / ice speed. Wolves and goblin files pace at 70 u/s x speed with
+    TURN_PAUSE (0.25 s); centaurs gallop at 200 u/s x speed and rest `rest` s; a troll's window is its wind-up."""
+    if e["type"] == "guard":
+        return e.get("windup", 0.0)
+    sp = e.get("speed", 1.0) * mult
+    (ac, ar), (bc, br) = e["path"] if e["type"] in ("patrol", "pack") else (e["a"], e["b"])
+    span = (abs(bc - ac) + abs(br - ar)) * UNITS
+    if e["type"] == "charge":
+        return (span - 2 * HIT) / (200 * sp) + e.get("rest", 1.0) - 2 * HIT / SPEED["."]
+    file = (e.get("n", 1) - 1) * e.get("gap", 0.9) * UNITS if e["type"] == "pack" else 0.0
+    return (span - 2 * HIT - file) / (70 * sp) + 0.25 - 2 * HIT / SPEED["."]
+
+
+def _fit_window(e, w):
+    """Make monster e leave at least W = w s on hard (the box formula solved for its speed, or a troll's wind-up);
+    never faster than it rolled. False if no speed can (the path is too short for its body)."""
+    if e["type"] == "guard":
+        e["windup"] = round(max(e.get("windup", 0.0), w), 2)
+        return True
+    if window(e) >= w:
+        return True
+    (ac, ar), (bc, br) = e["path"] if e["type"] in ("patrol", "pack") else (e["a"], e["b"])
+    span = (abs(bc - ac) + abs(br - ar)) * UNITS
+    if e["type"] == "charge":
+        room, v, rest = span - 2 * HIT, 200, e.get("rest", 1.0) - 2 * HIT / SPEED["."]
+    else:
+        room = span - 2 * HIT - (e.get("n", 1) - 1) * e.get("gap", 0.9) * UNITS * (e["type"] == "pack")
+        v, rest = 70, 0.25 - 2 * HIT / SPEED["."]
+    if room <= 0 or w <= rest:
+        return w <= rest
+    e["speed"] = math.floor(room / (v * HARD_MULT * (w - rest)) * 100) / 100  # rounded down: W stays >= w
+    return e["speed"] > 0
+
+
+def _monsters(cs, d, k, rng, hard, kinds=KINDS, cen=None, lane=None):
     """Monsters for one straight segment `cs` heading `d` on surface `k` (owner: wolves, goblins, trolls, centaurs);
-    only `kinds` (KINDS names). `cen`: a cell's middle lane tile (default: a 3-tile lane in CS cells)."""
+    only `kinds` (KINDS names). `cen`: a cell's middle lane tile (default: a 3-tile lane in CS cells). `lane`:
+    (cell size, lane width) to have wolves pace the whole lane (brief 2026-12-17 W column)."""
     cen = cen or _centre
     roll = rng.random()
     if roll > 0.25 + 0.35 * hard or len(cs) < 3:
@@ -172,6 +220,11 @@ def _monsters(cs, d, k, rng, hard, kinds=KINDS, cen=None):
         return []
     cx, cy = mid  # an arctic wolf patrols across the corridor
     path = [[cx - side[0], cy - side[1]], [cx + side[0], cy + side[1]]]
+    if lane:  # wall to wall: from the lane's first tile to its last
+        size, w = lane
+        c = cs[len(cs) // 2]
+        lo = 1 + (c[0] if side[0] else c[1]) * size
+        path = [[lo, cy], [lo + w - 1, cy]] if side[0] else [[cx, lo], [cx, lo + w - 1]]
     return [{"type": "patrol", "path": path, "speed": speed(1.0), "what": "an arctic wolf"}]
 
 
@@ -332,7 +385,8 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270, knobs
                 if lake:
                     quiet.add(c)
             if wolves is None and not lake:  # no monsters in a lake or on the plain ice lined up with it
-                enemies.extend(_monsters(seg, d, k, rng, hard, kn["kinds"], cen))
+                lane = (cs, width(k)) if kn["w_hard"] else None
+                enemies.extend(_monsters(seg, d, k, rng, hard, kn["kinds"], cen, lane))
         sec[-1] = (sec[-1][0], "_")  # the section ends on a pad (a teleporter, or the exit)
         route.append(sec)
         if s + 1 < sections:  # the next section starts far away, on a fresh pad
@@ -410,6 +464,14 @@ def build(seed, name, hint, hard=0.0, gw=36, gh=24, sections=3, cells=270, knobs
             if KIND_OF[e["type"]] == ez["kind"] and n_ < ez["n"]:
                 e["speed"] = round(e["speed"] * ez["speed"], 2)
                 n_ += 1
+    if kn["w_hard"]:  # brief 2026-12-17: every monster leaves W on hard; the new kind's first two the first W
+        w_first, w_all = kn["w_hard"]
+        n_ = 0
+        for e in enemies:
+            first = w_first is not None and KIND_OF[e["type"]] == kn["new"] and n_ < 2
+            n_ += first
+            if not _fit_window(e, max(w_all, w_first) if first else w_all):
+                return None
     t += turns * TURN_COST + len(enemies) * MONSTER_COST + len(teleports) * TELEPORT_COST
     # crop to the route plus a 2-tile snow border (the walk rarely fills the whole grid; a smaller map scrolls less)
     rows_used = [r for r, row in enumerate(grid) if any(ch != "#" for ch in row)]
