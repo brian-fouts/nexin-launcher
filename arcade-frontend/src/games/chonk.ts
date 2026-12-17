@@ -1,3 +1,4 @@
+import { hookTipLine, riverSnacks, teamKillLine } from "./chonkRiverLogic";
 import { play } from "../audio";
 import { Blood, drawMeatHooks, drawRiverFlow } from "./chonkArt";
 import { ChainBatch, aimEnd, chainFade, type Rect } from "./chonkChain";
@@ -312,7 +313,9 @@ export default function chonk(c: GameCtx): GameClient {
           orcs.died(e.vid);
           play("groan1|groan2", { vol: 0.6 });
           if (hasSpot(e)) fx.push({ kind: "burst", x: e.x, y: e.y, t0: now, life: 700, color: "#fff3bf" });
-          const kt = killToast(e, myId);
+          const tk = teamKillLine(e); // D3: a team-kill: one feed line for everyone, never the killer's level-up
+          const kt = tk ? null : killToast(e, myId);
+          if (tk) shell.log(tk, e.vid === myId ? "warn" : "normal");
           if (kt) shell.log(kt.text, e.vid === myId ? "warn" : "good"); // yours: brass; your death: rust (the log rate-caps bursts)
           const mine: any = g.me && (g.chonks as any[]).find((ch: any) => ch.id === myId);
           goldPopups(e, myId, g.me?.tm).forEach((p, i) => {
@@ -337,6 +340,7 @@ export default function chonk(c: GameCtx): GameClient {
           if (e.cut) shell.message(wallSaveText(e), SAVE_COLOR, "save");
           else if (hasSpot(e)) fx.push({ kind: "text", text: "SAVED", x: e.x, y: e.y, t0: now, life: 800, color: SAVE_COLOR });
         }
+        else if (e.k === "hooktip") { const tip = hookTipLine(e, myId); if (tip) shell.log(tip, "teach"); } // D2: in the HUD log
         else if (e.k === "snack") { play("chips2", { vol: 0.6 }); shell.log(`${e.who} grabbed ${e.kind}`); }
         else if (e.k === "snag") play("ratchet", { vol: 0.4 });
         else if (e.k === "thunk") play("thud2", { vol: 0.2, gap: 0.15 });
@@ -442,11 +446,11 @@ export default function chonk(c: GameCtx): GameClient {
         g2.restore();
       }
       flareFx.draw(g2, g.fx_on, now, g.river); // over the fog: both teams see the same flare
-      if (g.snack) {
-        const [ic, col] = SNACK[g.snack.k] || ["?", "#fff"];
+      for (const sn of riverSnacks(a, b, t)) { // D8: every snack on the river (up to 2), drifting downstream
+        const [ic, col] = SNACK[sn.k] || ["?", "#fff"];
         g2.fillStyle = col;
-        g2.beginPath(); g2.arc(g.snack.x, g.snack.y, 16 + Math.sin(now / 150) * 2, 0, Math.PI * 2); g2.fill();
-        label(g2, ic, g.snack.x, g.snack.y + 6, 16, "#222");
+        g2.beginPath(); g2.arc(sn.x, sn.y, 16 + Math.sin(now / 150) * 2, 0, Math.PI * 2); g2.fill();
+        label(g2, ic, sn.x, sn.y + 6, 16, "#222");
       }
       // the labels' room: the visible field above the bottom panel, minus the score header and the team lists (screen
       // HUD drawn after the field): labels never run off the view or under them (labelStack)
