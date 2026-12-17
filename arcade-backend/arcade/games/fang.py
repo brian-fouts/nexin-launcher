@@ -110,6 +110,7 @@ class Unit:
         self.post = None
         self.cd = 0.0
         self.shoot_end = 0.0
+        self.herd = None  # herd animals: the index of their herd in the map (N3 regrowth, hunting)
 
     def row(self):
         return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
@@ -241,6 +242,26 @@ class Game(Village, BaseGame):
             return self._unit(kind, WILD, x, y, 60, HERD_SPEED if kind != CREATURE else 4.0)
         return None
 
+    def _herd_animal(self, i, kind):
+        """A stag or hind grazing in herd i; None past the wild cap."""
+        hd = self.m["herds"][i]
+        a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, hd["r"])
+        x, y = self._walkable(hd["x"] + d * math.cos(a), hd["y"] + d * math.sin(a))
+        u = self.spawn(kind, WILD, x, y)
+        if u:
+            u.home = (hd["x"], hd["y"], hd["r"])
+            u.wait = self.rng.uniform(0, 6)
+            u.herd = i
+        return u
+
+    def regrow_herds(self):
+        """N3, at dawn: each herd gains ceil(0.25 x alive) (fang_village.herd_regrowth); an extinct herd never
+        regrows; the wild cap still holds."""
+        for i in range(len(self.m["herds"])):
+            for _ in range(fang_village.herd_regrowth(self.herd_alive(i))):
+                if self._herd_animal(i, STAG if self.rng.random() < 0.25 else HIND) is None:
+                    return
+
     def add_light(self, x, y, r=TORCH_R):
         """A bare lit light (tests and the max-load state); torches and braziers add theirs when built."""
         if len(self.lights) >= MAX_LIGHTS:
@@ -288,15 +309,8 @@ class Game(Village, BaseGame):
         s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
         n = max(6, min(16, math.ceil(s0 / 3)))
-        herds = self.m["herds"]
         for i in range(n):
-            hd = herds[i % len(herds)]
-            a, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, hd["r"])
-            x, y = self._walkable(hd["x"] + d * math.cos(a), hd["y"] + d * math.sin(a))
-            u = self.spawn(STAG if i % 4 == 0 else HIND, WILD, x, y)
-            if u:
-                u.home = (hd["x"], hd["y"], hd["r"])
-                u.wait = self.rng.uniform(0, 6)
+            self._herd_animal(i % len(self.m["herds"]), STAG if i % 4 == 0 else HIND)
         self._sight()
 
     def _walkable(self, x, y):

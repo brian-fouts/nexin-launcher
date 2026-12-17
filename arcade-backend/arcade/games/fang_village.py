@@ -19,7 +19,7 @@ from .base import num
 HUMANS, VAMPIRES, WILD = 0, 1, 2
 
 # --- N3 economy -------------------------------------------------------------------------------------------------------
-CARRY = 5  # a load
+CARRY = 6  # a load (step 5 review 2026-12-17: was 5; the load went up, the x0.7 carry speed stays)
 LOAD_S = 5.0  # seconds at the node per load (x the speed factor)
 CARRY_MULT = 0.7  # N1: carrying a load slows a walker to 2.1 m/s
 HUNGRY_MULT = 0.75  # N3: unfed at dawn -> moves and gathers at x0.75
@@ -28,7 +28,18 @@ BERRY_BUSH = 5  # food per bush, refilled at dawn; ceil(1.5 S0 / 5) bushes are i
 SETTLER = {"food": 20, "water": 10}  # a new worker at the storehouse at the next dawn, up to the villager cap
 RESOURCES = ("food", "water", "wood", "stone")
 NODE_KINDS = ("wood", "stone", "water", "berries")  # gather kinds; the view's load codes follow this order
-FOOD_OF = {"wood": "wood", "stone": "stone", "water": "water", "berries": "food"}
+LOADS = NODE_KINDS + ("meat",)  # what a worker carries home; the view's load codes (10+k, 20+k) follow this order
+FOOD_OF = {"wood": "wood", "stone": "stone", "water": "water", "berries": "food", "meat": "food"}
+# N3 herds: an animal gives 12 food (carried home at x0.7 like any load); each dawn a herd regrows ceil(0.25 x alive),
+# an extinct herd never regrows. Butchering takes LOAD_S like any other load.
+ANIMAL_FOOD = 12
+HERD_REGROW = 0.25
+HUNT_R = 20.0  # a hunt order names the herd whose centre is this close to where the hero points (herd r 10 + slack)
+
+
+def herd_regrowth(alive):
+    """N3: new animals a herd gets at dawn; an extinct herd never regrows."""
+    return math.ceil(HERD_REGROW * alive) if alive > 0 else 0
 
 # --- N4 buildings -----------------------------------------------------------------------------------------------------
 KINDS = ("wall", "gate", "tower", "torch", "brazier", "bell", "storehouse")  # the static's kind codes
@@ -63,8 +74,8 @@ BELL_EAR = 20.0  # a hero this close rings it by hand
 BELL_CD = 10.0
 
 # unit states in the view (fang.Unit.state): 0 idle, 1 moving, 3 grazing, 4 dead, then
-CARRYING = 10  # + the NODE_KINDS index of the load: walking home with it
-WORKING = 20  # + the NODE_KINDS index: chopping, mining, filling, picking
+CARRYING = 10  # + the LOADS index of the load: walking home with it
+WORKING = 20  # + the LOADS index: chopping, mining, filling, picking, butchering
 BUILDING, SHOOTING = 7, 8
 
 
@@ -131,6 +142,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self.carcasses = {}  # dead animal uid -> the hunter butchering it
 
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
@@ -148,11 +160,13 @@ class Village:
         for k in range(self.STARTER_TORCHES):
             a = 2 * math.pi * (k + 0.5) / self.STARTER_TORCHES
             self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
-        # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries and
-        # wood (round robin) so a village nobody orders still eats; soldiers hold by the storehouse
+        # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries,
+        # wood and hunting (round robin) so a village nobody orders still eats (berries alone give 15 food a day at 1v1
+        # against 18 needed: N3 hunting gap). The default hunter spares each herd's last animal so the herds regrow;
+        # soldiers hold by the storehouse
         soldiers = round(s0 / 4)
         jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
-                self._nearest_node("wood", sx, sy)]
+                self._nearest_node("wood", sx, sy), "hunt"]
         for i in range(s0):
             a = 2 * math.pi * i / max(1, s0)
             x, y = self._walkable(sx + 9 * math.cos(a), sy + 9 * math.sin(a))
@@ -163,7 +177,7 @@ class Village:
                 u.job = ("hold", x, y)
             else:
                 n = jobs[i % len(jobs)]
-                u.job = ("gather", n["i"]) if n else None
+                u.job = ("hunt", None, True) if n == "hunt" else ("gather", n["i"]) if n else None
 
     def _make_nodes(self):
         self.nodes = []
@@ -361,7 +375,7 @@ class Village:
             return
         if t == "order":
             o = msg.get("o")
-            if o not in ("follow", "gather", "build", "hold"):
+            if o not in ("follow", "gather", "build", "hold", "hunt"):
                 return
             x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
             self.order(u, o, x, y)
@@ -404,7 +418,7 @@ class Village:
             follows = v.job and v.job[0] == "follow" and v.job[1] == hero.uid
             if not follows and math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R:
                 continue
-            if free_only and v.job and v.job[0] in ("gather", "build") and not follows:
+            if free_only and v.job and v.job[0] in ("gather", "build", "hunt") and not follows:
                 continue
             out.append(v)
         return out
@@ -431,6 +445,14 @@ class Village:
                 v.job = ("gather", node["i"])
                 v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
             return
+        if o == "hunt":
+            herd = self.herd_at(x, y)
+            if herd is None:
+                return
+            for v in self._crew(hero, workers_only=True, free_only=True):
+                v.job = ("hunt", herd, False)
+                v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
+            return
         if o == "build":
             sites = [b for b in self.buildings.values() if not b.done]
             if not sites:
@@ -438,6 +460,18 @@ class Village:
             for v in self._crew(hero, workers_only=True):
                 s = min(sites, key=lambda b: math.hypot(b.cx - v.x, b.cy - v.y))
                 v.job = ("build", s.bid)
+
+    def herd_at(self, x, y, r=HUNT_R):
+        """The herd a point names: the nearest herd centre within r that still has animals; None otherwise."""
+        best, bd = None, r
+        for i, hd in enumerate(self.m["herds"]):
+            d = math.hypot(hd["x"] - x, hd["y"] - y)
+            if d <= bd and self.herd_alive(i):
+                best, bd = i, d
+        return best
+
+    def herd_alive(self, i):
+        return sum(1 for a in self.units.values() if a.alive and a.herd == i)
 
     def node_at(self, x, y, r=14.0):
         """The resource node a point names: the nearest node within r (water: the river bank point near it)."""
@@ -511,6 +545,7 @@ class Village:
                 u.hungry = 1
                 hungry += 1
         self._refill_berries()
+        self.regrow_herds()
         came = 0
         sx, sy = self.storehouses()[0].door if self.storehouses() else self.m["village"]["storehouse"]
         while self.settlers > 0:
@@ -566,6 +601,8 @@ class Village:
                     self._man_tower(u)
         elif kind == "gather":
             self._gather(u, dt, f, think)
+        elif kind == "hunt":
+            self._hunt(u, dt, f, think)
         elif kind == "build":
             b = self.buildings.get(job[1])
             if b is None or b.done:
@@ -594,29 +631,21 @@ class Village:
             u.job = None
             return
         if u.carry:
-            homes = self.storehouses()
-            if not homes:
-                self._halt(u)
-                return
-            home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
-            if self._arrive(u, *home.door, think, near=1.5):
-                k, n = u.carry
-                self.res[FOOD_OF[k]] += n
-                u.carry = None
-                u.work = 0.0
-            else:
-                u.state = CARRYING + NODE_KINDS.index(u.carry[0])
+            self._deliver(u, think)
             return
         if node["kind"] == "berries" and node["amt"] <= 0:
-            nxt = self._nearest_node("berries", u.x, u.y, near=node["patch"])
+            if not think:
+                return
+            nxt = (self._nearest_node("berries", u.x, u.y, near=node["patch"])
+                   or self._nearest_node("berries", u.x, u.y))  # this patch bare: the next bush in fruit anywhere
             if nxt is None:
-                u.job = ("hold", u.x, u.y)  # the patch is picked bare until dawn
+                self._halt(u)  # every bush is picked bare: wait here for the dawn refill, still on the job
                 return
             u.job = ("gather", nxt["i"])
             node = nxt
         if self._arrive(u, node["sx"], node["sy"], think, near=1.2):
             self._halt(u)
-            u.state = WORKING + NODE_KINDS.index(node["kind"])
+            u.state = WORKING + LOADS.index(node["kind"])
             u.a = math.degrees(math.atan2(node["y"] - u.y, node["x"] - u.x)) if (node["x"], node["y"]) != (u.x, u.y) else u.a
             u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
             if u.work >= LOAD_S * f:
@@ -626,6 +655,67 @@ class Village:
                     n = min(CARRY, node["amt"])
                     node["amt"] -= n
                 u.carry = (node["kind"], n)
+
+    def _deliver(self, u, think):
+        """Walks the load home to the nearest storehouse (at x0.7) and adds it to the stock."""
+        homes = self.storehouses()
+        if not homes:
+            self._halt(u)
+            return
+        home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
+        if self._arrive(u, *home.door, think, near=1.5):
+            k, n = u.carry
+            self.res[FOOD_OF[k]] += n
+            u.carry = None
+            u.work = 0.0
+        else:
+            u.state = CARRYING + LOADS.index(u.carry[0])
+
+    def _hunt(self, u, dt, f, think):
+        """job ("hunt", herd, spare[, prey uid]): walk to an animal of the herd, kill and butcher it (LOAD_S), carry
+        ANIMAL_FOOD home. An ordered hunt takes the named herd to the last animal (over-hunting is the player's
+        choice, N3); the default hunter (spare) picks the nearest herd with 2+ animals each trip and waits when none."""
+        if u.carry:
+            self._deliver(u, think)
+            return
+        herd, spare = u.job[1], u.job[2]
+        prey = self.units.get(u.job[3]) if len(u.job) > 3 else None
+        if prey is None or not ((prey.alive and prey.herd == herd) or self.carcasses.get(prey.uid) == u.uid):
+            if not think:
+                return
+            taken = {v.job[3] for v in self.units.values()
+                     if v is not u and v.alive and v.job and v.job[0] == "hunt" and len(v.job) > 3}
+            if spare:
+                ok = [i for i in range(len(self.m["herds"]))
+                      if sum(1 for a in self.units.values() if a.alive and a.herd == i and a.uid not in taken) >= 2]
+                herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
+                           default=None)
+                if herd is None:
+                    self._halt(u)  # every herd is down to its last animal: wait for dawn
+                    return
+            elif herd is None or not self.herd_alive(herd):
+                u.job = ("hold", u.x, u.y)  # the herd is gone
+                return
+            prey = min((a for a in self.units.values() if a.alive and a.herd == herd),
+                       key=lambda a: (a.uid in taken, math.hypot(a.x - u.x, a.y - u.y)))  # an untaken one first
+            u.job = ("hunt", herd, spare, prey.uid)
+        if prey.alive:
+            if not self._arrive(u, prey.x, prey.y, think, near=1.5):
+                return
+            self.kill(prey.uid)  # the kill; butchering the carcass (this hunter's only) takes a load's time
+            self.carcasses[prey.uid] = u.uid
+            u.work = 0.0
+        if not self._arrive(u, prey.x, prey.y, think, near=1.5):
+            return
+        self._halt(u)
+        u.state = WORKING + LOADS.index("meat")
+        u.a = math.degrees(math.atan2(prey.y - u.y, prey.x - u.x)) if (prey.x, prey.y) != (u.x, u.y) else u.a
+        u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
+        if u.work >= LOAD_S * f:
+            u.work = 0.0
+            u.carry = ("meat", ANIMAL_FOOD)
+            self.carcasses.pop(prey.uid, None)  # the carcass is used up
+            u.job = ("hunt", herd, spare)
 
     def _halt(self, u):
         u.mx = u.my = 0.0

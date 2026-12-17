@@ -69,15 +69,20 @@ def test_villagers_soldiers_stock_and_cap_scale_with_the_seats(h, v):
     fruit = sum(1 for n in g.nodes if n["kind"] == "berries" and n["amt"] == fv.BERRY_BUSH)
     assert fruit == min(16, math.ceil(1.5 * s0 / 5))  # N3: 1.5 S0 food a day in 5-food bushes
     assert any(n["kind"] == "water" for n in g.nodes)
-    # every worker starts on a job (water, berries, wood), every soldier holds
-    assert all(u.job and u.job[0] == "gather" for u in villagers(g, fang.VILLAGER))
+    # every worker starts on a job (water, berries, wood, hunting), every soldier holds
+    assert all(u.job and u.job[0] in ("gather", "hunt") for u in villagers(g, fang.VILLAGER))
+    assert any(u.job[0] == "hunt" for u in villagers(g, fang.VILLAGER))
     assert all(u.job and u.job[0] == "hold" for u in villagers(g, fang.SOLDIER))
     assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.STARTER_TORCHES
 
 
 def test_gather_trip_math_against_the_numbers_table():
-    """N3 rates at 3 m/s and 5 s a load; the built game also carries home at x0.7 (N1), the Built note says so."""
-    assert 5 / (2 * 45 / 3 + 5) * 300 == pytest.approx(42.9, abs=0.1)  # wood at 45 m: 43 a day (N3)
+    """N3 rates: a load of 6, 5 s at the node, out at 3 m/s, home at x0.7 (2.1 m/s); within 3% of the table."""
+    assert fv.CARRY == 6 and fv.CARRY_MULT == 0.7
+    for d, rate in ((30, 61), (45, 43), (60, 34), (105, 20)):  # water, wood, berries, stone
+        assert fv.CARRY / fv.gather_trip_s(d) * fang_maps.DAY_S == pytest.approx(rate, rel=0.03)
+    assert fv.gather_trip_s(105) == pytest.approx(90)  # a hunt at 105 m: 12 food per ~90 s = 40 a day
+    assert fv.ANIMAL_FOOD / fv.gather_trip_s(105) * fang_maps.DAY_S == pytest.approx(40)
     assert fv.gather_trip_s(45) == pytest.approx(45 / 3 + 5 + 45 / 2.1)
     for speed, f in fang_maps.SPEEDS.items():  # the speed setting scales the trip with the clock
         assert fv.gather_trip_s(45, speed) == pytest.approx(f * fv.gather_trip_s(45))
@@ -102,7 +107,7 @@ def test_a_worker_gathers_water_and_delivers_it_to_the_storehouse():
 def test_carrying_and_hunger_slow_a_villager():
     g = game()
     w = villagers(g, fang.VILLAGER)[0]
-    w.carry = ("wood", 5)
+    w.carry = ("wood", fv.CARRY)
     w.job = None
     g.step(0.05)
     assert w.mult == pytest.approx(fv.CARRY_MULT)
@@ -119,9 +124,111 @@ def test_berries_are_picked_from_the_bush_and_the_patch_refills_at_dawn():
     w = g.spawn(fang.VILLAGER, fang.HUMANS, bush["sx"], bush["sy"])
     w.job = ("gather", bush["i"])
     assert run(g, 5, until=lambda: w.carry is not None)
-    assert w.carry == ("berries", 5) and bush["amt"] == 0
+    assert w.carry == ("berries", fv.BERRY_BUSH) and bush["amt"] == 0  # a bush holds 5, less than a load
     g._dawn()
     assert bush["amt"] == fv.BERRY_BUSH
+
+
+def test_a_picker_whose_patch_is_bare_walks_to_a_bush_in_fruit_elsewhere_and_waits_when_all_are_bare():
+    g = game(settings={"speed": "fast"})
+    for u in villagers(g):
+        g.kill(u.uid)
+    bushes = [n for n in g.nodes if n["kind"] == "berries"]
+    bush = next(n for n in bushes if n["amt"] > 0)
+    for n in bushes:
+        if n["patch"] == bush["patch"]:
+            n["amt"] = 0
+    w = g.spawn(fang.VILLAGER, fang.HUMANS, bush["sx"], bush["sy"])
+    w.job = ("gather", bush["i"])
+    run(g, 1)
+    assert w.job[0] == "gather" and g.nodes[w.job[1]]["amt"] > 0 and g.nodes[w.job[1]]["patch"] != bush["patch"]
+    for n in bushes:
+        n["amt"] = 0
+    run(g, 1)
+    assert w.job[0] == "gather" and w.mx == w.my == 0  # still on the job, waiting for the dawn refill
+
+
+# ------------------------------------------------------------------------------------------------ hunting (N3)
+def herd_units(g, i):
+    return [a for a in g.units.values() if a.alive and a.herd == i]
+
+
+def lone_hunter(g, herd=0):
+    """Only one worker left, at the storehouse with the hero, ordered to hunt herd `herd`."""
+    for u in villagers(g):
+        g.kill(u.uid)
+    store = g.storehouses()[0]
+    at(g, "h0", *store.door)
+    w = g.spawn(fang.VILLAGER, fang.HUMANS, *store.door)
+    hd = g.m["herds"][herd]
+    g.command("h0", {"t": "order", "o": "hunt", "x": hd["x"] + 3, "y": hd["y"] - 2})
+    return w
+
+
+def test_a_hunter_kills_an_animal_butchers_it_and_carries_12_food_home_at_carry_speed():
+    g = game(settings={"speed": "fast"})
+    w = lone_hunter(g)
+    assert w.job[:3] == ("hunt", 0, False)
+    before, food = len(herd_units(g, 0)), g.res["food"]
+    assert run(g, 120, dt=0.1, until=lambda: w.carry is not None)
+    assert w.carry == ("meat", fv.ANIMAL_FOOD) and len(herd_units(g, 0)) == before - 1
+    g.step(0.05)
+    assert w.mult == pytest.approx(fv.CARRY_MULT) and w.state == fv.CARRYING + fv.LOADS.index("meat")
+    assert run(g, 120, dt=0.1, until=lambda: g.res["food"] > food)
+    assert g.res["food"] == food + fv.ANIMAL_FOOD == food + 12 and w.carry is None
+    assert w.job[0] == "hunt"  # and goes back for the next one
+
+
+def test_an_ordered_hunt_can_wipe_out_a_herd_which_then_never_regrows():
+    g = game(settings={"speed": "fast"})
+    w = lone_hunter(g)
+    assert run(g, 600, dt=0.1, until=lambda: not herd_units(g, 0) and w.job[0] == "hold")
+    alive = [len(herd_units(g, i)) for i in range(len(g.m["herds"]))]
+    g.regrow_herds()
+    assert len(herd_units(g, 0)) == 0  # extinct is for good
+    assert [len(herd_units(g, i)) for i in range(1, len(alive))] == [n + fv.herd_regrowth(n) for n in alive[1:]]
+
+
+def test_herd_regrowth_is_a_quarter_of_the_living_rounded_up_and_the_wild_cap_holds():
+    assert [fv.herd_regrowth(n) for n in (0, 1, 2, 3, 4, 5, 8, 9)] == [0, 1, 1, 1, 1, 2, 2, 3]
+    g = game()
+    alive = [len(herd_units(g, i)) for i in range(len(g.m["herds"]))]
+    g._dawn()  # dawn regrows the herds (N3)
+    assert [len(herd_units(g, i)) for i in range(len(alive))] == [n + math.ceil(0.25 * n) for n in alive]
+    for _ in range(20):
+        g.regrow_herds()
+    assert sum(1 for u in g.units.values() if u.alive and u.side == fang.WILD) <= fang.MAX_WILD
+
+
+def test_bad_hunt_orders_are_no_ops():  # S2 hunt
+    g = game()
+    jobs = {u.uid: u.job for u in villagers(g)}
+    hd = g.m["herds"][0]
+    for pid, msg in (("v0", {"t": "order", "o": "hunt", "x": hd["x"], "y": hd["y"]}),  # vampires don't order
+                     ("h0", {"t": "order", "o": "hunt", "x": 600, "y": 600}),  # no herd there
+                     ("h0", {"t": "order", "o": "hunt", "x": "deer", "y": None})):
+        g.command(pid, msg)
+    for a in herd_units(g, 0):
+        g.kill(a.uid)
+    g.command("h0", {"t": "order", "o": "hunt", "x": hd["x"], "y": hd["y"]})  # an extinct herd
+    assert {u.uid: u.job for u in villagers(g)} == jobs
+
+
+def test_a_1v1_village_on_its_default_jobs_stays_fed_through_day_6():
+    """The owner's rule (never starve the economy): berries alone give 15 food a day against 18 needed at 1v1, so the
+    default workers hunt too, sparing each herd's last animal. ~2000 game-seconds at Fast, 10 Hz: a few seconds."""
+    g = game(settings={"speed": "fast"})
+    dawns = []
+    emit = g.emit
+    g.emit = lambda k, **kw: (dawns.append((dict(kw), [len(herd_units(g, i)) for i in range(3)])) if k == "dawn"
+                              else None, emit(k, **kw))[1]
+    while g.day < 7:
+        g.step(0.1)
+    assert len(dawns) == 6
+    for kw, herds in dawns:
+        assert kw["fed"] == 9 and kw["hungry"] == 0 and kw["starved"] == 0
+        assert all(n >= 2 for n in herds)  # the default hunters never wipe out a herd
+    assert g.res["food"] > 18
 
 
 # ------------------------------------------------------------------------------------------------ upkeep (N3)
