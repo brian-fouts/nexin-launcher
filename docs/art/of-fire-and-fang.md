@@ -162,13 +162,13 @@ add the lean offset to the centre when it exceeds 0.3 m). Trunks are ignored.
 | Boar | 0.85-0.95 m shoulder, ~1.5 m long, tusks visible | knee-to-hip high on a human, heavy front |
 | Wolf (grey, procedural) | 0.80 m shoulder | |
 | Red deer | hind 1.15 m shoulder; stag 1.3 m shoulder, antler tips ~2.1 m | |
-| Wall segment (palisade) | 4.0 m long (N4), 3.0 m high (1.7x a human), logs 25-35 cm thick | a human cannot see over it |
-| Gate | 3.0 m wide opening, 3.4 m posts | two people abreast |
-| Watchtower | platform floor at 5.5-6.0 m (clearly above the 3 m wall), roof to ~8.5 m, 3x3 m footprint | archer stands at the rail, visible from the camera |
+| Wall segment (palisade) | 4.0 m long (N4), shade box 2.8 m, log tips to ~3.1 m (1.7x a human), logs 30-35 cm thick | a human cannot see over it (step 5 box table 5.3) |
+| Gate | 3.0 m wide opening in a 4 m slot, posts and lintel to 3.1 m | two people abreast |
+| Watchtower | platform floor at 5.8 m (clearly above the wall), eaves 8.0, ridge ≤ 8.5 m, 3x3 m footprint, shade box 8.2 | archer stands at the parapet, visible from the camera |
 | Torch | 2.0 m post, flame at ~2.1 m | |
 | Brazier | iron bowl at 1.1 m on a stone/iron stand, 0.8 m wide | |
 | Alarm bell | 3.0 m timber frame, bell ~0.6 m | |
-| Storehouse | 6 x 4 m, eaves 2.6 m, ridge 4.5 m | |
+| Storehouse | 6 x 4 m, eaves 3.2 m, low roof ridge ≤ 3.8 m, shade box 3.5 | low roof so the shadow matches its box (5.3) |
 | Trees | spruce 14-20 m, oak 12-16 m, birch 10-14 m | far taller than everything; canopy shade must cover the nest spots |
 | River | 6-12 m wide | |
 | Nest spot | cave mouth ~2.2 m high; crypt doorway 2.0 m; root hollow 1.6 m | a person must duck or stoop; spot is in deep shade |
@@ -391,17 +391,170 @@ art-director cannot pass motion alone: `RESULT: PASS (pending owner motion check
 
 ### Step 5: Human economy (art parts)
 
-- Workers (2 bodies) and soldiers per section 3/4; tools and loads held in the hand or on the shoulder (log, stone,
-  water bucket, berry basket, carcass over the shoulders at 0.7 speed).
-- Buildings: gate (opens/closes, animated hinges), watchtower (platform above the wall, ladder, rail, an archer post),
-  torch, brazier, alarm bell (swings when rung), storehouse; stone upgrades of wall and gate in castle-style stone.
-- Arrows from soldiers and towers: shaft + head + fletching on an arc, stick in the ground or target (never a line,
-  beam or flash). Build popover icons rendered from the models; resource icons per arcade-hud.
-- **Done means (5):** 1. watchtower platform clearly above the wall from the game camera; 2. wood vs stone tiers
-  differ at a glance (material and top shape); 3. gate open/close animated, no snapping; 4. workers hold tools/loads in
-  hand, no float, no foot slide at 3.0 and 2.1 m/s; 5. arrows fly and land; 6. soldier strike and bow shot readable
-  from the game camera; 7. popover icons are renders of the models, one rig; 8. budgets: building ≤ 2.5k, wall ≤ 300,
-  torch ≤ 200, instanced; 9. no message over the 3D view.
+> art-director, mode=brief, 2026-12-17. Plan: [step 5](../arcade/of-fire-and-fang.md#steps). Lands after 6a, so every
+> building is also a **shade caster** (cto SH2/SH7): the server shades from an axis-aligned box per building, and the
+> rendered shadow must match it. The box numbers in 5.3 are the art spec; the game-dev uses them in `add_building`.
+> Showcase first (owner reviews only on the live site): workers + soldiers in the **Menagerie**, every building in both
+> tiers in the **Stronghold** (new group "Of Fire and Fang"), all `review:` flagged until the owner OKs.
+
+**5.1 Villagers: workers (2 bodies) and soldiers**
+
+- **Workers are not the hero re-dyed.** Today villagers wear `fang-hero` + `VILLAGER_DYE` (#7d6a4a): same long coat
+  and wide hat as the commander, so the player cannot tell his hero from his workers. That is a stand-in until this
+  step ships, then retired for workers. Workers: Mixamo "Peasant Man" + "Peasant Girl" (section 3; Peasant Man keeps
+  his human face, a knitted cap or bare head, never the Scarecrow's hat/sack), shirt + waistcoat/apron in the 1.3
+  cloth colours, **no player colour, no sash, no coat, no hat brim**. Silhouette from the game camera: shorter, no
+  coat flare, the tool or load is the read (1.6). `VILLAGER_DYE` is not used on workers; keep it only if the soldier
+  needs a shared village cloth (below).
+- **Soldiers** (shared village units, no player colour): may reuse the `fang-hero` rig and its Beast Hunter body for
+  shared clips, but must read as a different person: coat swapped for a quilted **gambeson** (oat/brown linen, real
+  quilting in the normal map), **kettle helmet** (dull iron, brim), no wide hat, no sash. Weapons: **spear** (2.2 m,
+  ash haft, iron head) in the right hand for melee, **self bow** (1.7 m, yew-brown, string) on the back while walking
+  and in the left hand to shoot; a quiver of grey-brown fletched arrows (`arrowProp.ts`) at the right hip. A gambeson
+  in shared village cloth (`VILLAGER_DYE` #7d6a4a is acceptable as that cloth) is the soldier's "uniform".
+- **Held things, one rule (README `prop` pattern):** every tool and load is parented to the hand or shoulder bone, its
+  grip matches the fingers in every frame (no drift > 2 cm from the palm, no float), two-handed loads sit between
+  both palms. Loads at carry (2.1 m/s): **log** on the right shoulder (1.6 m, 0.25 m thick, bark texture), **stone**
+  block hugged at the chest (both arms), **water** two wooden buckets in the hands (or one on a yoke), **berries** a
+  wicker basket on the hip, **carcass** (deer hind/boar) over both shoulders, carry played at 0.7 speed per section 3.
+  Tools: felling axe (longer haft than the hero's), pick for the quarry, wooden bucket for the river.
+- **Clips (section 4 table, + these):** worker idle, walk (1.3-1.6 m/s), run (3.0 m/s jog, planted foot at speed),
+  **carry** (2.1 m/s loaded walk: shorter stride, back bent under the log/stone, no bouncy jog arms), **chop** (axe
+  swung into a trunk at waist height, both hands, hips turn, wood chips on contact are allowed as a 4-6 particle puff,
+  no glow), **mine** (pick into the quarry face, overhead), **fill** (crouch, dip bucket, stand), **pick** (reach
+  into the bush, hand to basket), **build** (hammer or mallet swung low, kneeling or bent, for wall/building sites),
+  strike (tool used as a weapon), hit, die (ends lying still). Soldier: idle, walk, run, **strike** (spear thrust,
+  feet planted, readable lunge from the game camera), **shoot** (nock, draw to the cheek, hold, loose: the arrow
+  leaves the string at the loose frame, bow arm stays up a beat), hit, die. Sources: Mixamo (private S3); search
+  "chopping", "mining", "pick fruit", "crouch pick up", "carrying", "box walk", "standing draw arrow", "spear thrust".
+  Where Mixamo has no carry walk, the walk clip with an upper-body override pose (arms locked to the load) is allowed,
+  provided the body still bobs and leans with the step (no rigid torso: motion review).
+- Budgets: ≤ 4k tris game LOD, one 1024 atlas per body, props in the atlas or ≤ 512. Tools/loads are part of the
+  character's primitive budget (R1 per-kind instancing: one material per kind).
+
+**5.2 Arrows (soldiers and manned watchtowers)**
+
+- What leaves the bow is an **arrow**: `arrowProp.ts` shaft + iron head + barred grey-brown fletching, ~0.75 m,
+  flying a ballistic arc (peak ≈ 1/6 of range at 30 m), pointing along its velocity every frame, flight time from the
+  game's shot speed. On a hit it **sticks** in the target (vampire, creature, wall, ground) at the hit point for 3-5 s,
+  then fades; a miss sticks in the ground at its landing angle. No line, tracer, beam, flash, trail or glow
+  (README rule 5 and owner 2026-12-11). Pooled instanced mesh (≤ 64 live), one draw call.
+- At night the arrow is visible inside torch pools only (it is a dark wooden stick): fine, never brightened to read.
+
+**5.3 Buildings: wood tier and stone tier (Stronghold group "Of Fire and Fang", and in game)**
+
+Every building is a **server box** (x0, y0, x1, y1, h; axis-aligned, standing on the ground at its centre). The model
+must stay inside **box + 0.3 m** on every side and on top, and fill it to within 0.3 m (no tall open frames, no gable
+roof rising far above the box), so the shadow the model casts is the shadow the server computes (SH7: what looks shaded
+is shaded). Where the model cannot (open watchtower band, swinging gate), it casts with a hidden proxy box of the
+server box and the visible model's own shadow is off. Footprints on the 2 m nav grid. Scale rows in 1.5 updated to match.
+
+| Building | Server box (w x d x h, m) | Wood tier look | Stone tier look (N4 upgrade) |
+|---|---|---|---|
+| Wall segment | 4.0 x 0.6 x **2.8** | 11-13 upright logs Ø 0.30-0.35, sharpened tips rising ≤ 0.3 m above the box (to ~3.1), 2 horizontal rails + 2 short raking braces on the inside within the 0.6 depth; bark texture, fresh-cut tip ends `#a38a64` | coursed grey stone (stoneShader grey), 0.6 thick, flat coping with low merlons to ≤ 3.1; a stone wall is **squared and capped**, never pointed. ≤ 300 tris both tiers |
+| Gate | 4.0 x 0.6 x **2.8** (fills one segment slot) | two squared posts 0.4 m to 3.1, a lintel log across at 2.8-3.1, two plank leaves with Z-braces, iron strap hinges and a drop bar; leaves swing **inward** 90° on the hinges | stone gate-piers (0.8 x 0.6) to 3.1 with a capstone, same plank leaves with more iron (studs, wider straps) |
+| Watchtower | 3.0 x 3.0 x **8.2** (proxy box) | log-crib legs (4 corner logs + X braces) to a plank platform at **5.8 m**, a solid plank parapet to 6.9 m, an open band (≤ 1.3 m) under a shingle/bark roof, eaves 8.0, ridge ≤ 8.5; ladder on the inner (village) face inside the footprint; the manned soldier visible at the parapet from the game camera | the bottom 3 m of the legs become a stone plinth-tower (grey stone, 3 x 3), timber above; same box |
+| Storehouse | 6.0 x 4.0 x **3.5** | log-crib walls (notched corners showing log ends), eaves 3.2, **low-pitched** plank-and-bark or turf roof, ridge ≤ 3.8 (17°, not a steep thatch: a steep roof breaks the box); a plank door, sacks/barrels/log pile beside it (inside the footprint) | none in N4 (wood only) |
+| Torch | not a caster (sub-cell, like SH8 actors) | 2.0 m post, iron cresset, flame at ~2.1 m (4b torch) | none |
+| Brazier | not a caster | iron bowl at 1.1 m, 0.8 m wide, on a dry-stone stand (castle-style grey) | is already stone + iron |
+| Alarm bell | not a caster (thin frame) | 3.0 m two-post timber frame with a roofed crossbeam, dark bronze bell ~0.6 m, rope down | none |
+
+- Torch, brazier and bell cast their real (cosmetic) shadow, excluded from the server and the SH7 match like actors
+  (SH8). If the cto/game-dev make them casters instead, the bell box is 1.6 x 0.8 x 3.0 and the art fits it.
+- **Axis-aligned boxes vs the round enclosure:** the server box does not rotate. A wall/gate that is placed rotated
+  (the plan's ring of segments) either snaps to the 4 axes or the game-dev rotates the box; the art never fakes it
+  (a rotated wall over an unrotated shade box is a FAIL of SH7).
+- **Wood vs stone at a glance** (1.7): pointed log tips vs squared coping; warm brown vs cool grey; the stone tier is
+  never lighter-than-day white. Mixed runs (some segments upgraded) must butt cleanly: the stone coping meets the log
+  tips without a gap or overlap > 0.1 m.
+- **Construction and damage looks:** a site being built shows the building's real model rising in 3 stages (footing
+  logs, half height, full), never a grey ghost or wireframe; damage at < 50% HP shows split/missing logs (wood) or
+  chipped coping and cracks (stone); destroyed = a low rubble/log pile at ≤ 0.6 m (its box is gone, so it casts
+  nothing tall). No HP bar floating over buildings (HP shows in the bottom panel on selection).
+- **Animated:** gate leaves swing open/close over 0.8-1.2 s with ease-in/out, hinged at the posts (no snap, no leaf
+  through the post); the bell swings ±25° on its axle with 2-3 decaying swings when rung, clapper lagging the bell;
+  torch/brazier flames flicker (emissive + glow sprite per L1, the pooled light only for the 4 nearest).
+- Textures: the 4a/4b set only (`planks`, `oak_bark`, `pine_bark`, `crypt`/castle stone, `rusty_metal_02` for iron),
+  props ≤ 512 (R3). Instanced per kind, one material per kind and tier (R1/R4). Budgets: building ≤ 2.5k, wall ≤ 300,
+  torch ≤ 200 (section 2).
+
+**5.4 Berry bushes (food nodes)**
+
+- Low, dense shrub 1.0-1.4 m high, 1.5-2 m across (a Poly Haven bush/shrub model, decimated ≤ 1.5k), dark leaves
+  `#2c3a2a`-`#4a5233` with **clusters of dark red-black berries** (`#3e0a0c`-`#5a1420`, glossy roughness 0.3) visible
+  from the game camera: ~20-30 cluster cards per bush. Picked state: the same bush with 0 clusters left (shared
+  material swap / instance attribute, no new mesh), regrowing in 3 visible steps if the game regrows. Not a caster.
+
+**5.5 Build popover icons and resource icons**
+
+- Popover icons (arcade-shop rule): **a render of each building as it stands in the game**, wood tier, from one fixed
+  rig for all (three-quarter, 25° above, long lens, the 1.4 Day key with a soft key light from the upper left, dark
+  stone backdrop of the popover, no text). One icon per buildable: wall, gate, watchtower, torch, brazier, bell,
+  storehouse, settler (a worker with a bundle on his back), stone upgrade (the stone-tier wall segment). Baked offline
+  by a committed script into the game's atlas (≤ 1024², arcade-shop D1), never a live renderer. Costs as text beside
+  the icon, in the arcade-hud serif.
+- Resource icons in the top bar (arcade-hud slots): **food** = a cluster of the same berries on a leaf, **water** = the
+  wooden bucket with a dark water surface, **wood** = two split logs (end grain showing), **stone** = a rough grey
+  block from the quarry; baked from the step's own props with the same rig, 20-24 px in the slot. No emoji, no clip
+  art, no flat-colour symbols.
+- Every message of this step (first-match hints, "wall breached", "not enough wood") sits in the HUD status/info/hint
+  slots; nothing over the 3D view (play-area rule). The popover is the only overlay.
+
+**5.6 Fix from the 4b live check: the vampire at dawn is a black shape on black ground**
+
+Live, vampire side, Dawn 0:09 (`~/nexin-art-work/fang/review/4b-live/09-vampire-after-WD.png`): the open ground is
+~0.06-0.08, the tree's shade under it reads near 0.0 (pitch black), and the own vampire (hidden: × 0.6 darkening plus a
+dark fresnel edge) is a near-black figure on near-black ground: the player can barely find his own character. Seven
+seconds later (08, Dawn 0:16) the ground is lit and he reads fine. Causes: the night-vision grade fades out over the
+first half of dawn while the dawn sun is still too low to light the ground, and the hidden look darkens toward the
+ground's value. Keep the "hidden in shade" read; fix the separation:
+1. **Own-vampire separation floor (hidden or not, every phase, every view):** the vampire's mean luminance differs
+   from the ground 1 m around it by **≥ 0.05**, or its silhouette edge does. Hidden keeps × 0.5 saturation and the
+   cool shift; its darkening is **× 0.6 but never below ground + 0.05**.
+2. **The hidden edge becomes a faint cool moon-rim, not a dark edge:** fresnel term tinted the night-vision highlight
+   `#c9d6ff`, adding ≤ 0.08 luminance at grazing angles only (a lit edge like moonlight on skin, not a glow, no bloom,
+   no halo beyond the mesh). Exposed: the rim is off. The hidden vs exposed difference (≥ 30%, 1.4b) still holds.
+3. **No dip at the phase change:** in the vampire view, open-ground mean never drops below **0.12** during dawn and
+   dusk (the night-vision grade fades out only as fast as the dawn sun brings the ground up); shaded patches keep the
+   1.4a dawn floor (≥ 0.06, the tree shade in 09 is below it, a FAIL of 1.4a).
+4. The human-side view is unchanged (humans never see a hidden vampire).
+
+**Temporary (allowed in 5):** none of the above. The vampire's own step 6 clips, creatures (8) and kennel (8a) are
+later steps. `VILLAGER_DYE` on `fang-hero` stays in game only until the new workers land in this step's deploy.
+
+**Done means (5; art-director checks on the motion recordings, Stronghold/Menagerie renders and live frames):**
+1. Workers read as peasants, not the hero: no coat, no wide hat, no sash; the player picks out his hero among 10
+   villagers from the game camera in under a second (side-by-side frame hero + 2 workers + soldier).
+2. Soldiers read as soldiers: kettle helmet + gambeson + spear or bow, no player colour, distinct from workers and hero.
+3. Every tool and load is in the hand/on the shoulder in every frame of every clip (no float, no drift > 2 cm);
+   two-handed loads touch both palms.
+4. No foot slide: walk 1.3-1.6, jog 3.0, carry 2.1 m/s (playback 0.85-1.15 of native); carry reads loaded (shorter
+   stride, bent back), the body bobs with each step (no rigid upper body over walking legs).
+5. Chop hits the trunk at the contact frame (axe head meets bark, no pass-through); mine/fill/pick/build each
+   recognisable from the game camera as what they gather.
+6. Soldier spear thrust and bow shot readable from the game camera; the arrow leaves the string at the loose frame.
+7. Arrows (in the game, not only the Menagerie): shaft, head, fletching visible, arc, point along their flight, stick
+   where they land; no line, beam, flash or trail.
+8. Watchtower platform clearly above the wall from the game camera (5.8 m floor vs 2.8-3.1 m wall top), the manned
+   soldier visible at the parapet.
+9. Wood vs stone differ at a glance on a mixed run: pointed logs vs squared grey coping, warm vs cool.
+10. Gate opens and closes in ~1 s on its hinges, no snap, no leaf through a post; bell swings and settles when rung.
+11. **Shadows match the boxes:** on the Stronghold and in a game frame at sun shares 0.05, 0.5, 0.95, each building's
+    rendered shadow lies within 0.3 m (x sun projection) of the server box shadow; the SH7 match test with 20 built
+    walls/towers still passes ≥ 99%; no building casts a gabled or lattice shadow where the server has a box.
+12. Build stages, damage (< 50% HP) and rubble look real (logs/stones), never grey ghosts or HP bars over the view.
+13. Berry bushes read as food from the game camera by day and in torch light; picked bushes look picked.
+14. Popover icons are renders of the in-game models from one rig, one atlas; resource icons are baked props in the
+    top-bar slots; no emoji anywhere in the HUD.
+15. Vampire at dawn/dusk (5.6): own vampire separates from the ground by ≥ 0.05 in every phase, hidden edge is a faint
+    cool rim (no glow), open ground ≥ 0.12 through dawn and dusk in the vampire view, tree shade ≥ 0.06; re-shoot the
+    09 frame (Dawn 0:05-0:15, same spot) and show it next to the old one.
+16. Budgets: villager ≤ 4k, building ≤ 2.5k, wall ≤ 300, torch ≤ 200, instanced per kind; credits on /credits for
+    every new source (Peasant Man/Girl via Mixamo are owner-approved pipeline, still listed); no Kenney, no AI, no rips.
+17. No message, tip or banner over the 3D view; only the Build popover overlays it.
+
+Owner check: workers + soldiers static + idle/walk live in the Menagerie, buildings (both tiers, gate and bell
+animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pending owner motion check)` at best.
 
 ### Step 6: Vampire core (art parts)
 
