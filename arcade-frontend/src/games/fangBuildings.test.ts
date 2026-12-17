@@ -267,12 +267,22 @@ describe("arrows (art 5.2, 5.7): a ballistic arc from the loose, pointing along 
     expect(pool.count).toBe(MAX_ARROWS); // pooled (cto R4): never more instances than the pool
     v.dispose();
   });
-  it("one geometry with colours (one draw call for the whole pool), ~0.75 m long", () => {
+  it("one geometry with colours (one draw call for the whole pool), ~1.1 m long (1.5x life size, live review DM7)", () => {
     const g = arrowGeometry();
     g.computeBoundingBox();
-    expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeGreaterThan(0.7);
-    expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThan(0.8);
-    expect(g.getAttribute("color")).toBeTruthy();
+    expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeGreaterThan(1.05);
+    expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThan(1.2);
+    const c = g.getAttribute("color");
+    expect(c).toBeTruthy();
+    // pale fletching and a light shaft: no vertex darker than the iron head, most of them light
+    let light = 0;
+    for (let i = 0; i < c.count; i++) if (c.getX(i) + c.getY(i) + c.getZ(i) > 1.2) light++;
+    expect(light / c.count).toBeGreaterThan(0.5);
+    // the fletching is two-sided: vane normals point both ways round the shaft
+    const n = g.getAttribute("normal"), p = g.getAttribute("position");
+    let out = 0, inn = 0;
+    for (let i = 0; i < n.count; i++) if (p.getZ(i) < -0.85) { const d = n.getX(i) * p.getY(i) - n.getY(i) * p.getX(i); if (d > 0.01) out++; else if (d < -0.01) inn++; }
+    expect(out).toBeGreaterThan(0); expect(inn).toBeGreaterThan(0);
   });
   it("the gate opens in GATE_SECONDS and shuts again", () => {
     let k = 0, t = 0;

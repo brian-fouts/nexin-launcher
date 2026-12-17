@@ -1,8 +1,9 @@
 // Offline bake of Of Fire and Fang's icons (art brief 5.5): every Build popover item is a render of the building as it
 // stands in the game (wood tier, built; the stone upgrade = the stone wall; the settler = the villager carrying
 // firewood), and the top bar's resources are the step's own props (berries, the bucket, split logs, a quarry block).
-// One rig for all: three-quarter view 25 degrees above, a long lens, the Day key from the upper left, a soft sky fill,
-// transparent background (the popover's dark stone shows through). Output: one atlas of 160 px frames ->
+// One rig for all: three-quarter view 25 degrees above, a long lens, the Day key from the upper left (live review: +1
+// stop), a soft sky fill and a soft cool rim from behind so the silhouette separates from the popover's dark stone,
+// each subject framed tight on its own projected outline (not its bounding sphere), transparent background (the popover's dark stone shows through). Output: one atlas of 160 px frames ->
 // public/sprites/of-fire-and-fang-build/shop.json + shop-<hash>.png (save.py). Runs in a browser, never in the game.
 // Run: arcade-frontend dev server with the private art reachable at /art (the villager), open
 // /tools/fang-icon-bake/index.html, wait for window.__bake, save with tools/fang-icon-bake/save.py.
@@ -17,7 +18,9 @@ export const BUILD_ICONS: [string, FangBuild, "wood" | "stone"][] = [
   ["brazier", "brazier", "wood"], ["bell", "bell", "wood"], ["storehouse", "storehouse", "wood"], ["upgrade", "wall", "stone"],
 ];
 const RESOURCES = ["food", "water", "fang-wood", "fang-stone"];
-const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES];
+/** The top bar's phase discs (brief 1.8): forged iron discs, a muted gold sun / a bone crescent moon, seen face on. */
+const PHASES = ["phase-sun", "phase-moon"];
+const KEYS = [...BUILD_ICONS.map((b) => b[0]), "settler", ...RESOURCES, ...PHASES];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.setPixelRatio(1); renderer.setSize(FRAME * 2, FRAME * 2); // 2x, downsampled into the atlas
@@ -25,18 +28,34 @@ renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.A
 renderer.setClearColor(0x000000, 0);
 const scene = new THREE.Scene();
 scene.add(new THREE.HemisphereLight(0xc6d0dc, 0x4a4032, 1.1));
-const key = new THREE.DirectionalLight(0xfff0d8, 2.8); key.position.set(-6, 9, 5); scene.add(key); // upper left
-const rim = new THREE.DirectionalLight(0xb8c4d8, 0.5); rim.position.set(5, 4, -6); scene.add(rim);
+const key = new THREE.DirectionalLight(0xfff0d8, 5.6); key.position.set(-6, 9, 5); scene.add(key); // upper left, +1 stop
+const rim = new THREE.DirectionalLight(0xd4dcec, 2.2); rim.position.set(5, 5, -7); scene.add(rim); // soft rim from behind
+const rim2 = new THREE.DirectionalLight(0xd4dcec, 1.2); rim2.position.set(-7, 3, -5); scene.add(rim2);
 const cam = new THREE.PerspectiveCamera(16, 1, 0.1, 400);
 
-/** Frame `obj` from the fixed rig: azimuth 35 degrees right of front, 25 degrees above, its bounding sphere filling ~88%. */
-function shoot(obj: THREE.Object3D): HTMLCanvasElement {
+/** Frame `obj` from the fixed rig (azimuth 35 degrees right of front, 25 above; `face` = straight on): the camera crops
+ *  (view offset) to the square round the subject's projected vertices, its longer side filling 92% of the frame. */
+function shoot(obj: THREE.Object3D, face = false): HTMLCanvasElement {
   scene.add(obj); obj.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(obj), s = box.getBoundingSphere(new THREE.Sphere());
-  const el = THREE.MathUtils.degToRad(25), az = THREE.MathUtils.degToRad(35);
+  const el = THREE.MathUtils.degToRad(face ? 0 : 25), az = THREE.MathUtils.degToRad(face ? 0 : 35);
   const dist = s.radius / Math.sin(THREE.MathUtils.degToRad(cam.fov / 2)) / 0.94;
+  cam.clearViewOffset();
   cam.position.set(s.center.x + dist * Math.cos(el) * Math.sin(az), s.center.y + dist * Math.sin(el), s.center.z + dist * Math.cos(el) * Math.cos(az));
-  cam.lookAt(s.center); cam.near = dist / 10; cam.far = dist * 10; cam.updateProjectionMatrix();
+  cam.lookAt(s.center); cam.near = dist / 10; cam.far = dist * 10; cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+  const lo = new THREE.Vector2(1, 1), hi = new THREE.Vector2(-1, -1), v = new THREE.Vector3();
+  obj.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.visible) return;
+    const p = m.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) (m as THREE.SkinnedMesh).getVertexPosition(i, v).applyMatrix4(m.matrixWorld);
+      else v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld);
+      v.project(cam); lo.min(new THREE.Vector2(v.x, v.y)); hi.max(new THREE.Vector2(v.x, v.y));
+    }
+  });
+  const F = 1000, side = Math.max(hi.x - lo.x, hi.y - lo.y) / 2 / 0.92 * F, cx = (lo.x + hi.x) / 4 * F + F / 2, cy = F / 2 - (lo.y + hi.y) / 4 * F;
+  cam.setViewOffset(F, F, cx - side / 2, cy - side / 2, side, side); cam.updateProjectionMatrix();
   // the matte from a black and a white backdrop: additive flames and glow keep their light on any popover stone
   const grab = (bg: number) => {
     renderer.setClearColor(bg, 1); renderer.render(scene, cam);
@@ -72,11 +91,11 @@ async function main() {
   out.settler = shoot(gltf.scene);
   // food: a cluster of the bush's berries (its berry material: dark red, glossy) on two leaves
   const food = new THREE.Group(), leafMat = new THREE.MeshStandardMaterial({ color: "#58693f", roughness: 0.7, side: THREE.DoubleSide });
-  const leaf = new THREE.Shape(); leaf.moveTo(0, 0); leaf.quadraticCurveTo(0.05, 0.035, 0.13, 0); leaf.quadraticCurveTo(0.05, -0.035, 0, 0);
+  const leaf = new THREE.Shape(); leaf.moveTo(0, 0); leaf.quadraticCurveTo(0.035, 0.03, 0.075, 0); leaf.quadraticCurveTo(0.035, -0.03, 0, 0); // short leaves: the berries fill the frame
   for (const [ry, x] of [[0.4, -0.02], [-2.6, 0.02]] as const) { const lg = new THREE.ShapeGeometry(leaf, 6); lg.rotateX(-Math.PI / 2); const m = new THREE.Mesh(lg, leafMat); m.rotation.y = ry; m.position.set(x, 0, 0); food.add(m); }
   const berryMat = berryMaterials(tex).berries; berryMat.onBeforeCompile = () => {}; berryMat.customProgramCacheKey = () => "fang-icon-berry";
   for (const [x, y, z] of [[0, 0.02, 0], [0.032, 0.018, 0.01], [-0.03, 0.018, 0.012], [0.008, 0.02, 0.034], [0.01, 0.02, -0.03], [-0.02, 0.016, -0.026], [0.03, 0.016, -0.024], [0.002, 0.048, 0.004], [-0.016, 0.044, 0.018]] as const) {
-    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.019, 1), berryMat); b.position.set(x, y, z); food.add(b);
+    const b = new THREE.Mesh(new THREE.IcosahedronGeometry(0.021, 2), berryMat); b.position.set(x, y, z); food.add(b);
   }
   out.food = shoot(food);
   // water: the staved bucket, iron hoops, a dark water surface
@@ -99,6 +118,30 @@ async function main() {
   const sg = new THREE.BoxGeometry(0.5, 0.32, 0.36, 3, 2, 2), sp = sg.attributes.position;
   for (let i = 0; i < sp.count; i++) { const h = Math.sin(i * 12.9898) * 43758.5453; const n = (h - Math.floor(h) - 0.5) * 0.035; sp.setXYZ(i, sp.getX(i) + n, sp.getY(i) + n * 0.7, sp.getZ(i) - n); }
   sg.computeVertexNormals(); out["fang-stone"] = shoot(mesh(sg, M.stone, [0, 0.16, 0], [0, 0.3, 0]));
+  // phase discs: a forged iron disc with a raised rim; the sun a muted gold boss with eight short rays, the moon a bone
+  // crescent on the darker iron (seen face on, lit by the same key)
+  const ironM = M.iron, gold = new THREE.MeshStandardMaterial({ color: "#c8973f", roughness: 0.45, metalness: 0.6 });
+  const bone = new THREE.MeshStandardMaterial({ color: "#ddd5bf", roughness: 0.6, metalness: 0.05 });
+  const disc = () => {
+    const d = new THREE.Group();
+    d.add(mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 32), ironM, [0, 0, 0], [Math.PI / 2, 0, 0]));
+    d.add(mesh(new THREE.TorusGeometry(0.49, 0.035, 6, 40), ironM, [0, 0, 0.03]));
+    return d;
+  };
+  const sun = disc();
+  sun.add(new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 12).scale(1, 1, 0.45).translate(0, 0, 0.04), gold));
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2, ray = new THREE.ConeGeometry(0.055, 0.15, 4).scale(1, 1, 0.4);
+    const r = new THREE.Mesh(ray.rotateZ(-Math.PI / 2 + a).translate(Math.cos(a) * 0.33, Math.sin(a) * 0.33, 0.04), gold); sun.add(r);
+  }
+  out["phase-sun"] = shoot(sun, true);
+  // the crescent: the full moon's left edge, back along the edge of a disc bitten out of its right side
+  const moon = disc(), cp: THREE.Vector2[] = [], B = new THREE.Vector2(0.13, 0.07);
+  for (let i = 0; i <= 96; i++) { const a = (i / 96) * Math.PI * 2, q = new THREE.Vector2(Math.cos(a) * 0.3, Math.sin(a) * 0.3); if (q.distanceTo(B) > 0.26) cp.push(q); }
+  for (let i = 96; i >= 0; i--) { const a = (i / 96) * Math.PI * 2, q = new THREE.Vector2(B.x + Math.cos(a) * 0.26, B.y + Math.sin(a) * 0.26); if (q.length() < 0.3) cp.push(q); }
+  const cres = new THREE.Shape(cp);
+  moon.add(new THREE.Mesh(new THREE.ExtrudeGeometry(cres, { depth: 0.04, bevelEnabled: true, bevelThickness: 0.015, bevelSize: 0.012, bevelSegments: 2, curveSegments: 32 }).translate(-0.04, -0.02, 0.03), bone));
+  out["phase-moon"] = shoot(moon, true);
   // the atlas
   const rows = Math.ceil(KEYS.length / COLS), atlas = document.createElement("canvas");
   atlas.width = COLS * FRAME; atlas.height = rows * FRAME;

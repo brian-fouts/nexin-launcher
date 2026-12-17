@@ -3,3 +3,4 @@ rig, baked by arcade-frontend/tools/fang-icon-bake (Nexin). Buildings, berries, 
 code (src/art/fangBuildings.ts) with Poly Haven CC0 textures (pine_bark, weathered_planks, jolcham_oak_bark_01,
 stone_brick_wall_001, rusty_metal_02; see public/art-textures/fang/CREDITS.txt). Settler: the game's fang-worker,
 Adobe Mixamo "Peasant Man" (Mixamo terms: rendered output in games).
+Phase discs (phase-sun, phase-moon): forged iron discs made in code (bake.ts) with the rusty_metal_02 texture, gold and bone materials (Nexin).

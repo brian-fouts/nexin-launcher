@@ -456,10 +456,17 @@ export function arrowGeometry(): THREE.BufferGeometry {
     g.deleteAttribute("uv");
     return g.index ? g.toNonIndexed() : g;
   };
+  // art 5.2, live review DM7: ~1.5x life size (1.1 m) so shaft, head and fletching read at the default zoom on grass
+  // and in torch light: a light ash shaft, an iron head, pale grey goose fletching (each vane two-sided)
+  const vane = (k: number, flip: boolean) => {
+    const v = new THREE.PlaneGeometry(0.045, 0.17).translate(0.03, 0, 0);
+    if (flip) v.rotateX(Math.PI); // the back face (normal flipped, same place)
+    return paint(v.rotateX(Math.PI / 2).translate(0, 0, -0.95).rotateZ((k / 3) * Math.PI * 2 + Math.PI / 2), "#d9d6cc");
+  };
   const parts = [
-    paint(new THREE.CylinderGeometry(0.006, 0.006, 0.7, 5).rotateX(Math.PI / 2).translate(0, 0, -0.35), "#a07a4e"),
-    paint(new THREE.ConeGeometry(0.014, 0.05, 4).rotateX(Math.PI / 2).translate(0, 0, 0.025), "#5d6166"),
-    ...[0, 1, 2].map((k) => paint(new THREE.PlaneGeometry(0.02, 0.1).translate(0.014, 0, -0.64).rotateZ((k / 3) * Math.PI * 2), "#7d746a")),
+    paint(new THREE.CylinderGeometry(0.011, 0.011, 1.04, 5).rotateX(Math.PI / 2).translate(0, 0, -0.52), "#d8c39a"),
+    paint(new THREE.ConeGeometry(0.024, 0.08, 4).rotateX(Math.PI / 2).translate(0, 0, 0.04), "#6f757c"),
+    ...[0, 1, 2].flatMap((k) => [vane(k, false), vane(k, true)]),
   ];
   const g = mergeGeometries(parts)!;
   parts.forEach((p) => p.dispose());

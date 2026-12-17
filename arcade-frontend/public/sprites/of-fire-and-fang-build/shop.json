@@ -1,5 +1,5 @@
 {
- "image": "shop-551fbc17.png",
+ "image": "shop-ea68d96f.png",
  "width": 640,
  "height": 640,
  "frames": {
@@ -77,6 +77,18 @@
   },
   "fang-stone": {
    "x": 0,
+   "y": 480,
+   "w": 160,
+   "h": 160
+  },
+  "phase-sun": {
+   "x": 160,
+   "y": 480,
+   "w": 160,
+   "h": 160
+  },
+  "phase-moon": {
+   "x": 320,
    "y": 480,
    "w": 160,
    "h": 160

@@ -572,11 +572,28 @@ export function buildingMaterials(tex: TexCache): BuildingMaterials {
     bark: photoMaterial(tex, 'pine_bark_diff.jpg', 'pine_bark_nor.jpg', { vertexColors: true }),
     plank: photoMaterial(tex, 'planks_diff.jpg', 'planks_nor.jpg', { vertexColors: true, roughness: 0.88 }),
     stone,
-    roof: photoMaterial(tex, 'oak_bark_diff.jpg', 'oak_bark_nor.jpg', { vertexColors: true, tint: '#c9c0b4' }),
+    roof: roofMaterial(photoMaterial(tex, 'oak_bark_diff.jpg', 'oak_bark_nor.jpg', { vertexColors: true, tint: '#c9c0b4' })),
     iron, bronze,
     pitch: photoMaterial(tex, 'pine_bark_diff.jpg', null, { vertexColors: true, tint: '#2c241e', roughness: 0.97 }),
     flame: flameMaterial(),
   }
+}
+
+/** The bark roof without a visible repeat (live review: a grid of light blotches on the storehouse from the game
+ *  camera): the bark is sampled twice, at its own scale and at 0.43x turned 37 degrees, and averaged (macro variation,
+ *  no tile grid), and its brightest flecks are compressed so no spot stands out of the roof. */
+export function roofMaterial(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 fangA = texture2D( map, vMapUv );
+  vec4 fangB = texture2D( map, mat2( 0.8, -0.6, 0.6, 0.8 ) * vMapUv * 0.43 + vec2( 0.37, 0.71 ) );
+  vec4 sampledDiffuseColor = mix( fangA, fangB, 0.5 );
+  sampledDiffuseColor.rgb = min( sampledDiffuseColor.rgb, vec3( 0.07 ) + 0.25 * max( sampledDiffuseColor.rgb - vec3( 0.07 ), vec3( 0.0 ) ) );
+  diffuseColor *= sampledDiffuseColor;
+#endif`)
+  }
+  m.customProgramCacheKey = () => 'fang-roof'
+  return m
 }
 
 /** A built building as a scene object: meshes per material key, the moving parts on their pivots. */
