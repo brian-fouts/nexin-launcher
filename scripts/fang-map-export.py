@@ -11,6 +11,9 @@ samples from the server's sources, so the two never drift.
   arcade-frontend/src/games/fangShadeSamples.json  step 6a (cto SH7 + CL1): the server's shade depth and light level at
                                                  points drawn by a shared PRNG (mulberry32, also in fangShade.ts), so
                                                  only the answers are stored (vitest fangShade.test.ts)
+  arcade-frontend/src/games/fangShadeMask.json   the server's shade_layer at the SH7 shares (one with 20 walls /
+                                                 towers built by place_building) for the harness shadow-mask render
+                                                 (scripts/fang-shade-mask.mjs; the page loads it on demand)
 
 Usage: scripts/fang-map-export.py [--check]   (--check: exit 1 if either file is out of date; test_shared_art.sh)"""
 import json
@@ -96,6 +99,59 @@ def shade_samples():
             "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light}
 
 
+def pack_bits(cells) -> str:
+    """Cell k in byte k >> 3, bit k & 7, base64 (fangShade.unpackBits)."""
+    import base64
+
+    out = bytearray((len(cells) + 7) // 8)
+    for k, v in enumerate(cells):
+        if v:
+            out[k >> 3] |= 1 << (k & 7)
+    return base64.b64encode(bytes(out)).decode()
+
+
+def shade_mask():
+    """SH7 harness: shade_layer (static + buildings) at the 5 shares + one with 20 real walls / towers."""
+    from arcade.tests.test_fang import game
+
+    g = game()
+    s = g.shade
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    rng = mulberry32(7)
+    built = []
+    while len(built) < 20:
+        kind = "tower" if len(built) % 3 == 0 else "wall"
+        x, y, ax = vx - 40 + 80 * rng(), vy - 40 + 80 * rng(), rng() < 0.5
+        b = g.place_building(kind, x, y, along_x=ax, done=True) if g.can_place(kind, x, y, ax) is None else None
+        if b is not None and not isinstance(b, str):
+            built.append(b)
+    allb = list(g.buildings.values())  # the starter village (storehouse, torches) + the 20
+    rows = [b.row() for b in allb]
+    cases = []
+    for c, u in enumerate(SH7_SHARES + (0.3,)):
+        b = fang_sun.bucket_of(u)
+        st = s.static.get(b)
+        dyn = s.dyn.full(b) if c == len(SH7_SHARES) else None
+        cells = [1 if st[k] or (dyn is not None and dyn[k]) else 0 for k in range(s.w * s.h)]
+        az, el = fang_sun.bucket_sun(b)
+        # cells whose centre is inside a caster's own box: nobody stands there, and the drawn solid (a rock sunk in
+        # the ground, a wall) shades its inside only by its back faces, so the inside is left out of the check
+        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"]]
+        if dyn is not None:
+            boxes += [bb.box[:4] for bb in allb if bb.box]
+        solid = [0] * (s.w * s.h)
+        for k in range(s.w * s.h):
+            x, y = s.cell_center(k)
+            if any(x0 <= x <= x1 and y0 <= y <= y1 for x0, y0, x1, y1 in boxes):
+                solid[k] = 1
+        cases.append({"u": u, "bucket": b, "sun": [round(az, 6), round(el, 6)],
+                      "buildings": rows if dyn is not None else [], "layer": pack_bits(cells), "solid": pack_bits(solid)})
+    skip = [0] * (s.w * s.h)
+    for k in s.cover_cells():
+        skip[k] = 1
+    return {"grid": {"x0": s.gx0, "y0": s.gy0, "w": s.w, "h": s.h, "c": s.c}, "covers": pack_bits(skip), "cases": cases}
+
+
 def fang_shade_mod():
     from arcade.games import fang_shade
     return fang_shade
@@ -110,7 +166,8 @@ def files():
     return {OUT / "fangMap.json": fang_maps.export_json(m),
             OUT / "fangSunSamples.json": (json.dumps(sun, indent=1) + "\n").encode(),
             OUT / "fangCrownSamples.json": (json.dumps(fang_crowns.samples(), separators=(",", ":")) + "\n").encode(),
-            OUT / "fangShadeSamples.json": (json.dumps(shade_samples(), separators=(",", ":")) + "\n").encode()}
+            OUT / "fangShadeSamples.json": (json.dumps(shade_samples(), separators=(",", ":")) + "\n").encode(),
+            OUT / "fangShadeMask.json": (json.dumps(shade_mask(), separators=(",", ":")) + "\n").encode()}
 
 
 def main(argv):

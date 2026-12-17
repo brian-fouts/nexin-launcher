@@ -5,7 +5,7 @@
 // when a limit fails. No dependencies: CDP over --remote-debugging-pipe, under scripts/harness.sh.
 //
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
-//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png] [--json]
+//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png] [--json] [--day] (noon instead of night: SH9 by day)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -19,7 +19,7 @@ if (!process.env.NEXIN_HARNESS) { // under scripts/harness.sh: no Chrome, profil
 const CHROME = process.env.CHROME || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const arg = (k, d) => { const i = process.argv.indexOf(`--${k}`); return i < 0 ? d : process.argv[i + 1]; };
 const flag = (k) => process.argv.includes(`--${k}`);
-const url = arg("url", "http://localhost:5300/of-fire-and-fang?bench=1") + `&side=${arg("side", "0")}`;
+const url = arg("url", "http://localhost:5300/of-fire-and-fang?bench=1") + `&side=${arg("side", "0")}` + (flag("day") ? "&phase=day&t=150" : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 25)), throttle = Number(arg("throttle", 4));
 const dpr = Number(arg("dpr", 1)), shot = arg("shot", null);
 
@@ -27,6 +27,9 @@ const dpr = Number(arg("dpr", 1)), shot = arg("shot", null);
 export const LIMITS = [
   ["B1", "draw calls", (r) => r.calls, 250], ["B1", "triangles", (r) => r.triangles, 1500000],
   ["B1", "p95 frame ms (4x throttle)", (r) => r.p95, 50],
+  // SH9: the shadow pass alone (FangScene.shadowProbe: frames with minus without a shadow-map update, gl.finish timed)
+  ["SH9", "shadow pass draw calls", (r) => r.shadow?.calls ?? Infinity, 60], ["SH9", "shadow pass triangles", (r) => r.shadow?.triangles ?? Infinity, 150000],
+  ["SH9", "shadow pass ms (4x throttle)", (r) => r.shadow?.ms ?? Infinity, 2.5],
 ];
 
 // ---------------------------------------------------------------------------------------------------- CDP over a pipe
@@ -74,12 +77,13 @@ async function main() {
   const samples = [];
   for (let i = 0; i < secs; i++) { await sleep(1000); samples.push(await evalJs("JSON.parse(JSON.stringify(window.__fangInfo ?? {}))")); }
   const fr = await evalJs("window.__fangFrames.slice()");
+  const shadow = await evalJs("window.__fangShadowProbe ? window.__fangShadowProbe(30) : null"); // still throttled
   await s("Emulation.setCPUThrottlingRate", { rate: 1 });
   if (shot) writeFileSync(shot, Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64"));
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),
-    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0 };
+    calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow };
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   checks.push({ p: "B1", label: "page errors (console.error, exceptions)", value: errors.length, max: 0, ok: errors.length === 0 });
   for (const e of errors.slice(0, 5)) console.error(`page error: ${e}`);

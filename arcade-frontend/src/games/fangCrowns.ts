@@ -48,8 +48,9 @@ export function rayHits(shape: number, cx: number, cy: number, cz: number, rh: n
 }
 
 /** Unit proxy shapes. The 20-face icosahedron is scaled out so its faces and corners straddle the true sphere
- *  (inradius 0.795, corners 1: x 1.12 puts both within ± 12%); the cone's base polygon likewise (cos 15° = 0.966). */
-export const ICO_SCALE = 1.12;
+ *  (inradius 0.795, corners 1); x 1.18 is the scale the SH7 shadow mask fits best (1.06/1.12/1.18/1.24 measured:
+ *  fewest cells off the server's shadow edge); the cone's base polygon likewise (cos 15° = 0.966). */
+export const ICO_SCALE = 1.18;
 export function proxyGeometries(): Record<number, THREE.BufferGeometry> {
   const ball = new THREE.IcosahedronGeometry(ICO_SCALE, 0);
   const cone = new THREE.ConeGeometry(1 / Math.cos(Math.PI / CONE_SEGMENTS) ** 0.5, 1, CONE_SEGMENTS, 1, false).translate(0, 0.5, 0);

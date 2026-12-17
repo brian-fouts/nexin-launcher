@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import map from "./fangMap.json";
 import samples from "./fangShadeSamples.json";
-import { ClientShade, COVER_R, LIFT, ROOFED, mulberry32, type Box, type ShadeMap } from "./fangShade";
+import { ClientShade, COVER_R, LIFT, ROOFED, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
 import { BUCKETS, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, POOL_EDGE, SHADE_LIGHT, SUN_LIGHT, T_DETECT, light, pool, sunOf } from "./fangSun";
 
 const m = map as unknown as ShadeMap & { play: number[]; village: { x: number; y: number } };
@@ -74,5 +74,25 @@ describe("light (CL1): the same model as fang_sun.py", () => {
     const night = samples.cl1.filter((c) => c.night).flatMap((c) => c.v);
     expect(Math.min(...night)).toBe(MOON_LIGHT * 1000); // moonlight away from the torches
     expect(Math.max(...night)).toBeGreaterThan(T_DETECT * 1000); // and pools near them
+  });
+});
+
+describe("the SH7 harness verdict (scripts/fang-shade-mask.mjs)", () => {
+  it("counts agreement and flags only mismatches away from a shadow edge; skipped cells don't count", () => {
+    const w = 6, h = 4, server = new Uint8Array(w * h), client = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++) for (let i = 0; i < 3; i++) server[j * w + i] = 1; // shade on the west half
+    client.set(server);
+    expect(maskCompare(server, client, w, h)).toMatchObject({ cells: 24, agree: 24, far: 0, pass: true });
+    client[1 * w + 3] = 1; // the shadow one cell longer: at the edge
+    expect(maskCompare(server, client, w, h)).toMatchObject({ agree: 23, far: 0, pass: true });
+    client[2 * w + 5] = 1; // a shaded speck 3 cells into the sun: away from any edge
+    const r = maskCompare(server, client, w, h);
+    expect(r).toMatchObject({ far: 1, pass: false, farAt: [2 * w + 5] });
+    expect(r.depth).toEqual([0, 0, 0, 1, 0, 0, 0]); // the speck's distance to the server's shadow: 3 cells
+    const skip = new Uint8Array(w * h); skip[2 * w + 5] = 1;
+    expect(maskCompare(server, client, w, h, skip)).toMatchObject({ cells: 23, far: 0, pass: true });
+  });
+  it("unpacks the export's bit layers", () => {
+    expect([...unpackBits(btoa(String.fromCharCode(0b101, 0b1)), 10)]).toEqual([1, 0, 1, 0, 0, 0, 0, 0, 1, 0]);
   });
 });

@@ -15,7 +15,7 @@ import { TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMateri
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
-import { KINDS, buildProxies, type Crown } from "./fangCrowns";
+import { KINDS, buildProxies, proxyMaterial, type Crown } from "./fangCrowns";
 import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
@@ -26,6 +26,7 @@ import {
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
+import { sunScene } from "./fangSun";
 
 export const MAP = mapData as any;
 const WORLD = MAP.world[0] as number;
@@ -34,6 +35,9 @@ export const ground = (x: number, y: number) => groundAt(HF, WORLD, x, y);
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** A map point (x east, y north) at ground height + `up`, in scene axes. */
 const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); return v3(sx, ground(x, y) + up, sz); };
+
+/** The ground chunks are also on this layer: the SH7 shadow-mask camera sees only them in its colour pass. */
+export const MASK_LAYER = 5;
 
 /** Follow camera: metres up and back (south) of the player, field of view. */
 export const CAM = { up: 17, back: 15, fov: 42 };
@@ -315,7 +319,7 @@ export class FangScene {
       g.setAttribute("aMix", new THREE.BufferAttribute(mix, 3));
       g.setIndex(idx);
       g.computeVertexNormals();
-      this.keep(new THREE.Mesh(g, mat), false);
+      this.keep(new THREE.Mesh(g, mat), false).layers.enable(MASK_LAYER);
     }
     void CHUNKS;
   }
@@ -369,9 +373,22 @@ export class FangScene {
         ruins.push(roughBox(w, o.h, d, 61 + i, 0.12, o.h * 0.35).translate(p.x, p.y + o.h / 2 - 0.2, p.z));
       }
     });
-    if (rocks.length) this.keep(new THREE.Mesh(mergeGeometries(rocks)!, rock));
-    if (ruins.length) this.keep(new THREE.Mesh(mergeGeometries(ruins)!, crypt));
+    // SH7: the lumpy rock and broken ruin don't fill the server's box, so they cast nothing; a hidden box per occluder
+    // (the server's: footprint, ground at its centre, h up; colorWrite/depthWrite off like the crown proxies) does
+    if (rocks.length) this.keep(new THREE.Mesh(mergeGeometries(rocks)!, rock), false);
+    if (ruins.length) this.keep(new THREE.Mesh(mergeGeometries(ruins)!, crypt), false);
     rocks.concat(ruins).forEach((g) => g.dispose());
+    const boxes = (MAP.occluders as any[]).map((o) => {
+      const [sx, sz] = toScene((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2);
+      return new THREE.BoxGeometry(o.x1 - o.x0, o.h, o.y1 - o.y0).translate(sx, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2) + o.h / 2, sz);
+    });
+    if (boxes.length) {
+      const px = new THREE.Mesh(mergeGeometries(boxes)!, proxyMaterial());
+      px.name = "occluder-proxy";
+      this.keep(px, true);
+      px.receiveShadow = false;
+      boxes.forEach((g) => g.dispose());
+    }
   }
 
   /** Wood nodes (log pile, chopping block, a big readable axe), the quarry (chiselled blocks, broken edges, loose
@@ -415,7 +432,8 @@ export class FangScene {
         }
       } // berry bushes: the artist's bush, instanced by the village (setNodes)
     }
-    const merged = (list: THREE.BufferGeometry[], m: THREE.Material, cast = true) => {
+    // SH7: resource props are not server casters, so they cast nothing here either (what looks shaded is shaded)
+    const merged = (list: THREE.BufferGeometry[], m: THREE.Material, cast = false) => {
       if (!list.length) return;
       this.keep(new THREE.Mesh(mergeGeometries(list)!, m), cast);
       list.forEach((g) => g.dispose());
@@ -653,6 +671,86 @@ export class FangScene {
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */
   info() { const r = this.renderer.info.render; return { calls: r.calls, triangles: r.triangles, programs: this.renderer.info.programs?.length ?? 0 }; }
+
+  /** SH7 harness (scripts/fang-shade-mask.mjs): what the drawn shadow says at the centre of every cell of a grid (1 =
+   *  shaded), for the sun [az, el]. The real light, shadow map, bias and fitted frame (shadowFrame) per tile of `tile`
+   *  metres, which sits well inside the shadow box (± SHADOW_HALF); the ground alone seen from straight above with a
+   *  ShadowMaterial on white, read at each cell centre (dark = shaded). Restores the scene after. */
+  shadowMask(sunAzEl: [number, number], g: { x0: number; y0: number; w: number; h: number; c: number }, tile = 60): Uint8Array {
+    const out = new Uint8Array(g.w * g.h), r = this.renderer, { sun } = this.rig;
+    const n = Math.round(tile / g.c), px = 4, size = n * px, half = (n * g.c) / 2;
+    const rt = new THREE.WebGLRenderTarget(size, size);
+    const cam = new THREE.OrthographicCamera(-half, half, half, -half, 1, 2000);
+    cam.layers.set(MASK_LAYER);
+    const mat = new THREE.ShadowMaterial({ color: 0x000000, opacity: 1 });
+    const was = { bg: this.scene.background, fog: this.scene.fog, ov: this.scene.overrideMaterial, tm: r.toneMapping,
+      cc: r.getClearColor(new THREE.Color()), ca: r.getClearAlpha(), auto: r.shadowMap.autoUpdate };
+    this.scene.background = null; this.scene.fog = null; this.scene.overrideMaterial = mat;
+    r.toneMapping = THREE.NoToneMapping; r.setClearColor(0xffffff, 1); r.shadowMap.autoUpdate = false;
+    sun.intensity = Math.max(sun.intensity, 1);
+    sun.layers.enable(MASK_LAYER); // three only lights with lights on a layer the camera sees
+    const dir = sunScene(...sunAzEl) as [number, number, number];
+    const buf = new Uint8Array(size * size * 4), p = new THREE.Vector3();
+    for (let tj = 0; tj < g.h; tj += n) for (let ti = 0; ti < g.w; ti += n) {
+      const mx = g.x0 + (ti + n / 2) * g.c, my = g.y0 + (tj + n / 2) * g.c;
+      const [sx, sz] = toScene(mx, my), sy = ground(mx, my);
+      const f = shadowFrame(dir, [sx, sy, sz]);
+      sun.target.position.set(...f.target); sun.position.set(...f.pos);
+      sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
+      const sc = sun.shadow.camera;
+      sc.near = f.near; sc.far = f.far; sc.updateProjectionMatrix();
+      cam.position.set(sx, sy + 500, sz); cam.up.set(0, 0, -1); cam.lookAt(sx, sy, sz); cam.updateMatrixWorld();
+      r.setRenderTarget(rt);
+      // three draws into the shadow map what the *viewing* camera's layers hold: first a pass on layer 0 (every
+      // caster) that renders the shadow map, then the ground alone reusing it
+      cam.layers.set(0);
+      r.shadowMap.needsUpdate = true;
+      r.render(this.scene, cam);
+      cam.layers.set(MASK_LAYER);
+      r.shadowMap.needsUpdate = false;
+      r.render(this.scene, cam);
+      r.readRenderTargetPixels(rt, 0, 0, size, size, buf);
+      for (let j = tj; j < Math.min(g.h, tj + n); j++) for (let i = ti; i < Math.min(g.w, ti + n); i++) {
+        const x = g.x0 + (i + 0.5) * g.c, y = g.y0 + (j + 0.5) * g.c;
+        const [cx, cz] = toScene(x, y);
+        p.set(cx, ground(x, y), cz).project(cam);
+        const qx = Math.min(size - 1, Math.max(0, Math.floor(((p.x + 1) / 2) * size)));
+        const qy = Math.min(size - 1, Math.max(0, Math.floor(((p.y + 1) / 2) * size)));
+        out[j * g.w + i] = buf[(qy * size + qx) * 4] < 128 ? 1 : 0;
+      }
+    }
+    r.setRenderTarget(null);
+    sun.layers.disable(MASK_LAYER);
+    this.scene.background = was.bg; this.scene.fog = was.fog; this.scene.overrideMaterial = was.ov;
+    r.toneMapping = was.tm; r.setClearColor(was.cc, was.ca); r.shadowMap.autoUpdate = was.auto;
+    r.shadowMap.needsUpdate = true; // the live frame re-renders its own shadow box next
+    this.gate = new ShadowGate();
+    rt.dispose(); mat.dispose();
+    return out;
+  }
+
+  /** B1/SH9 (scripts/fang-bench.mjs): the shadow pass alone, from the last frame's light: the frame rendered with and
+   *  without a shadow-map update, `n` times each (gl.finish in between, so ms include the GPU); the difference. */
+  shadowProbe(n = 20): { calls: number; triangles: number; ms: number } {
+    const r = this.renderer, gl = r.getContext(), info = r.info.render;
+    const run = (shadow: boolean) => {
+      let calls = 0, tris = 0, ms = 0;
+      for (let i = 0; i < n; i++) {
+        gl.finish();
+        r.info.reset();
+        r.shadowMap.needsUpdate = shadow;
+        const t0 = performance.now();
+        r.render(this.scene, this.camera);
+        gl.finish();
+        ms += performance.now() - t0; calls += info.calls; tris += info.triangles;
+      }
+      return { calls: calls / n, tris: tris / n, ms: ms / n };
+    };
+    run(true); // warm
+    const a = run(true), b = run(false);
+    r.shadowMap.needsUpdate = true;
+    return { calls: Math.round(a.calls - b.calls), triangles: Math.round(a.tris - b.tris), ms: Math.round((a.ms - b.ms) * 100) / 100 };
+  }
 
   destroy() {
     this.disposed = true;

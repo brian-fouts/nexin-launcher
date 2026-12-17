@@ -78,3 +78,48 @@ export class ClientShade {
     return n;
   }
 }
+
+/** A layer packed by scripts/fang-map-export.py (`pack_bits`: cell k in byte k >> 3, bit k & 7, base64). */
+export function unpackBits(b64: string, n: number): Uint8Array {
+  const bin = atob(b64), out = new Uint8Array(n);
+  for (let k = 0; k < n; k++) out[k] = (bin.charCodeAt(k >> 3) >> (k & 7)) & 1;
+  return out;
+}
+
+/** SH7 harness verdict: the drawn mask against the server's layer on the same w x h cells. A mismatch counts as "at an
+ *  edge" when a cell within 1 cell of it (8 neighbours) has the other server value; `skip` cells (roofed covers: the
+ *  server's, no drawn roof yet) are left out. Pass = >= 95% agree and no mismatch away from an edge. */
+export function maskCompare(server: Uint8Array, client: Uint8Array, w: number, h: number, skip?: Uint8Array) {
+  let cells = 0, agree = 0, far = 0;
+  const farAt: number[] = [];
+  const depth = [0, 0, 0, 0, 0, 0, 0]; // far mismatches by Chebyshev distance (cells) to the other server value
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = j * w + i;
+    if (skip?.[k]) continue;
+    cells++;
+    if (server[k] === client[k]) { agree++; continue; }
+    let edge = false;
+    for (let dj = -1; dj <= 1 && !edge; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && a < w && b >= 0 && b < h && server[b * w + a] !== server[k]) { edge = true; break; }
+    }
+    if (!edge) {
+      far++;
+      if (farAt.length < 20) farAt.push(k);
+      // how deep inside its server region: rings out to the first cell of the other server value
+      let d = 2;
+      for (; d < 6; d++) {
+        let hit = false;
+        for (let dj = -d; dj <= d && !hit; dj++) for (let di = -d; di <= d; di++) {
+          if (Math.max(Math.abs(di), Math.abs(dj)) !== d) continue;
+          const a = i + di, b = j + dj;
+          if (a >= 0 && a < w && b >= 0 && b < h && server[b * w + a] !== server[k]) { hit = true; break; }
+        }
+        if (hit) break;
+      }
+      depth[Math.min(d, 6)]++;
+    }
+  }
+  const share = cells ? agree / cells : 1;
+  return { cells, agree, share, far, farAt, depth, pass: share >= 0.95 && far === 0 };
+}

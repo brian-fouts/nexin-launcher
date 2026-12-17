@@ -244,7 +244,10 @@ function playPage(gi: GameInfo) {
   void lastRoom;
 }
 
-if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("bench")) {
+if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
+  // Of Fire and Fang's SH7 shadow-mask check (no server: fangShadeMaskPage.ts), for scripts/fang-shade-mask.mjs
+  import("./games/fangShadeMaskPage").then(({ shadeMaskPage }) => shadeMaskPage(app));
+} else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("bench")) {
   // Of Fire and Fang's bench scene (no server: fangBenchPage.ts), for scripts/fang-bench.mjs (cto B1)
   import("./games/fangBenchPage").then(({ benchPage }) => benchPage(app));
 } else if (launch.slug === "skimmer-skirmish" && new URLSearchParams(location.search).has("bench")) {

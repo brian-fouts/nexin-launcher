@@ -223,6 +223,7 @@ export default function fang(c: GameCtx): GameClient {
       scene.draw(now, dt, units, look, { side: me?.side ?? HUMANS, uid: me?.u, hidden: !!me?.hidden, timeFactor: factor(speed) });
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
+      (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
     },
 
     busy: () => scene.status === "loading",
