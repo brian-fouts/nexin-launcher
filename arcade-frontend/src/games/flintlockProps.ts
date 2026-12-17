@@ -31,13 +31,13 @@ export function dotTexture(n = 32): THREE.DataTexture {
   return t;
 }
 
-/** The gun's bore: the blunderbuss barrel, 0.062 m across (docs/art/menagerie.md; its bell mouth is 0.171 m). A ball
- *  never draws wider than this (art-director round 2: the ball was bigger than the bell). */
-export const BORE_M = 0.062;
-/** Shot balls (AD8): dark lead, lit (roughness/metalness), radius in world units (a ball fills the bore, a pellet is
- *  smaller), a little long along the flight. */
-export const BALL_LOOK = { ball: "#3a3632", pellet: "#2e2a27", ballR: (BORE_M / 2) * UNITS_PER_M, pelletR: 0.6 * (BORE_M / 2) * UNITS_PER_M,
-  stretch: 1.4, mat: { roughness: 0.4, metalness: 0.6 } } as const;
+/** The blunderbuss bell mouth, 0.171 m across: a tracer is never drawn wider (art-director round 2). */
+export const BELL_M = 0.171;
+/** Shot balls are hot tracers (docs/art/flintlock-flags.md "Shots in flight"; feedback 2026-12-17 AD5): unlit
+ *  `#ffd9a0`, pellets dimmer, stretched along the flight (x3 balls, x2 pellets). The AD8 dark lead ball capped at the
+ *  bore (1.3 units) was invisible in play (c9040634), so the radius is the brief's, capped at the bell mouth. */
+export const BALL_LOOK = { ball: "#ffd9a0", pellet: "#d9a070", ballR: (BELL_M / 2) * UNITS_PER_M, pelletR: 3,
+  stretch: 3, pelletStretch: 2 } as const;
 
 /** A fixed-size instanced batch: begin(), add() per thing this frame, end(). */
 export class Batch {
@@ -143,9 +143,9 @@ export class Props {
     this.glow = new Particles(1400, dot, true);
     this.smoke = new Particles(900, dot, false);
     this.group.add(this.glow.points, this.smoke.points);
-    // musket balls and pellets: small dark lead, lit like the irons (AD8: never a flat unlit disc), a little long along
-    // their flight; the muzzle flash and smoke come from the gun (longGuns.ts); shells and bombs are iron balls
-    this.balls = new Batch(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: "#ffffff", ...BALL_LOOK.mat }), 400, "ff-balls");
+    // musket balls and pellets: unlit hot tracers stretched along their flight (AD5; round enough not to read as a
+    // polygon); the muzzle flash and smoke come from the gun (longGuns.ts); shells and bombs are iron balls
+    this.balls = new Batch(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshBasicMaterial({ color: "#ffffff" }), 400, "ff-balls");
     this.balls.mesh.setColorAt(0, new THREE.Color(BALL_LOOK.ball));
     this.irons = new Batch(new THREE.SphereGeometry(1, 10, 8), new THREE.MeshStandardMaterial({ color: "#2a2826", roughness: 0.45, metalness: 0.7 }), 64, "ff-irons");
     this.group.add(this.balls.mesh, this.irons.mesh);
@@ -256,13 +256,13 @@ export class Props {
     for (const p of g.pr ?? []) {
       let [, x, y, z] = p;
       const [id, , , , vx, vy, vz, k] = p;
-      if (k !== "tar" && this.launches.offset(id, x, y, now, off)) { x += off.x; y += off.y; z += off.z; }
+      if (k !== "tar" && this.launches.offset(id, x, y, now, off, vx, vy)) { x += off.x; y += off.y; z += off.z; }
       v.set(vx, vz, vy);
       const sp = v.length() || 1;
       if (k === "ball" || k === "pellet") {
         q.setFromUnitVectors(s.set(1, 0, 0), v.divideScalar(sp));
-        const r = k === "pellet" ? BALL_LOOK.pelletR : BALL_LOOK.ballR;
-        m.compose(s.set(x, z, y), q, v.set(r * BALL_LOOK.stretch, r, r));
+        const pel = k === "pellet", r = pel ? BALL_LOOK.pelletR : BALL_LOOK.ballR;
+        m.compose(s.set(x, z, y), q, v.set(r * (pel ? BALL_LOOK.pelletStretch : BALL_LOOK.stretch), r, r));
         this.balls.add(m, c.set(k === "pellet" ? BALL_LOOK.pellet : BALL_LOOK.ball));
       } else if (k === "tar" && this.pots) {
         q.setFromEuler(new THREE.Euler(now / 160, now / 230, 0));

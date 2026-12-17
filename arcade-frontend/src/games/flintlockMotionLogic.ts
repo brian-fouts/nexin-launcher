@@ -67,3 +67,10 @@ export function moveAt(m: Move, t: number, dt: number, cx: number, cy: number, f
 export function flatYard(cols: number, rows: number): string[] {
   return Array.from({ length: rows }, (_, r) => (r === 0 || r === rows - 1 ? "#".repeat(cols) : `#${"0".repeat(cols - 2)}#`));
 }
+
+/** The preview's shot (server speeds, arcade-backend flintlock.py GUNS): the crank fires volley balls; other moves
+ *  fire the picked gun (&gun=musket: single musket balls; default blunderbuss pellets). */
+export function previewShot(crank: boolean, gun: string | null): { k: "ball" | "pellet"; speed: number } {
+  if (crank) return { k: "ball", speed: 1900 };
+  return gun === "musket" ? { k: "ball", speed: 2600 } : { k: "pellet", speed: 1500 };
+}

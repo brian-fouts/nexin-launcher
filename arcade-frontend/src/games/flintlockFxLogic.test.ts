@@ -54,10 +54,11 @@ describe("balls leave the muzzle (89006b01, AD8)", () => {
   it("a new ball near a fresh shot starts on its muzzle offset and eases onto the server path in BALL_EASE", () => {
     const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
     b.add(100, 100, 12, -6, 9, 1000);
-    expect(b.offset(7, 130, 100, 1050, o)).toBe(true);
-    expect([o.x, o.y, o.z]).toEqual([12, -6, 9]);
+    // first seen 30 units down its path: drawn on the muzzle (origin + offset), not where the server has it
+    expect(b.offset(7, 130, 100, 1050, o, 2600, 0)).toBe(true);
+    expect([130 + o.x, 100 + o.y, o.z]).toEqual([112, 94, 9]);
     expect(b.offset(7, 160, 100, 1050 + BALL_EASE / 2, o)).toBe(true);
-    expect(o.x).toBeCloseTo(6);
+    expect(o.x).toBeCloseTo(-9);
     expect(b.offset(7, 200, 100, 1050 + BALL_EASE, o)).toBe(false);
   });
 
@@ -65,9 +66,17 @@ describe("balls leave the muzzle (89006b01, AD8)", () => {
     const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
     b.add(0, 0, 1, 0, 0, 0);
     b.add(1000, 0, 2, 0, 0, 0);
-    expect(b.offset(1, 990, 10, 100, o) && o.x).toBe(2);
+    expect(b.offset(1, 990, 10, 100, o) && o.x).toBe(2 + 10); // the muzzle offset plus the way back to its origin
     expect(b.offset(2, 5000, 0, 100, o)).toBe(false);
     expect(b.offset(3, 0, 0, LAUNCH_AGE + 1, o)).toBe(false);
+  });
+
+  it("a ball flying toward or past a shot's origin is not that shot's ball", () => {
+    const b = new BallLaunches(), o = { x: 0, y: 0, z: 0 };
+    b.add(0, 0, 1, 0, 0, 0);
+    expect(b.offset(1, 200, 0, 50, o, -2600, 0)).toBe(false); // incoming, not leaving
+    expect(b.offset(2, 200, 150, 50, o, 2600, 0)).toBe(false); // its line passes 150 units off the origin
+    expect(b.offset(3, 200, 10, 50, o, 2600, 0)).toBe(true); // on its way out
   });
 
   it("forgets balls after 5 s; the ring holds LAUNCH_SLOTS shots", () => {

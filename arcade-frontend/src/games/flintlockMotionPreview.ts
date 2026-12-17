@@ -2,13 +2,14 @@
 // a frame): the real FlintScene and Gunner (the game's own clips, leg blend, bodies, muzzle flash and balls) at the game
 // camera, fed a scripted Gunner on a flat yard, no server (flintlockMotionLogic.ts). Buttons pick a move; with none
 // picked the page cycles through them. Options (0/1): &move=<id> (MOVES), &fire=1 shots while moving, &close=0 a low
-// close-up camera; &zoom=<n> the game camera moved n times closer along its own line of sight (same angle and fov).
+// close-up camera; &zoom=<n> the game camera moved n times closer along its own line of sight (same angle and fov);
+// &gun=musket: the non-crank moves fire musket balls (default blunderbuss pellets; the crank is the volley gun).
 // The page counts its drawn frames in the canvas's data-frames (the recorder checks the page is drawing). For the
 // art-director's step 4 motion review (art AD6) and scripts/ctf-motion.py.
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import type { Static } from "./flintlockLogic";
 import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
-import { JUMP, MOVES, cycleAt, flatYard, moveAt, moveLength, type Move } from "./flintlockMotionLogic";
+import { JUMP, MOVES, cycleAt, flatYard, moveAt, moveLength, previewShot, type Move } from "./flintlockMotionLogic";
 
 export function motionPreviewPage(app: HTMLElement) {
   const q = new URLSearchParams(location.search);
@@ -49,7 +50,8 @@ export function motionPreviewPage(app: HTMLElement) {
   addEventListener("resize", size);
   fs.arena(st);
   // balls from the scripted shots, flown like the server's (no gravity over this short a hop)
-  type Ball = { id: number; x: number; y: number; z: number; vx: number; vy: number; t0: number };
+  type Ball = { id: number; x: number; y: number; z: number; vx: number; vy: number; t0: number; k: string };
+  const gun = q.get("gun");
   const balls: Ball[] = [];
   let ballId = 0, last = t0, cur: Move | null = null, frames = 0, started = -1, lastX = cx, lastY = cy;
   const g = { fl: [], pu: [], br: [], m: [], kg: [], pr: [] as unknown[] };
@@ -72,10 +74,11 @@ export function motionPreviewPage(app: HTMLElement) {
     if (f.shot) {
       const ox = f.x + Math.cos(f.a) * 24, oy = f.y + Math.sin(f.a) * 24;
       fs.shot("gunner", now, ox, oy);
-      balls.push({ id: ++ballId, x: ox, y: oy, z: fs.ground(ox, oy) + GUN_Z, vx: Math.cos(f.a) * 1500, vy: Math.sin(f.a) * 1500, t0: now });
+      const sh = previewShot(!!m.crank, gun);
+      balls.push({ id: ++ballId, x: ox, y: oy, z: fs.ground(ox, oy) + GUN_Z, vx: Math.cos(f.a) * sh.speed, vy: Math.sin(f.a) * sh.speed, t0: now, k: sh.k });
     }
     while (balls.length && now - balls[0].t0 > 500) balls.shift();
-    g.pr = balls.map((b) => { const s = (now - b.t0) / 1000; return [b.id, b.x + b.vx * s, b.y + b.vy * s, b.z, b.vx, b.vy, 0, m.crank ? "ball" : "pellet", 0]; });
+    g.pr = balls.map((b) => { const s = (now - b.t0) / 1000; return [b.id, b.x + b.vx * s, b.y + b.vy * s, b.z, b.vx, b.vy, 0, b.k, 0]; });
     // a new move starts on the Gunner (the follow's easing would pan in from the last spot over the first frames)
     // and whenever the Gunner jumps (a respawn, or the first frames of a move under a recorder's clock)
     const jump = Math.hypot(f.x - lastX, f.y - lastY) > JUMP;

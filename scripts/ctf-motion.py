@@ -12,7 +12,7 @@ and <out>/index.json. Sound is muted (--mute-audio).
 
 Needs Python 3 with playwright + Pillow and Google Chrome (venv: ~/nexin-art-work/motion-venv).
 Usage: ctf-motion.py <out dir> [--base http://localhost:5173] [--moves forward,strafe-right,...] [--fps 15]
-       [--fire 1] [--close 0] [--zoom 6] [--fixed 2]
+       [--fire 1] [--close 0] [--zoom 6] [--fixed 2] [--gun musket]
 Filming starts 1.5 s into each move (die 1 s) (strip labels are seconds into the move). Lengths follow flintlockMotionLogic.ts filmSeconds: 4 s per move, the turn 8 s (a full aim sweep), die 10 s (fall,
 7 s down, respawn). --zoom moves the game camera n times closer along its own line of sight (same angle and fov), so
 the Gunner stands about 300 px tall at 960x640. A move whose page stops drawing (data-frames not advancing, seen once
@@ -60,6 +60,7 @@ def film(b, a, mv):
     # the fake clock goes in before the page's first frame (installed on a running frame loop, the loop was sometimes lost)
     page.clock.install()
     fixed = f"&fixed={a.fixed}" if a.fixed else ""
+    fixed += f"&gun={a.gun}" if a.gun else ""
     page.goto(f"{a.base}/capture-the-flag?preview=motion&move={mv}&fire={a.fire}&close={a.close}&zoom={a.zoom}{fixed}")
     for _ in range(1200):  # the art loads in real time; frames advance only with the fake clock
         page.clock.run_for(100)
@@ -106,6 +107,7 @@ def main(argv=None):
     ap.add_argument("--close", default="0")
     ap.add_argument("--zoom", default="6")
     ap.add_argument("--fixed", default="")
+    ap.add_argument("--gun", default="", help="musket: non-crank moves fire musket balls (default pellets)")
     a = ap.parse_args(argv)
     from playwright.sync_api import sync_playwright
     index = []
