@@ -400,3 +400,19 @@ solved from the margin formula for a target margin in the band (no simulation). 
 (R2: one attempt each); the L1 hint is S7's. `test_shroom_branches.py -s` prints the step-17 table.
 Note for step 16: with 2.34 tiles/s, 2 x 55 / 2.34 = 47 s, so S5's 50 s floor needs a 50-55 tile branch plus 3-4
 hazards; 35-45 tile branches can't reach 50 s with the S5 formula.
+
+### Branch v2 numbers (plan step 16, level-designer, 2026-12-17)
+
+`DETOUR_AIM` 52 -> 60 s ("about a minute"): the length pick now takes the longest branch inside S5. Seeds unchanged,
+every level still builds on its first try. `pytest -s arcade/tests/test_shroom_branches.py`:
+
+| L | junction | len | hazards | density (route) | min margin (x level) / hard | extra | route + extra |
+|---|---|---|---|---|---|---|---|
+| 1 | 67% | 55 | 3: 3 cross | 0.055 (0) | 3.31 (x0.83) / 2.59 | 51.6 s | 305 s |
+| 2 | 75% | 55 | 4: 3 volley, cross | 0.073 (0.024) | 2.61 (x0.87) / 2.22 | 52.8 s | 304 s |
+| 3 | 70% | 55 | 4: 3 volley, flail | 0.073 (0.024) | 1.81 (x0.82) / 1.41 | 54.4 s | 307 s |
+| 4 | 73% | 55 | 3: 2 volley, flail | 0.055 (0) | 1.28 (x0.80) / 0.82 | 53.2 s | 353 s |
+| 5 | 76% | 55 | 4: cross, 2 dragon, flail | 0.073 (0.024) | 0.92 (x0.84) / 0.63 | 56.3 s | 386 s |
+
+All 20 sweep seeds per level hold S1-S5 and B3-B5. First 6 branch tiles are on the junction's screen on every level.
+The L1 hint is S7's.

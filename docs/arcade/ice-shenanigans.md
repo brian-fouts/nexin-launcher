@@ -324,3 +324,31 @@ accepted on its first try; step 16 picks the final knobs and seeds).
 - `cap` (evenly spread subset), `ease` (first n of a kind slower), `special_max` (route share of f + m + u).
 - `icegen.survey(level, lake)` measures all of this from the map; `test_ice_levels_brief.py` checks the brief's table
   and prints it (`-s`) for step 17. Bunny Slope is byte-identical. All 9 Ice + 5 Shroom levels build in ~0.2 s.
+
+### Step 16 result (level-designer, 2026-12-17)
+
+Seeds/first from a <= 1 min offline search per level (each found in < 3 s); `first` is each seed's first accepted
+attempt, so every level builds on its first try (ICE_MAPS_SHA256 updated). Table:
+`pytest -s arcade/tests/test_ice_levels_brief.py`. W = the brief's box formula on hard (wolves/goblins 70 u/s x speed +
+TURN_PAUSE, centaurs 200 u/s + rest, troll = wind-up).
+
+| L | seed/first | lanes . / m / f (m u) | monsters | share | lake | W hard first-two / all (brief) |
+|---|---|---|---|---|---|---|
+| 1 | 7/4 | 5 / - / - (94) | 5 wolf | 0.00 | - | - / 1.82 (1.5) |
+| 2 | 1/3 | 5 / 5 / - (94) | 5 wolf | 0.15 | m 18x11, 0 monsters | - / 1.76 (1.5) |
+| 3 | 1/0 | 5 / 5 / 5 (94, f 63) | 5 wolf | 0.21 | f 17x11, 0 monsters | - / 1.79 (1.5) |
+| 4 | 15/30 | 4 / 4 / 4 (62, f 31) | 8 wolf+pack | 0.25 | - | pack 1.68 (1.5) / 0.30 (1.2) GAP |
+| 5 | 3/13 | 4 / 4 / 4, u 5 (62) | 9 wolf+pack | 0.29 | u 5 wide x 22 | - / 0.28 (1.2) GAP |
+| 6 | 4/13 | 4 / 4 / 4 (62) | 10 +centaur | 0.33 | - | centaur 2.44 (1.5) / 0.28 (1.0) GAP |
+| 7 | 1/13 | 3 / 4 / 3 (m 62) | 11 all 4 | 0.37 | - | troll 0.41 (1.5) GAP / 0.28 (0.8) GAP |
+| 8 | 8/5 | 3 / 4 / 3 (m 62) | 12 all 4 | 0.42 | - | - / 0.27 (0.8) GAP |
+| 9 | 12/16 | 3 / 3 / 3 (m 30) | 17 all 4 | 0.43 | - | - / 0.24 (0.6) GAP |
+
+- L2/L3 use the `wolves` knob (Bunny Slope's whole-lane wolves, speed 0.5-0.6), so every monster's W hard is >= 1.5 s.
+- Special share climbs L2 -> L9; from L7 on, every kind met so far is present.
+- GAP, needs the generator (game-dev): from L4 on, rolled wolves pace only the middle 3 tiles (64 u) at speed ~1.0, so
+  W hard at mid-lane is ~0.3 s. No knob reaches the "all" column. `ease` covers only one kind, and the speed field the
+  column would need (0.24 on L4, 0.5 on L9) means crawling wolves. The fix: whole-lane wolf paths in 4/3-tile lanes,
+  with the speed solved from the column's W (as shroomgen does for its hazards). Same for short goblin files.
+  Trolls: the wind-up is 0.6 - 0.35 x hard (0.41 s on L7), against 1.5 for the first two. That needs a wind-up knob
+  or a troll W the game-designer defines.

@@ -61,7 +61,7 @@ GUNS = {
     "volley": {"name": "Volley gun", "kind": "burst", "dmg": 11, "every": 0.2, "balls": 15, "speed": 1900,
                "range": 1000, "reload": 2.0, "spread": 1.5, "slow": 0.5, "best": (250, 760),
                "about": "Hold to crank: a ball of {dmg} damage every {every} s (up to {balls}), walking slowly."},
-    "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 35, "frag": 8, "r": 90, "frag_r": 190, "range": 900,
+    "mortar": {"name": "Mortar gun", "kind": "lob", "dmg": 35, "frag": 8, "r": 90, "frag_r": 190, "range": 650,
                "reload": 2.0, "best": "over walls and groups",
                "about": "Lobs a shell to the cursor: {dmg} where it lands, {frag} around it."},
 }

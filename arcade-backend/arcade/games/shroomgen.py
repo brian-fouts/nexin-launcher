@@ -83,7 +83,7 @@ BRANCH_DENSITY = 1.5  # S4: hazards per tile >= 1.5 x the route's over DENSITY_S
 DENSITY_SPAN = 20
 BRANCH_MARGIN = (0.75, 1.0)  # S4: the branch's minimum margin(hazard, 1), x the level's route minimum (min_margin)
 DETOUR = (50.0, 70.0)  # S5: extra(...) seconds the detour costs
-DETOUR_AIM = 52.0  # the branch length is picked so the detour costs about this (inside DETOUR)
+DETOUR_AIM = 60.0  # the branch length is picked so the detour costs about this (inside DETOUR): "about a minute" (c6a3f48d)
 BRANCH_BAND = 6  # B5: every branch tile >= 6 tiles (Chebyshev) from every band tile; junction >= 6 route tiles from a band
 BRANCH_KINDS = ("cross", "volley", "flail", "dragon")  # a necromancer's room doesn't fit a 1-wide dead end
 WHAT = {"cross": "a mutant", "volley": "an archer's arrow", "flail": "a troll's flail", "haunt": "a necromancer",

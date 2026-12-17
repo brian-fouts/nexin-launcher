@@ -140,9 +140,21 @@ def test_bots_against_a_strafing_target(d, want):
 def test_the_brief_table_within_a_fifth_of_a_second():
     """Done means 7 (the review's check), perfect rows: every cell within 0.2 s of the brief's "after" table."""
     brief = {"musket": [2.0] * 7, "blunderbuss": [1.2, 1.2, 2.4, None, None, None, None],
-             "volley": [1.8, 1.8, 1.8, 1.8, 1.8, 2.0, 2.6], "mortar": [4.0] * 6 + [None]}
+             "volley": [1.8, 1.8, 1.8, 1.8, 1.8, 2.0, 2.6], "mortar": [4.0] * 5 + [None, None]}
     t = table()
     for g, cells in brief.items():
         for d, want in zip(DISTS, cells):
             have = t[g][d]
             assert (have is None) == (want is None) and (want is None or abs(have - want) <= 0.2), (g, d, have, want)
+
+
+def test_mortar_range_stays_on_screen_and_out_of_the_musket_band():
+    """Mortar range brief (feedback 2026-12-17, Done means 5): range 650 < VIEW (760) and < the musket's band start;
+    the TTK row reads "-" at 760 and 1000, and the Armory text is built from GUNS."""
+    m = F.GUNS["mortar"]
+    assert m["range"] == 650
+    assert m["range"] < F.VIEW and m["range"] < F.GUNS["musket"]["best"][0]
+    row = table()["mortar"]
+    print("mortar range", m["range"], "| perfect TTK", " ".join("-" if v is None else f"{v:.1f}" for v in row.values()))
+    assert row[760] is None and row[1000] is None and all(row[d] is not None for d in DISTS if d <= 650)
+    assert m["desc"] == F.gun_desc(m)

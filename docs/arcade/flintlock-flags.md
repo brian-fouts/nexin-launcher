@@ -1454,3 +1454,7 @@ tps: "mortar gun's range is too long".
 **Done means:**
 5. `GUNS["mortar"]["range"] == 650`, and the Armory text reads it from GUNS. A math test prints the TTK row with "-"
    at 760 and 1000, and asserts 650 < VIEW and < the musket's band start (760).
+
+**Step 16 (level-designer, 2026-12-17):** `GUNS["mortar"]["range"]` 900 -> 650. Perfect TTK row 150-600: 4.0 s each,
+760 and 1000 "-"; bot 4.0 to 600; strafe 6/8/10/10/12 to 600. `test_mortar_range_stays_on_screen_and_out_of_the_musket_band`
+prints it and asserts 650 < VIEW (760) and < the musket band start (760); every band test is unchanged.

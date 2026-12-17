@@ -948,7 +948,7 @@ def test_the_brief_numbers_for_guns_and_gadgets():
             G["blunderbuss"]["range"]) == (8, 12, 7, 110, 390)
     assert (G["volley"]["balls"], G["volley"]["dmg"], G["volley"]["spread"], G["volley"]["every"], G["volley"]["range"],
             G["volley"]["slow"]) == (15, 11, 1.5, 0.2, 1000, 0.5)
-    assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 900)
+    assert (G["mortar"]["dmg"], G["mortar"]["frag"], G["mortar"]["r"], G["mortar"]["frag_r"], G["mortar"]["range"]) == (35, 8, 90, 190, 650)
     assert (F.MANTLET_HP, F.RESPAWN, F.SHIELD, F.SWAP_LOCK) == (200, 6.0, 5.0, 0.0)
     assert "200 HP" in F.GADGETS["mantlet"]["desc"]
     assert (F.BOMB, F.KEG, F.TONIC) == ((120, 20, 220), (200, 40, 260), (50, 7.0))

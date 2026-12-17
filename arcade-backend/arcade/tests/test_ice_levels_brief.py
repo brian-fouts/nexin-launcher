@@ -10,7 +10,7 @@ import time
 import pytest
 
 from arcade import catalog
-from arcade.games import icegen, levels, shroomgen
+from arcade.games import escape, icegen, levels, shroomgen
 from arcade.games.levels import ICE, ICE_LEVELS
 
 NAMES = ["Bunny Slope", "Mirror Lake", "Zig and Zag", "Frostbite Run", "Black Ice Bend", "Glacier Maze",
@@ -26,6 +26,34 @@ NEW = {2: ("surface", "m"), 3: ("surface", "f"), 4: ("kind", "pack"), 5: ("surfa
        7: ("kind", "troll"), 8: ("ripples", None)}
 HINT_WORD = {2: "MIRROR", 3: "FAST", 4: "goblin", 5: "black ice", 6: "centaur", 7: "troll", 8: "ripple"}
 IDS = [f"L{i + 1}" for i in range(9)]
+
+
+# W hard (s) per the brief's column: (first two of the level's new monster kind, all monsters); None = "-"
+W_BRIEF = [(1.5, 1.5), (None, 1.5), (None, 1.5), (1.5, 1.2), (None, 1.2), (1.5, 1.0), (1.5, 0.8), (None, 0.8), (None, 0.6)]
+NEW_KIND = {4: "pack", 6: "centaur", 7: "troll"}
+HIT = escape.R + escape.ENEMY_R
+
+
+def window(e, mult=1.25):
+    """The 2026-12-11 box formula (safe window, s) at the worst line across a mover's path, on hard (enemy x 1.25):
+    (span - 2 hit - file) / v + pause - 2 hit / ice speed. Wolves and goblin files pace at 70 u/s x speed with
+    TURN_PAUSE; centaurs gallop at 200 u/s x speed and rest `rest` s; a troll's window is its wind-up (the tell)."""
+    sp = e.get("speed", 1.0) * mult
+    if e["type"] == "guard":
+        return e.get("windup", 0.0)
+    (ac, ar), (bc, br) = e["path"] if e["type"] in ("patrol", "pack") else (e["a"], e["b"])
+    span = (abs(bc - ac) + abs(br - ar)) * escape.T
+    if e["type"] == "charge":
+        return (span - 2 * HIT) / (200 * sp) + e.get("rest", 1.0) - 2 * HIT / escape.ICE_SPEED
+    file = (e.get("n", 1) - 1) * e.get("gap", 0.9) * escape.T if e["type"] == "pack" else 0.0
+    return (span - 2 * HIT - file) / (70 * sp) + escape.TURN_PAUSE - 2 * HIT / escape.ICE_SPEED
+
+
+def windows(L, lv):
+    """(W of the first two of the level's new kind or None, min W of every monster)."""
+    new = NEW_KIND.get(lv)
+    first2 = [window(e) for e in L["enemies"] if icegen.KIND_OF[e["type"]] == new][:2] if new else []
+    return (min(first2) if first2 else None), min(window(e) for e in L["enemies"])
 
 
 def _survey(i):
@@ -140,6 +168,27 @@ def test_cap_ease_and_need_knobs():
     assert first_pack(L)["speed"] == pytest.approx(round(first_pack(L0)["speed"] * 0.5, 2))
 
 
+def test_special_ice_share_climbs_from_mirror_lake_to_the_long_freeze():
+    """Brief: special share climbs L2 -> L9 (each level's limit is in SHARE)."""
+    shares = [sv["share"] for sv in SV[1:]]
+    assert shares == sorted(shares) and shares[0] > 0, shares
+
+
+def test_every_kind_met_so_far_is_on_each_level():
+    assert [set(sv["kinds"]) for sv in SV] == KINDS
+
+
+@pytest.mark.parametrize("i", range(3), ids=IDS[:3])
+def test_wolves_leave_l1s_window_on_the_five_tile_levels(i):
+    """Brief W column L1-L3: every monster W hard >= 1.5 s (L2/L3 wolves pace the whole lane, like Bunny Slope's)."""
+    assert all(window(e) >= 1.5 for e in ICE[i]["enemies"]), [round(window(e), 2) for e in ICE[i]["enemies"]]
+
+
+@pytest.mark.parametrize("lv", [4, 6], ids=["L4 pack", "L6 centaur"])
+def test_the_first_two_of_a_new_moving_kind_leave_a_one_and_a_half_second_window(lv):
+    assert windows(ICE[lv - 1], lv)[0] >= 1.5
+
+
 def test_every_level_builds_on_its_first_try_and_all_levels_build_within_a_second():
     """Tech R2: each shipped seed generates on its first try; Ice + Shroom levels together build in <= 1.0 s."""
     t0 = time.process_time()
@@ -157,8 +206,12 @@ def test_review_table(capsys):
         lake = sv.get("lake")
         lk = "" if not lake else (f" lake {lake['surface']} {lake.get('size') or (lake['width'], lake['run'])} "
                                   f"monsters {lake['monsters']}")
+        w2, wall = windows(L, i + 1)
+        b2, ball = W_BRIEF[i]
+        wt = (f" W hard first-two {'-' if w2 is None else f'{w2:.2f}'} (brief {b2 or '-'}) all {wall:.2f} (brief {ball})"
+              + ("" if (w2 is None or w2 >= b2) and wall >= ball else " GAP"))
         rows.append(f"L{i + 1} {L['name']:16} first {sv['first']} lanes {sv['lanes']} m {sv['margin']} "
-                    f"monsters {sv['monsters']} {sv['kinds']} share {sv['share']:.2f} ripples {len(L['ripples'])}{lk}")
+                    f"monsters {sv['monsters']} {sv['kinds']} share {sv['share']:.2f} ripples {len(L['ripples'])}{lk}{wt}")
     with capsys.disabled():
         print("\nIce levels (brief 2026-12-17):\n" + "\n".join(rows))
     assert len(rows) == 9
