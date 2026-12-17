@@ -85,8 +85,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: ['Starts from the lobby; join anytime'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Starts from the lobby; join anytime'] },
       { date: '2026-12-14', items: ['Backstab and shield notes off the arena'] },
       { date: '2026-12-13', items: ['Faster hunters and dashes', 'Your hunter moves without lag', 'Kill feed and ping in the HUD', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Bots only see what you see'] },
@@ -95,8 +96,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['Kill log, team board, 6 gadget slots'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
       { date: '2026-12-13', items: ['5 gadget slots, drag to rearrange', 'Picking a gun closes the Armory', 'Messages moved off the play area'] },
       {
@@ -116,8 +118,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Softer sounds; every special weapon heard'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
       {
         date: '2026-12-16',
         items: [
@@ -167,9 +170,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked',
-      'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
       { date: '2026-12-13', items: ['Hooks bounce off every wall', 'Messages moved off the play area'] },
@@ -180,8 +183,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['Softer sounds, new games-list picture', 'Bottom log explains new things', 'Starts from the lobby; join anytime', 'Snow banks kill; slower easy ice', '9 big-lake levels, one new each'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Softer sounds, new games-list picture', 'Bottom log explains new things', 'Starts from the lobby; join anytime', 'Snow banks kill; slower easy ice', '9 big-lake levels, one new each'] },
       { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
       { date: '2026-12-08', items: ['Play as real heroes', 'Gentler trolls on easy levels'] },
@@ -189,16 +193,18 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Smoother framerate', 'More land, less ice'] },
       { date: '2026-12-07', items: ['Skate between snowy banks', 'Wolves, polar bears, snowballs'] },
     ],
   },
   'Shroom World': {
-    next: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'],
+    next: [],
     new: [
+      { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-10', items: ['Roads with race checkpoints', 'A new hazard every level'] },
       { date: '2026-12-08', items: ['Big scrolling levels', 'Twisty narrow paths'] },
