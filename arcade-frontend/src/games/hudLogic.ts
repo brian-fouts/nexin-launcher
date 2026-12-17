@@ -5,7 +5,9 @@
 // should be able to choose my camera mode (follow or manual)").
 
 /** One counter on the top resource bar. `key` fixes its slot (coins first); `rate` is a small "+3/s" after it. */
-export interface Resource { key: string; icon: string; value: number | string; rate?: string; title?: string }
+/** `sprite`: a picture from an atlas instead of the text icon (CSS background numbers, e.g. from shopLogic.spriteCss). */
+export interface ResourceSprite { image: string; size: string; pos: string }
+export interface Resource { key: string; icon: string; value: number | string; rate?: string; title?: string; sprite?: ResourceSprite }
 
 /** Slot order on the top bar: coins always first, more resource kinds slot in after it (room to expand). */
 export const RESOURCE_ORDER = ["coins", "wood", "stone", "iron", "mana"];

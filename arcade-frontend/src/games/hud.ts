@@ -327,7 +327,7 @@ export class Hud {
     const key = JSON.stringify(slots);
     if (key === this.resKey) return;
     this.resKey = key;
-    const shape = slots.map((r) => `${r.key}\u0001${r.icon}\u0001${r.rate ? 1 : 0}`).join("\u0002");
+    const shape = slots.map((r) => `${r.key}\u0001${r.icon}\u0001${r.rate ? 1 : 0}\u0001${r.sprite ? r.sprite.image + r.sprite.pos : ""}`).join("\u0002");
     if (shape === this.resShape) {
       slots.forEach((r, i) => {
         const e = this.resEls[i];
@@ -344,7 +344,12 @@ export class Hud {
       const d = document.createElement("div");
       d.className = `hud-res-slot hud-res-${r.key}`;
       if (r.title) d.title = r.title;
-      const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = r.icon;
+      const ic = document.createElement("span"); ic.className = "ic";
+      if (r.sprite) { // an atlas frame (the game's icon art), the text icon only as its accessible name
+        ic.classList.add("sprite");
+        ic.setAttribute("role", "img"); ic.setAttribute("aria-label", r.key);
+        Object.assign(ic.style, { backgroundImage: `url("${r.sprite.image}")`, backgroundSize: r.sprite.size, backgroundPosition: r.sprite.pos });
+      } else ic.textContent = r.icon;
       const v = document.createElement("b"); v.textContent = fmtAmount(r.value);
       d.append(ic, v);
       let small: HTMLElement | null = null;

@@ -60,6 +60,7 @@
     var(--hud-rivet) left 2px bottom 2px / 6px 6px no-repeat, var(--hud-rivet) right 2px bottom 2px / 6px 6px no-repeat, var(--hud-recess);
   box-shadow: var(--hud-recess-shadow), 0 0 0 1px rgba(0,0,0,.55); }
 .hud-res-slot .ic { font-size: 15px; filter: saturate(.7); }  /* temporary emoji (step 2 replaces them), toned down */
+.hud-res-slot .ic.sprite { flex: none; align-self: center; width: 22px; height: 22px; background-repeat: no-repeat; filter: none; }  /* an atlas frame at 22 px */
 .hud-res-slot b { font-family: var(--hud-serif); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .2px; }
 .hud-res-slot small { color: var(--hud-dim); font-size: 11px; }
 .hud-res-coins b { color: var(--hud-gold); }

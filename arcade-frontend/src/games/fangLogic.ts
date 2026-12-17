@@ -10,7 +10,14 @@ export const FANG_MAP_HASH = "ea99109c19eee4fb";
 
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6 } as const;
-export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8 } as const;
+export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9 } as const;
+/** The loads a worker carries (state 10 + k): the worker clips carry_<load> (art 5.7). */
+export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
+/** The soldier's shoot clip (art 5.7): 2.03 s long, the arrow leaves the string 1.43 s in (the server holds state 8
+ *  for the clip and spawns the arrow at the loose; fx "arrow" carries the wait as `lo`). */
+export const SOLDIER_LOOSE = 1.43, SHOOT_CLIP_S = 2.03;
+/** Clips played once (then held / handed back to the state's clip); the rest loop. */
+export const ONE_SHOT = new Set(["attack", "shoot", "hit", "die"]);
 /** Step 5 states (fang_village): 10 + k carrying load k, 20 + k working node k (k: 0 wood, 1 stone, 2 water, 3 berries). */
 export const CARRYING = 10, WORKING = 20;
 /** One unit row in the view: [uid, kind, x*10, y*10, angle (deg, ccw from east), state, hp%]. */
@@ -393,22 +400,26 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
   return h < 0.5 ? "spruce" : h < 0.8 ? "oak" : "birch";
 }
 
-/** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5: carry (loaded walk),
- *  chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers). A model without a clip falls back (play()). */
+/** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5 (art 5.7): carry_<load>
+ *  (a loaded walk per load), chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers),
+ *  attack (state 9: a soldier's spear thrust, a worker's axe swing). A model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
   if (state === STATE.dead) return "die";
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
+  if (state === STATE.attacking) return "attack";
   if (state >= WORKING && state < WORKING + 5) return (["chop", "mine", "fill", "pick", "butcher"] as const)[state - WORKING];
-  if (state >= CARRYING && state < CARRYING + 5) return "carry";
+  if (state >= CARRYING && state < CARRYING + 5) return `carry_${LOADS[state - CARRYING]}`;
   if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire || kind === KIND.soldier ? "run" : "walk";
   return "idle";
 }
 /** A clip the model lacks: the nearest one it has (carry walks, work and shooting stand; never a T-pose). */
 export const CLIP_FALLBACK: Record<string, string[]> = {
-  graze: ["idle"], run: ["walk", "idle"], carry: ["walk", "run", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
-  build: ["strike", "attack", "idle"], butcher: ["strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["shoot", "strike", "attack", "idle"],
+  graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
+  build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
+  attack: ["strike", "idle"], hit: ["idle"],
+  ...Object.fromEntries(LOADS.map((l) => [`carry_${l}`, ["carry", "walk", "run", "idle"]])),
 };
 export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
   if (has(name)) return name;
@@ -418,21 +429,30 @@ export function clipOrFallback(has: (name: string) => boolean, name: string): st
 
 /** Model heights in metres (art brief 1.5; the Menagerie's entries). */
 export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager]: 1.75, [KIND.soldier]: 1.8, [KIND.vampire]: 1.9, [KIND.stag]: 2.12, [KIND.hind]: 1.33 };
-/** The private-art model each kind wears, by name (art 5.1): workers the Mixamo peasants (`fang-worker`), soldiers the
- *  hero rig in gambeson and helmet (`fang-soldier`). Until a file lands in the art image the kind wears its FALLBACK
- *  (fang-hero in the village cloth, never a grey box); the artist's file drops in with no code change. */
+/** The private-art model each kind wears, by name (art 5.1, 5.7): workers the Mixamo peasants (`fang-worker`, and
+ *  `fang-worker-girl` for every other worker: modelName), soldiers `fang-soldier`. Until a file is in the art image
+ *  the kind wears its FALLBACK chain (fang-hero in the village cloth at the end, never a grey box). */
 export const MODEL: Record<number, string> = {
   [KIND.hero]: "fang-hero", [KIND.villager]: "fang-worker", [KIND.soldier]: "fang-soldier", [KIND.vampire]: "fang-vampire",
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
 };
-/** The village cloth (workers on the stand-in, soldiers' gambeson). */
+/** Every model the game loads (MODEL plus the second worker). */
+export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
+/** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7). */
+export function modelName(kind: number, uid: number): string {
+  return kind === KIND.villager && uid % 2 === 1 ? "fang-worker-girl" : MODEL[kind];
+}
+/** Model heights (art 5.7: man 1.72 m, girl 1.64 m, soldier 1.76 m); other models stand at their kind's HEIGHT. */
+export const MODEL_HEIGHT: Record<string, number> = { "fang-worker": 1.72, "fang-worker-girl": 1.64, "fang-soldier": 1.76 };
+export const heightFor = (kind: number, model: string) => MODEL_HEIGHT[model] ?? HEIGHT[kind] ?? 1.8;
+/** The village cloth (workers and soldiers on the stand-in). */
 export const VILLAGER_DYE = "#7d6a4a";
-export const FALLBACK: Record<string, string> = { "fang-worker": "fang-hero", "fang-soldier": "fang-hero" };
-/** Who wears which cloth: heroes their player colour; workers on the stand-in and soldiers the village cloth
- *  (art 5.1: no player colour on villagers); the landed peasant model keeps its own colours. */
+export const FALLBACK: Record<string, string> = { "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero" };
+/** Who wears which cloth: heroes their player colour; workers and soldiers on the stand-in the village cloth
+ *  (art 5.1: no player colour on villagers); the peasant and soldier models keep their own colours. */
 export function dyeFor(kind: number, model: string, playerColour: string | undefined): string {
   if (kind === KIND.hero) return playerColour ?? VILLAGER_DYE;
-  if (kind === KIND.soldier || (kind === KIND.villager && model === "fang-hero")) return VILLAGER_DYE;
+  if ((kind === KIND.soldier || kind === KIND.villager) && model === "fang-hero") return VILLAGER_DYE;
   return "";
 }
 /** Clip playback rates so feet match the ground at game speed (no foot slide): clip speed -> unit speed.

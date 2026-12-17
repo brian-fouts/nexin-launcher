@@ -20,10 +20,11 @@ import { rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import {
-  CHUNKS, FALLBACK, HEIGHT, HIDE, HUMANS, KIND, MODEL, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   clipOrFallback, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
+import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 
 export const MAP = mapData as any;
@@ -209,6 +210,7 @@ export class FangScene {
   private torchGroup = new THREE.Group();
   private buildGroup = new THREE.Group();
   readonly village: VillageView;
+  private kit: FangBuildingKit;
   torches: THREE.Vector3[] = [];
   private models = new Map<string, Model | "loading" | "missing">();
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
@@ -243,7 +245,8 @@ export class FangScene {
     this.buildRiver();
     this.buildRocks();
     this.buildResources();
-    this.village = new VillageView(this.tex, ground);
+    this.kit = new FangBuildingKit(this.tex);
+    this.village = new VillageView(this.kit, ground, berryMaterials(this.tex, true));
     this.scene.add(this.village.group);
     const crowns = MAP.crowns as Crown[];
     const treeAt = (i: number): [number, number, number] => { const [x, y] = MAP.trees[i]; const [sx, sz] = toScene(x, y); return [sx, ground(x, y), sz]; };
@@ -262,7 +265,7 @@ export class FangScene {
       this.casters++;
       this.status = "ready";
     });
-    for (const name of new Set(Object.values(MODEL))) this.loadModel(name);
+    for (const name of MODELS) this.loadModel(name);
   }
 
   private keep<T extends THREE.Object3D>(o: T, cast = true, parent: THREE.Object3D = this.scene): T {
@@ -380,11 +383,9 @@ export class FangScene {
     const iron = new THREE.MeshStandardMaterial({ color: "#4a4c51", metalness: 0.75, roughness: 0.4 });
     const steel = new THREE.MeshStandardMaterial({ color: "#d4d7dc", metalness: 0.9, roughness: 0.2, emissive: "#3a3c40" });
     const quarry = triplanarMaterial(this.tex, "quarry_diff.jpg", "quarry_nor.jpg", 1.8, { key: "quarry" });
-    const leaf = photoMaterial(this.tex, "oak_leaves.png", null, { tint: "#6f7d4a" });
-    leaf.alphaTest = 0.5; leaf.side = THREE.DoubleSide;
     const axe = axeParts();
     const logs: THREE.BufferGeometry[] = [], ends: THREE.BufferGeometry[] = [], hs: THREE.BufferGeometry[] = [], heads: THREE.BufferGeometry[] = [], edges: THREE.BufferGeometry[] = [];
-    const blocks: THREE.BufferGeometry[] = [], bushes: THREE.BufferGeometry[] = [];
+    const blocks: THREE.BufferGeometry[] = [];
     const rot = new THREE.Matrix4();
     for (const res of MAP.resources as any[]) {
       const c = at(res.x, res.y);
@@ -412,19 +413,14 @@ export class FangScene {
           const p = at(res.x + Math.cos(a) * d, res.y + Math.sin(a) * d);
           blocks.push(rockGeometry(200 + i, 1, 0.35).scale(s * 1.3, s, s).translate(p.x, p.y + s * 0.3, p.z));
         }
-      } else if (res.kind === "berries") {
-        for (const [x, y] of res.bushes as [number, number][]) {
-          const p = at(x, y);
-          for (let k = 0; k < 3; k++) bushes.push(new THREE.PlaneGeometry(1.6, 1.4).rotateY(k * Math.PI / 3 + x).translate(p.x, p.y + 0.65, p.z));
-        }
-      }
+      } // berry bushes: the artist's bush, instanced by the village (setNodes)
     }
     const merged = (list: THREE.BufferGeometry[], m: THREE.Material, cast = true) => {
       if (!list.length) return;
       this.keep(new THREE.Mesh(mergeGeometries(list)!, m), cast);
       list.forEach((g) => g.dispose());
     };
-    merged(logs, bark); merged(ends, cut); merged(hs, ash); merged(heads, iron); merged(edges, steel); merged(blocks, quarry); merged(bushes, leaf);
+    merged(logs, bark); merged(ends, cut); merged(hs, ash); merged(heads, iron); merged(edges, steel); merged(blocks, quarry);
     axe.handle.dispose(); axe.head.dispose(); axe.edge.dispose();
   }
 
@@ -449,8 +445,8 @@ export class FangScene {
     Object.values(parts).forEach((g) => g.dispose());
   }
 
-  /** Buildings from the static rows ([bid, kind, x0, y0, x1, y1, stone, stage, hp%]): the timber kit (VillageView),
-   *  every one a shadow caster matching the server's box (art 5.3, SH7). */
+  /** Buildings from the static rows ([bid, kind, x0, y0, x1, y1, stone, stage, hp%]): the artist's kit, instanced
+   *  and updated incrementally (VillageView), casting the server's box (art 5.3, SH7). */
   setBuildings(list: number[][]) {
     this.village.setBuildings(buildingRows(list));
     this.casters++;
@@ -459,39 +455,6 @@ export class FangScene {
   /** Berry bushes from the static's nodes ("b" = berries, in the view's "bush" order). */
   setNodes(nodes: [string, number, number][]) {
     this.village.setBushes(nodes.filter((n) => n[0] === "b").map((n) => [n[1], n[2]]));
-  }
-
-  /** The Build popover's pictures (art 5.5): each building rendered as it stands in the game, one fixed rig for all
-   *  (three-quarter, 25 degrees above, long lens, the Day key, a soft key light from the upper left), baked once. */
-  bakeIcons(kinds: { key: string; kind: string; stone?: boolean }[], size = 128): Map<string, HTMLCanvasElement> {
-    const out = new Map<string, HTMLCanvasElement>();
-    const r3 = this.renderer, dom = r3.domElement;
-    if (dom.width < size || dom.height < size) return out;
-    const sc = new THREE.Scene();
-    sc.background = new THREE.Color("#26221e"); // the popover's dark stone
-    const key = new THREE.DirectionalLight("#fff1dc", 3.2); key.position.set(-4, 7, 5);
-    sc.add(key, new THREE.HemisphereLight("#b8c4cf", "#4a4234", 1.6));
-    const cam = new THREE.PerspectiveCamera(22, 1, 0.5, 200);
-    const prevExp = r3.toneMappingExposure, vp = r3.getViewport(new THREE.Vector4()), pr = r3.getPixelRatio();
-    r3.toneMappingExposure = 1.15;
-    for (const k of kinds) {
-      const g = this.village.model(k.kind as any, !!k.stone);
-      sc.add(g);
-      const b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), r = b.getSize(new THREE.Vector3()).length() / 2;
-      const d = (r / Math.sin((cam.fov * Math.PI) / 360)) * 1.05, el = (25 * Math.PI) / 180, az = Math.PI / 4;
-      cam.position.set(c.x + d * Math.cos(el) * Math.sin(az), c.y + d * Math.sin(el), c.z + d * Math.cos(el) * Math.cos(az));
-      cam.lookAt(c);
-      r3.setViewport(0, 0, size / pr, size / pr); // the bottom-left corner of the canvas (kept: preserveDrawingBuffer)
-      r3.render(sc, cam);
-      sc.remove(g);
-      const cv = document.createElement("canvas");
-      cv.width = cv.height = size;
-      cv.getContext("2d")!.drawImage(dom, 0, dom.height - size, size, size, 0, 0, size, size);
-      out.set(k.key, cv);
-    }
-    r3.setViewport(vp);
-    r3.toneMappingExposure = prevExp;
-    return out;
   }
 
   /** A map point (x, y) under a client pixel (canvas-relative px), or null: the ray marched to the height field. */
@@ -532,13 +495,17 @@ export class FangScene {
     }, () => { this.models.set(name, "missing"); if (FALLBACK[name]) this.loadModel(FALLBACK[name]); }); // not landed yet: its stand-in
   }
 
-  /** The model a kind wears now: its own (art 5.1, by name) once in, its FALLBACK while that is missing. */
-  private modelFor(kind: number): [string, Model | null] {
-    let name = MODEL[kind];
+  /** The model a unit wears now (modelName: workers mixed man / girl): its own (art 5.1, 5.7) once in, else down its
+   *  FALLBACK chain while that is missing. */
+  private modelFor(kind: number, uid: number): [string, Model | null] {
+    let name = modelName(kind, uid);
     let m = this.models.get(name);
-    if (m === "missing" && FALLBACK[name]) { name = FALLBACK[name]; m = this.models.get(name); }
+    for (let i = 0; m === "missing" && FALLBACK[name] && i < 4; i++) { name = FALLBACK[name]; m = this.models.get(name); }
     return [name, m && typeof m !== "string" ? m : null];
   }
+
+  /** fx "arrow": the shooter's shoot clip starts over (a one-shot; two shots in a row both draw the bow). */
+  drawBow(uid: number) { const a = this.actors.all.get(uid); if (a) a.clip = ""; }
 
   /** The hero model's state (the hook for `fang-hero`): the HUD status line shows it until it is in. */
   heroModel(): "loading" | "ready" | "missing" {
@@ -548,10 +515,10 @@ export class FangScene {
 
   private actor(u: UnitRow): Actor | null {
     return this.actors.get(u.uid, () => {
-      const [name, m] = this.modelFor(u.kind);
+      const [name, m] = this.modelFor(u.kind, u.uid);
       if (!m) return null; // not in yet: nothing drawn (never a grey box)
       const root = SkeletonUtils.clone(m.model);
-      root.scale.setScalar((HEIGHT[u.kind] ?? 1.8) / (m.unit || 1));
+      root.scale.setScalar(heightFor(u.kind, name) / (m.unit || 1));
       this.scene.add(root);
       const dye = dyeFor(u.kind, name, this.dyes.get(u.uid));
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
@@ -599,7 +566,7 @@ export class FangScene {
     const act = a.mixer.clipAction(clip);
     act.reset();
     act.timeScale = rate;
-    if (name === "die") { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
+    if (ONE_SHOT.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
     act.play();
     if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
     a.clip = name;
@@ -688,7 +655,7 @@ export class FangScene {
 
   destroy() {
     this.disposed = true;
-    this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose();
+    this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose(); this.kit.dispose();
     this.forest?.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();

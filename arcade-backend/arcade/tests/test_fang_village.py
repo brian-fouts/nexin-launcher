@@ -724,6 +724,31 @@ def test_soldiers_shoot_arrows_that_fly_then_hit_a_vampire_they_see():
     assert v.hp < hp
 
 
+def test_a_shot_holds_the_shoot_clip_and_the_arrow_hits_only_after_the_loose():  # art 5.7: loose 1.43 s into shoot
+    g = game(settings={"bot_skill": "hard"})
+    night(g)
+    s, *others = villagers(g, fang.SOLDIER)
+    for o in others:  # one archer: this shot's timing alone
+        g.kill(o.uid)
+    torch = [b for b in g.buildings.values() if b.kind == "torch"][0]
+    s.x, s.y, s.job = torch.door[0], torch.door[1], ("hold", torch.door[0], torch.door[1])
+    v = at(g, "v0", torch.cx + 4, torch.cy + 4)
+    hp = v.hp
+    g.fx = []
+    run(g, 1.0, until=lambda: any(e["k"] == "arrow" for e in g.fx))
+    e = [e for e in g.fx if e["k"] == "arrow"][0]
+    f = fang_maps.time_factor(g.speed)
+    assert e["lo"] == round(fv.LOOSE_S * f * 1000) and fv.LOOSE_S == 1.43 and fv.SHOOT_S == 2.03
+    t0 = g.t
+    v.mx = v.my = 0
+    run(g, e["lo"] / 1000 + e["fl"] - 0.15)
+    assert v.hp == hp and s.state == fv.SHOOTING  # the bow is still drawn / the arrow in the air
+    run(g, 0.4)
+    assert v.hp < hp
+    run(g, max(0.0, t0 + fv.SHOOT_S * f - g.t - 0.1))
+    assert s.state == fv.SHOOTING  # the whole clip plays
+
+
 def test_soldiers_never_shoot_a_vampire_hidden_in_the_dark():  # bots perceive fairly (CL2)
     g = game()
     night(g)

@@ -8,13 +8,13 @@
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
-import { Shop } from "./shop";
+import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, lookAt, moveIntent, unitRows } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, buildItems, buildingRows, firstHint, footprint, nearest, villageOf,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, footprint, nearest, villageOf,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -28,6 +28,7 @@ export default function fang(c: GameCtx): GameClient {
   const scene = new FangScene();
   const shell = new Hud(c, { game: "of-fire-and-fang" });
   const ui = new FangHud(shell);
+  void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { ui.atlas = a; }); // the top bar's stock icons
   const isPlayer = c.role === "player";
   const keys = new Set<string>();
   let st: any = null;
@@ -46,7 +47,6 @@ export default function fang(c: GameCtx): GameClient {
   let mouse: { x: number; y: number } | null = null;
   let hero: { x: number; y: number } | null = null;
   let tiles = false;
-  let icons = false;
   let note: string | null = null;
   let noteAt = 0;
   const say = (t: string) => { note = t; noteAt = performance.now(); };
@@ -173,7 +173,7 @@ export default function fang(c: GameCtx): GameClient {
       const side = me?.side ?? HUMANS;
       for (const e of fx ?? []) {
         if (e.k === "phase") ui.phase(e.p, side);
-        else if (e.k === "arrow") scene.village.shoot(e, now);
+        else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) ui.note("The alarm bell rings: a vampire was seen", "warn", "bell"); }
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {
@@ -219,12 +219,6 @@ export default function fang(c: GameCtx): GameClient {
       const s = picked ? site() : null;
       scene.village.setGhost(s ? picked : null, s?.f ?? null);
       scene.draw(now, dt, units, look, { side: me?.side ?? HUMANS, uid: me?.u, hidden: !!me?.hidden, timeFactor: factor(speed) });
-      if (build && !icons && scene.status === "ready") { // the popover's pictures: the in-game models, baked once
-        icons = true;
-        const pics = scene.bakeIcons([...KINDS.map((k) => ({ key: k, kind: k })), { key: "upgrade", kind: "wall", stone: true }, { key: "settler", kind: "storehouse" }]);
-        for (const [key, cv] of pics) build.picture(key, cv);
-        scene.draw(now, 0, units, look, { side: me?.side ?? HUMANS, uid: me?.u, hidden: !!me?.hidden, timeFactor: factor(speed) });
-      }
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
     },

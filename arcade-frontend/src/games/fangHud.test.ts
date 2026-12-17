@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { FangHud } from "./fangHud";
 import { DAY_S } from "./fangSun";
-import { villageOf } from "./fangVillage";
+import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -76,5 +76,29 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect((hud.bar as any).statusHtml).toContain("Placing: Watchtower");
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
     ui.top(100, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v); // vampires: no village stock
+  });
+
+  it("artist swap (c): the stock counters show the Build atlas's frames in the top bar, never emoji", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const fs = await import("node:fs");
+    const atlas = JSON.parse(fs.readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/shop.json", import.meta.url), "utf8"));
+    for (const k of STOCK_KEYS) expect(atlas.frames[k], k).toBeTruthy();
+    const ui = new FangHud(hud);
+    const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);
+    const me = { side: 0, hp: 80, max: 80, alive: true };
+    ui.top(100, "normal", me, ["Humans", "Vampires"], v);
+    const emoji = /\p{Extended_Pictographic}/u;
+    for (const k of STOCK_KEYS) expect(emoji.test(dom.hud.all(`hud-res-${k}`)[0].children[0].textContent), k).toBe(false); // no icon yet, no emoji
+    ui.atlas = { ...atlas, image: "/sprites/of-fire-and-fang-build/" + atlas.image };
+    ui.top(100, "normal", me, ["Humans", "Vampires"], v);
+    for (const k of STOCK_KEYS) {
+      const el = dom.hud.all(`hud-res-${k}`)[0], ic = el.children[0];
+      expect(within(el, "hud-top"), k).toBe(true);
+      expect(ic.classList.contains("sprite"), k).toBe(true);
+      expect(ic.style.backgroundImage, k).toContain("of-fire-and-fang-build/shop-");
+      const f = atlas.frames[k], s = STOCK_ICON / Math.max(f.w, f.h);
+      expect(ic.style.backgroundPosition, k).toBe(`${-f.x * s}px ${-f.y * s}px`);
+      expect(emoji.test(ic.textContent), k).toBe(false);
+    }
   });
 });

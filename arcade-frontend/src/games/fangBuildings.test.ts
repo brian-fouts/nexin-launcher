@@ -1,44 +1,219 @@
-// Of Fire and Fang step 5's village kit (art 5.2-5.3): every caster stays inside the server's shade box + 0.3 m (SH7:
-// the shadow you see is the shadow the server computes), 3 build stages, the arrow's arc, the gate's and bell's motion.
+// Of Fire and Fang step 5's village with the artist's kit (art 5.3-5.4, 5.7; cto I1b, R1, B1): every caster inside the
+// server's shade box + 0.3 m, the triangle caps, batched per material (buildings <= 30 draw calls in the B1
+// village), incremental updates (<= 4 ms for 200 changed buildings), gates and bells moving their own instances,
+// berries picked per bush, arrows leaving the bow at the loose.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { BOX_SLACK, STAGE_H, arrowAt, arrowGeometry, bellSwing, gateEase, gateStep, kitParts, placeOf } from "./fangBuildings";
-import { BOX, KINDS } from "./fangVillage";
+// @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+import { readFileSync } from "node:fs";
+import { BOX_SLACK, BELL, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
+import { Batch, KIT_KIND, batchable, STAGE_H, VillageView, arrowAt, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
+import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
 
-const bounds = (kind: any, stone: boolean) => {
-  const bb = new THREE.Box3();
-  for (const [g] of kitParts(kind, stone)) { g.computeBoundingBox(); bb.union(g.boundingBox!); }
-  return bb;
+const PARTS: PartKey[] = ["bark", "plank", "stone", "roof", "iron", "bronze", "pitch", "flame"];
+/** The kit with plain materials (FangBuildingKit's photo materials need a browser): the same cached geometry. */
+function testKit(): Kit {
+  const cache = new Map<string, ReturnType<typeof buildingModel>>();
+  return {
+    mats: Object.fromEntries(PARTS.map((k) => [k, new THREE.MeshBasicMaterial()])) as unknown as Record<PartKey, THREE.Material>,
+    model(kind: FangBuild, tier: FangTier, state: FangState) {
+      const key = `${kind}:${tier}:${state}`;
+      if (!cache.has(key)) cache.set(key, buildingModel(kind, tier, state));
+      return cache.get(key)!;
+    },
+  };
+}
+const tris = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+const STATES: FangState[] = ["site1", "site2", "built", "damaged", "rubble"];
+let bid = 1;
+const row = (kind: Kind, x: number, y: number, o: Partial<BuildingRow> = {}): BuildingRow => {
+  const [w, d] = BOX[kind] ? [BOX[kind]![0], BOX[kind]![1]] : [2, 2];
+  const hw = Math.max(1, Math.round(w / 2)), hd = Math.max(1, Math.round(d / 2));
+  return { bid: bid++, kind, x0: x - hw, y0: y - hd, x1: x + hw, y1: y + hd, stone: false, stage: 3, hp: 100, ...o };
 };
+/** B1's village: ~40 walls (every 3rd stone), 2 gates, 4 watchtowers, the storehouse, 32 torches, 2 braziers, a bell. */
+function b1Village(): BuildingRow[] {
+  const out: BuildingRow[] = [];
+  for (let i = 0; i < 40; i++) out.push(row("wall", 300 + (i % 20) * 4, 200 + Math.floor(i / 20) * 40, { stone: i % 3 === 0 }));
+  out.push(row("gate", 290, 210), row("gate", 290, 230, { stone: true }));
+  for (let i = 0; i < 4; i++) out.push(row("tower", 280 + i * 20, 260));
+  out.push(row("storehouse", 340, 220));
+  for (let i = 0; i < 32; i++) out.push(row("torch", 300 + i * 2, 250));
+  out.push(row("brazier", 320, 270), row("brazier", 330, 270), row("bell", 345, 230));
+  return out;
+}
 
-describe("buildings fit their server boxes (art 5.3, SH7)", () => {
-  for (const kind of ["wall", "gate", "tower", "storehouse"] as const) for (const stone of [false, true]) {
-    if (kind === "storehouse" && stone) continue;
-    it(`${kind} (${stone ? "stone" : "wood"}): inside the box + 0.3 m and filling it to within 0.3 m of the top`, () => {
-      const [w, d, h] = BOX[kind]!, bb = bounds(kind, stone);
+describe("the artist's kit in the game (cto I1b): box fit and triangle caps", () => {
+  for (const kind of ["wall", "gate", "tower", "storehouse"] as const) for (const tier of ["wood", "stone"] as FangTier[]) {
+    if (kind === "storehouse" && tier === "stone") continue;
+    it(`${kind} (${tier}): inside the server box + 0.3 m and filling it to within 0.3 m of the top`, () => {
+      const k = KIT_KIND[kind], [w, d, h] = BOX[kind]!, bb = modelBounds(buildingModel(k, tier, "built"));
+      expect(FANG_BOXES[k]).toEqual({ w, d, h }); // the kit's box is the server's
       expect(Math.max(-bb.min.x, bb.max.x)).toBeLessThanOrEqual(w / 2 + BOX_SLACK + 1e-6);
       expect(Math.max(-bb.min.z, bb.max.z)).toBeLessThanOrEqual(d / 2 + BOX_SLACK + 1e-6);
       expect(bb.max.y).toBeLessThanOrEqual(h + BOX_SLACK + 1e-6);
       expect(bb.max.y).toBeGreaterThanOrEqual(h - 0.3);
     });
   }
-  it("torch, brazier and bell have parts but no box (not casters)", () => {
-    for (const k of ["torch", "brazier", "bell"] as const) { expect(kitParts(k, false).length).toBeGreaterThan(0); expect(BOX[k]).toBe(null); }
-    expect(KINDS.every((k) => kitParts(k, false).length > 0)).toBe(true);
+  const CAP: Partial<Record<FangBuild, number>> = { wall: 300, watchtower: 2500, storehouse: 2500, torch: 200 };
+  it("triangle caps in every state and tier: wall <= 300, watchtower and storehouse <= 2.5k, torch <= 200", () => {
+    for (const [kind, cap] of Object.entries(CAP) as [FangBuild, number][]) for (const tier of ["wood", "stone"] as FangTier[]) for (const st of STATES) {
+      const m = buildingModel(kind, tier, st);
+      const n = Object.values(m.parts).reduce((s, g) => s + tris(g!), 0) + m.moving.reduce((s, mv) => s + Object.values(mv.parts).reduce((t, g) => t + tris(g!), 0), 0);
+      expect(n, `${kind} ${tier} ${st}`).toBeLessThanOrEqual(cap);
+      expect(m.tris).toBe(n);
+    }
   });
-  it("the watchtower's platform stands well above a wall top (5.8 m vs 2.8-3.1)", () => {
-    expect(bounds("tower", false).max.y).toBeGreaterThan(bounds("wall", false).max.y * 2.5);
+  it("the gate's frame is within the wall's 300 (its leaves and bar move: their own instances)", () => {
+    for (const tier of ["wood", "stone"] as FangTier[]) {
+      const m = buildingModel("gate", tier, "built");
+      const frame = Object.values(m.parts).reduce((s, g) => s + tris(g!), 0);
+      const leaves = m.moving.reduce((s, mv) => s + Object.values(mv.parts).reduce((t, g) => t + tris(g!), 0), 0);
+      console.log(`gate ${tier}: frame ${frame} tris, moving ${leaves} tris, all ${m.tris}`);
+      expect(frame).toBeLessThanOrEqual(300);
+      expect(m.tris).toBeLessThanOrEqual(2500);
+    }
   });
-  it("3 visible stages then done; turned walls run along y", () => {
-    expect(STAGE_H).toHaveLength(4);
-    expect(STAGE_H[3]).toBe(1);
-    expect(STAGE_H.every((v, i) => i === 0 || v > STAGE_H[i - 1])).toBe(true);
+  it("rows map to the kit's looks: tower = watchtower, stages 0-1 are sites, HP < 50% damaged, 0 rubble", () => {
+    expect(KINDS.map((k) => KIT_KIND[k])).toEqual(["wall", "gate", "watchtower", "torch", "brazier", "bell", "storehouse"]);
+    const r = row("tower", 300, 200, { stone: true });
+    expect(lookOf({ ...r, stage: 0 })).toEqual({ kind: "watchtower", tier: "stone", state: "site1" });
+    expect(lookOf({ ...r, stage: 1 }).state).toBe("site2");
+    expect(lookOf({ ...r, stage: 3, hp: 40 }).state).toBe("damaged");
+    expect(lookOf({ ...r, stage: 3, hp: 0 }).state).toBe("rubble");
+    expect(STAGE_H).toEqual([1, 1, 0.75, 1]); // the kit's site looks carry stages 0-1; stage 2 is the built look scaled
     expect(placeOf({ x0: 300, y0: 212, x1: 302, y1: 216 }).yaw).toBeCloseTo(Math.PI / 2, 9);
     expect(placeOf({ x0: 298, y0: 214, x1: 302, y1: 216 })).toEqual({ cx: 300, cy: 215, yaw: 0 });
   });
+  it("no placeholder kit is left: the game's file has no geometry of its own but the arrow", () => {
+    const src = readFileSync(new URL("./fangBuildings.ts", import.meta.url), "utf8") as string;
+    expect(src).not.toMatch(/kitParts|rawParts|palisadeSegment|leafGeometry|bellGeometry/);
+    expect(src.match(/new THREE\.\w+Geometry\(/g)!.every((m) => /Cylinder|Cone|Plane|Box|Buffer/.test(m))).toBe(true); // arrow + shadow proxy only
+  });
 });
 
-describe("arrows (art 5.2): a ballistic arc, pointing along the flight, then stuck where they land", () => {
+describe("VillageView: instanced, incremental (cto R1, B1)", () => {
+  it("the B1 village draws its buildings in <= 30 calls; the same rows again change nothing", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const rows = b1Village();
+    expect(rows.filter((r) => r.kind === "wall")).toHaveLength(40);
+    v.setBuildings(rows);
+    const calls = v.calls();
+    console.log(`B1 village: ${rows.length} buildings in ${calls} building draw calls`);
+    expect(calls).toBeLessThanOrEqual(30);
+    const c = v.casters;
+    v.setBuildings(rows.map((r) => ({ ...r })));
+    expect(v.casters).toBe(c);
+    v.dispose();
+  });
+  it("200 changed buildings update in <= 4 ms (median), and only the changed ones move", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const rows: BuildingRow[] = [];
+    for (let i = 0; i < 200; i++) rows.push(row((["wall", "gate", "tower", "torch", "storehouse"] as Kind[])[i % 5], 200 + (i % 20) * 8, 200 + Math.floor(i / 20) * 8));
+    const hurt = rows.map((r) => ({ ...r, hp: 40 })), healed = rows.map((r) => ({ ...r }));
+    v.setBuildings(rows); v.setBuildings(hurt); v.setBuildings(healed); // every look's geometry cached
+    const ms: number[] = [];
+    for (let k = 0; k < 9; k++) {
+      const t0 = performance.now();
+      v.setBuildings(k % 2 ? healed : hurt);
+      ms.push(performance.now() - t0);
+    }
+    ms.sort((a, b) => a - b);
+    console.log(`200 buildings changed: median ${ms[4].toFixed(2)} ms`);
+    expect(ms[4]).toBeLessThanOrEqual(4);
+    // one row changes: one building's instances move, the others keep their slots
+    const before = v.calls();
+    const one = healed.map((r, i) => (i === 0 ? { ...r, hp: 40 } : r));
+    v.setBuildings(healed);
+    const t0 = performance.now();
+    v.setBuildings(one);
+    expect(performance.now() - t0).toBeLessThan(2);
+    expect(v.calls()).toBeGreaterThanOrEqual(before - 1);
+    v.setBuildings([]);
+    expect(v.calls()).toBe(0);
+    v.dispose();
+  });
+  it("a gate opens its own leaves over GATE_SECONDS when your side is near, then shuts", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const g = row("gate", 300, 200);
+    v.setBuildings([g]);
+    const yawOfLeaves = () => v.matrices(g.bid).map((m) => m.elements[0]);
+    const shut = yawOfLeaves();
+    expect(shut.every((c) => c > 0.99)).toBe(true); // everything square (shut)
+    let t = 0;
+    const c = v.casters;
+    for (; t < 1.2; t += 0.05) v.update(t * 1000, 0.05, () => true);
+    expect(v.casters).toBeGreaterThan(c);
+    expect(yawOfLeaves().some((c) => Math.abs(c) < 0.05)).toBe(true); // a leaf turned 90 degrees
+    for (; t < 2.6; t += 0.05) v.update(t * 1000, 0.05, () => false);
+    expect(yawOfLeaves().every((c) => c > 0.99)).toBe(true);
+    v.dispose();
+  });
+  it("a rung bell swings its own instance and comes to rest after BELL.seconds", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const b = row("bell", 300, 200);
+    v.setBuildings([b]);
+    const tilt = () => Math.max(...v.matrices(b.bid).map((m) => Math.abs(m.elements[6])));
+    v.update(0, 0.016, () => false);
+    expect(tilt()).toBeLessThan(1e-6);
+    v.ring(b.bid, 0);
+    let max = 0;
+    for (let t = 0.02; t < 1.5; t += 0.02) { v.update(t * 1000, 0.02, () => false); max = Math.max(max, tilt()); }
+    expect(max).toBeGreaterThan(0.2);
+    for (let t = 1.5; t < BELL.seconds + 0.5; t += 0.05) v.update(t * 1000, 0.05, () => false);
+    expect(tilt()).toBeLessThan(1e-3);
+    v.dispose();
+  });
+  it("Batch: one mesh holds every geometry and instance, grows past its start sizes, frees removed instances", () => {
+    const g = new THREE.Group(), b = new Batch(new THREE.MeshBasicMaterial(), true, g);
+    const at = (x: number) => new THREE.Matrix4().makeTranslation(x, 0, 0);
+    const box = new THREE.BoxGeometry(), big = new THREE.SphereGeometry(1, 64, 48); // > the start vertex size
+    for (let i = 0; i < 40; i++) b.set(`${i}|`, i % 2 ? box : big, at(i));
+    expect(g.children).toHaveLength(1);
+    expect(b.size).toBe(40);
+    b.remove("3|");
+    expect(b.matrix("3|")).toBe(null);
+    expect(b.matrix("4|")!.elements[12]).toBe(4);
+    b.set("41|", box, at(41));
+    expect(b.size).toBe(40);
+    expect(b.matrix("41|")!.elements[12]).toBe(41);
+  });
+  it("every kit part fits one batch layout (indexed; position, normal, uv, colour)", () => {
+    const m = buildingModel("gate", "stone", "built");
+    for (const g of [...Object.values(m.parts), ...m.moving.flatMap((mv) => Object.values(mv.parts))]) {
+      const o = batchable(g!);
+      expect(Object.keys(o.attributes).sort()).toEqual(["color", "normal", "position", "uv"]);
+      expect(o.index).toBeTruthy();
+      expect(o.attributes.color.itemSize).toBe(3);
+    }
+  });
+  it("the ghost is the real model, moving parts at rest", () => {
+    const g = ghostGeometry(buildingModel("gate", "wood", "built"));
+    g.computeBoundingBox();
+    expect(g.boundingBox!.max.x - g.boundingBox!.min.x).toBeGreaterThan(3.5);
+    expect(g.getAttribute("normal")).toBeTruthy();
+  });
+});
+
+describe("berry bushes (art 5.4)", () => {
+  it("a bush's amount 0..5 is a BERRY_STEPS fill: empty when picked, full at 5", () => {
+    expect([0, 1, 2, 3, 4, 5].map(berryFill)).toEqual([0, 1 / 3, 2 / 3, 2 / 3, 1, 1]);
+    expect([0, 1, 2, 3, 4, 5].map(berryFill).every((f) => BERRY_STEPS.includes(f))).toBe(true);
+  });
+  it("one leaf mesh and one berry mesh for every bush; picking sets that bush's aBerry", () => {
+    const mats = { leaves: new THREE.MeshBasicMaterial(), berries: new THREE.MeshBasicMaterial() };
+    const v = new VillageView(testKit(), () => 0, mats);
+    v.setBushes([[300, 200], [310, 205], [320, 210]]);
+    const meshes = v.group.children.filter((o) => (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.Mesh).material !== undefined && [mats.leaves, mats.berries].includes((o as THREE.Mesh).material as any));
+    expect(meshes).toHaveLength(2);
+    v.setBerries([5, 0, 2]);
+    const berries = meshes.find((m) => (m as THREE.Mesh).material === mats.berries) as THREE.InstancedMesh;
+    expect(Array.from((berries.geometry.getAttribute("aBerry") as THREE.InstancedBufferAttribute).array)).toEqual([1, 0, 2 / 3].map((x) => Math.fround(x)));
+    v.dispose();
+  });
+});
+
+describe("arrows (art 5.2, 5.7): a ballistic arc from the loose, pointing along the flight, then stuck", () => {
   const a = { x0: 0, y0: 0, z0: 1.5, x1: 30, y1: 0, z1: 1.1, fl: 1, t0: 0 };
   it("peaks about a sixth of the range up, lands on the target at fl", () => {
     const mid = arrowAt(a, 0.5).pos;
@@ -46,9 +221,19 @@ describe("arrows (art 5.2): a ballistic arc, pointing along the flight, then stu
     const end = arrowAt(a, 1.2);
     expect(end.landed).toBe(true);
     end.pos.forEach((v, i) => expect(v).toBeCloseTo([30, 0, 1.1][i], 9));
-    expect(arrowAt(a, 0.1).dir[2]).toBeGreaterThan(0); // rising, nose up
-    expect(arrowAt(a, 0.9).dir[2]).toBeLessThan(0); // falling, nose down
-    expect(end.dir[2]).toBeLessThan(0); // stuck at its landing angle
+    expect(arrowAt(a, 0.1).dir[2]).toBeGreaterThan(0);
+    expect(arrowAt(a, 0.9).dir[2]).toBeLessThan(0);
+    expect(end.dir[2]).toBeLessThan(0);
+  });
+  it("no arrow is drawn before the soldier's loose (fx lo ms)", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const pool = v.group.children.find((o) => (o as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh;
+    v.shoot({ x0: 0, y0: 0, x1: 20, y1: 0, fl: 0.6, h: 1, tw: 0, lo: 1430 }, 1000);
+    v.update(1000 + 1400, 0.016, () => false);
+    expect(pool.count).toBe(0);
+    v.update(1000 + 1500, 0.016, () => false);
+    expect(pool.count).toBe(1);
+    v.dispose();
   });
   it("one geometry with colours (one draw call for the whole pool), ~0.75 m long", () => {
     const g = arrowGeometry();
@@ -57,24 +242,21 @@ describe("arrows (art 5.2): a ballistic arc, pointing along the flight, then stu
     expect(g.boundingBox!.max.z - g.boundingBox!.min.z).toBeLessThan(0.8);
     expect(g.getAttribute("color")).toBeTruthy();
   });
-});
-
-describe("gate and bell motion (art 5.3)", () => {
-  it("the gate opens in ~1 s, eased, and shuts again", () => {
+  it("the gate opens in GATE_SECONDS and shuts again", () => {
     let k = 0, t = 0;
     while (k < 1) { k = gateStep(k, true, 0.05); t += 0.05; }
     expect(t).toBeGreaterThanOrEqual(0.8);
     expect(t).toBeLessThanOrEqual(1.2);
-    expect(gateEase(0.5)).toBe(0.5);
-    expect(gateEase(0.1)).toBeLessThan(0.1);
     expect(gateStep(1, false, 0.5)).toBe(0.5);
   });
-  it("the bell swings at most 25 degrees and settles", () => {
-    let max = 0;
-    for (let s = 0; s < 3.5; s += 0.01) max = Math.max(max, Math.abs(bellSwing(s)));
-    expect(max).toBeLessThanOrEqual((25 * Math.PI) / 180 + 1e-9);
-    expect(max).toBeGreaterThan(0.2);
-    expect(Math.abs(bellSwing(3.0))).toBeLessThan(0.05);
-    expect(bellSwing(10)).toBe(0);
+});
+
+describe("the Build popover and top bar use the artist's atlas (art 5.5)", () => {
+  it("every Build item has a frame; the game no longer bakes its own pictures", () => {
+    const atlas = JSON.parse(readFileSync(new URL("../../public/sprites/of-fire-and-fang-build/shop.json", import.meta.url), "utf8") as string);
+    for (const i of BUILD_SHOP.items) expect(atlas.frames[i.key], i.key).toBeTruthy();
+    const fang = readFileSync(new URL("./fang.ts", import.meta.url), "utf8") as string;
+    expect(fang).toMatch(/new Shop\(c\.hud, BUILD_SHOP, "of-fire-and-fang-build"/);
+    expect(fang).not.toMatch(/bakeIcons|build\.picture/);
   });
 });

@@ -2,7 +2,8 @@
 // three.js, tested): the Build popover's items (buy only in the popover: shared shop rules), the command bar's orders
 // (WASD stays movement only), the top bar's stock, the first-match hints for the HUD hint slot, the server's building
 // rows and footprints (the placement ghost snaps exactly where the server will put it).
-import type { ShopDef, ShopItem } from "./shopLogic";
+import { spriteCss, type Atlas, type ShopDef, type ShopGroup, type ShopItem } from "./shopLogic";
+import type { Resource } from "./hudLogic";
 
 /** The static's kind codes (fang_village.KINDS, same order). */
 export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"] as const;
@@ -82,15 +83,27 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
 }
 
 /** The top bar's stock counters, after the clock and your health (6 slots in all). Keys are the game's own so they
- *  stay in this order (hudLogic.RESOURCE_ORDER would pull wood/stone first). */
-export function stockCounters(v: Village) {
+ *  stay in this order (hudLogic.RESOURCE_ORDER would pull wood/stone first). Icons are the artist's frames from the
+ *  Build atlas (public/sprites/of-fire-and-fang-build/shop.json, frames food, water, fang-wood, fang-stone) at
+ *  STOCK_ICON px; until the atlas is in, the slot shows no icon (never emoji). */
+export const STOCK_KEYS = ["food", "water", "fang-wood", "fang-stone"] as const;
+export const STOCK_ICON = 22;
+/** The atlas group the top bar's stock icons come from (shop.loadGroupAtlas). */
+export const STOCK_ATLAS: ShopGroup = { title: "Stock", atlas: "shop", items: STOCK_KEYS.map((key) => ({ key, placeholder: key.replace("fang-", "")[0].toUpperCase() })) };
+export function stockCounters(v: Village, atlas?: Atlas | null): Resource[] {
   const s = v.stock;
-  return [
-    { key: "food", icon: "🫐", value: s.food, title: `Food: ${s.food} · everyone eats 2 at dawn` },
-    { key: "water", icon: "🪣", value: s.water, title: `Water: ${s.water} · everyone drinks 2 at dawn` },
-    { key: "fang-wood", icon: "🪵", value: s.wood, title: `Wood: ${s.wood} · buildings, torches burn it at dusk` },
-    { key: "fang-stone", icon: "🪨", value: s.stone, title: `Stone: ${s.stone} · towers, braziers, stone upgrades` },
-  ];
+  const sprite = (k: string) => {
+    const f = atlas?.frames[k];
+    if (!atlas || !f) return undefined;
+    const c = spriteCss(atlas, f, STOCK_ICON);
+    return { image: atlas.image, size: c.size, pos: c.pos };
+  };
+  return ([
+    ["food", s.food, `Food: ${s.food} · everyone eats 2 at dawn`],
+    ["water", s.water, `Water: ${s.water} · everyone drinks 2 at dawn`],
+    ["fang-wood", s.wood, `Wood: ${s.wood} · buildings, torches burn it at dusk`],
+    ["fang-stone", s.stone, `Stone: ${s.stone} · towers, braziers, stone upgrades`],
+  ] as const).map(([key, value, title]) => ({ key, icon: "", value, title, sprite: sprite(key) }));
 }
 
 /** One line for the bottom panel's status rows: villagers, the cap, settlers coming, hungry. */

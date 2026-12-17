@@ -11,7 +11,7 @@ import {
   CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, HUMAN_NIGHT, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
   VAMPIRES, blendUnits, brightness, modelUrl, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
   moveIntent, nvGrade, phaseLine, poolFalloff, poolGround, shadowFrame, snapTexel, unitRows, warmth, yawOf,
-  FALLBACK, SCREEN, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, hideDarken, lightAt, onScreen, vampSeparation,
+  FALLBACK, LOADS, MODELS, ONE_SHOT, SCREEN, SHOOT_CLIP_S, SOLDIER_LOOSE, VAMP_FLOOR, VILLAGER_DYE, clipOrFallback, dyeFor, heightFor, modelName, hideDarken, lightAt, onScreen, vampSeparation,
 } from "./fangLogic";
 import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
 
@@ -344,22 +344,25 @@ describe("every drawn unit kind has its model in the art image (art review 4b: n
     expect(MODEL[KIND.villager]).toBe("fang-worker");
     expect(MODEL[KIND.soldier]).toBe("fang-soldier");
     expect(MODEL[KIND.vampire]).toBe("fang-vampire");
-    expect(FALLBACK).toEqual({ "fang-worker": "fang-hero", "fang-soldier": "fang-hero" });
+    expect(FALLBACK).toEqual({ "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero" });
   });
   it("no player colour on villagers: the stand-in worker and the soldier wear the village cloth, the peasants their own", () => {
     expect(dyeFor(KIND.hero, "fang-hero", "#ff0000")).toBe("#ff0000");
     expect(dyeFor(KIND.villager, "fang-hero", "#ff0000")).toBe(VILLAGER_DYE);
     expect(dyeFor(KIND.villager, "fang-worker", undefined)).toBe("");
-    expect(dyeFor(KIND.soldier, "fang-soldier", "#ff0000")).toBe(VILLAGER_DYE);
+    expect(dyeFor(KIND.soldier, "fang-soldier", "#ff0000")).toBe(""); // the artist's soldier keeps its gambeson
+    expect(dyeFor(KIND.soldier, "fang-hero", "#ff0000")).toBe(VILLAGER_DYE);
+    expect(dyeFor(KIND.villager, "fang-worker-girl", "#ff0000")).toBe("");
     expect(dyeFor(KIND.vampire, "fang-vampire", "#ff0000")).toBe("");
   });
 });
 
 describe("step 5 clips: carry, the four gathers, build, shoot; a model without one falls back, never a T-pose", () => {
   it("states map to clips", () => {
-    expect(clipFor(KIND.villager, 10)).toBe("carry");
+    expect([10, 11, 12, 13].map((st) => clipFor(KIND.villager, st))).toEqual(["carry_wood", "carry_stone", "carry_water", "carry_berries"]);
     expect([20, 21, 22, 23, 24].map((st) => clipFor(KIND.villager, st))).toEqual(["chop", "mine", "fill", "pick", "butcher"]);
-    expect(clipFor(KIND.villager, 14)).toBe("carry"); // carrying meat home from a hunt
+    expect(clipFor(KIND.villager, 14)).toBe("carry_meat"); // carrying meat home from a hunt
+    expect(clipFor(KIND.soldier, 9)).toBe("attack"); // the spear thrust
     expect(clipOrFallback((n) => n === "strike", "butcher")).toBe("strike");
     expect(clipFor(KIND.villager, 7)).toBe("build");
     expect(clipFor(KIND.soldier, 8)).toBe("shoot");
@@ -367,11 +370,35 @@ describe("step 5 clips: carry, the four gathers, build, shoot; a model without o
   });
   it("fallbacks: carry walks, work strikes or stands", () => {
     const hero = new Set(["idle", "walk", "run", "die"]);
-    expect(clipOrFallback((n) => hero.has(n), "carry")).toBe("walk");
+    expect(clipOrFallback((n) => hero.has(n), "carry_wood")).toBe("walk");
     expect(clipOrFallback((n) => hero.has(n), "chop")).toBe("idle");
     expect(clipOrFallback((n) => n === "strike" || hero.has(n), "mine")).toBe("strike");
-    expect(clipOrFallback((n) => n === "carry", "carry")).toBe("carry");
+    expect(clipOrFallback((n) => n === "carry", "carry_meat")).toBe("carry");
     expect(clipOrFallback(() => false, "shoot")).toBe(null);
+  });
+});
+
+describe("art 5.7: the artist's villagers, their clips and the bow's loose", () => {
+  const lock = readFileSync(new URL("../../art.lock", import.meta.url), "utf8") as string;
+  it("workers alternate man and girl by uid; both, and the soldier, are in the art image", () => {
+    expect([1, 2, 3, 4].map((u) => modelName(KIND.villager, u))).toEqual(["fang-worker-girl", "fang-worker", "fang-worker-girl", "fang-worker"]);
+    expect(modelName(KIND.soldier, 3)).toBe("fang-soldier");
+    expect(modelName(KIND.hero, 3)).toBe("fang-hero");
+    expect(MODELS).toContain("fang-worker-girl");
+    for (const m of ["fang-worker", "fang-worker-girl", "fang-soldier"]) expect(lock, m).toContain(`characters/game/${m}.glb`);
+  });
+  it("heights from the brief (man 1.72, girl 1.64, soldier 1.76); the stand-in keeps its kind's", () => {
+    expect(heightFor(KIND.villager, "fang-worker")).toBe(1.72);
+    expect(heightFor(KIND.villager, "fang-worker-girl")).toBe(1.64);
+    expect(heightFor(KIND.soldier, "fang-soldier")).toBe(1.76);
+    expect(heightFor(KIND.villager, "fang-hero")).toBe(1.75);
+  });
+  it("every work clip and carry_<load> is named as in the brief; attack, shoot, hit and die play once", () => {
+    expect(LOADS).toEqual(["wood", "stone", "water", "berries", "meat"]);
+    expect([...ONE_SHOT].sort()).toEqual(["attack", "die", "hit", "shoot"]);
+    expect([24, 7, 8].map((st) => clipFor(KIND.villager, st))).toEqual(["butcher", "build", "shoot"]);
+    expect(SOLDIER_LOOSE).toBe(1.43);
+    expect(SHOOT_CLIP_S).toBeGreaterThan(SOLDIER_LOOSE);
   });
 });
 

@@ -914,6 +914,35 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      Pi target <= 10 ms); view bytes: player 1 887, watcher 3 092, first + static 10 136. B1 not re-run (needs the
      deployed art image).
    - Lobby: the team hint counts seated bots ("1 human vs 1 bot: the bots' side is weaker.").
+
+   **Built, cto review fixes + artist swap (game-dev, 2026-12-17):**
+   - I2b pathing (`fang_path.py`): flat padded passability bytes per layer, inline corner checks, Euclid heuristic;
+     2.7-3.6 us an expansion, BUDGET 300 a tick shared round-robin (<= PER_REQUEST each, >= MIN_SHARE slices), a
+     saturated tick ~0.8 ms Mac (pytest caps it at 1.5 ms). Unreachable goals: connected-region labels (row runs +
+     union-find, once per nav_version) answer "no path" at 0 expansions; a running search is never restarted on a
+     nav change. `_goto` re-checks the cells along its legs once per nav_version and re-paths after 1 s without
+     0.3 m of progress.
+   - CL3/S3: `can_place` blocks only on your side's units and enemies your side sees; hidden units in a new footprint
+     are pushed out. K2: the vampire static holds only buildings the vampires have seen (starter village counts),
+     cached and keyed by its payload (hidden changes never resend). T2: herds counted once per tick, the sight pass's
+     unit grid reused for hunting and bells.
+   - Shooting follows the soldier's clip (art 5.7): state 8 held 2.03 s, the arrow leaves 1.43 s in (fx `lo` ms) and
+     the hit lands with the drawn arrow.
+   - Buildings: the artist's kit (`art/fangBuildings.ts`) replaces the placeholder kit: site1/site2/built/damaged/
+     rubble per stage and HP, stone tiers, gate and watchtower casting their server box (proxy). One `BatchedMesh` per
+     material and shadow mode holds every look and every building (gate leaves, bar, bell, clapper are their own
+     instances); updates are incremental (only a changed row moves). Measured in vitest: the B1 village (82
+     buildings, 40 walls) = 13 building draw calls; 200 changed buildings 2.8 ms median. Triangles: wall <= 300,
+     gate frame 48-52 (+ leaves 300-468), tower/storehouse <= 2.5k, torch <= 200. Berry bushes: the artist's bush,
+     one leaf and one berry mesh for all, per-bush fill (`aBerry`, BERRY_STEPS).
+   - Villagers: `fang-worker` and `fang-worker-girl` alternate by uid, soldiers `fang-soldier` (own colours, brief
+     heights); clips `carry_<load>`, chop/mine/fill/pick/butcher/build, soldier shoot and attack (state 9, for the
+     coming melee); attack/shoot/hit/die play once.
+   - Icons: the Build popover shows the artist's atlas (no in-game bake); the top bar's food/water/wood/stone show
+     its frames at 22 px (no emoji).
+   - B1 (`scripts/fang-bench.mjs`, local vite + the pinned art image, 1280x800, 4x throttle, night, 40 walls + 2 gates,
+     4 towers, storehouse, 32 torches, 2 braziers, bell, 12 villagers + 3 heroes + 6 vampires + 30 deer):
+     renderer.info 89 draw calls (frame incl. shadow pass), 301k triangles, 30 programs; p95 17 ms; 0 page errors.
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/

@@ -48,6 +48,10 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
     fangP = instanceMatrix * fangP;
     fangN = mat3(instanceMatrix) * fangN;
   #endif
+  #ifdef USE_BATCHING
+    fangP = batchingMatrix * fangP;
+    fangN = mat3(batchingMatrix) * fangN;
+  #endif
   vFangWp = (modelMatrix * fangP).xyz;
   vFangWn = normalize(mat3(modelMatrix) * fangN);`)
   shader.fragmentShader = 'varying vec3 vFangWp;\nvarying vec3 vFangWn;\n' + NOISE_GLSL + shader.fragmentShader

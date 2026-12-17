@@ -4,6 +4,8 @@
 import type { Hud } from "./hud";
 import { HUMANS, hudClock, phaseLine } from "./fangLogic";
 import { stockCounters, villageRows, type Village } from "./fangVillage";
+import type { Atlas } from "./shopLogic";
+import type { Resource } from "./hudLogic";
 
 export interface FangMe { side: number; hp: number; max: number; alive: boolean; hidden?: boolean }
 
@@ -12,12 +14,14 @@ export class FangHud {
   constructor(private readonly hud: Pick<Hud, "resources" | "message" | "select" | "hint">) {}
 
   private hintKey: string | null = null;
+  /** The Build atlas once loaded: the stock counters' icons (fang.ts loads it at start). */
+  atlas: Atlas | null = null;
 
   /** Top bar: the clock (phase, time left, day), your health, then (humans) the village's food, water, wood, stone. */
   top(t: number, speed: string, me: FangMe | null | undefined, teams: string[], village?: Village | null) {
-    const list: { key: string; icon: string; value: string | number; title?: string }[] = [hudClock(t, speed)];
+    const list: Resource[] = [hudClock(t, speed)];
     if (me) list.push({ key: "hp", icon: me.side === HUMANS ? "🛡️" : "🩸", value: me.alive ? `${me.hp}/${me.max}` : "fallen", title: `${teams[me.side] ?? ""} · health` });
-    if (village && me?.side === HUMANS) list.push(...stockCounters(village));
+    if (village && me?.side === HUMANS) list.push(...stockCounters(village, this.atlas));
     this.hud.resources(list);
   }
 

@@ -70,6 +70,9 @@ NEST_CLEAR = 4.0  # nobody builds on a nest spot
 WORKER_HP, SOLDIER_HP = 30, 50
 BOW_DMG, BOW_CD, BOW_R, TOWER_R = 8, 2.0, 25.0, 30.0
 ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
+# The soldier's shoot clip (art 5.7): 2.03 s, the arrow leaves the string 1.43 s in. A shot holds state 8 for the clip
+# and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
+SHOOT_S, LOOSE_S = 2.03, 1.43
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
 STUCK_S, STUCK_M = 1.0, 0.3  # I2b: a walker that got less than STUCK_M closer to its next waypoint in STUCK_S
 # (and passed none) asks for a new path
@@ -874,11 +877,12 @@ class Village:
         fly = d / fang_maps.unit_speed(ARROW_SPEED, self.speed)
         u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
         u.state = SHOOTING
-        u.shoot_end = self.t + 0.8 * f
+        u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
-        self.arrows.append([self.t + fly, t.uid, hit, BOW_DMG])
+        lo = LOOSE_S * f
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
-                  tw=int(u.post is not None))
+                  tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
     def _arrows(self):
         if not self.arrows:
