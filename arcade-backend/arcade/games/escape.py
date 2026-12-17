@@ -67,10 +67,13 @@ class Preset:
     skates: str = ""  # ice tiles you can only steer on with ice skates (K), which you keep for the rest of the game
     walk: float = WALK  # walking speed off the ice (Shroom World: half, owner "the movement speed in shroom world is too fast. half it")
     sugar: bool = False  # Shroom World: shrooms (o) go to a 6-slot inventory, eaten by choice; BAD_TRIP active kills
-    grace: float = 0.1  # seconds you may hang over a deadly tile
-    # Ice (docs/arcade/ice-shenanigans.md, brief step 1): what you see is what kills. A centre this many units into the
-    # snow (x1.5 on easy, like the grace) dies at once; shallower grazes keep the time grace. 0 = off (time grace only)
-    bank_depth: float = 0.0
+    grace: float = 0.1  # seconds you may hang over a deadly tile (presets without bank_touch)
+    # Ice (owner 1189e772, plan 2026-12-17 D10): any contact of the body with a snow bank kills at once, on every surface
+    # and difficulty: no depth, no time grace, no push back. False = the time grace (Polar, Shroom World)
+    bank_touch: bool = False
+    # Ice easy mode (docs/arcade/ice-shenanigans.md "Easy mode"): ice speed x this on every ice surface and the boost,
+    # at the same turn rate (so the turn diameter shrinks with it). One map serves every difficulty
+    easy_ice: float = 1.0
     # Polar (docs/arcade/polar-pickup.md "Goal and score"): a clear is +100 plus 2 per second under the level's par (cap
     # +100); the end of the game adds 50 per continue left
     par_score: bool = False
@@ -89,7 +92,7 @@ class Player:
         self.on_ice = False
         self.slid = False  # the last safe tile you were on was ice (a snowdrift death says how it happened)
         self.last = ""  # the last safe tile you were on (a bank death on mirror ice says so)
-        self.sunk = None  # (x, y) where this tick's move went deeper into the snow than the preset's bank_depth
+        self.sunk = None  # (x, y) where this tick's move first touched the snow (presets with bank_touch)
         self.over = 0.0  # time spent over a deadly tile
         self.boots = False
         self.boosted = 0.0  # seconds of boost left
@@ -159,6 +162,7 @@ class EscapeGame(BaseGame):
         self.diff = diff if diff in ("easy", "normal", "hard") else "normal"
         self.enemy_mult = {"easy": 0.7, "normal": 1.0, "hard": 1.25}[self.diff]
         self.continues = {"easy": 5, "normal": 3, "hard": 2}[self.diff]
+        self.ice_mult = self.PRESET.easy_ice if self.diff == "easy" else 1.0
         n = len(self.PRESET.levels)
         self.level_i = int(num(self.settings.get("start_level", 1), 1, 1, n)) - 1
         self.start_level = self.level_i
@@ -423,38 +427,33 @@ class EscapeGame(BaseGame):
         self._step(p, dt)
         if self.bands:
             self._one_way(p, x0, y0)
-        if self.PRESET.bank_depth:
-            p.sunk = self._sweep(x0, y0, p.x, p.y, self._bank_depth())
+        if self.PRESET.bank_touch:
+            p.sunk = self._sweep(x0, y0, p.x, p.y)
 
-    def _bank_depth(self):
-        return self.PRESET.bank_depth * (1.5 if self.diff == "easy" else 1.0)
+    def contact(self, x, y):
+        """True when a body (radius R) at (x, y) touches a snow bank (any deadly tile, or off the map)."""
+        if not (R <= x <= self.cols * T - R and R <= y <= self.rows * T - R):
+            return True
+        return bool(self.touching(x, y, DEADLY))
 
-    def depth(self, x, y):
-        """How far (world units) the point (x, y) is into the snow: 0 off it, else the distance to the nearest safe
-        tile among the 3x3 tiles around it (T or more counts as T: deeper than any bank kill depth)."""
-        c0, r0 = int(x // T), int(y // T)
-        if 0 <= r0 < self.rows and 0 <= c0 < self.cols and self.grid[r0][c0] not in DEADLY:
-            return 0.0
-        best = float(T)
-        for rr in range(r0 - 1, r0 + 2):
-            if not 0 <= rr < self.rows:
-                continue
-            row = self.grid[rr]
-            for cc in range(c0 - 1, c0 + 2):
-                if 0 <= cc < self.cols and row[cc] not in DEADLY:
-                    dx = max(cc * T - x, 0.0, x - (cc + 1) * T)
-                    dy = max(rr * T - y, 0.0, y - (rr + 1) * T)
-                    best = min(best, math.hypot(dx, dy))
-        return best
-
-    def _sweep(self, x0, y0, x1, y1, deep):
-        """CTO I1: the first point on the tick's move (sub-steps of <= 8 u) deeper than `deep` in the snow, or None.
-        At 624 u/s a tick moves 20.8 u: checking only the end point could jump over the deep middle of a 1-tile bank."""
+    def _sweep(self, x0, y0, x1, y1):
+        """CTO I1: where the tick's move first touches the snow, or None. Sub-steps of <= 8 u (at 624 u/s a tick moves
+        20.8 u: checking only the end point could slide past a corner), then halved 5 times between the last free and
+        the first touching point, so the body lies where it touched (within 0.25 u)."""
         n = max(1, math.ceil(dist(x0, y0, x1, y1) / 8.0))
+        prev = 0.0
         for i in range(1, n + 1):
-            x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
-            if self.depth(x, y) > deep:
-                return x, y
+            f = i / n
+            if self.contact(x0 + (x1 - x0) * f, y0 + (y1 - y0) * f):
+                lo, hi = prev, f
+                for _ in range(5):
+                    mid = (lo + hi) / 2
+                    if self.contact(x0 + (x1 - x0) * mid, y0 + (y1 - y0) * mid):
+                        hi = mid
+                    else:
+                        lo = mid
+                return x0 + (x1 - x0) * hi, y0 + (y1 - y0) * hi
+            prev = f
         return None
 
     def _step(self, p, dt):
@@ -473,11 +472,12 @@ class EscapeGame(BaseGame):
             can_steer = ((not self.PRESET.boots or p.boots) and (tile not in self.PRESET.skates or p.skates)
                          and tile not in UNSTEERABLE)
             sp = ICE_SPEED * (FAST if tile == "f" else 1.0) * (BOOST_SPEED if p.boosted > 0 else 1.0)
+            turn = 2 * sp / TURN_DIAMETER * dt  # the turn rate at full speed; easy slides slower at the same rate
+            sp *= self.ice_mult
             if want is not None and can_steer:
                 if tile == "m":
                     want = p.a - (((want - p.a + math.pi) % (2 * math.pi)) - math.pi)  # mirrored turn
                 diff = ((want - p.a + math.pi) % (2 * math.pi)) - math.pi
-                turn = 2 * sp / TURN_DIAMETER * dt
                 p.a += max(-turn, min(turn, diff))
             p.x += math.cos(p.a) * sp * dt
             p.y += math.sin(p.a) * sp * dt
@@ -787,9 +787,13 @@ class EscapeGame(BaseGame):
                 continue
             why = None
             sunk, p.sunk = p.sunk, None
-            if sunk:  # this tick's move went deeper than bank_depth into the snow: dead where it did (body in the drift)
+            if sunk:  # this tick's move touched the snow bank: dead where it touched
                 p.x, p.y = sunk
                 why = self._snow_death(p)
+            elif self.PRESET.bank_touch:
+                if self.contact(p.x, p.y):  # touching without moving there (e.g. put there): dead all the same
+                    why = self._snow_death(p)
+                p.over = 0.0
             elif self.tile(p.x, p.y) in DEADLY:
                 p.over += dt
                 if p.over > self.PRESET.grace * (1.5 if self.diff == "easy" else 1.0):
@@ -813,7 +817,7 @@ class EscapeGame(BaseGame):
         """What the death toast says when the snow got you."""
         if self.PRESET.boots and p.slid:  # Polar: say what went wrong on the ice
             return "slid into a snowdrift" + ("" if p.boots else " (no boots: aim from the snow)")
-        if self.PRESET.bank_depth and p.last == "m" and p.skates and "m" in self.PRESET.skates:
+        if self.PRESET.bank_touch and p.last == "m" and p.skates and "m" in self.PRESET.skates:
             # brief step 1: purple ice sends people into the bank; say why, so the failure is readable
             return "steered into the bank on mirror ice (purple flips your steering)"
         return self.L.get("death", "snow")

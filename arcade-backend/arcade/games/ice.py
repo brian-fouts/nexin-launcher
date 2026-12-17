@@ -2,8 +2,9 @@
 from .escape import EscapeGame, Preset
 from .levels import ICE
 
-PRESET = Preset(name="Ice Shenanigans", levels=ICE, revive_touch=True, grace=0.1, skates="fm", boost=True,
-                milestones=True, modes=True, bank_depth=4.0)  # fast and mirror ice need skates; bank kills at 4 u deep (6 easy)
+# fast and mirror ice need skates; touching a snow bank kills (D10); easy slides at x0.85 (one map, every difficulty)
+PRESET = Preset(name="Ice Shenanigans", levels=ICE, revive_touch=True, skates="fm", boost=True,
+                milestones=True, modes=True, bank_touch=True, easy_ice=0.85)
 
 
 class Game(EscapeGame):

@@ -16,8 +16,12 @@ Bunny Slope, Zig and Zag, Roundabout, Yeti Gauntlet, Mirror Mirror, Final Freeze
 
 ## Rules
 
-Revive by touch (slide over the ✖). Snow kills at once when your centre is more than 4 u into it (6 u on easy;
-swept along each tick's move), else after 0.1 s (0.15 s easy). A bank death after mirror ice (with skates) says so.
+Revive by touch (slide over the ✖). Touching a snow bank kills at once: any contact of the body (radius 9 u) with a
+snow tile, on every surface and difficulty, walking or sliding, swept along each tick's move (no depth, no time grace,
+no push back; owner 1189e772, plan 2026-12-17 D10, step 8). The body lies where it touched. A bank death after mirror
+ice (with skates) says so. Easy: ice speed x 0.85 on every ice surface and the boost, same turn rate (one map serves
+every difficulty). New things are explained in the bottom-panel log: the level name and hint at level start, one teach
+line the first time you touch mirror, fast or black ice, a portal, a milestone, skates, and ice (boost).
 Goblin packs turn as a group: the file ping-pongs over its path shortened by its own length, all stop and face
 back at each end, and the last goblin leads the way back (a path shorter than the file + 2 tiles gets fewer goblins). Enemies: grumpy yetis (patrols), snowball spinners.
 
@@ -147,7 +151,7 @@ Target W >= 1.5 s on hard (two 0.72 s waiting loops, so circling once always lan
 | New L1 (128 u, 0.6) | 42.0 | 2.15 s | 1.74 s | 3.05 s |
 | New L1 (128 u, 0.5) | 35.0 | 2.57 s | 2.08 s | 3.65 s |
 
-**Bank depth** (Ice only): `bank_depth = 4` u on normal/hard, `6` u on easy (centre that deep in the snow = dead at
+**Bank depth** (superseded 2026-12-17 by D10: touch kills, see Rules) (Ice only): `bank_depth = 4` u on normal/hard, `6` u on easy (centre that deep in the snow = dead at
 once; ~72% of the body past the edge). Shallower dips keep today's time grace (0.1 / 0.15 s). Max depth inside a 1-tile
 bank is 16 u, so 4 u leaves 12 u of margin against tunnelling (with the CTO's I1 sweep). Death text on `m`: "steered into
 the bank on mirror ice (purple flips your steering)", so the failure is readable.
@@ -292,3 +296,11 @@ First-touch log lines (D10) cover the surfaces, skates, portals, milestones and 
    - monster count <= cap, and W hard per monster meeting its column;
    - special-ice share and the owner limits (3-5 min, 30-100 turns, >= 20 screens, ground <= 15%, >= 2 breaks).
 8. Easy: ice speed x 0.85 (test). Bank contact kills on every surface and difficulty (step 8 tests).
+
+**Step 8 shipped (game-dev, 2026-12-17).** `escape.py`: `Preset.bank_touch` (Ice) kills on any body contact with a
+snow tile (sweep in <= 8 u sub-steps, then 5 halvings for the contact point); `bank_depth`, the Ice time grace and
+`depth()` are gone; Polar and Shroom World keep their time grace. `Preset.easy_ice = 0.85` (Ice): easy slides at x 0.85
+with the full-speed turn rate, so D shrinks to 41 u (fast 67). Client: `iceTeach.ts` (level lines + first-touch teach
+lines in the HUD log; the level toast is gone). Art (AD7, shared ice art): boulders and rock props keep snow only on
+their flattest top (`ROCK_SNOW` 0.84-0.98) in darker grey granite, and the bank's foot is shaded cold blue, so a bank
+reads as soft snow and rock as rock at the game camera. Review shots: `arcade-frontend/tools/ice-review`.

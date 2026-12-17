@@ -1,5 +1,6 @@
-"""Ice Shenanigans: the bank kills by depth (docs/arcade/ice-shenanigans.md, plan 2026-12-11 step 2; tech I1-I3).
-Owner: "the purple ice throws people into the bank but doesn't kil them": what you see is what kills."""
+"""Ice Shenanigans: touching a snow bank kills (owner 1189e772, plan docs/feedback-2026-12-17.md D10 / step 8; tech I1).
+Owner: "the purple ice throws people into the bank but doesn't kil them", then: purple ice making you bounce off walls
+is wrong; touching a snow bank = death, no exceptions (no depth, no grace, no push back, every surface and difficulty)."""
 import dataclasses
 import math
 import random
@@ -63,111 +64,139 @@ def _run_into_bank(g, p, far_side):
     return False
 
 
-SPEEDS = [(".", False), ("f", False), (".", True), ("f", True)]  # 210, 346.5, 378 and 624 u/s
+SPEEDS = [(".", False), ("f", False), (".", True), ("f", True)]  # 210, 346.5, 378 and 624 u/s (normal)
+SURFACES = [".", "m", "f", "u"]
+DIFFS = ["easy", "normal", "hard"]
 
 
-@pytest.mark.parametrize("diff", ["normal", "easy", "hard"])
+def _gap(g, x, y):
+    """Distance from (x, y) to the nearest bank tile among the 3x3 around it."""
+    c0, r0 = int(x // T), int(y // T)
+    best = 1e9
+    for rr in range(r0 - 1, r0 + 2):
+        for cc in range(c0 - 1, c0 + 2):
+            if g.grid[rr][cc] in escape.DEADLY:
+                dx = max(cc * T - x, 0.0, x - (cc + 1) * T)
+                dy = max(rr * T - y, 0.0, y - (rr + 1) * T)
+                best = min(best, math.hypot(dx, dy))
+    return best
+
+
+@pytest.mark.parametrize("diff", DIFFS)
 @pytest.mark.parametrize("ch,boosted", SPEEDS)
 @pytest.mark.parametrize("deg", [0, 45, 90])
-def test_sliding_into_a_one_tile_bank_kills_and_never_comes_out_the_far_side(diff, ch, boosted, deg):
+def test_sliding_into_a_one_tile_bank_kills_at_first_touch(diff, ch, boosted, deg):
     g = _game(diff, ch)
     p = g.players["p0"]
     if deg == 0:  # heading +x into the bank column (c = 10)
         _slide(g, p, 7.5 * T, 4.5 * T, 0.0, boosted)
-        far = lambda x, y: x >= 11 * T
+        far = lambda x, y: x + escape.R > 10 * T + 0.5
     elif deg == 90:  # heading +y into the bank row (r = 10)
         _slide(g, p, 4.5 * T, 7.5 * T, math.pi / 2, boosted)
-        far = lambda x, y: y >= 11 * T
+        far = lambda x, y: y + escape.R > 10 * T + 0.5
     else:  # 45 degrees into the bank row, well clear of the column and the row's end
         _slide(g, p, 2.5 * T, 6.5 * T, math.pi / 4, boosted)
-        far = lambda x, y: y >= 11 * T
-    assert _run_into_bank(g, p, far)
-    assert g.tile(*p.body) not in escape.DEADLY  # the body lies on the nearest safe ground
+        far = lambda x, y: y + escape.R > 10 * T + 0.5
+    assert _run_into_bank(g, p, far)  # never alive while touching
+    assert _gap(g, *p.body) == pytest.approx(escape.R, abs=0.5)  # dead where the body touched the bank
+
+
+@pytest.mark.parametrize("diff", DIFFS)
+@pytest.mark.parametrize("ch", SURFACES)
+def test_a_touch_at_the_edge_is_death_on_every_surface_and_difficulty(diff, ch):
+    """Sliding along the bank: the body 0.5 u clear lives, 0.5 u into it dies the same tick."""
+    for gap, dies in ((escape.R + 0.5, False), (escape.R - 0.5, True)):
+        g = _game(diff, ch)
+        p = g.players["p0"]
+        p.skates = True
+        _slide(g, p, 2.5 * T, 10 * T - gap, 0.0)  # heading +x along the top of the bank row
+        g.step(1 / 30)
+        assert p.alive != dies, (diff, ch, gap)
+
+
+@pytest.mark.parametrize("diff", DIFFS)
+def test_walking_into_the_snow_kills_too(diff):
+    """No exceptions: off the ice (the start pad) a body that touches the bank dies as well."""
+    g = _game(diff)
+    p = g.players["p0"]
+    sx, sy = 1.5 * T, 1.5 * T  # the start pad, in the corner of the rink
+    p.x, p.y, p.on_ice, p.ready = sx, sy, False, 0.0
+    p.tx, p.ty = sx, 0.2 * T  # walk up into the border bank
+    for _ in range(30):
+        g.step(1 / 30)
+        if not p.alive:
+            break
+    assert not p.alive
+    assert p.body[1] == pytest.approx(T + escape.R, abs=0.5)
+
+
+def test_mirror_ice_never_pushes_you_back_out_of_the_bank():
+    """Owner: purple ice making you bounce off walls is wrong. Steering hard away (mirrored) at the bank still dies at
+    the first touch; nothing moves the body out of the snow and lets it slide on."""
+    g = _game("normal", "m")
+    p = g.players["p0"]
+    p.skates = True
+    _slide(g, p, 4.5 * T, 10 * T - escape.R - 3, math.pi / 4)  # 3 u from the bank, heading in at 45 degrees
+    p.kx, p.ky = 1.0, -1.0  # asks to turn away (mirror ice turns it the other way)
+    g.step(1 / 30)
+    assert not p.alive
+    assert _gap(g, *p.body) == pytest.approx(escape.R, abs=0.5)
+
+
+def test_the_sweep_catches_a_tick_that_jumps_past_a_corner():
+    """CTO I1: 624 u/s = 20.8 u a tick. Past a convex corner both ends of a tick can be clear with the middle touching."""
+    assert ICE_SPEED * FAST * BOOST_SPEED == pytest.approx(623.7)
+    g = _game("normal", "f")
+    p = g.players["p0"]
+    cx, cy = 17 * T, 11 * T  # the bottom-right corner of the bank row's end tile (16, 10)
+    # a 45-degree line up-right passing 5 u from the corner (inside R): start and end of the tick are both clear
+    a = -math.pi / 4
+    off = 5.0 / math.sqrt(2)
+    x0, y0 = cx + off - 10.4 * math.cos(a), cy + off - 10.4 * math.sin(a)
+    x1, y1 = cx + off + 10.4 * math.cos(a), cy + off + 10.4 * math.sin(a)
+    assert not g.contact(x0, y0) and not g.contact(x1, y1)
+    assert g._sweep(x0, y0, x1, y1) is not None
+    _slide(g, p, x0, y0, a, boosted=True)
+    g.step(1 / 30)
+    assert not p.alive
+
+
+def test_ice_has_no_depth_and_no_grace():
+    assert ice.PRESET.bank_touch and ice.PRESET.easy_ice == 0.85
+    assert not hasattr(ice.PRESET, "bank_depth")
+    assert not polar.PRESET.bank_touch and not sugar.PRESET.bank_touch  # Polar and Shroom World unchanged
 
 
 @pytest.mark.parametrize("ch,boosted", SPEEDS)
-def test_fast_slides_die_at_once_by_depth(ch, boosted):
-    """Faster than plain ice, a tick's move always ends deeper than bank_depth: dead that tick, in the drift."""
-    if ch == "." and not boosted:
-        pytest.skip("plain ice moves 7 u a tick: a tick may end shallower than 4 u (then the time grace applies)")
-    g = _game("normal", ch)
-    p = g.players["p0"]
-    _slide(g, p, 4.5 * T, 10 * T - 0.5, math.pi / 2, boosted)  # half a unit from the bank, heading in
-    g.step(1 / 30)
-    assert not p.alive
-    assert g.depth(p.x, p.y) > g._bank_depth()  # where it died: in the drift, as drawn
-
-
-def _chord(c):
-    """A 45-degree line (heading up-right) past the bottom-right corner (17 T, 11 T) of the bank row's end tile:
-    x + y = corner + c. Inside the tile depth = min(right, bottom) distance, deepest -c/2; the chord is |c| sqrt 2."""
-    cx, cy = 17 * T, 11 * T
-    return (cx + c, cy), (cx, cy + c)  # where it enters (bottom side) and leaves (right side)
-
-
-def test_the_sweep_catches_a_tick_that_jumps_over_the_deep_part():
-    """CTO I1: 624 u/s = 20.8 u a tick. Through a corner, both ends of a tick can be on the ice with the middle deep."""
-    assert ICE_SPEED * FAST * BOOST_SPEED == pytest.approx(623.7)
-    g = _game("normal")
-    c = -20.8 / math.sqrt(2)  # a chord exactly one fastest tick long, 7.35 u deep in the middle
-    (x0, y0), (x1, y1) = _chord(c)
-    assert g.depth(x0, y0 + 0.01) == 0.0 and g.depth(x1 + 0.01, y1) == 0.0
-    assert g.depth((x0 + x1) / 2, (y0 + y1) / 2) == pytest.approx(-c / 2)
-    assert g._sweep(x0, y0 + 0.01, x1 + 0.01, y1, 4.0) is not None
-    # in the game: a fastest slide from the chord's entry crosses the whole corner in one tick, and is dead
-    g = _game("normal", "f")
-    p = g.players["p0"]
-    _slide(g, p, x0 - 0.01, y0 + 0.01, -math.pi / 4, boosted=True)
-    g.step(1 / 30)
-    assert not p.alive
-
-
-def test_bank_depth_is_four_units_on_normal_and_hard_six_on_easy():
-    assert ice.PRESET.bank_depth == 4.0
-    assert _game("normal")._bank_depth() == 4.0 and _game("hard")._bank_depth() == 4.0
-    assert _game("easy")._bank_depth() == 6.0
-
-
-@pytest.mark.parametrize("diff,depth,dies", [("normal", 3.0, False), ("normal", 5.0, True),
-                                              ("easy", 5.0, False), ("easy", 7.0, True)])
-def test_a_graze_shallower_than_bank_depth_keeps_the_time_grace(diff, depth, dies):
-    g = _game(diff)
-    p = g.players["p0"]
-    # sliding +x along the top of the bank row, centre `depth` units into it, for one tick
-    _slide(g, p, 2.5 * T, 10 * T + depth, 0.0)  # (over the snow nobody slides: it stays put this tick)
-    g.step(1 / 30)
-    assert p.alive != dies
-    if not dies:  # out again before the grace runs out: alive
-        p.y = 9.5 * T
-        g.step(1 / 30)
-        assert p.alive
-
-
-def test_depth_is_the_distance_to_the_nearest_safe_tile():
-    g = _game()
-    assert g.depth(4.5 * T, 9.5 * T) == 0.0  # on the ice
-    assert g.depth(4.5 * T, 10 * T + 3) == pytest.approx(3.0)
-    assert g.depth(4.5 * T, 10.5 * T) == pytest.approx(16.0)  # the middle of a 1-tile bank: as deep as it gets
-    assert g.depth(0.5 * T, 0.5 * T) == pytest.approx(math.hypot(16, 16))  # outer corner: diagonal to (1, 1)
-    assert g.depth(-5 * T, -5 * T) == T  # off the map: nothing safe nearby, deeper than any kill depth
-
-
-def test_a_convex_corner_graze_at_45_degrees_survives():
-    """CTO I3: clipping the end of a bank row diagonally, less than bank_depth deep, isn't death (the player holds
-    the way they're heading, so over the snow they walk on out of it within the time grace)."""
-    for ch, boosted in SPEEDS:
-        g = _game("normal", ch)
+def test_easy_slides_at_0_85_with_the_same_turn_rate(ch, boosted):
+    """Easy (docs/arcade/ice-shenanigans.md "Easy mode"): ice speed x 0.85 on every surface and the boost; the turn
+    rate stays, so the turn diameter shrinks with the speed. Normal and hard are unchanged."""
+    moved, turned = {}, {}
+    for diff in DIFFS:
+        g = _game(diff, ch)
         p = g.players["p0"]
-        (x0, y0), _ = _chord(-6.0)  # 3 u deep at most
-        a = -math.pi / 4
-        _slide(g, p, x0 - 2 * T, y0 + 2 * T, a, boosted)
-        p.kx, p.ky = math.cos(a), math.sin(a)
-        deepest = 0.0
-        while p.x < 18 * T:
-            g.step(1 / 30)
-            deepest = max(deepest, g.depth(p.x, p.y))
-            assert p.alive, (ch, boosted, p.x, p.y)
-        assert deepest < g._bank_depth()
+        p.skates = True
+        _slide(g, p, 4.5 * T, 4.5 * T, 0.0, boosted)
+        g.step(1 / 30)
+        moved[diff] = math.hypot(p.x - 4.5 * T, p.y - 4.5 * T)
+        _slide(g, p, 4.5 * T, 4.5 * T, 0.0)
+        p.kx, p.ky = 0.0, 1.0
+        g.step(1 / 30)
+        turned[diff] = p.a
+    sp = ICE_SPEED * (FAST if ch == "f" else 1.0) * (BOOST_SPEED if boosted else 1.0)
+    assert moved["normal"] == pytest.approx(sp / 30) and moved["hard"] == pytest.approx(sp / 30)
+    assert moved["easy"] == pytest.approx(0.85 * sp / 30)
+    assert turned["easy"] == pytest.approx(turned["normal"]) == pytest.approx(turned["hard"])
+
+
+def test_easy_walks_at_full_speed():
+    for diff in ("easy", "normal"):
+        g = _game(diff)
+        p = g.players["p0"]
+        p.x, p.y, p.on_ice, p.ready = 1.5 * T, 1.5 * T, False, 0.0
+        p.kx, p.ky = 0.0, 1.0
+        g.step(1 / 30)
+        assert p.y - 1.5 * T == pytest.approx(escape.WALK / 30)
 
 
 def test_mirror_ice_bank_death_says_why():
@@ -187,9 +216,23 @@ def test_mirror_ice_bank_death_says_why():
     assert next(f["why"] for f in g.fx if f["k"] == "die") == "snow"
 
 
+@pytest.mark.parametrize("lvl", range(len(ice.PRESET.levels)))
+def test_every_ice_spawn_milestone_and_portal_exit_is_clear_of_the_banks(lvl):
+    """Touch kills at once, so nowhere the game puts you may touch a bank (tile centres: 16 u from each edge)."""
+    g = ice.Game({}, random.Random(1))
+    g.add_player("p0", "P0")
+    g.begin()
+    g.level_i = lvl
+    g._load()
+    for i in range(9):
+        assert not g.contact(*g._spawn_point(i)), (lvl, i)
+    for (c, r) in g.teleports.values():
+        assert not g.contact((c + .5) * T, (r + .5) * T), (lvl, c, r)
+
+
 def test_polar_keeps_its_time_grace():
-    """Polar has no bank_depth: deep in a drift you still have the time grace (unchanged)."""
-    assert polar.PRESET.bank_depth == 0.0
+    """Polar has no bank touch rule: deep in a drift you still have the time grace (unchanged)."""
+    assert polar.PRESET.grace == 0.1
     g = _game("normal", ".", module=polar)
     p = g.players["p0"]
     p.x, p.y, p.a, p.on_ice = 4.5 * T, 10.5 * T, 0.0, False  # the middle of the bank, standing
@@ -201,14 +244,13 @@ def test_polar_keeps_its_time_grace():
 
 
 def test_eight_players_hugging_a_bank_cost_under_1_5_ms_a_tick():
-    """CTO I2: 8 players along a bank edge (half sliding on the ice touching it, half 2 u into it) for 300 ticks:
-    mean tick < 1.5 ms on the Mac."""
+    """CTO I2: 8 players sliding along a bank edge, 1-2 u clear of it, for 300 ticks: mean tick < 1.5 ms on the Mac."""
     g = _game("normal", ".", n=8)
     ps = list(g.players.values())
     spent = 0.0
     for k in range(300):
         for i, p in enumerate(ps):  # a fresh run along the top of the bank row each tick (never dies, never ends)
-            p.x, p.y = (1.5 + (k % 7) + i * 0.05) * T, 10 * T + (2 if i % 2 else -1)
+            p.x, p.y = (1.5 + (k % 7) + i * 0.05) * T, 10 * T - escape.R - (2 if i % 2 else 1)
             p.a, p.on_ice, p.over, p.alive, p.body = 0.0, True, 0.0, True, None
         t0 = time.perf_counter()
         g.step(1 / 30)
