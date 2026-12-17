@@ -58,7 +58,9 @@ _ESCAPE = [
     {"key": "start_level", "type": "number", "label": "Starting level", "min": 1, "max": 6, "default": 1},
 ]
 
-_ICE = _ESCAPE + [
+# brief 2026-12-17 (docs/arcade/ice-shenanigans.md): Ice has 9 levels, one new thing each (levels.ICE_LEVELS)
+ICE_LEVEL_COUNT = 9
+_ICE = [_ESCAPE[0], {**_ESCAPE[1], "max": ICE_LEVEL_COUNT}] + [
     {"key": "mode", "type": "choice", "label": "Mode", "default": "co-op",
      "choices": ["co-op", "2 teams", "3 teams", "4 teams", "free for all"]},
     # owner: a race is won by finishing order (first player per team ranks the team) or by being the last one standing

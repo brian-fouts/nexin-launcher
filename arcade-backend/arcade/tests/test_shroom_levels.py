@@ -14,7 +14,7 @@ import pytest
 from arcade.games import escape, levels, shroomgen
 from arcade.tests.timing import best_of
 
-LEVELS = list(zip(levels.SUGAR, [lv for *_, lv in levels.SHROOM_LEVELS]))
+LEVELS = list(zip(levels.SUGAR, [lv for *_, lv, _first in levels.SHROOM_LEVELS]))
 IDS = [L["name"] for L in levels.SUGAR]
 
 
@@ -226,11 +226,14 @@ def test_time_and_size(L, lv, surveys):
 
 
 def test_generation_is_fast_and_never_runs_in_a_tick(monkeypatch):
-    for seed, name, hint, lv in levels.SHROOM_LEVELS:
-        got, _ = shroomgen.generate(seed, name, hint, lv)
-        took = best_of(lambda: shroomgen.generate(seed, name, hint, lv), 3) / 1000  # CPU time, best of 3 (load)
+    for seed, name, hint, lv, first in levels.SHROOM_LEVELS:
+        got, _ = shroomgen.generate(seed, name, hint, lv, first=first, tries=1)  # R2: its first try builds it
+        took = best_of(lambda: shroomgen.generate(seed, name, hint, lv, first=first), 3) / 1000  # CPU time, best of 3
         assert took <= 0.4, (name, took)  # 200 ms on the Mac (about 30 ms today), 2x slack for CI
         assert got["map"] == next(L for L in levels.SUGAR if L["name"] == name)["map"]  # deterministic from its seed
+        if first:  # `first` is where the offline search (from attempt 0) stopped
+            with pytest.raises(RuntimeError):
+                shroomgen.generate(seed, name, hint, lv, first=0, tries=first)
     from arcade.games import sugar
 
     def boom(*a, **k):

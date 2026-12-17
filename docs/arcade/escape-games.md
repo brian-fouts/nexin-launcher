@@ -389,3 +389,14 @@ B5 (never near a band) stay as written. B10's 200 ms becomes the plan's R2 (ever
     - extra 50-70 s, and route + extra <= 420 s;
     - first 6 branch tiles on the junction's screen.
 11. The L1 hint is as S7, and the level builds on its first try.
+
+### Branch v2 generator (plan step 15, game-dev, 2026-12-17)
+
+`shroomgen.py` builds S1-S5 with knobs `BRANCHES` (1), `BRANCH_AT` (0.5-0.9 of route time, `_clock`), `BRANCH_LEN`
+(35-55), `STRETCH` (3-9 tiles a stretch, so each shows its turn), `BRANCH_HAZARDS` (2-4), `BRANCH_DENSITY` (1.5 x the
+route's +-20 tiles), `BRANCH_MARGIN` (0.75-1.0 x `min_margin`), `DETOUR` (50-70 s) and `DETOUR_AIM` (52 s). The path
+is a 1-wide walk of stretches through the void (B4 bank, B5 band distance); each branch hazard's speed or period is
+solved from the margin formula for a target margin in the band (no simulation). `SHROOM_LEVELS` rows carry `first`
+(R2: one attempt each); the L1 hint is S7's. `test_shroom_branches.py -s` prints the step-17 table.
+Note for step 16: with 2.34 tiles/s, 2 x 55 / 2.34 = 47 s, so S5's 50 s floor needs a 50-55 tile branch plus 3-4
+hazards; 35-45 tile branches can't reach 50 s with the S5 formula.

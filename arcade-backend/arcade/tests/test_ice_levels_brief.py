@@ -1,0 +1,164 @@
+"""Ice Shenanigans: 9 levels, one new thing each, the new surface first met in a lake (docs/arcade/ice-shenanigans.md
+"Brief: tps feedback 2026-12-17", Done means 6-7; plan docs/feedback-2026-12-17.md step 15; tps 446dbf94 "when you
+introduce something new, it should be easy at first (eg. big lake to skate in with infrequent obstacles) and then over
+time it calls for more precision. reverse ice this thin where you can't really turn around is like final level hard").
+
+Measured from the maps (icegen.survey reads the map, not the generator's plan). Plan step 16 picks the final knobs and
+seeds; these tests hold whatever it picks to the brief. Run with -s to print the step-17 table."""
+import time
+
+import pytest
+
+from arcade import catalog
+from arcade.games import icegen, levels, shroomgen
+from arcade.games.levels import ICE, ICE_LEVELS
+
+NAMES = ["Bunny Slope", "Mirror Lake", "Zig and Zag", "Frostbite Run", "Black Ice Bend", "Glacier Maze",
+         "Teleport Tundra", "Ripple Rink", "The Long Freeze"]
+# brief table: ordinary lane, narrowest mirror lane, monster cap (None: today's L6), special-ice share limit
+LANE = [5, 5, 5, 4, 4, 4, 3, 3, 3]
+MIRROR = [None, 5, 5, 4, 4, 4, 4, 4, 3]
+CAP = [5, 5, 6, 8, 9, 10, 11, 12, None]
+SHARE = [0.0, 0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, None]
+SURFACES = ["", "m", "mf", "mf", "mfu", "mfu", "mfu", "mfu", "mfu"]  # what each level may have
+KINDS = [{"wolf"}] * 3 + [{"wolf", "pack"}] * 2 + [{"wolf", "pack", "centaur"}] + [{"wolf", "pack", "centaur", "troll"}] * 3
+NEW = {2: ("surface", "m"), 3: ("surface", "f"), 4: ("kind", "pack"), 5: ("surface", "u"), 6: ("kind", "centaur"),
+       7: ("kind", "troll"), 8: ("ripples", None)}
+HINT_WORD = {2: "MIRROR", 3: "FAST", 4: "goblin", 5: "black ice", 6: "centaur", 7: "troll", 8: "ripple"}
+IDS = [f"L{i + 1}" for i in range(9)]
+
+
+def _survey(i):
+    return icegen.survey(ICE[i], ICE_LEVELS[i][5].get("lake"))
+
+
+SV = [_survey(i) for i in range(len(ICE))]
+
+
+def test_nine_levels_in_the_briefs_order_and_the_level_select_offers_them():
+    assert [r[1] for r in ICE_LEVELS] == NAMES and [L["name"] for L in ICE] == NAMES
+    keys = {s["key"]: s for s in catalog.GAMES["ice-shenanigans"].schema}
+    assert keys["start_level"]["max"] == len(ICE_LEVELS) == catalog.ICE_LEVEL_COUNT == 9
+    shroom = {s["key"]: s for s in catalog.GAMES["sugar-rush"].schema}
+    assert shroom["start_level"]["max"] == 6  # the other mazes keep theirs
+
+
+@pytest.mark.parametrize("lv", range(2, 10), ids=IDS[1:])
+def test_each_hint_names_only_its_new_thing(lv):
+    hint = ICE_LEVELS[lv - 1][2]
+    if lv == 9:
+        assert hint.startswith("Everything at once")
+        return
+    assert hint.startswith("New:") and HINT_WORD[lv].lower() in hint.lower()
+    assert not any(w.lower() in hint.lower() for k, w in HINT_WORD.items() if k != lv)
+
+
+@pytest.mark.parametrize("i", range(9), ids=IDS)
+def test_nothing_appears_before_its_level_and_the_new_thing_appears_on_it(i):
+    lv, sv, L = i + 1, SV[i], ICE[i]
+    surfaces = {ch for row in L["map"] for ch in row} & set("fmu")
+    assert surfaces <= set(SURFACES[i]) and set(sv["kinds"]) <= KINDS[i]
+    assert bool(L["ripples"]) == (lv >= 8)
+    if lv in NEW:
+        what, x = NEW[lv]
+        assert (x in surfaces) if what == "surface" else (x in sv["kinds"]) if what == "kind" else L["ripples"]
+    if lv in (2, 3, 5):  # and its first route tile is on its own level's lake (below), not before it
+        assert sv["lake"]["surface"] == NEW[lv][1]
+
+
+@pytest.mark.parametrize("lv", [2, 3], ids=["L2", "L3"])
+def test_mirror_and_fast_ice_first_appear_as_a_big_empty_lake(lv):
+    lake = SV[lv - 1]["lake"]
+    seed, name, hint, hard, first, kn = ICE_LEVELS[lv - 1]
+    st = icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)[1]
+    assert lake["fits"] and min(lake["size"]) >= 9 and max(lake["size"]) >= 12  # an open 9 x 12 of that surface
+    assert lake["monsters"] == 0 and lake["section"] == 1
+    assert lake["plain_before"] >= 2 * LANE[lv - 1]  # >= 2 cells of plain ice lead in
+    assert st["lake"]["cell"] >= 8  # 8 or more route cells after the start
+
+
+def test_black_ice_first_appears_as_a_lined_up_straight():
+    lake = SV[4]["lake"]
+    lanes = ICE_LEVELS[4][5]["lanes"]
+    assert lake["surface"] == "u" and lake["section"] == 1 and lake["monsters"] == 0
+    assert lake["width"] >= 5  # in a 5-tile lane
+    assert lake["run"] >= icegen.BLACK_CELLS * lanes["u"]  # >= 4 cells straight
+    assert lake["lined_up"] >= 2 * lanes["."]  # entered from 2+ cells of plain ice lined up with it
+    assert lake["ahead"] >= 1  # plain ice straight ahead where it ends
+
+
+@pytest.mark.parametrize("i", range(9), ids=IDS)
+def test_lane_widths_margins_monsters_and_share(i):
+    sv = SV[i]
+    assert sv["lanes"]["."] == LANE[i]
+    if MIRROR[i]:
+        assert sv["lanes"]["m"] >= MIRROR[i]
+        if i + 1 < 9:  # mirror lanes keep a U-turn plus a wrong-way correction (m >= 60) until the last level
+            assert sv["margin"]["m"] >= 60
+    if CAP[i] is not None:
+        assert sv["monsters"] <= CAP[i]
+    if SHARE[i] is not None:
+        assert sv["share"] <= SHARE[i] + 1e-9
+
+
+def test_three_tile_mirror_lanes_only_on_the_last_level():
+    assert [sv["lanes"].get("m", 99) <= 3 for sv in SV] == [False] * 8 + [True]
+
+
+def test_lane_margin_matches_the_brief():
+    # D = 2v / TURN: 48 u on plain/mirror ice, 79 u on fast ice; m = lane - (D + 2R)
+    for w, plain, fast in ((5, 94, 63), (4, 62, 31), (3, 30, -1)):
+        assert icegen.lane_margin(w, ".") == pytest.approx(plain, abs=0.5)
+        assert icegen.lane_margin(w, "m") == pytest.approx(plain, abs=0.5)
+        assert icegen.lane_margin(w, "f") == pytest.approx(fast, abs=0.5)
+    assert icegen.lane_margin(5, ".", speed=0.85) > icegen.lane_margin(5, ".")  # easy: slower ice, more room
+
+
+@pytest.mark.parametrize("lake", ["m", "f", "u"])
+def test_any_seed_with_a_lake_knob_keeps_the_lake_rules(lake):
+    kn = icegen.knobs(5 if lake != "u" else 4, lanes={"u": 5} if lake == "u" else None, surfaces="mfu", lake=lake)
+    for seed in (101, 102, 103):
+        got = icegen.search(seed, "x", "", 0.3, kn, tries=300)
+        assert got, seed
+        _, L, st = got
+        sv = icegen.survey(L, lake)
+        assert min(sv["first"].values()) >= 0 and sv["lake"]["section"] == 1 and sv["lake"]["monsters"] == 0
+        assert sv["first"][lake] == sv["lake"]["at"] and st["lake"]["cell"] >= 8
+        if lake == "u":
+            assert sv["lake"]["width"] >= 5 and sv["lake"]["run"] >= icegen.BLACK_CELLS * 5
+        else:
+            assert sv["lake"]["fits"]
+
+
+def test_cap_ease_and_need_knobs():
+    kn = icegen.knobs(3, cap=4, need={"pack": 1}, ease={"kind": "pack", "n": 1, "speed": 0.5})
+    base = icegen.knobs(3, need={"pack": 1})
+    k, L, _ = icegen.search(5, "x", "", 0.6, kn, tries=300)
+    L0, _ = icegen.generate(5, "x", "", 0.6, first=k, tries=1, knobs={**base, "cap": 4})
+    assert len(L["enemies"]) <= 4 and any(e["type"] == "pack" for e in L["enemies"])
+    first_pack = lambda lv: next(e for e in lv["enemies"] if e["type"] == "pack")
+    assert first_pack(L)["speed"] == pytest.approx(round(first_pack(L0)["speed"] * 0.5, 2))
+
+
+def test_every_level_builds_on_its_first_try_and_all_levels_build_within_a_second():
+    """Tech R2: each shipped seed generates on its first try; Ice + Shroom levels together build in <= 1.0 s."""
+    t0 = time.process_time()
+    for seed, name, hint, hard, first, kn in ICE_LEVELS:
+        icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)
+    for seed, name, hint, lv, first in levels.SHROOM_LEVELS:
+        shroomgen.generate(seed, name, hint, lv, first=first, tries=1)
+    assert time.process_time() - t0 <= 1.0
+
+
+def test_review_table(capsys):
+    """Done means 7, printed for the step-17 review (pytest -s)."""
+    rows = []
+    for i, (sv, L) in enumerate(zip(SV, ICE)):
+        lake = sv.get("lake")
+        lk = "" if not lake else (f" lake {lake['surface']} {lake.get('size') or (lake['width'], lake['run'])} "
+                                  f"monsters {lake['monsters']}")
+        rows.append(f"L{i + 1} {L['name']:16} first {sv['first']} lanes {sv['lanes']} m {sv['margin']} "
+                    f"monsters {sv['monsters']} {sv['kinds']} share {sv['share']:.2f} ripples {len(L['ripples'])}{lk}")
+    with capsys.disabled():
+        print("\nIce levels (brief 2026-12-17):\n" + "\n".join(rows))
+    assert len(rows) == 9

@@ -1,9 +1,11 @@
-"""Shroom World shroom branches and no dead-end stubs (docs/arcade/escape-games.md "Shroom branches" B1-B10, Done means
-1 and 10; plan docs/feedback-2026-12-13.md step 6; feedback f87a6e1c "Maze without dead-end side branches", 4839bf62
-"Mushrooms sit on optional side paths"; tech SW12, SW13, SW16).
+"""Shroom World's one risky shroom branch and no dead-end stubs (docs/arcade/escape-games.md "Shroom branch brief v2"
+S1-S7 with B3-B5 of the "Shroom branches" brief, Done means 9-11; plan docs/feedback-2026-12-17.md step 15; feedback
+c6a3f48d "it should be risky ... harder than the main path ... take about a minute off of the main path ... somewhere
+between the middle and the end", e3f64fa9 "precisely 1 shroom per level"; f87a6e1c no dead-end stubs; tech R2, SW12-16).
 
-Every check runs on the shipped levels and on SEEDS more seeds per level (the graph test, SW12), measured here from the
-map itself rather than through shroomgen.survey(), so the generator can't grade its own homework."""
+Every check runs on the shipped levels and on SEEDS more seeds per level (SW12), measured here from the map itself
+rather than through shroomgen.survey() where it can, so the generator can't grade its own homework. Run with -s to print
+the step-17 review table (Done means 10)."""
 import statistics
 import time
 from collections import deque
@@ -13,7 +15,7 @@ import pytest
 from arcade.games import levels, shroomgen
 
 SEEDS = range(100, 120)  # >= 20 per level (SW12)
-COUNT = {1: 2, 2: 2, 3: 3, 4: 3, 5: 4}
+COUNT = {1: 1, 2: 1, 3: 1, 4: 1, 5: 1}  # S1
 NEW = {1: "cross", 2: "volley", 3: "flail", 4: "haunt", 5: "dragon"}
 MIN_MARGIN = {1: 4.0, 2: 3.0, 3: 2.2, 4: 1.6, 5: 1.1}
 CLEAR = {1: 3, 2: 3, 3: 2, 4: 2, 5: 1}
@@ -36,7 +38,7 @@ def _gen():
 
 
 SWEEP, SWEEP_CPU = _gen()
-SHIPPED = [(L["name"], L, lv) for L, (*_, lv) in zip(levels.SUGAR, levels.SHROOM_LEVELS)]
+SHIPPED = [(L["name"], L, lv) for L, (*_, lv, _first) in zip(levels.SUGAR, levels.SHROOM_LEVELS)]
 ALL = SHIPPED + SWEEP
 # one test case per shipped level and one per level's sweep of SEEDS maps (each loops over its maps)
 GROUPS = [(k, [(k, L)], lv) for k, L, lv in SHIPPED] + \
@@ -121,30 +123,68 @@ def test_graph_no_stubs_and_the_route_alone_joins_start_to_exit(k, L, lv):
     assert d_e[g.route[0]] >= max(d_e.values()) - 1 and d[g.route[-1]] >= max(d.values()) - 1
 
 
-# ------------------------------------------------------------------------------------------------ B1-B9 (Done means 10)
+# ------------------------------------------------------------------------------------------------ S1-S5, B3-B5 (Done means 9-10)
 @each
-def test_b1_count_one_shroom_each_none_on_the_route(k, L, lv):
+def test_s1_one_branch_one_shroom_none_on_the_route(k, L, lv):
     g = GEO[k]
-    assert len(g.brs) == COUNT[lv]
+    assert len(g.brs) == COUNT[lv] == 1
     assert g.find("o") == {tuple(b["tiles"][-1]) for b in g.brs}
     assert not g.find("o") & g.rroads
 
 
 @each
-def test_b2_b3_b4_a_straight_dead_end_turn_off_banked_by_void(k, L, lv):
+def test_s2_the_junction_is_between_the_middle_and_the_end(k, L, lv):
+    g = GEO[k]
+    for b in g.brs:
+        row = SURVEY[k]["branches"][0] if k in SURVEY else shroomgen.survey(L, lv)["branches"][0]
+        assert 0.5 <= row["at"] <= 0.9  # route time from S, as a share of the level's (S5's estimate)
+        assert 0.4 <= b["i"] / len(g.route) <= 0.95  # and roughly so in plain route tiles too
+
+
+def _stretches(j, tiles):
+    runs, r, prev = [], 0, None
+    for a, t in zip([j] + tiles, tiles):
+        d = (t[0] - a[0], t[1] - a[1])
+        if d == prev:
+            r += 1
+        else:
+            if r:
+                runs.append(r)
+            r, prev = 1, d
+    return runs + [r]
+
+
+@each
+def test_s3_a_35_to_55_tile_one_wide_dead_end_that_shows_each_turn(k, L, lv):
+    g = GEO[k]
+    for b in g.brs:
+        tiles, j = [tuple(t) for t in b["tiles"]], tuple(b["junction"])
+        assert 35 <= len(tiles) <= 55
+        assert len(set(tiles)) == len(tiles)
+        assert all(abs(a[0] - c[0]) + abs(a[1] - c[1]) == 1 for a, c in zip([j] + tiles, tiles))  # one path
+        at = {t: q for q, t in enumerate(tiles)}
+        for q, t in enumerate(tiles):  # width 1: a tile only touches its neighbours along the path (corners too)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    u = (t[0] + dx, t[1] + dy)
+                    assert u not in at or abs(at[u] - q) <= 2, (b["junction"], t, u)
+        assert g.deg(tiles[-1]) == 1  # the dead end is the shroom
+        runs = _stretches(j, tiles)
+        assert runs[0] >= 3 and max(runs) <= 9  # a clear turn-off; each stretch shows the next turn or the shroom
+        sw, sh = shroomgen.SCREEN_TILES  # the first 6 tiles on the screen centred on the junction
+        assert all(abs(x - j[0]) <= sw / 2 and abs(y - j[1]) <= sh / 2 for x, y in tiles[:6])
+
+
+@each
+def test_b3_b4_a_clear_turn_off_banked_by_void(k, L, lv):
     g = GEO[k]
     for b in g.brs:
         tiles, j, i = [tuple(t) for t in b["tiles"]], tuple(b["junction"]), b["i"]
-        assert 4 <= len(tiles) <= 10  # B2
         s = (tiles[0][0] - j[0], tiles[0][1] - j[1])
-        assert abs(s[0]) + abs(s[1]) == 1
-        assert tiles == [(j[0] + s[0] * q, j[1] + s[1] * q) for q in range(1, len(tiles) + 1)]  # straight, width 1
-        assert g.deg(tiles[-1]) == 1  # the dead end is the shroom
         assert j in g.rroads and max(abs(j[0] - g.route[i][0]), abs(j[1] - g.route[i][1])) <= 1
         d = g.step(i)  # B3: on a straight, no jog or turn within 2 tiles either side, at a right angle
         assert all(g.step(q) == d for q in range(i - 3, i + 3))
         assert s[0] * d[0] + s[1] * d[1] == 0
-        assert j in g.rroads  # the route there is at least as wide as the branch (1 tile)
         mine = set(tiles)  # B4: nothing but its own junction's road within a tile of it
         near_j = {(g.route[q][0] + dx, g.route[q][1] + dy) for q in range(i - 1, i + 2)  # the cross-sections at
                   for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx * d[0] + dy * d[1] == 0}  # i-1..i+1
@@ -171,73 +211,96 @@ def test_b5_never_near_a_band_and_no_teleport_back(k, L, lv):
 
 
 @each
-def test_b6_one_per_leg_never_in_leg_2(k, L, lv):
+def test_s4_harder_than_the_road(k, L, lv):
     g = GEO[k]
-    legs = [g.leg(b["i"]) for b in g.brs]
-    assert len(set(legs)) == len(legs) and 1 not in legs
-    assert [b["i"] for b in g.brs] == sorted(b["i"] for b in g.brs)
-    if lv == 1:
-        assert legs[0] == 0  # L1's first in leg 1 (warm-up), so the side-path tip lands early
-
-
-@each
-def test_b7_b8_one_known_fair_hazard_off_the_route(k, L, lv):
-    g = GEO[k]
-    route_hz = [(max(g.hits(e)), shroomgen.kind(e)) for e in L["enemies"] if "branch" not in e]
+    route_e = [e for e in L["enemies"] if "branch" not in e]
+    route_hz = [(g.hits(e), shroomgen.kind(e)) for e in route_e]
     band_near = {(x + dx, y + dy) for x, y in g.band_tiles for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
     for n, b in enumerate(g.brs):
+        tiles = [tuple(t) for t in b["tiles"]]
+        at = {t: q + 1 for q, t in enumerate(tiles)}
         hs = [e for e in L["enemies"] if e.get("branch") == n]
-        assert len(hs) <= 1 and (hs == [] or L["enemies"].index(hs[0]) == b["hazard"])
-        if lv == 1 and n == 0:
-            assert not hs  # L1's first branch is free
-        if not hs:
-            continue
-        e, kd = hs[0], shroomgen.kind(hs[0])
-        before = [kk for last, kk in route_hz if last < b["i"]]
-        assert kd in before  # already met on the route before the junction
-        if lv > 1 and kd == NEW[lv]:
-            assert before.count(kd) >= 3
-        r = shroomgen.reach(e)
-        assert not r & g.rroads and not r & band_near  # its reach: branch tiles and void only
-        assert not any(r & shroomgen.reach(o) for o in L["enemies"] if o is not e)  # no body ever meets another
-        idx = [q + 1 for q, t in enumerate(b["tiles"]) if tuple(t) in r]
-        assert idx and idx[0] >= CLEAR[lv] + 1  # `clear` free tiles after the junction first
-        assert shroomgen.margin(e, 1) >= MIN_MARGIN[lv]  # B8
-        assert shroomgen.margin(e, 1, shroomgen.HARD) >= 0.5
+        assert sorted(L["enemies"].index(e) for e in hs) == sorted(b["hazards"])
+        assert 2 <= len(hs) <= 4
+        i = b["i"]  # hazards per tile >= 1.5 x the route's over the 20 route tiles either side of the junction
+        near = sum(1 for hit, _ in route_hz if hit and hit[0] <= i + 20 and hit[-1] >= i - 20)
+        assert len(hs) / len(tiles) >= 1.5 * near / 41 - 1e-9
+        before = [kd for hit, kd in route_hz if hit and max(hit) < i]
+        last = 0
+        for e in sorted(hs, key=lambda e: min(at.get(u, 99) for u in shroomgen.reach(e))):
+            kd = shroomgen.kind(e)
+            assert kd in before and kd != "haunt"  # met on the route before the junction
+            if lv > 1 and kd == NEW[lv]:
+                assert before.count(kd) >= 3
+            r = shroomgen.reach(e)
+            assert not r & g.rroads and not r & band_near  # its reach: branch tiles and void only
+            assert not any(r & shroomgen.reach(o) for o in L["enemies"] if o is not e)  # no body ever meets another
+            idx = sorted(at[u] for u in r if u in at)
+            assert idx and idx[-1] - idx[0] + 1 == len(idx)  # it crosses the branch once
+            assert idx[0] > last + CLEAR[lv] and idx[-1] < len(tiles)  # free tiles first; never on the shroom
+            last = idx[-1]
+            assert shroomgen.margin(e, 1, shroomgen.HARD) >= 0.5
+        low = min(shroomgen.margin(e, 1) for e in hs)
+        assert 0.75 * MIN_MARGIN[lv] - 1e-9 <= low <= MIN_MARGIN[lv] + 1e-9  # 0.75-1.0x the route minimum
 
 
 @each
-def test_b9_branches_cost_at_most_25_s(k, L, lv):
+def test_s5_the_detour_costs_about_a_minute(k, L, lv):
     g = GEO[k]
-    total = 0.0
     for n, b in enumerate(g.brs):
         hs = [e for e in L["enemies"] if e.get("branch") == n]
-        e = hs[0] if hs else None
         x = 2 * len(b["tiles"]) / shroomgen.TPS + 2 * shroomgen.TURN_COST
-        if e:
-            x += shroomgen.READ + 2 * shroomgen.wait(e, 1)
-        assert x == pytest.approx(shroomgen.extra(len(b["tiles"]), e))
-        total += x
-    assert total <= 25.0
-    st = SURVEY[k] if k in SURVEY else shroomgen.survey(L, lv)
-    assert st["fails"] == [] and st["time"] + total <= 420
+        x += sum(shroomgen.READ + 2 * shroomgen.wait(e, 1) for e in hs)
+        assert x == pytest.approx(shroomgen.extra(len(b["tiles"]), hs))
+        assert 50 <= x <= 70
+        st = SURVEY[k] if k in SURVEY else shroomgen.survey(L, lv)
+        assert st["fails"] == [] and st["time"] + x <= 420
 
 
-# ------------------------------------------------------------------------------------------------ B10
-def test_b10_generation_stays_fast_over_the_sweep():
+# ------------------------------------------------------------------------------------------------ S7, R2 (Done means 11)
+def test_s7_level_one_hint_and_every_level_builds_on_its_first_try():
+    assert levels.SHROOM_LEVELS[0][2] == (
+        "Stay on the road. Mutants cross it: wait for your window. Bands across the road are checkpoints: safe, no way "
+        "back, and crossing one brings fallen friends back. Past the middle, a risky side path hides this level's one "
+        "shroom: 1-6 eats it (+10).")
+    for seed, name, hint, lv, first in levels.SHROOM_LEVELS:
+        L, st = shroomgen.generate(seed, name, hint, lv, first=first, tries=1)
+        assert st["fails"] == [] and L == next(x for x in levels.SUGAR if x["name"] == name)
+
+
+def test_sweep_generation_stays_fast():
     assert len(SWEEP) == 5 * len(SEEDS) and len(SEEDS) >= 20
     assert statistics.mean(SWEEP_CPU) <= 0.2, statistics.mean(SWEEP_CPU)  # CPU s per level (shipped: test_shroom_levels)
 
 
-def test_later_levels_put_a_hazard_on_most_branches():
-    """Owner/brief: on later levels a branch costs one fair, known hazard (at most 1; a few may fit none)."""
-    for lv in range(2, 6):
-        brs = [b for _, L, v in ALL if v == lv for b in L["branches"]]
-        assert sum(b["hazard"] is not None for b in brs) >= 0.75 * len(brs), lv
+def test_margin_solvers_hit_their_target():
+    """The branch hazards are tuned from the margin formula (math, not simulation): each solver lands on its target."""
+    cfg = shroomgen.LEVELS[5]
+    for kd in ("cross", "volley", "flail", "dragon"):
+        for target in (0.9, 1.5, 3.0):
+            es = shroomgen._branch_hazard(kd, (50, 50), (1, 0), cfg, target)
+            assert es, (kd, target)
+            assert shroomgen.margin(es[0], 1) == pytest.approx(target, abs=0.06), (kd, target)
 
 
-def test_the_level_sends_its_junctions_for_the_side_path_tip():
-    """escape.py static_level `br`: the junction tiles; the L1 hint-row tip "a side path: a shroom" fires near one."""
+def test_review_table(capsys):
+    """Done means 10, printed for the step-17 review (pytest -s)."""
+    rows = []
+    for name, L, lv in SHIPPED:
+        st = shroomgen.survey(L, lv)
+        b = st["branches"][0]
+        rows.append(f"L{lv} {name:18} at {b['at']:.0%} len {b['length']} w 1 hazards {len(b['hazards'])} "
+                    f"{','.join(b['hazards'])} density {b['density']:.3f} (route {b['route_density']:.3f}) "
+                    f"min margin {b['margin']} (x{b['margin'] / MIN_MARGIN[lv]:.2f}) hard {b['hard']} extra "
+                    f"{b['extra']:.1f} s route {st['time']:.0f} + extra {st['time'] + b['extra']:.0f} s "
+                    f"view {b['view']} stretches {b['stretches']}")
+    with capsys.disabled():
+        print("\nShroom branches (brief v2 S1-S5):\n" + "\n".join(rows))
+    assert len(rows) == 5
+
+
+def test_the_level_sends_its_junction_for_the_side_path_tip():
+    """escape.py static_level `br`: the junction tile; the L1 hint-row tip "a side path: a shroom" fires near it."""
     import random
 
     from arcade.games import sugar
@@ -245,4 +308,3 @@ def test_the_level_sends_its_junctions_for_the_side_path_tip():
     g.add_player("a", "A")
     g.begin()
     assert g.static_level()["br"] == [b["junction"] for b in levels.SUGAR[0]["branches"]]
-    assert levels.SUGAR[0]["branches"][0]["i"] < levels.SUGAR[0]["branches"][1]["i"]

@@ -533,7 +533,7 @@ def test_mirror_ice_turns_the_other_way():
 
 def test_exit_advances_level_and_last_exit_wins():
     from arcade.games import ice
-    g = _escape(ice, start_level=6)
+    g = _escape(ice, start_level=len(levels.ICE))  # the last level
     a = g.players["a"]
     ex = next((c, r) for r, row in enumerate(g.grid) for c, ch in enumerate(row) if ch == "E")
     a.x, a.y = (ex[0] + .5) * escape.T, (ex[1] + .5) * escape.T
@@ -585,8 +585,9 @@ def test_ice_skates_steer_fast_ice_and_are_kept_forever():
     g._move(a, 1 / 30)
     assert a.a > 0  # now you can steer
     # black ice: no steering, even with skates
-    uc, ur = next((c, r) for L in [ice.PRESET.levels[3]] for r, row in enumerate(L["map"]) for c, ch in enumerate(row) if ch == "u")
-    g.level_i = 3
+    first_black = next(i for i, L in enumerate(ice.PRESET.levels) if any("u" in row for row in L["map"]))
+    uc, ur = next((c, r) for r, row in enumerate(ice.PRESET.levels[first_black]["map"]) for c, ch in enumerate(row) if ch == "u")
+    g.level_i = first_black
     g._load()
     a.x, a.y, a.on_ice, a.a, a.ready = (uc + .5) * escape.T, (ur + .5) * escape.T, True, 0.0, 0.0
     g._move(a, 1 / 30)
@@ -695,7 +696,7 @@ def test_free_for_all_no_revives_start_over_at_the_beginning():
 
 
 def test_race_winner_after_the_last_level():
-    g = _ice("2 teams", 2, level=6)
+    g = _ice("2 teams", 2, level=len(levels.ICE))
     a, b = g.players["a"], g.players["b"]
     _put(g, a, "E")
     g.step(1 / 30)
@@ -799,7 +800,7 @@ def test_last_one_standing_in_free_for_all_one_death_and_youre_out():
 
 
 def test_last_standing_survivors_of_the_final_level_rank_by_finish():
-    g = _race("2 teams", 2, "last standing", level=6)
+    g = _race("2 teams", 2, "last standing", level=len(levels.ICE))
     a, b = g.players["a"], g.players["b"]
     _put(g, b, "E")
     g.step(1 / 30)
@@ -837,7 +838,7 @@ def test_escape_map_is_sent_once_per_level():
     assert g.static()["v"] == v and len(g.static()["map"]) == g.rows
     g._level_done(g.players["a"])
     assert g.static_version == v + 1 and g.view("a")["lvl"]["v"] == v + 1
-    g.level_i = 2
+    g.level_i = next(i for i, L in enumerate(levels.ICE) if L["ripples"])  # brief 2026-12-17: ripples from L8
     g._load()
     assert g.view("a")["lvl"]["rp"] == g.L["ripples"] and g.L["ripples"]  # big maps ripple
 
@@ -1116,9 +1117,10 @@ def test_shroom_world_levels_big_scrolling_safe_checkpoints_one_hard_shroom():
         m = L["map"]
         assert len(m[0]) * len(m) / (32 * 19.2) >= 20, L["name"]
         shrooms = [(c, r) for r, row in enumerate(m) for c, ch in enumerate(row) if ch in "o*"]
-        # step 6 (f87a6e1c, 4839bf62): the one hard shroom became 2-4 optional side paths, a shroom at each end
+        # step 6 (f87a6e1c, 4839bf62): shrooms sit on optional side paths; 2026-12-17 (e3f64fa9 "precisely 1 shroom
+        # per level"): one risky side path, its one shroom at the end
         assert sorted(shrooms) == sorted(tuple(b["tiles"][-1]) for b in L["branches"]), L["name"]
-        assert 2 <= len(shrooms) <= 4, (L["name"], shrooms)
+        assert len(shrooms) == 1, (L["name"], shrooms)
         kinds = [e["type"] for e in L["enemies"]]
         assert len(kinds) >= 18  # obstacles everywhere: mutants from level 1, archers' volleys from level 2
         assert len(L["bands"]) >= 3  # safe brick checkpoints, right across the road
@@ -1127,8 +1129,8 @@ def test_shroom_world_levels_big_scrolling_safe_checkpoints_one_hard_shroom():
             if e["type"] == "boom":  # never on a safe band, the start or the exit
                 assert all(math.hypot(c - e["c"][0], r - e["c"][1]) > e["radius"] + 0.5 for c, r in marks), (L["name"], e)
     assert {"boom"} <= {e["type"] for L in levels.SUGAR[1:] for e in L["enemies"]}
-    for seed, name, hint, lv in (levels.SHROOM_LEVELS[0], levels.SHROOM_LEVELS[-1]):
-        _, st = shroomgen.generate(seed, name, hint, lv)
+    for seed, name, hint, lv, first in (levels.SHROOM_LEVELS[0], levels.SHROOM_LEVELS[-1]):
+        _, st = shroomgen.generate(seed, name, hint, lv, first=first)
         assert shroomgen.MIN_TIME <= st["time"] <= shroomgen.MAX_TIME
 
 

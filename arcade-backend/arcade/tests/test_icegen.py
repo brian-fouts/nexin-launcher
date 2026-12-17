@@ -48,7 +48,7 @@ def test_same_seed_same_map():
 
 def test_every_ice_maze_is_about_twenty_screens():
     # owner: these aren't single-screen mazes; each takes up ~20 screens and the camera scrolls across it
-    assert len(ICE) == 6
+    assert len(ICE) == 9
     for L in ICE:
         w, h = len(L["map"][0]), len(L["map"])
         assert w * h / (icegen.SCREEN_TILES[0] * icegen.SCREEN_TILES[1]) >= icegen.MIN_SCREENS, L["name"]
@@ -72,9 +72,10 @@ def test_ground_survey_by_hand():
 
 # Tech S6a: the shipped levels are built at import, so each must be quick. levels.py records the attempt each seed is
 # accepted on (`first`), so each level takes exactly one attempt and the maps are the ones shipped before S6a.
-# Plan 2026-12-11 step 4: Bunny Slope (L1) is a new GENTLE map; L2-L6 stay byte-identical (their own pin below).
-ICE_MAPS_SHA256 = "9e5d9ad97608fe7da9d65d24a2d7b46c6b6b3a6fcec4676fe873e26fae372163"
-ICE_L2_L6_SHA256 = "91b07d2cfbf4b70c814cd321f080419f45299282415c5756e978999fd9d10373"  # unchanged since S6a
+# Plan 2026-12-11 step 4: Bunny Slope (L1) is a new GENTLE map (its own pin below, unchanged since). Plan 2026-12-17 step
+# 15: 9 levels, L2-L9 new maps from the per-level knobs (step 16 picks the final seeds: update ICE_MAPS_SHA256 then).
+ICE_MAPS_SHA256 = "c7f66c94cc2d98bb933df1384a472fbfe133e3491419c2a115255ad6b62e8c4f"
+ICE_L1_SHA256 = "639dbfe745442e522e10feff1735983cdcb24a2fc85ea95722c28a61253d3bd2"  # Bunny Slope, unchanged since 2026-12-11
 
 
 @pytest.mark.parametrize("row", ICE_LEVELS, ids=[r[1] for r in ICE_LEVELS])
@@ -94,13 +95,15 @@ def test_ice_maps_unchanged_by_s6a():
     # everything but the texts (name, hint) is hashed: a map change has to be deliberate (update the hash)
     maps = [{k: v for k, v in L.items() if k not in ("name", "hint")} for L in ICE]
     assert hashlib.sha256(json.dumps(maps, sort_keys=True).encode()).hexdigest() == ICE_MAPS_SHA256
-    assert hashlib.sha256(json.dumps(maps[1:], sort_keys=True).encode()).hexdigest() == ICE_L2_L6_SHA256
+    assert hashlib.sha256(json.dumps(maps[:1], sort_keys=True).encode()).hexdigest() == ICE_L1_SHA256
 
 
 def test_generate_starts_at_first_and_gives_up_after_tries():
-    assert icegen.generate(3, "a", "b", 0.2, first=35, tries=1)[0]["map"] == ICE[2]["map"]
+    seed, name, hint, hard, first, kn = next(r for r in ICE_LEVELS if r[4] > 25)
+    level = next(L for L in ICE if L["name"] == name)
+    assert icegen.generate(seed, "a", "b", hard, first=first, tries=1, knobs=kn)[0]["map"] == level["map"]
     with pytest.raises(RuntimeError):
-        icegen.generate(3, "a", "b", 0.2)  # the default 25 tries from attempt 0 stop short of attempt 35
+        icegen.generate(seed, "a", "b", hard, knobs=kn)  # the default 25 tries from attempt 0 stop short of `first`
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -133,10 +136,10 @@ def _in_open_square(m, c, r, n):
 
 
 def test_level_one_lanes_are_five_tiles_wide():
-    # every open tile lies in a fully open 5x5 square (a lane at least 5 tiles wide everywhere); L2's 3-tile lanes don't
+    # every open tile lies in a fully open 5x5 square (a lane at least 5 tiles wide everywhere); L9's 3-tile lanes don't
     m = L1["map"]
     assert all(_in_open_square(m, c, r, LANE) for r, row in enumerate(m) for c, ch in enumerate(row) if ch != "#")
-    m2 = ICE[1]["map"]
+    m2 = ICE[-1]["map"]
     assert not all(_in_open_square(m2, c, r, LANE) for r, row in enumerate(m2) for c, ch in enumerate(row) if ch != "#")
 
 

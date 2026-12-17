@@ -310,3 +310,17 @@ side, ~45-50% value at the game camera, never below ~40%), stronger grain, snow 
 rock (`rockSnow`: height past `ROCK_SNOW` 0.91-0.97 and facing up; <= 35% from above, none down the sides). Bank lip
 (`iceBankLip.ts`): on the exact collision edge, a 2.5 px bright line inside the snow and a 2 px cold shade on the path,
 Ice only (Polar unchanged). Teach rows <= 46 characters; level hints are word-wrapped into rows of <= 46 (`wrapLog`).
+
+### Generator knobs (plan step 15, game-dev, 2026-12-17)
+
+`icegen.knobs(lane, **kw)` builds a level's knobs; `levels.ICE_LEVELS` has the 9 rows (placeholder seeds, each
+accepted on its first try; step 16 picks the final knobs and seeds).
+- `lanes`: lane width per surface (`.`, `f`, `m`, `u`); the cell grid is the widest + 1, narrower lanes get wider banks.
+  L7/L8 use 3-tile lanes with 4-tile mirror lanes this way; L5 a 5-tile black-ice lane in 4-tile lanes.
+- `surfaces`, `kinds`, `ripples`: what the level may have. `need` ({kind: n}): its new monster is met there.
+- `lake`: the new surface's first appearance, in section 1 after `lake_at` (8) cells: 2 plain cells, then a block of
+  cells carved as one open area >= 9 x 12 tiles with no monsters (m, f), or a 4-cell black-ice straight with plain
+  ice straight ahead (u).
+- `cap` (evenly spread subset), `ease` (first n of a kind slower), `special_max` (route share of f + m + u).
+- `icegen.survey(level, lake)` measures all of this from the map; `test_ice_levels_brief.py` checks the brief's table
+  and prints it (`-s`) for step 17. Bunny Slope is byte-identical. All 9 Ice + 5 Shroom levels build in ~0.2 s.
