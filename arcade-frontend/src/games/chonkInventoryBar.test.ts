@@ -145,7 +145,7 @@ describe("Chonk inventory bar (plan step 8)", () => {
     step({ ...view(), items: CAT, items_v: STAT.items_v });
     sent.length = 0;
     const cells = dom.hud.all("shop-cell");
-    expect(cells).toHaveLength(15);
+    expect(cells).toHaveLength(16); // 7 stats + 9 items
     const wall = cells[8]; // 7 stats, then flare, wall, ...
     dom.dispatch(wall, "pointerdown", { button: 0 });
     expect(sent).toContainEqual({ act: "buy", item: "wall" });

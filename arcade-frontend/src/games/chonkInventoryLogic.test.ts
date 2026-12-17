@@ -17,6 +17,7 @@ const CAT: ItemCatalog = {
   grapple: { name: "Grappling hook", kind: "permanent", price: 450, charges: 1, cap: 1, cd: 25, text: "Pulls you." },
   arm: { name: "Giant's Arm", kind: "permanent", price: 400, charges: 1, cap: 1, cd: 25, text: "Lobs a chonk." },
   mines: { name: "Land mines", kind: "permanent", price: 400, charges: 3, cap: 3, cd: 1, text: "Up to 3 mines." },
+  bloodletter: { name: "Bloodletter", kind: "permanent", price: 400, charges: 1, cap: 1, cd: 0, text: "Dragged foes bleed." },
 };
 const key = (code: string, k: string, o: Record<string, boolean> = {}) => ({ code, key: k, ...o });
 
@@ -90,15 +91,15 @@ describe("slot tiles (A6, C42)", () => {
 });
 
 describe("shop: the seven stats + the Items group, no scrollbar", () => {
-  it("fits at 1280 x 720 (15 cells, a heading row)", () => {
+  it("fits at 1280 x 720 (16 cells, a heading row)", () => {
     const { w, h } = playArea(1280, 720, HUD_BAR);
     const def = SHOPS["chonk-sticks"];
     const L = shopDefLayout(def, w, h);
-    expect(def.items.length + (def.groups?.[0].items.length ?? 0)).toBe(15);
+    expect(def.items.length + (def.groups?.[0].items.length ?? 0)).toBe(16); // 7 stats + 9 items (Bloodletter, 2026-12-17)
     expect(L.fits).toBe(true);
     expect(L.width).toBeLessThanOrEqual(w);
     expect(L.height).toBeLessThanOrEqual(h);
-    expect(L.rows).toBe(2); // 7 stats in a row, 8 items in a row
+    expect(L.rows).toBe(2); // 7 stats in a row, 9 items in a row
   });
   it("the Items group holds every item of the catalog, with no buy hotkeys (1-7 stay the stats')", () => {
     expect([...ITEM_KEYS].sort()).toEqual(Object.keys(CAT).sort());

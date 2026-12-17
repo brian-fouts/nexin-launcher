@@ -57,11 +57,12 @@ export const SHOPS: Record<string, ShopDef> = {
       // round 2 step 6: the 7th stat; its icon is atlas frame "hook_length" at (480, 0) (docs/art/chonk-shop.md Part D)
       { key: "hook_length", hot: "7", placeholder: "📏" },
     ],
-    // inventory step 8: the eight items, icons from public/sprites/chonk-sticks/items.json (step 7); no buy keys (a click)
+    // inventory step 8: the items (nine since the Bloodletter), icons from public/sprites/chonk-sticks/items.json (step 7); no buy keys (a click)
     groups: [{ title: "Items", atlas: "items", items: [
       { key: "flare", placeholder: "🔥" }, { key: "wall", placeholder: "🪵" }, { key: "totem", placeholder: "🗿" },
       { key: "mines", placeholder: "💣" }, { key: "grapple", placeholder: "⚓" }, { key: "arm", placeholder: "💪" },
       { key: "backhook", placeholder: "↩️" }, { key: "bouncy", placeholder: "🏀" },
+      { key: "bloodletter", placeholder: "🩸" }, // feedback 2026-12-17 step 14 (tile "Bleed", atlas frame bloodletter)
     ] }],
   },
 };
@@ -121,8 +122,8 @@ export const shopCue = (def: ShopDef) => `${def.key.toUpperCase()}: shop`;
 /** One cell of the grid (hud.css .shop-cell must match), the gap between cells, the frame round the grid. */
 export const CELL = 76, CELL_MIN = 52, CELL_GAP = 6, FRAME = 14, HEAD_H = 30, TIP_H = 92;
 /** A group's heading row (hud.css .shop-group: 18 px tall in the grid, plus the grid gap), and the most columns a shop
- *  with groups may use (each group starts on its own row: wider rows keep 7 stats + 8 items in two rows). */
-export const GROUP_H = 18, MAX_GROUP_COLS = 8;
+ *  with groups may use (each group starts on its own row: wider rows keep 7 stats + 9 items in two rows). */
+export const GROUP_H = 18, MAX_GROUP_COLS = 9; // 9: the Bloodletter joined Chonk's Items (2026-12-17), still one row
 /** Most columns, and the popover's least width (room for the tooltip's "now → next" line). */
 export const MAX_COLS = 6, MIN_W = 440;
 
