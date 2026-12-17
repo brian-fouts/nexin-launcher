@@ -33,9 +33,9 @@ ICE_LEVELS = [  # (seed, name, hint, hard, first, knobs)
     (4, "Glacier Maze", "New: centaurs gallop down long straights. Cross behind them.", 0.4, 13,
      knobs(4, surfaces="mfu", kinds=_WPC, cap=10, special_max=0.45, need={"centaur": 2}, new="centaur", w_hard=(1.5, 1.0))),
     (1, "Teleport Tundra", "New: trolls guard the walking paths. They wind up, then lunge where you were.", 0.55, 13,
-     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=11, special_max=0.50, need={"troll": 1}, new="troll", w_hard=(1.5, 0.8))),
+     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=11, special_max=0.50, need={"troll": 1}, new="troll", w_hard=(1.5, 0.6))),
     (8, "Ripple Rink", "New: rippled ice. It steers the same, it just looks wild.", 0.7, 5,
-     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=12, ripples=True, special_max=0.55, w_hard=(None, 0.8))),
+     knobs(3, lanes={"m": 4}, surfaces="mfu", kinds=_ALL, cap=12, ripples=True, special_max=0.55, w_hard=(None, 0.6))),
     (12, "The Long Freeze", "Everything at once. Revive each other and don't give up.", 0.85, 16, knobs(3, ripples=True, need={"troll": 1}, w_hard=(None, 0.6))),
 ]
 ICE = [generate(seed, name, hint, hard, first=first, knobs=kn)[0] for seed, name, hint, hard, first, kn in ICE_LEVELS]

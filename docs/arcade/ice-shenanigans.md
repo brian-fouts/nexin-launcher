@@ -337,12 +337,12 @@ TURN_PAUSE, centaurs 200 u/s + rest, troll = wind-up).
 | 1 | 7/4 | 5 / - / - (94) | 5 wolf | 0.00 | - | - / 1.82 (1.5) |
 | 2 | 1/3 | 5 / 5 / - (94) | 5 wolf | 0.15 | m 18x11, 0 monsters | - / 1.76 (1.5) |
 | 3 | 1/0 | 5 / 5 / 5 (94, f 63) | 5 wolf | 0.21 | f 17x11, 0 monsters | - / 1.79 (1.5) |
-| 4 | 15/30 | 4 / 4 / 4 (62, f 31) | 8 wolf+pack | 0.25 | - | pack 1.68 (1.5) / 0.30 (1.2) GAP |
-| 5 | 3/13 | 4 / 4 / 4, u 5 (62) | 9 wolf+pack | 0.29 | u 5 wide x 22 | - / 0.28 (1.2) GAP |
-| 6 | 4/13 | 4 / 4 / 4 (62) | 10 +centaur | 0.33 | - | centaur 2.44 (1.5) / 0.28 (1.0) GAP |
-| 7 | 1/13 | 3 / 4 / 3 (m 62) | 11 all 4 | 0.37 | - | troll 0.41 (1.5) GAP / 0.28 (0.8) GAP |
-| 8 | 8/5 | 3 / 4 / 3 (m 62) | 12 all 4 | 0.42 | - | - / 0.27 (0.8) GAP |
-| 9 | 12/16 | 3 / 3 / 3 (m 30) | 17 all 4 | 0.43 | - | - / 0.24 (0.6) GAP |
+| 4 | 15/30 | 4 / 4 / 4 (62, f 31) | 8 wolf+pack | 0.25 | - | pack 1.68 (1.5) / 1.20 (1.2) |
+| 5 | 3/13 | 4 / 4 / 4, u 5 (62) | 9 wolf+pack | 0.29 | u 5 wide x 22 | - / 1.20 (1.2) |
+| 6 | 4/13 | 4 / 4 / 4 (62) | 10 +centaur | 0.33 | - | centaur 2.44 (1.5) / 1.00 (1.0) |
+| 7 | 1/13 | 3 / 4 / 3 (m 62) | 11 all 4 | 0.37 | - | troll 1.50 (1.5) / 0.60 (0.6) |
+| 8 | 8/5 | 3 / 4 / 3 (m 62) | 12 all 4 | 0.42 | - | - / 0.60 (0.6) |
+| 9 | 12/16 | 3 / 3 / 3 (m 30) | 17 all 4 | 0.43 | - | - / 0.60 (0.6) |
 
 - L2/L3 use the `wolves` knob (Bunny Slope's whole-lane wolves, speed 0.5-0.6), so every monster's W hard is >= 1.5 s.
 - Special share climbs L2 -> L9; from L7 on, every kind met so far is present.
@@ -392,3 +392,9 @@ Set in `ICE_LEVELS`: `w_hard` L7 = (1.5, 0.6), L8 = (None, 0.6). L1-L6 and L9 ar
 Done-means 7 then reads:
 - W hard "all" >= 0.6 on L7-L9;
 - wolf speed in 3-tile lanes is 0.45-0.55.
+
+**Step 17 fix (level-designer, 2026-12-17):** `w_hard` L7 = (1.5, 0.6) and L8 = (None, 0.6), per the wolf speed decision.
+The Step 16 table above now shows the numbers after a41dfd97 and this fix: every row meets its W column, with no GAPs left.
+Wolves in 3-tile lanes move at 0.50 on L7-L9. L7's two wolves in 4-tile mirror lanes move at 1.16-1.18, which still
+gives W 0.6. The L7 troll's first-two W is 1.50. ICE_MAPS_SHA256 is re-pinned, and every seed still builds on its
+first try.

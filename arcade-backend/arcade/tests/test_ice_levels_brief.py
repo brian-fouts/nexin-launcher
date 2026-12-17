@@ -29,7 +29,7 @@ IDS = [f"L{i + 1}" for i in range(9)]
 
 
 # W hard (s) per the brief's column: (first two of the level's new monster kind, all monsters); None = "-"
-W_BRIEF = [(1.5, 1.5), (None, 1.5), (None, 1.5), (1.5, 1.2), (None, 1.2), (1.5, 1.0), (1.5, 0.8), (None, 0.8), (None, 0.6)]
+W_BRIEF = [(1.5, 1.5), (None, 1.5), (None, 1.5), (1.5, 1.2), (None, 1.2), (1.5, 1.0), (1.5, 0.6), (None, 0.6), (None, 0.6)]  # L7/L8 0.8 -> 0.6: wolf speed decision
 NEW_KIND = {4: "pack", 6: "centaur", 7: "troll"}
 HIT = escape.R + escape.ENEMY_R
 
@@ -221,6 +221,18 @@ def test_review_table(capsys):
 def test_every_monster_leaves_the_briefs_window_on_hard(i):
     """Brief W column "all": every monster's W hard (box formula) meets the level's floor (fix 2026-12-17)."""
     assert windows(ICE[i], i + 1)[1] >= W_BRIEF[i][1]
+
+
+@pytest.mark.parametrize("i", [6, 7, 8], ids=IDS[6:])
+def test_three_tile_lane_levels_keep_brisk_wolves(i):
+    """Wolf speed decision (step 17 re-check): W hard "all" >= 0.6 on L7-L9 and their wolves (3-tile lanes) move at
+    speed 0.45-0.55, not slower than L1's; the knob itself is 0.6 on all three."""
+    assert ICE_LEVELS[i][5]["w_hard"][1] == 0.6 and windows(ICE[i], i + 1)[1] >= 0.6
+    span = lambda e: abs(e["path"][1][0] - e["path"][0][0]) + abs(e["path"][1][1] - e["path"][0][1])
+    # wolves in 3-tile lanes (wall to wall: 2 tiles of path); L7's 4-tile mirror lanes give a 3-tile path and a faster
+    # wolf for the same 0.6 s window
+    wolves = [e["speed"] for e in ICE[i]["enemies"] if e["type"] == "patrol" and span(e) == 2]
+    assert wolves and all(0.45 <= v <= 0.55 for v in wolves), wolves
 
 
 @pytest.mark.parametrize("lv", [4, 6, 7], ids=["L4 pack", "L6 centaur", "L7 troll"])
