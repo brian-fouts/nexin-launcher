@@ -835,7 +835,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      (0.02 at 2 000 points x 6 shares); SH10 validator on all buckets <= 2 s; T1 re-run + B1 (shadow pass ms).
    - Done means (live): the sun visibly swings east -> south -> west and shadows of trees and a freshly built wall
      move and lengthen at dusk; the vampire HUD's in-shade marker flips exactly at the drawn shadow edge.
- (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
+5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,
    wall/gate/watchtower/torch-brazier/bell/storehouse with HP, soldiers shoot arrows; gates pass own side only; nav grid recomputed on
