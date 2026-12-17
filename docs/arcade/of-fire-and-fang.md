@@ -961,6 +961,21 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    worst gaps A 12.5 m at bucket 70, B 6.0 m at 29, C 0. Re-check: `python -m arcade.tools.fang_shade_layers` after
    a map edit, then `pytest arcade/tests/test_fang_maps.py` (strict xfail `test_vale_passes_sh10_at_every_bucket` +
    `OPEN_6A` to remove once fixed). Left to the verifier: SH7 harness shadow-mask render, B1 shadow pass ms, Done 7.
+   **Level-designer re-check (SH10, 2026-12-17, not deployed):** fix = one low rock, the Hollow outcrop's west
+   shoulder (x 204-209, y 222-228, h 3.5 m): with the sun due west (buckets 69-71, E 10-14°) its 12-20 m shadow
+   joins the A1/A2 covers. No tree or resource moved (3 wood, 1 stone, 16 berry bushes, herds and dens unchanged:
+   economy whole). Map hash ea99109c19eee4fb -> 887d951f4962b649 (fangMap.json + both pins re-exported). Strict
+   xfail and `OPEN_6A` removed; dusk buckets 66/69/70/71 added to the shade-path test, plus a test that dropping the
+   shoulder splits A again. Tuning record, all 72 buckets:
+
+   | Area (tier) | Worst sunlit gap (limit) | Bucket | Before | Day spots on one shade patch | Walk s (Normal) |
+   |---|---|---|---|---|---|
+   | A Hollow (near) | 11.7 m (13) | 34 | 12.5 m @70, split @69-71 | A1, A2: 72/72; A3 night exit only | 34.9-37.8 |
+   | B Crypt (mid) | 6.0 m (10) | 29 | 6.0 m @29 | B1, B2: 72/72; B3 night exit only | 51.6-57.6 |
+   | C Deep Wood (far) | 0 m (5) | - | 0 | C1-C3: 72/72 | 81.5-84.4 |
+
+   Spot ratings: all 9 spots shaded 72/72 buckets (A1-A3, B1-B2 roofed covers; B3 cellar roofed; C under canopy).
+   A at 11.7 m is a 21% max-blood L3 hop (under 23%); kills/night A 8.79, B 7.78, C 5.97 (unchanged).
 5. **Human economy** (game-dev + artist via art-director brief/review; arcade-backend arcade-frontend
    matchmaker-frontend). `fang.py` (+ `fang_village.py` if large), `fangLogic.ts`, `commandBar.ts` use, Build
    popover. Workers/soldiers (shared control), follow/gather/build/hold, gather + deliver to storehouse, upkeep,

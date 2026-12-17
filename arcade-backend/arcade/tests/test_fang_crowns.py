@@ -11,8 +11,7 @@ def test_every_tree_has_one_crown_in_the_export():
     assert len(M["crowns"]) == len(M["trees"]) > 0
     raw = fang_maps.export_json(M).decode()
     assert '"crowns":' in raw and '"crown_table":' in raw
-    from arcade.tests.test_fang_maps import OPEN_6A
-    assert [e for e in fang_maps.validate(M)[0] if not e.startswith(OPEN_6A)] == []
+    assert fang_maps.validate(M)[0] == []
 
 
 def test_crowns_follow_the_1_4c_table():

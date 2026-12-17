@@ -10,9 +10,6 @@ from arcade.games import fang_maps as F
 from arcade.tests.timing import best_of
 
 VALE = F.MAPS[F.DEFAULT_MAP]
-# Step 6a's moving sun (SH10) finds what the fixed sun hid; the level-designer's map re-check clears these (the strict
-# xfail below then passes and must be removed with this list).
-OPEN_6A = ("M4/SH10 area A: spots without night_exit_only are not on one shade-only patch",)
 SOME = (0, 18, 36, 54, 71)  # a modified map's shade checks run on these buckets (no offline layer file for it)
 
 
@@ -24,13 +21,16 @@ def all_errors():
 @pytest.fixture(scope="module")
 def report(all_errors):
     errors, rep = all_errors
-    assert [e for e in errors if not e.startswith(OPEN_6A)] == []
+    assert errors == []
     return rep
 
 
-@pytest.mark.xfail(strict=True, reason="step 6a: the level-designer re-checks Fang Vale on all 72 buckets (SH10)")
-def test_vale_passes_sh10_at_every_bucket(all_errors):
-    assert all_errors[0] == []
+def test_vale_passes_sh10_at_every_bucket(report):
+    """Step 6a (SH10, level-designer re-check): every nest spot shaded at all 72 buckets, the worst sunlit gap within
+    the tier (A 13, B 10, C 5 m) and the day-cover spots on one shade-only patch, dusk included."""
+    for aid, a in report["areas"].items():
+        tier = F.RULES["tiers"][a["tier"]]
+        assert a["max_gap_m"] is not None and a["max_gap_m"] <= tier["max_gap_m"], (aid, a["max_gap_m"])
 
 
 def _errors(mutate, buckets=SOME):
@@ -169,6 +169,17 @@ def test_rejects_an_unmarked_spot_without_a_shade_path():
     assert any(e.startswith("M4/SH10 area A") for e in _errors(unmark))
 
 
+def test_hollow_west_shoulder_keeps_dusk_shade_whole():
+    """Step 6a re-check: without the outcrop's west shoulder, A1/A2 split at dusk (sun due west, buckets 69-71); with
+    it they share one shade-only patch, and the map keeps every resource node (economy whole)."""
+    def drop(m):
+        m["occluders"] = [o for o in m["occluders"] if not (o["kind"] == "rock" and o["x0"] == 204 and o["y0"] == 222)]
+    assert any(e.startswith("M4/SH10 area A: spots without") for e in _errors(drop, buckets=(69, 70, 71)))
+    assert not any(e.startswith("M4/SH10") for e in _errors(lambda m: None, buckets=(69, 70, 71)))
+    assert [r["kind"] for r in VALE["resources"]].count("wood") == 3
+    assert sum(len(r.get("bushes", ())) for r in VALE["resources"]) == 16
+
+
 def test_rejects_missing_water_and_berries():
     errs = _errors(lambda m: m.update(water=[{"kind": "river", "width": 2.0, "pts": [[130, 130], [131, 130]]}]))
     assert any(e.startswith("M3 water") for e in errs)
@@ -201,10 +212,10 @@ def test_building_touches_only_its_footprint():
     assert bytes(nav.walk) == walk0 and nav.nav_version == v0 + 2
 
 
-@pytest.mark.parametrize("b", [0, 18, 36, 54])
+@pytest.mark.parametrize("b", [0, 18, 36, 54, 66, 69, 70, 71])
 def test_shade_only_path_links_the_day_cover_spots(b):
     """A level 1-2 vampire (sun = wall) walks between the unmarked spots of an area in shade only (the morning and
-    noon buckets; dusk's are the level-designer's 6a re-check, OPEN_6A)."""
+    noon buckets, and dusk 66-71 where area A split before the 6a re-check added the outcrop's west shoulder)."""
     nav = F.NavGrid(VALE)
     shade = F.shade_layers(VALE, buckets=[b])[b]
     for a in VALE["nest_areas"]:

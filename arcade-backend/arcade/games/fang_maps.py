@@ -140,6 +140,8 @@ def _build_vale():
     occ = [
         # A Hollow: the cave outcrop; its shadow holds A1/A2
         {"kind": "rock", "x0": 210, "y0": 216, "x1": 224, "y1": 222, "h": 6.0},
+        # its west shoulder (step 6a SH10): at dusk (sun due west) its shadow joins the A1/A2 covers (one patch)
+        {"kind": "rock", "x0": 204, "y0": 222, "x1": 209, "y1": 228, "h": 3.5},
         # B Crypt: two ruined crypt walls with an 8 m sunlit gap between their shadows
         {"kind": "ruin", "x0": 460, "y0": 254, "x1": 470, "y1": 258, "h": 4.0},
         {"kind": "ruin", "x0": 478, "y0": 254, "x1": 484, "y1": 258, "h": 4.0},
