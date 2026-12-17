@@ -130,15 +130,16 @@ def test_bleed_is_3_per_100_u_dragged_flat_whatever_the_armor(armor, monkeypatch
     assert seen["checks"] > 10 and seen["path"] > 400
 
 
-def test_bleed_caps_at_20_a_drag_and_can_kill_for_the_dragger():
-    g, a, b = setup()
+def test_bleed_caps_per_drag_and_can_kill_for_the_dragger(monkeypatch):
+    assert BL["cap"] == 30.0  # step 17: 30 a drag (reached at 2000 u); an ~800 u drag here bleeds ~12
+    g, a, b = setup(cap=8.0, monkeypatch=monkeypatch)  # a cap below this drag's bleed, so the cap bites
     h = drag(g, a, b, until_home=False)
     hp_hit = b.hp
     while h in g.hooks and h["cargo"] == b.pid:
         g.step(DT)
-    assert h["bled"] == pytest.approx(BL["cap"])  # an ~800 u drag would bleed 24: capped
+    assert h["bled"] == pytest.approx(8.0)
     chomp = g.hit_damage(ch.CHOMP_DMG, a, b)
-    assert b.hp == pytest.approx(hp_hit - BL["cap"] - chomp)
+    assert b.hp == pytest.approx(hp_hit - 8.0 - chomp)
     g, a, b = setup()
     h = drag(g, a, b, until_home=False)
     b.hp = 5.0

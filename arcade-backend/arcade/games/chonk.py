@@ -191,11 +191,12 @@ ITEMS = {
         "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
     },
     "bloodletter": {
-        "name": "Bloodletter", "kind": "permanent", "price": 550, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
-        "text": "An enemy you drag bleeds 3 HP per 100 dragged, up to 20 a drag. Armor doesn't stop it; bleeding can kill.",
+        "name": "Bloodletter", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
+        "text": "An enemy you drag bleeds 1.5 HP per 100 dragged, up to 30 a drag. Armor doesn't stop it; bleeding can kill.",
         # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), per tick from that tick's distance
         # (K6), capped per drag, never on a teammate's rescue; a bleed kill is the dragger's (K2 _credit, "bled out")
-        "params": {"per_100": 3.0, "cap": 20.0},
+        # step 17 decision (docs/arcade/chonk-sticks.md "Bloodletter decision"): 1.5 / 100 u, cap 30, 400 g (parity)
+        "params": {"per_100": 1.5, "cap": 30.0},
     },
     "grapple": {
         "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",

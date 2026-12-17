@@ -258,7 +258,7 @@ def test_item_data():
     assert b["adds"] == (0.3, 0.2, 0.1) and b["cap_x"] == 1.6 and b["max_bounces"] == 6 and b["falloff"] == 0.75
     assert "max_range" not in b  # the 2800 floor is gone
     bl = ITEMS["bloodletter"]
-    assert bl["kind"] == "permanent" and bl["params"] == {"per_100": 3.0, "cap": 20.0}
+    assert bl["kind"] == "permanent" and bl["params"] == {"per_100": 1.5, "cap": 30.0}
     note("1  ITEMS: " + ", ".join(f"{k} {v['price']}g" for k, v in ITEMS.items())
          + f"; FOG_TIP_R {ch.FOG_TIP_R}, FOG_ALLY_R {ch.FOG_ALLY_R}")
 
@@ -346,42 +346,24 @@ def test_1217_items_in_kd_band(item):
     assert 350 <= ITEMS[item]["price"]
 
 
-def test_1217_bloodletter_lowest_price_in_band():
-    """The Bloodletter's price is the lowest one (from 350, steps of 25) that puts it and its pairs in the band."""
-    p = ITEMS["bloodletter"]["price"]
-    lower = p - 25
-    if lower < 350:
-        return
-    ITEMS["bloodletter"]["price"] = lower
-    try:
-        worst = max(v[1] for e in AIMS for k, v in kd_items_fresh(e).items() if "bloodletter" in k)
-    finally:
-        ITEMS["bloodletter"]["price"] = p
-    assert worst > KD_BAND_1217[1]
+def test_1217_bloodletter_price_is_the_step_17_decision():
+    assert ITEMS["bloodletter"]["price"] == 400  # set by parity, not the band floor (chonk-sticks.md "Bloodletter decision")
+    assert ITEMS["bloodletter"]["params"] == {"per_100": 1.5, "cap": 30.0}
 
 
-def kd_items_fresh(e):
-    """kd_table for the Bloodletter's rows without the cache (prices changed)."""
-    out = {}
-    for n in BANDED:
-        for spend in (12, 18):
-            for combo in COMBOS:
-                if "bloodletter" in combo:
-                    v = kd_items(list(combo), [], n, e, spend)
-                    lo, hi = out.get(combo, (9.0, 0.0))
-                    out[combo] = (min(lo, v), max(hi, v))
-    return out
-
-
-@pytest.mark.xfail(strict=True, reason="open question to the game-designer: the brief's KD band price (550) makes the "
-                   "Bloodletter the best permanent in 5 of these 5 styles; <= 2 of 5 needs about 1100 in this model")
-def test_1217_bloodletter_best_in_at_most_2_of_5_styles():
-    best = {}
+def test_1217_bloodletter_parity_in_every_build_style():
+    """Step 17 decision: in every build style the Bloodletter's alone KD is <= the best other permanent's + 0.05."""
+    gaps = {}
     for style, stats in BUILD_STYLES.items():
-        kd = {i: min(kd_items([i], [], n, e, 18, stats) for n in BANDED for e in AIMS) for i in PERMANENTS}
-        best[style] = max(kd, key=kd.get)
-    note(f"D  best permanent per build style (spend 18): " + ", ".join(f"{s} {i}" for s, i in best.items()))
-    assert sum(i == "bloodletter" for i in best.values()) <= 2, best
+        for n in BANDED:
+            for e in AIMS:
+                kd = {i: kd_items([i], [], n, e, 18, stats) for i in PERMANENTS}
+                best_other = max(v for i, v in kd.items() if i != "bloodletter")
+                g = kd["bloodletter"] - best_other
+                lo, hi = gaps.get(style, (9.0, -9.0))
+                gaps[style] = (min(lo, g), max(hi, g))
+    note("D  Bloodletter minus best other permanent (spend 18): " + ", ".join(f"{s} {lo:+.2f}..{hi:+.2f}" for s, (lo, hi) in gaps.items()))
+    assert all(hi <= 0.05 for _, hi in gaps.values()), gaps
 
 
 @pytest.mark.parametrize("e", AIMS)

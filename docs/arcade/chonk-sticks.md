@@ -2714,19 +2714,17 @@ hook.
   - K5: 1000 random throws (L0-L20) never pass the cap by more than one tick's step or make more than 6 bounces
     (`test_chonk_step14.py`).
 - **Bloodletter** (a permanent item, tile "Bleed", icon `bloodletter`):
-  - An enemy the owner drags loses 3 HP per 100 u, applied per tick, up to 20 a drag. The bleed is flat: armor and
-    the damage stat don't change it.
+  - An enemy the owner drags loses 1.5 HP per 100 u, applied per tick, up to 30 a drag (step 17 decision; built at
+    3 / 20 / 550 g first). The bleed is flat: armor and the damage stat don't change it.
   - No bleed on teammate rescues or on shielded chonks.
   - A bleed kill credits the dragger, even if the dragger dies the same tick. It shows "X bled out!" to the killer
     and "Bled out by X: Health outlasts the Bloodletter" to the victim. These go in the HUD toasts, as with other
     kills.
   - Bots may buy it (it is in PERMANENTS).
-  - **Price 550 g, not 350.** 550 is the lowest price in the brief's KD band 0.8-1.25. At 350-525 some pairs
-    score above 1.25, because the continuous hit model counts the bleed as about +31% kill speed.
-  - **Open:** the brief's "best item in <= 2 of 5 build styles" does not hold at 550. With the five styles I defined
-    (balanced, hook speed, health stack, damage stack, runner), it is the best item in all 5. It needs about 1100 g
-    to drop to 2 of 5, which is above the band. `test_1217_bloodletter_best_in_at_most_2_of_5_styles` is a strict
-    xfail until the game-designer picks between the two rules.
+  - **Price 400 g** ("Bloodletter decision" below). `test_1217_bloodletter_parity_in_every_build_style` checks that in
+    each of the 5 styles (balanced, hook speed, health stack, damage stack, runner) the Bloodletter's alone KD is at
+    most the best other permanent's + 0.05. The result is +0.02 to +0.04. The KD band test still holds: alone 1.07,
+    pairs 1.04-1.13.
 - **Bullseye:** BULLSEYE stays 7. `test_bullseye_table` prints P(bullseye | hit):
   - chonk 0 vs chonk 0: 17.5% (band 15-20%);
   - hitbox 10: 13.3%;
