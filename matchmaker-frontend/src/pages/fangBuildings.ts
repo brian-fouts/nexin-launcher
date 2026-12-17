@@ -713,12 +713,12 @@ export function berryBush(seed = 17): { leaves: THREE.BufferGeometry; berries: T
   return { leaves, berries: bg, tris: trisOf(leaves) + trisOf(bg) }
 }
 
-/** The bush's leaves (oak leaf cards darkened to the brief's #2c3a2a-#4a5233) and its berries (glossy dark red-black,
- *  roughness 0.3). `instanced`: the fill comes from the per-instance attribute `aBerry` (InstancedBufferAttribute,
+/** The bush's leaves (the oak leaf card regraded to the brief's dark green #2c3a2a-#4a5233: bush_leaves.png) and its
+ *  berries (glossy dark red-black, roughness 0.4, a dim sky reflection so no berry flashes white at the camera). `instanced`: the fill comes from the per-instance attribute `aBerry` (InstancedBufferAttribute,
  *  0..1), else from `material.userData.fill.value`. */
 export function berryMaterials(tex: TexCache, instanced = false): { leaves: THREE.MeshStandardMaterial; berries: THREE.MeshStandardMaterial & { userData: { fill: { value: number } } } } {
-  const leaves = foliageMaterial(tex, 'oak_leaves.png', '#8a9c78')
-  const berries = new THREE.MeshStandardMaterial({ color: '#4a0f18', roughness: 0.35, metalness: 0 }) as THREE.MeshStandardMaterial & { userData: { fill: { value: number } } }
+  const leaves = foliageMaterial(tex, 'bush_leaves.png', '#c4c8bc')
+  const berries = new THREE.MeshStandardMaterial({ color: '#4a0f18', roughness: 0.4, metalness: 0, envMapIntensity: 0.25 }) as THREE.MeshStandardMaterial & { userData: { fill: { value: number } } }
   const fill = { value: 1 }
   berries.userData.fill = fill
   berries.onBeforeCompile = (shader) => {

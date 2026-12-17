@@ -355,5 +355,250 @@
       "clip": "Death_Stand_R01",
       "scale": 1
     }
+  },
+  "fang-worker": {
+    "attack": {
+      "file": "fang/s5/src/pman/chop.glb",
+      "clip": "chop",
+      "scale": 0.84882
+    },
+    "build": {
+      "file": "fang/s5/src/pman/chop.glb",
+      "clip": "chop",
+      "scale": 0.84882
+    },
+    "butcher": {
+      "file": "fang/s5/src/pman/chop.glb",
+      "clip": "chop",
+      "scale": 0.84882
+    },
+    "carry_berries": {
+      "file": "fang/s5/src/pman/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.84882,
+      "rate": 0.92,
+      "loop": true
+    },
+    "carry_meat": {
+      "file": "fang/s5/src/pman/carryrun.glb",
+      "clip": "carryrun",
+      "scale": 0.84882,
+      "rate": 0.9048,
+      "loop": true
+    },
+    "carry_stone": {
+      "file": "fang/s5/src/pman/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.84882,
+      "rate": 0.92,
+      "loop": true
+    },
+    "carry_water": {
+      "file": "fang/s5/src/pman/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.84882,
+      "rate": 0.92,
+      "loop": true
+    },
+    "carry_wood": {
+      "file": "fang/s5/src/pman/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.84882,
+      "rate": 0.92,
+      "loop": true
+    },
+    "chop": {
+      "file": "fang/s5/src/pman/bbsingle.glb",
+      "clip": "bbsingle",
+      "scale": 0.84882,
+      "start": 0.45
+    },
+    "die": {
+      "file": "fang/s5/src/pman/die.glb",
+      "clip": "die",
+      "scale": 0.84882
+    },
+    "fill": {
+      "file": "fang/s5/src/pman/pickup.glb",
+      "clip": "pickup",
+      "scale": 0.84882
+    },
+    "hit": {
+      "file": "fang/s5/src/pman/hitgut.glb",
+      "clip": "hitgut",
+      "scale": 0.84882
+    },
+    "idle": {
+      "file": "fang/s5/src/pman/idle--skin.glb",
+      "clip": "idle--skin",
+      "scale": 0.84882
+    },
+    "mine": {
+      "file": "fang/s5/src/pman/chop.glb",
+      "clip": "chop",
+      "scale": 0.84882
+    },
+    "pick": {
+      "file": "fang/s5/src/pman/pickhigh.glb",
+      "clip": "pickhigh",
+      "scale": 0.84882
+    },
+    "run": {
+      "file": "fang/s5/src/pman/runstd.glb",
+      "clip": "runstd",
+      "scale": 0.84882,
+      "rate": 0.88,
+      "loop": true
+    },
+    "walk": {
+      "file": "fang/s5/src/pman/walkpro.glb",
+      "clip": "walkpro",
+      "scale": 0.84882,
+      "rate": 1.1333,
+      "loop": true
+    }
+  },
+  "fang-worker-girl": {
+    "attack": {
+      "file": "fang/s5/src/pgirl/chop.glb",
+      "clip": "chop",
+      "scale": 0.81546
+    },
+    "build": {
+      "file": "fang/s5/src/pgirl/chop.glb",
+      "clip": "chop",
+      "scale": 0.81546
+    },
+    "butcher": {
+      "file": "fang/s5/src/pgirl/chop.glb",
+      "clip": "chop",
+      "scale": 0.81546
+    },
+    "carry_berries": {
+      "file": "fang/s5/src/pgirl/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.81546,
+      "rate": 0.8214,
+      "loop": true
+    },
+    "carry_meat": {
+      "file": "fang/s5/src/pgirl/carryrun.glb",
+      "clip": "carryrun",
+      "scale": 0.81546,
+      "rate": 0.8085,
+      "loop": true
+    },
+    "carry_stone": {
+      "file": "fang/s5/src/pgirl/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.81546,
+      "rate": 0.8214,
+      "loop": true
+    },
+    "carry_water": {
+      "file": "fang/s5/src/pgirl/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.81546,
+      "rate": 0.8214,
+      "loop": true
+    },
+    "carry_wood": {
+      "file": "fang/s5/src/pgirl/boxjog.glb",
+      "clip": "boxjog",
+      "scale": 0.81546,
+      "rate": 0.8214,
+      "loop": true
+    },
+    "chop": {
+      "file": "fang/s5/src/pgirl/bbsingle.glb",
+      "clip": "bbsingle",
+      "scale": 0.81546,
+      "start": 0.45
+    },
+    "die": {
+      "file": "fang/s5/src/pgirl/die.glb",
+      "clip": "die",
+      "scale": 0.81546
+    },
+    "fill": {
+      "file": "fang/s5/src/pgirl/pickup.glb",
+      "clip": "pickup",
+      "scale": 0.81546
+    },
+    "hit": {
+      "file": "fang/s5/src/pgirl/hitgut.glb",
+      "clip": "hitgut",
+      "scale": 0.81546
+    },
+    "idle": {
+      "file": "fang/s5/src/pgirl/idle--skin.glb",
+      "clip": "idle--skin",
+      "scale": 0.81546
+    },
+    "mine": {
+      "file": "fang/s5/src/pgirl/chop.glb",
+      "clip": "chop",
+      "scale": 0.81546
+    },
+    "pick": {
+      "file": "fang/s5/src/pgirl/pickhigh.glb",
+      "clip": "pickhigh",
+      "scale": 0.81546
+    },
+    "run": {
+      "file": "fang/s5/src/pgirl/runstd.glb",
+      "clip": "runstd",
+      "scale": 0.81546,
+      "rate": 0.7857,
+      "loop": true
+    },
+    "walk": {
+      "file": "fang/s5/src/pgirl/walkpro.glb",
+      "clip": "walkpro",
+      "scale": 0.81546,
+      "rate": 1.0303,
+      "loop": true
+    }
+  },
+  "fang-soldier": {
+    "attack": {
+      "file": "fang/s5/src/pman/spear.glb",
+      "clip": "spear",
+      "scale": 0.86856
+    },
+    "die": {
+      "file": "fang/s5/src/pman/die.glb",
+      "clip": "die",
+      "scale": 0.86856
+    },
+    "hit": {
+      "file": "fang/s5/src/pman/hitgut.glb",
+      "clip": "hitgut",
+      "scale": 0.86856
+    },
+    "idle": {
+      "file": "fang/s5/src/pman/idle--skin.glb",
+      "clip": "idle--skin",
+      "scale": 0.86856
+    },
+    "run": {
+      "file": "fang/s5/src/pman/runstd.glb",
+      "clip": "runstd",
+      "scale": 0.86856,
+      "rate": 0.88,
+      "loop": true
+    },
+    "shoot": {
+      "file": "fang/s5/src/pman/shoot.glb",
+      "clip": "shoot",
+      "scale": 0.86856
+    },
+    "walk": {
+      "file": "fang/s5/src/pman/walkpro.glb",
+      "clip": "walkpro",
+      "scale": 0.86856,
+      "rate": 1.1333,
+      "loop": true
+    }
   }
 }

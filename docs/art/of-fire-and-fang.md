@@ -574,10 +574,18 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   carry_meat chop mine fill pick butcher build attack hit die`: state 10+k = `carry_${LOADS[k]}` (wood stone water
   berries meat; there is no plain `carry`), 20+k = chop / mine / fill / pick / butcher, 7 = build; `attack` = an axe
   swing when a worker fights. Soldier clips: `idle walk run attack shoot hit die` (`attack` =
-  spear thrust, state 8 = `shoot`). **The arrow leaves the string 1.43 s into `shoot`** (clip 2.03 s; spawn the flying
-  arrow then: `SOLDIER_LOOSE = 1.43`); the nocked arrow in the hand hides from that frame. Loops: idle, walk, run,
+  spear lunge with the bow slung, state 8 = `shoot`). **The arrow leaves the string 1.43 s into `shoot`** (clip 2.07 s;
+  spawn the flying arrow then: `SOLDIER_LOOSE = 1.43`); it is nocked on the drawn string from 0.60 s (`SOLDIER_NOCK`)
+  to the loose and hidden outside that window. Loops: idle, walk, run,
   carry_*, chop, mine, fill, pick, butcher, build; one-shot: attack, shoot, hit, die. Heights: man 1.72 m, girl 1.64 m,
   soldier 1.76 m (no scaling needed).
+  **Chop contact** (round 2): a level two-handed swing at waist height; the axe bit meets the trunk at 0.50 s (man) /
+  0.67 s (girl) into `chop`, about 1.04 m in front of the worker's root on its facing line, 0.94 m (man) / 1.06 m
+  (girl) up: stand the chopper ~1.0 m from the trunk's centre line (minus the trunk radius), facing it.
+  Clip sources (round 2, every clip in `matchmaker-frontend/art-sources.json`): walk = Mixamo Walking (pro), run =
+  Running, carry_* = Box Jog, carry_meat = Carry Run with a carcass over both shoulders, chop = Baseball Hit (axe
+  swing), mine/build/butcher/attack = the overhead axe, hit = Hit To Gut (a flinch), soldier attack = spear thrust,
+  shoot = bow draw + shot. Gait playback in the files: walk 1.45, run 3.0, carry 2.1 m/s planted.
   The held props and loads are in the files and shown by the clip (each prop rides a `prop_<name>` bone whose scale
   the clip keys 1/0; nothing to attach in the game). Deviation from 5.1: the berry basket rides the left hand in
   `carry_berries` and the hip in `pick`; workers' fingers hold one baked grip (no finger animation, file budget).

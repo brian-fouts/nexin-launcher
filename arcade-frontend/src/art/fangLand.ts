@@ -645,10 +645,20 @@ export function rootPlate(r: number, t: number, seed: number): THREE.BufferGeome
 /** A torch's parts at its foot (0, 0, 0): post, iron basket + rim, pitch rag, flame quads. */
 export function torchParts(): { post: THREE.BufferGeometry; iron: THREE.BufferGeometry; rag: THREE.BufferGeometry; flame: THREE.BufferGeometry } {
   const post = limb(v3(0, -0.3, 0), v3(0, TORCH.post - 0.12, 0), 0.075, 0.06, 6, 2.0)
-  const basket = new THREE.CylinderGeometry(0.12, 0.075, 0.26, 8, 1, true).translate(0, TORCH.post - 0.02, 0)
-  const rim = new THREE.TorusGeometry(0.12, 0.012, 4, 8).rotateX(Math.PI / 2).translate(0, TORCH.post + 0.11, 0)
-  const iron = mergeGeometries([basket, rim])!
-  basket.dispose(); rim.dispose()
+  // the iron cresset (brief 5.3): a strap collar round the post top, six flat bars flaring out round the rag and an
+  // open hoop band binding their tips (a dark iron cage the flame sits in, ~60 triangles in the torch's 200)
+  const top = TORCH.post - 0.12, parts: THREE.BufferGeometry[] = []
+  parts.push(new THREE.CylinderGeometry(0.084, 0.084, 0.1, 6, 1, true).translate(0, top - 0.03, 0))
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + Math.PI / 6
+    const s0 = v3(Math.cos(a) * 0.08, top - 0.06, Math.sin(a) * 0.08), s1 = v3(Math.cos(a) * 0.17, TORCH.post + 0.2, Math.sin(a) * 0.17)
+    const bar = new THREE.CylinderGeometry(0.016, 0.016, s0.distanceTo(s1), 3, 1, true).rotateY(-a)
+    bar.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), s1.clone().sub(s0).normalize()))
+    parts.push(bar.translate((s0.x + s1.x) / 2, (s0.y + s1.y) / 2, (s0.z + s1.z) / 2))
+  }
+  parts.push(new THREE.CylinderGeometry(0.172, 0.165, 0.05, 6, 1, true).translate(0, TORCH.post + 0.16, 0))
+  const iron = mergeGeometries(parts)!
+  parts.forEach((g) => g.dispose())
   const rag = new THREE.CylinderGeometry(0.09, 0.07, 0.22, 7).translate(0, TORCH.post, 0)
   const quads = [0, Math.PI / 2].map((a) => new THREE.PlaneGeometry(0.5, 0.95).translate(0, 0.475 + TORCH.post + 0.04, 0).rotateY(a + 0.4))
   const flame = mergeGeometries(quads)!
