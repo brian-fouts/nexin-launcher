@@ -26,3 +26,37 @@ Castle Squabble Harpy shriek (harpy_shriek, art step 11, 2026-12-14):
     https://freesound.org/people/Yacob_l/sounds/397690/ - CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)
     One screech (52.33-52.99 s of the HQ preview) cut, high-passed at 350 Hz, low-passed at 9 kHz, pitched down
     4 semitones (slowed to 0.79x), 3 ms fade-in, 0.25 s fade-out, mono 44.1 kHz, loudness-normalized to -16 LUFS.
+
+Soft, harmonic Skimmer Skirmish (sk2_*) and Ice Shenanigans (ice_*) sounds (tps feedback 2026-12-17, brief
+docs/art/arcade-sounds.md): recorded instrument notes from the Versilian Community Sample Library (VCSL) by
+Versilian Studios, https://github.com/sgossner/VCSL - CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/).
+No synthesized sound. Cut and mixed by arcade-frontend/tools/sfx/soft_set.py (recipes per clip in its CLIPS table;
+re-render: tools/sfx/run.sh build; measured by tools/sfx/check_soft.py). Edits on every file: onset trimmed, each
+note resampled to its scale note (Skimmer D minor pentatonic, Ice C major pentatonic), 20-300 ms fade-in,
+exponential decay, low-passed (1.2-3.5 kHz), layers mixed, faded out, mastered to -20 LUFS (peak <= -3 dBFS),
+mono 44.1 kHz mp3 96 kbps. Sources (VCSL folder / file):
+  sk2_laser1, sk2_laser2, sk2_laser3: Hand Chimes sus_A#3/C4/D4 (main note, gliding down a fourth) + sus_A4/G#4 (quiet upper voice)
+  sk2_ric: Hand Chimes sus_D4 then sus_A4
+  sk2_seeker: Pipe Organ Quiet Pedal NT5_PedalQuiet_D#2 + A2 (rising a tone) + Ocean Drum OceanDrum_Sus_1 (air)
+  sk2_seeker_hit: Bass Drum 1 BDrumNew_hit_v3_rr1 + Marimba_hit_Outrigger_F1_soft + C2_soft
+  sk2_toss: Marimba_hit_Outrigger_F3_soft (small upward scoop)
+  sk2_burst: Bass Drum 1 BDrumNew_hit_v3_rr1 + Marimba F1_soft + Ocean Drum + Hand Chimes sus_A4, G#4, F#4, D4 (falling run)
+  sk2_hit1, sk2_hit2: Marimba_hit_Outrigger_G2_soft + Vibraphone Soft Mallets Vibes_soft_A2_v1
+  sk2_kill: Vibraphone Soft Vibes_soft_C3_v1, A2_v1 + Marimba G2_soft (falling D-A-F) + Pipe Organ Quiet Pedal D#2 (swell)
+  sk2_capture: Vibraphone Soft Vibes_soft_C3, E3, B3, D4 (rising D-F-A-D) + Vibraphone Bowed Vibes_bowed_D4 (pad)
+  sk2_taken, sk2_return: Vibraphone Soft Vibes_soft_B3_v1 and D4_v1
+  sk2_portal: Vibraphone Bowed Vibes_bowed_E3 (rising sweep to A) + Ocean Drum
+  sk2_pen: Hand Chimes sus_D4
+  sk2_belt: Pipe Organ Quiet Pedal NT5_PedalQuiet_D#2
+  sk2_obelisk: Pipe Organ Quiet Pedal NT5_PedalQuiet_D#2 + A1 (slow bloom)
+  ice_die: Ocean Drum OceanDrum_Sus_1 + Frame Drum HDrumL_HitMuted_v2_rr1 (snow fwump, low-passed 1.2 kHz) + Marimba F1_soft
+  ice_revive: Hand Chimes sus_C4 then sus_G#4
+  ice_checkpoint: Kalimba, Tanzania MBira3_pluck_Main_F4_k21 then G4_k22 (high-passed 400 Hz)
+  ice_milestone: Vibraphone Soft Vibes_soft_B3_v1, F4_v1 (C-E-G)
+  ice_teleport: Wine Glasses Sustains Slow glass3_A#4_Slow_1 (rising glide to A) + Ocean Drum
+  ice_boost: Ocean Drum OceanDrum_Sus_1 (swish) + Vibraphone Bowed Vibes_bowed_G3 (gliding tone)
+  ice_pickup: Marimba_hit_Outrigger_F3_soft then C4_soft
+  ice_finish: Marimba_hit_Outrigger_B2_soft, F3_soft, C4_soft (run C-D-E-G-A-C)
+  ice_level: Vibraphone Soft Vibes_soft_C3, E3, G3, B3 (C-E-G-C chord, slow bloom)
+  ice_out: Vibraphone Soft Vibes_soft_B3 then E3
+  ice_gameover: Vibraphone Soft Vibes_soft_B3, G3, E3, C3 (falling A-G-E-C)
