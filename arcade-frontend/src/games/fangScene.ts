@@ -3,20 +3,25 @@
 // palisade logs, torches) and the private-art characters (fang-vampire, red deer; heroes wait for fang-hero).
 // One rig (cto L1): 1 directional light that IS the server's sun (fangSun: it moves dawn -> noon -> dusk, and its
 // shadow camera follows the player), 1 hemisphere, exactly POOLED_LIGHTS point lights given to the torches nearest the
-// player. Trees, palisades, buildings, rocks and the storehouse cast real shadows (owner 2026-12-17: shadows the player
-// can hide in; the server's shade query asks with the same sun).
+// player. Shadows (owner 2026-12-17: shadows the player can hide in): trees cast only from their crown proxies (fangCrowns,
+// the server's caster model, cto SH2/SH7), palisades, buildings, rocks and the storehouse with their models; one fitted
+// shadow camera (SH9) re-rendered only when it moves, the light turns or a caster changes. Vampires at night see through
+// the night-vision grade pass (art 1.4b); their own vampire draws darker and cooler while hidden from humans.
 import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
 import { TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
+import { dyeMaterials } from "../art/characterDye";
+import { color } from "../util";
+import { KINDS, buildProxies, type Crown } from "./fangCrowns";
 import { palisadeSegment, rand, rockGeometry, roughBox, torchParts } from "../art/fangLand";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
 import {
-  CHUNKS, HEIGHT, MODEL, SHADOW_HALF, SHADOW_MAP, chunkRanges, clipFor, groundAt, modelUrl, snapTexel, toScene, treeKind, yawOf,
-  type HeightField, type Look, type UnitRow,
+  CHUNKS, HEIGHT, HIDE, HUMANS, KIND, MODEL, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VILLAGER_DYE, chunkRanges, clipFor,
+  clipRate, groundAt, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 
 export const MAP = mapData as any;
@@ -65,14 +70,16 @@ export function lightCounts(root: THREE.Object3D) {
 }
 
 /** Points the pooled lights at the lit torches nearest `focus` (scene coords); unused ones go dark, never removed. */
-export function aimPool(pool: THREE.PointLight[], torches: THREE.Vector3[], on: boolean, focus: THREE.Vector3, now: number) {
+export function aimPool(pool: THREE.PointLight[], torches: THREE.Vector3[], on: boolean, focus: THREE.Vector3, now: number, side = HUMANS) {
+  const ps = POOL[side] ?? POOL[HUMANS]; // the vampire view's pools have a firmer edge (art 1.4b)
   const pick = on ? poolLights(torches.map((t) => [t.x, t.y, t.z] as [number, number, number]), [focus.x, focus.y, focus.z]) : pool.map(() => -1);
   pool.forEach((l, i) => {
     const k = pick[i];
     if (k < 0) { l.intensity = 0; return; }
     l.position.copy(torches[k]);
+    l.distance = TORCH.range * ps.reach; l.decay = ps.decay;
     const f = Math.sin(now * 0.011 + k) * 0.5 + Math.sin(now * 0.023 + k * 2) * 0.3 + Math.sin(now * 0.0047) * 0.2;
-    l.intensity = TORCH.intensity * (1 + TORCH.flicker * f);
+    l.intensity = TORCH.intensity * ps.gain * (1 + TORCH.flicker * f);
   });
 }
 
@@ -114,7 +121,62 @@ export function axeParts(): { handle: THREE.BufferGeometry; head: THREE.BufferGe
   return { handle, head, edge };
 }
 
-interface Actor { root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number }
+interface Actor {
+  root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
+  model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: { value: number } | null;
+}
+/** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
+export interface Viewer { side: number; uid?: number; hidden?: boolean; timeFactor?: number }
+
+/** The night-vision grade (art 1.4b) as a full-screen pass after tone mapping: fangLogic.nvGrade's maths. */
+export const GRADE_FRAG = `
+uniform sampler2D tFrame; uniform float uK; uniform vec3 uTint; uniform float uSat; uniform float uVig;
+uniform vec2 uWarmLum; uniform vec2 uWarmHue; varying vec2 vUv;
+float hueOf(vec3 c) {
+  float mx = max(c.r, max(c.g, c.b)), mn = min(c.r, min(c.g, c.b)), d = mx - mn;
+  if (d <= 1e-6) return 0.0;
+  float h = mx == c.r ? mod((c.g - c.b) / d, 6.0) : mx == c.g ? (c.b - c.r) / d + 2.0 : (c.r - c.g) / d + 4.0;
+  return mod(h * 60.0 + 360.0, 360.0);
+}
+void main() {
+  vec4 src = texture2D(tFrame, vUv);
+  gl_FragColor = vec4(src.rgb, 1.0);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  vec3 c = gl_FragColor.rgb;
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float mx = max(c.r, max(c.g, c.b)), sat0 = mx > 0.0 ? (mx - min(c.r, min(c.g, c.b))) / mx : 0.0;
+  float h = hueOf(c);
+  float keep = smoothstep(uWarmHue.x - 8.0, uWarmHue.x, h) * (1.0 - smoothstep(uWarmHue.y, uWarmHue.y + 8.0, h))
+             * smoothstep(uWarmLum.x, uWarmLum.y, l) * smoothstep(0.25, 0.45, sat0);
+  float sat = 1.0 - (1.0 - uSat) * uK * (1.0 - keep);
+  vec3 g = (vec3(l) + (c - vec3(l)) * sat) * (vec3(1.0) + (uTint - vec3(1.0)) * uK * (1.0 - keep));
+  float l2 = dot(g, vec3(0.2126, 0.7152, 0.0722));
+  g *= l2 > 0.0 ? l / l2 : 1.0;
+  vec2 q = vUv - 0.5;
+  g *= 1.0 - uVig * uK * smoothstep(0.2, 0.5, dot(q, q));
+  gl_FragColor = vec4(g, 1.0);
+}`;
+
+/** The hidden look on a vampire's materials (art 1.4b): albedo saturation x HIDE.sat, luminance x HIDE.lum, cooler,
+ *  and a soft fresnel darkening at the rim (not a glow), blended by uHide 0..1. */
+function hideMaterial(m: THREE.Material, uHide: { value: number }): THREE.Material {
+  const t = m.clone();
+  t.onBeforeCompile = (sh) => {
+    sh.uniforms.uHide = uHide;
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform float uHide;")
+      .replace("#include <map_fragment>", `#include <map_fragment>
+  { float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+    diffuseColor.rgb = (vec3(hl) + (diffuseColor.rgb - vec3(hl)) * (1.0 - ${(1 - HIDE.sat).toFixed(2)} * uHide)) * (1.0 - ${(1 - HIDE.lum).toFixed(2)} * uHide);
+    diffuseColor.rgb *= vec3(1.0 - 0.08 * uHide, 1.0, 1.0 + 0.08 * uHide); }`)
+      .replace("#include <opaque_fragment>", `{ float fr = pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0);
+    outgoingLight *= 1.0 - ${HIDE.edge.toFixed(2)} * fr * uHide; }
+#include <opaque_fragment>`);
+  };
+  t.customProgramCacheKey = () => `fang-hide-${m.name}-${m.customProgramCacheKey?.() ?? ""}`;
+  return t;
+}
 type Model = { model: THREE.Object3D; clips: Map<string, THREE.AnimationClip>; unit: number };
 
 export class FangScene {
@@ -138,6 +200,19 @@ export class FangScene {
   torches: THREE.Vector3[] = [];
   private models = new Map<string, Model | "loading" | "missing">();
   private actors = new Map<number, Actor>();
+  private proxies: ReturnType<typeof buildProxies>;
+  private gate = new ShadowGate();
+  private casters = 0; // bumps when a shadow caster changes (buildings, actors moving)
+  private dyes = new Map<number, string>(); // hero uid -> player colour
+  private gradeRT: THREE.WebGLRenderTarget | null = null;
+  private gradeMat = new THREE.ShaderMaterial({
+    uniforms: { tFrame: { value: null }, uK: { value: 0 }, uTint: { value: new THREE.Vector3(...NV.tint) }, uSat: { value: NV.saturation },
+      uVig: { value: NV.vignette }, uWarmLum: { value: new THREE.Vector2(...NV.warmLum) }, uWarmHue: { value: new THREE.Vector2(...NV.warmHue) } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+    fragmentShader: GRADE_FRAG, depthTest: false, depthWrite: false,
+  });
+  private gradeScene = new THREE.Scene();
+  private gradeCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private frameNo = 0;
   private disposed = false;
 
@@ -146,6 +221,9 @@ export class FangScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // SH9: re-rendered only when needed (ShadowGate)
+    this.renderer.info.autoReset = false; // B1 counts the whole frame: shadow pass (when it runs), scene, grade pass
+    this.gradeScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.gradeMat));
     this.scene.fog = this.fog;
     this.scene.add(this.rig.group, this.torchGroup, this.buildGroup);
     this.buildGround();
@@ -153,15 +231,21 @@ export class FangScene {
     this.buildRocks();
     this.buildResources();
     this.buildVillage();
+    const crowns = MAP.crowns as Crown[];
+    const treeAt = (i: number): [number, number, number] => { const [x, y] = MAP.trees[i]; const [sx, sz] = toScene(x, y); return [sx, ground(x, y), sz]; };
+    this.proxies = buildProxies(crowns, treeAt); // the trees' only shadow casters (SH2/SH7)
+    this.scene.add(this.proxies.group);
     this.trees = treeKits(this.renderer, this.tex);
     this.trees.baked.then(() => {
       if (this.disposed) return;
-      const spots: TreeSpot[] = (MAP.trees as [number, number, number][]).map(([x, y, s]) => {
+      const spots: TreeSpot[] = (MAP.trees as [number, number, number][]).map(([x, y, s], i) => {
         const [sx, sz] = toScene(x, y);
-        return { kind: treeKind(x, y), x: sx, y: ground(x, y) - 0.2, z: sz, scale: s, rot: (x * 7.3 + y * 3.1) % 6.28 };
+        return { kind: KINDS[crowns[i][0]], x: sx, y: ground(x, y) - 0.2, z: sz, scale: s, rot: (x * 7.3 + y * 3.1) % 6.28 };
       });
-      this.forest = new Forest(this.trees.kits, spots); // castShadow on trunk, crown and far quads (Forest)
+      this.forest = new Forest(this.trees.kits, spots);
+      this.forest.group.traverse((o) => { o.castShadow = false; }); // the visible trees cast nothing: their proxies do (SH7)
       this.scene.add(this.forest.group);
+      this.casters++;
       this.status = "ready";
     });
     for (const name of new Set(Object.values(MODEL))) this.loadModel(name);
@@ -379,6 +463,7 @@ export class FangScene {
    *  walls; every one casts a shadow, and the server's shade bitmap has them too. */
   setBuildings(list: [number, number, number, number, number][]) {
     this.disposeGroup(this.buildGroup);
+    this.casters++;
     if (!list.length) return;
     const seg = palisadeSegment();
     const bark = photoMaterial(this.tex, "pine_bark_diff.jpg", "pine_bark_nor.jpg", { vertexColors: true });
@@ -395,6 +480,7 @@ export class FangScene {
     spots.forEach((m, i) => inst.setMatrixAt(i, m));
     inst.castShadow = inst.receiveShadow = true;
     this.buildGroup.add(inst);
+    this.casters++;
   }
 
   private disposeGroup(g: THREE.Group) {
@@ -432,18 +518,45 @@ export class FangScene {
     const root = SkeletonUtils.clone(m.model);
     root.scale.setScalar((HEIGHT[u.kind] ?? 1.8) / (m.unit || 1));
     this.scene.add(root);
-    a = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0 };
+    a = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: MODEL[u.kind], x: NaN, z: NaN, mats: [], hide: 0, uHide: null };
+    if (u.kind === KIND.hero || u.kind === KIND.villager) a.mats.push(...dyeMaterials(root, this.dyes.get(u.uid) ?? VILLAGER_DYE)); // player colour sash
     this.actors.set(u.uid, a);
     return a;
   }
 
-  private play(a: Actor, name: string) {
+  /** Player colours by seat (static.players: [uid, name, side, kind]): heroes wear their seat's colour. */
+  setPlayers(players: [number, string, number, number][]) {
+    let i = 0;
+    for (const [uid, , , kind] of players) if (kind === KIND.hero) this.dyes.set(uid, color(i++));
+    for (const [uid, a] of this.actors) if (a.kind === KIND.hero) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.actors.delete(uid); } // re-made dyed next frame
+  }
+
+  /** Own vampire's hidden look (art 1.4b), blended over HIDE.blendS. Materials are swapped in on first use. */
+  private hideLook(a: Actor, hidden: boolean, dt: number) {
+    a.hide = hideStep(a.hide, hidden ? 1 : 0, dt);
+    if (!a.uHide && a.hide > 0) {
+      const u = { value: 0 }, done = new Map<THREE.Material, THREE.Material>();
+      a.root.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const one = (x: THREE.Material) => { let t = done.get(x); if (!t) { t = hideMaterial(x, u); done.set(x, t); a.mats.push(t); } return t; };
+        m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
+      });
+      a.uHide = u;
+    }
+    if (a.uHide) a.uHide.value = a.hide;
+  }
+
+  private play(a: Actor, name: string, rate = 1) {
+    const cur = a.clip ? a.mixer.existingAction(a.clips.get(a.clip)!) : null;
+    if (cur) cur.timeScale = rate;
     if (a.clip === name) return;
     const clip = a.clips.get(name) ?? a.clips.get(name === "graze" ? "idle" : name === "run" ? "walk" : "idle");
     if (!clip) return;
     const prev = a.clip ? a.mixer.existingAction(a.clips.get(a.clip) ?? clip) : null;
     const act = a.mixer.clipAction(clip);
     act.reset();
+    act.timeScale = rate;
     if (name === "die") { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; }
     act.play();
     if (prev && prev !== act) prev.crossFadeTo(act, 0.25, false);
@@ -474,10 +587,13 @@ export class FangScene {
     const k = look.key, { sun, hemi } = this.rig;
     sun.color.set(k.sun.color);
     sun.intensity = k.sun.intensity * SUN_UNITS;
-    const fx = snapTexel(this.look.x), fz = snapTexel(this.look.z);
-    sun.target.position.set(fx, this.look.y, fz);
-    sun.position.set(fx + look.dir[0] * 150, this.look.y + look.dir[1] * 150, fz + look.dir[2] * 150);
+    const f = shadowFrame(look.dir, [this.look.x, this.look.y, this.look.z]); // SH9: fitted, snapped, reaching up-sun
+    sun.target.position.set(...f.target);
+    sun.position.set(...f.pos);
     sun.target.updateMatrixWorld();
+    const cam = sun.shadow.camera;
+    if (cam.near !== f.near || cam.far !== f.far) { cam.near = f.near; cam.far = f.far; cam.updateProjectionMatrix(); }
+    if (this.gate.needs(f, look.dir, this.casters)) this.renderer.shadowMap.needsUpdate = true;
     hemi.color.set(k.hemi.sky); hemi.groundColor.set(k.hemi.ground);
     hemi.intensity = k.hemi.intensity * HEMI_UNITS * k.ambient;
     this.fog.color.set(k.fog.color); this.fog.near = k.fog.near; this.fog.far = k.fog.far;
@@ -487,10 +603,10 @@ export class FangScene {
     this.water.userData.glint.value = 1 - look.night * 0.7;
   }
 
-  draw(now: number, dt: number, units: UnitRow[], look: Look) {
+  draw(now: number, dt: number, units: UnitRow[], look: Look, viewer: Viewer = { side: HUMANS }) {
     this.frameNo++;
-    this.applyLook(look);
-    aimPool(this.rig.pool, this.torches, look.torches, this.look, now);
+    this.renderer.info.reset();
+    aimPool(this.rig.pool, this.torches, look.torches, this.look, now, viewer.side);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
     for (const u of units) {
@@ -498,23 +614,42 @@ export class FangScene {
       if (!a) continue;
       a.seen = this.frameNo;
       const [sx, sz] = toScene(u.x, u.y);
+      if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(u.x, u.y), sz);
       a.root.rotation.y = yawOf(u.a);
-      this.play(a, clipFor(u.kind, u.state));
+      const clip = clipFor(u.kind, u.state);
+      this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
+      if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt);
       a.mixer.update(dt);
     }
-    for (const [uid, a] of this.actors) if (a.seen !== this.frameNo) { this.scene.remove(a.root); a.mixer.stopAllAction(); this.actors.delete(uid); } // out of sight: gone (K2)
+    for (const [uid, a] of this.actors) if (a.seen !== this.frameNo) { this.scene.remove(a.root); a.mixer.stopAllAction(); a.mats.forEach((m) => m.dispose()); this.actors.delete(uid); this.casters++; } // out of sight: gone (K2)
+    this.applyLook(look);
     this.forest?.update(this.camera);
+    if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
+    // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    if (!this.gradeRT || this.gradeRT.width !== size.x || this.gradeRT.height !== size.y) {
+      this.gradeRT?.dispose();
+      this.gradeRT = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
+    }
+    this.renderer.setRenderTarget(this.gradeRT);
     this.renderer.render(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    this.gradeMat.uniforms.tFrame.value = this.gradeRT.texture;
+    this.gradeMat.uniforms.uK.value = look.grade;
+    this.renderer.render(this.gradeScene, this.gradeCam);
   }
 
-  /** renderer.info of the last frame (B1: draw calls and triangles in the real frame). */
+  /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */
   info() { const r = this.renderer.info.render; return { calls: r.calls, triangles: r.triangles, programs: this.renderer.info.programs?.length ?? 0 }; }
 
   destroy() {
     this.disposed = true;
     this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup);
     this.forest?.dispose();
+    this.proxies.dispose();
+    this.gradeRT?.dispose(); this.gradeMat.dispose();
+    for (const a of this.actors.values()) a.mats.forEach((m) => m.dispose());
     this.trees.dispose();
     this.owned.forEach((o) => o.dispose());
     this.flame.dispose(); this.water.dispose();

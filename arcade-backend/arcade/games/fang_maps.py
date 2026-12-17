@@ -24,6 +24,8 @@ import json
 import math
 import random
 
+from . import fang_crowns
+
 # --- Rules (numbers brief "Numbers v1" N1/N2/N3 + "Map brief"; the validator's only thresholds) ---------------------
 WALK_SPEED = 3.0  # human walk speed at Normal, m/s: the map unit (N1)
 DAY_S = 300.0  # Normal day (N1)
@@ -239,6 +241,8 @@ def _build_vale():
         "water": [river],
         "canopy": canopy,
         "trees": trees,
+        "crowns": fang_crowns.crowns(trees),  # cto SH2 / art 1.4c: one shade proxy per tree (fang_crowns)
+        "crown_table": fang_crowns.table_json(),
         "occluders": occ,
         "resources": resources,
         "herds": herds,
@@ -582,7 +586,7 @@ def _ang(a, b):
 
 def _schema(m, err):
     need = {"id": str, "format": int, "world": list, "play": list, "cell": float, "height": dict, "village": dict,
-            "spawns": dict, "tower_sites": list, "water": list, "canopy": list, "trees": list, "occluders": list,
+            "spawns": dict, "tower_sites": list, "water": list, "canopy": list, "trees": list, "crowns": list, "crown_table": dict, "occluders": list,
             "resources": list, "herds": list, "dens": list, "nest_areas": list, "zones": list}
     for key, typ in need.items():
         if not isinstance(m.get(key), typ):
@@ -638,6 +642,12 @@ def _schema(m, err):
             in_play(s["x"], s["y"], f"nest spot {a.get('id')}")
     for t in m["trees"]:
         in_world(t[0], t[1], "tree")
+    if len(m["crowns"]) != len(m["trees"]):
+        err.append(f"M1 {len(m['crowns'])} crowns for {len(m['trees'])} trees")
+    for c in m["crowns"]:
+        if len(c) != 7 or c[1] not in (0, 1, 2) or c[5] <= 0 or c[6] <= 0:
+            err.append(f"M1 crown {c} is not [kind, shape, ox, oy, z, r_h, r_v]")
+            break
     for c in m["canopy"]:
         in_world(c[0], c[1], "canopy")
     for o in m["occluders"]:

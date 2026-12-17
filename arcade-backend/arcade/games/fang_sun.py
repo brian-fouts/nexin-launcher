@@ -20,6 +20,7 @@ from . import fang_maps
 EL_MIN = 8.0  # dawn / dusk sun elevation (art brief: dawn 8-12 degrees, dusk 10)
 EL_MAX = 50.0  # noon
 NIGHT_EL = -20.0
+MOON_EL_MAX = 35.0  # cto SH1/SH6: the moon has the sun's shape over the night, lower (light only: no sun damage)
 
 
 def day_progress(t: float, speed: str):
@@ -36,6 +37,23 @@ def sun_at(t: float, speed: str = "normal"):
     if u is None:
         return 270.0, NIGHT_EL
     return 90.0 + 180.0 * u, EL_MIN + (EL_MAX - EL_MIN) * math.sin(math.pi * u)
+
+
+def night_progress(t: float, speed: str):
+    """u in [0, 1) through the night, or None by day."""
+    f = fang_maps.time_factor(speed)
+    day, night = fang_maps.DAY_S * f, fang_maps.NIGHT_S * f
+    p = t % (day + night)
+    return (p - day) / night if p >= day else None
+
+
+def moon_at(t: float, speed: str = "normal"):
+    """(azimuth, elevation) of the moon: east at nightfall, south at midnight (MOON_EL_MAX), west at dawn; down by day
+    (NIGHT_EL). The night's light and moon shade (SH6) use it; the renderer swings its one light to it at night."""
+    u = night_progress(t, speed)
+    if u is None:
+        return 90.0, NIGHT_EL
+    return 90.0 + 180.0 * u, EL_MIN + (MOON_EL_MAX - EL_MIN) * math.sin(math.pi * u)
 
 
 def sun_vector(az: float, el: float):
@@ -62,5 +80,7 @@ def samples():
         for k in range(25):
             t = round(cyc * 2 * k / 24 + 3.7 * k, 3)
             az, el = sun_at(t, speed)
-            out.append({"t": t, "speed": speed, "az": round(az, 6), "el": round(el, 6)})
+            maz, mel = moon_at(t, speed)
+            out.append({"t": t, "speed": speed, "az": round(az, 6), "el": round(el, 6), "moon_az": round(maz, 6),
+                        "moon_el": round(mel, 6)})
     return out

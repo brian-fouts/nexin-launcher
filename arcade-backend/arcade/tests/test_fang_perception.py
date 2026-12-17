@@ -78,3 +78,20 @@ def test_no_view_or_effect_holds_an_unseen_enemy(seed):
             assert "x" not in json.dumps([e for e in fx if g.fx_visible(p, e)])  # effects: nothing positional
             assert '"me"' in text
     assert g.phase in ("dusk", "night") and checked > 0 and enemies_seen > 0
+
+
+def test_own_vampire_learns_whether_it_is_hidden_and_humans_never_do():
+    """art 1.4b: the own vampire draws darker while hidden from humans, so its view says so (its own only)."""
+    g = fang.Game({"speed": "normal"}, random.Random(3))
+    g.seat("h", "h", fang.HUMANS)
+    g.seat("v", "v", fang.VAMPIRES)
+    g.begin()
+    g.step(1 / g.TICK)
+    vu = g.units[g.by_pid["v"]]
+    assert g.view("v")["me"]["hidden"] == (vu.light < fang.CONCEAL_LIGHT)
+    assert "hidden" not in g.view("h")["me"]
+    g.t = g.static()["day_s"] + 10.0  # night: in the dark, away from torches, it is hidden
+    vu.x, vu.y = g._walkable(g.m["village"]["x"] + 120, g.m["village"]["y"])
+    g.step(1 / g.TICK)
+    assert g.view("v")["me"]["hidden"] is True
+    assert "hidden" not in json.dumps(g.view("h"))

@@ -23,6 +23,7 @@ import { batchC } from './batchc'
 import { arcPicture } from './arc'
 import { brassBell, captionLayer, clearHair, glintPoints, hidePauldron, loadCinzel, meatHook, rng, rustedIron, snowMaterial, softDot, wink, type Wink } from './parts'
 import { starfishScene } from './starfish'
+import { fangScene } from './fang'
 
 type V3 = [number, number, number]
 type Pic = { game: string; alt: string; kind: 'scene' | 'portrait' | 'canvas'; seed: number; fov: number; camera: V3; target: V3;
@@ -1044,6 +1045,7 @@ const BUILDERS: Record<string, (cam: THREE.PerspectiveCamera, r: THREE.WebGLRend
   'chonk-sticks': chonkScene,
   ...batchC({ pic: PIC, N, rig, backdrop, tex }), // checkers, cards (batchc.ts)
   'ice-shenanigans': (cam) => starfishScene({ pic: PIC as never, rig: rig as never, tex, figure }, cam), // starfish.ts
+  'of-fire-and-fang': (cam) => fangScene({ pic: PIC as never, figure }, cam), // fang.ts
 }
 
 async function main() {

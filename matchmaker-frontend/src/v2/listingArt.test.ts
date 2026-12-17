@@ -116,6 +116,11 @@ describe('listing pictures', () => {
     expect(listingPicture('Ice Shenanigans')?.alt).toBe('Goblin face-down in a snowbank')
   })
 
+  it('Of Fire and Fang shows the baked night scene with its own alt text (step 4b)', () => {
+    expect(LISTING['Of Fire and Fang']).toEqual({ file: 'of-fire-and-fang', alt: 'Hero in torchlight, a vampire at the treeline' })
+    expect(listingPicture('Of Fire and Fang')?.alt).toBe('Hero in torchlight, a vampire at the treeline')
+  })
+
   it('CREDITS.txt names every mapped picture', () => {
     if (!mapped.length) return
     const credits = readFileSync(DIR + 'CREDITS.txt', 'utf8') as string

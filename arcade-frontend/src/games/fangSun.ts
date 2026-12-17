@@ -6,6 +6,7 @@
 export const DAY_S = 300, NIGHT_S = 240 // Normal (fang_maps.DAY_S / NIGHT_S)
 export const SPEEDS: Record<string, number> = { slow: 1.5, normal: 1.0, fast: 0.6 } // time factor f
 export const EL_MIN = 8, EL_MAX = 50, NIGHT_EL = -20
+export const MOON_EL_MAX = 35 // fang_sun.MOON_EL_MAX (cto SH1/SH6)
 
 export const factor = (speed: string) => SPEEDS[speed] ?? 1
 
@@ -22,6 +23,21 @@ export function sunAt(t: number, speed = "normal"): [number, number] {
   const u = dayProgress(t, speed)
   if (u === null) return [270, NIGHT_EL]
   return [90 + 180 * u, EL_MIN + (EL_MAX - EL_MIN) * Math.sin(Math.PI * u)]
+}
+
+/** u in [0, 1) through the night, or null by day (fang_sun.night_progress). */
+export function nightProgress(t: number, speed: string): number | null {
+  const f = factor(speed), day = DAY_S * f, night = NIGHT_S * f
+  const cyc = day + night
+  const p = t - Math.floor(t / cyc) * cyc
+  return p >= day ? (p - day) / night : null
+}
+
+/** fang_sun.moon_at: the moon has the sun's path over the night, peaking at MOON_EL_MAX; down by day. */
+export function moonAt(t: number, speed = "normal"): [number, number] {
+  const u = nightProgress(t, speed)
+  if (u === null) return [90, NIGHT_EL]
+  return [90 + 180 * u, EL_MIN + (MOON_EL_MAX - EL_MIN) * Math.sin(Math.PI * u)]
 }
 
 /** Unit vector toward the sun in scene axes (x east, y up, z south), as art/fangLogic sunDirection. */

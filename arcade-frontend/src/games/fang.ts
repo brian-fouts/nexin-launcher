@@ -3,28 +3,14 @@
 // lobby's speed (Slow / Normal / Fast) and shows in the top bar. Server-authoritative: this sends intent and draws
 // only what your side may see (a vampire in shadow never reaches a human's screen, K2).
 // Night by side (owner 2026-12-17): humans see the dark night with torch pools; vampires see a cold, near-day
-// night-vision picture (a grade pass over the 3D view).
+// night-vision picture (the scene's grade pass, art 1.4b; torch pools stay warm).
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { FangHud, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, lookAt, moveIntent, unitRows } from "./fangLogic";
+import { factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
 import { sizeCanvas, type GameClient, type GameCtx } from "./types";
-
-/** The night-vision grade: desaturate, then a cold tint (a 2D pass over the copied 3D frame, step 4b). */
-export function gradePass(g2: CanvasRenderingContext2D, w: number, h: number, k: number) {
-  if (k <= 0.01) return;
-  g2.save();
-  g2.globalCompositeOperation = "saturation";
-  g2.globalAlpha = 0.65 * k;
-  g2.fillStyle = "#808080";
-  g2.fillRect(0, 0, w, h);
-  g2.globalCompositeOperation = "soft-light";
-  g2.globalAlpha = 0.55 * k;
-  g2.fillStyle = "#7fa8ff";
-  g2.fillRect(0, 0, w, h);
-  g2.restore();
-}
 
 export default function fang(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
@@ -74,6 +60,7 @@ export default function fang(c: GameCtx): GameClient {
         speed = stat.speed ?? speed;
         scene.setLights(stat.lights ?? []);
         scene.setBuildings(stat.buildings ?? []);
+        scene.setPlayers(stat.players ?? []);
       }
       if (g.map_hash && g.map_hash !== FANG_MAP_HASH && !mismatch) { // N2: this build's map is not the server's
         mismatch = true;
@@ -107,9 +94,8 @@ export default function fang(c: GameCtx): GameClient {
       else if (!me) scene.follow(MAP.village.x, MAP.village.y);
       const look = lookAt(t, speed, me?.side ?? HUMANS);
       scene.resize(w, h, dpr);
-      scene.draw(now, dt, units, look);
+      scene.draw(now, dt, units, look, { side: me?.side ?? HUMANS, uid: me?.u, hidden: !!me?.hidden, timeFactor: factor(speed) });
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
-      gradePass(g2, w, h, look.grade);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
     },
 

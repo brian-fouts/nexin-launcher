@@ -1,7 +1,7 @@
 // The owner's moving sun (2026-12-17): the renderer's sun is the server's sun (fang_sun.py), sample for sample.
 import { describe, expect, it } from "vitest";
 import samples from "./fangSunSamples.json";
-import { EDGE_S, EL_MAX, EL_MIN, NIGHT_EL, clockAt, sunAt, sunScene } from "./fangSun";
+import { EDGE_S, EL_MAX, EL_MIN, MOON_EL_MAX, NIGHT_EL, clockAt, moonAt, sunAt, sunScene } from "./fangSun";
 
 describe("fangSun mirrors fang_sun.py", () => {
   it("agrees with every Python sample at every speed", () => {
@@ -12,6 +12,18 @@ describe("fangSun mirrors fang_sun.py", () => {
       expect(az, `${s.speed} ${s.t}`).toBeCloseTo(s.az, 4);
       expect(el, `${s.speed} ${s.t}`).toBeCloseTo(s.el, 4);
     }
+  });
+
+  it("the moon (SH1/SH6) agrees with fang_sun.moon_at at every sample, and is up at night", () => {
+    expect(samples.moon_el_max).toBe(MOON_EL_MAX);
+    let up = 0;
+    for (const s of samples.samples) {
+      const [az, el] = moonAt(s.t, s.speed);
+      expect(az, `${s.speed} ${s.t}`).toBeCloseTo(s.moon_az, 4);
+      expect(el, `${s.speed} ${s.t}`).toBeCloseTo(s.moon_el, 4);
+      if (el > 0) { up++; expect(sunAt(s.t, s.speed)[1]).toBe(NIGHT_EL); }
+    }
+    expect(up).toBeGreaterThan(5);
   });
 
   it("the clock (phase, time left, day) agrees with fang.clock_at at every sample", () => {

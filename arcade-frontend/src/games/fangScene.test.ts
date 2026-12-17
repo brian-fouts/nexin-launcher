@@ -3,7 +3,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { POOLED_LIGHTS } from "../art/fangLogic";
-import { aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
+import { GRADE_FRAG, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
+import { HUMANS, NV, POOL, VAMPIRES } from "./fangLogic";
+import { TORCH } from "../art/fangLogic";
 
 describe("the light rig (L1)", () => {
   it("day -> night -> 32 torches: still 1 directional, 1 hemisphere, 4 point lights", () => {
@@ -47,5 +49,25 @@ describe("resource pieces (art director 4b)", () => {
     for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.5) tops.add(Math.round(p.getY(i) * 100));
     expect(tops.size).toBeGreaterThan(5); // the top edge is broken, not one flat height
     expect(p.count).toBeGreaterThan(50);
+  });
+});
+
+describe("night vision in the scene (art 1.4b)", () => {
+  it("vampire-view torch pools get the firm-edged falloff, human pools the soft one", () => {
+    const rig = makeRig(), focus = new THREE.Vector3(0, 0, 0), torches = [new THREE.Vector3(1, 2, 0)];
+    aimPool(rig.pool, torches, true, focus, 0, VAMPIRES);
+    expect(rig.pool[0].decay).toBe(POOL[VAMPIRES].decay);
+    expect(rig.pool[0].distance).toBeCloseTo(TORCH.range * POOL[VAMPIRES].reach, 9);
+    aimPool(rig.pool, torches, true, focus, 0, HUMANS);
+    expect(rig.pool[0].decay).toBe(2);
+    expect(rig.pool[0].distance).toBeCloseTo(TORCH.range * 1.6, 9);
+  });
+  it("the grade pass grades after tone mapping and sRGB, with nvGrade's terms (saturation, tint, warm keep, vignette)", () => {
+    const tm = GRADE_FRAG.indexOf("#include <tonemapping_fragment>"), cs = GRADE_FRAG.indexOf("#include <colorspace_fragment>");
+    expect(tm).toBeGreaterThan(0);
+    expect(cs).toBeGreaterThan(tm);
+    expect(GRADE_FRAG.indexOf("uSat")).toBeGreaterThan(cs - 2000);
+    for (const u of ["uSat", "uTint", "uVig", "uWarmLum", "uWarmHue", "keep"]) expect(GRADE_FRAG).toContain(u);
+    expect(NV.saturation).toBe(0.4);
   });
 });

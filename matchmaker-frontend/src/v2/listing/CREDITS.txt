@@ -70,3 +70,10 @@ texas-holdem.webp (Texas Hold'em: 7 of spades, 2 of hearts, ALL IN)
 skimmer-skirmish.webp (Skimmer Skirmish: the space ship)
   Red ship, laser, platform deck and galaxy: the game's own art, drawn in code (Nexin, arcade-frontend
     src/games/skimmerArt), rendered by tools/listing-bake/arc.ts
+
+of-fire-and-fang.webp (Of Fire and Fang: hero in torchlight, a vampire at the treeline)
+  Hero: the game's fang-hero, Beast Hunter by RedDevon (Sketchfab, CC BY 4.0) on an Adobe Mixamo rig (Mixamo terms:
+    rendered output in games), sash in the player red
+  Vampire: the game's fang-vampire, "Eric Rigged 001" by Renderpeople (CC BY 4.0), Mixamo idle
+  Palisade, torch, flame and trees: the game's own code (Nexin); bark, plank, meadow and leaf textures from Poly Haven
+    and ambientCG, CC0 (see public/art-textures/fang/CREDITS.txt)

@@ -544,6 +544,8 @@ class Game(BaseGame):
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
+            if me.kind == VAMPIRE:  # own vampire only: hidden from humans right now (art 1.4b draws it darker; CL)
+                out["me"]["hidden"] = me.alive and me.light < CONCEAL_LIGHT
         return out
 
     def static(self):

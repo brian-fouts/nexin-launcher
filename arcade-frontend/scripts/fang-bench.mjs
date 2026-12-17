@@ -39,11 +39,14 @@ chrome.stderr.on("data", () => {});
 const out = chrome.stdio[3], inp = chrome.stdio[4];
 let nextId = 1, buf = "";
 const waiting = new Map();
+const errors = []; // the page's console errors and uncaught exceptions (a shader that fails to compile shows here)
 inp.on("data", (d) => {
   buf += d.toString("utf8");
   let i;
   while ((i = buf.indexOf("\0")) >= 0) {
     const m = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1);
+    if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") errors.push(m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 300));
+    if (m.method === "Runtime.exceptionThrown") errors.push(String(m.params.exceptionDetails?.exception?.description ?? m.params.exceptionDetails?.text).slice(0, 300));
     if (m.id && waiting.has(m.id)) { const [ok, ko] = waiting.get(m.id); waiting.delete(m.id); m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); }
   }
 });
@@ -60,6 +63,7 @@ async function main() {
   const s = (m, p) => send(m, p, sessionId);
   const evalJs = async (expr) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true })).result.value;
   await s("Page.enable");
+  await s("Runtime.enable");
   await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
   await s("Page.navigate", { url });
   const t0 = Date.now();
@@ -77,6 +81,8 @@ async function main() {
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),
     calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0 };
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
+  checks.push({ p: "B1", label: "page errors (console.error, exceptions)", value: errors.length, max: 0, ok: errors.length === 0 });
+  for (const e of errors.slice(0, 5)) console.error(`page error: ${e}`);
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else { console.log(r); for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.p} ${c.label}: ${c.value} (max ${c.max})`); }
   return checks.every((c) => c.ok) ? 0 : 1;

@@ -3,10 +3,10 @@
 // per-side look by phase (owner 2026-12-17: vampires see at night "basically as good as day light", humans need
 // light), and the shadow camera's box around the player.
 import { LIGHT_KEYS, type LightKey } from "../art/fangLogic";
-import { EDGE_S, clockAt, factor, sunAt, sunScene, type Phase } from "./fangSun";
+import { EDGE_S, EL_MIN, clockAt, factor, moonAt, sunAt, sunScene, type Phase } from "./fangSun";
 
 /** sha256(fangMap.json)[:16]: the view's map_hash must equal it (N2; fangMap.test.ts hashes the file, test_fang.py pins it). */
-export const FANG_MAP_HASH = "5d3339ddd2a1f973";
+export const FANG_MAP_HASH = "ea99109c19eee4fb";
 
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5 } as const;
@@ -107,18 +107,70 @@ export interface NightLook { key: LightKey; grade: number }
 export const NIGHT_LOOK: Record<number, NightLook> = {
   [HUMANS]: { key: LIGHT_KEYS.night, grade: 0 },
   [VAMPIRES]: {
+    // art brief 1.4b: a cold silver-blue "moon-day": highlights #c9d6ff, shade #1e2740, sky #28324c -> #4a5878, fog
+    // far (80-280 m); open ground a touch below day (NV.groundVsDay), forest floor >= 0.10, moon shade ratio >= 1.6
     key: {
-      sun: { color: "#c9d6ff", intensity: 0.85, elevation: 45, azimuth: 340 },
-      hemi: { sky: "#8ea2c8", ground: "#3c4250", intensity: 0.42 },
+      sun: { color: "#c9d6ff", intensity: 0.9, elevation: 35, azimuth: 180 },
+      hemi: { sky: "#8ea2c8", ground: "#1e2740", intensity: 0.36 },
       fog: { color: "#3a4560", near: 80, far: 280 },
       sky: { zenith: "#28324c", horizon: "#4a5878" },
       torches: true,
-      exposure: 1.3,
+      exposure: 1.25,
       ambient: 1.4,
     },
     grade: 1,
   },
 };
+
+/** The night-vision grade (art 1.4b), applied by the scene's grade pass (fangScene GRADE_FRAG mirrors `nvGrade`):
+ *  albedo saturation to 35-45% of day, a cold tint, a slight vignette (corners -10%); bright warm light (the torch
+ *  pools, hue 25-40 degrees) keeps its colour: the only saturated warm thing on screen. */
+export const NV = { saturation: 0.4, tint: [0.88, 0.95, 1.12] as [number, number, number], vignette: 0.1, warmLum: [0.3, 0.5] as [number, number], warmHue: [15, 50] as [number, number], groundVsDay: [0.6, 0.9] as [number, number] };
+const lumOf = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Hue in degrees of an rgb (0..1). */
+export function hueOf([r, g, b]: number[]): number {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (d <= 1e-9) return 0;
+  const h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+/** How much of a pixel is protected warm light (0..1): bright and orange (torch pools), not autumn leaves in moonlight. */
+export function warmth(c: number[]): number {
+  const h = hueOf(c), mx = Math.max(...c), sat = mx > 0 ? (mx - Math.min(...c)) / mx : 0;
+  const inHue = smooth(NV.warmHue[0] - 8, NV.warmHue[0], h) * (1 - smooth(NV.warmHue[1], NV.warmHue[1] + 8, h));
+  return inHue * smooth(NV.warmLum[0], NV.warmLum[1], lumOf(c)) * smooth(0.25, 0.45, sat);
+}
+/** One pixel through the grade at strength k (0..1): the shader's maths (sRGB-ish display values). */
+export function nvGrade(c: number[], k: number): number[] {
+  const l = lumOf(c), keep = warmth(c);
+  const sat = 1 - (1 - NV.saturation) * k * (1 - keep);
+  const tinted = c.map((v, i) => { const grey = l + (v - l) * sat; return grey * (1 + (NV.tint[i] - 1) * k * (1 - keep)); });
+  const l2 = lumOf(tinted) || 1;
+  return tinted.map((v) => v * (l / l2 || 1)); // the grade keeps each pixel's brightness
+}
+
+/** Torch pools by side (art 1.4b): the vampire view gets a firmer edge (falloff from ~80% to ~20% over the outer
+ *  quarter) so it can see where the lit ground ends; the human view keeps the soft pool. three.js point light:
+ *  distance `reach` x TORCH.range, decay `decay`. */
+export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.18, decay: 0, gain: 0.16 } };
+/** three.js's point-light falloff at d metres (the same formula as the shader's getDistanceAttenuation), 1 at d = 1. */
+export function poolFalloff(side: number, d: number, range: number): number {
+  const p = POOL[side] ?? POOL[HUMANS], cutoff = p.reach * range;
+  const win = Math.max(0, 1 - (d / cutoff) ** 4) ** 2;
+  return (p.decay > 0 ? Math.max(d, 1) ** -p.decay : 1) * win;
+}
+
+/** Own vampire while hidden from humans (art 1.4b): drawn darker and cooler, blended over 0.3 s; the shader does
+ *  luminance x lum, saturation x sat and a soft fresnel darkening at the rim (no glow, no outline). */
+export const HIDE = { lum: 0.6, sat: 0.5, edge: 0.5, blendS: 0.3 };
+/** The blend toward hidden (1) or exposed (0) after dt seconds: linear, HIDE.blendS for the whole way. */
+export const hideStep = (cur: number, target: number, dt: number) => { const step = dt / HIDE.blendS; return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step); };
+/** One albedo through the hidden look at blend h (the shader's maths, before the rim). */
+export function hiddenColor(c: number[], h: number): number[] {
+  const l = lumOf(c), sat = 1 - (1 - HIDE.sat) * h, k = 1 - (1 - HIDE.lum) * h;
+  return c.map((v, i) => (l + (v - l) * sat) * k * (1 + 0.08 * h * (i === 2 ? 1 : i === 0 ? -1 : 0)));
+}
 
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 const toHex = (v: number[]) => "#" + v.map((x) => Math.round(Math.max(0, Math.min(255, x))).toString(16).padStart(2, "0")).join("");
@@ -167,11 +219,24 @@ export function lookAt(t: number, speed: string, side: number): Look {
   else if (phase === "dusk") { key = p < 0.5 ? mixKey(LIGHT_KEYS.day, LIGHT_KEYS.dusk, p * 2) : mixKey(LIGHT_KEYS.dusk, nl.key, p * 2 - 1); night = Math.max(0, p * 2 - 1); }
   else { key = p < 0.5 ? mixKey(nl.key, LIGHT_KEYS.dawn, p * 2) : mixKey(LIGHT_KEYS.dawn, LIGHT_KEYS.day, p * 2 - 1); night = Math.max(0, 1 - p * 2); } // dawn: its own cold-pink key (brief 1.4)
   const [az, el] = sunAt(t, speed);
-  const moon = sunScene(nl.key.sun.azimuth, nl.key.sun.elevation);
+  // the moon (SH1/SH6): its own path over the night; at dusk the light swings to where it rises, at dawn from where it sets
+  const [maz, mel] = phase === "night" ? moonAt(t, speed) : phase === "dusk" ? [90, EL_MIN] : [270, EL_MIN];
+  const moon = sunScene(maz, mel);
   const sun = el > 0 ? sunScene(az, el) : moon;
   const d = sun.map((v, i) => v + (moon[i] - v) * night);
   const n = Math.hypot(d[0], d[1], d[2]) || 1;
+  if (night > 0) key = moonKey(key, mel, night);
   return { key, dir: [d[0] / n, d[1] / n, d[2] / n], night, grade: nl.grade * night, torches: phase !== "day" };
+}
+
+/** The night keys were solved for the moon at the key's elevation; the real moon (moonAt) is often lower, so the
+ *  light takes the real elevation (shadows lengthen) and keeps the ground's light (intensity x sin(key) / sin(el),
+ *  at most x 2.5). `w` blends it in with the night. */
+export function moonKey(k: LightKey, el: number, w = 1): LightKey {
+  const ref = k.sun.elevation;
+  const r = Math.sin((ref * Math.PI) / 180) / Math.sin((Math.max(el, 1) * Math.PI) / 180);
+  const s = 1 + (Math.min(2.5, r) - 1) * w;
+  return { ...k, sun: { ...k.sun, intensity: k.sun.intensity * s, elevation: ref + (el - ref) * w } };
 }
 
 const lum = (c: string) => { const [r, g, b] = hex(c).map((v) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -189,6 +254,51 @@ export function brightness(k: LightKey): number {
 export const SHADOW_HALF = 40;
 export const SHADOW_MAP = 2048;
 export const snapTexel = (v: number) => { const s = (SHADOW_HALF * 2) / SHADOW_MAP; return Math.round(v / s) * s; };
+export const TEXEL = (SHADOW_HALF * 2) / SHADOW_MAP;
+/** The tallest shadow caster's top above the ground under the player (m): a 1.25-scale spruce (21 m) + terrain rise. */
+export const H_MAX = 24;
+type V3 = [number, number, number];
+const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const norm = (a: V3): V3 => { const n = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / n, a[1] / n, a[2] / n]; };
+/** The shadow camera's axes for a light along `dir` (toward the light): right, up (three's lookAt basis). */
+export function lightBasis(dir: V3): { right: V3; up: V3 } {
+  const f = norm([-dir[0], -dir[1], -dir[2]]);
+  let r: V3 = [-f[2], 0, f[0]]; // f x (0, 1, 0)
+  if (Math.hypot(r[0], r[2]) < 1e-6) r = [1, 0, 0];
+  r = norm(r);
+  const u: V3 = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { right: r, up: norm(u) };
+}
+/**
+ * cto SH9, the fitted shadow camera: an orthographic box SHADOW_HALF either side of the player across the light,
+ * its centre snapped to whole texels in the light's own axes (no shimmer while the player moves), and placed back
+ * toward the sun by the longest shadow's slant length L = H_MAX / sin(elevation) (+ margin), so a tall caster far
+ * up-sun of the view (long dawn/dusk shadows) still lands in the map. `far` reaches the ground under the whole box.
+ */
+export function shadowFrame(dir: V3, focus: V3): { target: V3; pos: V3; near: number; far: number; reach: number } {
+  const d = norm(dir), { right, up } = lightBasis(d);
+  const a = dot(focus, right), b = dot(focus, up);
+  const da = Math.round(a / TEXEL) * TEXEL - a, db = Math.round(b / TEXEL) * TEXEL - b;
+  const target: V3 = [0, 1, 2].map((i) => focus[i] + da * right[i] + db * up[i]) as V3;
+  const el = Math.asin(Math.max(-1, Math.min(1, d[1])));
+  const reach = H_MAX / Math.sin(Math.max(el, (EL_MIN * Math.PI) / 180)) + 10;
+  return { target, pos: [0, 1, 2].map((i) => target[i] + d[i] * reach) as V3, near: 1, far: reach + 2 * SHADOW_HALF + 40, reach };
+}
+/** cto SH9: the shadow map re-renders only when the box moved (>= 1 texel), the light turned >= 0.1 degree, or a
+ *  caster changed (a building, an actor moving); otherwise last frame's map is reused. */
+export class ShadowGate {
+  private target: V3 | null = null;
+  private dir: V3 = [0, 1, 0];
+  private casters = -1;
+  needs(f: { target: V3 }, dir: V3, casters: number): boolean {
+    const moved = !this.target || Math.max(...[0, 1, 2].map((i) => Math.abs(f.target[i] - this.target![i]))) >= TEXEL * 0.5;
+    const turned = Math.acos(Math.max(-1, Math.min(1, dot(norm(dir), this.dir)))) >= (0.1 * Math.PI) / 180;
+    const changed = casters !== this.casters;
+    if (!(moved || turned || changed)) return false;
+    this.target = [...f.target] as V3; this.dir = norm(dir); this.casters = casters;
+    return true;
+  }
+}
 
 // ------------------------------------------------------------------------------------------------- the map
 export interface HeightField { n: number; step: number; data: number[] }
@@ -222,7 +332,7 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
 export function clipFor(kind: number, state: number): string {
   if (state === STATE.dead) return "die";
   if (state === STATE.grazing) return "graze";
-  if (state === STATE.moving) return kind === KIND.vampire ? "run" : "walk";
+  if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire ? "run" : "walk";
   return "idle";
 }
 
@@ -232,4 +342,10 @@ export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager
 export const MODEL: Record<number, string> = {
   [KIND.hero]: "fang-hero", [KIND.villager]: "fang-hero", [KIND.vampire]: "fang-vampire", [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
 };
+/** Clip playback rates so feet match the ground at game speed (no foot slide): clip speed -> unit speed.
+ *  fang-hero run 2.86 m/s at 3.0 (x1.05); fang-vampire run 4.94 m/s at 4.5 (x0.91). */
+export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94 };
+export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${clip}`] ?? 1;
+/** The player colour a hero wears (sash, hat band: characterDye) by seat order; villagers wear the village's. */
+export const VILLAGER_DYE = "#7d6a4a";
 export const modelUrl = (name: string) => `/art/characters/game/${name}.glb`;

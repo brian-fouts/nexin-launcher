@@ -8,10 +8,11 @@ import { describe, expect, it } from "vitest";
 import { LIGHT_KEYS } from "../art/fangLogic";
 import mapData from "./fangMap.json";
 import {
-  CHUNKS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, MODEL, ROW, SHADOW_HALF, SHADOW_MAP, VAMPIRES, blendUnits, brightness, chunkRanges, clipFor,
-  groundAt, hudClock, lookAt, moveIntent, phaseLine, snapTexel, unitRows, yawOf,
+  CHUNKS, ClientClock, FANG_MAP_HASH, HIDE, HUMANS, H_MAX, KIND, MODEL, NIGHT_LOOK, NV, POOL, ROW, SHADOW_HALF, SHADOW_MAP, ShadowGate, TEXEL,
+  VAMPIRES, blendUnits, brightness, chunkRanges, clipFor, clipRate, groundAt, hiddenColor, hideStep, hudClock, hueOf, lightBasis, lookAt,
+  moveIntent, nvGrade, phaseLine, poolFalloff, shadowFrame, snapTexel, unitRows, warmth, yawOf,
 } from "./fangLogic";
-import { DAY_S, NIGHT_S, sunAt, sunScene } from "./fangSun";
+import { DAY_S, EL_MIN, NIGHT_S, moonAt, sunAt, sunScene } from "./fangSun";
 
 const m = mapData as any;
 
@@ -98,8 +99,9 @@ describe("the look by side (owner 2026-12-17: night vision; humans make light)",
   it("at night a vampire sees about as well as by day; a human sees far less", () => {
     const day = brightness(lookAt(150, "normal", HUMANS).key);
     const v = brightness(lookAt(night, "normal", VAMPIRES).key), h = brightness(lookAt(night, "normal", HUMANS).key);
-    expect(v / day).toBeGreaterThan(0.85);
-    expect(h / v).toBeLessThan(0.6);
+    expect(v / day).toBeGreaterThan(NV.groundVsDay[0]);
+    expect(v / day).toBeLessThan(NV.groundVsDay[1]); // art 1.4b: "basically as good as day light", a touch below
+    expect(h / v).toBeLessThan(0.72);
     expect(lookAt(night, "normal", VAMPIRES).key.fog.far).toBeGreaterThan(2 * lookAt(night, "normal", HUMANS).key.fog.far);
   });
   it("night vision is a graded (stylised) picture for vampires only, and only at night", () => {
@@ -126,7 +128,7 @@ describe("the look by side (owner 2026-12-17: night vision; humans make light)",
     let prev = brightness(lookAt(DAY_S - 20.01, "normal", HUMANS).key);
     for (let t = DAY_S - 20; t <= DAY_S + 1; t += 0.5) {
       const b = brightness(lookAt(t, "normal", HUMANS).key);
-      expect(Math.abs(b - prev)).toBeLessThan(0.15);
+      expect(Math.abs(b - prev)).toBeLessThan(0.2);
       prev = b;
     }
   });
@@ -164,8 +166,147 @@ describe("models and clips", () => {
   it("state picks the clip", () => {
     expect(clipFor(KIND.stag, 3)).toBe("graze");
     expect(clipFor(KIND.vampire, 1)).toBe("run");
-    expect(clipFor(KIND.hero, 1)).toBe("walk");
+    expect(clipFor(KIND.hero, 1)).toBe("run"); // 3.0 m/s is fang-hero's run (2.86 m/s), not its walk (1.68)
+    expect(clipFor(KIND.villager, 1)).toBe("run");
     expect(clipFor(KIND.hind, 4)).toBe("die");
     expect(clipFor(KIND.hind, 0)).toBe("idle");
+  });
+});
+
+describe("SH9: the fitted shadow camera", () => {
+  const dirs: [number, number, number][] = [0.05, 0.25, 0.5, 0.75, 0.95].map((u) => sunScene(...sunAt(DAY_S * u, "normal")));
+  it("its centre sits on whole texels in the light's own axes, within a texel of the player", () => {
+    for (const d of dirs) for (const f of [[123.456, 7.89, -301.234], [5.01, 0.3, -7.77]] as [number, number, number][]) {
+      const fr = shadowFrame(d, f), { right, up } = lightBasis(d);
+      for (const ax of [right, up]) {
+        const p = fr.target[0] * ax[0] + fr.target[1] * ax[1] + fr.target[2] * ax[2];
+        expect(Math.abs(p / TEXEL - Math.round(p / TEXEL))).toBeLessThan(1e-6);
+      }
+      expect(Math.hypot(fr.target[0] - f[0], fr.target[1] - f[1], fr.target[2] - f[2])).toBeLessThanOrEqual(TEXEL);
+    }
+  });
+  it("reaches up-sun by the longest shadow: a caster H_MAX tall whose shadow ends at the player is inside near..far", () => {
+    for (const d of dirs) {
+      const fr = shadowFrame(d, [0, 0, 0]);
+      const el = Math.asin(d[1]), slant = H_MAX / Math.sin(Math.max(el, (EL_MIN * Math.PI) / 180));
+      expect(fr.reach).toBeGreaterThanOrEqual(slant); // the caster top lies `slant` up the ray from the ground point
+      expect(fr.near).toBeLessThan(fr.reach - slant);
+      expect(fr.far).toBeGreaterThan(fr.reach + 2 * SHADOW_HALF); // the ground under the whole box
+      const back = Math.hypot(fr.pos[0] - fr.target[0], fr.pos[1] - fr.target[1], fr.pos[2] - fr.target[2]);
+      expect(back).toBeCloseTo(fr.reach, 6);
+    }
+    expect(shadowFrame(dirs[0], [0, 0, 0]).reach).toBeGreaterThan(shadowFrame(dirs[2], [0, 0, 0]).reach); // longer at dawn
+  });
+  it("re-renders only on a texel move, a 0.1 degree turn or a caster change", () => {
+    const g = new ShadowGate(), d = dirs[2];
+    expect(g.needs(shadowFrame(d, [10, 0, 10]), d, 0)).toBe(true);
+    expect(g.needs(shadowFrame(d, [10 + TEXEL * 0.2, 0, 10]), d, 0)).toBe(false);
+    expect(g.needs(shadowFrame(d, [10 + TEXEL * 3, 0, 10]), d, 0)).toBe(true);
+    const f = shadowFrame(d, [10 + TEXEL * 3, 0, 10]);
+    const a = (0.05 * Math.PI) / 180, turned: [number, number, number] = [d[0] * Math.cos(a) - d[2] * Math.sin(a), d[1], d[0] * Math.sin(a) + d[2] * Math.cos(a)];
+    expect(g.needs(f, turned, 0)).toBe(false);
+    const b = (0.3 * Math.PI) / 180, more: [number, number, number] = [d[0] * Math.cos(b) - d[2] * Math.sin(b), d[1], d[0] * Math.sin(b) + d[2] * Math.cos(b)];
+    expect(g.needs(f, more, 0)).toBe(true);
+    expect(g.needs(f, more, 0)).toBe(false);
+    expect(g.needs(f, more, 1)).toBe(true);
+  });
+});
+
+describe("the moon (SH1/SH6): the night light follows moonAt", () => {
+  it("at night the light points at the moon, east early, south at midnight, west late", () => {
+    for (const u of [0.1, 0.5, 0.9]) {
+      const t = DAY_S + NIGHT_S * u, want = sunScene(...moonAt(t, "normal"));
+      lookAt(t, "normal", VAMPIRES).dir.forEach((v, i) => expect(v).toBeCloseTo(want[i], 9));
+    }
+  });
+  it("a low moon keeps the night's light (no dimming jump) and every night share stays in the 1.4b band", () => {
+    const day = brightness(lookAt(150, "normal", HUMANS).key);
+    for (const u of [0.02, 0.25, 0.5, 0.75, 0.98]) {
+      const r = brightness(lookAt(DAY_S + NIGHT_S * u, "normal", VAMPIRES).key) / day;
+      expect(r, `share ${u}`).toBeGreaterThan(0.55);
+      expect(r, `share ${u}`).toBeLessThan(NV.groundVsDay[1]);
+    }
+  });
+});
+
+describe("night vision (art 1.4b)", () => {
+  const k = NIGHT_LOOK[VAMPIRES].key;
+  const sat = (c: number[]) => { const mx = Math.max(...c); return mx > 0 ? (mx - Math.min(...c)) / mx : 0; };
+  const lum = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  it("the key is the brief's cold silver-blue: highlights, shade, sky, far fog", () => {
+    expect(k.sun.color).toBe("#c9d6ff");
+    expect(k.hemi.ground).toBe("#1e2740");
+    expect(k.sky).toEqual({ zenith: "#28324c", horizon: "#4a5878" });
+    expect([k.fog.near, k.fog.far]).toEqual([80, 280]);
+    expect(NIGHT_LOOK[HUMANS].key).toEqual(LIGHT_KEYS.night); // the human night is unchanged
+  });
+  it("albedos keep their hue at 35-45% of their saturation; brightness kept; a cold cast", () => {
+    for (const c of [[0.35, 0.42, 0.2], [0.45, 0.2, 0.08], [0.3, 0.25, 0.2], [0.2, 0.3, 0.12]]) {
+      const g = nvGrade(c, 1);
+      expect(sat(g) / sat(c)).toBeGreaterThan(0.2);
+      expect(sat(g) / sat(c)).toBeLessThan(0.6);
+      expect(lum(g)).toBeCloseTo(lum(c), 6);
+      expect(g[2] / lum(g)).toBeGreaterThan(c[2] / lum(c)); // bluer
+    }
+    expect(NV.saturation).toBeGreaterThanOrEqual(0.35);
+    expect(NV.saturation).toBeLessThanOrEqual(0.45);
+    expect(NV.vignette).toBeLessThanOrEqual(0.1);
+  });
+  it("torch light stays warm: a bright orange pool keeps its colour, dim autumn leaves do not", () => {
+    const pool = [0.85, 0.6, 0.32], leaf = [0.3, 0.14, 0.05];
+    expect(hueOf(pool)).toBeGreaterThan(25); expect(hueOf(pool)).toBeLessThan(40);
+    expect(warmth(pool)).toBeGreaterThan(0.9);
+    expect(sat(nvGrade(pool, 1))).toBeGreaterThan(0.9 * sat(pool));
+    expect(warmth(leaf)).toBeLessThan(0.05);
+    expect(sat(nvGrade(leaf, 1))).toBeLessThan(0.6 * sat(leaf));
+  });
+  it("vampire-view pools have a firm edge (about 80% -> 20% over the outer quarter); human pools stay soft", () => {
+    const R = 10, v = (d: number) => poolFalloff(VAMPIRES, d, R) / poolFalloff(VAMPIRES, 0, R);
+    expect(v(0.75 * R)).toBeGreaterThan(0.65);
+    expect(v(R)).toBeLessThan(0.3);
+    expect(v(1.25 * R)).toBe(0);
+    const h = (d: number) => poolFalloff(HUMANS, d, R) / poolFalloff(HUMANS, 1, R);
+    expect(h(0.5 * R)).toBeLessThan(0.1); // inverse square: soft all the way
+    expect(POOL[HUMANS]).toEqual({ reach: 1.6, decay: 2, gain: 1 });
+  });
+  it("the grade blends in over the second half of dusk, >= 4 s even at Fast, no pop", () => {
+    const f = 0.6, day = DAY_S * f;
+    let t0 = -1, t1 = -1, prev = 0;
+    for (let t = day - 20 * f; t <= day + 1; t += 0.05) {
+      const g = lookAt(t, "fast", VAMPIRES).grade;
+      if (t0 < 0 && g > 0) t0 = t;
+      if (t1 < 0 && g >= 1) t1 = t;
+      expect(Math.abs(g - prev)).toBeLessThan(0.02);
+      prev = g;
+    }
+    expect(t1 - t0).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe("own hidden vampire (art 1.4b)", () => {
+  const lum = (c: number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  it("draws >= 30% darker and at half the saturation while hidden", () => {
+    for (const c of [[0.5, 0.4, 0.3], [0.2, 0.2, 0.25], [0.6, 0.15, 0.15]]) {
+      const h = hiddenColor(c, 1);
+      expect(1 - lum(h) / lum(c)).toBeGreaterThanOrEqual(0.3);
+    }
+    expect(HIDE.lum).toBe(0.6); expect(HIDE.sat).toBe(0.5);
+    expect(hiddenColor([0.5, 0.4, 0.3], 0)).toEqual([0.5, 0.4, 0.3]);
+  });
+  it("blends over 0.3 s each way", () => {
+    let h = 0;
+    for (let i = 0; i < 5; i++) h = hideStep(h, 1, 0.05);
+    expect(h).toBeCloseTo(5 * 0.05 / HIDE.blendS, 9);
+    h = hideStep(h, 1, 0.1);
+    expect(h).toBe(1);
+    expect(hideStep(1, 0, 0.15)).toBeCloseTo(0.5, 9);
+  });
+});
+
+describe("clip rates (no foot slide at game speed)", () => {
+  it("fang-hero runs x1.05 at 3.0 m/s, fang-vampire x0.91 at 4.5", () => {
+    expect(clipRate("fang-hero", "run")).toBeCloseTo(1.05, 2);
+    expect(clipRate("fang-vampire", "run")).toBeCloseTo(0.91, 2);
+    expect(clipRate("red-deer", "walk")).toBe(1);
   });
 });

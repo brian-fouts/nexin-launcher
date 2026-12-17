@@ -785,6 +785,17 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    17 ms. Remaining 4b items: `fang-hero` model (heroes and villagers wait for it, status line says so), the launcher
    picture (it shows the hero), crown proxies + caster proxies (trees cast with their real meshes today), the shadow
    box extended toward the sun, the art-director's night-vision look (provisional key in `fangLogic.NIGHT_LOOK`).
+   **Built, round 2 (game-builder, 2026-12-17):** crown proxies per art 1.4c + cto SH2 (`fang_crowns.py`, map
+   `crowns` + `crown_table`, N2 hash `ea99109c19eee4fb`; client `fangCrowns.ts`: 3 instanced casters, sphere/ellipsoid/
+   12-segment cone, colorWrite/depthWrite off; foliage no longer casts); server/client `rayHits` parity on hit, miss
+   and 1 cm grazing samples for all three shapes (`fangCrownSamples.json`). Crown check vs the tree kits (card centres):
+   spruce 1.16 m and oak 1.33 m outside the proxy at worst (ceilings in `fangCrowns.test.ts`; target 0.5 m, for the
+   artist to trim leaf cards), birch 0. SH9 shadow frame (texel-snapped, box extended toward the sun by H_MAX/sin(el),
+   gate: 1 texel / 0.1° / casters). Moon (`fang_sun.moon_at`, el <= 35°). Night look per 1.4b (`NIGHT_LOOK`, `NV`,
+   warm pools only, own hidden vampire x0.6 lum / x0.5 sat, 0.3 s blend; server tells only the vampire `me.hidden`).
+   `fang-hero` wired for heroes (player colour) and villagers (`VILLAGER_DYE`, provisional for the art-director); run
+   played at 3.0/2.86 (hero) and 4.5/4.94 (vampire). Launcher picture `of-fire-and-fang.webp` (tools/listing-bake/fang.ts).
+   B1: 64-66 draw calls, ~237k triangles, p95 17 ms, 0 page errors.
 6a. **Sun, shade and light** (game-designer brief -> game-dev + level-designer -> game-designer review;
    arcade-backend arcade-frontend matchmaker-frontend). Lands before step 6 so sun damage is built on moving shade.
    - **game-designer brief (first, minutes, math only):** confirm sun angles E_min 10° (dawn/dusk), E_max 50° (noon),

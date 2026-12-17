@@ -25,6 +25,7 @@ export const LISTING: Record<string, ListingEntry> = {
   Checkers: { file: 'checkers', alt: 'Checkers pieces on a 3x3 board' },
   'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
   'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Goblin face-down in a snowbank' },
+  'Of Fire and Fang': { file: 'of-fire-and-fang', alt: 'Hero in torchlight, a vampire at the treeline' },
   'Polar Pickup': { file: 'polar-pickup', alt: 'Snowman' },
   'Skimmer Skirmish': { file: 'skimmer-skirmish', alt: 'Space ship' },
   'Shroom World': { file: 'shroom-world', alt: 'Mushroom' },

@@ -4,7 +4,7 @@
 import type { Hud } from "./hud";
 import { HUMANS, hudClock, phaseLine } from "./fangLogic";
 
-export interface FangMe { side: number; hp: number; max: number; alive: boolean }
+export interface FangMe { side: number; hp: number; max: number; alive: boolean; hidden?: boolean }
 
 export class FangHud {
   private statusKey = "";
