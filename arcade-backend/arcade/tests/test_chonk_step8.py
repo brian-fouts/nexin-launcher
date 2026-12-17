@@ -73,7 +73,7 @@ def test_mines_slot_carries_the_next_refill():
 def test_catalog_names_every_item_and_stays_small():
     assert {k: v["name"] for k, v in ch.ITEM_CATALOG.items()} == {
         "flare": "Flare", "wall": "Wall", "totem": "Healing totem", "backhook": "Backhook", "bouncy": "Bouncy hook",
-        "grapple": "Grappling hook", "arm": "Giant's Arm", "mines": "Land mines"}
+        "bloodletter": "Bloodletter", "grapple": "Grappling hook", "arm": "Giant's Arm", "mines": "Land mines"}
     assert len(json.dumps(ch.ITEM_CATALOG)) < 2000
 
 

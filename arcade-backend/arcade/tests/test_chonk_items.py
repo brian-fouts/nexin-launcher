@@ -117,11 +117,15 @@ def fx_backhook(c):
     return {"off": (1 - c["Pf"]) * K_RET * ch.CHOMP_DMG / (ch.HOOK_DMG + ch.CHOMP_DMG)}
 
 
+BOUNCE_HITS_AT = 1  # balance brief 2026-12-17: a bounce shot's hit comes after about one bounce (x falloff^1)
+
+
 def fx_bouncy(c):
     """F_BOUNCE of the throw cycles find a target only by a bounce (else no throw): they hit at P over the longer path
-    (BOUNCE_PATH x D_TYP). The longer tip path also scouts for the team (credited per holder)."""
+    (BOUNCE_PATH x D_TYP), for falloff^BOUNCE_HITS_AT of a hit's damage (2026-12-17: x0.75 a bounce). The longer tip
+    path also scouts for the team (credited per holder)."""
     p_long = C0 / (C0 + c["E"] + ch.BASE_SPEED * BOUNCE_PATH * T_TYP)
-    reach = F_BOUNCE * p_long / c["Pf"]
+    reach = F_BOUNCE * p_long / c["Pf"] * ITEMS["bouncy"]["params"]["falloff"] ** BOUNCE_HITS_AT
     base = ec.even(c["S"], ec.BALANCED)
     e_scout = c["e"] + fog_err(c["n"], 1 + F_BOUNCE / c["n"])
     scout = ec.rate(base, base, e_scout) / ec.rate(base, base, c["E"]) - 1
@@ -159,8 +163,22 @@ def fx_mines(c):
     return {"off": p["dmg"] * trig / ((ch.HOOK_DMG + ch.CHOMP_DMG) * c["Pf"] / CYC)}
 
 
+def bleed_per_drag(d):
+    """Bloodletter: what a drag of d u bleeds (per_100 per 100 u, at most cap)."""
+    p = ITEMS["bloodletter"]["params"]
+    return min(p["cap"], p["per_100"] * d / 100)
+
+
+def fx_bloodletter(c):
+    """Every enemy hit is a drag (the chain home, about D_TYP): it bleeds bleed_per_drag(D_TYP) on top of the hook and
+    the chomp (flat: armor and the damage stat don't change it), so kills come that much sooner."""
+    b = ec.even(c["S"], ec.BALANCED)
+    per_hit = ec.hit(ch.HOOK_DMG, b, b) + ec.hit(ch.CHOMP_DMG, b, b)
+    return {"off": bleed_per_drag(ch.D_TYP) / per_hit}
+
+
 FX = {"flare": fx_flare, "wall": fx_wall, "totem": fx_totem, "backhook": fx_backhook, "bouncy": fx_bouncy,
-      "grapple": fx_grapple, "arm": fx_arm, "mines": fx_mines}
+      "grapple": fx_grapple, "arm": fx_arm, "mines": fx_mines, "bloodletter": fx_bloodletter}
 
 
 def cost_levels(items, c):
@@ -179,12 +197,13 @@ def mods(items, c):
     return off, keep, hp
 
 
-def kd_items(items_a, items_b, n, e, spend):
-    """A's kills per death at equal spend: each side's stats are an even spread of the six balanced stats with what is
-    left after its items; fog as extra aim error; items as off/dfn/hp factors."""
+def kd_items(items_a, items_b, n, e, spend, style=None):
+    """A's kills per death at equal spend: each side's stats are an even spread of the six balanced stats (or of a
+    build `style`'s stats) with what is left after its items; fog as extra aim error; items as off/dfn/hp factors."""
     c = ctx(n, e, spend)
-    a = ec.even(max(0.0, spend - cost_levels(items_a, c)), ec.BALANCED)
-    b = ec.even(max(0.0, spend - cost_levels(items_b, c)), ec.BALANCED)
+    style = style or ec.BALANCED
+    a = ec.even(max(0.0, spend - cost_levels(items_a, c)), style)
+    b = ec.even(max(0.0, spend - cost_levels(items_b, c)), style)
     off_a, keep_a, hp_a = mods(items_a, c)
     off_b, keep_b, hp_b = mods(items_b, c)
     a_on_b = ec.ttk(a, b, c["E"]) / (1 + off_a) / keep_b * (1 + hp_b / ec.max_hp(b))
@@ -219,7 +238,7 @@ VALUE = {"flare": value_flare, "wall": value_wall, "totem": value_totem}
 
 # ==== Done means 1: the data ====
 def test_item_data():
-    assert len(ITEMS) == 8 and ch.INV_SLOTS == 6 and 0 < ch.SELL_BACK <= 0.5
+    assert len(ITEMS) == 9 and ch.INV_SLOTS == 6 and 0 < ch.SELL_BACK <= 0.5
     for k, v in ITEMS.items():
         assert v["kind"] in ("consumable", "permanent"), k
         assert v["price"] > 0 and v["charges"] >= 1 and v["cap"] >= 1 and v["cd"] >= 0, k
@@ -227,7 +246,7 @@ def test_item_data():
         assert 0 < len(v["text"].encode()) <= 200, k  # C36
         if v["kind"] == "permanent":
             assert v["cap"] == 1 or k == "mines", k  # one per inventory (mines: 3 live)
-    assert sum(len(v["text"].encode()) for v in ITEMS.values()) <= 8 * 200
+    assert sum(len(v["text"].encode()) for v in ITEMS.values()) <= 9 * 200
     assert ch.FOG_TIP_R > 0 and ch.FOG_ALLY_R > 0
     w = ITEMS["wall"]
     recast = w["params"]["recast"]
@@ -235,7 +254,11 @@ def test_item_data():
     assert f"Ready again {int(recast // 60)}:{int(recast % 60):02d} after placing" in w["text"]
     t = ITEMS["totem"]["params"]
     assert t["hps"] * t["secs"] < ch.HP  # 20 s of healing stays under a full base bar
-    assert ITEMS["bouncy"]["params"]["max_range"] >= 2 * ch.HOOK_RANGE
+    b = ITEMS["bouncy"]["params"]
+    assert b["adds"] == (0.3, 0.2, 0.1) and b["cap_x"] == 1.6 and b["max_bounces"] == 6 and b["falloff"] == 0.75
+    assert "max_range" not in b  # the 2800 floor is gone
+    bl = ITEMS["bloodletter"]
+    assert bl["kind"] == "permanent" and bl["params"] == {"per_100": 3.0, "cap": 20.0}
     note("1  ITEMS: " + ", ".join(f"{k} {v['price']}g" for k, v in ITEMS.items())
          + f"; FOG_TIP_R {ch.FOG_TIP_R}, FOG_ALLY_R {ch.FOG_ALLY_R}")
 
@@ -287,23 +310,85 @@ def kd_table(e):
 
 @pytest.mark.parametrize("e", AIMS)
 def test_items_kd_at_equal_spend(e):
-    assert len(COMBOS) == 8 + 28
+    assert len(COMBOS) == 9 + 36
     worst = kd_table(e)
     note(f"4  e={e}: singles KD vs even (3v3-5v5, S 12/18): "
          + " ".join(f"{k} {worst[(k,)][0]:.2f}-{worst[(k,)][1]:.2f}" for k in ITEMS))
     pairs = {k: v for k, v in worst.items() if len(k) == 2 and "wall" not in k}
     lo_k, hi_k = min(pairs, key=lambda k: pairs[k][0]), max(pairs, key=lambda k: pairs[k][1])
-    note(f"4  e={e}: 21 pairs without the Wall KD {pairs[lo_k][0]:.2f} ({'+'.join(lo_k)}) - "
+    note(f"4  e={e}: 28 pairs without the Wall KD {pairs[lo_k][0]:.2f} ({'+'.join(lo_k)}) - "
          f"{pairs[hi_k][1]:.2f} ({'+'.join(hi_k)})")
-    bad = {k: v for k, v in worst.items() if "wall" not in k and (v[0] < 0.90 or v[1] > 1.10)}
+    bad = {k: v for k, v in worst.items() if "wall" not in k and "bloodletter" not in k and (v[0] < 0.90 or v[1] > 1.10)}
     assert not bad, bad
+
+
+# ==== balance brief 2026-12-17 (D5, D7): Bouncy and the Bloodletter priced inside KD 0.8-1.25, alone and in pairs ====
+KD_BAND_1217 = (0.8, 1.25)
+BUILD_STYLES = {  # the 5 build styles: an even spread over these stats
+    "balanced": ec.BALANCED, "hook speed": ec.FIVE_PLUS_SPEED, "health stack": ["health", "armor"],
+    "damage stack": ["damage", "hook_speed", "hitbox"], "runner": ["run_speed", "hook_speed", "hook_length"],
+}
+
+
+@pytest.mark.parametrize("item", ("bouncy", "bloodletter"))
+def test_1217_items_in_kd_band(item):
+    lo_b, hi_b = KD_BAND_1217
+    rows = {}
+    for e in AIMS:
+        for k, v in kd_table(e).items():
+            if item in k:
+                lo, hi = rows.get(k, (9.0, 0.0))
+                rows[k] = (min(lo, v[0]), max(hi, v[1]))
+    lo_k, hi_k = min(rows, key=lambda k: rows[k][0]), max(rows, key=lambda k: rows[k][1])
+    note(f"D  {item} {ITEMS[item]['price']}g: alone KD {rows[(item,)][0]:.2f}-{rows[(item,)][1]:.2f}, with each other "
+         f"item {rows[lo_k][0]:.2f} ({'+'.join(lo_k)}) - {rows[hi_k][1]:.2f} ({'+'.join(hi_k)}) (band {lo_b}-{hi_b})")
+    assert all(lo_b <= v[0] and v[1] <= hi_b for v in rows.values()), rows
+    assert 350 <= ITEMS[item]["price"]
+
+
+def test_1217_bloodletter_lowest_price_in_band():
+    """The Bloodletter's price is the lowest one (from 350, steps of 25) that puts it and its pairs in the band."""
+    p = ITEMS["bloodletter"]["price"]
+    lower = p - 25
+    if lower < 350:
+        return
+    ITEMS["bloodletter"]["price"] = lower
+    try:
+        worst = max(v[1] for e in AIMS for k, v in kd_items_fresh(e).items() if "bloodletter" in k)
+    finally:
+        ITEMS["bloodletter"]["price"] = p
+    assert worst > KD_BAND_1217[1]
+
+
+def kd_items_fresh(e):
+    """kd_table for the Bloodletter's rows without the cache (prices changed)."""
+    out = {}
+    for n in BANDED:
+        for spend in (12, 18):
+            for combo in COMBOS:
+                if "bloodletter" in combo:
+                    v = kd_items(list(combo), [], n, e, spend)
+                    lo, hi = out.get(combo, (9.0, 0.0))
+                    out[combo] = (min(lo, v), max(hi, v))
+    return out
+
+
+@pytest.mark.xfail(strict=True, reason="open question to the game-designer: the brief's KD band price (550) makes the "
+                   "Bloodletter the best permanent in 5 of these 5 styles; <= 2 of 5 needs about 1100 in this model")
+def test_1217_bloodletter_best_in_at_most_2_of_5_styles():
+    best = {}
+    for style, stats in BUILD_STYLES.items():
+        kd = {i: min(kd_items([i], [], n, e, 18, stats) for n in BANDED for e in AIMS) for i in PERMANENTS}
+        best[style] = max(kd, key=kd.get)
+    note(f"D  best permanent per build style (spend 18): " + ", ".join(f"{s} {i}" for s, i in best.items()))
+    assert sum(i == "bloodletter" for i in best.values()) <= 2, best
 
 
 @pytest.mark.parametrize("e", AIMS)
 def test_wall_kd_at_equal_spend(e):
     worst = kd_table(e)
-    walls = {k: v for k, v in worst.items() if "wall" in k}
-    note(f"4  e={e}: Wall (recast {ITEMS['wall']['params']['recast']:.0f} s) and its 7 pairs KD {min(v[0] for v in walls.values()):.2f}-"
+    walls = {k: v for k, v in worst.items() if "wall" in k and "bloodletter" not in k}  # (+ Bloodletter: its own band)
+    note(f"4  e={e}: Wall (recast {ITEMS['wall']['params']['recast']:.0f} s) and its 8 pairs KD {min(v[0] for v in walls.values()):.2f}-"
          f"{max(v[1] for v in walls.values()):.2f} (band 0.90-1.10)")
     assert all(0.90 <= v[0] and v[1] <= 1.10 for v in walls.values()), walls
 
@@ -323,7 +408,8 @@ def test_no_item_vs_35_percent_items(e):
                 share = cost_levels(kit, c) / spend
                 v = kd_items(kit, [], n, e, spend)
                 out.append(v)
-                assert 0.85 <= v <= 1.15 and 0.85 <= 1 / v <= 1.15, (n, spend, kit, share, v)
+                lo, hi = KD_BAND_1217 if perm == "bloodletter" else (0.85, 1.15)  # (balance brief 2026-12-17)
+                assert lo <= v <= hi and lo <= 1 / v <= hi, (n, spend, kit, share, v)
     note(f"4  e={e}: 35%-items build vs no-item build KD {min(out):.2f}-{max(out):.2f} (band 0.85-1.15)")
 
 
@@ -397,11 +483,12 @@ def _first_contact(x0, y0, dx, dy, cx, cy, rad):
 OFFSETS = [k / 10 for k in range(-9, 10)]  # aim points across the hit corridor (x its half width)
 
 
-def bouncy_shot(x0, y0, xt, yt, fountain_r):
+def bouncy_shot(x0, y0, xt, yt, fountain_r, rng0=ch.HOOK_RANGE):
     """A throw from (x0, y0) on the left bank that bounces off the left (own back) wall, then the right (enemy back)
     wall, and hits the enemy at (xt, yt) from behind, with Bouncy's range rule. Walls are mirrors, so the path is a
     straight line to an image of the target at x = xt - 2W in the plane unfolded across x = 0 and x = -W (and across
-    y = 0, y = H for top/bottom bounces). Returns (path length, bounces) of the shortest one found, or None."""
+    y = 0, y = H for top/bottom bounces). rng0: the throw's range. Returns (path length, bounces) of the shortest one
+    found, or None."""
     p = ITEMS["bouncy"]["params"]
     W, H = ch.W, ch.H
     hit_r = ch.BASE_R + ch.HOOK_R
@@ -436,45 +523,51 @@ def bouncy_shot(x0, y0, xt, yt, fountain_r):
                 lo, hi = sorted((sy, ey))
                 walls += [(j * H - sy) / uy for j in range(math.floor(lo / H) + 1, math.floor(hi / H) + 1)]
             walls = sorted(t for t in walls if 0 <= t <= t_hit)
-            rng, ok = float(ch.HOOK_RANGE), True
-            for i, t in enumerate(walls):  # every wall bounces; only the first grow_bounces add length (2026-12-13)
+            rng, ok = float(rng0), len(walls) < p["max_bounces"]  # (the 6th bounce sends it home)
+            for i, t in enumerate(walls):  # every wall bounces; the first 3 add length (balance brief 2026-12-17)
                 if t > rng:
                     ok = False
                     break
-                if i < p["grow_bounces"]:
-                    rng = min(p["max_range"], rng * p["grow"])
+                rng = ch.bouncy_range(p, rng0, i + 1)
             if ok and t_hit <= rng and (best is None or t_hit < best[0]):
                 best = (t_hit, len(walls))
     return best
 
 
-@pytest.mark.parametrize("fountain_r", (ch.FOUNTAIN_R, 60, 90))
-def test_bouncy_back_wall_shot(fountain_r):
-    """From every spot up to 250 off the own back wall (x0 23-250, 6 heights) there is a shot at an enemy mid-bank;
-    with the fountain at r 60 at each of 3 target heights. FOUNTAIN_R is the final radius (River brief); 60 / 90 stay as margins."""
+def back_wall_level(fountain_r):
+    """The lowest hook length level from which every spot up to 250 off the own back wall (x0 23-250, 6 heights) has a
+    Bouncy shot at an enemy mid-bank (balance brief 2026-12-17: the 2800 floor is gone, so short hooks can't), with the
+    worst path and the bounces used there; None if not even at max level."""
     xt = ch.RIVER_R + ch.BANK / 2  # an enemy mid-bank
     heights = (ch.H / 4, ch.H / 2, 3 * ch.H / 4)
-    worst, bounces, fails, strict_fails = 0.0, set(), [], 0
-    for x0 in list(range(ch.BASE_R + 1, 250, 19)) + [250]:
-        for y0 in (ch.BASE_R + 20, ch.H / 4, ch.H / 2, ch.H / 2 + 40, 3 * ch.H / 4, ch.H - ch.BASE_R - 20):
-            shots = [bouncy_shot(x0, y0, xt, yt, fountain_r) for yt in heights]
-            strict_fails += sum(s is None for s in shots)
-            if not any(shots):
-                fails.append((x0, y0))
-            for s in shots:
-                if s:
-                    worst = max(worst, s[0])
-                    bounces.add(s[1])
-    cap = ITEMS["bouncy"]["params"]["max_range"]
-    note(f"8  fountain r {fountain_r}: a back-wall shot at an enemy mid-bank from every spot <= 250 off the back wall; "
-         f"{strict_fails} of {len(heights) * 6 * 13} (spot, target height) pairs have none; longest path {worst:.0f} "
-         f"(cap {cap}), bounces {sorted(bounces)}")
-    assert not fails, fails
-    assert worst <= cap
-    if fountain_r <= 60:  # the final FOUNTAIN_R and the 60 placeholder: every target height
-        assert strict_fails == 0
-    # without Bouncy (one bounce, no growth) the hook can't even reach the enemy back wall after the first bounce
-    assert ch.HOOK_RANGE < ch.W
+    for lv in range(ch.SHOP_MAX_LEVEL + 1):
+        rng0, worst, bounces, ok = ch.hook_range_at(lv), 0.0, set(), True
+        for x0 in list(range(ch.BASE_R + 1, 250, 19)) + [250]:
+            for y0 in (ch.BASE_R + 20, ch.H / 4, ch.H / 2, ch.H / 2 + 40, 3 * ch.H / 4, ch.H - ch.BASE_R - 20):
+                shots = [s for s in (bouncy_shot(x0, y0, xt, yt, fountain_r, rng0) for yt in heights) if s]
+                if not shots:
+                    ok = False
+                    break
+                worst = max(worst, *(s[0] for s in shots))
+                bounces |= {s[1] for s in shots}
+            if not ok:
+                break
+        if ok:
+            return lv, rng0, worst, bounces
+    return None
+
+
+@pytest.mark.parametrize("fountain_r", (ch.FOUNTAIN_R, 60, 90))
+def test_bouncy_back_wall_shot(fountain_r):
+    found = back_wall_level(fountain_r)
+    assert found is not None  # the extreme hook still makes it
+    lv, rng0, worst, bounces = found
+    p = ITEMS["bouncy"]["params"]
+    note(f"8  fountain r {fountain_r}: a back-wall shot at an enemy mid-bank from every spot <= 250 off the back wall "
+         f"from hook length {lv} (range {rng0:.0f}, cap {ch.bouncy_cap(p, rng0):.0f}); longest path {worst:.0f}, "
+         f"bounces {sorted(bounces)}")
+    assert worst <= ch.bouncy_cap(p, rng0) and max(bounces) < p["max_bounces"]
+    assert ch.HOOK_RANGE < ch.W  # without Bouncy a base hook can't even cross the map
 
 
 # ==== Done means 9: levels per match, fog-stretched ====

@@ -660,11 +660,10 @@ def test_bouncy_grows_the_range_per_bounce_up_to_the_cap():
             break
         if h["range"] != ranges[-1]:
             ranges.append(h["range"])
-    p = P["bouncy"]
-    assert ranges[:2] == [ch.HOOK_RANGE, ch.HOOK_RANGE * p["grow"]]
-    for r0, r1 in zip(ranges, ranges[1:]):
-        assert r1 == pytest.approx(min(p["max_range"], r0 * p["grow"]))
-    assert h["nb"] >= 2 and len(ranges) - 1 <= p["grow_bounces"]
+    p = P["bouncy"]  # balance brief 2026-12-17: +30%, +20%, +10% of the throw's range, <= 1.6x
+    R = ch.HOOK_RANGE
+    assert ranges == pytest.approx([R, 1.3 * R, 1.5 * R, 1.6 * R][:len(ranges)])
+    assert h["nb"] >= 2 and len(ranges) - 1 <= len(p["adds"])
 
 
 def test_bouncy_grows_only_its_first_bounces_and_without_it_bounces_add_nothing():
@@ -681,9 +680,9 @@ def test_bouncy_grows_only_its_first_bounces_and_without_it_bounces_add_nothing(
         g.step(DT)
         if h["range"] != r0:
             grown.append(h["nb"])
-    # owner 2026-12-13: it keeps bouncing past grow_bounces, but only the first grow_bounces bounces add length
-    assert h["nb"] > P["bouncy"]["grow_bounces"] and all(n <= P["bouncy"]["grow_bounces"] for n in grown)
-    assert h["range"] <= ch.bouncy_cap(P["bouncy"], a.hook_range)
+    # it keeps bouncing past the 3rd bounce (up to 6, then home), but only the first 3 add length
+    assert h["nb"] == P["bouncy"]["max_bounces"] and grown == [1, 2, 3]
+    assert h["range"] == pytest.approx(ch.bouncy_cap(P["bouncy"], a.hook_range))
     g2 = game()
     a, b = g2.chonks["a"], g2.chonks["b"]
     park(b)
@@ -701,7 +700,8 @@ def trace(x0, y0, a, rects):
     p = P["bouncy"]
     vx, vy = math.cos(a), math.sin(a)
     x, y = x0 + vx * ch.BASE_R, y0 + vy * ch.BASE_R
-    rng, cap, out, nb, legs = float(ch.HOOK_RANGE), max(p["max_range"], ch.HOOK_RANGE), 0.0, 0, []
+    r0 = ch.hook_range_at(BACK_WALL_LEVEL)
+    rng, out, nb, legs = float(r0), 0.0, 0, []
     while out < rng:
         far = rng - out
         w = ch.first_wall(x, y, x + vx * far, y + vy * far, rects)
@@ -713,7 +713,7 @@ def trace(x0, y0, a, rects):
         what = "left" if i < 0 and nx <= 0.5 else "right" if i < 0 and nx >= ch.W - 0.5 else "edge" if i < 0 else "rock"
         legs.append((x, y, nx, ny, out, what))
         out += far * t
-        if axis is None:
+        if axis is None or nb >= p["max_bounces"]:
             break
         x, y = clamp(nx - vx * 0.5, 0, ch.W), clamp(ny - vy * 0.5, 0, ch.H)
         if axis == "x":
@@ -721,9 +721,11 @@ def trace(x0, y0, a, rects):
         else:
             vy = -vy
         nb += 1
-        if nb <= p["grow_bounces"]:
-            rng = min(cap, rng * p["grow"])
+        rng = ch.bouncy_range(p, r0, nb)
     return legs
+
+
+BACK_WALL_LEVEL = 2  # balance brief 2026-12-17 (no 2800 floor): the shot needs hook length 2 (test_chonk_items 8)
 
 
 def clamp(v, lo, hi):
@@ -755,7 +757,8 @@ def back_wall_shot(x0, y0, xt, yt):
 def test_bouncy_back_wall_shot_on_the_real_map():
     """Owner: "you should be able to bounce off of your own back wall, have that bounce off the enemy's back wall,
     and connect with one of their players from behind". Real map (rocks still in), a base chonk with Bouncy (hook
-    length 0) on its own bank: a pure ray trace finds the angle; then one live throw at it connects."""
+    length 2 since the 2800 floor went, 2026-12-17) on its own bank: a pure ray trace finds the angle; then one live
+    throw at it connects."""
     xt, yt = ch.RIVER_R + ch.BANK / 2, ch.H / 2  # an enemy mid-bank
     found = None
     for x0 in (60, 100, 140, 250, 300):
@@ -773,6 +776,7 @@ def test_bouncy_back_wall_shot_on_the_real_map():
     g = game()
     me, b = g.chonks["a"], g.chonks["b"]
     give(g, me, "bouncy")
+    me.up["hook_length"] = BACK_WALL_LEVEL
     me.x, me.y, b.x, b.y = x0, y0, xt, yt
     h = throw(g, me, x0 + math.cos(a) * 100, y0 + math.sin(a) * 100)
     for _ in range(150):

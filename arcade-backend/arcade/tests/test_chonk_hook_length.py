@@ -193,7 +193,9 @@ def test_live_fully_levelled_throw_flies_out_for_half_the_round_trip():
 def test_bouncy_cap_scales_with_the_range_and_adds_reach_at_l20():
     for lv in range(21):
         r = ch.hook_range_at(lv)
-        assert ch.bouncy_cap(BOUNCY, r) == max(2800, 1.5 * r) > r
+        assert ch.bouncy_cap(BOUNCY, r) == pytest.approx(1.6 * r) and ch.bouncy_cap(BOUNCY, r) > r  # (no 2800 floor)
+    assert ch.bouncy_cap(BOUNCY, ch.hook_range_at(0)) == pytest.approx(1568, abs=1)
+    assert ch.bouncy_cap(BOUNCY, TOP) == pytest.approx(16144, abs=1) and ch.bouncy_cap(BOUNCY, TOP) >= 10090
     outs = {}
     for bouncy in (False, True):
         g = game()
@@ -208,7 +210,8 @@ def test_bouncy_cap_scales_with_the_range_and_adds_reach_at_l20():
         most = [0.0]
         fly(g, h, 20, lambda h: most.__setitem__(0, max(most[0], h["out"])))
         outs[bouncy] = most[0]
-    assert outs[True] >= ch.bouncy_cap(BOUNCY, TOP) - 120 and outs[True] > outs[False] + 4000, outs
+    # across the map: 7 legs of ~W (at most 6 bounces, the 7th wall sends it home) beat the plain 10090
+    assert ch.bouncy_cap(BOUNCY, TOP) >= outs[True] > outs[False] + 500, outs
 
 
 @pytest.mark.parametrize("deg", (80, 89))
@@ -228,8 +231,9 @@ def test_l20_bouncy_near_vertical_flies_its_full_range_under_the_limit(deg):
     took = fly(g, h, 30, each)
     assert ch.BOUNCE_LIMIT == 64 and ch.BOUNCE_STEPS == 4
     assert took is not None, "came home"
-    assert h["range"] == pytest.approx(ch.bouncy_cap(BOUNCY, TOP)) and st["out"] >= h["range"] - 100, st
-    assert st["nb"] < ch.BOUNCE_LIMIT, st
+    # balance brief 2026-12-17: 6 bounces at most, then home (here long before the 1.6 x range cap)
+    assert h["range"] == pytest.approx(ch.bouncy_cap(BOUNCY, TOP)) and st["out"] <= h["range"], st
+    assert st["nb"] == BOUNCY["max_bounces"], st
     print(f"{deg} deg: {st['nb']} bounces, out {st['out']:.0f} of {h['range']:.0f}, home in {took:.1f} s")
 
 
@@ -254,10 +258,9 @@ def test_the_view_carries_every_bounce_point_of_the_chain_as_ints():
     a, b = left_right(g)
     b.x, b.y = ch.W - 30, 40
     a.up["hook_length"] = a.up["hook_speed"] = 20
-    give_bouncy(g, a)
-    a.x, a.y = 400, ch.H / 2
+    a.x, a.y = 400, ch.H / 2  # (no Bouncy: it stops at 6 bounces now; a plain hook bounces up to BOUNCE_LIMIT)
     h = throw(g, a, 405, 0)  # near vertical: a bounce every ~612 u
-    h["range"] = h["cap"] = 40000  # more bounces than the old 32-point payload, up to BOUNCE_LIMIT
+    h["range"] = 40000  # more bounces than the old 32-point payload, up to BOUNCE_LIMIT
     row = None
     for _ in range(900):
         if h["back"]:

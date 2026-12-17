@@ -182,12 +182,20 @@ ITEMS = {
     },
     "bouncy": {
         "name": "Bouncy hook", "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
-        "text": "Each wall bounce makes your hook x1.5 longer (first 5 bounces, up to 1.5 x your range, at least 2800).",
-        # x1.5 of the current range per bounce: 818 -> 1227 -> 1840 -> 2761 -> cap 2800 (the brief's 3 x base = 2454 with
-        # 4 bounces misses the owner's back-wall shot from 120-250 off the back wall: ray trace in test_chonk_items.py)
+        "text": "Bounces add reach (+30/20/10%), up to 1.6x your range; each bounce hits 25% softer.",
+        # balance brief 2026-12-17 (D7, f810388e "max length and lose effectiveness after each bounce"): bounce b adds
+        # adds[b-1] x the throw's own range R (bounces 4-6 add nothing), the whole path <= cap_x x R (the 2800 floor is
+        # gone: L0 1568, L20 16144 >= the plain L20 reach 10090), home after max_bounces; after b bounces the hook's
+        # damage and bullseye window are x falloff^b (chomp unchanged). Plain hooks still bounce with no extra length.
         # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
-        # curve brief: cap = max(max_range, cap_x x hook range), so Bouncy still adds reach at L20 (15135)
-        "params": {"grow": 1.5, "max_range": 2800, "cap_x": 1.5, "grow_bounces": 5},
+        "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
+    },
+    "bloodletter": {
+        "name": "Bloodletter", "kind": "permanent", "price": 550, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bloodletter",
+        "text": "An enemy you drag bleeds 3 HP per 100 dragged, up to 20 a drag. Armor doesn't stop it; bleeding can kill.",
+        # balance brief 2026-12-17 (D5, d3ff0928): flat (no armor, no damage stat), per tick from that tick's distance
+        # (K6), capped per drag, never on a teammate's rescue; a bleed kill is the dragger's (K2 _credit, "bled out")
+        "params": {"per_100": 3.0, "cap": 20.0},
     },
     "grapple": {
         "name": "Grappling hook", "kind": "permanent", "price": 450, "charges": 1, "cap": 1, "cd": 25.0, "effect": "grapple",
@@ -313,8 +321,18 @@ def bot_drag_chance(base, t_drag):
 
 
 def bouncy_cap(bz, rng):
-    """Bouncy's cap for a throw of range rng (curve brief): max(max_range, cap_x x range)."""
-    return max(bz["max_range"], bz.get("cap_x", 1.0) * rng)
+    """Bouncy's cap on the whole path for a throw of range rng (balance brief 2026-12-17): cap_x x range."""
+    return bz["cap_x"] * rng
+
+
+def bouncy_range(bz, rng, nb):
+    """Bouncy: the path length a throw of range rng may fly after nb bounces: rng + the first nb adds x rng, <= the cap."""
+    return min(bouncy_cap(bz, rng), rng * (1 + sum(bz["adds"][:nb])))
+
+
+def bouncy_falloff(bz, nb):
+    """Bouncy: the hook damage and bullseye window factor after nb bounces (falloff^nb); 1 without Bouncy."""
+    return bz["falloff"] ** nb if bz else 1.0
 
 
 def trips():
@@ -1585,11 +1603,11 @@ class Game(BaseGame):
         c.cd = HOOK_CD
         self.hid += 1
         a = c.a
-        bz = c.mods.get("bouncy")  # Bouncy at the throw: x grow per bounce (first grow_bounces), up to the cap
+        bz = c.mods.get("bouncy")  # Bouncy at the throw: its bounces add reach (bouncy_range) and soften the hook
         self.hooks.append({"id": self.hid, "o": c.pid, "x": c.x + math.cos(a) * c.r, "y": c.y + math.sin(a) * c.r,
                            "vx": math.cos(a), "vy": math.sin(a), "out": 0.0, "range": c.hook_range, "sp": c.hook_speed,
                            "r": c.hook_r, "back": False, "cargo": None, "bounced": False, "nb": 0, "bz": bz,
-                           "cap": bouncy_cap(bz, c.hook_range) if bz else 0, "caught": False, "tiny": 0,
+                           "r0": c.hook_range, "caught": False, "tiny": 0,
                            "dbl": bool(c.buffs.pop("double", None)),
                            # the chain (step 3d, HC1): `path` = the throw point (the thrower's centre) and every bounce,
                            # `walk` = the throw point and the paid-out points, each with running lengths from the throw
@@ -1670,7 +1688,8 @@ class Game(BaseGame):
                 cargo = h["cargo"]
                 if isinstance(cargo, str) and cargo in self.chonks:
                     v = self.chonks[cargo]
-                    v.x, v.y = h["x"], h["y"]
+                    if self._bleed(h, o, v):
+                        v.x, v.y = h["x"], h["y"]
                 elif isinstance(cargo, dict):
                     cargo["x"], cargo["y"] = h["x"], h["y"]
                 keep.append(h)
@@ -1914,7 +1933,7 @@ class Game(BaseGame):
     def _hook_out(self, h, o, stepd):
         """One tick of an outgoing hook. The step stops at the first wall, so nothing behind a rock or Wall is hit through
         it. Owner 2026-12-13: every hook bounces off every wall, always (no setting); the bounces add length only with
-        Bouncy (x grow for each of the first grow_bounces, up to the cap). Up to BOUNCE_STEPS walls a tick."""
+        Bouncy (bouncy_range: +30/20/10% of the throw's range, <= 1.6x, home after 6). Up to BOUNCE_STEPS walls a tick."""
         bz = h.get("bz")
         for _ in range(BOUNCE_STEPS):
             x1, y1 = h["x"], h["y"]
@@ -1941,7 +1960,8 @@ class Game(BaseGame):
                 if wfx["hits"] <= 0:
                     self._fx_remove(wfx)
                     self.emit("wall_down", x=r1(wfx["x"]), y=r1(wfx["y"]))
-            if axis is not None and h.get("nb", 0) < BOUNCE_LIMIT:
+            if axis is not None and h.get("nb", 0) < (bz["max_bounces"] if bz else BOUNCE_LIMIT):
+                # (Bouncy, K5: at most max_bounces; the next wall sends it home)
                 # owner: "hooks should bounce when they hit walls": Walls, all four edges and the fountain
                 if axis == "f":  # owner: "at an angle that makes sense for circle based collisions": v' = v - 2(v.n)n
                     fx, fy, fr = wfx  # (the reflector's circle)
@@ -1967,8 +1987,8 @@ class Game(BaseGame):
                 if h["tiny"] >= STUCK_BOUNCES:  # trapped (HL1): home
                     h["back"] = True
                     return
-                if bz and h["nb"] <= bz["grow_bounces"]:
-                    h["range"] = min(h["cap"], h["range"] * bz["grow"])
+                if bz:
+                    h["range"] = bouncy_range(bz, h["r0"], h["nb"])
                 stepd -= moved
                 if stepd <= 0.5:
                     return
@@ -2062,7 +2082,8 @@ class Game(BaseGame):
             self.emit("block", x=hit.x, y=hit.y)
             return
         hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
-        if close <= self.bullseye_window(o, hit):
+        soft = bouncy_falloff(h.get("bz"), h.get("nb", 0))  # Bouncy: x0.75 per bounce (window and damage)
+        if close <= self.bullseye_window(o, hit) * soft:
             self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
             self._damage(o, hit, 0, how="bullseye")
         else:
@@ -2070,7 +2091,7 @@ class Game(BaseGame):
             hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
             hit.last_out = h["out"]
             hit.last_d = dist(o.x, o.y, hit.x, hit.y)
-            self._damage(o, hit, HOOK_DMG * (2 if h["dbl"] else 1), how=hit.last_hook)
+            self._damage(o, hit, HOOK_DMG * soft * (2 if h["dbl"] else 1), how=hit.last_hook)
             self.emit("hit", x=hit.x, y=hit.y)
 
     def draggers(self, c):
@@ -2142,6 +2163,8 @@ class Game(BaseGame):
             self._buff(o, cargo["kind"])
         elif isinstance(cargo, str) and cargo in self.chonks:
             v = self.chonks[cargo]
+            if not self._bleed(h, o, v):  # the drag's last stretch bleeds too; bled out: nothing to drop or chomp
+                return
             v.dragged_by = None
             # drop them right in front of the thrower
             a = math.atan2(v.y - o.y, v.x - o.x) if (v.x, v.y) != (o.x, o.y) else 0.0
@@ -2152,6 +2175,24 @@ class Game(BaseGame):
             if v.alive and v.team != o.team and v.shield <= 0:  # C12: no chomp on a shielded chonk
                 self.emit("chomp", x=v.x, y=v.y)
                 self._damage(o, v, CHOMP_DMG, how="chomp")
+
+    def _bleed(self, h, o, v):
+        """Bloodletter (balance brief D5, K6): enemy v, dragged by o's hook h from where it is to the hook, loses per_100
+        HP per 100 u of this tick's distance, flat (no armor, no damage stat), at most `cap` a drag (h["bled"]); never a
+        teammate (a rescue) or a shielded chonk. A bleed death is o's kill through _credit ("bled out"). False if v died."""
+        bl = o.mods.get("bloodletter")
+        if not bl or v.team == o.team or not v.alive or v.shield > 0:
+            return v.alive
+        left = bl["cap"] - h.get("bled", 0.0)
+        if left <= 0:
+            return True
+        dmg = min(left, bl["per_100"] * dist(v.x, v.y, h["x"], h["y"]) / 100.0)
+        h["bled"] = h.get("bled", 0.0) + dmg
+        v.hp -= dmg
+        if v.hp <= 1e-9:
+            self._credit(o, v, "bleed")
+            return False
+        return True
 
     def _damage(self, att, v, raw, how="hook", assist=None):
         """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
@@ -2208,6 +2249,8 @@ class Game(BaseGame):
         """One line for the victim: the killer's top two bought stats, plus a counter when one applies."""
         if how == "headshot":  # step 7 brief: the tip names the counter
             return f"Headshot by {att.name}: Stay near a teammate who can save you."
+        if how == "bleed":  # balance brief D5: the counter is Health
+            return f"Bled out by {att.name}: Health outlasts the Bloodletter"
         if how == "mine":  # inventory brief: the death tip names the counter
             return f"Mine by {att.name}: Mines hide in the fog: a Flare shows them, a hook disarms them."
         if how == "chomp":
@@ -3054,6 +3097,7 @@ EFFECTS = {
     "totem": {"use": Game._use_totem},
     "backhook": {"mods": dict},
     "bouncy": {"mods": dict},
+    "bloodletter": {"mods": dict},
     "grapple": {"use": Game._use_grapple},
     "arm": {"use": Game._use_arm},
     "mines": {"use": Game._use_mine},

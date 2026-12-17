@@ -72,7 +72,7 @@ def test_bouncy_grows_the_range_off_the_fountain():
     h = hook(g, a, ch.W, FY)
     r0 = h["range"]
     assert until(g, lambda: h["nb"] >= 1, 2)
-    assert h["range"] == pytest.approx(min(h["cap"], r0 * ch.ITEMS["bouncy"]["params"]["grow"])) and h["range"] > r0
+    assert h["range"] == pytest.approx(ch.bouncy_range(ch.ITEMS["bouncy"]["params"], r0, 1)) and h["range"] > r0
 
 
 def test_no_chonk_walks_into_the_fountain():
