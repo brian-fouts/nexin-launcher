@@ -22,6 +22,7 @@ import { EscapeLayers, setMatrix, tripToWorld, worldMatrix, type Mat } from "./e
 import { checkpointMoment, reviveText, type BandGeom } from "./shroomOneWay";
 import { ShroomSlots, ShroomTeach, WARN_TEXT, deathText, eatSlot, nearBranch, shroomTiles, timersText, tripStrength } from "./shroomInventory";
 import { bandForward, drawBands } from "./shroomBands";
+import { IceTeach, levelLines } from "./iceTeach";
 
 /** Race teams (Red, Blue, Green, Gold): matches arcade-backend escape.py TEAM_NAMES. */
 const TEAM_COLORS = ["#ff6b6b", "#4dabf7", "#69db7c", "#ffd43b"];
@@ -81,6 +82,7 @@ export default function escape(c: GameCtx): GameClient {
   const aims = Array.from({ length: 8 }, () => ({ x: 0, z: 0, k: 0 })); // dragons taking aim (their throats glow)
   const aiming: typeof aims = [];
   let levelShown = -1;
+  const iceTeach = new IceTeach(); // Ice: each mechanic explained once, in the log
   // the WebGL canvas (ice board or the cast) and a 2D overlay are layers over c.canvas, never copied into it (step 1b):
   // one world -> screen matrix a frame (camera + trip) for all of them (escapeLayers.ts)
   const layers = new EscapeLayers(c.canvas);
@@ -321,8 +323,11 @@ export default function escape(c: GameCtx): GameClient {
       snaps.push(g, now);
       if (g.lvl.i !== levelShown) {
         levelShown = g.lvl.i;
-        c.toast(`Level ${g.lvl.i + 1}: ${g.lvl.name}`, "#ffd43b");
-        if (g.lvl.hint) setTimeout(() => c.toast(g.lvl.hint), 600);
+        for (const l of levelLines(g.lvl)) hud.log(l, "teach"); // the bottom panel's log, never over the play view (AD9)
+      }
+      if (tk === "ice") { // first touch of each new thing: one teach line in the log (D10)
+        const T = g.lvl.t, map: string[] = g.lvl.map;
+        for (const l of iceTeach.next(g.pl.find((p: any) => p.id === g.me?.id), (x, y) => map[Math.floor(y / T)]?.[Math.floor(x / T)], g.rules)) hud.log(l, "teach");
       }
       for (const e of events) {
         if (e.k === "die") {

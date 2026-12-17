@@ -180,7 +180,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['Softer, gentler sounds', 'New picture in the games list', 'Message log in the bottom panel', 'Starts from the lobby; join anytime'],
+    next: ['Softer, gentler sounds', 'New picture in the games list', 'Bottom log explains new things', 'Starts from the lobby; join anytime', 'Snow banks kill; slower easy ice'],
     new: [
       { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
