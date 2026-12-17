@@ -34,7 +34,13 @@ FOOD_OF = {"wood": "wood", "stone": "stone", "water": "water", "berries": "food"
 # an extinct herd never regrows. Butchering takes LOAD_S like any other load.
 ANIMAL_FOOD = 12
 HERD_REGROW = 0.25
+SPARE_BIG, SPARE_SMALL = 5, 1  # default hunters' floor: a herd that started with 5+ is spared down to 5, else to 1
 HUNT_R = 20.0  # a hunt order names the herd whose centre is this close to where the hero points (herd r 10 + slack)
+
+
+def spare_floor(start):
+    """N3 round 2: the animals a default hunter leaves in a herd that started the match with `start`."""
+    return SPARE_BIG if start >= SPARE_BIG else SPARE_SMALL
 
 
 def herd_regrowth(alive):
@@ -142,6 +148,7 @@ class Village:
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
+        self.herd_floor = []  # per herd: what default hunters leave (spare_floor of its size at match start)
         self.carcasses = {}  # dead animal uid -> the hunter butchering it
 
     def _village_begin(self, h, v):
@@ -162,7 +169,7 @@ class Village:
             self.place_building("torch", vx + r * math.cos(a), vy + r * math.sin(a), done=True)
         # villagers: round(S0/4) soldiers, the rest workers, around the storehouse; workers start on water, berries,
         # wood and hunting (round robin) so a village nobody orders still eats (berries alone give 15 food a day at 1v1
-        # against 18 needed: N3 hunting gap). The default hunter spares each herd's last animal so the herds regrow;
+        # against 18 needed: N3 hunting gap). The default hunter spares each herd down to its floor (spare_floor) so the herds regrow;
         # soldiers hold by the storehouse
         soldiers = round(s0 / 4)
         jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
@@ -674,7 +681,8 @@ class Village:
     def _hunt(self, u, dt, f, think):
         """job ("hunt", herd, spare[, prey uid]): walk to an animal of the herd, kill and butcher it (LOAD_S), carry
         ANIMAL_FOOD home. An ordered hunt takes the named herd to the last animal (over-hunting is the player's
-        choice, N3); the default hunter (spare) picks the nearest herd with 2+ animals each trip and waits when none."""
+        choice, N3); the default hunter (spare) picks the nearest herd above its floor (spare_floor of its size at match start) each
+        trip and waits when none is."""
         if u.carry:
             self._deliver(u, think)
             return
@@ -687,7 +695,8 @@ class Village:
                      if v is not u and v.alive and v.job and v.job[0] == "hunt" and len(v.job) > 3}
             if spare:
                 ok = [i for i in range(len(self.m["herds"]))
-                      if sum(1 for a in self.units.values() if a.alive and a.herd == i and a.uid not in taken) >= 2]
+                      if sum(1 for a in self.units.values() if a.alive and a.herd == i and a.uid not in taken)
+                      > self.herd_floor[i]]
                 herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
                            default=None)
                 if herd is None:

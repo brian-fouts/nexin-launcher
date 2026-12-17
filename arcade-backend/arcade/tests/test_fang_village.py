@@ -231,6 +231,40 @@ def test_a_1v1_village_on_its_default_jobs_stays_fed_through_day_6():
     assert g.res["food"] > 18
 
 
+def test_default_hunters_spare_big_herds_down_to_5_and_small_ones_down_to_1():
+    assert [fv.spare_floor(n) for n in (1, 2, 4, 5, 6, 9)] == [1, 1, 1, 5, 5, 5]
+    g = fang.Game({}, random.Random(1))
+    for _ in range(6):
+        g.add_bot(fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+    g.begin()  # 16 animals: herds of 6, 5, 5
+    assert [len(herd_units(g, i)) for i in range(3)] == [6, 5, 5] and g.herd_floor == [5, 5, 5]
+    assert game().herd_floor == [1, 1, 1]  # 1v1: herds of 2
+
+
+def test_a_6v6_village_on_its_default_jobs_earns_1_3_times_its_food_need_on_day_2():
+    """Designer round 2 (N3): default hunters keep the big herds at 5, so each regrows 2 a day: 6v6 day 2 food income
+    = 75 berries + 6 animals x 12 = 147 against a need of 108 (1.36). ~650 game-seconds at Fast, 10 Hz."""
+    g = fang.Game({"speed": "fast"}, random.Random(1))
+    for _ in range(6):
+        g.add_bot(fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    food = []
+    dawn = g._dawn
+
+    def logged():
+        before = g.res["food"]
+        dawn()
+        food.append((before, g.res["food"]))
+    g._dawn = logged
+    while len(food) < 2:
+        g.step(0.1)
+    income = food[1][0] - food[0][1]  # delivered between dawn 2 (after upkeep) and dawn 3 (before it)
+    need = 2 * (g.s0 + 6)
+    assert need == 108 and income / need >= 1.3
+
+
 # ------------------------------------------------------------------------------------------------ upkeep (N3)
 def test_upkeep_at_dawn_feeds_people_then_hunger_then_starvation():
     g = game()

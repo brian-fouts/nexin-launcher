@@ -311,6 +311,7 @@ class Game(Village, BaseGame):
         n = max(6, min(16, math.ceil(s0 / 3)))
         for i in range(n):
             self._herd_animal(i % len(self.m["herds"]), STAG if i % 4 == 0 else HIND)
+        self.herd_floor = [fang_village.spare_floor(self.herd_alive(i)) for i in range(len(self.m["herds"]))]
         self._sight()
 
     def _walkable(self, x, y):

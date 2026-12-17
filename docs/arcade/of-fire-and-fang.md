@@ -890,7 +890,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      herd: the workers near the hero walk to an animal, kill it, butcher it (5 s x f), carry 12 food home at x0.7
      (~90 s round trip at 105 m = 40 a day). Each dawn a herd regrows ceil(0.25 x alive); an extinct herd never
      regrows; the wild cap (30) holds. An ordered hunt takes a herd to its last animal (over-hunting is the player's
-     choice); the default hunters (start jobs) spare each herd's last one and wait. Two hunters never butcher the same
+     choice); the default hunters (start jobs) spare each herd down to its floor and wait (round 2: floor 5 for a herd
+     that started with 5+, else 1, stored per herd at match start; 6v6 day-2 food income 147 / need 108 = 1.36, 5v5
+     120 / 90 = 1.33, 1v1 51 / 18 unchanged, tested at 6v6). Two hunters never butcher the same
      carcass. A 1v1 village on its start jobs stays fed through day 6 with every herd alive (test, ~3 s at Fast,
      income ~51 food a day against 18). Berry pickers whose patch is bare walk to a bush in fruit elsewhere, and wait
      on the job when all are bare (before: they stood on Hold for good after the first bush). Client: Hunt on the
