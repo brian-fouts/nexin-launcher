@@ -85,11 +85,11 @@ describe('update data (for humans: a few words per bullet)', () => {
 
 describe('UpdatesPanel', () => {
   it("shows What's next above What's new, newest update first", () => {
-    render(<UpdatesPanel name="Ice Shenanigans" />)
+    render(<UpdatesPanel name="Nexin" />)
     const next = screen.getByRole('region', { name: "What's next" })
     const news = screen.getByRole('region', { name: "What's new" })
     expect(next.compareDocumentPosition(news) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    const data = updatesFor('Ice Shenanigans') // expected from the data: a new date never breaks this test
+    const data = updatesFor('Nexin') // expected from the data: a new date never breaks this test
     expect(within(next).getByText(data.next[0])).toBeTruthy()
     const entries = within(news).getAllByTestId('update-entry')
     expect(entries).toHaveLength(data.new.length)
