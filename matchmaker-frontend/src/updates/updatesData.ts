@@ -64,11 +64,9 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Humans build by day, vampires hunt',
       'Enchanted beasts serve vampires by day',
-      'Vampires see in dark, hide in shadows',
       'Missing townsfolk get noticed',
-      'Shadows move with the sun',
-      'Torchlight reveals vampires, shade hides them',
-      'Young vampires never step into sunlight',
+      'Vampires see in dark; torchlight reveals them',
+      'Moving shadows hide vampires; fledglings avoid sun',
     ],
     new: [
       { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
