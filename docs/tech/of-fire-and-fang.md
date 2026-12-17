@@ -463,6 +463,15 @@ SH10 Validator (M4, M5) runs on all 72 buckets: every nest spot shaded all day (
    L1-2 paths (or "night exit only") at every bucket; still ≤ 2 s (it reads the offline layers).
 SH11 Shade is not fog of war (fog = what a viewer knows; shade/light = a property of the spot), but it IS
    concealment against humans (owner 2026-12-17, see CL). Shade and darkness never hide humans from vampires.
+SH13 (cto step 6a review 2026-12-17) Deferral rulings:
+   - SH6 moon layer deferred: accepted while every night value outside a pool stays < T_detect (a pytest pins it);
+     it comes back with any step that lets moon shade change detection.
+   - Terrain casting deferred: accepted because neither side draws it (SH7 still holds). Fang Vale has up to ~4.3 m
+     rise over 20 m (≈ 12°, steeper than E_min 10°), so dawn/dusk terrain self-shade is missing on both sides (it only
+     removes shade for vampires: the conservative side). It must land before the map generator or any map whose
+     validator finds a slope steeper than E_min over ≥ 10 m; the validator prints that slope from now on.
+   - Not deferrable in 6a: the SH7 harness shadow-mask render (≥ 95%, mismatches within 1 cell of an edge, at the 6
+     shares) and the SH9 shadow-pass numbers (draw calls ≤ 60, tris ≤ 150k, ms at 4x throttle) in the Built note.
 SH12 What lands when:
    - **4b (now):** `sun(s)` + `fangSun.ts` with the SH1 test pair; the directional light driven by it and `moon(s)` at night (the sun moves
      on screen; nothing in 4b depends on shade, so the static H4 bitmap is not contradicted); crown-proxy data in the
