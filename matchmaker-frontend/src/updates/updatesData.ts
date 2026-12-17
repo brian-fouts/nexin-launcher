@@ -64,8 +64,8 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Humans build by day, vampires hunt',
       'Enchanted beasts serve vampires by day',
-      'Hide in moving shadows',
-      'Vampires see in the dark',
+      'Villagers gather and build walls, towers, torches',
+      'Vampires see in dark, hide in shadows',
       'Missing townsfolk get noticed',
     ],
     new: [],
