@@ -401,7 +401,7 @@ game-designer math check compares the code against this table. Step 10 retunes i
   Berries alone give ceil(1.5 S0 / 5) x 5 food a day (15 at 1v1, 75 at 6v6) against a need of 2(S0 + H) (18, 108),
   so a village without hunting starts losing people at dawn 4-5 and can never afford a settler. Hunting (12 food an
   animal, carry x0.7) and the dawn regrowth ceil(0.25 x alive) must land with step 6's animal feeding, before the
-  step 9 playtest.
+  step 9 playtest. **Closed 2026-12-17:** built in step 5 (see its Built note).
 - Enclosure radius r = 12 + 0.25 x S0 m, so perimeter P = 2πr: 88 m (22 segments) at 1v1, 151 m (38 segments) at 6v6.
 - **Day-1 preparation share** = labour for a closed wall + gate + towers (ceil(P/60) + floor(V/2)) + torches
   (P/20) + bell, divided by day-1 labour after upkeep.
@@ -872,12 +872,22 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      Every kit model is fitted inside box + 0.3 m (`fangBuildings.test.ts`).
    - **Build times** (not in the step 1 table, game-designer check): wall 4, gate 6, tower 15, torch 2, brazier 3,
      bell 5, storehouse 12 worker-seconds. Stone upgrade is instant (pay 15/30 stone).
-   - **Gather trip** = d/v + 5 s x f + d/(0.7 v): the N1 carry slowdown is applied, so wood at 45 m gives ~36 a day,
-     not the N3 table's 43 (which ignores it). game-designer: keep the slowdown or retune the table.
+   - **Gather trip** = d/v + 5 s x f + d/(0.7 v) with the x0.7 carry slowdown. game-designer review: the load went
+     from 5 to 6 (CARRY), so the rates are water 61, wood 43, berries 34, stone 20 a worker-day (N3, within 3%, tested).
    - Starter torches are torch buildings that burn 2 wood at dusk (brazier 4); unpaid = dark tonight (fx `burn`).
-     The map storehouse is a building. Workers start on water / berries / wood so an unordered village eats.
+     The map storehouse is a building. Workers start on water / berries / wood / hunting so an unordered village eats.
      Upkeep at dawn feeds heroes, then soldiers, then workers; unfed = Hungry (x0.75 speed), unfed twice = starved
-     (summary note). Settlers 20 food + 10 water, arrive next dawn, up to the cap. No hunting in step 5.
+     (summary note). Settlers 20 food + 10 water, arrive next dawn, up to the cap.
+   - **Hunting** (game-designer review, pulled into step 5 from the N4 "hunting gap"): order Hunt (T, never WASD) by a
+     herd: the workers near the hero walk to an animal, kill it, butcher it (5 s x f), carry 12 food home at x0.7
+     (~90 s round trip at 105 m = 40 a day). Each dawn a herd regrows ceil(0.25 x alive); an extinct herd never
+     regrows; the wild cap (30) holds. An ordered hunt takes a herd to its last animal (over-hunting is the player's
+     choice); the default hunters (start jobs) spare each herd's last one and wait. Two hunters never butcher the same
+     carcass. A 1v1 village on its start jobs stays fed through day 6 with every herd alive (test, ~3 s at Fast,
+     income ~51 food a day against 18). Berry pickers whose patch is bare walk to a bush in fruit elsewhere, and wait
+     on the job when all are bare (before: they stood on Hold for good after the first bush). Client: Hunt on the
+     command bar, the meat load (state 14 carry, 24 butcher clip, falls back to strike/idle), the day-1 food hint
+     names hunting. Vampire-drained carcasses (no food) come with step 6's feeding.
    - Pathing (I1/I2): footprint-only nav updates, `PathQueue` <= 3 000 expansions a tick, cache by (start, goal, layer,
      nav_version), lazy repair; 60 requests done in <= 10 ticks, cache hit = 0 (`test_fang_village.py`).
    - Soldiers shoot only what they see (CL2 `sees`), arrows fly (fx `arrow`: shown to humans, the shooter's watchers,

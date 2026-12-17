@@ -358,7 +358,9 @@ describe("every drawn unit kind has its model in the art image (art review 4b: n
 describe("step 5 clips: carry, the four gathers, build, shoot; a model without one falls back, never a T-pose", () => {
   it("states map to clips", () => {
     expect(clipFor(KIND.villager, 10)).toBe("carry");
-    expect([20, 21, 22, 23].map((st) => clipFor(KIND.villager, st))).toEqual(["chop", "mine", "fill", "pick"]);
+    expect([20, 21, 22, 23, 24].map((st) => clipFor(KIND.villager, st))).toEqual(["chop", "mine", "fill", "pick", "butcher"]);
+    expect(clipFor(KIND.villager, 14)).toBe("carry"); // carrying meat home from a hunt
+    expect(clipOrFallback((n) => n === "strike", "butcher")).toBe("strike");
     expect(clipFor(KIND.villager, 7)).toBe("build");
     expect(clipFor(KIND.soldier, 8)).toBe("shoot");
     expect(clipFor(KIND.soldier, 1)).toBe("run");

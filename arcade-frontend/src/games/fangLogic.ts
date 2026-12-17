@@ -394,21 +394,21 @@ export function treeKind(x: number, y: number): "spruce" | "oak" | "birch" {
 }
 
 /** What a unit's model plays: idle, walking/running, grazing, dying (state from the row); step 5: carry (loaded walk),
- *  chop / mine / fill / pick at a node, build at a site, shoot (soldiers). A model without a clip falls back (play()). */
+ *  chop / mine / fill / pick at a node, butcher a kill, build at a site, shoot (soldiers). A model without a clip falls back (play()). */
 export function clipFor(kind: number, state: number): string {
   if (state === STATE.dead) return "die";
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
-  if (state >= WORKING && state < WORKING + 4) return (["chop", "mine", "fill", "pick"] as const)[state - WORKING];
-  if (state >= CARRYING && state < CARRYING + 4) return "carry";
+  if (state >= WORKING && state < WORKING + 5) return (["chop", "mine", "fill", "pick", "butcher"] as const)[state - WORKING];
+  if (state >= CARRYING && state < CARRYING + 5) return "carry";
   if (state === STATE.moving) return kind === KIND.hero || kind === KIND.villager || kind === KIND.vampire || kind === KIND.soldier ? "run" : "walk";
   return "idle";
 }
 /** A clip the model lacks: the nearest one it has (carry walks, work and shooting stand; never a T-pose). */
 export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], carry: ["walk", "run", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
-  build: ["strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["shoot", "strike", "attack", "idle"],
+  build: ["strike", "attack", "idle"], butcher: ["strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["shoot", "strike", "attack", "idle"],
 };
 export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
   if (has(name)) return name;

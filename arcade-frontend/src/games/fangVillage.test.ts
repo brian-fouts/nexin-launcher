@@ -44,8 +44,9 @@ describe("the Build popover (owner: buying lives in a popover, never the command
 });
 
 describe("orders on the command bar (WASD is movement only)", () => {
-  it("follow, gather, build sites, hold, ring: keys clear of WASD, B (Build), R (turn), C and the build digits", () => {
-    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hold", "ring"]);
+  it("follow, gather, build sites, hunt, hold, ring: keys clear of WASD, B (Build), R (turn), C and the build digits", () => {
+    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hunt", "hold", "ring"]);
+    expect(ORDER_KEYS.t).toBe("hunt");
     const taken = ["w", "a", "s", "d", "b", "r", "c", "escape", ...Object.keys(PICK_KEYS)];
     for (const k of Object.keys(ORDER_KEYS)) expect(taken).not.toContain(k);
     expect(new Set(Object.keys(ORDER_KEYS)).size).toBe(ORDERS.length);
@@ -66,6 +67,7 @@ describe("first-match hints (HUD hint slot)", () => {
   it("day 1: water, then food, then wood, then a wall; then quiet", () => {
     expect(h({ v: V(50, 4) })).toContain("river");
     expect(h({ v: V(4, 50) })).toContain("berries");
+    expect(h({ v: V(4, 50) })).toContain("hunt deer (T by a herd)");
     expect(h({ v: V(50, 50, 20) })).toContain("chop wood");
     expect(h({})).toContain("build a wall");
     expect(h({ built: { wall: 1 } })).toBe(null);

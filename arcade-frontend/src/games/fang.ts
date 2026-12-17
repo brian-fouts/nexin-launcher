@@ -247,4 +247,4 @@ export default function fang(c: GameCtx): GameClient {
   };
 }
 
-const ORDER_ICON: Record<string, string> = { follow: "👣", gather: "🧺", build: "🔨", hold: "✋", ring: "🔔" };
+const ORDER_ICON: Record<string, string> = { follow: "👣", gather: "🧺", build: "🔨", hunt: "🏹", hold: "✋", ring: "🔔" };

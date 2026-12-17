@@ -68,7 +68,7 @@ export const UPDATES: Record<string, Updates> = {
       'Missing townsfolk get noticed',
     ],
     new: [
-      { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches'] },
+      { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food'] },
     ],
   },
   'Bling My Grunt': {

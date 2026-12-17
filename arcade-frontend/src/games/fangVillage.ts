@@ -48,6 +48,7 @@ export const ORDERS = [
   { key: "follow", hot: "F", label: "Follow", desc: "villagers near you follow you" },
   { key: "gather", hot: "G", label: "Gather", desc: "workers near you gather what you stand by (trees, quarry, river, bushes)" },
   { key: "build", hot: "E", label: "Build sites", desc: "workers near you finish the building sites" },
+  { key: "hunt", hot: "T", label: "Hunt", desc: "workers near you hunt the deer herd you point at (12 food an animal; a herd hunted out never comes back)" },
   { key: "hold", hot: "H", label: "Hold", desc: "villagers near you stand here (soldiers by a watchtower climb it)" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
 ] as const;
@@ -110,7 +111,7 @@ export function firstHint(h: HintState): string | null {
   if (phase === "day" || phase === "dawn") {
     const need = 2 * v.people;
     if (v.stock.water < need) return `Day 1: send workers to the river (G by the water): ${v.stock.water}/${need} water for dawn`;
-    if (v.stock.food < need) return `Day 1: pick berries (G by a bush): ${v.stock.food}/${need} food for dawn`;
+    if (v.stock.food < need) return `Day 1: pick berries (G by a bush) or hunt deer (T by a herd): ${v.stock.food}/${need} food for dawn`;
     if (v.stock.wood < 60 && !built.wall) return "Day 1: chop wood (G by the trees), then build walls (B)";
     if (!built.wall) return "Day 1: build a wall (B, then click near your hero)";
     return null;
@@ -148,9 +149,9 @@ export function boxOn(kind: Kind, f: { x0: number; y0: number; x1: number; y1: n
 }
 
 /** What the unit is doing, from its view state (fang_village: 10+k carrying, 20+k working, 7 building, 8 shooting;
- *  k = 0 wood, 1 stone, 2 water, 3 berries). */
-export const LOADS = ["wood", "stone", "water", "berries"] as const;
-export const WORK_CLIP = ["chop", "mine", "fill", "pick"] as const;
+ *  k = 0 wood, 1 stone, 2 water, 3 berries, 4 meat). */
+export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
+export const WORK_CLIP = ["chop", "mine", "fill", "pick", "butcher"] as const;
 
 /** The nearest building of a kind to a point (the stone upgrade's target: the nearest wall or gate). */
 export function nearest(rows: BuildingRow[], x: number, y: number, kinds: readonly string[], within = Infinity): BuildingRow | null {
