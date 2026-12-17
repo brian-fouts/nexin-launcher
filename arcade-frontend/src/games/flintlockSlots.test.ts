@@ -241,3 +241,19 @@ describe("the respawn countdown is a state in the status strip under the log, ne
     expect(selected.at(-1).respawn).toBeUndefined();
   });
 });
+
+describe("the log never cuts a line: every CTF log line in rows of <= 46 characters (live review 8025b456)", () => {
+  const BLURB = "Cliffs and ramps around a sunken quarry floor; sniper nests over each flag and a mesa in the middle.";
+  it("the arena hint at the start, a long kill line and a long flag line: split at words, nothing lost", async () => {
+    now += 50; client.state(view(me({})), [], { ...ST, blurb: BLURB }, now); client.frame(now);
+    const name = "Maximilian_the_Great_Admiral";
+    state({}, undefined, [{ k: "kill", by: name, kid: "x", kt: 1, v: name, vid: "y", vt: 0, b: 0, pay: 5, gun: "barrel", x: 0, y: 0 },
+      { k: "flag", e: "captured", tm: 1, who: name, by: 0 }]);
+    const rows = logged.map(([t]) => t);
+    for (const r of rows) expect(r.length, r).toBeLessThanOrEqual(46);
+    const all = rows.join(" ");
+    expect(all).toContain(`Quarry: ${BLURB}`);
+    expect(all).toContain("killed Maximilian_t… with powder barrel");
+    expect(all).toContain(`${name} CAPTURED the Green flag!`);
+  });
+});

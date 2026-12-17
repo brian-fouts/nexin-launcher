@@ -5,6 +5,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import css from "./hud.css?raw";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
+import flintlockSrc from "./flintlock.ts?raw";
+import { LOG_CHARS, wrapLog } from "./hudLogic";
 import { BAR_H, nameFits, nameW, splitBoardW, splitBoxes } from "./commandBarLogic";
 import { FF_ACTIONS, FF_INVENTORY, killLine, teamBoard, tileLabel, type BoardEntry } from "./flintlockLogic";
 
@@ -147,5 +149,36 @@ describe("hud.css: the split panel and the 70 px tile label fix", () => {
     expect(rule(".hud-board-row span")).toMatch(/min-width: 0/);
     expect(rule(".hud-board-row b")).toMatch(/flex: none/);
     expect(rule(".hud-flagmark")).toMatch(/clip-path/);
+  });
+});
+
+// The arena name + hint tables (arcade-backend flintlock_maps.py ARENAS): every row the log shows <= LOG_CHARS. The
+// fixture below is checked against the backend source on a full checkout (a glob: the Docker test mounts only
+// arcade-frontend), as iceTeach.test.ts does for the escape level tables.
+const mapsPy = Object.values(import.meta.glob<string>(["../../../arcade-backend/arcade/games/flintlock_maps.py"],
+  { query: "?raw", import: "default", eager: true }))[0];
+const ARENA_TEXT: Record<string, string> = {
+  Quarry: "Cliffs and ramps around a sunken quarry floor; sniper nests over each flag and a mesa in the middle.",
+  "Old Fort": "A walled keep per side with ramparts above it, doorways and corridors: close fights and powder kegs.",
+};
+describe("CTF arena hints in the log (live review 8025b456: the log never cuts)", () => {
+  it("the fixture is the backend's ARENAS name + blurb table", () => {
+    if (!mapsPy) return; // frontend-only checkout
+    const found: Record<string, string> = {};
+    for (const m of mapsPy.matchAll(/\n    "([^"]+)": \{[\s\S]*?"blurb": ((?:"(?:[^"\\]|\\.)*"\s*)+)/g))
+      found[m[1]] = [...m[2].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((p) => p[1]).join("");
+    expect(found).toEqual(ARENA_TEXT);
+  });
+  it("every arena's start line wraps to rows of <= 46 characters, at words, nothing lost", () => {
+    for (const [name, blurb] of Object.entries(ARENA_TEXT)) {
+      const rows = wrapLog(`${name}: ${blurb}`);
+      for (const r of rows) expect(r.length, r).toBeLessThanOrEqual(LOG_CHARS);
+      expect(rows.join(" ")).toBe(`${name}: ${blurb}`);
+    }
+    expect(LOG_CHARS).toBe(46);
+  });
+  it("flintlock.ts writes the log only through logRows (wrapLog)", () => {
+    expect(flintlockSrc.match(/shell\.log\(/g)).toHaveLength(1); // inside logRows
+    expect(flintlockSrc).toMatch(/const logRows = \(text: string, kind\?: LogKind\) => \{ for \(const r of wrapLog\(text\)\) shell\.log\(r, kind\); \};/);
   });
 });

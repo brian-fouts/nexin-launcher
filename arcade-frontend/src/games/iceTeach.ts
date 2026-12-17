@@ -3,8 +3,8 @@
 // go there at level start; a one-line explanation goes there the first time you touch each new surface, item or
 // object. Each line once per game (per client).
 
-/** A log row shows about 46 characters (art-director, step 8 fix round 1): longer lines are split into rows. */
-export const LOG_CHARS = 46;
+import { LOG_CHARS, wrapLog } from "./hudLogic";
+export { LOG_CHARS, wrapLog }; // shared with every game that writes the log (hudLogic)
 
 /** The first-touch explanations, by what you touched: one or two log rows each, every row <= LOG_CHARS. */
 export const ICE_TEACH = {
@@ -18,21 +18,6 @@ export const ICE_TEACH = {
   boost: ["Space: BOOST, a burst of speed on ice.", "No steering while it lasts; every 10 s."],
 } as const;
 export type TeachId = keyof typeof ICE_TEACH;
-
-/** Word-wraps `text` into rows of at most `max` characters (a longer single word is cut). */
-export function wrapLog(text: string, max = LOG_CHARS): string[] {
-  const out: string[] = [];
-  let row = "";
-  for (let w of text.split(/\s+/).filter(Boolean)) {
-    while (w.length > max) { if (row) { out.push(row); row = ""; } out.push(w.slice(0, max)); w = w.slice(max); }
-    if (!w) continue;
-    if (!row) row = w;
-    else if (row.length + 1 + w.length <= max) row += " " + w;
-    else { out.push(row); row = w; }
-  }
-  if (row) out.push(row);
-  return out;
-}
 
 /** The level-start lines: the level's name, then its hint (the "New:" line), wrapped to log rows. */
 export function levelLines(lvl: { i: number; name: string; hint?: string }): string[] {

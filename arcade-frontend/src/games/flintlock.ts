@@ -5,6 +5,7 @@
 // the Flag bottom panel"): actions 2x2 | the log (kills, flags) | the team board | the 3x2 inventory. At your base or while dead, B opens Supplies (gadgets) and C the
 // Armory (guns); a click buys. Neither popover ever opens by itself.
 // Server-authoritative: this only sends intent and draws what the server lets you see.
+import { wrapLog, type LogKind } from "./hudLogic";
 import "./flintlock.css";
 import { play } from "../audio";
 import { Snapshots, lerp, moveVector } from "../util";
@@ -36,6 +37,8 @@ export default function flintlock(c: GameCtx): GameClient {
   const tooHigh = new CliffToast();
   const scene = new FlintScene();
   const shell = new Hud(c, { game: "capture-the-flag", log: true, grid: FF_INVENTORY, split: { lead: FF_ACTIONS } });
+  // every log line in rows of <= LOG_CHARS (46): the log never cuts a line (live review 8025b456)
+  const logRows = (text: string, kind?: LogKind) => { for (const r of wrapLog(text)) shell.log(r, kind); };
   let st: Static | null = null;
   // the gadget bar: 6 slots of owned gadgets (feedback d0cc4645); client-only (FS4), saved per gadget (FS2)
   let slots: Slots = emptySlots();
@@ -229,7 +232,7 @@ export default function flintlock(c: GameCtx): GameClient {
         slots = emptySlots();
         scene.arena(st);
         tilesBuilt = false;
-        shell.log(`${st.arena}: ${st.blurb}`); // the arena's name and hint at the start: the log (AD9)
+        logRows(`${st.arena}: ${st.blurb}`); // the arena's name and hint at the start: the log (AD9)
       }
       snaps.push(g, now);
       lastG = g;
@@ -249,10 +252,10 @@ export default function flintlock(c: GameCtx): GameClient {
         else if (e.k === "kill") { // the body falls when the view shows it dead (d09785f7), in step with its position
           play("groan1|groan2", { vol: 0.5 });
           // the log (D9): "<killer> killed <victim> with <weapon>"; yours brass, your death rust, never the top line
-          shell.log(killLine(e, gunName), feedKind(e.kid === myId ? true : e.vid === myId ? false : null));
+          logRows(killLine(e, gunName), feedKind(e.kid === myId ? true : e.vid === myId ? false : null));
           if (e.kid === myId) floats.push({ x: e.x, y: e.y, text: `+${e.pay}`, color: "#ffd34a", t0: now });
         } else if (e.k === "flag") {
-          shell.log(flagLine(e), feedKind(flagGood(e, me ? me.tm ?? null : null))); // a flag moved: it happened (log)
+          logRows(flagLine(e), feedKind(flagGood(e, me ? me.tm ?? null : null))); // a flag moved: it happened (log)
           if (e.e === "taken") play("gong", { vol: 0.5 });
           else if (e.e === "captured") play("e_cheer", { vol: 0.6 });
           else if (e.e === "returned") play("level", { vol: 0.4 });

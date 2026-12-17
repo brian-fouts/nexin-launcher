@@ -341,6 +341,25 @@ export class MessageQueue {
  *  waiting dropped first); identical text within LOG_MERGE_MS merges into one line with an "x2" count. */
 export const LOG_ROWS = 5, LOG_RATE = 4, LOG_MERGE_MS = 4000;
 /** A name in a log line is cut to this many characters (with "…") before the line is built, so the end survives. */
+/** A log row shows about 46 characters (art-director, step 8 fix round 1): longer lines are split into rows, so the
+ *  log never cuts a line (live review 8025b456). */
+export const LOG_CHARS = 46;
+
+/** Word-wraps `text` into rows of at most `max` characters (a longer single word is cut). */
+export function wrapLog(text: string, max = LOG_CHARS): string[] {
+  const out: string[] = [];
+  let row = "";
+  for (let w of text.split(/\s+/).filter(Boolean)) {
+    while (w.length > max) { if (row) { out.push(row); row = ""; } out.push(w.slice(0, max)); w = w.slice(max); }
+    if (!w) continue;
+    if (!row) row = w;
+    else if (row.length + 1 + w.length <= max) row += " " + w;
+    else { out.push(row); row = w; }
+  }
+  if (row) out.push(row);
+  return out;
+}
+
 export const LOG_NAME_MAX = 12;
 /** good: your kills and good news (brass); warn: your deaths (rust); teach: a mechanic explained (brass edge). */
 export type LogKind = "normal" | "good" | "warn" | "teach";
