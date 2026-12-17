@@ -182,6 +182,9 @@ cliff faces, which show the drop. Ramps read as passable because they are visibl
 - **Balls stay hot tracers:** a lead ball at 1.3 px is invisible, and the game is about seeing shots. Each
   instance is stretched along its velocity (x3 for musket balls, x2 for pellets, so it reads as a fast hot ball). It
   is unlit `#ffd9a0`, with pellets dimmer (`#d9a070`). No glow sprite, no trail particles (400 balls).
+  Built (feedback 2026-12-17 step 6): the AD8 dark lead ball capped at the bore (1.3 units) was invisible in
+  play; back to tracers, ball radius 3.5 (the bell mouth, so never wider than the blunderbuss), pellet 3. A ball is
+  drawn from the muzzle on its first frame and eases onto the server path in 150 ms.
 - **Mortar shell:** a black iron ball with a fuse spark. One spark particle per shell, plus a smoke puff every 80 ms
   from the shared smoke pool (cap 64 puffs).
 - **Powder bomb:** the same iron-ball geometry, smaller, with the same spark, tumbling.
