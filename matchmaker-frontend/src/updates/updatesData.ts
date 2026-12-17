@@ -167,8 +167,8 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'Powerups float down the river',
-      'Team-kills show in the kill feed', 'Bouncy: capped reach, softer bounces', 'Hook chains curve at bends'],
+    next: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked',
+      'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'],
     new: [
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },
@@ -180,7 +180,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Ice Shenanigans': {
-    next: ['Softer, gentler sounds', 'New picture in the games list', 'Bottom log explains new things', 'Starts from the lobby; join anytime', 'Snow banks kill; slower easy ice', '9 levels, one new thing each', 'New ice starts on a big lake'],
+    next: ['Softer sounds, new games-list picture', 'Bottom log explains new things', 'Starts from the lobby; join anytime', 'Snow banks kill; slower easy ice', '9 big-lake levels, one new each'],
     new: [
       { date: '2026-12-13', items: ['Heroes slide on ice, stop on snow', 'Messages moved off the play area'] },
       { date: '2026-12-11', items: ['Much easier level 1', 'Snow banks always kill', 'Goblin packs stop overlapping'] },
