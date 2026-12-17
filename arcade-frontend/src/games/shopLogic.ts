@@ -193,9 +193,34 @@ export interface ShopItem {
   // and `poor` says whether you can pay it (the gold comparison does not apply)
   price?: string;
   poor?: boolean;
+  // the same multi-good price as amounts + atlas frame keys (Fang: 30 fang-wood, 10 fang-stone): the tile shows it as
+  // numbers with small icons in its bottom row (never wrapping over the hotkey or the picture); `price` stays the text
+  parts?: { n: number; key: string }[];
 }
 
 export const isMax = (i: ShopItem) => i.level >= i.max;
+
+/** A shop tile's text metrics, as hud.css sets them (.shop-cell .hot/.cost/.lv/.ic): 10 px bold text (~0.62 em a
+ *  character), rows 12 px tall 2 px in from the edge, side padding 4 px, a parts icon 12 px + 3 px around it; the
+ *  picture is a centred square of 0.62 x the cell (shop.ts). */
+export const TILE = { pad: 4, edge: 2, row: 12, charW: 6.2, icon: 12, iconGap: 3, pic: 0.62 };
+export interface TileRect { x0: number; y0: number; x1: number; y1: number }
+/** Where a tile's hotkey, picture and price sit in a `cell`-px tile (the layout test checks they never overlap). */
+export function tileRects(cell: number, hot: string, it: ShopItem): { hot: TileRect; pic: TileRect; cost: TileRect } {
+  const T = TILE, w = (t: string) => t.length * T.charW;
+  const p = cell * T.pic, p0 = (cell - p) / 2;
+  const hotR = { x0: T.pad, y0: T.edge, x1: T.pad + w(hot), y1: T.edge + T.row };
+  let cost: TileRect;
+  if (it.parts?.length) { // bottom row, centred
+    const cw = it.parts.reduce((s, q) => s + w(String(q.n)) + T.icon + T.iconGap, 0);
+    cost = { x0: (cell - cw) / 2, y0: cell - T.edge - T.row, x1: (cell + cw) / 2, y1: cell - T.edge };
+  } else {
+    const cw = w(costText(it));
+    cost = { x0: cell - T.pad - cw, y0: T.edge, x1: cell - T.pad, y1: T.edge + T.row };
+  }
+  return { hot: hotR, pic: { x0: p0, y0: p0, x1: p0 + p, y1: p0 + p }, cost };
+}
+export const rectsOverlap = (a: TileRect, b: TileRect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 export const costText = (i: ShopItem) => (i.held ? "held" : isMax(i) ? "MAX" : i.price ?? (i.cost ? `${i.cost}${i.unit ?? "g"}` : "free"));
 /** Can't pay it: `poor` when the item says, else less gold than its cost. */
 export const isPoor = (i: ShopItem, gold: number) => i.poor ?? gold < i.cost;

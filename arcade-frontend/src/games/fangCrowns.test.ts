@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { buildBirch, buildOak, buildSpruce } from "../art/fangTrees";
+import { Forest, buildBirch, buildOak, buildSpruce, crownHides, crownOf as leafCrown } from "../art/fangTrees";
 import MAP from "./fangMap.json";
 import SAMPLES from "./fangCrownSamples.json";
 import { CONE, CONE_SEGMENTS, ELLIPSOID, KINDS, SPHERE, buildProxies, outside, proxyGeometries, rayHits, type Crown } from "./fangCrowns";
@@ -89,4 +89,40 @@ describe("visible crown vs proxy (art 1.4c: within ± 0.5 m; the wireframe check
       }
     });
   }
+});
+
+/** Verifier 5-local #6: the crowns between the camera and your hero are left out of the drawn forest (trunks stay);
+ *  the shadow map is untouched because the drawn trees cast nothing, their proxies do (fangScene, SH7). */
+describe("crowns never hide your hero", () => {
+  const oak = buildOak(11, 14);
+  const geo = new THREE.BufferGeometry();
+  const mat = new THREE.MeshBasicMaterial();
+  const kit = { parts: oak, bark: mat, foliage: mat, far: geo, farMat: new THREE.MeshStandardMaterial(), farTarget: null } as any;
+  const kits = { spruce: kit, oak: { ...kit, kind: "oak" }, birch: kit } as any;
+  const hero = new THREE.Vector3(0, 0, 0);
+  const cam = new THREE.Vector3(0, 20, 18); // fangScene CAM: up and back from the hero
+  const crown = leafCrown(oak.leaves);
+  it("a crown on the hero-camera line is cut, one beside it is not, and the trunks all stay", () => {
+    const over = { kind: "oak" as const, x: 0, y: 0, z: 0, scale: 1, rot: 0 }; // the hero stands under it
+    const between = { kind: "oak" as const, x: 0, y: 0, z: 6, scale: 1, rot: 0 };
+    const aside = { kind: "oak" as const, x: 25, y: 0, z: 0, scale: 1, rot: 0 };
+    expect(crownHides(crown, over, hero, cam)).toBe(true);
+    expect(crownHides(crown, aside, hero, cam)).toBe(false);
+    const forest = new Forest(kits, [over, between, aside]);
+    const [trunk, leaves] = forest.group.children as THREE.InstancedMesh[];
+    expect(leaves.count).toBe(3); // no focus: every crown drawn
+    forest.update({ position: cam } as any, hero, true);
+    expect(forest.cut).toBeGreaterThanOrEqual(1);
+    expect(leaves.count).toBe(3 - forest.cut);
+    expect(trunk.count).toBe(3);
+    forest.update({ position: cam } as any, new THREE.Vector3(60, 0, 0), true); // walked off: the crowns come back
+    expect(leaves.count).toBe(3);
+  });
+  it("only the colour pass changes: fangScene keeps the drawn forest out of the shadow map and passes the hero", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const src: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    expect(src).toContain("this.forest.group.traverse((o) => { o.castShadow = false; })");
+    expect(src).toContain("this.forest?.update(this.camera, this.look)");
+  });
 });

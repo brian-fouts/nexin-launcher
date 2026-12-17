@@ -293,6 +293,29 @@ export function treeKits(renderer: THREE.WebGLRenderer, tex: TexCache): { kits: 
   }
 }
 
+/** A crown as a vertical cylinder in the tree's own units (x scale): centre offset, radius, bottom and top. */
+export type Crown = { x: number; z: number; r: number; y0: number; y1: number }
+const CUT_MOVE_M = 0.75 // the hero moved this far: recheck the cut at once (not at the 200 ms LOD tick)
+const CUT_SAMPLES = 24
+export function crownOf(leaves: THREE.BufferGeometry): Crown {
+  leaves.computeBoundingBox()
+  const b = leaves.boundingBox!
+  return { x: (b.min.x + b.max.x) / 2, z: (b.min.z + b.max.z) / 2, r: Math.max(b.max.x - b.min.x, b.max.z - b.min.z) / 2, y0: b.min.y, y1: b.max.y }
+}
+/** The crown of the tree at `t` stands in the line of sight from `cam` to `focus` (your hero, a little above its
+ *  feet): any of CUT_SAMPLES points on the segment inside the crown's cylinder (rotation ignored: it is round). */
+export function crownHides(c: Crown, t: TreeSpot, focus: THREE.Vector3, cam: THREE.Vector3): boolean {
+  const cx = t.x + c.x * t.scale, cz = t.z + c.z * t.scale, r = c.r * t.scale, y0 = t.y + c.y0 * t.scale, y1 = t.y + c.y1 * t.scale
+  const fx = focus.x, fy = focus.y + 1, fz = focus.z
+  // quick reject: the crown's circle is clear of the segment's box
+  if (cx + r < Math.min(fx, cam.x) || cx - r > Math.max(fx, cam.x) || cz + r < Math.min(fz, cam.z) || cz - r > Math.max(fz, cam.z)) return false
+  for (let i = 0; i <= CUT_SAMPLES; i++) {
+    const k = i / CUT_SAMPLES, x = fx + (cam.x - fx) * k, y = fy + (cam.y - fy) * k, z = fz + (cam.z - fz) * k
+    if (y >= y0 && y <= y1 && (x - cx) ** 2 + (z - cz) ** 2 < r * r) return true
+  }
+  return false
+}
+
 export type TreeSpot = { kind: TreeKind; x: number; y: number; z: number; scale: number; rot: number; far?: boolean }
 
 /**
@@ -301,8 +324,11 @@ export type TreeSpot = { kind: TreeKind; x: number; y: number; z: number; scale:
  */
 export class Forest {
   readonly group = new THREE.Group()
-  private sets: { kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[] }[] = []
+  private sets: { kind: TreeKind; trunk: THREE.InstancedMesh; leaves: THREE.InstancedMesh; far: THREE.InstancedMesh; spots: TreeSpot[]; crown: Crown }[] = []
   private next = 0
+  private lastFocus = new THREE.Vector3(Infinity, 0, 0)
+  /** Trees whose crown is cut away this frame (verifier 5-local #6), for tests. */
+  cut = 0
 
   constructor(kits: Record<TreeKind, TreeKit>, spots: TreeSpot[]) {
     for (const kind of ['spruce', 'oak', 'birch'] as TreeKind[]) {
@@ -314,27 +340,36 @@ export class Forest {
       const far = new THREE.InstancedMesh(k.far, k.farMat, mine.length)
       for (const m of [trunk, leaves, far]) { m.castShadow = true; m.receiveShadow = m !== far; m.frustumCulled = false; this.group.add(m) }
       // (the far version's crossed quads would shadow themselves black: its baked crown already carries the shade)
-      this.sets.push({ kind, trunk, leaves, far, spots: mine })
+      this.sets.push({ kind, trunk, leaves, far, spots: mine, crown: crownOf(k.parts.leaves) })
     }
-    this.update(null, true)
+    this.update(null, null, true)
   }
 
-  update(camera: THREE.Camera | null, force = false) {
+  /** Near / far by the camera's distance; with `focus` (your hero, scene coords) the crowns between the camera and
+   *  the hero are left out (trunks stay), so trees never hide you. Only the drawn trees change: the shadows come from
+   *  the crown proxies (fangCrowns, SH7), so the shade on the ground stays true. */
+  update(camera: THREE.Camera | null, focus: THREE.Vector3 | null = null, force = false) {
     const now = performance.now()
-    if (!force && now < this.next) return
+    const moved = !!focus && focus.distanceToSquared(this.lastFocus) > CUT_MOVE_M * CUT_MOVE_M
+    if (!force && !moved && now < this.next) return
     this.next = now + 200
+    if (focus) this.lastFocus.copy(focus)
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3()
     const cam = camera?.position
+    this.cut = 0
     for (const set of this.sets) {
-      let n = 0, f = 0
+      let n = 0, l = 0, f = 0
       for (const t of set.spots) {
         q.setFromAxisAngle(UP, t.rot)
         m.compose(p.set(t.x, t.y, t.z), q, s.setScalar(t.scale))
+        const hides = !!(cam && focus) && crownHides(set.crown, t, focus!, cam!)
+        if (hides) this.cut++
         const isFar = t.far || (cam ? Math.hypot(cam.x - t.x, cam.z - t.z) > FAR_LOD_M : false)
-        if (isFar) set.far.setMatrixAt(f++, m)
-        else { set.trunk.setMatrixAt(n, m); set.leaves.setMatrixAt(n, m); n++ }
+        if (isFar) { if (!hides) set.far.setMatrixAt(f++, m) }
+        else { set.trunk.setMatrixAt(n++, m); if (!hides) set.leaves.setMatrixAt(l++, m) }
       }
-      set.trunk.count = set.leaves.count = n
+      set.trunk.count = n
+      set.leaves.count = l
       set.far.count = f
       for (const im of [set.trunk, set.leaves, set.far]) im.instanceMatrix.needsUpdate = true
     }

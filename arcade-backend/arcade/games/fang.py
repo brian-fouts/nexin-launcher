@@ -59,6 +59,7 @@ MOON_LIGHT = 0.1
 CONCEAL_LIGHT = 0.5
 GRID = max(r for side in SIGHT.values() for ph in side.values() for r in ph.values()) / 2  # T2: one uniform grid, cell = the largest sight radius / 2
 STARTER_TORCHES = 8
+TORCH_POST_R = fang_village.TORCH_POST_R
 
 
 def vampire_hp(level: int, humans: int, vampires: int) -> int:
@@ -394,6 +395,8 @@ class Game(Village, BaseGame):
         u.a = math.degrees(math.atan2(u.my, u.mx))
         if u.state not in (3,) and u.state < fang_village.CARRYING:
             u.state = 1
+        if self.posts:
+            nx, ny = self._round_posts(u.x, u.y, nx, ny)
         s = u.side
         if self._free(nx, ny, s):
             u.x, u.y = nx, ny
@@ -403,6 +406,35 @@ class Game(Village, BaseGame):
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
+
+    def _round_posts(self, x, y, nx, ny):
+        """A step from x, y to nx, ny that would end inside a torch post's circle slides along it instead (head-on:
+        round its left side), so a post never stops a walker the way a blocked cell does."""
+        for px, py in self.posts.values():
+            dx, dy = nx - px, ny - py
+            if abs(dx) >= TORCH_POST_R or abs(dy) >= TORCH_POST_R:
+                continue
+            d = math.hypot(dx, dy)
+            if d >= TORCH_POST_R:
+                continue
+            mx, my = nx - x, ny - y
+            step = math.hypot(mx, my)
+            ox, oy = x - px, y - py
+            o = math.hypot(ox, oy) or 1e-9
+            n = (ox / o, oy / o)  # from the post to the walker
+            inward = mx * n[0] + my * n[1]
+            tx, ty = (mx - inward * n[0], my - inward * n[1]) if inward < 0 else (mx, my)
+            if math.hypot(tx, ty) < 0.2 * step:  # straight at it: go round
+                tx, ty = -n[1] * step, n[0] * step
+            nx, ny = x + tx, y + ty
+            dx, dy = nx - px, ny - py
+            d = math.hypot(dx, dy) or 1e-9
+            if d < TORCH_POST_R:
+                nx, ny = px + dx / d * TORCH_POST_R, py + dy / d * TORCH_POST_R
+        return nx, ny
+
+    def near_post(self, x, y, r=TORCH_POST_R):
+        return any(math.hypot(x - px, y - py) < r for px, py in self.posts.values())
 
     def _free(self, x, y, side=HUMANS):
         """Walkable for `side`: gates pass humans only (S2 gate)."""
@@ -575,10 +607,11 @@ class Game(Village, BaseGame):
                 out.extend(self.ugrid.get((i, j), ()))
         return out
 
-    def _vampires_see_buildings(self):
+    def _vampires_see_buildings(self, only=None):
         """K2: a building (or site) joins the vampire side's static once one of its units sees it (its sight radius;
-        a lit light reaches the lit radius at night). Checked every 5th sight pass, only for unknown buildings."""
-        unknown = [b for bid, b in self.buildings.items() if bid not in self.vknown]
+        a lit light reaches the lit radius at night). Checked every 5th sight pass, only for unknown buildings, and
+        once for a new one as it is placed (`only`: a site set down beside a vampire is seen at once)."""
+        unknown = only if only is not None else [b for bid, b in self.buildings.items() if bid not in self.vknown]
         if not unknown:
             return
         eyes = [u for u in self.units.values() if u.alive and u.side == VAMPIRES]
@@ -632,6 +665,8 @@ class Game(Village, BaseGame):
         me = self.units.get(uid) if uid is not None else None
         if me is None:
             return bool(self.result) or self.bots_only()
+        if "to" in e:  # one player's own answer (a refused placement's reason)
+            return e["to"] == pid
         if k == "arrow":
             return me.side == HUMANS or e.get("a") in self.seen[me.side] or e.get("tg") == me.uid
         if "side" in e:

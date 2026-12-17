@@ -78,6 +78,22 @@ describe("Of Fire and Fang's HUD slots", () => {
     ui.top(100, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v); // vampires: no village stock
   });
 
+  it("verifier 5-local #3/#4: a refused placement's reason lands in the hint slot, an idle T / G in the message line", () => {
+    const ui = new FangHud(hud);
+    const t = ui.answer({ k: "refused", why: "Blocked: pick open ground" });
+    expect(t).toBe("Can't build there: Blocked: pick open ground");
+    ui.hint(t);
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(hint.textContent).toContain("pick open ground");
+    expect(within(hint, "hud-bottom")).toBe(true);
+    expect(ui.answer({ k: "noorder", why: "No herd near here to hunt" })).toBe(null);
+    hud.fit();
+    const text = dom.hud.all("hud-msg-text")[0];
+    expect(text.textContent).toContain("No herd near here");
+    expect(within(text, "hud-top")).toBe(true);
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
   it("artist swap (c): the stock counters show the Build atlas's frames in the top bar, never emoji", async () => {
     // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
     const fs = await import("node:fs");

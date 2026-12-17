@@ -32,6 +32,15 @@ export class FangHud {
     this.hud.hint(text ?? "");
   }
 
+  /** The server's answer to you alone (verifier 5-local #3/#4): a refused placement's reason is returned for the hint
+   *  slot (fang.ts holds a placement note there 4 s); an order with nothing to do (T, G) goes to the message line. */
+  answer(e: { k: string; why?: string }): string | null {
+    if (!e.why) return null;
+    if (e.k === "noorder") { this.note(e.why, "warn", "order"); return null; }
+    if (e.k === "refused") return `Can't build there: ${e.why}`;
+    return null;
+  }
+
   /** A village event line (dusk's dark torches, dawn's upkeep): the top bar's message slot. */
   note(text: string, kind: "warn" | "good" | "normal", key: string) { this.hud.message(text, kind, key); }
 

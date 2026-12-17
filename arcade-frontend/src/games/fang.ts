@@ -175,6 +175,7 @@ export default function fang(c: GameCtx): GameClient {
         if (e.k === "phase") ui.phase(e.p, side);
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) ui.note("The alarm bell rings: a vampire was seen", "warn", "bell"); }
+        else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";

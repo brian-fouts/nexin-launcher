@@ -62,6 +62,9 @@ FOOT = {"wall": (2, 1), "gate": (2, 1), "tower": (2, 2), "torch": (1, 1), "brazi
 BOX = {"wall": (4.0, 0.6, 2.8), "gate": (4.0, 0.6, 2.8), "tower": (3.0, 3.0, 8.2), "storehouse": (6.0, 4.0, 3.5),
        "torch": None, "brazier": None, "bell": None}
 LIGHT_R = {"torch": 10.0, "brazier": 18.0}
+# a post, not a block (verifier 5-local #5): the nav cell stays walkable and walkers slide round TORCH_POST_R
+NAV_FREE = ("torch",)
+TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
 COMMAND_R = 30.0  # orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
@@ -74,6 +77,9 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+# formation slots (verifier 5-local #2): followers, builders and gatherers of one job stand on their own spots, rings
+# SLOT_M apart around the hero / door / stand spot (6 k spots on ring k, SLOT_RINGS rings = 60 spots), within SLOT_NEAR
+SLOT_M, SLOT_RINGS, SLOT_NEAR = 2.0, 4, 0.5
 STUCK_S, STUCK_M = 1.0, 0.3  # I2b: a walker that got less than STUCK_M closer to its next waypoint in STUCK_S
 # (and passed none) asks for a new path
 POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
@@ -145,6 +151,8 @@ class Village:
 
     # ------------------------------------------------------------------------------------------- setup
     def _village_init(self):
+        self._groups, self._slot_cache = {}, {}
+        self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
@@ -283,6 +291,8 @@ class Village:
         if hero is not None and math.hypot((x0 + x1) / 2 - hero.x, (y0 + y1) / 2 - hero.y) > COMMAND_R:
             return "Too far from your hero"
         cells = self.nav._cells_in_rect(x0, y0, x1, y1)
+        if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values() if b.kind in NAV_FREE):
+            return "Blocked: a torch stands there"
         if not cells or any(not self.nav.walk[k] or self.nav.gate[k] or self.nav.water[k] for k in cells):
             return "Blocked: pick open ground"
         for a in self.m["nest_areas"]:
@@ -318,10 +328,15 @@ class Village:
         bid = self._new_bid()
         b = Building(bid, kind, x0, y0, x1, y1, along_x)
         self.buildings[bid] = b
-        self.nav.add_building(bid, x0, y0, x1, y1, 0.0, gate=kind == "gate")
+        if kind in NAV_FREE:
+            self.posts[bid] = (b.cx, b.cy)
+        else:
+            self.nav.add_building(bid, x0, y0, x1, y1, 0.0, gate=kind == "gate")
         self._push_out(b)
         b.door = self._door(b)
         self.static_version += 1
+        if self.started:
+            self._vampires_see_buildings(only=[b])
         if done:
             self._complete(b, quiet=True)
         return b
@@ -330,6 +345,12 @@ class Village:
         """Units the new footprint covers (hidden ones: can_place doesn't see them) step to the nearest free cell
         outside it; a gate only pushes those it shuts out (non-humans)."""
         nav = self.nav
+        if b.kind in NAV_FREE:  # a post: only who stands on it steps off
+            for u in self.units.values():
+                if u.alive and math.hypot(u.x - b.cx, u.y - b.cy) < TORCH_POST_R:
+                    a = math.atan2(u.y - b.cy, u.x - b.cx) if (u.x, u.y) != (b.cx, b.cy) else 0.0
+                    u.x, u.y = b.cx + math.cos(a) * TORCH_POST_R, b.cy + math.sin(a) * TORCH_POST_R
+            return
         for u in self.units.values():
             if not u.alive or not (b.x0 - 0.5 <= u.x <= b.x1 + 0.5 and b.y0 - 0.5 <= u.y <= b.y1 + 0.5):
                 continue
@@ -378,7 +399,8 @@ class Village:
         b = self.buildings.pop(bid, None)
         if b is None:
             return
-        self.nav.remove_building(bid)
+        if self.posts.pop(bid, None) is None:
+            self.nav.remove_building(bid)
         if b.box:
             self.shade.remove(("b", bid))
         if b.light is not None and b.light in self.lights:
@@ -411,13 +433,19 @@ class Village:
             if o not in ("follow", "gather", "build", "hold", "hunt"):
                 return
             x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
-            self.order(u, o, x, y)
+            why = self.order(u, o, x, y)
+            if why:  # verifier 5-local #4: a T / G with nothing to do says so in the message line
+                self.emit("noorder", side=HUMANS, to=pid, why=why)
         elif t == "place":
             kind = msg.get("k")
             if kind not in COST:
                 return
             x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
             if math.isnan(x) or math.isnan(y):
+                return
+            why = self.can_place(kind, x, y, along_x=not msg.get("r"), hero=u)
+            if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
+                self.emit("refused", side=HUMANS, to=pid, why=why)
                 return
             b = self.place_building(kind, x, y, along_x=not msg.get("r"), pay=True, hero=u)
             if b is not None:
@@ -458,7 +486,8 @@ class Village:
 
     def order(self, hero, o, x, y):
         """follow: everyone near you follows you. gather: the free workers near you gather the resource nearest
-        x, y (wood, stone, water, berries). build: the workers near you build the nearest sites. hold: stay here."""
+        x, y (wood, stone, water, berries). build: the workers near you build the nearest sites. hold: stay here.
+        Returns why nothing happened (the player's message line), else None."""
         if o == "follow":
             for v in self._crew(hero):
                 self._leave_post(v)
@@ -473,23 +502,29 @@ class Village:
         if o == "gather":
             node = self.node_at(x, y)
             if node is None:
-                return
-            for v in self._crew(hero, workers_only=True, free_only=True):
+                return "Nothing to gather here: stand by trees, rocks, water or berries"
+            crew = self._crew(hero, workers_only=True, free_only=True)
+            if not crew:
+                return "No free workers near you"
+            for v in crew:
                 v.job = ("gather", node["i"])
                 v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
-            return
+            return None
         if o == "hunt":
             herd = self.herd_at(x, y)
             if herd is None:
-                return
-            for v in self._crew(hero, workers_only=True, free_only=True):
+                return "No herd near here to hunt"
+            crew = self._crew(hero, workers_only=True, free_only=True)
+            if not crew:
+                return "No free workers near you"
+            for v in crew:
                 v.job = ("hunt", herd, False)
                 v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
-            return
+            return None
         if o == "build":
             sites = [b for b in self.buildings.values() if not b.done]
             if not sites:
-                return
+                return "No building sites to work on"
             for v in self._crew(hero, workers_only=True):
                 s = min(sites, key=lambda b: math.hypot(b.cx - v.x, b.cy - v.y))
                 v.job = ("build", s.bid)
@@ -606,6 +641,11 @@ class Village:
         self.tick_no += 1
         self.paths.run()
         f = fang_maps.time_factor(self.speed)
+        self._groups, self._slot_cache = {}, {}  # verifier 5-local #2: formation slots, built once per tick
+        for u in self.units.values():
+            if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER) and u.job and u.post is None:
+                if u.job[0] in ("follow", "build", "gather"):
+                    self._groups.setdefault(u.job[:2], []).append(u.uid)
         for u in self.units.values():
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
@@ -633,9 +673,16 @@ class Village:
             if hero is None or not hero.alive:
                 u.job = ("hold", u.x, u.y)
                 return
-            if math.hypot(hero.x - u.x, hero.y - u.y) > 4.0:
+            sx, sy = self._slot(u, hero.x, hero.y, ring0=False)
+            if (sx, sy) == (hero.x, hero.y):  # no free spot around the hero (a gate): wait 4 m off, as before
+                if math.hypot(hero.x - u.x, hero.y - u.y) > 4.0:
+                    if think or not u.path:
+                        self._goto(u, hero.x, hero.y, repath=3.0)
+                else:
+                    self._halt(u)
+            elif math.hypot(sx - u.x, sy - u.y) > SLOT_NEAR:
                 if think or not u.path:
-                    self._goto(u, hero.x, hero.y, repath=3.0)
+                    self._goto(u, sx, sy, repath=1.0)
             else:
                 self._halt(u)
         elif kind == "hold":
@@ -656,7 +703,7 @@ class Village:
                 else:
                     u.job = ("hold", u.x, u.y)
                 return
-            if self._arrive(u, *b.door, think, near=1.5):
+            if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
                 self._halt(u)
                 u.state = BUILDING
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
@@ -687,7 +734,7 @@ class Village:
                 return
             u.job = ("gather", nxt["i"])
             node = nxt
-        if self._arrive(u, node["sx"], node["sy"], think, near=1.2):
+        if self._arrive(u, *self._slot(u, node["sx"], node["sy"]), think, near=SLOT_NEAR):
             self._halt(u)
             u.state = WORKING + LOADS.index(node["kind"])
             u.a = math.degrees(math.atan2(node["y"] - u.y, node["x"] - u.x)) if (node["x"], node["y"]) != (u.x, u.y) else u.a
@@ -770,6 +817,53 @@ class Village:
         return {v.job[3] for v in self._hunters[1] if v is not u and v.alive and v.job and v.job[0] == "hunt"
                 and len(v.job) > 3}
 
+    def _slot(self, u, x, y, ring0=True):
+        """u's own spot in its group (same follow / build / gather job) around x, y: the group's members in uid
+        order take the spots of `_slots` in turn, so no two villagers stand on one spot (verifier 5-local #2)."""
+        if not u.job:
+            return x, y
+        g = self._groups.setdefault(u.job[:2], [])
+        if u.uid not in g:  # its job changed this tick (the next bush, the next site)
+            g.append(u.uid)
+        key = (u.job[:2], len(g), round(x * 2), round(y * 2))
+        spots = self._slot_cache.get(key)
+        if spots is None:
+            spots = self._slot_cache[key] = self._slots(x, y, len(g), ring0)
+        i = sorted(g).index(u.uid)
+        return spots[i % len(spots)] if spots else (x, y)  # a crowd past SLOT_RINGS (never at 20 villagers) shares
+
+    def _slots(self, x, y, n, ring0=True):
+        """n walkable spots around x, y, at least SLOT_M apart: x, y itself (ring0), then rings SLOT_M, 2 SLOT_M, ...
+        with 6 k spots on ring k, each in a clear straight line from x, y (never behind a wall)."""
+        nav, out = self.nav, []
+        k0 = nav.cell_of(x, y)
+        if ring0 and k0 >= 0 and nav.walk[k0] and not self.near_post(x, y, 1.0):
+            out.append((float(x), float(y)))
+        k = 1
+        while len(out) < n and k <= SLOT_RINGS:
+            m = 6 * k
+            for j in range(m):
+                a = 2 * math.pi * (j + 0.5 * (k % 2)) / m
+                px, py = x + SLOT_M * k * math.cos(a), y + SLOT_M * k * math.sin(a)
+                c = nav.cell_of(px, py)
+                if c >= 0 and nav.walk[c] and not self.near_post(px, py, 1.0) and self._line_clear(x, y, px, py):
+                    out.append((px, py))
+                    if len(out) >= n:
+                        break
+            k += 1
+        return out
+
+    def _line_clear(self, ax, ay, bx, by):
+        """Every nav cell on the segment is walkable (the start's own cell excepted: a door may touch its site)."""
+        nav = self.nav
+        d = math.hypot(bx - ax, by - ay)
+        m = max(1, int(d / (nav.cell / 2)))
+        for i in range(1, m + 1):
+            c = nav.cell_of(ax + (bx - ax) * i / m, ay + (by - ay) * i / m)
+            if c >= 0 and not nav.walk[c]:
+                return False
+        return True
+
     def _halt(self, u):
         u.mx = u.my = 0.0
         u.path = []
@@ -819,7 +913,7 @@ class Village:
             u.stuck = (self.t, len(u.path), left)
         dx, dy = wx - u.x, wy - u.y
         d = math.hypot(dx, dy)
-        if d < 0.4:
+        if d < 0.4 or (len(u.path) > 1 and d < 1.0 and self.near_post(wx, wy, 0.9)):  # a cell centre on a torch post
             u.path.pop(0)
             return
         u.mx, u.my = dx / d, dy / d

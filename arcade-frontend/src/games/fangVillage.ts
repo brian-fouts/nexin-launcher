@@ -67,6 +67,9 @@ export function villageOf(r: readonly number[] | undefined): Village | null {
 export const costLine = (c: Record<string, number> | undefined) => Object.entries(c ?? {}).map(([k, v]) => `${v} ${k}`).join(" + ");
 const afford = (c: Record<string, number> | undefined, s: Stock) => Object.entries(c ?? {}).every(([k, v]) => (s as any)[k] >= v);
 
+/** A good's frame in the Build atlas (its tile price and the top bar's counters use the same icons). */
+const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
+
 /** The Build popover's cells: each one's cost as text (shop.cost is a single number, so `unit` carries the rest). */
 export function buildItems(st: any, v: Village | null): ShopItem[] {
   const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
@@ -77,6 +80,7 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
     const full = i.key === "settler" && !!v && v.alive + v.settlers >= v.cap;
     return {
       key: i.key, hot: i.hot, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor: !afford(c, s),
+      parts: Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
       about: ABOUT[i.key], full, fullText: full ? "The village is full (villager cap)" : undefined,
     };
   });

@@ -806,3 +806,87 @@ def test_the_human_view_carries_stock_and_bushes_and_the_vampire_view_does_not()
     assert st["kinds"] == list(fv.KINDS) and st["cost"]["tower"] == {"wood": 30, "stone": 10}
     built = [e for e in [{"k": "built", "b": 1, "kd": "wall", "side": fang.HUMANS}]]
     assert g.fx_visible("h0", built[0]) and not g.fx_visible("v0", built[0]) and not g.fx_visible(None, built[0])
+
+
+# ------------------------------------------------------------------------------------------------ verifier 5-local
+def _min_gap(us):
+    return min(math.hypot(a.x - b.x, a.y - b.y) for i, a in enumerate(us) for b in us[i + 1:])
+
+
+def test_followers_take_formation_slots_and_never_stand_on_one_spot():  # 5-local #2 (12-follow.png)
+    g = game()
+    hero = unit(g, "h0")
+    g.command("h0", {"t": "order", "o": "follow"})
+    crew = [u for u in villagers(g) if u.job == ("follow", hero.uid)]
+    assert len(crew) >= 6
+    at(g, "h0", hero.x + 12, hero.y + 4)
+    run(g, 15.0)
+    assert _min_gap(crew) >= fv.SLOT_M - 2 * fv.SLOT_NEAR - 0.1, sorted((round(u.x, 1), round(u.y, 1)) for u in crew)
+    assert all(math.hypot(u.x - hero.x, u.y - hero.y) <= 1 + fv.SLOT_M * fv.SLOT_RINGS for u in crew)
+    assert all(math.hypot(u.x - hero.x, u.y - hero.y) >= fv.SLOT_M - fv.SLOT_NEAR for u in crew)  # never on the hero
+
+
+def test_builders_at_one_site_stand_apart_and_still_build_it():  # 5-local #2 (14-followers.png)
+    g = game()
+    x, y = open_spot(g)
+    site = g.place_building("tower", x, y)
+    workers = [u for u in villagers(g, fang.VILLAGER)][:3]
+    for u in workers:
+        u.job = ("build", site.bid)
+    assert run(g, 60.0, until=lambda: all(u.state == fv.BUILDING for u in workers) or site.done)
+    assert _min_gap(workers) >= fv.SLOT_M - 2 * fv.SLOT_NEAR - 0.1
+    assert run(g, 120.0, until=lambda: site.done)
+    run(g, 0.5)
+    assert _min_gap(workers) >= fv.SLOT_M - 2 * fv.SLOT_NEAR - 0.1  # after the build they hold where they stood, still apart
+
+
+def test_slots_are_walkable_distinct_and_in_line_of_sight():
+    g = game()
+    door = next(b for b in g.buildings.values() if b.kind == "storehouse").door
+    spots = g._slots(*door, 12)
+    assert len(spots) == 12 and spots[0] == door
+    assert min(math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(spots) for b in spots[i + 1:]) >= 1.0
+    for x, y in spots:
+        k = g.nav.cell_of(x, y)
+        assert k >= 0 and g.nav.walk[k] and g._line_clear(door[0], door[1], x, y)
+
+
+def test_a_refused_placement_tells_only_that_player_why():  # 5-local #3
+    g = game(humans=2)
+    hero = unit(g, "h0")
+    g.fx = []
+    g.command("h0", {"t": "place", "k": "wall", "x": hero.x + 60, "y": hero.y})
+    e = [e for e in g.fx if e["k"] == "refused"]
+    assert e and e[0]["why"] == "Too far from your hero" and e[0]["to"] == "h0"
+    assert g.fx_visible("h0", e[0]) and not g.fx_visible("h1", e[0]) and not g.fx_visible("v0", e[0])
+
+
+def test_hunt_or_gather_with_nothing_to_do_says_so():  # 5-local #4
+    g = game()
+    at(g, "h0", 450, 400)  # out in the open, nobody near
+    g.fx = []
+    g.command("h0", {"t": "order", "o": "gather", "x": 450, "y": 400})
+    g.command("h0", {"t": "order", "o": "hunt", "x": 450, "y": 400})
+    whys = [e["why"] for e in g.fx if e["k"] == "noorder"]
+    assert len(whys) == 2 and "gather" in whys[0] and "herd" in whys[1]
+    assert all(g.fx_visible("h0", e) and not g.fx_visible("v0", e) for e in g.fx if e["k"] == "noorder")
+
+
+def test_a_torch_is_a_post_the_hero_walks_past_not_a_two_metre_block():  # 5-local #5
+    g = game()
+    # a starter torch with open ground 4 m either side along x (the walk below meets nothing but the post)
+    torch = next(b for b in g.buildings.values() if b.kind == "torch" and all(
+        g._free(b.cx + dx, b.cy + dy) for dx in range(-4, 5) for dy in (-1, 0, 1) if (dx, dy) != (0, 0)))
+    k = g.nav.cell_of(torch.cx, torch.cy)
+    assert g.nav.walk[k]  # the nav cell stays open
+    assert torch.bid in g.posts
+    for side, dy in (("brushing", 0.3), ("head-on", 0.0)):  # head-on: slides round it, never stuck
+        hero = at(g, "h0", torch.cx - 3, torch.cy + dy)
+        for _ in range(80):
+            g.command("h0", {"t": "move", "dx": 1, "dy": 0})
+            g.step(0.05)
+            assert math.hypot(hero.x - torch.cx, hero.y - torch.cy) >= fv.TORCH_POST_R - 1e-6, side
+        assert hero.x > torch.cx + 1.5, (side, hero.x, hero.y)
+    assert g.can_place("wall", torch.cx, torch.cy) is not None  # nothing builds over it
+    g.destroy_building(torch.bid)
+    assert torch.bid not in g.posts

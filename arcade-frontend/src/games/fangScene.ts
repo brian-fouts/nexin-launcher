@@ -634,7 +634,7 @@ export class FangScene {
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r));
     this.applyLook(look);
-    this.forest?.update(this.camera);
+    this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
     const size = this.renderer.getDrawingBufferSize(SIZE); // A2: a module scratch, no allocation a frame

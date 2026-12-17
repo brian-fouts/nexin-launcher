@@ -2,7 +2,7 @@
 // counters, the first-match hints, the server's building rows and its footprint snap (the ghost stands where the
 // server will build).
 import { describe, expect, it } from "vitest";
-import { HUD_BAR, playArea, shopLayout, tooltip, costText } from "./shopLogic";
+import { HUD_BAR, TILE, playArea, rectsOverlap, shopLayout, tileRects, tooltip, costText } from "./shopLogic";
 import {
   BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
@@ -35,6 +35,36 @@ describe("the Build popover (owner: buying lives in a popover, never the command
     expect(tooltip(wall, 0).can).toBe(true);
     expect(costText(items.find((i) => i.key === "settler")!)).toBe("20 food + 10 water");
     expect(costText(items.find((i) => i.key === "upgrade")!)).toBe("15 stone");
+  });
+  it("tile layout (verifier 5-local #1): slot number, price and icon never overlap, two-good prices included", () => {
+    const items = buildItems(ST, V());
+    expect(items.find((i) => i.key === "tower")!.parts).toEqual([{ n: 30, key: "fang-wood" }, { n: 10, key: "fang-stone" }]);
+    expect(items.find((i) => i.key === "settler")!.parts).toEqual([{ n: 20, key: "food" }, { n: 10, key: "water" }]);
+    for (const [W, H] of [[1280, 720], [1920, 1080], [1024, 640]]) {
+      const { w, h } = playArea(W, H, HUD_BAR);
+      const { cell, fits } = shopLayout(BUILD_SHOP.items.length, w, h);
+      expect(fits).toBe(true);
+      for (const it of items) {
+        const r = tileRects(cell, it.hot ?? "", it);
+        const where = `${it.key} @${W}x${H} cell ${cell}`;
+        expect(rectsOverlap(r.hot, r.cost), `${where}: number/price`).toBe(false);
+        expect(rectsOverlap(r.pic, r.cost), `${where}: icon/price`).toBe(false);
+        expect(rectsOverlap(r.hot, r.pic), `${where}: number/icon`).toBe(false);
+        for (const q of [r.hot, r.pic, r.cost]) { // inside the tile
+          expect(q.x0, where).toBeGreaterThanOrEqual(0); expect(q.x1, where).toBeLessThanOrEqual(cell);
+          expect(q.y0, where).toBeGreaterThanOrEqual(0); expect(q.y1, where).toBeLessThanOrEqual(cell);
+        }
+      }
+    }
+  });
+  it("the tile model matches hud.css (one-line price, parts in the bottom row, 12 px icons)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const css: string = readFileSync(new URL("./hud.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.shop-cell \.cost \{[^}]*white-space: nowrap;[^}]*line-height: 12px;/);
+    expect(css).toMatch(/\.shop-cell \.cost\.parts \{[^}]*bottom: 2px;/);
+    expect(css).toMatch(new RegExp(`\\.shop-cell \\.cost \\.ic \\{[^}]*width: ${TILE.icon}px; height: ${TILE.icon}px;`));
+    expect(css).toMatch(/\.shop-cell \.hot \{[^}]*left: 4px; top: 2px; font-size: 10px;/);
   });
   it("a full village greys the settler out", () => {
     const s = buildItems(ST, V(99, 99, 99, 99, 19, 20, 1)).find((i) => i.key === "settler")!;

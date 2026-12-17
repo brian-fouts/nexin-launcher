@@ -943,6 +943,15 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    - B1 (`scripts/fang-bench.mjs`, local vite + the pinned art image, 1280x800, 4x throttle, night, 40 walls + 2 gates,
      4 towers, storehouse, 32 torches, 2 braziers, bell, 12 villagers + 3 heroes + 6 vampires + 30 deer):
      renderer.info 89 draw calls (frame incl. shadow pass), 301k triangles, 30 programs; p95 17 ms; 0 page errors.
+   **Built, verifier 5-local fixes (game-dev, 2026-12-17):** Build tiles show two-good prices as amounts with the
+   stock icons in the tile's bottom row (no wrap over the slot number or picture; `shopLogic.tileRects` layout test).
+   Followers, builders and gatherers of one job take formation slots (`_slots`: rings 2 m apart, walkable, in line
+   of sight), so no two stand on one spot. A refused placement sends its `can_place` reason to that player only
+   (fx `refused`, HUD hint slot); T / G with nothing to do say so in the message line (fx `noorder`). A torch is a
+   0.5 m post walkers slide round, not a 2 m nav block (nothing builds over it). Crowns between the camera and your
+   hero are cut from the drawn forest (trunks stay); shadows come from the crown proxies, so shade stays true.
+   New buildings are checked against vampire sight as they are placed (K2 race seen in the perception test).
+
 6. **Vampire core** (game-dev + artist via art-director; arcade-backend arcade-frontend matchmaker-frontend).
    Feed (human = heal + level, animal = heal), blood meter, levels 1-8 (start 3), sun damage formula + level 1-2
    sun-as-wall pathing, nest pick + sleep by day, hide the kill, combat both ways. Art: vampire strike/feed/hide/

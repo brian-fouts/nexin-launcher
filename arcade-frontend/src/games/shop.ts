@@ -4,7 +4,7 @@
 // shop.json), or from a placeholder atlas drawn once into a 2D canvas while the artist's atlas doesn't exist (no WebGL
 // per item, tech D1). All of the look lives in hud.css (.shop-*).
 import {
-  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
+  ClosedGuard, DEFAULT_HINT, onRect, artPendingKeys, shopDefLayout, atlasImageUrl, atlasProblems, atlasUrl, costText, hasAtlas, TILE, isMax, placeholderAtlas, shopClick, spriteCss, tooltip,
   type Atlas, type ShopDef, type ShopGroup, type ShopItem,
   isPoor,
 } from "./shopLogic";
@@ -134,7 +134,7 @@ export class Shop {
       loadGroupAtlas(game, g).then((a) => { this.groupAtlas[gi] = a; this.cell = 0; }).catch(() => { /* blank */ });
     });
     hud.append(this.el);
-    loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; }).catch(() => { /* icons stay blank */ });
+    loadAtlas(game, def).then((a) => { this.atlas = a; this.cell = 0; this.stateKey = ""; }).catch(() => { /* icons stay blank */ });
   }
 
   get isOpen() { return !this.el.hidden; }
@@ -205,7 +205,7 @@ export class Shop {
   /** The items' levels and prices and your gold (DOM only touched when something changed, tech 1.1). */
   update(items: ShopItem[], gold: number, disabled = false) {
     const g = Math.floor(gold);
-    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor]), g, disabled]);
+    const key = JSON.stringify([items.map((i) => [i.key, i.level, i.cost, i.badge, i.held, i.full, i.about, i.sell, i.fullText, i.extra, i.price, i.poor, i.parts]), g, disabled, !!this.atlas]);
     if (key === this.stateKey) return;
     this.stateKey = key;
     this.gold = g;
@@ -214,7 +214,7 @@ export class Shop {
       const c = this.cells.get(it.key);
       if (!c) continue;
       c.lv.textContent = it.badge ?? `${it.level}/${it.max}`;
-      c.cost.textContent = costText(it);
+      this.paintCost(c.cost, it);
       c.el.classList.toggle("off", disabled); // not `disabled`: a disabled button gets no hover, and the tooltip must show
       c.el.classList.toggle("max", isMax(it) || !!it.held);
       c.el.classList.toggle("poor", !isMax(it) && !it.held && isPoor(it, g));
@@ -224,6 +224,23 @@ export class Shop {
       c.el.setAttribute("aria-label", it.item ? `${it.label}${it.badge ? `, ${it.badge}` : ""}, ${costText(it)}` : `${it.label}, level ${it.level} of ${it.max}, ${costText(it)}`);
     }
     this.paintTip();
+  }
+
+  /** The tile's price: text top right, or (a multi-good price with `parts`) amounts with the atlas's small icons in
+   *  the bottom row; without the atlas yet, the amounts alone ("30+10"). */
+  private paintCost(el: HTMLSpanElement, it: ShopItem) {
+    const parts = !isMax(it) && !it.held ? it.parts : undefined;
+    el.className = parts?.length ? "cost parts" : "cost";
+    if (!parts?.length) { el.textContent = costText(it); return; }
+    const a = this.atlas;
+    if (!a || parts.some((q) => !a.frames[q.key])) { el.textContent = parts.map((q) => q.n).join("+"); return; }
+    el.replaceChildren(...parts.flatMap((q) => {
+      const n = document.createElement("b"); n.textContent = String(q.n);
+      const ic = document.createElement("i"); ic.className = "ic"; ic.title = q.key.replace("fang-", "");
+      const css = spriteCss(a, a.frames[q.key], TILE.icon);
+      Object.assign(ic.style, { backgroundImage: `url("${a.image}")`, backgroundSize: css.size, backgroundPosition: css.pos });
+      return [n, ic];
+    }));
   }
 
   private paintTip() {
