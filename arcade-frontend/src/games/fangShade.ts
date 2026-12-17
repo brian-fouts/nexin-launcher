@@ -1,0 +1,80 @@
+// Of Fire and Fang shade on the client (step 6a, cto SH7): "it looks shaded" == "it is shaded". The mirror of the
+// server's exact query (arcade-backend/arcade/games/fang_shade.py `depth`): a ray from the ground toward the sun against
+// the same casters the renderer draws shadows from: the crown proxies (fangCrowns), the occluder and building boxes, and
+// the roofed nest covers (always deep shade). fangShade.test.ts runs it on the server's samples (fangShadeSamples.json)
+// and checks the CL1 light level. Brute force over the casters: a test and debug tool, never per frame.
+import { rayHits, type Crown } from "./fangCrowns";
+import { groundAt, type HeightField } from "./fangLogic";
+
+export const LIFT = 0.05; // fang_shade.LIFT: the ground point sits this far up (no self-hit on the terrain)
+export const COVER_R = 2.0; // fang_shade.COVER_R
+export const ROOFED = ["cave", "crypt", "cellar", "hollow-tree"]; // fang_shade.ROOFED
+
+export interface ShadeMap {
+  world: number[]; height: HeightField; trees: number[][]; crowns: Crown[];
+  occluders: { x0: number; y0: number; x1: number; y1: number; h: number }[];
+  nest_areas?: { spots: { x: number; y: number; kind: string }[] }[];
+}
+/** A box caster: [x0, y0, x1, y1, h] standing on the ground at its centre (a building's or occluder's shade box). */
+export type Box = [number, number, number, number, number];
+
+type Caster = { kind: "crown"; shape: number; c: [number, number, number]; rh: number; rv: number } | { kind: "box"; lo: [number, number, number]; hi: [number, number, number] };
+
+/** The shared point PRNG (scripts/fang-map-export.py `mulberry32`): the samples' points are drawn, not stored. */
+export function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1) >>> 0;
+    t = (t ^ ((t + (Math.imul(t ^ (t >>> 7), t | 61) >>> 0)) >>> 0)) >>> 0;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function boxHits(lo: number[], hi: number[], p: number[], d: number[]): boolean {
+  let t0 = 0, t1 = Infinity;
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-12) { if (p[i] < lo[i] || p[i] > hi[i]) return false; continue; }
+    let a = (lo[i] - p[i]) / d[i], b = (hi[i] - p[i]) / d[i];
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+export class ClientShade {
+  private casters: Caster[] = [];
+  private covers: [number, number][] = [];
+  constructor(private readonly m: ShadeMap, boxes: Box[] = []) {
+    const g = (x: number, y: number) => groundAt(m.height, m.world[0], x, y);
+    m.trees.forEach(([tx, ty], i) => {
+      const [, shape, ox, oy, z, rh, rv] = m.crowns[i];
+      this.casters.push({ kind: "crown", shape, c: [tx + ox, ty + oy, g(tx, ty) + z], rh, rv });
+    });
+    const box = (x0: number, y0: number, x1: number, y1: number, h: number) => {
+      const z = g((x0 + x1) / 2, (y0 + y1) / 2);
+      this.casters.push({ kind: "box", lo: [x0, y0, z], hi: [x1, y1, z + h] });
+    };
+    for (const o of m.occluders) box(o.x0, o.y0, o.x1, o.y1, o.h);
+    for (const b of boxes) box(...b);
+    for (const a of m.nest_areas ?? []) for (const s of a.spots) if (ROOFED.includes(s.kind)) this.covers.push([s.x, s.y]);
+  }
+
+  /** Casters between the ground at x, y (map axes) and the sun [az, el], counted up to `need`: 0 sun, 1 shade, 2 deep. */
+  depth(x: number, y: number, sun: [number, number], need = 2): number {
+    const [az, el] = sun;
+    if (el <= 0) return need;
+    if (this.covers.some(([cx, cy]) => (x - cx) ** 2 + (y - cy) ** 2 <= COVER_R * COVER_R)) return need;
+    const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
+    const d = [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)];
+    const p = [x, y, groundAt(this.m.height, this.m.world[0], x, y) + LIFT];
+    let n = 0;
+    for (const k of this.casters) {
+      const hit = k.kind === "crown" ? rayHits(k.shape, k.c[0], k.c[1], k.c[2], k.rh, k.rv, p[0], p[1], p[2], d[0], d[1], d[2]) : boxHits(k.lo, k.hi, p, d);
+      if (hit && ++n >= need) return n;
+    }
+    return n;
+  }
+}

@@ -9,7 +9,27 @@ import { STOCK_ICON, stockCounters, villageRows, type Village } from "./fangVill
 import type { Atlas } from "./shopLogic";
 import type { Resource } from "./hudLogic";
 
-export interface FangMe { side: number; hp: number; max: number; alive: boolean; hidden?: boolean }
+export interface FangMe {
+  side: number; hp: number; max: number; alive: boolean; hidden?: boolean;
+  // own vampire only (step 6a, server values): in shade (null at night), light level, seen by a touch / attack,
+  // level, young vampires' seconds until the sun reaches them (SH5) and whether the auto-retreat is steering
+  shade?: boolean | null; light?: number; seen_by?: string | null; level?: number; shade_end?: number; retreat?: boolean;
+}
+
+/** The own vampire's rows in the status box (step 6a, N13): shade / sun and hidden / visible, from the server. */
+export function vampireRows(me: FangMe): [string, string][] {
+  const rows: [string, string][] = [];
+  if (me.shade !== undefined) rows.push(["Sun", me.shade === null ? "Night: no sun" : me.shade ? "In shade" : "In the sun"]);
+  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by ? "Visible: touched or struck" : "Visible: in the light"]);
+  return rows;
+}
+
+/** The young vampire's shade warning (SH5): the status box's text line, whole seconds so it changes once a second. */
+export function shadeLine(me: FangMe): string | null {
+  if (me.shade_end === undefined || me.shade_end === null) return null;
+  const s = Math.max(0, Math.ceil(me.shade_end));
+  return me.retreat ? `The sun is coming: moving you to shade (${s} s)` : `Shade ends in ${s} s`;
+}
 
 export class FangHud {
   private statusKey = "";
@@ -62,8 +82,10 @@ export class FangHud {
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
-    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: me.side === HUMANS ? "WASD to walk. Stay in the light at night." : "WASD to move. Keep to the shadows by day.",
-      ...(village && me.side === HUMANS ? { rows: villageRows(village) } : {}) };
+    else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
+      text: (me.alive && shadeLine(me)) || "WASD to move. Keep to the shadows by day.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
+    else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
+      ...(village ? { rows: villageRows(village) } : {}) };
     else s = { title: "Watching" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;

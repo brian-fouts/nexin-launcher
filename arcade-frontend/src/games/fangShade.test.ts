@@ -1,0 +1,78 @@
+// Step 6a (cto SH7 + CL1): the client's shade and light agree with the server's. The server's answers come from
+// scripts/fang-map-export.py (fangShadeSamples.json); the points are drawn by the shared PRNG, not stored.
+import { describe, expect, it } from "vitest";
+import map from "./fangMap.json";
+import samples from "./fangShadeSamples.json";
+import { ClientShade, COVER_R, LIFT, ROOFED, mulberry32, type Box, type ShadeMap } from "./fangShade";
+import { BUCKETS, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, POOL_EDGE, SHADE_LIGHT, SUN_LIGHT, T_DETECT, light, pool, sunOf } from "./fangSun";
+
+const m = map as unknown as ShadeMap & { play: number[]; village: { x: number; y: number } };
+const { x: vx, y: vy } = m.village;
+
+function points(seed: number, n: number, [x0, y0, x1, y1]: number[]): [number, number][] {
+  const r = mulberry32(seed);
+  return Array.from({ length: n }, () => { const x = x0 + (x1 - x0) * r(); return [x, y0 + (y1 - y0) * r()] as [number, number]; });
+}
+
+describe("fangShade mirrors fang_shade.py (SH7)", () => {
+  it("shares the constants and the point PRNG with the Python", () => {
+    expect([samples.lift, samples.cover_r, samples.roofed, samples.buckets]).toEqual([LIFT, COVER_R, ROOFED, BUCKETS]);
+    const r = mulberry32(1);
+    expect([r(), r(), r()].map((v) => Math.round(v * 1e9))).toEqual([627073941, 2735721, 527447040]); // the Python's
+  });
+
+  it("raycasting the client's casters toward fangSun gives the server's shade at >= 99% of 3 000 points", () => {
+    expect(samples.sh7.length).toBe(6);
+    let agree = 0, total = 0;
+    samples.sh7.forEach((c, i) => {
+      const sun = sunOf(c.u);
+      expect(sun[0]).toBeCloseTo(c.sun[0], 4); expect(sun[1]).toBeCloseTo(c.sun[1], 4);
+      const boxes = c.boxes as Box[];
+      const s = new ClientShade(m, boxes);
+      const area = boxes.length ? [vx - 45, vy - 45, vx + 45, vy + 45] : m.play;
+      const pts = points(1000 + i, 500, area);
+      expect(c.depth.length).toBe(500);
+      let mine = 0;
+      pts.forEach(([x, y], k) => {
+        const server = Number(c.depth[k]);
+        if (s.depth(x, y, sun, 2) === server) mine++;
+      });
+      expect(mine / 500, `share ${c.u}${boxes.length ? " + 20 built" : ""}`).toBeGreaterThanOrEqual(0.99);
+      agree += mine; total += 500;
+    });
+    expect(agree / total).toBeGreaterThanOrEqual(0.99);
+    // the cases hold sun, shade and deep shade, and the built case's boxes do shade
+    const all = samples.sh7.map((c) => c.depth).join("");
+    for (const d of "012") expect(all).toContain(d);
+    expect(new ClientShade(m, samples.sh7[5].boxes as Box[]).depth(0, 0, [180, 50]) >= 0).toBe(true);
+  });
+});
+
+describe("light (CL1): the same model as fang_sun.py", () => {
+  it("N13 constants, and the pool's edge is the detection threshold", () => {
+    expect(samples.light).toEqual({ SUN_LIGHT, SHADE_LIGHT, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, T_DETECT });
+    expect(samples.pool_edge).toBe(POOL_EDGE);
+    for (const r of [10, 18]) { expect(pool(r, r)).toBeCloseTo(0.4, 6); expect(pool(r + 0.01, r)).toBe(0); expect(pool(0, r)).toBe(1); }
+    expect(light(false, 0)).toBe(1); expect(light(false, 1)).toBe(0.3); expect(light(false, 2)).toBe(0.15);
+    expect(light(true, 0, [pool(5, 10)])).toBeCloseTo(0.85, 6);
+  });
+
+  it("client light within 0.02 of the server's at 2 000 points x 6 day / night shares", () => {
+    expect(samples.cl1.length).toBe(6);
+    const s = new ClientShade(m);
+    samples.cl1.forEach((c, i) => {
+      const area = c.night || c.torches ? [vx - 60, vy - 60, vx + 60, vy + 60] : m.play;
+      const pts = points(2000 + i, 2000, area);
+      let off = 0;
+      pts.forEach(([x, y], k) => {
+        const pools = c.torches ? samples.lights.map(([lx, ly, r]) => pool(Math.hypot(lx - x, ly - y), r)) : [];
+        const mine = light(c.night, c.night ? 0 : s.depth(x, y, sunOf(c.u), 2), pools);
+        if (Math.abs(mine - c.v[k] / 1000) > 0.02) off++;
+      });
+      expect(off / 2000, `${c.night ? "night" : "day"} ${c.u}`).toBeLessThanOrEqual(0.01); // the SH7 1% shade allowance
+    });
+    const night = samples.cl1.filter((c) => c.night).flatMap((c) => c.v);
+    expect(Math.min(...night)).toBe(MOON_LIGHT * 1000); // moonlight away from the torches
+    expect(Math.max(...night)).toBeGreaterThan(T_DETECT * 1000); // and pools near them
+  });
+});

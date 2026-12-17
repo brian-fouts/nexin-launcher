@@ -5,7 +5,7 @@
 
 export const DAY_S = 300, NIGHT_S = 240 // Normal (fang_maps.DAY_S / NIGHT_S)
 export const SPEEDS: Record<string, number> = { slow: 1.5, normal: 1.0, fast: 0.6 } // time factor f
-export const EL_MIN = 8, EL_MAX = 50, NIGHT_EL = -20
+export const EL_MIN = 10, EL_MAX = 50, NIGHT_EL = -20 // N13: E_min 10 (step 6a)
 export const MOON_EL_MAX = 35 // fang_sun.MOON_EL_MAX (cto SH1/SH6)
 
 export const factor = (speed: string) => SPEEDS[speed] ?? 1
@@ -59,3 +59,23 @@ export function clockAt(t: number, speed: string): [Phase, number, number] {
   if (p < day) return ["dusk", day - p, n + 1]
   return ["night", cyc - p, n + 1]
 }
+
+// --- light (step 6a, N13 / cto CL1): the same model as fang_sun.py; fangShade.test.ts checks it against the server
+export const SUN_LIGHT = 1.0, SHADE_LIGHT = 0.3, DEEP_LIGHT = 0.15, MOON_LIGHT = 0.15, MOON_SHADE_LIGHT = 0.05;
+/** A vampire at a light >= T_DETECT is seen by humans in range (CL2); the drawn pool's edge is exactly this value. */
+export const T_DETECT = 0.4;
+export const POOL_EDGE = 0.6;
+export const BUCKETS = 72; // shade buckets a day (2.5 degrees of azimuth each, SH3)
+
+/** fang_sun.pool: a torch / brazier pool's light d metres from it: 1 at the foot, T_DETECT at the edge R, then 0. */
+export const pool = (d: number, r: number) => (d <= r ? 1 - POOL_EDGE * (d / r) ** 2 : 0);
+
+/** fang_sun.light: by day sun / shade / deep shade by `depth` (casters toward the sun: 0, 1, 2+), by night the moon;
+ *  then the brightest pool. */
+export function light(night: boolean, depth: number, pools: number[] = []): number {
+  const sky = night ? MOON_LIGHT : depth <= 0 ? SUN_LIGHT : depth === 1 ? SHADE_LIGHT : DEEP_LIGHT;
+  return Math.max(sky, ...pools);
+}
+
+/** fang_sun.sun_of: [azimuth, elevation] at day share u (the same at every speed). */
+export const sunOf = (u: number): [number, number] => [90 + 180 * u, EL_MIN + (EL_MAX - EL_MIN) * Math.sin(Math.PI * u)];

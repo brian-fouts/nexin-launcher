@@ -60,7 +60,7 @@ describe("night vision in the scene (art 1.4b)", () => {
     expect(rig.pool[0].distance).toBeCloseTo(TORCH.range * POOL[VAMPIRES].reach, 9);
     aimPool(rig.pool, torches, true, focus, 0, HUMANS);
     expect(rig.pool[0].decay).toBe(2);
-    expect(rig.pool[0].distance).toBeCloseTo(TORCH.range * 1.6, 9);
+    expect(rig.pool[0].distance).toBeCloseTo(TORCH.range * POOL[HUMANS].reach, 9); // step 6a: ends at R (N13 detection edge)
   });
   it("the grade pass grades after tone mapping and sRGB, with nvGrade's terms (saturation, tint, warm keep, vignette)", () => {
     const tm = GRADE_FRAG.indexOf("#include <tonemapping_fragment>"), cs = GRADE_FRAG.indexOf("#include <colorspace_fragment>");

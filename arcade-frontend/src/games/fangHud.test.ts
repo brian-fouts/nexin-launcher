@@ -54,6 +54,36 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect((hud.bar as any).statusHtml).toContain("Vampires");
   });
 
+  it("step 6a: the vampire's shade, hidden and shade-ends warning land in the bottom panel's status box, nothing over the view", () => {
+    const ui = new FangHud(hud);
+    const spy = vi.spyOn(hud, "select");
+    const teams = ["Humans", "Vampires"];
+    const v = { side: 1, hp: 80, max: 80, alive: true, level: 2, light: 0.15, seen_by: null };
+    ui.status("ready", "ready", { ...v, shade: true, hidden: true }, teams);
+    expect(within(dom.hud.all("cmdbar-status")[0], "hud-bottom")).toBe(true);
+    let html = (hud.bar as any).statusHtml as string;
+    expect(html).toContain("In shade"); expect(html).toContain("Hidden");
+    ui.status("ready", "ready", { ...v, shade: false, hidden: false, light: 1 }, teams);
+    html = (hud.bar as any).statusHtml;
+    expect(html).toContain("In the sun"); expect(html).toContain("Visible: in the light");
+    ui.status("ready", "ready", { ...v, shade: true, hidden: false, seen_by: "touch" }, teams);
+    expect((hud.bar as any).statusHtml).toContain("touched or struck");
+    // SH5: the countdown, whole seconds, written once a second (not every tick)
+    const calls = spy.mock.calls.length;
+    ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 7.4 }, teams);
+    ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 7.1 }, teams);
+    expect(spy.mock.calls.length).toBe(calls + 1);
+    expect((hud.bar as any).statusHtml).toContain("Shade ends in 8 s");
+    ui.status("ready", "ready", { ...v, shade: true, hidden: true, shade_end: 1.6, retreat: true }, teams);
+    expect((hud.bar as any).statusHtml).toContain("moving you to shade (2 s)");
+    ui.status("ready", "ready", { ...v, shade: null, hidden: true }, teams);
+    expect((hud.bar as any).statusHtml).toContain("Night: no sun");
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+    // humans never get the vampire rows
+    ui.status("ready", "ready", { side: 0, hp: 80, max: 80, alive: true }, teams);
+    expect((hud.bar as any).statusHtml).not.toContain("In shade");
+  });
+
   it("step 5: food, water, wood, stone are top-bar counters (humans only); hints and notes land in the HUD slots", () => {
     const ui = new FangHud(hud);
     const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);

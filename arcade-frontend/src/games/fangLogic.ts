@@ -168,13 +168,14 @@ export function nvGrade(c: number[], k: number): number[] {
   return tinted.map((v) => v * (l / l2 || 1)); // the grade keeps each pixel's brightness
 }
 
-/** Torch pools by side (art 1.4b): the vampire view gets a firmer edge (falloff from ~80% to ~20% over the outer
+/** Torch pools by side (art 1.4b; step 6a: both end at the light's range R, where the server's pool 1 - 0.6 (d/R)^2
+ *  reaches T_DETECT, so the drawn edge is the detection edge, N13): the vampire view gets a firmer edge (falloff from ~80% to ~20% over the outer
  *  quarter) so it can see where the lit ground ends; the human view keeps the soft pool. three.js point light:
  *  distance `reach` x TORCH.range, decay `decay`. */
 // Vampire pools (art review 4b r2): decay -1.1 grows with distance as fast as the ground's cos(incidence) shrinks, so the
 // ground under the torch is flat to ~0.6 of the radius and then falls 80% -> 20% over ~0.27 of it (three.js's cutoff
 // window); any steeper and a bright ring appears (poolGround). Centre 0.71 on screen at gain 0.155.
-export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.6, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.0, decay: -1.1, gain: 0.155 } };
+export const POOL: Record<number, { reach: number; decay: number; gain: number }> = { [HUMANS]: { reach: 1.0, decay: 2, gain: 1 }, [VAMPIRES]: { reach: 1.0, decay: -1.1, gain: 0.155 } };
 /** three.js's point-light falloff at d metres (the same formula as the shader's getDistanceAttenuation), 1 at d = 1. */
 export function poolFalloff(side: number, d: number, range: number): number {
   const p = POOL[side] ?? POOL[HUMANS], cutoff = p.reach * range;

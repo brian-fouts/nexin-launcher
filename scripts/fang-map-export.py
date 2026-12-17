@@ -8,9 +8,13 @@ samples from the server's sources, so the two never drift.
                                                  same times (vitest fangSun.test.ts checks fangSun.ts)
   arcade-frontend/src/games/fangCrownSamples.json  fang_crowns.samples(): crown-proxy ray hits, misses and grazes
                                                  (vitest fangCrowns.test.ts checks fangCrowns.ts)
+  arcade-frontend/src/games/fangShadeSamples.json  step 6a (cto SH7 + CL1): the server's shade depth and light level at
+                                                 points drawn by a shared PRNG (mulberry32, also in fangShade.ts), so
+                                                 only the answers are stored (vitest fangShade.test.ts)
 
 Usage: scripts/fang-map-export.py [--check]   (--check: exit 1 if either file is out of date; test_shared_art.sh)"""
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -22,6 +26,81 @@ from arcade.games import fang, fang_crowns, fang_maps, fang_sun  # noqa: E402
 OUT = ROOT / "arcade-frontend" / "src" / "games"
 
 
+def mulberry32(seed):
+    """The shared point PRNG (fangShade.ts `mulberry32`): floats in [0, 1), identical in both languages."""
+    a = seed & 0xFFFFFFFF
+
+    def nxt():
+        nonlocal a
+        a = (a + 0x6D2B79F5) & 0xFFFFFFFF
+        t = a
+        t = ((t ^ (t >> 15)) * (t | 1)) & 0xFFFFFFFF
+        t ^= (t + (((t ^ (t >> 7)) * (t | 61)) & 0xFFFFFFFF)) & 0xFFFFFFFF
+        return ((t ^ (t >> 14)) & 0xFFFFFFFF) / 4294967296
+    return nxt
+
+
+SH7_SHARES = (0.05, 0.25, 0.5, 0.75, 0.95)  # cto SH7: 5 day shares + one with 20 built walls / towers
+CL1_SHARES = ((False, 0.05), (False, 0.5), (False, 0.95), (True, 0.1), (True, 0.5), (True, 0.9))  # 3 day + 3 night
+
+
+def points(seed, n, play):
+    r = mulberry32(seed)
+    x0, y0, x1, y1 = play
+    return [(x0 + (x1 - x0) * r(), y0 + (y1 - y0) * r()) for _ in range(n)]
+
+
+def shade_samples():
+    """SH7: 500 points x 6 cases, the exact `shaded()` depth (0 sun, 1 shade, 2 deep); CL1: 2 000 points x 6 shares,
+    the server's light level (x 1000) with the lit pools of a 1v1 match's starter torches."""
+    from arcade.tests.test_fang import game  # the test helper: a seeded 1v1 match
+
+    g = game()
+    m, s = g.m, g.shade
+    play = m["play"]
+    vx, vy = m["village"]["x"], m["village"]["y"]
+    rng = mulberry32(99)
+    built = []
+    for i in range(20):  # 20 walls / towers round the village
+        x, y = vx - 35 + 70 * rng(), vy - 35 + 70 * rng()
+        w, d, h = (4.0, 0.6, 2.8) if i % 3 else (3.0, 3.0, 8.2)
+        built.append([round(x, 2), round(y, 2), round(x + w, 2), round(y + d, 2), h])
+    cases = []
+    for c, u in enumerate(SH7_SHARES + (0.3,)):
+        sun = fang_sun.sun_of(u)
+        boxes = built if c == len(SH7_SHARES) else []
+        keys = [g.add_building(*b) for b in boxes]
+        pts = points(1000 + c, 500, play) if not boxes else points(1000 + c, 500, (vx - 45, vy - 45, vx + 45, vy + 45))
+        cases.append({"u": u, "sun": [round(sun[0], 6), round(sun[1], 6)], "boxes": boxes,
+                      "depth": "".join(str(s.depth(x, y, sun, 2)) for x, y in pts)})
+        for bid in keys:
+            g.nav.remove_building(bid)
+            s.remove(("b", bid))
+            del g.buildings[bid]
+    lights = [lt[:3] for lt in g.lights if lt[3]]
+    light = []
+    for c, (night, u) in enumerate(CL1_SHARES):
+        t = fang_maps.DAY_S + u * fang_maps.NIGHT_S if night else u * fang_maps.DAY_S  # Normal speed
+        on = fang.clock_at(t, "normal")[0] != "day"  # torches burn from dusk to dawn (fang.lights_on)
+        sun = fang_sun.sun_of(u)
+        pts = points(2000 + c, 2000, (vx - 60, vy - 60, vx + 60, vy + 60) if night or on else play)
+        vals = []
+        for x, y in pts:
+            torch = max([fang_sun.pool(math.hypot(lx - x, ly - y), r) for lx, ly, r in lights] if on else [0.0])
+            depth = 0 if night else s.depth(x, y, sun, 2)
+            vals.append(round(1000 * fang_sun.light(night, depth, (torch,))))
+        light.append({"night": night, "u": u, "t": t, "torches": on, "v": vals})
+    return {"lift": fang_shade_mod().LIFT, "cover_r": fang_shade_mod().COVER_R, "roofed": list(fang_shade_mod().ROOFED),
+            "pool_edge": fang_sun.POOL_EDGE, "light": {k: getattr(fang_sun, k) for k in (
+                "SUN_LIGHT", "SHADE_LIGHT", "DEEP_LIGHT", "MOON_LIGHT", "MOON_SHADE_LIGHT", "T_DETECT")},
+            "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light}
+
+
+def fang_shade_mod():
+    from arcade.games import fang_shade
+    return fang_shade
+
+
 def files():
     m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
     sun = {"el_min": fang_sun.EL_MIN, "el_max": fang_sun.EL_MAX, "night_el": fang_sun.NIGHT_EL, "moon_el_max": fang_sun.MOON_EL_MAX,
@@ -30,7 +109,8 @@ def files():
                      for s in fang_sun.samples() for c in [fang.clock_at(s["t"], s["speed"])]]}
     return {OUT / "fangMap.json": fang_maps.export_json(m),
             OUT / "fangSunSamples.json": (json.dumps(sun, indent=1) + "\n").encode(),
-            OUT / "fangCrownSamples.json": (json.dumps(fang_crowns.samples(), separators=(",", ":")) + "\n").encode()}
+            OUT / "fangCrownSamples.json": (json.dumps(fang_crowns.samples(), separators=(",", ":")) + "\n").encode(),
+            OUT / "fangShadeSamples.json": (json.dumps(shade_samples(), separators=(",", ":")) + "\n").encode()}
 
 
 def main(argv):

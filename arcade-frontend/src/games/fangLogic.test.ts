@@ -285,7 +285,8 @@ describe("night vision (art 1.4b)", () => {
     expect(POOL[VAMPIRES]).toEqual({ reach: 1.0, decay: -1.1, gain: 0.155 }); // centre 0.71 on screen (bench, 4b r3)
     const h = (d: number) => poolFalloff(HUMANS, d, R) / poolFalloff(HUMANS, 1, R);
     expect(h(0.5 * R)).toBeLessThan(0.1); // inverse square: soft all the way
-    expect(POOL[HUMANS]).toEqual({ reach: 1.6, decay: 2, gain: 1 });
+    expect(POOL[HUMANS]).toEqual({ reach: 1.0, decay: 2, gain: 1 }); // step 6a: the drawn edge is the detection edge (R)
+    expect(poolFalloff(HUMANS, R + 0.01, R)).toBe(0); expect(poolFalloff(VAMPIRES, R + 0.01, R)).toBe(0);
   });
   it("the grade blends in over the second half of dusk, >= 4 s even at Fast, no pop", () => {
     const f = 0.6, day = DAY_S * f;
