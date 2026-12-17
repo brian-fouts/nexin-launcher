@@ -11,7 +11,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
-import { TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, flameMaterial, groundMaterial, photoMaterial, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
@@ -38,6 +38,8 @@ const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); r
 
 /** The ground chunks are also on this layer: the SH7 shadow-mask camera sees only them in its colour pass. */
 export const MASK_LAYER = 5;
+/** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
+export const GROUND_POOL_GAIN = 0.45;
 
 /** Follow camera: metres up and back (south) of the player, field of view. */
 export const CAM = { up: 17, back: 15, fov: 42 };
@@ -216,6 +218,9 @@ export class FangScene {
   readonly village: VillageView;
   private kit: FangBuildingKit;
   torches: THREE.Vector3[] = [];
+  torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
+  private groundMat: THREE.MeshStandardMaterial | null = null;
+  private poolCol = new THREE.Color(TORCH.color); // linear
   private models = new Map<string, Model | "loading" | "missing">();
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
   private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
@@ -288,6 +293,7 @@ export class FangScene {
   /** The heightfield in CHUNKS x CHUNKS meshes; meadow / forest floor / mud weights from the map's zones and water. */
   private buildGround() {
     const mat = groundMaterial(this.tex);
+    this.groundMat = mat;
     const n = HF.n, sp = WORLD / (n - 1);
     const river = (MAP.water as any[])[0];
     const nearRiver = (x: number, y: number) => {
@@ -450,6 +456,7 @@ export class FangScene {
     const lit = list.filter((l) => l[3] !== 0);
     const up = (r: number) => (r > 12 ? BRAZIER_FLAME : TORCH.flame);
     this.torches = lit.map(([x, y, r]) => at(x, y, up(r ?? 10)));
+    this.torchR = lit.map((l) => l[2] ?? 10);
     if (!lit.length) return;
     const parts = torchParts();
     const flames = lit.map(([x, y, r]) => {
@@ -634,6 +641,7 @@ export class FangScene {
     this.frameNo++;
     this.renderer.info.reset();
     aimPool(this.rig.pool, this.torches, look.torches, this.look, now, viewer.side);
+    this.groundPools(look.torches, viewer.side, now);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
     for (const u of units) {
@@ -667,6 +675,31 @@ export class FangScene {
     this.gradeMat.uniforms.tFrame.value = this.gradeRT.texture;
     this.gradeMat.uniforms.uK.value = look.grade;
     this.renderer.render(this.gradeScene, this.gradeCam);
+  }
+
+  /** Human view (verifier 6a): torch pools drawn on the ground in the server's shape out to each light's R (the
+   *  detection edge), the nearest GROUND_POOLS lit ones; the point lights then skip the ground. Vampire view: the
+   *  point-light pools as approved (art 1.4b), no ground term. */
+  groundPools(on: boolean, side: number, now: number) {
+    const u = this.groundMat?.userData.pools as GroundPools | undefined;
+    if (!u) return;
+    const human = side !== VAMPIRES;
+    u.gPointScale.value = human ? 0 : 1;
+    const n = human && on ? Math.min(GROUND_POOLS, this.torches.length) : 0;
+    let order: number[] | null = null;
+    if (n && this.torches.length > GROUND_POOLS) {
+      const f = this.look;
+      order = this.torches.map((_, i) => i).sort((a, b) => this.torches[a].distanceToSquared(f) - this.torches[b].distanceToSquared(f));
+    }
+    for (let i = 0; i < GROUND_POOLS; i++) {
+      const p = u.gPoolPos.value[i], c = u.gPoolCol.value[i];
+      if (i >= n) { p.w = 0; continue; }
+      const k = order ? order[i] : i, t = this.torches[k], fh = t.y - ground(t.x, -t.z);
+      p.set(t.x, t.y, t.z, this.torchR[k]);
+      const fl = Math.sin(now * 0.011 + k) * 0.5 + Math.sin(now * 0.023 + k * 2) * 0.3 + Math.sin(now * 0.0047) * 0.2;
+      const e = GROUND_POOL_GAIN * (TORCH.intensity / Math.max(1, fh * fh)) * (1 + TORCH.flicker * fl); // the point light's irradiance at its foot
+      c.set(this.poolCol.r * e, this.poolCol.g * e, this.poolCol.b * e);
+    }
   }
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */

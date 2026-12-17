@@ -62,9 +62,28 @@ function worldVaryings(shader: { vertexShader: string; fragmentShader: string })
  * sampled at its real size twice (a turned, offset second sample at 0.37x mixed by noise breaks the repeat) and
  * graded by a large-scale noise (patches tens of metres across).
  */
+/** Torch pools drawn on the ground itself in the human view (verifier 6a): the server's pool shape 1 - 0.6 (d/R)^2 out
+ *  to R, then gone by R (a short smoothstep from 0.94 R), so the drawn edge IS the detection edge. Up to GROUND_POOLS
+ *  lit lights; the point lights then leave the ground alone (gPointScale 0) and light only what stands on it. */
+export const GROUND_POOLS = 24
+export const GROUND_POOL_EDGE = 0.94
+/** The ground pool's shape at d / R = x (the shader's maths): 1 - 0.6 x^2, faded out over [GROUND_POOL_EDGE, 1]. */
+export function groundPoolShape(x: number): number {
+  const t = Math.min(1, Math.max(0, (x - GROUND_POOL_EDGE) / (1 - GROUND_POOL_EDGE)))
+  return Math.max(0, 1 - 0.6 * x * x) * (1 - t * t * (3 - 2 * t))
+}
+export interface GroundPools { gPoolPos: { value: THREE.Vector4[] }; gPoolCol: { value: THREE.Vector3[] }; gPointScale: { value: number } }
+
 export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0 })
+  const pools: GroundPools = {
+    gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz world, w = R (0 off)
+    gPoolCol: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector3()) }, // linear colour x irradiance at the centre
+    gPointScale: { value: 1 },
+  }
+  m.userData.pools = pools
   const u = {
+    ...pools,
     gD0: { value: tex.get('meadow_diff.jpg') }, gN0: { value: tex.get('meadow_nor.jpg', false) },
     gD1: { value: tex.get('forest_diff.jpg') }, gN1: { value: tex.get('forest_nor.jpg', false) },
     gD2: { value: tex.get('mud_diff.jpg') }, gN2: { value: tex.get('mud_nor.jpg', false) },
@@ -76,6 +95,7 @@ export function groundMaterial(tex: TexCache): THREE.MeshStandardMaterial {
     worldVaryings(shader)
     shader.fragmentShader = `varying vec3 vMix;
 uniform sampler2D gD0, gN0, gD1, gN1, gD2, gN2; uniform vec3 gScale;
+uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec3 gPoolCol[${GROUND_POOLS}]; uniform float gPointScale;
 vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 0.77); }
 ` + shader.fragmentShader
       .replace('#include <map_fragment>', `
@@ -90,6 +110,19 @@ vec2 fangTurn(vec2 p){ return mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + vec2(0.31, 
   vec3 alb = c0 * w.x + c1 * w.y + c2 * w.z;
   alb *= 0.86 + 0.26 * big;
   diffuseColor.rgb *= alb;`)
+      .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replace(
+        'getPointLightInfo( pointLight, geometryPosition, directLight );',
+        'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color *= gPointScale;'))
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  vec3 fangPool = vec3(0.0);
+  for (int i = 0; i < ${GROUND_POOLS}; i++) {
+    vec4 pp = gPoolPos[i];
+    if (pp.w <= 0.0) continue;
+    float x = length(vFangWp.xz - pp.xz) / pp.w;
+    float t = clamp((x - ${GROUND_POOL_EDGE.toFixed(2)}) / ${(1 - GROUND_POOL_EDGE).toFixed(2)}, 0.0, 1.0);
+    fangPool = max(fangPool, gPoolCol[i] * max(0.0, 1.0 - 0.6 * x * x) * (1.0 - t * t * (3.0 - 2.0 * t)));
+  }
+  reflectedLight.directDiffuse += fangPool * BRDF_Lambert(material.diffuseColor);`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
   roughnessFactor = mix(roughnessFactor, 0.72, w.z * 0.6);`)
       .replace('#include <normal_fragment_maps>', `
