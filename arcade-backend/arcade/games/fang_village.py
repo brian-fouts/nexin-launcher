@@ -70,9 +70,9 @@ NEST_CLEAR = 4.0  # nobody builds on a nest spot
 WORKER_HP, SOLDIER_HP = 30, 50
 BOW_DMG, BOW_CD, BOW_R, TOWER_R = 8, 2.0, 25.0, 30.0
 ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
-# The soldier's shoot clip (art 5.7): 2.03 s, the arrow leaves the string 1.43 s in. A shot holds state 8 for the clip
+# The soldier's shoot clip (art 5.7, round 2): 2.07 s, the arrow leaves the string 1.43 s in. A shot holds state 8 for the clip
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
-SHOOT_S, LOOSE_S = 2.03, 1.43
+SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
 STUCK_S, STUCK_M = 1.0, 0.3  # I2b: a walker that got less than STUCK_M closer to its next waypoint in STUCK_S
 # (and passed none) asks for a new path

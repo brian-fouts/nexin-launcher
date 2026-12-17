@@ -926,7 +926,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      are pushed out. K2: the vampire static holds only buildings the vampires have seen (starter village counts),
      cached and keyed by its payload (hidden changes never resend). T2: herds counted once per tick, the sight pass's
      unit grid reused for hunting and bells.
-   - Shooting follows the soldier's clip (art 5.7): state 8 held 2.03 s, the arrow leaves 1.43 s in (fx `lo` ms) and
+   - Shooting follows the soldier's clip (art 5.7): state 8 held 2.07 s (artist round 2), the arrow leaves 1.43 s in (fx `lo` ms) and
      the hit lands with the drawn arrow.
    - Buildings: the artist's kit (`art/fangBuildings.ts`) replaces the placeholder kit: site1/site2/built/damaged/
      rubble per stage and HP, stone tiers, gate and watchtower casting their server box (proxy). One `BatchedMesh` per

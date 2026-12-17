@@ -13,9 +13,9 @@ export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hi
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9 } as const;
 /** The loads a worker carries (state 10 + k): the worker clips carry_<load> (art 5.7). */
 export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
-/** The soldier's shoot clip (art 5.7): 2.03 s long, the arrow leaves the string 1.43 s in (the server holds state 8
+/** The soldier's shoot clip (art 5.7, round 2): 2.07 s long, nocked at 0.60 s, the arrow leaves the string 1.43 s in (the server holds state 8
  *  for the clip and spawns the arrow at the loose; fx "arrow" carries the wait as `lo`). */
-export const SOLDIER_LOOSE = 1.43, SHOOT_CLIP_S = 2.03;
+export const SOLDIER_LOOSE = 1.43, SHOOT_CLIP_S = 2.07;
 /** Clips played once (then held / handed back to the state's clip); the rest loop. */
 export const ONE_SHOT = new Set(["attack", "shoot", "hit", "die"]);
 /** Step 5 states (fang_village): 10 + k carrying load k, 20 + k working node k (k: 0 wood, 1 stone, 2 water, 3 berries). */

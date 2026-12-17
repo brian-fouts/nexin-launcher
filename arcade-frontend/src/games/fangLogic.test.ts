@@ -398,7 +398,7 @@ describe("art 5.7: the artist's villagers, their clips and the bow's loose", () 
     expect([...ONE_SHOT].sort()).toEqual(["attack", "die", "hit", "shoot"]);
     expect([24, 7, 8].map((st) => clipFor(KIND.villager, st))).toEqual(["butcher", "build", "shoot"]);
     expect(SOLDIER_LOOSE).toBe(1.43);
-    expect(SHOOT_CLIP_S).toBeGreaterThan(SOLDIER_LOOSE);
+    expect(SHOOT_CLIP_S).toBe(2.07); // artist round 2 (the server holds state 8 as long: fang_village.SHOOT_S)
   });
 });
 

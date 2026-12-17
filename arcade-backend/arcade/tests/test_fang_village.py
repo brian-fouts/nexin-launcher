@@ -738,7 +738,7 @@ def test_a_shot_holds_the_shoot_clip_and_the_arrow_hits_only_after_the_loose(): 
     run(g, 1.0, until=lambda: any(e["k"] == "arrow" for e in g.fx))
     e = [e for e in g.fx if e["k"] == "arrow"][0]
     f = fang_maps.time_factor(g.speed)
-    assert e["lo"] == round(fv.LOOSE_S * f * 1000) and fv.LOOSE_S == 1.43 and fv.SHOOT_S == 2.03
+    assert e["lo"] == round(fv.LOOSE_S * f * 1000) and fv.LOOSE_S == 1.43 and fv.SHOOT_S == 2.07
     t0 = g.t
     v.mx = v.my = 0
     run(g, e["lo"] / 1000 + e["fl"] - 0.15)
