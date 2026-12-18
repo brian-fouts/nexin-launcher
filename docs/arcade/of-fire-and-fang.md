@@ -989,7 +989,18 @@ arcs not. Every number re-derives by hand from these formulas.
   a human 1 m behind a 0.6 m wall stays safe, as with claws). *Built for claws (game-dev, 2026-12-18): `reach_blocked` in
   fang_vampire: a posted archer is never a melee foe (`_foes`) and never struck; a solid building on the line between
   the centres stops the blow (a gate only while no human stands in its passage); bots and beasts drop such a target.
-  Applies to every melee blow (both sides); wings reuse it.* Every wing hit goes through `hurt()` like a blow
+  Applies to every melee blow (both sides); wings reuse it.*
+  **Gate ruling (game-designer, 2026-12-18): ACCEPTED as built: a gate is open to blows only while a human stands in
+  its footprint (the 2 x 1-cell passage).** Math: a passing human crosses the 2 m deep passage in 0.67 s at 3 m/s
+  (0.95 s laden), under one strike (1 s), so a vampire waiting at a gate lands ≤ 1 blow per pass, and only on a human
+  who is in the gate and fair game anyway. N8's prepared night has everyone inside by dusk, so no one is in a gate
+  at night and every gate is shut: margins M (1v1 L3 wood 4.02, L8 wood 1.39, L8 stone 4.09; k_V 2 2.68 / 2.66;
+  lowest mix 1.43 / 1.48) are unchanged; they count archers only, and arrows are not melee blows. Breach time is
+  unchanged (blows on the gate itself are never blocked). Symmetric cost to humans: soldiers inside can't melee a
+  vampire battering a shut gate unless one steps into the passage, which opens it for both (same as walls today).
+  The client rule (open while a human is within 3.5 m) is rejected: anyone guarding a gate from inside would open
+  it, so the vampire could strike through it, which makes gates weaker than walls and breaks the H1 turtle. Client
+  and server must use the server rule; the client shows no open/closed state (no indicator). Every wing hit goes through `hurt()` like a blow
   (count_hit, kill credit, dmg_log, breaks a burn or build channel; the step 10 R1 lesson).
 - **A press with nothing in reach does nothing and starts no cooldown**; the HUD hint slot says "Nothing in wing
   reach (2.2 m)". Being hit plays the wing flinch and resets no cooldown.
