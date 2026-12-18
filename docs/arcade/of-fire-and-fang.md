@@ -580,6 +580,24 @@ margin ≥ 1.2.
   vampire's own eyes see 30 m from shade; the player also sees through its creatures: bear 25 m, boar 20 m, wolf 35 m.
   Shade and darkness never hide humans from vampires.
 - Bell: rung when a villager within 20 m sees a vampire or creature; heard by humans within 120 m (village-wide).
+- **Knowledge numbers (step 7 review, game-designer 2026-12-18; all x speed factor where timed):**
+  - Built sight matches the table above: humans 40 / 8 / 30 m (day / night unlit / lit pool), vampires 30 / 40 / 50 m;
+    a manned tower eye sits at 8.2 + 1.6 m and adds 15 m.
+  - **Forest 15 m confirmed:** a sight ray may cross 15 m of canopy (= the L3 safe sun hop, 13 m, plus a body), so a
+    woodcutter at the forest edge sees one hop deep, and a vampire one hop inside the trees is out of sight by day.
+  - **Report range 10 m confirmed** (to a hero or a bell, about talking distance). The bell itself still rings when a
+    villager within 20 m of it sees a vampire or creature (BELL_SEE, the table above). Report delay = walk time:
+    a sighting at the wood (45 m) reaches the storehouse hero in ~12 s at 3 m/s, at the quarry (105 m) in ~32 s, and
+    from a herd zone (~95 m) in ~28 s, all under one sixth of a night. Information travels, it is never instant.
+  - **Missing notice 60 s at dusk / night, 120 s by day confirmed.** By day 120 s is longer than the longest normal
+    trip (stone: 105/3 + 5 + 105/2.1 = 90 s), so no false alarms. At night 60 s gives a vampire a quarter of the night
+    before a hidden kill is missed.
+  - **Last-known markers kept one day-night cycle (540 s) confirmed**, the same as evidence (below).
+  - **Names unique per match:** the 30-name list repeats at S0 > 30 (6v6 has 48 + 6 heroes), and two "Ada is missing"
+    lines would be ambiguous. On a repeat add a number: "Ada", then "Ada 2" (or extend the list to the 60-villager cap).
+  - **Wording:** "<name> is missing (last seen <place>)", "<name> is back", "<name> saw the vampire <place>, <age> s ago"
+    (age = now minus the sighting, so a late report reads as late). Place = "near the <landmark>" or "<sector> of the
+    village", never coordinates.
 - Evidence lasts until the end of the next day (≤ 540 s), cap 40 (oldest removed first). Its direction points to
   the vampire's nest at the time of the kill, ±20°.
 
@@ -720,6 +738,11 @@ corridor x 209-227.
   y ~210.4: A gap 10.8 m, unlinked 11-69). Take whichever passes the camera rule and SH10 with the most linked
   buckets; (3) is the accepted fallback. Up to 3 casters per lumpy rock still applies. Record per bucket the
   unlinked buckets and gap; walks, kills, lanes, mask 8/8 and B/C 72/72 unchanged.
+
+**Roofed Hollow doorway (owner choice, 2026-12-18):** 0-3.4 m in from each Hollow lip is always shade (roofed cover).
+The game-dev builds it. Check afterwards (level-designer re-runs SH10): A's worst sunlit gap stays 8-13 m and larger
+than B's 6.0 m. The doorway shade may close the 2.0 m A1/A2 midday crossing (fine); if it pulls A's worst gap below
+8 m, A becomes as safe as B and the near area loses its risk, so a FAIL.
 
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
