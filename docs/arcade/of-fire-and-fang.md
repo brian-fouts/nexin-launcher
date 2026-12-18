@@ -1366,6 +1366,28 @@ hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
    The drag lines go in the HUD slots, never over the view.
 7. N8 / N10 numbers unchanged (T_c minimum 22 s hidden): `test_fang_balance.py` passes untouched.
 
+**N16 Built (game-dev, 2026-12-18)**, also fixing the owner's "drag looks wrong, gets stuck" (fixed 3 s drag ran
+with `_free` and no body check: 1/38 bodies and 2/38 vampires ended on unwalkable cells, a blocked step froze both,
+the body kept its fall offset and the vampire backed through it):
+- Start: the vampire steps to the grip, `GRIP_M` 0.9 m from the body, facing it (the facing nearest its bearing
+  whose stand is nav-walkable); the body stays at its fall spot (moved to the nearest walkable cell only if it fell on
+  a cell no path leaves). Each tick the move input turns it (<= 270 deg/s, only onto a walkable grip) to face away
+  from the move and steps at 1.0 m/s x f, whole step then x then y like `_move`; vampire and body both `_free_nav`,
+  the young vampire's `step_ok`. A blocked step just doesn't move; no state freezes.
+- Snapshot for F6 (map frame: metres x east, y north; degrees ccw from east): vampire row state 31 dragging / 32
+  covering; the body row's x, y IS the grip point (vampire + 0.9 m along the vampire's `a`), its `a` = vampire `a` +
+  180; view `dr`: `[[vampire uid, body uid, actual speed m/s of match clock x 10]]` (0 when blocked or idle), sent only
+  when this view shows both rows and the true body row (K1). Own vampire `me.drag`: `[body uid, m from fall spot x 10]`.
+- K1: humans who don't see the vampire keep the last-seen row (captured before the grip snap); the 2 m check uses
+  the last-seen spot; a body moved off it shows gone (`hrow = []`, never re-captured). A jump on reveal is
+  accepted: a human who first sees the vampire mid-drag sees the body leap from the last-seen to the true spot.
+- Drop moves the evidence as a new piece (new id: a human who knew the old one learns nothing of the new spot), bearing
+  recomputed toward the nest at the kill (stored server-side), same +-20 deg per-body offset.
+- Bot: spot = 16 bearings x 4, 6, 8, 10 m from the fall spot, unlit, >= 8 m from seen humans, farthest from them then
+  nearest the nest bearing; drag on a nav path <= 10 s, cover; drop + N12 break-off if a seen human is < 8 m.
+- Wings (N15 Q / G) are not built yet: nothing to block. Tests in `test_fang_vampire.py` (N16 1-5, random steered
+  drags near rocks and walls), `fangHud.test.ts` (keys, HUD slots), `fangLogic.test.ts` (tiles).
+
 ### Step 6b Built (level-designer, 2026-12-18): nest occluders, tuning record
 
 Map hash `367afe74b6397128` (fangMap.json, test_fang.py PINNED_MAP_HASH, fangLogic.ts FANG_MAP_HASH). Economy
