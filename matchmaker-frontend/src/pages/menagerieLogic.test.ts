@@ -61,12 +61,13 @@ describe('menagerie', () => {
   it('only beasts the owner allows (each has an attack animation); the boar only as Of Fire and Fang\'s creature', () => {
     for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake', ...(c.beast ? ['boar'] : [])]).toContain(c.species)
   })
-  it('Of Fire and Fang creatures: bear, boar and wolf flagged for the look check, each its own beast', () => {
+  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and wolf flagged, boar owner-OK', () => {
     for (const k of ['bear', 'boar', 'wolf'] as const) {
       const c = ALL.find((x) => x.id === `fang-${k}`)!
       expect(c.beast).toBe(k)
       expect(c.species).toBe(k)
-      expect(c.review).toMatch(/Enchanted/)
+      if (k === 'boar') expect(c.review).toBeUndefined() // owner OK 2026-12-18
+      else expect(c.review).toMatch(/Enchanted/)
     }
   })
   it('characters: walk and run are gaits, idle is Stand still, Die last', () => {
