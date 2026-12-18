@@ -215,7 +215,7 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
     const got = sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName.jaw.matrixWorld)
     for (let i = 0; i < 16; i++) expect(Math.abs(got.elements[i] - rest.elements[i])).toBeLessThan(1e-3)
     const u = ((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
-    expect(u.uFangMouth.value).toBe(k === 'wolf' ? 1 : 0)
+    expect(u.uFangMouth.value).toBe(k === 'wolf' ? 2 : 0) // 2: shaded as the living muzzle
     ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
     for (let i = 0; i < 90; i++) b.animal.update(1 / 30)
     expect(u.uFangMouth.value).toBe(0) // up again: the real mouth
@@ -238,6 +238,55 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
     expect(up - rolled).toBeGreaterThanOrEqual(0.3) // the push up takes its time after the roll
     b.dispose()
   }, 30000)
+})
+
+const headRollDeg = (b: Beast) => { const x = new THREE.Vector3(); skOf(b).byName.head.matrixWorld.extractBasis(x, new THREE.Vector3(), new THREE.Vector3()); return Math.asin(Math.min(1, Math.abs(x.normalize().y))) / RAD }
+const bodyRollDeg = (b: Beast) => Math.asin(Math.min(1, sideAxisY(b))) / RAD
+const walkOn = (b: Beast) => (b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
+
+describe('lying transitions in the game\'s order (round 5 ruling: Lie then Sleep turned the face up)', () => {
+  type Step = 'lie' | 'sleep' | 'walk'
+  /** Plays the steps (each settled: 4 s lying, 2.4 s walking), calling `each` every frame with the step. */
+  async function run(k: BeastKind, steps: Step[], each: (b: Beast, step: Step, t: number) => void = () => {}) {
+    const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(2, 0, -1), heading: 0.7, ground: () => 0 })
+    for (let i = 0; i < 20; i++) b.animal.update(1 / 30)
+    const nose = noseOf(b)
+    const r = (b.animal as unknown as { render: { update(): void } }).render
+    for (const s of steps) {
+      if (s === 'walk') walkOn(b); else void b.animal.play(s)
+      for (let i = 0; i < (s === 'walk' ? 72 : 120); i++) { b.animal.update(1 / 30); r.update(); each(b, s, (i + 1) / 30) }
+    }
+    return { b, nose }
+  }
+  const settled = (b: Beast, nose: number[]) => ({ ...snoutAngles(b, nose), roll: headRollDeg(b) })
+  it.each(KINDS)('%s: Lie then Sleep settles exactly as Lie (snout, head roll), jaw shut, and as Sleep from standing', async (k) => {
+    const lie = await run(k, ['lie']), a = settled(lie.b, lie.nose)
+    const ls = await run(k, ['lie', 'sleep']), b = settled(ls.b, ls.nose)
+    const st = await run(k, ['sleep']), c = settled(st.b, st.nose)
+    for (const x of [b, c]) {
+      expect(Math.abs(x.pitch - a.pitch)).toBeLessThan(3)
+      expect(Math.abs(x.yaw - a.yaw)).toBeLessThan(3)
+      expect(Math.abs(x.roll - a.roll)).toBeLessThan(3)
+      expect(x.pitch).toBeLessThan(10)
+    }
+    const sk = skOf(ls.b), hi = sk.bones.indexOf(sk.byName.head)
+    const rest = sk.inverses[hi].clone().multiply(sk.inverses[sk.bones.indexOf(sk.byName.jaw)].clone().invert()).multiply(new THREE.Matrix4().makeRotationX(JAW_SHUT[k]))
+    const got = sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName.jaw.matrixWorld)
+    for (let i = 0; i < 16; i++) expect(Math.abs(got.elements[i] - rest.elements[i])).toBeLessThan(1e-3)
+    for (const x of [lie, ls, st]) x.b.dispose()
+  }, 60000)
+  for (const steps of [['lie', 'walk'], ['lie', 'sleep', 'walk'], ['sleep', 'walk']] as Step[][]) it.each(KINDS)(`%s ${steps.join(' -> ')}: every frame the head rolls with the body (upright while belly down), the snout never cranes up`, async (k) => {
+    let nose: number[] = [], worst = { roll: 0, pitch: -90 }
+    const { b } = await run(k, steps, (bb, s, t) => {
+      if (!nose.length) nose = noseOf(bb) // (first frame: still standing)
+      if (s === 'sleep' && t > 1.5) return
+      worst.roll = Math.max(worst.roll, headRollDeg(bb) - bodyRollDeg(bb))
+      worst.pitch = Math.max(worst.pitch, snoutAngles(bb, nose).pitch)
+    })
+    expect(worst.roll).toBeLessThan(25) // the head never rolls more than 25 deg past the body (round 6: at most 21)
+    expect(worst.pitch).toBeLessThan(10)
+    b.dispose()
+  }, 60000)
 })
 
 describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', () => {
@@ -311,7 +360,7 @@ describe('dead wolf mouth: no tooth or gum shows (round 2 ruling, lips drawn bac
     const out = patchMouth(src)
     expect(out).toContain('uniform float uFangMouth;')
     expect(out).toContain('if (uFangMouth > 0.5 && painted < 0.5 && mat > 1.5 && mat < 5.5) { mat = 2.0; fangM = 1.0; }')
-    expect(out).toMatch(/if \(fangM > 0\.5\) \{ alb = vec3\(0\.090\) \* uFangGrade\.x;/)
+    expect(out).toMatch(/if \(fangM > 0\.5\) \{ alb = vec3\(uFangMouth > 1\.5 \? 0\.900 : 0\.090\) \* uFangGrade\.x;.*gWrap = uFangMouth > 1\.5 \? 1\.0 : 0\.0;/)
     expect(() => patchMouth('void main() {}')).toThrow()
   })
 })

@@ -1300,6 +1300,17 @@ stand differs only within run-to-run noise.
   out, torso flat).
 - Boar flag stays on until 1-3 pass.
 
+**Built: lying round 6 (fixes for the round 5 ruling).** Lie then Sleep: the side-lying body and head are posed once a
+frame from the combined Lie + Sleep weight, on a shadow of the posture that carries Lie's clock and fold springs (Sleep
+pressed while lying replaced Lie with a fresh posture: the boar's body bobbed and its head settled face up); settled it
+equals Lie (tests: snout, yaw and head roll within 3 deg of Lie, snout under 10 deg up, jaw shut). The head's roll
+follows the body's roll, not the sink, and getting up its roll spring follows the posture (no head left on its cheek as
+the body rises); test: every frame of Lie / Lie-Sleep / Sleep then get up, the head never rolls more than 25 deg past
+the body (at most 21) and the snout never cranes over 10 deg up. Alive the neck is no longer locked to the head (only
+the jaw), so the boar's neck and chest no longer balloon getting up. Wolf: legs stay gathered while belly down (no
+inner-thigh flap getting up); its lying mouth gaps are shaded as its pale muzzle, wrap-lit. Review strips (all four
+game sequences plus lie down, three kinds, wide and zoomed) and head close-ups: `nexin-review/fang-carcass-r6/`.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
