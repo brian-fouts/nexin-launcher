@@ -68,6 +68,13 @@ TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
 COMMAND_R = 30.0  # orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
+# --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
+MAX_SITES = 24  # unbuilt (paid) sites per player: a 22-wall ring + a gate
+PLACE_RATE = 4  # place acts per player per second (refused ones counted too)
+SOLID_WS = 1.0  # worker-seconds after which a paid site stops being a ghost (nav block, shade box, can be hit)
+SITE_HP0 = 0.1  # a site's HP = max x (SITE_HP0 + (1 - SITE_HP0) x progress)
+FACINGS = 4  # f 0-3: yaw f x 90 deg; the door / ladder side (the model's +z face) is DOOR_DIR[f]
+DOOR_DIR = ((0, -1), (1, 0), (0, 1), (-1, 0))  # f 0 south, 1 east, 2 north, 3 west (map +y north)
 
 # --- N5 soldiers ------------------------------------------------------------------------------------------------------
 WORKER_HP, SOLDIER_HP = 30, 50
@@ -98,13 +105,16 @@ BUILDING, SHOOTING = 7, 8
 
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
-                 "light", "bell_at", "post", "door", "box")
+                 "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid")
 
-    def __init__(self, bid, kind, x0, y0, x1, y1, along_x=True):
+    def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
         self.x0, self.y0, self.x1, self.y1 = x0, y0, x1, y1
         self.cx, self.cy = (x0 + x1) / 2, (y0 + y1) / 2
-        self.along_x = along_x
+        self.f = f
+        self.along_x = f % 2 == 0  # RO1: the footprint, shade box and occluder come from the swapped (w, d)
+        self.owner, self.owner_uid = owner, owner_uid  # the player who paid for it (cap, cancel)
+        self.solid = False  # a ghost until its first worker-second (N4): no nav block, no shade, can't be hit
         self.stone = False
         self.hp = self.max = HP.get(kind, 300)
         self.work = 0.0
@@ -121,9 +131,14 @@ class Building:
             return 3
         return min(2, int(3 * self.work / BUILD_S.get(self.kind, 1.0)))
 
+    def progress(self):
+        return 1.0 if self.done else min(1.0, self.work / BUILD_S.get(self.kind, 1.0))
+
     def row(self):
+        """[bid, kind, x0, y0, x1, y1, stone, stage, hp %, f, owner's hero uid (0 none), solid]."""
         return [self.bid, KINDS.index(self.kind) if self.kind in KINDS else 0, round(self.x0, 1), round(self.y0, 1),
-                round(self.x1, 1), round(self.y1, 1), int(self.stone), self.stage(), round(100 * self.hp / self.max)]
+                round(self.x1, 1), round(self.y1, 1), int(self.stone), self.stage(), round(100 * self.hp / self.max),
+                self.f, self.owner_uid, int(self.solid)]
 
 
 def shade_box(kind, cx, cy, along_x):
@@ -165,6 +180,8 @@ class Village:
         self.carcasses = {}
         self._herds = None  # (tick_no, per-herd animal lists): T2, built once a tick
         self._hunters = None  # dead animal uid -> the hunter butchering it
+        self._place_t = {}  # pid -> the times of its place acts in the last second (PLACE_RATE)
+        self._to_solid = []  # sites that reached their first worker-second this tick (one nav bump for all, RO4)
 
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
@@ -277,14 +294,11 @@ class Village:
         j0 = round((y - oy) / c - d / 2)
         return ox + i0 * c, oy + j0 * c, ox + (i0 + w) * c, oy + (j0 + d) * c
 
-    def can_place(self, kind, x, y, along_x=True, hero=None):
-        """None when `kind` may stand there now, else the reason (the HUD hint slot shows it)."""
+    def can_place(self, kind, x, y, along_x=True, hero=None, owner=None):
+        """None when `kind` may stand there now, else the reason (the HUD hint slot shows it). Order (RO4 S2): the
+        spot, then the caps (MAX_SITES for `owner`, buildings, lights), then the stock."""
         if kind not in COST:
             return "unknown"
-        if len(self.buildings) >= self.MAX_BUILDINGS:
-            return "Building limit reached (200)"
-        if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
-            return "Light limit reached (32)"
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
         px0, py0, px1, py1 = self.play
         if not (px0 + 2 <= x0 and x1 <= px1 - 2 and py0 + 2 <= y0 and y1 <= py1 - 2):
@@ -294,6 +308,8 @@ class Village:
         cells = self.nav._cells_in_rect(x0, y0, x1, y1)
         if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values() if b.kind in NAV_FREE):
             return "Blocked: a torch stands there"
+        if any(b.x0 < x1 and x0 < b.x1 and b.y0 < y1 and y0 < b.y1 for b in self.buildings.values()):
+            return "Blocked: pick open ground"  # a ghost site blocks no nav, but nothing is built on top of it
         if not cells or any(not self.nav.walk[k] or self.nav.gate[k] or self.nav.water[k] for k in cells):
             return "Blocked: pick open ground"
         for a in self.m["nest_areas"]:
@@ -306,6 +322,12 @@ class Village:
             if u.alive and (u.side == HUMANS or u.uid in seen) and \
                     x0 - 0.5 <= u.x <= x1 + 0.5 and y0 - 0.5 <= u.y <= y1 + 0.5:
                 return "Someone is standing there"
+        if owner is not None and sum(1 for b in self.buildings.values() if b.owner == owner and not b.done) >= MAX_SITES:
+            return "Too many building sites"
+        if len(self.buildings) >= self.MAX_BUILDINGS:
+            return "Building limit reached (200)"
+        if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
+            return "Light limit reached (32)"
         if not self._afford(COST[kind]):
             return "Not enough " + " and ".join(k for k, n in COST[kind].items() if self.res[k] < n)
         return None
@@ -317,9 +339,12 @@ class Village:
         for k, n in cost.items():
             self.res[k] -= n
 
-    def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None):
-        """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand."""
-        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero) is not None:
+    def place_building(self, kind, x, y, along_x=True, done=False, pay=False, hero=None, f=None, owner=None):
+        """Put a building (a site, or `done`) on the grid; None past a cap or where it can't stand. `f` (0-3) the
+        facing (default: 0 along x, 1 across); a site is a ghost (no nav, no shade) until its first worker-second."""
+        f = (0 if along_x else 1) if f is None else f
+        along_x = f % 2 == 0
+        if (pay or hero is not None) and self.can_place(kind, x, y, along_x, hero, owner) is not None:
             return None
         if len(self.buildings) >= self.MAX_BUILDINGS or (kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS):
             return None
@@ -327,13 +352,9 @@ class Village:
             self._pay(COST[kind])
         x0, y0, x1, y1 = self.footprint(kind, x, y, along_x)
         bid = self._new_bid()
-        b = Building(bid, kind, x0, y0, x1, y1, along_x)
+        b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else 0)
         self.buildings[bid] = b
-        if kind in NAV_FREE:
-            self.posts[bid] = (b.cx, b.cy)
-        else:
-            self.nav.add_building(bid, x0, y0, x1, y1, 0.0, gate=kind == "gate")
-        self._push_out(b)
+        b.hp = b.max * SITE_HP0
         b.door = self._door(b)
         self.static_version += 1
         if self.started:
@@ -341,6 +362,53 @@ class Village:
         if done:
             self._complete(b, quiet=True)
         return b
+
+    def _solidify(self, b, bump=True):
+        """A ghost site turns solid (N4, RO4): nav block (posts for torches), units in the footprint step out, its
+        SH2 shade box (SH4 dynamic layer). `bump`: one nav_version bump (a batch bumps once for all)."""
+        if b.solid:
+            return
+        b.solid = True
+        if b.kind in NAV_FREE:
+            self.posts[b.bid] = (b.cx, b.cy)
+        else:
+            self.nav.add_building(b.bid, b.x0, b.y0, b.x1, b.y1, 0.0, gate=b.kind == "gate", bump=bump)
+        self._push_out(b)
+        box = shade_box(b.kind, b.cx, b.cy, b.along_x)
+        if box:
+            b.box = box
+            self.shade.add_box(("b", b.bid), *box)
+        self.static_version += 1
+
+    def _solidify_batch(self):
+        """RO4: every site that reached its first worker-second this tick, with one nav_version bump."""
+        if not self._to_solid:
+            return
+        batch, self._to_solid = self._to_solid, []
+        for b in batch:
+            if b.bid in self.buildings:
+                self._solidify(b, bump=False)
+        self.nav.nav_version += 1
+
+    def cancel_site(self, pid, bid):
+        """N4: a player's own unbuilt site goes; 100% of its cost back before work starts, else floor((1 - progress)
+        x cost) per good. Anything else (built, another player's, unknown) is a no-op (S2). True when cancelled."""
+        b = self.buildings.get(bid)
+        if b is None or b.done or b.owner != pid:
+            return False
+        left = 1.0 - b.progress() if b.work > 0 else 1.0
+        for k, n in COST[b.kind].items():
+            self.res[k] += math.floor(left * n + 1e-9)
+        self.destroy_building(bid)
+        return True
+
+    def _place_rate_ok(self, pid):
+        """PLACE_RATE place acts per player per second; every act counts, refused or not (RO4)."""
+        ts = [t for t in self._place_t.get(pid, ()) if self.t - t < 1.0]
+        ok = len(ts) < PLACE_RATE
+        ts.append(self.t)
+        self._place_t[pid] = ts[-PLACE_RATE * 2:]
+        return ok
 
     def _push_out(self, b):
         """Units the new footprint covers (hidden ones: can_place doesn't see them) step to the nearest free cell
@@ -368,8 +436,9 @@ class Village:
         return self.bid_seq
 
     def _door(self, b):
-        """A walkable spot next to the footprint, on the side facing the village centre."""
-        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        """A walkable spot next to the footprint on its door / ladder side (RO1: DOOR_DIR[f], the model's +z face);
+        another side only when that one is blocked."""
+        dx, dy = DOOR_DIR[b.f]
         best = None
         for k in self.nav._cells_in_rect(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3):
             if not self.nav.walk[k]:
@@ -377,7 +446,9 @@ class Village:
             cx, cy = self.nav.center(k)
             if b.x0 < cx < b.x1 and b.y0 < cy < b.y1:
                 continue
-            d = math.hypot(cx - b.cx, cy - b.cy) + 0.01 * math.hypot(cx - vx, cy - vy)
+            side = (cx - b.cx) * dx + (cy - b.cy) * dy  # how far out on the door side
+            off = (b.x1 - b.x0) / 2 if dx else (b.y1 - b.y0) / 2
+            d = math.hypot(cx - b.cx, cy - b.cy) + (0 if side > off else 100)
             if best is None or d < best[0]:
                 best = (d, cx, cy)
         return (best[1], best[2]) if best else (b.cx, b.cy)
@@ -385,10 +456,10 @@ class Village:
     def _complete(self, b, quiet=False):
         b.done = True
         b.work = BUILD_S.get(b.kind, 0.0)
-        box = shade_box(b.kind, b.cx, b.cy, b.along_x)
-        if box:
-            b.box = box
-            self.shade.add_box(("b", b.bid), *box)  # a caster from now on (6a's moving shade sees it, SH7)
+        self._to_solid = [x for x in self._to_solid if x is not b]
+        self._solidify(b)  # a caster from now on (6a's moving shade sees it, SH7), if not since its first worker-second
+        if quiet:  # set down finished (the starter storehouse and torches, a bot brazier)
+            b.hp = b.max
         if b.kind in LIGHT_R:
             b.light = [round(b.cx, 1), round(b.cy, 1), LIGHT_R[b.kind], 1]
             self.lights.append(b.light)
@@ -400,7 +471,7 @@ class Village:
         b = self.buildings.pop(bid, None)
         if b is None:
             return
-        if self.posts.pop(bid, None) is None:
+        if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
         if b.box:
             self.shade.remove(("b", bid))
@@ -437,20 +508,25 @@ class Village:
             why = self.order(u, o, x, y)
             if why:  # verifier 5-local #4: a T / G with nothing to do says so in the message line
                 self.emit("noorder", side=HUMANS, to=pid, why=why)
-        elif t == "place":
-            kind = msg.get("k")
-            if kind not in COST:
+        elif t == "place":  # RO4 S2 order: rate, f / kind / position, caps, stock; any refusal pays nothing
+            if not self._place_rate_ok(pid):
+                return
+            kind, f = msg.get("k"), msg.get("f")
+            if kind not in COST or type(f) is not int or not 0 <= f < FACINGS:  # RO1: `r` is gone, not aliased
                 return
             x, y = num(msg.get("x"), math.nan, 0, 2000), num(msg.get("y"), math.nan, 0, 2000)
             if math.isnan(x) or math.isnan(y):
                 return
-            why = self.can_place(kind, x, y, along_x=not msg.get("r"), hero=u)
+            why = self.can_place(kind, x, y, along_x=f % 2 == 0, hero=u, owner=pid)
             if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
                 self.emit("refused", side=HUMANS, to=pid, why=why)
                 return
-            b = self.place_building(kind, x, y, along_x=not msg.get("r"), pay=True, hero=u)
+            b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=pid)
             if b is not None:
                 self._send_builders(u, b)
+        elif t == "cancel":
+            if isinstance(msg.get("b"), int) and not isinstance(msg.get("b"), bool):
+                self.cancel_site(pid, msg["b"])
         elif t == "upgrade":
             b = self.buildings.get(msg.get("b")) if isinstance(msg.get("b"), int) else None
             if b is None or b.kind not in UPGRADE or math.hypot(b.cx - u.x, b.cy - u.y) > COMMAND_R:
@@ -651,6 +727,7 @@ class Village:
             if u.alive and u.side == HUMANS and u.kind in (self.VILLAGER, self.SOLDIER):
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
                 self._villager(u, dt, f, think)
+        self._solidify_batch()
         self._arrows()
         if self.tick_no % 5 == 0:
             self._bells()
@@ -711,7 +788,11 @@ class Village:
                 u.state = BUILDING
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 st = b.stage()
+                was = b.progress()
                 b.work += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
+                b.hp = min(b.max, b.hp + b.max * (1 - SITE_HP0) * (b.progress() - was))  # N4: max x (0.1 + 0.9 p)
+                if not b.solid and b.work >= min(SOLID_WS, BUILD_S[b.kind]) and b not in self._to_solid:
+                    self._to_solid.append(b)
                 if b.work >= BUILD_S[b.kind]:
                     self._complete(b)
                 elif b.stage() != st:

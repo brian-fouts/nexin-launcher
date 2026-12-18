@@ -497,7 +497,7 @@ class VampireCore:
         tg = u.target
         if isinstance(tg, tuple):  # a building (vampires: x0.25)
             b = self.buildings.get(tg[1])
-            if b is None or self._rect_dist(b, u.x, u.y) > LEASH_R:
+            if b is None or not b.solid or self._rect_dist(b, u.x, u.y) > LEASH_R:  # a ghost site can't be hit (N4)
                 u.target = None
                 return
             if self._rect_dist(b, u.x, u.y) > MELEE_R:

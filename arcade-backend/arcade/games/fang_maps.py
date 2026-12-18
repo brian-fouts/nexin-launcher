@@ -448,8 +448,9 @@ class NavGrid:
         return [j * self.w + i for j in range(j0, j1) for i in range(i0, i1)]
 
     # --- buildings (cto I1: only the footprint is touched; its shade is fang_shade's dynamic layer, SH4)
-    def add_building(self, bid, x0, y0, x1, y1, h=0.0, gate=False):
-        """Block (or, for a gate, gate) the footprint cells; returns them (cto I1: only these are touched)."""
+    def add_building(self, bid, x0, y0, x1, y1, h=0.0, gate=False, bump=True):
+        """Block (or, for a gate, gate) the footprint cells; returns them (cto I1: only these are touched). `bump`
+        False: the caller bumps `nav_version` once for a batch (RO4)."""
         foot = self._cells_in_rect(x0, y0, x1, y1)
         self.buildings[bid] = (foot, gate)
         for k in foot:
@@ -457,7 +458,8 @@ class NavGrid:
                 self.gate[k] = 1
             else:
                 self.walk[k] = 0
-        self.nav_version += 1
+        if bump:
+            self.nav_version += 1
         return foot
 
     def remove_building(self, bid):

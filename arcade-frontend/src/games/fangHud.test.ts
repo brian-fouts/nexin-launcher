@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import { FangHud, burnLine, vampireInfo } from "./fangHud";
+import { buildHint } from "./fangBuildMode";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
 import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
@@ -115,6 +116,14 @@ describe("Of Fire and Fang's HUD slots", () => {
     ui.top(100, "normal", { side: 1, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v); // vampires: no village stock
   });
 
+  it("step 6b: while a piece is picked the turn keys land in the bottom panel's hint slot, never over the view", () => {
+    const ui = new FangHud(hud);
+    ui.hint(buildHint(null, "wall", null));
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(hint.textContent).toBe("R / wheel: turn, Esc: drop");
+    expect(within(hint, "hud-bottom")).toBe(true);
+    expect(dom.stage.children.filter((c: MiniEl) => c !== dom.canvas && /hint|turn/i.test(c.textContent ?? "")).length).toBe(0);
+  });
   it("verifier 5-local #3/#4: a refused placement's reason lands in the hint slot, an idle T / G in the message line", () => {
     const ui = new FangHud(hud);
     const t = ui.answer({ k: "refused", why: "Blocked: pick open ground" });

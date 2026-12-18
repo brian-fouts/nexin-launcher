@@ -165,6 +165,7 @@ class Unit:
 
 class Game(VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
+    STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
     MAX_BOTS = 11
     TEAM_SEATS = 6
@@ -335,8 +336,8 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         if len(self.buildings) >= MAX_BUILDINGS:
             return None
         bid = self._new_bid()
-        b = Building(bid, kind, x0, y0, x1, y1, (x1 - x0) >= (y1 - y0))
-        b.done, b.box = True, (x0, y0, x1, y1, h)
+        b = Building(bid, kind, x0, y0, x1, y1, f=0 if (x1 - x0) >= (y1 - y0) else 1)
+        b.done, b.solid, b.box = True, True, (x0, y0, x1, y1, h)
         b.door = (b.cx, b.y1 + 1.0)
         self.buildings[bid] = b
         self.nav.add_building(bid, x0, y0, x1, y1, h)
@@ -383,7 +384,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         return self.nav.center(near[0]) if near else (x, y)
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
-    ACTS = ("move", "stop", "order", "place", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest")
+    ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:

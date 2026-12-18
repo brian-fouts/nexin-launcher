@@ -84,6 +84,38 @@ describe("the artist's kit in the game (cto I1b): box fit and triangle caps", ()
     expect(STAGE_H).toEqual([1, 1, 0.75, 1]); // the kit's site looks carry stages 0-1; stage 2 is the built look scaled
     expect(placeOf({ x0: 300, y0: 212, x1: 302, y1: 216 }).yaw).toBeCloseTo(Math.PI / 2, 9);
     expect(placeOf({ x0: 298, y0: 214, x1: 302, y1: 216 })).toEqual({ cx: 300, cy: 215, yaw: 0 });
+    for (const f of [0, 1, 2, 3]) expect(placeOf({ x0: 298, y0: 214, x1: 302, y1: 216, f }).yaw).toBeCloseTo((f * Math.PI) / 2, 9); // RO1
+  });
+  it("step 6b (RO2): each kit model at yaw f x 90 deg fits inside the swapped server box + 0.3 m, door on the f side", () => {
+    for (const kind of ["wall", "gate", "tower", "storehouse"] as const) for (const f of [0, 1, 2, 3]) {
+      const [w, d, h] = BOX[kind]!, [bw, bd] = f % 2 === 0 ? [w, d] : [d, w];
+      const m = buildingModel(KIT_KIND[kind], "wood", "built");
+      const rot = new THREE.Matrix4().makeRotationY((f * Math.PI) / 2);
+      const bb = new THREE.Box3();
+      for (const g of [...Object.values(m.parts), ...m.moving.flatMap((mv) => Object.values(mv.parts))]) {
+        if (!g) continue;
+        const c = g.clone().applyMatrix4(rot); c.computeBoundingBox(); bb.union(c.boundingBox!); c.dispose();
+      }
+      expect(Math.max(-bb.min.x, bb.max.x), `${kind} f${f}`).toBeLessThanOrEqual(bw / 2 + BOX_SLACK + 1e-6);
+      expect(Math.max(-bb.min.z, bb.max.z), `${kind} f${f}`).toBeLessThanOrEqual(bd / 2 + BOX_SLACK + 1e-6);
+      expect(bb.max.y).toBeLessThanOrEqual(h + BOX_SLACK + 1e-6);
+    }
+    // the model's +z (door / ladder) face turns to map south, east, north, west (scene z = -map y)
+    const door = (f: number) => new THREE.Vector3(0, 0, 1).applyMatrix4(new THREE.Matrix4().makeRotationY((f * Math.PI) / 2));
+    expect([0, 1, 2, 3].map((f) => { const v = door(f); return [Math.round(v.x) || 0, Math.round(-v.z) || 0]; })).toEqual([[0, -1], [1, 0], [0, 1], [-1, 0]]);
+  });
+  it("step 6b: a ghost site casts nothing; a solid site casts its full server box (proxy); built casts its model", () => {
+    const v = new VillageView(testKit(), () => 0);
+    const casting = () => [...(v as any).batches.entries()].filter(([k, b]: [string, any]) => (k.endsWith(":1") || k === "proxy") && b.size).map(([k]: [string]) => k);
+    const w = row("wall", 300, 215, { stage: 0, hp: 10, f: 0, owner: 3, solid: false });
+    v.setBuildings([w]);
+    expect(casting()).toEqual([]);
+    v.setBuildings([{ ...w, solid: true }]);
+    expect(casting()).toEqual(["proxy"]);
+    v.setBuildings([{ ...w, solid: true, stage: 3, hp: 100 }]);
+    expect(casting().length).toBeGreaterThan(0);
+    expect(casting()).not.toContain("proxy");
+    v.dispose();
   });
   it("no placeholder kit is left: the game's file has no geometry of its own but the arrow", () => {
     const src = readFileSync(new URL("./fangBuildings.ts", import.meta.url), "utf8") as string;

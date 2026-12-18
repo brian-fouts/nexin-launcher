@@ -1432,6 +1432,14 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    the wood comes back in the top bar; a queued, unstarted wall can be walked through and turns solid once a
    worker starts on it.
    *Left open after the plan reviews (owner can ask):* free-angle rotation; choosing which follower does what (6c).
+   *As built (game-dev 2026-12-18):* network option taken: the static resend throttle (`Game.STATIC_MIN_S = 0.5`,
+   room.py, latest wins; burst test 0.16 MB/s for 12 viewers). Building rows gained `f`, the owner's hero uid and
+   `solid` (row items 9-11). A ghost site starts at HP max × 0.1 and is solid from 1 worker-second (`SOLID_WS`);
+   solidifications batch at the end of the villager pass with one `nav_version` bump. Client: a solid unfinished
+   site casts its full server box through the hidden proxy (the site model is lower than the box the server
+   casts); a greyed tile's price strip shows the shortfall ("-3" + the good's icon), its tooltip the whole cost.
+   Easy recall (N12 leftover a) moved to nightfall + 30 s × the speed factor; the Easy 1v1 human-feed Done means is a
+   real test now (sims: 2 feeds in 3 nights, seeds 1-3).
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):

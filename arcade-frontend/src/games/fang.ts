@@ -21,6 +21,7 @@ import {
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
+import { BuildMode, buildHint, ownSiteAt, tileAction } from "./fangBuildMode";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
@@ -56,8 +57,7 @@ export default function fang(c: GameCtx): GameClient {
   let rows: BuildingRow[] = [];
   let lights: number[][] = [];
   let bushKey = "";
-  let picked: Kind | null = null;
-  let turned = false;
+  const bm = new BuildMode(); // step 6b: the pick and its facing f 0-3 (sticky until Esc / a right-click off your sites)
   let mouse: { x: number; y: number } | null = null;
   let hero: { x: number; y: number } | null = null;
   let tiles = false;
@@ -83,9 +83,11 @@ export default function fang(c: GameCtx): GameClient {
   // ------------------------------------------------------------------------------------------ the Build popover
   const build = isPlayer ? new Shop(c.hud, BUILD_SHOP, "of-fire-and-fang-build", (k) => buy(k)) : null;
   /** A click in the popover: a building is picked to place (the popover shuts so the ground is clear); a settler or
-   *  a stone upgrade is bought at once. */
+   *  a stone upgrade is bought at once; a greyed tile (the stock can't pay) does nothing and the popover stays (6b). */
   function buy(k: string) {
     if (!human()) return;
+    const what = tileAction(k, buildItems(st, village), KINDS);
+    if (what === "none") return;
     if (k === "settler") { c.send({ t: "settler" }); return; }
     if (k === "upgrade") {
       const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 30);
@@ -93,10 +95,21 @@ export default function fang(c: GameCtx): GameClient {
       else say("No wooden wall or gate near your hero to turn to stone");
       return;
     }
-    if ((KINDS as readonly string[]).includes(k)) { picked = k as Kind; build?.close(); }
+    if (what === "pick") { bm.pick(k as Kind); syncWheel(); build?.close(); }
   }
+  /** RO3: the wheel turns the picked piece; its listener lives only while a piece is picked (no page scroll, no zoom). */
+  let wheelOn = false;
+  const wheel = (e: WheelEvent) => { e.preventDefault(); e.stopPropagation(); bm.wheel(e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY); };
+  function syncWheel() {
+    const want = isPlayer && bm.wheelLive;
+    if (want === wheelOn) return;
+    wheelOn = want;
+    if (want) c.canvas.addEventListener("wheel", wheel, { passive: false });
+    else c.canvas.removeEventListener("wheel", wheel);
+  }
+  const drop = () => { bm.drop(); syncWheel(); };
   /** B or the Build tile: opens/shuts the Build popover (key and click handlers only, never state/frame: tech C5). */
-  const toggleShop = () => { if (!build || !human()) return; picked = null; build.toggle(); paintBuild(); };
+  const toggleShop = () => { if (!build || !human()) return; drop(); build.toggle(); paintBuild(); };
   const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village), 0); };
   const order = (o: string) => {
     if (!human()) return;
@@ -135,10 +148,10 @@ export default function fang(c: GameCtx): GameClient {
 
   /** Where the picked building would stand (the server's own snap), or null. */
   const site = () => {
-    if (!picked || !mouse) return null;
+    if (!bm.picked || !mouse) return null;
     const [w, h] = canvasSize(c.canvas);
     const p = scene.pick(mouse.x, mouse.y, w, h);
-    return p ? { p, f: footprint(picked, p[0], p[1], !turned, MAP) } : null;
+    return p ? { p, f: footprint(bm.picked, p[0], p[1], bm.f % 2 === 0, MAP) } : null;
   };
 
   // ------------------------------------------------------------------------------------------ input
@@ -149,8 +162,8 @@ export default function fang(c: GameCtx): GameClient {
     if (k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat && human()) {
       if (k === BUILD_SHOP.key) { toggleShop(); return; }
-      if (k === "escape") { picked = null; build?.close(); return; }
-      if (k === "r" && picked) { turned = !turned; return; }
+      if (k === "escape") { drop(); build?.close(); return; }
+      if (k === "r" && bm.turn()) return;
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k]); return; }
     }
@@ -164,17 +177,26 @@ export default function fang(c: GameCtx): GameClient {
   const mm = (e: PointerEvent) => { mouse = local(e); };
   const md = (e: PointerEvent) => {
     if (build?.covers(e.clientX, e.clientY)) return; // the popover's click (tech F2)
-    if (!picked || !human()) return;
-    if (e.button === 2) { picked = null; return; }
+    if (!human()) return;
     mouse = local(e);
+    if (e.button === 2) { // a right-click on your own queued site cancels it (pick or no pick); elsewhere drops the pick
+      const [w, h] = canvasSize(c.canvas);
+      const p = scene.pick(mouse.x, mouse.y, w, h);
+      const own = p ? ownSiteAt(rows, p[0], p[1], me?.u) : null;
+      const bid = bm.rightClick(own);
+      if (bid !== null) c.send({ t: "cancel", b: bid });
+      syncWheel();
+      return;
+    }
+    if (!bm.picked) return;
     const s = site();
     if (!s) return;
     const cx = (s.f.x0 + s.f.x1) / 2, cy = (s.f.y0 + s.f.y1) / 2;
     if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 30)) { say("Too far from your hero: build within 30 m"); return; }
-    c.send({ t: "place", k: picked, x: +cx.toFixed(1), y: +cy.toFixed(1), r: turned ? 1 : 0 });
-    if (!e.shiftKey) picked = null; // shift keeps placing (a wall run)
+    const m = bm.place(cx, cy);
+    if (m) c.send(m); // the pick and facing stay on the cursor (sticky placement, one paid site per click)
   };
-  const cm = (e: Event) => { if (picked) e.preventDefault(); };
+  const cm = (e: Event) => { if (bm.picked || (human() && rows.some((r) => r.owner === me?.u && r.stage < 3))) e.preventDefault(); };
   if (isPlayer) {
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
@@ -242,7 +264,8 @@ export default function fang(c: GameCtx): GameClient {
       const t = clock.t(now);
       const teams: string[] = st?.teams ?? ["Humans", "Vampires"];
       ui.top(t, speed, me, teams, village);
-      ui.status(scene.status, scene.heroModel(), me, teams, village, picked ? LABEL[picked] : null);
+      if (bm.picked && !human()) drop(); // the hero died: nothing to place
+      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null);
       const [phase, , day] = clockAt(t, speed);
       if (hintsOn && day >= 2 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
       if (note && now - noteAt > 4000) note = null; // a placement note stays 4 s
@@ -250,7 +273,7 @@ export default function fang(c: GameCtx): GameClient {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
-        ui.hint(note ?? (hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null));
+        ui.hint(buildHint(note, bm.picked, hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null));
       } else ui.hint(isPlayer && me && me.side !== HUMANS ? note : null); // the vampire's info slot
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
@@ -264,8 +287,9 @@ export default function fang(c: GameCtx): GameClient {
       else if (!me) scene.follow(MAP.village.x, MAP.village.y);
       const look = lookAt(t, speed, me?.side ?? HUMANS);
       scene.resize(w, h, dpr);
-      const s = picked ? site() : null;
-      scene.village.setGhost(s ? picked : null, s?.f ?? null);
+      const s = bm.picked ? site() : null;
+      const poor = !!s && !!buildItems(st, village).find((i) => i.key === bm.picked)?.poor;
+      scene.village.setGhost(s ? bm.picked : null, s?.f ?? null, bm.f, poor);
       scene.draw(now, dt, units, look, fangViewer(me, factor(speed), sun, HUMANS));
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
@@ -287,6 +311,7 @@ export default function fang(c: GameCtx): GameClient {
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("pointerdown", md);
       c.canvas.removeEventListener("contextmenu", cm);
+      c.canvas.removeEventListener("wheel", wheel);
       build?.destroy();
       shell.destroy();
       scene.destroy();

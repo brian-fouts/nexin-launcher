@@ -117,7 +117,9 @@ describe("first-match hints (HUD hint slot)", () => {
 describe("building rows and the server's snap (fang_village.footprint)", () => {
   it("rows parse; unknown kinds are dropped", () => {
     const r = buildingRows([[7, 2, 298, 212, 302, 216, 0, 3, 100], [8, 99, 0, 0, 1, 1, 0, 0, 0]]);
-    expect(r).toEqual([{ bid: 7, kind: "tower", x0: 298, y0: 212, x1: 302, y1: 216, stone: false, stage: 3, hp: 100 }]);
+    expect(r).toEqual([{ bid: 7, kind: "tower", x0: 298, y0: 212, x1: 302, y1: 216, stone: false, stage: 3, hp: 100, f: 0, owner: 0, solid: true }]);
+    // step 6b rows: f, the owner's hero uid, solid
+    expect(buildingRows([[9, 0, 300, 212, 302, 216, 0, 0, 10, 3, 42, 0]])[0]).toMatchObject({ f: 3, owner: 42, solid: false });
     expect(nearest(r, 300, 214, ["tower"])?.bid).toBe(7);
     expect(nearest(r, 300, 214, ["wall"])).toBe(null);
   });

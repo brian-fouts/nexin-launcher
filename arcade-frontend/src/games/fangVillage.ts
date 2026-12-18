@@ -13,8 +13,8 @@ export const LABEL: Record<string, string> = {
   storehouse: "Storehouse", settler: "Settler", upgrade: "Stone upgrade",
 };
 const ABOUT: Record<string, string> = {
-  wall: "A 4 m log wall. Blocks everyone; R turns it.",
-  gate: "Your side walks through, vampires don't. R turns it.",
+  wall: "A 4 m log wall. Blocks everyone.",
+  gate: "Your side walks through, vampires don't.",
   tower: "A soldier holding next to it climbs up and shoots farther.",
   torch: "Light, radius 10 m. Burns 2 wood each night.",
   brazier: "Light, radius 18 m. Burns 4 wood each night.",
@@ -33,7 +33,7 @@ export const BOX: Record<Kind, [number, number, number] | null> = {
 };
 
 /** The Build popover (B): buy only here, never in the command bar (owner: shop is a popover). Pick, then click the
- *  ground to place; R turns a wall or gate, Esc drops the pick. */
+ *  ground to place (the pick stays: one paid site per click); R or the wheel turns it, Esc drops it (step 6b). */
 export const BUILD_SHOP: ShopDef = {
   title: "Build", key: "b", hint: "Click a building, then the ground near your hero", bigPics: true,
   items: [
@@ -66,6 +66,10 @@ export function villageOf(r: readonly number[] | undefined): Village | null {
 /** "10 wood", "30 wood + 10 stone". */
 export const costLine = (c: Record<string, number> | undefined) => Object.entries(c ?? {}).map(([k, v]) => `${v} ${k}`).join(" + ");
 const afford = (c: Record<string, number> | undefined, s: Stock) => Object.entries(c ?? {}).every(([k, v]) => (s as any)[k] >= v);
+/** What the stock is short of a cost, per good (step 6b grey-out): [["wood", 3]] = 3 wood missing. */
+export function shortfall(c: Record<string, number> | undefined, s: Stock): [string, number][] {
+  return Object.entries(c ?? {}).filter(([k, v]) => ((s as any)[k] ?? 0) < v).map(([k, v]) => [k, v - ((s as any)[k] ?? 0)]);
+}
 
 /** A good's frame in the Build atlas (its tile price and the top bar's counters use the same icons). */
 const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
@@ -78,9 +82,12 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
   return BUILD_SHOP.items.map((i) => {
     const c = cost(i.key);
     const full = i.key === "settler" && !!v && v.alive + v.settlers >= v.cap;
+    const short = shortfall(c, s), poor = !afford(c, s);
+    // a tile the stock can't pay is greyed with the shortfall in its price strip (step 6b: "-3" + the wood icon); the
+    // tooltip keeps the whole cost
     return {
-      key: i.key, hot: i.hot, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor: !afford(c, s),
-      parts: Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
+      key: i.key, hot: i.hot, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
+      parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
       about: ABOUT[i.key], full, fullText: full ? "The village is full (villager cap)" : undefined,
     };
   });
@@ -138,13 +145,21 @@ export function firstHint(h: HintState): string | null {
   return null;
 }
 
-/** A building row from the static: [bid, kind, x0, y0, x1, y1, stone, stage 0..3, hp%]. */
-export interface BuildingRow { bid: number; kind: Kind; x0: number; y0: number; x1: number; y1: number; stone: boolean; stage: number; hp: number }
+/** A building row from the static: [bid, kind, x0, y0, x1, y1, stone, stage 0..3, hp%, f, owner's hero uid, solid]
+ *  (step 6b: f 0-3 the facing, owner 0 = nobody's, solid 0 = a ghost site: no nav block, no shade). */
+export interface BuildingRow {
+  bid: number; kind: Kind; x0: number; y0: number; x1: number; y1: number; stone: boolean; stage: number; hp: number;
+  f?: number; owner?: number; solid?: boolean;
+}
 export function buildingRows(list: readonly (readonly number[])[] | undefined): BuildingRow[] {
   return (list ?? []).filter((r) => r.length >= 9 && KINDS[r[1]]).map((r) => ({
     bid: r[0], kind: KINDS[r[1]], x0: r[2], y0: r[3], x1: r[4], y1: r[5], stone: !!r[6], stage: r[7], hp: r[8],
+    f: r.length > 9 ? r[9] : r[4] - r[2] >= r[5] - r[3] ? 0 : 1, owner: r[10] ?? 0, solid: r.length > 11 ? !!r[11] : true,
   }));
 }
+/** The facing of a row (f, or from its footprint for an old row). */
+export const facingOf = (b: { x0: number; y0: number; x1: number; y1: number; f?: number }) =>
+  b.f ?? (b.x1 - b.x0 >= b.y1 - b.y0 ? 0 : 1);
 /** Along x: the footprint is wider than deep (walls, gates); square ones count as along x. */
 export const alongX = (b: { x0: number; y0: number; x1: number; y1: number }) => b.x1 - b.x0 >= b.y1 - b.y0;
 

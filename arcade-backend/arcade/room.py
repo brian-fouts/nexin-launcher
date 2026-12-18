@@ -71,6 +71,7 @@ class Room:
         # consumer -> version of the game's static data (map, catalog) it already has; a game that changes it (a new
         # level) bumps `static_version` and everyone gets it again
         self.static_sent: dict = {}
+        self.static_at: dict = {}  # consumer -> clock of its last static (STATIC_MIN_S)
         # consumer -> ((game, viewer), version) of the part of the view a game sends only when it changed (Castle
         # Squabble's building list, U5): a game with `view_since` gets the version back; a new socket gets it all
         self.view_sent: dict = {}
@@ -219,6 +220,7 @@ class Room:
     async def disconnect(self, consumer):
         seat = self.sockets.pop(consumer, None)
         self.static_sent.pop(consumer, None)
+        self.static_at.pop(consumer, None)
         self.view_sent.pop(consumer, None)
         self.room_sent.pop(consumer, None)
         if not seat:
@@ -347,9 +349,15 @@ class Room:
             # that viewer may know; the others send one static to all, keyed by `static_version`
             per = hasattr(self.game, "static_key")
             ver = self.game.static_key(pid) if per else getattr(self.game, "static_version", 0)
-            if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver:
+            # a game's STATIC_MIN_S spaces a viewer's static resends (Of Fire and Fang RO4: placement bursts, at most
+            # 2 a second, latest wins: a change held back goes out with the next send after the gap)
+            gap = getattr(self.game, "STATIC_MIN_S", 0.0)
+            now = self.clock()
+            if hasattr(self.game, "static") and self.static_sent.get(consumer) != ver and \
+                    (consumer not in self.static_sent or now - self.static_at.get(consumer, -1e9) >= gap):
                 msg["static"] = self.game.static(pid) if per else self.game.static()
                 self.static_sent[consumer] = ver
+                self.static_at[consumer] = now
         try:
             await consumer.send_json(msg)
         except Exception as e:  # closed socket; its disconnect comes separately

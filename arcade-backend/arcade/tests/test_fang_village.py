@@ -322,6 +322,7 @@ def test_a_settler_costs_food_and_water_and_arrives_at_the_next_dawn():
 
 # ------------------------------------------------------------------------------------------------ buildings (N4, S2)
 def test_placing_pays_the_cost_blocks_only_the_footprint_and_sends_a_builder():
+    """6b: a paid site is a ghost (no nav, no shade) until its first worker-second, then blocks only its footprint."""
     g = game()
     hero = unit(g, "h0")
     x, y = open_spot(g)
@@ -329,14 +330,16 @@ def test_placing_pays_the_cost_blocks_only_the_footprint_and_sends_a_builder():
     before = bytes(g.nav.walk)
     ver = g.nav.nav_version
     wood = g.res["wood"]
-    g.command("h0", {"t": "place", "k": "wall", "x": x, "y": y})
+    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     b = [b for b in g.buildings.values() if not b.done][-1]
-    assert g.res["wood"] == wood - 10 and b.kind == "wall" and b.stage() == 0
+    assert g.res["wood"] == wood - 10 and b.kind == "wall" and b.stage() == 0 and not b.solid
+    assert bytes(g.nav.walk) == before and g.nav.nav_version == ver  # a ghost: no nav block yet
+    assert any(u.job == ("build", b.bid) for u in villagers(g))  # the nearest free worker goes to build it
+    assert ("b", b.bid) not in g.shade.casters  # a ghost casts nothing
+    assert run(g, 30, until=lambda: b.solid)
     changed = [k for k in range(len(before)) if before[k] != g.nav.walk[k]]
     assert sorted(changed) == sorted(g.nav._cells_in_rect(b.x0, b.y0, b.x1, b.y1)) and len(changed) == 2  # I1
-    assert g.nav.nav_version == ver + 1
-    assert any(u.job == ("build", b.bid) for u in villagers(g))  # the nearest free worker goes to build it
-    assert ("b", b.bid) not in g.shade.casters  # a site casts nothing yet
+    assert ("b", b.bid) in g.shade.casters  # solid: its SH2 box from the first worker-second
     assert hero.alive
 
 
@@ -345,7 +348,7 @@ def test_bad_builds_are_no_ops(case):  # S2 build
     g = game()
     x, y = open_spot(g)
     at(g, "h0", x, y - 8)
-    pid, msg = "h0", {"t": "place", "k": "tower", "x": x, "y": y}
+    pid, msg = "h0", {"t": "place", "k": "tower", "f": 0, "x": x, "y": y}
     if case == "poor":
         g.res["stone"] = 5
     elif case == "far":
@@ -391,6 +394,7 @@ def test_a_hidden_vampire_on_the_spot_gets_the_same_answer_as_empty_ground_and_i
     g.seen[fang.HUMANS].discard(v.uid)
     b = g.place_building("wall", x, y, pay=True, hero=hero)
     assert b is not None
+    g._solidify(b)  # 6b: pushed out when the ghost site turns solid
     assert not (b.x0 - 0.5 <= v.x <= b.x1 + 0.5 and b.y0 - 0.5 <= v.y <= b.y1 + 0.5)  # stepped out of the footprint
     assert g.nav.walk[g.nav.cell_of(v.x, v.y)]
 
@@ -408,7 +412,7 @@ def test_a_worker_builds_a_wall_which_then_casts_its_art_box_shadow():
     g = game(settings={"speed": "fast"})
     x, y = open_spot(g)
     at(g, "h0", x, y - 8)
-    g.command("h0", {"t": "place", "k": "wall", "x": x, "y": y})
+    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     b = [b for b in g.buildings.values() if not b.done][-1]
     stages = set()
     assert run(g, 30, until=lambda: stages.add(b.stage()) or b.done)
@@ -858,7 +862,7 @@ def test_a_refused_placement_tells_only_that_player_why():  # 5-local #3
     g = game(humans=2)
     hero = unit(g, "h0")
     g.fx = []
-    g.command("h0", {"t": "place", "k": "wall", "x": hero.x + 60, "y": hero.y})
+    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": hero.x + 60, "y": hero.y})
     e = [e for e in g.fx if e["k"] == "refused"]
     assert e and e[0]["why"] == "Too far from your hero" and e[0]["to"] == "h0"
     assert g.fx_visible("h0", e[0]) and not g.fx_visible("h1", e[0]) and not g.fx_visible("v0", e[0])

@@ -13,7 +13,7 @@ import {
   type FangBuild, type FangModel, type FangState, type FangTier, type MovingName, type PartKey,
 } from "../art/fangBuildings";
 import { toScene } from "./fangLogic";
-import { alongX, type BuildingRow, type Kind } from "./fangVillage";
+import { facingOf, type BuildingRow, type Kind } from "./fangVillage";
 
 const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** The game's building kinds (fang_village KINDS) as the kit's (the server's tower is the kit's watchtower). */
@@ -24,6 +24,8 @@ export const KIT_KIND: Record<Kind, FangBuild> = {
  *  built look at STAGE_H[2] of its height, stage 3 done. */
 export const STAGE_H = [1, 1, 0.75, 1];
 export const MAX_ARROWS = 64;
+/** The placement ghost's tint: placeable, and "can't afford" (step 6b). */
+export const GHOST_OK = "#d8c8a0", GHOST_POOR = "#c0504a";
 export const STICK_S = 4;
 export const GATE_OPEN_R = 3.5;
 /** Instances an InstancedMesh starts with (it doubles when full). */
@@ -34,10 +36,11 @@ export function lookOf(b: Pick<BuildingRow, "kind" | "stone" | "stage" | "hp">):
   return { kind: KIT_KIND[b.kind], tier: b.stone ? "stone" : "wood", state: buildState(b.stage, b.hp) };
 }
 
-/** The building's placement on the map: centre, along x, ground height (the caller's ground()). */
-export function placeOf(b: Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">) {
+/** The building's placement on the map: centre and yaw f x 90 deg (RO1: the model's +z door / ladder face turns from
+ *  map south, f 0, to east, north, west). */
+export function placeOf(b: Pick<BuildingRow, "x0" | "y0" | "x1" | "y1" | "f">) {
   const cx = (b.x0 + b.x1) / 2, cy = (b.y0 + b.y1) / 2;
-  return { cx, cy, yaw: alongX(b) ? 0 : Math.PI / 2 };
+  return { cx, cy, yaw: (facingOf(b) * Math.PI) / 2 };
 }
 
 /** Where a body is now (map x, y, feet height z, yaw a in degrees as the unit rows), or null when not shown. */
@@ -176,7 +179,7 @@ export class VillageView {
   private flying: Flight[] = [];
   private ghost: THREE.Mesh | null = null;
   private ghostKey = "";
-  private ghostMat = new THREE.MeshStandardMaterial({ color: "#d8c8a0", transparent: true, opacity: 0.45, depthWrite: false });
+  private ghostMat = new THREE.MeshStandardMaterial({ color: GHOST_OK, transparent: true, opacity: 0.45, depthWrite: false });
   private m4 = new THREE.Matrix4();
   private q = new THREE.Quaternion();
   private time = 0; // seconds, the last update()
@@ -219,7 +222,7 @@ export class VillageView {
     return b;
   }
 
-  private matrix(b: Pick<BuildingRow, "x0" | "y0" | "x1" | "y1">, sy = 1): THREE.Matrix4 {
+  private matrix(b: Pick<BuildingRow, "x0" | "y0" | "x1" | "y1" | "f">, sy = 1): THREE.Matrix4 {
     const { cx, cy, yaw } = placeOf(b);
     const [sx, sz] = toScene(cx, cy);
     return new THREE.Matrix4().compose(v3(sx, this.ground(cx, cy), sz), this.q.setFromAxisAngle(v3(0, 1, 0), yaw), v3(1, sy, 1));
@@ -233,14 +236,18 @@ export class VillageView {
     for (const r of rows) {
       seen.add(r.bid);
       const lk = lookOf(r), look = `${lk.kind}:${lk.tier}:${lk.state}`;
-      const sig = `${look}:${r.x0},${r.y0},${r.x1},${r.y1}:${r.stage}`;
+      const solid = r.solid ?? true;
+      const sig = `${look}:${r.x0},${r.y0},${r.x1},${r.y1}:${r.stage}:${facingOf(r)}:${solid ? 1 : 0}`;
       const was = this.placed.get(r.bid);
       if (was?.sig === sig) continue;
       if (was) this.unplace(r.bid, was);
       const { cx, cy } = placeOf(r);
-      const proxy = SHADOW_MODE[lk.kind] === "proxy" && lk.state !== "rubble"; // SH7: the box casts, not the frame
+      // what casts matches the server's shade (step 6b): a ghost site nothing; a solid site its full server box (a
+      // hidden proxy: the site model is lower than the box); a built one its model, or the proxy for gate / tower (SH7)
+      const site = r.stage < 3 && lk.state !== "rubble";
+      const proxy = solid && lk.state !== "rubble" && !!FANG_BOXES[lk.kind] && (SHADOW_MODE[lk.kind] === "proxy" || site);
       const p: Placed = { sig, model: this.kit.model(lk.kind, lk.tier, lk.state), m: this.matrix(r, STAGE_H[Math.max(0, Math.min(3, r.stage))]),
-        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: !proxy, proxy };
+        done: r.stage >= 3 && lk.state !== "rubble", kind: lk.kind, cx, cy, casts: solid && !proxy, proxy };
       this.place(r.bid, p);
       changed = true;
     }
@@ -389,9 +396,10 @@ export class VillageView {
   }
 
   /** The placement ghost: the real model of `kind` (wood, built, moving parts at rest), see-through, on the snapped
-   *  footprint (null hides it). */
-  setGhost(kind: Kind | null, f: { x0: number; y0: number; x1: number; y1: number } | null) {
+   *  footprint at facing `face` (null hides it); `poor`: tinted "can't afford" (step 6b). */
+  setGhost(kind: Kind | null, f: { x0: number; y0: number; x1: number; y1: number } | null, face = 0, poor = false) {
     if (!kind || !f) { if (this.ghost) this.ghost.visible = false; return; }
+    this.ghostMat.color.set(poor ? GHOST_POOR : GHOST_OK);
     if (this.ghostKey !== kind) {
       if (this.ghost) { this.group.remove(this.ghost); this.ghost.geometry.dispose(); }
       this.ghost = new THREE.Mesh(ghostGeometry(this.kit.model(KIT_KIND[kind], "wood", "built")), this.ghostMat);
@@ -400,7 +408,7 @@ export class VillageView {
       this.group.add(this.ghost);
     }
     this.ghost!.visible = true;
-    this.ghost!.matrix.copy(this.matrix(f));
+    this.ghost!.matrix.copy(this.matrix({ ...f, f: face }));
   }
 
   dispose() {
