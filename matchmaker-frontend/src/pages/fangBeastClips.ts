@@ -50,22 +50,26 @@ export const JAW_SHUT_S = 0.2
 export const MOUTH_SHUT: Readonly<Record<ClipKind, boolean>> = { bear: false, boar: false, wolf: true }
 /** Library material ids inside a mouth: 3 mucosa, 4 bare skin (gums), 5 keratin (teeth); 2 is the dark lip skin. */
 export const MOUTH_MATS = [3, 4, 5] as const, LIP_MAT = 2
-/** The library coat fragment shader with the dead mouth closed: uFangMouth 1 shades the lips (2) and the mouth's
- *  materials (3-5) as matte coat grey, so the shut mouth reads as muzzle (no black slot, no gum or tooth). */
+/** The library coat fragment shader with the mouth closed: uFangMouth 1 (dead) shades the lips (2) and the mouth's
+ *  materials (3-5) as matte coat grey, so the shut mouth reads as muzzle (no black slot, no gum or tooth); 2 (alive, lying)
+ *  in the kind's lying mouth colour (uFangMouthC), wrap-lit. Only inside the head's rest-pose sphere (uFangHead: centre,
+ *  radius; radius 0: anywhere), so a bear's claws (material 5 too) keep their own colour. */
 export function patchMouth(src: string): string {
-  const a = 'if (painted > 0.5) mat = 2.0;', lip = 'if (painted > 0.5) { alb = eyeAlb;'
-  for (const x of [a, lip]) if (!src.includes(x)) throw new Error(`fangBeastClips: the coat shader no longer has "${x}"`)
-  return src.replace('void main() {', 'uniform float uFangMouth;\nvoid main() {\n  float fangM = 0.0;')
-    .replace(a, `${a}\n  if (uFangMouth > 0.5 && painted < 0.5 && mat > ${LIP_MAT - 0.5} && mat < ${MOUTH_MATS[2] + 0.5}) { mat = ${LIP_MAT}.0; fangM = 1.0; }`)
+  const a = 'if (painted > 0.5) mat = 2.0;', lip = 'if (painted > 0.5) { alb = eyeAlb;', bare = '  } else if (mat < 2.5) {'
+  for (const x of [a, lip, bare]) if (!src.includes(x)) throw new Error(`fangBeastClips: the coat shader no longer has "${x}"`)
+  return src.replace('void main() {', 'uniform float uFangMouth;\nuniform vec4 uFangHead;\nuniform vec3 uFangMouthC;\nvoid main() {\n  float fangM = 0.0;')
+    .replace(a, `${a}\n  if (uFangMouth > 0.5 && painted < 0.5 && mat > ${LIP_MAT - 0.5} && mat < ${MOUTH_MATS[2] + 0.5} && (uFangHead.w <= 0.0 || length(vRest - uFangHead.xyz) < uFangHead.w)) { mat = ${LIP_MAT}.0; fangM = 1.0; }\n  if (uFangMouth > 1.5 && painted < 0.5 && mat > 0.5 && mat < 1.5 && length(vRest - uFangHead.xyz) < uFangHead.w) fangM = -1.0;`)
+    // (lying alive, the nose and lip leather dull: their wet glints along the lip line read as teeth)
+    .replace(bare, `    if (fangM < -0.5) { gRough = 0.85; gF0 = vec3(0.02); gCoat = 0.0; }\n${bare}`)
     // matte coat grey, not wet black lip: the drained coat's tone (8.4), so the closed mouth reads as the muzzle
-    .replace(lip, `if (fangM > 0.5) { alb = vec3(uFangMouth > 1.5 ? ${MOUTH_GREY_ALIVE.toFixed(3)} : ${MOUTH_GREY.toFixed(3)}) * uFangGrade.x; gRough = 0.85; gSSS = vec3(0.0); gWrap = uFangMouth > 1.5 ? 1.0 : 0.0; gF0 = vec3(0.02); }\n      ${lip}`)
+    .replace(lip, `if (fangM > 0.5) { alb = (uFangMouth > 1.5 ? uFangMouthC : vec3(${MOUTH_GREY.toFixed(3)})) * uFangGrade.x; gRough = 0.85; gSSS = vec3(0.0); gWrap = uFangMouth > 1.5 ? 1.0 : 0.0; gF0 = vec3(0.02); }\n      ${lip}`)
 }
 /** Linear albedo of the closed dead mouth: the wolf's grey coat. */
 export const MOUTH_GREY = 0.09
-/** The same on a living beast lying down (uFangMouth 2): the wolf's pale muzzle, so the jaw and cheek hinge gaps the
- *  side camera sees under the lying head do not read as a split mouth (round 5 ruling, polish); wrap-lit, as they sit in
- *  the head's own shadow. */
-export const MOUTH_GREY_ALIVE = 0.9
+/** Linear albedo of the mouth lying alive (uFangMouth 2), wrap-lit as it sits in the head's own shadow: a little darker
+ *  than the muzzle (round 6 ruling: the wolf's jaw gaps read as a split mouth, then as two dark slots; the bear's lips
+ *  peeled off its teeth). The boar keeps its own: its material 5 is also its tusks. */
+export const MOUTH_ALIVE: Readonly<Record<ClipKind, readonly [number, number, number] | null>> = { bear: [0.05, 0.034, 0.026], boar: null, wolf: [0.55, 0.55, 0.55] }
 /** Extra jaw closing past rest on the dead (radians about the jaw hinge). */
 export const JAW_SHUT: Readonly<Record<ClipKind, number>> = { bear: 0, boar: 0, wolf: 0.05 }
 export const PAW_H: Readonly<Record<ClipKind, number>> = { bear: 0.1, boar: 0.06, wolf: 0.036 }
@@ -78,6 +82,7 @@ const UP = new THREE.Vector3(0, 1, 0)
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _f = new THREE.Vector3(), _lat = new THREE.Vector3(), _v = new THREE.Vector3()
 const _d = new THREE.Vector3(), _c = new THREE.Vector3(), _q = new THREE.Quaternion(), _dq = new THREE.Quaternion(), _rq = new THREE.Quaternion()
 const _mid = new THREE.Vector3(), _ax = new THREE.Vector3(), _p = new THREE.Vector3()
+const _lockM = new THREE.Matrix4()
 const SC = [0, 1, 2, 3].map(() => new THREE.Vector3())
 const J = [0, 1, 2, 3].map(() => new THREE.Vector3()), NJ = [0, 1, 2, 3].map(() => new THREE.Vector3())
 const SEG = [0, 1, 2].map(() => new THREE.Vector3()), LEN = [0, 0, 0]
@@ -138,7 +143,7 @@ function layLeg(bones: THREE.Bone[], degs: readonly number[], w: number, f: THRE
  * same function the animal was made with). Wraps the animal's update and the render step that uploads its bones, so the
  * legs are laid once per update, after the library posed the body and before the GPU sees it.
  */
-export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0, mouth?: { value: unknown }) {
+export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0, mouth?: { value: unknown }, lie?: { head: { value: THREE.Vector4 }; colour: { value: THREE.Vector3 } }) {
   const a = animal as unknown as { update(dt: number): unknown; render: { update(): unknown } }
   const by = bonesOf(animal)
   const chains = LEG_CHAINS.map((c) => ({ fore: c.fore, bones: c.bones.map((n) => by[n]) }))
@@ -152,6 +157,7 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const torso = torsoPoints(animal), head = torsoPoints(animal, HEAD_BONES)
   const update = a.update.bind(a)
   lieOnSide(animal, kind)
+  if (lie) { lie.head.value.copy(headSphere(animal)); const c = MOUTH_ALIVE[kind]; if (c) lie.colour.value.set(...c) }
   a.update = (dt: number) => {
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
     st.dead = dead
@@ -163,7 +169,7 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
     st.shut = dead ? st.t > JAW_SHUT_S : lw > 0.5
     // the shut mouth's gums, mucosa and teeth shaded as coat (round 2 ruling: the wolf's lip line showed them; round 4:
     // the lying wolf too)
-    if (mouth) mouth.value = st.shut && MOUTH_SHUT[kind] ? (dead ? 1 : 2) : 0
+    if (mouth) mouth.value = !st.shut ? 0 : dead ? (MOUTH_SHUT[kind] ? 1 : 0) : (MOUTH_ALIVE[kind] && lie ? 2 : 0)
     st.fresh = true
     return update(dt)
   }
@@ -176,7 +182,17 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
     if (st.fresh && st.shut && jawRest) {
       by.jaw.matrixWorld.multiplyMatrices(by.head.matrixWorld, jawRest)
       if (jawShut) by.jaw.matrixWorld.multiply(jawShut)
-      if (neckRest && st.dead) by.neck2.matrixWorld.multiplyMatrices(by.head.matrixWorld, neckRest)
+      // (alive, blended in with the roll: belly down and getting up the neck stays free, round 5 ruling: the boar's neck
+      // and chest ballooned; on its side the bear's cheeks peeled off the gums without it, round 6 ruling)
+      const nw = st.dead ? 1 : smooth(0.5, 1, st.w)
+      if (neckRest && nw > 0) {
+        _lockM.multiplyMatrices(by.head.matrixWorld, neckRest)
+        if (nw < 1) {
+          by.neck2.matrixWorld.decompose(_p, _q, _c); _lockM.decompose(_d, _dq, _ax)
+          _lockM.compose(_p.lerp(_d, nw), _q.slerp(_dq, nw), _c.lerp(_ax, nw))
+        }
+        by.neck2.matrixWorld.copy(_lockM)
+      }
     }
     st.fresh = false
     return render()
@@ -345,6 +361,23 @@ function torsoPoints(animal: Animal, names: readonly string[] = SETTLE_BONES) {
 /** The torso bones whose skin should rest on the ground when lying (hind: pelvis, spine1; front: the rest). */
 export const SETTLE_BONES = ['pelvis', 'spine1', 'spine2', 'spine3', 'chest'] as const
 /** The head's bones, lifted out of the ground after the settle (the ears and cheek of the lying head sank 3-5 cm). */
+/** The head and jaw in the rest pose (the mesh's own space, the shader's vRest): the centre of their vertices and the
+ *  radius that holds them all (+5%). */
+export function headSphere(animal: Animal): THREE.Vector4 {
+  const sk = (animal as unknown as { motion: { sk: { bones: THREE.Bone[] } } }).motion.sk, by = bonesOf(animal)
+  const ids = new Set([sk.bones.indexOf(by.head), sk.bones.indexOf(by.jaw)])
+  const g = (animal.object.getObjectByName('base') as THREE.Mesh).geometry
+  const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight
+  const pts: THREE.Vector3[] = []
+  for (let i = 0; i < P.count; i++) {
+    let best = 0, bi = -1
+    for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w > best) { best = w; bi = SI.getComponent(i, k) } }
+    if (ids.has(bi)) pts.push(new THREE.Vector3().fromBufferAttribute(P, i))
+  }
+  const c = pts.reduce((s, p) => s.add(p), new THREE.Vector3()).multiplyScalar(1 / Math.max(1, pts.length))
+  return new THREE.Vector4(c.x, c.y, c.z, 1.05 * Math.max(0, ...pts.map((p) => p.distanceTo(c))))
+}
+
 export const HEAD_BONES = ['head', 'jaw', 'earL', 'earR', 'neck2'] as const
 /** Raises the head (and half the upper neck) so no head skin is below the ground. */
 function liftHead(animal: Animal, head: ReturnType<typeof torsoPoints>, ground: (x: number, z: number) => number) {

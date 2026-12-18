@@ -1332,6 +1332,15 @@ three. Evidence: `/Users/bfouts/nexin-review/fang-carcass-r6/ad-review/`.
 - OK: all die -> carcass (the bear carcass mouth stays shut), the game-camera reads, boar and wolf in full.
 - The boar flag can come off with the owner's motion check. After fix 1, only the bear needs another look.
 
+**Built: lying round 7 (fix for ruling 78d073fa, bear only).** Lying alive, the bear's mouth (lip lining, gums, teeth)
+is shaded in its coat brown, wrap-lit, but only inside the head's rest-pose sphere, so its claws (also keratin) keep
+their colour; the nose and lip leather go dull so their wet glints no longer read as teeth. The upper neck is re-locked
+to the head again as the body rolls (blended with the roll, so the boar's get-up is unchanged). Test: settled Lie and
+Lie then Sleep, CPU close-ups of the bear's head from both sides, front, above and below show no mouth pixels; every
+claw lies outside the sphere. Wolf lying mouth colour now a little darker than the muzzle (0.55); its two dark slots
+along the lower jaw are coat fur in its own shadow (neither mouth materials nor back faces), not changed. Review:
+`nexin-review/fang-carcass-r7/` (`*-head.png` head crops of the transitions).
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

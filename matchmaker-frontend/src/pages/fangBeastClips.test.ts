@@ -215,7 +215,7 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
     const got = sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName.jaw.matrixWorld)
     for (let i = 0; i < 16; i++) expect(Math.abs(got.elements[i] - rest.elements[i])).toBeLessThan(1e-3)
     const u = ((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
-    expect(u.uFangMouth.value).toBe(k === 'wolf' ? 2 : 0) // 2: shaded as the living muzzle
+    expect(u.uFangMouth.value).toBe(k === 'boar' ? 0 : 2) // 2: shaded in the kind's lying mouth colour (not the boar: tusks)
     ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
     for (let i = 0; i < 90; i++) b.animal.update(1 / 30)
     expect(u.uFangMouth.value).toBe(0) // up again: the real mouth
@@ -311,7 +311,7 @@ describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', ()
 
 /** A close-up of the head on the CPU: the skinned base mesh rasterised (orthographic, z-buffered) along `dir`, 0.5 m
  *  across, each pixel holding the library material id the GPU shades it with (`mouthShut`: uFangMouth's override). */
-function headCloseup(b: Beast, dir: THREE.Vector3, mouthShut: boolean, px = 220) {
+function headCloseup(b: Beast, dir: THREE.Vector3, mouthShut: boolean, px = 220, keep?: boolean[]) {
   const g = (b.animal.object.getObjectByName('base') as THREE.Mesh).geometry
   const vs = skinned(b), T = g.attributes.aTint, idx = g.index!
   const c = at(b, 'head').lerp(mouth(b), 0.5)
@@ -323,6 +323,7 @@ function headCloseup(b: Beast, dir: THREE.Vector3, mouthShut: boolean, px = 220)
     const [i0, i1, i2] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)]
     let m = Math.round(T.getW(i0))
     if (mouthShut && (MOUTH_MATS as readonly number[]).includes(m)) m = LIP_MAT
+    if (keep && !keep[i0]) m = 0 // (other parts, e.g. a forepaw's claws beside the lying head, only hide what is behind them)
     const [a, bb, cc] = [P[i0], P[i1], P[i2]]
     const area = (bb[0] - a[0]) * (cc[1] - a[1]) - (bb[1] - a[1]) * (cc[0] - a[0])
     if (Math.abs(area) < 1e-9) continue
@@ -356,13 +357,43 @@ describe('dead wolf mouth: no tooth or gum shows (round 2 ruling, lips drawn bac
   }, 30000)
 
   it('the shader override is wired: uFangMouth turns materials 3-5 into lip skin', () => {
-    const src = 'float painted = 0.0;\nvoid main() {\n  if (painted > 0.5) mat = 2.0;\n  if (painted > 0.5) { alb = eyeAlb; }\n}'
+    const src = 'float painted = 0.0;\nvoid main() {\n  if (painted > 0.5) mat = 2.0;\n  if (mat < 1.5) {\n    gF0 = vec3(0.05);\n  } else if (mat < 2.5) {\n  if (painted > 0.5) { alb = eyeAlb; }\n  }\n}'
     const out = patchMouth(src)
     expect(out).toContain('uniform float uFangMouth;')
-    expect(out).toContain('if (uFangMouth > 0.5 && painted < 0.5 && mat > 1.5 && mat < 5.5) { mat = 2.0; fangM = 1.0; }')
-    expect(out).toMatch(/if \(fangM > 0\.5\) \{ alb = vec3\(uFangMouth > 1\.5 \? 0\.900 : 0\.090\) \* uFangGrade\.x;.*gWrap = uFangMouth > 1\.5 \? 1\.0 : 0\.0;/)
+    expect(out).toContain('if (uFangMouth > 0.5 && painted < 0.5 && mat > 1.5 && mat < 5.5 && (uFangHead.w <= 0.0 || length(vRest - uFangHead.xyz) < uFangHead.w)) { mat = 2.0; fangM = 1.0; }')
+    expect(out).toMatch(/if \(fangM > 0\.5\) \{ alb = \(uFangMouth > 1\.5 \? uFangMouthC : vec3\(0\.090\)\) \* uFangGrade\.x;.*gWrap = uFangMouth > 1\.5 \? 1\.0 : 0\.0;/)
+    // lying alive the nose and lip leather (1) on the head go dull: their wet glints along the lip line read as teeth
+    expect(out).toContain('if (uFangMouth > 1.5 && painted < 0.5 && mat > 0.5 && mat < 1.5 && length(vRest - uFangHead.xyz) < uFangHead.w) fangM = -1.0;')
+    expect(out).toContain('    if (fangM < -0.5) { gRough = 0.85; gF0 = vec3(0.02); gCoat = 0.0; }\n  } else if (mat < 2.5) {')
     expect(() => patchMouth('void main() {}')).toThrow()
   })
+})
+
+describe('lying bear mouth: lips over the teeth (round 6 ruling 78d073fa: the lips peeled open along the muzzle)', () => {
+  it('settled Lie, and Lie then Sleep: close-ups of the head from both sides, the front, above and below show no tooth, gum or mouth-lining pixels; the claws keep their colour', async () => {
+    for (const steps of [['lie'], ['lie', 'sleep']] as const) {
+      const b = await Beast.create('bear', { baked: bake('bear'), position: new THREE.Vector3(2, 0, -1), heading: 0.7, ground: () => 0 })
+      const r = (b.animal as unknown as { render: { update(): void } }).render
+      for (let i = 0; i < 20; i++) { b.animal.update(1 / 30); r.update() }
+      for (const s of steps) { void b.animal.play(s); for (let i = 0; i < 120; i++) { b.animal.update(1 / 30); r.update() } }
+      const u = ((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
+      expect(u.uFangMouth.value).toBe(2) // lying alive: the mouth shaded shut, in the bear's coat brown
+      const sv = skinned(b), keep = sv.map((v) => /^(head|jaw)$/.test(v.bone))
+      const side = new THREE.Vector3().setFromMatrixColumn(skOf(b).byName.head.matrixWorld, 0).normalize()
+      const f = snout(b), down = new THREE.Vector3().crossVectors(f, side).normalize()
+      const views = [side, side.clone().negate(), f.clone().negate(), down, down.clone().negate()]
+      const count = (shut: boolean) => views.map((d) => Array.from(headCloseup(b, d, shut, 220, keep)).filter((m) => (MOUTH_MATS as readonly number[]).includes(m)).length)
+      expect(Math.max(...count(false))).toBeGreaterThan(3) // unshaded, the close-ups do see the lip line's teeth
+      expect(count(true)).toEqual([0, 0, 0, 0, 0])
+      // the shading stays on the head: every claw (material 5 off the head) lies outside its sphere
+      const g = (b.animal.object.getObjectByName('base') as THREE.Mesh).geometry, P = g.attributes.position, T = g.attributes.aTint
+      const h = u.uFangHead.value as THREE.Vector4, c = new THREE.Vector3(h.x, h.y, h.z), v = new THREE.Vector3()
+      let claws = 0
+      for (let i = 0; i < P.count; i++) if (Math.round(T.getW(i)) === 5 && !keep[i]) { claws++; expect(v.fromBufferAttribute(P, i).distanceTo(c)).toBeGreaterThan(h.w) }
+      expect(claws).toBeGreaterThan(0)
+      b.dispose()
+    }
+  }, 60000)
 })
 
 describe('Of Fire and Fang attacks: one hit per 1.0 s game strike, in place (art-director die + attack ruling)', () => {
