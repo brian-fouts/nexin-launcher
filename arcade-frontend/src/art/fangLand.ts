@@ -115,6 +115,18 @@ export const HOLLOW_ROCKS: RockSpec[] = [
  *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
 const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8
 export const NEST_SLEEP = { hollow: HOLLOW_SLEEP_Z, crypt: CRYPT_SLEEP_Z }
+/** The Hollow's cave floor colour (live round 1): as light as the lit rock and ground, so where the server has sun the
+ *  floor reads sunlit; shade on it is the drawn shadow only. fangNestParts.test: luma >= HOLLOW_FLOOR_MIN_LUMA. */
+export const HOLLOW_FLOOR_TINT = '#ffffff', HOLLOW_FLOOR_MIN_LUMA = 0.7
+/** A soft wavy front from x -3.6 to 3.6 at local z `z0` (+-`amp`), folding back under the side rocks past |x| 2.2. */
+const wavyFront = (z0: number, amp: number): [number, number][] => Array.from({ length: 25 }, (_, i) => {
+  const x = -3.6 + (7.2 * i) / 24
+  return [x, z0 + amp * Math.sin(x * 1.7 + 0.6) - 1.2 * Math.max(0, Math.abs(x) - 2.2)] as [number, number]
+})
+/** The Hollow's cave floor outlines in its frame [x, z] (z toward the mouth): the rock-coloured floor out to under
+ *  the lip, and the dark floor only where the server has shade at all 72 buckets (live round 1, art SH7 rule). */
+export const HOLLOW_LIT_FLOOR: [number, number][] = [[-3.6, -7.6], ...wavyFront(0.42, 0.1), [3.6, -7.6]]
+export const HOLLOW_DARK_FLOOR: [number, number][] = [[-3.6, -7.0], ...wavyFront(-3.5, 0.08), [3.6, -7.0]]
 /** The Crypt's blocking footprints in its own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
  *  [x0, z0, x1, z1, h]. The crypt roof is overhead (never a box): the way in stays open. The Hollow casts and blocks
  *  from one fitted ellipsoid per rock instead (fangNests.HOLLOW_CASTERS, 6b live round 1: no box shadow bands). */
@@ -142,13 +154,15 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#3c3836', key: 'rock-inner' })
   cave.side = THREE.BackSide
   sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false)
-  // the cave's floor: bare dark rock and grit out to just under the lip, its front edge ragged (no straight band)
-  const floor = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#2a2624', key: 'rock-floor' })
-  const edge: THREE.Vector2[] = []
-  // (its sides run on under the side rocks, so the rocks themselves frame the doorway)
-  for (let i = 0; i <= 16; i++) { const x = -3.6 + (7.2 * i) / 16, out = Math.max(0, Math.abs(x) - 2.2); edge.push(new THREE.Vector2(x, -(0.45 + 0.16 * Math.sin(i * 2.3 + 0.7) - 1.4 * out))) }
-  const outline = new THREE.Shape([new THREE.Vector2(-3.6, 7.6), ...edge, new THREE.Vector2(3.6, 7.6)])
-  sink.mesh(new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2).translate(0, 0.035, 0), floor, false)
+  // the cave's floor (live round 1, art rule SH7: what looks shaded must be shaded): bare rock in the ordinary rock
+  // colour out to just under the lip, where low sun reaches it, so it reads sunlit in sun and shaded only by the drawn
+  // shadow; the dark floor only on ground in server shade at all 72 buckets (HOLLOW_DARK_FLOOR, fangNests test). Both
+  // run on under the side rocks, so the rocks frame the doorway; soft wavy fronts (no sawtooth, no straight band)
+  const flat = (pts: [number, number][]) => new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)))).rotateX(-Math.PI / 2)
+  const lit = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: HOLLOW_FLOOR_TINT, key: 'rock-floor' })
+  sink.mesh(flat(HOLLOW_LIT_FLOOR).translate(0, 0.03, 0), lit, false)
+  const dark = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#2a2624', key: 'rock-floor-dark' })
+  sink.mesh(flat(HOLLOW_DARK_FLOOR).translate(0, 0.04, 0), dark, false)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
