@@ -612,3 +612,13 @@ FO4 Tick cost: following must not turn into one A* per follower per think:
    - ≤ 1 follow path request per hero per think (the group shares the leader's path, each with its slot offset)
    - test: 6 heroes × 10 followers walking for 20 s at max load: path expansions ≤ BUDGET every tick, T1 median
      unchanged within +0.3 ms Mac, every follower within 8 m of its hero after the hero stops for 3 s
+RO4 (cto, sticky placement 2026-12-18) Placement bursts (6 players × 4 place acts/s, ≤ 24 unbuilt sites each):
+   - static: room.py resends the whole static at every 10 Hz send whose version changed (~10-16 KB at 200 buildings,
+     ≈ 1 MB/s for 6 humans in a burst, over N1's 0.6 MB/s). Cap static resends at ≤ 2 Hz per viewer (latest wins),
+     or send building rows as a delta; a pytest bursts 24 places/s for 10 s and asserts ≤ 0.6 MB/s for 12 viewers
+   - nav: coalesce `nav_version` bumps and the region-label rebuild to ≤ 1 per tick, however many places land in it
+   - the InputLimiter counts refused place acts too; the 24-site cap and the 200-building cap are both checked before
+     paying (S2), and a refused click pays nothing (test)
+   - unbuilt paid sites block nav like buildings (step 5); the game-designer confirms a field of 10-wood sites isn't an
+     instant wall (else a site blocks nav only from its first build stage)
+   - H back to remembered jobs re-validates the job (node exists, herd alive, site not done) before assigning
