@@ -165,8 +165,8 @@ def shade_mask():
         az, el = fang_sun.bucket_sun(b)
         # cells whose centre is inside a caster's own box or a boulder's ellipsoid: nobody stands there, and the drawn solid (a rock sunk in
         # the ground, a wall) shades its inside only by its back faces, so the inside is left out of the check
-        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"] if o["kind"] != "rock"]  # ruins
-        rocks = [k for key, (k, _) in s.casters.items() if key[0] == "o" and k[0] == "crown"]  # fitted ellipsoids
+        boxes = [(o["x0"], o["y0"], o["x1"], o["y1"]) for o in g.m["occluders"] if o["kind"] not in ("rock", "root")]  # ruins, nest walls
+        rocks = [k for key, (k, _) in s.casters.items() if key[0] == "o" and k[0] == "crown"]  # fitted ellipsoids (rocks, roots)
         if dyn is not None:
             boxes += [bb.box[:4] for bb in allb if bb.box]
         solid = [0] * (s.w * s.h)

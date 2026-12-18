@@ -766,6 +766,37 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
   "seen in the north torch pool", "found by touch in the storehouse shadow", "<n> killed by an unseen vampire in
   the shade of <building>", "east wall: 4 m unlit between torches".
 
+### Step 6b Built (level-designer, 2026-12-18): nest occluders, tuning record
+
+Map hash `367afe74b6397128` (fangMap.json, test_fang.py PINNED_MAP_HASH, fangLogic.ts FANG_MAP_HASH). Economy
+unchanged: no resource node moved (only trees, rocks and nest spots).
+
+- **Ruling 1 (A linking rock):** the outcrop south of A1/A2's ways in is two overlapping boulders (x 203-218.5 and
+  214-232.5, y 211.5-216.2, h 9: one drawn boulder stays < 8.8 m radius, under fangCrowns' faceting margin) plus a
+  low stone between the lanes (215.8-220.2 x 218.3-220.6, h 3.5) that shades A2's mouth row at dusk. The west
+  shoulder moved west (195-201.5 x 213-226, h 7). Clear of the lanes: 0.5 m (A1, stone), 0.87 m (A2). A2's spot (and
+  its rocks) moved 221 -> 223 (2 m). B1 (463) is drawn mirrored (`mirror: true`): its fallen slab lies west, out of
+  B2's way in (B lanes clear by 0.9 m).
+- **Ruling 2:** trees are cleared only inside a 4.2 m lane or within 2 m of a spot (`tree_kept`); C3's copse is back.
+- **Ruling 3:** the root hollow gets 30 fitted ellipsoids (`DEEPWOOD_CASTERS`, server = fangNests.ts): plate disc +
+  20 rim spheres, trunk base + 8-link chain. Model plate/trunk within 0.283 m of the casters, casters within 0.362 m
+  of the model (one rim sphere edge; vitest checks every vertex within 0.3 m). The hair roots (<= 0.19 m thick) stick
+  out up to 1.33 m and are left to the mask check. Casters under 1.8 m block walking (lane stays clear).
+- **Validator (M2 lanes):** every lane keeps >= 2 free cells side by side (all 9: 3), its mouth is reachable, and no
+  other nest's box / rock / root comes within 0.3 m of a lane or inside; tests reject a rock in a lane and B2's slab
+  shifted into B1.
+
+| Area | Worst gap (SH10, 72 buckets) | Bucket | Links (72/72) | Walk village -> spot 1/2/3 (s, normal) | Kills / night |
+|---|---|---|---|---|---|
+| A Hollow | 10.0 m (8-13, > B) | 70 | A1/A2 linked; A3 night exit only | 39.1, 35.3, 37.8 | 8.77 (<= 9) |
+| B Crypt | 6.0 m (<= 10) | 29 | B1/B2 linked; B3 night exit only | 51.6, 53.6, 57.6 | 7.78 |
+| C Deep Wood | 0.0 m (<= 5) | - | C1-C3 linked | 83.7, 84.4, 81.5 | 5.97 (<= 6) |
+
+All 9 spots shaded at all 72 buckets. SH7 mask 8/8 (99.82-99.91% agree; the only off-edge specks are 2 cells at
+x 201 on the shoulder's west edge at buckets 68/71, server-only, within the low-sun speck allowance).
+Art-director note: restored trees may now stand close to the root hollow's fallen trunk (only 2 m round the spot
+and the lane are cleared): check the Deep Wood looks right.
+
 ### Map brief (step 3, level-designer)
 
 All distances are path lengths on the nav grid at 3 m/s. The validator checks them at Slow, Normal and Fast.

@@ -136,24 +136,110 @@ NEST_BOXES = {
 }
 NEST_SLEEP = {"hollow": -5.4, "crypt": -4.8}
 NEST_MODEL = {"cave": "hollow", "crypt": "crypt", "cellar": "crypt", "deep-wood": "deepwood", "hollow-tree": "deepwood"}
-DEEPWOOD_CLEAR_R = 7.0  # no map tree this close to a Deep Wood spot (the root hollow's plate)
+# The Deep Wood root hollow (art 4a/6.5, fangLand nestParts "deepwood", game = true): a fallen giant's root plate stood
+# on edge over the den, its trunk running north. It casts drawn shade, so the server casts it too (step 6b ruling 3):
+# fitted ellipsoids in the spot's frame [dx, dy, z, rx, ry, rz] (map axes, z above the ground at the spot, where the
+# model stands), the plate as a disc + a ring of 20 round its ragged rim, the trunk as a base + a chain of 8.
+# fangNests.test.ts builds the model and checks every plate / trunk vertex lies within 0.3 m of these (hair roots,
+# <= 0.19 m thick, are left out) and that fangNests.DEEPWOOD_CASTERS holds the same numbers.
+DEEPWOOD_CASTERS = [
+    [0.13, -1.56, 5.44, 1.95, 0.66, 1.95],
+    [2.03, -1.55, 5.44, 0.5, 0.6, 0.5],
+    [2.13, -1.55, 6.09, 0.5, 0.6, 0.5],
+    [1.89, -1.55, 6.72, 0.5, 0.6, 0.5],
+    [1.29, -1.55, 7.03, 0.5, 0.6, 0.5],
+    [0.62, -1.55, 6.94, 0.5, 0.6, 0.5],
+    [0.13, -1.55, 7.36, 0.5, 0.6, 0.5],
+    [-0.49, -1.55, 7.34, 0.5, 0.6, 0.5],
+    [-0.96, -1.55, 6.94, 0.5, 0.6, 0.5],
+    [-1.34, -1.55, 6.5, 0.5, 0.6, 0.5],
+    [-1.71, -1.55, 6.04, 0.5, 0.6, 0.5],
+    [-1.92, -1.55, 5.44, 0.5, 0.6, 0.5],
+    [-1.76, -1.55, 4.83, 0.5, 0.6, 0.5],
+    [-1.54, -1.55, 4.22, 0.5, 0.6, 0.5],
+    [-1.02, -1.55, 3.86, 0.5, 0.6, 0.5],
+    [-0.43, -1.55, 3.73, 0.5, 0.6, 0.5],
+    [0.13, -1.55, 3.5, 0.5, 0.6, 0.5],
+    [0.73, -1.55, 3.59, 0.5, 0.6, 0.5],
+    [1.12, -1.55, 4.08, 0.5, 0.6, 0.5],
+    [1.5, -1.55, 4.44, 0.5, 0.6, 0.5],
+    [1.81, -1.55, 4.89, 0.5, 0.6, 0.5],
+    [0.04, -0.7, 4.8, 0.9, 0.5, 0.9],
+    [0.03, 1, 4.36, 0.81, 1.5, 0.91],
+    [0.03, 3.04, 3.87, 0.75, 1.5, 0.85],
+    [0.03, 5.07, 3.37, 0.7, 1.5, 0.8],
+    [0.03, 7.11, 2.88, 0.64, 1.5, 0.74],
+    [0.03, 9.14, 2.38, 0.58, 1.5, 0.68],
+    [0.03, 11.18, 1.89, 0.53, 1.5, 0.63],
+    [0.03, 13.21, 1.39, 0.47, 1.5, 0.57],
+    [0.03, 15.25, 0.9, 0.41, 1.5, 0.51]
+]
+HEADROOM = 1.8  # a root-hollow caster whose underside is higher than this is overhead: it blocks no walking
+# The way in (N9 / step 6b Done 3): a 4.2 m lane (2 nav cells) from LANE_L m south of the spot (the mouths face due
+# south) up to the spot, and the nest's inside behind it (NEST_BACK m past the spot: the back wall / the den). No
+# occluder other than the nest's own may come within NEST_CLEAR m of it (validate, "M2 lane").
+LANE_W = 4.2
+LANE_L = 8.0
+NEST_BACK = {"hollow": 1.8, "crypt": 1.7, "deepwood": 1.4}
+NEST_CLEAR = 0.3
+SPOT_TREE_CLEAR_R = 2.0  # step 6b ruling 2: no map tree within 2 m of a spot centre or with its trunk in a lane
+
+
+def spot_id(aid, sp):
+    return f"{aid}:{sp['x']:g},{sp['y']:g}"
+
+
+def nest_lanes(areas):
+    """{spot id: (x0, y0, x1, y1)}: each spot's way in, the lane up to it and the nest's inside behind it."""
+    out = {}
+    for a in areas:
+        for sp in a["spots"]:
+            back = NEST_BACK[NEST_MODEL[sp["kind"]]]
+            out[spot_id(a["id"], sp)] = (sp["x"] - LANE_W / 2, sp["y"] - LANE_L, sp["x"] + LANE_W / 2, sp["y"] + back)
+    return out
 
 
 def nest_occluders(areas):
-    """The Hollow's and Crypt's boxes at every nest spot, map metres (kind "nest": blocks walking and casts as a box;
-    the client draws the nest model there, not masonry). The Deep Wood root hollow blocks nothing."""
+    """The nest models' casters at every nest spot, map metres. The Hollow's and Crypt's walls: kind "nest" (a box on
+    the ground, blocks walking; the client draws the nest model there, not masonry). The Deep Wood root hollow: kind
+    "root", one fitted ellipsoid each (the plan box x0..y1, underside z0 and top h above the ground at `at`, the
+    spot); it blocks walking only where its underside is under HEADROOM (the trunk's far end)."""
     out = []
     for a in areas:
         for sp in a["spots"]:
             model = NEST_MODEL[sp["kind"]]
             if model == "deepwood":
+                for dx, dy, z, rx, ry, rz in DEEPWOOD_CASTERS:
+                    cx, cy = sp["x"] + dx, sp["y"] + dy
+                    out.append({"kind": "root", "x0": round(cx - rx, 3), "y0": round(cy - ry, 3), "x1": round(cx + rx, 3),
+                                "y1": round(cy + ry, 3), "z0": round(z - rz, 3), "h": round(z + rz, 3),
+                                "at": [sp["x"], sp["y"]], "nest": spot_id(a["id"], sp)})
                 continue
             sz = NEST_SLEEP[model]
             for lx0, lz0, lx1, lz1, h in NEST_BOXES[model]:
+                if sp.get("mirror"):  # the model drawn mirrored east-west at this spot (step 6b: B1's slab to the west)
+                    lx0, lx1 = -lx1, -lx0
                 out.append({"kind": "nest", "x0": round(sp["x"] + lx0, 3), "y0": round(sp["y"] - (lz1 - sz), 3),
                             "x1": round(sp["x"] + lx1, 3), "y1": round(sp["y"] - (lz0 - sz), 3), "h": h,
-                            "nest": f"{a['id']}:{sp['x']:g},{sp['y']:g}"})
+                            "nest": spot_id(a["id"], sp)})
     return out
+
+
+def root_ellipsoid(o):
+    """(cx, cy, z, rx, ry, rz) of a "root" occluder, z above the ground at its spot (o["at"])."""
+    return ((o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2, (o["z0"] + o["h"]) / 2, (o["x1"] - o["x0"]) / 2,
+            (o["y1"] - o["y0"]) / 2, (o["h"] - o["z0"]) / 2)
+
+
+def tree_kept(areas, x, y):
+    """Step 6b ruling 2: a map tree stays unless its trunk stands in a spot's lane or within 2 m of a spot centre."""
+    for a in areas:
+        for sp in a["spots"]:
+            if (x - sp["x"]) ** 2 + (y - sp["y"]) ** 2 < SPOT_TREE_CLEAR_R ** 2:
+                return False
+            if abs(x - sp["x"]) <= LANE_W / 2 and sp["y"] - LANE_L <= y <= sp["y"]:
+                return False
+    return True
 
 
 def _build_vale():
@@ -171,8 +257,8 @@ def _build_vale():
     # occluders: rocks, ruins, cave outcrops (axis-aligned boxes, block walking and sight, shade h m to the north)
     occ = [
         # A Hollow: the nest models' own boxes (nest_occluders, step 6b) replaced the old outcrop (210-224 x 216-222)
-        # its west shoulder (step 6a SH10): at dusk (sun due west) its shadow joins the A1/A2 covers (one patch)
-        {"kind": "rock", "x0": 204, "y0": 222, "x1": 209, "y1": 228, "h": 5.0},
+        # its west shoulder (step 6a SH10, moved west in 6b): at dusk its shadow joins the A1/A2 covers (one patch)
+        {"kind": "rock", "x0": 195, "y0": 213, "x1": 201.5, "y1": 226, "h": 7.0},
         # B Crypt: the nest models' boxes replaced the two old crypt walls (460-470 and 478-484 x 254-258, step 6b)
         {"kind": "ruin", "x0": 456, "y0": 244, "x1": 460, "y1": 248, "h": 1.5},  # fallen stones in front
         # quarry (east): stone faces around the stone node
@@ -184,6 +270,12 @@ def _build_vale():
         {"kind": "rock", "x0": 250, "y0": 360, "x1": 254, "y1": 364, "h": 2.0},
         {"kind": "rock", "x0": 404, "y0": 400, "x1": 408, "y1": 404, "h": 2.5},
         {"kind": "rock", "x0": 200, "y0": 410, "x1": 206, "y1": 414, "h": 2.0},
+        # A Hollow: the linking outcrop (step 6b ruling 1), south of the two caves' ways in
+        # (two overlapping boulders: one drawn boulder stays under 8.8 m radius, fangCrowns' faceting margin)
+        {"kind": "rock", "x0": 203, "y0": 211.5, "x1": 218.5, "y1": 216.2, "h": 9.0},
+        # and a low stone between the two caves' ways in: at dusk (sun low in the west) it shades A2's mouth row
+        {"kind": "rock", "x0": 215.8, "y0": 218.3, "x1": 220.2, "y1": 220.6, "h": 3.5},
+        {"kind": "rock", "x0": 214, "y0": 211.5, "x1": 232.5, "y1": 216.2, "h": 9.0},  # the outcrop's east half
     ]
 
     canopy = []
@@ -219,13 +311,13 @@ def _build_vale():
     areas = [
         {"id": "A", "name": "Hollow", "tier": "near", "spots": [
             {"x": 213.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
-            {"x": 221.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
+            {"x": 223.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
             {"x": 217.0, "y": 244.0, "kind": "hollow-tree", "night_exit_only": True},  # across the 10 m sunlit gap
         ]},
         {"id": "B", "name": "Crypt", "tier": "mid", "spots": [
-            {"x": 463.0, "y": 259.0, "kind": "crypt", "night_exit_only": False},
+            {"x": 463.0, "y": 259.0, "kind": "crypt", "mirror": True, "night_exit_only": False},  # slab west (6b)
             {"x": 469.0, "y": 259.0, "kind": "crypt", "night_exit_only": False},
-            {"x": 481.0, "y": 259.0, "kind": "cellar", "night_exit_only": True},  # across the 8 m sunlit gap
+            {"x": 481.0, "y": 259.0, "kind": "cellar", "night_exit_only": True},  # across the 6 m sunlit gap (6b)
         ]},
         {"id": "C", "name": "Deep Wood", "tier": "far", "spots": [
             {"x": 291.0, "y": 449.0, "kind": "deep-wood", "night_exit_only": False},
@@ -257,11 +349,14 @@ def _build_vale():
              {"kind": "crypt", "x": 472.0, "y": 258.0, "r": 22.0},
              {"kind": "deepwood", "x": 308.0, "y": 455.0, "r": 40.0}]
 
-    occ += nest_occluders(areas)  # step 6b: the Hollow's and Crypt's walls, true to the models (art 6.5)
     heights = _vale_heights(world, 256, (vx, vy), towers, river)
-    # step 6b: no map tree within 7 m of a Deep Wood root hollow (its plate and roots stand there, art 6.5)
-    clear = [(sp["x"], sp["y"]) for a in areas for sp in a["spots"] if NEST_MODEL[sp["kind"]] == "deepwood"]
-    trees = _scatter_trees(canopy, river, occ, play, world, seed=1716, clear=clear, clear_r=DEEPWOOD_CLEAR_R)
+    # step 6b: the nest models' walls and root hollows, true to the models (art 6.5). Ruling 2: a tree goes only where
+    # its trunk stands in a lane, within 2 m of a spot or in a wall (the forest is the Deep Wood's shade): the root
+    # hollows' casters clear no trees
+    nests = nest_occluders(areas)
+    occ += [o for o in nests if o["kind"] == "nest"]
+    trees = _scatter_trees(canopy, river, occ, play, world, seed=1716, keep=lambda x, y: tree_kept(areas, x, y))
+    occ += [o for o in nests if o["kind"] == "root"]
     hero = [[round(vx + 6 * math.cos(2 * math.pi * k / 6), 1), round(vy + 6 * math.sin(2 * math.pi * k / 6), 1)]
             for k in range(6)]
     return {
@@ -311,7 +406,7 @@ def _vale_heights(world, n, village, towers, river):
     return out
 
 
-def _scatter_trees(canopy, river, occ, play, world, seed, clear=(), clear_r=0.0):
+def _scatter_trees(canopy, river, occ, play, world, seed, keep=None):
     """Tree instances under the canopy (render data): a jittered 4.5 m lattice, one tree per lattice point inside a
     crown, never in water or in a rock. Deterministic (fixed seed)."""
     rng = random.Random(seed)
@@ -333,7 +428,7 @@ def _scatter_trees(canopy, river, occ, play, world, seed, clear=(), clear_r=0.0)
                     continue
                 if any(o["x0"] - 1 <= x <= o["x1"] + 1 and o["y0"] - 1 <= y <= o["y1"] + 1 for o in occ):
                     continue
-                if any((x - qx) ** 2 + (y - qy) ** 2 < clear_r * clear_r for qx, qy in clear):
+                if keep is not None and not keep(x, y):
                     continue
                 trees.append([round(x, 1), round(y, 1), round(rng.uniform(0.8, 1.25), 2)])
     trees.sort()
@@ -423,8 +518,13 @@ class NavGrid:
         self.rocks = []
         self.rock_cells = set()
         for i, o in enumerate(m["occluders"]):
-            if o["kind"] == "rock":
-                ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
+            if o["kind"] == "root" and o["z0"] >= HEADROOM:
+                continue  # an overhead part of a root hollow (the plate, the trunk's raised end): walked under
+            if o["kind"] in ("rock", "root"):
+                if o["kind"] == "rock":
+                    ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
+                else:  # its widest plan section (step 6b: the trunk's low end, a fitted ellipsoid like a boulder's)
+                    ex, ey, _z, rx, ry, _rz = root_ellipsoid(o)
                 rx, ry = rx + ROCK_BODY_R, ry + ROCK_BODY_R
                 self.rocks.append((ex, ey, rx, ry))
                 for k in self._cells_in_rect(ex - rx, ey - ry, ex + rx, ey + ry):
@@ -756,7 +856,8 @@ def _schema(m, err):
         if a.get("tier") not in RULES["tiers"]:
             err.append(f"M1 nest area {a.get('id')} tier {a.get('tier')!r}")
         for s in a.get("spots", []):
-            if s.get("kind") not in SPOT_KINDS or not isinstance(s.get("night_exit_only"), bool):
+            if s.get("kind") not in SPOT_KINDS or not isinstance(s.get("night_exit_only"), bool) or not isinstance(
+                    s.get("mirror", False), bool):
                 err.append(f"M1 nest spot {s} kind/night_exit_only")
             in_play(s["x"], s["y"], f"nest spot {a.get('id')}")
     for t in m["trees"]:
@@ -805,6 +906,25 @@ def steepest_slope(m, span=20.0):
     rise, over, i, j = best
     return {"rise_m": round(rise, 2), "over_m": round(over, 1), "deg": round(math.degrees(math.atan2(rise, over)), 1),
             "at": [round(i * sp, 1), round(j * sp, 1)]}
+
+
+def _clearance(i, o, rect):
+    """Plan distance (m) from occluder i's footprint (a box; a boulder's or root caster's ellipse) to the rectangle,
+    0 when they overlap."""
+    x0, y0, x1, y1 = rect
+
+    def to_rect(x, y):
+        return math.hypot(max(x0 - x, 0.0, x - x1), max(y0 - y, 0.0, y - y1))
+
+    if o["kind"] not in ("rock", "root"):
+        return math.hypot(max(x0 - o["x1"], 0.0, o["x0"] - x1), max(y0 - o["y1"], 0.0, o["y0"] - y1))
+    if o["kind"] == "rock":
+        ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
+    else:
+        ex, ey, _z, rx, ry, _rz = root_ellipsoid(o)
+    if any(((px - ex) / rx) ** 2 + ((py - ey) / ry) ** 2 <= 1.0 for px, py in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))):
+        return 0.0
+    return min(to_rect(ex + rx * math.cos(a), ey + ry * math.sin(a)) for a in (k * math.pi / 90 for k in range(180)))
 
 
 def validate(m, buckets=None):
@@ -982,6 +1102,35 @@ def validate(m, buckets=None):
     if not any(_ang(_bearing(vx, vy, p["x"], p["y"]), bearings[near["id"]]) <= RULES["berry_on_way_deg"]
                for p in patches):
         err.append(f"brief: no berry patch on the way to nest area {near['id']}")
+
+    # the ways in (N9, step 6b Done 3): every lane keeps >= 2 side-by-side free nav cells on each row from LANE_L south
+    # of its spot up to the spot, its mouth row is reachable, and no occluder but the nest's own comes within
+    # NEST_CLEAR of a lane or a nest's inside (a neighbour's wall, rubble or a linking rock in the way)
+    rep["lanes"] = {}
+    for sid, rect in nest_lanes(areas).items():
+        x0, y0, x1, y1 = rect
+        sx = (x0 + x1) / 2
+        runs = []
+        for k_row in nav._cells_in_rect(sx, y0, sx + 1e-6, y1 - NEST_BACK["crypt"]):
+            _cx, cy = nav.center(k_row)
+            run = best = 0
+            for k in nav._cells_in_rect(x0, cy - 0.1, x1, cy + 0.1):
+                run = run + 1 if nav.walk[k] else 0
+                best = max(best, run)
+            runs.append(best)
+        mouth = [k for k in nav._cells_in_rect(x0, y0, x1, y0 + nav.cell) if dist[k] < math.inf]
+        clear, by = math.inf, None
+        for i, o in enumerate(m["occluders"]):
+            if o.get("nest") == sid or (o["kind"] == "root" and o["z0"] >= HEADROOM):
+                continue
+            c = _clearance(i, o, rect)
+            if c < clear:
+                clear, by = c, o.get("nest") or f"{o['kind']} {i}"
+        rep["lanes"][sid] = {"cells": min(runs, default=0), "clear_m": round(clear, 2), "by": by}
+        if min(runs, default=0) < 2 or len(mouth) < 2:
+            err.append(f"M2 lane {sid}: {min(runs, default=0)} free cells side by side, {len(mouth)} reachable at its mouth")
+        if clear < NEST_CLEAR:
+            err.append(f"M2 lane {sid}: {by} within {clear:.2f} m of its lane or inside (< {NEST_CLEAR} m)")
 
     # herds: band from the village, and each within herd_to_nest_m of one nest area
     if len(m["herds"]) < RULES["herd_zones"]:

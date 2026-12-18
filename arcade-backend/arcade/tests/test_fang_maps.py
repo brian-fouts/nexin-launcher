@@ -7,6 +7,7 @@ import math
 import pytest
 
 from arcade.games import fang_maps as F
+from arcade.games import fang_shade
 from arcade.tests.timing import best_of
 
 VALE = F.MAPS[F.DEFAULT_MAP]
@@ -170,12 +171,13 @@ def test_rejects_an_unmarked_spot_without_a_shade_path():
 
 
 def test_hollow_west_shoulder_keeps_dusk_shade_whole():
-    """Step 6a re-check: without the outcrop's west shoulder, A1/A2 split at dusk (sun due west, buckets 69-71); with
-    it they share one shade-only patch, and the map keeps every resource node (economy whole)."""
+    """Step 6a re-check (6b: the shoulder moved west): without the outcrop's west shoulder, A1/A2 split at dusk (low
+    sun in the west, buckets 64-69); with it they share one shade-only patch, and the map keeps every resource node
+    (economy whole)."""
     def drop(m):
-        m["occluders"] = [o for o in m["occluders"] if not (o["kind"] == "rock" and o["x0"] == 204 and o["y0"] == 222)]
-    assert any(e.startswith("M4/SH10 area A: spots without") for e in _errors(drop, buckets=(69, 70, 71)))
-    assert not any(e.startswith("M4/SH10") for e in _errors(lambda m: None, buckets=(69, 70, 71)))
+        m["occluders"] = m["occluders"][1:]  # occluder 0 is the shoulder
+    assert any(e.startswith("M4/SH10 area A: spots without") for e in _errors(drop, buckets=(64, 66, 68)))
+    assert not any(e.startswith("M4/SH10") for e in _errors(lambda m: None, buckets=(64, 66, 68)))
     assert [r["kind"] for r in VALE["resources"]].count("wood") == 3
     assert sum(len(r.get("bushes", ())) for r in VALE["resources"]) == 16
 
@@ -262,6 +264,55 @@ def test_nest_walls_stand_at_every_hollow_and_crypt_spot_with_a_way_in_of_2_cell
     # the old boxes in front of the south mouths are gone (A rock 210-224 x 216-222, B ruins 460-470 / 478-484)
     old = [(210, 216, 224, 222), (460, 254, 470, 258), (478, 254, 484, 258)]
     assert not any((o["x0"], o["y0"], o["x1"], o["y1"]) in old for o in m["occluders"])
-    # no map tree within 7 m of a Deep Wood spot
-    deep = [(s["x"], s["y"]) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "deepwood"]
-    assert not any(math.hypot(t[0] - x, t[1] - y) < F.DEEPWOOD_CLEAR_R for t in m["trees"] for x, y in deep)
+    # step 6b ruling 2: trees stand round every spot again (C3's copse back), cleared only from the 4.2 m lanes and
+    # within 2 m of a spot centre
+    lanes = F.nest_lanes(m["nest_areas"])
+    allspots = [(s["x"], s["y"]) for a in m["nest_areas"] for s in a["spots"]]
+    assert not any(math.hypot(t[0] - x, t[1] - y) < F.SPOT_TREE_CLEAR_R for t in m["trees"] for x, y in allspots)
+    assert not any(x0 < t[0] < x1 and y0 < t[1] < y1 for t in m["trees"] for x0, y0, x1, y1 in lanes.values())
+    wood = [(s["x"], s["y"]) for s in next(a for a in m["nest_areas"] if a["id"] == "C")["spots"]]
+    assert all(sum(math.hypot(t[0] - x, t[1] - y) < 7 for t in m["trees"]) >= 5 for x, y in wood)
+
+
+def test_root_hollow_has_a_matching_server_caster_that_blocks_all_but_its_lane():  # step 6b ruling 3
+    m = F.MAPS[F.DEFAULT_MAP]
+    nav = F.NavGrid(m)
+    deep = [(a["id"], s) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "deepwood"]
+    roots = [o for o in m["occluders"] if o["kind"] == "root"]
+    assert len(roots) == len(deep) * len(F.DEEPWOOD_CASTERS)
+    shade = fang_shade.Shade(m, static=False)
+    for aid, s in deep:
+        sid = F.spot_id(aid, s)
+        own = [o for o in roots if o["nest"] == sid]
+        assert [list(F.root_ellipsoid(o)) for o in own] == [
+            pytest.approx([s["x"] + dx, s["y"] + dy, z, rx, ry, rz]) for dx, dy, z, rx, ry, rz in F.DEEPWOOD_CASTERS]
+        # the trunk's low base blocks walking; the spot and its lane stay walkable
+        bx, by = s["x"] + F.DEEPWOOD_CASTERS[21][0], s["y"] + F.DEEPWOOD_CASTERS[21][1]
+        assert not nav.walk[nav.cell_of(bx, by)] or any(o["z0"] < F.HEADROOM for o in own)
+        assert nav.walk[nav.cell_of(s["x"], s["y"])] and nav.walk[nav.cell_of(s["x"], s["y"] - 6)]
+        # every root caster casts (crown key "o")
+        idx = [i for i, o in enumerate(m["occluders"]) if o.get("nest") == sid and o["kind"] == "root"]
+        assert all(("o", i) in shade.casters for i in idx)
+
+
+def test_lanes_are_clear_and_no_nest_box_stands_in_another_nests_footprint(report):  # step 6b Done 3
+    assert set(report["lanes"]) == {F.spot_id(a["id"], s) for a in VALE["nest_areas"] for s in a["spots"]}
+    for sid, lane in report["lanes"].items():
+        assert lane["cells"] >= 2, sid
+        assert lane["clear_m"] >= F.NEST_CLEAR, (sid, lane)
+
+
+def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
+    def rock(m):
+        s = _spot(m, "A", 0)
+        m["occluders"].append({"kind": "ruin", "x0": s["x"] - 1, "y0": s["y"] - 5, "x1": s["x"] + 2.5, "y1": s["y"] - 3, "h": 1})
+    errs = _errors(rock, buckets=(0,))
+    assert any(e.startswith("M2 lane A:") and "free cells" in e for e in errs)
+    assert any(e.startswith("M2 lane A:") and "within" in e for e in errs)
+
+    def crowd(m):  # B2's slab overlapping B1's way in, as before step 6b moved B2 east
+        for o in m["occluders"]:
+            if o.get("nest", "").startswith(F.spot_id("B", _spot(m, "B", 1))):
+                o["x0"] -= 4
+                o["x1"] -= 4
+    assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, buckets=(0,)))

@@ -391,7 +391,7 @@ export class FangScene {
     (MAP.occluders as any[]).forEach((o, i) => {
       const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2, w = o.x1 - o.x0, d = o.y1 - o.y0;
       const p = at(cx, cy);
-      if (o.kind === "nest") return; // the nest model stands there (buildNests); its server box casts below (step 6b)
+      if (o.kind === "nest" || o.kind === "root") return; // the nest model stands there (buildNests), step 6b
       if (o.kind === "rock") {
         const g = rockGeometry(ROCK_SEED + i, 3).scale(w / 2, o.h * ROCK_RV, d / 2).translate(p.x, p.y + o.h * ROCK_LIFT, p.z);
         rocks.push(g);
@@ -407,7 +407,8 @@ export class FangScene {
     // boulders cast from their fitted smooth ellipsoid (fang_crowns.rock_proxy, BOULDER), ruins from their box: the
     // same casters as the server's shade (art 1.4c, art-director 6a; live 6a: no faceted corners)
     const ball = boulderGeometry(); // non-indexed, like the boxes
-    const boxes = (MAP.occluders as any[]).map((o, i) => {
+    // a root hollow's ellipsoids (kind "root") are the model's own fit: the model casts there itself (buildNests)
+    const boxes = (MAP.occluders as any[]).flatMap((o, i) => o.kind === "root" ? [] : [[o, i] as const]).map(([o, i]) => {
       if (o.kind === "rock") {
         const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
         const [sx, sz] = toScene(cx, cy);
@@ -455,6 +456,7 @@ export class FangScene {
       const g = built.get(p.model)!.group.parent ? group.clone() : group; // the first spot takes the built one
       const yaw = modelYaw(shape.mouth, p.face);
       g.rotation.y = yaw;
+      g.scale.x = p.mirror ? -1 : 1; // step 6b: mirrored east-west at this spot (fangNests.NestPlace.mirror)
       const off = shape.sleep.clone().applyAxisAngle(v3(0, 1, 0), yaw);
       const [sx, sz] = toScene(p.x, p.y);
       g.position.set(sx - off.x, ground(p.x, p.y), sz - off.z);

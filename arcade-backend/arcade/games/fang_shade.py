@@ -43,7 +43,7 @@ ROOFED = ("cave", "crypt", "cellar", "hollow-tree")  # nest spot kinds with a ro
 COVER_R = 2.0  # a roofed cover's radius round its spot (one nav cell + a body)
 SLICE = 10  # buildings a tick into a coming bucket's dynamic layer (SH4 cap 25; 10 keeps a slicing tick ~0.3 ms Mac)
 TILE = 16.0  # ground min/max tiles: bound a caster's shadow reach by the ground near it
-LAYER_VERSION = 2  # 2: drawn polyhedra + rock ellipsoids (6a); bump when the layer's maths change (the offline file goes stale)
+LAYER_VERSION = 3  # 2: drawn polyhedra + rock ellipsoids (6a); 3: root-hollow ellipsoids (6b); bump when the layer's maths change (the offline file goes stale)
 HERE = Path(__file__).resolve().parent
 
 
@@ -143,7 +143,13 @@ class Shade:
             lo, hi = g + z + zlo, g + z + zhi
             self._add(("t", i), ("crown", shape, cx, cy, g + z, rh, rv, lo, hi, rh), cx - ro, cy - ro, cx + ro, cy + ro)
         for i, o in enumerate(m["occluders"]):
-            if o["kind"] == "rock":  # a round boulder casts from its fitted ellipsoid (art 1.4c); ruins stay boxes
+            if o["kind"] == "root":  # a root hollow's fitted ellipsoid (step 6b), z from the ground at its spot
+                cx, cy, z, rx, ry, rz = fang_maps.root_ellipsoid(o)
+                cz = fang_maps.ground(m, *o["at"]) + z
+                bs = fang_crowns.BOULDER_SCALE
+                self._add(("o", i), ("crown", fang_crowns.BOULDER, cx, cy, cz, rx, rz, cz - rz * bs, cz + rz * bs, ry),
+                          cx - rx * bs, cy - ry * bs, cx + rx * bs, cy + ry * bs)
+            elif o["kind"] == "rock":  # a round boulder casts from its fitted ellipsoid (art 1.4c); ruins stay boxes
                 cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))
                 bs = fang_crowns.BOULDER_SCALE
                 k = ("crown", fang_crowns.BOULDER, cx, cy, cz, rx, rz, cz - rz * bs, cz + rz * bs, ry)

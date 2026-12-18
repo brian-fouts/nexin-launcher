@@ -98,8 +98,8 @@ def test_buildings_cast_once_placed():
 
 def test_only_vampires_cost_shade_rays_and_the_gate_keeps_a_still_one_cheap():
     g = noon(game(humans=2))
-    v = place(g, "v0", 300, 455)
-    place(g, "h0", 302, 455)
+    v = place(g, "v0", 296, 447)
+    place(g, "h0", 298, 447)
     place(g, "h1", 125, 125)
     g.shade.asked = 0
     g._sight()
@@ -181,7 +181,7 @@ def test_boulders_cast_from_their_fitted_ellipsoid_and_ruins_from_their_box():
     s = fang_shade.Shade(m)
     for i, o in enumerate(m["occluders"]):
         k = s.casters[("o", i)][0]
-        assert k[0] == ("crown" if o["kind"] == "rock" else "box"), (i, o)
+        assert k[0] == ("crown" if o["kind"] in ("rock", "root") else "box"), (i, o)  # a root hollow's ellipsoids (6b)
         if o["kind"] != "rock":
             continue
         cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, fang_maps.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2))

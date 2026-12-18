@@ -12,7 +12,7 @@ export const ROOFED = ["cave", "crypt", "cellar", "hollow-tree"]; // fang_shade.
 
 export interface ShadeMap {
   world: number[]; height: HeightField; trees: number[][]; crowns: Crown[];
-  occluders: { x0: number; y0: number; x1: number; y1: number; h: number; kind?: string }[];
+  occluders: { x0: number; y0: number; x1: number; y1: number; h: number; kind?: string; z0?: number; at?: number[] }[];
   nest_areas?: { spots: { x: number; y: number; kind: string }[] }[];
 }
 /** A box caster: [x0, y0, x1, y1, h] standing on the ground at its centre (a building's or occluder's shade box). */
@@ -58,6 +58,11 @@ export class ClientShade {
       this.casters.push({ kind: "box", lo: [x0, y0, z], hi: [x1, y1, z + h] });
     };
     m.occluders.forEach((o, i) => {
+      if (o.kind === "root") { // a root hollow's fitted ellipsoid (step 6b, fang_maps.root_ellipsoid), z from its spot's ground
+        const z = g(o.at![0], o.at![1]) + (o.z0! + o.h) / 2;
+        this.casters.push({ kind: "crown", shape: BOULDER, c: [(o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2, z], rh: (o.x1 - o.x0) / 2, rv: (o.h - o.z0!) / 2, ry: (o.y1 - o.y0) / 2 });
+        return;
+      }
       if (o.kind !== "rock") { box(o.x0, o.y0, o.x1, o.y1, o.h); return; }
       const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, g((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
       this.casters.push({ kind: "crown", shape: BOULDER, c: [cx, cy, cz], rh: rx, rv: rz, ry });

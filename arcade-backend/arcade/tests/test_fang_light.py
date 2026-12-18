@@ -457,7 +457,7 @@ def test_the_vampire_view_carries_shade_and_hidden_and_humans_never_do():
     g.step(0.05)
     me = g.view("v0")["me"]
     assert me["shade"] is False and me["hidden"] is False and me["light"] == 1.0 and me["level"] == 3
-    place(g, "v0", 300.0, 455.0)
+    place(g, "v0", 296.0, 447.0)
     g.step(0.05)
     me = g.view("v0")["me"]
     assert me["shade"] is True and me["hidden"] is True and me["light"] == fang.DEEP_LIGHT

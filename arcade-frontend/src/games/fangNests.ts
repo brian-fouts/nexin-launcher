@@ -6,21 +6,64 @@
 // - every mouth opens due south, toward the game camera (art-director ruling 2026-12-18: the camera looks from the
 //   south at 48.6 deg, so a north mouth hid the sleeper from its own player); a sleeper lies with its head toward the
 //   back (facing into the nest)
-// - nestOccluders: the Hollow's and Crypt's blocking footprints at each spot in map metres (N12 round 3: the server
-//   occluders, model +- 0.3 m, the way in >= 4.2 m wide); fangLand NEST_BOXES holds them in the pieces' own frame
-// - casting: none (SH7: the server's shade there is the roofed cover rule, COVER_R round the spot, which the models
-//   don't change; their own rock never shades a cell the server calls sunlit)
+// - nestOccluders: the server's casters for the models at each spot in map metres (N12 round 3, step 6b): the Hollow's
+//   and Crypt's blocking footprints (model +- 0.3 m, the way in >= 4.2 m wide; fangLand NEST_BOXES holds them in the
+//   pieces' own frame) and the Deep Wood root hollow's fitted ellipsoids (DEEPWOOD_CASTERS)
+// - casting: the models cast drawn shadows (fangScene); the server casts the same shapes (SH7 "what looks shaded is
+//   shaded", the harness mask checks it), plus the roofed cover rule round the spot
 import mapData from "./fangMap.json";
 import { NEST_BOXES, NEST_SLEEP } from "../art/fangLand";
 
 export type NestModel = "hollow" | "crypt" | "deepwood";
-export interface NestPlace { area: string; kind: string; model: NestModel; x: number; y: number; face: number }
+/** `mirror`: the model is drawn mirrored east-west at this spot (step 6b: the cellar-side crypt B1 keeps its fallen
+ *  slab on the west, out of its neighbour's way in); its boxes mirror with it. */
+export interface NestPlace { area: string; kind: string; model: NestModel; x: number; y: number; face: number; mirror: boolean }
 
 export const MODEL_OF: Record<string, NestModel> = { cave: "hollow", crypt: "crypt", cellar: "crypt", "deep-wood": "deepwood", "hollow-tree": "deepwood" };
 export const SLEEP_R = 2.5; // fang_vampire.NEST_R: asleep within this of its nest
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
-type MapLike = { village: { x: number; y: number }; occluders: Box[]; nest_areas: { id: string; spots: { x: number; y: number; kind: string }[] }[] };
+type MapLike = { village: { x: number; y: number }; occluders: Box[]; nest_areas: { id: string; spots: { x: number; y: number; kind: string; mirror?: boolean }[] }[] };
+
+/** The Deep Wood root hollow's server casters (fang_maps.DEEPWOOD_CASTERS, the same numbers; step 6b ruling 3): fitted
+ *  ellipsoids [dx, dy, z, rx, ry, rz] in the spot's frame (map axes, z above the ground at the spot): the root plate
+ *  as a disc + a ring of 20 round its ragged rim, the trunk as a base + a chain of 8 running north. fangNests.test.ts
+ *  builds nestParts("deepwood") as the scene places it and checks every plate / trunk vertex is within 0.3 m. */
+export const DEEPWOOD_CASTERS: [number, number, number, number, number, number][] = [
+  [0.13, -1.56, 5.44, 1.95, 0.66, 1.95],
+  [2.03, -1.55, 5.44, 0.5, 0.6, 0.5],
+  [2.13, -1.55, 6.09, 0.5, 0.6, 0.5],
+  [1.89, -1.55, 6.72, 0.5, 0.6, 0.5],
+  [1.29, -1.55, 7.03, 0.5, 0.6, 0.5],
+  [0.62, -1.55, 6.94, 0.5, 0.6, 0.5],
+  [0.13, -1.55, 7.36, 0.5, 0.6, 0.5],
+  [-0.49, -1.55, 7.34, 0.5, 0.6, 0.5],
+  [-0.96, -1.55, 6.94, 0.5, 0.6, 0.5],
+  [-1.34, -1.55, 6.5, 0.5, 0.6, 0.5],
+  [-1.71, -1.55, 6.04, 0.5, 0.6, 0.5],
+  [-1.92, -1.55, 5.44, 0.5, 0.6, 0.5],
+  [-1.76, -1.55, 4.83, 0.5, 0.6, 0.5],
+  [-1.54, -1.55, 4.22, 0.5, 0.6, 0.5],
+  [-1.02, -1.55, 3.86, 0.5, 0.6, 0.5],
+  [-0.43, -1.55, 3.73, 0.5, 0.6, 0.5],
+  [0.13, -1.55, 3.5, 0.5, 0.6, 0.5],
+  [0.73, -1.55, 3.59, 0.5, 0.6, 0.5],
+  [1.12, -1.55, 4.08, 0.5, 0.6, 0.5],
+  [1.5, -1.55, 4.44, 0.5, 0.6, 0.5],
+  [1.81, -1.55, 4.89, 0.5, 0.6, 0.5],
+  [0.04, -0.7, 4.8, 0.9, 0.5, 0.9],
+  [0.03, 1, 4.36, 0.81, 1.5, 0.91],
+  [0.03, 3.04, 3.87, 0.75, 1.5, 0.85],
+  [0.03, 5.07, 3.37, 0.7, 1.5, 0.8],
+  [0.03, 7.11, 2.88, 0.64, 1.5, 0.74],
+  [0.03, 9.14, 2.38, 0.58, 1.5, 0.68],
+  [0.03, 11.18, 1.89, 0.53, 1.5, 0.63],
+  [0.03, 13.21, 1.39, 0.47, 1.5, 0.57],
+  [0.03, 15.25, 0.9, 0.41, 1.5, 0.51],
+];
+/** fang_maps.HEADROOM: a root caster whose underside is higher blocks no walking (the plate, the trunk's raised end). */
+export const HEADROOM = 1.8;
+export type NestOccluder = Box & { h: number; kind: "rock" | "ruin" | "root"; nest: string; z0?: number; at?: [number, number] };
 
 /** The mouth's outward direction (map degrees, 0 = +x east, 90 = +y north): due south, toward the camera. */
 export const MOUTH_FACE = -90;
@@ -28,21 +71,28 @@ export function mouthFacing(_x?: number, _y?: number, _m?: MapLike): number {
   return MOUTH_FACE;
 }
 
-/** The Hollow's and Crypt's blocking boxes at their spots, map metres (the model turned by modelYaw: a south mouth
- *  keeps the pieces axis-aligned, local +z = map -y). The Deep Wood root hollow blocks nothing (its way in is the
- *  whole plate). */
-export function nestOccluders(places: readonly NestPlace[] = nestPlaces()): (Box & { h: number; kind: "rock" | "ruin"; nest: string })[] {
-  return places.flatMap((p) => {
-    if (p.model === "deepwood") return [];
+/** The nest models' server casters at their spots, map metres (fang_maps.nest_occluders): the Hollow's and Crypt's
+ *  blocking boxes (the model turned by modelYaw: a south mouth keeps the pieces axis-aligned, local +z = map -y;
+ *  mirrored east-west where the spot says so) and the Deep Wood root hollow's ellipsoids (kind "root": plan box,
+ *  underside z0 and top h above the ground at `at`). */
+export function nestOccluders(places: readonly NestPlace[] = nestPlaces()): NestOccluder[] {
+  return places.flatMap((p): NestOccluder[] => {
+    const nest = `${p.area}:${p.x},${p.y}`;
+    if (p.model === "deepwood") {
+      return DEEPWOOD_CASTERS.map(([dx, dy, z, rx, ry, rz]) => ({
+        x0: p.x + dx - rx, y0: p.y + dy - ry, x1: p.x + dx + rx, y1: p.y + dy + ry, z0: z - rz, h: z + rz, kind: "root" as const, at: [p.x, p.y] as [number, number], nest,
+      }));
+    }
     const sz = NEST_SLEEP[p.model];
-    return NEST_BOXES[p.model].map(([lx0, lz0, lx1, lz1, h]) => ({
-      x0: p.x + lx0, x1: p.x + lx1, y0: p.y - (lz1 - sz), y1: p.y - (lz0 - sz), h, kind: p.model === "hollow" ? "rock" as const : "ruin" as const, nest: `${p.area}:${p.x},${p.y}`,
-    }));
+    return NEST_BOXES[p.model].map(([lx0, lz0, lx1, lz1, h]) => {
+      const [a, b] = p.mirror ? [-lx1, -lx0] : [lx0, lx1];
+      return { x0: p.x + a, x1: p.x + b, y0: p.y - (lz1 - sz), y1: p.y - (lz0 - sz), h, kind: p.model === "hollow" ? "rock" as const : "ruin" as const, nest };
+    });
   });
 }
 
 export function nestPlaces(m: MapLike = mapData as unknown as MapLike): NestPlace[] {
-  return m.nest_areas.flatMap((a) => a.spots.map((s) => ({ area: a.id, kind: s.kind, model: MODEL_OF[s.kind], x: s.x, y: s.y, face: mouthFacing() })));
+  return m.nest_areas.flatMap((a) => a.spots.map((s) => ({ area: a.id, kind: s.kind, model: MODEL_OF[s.kind], x: s.x, y: s.y, face: mouthFacing(), mirror: !!s.mirror })));
 }
 
 /** The sleep clip lies with its head this far from the unit's facing (map degrees): a sleeper facing north lies with

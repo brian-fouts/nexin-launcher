@@ -168,10 +168,10 @@ def test_vampire_runs_four_and_a_half_metres_a_second():
     g = game()
     v = unit(g, "v0")
     y0 = v.y
-    g.command("v0", {"t": "move", "dx": 0, "dy": 1})
+    g.command("v0", {"t": "move", "dx": 0, "dy": -1})  # out along its nest's way in (step 6b: walls behind it)
     for _ in range(20):
         g.step(0.05)
-    assert v.y - y0 == pytest.approx(4.5)
+    assert y0 - v.y == pytest.approx(4.5)
 
 
 def test_the_river_and_the_map_edge_stop_you():
@@ -288,8 +288,8 @@ def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchligh
 
 def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():  # owner 2026-12-17 leak test
     g = noon(game(humans=2))
-    v = place(g, "v0", 300, 455)  # under the Deep Wood crowns: deep shade all day
-    place(g, "h0", 302, 455)
+    v = place(g, "v0", 296, 447)  # under the Deep Wood crowns: deep shade all day
+    place(g, "h0", 298, 447)
     place(g, "h1", 120 + 5, 120 + 5)
     g._sight()
     assert g.phase == "day" and g.shaded(v.x, v.y)
@@ -309,8 +309,8 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
 def test_light_level_follows_sun_shade_moon_and_torches():
     g = noon(game())
     g._sight()
-    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(300, 455) == fang.DEEP_LIGHT
-    assert g.light_level(296, 447) == fang.SHADE_LIGHT  # one crown between it and the noon sun
+    assert g.light_level(354, 215) == fang.SUN_LIGHT and g.light_level(296, 447) == fang.DEEP_LIGHT
+    assert g.light_level(300, 455) == fang.SHADE_LIGHT  # one crown between it and the noon sun (C2's clearing, 6b)
     g.t = 320.0
     g.step(0.0)
     lx, ly = g.lights[0][:2]
@@ -443,7 +443,7 @@ def test_catalog_settings_start_a_game_that_runs():
 # ---------------------------------------------------------------------------------------------- N2 hash pair
 # the same literal is pinned in arcade-frontend/src/games/fangLogic.ts (FANG_MAP_HASH, vitest fangMap.test.ts hashes
 # fangMap.json); scripts/fang-map-export.py --check (test_shared_art.sh) keeps the file current
-PINNED_MAP_HASH = "c62ff261112956eb"
+PINNED_MAP_HASH = "367afe74b6397128"
 
 
 def test_map_hash_pair_and_the_client_copy_size():
@@ -459,7 +459,12 @@ def test_a_boulder_blocks_walking_by_its_drawn_ellipse_not_its_box():
     m = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
     nav = fang_maps.NavGrid(m)
     rocks = [(i, o) for i, o in enumerate(m["occluders"]) if o["kind"] == "rock"]
-    assert len(nav.rocks) == len(rocks)
+    # then the root hollows' low ellipsoids (step 6b: under fang_maps.HEADROOM they block walking too)
+    roots = [o for o in m["occluders"] if o["kind"] == "root" and o["z0"] < fang_maps.HEADROOM]
+    assert len(nav.rocks) == len(rocks) + len(roots) and roots
+    for o, (ex, ey, rx, ry) in zip(roots, nav.rocks[len(rocks):]):
+        cx, cy, _z, erx, ery, _rz = fang_maps.root_ellipsoid(o)
+        assert (ex, ey) == (cx, cy) and rx == pytest.approx(erx + fang_maps.ROCK_BODY_R)
     for (i, o), (ex, ey, rx, ry) in zip(rocks, nav.rocks):
         fx, fy, frx, fry = fang_crowns.rock_footprint(i, o)
         assert (ex, ey) == (fx, fy) and rx == pytest.approx(frx + fang_maps.ROCK_BODY_R) and ry == pytest.approx(fry + fang_maps.ROCK_BODY_R)
@@ -468,20 +473,23 @@ def test_a_boulder_blocks_walking_by_its_drawn_ellipse_not_its_box():
             inside = ((cx - ex) / rx) ** 2 + ((cy - ey) / ry) ** 2 <= 1
             if inside and not nav.water[k]:
                 assert k in nav.rock_cells and not nav.walk[k]
-        # the box's corners (no rock drawn there) are open ground
-        assert nav.in_rock(o["x0"] + 0.1, o["y0"] + 0.1) is None and nav.in_rock(o["x1"] - 0.1, o["y1"] - 0.1) is None
+        # the box's corners (no rock drawn there) are outside this rock (6b: the outcrop's two halves overlap)
+        for px, py in ((o["x0"] + 0.1, o["y0"] + 0.1), (o["x1"] - 0.1, o["y1"] - 0.1)):
+            assert ((px - ex) / rx) ** 2 + ((py - ey) / ry) ** 2 >= 1
 
 
 def test_wasd_slides_round_a_boulder_never_wedges():
-    """live 6a: the vampire wedged at (208.1, 222.3) against the west shoulder rock. From there every WASD direction
-    either moves the walker (sliding along the rock) or presses straight into it; nobody ends inside a rock."""
+    """live 6a: the vampire wedged against the west shoulder rock (its east flank, just inside the walk ellipse; the
+    shoulder moved west in step 6b). From there every WASD direction either moves the walker (sliding along the rock)
+    or presses straight into it; nobody ends inside a rock."""
     g = noon(game())
     hero = unit(g, "h0")
-    rock = g.nav.in_rock(208.1, 222.3)
-    assert rock is not None  # the old spot is inside the walk ellipse (body radius): it gets pushed out
+    sx, sy = g.nav.rocks[0][0] + 0.97 * g.nav.rocks[0][2], g.nav.rocks[0][1] + 1.5
+    rock = g.nav.in_rock(sx, sy)
+    assert rock is not None  # the spot is inside the walk ellipse (body radius): it gets pushed out
     ex, ey, rx, ry = rock
     for deg in range(0, 360, 45):
-        hero.x, hero.y = 208.1, 222.3
+        hero.x, hero.y = sx, sy
         a = math.radians(deg)
         hero.mx, hero.my = math.cos(a), math.sin(a)
         x0, y0 = hero.x, hero.y
