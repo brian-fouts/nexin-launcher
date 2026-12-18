@@ -191,7 +191,8 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
   // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
   ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,
-    review: `Of Fire and Fang ${k}, look check (step 8): ${FANG_BEAST_REVIEW[k]}; Enchanted: darker, greyer, dull red eyes, no glow; Carcass: drained, one small neck stain; Die ends lying on its side, legs slack and resting on the ground, mouth shut; Attack: one 1.0 s hit per game strike, in place: ${FANG_ATTACK_REVIEW[k]}` })),
+    // boar: owner OK 2026-12-18, review flag removed
+    ...(k === 'boar' ? {} : { review: `Of Fire and Fang ${k}, look check (step 8): ${FANG_BEAST_REVIEW[k]}; Enchanted: darker, greyer, dull red eyes, no glow; Carcass: drained, one small neck stain; Die ends lying on its side, legs slack and resting on the ground, mouth shut; Attack: one 1.0 s hit per game strike, in place: ${FANG_ATTACK_REVIEW[k]}` }) })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
