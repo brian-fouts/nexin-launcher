@@ -25,8 +25,8 @@
 #   a3c0e32b4c19fcd1414fbcee4629788c2c3497501beb98f61d46f4ac0cd0f3a5  characters/fang-soldier-recast.glb
 #   f74109a7030206f50eaa29ae768250c80eb805a74f1a8bafa5b8a658456ad406  characters/fang-soldier.glb
 #   04f2718841582d86a38ef19d77cf3915cb7e8488515a6cfe9b38a69c8619afdb  characters/fang-vampire.glb
-#   1d30cd789f5d9bcc585718b4ad63a6598d4fe3878fbadf4e51d773f7d18ba756  characters/fang-worker-girl.glb
-#   31cd3286a0fdaef4cf8444636cc0766d321ef33c117a97c0e83adc30aac1d77a  characters/fang-worker.glb
+#   caeaa1141ac2bb2ec8727dde72a7e818b7955ff13c795dc3bc588364932112c7  characters/fang-worker-girl.glb
+#   6ecc6c970c6c7c20c547c72bf055e639709e06df08203e9cfc88307209901106  characters/fang-worker.glb
 #   66822bc38b2c55b7c8b06b08d593e3d78ec19e2711579c010d38255161dcf1fd  characters/fire-dragon.glb
 #   1dec2f7cdb07ce7afcbb013f4e9cfd034aad9bcae0f8cb668a8b53f9b07197a5  characters/flesh-golem.glb
 #   88f78467f2d12e8c554f1872890d6915bb3d98a25b859a5f246de92b419779a4  characters/frost-giant.glb
@@ -38,8 +38,8 @@
 #   e29dc62a5a8f087a89de66b0da38c8c974eab0cc59b652deb39e156018eca06e  characters/game/fang-soldier-recast.glb
 #   1fade25d650196f3a038e16cf07e1406c54908ae7cd1193b5024b7bf736387b3  characters/game/fang-soldier.glb
 #   f129a3f1c886b847c2d48f6af89689b6f3bec458e0f22530448f28263a550549  characters/game/fang-vampire.glb
-#   1902422b712637f711d011c71544ed4e58653e8630010ccc0a5918c544715f70  characters/game/fang-worker-girl.glb
-#   aa129d226f474dcaeff2a923fdc0de40fc8728bea5915239985df9c0ab811249  characters/game/fang-worker.glb
+#   c5627d2ed3d050f6c6266e47b8a405477bb418e8ca5eafd9acad174d357ebec6  characters/game/fang-worker-girl.glb
+#   7414cdb2999cedf5c15bbb6631cb26faaf8f63686ff117504ac2ec5eb494f9df  characters/game/fang-worker.glb
 #   e005d4d97cd0fc5843745952ccd93cecfc8241c32d727f571b6d041de430b5c7  characters/game/fire-dragon.glb
 #   49665089c4dc402516638c269ca2181cee024ed950551b46f042fc475f024907  characters/game/flesh-golem.glb
 #   83338bd72ed0c696b7d439dc5d4f34cff4b79c5c9e2c8dbc84359cf433228822  characters/game/frost-giant.glb
@@ -101,4 +101,4 @@
 #   13d664b326093be69f7e80872e47da5537e4bb08c96ea302543a710781cc6508  parked/game/werewolf-howling.glb
 #   fb1b1f4df1535ee86c8d9d8ecea2d3f6f9bd72c67786c644ce84a5d5fc7cbb43  parked/vampire-albine.glb
 #   1bd1dc79ab556076372768056fd57da02218a020c973f234cf7aae54cf99cf9f  parked/werewolf-howling.glb
-698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:658089d4710a6ae2126cd9173c304e05850991b263e1d5883974637e5fbfe856
+698077201572.dkr.ecr.us-east-1.amazonaws.com/loadstone-gaming/art-private@sha256:947c2b3c8dd16a9a7f774d5f83e1a06f21573746aa6b02d7fab67c7773635491
