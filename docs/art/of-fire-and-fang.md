@@ -1191,6 +1191,16 @@ bear and boar are unchanged: their material 5 is also claws, hooves and tusks. T
 jaw hinge are in the library model (the living wolf shows them from below too). Test: a CPU close-up raster of the
 carcass head (front, both sides, top, under the chin) has no mouth, gum or tooth pixels. Renders:
 /Users/bfouts/nexin-review/fang-carcass-r3/.
+
+**Wolf carcass mouth round 3 ruling (art-director, 2026-12-18, 0bee5d3b): PASS (pending owner motion check).**
+- At the carcass front 2x, the muzzle reads closed. The lip line is a thin dark mouth line in coat grey, with no white
+  tooth and no red. The top and side close-ups show the same, so the 8.4 rule is met.
+- Polish for Step 11, not blocking: from below the chin (and around the far eye in the front close-up) the library
+  mesh opens dark gaps at the cheek/jaw hinge. The living library wolf has them too. No player sees them from the game
+  camera, and in the Menagerie they show only if the camera goes under the head.
+- The file `wolf-carcass-front-head-2x.png` crops the legs, not the head. The other head views covered it.
+- Step 8 beasts: the look (round 3), the die clips, the attacks (round 2) and the carcass mouth all pass. Next is the
+  owner's look-and-motion check of `fang-bear`, `fang-boar` and `fang-wolf` in the Menagerie.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
