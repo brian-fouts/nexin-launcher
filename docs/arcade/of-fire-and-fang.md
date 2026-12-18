@@ -651,6 +651,40 @@ while the vampire kills a hero every 5 s, so storming costs ~5 heroes per vampir
 as the only raid. Why not inset boxes: a 2.1 m gap needs ~1 m of rock walked through on each side. After the art
 change, re-run SH10 (all 72 buckets, spots shaded, gaps A ≤ 13 / B ≤ 10 / C ≤ 5 m) and the walk bands.
 
+### Step 6b brief: nest occluders (level-designer, game-designer 2026-12-18)
+
+Starting point: branch `fang-6b-nest-occluders` (1c0d7d1d). The server nest walls come from `NEST_BOXES`, the 3 old
+mouth boxes are gone, and trees within 7 m of A3 and C1-C3 are cleared. Walk times, kills and the B/C gaps pass.
+Four failures are left; rulings:
+1. **A gap 21.7 m @32 (limit 13), A1/A2 unjoined at buckets 6, 9-13:** add a **linking caster**, don't move the
+   spots. Put back a rock (the old outcrop's role) beside the lanes, never in them: footprint ≥ 0.3 m clear of
+   every 4.2 m entrance lane, top ≥ 3.5 m, placed so its shadow joins A1 and A2 at the failing buckets. Use a
+   visible model with a fitted box or ellipsoid (± 0.3 m), never an invisible caster. Overlap: move A2's rock
+   ≥ 0.5 m so it clears A1's lane by ≥ 0.3 m (today it is 0.35 m inside), and move B1's rubble out of B2's crypt:
+   no nest box may lie inside another nest's footprint or lane, keeping ≥ 0.3 m clear. Moving a spot by ≤ 2 m is
+   fine if it keeps the walk band.
+2. **C3 sunlit @27-29:** **restore its trees**. Deep Wood is the "far but safe" tier; it has no roof, and its shade
+   is the forest. Clear only trees whose trunk is inside a 4.2 m entrance lane or within 2 m of a spot centre
+   (instead of 7 m); restore the rest from the step 3 map. Don't invent roofs.
+3. **Deep Wood root-hollow model (7 of 8 mask cases fail around A3):** **add a server caster that matches the
+   model** wherever it is used (fitted boxes or ellipsoids, ± 0.3 m; nav-blocking except the lane). Turning its
+   shadow off would leave a big model casting nothing, against "what looks shaded is shaded" (SH7). If its roots
+   really cover the spot, mark that spot roofed; otherwise it is a normal caster.
+4. **Keep the trade-off (A > B > C risk):** A's worst gap must stay in 8-13 m, more than B's, so the near area stays
+   the risky one. Don't over-shade A to fix item 1.
+
+**Done means (numbers; the game-designer checks them against the tuning record):**
+1. SH10 over all 72 buckets: worst sunlit gap A 8-13 m and > B; B ≤ 10 m; C ≤ 5 m. Bucket of each worst gap recorded.
+2. All 9 spots shaded at all 72 buckets (C3 included). A1/A2, B1/B2 and C1-C3 linked by shade 72/72; A3 and B3
+   night exit only or better.
+3. Every entrance lane is ≥ 2 nav cells (4.2 m) clear through to its spot. No nest box lies inside another nest's
+   footprint or lane (clearance ≥ 0.3 m, a validator check).
+4. Mask test (SH7 harness, the nest cases): 8/8 pass; every model that casts drawn shade has a server caster
+   within ± 0.3 m.
+5. Walk A 30-40 s, B 50-60 s, C 75-90 s; kills a night A ≤ 9, C ≤ 6 (N8, T_c 22 s). Economy unchanged (no resource
+   node moved).
+6. The map hash is re-exported (fangMap.json + pins) and the tuning record in the 6b Built note is updated.
+
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
 looks shaded is shaded", and step 8 nest raids need a real entrance (2 attackers at a time, N9). Boxes or the
