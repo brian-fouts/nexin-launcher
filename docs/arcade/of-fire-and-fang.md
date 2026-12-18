@@ -962,23 +962,34 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
 claw strike (10 + 3L) x k_V (x0.5 starving), one a second, the first 1 s after engaging (N5). Times x f, reach and
 arcs not. Every number re-derives by hand from these formulas.
 - **Stages by level (N6 pacing, XP cumulative 1 / 3 / 5 / 8 / 11):** **S1 L3-4** (`fang-vampire`, no wing acts),
-  **S2 L5-6** (Wing strike), **S3 L7-8** (Wing sweep too). Good play (1.5 human feeds a night) reaches L5 after night 2
+  **S2 L5-6** (S1's body + tucked wings, art W2 598fb31d; Wing strike), **S3 L7-8** (Wing sweep too). Good play (1.5 human feeds a night) reaches L5 after night 2
   and L7 after night 6; top play (2) L5 after night 2, L7 after night 4, L8 after night 6. With matches of 3-6 cycles
   (N9), S2 is the normal mid-match unlock (one new verb, with ≥ 1 night to learn it before S3) and S3 is a late
   reward seen only by good or top play. Turned L1-2 vampires (after v1) are S1. Not L4 for S2: that is night 1, so
   wings would be there nearly all match and grow nothing.
 - **Wing strike (S2+, key Q):** one foe in reach, 0.5 x D, lands 0.5 s after the press (the flare), cooldown 4 s from
-  the press. +12.5% of claw dps. **Reach 3 m** centre to centre (claws 2 m).
-- **Wing sweep (S3+, key G):** every foe in the 180° arc in front of the vampire within 3 m, 0.5 x D each, lands 0.5 s
+  the press. +12.5% of claw dps. **Reach 2.2 m** centre to centre (claws 2 m).
+- **Reach revision (2026-12-18, art W2 section 8):** was 3 m, but the visible tip reaches ~1.9 m (S2) / ~2.3 m (S3),
+  so a human at 3 m was hit by air. Art limit = tip + 0.3 m (half a body): S2 ≤ 2.2, S3 ≤ 2.6. **One reach, 2.2 m,
+  for strike and sweep at both stages:** one number for the tooltip, the hint and the tests, inside both tips; S3's
+  gain is the arc, not the reach; and 2.6 m would let a sweep reach a huddle's second ring (slots 2 m apart).
+  Effect: every TTK, the 4-soldier fight and the huddle below are unchanged (melee on both sides starts at ≤ 2 m, so
+  every foe in those fights is already in 2.2 m; the huddle row assumed all in reach, the worst case for the
+  vampire). Only the "hit someone 2-3 m away" edge shrinks to 0.2 m, which no table counted (a fleeing worker at 3
+  m/s is caught at 4.5 m/s anyway). The post and wall rules are **not** moot: nav cells are 2 m, so a vampire
+  hugging a tower (4 m footprint) is ~2.0 m from the post, and two units on either side of a wall cell ~2.0 m
+  apart; 2.2 m still reaches both. (Claws at 2.0 m sit on the same edge: game-dev applies the post / wall block to
+  claws too, no number changes.)
+- **Wing sweep (S3+, key G):** every foe in the 180° arc in front of the vampire within 2.2 m, 0.5 x D each, lands 0.5 s
   after the press, cooldown 10 s. Strike and sweep have separate cooldowns and may land in the same second.
 - **What a wing may hit:** what a claw strike may hit (`_foes`: seen or revealed humans, herd animals, hostile
   creatures), never buildings (N10 turtle counter), never the vampire's own creatures, **never a posted archer**
-  (it stands 8.2 m up; a tower is 4 m across, so 3 m from its base would otherwise reach the post and kill N8's
+  (it stands 8.2 m up; a vampire against the tower is ~2.0 m from the post, inside 2.2 m, which would kill N8's
   defence), and **not through a wall or gate** (a solid building on the line between the two centres blocks it;
   a human 1 m behind a 0.6 m wall stays safe, as with claws). Every wing hit goes through `hurt()` like a blow
   (count_hit, kill credit, dmg_log, breaks a burn or build channel; the step 10 R1 lesson).
 - **A press with nothing in reach does nothing and starts no cooldown**; the HUD hint slot says "Nothing in wing
-  reach (3 m)". Being hit plays the wing flinch and resets no cooldown.
+  reach (2.2 m)". Being hit plays the wing flinch and resets no cooldown.
 
 **TTK with wings** (k_V = 1; whole strikes; wing opener at 0.5 s; worker / soldier / hero 30 / 50 / 80 HP):
 
@@ -1030,9 +1041,9 @@ wins per strategy stay V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none wins 3. PASS.
 - Sun and the sun hop: unchanged (no flight, glide or speed change).
 
 **Bots (vampire only; human bots unchanged):**
-- Wing strike when a **seen** (Sightings, `_foes`) human is within 3 m and not blocked/posted, after the N12 reaction
+- Wing strike when a **seen** (Sightings, `_foes`) human is within 2.2 m and not blocked/posted, after the N12 reaction
   (1.2 / 0.7 / 0.4 s): first a human the wing hit kills (hp ≤ 0.5 D), else the claw target.
-- Sweep (Normal, Hard; Easy never sweeps) when ≥ 2 seen humans are in the front arc within 3 m.
+- Sweep (Normal, Hard; Easy never sweeps) when ≥ 2 seen humans are in the front arc within 2.2 m.
 - Never during its own ritual; no wing use on animals (the bot feeds on them with claws); the engage, prey and
   break-off rules (threat cap, BREAK_HITS 2, 50% blood) are unchanged: wings make a fight shorter, not more
   affordable.
@@ -1055,9 +1066,10 @@ figure changes.
 
 **Done means (W5 build, W6 review; the level-designer and game-designer check with numbers):**
 1. Stage = S1 at L3-4, S2 at L5-6, S3 at L7-8 (pytest over L1-8).
-2. Wing strike 0.5 D, reach 3 m, 4 s cooldown (x f), lands at 0.5 s (x f); sweep 0.5 D to each foe in 180° / 3 m,
+2. Wing strike 0.5 D, reach 2.2 m, 4 s cooldown (x f), lands at 0.5 s (x f); sweep 0.5 D to each foe in 180° / 2.2 m,
    10 s cooldown; both x0.5 starving (pytest per number).
-3. No wing damage to any building, posted archer, own creature or a human behind a wall/gate (pytest each).
+3. No wing damage to any building, posted archer (vampire touching the tower), own creature or a human behind a
+   wall/gate (units on the two sides of one wall cell) (pytest each); a foe at 2.3 m takes no wing hit.
 4. A press with no foe in reach, below the stage level, on cooldown, dead, asleep or with a spoofed target: no hit,
    no cooldown (S2 tests).
 5. `test_fang_balance.py` prints the TTK table above (L5 1/2/3 s, L7 and L8 0.5/1/2 s) and asserts the N8 L8 stone
