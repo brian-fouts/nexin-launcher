@@ -897,6 +897,10 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
   72 buckets at both caves (fangHollowFloor.test, ClientShade over every bucket). Soft wavy fronts, no sawtooth. SH7
   mask harness: all 8 shares ok, dawn/dusk included. At noon the doorway shows the sunlit rock floor (the server has
   sun there at noon; a dark doorway at noon would be the same bug).
+  **Round 2 (artist, 2026-12-18, owner's roofed doorway, game-dev 5f9bb80c):** the dark floor now covers the doorway
+  (fangShade.doorRects: z 0 to -3.4, |x| <= 2.1, shade at every sun) and the all-day shade behind it, with soft sides
+  and rounded front corners; the lit plate under the lip is an irregular rock outline. Mouth luma 0.03-0.05 against
+  lit ground 0.26-0.39 (ratio 0.09-0.13) at 20/30/50/70/80% of the day, both caves.
 
 ### Step 8: Creatures, evidence, nest raids (art parts)
 

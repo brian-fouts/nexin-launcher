@@ -203,7 +203,7 @@ export type Piece = {
 export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
 /** Art 6.5 / N12 (2026-12-18): the nests widened for two attackers abreast, mouths toward the game camera. */
 const NEST_REVIEW: Partial<Record<FangKind, string>> = {
-  hollow: 'live round 1: the cave floor is plain rock out to the lip (low sun reaches it), dark only where the server has shade all day; the four big rocks smoother',
+  hollow: 'live round 2: the roofed doorway (owner) reads as a dark cave mouth, its dark floor only on ground the server shades at every sun; the plate under the lip an irregular rock outline',
   crypt: 'art 6.5 round 2 (shade wins): the wall still stands over the 4.3 m breach (2.2 m head room) and the sleeper lies 4.8 m in, 2.3 m past the noon sun; darker inside',
 }
 const FANG_REVIEW = 'shadows you can hide in (1.4a): step Dawn to Dusk, tree and wall shade must read at every sun angle; then Night'
