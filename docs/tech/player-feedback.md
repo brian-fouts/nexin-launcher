@@ -73,3 +73,21 @@ backup job exists in `infra/` or `scripts/`.
   <= 20 ms. No registry scans beyond the existing live-game name lookup.
 - **P3 Frontend.** No new npm/pip deps. `/api/v2/updates` fetched once per Updates view mount, not polled.
   Bundle growth <= 4 KB gzip. Failure or slow response leaves the static lists (no blocking spinner).
+
+## §12a Form stays open after a send (86731e4c) (cto, mode=plan 2026-12-18)
+
+Client-only change in `matchmaker-frontend/src/feedback/FeedbackForm.tsx`; backend, throttles (F3: 30/h per
+identity, 120/h per IP) and caps (F4) unchanged. Staying open makes repeat sends one click away, so:
+
+- **FA1 One POST per click.** `onSubmit` returns early while `send.isPending` (not only the disabled button:
+  Enter in the pitch title input submits too). Test: two submits while pending -> exactly one POST.
+- **FA2 Clear only what was sent, only on 2xx.** On success clear body/title, reset `touched`, keep the thanks line;
+  on any error (400/413/429/503/network) keep the text and show `feedbackErrorMessage` (429 shows the retry time
+  from Retry-After as today). Fields are read-only while pending so nothing typed during the POST is lost by the
+  clear. Tests: error keeps the text; 429 keeps the text and shows the retry message; success then a second send
+  POSTs the new text.
+- **FA3 Plain text (F8).** The thanks line renders `me.data.name` as JSX text in a `role="status"` element; the
+  hostile-name test (`<img src=x onerror=...>`, U+202E) covers the new line.
+- **FA4 No auto-send, no retry loop.** No React Query `retry` on the mutation (default 0 for mutations; keep it),
+  no resubmit on focus/visibility; the thanks line is the only feedback, no toast or navigation.
+- **FA5 Perf.** No new dependency, bundle growth ≤ 1 KB gzip; no extra GET after a send.

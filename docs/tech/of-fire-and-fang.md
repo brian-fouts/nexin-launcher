@@ -630,3 +630,52 @@ RO4 (cto, sticky placement 2026-12-18) Placement bursts (6 players × 4 place ac
    - unbuilt paid sites block nav like buildings (step 5); the game-designer confirms a field of 10-wood sites isn't an
      instant wall (else a site blocks nav only from its first build stage)
    - H back to remembered jobs re-validates the job (node exists, herd alive, site not done) before assigning
+
+### CA: character art fixes, feedback 2026-12-18 (steps F1-F6) (cto, mode=plan 2026-12-18)
+
+Plan: [Player feedback 2026-12-18](../arcade/of-fire-and-fang.md#player-feedback-2026-12-18-character-art-fixes-planned-2026-12-18).
+Art and one client placement change only; server, snapshot, pods and tick (T, N, P) are untouched. R2/R3/F/A apply
+unchanged; these items make them checkable per step. Every F-step's build candidate is reviewed against CA1-CA9.
+
+CA1 Triangles at game LOD (the game's own LOD, not the Menagerie hero LOD if one exists), per R2:
+   - `fang-hero`, `fang-soldier`, `fang-worker`, `fang-worker-girl` ≤ 4k each, carried props (spear, bow, quiver,
+     axe, bucket) included; vampire ≤ 5k; a drag-pose body ≤ its creature's budget (human ≤ 4k, deer ≤ 1.5k)
+   - a Mixamo/CC-BY source above budget is decimated (gltf-transform / Blender decimate, UV seams kept) before it
+     ships; the artist's report lists tris per asset before/after
+   - an art test (vitest or `verify-art.sh`) reads each changed GLB and asserts the cap, so a later swap can't creep
+CA2 One skinned primitive, one material per character at game LOD (art brief 6.x, R1 actors ≤ 40 calls):
+   - F2's kettle helmet is **merged into the soldier mesh, skinned 100% to the head bone** (same atlas), not a
+     separate Object3D parented to the bone (that is +1 draw call and +1 material per soldier on screen)
+   - F5's skirt fix lives in the same mesh (weights or helper bones), no second skirt mesh
+CA3 Textures (R3): one ≤ 1024² atlas per body, sRGB albedo + at most one packed ORM/normal at ≤ 1024; the new soldier
+   replaces Peasant Man's soldier atlas, it does not add one. GPU texture memory after F1-F6 ≤ 96 MB (renderer.info
+   once at the B1 scene, F2 and F6 Built notes).
+CA4 Skeleton and skinning (F: animation/skinning ≤ 4 ms at 4x throttle, 12 actors):
+   - ≤ 4 influences per vertex; bones ≤ 70 per skeleton (Mixamo 65 + ≤ 5 skirt helper bones for F5)
+   - **no runtime cloth, spring-bone or physics** for the skirt, and no per-frame CPU vertex or IK work for arms,
+     helmet or grip: all fixes are baked into weights, bones and clips
+CA5 Clips (F1, F3, F4, F6):
+   - resampled to ≤ 30 keys/s and redundant keys dropped (gltf-transform `resample` + `dedup`), root motion stripped
+     to in-place as today; total animation data per body ≤ the size it replaces + 25%
+   - each GLB (mesh + atlas + clips) ≤ 1.5x its current file size; first-visit match download ≤ 15 MB (R3), number
+     in the F6 Built note
+   - clip names stay the ones the game maps (`idle walk run chop fill hide-drag ...`); a renamed or added clip updates
+     `menagerieModelClips.json` and its test in the same commit
+   - every changed clip is in the shared GLB cache (A3): no second load of the same body for a new clip set
+CA6 Timing constants follow the clips: if F2's shoot or F4's chop contact frame moves, `SOLDIER_LOOSE` / `SOLDIER_NOCK`
+   / the chop stand-off in `fangLogic.ts` are re-measured from the clip (frame / 30 fps) and their vitest updated;
+   the server is not touched (its timings are its own).
+CA7 F6 drag placement (game-dev, `fangScene.ts`, `menagerieLogic.ts`):
+   - the dragged body is the kind's **baked drag pose, instanced like the 6.3 bodies** (one InstancedMesh per kind and
+     pose, shared material incl. the drained swap): no SkeletonUtils clone, no mixer for the victim
+   - placement per frame from a constant grip offset (vitest: body origin behind the vampire at arm's reach, gap at
+     the hands ≤ 5 cm) or from one hand bone's `matrixWorld` read into module-scope scratch vectors; zero allocations
+     on that path (A1 alloc vitest extended to a dragging vampire)
+   - the body follows the ground height (no float, sink ≤ 3 cm as 6.3) using the existing heightfield sampler, ≤ 1
+     sample per dragged body per frame
+CA8 Measurement (B1, ≤ 1 min each): after F2 and after F6, one `renderer.info` read (calls, triangles, textures) and
+   a 10 s `performance.now()` mixer/skinning number at the B1 scene (night village, 12 actors, 4x throttle) with one
+   vampire dragging; limits: calls ≤ 120, tris ≤ 400k, mixer+skinning ≤ 4 ms. Recorded in the step's Built note.
+CA9 Sources and secrets: Mixamo FBX/GLB come from the private S3 art bucket via the existing pipeline; nothing
+   Mixamo-raw is committed or served unprocessed; tokens stay in `~/nexin-art-work/tokens.env` (never in git);
+   every new body/clip has its /credits line (CC-BY/CC0/Mixamo) in the same deploy. No new npm/pip dependency.
