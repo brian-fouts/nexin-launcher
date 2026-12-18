@@ -47,6 +47,7 @@ BOT_REACT = {"easy": 1.2, "normal": 0.7, "hard": 0.4}  # N12 reaction
 HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
+RECALL_LATE_S = 30.0  # step 6b ruling: Easy recalls at nightfall + 30 s (x the speed factor): late villagers walk home
 VAMPIRE_ACTS = ("feed", "hide", "nest")
 # N12 vampire bot engage and break-off rules (step 6 review round 2)
 THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
@@ -882,21 +883,25 @@ class VampireCore:
 
     def village_night(self, now):
         """A bot-run village (N12): the workers leave their jobs and wait at the huddle spot (Normal / Hard: in the
-        starter brazier's light; Easy: by the dark storehouse), recalled at nightfall (Easy), dusk start (Normal) or
-        30 s before it (Hard, `village_recall`); at dawn they go back to them."""
+        starter brazier's light; Easy: by the dark storehouse), recalled at nightfall + 30 s (Easy, `village_recall`),
+        dusk start (Normal) or 30 s before it (Hard, `village_recall`); at dawn they go back to them."""
         if not self.bot_village():
             return
         early = RECALL_EARLY_S[self.bot_skill]
-        if (now == "dusk" and early is not None) or (now == "night" and early is None):
+        if now == "dusk" and early is not None:
             self._recall()
         elif now == "dawn":
             self._release()
 
     def village_recall(self):
-        """Per tick: Hard recalls the village `early` seconds before dusk (x the speed factor)."""
+        """Per tick: Hard recalls the village `early` seconds before dusk, Easy RECALL_LATE_S after nightfall (x the
+        speed factor)."""
         early = RECALL_EARLY_S[self.bot_skill]
         if early and self.phase == "day" and not self.night_jobs and self.left <= early * self._f() and \
                 self.bot_village():
+            self._recall()
+        elif early is None and self.phase == "night" and not self.night_jobs and self.bot_village() and \
+                fang_maps.NIGHT_S * self._f() - self.left >= RECALL_LATE_S * self._f():
             self._recall()
 
     def _recall(self):

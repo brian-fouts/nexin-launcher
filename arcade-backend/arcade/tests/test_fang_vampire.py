@@ -503,7 +503,7 @@ def to_clock(g, t):
 
 @pytest.mark.parametrize("skill", ["easy", "normal", "hard"])
 def test_a_bot_village_huddles_by_skill_and_goes_back_to_work_at_dawn(skill):
-    """N12 (step 6 review): recall at nightfall (Easy), dusk start (Normal), dusk start - 30 s (Hard); Normal and Hard
+    """N12 (step 6 review, 6b ruling): recall at nightfall + 30 s (Easy), dusk start (Normal), dusk start - 30 s (Hard); Normal and Hard
     huddle in a starter brazier's light by the storehouse, Easy by the dark storehouse."""
     g = bot_village(skill)
     f = fang_maps.time_factor(g.speed)
@@ -512,7 +512,7 @@ def test_a_bot_village_huddles_by_skill_and_goes_back_to_work_at_dawn(skill):
     assert len(braziers) == (0 if skill == "easy" else 1)
     workers = [u for u in g.units.values() if u.kind == fang.VILLAGER]
     dusk = st["day_s"] - st["edge_s"]
-    recall = {"easy": st["day_s"], "normal": dusk, "hard": dusk - 30 * f}[skill]
+    recall = {"easy": st["day_s"] + fvp.RECALL_LATE_S * f, "normal": dusk, "hard": dusk - 30 * f}[skill]
     to_clock(g, recall - 0.5)
     run(g, 0.25)
     assert not any(u.job[0] == "hold" for u in workers)  # not yet
@@ -894,13 +894,26 @@ def test_done_means_1v1_easy_three_nights_the_vampire_lives():
     assert v.alive and len(dawns) == 3 and all(dawns) and not over
 
 
-@pytest.mark.xfail(strict=True, reason="flagged to the game-designer (round 3): the Easy village holds 9 humans in "
-                   "one huddle by nightfall, so every prey's threat is >= 15 dps against the L3 cap of 8.75 "
-                   "(0.5 x 105 / 6), and the Easy huddle at the storehouse door is lit 0.6-0.9 by the starter torch "
-                   "at (315, 191)")
 def test_done_means_1v1_easy_three_nights_the_vampire_feeds_on_a_human():
+    """Step 6b ruling: Easy recalls at nightfall + 30 s, so late workers walk home in the dark (threat 0-3)."""
     g, (v,), _, _, _ = _done_means_run(1, 3, "easy", 1)
     assert v.xp >= 1
+
+
+@pytest.mark.parametrize("speed", ["normal", "slow"])
+def test_an_easy_bot_village_recalls_30_s_after_nightfall_times_the_speed_factor(speed):
+    g = fang.Game({"speed": speed, "bot_skill": "easy"}, random.Random(1))
+    g.add_bot(fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    f = g._f()
+    while g.phase != "night":
+        g.step(0.05)
+    t0 = g.t
+    assert not g.night_jobs  # nightfall: still out
+    while not g.night_jobs and g.t < t0 + 60 * f:
+        g.step(0.05)
+    assert g.night_jobs and g.t - t0 == pytest.approx(fvp.RECALL_LATE_S * f, abs=0.3)
 
 
 def test_done_means_1v1_normal_three_nights_alive_every_dawn_and_no_herd_emptied_by_feeding():
