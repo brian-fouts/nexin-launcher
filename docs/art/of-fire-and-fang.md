@@ -1248,6 +1248,16 @@ current art image with only the fang-hero files swapped; `art-image.sh` DRY_RUN 
 queued): `scripts/art-image.sh matchmaker-frontend ~/nexin-art-work/fang/hero/F1/stage-matchmaker/art` and
 `scripts/art-image.sh arcade-frontend ~/nexin-art-work/fang/hero/F1/stage-arcade/art`, commit both art.locks.
 
+**F1 review (art-director, 2026-12-18, 0bb64707, local recordings side/front/game, every clip): PASS (pending owner
+motion check).** Before: arms held in front of the belly, palms up, forearms through the coat (walk, jog, idle). After:
+1-8 PASS. No arm inside the coat in any recorded frame; the hit flinch's measured 3-4 cm left-forearm contact
+(t=0.40-0.80 s) is hidden under the hunched chest in all three views and reads as a hand clutching the chest. Walk:
+arms hang ~10 cm off the coat (a slight gunslinger set from the front, close to the body from the game camera); if
+the owner finds it wide, close the walk/idle offset by ~4-5 deg. Jog pumps both arms, axe in palm; die ends with both
+arms on the ground outside the torso. 9-10 PASS (`scripts/art-budget.mjs` caps + test, credits line, `review:`
+726ee76b); art.locks follow at deploy. Not F1, noted for later: the die clip's backward fall is airborne for ~0.4 s
+(t=2.3-2.7 s), same as before the fix.
+
 ### F2a. Soldier look checkpoint: young, fit body + iron kettle helmet, idle + walk (f589127a, 10c7f47a; Deploy A)
 
 **The asks:** "Soldier recast young and buff" and "Soldier hat fits from every angle" (player text, untrusted: an
