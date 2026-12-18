@@ -202,10 +202,16 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self.evidence: list = []
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
-        self.vknown: set = set()  # K2: building ids the vampire side has seen (the starter village counts as seen)
+        # K2 + the owner's fog rule (2026-12-18): "if you can't see something anymore due to fog of war, whatever your
+        # local state looks like should represent how it was the last time you saw it. this is true for humans and
+        # vamps." Per side: bid -> (its row as that side last saw it, its light then), refreshed on every re-sight;
+        # a building gone since stays until that side sees its spot again.
+        self.vknown: set = set()  # building ids the vampire side has seen and still remembers (attack targets, S3)
         self.vknown_ver = 0
-        self.vrows: dict = {}  # K2: bid -> its row as the vampire side last saw it (owner uid 0), refreshed on re-sight
-        self._vstatic = None  # ((static_version, vknown_ver), key, payload) of the vampire side's static
+        self.vrows: dict = {}  # vampires' memory (owner uid 0 in every row)
+        self.hrows: dict = {}  # humans' memory
+        self.hknown_ver = 0
+        self._mstatic = {}  # side -> ((static_version, memory version, light count), key, payload)
         self.sight_no = 0
         self.ugrid: dict = {}  # the last sight pass's uniform grid (T2): (cell i, j) -> units
         self.phase, self.left, self.day = clock_at(0.0, self.speed)
@@ -369,7 +375,8 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
         self._vampire_begin(h, v)  # k_V, nests (fang_vampire)
         self.vknown = set(self.buildings)  # the starter village is known to everyone
-        self.vrows = {bid: self._vrow(b) for bid, b in self.buildings.items()}
+        self.vrows = {bid: (self._vrow(b), self._light_of(b)) for bid, b in self.buildings.items()}
+        self.hrows = {bid: (b.row(), self._light_of(b)) for bid, b in self.buildings.items()}
         s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
         n = max(6, min(16, math.ceil(s0 / 3)))
@@ -745,7 +752,8 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self.ugrid = grid
         self.sight_no += 1
         if self.sight_no % 5 == 0:
-            self._vampires_see_buildings()
+            self._side_sees_buildings(VAMPIRES)
+            self._side_sees_buildings(HUMANS)
 
     def _lit_seen(self, v, t):
         d2 = (v.x - t.x) ** 2 + (v.y - t.y) ** 2
@@ -769,25 +777,46 @@ class Game(VampireCore, SunRules, Village, BaseGame):
             r[10] = 0
         return r
 
+    @staticmethod
+    def _light_of(b):
+        return list(b.light) if b.light is not None else None
+
     def _vampires_see_buildings(self, only=None):
-        """K2: a building (or site) joins the vampire side's static once one of its units sees it (its sight radius;
-        a lit light reaches the lit radius at night), as a snapshot of its row that is refreshed only when a vampire
-        sees it again (stage, HP, solid, stone change unseen otherwise). Checked every 5th sight pass for every
-        building, and once for a new one as it is placed (`only`: a site set down beside a vampire is seen at once)."""
-        unknown = only if only is not None else list(self.buildings.values())
-        if not unknown:
-            return
-        eyes = [u for u in self.units.values() if u.alive and u.side == VAMPIRES]
-        r = SIGHT[VAMPIRES]["night" if self.night() else "day"]
-        for b in unknown:
+        self._side_sees_buildings(VAMPIRES, only)
+
+    def _side_sees_buildings(self, side, only=None, force=False):
+        """The fog rule (K2, owner 2026-12-18): a building (or site) is in a side's static as that side last saw it.
+        One of its units sees it within its sight radius (a lit light reaches the lit radius at night): its row (and
+        light) is snapshotted, refreshed on every re-sight; unseen, stage, HP, solid and stone changes don't show. A
+        building gone since stays until one of that side's units sees its spot. Checked every 5th sight pass for every
+        building, and once for a new one as it is placed (`only`; `force`: the placer's own site, always in sight)."""
+        mem = self.vrows if side == VAMPIRES else self.hrows
+        check = only if only is not None else list(self.buildings.values())
+        eyes = [u for u in self.units.values() if u.alive and u.side == side]
+        r = SIGHT[side]["night" if self.night() else "day"]
+        changed = False
+        for b in check:
             reach = r["lit"] if b.light is not None and b.light[3] and self.phase != "day" else r["see"]
             reach += math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2
-            if any(math.hypot(u.x - b.cx, u.y - b.cy) <= reach for u in eyes):
-                row = self._vrow(b)
-                if self.vrows.get(b.bid) != row:
-                    self.vrows[b.bid] = row
-                    self.vknown.add(b.bid)
-                    self.vknown_ver += 1
+            if force or any(math.hypot(u.x - b.cx, u.y - b.cy) <= reach for u in eyes):
+                snap = (self._vrow(b) if side == VAMPIRES else b.row(), self._light_of(b))
+                if mem.get(b.bid) != snap:
+                    mem[b.bid] = snap
+                    changed = True
+        if only is None:  # gone buildings: forgotten once that side sees the spot again
+            for bid in [k for k in mem if k not in self.buildings]:
+                row = mem[bid][0]
+                cx, cy = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
+                reach = r["see"] + math.hypot(row[4] - row[2], row[5] - row[3]) / 2
+                if any(math.hypot(u.x - cx, u.y - cy) <= reach for u in eyes):
+                    del mem[bid]
+                    changed = True
+        if changed:
+            if side == VAMPIRES:
+                self.vknown = set(mem)
+                self.vknown_ver += 1
+            else:
+                self.hknown_ver += 1
 
     # ------------------------------------------------------------ the end
     def _win(self):
@@ -879,34 +908,48 @@ class Game(VampireCore, SunRules, Village, BaseGame):
                 out["sun"] = sun  # step 6: burning vampires in view, [uid, sun seconds x 10] (art 6.2 smoke)
         return out
 
-    def _vampire_side(self, pid):
+    def _side_of(self, pid):
         uid = self.by_pid.get(pid)
-        return uid is not None and self.units[uid].side == VAMPIRES
+        return self.units[uid].side if uid is not None else None
+
+    def _vampire_side(self, pid):
+        return self._side_of(pid) == VAMPIRES
 
     def static_key(self, pid):
-        """What a viewer's static depends on (room.py resends on change). Vampires: the content of their filtered
-        static, so a change to a building they don't know never even triggers a resend (K2)."""
-        if not self._vampire_side(pid):
+        """What a viewer's static depends on (room.py resends on change): for a player, the content of their side's
+        remembered buildings, so a change nobody on that side saw never even triggers a resend (K2, fog rule)."""
+        side = self._side_of(pid)
+        if side not in (HUMANS, VAMPIRES):
             return self.static_version
-        return self._vampire_static()[0]
+        return self._side_static(side)[0]
 
     def _vampire_static(self):
-        ver = (self.static_version, self.vknown_ver)
-        if self._vstatic is None or self._vstatic[0] != ver:
-            hidden = [b for bid, b in self.buildings.items() if bid not in self.vknown]
-            dark = {id(b.light) for b in hidden if b.light is not None}
-            payload = {"buildings": [list(self.vrows[bid]) for bid in self.buildings if bid in self.vrows],
-                       "lights": [list(lt) for lt in self.lights if id(lt) not in dark]}
-            key = ("v", hash(repr(payload)))
-            self._vstatic = (ver, key, payload)
-        return self._vstatic[1], self._vstatic[2]
+        return self._side_static(VAMPIRES)
+
+    def _side_static(self, side):
+        """A side's buildings as it last saw them (memory snapshots, gone ones included until seen) and their lights:
+        a remembered building still standing shows its light live (it is the map's lit pool, cto ruling), a gone one
+        the light it had; lights without a building (tests, max load) are live."""
+        mem = self.vrows if side == VAMPIRES else self.hrows
+        ver = (self.static_version, self.vknown_ver if side == VAMPIRES else self.hknown_ver, len(self.lights))
+        hit = self._mstatic.get(side)
+        if hit is None or hit[0] != ver:
+            owned = {id(b.light) for b in self.buildings.values() if b.light is not None}
+            mine = {id(self.buildings[bid].light) for bid in mem if bid in self.buildings and self.buildings[bid].light is not None}
+            lights = [list(lt) for lt in self.lights if id(lt) not in owned or id(lt) in mine]
+            lights += [list(light) for bid, (_, light) in mem.items() if bid not in self.buildings and light is not None]
+            payload = {"buildings": [list(row) for row, _ in mem.values()], "lights": lights}
+            hit = (ver, ("v" if side == VAMPIRES else "h", hash(repr(payload))), payload)
+            self._mstatic[side] = hit
+        return hit[1], hit[2]
 
     def static(self, pid=None):
-        """Sent once per connection and again when the viewer's `static_key` changes (a light or a building).
-        The vampire side gets only the buildings it has seen and their lights (K2)."""
+        """Sent once per connection and again when the viewer's `static_key` changes (a light or a building). A
+        player gets the buildings its side remembers, as last seen (K2, the owner's fog rule); a watcher all."""
         out = self._static_all()
-        if self._vampire_side(pid):
-            out.update(self._vampire_static()[1])
+        side = self._side_of(pid)
+        if side in (HUMANS, VAMPIRES):
+            out.update(self._side_static(side)[1])
         return out
 
     def _static_all(self):

@@ -357,10 +357,11 @@ class Village:
         b.hp = b.max * SITE_HP0
         b.door = self._door(b)
         self.static_version += 1
-        if self.started:
-            self._vampires_see_buildings(only=[b])
         if done:
             self._complete(b, quiet=True)
+        if self.started:
+            self._side_sees_buildings(VAMPIRES, only=[b])
+            self._side_sees_buildings(HUMANS, only=[b], force=hero is not None)  # the placer sees its own site
         return b
 
     def _solidify(self, b, bump=True):

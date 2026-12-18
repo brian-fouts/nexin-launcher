@@ -150,6 +150,12 @@ K2 Leak test, property-style, in `test_fang_perception.py`, added in step 4 and 
    - an enchanted flag on a creature not seen up close
    - evidence the player has not found
    Same for vampires viewing humans (vampires also see by rule, not omnisciently).
+   **Buildings remember (step 6b round 3, owner fog rule 2026-12-18):** each side's static holds every building as
+   that side last saw it (`Game.vrows` / `hrows`: row + light snapshots taken in the sight pass, every 5th pass,
+   refreshed on each re-sight; the vampire rows carry owner uid 0). Unseen stage, HP %, solid, stone, build and
+   destruction never show and never trigger a resend (`static_key` hashes the side's payload); a gone building is
+   dropped only when that side sees its spot. A placer's own new site is in sight at once. A remembered standing
+   building's light stays live. Tests: `test_fang_perception.py` (vampire removal, humans both ways, placer ghost).
 K3 No global tallies to the other side:
    - no enemy counts, "vampires alive" or enemy blood/level in the HUD unless seen
    - the win/lose result is the only global

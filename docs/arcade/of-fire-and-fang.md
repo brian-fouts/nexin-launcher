@@ -155,6 +155,13 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   *After step 6c (not planned yet):* choosing which follower does which action.
 - 2026-12-18, rotating buildings (step 6b):
   > "i don't appear to have the ability to rotate structures that i want to be placed"
+- 2026-12-18, fog of war remembers (step 6b, K2 round 3):
+  > "if you can't see something anymore due to fog of war, whatever your local state looks like should represent how
+  > it was the last time you saw it. this is true for humans and vamps. a built or destroyed building that isn't
+  > visible will have an outdated memory until they see it again"
+  *As built:* each side's static holds every building as that side last saw it (stage, HP %, solid, stone, owner uid
+  0 for vampires); a building gone since stays until one of that side's units sees its spot; a placer's own new
+  site is in sight at once. A remembered standing building's light stays live (the lit pool is on the map).
 - 2026-12-18, build mode (step 6b, queue in 6c):
   > "when im building, i shouldn't be able to click on something i dont have the resources for. it should be greyed
   > out and clicking it keeps the interface open. when building walls, for example, i need a context for what i am

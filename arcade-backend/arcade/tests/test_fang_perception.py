@@ -191,3 +191,86 @@ def test_vampires_keep_a_buildings_row_as_last_seen_and_never_learn_its_owner():
     assert now[11] == 1 and now[6] == 1 and now[8] == b.row()[8] and g.static_key("v") != key
     assert all(r[10] == 0 for r in g.static("v")["buildings"])  # never whose it is
     assert [r for r in g.static("h")["buildings"] if r[0] == b.bid][0][10] == hero.uid
+
+
+def _fog_game():
+    g = fang.Game({"speed": "normal"}, random.Random(4))
+    g.seat("h", "h", fang.HUMANS)
+    g.seat("v", "v", fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def _steps(g, n=10):
+    for _ in range(n):
+        g.step(1 / g.TICK)
+
+
+def _row(g, pid, bid):
+    return next((r for r in g.static(pid)["buildings"] if r[0] == bid), None)
+
+
+def test_vampires_remember_a_gone_building_until_they_see_its_spot_again():  # K2 round 3, owner's fog rule
+    g = _fog_game()
+    hero, v = g.units[g.by_pid["h"]], g.units[g.by_pid["v"]]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    g.res.update(wood=999, stone=999)
+    x, y = g._walkable(vx + 25, vy + 25)
+    hero.x, hero.y = x, y - 6
+    b = g.place_building("torch", x, y, pay=True, hero=hero, owner="h")
+    v.x, v.y = b.cx + 3, b.cy + 3  # seen ...
+    v.mx = v.my = 0.0
+    _steps(g)
+    assert _row(g, "v", b.bid) is not None
+    v.x, v.y = g._walkable(150, 450)  # ... then the vampire goes far off
+    _steps(g)
+    before, key = json.dumps(g.static("v")), g.static_key("v")
+    assert g.cancel_site("h", b.bid)  # cancelled out of every vampire's sight
+    _steps(g)
+    assert json.dumps(g.static("v")) == before and g.static_key("v") == key  # byte-identical: still there
+    v.x, v.y = b.cx + 4, b.cy + 4  # the spot seen again: gone
+    _steps(g)
+    assert _row(g, "v", b.bid) is None and g.static_key("v") != key
+
+
+def test_humans_see_an_unseen_building_as_last_seen_hp_and_removal_both_ways():  # the owner's fog rule (humans)
+    g = _fog_game()
+    hero = g.units[g.by_pid["h"]]
+    far = g._walkable(470, 470)  # no human within sight of it (the village is ~280 m off)
+    assert all(math.hypot(u.x - far[0], u.y - far[1]) > 60 for u in g.units.values() if u.side == fang.HUMANS)
+    b = g.place_building("wall", *far, done=True)
+    _steps(g)
+    assert _row(g, "h", b.bid) is None  # never seen by a human: not in their static (the watcher sees it)
+    assert _row(g, None, b.bid) is not None
+    g._side_sees_buildings(fang.HUMANS, only=[b], force=True)  # a human saw it whole
+    seen = _row(g, "h", b.bid)
+    assert seen[8] == 100
+    before, key = json.dumps(g.static("h")), g.static_key("h")
+    b.hp = b.max * 0.4  # a vampire hits it where no human sees
+    g.static_version += 1
+    _steps(g)
+    assert json.dumps(g.static("h")) == before and g.static_key("h") == key  # still as last seen, no resend
+    hero.x, hero.y = b.cx, b.cy - 6  # a human comes to look: the damage shows
+    hero.mx = hero.my = 0.0
+    _steps(g)
+    assert _row(g, "h", b.bid)[8] == 40
+    hero.x, hero.y = g.m["village"]["x"], g.m["village"]["y"]  # leaves; the wall is broken unseen
+    _steps(g)
+    key = g.static_key("h")
+    g.destroy_building(b.bid)
+    _steps(g)
+    assert _row(g, "h", b.bid)[8] == 40 and g.static_key("h") == key  # remembered standing
+    hero.x, hero.y = b.cx, b.cy - 6
+    _steps(g)
+    assert _row(g, "h", b.bid) is None  # seen gone
+
+
+def test_a_placers_own_ghost_site_is_in_its_static_at_once_with_the_owner_uid():
+    g = _fog_game()
+    hero = g.units[g.by_pid["h"]]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    x, y = g._walkable(vx + 25, vy + 25)
+    hero.x, hero.y = x, y - 6
+    b = g.place_building("wall", x, y, pay=True, hero=hero, owner="h")
+    r = _row(g, "h", b.bid)
+    assert r is not None and r[10] == hero.uid and r[11] == 0  # a ghost, the placer's
