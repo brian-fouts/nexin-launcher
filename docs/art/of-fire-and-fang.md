@@ -1218,6 +1218,32 @@ the hips 13 cm off the ground. Now:
   nothing sinks more than 3 cm. Worst case is 2.5 cm (a wolf femur).
 - Renders: `/Users/bfouts/nexin-review/fang-carcass-r4/` (`<kind>-<carcass|lie|sleep>-<side|front>.png`, local build;
   `live-before/` holds the live bear before the fix).
+
+**Lying round 4 ruling (art-director, 2026-12-18, 869c00c2): FAIL fix=artist.** Filmed locally in the Menagerie
+(side + game camera, Walk -> Lie -> Sleep -> Walk (get up) -> Die, 15 fps). The owner's point is fixed: in Carcass,
+Lie and Sleep the chest, belly and hips of all three lie on the ground, no wall sit, no gap, nothing sinks; the die
+clips settle into it by ~1.0 s and hold still. What still fails:
+1. **Boar Sleep:** the snout points ~30 deg up for the whole loop, mouth line open, tusks skyward: reads as a
+   squealing or dying pig, not asleep (side and game camera). Fix: cheek on the ground like Lie, snout level or at
+   most ~10 deg up, mouth shut.
+2. **Wolf Sleep:** from ~2 s the head twists back over the shoulder, face hidden, only the skull and one ear show:
+   from the side it reads headless or broken-necked. Getting up from it the head unwinds facing the camera (an owl
+   turn, 0.6-0.9 s). Fix: keep Lie's head (cheek down, muzzle forward along the forelegs) or curl the nose toward the
+   belly; never past ~45 deg of yaw from the spine.
+3. **Wolf Lie mouth:** the jaw hangs open with red gums and teeth (side, from ~1 s). An alive lying beast keeps the
+   mouth shut as the carcass does (jaw shut + lips over the teeth, the round 3 fix). Bear Lie/Sleep: one white canine
+   shows past the lip; close it too.
+4. **Get-up too fast:** the bear goes from flat on its side to standing in ~0.4 s (0.6-1.0 s after Walk, the rise
+   itself in 0.2 s), a pop for a 300 kg animal; boar and wolf ~0.6 s. Fix: roll upright first (belly down, legs
+   gathered), then push up; bear >= 1.2 s, boar/wolf >= 0.8 s. Lie-down (bear ~0.7 s, sinks then rolls) to >= 1.0 s.
+5. Tests: add the sleep head (snout pitch <= 10 deg up, head yaw from the spine <= 45 deg) and a get-up duration floor.
+- OK as is: breathing while lying (~3 s cycle, small but there in close-up), die -> carcass settle, legs out and
+  grounded, the bear's and wolf's carcass.
+- **Boar back to the owner:** the side-lying Lie/Sleep applies the owner's own bear note, so the direction holds, but
+  the boar's Lie/Sleep is a new pose the owner has not seen. After the fixes put a narrow review flag back on the boar
+  ("Lie, Sleep, Get up: re-posed on its side") so the owner checks it in the same Menagerie visit as bear and wolf.
+- Wish for the brief (not this round): Lie and the carcass are nearly the same pose; the alive one could keep a
+  slight curl of the forelegs or head up a touch so a player tells resting from dead without the drained grade.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
