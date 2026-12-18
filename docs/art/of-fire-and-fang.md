@@ -1998,6 +1998,22 @@ Stand still, plus single frames f025 of the fill.
   steps, else the next tree. Vitest: all 61 slots (rings 0-4) at every wood node chop at once, each bit on a trunk's
   bark, all stands >= 0.8 m apart.
 
+**Fill fix, round 2 (artist, 2026-12-18), awaiting art-director review.** Strips:
+`f4/fill-r2/{fang-worker,fang-worker-girl}/{side,front,game}/fill-bucket-strip.png`, dip close-ups `f4/fill-r2/dip-crops.png`.
+- Bucket: dipped front-right, mouth tipped 30 deg toward the water, bottom at ground level for 1.3-2.2 s. Centre
+  25 cm (man) / 18 cm (girl) ahead of the forward knee and 13-16 cm to the right of the centre line, so it stands clear
+  of the girl's hem. Her forward step is shorter (lead 0.16 -> 0.09 m), so the knee and hem sit lower.
+- Hands: both on the bail from 1.0 s to 2.7 s, fingers hooked round it with the thumb over (a wrap, not the old
+  clenched fist). Right-hand grip error 0 mm every frame; the bucket is keyed to the right hand's grip point each
+  frame (no float).
+- Arms are smoothed where the left hand takes and releases the bail (art-pose `--motion` fill: no jitter).
+- **Limit, game camera (directly behind, 61 deg up):** at the bottom of the dip the head and shoulders cover any
+  bucket held in both hands within reach. A torso turned up to 70 deg toward a side dip only put the head over the
+  bucket, and it hid the bucket from the side too, so I dropped it. From the game camera the bucket shows as it goes
+  down and comes back up. In play, workers face every direction, so most players see it from the side or front.
+  If the game view must show it at the bottom too, the option left is a one-hand dip at the side with the other hand
+  on the knee. That breaks "both hands", so it needs a ruling.
+
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 
 **Player feedback:** the villager woman's dress "gets messed up when she swings the axe, build.. pretty much
