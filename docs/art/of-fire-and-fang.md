@@ -2228,6 +2228,25 @@ motion check).**
   - The full 17-clip sheets (`man-side-a.png`, `girl-front-a.png`) show no raised fist at that scale.
 - Carried to F5: the girl's jog shin through the skirt at 0.20 and 0.70 s (side).
 
+**Live review, villagers (art-director, 2026-12-18, deploy bf78ac1f20cc; verifier strips `verify-live-villagers/`):
+FAIL fix=artist on the man's jog; the rest matches the local PASS.**
+- Matches what passed:
+  - Fill (both): the bucket shows in front through the dip (side 1.11-2.79 s); the girl's bucket is outside her hem.
+  - Chop: overhead raise, a forward cut with both hands on the haft, feet planted.
+  - No raised fists: the jog hands are open and forward from the game camera.
+- **FAIL, man's jog** (`fang-worker` run = archived `runstd` at rate 0.88), side 0.00-0.61 s:
+  - The torso pitches forward ~35-40°, knees deeply bent at mid-stance, head thrust forward, arms held out in front.
+    It reads as a charging crouch, not an ordinary villager's jog (F3: upright, arms loose).
+  - Fix (keyed in the clip, CA4):
+    - Counter-rotate Spine, Spine1 and Spine2 back so the torso leans ≤ 12° at mid-stance, Neck and Head up so the
+      gaze is level.
+    - Raise the hips ~4 cm with less knee bend at mid-stance.
+    - Elbows ~90°, swinging from the shoulder at the sides, not held in front.
+    - Recheck foot plant at 3.0 m/s (rate 0.85-1.15) and the loop seam.
+  - Ships with F5 (next deploy, Deploy B), not a hotfix: the live jog has no fists and is better than before.
+- Girl's jog: the skirt flares wide, and the trailing boot comes out through the back (side 0.29 and 0.67 s). This is
+  F5 as briefed (Done means 1).
+
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 
 **Player feedback:** the villager woman's dress "gets messed up when she swings the axe, build.. pretty much
