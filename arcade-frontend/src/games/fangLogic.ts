@@ -454,8 +454,7 @@ export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager
 export const MODEL: Record<number, string> = {
   [KIND.hero]: "fang-hero", [KIND.villager]: "fang-worker", [KIND.soldier]: "fang-soldier", [KIND.vampire]: "fang-vampire",
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
-  // step 8 hooks (art step 8 brief): nothing is drawn until the artist's models are in the art image (never a stand-in)
-  [KIND.bear]: "fang-bear", [KIND.boar]: "fang-boar", [KIND.wolf]: "fang-wolf",
+  // step 8: bear, boar and wolf are not .glb models: fangBeastView draws them from public/models/fang/*.animal
 };
 /** Every model the game loads (MODEL plus the second worker). */
 export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];

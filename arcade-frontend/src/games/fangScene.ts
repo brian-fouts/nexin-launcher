@@ -20,6 +20,7 @@ import { nestParts, rand, rockGeometry, rockPile, roughBox, torchParts, type Nes
 import { modelYaw, nestPlaces, sleepFacing, type NestModel, type NestPlace } from "./fangNests";
 import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/fangLogic";
 import { loadCharacter } from "../td/render/horde";
+import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   STATE, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
@@ -294,6 +295,7 @@ export class FangScene {
       this.status = "ready";
     });
     for (const name of MODELS) this.loadModel(name);
+    this.scene.add(this.beasts.group);
   }
 
   private keep<T extends THREE.Object3D>(o: T, cast = true, parent: THREE.Object3D = this.scene): T {
@@ -614,6 +616,8 @@ export class FangScene {
   /** Step 8 (art hook): the creatures this view may show as enchanted (the view's "en", K2: up close or your side's).
    *  The artist's shared material swap (darker, greyer coat, dull eyeshine; never a glow or a ring) reads it. */
   enchanted: ReadonlySet<number> = new Set();
+  /** Step 8: bear, boar and wolf (never .glb requests: their bakes are public/models/fang/fang-<kind>.animal). */
+  readonly beasts = new FangBeastView(ground);
 
   private modelFor(kind: number, uid: number): [string, Model | null] {
     let name = modelName(kind, uid);
@@ -812,7 +816,9 @@ export class FangScene {
     this.groundPools(look.torches, viewer.side, now);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
+    this.beasts.update(units, dt, this.enchanted); // step 8: the creatures (procedural-animals bakes)
     for (const u of units) {
+      if (beastOf(u.kind)) continue;
       const a = this.actor(u);
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
@@ -964,6 +970,7 @@ export class FangScene {
     this.disposed = true;
     this.disposeGroup(this.torchGroup); this.disposeGroup(this.buildGroup); this.village.dispose(); this.kit.dispose();
     this.forest?.dispose();
+    this.beasts.dispose();
     this.proxies.dispose();
     this.gradeRT?.dispose(); this.gradeMat.dispose();
     for (const a of this.actors.all.values()) a.mats.forEach((m) => m.dispose());

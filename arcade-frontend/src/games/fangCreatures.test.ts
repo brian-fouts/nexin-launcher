@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   RITUAL, SPECIES_KIND, controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, isCreature, keepControl, moveMsg,
-  nextControl, raidLine, ritualReady, speciesOf, vampireHint,
+  nextControl, raidLine, ritualOdds, ritualOddsLine, ritualReady, speciesOf, vampireHint,
 } from "./fangCreatures";
 import { CLIP_FALLBACK, KIND, MODEL, STATE, clipFor, unitRows } from "./fangLogic";
 
@@ -14,8 +14,8 @@ describe("step 8 creatures on the client", () => {
     expect(SPECIES_KIND).toEqual({ bear: KIND.bear, boar: KIND.boar, wolf: KIND.wolf });
     expect([7, 8, 9].map(speciesOf)).toEqual(["bear", "boar", "wolf"]);
     expect(isCreature(KIND.creature)).toBe(false);
-    expect(MODEL[KIND.bear]).toBe("fang-bear");
-    expect(MODEL[KIND.wolf]).toBe("fang-wolf");
+    expect(MODEL[KIND.bear]).toBeUndefined(); // drawn from the .animal bakes (fangBeastView), never a .glb
+    expect(MODEL[KIND.wolf]).toBeUndefined();
     expect(unitRows([5, 9, 100, 200, 90, 0, 100])[0].kind).toBe(KIND.wolf);
     expect(clipFor(KIND.vampire, STATE.ritual)).toBe("ritual");
     expect(CLIP_FALLBACK.ritual).toEqual(["feed", "idle"]);
@@ -30,6 +30,21 @@ describe("step 8 creatures on the client", () => {
     expect(ritualReady(me, [me, { ...bear, x: RITUAL.reach + 1 }], new Set(), true)).toBe(false); // out of reach
     expect(ritualReady(me, [me, row(3, KIND.villager, 1, 0)], new Set(), true)).toBe(false);
     expect(RITUAL.cost).toEqual({ bear: 25, boar: 25, wolf: 20 }); // N7
+  });
+
+  it("N7: the info slot shows the ritual odds before and while channelling (base + 0.04 per level over 3, max 98%)", () => {
+    expect(ritualOdds("bear", 3)).toBeCloseTo(0.9);
+    expect(ritualOdds("boar", 5)).toBeCloseTo(0.93);
+    expect(ritualOdds("wolf", 3)).toBeCloseTo(0.7);
+    expect(ritualOdds("bear", 8)).toBeCloseTo(0.98); // capped
+    const me = row(1, KIND.vampire, 0, 0);
+    const bear = row(2, KIND.bear, 3, 0), wolf = row(3, KIND.wolf, 1, 0);
+    expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set(), true)).toBe("E: enchant the bear for 25 blood, 90% if you stand still 3 s");
+    expect(ritualOddsLine(me, 4, undefined, [me, bear, wolf], new Set(), true)).toContain("the wolf for 20 blood, 74%"); // the nearest
+    expect(ritualOddsLine(me, 3, "ritual", [me, bear], new Set(), true)).toBe("Enchanting the bear: 90% if you stand still and nobody hits you");
+    expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set(), false)).toBeNull(); // day
+    expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set([2]), true)).toBeNull(); // already enchanted
+    expect(ritualOddsLine(me, 3, undefined, [me, { ...bear, x: 9 }], new Set(), true)).toBeNull(); // out of reach
   });
 
   it("C cycles your vampire and creatures by day; night or a dead creature hands control back", () => {
