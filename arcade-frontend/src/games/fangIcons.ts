@@ -56,6 +56,13 @@ const SHAPES = {
     + oval(4.6, 13.4, 3.6, 1.3, -8) + disc(1.8, 12.4, 1.2) + path("M6.6 6.4H10.8L9.8 4.6L13.6 7.2L9.8 9.8L10.8 8H6.6Z"),
   // a cave arch with a dark mouth (evenodd: the mouth is a hole)
   nest: '<path fill-rule="evenodd" d="M1 17V9.4C1 4.6 4.6 1.4 9 1.4C13.4 1.4 17 4.6 17 9.4V17ZM5 17V10.6C5 8 6.8 6 9 6C11.2 6 13 8 13 10.6V17Z"/>',
+  // step 8: the ritual, a blood drop over an open hand (palm and four fingers)
+  ritual: path("M9 0.8C9 0.8 6.2 4.2 6.2 6.2A2.8 2.8 0 0 0 11.8 6.2C11.8 4.2 9 0.8 9 0.8Z")
+    + path("M3.2 13.4L3.6 10.6H14.4L14.8 13.4C14.8 15.6 12.4 17 9 17C5.6 17 3.2 15.6 3.2 13.4Z")
+    + bar(4.6, 10.8, 3.6, 8.4, 1.3) + bar(7.2, 10.8, 6.8, 7.8, 1.3) + bar(10.8, 10.8, 11.2, 7.8, 1.3) + bar(13.4, 10.8, 14.4, 8.4, 1.3),
+  // step 8: your creatures, a paw print (pad and four toes)
+  beasts: oval(9, 12.4, 4.2, 3.4) + oval(3.4, 7.4, 1.6, 2.1, -20) + oval(7, 4.4, 1.6, 2.2, -6) + oval(11, 4.4, 1.6, 2.2, 6)
+    + oval(14.6, 7.4, 1.6, 2.1, 20),
 } as const;
 export type FangIcon = keyof typeof SHAPES;
 
@@ -77,8 +84,13 @@ export const ORDER_ICON: Readonly<Record<string, string>> = {
  *  once they land (VAMPIRE_FRAME); never emoji. */
 export const VAMPIRE_ICON: Readonly<Record<string, string>> = {
   strike: FANG_ICON.strike, feed: FANG_ICON.feed, hide: FANG_ICON.hide, nest: FANG_ICON.nest,
+  ritual: FANG_ICON.ritual, beasts: FANG_ICON.beasts,
 };
 export const VAMPIRE_FRAME = { strike: "act-strike", feed: "act-feed", hide: "act-hide", nest: "act-nest" } as const;
+/** Step 8 tiles (Enchant, Creatures): their atlas frames once the artist bakes them (then they move into VAMPIRE_FRAME,
+ *  whose test holds every frame to the atlas); until then the bone SVG. */
+export const PENDING_FRAME = { ritual: "act-ritual", beasts: "act-beasts" } as const;
+export const ACT_FRAME = { ...VAMPIRE_FRAME, ...PENDING_FRAME } as const;
 
 /** The blood meter (art 6.4): a forged-iron tube, dried-blood fill to `frac` (quantised to 1/16 so the top bar
  *  rebuilds at most 16 times over a full meter), a thin iron tick at 25% (the starving warning). No glow, no sheen. */

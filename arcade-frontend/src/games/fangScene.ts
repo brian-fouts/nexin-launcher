@@ -611,6 +611,10 @@ export class FangScene {
 
   /** The model a unit wears now (modelName: workers mixed man / girl): its own (art 5.1, 5.7) once in, else down its
    *  FALLBACK chain while that is missing. */
+  /** Step 8 (art hook): the creatures this view may show as enchanted (the view's "en", K2: up close or your side's).
+   *  The artist's shared material swap (darker, greyer coat, dull eyeshine; never a glow or a ring) reads it. */
+  enchanted: ReadonlySet<number> = new Set();
+
   private modelFor(kind: number, uid: number): [string, Model | null] {
     let name = modelName(kind, uid);
     let m = this.models.get(name);

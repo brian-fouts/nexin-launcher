@@ -752,6 +752,7 @@ paint that floor dark (in the Hollow model's frame: local z 0 back to -3.4, |x| 
 doorway floor, so a dark doorway read as shade where the server had sun; roofing it makes "looks shaded" true at every
 bucket. Level-designer: re-check SH10 and A's day_split with the roofed doorways (layer version 4).
 
+
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
 looks shaded is shaded", and step 8 nest raids need a real entrance (2 attackers at a time, N9). Boxes or the
@@ -1750,6 +1751,37 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    tests for ritual/creature control, caps (≤ 3 creatures per vampire, ≤ 40 evidence), T1 re-run + B1. Day-2
    hints (evidence, nest) in the HUD hint slot. game-designer math check vs the step 1 table (ritual odds, wall break
    rate vs rebuild cost).
+   *As built (game-dev 2026-12-18):* `arcade/games/fang_creatures.py` (mixin on `Game`). **Wild:** 2V + 2 bears,
+   boars, wolves at the map's dens (order bear, wolf, boar, wolf = 1 : 1 : 2), placed by index (no match rng), roaming
+   12 m round their den at half speed; a struck bear / boar fights back, a struck wolf runs 30 m. **Cap clash, flagged
+   for the game-designer and cto:** herds (16 at 6v6) + 2V + 2 (14) = 30 fills the cto wild cap, so the herds could not
+   regrow and the 6v6 day 2 food test fell from 147 to 87 food. Kept the economy (owner rule: never starve it): wild
+   creatures = min(2V + 2, 30 - herds - one dawn's regrowth), so 6v6 gets 8 and 5v5 11 (1v1 to 4v4 unchanged).
+   Archers and towers shoot a wild beast only once it attacks (a boar den sits by a herd). Creature rows carry
+   the species as the view kind (bear 7, boar 8, wolf 9; never the owner). **Ritual** (E, S2): vampire, night, tier
+   (bear / boar L1, wolf L2) <= level, blood >= cost (spent up front), a wild creature it sees within 4 m, 10 s
+   cooldown, under its cap (N2: 2, 3 at L6+ or H/V >= 3). 3 s channel; the creature is held still; a move or a hit ends
+   it and rolls on the share done; odds `ritual_odds` = N7. Failure: bear / boar fights the vampire, wolf flees.
+   **Control** (S2): by day the owner's player sends `move` / `stop` / `attack` with `u` = the creature (C cycles
+   vampire -> creatures, the camera follows); at night they follow within 5 m and join their vampire's target; every
+   switch (nightfall, its end) clears orders. Bears / boars batter walls and gates their side knows (X by the wall: N5
+   bear x1.0 = 30 s wood, boar x1.5 = 25 s); wolves never batter, and an idle wolf by day hunts the nearest lone
+   villager it sees (no other human within 10 m). Creature sight = N11 (25 / 20 / 35 m). Soldiers / workers strike
+   enchanted creatures and wild ones that attack. **Evidence:** ids per piece; a kill by an enchanted creature points to
+   its vampire's nest; the bearing has a fixed +-20 degree error per body (its own seed). Each human player's eyes find
+   evidence in sight range (lit range in a pool) along LOS (K5 cache); found pieces live in `Knowledge.ev` until their
+   lifetime ends (fog rule: kept even if hidden later), view `ev` = [id, x10, y10, body 0 / carcass 1, degrees], fx
+   `evidence` to the finder only -> "Evidence found: a body near the Hollow, the trail points north-east" in the hint
+   slot. **Nest raid:** in its own nest (<= 8 m of the spot and shaded by day) a vampire takes x0.5; struck asleep it
+   wakes, targets the attacker, its player gets "Woken in your nest" (fx `raid`), and an AI vampire never closes in on
+   a foe outside the nest's shade by day; the 2-at-a-time entrance is the 6b geometry. **K2:** view `en` = enchanted
+   ids, a human's only within 10 m of one of its eyes (the vampires: their side's). **Day 2 hints:** humans "look for
+   bodies" / "the evidence points <dir>: raid the nest by day ..."; vampires "hide them (H) or pick a new nest (N)",
+   plus the E / C hints. **Bots:** unchanged (no rituals); a bot's creatures follow by night, stand by day, wolves hunt.
+   **Art hooks:** `fang-bear` / `fang-boar` / `fang-wolf` models and the `ritual` clip by name; nothing is drawn until
+   they land; `FangScene.enchanted` for the material swap. Not built (not in this step's text): burning the nest.
+   For the game-designer: creature speeds (bear 4.5, boar 5, wolf 6 m/s), ritual reach 4 m and cooldown 10 s, the
+   failure split (bear / boar fight, wolf flees), lone = no human within 10 m, enchanted-look range 10 m.
 8a. **AFTER V1 (owner 2026-12-17: "dogs can wait until after v1"). Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Owner rule 2026-12-17 moves
    kennel + tracking dogs from "Later" into v1 (cto to update the tech doc's scope list; tracking runs on townspeople

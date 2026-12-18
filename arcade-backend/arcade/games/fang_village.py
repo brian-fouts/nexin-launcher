@@ -1337,8 +1337,8 @@ class Village:
             t = self.units.get(uid)
             if t is None or not t.alive or t.side == HUMANS:
                 continue
-            if t.side == WILD and t.kind != self.CREATURE:
-                continue  # herds are food, not foes (hunting comes later)
+            if t.side == WILD and (t.kind != self.CREATURE or t.target is None):
+                continue  # herds are food, not foes; a wild beast only once it attacks (step 8: dens near the herds)
             d = math.hypot(t.x - u.x, t.y - u.y)
             if d <= reach and self.sees(u, t) and (best is None or d < best[0]):
                 best = (d, t)

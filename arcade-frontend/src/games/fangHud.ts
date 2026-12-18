@@ -3,7 +3,7 @@
 // status box. Nothing is ever drawn over the 3D view.
 import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
-import { FANG_ICON, PHASE_FRAME, VAMPIRE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
+import { ACT_FRAME, FANG_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { STOCK_ICON, darkFollowersLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
@@ -17,6 +17,8 @@ export interface FangMe {
   // own vampire only (step 6, server values): XP into this level and the gap to the next (0 at L8), starving (0 blood),
   // seconds in the sun this exposure, the nest [x, y, area name], and the act under way (feed / drag / cover)
   xp?: number; xp_need?: number; starving?: boolean; sun_t?: number; nest?: [number, number, string]; act?: string;
+  // own vampire only (step 8, server values): the enchanted creatures you steer by day, your creature cap (N2)
+  cr?: number[]; cap?: number;
   // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
   fol?: number;
 }
@@ -139,10 +141,10 @@ export class FangHud {
 /** A vampire action tile's icon (art 6.4): the artist's baked frame from the Build atlas (bone on forged iron) once
  *  it has loaded and holds the frame, else the bone SVG; never emoji. `box` = the icon's square, CSS px. */
 export const ACT_ICON_BOX = 46;
-export function actIcon(key: keyof typeof VAMPIRE_FRAME, atlas: Atlas | null, box = ACT_ICON_BOX): string {
-  const f = atlas?.frames[VAMPIRE_FRAME[key]];
+export function actIcon(key: keyof typeof ACT_FRAME, atlas: Atlas | null, box = ACT_ICON_BOX): string {
+  const f = atlas?.frames[ACT_FRAME[key]];
   if (!atlas || !f) return VAMPIRE_ICON[key];
   const c = spriteCss(atlas, f, box);
-  return `<span class="act-ic" data-frame="${VAMPIRE_FRAME[key]}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
+  return `<span class="act-ic" data-frame="${ACT_FRAME[key]}" style="display:inline-block;width:${c.w}px;height:${c.h}px;` +
     `background-image:url('${atlas.image}');background-size:${c.size};background-position:${c.pos};background-repeat:no-repeat"></span>`;
 }

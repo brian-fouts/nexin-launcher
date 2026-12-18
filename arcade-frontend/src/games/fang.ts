@@ -15,6 +15,7 @@ import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
+import { controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
@@ -26,13 +27,16 @@ import { BuildMode, buildHint, ownSiteAt, tileAction } from "./fangBuildMode";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
-/** Step 6 acts (art 6.4; never on WASD): X strikes (both sides), F feeds, H hides the kill, N picks the nest here. */
-const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest"> = { x: "strike", f: "feed", h: "hide", n: "nest" };
+/** Step 6 acts (art 6.4; never on WASD): X strikes (both sides), F feeds, H hides the kill, N picks the nest here;
+ *  step 8: E the ritual (night), C steers your creatures (day). */
+const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts"> = { x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts" };
 const ACTS = [
   { key: "strike", hot: "X", label: "Strike", desc: "strike the nearest foe you see in reach" },
   { key: "feed", hot: "F", label: "Feed", desc: "feed on a fresh body at your feet (night): a human +60 blood and XP, an animal +30" },
   { key: "hide", hot: "H", label: "Hide", desc: "drag the body off and cover it (night, 6 s): no evidence left" },
   { key: "nest", hot: "N", label: "Nest", desc: "make the shaded nest spot here your nest (you sleep there by day)" },
+  { key: "ritual", hot: "E", label: "Enchant", desc: "night: enchant the bear, boar (25 blood) or wolf (20, level 2+) by you; stand still 3 s, moving or a hit spoils the odds" },
+  { key: "beasts", hot: "C", label: "Creatures", desc: "day: steer your enchanted creatures in turn (C again: the next, then back to you); at night they follow you" },
 ] as const;
 
 export default function fang(c: GameCtx): GameClient {
@@ -73,6 +77,9 @@ export default function fang(c: GameCtx): GameClient {
   const say = (t: string, line: InfoLine | null = null, hold = 4000) => { note = t; noteAt = performance.now(); noteLook = line; noteHold = hold; };
   const sayLine = (l: InfoLine, hold = INFO_HOLD_MS) => say(l.text, l, hold);
   let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
+  let ctl: number | null = null; // step 8: the creature you steer by day (null: your vampire / hero)
+  let en = new Set<number>(); // step 8: enchanted creatures this view may show as such (K2)
+  let found: string[] = []; // step 8: the directions of the evidence you found (the day 2 hint)
   const fades = new PlaqueFades();
   let hintsOn = (() => { try { return !window.localStorage?.getItem(HINTS_DONE); } catch { return true; } })();
   const human = () => isPlayer && me?.side === HUMANS && !!me?.alive;
@@ -80,10 +87,10 @@ export default function fang(c: GameCtx): GameClient {
   const send = (now: number) => {
     if (!isPlayer || !me?.alive) return;
     const m = moveIntent(keys);
-    const key = `${m.dx.toFixed(2)},${m.dy.toFixed(2)}`;
+    const key = `${ctl ?? "me"}:${m.dx.toFixed(2)},${m.dy.toFixed(2)}`;
     if (key === sent && now - lastSend < 500) return; // on change, plus a 2/s keepalive
     sent = key; lastSend = now;
-    c.send({ t: "move", dx: +m.dx.toFixed(3), dy: +m.dy.toFixed(3) });
+    c.send(moveMsg(ctl, +m.dx.toFixed(3), +m.dy.toFixed(3))); // step 8: to the creature you steer (S2 on the server)
   };
 
   // ------------------------------------------------------------------------------------------ the Build popover
@@ -133,9 +140,22 @@ export default function fang(c: GameCtx): GameClient {
   /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
   const act = (k: string) => {
     if (!isPlayer || !me?.alive) return;
-    if (k === "strike") c.send({ t: "attack" });
+    if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
+    else if (k === "beasts") steer();
     else if (me.side !== HUMANS) c.send({ t: k });
   };
+  /** C: the next of your creatures to steer (day), then back to your vampire; the one let go stops (step 8). */
+  const steer = () => {
+    if (!me || me.side === HUMANS) return;
+    const next = nextControl(ctl, me.cr ?? [], st0Night());
+    if (next === ctl) return;
+    c.send(ctl === null ? { t: "stop" } : { t: "stop", u: ctl });
+    ctl = next;
+    sent = "";
+    send(performance.now());
+  };
+  const st0Night = () => phaseNow === "night";
+  let phaseNow = "day";
   function setTiles() {
     if (tiles || !isPlayer || !me) return;
     tiles = true;
@@ -153,7 +173,9 @@ export default function fang(c: GameCtx): GameClient {
   /** The vampire tiles dim with nothing to do (art 6.4: never hidden); written on change only. */
   function dimTiles(night: boolean) {
     if (!tiles || !me || me.side === HUMANS) return;
-    const on = vampireTiles(me, seen, night, NEST_SPOTS);
+    const on: Record<string, boolean> = { ...vampireTiles(me, seen.filter((u) => !en.has(u.uid)), night, NEST_SPOTS),
+      ritual: ritualReady(seen.find((u) => u.uid === me?.u), seen, en, phaseNow === "night"), // the server's night (S2)
+      beasts: phaseNow !== "night" && (me.cr?.length ?? 0) > 0 };
     const key = JSON.stringify(on);
     if (key === dimmed) return;
     dimmed = key;
@@ -182,6 +204,7 @@ export default function fang(c: GameCtx): GameClient {
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
     }
     if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
+    if (isPlayer && me?.alive && me.side !== HUMANS && ACT_KEYS[k]) return; // a held act key never moves
     keys.add(k);
     send(performance.now());
   };
@@ -242,6 +265,13 @@ export default function fang(c: GameCtx): GameClient {
       clock.sync(g.clock ?? 0, now);
       me = g.me ?? null;
       known = g.k ?? [];
+      phaseNow = g.phase ?? phaseNow;
+      en = new Set(g.en ?? []);
+      scene.enchanted = en; // art step 8 hook: the shared enchanted material swap (no glow, no ring)
+      const was = ctl;
+      ctl = keepControl(ctl, me?.cr, phaseNow === "night"); // nightfall or its death hands control back
+      if (was !== ctl) { sent = ""; }
+      found = evidenceRows(g.ev).map((r) => dirWord(r.dir));
       village = villageOf(g.r);
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       snaps.push({ u: unitRows(g.u), me: g.me }, now);
@@ -254,6 +284,9 @@ export default function fang(c: GameCtx): GameClient {
       for (const e of fx ?? []) {
         const info = side !== HUMANS ? vampireInfo(e, me, prevLevel, hero?.x, hero?.y) : null;
         if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
+        if (e.k === "enchant") { sayLine(enchantLine(e)); continue; } // step 8: the vampire's own lines
+        if (e.k === "raid") { sayLine(raidLine()); continue; }
+        if (e.k === "evidence") { sayLine(evidenceLine(e)); continue; } // step 8 (K2: only the finder gets it)
         if (e.k === "phase") ui.phase(e.p, side);
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e)); } // K4: a direction only
@@ -285,16 +318,21 @@ export default function fang(c: GameCtx): GameClient {
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
       ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null);
       const [phase, , day] = clockAt(t, speed);
-      if (hintsOn && day >= 2 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
+      if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
       if (note && now - noteAt > noteHold) { note = null; noteLook = null; } // a placement note stays 4 s, an info line 8 s
       const infoLook = noteLook && note === noteLook.text ? (noteLook.text.startsWith("Bell:") && now - noteAt > 4000 ? calm(noteLook) : noteLook).look : null;
       if (human() && village) {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
-        const text = buildHint(note, bm.picked, hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null);
+        const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) ?? dayTwoHint("humans", day, phase, found) : null;
+        const text = buildHint(note, bm.picked, first);
         ui.hint(text, text === note ? infoLook : null);
-      } else ui.hint(isPlayer && me && me.side !== HUMANS ? note : null, infoLook); // the vampire's info slot
+      } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
+        const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
+        const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
+        ui.hint(note ?? controlLine(steered) ?? tip, note ? infoLook : null);
+      } else ui.hint(null, null);
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
       const [a, b, k] = pair;
@@ -303,7 +341,9 @@ export default function fang(c: GameCtx): GameClient {
       dimTiles(phase !== "day");
       const mine = units.find((u) => u.uid === me?.u);
       hero = mine ? { x: mine.x, y: mine.y } : null;
-      if (mine) scene.follow(mine.x, mine.y);
+      const steered = ctl === null ? undefined : units.find((u) => u.uid === ctl);
+      if (steered) scene.follow(steered.x, steered.y); // step 8: the camera keeps the creature you steer centred
+      else if (mine) scene.follow(mine.x, mine.y);
       else if (!me) scene.follow(MAP.village.x, MAP.village.y);
       const look = lookAt(t, speed, me?.side ?? HUMANS);
       scene.resize(w, h, dpr);

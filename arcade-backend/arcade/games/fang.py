@@ -12,8 +12,9 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
+from . import fang_creatures, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
+from .fang_creatures import CreatureRules
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_vampire import VampireCore
 from .fang_village import Building, Village
@@ -163,15 +164,19 @@ class Unit:
         self.engage_blood = 1.0  # vampire bots: blood share when the hunt began (break off when it falls under 50%)
         self.flee = None  # vampire bots: the dark / shaded spot it runs to after breaking off
         self.calm = None  # vampire bots: (x, y, until): no engaging within CALM_R of x, y before until
+        self.sub = None  # creatures (step 8): bear / boar / wolf
+        self.held = 0.0  # creatures: held still by a ritual until this time
+        self.ritual_cd = 0.0  # vampires: no ritual before this time (S2 cooldown)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):
         dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING, fang_vampire.SINKING_DRAINED) else 4
-        return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
+        kind = fang_creatures.VIEW_KIND.get(self.sub, self.kind) if self.kind == CREATURE else self.kind
+        return [self.uid, kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -183,6 +188,7 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
     HUMANS_SIDE, VAMPIRES_SIDE, WILD_SIDE = HUMANS, VAMPIRES, WILD
     STAG, HIND = STAG, HIND
     MAX_EVIDENCE = MAX_EVIDENCE
+    MAX_WILD = MAX_WILD
     T_DETECT, GRID = T_DETECT, GRID
     REVEAL_RANGE = REVEAL_RANGE
     starter_torches = staticmethod(starter_torches)
@@ -209,6 +215,8 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         self.starved = 0
         self.s0 = 0
         self.evidence: list = []
+        self.ev_seq = 0  # evidence ids (step 8: a player's found pieces, K2)
+        self.hv_ratio = 1.0  # H / V seats (N2 creature cap), set at begin
         self.static_version = 0
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
         # K2 + the owner's fog rule (2026-12-18): "if you can't see something anymore due to fog of war, whatever your
@@ -295,7 +303,7 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         return u
 
     # ------------------------------------------------------------ spawns past a cap are no-ops (cto)
-    def spawn(self, kind, side, x, y, owner=None):
+    def spawn(self, kind, side, x, y, owner=None, sub=None):
         """A villager, creature or herd animal (steps 5-9 grow these); None when its cap is reached."""
         units = self.units.values()
         if kind in (VILLAGER, SOLDIER):
@@ -308,14 +316,21 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
             if mine >= CREATURES_PER_VAMPIRE or sum(1 for u in units if u.kind == CREATURE and u.side == VAMPIRES
                                                     and u.alive) >= MAX_CREATURES:
                 return None
-            u = self._unit(CREATURE, VAMPIRES, x, y, 60, 5.0)
-            u.pid = owner
-            return u
+            return self._creature(VAMPIRES, x, y, sub, owner)
         if kind in (CREATURE, STAG, HIND):
             if sum(1 for u in units if u.side == WILD and u.alive) >= MAX_WILD:
                 return None
-            return self._unit(kind, WILD, x, y, 60, HERD_SPEED if kind != CREATURE else 4.0)
+            if kind == CREATURE:
+                return self._creature(WILD, x, y, sub, None)
+            return self._unit(kind, WILD, x, y, 60, HERD_SPEED)
         return None
+
+    def _creature(self, side, x, y, sub, owner):
+        sp = fang_creatures.SPECIES.get(sub) or fang_creatures.SPECIES["wolf"]
+        u = self._unit(CREATURE, side, x, y, sp["hp"], sp["speed"])
+        u.sub = sub if sub in fang_creatures.SPECIES else "wolf"
+        u.pid = owner
+        return u
 
     def _herd_animal(self, i, kind):
         """A stag or hind grazing in herd i; None past the wild cap."""
@@ -364,7 +379,8 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
 
     def add_evidence(self, x, y, kind="carcass"):
         """N11: past the cap the oldest piece goes first."""
-        self.evidence.append({"x": x, "y": y, "k": kind, "t": self.t})
+        self.ev_seq += 1
+        self.evidence.append({"id": self.ev_seq, "x": x, "y": y, "k": kind, "t": self.t})
         del self.evidence[:-MAX_EVIDENCE]
 
     # ------------------------------------------------------------ start
@@ -393,6 +409,7 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         for i in range(n):
             self._herd_animal(i % len(self.m["herds"]), STAG if i % 4 == 0 else HIND)
         self.herd_floor = [fang_village.spare_floor(self.herd_alive(i)) for i in range(len(self.m["herds"]))]
+        self._creatures_begin(h, v)  # step 8: wild bears, boars, wolves at the dens (N2)
         self._sight()
 
     def _walkable(self, x, y):
@@ -403,7 +420,8 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         return self.nav.center(near[0]) if near else (x, y)
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
-    ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest")
+    ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
+            "ritual")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -416,7 +434,11 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         if u is None or not u.alive or pid in self.bots:
             return
         if "u" in msg and msg.get("u") != u.uid:
-            return  # S2: move only your own hero / vampire (creatures from step 8)
+            # S2: move only your own hero / vampire, or (step 8) your own enchanted creature by day
+            c = self.controlled(pid, u, msg.get("u")) if t in ("move", "stop", "attack") else None
+            if c is not None:
+                self.creature_command(c, t, msg)
+            return
         if u.retreat is not None and t in ("move", "stop"):
             return  # SH5: a young vampire's auto-retreat ignores the player's moves until it stands in shade
         if t == "stop":
@@ -458,6 +480,11 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
                 continue
             if u.retreat is not None:
                 self._steer_retreat(u)
+            elif u.kind == CREATURE:
+                if self.started:
+                    self.creature_ai(u, dt)  # step 8: wild, ritual-held, following, the player's or hunting
+                else:
+                    self._wander(u, dt)
             elif u.pid is not None and u.pid in self.bots:
                 self._bot(u, dt)
             elif u.pid is None and u.kind not in (VILLAGER, SOLDIER):
@@ -507,6 +534,7 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         super().on_phase(was, now)
         if now == "dawn":
             self.at_dawn_starve()
+        self.creatures_phase(was, now)  # step 8: the day / night control switch
         self.village_night(now)
 
     def _round_posts(self, x, y, nx, ny):
@@ -695,6 +723,8 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
         d2 = (viewer.x - target.x) ** 2 + (viewer.y - target.y) ** 2
         if viewer.side not in SIGHT:
             return d2 <= SIGHT_WILD ** 2
+        if viewer.kind == CREATURE:  # N11: an enchanted creature's eyes (bear 25, boar 20, wolf 35 m)
+            return d2 <= self.creature_sight(viewer) ** 2
         if viewer.side == HUMANS and target.kind == VAMPIRE:
             return self.detects(viewer, target)
         return d2 <= max(self.sight_range(viewer.side), self.sight_range(viewer.side, target.lit)) ** 2
@@ -928,12 +958,14 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
             out["k"] = self.markers(pid, live)  # last-known entries (greyed edge plaques), nearest first
+            out["en"] = self.enchanted_seen(pid, me, live)  # step 8 (K2): the enchanted look, up close or own side's
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
             if me.side == HUMANS:
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
                 # 6c: the status slot's follower count (own units); step 7 FO3: one who fell out of every human's
                 # sight still counts until its missing notice reaches this player
                 out["me"]["fol"] = len(self.followers(me)) + self.lost_count(me)
+                out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
@@ -942,6 +974,8 @@ class Game(Perception, VampireCore, SunRules, Village, BaseGame):
                 out["me"]["light"] = round(me.light, 2)
                 out["me"]["level"] = me.level
                 out["me"].update(self.vampire_me(me))  # step 6: XP, starving, sun seconds, nest, channel
+                out["me"]["cr"] = [c.uid for c in self.my_creatures(pid)]  # step 8: the creatures this player controls by day
+                out["me"]["cap"] = self.creature_cap(me)
                 if me.shade_end is not None:
                     out["me"]["shade_end"] = round(me.shade_end, 1)  # SH5: young vampires, within the window
                 if me.retreat is not None:

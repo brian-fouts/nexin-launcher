@@ -68,6 +68,7 @@ class Knowledge(Sightings):
         self.live: set = set()
         self.news: dict = {}
         self.bell = None  # (t, sector or None): the last bell heard
+        self.ev: dict = {}  # step 8: evidence id -> [id, x10, y10, body 0 / carcass 1, degrees, until] this player found
 
     def note(self, t, u, src):
         self.saw(u.uid, t, u.x, u.y, kind=u.kind, src=src)
@@ -257,6 +258,8 @@ class Perception:
             side = eyes[0].side
             for eye in eyes:
                 reach = max(self.sight_range(side), self.sight_range(side, True))
+                if eye.kind == self.CREATURE:
+                    reach = max(reach, self.creature_sight(eye))
                 if side == self.HUMANS_SIDE:
                     reach = max(reach, self.REVEAL_RANGE)
                 for t in self.near(eye.x, eye.y, reach):
@@ -266,6 +269,8 @@ class Perception:
                         live.add(t.uid)
                         k.note(self.t, t, "sight")
         k.live = live
+        if eyes and self.evidence:
+            self.find_evidence(pid, k, eyes)  # step 8 (N11, K2)
 
     def _update_towers(self):
         live = set()

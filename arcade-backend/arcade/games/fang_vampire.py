@@ -21,7 +21,7 @@ Numbers not in the N-table (flagged for the game-designer, see the plan's step 6
 NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
 import math
 
-from . import fang_maps, fang_sun
+from . import fang_creatures, fang_maps, fang_sun
 from .base import Sightings, num
 
 # --- N6 blood, levels, sun ----------------------------------------------------------------------------------------
@@ -48,7 +48,7 @@ HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 RECALL_LATE_S = 30.0  # step 6b ruling: Easy recalls at nightfall + 30 s (x the speed factor): late villagers walk home
-VAMPIRE_ACTS = ("feed", "hide", "nest")
+VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual")
 # N12 vampire bot engage and break-off rules (step 6 review round 2)
 THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
 THREAT_S = 6.0  # threat (dps) x this many seconds (kill + feed) ...
@@ -161,6 +161,8 @@ class VampireCore:
             return DPS["soldier"] * STRIKE_S
         if u.kind == self.VILLAGER:
             return DPS["worker"] * STRIKE_S
+        if u.kind == self.CREATURE:
+            return self.creature_dmg(u) * STRIKE_S  # step 8: N5 bear 10, boar 8, wolf 7 dps
         return 0.0
 
     def is_body(self, b, kinds=None):
@@ -194,6 +196,8 @@ class VampireCore:
         u.body = (u.x, u.y)  # where it fell (a human view's body spot while an unseen vampire drags it)
         self.bodies.append(u.uid)
         killer = self.units.get(by) if by is not None else None
+        if killer is not None and killer.kind == self.CREATURE:
+            killer = self.creature_owner(killer)  # step 8: an enchanted creature's kill points to its vampire's nest
         if killer is not None and killer.kind == self.VAMPIRE:
             self._evidence_for(u, killer)
         while len(self.bodies) > self.MAX_EVIDENCE:  # oldest bodies go first (cap 40, like evidence)
@@ -206,7 +210,8 @@ class VampireCore:
         self.add_evidence(body.x, body.y, "body" if self.body_kind(body) == "human" else "carcass")
         e = self.evidence[-1]
         e["b"] = body.uid
-        e["dir"] = round(math.degrees(math.atan2(ny - body.y, nx - body.x)))  # N11: toward the nest (step 8 reads it)
+        # N11: toward the nest at the time of the kill, +-20 degrees (step 8: fixed per body, never the match rng)
+        e["dir"] = fang_creatures.evidence_dir(math.degrees(math.atan2(ny - body.y, nx - body.x)), body.uid)
         e["until"] = self.t + (fang_maps.DAY_S + fang_maps.NIGHT_S) * self._f()  # N11: <= one cycle
 
     def _remove_body(self, b):
@@ -255,6 +260,8 @@ class VampireCore:
             return
         if t == "nest":
             self.pick_nest(u)
+        elif t == "ritual":
+            self.start_ritual(u, msg.get("tg"))  # step 8 (S2 ritual)
         elif t in ("feed", "hide"):
             b = self._body_in_reach(u, msg.get("tg"))
             if t == "feed":
@@ -287,11 +294,13 @@ class VampireCore:
         """Attack: a named target u sees (or the nearest it sees within reach), or (vampires) a building it knows."""
         f = self._f()
         if bid is not None:
-            if u.kind != self.VAMPIRE or not isinstance(bid, int) or isinstance(bid, bool) or bid not in self.vknown:
+            if u.side != self.VAMPIRES_SIDE or not isinstance(bid, int) or isinstance(bid, bool) or bid not in self.vknown:
                 return False
             b = self.buildings.get(bid)
             if b is None or self._rect_dist(b, u.x, u.y) > MELEE_R:
                 return False
+            if u.kind != self.VAMPIRE and not self.batters(u, b):
+                return False  # step 8: of the creatures only bears / boars, on walls / gates
             u.target, u.act = ("b", bid), None
             u.next_strike = self.t + STRIKE_S * f
             return True
@@ -319,7 +328,8 @@ class VampireCore:
         for x in self.near(u.x, u.y, LEASH_R):
             if not x.alive or x.side == u.side or x is u:
                 continue
-            if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)):
+            if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)) and \
+                    not (u.side == self.HUMANS_SIDE and x.kind == self.CREATURE):  # humans fight wild beasts too
                 continue
             if self.sees(u, x) or self.revealed(u, x):
                 out.append(x)
@@ -381,6 +391,9 @@ class VampireCore:
 
     def cancel_act(self, u):
         """A move by the player breaks a feed or a hide (the body stays where it got to)."""
+        if u.act is not None and u.act[0] == "ritual":
+            self.break_ritual(u)  # step 8: moving rolls on the share of the channel done
+            return
         if u.act is not None:
             b = self.units.get(u.act[1])
             if b is not None:
@@ -446,6 +459,9 @@ class VampireCore:
     def _channel(self, u, dt, f):
         if u.act is None:
             return
+        if u.act[0] == "ritual":
+            self.ritual_tick(u)  # step 8
+            return
         kind, buid = u.act[0], u.act[1]
         b = self.units.get(buid)
         if b is None or b.hidden or b.alive:
@@ -507,7 +523,7 @@ class VampireCore:
                 u.next_strike = self.t + STRIKE_S * f
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
-                b.hp -= self.strike_dmg(u) * BUILDING_MULT
+                b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
                 if b.hp <= 0:
                     self.destroy_building(b.bid)
                     u.target = None
@@ -522,12 +538,15 @@ class VampireCore:
                 u.state = 0
             return
         d = math.hypot(t.x - u.x, t.y - u.y)
+        ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
         if d > MELEE_R:
-            if u.pid is None or u.pid in self.bots:  # AI and bots close in; a player closes in with WASD
-                dx, dy = t.x - u.x, t.y - u.y
+            if ai and not (u.kind == self.VAMPIRE and self.holds_nest(u, t.x, t.y)):
+                dx, dy = t.x - u.x, t.y - u.y  # AI and bots close in; a player closes in with WASD
                 u.mx, u.my = dx / d, dy / d
+            elif ai:
+                u.mx = u.my = 0.0  # N9: a vampire in its nest by day never follows a foe out of the shade
             return
-        if u.pid is None or u.pid in self.bots:
+        if ai:
             u.mx = u.my = 0.0
         if self.t >= u.next_strike:
             u.next_strike = self.t + STRIKE_S * f
@@ -543,6 +562,7 @@ class VampireCore:
             self.on_vampire_hit(by, t)
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t)
+        dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
         t.hp -= dmg
         if t.hp <= 0:
             self.kill(t.uid, by=by.uid if by is not None else None)
@@ -561,7 +581,8 @@ class VampireCore:
         in melee, 20 dps)."""
         r = LEASH_R if u.uid in self.guards else MELEE_R
         for v in self.near(u.x, u.y, r):
-            if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= r and \
+            foe = v.kind == self.VAMPIRE or (v.kind == self.CREATURE and (v.side == self.VAMPIRES_SIDE or v.target is not None))
+            if v.alive and foe and math.hypot(v.x - u.x, v.y - u.y) <= r and \
                     (self.sees(u, v) or self.revealed(u, v)):
                 u.target = v.uid
                 u.next_strike = self.t + STRIKE_S * self._f()

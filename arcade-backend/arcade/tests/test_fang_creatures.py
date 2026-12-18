@@ -1,0 +1,517 @@
+"""Of Fire and Fang step 8: creatures, evidence, nest raids (docs/arcade/of-fire-and-fang.md step 8; N2 caps, N5 combat,
+N7 ritual and siege, N9 nest raid, N11 evidence; cto S2 rows "ritual" / "creature control", K2). Short runs only."""
+import math
+import random
+
+import pytest
+
+from arcade.games import fang, fang_creatures as fc, perception
+from arcade.games import fang_vampire as fvp
+from arcade.games import fang_village as fv
+
+FAR = (150.0, 500.0)  # open meadow far from the village
+
+
+def game(humans=1, vampires=1, seed=1):
+    g = fang.Game({}, random.Random(seed))
+    for i in range(humans):
+        assert g.seat(f"h{i}", f"Hero {i}", fang.HUMANS)
+    for i in range(vampires):
+        assert g.seat(f"v{i}", f"Vamp {i}", fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def unit(g, pid):
+    return g.units[g.by_pid[pid]]
+
+
+def run(g, seconds, dt=0.05, until=None):
+    for _ in range(int(round(seconds / dt))):
+        g.step(dt)
+        if until and until():
+            return True
+    return False
+
+
+def night(g):
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+
+
+def noon(g):
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+
+
+def clear_village(g):
+    for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)]:
+        g.units.pop(u.uid)
+
+
+def clear_wild(g):
+    for u in [u for u in g.units.values() if u.side == fang.WILD]:
+        g.units.pop(u.uid)
+
+
+def at(g, u, x, y):
+    u.x, u.y = g._walkable(x, y)
+    u.mx = u.my = 0.0
+
+
+def beast(g, sub, x, y, owner=None):
+    side = fang.VAMPIRES if owner else fang.WILD
+    c = g.spawn(fang.CREATURE, side, *g._walkable(x, y), owner=owner, sub=sub)
+    assert c is not None
+    return c
+
+
+def ritual_setup(sub="bear", level=3):
+    g = game()
+    night(g)
+    clear_village(g)
+    clear_wild(g)
+    v = unit(g, "v0")
+    at(g, v, *FAR)
+    v.level, v.max = level, fang.vampire_hp(level, 1, 1)
+    v.hp = v.max
+    h = unit(g, "h0")
+    at(g, h, 450.0, 150.0)
+    c = beast(g, sub, v.x + 2.0, v.y)
+    g.step(0.0)  # the sight pass: the vampire sees it
+    return g, v, c
+
+
+def roll(g, value):
+    g.rng.random = lambda: value
+
+
+# ------------------------------------------------------------------------------------------------ numbers (N7, N2, N5)
+def test_ritual_odds_follow_n7():
+    assert fc.ritual_odds("bear", 3) == pytest.approx(0.90)
+    assert fc.ritual_odds("boar", 3) == pytest.approx(0.85)
+    assert fc.ritual_odds("wolf", 3) == pytest.approx(0.70)
+    assert fc.ritual_odds("wolf", 7) == pytest.approx(0.86)
+    assert fc.ritual_odds("bear", 8) == pytest.approx(0.98)  # capped
+    assert fc.ritual_odds("bear", 3, 0.5) == pytest.approx(0.45)  # x the share of the channel done
+    assert fc.ritual_odds("bear", 3, 0.0) == 0.0
+    # the expected blood per wolf the table quotes: 29 at L3, 23 at L7
+    assert round(fc.SPECIES["wolf"]["cost"] / fc.ritual_odds("wolf", 3)) == 29
+    assert round(fc.SPECIES["wolf"]["cost"] / fc.ritual_odds("wolf", 7)) == 23
+    assert {k: (s["cost"], s["hp"], s["dps"], s["bmult"]) for k, s in fc.SPECIES.items()} == {
+        "bear": (25, 200, 10, 1.0), "boar": (25, 120, 8, 1.5), "wolf": (20, 60, 7, 0.0)}
+    assert {k: s["sight"] for k, s in fc.SPECIES.items()} == {"bear": 25, "boar": 20, "wolf": 35}  # N11
+
+
+@pytest.mark.parametrize("h,v,want", [(1, 1, 4), (3, 3, 8), (2, 1, 4), (5, 5, 11), (6, 6, 8)])
+def test_wild_creatures_start_at_their_dens(h, v, want):
+    g = game(h, v)
+    wild = [u for u in g.units.values() if u.kind == fang.CREATURE and u.side == fang.WILD]
+    assert len(wild) == min(2 * v + 2, g.wild_creature_count(v)) == want  # N2, trimmed to keep the herds' room
+    herds = [len([a for a in h if a.alive]) for h in g.herds()]
+    assert sum(herds) + sum(fv.herd_regrowth(n) for n in herds) + len(wild) <= fang.MAX_WILD  # one dawn's regrowth fits
+    subs = [u.sub for u in wild]
+    assert [subs.count(k) for k in ("bear", "boar", "wolf")] == [(want + 3) // 4, (want + 1) // 4, want // 2]  # 1 : 1 : 2
+    for u in wild:
+        assert min(math.hypot(d["x"] - u.x, d["y"] - u.y) for d in g.m["dens"] if d["kind"] == u.sub) < 6
+        assert u.hp == u.max == fc.SPECIES[u.sub]["hp"]
+    assert sum(1 for u in g.units.values() if u.side == fang.WILD) <= fang.MAX_WILD
+
+
+def test_creature_caps():
+    g = game()
+    v = unit(g, "v0")
+    assert g.creature_cap(v) == 2  # N2: 2 per vampire ...
+    v.level = 6
+    assert g.creature_cap(v) == 3  # ... 3 at level 6+
+    g3 = game(humans=3, vampires=1)
+    assert g3.creature_cap(unit(g3, "v0")) == 3  # ... or when H / V >= 3
+    for _ in range(fang.CREATURES_PER_VAMPIRE):
+        assert g.spawn(fang.CREATURE, fang.VAMPIRES, 300, 300, owner="v0", sub="bear")
+    assert g.spawn(fang.CREATURE, fang.VAMPIRES, 300, 300, owner="v0", sub="bear") is None  # cto: <= 3 per vampire
+
+
+# ------------------------------------------------------------------------------------------------ the ritual (S2)
+def test_ritual_full_channel_enchants_and_spends_blood():
+    g, v, c = ritual_setup("bear")
+    roll(g, 0.89)  # under 0.90: success
+    hp = v.hp
+    g.command("v0", {"t": "ritual"})
+    assert v.act and v.act[0] == "ritual" and v.hp == hp - 25
+    assert g.view("v0")["me"]["act"] == "ritual"
+    run(g, fc.RITUAL_S - 0.2)
+    assert c.side == fang.WILD and v.state == fc.RITUAL and not (c.mx or c.my)  # held still while it channels
+    run(g, 0.4)
+    assert c.side == fang.VAMPIRES and c.pid == "v0" and v.act is None
+    fx = next(e for e in g.fx if e["k"] == "enchant")
+    assert fx["ok"] == 1 and fx["s"] == "bear" and fx["to"] == "v0" and not g.fx_visible("h0", fx)
+    assert c.uid in g.view("v0")["me"]["cr"]
+
+
+def test_a_failed_bear_fights_and_a_failed_wolf_flees():
+    g, v, c = ritual_setup("bear")
+    roll(g, 0.91)
+    g.command("v0", {"t": "ritual"})
+    run(g, fc.RITUAL_S + 0.2)
+    assert c.side == fang.WILD and c.target == v.uid  # the blood is spent and the bear fights
+    assert next(e for e in g.fx if e["k"] == "enchant")["ok"] == 0
+    g, v, c = ritual_setup("wolf")
+    roll(g, 0.71)
+    g.command("v0", {"t": "ritual"})
+    run(g, fc.RITUAL_S + 0.2)
+    assert c.side == fang.WILD and c.target is None and c.flee is not None
+    x0 = math.hypot(c.x - v.x, c.y - v.y)
+    run(g, 2)
+    assert math.hypot(c.x - v.x, c.y - v.y) > x0 + 4  # it runs off
+
+
+@pytest.mark.parametrize("value,ok", [(0.44, True), (0.46, False)])
+def test_moving_ends_the_channel_and_rolls_on_the_share_done(value, ok):
+    g, v, c = ritual_setup("bear")
+    roll(g, value)
+    g.command("v0", {"t": "ritual"})
+    run(g, fc.RITUAL_S / 2)  # half the channel: odds 0.90 x 0.5 = 0.45
+    g.command("v0", {"t": "move", "dx": 1, "dy": 0})
+    assert v.act is None
+    assert (c.side == fang.VAMPIRES) is ok
+
+
+def test_a_hit_ends_the_channel_too():
+    g, v, c = ritual_setup("bear")
+    roll(g, 0.0)
+    g.command("v0", {"t": "ritual"})
+    run(g, 1.0)
+    g.hurt(v, 1, unit(g, "h0"))
+    assert v.act is None and c.side == fang.VAMPIRES  # share 1/3 x 0.9 = 0.3 > 0.0
+
+
+def test_ritual_s2_bad_cases_are_no_ops():
+    def tried(g, v, c, msg=None):
+        hp = v.hp
+        g.command("v0", msg or {"t": "ritual"})
+        return v.act is not None or v.hp != hp or c.side != fang.WILD
+
+    g, v, c = ritual_setup("bear")
+    noon(g)
+    assert not tried(g, v, c)  # day
+    g, v, c = ritual_setup("wolf", level=1)
+    assert not tried(g, v, c)  # wolf tier 2 > level 1
+    g, v, c = ritual_setup("bear")
+    v.hp = 24
+    assert not tried(g, v, c)  # blood under the cost
+    g, v, c = ritual_setup("bear")
+    c.x = v.x + fc.RITUAL_R + 1
+    assert not tried(g, v, c)  # out of reach
+    g, v, c = ritual_setup("bear")
+    for bad in ("x", True, 10 ** 9, -1, None.__class__.__name__, [c.uid], 2.5):
+        assert not tried(g, v, c, {"t": "ritual", "tg": bad}), bad
+    assert not tried(g, v, c, {"t": "ritual", "tg": unit(g, "h0").uid})  # not a creature
+    g, v, c = ritual_setup("bear")
+    v.ritual_cd = g.t + 5
+    assert not tried(g, v, c)  # cooldown
+    g, v, c = ritual_setup("bear")
+    beast(g, "bear", 300, 300, owner="v0")
+    beast(g, "boar", 300, 300, owner="v0")
+    assert not tried(g, v, c)  # at its cap (2 at L3)
+    g, v, c = ritual_setup("bear")
+    c.side, c.pid = fang.VAMPIRES, "v0"
+    hp = v.hp
+    g.command("v0", {"t": "ritual", "tg": c.uid})
+    assert v.act is None and v.hp == hp  # already enchanted
+    g, v, c = ritual_setup("bear")
+    h = unit(g, "h0")
+    at(g, h, c.x - 1, c.y + 1)
+    g.step(0.0)
+    g.command("h0", {"t": "ritual"})
+    assert h.act is None and c.side == fang.WILD  # a hero has no ritual
+    g, v, c = ritual_setup("bear")
+    c.x, c.y = 600.0, 600.0  # hidden from it: unseen ids are no-ops (S3)
+    g.step(0.0)
+    c.x, c.y = v.x + 2, v.y
+    assert c.uid not in g.seen[fang.VAMPIRES]
+    assert not tried(g, v, c, {"t": "ritual", "tg": c.uid})  # in reach, but not seen this pass
+
+
+# ------------------------------------------------------------------------------------------------ control (S2, N7 siege)
+def owned_setup(sub="bear"):
+    g = game(vampires=2)
+    clear_village(g)
+    clear_wild(g)
+    noon(g)
+    v = unit(g, "v0")
+    c = beast(g, sub, *FAR, owner="v0")
+    g.step(0.0)
+    return g, v, c
+
+
+def test_creature_control_s2():
+    g, v, c = owned_setup()
+    g.command("v0", {"t": "move", "u": c.uid, "dx": 1, "dy": 0})
+    assert c.mx == 1 and v.mx == 0  # the owner moves its creature by day, not its vampire
+    g.command("v0", {"t": "stop", "u": c.uid})
+    assert c.mx == 0
+    g.command("v1", {"t": "move", "u": c.uid, "dx": 1, "dy": 0})
+    assert c.mx == 0  # another vampire's player: no
+    g.command("h0", {"t": "move", "u": c.uid, "dx": 1, "dy": 0})
+    assert c.mx == 0  # a human: no
+    for bad in ("x", True, 2.5, 10 ** 9, unit(g, "v1").uid):
+        g.command("v0", {"t": "move", "u": bad, "dx": 1, "dy": 0})
+        assert c.mx == 0 and unit(g, "v1").mx == 0, bad
+    wild = beast(g, "wolf", FAR[0] + 10, FAR[1])
+    before = (wild.mx, wild.my)
+    g.command("v0", {"t": "move", "u": wild.uid, "dx": 0.6, "dy": 0.8})
+    assert (wild.mx, wild.my) == before  # a wild one: never the player's
+    g.command("v0", {"t": "feed", "u": c.uid})
+    assert c.act is None
+    night(g)
+    before = (c.mx, c.my)
+    g.command("v0", {"t": "move", "u": c.uid, "dx": 0.6, "dy": 0.8})
+    assert (c.mx, c.my) == before  # night: the player has the vampire, not the creature
+    c.alive = False
+    noon(g)
+    before = (c.mx, c.my)
+    g.command("v0", {"t": "move", "u": c.uid, "dx": 0.6, "dy": 0.8})
+    assert (c.mx, c.my) == before  # a dead one: no
+
+
+def test_the_day_night_control_switch():
+    g, v, c = owned_setup()
+    g.command("v0", {"t": "move", "u": c.uid, "dx": 1, "dy": 0})
+    run(g, 0.5)
+    assert c.mx == 1  # day: it walks where its player sends it
+    # nightfall: it drops the order and comes to its vampire
+    at(g, v, FAR[0] - 30, FAR[1])
+    night(g)
+    assert c.mx <= 0  # the day's order is gone: it turns to its vampire
+    d0 = math.hypot(v.x - c.x, v.y - c.y)
+    run(g, 3)
+    d1 = math.hypot(v.x - c.x, v.y - c.y)
+    assert d1 < d0 - 5 or d1 <= fc.FOLLOW_R + 0.5
+    # at dawn it stands still again until its player moves it
+    v.mx = v.my = 0
+    g.creatures_phase("night", "dawn")
+    assert c.mx == c.my == 0 and c.target is None
+
+
+def test_night_creatures_join_their_vampires_fight():
+    g, v, c = owned_setup("wolf")
+    night(g)
+    h = unit(g, "h0")
+    at(g, v, *FAR)
+    at(g, c, FAR[0] - 2, FAR[1])
+    at(g, h, FAR[0] + 1.5, FAR[1])
+    g.step(0.0)
+    v.target = h.uid
+    g.step(0.05)
+    assert c.target == h.uid
+
+
+@pytest.mark.parametrize("sub,secs", [("bear", 30), ("boar", 25)])
+def test_bears_and_boars_batter_a_wood_wall_at_the_table_rate(sub, secs):
+    g, v, c = owned_setup(sub)
+    bid = g.add_building(FAR[0] - 1, FAR[1] + 1.2, FAR[0] + 1, FAR[1] + 2.2, 2.5)
+    b = g.buildings[bid]
+    b.hp = b.max = fv.HP["wall"]
+    g.vknown.add(bid)
+    g.command("v0", {"t": "attack", "u": c.uid})  # X: the wall it touches
+    assert c.target == ("b", bid)
+    assert not run(g, secs - 1.5, until=lambda: bid not in g.buildings)
+    assert run(g, 3, until=lambda: bid not in g.buildings)  # N7: 1 bear 30 s, 1 boar 25 s (+ the first strike's 1 s)
+
+
+def test_a_wolf_never_batters_and_creatures_batter_only_walls_and_gates():
+    g, v, c = owned_setup("wolf")
+    bid = g.add_building(FAR[0] - 1, FAR[1] + 1.2, FAR[0] + 1, FAR[1] + 2.2, 2.5)
+    g.vknown.add(bid)
+    g.command("v0", {"t": "attack", "u": c.uid, "b": bid})
+    assert c.target is None
+    g, v, c = owned_setup("bear")
+    bid = g.add_building(FAR[0] - 1, FAR[1] + 1.2, FAR[0] + 1, FAR[1] + 2.2, 2.5, kind="tower")
+    g.vknown.add(bid)
+    g.command("v0", {"t": "attack", "u": c.uid, "b": bid})
+    assert c.target is None
+    bid = g.add_building(FAR[0] - 1, FAR[1] - 2.2, FAR[0] + 1, FAR[1] - 1.2, 2.5)
+    g.command("v0", {"t": "attack", "u": c.uid, "b": bid})
+    assert c.target is None  # a wall its side has never seen (S3)
+
+
+def test_a_wolf_hunts_a_lone_villager_by_day_not_one_in_company():
+    g, v, c = owned_setup("wolf")
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(FAR[0] + 20, FAR[1]), fv.WORKER_HP, 3.0)
+    friend = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(FAR[0] + 24, FAR[1]), fv.WORKER_HP, 3.0)
+    for u in (w, friend):
+        u.job = ("hold", u.x, u.y)
+    run(g, 3)
+    assert c.prey is None and c.target is None  # two together: not alone
+    g.units.pop(friend.uid)
+    assert run(g, 15, until=lambda: not w.alive)  # alone: hunted down and killed
+    ev = next(e for e in g.evidence if e.get("b") == w.uid)  # the wolf's kill points to its vampire's nest
+    true = math.degrees(math.atan2(v.nest[1] - w.y, v.nest[0] - w.x))
+    assert abs((ev["dir"] - true + 180) % 360 - 180) <= fc.EVIDENCE_ERR
+
+
+def test_a_moving_creature_is_the_players_not_the_hunts():
+    g, v, c = owned_setup("wolf")
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(FAR[0] + 20, FAR[1]), fv.WORKER_HP, 3.0)
+    w.job = ("hold", w.x, w.y)
+    g.command("v0", {"t": "move", "u": c.uid, "dx": -1, "dy": 0})
+    run(g, 2)
+    assert c.prey is None and c.mx == -1
+
+
+# ------------------------------------------------------------------------------------------------ evidence (N11, K2)
+def test_evidence_direction_points_to_the_nest_within_20_degrees():
+    g = game()
+    night(g)
+    v = unit(g, "v0")
+    for i in range(30):
+        w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(200 + 7 * i, 300 + 3 * i), fv.WORKER_HP, 3.0)
+        g.kill(w.uid, by=v.uid)
+        e = next(e for e in g.evidence if e.get("b") == w.uid)
+        true = math.degrees(math.atan2(v.nest[1] - w.y, v.nest[0] - w.x))
+        assert abs((e["dir"] - true + 180) % 360 - 180) <= fc.EVIDENCE_ERR
+    errs = {round(fc.evidence_dir(0, uid)) for uid in range(50)}
+    assert len(errs) > 10  # it varies body to body ...
+    assert fc.evidence_dir(0, 7) == fc.evidence_dir(0, 7)  # ... and is fixed per body
+
+
+def test_evidence_cap_is_40_oldest_first():
+    g = game()
+    for i in range(50):
+        g.add_evidence(100 + i, 100, "carcass")
+    assert len(g.evidence) == fang.MAX_EVIDENCE == 40
+    assert g.evidence[0]["x"] == 110
+
+
+def test_evidence_is_found_by_the_players_eyes_only_and_then_kept():
+    g = game(humans=2)
+    noon(g)
+    clear_wild(g)
+    v = unit(g, "v0")
+    h0, h1 = unit(g, "h0"), unit(g, "h1")
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(*FAR), fv.WORKER_HP, 3.0)
+    g.kill(w.uid, by=v.uid)
+    eid = g.evidence[-1]["id"]
+    at(g, h0, 450, 150)
+    at(g, h1, 450, 152)
+    run(g, 0.5)
+    for pid in ("h0", "h1"):
+        assert g.view(pid)["ev"] == []  # not found yet (K2)
+    assert not any(e["k"] == "evidence" for e in g.fx)
+    at(g, h0, FAR[0] + 10, FAR[1])  # in day sight (40 m) of the body
+    run(g, 0.5)
+    ev = g.view("h0")["ev"]
+    assert [r[0] for r in ev] == [eid] and ev[0][3] == 0  # a body
+    assert g.view("h1")["ev"] == []  # the teammate hasn't seen it (own eyes, K1)
+    fx = next(e for e in g.fx if e["k"] == "evidence")
+    assert fx["to"] == "h0" and fx["kd"] == "body" and fx["w"] in perception.SECTORS and fx["p"]
+    assert not g.fx_visible("h1", fx) and not g.fx_visible("v0", fx)
+    assert "ev" not in g.view("v0")
+    # hidden afterwards: the finder keeps it as found (fog rule); nobody else can find it now
+    g._remove_body(w)
+    at(g, h1, FAR[0] + 10, FAR[1] + 2)
+    run(g, 0.5)
+    assert [r[0] for r in g.view("h0")["ev"]] == [eid] and g.view("h1")["ev"] == []
+    # until its lifetime ends (N11: one cycle)
+    g.t += g.know_forget + 1
+    assert g.view("h0")["ev"] == []
+
+
+def test_hiding_a_kill_leaves_nothing_to_find():
+    g = game()
+    noon(g)
+    v = unit(g, "v0")
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(*FAR), fv.WORKER_HP, 3.0)
+    g.kill(w.uid, by=v.uid)
+    g._remove_body(w)
+    at(g, unit(g, "h0"), FAR[0] + 5, FAR[1])
+    run(g, 0.5)
+    assert g.view("h0")["ev"] == [] and not any(e["k"] == "evidence" for e in g.fx)
+
+
+# ------------------------------------------------------------------------------------------------ nest raids (N9)
+def asleep_at_nest():
+    g = game()
+    noon(g)
+    clear_village(g)
+    clear_wild(g)
+    v = unit(g, "v0")
+    g.shade_depth = lambda x, y, who=None, need=2: need if math.hypot(x - v.nest[0], y - v.nest[1]) <= 4 else 0
+    v.x, v.y = v.nest[:2]
+    run(g, 1)
+    assert v.state == fvp.SLEEPING
+    return g, v
+
+
+def test_in_its_nest_a_vampire_takes_half_damage_and_wakes_to_fight():
+    g, v = asleep_at_nest()
+    h = unit(g, "h0")
+    at(g, h, v.x + 1.5, v.y)
+    hp = v.hp
+    g.hurt(v, 10, h)
+    assert hp - v.hp == pytest.approx(5)  # x0.5 in its own nest
+    assert v.state != fvp.SLEEPING and v.target == h.uid
+    fx = next(e for e in g.fx if e["k"] == "raid")
+    assert fx["to"] == "v0" and not g.fx_visible("h0", fx)
+    v.x, v.y = v.nest[0] + 6, v.nest[1]  # out of the nest's shade: full damage
+    hp = v.hp
+    g.hurt(v, 10, h)
+    assert hp - v.hp == pytest.approx(10)
+
+
+def test_a_woken_vampire_never_follows_a_foe_out_of_its_nest_shade():
+    g, v = asleep_at_nest()
+    v.pid = None  # the AI steering (bots and AI close in on their own)
+    h = unit(g, "h0")
+    at(g, h, v.x + 6, v.y)  # in sun, outside the shade
+    v.target = h.uid
+    x0 = (v.x, v.y)
+    run(g, 1)
+    assert math.hypot(v.x - x0[0], v.y - x0[1]) < 0.5
+    assert g.holds_nest(v, h.x, h.y) and not g.holds_nest(v, v.nest[0] + 1, v.nest[1])
+    night(g)
+    assert not g.holds_nest(v, h.x, h.y)  # at night it hunts where it likes
+
+
+# ------------------------------------------------------------------------------------------------ the view (K2)
+def test_creature_rows_carry_the_species_and_never_the_owner():
+    g, v, c = owned_setup("boar")
+    h = unit(g, "h0")
+    at(g, h, FAR[0] + 20, FAR[1])
+    run(g, 0.5)
+    vh = g.view("h0")
+    rows = {vh["u"][i]: vh["u"][i + 1] for i in range(0, len(vh["u"]), 7)}
+    assert rows.get(c.uid) == fc.VIEW_KIND["boar"]
+    assert c.uid not in vh["en"]  # 20 m: the enchanted look isn't readable (K2)
+    at(g, h, FAR[0] + 6, FAR[1])
+    run(g, 0.5)
+    assert c.uid in g.view("h0")["en"]  # up close
+    assert c.uid in g.view("v0")["en"] and c.uid in g.view("v1")["en"]  # the vampires know their side's
+    assert fang.CREATURE not in g.view("v0")["u"][1::7]  # rows never say 3: the species code
+
+
+def test_k2_no_enchanted_flag_or_unfound_evidence_in_300_ticks():
+    g = game(humans=2, vampires=1, seed=4)
+    rng = random.Random(4)
+    v = unit(g, "v0")
+    c = beast(g, "wolf", v.x + 3, v.y, owner="v0")
+    for i in range(6):
+        w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(rng.uniform(160, 480), rng.uniform(280, 480)), 30, 3.0)
+        g.kill(w.uid, by=v.uid)
+    for tick in range(300):
+        for pid in ("h0", "h1"):
+            if tick % 10 == 0:
+                g.command(pid, {"t": "move", "dx": rng.uniform(-1, 1), "dy": rng.uniform(-1, 1)})
+        g.step(0.05)
+        for pid in ("h0", "h1"):
+            view = g.view(pid)
+            k = g.knowledge(pid)
+            assert {r[0] for r in view["ev"]} <= set(k.ev)
+            eyes = g.eyes(pid)
+            for uid in view["en"]:
+                assert any(math.hypot(e.x - g.units[uid].x, e.y - g.units[uid].y) <= fc.ENCHANT_SEE_R for e in eyes)
+            for e in g.fx:
+                if e["k"] == "evidence" and g.fx_visible(pid, e):
+                    assert e["e"] in k.ev
+            assert c.uid not in view["en"] or c.uid in g.live_ids(pid)
+        g.fx.clear()

@@ -284,6 +284,22 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
   });
 
+  it("step 8: evidence found, the ritual's end, a nest raid and the day 2 hints land in the bottom panel's hint slot", async () => {
+    const { evidenceLine, enchantLine, raidLine, dayTwoHint } = await import("./fangCreatures");
+    const ui = new FangHud(hud);
+    const hint = () => dom.hud.all("hud-hint")[0];
+    for (const line of [evidenceLine({ kd: "body", w: "north", p: "near the Hollow" }), enchantLine({ ok: 1, s: "bear" }), raidLine()]) {
+      ui.hint(line.text, line.look);
+      expect(hint().textContent).toBe(line.text);
+      expect(within(hint(), "hud-bottom")).toBe(true); // never over the view
+    }
+    expect(hint().attrs["data-tone"]).toBe("danger");
+    ui.hint(dayTwoHint("humans", 2, "day", ["north"]));
+    expect(hint().textContent).toContain("the evidence points north");
+    expect(within(hint(), "hud-bottom")).toBe(true);
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
   it("step 7: the Seen row is tinted moss when hidden, rust when visible (art 7.3)", () => {
     expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: true } as any) })).toContain('<b data-tone="moss">Hidden</b>');
     expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false } as any) })).toContain('<b data-tone="rust">Visible: in the light</b>');

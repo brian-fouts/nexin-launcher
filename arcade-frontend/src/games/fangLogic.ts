@@ -9,10 +9,11 @@ import { EDGE_S, EL_MIN, clockAt, factor, moonAt, sunAt, sunScene, type Phase } 
 export const FANG_MAP_HASH = "fc0be7b2e570add5";
 
 export const HUMANS = 0, VAMPIRES = 1;
-export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6 } as const;
+export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6, bear: 7, boar: 8, wolf: 9 } as const;
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
-  feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37 } as const;
+  feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37,
+  ritual: 34 /* step 8: a vampire channelling the ritual */ } as const;
 /** A body's row (dead, drained or sinking under a hide): it lies in its die end pose. */
 export const isBody = (state: number) => state === STATE.dead || state === STATE.drained || state === STATE.sinking || state === STATE.sinkingDrained;
 /** A body that wears the drained (pale) look: fed on, lying or sinking (verifier round 3: never a never-fed body). */
@@ -419,6 +420,7 @@ export function clipFor(kind: number, state: number): string {
   if (state === STATE.dragging) return "hide-drag";
   if (state === STATE.covering) return "hide-cover";
   if (state === STATE.sleeping) return "sleep";
+  if (state === STATE.ritual) return "ritual";
   if (state === STATE.grazing) return "graze";
   if (state === STATE.building) return "build";
   if (state === STATE.shooting) return "shoot";
@@ -435,6 +437,7 @@ export const CLIP_FALLBACK: Record<string, string[]> = {
   attack: ["strike", "idle"], hit: ["idle"],
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
+  ritual: ["feed", "idle"], // step 8: until the artist's clip lands the vampire stands still (no stand-in glow, ever)
   ...Object.fromEntries(LOADS.map((l) => [`carry_${l}`, ["carry", "walk", "run", "idle"]])),
 };
 export function clipOrFallback(has: (name: string) => boolean, name: string): string | null {
@@ -444,13 +447,15 @@ export function clipOrFallback(has: (name: string) => boolean, name: string): st
 }
 
 /** Model heights in metres (art brief 1.5; the Menagerie's entries). */
-export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager]: 1.75, [KIND.soldier]: 1.8, [KIND.vampire]: 1.9, [KIND.stag]: 2.12, [KIND.hind]: 1.33 };
+export const HEIGHT: Record<number, number> = { [KIND.hero]: 1.8, [KIND.villager]: 1.75, [KIND.soldier]: 1.8, [KIND.vampire]: 1.9, [KIND.stag]: 2.12, [KIND.hind]: 1.33, [KIND.bear]: 1.3, [KIND.boar]: 0.95, [KIND.wolf]: 0.85 }; // step 8: shoulder heights (the artist may tune)
 /** The private-art model each kind wears, by name (art 5.1, 5.7): workers the Mixamo peasants (`fang-worker`, and
  *  `fang-worker-girl` for every other worker: modelName), soldiers `fang-soldier`. Until a file is in the art image
  *  the kind wears its FALLBACK chain (fang-hero in the village cloth at the end, never a grey box). */
 export const MODEL: Record<number, string> = {
   [KIND.hero]: "fang-hero", [KIND.villager]: "fang-worker", [KIND.soldier]: "fang-soldier", [KIND.vampire]: "fang-vampire",
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
+  // step 8 hooks (art step 8 brief): nothing is drawn until the artist's models are in the art image (never a stand-in)
+  [KIND.bear]: "fang-bear", [KIND.boar]: "fang-boar", [KIND.wolf]: "fang-wolf",
 };
 /** Every model the game loads (MODEL plus the second worker). */
 export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
