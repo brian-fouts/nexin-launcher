@@ -371,6 +371,11 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - Vampire death is final in v1 (no host, no turning). Its player spectates their team.
 - Creature cap per vampire: 2, rising to 3 at level 6+ or when H/V ≥ 3. Total at most 18.
 - Wild creatures: 2V + 2, split bear : boar : wolf ≈ 1 : 1 : 2.
+  **Step 8 review (2026-12-18):** wild creatures = **min(2V + 2, 30 - herds - one dawn's regrowth)**, accepted
+  (never starve the economy: herds first). 1v1-4v4 are unchanged, 5v5 gets 11 and 6v6 gets 8 (2 bears, 2 boars,
+  4 wolves for 6 vampires). So that a big coven is not limited to one small pool for the whole match: **at each dawn,
+  after herd regrowth, wild creatures respawn at their dens up to that cap** (enchanted ones count). At 6v6 that is
+  a supply of up to 8 a day, not 8 a match.
 - Herd animals: clamp(ceil(S0/3), 6, 16) in 3 herds. Wild + herd ≤ 30 (cto cap).
 - Lights ≤ 32 and buildings ≤ 200 (cto caps). Building past a cap is a no-op, and the HUD hint slot says why.
 
@@ -518,7 +523,22 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - A failed ritual spends the blood, and the creature fights or flees.
 - Expected blood per wolf: 29 at L3, 23 at L7.
 - **Siege (turtle counter):**
-  - Breaching a wood wall: 1 bear 30 s, 1 boar 25 s, 2 bears 15 s. A stone wall: 90 s / 67 s / 45 s.
+  - Breaching a wood wall (300 HP): 1 bear 30 s, 1 boar 25 s, 2 bears 15 s. A stone wall (900): 90 s / 75 s / 45 s
+    (step 8 review: boar 900 / 12 dps = 75 s, was misprinted 67). A gate (400 / 1200): bear 40 / 120 s, boar 33 / 100 s.
+  - **Step 8 review numbers:**
+    - Ritual reach 4 m, cooldown 10 s: confirmed. The failure split is confirmed: bear and boar fight, the wolf
+      flees. A failed bear against an L3 is a coin flip (each kills the other in ~10.5 s), and the vampire can
+      run from it only at the N1 speeds.
+    - **Creature speeds are N1: bear 3.3, boar 4.2, wolf 5.0 m/s** (built 4.5 / 5 / 6: change). At 4.5 a bear
+      matches the vampire, so a failed ritual can't be escaped, and a 6 m/s wolf is twice a worker's speed.
+    - **Wolf day hunt:** "lone" = no other human within 10 m (confirmed). **At most 1 kill per wolf per day**; after
+      it, the wolf stays by the body (or goes back to its vampire's nest area) until dusk. Why: with no limit a wolf
+      kills in 4.3 s (7 dps on 30 HP) and repeats about every 50 s, so 2 wolves would take about 12 workers a day
+      and wipe a 1v1 village on day 2. With the limit it is at most 2 bodies a day at 1v1, which feeds the vampire's
+      N6 pace (1.5 a night) at Normal. Workers in pairs, or with an escort, lose none. The kill's evidence points to
+      the nest (as built).
+    - Enchanted look seen within 10 m: confirmed (a bear battering a wall gives itself away anyway).
+    - Nest burning (N9: 20 W, 20 s) is not built: a step 9 item, so a raid has a second answer besides storming.
   - Killing a bear: 2 archers alone 25 s; 2 archers + 2 melee soldiers 10 s.
   - Rebuilding a segment costs 10 W ≈ 70 s of one worker.
 
