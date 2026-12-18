@@ -67,10 +67,10 @@ export const UPDATES: Record<string, Updates> = {
       'Vampires sleep in nests, hide kills',
       'Enchanted beasts serve vampires by day',
       'Missing townsfolk get noticed',
-      'Shadows and darkness hide vampires',
+      'Workers and soldiers follow your hero',
     ],
     new: [
-      { date: '2026-12-17', items: ['Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
+      { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
     ],
   },
   'Bling My Grunt': {
