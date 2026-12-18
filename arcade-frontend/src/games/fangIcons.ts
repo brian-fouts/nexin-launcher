@@ -111,7 +111,9 @@ export const MARKER_PLAQUE = { iron: "#3d3f42", ironLast: "#2e2f31", bevelHi: "#
 export const MARKER_STROKE = 1.5;
 export const MARKER_EMBLEM = {
   // the upper jaw's gum line and two long fangs, curved slightly inward to their tips
-  fangs: "M0.8 1.2H13.2V3.2H12.2C12 7 11.3 10.6 10.2 13.4C8.4 10.6 7.6 7 7.6 3.2H6.4C6.4 7 5.6 10.6 3.8 13.4C2.7 10.6 2 7 1.8 3.2H0.8Z",
+  // two curved, tapering canines hanging from a short upper-lip arc, a clear gap between them, tips turned in; one
+  // contour, so the filled (live) and outlined (last known) emblems share the silhouette (art 7.1 round 2: not a "W")
+  fangs: "M0.8 3.4Q7 1 13.2 3.4L12.6 4.6Q12 4.4 11.4 4.4C11.4 7.6 10.6 10.6 9.4 12.8C9.3 10.2 9.1 7.2 9 4.3Q7 3.6 5 4.3C4.9 7.2 4.7 10.2 4.6 12.8C3.4 10.6 2.6 7.6 2.6 4.4Q2 4.4 1.4 4.6Z",
   // a hooded head: the hood's peak and drape, the face an opening in it (outline only)
   hood: "M7 0.9C9.6 2.2 11.6 4.6 12 7.6L12.8 13.2H1.2L2 7.6C2.4 4.6 4.4 2.2 7 0.9Z M7 4.6C5.4 4.6 4.6 6 4.6 7.8C4.6 9.6 5.6 10.8 7 10.8C8.4 10.8 9.4 9.6 9.4 7.8C9.4 6 8.6 4.6 7 4.6Z",
 } as const;
