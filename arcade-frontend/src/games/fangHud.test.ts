@@ -107,6 +107,9 @@ describe("Of Fire and Fang's HUD slots", () => {
     const hint = dom.hud.all("hud-hint")[0];
     expect(hint.textContent).toContain("river");
     expect(within(hint, "hud-bottom")).toBe(true); // the bottom panel's hint slot, never over the view
+    ui.hint("E: enchant the bear for 25 blood, 90% if you stand still 3 s"); // step 8: the N7 odds line
+    expect(dom.hud.all("hud-hint")[0].textContent).toContain("90%");
+    expect(within(dom.hud.all("hud-hint")[0], "hud-bottom")).toBe(true);
     ui.note("2 lights dark tonight: not enough wood", "warn", "burn");
     hud.fit();
     const text = dom.hud.all("hud-msg-text")[0];

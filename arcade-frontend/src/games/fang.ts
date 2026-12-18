@@ -15,7 +15,7 @@ import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
-import { controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
+import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
@@ -333,7 +333,8 @@ export default function fang(c: GameCtx): GameClient {
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
         const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
-        ui.hint(note ?? controlLine(steered) ?? tip, note ? infoLook : null);
+        const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night"); // N7 odds
+        ui.hint(note ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
       } else ui.hint(null, null);
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }

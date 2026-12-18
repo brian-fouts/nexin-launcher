@@ -12,6 +12,30 @@ export const isCreature = (kind: number) => speciesOf(kind) !== null;
 /** N7: the ritual's blood, its reach (fang_creatures.RITUAL_R) and the level each species needs. */
 export const RITUAL = { reach: 4, cost: { bear: 25, boar: 25, wolf: 20 }, tier: { bear: 1, boar: 1, wolf: 2 } } as const;
 
+/** N7 base odds per species and the step per level above 3 (fang_creatures.SPECIES p, RITUAL_STEP, RITUAL_MAX). */
+export const ODDS = { base: { bear: 0.9, boar: 0.85, wolf: 0.7 }, step: 0.04, max: 0.98 } as const;
+/** N7: min(base + 0.04 (L - 3), 0.98), before any moving or hit spoils the channel. */
+export const ritualOdds = (s: Species, level: number) => Math.min(ODDS.base[s] + ODDS.step * (level - 3), ODDS.max);
+
+/** The vampire's info slot before and while it channels (N7): the odds for the nearest creature in reach. Null when no
+ *  ritual is possible (day, no creature in reach) and it is not channelling. */
+export function ritualOddsLine(self: UnitRow | undefined, level: number | undefined, act: string | undefined,
+  units: readonly UnitRow[], en: ReadonlySet<number>, night: boolean): string | null {
+  if (!self || (!night && act !== "ritual")) return null;
+  let best: UnitRow | null = null, bd = Infinity;
+  for (const u of units) {
+    if (!isCreature(u.kind) || en.has(u.uid) || u.hp <= 0) continue;
+    const d = Math.hypot(u.x - self.x, u.y - self.y);
+    if (d <= RITUAL.reach + (act === "ritual" ? 1 : 0) && d < bd) { best = u; bd = d; }
+  }
+  const s = best ? speciesOf(best.kind)! : null;
+  if (!s) return null;
+  const pct = Math.round(ritualOdds(s, level ?? 3) * 100);
+  return act === "ritual"
+    ? `Enchanting the ${s}: ${pct}% if you stand still and nobody hits you`
+    : `E: enchant the ${s} for ${RITUAL.cost[s]} blood, ${pct}% if you stand still 3 s`;
+}
+
 /** The ritual tile is live at night with a creature that is not enchanted within reach (the server still checks
  *  blood, level, cap and cooldown). `en` = the view's enchanted ids. */
 export function ritualReady(self: UnitRow | undefined, units: readonly UnitRow[], en: ReadonlySet<number>, night: boolean): boolean {
