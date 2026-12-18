@@ -904,15 +904,120 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
 
 ### Step 8: Creatures, evidence, nest raids (art parts)
 
-- Bear and wolf from procedural-animals (game LOD ≤ 3k); boar per the fallback in section 3; clips per section 4
-  (batter = shoulder/head into the wall, the wall shakes and chips; wood splinters, stone dust).
-- Enchanted look: one shared material swap (darker, greyer coat, faint dull-red eyeshine), no glow ring, no particles.
-- Evidence: bodies and drained carcasses readable from the game camera by day and in torch light.
-- Nest raid: burning the nest = fire and smoke at the entrance (Effects fire), the roof/opening lets light in.
-- **Done means (8):** 1. bear/boar/wolf read as their species at the game camera, boar clearly not a small bear
-  (snout, tusks, shoulder hump, bristles); 2. batter hits the wall with visible contact and debris; 3. enchanted look
-  readable but not glowing; 4. evidence readable day and torch-lit night, no gore; 5. all clips pass motion review
-  (owner motion check pending); 6. budgets ≤ 3k tris.
+> art-director, mode=brief, 2026-12-18. Plan: [step 8](../arcade/of-fire-and-fang.md#steps). Numbers: N7 (ritual,
+> siege), N11 (sight, evidence), N9 (nest entrance, 2 attackers). Owner rules bind: no unrequested indicators (no
+> rings, discs, glows, particles that mark things), play area stays clear (every message in a HUD slot), natural
+> secondary motion (a still body under moving legs is a FAIL), motion reviewed in motion, the owner's look + motion
+> check in the Menagerie before anything is called done. Fliers: none in this step.
+
+**8.1 Bear, boar, wolf: models (section 3 sources, scale 1.5, silhouettes 1.6)**
+
+- **Bear:** procedural-animals grizzly (MIT), game LOD ≤ 3k tris, ~1.1 m shoulder, ~2.3 m long. Coat dark brown
+  `#3b2a1e` to `#4a3626` tips, roughness 0.85-0.9 (dry fur, no sheen), darker legs, paler muzzle. Reads as mass.
+- **Boar:** the section 3 fallback (bear rig re-proportioned): 0.85-0.95 m shoulder, ~1.5 m long, short legs, high
+  shoulder hump falling to a narrow rump, long wedge snout with a flat disc nose, **tusks** curving up (bone `#cfc6b0`,
+  visible from the game camera), a dark bristle ridge along the spine, coarse grey-brown coat `#3d3530`, roughness 0.9.
+  Must never read as a small bear: wedge head + hump + tusks at the game camera.
+- **Wolf:** procedural-animals grey wolf (MIT), 0.80 m shoulder, long low body, bushy tail; coat grey `#6a665f` with
+  darker saddle and paler belly/legs, roughness 0.85.
+- All three: textures their own (no shared coat with the deer), no outlines, no plinth; eyes a dark wet albedo
+  (roughness 0.2) in the plain look.
+
+**8.2 Clips (section 4 list; speeds N1; README "Fast travel gaits")**
+
+| Clip | Bear | Boar | Wolf | Must show |
+|---|---|---|---|---|
+| idle | head swings, sniffs, weight shifts | roots/grunts, ear flicks | ears turn, tail sways, sits optional | breathing in the flanks; never a frozen statue |
+| walk (1.3-1.6 m/s) | heavy rolling walk, shoulders roll | stiff short steps, head low | loose walk, head level | feet planted, no sliding; head and back react to each step |
+| run / travel | lope at 3.3 m/s | trot/charge at 4.2 m/s, head low, tail up | gallop at 5.0 m/s, tail streams | playback 0.85-1.15 of native; body rises and falls with the gait; tail/fur follow-through |
+| attack | rears or lunges and swipes a forepaw, then bites | low charge, tusk hook upward (head flicks up) | lunge and bite at the throat height of a human, snap back | a clear wind-up, strike and recovery readable from the game camera |
+| batter (bear, boar) | rears, slams a shoulder into the wall | lowers head, rams with the skull/tusks | — | contact at the wall face (no gap, no clipping through); the body recoils; the wall shakes ~0.1 s and drops debris: wood = splinters, stone = grey dust/chips (pooled, palette brown/grey, short-lived; it is the hit itself, not an indicator) |
+| hit | flinch, head jerks away | squeal recoil, sidestep | yelp crouch | readable in 0.3 s |
+| die | slumps to its side | rolls onto its side, legs kick once | collapses, rolls to its side | ends lying on its side, the pose the carcass uses (8.4); no ground clipping |
+| **ritual-bound** (3 s loop, N7 channel) | stands planted, head low and swaying, flanks heaving, shudders, a slow head toss as if resisting | same, snout to the ground, bristles up | same, ears flat, tail tucked, low growl pose | legs planted (no sliding), the body clearly held but alive; readable from the game camera as "held"; **no ring, light, glow or particles** |
+
+- Clip sources: procedural-animals clips where they exist; batter, ritual-bound and the boar's set are made on the
+  same rig (keyframed or the generator), never a Mixamo human clip on a beast body (owner rule).
+- **Vampire channel** (needed for the ritual to read; 6.1 vampire): stands over the creature's head, one hand on its
+  brow, the other wrist held over its muzzle (a dark `#3e0a0c` stain on the wrist, no drops, no particles), hunched,
+  slight sway; loops for 3 s; interrupted = the hit clip.
+- On a **failed** ritual the creature plays hit then attack or run (N7: fights or flees); no new clip.
+
+**8.3 Enchanted look (one shared material swap, all enchanted creatures)**
+
+- Coat: value -25%, saturation -40%, a slight cool shift (toward `#2f2d2c` on the bear), same textures and roughness.
+- Eyes: dull dark red `#5a1a14` albedo with roughness 0.15 so they catch light like a real animal's eyeshine in torch
+  light; **no emissive, no bloom, no glow**, nothing at all around the body.
+- Blend 0.6 s from plain to enchanted on a successful ritual; stays on death (the carcass keeps it).
+- Both sides see it (big creatures are "easy to spot", owner). By day it must read from the game camera as "wrong,
+  dark animal" next to a plain one; at night in torch light the eyes catch the light.
+- Gait is unchanged (no stagger, no zombie walk): the look alone says enchanted.
+
+**8.4 Evidence: bodies and carcasses (README: damage marks, never gore; blood colours)**
+
+- **Human body:** the 6.1 victim (die end pose, drained grade from step 6: paler, greyer skin, clothes keep their
+  colour). **Animal carcass** (deer, bear, boar, wolf): the creature's die end pose baked static, drained grade =
+  the shared swap: coat value -15%, saturation -50%, eyes closed or dulled.
+- One small dark stain under the neck: decal ≤ 0.5 m, dried blood `#3e0a0c`, roughness 0.6, no pool, no splatter,
+  no open wounds, no exposed flesh or bone, no flies or particles. No highlight, outline or marker in the world.
+- **Readable from the game camera:** by day a body or carcass reads as "someone/something lying dead" at default zoom
+  (side-lying silhouette, pale skin or grey coat against the ground, value difference ≥ 0.10 luma from the ground
+  under it). At night, inside a torch pool or within the human 8 m unlit range at the night floor (0.04), the pale
+  drained skin/coat must still separate from the ground (never a black blob, README).
+- A hidden body (6 s hide, step 6) is gone: no leftover stain or mark.
+
+**8.5 HUD (arcade-hud; nothing over the 3D view; owner 2026-12-13)**
+
+- **"Evidence found"** is a line in the bottom-panel info slot with the 16 px compass glyph from 7.2, pointing the
+  evidence's direction (N11, ±20°): e.g. `Evidence: a drained deer, the trail leads north-east` (wording by the
+  game-designer). Rust text for 4 s, then bone. No in-world arrow, no path, no glow on the body.
+- **Edge plaques** (7.1 plaque, same size and rules): **evidence** = a small cross-hatched mound emblem, bone `#8a857b`
+  on iron (a known evidence spot off screen; on screen it is in the world and needs none); **enchanted creature** (the
+  vampire's own, off screen) = a paw emblem in moss `#6f8a4a`. Max 6 plaques total still applies.
+- **Day-2 hints** (evidence, nest): lines in the **hint slot**, bone text, the arcade hint style, no icon or emoji,
+  one at a time; wording by the game-designer. They never appear as a banner or toast over the view.
+- **Ritual odds** before channelling: a line in the info slot (`Ritual: 86% if not interrupted`), no circle or
+  progress ring in the world; channel progress, if shown, is a bar in the status box.
+
+**8.6 Nest raid (art check only)**
+
+- No new nest art. The raid uses the 6.5 nests (doorways in real shade, 6c) and the 6.1 clips (sleep, get-up,
+  strike). Check: two humans fit abreast in each doorway (N9) without clipping into the rock; the waking vampire is
+  inside the shade and its get-up reads from the game camera; humans inside the doorway are not lost in black (the
+  human night floor rule applies to the doorway shade by day: dark but readable).
+
+**8.7 Menagerie and showcase**
+
+- Menagerie entries `fang-bear`, `fang-boar`, `fang-wolf` (flag `review:`), one button per clip of 8.2 plus an
+  **Enchanted** toggle that swaps 8.3 on the same model; carcass shown as the die clip's end. Effects: batter debris
+  (wood, stone). Owner checks the look checkpoint (static + idle + walk) first, then the full set.
+
+**Review images** (local build; one short live pass after deploy; 1512x860):
+1. `art-motion.py` recordings of all three creatures, every 8.2 clip, side + front + game camera (strips + GIFs).
+2. Game camera, day: bear, boar, wolf plain and enchanted side by side next to a human and a deer (scale, species).
+3. Game camera, night: an enchanted bear and wolf in a torch pool and at the unlit edge (eyes, no glow).
+4. A bear and a boar battering a wood wall and a stone wall (contact frames + debris), filmed in the game.
+5. Evidence by day: a drained human body, a drained deer and a wolf carcass on forest ground and on meadow.
+6. Evidence at night: the same in a torch pool and at 8 m unlit (human view).
+7. HUD: the evidence line with compass, ritual odds line, a day-2 hint, the evidence and paw plaques; full frame so
+   the play view shows clear.
+8. Nest raid: two humans in the Hollow doorway, the vampire getting up inside.
+
+**Done means (8):**
+1. Bear, boar and wolf read as their species at the game camera; the boar is clearly not a small bear (wedge snout,
+   tusks, shoulder hump, bristle ridge); scale per 1.5 (bear below the gate lintel, boar knee-to-hip on a human).
+2. Every 8.2 clip passes motion review: feet planted while walking/running (no sliding at the game speeds), body and
+   head react to each step, tails/fur follow through, no frozen body under moving legs, loop seams clean.
+3. Ritual-bound reads as "held and resisting" from the game camera; nothing drawn around it.
+4. Batter makes contact with the wall face, the wall shakes and drops wood splinters or stone dust; no clipping.
+5. Enchanted look reads by day (dark, greyed) and at night (eyes catch torch light) with no emissive, glow, ring or
+   particles; gait unchanged.
+6. Bodies and carcasses read as dead bodies by day and in torch light / 8 m unlit at night; no gore (one small dark
+   stain, no pool, no wounds); never a black blob.
+7. "Evidence found", ritual odds and day-2 hints are HUD lines in the info/hint slots; plaques only on the screen
+   edge; nothing over the play view.
+8. Budgets: ≤ 3k tris per creature at game LOD; credits list procedural-animals (MIT) and the boar reference.
+9. Result: `PASS (pending owner motion check)` until the owner OKs the Menagerie entries.
 
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
@@ -921,6 +1026,9 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
   their life so the column widens with height; sideways drift/turbulence 0.2-0.4 m/s (never a rigid pillar); 2-3 extra
   emitters at the shoulders and hands; embers bright enough to see in the game view (3-6 px), still no light/glow.
 - **Hollow cave floor:** soften the sawtooth notches of the dark floor's ragged edge (left mouth at t150).
+- **Hollow lip edge** (6c doorway review): the opening's top edge is one straight horizontal line, so the mouth
+  reads slightly like a slot; break the lip with 1-2 irregular notches/overhanging rock lumps (the shade stays real:
+  any lip change keeps the doorway in server shade at every bucket).
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
