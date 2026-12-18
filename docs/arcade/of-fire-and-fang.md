@@ -681,6 +681,12 @@ margin ≥ 1.2.
   in the last 60 s it remembers (paths and doorways), has a way back to the nest with no sun gap over the safe hop
   (13 m at L3), and blood ≥ 50%. From there it strikes only under the N12 threat cap (a strike reveals it to the
   victim only). It is back in the nest by dusk - 30 s if humans know its nest area.
+  - **Round 2 ruling (game-designer, 2026-12-18): the hide's way crosses ≤ 2 m of sun (one cell), not 13 m.** Sun at
+    L3 = 4 x 2.164 x (2^(t/1.5) - 1): a 13 m hop (2.9 s) costs ~24 blood, a round trip ~48, plus re-hops when shade
+    moves; a 2 m cell (0.44 s) costs ~2, a round trip ~4. A day strike pays no blood (feeding is night only), so the
+    hide must be nearly free: 48 is half the N6 night income (1.5 x 60 = 90) and breaks the blood economy. 13 m stays
+    only for getting home when shade moves (survival). Hides are picked at the nest, by day only, never within
+    enclosure r + 8 m (1v1 r ≈ 15 m: the wood at 45 m and the herds stay in reach).
 
 **Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
 shade never hides humans from vampires):**
@@ -1932,6 +1938,19 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    game-designer:** the review allowed a 13 m sun hop to the hide; measured in the all-bot 1v1 (seeds 1, 2) that
    cost 30-60 blood a day (each hop ~5-8) against ~5 asleep, left the bot under 25% and made it empty a herd, so a
    hide's way is capped at one sun cell (the day then costs ~12-16 blood).
+   *Game-designer review round 2 (2026-12-18): PASS.* (1) Build plans per difficulty match N12 (Normal ring done day 2
+   = the "mid day 2" cost check). (2) Raids match: Hard 1 / Normal 2 / Easy never, home by dusk - 30 s, burn at wood
+   >= 45 = SPARE 25 + 20, storm only by the dps formula (hero + soldier 14 x 0.5 x 15 = 105 = L3 only). (3) The 2 m
+   hide cap is accepted and written into N12 (13 m hop ~24 blood, round trip ~48 = half a night's income, for a strike
+   that pays no blood). (4) Hide at the nest / day only / not within r + 8 m: accepted. **Step 8 local check, no fix
+   now:** a failed boar ritual killing an L3 from 53 HP in ~4 s is the boar (8 dps) plus the verify8 tower archer
+   (4 dps; arrows also spoil the channel) = 12 dps -> 4.4 s; boar alone 6.6 s against the vampire's 6.3 s to kill
+   it, so at 53 HP it is a coin flip and at full blood (105) the vampire wins clearly. It teaches "don't enchant
+   under a tower at half blood"; readable via the ritual odds shown before. A lit vampire losing 64 HP in ~4 s
+   (16 dps) is more than one tower archer can do (≤ 3 arrows = 24 in 4 s), so it was the 1v1 garrison (2 bows + hero
+   ≈ 16 dps, N5: a lit vampire at the village dies): as designed. **Step 10 checks:** log per-source damage in the
+   verify8 run; if one tower archer alone ever exceeds 4 dps (8 per 2 s), fail fix=game-dev; add the failed-ritual
+   fight time (vs blood after cost) to the ritual odds hint.
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
     validator, using the owner's playtest notes from the step 9 deploy. Done means (numbers in the doc): night
