@@ -853,6 +853,12 @@ box rows above.
   bounded descent), so the single fit stays. SH7 mask 8/8 (99.82-99.92%; off-edge specks only at x 201, low sun).
 - **Game-camera shots** at 30/50/70% of the day: the outcrop's top lies just under both mouths' lips; the doorway
   shows as a thin dark band above it, for the artist's cave-mouth step (>= 1.6 m dark doorway).
+- **Refit to the smoothed rocks (art 5c1c047e, lumps 0.12), map hash `fc0be7b2e570add5`:** `HOLLOW_CASTERS` refitted,
+  one ellipsoid per rock. Max error: side W 0.26, side E 0.24, back 0.40, capstone 0.33, strays 0.14 / 0.13 m (the
+  east stray narrowed to rx 0.86 to keep A1's lane clear, 0.33 m). Back and capstone stay above 0.3 m: 2-3 ellipsoids
+  per rock fitted worse (0.99-1.4 m). A1/A2 now split at buckets 12-64 only, 2.0 m crossings each; linked 0-11 and
+  65-71 (23/72). SH10 A 10.8 m @23, B 6.0, C 0; B/C 72/72; all 9 spots shaded; walks/kills unchanged; mask 8/8;
+  camera-rule test passes (outcrop unchanged).
 
 ### Map brief (step 3, level-designer)
 
