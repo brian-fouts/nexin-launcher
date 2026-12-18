@@ -579,12 +579,19 @@ on all three forms (menu > Feedback, a game's "Give feedback", "Pitch a new game
 card on success: it keeps the form, clears body (and pitch title), resets `touched` and the mutation, and shows
 "Thanks, <name>! We read every one. Send another?" in a `role="status"` line inside the form. Cancel/Close stays where
 it is (the game page and pitch still close only on the player's click). Rate limits (30/h per name) unchanged.
+Technical requirements: [tech/player-feedback.md §12a](tech/player-feedback.md) FA1-FA5 (cto 2026-12-18, folded in):
+one POST per click (`onSubmit` returns early while `send.isPending`, since Enter in the pitch title submits even with
+the button disabled); fields read-only while sending; clear body/title only on a 2xx, keep the text on any error
+(400/413/429/503/network) with `feedbackErrorMessage`; no retry, no auto-send, no toast or navigation; no new
+dependency, bundle growth ≤ 1 KB gzip, no extra GET after a send.
 
 **Steps**
 1. **game-dev · matchmaker-frontend: form stays open after a send.** `src/feedback/FeedbackForm.tsx`. Tests in
    `FeedbackForm.test.tsx`: after a send the form is still there (textarea present and empty, pitch title empty),
-   the thanks line shows the name, a second send POSTs a second time with the new text; game kind keeps its Cancel
-   button and does not call `onClose` on success; the existing hostile-name and error cases still pass. Deploy
+   the thanks line shows the name, a second send POSTs a second time with the new text; two submits while pending
+   (button click + Enter in the pitch title) = exactly one POST; fields read-only while pending; an error keeps the
+   text; a 429 keeps the text and shows the retry message; game kind keeps its Cancel button and does not call
+   `onClose` on success; the hostile-name test covers the new thanks line (FA3). Deploy
    `scripts/deploy.sh matchmaker-frontend`, then `scripts/feedback.sh ship 86731e4c` (no `updatesData.ts` edit:
    the accepted item is already in Nexin's What's next from the DB).
 

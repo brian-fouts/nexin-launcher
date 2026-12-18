@@ -2003,6 +2003,19 @@ Each art step runs art-director (brief, written into docs/art/of-fire-and-fang.m
 artist -> art-director (review on the live Menagerie and a game-camera frame). Tests per step: the art tests that
 pin models and clips (`artVersion.test.ts`, `menagerieModelClips.json` / clip-list tests, `scripts/tests/test_shared_art.sh`,
 `verify-art.sh` in deploy) updated for any new clip names or files; a game-dev code change adds its own vitest.
+Technical requirements: [tech CA1-CA9](../tech/of-fire-and-fang.md#ca-character-art-fixes-feedback-2026-12-18-steps-f1-f6-cto-modeplan-2026-12-18)
+(cto review 2026-12-18, folded in below). For every step:
+- **Budget test (CA1, CA3):** a vitest (or `verify-art.sh` check) reads each changed character GLB and asserts its
+  game-LOD triangle cap (hero/soldier/worker/girl ≤ 4k incl. props, vampire ≤ 5k, drag-pose body ≤ its creature's
+  budget) and one atlas ≤ 1024² (+ at most one packed ORM/normal ≤ 1024); added in F1 for `fang-hero`, extended in
+  F2 (`fang-soldier`), F5 (`fang-worker-girl`), F3/F4 (`fang-worker`, girl) and F6 (vampire, drag bodies).
+- **One mesh, one material (CA2); skinning baked (CA4):** ≤ 4 influences/vertex, ≤ 70 bones; no runtime cloth,
+  spring bone, physics, IK or per-frame CPU vertex work.
+- **Clips (CA5):** `gltf-transform resample` + `dedup` (≤ 30 keys/s, redundant keys dropped), root motion in place;
+  each GLB ≤ 1.5x its current size; clip names unchanged (a rename updates `menagerieModelClips.json` + its test).
+- **Timing constants (CA6)** re-measured from the clip (frame / 30 fps) with their vitest when a contact/loose frame moves.
+- **Sources (CA9):** Mixamo via the private S3 pipeline only, nothing raw committed; /credits line in the same deploy;
+  no new dependency.
 
 F1. **Hero arms clear the body (726ee76b).** `fang-hero` (Beast Hunter on the Mixamo rig): every clip (idle, walk,
     run, attack, hit, die; and the die-pose body used for downed heroes) keeps the arms outside the coat and torso
@@ -2011,9 +2024,13 @@ F1. **Hero arms clear the body (726ee76b).** `fang-hero` (Beast Hunter on the Mi
 F2. **Soldier recast young and buff, helmet fits all round (f589127a, 10c7f47a).** New `fang-soldier` body: a young
     (20s), broad-shouldered, fit man (Mixamo or CC-BY original), clearly not Peasant Man and not the hero; gambeson
     tailored to the bigger chest/arms, spear + bow + quiver kept (5.1 props, `SOLDIER_LOOSE`/`SOLDIER_NOCK` re-measured
-    and updated in `fangLogic`/brief if the shoot clip timing changes, with its test). Kettle helmet re-fitted to the
-    new head and parented to the head bone: no skull through the helmet from front, side, back or above, in every
-    clip. ≤ 4k tris, 1024 atlas; credits on /credits. Deploy both frontends; ship f589127a and 10c7f47a.
+    and updated in `fangLogic`/brief if the shoot clip timing changes, with its test, CA6). Kettle helmet re-fitted
+    to the new head and **merged into the soldier mesh, skinned 100% to the head bone, in the same atlas** (CA2; not a
+    separate mesh parented to the bone): no skull through the helmet from front, side, back or above, in every clip.
+    ≤ 4k tris incl. helmet and props, one 1024 atlas that replaces the old soldier atlas (CA3); credits on /credits.
+    **Measure (CA8, ≤ 1 min):** `renderer.info` + a 10 s mixer/skinning timing at the B1 scene (night village, 12
+    actors, 4x CPU throttle): calls ≤ 120, tris ≤ 400k, textures ≤ 96 MB, mixer+skinning ≤ 4 ms, in the Built note.
+    Deploy both frontends; ship f589127a and 10c7f47a.
 F3. **Villagers move like ordinary townsfolk (cd20dd7d).** `fang-worker` and `fang-worker-girl` idle, walk and run
     (and the jog under `carry_*` if it reads as a fighter's): relaxed everyday clips, upright, arms loose, no guard or
     combat stance; walk 1.3-1.6 and jog 3.0 m/s with planted feet (playback 0.85-1.15). The hero keeps his own clips.
@@ -2023,17 +2040,24 @@ F4. **Villager chop and fill legs fixed (17a6efea, 7d922f12).** `chop` (today a 
     the contact frame (re-measure the 5.7 contact time/distance; update `fangLogic` stand-off constants + test if they
     move); `fill` (today "pickup") becomes a crouch or kneel at the water with both feet planted, knees bent naturally,
     bucket dipped and lifted. Both bodies. Deploy both frontends; ship 17a6efea and 7d922f12.
-F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt weights (or a skirt
-    helper bone chain) so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,
+F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt re-weighting or at
+    most 5 baked skirt helper bones (≤ 70 bones per skeleton), in the same mesh; no runtime cloth, spring bone or
+    physics, no per-frame CPU work (CA2, CA4), so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,
     carry_*, chop, mine, fill, pick, butcher, build, attack, hit, die), checked on the F3/F4 clips. Deploy both
     frontends; ship cb7fcb8e.
 F6. **Vampire drags bodies by the arms (7602aa80).** New `hide-drag`: the vampire walks (backward or turned half
     away, leaning into the pull) with both hands gripping the victim's wrists/forearms, arms extended, the body
     trailing behind on its back with its arms raised to his hands, head and heels on the ground; nothing of the
-    victim at his hips. Animals: hind legs in his hands. The victim drag pose is a baked pose in the body art; the
-    game-dev places the body at the hands along the drag line in `arcade-frontend/src/games/fangScene.ts` (and the
-    Menagerie victim in `menagerieLogic.ts`/page), vitest for the grip offset (body origin behind the vampire at the
-    arm's reach, gap ≤ 5 cm at the hands). Server unchanged (3 m in 3 s). Order: art-director brief -> artist ->
+    victim at his hips. Animals: hind legs in his hands. The artist bakes a **drag pose per kind** (worker man, worker
+    girl, soldier, hero, deer hind, stag; within the kind's tri budget). The game-dev draws the dragged body as that
+    baked pose **instanced like the 6.3 bodies** (one InstancedMesh per kind and pose, shared material incl. the
+    drained swap; no SkeletonUtils clone, no victim mixer, CA7) in `arcade-frontend/src/games/fangScene.ts`, and the
+    Menagerie victim in `menagerieLogic.ts`/page. Placement from a constant grip offset (or one hand bone's
+    `matrixWorld` into module-scope scratch vectors): zero allocations per frame; the body follows the ground height
+    via the existing heightfield sampler (≤ 1 sample per body per frame, no float, sink ≤ 3 cm). Vitests: grip offset
+    (body origin behind the vampire at arm's reach, gap ≤ 5 cm at the hands), ground-height follow, and the A1
+    allocation test extended to a vampire dragging a body. **Measure (CA8):** as F2, with one vampire dragging, plus
+    first-visit match download ≤ 15 MB, in the Built note. Server unchanged (3 m in 3 s). Order: art-director brief -> artist ->
     game-dev -> art-director review. Deploy both frontends; ship 7602aa80.
 
 **Done means (verifier, live site, one short pass; art also owner-checked in the Menagerie):**
