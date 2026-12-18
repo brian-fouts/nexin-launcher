@@ -334,7 +334,7 @@ export default function fang(c: GameCtx): GameClient {
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
         const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
-        const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night"); // N7 odds
+        const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
         ui.hint(note ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
       } else ui.hint(null, null);
       const pair = snaps.pair(now);

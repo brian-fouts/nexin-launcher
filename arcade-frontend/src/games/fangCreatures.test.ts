@@ -2,8 +2,8 @@
 // the HUD lines (enchant, raid, evidence) and the day 2 hints. The server decides; these only pick and word.
 import { describe, expect, it } from "vitest";
 import {
-  RITUAL, SPECIES_KIND, controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, isCreature, keepControl, moveMsg,
-  nextControl, raidLine, ritualOdds, ritualOddsLine, ritualReady, speciesOf, vampireHint,
+  BEAST, RITUAL, SPECIES_KIND, controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, isCreature, keepControl, moveMsg,
+  nextControl, raidLine, ritualFailPart, ritualOdds, ritualOddsLine, ritualReady, speciesOf, vampireHint,
 } from "./fangCreatures";
 import { CLIP_FALLBACK, KIND, MODEL, STATE, clipFor, unitRows } from "./fangLogic";
 
@@ -45,6 +45,32 @@ describe("step 8 creatures on the client", () => {
     expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set(), false)).toBeNull(); // day
     expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set([2]), true)).toBeNull(); // already enchanted
     expect(ritualOddsLine(me, 3, undefined, [me, { ...bear, x: 9 }], new Set(), true)).toBeNull(); // out of reach
+  });
+
+  it("step 10 A2: before the press the line shows the failed fight (blood spent), 'run' when you fall first or together", () => {
+    const vhp = (L: number, kv = 1) => (60 + 15 * L) * kv;
+    const fail = (s: "bear" | "boar", L: number, blood = vhp(L)) => ritualFailPart(s, L, blood, vhp(L), 100);
+    expect(BEAST.hp).toEqual({ bear: 200, boar: 120, wolf: 60 }); // fang_creatures.SPECIES
+    expect(fail("bear", 3)).toBe("; fails: it fights, you fall in 8 s, it in 11 s: run");
+    expect(fail("boar", 3)).toBe("; fails: it fights, you fall in 10 s, it in 7 s");
+    expect(fail("bear", 4)).toBe("; fails: it fights, you fall in 10 s, it in 10 s: run");
+    expect(fail("bear", 5)).toBe("; fails: it fights, you fall in 11 s, it in 8 s");
+    expect(fail("bear", 8)).toBe("; fails: it fights, you fall in 16 s, it in 6 s");
+    expect(fail("boar", 3, 53)).toBe("; fails: it fights, you fall in 4 s, it in 7 s: run");
+    expect(ritualFailPart("wolf", 4, vhp(4), vhp(4), 100)).toBe("; fails: it runs off");
+    expect(ritualFailPart("bear", 3, vhp(3, 2), vhp(3, 2), 100)).toBe("; fails: it fights, you fall in 19 s, it in 6 s"); // k_V 2
+    expect(ritualFailPart("bear", 3, 20, vhp(3), 100)).toBe(""); // can't pay: the server refuses the press
+    const me = row(1, KIND.vampire, 0, 0), bear = row(2, KIND.bear, 3, 0), wolf = row(3, KIND.wolf, 1, 0);
+    expect(ritualOddsLine(me, 3, undefined, [me, bear], new Set(), true, 105, 105))
+      .toBe("E: enchant the bear for 25 blood, 90% if you stand still 3 s; fails: it fights, you fall in 8 s, it in 11 s: run");
+    expect(ritualOddsLine(me, 4, undefined, [me, wolf], new Set(), true, 120, 120))
+      .toBe("E: enchant the wolf for 20 blood, 74% if you stand still 3 s; fails: it runs off");
+    expect(ritualOddsLine(me, 3, "ritual", [me, bear], new Set(), true, 80, 105)).toBe("Enchanting the bear: 90% if you stand still and nobody hits you");
+    // the fixed hint slot at 1280 px: the bottom bar's full width - 2 x 10 px inset - 2 x 8 px padding, 12 px system-ui
+    // (~6.6 px a character, castleInfo.textLines): the longest line (L8 bear, two-digit times) fits unclipped
+    const longest = ritualOddsLine(me, 8, undefined, [me, bear], new Set(), true, 180, 180)!;
+    expect(longest).toContain("you fall in 16 s");
+    expect(longest.length * 6.6).toBeLessThanOrEqual(1280 - 20 - 16);
   });
 
   it("C cycles your vampire and creatures by day; night or a dead creature hands control back", () => {

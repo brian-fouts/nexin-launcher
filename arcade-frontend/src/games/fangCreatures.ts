@@ -17,10 +17,28 @@ export const ODDS = { base: { bear: 0.9, boar: 0.85, wolf: 0.7 }, step: 0.04, ma
 /** N7: min(base + 0.04 (L - 3), 0.98), before any moving or hit spoils the channel. */
 export const ritualOdds = (s: Species, level: number) => Math.min(ODDS.base[s] + ODDS.step * (level - 3), ODDS.max);
 
-/** The vampire's info slot before and while it channels (N7): the odds for the nearest creature in reach. Null when no
- *  ritual is possible (day, no creature in reach) and it is not channelling. */
+/** N5 beasts (fang_creatures.SPECIES hp, dps): a failed bear / boar ritual turns into this fight. */
+export const BEAST = { hp: { bear: 200, boar: 120, wolf: 60 }, dps: { bear: 10, boar: 8, wolf: 7 } } as const;
+
+/** Step 10 A2: what a failed ritual costs, before the press. The blood is spent either way, so with blood B the bear / boar
+ *  (one strike a second, the first after 1 s) fells you in ceil((B - cost) / dps) s and you fell it (row hp is % of its
+ *  max) in ceil(hp / ((10 + 3L) k_V)) s; k_V = max blood / (60 + 15L). "run" when you fall first or together (a vampire
+ *  outruns both: 4.5 vs 3.3 / 4.2 m/s). A wolf runs off. Empty when the blood can't pay. */
+export function ritualFailPart(s: Species, level: number, blood: number, maxBlood: number, hpPct: number): string {
+  if (s === "wolf") return "; fails: it runs off";
+  const left = blood - RITUAL.cost[s];
+  if (left <= 0) return "";
+  const kv = maxBlood > 0 ? maxBlood / (60 + 15 * level) : 1;
+  const you = Math.ceil(left / BEAST.dps[s] - 1e-9);
+  const it = Math.ceil((BEAST.hp[s] * hpPct) / 100 / ((10 + 3 * level) * kv) - 1e-9);
+  return `; fails: it fights, you fall in ${you} s, it in ${it} s${you <= it ? ": run" : ""}`;
+}
+
+/** The vampire's info slot before and while it channels (N7): the odds for the nearest creature in reach, and (step 10,
+ *  before the press, with the blood known) the failed fight. Null when no ritual is possible (day, no creature in
+ *  reach) and it is not channelling. */
 export function ritualOddsLine(self: UnitRow | undefined, level: number | undefined, act: string | undefined,
-  units: readonly UnitRow[], en: ReadonlySet<number>, night: boolean): string | null {
+  units: readonly UnitRow[], en: ReadonlySet<number>, night: boolean, blood?: number, maxBlood?: number): string | null {
   if (!self || (!night && act !== "ritual")) return null;
   let best: UnitRow | null = null, bd = Infinity;
   for (const u of units) {
@@ -33,7 +51,8 @@ export function ritualOddsLine(self: UnitRow | undefined, level: number | undefi
   const pct = Math.round(ritualOdds(s, level ?? 3) * 100);
   return act === "ritual"
     ? `Enchanting the ${s}: ${pct}% if you stand still and nobody hits you`
-    : `E: enchant the ${s} for ${RITUAL.cost[s]} blood, ${pct}% if you stand still 3 s`;
+    : `E: enchant the ${s} for ${RITUAL.cost[s]} blood, ${pct}% if you stand still 3 s` +
+      (blood === undefined ? "" : ritualFailPart(s, level ?? 3, blood, maxBlood ?? 0, best!.hp));
 }
 
 /** The ritual tile is live at night with a creature that is not enchanted within reach (the server still checks
