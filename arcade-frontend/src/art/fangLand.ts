@@ -118,15 +118,31 @@ export const NEST_SLEEP = { hollow: HOLLOW_SLEEP_Z, crypt: CRYPT_SLEEP_Z }
 /** The Hollow's cave floor colour (live round 1): as light as the lit rock and ground, so where the server has sun the
  *  floor reads sunlit; shade on it is the drawn shadow only. fangNestParts.test: luma >= HOLLOW_FLOOR_MIN_LUMA. */
 export const HOLLOW_FLOOR_TINT = '#ffffff', HOLLOW_FLOOR_MIN_LUMA = 0.7
-/** A soft wavy front from x -3.6 to 3.6 at local z `z0` (+-`amp`), folding back under the side rocks past |x| 2.2. */
-const wavyFront = (z0: number, amp: number): [number, number][] => Array.from({ length: 25 }, (_, i) => {
-  const x = -3.6 + (7.2 * i) / 24
-  return [x, z0 + amp * Math.sin(x * 1.7 + 0.6) - 1.2 * Math.max(0, Math.abs(x) - 2.2)] as [number, number]
-})
-/** The Hollow's cave floor outlines in its frame [x, z] (z toward the mouth): the rock-coloured floor out to under
- *  the lip, and the dark floor only where the server has shade at all 72 buckets (live round 1, art SH7 rule). */
-export const HOLLOW_LIT_FLOOR: [number, number][] = [[-3.6, -7.6], ...wavyFront(0.42, 0.1), [3.6, -7.6]]
-export const HOLLOW_DARK_FLOOR: [number, number][] = [[-3.6, -7.0], ...wavyFront(-3.5, 0.08), [3.6, -7.0]]
+/** The Hollow's cave floor outlines in its frame [x, z] (z toward the mouth; live round 2, owner's roofed doorway
+ *  2026-12-18). The rock-coloured plate out to under the lip: an irregular rock outline (two wobbles, rounded ends that
+ *  curl back under the side rocks; no octagon corners). The dark floor: the roofed doorway (fangShade DOOR_*: z 0 to
+ *  -3.4, |x| <= 2.1, shade at every sun) and the ground behind it that the server shades at all 72 buckets; it never
+ *  leaves those (fangHollowFloor.test). */
+export const HOLLOW_LIT_FLOOR: [number, number][] = (() => {
+  const pts: [number, number][] = [[-3.6, -7.6]]
+  for (let i = 0; i <= 40; i++) {
+    const x = -3.6 + (7.2 * i) / 40, e = Math.min(1, Math.max(0, Math.abs(x) - 2.3) / 1.3) // 0 inside, 1 at the plate's ends
+    pts.push([x, 0.44 + 0.1 * Math.sin(x * 2.3 + 0.6) + 0.05 * Math.sin(x * 5.3 + 1.1) - 1.6 * (1 - Math.sqrt(1 - e * e))])
+  }
+  pts.push([3.6, -7.6])
+  return pts
+})()
+export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
+  const W = 2.06, back = -3.6, side = (z: number) => W - 0.1 * (1 + Math.sin(z * 2.3 + 0.4)) - 0.05 * (1 + Math.sin(z * 5.7)) // a soft, never-straight side
+  const pts: [number, number][] = [[-3.6, -7.0], [-3.6, back - 0.1]]
+  for (let k = 0; k <= 4; k++) { const a = (k / 4) * (Math.PI / 2); pts.push([-W - (3.6 - W) * Math.cos(a), back + 0.12 * Math.sin(a)]) } // round inner corner
+  for (let z = back + 0.3; z < -0.15; z += 0.3) pts.push([-side(z), z])
+  for (let i = 0; i <= 16; i++) { const x = -W + (2 * W * i) / 16; pts.push([x * 0.97, -0.06 - 0.06 * (1 + Math.sin(x * 2.6 + 0.9)) - 0.4 * (Math.abs(x) / W) ** 6]) }
+  for (let z = -0.3; z > back + 0.15; z -= 0.3) pts.push([side(z), z])
+  for (let k = 4; k >= 0; k--) { const a = (k / 4) * (Math.PI / 2); pts.push([W + (3.6 - W) * Math.cos(a), back + 0.12 * Math.sin(a)]) }
+  pts.push([3.6, back - 0.1], [3.6, -7.0])
+  return pts
+})()
 /** The Crypt's blocking footprints in its own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
  *  [x0, z0, x1, z1, h]. The crypt roof is overhead (never a box): the way in stays open. The Hollow casts and blocks
  *  from one fitted ellipsoid per rock instead (fangNests.HOLLOW_CASTERS, 6b live round 1: no box shadow bands). */

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { HOLLOW_DARK_FLOOR, HOLLOW_FLOOR_MIN_LUMA, HOLLOW_FLOOR_TINT, HOLLOW_LIT_FLOOR, NEST_SLEEP } from "../art/fangLand";
 import map from "./fangMap.json";
 import { nestPlaces } from "./fangNests";
-import { ClientShade, type ShadeMap } from "./fangShade";
+import { ClientShade, doorRects, type ShadeMap } from "./fangShade";
 import { BUCKETS, sunOf } from "./fangSun";
 
 const inside = (poly: [number, number][], x: number, z: number) => {
@@ -18,7 +18,7 @@ const inside = (poly: [number, number][], x: number, z: number) => {
   return c;
 };
 
-describe("Hollow cave floor vs the server's shade (live round 1)", () => {
+describe("Hollow cave floor vs the server's shade (live rounds 1-2)", () => {
   it("the dark floor covers only ground in server shade at all 72 buckets, at both caves", () => {
     const shade = new ClientShade(map as unknown as ShadeMap);
     const suns = Array.from({ length: BUCKETS }, (_, b) => sunOf((b + 0.5) / BUCKETS));
@@ -31,7 +31,21 @@ describe("Hollow cave floor vs the server's shade (live round 1)", () => {
       n++;
       for (const [b, sun] of suns.entries()) expect(shade.depth(x, y, sun, 1), `${p.x},${p.y} local ${lx},${lz} lit at bucket ${b}`).toBeGreaterThan(0);
     }
-    expect(n).toBeGreaterThan(200);
+    expect(n).toBeGreaterThan(300);
+  });
+  it("live round 2: the dark floor covers the roofed doorway (fangShade.doorRects, shade at every sun)", () => {
+    const doors = doorRects(map as unknown as ShadeMap);
+    const caves = nestPlaces().filter((p) => p.model === "hollow");
+    expect(doors.length).toBe(caves.length);
+    for (const [x0, y0, x1, y1] of doors) {
+      const p = caves.find((c) => Math.abs((x0 + x1) / 2 - c.x) < 0.01)!;
+      let inn = 0, all = 0;
+      for (let x = x0 + 0.15; x <= x1 - 0.15; x += 0.2) for (let y = y0 + 0.15; y <= y1 - 0.15; y += 0.2) {
+        const lx = (p.mirror ? -1 : 1) * (x - p.x), lz = -(y - p.y) + NEST_SLEEP.hollow;
+        all++; if (inside(HOLLOW_DARK_FLOOR, lx, lz)) inn++;
+      }
+      expect(inn / all).toBeGreaterThan(0.9); // all but the rounded corners and soft sides (there the plate is rock-coloured: safe)
+    }
   });
   it("the floor out to the lip is the ordinary rock colour (never drawn darker than lit ground) and reaches the dark floor", () => {
     const c = new THREE.Color(HOLLOW_FLOOR_TINT);
