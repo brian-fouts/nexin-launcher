@@ -702,6 +702,14 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   south opening still keeps it shaded: the level-designer re-runs the nest-shade check at all 72 sun buckets (noon sun
   is due south at up to 50°) and deepens the overhang or the sleep spot where a bucket fails. The sleeping vampire and
   the lie-down must be visible from the default game camera at every spot (review shot per nest).
+- **Shade beats seeing the sleeper (ruling 2026-12-18, supersedes "visible at every spot" above):** the camera (due
+  south, 48.6°) and the noon sun (due south, ≤ 50°) are one line, so a sleeper the camera sees at noon is lit at noon.
+  What is drawn must read as shaded (SH7, 1.4a: inside the mouth ≤ 0.06, the darkest place on screen). So the sleeper
+  lies **deep under the roof/capstone, past the noon line of sight**, on ground that reads as dark. At noon the player
+  sees the nest's roof and the HUD says "Asleep: the Hollow"; in the morning, afternoon, dawn and dusk the sun comes
+  from the side, so the mouth reads dark and the sleeper may show in it. No see-through roof, cutaway or outline (none
+  asked; the owner decides that). Review shots: each nest at noon (the mouth dark, the sleeper hidden or in shadow)
+  and at about 30% and 70% of the day (the sleeper in the dark mouth).
 - **Left for 6b (round 3 review):** drag hips bob 3.3 cm (limit 1 cm): flatten; the drained neck stain reads bright red
   in sunlight (`drained-body-side.png`): darken it to dried `#3e0a0c` at roughness ≥ 0.6; the feed demo should show
   the pale blend within the loop the owner sees; check the jitter flags on attack, die, feed and cover frame by frame.
