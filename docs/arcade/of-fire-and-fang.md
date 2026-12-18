@@ -1838,6 +1838,29 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    end-of-match summary (who was caught outside, what broke, how the nest was found) from a server event log, with a
    test. game-designer math check vs the step 1 table (bot skill levels). The step 9 deploy goes to the owner for a
    playtest; notes feed step 10.
+   *As built (game-dev 2026-12-18):* `arcade/games/fang_bots.py` (mixin `BotBrains`). **I3:** every bot thinks on
+   its own slot (`tick % 5 == slot`, dealt in seat order: 12 bots = 3/3/2/2/2 a tick), steering along its path
+   between thinks. **K1:** vampire bots now see through their own store (`knowledge(pid).live`: their eyes and their
+   creatures') and remember through it, no longer the coven's whole sight; human bots act on detection (step 6) and
+   on notices that reached them (`k.news`). **Humans by day:** a build plan (bell, tower, torch, tower, torch,
+   brazier, tower, torch round the village centre), one own site at a time, paid only when the stock keeps a spare
+   (25 wood, 5 stone: never starve the economy), built by a worker follower the bot takes and lets go once it is built; no new site in the last 60 s
+   before dusk (x f), so the step 6 recall finds everyone at work; by night the step 6 huddle in the light. **Missing:** a hero bot that has heard a notice rings a bell it stands by, else (by day) walks to the place
+   the notice names (search, 40 s); no dogs (after v1). **Vampires:** step 6 feeding / hiding / going home to sleep,
+   plus (night) walking to a wild creature it sees within 30 m and enchanting it (room under the cap, blood >= 70%,
+   a dark way); by day its bears / boars batter the nearest wall or gate the coven knows (80 m), its wolves hunt
+   (one kill a day). Not built: vampire bots seeking day shade near humans beyond the SH5 young layer (they sleep by
+   day), bot nest raids / burns. **Burning a nest (N9, game-designer round 1):** the hero's I order (Burn nest): by
+   day, within 4 m of a nest spot or its doorway lip, 20 wood paid at the start, 20 s (x f) standing still; a move or
+   a blow breaks it (wood spent). Then that spot's roofed shade is gone until dusk: `sunlit` (the one sun test) is
+   true there, the sleeper wakes ("Your nest is burning" in its HUD hint slot) and must flee; humans get "The nest
+   burns". **Results story:** `match_log` (caught outside at night / in the sun, buildings broken and by what, a nest
+   found by a raid once a day, a nest burned, a bell rung for the missing) -> `summary()["story"]`, at most 6 lines,
+   shown under the tables as "How it went" (`summaryStory.ts`, text only). **B2 / P1:** T1 max-load (12 bots
+   thinking) on a Pi 5 (lab-node-1, ssh, the same code): median 4.73 ms, max 5.65 ms; RSS 31.4 MiB, growth over a
+   200-tick max-load match 1.5 MiB; tracemalloc peak 4.8 MiB (P2 <= 60 MB). Both under P1's triggers (8 ms,
+   100 Mi), so the pod stays 250m / 128 Mi, limit 384 Mi. Mac T1: see the test print (the Mac was under load 10-25
+   during this step). For the game-designer: BUILD_PLAN and SPARE, ENCHANT_LOOK 30 m / ENCHANT_BLOOD 70%, search 40 s.
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
     validator, using the owner's playtest notes from the step 9 deploy. Done means (numbers in the doc): night

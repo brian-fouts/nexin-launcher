@@ -66,6 +66,9 @@ export const UPDATES: Record<string, Updates> = {
       'Enchanted beasts serve vampires by day',
       'Bodies left out point to the nest',
       'Raid a sleeping vampire by day',
+      'Smarter bots on both sides',
+      'Burn a vampire nest by day',
+      'How the match went, at the end',
     ],
     new: [
       { date: '2026-12-18', items: ['Workers and soldiers follow your hero', 'Vampires feed, burn, sleep, hide kills', 'Build: rotate, repeat; walk-in nests', 'Fog: last seen, towers, bells, reports', 'Missing townsfolk get noticed'] },
