@@ -578,3 +578,37 @@ CL5 Design hooks for the game-designer (numbers + rules, not built until a step 
    torches/braziers (act with S2 checks; light list update ≤ 1 tick), nests in deep shade as defence, humans
    lighting the nest area, flares/thrown torches revealing a radius. Each added verb gets an S2 row and a leak case.
 
+
+### RO / FO: rotate while placing (step 6b) and followers (step 6c) (cto, mode=plan 2026-12-18)
+
+Keys today (fang.ts): humans have B build, 1-9 picks (popover open), F follow, G gather, E build sites, T hunt, H hold,
+Q ring, X strike, R turn (picked piece only); F/H/N as vampire acts never fire for humans (the order branch returns
+first). So 6c reuses F/H/E with no clash. Shift is free on keys (it is only read on the mouse, as the wall run).
+
+RO1 Facing `f` in 0-3 on the place act (S1: an int in 0..3, else a no-op; the old `r` field is dropped, not aliased).
+   Server: `along_x = f % 2 == 0`; the nav footprint, the SH2 shade box and the occluder all come from the swapped
+   (w, d), so every box stays axis-aligned (SH7, no rotated boxes). `f` only picks the door/ladder side (`_door` uses
+   it, no longer "the side facing the village") and the model's yaw.
+RO2 Tests: for every kind and f 0-3, nav cells touched == footprint (I1), the shade box sits on the footprint, and
+   `shade_layer` incremental == full recompute after building one of each facing (SH4). Vitest: each kit model at
+   yaw f·90° fits inside the swapped box + 0.3 m (asymmetric models: storehouse door, gate, tower ladder).
+RO3 Wheel: listened to only while a piece is picked, `passive: false` + preventDefault then (no page scroll), and one
+   step per wheel notch (accumulate deltaY to ±100, so trackpads don't spin it). No camera zoom on the wheel.
+FO1 S2 follow (the `follow` act carries a villager id or none):
+   - the id is an int, a living human-side worker/soldier, within COMMAND_R of the player's living hero, and in that
+     player's current view (today: own-side rows; from step 7 the K1 rule) — else the same no-op as a missing id (S3)
+   - a villager follows at most one hero; the plan states whether F takes another hero's follower (shared control) and
+     a test pins it
+   - Shift+F = the step 5 crew rule; H unfollows only this player's followers
+   - per player ≤ 4 follow/hold acts a second (InputLimiter); followers per hero capped (≤ 20, module constant)
+FO2 Actions through a follower: the follower is chosen and the cost paid in the same server call; no follower = no
+   cost, no site, and `noorder` goes to that player only (fx `to`). Its text never depends on enemy units (no
+   "your follower was killed" from an unseen kill: CL6 decides when a loss becomes known).
+FO3 Leaks: the follower count and list cover own units only. From step 7, a follower that dies out of every human's
+   sight stays counted until the CL6 notice reaches this player (test then).
+FO4 Tick cost: following must not turn into one A* per follower per think:
+   - a follower re-requests a path only when the hero moved ≥ 3 m since its last request AND the straight line to its
+     slot is blocked on the nav grid (DDA, ≤ 30 cells); else it steers straight to a formation slot around the hero
+   - ≤ 1 follow path request per hero per think (the group shares the leader's path, each with its slot offset)
+   - test: 6 heroes × 10 followers walking for 20 s at max load: path expansions ≤ BUDGET every tick, T1 median
+     unchanged within +0.3 ms Mac, every follower within 8 m of its hero after the hero stops for 3 s
