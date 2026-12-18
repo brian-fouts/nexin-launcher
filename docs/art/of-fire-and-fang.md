@@ -1622,6 +1622,32 @@ oat gambeson tone.
   - `src/mixamo-on-rig.glb`: the unedited clips on the rig, for the W3 record.
   - Local recordings (side/front/game, 15 fps) and the hero/worker line-up: the artist's report.
 
+**F2a-R review (art-director, 2026-12-18, main 78fb3dec): FAIL fix=artist (round 1 of the rework).**
+Evidence: side/front/game walk + stand-still strips, frames side f010, front f003, face.png, lineup-front.png.
+- PASS 2 (walk): one Standard Walk at 1.53 m/s. Heel strike, pelvis and shoulder counter-rotation, arm swing, head
+  level, no high knee lift; natural from side, front and game. Step 0.89 m accepted (it fits 1.53 m/s).
+- PASS 3 (crotch): at full stride (side f010, front f003) nothing rides between the legs and the hem hangs level.
+  The wedgie is fixed.
+- PASS 5 (helmet): a deep, scratched iron bowl with rivets and a sloped brim; it reads as a helmet, not a hat.
+- PASS 6 (idle stance): upright, arms close. Budget item 7 not re-checked (artist reports unchanged).
+- FAIL 1/4 (grown fighting man, fitted kit): the face reads ~30 with stubble (good), but the body now reads as a
+  costume again for different reasons:
+  - Below the belt the skirt flares out sideways into a puffy, ruffled peplum (front f003, lineup), like a tutu or a
+    pantomime page. Make the panels fall straight down from the belt: A-line flare ≤ 10°, padded but flat, the
+    quilting channels running vertically into the hem, no ruffle.
+  - The legs are skinny black leggings. Use brown/grey wool hose with some thickness (+10-15% leg girth over bare),
+    a crease at the knee, and boots to mid-calf with the hose bloused into them.
+  - The wear doesn't show at Menagerie distance. Raise the grime at the hem, cuffs and elbows and the mud on the
+    boots until it reads at the framing of the live screenshot (character ~70% of the panel height).
+- FAIL (mesh/texture defect): the coif edge is a jagged sawtooth across both cheeks and the jaw, with a bare skin
+  strip below the ear and down the neck (face.png, all three views). The owner zooms in the Menagerie. Fix it with a
+  clean, smooth coif edge framing the face (cheek to under the chin), the neck covered by the coif or the gambeson
+  collar, and no skin gaps.
+- FAIL (prop fidelity, README): the idle spear hand slides ~9 cm along the shaft with each breath. The hand stays
+  on its grip point (≤ 2 cm): parent the spear to the hand and let the shaft move, or remove the breath from that arm
+  chain.
+- Keep as is: the walk clip, the face, the helmet, the split hip-weighted skirt weights (only the shape changes).
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
