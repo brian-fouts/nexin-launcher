@@ -148,6 +148,13 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - 2026-12-17, what reveals a hidden vampire:
   > "vampire touching distance should reveal it, attacking too. but only for the character involved. there is no
   > shared fog of war in the shadows"
+- 2026-12-18, followers do the hero's work (steps 6b-6c):
+  > "as a human, i need to be able to instruct a worker/soldier to follow me"
+  > "when i attempt to do an action, that action is performed by a human that is following me. right now, any human
+  > will do. in the future i might want to be specific about what human does what"
+  *After step 6c (not planned yet):* choosing which follower does which action.
+- 2026-12-18, rotating buildings (step 6b):
+  > "i don't appear to have the ability to rotate structures that i want to be placed"
 
 ## Rules
 
@@ -800,6 +807,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
 - Enchanting: the vampire performs the ritual on a wild creature at **night** (it is out); its enchanted creatures
   are what the vampire player controls by **day** (Rules default). That is how v1 reads "Day: enchant and control".
 - Controls: WASD = movement only; mouse aims/selects; command bar for follow / gather / build / hold (keys off WASD);
+  from step 6c the hero's acts are carried out by a follower (F picks one, Shift+F all near you);
   building choices in a **Build popover** (shop-is-a-popover rule), never in the bar. Esc closes it.
 - HUD (shared `hud.ts`, fixed size): top bar = clock + phase + time-to-next-phase, human resources food/water/wood/
   stone, vampire blood meter + level. Every message (bell direction, "evidence found", sun warning, night falls)
@@ -1295,6 +1303,42 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      They cast no shadow and add no server shade or collision (SH10 and the mask unchanged). **Gaps:** nest rock
      casts no drawn shadow and units can walk through the model's side rocks and crypt walls (both need server
      occluder boxes + an SH10 re-check); hollow-tree and cellar spots wear the nearest 4a piece.
+6b. **Rotate every building while placing** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner
+   2026-12-18 (Owner answers). Today R turns only walls/gates and nothing tells the player. *Default:* 90° steps,
+   4 facings (0/90/180/270), for every kind: R or the mouse wheel (wheel is free in Fang, no zoom) turns the picked
+   piece; the ghost shows it. The place act sends facing `f` 0-3 (S2: anything else is a no-op); server keeps
+   axis-aligned boxes (`along_x = f even`), so footprint, nav cells and shade boxes stay SH7-legal with no rotated
+   boxes; the model and its door side (storehouse, gate, tower ladder) follow `f`. Free-angle rotation is not
+   planned (would need rotated shade/occluder boxes and nav footprints, a cto item); owner can ask for it.
+   While a piece is picked, the HUD hint slot shows "R / wheel: turn, Esc: drop". Tests: `fangVillage.test.ts`
+   facing cycle for every kind and wheel up/down, footprint swap for 2x1/3x2 kinds, `fangHud.test.ts` hint lands
+   in the hint slot (never over the view); `test_fang_village.py` place with f 0-3 (door side, footprint), bad f is
+   a no-op. Updates: "Rotate buildings while placing them" -> `new` on deploy.
+   Done means: on the live game, a picked storehouse/tower/wall turns on R and on the wheel, is placed as shown, and
+   the hint slot names the keys.
+6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
+   (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model:
+   - **F** (never WASD): the villager under the cursor (worker or soldier, within COMMAND_R, one the hero can see,
+     fair perception) follows you; with none under the cursor, the nearest free one does. **Shift+F**: everyone
+     near you (the step 5 behaviour). **H** hold: your followers stand (and stop following). The follower count
+     shows in the bottom panel status slot.
+   - **Actions go to one follower** (*default*, "any human will do"): placing a building, E build sites, G gather,
+     T hunt, upgrade: the nearest suitable follower (a worker for economy acts) does it. Build: it builds, then
+     comes back to follow. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then pays.
+     Q ring stays the hero's own act. Soldiers in the group keep guarding you.
+   - **No follower:** nothing happens and nothing is paid; the reason goes to that player's HUD message line
+     (fx `noorder`): "No one is following you: F near a villager", or "No worker follows you" when only soldiers do.
+     A building is not placed (no unbuilt paid site waits).
+   - Bots: human bots keep assigning jobs directly (no hero needed); untouched until step 9.
+   Tests: `test_fang_village.py`: F picks the cursor villager, else the nearest free one; Shift+F all within
+   COMMAND_R; an act with followers moves exactly one follower; build follower returns to follow; gather follower
+   leaves the group; no follower -> no-op, no cost paid, `noorder` to that player only; soldier-only group refuses
+   economy acts; S2 bad ids/out-of-range are no-ops; F on a villager the hero can't see is a no-op (K2).
+   `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
+   Updates: "Workers and soldiers follow your hero" -> `new` on deploy.
+   Done means: on the live game, F on one villager makes only that one follow; a placed wall is built by that
+   follower, who then follows again; with no follower, placing does nothing and the HUD message line says why.
+   *After this step (owner, "in the future"):* choosing which follower does which action.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
    (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.
