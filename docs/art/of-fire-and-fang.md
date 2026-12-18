@@ -2333,6 +2333,37 @@ weights and at most 5 helper bones change.
 6. Joints ≤ 70, influences ≤ 4, art-check and art-budget pass, GLB within F1 budget. Gaits and hands from F3/F4
    unchanged.
 
+**F5 artist round 1 (2026-12-19, girl dress + the man's jog ruling; for art-director review):**
+- Weights as briefed:
+  - Waist to hip line: pelvis/spine only.
+  - Below: thigh ≤ 0.35 on the side columns only. Centre front/back carry no thigh weight.
+  - No shin or foot weight anywhere on the skirt; ≤ 4 influences.
+  - The hip pouches copy the nearest skirt vertex.
+- 5 helpers, 60 joints:
+  - `skirt_F`, `skirt_B`, `skirt_L` and `skirt_R` swing from the waist.
+  - `skirt_F2` is the knee-to-hem panel under `skirt_F`.
+- Keys baked per frame by a solver on the deformed mesh, then smoothed. There is no runtime cloth. Rules:
+  - Shins and boots stay inside the hem by ≥ 3 cm; the knees only need to be covered.
+  - Standing clips swing ≤ 46° per panel (a swishing bell, never a horizontal flare), and neighbouring panels swing
+    together (no split at the diagonals).
+  - Squats (fill, pick, butcher, mine): the front lies along the thighs, the cloth below the knee hangs plumb, and
+    the extra hem pools under the ground. The bucket and hands are outside it.
+  - Die: every panel falls toward the ground, and the hem sinks ≤ 3 cm.
+  - Idle keys are all zero, so it is unchanged.
+- Budget: game GLB 602,288 bytes (cap 614,400). Rotation keys that linear interpolation rebuilds within 0.05° are
+  dropped (helpers within 0.5°). The jitter list is identical to the F4 baseline.
+- Open for the ruling:
+  - Jog: the skirt reads as a wide swishing bell; the boot shows under the hem, never through it.
+  - Die 1.0-1.5 s: while her legs are in the air the skirt still forms a short cone. She lies flat from 1.7 s.
+- **Man's jog (live FAIL above):** keyed into `run`, and the ankle path is unchanged, so the foot plant at 3.0 m/s
+  and the loop seam are as before.
+  - Torso (Spine to Neck) 4-6°, level gaze.
+  - Hips +2 to +4 cm: knee-limited, never straight. Stance knee 135° to 148° interior.
+  - Elbows 90° with the forearm swing scaled 0.75 at the sides.
+- Stages:
+  - `~/nexin-art-work/fang/workers/F5/villagers-only/art`: live + 4 worker glbs, for arcade-frontend.
+  - `.../F5/stage-matchmaker-only/art`: the Deploy B stage + F5.
+
 ### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
 
 **Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
