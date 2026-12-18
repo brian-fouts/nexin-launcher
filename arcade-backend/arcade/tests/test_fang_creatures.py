@@ -678,3 +678,26 @@ def test_the_verify8_wolf_runs_off_after_a_failed_ritual(monkeypatch):
         g.step(1 / g.TICK)
     assert math.hypot(w.x - x0, w.y - y0) >= 15.0
 
+
+def test_a_battered_wall_sends_a_hit_only_to_those_who_see_it():
+    """Step 8 re-check: each bear / boar blow on a wall or gate is a "bhit" fx (the client shakes the wall ~0.1 s, art:
+    a shake only). K1: it reaches the beast's owner, whoever sees the beast, or whoever has the wall in sight range
+    now; a hero far off in the village gets nothing."""
+    g, v, c = owned_setup("bear")
+    bid = g.add_building(FAR[0] - 1, FAR[1] + 1.2, FAR[0] + 1, FAR[1] + 2.2, 2.5)
+    b = g.buildings[bid]
+    b.hp = b.max = fv.HP["wall"]
+    g.vknown.add(bid)
+    h, v1 = unit(g, "h0"), unit(g, "v1")
+    assert math.hypot(h.x - FAR[0], h.y - FAR[1]) > 60 and math.hypot(v1.x - FAR[0], v1.y - FAR[1]) > 60
+    g.command("v0", {"t": "attack", "u": c.uid})
+    g.fx = []
+    run(g, 2.5)
+    hits = [e for e in g.fx if e["k"] == "bhit"]
+    assert hits and all(e["b"] == bid and e["a"] == c.uid for e in hits)
+    e = hits[0]
+    assert g.fx_visible("v0", e)  # its own bear
+    assert not g.fx_visible("h0", e) and not g.fx_visible("v1", e)  # nobody else sees that wall
+    at(g, h, FAR[0], FAR[1] + 8)  # the hero walks up: the wall is in its sight
+    g.step(0.0)
+    assert g.fx_visible("h0", e)

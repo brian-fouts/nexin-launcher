@@ -946,9 +946,30 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             return e["to"] == pid
         if k == "arrow":
             return me.side == HUMANS or e.get("a") in self.live_ids(pid) or e.get("tg") == me.uid
+        if k == "bhit":
+            return self.bhit_seen(pid, e)
         if "side" in e:
             return e["side"] == me.side
         return False
+
+    def bhit_seen(self, pid, e) -> bool:
+        """A building hit (the wall shake) reaches a player who sees that building now (K1: within their eyes' sight
+        range, or a manned tower's for the humans), or who sees the attacker, or whose own unit or creature it is."""
+        from .perception import TOWER_ADD
+        b = self.buildings.get(e.get("b"))
+        a = self.units.get(e.get("a"))
+        if b is None:
+            return False
+        if a is not None and (a.pid == pid or a.uid in self.live_ids(pid)):
+            return True
+        eyes = self.eyes(pid)
+        if not eyes:
+            return False
+        side = eyes[0].side
+        r = self.sight_range(side)
+        if any(self._rect_dist(b, u.x, u.y) <= r for u in eyes):
+            return True
+        return side == HUMANS and any(self._rect_dist(b, t.cx, t.cy) <= r + TOWER_ADD for t in self.towers())
 
     def bots_only(self) -> bool:
         """No human holds a seat (a bot standing in for one still counts as that human's)."""

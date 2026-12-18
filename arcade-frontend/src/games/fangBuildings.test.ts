@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
 import { readFileSync } from "node:fs";
 import { BOX_SLACK, BELL, BERRY_STEPS, FANG_BOXES, buildingModel, modelBounds, type FangBuild, type FangState, type FangTier, type PartKey } from "../art/fangBuildings";
-import { Batch, KIT_KIND, MAX_ARROWS, STICK_S, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
+import { Batch, KIT_KIND, MAX_ARROWS, SHAKE_M, SHAKE_S, STICK_S, shakeOffset, batchable, STAGE_H, VillageView, arrowAt, stuckIn, arrowGeometry, berryFill, gateStep, ghostGeometry, lookOf, placeOf, type Kit } from "./fangBuildings";
 import { BOX, BUILD_SHOP, KINDS, type BuildingRow, type Kind } from "./fangVillage";
 
 const PARTS: PartKey[] = ["bark", "plank", "stone", "roof", "iron", "bronze", "pitch", "flame"];
@@ -195,6 +195,30 @@ describe("VillageView: instanced, incremental (cto R1, B1)", () => {
     for (let t = 1.5; t < BELL.seconds + 0.5; t += 0.05) v.update(t * 1000, 0.05, () => false);
     expect(tilt()).toBeLessThan(1e-3);
     v.dispose();
+  });
+  it("step 8: a beast's blow (fx bhit) shakes the wall and the gate (leaves too) ~0.1 s, then they stand exactly where they were", () => {
+    for (const kind of ["wall", "gate"] as Kind[]) {
+      const v = new VillageView(testKit(), () => 0);
+      const w = row(kind, 300, 200);
+      v.setBuildings([w]);
+      const xs = () => v.matrices(w.bid).map((m) => m.elements[12]);
+      v.update(0, 0.016, () => false);
+      const rest = xs();
+      v.shake(w.bid, 1000);
+      let moved = 0;
+      for (let t = 1.005; t < 1.1; t += 0.01) {
+        v.update(t * 1000, 0.01, () => false);
+        moved = Math.max(moved, ...xs().map((x, i) => Math.abs(x - rest[i])));
+      }
+      expect(moved).toBeGreaterThan(0.01);
+      expect(moved).toBeLessThanOrEqual(SHAKE_M + 1e-9);
+      v.update((1 + SHAKE_S + 0.02) * 1000, 0.02, () => false);
+      expect(xs()).toEqual(rest);
+      v.shake(999, 2000); // an unknown building: nothing
+      v.dispose();
+    }
+    expect(shakeOffset(0)).toBe(0);
+    expect(shakeOffset(SHAKE_S)).toBe(0);
   });
   it("Batch: one mesh holds every geometry and instance, grows past its start sizes, frees removed instances", () => {
     const g = new THREE.Group(), b = new Batch(new THREE.MeshBasicMaterial(), true, g);

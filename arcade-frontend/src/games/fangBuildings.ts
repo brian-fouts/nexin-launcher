@@ -28,6 +28,14 @@ export const MAX_ARROWS = 64;
 export const GHOST_OK = "#d8c8a0", GHOST_POOR = "#c0504a";
 export const STICK_S = 4;
 export const GATE_OPEN_R = 3.5;
+/** A blow on a wall or gate (fx "bhit"): the building shakes this long (s), this far (m) side to side (art ruling: the
+ *  hit shows as a wall shake only, no debris, no particles). */
+export const SHAKE_S = 0.1, SHAKE_M = 0.05, SHAKE_HZ = 30;
+/** The shake's sideways offset (m) `age` s after the blow: a fading wobble, 0 at the start and from SHAKE_S on. */
+export function shakeOffset(age: number): number {
+  if (age <= 0 || age >= SHAKE_S) return 0;
+  return SHAKE_M * Math.sin(2 * Math.PI * SHAKE_HZ * age) * (1 - age / SHAKE_S);
+}
 /** Instances an InstancedMesh starts with (it doubles when full). */
 const CAP0 = 8;
 
@@ -169,6 +177,7 @@ export class VillageView {
   private gates = new Map<number, number>(); // bid -> opening 0..1
   private bells = new Map<number, number>(); // bid -> rung at (s)
   private ringing = new Set<number>();
+  private shaking = new Map<number, number>(); // bid -> hit at (s)
   private proxies = new Map<FangBuild, THREE.BufferGeometry>();
   private bush: ReturnType<typeof berryBush> | null = null;
   private leaves: THREE.InstancedMesh | null = null;
@@ -276,7 +285,7 @@ export class VillageView {
   private unplace(bid: number, p: Placed, gone = false) {
     for (const [bk, key] of this.slots(bid, p)) this.batches.get(bk)?.remove(key);
     this.placed.delete(bid);
-    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); }
+    if (gone) { this.gates.delete(bid); this.bells.delete(bid); this.ringing.delete(bid); this.shaking.delete(bid); }
   }
 
   /** The hidden shadow box of a proxy-casting kind (SH7: the gate and watchtower cast their server box). */
@@ -354,6 +363,20 @@ export class VillageView {
       tg: e.h && e.tg !== undefined ? e.tg : undefined });
   }
 
+  /** fx "bhit": a placed wall or gate shakes for SHAKE_S (the server sends it only to those who see the wall, K1). */
+  shake(bid: number, now: number) { if (this.placed.has(bid)) this.shaking.set(bid, now / 1000); }
+
+  /** Moves a building's instances (its parts, then its moving parts on top) to `m` (the shake; p.m puts it back). */
+  private moveTo(bid: number, p: Placed, m: THREE.Matrix4) {
+    for (const [k, g] of Object.entries(p.model.parts) as [PartKey, THREE.BufferGeometry][]) {
+      if (k !== "flame") this.batch(`${k}:${p.casts ? 1 : 0}`, this.kit.mats[k], p.casts).set(`${bid}|`, g, m);
+    }
+    const base = p.m;
+    p.m = m;
+    this.pose(bid, p);
+    p.m = base;
+  }
+
   /** fx "bell": the bell swings. */
   ring(bid: number, now: number) { if (this.bells.has(bid)) { this.bells.set(bid, now / 1000); this.ringing.add(bid); } }
 
@@ -387,6 +410,15 @@ export class VillageView {
       if (!p) continue;
       const next = gateStep(open, near(p.cx, p.cy, GATE_OPEN_R), dt);
       if (next !== open) { this.gates.set(bid, next); this.pose(bid, p); this.casters++; }
+    }
+    for (const [bid, at] of this.shaking) {
+      const p = this.placed.get(bid);
+      const age = t - at;
+      if (!p) { this.shaking.delete(bid); continue; }
+      if (age >= SHAKE_S || age < 0) { this.moveTo(bid, p, p.m); this.shaking.delete(bid); continue; } // at rest again
+      const [dx, dz] = toScene(1, 0); // sideways along the map's x axis
+      const off = shakeOffset(age);
+      this.moveTo(bid, p, new THREE.Matrix4().makeTranslation(dx * off, 0, dz * off).multiply(p.m));
     }
     for (const bid of this.ringing) {
       const p = this.placed.get(bid);

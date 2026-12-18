@@ -533,6 +533,7 @@ class VampireCore:
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
+                self.emit("bhit", b=b.bid, a=u.uid)  # step 8 re-check: the wall shakes (art: a shake only), K1 in fx_visible
                 if b.hp <= 0:
                     self.log_broken(b, u)  # step 9: the results story
                     self.destroy_building(b.bid)
