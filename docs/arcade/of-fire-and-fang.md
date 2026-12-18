@@ -958,6 +958,116 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
   "seen in the north torch pool", "found by touch in the storehouse shadow", "<n> killed by an unseen vampire in
   the shade of <building>", "east wall: 4 m unlit between torches".
 
+**N15. Wings** (game-designer, plan step W1, 2026-12-18; after v1 unless the owner pulls it in). Math only; D = the
+claw strike (10 + 3L) x k_V (x0.5 starving), one a second, the first 1 s after engaging (N5). Times x f, reach and
+arcs not. Every number re-derives by hand from these formulas.
+- **Stages by level (N6 pacing, XP cumulative 1 / 3 / 5 / 8 / 11):** **S1 L3-4** (`fang-vampire`, no wing acts),
+  **S2 L5-6** (Wing strike), **S3 L7-8** (Wing sweep too). Good play (1.5 human feeds a night) reaches L5 after night 2
+  and L7 after night 6; top play (2) L5 after night 2, L7 after night 4, L8 after night 6. With matches of 3-6 cycles
+  (N9), S2 is the normal mid-match unlock (one new verb, with ≥ 1 night to learn it before S3) and S3 is a late
+  reward seen only by good or top play. Turned L1-2 vampires (after v1) are S1. Not L4 for S2: that is night 1, so
+  wings would be there nearly all match and grow nothing.
+- **Wing strike (S2+, key Q):** one foe in reach, 0.5 x D, lands 0.5 s after the press (the flare), cooldown 4 s from
+  the press. +12.5% of claw dps. **Reach 3 m** centre to centre (claws 2 m).
+- **Wing sweep (S3+, key G):** every foe in the 180° arc in front of the vampire within 3 m, 0.5 x D each, lands 0.5 s
+  after the press, cooldown 10 s. Strike and sweep have separate cooldowns and may land in the same second.
+- **What a wing may hit:** what a claw strike may hit (`_foes`: seen or revealed humans, herd animals, hostile
+  creatures), never buildings (N10 turtle counter), never the vampire's own creatures, **never a posted archer**
+  (it stands 8.2 m up; a tower is 4 m across, so 3 m from its base would otherwise reach the post and kill N8's
+  defence), and **not through a wall or gate** (a solid building on the line between the two centres blocks it;
+  a human 1 m behind a 0.6 m wall stays safe, as with claws). Every wing hit goes through `hurt()` like a blow
+  (count_hit, kill credit, dmg_log, breaks a burn or build channel; the step 10 R1 lesson).
+- **A press with nothing in reach does nothing and starts no cooldown**; the HUD hint slot says "Nothing in wing
+  reach (3 m)". Being hit plays the wing flinch and resets no cooldown.
+
+**TTK with wings** (k_V = 1; whole strikes; wing opener at 0.5 s; worker / soldier / hero 30 / 50 / 80 HP):
+
+| Level | Stage | HP | D | Wing hit | Claws only | With wings | 2 tower archers kill it | 4 melee soldiers vs it: blood lost / s, claws -> wings |
+|---|---|---|---|---|---|---|---|---|
+| L5 | S2 | 135 | 25 | 12.5 | 2 / 2 / 4 s | 1 / 2 / 3 s | 17.9 s (same) | 120 / 8 s -> 120 / 8 s |
+| L7 | S3 | 165 | 31 | 15.5 | 1 / 2 / 3 s | 0.5 / 1 / 2 s | 23.9 s (same) | 120 / 8 s -> 84-96 / 6-7 s |
+| L8 | S3 | 180 | 34 | 17 | 1 / 2 / 3 s | 0.5 / 1 / 2 s | 25.9 s (same) | 120 / 8 s -> 60-72 / 4-5 s |
+
+- Archers: unchanged by construction (posted, out of reach; field bows stand at up to 25 m).
+- "Killed by 4 melee soldiers" in N5 (5 / 6 / 8 s) is their time to kill a vampire that does not fight back. A
+  vampire that does fight back (soldiers in reach from t = 0, the vampire takes the weakest first) already wins at
+  L5+ with claws: it loses 120 blood (of 135-180). Wings change nothing at L5-6 (12.5-14 leaves a soldier at 2
+  claws) and cut the loss to 60-96 at L7-8 (range = sweep catching 2 or 4 of them). The hero + 2 soldier bot party:
+  L7-8 loss 92 -> 50-64. So **S3 is a melee finisher**; it does not touch walls, towers or the sun.
+- **A lit 1v1 huddle (hero, 2 soldiers, 8 workers, all in reach, 44 dps) still kills the vampire at every level**:
+  L5 in 4 s, L7 in 5 s, L8 in 6 s (was 5). Wings take 1-3 more of them first (L8: 4 -> 6 weakest-first). The
+  huddle stays the defence; the bot threat cap (threat x 6 s ≤ 0.5 blood) stays as it is.
+- **Night kill cycle (N8):** a worker kill at L5-6 drops 2 s -> 1 s, T_c 16 -> 15 s: kills per night from the near
+  area (hidden) 8.9 -> 9.3 (+4.5%). Exposure, not T_c, binds in every N8/N10 case, so no wipe time moves.
+
+**N8 prepared margin with wings:** unchanged, because wings hit no wall/gate and no posted archer: 1v1 L8 wood 1.39,
+L8 stone 4.09; k_V 2 L8 stone 2.66; every mix's worst L8 stone ≥ 1.48 (3v1). PASS (≥ 1.2).
+
+**N10 counter matrix with wings (1v1 margins):**
+
+| Vampire \ Human | H1 | H2 | H3 |
+|---|---|---|---|
+| V1 | H 4.02 (unchanged: no building damage) | even 1.00 (unchanged: the storm is used only on an L3, S1) | V 3.03, ≤ 3.17 if exposure stopped binding (T_c x 1/1.045) |
+| V2 | V 1.86 (unchanged) | V ≥ 1.86 (unchanged) | H 4.50 (unchanged: the vampire is not in the day field fight) |
+| V3 | V 1.20 (unchanged) | H 2.00 (unchanged) | H 1.37 (unchanged: wings don't feed) |
+
+V1 gains a little (as the plan expects), only where it already wins; H1 and H2 keep their ≥ 1.2 cells (4.02, 2.00);
+wins per strategy stay V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none wins 3. PASS.
+
+**Interactions (plan defaults confirmed unless marked):**
+- Reveal: a wing hit is an attack: it reveals the vampire to each character it hits, only (CL rule, +5 s). A sweep
+  hitting 3 reveals to those 3.
+- Starving: x0.5 like the claws (wing hit 0.25 D).
+- Ritual: a wing use during the 3 s channel counts as moving (cuts the share, N7). Bots never do it.
+- Feed / drag (open question 2, default yes): the wings may strike while the hands feed or drag. The cost of it is
+  at most one wing strike per 4 s feed, 0.5 D = 12.5-17: no TTK, margin or kill cycle above counts it (wings are
+  used before the feed). **If the owner says no:** that per-feed figure becomes 0 and no table number changes; the
+  press during a feed/drag then does nothing and starts no cooldown (hint "Your hands are busy").
+- Nest: a vampire woken in its nest can use its wings in the nest shade. Storms are only for an L3 (N12; S1), so the
+  raid numbers (N9) don't move. Burning is unchanged (the sun ends the fight, not the wings).
+- Ritual-fail hint (step 10 A2) stays claws only: with wings the creature falls 1-2 s sooner at L5-8 (L7 bear 7 -> 5 s),
+  and every L5+ case is already "you win", so no "run" verdict flips.
+- Sun and the sun hop: unchanged (no flight, glide or speed change).
+
+**Bots (vampire only; human bots unchanged):**
+- Wing strike when a **seen** (Sightings, `_foes`) human is within 3 m and not blocked/posted, after the N12 reaction
+  (1.2 / 0.7 / 0.4 s): first a human the wing hit kills (hp ≤ 0.5 D), else the claw target.
+- Sweep (Normal, Hard; Easy never sweeps) when ≥ 2 seen humans are in the front arc within 3 m.
+- Never during its own ritual; no wing use on animals (the bot feeds on them with claws); the engage, prey and
+  break-off rules (threat cap, BREAK_HITS 2, 50% blood) are unchanged: wings make a fight shorter, not more
+  affordable.
+
+**Keys (checked against `fang.ts` ACT_KEYS and `fangVillage.ts` ORDERS / BUILD_SHOP at f12b431d):** vampire keys
+today X strike, F feed, H hide, N nest, E enchant, C creatures (+ WASD / arrows). **Q and G are free on the vampire
+side.** On the human side Q = Ring bell and G = Gather, but `kd` handles human ORDER_KEYS only for a living human
+(`human()`) and returns first, so they never reach a vampire, as F, H and E already mean different things per side.
+No WASD. Test (vitest): the vampire key set {x, f, h, n, e, c, q, g} has no duplicates and none of w a s d, arrows,
+b, r, escape, 1-9; a human Q still rings and G still gathers.
+
+**Feedback:** S2 line "Level 5: your wings stir. Q: wing strike" and S3 line "Level 7: full wings. G: wing sweep" in
+the HUD info slot; greyed tile with "Level 5" / "Level 7" tooltip until then, greyed while cooling down; the hit
+reads from the animation and the target's flinch (no ring, arc or trail). Summary line for the vampire:
+"<n> taken with your wings".
+
+**Owner questions:** (1) v1 or after: no number here depends on it; in v1 W6's review must land before step 12, and
+step 12's Done means gain the TTK rows above. (2) wings while hands are busy: see Feed / drag; only the per-feed
+figure changes.
+
+**Done means (W5 build, W6 review; the level-designer and game-designer check with numbers):**
+1. Stage = S1 at L3-4, S2 at L5-6, S3 at L7-8 (pytest over L1-8).
+2. Wing strike 0.5 D, reach 3 m, 4 s cooldown (x f), lands at 0.5 s (x f); sweep 0.5 D to each foe in 180° / 3 m,
+   10 s cooldown; both x0.5 starving (pytest per number).
+3. No wing damage to any building, posted archer, own creature or a human behind a wall/gate (pytest each).
+4. A press with no foe in reach, below the stage level, on cooldown, dead, asleep or with a spoofed target: no hit,
+   no cooldown (S2 tests).
+5. `test_fang_balance.py` prints the TTK table above (L5 1/2/3 s, L7 and L8 0.5/1/2 s) and asserts the N8 L8 stone
+   margin ≥ 1.2 in all 36 mixes, unchanged from step 10.
+6. N10 1v1 margins: all 9 cells equal the step 10 values (V1/H3 ≤ 3.17); each strategy ≥ 1 win at ≥ 1.2, none 3.
+7. Lit 1v1 huddle formula: the vampire dies at L5, L7, L8 (asserted), taking ≤ 6 humans at L8.
+8. Bot: no wing use on an unseen/concealed human, during its ritual, or a sweep with < 2 seen in the arc; Easy never
+   sweeps (`test_bot_perception.py`, `test_fang_bots`).
+9. Keys test above passes; the level lines land in the HUD info slot.
+
 ### Step 6b Built (level-designer, 2026-12-18): nest occluders, tuning record
 
 Map hash `367afe74b6397128` (fangMap.json, test_fang.py PINNED_MAP_HASH, fangLogic.ts FANG_MAP_HASH). Economy
@@ -2406,7 +2516,7 @@ code. W3 starts only after F6 is live (Deploy B).
 
 ### Steps (W)
 
-W1. **Numbers brief** (game-designer; -). In "Rules" as **N15. Wings**, every number from a formula: the stage
+W1. **Numbers brief** (game-designer; -; **done 2026-12-18: N15 in Rules**). In "Rules" as **N15. Wings**, every number from a formula: the stage
     levels (pacing from N6); wing strike / sweep damage, reach, arc and cooldown; the new N5 rows (TTK both ways at
     L5/L7/L8 with wings: kills worker/soldier/hero, killed by 2 archers / 4 melee soldiers, who now stand inside
     wing reach); the ritual, feed/drag, hurt, nest and starving rules above confirmed or changed; the N10 counter
