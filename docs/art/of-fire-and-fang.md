@@ -283,6 +283,7 @@ walk** (~1.3-1.6 m/s, for approach/wander) and a **travel gait** at its game spe
 | Worker | idle, walk, run, carry (tool/load in hand), chop (axe on a trunk), strike, hit, die | 5 |
 | Soldier | idle, walk, run, strike (spear), shoot (bow: draw, loose, a visible arrow), hit, die | 5 |
 | Vampire | idle, walk (stalk), run (travel 4.5 m/s), strike (claw rake), hit, die; feed, hide-drag, hide-cover, burn (upper-body layer), lie-down, sleep, get-up | 4a: idle/walk/run/strike/hit/die; the rest in 6 (6.1) |
+| Vampire S2 / S3 (section 8) | every vampire clip above with wing secondary motion; wing-strike (S2+), wing-sweep (S3) | W3 |
 | Bear / boar / wolf | idle, walk, run, attack, batter (bear, boar: shoulder/head into a wall), hit, die | 8 (wolf has no batter: N5) |
 | Herd (red deer) | idle, graze (head down, chewing, steps), walk, trot (3.0 m/s), flee (gallop 5.0 m/s), attack (stag antler butt / hind fore-kick), hit, die | 4a |
 
@@ -619,7 +620,7 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   "laying idle"/"sleeping", "lying down", "getting up". Speed rule (section 4): hide-drag native speed 0.85-1.15 of 1.0 m/s.
 - Hide total = 6 s (N6): drag 3 s (3 m backward) + cover 3 s. The **server moves the vampire and the body** 3 m along
   the drag (or the client's offset ends where the server ends): no snap back at the end (game-dev).
-- No per-level look (none asked): level lives in the HUD (6.4). No auras, no red eyes glow, no hit flash, no damage
+- No per-level look (none asked): level lives in the HUD (6.4). *Superseded for the wings: section 8 (owner 2026-12-18).* No auras, no red eyes glow, no hit flash, no damage
   numbers. Starving (0 blood) shows only through the game's slower speed (playback rate follows speed, section 4).
 - **Shipped (artist, 2026-12-17, round 2 after the art-director's 6.1 review), names for the game-dev:**
   `fang-vampire.glb` clips `feed` (loop 1.07 s: kneeling over the body, one hand down, a 1 Hz pull), `hide-drag` (loop
@@ -1125,7 +1126,7 @@ mane reads from above and at the game camera, drained grade and closed mouths pa
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
-Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); bear/boar/wolf
+Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf
 game variants (8). Terrain: group "Of Fire and Fang" (4a). Stronghold: palisade/gate/watchtower/torch/brazier/bell/
 storehouse with wood and stone tiers (5). Effects: sun burn, nest fire (6, 8).
 
@@ -1728,3 +1729,145 @@ contact and the bucket dip):**
 8. Loop seams clean on chop and fill; no pops between frames.
 9. Joints ≤ 65, art-check and art-budget pass; clip names unchanged; Menagerie Villager and Villager girl `review:`
    names 17a6efea + 7d922f12 (and cd20dd7d from F3).
+
+## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
+
+> art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
+> (f12b431d), step W2; the artist works in W3. Owner rule (2026-12-18): the vampire's look moves toward the winged
+> `vampire-demon` as it levels; "the wings basically function as two extra arms that can perform additional
+> attacks". **No flight.** Supersedes 6.1's "No per-level look (none asked)". Sections 1-4 hold unchanged.
+
+### 8.1 The three stages (one body, wings are the stage signal)
+
+S1's body already carries everything "demon" the owner approved (ash skin, pointed ears, 8.5 cm horn claws, fangs,
+snarl, torn clothes), and S3 is the approved `vampire-demon`, which is the same body with wings. So the **wings carry
+the progression**: none, then small and tucked, then the full approved pair. No stage takes a trait away, and nothing
+is invented beyond `vampire-demon` (no horns, tails, red eyes, bigger body, auras).
+
+| Stage (levels: W1 sets them) | Body | Wings at rest (idle, walk, run) | From the game camera (75 px tall) |
+|---|---|---|---|
+| **S1** `fang-vampire` | today's file, **unchanged** (52 joints, back slits closed) | none | the hunched man in dark clothes, pale head and hands |
+| **S2** `fang-vampire-s2` | S1's body and atlas, with the back of the shirt and waistcoat opened in two slits, the edges torn, as on `vampire-demon` | Albine wings at **0.85x** the `vampire-demon` size, in a **tucked fold**: wrists ≤ 0.10 m above the shoulder line, tips at mid-thigh, the membranes pressed close to the back (a leathery hump on the back, like a short cape) | a dark mass on the back and broader shoulders; no peaks over the head |
+| **S3** `fang-vampire-s3` | the `vampire-demon` body and grade as approved (17Rb-17Rf) | the `vampire-demon` wings at **1.0x** and its rest fold: wrists 0.33-0.39 m above the shoulders (over the bent head), tips just above the ankles | two dark peaks over the head, wings down to the ankles: reads as "the winged one" at a glance |
+
+- **Measured progression** (game camera at default zoom, idle mid-loop, silhouette pixel count, mean of 4 facings:
+  away, toward, left, right): **S2 ≥ 1.12x S1, S3 ≥ 1.30x S1**, and S3's top is above S1's head top. The artist
+  states the numbers.
+- **Light:** membranes dark ash-brown leather (`#4a3a38` albedo, roughness 0.5-0.6 so the moon and torches put a
+  thin specular edge on them), wing bones a little lighter (`#6d6660`), as on `vampire-demon`. They must not vanish
+  into the night: in moonlight (human view) the wing mass separates from the ground by ≥ 0.04 mean luminance or by
+  that specular edge; in a torch pool they read warm-lit leather; in vampire night vision and by day they read like
+  the rest of the body. The hidden look (1.4b: darkened, cooled) and the sun-burn skin darkening (6.2) cover the wings
+  too (same single material). **No glow, no emissive, no rim shader, no translucency, no rings or particles.**
+- Level-up: the model swaps (W4) with no flash, puff or sound effect on the body; the HUD info line carries the news.
+
+### 8.2 Sources and credits (nothing new downloaded)
+
+- Bodies: "Eric Rigged 001" by Renderpeople (CC-BY 4.0) and the wings of "Albine Vampire" by Pebegou (CC-BY 4.0),
+  both already credited. Build from the `fang-vampire` and `vampire-demon` builds (`~/nexin-art-work/vr/scripts`,
+  the art image's `characters/vampire-demon.glb` for the wing mesh, fold and existing `wingstrike` / `hiss` body
+  tracks).
+- Wing-clip bodies: first reuse the Mixamo motion already in `vampire-demon.glb` (`wingstrike` = Zombie Overhead
+  Two-Hand Attack, `hiss` = Zombie Scream, `attack`) and hand keys on the spine. A new Mixamo download only if those
+  can't make 8.3, and only through the private S3 pipeline (never in git).
+- `/credits` (`creditsData.ts`): the Of Fire and Fang Eric line adds "look stages: back slits opened and Albine wings
+  added at S2 (0.85x, tucked) and S3, wing strike and wing sweep clips (Mixamo)"; the Albine line's `usedIn` adds
+  "Of Fire and Fang" and its `what` adds "and Of Fire and Fang's vampire at its later stages".
+
+### 8.3 Clips
+
+**Skeleton (the F6 contract):** S2 and S3 = S1's 52 `mixamorig:*` joints, **same names, same hierarchy, same bind
+pose**, plus the 12 `wing_L_*` / `wing_R_*` joints of `vampire-demon` (64 in all). `mixamorig:LeftHand` /
+`mixamorig:RightHand` unchanged, so F6's final `hide-drag` and its hand-bone anchor play on every stage untouched
+(W3 retargets the final F6 file; it does not edit it). Wing joints carry no body-file tracks: `vampireWings.ts`
+builds one wing timeline per clip at load (as `vampire-demon`), with a per-stage scale and rest fold.
+
+**Every S1 clip on S2/S3, with wing secondary motion** (wings react, never lead; they never lift the body):
+
+| Clip | Wings do |
+|---|---|
+| idle | rest fold; a slow stir with the breathing (wrists rise ~2-3 cm and settle, a membrane twitch) |
+| walk, run | rest fold; wings bob and sway with each step with ~0.1 s lag (wrist bob ±2 cm walk, ±4 cm run), open ≤ 10° in the run's lean; follow-through, not a flap |
+| strike (claw rake) | a small balance flare on the wind-up (≤ 25°), the near wing follows the arm through, refold |
+| hit | the **flinch**: both wings jerk half open (≤ 40% of the flare), the hit side more, in ≤ 0.1 s, then refold over ~0.4 s |
+| die | the **crumple**: wings sag open as he falls, then collapse on the floor beside and partly over him, membranes flat, digits bent; end still; nothing through floor or body |
+| feed, hide-cover | tucked tight, rocking with the pulls / sweeps; never over the victim's head from the game camera |
+| hide-drag (F6) | tucked tight, swaying with the steps; never through his raised arms or the victim |
+| burn layer | clamped tight with an irregular twitch; no wing raised as a sunshade |
+| lie-down, sleep, get-up | folded flat along the back; in sleep the upper wing drapes over the curled body and rises with the breathing; never through the floor or the nest rock (all 3 nests at S3 size, sleeper still in shade per 6.5) |
+
+**New clips** (S2+ `wing-strike`, S3 `wing-sweep`; W1 sets reach and timing, these are the shapes):
+
+| Clip | What a player must see | Timing |
+|---|---|---|
+| **wing-strike** (one wing) | **flare** (both open, the right wider) → one **beat** (a downstroke the body answers: shoulders press down and back, chest lifts, knees give 3-5 cm) → the right wing rises high and **strikes** down-forward, the wrist leading, the tip slashing to chest height in front → **follow-through** (tip on down and in, digits part) → **fold**. The left wing counter-flares for balance. | ~1.2 s; contact at ~0.55 s; folded again by ~1.1 s |
+| **wing-sweep** (both wings, 180°) | **flare** wide (span ~3 m), wind back behind the shoulders → both wings **scythe forward** level at waist-to-chest height through the whole front half-circle, tips crossing in front of the chest; torso crunches forward 15-20°, head dips, knees bend → follow-through → **fold** | ~1.4 s; the sweep crosses the front arc in ~0.25 s around 0.65 s |
+
+- **Reach (art limit, for W1):** the visible tip reaches about **1.9 m (S2) / 2.3 m (S3)** in front of the pelvis at
+  contact (half span + lean). A human at the plan's 3 m would be hit by air. The game-designer keeps the wing reach
+  ≤ the visible tip reach + 0.3 m (a body's half width): **S2 ≤ 2.2 m, S3 ≤ 2.6 m**, or one reach of 2.2 m for both.
+  No lunge or step in the clips to fake more (that would be a movement verb).
+- **Layers:** both wing clips are **upper-body layers** like `burn`: no Hips or leg channels, so walk/run/idle legs
+  keep their gait. Authored with Spine, Spine1, Spine2, Neck, Head, both arms and the wings. When the hands are busy
+  (feed, hide-drag, hide-cover) the game plays them **masked to Spine-Head + wings** so the grip and the F6 anchor
+  stay put; that masked form must still show the torso answering the beat and the strike (spine pitch 8-15°,
+  shoulder roll). With free hands the arms brace: claws spread, the off arm out for balance.
+- **Never lifted:** in every wing clip and every layer combination, hips stay within +2 cm of the base clip, both
+  feet on the floor (≤ 3 cm) where the base clip plants them, no root rise. Wing tips ≥ 2 cm above the floor in every
+  frame. Span ≤ 4 m (S3) / 3.4 m (S2). `dash` and `pounce` are not used. "Fliers always flap" doesn't apply: nothing
+  is airborne.
+
+### 8.4 Budgets (W3; art-check and art-budget gate, no ALLOW)
+
+The plan's outer caps (≤ 5k tris, ≤ 1024 atlas) are wider than the gate; the gate wins, as `vampire-demon`'s game
+LOD already meets it (3,400 tris incl. wings, 64 joints, 256 px, 586 KB):
+- Per stage game LOD `characters/game/fang-vampire-s2.glb` / `-s3.glb`: **≤ 3,500 tris incl. wings**, 1 primitive,
+  1 material, one atlas **256 px** (art-check GAME) + at most one packed map, ≤ 65 joints (64 planned), ≤ 4
+  influences, ≤ 600 KiB (GAME; stricter than 1.5x `fang-vampire`'s 526 KB), clips resampled + deduped ≤ 30 keys/s,
+  finger channels dropped as on `fang-vampire`. One `art-budget.mjs` CAPS line per stage.
+- If the clips can't fit 600 KiB, the artist stops and reports measured bytes per clip (the cto decides an
+  exception); no clip is dropped to fit.
+- Full Menagerie models within art-check FULL.
+
+### 8.5 Menagerie
+
+- New entries **`fang-vampire-s2`** "Vampire S2 (Of Fire and Fang)" and **`fang-vampire-s3`** "Vampire S3 (Of Fire
+  and Fang)", height 1.9, every `fang-vampire` button (with the victim body where S1 shows one) plus **Wing strike**,
+  **Wing sweep**, and two layer demos: **Wing strike while feeding**, **Wing sweep while dragging**. Both carry
+  `review: 'W3 look stages and wing clips, owner check'` until the owner OKs them (then unflag + deploy). S1
+  (`fang-vampire`) is not touched.
+- Review set the artist adds to the report: one **line-up still S1 | S2 | S3** from the game camera at default zoom,
+  facing away and facing the camera, in day (noon meadow), human night (moonlight), a torch pool, and vampire night
+  vision (8 images), plus `art-motion.py` for both new ids (side, front, game camera; every clip).
+
+### 8.6 Temporary
+
+Nothing. (S1-S3 use one shared look per stage; turned L1-L2 vampires use S1 after v1.)
+
+### Done means (W3; art-director checks on the line-up stills and the art-motion recordings, then the owner live)
+
+1. S1 → S2 → S3 reads as a clear progression toward the Vampire (`vampire-demon`) from the game camera in all 4
+   lights: S2 shows wings tucked on the back, S3 shows wing peaks over the head and wings to the ankles; silhouette
+   area S2 ≥ 1.12x, S3 ≥ 1.30x S1 (numbers stated).
+2. S3 is the approved `vampire-demon` look (body, clothes, grade, wings, rest fold); S2 is S1's body with slits and
+   0.85x tucked wings; S1 is unchanged. Nothing cartoony, no new traits.
+3. Wings read as leather by night: separated from moonlit ground (≥ 0.04 or a specular edge), warm-lit in torch
+   light; never a black hole, never glowing.
+4. Folded wings stay on the back in idle, walk, run, strike, feed, hide-drag, hide-cover, burn, lie-down, sleep and
+   get-up: no wing through the body, arms, victim, floor or nest rock; they bob and sway with the steps (a still,
+   rigid pair on a moving body is a FAIL).
+5. Wing strike watched in motion: flare, one beat the torso visibly answers, one wing strikes down-forward to chest
+   height, follow-through, fold; contact frame named.
+6. Wing sweep watched in motion: both wings scythe the whole front half-circle at waist-to-chest height, torso
+   crunches, fold; it reads as a different attack from the strike from the game camera.
+7. Hit flinch (wings jerk half open, refold) and death crumple (wings collapse onto the floor, still at the end)
+   play on S2 and S3.
+8. Never lifted: hips within +2 cm, feet planted, no root rise in any wing clip or layer demo; tips never below the
+   floor.
+9. The masked layer demos: hands stay on the victim (F6 grip gap unchanged), legs keep the gait, the torso still
+   reacts to the beat.
+10. F6's `hide-drag` plays on S2/S3 from the same file with the same hand anchor; joint names diff = only the 12
+    wing joints added.
+11. Budgets of 8.4 met (art-check and art-budget output in the report); /credits lines updated per 8.2.
+12. Menagerie `fang-vampire-s2` and `-s3` live with every button and their `review:` flags. Verdict at best
+    `RESULT: PASS (pending owner motion check)`.
