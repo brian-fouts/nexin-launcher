@@ -178,8 +178,10 @@ export function lobbyTeamHint(l: LobbyInfo): string {
  * village at Normal or Hard meet a lit huddle that never leaves the light before creatures arrive, so the lobby says
  * so. Empty otherwise. */
 export const FANG_TURTLE_HINT = 'Bots turtle: try Easy, or wait for creatures.'
+export const FANG_NAME = 'Of Fire and Fang'
 export function lobbyGameHint(l: LobbyInfo): string {
-  if (l.game_id !== 'of-fire-and-fang') return ''
+  // the lobby's game_id is the matchmaker app id (a number as text), never the arcade slug: match the game's name
+  if (l.game_name !== FANG_NAME) return ''
   const skill = String(l.settings?.bot_skill ?? 'normal')
   if (skill === 'easy') return ''
   const v = l.layout.teams.indexOf('Vampires'), h = l.layout.teams.indexOf('Humans')

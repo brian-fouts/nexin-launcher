@@ -476,7 +476,7 @@ describe('LobbyPage', () => {
   })
 
   it('Of Fire and Fang: a vampire seat against bot humans at Normal gets the turtle hint in the lobby text', async () => {
-    lobbyReply = () => ({ status: 200, body: lobby({ game_id: 'of-fire-and-fang', game_name: 'Of Fire and Fang', settings: { bot_skill: 'normal' },
+    lobbyReply = () => ({ status: 200, body: lobby({ game_id: '14', game_name: 'Of Fire and Fang', settings: { speed: 'fast', bot_skill: 'normal' },
       seats: grid(['Humans', 'Vampires'], 6, (t, i) => (t === 1 && i === 0 ? ME : t === 0 && i === 0 ? { name: 'Bot', bot: true } : {})),
     }, { teams: ['Humans', 'Vampires'], per_team: [6, 6], seats: 12, bots: 'seat', bots_max: 11 }) })
     renderPage()

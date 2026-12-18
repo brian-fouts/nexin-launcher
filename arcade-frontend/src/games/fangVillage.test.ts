@@ -6,6 +6,7 @@ import { HUD_BAR, TILE, playArea, rectsOverlap, shopLayout, tileRects, tooltip, 
 import {
   BOX, BUILD_SHOP, KINDS, ORDERS, ORDER_KEYS, PICK_KEYS, boxOn, buildItems, buildingRows, firstHint, footprint, nearest, stockCounters,
   villageOf, villageRows,
+  darkFollowersLine, followAct, villagerAt, villageRows as vRows,
 } from "./fangVillage";
 import mapData from "./fangMap.json";
 
@@ -138,5 +139,27 @@ describe("building rows and the server's snap (fang_village.footprint)", () => {
     expect(BOX.tower).toEqual([3, 3, 8.2]);
     expect(BOX.storehouse).toEqual([6, 4, 3.5]);
     expect([BOX.torch, BOX.brazier, BOX.bell]).toEqual([null, null, null]);
+  });
+});
+
+describe("step 6c followers (cto FO1)", () => {
+  const units = [{ uid: 5, kind: 2, x: 10, y: 10 }, { uid: 6, kind: 6, x: 11, y: 10 }, { uid: 7, kind: 1, x: 10.2, y: 10 }, { uid: 8, kind: 0, x: 10, y: 10.1 }];
+  it("F names the worker or soldier under the cursor (never a hero or a vampire), else none", () => {
+    expect(villagerAt(units, 10.1, 10)).toBe(5);
+    expect(villagerAt(units, 11.1, 10)).toBe(6);
+    expect(villagerAt(units, 20, 20)).toBe(null);
+    expect(villagerAt([units[2], units[3]], 10, 10)).toBe(null);
+  });
+  it("F sends the id or none; Shift+F sends `all`", () => {
+    expect(followAct(false, 5)).toEqual({ t: "order", o: "follow", v: 5 });
+    expect(followAct(false, null)).toEqual({ t: "order", o: "follow" });
+    expect(followAct(true, 5)).toEqual({ t: "order", o: "follow", all: true });
+  });
+  it("the status rows count your followers; the dusk line counts them", () => {
+    const v = { stock: { food: 0, water: 0, wood: 0, stone: 0 }, alive: 8, cap: 20, settlers: 0, hungry: 0, people: 9 };
+    expect(vRows(v, 2)).toContainEqual(["Following you", "2"]);
+    expect(vRows(v).some((r) => r[0] === "Following you")).toBe(false);
+    expect(darkFollowersLine(1)).toBe("1 of your followers is outside the light");
+    expect(darkFollowersLine(4)).toBe("4 of your followers are outside the light");
   });
 });

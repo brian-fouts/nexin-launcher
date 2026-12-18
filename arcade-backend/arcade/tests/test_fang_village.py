@@ -45,6 +45,17 @@ def run(g, seconds, dt=0.05, until=None):
     return False
 
 
+def lead(g, pid="h0", n=1):
+    """6c: the n nearest free workers follow this player's hero (placing, E, G, T and upgrades go through a follower)."""
+    hero = unit(g, pid)
+    have = [v for v in g.followers(hero) if v.kind == fang.VILLAGER]
+    free = sorted((v for v in villagers(g, fang.VILLAGER) if v.leader is None),
+                  key=lambda v: math.hypot(v.x - hero.x, v.y - hero.y))
+    for v in free[:max(0, n - len(have))]:
+        g._take(hero, v)
+    return [v for v in g.followers(hero) if v.kind == fang.VILLAGER]
+
+
 def open_spot(g, near=(300.0, 215.0)):
     """A free build spot on open ground in the village clearing, nobody standing on it."""
     for dx in range(0, 30, 2):
@@ -162,6 +173,7 @@ def lone_hunter(g, herd=0):
     store = g.storehouses()[0]
     at(g, "h0", *store.door)
     w = g.spawn(fang.VILLAGER, fang.HUMANS, *store.door)
+    g._take(unit(g, "h0"), w)  # 6c: the hunt goes to a follower
     hd = g.m["herds"][herd]
     g.command("h0", {"t": "order", "o": "hunt", "x": hd["x"] + 3, "y": hd["y"] - 2})
     return w
@@ -330,6 +342,7 @@ def test_placing_pays_the_cost_blocks_only_the_footprint_and_sends_a_builder():
     before = bytes(g.nav.walk)
     ver = g.nav.nav_version
     wood = g.res["wood"]
+    lead(g)
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     b = [b for b in g.buildings.values() if not b.done][-1]
     assert g.res["wood"] == wood - 10 and b.kind == "wall" and b.stage() == 0 and not b.solid
@@ -412,6 +425,7 @@ def test_a_worker_builds_a_wall_which_then_casts_its_art_box_shadow():
     g = game(settings={"speed": "fast"})
     x, y = open_spot(g)
     at(g, "h0", x, y - 8)
+    lead(g)
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
     b = [b for b in g.buildings.values() if not b.done][-1]
     stages = set()
@@ -469,10 +483,13 @@ def test_stone_upgrade_costs_stone_and_raises_hp():  # N4 + S2/S3
     at(g, "h0", x, y - 8)
     w = g.place_building("wall", x, y, done=True)
     g.res["stone"] = 20
+    lead(g)
     g.command("h0", {"t": "upgrade", "b": w.bid})
-    assert w.stone and w.max == 900 and w.hp == 900 and g.res["stone"] == 5
+    assert g.res["stone"] == 5 and not w.stone  # 6c: paid at the click (FO2), done once the follower walked there
     g.command("h0", {"t": "upgrade", "b": w.bid})  # twice: no-op
     assert g.res["stone"] == 5
+    assert run(g, 30, until=lambda: w.stone)
+    assert w.max == 900 and w.hp == 900 and g.res["stone"] == 5
     for bad in ({"b": 99999}, {"b": "1"}, {"b": None}, {}):  # unknown, wrong type: the same silent no-op (S3)
         g.command("h0", {"t": "upgrade", **bad})
     g.command("v0", {"t": "upgrade", "b": w.bid})
@@ -675,24 +692,22 @@ def test_a_walker_that_makes_no_progress_for_a_second_asks_for_a_new_path():  # 
 
 
 # ------------------------------------------------------------------------------------------------ orders (S2)
-def test_follow_gather_build_hold_orders_reach_the_villagers_near_your_hero():
+def test_shift_f_gathers_the_crew_near_you_and_g_h_e_go_through_one_follower_each():  # 6c (replaces step 5's crew orders)
     g = game()
     hero = unit(g, "h0")
     crew = [u for u in villagers(g) if math.hypot(u.x - hero.x, u.y - hero.y) <= fv.COMMAND_R]
     assert crew
-    g.command("h0", {"t": "order", "o": "follow"})
-    assert all(u.job == ("follow", hero.uid) for u in crew)
+    g.command("h0", {"t": "order", "o": "follow", "all": True})
+    assert all(u.job == ("follow", hero.uid) and u.leader == hero.uid for u in crew[:fv.MAX_FOLLOWERS])
     wood = next(n for n in g.nodes if n["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
-    workers = [u for u in crew if u.kind == fang.VILLAGER]
-    assert all(u.job == ("gather", wood["i"]) for u in workers)
-    assert all(u.job[0] == "follow" for u in crew if u.kind == fang.SOLDIER)  # soldiers don't gather
-    g.command("h0", {"t": "order", "o": "hold"})
-    assert all(u.job[0] == "hold" for u in crew)
+    gone = [u for u in crew if u.job == ("gather", wood["i"])]
+    assert len(gone) == 1 and gone[0].kind == fang.VILLAGER and gone[0].leader is None  # one, and it leaves the group
     x, y = open_spot(g)
     site = g.place_building("wall", x, y)
+    at(g, "h0", x, y - 8)
     g.command("h0", {"t": "order", "o": "build"})
-    assert all(u.job == ("build", site.bid) for u in workers)
+    assert sum(1 for u in villagers(g) if u.job == ("build", site.bid)) == 1
 
 
 def test_bad_orders_are_no_ops():  # S2 order
@@ -823,7 +838,7 @@ def _min_gap(us):
 def test_followers_take_formation_slots_and_never_stand_on_one_spot():  # 5-local #2 (12-follow.png)
     g = game()
     hero = unit(g, "h0")
-    g.command("h0", {"t": "order", "o": "follow"})
+    g.command("h0", {"t": "order", "o": "follow", "all": True})
     crew = [u for u in villagers(g) if u.job == ("follow", hero.uid)]
     assert len(crew) >= 6
     at(g, "h0", hero.x + 12, hero.y + 4)

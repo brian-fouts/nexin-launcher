@@ -75,6 +75,15 @@ SOLID_WS = 1.0  # worker-seconds after which a paid site stops being a ghost (na
 SITE_HP0 = 0.1  # a site's HP = max x (SITE_HP0 + (1 - SITE_HP0) x progress)
 FACINGS = 4  # f 0-3: yaw f x 90 deg; the door / ladder side (the model's +z face) is DOOR_DIR[f]
 DOOR_DIR = ((0, -1), (1, 0), (0, 1), (-1, 0))  # f 0 south, 1 east, 2 north, 3 west (map +y north)
+# --- step 6c followers (owner 2026-12-18; cto FO1-FO4, RO4; game-designer N4) ------------------------------------------
+MAX_FOLLOWERS = 20  # per hero
+FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counted too)
+FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
+FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many nav cells (longer = blocked: use the path)
+FOLLOW_RELAYOUT_M = 2.0  # FO4: the formation ring around a walking hero is laid out again each time it moved this far
+LOST_REPATH_S = 1.0  # a follower that sees no point of the shared path may ask again (still 1 a hero a think) this often
+NO_FOLLOWER = "No one is following you: F near a villager"
+NO_WORKER = "No worker follows you"
 
 # --- N5 soldiers ------------------------------------------------------------------------------------------------------
 WORKER_HP, SOLDIER_HP = 30, 50
@@ -182,6 +191,10 @@ class Village:
         self._hunters = None  # dead animal uid -> the hunter butchering it
         self._place_t = {}  # pid -> the times of its place acts in the last second (PLACE_RATE)
         self._to_solid = []  # sites that reached their first worker-second this tick (one nav bump for all, RO4)
+        self._follow_t = {}  # pid -> the times of its follow / hold acts in the last second (FOLLOW_RATE)
+        self._follow_lay = {}  # (("follow", hero uid), group size) -> (x, y, slots) laid out around the hero there
+        self._fpaths = {}  # hero uid -> the group's shared follow path (FO4): {"at", "req", "path", "tick", "t"}
+        self._upgrading = {}  # bid -> uid of the follower walking there to upgrade it (paid at the click, FO2)
 
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
@@ -487,11 +500,15 @@ class Village:
         if b.stone or not b.done or self.res["stone"] < st:
             return False
         self.res["stone"] -= st
+        self._apply_upgrade(b)
+        return True
+
+    def _apply_upgrade(self, b):
+        hp = UPGRADE[b.kind][1]
         b.stone = True
         b.hp = round(b.hp * hp / b.max)
         b.max = hp
         self.static_version += 1
-        return True
 
     def storehouses(self):
         return [b for b in self.buildings.values() if b.kind == "storehouse" and b.done]
@@ -505,9 +522,14 @@ class Village:
             o = msg.get("o")
             if o not in ("follow", "gather", "build", "hold", "hunt"):
                 return
-            x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
-            why = self.order(u, o, x, y)
-            if why:  # verifier 5-local #4: a T / G with nothing to do says so in the message line
+            if o in ("follow", "hold"):
+                if not self._follow_rate_ok(pid):
+                    return
+                why = self.follow(u, msg) if o == "follow" else self.hold(u)
+            else:
+                x, y = num(msg.get("x"), u.x, -1e4, 1e4), num(msg.get("y"), u.y, -1e4, 1e4)
+                why = self.order(u, o, x, y)
+            if why:  # verifier 5-local #4 / FO2: nothing done says why in that player's message line
                 self.emit("noorder", side=HUMANS, to=pid, why=why)
         elif t == "place":  # RO4 S2 order: rate, f / kind / position, caps, stock; any refusal pays nothing
             if not self._place_rate_ok(pid):
@@ -522,9 +544,13 @@ class Village:
             if why is not None:  # verifier 5-local #3: the reason goes to the HUD hint slot of whoever tried
                 self.emit("refused", side=HUMANS, to=pid, why=why)
                 return
+            why = self._no_worker(u)
+            if why:  # FO2: no worker follows you: no cost, no site, nothing moves
+                self.emit("noorder", side=HUMANS, to=pid, why=why)
+                return
             b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=pid)
-            if b is not None:
-                self._send_builders(u, b)
+            if b is not None:  # FO2: the follower is chosen in the same call that paid
+                self._assign(u, ("build", b.bid), b.cx, b.cy)
         elif t == "cancel":
             if isinstance(msg.get("b"), int) and not isinstance(msg.get("b"), bool):
                 self.cancel_site(pid, msg["b"])
@@ -532,7 +558,15 @@ class Village:
             b = self.buildings.get(msg.get("b")) if isinstance(msg.get("b"), int) else None
             if b is None or b.kind not in UPGRADE or math.hypot(b.cx - u.x, b.cy - u.y) > COMMAND_R:
                 return
-            self.upgrade(b)
+            if b.stone or not b.done or b.bid in self._upgrading or self.res["stone"] < UPGRADE[b.kind][0]:
+                return
+            why = self._no_worker(u)
+            if why:
+                self.emit("noorder", side=HUMANS, to=pid, why=why)
+                return
+            self.res["stone"] -= UPGRADE[b.kind][0]  # FO2: paid in the call that picks the follower
+            v = self._assign(u, ("upgrade", b.bid), b.cx, b.cy)
+            self._upgrading[b.bid] = v.uid  # it walks there, then the upgrade happens
         elif t == "settler":
             alive = sum(1 for v in self.units.values() if v.alive and v.kind in (self.VILLAGER, self.SOLDIER))
             if alive + self.settlers >= self.vcap or not self._afford(SETTLER):
@@ -546,66 +580,190 @@ class Village:
                 return
             self.ring(bell, force=True)
 
-    def _crew(self, hero, workers_only=False, free_only=False):
-        """Villagers this hero's orders reach: within COMMAND_R of the hero, or following them."""
-        out = []
-        for v in self.units.values():
-            if not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER):
-                continue
-            if workers_only and v.kind != self.VILLAGER:
-                continue
-            follows = v.job and v.job[0] == "follow" and v.job[1] == hero.uid
-            if not follows and math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R:
-                continue
-            if free_only and v.job and v.job[0] in ("gather", "build", "hunt") and not follows:
-                continue
-            out.append(v)
-        return out
+    def _crew(self, hero):
+        """The step 5 crew rule (Shift+F): human workers and soldiers within COMMAND_R of the hero, nearest first."""
+        out = [v for v in self.units.values() if v.alive and v.side == HUMANS and v.kind in (self.VILLAGER, self.SOLDIER)
+               and math.hypot(v.x - hero.x, v.y - hero.y) <= COMMAND_R]
+        return sorted(out, key=lambda v: (math.hypot(v.x - hero.x, v.y - hero.y), v.uid))
+
+    def followers(self, hero):
+        """FO3: this hero's followers, own units only (alive, on the hero's side), building errands included."""
+        return [v for v in self.units.values() if v.alive and v.leader == hero.uid and v.side == hero.side]
+
+    def _in_view(self, hero, v):
+        """FO1: in this player's current view (today own-side rows; from step 7 the K1 rule)."""
+        return not v.hidden and (v.side == hero.side or v.uid in self.seen.get(hero.side, ()))
+
+    def _follow_rate_ok(self, pid):
+        """FOLLOW_RATE follow / hold acts per player per second; every act counts, refused or not (FO1)."""
+        ts = [t for t in self._follow_t.get(pid, ()) if self.t - t < 1.0]
+        ok = len(ts) < FOLLOW_RATE
+        ts.append(self.t)
+        self._follow_t[pid] = ts[-FOLLOW_RATE * 2:]
+        return ok
+
+    def _take(self, hero, v):
+        """v follows hero; the job it leaves (gather, hunt, build) is remembered for H (game-designer N4)."""
+        self._leave_post(v)
+        if v.job and v.job[0] in ("gather", "build"):
+            v.prev = v.job[:2]
+        elif v.job and v.job[0] == "hunt":
+            v.prev = v.job[:3]
+        v.leader, v.errands, v.errand = hero.uid, [], False
+        v.job = ("follow", hero.uid)
+        v.path, v.preq, v.dest, v.fsteer = [], None, None, None
+
+    def follow(self, hero, msg):
+        """F (FO1): the villager `v` (an id) follows you, or with none the nearest free one; Shift+F (`all`) the step 5
+        crew rule. Never another hero's follower (shared control default). Bad ids: the same silent no-op as an
+        unknown one (S3). Returns the message line's text, or None."""
+        mine = len(self.followers(hero))
+        if mine >= MAX_FOLLOWERS:
+            return f"At most {MAX_FOLLOWERS} villagers follow one hero"
+        if msg.get("all") is True:
+            free = [v for v in self._crew(hero) if v.leader is None]
+            if not free:
+                return "No free villager near you"
+            for v in free[:MAX_FOLLOWERS - mine]:
+                self._take(hero, v)
+            return None
+        vid = msg.get("v")
+        if vid is not None:
+            v = self.units.get(vid) if type(vid) is int else None
+            if v is None or not v.alive or v.side != HUMANS or v.kind not in (self.VILLAGER, self.SOLDIER) or \
+                    v.leader is not None or math.hypot(v.x - hero.x, v.y - hero.y) > COMMAND_R or \
+                    not self._in_view(hero, v):
+                return None
+            self._take(hero, v)
+            return None
+        free = [v for v in self._crew(hero) if v.leader is None]
+        if not free:
+            return "No free villager near you"
+        self._take(hero, free[0])
+        return None
+
+    def hold(self, hero):
+        """H: only this hero's followers are let go: each goes back to the job F took it off if that job is still valid
+        (RO4), else holds where it stands; one on a building errand finishes its queue first."""
+        fol = self.followers(hero)
+        if not fol:
+            return NO_FOLLOWER
+        for v in fol:
+            v.leader = None
+            if not v.errand:
+                self._unfollow(v)
+        return None
+
+    def _job_ok(self, job):
+        """RO4: a remembered job is still valid: the node exists, the herd is alive, the site unfinished."""
+        if job[0] == "gather":
+            return 0 <= job[1] < len(self.nodes)
+        if job[0] == "hunt":
+            return any(self.herd_alive(i) for i in range(len(self.m["herds"]))) if job[1] is None else \
+                self.herd_alive(job[1]) > 0
+        if job[0] == "build":
+            b = self.buildings.get(job[1])
+            return b is not None and not b.done
+        return False
+
+    def _unfollow(self, v):
+        job, v.prev = v.prev, None
+        v.leader, v.errand, v.fsteer = None, False, None
+        v.path, v.preq, v.dest = [], None, None
+        v.job = job if job and self._job_ok(job) else ("hold", v.x, v.y)
+
+    def _no_worker(self, hero):
+        """FO2: why an economy act can't happen (no follower at all / soldiers only), else None. Own units only."""
+        fol = self.followers(hero)
+        if not fol:
+            return NO_FOLLOWER
+        if not any(v.kind == self.VILLAGER for v in fol):
+            return NO_WORKER
+        return None
+
+    def _assign(self, hero, errand, x, y):
+        """One follower per action (6c): a free worker follower (nearest to x, y) starts it now, else it goes to the end
+        of the worker follower with the shortest queue; a builder works its errands in click order, then follows."""
+        ws = [v for v in self.followers(hero) if v.kind == self.VILLAGER]
+        idle = [v for v in ws if not v.errand]
+        if idle:
+            v = min(idle, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
+            self._start_errand(v, errand)
+        else:
+            v = min(ws, key=lambda v: (len(v.errands), math.hypot(v.x - x, v.y - y), v.uid))
+            v.errands.append(errand)
+        return v
+
+    def _start_errand(self, v, errand):
+        v.errand, v.fsteer = True, None
+        v.job = errand
+        v.path, v.preq, v.dest = [], None, None
+
+    def _next_errand(self, v):
+        """The errand is done (or gone): the next queued one in click order, else follow the hero again (H pressed
+        meanwhile or the hero fallen: back to the remembered job / hold)."""
+        while v.errands:
+            e = v.errands.pop(0)
+            b = self.buildings.get(e[1])
+            if b is not None and (not b.done if e[0] == "build" else self._upgrading.get(b.bid) == v.uid):
+                self._start_errand(v, e)
+                return
+        hero = self.units.get(v.leader) if v.leader is not None else None
+        if hero is not None and hero.alive:
+            v.errand, v.fsteer = False, None
+            v.job = ("follow", hero.uid)
+            v.path, v.preq, v.dest = [], None, None
+        else:
+            self._unfollow(v)
 
     def order(self, hero, o, x, y):
-        """follow: everyone near you follows you. gather: the free workers near you gather the resource nearest
-        x, y (wood, stone, water, berries). build: the workers near you build the nearest sites. hold: stay here.
-        Returns why nothing happened (the player's message line), else None."""
-        if o == "follow":
-            for v in self._crew(hero):
-                self._leave_post(v)
-                v.job = ("follow", hero.uid)
-            return
-        if o == "hold":
-            for v in self._crew(hero):
-                self._leave_post(v)
-                v.job = ("hold", v.x, v.y)
-                v.path = []
-            return
+        """G gather / T hunt / E build sites (6c): the nearest suitable follower does it (FO2), a worker for these
+        economy acts. Gather / hunt: it takes the job and leaves your group. Returns the message line's text, or None."""
         if o == "gather":
             node = self.node_at(x, y)
             if node is None:
                 return "Nothing to gather here: stand by trees, rocks, water or berries"
-            crew = self._crew(hero, workers_only=True, free_only=True)
-            if not crew:
-                return "No free workers near you"
-            for v in crew:
-                v.job = ("gather", node["i"])
-                v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
+            v = self._free_worker(hero, node["x"], node["y"])
+            if isinstance(v, str):
+                return v
+            v.leader, v.prev = None, None
+            v.job = ("gather", node["i"])
+            v.carry = None if v.carry and v.carry[0] != node["kind"] else v.carry
+            v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
         if o == "hunt":
             herd = self.herd_at(x, y)
             if herd is None:
                 return "No herd near here to hunt"
-            crew = self._crew(hero, workers_only=True, free_only=True)
-            if not crew:
-                return "No free workers near you"
-            for v in crew:
-                v.job = ("hunt", herd, False)
-                v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
+            hd = self.m["herds"][herd]
+            v = self._free_worker(hero, hd["x"], hd["y"])
+            if isinstance(v, str):
+                return v
+            v.leader, v.prev = None, None
+            v.job = ("hunt", herd, False)
+            v.carry = None if v.carry and v.carry[0] != "meat" else v.carry
+            v.path, v.preq, v.dest, v.fsteer = [], None, None, None
             return None
         if o == "build":
-            sites = [b for b in self.buildings.values() if not b.done]
+            sites = [b for b in self.buildings.values() if not b.done and math.hypot(b.cx - hero.x, b.cy - hero.y) <= COMMAND_R]
             if not sites:
                 return "No building sites to work on"
-            for v in self._crew(hero, workers_only=True):
-                s = min(sites, key=lambda b: math.hypot(b.cx - v.x, b.cy - v.y))
-                v.job = ("build", s.bid)
+            why = self._no_worker(hero)
+            if why:
+                return why
+            s = min(sites, key=lambda b: (math.hypot(b.cx - hero.x, b.cy - hero.y), b.bid))
+            self._assign(hero, ("build", s.bid), s.cx, s.cy)
+            return None
+
+    def _free_worker(self, hero, x, y):
+        """The worker follower nearest x, y that isn't on a building errand, or the message line's reason."""
+        why = self._no_worker(hero)
+        if why:
+            return why
+        idle = [v for v in self.followers(hero) if v.kind == self.VILLAGER and not v.errand]
+        if not idle:
+            return "Your workers are busy building"
+        return min(idle, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
 
     def herd_at(self, x, y, r=HUNT_R):
         """The herd a point names: the nearest herd centre within r that still has animals; None otherwise."""
@@ -646,13 +804,6 @@ class Village:
             return next((n for n in self.nodes if n["kind"] == "water"), None)
         return None
 
-    def _send_builders(self, hero, b):
-        """A new site: the nearest worker near the hero who isn't already building goes to build it."""
-        free = [v for v in self._crew(hero, workers_only=True) if not (v.job and v.job[0] == "build")]
-        if free:
-            v = min(free, key=lambda v: math.hypot(v.x - b.cx, v.y - b.cy))
-            v.job = ("build", b.bid)
-
     def _leave_post(self, v):
         if v.post is not None:
             b = self.buildings.get(v.post)
@@ -665,8 +816,20 @@ class Village:
     def on_phase(self, was, now):
         if now == "dusk" and was != "dusk":
             self._burn()
+            self._dusk_followers()
         if now == "dawn" and was == "night":
             self._dawn()
+
+    def _dusk_followers(self):
+        """Dusk start (game-designer 6c): each human player whose followers (building errands included) stand outside
+        every lit pool hears how many, alone (fx `to`, the HUD hint slot). Own units only."""
+        for pid, uid in self.by_pid.items():
+            hero = self.units.get(uid)
+            if hero is None or not hero.alive or hero.side != HUMANS or pid in self.bots:
+                continue
+            n = sum(1 for v in self.followers(hero) if self.torch_light(v.x, v.y) < self.T_DETECT)
+            if n:
+                self.emit("dark", side=HUMANS, to=pid, n=n)
 
     def _burn(self):
         """N4: each torch burns 2 wood a night, each brazier 4, paid at dusk; one that can't be paid stays dark."""
@@ -729,6 +892,13 @@ class Village:
                 think = (self.tick_no + u.uid) % 5 == 0  # cto I3: job choice at 4 Hz, spread over 5 ticks
                 self._villager(u, dt, f, think)
         self._solidify_batch()
+        if self._upgrading:  # a paid upgrade whose follower fell or was let go of it: the stone comes back
+            for bid, uid in list(self._upgrading.items()):
+                v, b = self.units.get(uid), self.buildings.get(bid)
+                if b is None or v is None or not v.alive or not (v.job == ("upgrade", bid) or ("upgrade", bid) in v.errands):
+                    del self._upgrading[bid]
+                    if b is not None and not b.stone:
+                        self.res["stone"] += UPGRADE[b.kind][0]
         self._arrows()
         if self.tick_no % 5 == 0:
             self._bells()
@@ -752,20 +922,27 @@ class Village:
         if kind == "follow":
             hero = self.units.get(job[1])
             if hero is None or not hero.alive:
+                u.leader, u.errands, u.fsteer = None, [], None
                 u.job = ("hold", u.x, u.y)
                 return
             sx, sy = self._slot(u, hero.x, hero.y, ring0=False)
+            near = SLOT_NEAR
             if (sx, sy) == (hero.x, hero.y):  # no free spot around the hero (a gate): wait 4 m off, as before
-                if math.hypot(hero.x - u.x, hero.y - u.y) > 4.0:
-                    if think or not u.path:
-                        self._goto(u, hero.x, hero.y, repath=3.0)
-                else:
-                    self._halt(u)
-            elif math.hypot(sx - u.x, sy - u.y) > SLOT_NEAR:
-                if think or not u.path:
-                    self._goto(u, sx, sy, repath=1.0)
+                near = 4.0
+            if math.hypot(sx - u.x, sy - u.y) > near:
+                self._follow_steer(u, hero, sx, sy, think)
             else:
                 self._halt(u)
+                u.fsteer = None
+        elif kind == "upgrade":
+            b = self.buildings.get(job[1])
+            if b is None or b.stone or self._upgrading.get(b.bid) != u.uid:
+                self._next_errand(u)
+            elif self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
+                self._halt(u)
+                del self._upgrading[b.bid]
+                self._apply_upgrade(b)  # it walked there, then the upgrade happens (6c)
+                self._next_errand(u)
         elif kind == "hold":
             if self._arrive(u, job[1], job[2], think):
                 self._halt(u)
@@ -777,6 +954,9 @@ class Village:
             self._hunt(u, dt, f, think)
         elif kind == "build":
             b = self.buildings.get(job[1])
+            if (b is None or b.done) and u.errand:  # a follower's errand: the next in click order, then follow
+                self._next_errand(u)
+                return
             if b is None or b.done:
                 nxt = [s for s in self.buildings.values() if not s.done and math.hypot(s.cx - u.x, s.cy - u.y) <= COMMAND_R]
                 if nxt:
@@ -914,6 +1094,18 @@ class Village:
         g = self._groups.setdefault(u.job[:2], [])
         if u.uid not in g:  # its job changed this tick (the next bush, the next site)
             g.append(u.uid)
+        if u.job[0] == "follow":  # FO4: a walking hero's ring is laid out again only every FOLLOW_RELAYOUT_M, else
+            # moved along with the hero (the slots' clear lines are checked again at each re-layout)
+            fkey = (u.job[:2], len(g))
+            lay = self._follow_lay.get(fkey)
+            if lay is None or math.hypot(x - lay[0], y - lay[1]) >= FOLLOW_RELAYOUT_M:
+                lay = self._follow_lay[fkey] = (x, y, self._slots(x, y, len(g), ring0))
+            spots = lay[2]
+            i = sorted(g).index(u.uid)
+            if not spots:
+                return x, y
+            sx, sy = spots[i % len(spots)]
+            return sx + x - lay[0], sy + y - lay[1]
         key = (u.job[:2], len(g), round(x * 2), round(y * 2))
         spots = self._slot_cache.get(key)
         if spots is None:
@@ -952,6 +1144,100 @@ class Village:
             if c >= 0 and not nav.walk[c]:
                 return False
         return True
+
+    def _dda_clear(self, ax, ay, bx, by, cap=FOLLOW_DDA_CELLS):
+        """FO4: every nav cell the segment crosses is walkable (grid traversal, the start cell excepted), walking at
+        most `cap` cells; a longer line counts as blocked (the follower takes the shared path)."""
+        nav = self.nav
+        c = nav.cell
+        fx, fy = (ax - nav.x0) / c, (ay - nav.y0) / c
+        tx, ty = (bx - nav.x0) / c, (by - nav.y0) / c
+        i, j, ti, tj = int(fx // 1), int(fy // 1), int(tx // 1), int(ty // 1)
+        di, dj = (1 if tx > fx else -1), (1 if ty > fy else -1)
+        dx, dy = abs(tx - fx), abs(ty - fy)
+        tdx = 1 / dx if dx else math.inf
+        tdy = 1 / dy if dy else math.inf
+        mx = ((i + 1 - fx) if di > 0 else (fx - i)) * tdx if dx else math.inf
+        my = ((j + 1 - fy) if dj > 0 else (fy - j)) * tdy if dy else math.inf
+        w, h, walk = nav.w, nav.h, nav.walk
+        for _ in range(cap):
+            if i == ti and j == tj:
+                return True
+            if mx < my:
+                mx += tdx
+                i += di
+            else:
+                my += tdy
+                j += dj
+            if not (0 <= i < w and 0 <= j < h) or not walk[j * w + i]:
+                return False
+        return i == ti and j == tj
+
+    def _follow_steer(self, u, hero, sx, sy, think):
+        """FO4: a follower steers straight to its formation slot while the line is clear; behind a wall it walks the
+        group's one shared path (hero's), from the farthest point of it it can see, then on to its own slot. The path
+        is asked again only when the hero moved >= FOLLOW_REPATH_M since the last ask, at most once a hero a think."""
+        if think or u.fsteer is None:
+            if self._dda_clear(u.x, u.y, sx, sy):
+                u.fsteer = "direct"
+            else:
+                u.fsteer = self._shared_wp(u, hero)
+        if u.fsteer == "direct" or u.fsteer is None:
+            tx, ty = sx, sy
+            if u.fsteer is None:  # the shared path is on its way: wait
+                u.mx = u.my = 0.0
+                return
+        else:
+            gp = self._fpaths.get(hero.uid)
+            path = gp["path"] if gp else None
+            if not path:
+                u.fsteer = None
+                u.mx = u.my = 0.0
+                return
+            k = min(u.fsteer, len(path) - 1)
+            tx, ty = path[k]
+            if math.hypot(tx - u.x, ty - u.y) < 0.6:
+                if k + 1 < len(path):
+                    u.fsteer = k + 1
+                    tx, ty = path[k + 1]
+                else:
+                    u.fsteer = "direct"  # the path's end (where the hero stood): on to the slot
+                    tx, ty = sx, sy
+        u.path, u.preq, u.dest = [], None, None
+        dx, dy = tx - u.x, ty - u.y
+        d = math.hypot(dx, dy)
+        if d < 1e-6:
+            u.mx = u.my = 0.0
+            return
+        u.mx, u.my = dx / d, dy / d
+        if u.state < CARRYING or u.state >= WORKING:
+            u.state = 1
+
+    def _shared_wp(self, u, hero):
+        """The index of the farthest point of the group's shared path this follower sees in a straight line, asking for
+        the path when there is none, or the hero moved FOLLOW_REPATH_M since the last ask, or (LOST_REPATH_S) this
+        follower sees none of it; never more than one ask a hero a tick. None = no path yet."""
+        gp = self._fpaths.get(hero.uid)
+        if gp and gp["req"] is not None and gp["req"].done:
+            cells = gp["req"].path
+            gp["req"] = None
+            gp["path"] = (simplify(self.nav, cells) if cells and len(cells) > 1 else []) + [gp["at"]] if cells else []
+        best = None
+        if gp and gp["path"]:
+            for k in range(len(gp["path"]) - 1, -1, -1):
+                if self._dda_clear(u.x, u.y, *gp["path"][k]):
+                    best = k
+                    break
+        moved = gp is None or math.hypot(hero.x - gp["at"][0], hero.y - gp["at"][1]) >= FOLLOW_REPATH_M
+        lost = best is None and (gp is None or self.t - gp["t"] >= LOST_REPATH_S)
+        if (moved or lost) and (gp is None or (gp["req"] is None and gp["tick"] != self.tick_no)):
+            s, g = self.nav.cell_of(u.x, u.y), self.nav.cell_of(*self._near_walk(hero.x, hero.y))
+            if s >= 0 and g >= 0:
+                req = self.paths.request(s, g, "h")
+                gp = {"at": (hero.x, hero.y), "req": req, "path": gp["path"] if gp else [], "tick": self.tick_no, "t": self.t}
+                self._fpaths[hero.uid] = gp
+                self.follow_asks = getattr(self, "follow_asks", 0) + 1
+        return best
 
     def _halt(self, u):
         u.mx = u.my = 0.0

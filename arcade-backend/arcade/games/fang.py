@@ -128,6 +128,13 @@ class Unit:
         self.work = 0.0
         self.hungry = 0
         self.post = None
+        # step 6c followers: the hero followed (uid), errands queued in click order, the job F took it off (N4), on an
+        # errand (a build / upgrade for its hero), the follow steering (FO4: "direct" or a shared-path waypoint index)
+        self.leader = None
+        self.errands = []
+        self.prev = None
+        self.errand = False
+        self.fsteer = None
         self.cd = 0.0
         self.shoot_end = 0.0
         self.navv = -1  # fang_village: the nav_version its path legs were last checked against (I2b)
@@ -914,6 +921,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
             if me.side == HUMANS:
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
+                out["me"]["fol"] = len(self.followers(me))  # 6c: the status slot's follower count (own units, FO3)
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
