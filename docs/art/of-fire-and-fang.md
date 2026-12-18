@@ -1417,3 +1417,27 @@ and `fang-worker-girl` lines (art-check GAME caps). There are no new clips and n
 7. carry_*: no fighter's pump if re-keyed; the load still held in both hands or on the shoulder as before.
 8. Clip names unchanged; art-check and art-budget pass; Menagerie Villager and Villager girl carry `review:` with
    cd20dd7d.
+
+**Built (artist, 2026-12-18, local build; not yet in an art.lock; ships in Deploy B).** Re-keyed in place (same key
+times, same bytes, 30 keys/s; no download). Before (art-motion `before`): walk arms were frozen in a guard (right
+fist at head height, left fist at the belly, elbows 51-109 deg, no swing); jog leaned 24-33 deg with fists pumping to
+the chest; idle was nearly frozen (hips 6 mm, head yaw 2 deg over 4 s). carry_* already read as working people
+(load held at the chest or hanging, upright) and are untouched.
+- Walk and jog: arms rebuilt per key from the clip's own feet (left arm forward when the right foot is), with a
+  70 ms (walk) / 40 ms (jog) lag: the upper arm hangs from the shoulder and swings about the hip line, the elbow
+  flexes forward about its rest hinge, the hand follows the forearm, shoulders set to the idle's relaxed keys. Walk:
+  swing +18/-14 deg (girl +15/-12), elbow 12-24 deg, hands at belt level or lower. Jog: swing +34/-30 deg (girl
+  +30/-26), elbow 72-88 deg (girl 65-80), hands waist to chest. Torso lean walk 4-6 deg, jog 10-16 deg (was 24-33),
+  head pitched to a level gaze; the clip's own spine wobble is kept at 60 %.
+- Idle: a 4 s weight shift (hips sway +-3 cm with a 2.5 deg roll, chest counter-tilts), one breath and one slow head
+  turn (+-10 deg) per loop; feet held in place by two-leg IK (foot drift unchanged, 6-7 mm).
+- Legs, hips translation in walk/jog, clip names, speeds: untouched. art-pose --motion: slide and floor numbers
+  identical to before, loop seams 0 deg, no new faults. art-check and art-budget pass (fang-worker 2,500 tris
+  600,152 B; fang-worker-girl 2,196 tris 606,000 B; both 256 px, 30 keys/s).
+- Not met: **hands stay the baked fist** (Done 1 and 3). Both bodies have no finger joints (35/37 joints; the
+  fingers were removed when the grip was baked), so no key can open them. It needs the Peasant Man and Peasant Girl
+  Mixamo characters downloaded again with finger joints (Mixamo token), or a hand mesh edit plus a game change
+  for a second hand pose. At the game camera the hands are 2-3 px.
+- Files: `~/nexin-art-work/fang/villagers/F3/stage-{matchmaker,arcade}/art` (the F1 staging art plus the four worker
+  files; `art-image.sh` DRY_RUN passes), tools and configs in `tools/`. For Deploy B, after Deploy A's locks: run
+  `scripts/art-image.sh matchmaker-frontend` and then `arcade-frontend` on those folders.

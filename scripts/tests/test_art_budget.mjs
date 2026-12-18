@@ -22,11 +22,18 @@ try {
   check('fang-hero: 1 primitive, 1 material, <= 4 influences, <= 65 joints', hero.primitives === 1 && hero.materials === 1 && hero.influences <= 4 && hero.joints <= 65)
   check('fang-hero: <= 1024 px images, <= 30 keys/s', hero.imagePx <= 1024 && hero.keysPerSec <= 30)
   check('fang-hero bytes cap is 1.5x the replaced file (326,204 B)', hero.maxBytes === Math.floor(326204 * 1.5), hero.maxBytes)
+  // F3: both villagers have a line, within art-check's GAME caps (3,500 tris, 256 px, 600 KiB)
+  for (const id of ['fang-worker', 'fang-worker-girl']) {
+    const c = CAPS[id]
+    check(`CAPS has ${id} within art-check GAME caps`, !!c && c.tris <= 3500 && c.imagePx <= 256 && c.maxBytes <= 600 * 1024 && c.primitives === 1 && c.materials === 1 && c.keysPerSec <= 30, JSON.stringify(c))
+  }
 
   // under the caps: passes and prints the numbers
   put('ok', 'fang-hero', glb({ tris: 2700, joints: 34, clips: [['walk', 1]], images: [png(256, 256)] }))
+  put('ok', 'fang-worker', glb({ tris: 2500, joints: 35 }))
   const ok = checkBudgets(path.join(T, 'ok'))
   check('a file under the caps passes', ok.failed === 0, ok.lines.join())
+  check('one line per listed character present', ok.lines.length === 2 && ok.lines[1].includes('budget fang-worker: 2500 tris'), ok.lines.join(' | '))
   check('the line prints the measured numbers', /pass {2}budget fang-hero: 2700 tris, 1 prim, 1 mat, 34 joints, .* 256 px, \d+ bytes/.test(ok.lines[0]), ok.lines[0])
 
   // each cap fails with the measured number

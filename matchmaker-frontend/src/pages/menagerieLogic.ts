@@ -155,9 +155,9 @@ export const CHARACTERS: Creature[] = [
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: 'Of Fire and Fang villager (man): carries wood, stone, water, berries and meat; chops, mines, fills a bucket, picks, builds, butchers; axe swing, hit, die', labels: FANG_WORK },
+    review: 'Of Fire and Fang villager (man), feedback cd20dd7d: walks and jogs like ordinary townsfolk (loose hanging arms, upright, no boxer guard), idle shifts weight, breathes and looks around', labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
-    review: 'Of Fire and Fang villager (woman): the same work clips and loads as the man', labels: FANG_WORK },
+    review: 'Of Fire and Fang villager (woman), feedback cd20dd7d: her own narrower stroll and an upright hurrying jog, arms loose, idle shifts weight, breathes and looks around', labels: FANG_WORK },
   { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
     review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)

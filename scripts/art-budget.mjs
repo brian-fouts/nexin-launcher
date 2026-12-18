@@ -1,6 +1,6 @@
 // Per-character budget table for Of Fire and Fang (tech CA1-CA5, plan "Player feedback 2026-12-18", added in F1).
 // Reads each listed character's game LOD (characters/game/<id>.glb) from an art folder with the same GLB reader as
-// scripts/art-check.mjs and fails with the measured number, so a later swap can't creep. art-check.mjs runs it in its
+// scripts/art-check.mjs and fails with the measured number, so a later swap can't creep (F1 hero, F3 villagers). art-check.mjs runs it in its
 // gate (scripts/art-image.sh), so an over-budget file never reaches an art.lock. Later F-steps add their ids, one line each.
 //   node scripts/art-budget.mjs <art folder>        prints one numbers line per id, exit 1 on any failure
 // Plain Node (16+), no npm packages.
@@ -16,6 +16,10 @@ import { readAccessor } from './art-pose.mjs'
 export const CAPS = {
   // F1 (726ee76b): Beast Hunter, arms clear the coat. Replaced file 326,204 bytes (sha 1fbaf622, art.lock 2026-12-17).
   'fang-hero': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: Math.floor(326204 * 1.5), keysPerSec: 30 },
+  // F3 (cd20dd7d): villagers re-keyed as townsfolk (walk, run, idle; same keys, same bytes). Game LODs already sit near
+  // art-check's GAME file cap (600 KiB), which is stricter than 1.5x here, so the cap is GAME's.
+  'fang-worker': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
+  'fang-worker-girl': { tris: 3500, primitives: 1, materials: 1, joints: 65, influences: 4, images: 2, imagePx: 256, maxBytes: 600 * 1024, keysPerSec: 30 },
 }
 
 /** Everything the caps judge, for one GLB. */
