@@ -1745,6 +1745,37 @@ contact and the bucket dip):**
 9. Joints ≤ 65, art-check and art-budget pass; clip names unchanged; Menagerie Villager and Villager girl `review:`
    names 17a6efea + 7d922f12 (and cd20dd7d from F3).
 
+### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
+
+**The ask (owner, live 4b231d28b9c0):** "the hero is holding his axe upside down". Applies to `fang-hero` only (full
+model and game LOD, one fix in both art images). F1's clips are untouched: only the axe's vertices move.
+
+**Cause:** the axe is baked into the Beast Hunter mesh, weighted 100% to `RightHand` (two pieces: haft 50 verts, head
+142). Against the hand bone it was a correct hammer grip (head on the thumb side), but the Mixamo clips carry the hand
+palm-up / thumb-down, so in every clip the head hung under the fist (grip->head . up: idle -0.85, run -0.95, attack
+-0.55), the fist sat 12 cm up the haft, and the strike led with the back of the head (edge . velocity -0.71).
+
+**Fix (artist, baked, CA4):** in the hand bone's frame the axe is turned end over end about the blade axis through the
+fist (180 deg: the haft now leaves the fist on the other side, the blade still faces forward) and slid along the haft
+so the fist sits 5-7 cm from the knob. Positions + normals of the 192 axe vertices only; same vertex count, UVs,
+weights, joints, clips and bytes. Tool: `~/nexin-art-work/fang/hero/axe/tools/fixaxe.mjs` (sources: `before/`).
+
+**Numbers after (game LOD; full model within 0.01):** idle up 0.85, edge forward 0.76; walk up 0.52; run up 0.95;
+hit up 0.82; attack up 0.55, the cut leads with the edge (0.69); fist 5 cm from the knob (full 7 cm).
+
+**Test:** `scripts/art-prop.mjs` (PROPS table: hand, gripMax 0.09 m, per-clip head-up / edge-forward / strike-lead
+floors) runs in the art-check gate (`scripts/art-image.sh`), so an upside-down axe can't reach an art.lock;
+`node scripts/tests/test_art_prop.mjs` (synthetic rigs: right grip passes; upside down, edge back, mid-haft fail).
+
+**Villager axes (not changed; F4 owns them):** `fang-worker` / `fang-worker-girl` carry their axes on `prop_axe` /
+`prop_axeB` bones (shown only in chop / attack / butcher). Head above the hand on average in those clips (up 0.38-0.51),
+not upside down. Noted for F4: the girl's `chop` measures edge . velocity -0.33 at its fastest frames (the cut may
+lead with the back of the head); the man's chop leads with the edge (0.88).
+
+**Review images:** `/Users/bfouts/nexin-review/fang-axe/` (before-/after-<clip>.png: rows close-up from his right,
+close-up from the front, game camera, 8 frames per clip; *-closeup-*: tighter on the hand; motion-before/,
+motion-after/: art-motion GIFs + strips, side/front/game, every clip). Menagerie `fang-hero` `review:` names 46801e0c.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)

@@ -459,8 +459,11 @@ async function main(argv) {
   // per-character budget table (scripts/art-budget.mjs, Of Fire and Fang CA1-CA5): fails with the measured number
   const budgets = (await import('./art-budget.mjs')).checkBudgets(dir)
   for (const l of budgets.lines) console.log(l)
+  // held props baked into a character (scripts/art-prop.mjs, Fang hero axe 2026-12-18): head up, edge leading, fist at the end
+  const props = (await import('./art-prop.mjs')).checkProps(dir)
+  for (const l of props.lines) console.log(l)
   console.log(`art-check ${reportOnly ? '(report mode) ' : ''}${dir}: ${Date.now() - t0} ms`)
-  return (failed || budgets.failed) && !reportOnly ? 1 : 0
+  return (failed || budgets.failed || props.failed) && !reportOnly ? 1 : 0
 }
 
 // run as a script (compare real paths: /var vs /private/var on macOS must not skip the gate)

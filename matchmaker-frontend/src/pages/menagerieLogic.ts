@@ -162,7 +162,7 @@ export const CHARACTERS: Creature[] = [
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
-    review: 'Of Fire and Fang hero (feedback 726ee76b): arms no longer clip the coat in walk, jog, axe swing, hit and die (each hand on its own side); long coat, sash and hat band in the player colour, hand axe', labels: { run: 'Jog', attack: 'Axe swing' } },
+    review: 'Of Fire and Fang hero (feedback 726ee76b, 46801e0c): arms no longer clip the coat in walk, jog, axe swing, hit and die (each hand on its own side); axe the right way up (hand at the end of the haft, head above the fist, edge forward, the cut leads with the edge); long coat, sash and hat band in the player colour', labels: { run: 'Jog', attack: 'Axe swing' } },
   // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.

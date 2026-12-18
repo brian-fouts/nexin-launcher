@@ -380,7 +380,7 @@ has "frames: seeks by clip time through the hook, never by wall clock" "window._
 
 # ---- art-image.sh runs the gate first: a failure stops it before hashing/building and leaves art.lock alone
 R="$T/repo"; mkdir -p "$R/scripts" "$R/svc" "$R/matchmaker-frontend/src/pages" "$T/bin"
-cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-pose.mjs" "$DIR/art-budget.mjs" "$R/scripts/"
+cp "$DIR/art-image.sh" "$DIR/art-check.mjs" "$DIR/art-pose.mjs" "$DIR/art-budget.mjs" "$DIR/art-prop.mjs" "$R/scripts/"
 cp "$DIR/../matchmaker-frontend/src/pages/menagerieClips.json" "$R/matchmaker-frontend/src/pages/"
 printf '# old lock\nREF@sha256:old\n' > "$R/svc/art.lock"; before=$(shasum "$R/svc/art.lock")
 for t in docker aws; do printf '#!/bin/sh\necho %s >> "%s/called"\n' "$t" "$T" > "$T/bin/$t"; chmod +x "$T/bin/$t"; done
