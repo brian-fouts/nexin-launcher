@@ -953,6 +953,13 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             return e["side"] == me.side
         return False
 
+    def fx_strip(self, pid, e):
+        """RV1 (K2): an event carries only what its receiver may know. A wall hit goes as {k, b}: the attacker's id
+        stays on the server (bhit_seen reads it before the strip)."""
+        if e.get("k") == "bhit":
+            return {"k": "bhit", "b": e["b"]}
+        return e
+
     def bhit_seen(self, pid, e) -> bool:
         """A building hit (the wall shake) reaches a player who sees that building now (K1: within their eyes' sight
         range, or a manned tower's for the humans), or who sees the attacker, or whose own unit or creature it is."""

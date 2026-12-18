@@ -698,9 +698,13 @@ def test_a_battered_wall_sends_a_hit_only_to_those_who_see_it():
     e = hits[0]
     assert g.fx_visible("v0", e)  # its own bear
     assert not g.fx_visible("h0", e) and not g.fx_visible("v1", e)  # nobody else sees that wall
-    at(g, h, FAR[0], FAR[1] + 8)  # the hero walks up: the wall is in its sight
+    at(g, h, FAR[0] + 30, FAR[1] + 20)  # the hero walks up: the wall is in its sight, the bear (behind it) is not
     g.step(0.0)
     assert g.fx_visible("h0", e)
+    # RV1 (K2): what each receiver gets carries no attacker id (the room sends fx_strip's dict)
+    for pid in ("h0", "v0"):
+        assert g.fx_strip(pid, e) == {"k": "bhit", "b": bid}
+    assert "a" in e  # ... it stays on the server for bhit_seen
 
 
 def _against_rock(g, near):
