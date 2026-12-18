@@ -636,6 +636,39 @@ margin ≥ 1.2.
 | Village recall | **at nightfall + 30 s** (step 6b ruling: Easy villagers are late) | at dusk start (as built) | at dusk start - 30 s (no stragglers) |
 | Huddle soldiers (as built, accepted) | soldiers and villagers close in on a vampire they detect (lit, or revealed by touch / attack) within the 8 m leash; a villager in melee drops its job until the target is gone | | |
 
+**Step 9 bot numbers (game-designer review, 2026-12-18; x f where timed):**
+- **Build plan per difficulty.** The built plan (bell, 3 towers, 3 torches, brazier) has **no walls**, so the N12
+  Normal "full preparation by dusk" and the N10 turtle (H1) do not exist, and bears walk straight in. Replace it with:
+  - **Easy:** bell, 1 tower, then rest (N12: 60% lit, 1 tower; the starter torches).
+  - **Normal:** bell; a closed wall ring on the enclosure radius (r = 12 + 0.25 S0) with 1 gate; ceil(P/60) + floor(V/2)
+    towers on it; the brazier; then torches to ceil(P/18) (N13). Walls go in order round the ring, starting from the
+    side the known evidence or the last bell points to (else the nest-area bearings).
+  - **Hard:** Normal, then stone upgrades from day 3 (gate first, then the segments nearest known evidence), and raids.
+  - Cost check, 1v1: 22 x 10 + 25 + 2 x (30 W + 10 St) + 15 W + 5 St + 8 W + 4 St = 328 W + 29 St, against 200 W +
+    ~86 W a day from 2 wood workers. The ring closes around mid day 2 with one site at a time (~150 s of building
+    in all). Day-1 prep share stays in N4's 30-80% band.
+- **Spare 25 W / 5 St confirmed:** it covers a night's fuel (1v1 5 torches x 2 + brazier 4 = 14 W; 6v6 9 x 2 + 4 =
+  22 W) and one wall repair. Never starves the economy: it is kept, not spent.
+- **No new site within 60 s of dusk: confirmed** (Hard recall is 30 s before dusk; the last site is done in ≤ 15 s).
+- **Search: 6 m end radius, 40 s confirmed** (evidence is found at sight range, 40 m by day, so the hero mainly has to
+  get there; 40 s ≈ 120 m of walking around the named place).
+- **Burn (N9) confirmed:** 20 W, 20 s still, by day, within 4 m; burnt until dusk, sleeper in the sun. A burn
+  mostly evicts: from a linked spot (B, C, A outside 8-64) the vampire crosses ≤ 2 m of sun to the next spot (≤ 2% of
+  blood); it dies only from night-exit-only spots (A3, B3) or A1/A2 in the midday split if the next shade is > 13 m.
+- **Human bot raids (Hard; Normal only once the same nest area is named by ≥ 2 evidence pieces; Easy never):**
+  - Party: hero + 2 soldiers. Leave so the party is home by dusk - 30 s (C's walk is ~84 s each way).
+  - **Burn first** when wood ≥ SPARE + 20 W: the hero burns, and the 2 soldiers stand within 25 m (bow range) of the
+    spot's shade exits to shoot the vampire as it crosses sun (visible at 40 m).
+  - **Storm only if** the party's at-the-door damage beats the known vampire in 15 s: 2 attackers at a time,
+    x0.5 in the nest, so (sum of the 2 best dps) x 0.5 x 15 s ≥ known max blood. Hero + soldier = 14 dps -> 105 =
+    an L3 only; an L5 (135) needs 2 heroes (16 dps -> 120: no). Otherwise burn or go home. Expected storm cost at L3:
+    1-2 humans (the vampire kills a hero in 5 s).
+- **Vampire bot day hide near humans (L3+ only):** a shade cell is a safe hide if it stays shaded for the next 6
+  buckets (25 s), is ≥ 3 m from every human it sees (1.5 m touch + one 2 m cell) and from any cell a human walked
+  in the last 60 s it remembers (paths and doorways), has a way back to the nest with no sun gap over the safe hop
+  (13 m at L3), and blood ≥ 50%. From there it strikes only under the N12 threat cap (a strike reveals it to the
+  victim only). It is back in the nest by dusk - 30 s if humans know its nest area.
+
 **Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
 shade never hides humans from vampires):**
 - **Why 6 of 6 die at 6v6:** not k_V. At H = V each vampire's share is the 1v1 village (8 villagers, 2 soldiers, 1
