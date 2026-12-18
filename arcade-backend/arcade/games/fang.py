@@ -14,6 +14,8 @@ import time
 
 from . import fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
+from .fang_botday import BotDay
+from .fang_botplan import BotPlans
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
 from .fang_sunrules import REVEAL_RANGE, SunRules
@@ -165,6 +167,10 @@ class Unit:
         self.engage_blood = 1.0  # vampire bots: blood share when the hunt began (break off when it falls under 50%)
         self.flee = None  # vampire bots: the dark / shaded spot it runs to after breaking off
         self.calm = None  # vampire bots: (x, y, until): no engaging within CALM_R of x, y before until
+        self.hide = None  # step 9 vampire bots by day: the hide cell near humans (fang_botday)
+        self.hide_route = None  # ... the cells from its nest to it (its way back)
+        self.hide_t = 0.0  # ... no new hide search before this
+        self.trail = None  # ... nav cell -> when it last saw a human walk there
         self.sub = None  # creatures (step 8): bear / boar / wolf
         self.held = 0.0  # creatures: held still by a ritual until this time
         self.ritual_cd = 0.0  # vampires: no ritual before this time (S2 cooldown)
@@ -178,7 +184,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
+class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -243,6 +249,7 @@ class Game(BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village,
         self._vampire_init()
         self._perception_init()  # step 7: per-player knowledge (perception.py)
         self._bots_init()  # step 9 (fang_bots)
+        self._plans_init()  # step 9 round 1 (fang_botplan)
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):

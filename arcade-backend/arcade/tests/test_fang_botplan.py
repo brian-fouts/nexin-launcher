@@ -1,0 +1,422 @@
+"""Of Fire and Fang step 9, game-designer review round 1 ("Step 9 bot numbers", N12): the human bots' village plan per
+difficulty, their nest raids, and the vampire bots' day (shade moves, the day hide). Bounded runs only."""
+import math
+import random
+
+from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_path, fang_village as fv
+from arcade.games.fang_shade import DOOR_LIP
+
+
+def bot_game(h=1, v=1, seed=3, skill="normal", speed="normal"):
+    g = fang.Game({"bot_skill": skill, "speed": speed}, random.Random(seed))
+    for _ in range(h):
+        g.add_bot(fang.HUMANS)
+    for _ in range(v):
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def at_noon(g):
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+
+
+def side(g, s):
+    return [u for u in g._players() if u.pid in g.bots and u.side == s]
+
+
+def area_spot(g, a=0, i=0):
+    s = g.m["nest_areas"][a]["spots"][i]
+    return float(s["x"]), float(s["y"])
+
+
+def evidence_toward(g, pid, x, y, n, d=40.0, kind=0):
+    """n evidence pieces this player found (kind 0 = human bodies: each a feed it knows of; 1 = drained carcasses),
+    each d m off the spot and pointing at it."""
+    k = g.knowledge(pid)
+    for i in range(n):
+        a = math.radians(200 + 35 * i)
+        ex, ey = x + d * math.cos(a), y + d * math.sin(a)
+        deg = math.degrees(math.atan2(y - ey, x - ex))
+        k.ev[900 + i] = [900 + i, round(ex * 10), round(ey * 10), kind, deg, g.t + 1e4]
+
+
+def path_exists(g, a, b, layer):
+    q = fang_path.PathQueue(g.nav)
+    r = q.request(g.nav.cell_of(*a), g.nav.cell_of(*b), layer)
+    for _ in range(5000):
+        if r.done:
+            break
+        q.run()
+    return r.path is not None
+
+
+# ------------------------------------------------------------------------------------------------ the village plan
+def test_easy_builds_a_bell_and_one_tower_then_rests():
+    g = bot_game(skill="easy")
+    h = side(g, fang.HUMANS)[0]
+    assert g.plan_stages() == ("bell", "tower1")
+    assert g.plan_next(h)[1] == "bell"
+    g.place_building(*g.plan_next(h)[1:4], along_x=g.plan_next(h)[4], done=True)
+    assert g.plan_next(h)[1] == "tower"
+    it = g.plan_next(h)
+    g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+    assert g.plan_next(h) is None  # rest
+
+
+def test_the_normal_ring_is_closed_with_one_gate_on_the_enclosure_radius():
+    for n in (1, 6):
+        g = bot_game(n, n)
+        ring = g.bot_ring()
+        items = ring["items"]
+        assert items and sum(it["k"] == "gate" for it in items) == 1
+        assert abs(ring["R"] - g.enclosure_r()) <= 4.0
+        for it in items:
+            g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
+        sx, sy = g.m["village"]["storehouse"]
+        inside, out = g._near_walk(sx, sy + 4), (sx + 45.0, sy)
+        assert not path_exists(g, out, inside, "o")  # closed to vampires (the gate shuts them out)
+        assert path_exists(g, out, inside, "h")  # the humans pass through the gate
+
+
+def test_normal_plan_order_bell_ring_towers_brazier_torches_and_the_tower_count():
+    g = bot_game(1, 1)
+    assert g.plan_stages() == ("bell", "ring", "towers", "brazier", "torches")
+    assert bot_game(1, 1, skill="hard").plan_stages()[-1] == "stone"
+    p = math.ceil(2 * math.pi * g.enclosure_r() / 60)
+    assert g.tower_count() == p + 0  # V = 1: floor(1/2) = 0
+    assert bot_game(6, 6).tower_count() == math.ceil(2 * math.pi * bot_game(6, 6).enclosure_r() / 60) + 3
+
+
+def test_the_ring_goes_up_from_the_side_the_evidence_points_to():
+    g = bot_game(1, 1)
+    h = side(g, fang.HUMANS)[0]
+    g.place_building(*g.plan_next(h)[1:4], along_x=g.plan_next(h)[4], done=True)  # the bell
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for deg in (0.0, 90.0, 180.0, 270.0):
+        k = g.knowledge(h.pid)
+        k.ev.clear()
+        k.ev[1] = [1, round((vx + 20 * math.cos(math.radians(deg))) * 10), round((vy + 20 * math.sin(math.radians(deg))) * 10),
+                   0, deg, g.t + 1e4]  # found east / south ... of the village, pointing further out
+        it = g.plan_next(h)
+        a = math.degrees(math.atan2(it[3] - vy, it[2] - vx))
+        assert bp._ang(a, deg) <= 30.0
+
+
+def test_a_broken_ring_segment_is_the_next_item_again():
+    g = bot_game(1, 1)
+    h = side(g, fang.HUMANS)[0]
+    g.place_building("bell", *g.plan_next(h)[2:4], along_x=True, done=True)
+    for it in g.bot_ring()["items"]:
+        g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
+    assert g.plan_next(h)[1] == "tower"
+    wall = next(b for b in g.buildings.values() if b.kind == "wall")
+    g.buildings.pop(wall.bid)
+    it = g.plan_next(h)
+    assert it[1] == "wall" and abs(it[2] - wall.cx) < 0.01 and abs(it[3] - wall.cy) < 0.01
+
+
+def test_hard_upgrades_to_stone_from_day_3_gate_first():
+    g = bot_game(1, 1, skill="hard")
+    h = side(g, fang.HUMANS)[0]
+    g.place_building("bell", *g.plan_next(h)[2:4], along_x=True, done=True)
+    for it in g.bot_ring()["items"]:
+        g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
+    while g.plan_next(h) is not None and g.plan_next(h)[0] == "place":
+        it = g.plan_next(h)
+        g.place_building(it[1], it[2], it[3], along_x=it[4], done=True)
+    g.day = 2
+    assert g.plan_next(h) is None
+    g.day = 3
+    it = g.plan_next(h)
+    assert it[0] == "upgrade" and g.buildings[it[1]].kind == "gate"
+    assert g.plan_cost(it) == {"stone": fv.UPGRADE["gate"][0]}
+    assert bot_game(1, 1).plan_stages()[-1] != "stone"  # Normal never upgrades
+
+
+def test_the_plan_waits_for_spare_stock():
+    g = bot_game(1, 1)
+    h = side(g, fang.HUMANS)[0]
+    it = g.plan_next(h)
+    for k in g.res:
+        g.res[k] = fb.SPARE.get(k, 0) + g.plan_cost(it).get(k, 0)
+    assert g._spare_ok(g.plan_cost(it))
+    g.res["wood"] -= 1
+    assert not g._spare_ok(g.plan_cost(it))
+
+
+def test_a_normal_1v1_ring_closes_around_mid_day_2():
+    """Bounded all-bot run (fast speed, <= 2 days of ticks): the ring stands done during day 2."""
+    g = bot_game(1, 1, speed="fast")
+    ring = g.bot_ring()["items"]
+    done = None
+    cyc = g.static()["day_s"] + g.static()["night_s"]
+    while g.t < 2 * cyc and done is None:
+        g.step(1 / g.TICK)
+        if g.tick_no % 40 == 0 and all(g.ring_built(it) for it in ring) and \
+                all(b.done for b in g.buildings.values() if b.kind in ("wall", "gate")):
+            done = (g.day, g.phase)
+    assert done is not None and done[0] == 2, done
+
+
+# ------------------------------------------------------------------------------------------------ raids
+def raid_game(skill, soldiers_near=True):
+    g = bot_game(1, 1, skill=skill)
+    g.t = g.static()["day_s"] * 0.15  # early day: time for the far areas too
+    g.step(0.0)
+    assert g.phase == "day"
+    h = side(g, fang.HUMANS)[0]
+    if soldiers_near:
+        for v in [v for v in g.units.values() if v.kind == fang.SOLDIER][:2]:
+            v.x, v.y = g._walkable(h.x + 2, h.y)
+    return g, h
+
+
+def test_easy_never_raids_even_knowing_the_nest():
+    g, h = raid_game("easy")
+    evidence_toward(g, h.pid, *area_spot(g), 3)
+    assert g._raid_start(h) is None
+
+
+def test_normal_raids_on_two_pieces_naming_one_area_not_on_one():
+    g, h = raid_game("normal")
+    evidence_toward(g, h.pid, *area_spot(g), 1)
+    assert g.nest_known(h)[1] == 1 and g._raid_start(h) is None
+    evidence_toward(g, h.pid, *area_spot(g), 2)
+    r = g._raid_start(h)
+    assert r is not None
+    area_xy = [(float(s["x"]), float(s["y"])) for s in g.m["nest_areas"][0]["spots"]]
+    assert r["spot"] in area_xy
+
+
+def test_hard_raids_on_one_piece_and_the_party_is_the_hero_and_two_soldiers():
+    g, h = raid_game("hard")
+    evidence_toward(g, h.pid, *area_spot(g, 1), 1)
+    r = g._raid_start(h)
+    assert r is not None and len(r["soldiers"]) == bp.RAID_SOLDIERS
+    assert all(g.units[i].kind == fang.SOLDIER and g.units[i].leader == h.uid for i in r["soldiers"])
+    assert not [v for v in g.units.values() if v.leader == h.uid and v.uid not in r["soldiers"]]
+
+
+def test_no_omniscience_a_bot_never_raids_a_nest_it_has_not_learned_about():
+    """The vampire sleeps in its nest a short walk off, the hero bot knows nothing of it: no raid, whatever the
+    difficulty; the same nest found by evidence (or seen) starts one."""
+    g, h = raid_game("hard")
+    v = side(g, fang.VAMPIRES)[0]
+    sx, sy = area_spot(g)
+    v.x, v.y, v.nest = sx, sy, (sx, sy, "spot")
+    for _ in range(int(10 * g.TICK)):
+        g.step(1 / g.TICK)
+    k = g.knowledge(h.pid)
+    assert not k.ev and not any(e.get("kind") == fang.VAMPIRE for e in k.seen.values())
+    assert g.nest_known(h) is None and h.pid not in g.bot_raids
+    k.seen["x"] = {"t": g.t, "x": sx, "y": sy + 1, "kind": fang.VAMPIRE}  # it saw the vampire at the spot
+    assert g.nest_known(h) == ((sx, sy), 2)
+
+
+def test_no_raid_that_cannot_be_home_by_dusk_minus_30():
+    g, h = raid_game("hard")
+    evidence_toward(g, h.pid, *area_spot(g, 2), 2)
+    spot = g.nest_known(h)[0]
+    need, _ = g._raid_time(h, spot)
+    margin = bp.RAID_HOME_S * g._f()
+    g.left = need + margin - 1.0  # one second short of home by dusk - 30 s
+    assert g._raid_time(h, spot)[0] > g._raid_time(h, spot)[1] and g._raid_start(h) is None
+    g.left = need + margin + 1.0
+    assert g._raid_start(h) is not None
+
+
+def test_burn_needs_spare_plus_20_wood_storm_needs_the_dps_formula():
+    g, h = raid_game("hard")
+    soldiers = [v for v in g.units.values() if v.kind == fang.SOLDIER][:2]
+    dps = sorted([8.0, 6.0, 6.0], reverse=True)
+    assert g.storm_ok(h, [h] + soldiers) == ((dps[0] + dps[1]) * 0.5 * 15 >= g.known_vampire_blood(h))
+    assert g.known_vampire_blood(h) == g.vampire_max(3)  # no feeds known: a level 3 (105 blood at kV 1)
+    k = g.knowledge(h.pid)
+    for i in range(12):  # bodies it found: feeds, levels
+        k.ev[i] = [i, 0, 0, 0, 0.0, g.t + 1e4]
+    assert g.known_vampire_blood(h) > g.vampire_max(3) and not g.storm_ok(h, [h] + soldiers)
+    assert fb.SPARE["wood"] + bp.BURN_SPARE == 45
+
+
+def test_a_bounded_hard_run_burns_a_known_nest_with_the_soldiers_at_the_exit():
+    g, h = raid_game("hard")
+    v = side(g, fang.VAMPIRES)[0]
+    v.hp = v.max = 1e6  # the sleeper survives the sun: this test is about the raid
+    sx, sy = area_spot(g)
+    evidence_toward(g, h.pid, sx, sy, 2)
+    g.res["wood"] = 200
+    burnt, near = False, False
+    for _ in range(int(150 * g.TICK)):
+        g.step(1 / g.TICK)
+        if any(until > g.t for until in g.burnt.values()):
+            burnt = True
+        r = g.bot_raids.get(h.pid)
+        if r is not None and r["mode"] in ("burn", "watch"):
+            ex, ey = r["spot"][0], r["spot"][1] - DOOR_LIP
+            near |= all(math.hypot(g.units[i].x - ex, g.units[i].y - ey) <= 25.0 for i in r["soldiers"])
+        if burnt and near:
+            break
+    assert burnt and near
+    assert any("raid" in t for _, t, _ in [(a, b, c) for a, b, c in g.match_log])
+
+
+def test_a_raid_without_wood_storms_only_when_the_formula_allows():
+    g, h = raid_game("hard")
+    sx, sy = area_spot(g)
+    evidence_toward(g, h.pid, sx, sy, 2, kind=1)  # carcasses: no feeds known, an L3 (105) the party out-damages
+    assert g.storm_ok(h, [h] + [v for v in g.units.values() if v.kind == fang.SOLDIER][:2])
+    low = fb.SPARE["wood"] + bp.BURN_SPARE - 1
+    modes = set()
+    for _ in range(int(120 * g.TICK)):
+        g.res["wood"] = min(g.res["wood"], low)  # the woodcutters keep cutting: hold the stock under the burn line
+        g.step(1 / g.TICK)
+        r = g.bot_raids.get(h.pid)
+        if r is not None:
+            modes.add(r["mode"])
+        if "storm" in modes:
+            break
+    assert "storm" in modes and "burn" not in modes and not g.burnt
+
+
+# ------------------------------------------------------------------------------------------------ vampire bots by day
+def day_vampire(level=3, blood=1.0):
+    g = bot_game(1, 1)
+    at_noon(g)
+    v = side(g, fang.VAMPIRES)[0]
+    v.level = level
+    v.max = g.vampire_max(level)
+    v.hp = v.max * blood
+    return g, v
+
+
+def test_the_day_hide_is_for_level_3_up_with_half_blood_only():
+    g, v = day_vampire(blood=0.4)
+    assert not g.bot_day_hide(v, [], 0.4)
+    g, v = day_vampire(level=2)
+    assert not g.bot_day_hide(v, [], 1.0)
+
+
+def test_a_safe_hide_is_shaded_for_6_slices_and_3_m_from_humans_and_their_trail():
+    g, v = day_vampire()
+    win = g._window(bd.HIDE_SLICES)
+    assert len(win) == bd.HIDE_SLICES or len(set(win)) >= 1
+    nav = g.nav
+    k = next(k for k in range(len(nav.walk)) if nav.walk[k] and all(g.shade.cell_shaded(b, k) for b in win)
+             and not g.burnt_at(*nav.center(k)))
+    assert g._hide_safe(v, k, [])
+    x, y = nav.center(k)
+
+    class H:
+        pass
+    h = H()
+    h.x, h.y = x + 2.0, y
+    assert not g._hide_safe(v, k, [h])  # 2 m from a human it sees
+    h.x = x + 4.0
+    assert g._hide_safe(v, k, [h])
+    v.trail = {nav.cell_of(x + 2.0, y): g.t}  # a human walked there in the last 60 s
+    assert not g._hide_safe(v, k, [])
+    sun = next((kk for kk in range(len(nav.walk)) if nav.walk[kk] and not g.shade.cell_shaded(win[-1], kk)), None)
+    if sun is not None:
+        assert not g._hide_safe(v, sun, [])  # sunlit in one of the next 6 slices
+
+
+def test_the_hide_search_never_crosses_more_than_one_cell_of_sun():
+    g, v = day_vampire()
+    v.x, v.y = g.nav.center(g.nav.cell_of(v.x, v.y))
+    known = [(v.x + 20.0, v.y)]
+    pick = g.pick_hide(v, [], known)
+    if pick is None:
+        return
+    cell, path = pick
+    b0 = g.bucket_at(g.t)
+    run = best = 0.0
+    for c in path:
+        if not g.shade.cell_shaded(b0, c):
+            run += g.nav.cell
+            best = max(best, run)
+        else:
+            run = 0.0
+    assert best <= bd.HIDE_HOP and cell == path[-1]
+
+
+def test_a_hide_is_picked_from_the_nest_only_and_its_way_back_must_hold():
+    g, v = day_vampire()
+    sx, sy = area_spot(g)
+    v.nest = (sx, sy, "spot")
+    v.x, v.y = g._walkable(sx + 25, sy)
+    g._known_humans = lambda u: [(u.x + 10.0, u.y)]
+    assert not g.bot_day_hide(v, [], 1.0) and v.hide is None  # away from its nest: no new hide
+    nav, b = g.nav, g.bucket_at(g.t)
+    row = [k for k in range(len(nav.walk)) if nav.walk[k]][:40]
+    sun = [k for k in row if not g.shade.cell_shaded(b, k)]
+    shade = [k for k in row if g.shade.cell_shaded(b, k)]
+    assert g.route_ok(shade[:5], [b]) and g.route_ok(shade[:3] + sun[:1] + shade[3:5], [b])  # one sun cell: ok
+    if len(sun) >= 2:
+        assert not g.route_ok(shade[:2] + sun[:2] + shade[2:4], [b])  # 4 m of sun on a hide's way: no
+        assert g.route_ok(shade[:2] + sun[:2] + shade[2:4], [b], hop=bd.SAFE_HOP)  # stranded: home over <= 13 m
+
+
+def test_the_hide_search_path_never_loops():
+    """Regression: re-parenting a sunlit cell under a shaded one it led to made the path back loop forever (a
+    whole-match hang in a Hard raid run). From many starts round the nest areas, every path is a simple 4-connected walk
+    from the start to the hide."""
+    g, v = day_vampire()
+    nav = g.nav
+    for a in g.m["nest_areas"]:
+        for s in a["spots"]:
+            for dx, dy in ((0, 0), (12, 0), (-12, 6), (0, -15)):
+                v.x, v.y = g._walkable(s["x"] + dx, s["y"] + dy)
+                pick = g.pick_hide(v, [], [(v.x + 18.0, v.y + 6.0), (v.x - 15.0, v.y)])
+                if pick is None:
+                    continue
+                cell, path = pick
+                assert len(set(path)) == len(path) and path[0] == nav.cell_of(v.x, v.y) and path[-1] == cell
+                for p0, p1 in zip(path, path[1:]):
+                    (j0, i0), (j1, i1) = divmod(p0, nav.w), divmod(p1, nav.w)
+                    assert abs(i0 - i1) + abs(j0 - j1) == 1
+
+
+def test_an_exposed_vampire_is_home_by_dusk_minus_30():
+    g, v = day_vampire()
+    v.nest = (v.x, v.y, "spot")
+    v.raided = g.day  # its nest was raided today
+    g.left = 20.0
+    assert not g.bot_day_hide(v, [], 1.0)
+    v.hide = g.nav.cell_of(v.x, v.y)  # a hide it already holds is given up too
+    assert not g.bot_day_hide(v, [], 1.0) and v.hide is None
+
+
+def test_a_sunlit_vampire_bot_retreats_to_shade_that_is_not_its_burnt_nest():
+    g, v = day_vampire()
+    sx, sy = area_spot(g)
+    v.nest = (sx, sy, "spot")
+    v.x, v.y = sx, sy
+    g.burnt[(sx, sy)] = g.t + 1e4
+    g.step(0.0)
+    assert g.sunlit(v)
+    g.vampire_bot_day(v, [], 1.0)
+    assert v.retreat, "runs for shade"
+    assert not g.burnt_at(*v.retreat[-1])
+
+
+def test_day_moves_use_the_shade_layer_only():
+    """A day move never falls back to the plain layer (that walked the 1v1 bot through the sun to its death)."""
+    g, v = day_vampire(level=2)
+    sx, sy = area_spot(g)
+    v.nest = (sx, sy, "spot")
+    seen = []
+    orig = g._goto
+
+    def spy(u, x, y, repath=0.5, layer="h"):
+        seen.append(layer)
+        return orig(u, x, y, repath=repath, layer=layer)
+    g._goto = spy
+    for dx in (30, -30, 20, -20, 40):
+        v.x, v.y = g._walkable(sx + dx, sy)
+        if not g.sunlit(v):
+            break
+    assert not g.sunlit(v)
+    g.vampire_bot_day(v, [], 1.0)
+    assert seen and all(layer == g.young_layer() for layer in seen)

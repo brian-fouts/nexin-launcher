@@ -375,6 +375,7 @@ class CreatureRules:
                 self.break_ritual(t)
             if t.state == SLEEPING and by is not None and by.alive:
                 t.state = 0  # N9 default: it wakes and fights, only inside its nest's shade (`_strike`)
+                t.raided = self.day  # step 9: it knows its nest was found (bot day plans)
                 if t.target is None:
                     t.target = by.uid
                     t.next_strike = self.t + 1.0 * self._f()

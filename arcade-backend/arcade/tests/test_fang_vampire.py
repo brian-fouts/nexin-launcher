@@ -483,7 +483,11 @@ def test_a_vampire_bot_kills_and_feeds_on_a_human_it_sees_then_goes_home_by_dawn
     assert not w.alive and bot.xp == 1  # killed and fed
     g.t = g.static()["day_s"] + g.static()["night_s"] - 20  # 20 s before dawn at Fast
     run(g, 40)
-    assert math.hypot(bot.x - bot.nest[0], bot.y - bot.nest[1]) < 3.0 and bot.alive
+    assert bot.alive and not g.sunlit(bot)
+    if bot.hide is not None:  # step 9 (N12): an L3+ bot may wait the day out in a safe hide picked at its nest
+        assert g._hide_safe(bot, bot.hide, [], slices=2)
+        return
+    assert math.hypot(bot.x - bot.nest[0], bot.y - bot.nest[1]) < 3.0
     run(g, 1)
     assert bot.state == fvp.SLEEPING
 

@@ -5,8 +5,9 @@ Bots (cto I3, K1; owner rules "bots perceive fairly", "fog shows last-seen"):
   spread over 5 ticks; between thinks they only steer along the path they already have
 - a bot works from its own K1 store (`knowledge(pid)`: `live` = what its eyes and its creatures' eyes see, entries
   = last seen) and its side's building memory (`vknown`), never the side's whole sight or the true positions
-- human hero bots by day: a small build plan (BUILD_PLAN, one site at a time, only from spare stock so the economy is
-  never starved), worked by a follower they recruit; by night they stand in the village light (step 6)
+- human hero bots by day: the village plan per difficulty (fang_botplan: Normal = bell, a walled ring with a gate,
+  towers, brazier, torches; one site at a time, only from spare stock so the economy is never starved), worked by a
+  follower they recruit, and nest raids (fang_botplan); by night they stand in the village light (step 6)
 - human hero bots react to a missing notice only once it reached them (`k.news`): they ring a bell they know, else
   (by day) search the place the notice names; no dogs (after v1)
 - vampire bots (step 6 base): feed on what they see or remember, hide kills, go home and sleep; at night they enchant
@@ -24,8 +25,6 @@ import math
 from .fang_shade import COVER_R, DOOR_LIP
 
 SLOTS = 5  # cto I3: a bot thinks on tick % 5 == its slot
-BUILD_PLAN = (("bell", 9.0), ("tower", 16.0), ("torch", 12.0), ("tower", 16.0), ("torch", 12.0), ("brazier", 6.0),
-              ("tower", 16.0), ("torch", 12.0))  # (kind, metres from the village centre); then it rests
 SPARE = {"wood": 25, "stone": 5}  # the stock a bot keeps back after paying (torch wood at dusk, repairs)
 BUILD_STOP_S = 60.0  # no new site this close to dusk (x f): the Hard recall is 30 s before it
 SEARCH_R = 6.0  # a search ends this close to the place the notice names
@@ -47,7 +46,6 @@ class BotBrains:
         self.match_log: list = []  # (t, kind, text)
         self._found: set = set()  # (vampire uid, day) raids already told
         self.burnt: dict = {}  # nest spot (x, y) -> burnt until (dusk)
-        self.bot_plan: dict = {}  # hero bot pid -> next BUILD_PLAN index
         self.bot_handled: dict = {}  # hero bot pid -> missing uids it already acted on
         self.bot_search: dict = {}  # hero bot pid -> (uid, x, y, give up at)
 
@@ -120,14 +118,22 @@ class BotBrains:
 
     # ------------------------------------------------------------------------------------------- human bots
     def hero_bot_day(self, u) -> bool:
-        """A hero bot's day on a think tick: a missing notice it knows first, then the build plan. True if busy. Late
-        in the day (or with no site of its own left) it lets its followers go back to their jobs, so the village's
-        dusk recall (step 6 huddle) finds everyone at work."""
+        """A hero bot's day on a think tick: a missing notice it knows first, then a raid (fang_botplan), then the
+        village plan. True if busy. Late in the day, or with nothing it can build now, it lets its followers go back
+        to their jobs, so they gather meanwhile and the village's dusk recall (step 6 huddle) finds everyone at work."""
         late = self.phase != "day" or self.left <= BUILD_STOP_S * self._f()
-        if (late or not any(b.owner == u.pid and not b.done for b in self.buildings.values())) and \
-                any(v.leader == u.uid for v in self.units.values()):
+        if any(v.leader == u.uid for v in self.units.values()) and u.pid not in self.bot_raids and \
+                not any(b.owner == u.pid and not b.done for b in self.buildings.values()) and \
+                (late or not self._plan_ready(u)):
             self.hold(u)
-        return self.bot_missing(u) or (not late and self.bot_build(u))
+        return self.bot_missing(u) or self.bot_raid(u) or (not late and self.bot_build(u))
+
+    def _plan_ready(self, u):
+        it = self.plan_next(u)
+        return it is not None and self._spare_ok(self.plan_cost(it))
+
+    def _spare_ok(self, cost):
+        return all(self.res[k] - n >= SPARE.get(k, 0) for k, n in cost.items())
 
     def bot_missing(self, u) -> bool:
         """React to missing notices this player knows (K1 news only): ring a known bell in reach, else search by day."""
@@ -162,22 +168,14 @@ class BotBrains:
         return False
 
     def bot_build(self, u) -> bool:
-        """BUILD_PLAN, one own site at a time, paid only from spare stock, built by a follower it takes."""
-        from .fang_village import COST
+        """The village plan (fang_botplan, per difficulty), one own site at a time, paid only from spare stock, built
+        by a worker follower it takes."""
         if any(b.owner == u.pid and not b.done for b in self.buildings.values()):
             return False  # its site is being built
-        i = self.bot_plan.get(u.pid, 0)
-        if i >= len(BUILD_PLAN):
-            return False
-        kind, r = BUILD_PLAN[i]
-        cost = COST[kind]
-        if any(self.res[k] - n < SPARE.get(k, 0) for k, n in cost.items()):
+        it = self.plan_next(u)
+        if it is None or not self._spare_ok(self.plan_cost(it)):
             return False  # never starve the economy: wait for spare stock
-        spot = self._plan_spot(kind, r, i)
-        if spot is None:
-            self.bot_plan[u.pid] = i + 1  # no room for it: skip
-            return False
-        x, y, f = spot
+        x, y = self.plan_pos(it)
         from .fang_village import COMMAND_R
         if math.hypot(x - u.x, y - u.y) > COMMAND_R - 4:
             self._goto(u, x, y, repath=2.0)
@@ -186,14 +184,18 @@ class BotBrains:
             free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER]  # a worker, not a soldier
             if not free:
                 return False
-            self.follow(u, {"v": free[0].uid})
+            self.follow(u, {"v": min(free, key=self._builder_rank).uid})
             if self._no_worker(u) is not None:
                 return False
-        b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=u.pid)
-        if b is not None:
-            self._assign(u, ("build", b.bid), b.cx, b.cy)
-            self.bot_plan[u.pid] = i + 1
+        self.plan_do(u, it)
         return False
+
+    def _builder_rank(self, v):
+        """Which worker a hero bot takes to build: never the wood gatherers first (the plan runs on wood), then the
+        water carrier; a hunter or berry picker first (food has the herds and the bushes' slack)."""
+        job = v.job or ("hold",)
+        kind = self.nodes[job[1]]["kind"] if job[0] == "gather" and 0 <= job[1] < len(self.nodes) else job[0]
+        return {"hunt": 0, "hold": 0, "berries": 1, "stone": 2, "water": 3, "wood": 4}.get(kind, 2)
 
     def _plan_spot(self, kind, r, i):
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
@@ -241,17 +243,14 @@ class BotBrains:
         for v in self.units.values():
             if v.alive and v.kind == self.VAMPIRE and self.in_burnt(v):
                 v.state = 0  # woken: its nest is burning
+                v.raided = self.day
                 if v.pid is not None:
                     self.emit("raid", side=self.VAMPIRES_SIDE, to=v.pid, burn=1)
         self.log_event("nest", f"{who} burned a nest {self.place_name(*spot)}")
 
     def in_burnt(self, u) -> bool:
         """In a burnt nest's roofed shade (the spot's cover or its doorway) while it is burnt (until dusk)."""
-        for (sx, sy), until in self.burnt.items():
-            if until > self.t and (math.hypot(u.x - sx, u.y - sy) <= COVER_R or
-                                   (abs(u.x - sx) <= 2.1 and sy - DOOR_LIP <= u.y <= sy)):
-                return True
-        return False
+        return bool(self.burnt) and self.burnt_at(u.x, u.y)
 
     # ------------------------------------------------------------------------------------------- the match log
     def log_event(self, kind, text):

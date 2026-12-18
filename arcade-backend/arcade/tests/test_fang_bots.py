@@ -70,10 +70,10 @@ def test_a_hero_bot_builds_the_plan_from_spare_stock_only():
     before = {b.bid for b in g.buildings.values()}
     for _ in range(int(40 * g.TICK)):
         g.step(1 / g.TICK)
-        if g.bot_plan.get(hero.pid, 0) >= 1:
+        if any(b.bid not in before and b.owner == hero.pid for b in g.buildings.values()):
             break
     new = [b for b in g.buildings.values() if b.bid not in before and b.owner == hero.pid]
-    assert new and new[0].kind == fb.BUILD_PLAN[0][0]  # the bell first
+    assert new and new[0].kind == "bell"  # the bell first (every difficulty, fang_botplan)
     assert any(v.errand for v in g.followers(hero))  # a follower builds it
 
     g = bot_game(1, 1)

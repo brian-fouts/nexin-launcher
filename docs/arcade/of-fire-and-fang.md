@@ -1889,8 +1889,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    the notice names (search, 40 s); no dogs (after v1). **Vampires:** step 6 feeding / hiding / going home to sleep,
    plus (night) walking to a wild creature it sees within 30 m and enchanting it (room under the cap, blood >= 70%,
    a dark way); by day its bears / boars batter the nearest wall or gate the coven knows (80 m), its wolves hunt
-   (one kill a day). Not built: vampire bots seeking day shade near humans beyond the SH5 young layer (they sleep by
-   day), bot nest raids / burns. **Burning a nest (N9, game-designer round 1):** the hero's I order (Burn nest): by
+   (one kill a day). **Burning a nest (N9, game-designer round 1):** the hero's I order (Burn nest): by
    day, within 4 m of a nest spot or its doorway lip, 20 wood paid at the start, 20 s (x f) standing still; a move or
    a blow breaks it (wood spent). Then that spot's roofed shade is gone until dusk: `sunlit` (the one sun test) is
    true there, the sleeper wakes ("Your nest is burning" in its HUD hint slot) and must flee; humans get "The nest
@@ -1901,6 +1900,32 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    200-tick max-load match 1.5 MiB; tracemalloc peak 4.8 MiB (P2 <= 60 MB). Both under P1's triggers (8 ms,
    100 Mi), so the pod stays 250m / 128 Mi, limit 384 Mi. Mac T1: see the test print (the Mac was under load 10-25
    during this step). For the game-designer: BUILD_PLAN and SPARE, ENCHANT_LOOK 30 m / ENCHANT_BLOOD 70%, search 40 s.
+   *As built, review round 1 (game-dev 2026-12-18, "Step 9 bot numbers" in N12):* **Village plan per difficulty**
+   (`fang_botplan.py`, replaces BUILD_PLAN): Easy = bell, 1 tower, rest; Normal = bell, a closed 4-connected wall
+   ring of 2-cell segments with 1 gate on the enclosure radius (r = 12 + 0.25 S0, nudged up to +-4 m so no starter
+   torch post sits on it; the gate faces the gathering spot nearest the storehouse), ceil(2 pi r / 60) + floor(V/2)
+   towers 3.5 m inside it, the brazier, torches back to ceil(P/18); the walls go up from the side the hero's newest
+   evidence (else the last bell, else the nearest nest area) points to; a broken segment is the next item again.
+   Hard = Normal + stone upgrades from day 3, gate first, then the segments nearest its evidence. Spare stock only
+   (25 W / 5 St kept); a blocked spot is retried after 20 s (3 s when a villager stands there: it steps inside).
+   Measured: a Normal 1v1 ring stands done on day 2. **Raids:** Hard on 1 evidence piece, Normal on >= 2 naming one
+   nest area (or a vampire seen at a spot, counts 2), Easy never; known only from the hero's K1 store (no
+   omniscience test). Party hero + 2 soldiers, only when home by dusk - 30 s (path x 1.3). At the lip: burn when
+   wood >= 45 (soldiers post 12 m out from the shade exit, inside bow range), else storm when (2 best dps) x 0.5 x
+   15 s >= the known vampire's max blood (level from the feeds the hero knows of), else home. **Vampire bots by
+   day** (`fang_botday.py`): day moves on the SH5 shade layer only (a plain-layer fallback walked the all-bot 1v1
+   bot through the sun to its death); caught in the sun (a burnt nest) they run for window shade that is not a burnt
+   nest; stranded by moved shade they go home over at most 13 m of sun (SAFE_HOP), else wait in shade. L3+ with
+   blood >= 50%, by day only (not dusk), may wait in a safe hide near humans they know of: picked at the nest only,
+   shaded for the next 6 buckets, >= 3 m from humans seen and from cells a human walked in the last 60 s it saw,
+   never within enclosure r + 8 m of the village, and its way there and back crosses at most **2 m of sun** (one
+   cell) for the whole window; while it hides the way back must hold 3 buckets ahead, else it goes home along it at
+   once. Bounded breadth-first search over (cell, sun run so far) states, 1500 at most, one search a tick
+   match-wide. It strikes from the hide only a human in shade within 4 m under the N12 threat cap; exposed (an
+   unhidden kill of its own, its nest raided or burnt) it is home by dusk - 30 s. **Deviation for the
+   game-designer:** the review allowed a 13 m sun hop to the hide; measured in the all-bot 1v1 (seeds 1, 2) that
+   cost 30-60 blood a day (each hop ~5-8) against ~5 asleep, left the bot under 25% and made it empty a herd, so a
+   hide's way is capped at one sun cell (the day then costs ~12-16 blood).
 10. **Balance pass** (game-designer brief -> level-designer -> game-designer review; arcade-backend). Retune map +
     numbers by math from steps 5-9 (TTK, blood economy, walk times, night survival); update the numbers table and
     validator, using the owner's playtest notes from the step 9 deploy. Done means (numbers in the doc): night

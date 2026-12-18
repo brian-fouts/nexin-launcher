@@ -154,7 +154,7 @@ class SunRules:
             return True
         return self.shaded_at(nx, ny, self.t)
 
-    def _retreat_target(self, u):
+    def _retreat_target(self, u, avoid=None):
         """Cells from the vampire's to the nearest cell shaded for the whole window, over walkable cells shaded now
         (bounded search); falls back to any walkable cells when shade alone does not reach one. None if nothing."""
         nav = self.nav
@@ -171,7 +171,8 @@ class SunRules:
                 nxt = []
                 for k in frontier:
                     n += 1
-                    if k != start and all(self.shade.cell_shaded(b, k) for b in win):
+                    if k != start and all(self.shade.cell_shaded(b, k) for b in win) and \
+                            (avoid is None or not avoid(*nav.center(k))):  # step 9: never back into a burnt nest
                         path = []
                         while k is not None:
                             path.append(k)

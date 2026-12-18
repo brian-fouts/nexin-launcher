@@ -213,6 +213,7 @@ class VampireCore:
         self.add_evidence(body.x, body.y, "body" if self.body_kind(body) == "human" else "carcass")
         e = self.evidence[-1]
         e["b"] = body.uid
+        e["v"] = vampire.uid  # step 9: the killer knows it left this one (bot day plans)
         # N11: toward the nest at the time of the kill, +-20 degrees (step 8: fixed per body, never the match rng)
         e["dir"] = fang_creatures.evidence_dir(math.degrees(math.atan2(ny - body.y, nx - body.x)), body.uid)
         e["until"] = self.t + (fang_maps.DAY_S + fang_maps.NIGHT_S) * self._f()  # N11: <= one cycle
@@ -770,10 +771,13 @@ class VampireCore:
             self._break_off(u, humans)  # hurt, bled under half since the hunt began, or caught in a lit pool
         if u.act is not None:
             return
+        if not self.night():
+            self.vampire_bot_day(u, humans, blood)  # step 9 round 1 (fang_botday): shade moves, the day hide
+            return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         home_d = math.hypot(nx - u.x, ny - u.y)
         speed = fang_maps.unit_speed(u.base, self.speed)
-        if not self.night() or self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
+        if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
             u.target, u.prey, u.flee = None, None, None
             if home_d > 1.0:
                 self._goto(u, nx, ny, layer="o")
