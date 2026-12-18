@@ -701,3 +701,54 @@ def test_a_battered_wall_sends_a_hit_only_to_those_who_see_it():
     at(g, h, FAR[0], FAR[1] + 8)  # the hero walks up: the wall is in its sight
     g.step(0.0)
     assert g.fx_visible("h0", e)
+
+
+def _against_rock(g, near):
+    """A walkable cell with rock (not a building) 2-3 cells on its +x side, open ground on its -x side: fleeing from
+    a threat on the -x side runs straight into the rock."""
+    nav = g.nav
+    built = set()
+    for b in g.buildings.values():
+        built.update(nav._cells_in_rect(b.x0, b.y0, b.x1, b.y1))
+    cx, cy = near
+    best = None
+    for k in range(len(nav.walk)):
+        j, i = divmod(k, nav.w)
+        if not (3 <= i < nav.w - 3) or not nav.walk[k]:
+            continue
+        x, y = nav.center(k)
+        d = math.hypot(x - cx, y - cy)
+        if d > 60 or (best is not None and d >= best[0]):
+            continue
+        rock = j * nav.w + i + 2
+        if not nav.walk[rock] and rock not in built and all(nav.walk[j * nav.w + i - s] for s in (1, 2, 3)):
+            best = (d, x, y)
+    return best[1:] if best else None
+
+
+@pytest.mark.parametrize("cause", ["ritual", "struck"])
+def test_a_wolf_fleeing_from_beside_an_outcrop_paths_round_it_and_ends_15_m_away(cause):
+    """Step 8 re-check follow-up: a wild wolf's flee is pathed (round rocks and trees), never a straight line into the
+    rock; it ends >= 15 m from where it stood, from beside the Hollow outcrop too."""
+    g = game()
+    clear_wild(g)
+    noon(g)
+    nest = g.m["nest_areas"][0]["spots"][0]
+    spot = _against_rock(g, (nest["x"], nest["y"]))
+    assert spot is not None
+    x0, y0 = spot
+    w = beast(g, "wolf", x0, y0)
+    v = unit(g, "v0")
+    at(g, v, x0 - 3.0, y0)  # the threat on the open side: straight away is the rock
+    v.x, v.y = x0 - 3.0, y0
+    g.step(0.0)
+    if cause == "ritual":
+        v.act = ("ritual", w.uid)
+        g.rng.random = lambda: 0.9999  # the ritual fails
+        g.end_ritual(v, 1.0)
+    else:
+        g.flee_from(w, v.x, v.y)
+    assert w.flee is not None and math.hypot(w.flee[0] - x0, w.flee[1] - y0) >= fc.FLEE_MIN_M - 2.0
+    at(g, v, *FAR)  # the vampire leaves (no fight)
+    run(g, 25 * g._f(), until=lambda: w.flee is None)
+    assert math.hypot(w.x - x0, w.y - y0) >= 15.0

@@ -547,7 +547,10 @@ game-designer math check compares the code against this table. Step 10 retunes i
       Local verification: `FANG_DEV_SCENARIO=verify8` (with DEBUG on; ignored in production) starts every match with
       a wolf and a boar by the vampire's nest, a manned tower facing it and the nest known to the humans (fang_dev.py).
       Step 8 re-check (2026-12-18): the two creatures spawn on open ground (2.5 m round them walkable, a clear 30 m run
-      away from the nest), since the wolf wedged against the Hollow outcrop never fled a failed ritual. **Wall shake:**
+      away from the nest), since the wolf wedged against the Hollow outcrop never fled a failed ritual. **Flee is
+      pathed** (follow-up): a wild creature that flees (a wolf after a failed ritual or a blow) runs to a reachable
+      cell >= 25 m off, the one nearest straight away from the threat (bounded 2500-cell search, gates shut), along a
+      nav path round rocks and trees, and gives up after 25 s (x f); the old straight line left it stuck at the rock. **Wall shake:**
       every blow on a wall or gate is a `bhit` fx (building, attacker), sent only to the attacker's owner, whoever sees
       the attacker, or whoever has the building within their eyes' sight range now (a manned tower's +15 m for the
       humans): K1. The client shakes that building 0.1 s, 5 cm side to side, fading (art ruling: a shake only, no

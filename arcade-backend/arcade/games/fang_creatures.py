@@ -43,6 +43,10 @@ FOLLOW_R = 5.0  # night: a creature keeps this close to its vampire
 DEN_R = 12.0  # wild creatures roam this far round their den
 WANDER_MULT = 0.5  # wild creatures amble
 FLEE_M = 30.0  # a wolf that shook off a ritual runs this far
+FLEE_MIN_M = 25.0  # ... to a reachable cell at least this far (straight line) from where it stood
+FLEE_STOP = 1.5  # ... done this close to it
+FLEE_EXPANSIONS = 2500  # the flee search's bound (cells)
+FLEE_GIVEUP_S = 25.0  # ... and given up after this (x f): never a creature stuck running at a rock all day
 NEST_HOLD_R = 8.0  # N9: a vampire's own nest = its shade within this of the nest spot
 NEST_DMG = 0.5  # N9: damage taken in its own nest
 EVIDENCE_ERR = 20.0  # N11: +- degrees on the direction
@@ -193,8 +197,7 @@ class CreatureRules:
         else:
             ok = False
             if c.sub == "wolf":
-                a = math.atan2(c.y - u.y, c.x - u.x)
-                c.flee = self._walkable(c.x + FLEE_M * math.cos(a), c.y + FLEE_M * math.sin(a))
+                self.flee_from(c, u.x, u.y)
             else:
                 c.target = u.uid  # it fights the one who tried
                 c.next_strike = self.t + 1.0 * self._f()
@@ -274,9 +277,13 @@ class CreatureRules:
         if u.side == self.WILD_SIDE:
             if u.flee is not None:
                 u.mult = 1.0
-                if self._creature_steer(u, u.flee, 1.0):
+                if math.hypot(u.flee[0] - u.x, u.flee[1] - u.y) <= FLEE_STOP or self.t >= u.flee_until:
                     u.flee = None
+                    u.path, u.preq, u.dest = [], None, None
+                    u.mx = u.my = 0.0
                     u.home = (u.x, u.y, DEN_R)
+                else:
+                    self._goto(u, *u.flee, layer="o", repath=2.0)  # pathed round rocks and trees (never a straight line)
                 return
             u.mult = WANDER_MULT
             self._wander(u, dt)
@@ -301,6 +308,51 @@ class CreatureRules:
             self._wolf_hunt(u)
         elif u.pid in self.bots:
             self.bot_creature(u, owner)  # step 9: a bot's bear / boar batters a wall or gate the coven knows
+
+    def flee_spot(self, c, ax, ay):
+        """Where a creature runs from a threat at ax, ay: a cell it can walk to (bounded breadth-first search over the
+        nav, gates shut), about FLEE_M away, the one whose bearing is nearest straight away from the threat; else the
+        farthest it reached. None when it stands on no walkable cell."""
+        from collections import deque
+        nav = self.nav
+        start = nav.cell_of(*self._walkable(c.x, c.y))
+        if start < 0:
+            return None
+        away = math.atan2(c.y - ay, c.x - ax)
+        seen = {start}
+        q = deque([start])
+        best = far = None
+        n = 0
+        while q and n < FLEE_EXPANSIONS:
+            k = q.popleft()
+            n += 1
+            x, y = nav.center(k)
+            d = math.hypot(x - c.x, y - c.y)
+            if far is None or d > far[0]:
+                far = (d, k)
+            if d >= FLEE_MIN_M:
+                off = abs((math.atan2(y - c.y, x - c.x) - away + math.pi) % (2 * math.pi) - math.pi)
+                if best is None or (off, -d) < best[0]:
+                    best = ((off, -d), k)
+                continue  # far enough: no need to search past it
+            j, i = divmod(k, nav.w)
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                ni, nj = i + di, j + dj
+                if 0 <= ni < nav.w and 0 <= nj < nav.h:
+                    nk = nj * nav.w + ni
+                    if nk not in seen and nav.walk[nk] and not nav.gate[nk]:
+                        seen.add(nk)
+                        q.append(nk)
+        pick = best[1] if best is not None else (far[1] if far is not None and far[1] != start else None)
+        return nav.center(pick) if pick is not None else None
+
+    def flee_from(self, c, ax, ay):
+        """A wild creature runs off from ax, ay (a wolf that shook off a ritual, or was struck): to a reachable spot
+        about FLEE_M away, pathed round rocks and trees; it gives up after FLEE_GIVEUP_S (x f)."""
+        spot = self.flee_spot(c, ax, ay)
+        c.flee = spot
+        c.path, c.preq, c.dest = [], None, None
+        c.flee_until = self.t + FLEE_GIVEUP_S * self._f()
 
     def _creature_steer(self, u, goal, stop):
         dx, dy = goal[0] - u.x, goal[1] - u.y
@@ -385,8 +437,7 @@ class CreatureRules:
                     self.log_nest_found(t, by)  # step 9: the results story
         elif t.kind == self.CREATURE and by is not None and by.alive and t.target is None and t.held <= self.t:
             if t.side == self.WILD_SIDE and t.sub == "wolf":
-                a = math.atan2(t.y - by.y, t.x - by.x)
-                t.flee = self._walkable(t.x + FLEE_M * math.cos(a), t.y + FLEE_M * math.sin(a))
+                self.flee_from(t, by.x, by.y)
             elif by.side != t.side:
                 t.target = by.uid
                 t.next_strike = self.t + 1.0 * self._f()

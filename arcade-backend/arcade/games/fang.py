@@ -166,6 +166,7 @@ class Unit:
         self.prey = None  # vampire bots: the prey it hunts (no two bots on one prey)
         self.engage_blood = 1.0  # vampire bots: blood share when the hunt began (break off when it falls under 50%)
         self.flee = None  # vampire bots: the dark / shaded spot it runs to after breaking off
+        self.flee_until = 0.0  # wild creatures: a flee is given up after this (fang_creatures.flee_from)
         self.calm = None  # vampire bots: (x, y, until): no engaging within CALM_R of x, y before until
         self.hide = None  # step 9 vampire bots by day: the hide cell near humans (fang_botday)
         self.hide_route = None  # ... the cells from its nest to it (its way back)
