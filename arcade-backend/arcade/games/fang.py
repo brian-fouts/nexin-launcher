@@ -12,7 +12,7 @@ The static map never goes in a snapshot (cto N2): views carry only `map_id` + `m
 import math
 import time
 
-from . import fang_creatures, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
+from . import fang_creatures, fang_dev, fang_maps, fang_shade, fang_sun, fang_vampire, fang_village
 from .base import BaseGame, clamp, num
 from .fang_bots import BotBrains
 from .fang_creatures import CreatureRules
@@ -202,6 +202,7 @@ class Game(BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village,
         self.speed = sp if sp in SPEED_CHOICES else "normal"  # S2: enums fall back to the defaults
         sk = self.settings.get("bot_skill")
         self.bot_skill = sk if sk in BOT_SKILLS else "normal"
+        self.scenario = fang_dev.pick(self.settings)  # local-only verification setups (off in production)
         self.map_id = fang_maps.DEFAULT_MAP
         self.m = fang_maps.MAPS[self.map_id]
         self.map_hash = MAP_HASH
@@ -413,6 +414,8 @@ class Game(BotBrains, CreatureRules, Perception, VampireCore, SunRules, Village,
             self._herd_animal(i % len(self.m["herds"]), STAG if i % 4 == 0 else HIND)
         self.herd_floor = [fang_village.spare_floor(self.herd_alive(i)) for i in range(len(self.m["herds"]))]
         self._creatures_begin(h, v)  # step 8: wild bears, boars, wolves at the dens (N2)
+        if self.scenario:
+            fang_dev.apply(self, self.scenario)
         self._sight()
 
     def _walkable(self, x, y):
