@@ -828,6 +828,7 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
         if herd is not None and by in g.units and g.units[by].kind == fang.VAMPIRE and g.herd_alive(herd) == 0:
             emptied.append(herd)
     g.kill = watched
+    g.dead_at_dusk = None
     for _ in range(int(end / 0.05) + 1):  # bounded
         if g.t >= end or g.result:
             break
@@ -835,14 +836,35 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
         g.step(0.05)
         if was != "dawn" and g.phase == "dawn":
             dawns.append(all(v.alive for v in vs))
+        if was == "day" and g.phase == "dusk" and g.dead_at_dusk is None:
+            g.dead_at_dusk = sum(not v.alive for v in vs)  # N12 round 3: vampires dead before the first dusk
     return (g, vs, over, dawns, emptied) if watch else (g, vs, over)
 
 
-def test_all_bot_6v6_night_1_loses_at_most_one_vampire_and_never_engages_over_the_threat_cap():
-    """N12 round 2 Done means: <= 1 of 6 vampires dead after night 1 (seeded, Normal). ~8 s."""
-    g, vs, over = _bot_match(6, 1, seed=1)
-    assert sum(not v.alive for v in vs) <= 1 and not over
+@pytest.mark.parametrize("seed", [1, 2, 3])
+def test_all_bot_6v6_day_1_loses_no_vampire_and_never_engages_over_the_threat_cap(seed):
+    """N12 round 3 Done means 2 (seeds 1-3, 6v6 Normal, one day + night): no vampire dies before the first dusk (a
+    hide's way crosses no sun, so day 1 names no nest), the threat cap holds, and they feed (total XP >= 1). The
+    night-1 loss is a rate (<= 1/6 a vampire): the slow test below checks it over 30 seeds. ~8 s a seed."""
+    g, vs, over = _bot_match(6, 1, seed=seed)
+    assert g.dead_at_dusk == 0 and not over
     assert sum(v.xp for v in vs) >= 1  # they still feed on people
+
+
+@pytest.mark.slow
+def test_all_bot_6v6_night_1_loss_rate_over_30_seeds():
+    """N12 round 3 Done means 3: seeds 1-30, 6v6 Normal, one day + night: <= 30 of 180 vampires dead (1/6), <= 7 of
+    30 seeds with >= 2 dead (P = 26.3% at p = 1/6), 0 day-1 deaths, the threat cap never exceeded. ~4 min."""
+    dead, two, day1, overs = 0, 0, 0, 0
+    for seed in range(1, 31):
+        g, vs, over = _bot_match(6, 1, seed=seed)
+        n = sum(not v.alive for v in vs)
+        dead += n
+        two += n >= 2
+        day1 += g.dead_at_dusk or 0
+        overs += len(over)
+    print(f"6v6 night 1 over 30 seeds: {dead}/180 dead, {two}/30 seeds >= 2 dead, {day1} day-1 deaths, {overs} over cap")
+    assert dead <= 30 and two <= 7 and day1 == 0 and overs == 0
 
 
 def test_all_bot_1v1_three_nights_the_vampire_lives_and_never_engages_over_the_threat_cap():

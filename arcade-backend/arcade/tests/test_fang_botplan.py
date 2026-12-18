@@ -322,7 +322,7 @@ def test_a_safe_hide_is_shaded_for_6_slices_and_3_m_from_humans_and_their_trail(
         assert not g._hide_safe(v, sun, [])  # sunlit in one of the next 6 slices
 
 
-def test_the_hide_search_never_crosses_more_than_one_cell_of_sun():
+def test_the_hide_search_never_crosses_sun():  # N12 round 3: HIDE_HOP 0
     g, v = day_vampire()
     v.x, v.y = g.nav.center(g.nav.cell_of(v.x, v.y))
     known = [(v.x + 20.0, v.y)]
@@ -338,7 +338,7 @@ def test_the_hide_search_never_crosses_more_than_one_cell_of_sun():
             best = max(best, run)
         else:
             run = 0.0
-    assert best <= bd.HIDE_HOP and cell == path[-1]
+    assert bd.HIDE_HOP == 0 and best == 0 and cell == path[-1]
 
 
 def test_a_hide_is_picked_from_the_nest_only_and_its_way_back_must_hold():
@@ -352,10 +352,83 @@ def test_a_hide_is_picked_from_the_nest_only_and_its_way_back_must_hold():
     row = [k for k in range(len(nav.walk)) if nav.walk[k]][:40]
     sun = [k for k in row if not g.shade.cell_shaded(b, k)]
     shade = [k for k in row if g.shade.cell_shaded(b, k)]
-    assert g.route_ok(shade[:5], [b]) and g.route_ok(shade[:3] + sun[:1] + shade[3:5], [b])  # one sun cell: ok
+    assert g.route_ok(shade[:5], [b]) and not g.route_ok(shade[:3] + sun[:1] + shade[3:5], [b])  # one sun cell: no
     if len(sun) >= 2:
         assert not g.route_ok(shade[:2] + sun[:2] + shade[2:4], [b])  # 4 m of sun on a hide's way: no
         assert g.route_ok(shade[:2] + sun[:2] + shade[2:4], [b], hop=bd.SAFE_HOP)  # stranded: home over <= 13 m
+
+
+def _times(g):
+    return [g.t + j * g.bucket_len() for j in range(bd.HIDE_SLICES + 1)]
+
+
+def _shaded_way(g, v, n=4):
+    """A straight walk of n cells from the vampire's cell, in shade for the whole hide window (or None)."""
+    nav, win = g.nav, g._window(bd.HIDE_SLICES)
+    k0 = nav.cell_of(v.x, v.y)
+    for step in (1, -1, nav.w, -nav.w):
+        way = [k0 + i * step for i in range(n + 1)]
+        if all(nav.walk[k] and all(g.shade.cell_shaded(b, k) for b in win) for k in way):
+            return way
+    return None
+
+
+def test_a_hide_whose_only_way_crosses_one_sun_cell_is_refused():  # N12 round 3 Done means 1
+    g, v = day_vampire()
+    nav, b = g.nav, g.bucket_at(g.t)
+    way = None
+    for a in g.m["nest_areas"]:  # a nest spot whose cell starts a straight way in exact shade
+        for sp in a["spots"]:
+            v.x, v.y = nav.center(nav.cell_of(float(sp["x"]), float(sp["y"])))
+            v.nest = (v.x, v.y, "spot")
+            way = _shaded_way(g, v)
+            if way and g.way_shaded(v, way, _times(g)):
+                break
+            way = None
+        if way:
+            break
+    assert way, "no shaded way from any nest spot"
+    sun = next(k for k in range(len(nav.walk)) if nav.walk[k] and not g.shade.cell_shaded(b, k))
+    g._known_humans = lambda u: [(u.x + 10.0, u.y)]
+    g.pick_hide = lambda u, humans, known: (way[-1], way[:2] + [sun] + way[2:])  # the only way: one sun cell
+    assert not g.bot_day_hide(v, [], 1.0) and v.hide is None
+    g.pick_hide = lambda u, humans, known: (way[-1], way)  # the same hide, all in shade: taken once the exact check
+    v.hide_t = 0.0  # has run over the window, one time a tick (cto T1)
+    took = []
+    for _ in range(bd.HIDE_SLICES + 2):
+        g._hide_tick = -1  # a new tick
+        took.append(g.bot_day_hide(v, [], 1.0))
+    assert took == [False] * (bd.HIDE_SLICES + 1) + [True] and v.hide == way[-1]
+
+
+def test_the_exact_check_samples_the_line_every_half_metre_over_the_window():
+    """A way whose cells are all shaded is still refused when the exact shade leaves one 0.5 m sample in sun."""
+    g, v = day_vampire()
+    nav = g.nav
+    v.nest = None
+    way = None
+    for k in range(0, len(nav.walk), 7):
+        if nav.walk[k]:
+            v.x, v.y = nav.center(k)
+            way = _shaded_way(g, v, n=6)
+            if way and g.way_shaded(v, way, _times(g)):
+                break
+            way = None
+    assert way
+    calls = []
+    real = g.shade.in_shade
+
+    def spy(x, y, sun):
+        calls.append((x, y))
+        return real(x, y, sun)
+    g.shade.in_shade = spy
+    g.way_shaded(v, way, _times(g))
+    first = calls[:int(6 * nav.cell / bd.WAY_STEP) + 1]  # the first window time's pass along the line
+    assert first[0] == (v.x, v.y) and all(math.hypot(a[0] - b[0], a[1] - b[1]) <= bd.WAY_STEP + 1e-9
+                                          for a, b in zip(first, first[1:]))
+    x, y = first[len(first) // 2 + 1]  # a point between two cell centres
+    g.shade.in_shade = lambda px, py, sun: not (abs(px - x) < 1e-9 and abs(py - y) < 1e-9) and real(px, py, sun)
+    assert not g.way_shaded(v, way, _times(g))  # one sample in sun: refused
 
 
 def test_the_hide_search_path_never_loops():
@@ -472,6 +545,43 @@ def test_pick_hide_worst_case_over_the_nest_spots_at_max_load_is_within_1_5_ms()
         assert g.shade.dyn.work == w0, "a bucket was built inside the search"
     assert cold <= 0.0045, f"pick_hide after a build {cold * 1000:.2f} ms"
     print(f"pick_hide warm {worst * 1000:.2f} ms, after a build {cold * 1000:.2f} ms")
+
+
+def test_one_exact_way_check_a_tick_is_within_the_think_slot():
+    """N12 round 3 / cto T1 (RV2c: <= 4 ms Pi a think slot): the exact check of a picked hide's way runs one window time
+    a tick, never in the pick's tick. Worst over the 9 nest spots at max load, one time: ~0.6 ms Mac for an 11-cell
+    way; the assert keeps x3 for CI (as the pick's)."""
+    import time
+    from arcade.tests.test_fang import max_load
+    g = max_load()
+    at_noon(g)
+    for _ in range(40 * int(g.TICK)):
+        g.step(1 / g.TICK)
+        if not g.shade.dyn.todo:
+            break
+    v = side(g, fang.VAMPIRES)[0]
+    v.level, v.max = 5, g.vampire_max(5)
+    v.hp = v.max
+    worst = 0.0
+    for a in g.m["nest_areas"]:
+        for s in a["spots"]:
+            v.x, v.y = g.nav.center(g.nav.cell_of(float(s["x"]), float(s["y"])))
+            v.nest = (v.x, v.y, "spot")
+            known = [(v.x + 18.0, v.y + 6.0), (v.x - 14.0, v.y - 10.0), (v.x + 4.0, v.y - 22.0)]
+            pick = g.pick_hide(v, [type("H", (), {"x": x, "y": y})() for x, y in known], known)
+            if pick is None:
+                continue
+            real = g.shade.in_shade
+            g.shade.in_shade = lambda x, y, sun: real(x, y, sun) or True  # the whole line (a pass that never fails)
+            best = math.inf
+            for _ in range(3):
+                t0 = time.perf_counter()
+                g.way_shaded(v, pick[1], [g.t])
+                best = min(best, time.perf_counter() - t0)
+            g.shade.in_shade = real
+            worst = max(worst, best)
+    print(f"exact way check, one time: worst {worst * 1000:.2f} ms")
+    assert worst <= 0.0045, f"way check worst {worst * 1000:.2f} ms"
 
 
 def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3

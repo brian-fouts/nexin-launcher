@@ -7,8 +7,10 @@
 - L3+ with blood >= 50%, by day (not at dusk): it may wait in a safe hide near humans it knows of, never within
   VILLAGE_CLEAR of the village's enclosure. A hide cell is safe when it stays shaded
   for the next HIDE_SLICES buckets, is >= HIDE_CLEAR from every human it sees and from every cell it saw a human walk in
-  the last TRAIL_S, and the way from its nest (a hide is picked only there) crosses at most HIDE_HOP of sun in one go
-  for the hide's whole window. While it hides, the way back must hold ROUTE_SLICES buckets ahead, else it goes home
+  the last TRAIL_S, and the way from its nest (a hide is picked only there) crosses no sun (HIDE_HOP 0) for the
+  hide's whole window: the cells in every window bucket, then the exact shade every WAY_STEP m along the line its centre
+  walks (nest, out, the hide, home) at each bucket start of the window, one time a tick after the pick (N12 round 3:
+  one sun step is a sighting). While it hides, the way back must hold ROUTE_SLICES buckets ahead, else it goes home
   along it at once. Stranded by moved shade, it crosses at most SAFE_HOP of sun to get home, else waits in shade. From
   there it strikes only a human in shade within reach, and only under the N12 threat cap and prey rules. If the
   humans may know its nest area (it left a kill unhidden, or its nest was raided or burnt) it is back home by
@@ -26,8 +28,10 @@ HIDE_SLICES = 6  # buckets (25 s at Normal)
 HIDE_CLEAR = 3.0  # m from humans it sees and from their recent trail (1.5 m touch + one 2 m cell)
 TRAIL_S = 60.0  # x f
 SAFE_HOP = 13.0  # the L3 safe sun hop (N13, SH10): the most sun it crosses to get home when the shade moved
-HIDE_HOP = 2.0  # the most sun on a hide's way there and back (one cell): measured, each 13 m hop cost ~5-8 blood and
-#                 the all-bot 1v1 bot lost 30-60 blood a day hopping (sleeping costs ~5): a hide must be nearly free
+HIDE_HOP = 0.0  # the most sun on a hide's way there and back. N12 round 3: none. A sun step costs ~2 blood, but any
+#                 human within 40 m sees it and a sighting <= 8 m from a nest spot names the nest (seed 1 6v6: both
+#                 Hollow vampires stormed on day 1 after one 0.44 s step); a hide is optional, so only a free one
+WAY_STEP = 0.5  # m between two exact shade samples along a hide's way (N12 round 3)
 HIDE_NEAR = 30.0  # a hide is "near" a human it knows of: within its day sight from shade
 HIDE_EXPANSIONS = 1500  # the hide search's bound (cto I2 budget; one search a tick in the whole match)
 HIDE_EVERY = 5.0  # s between two searches of one bot (x f)
@@ -149,13 +153,13 @@ class BotDay:
     def bot_day_hide(self, u, humans, blood) -> bool:
         f = self._f()
         if u.level < HIDE_LEVEL or blood < HIDE_BLOOD or self.phase != "day" or not u.nest:  # dusk: home / shade
-            u.hide = None
+            u.hide = u.hide_plan = None
             return False
         if self.bot_exposed(u):
             nx, ny = u.nest[:2]
             walk = 1.3 * math.hypot(nx - u.x, ny - u.y) / self.speed_of(u)
             if self.phase != "day" or self.left <= walk + HOME_EARLY_S * f:
-                u.hide = None
+                u.hide = u.hide_plan = None
                 return False  # home by dusk - 30 s
         if u.hide is not None:
             route = u.hide_route
@@ -171,8 +175,28 @@ class BotDay:
                 return True
             u.hide = None
         if math.hypot(u.nest[0] - u.x, u.nest[1] - u.y) > HIDE_FROM_NEST:
+            u.hide_plan = None
             return False  # a hide is picked from the nest only (its way back), never hide to hide further out
-        if self.t < u.hide_t or getattr(self, "_hide_tick", -1) == self.tick_no:
+        if getattr(self, "_hide_tick", -1) == self.tick_no:
+            return False  # one search or way check a tick in the whole match (cto I2 / T1)
+        plan = getattr(u, "hide_plan", None)
+        if plan is not None:  # N12 round 3: the exact check of a picked hide's way, one window time a tick
+            self._hide_tick = self.tick_no
+            cell, path, times = plan
+            if not self.way_shaded(u, path, times[:1]):
+                u.hide_plan = None
+                return False  # a sliver of sun on the line it would walk: no hide (another search in HIDE_EVERY)
+            if times[1:]:
+                u.hide_plan = (cell, path, times[1:])
+                return False
+            u.hide_plan = None
+            if not self.route_ok(path, self._window(HIDE_SLICES)) or not self._hide_safe(u, cell, humans):
+                return False  # the shade or the humans moved while it checked
+            u.hide = cell
+            u.hide_route = path
+            u.retreat = [self.nav.center(c) for c in path[1:]] or None
+            return True
+        if self.t < u.hide_t:
             return False
         u.hide_t = self.t + HIDE_EVERY * f
         known = self._known_humans(u)
@@ -185,10 +209,9 @@ class BotDay:
         cell, path = pick
         if not self.route_ok(path, self._window(HIDE_SLICES)):
             return False  # its way back would not hold for the hide's window
-        u.hide = cell
-        u.hide_route = path
-        u.retreat = [self.nav.center(c) for c in path[1:]] or None
-        return True
+        bl = self.bucket_len()  # the exact check follows, one window time a tick (cto T1: <= 4 ms Pi a think slot)
+        u.hide_plan = (cell, path, [self.t + j * bl for j in range(HIDE_SLICES + 1)])
+        return False
 
     def _known_humans(self, u):
         k = self.knowledge(u.pid)
@@ -306,6 +329,29 @@ class BotDay:
                         return False
                 else:
                     run = 0.0
+        return True
+
+    def way_shaded(self, u, path, times) -> bool:
+        """N12 round 3: every point the vampire's centre passes on a hide's way, nest -> where it is -> the path's cell
+        centres (the hide's the last) and back the same line, is in exact shade (shaded_at) every WAY_STEP m, at each
+        of these match times. Only at hide planning, one time a tick (~0.6 ms Mac for an 11-cell way, ~1 ms for 50 m:
+        the bot think slot's <= 4 ms Pi, cto T1 / RV2c)."""
+        nav = self.nav
+        pts = ([(float(u.nest[0]), float(u.nest[1]))] if u.nest else []) + [(u.x, u.y)] + \
+            [nav.center(k) for k in path[1:]]
+        samples = []
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            n = max(1, int(math.ceil(math.hypot(bx - ax, by - ay) / WAY_STEP)))
+            samples += [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) for i in range(n)]
+        samples.append(pts[-1])
+        for t in times:
+            az, el = fang_sun.sun_at(t, self.speed)
+            if el <= 0:
+                continue  # night: all shade
+            sun = (az, el)
+            for x, y in samples:
+                if not self.shade.in_shade(x, y, sun):
+                    return False
         return True
 
     def hop_home(self, u, nx, ny):

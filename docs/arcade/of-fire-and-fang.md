@@ -774,6 +774,12 @@ margin ≥ 1.2.
       3. Slow (`@pytest.mark.slow`), seeds 1-30, same run: vampire deaths ≤ 30 of 180 (1/6), seeds with ≥ 2 dead
          ≤ 7 of 30 (26.3%), 0 day-1 deaths, threat cap never exceeded. Run it once for this change and give the numbers.
       4. The 1v1 3-night test still passes (seed 1, the vampire lives).
+    - **Built (game-dev, 2026-12-19):** HIDE_HOP 0 (the search and the cell check cross no sun cell); after the pick,
+      `way_shaded` samples the line the centre walks (nest -> its spot -> the path's cell centres, the hide last; home
+      is the same line) every 0.5 m with the exact shade at each bucket start of the hide's 6-bucket window, one time
+      a tick (cto T1: ~0.6 ms Mac a pass for an 11-cell way, inside RV2c's 4 ms Pi); a failed sample drops the hide.
+      Seeds 1-30 (6v6 Normal, day + night 1): 2 of 180 vampires dead (was 32), 1 of 30 seeds with >= 2 dead (was
+      12), 0 day-1 deaths, 0 engages over the cap, every seed feeds (XP 3-9). 1v1 3 nights: the vampire lives.
 
 **Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
 shade never hides humans from vampires):**
