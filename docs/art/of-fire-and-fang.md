@@ -1311,6 +1311,27 @@ the jaw), so the boar's neck and chest no longer balloon getting up. Wolf: legs 
 inner-thigh flap getting up); its lying mouth gaps are shaded as its pale muzzle, wrap-lit. Review strips (all four
 game sequences plus lie down, three kinds, wide and zoomed) and head close-ups: `nexin-review/fang-carcass-r6/`.
 
+**Lying round 6 ruling (art-director, 2026-12-19): FAIL fix=artist, bear mouth only.** Local build of d3804824, muted
+Chrome, side + game camera, Stand still -> Walk -> Lie -> Sleep -> Walk (get up) -> Die and Stand -> Lie -> get up, all
+three. Evidence: `/Users/bfouts/nexin-review/fang-carcass-r6/ad-review/`.
+- Round 5 items 1-4 PASS. Lie -> Sleep keeps Lie's head on all three. The boar's snout stays level with its mouth shut,
+  and the game camera shows no face-up head. The boar gets up with no balloon or crumple: it rolls upright, chin
+  forward, then pushes up (0.3-1.4 s). Its lie-down is clean. The wolf's hind legs stay gathered with no thigh flap
+  (0.6-0.8 s). Torsos lie flat, and the get-up and lie-down timings hold.
+1. **Bear Lie and Sleep, mouth: FAIL (regression).** From ~1.4 s of Lie, through Sleep and into the first frames of
+   get-up, the Menagerie side view shows the lips peeled open along the whole muzzle, with a row of white teeth and
+   a red lip corner (`bear-head-lie-sleep-getup-side.png`; the artist's `heads/bear-lie-head-cheekB.png` shows the same
+   split). Round 5 at the same frame was closed (`bear-head-round5-for-comparison.png`). Likely cause: round 6 unlocked
+   neck2 from the head while alive, so the cheeks stretch off the gums again (the round 3 cause). Fix: hold neck2 to
+   the head again once the body has rolled (blend the lock in with the roll weight, so the boar's get-up stays free).
+   Or close the bear's lip line another way. Test: a raster of the bear's settled Lie and Sleep heads from both
+   sides shows no tooth, gum or mucosa pixels, as the wolf carcass test does.
+2. **Wolf lying head from the belly side: still polish, not blocking.** From the side camera, two dark slots still run
+   along the lower jaw (`wolf-boar-lying-heads-side.png`). Shade the hinge gaps a shade darker than the muzzle, not
+   black.
+- OK: all die -> carcass (the bear carcass mouth stays shut), the game-camera reads, boar and wolf in full.
+- The boar flag can come off with the owner's motion check. After fix 1, only the bear needs another look.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
