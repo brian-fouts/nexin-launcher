@@ -440,6 +440,12 @@ game-designer math check compares the code against this table. Step 10 retunes i
 - Night: a follower walking to or building a queued site outside every lit pool is prey like any lone follower; the
   dusk hint count (N14) includes them. Ring sites sit on the lit torch ring (0 m dark wall face, N13), so a ring
   queue stays inside the light.
+- **Sites block only once building starts (cto RO4 item 4, 2026-12-18):** a paid, unstarted site is a ghost: it
+  does not block movement, cast shade or take hits. It becomes solid (nav block, SH2 shade box, SH4 dynamic layer
+  update) on its first worker-second of building, with HP = max HP x (0.1 + 0.9 x progress). Why: otherwise 245 W
+  buys an instant 1v1 ring at dusk with 0 of the ~140 worker-s the day-1 preparation share (N4, 30-80%) depends on,
+  and N8's night margin assumes walls someone had to build. Units standing in a footprint when it turns solid are
+  moved to the nearest free cell (as for a normal build).
 - **Hunting gap (step 5 review):** step 5 has no human hunting and no herd regrowth, and no later step names them.
   Berries alone give ceil(1.5 S0 / 5) x 5 food a day (15 at 1v1, 75 at 6v6) against a need of 2(S0 + H) (18, 108),
   so a village without hunting starts losing people at dawn 4-5 and can never afford a settler. Hunting (12 food an
