@@ -1173,7 +1173,8 @@ def test_n16_2_cover_needs_3_m_takes_3_s_and_a_move_drags_again():
     g.command("v0", {"t": "hide"})
     assert v.act[0] == "cover"
     run(g, 1.0)
-    _steer(g, "v0", 1, 0)  # a move during the cover: dragging again, not hidden
+    _steer(g, "v0", 0, 0)
+    _steer(g, "v0", 1, 0)  # a new move during the cover: dragging again, not hidden
     assert v.act[0] == "drag" and not w.hidden and w.row()[5] == 4
     _steer(g, "v0", 0, 0)
     g.command("v0", {"t": "hide"})
@@ -1320,3 +1321,31 @@ def test_n16_5_a_bot_drags_to_an_unlit_spot_away_from_seen_humans_and_drops_when
     h.x, h.y = v.x - 5, v.y
     g.bot_drag(v, [h])
     assert v.act is None and w.drag is None and v.flee is not None
+
+
+def test_n16_a_held_move_key_doesnt_break_the_cover_a_new_press_does():
+    """Verifier UX: the client re-sends held keys twice a second; the key held when H was pressed doesn't break the
+    cover (nor move the vampire); letting go re-arms it, and a new press (or a different direction) drags again."""
+    g, v, h, w = _drag_game()
+    g.command("v0", {"t": "hide"})
+    _steer(g, "v0", 1, 0)
+    run(g, 4.0)
+    g.command("v0", {"t": "hide"})  # still holding D
+    assert v.act[0] == "cover"
+    pos = (v.x, v.y)
+    for _ in range(4):
+        _steer(g, "v0", 1, 0)  # the re-sent held key
+        run(g, 0.5)
+    assert v.act[0] == "cover" and (v.x, v.y) == pos
+    _steer(g, "v0", 0, 0)  # let go
+    _steer(g, "v0", 1, 0)  # a new press
+    assert v.act[0] == "drag" and not w.hidden
+    run(g, 0.5)
+    g.command("v0", {"t": "hide"})
+    assert v.act[0] == "cover"
+    _steer(g, "v0", 0, 1)  # a different direction while still holding: new intent
+    assert v.act[0] == "drag"
+    _steer(g, "v0", 0, 0)
+    g.command("v0", {"t": "hide"})
+    run(g, 3.1 * g._f(), until=lambda: w.hidden)
+    assert w.hidden

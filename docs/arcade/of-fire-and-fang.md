@@ -1493,6 +1493,10 @@ the body kept its fall offset and the vampire backed through it):
   nearest the nest bearing; drag on a nav path <= 10 s, cover; drop + N12 break-off if a seen human is < 8 m.
 - Wings (N15 Q / G) are not built yet: nothing to block. Tests in `test_fang_vampire.py` (N16 1-5, random steered
   drags near rocks and walls), `fangHud.test.ts` (keys, HUD slots), `fangLogic.test.ts` (tiles).
+- Verifier round 2 (item 5 failed: 8/33 bot drags covered): bot arrival is judged by the body (>= 3.5 m from its
+  fall spot; target rings 5-10 m, extended 2 m if the path bent short), and a bot never starts a hide with a human it
+  sees within 8 m. Now 26/26 covered over seeds 1-8 (`test_fang_bots.py`). Cover UX: the move key held when H was
+  pressed no longer breaks the cover (held keys re-send); letting go re-arms it, a new press or direction drags again.
 
 ### Step 6b Built (level-designer, 2026-12-18): nest occluders, tuning record
 

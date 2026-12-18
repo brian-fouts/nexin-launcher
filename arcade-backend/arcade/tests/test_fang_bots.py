@@ -235,3 +235,51 @@ def test_max_load_match_memory_tracemalloc_peak():
     tracemalloc.stop()
     print(f"\nfang max-load memory: tracemalloc current {cur / 2**20:.1f} MiB, peak {peak / 2**20:.1f} MiB")
     assert peak < 60 * 2**20
+
+
+# ------------------------------------------------------------------------------------------------ N16 bot drag
+def _bot_hides(seed):
+    """bot_game(3 humans, 1 vampire), hard (hides every body), at night, 200 s: each hide started, how it ended
+    (covered or dropped, the body's distance from its fall spot) and the nearest human it saw at the start."""
+    g = bot_game(3, 1, seed=seed)
+    g.bot_skill = "hard"
+    at_night(g)
+    log = []
+    start, drop, cover = g.start_hide, g.drop_body, g.start_cover
+
+    def start_hide(u, b):
+        ok = start(u, b)
+        if ok and u.pid in g.bots:
+            near = min((math.hypot(h.x - u.x, h.y - u.y) for h in g._seen_humans(g.bot_live(u))), default=math.inf)
+            log.append({"b": b.uid, "end": None, "near": near})
+        return ok
+
+    def drop_body(u):
+        b = drop(u)
+        for e in log:
+            if b is not None and e["b"] == b.uid and e["end"] is None:
+                e["end"], e["d"] = "dropped", g.drag_dist(b)
+        return b
+
+    def start_cover(u):
+        ok = cover(u)
+        for e in log:
+            if ok and e["b"] == u.act[1] and e["end"] is None:
+                e["end"], e["d"] = "covered", g.drag_dist(g.units[u.act[1]])
+        return ok
+
+    g.start_hide, g.drop_body, g.start_cover = start_hide, drop_body, start_cover
+    for _ in range(int(200 * g.TICK)):
+        g.step(1 / g.TICK)
+    return [e for e in log if e["end"] is not None]
+
+
+def test_n16_5_hard_bot_hides_end_covered_and_never_start_next_to_a_seen_human():
+    """Verifier N16 item 5: over seeds 1-8 at least 80% of the bot hides started end covered (the arrival judged by
+    the body's distance, >= 3.5 m), and none starts with a human it sees within 8 m."""
+    hides = [e for s in range(1, 9) for e in _bot_hides(s)]
+    assert len(hides) >= 8
+    covered = [e for e in hides if e["end"] == "covered"]
+    assert len(covered) >= 0.8 * len(hides), [(e["end"], round(e["d"], 1), round(e["near"], 1)) for e in hides]
+    assert all(e["near"] >= 8.0 for e in hides)
+    assert all(e["d"] >= 3.0 for e in covered)

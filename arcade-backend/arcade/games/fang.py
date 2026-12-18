@@ -176,6 +176,7 @@ class Unit:
         self.held = 0.0  # creatures: held still by a ritual until this time
         self.ritual_cd = 0.0  # vampires: no ritual before this time (S2 cooldown)
         self.kill_day = -1  # wolves: the day of its day-hunt kill (game-designer: at most 1 a day)
+        self.cover_in = (0.0, 0.0)  # vampires: the move input held when the cover began (N16)
         self.drag_to = None  # vampire bots: where it drags the body (N16)
         self.drag_v = 0.0  # vampires: actual drag speed last tick, m per game second (F6 clip rate)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
@@ -477,11 +478,18 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         n = math.hypot(dx, dy)
         if n > 1:
             dx, dy = dx / n, dy / n
-        if (dx or dy) and u.act is not None:
+        if u.act is not None and u.act[0] == "cover":
+            # N16: only a move begun after H breaks the cover (held keys re-send twice a second): an input other
+            # than the one held when it began; letting go re-arms it
+            if (dx, dy) == u.cover_in:
+                return
+            u.cover_in = (dx, dy)
+            if not (dx or dy):
+                return
+            self.resume_drag(u)  # a new move during the cover drags again, not hidden
+        elif (dx or dy) and u.act is not None:
             if u.act[0] == "drag":
                 pass  # N16: the move keys steer the drag (fang_vampire._drag_tick)
-            elif u.act[0] == "cover":
-                self.resume_drag(u)  # N16: a move during the cover drags again, not hidden
             else:
                 self.cancel_act(u)  # walking away breaks a feed (or a ritual, a burn)
         u.mx, u.my = dx, dy

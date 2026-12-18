@@ -32,6 +32,7 @@ HIDE_COVER_S, DRAG_SPEED = 3.0, 1.0  # N16: a steered drag at 1.0 m/s, then a 3 
 COVER_MIN_M = 3.0  # N16: H covers only once the body lies >= 3 m from where it fell
 DRAG_TURN_DPS = 270.0  # the vampire turns (body swinging round it) at most this fast while dragging (not in the tables)
 BOT_DRAG_MIN, BOT_DRAG_MAX, BOT_DRAG_HUMAN_R, BOT_DRAG_S = 3.0, 10.0, 8.0, 10.0  # N16 bot drag rules
+BOT_DRAG_MARGIN = 0.5  # a bot covers once the body lies >= 3.5 m from its fall spot (verifier: 2.2-2.7 m refusals)
 XP_FOR = {4: 1, 5: 3, 6: 5, 7: 8, 8: 11}  # cumulative XP to reach each level (N6: 1, 2, 2, 3, 3)
 MAX_LEVEL = 8
 SUN_K, SUN_DOUBLE_S, SUN_RESET_S = 12.0, 1.5, 2.0
@@ -514,6 +515,7 @@ class VampireCore:
         if b is None or self.drag_dist(b) < COVER_MIN_M - 1e-6:
             return False
         u.act = ("cover", b.uid, self.t + HIDE_COVER_S * self._f())
+        u.cover_in = (u.mx, u.my)  # a held key doesn't break it; a new one does (fang.command)
         u.mx = u.my = 0.0
         u.drag_v = 0.0
         u.state = COVERING
@@ -934,7 +936,7 @@ class VampireCore:
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
         toward = math.atan2(ny - fy, nx - fx)
         best, best_s = None, -math.inf
-        for r in (4.0, 6.0, 8.0, BOT_DRAG_MAX):
+        for r in (5.0, 6.5, 8.0, BOT_DRAG_MAX):  # >= 5: the body trails GRIP_M, and needs 3 m + margin
             for i in range(16):
                 a = toward + i * math.pi / 8
                 x, y = fx + r * math.cos(a), fy + r * math.sin(a)
@@ -961,12 +963,16 @@ class VampireCore:
             self._halt(u)
             return
         to = u.drag_to or (b.x, b.y)
-        done = math.hypot(to[0] - u.x, to[1] - u.y) <= 1.0 or self.t - u.act[2] >= BOT_DRAG_S * self._f()
-        if done:
+        far = self.drag_dist(b) >= COVER_MIN_M + BOT_DRAG_MARGIN  # arrival judged by the body, not the vampire
+        if far and math.hypot(to[0] - u.x, to[1] - u.y) <= 1.0 or self.t - u.act[2] >= BOT_DRAG_S * self._f():
             self._halt(u)
             if not self.start_cover(u):
-                self.drop_body(u)  # short of 3 m (walled in): leave it
+                self.drop_body(u)  # short of 3 m after 10 s (walled in): leave it
             return
+        if not far and math.hypot(to[0] - u.x, to[1] - u.y) <= 1.0:
+            fx, fy = b.body if b.body else (b.x, b.y)  # there, the path bent: on 2 m further from the fall spot
+            d = math.hypot(to[0] - fx, to[1] - fy) or 1.0
+            u.drag_to = to = self._walkable(to[0] + 2 * (to[0] - fx) / d, to[1] + 2 * (to[1] - fy) / d)
         self._goto(u, to[0], to[1], layer="o")
 
     def _break_off(self, u, humans):
@@ -1052,7 +1058,8 @@ class VampireCore:
                 return
             if b.drained and b.uid not in u.left_bodies:
                 u.left_bodies.add(b.uid)  # one hide-or-leave choice per body (N12: hides 0 / 50% / all)
-                if self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and self.start_hide(u, b):
+                near = any(math.hypot(h.x - u.x, h.y - u.y) < BOT_DRAG_HUMAN_R for h in humans)
+                if not near and self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and self.start_hide(u, b):
                     u.drag_to = self.bot_drag_spot(u, b, humans)
                     return
         if u.target is not None:
