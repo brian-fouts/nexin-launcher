@@ -2169,6 +2169,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
     `new` under the deploy date; verifier pass below. The live pass records `kubectl top` for the arcade-backend
     pod during the match and the game WebSocket traffic in bytes/s (cto P1, B3; target ≤ 0.6 MB/s for 12 players).
 
+13. **After v1: the vampire grows wings** (W1-W7, [plan](#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)):
+    starts once step 12 has shipped and F6 is live (W1-W2 briefs may run now).
+
 ### Done means (verifier, live site, one short pass)
 
 - The launcher lists **Of Fire and Fang**; a room starts 1 v bots (and a 2-browser human + vampire game) at
@@ -2345,3 +2348,129 @@ F6. **Vampire drags bodies by the arms (7602aa80).** New `hide-drag`: the vampir
 - Every touched Menagerie entry carries its `review:` flag with the feedback id until the owner OKs it.
 - In a 1 v bots match the same looks show from the game camera; nothing new over the 3D view.
 - Of Fire and Fang's What's new lists each headline under its deploy date with the player credit; none left in What's next.
+
+## Vampire grows wings: look stages and wing attacks (planned 2026-12-18)
+
+**Owner rule (2026-12-18, "Decided so far"):** the player vampire's look moves toward the winged demon (Menagerie
+`vampire-demon`, "Vampire") as it levels; wings come at later levels. *Owner:* "the wings basically function as two
+extra arms that can perform additional attacks. i don't know how flying vampires will get balanced." So **wings =
+two extra arms with extra attacks, no flight** (the v1 rule stands).
+
+**Goal:** a vampire's level shows on its body (today's `fang-vampire` at the start, the winged `vampire-demon` look
+at the top), and from a mid level its wings strike as two extra arms, on top of the claws, never lifting it off the
+ground.
+
+**Where it fits:** after v1. Steps 11 (polish) and 12 (ship v1) run first and keep their Done means; this adds a
+new verb and moves the N5 table, so it gets its own balance check instead of reopening step 10. W1-W2 (briefs,
+no code) may start now. W3 onwards waits for **F6** (below). *Default; the owner can pull it into v1 (open
+question 1).*
+
+**Owner's answers so far:** the rule above. What's next already has "Vampires grow wings as they level" (e53615aa).
+
+**Defaults (proposals until W1/W2 set them; change on request):**
+- **Look stages** (v1 levels are 3-8; turned L1-2 vampires come after v1 and use stage 1): **S1 L3-4** = today's
+  `fang-vampire` (no wings, slits closed); **S2 L5-6** = demon traits grow (ash skin, longer claws, pointed ears,
+  the wings **folded** through the back slits) and the first wing attack; **S3 L7-8** = the full `vampire-demon`
+  look, larger wings, the second wing attack. Pacing check (N6): a good vampire reaches S2 after night 2 and S3
+  after night 6, top play S3 around night 4-5, so S2 is common and S3 is a reward. The game-designer sets the
+  levels by that math.
+- **Wing attacks** (each wing is an arm; claws keep their N5 strike cycle):
+  - **Wing strike** (S2+): one wing hits one target, reach 3 m (claws 2 m), 0.5 x the claw strike
+    ((10 + 3L) x k_V), cooldown 4 s (+12.5% dps).
+  - **Wing sweep** (S3+): both wings hit every human in a 180° front arc within 3 m, 0.5 x the claw strike each,
+    cooldown 10 s.
+  - **Interactions:** a wing hit is an attack, so it reveals the vampire only to each character it hits (CL rule).
+    Starving halves it like the claws. Wings do **not** hit buildings (walls stay the creatures' job, which keeps
+    the turtle counter in N10). A wing use during the ritual counts as moving (it cuts the channel share, N7).
+    Wings may strike while the hands feed or drag (that is what "extra arms" means; open question 2). Being hit
+    plays the wing flinch and does not reset a cooldown. A vampire woken in its nest can use its wings inside
+    the nest's shade. Sun and the sun hop are unchanged (no flight, no glide, no speed change).
+- **Wings in motion:** folded on the back at rest and while walking/running. They flare, beat and strike during a
+  wing attack, flinch on hit and crumple on death (the `vampireWings.ts` poses, built once per clip at load), then
+  fold again. *"Fliers always flap" does not apply:* there is no airborne clip and no flight. `dash` and `pounce`
+  of `vampire-demon` are not used, because they would be new movement verbs.
+- **Controls / HUD:** two vampire action tiles in the bottom bar next to Strike/Feed/Hide/Nest/Enchant/Creatures:
+  **Wing strike `Q`**, **Wing sweep `G`** (never WASD; the game-dev checks they don't clash with `ACT_KEYS` /
+  `ORDER_KEYS`). A tile that hasn't unlocked yet is greyed and its tooltip says "Level 5". Cooldown greys the tile,
+  the same way existing act tiles show it. The level-up line ("Level 5: your wings stir") goes in the HUD info
+  slot (`vampireInfo`), and the status hint adds "Q wing strike". No shop: the wings are not bought. No ring, arc
+  marker, trail or particle for the reach or the sweep (no unrequested indicators); the animation shows the hit.
+  Nothing over the 3D view.
+- **Humans see the stage:** a vampire's look is visible to whoever can see it (fog and concealment rules unchanged).
+  Seeing wings tells a hero "this one is strong", which is fair information.
+
+**Dependency on F6 (another session):** F6 rebuilds `hide-drag` on `fang-vampire` and anchors the dragged body to
+the vampire's hand bone in `fangScene.ts` / Menagerie. W3 retargets the **final F6 drag clip** onto every stage
+body, with the same skeleton and hand-bone names, so F6's anchor code works unchanged. W4/W5 don't edit F6's drag
+code. W3 starts only after F6 is live (Deploy B).
+
+### Steps (W)
+
+W1. **Numbers brief** (game-designer; -). In "Rules" as **N15. Wings**, every number from a formula: the stage
+    levels (pacing from N6); wing strike / sweep damage, reach, arc and cooldown; the new N5 rows (TTK both ways at
+    L5/L7/L8 with wings: kills worker/soldier/hero, killed by 2 archers / 4 melee soldiers, who now stand inside
+    wing reach); the ritual, feed/drag, hurt, nest and starving rules above confirmed or changed; the N10 counter
+    matrix re-checked (V1 hunt lone villagers gains; H1 turtle / H2 nest hunt still win ≥ 1.2 somewhere, none
+    dominant); bot use (vampire bot: strike when a **seen** human is in reach, sweep when ≥ 2 seen in the arc; N12
+    reaction per skill; human bots unchanged); N8 prepared-night margin at L8 with wings still ≥ 1.2. Math only,
+    minutes, no simulation.
+W2. **Art brief** (art-director; -). In `docs/art/of-fire-and-fang.md`: the stage looks (S1 = `fang-vampire`, S3 =
+    `vampire-demon`, S2 between: what changes, readable at the 75 px game silhouette, by night and in torch light);
+    the sources, which are only the existing CC-BY bodies already credited (Eric Rigged 001 by Renderpeople, the
+    Albine wings by Pebegou), so nothing new is downloaded. The /credits lines are updated for the stage models.
+    Clips: `wing-strike` and `wing-sweep` as body clips (Mixamo, private S3 pipeline) plus the `vampireWings.ts`
+    layer (flare -> beat -> strike -> fold). Every existing `fang-vampire` clip (incl. F6's `hide-drag`) runs on
+    every stage. Secondary motion: the torso reacts to the wing beat. Showcase: Menagerie entries
+    `fang-vampire-s2`, `fang-vampire-s3`, `review:` until the owner OKs.
+W3. **Stage models + wing clips** (artist, then art-director review; matchmaker-frontend arcade-frontend). Built per
+    W2 via `scripts/art-image.sh` (gate passes, no ALLOW). Reviewed with `scripts/art-motion.py` (2 views x clip
+    strips, muted, `scripts/harness.sh`); the art-director's verdict is at best "PASS (pending owner motion
+    check)". **Budget (cto R2/CA, asserted by the CA1 budget vitest extended to each stage):** ≤ 5k tris game LOD
+    incl. wings, one mesh, one material, one ≤ 1024 atlas per stage; ≤ 65 joints (52 body + 12 wing; jaw only if it
+    fits); ≤ 4 influences per vertex; each stage GLB ≤ 1.5x `fang-vampire`'s; clips resampled ≤ 30 keys/s. Tests:
+    `menagerieModelClips.json` + clip-list tests, `menagerieLogic.test.ts` (entries, labels, review flags),
+    `vampireWings.test.ts` (new timelines keep the tips off the floor and the wings folded at rest),
+    `artVersion.test.ts`, `creditsData.test.ts`. Deploy after the step (art rule).
+W4. **Look stages in the game** (game-dev; arcade-backend arcade-frontend). Server: the vampire's stage goes into the
+    unit row as a view kind (like `VIEW_KIND` for creatures), so the row doesn't grow (cto N). Client: `MODEL` per
+    stage in `fangLogic.ts`. All stage GLBs are preloaded at match start (first-visit download stays ≤ 15 MB). On
+    level-up the actor swaps model with no frame hitch and zero per-frame allocations (A1). Wings stay folded and
+    no attacks exist yet. Tests: pytest (stage per level, row length unchanged, a human never learns a stage it
+    can't see: `test_fang_knowledge`), vitest (stage -> model, swap keeps clip and position, A1 allocation test with
+    a stage swap). Measure (B1/CA8, ≤ 1 min): `renderer.info` at the night-village scene with 3 vampires at S3
+    (calls ≤ 120, tris ≤ 400k, shadow pass ≤ 60 calls / ≤ 150k tris / ≤ 2.5 ms at 4x throttle). Recorded in Built.
+W5. **Wing attacks** (game-dev; arcade-backend arcade-frontend). `fang_vampire.py`: acts `wing` and `sweep` in
+    `VAMPIRE_ACTS`/`ACTS` (S1 allowlist), with level gate, cooldowns, reach/arc, reveal per hit, no building
+    damage, the ritual/feed/drag rules from W1. **S2 tests:** too low a level, on cooldown, dead, out of reach,
+    while sleeping, and a spoofed target each do nothing. Bots in `fang_bots.py` use them from Sightings only,
+    with a case in `test_bot_perception.py` (no wing use on a concealed or unseen human). Client: Q/G tiles,
+    cooldown, the wing clip on the actor; messages in HUD slots. Tests: `test_fang_vampire.py`,
+    `test_fang_balance.py` (N15 rows), the T1 max-load tick test unchanged in bound, vitest for the tiles/keys
+    (not WASD, not in the Build popover), the level-up line lands in the HUD info element and not over the canvas.
+    **Perf (cto T/B2):** a wing act is one near-foes query over the existing grid on use only. No new per-tick
+    search; the bot choice runs in the existing think slot. One Pi number for the T1 median (P1 trigger 8 ms day /
+    night) in Built.
+W6. **Balance review** (game-designer brief -> level-designer -> game-designer review; arcade-backend if a number
+    moves). Built constants against N15. A retune is math only (minutes), and afterwards the tuning record + N5/N8/N10
+    updated. `game.json`/map untouched unless needed (then `spot_ratings` + tuning record).
+W7. **Ship** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Move "Vampires grow wings as they
+    level" from `next` to `new` under the deploy date (`updatesData.ts`); unflag the Menagerie entries the owner
+    OK'd; verifier pass below.
+
+**Done means (verifier, live site, one short pass; art also owner-checked in the Menagerie):**
+- Menagerie shows `fang-vampire-s2` and `-s3`: S1 -> S3 reads as a clear progression toward the Vampire; wing
+  strike and sweep watched in motion: wings flare, beat, strike and fold, torso reacts; folded wings stay on the
+  back in walk/run/feed/drag/sleep; no wing through the body or floor.
+- In a 1 v bots match (`FANG_DEV_SCENARIO` locally; live one short pass): the vampire looks like S1 at L3. On
+  reaching the W1 level it changes to S2 and the Q tile unlocks; Q hits a human up to 3 m away; the vampire never
+  leaves the ground. The level line shows in the HUD info slot; nothing appears over the 3D view, no ring or
+  marker.
+- A human browser sees the vampire's stage when it sees the vampire, and nothing when it is concealed; a wing hit
+  reveals it only to the character hit.
+- Wing hits leave walls and gates undamaged; the bot vampire uses wings only on humans it can see.
+- Built notes record `renderer.info` (W4) and the Pi tick (W5) within budget; What's new lists the item under
+  its deploy date; none of it left in What's next.
+
+**Open questions only the owner can answer** (not asked yet; defaults above hold until answered):
+1. Ship the wings in v1 (before step 12) or right after it (default)?
+2. May the wings strike while the hands are busy feeding or dragging a body (default: yes; the ritual: no)?
