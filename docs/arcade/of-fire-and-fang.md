@@ -172,8 +172,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 
 ### Decided so far
 - **One weapon per soldier (owner, 2026-12-18):** *"a soldier can have: a bow, a sword, an axe, or a pike. but never
-  has two"*. Every soldier carries exactly one of bow, sword, axe or pike. Whether the four differ in play is pending
-  the owner's answer.
+  has two"*. Every soldier carries exactly one of bow, sword, axe or pike. **They play differently (owner, 2026-12-18):**
+  "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower, pike has longer reach.
+  The game designer sets the numbers by math. You choose a soldier's weapon when you make or equip it." Numbers: N16;
+  steps: "Soldier weapons" (WP).
 - **Vampire look grows with level (owner, 2026-12-18):** the owner likes the winged demon (Menagerie "Vampire",
   `vampire-demon`) as a way to show progression: the player vampire's look moves toward it as it levels, and wings
   come at later levels. *Owner:* "the wings basically function as two extra arms that can perform additional attacks.
@@ -1096,6 +1098,204 @@ figure changes.
 8. Bot: no wing use on an unseen/concealed human, during its ritual, or a sweep with < 2 seen in the arc; Easy never
    sweeps (`test_bot_perception.py`, `test_fang_bots`).
 9. Keys test above passes; the level lines land in the HUD info slot.
+
+**N16. Soldier weapons** (game-designer, 2026-12-18; owner rule "one weapon per soldier" + owner answer "the weapons
+play differently"). Math only; every number re-derives by hand from the formulas here (whole blows, simultaneous
+blows all land, the foe takes the soldier it kills in the fewest blows first; `calc` cases below go into
+`test_fang_balance.py`). Times x f; reach, damage and costs not. **Bow = today's archer, unchanged** (the baseline:
+no N8 or N10 number that counts archers moves). The old soldier did both (bow 4 dps + melee 6 dps); now he is split
+into specialists.
+
+| Weapon | Blow | Every | First blow | Reach (centre to centre) | Other | dps | Cost (at a storehouse) |
+|---|---|---|---|---|---|---|---|
+| **bow** | 8 (hit 0.95 still, N12 0.6/0.8/0.9 moving) | 2.0 s | loose 1.43 s + flight (1.93 s at contact) | 25 m, 30 m posted | **only weapon that mans a tower**; never melees (at contact it keeps shooting) | 4.0 (3.8 still) | 20 W |
+| **sword** | 6 | 1.0 s | 1.0 s | 2.0 m | **guard: takes x0.85 from melee blows** (claws, wings, bites; not sun, not arrows) | 6.0 | 10 W + 5 St |
+| **axe** | 14 | 2.0 s | 2.0 s (the wind-up) | 2.0 m | - | 7.0 | 10 W + 5 St |
+| **pike** | 5 | 1.0 s | 1.0 s | **3.0 m**; stops 2.8 m from its foe | **x2 against beasts** (bear, boar, wolf: set against a charge) = 10 | 5.0 (10 vs beasts) | 20 W |
+
+- **Why these numbers.** Sword = the old melee soldier (6 dps, 1 s, 2 m), so every existing melee row holds; the guard
+  is its "all-round" edge. Axe = 2.33x the sword's blow at half the rate: +17% dps, but nothing lands for 2 s, so it
+  loses short fights (a wolf, or being the vampire's target) and wins long ones. Pike = less damage, more reach, and
+  the beast bonus; worst weapon against the vampire. Bow = today's numbers exactly.
+- **Guard x0.85:** the smallest round factor that adds one blow to the vampire's kill of a sword at L3-L6
+  (50 / (D x 0.85): L3 19 -> 4 blows, was 3; L5 25 -> 3, was 2; L6 28 -> 3) and none at L7-L8 (2 blows). So
+  swords hold the line until the S2-S3 wing stages (N15), which stay the vampire's answer to a sword wall.
+- **Pike reach 3.0 m (2 m nav cells, N15 and 8d92b88f rules):** ≥ the diagonal neighbour (2 x 1.41 = 2.83 m), < two
+  cells (4 m): a pike strikes any of the 8 cells around it, never two cells off. It stops at 2.8 m from its foe, so
+  while the vampire's target is someone else the pike stands outside claws (2.0) and wing reach (2.2): **an S3 sweep
+  never catches a pike it isn't facing down**. Every pike blow goes through `reach_blocked` like any melee blow: no
+  blow through a wall or a shut gate (a gate only while a human stands in its passage), so a pike 1 m inside a wall
+  never hits a battering vampire 1 m outside (2.6 m < 3.0 m, but the line crosses the wall). Posted archers are never
+  melee foes (no change). N8 and the H1 turtle are untouched. Art: reach ≤ tip + 0.3 m, so the thrust tip must reach
+  ≥ 2.7 m (the 3.2 m pike, head driven ≥ 1.5 m: F2b table).
+- **Tower posts: bows only.** A sword, axe or pike told to hold by a tower stands at its foot (hint slot "Only a
+  bowman can man a tower"). The arrow rule (step 10 R1, `hurt()` per hit) is unchanged.
+- **Start kit:** the round(S0/4) start soldiers carry **bows up to the bot plan's tower count T** (`tower_count()`), the
+  rest **swords**. Soldiers ≥ T in all 36 mixes (1v1 2/2: 2 bows, 0 swords; 4v1 5/5: 5 bows; 6v6 12/6: 6 bows +
+  6 swords; most swords 6, at 6v5 and 6v6). So every planned tower has a bow at dusk (N8 unchanged) and the spare soldiers stay
+  the old 6 dps melee (huddle dps unchanged).
+- **Make / equip (cost):** a worker or soldier who follows you walks to the nearest storehouse door and takes up the
+  weapon there in **ARM_S = 5 s** (= LOAD_S). Paid at click (pay-at-click rule); full refund if it dies or is let go
+  before arming (FO3). A worker becomes a soldier (max HP 30 -> 50, hp + 20, so a hurt worker stays as hurt). A
+  soldier re-armed gets the new weapon and **the old one's full cost back** (it goes back to the rack: never starve
+  the economy). No disarm back to worker in v1. Prices are equal in labour: 1 St = 43 / 20 = 2.15 W of one
+  worker-day (N3 wood 43, stone 20 a day), so 10 W + 5 St = 20.75 W-eq ≈ 20 W: about 0.47 of a wood-worker-day, a
+  tenth of the start stock. **The real price is the worker:** a soldier gathers nothing (~43 W-eq a day lost per
+  soldier made), so at 1v1 each new soldier is 1/6 of the labour. Sword and axe need stone (the ring's scarce
+  resource on day 1, N4), bow and pike only wood: day 1 arms in wood, day 2+ in steel. Stone stands in for iron
+  until the iron mine exists (owner question 4).
+- **No new count the tick scales with:** the villager cap, soldiers and units are unchanged; the arm errand reuses
+  the upgrade errand (walk to a door, act); per-weapon constants are lookups; the pike's 3 m lies inside the
+  existing 8 m LEASH_R near-query.
+
+**N5 time-to-kill with weapons** (k_V 1, claws only; worker / hero unchanged: L3 2 / 5 s, L5 2 / 4, L8 1 / 3):
+
+| Vampire kills a ... in | bow, axe, pike (50 HP) | sword (guard) | with wings (N15) bow/axe/pike / sword |
+|---|---|---|---|
+| L3 (D 19) | 3 s | 4 s | - |
+| L5 (D 25) | 2 s | 3 s | 2 / 2 s |
+| L8 (D 34) | 2 s | 2 s | 1 / 2 s |
+
+| 4 of one weapon kill a vampire that does not fight back | L3 (105) | L5 (135) | L8 (180) |
+|---|---|---|---|
+| 4 bows (7.6 a volley x 4, from 1.93 s; = N5's archers) | 7.93 s | 9.93 s | 11.93 s |
+| 4 swords (24 dps; = N5's "4 melee soldiers") | 5 s | 6 s | 8 s |
+| 4 axes (56 every 2 s) | 4 s | 6 s | 8 s |
+| 4 pikes (20 dps) | 6 s | 7 s | 9 s |
+
+**The 4-soldier fight vs a vampire that fights back** (all 4 in reach from t = 0; W = the soldiers win at t, minus
+the soldiers lost; L = they all die, with the share of its blood they took; "wings" = N15 strike from L5, sweep from
+L7 hitting everyone in 2.2 m except pikes at 2.8 m):
+
+| Level (HP / D) | 4 bows | 4 swords | 4 axes | 4 pikes | 2 swords + 2 axes | 1 of each |
+|---|---|---|---|---|---|---|
+| L3 (105 / 19) | W 11.9 s -3 | **W 5 s -1** | W 6 s -2 | W 6 s -2 | W 6 s -2 | W 6 s -2 |
+| L4 (120 / 22) | L 89% | **W 6 s -2** | W 6 s -2 | W 8 s -2 | W 6 s -2 | W 7 s -2 |
+| L5 (135 / 25) claws | L 56% | **W 7 s -2** | W 8 s -4 | L 74% | W 9 s -3 | L 89% |
+| L5 wings | L 56% | L 98% | **W 8 s -4** | L 74% | L 93% | L 84% |
+| L6 (150 / 28) claws | L 51% | **W 8 s -2** | L 93% | L 67% | L 96% | L 80% |
+| L6 wings | L 51% | L 88% | **L 93%** | L 67% | L 84% | L 76% |
+| L7 (165 / 31) claws | L 46% | L 73% | **L 85%** | L 61% | L 81% | L 69% |
+| L7 wings | L 28% | L 51% | L 51% | **L 61%** | L 57% | L 46% |
+| L8 (180 / 34) claws | L 42% | L 67% | **L 78%** | L 56% | L 74% | L 63% |
+| L8 wings | L 17% | **L 47%** | L 31% | L 39% | L 32% | L 35% |
+
+Old soldier (6 dps, no guard) for comparison = N15's row: wins L3, loses L5+ (120 / 135). Swords now hold to L6 on
+claws; the S2 wing strike takes that back at L5 (98%), so the wing stages keep their meaning. Bows lose every
+melee from L4 (their place is the tower). 4 soldiers are 4 workers' labour: the bot threat cap (below) keeps vampire
+bots away from such a squad, as before.
+
+**Choice viability (where each weapon is the best of the four; target: each best in ≥ 1, none in > 40%):**
+
+| # | Situation (math) | Best | Why (numbers) |
+|---|---|---|---|
+| 1 | Night wall (N8) | bow | only weapon that posts |
+| 2 | Burn raid: shooting the evicted vampire on its sun crossing (N12) | bow | only weapon past 3 m |
+| 3 | Open fight vs L3-L4 | sword | L3 W 5 s -1 (axe, pike 6 s -2) |
+| 4 | Open fight vs L5-L6 on claws | sword | only squad that wins L6; L5 -2 vs axe -4 |
+| 5 | Open fight vs L5-L6 with wings, or L7-L8 on claws | axe | L5w the only win; 93 / 85 / 78% dealt |
+| 6 | Nest storm (hero + 1 at the door, x0.5, 15 s, N12) vs L3 105 | axe | 0.5 x (120 + 7 x 14) = 109 (sword 105, pike 97.5, bow 86.6) |
+| 7 | Bear at a breach, 2 bows + 2 of X (V2/H3) | pike | 8 s -1 (axes 12 s -2, swords 13 s -2) |
+| 8 | Wolf on an escorted worker (1 v 1), boar (2 v 1) | pike | wolf 6 s -0 (sword loses 90%, axe 93%); boar 6 s -0 (sword, axe 12 s -1) |
+| 9 | L7 sweep (wings) | pike | 61% (stands outside 2.2 m) |
+| 10 | L8 wings | sword | 47% (guard) |
+
+Bow 2, sword 3, axe 2, pike 3 of 10: each ≥ 1, none above 30%. Each also has a fight it loses outright (bow every
+melee from L4, sword the lone wolf, axe the lone wolf, pike the vampire from L5): no weapon wins everything, none is a
+trap, and none is required except the bow for rows 1-2, which is today's archer job (start kit covers it).
+
+**N8 night margins with weapons:** unchanged by construction. Posted archers are bows with today's numbers, the start
+kit puts a bow on every planned tower in all 36 mixes, and no wall/gate or posted-archer rule changes: 1v1 L3 wood
+4.02, L8 wood 1.39, L8 stone 4.09; k_V 2 2.68 / 2.66; lowest mix 3v1 1.43 / 1.48. Only change: Normal/Hard bots
+re-arm a bow onto an unmanned tower (below), which can only raise a margin after losses.
+
+**N10 counter matrix with weapons (1v1 margins; ≥ 1.2 counts as a win):**
+
+| Vampire \ Human | H1 | H2 | H3 |
+|---|---|---|---|
+| V1 | H 4.02 (unchanged: posted bows) | even **1.04** (was 1.00: storm = hero + axe 109 vs 105; hero + sword 1.00; **hero + bow 0.82**, so H2 must arm one melee soldier: 10 W + 5 St + a worker; at 1v1 both start soldiers are bows) | V 3.03 (unchanged: exposure binds) |
+| V2 | V 1.86 (unchanged: the turtle never sorties) | V ≥ 1.86 (unchanged; = 1.86 when the party is made of new melee soldiers and the bows stay posted) | H **5.63 pikes** / 3.75 axes / 3.46 swords (was 4.50 from continuous 20 dps; now whole blows with losses: stone 45 s vs bear dead in 8 / 12 / 13 s) |
+| V3 | V 1.20 (unchanged) | H 2.00 (unchanged) | H 1.37 (unchanged: weapons don't feed) |
+
+No cell flips: wins stay V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none wins 3. V1/H2 stays even (< 1.2) with its best
+weapon; the 0.82 bow-only storm is a readable wrong choice (summary line below), not a lost cell, since the H2 tool
+past L3 is still burning (N9). V3/H1 at 1.20 is still the thinnest win (no weapon touches it).
+
+**Lit 1v1 huddle (N15 row):** at night the 2 start bows are posted, so the huddle is hero + 8 workers (as N8's
+prepared night). If a player keeps the bows in the huddle instead: 8 + 24 + 2 x 3.8 (from 1.93 s) = 39.6 dps vs 44,
+the vampire still dies at every level: L8 in 6 s (+0-1 s), taking ≤ 6 humans (N15 Done means 7 holds).
+
+**N12 bots with weapons:**
+
+| | Easy | Normal | Hard |
+|---|---|---|---|
+| Human village arms | never (start kit only) | **keeps every done ring tower manned:** when a tower has no bow, re-arms an unposted sword (refunded, no labour lost), else arms a worker with a bow, if stock ≥ 20 W + SPARE 25 W; never within 60 s of dusk | Normal + **raid party of 2 axes** (made from workers, so the posted bows stay home) before a Hard raid + **2 pikes** after the first creature blow on a wall (`bhit`) or bell for a bear/boar, if stock ≥ cost + SPARE; they hold by the storehouse and close in on beasts within the 8 m leash (as built) |
+| Storm rule (N12 raid) | n/a | at-the-door damage over 15 s: hero 120 + the best soldier's 15 s total (axe 98, sword 90, pike 75, bow 53.2), x 0.5 ≥ known max blood | same |
+
+- Soldier behaviour by weapon: bows shoot (as built) and never melee; swords and axes close to 2.0 m, pikes to 2.8 m,
+  all within the 8 m leash; only bows climb towers (POST_R rule).
+- **Vampire bot threat** (N12 engage rule, threat x 6 s ≤ 0.5 blood; L3 full blood ≤ 8.75): per human within 8 m,
+  **bow 4, sword 6, axe 7, pike 5** (vs the vampire), hero 8, worker 3. A worker escorted by a sword (9) or axe (10)
+  is still skipped, as with the old soldier (9); with a bow (7) or a pike (8) it is now prey. Intended: bows and
+  pikes are weak against the vampire at contact, and the summary line says so. Prey choice, break-off (2 blows from
+  soldiers/heroes, any weapon) and animal rules unchanged. The follower rule (hero 8 + one follower ≥ 11 > 8.75) is
+  unchanged.
+- Bot creatures are unchanged (wolves still hunt only lone workers: no human within 10 m).
+
+**Snapshot field (client): unit `w`: 'bow' | 'sword' | 'axe' | 'pike'** (soldiers only; workers, heroes and creatures
+have none). On the wire it rides in the unit row's kind code, so a row stays 7 ints and the view bytes don't grow
+(cto N1): **6 = soldier with a bow (today's SOLDIER code, unchanged), 10 = sword, 11 = axe, 12 = pike** (7-9 are the
+creature species, VIEW_KIND). `fangLogic.weaponOf(kind)` decodes it; `isSoldier(kind)` = 6 or 10-12. K1 for free:
+a row is only sent to a viewer who knows the unit (own side always; the vampire side only while it sees it), and a
+last-seen ghost or a body keeps the code it had when last seen, so a re-arm nobody saw shows the old weapon until
+seen again (fog shows last-seen). Bots read it from their own knowledge store, never from the unit.
+
+**Equip UX (Build popover; the shop stays a popover; no WASD):** a second row **"Arm"** in the existing Build popover
+(B) with four tiles Bow / Sword / Axe / Pike, **click only** (hot keys 1-9 are taken; no new key). Each tile shows its
+price strip (greyed with the shortfall, as built) and a one-line tooltip: "Bow: shoots 25 m, mans towers, weak up
+close" / "Sword: all-round, takes less from claws" / "Axe: big slow blows, best in long fights" / "Pike: reach 3 m,
+double damage to beasts". A click arms **your newest follower** (the last one you pressed F on) if it is a worker or
+a soldier with another weapon. Hint slot: "No one is following you: F near a villager" / "Ada already carries a
+pike". Info slot: "Ada walks to the storehouse for a pike (20 wood)", then "Ada: pike". The weapon shows only as
+the model (F2b variants); no badge, ring or icon over the view.
+
+**Feedback (N14 additions):** summary lines from the event log: "<name> taken beside a bowman: bows are weak up
+close", "storm failed: hero + bowman at the door (an axe or sword holds an L3)", "bear killed by pikes at the <side>
+wall", "<n> swords held the huddle"; game-over coach names the weapon when a lost fight involved the wrong one.
+
+**Clip timing for art (F2b, CA6):** attack clip length = the blow interval (sword 1.0 s, axe 2.0 s, pike 1.0 s;
+playback 0.85-1.15), contact frame at the server blow: sword ≈ 0.4 s, pike ≈ 0.45 s, axe 1.2-1.6 s (the wind-up is
+in the clip). The bow keeps SHOOT_S 2.07 / LOOSE_S 1.43. Reach at contact: sword and axe tip ≥ 1.7 m, pike ≥ 2.7 m.
+
+**Owner questions (not asked; defaults hold):** (1) Does the hero carry one of the four too? Default: no, the hero
+keeps 8 dps and its own kit. (2) Pike x2 against beasts (the pike's "set against a charge") and the sword's x0.85
+guard: OK as the roles' edges? Default yes; without them the pike is the worst weapon in every melee and the sword
+is just the old soldier. (3) Arm at the storehouse (default) or a new armoury building? (4) When the iron mine
+ships, do sword, axe (and pike heads) cost iron instead of stone? Default yes, same labour price.
+
+**Done means (WP2-WP5; game-designer checks with numbers):**
+1. Constants equal the weapon table (blow, interval, first blow, reach, stop 2.8 m, guard 0.85, beast x2, costs,
+   ARM_S 5 s x f); pytest per number, and `fangLogic.ts` timing constants equal the server's (vitest).
+2. Bows are the only posts; a sword/axe/pike by a tower stands at its foot; posted-archer and wall/gate blocks hold for
+   a 3 m pike (pytest: pike 1 m inside a wall vs a vampire 1 m outside: no blow; pike at 2.9 m in the open: blow;
+   at 3.1 m: none).
+3. Start kit = bows up to `tower_count()`, the rest swords, in all 36 mixes (pytest); N8 margins equal the values
+   above in all 36 mixes (`test_fang_balance`).
+4. `test_fang_balance.py` prints the three tables above (TTK, 4-soldier fight L3-L8 with and without wings, choice
+   viability) and asserts: each weapon best in ≥ 1 of the 10 situations, none in > 4; V1/H2 storm with an axe ≥ 1.04
+   and < 1.2; V2/H3 ≥ 3.4 for every melee pick; no N10 cell changes winner.
+5. Arm / re-arm: paid at click, refunded on death or release before arming, old weapon refunded on a swap, worker
+   HP +20 on becoming a soldier; spoofed ids, other heroes' followers, out-of-range and dead units are no-ops
+   (pytest).
+6. Bots: Easy never arms; Normal re-arms an unmanned tower's bow (sword first) only with stock ≥ cost + SPARE and not
+   within 60 s of dusk; Hard makes 2 axes before a raid and 2 pikes after a creature blow; vampire threat weights
+   bow 4 / sword 6 / axe 7 / pike 5 asserted in the bot test.
+7. View: kind codes 6/10/11/12; a vampire's view carries a soldier's weapon only while it sees him; a ghost keeps the
+   last-seen code; view bytes per row unchanged (pytest + vitest `weaponOf`).
+8. UX: the Arm row is in the Build popover, click only, no new key in the vampire or human key sets (the N15 key test
+   extended), lines land in the hint / info slots and never over the canvas (vitest).
+9. Tick: no count or bound the tick scales with went up (diff of the step 10 list), or one Pi T1 day median ≤ 8 ms
+   recorded.
 
 **N16. Steerable drag** (owner 2026-12-18: "Make it steerable"; game-designer rules, math only). Replaces the fixed
 hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
@@ -2680,3 +2880,54 @@ W7. **Ship** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Mov
 **Open questions only the owner can answer** (not asked yet; defaults above hold until answered):
 1. Ship the wings in v1 (before step 12) or right after it (default)?
 2. May the wings strike while the hands are busy feeding or dragging a body (default: yes; the ritual: no)?
+
+## Soldier weapons: one weapon each, four roles (planned 2026-12-18)
+
+**Owner, 2026-12-18:** "a soldier can have: a bow, a sword, an axe, or a pike. but never has two" and the weapons
+**play differently**: "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower,
+pike has longer reach. The game designer sets the numbers by math. You choose a soldier's weapon when you make or
+equip it." Numbers: **N16** (Rules). Art: the other session's **F2b** variants (`docs/art/of-fire-and-fang.md`, F2b,
+fb2fa2e0). Until F2b ships, every soldier uses the bow model (F2b rule), whatever its weapon.
+
+### Steps (WP)
+
+WP1. **Numbers brief** (game-designer; done 2026-12-18: N16 in Rules).
+WP2. **Server** (game-dev; arcade-backend). Unit `w` per soldier; per-weapon blow / interval / first blow / reach /
+    stop distance / guard / beast x2 in one table (`fang_village.WEAPONS`), used by `strike_dmg`, the strike timer
+    and the near-foe reach in `fang_vampire` (every blow still through `reach_blocked` and `hurt`); bows only in
+    `_shoot` and `_man_tower`; start kit (bows up to `tower_count()`, the rest swords); the `arm` act (follower
+    errand to the nearest storehouse door, ARM_S 5 s x f, pay at click, refunds as N16); view kind codes 6/10/11/12;
+    human bot arming per difficulty, storm rule per weapon, vampire threat weights; summary lines. Tests: N16 Done
+    means 1-7 and 9 (pytest, `test_fang_balance.py` tables, `test_fang_bots`, the T1 max-load tick test unchanged in
+    bound).
+WP3. **Client** (game-dev; arcade-frontend). `weaponOf` / `isSoldier`; the Arm row in the Build popover (click only,
+    price strips, tooltips, hint and info lines, the tower hint); variant model per `w` once F2b's GLBs are in (bow
+    model for all until then); per-weapon attack clip timing constants equal to the server's. Tests: vitest for N16
+    Done means 1, 7, 8.
+WP4. **Art F2b** (artist + art-director, other session): the four variants keyed to N16's clip timing (sword 1.0 s /
+    contact ≈ 0.4 s, axe 2.0 s / 1.2-1.6 s, pike 1.0 s / ≈ 0.45 s, tip reach sword/axe ≥ 1.7 m, pike ≥ 2.7 m). If the
+    clips come first, the artist reports length / contact / reach here and the game-designer rules.
+WP5. **Balance review** (game-designer; math only): built constants against N16; the three tables printed by
+    `test_fang_balance.py` equal N16; N5/N8/N10/N12 updated if a number moved (with the reason).
+WP6. **cto review**: view bytes unchanged, no new per-tick search, the arm errand on the existing path queue.
+WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass). Move "Of Fire and Fang soldier
+    weapons" from `next` to `new` under the deploy date (`updatesData.ts`).
+
+**Done means (verifier; local 1 v bots match, then live one short pass):**
+1. A new match's soldiers carry bows on every planned tower and swords for the rest (1v1: 2 bows); the bows man the
+   towers at dusk; a sword told to hold by a tower stands at its foot and the hint slot says why.
+2. F on a worker, B, click Axe: the price leaves the stock, the worker walks to the storehouse and comes out an axeman
+   (info slot lines); clicking Bow on him gives the axe's price back and makes him a bowman. Greyed tiles show the
+   shortfall; nothing is bound to a key; WASD still only moves.
+3. In a fight the four read apart by model and attack (F2b): a quick sword slash every second, a slow heavy axe chop
+   every 2 s, a long pike thrust from ~3 m, bow shots only; no pike blow lands through a wall or a shut gate.
+4. A vampire browser sees a soldier's weapon only while it sees him; a soldier re-armed out of its sight shows the
+   old weapon until seen again.
+5. Bots: an Easy village never arms; a Normal village re-mans a tower whose bowman died (before dusk - 60 s); a Hard
+   raid party carries axes. The summary names a weapon when one decided a fight (e.g. "taken beside a bowman").
+6. All N16 Done means tests pass; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
+   under its deploy date.
+
+**Open questions only the owner can answer** (N16; defaults hold until answered): hero weapon (default: unchanged);
+pike x2 vs beasts and sword x0.85 guard as the role edges (default yes); arm at the storehouse vs a new armoury
+(default storehouse); iron instead of stone for sword/axe once the iron mine ships (default yes).
