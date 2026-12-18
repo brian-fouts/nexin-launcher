@@ -156,7 +156,7 @@ def test_rejects_a_far_area_beyond_its_band():
 def test_rejects_a_wider_crypt_gap():
     def widen(m):
         for o in m["occluders"]:
-            if o["kind"] == "ruin" and o["x0"] > 470:
+            if o.get("nest", "").startswith("B:481"):  # the cellar's crypt walls (step 6b nest boxes)
                 o["x0"] += 6
                 o["x1"] += 6
         _spot(m, "B", 2)["x"] += 6
@@ -241,3 +241,27 @@ def test_export_is_deterministic_and_small():
     raw = F.export_json(VALE)
     assert len(gzip.compress(raw, 9)) <= 150 * 1024
     assert len(F.map_hash(VALE)) == 16
+
+
+def test_nest_walls_stand_at_every_hollow_and_crypt_spot_with_a_way_in_of_2_cells():  # step 6b, N12 round 3
+    m = F.MAPS[F.DEFAULT_MAP]
+    nav = F.NavGrid(m)
+    nests = [o for o in m["occluders"] if o["kind"] == "nest"]
+    spots = [(a["id"], s) for a in m["nest_areas"] for s in a["spots"]
+             if F.NEST_MODEL[s["kind"]] != "deepwood"]
+    assert len(nests) == sum(len(F.NEST_BOXES[F.NEST_MODEL[s["kind"]]]) for _, s in spots)
+    for aid, s in spots:
+        assert any(o["nest"] == f"{aid}:{s['x']:g},{s['y']:g}" for o in nests)
+        assert nav.walk[nav.cell_of(s["x"], s["y"])]
+        for dy in range(0, 10, 2):  # every row from the spot to 8 m south keeps 2+ free cells side by side
+            run = best = 0
+            for dx in range(-4, 5, 2):
+                run = run + 1 if nav.walk[nav.cell_of(s["x"] + dx, s["y"] - dy)] else 0
+                best = max(best, run)
+            assert best >= 2, (aid, s, dy)
+    # the old boxes in front of the south mouths are gone (A rock 210-224 x 216-222, B ruins 460-470 / 478-484)
+    old = [(210, 216, 224, 222), (460, 254, 470, 258), (478, 254, 484, 258)]
+    assert not any((o["x0"], o["y0"], o["x1"], o["y1"]) in old for o in m["occluders"])
+    # no map tree within 7 m of a Deep Wood spot
+    deep = [(s["x"], s["y"]) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "deepwood"]
+    assert not any(math.hypot(t[0] - x, t[1] - y) < F.DEEPWOOD_CLEAR_R for t in m["trees"] for x, y in deep)

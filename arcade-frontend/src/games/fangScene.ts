@@ -391,6 +391,7 @@ export class FangScene {
     (MAP.occluders as any[]).forEach((o, i) => {
       const cx = (o.x0 + o.x1) / 2, cy = (o.y0 + o.y1) / 2, w = o.x1 - o.x0, d = o.y1 - o.y0;
       const p = at(cx, cy);
+      if (o.kind === "nest") return; // the nest model stands there (buildNests); its server box casts below (step 6b)
       if (o.kind === "rock") {
         const g = rockGeometry(ROCK_SEED + i, 3).scale(w / 2, o.h * ROCK_RV, d / 2).translate(p.x, p.y + o.h * ROCK_LIFT, p.z);
         rocks.push(g);

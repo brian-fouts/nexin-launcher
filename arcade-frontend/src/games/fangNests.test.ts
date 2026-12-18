@@ -13,6 +13,32 @@ describe("nest models at the nest spots (art 6.5)", () => {
     for (const p of places) expect(MODEL_OF[p.kind]).toBe(p.model);
     expect(places.filter((p) => p.kind === "cave").every((p) => p.model === "hollow")).toBe(true);
   });
+  it("step 6b: the server's nest occluders (fangMap.json kind 'nest') are exactly nestOccluders(), every way in >= 2 nav cells", () => {
+    const m = mapData as any;
+    const server = m.occluders.filter((o: any) => o.kind === "nest");
+    const client = nestOccluders(places);
+    expect(server.length).toBe(client.length);
+    for (const c of client) {
+      const s = server.find((o: any) => o.nest === c.nest && [o.x0 - c.x0, o.y0 - c.y0, o.x1 - c.x1, o.y1 - c.y1].every((d) => Math.abs(d) < 1e-6));
+      expect(s, JSON.stringify(c)).toBeTruthy();
+      expect(s.h).toBe(c.h);
+    }
+    // the way in, on the nav grid (a cell is blocked when its centre is inside a box): from 8 m south of the spot up
+    // to it, every row of cells keeps >= 2 adjacent free cells across the mouth, counting every nest's boxes
+    const cell = m.cell, [px, py] = m.play;
+    const blocked = (x: number, y: number) => m.occluders.some((o: any) => o.kind !== "rock" && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
+    for (const p of places.filter((q) => q.model !== "deepwood")) {
+      for (let y = p.y - 8; y <= p.y; y += cell) {
+        const cy = py + (Math.floor((y - py) / cell) + 0.5) * cell;
+        let run = 0, best = 0;
+        for (let x = p.x - 4; x <= p.x + 4; x += cell) {
+          const cx = px + (Math.floor((x - px) / cell) + 0.5) * cell;
+          run = blocked(cx, cy) ? 0 : run + 1; best = Math.max(best, run);
+        }
+        expect(best, `${p.area} ${p.x},${p.y} row ${cy}`).toBeGreaterThanOrEqual(2);
+      }
+    }
+  });
   it("every mouth opens within 45 deg of south, toward the camera (art-director ruling 2026-12-18)", () => {
     for (const p of places) expect(Math.abs(p.face + 90)).toBeLessThanOrEqual(45);
   });

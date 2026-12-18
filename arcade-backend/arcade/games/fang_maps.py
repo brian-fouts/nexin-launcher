@@ -124,6 +124,38 @@ def _river_dist(river, x, y):
     return min(_seg_dist(x, y, *pts[i], *pts[i + 1]) for i in range(len(pts) - 1))
 
 
+# --- the nest models' walls (art 6.5, N12 round 3; step 6b) --------------------------------------------------------------
+# The client's fangLand NEST_BOXES / NEST_SLEEP, the same numbers (arcade-frontend fangNests.test.ts checks fangMap.json's
+# "nest" occluders equal fangNests.nestOccluders()): each piece's blocking footprints in its own frame [x0, z0, x1, z1, h]
+# (local +z = the mouth, due south on the map: map x = spot x + lx, map y = spot y - (lz - sleep z)), true to the model
+# +- 0.3 m. The roof shelf / crypt roof are overhead, never boxes: the way in stays open (>= 2 nav cells).
+NEST_BOXES = {
+    "hollow": [[-6.25, -8.5, -2.25, -0.1, 4.3], [2.25, -7.5, 6.25, 0.35, 4.3], [-5.65, -11.45, 5.35, -7.2, 5.2]],
+    "crypt": [[-3.0, -7.0, -2.5, 0, 3.9], [2.5, -7.0, 3.0, 0, 3.6], [-3.0, -7.0, 3.0, -6.5, 3.8],
+              [-3.0, -0.5, -2.15, 0, 2.8], [2.15, -0.5, 3.0, 0, 2.1], [3.0, -3.6, 5.0, -1.2, 1.2]],
+}
+NEST_SLEEP = {"hollow": -5.4, "crypt": -4.8}
+NEST_MODEL = {"cave": "hollow", "crypt": "crypt", "cellar": "crypt", "deep-wood": "deepwood", "hollow-tree": "deepwood"}
+DEEPWOOD_CLEAR_R = 7.0  # no map tree this close to a Deep Wood spot (the root hollow's plate)
+
+
+def nest_occluders(areas):
+    """The Hollow's and Crypt's boxes at every nest spot, map metres (kind "nest": blocks walking and casts as a box;
+    the client draws the nest model there, not masonry). The Deep Wood root hollow blocks nothing."""
+    out = []
+    for a in areas:
+        for sp in a["spots"]:
+            model = NEST_MODEL[sp["kind"]]
+            if model == "deepwood":
+                continue
+            sz = NEST_SLEEP[model]
+            for lx0, lz0, lx1, lz1, h in NEST_BOXES[model]:
+                out.append({"kind": "nest", "x0": round(sp["x"] + lx0, 3), "y0": round(sp["y"] - (lz1 - sz), 3),
+                            "x1": round(sp["x"] + lx1, 3), "y1": round(sp["y"] - (lz0 - sz), 3), "h": h,
+                            "nest": f"{a['id']}:{sp['x']:g},{sp['y']:g}"})
+    return out
+
+
 def _build_vale():
     """Fang Vale: village clearing centre-south, river along the south, forest ring, meadows with the herds, quarry
     east, nest areas Hollow (WNW, near), Crypt (ENE, mid), Deep Wood (N, far). Anchors are hand placed (step 3 brief);
@@ -138,13 +170,10 @@ def _build_vale():
 
     # occluders: rocks, ruins, cave outcrops (axis-aligned boxes, block walking and sight, shade h m to the north)
     occ = [
-        # A Hollow: the cave outcrop; its shadow holds A1/A2
-        {"kind": "rock", "x0": 210, "y0": 216, "x1": 224, "y1": 222, "h": 6.0},
+        # A Hollow: the nest models' own boxes (nest_occluders, step 6b) replaced the old outcrop (210-224 x 216-222)
         # its west shoulder (step 6a SH10): at dusk (sun due west) its shadow joins the A1/A2 covers (one patch)
         {"kind": "rock", "x0": 204, "y0": 222, "x1": 209, "y1": 228, "h": 5.0},
-        # B Crypt: two ruined crypt walls with an 8 m sunlit gap between their shadows
-        {"kind": "ruin", "x0": 460, "y0": 254, "x1": 470, "y1": 258, "h": 4.0},
-        {"kind": "ruin", "x0": 478, "y0": 254, "x1": 484, "y1": 258, "h": 4.0},
+        # B Crypt: the nest models' boxes replaced the two old crypt walls (460-470 and 478-484 x 254-258, step 6b)
         {"kind": "ruin", "x0": 456, "y0": 244, "x1": 460, "y1": 248, "h": 1.5},  # fallen stones in front
         # quarry (east): stone faces around the stone node
         {"kind": "rock", "x0": 428, "y0": 196, "x1": 436, "y1": 202, "h": 3.0},
@@ -228,8 +257,11 @@ def _build_vale():
              {"kind": "crypt", "x": 472.0, "y": 258.0, "r": 22.0},
              {"kind": "deepwood", "x": 308.0, "y": 455.0, "r": 40.0}]
 
+    occ += nest_occluders(areas)  # step 6b: the Hollow's and Crypt's walls, true to the models (art 6.5)
     heights = _vale_heights(world, 256, (vx, vy), towers, river)
-    trees = _scatter_trees(canopy, river, occ, play, world, seed=1716)
+    # step 6b: no map tree within 7 m of a Deep Wood root hollow (its plate and roots stand there, art 6.5)
+    clear = [(sp["x"], sp["y"]) for a in areas for sp in a["spots"] if NEST_MODEL[sp["kind"]] == "deepwood"]
+    trees = _scatter_trees(canopy, river, occ, play, world, seed=1716, clear=clear, clear_r=DEEPWOOD_CLEAR_R)
     hero = [[round(vx + 6 * math.cos(2 * math.pi * k / 6), 1), round(vy + 6 * math.sin(2 * math.pi * k / 6), 1)]
             for k in range(6)]
     return {
@@ -279,7 +311,7 @@ def _vale_heights(world, n, village, towers, river):
     return out
 
 
-def _scatter_trees(canopy, river, occ, play, world, seed):
+def _scatter_trees(canopy, river, occ, play, world, seed, clear=(), clear_r=0.0):
     """Tree instances under the canopy (render data): a jittered 4.5 m lattice, one tree per lattice point inside a
     crown, never in water or in a rock. Deterministic (fixed seed)."""
     rng = random.Random(seed)
@@ -300,6 +332,8 @@ def _scatter_trees(canopy, river, occ, play, world, seed):
                 if not (0 <= x < world and 0 <= y < world) or _river_dist(river, x, y) < river["width"] / 2 + 1:
                     continue
                 if any(o["x0"] - 1 <= x <= o["x1"] + 1 and o["y0"] - 1 <= y <= o["y1"] + 1 for o in occ):
+                    continue
+                if any((x - qx) ** 2 + (y - qy) ** 2 < clear_r * clear_r for qx, qy in clear):
                     continue
                 trees.append([round(x, 1), round(y, 1), round(rng.uniform(0.8, 1.25), 2)])
     trees.sort()
