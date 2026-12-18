@@ -201,6 +201,11 @@ export type Piece = {
 
 /** The Of Fire and Fang pieces (art brief docs/art/of-fire-and-fang.md, step 4a, deliverable 4). */
 export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
+/** Art 6.5 / N12 (2026-12-18): the nests widened for two attackers abreast, mouths toward the game camera. */
+const NEST_REVIEW: Partial<Record<FangKind, string>> = {
+  hollow: 'art 6.5: side rocks 4.5 m apart and a 4.6 m cave under a higher shelf (two attackers abreast); in the game the mouth faces south, toward the camera',
+  crypt: 'art 6.5: the front wall broken out 4.3 m wide, the nave 5 m wide, both roof halves over the sleeper; in the game the breach faces south, toward the camera',
+}
 const FANG_REVIEW = 'shadows you can hide in (1.4a): step Dawn to Dusk, tree and wall shade must read at every sun angle; then Night'
 
 /** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
@@ -310,10 +315,10 @@ export const PIECES: Piece[] = [
     ['river', 'River bend', 'A cold dark river bending past muddy banks, the water flowing.'],
     ['palisade', 'Palisade with torch', 'Three 4 m wall segments of sharpened logs (3 m high), braces and a walkway plank inside, and a torch on a post: lit from Dusk.'],
     ['hollow', 'Nest: the Hollow', 'A cave mouth under a rock shelf, in the shade of spruces: where a vampire sleeps out the day.'],
-    ['crypt', 'Nest: the Crypt', 'A ruined stone crypt with a broken roof and steps down to its doorway.'],
+    ['crypt', 'Nest: the Crypt', 'A ruined stone crypt with a broken roof and steps down to its broken-out front wall.'],
     ['deepwood', 'Nest: the Deep Wood', 'A root hollow under a fallen giant tree, deep in the wood.'],
     ['resources', 'Resource spots', 'What the village gathers: water at the pond edge, a berry bush, a felling stand (log pile, stumps, axe in the block) and a quarry face with loose stones.'],
-  ] as const).map(([fang, name, blurb]): Piece => ({ id: `fang-${fang}`, name, group: 'Of Fire and Fang', blurb, map: ['#'], fang, review: FANG_REVIEW })),
+  ] as const).map(([fang, name, blurb]): Piece => ({ id: `fang-${fang}`, name, group: 'Of Fire and Fang', blurb, map: ['#'], fang, review: NEST_REVIEW[fang] ?? FANG_REVIEW })),
 ]
 
 /** What each surface is, for the page's key and the games' rules. */

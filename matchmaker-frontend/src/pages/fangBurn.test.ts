@@ -39,6 +39,7 @@ describe('sun burn (art 6.2)', () => {
 describe('bodies (art 6.3)', () => {
   it('pales over the feed', () => { expect(drainAt(0)).toBe(0); expect(drainAt(BODY.drainS / 2)).toBeCloseTo(0.5); expect(drainAt(99)).toBe(1); expect(drainAt(0.5, 1)).toBeCloseTo(0.5) })
   it('keeps the neck stain under 0.25 m across', () => { expect(BODY.stainSize).toBeLessThanOrEqual(0.25) })
+  it('the neck stain is dried blood: #3e0a0c, matte (roughness >= 0.6, round 3)', () => { expect(BODY.stain).toBe('#3e0a0c'); expect(BODY.stainRough).toBeGreaterThanOrEqual(0.6) })
   it('sinks 0.4 m over the last 2 s of the cover only', () => {
     expect(sinkAt(0.5, 3)).toBe(0)
     expect(sinkAt(1, 3)).toBe(0)

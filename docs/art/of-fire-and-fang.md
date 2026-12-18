@@ -706,6 +706,31 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   in sunlight (`drained-body-side.png`): darken it to dried `#3e0a0c` at roughness ≥ 0.6; the feed demo should show
   the pale blend within the loop the owner sees; check the jitter flags on attack, die, feed and cover frame by frame.
 
+- **6.5 shipped (artist, 2026-12-18):** every nest mouth opens due south (fangNests `MOUTH_FACE` -90). Hollow: side
+  rocks 4.5 m apart, cave 4.6 m wide, shelf raised (underside ~3.2 m), sleeper 1.9 m inside. Crypt: 6.0 x 7.0 m,
+  front wall broken out 4.3 m wide, nave 5.0 m wide, both roof halves over the sleeper 2.4 m inside. The sleep clip
+  lies head 90 deg right of the unit's facing, so `sleepFacing` adds `LIE_TURN` and the head now points into the nest.
+  Server boxes: `fangNests.nestOccluders()` (pieces' frame in `fangLand.NEST_BOXES`, model +- 0.3 m, tested: a 4.2 m
+  lane from 8 m south up to the spot crosses no box). The Deep Wood blocks nothing. In the game its root plate
+  stands 2.6 m higher, its den runs 1.5 m behind the plate, no root hangs across the way in and the hair roots
+  are short, so the camera sees the
+  sleeper under the plate.
+  **For the game-dev / level-designer (map data, not art):** the old map boxes that stand in the new south lanes go,
+  replaced by the nest boxes: rock 210-224 x 216-222 (A1/A2), ruins 460-470 x 254-258 (B1/B2) and 478-484 x 254-258
+  (B3). The Deep Wood spots (A3, C1-C3) stand among map trees (13 within 8 m of C1, one 0.5 m from it): from the game
+  camera their crowns hide the sleeper; clear the trees within 7 m of each Deep Wood spot. Review tool:
+  `arcade-frontend/tools/fang-nest-review` (`?spot=0..8`, `?keepOld=1`, `?clearTrees=1`).
+  **Camera vs noon sun:** the camera looks from due south at 48.6 deg and the noon sun shines from due south at up
+  to 50 deg, so whatever the camera sees through a south mouth is within 1.4 deg of that sun's line. A sleeper the
+  camera can see is lit by the noon sun unless something casts on it from outside that plane. I chose a visible
+  sleeper. The models cast nothing, and the server's cover rule keeps the spot shaded.
+- **Step 6 leftovers (artist, 2026-12-18):** `hide-drag` is no longer grounded per key. It is lowered 22.8 cm as a
+  whole, so the hips track the source (0.2-0.4 cm) and the feet stay at 0-3.7 cm. Neck stain roughness is 0.85
+  (matte, dried). The Menagerie body pales over the first half of the feed. A 1-2-1 key filter (3 passes) runs over
+  the attack arms and neck, the die limbs and the pull-plant source of feed and cover. The flags left are the feed's
+  deliberate pump reversals, the strike's peak forearm (22 against 20 deg per frame pair) and fingers, which the game
+  LOD drops.
+
 **6.6 Carry-overs from earlier reviews (part of this step's review)**
 
 1. **Arrows in flight and stuck** (e0d8630c enlarged them to 1.1 m; never seen live because no vampire came near):

@@ -7,8 +7,8 @@ export const BODY = {
   /** drained (art-director round 2): skin and cloth ~60% toward ash (desaturated first, the texture's light and dark
    *  kept), lips and eyes darker (the reddest and the darkest texels) */
   desat: 0.6, ash: '#9a948c', ashMix: 0.6, lips: 0.5, eyes: 0.45,
-  /** the neck stain: dried blood, a little wet (lower roughness), at most 0.25 m across (art-director round 2) */
-  stain: '#3e0a0c', stainRough: 0.35, stainSize: 0.18,
+  /** the neck stain: dried blood, matte (no sun glint: round 3), at most 0.25 m across (art-director round 2) */
+  stain: '#3e0a0c', stainRough: 0.85, stainSize: 0.18,
   /** hide: the body sinks this far (or its own height, whichever is more) over the last `sinkS` seconds of the cover */
   sink: 0.4, sinkS: 2,
   /** the victim pales over this much feeding (s) */

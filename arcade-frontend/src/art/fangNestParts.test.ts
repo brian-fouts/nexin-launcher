@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { TexCache } from "./fangMaterials";
-import { DEEPWOOD_LIFT, nestParts, rockPile, type NestKind } from "./fangLand";
+import { DEEPWOOD_LIFT, NEST_BOXES, nestParts, rockPile, type NestKind } from "./fangLand";
 
 const tex = { get: () => new THREE.Texture() } as unknown as TexCache; // no image loads in Node
 
@@ -43,4 +43,25 @@ describe("nest pieces in the game (art 6.5)", () => {
     const g = build("deepwood", true).shape, t = build("deepwood", false).shape;
     expect(g.plateC.y - t.plateC.y).toBeCloseTo(DEEPWOOD_LIFT, 5);
   });
+  for (const kind of ["hollow", "crypt"] as const) {
+    it(`${kind}: a 4.2 m way in from the mouth to the sleeper (N12), and what stands low is inside its boxes + 0.3 m`, () => {
+      const { meshes, shape } = build(kind, true);
+      const p = new THREE.Vector3(), boxes = NEST_BOXES[kind];
+      for (const m of solid(meshes)) {
+        const pos = m.geometry.attributes.position as THREE.BufferAttribute;
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos, i);
+          if (p.y > 2.4 || p.y < 0.05) continue; // overhead roof / buried
+          // the lane: 2.1 m either side of the middle, from the sleeper out past the mouth
+          if (p.z > shape.sleep.z - 0.5 && p.z < 3) expect(Math.abs(p.x), `${kind} vertex in the way in at ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).toBeGreaterThanOrEqual(2.1);
+          // blocking geometry near the lane sits in a box (strays farther out are decoration)
+          if (Math.abs(p.x) < 6.0 && p.z > -8.3 && p.z < 0.4 && p.y > 0.5) {
+            const inBox = boxes.some(([x0, z0, x1, z1]) => p.x > x0 - 0.3 && p.x < x1 + 0.3 && p.z > z0 - 0.3 && p.z < z1 + 0.3);
+            expect(inBox, `${kind} vertex ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)} outside its boxes`).toBe(true);
+          }
+        }
+      }
+      expect(-shape.sleep.z).toBeGreaterThanOrEqual(1.5); // the mouth is at z = 0
+    });
+  }
 });

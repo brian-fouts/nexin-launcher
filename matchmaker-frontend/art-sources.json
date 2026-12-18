@@ -291,8 +291,8 @@
       "scale": 100,
       "rate": 0.8571,
       "loop": true,
-      "lift": -0.245,
-      "note": "art-director round 2: a deeper crouch (spine hunch 34 deg, knees bent, the clip lowered 27.7 cm, feet on the floor; the bent knees make the hips bob up to 3 cm more than the source) so the hands reach a lying body's collar"
+      "lift": -0.228,
+      "note": "art-director round 2: a deeper crouch (spine hunch 34 deg, knees bent) so the hands reach a lying body's collar; the clip lowered 22.8 cm as a whole, not grounded per key (round 3: the hips track the source, feet 0-3.7 cm)"
     },
     "hide-cover": {
       "chain": "Mixamo Pull Plant 0.8-2.6 s at 2x, three sweeps, 0.25 s blends",

@@ -127,8 +127,9 @@ export class VictimRig {
       if (this.kind === 'feed') this.fed += dt
       if (this.kind === 'cover') this.body.position.y -= sinkAt(this.t, this.len, this.depth)
     }
-    // the drained look over the feed (fresh at its start, fully drained by its end); a body never fed keeps its colours
-    this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.8))
+    // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
+    // half the owner watches: round 3); a body never fed keeps its colours
+    this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.5))
     this.body.updateMatrixWorld(true)
     this.stain.visible = this.fed > 0
     if (this.stain.visible && this.b.neck) this.body.worldToLocal(this.b.neck.getWorldPosition(this.stain.position).add(n.set(0, STAIN_UP, 0)))
