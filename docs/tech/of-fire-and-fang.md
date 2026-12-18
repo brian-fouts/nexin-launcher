@@ -612,6 +612,8 @@ FO2 Actions through a follower: the follower is chosen and the cost paid in the 
    "your follower was killed" from an unseen kill: CL6 decides when a loss becomes known).
 FO3 Leaks: the follower count and list cover own units only. From step 7, a follower that dies out of every human's
    sight stays counted until the CL6 notice reaches this player (test then).
+   - (cto 6c review) the same holds for the upgrade refund: from step 7 a refund for a follower that died out of every
+     human's sight lands only when the CL6 notice reaches that player (stock is shared, so a refund is a signal)
 FO4 Tick cost: following must not turn into one A* per follower per think:
    - a follower re-requests a path only when the hero moved ≥ 3 m since its last request AND the straight line to its
      slot is blocked on the nav grid (DDA, ≤ 30 cells); else it steers straight to a formation slot around the hero
