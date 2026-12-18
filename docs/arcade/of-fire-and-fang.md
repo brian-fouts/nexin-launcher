@@ -638,11 +638,11 @@ Step 10 (built timing, `test_fang_balance`): kills = ceil(HP / dmg) strikes, one
 
 | Vampire \ Human | H1 | H2 | H3 |
 |---|---|---|---|
-| **V1** | H 4.02 (M, L3 wood) | even 1.14 (storm 2 heroes x 0.5 x 15 s = 120 vs 105 blood; past L3 the storm fails) | V 3.03 (≥ 5 exposed kills a night vs 33 / 20 = 1.65 settlers a day) |
-| **V2** | V 1.86 (bear dies to 2 archers in 27.9 s vs 2 bears breach wood in 15 s) | V 1.86 (≤ 2 archers at home) | H 4.50 (stone 45 s vs bear dead in 10 s, 2 archers + 2 melee) |
-| **V3** | V 1.20 (need 18 vs berries 15) | H 3.00 (stock lasts 18 / 3 = 6 days vs the nest named day 2) | even 1.10 ((15 + (6 - 3.6) x 12 / 6) / 18: herd split with the vampire's 0.6 a cycle) |
+| **V1** | H 4.02 (M, L3 wood) | even 1.00 (game-designer review: 1v1 has 1 hero, so the storm is hero + soldier 14 x 0.5 x 15 s = 105 vs 105 blood; past L3 it fails and burning is the H2 tool) | V 3.03 (≥ 5 exposed kills a night vs 33 / 20 = 1.65 settlers a day) |
+| **V2** | V 1.86 (bear dies to 2 archers in 27.9 s vs 2 bears breach wood in 15 s) | V ≥ 1.86 (lower bound: at 1v1 the raid party takes both soldiers, so 0 archers at home until it returns) | H 4.50 (stone 45 s vs bear dead in 10 s, 2 archers + 2 melee) |
+| **V3** | V 1.20 (need 18 vs berries 15) | H 2.00 (stock lasts 18 / 3 = 6 days vs the nest named day 2 and raided day 3: naming is not killing) | H 1.37 (over 6 cycles: (18 stock + 6 x 15 berries + ~40 day-1 hunt before the vampire empties the herds) / (6 x 18); denial kills herds, it does not eat 0.6 a cycle; marginal, and H3 still can't expand) |
 
-Each strategy wins 1-2 cells; none wins 3 (V2 wins 2, V3 1, V1 1; H1, H2, H3 1 each). No cell flipped from the
+Each strategy wins 1-2 cells; none wins 3 (V2 wins 2, V3 1, V1 1; H1 1, H2 1, H3 2 after the review). No cell flipped from the
 step 1 table except V1/H2 and V3/H3, which were never ≥ 1.2: V1/H2 is even at 1v1 (a careless vampire still loses
 it: the unhidden kill names the area and a day burn evicts it into the sun). A cell flips only when a counter is meant to.
 Strategy shares in bot play aren't measured (no simulation). Viability = each strategy has ≥ 1 winning cell with a
@@ -1221,6 +1221,39 @@ counter); keep it and say so in N8.
    diff). +3 buildings at 4v1-6v1 only. No Pi bench needed.
 8. Map validator (72 buckets, `-m slow` included: 39 passed) and formula tests pass; den reach worst B -> bear 135 s
    = 0.56 night.
+
+### Step 10 review (game-designer, 2026-12-18, at fe82cb28): FAIL fix=game-dev (arrows only)
+
+Brief items, math from the built constants:
+1. A1 ring towers: PASS. ceil(P/24) + floor(V/2) = 5 at 4v1-6v1, 5 of 5 in reach; M 2.68 L3 wood / 2.66 L8 stone;
+   all 36 mixes ≥ 1.2, lowest 3v1 1.43 / 1.48 (a = 2, k_V 1.73), as computed in the brief.
+2. Prep share 4v1 67.2 / 5v1 59.7 / 6v1 52.6%: PASS (band 30-80%).
+3. N5 / N8 built timing: PASS (t_die and whole strikes match the brief's 15.9 / 17.9 / 25.9 s).
+4. Ritual hint: PASS (6 cases + wolf + k_V 2 tested; 107 chars, ~706 of 1244 px).
+5. verify8 log: PASS on the ceiling (3.80 dps, ≤ 8 per 2 s, shots 2.0 s apart). But the run shows the bug below:
+   the L8 enchanted the boar in tower range and the arrows did not spoil the channel.
+6. Counter matrix: PASS after corrections (made in N10 above). V1/H3 (3.03 = 5 kills a night / 1.65 settlers a day,
+   both per cycle) accepted. Corrected: V1/H2 1v1 has one hero, 105 vs 105 = even 1.00; V2/H2 is a lower bound (the
+   1v1 party takes both soldiers, so 0 archers at home); V3/H2 2.00 (named day 2, raided day 3); V3/H3 H 1.37 (denial
+   empties herds, it doesn't eat 0.6 a cycle; ignoring regrowth and the day-1 hunt was wrong). Result: V1 1, V2 2,
+   V3 1, H1 1, H2 1, H3 2 wins; none wins 3; V3/H1 at 1.20 is the thinnest win, so watch it in playtests.
+7. Tick bounds untouched: PASS. 8. Validator 72 buckets, den reach 0.56: PASS.
+
+**Arrows bypass `hurt`: not intended. fix=game-dev.** N7 says a hit spoils the ritual and N9 says the nest halves
+*all* damage, and the step 8 local check assumed "arrows also spoil the channel". Rules:
+- R1. Every arrow that lands as a hit calls `hurt(target, BOW_DMG, shooter)`, so it gets the same steps as a blow:
+  count_hit, burn break, `on_hurt` (nest x0.5 + wake, ritual broken and rolled on the share done, a wild beast
+  answers), dmg_log, kill credit. Remove `_arrows`' direct `hp -=`, `count_hit` and its own dmg_log line (one log
+  entry per arrow).
+- R2. If the shooter died while the arrow was in flight, the hit still lands, from a stand-in with the shooter's
+  uid / kind / post (the arrow was already loosed). A miss does nothing (it doesn't spoil a channel).
+- R3. Tests: an arrow on a channelling vampire ends the ritual at the share done; an arrow on a vampire in its own
+  nest shade deals 4; an arrow wakes a sleeper in its nest; one dmg_log row per arrow; the verify8 archer is still
+  ≤ 4.0 dps.
+- Balance effect, by math: the raid plan shoots the vampire as it crosses sun outside the nest shade (no x0.5), so
+  burn margins don't change. In the nest, 2 bows do 4 dps against an L3's 105 = 26 s, so shooting into a nest is
+  not a raid shortcut (it already wasn't by design). A ritual in tower range now fails as the step 8 note teaches,
+  and the hint already shows the odds and the failed fight. No number changes.
 
 ## Plan v1 (planned 2026-12-16)
 
