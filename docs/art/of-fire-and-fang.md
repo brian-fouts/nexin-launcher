@@ -1362,6 +1362,30 @@ retargeting and re-weighting need no token.
 If a re-key can't reach a step's Done means, the artist stops and reports which clip needs a download. No
 hand-made stand-in is shipped instead.
 
+**F2a body pick (art-director, 2026-12-18, contact sheet `soldier-F2a-contact-sheet.png`):** **Mixamo "Adam"
+as the body, head and hands, dressed in Castle Guard 01's garments.** Not a head swap.
+- **Why Adam:** the only candidate who reads young, fit and realistic. Remy reads as a slim teenager. Castle Guard
+  01's body is stout and stylised (barrel chest, big hands), and putting Adam's realistic head on it would join two
+  art styles at a visible neck seam.
+- **Dressing him:** take Castle Guard 01's quilted sleeves, tunic, belt and boots as garments (same Mixamo source),
+  refitted and re-weighted onto Adam.
+  - The tunic becomes the gambeson: re-textured to oat / village brown linen with vertical quilting in the normal
+    map; the red cloth and the crest are removed.
+  - Removed: helm, pauldrons, knee cops and every plate.
+  - Adam's tracksuit is removed entirely (no hood, no stripes, no sneakers).
+  - Coif and kettle helmet as in the F2a brief.
+- **"Buff" needs extra bulk.** Adam is athletic but only modestly broad. Before rigging, sculpt the mesh (not bone
+  scaling) so he reads clearly broad from the game camera:
+  - shoulders/deltoids and chest about +12-15% wider, upper arms and forearms +10-15% thicker, neck +10%, waist
+    unchanged (the V)
+  - stays 1.80-1.82 m; athletic, not a bodybuilder
+  - the gambeson's padding adds the rest
+  - Check: from the front his shoulders are clearly wider than the hero's and the workers'.
+- **F6 pull clips archived on Y Bot** (the Eric upload isn't listed by the API): **acceptable.** Mixamo clips share the
+  skeleton names, and the drag's arms are re-keyed to the wrist grip anyway. Retarget with the rest-pose difference
+  handled (Y Bot T-pose vs Eric's bind). The F6 review checks the grip gap, planted feet and no arm through the body.
+  Prefer an Eric download if the upload reappears while a token is valid.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
