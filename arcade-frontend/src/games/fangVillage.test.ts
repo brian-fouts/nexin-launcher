@@ -80,7 +80,8 @@ describe("the Build popover (owner: buying lives in a popover, never the command
 
 describe("orders on the command bar (WASD is movement only)", () => {
   it("follow, gather, build sites, hunt, hold, ring: keys clear of WASD, B (Build), R (turn), C and the build digits", () => {
-    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hunt", "hold", "ring"]);
+    expect(ORDERS.map((o) => o.key)).toEqual(["follow", "gather", "build", "hunt", "hold", "ring", "burn"]);
+    expect(ORDER_KEYS.i).toBe("burn"); // step 9 (N9)
     expect(ORDER_KEYS.t).toBe("hunt");
     const taken = ["w", "a", "s", "d", "b", "r", "c", "escape", ...Object.keys(PICK_KEYS)];
     for (const k of Object.keys(ORDER_KEYS)) expect(taken).not.toContain(k);

@@ -54,7 +54,14 @@ export function enchantLine(e: { ok?: number; s?: string }): InfoLine {
 }
 
 /** fx "raid" (the vampire's own): it was struck asleep in its nest. */
-export const raidLine = (): InfoLine => ({ text: "Woken in your nest: humans are attacking it", look: { tone: "danger" } });
+export const raidLine = (burn = false): InfoLine => burn
+  ? { text: "Your nest is burning: the sun is on you, get to shade", look: { tone: "danger" } }
+  : { text: "Woken in your nest: humans are attacking it", look: { tone: "danger" } };
+
+/** fx "nestburn" (step 9, N9): a nest burned out (its shade is gone until dusk). */
+export const nestBurnLine = (human: boolean): InfoLine => human
+  ? { text: "The nest burns: its shade is gone until dusk", look: { tone: "brass" } }
+  : { text: "A nest burns: its shade is gone until dusk", look: { tone: "danger" } };
 
 /** fx "evidence" (one human's own find, K2): what, where, and the way it points (N11, +-20 degrees). */
 export function evidenceLine(e: { kd?: string; w?: string; p?: string }): InfoLine {

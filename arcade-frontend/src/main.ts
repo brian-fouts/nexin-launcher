@@ -14,6 +14,7 @@ import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "
 import { STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import { upgradesBlock } from "./summaryUpgrades";
+import { storyBlock } from "./summaryStory";
 import bounty from "./games/bounty";
 import chonk from "./games/chonk";
 import castle from "./games/castle";
@@ -39,7 +40,7 @@ const LAUNCHER = launcherUrl(location.host);
 
 /** A game's end-of-game stats (owner, Castle Squabble: "the players on the winning team, the players on the losing
  *  team. how much damage they did, basic stats"): one table per team, winners first. */
-function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown }) {
+function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any>[] })[]; cols: [string, string][]; track_cols?: unknown; story?: unknown }) {
   const key = JSON.stringify(sum);
   if (summaryCache?.key === key) return summaryCache.node; // built once per summary, not per state message (BL2)
   const wrap = el("div", { class: sum.track_cols ? "summary dense" : "summary" }); // dense: both blocks fit (BL3)
@@ -53,6 +54,8 @@ function summaryTable(sum: { teams: (SummaryTeam & { players: Record<string, any
       el("table", {}, el("thead", {}, head), el("tbody", {}, ...rows)));
   }
   if (sum.track_cols) wrap.append(upgradesBlock(document, sum)); // Bling: each player's upgrade levels (0323910d)
+  const story = storyBlock(document, sum); // Of Fire and Fang step 9: how the match went (server match log)
+  if (story) wrap.append(story);
   summaryCache = { key, node: wrap };
   return wrap;
 }

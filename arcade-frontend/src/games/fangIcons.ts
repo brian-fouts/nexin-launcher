@@ -63,6 +63,8 @@ const SHAPES = {
   // step 8: your creatures, a paw print (pad and four toes)
   beasts: oval(9, 12.4, 4.2, 3.4) + oval(3.4, 7.4, 1.6, 2.1, -20) + oval(7, 4.4, 1.6, 2.2, -6) + oval(11, 4.4, 1.6, 2.2, 6)
     + oval(14.6, 7.4, 1.6, 2.1, 20),
+  // step 9: burn a nest, a flame
+  burn: path("M9 0.8C10.6 4 14.6 6.4 14.6 11.2A5.6 5.6 0 0 1 3.4 11.2C3.4 8.6 4.8 7 6.2 5.6C6.2 8 7.2 9.4 8.4 9.8C8 6.6 8.4 3.4 9 0.8Z"),
 } as const;
 export type FangIcon = keyof typeof SHAPES;
 
@@ -76,7 +78,7 @@ export const FANG_ICON: Readonly<Record<FangIcon, string>> =
 
 /** The order tiles' icons (fang.ts command bar). */
 export const ORDER_ICON: Readonly<Record<string, string>> = {
-  build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring,
+  build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer
 

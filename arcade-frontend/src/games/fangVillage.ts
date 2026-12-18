@@ -53,6 +53,7 @@ export const ORDERS = [
   { key: "hunt", hot: "T", label: "Hunt", desc: "a worker who follows you hunts the deer herd you point at (12 food an animal; a herd hunted out never comes back)" },
   { key: "hold", hot: "H", label: "Hold", desc: "your followers go back to their work, or stand here (soldiers by a watchtower climb it)" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
+  { key: "burn", hot: "I", label: "Burn nest", desc: "by day at a nest's entrance: 20 wood and 20 s standing still; a vampire inside is in the sun" },
 ] as const;
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
 

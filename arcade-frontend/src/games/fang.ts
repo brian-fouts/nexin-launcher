@@ -15,7 +15,7 @@ import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
 import { ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
-import { controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
+import { controlLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
@@ -127,6 +127,7 @@ export default function fang(c: GameCtx): GameClient {
   const order = (o: string, shift = false) => {
     if (!human()) return;
     if (o === "ring") c.send({ t: "ring" });
+    else if (o === "burn") c.send({ t: "burn" }); // step 9 (N9): the server checks day, reach, wood
     else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
       let v: number | null = null;
       if (!shift && mouse) {
@@ -285,7 +286,8 @@ export default function fang(c: GameCtx): GameClient {
         const info = side !== HUMANS ? vampireInfo(e, me, prevLevel, hero?.x, hero?.y) : null;
         if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
         if (e.k === "enchant") { sayLine(enchantLine(e)); continue; } // step 8: the vampire's own lines
-        if (e.k === "raid") { sayLine(raidLine()); continue; }
+        if (e.k === "raid") { sayLine(raidLine(!!e.burn)); continue; }
+        if (e.k === "nestburn") { sayLine(nestBurnLine(me?.side === HUMANS)); continue; } // step 9 (N9)
         if (e.k === "evidence") { sayLine(evidenceLine(e)); continue; } // step 8 (K2: only the finder gets it)
         if (e.k === "phase") ui.phase(e.p, side);
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)

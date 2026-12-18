@@ -172,7 +172,7 @@ describe("Of Fire and Fang's HUD slots", () => {
       expect(svg, k).toMatch(/^<svg viewBox="0 0 18 18" width="18" height="18"/);
       expect(svg, k).toContain('fill="#e4dac4" opacity=".9"'); // one colour: bone at 90%
     }
-    for (const k of ["build", "follow", "gather", "hunt", "hold", "ring"]) expect(ORDER_ICON[k], k).toMatch(/^<svg/);
+    for (const k of ["build", "follow", "gather", "hunt", "hold", "ring", "burn"]) expect(ORDER_ICON[k], k).toMatch(/^<svg/);
     const ui = new FangHud(hud);
     const v = villageOf([12, 34, 56, 7, 8, 20, 0, 0, 9]);
     ui.top(100, "normal", { side: 0, hp: 80, max: 80, alive: true }, ["Humans", "Vampires"], v);
