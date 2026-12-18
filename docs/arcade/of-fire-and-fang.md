@@ -1083,6 +1083,95 @@ the dark spot or the shadow.
    (0 m of dark wall face); report dark metres at P/20 for comparison.
 7. HUD in-shade/in-sun flips within 0.5 m of the drawn shadow edge (gate tolerance) at dawn, noon and dusk.
 
+### Step 10 brief: balance pass (game-designer, 2026-12-18, at 04424da71aac)
+
+Math only: every check below is a formula over the built constants (`fang.py`, `fang_vampire.py`, `fang_creatures.py`,
+`fang_village.py`, `fang_bot*.py`). No new bot matches or tuning loops; the only runs allowed are the verify8
+damage log (item B1, one local run ≤ 1 min) and the existing validator / formula tests. **Owner playtest notes from
+the step 9 deploy:** none recorded in docs yet. If they arrive before the level-designer finishes, each becomes one
+more numbered item here; otherwise this pass runs on the numbers alone.
+
+**Progression inside a match (no levels; the clock is the curve), as built and kept:** day 1 economy + ring
+(humans learn walls/light), night 1 feeding on stragglers or animals (vampire learns pools reveal), day 2 evidence +
+first sieges (wolves on lone workers, bears on walls), day 3+ stone (Hard bots), braziers and raids, L5-L8 by
+nights 2-6. One new pressure per phase. **Finding:** a lone L8 still fails to breach a 2-archer wood segment (M 1.39
+below), so stone is driven by creature sieges, not by the vampire's level. That is intended (V2 is the turtle
+counter); keep it and say so in N8.
+
+**A. Retunes (numbers and bot plan; level-designer, game-dev if code beyond constants)**
+1. **Ring towers at k_V = 2 (H ≥ 4V).** Built night margin M = wood breach time / vampire time-to-die, archers at
+   8 dmg per BOW_CD 2.0 s, hit 0.95 (a battering vampire stands still), first arrow at loose 1.43 s + ~0.5 s flight:
+   `t_die(hp, a) = 1.93 + (ceil(ceil(hp/8) / 0.95 / a) - 1) x 2.0`, `breach = ceil(300 / (0.25 x dmg))`, with
+   hp = (60 + 15L) k_V, dmg = (10 + 3L) k_V, so M ∝ a / k_V². The plan's ceil(P/60) + floor(V/2) towers (3.5 m inside
+   r) give every ring point 2 towers within 30 m except 4v1, 5v1, 6v1 (r 17-19 m, 2 towers 180° apart, 30.5-34.5 m:
+   **1 archer**): M = 0.55 at L3 on wood and 0.55 at L8 on stone. Prepared loses: FAIL of N8. Fix: when k_V = 2 the
+   bot plan builds **ceil(P/24) towers** (5 at 4v1-6v1), so every ring point has ≥ 3 towers in reach: M L3 wood ≥ 1.2,
+   L8 stone ≥ 1.2 (needed a ≥ 0.6 k_V², i.e. 3 at k_V = 2). Cost +3 towers = 90 W + 30 St, ~45 worker-s; recompute
+   that mix's day-1 prep share (must stay in N4's 30-80%). Every other seat mix (36 checked) already has 2 archers:
+   1v1 M = 4.02 (L3 wood) / 1.39 (L8 wood) / 4.09 (L8 stone); 3v1 and 6v2 (k_V 1.73) 1.43 / 0.50 / 1.48. Do not
+   change k_V (it is what keeps a lone vampire alive through a raid). Update N8's margin lines with these numbers
+   (the step 1 values 4.8 / 1.6 / 1.2 assumed 100% hits and continuous dps).
+2. **Ritual odds hint shows the failed fight** (the deferred step 8 item; `fangCreatures.ritualOddsLine`, game-dev if
+   the level-designer does not touch the frontend). On failure the cost is already spent, so with blood B and the
+   creature at hp h, dps c (one strike a second, first after 1 s, as built): `you fall in ceil((B - cost) / c) s`,
+   `it falls in ceil(h / ((10 + 3L) k_V)) s`. Bear / boar: append "fails: it fights, you fall in X s, it in Y s"
+   and, when X ≤ Y, "run" (a vampire outruns both: 4.5 vs 3.3 / 4.2 m/s). Wolf: "fails: it runs off". Test cases
+   (full blood, k_V 1): L3 bear 8 vs 11 (run); L3 boar 10 vs 7; L4 bear 10 vs 10 (run); L5 bear 11 vs 8; L8 bear
+   16 vs 6; L3 boar at 53 blood 4 vs 7 (run). **Correction to the step 8 review:** a failed bear at a full-blood L3
+   is not a coin flip (that ignored the 25 spent): the bear wins 8 s to 11 s. No number change: it teaches "a bear
+   is an L4+ enchant, or a run", and the hint makes the failure readable before the press. Keep it within the
+   fixed hint slot (no HUD resize); shorten the rest of the line if needed.
+3. **No other number moves without a failing margin.** Everything in section C that passes stays as built.
+
+**B. Deferred checks**
+1. **Per-source damage log in verify8** (dev-only, `FANG_DEV_SCENARIO=verify8`, DEBUG on; never in production):
+   log every damage event as (t, attacker uid, kind, posted tower or not, target, amount) for one local run ≤ 1 min
+   that includes a ritual next to the manned tower. Math ceiling: one archer = 8 / BOW_CD 2.0 = **4.0 dps at 100%
+   hits** (3.8 still, 3.2 moving at Normal); the 2.07 s clip does not shorten the cadence. **If one tower archer
+   ever deals more than 8 in any 2 s window (x f), or > 40 in any 10 s, the review is FAIL fix=game-dev** (double
+   loose, cooldown not set, two posts on one soldier). Record the archer's measured dps and the boar's in the
+   step 10 Built note.
+2. **Day tick (cto RV2c: Pi day median 7.9 ms, p99 15.5 ms; P1 trigger 8 ms).** Item A1 adds ≤ 3 buildings in
+   mixes with S0 20-28 (well under the 6v6 max load of 48 villagers): no new unit, no new search, no larger radius,
+   so it cannot raise the max-load day tick. Rule for this pass: **no retune may raise a count or bound the tick
+   scales with** (villagers, wild/herd counts, creature cap, bots, HIDE_EXPANSIONS 1500, FLEE_EXPANSIONS 2500,
+   HIDE_EVERY 5 s, ENCHANT_LOOK 30 m, BATTER_LOOK 80 m, think slots). If one must, the level-designer runs the cto
+   T1 day bench on lab-node-1 once (≤ 1 min) and records the median: > 8 ms means P1 (CPU request 400m) and a cto
+   review before deploy.
+
+**C. Numbers to record in the doc (the step 10 Done means list), from built constants**
+- TTK both ways (strike 1 s, first after 1 s): vampire kills worker / soldier / hero in L3 2/3/5 s, L5 2/2/4,
+  L8 1/2/3; 2 tower archers kill it (still, 0.95) in t_die: L3 ~15.9 s, L5 ~17.9 s, L8 ~25.9 s; 4 melee soldiers
+  (24 dps) in ceil(hp/24) s: 5 / 6 / 8 s.
+- Night survival: prepared M as in A1 (every seat mix ≥ 1.2 at L3 wood); unprepared kills per vampire-night =
+  min(S0/V = 8, (240 - 2d/4.5) / T_c), T_c = 10 + 2 + 4 (+6 hide) = 16-22 s: 8.9 hidden from A (d 100 m), 5.8 from
+  C (255 m): an unprepared village is wiped in 1 night (6v6: ~2 per vampire share).
+- Counter matrix from built numbers (winner's margin, ≥ 1.2 to count as a win): V1/H1 humans 4.0; V2/H1 2 bears
+  breach wood in 15 s vs one bear dead (200 HP, 2 archers, still) in ~27.9 s: vampires 1.86 (1 bear 30 s vs 27.9:
+  even; 1 boar 25 s vs ~15.9 s: humans 1.57, so a lone boar is not a siege); V2/H3 stone 45 s vs bear dead in 10 s
+  (2 archers + 2 melee): humans 4.5; V3/H1 berries 15 vs need 18 at 1v1: vampires 1.2; V3/H2 and V1/H3 recomputed
+  the same way. Every strategy keeps ≥ 1 winning cell and no row or column wins all three.
+- Bot Easy / Normal / Hard: the N12 table as built (reaction, hit chance, plan, hide odds, raid trigger 0 / 2 / 1).
+- Hiding: T_detect 0.4, shade 0.3, deep 0.15, touch 1.5 m (+3 s), attack reveal +5 s; SH10 worst gaps A 8-13 m
+  (> B), B ≤ 10, C ≤ 5 vs the L3 hop 13 m; hide way ≤ 2 m of sun.
+- Missing notice 60 s night / 120 s day, report range 10 m. Dog trail lifetime / speed: **not in v1** (8a after v1),
+  recorded as "n/a v1".
+- Match length (N9): restate from the numbers above (careless vampire found day 2, careful nights 4-6): 3-6 cycles.
+
+**Done means (step 10; level-designer builds, game-designer checks with numbers)**
+1. At every seat mix 1-6 x 1-6, the bot plan's towers give every ring point a ≥ max(2, ceil(0.6 k_V²)) archers
+   within 30 m, and M (formula A1) ≥ 1.2 for L3 on wood and L8 on stone. A pytest asserts it over all 36 mixes.
+2. 4v1, 5v1, 6v1 day-1 prep share with the extra towers is within 30-80% (number per mix in the tuning record).
+3. N8 margins and the N5 TTK table in the doc show the built values above (hit chance and strike timing included).
+4. The ritual hint shows the failed-fight times; a frontend test covers the 6 cases in A2 and the wolf line, and the
+   line fits the hint slot at 1280 px.
+5. verify8 per-source damage log recorded: one tower archer ≤ 4.0 dps over the run and ≤ 8 in any 2 s window;
+   otherwise FAIL fix=game-dev.
+6. Counter matrix in N10 has built margins for all 9 cells, each strategy ≥ 1 cell won at ≥ 1.2, none wins 3.
+7. No count or search bound the tick scales with went up (diff of the constants above), or a Pi T1 day median
+   ≤ 8 ms is recorded.
+8. Map validator (all 72 buckets) and formula tests pass; den reach still ≤ 0.6 night from every nest area.
+
 ## Plan v1 (planned 2026-12-16)
 
 **Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical
