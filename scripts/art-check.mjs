@@ -96,8 +96,8 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
-  'characters/fang-soldier-recast.glb': { sha: '560fd935b1e4', rules: ['attack', 'hit', 'die'], reason: LOOK },
-  'characters/game/fang-soldier-recast.glb': { sha: '81986301de0d', rules: ['attack', 'hit', 'die'], reason: LOOK },
+  'characters/fang-soldier-recast.glb': { sha: ['a3c0e32b4c19', '560fd935b1e4'], rules: ['attack', 'hit', 'die'], reason: LOOK },
+  'characters/game/fang-soldier-recast.glb': { sha: ['e29dc62a5a8f', '81986301de0d'], rules: ['attack', 'hit', 'die'], reason: LOOK },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
@@ -135,6 +135,11 @@ export const NEVER_ALLOW = ['vampire-demon', 'werewolf', 'mummy', 'flesh-golem',
 const modelId = (rel) => path.basename(rel, '.glb')
 
 /** Config errors: bad ALL_CLIPS drops (only takeoff, then land) and ALLOW entries for NEVER_ALLOW models. */
+/** An ALLOW entry's sha is one 12-hex prefix or a list of them (e.g. the live file and its replacement while both can ship). */
+export function allowsSha(entry, sha) {
+  return !!entry && [].concat(entry.sha).includes(sha)
+}
+
 export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
   const errs = []
   for (const [id, { drop, droppable = DROPPABLE }] of Object.entries(allClips)) {
@@ -395,7 +400,7 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS, modelClips
     const r = m.error ? { fails: [{ rule: 'glb', msg: m.error }], warns: [], kinds: {} } : check(m, kind, full && !full.error ? full : null, modelId(rel), allClips)
     if (kind === 'full') extra = [...extra, ...clipListFails(modelId(rel), m, modelClips)]
     const entry = NEVER_ALLOW.includes(modelId(rel)) ? null : allow[rel], fails = [...extra, ...r.fails]
-    const rules = entry && entry.sha === sha12(path.join(dir, rel)) ? entry.rules : []
+    const rules = allowsSha(entry, sha12(path.join(dir, rel))) ? entry.rules : []
     rows.push({ file: rel, kind, m, warns: r.warns, kinds: r.kinds,
       fails: fails.filter((f) => !rules.includes(f.rule)), allowed: fails.filter((f) => rules.includes(f.rule)) })
   }
@@ -415,7 +420,7 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS, modelClips
     if (NEVER_ALLOW.includes(modelId(rel))) continue // a config error, never applied
     const row = rows.find((r) => r.file === rel)
     if (!row) continue // another service's folder
-    if (allow[rel].sha !== sha12(path.join(dir, rel))) { stale.push(`${rel}: allowed version ${allow[rel].sha} was replaced, the new file gets no allowance`); continue }
+    if (!allowsSha(allow[rel], sha12(path.join(dir, rel)))) { stale.push(`${rel}: allowed version ${allow[rel].sha} was replaced, the new file gets no allowance`); continue }
     for (const rule of rules) if (!row.allowed.some((a) => a.rule === rule)) stale.push(`${rel}: ${rule} (passes now, remove it)`)
   }
   return { rows, stale, config }

@@ -2147,6 +2147,24 @@ Stand still, plus single frames f025 of the fill.
   If the game view must show it at the bottom too, the option left is a one-hand dip at the side with the other hand
   on the knee. That breaks "both hands", so it needs a ruling.
 
+**Villagers are not fighters (owner on live, 2026-12-18: "the villager is still holding his fist up... just make it
+normal"), artist audit of every clip on both workers.** The live villagers are still the pre-F3 art; F3/F4 replace
+the power walk and guard pose. Measured over every frame (hand height above the chest, index-finger curl):
+- No fists or guard pose in idle, walk, jog, hit, die, carry_berries or carry_water. Hands stay loose there:
+  index curl 28 deg in idle/walk/jog/hit/die, 36 deg in carry_berries, 88 deg (a grip) only on the bucket handle in
+  carry_water.
+- Idle and walk: hands hang 21-31 cm below the chest.
+- A tool or load is gripped only in chop, build, mine, butcher, attack, carry_meat, carry_wood, carry_stone, fill
+  and pick.
+- **Jog changed:** both bodies held their forearms up in front of the chest, open-handed, like a runner on guard.
+  The elbow bend is halved, so the hands now swing at the waist, at most 8 cm (man) / 14 cm (girl) below the chest.
+  Legs unchanged.
+- Strips, every clip, side/front/game: `f4/all-r2/{fang-worker,fang-worker-girl}/`; jog close-up
+  `f4/all-r2/jog-zoom.png`.
+- Villager-only stage for its own deploy: live art 658089d4 plus only the 4 worker glbs:
+  `~/nexin-art-work/fang/workers/F4-villagers-only/art`. art-check passes, and ALLOW now takes a list of shas, so
+  the live soldier and its unreviewed polish both pass.
+
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 
 **Player feedback:** the villager woman's dress "gets messed up when she swings the axe, build.. pretty much
