@@ -1143,6 +1143,10 @@ report each clip + time range where the fault shows (the "before" list); after t
 clip, side + front + game camera, loop seams, single frames around the fast moments. The art-director reviews the
 after set against the before list; verdict at best `PASS (pending owner motion check)`; the owner checks live after
 the deploy that carries it. Every touched Menagerie entry gets `review:` back with the feedback id in the note.
+**Budgets for every F-step:** the CA numbers are the outer caps; `scripts/art-check.mjs` GAME rules for
+`characters/game/*.glb` (today 3,500 tris, 1 primitive, 1 material, ≤ 65 joints, its image-size limit) stay in force
+and are stricter, unless an exception with a reason is recorded in its table. The F1 budget test grows by one line per
+new or changed id.
 
 ### F1. Hero arms clear the body (726ee76b, ships in Deploy A)
 
@@ -1218,3 +1222,89 @@ adjusted so the arms clear the coat". Mixamo files stay in the private S3 pipeli
 9. Budget test exists, passes for `fang-hero` (game LOD ≤ 4k tris incl. axe, 1/1 prim/material, ≤ 1024 atlas,
    ≤ 1.5x bytes, ≤ 30 keys/s) and prints the numbers; art-check passes; both art.locks carry the same sha.
 10. /credits line updated; Menagerie `fang-hero` carries `review:` with 726ee76b until the owner OKs it live.
+
+### F2a. Soldier look checkpoint: young, fit body + iron kettle helmet, idle + walk (f589127a, 10c7f47a; Deploy A)
+
+**The asks:** "Soldier recast young and buff" and "Soldier hat fits from every angle" (player text, untrusted: an
+old, unfit man who looks dressed for a safari; the hat clips through the head except from the front). This sub-step
+is the **look checkpoint**: the owner judges the new man live in the Menagerie before the full clip set (F2b) is built.
+F2b waits for his OK and gets its own brief.
+
+**What is wrong today:** `fang-soldier` is Peasant Man (an older, soft-bodied farmer) in a gambeson, with a kettle
+helmet that sits as a separate shell: it only lines up with the skull from the front, and its tan-ish read plus the
+round brim make it look like a pith helmet. Together: a tourist on safari, not the village's armed guard against
+vampires.
+
+**Who he is:** a young village man-at-arms, early-to-mid 20s, who drills and fights: the strongest body in the
+village. Not the hero (no long coat, no hat, no sash), not a worker, not Peasant Man, not a knight.
+- **Body:** 1.80-1.82 m (the top of the 1.5 human range, so a head-height match for the hero, never taller than
+  the vampire's 1.90), broad shoulders clearly wider than the hips (a V from the front and from the game camera),
+  thick neck and upper arms, flat stomach, upright chest-out posture. Athletic, not a bodybuilder: no comic bulk, no
+  oversized hands or arms (README: not cartoony).
+- **Face:** young, clean-shaven or short dark stubble, firm jaw, no grey, no wrinkles, no moustache; realistic skin
+  (no plastic sheen). Must read young in the Menagerie close-up; from the game camera the body does the reading.
+- **Clothes (README clothes rule, modelled garments):** a quilted **gambeson** fitted to the new chest and arms
+  (tailored, belted at the waist so the V shows; vertical quilting in the normal map; oat `#a89a7c` / village brown,
+  or `VILLAGER_DYE` #7d6a4a as the shared uniform cloth), sleeves to the wrist, dark wool trousers, leather boots to
+  mid-calf, a plain leather belt. No shorts, no open collar shirt, no khaki, no pockets, no hat. Nothing safari:
+  no tan/khaki tones anywhere on him.
+- **Kettle helmet (CA2, CA3):** kettle shape kept: round crown with a low riveted ridge or band, a brim 6-8 cm wide
+  all round, slightly down-turned. **Dull forged iron**: albedo dark grey `#4a4c4e`-`#5a5b5a`, metalness ~0.9,
+  roughness 0.45-0.6, hammer-dent unevenness in the normal, a worn lighter edge on the brim rim (`#8a8a86`), a few
+  dull rust-brown spots (≤ 5% of its area). It must never read as cloth, cork, leather or a pith/safari helmet (no
+  pale or tan crown, no fabric band). Worn over a padded **arming cap / coif** (oat linen) that fills the gap between
+  skull and crown and covers the ears and nape: no bare scalp visible under the brim from any angle. Merged into the
+  soldier mesh, skinned **100% to the head bone**, in the same atlas (one primitive, one material); not a separate
+  mesh parented to a bone. Crown clearance over the skull 1-2 cm in the bind pose, so head turns/nods in any clip
+  never push skull or ears through it.
+- **Props (they are his silhouette, 1.6):** spear (2.2 m, ash haft, iron head) in the right hand, self bow (1.7 m)
+  slung on the back, quiver of grey-brown fletched arrows at the right hip, all inside the ≤ 4k budget and the same
+  atlas, riding `prop_*` bones like today. If the old prop bones don't transfer cleanly to the new rig in this step,
+  idle/walk may show spear + slung bow only; the quiver and the bow-in-hand come in F2b.
+
+**Source (owner rule: real art, allowed sources only):** a dressed or dressable young athletic male from Mixamo
+characters (private S3 pipeline) or a CC-BY **original** Sketchfab body (no rips, no AI), with the gambeson as a
+modelled garment fitted and rigged with the body; the helmet code-built or CC0/CC-BY, refitted. Before rigging work
+the artist's report shows a 1-image contact sheet of the pick + 2 alternates (front and side, next to the hero), so
+the art-director can stop a wrong pick early. Game LOD decimated to budget with UV seams kept; report tris before/after.
+
+**Clips in F2a: `idle` and `walk` only (Mixamo, human clips on a human body):**
+- `idle`: a soldier at ease: weight on one leg, spear grounded or held upright, chest up, slow breathing in the
+  chest and shoulders, a small head turn (scanning). Not a farmer's slump, not a combat crouch.
+- `walk`: a confident upright patrol walk at 1.3-1.6 m/s planted (playback 0.85-1.15 of native), free arm swinging
+  with lag, spear arm carrying the spear steady; hips bob and counter-rotate, shoulders swing, head steadies.
+- Clips resampled + deduped (CA5, ≤ 30 keys/s), root in place. Loop seams clean.
+
+**Where it shows (temporary until F2b):** the old soldier must keep working in the game (it needs run/attack/shoot/
+hit/die), so F2a adds the new man as a separate Menagerie entry **`fang-soldier-recast`** (idle, walk; `review:`
+with f589127a + 10c7f47a), listed as a look-checkpoint exception to the Menagerie move/attack/hit/die gate with a
+test that names it as temporary. The game, `fang-yard` and the `fang-soldier` entry keep the old body until F2b, which
+moves the new body onto `fang-soldier` (both art.locks, same sha), deletes the temporary entry and its exception, and
+retires the old soldier atlas (CA3: one soldier atlas, not two). If the owner rejects the look, F2a is redone first.
+
+**Budgets:** game LOD ≤ 4,000 tris incl. helmet, spear, bow, quiver (art-check's 3,500 applies unless an exception
+is recorded), 1 primitive, 1 material, ≤ 65 joints, ≤ 4 influences/vertex, one atlas (size per art-check's game
+rule, ≤ 1024 at most) that will replace the old soldier atlas; the budget test gets a `fang-soldier-recast` line
+(renamed to `fang-soldier` in F2b). Full Menagerie model within art-check FULL. Credits on /credits in Deploy A
+(author, licence, URL, what changed: body, gambeson, helmet, clips).
+
+**Done means (F2a; art-director on `art-motion.py fang-soldier-recast` local recordings + front/side/back/top stills):**
+1. Reads as a young (20s), fit, broad-shouldered man: V from the front, flat stomach, upright posture; no grey, no
+   wrinkles, no paunch. Side by side with the old soldier, nobody would call him the same man or Peasant Man.
+2. Not the hero (no coat, hat, sash) and not a worker; from the game camera he reads as "soldier": helmet + spear +
+   slung bow, wider shoulders than the workers.
+3. Helmet reads as dull dark forged iron with a worn lighter brim edge; nothing pale, tan, cloth or pith-like; no
+   safari read anywhere on him (no khaki, no shorts, no open collar).
+4. No skull, scalp, ear or hair through or below the helmet from front, side, back, above and three-quarter views,
+   in every frame of idle and walk; the coif fills the gap under the brim.
+5. Helmet is part of the soldier mesh (1 primitive, 1 material, same atlas), 100% head bone: it moves rigidly with
+   the head, never wobbles, lags or stretches with the neck.
+6. Gambeson fitted to the new body: quilting visible in the Menagerie, belted waist, no stretching, tearing or
+   clipping at the armpits, elbows, neck or belt in idle and walk; arms clear the body (F1 rule).
+7. Idle: at-ease stance with breathing and a small head turn; no frozen statue, no slump. Walk: planted feet at
+   1.3-1.6 m/s, no foot slide, arm swing with lag, hips/shoulders/head react to each step; loop seam clean.
+8. Spear stays in the right palm (≤ 2 cm drift), bow and quiver stay on the back/hip without floating or passing
+   through the body.
+9. Height 1.80-1.82 m in the Menagerie next to the hero (1.80) and under the vampire (1.90).
+10. Budget test line passes and prints tris/joints/image/bytes; art-check passes; credits line present;
+    `fang-soldier-recast` carries `review:` (f589127a, 10c7f47a); game and `fang-soldier` unchanged in this step.
