@@ -1161,6 +1161,29 @@ up ~0.07-0.1 m, chest surges ~0.25 m forward and back over planted hind feet; th
 forelegs off the ground and the mouth at ~1.19 m at 0.5 s, back on all fours by 0.85 s. Dead mouth: the jaw is held
 shut on the head (wolf 0.1 rad past rest) and the upper neck follows the head, so the limp neck no longer pulls the
 cheeks off the gums. Tests: fangBeastClips.test.ts. Renders: /Users/bfouts/nexin-review/fang-carcass-r2/.
+
+**Die + attack round 2 ruling (art-director, 2026-12-18, 034c56fb): FAIL fix=artist, wolf dead mouth only.** Reviewed
+in motion from side, front and game camera. The harness gap between loops is ignored.
+- **Attack, bear: PASS.** A 1.0 s rake from all fours. The shoulders rise, a forepaw lifts and rakes forward and
+  down (side 0.25-0.5 s, 1.55 s, 2.6-2.9 s, 3.95 s), and the paw alternates. Feet stay planted. Worst: when it faces
+  away from the game camera, the paw hides under the body and the strike reads as a shoulder twist. Acceptable,
+  because from any other facing the paw shows.
+- **Attack, boar: PASS.** The head dips and turns, then tosses up and across with the tusks (0.5, 1.8, 2.85, 3.9 s).
+  From the game camera the snout visibly thrusts forward and up, and the body stretches. It no longer reads as a
+  charge. Worst: none visible (0-4.4 s).
+- **Attack, wolf: PASS.** It crouches with the head low (0.25 s), then rears with the forelegs tucked up and snaps at
+  human throat height (0.5 s), and lands by 0.8 s. The hind feet stay planted. From the game camera the rear-up shows
+  in the shadow and in the body lengthening toward the target. Worst: the hind legs stay straight through the rear,
+  with no push from a crouch. Polish only.
+- **Die, wolf (motion): PASS.** The collapse and roll at 0.4-1.0 s are unchanged.
+- **Wolf carcass mouth: FAIL.** `carcass/wolf-carcass-front.png`, cropped to the head: the lip line still shows white
+  teeth and red gums along the side of the muzzle. The jaw may be shut, but the lips are drawn back. Fix:
+  - Pull the lip corners forward and down over the teeth (the cheek/lip weights, or a lip-closed shape on the dead
+    pose), so that no tooth or red shows from the front, side or top.
+  - If the atlas paints the gums under the lip line, grade them to coat grey in the drained material.
+- **Evidence gap:** `wolf-head-closeup-0..3.png` are four byte-identical renders of a *live standing* wolf, not the
+  carcass head. Next round: four close-ups of the dead wolf's head (front, side, top, and below the chin), plus the
+  carcass front at 2x.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
