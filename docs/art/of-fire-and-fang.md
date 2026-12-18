@@ -1412,6 +1412,20 @@ Recorded locally with art-motion (side/front/game), stills sheet front/side/back
 - Idle (stand-still): at-ease stance with the spear grounded; only a slight head movement is visible, no breathing
   read from the game camera. Make the chest/shoulder rise readable.
 
+**F2a fix round 1 (artist, 2026-12-18), for re-review:**
+- Fit V (1): rest-pose sculpt of the gambeson before rigging: waist above and at the belt -13% wide, belly -22%
+  (flat stomach), chest/deltoids +8% on top of the earlier +13%, arm chains moved out 2.3 cm, quiver moved in with
+  the waist. Front lineup beside the hero and a worker rendered for review.
+- Quilting (6): padding shade halved (226-255, was 196-255), channels in the normal map, darker stitch line only,
+  channels 20 px = 4.7 cm apart; the skirt below the belt has channels twice as wide and half as deep.
+- Walk (7): legs and hips from Adam's own `walk-pro-forward` (1.44 m/s carried, slowed to 0.87), upper body (spine,
+  head, both arms) from Adam's `walk-standard` phase-aligned on the lead foot: the free left arm swings with lag;
+  the spear arm keeps the idle grip with the spear upright. All 61 frames differ in every view (side, front, game);
+  loop seam 0.
+- Idle: Adam's own `idle-breathing` plus a readable breath: chest lift 4 deg and shoulders up 7 deg, 3 breaths per
+  loop (seamless).
+- Height: skull top 1.81 m, coif 1.816 m, helmet top 1.844 m (unchanged). Game LOD 3478 tris, 55 joints, 460 KB.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`

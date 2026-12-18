@@ -640,13 +640,13 @@
     "idle": {
       "file": "fang/soldier/F2a/src/idle.glb",
       "clip": "idle",
-      "scale": 1.0054
+      "scale": 1.0288
     },
     "walk": {
       "file": "fang/soldier/F2a/src/walk.glb",
       "clip": "walk",
-      "scale": 1.0054,
-      "lift": 0.0165,
+      "scale": 1.0288,
+      "lift": 0.0115,
       "rate": 0.8718
     }
   }
