@@ -13,6 +13,7 @@ export function benchPage(app: HTMLElement) {
   const hidden = q.get("hidden") === "1"; // &hidden=1: the own vampire's hidden look (art 1.4b)
   const villagers = Number(q.get("villagers") ?? 0); // &villagers=n: n villagers round you (art review shots)
   const vamps = Number(q.get("vamps") ?? 6); // &vamps=0: no enemy vampires sent (a hidden one is never in a human's view)
+  const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
   let t = Number(q.get("t") ?? DAY_S + 60);
@@ -69,6 +70,7 @@ export function benchPage(app: HTMLElement) {
     }
     for (let i = 0; i < villagers; i++) { const a = i / villagers * 6.283 + k / 200; u.push(40 + i, 2, Math.round((mx + Math.cos(a) * 5) * 10), Math.round((my + Math.sin(a) * 5) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     for (let i = 0; i < 30; i++) { const hx = MAP.herds[i % 3].x, hy = MAP.herds[i % 3].y; u.push(100 + i, 4 + (i % 2), Math.round((hx + (i % 5) * 2.5) * 10), Math.round((hy + Math.floor(i / 5) * 2) * 10), (i * 40) % 360, i % 3 === 0 ? 1 : 3, 100); }
+    for (let i = 0; i < beasts; i++) { const a = i / beasts * 6.283 + k / 150, r = 8 + (i * 7) % 33; u.push(200 + i, 7 + (i % 3), Math.round((mx + Math.cos(a) * r) * 10), Math.round((my + Math.sin(a) * r) * 10), (a * 57 + 90) % 360 | 0, 1, 100); }
     client.state({ map_hash: undefined, phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, [], k === 0 ? stat : undefined, performance.now());
     k++; t += 0.1;
   };

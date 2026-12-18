@@ -190,6 +190,7 @@ export class VillageView {
   private ghostKey = "";
   private ghostMat = new THREE.MeshStandardMaterial({ color: GHOST_OK, transparent: true, opacity: 0.45, depthWrite: false });
   private m4 = new THREE.Matrix4();
+  private shakeM = new THREE.Matrix4(); // the wall shake's frame matrix (batch.set copies it)
   private q = new THREE.Quaternion();
   private time = 0; // seconds, the last update()
   /** Bumps when something casting a shadow changed (the scene's ShadowGate). */
@@ -418,7 +419,7 @@ export class VillageView {
       if (age >= SHAKE_S || age < 0) { this.moveTo(bid, p, p.m); this.shaking.delete(bid); continue; } // at rest again
       const [dx, dz] = toScene(1, 0); // sideways along the map's x axis
       const off = shakeOffset(age);
-      this.moveTo(bid, p, new THREE.Matrix4().makeTranslation(dx * off, 0, dz * off).multiply(p.m));
+      this.moveTo(bid, p, this.shakeM.makeTranslation(dx * off, 0, dz * off).multiply(p.m)); // scratch (RV4: A1)
     }
     for (const bid of this.ringing) {
       const p = this.placed.get(bid);

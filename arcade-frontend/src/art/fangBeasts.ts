@@ -178,6 +178,22 @@ export function closeJawWhenDead(animal: Animal) {
   }
 }
 
+/** One fetch of each kind's bake per page (cto RV4 / A3): every creature of a kind reuses the promise (each creature
+ *  builds from its own copy of the bytes, made once at creation, so the shared buffer can never be detached). A failed
+ *  fetch is forgotten, so a later creature tries again. */
+const bakes = new Map<BeastKind, Promise<ArrayBuffer>>()
+export function bakeOf(kind: BeastKind, get: typeof fetch = (...a) => fetch(...a)): Promise<ArrayBuffer> {
+  let p = bakes.get(kind)
+  if (!p) {
+    p = get(beastUrl(kind)).then((r) => { if (!r.ok) throw new Error(`${beastUrl(kind)}: ${r.status}`); return r.arrayBuffer() })
+    p.catch(() => { if (bakes.get(kind) === p) bakes.delete(kind) })
+    bakes.set(kind, p)
+  }
+  return p
+}
+/** Tests: forget the memoized bakes. */
+export function resetBakes() { bakes.clear() }
+
 /** A built creature with its look: `set` picks the look, `update(dt)` eases it (0.6 s into enchanted, at once to the
  *  carcass grade), `carcass()` adds the neck stain under its head on the ground. */
 export class Beast {
@@ -190,7 +206,7 @@ export class Beast {
   /** Loads the bake (or takes its bytes: tests) and builds the creature at `position`. */
   static async create(kind: BeastKind, opts: { position?: THREE.Vector3; heading?: number; ground?: (x: number, z: number) => number; baked?: ArrayBuffer } = {}): Promise<Beast> {
     const { baked, ...rest } = opts
-    const bytes = baked ?? await fetch(beastUrl(kind)).then((r) => { if (!r.ok) throw new Error(`${beastUrl(kind)}: ${r.status}`); return r.arrayBuffer() })
+    const bytes = baked ?? (await bakeOf(kind)).slice(0)
     const animal = await createAnimal(BEASTS[kind].species, { baked: bytes, worker: false, ...rest })
     const base = animal.object.getObjectByName('base') as THREE.Mesh
     const m = base.material as THREE.ShaderMaterial

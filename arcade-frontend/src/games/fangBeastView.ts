@@ -11,7 +11,23 @@ export const beastOf = (kind: number): BeastKind | null => KIND_BEAST[kind] ?? n
 /** The look a creature row shows: a drained carcass, enchanted (the view's "en", K2) or plain. */
 export const beastLook = (u: UnitRow, en: ReadonlySet<number>): BeastLook => isDrained(u.state) ? "drained" : en.has(u.uid) ? "enchanted" : "plain";
 
-type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; seen: boolean };
+/** cto RV4 (F1): a creature is animated only inside the camera frustum + this margin (NDC), ... */
+export const VIEW_MARGIN = 1.1;
+/** ... and at FAR_HZ past FAR_M from the player (the follow camera's look point). */
+export const FAR_M = 60;
+export const FAR_HZ = 15;
+
+/** Animate this frame? `ndc`: the creature's projected position; `far2`: squared metres from the look point; `acc`: the
+ *  seconds since its last update (with this frame's dt). Pure: the vitest pins the frustum + 10% and the 15 Hz rule. */
+export function animateNow(ndc: THREE.Vector3, far2: number, acc: number): "off" | "wait" | "go" {
+  if (Math.abs(ndc.x) > VIEW_MARGIN || Math.abs(ndc.y) > VIEW_MARGIN || ndc.z < -1 || ndc.z > 1) return "off";
+  return far2 > FAR_M * FAR_M && acc < 1 / FAR_HZ - 1e-6 ? "wait" : "go";
+}
+
+/** A creature's own vectors (made once with it, never per frame: cto RV4 / A1). */
+type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean };
+const NDC = new THREE.Vector3();
+const ZERO = new THREE.Vector3();
 
 export class FangBeastView {
   readonly group = new THREE.Group();
@@ -20,8 +36,9 @@ export class FangBeastView {
 
   constructor(private ground: (x: number, y: number) => number) {}
 
-  /** Every creature row this frame: made on first sight (async), moved, its look set; gone rows are dropped. */
-  update(units: readonly UnitRow[], dt: number, en: ReadonlySet<number>) {
+  /** Every creature row this frame: made on first sight (async), moved, its look set; gone rows are dropped. With a
+   *  camera, only those in its frustum + 10% animate (the rest hide), at 15 Hz past 60 m from `focus` (RV4). */
+  update(units: readonly UnitRow[], dt: number, en: ReadonlySet<number>, camera?: THREE.Camera, focus?: THREE.Vector3) {
     for (const o of this.ones.values()) o.seen = false;
     for (const u of units) {
       const kind = beastOf(u.kind);
@@ -32,21 +49,30 @@ export class FangBeastView {
       const b = o.beast;
       if (!b) continue;
       const [sx, sz] = toScene(u.x, u.y);
-      const at = new THREE.Vector3(sx, this.ground(u.x, u.y), sz);
-      const v = isBody(u.state) ? new THREE.Vector3() : at.clone().sub(o.last).divideScalar(Math.max(dt, 1e-3));
-      o.last.copy(at);
-      b.animal.follow(at, v, { heading: yawOf(u.a) });
+      const at = o.at.set(sx, this.ground(u.x, u.y), sz);
       const look = beastLook(u, en);
       if (b.look !== look) b.set(look);
-      b.update(dt);
-      b.animal.update(dt);
+      o.acc += dt;
+      if (camera) {
+        const when = animateNow(NDC.copy(at).project(camera), focus ? at.distanceToSquared(focus) : 0, o.acc);
+        b.animal.object.visible = when !== "off";
+        if (when === "off") { o.last.copy(at); o.acc = 0; continue; } // out of view: no mixer, no animal update
+        if (when === "wait") continue;
+      }
+      const step = o.acc;
+      o.acc = 0;
+      const v = isBody(u.state) ? o.v.copy(ZERO) : o.v.copy(at).sub(o.last).divideScalar(Math.max(step, 1e-3));
+      o.last.copy(at);
+      b.animal.follow(at, v, { heading: yawOf(u.a) });
+      b.update(step);
+      b.animal.update(step);
     }
     for (const [uid, o] of this.ones) if (!o.seen) this.drop(uid);
   }
 
   private make(u: UnitRow, kind: BeastKind): One {
     const [sx, sz] = toScene(u.x, u.y);
-    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), seen: true };
+    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), at: new THREE.Vector3(), v: new THREE.Vector3(), acc: 0, seen: true };
     this.ones.set(u.uid, o);
     Beast.create(kind, { position: o.last.clone(), heading: yawOf(u.a), ground: (x, z) => this.ground(x, -z) }).then((b) => {
       if (this.dead || this.ones.get(u.uid) !== o) { b.dispose(); return; }

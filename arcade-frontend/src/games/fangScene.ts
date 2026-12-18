@@ -816,7 +816,8 @@ export class FangScene {
     this.groundPools(look.torches, viewer.side, now);
     this.flame.uniforms.fTime.value = now / 1000;
     this.water.userData.time.value = now / 1000;
-    this.beasts.update(units, dt, this.enchanted); // step 8: the creatures (procedural-animals bakes)
+    this.camera.updateMatrixWorld(); // the beasts' frustum test reads this frame's camera (RV4)
+    this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
     for (const u of units) {
       if (beastOf(u.kind)) continue;
       const a = this.actor(u);

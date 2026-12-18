@@ -68,4 +68,15 @@ describe("fang actors (cto R4 / A1 / A2)", () => {
     expect(draw).not.toMatch(/new THREE\.(Vector[234]|Color|Matrix4|Quaternion)\(/);
     expect(draw).not.toMatch(/SkeletonUtils\.clone|\.dispose\(\)\s*;\s*this\.actors\.delete/);
   });
+
+  it("the creatures' and the wall shake's frame paths allocate no three objects (source check, cto RV4)", () => {
+    const beasts = readFileSync(new URL("./fangBeastView.ts", import.meta.url), "utf8") as string;
+    const update = beasts.slice(beasts.indexOf("  update(units"), beasts.indexOf("  private make("));
+    expect(update.length).toBeGreaterThan(200);
+    expect(update).not.toMatch(/new THREE\.|\.clone\(\)/);
+    const bld = readFileSync(new URL("./fangBuildings.ts", import.meta.url), "utf8") as string;
+    const shake = bld.slice(bld.indexOf("for (const [bid, at] of this.shaking)"), bld.indexOf("for (const bid of this.ringing)"));
+    expect(shake.length).toBeGreaterThan(100);
+    expect(shake).not.toMatch(/new THREE\./);
+  });
 });
