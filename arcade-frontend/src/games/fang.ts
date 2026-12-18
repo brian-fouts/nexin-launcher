@@ -133,7 +133,7 @@ export default function fang(c: GameCtx): GameClient {
       if (!shift && mouse) {
         const [w, h] = canvasSize(c.canvas);
         const p = scene.pick(mouse.x, mouse.y, w, h);
-        if (p) v = villagerAt(seen, p[0], p[1]);
+        if (p) v = villagerAt(seen, p[0], p[1], 1.5, (uid) => scene.drawnOffset(uid)); // F4: where it is drawn
       }
       c.send(followAct(shift, v));
     } else c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });

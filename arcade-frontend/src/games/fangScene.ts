@@ -23,7 +23,7 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -756,6 +756,12 @@ export class FangScene {
     b.stain.visible = b.swapped && b.u.uDrain.value > 0;
   }
 
+  /** F4: how far a unit is drawn from its server spot (a chopper at its trunk, <= CHOP_DRAW_MAX), so a click picks
+   *  it where it is seen (cto); null for a unit with no actor. */
+  drawnOffset(uid: number): { ox: number; oy: number } | null {
+    return this.actors.all.get(uid) ?? null;
+  }
+
   private play(a: Actor, name: string, rate = 1) {
     const cur = a.clip ? a.mixer.existingAction(a.clips.get(a.clip)!) : null;
     if (cur) cur.timeScale = rate;
@@ -830,7 +836,7 @@ export class FangScene {
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
-      const chop = u.state === WORKING && chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS);
+      const chop = u.state === WORKING ? chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS) : CHOP_NONE;
       chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
       const ux = u.x + a.ox, uy = u.y + a.oy;
       const [sx, sz] = toScene(ux, uy);

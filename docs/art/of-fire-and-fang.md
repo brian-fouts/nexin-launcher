@@ -2130,6 +2130,10 @@ Stand still, plus single frames f025 of the fill.
   Stands keep 0.8 m apart (`ChopClaims`, preallocated, reset each frame): a taken side turns round the trunk in 30°
   steps, else the next tree. Vitest: all 61 slots (rings 0-4) at every wood node chop at once, each bit on a trunk's
   bark, all stands >= 0.8 m apart.
+  CTO fix round 1 (same day): the drawn spot stays truthful. The offset is capped at `CHOP_DRAW_MAX` 1.5 m; farther,
+  the chopper chops on its server spot facing the nearest tree, with no bark contact (Fang Vale: 115 of 183 slots
+  reach bark). F-follow hit-tests the drawn spot (`villagerAt` + `FangScene.drawnOffset`). The proper fix, wood
+  gather slots placed at tree stands in arcade-backend `fang_village`, belongs to the server owner.
 
 **Fill fix, round 2 (artist, 2026-12-18), awaiting art-director review.** Strips:
 `f4/fill-r2/{fang-worker,fang-worker-girl}/{side,front,game}/fill-bucket-strip.png`, dip close-ups `f4/fill-r2/dip-crops.png`.

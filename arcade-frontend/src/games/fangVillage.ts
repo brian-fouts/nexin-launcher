@@ -201,11 +201,13 @@ export function nearest(rows: BuildingRow[], x: number, y: number, kinds: readon
 
 /** F's target (step 6c): the worker or soldier under the cursor (within `r` m of the ground point), nearest first;
  *  null = none (the server then takes the nearest free one). Workers and soldiers are human-side units only. */
-export function villagerAt(units: readonly { uid: number; kind: number; x: number; y: number }[], x: number, y: number, r = 1.5): number | null {
+export function villagerAt(units: readonly { uid: number; kind: number; x: number; y: number }[], x: number, y: number, r = 1.5,
+  drawn: ((uid: number) => { ox: number; oy: number } | null) | null = null): number | null {
   let best: number | null = null, bd = r;
   for (const u of units) {
     if (u.kind !== KIND.villager && u.kind !== KIND.soldier) continue;
-    const d = Math.hypot(u.x - x, u.y - y);
+    const o = drawn?.(u.uid); // F4 (cto): hit-test where it is drawn (a chopper at its trunk), not its server spot
+    const d = Math.hypot(u.x + (o?.ox ?? 0) - x, u.y + (o?.oy ?? 0) - y);
     if (d <= bd) { best = u.uid; bd = d; }
   }
   return best;

@@ -151,6 +151,13 @@ describe("step 6c followers (cto FO1)", () => {
     expect(villagerAt(units, 20, 20)).toBe(null);
     expect(villagerAt([units[2], units[3]], 10, 10)).toBe(null);
   });
+  it("F4 (cto): a chopper drawn at its trunk is picked where it is drawn, not at its server spot", () => {
+    const chopper = [{ uid: 9, kind: 2, x: 30, y: 30 }];
+    const drawn = (uid: number) => (uid === 9 ? { ox: 1.4, oy: 0 } : null);
+    expect(villagerAt(chopper, 31.4, 30, 1.5, drawn)).toBe(9);
+    expect(villagerAt(chopper, 28.5, 30, 1.5, drawn)).toBe(null); // 1.5 m behind the server spot: 2.9 m from the drawn one
+    expect(villagerAt(chopper, 28.5, 30)).toBe(9); // without the offset the old (server-spot) pick
+  });
   it("F sends the id or none; Shift+F sends `all`", () => {
     expect(followAct(false, 5)).toEqual({ t: "order", o: "follow", v: 5 });
     expect(followAct(false, null)).toEqual({ t: "order", o: "follow" });
