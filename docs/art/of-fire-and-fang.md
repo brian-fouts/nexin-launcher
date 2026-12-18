@@ -2232,6 +2232,142 @@ weights and at most 5 helper bones change.
 6. Joints ≤ 70, influences ≤ 4, art-check and art-budget pass, GLB within F1 budget. Gaits and hands from F3/F4
    unchanged.
 
+### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
+
+**Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
+instead of dragging. and then the body gets stuck and makes everything else feel weird". Then he chose "Make it
+steerable".
+- Server: on main (7f7a820a, docs 30679348; plan N16 Built), not deployed.
+- The fixed 3 s drag is gone. The player steers the drag at 1.0 m/s, turns ≤ 270°/s, and covers with H when ≥ 3 m
+  from the fall spot (3 s), or drops with V.
+
+**Geometry (the server contract; the art matches it, no flip needed):**
+- The vampire **faces the body and walks backward**: his back leads the travel, and the body trails in front of his
+  hands.
+  - Body row x, y = the grip point = vampire position + 0.9 m along the vampire's `a`.
+  - Body `a` = vampire `a` + 180, so the victim's head and shoulders point at the vampire, arms raised to his hands,
+    feet trailing away.
+- The live `hide-drag` is a 1.2 s in-place backward walk, so the direction already matches. The grip moves from the
+  collar (live) to the **wrists**, at 0.9 m.
+- Snapshot:
+  - vampire state 31 = dragging, 32 = covering (3 s standing)
+  - `view.dr` = `[[vampire uid, body uid, speed m/s x 10]]` (0 = idle or blocked)
+  - own `me.drag` = `[body uid, m from fall spot x 10]`
+
+**Order:** artist (A1-A5) -> game-dev (G1-G8, needs the artist's numbers) -> art-director review (Menagerie motion +
+a steered drag in a local match, side and game camera) -> Deploy B.
+
+#### F6 artist part (A1-A5)
+
+**A1. `hide-drag` on Eric (the vampire, all wing stages S1-S3: same 52 `mixamorig:*` joints, section 8 contract).**
+- Source: the archived Y Bot clips in `~/nexin-art-work/mixamo-archive/motions/ybot-vampire-standin/`, retargeted by
+  bone name with the rest-pose difference handled (Y Bot T-pose vs Eric's bind):
+  - First choice: `pull-heavy-object` as one coherent clip: a backward walk, leaning back into a two-handed pull.
+  - Second choice: `crouch-walking-backwards` legs with the arms re-keyed to the grip. Only the arms may be re-keyed;
+    the legs, hips and spine stay one clip.
+  - No download needed.
+- **The pose reads as dragging, not standing:**
+  - torso leaning back 15-25° against the load
+  - both arms extended forward and down to the wrists, elbows nearly straight
+  - knees bent, each step a push off the front foot
+  - hips dip on each step; head up, looking past the body or back over the shoulder
+  - shoulders jerk slightly with each pull
+  - Not the live upright in-place loop.
+- **Grip:**
+  - both hands closed on the victim's wrists
+  - hand midpoint 0.85-0.95 m horizontally in front of the root (matching the server's 0.9 m)
+  - hand height 0.45-0.65 m, so the victim's shoulders lift and the head hangs between the arms
+  - hands steady within ±4 cm through the loop (the anchor follows them)
+- **Speed:** a seamless loop at native 1.0 m/s backward (0.85-1.15 allowed), in place (the game moves the root).
+  Stride matched, so rate = speed / native leaves no foot slide.
+- **`hide-drag-hold`:** a short loop, ≥ 2 s and seamless. Same grip and lean, feet planted, breathing and a small
+  re-grip tug. It plays when the speed is 0: blocked, or waiting for input. Not a frozen frame.
+- **`hide-cover`:** trim or retime to ≤ 3.0 s (cover is 3 s; was 3.27 s).
+  - The first 0.3-0.4 s lowers the grip until the hands meet the ground.
+  - Report that time as `COVER_RELEASE_S`: the game-dev swaps the dragged pose for the lying body there.
+  - The same lowering works for the drop (V): report `DROP_RELEASE_S` (it can share the cover's first frames as a
+    short `hide-release` once-clip, ≤ 0.4 s).
+- Wings: folded, swaying with the steps (section 8 table), never through the raised arms or the victim.
+
+**A2. Victim drag poses (baked, one static pose each; instanced by the game).**
+- Kinds and grips:
+  - worker man, worker girl, the new soldier (F2a-R body, **no weapon prop**: the four F2b variants share it), hero:
+    grip at both wrists
+  - deer hind and stag: grip at the hind legs above the hocks
+- Each pose's **origin is the grip point** (the wrists' midpoint, or the hocks'), +X along the body toward the feet
+  (or the head, for deer), so the game places the origin at the hand anchor and yaws by the body's `a`.
+- Human pose:
+  - arms straight up overhead to the grip
+  - shoulders lifted 20-35 cm, head hanging back between the arms
+  - spine sloping down to hips and heels on the ground, legs slightly parted and limp, feet toes-up
+  - nothing at the vampire's hips
+- Deer pose: hind legs up in the hands, body sloping down, head and neck dragging flat, antlers lying on their side
+  clear of the ground.
+- Drained variant: the same pose on the drained material swap (6.3), no new mesh.
+- Each pose is within its kind's tri budget, 1 primitive, 1 material, no skeleton (baked geometry).
+
+**A3. Menagerie:**
+- **Drag body** loops `hide-drag` with the worker man held at the hands, and a picker for the other victims.
+- **Drag hold** and **Cover body** play their clips.
+- One demo walks the drag along a 4 m path and turns 90°, so foot planting is visible.
+
+**A4. Numbers for the game-dev** (in this section, under "F6 artist numbers"):
+- the native speed and loop length of `hide-drag`
+- the hand-bone names and the grip offset from `mixamorig:RightHand` / `LeftHand` to the grip midpoint
+- `COVER_RELEASE_S` and `DROP_RELEASE_S`
+- each pose's origin and length (grip to heels)
+
+**A5. Budgets:**
+- art-check passes, ≤ 4 influences
+- CA5: keys ≤ 30/s, GLB ≤ 1.5x
+- victim poses add ≤ 6 small GLBs (or one file with 6 meshes) to the first-visit download, which stays ≤ 15 MB in
+  total (CA8)
+- Credits: Mixamo clips listed.
+
+#### F6 game-dev part (G1-G8; `arcade-frontend/src/games/fangScene.ts`, the Menagerie page)
+
+- **G1. Anchor:** the dragged body is drawn at the vampire's hand anchor: the midpoint of both hand bones'
+  `matrixWorld` plus A4's grip offset, read into module-scope scratch vectors (zero allocations per frame). Yaw is the
+  body row's `a`. The row's x, y is used only when the vampire isn't drawn (K1: a human who sees the body but not the
+  vampire).
+- **G2. Instanced:** one InstancedMesh per kind and pose (A2), with the shared material and the drained swap, as the
+  6.3 bodies. No SkeletonUtils clone and no victim mixer (CA7).
+- **G3. Clip rate from `view.dr`:**
+  - rate = speed / native (A4), applied to `hide-drag`
+  - speed < 0.15 m/s: crossfade (0.2 s) to `hide-drag-hold`
+  - turning in place (yaw rate > 30°/s with speed < 0.15): play `hide-drag` at rate 0.85, so the feet step round
+    instead of pivoting
+  - Own vampire: the same rule, from the predicted speed.
+- **G4. Secondary motion:** a cheap per-frame pitch and bob of the body's instance matrix, driven by the anchor's
+  height and its step phase. The shoulders rise and fall 2-4 cm with each pull, and the body pitches ±3°. No mixer,
+  no vertex work, zero allocations. A rigid slide is a FAIL.
+- **G5. Ground follow:** heels and hips follow the heightfield (≤ 1 sample per body per frame, sink ≤ 3 cm, no float).
+  The pitch is solved between the grip height and the ground under the hips.
+- **G6. State 32 (cover):** the vampire plays `hide-cover`. At `COVER_RELEASE_S` the body swaps from the drag pose to
+  the lying body (6.3) at the same hips position, then sinks as today. V (drop) and the auto-drops play
+  `hide-release` and swap at `DROP_RELEASE_S`. The body never pops more than the release frame's distance.
+- **G7. Wings:** at S2/S3, feed, drag and cover play masked to Spine-Head + wings (section 8), so the hands and the
+  anchor are untouched.
+- **G8. Tests and measure:**
+  - vitests: the grip gap at the hands ≤ 5 cm in every frame of the drag cycle (sampled across the whole loop, and
+    in `hide-drag-hold`); rate = speed / native, with hold below 0.15 m/s and the turn rule; the pitch and bob
+    following the anchor; ground follow; the A1 allocation test extended to a vampire dragging a body
+  - CA8 at the B1 scene with one vampire dragging, plus first-visit download ≤ 15 MB, in the Built note
+
+**Done means (art-director review: Menagerie motion side/front/game + a steered drag in a local match):**
+1. From side and game camera he is clearly *dragging*: leaning back, arms out to the wrists, pushing steps. He moves
+   backward with the body trailing in front of him, matching the server's direction. No standing-still drag.
+2. Feet planted with no slide at 0.3-1.0 m/s, and while turning. When blocked or idle the hold loop plays (breathing,
+   tug); not a frozen frame and not walking on the spot.
+3. Hands on the victim's wrists (hind legs for deer), gap ≤ 5 cm in every frame of drag and hold.
+4. Victim: hips and heels on the ground, shoulders lifted, head hanging back between the raised arms. It follows the
+   ground with a pitch and bob on each pull; no rigid slide, float or sink. Nothing at the vampire's hips. All six
+   kinds.
+5. Cover and drop: the hands lower, the body lies down without a pop, and the cover sinks it in ≤ 3.0 s.
+6. The steered drag never shows the body stuck while the vampire moves, or the vampire walking through the body (the
+   owner's "stuck" complaint), over a 60 s steered drag around buildings in a local match.
+7. Wings never cross the arms or the victim at S2/S3. CA7 zero allocations, CA8 in budget, credits present.
+
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 
 **The ask (owner, live 4b231d28b9c0):** "the hero is holding his axe upside down". Applies to `fang-hero` only (full
