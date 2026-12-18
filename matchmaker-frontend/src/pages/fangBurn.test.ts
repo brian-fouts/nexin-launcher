@@ -26,6 +26,14 @@ describe('sun burn (art 6.2)', () => {
     for (let i = 0; i < 60; i++) n += emitCount(5, 1 / 60, c)
     expect(n).toBe(5)
   })
+  it('the full column reads >= 2.5 m above the anchors (6b live review: taller than the vampire)', () => {
+    const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
+    for (let i = 0; i < 240; i++) { fx.emit(1, at, i / 60, 1 / 60); fx.update(1 / 60) } // 4 s: the full column, steady
+    const pos = fx.points.geometry.getAttribute('position'), al = fx.points.geometry.getAttribute('aAlpha')
+    let top = 0
+    for (let i = 0; i < pos.count; i++) if (al.getX(i) >= 0.15) top = Math.max(top, pos.getY(i) - 1.5)
+    expect(top).toBeGreaterThanOrEqual(2.5)
+  })
   it('never more than the pool live, and shade stops it within ~1 s', () => {
     const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
     for (let i = 0; i < 600; i++) { fx.emit(1, at, 3 + i / 60, 1 / 60); fx.emit(2, at, 3 + i / 60, 1 / 60); fx.emit(3, at, 3, 1 / 60); fx.update(1 / 60) }

@@ -9,12 +9,13 @@ import * as THREE from 'three'
 export const BURN = {
   fullS: 3, pool: 512,
   /** smoke puffs a second at strength 0 (wisps) and 1 (the full column); embers likewise */
-  smoke: [5, 34], ember: [0.6, 7],
-  /** smoke: rise speed (m/s), life (s), size (m) at birth and at death; the column reaches ~2.5 m above the shoulders */
-  rise: [1.0, 1.4], life: [2.0, 2.6], size: [0.14, 0.75], drift: 0.2,
+  smoke: [8, 46], ember: [0.6, 7],
+  /** smoke: rise speed (m/s), life (s), size (m) at birth and at death; the column still reads >= 2.5 m above the
+   *  shoulders (6b live review: a column taller than the vampire, lighter than the meadow at its base) */
+  rise: [1.7, 2.1], life: [2.6, 3.2], size: [0.3, 1.1], drift: 0.2,
   /** embers: life 0.5-1 s, rising a little, ~4 px at 1280x720 from the game camera */
   emberLife: [0.5, 1.0], emberSize: 0.05, emberCore: '#ffb062', emberEdge: '#c8702e',
-  smokeColor: '#d6d2cc', smokeAlpha: 0.32,
+  smokeColor: '#ebe8e3', smokeAlpha: 0.6,
   fadeS: 1,
   /** skin: toward scorched SCORCH, BURN.darkMax at t >= fullS, back to normal over recoverS in shade */
   scorch: '#4a3a32', darkMax: 0.5, recoverS: 5,
@@ -172,7 +173,7 @@ export class SunBurnFx {
       } else {
         this.vel[i3] *= 1 - 0.3 * dt; this.vel[i3 + 2] *= 1 - 0.3 * dt; this.vel[i3 + 1] *= 1 - 0.15 * dt
         this.size[i] = BURN.size[0] + (BURN.size[1] - BURN.size[0]) * Math.sqrt(x)
-        this.alpha[i] = BURN.smokeAlpha * Math.min(1, x * 6) * (1 - x) * (1 - x)
+        this.alpha[i] = BURN.smokeAlpha * Math.min(1, x * 6) * (1 - x) // linear fade: the top of the column still reads
         this.color.set([sm.r * L, sm.g * L, sm.b * L], i3)
       }
       this.pos[i3] += this.vel[i3] * dt; this.pos[i3 + 1] += this.vel[i3 + 1] * dt; this.pos[i3 + 2] += this.vel[i3 + 2] * dt

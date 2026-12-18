@@ -749,6 +749,10 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   (#3c3836 / #2e2a28, not the ground). The nest models now cast shadows (fangScene.buildNests; BackSide shells never).
   NEST_BOXES / nestOccluders updated. With the old map shade boxes (keepOld) the old rock (A) and ruin (B) hide the
   mouths from the camera at every hour: the level-designer's call.
+- **6b live review, burn smoke (artist, 2026-12-18):** the column was a short puff. Now more puffs (8-46/s), faster
+  and longer-lived (1.7-2.1 m/s, 2.6-3.2 s), bigger (0.3-1.1 m), lighter (#ebe8e3, alpha 0.6, linear fade): at 3 s in
+  the noon sun it reads about twice the vampire's height from the game camera, base luma 0.79 on a 0.37 meadow. No
+  emissive, light or flash. Test: the full column reads >= 2.5 m above the anchors.
 - **Step 6 leftovers (artist, 2026-12-18):** `hide-drag` is no longer grounded per key. It is lowered 22.8 cm as a
   whole, so the hips track the source (0.2-0.4 cm) and the feet stay at 0-3.7 cm. Neck stain roughness is 0.85
   (matte, dried). The Menagerie body pales over the first half of the feed. A 1-2-1 key filter (3 passes) runs over

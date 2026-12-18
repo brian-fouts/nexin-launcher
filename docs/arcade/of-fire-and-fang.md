@@ -692,6 +692,35 @@ Four failures are left; rulings:
    node moved).
 6. The map hash is re-exported (fangMap.json + pins) and the tuning record in the 6b Built note is updated.
 
+**6b live round 1 ruling (2026-12-18, game-designer):** the noon sun (50°) is steeper than the camera (48.6°), so a
+lip can't shade the ground in front of it at noon within the camera rule (ridge ≥ 1.19 x distance vs ≤ 1.13 x
+distance - 0.5 m). Rulings:
+- **A1/A2 may be unlinked around midday** (option a). Area A is "close but exposed": its spots were always meant
+  to be joined by a sunlit gap of at most one L3 hop. Done means 2 changes for A only: A1/A2 linked at ≥ 60 of 72
+  buckets, and wherever they are unlinked the sunlit gap is ≤ 13 m (L3 hop ≤ 23% of max blood). B and C stay 72/72.
+  Use the config that is unlinked least: the fitted ellipsoid casters with the outcrop where it was (unlinked at
+  buckets 9-13 and 58-59, 65/72). Moving the outcrop 3.5 m south (unlinked 11-69) is rejected.
+- **No joined roof** (b): one roof over A1 and A2 would make A as safe as C and flatten the A > B > C risk order.
+  **No raised and extended roof** (c): a ridge that has to be 2.74-2.79 m is too fragile to hold under later art passes.
+- **Lumpy Hollow rocks:** a rock may use **up to 3 fitted casters** (ellipsoids or boxes), each within ± 0.3 m of
+  its part of the model. No art smoothing. The four big rocks add at most 12 casters (fewer than the root hollow's
+  30).
+- Who: **level-designer** fits the 2-3 casters per rock, keeps the outcrop in place, re-runs SH10 + walks/kills + the
+  mask test, and records per bucket where A1/A2 are unlinked and that gap. **Artist:** nothing.
+
+**6b live round 1 ruling, revised (2026-12-18, camera rule is a hard limit):** the outcrop where it was (9 m ridge
+~5.7 m south of the lips) hides both Hollow mouths from the camera, so "keep the outcrop in place" is withdrawn.
+Every layout must pass the camera rule: ridge ≤ 1.13·d - 0.5 m, or ≥ 8.5 m south of the lips, or outside the camera
+corridor x 209-227.
+- **A1/A2 link count is no longer a requirement** (drop "≥ 60/72"). What A must keep is the map brief's rule: at
+  every bucket where A1/A2 are unlinked, the sunlit gap is ≤ 13 m (one L3 hop, ≤ 23% of max blood). A's worst gap
+  stays 8-13 m and larger than B's. The trade-off is A's exposure, and an unlinked midday adds to it.
+- **Level-designer, bounded search (3 candidates, no tuning loop):** (1) the outcrop moved sideways out of the
+  corridor; (2) its ridge lowered in place to ≤ 1.13·d - 0.5 m (~6 m); (3) the known layout, 3.5 m south (ridge
+  y ~210.4: A gap 10.8 m, unlinked 11-69). Take whichever passes the camera rule and SH10 with the most linked
+  buckets; (3) is the accepted fallback. Up to 3 casters per lumpy rock still applies. Record per bucket the
+  unlinked buckets and gap; walks, kills, lanes, mask 8/8 and B/C 72/72 unchanged.
+
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
 looks shaded is shaded", and step 8 nest raids need a real entrance (2 attackers at a time, N9). Boxes or the
