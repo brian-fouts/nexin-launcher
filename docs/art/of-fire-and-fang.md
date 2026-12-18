@@ -1459,3 +1459,99 @@ motion check), with the hands carried as a must-fix before Deploy B.**
   for chop and fill. If the joint count goes over 65, prune unweighted leaves (README skeleton rule) and keep the
   fingers.
 - **For F5:** in the girl's jog the legs pass through the front of the skirt (t=0.33-1.07 s, side view).
+
+### F4. Villager chop and fill legs fixed, hands opened (17a6efea, 7d922f12; F3 carry-over; ships in Deploy B)
+
+**The asks:** "Villager wood-chopping legs fixed" and "Villager bucket-filling legs fixed" (player text, untrusted:
+the legs are "really messed up"). Also the F3 ruling: workers must have **real hands** before Deploy B. Applies to
+`fang-worker` (Peasant Man) and `fang-worker-girl` (Peasant Girl), clips `chop` and `fill`, and the hands in every
+clip.
+
+**What is wrong today:**
+- **`chop`** is Mixamo "Baseball Hit" (`bbsingle`, from 0.45 s): a batter's stance and hip turn. The feet pivot and
+  the legs cross and twist at the follow-through.
+- **`fill`** is "Picking Up" (`pickup`): a stiff stoop. The knees bend the wrong way for the load, the feet shuffle,
+  and the bucket never reads as dipped in water.
+- **Hands:** fists in every clip (the bake dropped the finger joints).
+
+**1. Bodies with fingers.** Rebuild both workers from Peasant Man and Peasant Girl as downloaded with finger joints
+(archived now while the Mixamo token is valid).
+- Keep: the look, atlas and UV layout; `prop_*` bones; every clip name; F3's re-keyed walk, run and idle (re-apply
+  them as the same upper-body edits on the new rig).
+- Joints ≤ 65 at game LOD: prune unweighted leaves (`*_End`, unused toe/eye bones) first. Fingers may be reduced to
+  2 joints each (thumb, index, and middle-ring-pinky sharing) if that is what it takes. Keep the fingers.
+- **Hand poses (baked, no runtime IK):**
+  - **relaxed** (fingers loosely curled, thumb resting, no fist) in idle, walk, run, hit and die
+  - **grip** (fingers wrapped round the haft, thumb closed over them) on axe, pick, hammer, bucket handle and
+    loads, matching the prop in every frame (no fingers through the haft, no gap > 1 cm)
+  - basket and berries: an open cupping hand
+- Mixamo clips downloaded on the fingered body bring finger keys of their own. Use them where they read relaxed,
+  else key the two poses.
+
+**2. `chop`: a woodcutter's felling cut.** One axe, both hands on the haft (the lower hand at the knob, the upper
+hand sliding down the haft toward it during the swing).
+- **Stance:** feet planted shoulder-wide or a little more, lead foot toward the trunk, knees soft and bent 10-20
+  degrees. Neither foot lifts, slides or pivots more than a few degrees.
+- **Swing:** the axe goes back over the rear shoulder, then cuts diagonally down into the trunk at waist height.
+  - The swing is driven by the hips and the torso, which turn; the legs do not cross, at the backswing, the contact
+    or the follow-through.
+  - Head and torso follow the swing with lag; a small settle on contact.
+  - The axe bit **stops in the wood** (a short hold of ~0.1-0.2 s, then pulled free), never swinging through.
+- **Contact:** about 1.0 m in front of the root on its facing line, 0.8-1.0 m up (5.7 today: 1.04 m ahead,
+  0.94 m / 1.06 m up at 0.50 s / 0.67 s). If the contact frame or the reach moves, the artist states the new numbers
+  and the game-dev updates the stand-off and contact time in `fangLogic.ts` with its vitest (CA6). The wood-chip puff
+  (4-6 particles) stays at the contact.
+- **Loop:** a cut every ~1.2-1.6 s, the seam at the backswing top, no pop.
+- **Sources, in this order:**
+  1. a Mixamo felling/axe clip, archived now under the token; search "chop", "chopping", "wood", "axe", "lumberjack"
+  2. Mixamo "Standing Melee Attack Downward" (two-handed overhead, planted), re-keyed to a diagonal at waist height
+  3. the image's own overhead axe `chop.glb` (`fang/s5/src/{pman,pgirl}/`), re-keyed the same way
+  - Not "Baseball Hit" or any batting or golf clip.
+- `attack`, `build`, `butcher` and `mine` keep using `chop.glb` unless their legs show the same fault in the before
+  recording.
+
+**3. `fill`: kneel at the water, dip and lift.** It plays at the river edge with the bucket in the hands (prop
+`bucket`).
+- **Motion:** walk-in pose → lower onto one knee (lead foot flat, rear knee on the ground; or a deep balanced squat
+  with both heels down for the girl if the kneel fights her skirt) → reach both arms forward 40-60 cm and down to the
+  water line → hold ~0.6 s → lift the full bucket with a visible weight (shoulders drop, a small grunt in the back) →
+  rise to stand.
+- **Legs:** knees bend the natural way, no knee through the other leg or the ground, feet planted (no slide), and the
+  knee rests on the ground (no float > 2 cm, no sink).
+- **Loop:** ~3-4 s, the seam at standing.
+- **Sources, in this order:**
+  1. a Mixamo kneel-and-reach clip, archived now; search "kneel", "kneeling", "gathering", "pick up", "crouch"
+  2. the image's "Pull Plant (kneeling)" (`fang/s6v/src/pullplant.glb`) and "Kneeling Down" (`kneeldown.glb`)
+     retargeted from the vampire rig and keyed into kneel, dip, lift and rise
+- **The girl's skirt in fill:** the skirt must fold over the knee and lie on the ground, not pierce it. If weights
+  can't do it in F4, say so; F5 fixes the skirt in every clip, including this one.
+
+**Clips to archive now while the Mixamo token is valid** (download on Peasant Man and on Peasant Girl, with
+fingers):
+- every clip the workers use today: Walking (pro), Running, idle, Box Jog, Carry Run, Pick Fruit/`pickhigh`,
+  Picking Up, Hit To Gut, the death, the overhead axe, Baseball Hit (archive only)
+- Standing Melee Attack Downward
+- the 2-3 best results for "chop"/"axe"/"wood" and for "kneel"/"gathering"/"pick up"
+- Names and Mixamo IDs go in the artist's report and in `art-sources.json` notes.
+
+**Budgets:** CA1 ≤ 4k tris incl. props (art-check GAME 3,500), CA4 ≤ 65 joints at game LOD (fingers included,
+leaves pruned), ≤ 4 influences, CA5 resample + dedup ≤ 30 keys/s, GLB ≤ 1.5x, animation ≤ +25%. art-budget lines for
+both workers updated. No new clip names.
+
+**Done means (F4; art-motion of both bodies, side + front + game, before vs after; single frames at the chop
+contact and the bucket dip):**
+1. Chop: feet planted shoulder-wide in every frame, knees soft, no crossing or twisting at backswing, contact or
+   follow-through; no foot slide or pivot.
+2. Chop reads as felling a tree from the game camera: an axe swung from over the shoulder into the trunk at waist
+   height, both hands on the haft, the bit stopping in the wood; torso, hips and head drive and follow with lag.
+3. Chop contact numbers stated; if moved, `fangLogic.ts` stand-off/contact updated with its vitest, and the axe meets
+   the felling stand's trunk in a local match (game camera), the chip puff on contact.
+4. Fill: kneels (or deep-squats) with knees bending naturally and planted feet; knee on the ground (≤ 2 cm), no limb
+   through the ground or the other leg; the bucket goes down to the water line and comes up full with visible weight.
+5. Fill reads as "filling a bucket at the river" from the game camera, not as picking something up off the grass.
+6. Hands: relaxed and open in idle, walk, run, hit and die; a real grip on every tool and load (no fingers through
+   the prop, no gap > 1 cm); no fist anywhere.
+7. F3's walk, run and idle unchanged in look after the rebuild (side by side with the F3 recordings).
+8. Loop seams clean on chop and fill; no pops between frames.
+9. Joints ≤ 65, art-check and art-budget pass; clip names unchanged; Menagerie Villager and Villager girl `review:`
+   names 17a6efea + 7d922f12 (and cd20dd7d from F3).
