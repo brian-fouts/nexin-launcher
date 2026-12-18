@@ -53,9 +53,9 @@ def sector(dx, dy) -> int:
     return int(round(a / 45)) % 8
 
 
-def name_of(uid) -> str:
-    n = NAMES[uid % len(NAMES)]
-    k = uid // len(NAMES)
+def nth_name(i) -> str:
+    """The i-th townsperson's name in a match: the list once, then "Ada 2", "Bram 2", ... (unique to the 60 cap)."""
+    n, k = NAMES[i % len(NAMES)], i // len(NAMES)
     return n if k == 0 else f"{n} {k + 1}"
 
 
@@ -90,6 +90,8 @@ class Perception:
         self._forest = None  # nav cells under canopy
         self._tops = (None, {})  # (key, cell -> top height) of solid buildings
         self.vseen: dict = {}  # townsperson uid -> when the village last saw it (CL6)
+        self.vseen_at: dict = {}  # townsperson uid -> where the village last saw it (the missing notice's place)
+        self.tnames: dict = {}  # townsperson uid -> its name, unique in the match (nth_name, in the order first named)
         self.missing: dict = {}  # uid -> {"t", "x", "y"}: noticed missing (the cause is never stored)
         self.dead_known: set = set()  # townspeople whose death a human saw (no notice: they are known dead)
         self.lost: dict = {}  # fallen follower uid -> its hero's uid (FO3)
@@ -381,10 +383,16 @@ class Perception:
                         continue
                     k.saw(i, m["t"], m["x"], m["y"], kind=m["kind"], src="report")
                     if i not in k.live:
-                        self.emit("report", to=pid, kind=m["kind"], ago=round(self.t - m["t"]),
-                                  at=self.place_name(m["x"], m["y"]))
+                        self.emit("report", to=pid, n=self.name_of(v.uid), kind=m["kind"],
+                                  ago=round(self.t - m["t"]), at=self.place_name(m["x"], m["y"]))
             if news:
                 self._tell(pid, news)
+
+    def name_of(self, uid) -> str:
+        n = self.tnames.get(uid)
+        if n is None:
+            n = self.tnames[uid] = nth_name(len(self.tnames))
+        return n
 
     def place_name(self, x, y):
         """A report's place words (game-designer wording): near a nest area, in the village, or a bearing from it."""
@@ -411,11 +419,12 @@ class Perception:
                 if back is not None and back >= t:
                     continue
                 k.news[(kind, uid)] = t
-                self.emit("missing", to=pid, n=name_of(uid))
+                at = self.missing.get(uid, {}).get("at")
+                self.emit("missing", to=pid, n=self.name_of(uid), **({"at": at} if at else {}))
             else:  # back: only to someone who heard it was missing
                 k.news[(kind, uid)] = t
                 if ("missing", uid) in k.news:
-                    self.emit("back", to=pid, n=name_of(uid))
+                    self.emit("back", to=pid, n=self.name_of(uid))
 
     def _store(self):
         """The village's storehouse spot (the nearest done one to the village; else the village), cached per static version."""
@@ -487,10 +496,13 @@ class Perception:
         home = self.phase != "day"
         delay = (NOTICE_S if home else NOTICE_DAY_S) * f
         for u in self._townsfolk():
+            self.name_of(u.uid)  # named in the order the village first counts them
             last = self.vseen.get(u.uid)
             if u.alive:
                 if last is None or self._village_sees(u):
                     self.vseen[u.uid] = self.t
+                    # where the village saw it; a townsperson first counted out of sight counts from the storehouse
+                    self.vseen_at[u.uid] = (u.x, u.y) if last is not None or self._village_sees(u) else self._store()
                     if u.uid in self.missing:
                         self._news(u, "back")
                     continue
@@ -505,12 +517,14 @@ class Perception:
                 self._news(u, "missing")
         for uid in [i for i in self.vseen if i not in self.units]:  # a body cleaned up: what was known stays known
             del self.vseen[uid]
+            self.vseen_at.pop(uid, None)
 
     def _news(self, u, kind):
         """A notice is born: a follower's hero notices it (its job giver), else the storehouse board holds it."""
         key = (kind, u.uid)
         if kind == "missing":
-            self.missing[u.uid] = {"t": self.t}
+            seen = self.vseen_at.get(u.uid)  # where the village last saw it, never where it is (K2)
+            self.missing[u.uid] = {"t": self.t, "at": self.place_name(*seen) if seen else None}
             self.board.pop(("back", u.uid), None)
         else:
             self.missing.pop(u.uid, None)

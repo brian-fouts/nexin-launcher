@@ -82,7 +82,8 @@ describe("step 7 info lines", () => {
   });
 
   it("reports in bone, missing in rust, back in brass: names only", () => {
-    expect(reportLine({ kind: 1, ago: 40, at: "near the river" })).toEqual({ text: "Report: vampire seen near the river, 40 s ago", look: { tone: "bone" } });
+    expect(reportLine({ n: "Finn", kind: 1, ago: 40, at: "near the Hollow" })).toEqual({ text: "Finn saw the vampire near the Hollow, 40 s ago", look: { tone: "bone" } });
+    expect(noticeLine({ k: "missing", n: "Greta", at: "west of the village" })).toEqual({ text: "Greta is missing (last seen west of the village)", look: { tone: "danger" } });
     expect(noticeLine({ k: "missing", n: "Greta" })).toEqual({ text: "Greta is missing", look: { tone: "danger" } });
     expect(noticeLine({ k: "back", n: "Greta" })).toEqual({ text: "Greta is back", look: { tone: "brass" } });
   });

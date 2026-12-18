@@ -275,7 +275,7 @@ describe("Of Fire and Fang's HUD slots", () => {
     expect(hint.all("hud-hint-glyph")[0].innerHTML).toBe(compassGlyph("e"));
     expect(hint.children.map((c) => c.textContent).join("")).toBe("Bell: vampire seen to the east");
     for (const [line, tone] of [[noticeLine({ k: "missing", n: "Greta" }), "danger"], [noticeLine({ k: "back", n: "Greta" }), "brass"],
-      [reportLine({ kind: 1, ago: 30, at: "near the river" }), "bone"]] as const) {
+      [reportLine({ n: "Finn", kind: 1, ago: 30, at: "near the Hollow" }), "bone"]] as const) {
       ui.hint(line!.text, line!.look);
       expect(hint.textContent).toBe(line!.text);
       expect(hint.attrs["data-tone"]).toBe(tone);

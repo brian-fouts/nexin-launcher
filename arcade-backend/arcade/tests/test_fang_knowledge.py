@@ -446,14 +446,16 @@ def _hold(g, w, seconds):
         g.step(1 / g.TICK)
 
 
-def test_a_notice_fires_after_the_delay_not_before_once_with_a_name_and_no_place():  # CL6
+def test_a_notice_fires_after_the_delay_not_before_once_with_a_name_and_where_the_village_last_saw_them():  # CL6
     g = game(settings={"speed": "fast"})
     night(g)
     hero = unit(g, "h0")
     sx, sy = g._store()
     put(hero, sx + 2, sy)
     w = _lost_one(g)
+    put(w, sx + 3, sy + 3)  # checks in at the storehouse ...
     ticks(g, 8)
+    put(w, 600, 600)  # ... then walks off, out of every human's sight, and is killed there
     t0 = g.vseen[w.uid]
     g.kill(w.uid, by=unit(g, "v0").uid)
     delay = perception.NOTICE_S * g._f()
@@ -465,7 +467,9 @@ def test_a_notice_fires_after_the_delay_not_before_once_with_a_name_and_no_place
         g.step(1 / g.TICK)
         notes += [e for e in g.fx if e.get("k") == "missing"]
     assert w.uid in g.missing and len(notes) == 1  # the hero at the storehouse reads the board
-    assert notes[0] == {"k": "missing", "to": "h0", "n": perception.name_of(w.uid)}
+    assert notes[0] == {"k": "missing", "to": "h0", "n": g.name_of(w.uid), "at": g.place_name(sx + 3, sy + 3)}
+    assert notes[0]["at"] == "in the village" != g.place_name(600, 600)  # never where it really is (K2)
+    assert "x" not in notes[0] and "y" not in notes[0]
     _hold(g, w, 3)
     assert [k for k in g.board if k[1] == w.uid] == [("missing", w.uid)]
 
@@ -498,7 +502,7 @@ def test_a_returning_townsperson_cancels_the_notice():  # CL6
         g.step(1 / g.TICK)
         msgs += [e for e in g.fx if e.get("k") in ("missing", "back")]
     assert w.uid not in g.missing and [e["k"] for e in msgs] == ["back"]
-    assert msgs[0]["n"] == perception.name_of(w.uid)
+    assert msgs[0] == {"k": "back", "to": "h0", "n": g.name_of(w.uid)}
 
 
 def test_a_notice_reaches_a_far_hero_only_by_a_walk_or_a_bell():  # CL6 + K4
@@ -563,3 +567,31 @@ def test_eyes_update_at_5_hz_and_los_answers_are_cached():
     g.unit_los(a, b)
     g.unit_los(a, b)
     assert g.rays == 1 and g.los_hits >= 1
+
+
+def test_townsfolk_names_are_unique_in_a_match_past_the_list():  # game-designer N12: 6v6 has 48 villagers
+    first = [perception.nth_name(i) for i in range(60)]
+    assert len(set(first)) == 60 and first[:len(perception.NAMES)] == list(perception.NAMES) and first[30] == "Ada 2"
+    g = game()
+    before = dict(g.tnames)  # the village's own, named as it first counts them
+    for i in range(60 - len(before)):
+        g.name_of(1000 + i)
+    assert len(g.tnames) == 60 and sorted(g.tnames.values()) == sorted(first)  # every one different
+    assert all(g.name_of(u) == n for u, n in before.items())  # stable once given
+
+
+def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game-designer N12
+    g = game(humans=2)
+    quiet(g)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    put(unit(g, "h0"), vx - 100, vy - 100)
+    put(unit(g, "h1"), vx + 100, vy + 100)
+    w = villagers(g, fang.VILLAGER)[0]
+    g.tmem[w.uid] = perception.Sightings(1e9)
+    g.tmem[w.uid].saw(unit(g, "v0").uid, g.t, vx + 120.0, vy, kind=fang.VAMPIRE, src="report")
+    b = g.place_building("bell", vx + 4, vy + 30, done=True)
+    put(w, b.cx + 2, b.cy)
+    ticks(g, 8)
+    reps = [e for e in g.fx if e.get("k") == "report"]
+    assert reps and all(e["n"] == g.name_of(w.uid) and e["at"] == "east of the village" for e in reps)
+    assert all(set(e) == {"k", "to", "n", "kind", "ago", "at"} for e in reps)

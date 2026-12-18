@@ -1730,6 +1730,10 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    who had "missing". FO3: a dead follower's count and upgrade refund wait for that player's notice. Placeholders
    for the game-designer check: forest 15 m, report range 10 m, notice 60 / 120 s, marker memory one day-night
    cycle, the names list and the report wording.
+   *Game-designer review round 1 (2026-12-18, N11/N12):* numbers confirmed. Names are unique per match (the 30-name
+   list, then "Ada 2", ... to the 60 cap, in the order the village first counts them). Wording names a place, never
+   coordinates: "<name> is missing (last seen <place>)" (where the village last saw them, never their real spot),
+   "<name> is back", "<name> saw the vampire <place>, <age> s ago".
 8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence

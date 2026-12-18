@@ -196,15 +196,15 @@ export function bellLine(e: { d?: number | null }): InfoLine {
 export const calm = (l: InfoLine): InfoLine => ({ text: l.text, look: { ...l.look, tone: "bone" } });
 
 /** fx "report": a townsperson reached your hero or a bell (bone text). */
-export function reportLine(e: { kind?: number; ago?: number; at?: string }): InfoLine {
-  const what = e.kind === VAMPIRE ? "vampire" : "creature";
-  return { text: `Report: ${what} seen ${e.at ?? "nearby"}, ${Math.max(0, Math.round(e.ago ?? 0))} s ago`, look: { tone: "bone" } };
+export function reportLine(e: { n?: string; kind?: number; ago?: number; at?: string }): InfoLine {
+  const what = e.kind === VAMPIRE ? "the vampire" : "a creature";
+  return { text: `${e.n ?? "A villager"} saw ${what} ${e.at ?? "nearby"}, ${Math.max(0, Math.round(e.ago ?? 0))} s ago`, look: { tone: "bone" } };
 }
 
-/** fx "missing" / "back": a name only, never a place (K2). */
-export function noticeLine(e: { k: string; n?: string }): InfoLine | null {
+/** fx "missing" / "back": a name, and for missing where the village last saw them (a place word, never a spot: K2). */
+export function noticeLine(e: { k: string; n?: string; at?: string }): InfoLine | null {
   if (!e.n) return null;
-  if (e.k === "missing") return { text: `${e.n} is missing`, look: { tone: "danger" } };
+  if (e.k === "missing") return { text: e.at ? `${e.n} is missing (last seen ${e.at})` : `${e.n} is missing`, look: { tone: "danger" } };
   if (e.k === "back") return { text: `${e.n} is back`, look: { tone: "brass" } };
   return null;
 }
