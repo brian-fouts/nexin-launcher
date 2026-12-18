@@ -1255,6 +1255,12 @@ Brief items, math from the built constants:
   not a raid shortcut (it already wasn't by design). A ritual in tower range now fails as the step 8 note teaches,
   and the hint already shows the odds and the failed fight. No number changes.
 
+**Built, step 10 review fix (game-dev, 2026-12-18):** `_arrows` calls `hurt(target, BOW_DMG, shooter)` for every hit
+(no own `hp -=`, `count_hit` or log line: one dmg_log row per arrow). A shooter removed from the match while its arrow
+flies lands it from a stand-in (uid, kind, post, where it loosed; not alive, so nothing answers it); a dead one still
+in the match is used as is; a miss does nothing. Tests: an arrow spoils a ritual at the share done, deals 4 in the
+target's nest shade, wakes a sleeper in its nest, logs once; verify8 archer 3.63 dps (<= 4.0).
+
 ## Plan v1 (planned 2026-12-16)
 
 **Single source of truth for the v1 build steps** (the tech doc's "Build steps (v1)" links here). Technical

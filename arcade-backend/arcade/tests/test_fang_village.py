@@ -10,6 +10,7 @@ import pytest
 
 from arcade.games import fang, fang_maps, fang_path
 from arcade.games import fang_village as fv
+from arcade.games.fang_vampire import SLEEPING
 from arcade.tests.timing import cpu_ms, tickwise_min
 
 
@@ -912,3 +913,74 @@ def test_a_torch_is_a_post_the_hero_walks_past_not_a_two_metre_block():  # 5-loc
     assert g.can_place("wall", torch.cx, torch.cy) is not None  # nothing builds over it
     g.destroy_building(torch.bid)
     assert torch.bid not in g.posts
+
+
+# ------------------------------------------------------------------ step 10 review R1-R3: arrows go through hurt
+def _arrow_on(g, shooter, t, dmg=None):
+    """An arrow loosed by `shooter` that lands on `t` now, as a hit."""
+    g.arrows.append([g.t, t.uid, True, fv.BOW_DMG if dmg is None else dmg, shooter.kind, shooter.uid,
+                     shooter.post is not None, shooter.x, shooter.y])
+    g._arrows()
+
+
+def _soldier_and_vampire(g):
+    night(g)
+    s = villagers(g, fang.SOLDIER)[0]
+    v = unit(g, "v0")
+    return s, v
+
+
+def test_an_arrow_on_a_channelling_vampire_ends_the_ritual_at_the_share_done():
+    g = game()
+    s, v = _soldier_and_vampire(g)
+    c = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(v.x + 2, v.y), sub="wolf")
+    v.act = ("ritual", c.uid, g.t + 6.0, g.t - 2.0)  # a quarter done
+    got = []
+    g.end_ritual = lambda u, share: (got.append(share), setattr(u, "act", None))
+    _arrow_on(g, s, v)
+    assert v.act is None and got == [pytest.approx(0.25)]
+
+
+def test_an_arrow_on_a_vampire_in_its_own_nest_shade_deals_4():
+    g = game()
+    s, v = _soldier_and_vampire(g)
+    sp = g.m["nest_areas"][0]["spots"][0]
+    v.nest = (float(sp["x"]), float(sp["y"]), "a")
+    v.x, v.y = v.nest[0], v.nest[1]
+    assert g.in_own_nest(v)
+    hp = v.hp
+    _arrow_on(g, s, v)
+    assert hp - v.hp == pytest.approx(fv.BOW_DMG * 0.5) == 4
+
+
+def test_an_arrow_wakes_a_vampire_sleeping_in_its_nest():
+    g = game()
+    s, v = _soldier_and_vampire(g)
+    sp = g.m["nest_areas"][0]["spots"][0]
+    v.nest = (float(sp["x"]), float(sp["y"]), "a")
+    v.x, v.y = v.nest[0], v.nest[1]
+    v.state = SLEEPING
+    _arrow_on(g, s, v)
+    assert v.state != SLEEPING and v.target == s.uid
+
+
+def test_one_damage_log_row_per_arrow_and_a_gone_shooters_arrow_still_lands():
+    g = game()
+    s, v = _soldier_and_vampire(g)
+    v.nest = None  # out in the open (a nest would halve the arrow)
+    g.dmg_log = []
+    hp = v.hp
+    _arrow_on(g, s, v)
+    assert g.dmg_log == [(g.t, s.uid, fang.SOLDIER, False, v.uid, fv.BOW_DMG)]
+    assert v.hits_taken == 1  # N12: one of its strikes
+    # R2: the shooter is gone from the match while its arrow flies: it lands from a stand-in (uid / kind / post)
+    g.arrows.append([g.t, v.uid, True, fv.BOW_DMG, s.kind, s.uid, True, s.x, s.y])
+    del g.units[s.uid]
+    g._arrows()
+    assert v.hp == pytest.approx(hp - 2 * fv.BOW_DMG)
+    assert g.dmg_log[-1] == (g.t, s.uid, fang.SOLDIER, True, v.uid, fv.BOW_DMG) and len(g.dmg_log) == 2
+    # a miss does nothing (no damage, no spoilt channel)
+    v.act = ("ritual", -1, g.t + 6.0, g.t - 2.0)
+    g.arrows.append([g.t, v.uid, False, fv.BOW_DMG, fang.SOLDIER, 999, False, 0.0, 0.0])
+    g._arrows()
+    assert v.act is not None and len(g.dmg_log) == 2
