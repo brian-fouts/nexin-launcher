@@ -102,3 +102,43 @@ export function xpPips(have: number, need: number): string {
 
 /** The artist's baked clock discs in the Build atlas (wired by name; the SVG until they land). */
 export const PHASE_FRAME = { day: "phase-sun", night: "phase-moon" } as const;
+
+/** Step 7 edge-marker emblems (art 7.1): canvas path data in a 14 x 14 box, drawn inside the 30 x 36 iron plaque
+ *  (Path2D built once by the HUD, never per frame). Live vampire = the feed fangs without the drop, filled, rust; last
+ *  known = the same fangs outlined (1.5 px), grey bone; a human last known (vampire view) = a hooded head, outlined. */
+export const MARKER_TINT = { live: "#a8443a", last: "#8a857b" } as const;
+export const MARKER_PLAQUE = { iron: "#3d3f42", ironLast: "#2e2f31", bevelHi: "#6b6e72", bevelLo: "#0c0c0c" } as const;
+export const MARKER_STROKE = 1.5;
+export const MARKER_EMBLEM = {
+  // the upper jaw's gum line and two long fangs, curved slightly inward to their tips
+  fangs: "M0.8 1.2H13.2V3.2H12.2C12 7 11.3 10.6 10.2 13.4C8.4 10.6 7.6 7 7.6 3.2H6.4C6.4 7 5.6 10.6 3.8 13.4C2.7 10.6 2 7 1.8 3.2H0.8Z",
+  // a hooded head: the hood's peak and drape, the face an opening in it (outline only)
+  hood: "M7 0.9C9.6 2.2 11.6 4.6 12 7.6L12.8 13.2H1.2L2 7.6C2.4 4.6 4.4 2.2 7 0.9Z M7 4.6C5.4 4.6 4.6 6 4.6 7.8C4.6 9.6 5.6 10.8 7 10.8C8.4 10.8 9.4 9.6 9.4 7.8C9.4 6 8.6 4.6 7 4.6Z",
+} as const;
+export type MarkerKind = "vampireLive" | "vampireLast" | "humanLast";
+/** How each marker kind draws its emblem: path, filled or outlined, tint, emblem opacity, plaque iron. */
+export const MARKER_STYLE: Readonly<Record<MarkerKind, { emblem: keyof typeof MARKER_EMBLEM; fill: boolean; tint: string; alpha: number; iron: string }>> = {
+  vampireLive: { emblem: "fangs", fill: true, tint: MARKER_TINT.live, alpha: 1, iron: MARKER_PLAQUE.iron },
+  vampireLast: { emblem: "fangs", fill: false, tint: MARKER_TINT.last, alpha: 0.7, iron: MARKER_PLAQUE.ironLast },
+  humanLast: { emblem: "hood", fill: false, tint: MARKER_TINT.last, alpha: 1, iron: MARKER_PLAQUE.ironLast },
+};
+/** The emblem as a 14 x 14 SVG (reviews, DOM fallbacks): the canvas draws the same path data. */
+export function markerEmblemSvg(kind: MarkerKind, px = 14): string {
+  const s = MARKER_STYLE[kind], d = MARKER_EMBLEM[s.emblem];
+  const paint = s.fill ? `fill="${s.tint}" fill-rule="evenodd"` : `fill="none" stroke="${s.tint}" stroke-width="${MARKER_STROKE}" stroke-linejoin="round"`;
+  return `<svg viewBox="0 0 14 14" width="${px}" height="${px}" aria-hidden="true"><path d="${d}" ${paint} opacity="${s.alpha}"/></svg>`;
+}
+
+/** The bell line's 16 px iron compass glyph (art 7.2): an iron ring and four ticks, a bone needle pointing one of 8
+ *  directions (0 = north, clockwise in 45 degree steps; north up), its tail iron. No colour. */
+export const COMPASS_DIRS = ["n", "ne", "e", "se", "s", "sw", "w", "nw"] as const;
+export type CompassDir = (typeof COMPASS_DIRS)[number];
+export function compassGlyph(dir: CompassDir): string {
+  const a = COMPASS_DIRS.indexOf(dir) * 45;
+  return `<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">`
+    + `<circle cx="8" cy="8" r="6.6" fill="#1b1b1d" stroke="#3d3f42" stroke-width="1.6"/>`
+    + `<circle cx="8" cy="8" r="7.5" fill="none" stroke="${DARK}" stroke-width=".6"/>`
+    + [0, 90, 180, 270].map((t) => `<rect x="7.5" y="1.9" width="1" height="1.6" fill="#6b6e72" transform="rotate(${t} 8 8)"/>`).join("")
+    + `<g transform="rotate(${a} 8 8)"><path d="M8 2.6L9.5 8H6.5Z" fill="${BONE}"/><path d="M8 13.4L9.5 8H6.5Z" fill="#6b6e72"/></g>`
+    + `<circle cx="8" cy="8" r="1" fill="${DARK}"/></svg>`;
+}
