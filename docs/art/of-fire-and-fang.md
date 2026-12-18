@@ -1030,6 +1030,9 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
   reads slightly like a slot; break the lip with 1-2 irregular notches/overhanging rock lumps (the shade stays real:
   any lip change keeps the doorway in server shade at every bucket).
 
+
+**Ruling (coordinator, 2026-12-18): no batter debris.** No splinters or dust when a creature batters a wall; the hit shows as a wall shake only (owner rule: no unrequested indicators).
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); bear/boar/wolf
