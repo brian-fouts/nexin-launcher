@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { v2, type FeedbackKind } from '../v2/api'
 import { AliasPrompt, useIdentity } from '../v2/Identity'
 import { BODY_MAX, TITLE_MAX, feedbackErrorMessage, feedbackFormError, feedbackInput } from './feedbackLogic'
@@ -25,7 +25,10 @@ export default function FeedbackForm({ kind, gameName, onClose, namePromptOnPage
   const [body, setBody] = useState('')
   const [title, setTitle] = useState('')
   const [touched, setTouched] = useState(false)
-  const send = useMutation({ mutationFn: () => v2.feedback(feedbackInput(kind, body, title, gameName)) })
+  const [thanked, setThanked] = useState(false)
+  // Guards the same-tick double submit (click + Enter in the pitch title) before isPending re-renders.
+  const sending = useRef(false)
+  const send = useMutation({ mutationFn: (input: ReturnType<typeof feedbackInput>) => v2.feedback(input) })
   const copy = COPY[kind]
 
   if (me.isLoading) return null
@@ -38,14 +41,6 @@ export default function FeedbackForm({ kind, gameName, onClose, namePromptOnPage
       </div>
     )
   }
-  if (send.isSuccess) {
-    return (
-      <div className="v2-card" role="status">
-        <span>Thanks, {me.data.name}! We read every one.</span>
-        {onClose && <button type="button" className="v2-small" onClick={onClose}>Close</button>}
-      </div>
-    )
-  }
   const err = feedbackFormError(kind, body, title)
   return (
     <form
@@ -53,19 +48,35 @@ export default function FeedbackForm({ kind, gameName, onClose, namePromptOnPage
       className="v2-card"
       onSubmit={(e) => {
         e.preventDefault()
+        if (sending.current || send.isPending) return
         setTouched(true)
-        if (!err) send.mutate()
+        if (err) return
+        sending.current = true
+        setThanked(false)
+        send.mutate(feedbackInput(kind, body, title, gameName), {
+          // The form stays open for another one: clear only what was sent, only on a 2xx.
+          onSuccess: () => {
+            sending.current = false
+            setBody('')
+            setTitle('')
+            setTouched(false)
+            setThanked(true)
+            send.reset()
+          },
+          onError: () => { sending.current = false },
+        })
       }}
     >
       <h2 style={{ margin: 0 }}>{copy.heading(gameName)}</h2>
+      {thanked && <p role="status" style={{ margin: 0 }}>Thanks, {me.data.name}! We read every one. Send another?</p>}
       <p className="v2-muted" style={{ margin: 0 }}>
         From <strong>{me.data.name}</strong>. If we pick it up, you're credited in What's next.
       </p>
       {kind === 'pitch' && (
-        <input aria-label="Game name" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)}
+        <input aria-label="Game name" value={title} readOnly={send.isPending} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)}
           placeholder="Game name" />
       )}
-      <textarea aria-label={kind === 'pitch' ? 'Idea' : 'Feedback'} value={body} maxLength={BODY_MAX} rows={5}
+      <textarea aria-label={kind === 'pitch' ? 'Idea' : 'Feedback'} value={body} readOnly={send.isPending} maxLength={BODY_MAX} rows={5}
         style={{ width: '100%', boxSizing: 'border-box' }} onChange={(e) => setBody(e.target.value)}
         placeholder={copy.placeholder} />
       <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>

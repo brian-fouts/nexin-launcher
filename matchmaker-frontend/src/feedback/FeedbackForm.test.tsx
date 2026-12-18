@@ -50,7 +50,7 @@ describe('FeedbackForm', () => {
     renderIt(<FeedbackPage />)
     fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: '  Dark mode please  ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
-    expect(await screen.findByText('Thanks, Ann! We read every one.')).toBeTruthy()
+    expect(await screen.findByText('Thanks, Ann! We read every one. Send another?')).toBeTruthy()
     expect(feedbackPosts()).toEqual([{ path: '/feedback', body: { kind: 'platform', body: 'Dark mode please' },
       headers: expect.objectContaining({ 'Content-Type': 'application/json' }) }])
   })
@@ -92,7 +92,7 @@ describe('FeedbackForm', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play as this name' }))
     fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Hi' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
-    expect(await screen.findByText('Thanks, Bo! We read every one.')).toBeTruthy()
+    expect(await screen.findByText('Thanks, Bo! We read every one. Send another?')).toBeTruthy()
   })
 
   it.each([
@@ -119,7 +119,106 @@ describe('FeedbackForm', () => {
     fireEvent.change(screen.getByLabelText('Feedback'), { target: { value: HOSTILE } })
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
     await waitFor(() => expect(container.textContent).toContain(`Thanks, ${HOSTILE}‮!`))
+    expect(screen.getByRole('status').textContent).toBe(`Thanks, ${HOSTILE}‮! We read every one. Send another?`)
     expect(container.querySelector('img')).toBeNull()
+  })
+
+  describe('stays open after a send (feedback 86731e4c)', () => {
+    let release: (() => void) | null = null
+    let held = 0
+    function holdFeedback() {
+      release = null
+      held = 0
+      const real = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+        if (String(url).endsWith('/feedback')) {
+          held += 1
+          return new Promise<Response>((resolve) => { release = () => resolve(real(url, init)) })
+        }
+        return real(url, init)
+      }))
+    }
+
+    it('platform: empty form with the thanks line, and a second send posts the new text', async () => {
+      renderIt(<FeedbackPage />)
+      fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'First' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      expect((await screen.findByRole('status')).textContent).toBe('Thanks, Ann! We read every one. Send another?')
+      const box = screen.getByLabelText('Feedback') as HTMLTextAreaElement
+      expect(box.value).toBe('')
+      expect(screen.queryByRole('alert')).toBeNull()
+      fireEvent.change(box, { target: { value: 'Second' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      await waitFor(() => expect(feedbackPosts()).toHaveLength(2))
+      expect(feedbackPosts().map((p) => (p.body as { body: string }).body)).toEqual(['First', 'Second'])
+      await waitFor(() => expect(box.value).toBe(''))
+    })
+
+    it('pitch: clears the game name too, and Close is not called on success', async () => {
+      const onClose = vi.fn()
+      renderIt(<FeedbackForm kind="pitch" onClose={onClose} />)
+      fireEvent.change(await screen.findByLabelText('Game name'), { target: { value: 'Dice Chess' } })
+      fireEvent.change(screen.getByLabelText('Idea'), { target: { value: 'Chess with dice' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send pitch' }))
+      await screen.findByRole('status')
+      expect((screen.getByLabelText('Game name') as HTMLInputElement).value).toBe('')
+      expect((screen.getByLabelText('Idea') as HTMLTextAreaElement).value).toBe('')
+      // Cleared fields don't nag: touched is reset.
+      expect(screen.queryByRole('alert')).toBeNull()
+      expect(onClose).not.toHaveBeenCalled()
+    })
+
+    it('game: keeps its Cancel button after a send and does not close', async () => {
+      const onClose = vi.fn()
+      renderIt(<FeedbackForm kind="game" gameName="Checkers" onClose={onClose} />)
+      fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Flying kings' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      await screen.findByRole('status')
+      expect(onClose).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(onClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('two submits while pending (click + Enter in the pitch title) post once; fields are read-only meanwhile', async () => {
+      holdFeedback()
+      renderIt(<FeedbackForm kind="pitch" />)
+      const name = await screen.findByLabelText('Game name') as HTMLInputElement
+      fireEvent.change(name, { target: { value: 'Dice Chess' } })
+      fireEvent.change(screen.getByLabelText('Idea'), { target: { value: 'Chess with dice' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send pitch' }))
+      fireEvent.submit(name.form!) // Enter in the title input, same tick
+      await waitFor(() => expect(name.readOnly).toBe(true))
+      expect((screen.getByLabelText('Idea') as HTMLTextAreaElement).readOnly).toBe(true)
+      fireEvent.submit(name.form!) // and again after the re-render
+      await waitFor(() => expect(release).not.toBeNull())
+      release!()
+      await screen.findByRole('status')
+      expect(held).toBe(1)
+      expect(feedbackPosts()).toHaveLength(1)
+      expect(name.readOnly).toBe(false)
+    })
+
+    it('a 429 keeps the text, shows the retry message and no thanks line', async () => {
+      feedbackStatus = 429
+      renderIt(<FeedbackForm kind="platform" />)
+      fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Keep me' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      expect((await screen.findByRole('alert')).textContent).toMatch(/Try again in a few minutes/)
+      expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('Keep me')
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(feedbackPosts()).toHaveLength(1)
+    })
+
+    it('a network error keeps the text', async () => {
+      const real = globalThis.fetch as unknown as (url: string, init?: RequestInit) => Promise<Response>
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) =>
+        String(url).endsWith('/feedback') ? Promise.reject(new TypeError('Failed to fetch')) : real(url, init)))
+      renderIt(<FeedbackForm kind="platform" />)
+      fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Offline' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+      expect((await screen.findByRole('alert')).textContent).toMatch(/connection/)
+      expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('Offline')
+    })
   })
 })
 

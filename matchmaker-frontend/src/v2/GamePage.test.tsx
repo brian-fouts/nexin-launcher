@@ -165,7 +165,10 @@ describe('GamePage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Give feedback' }))
     fireEvent.change(await screen.findByLabelText('Feedback'), { target: { value: 'Flying kings' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
-    expect(await screen.findByText('Thanks, A! We read every one.')).toBeTruthy()
+    expect(await screen.findByText('Thanks, A! We read every one. Send another?')).toBeTruthy()
+    // The form stays open (feedback 86731e4c): empty textarea, Cancel still there.
+    expect((screen.getByLabelText('Feedback') as HTMLTextAreaElement).value).toBe('')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
     expect(calls.find((c) => c.path === '/feedback')?.body).toEqual({ kind: 'game', body: 'Flying kings', game_name: 'Checkers' })
   })
 
