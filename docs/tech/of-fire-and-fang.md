@@ -731,3 +731,11 @@ Measured (Mac, native Python 3.11, max load): night tick median 2.5-3.3 ms (nois
     seeded rate: no deaths on day 1 in the default suite, and ≤ 1/6 of vampires dead over seeds 1-30 (slow).
 - I2b applied to three more Mac timing gates (assert ~2x, print the budget): skimmer Q7 fields 50 → 100 ms,
   fangBuildings 200-changed 4 → 8 ms and one-changed 2 → 4 ms, T1 Darwin 3 → 6 ms.
+- RV5-RV7 re-review (cto 2026-12-19, at b6c1f65b): PASS. Mac native: max-load tick median 2.4-2.7 ms; wood re-pick
+  0.17 ms for all 3 nodes, sides from the process cache (0.01 ms); a nav-bump tick 4.5-4.9 ms with or without the
+  re-pick (the rest is the pre-existing nav caches, ~16 ms Pi < p99 25). RV2c holds: pick_hide warm 1.36 / after a
+  build 1.41 ms, one exact way check a tick (shared `_hide_tick` gate) worst 0.70 ms Mac (~2.4 ms Pi ≤ 4). bot_drag_spot
+  0.66-0.86 ms. All 480 fang tests pass; the 30-seed rate test is @slow.
+- RV8 Default-suite cost: a single test ≤ ~15 s Mac native is fine (deploy tests run before the lock). The N16
+  bot-hide test is 15 s native (~35 s under Docker load) and the three 6v6 seeds 12-13 s each. Next time those files
+  are touched: default = seeds 1-4 of the N16 test (≥ 4 hides, same 80% / 8 m rules), seeds 1-8 under @slow.
