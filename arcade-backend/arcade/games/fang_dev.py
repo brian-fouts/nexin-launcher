@@ -34,6 +34,47 @@ def apply(g, name):
         verify8(g)
 
 
+OPEN_R = 2.5  # verify8: a creature spawns with every cell this close walkable (verifier: a wolf wedged on the Hollow
+#              outcrop never ran off after a failed ritual)
+
+
+def is_open(g, x, y, r=OPEN_R):
+    nav = g.nav
+    n = int(math.ceil(r / nav.cell))
+    for dj in range(-n, n + 1):
+        for di in range(-n, n + 1):
+            if math.hypot(di * nav.cell, dj * nav.cell) > r + 1e-6:
+                continue
+            k = nav.cell_of(x + di * nav.cell, y + dj * nav.cell)
+            if k < 0 or not nav.walk[k]:
+                return False
+    return True
+
+
+def clear_run(g, x, y, nx, ny, m=30.0):
+    """The straight run away from the nest (where a wolf that shook off a ritual flees, FLEE_M) is walkable."""
+    a = math.atan2(y - ny, x - nx)
+    for i in range(1, int(m) + 1):
+        k = g.nav.cell_of(x + i * math.cos(a), y + i * math.sin(a))
+        if k < 0 or not g.nav.walk[k]:
+            return False
+    return True
+
+
+def open_spot(g, nx, ny, a0):
+    """Open ground 5-12 m from the nest, nearest the bearing a0 (radians): the cell centre and its OPEN_R all walkable,
+    and a clear straight run away from the nest (the flee after a failed ritual)."""
+    for r in (6.0, 8.0, 5.0, 10.0, 12.0):
+        for k in range(24):
+            a = a0 + math.radians(15.0 * ((k + 1) // 2) * (1 if k % 2 else -1))
+            c = g.nav.cell_of(nx + r * math.cos(a), ny + r * math.sin(a))
+            if c >= 0:
+                x, y = g.nav.center(c)
+                if is_open(g, x, y) and clear_run(g, x, y, nx, ny):
+                    return x, y
+    return g._walkable(nx + 6 * math.cos(a0), ny + 6 * math.sin(a0))
+
+
 def verify8(g):
     from .fang_creatures import DEN_R
     v = next((u for u in g._players() if u.kind == g.VAMPIRE), None)
@@ -41,8 +82,7 @@ def verify8(g):
         return
     nx, ny = v.nest[:2]
     for i, sub in enumerate(("wolf", "boar")):
-        a = math.pi / 2 + i * math.pi
-        x, y = g._walkable(nx + 6 * math.cos(a), ny + 6 * math.sin(a))
+        x, y = open_spot(g, nx, ny, math.pi / 2 + i * math.pi)
         c = g.spawn(g.CREATURE, g.WILD_SIDE, x, y, sub=sub)
         if c is not None:
             c.home = (x, y, DEN_R)  # it roams here, not back at its den

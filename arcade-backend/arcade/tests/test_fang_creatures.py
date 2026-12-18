@@ -640,8 +640,14 @@ def test_the_verify8_scenario_is_local_only_and_sets_up_the_step_8_checks(monkey
     assert g.scenario == "verify8"
     v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
     near = {c.sub for c in g.units.values() if c.kind == fang.CREATURE and c.side == fang.WILD
-            and math.hypot(c.x - v.nest[0], c.y - v.nest[1]) <= 10}
+            and math.hypot(c.x - v.nest[0], c.y - v.nest[1]) <= 13}
     assert {"wolf", "boar"} <= near
+    for c in g.units.values():  # open ground, not wedged on an outcrop (step 8 re-check: the wolf at the Hollow)
+        if c.kind == fang.CREATURE and c.side == fang.WILD and math.hypot(c.x - v.nest[0], c.y - v.nest[1]) <= 13:
+            assert fang_dev.is_open(g, c.x, c.y), (c.sub, c.x, c.y)
+    wolf = min((c for c in g.units.values() if c.kind == fang.CREATURE and c.sub == "wolf"),
+               key=lambda c: math.hypot(c.x - v.nest[0], c.y - v.nest[1]))
+    assert fang_dev.clear_run(g, wolf.x, wolf.y, *v.nest[:2])  # its flee from a ritual at the nest is open
     tower = next(b for b in g.buildings.values() if b.kind == "tower")
     assert tower.done and tower.post is not None and g.units[tower.post].kind == fang.SOLDIER
     h = next(u for u in g._players() if u.side == fang.HUMANS)
@@ -649,3 +655,26 @@ def test_the_verify8_scenario_is_local_only_and_sets_up_the_step_8_checks(monkey
     ex, ey, deg = row[1] / 10, row[2] / 10, row[4]
     want = math.degrees(math.atan2(v.nest[1] - ey, v.nest[0] - ex))
     assert abs((deg - want + 180) % 360 - 180) <= 1  # the trail points at the nest
+
+
+def test_the_verify8_wolf_runs_off_after_a_failed_ritual(monkeypatch):
+    """Step 8 re-check: the verify8 wolf spawned wedged against the Hollow outcrop and never ran off after a failed
+    ritual. It now spawns on open ground with a clear run away from the nest: a failed ritual sends it >= 15 m off."""
+    monkeypatch.setenv("FANG_DEV_SCENARIOS", "1")
+    g = fang.Game({"scenario": "verify8"}, random.Random(1))
+    g.add_bot(fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
+    w = min((c for c in g.units.values() if c.kind == fang.CREATURE and c.sub == "wolf"),
+            key=lambda c: math.hypot(c.x - v.nest[0], c.y - v.nest[1]))
+    v.x, v.y = v.nest[0], v.nest[1]
+    x0, y0 = w.x, w.y
+    v.act = ("ritual", w.uid)
+    g.rng.random = lambda: 0.9999  # the ritual fails
+    g.end_ritual(v, 1.0)
+    assert w.flee is not None and w.side == fang.WILD
+    for _ in range(int(12 * g.TICK)):
+        g.step(1 / g.TICK)
+    assert math.hypot(w.x - x0, w.y - y0) >= 15.0
+
