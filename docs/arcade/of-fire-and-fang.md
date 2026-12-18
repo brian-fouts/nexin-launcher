@@ -171,6 +171,8 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 ## Rules
 
 ### Decided so far
+- **Wings come after v1 (owner, 2026-12-18):** *"after is fine"*. The wings step (step 13, W1-W7) is not part of
+  v1; it is the first step after v1 ships.
 - **One weapon per soldier (owner, 2026-12-18):** *"a soldier can have: a bow, a sword, an axe, or a pike. but never
   has two"*. Every soldier carries exactly one of bow, sword, axe or pike. **They play differently (owner, 2026-12-18):**
   "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower, pike has longer reach.
