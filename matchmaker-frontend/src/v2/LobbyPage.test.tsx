@@ -475,6 +475,16 @@ describe('LobbyPage', () => {
     expect(startBtn().disabled).toBe(false)
   })
 
+  it('Of Fire and Fang: a vampire seat against bot humans at Normal gets the turtle hint in the lobby text', async () => {
+    lobbyReply = () => ({ status: 200, body: lobby({ game_id: 'of-fire-and-fang', game_name: 'Of Fire and Fang', settings: { bot_skill: 'normal' },
+      seats: grid(['Humans', 'Vampires'], 6, (t, i) => (t === 1 && i === 0 ? ME : t === 0 && i === 0 ? { name: 'Bot', bot: true } : {})),
+    }, { teams: ['Humans', 'Vampires'], per_team: [6, 6], seats: 12, bots: 'seat', bots_max: 11 }) })
+    renderPage()
+    await tick()
+    expect(screen.getByTestId('game-hint').textContent).toBe('Bots turtle: try Easy, or wait for creatures.')
+    expect(screen.getByTestId('game-hint').tagName).toBe('P')
+  })
+
   it('Skimmer deathmatch is one list of 12 with a bots count', async () => {
     lobbyReply = () => ({ status: 200, body: lobby({ game_name: 'Skimmer Skirmish', seats: grid(['Players'], 12, (_, i) => (i === 0 ? ME : {})),
       bots: 4, bots_limit: 11 }, { teams: ['Players'], per_team: [12], seats: 12, bots: 'count', bots_max: 11 }) })

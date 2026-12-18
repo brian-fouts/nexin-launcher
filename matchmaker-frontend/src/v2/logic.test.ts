@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { LobbyInfo, SessionInfo } from './api'
 import {
-  aliasError, botsAtStart, botsStepper, defaultSettings, lobbyNextPollMs, lobbyPollMs, parseRetryAfter, lobbyRowLabel, lobbyStartButton, lobbyTeamHint,
+  aliasError, botsAtStart, botsStepper, defaultSettings, lobbyNextPollMs, lobbyPollMs, parseRetryAfter, lobbyRowLabel, lobbyStartButton, lobbyTeamHint, lobbyGameHint, FANG_TURTLE_HINT,
   canRejoin, isMine, PLAYING, sessionButtons, settingsError, YOU_ARE_IN,
 } from './logic'
 
@@ -157,5 +157,20 @@ describe('launcher lobby rules', () => {
   it('lobby row label', () => {
     expect(lobbyRowLabel({ state: 'open', players: { count: 1, max: 2 } })).toBe('Lobby 1/2')
     expect(lobbyRowLabel({ state: 'starting', players: { count: 2, max: 2 } })).toBe('Starting…')
+  })
+})
+
+describe('Of Fire and Fang lobby hint (step 6 round 3)', () => {
+  const F = (humans: number[][], skill?: string) => L(humans, { game_id: 'of-fire-and-fang', settings: skill ? { bot_skill: skill } : {} }, { teams: ['Humans', 'Vampires'] })
+  it('a vampire player against bot humans at Normal or Hard is told the bots turtle', () => {
+    expect(lobbyGameHint(F([[2, 0], [1, 0]], 'normal'))).toBe(FANG_TURTLE_HINT)
+    expect(lobbyGameHint(F([[0, 0], [1, 1]]))).toBe(FANG_TURTLE_HINT) // default skill is normal
+    expect(lobbyGameHint(F([[2, 2], [1, 2]], 'hard'))).toBe(FANG_TURTLE_HINT)
+  })
+  it('no hint at Easy, with a human on the Humans side, without a vampire player, or in other games', () => {
+    expect(lobbyGameHint(F([[2, 0], [1, 0]], 'easy'))).toBe('')
+    expect(lobbyGameHint(F([[1, 0], [1, 0]], 'normal'))).toBe('')
+    expect(lobbyGameHint(F([[1, 0], [2, 0]], 'normal'))).toBe('')
+    expect(lobbyGameHint(L([[2, 0], [1, 0]], { settings: { bot_skill: 'normal' } }, { teams: ['Humans', 'Vampires'] }))).toBe('')
   })
 })

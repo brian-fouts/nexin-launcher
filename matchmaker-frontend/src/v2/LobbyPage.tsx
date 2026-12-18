@@ -5,7 +5,7 @@ import { ApiError, v2, type CreateResult, type LobbyInfo, type LobbySeat } from 
 import { settingsSummary, ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import InvitePage, { settingsText } from './InvitePage'
-import { botsStepper, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
+import { botsStepper, lobbyGameHint, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
 import { UUID_RE } from './returnTo'
 import { gamePath, inviteUrl } from './share'
 
@@ -218,6 +218,7 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
   const busy = act.isPending || !open
   const start = lobbyStartButton(l, confirming)
   const hint = lobbyTeamHint(l)
+  const gameHint = lobbyGameHint(l)
   const oneList = l.layout.teams.length === 1
   // settings by the create form's labels ("Max players: 3"), from the game's schema; raw keys only if that fails
   const game = useQuery({ queryKey: ['v2', 'game', l.game_id], queryFn: () => v2.game(l.game_id), staleTime: 5 * 60_000 })
@@ -255,6 +256,7 @@ function Lobby({ lobby: l, onLobby }: { lobby: LobbyInfo; onLobby: (l: LobbyInfo
         <p className="v2-muted" data-testid="standing">Not seated: {l.standing.join(', ')}</p>
       )}
       {hint && <p className="v2-muted" data-testid="team-hint">{hint}</p>}
+      {gameHint && <p className="v2-muted" data-testid="game-hint">{gameHint}</p>}
       {l.state === 'open' && l.layout.auto_start_when_full && (
         <p className="v2-muted">The game starts by itself when every seat is taken.</p>
       )}

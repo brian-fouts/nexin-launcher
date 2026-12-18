@@ -1338,6 +1338,20 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      They cast no shadow and add no server shade or collision (SH10 and the mask unchanged). **Gaps:** nest rock
      casts no drawn shadow and units can walk through the model's side rocks and crypt walls (both need server
      occluder boxes + an SH10 re-check); hollow-tree and cellar spots wear the nearest 4a piece.
+   - Review round 3 (game-designer N12 3b87d120 + verifier, 2026-12-18): bots feed on an animal only below 60% of
+     max blood, and only from a herd they see >= 2 of (a herd's last one only below 25%). Done means as seeded tests:
+     6v6 Normal night 1 <= 1 vampire dead; 1v1 Normal nights 1-3 alive at every dawn, no herd emptied by vampire
+     kills (seeds 1, 2); 1v1 Easy nights 1-3 alive; no engage over the threat cap. The launcher lobby says "Bots
+     turtle: try Easy, or wait for creatures." under the seats when a vampire player faces bot humans at Normal or
+     Hard. A drained body sinking under a hide has its own state (37, SINKING_DRAINED): only drained bodies wear the
+     pale look; a never-fed one sinks in its own colours. **Flags:** (1) 1v1 Easy gives 0 human feeds (strict
+     xfail): all 9 humans huddle by nightfall, so each prey's threat is >= 15 dps against the L3 cap of 8.75
+     (0.5 x 105 / 6), and the Easy huddle at the storehouse door is lit 0.6-0.9 by the starter torch at (315, 191).
+     (2) Nest occluders not built: on the 2 m nav grid (centre-in-box cells) the Hollow side rocks leave one free
+     cell column at each cave (gap 2.1 m) and the crypt walls one (inner 3.6 m, door 1 m), so a >= 2-cell entrance
+     needs the nav boxes about 1 m off the models or wider models. (3) The Hollow sleeper at the default camera
+     (17 up, 15 back: 48.6 deg from the south) lies under the cave roof (bottom 2.3 m) with the mouth facing north,
+     away from the camera: no placement inside the mouth is visible; the mouth would have to face south.
 6b. **Build mode: rotate, repeat, grey out** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner
    2026-12-18, two asks (Owner answers). Today R turns only walls/gates and nothing tells the player; a poor tile is
    drawn `poor` but a click still picks it and shuts the popover; a placement drops the pick unless Shift is held.

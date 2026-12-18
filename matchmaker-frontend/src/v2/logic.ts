@@ -174,6 +174,19 @@ export function lobbyTeamHint(l: LobbyInfo): string {
   return `${h.map((n, t) => sideText(n, b[t])).join(' vs ')}: ${side} is weaker.`
 }
 
+/** A game's own lobby advice (Of Fire and Fang step 6 round 3, game-designer N12): vampire players against a bot
+ * village at Normal or Hard meet a lit huddle that never leaves the light before creatures arrive, so the lobby says
+ * so. Empty otherwise. */
+export const FANG_TURTLE_HINT = 'Bots turtle: try Easy, or wait for creatures.'
+export function lobbyGameHint(l: LobbyInfo): string {
+  if (l.game_id !== 'of-fire-and-fang') return ''
+  const skill = String(l.settings?.bot_skill ?? 'normal')
+  if (skill === 'easy') return ''
+  const v = l.layout.teams.indexOf('Vampires'), h = l.layout.teams.indexOf('Humans')
+  if (v < 0 || h < 0) return ''
+  return humansPerTeam(l)[v] > 0 && humansPerTeam(l)[h] === 0 ? FANG_TURTLE_HINT : ''
+}
+
 /** The host's bots stepper (count layouts, e.g. Bling: at most 8 - seated humans; the server sends the limit). */
 export function botsStepper(l: LobbyInfo): { value: number; min: number; max: number } {
   return { value: l.bots, min: 0, max: Math.max(l.bots, l.bots_limit) }
