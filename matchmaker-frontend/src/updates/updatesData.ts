@@ -63,8 +63,8 @@ export const UPDATES: Record<string, Updates> = {
   },
   'Of Fire and Fang': {
     next: [
-      'Vampires feed, level up, burn in sun',
-      'Vampires sleep in nests, hide kills',
+      'Vampires feed, burn, sleep, hide kills',
+      'Rotate buildings while placing them',
       'Enchanted beasts serve vampires by day',
       'Missing townsfolk get noticed',
       'Workers and soldiers follow your hero',
