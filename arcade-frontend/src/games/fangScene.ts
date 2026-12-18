@@ -428,8 +428,8 @@ export class FangScene {
 
   /** The nest models (art 6.5: the Terrain page's 4a pieces, fangLand nestParts on flat ground) at the map's nest
    *  spots, each turned so its mouth faces out (fangNests) and placed so the server's spot is the sleeper's place deep
-   *  in the mouth. They cast nothing (SH7: the server's shade there is the roofed cover rule, unchanged) and receive
-   *  the scene's shadows; one model is built per kind and shared by its spots. */
+   *  in the mouth. They cast and receive the scene's shadows (the sleeper lies in drawn shade: the server's roofed
+   *  cover rule there, plus the nest boxes, fangNests.nestOccluders); one model is built per kind and shared. */
   readonly nests: NestPlace[] = nestPlaces();
   private buildNests() {
     const built = new Map<NestModel, { group: THREE.Group; shape: ReturnType<typeof nestParts> }>();
@@ -460,7 +460,10 @@ export class FangScene {
       g.userData.nest = p;
       root.add(g);
     }
-    this.keep(root, false); // receive only (clones share geometry and materials: kept once each by Set below)
+    // art 6.5 ruling (2026-12-18, shade beats seeing the sleeper): the rock, walls and roof cast, so the sleeper deep
+    // inside lies in drawn shade (the server's cover rule there); the dark inner shells (BackSide) never cast
+    this.keep(root, true); // clones share geometry and materials: kept once each by Set below
+    root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).side === THREE.BackSide) m.castShadow = false; });
     this.owned = [...new Set(this.owned)];
   }
 

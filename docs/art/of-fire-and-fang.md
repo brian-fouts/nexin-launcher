@@ -732,6 +732,12 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   to 50 deg, so whatever the camera sees through a south mouth is within 1.4 deg of that sun's line. A sleeper the
   camera can see is lit by the noon sun unless something casts on it from outside that plane. I chose a visible
   sleeper. The models cast nothing, and the server's cover rule keeps the spot shaded.
+- **6.5 round 2 shipped (artist, 2026-12-18, shade wins):** Hollow sleeper at local z -5.4 (cave 7.6 m deep, capstone
+  lower and longer, back rock moved back), Crypt sleeper at z -4.8 with the front wall kept above the breach from 2.2 m;
+  the noon sun (south, 50°) stops >= 2.3 m short of each sleeper's feet (fangNestParts test). Inner shells darker
+  (#3c3836 / #2e2a28, not the ground). The nest models now cast shadows (fangScene.buildNests; BackSide shells never).
+  NEST_BOXES / nestOccluders updated. With the old map shade boxes (keepOld) the old rock (A) and ruin (B) hide the
+  mouths from the camera at every hour: the level-designer's call.
 - **Step 6 leftovers (artist, 2026-12-18):** `hide-drag` is no longer grounded per key. It is lowered 22.8 cm as a
   whole, so the hips track the source (0.2-0.4 cm) and the feet stay at 0-3.7 cm. Neck stain roughness is 0.85
   (matte, dried). The Menagerie body pales over the first half of the feed. A 1-2-1 key filter (3 passes) runs over

@@ -51,17 +51,30 @@ describe("nest pieces in the game (art 6.5)", () => {
         const pos = m.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
           p.fromBufferAttribute(pos, i);
-          if (p.y > 2.4 || p.y < 0.05) continue; // overhead roof / buried
+          if (p.y > 2.1 || p.y < 0.05) continue; // overhead (roof, the wall over the breach: 2.2 m head room) / buried
           // the lane: 2.1 m either side of the middle, from the sleeper out past the mouth
           if (p.z > shape.sleep.z - 0.5 && p.z < 3) expect(Math.abs(p.x), `${kind} vertex in the way in at ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).toBeGreaterThanOrEqual(2.1);
           // blocking geometry near the lane sits in a box (strays farther out are decoration)
-          if (Math.abs(p.x) < 6.0 && p.z > -8.3 && p.z < 0.4 && p.y > 0.5) {
+          if (Math.abs(p.x) < 6.0 && p.z > -11.6 && p.z < 0.4 && p.y > 0.5) {
             const inBox = boxes.some(([x0, z0, x1, z1]) => p.x > x0 - 0.3 && p.x < x1 + 0.3 && p.z > z0 - 0.3 && p.z < z1 + 0.3);
             expect(inBox, `${kind} vertex ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)} outside its boxes`).toBe(true);
           }
         }
       }
       expect(-shape.sleep.z).toBeGreaterThanOrEqual(1.5); // the mouth is at z = 0
+    });
+  }
+  for (const kind of ["hollow", "crypt"] as const) {
+    it(`${kind}: the noon sun (due south, 50 deg) stops >= 2 m short of the sleeper's feet (art 6.5 ruling: shade wins)`, () => {
+      const { meshes, shape } = build(kind, true);
+      const ss = solid(meshes);
+      ss.forEach((m) => { (m.material as THREE.Material).side = THREE.DoubleSide; m.updateMatrixWorld(); });
+      const rc = new THREE.Raycaster(), sun = new THREE.Vector3(0, Math.sin((50 * Math.PI) / 180), Math.cos((50 * Math.PI) / 180));
+      for (let z = shape.sleep.z + 0.9 + 2.0; z >= shape.sleep.z - 0.9; z -= 0.2)
+        for (const x of [-0.4, 0, 0.4]) {
+          rc.set(new THREE.Vector3(x, 0.3, z), sun);
+          expect(rc.intersectObjects(ss).length, `${kind} lit at x ${x} z ${z.toFixed(1)}`).toBeGreaterThan(0);
+        }
     });
   }
 });

@@ -203,8 +203,8 @@ export type Piece = {
 export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
 /** Art 6.5 / N12 (2026-12-18): the nests widened for two attackers abreast, mouths toward the game camera. */
 const NEST_REVIEW: Partial<Record<FangKind, string>> = {
-  hollow: 'art 6.5: side rocks 4.5 m apart and a 4.6 m cave under a higher shelf (two attackers abreast); in the game the mouth faces south, toward the camera',
-  crypt: 'art 6.5: the front wall broken out 4.3 m wide, the nave 5 m wide, both roof halves over the sleeper; in the game the breach faces south, toward the camera',
+  hollow: 'art 6.5 round 2 (shade wins): the sleeper lies 5.4 m in, under a longer, lower capstone; the noon sun stops 2.8 m short of its feet and the cave walls are darker',
+  crypt: 'art 6.5 round 2 (shade wins): the wall still stands over the 4.3 m breach (2.2 m head room) and the sleeper lies 4.8 m in, 2.3 m past the noon sun; darker inside',
 }
 const FANG_REVIEW = 'shadows you can hide in (1.4a): step Dawn to Dusk, tree and wall shade must read at every sun angle; then Night'
 

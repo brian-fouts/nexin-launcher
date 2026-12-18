@@ -101,20 +101,21 @@ export type NestSink = {
 /** A nest's shape in its own frame: where a sleeper lies (on the ground, deepest in the mouth) and the mouth's
  *  outward direction (x, z): the game turns and places the model by these (art 6.5). */
 export type NestShape = { sleep: THREE.Vector3; mouth: THREE.Vector2; plateC: THREE.Vector3; flat: THREE.Vector3 }
-const CRYPT = { W: 6.0, D: 7.0, T: 0.5, breach: 4.3, z0: 0, floor: -1.6, top: 1.7 } // the crypt's broken front at z0, the body runs north
+const CRYPT = { W: 6.0, D: 7.0, T: 0.5, breach: 4.3, lip: 2.2, z0: 0, floor: -1.6, top: 1.7 } // the crypt's broken front at z0, the body runs north
 /** The Hollow's rocks [x, y, z, rx, ry, rz, seed] (rockGeometry is radius 1): two side rocks 4.5 m apart, the roof
  *  shelf on them, the back rock, two strays. */
 const HOLLOW_ROCKS: [number, number, number, number, number, number, number][] = [
-  [-4.3, 1.5, -2.6, 1.9, 2.7, 2.8, 22], [4.3, 1.4, -2.4, 1.9, 2.6, 2.7, 66], [0, 2.0, -6.0, 5.6, 3.2, 2.2, 88],
-  [0, 4.1, -3.2, 5.4, 0.9, 3.0, 44], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
+  [-4.3, 1.3, -3.8, 1.9, 2.5, 4.0, 22], [4.3, 1.2, -3.6, 1.9, 2.4, 3.9, 66], [0, 1.4, -9.4, 5.6, 3.2, 2.2, 88],
+  [0, 2.95, -4.0, 5.6, 0.95, 4.8, 44], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
 ]
-/** Where the sleeper lies in each piece (local z; the mouth opens toward +z): >= 1.5 m inside the mouth (art 6.5). */
-const HOLLOW_SLEEP_Z = -1.9, CRYPT_SLEEP_Z = -2.4
+/** Where the sleeper lies in each piece (local z; the mouth opens toward +z): deep under the capstone / roof, its feet
+ *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
+const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8
 export const NEST_SLEEP = { hollow: HOLLOW_SLEEP_Z, crypt: CRYPT_SLEEP_Z }
 /** The pieces' blocking footprints in their own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
  *  [x0, z0, x1, z1, h]. The roof shelf and the crypt roof are overhead (never boxes): the way in stays open. */
 export const NEST_BOXES: Record<'hollow' | 'crypt', [number, number, number, number, number][]> = {
-  hollow: [[-6.25, -5.9, -2.25, 0.0, 5.0], [2.25, -5.1, 6.25, 0.35, 5.0], [-5.6, -8.05, 5.35, -3.8, 5.3]],
+  hollow: [[-6.25, -8.5, -2.25, -0.1, 4.3], [2.25, -7.5, 6.25, 0.35, 4.3], [-5.65, -11.45, 5.35, -7.2, 5.2]],
   crypt: [[-3.0, -7.0, -2.5, 0, 3.9], [2.5, -7.0, 3.0, 0, 3.6], [-3.0, -7.0, 3.0, -6.5, 3.8], [-3.0, -0.5, -2.15, 0, 2.8], [2.15, -0.5, 3.0, 0, 2.1], [3.0, -3.6, 5.0, -1.2, 1.2]],
 }
 /** The game's deep-wood lift: on the map's flat ground (no pit) the plate and trunk stand this much higher, so the
@@ -133,9 +134,9 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   const rock = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
   sink.rocks(HOLLOW_ROCKS, rock)
   // the inside of the cave: its walls and roof seen through the mouth, darker (no sky reaches in)
-  const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#6a6460', key: 'rock-inner' })
+  const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#3c3836', key: 'rock-inner' })
   cave.side = THREE.BackSide
-  sink.mesh(new THREE.BoxGeometry(4.6, 3.4, 4.4).translate(0, 1.6, -3.4), cave, false)
+  sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
@@ -151,6 +152,8 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // what is left of the front wall: a broken stub at each corner, outside the breach
   wall(-(B + W / 2) / 2, z0 - T / 2, W / 2 - B, T, floor - 0.4, top - 0.5, 47, 1.0)
   wall((B + W / 2) / 2, z0 - T / 2, W / 2 - B, T, floor - 0.4, top - 1.2, 49, 1.0)
+  // the wall still standing over the breach (it gave way below, 2.2 m up): the noon sun stops 1.9 m inside
+  wall(0, z0 - T / 2, W - 0.2, T, floor + CRYPT.lip, top + 0.9, 50, 0.3) // up into the gable, under the roof
   // roof: both halves of the gable from the front wall back; the east half broken short (the north-east corner is
   // open to the sky), a fallen slab leaning on the east wall outside
   g.push(roughBox(W / 2 + 0.5, 0.26, D * 0.92, 55, 0.05).rotateZ(0.42).translate(-W / 4 - 0.05, top + 0.55, z0 - D * 0.46))
@@ -161,7 +164,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   if (!game) { wall(-1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 59, 0.15); wall(1.05, z0 + 1.7, 0.4, 3.4, -2.0, 0.25, 61, 0.15) }
   sink.mesh(mergeGeometries(g.map((x) => (x.index ? x.toNonIndexed() : x)).map((x) => { x.deleteAttribute('uv'); return x }))!.translate(0, up, 0), stone)
   g.forEach((x) => x.dispose())
-  const dark = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#4a4644', key: 'crypt-inner' })
+  const dark = triplanarMaterial(tex, 'crypt_diff.jpg', 'crypt_nor.jpg', 2.5, { tint: '#2e2a28', key: 'crypt-inner' })
   dark.side = THREE.BackSide
   sink.mesh(new THREE.BoxGeometry(W - 1.0, top - floor + 0.2, D - 1.0).translate(0, (top + floor) / 2 + up, z0 - D / 2), dark, false)
   // rubble from the breach, either side of the way in (never in it)
