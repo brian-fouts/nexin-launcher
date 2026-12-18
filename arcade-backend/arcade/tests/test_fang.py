@@ -10,7 +10,7 @@ import time
 import pytest
 
 from arcade import catalog
-from arcade.games import fang, fang_maps, fang_sun
+from arcade.games import fang, perception, fang_maps, fang_sun
 from arcade.tests.timing import cpu_ms
 
 
@@ -269,22 +269,27 @@ def test_humans_see_forty_metres_by_day_but_at_night_only_a_vampire_in_torchligh
             g.kill(u.uid)
     h, v = place(g, "h0", 300, 300), place(g, "v0", 335, 300)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.uid in uids(g.view("h0"))  # day, in the sun, 35 m
     g.t = 320.0
     g.step(0.0)
     place(g, "h0", 300, 300), place(g, "v0", 335, 300)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert g.phase == "night" and v.uid not in uids(g.view("h0"))  # 35 m in the dark: unseen
     place(g, "v0", 302, 300)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.uid not in uids(g.view("h0"))  # owner 2026-12-17: in the dark, even 2 m away, a vampire goes unseen
     lx, ly = g.lights[0][:2]
     place(g, "v0", lx + 2, ly)
     place(g, "h0", lx + 27, ly)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.lit and v.uid in uids(g.view("h0"))  # in a torch pool, 25 m off
     place(g, "h0", lx + 36, ly)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.uid not in uids(g.view("h0"))
 
 
@@ -294,6 +299,7 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
     place(g, "h0", 298, 447)
     place(g, "h1", 120 + 5, 120 + 5)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert g.phase == "day" and g.shaded(v.x, v.y)
     assert v.light == pytest.approx(fang.DEEP_LIGHT) and fang.SHADE_LIGHT < fang.T_DETECT
     for pid in ("h0", "h1"):
@@ -303,6 +309,7 @@ def test_a_vampire_hiding_in_shadow_next_to_a_human_is_left_out_of_their_view():
     place(g, "v0", 354, 215)  # out on sunlit open ground, 5 m from the hero
     place(g, "h0", 359, 215)
     g._sight()
+    g.look_now()  # step 7: a player sees through its own eyes, updated in slices (cto K5)
     assert v.light == fang.SUN_LIGHT and v.uid in uids(g.view("h0"))
     # the vampire's own side still sees it, and it sees the humans by its night vision rule
     assert v.uid in uids(g.view("v0"))
@@ -330,6 +337,7 @@ def test_vampires_see_at_night_almost_as_humans_do_by_day():  # owner 2026-12-17
     place(g, "v0", 300, 300)
     h = place(g, "h0", 338, 300)
     g._sight()
+    g.look_now()
     assert h.uid in uids(g.view("v0"))
     assert g.sight_range(fang.VAMPIRES) >= 0.9 * fang.SIGHT[fang.HUMANS]["day"]["see"]
     assert g.sight_range(fang.HUMANS) == fang.SIGHT[fang.HUMANS]["night"]["see"] < g.sight_range(fang.HUMANS, lit=True)
@@ -418,8 +426,11 @@ def test_fang_tick_at_max_load():
     assert g.phase == "night" and len(g.lights) == 32 and len(g.buildings) == 200
     assert sum(1 for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)) == 60
     assert med <= 20.0  # CI
-    if platform.system() == "Darwin":  # the owner's Mac (cto T1, step 6b round 3: 2.47 ms median when built)
-        assert med <= 4.0
+    for _ in range(8):
+        g.step(1 / g.TICK)
+    assert 0 < g.rays_peak <= perception.MAX_RAYS  # cto K5: <= 1 500 LOS walks a tick (step 7: 2.15 ms, 12 rays)
+    if platform.system() == "Darwin":  # the owner's Mac (cto T1; step 7 with per-player knowledge: 2.15 ms median)
+        assert med <= 3.0
 
 
 def test_dark_way_equals_the_2_m_sampled_torch_light_and_costs_under_0_2_ms_a_think():  # cto T1, step 6b round 3

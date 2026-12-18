@@ -17,6 +17,7 @@ from .base import BaseGame, clamp, num
 from .fang_sunrules import REVEAL_RANGE, SunRules
 from .fang_vampire import VampireCore
 from .fang_village import Building, Village
+from .perception import Perception
 
 # --- sides, kinds, settings -------------------------------------------------------------------------------------------
 HUMANS, VAMPIRES, WILD = 0, 1, 2
@@ -170,7 +171,7 @@ class Unit:
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
-class Game(VampireCore, SunRules, Village, BaseGame):
+class Game(Perception, VampireCore, SunRules, Village, BaseGame):
     TICK = 20  # cto T1
     STATIC_MIN_S = 0.5  # RO4: a viewer's static (buildings, lights) is resent at most twice a second (room.py)
     SEND_EVERY = 2
@@ -183,6 +184,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
     STAG, HIND = STAG, HIND
     MAX_EVIDENCE = MAX_EVIDENCE
     T_DETECT, GRID = T_DETECT, GRID
+    REVEAL_RANGE = REVEAL_RANGE
     starter_torches = staticmethod(starter_torches)
     MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS = MAX_VILLAGERS, MAX_BUILDINGS, MAX_LIGHTS
 
@@ -228,6 +230,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self._village_init()
         self._sun_init()
         self._vampire_init()
+        self._perception_init()  # step 7: per-player knowledge (perception.py)
 
     # ------------------------------------------------------------ players (room.py: seat / add_bot(team) / add_player)
     def add_player(self, pid, name):
@@ -467,6 +470,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
             self.vampire_step(dt)
         spent = self.shade.spent
         self._sight()
+        self.perceive()  # step 7: one slice of the players' eyes, towers, reports, notices (K1/K4/K5, CL6)
         t0 = time.perf_counter()
         self._sun_units(dt)  # SH5 look-ahead / retreat / grace, burn seconds (fang_sunrules)
         self.shade_ms = 1000 * (shade_s + time.perf_counter() - t0 + self.shade.spent - spent)
@@ -893,7 +897,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         if "to" in e:  # one player's own answer (a refused placement's reason)
             return e["to"] == pid
         if k == "arrow":
-            return me.side == HUMANS or e.get("a") in self.seen[me.side] or e.get("tg") == me.uid
+            return me.side == HUMANS or e.get("a") in self.live_ids(pid) or e.get("tg") == me.uid
         if "side" in e:
             return e["side"] == me.side
         return False
@@ -910,18 +914,26 @@ class Game(VampireCore, SunRules, Village, BaseGame):
             # ("Watch bots") or a match that is over; else the clock alone (a second account must not spot vampires)
             rows = [x for u in self.units.values() if not u.hidden for x in u.row()] if self.result or self.bots_only() else []
         else:
-            seen = self.seen[me.side] | self.private.get(me.uid, set())  # + reveals to my own character only (CL2)
-            rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or u.uid in seen)
+            # step 7 (K1): enemies only as this player's own eyes see them now (hero / vampire + its creatures, manned
+            # towers; a reveal to my own character only, CL2), never a teammate's or a townsperson's sight; bodies
+            # as the side sees them (evidence, step 8)
+            live = self.live_ids(pid)
+            bodies = self.seen[me.side]
+            rows = [x for u in self.units.values() if not u.hidden and (u.side == me.side or (
+                    u.uid in live if u.alive else u.uid in bodies))
                     for x in (self.body_row(u, me.side) if not u.alive else u.row())]
             if me.side == HUMANS and self.ghosts:
                 rows += self.ghost_rows()
         out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
         if me is not None:
+            out["k"] = self.markers(pid, live)  # last-known entries (greyed edge plaques), nearest first
             out["me"] = {"id": me.pid, "u": me.uid, "side": me.side, "hp": round(me.hp), "max": me.max, "alive": me.alive}
             if me.side == HUMANS:
                 out.update(self.village_view())  # stock, villagers, berry bushes (humans only)
-                out["me"]["fol"] = len(self.followers(me))  # 6c: the status slot's follower count (own units, FO3)
+                # 6c: the status slot's follower count (own units); step 7 FO3: one who fell out of every human's
+                # sight still counts until its missing notice reaches this player
+                out["me"]["fol"] = len(self.followers(me)) + self.lost_count(me)
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
@@ -935,7 +947,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
                 if me.retreat is not None:
                     out["me"]["retreat"] = True
         if me is not None:
-            sun = self.sun_rows(self.seen[me.side] | {me.uid} | ({u.uid for u in self.units.values() if u.side == me.side}))
+            sun = self.sun_rows(live | {me.uid} | ({u.uid for u in self.units.values() if u.side == me.side}))
             if sun:
                 out["sun"] = sun  # step 6: burning vampires in view, [uid, sun seconds x 10] (art 6.2 smoke)
         return out

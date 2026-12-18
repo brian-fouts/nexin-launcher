@@ -6,12 +6,13 @@
 // hero places it (R turns walls and gates, Esc drops the pick); the command bar gives orders to the villagers near you
 // (F follow, G gather, E build sites, H hold, Q ring the bell); food, water, wood and stone sit in the top bar; the
 // first match's hints in the bottom panel's hint slot. Nothing is drawn over the 3D view but the popover.
+import { INFO_HOLD_MS, PlaqueFades, bellLine, calm, drawPlaque, noticeLine, placePlaques, plaqueWants, reportLine, type InfoLine, type KnowRow } from "./fangKnow";
 import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
-import { ClientClock, FANG_MAP_HASH, HUMANS, blendUnits, fangViewer, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
+import { ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
 /** The map's nest spots (the Nest tile dims away from them). */
@@ -67,7 +68,12 @@ export default function fang(c: GameCtx): GameClient {
   let levelSeen: number | undefined;
   let note: string | null = null;
   let noteAt = 0;
-  const say = (t: string) => { note = t; noteAt = performance.now(); };
+  let noteLook: InfoLine | null = null; // step 7: an info line's tint / glyph (bell, report, missing, back)
+  let noteHold = 4000;
+  const say = (t: string, line: InfoLine | null = null, hold = 4000) => { note = t; noteAt = performance.now(); noteLook = line; noteHold = hold; };
+  const sayLine = (l: InfoLine, hold = INFO_HOLD_MS) => say(l.text, l, hold);
+  let known: KnowRow[] = []; // step 7: this player's last-known entries (the view's "k")
+  const fades = new PlaqueFades();
   let hintsOn = (() => { try { return !window.localStorage?.getItem(HINTS_DONE); } catch { return true; } })();
   const human = () => isPlayer && me?.side === HUMANS && !!me?.alive;
 
@@ -235,6 +241,7 @@ export default function fang(c: GameCtx): GameClient {
       speed = g.speed ?? speed;
       clock.sync(g.clock ?? 0, now);
       me = g.me ?? null;
+      known = g.k ?? [];
       village = villageOf(g.r);
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       snaps.push({ u: unitRows(g.u), me: g.me }, now);
@@ -249,7 +256,9 @@ export default function fang(c: GameCtx): GameClient {
         if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
         if (e.k === "phase") ui.phase(e.p, side);
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
-        else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) ui.note("The alarm bell rings: a vampire was seen", "warn", "bell"); }
+        else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) sayLine(bellLine(e)); } // K4: a direction only
+        else if (e.k === "report") sayLine(reportLine(e));
+        else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
         else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
         else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t); } // 6c: the HUD hint slot, never over the view
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
@@ -277,13 +286,15 @@ export default function fang(c: GameCtx): GameClient {
       ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null);
       const [phase, , day] = clockAt(t, speed);
       if (hintsOn && day >= 2 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
-      if (note && now - noteAt > 4000) note = null; // a placement note stays 4 s
+      if (note && now - noteAt > noteHold) { note = null; noteLook = null; } // a placement note stays 4 s, an info line 8 s
+      const infoLook = noteLook && note === noteLook.text ? (noteLook.text.startsWith("Bell:") && now - noteAt > 4000 ? calm(noteLook) : noteLook).look : null;
       if (human() && village) {
         const built: Record<string, number> = {};
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
-        ui.hint(buildHint(note, bm.picked, hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null));
-      } else ui.hint(isPlayer && me && me.side !== HUMANS ? note : null); // the vampire's info slot
+        const text = buildHint(note, bm.picked, hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) : null);
+        ui.hint(text, text === note ? infoLook : null);
+      } else ui.hint(isPlayer && me && me.side !== HUMANS ? note : null, infoLook); // the vampire's info slot
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }
       const [a, b, k] = pair;
@@ -301,6 +312,13 @@ export default function fang(c: GameCtx): GameClient {
       scene.village.setGhost(s ? bm.picked : null, s?.f ?? null, bm.f, poor);
       scene.draw(now, dt, units, look, fangViewer(me, factor(speed), sun, HUMANS));
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
+      if (isPlayer && me && hero) { // step 7 edge plaques: canvas edge only, from this player's own view (K1)
+        const live: [number, number, number, number][] = [];
+        for (const u of units) if (u.kind === KIND.vampire && !isBody(u.state)) live.push([u.uid, u.kind, u.x, u.y]);
+        const wants = plaqueWants(me.side, me.side === HUMANS ? live : [], known, hero.x, hero.y);
+        fades.update(placePlaques(wants, (x, y) => scene.screenOf(x, y, w, h), w, h), now / 1000, dt);
+        for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
+      }
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
       (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
       (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)

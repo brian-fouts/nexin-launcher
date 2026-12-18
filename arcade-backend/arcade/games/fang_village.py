@@ -896,6 +896,8 @@ class Village:
             for bid, uid in list(self._upgrading.items()):
                 v, b = self.units.get(uid), self.buildings.get(bid)
                 if b is None or v is None or not v.alive or not (v.job == ("upgrade", bid) or ("upgrade", bid) in v.errands):
+                    if (v is None or not v.alive) and not self._refund_known(uid):
+                        continue  # FO3 (step 7): the stone comes back once the player learns the follower is gone
                     del self._upgrading[bid]
                     if b is not None and not b.stone:
                         self.res["stone"] += UPGRADE[b.kind][0]
@@ -1389,14 +1391,20 @@ class Village:
                 continue
             for e in foes:
                 if math.hypot(e.x - b.cx, e.y - b.cy) <= BELL_SEE + 40.0 and any(self.sees(v, e) for v in ears):
-                    self.ring(b)
+                    self.ring(b, foe=e)
                     break
 
-    def ring(self, b, force=False):
+    def ring(self, b, force=False, foe=None):
+        """Step 7 (K4): heard by the human players in earshot as a direction toward `foe` only (perception)."""
         if not force and self.t - b.bell_at < BELL_CD * fang_maps.time_factor(self.speed):
             return
         b.bell_at = self.t
-        self.emit("bell", b=b.bid, x=b.cx, y=b.cy, side=HUMANS)
+        self.bell_heard(b, foe)
+
+    def _refund_known(self, uid):
+        """FO3: the paying player is the fallen follower's hero's; known once seen dead or its notice reached them."""
+        hero = self.units.get(self.lost.get(uid, -1))
+        return hero is None or hero.pid is None or self.death_known_to(hero.pid, uid)
 
     # ------------------------------------------------------------------------------------------- the human view
     def village_view(self):

@@ -48,6 +48,9 @@ export interface HudOptions {
  *  tooltip only (docs/art/arcade-hud.md "Camera jump buttons"). */
 export interface JumpButton { key: string; hot: string; title: string; svg: string; onClick: () => void }
 
+/** A game hint's look (Fang step 7, art 7.2): a tint from the HUD palette and an optional leading 16 px glyph. */
+export interface HintLook { tone?: "danger" | "brass" | "bone"; svg?: string }
+
 export class Hud {
   readonly bar: CommandBar;
   readonly top = document.createElement("div");
@@ -61,6 +64,8 @@ export class Hud {
   private tipEl: HTMLDivElement;
   private hintText = ""; // what the hint row shows when no tip is up: the game's hint, or a clipped status instruction
   private gameHint = "";
+  private gameLook: HintLook | null = null; // the game hint's tint and leading glyph (Fang step 7 info lines)
+  private lookKey = "";
   private strip = { cue: "", hint: "" }; // instructions the 2-line status strip clipped (log games): the hint row shows them
   private boardKey = "";
   private unitsKeyShown = "";
@@ -558,14 +563,32 @@ export class Hud {
     if (!this.tipShowing && this.tipEl.textContent === this.hintText) return;
     this.writes.hint++;
     this.tipEl.classList.remove("show");
-    this.tipEl.textContent = this.hintText; // the game's standing hint comes back
+    this.writeHint(); // the game's standing hint comes back
+  }
+
+  /** The standing hint into the row: its text, and (a game's info line) a tint and a trusted constant SVG glyph. */
+  private writeHint() {
+    const look = this.hintText && this.hintText === this.gameHint ? this.gameLook : null;
     this.tipEl.title = this.hintText;
+    if (look?.svg) {
+      const g = document.createElement("span");
+      g.className = "hud-hint-glyph";
+      g.innerHTML = look.svg; // constant icon markup from the game's icon module, never player text
+      const t = document.createElement("span");
+      t.textContent = this.hintText;
+      this.tipEl.replaceChildren(g, t);
+    } else {
+      if (this.tipEl.children.length) this.tipEl.replaceChildren();
+      this.tipEl.textContent = this.hintText;
+    }
+    this.tipEl.setAttribute("data-tone", look?.tone ?? "");
   }
 
   /** The hint row's standing text (Castle's "B: Build menu ..."): shown whenever no one-time tip is up. Written only
    *  on change. */
-  hint(text: string) {
+  hint(text: string, look?: HintLook | null) {
     this.gameHint = text;
+    this.gameLook = look ?? null;
     this.paintHint();
   }
 
@@ -573,17 +596,20 @@ export class Hud {
    *  clipped ("U: shop"), else the game's hint, else the selection's clipped hint line. Written only on change. */
   private paintHint() {
     const text = this.strip.cue || this.gameHint || this.strip.hint;
-    if (text === this.hintText) return;
+    const lk = text === this.gameHint && this.gameLook ? `${this.gameLook.tone ?? ""}|${this.gameLook.svg ?? ""}` : "";
+    if (text === this.hintText && lk === this.lookKey) return;
     this.hintText = text;
+    this.lookKey = lk;
     if (this.tipShowing) return; // a tip is up: the hint shows once it goes
     this.writes.hint++;
-    this.tipEl.textContent = text;
-    this.tipEl.title = text;
+    this.writeHint();
   }
 
   private putTip(text: string, id: string, onFull?: () => void, onCut?: () => void) {
     this.slot.show(id, onFull, onCut);
     this.writes.hint++;
+    if (this.tipEl.children.length) this.tipEl.replaceChildren(); // a game info line's glyph goes with it
+    this.tipEl.setAttribute("data-tone", "");
     this.tipEl.textContent = text;
     this.tipEl.title = text; // the row ellipsizes; the full tip on hover
     this.tipEl.classList.add("show");

@@ -148,6 +148,13 @@
   background: var(--hud-recess); box-shadow: inset 1px 1px 2px rgba(0,0,0,.75), inset -1px -1px 0 rgba(228,218,196,.06); }
 .hud-hint.show { color: var(--hud-text); cursor: pointer; box-shadow: inset 2px 0 0 var(--hud-brass), inset 1px 1px 2px rgba(0,0,0,.75);
   animation: hud-hint-in .18s ease-out 1; }
+.hud-hint[data-tone="danger"] { color: var(--hud-danger-text); }
+.hud-hint[data-tone="brass"] { color: var(--hud-brass-hi); }
+.hud-hint[data-tone="bone"] { color: var(--hud-text); }
+.hud-hint-glyph { display: inline-block; width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
+.hud-hint-glyph svg { display: block; }
+.hud-sel-row b[data-tone="moss"] { color: #6f8a4a; }
+.hud-sel-row b[data-tone="rust"] { color: var(--hud-danger-text); }
 @keyframes hud-hint-in { from { opacity: 0; } to { opacity: 1; } }
 .cmdbar-status:empty { display: none; }
 /* the bottom-panel message log (Hud opts.log; docs/art/arcade-hud.md "Bottom-panel message log", CTO G1): the left

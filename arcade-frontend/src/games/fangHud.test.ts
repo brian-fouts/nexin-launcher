@@ -3,11 +3,13 @@
 // nothing is added to the stage over the 3D view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, vampireInfo } from "./fangHud";
+import { FangHud, burnLine, vampireInfo, vampireRows } from "./fangHud";
+import { bellLine, noticeLine, reportLine } from "./fangKnow";
+import { selectionHtml } from "./hudLogic";
 import { buildHint } from "./fangBuildMode";
 import { DAY_S } from "./fangSun";
 import { STOCK_ICON, STOCK_KEYS, villageOf } from "./fangVillage";
-import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
+import { FANG_ICON, ORDER_ICON, PHASE_FRAME, VAMPIRE_ICON, bloodTube, compassGlyph, xpPips } from "./fangIcons";
 
 describe("Of Fire and Fang's HUD slots", () => {
   let dom: MiniDom, hud: any, clock: number;
@@ -261,6 +263,30 @@ describe("Of Fire and Fang's HUD slots", () => {
     }
     expect(bloodTube(0)).not.toContain("fang-blood)\""); // empty: no fill rect
     expect(bloodTube(0.51)).toBe(bloodTube(0.5)); // quantised: few rebuilds
+  });
+
+  it("step 7: bell, report and missing / back lines land in the bottom panel's hint slot with their tone and glyph", () => {
+    const ui = new FangHud(hud);
+    const bell = bellLine({ d: 2 });
+    ui.hint(bell.text, bell.look);
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(within(hint, "hud-bottom")).toBe(true); // never over the view
+    expect(hint.attrs["data-tone"]).toBe("danger");
+    expect(hint.all("hud-hint-glyph")[0].innerHTML).toBe(compassGlyph("e"));
+    expect(hint.children.map((c) => c.textContent).join("")).toBe("Bell: vampire seen to the east");
+    for (const [line, tone] of [[noticeLine({ k: "missing", n: "Greta" }), "danger"], [noticeLine({ k: "back", n: "Greta" }), "brass"],
+      [reportLine({ kind: 1, ago: 30, at: "near the river" }), "bone"]] as const) {
+      ui.hint(line!.text, line!.look);
+      expect(hint.textContent).toBe(line!.text);
+      expect(hint.attrs["data-tone"]).toBe(tone);
+      expect(hint.all("hud-hint-glyph").length).toBe(0);
+    }
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
+
+  it("step 7: the Seen row is tinted moss when hidden, rust when visible (art 7.3)", () => {
+    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: true } as any) })).toContain('<b data-tone="moss">Hidden</b>');
+    expect(selectionHtml({ title: "v", rows: vampireRows({ hidden: false } as any) })).toContain('<b data-tone="rust">Visible: in the light</b>');
   });
 });
 

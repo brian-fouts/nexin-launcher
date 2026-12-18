@@ -1685,6 +1685,20 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    fires after the delay and not before, a returning townsperson cancels it, the notice reaches a far hero only
    after the report walk time or a bell, the message lands in the HUD info slot, no position of the missing person
    or vampire leaks with it (K2 case), S3 unchanged.
+   *As built (game-dev 2026-12-18):* `arcade/games/perception.py` (mixin on `Game`). A human player's eyes = their
+   hero + every manned watchtower (platform eye 8.2 + 1.6 m, +15 m reach); a vampire player's = their vampire + their
+   creatures. Eyes update every 4th tick per player (slot by pid), LOS answers cached 0.2 s per (eye cell, target
+   cell, nav_version). LOS walks the nav grid in half-cell steps over ground height, done building tops and canopy
+   (a ray may cross 15 m of forest, placeholder). Townspeople remember vampires they see (`tmem`, report source) and
+   tell a hero within 10 m or a bell within 10 m (bell = every human player in hearing; the bell line carries only a
+   compass direction, no x/y). Reports name a place word ("near the river", "west of the village"), never a spot;
+   the hero's last-known marker gets the townsperson's last-seen spot. Views carry `k` = the player's own last-known
+   rows (nearest 12, client draws 6 edge plaques per art brief 7.1). Missing notice: unseen by the village for 60 s
+   at dusk/night or 120 s by day (x speed factor) = missing; a witnessed death is known at once and never "missing";
+   the news rides the storehouse board, the leader's player and returning villagers; "back" goes only to players
+   who had "missing". FO3: a dead follower's count and upgrade refund wait for that player's notice. Placeholders
+   for the game-designer check: forest 15 m, report range 10 m, notice 60 / 120 s, marker memory one day-night
+   cycle, the names list and the report wording.
 8. **Creatures, evidence, nest raids** (game-dev + artist via art-director; arcade-backend arcade-frontend
    matchmaker-frontend). Ritual (blood + 3 s channel, success = base x share uninterrupted) on bear/boar/wolf at
    night; day control of enchanted creatures (big ones batter walls/gates, wolves hunt lone villagers); evidence

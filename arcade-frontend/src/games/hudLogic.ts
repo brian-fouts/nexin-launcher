@@ -32,7 +32,9 @@ export function fmtAmount(v: number | string): string {
 const trim = (x: number) => (x >= 100 ? String(Math.floor(x)) : String(Math.floor(x * 10) / 10));
 
 /** The bottom panel's details for the selection (or for you, in games where you are the one unit). */
-export interface Selection { title: string; text?: string; rows?: [string, string][]; hint?: string;
+/** A status row: label, value, and an optional value tint (Fang step 7: "moss" Hidden, "rust" Visible). */
+export type SelRow = [string, string] | [string, string, "moss" | "rust"];
+export interface Selection { title: string; text?: string; rows?: SelRow[]; hint?: string;
   /** A respawn countdown (seconds, shown as given): a rust "Respawn" label and a bone number (art brief: status). */
   respawn?: string;
   /** A state line in brass (Flintlock: "You have the flag: bring it home!", "Protected 3"). */
@@ -53,7 +55,7 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 /** The selection panel's markup (all text escaped). */
 export function selectionHtml(s: Selection | null): string {
   if (!s) return "";
-  const rows = (s.rows ?? []).map(([k, v]) => `<div class="hud-sel-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("");
+  const rows = (s.rows ?? []).map(([k, v, tone]) => `<div class="hud-sel-row"><span>${esc(k)}</span><b${tone ? ` data-tone="${tone}"` : ""}>${esc(v)}</b></div>`).join("");
   const text = s.text ? `<div class="hud-sel-text">${esc(s.text)}</div>` : "";
   const respawn = s.respawn ? `<div class="hud-sel-respawn"><span>Respawn</span><b>${esc(s.respawn)}</b></div>` : "";
   const banner = s.banner ? `<div class="hud-sel-banner">${esc(s.banner)}</div>` : "";

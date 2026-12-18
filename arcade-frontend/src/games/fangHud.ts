@@ -1,13 +1,13 @@
 // Of Fire and Fang's HUD writes (play area stays clear, owner 2026-12-13): the clock, your health and the speed in the
 // top bar's counters; phase lines in the top bar's message line; loading and the hero-model wait in the bottom panel's
 // status box. Nothing is ever drawn over the 3D view.
-import type { Hud } from "./hud";
+import type { HintLook, Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { FANG_ICON, PHASE_FRAME, VAMPIRE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
 import { STOCK_ICON, darkFollowersLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
-import type { Resource } from "./hudLogic";
+import type { Resource, SelRow } from "./hudLogic";
 
 export interface FangMe {
   side: number; hp: number; max: number; alive: boolean; hidden?: boolean;
@@ -45,10 +45,11 @@ export function vampireInfo(e: { k: string; g?: number; h?: number; lv?: number;
 }
 
 /** The own vampire's rows in the status box (step 6a, N13): shade / sun and hidden / visible, from the server. */
-export function vampireRows(me: FangMe): [string, string][] {
-  const rows: [string, string][] = [];
+export function vampireRows(me: FangMe): SelRow[] {
+  const rows: SelRow[] = [];
   if (me.shade !== undefined) rows.push(["Sun", me.shade === null ? "Night: no sun" : me.shade ? "In shade" : "In the sun"]);
-  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by ? "Visible: touched or struck" : "Visible: in the light"]);
+  // art 7.3: the value tinted from the server's value, Hidden in moss, Visible in rust
+  if (me.hidden !== undefined) rows.push(["Seen", me.hidden ? "Hidden" : me.seen_by ? "Visible: touched or struck" : "Visible: in the light", me.hidden ? "moss" : "rust"]);
   return rows;
 }
 
@@ -84,10 +85,11 @@ export class FangHud {
   }
 
   /** The first-match hints and placement notes: the bottom panel's hint slot (never over the view), on change only. */
-  hint(text: string | null) {
-    if (text === this.hintKey) return;
-    this.hintKey = text;
-    this.hud.hint(text ?? "");
+  hint(text: string | null, look: HintLook | null = null) {
+    const key = text === null ? null : `${text}|${look?.tone ?? ""}|${look?.svg ? 1 : 0}`;
+    if (key === this.hintKey) return;
+    this.hintKey = key;
+    this.hud.hint(text ?? "", look);
   }
 
   /** The server's answer to you alone (verifier 5-local #3/#4): a refused placement's reason is returned for the hint

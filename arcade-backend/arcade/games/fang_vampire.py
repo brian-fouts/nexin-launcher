@@ -188,6 +188,7 @@ class VampireCore:
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
+        self.on_town_death(u)  # step 7 (CL6, FO3): a death no other human sees is noticed later, as missing
         if self.body_kind(u) is None:
             return
         u.body = (u.x, u.y)  # where it fell (a human view's body spot while an unseen vampire drags it)

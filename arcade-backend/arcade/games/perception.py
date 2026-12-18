@@ -1,0 +1,586 @@
+"""Of Fire and Fang step 7: per-player knowledge (cto K1-K5, H1-H3, NV1-NV2, CL2-CL6, S3, FO3).
+
+One knowledge store per player (`Knowledge`, on top of `base.Sightings`): what that player's own eyes see now (live),
+and last-known entries `{id, kind, x, y, z, t, src}` (src: sight, tower, report) that stay as last seen until a newer
+sighting replaces them or they expire (owner fog rule 2026-12-18: out-of-sight things stay as last seen, both sides).
+
+- Eyes: a human player sees through their hero, plus every manned watchtower (towers add 15 m, platform eye = box
+  top + 1.6 m); a vampire player through their vampire and the creatures they own. Nothing a teammate's character
+  sees is copied in: an AI townsperson's sightings reach a player only as a report, when that townsperson comes within
+  REPORT_R of the player's hero or of a bell (then every human player hears it), so a report's delay is walk time (K4).
+- The alarm bell gives a direction (8 sectors) and nothing else: no x/y in its payload (K4).
+- Reveals by touch or attack are per character (CL2): only the touched hero's own player sees through them.
+- 3D line of sight (H1/H2): one height model (the map's bilinear ground, building boxes with a top, forest canopy)
+  walked in steps of <= half a heightfield cell; walls block ground-to-ground, a tower's platform sees over them.
+  Cost (K5): each player's eyes are recomputed every 4th tick (5 Hz at 20 Hz, players spread over the 4 slots), LOS
+  results are cached per (viewer cell, target cell, nav version) for 0.2 s, and `rays` counts the LOS walks a tick.
+- The missing-person notice (CL6): an AI townsperson nobody of the village has seen for the notice delay while
+  expected home is "missing"; the notice holds a name only (never the cause, the killer or a position) and spreads
+  like a report: a follower's own hero notices directly (its job giver), the rest go on the storehouse board, carried
+  by townspeople who pass the storehouse, read by a hero who stands there, announced by a bell a carrier reaches.
+  A returning townsperson cancels it ("<name> is back"). A follower that fell out of every human's sight stays in its
+  hero's count, and an upgrade it was paid for stays unrefunded, until the notice reaches that player (FO3)."""
+import math
+from array import array
+
+from . import fang_maps
+from .base import Sightings
+
+# --- numbers (cto H1, N11, CL6; the game-designer's step 7 math check) -----------------------------------------------
+EYE = {0: 1.7, 1: 1.8, 2: 1.6, 3: 1.2, 4: 1.4, 5: 1.3, 6: 1.6}  # by unit kind: hero, vampire, villager, creature, ...
+TOWER_EYE = 1.6  # above the tower's box top (8.2 m)
+TOWER_ADD = 15.0  # N11: towers add 15 m
+FOREST_SEE = 15.0  # H2: metres of canopy a ray may cross (cto placeholder; game-designer step 7 check)
+REPORT_R = 10.0  # K4: a townsperson this close to a hero or a bell tells what it saw (and its news)
+SLICES = 4  # K5: a player's eyes every 4th tick (5 Hz)
+LOS_TTL = 0.2  # K5: seconds a cached LOS answer holds
+MAX_RAYS = 1500  # K5: LOS walks a tick at max load (asserted in T1)
+TOWN_RAYS = 60  # LOS walks a tick for townspeople's memories (the rest wait for the next slice)
+TOWN_EVERY = 1.0  # a townsperson re-checks a foe it already remembers at most once a second
+NOTICE_S = 60.0  # CL6: unseen this long while expected home (dusk / night) = missing (x the speed factor)
+NOTICE_DAY_S = 120.0  # by day: past a gather trip's time (x the speed factor)
+STORE_R = 10.0  # standing this close to the storehouse counts as checking in with the village
+MARKERS = 12  # last-known entries in a view (the nearest; the client draws 6)
+SECTORS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
+NAMES = ("Ada", "Bram", "Cora", "Dirk", "Edda", "Finn", "Greta", "Hugo", "Ilse", "Jan", "Kees", "Lotte", "Maud",
+         "Nils", "Oda", "Piet", "Rosa", "Sem", "Tilde", "Ulla", "Vera", "Wim", "Ynke", "Zola", "Anke", "Bert",
+         "Dora", "Egon", "Fenna", "Gijs")
+
+
+def sector(dx, dy) -> int:
+    """0..7 clockwise from north (+y is north, the HUD's `bearing`)."""
+    a = math.degrees(math.atan2(dx, dy)) % 360
+    return int(round(a / 45)) % 8
+
+
+def name_of(uid) -> str:
+    n = NAMES[uid % len(NAMES)]
+    k = uid // len(NAMES)
+    return n if k == 0 else f"{n} {k + 1}"
+
+
+class Knowledge(Sightings):
+    """One player's store (K1). `seen[id]` = the last-known entry; `live` = ids its eyes see now (the last update);
+    `news` = (kind, uid) -> t for missing / back notices that reached this player."""
+
+    def __init__(self, forget):
+        super().__init__(forget)
+        self.live: set = set()
+        self.news: dict = {}
+        self.bell = None  # (t, sector or None): the last bell heard
+
+    def note(self, t, u, src):
+        self.saw(u.uid, t, u.x, u.y, kind=u.kind, src=src)
+
+
+class Perception:
+    """Mixin for fang.Game: the K1 stores, the LOS model and the CL6 notices."""
+
+    def _perception_init(self):
+        f = fang_maps.time_factor(self.speed)
+        self.know: dict = {}  # pid -> Knowledge
+        self.tmem: dict = {}  # AI townsperson uid -> Sightings of foes it saw (reports)
+        self.tower_live: set = set()
+        self.los_cache: dict = {}
+        self.rays = 0  # LOS walks this tick (K5 counter)
+        self.rays_peak = 0
+        self.los_hits = 0
+        self._pt = 0  # perception ticks
+        self._hgrid = None  # nav-cell ground heights (H1), built once
+        self._forest = None  # nav cells under canopy
+        self._tops = (None, {})  # (key, cell -> top height) of solid buildings
+        self.vseen: dict = {}  # townsperson uid -> when the village last saw it (CL6)
+        self.missing: dict = {}  # uid -> {"t", "x", "y"}: noticed missing (the cause is never stored)
+        self.dead_known: set = set()  # townspeople whose death a human saw (no notice: they are known dead)
+        self.lost: dict = {}  # fallen follower uid -> its hero's uid (FO3)
+        self.board: dict = {}  # (kind, uid) -> t: the storehouse board's news
+        self.news_carry: dict = {}  # townsperson uid -> {(kind, uid): t} news it carries
+        self.know_forget = (fang_maps.DAY_S + fang_maps.NIGHT_S) * f
+
+    def knowledge(self, pid):
+        k = self.know.get(pid)
+        if k is None:
+            k = self.know[pid] = Knowledge(self.know_forget)
+        return k
+
+    # ------------------------------------------------------------ heights and line of sight (H1, H2)
+    def _los_model(self):
+        nav = self.nav
+        if self._hgrid is None:
+            g = array("f", [0.0]) * (nav.w * nav.h)
+            for j in range(nav.h):
+                y = nav.y0 + (j + 0.5) * nav.cell
+                for i in range(nav.w):
+                    g[j * nav.w + i] = fang_maps.ground(self.m, nav.x0 + (i + 0.5) * nav.cell, y)
+            self._hgrid = g
+            forest = set()
+            for cx, cy, r in self.m.get("canopy", ()):
+                i0, i1 = int((cx - r - nav.x0) // nav.cell), int((cx + r - nav.x0) // nav.cell)
+                j0, j1 = int((cy - r - nav.y0) // nav.cell), int((cy + r - nav.y0) // nav.cell)
+                for j in range(max(0, j0), min(nav.h, j1 + 1)):
+                    for i in range(max(0, i0), min(nav.w, i1 + 1)):
+                        if math.hypot(nav.x0 + (i + 0.5) * nav.cell - cx, nav.y0 + (j + 0.5) * nav.cell - cy) <= r:
+                            forest.add(j * nav.w + i)
+            self._forest = forest
+        key = (nav.nav_version, self.static_version)
+        if self._tops[0] != key:
+            from .fang_village import BOX
+            tops = {}
+            for b in self.buildings.values():
+                box = BOX.get(b.kind)
+                if box is None or not b.done:
+                    continue
+                i0, i1 = int((b.x0 - nav.x0) // nav.cell), int((b.x1 - 1e-6 - nav.x0) // nav.cell)
+                j0, j1 = int((b.y0 - nav.y0) // nav.cell), int((b.y1 - 1e-6 - nav.y0) // nav.cell)
+                for j in range(max(0, j0), min(nav.h, j1 + 1)):
+                    for i in range(max(0, i0), min(nav.w, i1 + 1)):
+                        k = j * nav.w + i
+                        top = self._hgrid[k] + box[2]
+                        if tops.get(k, -1e9) < top:
+                            tops[k] = top
+            self._tops = (key, tops)
+            self.los_cache.clear()
+        return self._hgrid, self._tops[1], self._forest
+
+    def ground_at(self, x, y):
+        return fang_maps.ground(self.m, x, y)
+
+    def los(self, ax, ay, az, bx, by, bz, skip_a=0.75, skip_b=0.75):
+        """H2: is the segment from (ax, ay, az) to (bx, by, bz) clear? Walked in steps <= half a heightfield cell;
+        blocked by ground above it, a building box whose top is above it, or more than FOREST_SEE m of canopy. The
+        first `skip_a` and last `skip_b` metres are the viewer's and target's own spots."""
+        hg, tops, forest = self._los_model()
+        self.rays += 1
+        nav = self.nav
+        dx, dy = bx - ax, by - ay
+        d = math.hypot(dx, dy)
+        if d <= skip_a + skip_b:
+            return True
+        hf = self.m["height"]
+        step = min(nav.cell, self.m["world"][0] / (hf["n"] - 1)) / 2  # <= half a heightfield cell (and a nav cell)
+        n = int(d / step) + 1
+        inv = 1.0 / n
+        x0, y0, c, w, h = nav.x0, nav.y0, nav.cell, nav.w, nav.h
+        wood = 0.0
+        seg = d * inv
+        for s in range(1, n):
+            f = s * inv
+            along = f * d
+            if along < skip_a or d - along < skip_b:
+                continue
+            i = int((ax + dx * f - x0) // c)
+            j = int((ay + dy * f - y0) // c)
+            if i < 0 or j < 0 or i >= w or j >= h:
+                continue
+            k = j * w + i
+            z = az + (bz - az) * f
+            if hg[k] > z:
+                return False
+            top = tops.get(k)
+            if top is not None and top > z:
+                return False
+            if k in forest:
+                wood += seg
+                if wood > FOREST_SEE:
+                    return False
+        return True
+
+    def eye_z(self, u):
+        return self._hgrid_at(u.x, u.y) + EYE.get(u.kind, 1.6)
+
+    def _hgrid_at(self, x, y):
+        hg = self._los_model()[0]
+        nav = self.nav
+        i = min(nav.w - 1, max(0, int((x - nav.x0) // nav.cell)))
+        j = min(nav.h - 1, max(0, int((y - nav.y0) // nav.cell)))
+        return hg[j * nav.w + i]
+
+    def _los_cached(self, key, ax, ay, az, bx, by, bz, skip_a=0.75):
+        """K5: LOS per (viewer cell, target cell, nav version) for LOS_TTL s."""
+        hit = self.los_cache.get(key)
+        if hit is not None and self.t - hit[0] <= LOS_TTL:
+            self.los_hits += 1
+            return hit[1]
+        ok = self.los(ax, ay, az, bx, by, bz, skip_a)
+        self.los_cache[key] = (self.t, ok)
+        return ok
+
+    def unit_los(self, eye, t):
+        nav = self.nav
+        key = (nav.cell_of(eye.x, eye.y), nav.cell_of(t.x, t.y), nav.nav_version, eye.kind == self.VAMPIRE)
+        bz = self._hgrid_at(t.x, t.y) + EYE.get(t.kind, 1.6) / 2  # eye to the target's centre (H2)
+        return self._los_cached(key, eye.x, eye.y, self.eye_z(eye), t.x, t.y, bz)
+
+    def tower_los(self, b, t):
+        key = (("tower", b.bid), self.nav.cell_of(t.x, t.y), self.nav.nav_version)
+        from .fang_village import BOX
+        az = self._hgrid_at(b.cx, b.cy) + BOX["tower"][2] + TOWER_EYE
+        bz = self._hgrid_at(t.x, t.y) + EYE.get(t.kind, 1.6) / 2
+        return self._los_cached(key, b.cx, b.cy, az, t.x, t.y, bz, skip_a=3.2)  # out of its own 3 x 3 m box (its 2 m nav cells)
+
+    # ------------------------------------------------------------ who sees what (NV1, CL2, H3)
+    def _reach_ok(self, side, x, y, t, add=0.0):
+        """The range + light rule from a spot of `side` (no LOS): humans see a vampire only lit enough (CL2)."""
+        d2 = (x - t.x) ** 2 + (y - t.y) ** 2
+        if side == self.HUMANS_SIDE and t.kind == self.VAMPIRE and t.light < self.T_DETECT:
+            return False
+        r = max(self.sight_range(side), self.sight_range(side, t.lit)) + add
+        return d2 <= r * r
+
+    def eyes(self, pid):
+        """The units a player sees through: their hero / vampire, and (vampires) the creatures they own."""
+        uid = self.by_pid.get(pid)
+        me = self.units.get(uid) if uid is not None else None
+        if me is None or not me.alive:
+            return []
+        out = [me]
+        if me.side == self.VAMPIRES_SIDE:
+            out += [c for c in self.units.values() if c.alive and c.kind == self.CREATURE and c.pid == pid]
+        return out
+
+    def towers(self):
+        return [b for b in self.buildings.values() if b.kind == "tower" and b.done and b.post is not None
+                and (p := self.units.get(b.post)) is not None and p.alive]
+
+    def _eye_sees(self, eye, t):
+        """Unit eye -> target, range/light/reveal only (the per-tick recheck; LOS comes from the last update)."""
+        return self.sees(eye, t) or (self.revealed(eye, t) and
+                                     (eye.x - t.x) ** 2 + (eye.y - t.y) ** 2 <= self.REVEAL_RANGE ** 2)
+
+    def _update_player(self, pid):
+        k = self.knowledge(pid)
+        eyes = self.eyes(pid)
+        live = set()
+        if eyes:
+            side = eyes[0].side
+            for eye in eyes:
+                reach = max(self.sight_range(side), self.sight_range(side, True))
+                if side == self.HUMANS_SIDE:
+                    reach = max(reach, self.REVEAL_RANGE)
+                for t in self.near(eye.x, eye.y, reach):
+                    if t.side == side or not t.alive or t.uid in live:
+                        continue
+                    if self._eye_sees(eye, t) and self.unit_los(eye, t):
+                        live.add(t.uid)
+                        k.note(self.t, t, "sight")
+        k.live = live
+
+    def _update_towers(self):
+        live = set()
+        side = self.HUMANS_SIDE
+        towers = self.towers()
+        for b in towers:
+            reach = max(self.sight_range(side), self.sight_range(side, True)) + TOWER_ADD
+            for t in self.near(b.cx, b.cy, reach):
+                if t.side == side or not t.alive or t.uid in live:
+                    continue
+                if self._reach_ok(side, b.cx, b.cy, t, TOWER_ADD) and self.tower_los(b, t):
+                    live.add(t.uid)
+        self.tower_live = live
+        if live:
+            for pid, uid in self.by_pid.items():
+                u = self.units.get(uid)
+                if u is not None and u.side == side:
+                    k = self.knowledge(pid)
+                    for i in live:
+                        k.note(self.t, self.units[i], "tower")
+
+    def live_ids(self, pid):
+        """Ids a player's view holds live now: the last update's sightings that still pass the range / light rule
+        from one of its eyes (or a manned tower) this tick, so a target that just stepped out of sight is gone."""
+        uid = self.by_pid.get(pid)
+        me = self.units.get(uid) if uid is not None else None
+        if me is None:
+            return set()
+        k = self.knowledge(pid)
+        eyes = self.eyes(pid)
+        out = set()
+        for i in k.live:
+            t = self.units.get(i)
+            if t is not None and t.alive and any(self._eye_sees(e, t) for e in eyes):
+                out.add(i)
+        for i, until in self.reveals.get(me.uid, {}).items():  # CL2: touched / attacked: this hero, now, no slice wait
+            t = self.units.get(i)
+            if until > self.t and t is not None and t.alive and \
+                    (t.x - me.x) ** 2 + (t.y - me.y) ** 2 <= self.REVEAL_RANGE ** 2:
+                out.add(i)
+        if me.side == self.HUMANS_SIDE and self.tower_live:
+            towers = self.towers()
+            for i in self.tower_live:
+                t = self.units.get(i)
+                if t is not None and t.alive and any(self._reach_ok(me.side, b.cx, b.cy, t, TOWER_ADD) for b in towers):
+                    out.add(i)
+        return out
+
+    def markers(self, pid, live):
+        """Last-known entries (K1) for the view: enemy vampires for humans, heroes / townspeople for vampires; the
+        nearest MARKERS, [id, kind, x, y, seconds ago]. Never one for a live id."""
+        uid = self.by_pid.get(pid)
+        me = self.units.get(uid) if uid is not None else None
+        if me is None:
+            return []
+        want = (self.VAMPIRE,) if me.side == self.HUMANS_SIDE else (self.HERO, self.VILLAGER, self.SOLDIER)
+        k = self.knowledge(pid)
+        rows = []
+        for i, m in k.fresh(self.t):
+            if i in live or m["kind"] not in want:
+                continue
+            rows.append((math.hypot(m["x"] - me.x, m["y"] - me.y), [i, m["kind"], round(m["x"], 1), round(m["y"], 1),
+                                                                     round(self.t - m["t"], 1)]))
+        rows.sort(key=lambda r: r[0])
+        return [r for _, r in rows[:MARKERS]]
+
+    # ------------------------------------------------------------ townspeople: memories, reports, notices (K4, CL6)
+    def _townsfolk(self):
+        return [u for u in self.units.values() if u.side == self.HUMANS_SIDE and u.pid is None
+                and u.kind in (self.VILLAGER, self.SOLDIER)]
+
+    def _town_sightings(self, slot):
+        """Townspeople remember the foes they see (sight rule + LOS), a slice of the foes a tick, each pair at most
+        once a TOWN_EVERY s, at most TOWN_RAYS LOS walks a tick."""
+        H = self.HUMANS_SIDE
+        cand = set(self.seen[H])
+        for o, ids in self.private.items():
+            cand |= ids
+        budget = self.rays + TOWN_RAYS
+        for i in cand:
+            if i % SLICES != slot:
+                continue
+            t = self.units.get(i)
+            if t is None or not t.alive or t.side == H or t.kind not in (self.VAMPIRE, self.CREATURE):
+                continue
+            for v in self.near(t.x, t.y, max(self.sight_range(H), self.sight_range(H, True), self.REVEAL_RANGE)):
+                if v.side != H or v.pid is not None or not v.alive:
+                    continue
+                mem = self.tmem.get(v.uid)
+                m = mem.seen.get(i) if mem is not None else None
+                if m is not None and self.t - m["t"] < TOWN_EVERY * self._f():
+                    continue
+                if not self._eye_sees(v, t):
+                    continue
+                if self.rays >= budget:
+                    return
+                if self.unit_los(v, t):
+                    if mem is None:
+                        mem = self.tmem[v.uid] = Sightings(self.know_forget)
+                    mem.saw(i, self.t, t.x, t.y, kind=t.kind, src="report")
+
+    def _report_to(self, v, pids):
+        """Townsperson v tells what it remembers and its news to these players (a report: K4)."""
+        mem = self.tmem.get(v.uid)
+        news = self.news_carry.get(v.uid)
+        for pid in pids:
+            k = self.knowledge(pid)
+            if mem is not None:
+                for i, m in list(mem.seen.items()):
+                    if self.t - m["t"] > self.know_forget:
+                        del mem.seen[i]
+                        continue
+                    have = k.seen.get(i)
+                    if have is not None and have["t"] >= m["t"]:
+                        continue
+                    k.saw(i, m["t"], m["x"], m["y"], kind=m["kind"], src="report")
+                    if i not in k.live:
+                        self.emit("report", to=pid, kind=m["kind"], ago=round(self.t - m["t"]),
+                                  at=self.place_name(m["x"], m["y"]))
+            if news:
+                self._tell(pid, news)
+
+    def place_name(self, x, y):
+        """A report's place words (game-designer wording): near a nest area, in the village, or a bearing from it."""
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        best = None
+        for a in self.m.get("nest_areas", ()):
+            for s in a["spots"]:
+                d = math.hypot(s["x"] - x, s["y"] - y)
+                if d <= 40 and (best is None or d < best[0]):
+                    best = (d, a["name"])
+        if best is not None:
+            return f"near the {best[1]}"
+        if math.hypot(x - vx, y - vy) <= 45:
+            return "in the village"
+        return f"{SECTORS[sector(x - vx, y - vy)]} of the village"
+
+    def _tell(self, pid, news):
+        k = self.knowledge(pid)
+        for (kind, uid), t in sorted(news.items(), key=lambda kv: kv[1]):
+            if k.news.get((kind, uid), -1e18) >= t:
+                continue
+            if kind == "missing":
+                back = k.news.get(("back", uid))
+                if back is not None and back >= t:
+                    continue
+                k.news[(kind, uid)] = t
+                self.emit("missing", to=pid, n=name_of(uid))
+            else:  # back: only to someone who heard it was missing
+                k.news[(kind, uid)] = t
+                if ("missing", uid) in k.news:
+                    self.emit("back", to=pid, n=name_of(uid))
+
+    def _store(self):
+        """The village's storehouse spot (the nearest done one to the village; else the village), cached per static version."""
+        c = getattr(self, "_store_c", None)
+        if c is not None and c[0] == self.static_version:
+            return c[1]
+        best = None
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        for b in self.buildings.values():
+            if b.kind == "storehouse" and b.done:
+                d = math.hypot(b.cx - vx, b.cy - vy)
+                if best is None or d < best[0]:
+                    best = (d, b)
+        spot = (best[1].cx, best[1].cy) if best else (vx, vy)
+        self._store_c = (self.static_version, spot)
+        return spot
+
+    def _human_pids(self):
+        return [pid for pid, uid in self.by_pid.items()
+                if (u := self.units.get(uid)) is not None and u.side == self.HUMANS_SIDE]
+
+    def _reports(self, slot):
+        """K4: townspeople within REPORT_R of a hero (that player) or a bell (every human player) report; a hero at
+        the storehouse reads its board; townspeople passing it pick the board's news up."""
+        H = self.HUMANS_SIDE
+        sx, sy = self._store()
+        if self.board:
+            for v in self.near(sx, sy, STORE_R):
+                if v.side == H and v.pid is None and v.alive and math.hypot(v.x - sx, v.y - sy) <= STORE_R:
+                    c = self.news_carry.setdefault(v.uid, {})
+                    for key, t in self.board.items():
+                        if c.get(key, -1e18) < t:
+                            c[key] = t
+        for i, (pid, uid) in enumerate(sorted(self.by_pid.items())):
+            if i % SLICES != slot:
+                continue
+            hero = self.units.get(uid)
+            if hero is None or not hero.alive or hero.side != H:
+                continue
+            for v in self.near(hero.x, hero.y, REPORT_R):
+                if v.side == H and v.pid is None and v.alive and (v.uid in self.tmem or v.uid in self.news_carry) \
+                        and math.hypot(v.x - hero.x, v.y - hero.y) <= REPORT_R:
+                    self._report_to(v, [pid])
+            if self.board and math.hypot(hero.x - sx, hero.y - sy) <= STORE_R:
+                self._tell(pid, self.board)
+        if slot == 0:
+            bells = [b for b in self.buildings.values() if b.kind == "bell" and b.done]
+            if bells and (self.tmem or self.news_carry):
+                pids = self._human_pids()
+                for b in bells:
+                    for v in self.near(b.cx, b.cy, REPORT_R):
+                        if v.side == H and v.pid is None and v.alive and (v.uid in self.tmem or v.uid in self.news_carry) \
+                                and math.hypot(v.x - b.cx, v.y - b.cy) <= REPORT_R:
+                            self._report_to(v, pids)
+
+    def _village_sees(self, u, store=True):
+        """CL6: does anyone of the village see townsperson u now (another human in sight, or u at the storehouse)?"""
+        sx, sy = self._store()
+        if store and (u.x - sx) ** 2 + (u.y - sy) ** 2 <= STORE_R ** 2:
+            return True
+        for o in self.near(u.x, u.y, max(self.sight_range(self.HUMANS_SIDE), self.sight_range(self.HUMANS_SIDE, True))):
+            if o is not u and o.alive and o.side == self.HUMANS_SIDE and self.sees(o, u):
+                return True
+        return False
+
+    def _notices(self):
+        """CL6, once every SLICES ticks: last seen by the village, missing after the delay, back when seen again."""
+        f = self._f()
+        home = self.phase != "day"
+        delay = (NOTICE_S if home else NOTICE_DAY_S) * f
+        for u in self._townsfolk():
+            last = self.vseen.get(u.uid)
+            if u.alive:
+                if last is None or self._village_sees(u):
+                    self.vseen[u.uid] = self.t
+                    if u.uid in self.missing:
+                        self._news(u, "back")
+                    continue
+            elif last is None:
+                continue
+            if u.uid in self.missing or u.uid in self.dead_known:
+                continue
+            if not u.alive and self._village_sees(u, store=False):  # its body found: known dead, not missing
+                self.dead_known.add(u.uid)
+                continue
+            if self.t - last >= delay:
+                self._news(u, "missing")
+        for uid in [i for i in self.vseen if i not in self.units]:  # a body cleaned up: what was known stays known
+            del self.vseen[uid]
+
+    def _news(self, u, kind):
+        """A notice is born: a follower's hero notices it (its job giver), else the storehouse board holds it."""
+        key = (kind, u.uid)
+        if kind == "missing":
+            self.missing[u.uid] = {"t": self.t}
+            self.board.pop(("back", u.uid), None)
+        else:
+            self.missing.pop(u.uid, None)
+            self.board.pop(("missing", u.uid), None)
+            self.news_carry.setdefault(u.uid, {})[key] = self.t  # it tells of its own return
+        hero = self.units.get(self.lost.get(u.uid, u.leader)) if (u.uid in self.lost or u.leader is not None) else None
+        if kind == "missing" and hero is not None and hero.pid is not None and hero.alive:
+            self._tell(hero.pid, {key: self.t})
+        self.board[key] = self.t
+
+    def on_town_death(self, u):
+        """kill() calls this for a townsperson: a death some other human sees is known at once (no notice)."""
+        if u.side != self.HUMANS_SIDE or u.pid is not None:
+            return
+        if u.leader is not None:
+            self.lost[u.uid] = u.leader
+        for o in self.near(u.x, u.y, max(self.sight_range(self.HUMANS_SIDE), self.sight_range(self.HUMANS_SIDE, True))):
+            if o is not u and o.alive and o.side == self.HUMANS_SIDE and self.sees(o, u):
+                self.dead_known.add(u.uid)
+                return
+
+    def death_known_to(self, pid, uid) -> bool:
+        """FO3: has this player learned that townsperson uid is gone (seen dead, or the missing notice reached them)?"""
+        if uid in self.dead_known:
+            return True
+        k = self.know.get(pid)
+        return k is not None and ("missing", uid) in k.news
+
+    def lost_count(self, hero):
+        """FO3: fallen followers of this hero its player has not learned of yet (still counted)."""
+        if hero.pid is None:
+            return 0
+        return sum(1 for uid, lead in self.lost.items() if lead == hero.uid and not self.death_known_to(hero.pid, uid))
+
+    # ------------------------------------------------------------ the bell (K4: direction only)
+    def bell_heard(self, b, foe=None):
+        """Every human player whose hero is within BELL_HEAR hears it: the bell's id (the village's own building) and
+        a sector toward the foe, never a position."""
+        from .fang_village import BELL_HEAR
+        d = sector(foe.x - b.cx, foe.y - b.cy) if foe is not None else None
+        for pid in self._human_pids():
+            hero = self.units[self.by_pid[pid]]
+            if not hero.alive or math.hypot(hero.x - b.cx, hero.y - b.cy) > BELL_HEAR:
+                continue
+            self.knowledge(pid).bell = (self.t, d)
+            self.emit("bell", to=pid, b=b.bid, d=d)
+
+    # ------------------------------------------------------------ the tick
+    def look_now(self):
+        """Every player's eyes and the towers at once (a match start or a test; the tick runs them in slices)."""
+        for pid in self.by_pid:
+            self._update_player(pid)
+        self._update_towers()
+
+    def perceive(self):
+        """After the sight pass: one slice of players' eyes, towers, townspeople's memories, reports and notices."""
+        if not self.started:
+            return
+        self._pt += 1
+        slot = self._pt % SLICES
+        self.rays = 0
+        for i, pid in enumerate(sorted(self.by_pid)):
+            if i % SLICES == slot:
+                self._update_player(pid)
+        if slot == 0:
+            self._update_towers()
+        self._town_sightings(slot)
+        self._reports(slot)
+        if slot == 1:
+            self._notices()
+        if len(self.los_cache) > 20000:
+            self.los_cache = {k: v for k, v in self.los_cache.items() if self.t - v[0] <= LOS_TTL}
+        self.rays_peak = max(self.rays_peak, self.rays)
