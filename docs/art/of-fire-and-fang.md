@@ -1244,6 +1244,25 @@ clips settle into it by ~1.0 s and hold still. What still fails:
   ("Lie, Sleep, Get up: re-posed on its side") so the owner checks it in the same Menagerie visit as bear and wolf.
 - Wish for the brief (not this round): Lie and the carcass are nearly the same pose; the alive one could keep a
   slight curl of the forelegs or head up a touch so a player tells resting from dead without the drained grade.
+**Built: lying round 5 (artist, 2026-12-18; fixes the round 4 ruling).**
+- Sleep is Lie's body and head with sleep's eyes and breathing. The wolf's species hook now sees Lie, so it no longer
+  twists the head back. The boar's tucked sleep head no longer cranes up.
+- Per-kind head pose: the bear's head had arched back 68 deg from the spine. Snouts are now -10..-1 deg and 0-14 deg
+  from the spine (tests: at most 10 deg up and 45 deg from the spine, sampled across the loop).
+- Alive lying holds the jaw at rest, as on the carcass. The wolf's mouth shading is on while it lies and off once it
+  is up. No bear canine shows in the close-ups.
+- The posture weight is phased: going down, it sinks belly down, then rolls onto its side. Getting up, it rolls
+  upright first, then pushes up.
+- Fades per kind: bear down 1.6 s / up 2.0 s, boar and wolf 1.3 / 1.4 s. Measured get-up to 90% chest height: bear
+  ~2.0 s, boar and wolf ~1.4 s. Bear lie-down ~1.5 s.
+- Fix: the library shares posture defs and hooks across animals (bear and wolf even share the lie def). Each animal
+  now gets its own re-posed copies. Before, wrapping the shared defs leaked one species' pose into another's.
+- Boar review flag back: "Lie, Sleep, Get up: re-posed on its side".
+- Renders: `/Users/bfouts/nexin-review/fang-carcass-r5/`
+  - `<kind>-<carcass|lie|sleep>-<side|front>.png`
+  - `<kind>-<lie|sleep>-head-<face|cheek|cheekB>.png` (2x)
+  - `<kind>-<down|up>-strip-0.2s.png` (Lie, then Walk)
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

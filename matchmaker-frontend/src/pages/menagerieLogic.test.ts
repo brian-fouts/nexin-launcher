@@ -31,8 +31,9 @@ describe('menagerie', () => {
     expect(search(ALL, 'review')).toEqual(ALL.filter((c) => c.review))
     // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
-    // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
+    // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
+    // side-lying poses (art-director round 4, 2026-12-18)
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -61,12 +62,12 @@ describe('menagerie', () => {
   it('only beasts the owner allows (each has an attack animation); the boar only as Of Fire and Fang\'s creature', () => {
     for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake', ...(c.beast ? ['boar'] : [])]).toContain(c.species)
   })
-  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and wolf flagged, boar owner-OK', () => {
+  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and wolf flagged, boar owner-OK but for its new lying poses', () => {
     for (const k of ['bear', 'boar', 'wolf'] as const) {
       const c = ALL.find((x) => x.id === `fang-${k}`)!
       expect(c.beast).toBe(k)
       expect(c.species).toBe(k)
-      if (k === 'boar') expect(c.review).toBeUndefined() // owner OK 2026-12-18
+      if (k === 'boar') expect(c.review).toBe('Of Fire and Fang boar: Lie, Sleep, Get up: re-posed on its side') // owner OK 2026-12-18 but for these
       else expect(c.review).toMatch(/Enchanted/)
     }
   })

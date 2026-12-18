@@ -169,6 +169,77 @@ describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "th
   }, 30000)
 })
 
+/** The snout's direction: from the head bone to the head skin furthest forward at rest (`nose`: those vertices). */
+function noseOf(b: Beast) {
+  const f = new THREE.Vector3(Math.sin(0.7), 0, Math.cos(0.7))
+  const hv = skinned(b).map((v, i) => ({ i, v })).filter((x) => x.v.bone === 'head').sort((a, c) => c.v.p.dot(f) - a.v.p.dot(f))
+  return hv.slice(0, Math.max(5, hv.length / 30 | 0)).map((x) => x.i)
+}
+function snoutAngles(b: Beast, nose: number[]) {
+  const vs = skinned(b), n = new THREE.Vector3()
+  for (const i of nose) n.add(vs[i].p)
+  const d = n.divideScalar(nose.length).sub(at(b, 'head')).normalize(), sp = at(b, 'chest').sub(at(b, 'pelvis'))
+  const flat = (v: THREE.Vector3) => new THREE.Vector3(v.x, 0, v.z).normalize()
+  return { pitch: Math.asin(d.y) / RAD, yaw: Math.acos(Math.min(1, flat(d).dot(flat(sp)))) / RAD }
+}
+const RAD = Math.PI / 180
+const sideAxisY = (b: Beast) => { const lat = new THREE.Vector3(); skOf(b).byName.spine2.matrixWorld.extractBasis(lat, new THREE.Vector3(), new THREE.Vector3()); return Math.abs(lat.normalize().y) }
+
+describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)', () => {
+  const lieDown = async (k: BeastKind, how: 'lie' | 'sleep') => {
+    const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(2, 0, -1), heading: 0.7, ground: () => 0 })
+    for (let i = 0; i < 20; i++) b.animal.update(1 / 30)
+    const nose = noseOf(b), stand = at(b, 'chest').y
+    void b.animal.play(how)
+    let down = 0
+    for (let i = 0; i < 180; i++) { b.animal.update(1 / 30); if (!down && sideAxisY(b) > 0.9) down = (i + 1) / 30 }
+    return { b, nose, stand, down }
+  }
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: the head lies along the body, snout at most 10 deg up, at most 45 deg from the spine`, async (k) => {
+    const { b, nose } = await lieDown(k, how)
+    for (let i = 0; i < 90; i++) { // the whole loop
+      b.animal.update(1 / 30)
+      if (i % 15) continue
+      const a = snoutAngles(b, nose)
+      expect(a.pitch).toBeLessThan(10)
+      expect(a.yaw).toBeLessThan(45)
+    }
+    b.dispose()
+  }, 30000)
+
+  it.each(KINDS)('%s lie: the mouth is shut like the carcass (jaw at rest on the head, the wolf\'s gums shaded)', async (k) => {
+    const { b } = await lieDown(k, 'lie')
+    const sk = skOf(b), hi = sk.bones.indexOf(sk.byName.head)
+    const rest = sk.inverses[hi].clone().multiply(sk.inverses[sk.bones.indexOf(sk.byName.jaw)].clone().invert()).multiply(new THREE.Matrix4().makeRotationX(JAW_SHUT[k]))
+    ;(b.animal as unknown as { render: { update(): void } }).render.update()
+    const got = sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName.jaw.matrixWorld)
+    for (let i = 0; i < 16; i++) expect(Math.abs(got.elements[i] - rest.elements[i])).toBeLessThan(1e-3)
+    const u = ((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
+    expect(u.uFangMouth.value).toBe(k === 'wolf' ? 1 : 0)
+    ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
+    for (let i = 0; i < 90; i++) b.animal.update(1 / 30)
+    expect(u.uFangMouth.value).toBe(0) // up again: the real mouth
+    b.dispose()
+  }, 30000)
+
+  it.each(KINDS)('%s: lies down and gets up at its weight (bear >= 1.0 s down, >= 1.2 s up; others >= 0.8 s up), rolling upright before it pushes up', async (k) => {
+    const { b, stand, down } = await lieDown(k, 'lie')
+    if (k === 'bear') expect(down).toBeGreaterThanOrEqual(1.0)
+    ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' })
+    let up = 0, rolled = 0
+    for (let i = 0; i < 120 && !up; i++) {
+      b.animal.update(1 / 30)
+      const h = at(b, 'chest').y / stand
+      if (!rolled && sideAxisY(b) < 0.3) { rolled = (i + 1) / 30; expect(h).toBeLessThan(0.8) } // belly down, not yet up
+      if (h > 0.9) up = (i + 1) / 30
+    }
+    expect(rolled).toBeGreaterThan(0)
+    expect(up).toBeGreaterThanOrEqual(k === 'bear' ? 1.2 : 0.8)
+    expect(up - rolled).toBeGreaterThanOrEqual(0.3) // the push up takes its time after the roll
+    b.dispose()
+  }, 30000)
+})
+
 describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', () => {
   it.each(KINDS)('%s: the carcass jaw is shut on the head and the face keeps its shape (no lips pulled off the gums)', async (k) => {
     const b = await carcass(k)
