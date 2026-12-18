@@ -700,7 +700,7 @@ def put(g, kind, x, y, side=fang.HUMANS):
     return u
 
 
-def think(g, s=0.3):
+def think(g, s=0.5):  # step 9: a bot's own K1 store (eyes every 4th tick) + its think slot (every 5th)
     run(g, s)
 
 

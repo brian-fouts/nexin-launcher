@@ -1,0 +1,237 @@
+"""Of Fire and Fang step 9: full bots (cto I3 stagger, bounded runs, the day build plan, enchanting, creatures by day),
+burning a nest (N9) and the results story. The per-behaviour perception cases (K1, no omniscience) are in
+test_bot_perception.py."""
+import math
+import random
+import tracemalloc
+
+from arcade.games import fang, fang_bots as fb, fang_village as fv
+from arcade.tests.test_fang import max_load
+
+
+def bot_game(h=1, v=1, seed=3, settings=None):
+    g = fang.Game(settings or {}, random.Random(seed))
+    for _ in range(h):
+        g.add_bot(fang.HUMANS)
+    for _ in range(v):
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def at_noon(g):
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+
+
+def at_night(g):
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+
+
+def bots(g, side):
+    return [u for u in g._players() if u.pid in g.bots and u.side == side]
+
+
+# ------------------------------------------------------------------------------------------------ I3 stagger
+def test_twelve_bots_think_on_staggered_slots():
+    g = bot_game(6, 6)
+    all_bots = [u for u in g._players() if u.pid in g.bots]
+    assert len(all_bots) == 12
+    per_tick, per_bot = [], {u.pid: 0 for u in all_bots}
+    for _ in range(fb.SLOTS * 4):
+        g.step(1 / g.TICK)
+        thinking = [u for u in all_bots if g.thinks(u)]
+        per_tick.append(len(thinking))
+        for u in thinking:
+            per_bot[u.pid] += 1
+    assert max(per_tick) <= math.ceil(12 / fb.SLOTS) and min(per_tick) >= 12 // fb.SLOTS  # spread, never all at once
+    assert set(per_bot.values()) == {4}  # each bot thinks once in 5 ticks (4 Hz)
+
+
+def test_all_bot_matches_run_bounded_and_end_cleanly():
+    """Bounded short runs (a few hundred ticks) at 1v1 and 6v6, day and night: no exception, bots keep thinking."""
+    for h, v in ((1, 1), (6, 6)):
+        g = bot_game(h, v, settings={"speed": "fast"})
+        for i in range(300):
+            if i == 150:
+                at_night(g)
+            g.step(1 / g.TICK)
+        assert g.tick_no >= 300 or g.result
+
+
+# ------------------------------------------------------------------------------------------------ human bots by day
+def test_a_hero_bot_builds_the_plan_from_spare_stock_only():
+    g = bot_game(1, 1)
+    at_noon(g)
+    hero = bots(g, fang.HUMANS)[0]
+    for k in g.res:
+        g.res[k] = 200
+    before = {b.bid for b in g.buildings.values()}
+    for _ in range(int(40 * g.TICK)):
+        g.step(1 / g.TICK)
+        if g.bot_plan.get(hero.pid, 0) >= 1:
+            break
+    new = [b for b in g.buildings.values() if b.bid not in before and b.owner == hero.pid]
+    assert new and new[0].kind == fb.BUILD_PLAN[0][0]  # the bell first
+    assert any(v.errand for v in g.followers(hero))  # a follower builds it
+
+    g = bot_game(1, 1)
+    at_noon(g)
+    hero = bots(g, fang.HUMANS)[0]
+    for k in g.res:
+        g.res[k] = fb.SPARE.get(k, 0) + fv.COST["bell"].get(k, 0) - 1  # one short of keeping the spare
+    before = set(g.buildings)
+    for _ in range(int(20 * g.TICK)):
+        g.step(1 / g.TICK)
+    assert not [b for b in g.buildings.values() if b.bid not in before and b.owner == hero.pid]  # never starves stock
+
+
+# ------------------------------------------------------------------------------------------------ vampire bots
+def test_a_vampire_bot_enchants_a_creature_it_sees_at_night():
+    g = bot_game(1, 1)
+    at_night(g)
+    v = bots(g, fang.VAMPIRES)[0]
+    v.level, v.hp = 3, v.max
+    for u in [u for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER, fang.HERO, fang.STAG, fang.HIND)]:
+        u.x, u.y = 600.0, 100.0  # nobody to hunt or fear
+    for c in [u for u in g.units.values() if u.kind == fang.CREATURE]:
+        g.units.pop(c.uid)
+    bear = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(v.x + 12, v.y), sub="bear")
+    bear.home = (bear.x, bear.y, 0.5)
+    seen = False
+    for _ in range(int(30 * g.TICK)):
+        g.step(1 / g.TICK)
+        seen |= v.act is not None and v.act[0] == "ritual"
+        if bear.side == fang.VAMPIRES:
+            break
+    assert seen  # walked over and started the ritual (it may fail: N7 odds)
+
+
+def test_a_bots_bear_batters_the_nearest_wall_the_coven_knows_by_day():
+    g = bot_game(1, 1)
+    at_noon(g)
+    v = bots(g, fang.VAMPIRES)[0]
+    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(150.0, 500.0), owner=v.pid, sub="bear")
+    far = g.add_building(150.0, 440.0, 152.0, 441.0, 2.5)  # 60 m off: out of every vampire eye
+    g.vknown.discard(far)
+    for _ in range(int(3 * g.TICK)):
+        g.step(1 / g.TICK)
+    assert far not in g.vknown and bear.target is None and math.hypot(bear.x - 150, bear.y - 500) < 1.0  # unknown
+    g.vknown.add(far)  # the coven learns of it (as after a sighting)
+    for _ in range(int(25 * g.TICK)):
+        g.step(1 / g.TICK)
+        if bear.target is not None:
+            break
+    assert bear.target == ("b", far)
+
+
+# ------------------------------------------------------------------------------------------------ burning a nest (N9)
+def nest_spot(g):
+    s = g.m["nest_areas"][0]["spots"][0]
+    return float(s["x"]), float(s["y"])
+
+
+def burn_game():
+    g = fang.Game({}, random.Random(1))
+    g.seat("h0", "H", fang.HUMANS)
+    g.seat("v0", "V", fang.VAMPIRES)
+    g.begin()
+    at_noon(g)
+    return g
+
+
+def test_burning_a_nest_takes_20_wood_and_20_s_then_its_sleeper_is_in_the_sun():
+    g = burn_game()
+    sx, sy = nest_spot(g)
+    h, v = g.units[g.by_pid["h0"]], g.units[g.by_pid["v0"]]
+    h.x, h.y = g._walkable(sx, sy - 3.0)
+    v.x, v.y, v.nest = sx, sy, (sx, sy, "spot")
+    v.hp = v.max = 1e6
+    g.res["wood"] = 50
+    g.step(0.05)
+    assert g.view("v0")["me"]["shade"] is True  # asleep in a roofed nest
+    g.command("h0", {"t": "burn"})
+    assert h.act is not None and h.act[0] == "burn" and g.res["wood"] == 50 - fb.BURN_W
+    for _ in range(int((fb.BURN_S - 1) * g.TICK)):
+        h.x, h.y = g._walkable(sx, sy - 3.0) if math.hypot(h.x - sx, h.y - sy + 3) > 0.5 else (h.x, h.y)
+        g.step(1 / g.TICK)
+    assert not g.burnt
+    for _ in range(int(2 * g.TICK)):
+        g.step(1 / g.TICK)
+    assert g.burnt and h.act is None
+    g.step(0.05)
+    assert g.sunlit(v) and g.view("v0")["me"]["shade"] is False  # the one sun test: the HUD agrees
+    assert any(e["k"] == "raid" and e.get("burn") for e in g.fx)
+    assert any("burned a nest" in s for s in g.story())
+
+
+def test_a_burn_is_a_no_op_at_night_far_or_without_wood_and_breaks_on_a_move():
+    g = burn_game()
+    sx, sy = nest_spot(g)
+    h = g.units[g.by_pid["h0"]]
+    g.res["wood"] = 50
+    h.x, h.y = g._walkable(sx + 30, sy)
+    g.command("h0", {"t": "burn"})
+    assert h.act is None and g.res["wood"] == 50  # far from any nest spot
+    h.x, h.y = g._walkable(sx, sy - 3.0)
+    g.res["wood"] = fb.BURN_W - 1
+    g.command("h0", {"t": "burn"})
+    assert h.act is None  # not enough wood
+    g.res["wood"] = 50
+    g.command("v0", {"t": "burn"})
+    assert g.units[g.by_pid["v0"]].act is None  # a vampire can't
+    g.command("h0", {"t": "burn"})
+    assert h.act is not None
+    g.command("h0", {"t": "move", "dx": 1, "dy": 0})
+    assert h.act is None  # walking off breaks it (the wood is spent)
+    at_night(g)
+    h.mx = h.my = 0.0
+    g.command("h0", {"t": "burn"})
+    assert h.act is None  # by day only
+
+
+# ------------------------------------------------------------------------------------------------ the results story
+def test_the_results_story_tells_who_was_caught_outside_what_broke_and_how_the_nest_was_found():
+    g = burn_game()
+    at_night(g)
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(150.0, 500.0), fv.WORKER_HP, 3.0)
+    v = g.units[g.by_pid["v0"]]
+    g.kill(w.uid, by=v.uid)
+    bear = g.spawn(fang.CREATURE, fang.VAMPIRES, *g._walkable(150.0, 500.0), owner="v0", sub="bear")
+    b = g.add_building(151.0, 499.0, 153.0, 500.0, 2.5)
+    g.log_broken(g.buildings[b], bear)
+    h = g.units[g.by_pid["h0"]]
+    g.log_nest_found(v, h)
+    g.log_nest_found(v, h)  # once a day
+    story = g.story()
+    assert story[0].startswith(g.name_of(w.uid)) and "caught outside at night" in story[0]
+    assert "A wall broke to a bear" in story
+    assert sum("found" in s for s in story) == 1
+    v.alive = False
+    g.vdeaths[v.uid] = "slain"
+    g._win()
+    assert g.summary()["story"] == story
+
+
+def test_a_villager_killed_in_the_light_is_not_caught_outside():
+    g = burn_game()
+    at_night(g)
+    lx, ly = next((x, y) for x, y, r, lit in g.lights if lit)
+    w = g._unit(fang.VILLAGER, fang.HUMANS, lx, ly, fv.WORKER_HP, 3.0)
+    g.kill(w.uid)
+    assert not any("caught" in s for s in g.story())
+
+
+# ------------------------------------------------------------------------------------------------ cto P1 / P2 memory
+def test_max_load_match_memory_tracemalloc_peak():
+    """cto P1/P2: a max-load match (12 bots thinking) for 200 ticks; the tracemalloc peak is printed (P1: > 100 Mi
+    raises the pod's memory limit) and stays under P2's 60 MB."""
+    tracemalloc.start()
+    g = max_load()
+    for _ in range(200):
+        g.step(1 / g.TICK)
+    cur, peak = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    print(f"\nfang max-load memory: tracemalloc current {cur / 2**20:.1f} MiB, peak {peak / 2**20:.1f} MiB")
+    assert peak < 60 * 2**20

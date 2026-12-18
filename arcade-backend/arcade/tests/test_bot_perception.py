@@ -228,3 +228,77 @@ def test_fang_a_hidden_vampire_changes_nothing_a_human_bot_does():
         if checked == 2:
             break
     assert checked >= 1
+
+
+# ------------------------------------------------------------------ Of Fire and Fang (step 9: full bots, K1)
+def _fang_bots(h, v, seed=3):
+    from arcade.games import fang
+    g = fang.Game({}, random.Random(seed))
+    for _ in range(h):
+        g.add_bot(fang.HUMANS)
+    for _ in range(v):
+        g.add_bot(fang.VAMPIRES)
+    g.begin()
+    return g
+
+
+def test_fang_a_vampire_bot_hunts_only_what_its_own_eyes_saw_not_its_coven_mates():
+    """K1: two vampire bots; a lone villager near one of them only. The far bot never takes it as prey."""
+    from arcade.games import fang, fang_village as fv
+    g = _fang_bots(1, 2)
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+    a, b = [u for u in g._players() if u.pid in g.bots and u.side == fang.VAMPIRES]
+    for u in [u for u in g.units.values() if u.side == fang.HUMANS or u.kind == fang.CREATURE]:
+        u.x, u.y = 600.0, 100.0
+    a.x, a.y = g._walkable(150.0, 500.0)
+    b.x, b.y = g._walkable(400.0, 300.0)
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(158.0, 500.0), fv.WORKER_HP, 3.0)
+    w.job = ("hold", w.x, w.y)
+    for _ in range(60):
+        g.step(1 / g.TICK)
+        assert b.prey != w.uid and w.uid not in g.knowledge(b.pid).seen
+    assert w.uid in g.knowledge(a.pid).seen  # the near one saw it
+
+
+def test_fang_a_vampire_bot_never_walks_to_a_creature_it_has_not_seen():
+    from arcade.games import fang
+    g = _fang_bots(1, 1)
+    g.t = g.static()["day_s"] + 10
+    g.step(0.0)
+    v = next(u for u in g._players() if u.pid in g.bots and u.side == fang.VAMPIRES)
+    v.level, v.hp = 3, v.max
+    for u in [u for u in g.units.values() if u.side == fang.HUMANS or u.kind in (fang.CREATURE, fang.STAG, fang.HIND)]:
+        if u.kind == fang.CREATURE:
+            g.units.pop(u.uid)
+        else:
+            u.x, u.y = 600.0, 100.0
+    v.x, v.y = g._walkable(150.0, 500.0)
+    bear = g.spawn(fang.CREATURE, fang.WILD, *g._walkable(150.0 + 28.0, 500.0), sub="bear")  # within ENCHANT_LOOK
+    bear.home = (bear.x, bear.y, 0.5)
+    for _ in range(40):
+        g.step(1 / g.TICK)
+        if bear.uid not in g.knowledge(v.pid).live:
+            assert v.act is None or v.act[0] != "ritual"
+    seen = bear.uid in g.knowledge(v.pid).seen
+    moved = math.hypot(v.x - bear.x, v.y - bear.y) < 27.0
+    assert moved == seen or seen  # it walks to the bear only once its own eyes saw it
+
+
+def test_fang_a_hero_bot_never_acts_on_a_missing_person_it_does_not_know_is_missing():
+    """K1 / CL6: the village may know someone is missing; the hero bot reacts only once the notice reached it."""
+    from arcade.games import fang, fang_village as fv
+    g = _fang_bots(1, 1)
+    g.t = g.static()["day_s"] / 2
+    g.step(0.0)
+    hero = next(u for u in g._players() if u.pid in g.bots and u.side == fang.HUMANS)
+    w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(150.0, 500.0), fv.WORKER_HP, 3.0)
+    g.vseen_at[w.uid] = (w.x, w.y)
+    g.missing[w.uid] = {"t": g.t, "at": None}  # the village noticed; the hero hasn't heard
+    for _ in range(20):
+        g.step(1 / g.TICK)
+    assert hero.pid not in g.bot_search and w.uid not in g.bot_handled.get(hero.pid, set())
+    g.knowledge(hero.pid).news[("missing", w.uid)] = g.t  # now the notice reached it
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    assert w.uid in g.bot_handled[hero.pid] and g.bot_search.get(hero.pid, (None,))[0] == w.uid  # it searches

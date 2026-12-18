@@ -235,7 +235,7 @@ class SunRules:
     def sunlit(self, u) -> bool:
         """THE sun test for a vampire, one rule everywhere (burn, HUD Sun row, warning, bots): its centre point (no body
         radius), by day, outside shade and roofed covers. u.in_shade is that point's exact depth from the sight pass."""
-        return self._sun_up() and not u.in_shade
+        return self._sun_up() and (not u.in_shade or self.in_burnt(u))  # step 9: a burnt nest's shade is gone
 
     # --- reveals (CL2)
     def reveal(self, observer, vampire, secs):

@@ -187,6 +187,7 @@ class VampireCore:
         u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
         u.target = None
         u.act = None
+        self.log_death(u, self.units.get(by) if by is not None else None, cause)  # step 9: the results story
         if u.kind == self.VAMPIRE:
             self.vdeaths[u.uid] = cause
             return
@@ -396,6 +397,9 @@ class VampireCore:
         if u.act is not None and u.act[0] == "ritual":
             self.break_ritual(u)  # step 8: moving rolls on the share of the channel done
             return
+        if u.act is not None and u.act[0] == "burn":
+            u.act = None  # step 9: walking off or a blow breaks the burn (the wood is spent)
+            return
         if u.act is not None:
             b = self.units.get(u.act[1])
             if b is not None:
@@ -417,6 +421,8 @@ class VampireCore:
                 if not u.alive:
                     continue
                 self._channel(u, dt, f)
+            elif u.act is not None and u.act[0] == "burn":
+                self.burn_tick(u)  # step 9 (N9): a hero burning a nest
             elif u.side == self.HUMANS_SIDE and u.kind in (self.VILLAGER, self.SOLDIER) and u.target is None and \
                     (self.tick_no + u.uid) % 5 == 0:
                 self._villager_melee(u)
@@ -527,6 +533,7 @@ class VampireCore:
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
                 if b.hp <= 0:
+                    self.log_broken(b, u)  # step 9: the results story
                     self.destroy_building(b.bid)
                     u.target = None
             if self.t < getattr(u, "strike_end", 0):
@@ -564,6 +571,8 @@ class VampireCore:
             self.on_vampire_hit(by, t)
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t)
+        if t.act is not None and t.act[0] == "burn":
+            t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
         t.hp -= dmg
         if t.hp <= 0:
@@ -666,10 +675,10 @@ class VampireCore:
     def _dps_of(self, x):
         return {self.SOLDIER: DPS["soldier"], self.HERO: DPS["hero"], self.VILLAGER: DPS["worker"]}.get(x.kind, 0.0)
 
-    def _seen_humans(self):
-        """The living humans the vampires' side sees now (fair perception: its sight pass, nothing more)."""
+    def _seen_humans(self, seen=None):
+        """The living humans the vampires' side (or a bot's own K1 `seen`) sees now (fair perception)."""
         out = []
-        for uid in self.seen[self.VAMPIRES_SIDE]:
+        for uid in (self.seen[self.VAMPIRES_SIDE] if seen is None else seen):
             x = self.units.get(uid)
             if x is not None and x.alive and x.side == self.HUMANS_SIDE:
                 out.append(x)
@@ -736,12 +745,12 @@ class VampireCore:
         N12 round 2: picks prey it can afford (threat), never two bots on one prey, breaks off when hurt."""
         f = self._f()
         mem = self._mem(u)
-        if (self.tick_no + u.uid) % 5 != 0:
+        if not self.thinks(u):  # cto I3: its own slot
             if u.path and u.dest is not None and u.act is None and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
             return  # cto I3: thinks at 4 Hz
-        seen = self.seen[self.VAMPIRES_SIDE]
-        humans = self._seen_humans()
+        seen = self.bot_live(u)  # step 9 (K1): its own eyes and its creatures', not the whole coven's sight
+        humans = self._seen_humans(seen)
         for uid in seen:
             x = self.units.get(uid)
             if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
@@ -796,6 +805,8 @@ class VampireCore:
                     u.state = 0
             else:
                 return
+        if u.target is None and u.prey is None and self.bot_enchant(u, seen, blood):
+            return  # step 9: walking to / enchanting a creature it sees (step 8 ritual)
         prey = self._bot_prey(u, mem, humans, blood)
         u.prey = prey[1].uid if prey else None
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
@@ -829,13 +840,13 @@ class VampireCore:
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
 
-    def _bot_may_take_animal(self, x, blood):
+    def _bot_may_take_animal(self, x, blood, seen=None):
         """N12 round 3: below 60% blood, from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
         if blood >= ANIMAL_BLOOD:
             return False
         if blood < LAST_ANIMAL_BLOOD or x.herd is None:
             return True
-        seen = self.seen[self.VAMPIRES_SIDE]
+        seen = self.seen[self.VAMPIRES_SIDE] if seen is None else seen
         herd = sum(1 for uid in seen if (a := self.units.get(uid)) is not None and a.alive and a.herd is not None
                    and a.herd == x.herd)
         return herd >= HERD_MIN
@@ -885,12 +896,13 @@ class VampireCore:
         soldier / hero unless alone and blood >= 75%, only prey it can afford, none another bot hunts or near it, none
         near its calm spot; below 50% blood animals first; then prey with nobody within 4 m first, then the nearest.
         Returns ((tier, crowded, distance), unit, sighting) or None."""
+        live = self.bot_live(u)  # step 9 (K1)
         best = None
         for key, e in mem.fresh(self.t):
             x = self.units.get(key)
             if x is None or not x.alive or e.get("lit"):
                 continue
-            px, py = (x.x, x.y) if x.uid in self.seen[self.VAMPIRES_SIDE] else (e["x"], e["y"])
+            px, py = (x.x, x.y) if x.uid in live else (e["x"], e["y"])
             if u.calm is not None and math.hypot(px - u.calm[0], py - u.calm[1]) <= CALM_R:
                 continue
             others = [h for h in humans if h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R]
@@ -901,7 +913,7 @@ class VampireCore:
             if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
                 continue
             human = x.side == self.HUMANS_SIDE
-            if not human and not self._bot_may_take_animal(x, blood):
+            if not human and not self._bot_may_take_animal(x, blood, live):
                 continue
             crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
             score = (1 if human and blood < BREAK_BLOOD else 0, 1 if crowded else 0, math.hypot(px - u.x, py - u.y))
@@ -912,9 +924,11 @@ class VampireCore:
     def hero_bot(self, u, dt):
         """A human hero bot: by day it walks the village and its work; by dusk it is inside the torch ring; it strikes a
         vampire only once it detects it (CL2 `detects`, or revealed to him by its touch / attack, as `_villager_melee`)."""
-        if (self.tick_no + u.uid) % 5 != 0:
+        if not self.thinks(u):  # cto I3: its own slot
+            if u.path and u.dest is not None and u.target is None:
+                self._goto(u, *u.dest, repath=math.inf)  # steer along the path it has, never re-plan
             return
-        if u.target is not None:
+        if u.target is not None or u.act is not None:
             return
         for v in self.near(u.x, u.y, HERO_BOT_AGGRO):
             if v.alive and v.kind == self.VAMPIRE and math.hypot(v.x - u.x, v.y - u.y) <= HERO_BOT_AGGRO and \
@@ -922,6 +936,8 @@ class VampireCore:
                 u.target = v.uid
                 u.next_strike = self.t + STRIKE_S * self._f()
                 return
+        if self.hero_bot_day(u):  # step 9: missing notices it knows, then the day build plan (fang_bots)
+            return
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         r = 8.0 if self.phase in ("dusk", "night") else u.home[2]
         if u.goal is None or math.hypot(u.goal[0] - vx, u.goal[1] - vy) > r + 1:

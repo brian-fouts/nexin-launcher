@@ -300,7 +300,7 @@ class CreatureRules:
         if u.sub == "wolf":
             self._wolf_hunt(u)
         elif u.pid in self.bots:
-            u.mx = u.my = 0.0
+            self.bot_creature(u, owner)  # step 9: a bot's bear / boar batters a wall or gate the coven knows
 
     def _creature_steer(self, u, goal, stop):
         dx, dy = goal[0] - u.x, goal[1] - u.y
@@ -380,6 +380,8 @@ class CreatureRules:
                     t.next_strike = self.t + 1.0 * self._f()
                 if t.pid is not None:
                     self.emit("raid", side=self.VAMPIRES_SIDE, to=t.pid)
+                if by.side == self.HUMANS_SIDE and self.in_own_nest(t):
+                    self.log_nest_found(t, by)  # step 9: the results story
         elif t.kind == self.CREATURE and by is not None and by.alive and t.target is None and t.held <= self.t:
             if t.side == self.WILD_SIDE and t.sub == "wolf":
                 a = math.atan2(t.y - by.y, t.x - by.x)

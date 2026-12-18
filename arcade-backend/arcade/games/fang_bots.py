@@ -1,0 +1,302 @@
+"""Of Fire and Fang step 9: full bots on both sides, the match log behind the results story, and burning a nest.
+
+Bots (cto I3, K1; owner rules "bots perceive fairly", "fog shows last-seen"):
+- every bot thinks once in SLOTS ticks on its own slot (`tick % 5 == slot`, slots dealt in seat order), so 12 bots
+  spread over 5 ticks; between thinks they only steer along the path they already have
+- a bot works from its own K1 store (`knowledge(pid)`: `live` = what its eyes and its creatures' eyes see, entries
+  = last seen) and its side's building memory (`vknown`), never the side's whole sight or the true positions
+- human hero bots by day: a small build plan (BUILD_PLAN, one site at a time, only from spare stock so the economy is
+  never starved), worked by a follower they recruit; by night they stand in the village light (step 6)
+- human hero bots react to a missing notice only once it reached them (`k.news`): they ring a bell they know, else
+  (by day) search the place the notice names; no dogs (after v1)
+- vampire bots (step 6 base): feed on what they see or remember, hide kills, go home and sleep; at night they enchant
+  a wild creature they see (step 8 ritual) when they have room, blood and a dark way; by day their bears and boars
+  batter the nearest wall or gate the coven knows, their wolves hunt (step 8)
+
+Match log (results screen story): `log_event` keeps the few facts the end screen tells (who was caught outside, what
+broke, how a nest was found / burned); `story()` turns them into at most STORY_MAX lines.
+
+Burning a nest (N9, game-designer round 1): a human hero within BURN_R of a nest spot pays BURN_W wood and channels
+BURN_S (x the speed factor, standing still; moving or being hit breaks it, no refund). Then that spot's roofed shade
+is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `sunlit`), wakes and must flee."""
+import math
+
+from .fang_shade import COVER_R, DOOR_LIP
+
+SLOTS = 5  # cto I3: a bot thinks on tick % 5 == its slot
+BUILD_PLAN = (("bell", 9.0), ("tower", 16.0), ("torch", 12.0), ("tower", 16.0), ("torch", 12.0), ("brazier", 6.0),
+              ("tower", 16.0), ("torch", 12.0))  # (kind, metres from the village centre); then it rests
+SPARE = {"wood": 25, "stone": 5}  # the stock a bot keeps back after paying (torch wood at dusk, repairs)
+BUILD_STOP_S = 60.0  # no new site this close to dusk (x f): the Hard recall is 30 s before it
+SEARCH_R = 6.0  # a search ends this close to the place the notice names
+SEARCH_S = 40.0  # or after this long (x f)
+ENCHANT_LOOK = 30.0  # a vampire bot walks to a wild creature it sees this close
+ENCHANT_BLOOD = 0.7  # ... with at least this share of its blood
+BATTER_LOOK = 80.0  # a bot's bear / boar goes for a known wall or gate this close
+BURN_W = 20  # N9: wood
+BURN_S = 20.0  # N9: seconds at the entrance (x f)
+BURN_R = 4.0  # metres from the nest spot (the entrance and its lip)
+STORY_MAX = 6
+
+
+class BotBrains:
+    """Mixin on fang.Game (step 9)."""
+
+    def _bots_init(self):
+        self.slots: dict = {}
+        self.match_log: list = []  # (t, kind, text)
+        self._found: set = set()  # (vampire uid, day) raids already told
+        self.burnt: dict = {}  # nest spot (x, y) -> burnt until (dusk)
+        self.bot_plan: dict = {}  # hero bot pid -> next BUILD_PLAN index
+        self.bot_handled: dict = {}  # hero bot pid -> missing uids it already acted on
+        self.bot_search: dict = {}  # hero bot pid -> (uid, x, y, give up at)
+
+    # ------------------------------------------------------------------------------------------- I3 stagger
+    def bot_slot(self, u) -> int:
+        if u.pid not in self.slots:
+            self.slots = {pid: i % SLOTS for i, pid in enumerate(sorted(p for p in self.by_pid if p in self.bots))}
+        return self.slots.get(u.pid, 0)
+
+    def thinks(self, u) -> bool:
+        return self.tick_no % SLOTS == self.bot_slot(u)
+
+    # ------------------------------------------------------------------------------------------- K1 for bots
+    def bot_live(self, u) -> set:
+        """What this bot's player sees now (its own K1 store's live set: its eyes and its creatures')."""
+        return self.knowledge(u.pid).live if u.pid is not None else set()
+
+    # ------------------------------------------------------------------------------------------- vampire bots
+    def bot_enchant(self, u, live, blood) -> bool:
+        """Night: walk to a wild creature it sees and enchant it (room under the cap, blood, a dark way). True while
+        it is busy with that."""
+        if not self.night() or self.t < u.ritual_cd or blood < ENCHANT_BLOOD:
+            return False
+        if len(self.my_creatures(u.pid)) >= self.creature_cap(u):
+            return False
+        from .fang_creatures import RITUAL_R, SPECIES
+        best = None
+        for uid in live:
+            c = self.units.get(uid)
+            if c is None or not c.alive or c.kind != self.CREATURE or c.side != self.WILD_SIDE or c.held > self.t:
+                continue
+            sp = SPECIES.get(c.sub)
+            if sp is None or sp["tier"] > u.level or u.hp - sp["cost"] < ENCHANT_BLOOD * u.max * 0.5:
+                continue
+            d = math.hypot(c.x - u.x, c.y - u.y)
+            if d <= ENCHANT_LOOK and (best is None or d < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):
+                best = (d, c)
+        if best is None:
+            return False
+        d, c = best
+        if d <= RITUAL_R - 0.3:
+            self._halt(u)
+            return self.start_ritual(u, c.uid)
+        self._goto(u, c.x, c.y, layer="o", repath=2.0)
+        return True
+
+    def bot_creature(self, c, owner):
+        """Day, a bot's bear or boar on its owner's think tick: batter the nearest wall or gate the coven knows."""
+        if c.target is not None:
+            return
+        if not self.thinks(owner):
+            if c.path and c.dest is not None:
+                self._goto(c, *c.dest, layer="o", repath=math.inf)  # steer along the path it has
+            return
+        best = None
+        for bid in self.vknown:
+            b = self.buildings.get(bid)
+            if b is None or not self.batters(c, b):
+                continue
+            d = math.hypot(b.cx - c.x, b.cy - c.y)
+            if d <= BATTER_LOOK and (best is None or d < best[0]):
+                best = (d, b)
+        if best is None:
+            self._halt(c)
+        elif not self.engage(c, None, best[1].bid):  # out of reach: walk up to it first
+            b = best[1]
+            x = min(max(c.x, b.x0), b.x1)
+            y = min(max(c.y, b.y0), b.y1)
+            self._goto(c, x, y, layer="o", repath=2.0)
+
+    # ------------------------------------------------------------------------------------------- human bots
+    def hero_bot_day(self, u) -> bool:
+        """A hero bot's day on a think tick: a missing notice it knows first, then the build plan. True if busy. Late
+        in the day (or with no site of its own left) it lets its followers go back to their jobs, so the village's
+        dusk recall (step 6 huddle) finds everyone at work."""
+        late = self.phase != "day" or self.left <= BUILD_STOP_S * self._f()
+        if (late or not any(b.owner == u.pid and not b.done for b in self.buildings.values())) and \
+                any(v.leader == u.uid for v in self.units.values()):
+            self.hold(u)
+        return self.bot_missing(u) or (not late and self.bot_build(u))
+
+    def bot_missing(self, u) -> bool:
+        """React to missing notices this player knows (K1 news only): ring a known bell in reach, else search by day."""
+        k = self.knowledge(u.pid)
+        done = self.bot_handled.setdefault(u.pid, set())
+        s = self.bot_search.get(u.pid)
+        if s is not None:
+            uid, x, y, until = s
+            if math.hypot(x - u.x, y - u.y) <= SEARCH_R or self.t >= until or self.night():
+                self.bot_search.pop(u.pid, None)
+                self._halt(u)
+                return False
+            self._goto(u, x, y, repath=2.0)
+            return True
+        fresh = [uid for kind, uid in k.news if kind == "missing" and uid not in done]
+        if not fresh:
+            return False
+        uid = min(fresh)
+        done.add(uid)
+        bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),  # the village's own
+                   key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
+        from .fang_village import BELL_EAR
+        if bell is not None and math.hypot(bell.cx - u.x, bell.cy - u.y) <= BELL_EAR:
+            self.ring(bell, force=True)
+            self.log_event("bell", f"{self.names.get(u.pid, 'A hero')} rang the bell for {self.name_of(uid)}")
+            return False
+        at = self.vseen_at.get(uid)  # the place the notice names (where the village last saw them)
+        if at is not None and not self.night():
+            self.bot_search[u.pid] = (uid, at[0], at[1], self.t + SEARCH_S * self._f())
+            self._goto(u, at[0], at[1], repath=2.0)
+            return True
+        return False
+
+    def bot_build(self, u) -> bool:
+        """BUILD_PLAN, one own site at a time, paid only from spare stock, built by a follower it takes."""
+        from .fang_village import COST
+        if any(b.owner == u.pid and not b.done for b in self.buildings.values()):
+            return False  # its site is being built
+        i = self.bot_plan.get(u.pid, 0)
+        if i >= len(BUILD_PLAN):
+            return False
+        kind, r = BUILD_PLAN[i]
+        cost = COST[kind]
+        if any(self.res[k] - n < SPARE.get(k, 0) for k, n in cost.items()):
+            return False  # never starve the economy: wait for spare stock
+        spot = self._plan_spot(kind, r, i)
+        if spot is None:
+            self.bot_plan[u.pid] = i + 1  # no room for it: skip
+            return False
+        x, y, f = spot
+        from .fang_village import COMMAND_R
+        if math.hypot(x - u.x, y - u.y) > COMMAND_R - 4:
+            self._goto(u, x, y, repath=2.0)
+            return True
+        if self._no_worker(u) is not None:
+            free = [v for v in self._crew(u) if v.leader is None and v.kind == self.VILLAGER]  # a worker, not a soldier
+            if not free:
+                return False
+            self.follow(u, {"v": free[0].uid})
+            if self._no_worker(u) is not None:
+                return False
+        b = self.place_building(kind, x, y, f=f, pay=True, hero=u, owner=u.pid)
+        if b is not None:
+            self._assign(u, ("build", b.bid), b.cx, b.cy)
+            self.bot_plan[u.pid] = i + 1
+        return False
+
+    def _plan_spot(self, kind, r, i):
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        for k in range(16):
+            a = math.radians(45.0 * i + 22.5 * k)
+            x, y = vx + r * math.cos(a), vy + r * math.sin(a)
+            f = 0 if abs(math.sin(a)) > abs(math.cos(a)) else 1
+            if self.can_place(kind, x, y, along_x=f % 2 == 0) is None:
+                return x, y, f
+        return None
+
+    # ------------------------------------------------------------------------------------------- burning a nest (N9)
+    def nest_spot_near(self, x, y, r=BURN_R):
+        best = None
+        for a in self.m.get("nest_areas", ()):
+            for s in a["spots"]:
+                for px, py in ((s["x"], s["y"]), (s["x"], s["y"] - DOOR_LIP)):  # the spot or its doorway's lip
+                    d = math.hypot(px - x, py - y)
+                    if d <= r and (best is None or d < best[0]):
+                        best = (d, (float(s["x"]), float(s["y"])))
+        return best[1] if best else None
+
+    def start_burn(self, u) -> bool:
+        """N9 burn: a human hero by day, within BURN_R of a nest spot not burnt yet, BURN_W wood; no-op otherwise."""
+        if u.kind != self.HERO or u.act is not None or self.night():
+            return False
+        spot = self.nest_spot_near(u.x, u.y)
+        if spot is None or self.burnt.get(spot, -1) > self.t or self.res["wood"] < BURN_W:
+            return False
+        self.res["wood"] -= BURN_W
+        u.act = ("burn", spot, self.t + BURN_S * self._f())
+        u.mx = u.my = 0.0
+        return True
+
+    def burn_tick(self, u):
+        _, spot, end = u.act
+        u.mx = u.my = 0.0
+        if self.t < end:
+            return
+        u.act = None
+        until = self.t + max(0.0, self.left) if self.phase == "day" else self.t
+        self.burnt[spot] = until
+        self.emit("nestburn", side=self.HUMANS_SIDE)  # the humans' own news (K2: no place in it)
+        who = self.names.get(u.pid, "A hero")
+        for v in self.units.values():
+            if v.alive and v.kind == self.VAMPIRE and self.in_burnt(v):
+                v.state = 0  # woken: its nest is burning
+                if v.pid is not None:
+                    self.emit("raid", side=self.VAMPIRES_SIDE, to=v.pid, burn=1)
+        self.log_event("nest", f"{who} burned a nest {self.place_name(*spot)}")
+
+    def in_burnt(self, u) -> bool:
+        """In a burnt nest's roofed shade (the spot's cover or its doorway) while it is burnt (until dusk)."""
+        for (sx, sy), until in self.burnt.items():
+            if until > self.t and (math.hypot(u.x - sx, u.y - sy) <= COVER_R or
+                                   (abs(u.x - sx) <= 2.1 and sy - DOOR_LIP <= u.y <= sy)):
+                return True
+        return False
+
+    # ------------------------------------------------------------------------------------------- the match log
+    def log_event(self, kind, text):
+        if len(self.match_log) < 200:
+            self.match_log.append((round(self.t, 1), kind, text))
+
+    def story(self):
+        """The results screen's few lines: first of each kind, in match order, then counts."""
+        out, seen = [], set()
+        for _, kind, text in self.match_log:
+            if kind in seen and kind != "nest":
+                continue
+            seen.add(kind)
+            out.append(text)
+        n_caught = sum(1 for _, k, _ in self.match_log if k == "caught")
+        n_broke = sum(1 for _, k, _ in self.match_log if k == "broke")
+        if n_caught > 1:
+            out.append(f"{n_caught} caught outside in all")
+        if n_broke > 1:
+            out.append(f"{n_broke} buildings broken in all")
+        return out[:STORY_MAX]
+
+    def log_death(self, u, killer, cause):
+        """A death worth telling: someone caught outside (a human out of the light at night, a vampire in the sun)."""
+        name = self.names.get(u.pid) if u.pid is not None else (self.name_of(u.uid) if u.side == self.HUMANS_SIDE else None)
+        if name is None:
+            return
+        if u.kind == self.VAMPIRE:
+            if cause == "burned":
+                self.log_event("caught", f"{name} was caught in the sun {self.place_name(u.x, u.y)}")
+            return
+        if self.night() and self.torch_light(u.x, u.y) < self.T_DETECT:
+            self.log_event("caught", f"{name} was caught outside at night {self.place_name(u.x, u.y)}")
+
+    def log_broken(self, b, by):
+        who = None
+        if by is not None:
+            who = by.sub if by.kind == self.CREATURE else ("a vampire" if by.kind == self.VAMPIRE else None)
+        self.log_event("broke", f"A {b.kind} broke" + (f" to a {who}" if who and who != "a vampire" else
+                                                         " to a vampire" if who else ""))
+
+    def log_nest_found(self, v, by):
+        key = (v.uid, self.day)
+        if key in self._found:
+            return
+        self._found.add(key)
+        self.log_event("nest", f"{self.names.get(by.pid, 'The humans')} found {self.names.get(v.pid, 'a vampire')}'s "
+                               f"nest {self.place_name(v.x, v.y)}")
