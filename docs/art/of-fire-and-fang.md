@@ -1205,6 +1205,19 @@ carcass head (front, both sides, top, under the chin) has no mouth, gum or tooth
 - The file `wolf-carcass-front-head-2x.png` crops the legs, not the head. The other head views covered it.
 - Step 8 beasts: the look (round 3), the die clips, the attacks (round 2) and the carcass mouth all pass. Next is the
   owner's look-and-motion check of `fang-bear`, `fang-boar` and `fang-wolf` in the Menagerie.
+
+**Built: lying torso on the ground (artist, 2026-12-18, round 4; owner: "the bear laying down is still bad. the
+torso needs to be on the ground").** Live check (bundle index-4SS2KFlH.js matched the local build): the Carcass hips
+were 5.5 cm up, and the Menagerie Lie/Sleep buttons played the library's belly-down sphinx with the chest 8.6 cm and
+the hips 13 cm off the ground. Now:
+- Carcass, Lie and Sleep all lie fully on the side (roll 1.42 rad, no curl, legs to the side).
+- A settle pass tilts and lowers the whole skeleton so the lowest skinned chest, belly and hip vertices sit 0.5 cm
+  above the ground. A head lift keeps the cheek and ears out of the ground.
+- Lie and Sleep stay alive (breathing, eyelids, ears) and stand up again.
+- Tests measure skinned vertices for 3 kinds x {die, lie, sleep}: each torso bone is within 2.5 cm of the ground and
+  nothing sinks more than 3 cm. Worst case is 2.5 cm (a wolf femur).
+- Renders: `/Users/bfouts/nexin-review/fang-carcass-r4/` (`<kind>-<carcass|lie|sleep>-<side|front>.png`, local build;
+  `live-before/` holds the live bear before the fix).
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

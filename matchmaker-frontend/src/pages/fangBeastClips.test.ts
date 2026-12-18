@@ -137,6 +137,38 @@ async function attackLoops(k: BeastKind, loops = 4) {
 const near = (fr: Frame[], loop: number, t: number) => fr.filter((f) => f.loop === loop).reduce((p, f) => (Math.abs(f.t - t) < Math.abs(p.t - t) ? f : p))
 const span = (xs: number[]) => Math.max(...xs) - Math.min(...xs)
 
+/** Each torso bone's lowest rendered (skinned) point above the ground, and the lowest point of the whole body. */
+function torsoGaps(b: Beast, g: number) {
+  const vs = skinned(b), out: Record<string, number> = {}
+  for (const n of ['pelvis', 'spine1', 'spine2', 'spine3', 'chest']) out[n] = minY(vs.filter((v) => v.bone === n)) - g
+  return { out, min: minY(vs) - g }
+}
+
+describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "the torso needs to be on the ground")', () => {
+  const lying = async (k: BeastKind, how: 'die' | 'lie' | 'sleep', g: number) => {
+    if (how === 'die') return carcass(k, g)
+    const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(2, g, -1), heading: 0.7, ground: () => g })
+    for (let i = 0; i < 20; i++) b.animal.update(1 / 30)
+    void b.animal.play(how)
+    for (let i = 0; i < 120; i++) b.animal.update(1 / 30)
+    return b
+  }
+  for (const how of ['die', 'lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: chest, belly and hips within 2.5 cm of the ground, nothing sinks over 3 cm`, async (k) => {
+    const b = await lying(k, how, 0.4)
+    ;(b.animal as unknown as { render: { update(): void } }).render.update()
+    const { out, min } = torsoGaps(b, 0.4)
+    for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.025)
+    expect(min).toBeGreaterThan(-0.03)
+    if (how !== 'die') {
+      expect(b.animal.state.posture).toBe(how)
+      // and it gets up again
+      void b.animal.play('stand'); for (let i = 0; i < 90; i++) b.animal.update(1 / 30)
+      expect(at(b, 'chest').y - 0.4).toBeGreaterThan(0.4)
+    }
+    b.dispose()
+  }, 30000)
+})
+
 describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', () => {
   it.each(KINDS)('%s: the carcass jaw is shut on the head and the face keeps its shape (no lips pulled off the gums)', async (k) => {
     const b = await carcass(k)

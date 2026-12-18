@@ -145,20 +145,23 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const restOn = (n: string) => { const hi = sk.bones.indexOf(by.head), i = sk.bones.indexOf(by[n]); return hi >= 0 && i >= 0 ? sk.inverses[hi].clone().multiply(sk.inverses[i].clone().invert()) : null }
   const jawRest = restOn('jaw'), neckRest = restOn('neck2')
   const jawShut = JAW_SHUT[kind] ? new THREE.Matrix4().makeRotationX(JAW_SHUT[kind]) : null
+  const torso = torsoPoints(animal), head = torsoPoints(animal, HEAD_BONES)
   const update = a.update.bind(a)
+  lieOnSide(animal)
   a.update = (dt: number) => {
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
+    const lying = dead || LYING.includes(String(animal.state.posture)) || LYING.includes(String(animal.state.action))
     st.dead = dead
     // the dead mouth's gums, mucosa and teeth shaded as dark lip skin (round 2 ruling: the wolf's lip line showed them)
     if (mouth) mouth.value = dead && MOUTH_SHUT[kind] && st.t + dt > JAW_SHUT_S ? 1 : 0
-    if (dead) { st.t += dt; st.w = smooth(SLACK_FROM, SLACK_TO, st.t) }
+    if (lying) { st.t += dt; st.w = smooth(SLACK_FROM, SLACK_TO, st.t) }
     else { st.t = 0; st.w = Math.max(0, st.w - dt / 0.5) }
     st.fresh = true
     return update(dt)
   }
   const render = a.render.update.bind(a.render)
   a.render.update = () => {
-    if (st.fresh && st.w > 0) layLegs(animal, kind, chains, st.t, st.w, ground)
+    if (st.fresh && st.w > 0) { settle(animal, torso, st.w, ground); liftHead(animal, head, ground); layLegs(animal, kind, chains, st.dead ? st.t : 0, st.w, ground) }
     // mouth shut, lips over the teeth (ruling: the dead wolf showed teeth and red gums): the jaw sits at rest on the head
     // (a little past it on the wolf, whose lips part at rest), and the upper neck follows the head so the limp neck bend
     // no longer stretches the cheeks back off the gums
@@ -171,6 +174,121 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
     return render()
   }
   return st
+}
+
+/** The library's lying postures, re-posed on the side like the carcass (owner 2026-12-18: "the bear laying down is still
+ *  bad. the torso needs to be on the ground."): its belly-down lie and sleep kept the torso 6-13 cm up on folded legs. */
+export const LYING = ['lie', 'sleep']
+/** Sleep's head pose fields, dropped on the side (the head lies as in Lie). */
+const SLEEP_HEAD = ['headW', 'headPitch']
+/** How far the lying body rolls onto its side (rad; the library's death ends at 1.42). */
+export const LIE_ROLL = 1.42
+type PostureDef = { apply(P: Record<string, unknown>, w: number, ...r: unknown[]): void }
+/** Alive details the side-lying pose keeps from the library's own lie / sleep (breathing, eyes, ears, tail). */
+const ALIVE_KEEP = ['eyelid', 'breathRate', 'breathAmp', 'earFlat', 'earTwitch', 'tailIdle'] as const
+function lieOnSide(animal: Animal) {
+  type Layer = { postureDefs: Record<string, PostureDef>; postures: { name: string; w: number }[]; hooks?: { update?: (P: Record<string, unknown>, ...r: unknown[]) => unknown } }
+  const L = (animal as unknown as { motion: { actionsLayer: Layer } }).motion.actionsLayer
+  const death = L?.postureDefs?.death
+  if (!death || LYING.some((n) => !L.postureDefs[n])) throw new Error('fangBeastClips: the library has no lie / sleep / death posture')
+  const onSide = (P: Record<string, unknown>, w: number) => {
+    // fully on its side (the library's death rolls over in time; a posture blends in without that clock)
+    const sgn = Math.sign(P.roll as number) || 1
+    P.roll = (P.roll as number) * (1 - w) + sgn * LIE_ROLL * w
+    P.headRoll = sgn * Math.max(Math.abs(P.headRoll as number), 1.3 * w)
+    for (const l of (P.legs as Record<string, number>[])) { l.side = Math.max(l.side ?? 0, w); l.spread = Math.max(l.spread ?? 0, w) }
+    // no curl (the wolf's curl lifted its chest and hips and pushed the tail and hind legs into the ground)
+    P.bend = (P.bend as number) * (1 - w); P.flex = (P.flex as number) * (1 - w); P.tailCurl = (P.tailCurl as number) * (1 - w)
+  }
+  for (const n of LYING) {
+    const def = L.postureDefs[n], own = def.apply.bind(def), dead = death.apply.bind(death)
+    def.apply = (P, w, ...r) => {
+      const head = SLEEP_HEAD.map((k) => P[k])
+      own(P, w, ...r)
+      const keep = ALIVE_KEEP.map((k) => P[k])
+      dead(P, w, ...r)
+      ALIVE_KEEP.forEach((k, i) => { P[k] = keep[i] })
+      // alive: the head rests but is not limp, the mouth shut; asleep it rests like lying (sleep's tucked head craned up off the side)
+      P.headLimp = (P.headLimp as number) * 0.2
+      if (n === 'sleep') SLEEP_HEAD.forEach((k, i) => { P[k] = head[i] })
+      P.jaw = 0
+      onSide(P, w)
+    }
+  }
+  // a species hook runs after the postures (the wolf's lies on its hip and curls up to sleep): on its side again
+  const hook = L.hooks?.update
+  if (hook) L.hooks!.update = (P, ...r) => {
+    const out = hook(P, ...r)
+    const w = Math.max(0, ...L.postures.filter((p) => LYING.includes(p.name)).map((p) => p.w))
+    if (w > 0) onSide(P, w)
+    return out
+  }
+}
+
+/** Torso underside sample points: each torso bone's skin (vertices it mostly moves), in the bone's bind-local frame, so
+ *  `bone.matrixWorld * p` is where the rendered surface is (rigid per bone: the blend across joints is ignored). */
+function torsoPoints(animal: Animal, names: readonly string[] = SETTLE_BONES) {
+  const sk = (animal as unknown as { motion: { sk: { bones: THREE.Bone[]; inverses: THREE.Matrix4[] } } }).motion.sk
+  const g = (animal.object.getObjectByName('base') as THREE.Mesh).geometry
+  const P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight
+  const out: { bone: THREE.Bone; hind: boolean; pts: THREE.Vector3[] }[] = []
+  for (const n of names) {
+    const i = sk.bones.findIndex((b) => b.name === n)
+    if (i < 0) throw new Error(`fangBeastClips: the rig has no ${n}`)
+    const pts: THREE.Vector3[] = []
+    for (let v = 0; v < P.count; v++) for (let k = 0; k < 4; k++) if (SI.getComponent(v, k) === i && SW.getComponent(v, k) >= 0.5) pts.push(new THREE.Vector3().fromBufferAttribute(P, v).applyMatrix4(sk.inverses[i]))
+    out.push({ bone: sk.bones[i], hind: n === 'pelvis' || n === 'spine1', pts })
+  }
+  return out
+}
+/** The torso bones whose skin should rest on the ground when lying (hind: pelvis, spine1; front: the rest). */
+export const SETTLE_BONES = ['pelvis', 'spine1', 'spine2', 'spine3', 'chest'] as const
+/** The head's bones, lifted out of the ground after the settle (the ears and cheek of the lying head sank 3-5 cm). */
+export const HEAD_BONES = ['head', 'jaw', 'earL', 'earR', 'neck2'] as const
+/** Raises the head (and half the upper neck) so no head skin is below the ground. */
+function liftHead(animal: Animal, head: ReturnType<typeof torsoPoints>, ground: (x: number, z: number) => number) {
+  const by = bonesOf(animal)
+  let low = Infinity
+  for (const t of head) for (const p of t.pts) low = Math.min(low, _w.copy(p).applyMatrix4(t.bone.matrixWorld).y)
+  const hp = by.head.getWorldPosition(_a)
+  const dy = ground(hp.x, hp.z) + SETTLE_GAP - low
+  if (!(dy > 0)) return
+  _T.makeTranslation(0, dy, 0)
+  for (const t of head) t.bone.matrixWorld.premultiply(_T)
+  _T.makeTranslation(0, dy / 2, 0)
+  by.neck1.matrixWorld.premultiply(_T)
+}
+/** Gap left under the torso (m): touching, never sinking. */
+export const SETTLE_GAP = 0.005
+const _T = new THREE.Matrix4(), _R = new THREE.Matrix4(), _w = new THREE.Vector3(), _hp = new THREE.Vector3(), _fp = new THREE.Vector3(), _axis = new THREE.Vector3()
+
+/** Lays the whole torso on the ground (owner 2026-12-18: "the torso needs to be on the ground"): the library's lying and
+ *  dead poses keep the hips and belly 2-13 cm up. Tilts the skeleton about the front contact so the hips come down to the
+ *  same height, then lowers it so the lowest torso skin touches the ground; weight `w` (0..1). Writes every bone. */
+function settle(animal: Animal, torso: ReturnType<typeof torsoPoints>, w: number, ground: (x: number, z: number) => number) {
+  const by = bonesOf(animal), bones = (animal as unknown as { motion: { sk: { bones: THREE.Bone[] } } }).motion.sk.bones
+  const lowest = (hind: boolean | null, at: THREE.Vector3) => {
+    let m = Infinity
+    for (const t of torso) if (hind === null || t.hind === hind) for (const p of t.pts) { _w.copy(p).applyMatrix4(t.bone.matrixWorld); if (_w.y < m) { m = _w.y; at.copy(_w) } }
+    return m
+  }
+  const mid = _mid.addVectors(by.pelvis.getWorldPosition(_a), by.chest.getWorldPosition(_b)).multiplyScalar(0.5)
+  const gy = ground(mid.x, mid.z) + SETTLE_GAP
+  const hy = lowest(true, _hp), fy = lowest(false, _fp)
+  // tilt: the hind contact down (or up) to the front contact's height, about the horizontal axis across the body
+  _d.subVectors(_hp, _fp).setY(0)
+  const run = _d.length()
+  _T.identity()
+  if (run > 0.05) {
+    const ang = Math.max(-0.3, Math.min(0.3, Math.atan2(hy - fy, run))) * w
+    _axis.crossVectors(UP, _d).normalize() // rotating by +ang about it lowers the hind end
+    _R.makeTranslation(_fp.x, _fp.y, _fp.z).multiply(new THREE.Matrix4().makeRotationAxis(_axis, ang)).multiply(new THREE.Matrix4().makeTranslation(-_fp.x, -_fp.y, -_fp.z))
+    _T.copy(_R)
+  }
+  for (const b of bones) b.matrixWorld.premultiply(_T)
+  const low = lowest(null, _c)
+  _T.makeTranslation(0, (gy - low) * w, 0)
+  for (const b of bones) b.matrixWorld.premultiply(_T)
 }
 
 function layLegs(animal: Animal, kind: ClipKind, chains: { fore: boolean; bones: THREE.Bone[] }[], t: number, w: number, ground: (x: number, z: number) => number) {
