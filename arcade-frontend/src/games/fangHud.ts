@@ -55,7 +55,7 @@ export function vampireRows(me: FangMe): SelRow[] {
   return rows;
 }
 
-/** The young vampire's shade warning (SH5): the status box's text line, whole seconds so it changes once a second. */
+/** The shade warning (SH5; every vampire since live 7, the burn's own centre-point test): the status box's text line, whole seconds so it changes once a second. */
 export function shadeLine(me: FangMe): string | null {
   if (me.shade_end === undefined || me.shade_end === null) return null;
   const s = Math.max(0, Math.ceil(me.shade_end));

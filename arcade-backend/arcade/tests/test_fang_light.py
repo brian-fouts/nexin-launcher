@@ -505,3 +505,48 @@ def test_the_validator_reports_the_steepest_slope():
     ramp = fang_maps.steepest_slope(m, 10.0)
     assert ramp["rise_m"] == pytest.approx(5.0) and ramp["over_m"] == pytest.approx(10.0)
     assert ramp["deg"] == pytest.approx(26.6, abs=0.1) and 40.0 <= ramp["at"][0] <= 50.0
+
+
+# --- live 7 (coordinator 2026-12-18): one sun test for the burn, the HUD and the warning --------------------------------
+@pytest.mark.parametrize("level", [2, 3])
+def test_a_vampire_just_inside_the_hollow_lip_never_burns_and_the_hud_agrees_through_a_full_day(level):
+    """The live case: a vampire 0.2 m inside the Hollow doorway's lip. The rule is the centre point everywhere (no body
+    radius), so the drawn dark floor ends at the lip. Through a whole day: no burn, and every tick the HUD's Sun row is
+    the burn's own test."""
+    g = game()
+    lip = min(d[1] for d in g.shade.doors)  # the Hollow doorway's south edge (DOOR_LIP south of the spot)
+    door = next(d for d in g.shade.doors if d[1] == lip)
+    x, y = (door[0] + door[2]) / 2, lip + 0.2
+    v = unit(g, "v0")
+    v.level, v.hp, v.max = level, 1e6, 1e6
+    day_s = g.static()["day_s"]
+    t_end = g.t + day_s
+    while g.t < t_end:
+        v.x, v.y, v.mx, v.my = x, y, 0.0, 0.0
+        before = v.burn
+        g.step(0.1)
+        me = g.view("v0")["me"]
+        assert v.burn == before, (g.t, g.phase)  # never burns 0.2 m inside the lip
+        if g.phase != "night":
+            assert me["shade"] is (not g.sunlit(v)) is True, (g.t, me["shade"])
+
+
+def test_an_older_vampire_gets_the_shade_warning_before_moving_sun_burns_it():
+    """Live 7: an L3 burned with no warning (shade_end was for young vampires only). Now every vampire standing in
+    shade that the sun will reach sees 'Shade ends in' first, and burns only while the HUD says In the sun."""
+    g = at_share(game(), 0.5)
+    x, y = edge_cell(g, 3)
+    v = unit(g, "v0")
+    place(g, "v0", x, y)
+    v.level, v.hp, v.max = 3, 1e6, 1e6
+    g.step(0.05)
+    warned = False
+    for _ in range(400):
+        before = v.burn
+        g.step(0.05)
+        me = g.view("v0")["me"]
+        if me.get("shade") and "shade_end" in me:
+            warned = True
+        if v.burn > before:
+            assert warned and me["shade"] is False  # never burns while the HUD says In shade, nor without the warning
+    assert warned and v.burn > 0  # an older vampire stays put (no auto-retreat) and the sun reaches it

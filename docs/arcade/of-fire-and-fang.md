@@ -751,7 +751,11 @@ with the client (`fangShade.ts` `DOOR_*` / `doorRects`, checked against `fangSha
 paint that floor dark (in the Hollow model's frame: local z 0 back to -3.4, |x| ≤ 2.1). Why: low sun reached the
 doorway floor, so a dark doorway read as shade where the server had sun; roofing it makes "looks shaded" true at every
 bucket. Level-designer: re-check SH10 and A's day_split with the roofed doorways (layer version 4).
-
+*Live 7 fix (game-dev 2026-12-18):* one sun test, the vampire's **centre point** (no body radius), for the burn, the
+HUD's Sun row (`fang_sunrules.sunlit`) and the warning, and bots use the same exact query; so the dark floor stays at
+the lip (no art change). The live case (L3, 0.2 m inside the lip) does not burn on the server through a full day
+(test); the gap found was the warning: "Shade ends in" was for young vampires only, so an L3 burned with none. Every
+vampire now gets it; only young ones auto-retreat (SH5).
 
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what

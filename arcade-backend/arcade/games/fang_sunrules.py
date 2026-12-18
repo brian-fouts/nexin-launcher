@@ -210,10 +210,13 @@ class SunRules:
         """Per tick, after the sight pass: young vampires' look-ahead, retreat and grace; every vampire's burnable sun
         seconds (step 6 turns them into damage); touch reveals."""
         day = self._sun_up()
+        soon = day or self._sun_up(self.t + W_BUCKETS * self.bucket_len())
         for u in self.units.values():
             if not u.alive or u.kind != self.VAMPIRE:
                 continue
-            in_sun = day and not u.in_shade
+            in_sun = self.sunlit(u)
+            # the HUD warning for every vampire (live 7: an L3 burned with none): the same centre-point test as the burn
+            u.shade_end = self.shade_ends_in(u) if soon else None
             if self.young(u):
                 if in_sun:
                     if u.sun_since is None:
@@ -222,15 +225,17 @@ class SunRules:
                         u.burn += dt
                 else:
                     u.sun_since = None
-                u.shade_end = self.shade_ends_in(u) if (day or self._sun_up(self.t + W_BUCKETS * self.bucket_len())) else None
                 if u.retreat is None and u.shade_end is not None and u.shade_end <= RETREAT_S:
                     cells = self._retreat_target(u)
                     if cells:
                         u.retreat = [self.nav.center(c) for c in cells[1:]]
-            else:
-                u.shade_end = None
-                if in_sun:
-                    u.burn += dt
+            elif in_sun:
+                u.burn += dt
+
+    def sunlit(self, u) -> bool:
+        """THE sun test for a vampire, one rule everywhere (burn, HUD Sun row, warning, bots): its centre point (no body
+        radius), by day, outside shade and roofed covers. u.in_shade is that point's exact depth from the sight pass."""
+        return self._sun_up() and not u.in_shade
 
     # --- reveals (CL2)
     def reveal(self, observer, vampire, secs):

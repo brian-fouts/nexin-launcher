@@ -970,14 +970,14 @@ class Game(CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker
                 out["me"]["seen_by"] = "touch" if revealed else None  # a reveal to one character (touch / attack)
-                out["me"]["shade"] = None if self.night() else me.in_shade  # in shade / in sun (night: None)
+                out["me"]["shade"] = None if self.night() else not self.sunlit(me)  # the burn's own test (night: None)
                 out["me"]["light"] = round(me.light, 2)
                 out["me"]["level"] = me.level
                 out["me"].update(self.vampire_me(me))  # step 6: XP, starving, sun seconds, nest, channel
                 out["me"]["cr"] = [c.uid for c in self.my_creatures(pid)]  # step 8: the creatures this player controls by day
                 out["me"]["cap"] = self.creature_cap(me)
                 if me.shade_end is not None:
-                    out["me"]["shade_end"] = round(me.shade_end, 1)  # SH5: young vampires, within the window
+                    out["me"]["shade_end"] = round(me.shade_end, 1)  # every vampire in shade, within the window
                 if me.retreat is not None:
                     out["me"]["retreat"] = True
         if me is not None:
