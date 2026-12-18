@@ -53,6 +53,12 @@ describe('update data (for humans: a few words per bullet)', () => {
     }
   })
 
+  it('keeps the Of Fire and Fang step 7 lines in the 2026-12-18 entry (lost in the 7-word merge)', () => {
+    const items = UPDATES['Of Fire and Fang'].new.find((e) => e.date === '2026-12-18')?.items
+    expect(items).toContain('Fog: last seen, towers, bells, reports')
+    expect(items).toContain('Build: rotate, repeat; walk-in nests')
+  })
+
   it('keeps every bullet to a few words and every entry short', () => {
     for (const [game, u] of Object.entries(UPDATES)) {
       const bullets = [...u.next, ...u.new.flatMap((e) => e.items)]

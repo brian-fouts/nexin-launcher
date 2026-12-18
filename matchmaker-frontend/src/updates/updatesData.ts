@@ -64,7 +64,7 @@ export const UPDATES: Record<string, Updates> = {
   'Of Fire and Fang': {
     next: [],
     new: [
-      { date: '2026-12-18', items: ['Beasts serve vampires; bodies point to nests', 'Raid or burn nests; smarter bots', 'How the match went, at the end', 'Vampires feed, burn, sleep, hide kills', 'Workers follow hero; fog shows last seen'] },
+      { date: '2026-12-18', items: ['Beasts serve vampires; bodies point to nests', 'Nest raids, smarter bots, end-of-match recap', 'Vampires feed, hide kills; workers follow hero', 'Fog: last seen, towers, bells, reports', 'Build: rotate, repeat; walk-in nests'] },
       { date: '2026-12-17', items: ['Shadows and darkness hide vampires', 'Villagers gather and build walls, towers, torches', 'Hunt the deer herds for food', 'Real villagers, soldiers and Build icons', 'New look: walls, towers, gates, bushes'] },
     ],
   },
