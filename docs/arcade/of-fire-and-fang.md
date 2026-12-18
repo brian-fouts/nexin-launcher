@@ -171,6 +171,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 ## Rules
 
 ### Decided so far
+- **Vampire look grows with level (owner, 2026-12-18):** the owner likes the winged demon (Menagerie "Vampire",
+  `vampire-demon`) as a way to show progression: the player vampire's look moves toward it as it levels, and wings
+  come at later levels. *Owner:* "the wings basically function as two extra arms that can perform additional attacks.
+  i don't know how flying vampires will get balanced." So: wings = two extra arms with extra attacks, **no flight**
+  (the v1 "no flight" rule stands). Level of each look stage, wing-attack numbers: game-designer, from formulas.
 - **Vampire player, night:** controls one vampire (a single hero unit).
 - **Vampire player, day:** the vampire hides; the player controls the creatures it has enchanted.
 - **Enchanting humans:** humans who venture away from their settlement can become influenced/enchanted.
