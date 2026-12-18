@@ -588,7 +588,7 @@ margin ≥ 1.2.
 | Vampire bot heads home | night left ≤ 1.3 x walk home + 10 s (all levels; costs ~26 s of a C night) | | |
 | Hero bot engages a detected vampire | within 12 m (4 s of walking; it can't catch a fleeing vampire) | | |
 | Village night spot (step 6 review) | at the storehouse, **unlit** (a vampire that crosses the lit ring feeds unseen) | at the storehouse **inside a starter brazier** (R 18 m) | same as Normal |
-| Village recall | at nightfall | at dusk start (as built) | at dusk start - 30 s (no stragglers) |
+| Village recall | **at nightfall + 30 s** (step 6b ruling: Easy villagers are late) | at dusk start (as built) | at dusk start - 30 s (no stragglers) |
 | Huddle soldiers (as built, accepted) | soldiers and villagers close in on a vampire they detect (lit, or revealed by touch / attack) within the 8 m leash; a villager in melee drops its job until the target is gone | | |
 
 **Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
@@ -634,6 +634,23 @@ is the N10 cell "V1 vs H1 Turtle + light: humans win", working as designed. Deci
   launcher hint for a vampire seat at Normal says so ("bots turtle: try Easy, or wait for creatures").
 - The 1.5-a-night pacing target stays for human players who go out (N6, N10 H3). Step 8's Done means re-checks the
   Normal 1v1 cadence with creatures: wolves on lone villagers by day, sieges opening walls, ≥ 1 human feed by night 3.
+**Easy 1v1 human feeds (step 6b ruling, 2026-12-18):** the threat cap (8.75 at full L3) stays at every level: it is
+what keeps 6v6 vampire bots alive, and a huddle of 9 (threat ≥ 15) should stay safe at any difficulty. Easy gets
+its feeds from lateness instead: recall at nightfall + 30 s (x speed factor). At 1v1 every worker is still at its
+node at nightfall and walks home in the dark: water (28 m) home by ~39 s, berries and wood (45-51 m, wood laden at
+2.1 m/s) by ~51-54 s, the hunter (95 m, laden 45 s) by ~75 s. A vampire reaches the village area from A in ~23 s,
+B ~34 s, C ~56 s, so lone or paired workers (threat 0-3 ≤ 8.75) are catchable from every area: expect 1-2 human
+feeds a night at Easy (L4 night 1, L5 night 2: the N6 pacing target). Huddle placement stays as built (lit or not,
+the huddle is out of reach by the cap). Done means unchanged: Easy 1v1 nights 1-3 ≥ 1 human feed.
+
+**Nest entrances (step 6b ruling, 2026-12-18):** keep N9's 2 attackers at a time: **the artist widens the models**,
+the blocking boxes stay true to them (model ± 0.3 m, so what looks solid is solid). Hollow: side rocks ≥ 4.2 m apart
+(2 nav cells after snapping). Crypt: a broken-wall breach ≥ 4.2 m wide (it is a ruin) leading to the nest spot,
+2 cells wide all the way. Why not 1 cell: one hero at a time does 8 x 0.5 = 4 dps to an L3 (105) in its nest, 26 s,
+while the vampire kills a hero every 5 s, so storming costs ~5 heroes per vampire: a trap option, leaving burning
+as the only raid. Why not inset boxes: a 2.1 m gap needs ~1 m of rock walked through on each side. After the art
+change, re-run SH10 (all 72 buckets, spots shaded, gaps A ≤ 13 / B ≤ 10 / C ≤ 5 m) and the walk bands.
+
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what
 looks shaded is shaded", and step 8 nest raids need a real entrance (2 attackers at a time, N9). Boxes or the
