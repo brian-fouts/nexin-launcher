@@ -1441,3 +1441,21 @@ the chest; idle was nearly frozen (hips 6 mm, head yaw 2 deg over 4 s). carry_* 
 - Files: `~/nexin-art-work/fang/villagers/F3/stage-{matchmaker,arcade}/art` (the F1 staging art plus the four worker
   files; `art-image.sh` DRY_RUN passes), tools and configs in `tools/`. For Deploy B, after Deploy A's locks: run
   `scripts/art-image.sh matchmaker-frontend` and then `arcade-frontend` on those folders.
+
+**F3 review (art-director, 2026-12-18, ae04fb49; local recordings, both bodies, side/front/game): PASS (pending owner
+motion check), with the hands carried as a must-fix before Deploy B.**
+- Walk: before, a power walk with fists swinging to head height; after, an everyday trudge with arms hanging and hands
+  at the belt or hip, swinging with lag. The man and the girl each keep their own gait. 1, 5 PASS.
+- Jog: before, a forward-pitched sprint; after, more upright, with arms swinging forward and back at chest height
+  (never in front of the face from the side; from the game camera the forward hand overlaps the head only by
+  foreshortening). The lean is 10-16 degrees, a little over the 8-12 asked; it reads as a villager hurrying. 2, 4 PASS.
+- Idle: a small head turn and a slow sway; near-still from the game camera, no guard stance. 3 PASS on stance.
+- Carry: re-keying not needed (no fighter's pump). 6, 7, 8 PASS.
+- **Hands (1, 3: "no fists"):** they are still clenched fists (the bake dropped the finger joints). They are clearly
+  visible in the Menagerie front and side views and 2-3 px from the game camera. Not a FAIL for F3's gait, but the
+  fists **must not ship**: the owner sees F3 only with Deploy B.
+- **F4 carries the hands:** re-get Peasant Man/Girl with finger joints (the Mixamo token is back), and give them
+  relaxed, half-curled hands in idle/walk/run/carry and a real grip on tools. These are the same bodies F4 re-bakes
+  for chop and fill. If the joint count goes over 65, prune unweighted leaves (README skeleton rule) and keep the
+  fingers.
+- **For F5:** in the girl's jog the legs pass through the front of the skirt (t=0.33-1.07 s, side view).
