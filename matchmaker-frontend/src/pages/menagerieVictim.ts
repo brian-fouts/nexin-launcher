@@ -1,8 +1,11 @@
-// The Menagerie's victim body (Of Fire and Fang 6.1, art-director round 1): a creature's feed / drag / cover buttons
-// show the body they act on. The body is `spec.model` held in its die end pose, lying in front of the creature with its
-// feet away; feed keeps its neck under the creature's head and pales it (fangBodies drained look + neck stain); drag
-// holds its neck at the creature's hand grip every frame (hand-to-body 0); cover lays it at the hands and sinks it away
-// over the last 2 s. It stays hidden for every other button. Loaded only for creatures with a `victim`.
+// The Menagerie's victim body (Of Fire and Fang 6.1, art-director rounds 1-3): a creature's feed / drag / cover buttons
+// show the body they act on. The body is `spec.model` in its die end pose, lying in front of the creature with its feet
+// away. Feed: the neck under the creature's head, the body paling to the drained look over the clip (fangBodies) with
+// the small neck stain on top. Drag: hips and heels stay on the ground, the upper body rises toward the hands at
+// 20-35 degrees with the collar (or, low, the armpits) in the grip, arms hanging, head lolling, the legs trailing with
+// bent knees. Cover: laid ahead of the kneeling creature, it sinks fully under the ground over the last 2 s with
+// everything it carries (the stain is a child of the body). A body never fed keeps its own colours. Loaded only for
+// creatures with a `victim`.
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies'
@@ -10,19 +13,46 @@ import type { VictimSpec } from './menagerieLogic'
 
 type Kind = 'feed' | 'drag' | 'cover'
 const V = () => new THREE.Vector3()
+const RAD = Math.PI / 180
+/** The drag's torso pitch range (art-director round 2: 20-35 degrees). */
+export const DRAG_PITCH: [number, number] = [20 * RAD, 35 * RAD]
+/** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover). */
+const AHEAD = { feed: 0.12, cover: 0.32 }
+const STAIN_UP = 0.1 // the stain sits on top of the neck, seen from the side and from above
+
+type Bones = Partial<Record<'hips' | 'spine' | 'spine2' | 'neck' | 'head' | 'la' | 'ra' | 'lh' | 'rh' | 'lul' | 'rul' | 'll' | 'rl' | 'lf' | 'rf', THREE.Object3D>>
+const NAMES: [keyof Bones, RegExp][] = [
+  ['hips', /Hips$/], ['spine', /Spine$/], ['spine2', /Spine2$/], ['neck', /Neck$/], ['head', /Head$/],
+  ['la', /LeftArm$/], ['ra', /RightArm$/], ['lh', /LeftHand$/], ['rh', /RightHand$/],
+  ['lul', /LeftUpLeg$/], ['rul', /RightUpLeg$/], ['ll', /LeftLeg$/], ['rl', /RightLeg$/], ['lf', /LeftFoot$/], ['rf', /RightFoot$/],
+]
+
+const _q = new THREE.Quaternion(), _p = new THREE.Quaternion(), _a = V(), _b = V(), _c = V()
+/** Turns `bone` (world) so its `tip` points `k` of the way from where it points now to `dir`. */
+function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 1) {
+  bone.updateWorldMatrix(true, true)
+  const from = bone.getWorldPosition(_a), cur = tip.getWorldPosition(_b).sub(from).normalize()
+  const want = _c.copy(cur).lerp(dir, k).normalize()
+  _q.setFromUnitVectors(cur, want).multiply(bone.getWorldQuaternion(_p))
+  const parent = bone.parent!.getWorldQuaternion(new THREE.Quaternion()).invert()
+  bone.quaternion.copy(parent.multiply(_q))
+  bone.updateWorldMatrix(false, true)
+}
 
 export class VictimRig {
   readonly object = new THREE.Group()
   private body = new THREE.Group()
-  private neck: THREE.Object3D
+  private b: Bones = {}
+  private rest = new Map<THREE.Object3D, THREE.Quaternion>()
   private stain = neckStain()
   private drain: DrainU
   private yaw0: number // the posed body's feet direction (radians, model space)
+  private depth: number // how deep the cover sinks it: its whole height and a little more
   private kind: Kind | null = null
   private t = 0
   private len = 1
   private fed = 0
-  private s = { a: V(), b: V(), c: V(), n: V() }
+  private s = { a: V(), b: V(), c: V(), n: V(), g: V() }
 
   private constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[], private spec: VictimSpec) {
     // the height of its own Menagerie entry, measured standing
@@ -31,20 +61,23 @@ export class VictimRig {
     scene.scale.multiplyScalar(spec.height / Math.max(0.1, box.max.y - box.min.y))
     const die = clips.find((c) => c.name === 'die')
     if (die) { const mx = new THREE.AnimationMixer(scene); mx.clipAction(die).play(); mx.setTime(die.duration - 1e-3) } // the end pose, kept
-    scene.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false } })
+    scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.frustumCulled = false }
+      for (const [k, re] of NAMES) if (!this.b[k] && re.test(o.name)) this.b[k] = o
+      if ((o as THREE.Bone).isBone) this.rest.set(o, o.quaternion.clone())
+    })
     this.drain = drainBody(scene)
-    this.body.add(scene)
-    this.object.add(this.body, this.stain)
+    this.body.add(scene, this.stain) // the stain is the body's: it moves and sinks with it
+    this.object.add(this.body)
     this.object.visible = false
-    let neck: THREE.Object3D | undefined, feet: THREE.Object3D[] = []
-    scene.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; if (/(Left|Right)Foot$/.test(o.name)) feet.push(o) })
-    this.neck = neck ?? scene
     // lay it on the ground, then find which way its feet lie from its neck
     this.body.updateMatrixWorld(true)
-    const low = new THREE.Box3().setFromObject(scene, true).min.y
-    scene.position.y -= low
+    const lying = new THREE.Box3().setFromObject(scene, true)
+    scene.position.y -= lying.min.y
+    this.depth = lying.max.y - lying.min.y + 0.05
     this.body.updateMatrixWorld(true)
-    const n = this.neck.getWorldPosition(V()), f = feet.reduce((acc, o) => acc.add(o.getWorldPosition(V())), V()).multiplyScalar(1 / Math.max(1, feet.length))
+    const neck = this.b.neck ?? scene, feet = [this.b.lf, this.b.rf].filter(Boolean) as THREE.Object3D[]
+    const n = neck.getWorldPosition(V()), f = feet.reduce((acc, o) => acc.add(o.getWorldPosition(V())), V()).multiplyScalar(1 / Math.max(1, feet.length))
     this.yaw0 = Math.atan2(f.x - n.x, f.z - n.z)
     this.stain.visible = false
   }
@@ -54,51 +87,109 @@ export class VictimRig {
     return new VictimRig(g.scene, g.animations, spec)
   }
 
-  /** A button started: shows the body for its kind (`len` = the clip's seconds). */
+  /** A button started: shows the body for its kind (`len` = the clip's seconds); a feed starts on a fresh body, the
+   *  drag and the cover show one never fed on (its own colours). */
   start(button: string, len: number) {
     const k = this.spec.buttons[button] ?? null
-    this.kind = k; this.t = 0; this.len = len
+    this.kind = k; this.t = 0; this.len = len; this.fed = 0
     this.object.visible = !!k
   }
+
+  private pose() { for (const [o, q] of this.rest) o.quaternion.copy(q) }
 
   /** Per frame, after the creature's mixer: places the body against the creature's head / hands. */
   update(dt: number, actor: THREE.Object3D) {
     if (!this.kind) return
     this.t += dt
-    const { a, b, c, n } = this.s
+    const { a, b, c, n, g } = this.s
     actor.updateMatrixWorld(true)
     let head: THREE.Object3D | undefined, lh: THREE.Object3D | undefined, rh: THREE.Object3D | undefined
     actor.traverse((o) => { if (/Head$/.test(o.name)) head = o; else if (/LeftHand$/.test(o.name)) lh = o; else if (/RightHand$/.test(o.name)) rh = o })
     if (!head || !lh || !rh) return
     const hands = lh.getWorldPosition(a).add(rh.getWorldPosition(b)).multiplyScalar(0.5)
     const fwd = c.set(0, 0, 1).applyQuaternion(actor.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize()
+    const ground = actor.getWorldPosition(b).y
     // feet away from the creature: the body's feet direction turned onto the creature's facing
     this.body.rotation.y = Math.atan2(fwd.x, fwd.z) - this.yaw0
-    this.body.position.set(0, 0, 0)
-    this.body.updateMatrixWorld(true)
-    const neck0 = this.neck.getWorldPosition(n)
-    const ground = actor.getWorldPosition(b).y
-    if (this.kind === 'drag') this.body.position.copy(hands).sub(neck0) // the neck in the grip, every frame
-    else {
-      const at = this.kind === 'feed' ? head.getWorldPosition(b) : hands
-      this.body.position.set(at.x - neck0.x, ground, at.z - neck0.z)
+    this.body.position.set(0, ground, 0)
+    this.pose()
+    if (this.kind === 'drag') {
+      this.dragPose(hands, fwd)
+      const grip = this.grip(hands.y - ground, g)
+      this.body.position.set(hands.x - grip.x, ground, hands.z - grip.z) // the grip under the hands, hips on the ground
+    } else {
+      this.armsAlong(fwd)
+      this.body.updateMatrixWorld(true)
+      const neck0 = (this.b.neck ?? this.body).getWorldPosition(n)
+      const at = this.kind === 'feed' ? head.getWorldPosition(g) : hands
+      const ahead = AHEAD[this.kind]
+      this.body.position.set(at.x - neck0.x + fwd.x * ahead, ground, at.z - neck0.z + fwd.z * ahead)
       if (this.kind === 'feed') this.fed += dt
-      if (this.kind === 'cover') this.body.position.y -= sinkAt(this.t, this.len)
+      if (this.kind === 'cover') this.body.position.y -= sinkAt(this.t, this.len, this.depth)
     }
-    this.drain.uDrain.value = drainAt(this.fed)
+    // the drained look over the feed (fresh at its start, fully drained by its end); a body never fed keeps its colours
+    this.drain.uDrain.value = drainAt(this.fed, Math.max(0.5, this.len * 0.8))
     this.body.updateMatrixWorld(true)
     this.stain.visible = this.fed > 0
-    this.stain.position.copy(this.neck.getWorldPosition(n))
+    if (this.stain.visible && this.b.neck) this.body.worldToLocal(this.b.neck.getWorldPosition(this.stain.position).add(n.set(0, STAIN_UP, 0)))
     if (this.kind === 'cover' && this.t >= this.len) this.object.visible = false // nothing remains
   }
 
-  /** The body's neck to the creature's hand grip (m): the review's hand-to-body check. */
+  /** The drag: the torso pitched up toward the creature (pivot at the hips, which stay down), arms hanging, head
+   *  lolling, the legs trailing with the knees a little up and swaying, the heels on the ground. */
+  private dragPose(hands: THREE.Vector3, fwd: THREE.Vector3) {
+    const b = this.b
+    if (!b.spine || !b.hips || !b.neck || !b.spine2) return
+    this.body.updateMatrixWorld(true)
+    const toward = V().copy(fwd).negate() // from the body toward the creature
+    const hipsY = b.hips.getWorldPosition(V()).y - this.body.position.y
+    const L = b.hips.getWorldPosition(V()).distanceTo(b.neck.getWorldPosition(V()))
+    const pitch = THREE.MathUtils.clamp(Math.asin(THREE.MathUtils.clamp((hands.y - this.body.position.y - hipsY) / Math.max(0.1, L), -1, 1)), DRAG_PITCH[0], DRAG_PITCH[1])
+    const up = new THREE.Vector3(0, 1, 0), dir = V().copy(toward).multiplyScalar(Math.cos(pitch)).addScaledVector(up, Math.sin(pitch))
+    aim(b.spine, b.neck, dir)
+    const sway = Math.sin(this.t * 2 * Math.PI / 1.2) // the drag's step (1.2 s)
+    const down = new THREE.Vector3(0, -1, 0)
+    if (b.head) aim(b.neck, b.head, V().copy(dir).addScaledVector(down, 0.9 + 0.15 * sway).normalize(), 0.6) // head lolls back
+    for (const [arm, hand, s] of [[b.la, b.lh, 1], [b.ra, b.rh, -1]] as const) {
+      if (arm && hand) aim(arm, hand, V().copy(down).addScaledVector(fwd, 0.35 + 0.1 * s * sway).normalize(), 0.85) // arms hang, trailing
+    }
+    // legs: thighs out along the drag with the knees up 12-22 degrees, shins back down to the ground
+    const away = fwd
+    for (const [thigh, shin, foot, s] of [[b.lul, b.ll, b.lf, 1], [b.rul, b.rl, b.rf, -1]] as const) {
+      if (!thigh || !shin || !foot) continue
+      const k = (17 + 5 * s * sway) * RAD
+      aim(thigh, shin, V().copy(away).multiplyScalar(Math.cos(k)).addScaledVector(up, Math.sin(k)).add(V().crossVectors(up, away).multiplyScalar(0.18 * s)).normalize())
+      const knee = shin.getWorldPosition(V()), ls = knee.distanceTo(foot.getWorldPosition(V()))
+      const heelY = this.body.position.y + 0.08, drop = Math.asin(THREE.MathUtils.clamp((knee.y - heelY) / Math.max(0.1, ls), 0, 1))
+      aim(shin, foot, V().copy(away).multiplyScalar(Math.cos(drop)).addScaledVector(up, -Math.sin(drop)).normalize())
+    }
+    this.body.updateMatrixWorld(true)
+  }
+
+  /** Feed and cover: the arms laid along the body toward the feet, so the creature's knees and legs stay clear. */
+  private armsAlong(fwd: THREE.Vector3) {
+    const b = this.b
+    for (const [arm, hand] of [[b.la, b.lh], [b.ra, b.rh]] as const) if (arm && hand) aim(arm, hand, V().copy(fwd).setY(-0.15).normalize(), 0.7)
+  }
+
+  /** The grip point (world, `out`): the collar, or lower toward the armpits when the hands (`h` m above the ground)
+   *  are too low for the collar at the drag's lowest pitch. */
+  private grip(h: number, out: THREE.Vector3): THREE.Vector3 {
+    const b = this.b
+    if (!b.neck || !b.spine2) return out.set(0, 0, 0)
+    const neck = b.neck.getWorldPosition(V()), pits = b.spine2.getWorldPosition(V())
+    const base = this.body.position.y, span = neck.y - pits.y
+    const s = span > 1e-3 ? THREE.MathUtils.clamp((h - (pits.y - base)) / span, 0, 1) : 1
+    return out.copy(pits).lerp(neck, s)
+  }
+
+  /** The body's grip to the creature's hands (m): the review's hand-to-body check. */
   gripGap(actor: THREE.Object3D): number {
     let lh: THREE.Object3D | undefined, rh: THREE.Object3D | undefined
     actor.traverse((o) => { if (/LeftHand$/.test(o.name)) lh = o; else if (/RightHand$/.test(o.name)) rh = o })
     if (!lh || !rh) return Infinity
     const hands = lh.getWorldPosition(V()).add(rh.getWorldPosition(V())).multiplyScalar(0.5)
-    return hands.distanceTo(this.neck.getWorldPosition(V()))
+    return hands.distanceTo(this.grip(hands.y - this.body.position.y, V()))
   }
 
   dispose() {

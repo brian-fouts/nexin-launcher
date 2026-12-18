@@ -54,6 +54,7 @@ const RAY = new THREE.Raycaster();
 /** The burn layer's weight over the playing clip: three blends same-bone channels by weight, so 10 : 1 = the layer's ~91%
  *  (its clip has upper-body channels only: the legs keep the walk or run). */
 const BURN_LAYER = 10;
+const STAIN_UP = new THREE.Vector3(0, 0.1, 0);
 
 /** The light rig, cto L1: one directional (the sun / moon), one hemisphere, exactly POOLED_LIGHTS point lights. */
 export function makeRig() {
@@ -148,7 +149,7 @@ interface Actor {
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
   /** vampires (art 6.2): the skin's scorch uniform on its own material copies, the smoke anchors, the burn layer */
   /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
-  body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; swapped: boolean };
+  body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean };
   burn?: { u: ScorchU; anchors: THREE.Object3D[]; pts: THREE.Vector3[]; layer: THREE.AnimationAction | null; on: boolean };
 }
 /** What the frame knows about the viewer: side, own unit, hidden from humans (server), the speed's time factor. */
@@ -699,7 +700,7 @@ export class FangScene {
     if (!a.body) {
       let neck: THREE.Object3D | undefined;
       a.root.traverse((o) => { if (/Neck$/.test(o.name)) neck = o; });
-      const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, swapped: false };
+      const u: DrainU = { uDrain: { value: 0 } }, stain = neckStain(), b = { u, stain, neck: neck ?? a.root, sunk: 0, depth: 0, swapped: false };
       a.body = b;
       const done = new Map<THREE.Material, THREE.Material>(), swaps: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
       const one = (x: THREE.Material) => { let c = done.get(x); if (!c) { c = drainedMaterial(x, u); done.set(x, c); a.mats.push(c); } return c; };
@@ -715,11 +716,17 @@ export class FangScene {
       this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
     }
     const b = a.body;
+    // only a body fed on pales (art-director round 2: a never-fed body under a hide keeps its own colours)
     if (isDrained(state)) b.u.uDrain.value = Math.min(1, b.u.uDrain.value + dt / 0.6);
-    b.sunk = isSinking(state) ? Math.min(BODY.sink, b.sunk + dt * BODY.sink / BODY.sinkS) : 0;
+    if (isSinking(state) && !b.depth) { // everything it wears and carries goes under: its whole height as it lies
+      a.root.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(a.root, true);
+      b.depth = Math.max(BODY.sink, box.max.y - a.root.position.y + 0.05);
+    }
+    b.sunk = isSinking(state) ? Math.min(b.depth, b.sunk + dt * b.depth / BODY.sinkS) : 0;
     a.root.position.y -= b.sunk;
     a.root.updateMatrixWorld(true);
-    a.root.worldToLocal(b.neck.getWorldPosition(b.stain.position));
+    a.root.worldToLocal(b.neck.getWorldPosition(b.stain.position).add(STAIN_UP)); // on top of the neck: seen from the game camera
     b.stain.visible = b.swapped && b.u.uDrain.value > 0;
   }
 
@@ -808,7 +815,7 @@ export class FangScene {
     this.burnFx.light = Math.min(1, look.key.sun.intensity); // the smoke is lit like the scene (never brighter at dusk)
     this.burnFx.update(dt);
     this.village.update(now, dt, (x, y, r) => units.some((u) => (u.kind === KIND.hero || u.kind === KIND.villager || u.kind === KIND.soldier) && u.state !== 4 && Math.hypot(u.x - x, u.y - y) <= r),
-      (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit
+      (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y) - (this.actors.all.get(uid)?.body?.sunk ?? 0), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit (and sink with them)
     this.applyLook(look);
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }

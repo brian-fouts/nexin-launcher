@@ -631,6 +631,12 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   Backwards" + "Pull Heavy Object" arms, "Pull Plant" (feed, cover), "Kneeling Down", "Sleeping Idle", "Getting Up",
   "Agony Holding The Head". The Menagerie shows the victim body at the hands on Feed / Drag body / Cover body.
   Review strips: ~/nexin-art-work/fang/review/6/r2/{side,game}/.
+- **Round 3 (artist, 2026-12-18, art-director round 2 fixes):** `hide-drag` is a deeper crouch (spine hunch 34 deg,
+  knees bent, clip lowered 27.7 cm, feet on the floor) so the hands (0.26-0.44 m) hold a lying body's collar; the
+  Menagerie body keeps hips and heels down, torso up 20-35 deg, arms hanging, head lolling, legs trailing (grip gap
+  <= 5 cm). Drained look: ~60% toward ash `#9a948c`, lips and eyes darker, neck stain 0.18 m on top of the neck
+  (visible from the game camera). Only a drained body pales; a covered body sinks its whole height (stuck arrows
+  with it). Game-camera stills: `tools/fang-body-review` (arcade dev server, ?phase=day|night).
 - **6.2-6.4 shipped (artist):** `art/fangBurn.ts` (SunBurnFx pooled smoke + embers, `addScorch` skin uniform) and
   `art/fangBodies.ts` (drained look, neck stain, sink), copies of the matchmaker pages files. fangScene takes
   `Viewer.burn` (uid -> seconds in sun): **the game-dev passes `burn: burning(view.sun)` in fang.ts's draw call.**

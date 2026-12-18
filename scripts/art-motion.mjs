@@ -279,6 +279,10 @@ export function sourceTime(r, seconds) {
 }
 
 /** Source lookup for one model id from an art-sources.json record (W3). */
+/** A record's deliberate whole-clip height change (m, `lift`: the build's LIFT op, e.g. the vampire's drag lowered into
+ *  a deeper crouch with its feet kept on the floor): the hips track the source moved by it. */
+export function hipsLift(r) { return typeof r?.lift === 'number' ? r.lift : 0 }
+
 export function sourceLookup(id, record, sourcesDir) {
   const cache = new Map()
   return (clip) => {
@@ -293,7 +297,8 @@ export function sourceLookup(id, record, sourcesDir) {
     if (!c) return { error: `source ${r.file} has no clip "${r.clip}" (has ${m.clips.map((x) => x.name).join(', ')})` }
     if (m.byBone.Hips === undefined) return { error: `source ${r.file} has no Hips joint` }
     const at = sourceTime(r, c.seconds)
-    return { label: `source ${path.basename(r.file)} "${r.clip}" x ${r.scale}`, hipsY: (t) => P(posed(m, c, at(t)).world[m.byBone.Hips])[1] * r.scale }
+    const lift = hipsLift(r)
+    return { label: `source ${path.basename(r.file)} "${r.clip}" x ${r.scale}${lift ? ` lifted ${lift} m` : ''}`, hipsY: (t) => P(posed(m, c, at(t)).world[m.byBone.Hips])[1] * r.scale + lift }
   }
 }
 
