@@ -1066,6 +1066,21 @@ byte-identical.
   -10%, boar -10%, wolf -12% luma, chroma about halved); the mouth is closed (the jaw spring is held shut once dead:
   library 0.1 rad -> 0.008); the stain is smaller (bear 0.22, boar 0.18, wolf 0.16 m) and tucked further under the neck.
 
+**Look checkpoint round 2 ruling (art-director, 2026-12-18, 6ae87218): FAIL on the stain only.** Enchanted reads by
+day (bear/boar ash, wolf darker, chroma ≤ 0.007), fur has strands and belly/cheek blades (no longer rubbery), the boar
+mane reads from above and at the game camera, drained grade and closed mouths pass. Fix before the owner's check:
+- **Stain:** today a lit, raised, faceted sphere that renders bright red (the most saturated thing in the frame; reads
+  as a red marker bead). Make it a flat ground decal (a plane on the ground, irregular feathered alpha edge, no
+  thickness above 1 cm), `#3e0a0c` with roughness 0.6 and no specular highlight; rendered mean at the game camera by
+  day at most luma 0.06, darker than the coat beside it. Under the neck, partly hidden by the head is fine.
+- **Boar hooves:** the library's pink band shows in every close-up and turns red on the enchanted boar (colour left
+  in a look that must have none). The owner reviews in the Menagerie close-up: tint it to dark horn `#2a2420`.
+- **Boar mane:** close the gap at the withers so the ridge runs unbroken crown to loins (side view, 3-fur-side).
+- **Carried to the 8.2 die clip (not this round):** the library die ends with the wolf on its back, legs in the air,
+  and a bear forepaw raised; 8.2 requires lying on its side, legs relaxed (no cartoon legs-up pose).
+- **Next review images add:** night (enchanted bear and wolf in a torch pool and at the unlit edge; eyes catch light,
+  the lighter enchanted bear does not glow against the dark), plus a stain close-up and the game-camera zoom.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
