@@ -3,7 +3,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, DIE_S, type BeastKind } from './fangBeasts'
-import { GORE_KEYS, GORE_S, goreAt } from './fangBeastClips'
+import { ATTACKS, ATTACK_S, JAW_SHUT, trackAt } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -102,39 +102,132 @@ describe('Of Fire and Fang die clip and carcass pose (art 8.2, 8.4; owner 2026-1
   }, 30000)
 })
 
-describe('boar attack: an in-place gore that loops (owner 2026-12-18: "more of a charge")', () => {
-  it('starts and ends on the stand pose, wind-up then the hook flicks the head up', () => {
-    for (const c of ['dropF', 'headPitch', 'fwd', 'pitch'] as const) {
-      expect(goreAt(0)[c]).toBe(0)
-      expect(goreAt(GORE_S)[c]).toBe(0)
+/** The snout's direction: the head's bone turned from its bind pose (the model's level, forward-facing head). */
+function snout(b: Beast) {
+  const sk = skOf(b), i = sk.bones.indexOf(sk.byName.head)
+  const m = new THREE.Matrix4().multiplyMatrices(sk.bones[i].matrixWorld, sk.inverses[i])
+  return new THREE.Vector3(0, 0, 1).transformDirection(m)
+}
+const mouth = (b: Beast) => b.animal.object.getObjectByName('mouth')!.getWorldPosition(new THREE.Vector3())
+
+type Frame = { t: number; loop: number; elev: number; yaw: number; mouth: THREE.Vector3; head: THREE.Vector3; chest: THREE.Vector3; paws: THREE.Vector3[]; pos: THREE.Vector3 }
+
+/** Attacks looped as the game view does (a new attack whenever the last one ends), heading 0 (facing +z), 60 fps. */
+async function attackLoops(k: BeastKind, loops = 4) {
+  const b = await Beast.create(k, { baked: bake(k), heading: 0 })
+  const a = b.animal
+  for (let i = 0; i < 30; i++) a.update(1 / 60)
+  const fr: Frame[] = []
+  let loop = -1, t0 = 0, now = 0
+  const starts: number[] = []
+  while (loop < loops) {
+    if (!a.state.action) { if (++loop >= loops) break; void a.play('attack'); starts.push(now); t0 = now }
+    a.update(1 / 60); now += 1 / 60
+    const s = snout(b)
+    fr.push({
+      t: now - t0, loop,
+      elev: (Math.asin(s.y) * 180) / Math.PI, yaw: (Math.atan2(s.x, s.z) * 180) / Math.PI,
+      mouth: mouth(b), head: at(b, 'head'), chest: at(b, 'chest'), pos: new THREE.Vector3(a.state.position.x, 0, a.state.position.z),
+      paws: ['fpawL', 'fpawR', 'hpawL', 'hpawR'].map((n) => at(b, n)),
+    })
+  }
+  b.dispose()
+  return { fr, starts, rest: fr[0] }
+}
+const near = (fr: Frame[], loop: number, t: number) => fr.filter((f) => f.loop === loop).reduce((p, f) => (Math.abs(f.t - t) < Math.abs(p.t - t) ? f : p))
+const span = (xs: number[]) => Math.max(...xs) - Math.min(...xs)
+
+describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', () => {
+  it.each(KINDS)('%s: the carcass jaw is shut on the head and the face keeps its shape (no lips pulled off the gums)', async (k) => {
+    const b = await carcass(k)
+    const sk = skOf(b), hi = sk.bones.indexOf(sk.byName.head)
+    const restOn = (n: string) => sk.inverses[hi].clone().multiply(sk.inverses[sk.bones.indexOf(sk.byName[n])].clone().invert())
+    const onHead = (n: string) => sk.byName.head.matrixWorld.clone().invert().multiply(sk.byName[n].matrixWorld)
+    const jaw = restOn('jaw').multiply(new THREE.Matrix4().makeRotationX(JAW_SHUT[k]))
+    for (const [want, got] of [[jaw, onHead('jaw')], [restOn('neck2'), onHead('neck2')]]) for (let i = 0; i < 16; i++) expect(Math.abs(got.elements[i] - want.elements[i])).toBeLessThan(1e-3)
+    // every head and jaw vertex sits where it does on the living head (the cheeks blend into the neck)
+    const local = () => { const inv = sk.byName.head.matrixWorld.clone().invert(); return skinned(b).filter((v) => /^(head|jaw)$/.test(v.bone)).map((v) => v.p.clone().applyMatrix4(inv)) }
+    const dead = local()
+    b.animal.play('stand')
+    for (let i = 0; i < 90; i++) b.animal.update(1 / 30)
+    const alive = local()
+    const moved = dead.filter((p, i) => p.distanceTo(alive[i]) > 0.02).length
+    expect(moved / dead.length).toBeLessThan(k === 'wolf' ? 0.3 : 1) // the shut jaw itself moves on the wolf
+    b.dispose()
+  }, 30000)
+})
+
+describe('Of Fire and Fang attacks: one hit per 1.0 s game strike, in place (art-director die + attack ruling)', () => {
+  it('every clip is 1.0 s and starts and ends on the stand pose (seamless loop)', () => {
+    expect(ATTACK_S).toBe(1.0)
+    for (const k of KINDS) for (const tr of Object.values(ATTACKS[k].tracks)) {
+      expect(trackAt(tr, 0)).toBe(0)
+      expect(trackAt(tr, ATTACK_S)).toBe(0)
     }
-    expect(goreAt(0.3).headPitch).toBeLessThan(-0.4) // head down
-    expect(goreAt(0.3).dropF).toBeGreaterThan(0.3) // shoulders dropped
-    expect(goreAt(0.52).headPitch).toBeGreaterThan(0.5) // tusks hooked up
-    expect(GORE_KEYS.every((k) => Math.abs(k.fwd) <= 0.13)).toBe(true)
+    expect(ATTACKS.bear.contact).toBeCloseTo(0.45, 2)
+    expect(ATTACKS.boar.contact).toBeCloseTo(0.5, 2)
+    expect(ATTACKS.wolf.contact).toBeCloseTo(0.5, 2)
   })
 
-  it.each(KINDS)('%s: repeated attacks stay in place (no run-up or charge), feet planted', async (k) => {
-    const b = await Beast.create(k, { baked: bake(k) })
-    const a = b.animal
-    for (let i = 0; i < 20; i++) a.update(1 / 30)
-    const p0 = new THREE.Vector3(a.state.position.x, 0, a.state.position.z)
-    const paw0 = at(b, 'fpawL')
-    let maxGo = 0, maxPaw = 0
-    for (let n = 0; n < 3; n++) {
-      let res = ''
-      void a.play('attack').then((r) => { res = String(r) })
-      for (let i = 0; i < (k === 'boar' ? 40 : 150); i++) {
-        await Promise.resolve()
-        a.update(1 / 30)
-        maxGo = Math.max(maxGo, Math.hypot(a.state.position.x - p0.x, a.state.position.z - p0.z))
-        if (k === 'boar') maxPaw = Math.max(maxPaw, at(b, 'fpawL').distanceTo(paw0))
-      }
-      await Promise.resolve()
-      if (k === 'boar') expect(res).toBe('done') // 1.0 s + the fade: ready for the next hit
+  it.each(KINDS)('%s: loops back to back every ~1.0 s, no travel, hind feet planted', async (k) => {
+    const { fr, starts } = await attackLoops(k)
+    const gaps = starts.slice(1).map((s, i) => s - starts[i])
+    for (const g of gaps) { expect(g).toBeGreaterThan(0.95); expect(g).toBeLessThan(1.1) }
+    expect(Math.max(...fr.map((f) => f.pos.length()))).toBeLessThan(0.05)
+    for (const h of [2, 3]) {
+      expect(span(fr.map((f) => f.paws[h].x)) + span(fr.map((f) => f.paws[h].z))).toBeLessThan(0.06)
+      expect(span(fr.map((f) => f.paws[h].y))).toBeLessThan(0.05) // the heel may roll a little; the foot never leaves
     }
-    expect(maxGo).toBeLessThan(0.15)
-    if (k === 'boar') expect(maxPaw).toBeLessThan(0.12)
-    b.dispose()
+  }, 60000)
+
+  it('bear: one forepaw lifts and rakes forward-down, contact ~0.45 s, the paw alternates each loop', async () => {
+    const { fr, rest } = await attackLoops('bear')
+    const lifted = [0, 1, 2, 3].map((l) => { const f = near(fr, l, 0.25); return f.paws[0].y > f.paws[1].y ? 0 : 1 })
+    expect(lifted).toEqual([lifted[0], 1 - lifted[0], lifted[0], 1 - lifted[0]])
+    for (let l = 0; l < 4; l++) {
+      const p = lifted[l], up = near(fr, l, 0.25).paws[p], hit = near(fr, l, 0.45).paws[p]
+      expect(up.y - rest.paws[p].y).toBeGreaterThan(0.2) // raised
+      expect(hit.z - up.z).toBeGreaterThan(0.12) // raked forward
+      expect(hit.y).toBeLessThan(up.y - 0.08) // and down
+      expect(near(fr, l, 0.25).chest.y - rest.chest.y).toBeGreaterThan(0.05) // the shoulders rise
+      expect(near(fr, l, 0.85).paws[p].y - rest.paws[p].y).toBeLessThan(0.05) // back down by 0.8 s
+    }
+  }, 60000)
+
+  it('boar: wind-up head low and turned 25-30 deg, then an up-and-across tusk sweep, alternating sides', async () => {
+    const { fr, rest } = await attackLoops('boar')
+    const sides: number[] = []
+    for (let l = 0; l < 4; l++) {
+      const w = near(fr, l, 0.32), hit = near(fr, l, 0.5)
+      expect(Math.abs(w.yaw)).toBeGreaterThan(24); expect(Math.abs(w.yaw)).toBeLessThan(32)
+      expect(w.mouth.y).toBeLessThan(rest.mouth.y - 0.1) // head low
+      expect(hit.elev).toBeGreaterThan(30) // snout above level
+      const sweep = Math.hypot(hit.yaw - w.yaw, hit.elev - w.elev)
+      expect(sweep).toBeGreaterThan(40)
+      expect(Math.sign(hit.yaw)).toBe(-Math.sign(w.yaw)) // across
+      sides.push(Math.sign(w.yaw))
+      const lf = fr.filter((f) => f.loop === l)
+      expect(Math.max(...lf.map((f) => f.chest.y)) - rest.chest.y).toBeGreaterThan(0.07) // forequarters rise
+      expect(Math.max(...lf.map((f) => f.chest.z)) - Math.min(...lf.map((f) => f.chest.z))).toBeGreaterThan(0.2) // surge
+      expect(Math.abs(lf[lf.length - 1].chest.z - rest.chest.z)).toBeLessThan(0.03) // and back
+      // the snout's top-down path (what the game camera sees)
+      let path = 0
+      for (let i = 1; i < lf.length; i++) path += Math.hypot(lf[i].mouth.x - lf[i - 1].mouth.x, lf[i].mouth.z - lf[i - 1].mouth.z)
+      expect(path).toBeGreaterThan(0.4)
+    }
+    expect(sides).toEqual([sides[0], -sides[0], sides[0], -sides[0]])
+  }, 60000)
+
+  it('wolf: the forelegs lift off and the bite reaches throat height (>= 1.0 m) at ~0.5 s, then drops back', async () => {
+    const { fr, rest } = await attackLoops('wolf')
+    for (let l = 0; l < 4; l++) {
+      const lf = fr.filter((f) => f.loop === l)
+      const top = lf.reduce((p, f) => (f.mouth.y > p.mouth.y ? f : p))
+      expect(top.mouth.y).toBeGreaterThan(1.0)
+      expect(top.t).toBeGreaterThan(0.4); expect(top.t).toBeLessThan(0.6)
+      const hit = near(fr, l, 0.5)
+      expect(Math.min(hit.paws[0].y, hit.paws[1].y) - rest.paws[0].y).toBeGreaterThan(0.15) // forelegs off the ground
+      expect(near(fr, l, 0.9).mouth.y - rest.mouth.y).toBeLessThan(0.1) // dropped back
+    }
   }, 60000)
 })

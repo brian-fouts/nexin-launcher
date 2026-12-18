@@ -9,10 +9,12 @@
 //   and gravity lays it down: each leg swings about its shoulder/hip until its lowest joint rests on the ground, so the
 //   upper legs drape down in front of the lower ones. The boar kicks once with its hind legs on the way down (8.2). The
 //   carcass is this end pose.
-// - boar attack (owner 2026-12-18: "the boar attack is more of a charge. it will get used once and then there will be
-//   no more distance to close."): the library's boar attack runs ~6 m. `GORE` is an in-place tusk hook for melee range
-//   that loops: feet planted, shoulders drop and the head goes down, then the tusks hook up with a head flick, the
-//   body recoils and returns to the stand, bristles and ears up the whole time.
+// - attacks (owner 2026-12-18: "the boar attack is more of a charge. it will get used once and then there will be no
+//   more distance to close."; art-director die + attack ruling): the game strikes once a second, so each creature's
+//   attack is a 1.0 s in-place loop (`ATTACKS`): the bear rakes with alternating forepaws, the boar hooks its tusks up
+//   and across to alternating sides, the wolf rears and bites at a human's throat height. Nothing travels.
+// - the jaw is held shut on the dead (the wolf's death left its lips drawn back over the teeth): `installDie` sets the
+//   jaw bone to its rest place on the head once the creature is dead.
 import * as THREE from 'three'
 import type { Animal } from 'procedural-animals'
 
@@ -41,6 +43,10 @@ export const SLACK_TO = 1.25
 /** The boar's kick (8.2: "rolls onto its side, legs kick once"): seconds, and the hind legs' swing in degrees. */
 export const KICK = { at: 0.95, dur: 0.45, deg: 34 }
 /** Height of the paw bone over the ground when the paw rests on it (m: the paw's half thickness; standing value). */
+/** Seconds into the death after which the jaw is held at rest (shut). */
+export const JAW_SHUT_S = 0.2
+/** Extra jaw closing past rest on the dead (radians about the jaw hinge). */
+export const JAW_SHUT: Readonly<Record<ClipKind, number>> = { bear: 0, boar: 0, wolf: 0.1 }
 export const PAW_H: Readonly<Record<ClipKind, number>> = { bear: 0.1, boar: 0.06, wolf: 0.036 }
 
 const smooth = (a: number, b: number, t: number) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x) }
@@ -116,10 +122,16 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const by = bonesOf(animal)
   const chains = LEG_CHAINS.map((c) => ({ fore: c.fore, bones: c.bones.map((n) => by[n]) }))
   if (chains.some((c) => c.bones.some((b) => !b)) || !by.pelvis || !by.chest || !by.spine2) throw new Error('fangBeastClips: the rig no longer has its leg bones')
-  const st = { t: 0, w: 0, fresh: false }
+  const st = { t: 0, w: 0, fresh: false, dead: false }
+  // the jaw's rest place on the head (bind pose), for holding the mouth shut on the dead
+  const sk = (animal as unknown as { motion: { sk: { bones: THREE.Bone[]; inverses: THREE.Matrix4[] } } }).motion.sk
+  const restOn = (n: string) => { const hi = sk.bones.indexOf(by.head), i = sk.bones.indexOf(by[n]); return hi >= 0 && i >= 0 ? sk.inverses[hi].clone().multiply(sk.inverses[i].clone().invert()) : null }
+  const jawRest = restOn('jaw'), neckRest = restOn('neck2')
+  const jawShut = JAW_SHUT[kind] ? new THREE.Matrix4().makeRotationX(JAW_SHUT[kind]) : null
   const update = a.update.bind(a)
   a.update = (dt: number) => {
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
+    st.dead = dead
     if (dead) { st.t += dt; st.w = smooth(SLACK_FROM, SLACK_TO, st.t) }
     else { st.t = 0; st.w = Math.max(0, st.w - dt / 0.5) }
     st.fresh = true
@@ -128,6 +140,14 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const render = a.render.update.bind(a.render)
   a.render.update = () => {
     if (st.fresh && st.w > 0) layLegs(animal, kind, chains, st.t, st.w, ground)
+    // mouth shut, lips over the teeth (ruling: the dead wolf showed teeth and red gums): the jaw sits at rest on the head
+    // (a little past it on the wolf, whose lips part at rest), and the upper neck follows the head so the limp neck bend
+    // no longer stretches the cheeks back off the gums
+    if (st.fresh && st.dead && jawRest && st.t > JAW_SHUT_S) {
+      by.jaw.matrixWorld.multiplyMatrices(by.head.matrixWorld, jawRest)
+      if (jawShut) by.jaw.matrixWorld.multiply(jawShut)
+      if (neckRest) by.neck2.matrixWorld.multiplyMatrices(by.head.matrixWorld, neckRest)
+    }
     st.fresh = false
     return render()
   }
@@ -164,57 +184,124 @@ function layLegs(animal: Animal, kind: ClipKind, chains: { fore: boolean; bones:
   }
 }
 
-/** One key of the boar's gore (seconds, then the pose channels it drives). */
-type Key = { t: number; dropF: number; headPitch: number; headRaise: number; fwd: number; pitch: number; roll: number; neckReach: number; jaw: number }
-/** The boar's in-place gore (owner 2026-12-18), 1.0 s, starting and ending on the stand pose so it loops: wind-up
- *  (shoulders drop, head down, weight back) to 0.30 s, the hook (tusks up, head flick, shoulders and hump rise, a
- *  twist) at 0.52 s, recoil to 0.70 s, back to the stand by 1.0 s. Channels are the library's pose request: dropF
- *  lowers the front, headPitch + lifts the snout, fwd shifts the body over planted feet. */
-export const GORE_KEYS: readonly Key[] = [
-  { t: 0, dropF: 0, headPitch: 0, headRaise: 0, fwd: 0, pitch: 0, roll: 0, neckReach: 0, jaw: 0 },
-  { t: 0.3, dropF: 0.55, headPitch: -0.85, headRaise: -0.1, fwd: -0.11, pitch: -0.06, roll: 0, neckReach: 0.15, jaw: 0 },
-  { t: 0.4, dropF: 0.5, headPitch: -0.9, headRaise: -0.08, fwd: 0.04, pitch: -0.04, roll: -0.04, neckReach: 0.12, jaw: 0.1 },
-  { t: 0.52, dropF: 0.05, headPitch: 0.9, headRaise: 0.25, fwd: 0.12, pitch: 0.16, roll: 0.2, neckReach: 0, jaw: 0.35 },
-  { t: 0.7, dropF: 0.08, headPitch: 0.2, headRaise: 0.06, fwd: -0.04, pitch: 0.03, roll: 0.03, neckReach: 0, jaw: 0.1 },
-  { t: 1.0, dropF: 0, headPitch: 0, headRaise: 0, fwd: 0, pitch: 0, roll: 0, neckReach: 0, jaw: 0 },
-]
-export const GORE_S = 1.0
-const CH = ['dropF', 'headPitch', 'headRaise', 'fwd', 'pitch', 'roll', 'neckReach', 'jaw'] as const
+/** The game strikes once a second (fang_vampire.py STRIKE_S = 1.0): every attack lands one hit per 1.0 s loop. */
+export const ATTACK_S = 1.0
 
-/** The gore's channels at `t` s (eased between keys; pure, for tests). */
-export function goreAt(t: number): Omit<Key, 't'> {
-  const x = Math.min(GORE_S, Math.max(0, t))
-  let i = 0
-  while (i < GORE_KEYS.length - 2 && GORE_KEYS[i + 1].t <= x) i++
-  const k0 = GORE_KEYS[i], k1 = GORE_KEYS[i + 1]
-  const u = smooth(k0.t, k1.t, x)
-  const out = {} as Omit<Key, 't'>
-  for (const c of CH) out[c] = k0[c] + (k1[c] - k0[c]) * u
-  return out
-}
+/** One channel of an attack: [seconds, value] keys, eased between them (smoothstep), starting and ending on the stand
+ *  value so the loop is seamless. Channels are the library's pose request (P) plus `lead.*` (the striking foreleg, which
+ *  alternates each loop) and `fore.*` (both forelegs). `side`-mirrored channels flip sign on alternate loops. Conventions
+ *  measured on the rigs: headPitch - = snout up; headYaw + = snout to the creature's left; fwd = body over planted feet;
+ *  pitch + = front up; leg tuck lifts the paw, fold carries it forward. */
+export type Track = readonly (readonly [number, number])[]
+export type AttackClip = { contact: number; mirror: readonly string[]; tracks: Readonly<Record<string, Track>> }
 
-type Pose = Record<string, number | unknown>
-type Act = { t: number; dur: number }
-/** The library oneshot definition for the gore: no travel (it never sets a run or a target), feet held planted. */
-export const GORE = {
-  kind: 'oneshot', fade: 0.12, needsStand: true,
-  start(act: Act) { act.dur = GORE_S },
-  /** true = done (the library then fades back to the stand over `fade`) */
-  update(act: Act) { return act.t >= act.dur },
-  apply(P: Pose, w: number, act: Act) {
-    const g = goreAt(act.t)
-    for (const c of CH) P[c] = (P[c] as number) * (1 - w) + g[c] * w
-    P.holdFeet = Math.max(P.holdFeet as number, w)
-    // the body reacts: bristles and ears up for the whole hook, tail raised
-    P.furRaise = Math.max(P.furRaise as number, w)
-    P.earFlat = Math.max(P.earFlat as number, 0.8 * w)
-    P.tailLift = (P.tailLift as number) * (1 - w) + 0.7 * w
+/** Brief 8.2 attacks, each 1.0 s, in place (the art-director's die + attack ruling, 2026-12-18). */
+export const ATTACKS: Readonly<Record<ClipKind, AttackClip>> = {
+  // all fours; the shoulders rise as one forepaw lifts high, rakes forward and down (contact 0.45 s), back down by 0.8 s
+  bear: {
+    contact: 0.45, mirror: ['headYaw', 'roll'],
+    tracks: {
+      'lead.tuck': [[0, 0], [0.25, 1], [0.45, 0.1], [0.62, 0.05], [0.8, 0], [1, 0]],
+      'lead.fold': [[0, 0], [0.25, 0.6], [0.45, 2], [0.62, 1.2], [0.8, 0], [1, 0]],
+      pitch: [[0, 0], [0.25, 0.18], [0.45, 0.04], [0.8, 0], [1, 0]],
+      frontH: [[0, 0], [0.25, 1.15], [0.45, 1.0], [0.8, 0], [1, 0]],
+      frontHW: [[0, 0], [0.25, 1], [0.45, 0.6], [0.8, 0], [1, 0]],
+      dropF: [[0, 0], [0.25, 0], [0.45, 0.25], [0.7, 0.05], [1, 0]],
+      fwd: [[0, 0], [0.25, -0.06], [0.45, 0.12], [0.8, 0], [1, 0]],
+      headYaw: [[0, 0], [0.25, 0.15], [0.45, -0.2], [0.8, 0], [1, 0]],
+      headPitch: [[0, 0], [0.25, -0.15], [0.45, 0.2], [0.8, 0], [1, 0]],
+      roll: [[0, 0], [0.25, -0.08], [0.45, 0.1], [0.8, 0], [1, 0]],
+      jaw: [[0, 0], [0.3, 0.4], [0.5, 0.3], [0.8, 0], [1, 0]],
+    },
+  },
+  // head low and turned 28 deg to one side, then the tusks sweep up and across (contact 0.5 s) as the forequarters rise
+  // and the body surges forward over planted hind feet and back; the side alternates each loop
+  boar: {
+    contact: 0.5, mirror: ['headYaw', 'roll'],
+    tracks: {
+      headYaw: [[0, 0], [0.26, 0.5], [0.33, 0.5], [0.45, -0.35], [0.7, -0.15], [1, 0]],
+      headPitch: [[0, 0], [0.26, 0.45], [0.33, 0.5], [0.45, -1.05], [0.7, -0.3], [1, 0]],
+      dropF: [[0, 0], [0.26, 0.45], [0.36, 0.45], [0.48, 0], [1, 0]],
+      pitch: [[0, 0], [0.3, -0.05], [0.38, -0.05], [0.5, 0.62], [0.62, 0.4], [0.85, 0], [1, 0]],
+      'fore.tuck': [[0, 0], [0.38, 0], [0.5, 0.35], [0.65, 0], [1, 0]],
+      fwd: [[0, 0], [0.3, -0.06], [0.38, -0.04], [0.5, 0.26], [0.65, 0.14], [1, 0]],
+      roll: [[0, 0], [0.3, 0.06], [0.5, -0.14], [0.75, 0], [1, 0]],
+      headRaise: [[0, 0], [0.38, -0.05], [0.5, 0.15], [0.8, 0], [1, 0]],
+      jaw: [[0, 0], [0.38, 0.1], [0.5, 0.3], [0.75, 0], [1, 0]],
+    },
+  },
+  // crouch, then the forelegs lift off and the wolf lunges up to a human's throat (bite at 0.5 s), drops back by 0.8 s
+  wolf: {
+    contact: 0.5, mirror: ['headYaw'],
+    tracks: {
+      dropF: [[0, 0], [0.22, 0.3], [0.4, 0], [1, 0]],
+      'fore.tuck': [[0, 0], [0.25, 0], [0.4, 1], [0.6, 1], [0.78, 0], [1, 0]],
+      pitch: [[0, 0], [0.22, -0.05], [0.45, 1.2], [0.6, 1.0], [0.8, 0], [1, 0]],
+      frontH: [[0, 0], [0.22, 0], [0.45, 1.5], [0.6, 1.3], [0.8, 0], [1, 0]],
+      frontHW: [[0, 0], [0.22, 0], [0.4, 1], [0.6, 1], [0.8, 0], [1, 0]],
+      fwd: [[0, 0], [0.22, -0.08], [0.5, 0.28], [0.8, 0], [1, 0]],
+      headPitch: [[0, 0], [0.22, 0.2], [0.5, -0.35], [0.75, 0], [1, 0]],
+      headRaise: [[0, 0], [0.5, 0.2], [0.8, 0], [1, 0]],
+      headYaw: [[0, 0], [0.5, 0.12], [0.8, 0], [1, 0]],
+      jaw: [[0, 0], [0.3, 0.2], [0.44, 0.75], [0.52, 0.05], [0.7, 0.1], [1, 0]],
+    },
   },
 }
 
-/** Swaps the boar's charging attack for the in-place gore. */
-export function installGore(animal: Animal) {
+/** Head / body spring stiffness during an attack (x the library's idle 1). */
+export const HEAD_OMEGA = 6, BODY_OMEGA = 2.5
+
+/** A track's value at `t` s (eased between keys; pure, for tests). */
+export function trackAt(tr: Track, t: number): number {
+  const x = Math.min(tr[tr.length - 1][0], Math.max(0, t))
+  let i = 0
+  while (i < tr.length - 2 && tr[i + 1][0] <= x) i++
+  const [t0, v0] = tr[i], [t1, v1] = tr[i + 1]
+  return v0 + (v1 - v0) * smooth(t0, t1, x)
+}
+
+type Pose = Record<string, unknown> & { legs: Record<string, number>[] }
+type Act = { t: number; dur: number; fangSide?: number }
+
+/** The library oneshot definition for one creature's attack: no travel (it never sets a run or a target), hind feet
+ *  held planted; the side (and so the striking paw / tusk sweep) alternates per animal on each loop. */
+export function attackDef(kind: ClipKind) {
+  const clip = ATTACKS[kind]
+  let next = 1
+  return {
+    kind: 'oneshot', fade: 0.1, needsStand: true,
+    start(act: Act) { act.dur = ATTACK_S; act.fangSide = next; next = -next },
+    /** true = done (the library then fades back to the stand) */
+    update(act: Act) { return act.t >= act.dur },
+    apply(P: Pose, w: number, act: Act) {
+      const side = act.fangSide ?? 1
+      const lead = side > 0 ? 0 : 1 // legs: FL, FR, HL, HR
+      for (const [ch, tr] of Object.entries(clip.tracks)) {
+        let v = trackAt(tr, act.t)
+        if (clip.mirror.includes(ch)) v *= side
+        if (ch.startsWith('lead.') || ch.startsWith('fore.')) {
+          const k = ch.slice(5)
+          for (const i of ch.startsWith('lead.') ? [lead] : [0, 1]) P.legs[i][k] = (P.legs[i][k] ?? 0) * (1 - w) + v * w
+        } else if (ch === 'frontHW') P.frontHW = Math.max(P.frontHW as number, v * w)
+        else P[ch] = (P[ch] as number) * (1 - w) + v * w
+      }
+      P.holdFeet = Math.max(P.holdFeet as number, w)
+      // a snappy strike: the library's head and body springs lag ~0.3 s at their idle stiffness
+      P.headOmega = (P.headOmega as number) * (1 - w) + HEAD_OMEGA * w
+      P.bodyOmega = (P.bodyOmega as number) * (1 - w) + BODY_OMEGA * w
+      if (kind === 'boar') {
+        // the body reacts: bristles and ears up for the whole hook, tail raised
+        P.furRaise = Math.max(P.furRaise as number, w)
+        P.earFlat = Math.max(P.earFlat as number, 0.8 * w)
+        P.tailLift = (P.tailLift as number) * (1 - w) + 0.7 * w
+      }
+    },
+  }
+}
+
+/** Swaps the library's attack (the boar's 6 m charge, the bear's slow rear-up, the wolf's low snap) for the 1.0 s loop. */
+export function installAttack(animal: Animal, kind: ClipKind) {
   const L = (animal as unknown as { motion: { actionsLayer: { oneshotDefs: Record<string, unknown> } } }).motion.actionsLayer
   if (!L?.oneshotDefs?.attack) throw new Error('fangBeastClips: the library has no attack to replace')
-  L.oneshotDefs.attack = GORE
+  L.oneshotDefs.attack = attackDef(kind)
 }

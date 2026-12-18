@@ -1152,6 +1152,15 @@ strike 1 s after engaging), so every attack loop must land one hit per 1.0 s.
   lunges and snaps forward-down at knee height (0.4-0.5 s, 1.5-1.75 s). 8.2 asks for a bite at a human's throat height.
   Fix: the forelegs lift off in the lunge, and the head rises to ≥ 1.0 m at contact, then drops back. Hind feet stay
   planted.
+**Built: die + attack ruling fixes (artist, 2026-12-18, round 2).** `fangBeastClips.ts` `ATTACKS`: each creature's
+attack is a 1.0 s in-place loop (one per `STRIKE_S` game strike, re-played back to back by the game view). Bear: from all
+fours the shoulders rise ~0.13 m as one forepaw lifts ~0.45 m, rakes forward and down (contact 0.45 s), down by 0.8 s;
+the paw alternates each loop (no rear-up opener: the loop starts the fight). Boar: head low (snout ~23 deg down) and
+turned ~27 deg to one side at 0.3 s, then the tusks sweep up and across to ~47 deg above level at 0.5 s, forequarters
+up ~0.07-0.1 m, chest surges ~0.25 m forward and back over planted hind feet; the side alternates. Wolf: crouch, then
+forelegs off the ground and the mouth at ~1.19 m at 0.5 s, back on all fours by 0.85 s. Dead mouth: the jaw is held
+shut on the head (wolf 0.1 rad past rest) and the upper neck follows the head, so the limp neck no longer pulls the
+cheeks off the gums. Tests: fangBeastClips.test.ts. Renders: /Users/bfouts/nexin-review/fang-carcass-r2/.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import { createAnimal, type Animal } from 'procedural-animals'
 import { BODY } from './fangBodies'
-import { installDie, installGore } from './fangBeastClips'
+import { installAttack, installDie } from './fangBeastClips'
 
 export type BeastKind = 'bear' | 'boar' | 'wolf'
 export type BeastLook = 'plain' | 'enchanted' | 'drained'
@@ -218,9 +218,10 @@ export class Beast {
     Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) } })
     m.needsUpdate = true
     closeJawWhenDead(animal)
-    // 8.2 clips on the creature's own rig: the die ends lying on its side, legs slack (the carcass); the boar gores in place
+    // 8.2 clips on the creature's own rig: the die ends lying on its side, legs slack, mouth shut (the carcass); the
+    // attack is a 1.0 s in-place loop, one per game strike
     installDie(animal, kind, rest.ground)
-    if (kind === 'boar') installGore(animal)
+    installAttack(animal, kind)
     const b = new Beast(kind, animal, m.uniforms as Uniforms)
     if (rest.ground) b.ground = rest.ground
     return b
