@@ -171,6 +171,9 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 ## Rules
 
 ### Decided so far
+- **One weapon per soldier (owner, 2026-12-18):** *"a soldier can have: a bow, a sword, an axe, or a pike. but never
+  has two"*. Every soldier carries exactly one of bow, sword, axe or pike. Whether the four differ in play is pending
+  the owner's answer.
 - **Vampire look grows with level (owner, 2026-12-18):** the owner likes the winged demon (Menagerie "Vampire",
   `vampire-demon`) as a way to show progression: the player vampire's look moves toward it as it levels, and wings
   come at later levels. *Owner:* "the wings basically function as two extra arms that can perform additional attacks.
