@@ -66,20 +66,41 @@ class CreatureRules:
     def _creatures_begin(self, h, v):
         """N2: 2V + 2 wild creatures at the map's dens (placed by index, no rng: seeded runs keep their draws)."""
         self.hv_ratio = h / max(1, v)
+        self.creature_n = self.wild_creature_count(v)
+        for i in range(self.creature_n):
+            if self._den_creature(i) is None:
+                return
+
+    def _den_creature(self, i):
+        """The i-th den creature (species DEN_ORDER[i % 4]) at its den; None with no dens or past the wild cap."""
         dens = self.m.get("dens", [])
-        for i in range(self.wild_creature_count(v)):
-            sub = DEN_ORDER[i % len(DEN_ORDER)]
-            of = [d for d in dens if d["kind"] == sub] or dens
-            if not of:
-                return
-            d = of[(i // len(DEN_ORDER)) % len(of)]
-            a = 2.4 * i
-            x, y = self._walkable(d["x"] + 3.0 * math.cos(a), d["y"] + 3.0 * math.sin(a))
-            u = self.spawn(self.CREATURE, self.WILD_SIDE, x, y, sub=sub)
-            if u is None:
-                return
+        sub = DEN_ORDER[i % len(DEN_ORDER)]
+        of = [d for d in dens if d["kind"] == sub] or dens
+        if not of:
+            return None
+        d = of[(i // len(DEN_ORDER)) % len(of)]
+        a = 2.4 * i
+        x, y = self._walkable(d["x"] + 3.0 * math.cos(a), d["y"] + 3.0 * math.sin(a))
+        u = self.spawn(self.CREATURE, self.WILD_SIDE, x, y, sub=sub)
+        if u is not None:
             u.home = (float(d["x"]), float(d["y"]), DEN_R)
             u.wait = 1.0 + i
+        return u
+
+    def creatures_dawn(self):
+        """Game-designer review: at dawn (after the herds' regrowth) the dens refill to the match's creature count,
+        enchanted creatures counting, species by DEN_ORDER (the missing ones of the 1 : 1 : 2 mix come back)."""
+        alive = {}
+        for c in self.units.values():
+            if c.kind == self.CREATURE and c.alive:
+                alive[c.sub] = alive.get(c.sub, 0) + 1
+        for i in range(getattr(self, "creature_n", 0)):
+            sub = DEN_ORDER[i % len(DEN_ORDER)]
+            if alive.get(sub, 0) > 0:
+                alive[sub] -= 1
+                continue
+            if self._den_creature(i) is None:
+                return
 
     def wild_creature_count(self, v):
         """N2: 2V + 2, but never into the herds' room under the cto wild cap (30, herds + creatures): the herds keep
@@ -297,7 +318,18 @@ class CreatureRules:
         return True
 
     def _wolf_hunt(self, u):
-        """Day: an idle wolf (no input from its player) hunts the nearest lone villager it sees, then strikes."""
+        """Day: an idle wolf (no input from its player) hunts the nearest lone villager it sees, then strikes. One kill
+        a day (game-designer): after it the wolf goes back to its vampire's nest area (or stays by the body) to dusk."""
+        if u.kill_day == self.day:
+            u.prey = None  # done hunting today: a player's wolf stays by the body unless steered, a bot's goes home
+            owner = self.creature_owner(u)
+            nest = owner.nest if owner is not None and owner.nest else None
+            if u.pid in self.bots and nest is not None:
+                if math.hypot(nest[0] - u.x, nest[1] - u.y) > NEST_HOLD_R / 2:
+                    self._goto(u, nest[0], nest[1], layer="o", repath=2.0)  # pathed: round rocks and trees
+                else:
+                    self._halt(u)
+            return
         if u.prey is not None:
             v = self.units.get(u.prey)
             if v is None or not v.alive or v.uid not in self.seen[self.VAMPIRES_SIDE] or \

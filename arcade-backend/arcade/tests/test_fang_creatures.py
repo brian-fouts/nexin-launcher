@@ -525,3 +525,63 @@ def test_creature_speeds_are_n1():
         c = beast(g, sub, FAR[0], FAR[1])
         assert c.base == want and fang_maps.unit_speed(c.base, "normal") == want
         assert fc.SPECIES[sub]["speed"] == want
+
+
+def test_a_wolf_kills_at_most_one_villager_a_day():
+    g, v, c = owned_setup("wolf")
+    a = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(FAR[0] + 20, FAR[1]), fv.WORKER_HP, 3.0)
+    a.job = ("hold", a.x, a.y)
+    assert run(g, 15, until=lambda: not a.alive)
+    assert c.kill_day == g.day
+    b = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(c.x + 12, c.y), fv.WORKER_HP, 3.0)
+    b.job = ("hold", b.x, b.y)
+    run(g, 15)
+    assert b.alive and c.prey is None and c.target is None  # its one kill today: it stays by the body
+    assert math.hypot(c.x - a.x, c.y - a.y) <= 5.0  # by the body
+
+
+def test_a_bot_wolf_goes_back_to_its_nest_area_after_its_kill():
+    g = fang.Game({}, random.Random(1))
+    g.seat("h0", "H", fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    clear_village(g)
+    clear_wild(g)
+    noon(g)
+    v = next(u for u in g._players() if u.pid in g.bots)
+    v.nest = (*g._walkable(FAR[0] - 30, FAR[1] + 6), "test")
+    c = beast(g, "wolf", *FAR, owner=v.pid)
+    c.kill_day = g.day
+    run(g, 20)
+    assert math.hypot(c.x - v.nest[0], c.y - v.nest[1]) <= fc.NEST_HOLD_R + 0.5
+
+
+def test_dawn_refills_the_dens_to_the_creature_count_enchanted_ones_counting():
+    g = game(3, 3)
+    n = g.creature_n
+    assert n == 8
+    cs = [u for u in g.units.values() if u.kind == fang.CREATURE and u.alive]
+    cs[0].side, cs[0].pid = fang.VAMPIRES, "v0"  # one enchanted
+    for c in cs[1:4]:
+        g.kill(c.uid)  # three dead
+    g.t = g.static()["day_s"] + 10
+    g.step(0.05)
+    assert g.phase == "night"
+    g.t = g.static()["day_s"] + g.static().get("night_s", 240) - 0.01
+    while g.phase == "night":
+        g.step(0.05)
+    alive = [u for u in g.units.values() if u.kind == fang.CREATURE and u.alive]
+    assert len(alive) == n  # the three dead came back, the enchanted one counted
+    subs = [u.sub for u in alive]
+    assert [subs.count(k) for k in ("bear", "boar", "wolf")] == [2, 2, 4]
+    assert sum(1 for u in alive if u.side == fang.WILD) == n - 1
+
+
+def test_confirmed_numbers():
+    """Game-designer round 1 confirmations: reach 4 m, cooldown 10 s, lone 10 m, N7 odds, a boar breaks a stone wall
+    in 75 s (900 HP at 8 dps x 1.5)."""
+    assert fc.RITUAL_R == 4.0 and fc.RITUAL_CD == 10.0 and fc.LONE_R == 10.0
+    assert fc.ritual_odds("bear", 3) == pytest.approx(0.90) and fc.ritual_odds("wolf", 5) == pytest.approx(0.78)
+    assert fc.ritual_odds("bear", 10) == pytest.approx(0.98)
+    boar = fc.SPECIES["boar"]
+    assert fv.UPGRADE["wall"][1] / (boar["dps"] * boar["bmult"]) == pytest.approx(75.0)

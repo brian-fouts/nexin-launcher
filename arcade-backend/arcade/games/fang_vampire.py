@@ -197,6 +197,8 @@ class VampireCore:
         self.bodies.append(u.uid)
         killer = self.units.get(by) if by is not None else None
         if killer is not None and killer.kind == self.CREATURE:
+            if killer.sub == "wolf" and killer.side == self.VAMPIRES_SIDE and not self.night():
+                killer.kill_day = self.day  # game-designer: one day-hunt kill per wolf per day
             killer = self.creature_owner(killer)  # step 8: an enchanted creature's kill points to its vampire's nest
         if killer is not None and killer.kind == self.VAMPIRE:
             self._evidence_for(u, killer)

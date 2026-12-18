@@ -167,6 +167,7 @@ class Unit:
         self.sub = None  # creatures (step 8): bear / boar / wolf
         self.held = 0.0  # creatures: held still by a ritual until this time
         self.ritual_cd = 0.0  # vampires: no ritual before this time (S2 cooldown)
+        self.kill_day = -1  # wolves: the day of its day-hunt kill (game-designer: at most 1 a day)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):
@@ -535,6 +536,8 @@ class Game(CreatureRules, Perception, VampireCore, SunRules, Village, BaseGame):
         if now == "dawn":
             self.at_dawn_starve()
         self.creatures_phase(was, now)  # step 8: the day / night control switch
+        if now == "dawn" and was == "night":
+            self.creatures_dawn()  # step 8 review: after the herds' regrowth (fang_village._dawn), dens refill
         self.village_night(now)
 
     def _round_posts(self, x, y, nx, ny):

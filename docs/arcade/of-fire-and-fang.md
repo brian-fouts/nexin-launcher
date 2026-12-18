@@ -1806,6 +1806,11 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    they land; `FangScene.enchanted` for the material swap. Not built (not in this step's text): burning the nest.
    For the game-designer: creature speeds (N1 after review: bear 3.3, boar 4.2, wolf 5.0 m/s), ritual reach 4 m and cooldown 10 s, the
    failure split (bear / boar fight, wolf flees), lone = no human within 10 m, enchanted-look range 10 m.
+   *Game-designer round 1 (e4bf60c0) fixes:* speeds back to N1 (bear 3.3, boar 4.2, wolf 5.0); a wolf's day hunt
+   kills at most 1 a day (`Unit.kill_day`), then a player's wolf stays by the body unless steered and a bot's walks
+   back to its vampire's nest area to dusk; at dawn (after herd regrowth) the dens refill to the match's creature
+   count (`creature_n`, enchanted ones counting, species by DEN_ORDER). Confirmed by test: reach 4 m, cooldown 10 s,
+   lone 10 m, N7 odds, a boar breaks a stone wall (900 HP) in 75 s.
 8a. **AFTER V1 (owner 2026-12-17: "dogs can wait until after v1"). Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Owner rule 2026-12-17 moves
    kennel + tracking dogs from "Later" into v1 (cto to update the tech doc's scope list; tracking runs on townspeople
