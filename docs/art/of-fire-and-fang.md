@@ -1412,6 +1412,15 @@ Recorded locally with art-motion (side/front/game), stills sheet front/side/back
 - Idle (stand-still): at-ease stance with the spear grounded; only a slight head movement is visible, no breathing
   read from the game camera. Make the chest/shoulder rise readable.
 
+**F2a fix round 1 (art-director, 2026-12-18, main 6cdf7d4e): PASS (pending owner motion check).**
+- 1: shoulders now clearly wider than the hero's in the front lineup, and the waist narrows at the belt. 6: the
+  stripes are gone from the albedo; the channels read as raised ribs (strong under low side light, accepted), and the
+  skirt is calmer.
+- 7: walk at 1.44 m/s, legs alternate in every view, the free arm swings with lag, and the spear hand carries. Idle:
+  small head turns, a shoulder shift and spear sway (subtle, as asked: at ease). 9: 1.81 m. 3-5, 8 and 10 unchanged.
+- Next step if the owner asks: idle breathing is barely readable from the game camera, and the rib relief can go
+  ~25% shallower.
+
 **F2a fix round 1 (artist, 2026-12-18), for re-review:**
 - Fit V (1): rest-pose sculpt of the gambeson before rigging: waist above and at the belt -13% wide, belly -22%
   (flat stomach), chest/deltoids +8% on top of the earlier +13%, arm chains moved out 2.3 cm, quiver moved in with
