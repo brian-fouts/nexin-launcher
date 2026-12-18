@@ -22,9 +22,9 @@ from .perception import SECTORS, sector
 # N5 (HP, dps, x on buildings), N7 (blood, base odds, tier = the lowest level), N11 (sight by day through it).
 # Speeds are not in the tables (flagged for the game-designer): a wolf outruns a worker (3 m/s), a bear does not.
 SPECIES = {
-    "bear": {"hp": 200.0, "dps": 10.0, "bmult": 1.0, "cost": 25, "p": 0.90, "tier": 1, "sight": 25.0, "speed": 4.5},
-    "boar": {"hp": 120.0, "dps": 8.0, "bmult": 1.5, "cost": 25, "p": 0.85, "tier": 1, "sight": 20.0, "speed": 5.0},
-    "wolf": {"hp": 60.0, "dps": 7.0, "bmult": 0.0, "cost": 20, "p": 0.70, "tier": 2, "sight": 35.0, "speed": 6.0},
+    "bear": {"hp": 200.0, "dps": 10.0, "bmult": 1.0, "cost": 25, "p": 0.90, "tier": 1, "sight": 25.0, "speed": 3.3},
+    "boar": {"hp": 120.0, "dps": 8.0, "bmult": 1.5, "cost": 25, "p": 0.85, "tier": 1, "sight": 20.0, "speed": 4.2},
+    "wolf": {"hp": 60.0, "dps": 7.0, "bmult": 0.0, "cost": 20, "p": 0.70, "tier": 2, "sight": 35.0, "speed": 5.0},
 }
 VIEW_KIND = {"bear": 7, "boar": 8, "wolf": 9}  # a creature row's kind code in the view (the species, never the owner)
 DEN_ORDER = ("bear", "wolf", "boar", "wolf")  # N2: 1 : 1 : 2, the first four cover every species

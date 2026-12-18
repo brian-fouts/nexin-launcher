@@ -1804,7 +1804,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    plus the E / C hints. **Bots:** unchanged (no rituals); a bot's creatures follow by night, stand by day, wolves hunt.
    **Art hooks:** `fang-bear` / `fang-boar` / `fang-wolf` models and the `ritual` clip by name; nothing is drawn until
    they land; `FangScene.enchanted` for the material swap. Not built (not in this step's text): burning the nest.
-   For the game-designer: creature speeds (bear 4.5, boar 5, wolf 6 m/s), ritual reach 4 m and cooldown 10 s, the
+   For the game-designer: creature speeds (N1 after review: bear 3.3, boar 4.2, wolf 5.0 m/s), ritual reach 4 m and cooldown 10 s, the
    failure split (bear / boar fight, wolf flees), lone = no human within 10 m, enchanted-look range 10 m.
 8a. **AFTER V1 (owner 2026-12-17: "dogs can wait until after v1"). Kennel and dogs: "find <person>"** (game-designer numbers -> game-dev + artist via art-director brief ->
    artist -> art-director review; arcade-backend arcade-frontend matchmaker-frontend). Owner rule 2026-12-17 moves

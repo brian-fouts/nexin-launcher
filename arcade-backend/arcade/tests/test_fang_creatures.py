@@ -5,7 +5,7 @@ import random
 
 import pytest
 
-from arcade.games import fang, fang_creatures as fc, perception
+from arcade.games import fang, fang_creatures as fc, fang_maps, perception
 from arcade.games import fang_vampire as fvp
 from arcade.games import fang_village as fv
 
@@ -515,3 +515,13 @@ def test_k2_no_enchanted_flag_or_unfound_evidence_in_300_ticks():
                     assert e["e"] in k.ev
             assert c.uid not in view["en"] or c.uid in g.live_ids(pid)
         g.fx.clear()
+
+
+# --- game-designer review (step 8 round 1) ---------------------------------------------------------------------------
+def test_creature_speeds_are_n1():
+    """N1: bear 3.3, boar 4.2, wolf 5.0 m/s (a failed bear ritual can be escaped at the vampire's speed)."""
+    g = game()
+    for sub, want in (("bear", 3.3), ("boar", 4.2), ("wolf", 5.0)):
+        c = beast(g, sub, FAR[0], FAR[1])
+        assert c.base == want and fang_maps.unit_speed(c.base, "normal") == want
+        assert fc.SPECIES[sub]["speed"] == want
