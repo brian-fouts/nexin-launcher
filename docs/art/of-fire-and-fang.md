@@ -2441,6 +2441,51 @@ turns into a wide, stiff, panelled shape whenever she moves. It does not hold it
   - Front: clean arm alternation. Seam 3.00 s matches 0.30 s; 0.00 s is the blend in from idle.
   - No foot slide visible in the strips.
 
+- **Round 2, artist (2026-12-19).** The girl GLBs are rebuilt in both F5 stages. The man is unchanged.
+  - Causes found:
+    - A weight bug: the old loop removed groups while iterating it. That left shin weights on 44 skirt verts on
+      the full LOD and 16 on the game LOD, with up to 7 influences, and the export cut them to 4. This made the
+      swells and the build hole (flipped centre-back faces). Fixed: every skirt vert now has ≤ 4 influences, all
+      from Hips, the thighs or the helpers.
+    - The run's right knee flipped 139° in one frame at 0.20 s. That lifted the hem by 8 cm.
+  - Shape changes:
+    - Ankle-length hem: the hem is raised 7 cm, fading to nothing at mid-thigh.
+    - The boot shafts are folded into ankle boots, so a stride can't push a shaft through the cloth.
+    - The swing leg stays low and close in walk, jog and carry_*. Only the swing phase changes; stance frames and
+      foot plants are untouched. Swing ankle top before → after: walk 0.22 → 0.13 m, jog 0.50 → 0.21 m,
+      carry 0.41 → 0.18 m.
+  - Helper keys come from a new solver:
+    - The panels are capped at 20° (walk 12°).
+    - `skirt_B` follows the average of both thighs.
+    - It trades leg clearance against width and hem height, measured square to the hips.
+    - Keys are smoothed with a Gaussian σ of 1.3 frames (2.2 for carry_meat).
+  - Die:
+    - The legs stay together (0.09 m apart).
+    - The legs never rise more than 40° from the pelvis line, or more than 5° above the hips, once she is down.
+    - All four panels follow the hip → ankle line as one tube, gathered 9° round the legs.
+  - Measured on the full LOD (game LOD within ±0.02):
+
+    | Clip | Panel max | Width (vs idle) | Hem vs ankle | Flipped faces |
+    |---|---|---|---|---|
+    | walk | 12° | 1.27x | +1 cm | 0 |
+    | jog | 20° | 1.27x | +1.4 cm | 0 |
+    | carry_* | 20° | 1.25x | +0.8 cm | 0 |
+    | chop | 20° | 1.25x | 0 | 0 |
+    | attack/build/mine/butcher | 20° | 1.26x | +3.6 cm | 3 small (1 on game) |
+    | hit | 19° | 1.26x | +2.8 cm | 0 |
+
+  - Pops: pruned keys stay within 0.5° of the bake. The largest frame-to-frame step is 8.7° (the attack swing).
+  - Gates:
+    - art-check passes in both stages. The game GLB is 607,792 of 614,400 bytes.
+    - The art-pose list equals the F4 baseline: no new flags, and die LeftLeg is down from 4 reversals to 3.
+  - Open trade-offs, for the art director:
+    - "Hem at the ankle" is measured to the ankle joint. Idle hem top is 0.094 m against the ankle at 0.060 m.
+    - On the widest strides (jog 0.20 s, attack lunge), a toe can still touch the hem line from behind. The stride
+      is deeper than 1.3x the idle skirt depth (0.475 m), so the width limit and full coverage can't both hold.
+    - Die front view looks into the hem opening at the feet. That is the hem, not a flipped panel.
+    - At toe-off in carry_* (0.50-0.60 s) and the jog, the trailing boot heel shows briefly behind the hem. The
+      cloth itself holds its shape. Flattening the swing foot was tried and gave no visible gain.
+
 ### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
 
 **Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
