@@ -1714,6 +1714,23 @@ hip-weighted skirt weights are unchanged.
   3,477 tris, 55 joints, 480,604 bytes. Stage: `~/nexin-art-work/fang/soldier/F2a-R2/stage-matchmaker-only/art`
   (live art.lock 8f488381 with only the two fang-soldier-recast files swapped).
 
+**F2a-R round 2 (art-director, 2026-12-18, main 66f06511): PASS (pending owner motion check).**
+Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/full.png.
+- Skirt: the panels fall straight from the belt, quilted to the hem, with no ruffle. At full stride (side 0.67 s,
+  1.93 s) nothing rides between the legs. PASS.
+- Legs: brown wool hose bloused into mid-calf boots; no longer leggings. PASS.
+- Wear: grime at the hem and cuffs, mud on the boots, a scratched helmet with rusty rivets; the read is used kit.
+  PASS (marginal: the gambeson body is still fairly even).
+- Coif: a clean oval edge around the face and the neck covered. PASS.
+- Spear hand at idle: holds its grip (side stand-still 0.20-2.40 s). PASS.
+- Walk unchanged and natural.
+- Overall: a stubbled ~30-year-old foot soldier in a kettle helmet, quilted jack, hose and boots. Not a kid in a
+  costume.
+- Polish, not blocking (fold in if cheap before Deploy B):
+  - the coif renders glossy grey like a rubber hood in close-up: roughness ~0.9 with a linen weave
+  - the ~2 px speck near the right ear
+  - the boots' tan mud could be darker and wetter
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
