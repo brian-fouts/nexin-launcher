@@ -4,11 +4,13 @@ buildings (costs, caps, build, shade boxes, lights), gates, pathing, stone upgra
 the alarm bell. Short runs only (a few hundred ticks at most)."""
 import math
 import random
+import re
 import statistics
+from pathlib import Path
 
 import pytest
 
-from arcade.games import fang, fang_maps, fang_path
+from arcade.games import fang, fang_crowns, fang_maps, fang_path
 from arcade.games import fang_village as fv
 from arcade.games.fang_vampire import SLEEPING
 from arcade.tests.timing import cpu_ms, tickwise_min
@@ -889,6 +891,106 @@ def test_a_refused_placement_tells_only_that_player_why():  # 5-local #3
     e = [e for e in g.fx if e["k"] == "refused"]
     assert e and e[0]["why"] == "Too far from your hero" and e[0]["to"] == "h0"
     assert g.fx_visible("h0", e[0]) and not g.fx_visible("h1", e[0]) and not g.fx_visible("v0", e[0])
+
+
+# ------------------------------------------------------------------------------- F4: woodcutters swing into the trees
+# The client's numbers (arcade-frontend/src/games/fangLogic.ts CHOP_REACH, TRUNK, TREE_SINK, modelName), pinned here and
+# in fangChopStands.test.ts; on a full checkout the .ts source is read too.
+FANG_LOGIC_TS = Path(__file__).resolve().parents[3] / "arcade-frontend" / "src" / "games" / "fangLogic.ts"
+CLIENT_REACH = {"fang-worker": (1.08, 0.87), "fang-worker-girl": (0.9, 0.84)}
+CLIENT_TRUNK = {"spruce": (17 * 0.019, 17 * 0.002, 17 * 0.97 + 0.3), "oak": (0.5, 0.36, 4.3), "birch": (0.17, 0.12, 5.8)}
+
+
+def _client_trunk_radius(kind, scale, h):
+    r0, r1, ln = CLIENT_TRUNK[kind]
+    f = min(1.0, max(0.0, ((h + 0.2) / scale + 0.3) / ln))
+    return (r0 + (r1 - r0) * f) * scale
+
+
+def test_wood_stand_numbers_mirror_the_client():
+    assert fv.CHOP_REACH == CLIENT_REACH and fv.TRUNK == CLIENT_TRUNK and fv.TREE_SINK == 0.2
+    assert fv.CHOP_SEP == 0.8 and [fv.worker_model(u) for u in (4, 7)] == ["fang-worker", "fang-worker-girl"]
+    for kind in CLIENT_TRUNK:
+        for scale, h in ((0.8, 0.84), (1.0, 0.87), (1.25, 0.0), (1.1, 30.0)):
+            assert fv.trunk_radius(kind, scale, h) == pytest.approx(_client_trunk_radius(kind, scale, h))
+    if not FANG_LOGIC_TS.exists():
+        return  # backend-only checkout (the Docker test mounts arcade-backend alone)
+    ts = FANG_LOGIC_TS.read_text()
+    reach = re.search(r"CHOP_REACH[^=]*= \{(.*?)\};", ts, re.S).group(1)
+    got = {m: (float(a), float(u)) for m, a, u in re.findall(r'"([\w-]+)": \{ ahead: ([\d.]+), up: ([\d.]+) \}', reach)}
+    assert got == fv.CHOP_REACH
+    trunk = re.search(r"export const TRUNK[^=]*= \{(.*?)\};", ts, re.S).group(1)
+    rows = re.findall(r"(\w+): \{ r0: ([^,]+), r1: ([^,]+), len: ([^}]+) \}", trunk)
+    assert sorted(k for k, *_ in rows) == sorted(fv.TRUNK)
+    for kind, r0, r1, ln in rows:  # the .ts literals are plain arithmetic (17 * 0.019)
+        assert tuple(eval(v, {"__builtins__": {}}) for v in (r0, r1, ln)) == pytest.approx(fv.TRUNK[kind])
+    assert re.search(r"TREE_SINK = ([\d.]+);", ts).group(1) == "0.2"
+    assert 'uid % 2 === 1 ? "fang-worker-girl"' in ts
+
+
+def _wood_crew(g, per_node=6):
+    """per_node workers on each wood node (the starting crews, topped up from the other jobs)."""
+    woods = [n for n in g.nodes if n["kind"] == "wood"]
+    free = [u for u in villagers(g, fang.VILLAGER)]
+    crews = {n["i"]: [] for n in woods}
+    for k, u in enumerate(free[:per_node * len(woods)]):
+        n = woods[k % len(woods)]
+        u.job = ("gather", n["i"])
+        crews[n["i"]].append(u)
+    return woods, crews
+
+
+def test_every_wood_slot_is_a_walkable_tree_stand_apart_from_the_others():
+    g = game(humans=2, vampires=2)
+    woods, crews = _wood_crew(g)
+    g.step(0.05)
+    for n in woods:
+        crew = crews[n["i"]]
+        assert len(crew) >= 4
+        spots = []
+        for u in crew:
+            x, y, tx, ty = g._wood_stand(u, n)
+            ahead, up = CLIENT_REACH[fv.worker_model(u.uid)]
+            # within 0.3 m of a stand: reach + that trunk's radius from a map tree's centre (the one it faces)
+            near = [abs(math.hypot(x - t[0], y - t[1]) - ahead - _client_trunk_radius(fang_crowns.tree_kind(t[0], t[1]), t[2], up))
+                    for t in g.m["trees"] if math.hypot(x - t[0], y - t[1]) < 3.0]
+            assert near and min(near) <= 0.3, (u.uid, x, y)
+            assert any((t[0], t[1]) == (tx, ty) for t in g.m["trees"])
+            assert g._free_nav(x, y), (u.uid, x, y)
+            assert math.hypot(x - n["x"], y - n["y"]) <= 4.0 + fv.SLOT_M * fv.SLOT_RINGS + fv.CHOP_TREE_NEAR + 2.0
+            spots.append((x, y))
+        assert min(math.hypot(a[0] - b[0], a[1] - b[1]) for i, a in enumerate(spots) for b in spots[i + 1:]) >= fv.CHOP_SEP
+
+
+def test_a_woodcutter_works_at_his_stand_facing_the_trunk():
+    g = game()
+    woods, crews = _wood_crew(g, per_node=2)
+    crew = [u for c in crews.values() for u in c]
+    working = fv.WORKING + fv.LOADS.index("wood")
+    seen = {}
+
+    def check():
+        for u in crew:
+            if u.state == working and u.uid not in seen:
+                x, y, tx, ty = g._wood_stand(u, g.nodes[u.job[1]])
+                seen[u.uid] = (math.hypot(u.x - x, u.y - y),
+                               abs((u.a - math.degrees(math.atan2(ty - u.y, tx - u.x)) + 180) % 360 - 180))
+        return len(seen) == len(crew)
+    assert run(g, 90.0, until=check), seen
+    for off, turn in seen.values():
+        assert off <= fv.SLOT_NEAR + 0.01 and turn < 1.0  # on its stand (the client shifts it <= 1.5 m, K1), at the trunk
+
+
+def test_a_wall_on_a_wood_stand_drops_it():
+    g = game()
+    n = next(n for n in g.nodes if n["kind"] == "wood")
+    tx, ty, a, d = g.wood_stands(n, 1)[0]
+    x, y = tx + d["fang-worker"] * math.cos(a), ty + d["fang-worker"] * math.sin(a)
+    k = g.nav.cell_of(x, y)
+    g.nav.walk[k] = 0
+    g.nav.nav_version += 1
+    for sx, sy, sa, sd in g.wood_stands(n, 4):
+        assert all(g.nav.cell_of(sx + r * math.cos(sa), sy + r * math.sin(sa)) != k for r in sd.values())
 
 
 def test_hunt_or_gather_with_nothing_to_do_says_so():  # 5-local #4

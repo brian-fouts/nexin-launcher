@@ -2742,6 +2742,13 @@ F4. **Villager chop and fill legs fixed (17a6efea, 7d922f12).** `chop` (today a 
     move); the legs never cross, including at the follow-through, and torso, head and arms follow the swing with lag;
     `fill` (today "pickup") becomes a crouch or kneel at the water with both feet planted, knees bent naturally,
     bucket dipped and lifted. Both bodies. Ships in Deploy B.
+    *Server fix (cto, woodcutters swung at air):* each wood gather slot is now a tree stand (`fang_village`
+    `wood_stands`): reach ahead + the trunk's radius at the axe's height from a map tree's centre (man 1.08 m, girl
+    0.9 m; the worker model follows the uid as in `modelName`), the worker facing the trunk, stands >= 0.8 m apart for
+    either model, on `_free_nav` spots and out of other trunks, nearest the node first; a nav change re-picks them.
+    So the client's chop shift stays within SLOT_NEAR (0.5 m), well under the 1.5 m K1 limit. `CHOP_REACH`, `TRUNK`,
+    `TREE_SINK` are mirrored server-side, pinned on both sides (test_fang_village, fangChopStands.test.ts). Gather
+    timings (LOAD_S, CARRY) unchanged; no snapshot change (the unit's facing was already sent).
 F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt re-weighting or at
     most 5 baked skirt helper bones (≤ 70 bones per skeleton), in the same mesh; no runtime cloth, spring bone or
     physics, no per-frame CPU work (CA2, CA4), so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,

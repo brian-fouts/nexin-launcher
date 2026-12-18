@@ -12,7 +12,7 @@ art brief 5.3, cto SH7). Each has a nav footprint (whole cells) and, for the tal
 Torches, braziers and bells are not shade casters (art 5.3)."""
 import math
 
-from . import fang_maps
+from . import fang_crowns, fang_maps
 from .fang_path import PathQueue, simplify
 from .base import num
 
@@ -96,6 +96,31 @@ HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
 # formation slots (verifier 5-local #2): followers, builders and gatherers of one job stand on their own spots, rings
 # SLOT_M apart around the hero / door / stand spot (6 k spots on ring k, SLOT_RINGS rings = 60 spots), within SLOT_NEAR
 SLOT_M, SLOT_RINGS, SLOT_NEAR = 2.0, 4, 0.5
+# Wood stands (F4 server fix): a woodcutter's gather slot is a stand at a map tree, CHOP_REACH ahead + the trunk's radius
+# at the axe's height from the trunk centre, facing it, so the drawn axe lands on the bark (the client may shift a
+# chopper at most 1.5 m, K1). Mirrors arcade-frontend fangLogic.ts CHOP_REACH / TRUNK / TREE_SINK / modelName (the
+# worker model per uid); test_fang_village pins both sides. Stands are CHOP_SEP apart (whichever model stands on
+# each), on _free_nav spots, out of every other trunk; a tree's sides turn round it in CHOP_TURN steps from the one
+# facing the node. Trees count out to CHOP_TREE_NEAR past the node's outermost formation ring (as chopTrees lists).
+CHOP_REACH = {"fang-worker": (1.08, 0.87), "fang-worker-girl": (0.9, 0.84)}  # model -> (ahead m, up m)
+# (r0 at the foot, r1 at the top, len): the trunk limb from y -0.3 at instance scale 1; trees sit TREE_SINK m deep
+TRUNK = {"spruce": (17 * 0.019, 17 * 0.002, 17 * 0.97 + 0.3), "oak": (0.5, 0.36, 4.3), "birch": (0.17, 0.12, 5.8)}
+TREE_SINK = 0.2
+CHOP_SEP, CHOP_TURN, CHOP_TREE_NEAR, CHOP_TRUNK_GAP, WOOD_STANDS = 0.8, math.pi / 6, 10.0, 0.3, 60
+
+
+def trunk_radius(kind, scale, h):
+    """A tree's trunk radius h m above the ground at instance scale `scale` (fangLogic.ts trunkRadius)."""
+    r0, r1, ln = TRUNK[kind]
+    f = min(1.0, max(0.0, ((h + TREE_SINK) / scale + 0.3) / ln))
+    return (r0 + (r1 - r0) * f) * scale
+
+
+def worker_model(uid):
+    """The worker model the client draws for villager `uid` (fangLogic.ts modelName)."""
+    return "fang-worker-girl" if uid % 2 == 1 else "fang-worker"
+
+
 STUCK_S, STUCK_M = 1.0, 0.3  # I2b: a walker that got less than STUCK_M closer to its next waypoint in STUCK_S
 # (and passed none) asks for a new path
 POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
@@ -186,6 +211,7 @@ class Village:
     # ------------------------------------------------------------------------------------------- setup
     def _village_init(self):
         self._groups, self._slot_cache = {}, {}
+        self._wood_geo, self._wood_stand_cache = {}, {}  # wood node i -> its trees' sides (static) / (nav_version, stands)
         self.posts = {}  # bid -> (x, y): torches, a post to walk round, not a nav block (NAV_FREE)
         self.res = {"food": 0, "water": 0, "wood": 0, "stone": 0}
         self.paths = PathQueue(self.nav)
@@ -1011,10 +1037,13 @@ class Village:
                 return
             u.job = ("gather", nxt["i"])
             node = nxt
-        if self._arrive(u, *self._slot(u, node["sx"], node["sy"]), think, near=SLOT_NEAR):
+        stand = self._wood_stand(u, node) if node["kind"] == "wood" else None
+        spot = stand[:2] if stand else self._slot(u, node["sx"], node["sy"])
+        fx, fy = stand[2:] if stand else (node["x"], node["y"])  # a woodcutter faces his trunk
+        if self._arrive(u, *spot, think, near=SLOT_NEAR):
             self._halt(u)
             u.state = WORKING + LOADS.index(node["kind"])
-            u.a = math.degrees(math.atan2(node["y"] - u.y, node["x"] - u.x)) if (node["x"], node["y"]) != (u.x, u.y) else u.a
+            u.a = math.degrees(math.atan2(fy - u.y, fx - u.x)) if (fx, fy) != (u.x, u.y) else u.a
             u.work += dt * (HUNGRY_MULT if u.hungry else 1.0)
             if u.work >= LOAD_S * f:
                 u.work = 0.0
@@ -1097,6 +1126,70 @@ class Village:
                                             if v.alive and v.job and v.job[0] == "hunt"])
         return {v.job[3] for v in self._hunters[1] if v is not u and v.alive and v.job and v.job[0] == "hunt"
                 and len(v.job) > 3}
+
+    def _wood_stand(self, u, node):
+        """u's tree stand at wood node `node` (x, y, trunk x, trunk y): the group's members in uid order take the
+        node's stands in turn (as _slot); None when the node has no tree stand (then the formation slot)."""
+        g = self._groups.setdefault(u.job[:2], [])
+        if u.uid not in g:
+            g.append(u.uid)
+        stands = self.wood_stands(node, len(g))
+        if not stands:
+            return None
+        tx, ty, a, d = stands[sorted(g).index(u.uid) % len(stands)]
+        r = d[worker_model(u.uid)]
+        return tx + r * math.cos(a), ty + r * math.sin(a), tx, ty
+
+    def wood_stands(self, node, n=WOOD_STANDS):
+        """The node's first n tree stands (at most WOOD_STANDS), nearest its walk spot first: (trunk x, trunk y,
+        angle trunk -> stand, {model: distance from the trunk centre}). The trees' sides are laid out once; the
+        walkable, CHOP_SEP-apart pick is made again when the nav changes (a wall on a stand drops it) or a bigger
+        group asks (the pick is greedy, so a longer list starts with the shorter one)."""
+        n = min(n, WOOD_STANDS)
+        hit = self._wood_stand_cache.get(node["i"])
+        if hit is not None and hit[0] == self.nav.nav_version and (len(hit[1]) >= n or hit[2]):
+            return hit[1]
+        out, taken = [], []
+        for tx, ty, a, d, pts in self._wood_sides(node):
+            if len(out) >= n:
+                break
+            if not all(self._free_nav(px, py) for px, py in pts):
+                continue
+            if any(math.hypot(px - qx, py - qy) < CHOP_SEP for px, py in pts for qx, qy in taken):
+                continue  # whichever model stands on each, two stands keep CHOP_SEP apart
+            out.append((tx, ty, a, d))
+            taken += pts
+        self._wood_stand_cache[node["i"]] = (self.nav.nav_version, out, len(out) < n or n >= WOOD_STANDS)
+        return out
+
+    def _wood_sides(self, node):
+        """Every side of every tree near wood node `node` (static, built once): (trunk x, trunk y, angle, {model:
+        distance}, the stand points of both models), out of every other trunk, cheapest first (the farther model's
+        stand from the node's walk spot, then the turn from the side facing it)."""
+        sides = self._wood_geo.get(node["i"])
+        if sides is not None:
+            return sides
+        near = SLOT_M * SLOT_RINGS + CHOP_TREE_NEAR + 4.0
+        trees = [(x, y, s, fang_crowns.tree_kind(x, y)) for x, y, s in self.m["trees"]
+                 if math.hypot(x - node["x"], y - node["y"]) <= near + 3.0]
+        cands = []
+        for tx, ty, s, kind in trees:
+            if math.hypot(tx - node["x"], ty - node["y"]) > near:
+                continue
+            others = [(ox, oy, trunk_radius(ok, os_, 0.0) + CHOP_TRUNK_GAP) for ox, oy, os_, ok in trees
+                      if (ox, oy) != (tx, ty) and math.hypot(ox - tx, oy - ty) < 4.0]
+            d = {m: ah + trunk_radius(kind, s, up) for m, (ah, up) in CHOP_REACH.items()}
+            a0 = math.atan2(node["sy"] - ty, node["sx"] - tx)
+            for k in range(int(round(2 * math.pi / CHOP_TURN))):
+                a = a0 + (k + 1) // 2 * CHOP_TURN * (1 if k % 2 else -1)
+                pts = [(tx + r * math.cos(a), ty + r * math.sin(a)) for r in d.values()]
+                if any(math.hypot(px - ox, py - oy) < orr for ox, oy, orr in others for px, py in pts):
+                    continue  # inside (or against) another trunk
+                cost = max(math.hypot(px - node["sx"], py - node["sy"]) for px, py in pts)
+                cands.append((cost, k, tx, ty, a, d, pts))
+        cands.sort(key=lambda c: c[:2])
+        sides = self._wood_geo[node["i"]] = [c[2:] for c in cands]
+        return sides
 
     def _slot(self, u, x, y, ring0=True):
         """u's own spot in its group (same follow / build / gather job) around x, y: the group's members in uid
