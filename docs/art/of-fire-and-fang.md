@@ -1950,6 +1950,80 @@ re-applied).
 - Stage: `~/nexin-art-work/fang/workers/F4/stage-matchmaker-only/art`. It is live art.lock 8f488381 plus the F2a-R2
   soldier, with only the four fang-worker files swapped.
 
+**F4 review (art-director, 2026-12-18, main c31e381c): FAIL fix=artist.**
+Evidence: `f4/motion/{fang-worker,fang-worker-girl}/{side,front,game}` strips of Chop wood, Fill bucket, Walk, Jog,
+Stand still, plus single frames f025 of the fill.
+- PASS, chop (both): an overhead raise, then a cut forward at chest height with both hands on the haft, edge first;
+  recover to overhead. Feet stay planted and apart from the side and the front, and the legs never cross through the
+  follow-through (0-2.07 s). Hands are open on the haft. The flagged LeftArm 0.90 s (man) and RightArm 0.47 s (girl)
+  show no visible defect.
+- PASS, F3 kept: walk, jog and idle unchanged; hands loose and curled, not fists, in every frame (man walk/jog, girl
+  jog/idle).
+- **FAIL, fill (both), 1.27-2.53 s: the bucket disappears.** During the dip it is not visible from the side, the
+  front or the game camera:
+  - The man kneels with two fists stacked on his knee, and the bucket is buried in his thigh (front and side f025).
+  - The girl squats with two fists at her knees, and the bucket is inside her skirt.
+  - From the game camera the clip reads as "kneels and stares at the ground".
+  - Fix: lower the bucket in front, 25-40 cm ahead of the forward knee (the girl: outside the skirt hem), mouth tipped
+    toward the water ~30°. Both hands open around the bail, fingers wrapped on the handle (a grip, not a fist), the
+    bucket in view from side, front and game camera for the whole dip. Bucket parented to the hand, no float.
+- Game-dev check needed for contact timing: no chop stand-off or contact constant exists in `fangLogic.ts`
+  (`WORK_CLIP` in `fangVillage.ts` only picks the clip). Contact moved to 0.50 s, with reach man 1.08 m and girl
+  0.90 m (girl was 0.67 s / 1.04 m). In a local game the game-dev confirms the axe head meets the trunk surface at
+  contact, for both bodies:
+  - the place the server sets the worker at a tree (arcade-backend `fang*.py` work position), or the render offset
+    in `fangActors.ts`
+  - any chip/sound sync keyed to the old 0.67 s
+
+### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
+
+**Player feedback:** the villager woman's dress "gets messed up when she swings the axe, build.. pretty much
+anything". Body: `fang-worker-girl` on the F4 fingered rig. Mesh, atlas and the clips from F3/F4 stay; only skirt
+weights and at most 5 helper bones change.
+
+**What is broken now (from the F4 recordings):**
+- Jog, t=0.20, 1.07, 1.73 s (side): the trailing shin and boot come out through the back of the skirt at knee height,
+  and the hem folds under itself.
+  - The earlier F3 note, jog legs through the skirt at t=0.33-1.07 s, is the same fault.
+- Fill squat, 0.87-2.53 s (side and front): the skirt balloons into a lump that the shins cut through at the front,
+  and it swallows the bucket and the hands.
+- Owner's report: the axe swing and build tear or fold it too. Check chop, build, mine, butcher and attack from the
+  side and the back.
+
+**Method (CA4, CA2):**
+- No runtime cloth, spring bones, physics or per-frame CPU work.
+- Everything is baked into skin weights and clip keys, in the same mesh and primitive.
+- Joints ≤ 70 (65 + up to 5 helpers); ≤ 4 influences per vertex.
+- Budgets as in F1: tris ≤ 3,500 game LOD, 1 material, 256 px game image, GLB ≤ 1.5x, keys ≤ 30/s after resample.
+
+**Fix:**
+1. **Weights:**
+   - The skirt from waist to hip line is 100% pelvis/spine.
+   - Below the hips, a smooth ramp to thigh influence of ≤ 0.35 at the hem, with no shin or foot weight anywhere on
+     the skirt.
+   - The centre-front and centre-back columns stay pelvis-only, so the skirt never pinches between the legs.
+2. **Helper bones (up to 5): front, back, left, right, plus one spare.**
+   - Each is parented to the pelvis and keyed per clip from the thigh angles at bake time (a baked driver, not a
+     runtime one).
+   - When a knee comes forward (jog, squat, chop lunge), the front helper swings forward and out so the hem clears the
+     shin by ≥ 3 cm. The back helper follows the trailing leg.
+3. **Squat and kneel clips (fill, pick, butcher, mine, die):**
+   - The skirt drapes over the knees and pools on the ground in front: no balloon, and no shin cutting through.
+   - The bucket and hands stay outside it (see the F4 fill fix).
+4. **Hem:** level, no spikes or folded-under hem, no splits at seams in any frame.
+
+**Done means (art-director checks on art-motion recordings, side + front + back where noted):**
+1. Jog and walk, every frame from side and back: no shin, knee or boot through the skirt, and the hem never folds
+   under. Recheck the jog at 0.20, 1.07 and 1.73 s.
+2. Fill and pick squats (side, front): the skirt drapes over the knees with no shin through it. The bucket and both
+   hands are visible outside the skirt for the whole dip.
+3. Chop, build, mine, butcher, attack (side, back): no fold-through, tear, spike or stretched triangle at the waist
+   or hem, including the follow-through.
+4. Carry_*, hit and die: the same checks; the die fall must not tear the skirt where it meets the ground.
+5. Idle: unchanged look, the skirt hangs straight and symmetrical.
+6. Joints ≤ 70, influences ≤ 4, art-check and art-budget pass, GLB within F1 budget. Gaits and hands from F3/F4
+   unchanged.
+
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 
 **The ask (owner, live 4b231d28b9c0):** "the hero is holding his axe upside down". Applies to `fang-hero` only (full
