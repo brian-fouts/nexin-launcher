@@ -586,6 +586,13 @@ Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
   body, so a long coat or thick garment swallows the arms. The arms must clear the garment in every frame; fix it in
   baked clip keys (a per-clip shoulder abduction with elbow/wrist counter-rotation) or skin weights, never at runtime
   and never by thinning the arms. Reviews check every clip from the front view, not only the side.
+- **Soldiers and dressed humans (owner 2026-12-18, soldier "with a wedgie ... a child dressed up in an outfit"):**
+  - Fighting men read as seasoned: weathered faces (stubble, sun, a scar), worn and fitted kit, upright posture.
+  - Main gaits are one coherent clip at its native speed; never splice legs from one clip onto the upper body of
+    another.
+  - Skirts and long tunics below the belt are split front/back and weighted mostly to the hips (thigh weight ≤ 0.5
+    at the hem), so nothing rides between the legs.
+  - Helmets have a deep bowl and a sloped brim (≤ 6 cm), so they never read as hats.
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

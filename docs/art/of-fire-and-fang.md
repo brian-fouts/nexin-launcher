@@ -1435,6 +1435,106 @@ Recorded locally with art-motion (side/front/game), stills sheet front/side/back
   loop (seamless).
 - Height: skull top 1.81 m, coif 1.816 m, helmet top 1.844 m (unchanged). Game LOD 3478 tris, 55 joints, 460 KB.
 
+### F2a-R. Soldier rework after the owner's live FAIL (2026-12-18; still the look checkpoint, Deploy A form)
+
+**Owner, live on `fang-soldier-recast`:** "walking around with a wedgie. none of the movement seems natural. seems
+more like a child dressed up in an outfit than someone who has actually gone to war." Owner words over reference:
+the "young 20s" line of the F2a brief is withdrawn. The target is **a seasoned foot soldier, about 28-38, who has
+marched and fought.**
+
+**Diagnosis (art-director, from the live strips in `verify-live-F2a/` and local frames `motion1/after/side/walk/f008,
+f022`), worst first:**
+1. **Wedgie: the gambeson skirt rides into the crotch.**
+   - At every stride (live side 0.33 s, 1.00 s; local f022), the front skirt panel is pulled up and back over the
+     leading thigh into the crotch. The back panel hangs straight, so the hem rises to mid-thigh at the front only and
+     shows a dark wedge between the legs.
+   - Cause: the skirt is weighted to the thighs. Each half follows one leg, and the centre front pinches between them.
+   - The hose bunch at the crotch too (the trouser crotch is weighted to the thighs, not to the hips).
+2. **The spliced walk reads as a puppet.**
+   - The legs come from walk-pro, a crouched, careful step: knees stay bent through contact, high knee lift, short
+     stride, pelvis low. The upper body comes from walk-standard. The torso does not answer the legs: no pelvis
+     rotation, shoulders not counter-rotating, no bob carried up the spine.
+   - walk-pro is also slowed to 0.87, which makes it read as tiptoeing.
+   - Result: a sneaking, high-stepping lower half under a stiff, separate upper half, the "not natural" read.
+3. **A child in a costume.**
+   - The kit is too big for the man: the gambeson hangs to the knee like a robe, the sleeves run to the knuckles, and
+     the deltoid sculpt bulges up behind the neck, so the head sinks between the shoulders (f008).
+   - Over that, a smooth, round, clean young face under a tight coif, topped by a wide flat-brimmed kettle hat that
+     reads as a sun hat or a dress-up hat, not a helmet.
+   - Everything is clean and new: no dirt, wear, stubble or sun, nothing that has seen a campaign.
+4. **Posture: hunched.** The shoulders are rolled forward, the head is pushed forward and down, and the arms hang
+   out from the body with bent elbows. A soldier stands chest up, shoulders down and back, neck long.
+
+What works (keep): the dull iron colour, the spear in the fist, the bow and quiver slung, the height, the budget, the
+oat gambeson tone.
+
+**Fix brief (artist):**
+- **One coherent walk clip, no splice.**
+  - Download a single Mixamo walk on Adam (tokens in `~/nexin-art-work/tokens.env`). Search "Walking" (Mixamo's
+    standard male walk), then "Standard Walk"; a military "Walking" variant also qualifies. Do not use walk-pro,
+    "Sneak", "Drunk" or "Injured" clips.
+  - Keep it at its native speed: 1.3-1.6 m/s with no time scaling below 0.95.
+  - The only edit allowed is the spear hand: re-key the wrist and fingers (and the elbow only if the shaft clips) to
+    hold the shaft, as in F1/F3. The spear arm keeps a small swing; the tip rocks about ±5°. Everything else is the
+    clip as captured.
+  - The idle stays a single Mixamo clip too (current `idle-breathing` is fine, plus the 4° breath already added).
+- **Gait qualities to check:**
+  - heel strike with a nearly straight knee at contact
+  - stride about 0.75-0.85 m
+  - pelvis rotates and drops on the swing side
+  - shoulders counter-rotate
+  - head and body bob 3-4 cm, the head steady and level
+  - feet planted with no slide
+  - weight and purpose: chest up, eyes forward, no high knee lift
+  - the quiver and bow bounce a little with each step, driven by the spine/hip bones, with no cloth sim (CA4)
+- **Gambeson skirt: cut and weighted like a real one.**
+  - Hem at mid-thigh, not at the knee.
+  - Split at centre front and centre back from the hem to about 10 cm below the crotch, so each half moves with its
+    own leg without pulling the middle.
+  - Skin weights: the panels are mostly hips/pelvis. The thigh weight ramps from 0 at the belt to ≤ 0.5 at the hem;
+    the centre-front and centre-back strips stay hips only.
+  - Hose crotch weighted to the hips, so it does not bunch or pinch.
+  - Check at full stride: hem level ±4 cm front to back, nothing riding up between the legs.
+- **Fit the kit to the man.**
+  - Sleeves end at the wrist bone, with the gambeson cuff showing the hand.
+  - Reduce the baggy volume above the belt: padding about 2-3 cm thick, not a duvet.
+  - Remove the hump behind the neck: the trapezius slopes, and the neck is visible between the collar and the jaw.
+  - Shoulder width stays from round 1.
+- **Make him a grown fighting man.**
+  - Face sculpt: a stronger jaw and brow, less round cheeks, a slightly broken nose.
+  - Skin: two-day stubble or a short beard (texture), weathered and sun-darkened skin, crow's feet, one small old scar
+    on the cheek or brow.
+  - Albedo/roughness only: no new bones, same budget.
+- **A helmet, not a hat.**
+  - Deeper iron bowl, sitting low on the brow over the coif.
+  - Brim narrower (about 5-6 cm) and sloping down at about 20-25°, with a rolled edge.
+  - Dents, a scratched and darker patina, rust in the rivet line. Roughness 0.55-0.7, metallic.
+  - From the game camera it must still read as iron, not as a sun hat.
+- **Wear on everything.**
+  - Gambeson: grime at the hem and cuffs, sweat/oil darkening at the collar and under the belt, a patched or frayed
+    spot, faded colour.
+  - Belt and boots: scuffed leather, mud on the boots to the ankle.
+  - Spear shaft: darkened where the hand grips.
+  - Roughness: cloth 0.85-0.95, leather 0.6-0.75.
+  - Wear, not filth: he is kept, not a beggar.
+- **Posture in the idle.** Chest up, shoulders down and back, neck long, arms hanging close (elbows near the sides),
+  weight on one leg at ease.
+
+**Done means (F2a-R; replaces F2a items 1 and 7, the rest stand):**
+1. From front, side and game camera he reads as a grown man of about 30 who has fought: weathered stubbled face,
+   worn kit. Not a kid in a costume. Shown beside the hero and a worker at Menagerie heights.
+2. Walk is one Mixamo clip at its native speed (1.3-1.6 m/s), with only the spear-hand re-key. Heel strike, pelvis
+   rotation, shoulder counter-rotation, head steady, no high knee lift, no foot slide, loop seam clean.
+3. Skirt at full stride (side and front, every frame of the walk): nothing rides into the crotch, the hem is level
+   ±4 cm front to back, the hose does not bunch.
+4. Sleeves end at the wrists, no hump behind the neck, the neck is visible, the gambeson is fitted (not robe-like),
+   and the hem is at mid-thigh.
+5. The helmet reads as a dented iron helmet from every angle and from the game camera, not a hat. The brim slopes
+   down and is ≤ 6 cm.
+6. Idle: upright soldier's stance, breathing visible from the side, arms close.
+7. Budget unchanged (≤ 3,500 tris game LOD, 1 material, ≤ 65 joints, 256 px), art-check passes, credits list the new
+   Mixamo clip.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
