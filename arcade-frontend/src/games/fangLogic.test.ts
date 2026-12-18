@@ -515,3 +515,18 @@ describe("the scene viewer carries the sun burn (art 6.2)", () => {
     expect(src).toMatch(/sun = g\.sun;/);
   });
 });
+
+describe("bodies: pale only when drained (verifier round 3)", () => {
+  it("a never-fed body sinking under a hide keeps its colour; a drained one stays pale", async () => {
+    const { isBody, isDrained, isSinking, clipFor } = await import("./fangLogic");
+    expect(STATE_6.sinkingDrained).toBe(37); // fang_vampire.SINKING_DRAINED
+    for (const s of [STATE_6.dead, STATE_6.drained, STATE_6.sinking, STATE_6.sinkingDrained]) {
+      expect(isBody(s)).toBe(true);
+      expect(clipFor(KIND_6.stag, s)).toBe("die"); // fallen pose
+    }
+    expect(isDrained(STATE_6.sinking)).toBe(false);
+    expect(isDrained(STATE_6.dead)).toBe(false);
+    expect(isDrained(STATE_6.drained) && isDrained(STATE_6.sinkingDrained)).toBe(true);
+    expect(isSinking(STATE_6.sinking) && isSinking(STATE_6.sinkingDrained) && !isSinking(STATE_6.drained)).toBe(true);
+  });
+});

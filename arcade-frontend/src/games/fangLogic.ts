@@ -12,9 +12,13 @@ export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6 } as const;
 export const STATE = { idle: 0, moving: 1, grazing: 3, dead: 4, building: 7, shooting: 8, attacking: 9,
   // step 6 (fang_vampire): a vampire feeding / dragging a body / covering it / asleep in its nest; a body drained, sinking
-  feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36 } as const;
+  feeding: 30, dragging: 31, covering: 32, sleeping: 33, drained: 35, sinking: 36, sinkingDrained: 37 } as const;
 /** A body's row (dead, drained or sinking under a hide): it lies in its die end pose. */
-export const isBody = (state: number) => state === STATE.dead || state === STATE.drained || state === STATE.sinking;
+export const isBody = (state: number) => state === STATE.dead || state === STATE.drained || state === STATE.sinking || state === STATE.sinkingDrained;
+/** A body that wears the drained (pale) look: fed on, lying or sinking (verifier round 3: never a never-fed body). */
+export const isDrained = (state: number) => state === STATE.drained || state === STATE.sinkingDrained;
+/** A body sinking under a hide (fed on or not). */
+export const isSinking = (state: number) => state === STATE.sinking || state === STATE.sinkingDrained;
 /** The loads a worker carries (state 10 + k): the worker clips carry_<load> (art 5.7). */
 export const LOADS = ["wood", "stone", "water", "berries", "meat"] as const;
 /** The soldier's shoot clip (art 5.7, round 2): 2.07 s long, nocked at 0.60 s, the arrow leaves the string 1.43 s in (the server holds state 8

@@ -158,7 +158,7 @@ class Unit:
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):
-        dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING) else 4
+        dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING, fang_vampire.SINKING_DRAINED) else 4
         return [self.uid, self.kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 

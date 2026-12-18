@@ -782,9 +782,10 @@ def test_two_soldier_strikes_break_it_off_to_a_dark_spot_and_it_stays_away_30_s(
     assert v.target is None or math.hypot(g.units[v.target].x - cx, g.units[v.target].y - cy) > fvp.CALM_R
 
 
-def _bot_match(n, nights, seed):
-    """All-bot n v n at Normal (speed and skill), seeded; every vampire bot engage checked against the threat cap."""
-    g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
+def _bot_match(n, nights, seed, skill="normal", watch=False):
+    """All-bot n v n at Normal speed, seeded; every vampire bot engage checked against the threat cap. `watch`: also
+    whether every vampire lived to each dawn, and the herds a vampire's kill left empty."""
+    g = fang.Game({"speed": "normal", "bot_skill": skill}, random.Random(seed))
     for _ in range(n):
         g.add_bot(fang.HUMANS)
         g.add_bot(fang.VAMPIRES)
@@ -803,11 +804,24 @@ def _bot_match(n, nights, seed):
     st = g.static()
     end = nights * (st["day_s"] + st["night_s"])
     vs = [u for u in g._players() if u.side == fang.VAMPIRES]
+    dawns, emptied = [], []
+    kill = g.kill
+
+    def watched(uid, by=None, cause="slain"):
+        u = g.units.get(uid)
+        herd = u.herd if u is not None and u.alive else None
+        kill(uid, by, cause)
+        if herd is not None and by in g.units and g.units[by].kind == fang.VAMPIRE and g.herd_alive(herd) == 0:
+            emptied.append(herd)
+    g.kill = watched
     for _ in range(int(end / 0.05) + 1):  # bounded
         if g.t >= end or g.result:
             break
+        was = g.phase
         g.step(0.05)
-    return g, vs, over
+        if was != "dawn" and g.phase == "dawn":
+            dawns.append(all(v.alive for v in vs))
+    return (g, vs, over, dawns, emptied) if watch else (g, vs, over)
 
 
 def test_all_bot_6v6_night_1_loses_at_most_one_vampire_and_never_engages_over_the_threat_cap():
@@ -822,9 +836,75 @@ def test_all_bot_1v1_three_nights_the_vampire_lives_and_never_engages_over_the_t
     assert v.alive and not over
 
 
-@pytest.mark.xfail(strict=True, reason="N12 Done means flagged to the game-designer: a Normal 1v1 bot village is all "
-                   "inside the brazier light (R 18) by nightfall and the dusk shade from the Hollow reaches only ~40 m "
-                   "east, so no human is ever dark and reachable in nights 1-3")
-def test_all_bot_1v1_the_vampire_feeds_on_a_human_in_three_nights():
-    g, (v,), _ = _bot_match(1, 3, seed=1)
+def test_only_a_drained_body_sinks_with_the_drained_state():
+    """Verifier round 3: a never-fed body under a hide sinks as SINKING (no pale look), a drained one as
+    SINKING_DRAINED; a broken-off hide puts each back."""
+    for fed in (False, True):
+        g = game()
+        night(g)
+        v = unit(g, "v0")
+        unit(g, "h0").x, unit(g, "h0").y = FAR
+        w = kill_worker_for(g, v)
+        if fed:
+            g.command("v0", {"t": "feed"})
+            run(g, 4.2)
+            assert w.drained
+        g.command("v0", {"t": "hide"})
+        run(g, 3.2)
+        assert v.state == fvp.COVERING
+        assert w.row()[5] == (fvp.SINKING_DRAINED if fed else fvp.SINKING)
+        g.cancel_act(v)
+        assert w.row()[5] == (fvp.DRAINED if fed else 4)
+
+
+def test_a_bot_feeds_on_animals_only_under_60_percent_and_takes_a_herds_last_one_only_under_25():
+    """N12 round 3: animals below 60% of max blood, from a herd it sees >= 2 of; the last one only below 25%."""
+    g, (v,) = hunt_game()
+    a = g._herd_animal(0, fang.HIND)
+    b = g._herd_animal(0, fang.STAG)
+    a.x, a.y = g._walkable(v.x + 6, v.y)
+    b.x, b.y = g._walkable(v.x + 6, v.y + 9)
+    for u in (a, b):
+        u.home = (u.x, u.y, 0.0)
+    v.hp = 0.65 * v.max
+    think(g)
+    assert v.prey is None and v.target is None
+    v.hp = 0.55 * v.max
+    think(g)
+    assert v.prey in (a.uid, b.uid) or v.target in (a.uid, b.uid)
+    g.units.pop(b.uid)  # the herd's last one in sight
+    v.prey = v.target = None
+    v.hp = 0.4 * v.max
+    think(g)
+    assert v.prey is None and v.target is None
+    v.hp = 0.2 * v.max
+    think(g)
+    assert v.prey == a.uid or v.target == a.uid
+
+
+def _done_means_run(n, nights, skill, seed):
+    """Seeded all-bot run (bounded): the dawns the vampires all lived to, their human feeds and the herds the
+    vampires' feeding emptied."""
+    g, vs, over, dawns, emptied = _bot_match(n, nights, seed, skill=skill, watch=True)
+    return g, vs, over, dawns, emptied
+
+
+def test_done_means_1v1_easy_three_nights_the_vampire_lives():
+    g, (v,), over, dawns, _ = _done_means_run(1, 3, "easy", 1)
+    assert v.alive and len(dawns) == 3 and all(dawns) and not over
+
+
+@pytest.mark.xfail(strict=True, reason="flagged to the game-designer (round 3): the Easy village holds 9 humans in "
+                   "one huddle by nightfall, so every prey's threat is >= 15 dps against the L3 cap of 8.75 "
+                   "(0.5 x 105 / 6), and the Easy huddle at the storehouse door is lit 0.6-0.9 by the starter torch "
+                   "at (315, 191)")
+def test_done_means_1v1_easy_three_nights_the_vampire_feeds_on_a_human():
+    g, (v,), _, _, _ = _done_means_run(1, 3, "easy", 1)
     assert v.xp >= 1
+
+
+def test_done_means_1v1_normal_three_nights_alive_every_dawn_and_no_herd_emptied_by_feeding():
+    for seed in (1, 2):
+        g, (v,), over, dawns, emptied = _done_means_run(1, 3, "normal", seed)
+        assert v.alive and len(dawns) == 3 and all(dawns) and not over
+        assert not emptied

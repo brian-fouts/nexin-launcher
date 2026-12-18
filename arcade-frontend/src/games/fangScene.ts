@@ -22,7 +22,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, clipOrFallback, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
+  STATE, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -715,8 +715,8 @@ export class FangScene {
       this.renderer.compileAsync(probe, this.camera, this.scene).then(swap, swap);
     }
     const b = a.body;
-    if (state === STATE.drained || state === STATE.sinking) b.u.uDrain.value = Math.min(1, b.u.uDrain.value + dt / 0.6);
-    b.sunk = state === STATE.sinking ? Math.min(BODY.sink, b.sunk + dt * BODY.sink / BODY.sinkS) : 0;
+    if (isDrained(state)) b.u.uDrain.value = Math.min(1, b.u.uDrain.value + dt / 0.6);
+    b.sunk = isSinking(state) ? Math.min(BODY.sink, b.sunk + dt * BODY.sink / BODY.sinkS) : 0;
     a.root.position.y -= b.sunk;
     a.root.updateMatrixWorld(true);
     a.root.worldToLocal(b.neck.getWorldPosition(b.stain.position));
@@ -801,7 +801,7 @@ export class FangScene {
       this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
-      if (u.state === STATE.drained || u.state === STATE.sinking || a.body) this.bodyLook(a, u.state, dt);
+      if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);
       a.mixer.update(dt);
     }
     if (this.actors.sweep(this.frameNo)) this.casters++; // out of sight: hidden, kept for its return (K2, R4)

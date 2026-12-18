@@ -60,10 +60,14 @@ BREAK_HITS = 2  # ... or after 2 strikes from soldiers / heroes
 HIT_FORGET_S = 10.0  # strikes older than this no longer count (not in the tables)
 FLEE_CLEAR = 10.0  # run to a dark / shaded spot at least this far from every human it sees
 CALM_R, CALM_S = 15.0, 30.0  # then no engaging within 15 m of that spot for 30 s
+ANIMAL_BLOOD = 0.6  # N12 round 3: a bot feeds on an animal only below 60% of max blood ...
+HERD_MIN = 2  # ... from a herd it sees at least 2 of ...
+LAST_ANIMAL_BLOOD = 0.25  # ... unless below 25% (then it may take a herd's last one)
 
 # vampire / body states in the view (fang.Unit.state; 0-24 are taken: idle, moving, grazing, dead, villager work)
 FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
 DRAINED, SINKING = 35, 36  # a body: drained (the pale look), sinking under the cover
+SINKING_DRAINED = 37  # a drained body sinking (verifier round 3: only a drained body wears the pale look)
 ATTACKING = 9
 
 
@@ -379,7 +383,7 @@ class VampireCore:
             b = self.units.get(u.act[1])
             if b is not None:
                 b.drag = None
-                if b.state == SINKING:
+                if b.state in (SINKING, SINKING_DRAINED):
                     b.state = DRAINED if b.drained else 4
             u.act = None
 
@@ -478,7 +482,7 @@ class VampireCore:
             if self.t >= end:
                 u.act = ("cover", buid, self.t + HIDE_COVER_S * f)
                 b.drag = None
-                b.state = SINKING
+                b.state = SINKING_DRAINED if b.drained else SINKING
         elif kind == "cover":
             u.state = COVERING
             if self.t >= u.act[2]:
@@ -750,6 +754,8 @@ class VampireCore:
             self._halt(u)
         # a body it sees in reach: feed, then (skill) hide
         b = self._body_in_reach(u)
+        if b is not None and self.body_kind(b) == "animal" and blood >= ANIMAL_BLOOD:
+            b = None  # N12 round 3: animals only below 60% blood
         if b is not None:
             if not b.drained and self.start_feed(u, b):
                 u.prey = None
@@ -768,7 +774,8 @@ class VampireCore:
         prey = self._bot_prey(u, mem, humans, blood)
         u.prey = prey[1].uid if prey else None
         fresh_bodies = [self.units[b] for b in self.bodies if b in seen and b in self.units and
-                        self.is_body(self.units[b]) and not self.units[b].drained]
+                        self.is_body(self.units[b]) and not self.units[b].drained and
+                        (blood < ANIMAL_BLOOD or self.body_kind(self.units[b]) != "animal")]
         if fresh_bodies:
             fb = min(fresh_bodies, key=lambda b: math.hypot(b.x - u.x, b.y - u.y))
             if prey is None or math.hypot(fb.x - u.x, fb.y - u.y) < prey[0][-1]:
@@ -796,6 +803,17 @@ class VampireCore:
             self._halt(u)
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
+
+    def _bot_may_take_animal(self, x, blood):
+        """N12 round 3: below 60% blood, from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
+        if blood >= ANIMAL_BLOOD:
+            return False
+        if blood < LAST_ANIMAL_BLOOD or x.herd is None:
+            return True
+        seen = self.seen[self.VAMPIRES_SIDE]
+        herd = sum(1 for uid in seen if (a := self.units.get(uid)) is not None and a.alive and a.herd is not None
+                   and a.herd == x.herd)
+        return herd >= HERD_MIN
 
     def _dark_way(self, x0, y0, x1, y1):
         """The straight way from x0, y0 to x1, y1 stays out of every lit pool (sampled every 2 m): a bot never walks
@@ -826,6 +844,8 @@ class VampireCore:
             if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
                 continue
             human = x.side == self.HUMANS_SIDE
+            if not human and not self._bot_may_take_animal(x, blood):
+                continue
             crowded = any(math.hypot(h.x - px, h.y - py) <= CROWD_R for h in others)
             score = (1 if human and blood < BREAK_BLOOD else 0, 1 if crowded else 0, math.hypot(px - u.x, py - u.y))
             if best is None or score < best[0]:
