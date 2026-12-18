@@ -65,9 +65,8 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Enchanted beasts serve vampires by day',
       'Bodies left out point to the nest',
-      'Raid a sleeping vampire by day',
+      'Raid or burn vampire nests by day',
       'Smarter bots on both sides',
-      'Burn a vampire nest by day',
       'How the match went, at the end',
     ],
     new: [
