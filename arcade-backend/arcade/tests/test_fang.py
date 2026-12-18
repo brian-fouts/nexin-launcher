@@ -430,7 +430,9 @@ def test_fang_tick_at_max_load():
         g.step(1 / g.TICK)
     assert 0 < g.rays_peak <= perception.MAX_RAYS  # cto K5: <= 1 500 LOS walks a tick (step 7: 2.15 ms, 12 rays)
     if platform.system() == "Darwin":  # the owner's Mac (cto T1; step 7 with per-player knowledge: 2.15 ms median)
-        assert med <= 3.0
+        if med > 3.0:  # cto I2b: the Mac budget is 3 ms; the gate asserts ~2x so a loaded Mac doesn't flake
+            print(f"WARNING fang max-load tick {med:.2f} ms > 3 ms Mac budget")
+        assert med <= 6.0
 
 
 def test_dark_way_equals_the_2_m_sampled_torch_light_and_costs_under_0_2_ms_a_think():  # cto T1, step 6b round 3

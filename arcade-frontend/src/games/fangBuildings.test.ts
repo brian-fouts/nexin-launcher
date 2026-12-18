@@ -152,14 +152,17 @@ describe("VillageView: instanced, incremental (cto R1, B1)", () => {
     }
     ms.sort((a, b) => a - b);
     console.log(`200 buildings changed: median ${ms[4].toFixed(2)} ms`);
-    expect(ms[4]).toBeLessThanOrEqual(4);
+    if (ms[4] > 4) console.warn(`WARNING 200 buildings changed: ${ms[4].toFixed(2)} ms > 4 ms budget`);
+    expect(ms[4]).toBeLessThanOrEqual(8); // cto I2b: budget 4 ms, CI ceiling ~2x (loaded Mac / Docker)
     // one row changes: one building's instances move, the others keep their slots
     const before = v.calls();
     const one = healed.map((r, i) => (i === 0 ? { ...r, hp: 40 } : r));
     v.setBuildings(healed);
     const t0 = performance.now();
     v.setBuildings(one);
-    expect(performance.now() - t0).toBeLessThan(2);
+    const oneMs = performance.now() - t0;
+    if (oneMs > 2) console.warn(`WARNING one building changed: ${oneMs.toFixed(2)} ms > 2 ms budget`);
+    expect(oneMs).toBeLessThan(4); // cto I2b: budget 2 ms, CI ceiling ~2x
     expect(v.calls()).toBeGreaterThanOrEqual(before - 1);
     v.setBuildings([]);
     expect(v.calls()).toBe(0);

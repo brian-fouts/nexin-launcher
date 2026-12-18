@@ -707,3 +707,24 @@ hit: requests stay 250m / 128 Mi / 384 Mi. Rulings:
   buckets ready (19 ticks to fill the 6-bucket window): Pi 1.1 ms median / 4.0 ms max, unchanged after builds (memo
   updated in place); Mac 0.6-0.7 / 2.2 ms. Day tick on the Pi: median 7.9, p99 15.5 ms. ≤ 4 ms Pi for one search a tick
   in the whole match is the budget; HIDE_EXPANSIONS stays 1500. The pytest ceiling (4.5 ms) guards it.
+
+### Review: N16 steerable drag + F4 wood stands (cto, mode=review 2026-12-18, at f5e4f871)
+
+Measured (Mac, native Python 3.11, max load): night tick median 2.5-3.3 ms (noise; no change from N16 vs bf78ac1f).
+- RV5 (T1, I3) N16 accepted: `_drag_tick` is ≤ 6 `_free_nav` calls a dragging vampire a tick; `bot_drag_spot`
+  (64 samples, torch_light, seen humans only) 0.9-1.1 ms Mac / ~3.5 ms Pi, once per hide start in the bot's think
+  slot: inside RV2c's "≤ 4 ms Pi for one search a tick". `drag_rows` 0.005 ms a view. N1: `dr` ≤ 6 triples, `me.drag`
+  2 ints. K1: `dr` only when vampire and true body row are both in the view; the 2 m check is at the last-seen spot;
+  `hrow == []` never re-captures. S1: `drop` is on the allowlist and vampire-only; steer reuses the clamped move.
+- RV6 (T1 p99) F4 wood stands: the nav-bump re-pick is 0.25 ms Mac a node (0.73 ms for all 3), fine. The cold
+  `_wood_sides` build is ~2 ms Mac a node and runs lazily in the first woodcutter's tick: 3 nodes in one tick =
+  10.6-12.6 ms Mac (~35-40 ms Pi) > p99 25 ms. Fix: `_wood_sides` depends on the map only, so build it for every wood
+  node in `_village_init` (or a module cache keyed by map_hash), never in a play tick. Test: after `begin()`,
+  `_wood_geo` holds every wood node, and a tick right after a nav bump with 48 woodcutters ≤ 2x the steady median.
+  Also `wood_stands` re-picks each time a group grows by one: pick WOOD_STANDS (or the node's group cap) once per
+  nav_version instead.
+- RV7 f5e4f871 breaks `test_all_bot_6v6_night_1_loses_at_most_one_vampire_...` (2 vampires die; passes at 30679348):
+  a deploy blocker. game-dev finds why the new stands change the night-1 fight and fixes code or (with game-designer)
+  the expectation.
+- I2b applied to three more Mac timing gates (assert ~2x, print the budget): skimmer Q7 fields 50 → 100 ms,
+  fangBuildings 200-changed 4 → 8 ms and one-changed 2 → 4 ms, T1 Darwin 3 → 6 ms.
