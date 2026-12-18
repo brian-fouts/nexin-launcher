@@ -420,3 +420,51 @@ def test_day_moves_use_the_shade_layer_only():
     assert not g.sunlit(v)
     g.vampire_bot_day(v, [], 1.0)
     assert seen and all(layer == g.young_layer() for layer in seen)
+
+
+def test_pick_hide_worst_case_over_the_nest_spots_at_max_load_is_within_1_5_ms():
+    """cto RV2: the shade-window check is O(1) a cell (no bucket rebuilt per call), blocked cells are marked once per
+    search; worst case over the 9 nest spots at max load (200 buildings): 1.45 ms Mac. The assert keeps x3 for CI."""
+    import time
+    from arcade.tests.test_fang import max_load
+    g = max_load()
+    at_noon(g)
+    for _ in range(40 * int(g.TICK)):  # play on until the live buckets (incl. the bots' 6-slice window) are built
+        g.step(1 / g.TICK)
+        if not g.shade.dyn.todo:
+            break
+    assert not g.shade.dyn.todo
+    v = side(g, fang.VAMPIRES)[0]
+    v.level, v.max = 5, g.vampire_max(5)
+    v.hp = v.max
+    humans = [u for u in g.units.values() if u.side == fang.HUMANS and u.alive][:12]
+    v.trail = {g.nav.cell_of(u.x, u.y): g.t for u in humans}
+    work0 = g.shade.dyn.work
+    worst = 0.0
+    for a in g.m["nest_areas"]:
+        for s in a["spots"]:
+            v.x, v.y = g.nav.center(g.nav.cell_of(float(s["x"]), float(s["y"])))
+            known = [(v.x + 18.0, v.y + 6.0), (v.x - 14.0, v.y - 10.0), (v.x + 4.0, v.y - 22.0)]
+            here = [type("H", (), {"x": x, "y": y})() for x, y in known]
+            best = math.inf
+            for _ in range(3):
+                t0 = time.perf_counter()
+                g.pick_hide(v, here, known)
+                best = min(best, time.perf_counter() - t0)
+            worst = max(worst, best)
+    assert g.shade.dyn.work == work0  # no building rastered by the searches
+    assert worst <= 0.0045, f"pick_hide worst {worst * 1000:.2f} ms"
+
+
+def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3
+    g = bot_game(1, 1)
+    assert g._ring is not None and g._ring["items"]
+    ring = g._ring
+    for _ in range(40):
+        g.step(1 / g.TICK)
+    assert g._ring is ring
+    g2 = fang.Game({}, random.Random(3))  # a human player and no human bot: no ring plan needed
+    assert g2.seat("p1", "Ann", fang.HUMANS)
+    g2.add_bot(fang.VAMPIRES)
+    g2.begin()
+    assert g2._ring is None
