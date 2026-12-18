@@ -173,6 +173,10 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 ### Decided so far
 - **Wings come after v1 (owner, 2026-12-18):** *"after is fine"*. The wings step (step 13, W1-W7) is not part of
   v1; it is the first step after v1 ships.
+- **Wings with busy hands, rear defence (owner, 2026-12-18):** *"the wings can be used as weapons so the vampire can
+  grab while the wings attack, if the wings are long enough. they can also perform defensive actions when attacked
+  from behind. as long as the vampire isnt channeling, they can use the wings"*. Numbers: N15 "Busy hands, wing
+  guard, channelling".
 - **One weapon per soldier (owner, 2026-12-18):** *"a soldier can have: a bow, a sword, an axe, or a pike. but never
   has two"*. Every soldier carries exactly one of bow, sword, axe or pike. **They play differently (owner, 2026-12-18):**
   "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower, pike has longer reach.
@@ -1050,16 +1054,104 @@ wins per strategy stay V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none wins 3. PASS.
 - Reveal: a wing hit is an attack: it reveals the vampire to each character it hits, only (CL rule, +5 s). A sweep
   hitting 3 reveals to those 3.
 - Starving: x0.5 like the claws (wing hit 0.25 D).
-- Ritual: a wing use during the 3 s channel counts as moving (cuts the share, N7). Bots never do it.
-- Feed / drag (open question 2, default yes): the wings may strike while the hands feed or drag. The cost of it is
-  at most one wing strike per 4 s feed, 0.5 D = 12.5-17: no TTK, margin or kill cycle above counts it (wings are
-  used before the feed). **If the owner says no:** that per-feed figure becomes 0 and no table number changes; the
-  press during a feed/drag then does nothing and starts no cooldown (hint "Your hands are busy").
+- Ritual, feed, drag, cover: **superseded by "Busy hands, wing guard, channelling" below** (owner answer
+  2026-12-18). Was: a wing use during the ritual cut the share; wings struck while feeding/dragging at S2+.
 - Nest: a vampire woken in its nest can use its wings in the nest shade. Storms are only for an L3 (N12; S1), so the
   raid numbers (N9) don't move. Burning is unchanged (the sun ends the fight, not the wings).
 - Ritual-fail hint (step 10 A2) stays claws only: with wings the creature falls 1-2 s sooner at L5-8 (L7 bear 7 -> 5 s),
   and every L5+ case is already "you win", so no "run" verdict flips.
 - Sun and the sun hop: unchanged (no flight, glide or speed change).
+
+**Busy hands, wing guard, channelling (owner answer 2026-12-18; game-designer numbers).** Math only, by hand.
+
+*1. Channelling (exact).* A vampire is **channelling** while its act is `ritual` (E, Enchant, the 3 s N7 channel) or
+`cover` (H while dragging, the 3 s sinking, N16): a timed rite that finishes something by itself and is broken by a
+move. Everything else is **not** channelling: feeding (F, on a human or an animal) and dragging are **grabs**
+(hands hold a body), and walking, clawing, standing, the sun hop, starving and being awake in the nest are free.
+Nest (N) is an instant pick, not an act; asleep is not awake (no wing use, no guard, as before). While channelling:
+Q / G do nothing and start no cooldown (hint "Channelling: no wings (a move stops it)"), and the wing guard is off.
+So a ritual can no longer be cut by the vampire's own wings (the old rule), and a hit still cuts it (N7).
+
+*2. Wing reach, per stage, hands free and hands busy.* A grabbed body lies in front of the vampire: dragged, its
+centre is 1.0 m out (N16) along the drag line, a body ~1.75 m long, so its far end is at ~1.9 m; feeding, the vampire
+crouches over it the same way. A foe standing just past it is at 1.9 + 0.3 (half a body) = **2.2 m: the full wing
+reach is exactly "past the held body"**. With the hands on a body the wings play masked (art 8.3: Spine-Head + wings,
+no arm brace), which loses the ~0.2 m lean of the free strike (art 8.3: tip 1.9 / 2.3 m = half span + lean).
+Wing reach = visible tip + 0.3 m (art rule):
+
+| Stage (levels) | Hands free: tip -> reach | Hands busy (feed, drag): tip -> reach | Busy wing strike / sweep | Wing guard |
+|---|---|---|---|---|
+| S1 (L3-4) | none | none | no | no |
+| S2 (L5-6), tucked 0.85x | 1.9 -> 2.2 m: strike | 1.7 -> 2.0 m < 2.2: **too short** | no | **yes** |
+| S3 (L7-8), full 1.0x | 2.3 -> 2.6, capped at the one reach **2.2 m**: strike + sweep | 2.1 -> 2.4 ≥ 2.2: **long enough** | **yes, 2.2 m** | yes |
+
+So the wings strike while the hands grab **from L7 (S3)**: good play reaches it after night 6, top play after
+night 4 (N6). One reach (2.2 m) everywhere it applies; no new reach number. At S2 a Q / G press while feeding or
+dragging does nothing, starts no cooldown, hint "Your wings are too short to reach past the body (level 7)". At S3
+the press neither drops the body nor stops the feed. The wing guard needs no length (the wings fold over the back,
+behind the body), so it works at S2 while grabbing.
+- Cost per grab at S3 (k_V 1): a 4 s feed fits ≤ 1 strike + ≤ 1 sweep, 0.5 D each = 15.5 / 17 per foe at L7 / L8.
+  No N5/N8/N10 table, huddle or kill cycle counts wing use during a feed (the vampire claws first), so no number
+  moves. Feeding mid-fight stays a bad trade: vs 3 swords at L8 it gains 60 blood and takes 18 x 4 = 72 (-12, or
+  -6 with one parry), and gives up 4 claws (136) for ≤ 2 wing hits each on 3 (≤ 102).
+
+*3. Wing guard (S2+, passive, no key).* **A melee blow on the vampire from its rear arc is turned by a wing: the
+blow does 0. Then the guard rests 6 s (x f).**
+- **Rear arc 120°:** the bearing from the vampire to the attacker is > 120° from its facing (the back third, ±60°
+  about straight behind). **Facing (server, new):** toward the held body while feeding, dragging or covering (a
+  dragging vampire walks backward, so the guard covers its path); else toward its claw target; else its last move
+  direction; else unchanged. The client already faces the model the same way; the parry event names the attacker so
+  the clip turns the right wing.
+- **Only while the claws are not in a fight:** off while the vampire has a living claw target (`u.target`), while
+  channelling, asleep or dead. On while grabbing (feed, drag), walking, standing, fleeing, at the nest awake.
+  Why: it is the ambush defence the owner named ("attacked from behind"), not a fight buff. Every fight table
+  starts engaged (4 soldiers in reach from t = 0, the lit huddle, the storm), so **all of them are unchanged by
+  construction**. A guard that also worked in a brawl flips the thinnest win: L5 with wings vs 4 axes, W 8 s -4,
+  becomes L 93-99% with one axe behind (even at x0.85 or one parry per 10 s), which would take the axe's only
+  wing-stage win (N17 viability row 5).
+- **Melee only:** claws, blows of sword / axe / pike / hero / worker, creature bites. **Not arrows** (N8 night
+  margins and the burn-raid crossing count only arrows, so they stay as they are), not the sun, not fire.
+- **Cooldown 6 s:** against an ambusher it turns 1 sword blow in 6 (17% of 6 dps), the axe's first 14 (the
+  heaviest single blow: "don't open on its back with an axe"), 1 of 6 hero blows. Against the N12 break-off
+  (BREAK_HITS 2 recent soldier/hero hits) a parried blow is not a hit, so a feeding bot vampire stays ≤ 1 s longer:
+  no N10 cell moves (V1 is exposure-bound; H2 storms only an L3, S1; H1 never sorties).
+- **`hurt()` (the single damage path), order:** `hurt(t, dmg, by, ranged=False)`; `_arrows` passes `ranged=True`.
+  (1) If t is a vampire at S2+, awake, not channelling, with no living claw target, `by` is a unit in its rear arc,
+  not ranged, and its guard is ready: **parried**: dmg = 0, guard rests 6 s x f, emit `parry` (to the vampire's
+  player, and to the attacker's side only if it sees the vampire, K1), `dmg_log` row with 0; **no** `count_hit`, no
+  `on_hurt` (no nest x0.5 roll, no beast answer), no burn break; return. (2) Else today's path unchanged: reveal,
+  `count_hit`, burn break, `on_hurt` (nest x0.5, ritual share, beasts), hp, kill.
+- **Sword guard (N17) is separate:** x0.85 is on a *sword soldier* taking claws / wings / bites; the wing guard is
+  on the *vampire* taking blows. They never apply to the same blow. A sword's blow from behind is parried like any.
+- **Fights rechecked (k_V 1, model of N17: whole blows, simultaneous blows land, weakest first):** the 4-soldier
+  table L3-L8, claws and wings, every column: **unchanged** (engaged from t = 0). Lit huddle: unchanged (L5 4 s, L7
+  5 s, L8 6 s; ≤ 6 humans). N8: unchanged (arrows): 1v1 L8 wood 1.39, stone 4.09; k_V 2 2.66; lowest mix 1.48.
+  N10: all 9 cells unchanged (V1/H1 4.02, V1/H2 1.04, V1/H3 3.03 ≤ 3.17, V2 1.86 / ≥ 1.86 / H 5.63, V3 1.20 / 2.00 /
+  1.37); wins V1 1, V2 2, V3 1, H1 1, H2 1, H3 2; none 3. Choice viability (10 rows): unchanged, each weapon best in
+  ≥ 1, none > 3. No trap: the guard only taxes an opening blow from behind, which the side or front avoids.
+  *Recompute note for W6:* my run of the N17 model gives L7 wings 4 pikes 48% (doc 61%; the claw target stands in
+  wing reach, as the doc's own L8 39% assumes), 2s+2a 51% (57%), 1 each 41% (46%), L5/L6 wings 1 each 84 / 76%.
+  No cell changes winner; `test_fang_balance.py` prints the table and the doc takes its values.
+
+*4. Bots (vampire; fair perception: Sightings and `_foes` only; human bots unchanged).*
+- Guard: automatic, nothing to decide. Bots never step to put a foe behind them.
+- Busy strike (S3, Normal and Hard; Easy never): while **feeding**, Q when a seen foe is within 2.2 m (not
+  blocked / posted) after the N12 reaction (1.2 / 0.7 / 0.4 s); G when ≥ 2 seen foes are in the front arc within
+  2.2 m. It keeps feeding if the feed ends within 2 s (x f), else the N12 break-off applies as today. While
+  **dragging**: unchanged (a seen human within 8 m: drop, break off; no wing use).
+- Never: during its ritual or cover (channelling); at S2 while grabbing; on an unseen or concealed human.
+
+*5. Keys:* no new key. The guard is passive. Vampire keys stay **X F H N E C Q G V** (all different; no WASD /
+arrows, B, R, Esc, 1-9); human keys F G E T H Q I B R X are a different set (`kd` returns on the human side first).
+
+*Feedback (HUD slots only, nothing over the view):* a third wing tile **"Wing guard"** (no key; a click does
+nothing), greyed while resting (counts down), while clawing, channelling or below L5; tooltip "Turns one blow from
+behind every 6 s while your claws are free. Not arrows. Not while channelling". Vampire info slot on a parry:
+"Your wing turned <name>'s blow from behind". Attacker's hint slot (human player, own hero or follower): "Its wing
+guards its back: strike from the side or front, or shoot it". Summary: "<n> blows turned by your wings" (vampire);
+game-over coach for humans when ≥ 2 parried: "<n> blows from behind were turned by its wings". The parry reads from
+a wing snapping over the back (art: a `wing-guard` pose in `vampireWings.ts`, W2 amendment by the art-director;
+no new download).
 
 **Bots (vampire only; human bots unchanged):**
 - Wing strike when a **seen** (Sightings, `_foes`) human is within 2.2 m and not blocked/posted, after the N12 reaction
@@ -1081,9 +1173,10 @@ the HUD info slot; greyed tile with "Level 5" / "Level 7" tooltip until then, gr
 reads from the animation and the target's flinch (no ring, arc or trail). Summary line for the vampire:
 "<n> taken with your wings".
 
-**Owner questions:** (1) v1 or after: no number here depends on it; in v1 W6's review must land before step 12, and
-step 12's Done means gain the TTK rows above. (2) wings while hands are busy: see Feed / drag; only the per-feed
-figure changes.
+**Owner questions:** (1) answered: after v1. (2) answered 2026-12-18: wings work while grabbing once long enough
+(S3), a rear defence, no wings while channelling (block above). Still open, defaults hold: (3) rear defence
+automatic (default) or a key the player times? (4) block only (default) or also a counter-blow? (5) cover-the-body
+counts as channelling (default yes) and feeding as a grab (default yes)?
 
 **Done means (W5 build, W6 review; the level-designer and game-designer check with numbers):**
 1. Stage = S1 at L3-4, S2 at L5-6, S3 at L7-8 (pytest over L1-8).
@@ -1100,6 +1193,17 @@ figure changes.
 8. Bot: no wing use on an unseen/concealed human, during its ritual, or a sweep with < 2 seen in the arc; Easy never
    sweeps (`test_bot_perception.py`, `test_fang_bots`).
 9. Keys test above passes; the level lines land in the HUD info slot.
+10. Channelling = ritual or cover only: Q / G during either do nothing, no cooldown, and the ritual share is not cut
+    by a press; the guard is off during both; feed and drag are not channelling (pytest per act).
+11. Busy hands: S2 Q / G while feeding or dragging do nothing (no cooldown, hint); S3 hits a foe at 2.2 m (not 2.3 m)
+    while feeding and while dragging, without dropping the body or ending the feed (pytest).
+12. Guard: a melee blow from > 120° off facing on an S2+ vampire with no claw target does 0 and rests the guard
+    6 s (x f); a second blow within 6 s lands; a blow at ≤ 120°, an arrow from behind, a blow while it has a claw
+    target, channels, sleeps, or is L3-4 lands in full; a parry calls no `count_hit` and logs 0 (pytest via
+    `hurt()`). Facing rule per state asserted.
+13. `test_fang_balance.py`: the 4-soldier table, huddle, N8 margins (36 mixes) and N10 cells are identical with the
+    guard on and off (engaged fights); bots: Easy never busy-strikes, no busy use while dragging or at S2, none on
+    an unseen human (`test_bot_perception.py`, `test_fang_bots`).
 
 **N17. Soldier weapons** (game-designer, 2026-12-18; owner rule "one weapon per soldier" + owner answer "the weapons
 play differently"). Math only; every number re-derives by hand from the formulas here (whole blows, simultaneous
@@ -1323,8 +1427,10 @@ hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
 - **While dragging:**
   - Feed: no; F drops the body and feeds on it.
   - Claws: no; X drops the body first.
-  - Wings: yes. Q / G strike without dropping (N15, open question 2, default kept). If the owner rules "no", Q / G
-    do nothing while dragging and the hint says "Your hands are busy (V drops)".
+  - Wings (owner 2026-12-18, N15 "Busy hands"): dragging is a grab, not channelling. **S3 (L7-8):** Q / G strike
+    past the body (2.2 m) without dropping it. **S2:** Q / G do nothing (wings too short; hint "... (level 7)").
+    The wing guard (S2+) covers the rear, which is the drag's direction of travel. **Cover is channelling:** no
+    wings and no guard during the 3 s sinking.
   - Ritual E and nest N do nothing, and the hint says "Drop the body first (V)". C is unchanged (day only).
   - Sun: it applies as always. At 1.0 m/s the safe hop is only 3.0-5.8 m (N6 times at L3-L8), so a drag never
     crosses sun. A drag is night only anyway, and at dawn the body is dropped.
