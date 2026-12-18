@@ -583,6 +583,10 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   **Chop contact** (round 2): a level two-handed swing at waist height; the axe bit meets the trunk at 0.50 s (man) /
   0.67 s (girl) into `chop`, about 1.04 m in front of the worker's root on its facing line, 0.94 m (man) / 1.06 m
   (girl) up: stand the chopper ~1.0 m from the trunk's centre line (minus the trunk radius), facing it.
+  **F4 felling cut (artist, 2026-12-18; replaces the numbers above once F4 ships):** the bit meets the trunk at 0.50 s
+  for both. Man: 1.08 m ahead, 0.87 m up, bites on to 0.79 m at 0.57 s and holds to 0.67 s. Girl: 0.90 m ahead,
+  0.84 m up. The girl's contact moves from 0.67 s to 0.50 s and 16 cm closer: the game-dev updates any stand-off or
+  contact timing (none in `fangLogic.ts` today).
   Clip sources (round 2, every clip in `matchmaker-frontend/art-sources.json`): walk = Mixamo Walking (pro), run =
   Running, carry_* = Box Jog, carry_meat = Carry Run with a carcass over both shoulders, chop = Baseball Hit (axe
   swing), mine/build/butcher/attack = the overhead axe, hit = Hit To Gut (a flinch), soldier attack = spear thrust,
@@ -1924,6 +1928,27 @@ contact and the bucket dip):**
 8. Loop seams clean on chop and fill; no pops between frames.
 9. Joints ≤ 65, art-check and art-budget pass; clip names unchanged; Menagerie Villager and Villager girl `review:`
    names 17a6efea + 7d922f12 (and cd20dd7d from F3).
+
+**Built (F4, artist, 2026-12-18), awaiting art-director review.** Both workers were rebuilt on the fingered
+Mixamo Peasant Man / Peasant Girl rigs (look, atlas, `prop_*` bones and every clip name kept; F3's walk, run and idle
+re-applied).
+- Hands: a relaxed pose (fingers loosely curled, thumb resting) in idle, walk, run, hit and die; a grip on axe, pick,
+  hammer, bucket bail and loads; an open cupping hand for berries and basket.
+- `chop`: a felling cut keyed on the rig (reference Mixamo "Axe Downward" c9ced340-b96c-11e4-a802-0aaa78deedf9; its
+  crouched legs are not used). Feet planted shoulder-wide (IK), knees soft. The axe comes back over the rear shoulder
+  and cuts diagonally into the trunk at waist height, both hands on the haft; torso and head follow with lag. The bit
+  stops in the wood (0.50-0.67 s), then is pulled free. Edge leads the swing (edge·velocity 0.98 man and girl; live
+  girl -0.33). Contact numbers in 5.7.
+- `fill`: timing from Mixamo "Kneeling Down" c9c8ac04-b96c-11e4-a802-0aaa78deedf9. The man kneels on one knee (rear
+  knee on the ground, lead foot flat). The girl takes a deep balanced squat, because a kneel fights her skirt; the skirt
+  is weight-driven and may cut the shins in the squat, which is left for F5. Both reach the bucket down to the water line, hold, lift
+  it with the shoulders dropping, and rise. The seam is at standing (4.6 s).
+- Budget (game LOD): man 2,498 tris, 47 joints, 583,500 bytes; girl 2,196 tris, 55 joints, 609,732 bytes; 30 keys/s.
+  art-check and art-budget pass. Gate notes: art-pose `--motion` jitter flags are no worse than live. Left: man chop
+  LeftArm reverses 3× at 0.90 s, girl chop RightArm settle at 0.47 s. Source-file checks fail for every worker clip,
+  as on live (the s5 sources are not archived as GLB).
+- Stage: `~/nexin-art-work/fang/workers/F4/stage-matchmaker-only/art`. It is live art.lock 8f488381 plus the F2a-R2
+  soldier, with only the four fang-worker files swapped.
 
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 

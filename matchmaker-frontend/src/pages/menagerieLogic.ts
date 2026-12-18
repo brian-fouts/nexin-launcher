@@ -173,9 +173,9 @@ export const CHARACTERS: Creature[] = [
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: 'Of Fire and Fang villager (man), feedback cd20dd7d: walks and jogs like ordinary townsfolk (loose hanging arms, upright, no boxer guard), idle shifts weight, breathes and looks around', labels: FANG_WORK },
+    review: 'Of Fire and Fang villager (man), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket kneels on one knee, dips, lifts with weight and rises; open relaxed hands, a real grip on tools; walk, jog and idle as F3', labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
-    review: 'Of Fire and Fang villager (woman), feedback cd20dd7d: her own narrower stroll and an upright hurrying jog, arms loose, idle shifts weight, breathes and looks around', labels: FANG_WORK },
+    review: 'Of Fire and Fang villager (woman), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket is a deep balanced squat, dip, lift with weight and rise; open relaxed hands, a real grip on tools; walk, jog and idle as F3', labels: FANG_WORK },
   { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
     review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
   // F2a look checkpoint (brief docs/art/of-fire-and-fang.md F2a + F2a-R, feedback f589127a + 10c7f47a): the new soldier, Mixamo

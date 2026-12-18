@@ -443,10 +443,10 @@
       "loop": true
     },
     "chop": {
-      "file": "fang/s5/src/pman/bbsingle.glb",
-      "clip": "bbsingle",
+      "file": "mixamo-archive/motions/peasant-man/axe-downward/axe-downward.fbx",
+      "clip": "mixamo.com",
       "scale": 0.84882,
-      "start": 0.45
+      "note": "F4: keyed in Blender on the worker rig (felling cut: planted IK legs, torso turn with lag, axe on a keyed path into the trunk, bit held in the wood). Reference only: Mixamo \"Standing Melee Attack Downward\"/\"Axe Downward\" c9ced340-b96c-11e4-a802-0aaa78deedf9; its crouched legs and lunge are not used. No Hips-Y source match expected."
     },
     "die": {
       "file": "fang/s5/src/pman/die.glb",
@@ -454,9 +454,10 @@
       "scale": 0.84882
     },
     "fill": {
-      "file": "fang/s5/src/pman/pickup.glb",
-      "clip": "pickup",
-      "scale": 0.84882
+      "file": "mixamo-archive/motions/peasant-man/kneel-down/kneel-down.fbx",
+      "clip": "mixamo.com",
+      "scale": 0.84882,
+      "note": "F4: timing and torso from Mixamo \"Kneeling Down\" c9c8ac04-b96c-11e4-a802-0aaa78deedf9 (forward to kneel, backward to rise); hips height, IK legs (rear knee on the ground), lean and arms to the bucket bail keyed in Blender."
     },
     "hit": {
       "file": "fang/s5/src/pman/hitgut.glb",
@@ -545,10 +546,10 @@
       "loop": true
     },
     "chop": {
-      "file": "fang/s5/src/pgirl/bbsingle.glb",
-      "clip": "bbsingle",
+      "file": "mixamo-archive/motions/peasant-girl/axe-downward/axe-downward.fbx",
+      "clip": "mixamo.com",
       "scale": 0.81546,
-      "start": 0.45
+      "note": "F4: keyed in Blender on the worker rig (felling cut: planted IK legs, torso turn with lag, axe on a keyed path into the trunk, bit held in the wood). Reference only: Mixamo \"Standing Melee Attack Downward\"/\"Axe Downward\" c9ced340-b96c-11e4-a802-0aaa78deedf9; its crouched legs and lunge are not used. No Hips-Y source match expected."
     },
     "die": {
       "file": "fang/s5/src/pgirl/die.glb",
@@ -556,9 +557,10 @@
       "scale": 0.81546
     },
     "fill": {
-      "file": "fang/s5/src/pgirl/pickup.glb",
-      "clip": "pickup",
-      "scale": 0.81546
+      "file": "mixamo-archive/motions/peasant-girl/kneel-down/kneel-down.fbx",
+      "clip": "mixamo.com",
+      "scale": 0.81546,
+      "note": "F4: timing and torso from Mixamo \"Kneeling Down\" c9c8ac04-b96c-11e4-a802-0aaa78deedf9 (forward to kneel, backward to rise); hips height, IK legs (rear knee on the ground), lean and arms to the bucket bail keyed in Blender."
     },
     "hit": {
       "file": "fang/s5/src/pgirl/hitgut.glb",
