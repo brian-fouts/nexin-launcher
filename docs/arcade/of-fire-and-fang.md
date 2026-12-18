@@ -155,6 +155,11 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
   *After step 6c (not planned yet):* choosing which follower does which action.
 - 2026-12-18, rotating buildings (step 6b):
   > "i don't appear to have the ability to rotate structures that i want to be placed"
+- 2026-12-18, build mode (step 6b, queue in 6c):
+  > "when im building, i shouldn't be able to click on something i dont have the resources for. it should be greyed
+  > out and clicking it keeps the interface open. when building walls, for example, i need a context for what i am
+  > building so i can build multiple walls very easily. building a wall should not remove "wall" from my cursor. if
+  > i click it again somewhere else, that action should be queued as long as i have resources"
 
 ## Rules
 
@@ -1315,8 +1320,21 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      They cast no shadow and add no server shade or collision (SH10 and the mask unchanged). **Gaps:** nest rock
      casts no drawn shadow and units can walk through the model's side rocks and crypt walls (both need server
      occluder boxes + an SH10 re-check); hollow-tree and cellar spots wear the nearest 4a piece.
-6b. **Rotate every building while placing** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner
-   2026-12-18 (Owner answers). Today R turns only walls/gates and nothing tells the player. *Default:* 90° steps,
+6b. **Build mode: rotate, repeat, grey out** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner
+   2026-12-18, two asks (Owner answers). Today R turns only walls/gates and nothing tells the player; a poor tile is
+   drawn `poor` but a click still picks it and shuts the popover; a placement drops the pick unless Shift is held.
+   - **Grey out:** a Build tile the stock can't pay is greyed with the shortfall in its price strip ("-3 wood");
+     clicking it does nothing and the popover stays open; tiles re-grey live as the stock changes (existing
+     `paintBuild` on each view). Settler/upgrade tiles follow the same rule.
+   - **Sticky placement:** after a click places a site, the picked kind and facing stay on the cursor until Esc or
+     right-click (Shift is no longer needed; step 5's shift-click wall run becomes the plain click). Each click is
+     one `place` act = one paid site. *Default (cost):* paid at click time in the same server call (FO2), so a
+     queued site never runs out of resources later; a click the stock can't cover is refused (reason in the hint
+     slot, nothing paid) and the pick stays on the cursor (ghost tinted "can't afford"). Bound: at most 8 unbuilt
+     sites per player (module constant; the 9th is refused with "Too many building sites") and the cto per-player
+     act rate (InputLimiter, at most 4 place acts a second). The unbuilt sites are the visible queue (site models
+     already drawn); 6c gives them to followers in click order. Cancelling a queued site (refund) is not in scope.
+   Rotation: *Default:* 90° steps,
    4 facings, for every kind; free-angle rotation is not planned (rotated shade/occluder boxes and nav footprints, a
    cto item); the owner can ask for it. cto RO1-RO3 (docs/tech/of-fire-and-fang.md):
    - **RO1** the place act sends facing `f` (int 0-3, anything else a no-op); the old `r` field is dropped, not
@@ -1332,10 +1350,16 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    each facing (SH4); bad f and a leftover `r` are no-ops. Vitest: each kit model at yaw f·90° fits inside the
    swapped box + 0.3 m (storehouse door, gate, tower ladder are asymmetric); facing cycle on R and wheel (±100
    accumulation, no listener with nothing picked); `fangHud.test.ts` hint lands in the hint slot.
-   Updates: "Rotate buildings while placing them" -> `new` on deploy.
+   Build mode tests: vitest `buy()` on a poor tile keeps the popover open and picks nothing, shortfall text per
+   kind, re-grey when stock changes; the pick and facing survive a place click, drop on Esc and right-click;
+   `test_fang_village.py`: each place pays in the same call, an unaffordable place pays nothing and creates no site
+   (`refused` to that player only), the 9th unbuilt site is refused, the 5th place act in a second is dropped.
+   Updates: "Build mode: rotate, repeat, grey out" -> `new` on deploy.
    Done means: on the live game, a picked storehouse, tower and wall each turn on R and on one wheel notch (the page
    doesn't scroll or zoom), are placed as shown with the door/ladder on the shown side, and the hint slot names
-   the keys.
+   the keys; with too little wood the wall tile is grey with the shortfall and clicking it leaves the popover open;
+   a picked wall stays on the cursor after placing, three clicks make three paid sites, and a click the stock
+   can't pay is refused in the hint slot while the wall stays picked.
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):
@@ -1350,7 +1374,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      panel status slot.
    - **One follower per action** (*default*, "any human will do"): placing a building, E build sites, G gather,
      T hunt, upgrade: the nearest suitable follower (a worker for economy acts) does it. Build: it builds, then
-     comes back to follow. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then the
+     comes back to follow. **Build queue (6b sticky placement):** each new site goes to a free worker follower if one
+     is free, else to the end of the worker follower with the shortest queue; a builder works its sites in click
+     order, then follows again. Each site is paid at its click (6b), so the queue never stalls on resources. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then the
      upgrade happens. Q ring stays the hero's own act. Soldiers in the group keep guarding you.
    - **FO2 paying:** the follower is chosen and the cost paid in the same server call. **No follower:** no cost, no
      site, nothing moves; `noorder` goes to that player only (fx `to`): "No one is following you: F near a
@@ -1367,7 +1393,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    case (non-int, dead, vampire-side, beyond 30 m, dead hero, not in view) is a no-op identical to a missing id;
    F on another hero's follower is a no-op and Shift+F skips it (shared-control default pinned); H frees only own
    followers; the 5th follow/hold act in a second is dropped; the 21st follower is refused; an act with followers
-   moves exactly one follower and pays in the same call; build follower returns to follow; gather follower leaves
+   moves exactly one follower and pays in the same call; queued sites are built in click order, spread over free
+   followers first, then the builder returns to follow; gather follower leaves
    the group; no follower -> no cost, no site, `noorder` to that player only, same text with or without enemies
    near; soldier-only group refuses economy acts; follower count/list hold own units only. FO4 load test: 6 heroes x
    10 followers walking 20 s at max load (bounded, well under 1 min): path expansions ≤ BUDGET every tick, at most
@@ -1376,7 +1403,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    Updates: "Workers and soldiers follow your hero" -> `new` on deploy.
    Done means: on the live game, F on one villager makes only that one follow (count 1 in the status slot);
    Shift+F gathers everyone near; a placed wall is built by one follower, who then follows again, and the cost is
-   taken once; with no follower, placing does nothing, no cost is taken and the HUD message line says why;
+   taken once; three walls clicked in a row with one follower are built one after another; with no follower, placing does nothing, no cost is taken and the HUD message line says why;
    followers keep within a few metres of a walking hero and around walls without stalling.
    *After this step (owner, "in the future"):* choosing which follower does which action.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
