@@ -429,6 +429,17 @@ game-designer math check compares the code against this table. Step 10 retunes i
   recall). A follower within 8 m of its hero plus one more follower has threat ≥ 8 + 3 = 11 > 8.75 (N12), so vampire
   bots skip it; a follower more than 8 m behind is prey (FO4: every follower within 8 m of its hero 3 s after the hero
   stops). Max 20 followers per hero is above every seat mix's workers per hero except 1v6 (21 workers, 1 hero).
+- **Pay-at-click queue (step 6b/6c round 2, 2026-12-18):** total cost is unchanged from step 5; only the timing moves
+  earlier. A 1v1 ring + gate is 22 x 10 + 25 = 245 W against the 200 W start, so the grey-out shows the shortfall
+  of 45 W (~1 wood-worker for ~1/3 day at 43 W a day) and the ring is queued in two batches. That is fine. The risk
+  is locked stock: sticky placement makes extra clicks easy, and with no cancel a misclicked tower locks 30 W + 10 St
+  for good. Rule: **cancelling a queued site refunds 100% of its cost before any work, and the unbuilt share
+  (1 - progress) after** (right-click on the site, never a WASD key). Worst-case lock with 24 sites: walls 240 W;
+  towers 720 W + 240 St (only by choice, and refundable). One worker follower takes the 22 walls one after another
+  in ~22 x (4 s + ~3 s walk) = ~150 s, half a day: so the queue never idles labour, and more followers split it.
+- Night: a follower walking to or building a queued site outside every lit pool is prey like any lone follower; the
+  dusk hint count (N14) includes them. Ring sites sit on the lit torch ring (0 m dark wall face, N13), so a ring
+  queue stays inside the light.
 - **Hunting gap (step 5 review):** step 5 has no human hunting and no herd regrowth, and no later step names them.
   Berries alone give ceil(1.5 S0 / 5) x 5 food a day (15 at 1v1, 75 at 6v6) against a need of 2(S0 + H) (18, 108),
   so a village without hunting starts losing people at dawn 4-5 and can never afford a settler. Hunting (12 food an
