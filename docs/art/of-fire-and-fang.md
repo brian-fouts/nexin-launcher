@@ -695,6 +695,16 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   the mouth, in its deepest shade (≤ 0.06 per 1.4a), visible to its own player with the hidden look (1.4b: darkened,
   cooled), its head toward the back. The lie-down plays at the entrance spot the game uses, the body does not clip
   through the rock (the artist checks all 3 spots from the game camera).
+- **Nest mouths face the camera (art-director ruling 2026-12-18, with step 6b's N12 widening):** the game camera
+  looks from the south at 48.6°, so a north-facing mouth (the Hollow today) hides the sleeping vampire from its own
+  player forever. Turn every nest mouth to open **toward the camera, within ±45° of south** (Hollow side rocks
+  ≥ 4.2 m apart, Crypt breach ≥ 4.2 m, per N12). The sleep spot sits ≥ 1.5 m inside, under the overhang/roof, so a
+  south opening still keeps it shaded: the level-designer re-runs the nest-shade check at all 72 sun buckets (noon sun
+  is due south at up to 50°) and deepens the overhang or the sleep spot where a bucket fails. The sleeping vampire and
+  the lie-down must be visible from the default game camera at every spot (review shot per nest).
+- **Left for 6b (round 3 review):** drag hips bob 3.3 cm (limit 1 cm): flatten; the drained neck stain reads bright red
+  in sunlight (`drained-body-side.png`): darken it to dried `#3e0a0c` at roughness ≥ 0.6; the feed demo should show
+  the pale blend within the loop the owner sees; check the jitter flags on attack, die, feed and cover frame by frame.
 
 **6.6 Carry-overs from earlier reviews (part of this step's review)**
 
