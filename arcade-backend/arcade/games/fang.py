@@ -204,6 +204,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self.seen = {HUMANS: set(), VAMPIRES: set()}  # uids each side sees (the last sight pass)
         self.vknown: set = set()  # K2: building ids the vampire side has seen (the starter village counts as seen)
         self.vknown_ver = 0
+        self.vrows: dict = {}  # K2: bid -> its row as the vampire side last saw it (owner uid 0), refreshed on re-sight
         self._vstatic = None  # ((static_version, vknown_ver), key, payload) of the vampire side's static
         self.sight_no = 0
         self.ugrid: dict = {}  # the last sight pass's uniform grid (T2): (cell i, j) -> units
@@ -368,6 +369,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self._village_begin(h, v)  # storehouse, starter torches, villagers, stock, berries (fang_village)
         self._vampire_begin(h, v)  # k_V, nests (fang_vampire)
         self.vknown = set(self.buildings)  # the starter village is known to everyone
+        self.vrows = {bid: self._vrow(b) for bid, b in self.buildings.items()}
         s0 = self.s0
         # herd animals: clamp(ceil(S0/3), 6, 16) in the map's herds (N2), stags and hinds
         n = max(6, min(16, math.ceil(s0 / 3)))
@@ -759,11 +761,20 @@ class Game(VampireCore, SunRules, Village, BaseGame):
                 out.extend(self.ugrid.get((i, j), ()))
         return out
 
+    @staticmethod
+    def _vrow(b):
+        """The vampire side's snapshot of a building row: as seen, never whose it is (owner uid 0)."""
+        r = b.row()
+        if len(r) > 10:
+            r[10] = 0
+        return r
+
     def _vampires_see_buildings(self, only=None):
         """K2: a building (or site) joins the vampire side's static once one of its units sees it (its sight radius;
-        a lit light reaches the lit radius at night). Checked every 5th sight pass, only for unknown buildings, and
-        once for a new one as it is placed (`only`: a site set down beside a vampire is seen at once)."""
-        unknown = only if only is not None else [b for bid, b in self.buildings.items() if bid not in self.vknown]
+        a lit light reaches the lit radius at night), as a snapshot of its row that is refreshed only when a vampire
+        sees it again (stage, HP, solid, stone change unseen otherwise). Checked every 5th sight pass for every
+        building, and once for a new one as it is placed (`only`: a site set down beside a vampire is seen at once)."""
+        unknown = only if only is not None else list(self.buildings.values())
         if not unknown:
             return
         eyes = [u for u in self.units.values() if u.alive and u.side == VAMPIRES]
@@ -772,8 +783,11 @@ class Game(VampireCore, SunRules, Village, BaseGame):
             reach = r["lit"] if b.light is not None and b.light[3] and self.phase != "day" else r["see"]
             reach += math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2
             if any(math.hypot(u.x - b.cx, u.y - b.cy) <= reach for u in eyes):
-                self.vknown.add(b.bid)
-                self.vknown_ver += 1
+                row = self._vrow(b)
+                if self.vrows.get(b.bid) != row:
+                    self.vrows[b.bid] = row
+                    self.vknown.add(b.bid)
+                    self.vknown_ver += 1
 
     # ------------------------------------------------------------ the end
     def _win(self):
@@ -881,7 +895,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         if self._vstatic is None or self._vstatic[0] != ver:
             hidden = [b for bid, b in self.buildings.items() if bid not in self.vknown]
             dark = {id(b.light) for b in hidden if b.light is not None}
-            payload = {"buildings": [b.row() for bid, b in self.buildings.items() if bid in self.vknown],
+            payload = {"buildings": [list(self.vrows[bid]) for bid in self.buildings if bid in self.vrows],
                        "lights": [list(lt) for lt in self.lights if id(lt) not in dark]}
             key = ("v", hash(repr(payload)))
             self._vstatic = (ver, key, payload)

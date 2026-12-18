@@ -149,3 +149,45 @@ def test_own_vampire_learns_whether_it_is_hidden_and_humans_never_do():
     g.step(1 / g.TICK)
     assert g.view("v")["me"]["hidden"] is True
     assert "hidden" not in json.dumps(g.view("h"))
+
+
+def test_vampires_keep_a_buildings_row_as_last_seen_and_never_learn_its_owner():  # K2 (cto, step 6b round 1)
+    g = fang.Game({"speed": "normal"}, random.Random(4))
+    g.seat("h", "h", fang.HUMANS)
+    g.seat("v", "v", fang.VAMPIRES)
+    g.begin()
+    hero = g.units[g.by_pid["h"]]
+    v = g.units[g.by_pid["v"]]
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    g.res.update(wood=999, stone=999)
+    x, y = g._walkable(vx + 25, vy + 25)
+    hero.x, hero.y = x, y - 6
+    b = g.place_building("tower", x, y, pay=True, hero=hero, owner="h")
+    assert b is not None and b.owner_uid == hero.uid
+    v.x, v.y = b.cx + 3, b.cy + 3  # the vampire sees the fresh site ...
+    v.mx = v.my = 0.0
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    seen = [r for r in g.static("v")["buildings"] if r[0] == b.bid][0]
+    assert seen[7] == 0 and seen[11] == 0
+    v.x, v.y = g._walkable(150, 450)  # ... and goes far off
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    before = json.dumps(g.static("v")["buildings"])
+    key = g.static_key("v")
+    b.work = 0.6 * b.work + 0.6 * 20  # a worker builds it unseen: stage, HP and solid change
+    g._solidify(b)
+    b.hp = b.max * 0.7
+    b.stone = True
+    g.static_version += 1
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    assert b.row()[7] != seen[7] or b.row()[8] != seen[8]
+    assert json.dumps(g.static("v")["buildings"]) == before and g.static_key("v") == key  # byte-identical, no resend
+    v.x, v.y = b.cx + 4, b.cy + 4  # seen again: the new values show
+    for _ in range(10):
+        g.step(1 / g.TICK)
+    now = [r for r in g.static("v")["buildings"] if r[0] == b.bid][0]
+    assert now[11] == 1 and now[6] == 1 and now[8] == b.row()[8] and g.static_key("v") != key
+    assert all(r[10] == 0 for r in g.static("v")["buildings"])  # never whose it is
+    assert [r for r in g.static("h")["buildings"] if r[0] == b.bid][0][10] == hero.uid

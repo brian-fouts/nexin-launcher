@@ -1440,6 +1440,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    casts); a greyed tile's price strip shows the shortfall ("-3" + the good's icon), its tooltip the whole cost.
    Easy recall (N12 leftover a) moved to nightfall + 30 s × the speed factor; the Easy 1v1 human-feed Done means is a
    real test now (sims: 2 feeds in 3 nights, seeds 1-3).
+   K2 fix (cto 6b round 1): the vampire static sends each building as a snapshot of its row taken when a vampire last
+   saw it (refreshed on every re-sight, every 5th sight pass), owner uid always 0; unseen progress, HP, solid or stone
+   changes neither show nor trigger a resend. Torch lights stay live.
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):
