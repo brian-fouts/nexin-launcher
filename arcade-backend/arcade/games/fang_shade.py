@@ -561,17 +561,19 @@ class DynLayer:
 
     def add(self, key):
         self.n += 1
-        self.memo.clear()  # RV2: a building changed: non-live arrays are rebuilt on their next get
         self.touched = 0
         for b, arr in self.cnt.items():
             self.touched += self._raster(arr, key, b, 1)
         for b, (arr, keys) in self.todo.items():
             self.touched += self._raster(arr, key, b, 1)
+        for b, arr in self.memo.items():  # RV2b: the memo follows the change (never cleared: no rebuild spike)
+            self._raster(arr, key, b, 1)
 
     def remove(self, key):
         self.n -= 1
-        self.memo.clear()
         self.touched = 0
+        for b, arr in self.memo.items():  # RV2b
+            self._raster(arr, key, b, -1)
         for b, arr in self.cnt.items():
             self.touched += self._raster(arr, key, b, -1)
         for b, (arr, keys) in self.todo.items():
@@ -618,6 +620,19 @@ class DynLayer:
         for key in keys:
             self._raster(arr, key, b, 1)
         self.cnt[b] = arr
+
+    def ready(self, b) -> bool:
+        """Bucket b's array is complete now (live or memoized): reading it costs nothing (RV2b)."""
+        return b in self.cnt or b in self.memo or not 0 <= b < fang_sun.BUCKETS
+
+    def want(self, b):
+        """Start bucket b time-sliced (`step`, SLICE buildings a tick), never whole now (RV2b: bots' searches)."""
+        if 0 <= b < fang_sun.BUCKETS and not self.ready(b) and b not in self.todo:
+            keys = self._keys()
+            if keys:
+                self.todo[b] = [self._fresh(), keys]
+            else:
+                self.cnt[b] = self._fresh()
 
     def get(self, b):
         """Bucket b's count array (built now, whole, if it is not live: tests and the validator)."""

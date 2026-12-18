@@ -559,7 +559,11 @@ game-designer math check compares the code against this table. Step 10 retunes i
       server for the K1 check). Bots' shade checks are O(1) a cell (non-live dynamic buckets memoized until a building
       changes; the live set covers the 6-slice hide window), the hide search marks human/trail/burnt cells once:
       `pick_hide` worst case over the 9 nest spots at max load 1.45 ms Mac (was 30 ms; pytest). The ring plan is made
-      at match start. Creatures animate only in the frustum + 10%, at 15 Hz past 60 m, with no per-frame allocations
+      at match start. RV2b: a build or a destroy rasters itself into the memoized arrays too (never cleared), and a
+      window bucket not yet built is started time-sliced (10 buildings a tick) while the bot's search waits for it, so
+      no bucket is ever built whole inside a bot think; the hide search steps on a precomputed open-cell mask. First
+      pick_hide after a build at max load 1.48-1.58 ms Mac (was 11.6 ms), warm 1.35 ms; memo == full after 100 random
+      builds/destroys (pytest). Creatures animate only in the frustum + 10%, at 15 Hz past 60 m, with no per-frame allocations
       (A1 source check), one `.animal` fetch per kind. B1 with creatures (`fang-bench.mjs`, `&villagers=12&beasts=12`,
       1280x800, 4x throttle, night; local vite without the private art, so heroes/villagers are not drawn and the
       totals sit below the 89-call art run): 0 beasts 43 calls / 216k tris, 12 beasts 51 calls / 240k tris, p95 17 ms

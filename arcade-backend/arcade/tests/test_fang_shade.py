@@ -270,7 +270,7 @@ def test_a_centimetre_graze_is_not_shade():
     assert fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, 4.0, 1, 0, 0)
 
 
-def test_a_non_live_dynamic_bucket_is_built_once_until_a_building_changes():  # cto RV2
+def test_a_non_live_dynamic_bucket_is_built_once_and_follows_building_changes():  # cto RV2, RV2b
     s = fang_shade.Shade(bare())
     s.add_box(("b", 1), 300.0, 300.0, 304.0, 304.0, 6.0)
     s.add_box(("b", 2), 320.0, 300.0, 324.0, 304.0, 6.0)
@@ -282,8 +282,49 @@ def test_a_non_live_dynamic_bucket_is_built_once_until_a_building_changes():  # 
         s.cell_shaded(b, k)
     assert s.dyn.get(b) is first
     assert list(first) == list(s.dyn.full(b))
-    s.add_box(("b", 3), 340.0, 300.0, 344.0, 304.0, 6.0)  # a building changes: the memo goes
-    again = s.dyn.get(b)
-    assert again is not first and list(again) == list(s.dyn.full(b))
+    before = list(first)
+    s.add_box(("b", 3), 340.0, 300.0, 344.0, 304.0, 6.0)  # a building changes: the memo follows it (RV2b)
+    assert s.dyn.get(b) is first and list(first) == list(s.dyn.full(b))
     s.remove(("b", 3))
-    assert list(s.dyn.get(b)) == list(first)
+    assert s.dyn.get(b) is first and list(first) == before
+
+
+def test_the_memo_follows_100_random_builds_and_destroys():  # cto RV2b: never cleared, always == full(b)
+    s = fang_shade.Shade(bare())
+    rng = random.Random(5)
+    keys = []
+    for i in range(20):
+        x, y = rng.uniform(250, 400), rng.uniform(250, 400)
+        s.add_box(("b", i), x, y, x + 3, y + 3, rng.uniform(2, 8))
+        keys.append(("b", i))
+    held = {b: s.dyn.get(b) for b in (10, 30, 50)}  # memoized (not live)
+    nxt = 100
+    for _ in range(100):
+        if keys and rng.random() < 0.45:
+            s.remove(keys.pop(rng.randrange(len(keys))))
+        else:
+            x, y = rng.uniform(250, 400), rng.uniform(250, 400)
+            s.add_box(("b", nxt), x, y, x + rng.uniform(2, 6), y + rng.uniform(2, 6), rng.uniform(2, 8))
+            keys.append(("b", nxt))
+            nxt += 1
+    w0 = s.dyn.work
+    for b, arr in held.items():
+        assert s.dyn.get(b) is arr  # the same array, kept up to date
+        assert list(arr) == list(s.dyn.full(b)), b
+    assert s.dyn.work == w0
+
+
+def test_a_missing_window_bucket_fills_a_slice_a_tick_never_whole():  # cto RV2b
+    s = fang_shade.Shade(bare())
+    for i in range(30):
+        s.add_box(("b", i), 250.0 + 4 * i, 300.0, 252.0 + 4 * i, 302.0, 5.0)
+    b = 40
+    assert not s.dyn.ready(b)
+    w0 = s.dyn.work
+    s.dyn.want(b)
+    assert s.dyn.work == w0 and not s.dyn.ready(b)  # nothing built now
+    s.dyn.step()
+    assert s.dyn.work - w0 == fang_shade.SLICE <= 25
+    while not s.dyn.ready(b):
+        s.dyn.step()
+    assert list(s.dyn.get(b)) == list(s.dyn.full(b))

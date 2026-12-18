@@ -64,6 +64,23 @@ class BotDay:
                             out.add(k)
         return out
 
+    def _open_cells(self) -> bytes:
+        """1 = a cell the hide / home searches may step on (walkable, not a gate, not on the map's border), padded with
+        w zeros at the end so k + w and k - w (negative: reads the end) need no bounds checks. Whole-grid integer ops
+        in C, ~0.1 ms, every search (never stale after a build)."""
+        nav = self.nav
+        n = nav.w * nav.h
+        if getattr(self, "_open_n", None) != (nav.w, nav.h):
+            inner = bytearray(b"\x01") * n
+            inner[:nav.w] = inner[n - nav.w:] = bytes(nav.w)
+            inner[0::nav.w] = inner[nav.w - 1::nav.w] = bytes(nav.h)
+            self._open_inner = int.from_bytes(inner, "big")
+            self._open_n = (nav.w, nav.h)
+        walk = int.from_bytes(nav.walk, "big")
+        gate = int.from_bytes(nav.gate, "big")
+        ok = (walk & ~gate & self._open_inner).to_bytes(n, "big")
+        return ok + bytes(nav.w)
+
     def _sunny(self, b, burnt=None):
         """RV2: an O(1) test 'nav cell k is in sun in bucket b, or burnt' (the bucket's arrays read once)."""
         burnt = self._burnt_cells() if burnt is None else burnt
@@ -236,14 +253,22 @@ class BotDay:
     def pick_hide(self, u, humans, known):
         """The safe hide nearest a human it knows of (>= HIDE_CLEAR, <= HIDE_NEAR from it), reached from where it is
         without a sun run longer than HIDE_HOP; (cell, path cells) or None."""
+        window = list(dict.fromkeys(self._window(HIDE_SLICES)))
+        b0 = self.bucket_at(self.t)
+        if any(not self.shade.dyn.ready(b) for b in window + ([b0] if b0 is not None else [])):
+            for b in window:  # RV2b: a missing bucket fills time-sliced; the search waits for it (a few ticks)
+                self.shade.dyn.want(b)
+            return None
         burnt = self._burnt_cells()
-        suns = [self._sunny(b, burnt) for b in dict.fromkeys(self._window(HIDE_SLICES))]
+        suns = [self._sunny(b, burnt) for b in window]
         blocked = self._blocked(u, humans)
 
         nav = self.nav
         w, c, x0, y0 = nav.w, nav.cell, nav.x0 + nav.cell / 2, nav.y0 + nav.cell / 2
         bound = [HIDE_NEAR * HIDE_NEAR]  # the best hide so far (squared): a farther cell can't win (same pick)
         lo2 = HIDE_CLEAR * HIDE_CLEAR
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        wall2 = (self.enclosure_r() + VILLAGE_CLEAR) ** 2  # the checks of _hide_safe, inlined (RV2b: per-cell cost)
 
         def score(k):
             if k in blocked:
@@ -257,8 +282,11 @@ class BotDay:
                     d2 = dd
             if not lo2 <= d2 <= bound[0] or (d2 == bound[0] and bound[1:]):
                 return None
-            if not self._hide_safe(u, k, humans, blocked=blocked, suns=suns):
-                return None
+            if (x - vx) * (x - vx) + (y - vy) * (y - vy) <= wall2:
+                return None  # as _hide_safe: never at the village walls
+            for sun in suns:
+                if sun(k):
+                    return None
             bound[:] = [d2, True]
             return d2
         return self.hop_search(u, score, hop=HIDE_HOP, burnt=burnt)
@@ -290,7 +318,7 @@ class BotDay:
         """Bounded breadth-first search from the vampire's cell over (cell, sun run so far) states, each visited once (a
         tree: the path back never loops), never with a sun run longer than `hop`; a cell is a goal when it ends in
         shade and `score` gives a number (lowest wins; `stop`: the first goal). (cell, path cells) or None.
-        RV2: a state is one int (cell * R + sun cells run), the bucket's sun test is read once (O(1) a cell)."""
+        RV2: a state is one int (cell << bits | sun cells run), the bucket's arrays are read once (O(1) a cell)."""
         nav = self.nav
         start = nav.cell_of(u.x, u.y)
         if start < 0:
@@ -299,20 +327,22 @@ class BotDay:
         day = b0 is not None and 0 <= b0 < fang_sun.BUCKETS  # night: no sun runs at all
         sh_s, sh_d = (self.shade.static.get(b0), self.shade.dyn.get(b0)) if day else (None, None)
         burnt = self._burnt_cells() if burnt is None else burnt
-        w, h, walk, gate = nav.w, nav.h, nav.walk, nav.gate
-        last = w * h
+        w = nav.w
+        ok = self._open_cells()
         top = int(hop // nav.cell + 1e-9)  # the longest sun run in cells
-        R = top + 1
-        s0 = start * R
+        bits = max(1, top.bit_length())
+        mask = (1 << bits) - 1
+        s0 = start << bits
         prev = {s0: None}
-        low = {start: 0}  # the shortest sun run a cell was reached with: a longer one is never better
+        low = bytearray(b"\xff") * len(ok)  # the shortest sun run a cell was reached with: a longer one is never better
+        low[start] = 0
         q = deque([s0])
-        push, pop, seen = q.append, q.popleft, low.get
+        push, pop = q.append, q.popleft
         best = None
         n = 0
         while q and n < HIDE_EXPANSIONS:
             st = pop()
-            k, run = divmod(st, R)
+            k, run = st >> bits, st & mask
             n += 1
             if run == 0 and k != start:
                 sc = score(k)
@@ -320,9 +350,9 @@ class BotDay:
                     best = (sc, st)
                     if stop:
                         break
-            i = k % w
-            for nk in (k + 1 if i < w - 1 else -1, k - 1 if i > 0 else -1, k + w, k - w):
-                if nk < 0 or nk >= last or not walk[nk] or gate[nk]:
+            # `ok` is 0 on the map's border and past its end (and k - w < 0 reads the end): no bounds checks
+            for nk in (k + 1, k - 1, k + w, k - w):
+                if not ok[nk]:
                     continue
                 if day and (not (sh_s[nk] or sh_d[nk]) or nk in burnt):
                     r = run + 1
@@ -330,19 +360,19 @@ class BotDay:
                         continue
                 else:
                     r = 0
-                if seen(nk, R) <= r:
+                if low[nk] <= r:
                     continue
-                ns = nk * R + r
                 low[nk] = r
+                ns = (nk << bits) | r
                 prev[ns] = st
                 push(ns)
         if best is None:
             return None
         path, st = [], best[1]
         while st is not None:
-            path.append(st // R)
+            path.append(st >> bits)
             st = prev[st]
-        return best[1] // R, path[::-1]
+        return best[1] >> bits, path[::-1]
 
     def _hide_strike(self, u, humans, blood):
         """From the hide: a human it sees in shade within reach, under the N12 threat cap and prey rules."""

@@ -454,6 +454,24 @@ def test_pick_hide_worst_case_over_the_nest_spots_at_max_load_is_within_1_5_ms()
             worst = max(worst, best)
     assert g.shade.dyn.work == work0  # no building rastered by the searches
     assert worst <= 0.0045, f"pick_hide worst {worst * 1000:.2f} ms"
+    # RV2b: the first search after a build (and after a destroy) is as cheap: the build only rasters itself into the
+    # live and memo arrays, no bucket is rebuilt inside the search. Measured on the Mac (2026-12-18, shared with other
+    # sessions): worst over the 9 spots 1.35-1.36 ms warm, 1.48-1.58 ms first after a build (was 11.6 ms).
+    cold = 0.0
+    for i, (a, s) in enumerate((a, s) for a in g.m["nest_areas"] for s in a["spots"]):
+        g.destroy_building(max(g.buildings))  # at the cap: one goes, one is built
+        b = g.add_building(150 + i * 4, 470, 152 + i * 4, 472, 2)
+        assert b is not None
+        v.x, v.y = g.nav.center(g.nav.cell_of(float(s["x"]), float(s["y"])))
+        known = [(v.x + 18.0, v.y + 6.0), (v.x - 14.0, v.y - 10.0), (v.x + 4.0, v.y - 22.0)]
+        here = [type("H", (), {"x": x, "y": y})() for x, y in known]
+        w0 = g.shade.dyn.work
+        t0 = time.perf_counter()
+        g.pick_hide(v, here, known)
+        cold = max(cold, time.perf_counter() - t0)
+        assert g.shade.dyn.work == w0, "a bucket was built inside the search"
+    assert cold <= 0.0045, f"pick_hide after a build {cold * 1000:.2f} ms"
+    print(f"pick_hide warm {worst * 1000:.2f} ms, after a build {cold * 1000:.2f} ms")
 
 
 def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3
