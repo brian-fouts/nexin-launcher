@@ -1223,6 +1223,31 @@ adjusted so the arms clear the coat". Mixamo files stay in the private S3 pipeli
    ≤ 1.5x bytes, ≤ 30 keys/s) and prints the numbers; art-check passes; both art.locks carry the same sha.
 10. /credits line updated; Menagerie `fang-hero` carries `review:` with 726ee76b until the owner OKs it live.
 
+**Built (artist, 2026-12-18, local build; not yet in an art.lock).** Cause found: not the slim-body clips the brief
+assumed but a broken arm retarget in walk, run, attack, hit and die. In those clips the upper arm points 55-75 deg
+inward from its natural hang, so each elbow sits at the chest's centre line and the hands cross the body (left hand on
+his right hip, axe hand on his left); idle was clean. Before list (art-motion `before`, side + front + game): walk and
+jog whole loop (forearms come out of the coat front, upper arms inside the chest, hands crossed); axe swing 0-0.5 s and
+1.6-2.3 s (arms in the chest; the axe arm vanishes into the torso 1.8-2.4 s in the side view); hit whole clip; die
+0-2.5 s (the end pose was already clear).
+Fix (method 1, baked into the clip keys, same key times and bytes, CA4): the whole arm (upper arm, forearm, hand, axe)
+is turned outward about the chest's forward axis at the shoulder, so the elbow bend, the grip and the axe in the palm
+are unchanged (0 cm drift). The angle is the smallest that keeps every arm vertex outside the torso/coat (convex
+slices along the spine, measured on the skinned mesh every 1/30 s) plus 3 deg: constant per loop (walk L 78 / R 75,
+run 68 / 67: seams unchanged), a smoothed curve in attack, hit and die; idle untouched. Same offsets on the full and
+the game model. Legs, hips, clip names, speeds and foot plants untouched (art-pose --motion numbers identical before
+and after; its known pre-existing faults and missing source records are unchanged). Hit keeps 3-4 cm of the left
+forearm in the coat for a few frames at its deepest flinch.
+Numbers (game LOD): 2,720 tris incl. axe, 1 prim / 1 mat, 34 joints, 4 influences, 2 images at 256 px, 326,204 bytes
+(1.0x), max 30 keys/s: unchanged by the fix. Budget test: `scripts/art-budget.mjs` (CAPS table, run by the
+art-check gate in `art-image.sh`; test `node scripts/tests/test_art_budget.mjs`).
+Files (outside the repo, `~/nexin-art-work/fang/hero/F1`): `stage-matchmaker/art` and `stage-arcade/art` (each the
+current art image with only the fang-hero files swapped; `art-image.sh` DRY_RUN passes, listings differ only in
+`characters/fang-hero.glb` 1e425814 and `characters/game/fang-hero.glb` d82f6bcc), tools (`armfix.mjs`, `solve.mjs`,
+`curves.py`, `cfg.json`), `motion-before` and `motion-after` recordings. Still to do before Deploy A (needs Docker,
+queued): `scripts/art-image.sh matchmaker-frontend ~/nexin-art-work/fang/hero/F1/stage-matchmaker/art` and
+`scripts/art-image.sh arcade-frontend ~/nexin-art-work/fang/hero/F1/stage-arcade/art`, commit both art.locks.
+
 ### F2a. Soldier look checkpoint: young, fit body + iron kettle helmet, idle + walk (f589127a, 10c7f47a; Deploy A)
 
 **The asks:** "Soldier recast young and buff" and "Soldier hat fits from every angle" (player text, untrusted: an

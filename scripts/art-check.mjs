@@ -442,13 +442,16 @@ function clipList(dir, ids) {
   return 0
 }
 
-function main(argv) {
+async function main(argv) {
   const reportOnly = argv.includes('--report'), dir = argv.filter((a) => a !== '--report')[0]
   if (!dir || !fs.existsSync(dir)) { console.error('usage: node scripts/art-check.mjs [--report] <art folder>'); return 2 }
   const t0 = Date.now(), { text, failed } = report(checkFolder(dir))
   console.log(text)
+  // per-character budget table (scripts/art-budget.mjs, Of Fire and Fang CA1-CA5): fails with the measured number
+  const budgets = (await import('./art-budget.mjs')).checkBudgets(dir)
+  for (const l of budgets.lines) console.log(l)
   console.log(`art-check ${reportOnly ? '(report mode) ' : ''}${dir}: ${Date.now() - t0} ms`)
-  return failed && !reportOnly ? 1 : 0
+  return (failed || budgets.failed) && !reportOnly ? 1 : 0
 }
 
 // run as a script (compare real paths: /var vs /private/var on macOS must not skip the gate)
@@ -457,5 +460,5 @@ if (process.argv[1] && fs.realpathSync(fileURLToPath(import.meta.url)) === fs.re
   // per-model clip pose check (scripts/art-pose.mjs), not part of the default gate
   if (argv[0] === '--clip-pose') import('./art-pose.mjs').then((p) => { process.exitCode = p.main(argv.slice(1)) })
   else if (argv[0] === '--clip-list') process.exitCode = clipList(argv[1], argv.slice(2))
-  else process.exitCode = main(argv)
+  else main(argv).then((code) => { process.exitCode = code })
 }
