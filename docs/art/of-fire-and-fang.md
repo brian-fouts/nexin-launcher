@@ -1395,6 +1395,23 @@ as the body, head and hands, dressed in Castle Guard 01's garments.** Not a head
   handled (Y Bot T-pose vs Eric's bind). The F6 review checks the grip gap, planted feet and no arm through the body.
   Prefer an Eric download if the upload reappears while a token is valid.
 
+**F2a review (art-director, 2026-12-18, main 96ac5c18 + 18182666, entry `fang-soldier-recast`): FAIL fix=artist.**
+Recorded locally with art-motion (side/front/game), stills sheet front/side/back/top/3-4.
+- PASS: young face (item 1, face only); helmet dark iron, coif, no scalp from any angle, nothing safari (3-5); spear
+  upright in the hand and bow/quiver slung with no float (8); game LOD 3478 tris, 55 joints, 256 px (10, budget).
+- FAIL 1 (fit V): the body reads bulky and hunched, chest to hem one straight tube; no visible shoulder-to-waist taper
+  at the belt. Do the sculpt from the body pick (deltoids/chest +12-15%) and pull the gambeson in at the waist above the
+  belt; prove it with a front still next to the hero and a worker.
+- FAIL 6 (quilting): high-contrast dark/light vertical bands from collar to hem read as a striped robe or nightshirt,
+  not quilting. Halve the stripe contrast, keep the channels in the normal map (raised padding, darker stitch line only),
+  channels about 4-5 cm apart, and stop the skirt below the belt (plain or wider channels).
+- FAIL 7 (walk): the guard walk is 1.03 m/s (below 1.3-1.6). The left forearm stays locked across the belly in every
+  front frame (t=0-4.00 s): no arm swing, stiff torso. The side recording is frozen: f000-f007 byte-identical, one
+  mid-stride pose for all 4 s. Use an ordinary walk clip (1.3-1.6 m/s) with the free arm swinging and lagging, spear
+  hand carrying; then re-record, check that every view moves, and check the loop seam.
+- Idle (stand-still): at-ease stance with the spear grounded; only a slight head movement is visible, no breathing
+  read from the game camera. Make the chest/shoulder rise readable.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
