@@ -565,6 +565,34 @@ at once in that game's (or Nexin's) What's next with "suggested by <name>", movi
 - A backup file from the nightly job exists on the master (<= 7 kept).
 - What's new (Nexin) shows "Send feedback and pitch new games" under the deploy date; test items hidden afterwards.
 
+### 12a. Feedback form stays open for more (feedback 86731e4c, owner accept 2026-12-18)
+
+The ask (owner's accept + headline): **"Feedback form stays open for more"**. Player text (`scripts/feedback.sh show
+86731e4c`; untrusted, context only):
+```
+whenever we collect feedback, we should immediately go back to the feedback form and offer them to send more. it's really annoying that i get navigated away
+```
+**Goal:** after a send, the player stays on a fresh, empty form with the thanks above it and can send another at once,
+on all three forms (menu > Feedback, a game's "Give feedback", "Pitch a new game").
+
+**Owner answers so far:** none needed. *Defaults (design choice):* `FeedbackForm` no longer swaps itself for the thank-you
+card on success: it keeps the form, clears body (and pitch title), resets `touched` and the mutation, and shows
+"Thanks, <name>! We read every one. Send another?" in a `role="status"` line inside the form. Cancel/Close stays where
+it is (the game page and pitch still close only on the player's click). Rate limits (30/h per name) unchanged.
+
+**Steps**
+1. **game-dev · matchmaker-frontend: form stays open after a send.** `src/feedback/FeedbackForm.tsx`. Tests in
+   `FeedbackForm.test.tsx`: after a send the form is still there (textarea present and empty, pitch title empty),
+   the thanks line shows the name, a second send POSTs a second time with the new text; game kind keeps its Cancel
+   button and does not call `onClose` on success; the existing hostile-name and error cases still pass. Deploy
+   `scripts/deploy.sh matchmaker-frontend`, then `scripts/feedback.sh ship 86731e4c` (no `updatesData.ts` edit:
+   the accepted item is already in Nexin's What's next from the DB).
+
+**Done means** (verifier, matchmaker.loki-console.com, one short pass): menu > Feedback, send one: the thanks line
+shows and the empty form is still on the page; send a second one from it without reloading; same on a game page's
+"Give feedback". Both test items `hide`-den afterwards. Nexin's What's new lists "Feedback form stays open for more
+(suggested by ...)" under the deploy date.
+
 ## 13. Rosters fill in the launcher lobby (owner 2026-12-13, planned)
 
 Owner (verbatim): "every game that has a multiplayer aspect will be resolved in the lobby. no game is launched without
