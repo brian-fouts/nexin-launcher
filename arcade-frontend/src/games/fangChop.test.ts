@@ -6,7 +6,7 @@ import { buildBirch, buildOak, buildSpruce } from "../art/fangTrees";
 import { KINDS } from "./fangCrowns";
 import mapData from "./fangMap.json";
 import {
-  CHOP_CONTACT_S, CHOP_EASE, CHOP_REACH, CHOP_TREE_NEAR, TREE_SINK, TRUNK, chopEase, chopStand, chopTrees, trunkRadius, type ChopTree,
+  CHOP_CONTACT_S, CHOP_EASE, CHOP_REACH, CHOP_SEP, ChopClaims, TREE_SINK, TRUNK, chopEase, chopStand, chopTrees, trunkRadius, type ChopTree,
 } from "./fangLogic";
 
 const MAP = mapData as any;
@@ -85,7 +85,7 @@ describe("F4 chop contact (CA6)", () => {
     expect(m.x - g.x).toBeCloseTo(0.18 + trunkRadius("spruce", 1, 0.87) - trunkRadius("spruce", 1, 0.84), 6);
   });
 
-  it("the nearest tree wins; a worker inside a trunk is stepped out; no tree near or no reach: no stand", () => {
+  it("the nearest tree wins; a worker inside a trunk is stepped out; no tree or no reach: no stand", () => {
     const near: ChopTree = { x: 1, y: 0, kind: "birch", scale: 1 }, far: ChopTree = { x: -3, y: 0, kind: "oak", scale: 1 };
     const out = { x: 9, y: 9, a: 9 };
     expect(chopStand(0, 0, "fang-worker", [far, near], out)).toBe(true);
@@ -93,20 +93,53 @@ describe("F4 chop contact (CA6)", () => {
     expect(chopStand(1, 0, "fang-worker", [near], out)).toBe(true);
     expect(Math.hypot(out.x - 1, out.y)).toBeGreaterThan(1.08);
     const keep = { x: 9, y: 9, a: 9 };
-    expect(chopStand(0, CHOP_TREE_NEAR + 0.1, "fang-worker", [{ x: 0, y: 0, kind: "oak", scale: 1 }], keep)).toBe(false);
+    expect(chopStand(0, 0, "fang-worker", [], keep)).toBe(false);
     expect(chopStand(0, 0, "fang-hero", [near], keep)).toBe(false);
     expect(keep).toEqual({ x: 9, y: 9, a: 9 });
   });
 
-  it("every gather slot of the first 7 gatherers (rings 0-1) by a wood node has a trunk in reach (the server's slot layout, SLOT_M 2)", () => {
+  it("no worker swings at the air: a tree far off is still used (the nearest one)", () => {
+    const out = { x: 0, y: 0, a: 0 };
+    expect(chopStand(0, 9.5, "fang-worker", [{ x: 0, y: 0, kind: "oak", scale: 1 }, { x: 30, y: 0, kind: "oak", scale: 1 }], out)).toBe(true);
+    expect(out.x).toBeCloseTo(0, 9);
+    expect(out.y).toBeCloseTo(1.08 + trunkRadius("oak", 1, 0.87), 9);
+    expect(out.a).toBeCloseTo(-90, 9); // faces south, the trunk
+  });
+
+  it("two choppers on one side of a trunk: the second turns round it, CHOP_SEP apart, bit still on the bark", () => {
+    const tree: ChopTree = { x: 0, y: 0, kind: "spruce", scale: 1 }, claims = new ChopClaims();
+    const a = { x: 0, y: 0, a: 0 }, b = { x: 0, y: 0, a: 0 };
+    chopStand(3, 0, "fang-worker", [tree], a, claims);
+    chopStand(5, 0, "fang-worker-girl", [tree], b, claims); // the same line from the tree
+    expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(CHOP_SEP);
+    const r = (b.a * Math.PI) / 180;
+    expect(Math.hypot(b.x + Math.cos(r) * 0.9, b.y + Math.sin(r) * 0.9)).toBeCloseTo(trunkRadius("spruce", 1, 0.84), 6);
+    claims.reset();
+    const c = { x: 0, y: 0, a: 0 };
+    chopStand(5, 0, "fang-worker-girl", [tree], c, claims);
+    expect(Math.atan2(c.y, c.x)).toBeCloseTo(0, 9); // a fresh frame: the straight side again
+  });
+
+  it("every gather slot (rings 0-4, 61 spots) at every wood node gets a free trunk side, all choppers at once", () => {
     const trees = chopTrees(MAP.trees, (MAP.crowns as number[][]).map((c) => KINDS[c[0]]), MAP.resources);
     const woods = MAP.resources.filter((r: any) => r.kind === "wood");
     expect(woods.length).toBeGreaterThan(0);
     expect(trees.length).toBeLessThan(MAP.trees.length / 4); // only the felling stands' trees, not the forest
-    for (const w of woods) for (let k = 0; k <= 1; k++) for (let j = 0; j < Math.max(1, 6 * k); j++) {
-      const a = (2 * Math.PI * (j + 0.5 * (k % 2))) / Math.max(1, 6 * k);
-      const x = w.x + 2 * k * Math.cos(a), y = w.y + 2 * k * Math.sin(a);
-      for (const body of BODIES) expect(chopStand(x, y, body, trees, { x: 0, y: 0, a: 0 }), `${w.x},${w.y} ring ${k} #${j}`).toBe(true);
+    for (const w of woods) {
+      const claims = new ChopClaims(), stands: number[][] = [];
+      for (let k = 0; k <= 4; k++) for (let j = 0; j < Math.max(1, 6 * k); j++) {
+        const a = (2 * Math.PI * (j + 0.5 * (k % 2))) / Math.max(1, 6 * k);
+        const x = w.x + 2 * k * Math.cos(a), y = w.y + 2 * k * Math.sin(a), body = BODIES[(k + j) % 2];
+        const out = { x: 0, y: 0, a: 0 };
+        expect(chopStand(x, y, body, trees, out, claims), `${w.x},${w.y} ring ${k} #${j}`).toBe(true);
+        // the bit lands on some listed trunk's bark
+        const r = (out.a * Math.PI) / 180, bx = out.x + Math.cos(r) * CHOP_REACH[body].ahead, by = out.y + Math.sin(r) * CHOP_REACH[body].ahead;
+        expect(trees.some((t) => Math.abs(Math.hypot(bx - t.x, by - t.y) - trunkRadius(t.kind, t.scale, CHOP_REACH[body].up)) < 1e-6)).toBe(true);
+        stands.push([out.x, out.y]);
+      }
+      expect(stands.length).toBe(61);
+      for (let i = 0; i < stands.length; i++) for (let j = i + 1; j < stands.length; j++)
+        expect(Math.hypot(stands[i][0] - stands[j][0], stands[i][1] - stands[j][1])).toBeGreaterThanOrEqual(CHOP_SEP);
     }
   });
 

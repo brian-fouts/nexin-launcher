@@ -23,7 +23,7 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -145,6 +145,7 @@ export function axeParts(): { handle: THREE.BufferGeometry; head: THREE.BufferGe
 
 const SIZE = new THREE.Vector2();
 const CHOP_OUT = { x: 0, y: 0, a: 0 }; // F4: chopStand's scratch (no allocation a frame)
+const CHOP_CLAIMS = new ChopClaims(); // F4: this frame's chop stands (one chopper per side of a trunk)
 
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
@@ -822,13 +823,14 @@ export class FangScene {
     this.water.userData.time.value = now / 1000;
     this.camera.updateMatrixWorld(); // the beasts' frustum test reads this frame's camera (RV4)
     this.beasts.update(units, dt, this.enchanted, this.camera, this.look); // step 8: the creatures (procedural-animals bakes)
+    CHOP_CLAIMS.reset();
     for (const u of units) {
       if (beastOf(u.kind)) continue;
       const a = this.actor(u);
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
       // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
-      const chop = u.state === WORKING && chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT);
+      const chop = u.state === WORKING && chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT, CHOP_CLAIMS);
       chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
       const ux = u.x + a.ox, uy = u.y + a.oy;
       const [sx, sz] = toScene(ux, uy);

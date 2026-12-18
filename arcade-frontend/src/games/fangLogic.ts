@@ -474,9 +474,11 @@ export const CHOP_CONTACT_S = 0.5;
 export const CHOP_REACH: Record<string, { ahead: number; up: number }> = {
   "fang-worker": { ahead: 1.08, up: 0.87 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 },
 };
-/** A chopper looks for a trunk within CHOP_TREE_NEAR m of its server spot (every gather slot within two rings of a
- *  wood node has one: vitest); the draw offset eases in and out at CHOP_EASE m/s (no jump when it starts). */
-export const CHOP_TREE_NEAR = 5, CHOP_EASE = 2.5;
+/** The chop trees are listed out to CHOP_TREE_NEAR m past a wood node's outermost gather slot (SLOT_M 2 x 4 rings,
+ *  fang_village); a chopper takes the nearest free side of any of them (Fang Vale: <= 9.2 m from every slot, vitest).
+ *  Two choppers' stands keep CHOP_SEP m apart: a taken side turns the stand round the trunk in CHOP_TURN steps (up to
+ *  +-150 degrees), else the next tree. The draw offset eases in and out at CHOP_EASE m/s (no jump when it starts). */
+export const CHOP_TREE_NEAR = 10, CHOP_SLOTS_M = 8, CHOP_SEP = 0.8, CHOP_TURN = Math.PI / 6, CHOP_EASE = 2.5;
 /** The trunks as fangTrees builds them (instance scale 1; limb from y -0.3 up `len` m, radius r0 at the foot to r1),
  *  and the Forest sinks each spot TREE_SINK m into the ground (fangScene). */
 export const TRUNK: Record<"spruce" | "oak" | "birch", { r0: number; r1: number; len: number }> = {
@@ -490,33 +492,56 @@ export function trunkRadius(kind: keyof typeof TRUNK, scale: number, h: number):
   return (t.r0 + (t.r1 - t.r0) * f) * scale;
 }
 export type ChopTree = { x: number; y: number; kind: keyof typeof TRUNK; scale: number };
-/** The map trees a chopper can reach: within (node r + 2 slot rings + CHOP_TREE_NEAR) of a wood node. */
+/** The map trees a chopper can use: within (node r + CHOP_SLOTS_M + CHOP_TREE_NEAR) of a wood node. */
 export function chopTrees(trees: readonly number[][], kinds: readonly (keyof typeof TRUNK)[], resources: readonly { kind: string; x: number; y: number; r?: number }[]): ChopTree[] {
   const woods = resources.filter((r) => r.kind === "wood");
   const out: ChopTree[] = [];
   trees.forEach(([x, y, scale], i) => {
-    if (woods.some((w) => Math.hypot(x - w.x, y - w.y) <= (w.r ?? 0) + 4 + CHOP_TREE_NEAR)) out.push({ x, y, kind: kinds[i], scale });
+    if (woods.some((w) => Math.hypot(x - w.x, y - w.y) <= (w.r ?? 0) + CHOP_SLOTS_M + CHOP_TREE_NEAR)) out.push({ x, y, kind: kinds[i], scale });
   });
   return out;
 }
-/** Where a chopper at x, y (server) is drawn: ahead + trunk radius from the nearest trunk within CHOP_TREE_NEAR, on the
- *  line from the tree to x, y, facing the tree (a, degrees, the server's convention). False (out untouched) with no
- *  tree near, or for a model without a measured reach. No allocation (per frame, per chopper). */
-export function chopStand(x: number, y: number, model: string, trees: readonly ChopTree[], out: { x: number; y: number; a: number }): boolean {
+/** This frame's chop stands (x, y pairs), so two choppers never share a side of a trunk. Preallocated; reset() each
+ *  frame before the first chopStand. */
+export class ChopClaims {
+  xy: Float64Array; n = 0;
+  constructor(max = 64) { this.xy = new Float64Array(max * 2); }
+  reset() { this.n = 0; }
+  free(x: number, y: number): boolean {
+    for (let i = 0; i < this.n; i++) if (Math.hypot(this.xy[2 * i] - x, this.xy[2 * i + 1] - y) < CHOP_SEP) return false;
+    return true;
+  }
+  claim(x: number, y: number) {
+    if (this.n * 2 >= this.xy.length) return; // past capacity: unchecked (never at 20 villagers)
+    this.xy[2 * this.n] = x; this.xy[2 * this.n + 1] = y; this.n++;
+  }
+}
+/** Where a chopper at x, y (server) is drawn: ahead + trunk radius from a trunk, facing it (a, degrees, the server's
+ *  convention): of every listed tree and side (the line tree -> x, y, turned round the trunk when `claims` has that
+ *  side taken), the free stand nearest x, y; then claimed. False (out untouched) with no tree listed, every side
+ *  taken, or a model without a measured reach. No allocation (per frame, per chopper). */
+export function chopStand(x: number, y: number, model: string, trees: readonly ChopTree[], out: { x: number; y: number; a: number }, claims: ChopClaims | null = null): boolean {
   const reach = CHOP_REACH[model];
   if (!reach) return false;
-  let best: ChopTree | null = null, bd = CHOP_TREE_NEAR;
+  let best = Infinity, bx = 0, by = 0, ba = 0;
   for (const t of trees) {
-    const d = Math.hypot(t.x - x, t.y - y);
-    if (d <= bd) { bd = d; best = t; }
+    const d = Math.hypot(t.x - x, t.y - y), stand = reach.ahead + trunkRadius(t.kind, t.scale, reach.up);
+    if (Math.abs(d - stand) >= best) continue; // no side of this trunk beats the best stand
+    const a0 = d < 1e-6 ? 0 : Math.atan2(y - t.y, x - t.x);
+    for (let k = 0; k <= 10; k++) {
+      const turn = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2) * CHOP_TURN;
+      const sx = t.x + Math.cos(a0 + turn) * stand, sy = t.y + Math.sin(a0 + turn) * stand;
+      const cost = Math.hypot(sx - x, sy - y);
+      if (cost >= best) continue;
+      if (claims && !claims.free(sx, sy)) continue;
+      best = cost; bx = sx; by = sy; ba = a0 + turn;
+      break; // the sides further round only cost more
+    }
   }
-  if (!best) return false;
-  const stand = reach.ahead + trunkRadius(best.kind, best.scale, reach.up);
-  let dx = x - best.x, dy = y - best.y;
-  if (bd < 1e-6) { dx = 1; dy = 0; bd = 1; } // on the trunk's centre: step out east
-  out.x = best.x + (dx / bd) * stand;
-  out.y = best.y + (dy / bd) * stand;
-  out.a = (Math.atan2(-dy, -dx) * 180) / Math.PI;
+  if (best === Infinity) return false;
+  out.x = bx; out.y = by;
+  out.a = (Math.atan2(-Math.sin(ba), -Math.cos(ba)) * 180) / Math.PI; // facing back along the side, at the trunk
+  claims?.claim(bx, by);
   return true;
 }
 /** Moves a draw offset (o.ox, o.oy) toward tx, ty at CHOP_EASE m/s. */

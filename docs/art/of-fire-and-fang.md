@@ -1980,8 +1980,12 @@ Stand still, plus single frames f025 of the fill.
   tree (`fangLogic.chopStand`, `CHOP_REACH` man 1.08 / 0.87, girl 0.90 / 0.84, `CHOP_CONTACT_S` 0.50, `TRUNK` radii
   as `fangTrees` builds them); the offset eases in and out at 2.5 m/s (`chopEase`, no jump). Draw-only: server
   position and timings unchanged (CA6). No chip, sound or VFX was keyed to 0.67 s (none exists). Vitests in
-  `fangChop.test.ts`: the bit lands on the bark for both bodies, trunk radii match the built kits within 2 cm, every
-  slot of rings 0-1 at each wood node has a trunk in reach.
+  `fangChop.test.ts`: the bit lands on the bark for both bodies, trunk radii match the built kits within 2 cm.
+  Follow-up (coordinator, same day): no 5 m cutoff any more, so no worker swings at the air. A chopper takes the
+  nearest free side of any tree listed within 18 m past a wood node (the farthest slot's nearest tree is 9.2 m away).
+  Stands keep 0.8 m apart (`ChopClaims`, preallocated, reset each frame): a taken side turns round the trunk in 30°
+  steps, else the next tree. Vitest: all 61 slots (rings 0-4) at every wood node chop at once, each bit on a trunk's
+  bark, all stands >= 0.8 m apart.
 
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 
