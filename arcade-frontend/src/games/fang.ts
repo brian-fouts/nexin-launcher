@@ -17,7 +17,7 @@ import { FangScene, MAP } from "./fangScene";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, footprint, nearest, villageOf,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -111,10 +111,18 @@ export default function fang(c: GameCtx): GameClient {
   /** B or the Build tile: opens/shuts the Build popover (key and click handlers only, never state/frame: tech C5). */
   const toggleShop = () => { if (!build || !human()) return; drop(); build.toggle(); paintBuild(); };
   const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village), 0); };
-  const order = (o: string) => {
+  const order = (o: string, shift = false) => {
     if (!human()) return;
     if (o === "ring") c.send({ t: "ring" });
-    else c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
+    else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
+      let v: number | null = null;
+      if (!shift && mouse) {
+        const [w, h] = canvasSize(c.canvas);
+        const p = scene.pick(mouse.x, mouse.y, w, h);
+        if (p) v = villagerAt(seen, p[0], p[1]);
+      }
+      c.send(followAct(shift, v));
+    } else c.send({ t: "order", o, ...(hero ? { x: +hero.x.toFixed(1), y: +hero.y.toFixed(1) } : {}) });
   };
   /** A step 6 act: the server checks reach, night and side (S2); the tile only dims. */
   const act = (k: string) => {
@@ -165,7 +173,7 @@ export default function fang(c: GameCtx): GameClient {
       if (k === "escape") { drop(); build?.close(); return; }
       if (k === "r" && bm.turn()) return;
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
-      if (ORDER_KEYS[k]) { order(ORDER_KEYS[k]); return; }
+      if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
     }
     if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
     keys.add(k);
@@ -243,6 +251,7 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "arrow") { scene.drawBow(e.a); scene.village.shoot(e, now); } // the arrow flies `lo` s later (SOLDIER_LOOSE)
         else if (e.k === "bell") { scene.village.ring(e.b, now); if (side === HUMANS) ui.note("The alarm bell rings: a vampire was seen", "warn", "bell"); }
         else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
+        else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t); } // 6c: the HUD hint slot, never over the view
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {
           const bad = e.starved ? `${e.starved} starved` : e.hungry ? `${e.hungry} hungry` : "";

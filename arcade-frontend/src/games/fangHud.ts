@@ -5,7 +5,7 @@ import type { Hud } from "./hud";
 import { HUMANS, bearing, hudClock, phaseLine } from "./fangLogic";
 import { FANG_ICON, PHASE_FRAME, VAMPIRE_FRAME, VAMPIRE_ICON, bloodTube, xpPips } from "./fangIcons";
 import { spriteCss } from "./shopLogic";
-import { STOCK_ICON, stockCounters, villageRows, type Village } from "./fangVillage";
+import { STOCK_ICON, darkFollowersLine, stockCounters, villageRows, type Village } from "./fangVillage";
 import type { Atlas } from "./shopLogic";
 import type { Resource } from "./hudLogic";
 
@@ -17,6 +17,8 @@ export interface FangMe {
   // own vampire only (step 6, server values): XP into this level and the gap to the next (0 at L8), starving (0 blood),
   // seconds in the sun this exposure, the nest [x, y, area name], and the act under way (feed / drag / cover)
   xp?: number; xp_need?: number; starving?: boolean; sun_t?: number; nest?: [number, number, string]; act?: string;
+  // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
+  fol?: number;
 }
 
 /** The vampire's sun / blood warning for the status box (art 6.4: rust text), or null: burning beats starving. */
@@ -97,6 +99,11 @@ export class FangHud {
     return null;
   }
 
+  /** fx "dark" (step 6c, dusk start): followers outside the light, for the hint slot (held like a placement note). */
+  dark(e: { k: string; n?: number }): string | null {
+    return e.k === "dark" && e.n ? darkFollowersLine(e.n) : null;
+  }
+
   /** The info slot (the bottom panel's hint line, nothing over the view): fed, kill hidden, level, nest bearing. */
   info(text: string | null) { this.hint(text); }
 
@@ -118,7 +125,7 @@ export class FangHud {
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
       text: (me.alive && (burnLine(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
-      ...(village ? { rows: villageRows(village) } : {}) };
+      ...(village ? { rows: villageRows(village, me.fol) } : {}) };
     else s = { title: "Watching" };
     const key = JSON.stringify(s);
     if (key === this.statusKey) return;

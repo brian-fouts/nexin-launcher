@@ -12,10 +12,12 @@ from arcade.games import fang, fang_sun
 from arcade.games import fang_village as fv
 
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
-from .test_fang_village import at, game, open_spot, run, unit, villagers
+from .test_fang_village import at, game, lead, open_spot, run, unit, villagers
 
 
 def place(g, pid="h0", k="wall", x=None, y=None, f=0, **kw):
+    if pid in g.by_pid and g.units[g.by_pid[pid]].side == fang.HUMANS:
+        lead(g, pid)  # 6c: a site needs a worker follower (FO2)
     n = len(g.buildings)
     g.command(pid, {"t": "place", "k": k, "f": f, "x": x, "y": y, **kw})
     return list(g.buildings.values())[-1] if len(g.buildings) > n else None
@@ -308,6 +310,8 @@ async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
     for s in list(socks.values()) + [w]:
         s.sent.clear()
     humans = [p for p in g.by_pid if g.units[g.by_pid[p]].side == fang.HUMANS and p not in g.bots]
+    for pid in humans:
+        lead(g, pid)  # 6c: each placer has a worker follower (FO2)
     spots = [(gx, gy) for gx in range(140, 510, 4) for gy in range(380, 500, 4)]
     k = 0
     for tick in range(200):  # 10 s at 20 Hz, 24 places a second (6 a tick-second per player at the cap: 4)

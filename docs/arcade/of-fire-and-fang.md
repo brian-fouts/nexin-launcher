@@ -1608,6 +1608,22 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    bounded run); a 22-wall ring placed with 4 followers takes ≤ 60 s of placing, each wall paid once; at dusk the
    hint slot warns about followers outside the light.
    *After this step (owner, "in the future"):* choosing which follower does which action.
+   *As built (game-dev 2026-12-18):* a follower is a villager with `leader` = your hero's uid (errand builders stay
+   yours); `me.fol` (own units only) feeds the status slot's "Following you" row. F sends `v` (the worker or soldier
+   within 1.5 m of the cursor's ground point) or none; Shift+F sends `all`. Bad ids are dropped before anything else
+   is answered (S3); the 21st follower and F with nobody free say why in the message line. Acts: place / upgrade /
+   E go to the nearest free worker follower or the end of the shortest queue (`errands`, click order); G / T take the
+   nearest free worker follower out of the group ("Your workers are busy building" when every worker follower is on
+   an errand: not in the plan, a message beats silence). An upgrade is paid at the click and applied when the
+   follower reaches the door; if it falls or the wall goes first, the stone comes back. H with errands: the builder
+   finishes its queue, then goes back to its remembered job (else holds). FO4: a follower steers straight to its
+   slot while a DDA line (<= 30 cells) is clear, else walks the group's one shared path from its farthest visible
+   point; the path is asked again when the hero moved >= 3 m, or (not in FO4, bounded at 1 a second, still <= 1 per
+   hero per tick) when a follower sees none of it. The formation ring is laid out again each 2 m the hero walks
+   (between, it moves with the hero): that took the 6 x 10 load from +0.34 ms to +0.0 ms. Numbers (Mac): FO4 load
+   6 x 10 followers walking 20 s at max load, every follower <= 8 m 3 s after the stop; T1 with them 2.39 ms vs
+   2.42 ms at work; max-load T1 2.63 ms. 1v1 default village, one Fast day: 189 food + water + wood, same as 6b
+   (nobody follows until F). 22 walls with 4 followers: ~7 s of placing, 220 wood paid, all built.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
    (iron plaque, muted emblem, no neon/team colour); last-known greyed, never rings/particles.

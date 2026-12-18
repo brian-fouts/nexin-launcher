@@ -4,6 +4,7 @@
 // rows and footprints (the placement ghost snaps exactly where the server will put it).
 import { spriteCss, type Atlas, type ShopDef, type ShopGroup, type ShopItem } from "./shopLogic";
 import type { Resource } from "./hudLogic";
+import { KIND } from "./fangLogic";
 
 /** The static's kind codes (fang_village.KINDS, same order). */
 export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"] as const;
@@ -46,11 +47,11 @@ export const PICK_KEYS: Record<string, string> = Object.fromEntries(BUILD_SHOP.i
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
 export const ORDERS = [
-  { key: "follow", hot: "F", label: "Follow", desc: "villagers near you follow you" },
-  { key: "gather", hot: "G", label: "Gather", desc: "workers near you gather what you stand by (trees, quarry, river, bushes)" },
-  { key: "build", hot: "E", label: "Build sites", desc: "workers near you finish the building sites" },
-  { key: "hunt", hot: "T", label: "Hunt", desc: "workers near you hunt the deer herd you point at (12 food an animal; a herd hunted out never comes back)" },
-  { key: "hold", hot: "H", label: "Hold", desc: "villagers near you stand here (soldiers by a watchtower climb it)" },
+  { key: "follow", hot: "F", label: "Follow", desc: "the villager under the cursor follows you (or the nearest free one); Shift+F: everyone near you" },
+  { key: "gather", hot: "G", label: "Gather", desc: "a worker who follows you gathers what you stand by (trees, quarry, river, bushes)" },
+  { key: "build", hot: "E", label: "Build sites", desc: "a worker who follows you builds the nearest building site" },
+  { key: "hunt", hot: "T", label: "Hunt", desc: "a worker who follows you hunts the deer herd you point at (12 food an animal; a herd hunted out never comes back)" },
+  { key: "hold", hot: "H", label: "Hold", desc: "your followers go back to their work, or stand here (soldiers by a watchtower climb it)" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
 ] as const;
 export const ORDER_KEYS: Record<string, string> = Object.fromEntries(ORDERS.map((o) => [o.hot.toLowerCase(), o.key]));
@@ -117,9 +118,10 @@ export function stockCounters(v: Village, atlas?: Atlas | null): Resource[] {
   ] as const).map(([key, value, title]) => ({ key, icon: "", value, title, sprite: sprite(key) }));
 }
 
-/** One line for the bottom panel's status rows: villagers, the cap, settlers coming, hungry. */
-export function villageRows(v: Village): [string, string][] {
+/** One line for the bottom panel's status rows: villagers, the cap, settlers coming, your followers (6c), hungry. */
+export function villageRows(v: Village, followers?: number): [string, string][] {
   const rows: [string, string][] = [["Villagers", `${v.alive}/${v.cap}${v.settlers ? ` (+${v.settlers} at dawn)` : ""}`]];
+  if (followers !== undefined) rows.push(["Following you", `${followers}`]);
   if (v.hungry) rows.push(["Hungry", `${v.hungry}: feed them by dawn or they starve`]);
   return rows;
 }
@@ -195,3 +197,24 @@ export function nearest(rows: BuildingRow[], x: number, y: number, kinds: readon
   }
   return best;
 }
+
+/** F's target (step 6c): the worker or soldier under the cursor (within `r` m of the ground point), nearest first;
+ *  null = none (the server then takes the nearest free one). Workers and soldiers are human-side units only. */
+export function villagerAt(units: readonly { uid: number; kind: number; x: number; y: number }[], x: number, y: number, r = 1.5): number | null {
+  let best: number | null = null, bd = r;
+  for (const u of units) {
+    if (u.kind !== KIND.villager && u.kind !== KIND.soldier) continue;
+    const d = Math.hypot(u.x - x, u.y - y);
+    if (d <= bd) { best = u.uid; bd = d; }
+  }
+  return best;
+}
+
+/** The `follow` act (cto FO1): Shift+F = everyone near you (`all`), else the villager under the cursor or none. */
+export function followAct(shift: boolean, v: number | null): Record<string, unknown> {
+  if (shift) return { t: "order", o: "follow", all: true };
+  return v === null ? { t: "order", o: "follow" } : { t: "order", o: "follow", v };
+}
+
+/** Dusk start (game-designer 6c): how many of your followers stand outside every lit pool (the HUD hint slot). */
+export const darkFollowersLine = (n: number) => `${n} of your followers ${n === 1 ? "is" : "are"} outside the light`;
