@@ -890,6 +890,11 @@ box rows above.
   per rock fitted worse (0.99-1.4 m). A1/A2 now split at buckets 12-64 only, 2.0 m crossings each; linked 0-11 and
   65-71 (23/72). SH10 A 10.8 m @23, B 6.0, C 0; B/C 72/72; all 9 spots shaded; walks/kills unchanged; mask 8/8;
   camera-rule test passes (outcrop unchanged).
+- **Roofed Hollow doorway re-check (owner's pick, game-dev 5f9bb80c, `fang_shade.doors()`, layer v4), no data
+  changed:** SH10 A 10.8 m (8-13, > B), B 6.0 m, C 0.0 m. A1/A2 split only at buckets 63-64 (2.0 m crossing each);
+  linked 70/72 (was 23/72). B and C 72/72, all 9 spots shaded 72/72, validator clean. Lanes 3 cells, A1/A2 clear
+  0.33 m. Walks 39.1/35.3/37.8, 51.6/53.6/57.6, 83.7/84.4/81.5 s; kills/night 8.77 / 7.78 / 5.97. SH7 mask 8/8
+  (99.82-99.92%). Timing test `test_fang_tick_at_max_load` passes run alone (fails only at Mac load ~11).
 
 ### Map brief (step 3, level-designer)
 
