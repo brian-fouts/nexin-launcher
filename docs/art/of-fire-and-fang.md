@@ -2486,6 +2486,32 @@ turns into a wide, stiff, panelled shape whenever she moves. It does not hold it
     - At toe-off in carry_* (0.50-0.60 s) and the jog, the trailing boot heel shows briefly behind the hem. The
       cloth itself holds its shape. Flattening the swing foot was tried and gave no visible gain.
 
+**F5 round 2 review (art-director, 2026-12-19, recordings `scratchpad/f5r2/strips`): PASS (pending owner motion check).**
+The skirt now keeps one shape: a slightly flared column that sways with the legs and goes back to the idle column
+without snapping.
+- Jog (side/back/game, 0-3.0 s): hem at the ankle, small sway, centre back closed. Seam 3.00 matches 0.00. No
+  flag/tent flare. Worst flaw: none visible.
+- Walk (side 0-3.0 s): boots show at the front and back of the hem in stride, never through it. Worst flaw: none
+  visible.
+- Carry-water (side 0-1.4 s): no flare. Worst flaw: heel flips up behind the hem at 0.50-0.60 s.
+- Axe-swing/chop/mine/butcher/attack (side/back 0-2.4 s): width held, no crease, no snap back to the idle column.
+  Worst flaw: the trailing boot sits out behind the hem through the swing (0.40-1.10 s). The 3 flipped faces are not
+  visible at strip size.
+- Build (back 0-2.4 s): the hole is gone; no spike. Worst flaw: none visible.
+- Hit (side 0-1.6 s): the staggering front boot shows just ahead of the hem (0.10-0.70 s). Worst flaw: none
+  visible.
+- Fill (side/front 0-4.6 s): drapes over the knees. Worst flaw: the bucket is partly behind the skirt front at
+  1.3-1.7 s. Game-camera occlusion was accepted in F4.
+- Die (side/front/game 0-2.3 s): legs together, skirt one tube, no wedge or underside. Worst flaw: the front view at
+  1.7-2.3 s looks into the hem opening at the feet.
+- Rulings:
+  - (a) Heel showing behind the hem at toe-off (carry_*, jog): accepted. It is a foot under an ankle-length skirt,
+    not through it.
+  - (b) Die front view into the hem opening: accepted. The game camera sees a closed tube with the feet; the opening
+    shows only from a ground-level front view.
+- Owner GIFs: `scratchpad/f5r2/strips/{side,back,game}/{jog,walk,axe-swing,build,die,fill-bucket,carry-water}.gif`.
+  The owner checks live in the Menagerie.
+
 ### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
 
 **Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
