@@ -7,6 +7,7 @@
 import * as THREE from 'three'
 import { createAnimal, type Animal } from 'procedural-animals'
 import { BODY } from './fangBodies'
+import { installDie, installGore } from './fangBeastClips'
 
 export type BeastKind = 'bear' | 'boar' | 'wolf'
 export type BeastLook = 'plain' | 'enchanted' | 'drained'
@@ -49,6 +50,8 @@ export const ENCH_VALUE: Readonly<Record<BeastKind, number>> = { bear: 1.7, boar
 
 /** Seconds from plain to enchanted on a successful ritual (8.3). */
 export const ENCHANT_S = 0.6
+/** Seconds the die clip takes to settle into the carcass pose (the library's slump and roll, then the legs go slack). */
+export const DIE_S = 2.2
 /** The carcass's neck stain across (m): at most 0.5 m (8.4); the bear's is the largest. */
 export const STAIN_SIZE: Readonly<Record<BeastKind, number>> = { bear: 0.22, boar: 0.18, wolf: 0.16 }
 
@@ -178,6 +181,22 @@ export function closeJawWhenDead(animal: Animal) {
   }
 }
 
+/** One fetch of each kind's bake per page (cto RV4 / A3): every creature of a kind reuses the promise (each creature
+ *  builds from its own copy of the bytes, made once at creation, so the shared buffer can never be detached). A failed
+ *  fetch is forgotten, so a later creature tries again. */
+const bakes = new Map<BeastKind, Promise<ArrayBuffer>>()
+export function bakeOf(kind: BeastKind, get: typeof fetch = (...a) => fetch(...a)): Promise<ArrayBuffer> {
+  let p = bakes.get(kind)
+  if (!p) {
+    p = get(beastUrl(kind)).then((r) => { if (!r.ok) throw new Error(`${beastUrl(kind)}: ${r.status}`); return r.arrayBuffer() })
+    p.catch(() => { if (bakes.get(kind) === p) bakes.delete(kind) })
+    bakes.set(kind, p)
+  }
+  return p
+}
+/** Tests: forget the memoized bakes. */
+export function resetBakes() { bakes.clear() }
+
 /** A built creature with its look: `set` picks the look, `update(dt)` eases it (0.6 s into enchanted, at once to the
  *  carcass grade), `carcass()` adds the neck stain under its head on the ground. */
 export class Beast {
@@ -190,7 +209,7 @@ export class Beast {
   /** Loads the bake (or takes its bytes: tests) and builds the creature at `position`. */
   static async create(kind: BeastKind, opts: { position?: THREE.Vector3; heading?: number; ground?: (x: number, z: number) => number; baked?: ArrayBuffer } = {}): Promise<Beast> {
     const { baked, ...rest } = opts
-    const bytes = baked ?? await fetch(beastUrl(kind)).then((r) => { if (!r.ok) throw new Error(`${beastUrl(kind)}: ${r.status}`); return r.arrayBuffer() })
+    const bytes = baked ?? (await bakeOf(kind)).slice(0)
     const animal = await createAnimal(BEASTS[kind].species, { baked: bytes, worker: false, ...rest })
     const base = animal.object.getObjectByName('base') as THREE.Mesh
     const m = base.material as THREE.ShaderMaterial
@@ -199,7 +218,12 @@ export class Beast {
     Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) } })
     m.needsUpdate = true
     closeJawWhenDead(animal)
-    return new Beast(kind, animal, m.uniforms as Uniforms)
+    // 8.2 clips on the creature's own rig: the die ends lying on its side, legs slack (the carcass); the boar gores in place
+    installDie(animal, kind, rest.ground)
+    if (kind === 'boar') installGore(animal)
+    const b = new Beast(kind, animal, m.uniforms as Uniforms)
+    if (rest.ground) b.ground = rest.ground
+    return b
   }
 
   get look(): BeastLook { return this.target.drain > 0 ? 'drained' : this.target.enchant > 0 ? 'enchanted' : 'plain' }
@@ -236,6 +260,12 @@ export class Beast {
   }
 
   ground: (x: number, z: number) => number = () => 0
+
+  /** Plays the die clip (8.2); `now`: jump to its end (a creature first seen as a body: the carcass pose at once). */
+  die(now = false) {
+    void this.animal.play('death')
+    if (now) for (let i = 0; i < DIE_S * 30; i++) this.animal.update(1 / 30)
+  }
 
   private removeStain() {
     if (!this.stain) return

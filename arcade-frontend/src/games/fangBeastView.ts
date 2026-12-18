@@ -3,13 +3,23 @@
 // files (those don't exist): `beastUrl` is the only address a creature asks for.
 import * as THREE from "three";
 import { Beast, type BeastKind, type BeastLook } from "../art/fangBeasts";
-import { isBody, isDrained, toScene, yawOf, type UnitRow } from "./fangLogic";
+import { STATE, isBody, isDrained, toScene, yawOf, type UnitRow } from "./fangLogic";
 
 const KIND_BEAST: Record<number, BeastKind> = { 7: "bear", 8: "boar", 9: "wolf" };
 /** The bake a creature row wears (null: not a creature). */
 export const beastOf = (kind: number): BeastKind | null => KIND_BEAST[kind] ?? null;
 /** The look a creature row shows: a drained carcass, enchanted (the view's "en", K2) or plain. */
 export const beastLook = (u: UnitRow, en: ReadonlySet<number>): BeastLook => isDrained(u.state) ? "drained" : en.has(u.uid) ? "enchanted" : "plain";
+
+/** The clip a creature row asks for this frame (art 8.2), given whether it already lies dead (`dead`) and what it is
+ *  playing (`action`): a body plays die once (at once to the end pose when it was a body before it was ever drawn:
+ *  `fresh`), a body that is no longer one stands up, and an attacking creature hooks/swipes again each time the last
+ *  attack ends (melee range: the clips stay in place). Pure (tests). */
+export function beastClip(state: number, dead: boolean, action: string | null, fresh: boolean): "die" | "die-now" | "stand" | "attack" | null {
+  if (isBody(state)) return dead ? null : fresh ? "die-now" : "die";
+  if (dead) return "stand";
+  return state === STATE.attacking && !action ? "attack" : null;
+}
 
 /** cto RV4 (F1): a creature is animated only inside the camera frustum + this margin (NDC), ... */
 export const VIEW_MARGIN = 1.1;
@@ -25,7 +35,7 @@ export function animateNow(ndc: THREE.Vector3, far2: number, acc: number): "off"
 }
 
 /** A creature's own vectors (made once with it, never per frame: cto RV4 / A1). */
-type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean };
+type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fresh: boolean };
 const NDC = new THREE.Vector3();
 const ZERO = new THREE.Vector3();
 
@@ -52,6 +62,11 @@ export class FangBeastView {
       const at = o.at.set(sx, this.ground(u.x, u.y), sz);
       const look = beastLook(u, en);
       if (b.look !== look) b.set(look);
+      const clip = beastClip(u.state, o.dead, b.animal.state.action, o.fresh);
+      o.fresh = false;
+      if (clip === "die" || clip === "die-now") { o.dead = true; b.die(clip === "die-now"); }
+      else if (clip === "stand") { o.dead = false; void b.animal.play("stand"); }
+      else if (clip === "attack") void b.animal.play("attack");
       o.acc += dt;
       if (camera) {
         const when = animateNow(NDC.copy(at).project(camera), focus ? at.distanceToSquared(focus) : 0, o.acc);
@@ -72,7 +87,7 @@ export class FangBeastView {
 
   private make(u: UnitRow, kind: BeastKind): One {
     const [sx, sz] = toScene(u.x, u.y);
-    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), at: new THREE.Vector3(), v: new THREE.Vector3(), acc: 0, seen: true };
+    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), at: new THREE.Vector3(), v: new THREE.Vector3(), acc: 0, seen: true, dead: false, fresh: true };
     this.ones.set(u.uid, o);
     Beast.create(kind, { position: o.last.clone(), heading: yawOf(u.a), ground: (x, z) => this.ground(x, -z) }).then((b) => {
       if (this.dead || this.ones.get(u.uid) !== o) { b.dispose(); return; }

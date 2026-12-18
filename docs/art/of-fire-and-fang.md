@@ -931,7 +931,7 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
 | idle | head swings, sniffs, weight shifts | roots/grunts, ear flicks | ears turn, tail sways, sits optional | breathing in the flanks; never a frozen statue |
 | walk (1.3-1.6 m/s) | heavy rolling walk, shoulders roll | stiff short steps, head low | loose walk, head level | feet planted, no sliding; head and back react to each step |
 | run / travel | lope at 3.3 m/s | trot/charge at 4.2 m/s, head low, tail up | gallop at 5.0 m/s, tail streams | playback 0.85-1.15 of native; body rises and falls with the gait; tail/fur follow-through |
-| attack | rears or lunges and swipes a forepaw, then bites | low charge, tusk hook upward (head flicks up) | lunge and bite at the throat height of a human, snap back | a clear wind-up, strike and recovery readable from the game camera |
+| attack | rears and swipes a forepaw, then bites (in place) | in-place gore (owner 2026-12-18: no charge): front feet planted, shoulders drop and head goes down, tusk hook upward with a head flick, recoil | lunge and bite at the throat height of a human, snap back (no step forward) | repeats at melee range: no run-up or forward travel, starts and ends on the stand so it loops; a clear wind-up, strike and recovery readable from the game camera |
 | batter (bear, boar) | rears, slams a shoulder into the wall | lowers head, rams with the skull/tusks | — | contact at the wall face (no gap, no clipping through); the body recoils; the wall shakes ~0.1 s and drops debris: wood = splinters, stone = grey dust/chips (pooled, palette brown/grey, short-lived; it is the hit itself, not an indicator) |
 | hit | flinch, head jerks away | squeal recoil, sidestep | yelp crouch | readable in 0.3 s |
 | die | slumps to its side | rolls onto its side, legs kick once | collapses, rolls to its side | ends lying on its side, the pose the carcass uses (8.4); no ground clipping |
@@ -1110,6 +1110,21 @@ mane reads from above and at the game camera, drained grade and closed mouths pa
   pixels at the game camera, so "eyes catch torch light" is judged by the owner in the Menagerie close-up and in the
   full-set night review with the 8.2 clips, not here. Enchanted reads by the coat alone, which is the requirement.
 - Still carried to the 8.2 die clip: the carcass ends on its side, legs relaxed (no wolf on its back, legs up).
+**Built: die clip + boar gore (artist, 2026-12-18; owner: "the bear laying down looks more like floating in a wall sit
+position", "the boar attack is more of a charge").** `fangBeastClips.ts` (shared copy), on each creature's own rig:
+- **Die:** the library's slump and roll onto the side stays; a leg layer on top makes every leg slack over 0.3-1.25 s
+  (soft elbow/knee, wrist/hock and paw a little curled, forelegs a touch forward and hind legs back, pairs staggered)
+  and lays it down: each leg swings about its shoulder/hip until its lowest point rests on the ground, so the upper legs
+  drape down in front of the lower ones instead of sticking out in the air. The boar kicks its hind legs once on the way
+  down. The carcass is this end pose (same drained grade, closed mouth, flat stain). The game now plays die for bodies
+  (straight to the end pose for a body first drawn as one) and repeats attack while a creature attacks.
+- **Boar attack:** the library's 6 m charge is replaced by an in-place 1.0 s gore (feet planted; wind-up 0.3 s, hook at
+  0.52 s with a twist, recoil, back on the stand; bristles and ears up, tail raised). Bear (rear and swipe) and wolf
+  (lunge and bite) already attack in place (measured: no travel), unchanged.
+- Tests: carcass torso and head rest on the ground (≤ 4-5 cm), nothing under it (≥ -3 cm), spine level (< 12°) with the
+  body on its side, every leg rests on the ground and is bent 120-174°, the end pose holds; three attacks in a row stay
+  in place for all three. Renders: `~/nexin-review/fang-carcass/` (die strips side/front/game, carcass from game camera,
+  front, side, top; attack loops).
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { bakeOf, beastUrl, resetBakes } from "../art/fangBeasts";
-import { FAR_M, FangBeastView, VIEW_MARGIN, animateNow, beastLook, beastOf } from "./fangBeastView";
+import { FAR_M, FangBeastView, VIEW_MARGIN, animateNow, beastClip, beastLook, beastOf } from "./fangBeastView";
 import { KIND, MODELS, STATE } from "./fangLogic";
 
 const pub = (url: string) => new URL("../../public" + url, import.meta.url);
@@ -29,6 +29,21 @@ describe("Of Fire and Fang creatures' assets", () => {
     expect(beastLook(u, new Set())).toBe("plain");
     expect(beastLook(u, new Set([4]))).toBe("enchanted");
     expect(beastLook({ ...u, state: STATE.drained }, new Set([4]))).toBe("drained");
+  });
+});
+
+describe("Of Fire and Fang creatures' clips in the game (art 8.2)", () => {
+  it("a body plays die once (its end pose at once when first drawn as a body), stands again if revived", () => {
+    expect(beastClip(STATE.dead, false, null, false)).toBe("die");
+    expect(beastClip(STATE.drained, false, null, true)).toBe("die-now");
+    expect(beastClip(STATE.sinkingDrained, true, "death", false)).toBeNull();
+    expect(beastClip(STATE.idle, true, null, false)).toBe("stand");
+  });
+
+  it("an attacking creature attacks again each time the last attack ends (melee range, in place)", () => {
+    expect(beastClip(STATE.attacking, false, null, false)).toBe("attack");
+    expect(beastClip(STATE.attacking, false, "attack", false)).toBeNull();
+    expect(beastClip(STATE.moving, false, null, false)).toBeNull();
   });
 });
 
@@ -71,9 +86,9 @@ describe("Of Fire and Fang creatures' frame cost (cto RV4)", () => {
     const units = [near, far, off];
     view.update(units, 0.016, new Set());
     await new Promise((r) => setTimeout(r, 0)); // the (failed) loads settle: no beast, nothing drawn
-    const fakes = new Map<number, { animal: { object: THREE.Object3D; follow: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn> }; look: string; set: () => void; update: () => void }>();
+    const fakes = new Map<number, { animal: { object: THREE.Object3D; follow: ReturnType<typeof vi.fn>; update: ReturnType<typeof vi.fn>; play: ReturnType<typeof vi.fn>; state: { action: string | null } }; look: string; set: () => void; update: () => void; die: () => void }>();
     for (const u of units) {
-      const fake = { animal: { object: new THREE.Object3D(), follow: vi.fn(), update: vi.fn() }, look: "plain", set() {}, update() {} };
+      const fake = { animal: { object: new THREE.Object3D(), follow: vi.fn(), update: vi.fn(), play: vi.fn(), state: { action: null } }, look: "plain", set() {}, update() {}, die() {} };
       fakes.set(u.uid, fake);
       (view as unknown as { ones: Map<number, { beast: unknown }> }).ones.get(u.uid)!.beast = fake;
     }
