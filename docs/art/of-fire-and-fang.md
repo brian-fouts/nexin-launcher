@@ -1125,6 +1125,33 @@ position", "the boar attack is more of a charge").** `fangBeastClips.ts` (shared
   body on its side, every leg rests on the ground and is bent 120-174°, the end pose holds; three attacks in a row stay
   in place for all three. Renders: `~/nexin-review/fang-carcass/` (die strips side/front/game, carcass from game camera,
   front, side, top; attack loops).
+
+**Die + attack ruling (art-director, 2026-12-18, 1bd1a69c): FAIL fix=artist.** Reviewed in motion: die, carcass and
+attack loops, side/front/game camera. The game strikes once a second (`STRIKE_S = 1.0` in fang_vampire.py, the first
+strike 1 s after engaging), so every attack loop must land one hit per 1.0 s.
+- **Die, bear: PASS** (owner's "wall sit" is gone). It slumps forward 0.4-1.0 s, rolls onto its side and settles by
+  1.2 s with the legs draped to the ground. No float, no pop in the 0-2.2 s range. Worst: from the game camera the four
+  legs lie straight and parallel, a little stiff. Acceptable.
+- **Die, boar: PASS.** It drops on its forequarters at 0.6 s and rolls onto its side by 1.0 s, legs out and grounded.
+  Worst: none visible (0-2.2 s).
+- **Die, wolf: FAIL (mouth).** The collapse and roll (0.4-0.8 s) read well, but the end pose has the **lips drawn back,
+  with teeth and red gums showing** (carcass-front; die side t ≥ 1.2 s). That breaks the 8.4 rule (mouth closed, no red
+  mouth). Fix: hold the jaw shut once dead, as on the bear and boar, and close the lips over the teeth.
+- **Attack, bear: FAIL (cadence).** It rears and swipes at 1.1-1.45 s and again at 3.95-4.65 s, and stands idle for
+  1.5 s in between, so one visible swipe covers 4-5 game hits. Fix: a **1.0 s in-place loop from all fours**: shoulders
+  rise, one forepaw lifts and rakes forward-down with contact at ~0.45 s, back down by 0.8 s; alternate the paw on each
+  loop; no idle between loops. The rear-up swipe may stay only as a one-shot opener (≤ 1.0 s, contact at ~0.9 s, the
+  first strike). Feet planted, nothing travels.
+- **Attack, boar: FAIL (readability).** The in-place 1.0 s gore fixes the owner's "charge" and the timing is right.
+  From the side, the head dips (0.2-0.4 s) and comes up with the mouth open (0.6 s). From the game camera it reads as
+  a nod or rocking, and the upward hook barely shows. Fix: wind-up with the head low and **turned 25-30° to one side**;
+  strike = **head sweeps up and across ≥ 40°, snout ≥ 30° above level**; the forequarters rise ~0.1 m and the body
+  surges ~0.25 m forward and back (net zero, hind feet planted); contact at ~0.5 s; alternate the side on each loop.
+  Check: the snout's top-down path at the game camera is ≥ 0.4 m.
+- **Attack, wolf: FAIL (target height), cadence OK** (two lunges per 2.15 s ≈ one per 1.1 s; fit it to 1.0 s). It
+  lunges and snaps forward-down at knee height (0.4-0.5 s, 1.5-1.75 s). 8.2 asks for a bite at a human's throat height.
+  Fix: the forelegs lift off in the lunge, and the head rises to ≥ 1.0 m at contact, then drops back. Hind feet stay
+  planted.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
@@ -1767,6 +1794,20 @@ hit up 0.82; attack up 0.55, the cut leads with the edge (0.69); fist 5 cm from 
 floors) runs in the art-check gate (`scripts/art-image.sh`), so an upside-down axe can't reach an art.lock;
 `node scripts/tests/test_art_prop.mjs` (synthetic rigs: right grip passes; upside down, edge back, mid-haft fail).
 
+
+**Ruling (art-director, 2026-12-18, d26d947f): PASS (pending owner motion check).** Reviewed in motion (side/front/game
+strips of every clip, plus the close-ups):
+- **Idle and jog:** the axe is held near the knob with the head up, the edge forward, swinging with the arm. Worst:
+  none visible (0-3 s).
+- **Walk:** carried across the body, the haft diagonal over the chest and the head by the left shoulder (front,
+  0.53/1.67/2.73 s). It reads as a carry, not upside down.
+- **Swing:** the axe goes up over the shoulder, head up and back (0.8 s), and the cut comes down edge first (1.07 s).
+  It recovers head up (1.33-1.6 s). Worst: from the front the axe is hidden behind the body at 0.53 s (the clip's
+  wind-up); not a fault of the prop.
+- **Hit:** the head stays above the fist, readable from the game camera.
+- **Die:** the fist never lets go, and the axe lies flat on the ground beside the hand at the end (3.1-4.3 s). Worst:
+  the haft passes into the coat at the thigh at 0.5-1.6 s. That is minor and not a blocker; F4 or polish may angle it
+  out.
 **Villager axes (not changed; F4 owns them):** `fang-worker` / `fang-worker-girl` carry their axes on `prop_axe` /
 `prop_axeB` bones (shown only in chop / attack / butcher). Head above the hand on average in those clips (up 0.38-0.51),
 not upside down. Noted for F4: the girl's `chop` measures edge . velocity -0.33 at its fastest frames (the cut may
