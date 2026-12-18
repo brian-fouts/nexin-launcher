@@ -694,3 +694,9 @@ hit: requests stay 250m / 128 Mi / 384 Mi. Rulings:
   in a play tick.
 - RV4 (A1, A3, F1) Creatures: no `new THREE.*` per frame (scratch vectors, scratch Matrix4 for the wall shake), one
   `.animal` fetch per kind per page (memoized promise), mixer/animal update only in frustum + 10%, 15 Hz past 60 m.
+- RV2b (cto re-review at ec492344): the memo must survive building changes. `Dyn.add/remove` clear it, so the first
+  search after any build rebuilds 4-5 window buckets in one tick (2.2 ms Mac each at 190 buildings): pick_hide cold
+  11.6 ms Mac / 22.5 ms Pi, warm 0.4-1.9 ms. Fix: rasterize the changed building into every memo array (±1, as for
+  `cnt`/`todo`) instead of clearing, and fill a missing window bucket time-sliced (`todo`, ≤ 25 buildings a tick), never
+  whole inside a bot think. Test: after a build, the next pick_hide at max load ≤ 1.5 ms Mac, and memo == `full(b)`
+  after 100 random builds/destroys.
