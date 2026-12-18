@@ -102,6 +102,27 @@ def sun_damage(level: int, t0: float, t1: float, f: float = 1.0) -> float:
     return SUN_K / level * (SUN_DOUBLE_S / math.log(2)) * (2 ** (t1 / d) - 2 ** (t0 / d))
 
 
+
+def _seg_hits_rect(ax, ay, bx, by, x0, y0, x1, y1) -> bool:
+    """Does the segment a-b touch the rect (Liang-Barsky)?"""
+    t0, t1 = 0.0, 1.0
+    dx, dy = bx - ax, by - ay
+    for p, q in ((-dx, ax - x0), (dx, x1 - ax), (-dy, ay - y0), (dy, y1 - ay)):
+        if p == 0:
+            if q < 0:
+                return False
+            continue
+        r = q / p
+        if p < 0:
+            if r > t1:
+                return False
+            t0 = max(t0, r)
+        else:
+            if r < t0:
+                return False
+            t1 = min(t1, r)
+    return True
+
 class VampireCore:
     """Mixin: works on `fang.Game`'s units, clock, sight and the village (fang_village)."""
 
@@ -316,7 +337,8 @@ class VampireCore:
             if t is None or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R:
                 return False
         else:
-            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R]  # N5: strike reach 2 m
+            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R  # N5: strike reach 2 m
+                    and not self.reach_blocked(u, x)]  # N15: not through a wall or gate
             if not near:
                 return False
             t = min(near, key=lambda x: math.hypot(x.x - u.x, x.y - u.y))
@@ -335,9 +357,34 @@ class VampireCore:
             if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)) and \
                     not (u.side == self.HUMANS_SIDE and x.kind == self.CREATURE):  # humans fight wild beasts too
                 continue
+            if x.post is not None:
+                continue  # N15 (claws too): a posted archer stands 8 m up its tower, out of any blow's reach
             if self.sees(u, x) or self.revealed(u, x):
                 out.append(x)
         return out
+
+    def reach_blocked(self, u, t) -> bool:
+        """N15 (wings and claws, no number changes): a blow never reaches a posted archer (or comes from one), nor
+        goes through a solid building on the line between the two centres; a gate is open (no block) while a human
+        stands in its passage (its footprint)."""
+        if t.post is not None or u.post is not None:
+            return True
+        ax, ay, bx, by = u.x, u.y, t.x, t.y
+        lx, hx, ly, hy = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
+        for b in self.buildings.values():  # called only for a blow in reach (2 m): a few a tick, bbox first
+            if b.x0 > hx or b.x1 < lx or b.y0 > hy or b.y1 < ly or not b.solid or \
+                    not _seg_hits_rect(ax, ay, bx, by, b.x0, b.y0, b.x1, b.y1):
+                continue
+            if b.kind == "gate" and self._gate_open(b):
+                continue
+            return True
+        return False
+
+    def _gate_open(self, b) -> bool:
+        for h in self.near(b.cx, b.cy, max(b.x1 - b.x0, b.y1 - b.y0)):
+            if h.alive and h.side == self.HUMANS_SIDE and b.x0 <= h.x <= b.x1 and b.y0 <= h.y <= b.y1:
+                return True
+        return False
 
     @staticmethod
     def _rect_dist(b, x, y):
@@ -556,6 +603,12 @@ class VampireCore:
                 u.mx, u.my = dx / d, dy / d
             elif ai:
                 u.mx = u.my = 0.0  # N9: a vampire in its nest by day never follows a foe out of the shade
+            return
+        if self.reach_blocked(u, t):  # N15: a posted archer, or a wall / shut gate between: no blow lands
+            if ai:
+                u.target = None  # bots and beasts give it up and pick again (never claw at the wall)
+                if u.state == ATTACKING:
+                    u.state = 0
             return
         if ai:
             u.mx = u.my = 0.0

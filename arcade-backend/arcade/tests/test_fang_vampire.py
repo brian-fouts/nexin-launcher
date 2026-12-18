@@ -925,3 +925,94 @@ def test_done_means_1v1_normal_three_nights_alive_every_dawn_and_no_herd_emptied
         g, (v,), over, dawns, emptied = _done_means_run(1, 3, "normal", seed)
         assert v.alive and len(dawns) == 3 and all(dawns) and not over
         assert not emptied
+
+
+# ------------------------------------------------------------------ N15 (claws too): posted archers and walls block
+def _claw_setup(bot=False):
+    g = fang.Game({}, random.Random(1))
+    assert g.seat("h0", "Hero", fang.HUMANS)
+    if bot:
+        g.add_bot(fang.VAMPIRES)
+    else:
+        assert g.seat("v0", "Vamp", fang.VAMPIRES)
+    g.begin()
+    night(g)
+    v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
+    h = unit(g, "h0")
+    t = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
+    clear_village(g)
+    g.units[t.uid] = t
+    h.x, h.y = FAR[0] + 60, FAR[1]
+    return g, v, t
+
+
+def _place(u, x, y):
+    u.x, u.y, u.mx, u.my, u.path = x, y, 0.0, 0.0, []
+    u.job = ("hold", x, y)
+
+
+def _blows(g, v, t, secs=3.0):
+    hp = t.hp
+    v.target = t.uid
+    v.next_strike = g.t
+    run(g, secs)
+    return hp - t.hp
+
+
+def test_claws_never_reach_an_archer_posted_on_its_tower_from_the_base():
+    g, v, s = _claw_setup()
+    s.kind = fang.SOLDIER
+    cx, cy = FAR
+    bid = g.add_building(cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5, 8.2, kind="tower")
+    g.buildings[bid].post, s.post = s.uid, bid
+    _place(s, cx, cy)
+    _place(v, cx + 1.9, cy)  # against the tower, 1.9 m from the post: inside the 2 m reach
+    g.step(0.05)
+    assert not g.engage(v, tg=s.uid) and not g.engage(v)  # never a target
+    assert g.reach_blocked(v, s)
+    assert _blows(g, v, s) == 0
+
+
+@pytest.mark.parametrize("bot", [False, True])
+def test_claws_never_hit_across_a_single_wall_cell(bot):
+    g, v, t = _claw_setup(bot)
+    cx, cy = FAR
+    _place(t, cx + 1.0, cy)
+    _place(v, cx - 0.9, cy)  # 1.9 m apart: in reach
+    g.step(0.05)
+    assert not g.reach_blocked(v, t)  # open ground: the blow lands
+    g.add_building(cx - 0.8, cy - 1.0, cx + 0.9, cy + 1.0, 2.5, kind="wall")  # one wall cell between them
+    _place(t, cx + 1.0, cy)
+    _place(v, cx - 0.9, cy)
+    assert g.reach_blocked(v, t) and g.reach_blocked(t, v)
+    assert not g.engage(v)  # nothing in reach to pick
+    assert _blows(g, v, t) == 0
+    if bot:
+        assert v.target is None  # a bot gives it up (never claws at the wall)
+
+
+def test_claws_across_a_gate_are_blocked_shut_and_land_through_the_open_passage():
+    g, v, t = _claw_setup()
+    cx, cy = FAR
+    bid = g.add_building(cx - 0.8, cy - 1.0, cx + 0.9, cy + 1.0, 2.5, kind="gate")
+    _place(t, cx + 1.0, cy)  # just behind the shut gate
+    _place(v, cx - 0.9, cy)
+    g.step(0.05)
+    assert g.reach_blocked(v, t)
+    assert _blows(g, v, t) == 0
+    _place(t, cx + 0.5, cy)  # in the passage: the gate stands open for it
+    _place(v, cx - 1.2, cy)
+    assert not g.reach_blocked(v, t)
+    assert _blows(g, v, t) > 0
+    assert g.buildings[bid].kind == "gate"
+
+
+def test_a_vampire_bot_does_not_strike_a_soldier_on_a_tower_it_woke_to():
+    g, v, s = _claw_setup(bot=True)
+    s.kind = fang.SOLDIER
+    cx, cy = FAR
+    bid = g.add_building(cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5, 8.2, kind="tower")
+    g.buildings[bid].post, s.post = s.uid, bid
+    _place(s, cx, cy)
+    _place(v, cx + 1.9, cy)
+    assert _blows(g, v, s, 2.0) == 0 and v.target != s.uid

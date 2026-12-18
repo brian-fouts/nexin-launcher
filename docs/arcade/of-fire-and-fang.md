@@ -986,7 +986,10 @@ arcs not. Every number re-derives by hand from these formulas.
   creatures), never buildings (N10 turtle counter), never the vampire's own creatures, **never a posted archer**
   (it stands 8.2 m up; a vampire against the tower is ~2.0 m from the post, inside 2.2 m, which would kill N8's
   defence), and **not through a wall or gate** (a solid building on the line between the two centres blocks it;
-  a human 1 m behind a 0.6 m wall stays safe, as with claws). Every wing hit goes through `hurt()` like a blow
+  a human 1 m behind a 0.6 m wall stays safe, as with claws). *Built for claws (game-dev, 2026-12-18): `reach_blocked` in
+  fang_vampire: a posted archer is never a melee foe (`_foes`) and never struck; a solid building on the line between
+  the centres stops the blow (a gate only while no human stands in its passage); bots and beasts drop such a target.
+  Applies to every melee blow (both sides); wings reuse it.* Every wing hit goes through `hurt()` like a blow
   (count_hit, kill credit, dmg_log, breaks a burn or build channel; the step 10 R1 lesson).
 - **A press with nothing in reach does nothing and starts no cooldown**; the HUD hint slot says "Nothing in wing
   reach (2.2 m)". Being hit plays the wing flinch and resets no cooldown.
