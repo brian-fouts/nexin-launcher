@@ -839,6 +839,10 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   game-designer's).
 - **Bell knowledge has no position** (the bell payload has no x/y): the bell never makes a plaque.
 
+- **Built (artist, 2026-12-18):** fangIcons `MARKER_EMBLEM` (14 x 14 path data: one-contour fangs, hood with the
+  face open), `MARKER_STYLE` per kind, `markerEmblemSvg`, `compassGlyph(dir)` (16 px, 8 directions). The plaque and
+  its canvas drawing are the game-dev's. 1.4b's hidden model look was already built (fangScene HIDE).
+
 **7.2 HUD info slot lines (bottom panel hint line, text in the system serif)**
 
 - **Bell:** `Bell: vampire seen to the north-east` with a **16 px iron compass glyph** before it whose needle points
@@ -888,6 +892,11 @@ it is sunlit at low sun (the mouth faces south, so a low sun from the south-east
 what looks shaded must be shaded. The dark floor may only cover ground that is in server shade at **every** one of the
 72 buckets; the lip strip that low sun can reach goes back to ordinary rock albedo (mid grey, reads sunlit in sun).
 Re-check with the SH7 mask harness at the dawn/dusk buckets.
+  **Fixed (artist, 2026-12-18):** the floor out to the lip is the ordinary rock colour (`HOLLOW_LIT_FLOOR`, untinted
+  rock); the dark floor (`HOLLOW_DARK_FLOOR`, local z <= -3.4, back to -7.0) only on ground the server shades at all
+  72 buckets at both caves (fangHollowFloor.test, ClientShade over every bucket). Soft wavy fronts, no sawtooth. SH7
+  mask harness: all 8 shares ok, dawn/dusk included. At noon the doorway shows the sunlit rock floor (the server has
+  sun there at noon; a dark doorway at noon would be the same bug).
 
 ### Step 8: Creatures, evidence, nest raids (art parts)
 
