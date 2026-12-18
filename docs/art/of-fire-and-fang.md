@@ -1735,6 +1735,17 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
   - the ~2 px speck near the right ear
   - the boots' tan mud could be darker and wetter
 
+**Polish built (artist, 2026-12-18), awaiting art-director review; rides Deploy B (only fang-soldier-recast).**
+- Coif: roughness 0.87-0.94 (it was a flat 0.94; the gloss came from the review renderer's studio light), and a linen
+  plain weave in the albedo coarse enough to survive the 256 px game atlas (6 px period at 512), plus a soft cloth
+  tooth in the normal map.
+- Speck: it was by the character's left ear (the side seen in the side and 3/4 views), not the right. Cause: 5 stray
+  skin faces and the ear-canal funnel under the hood. Fix: the stray faces now belong to the hood; the funnel is cut
+  out, capped and relaxed. Smoothing alone could not flatten the funnel, because the canal is a tube.
+- Mud: dark wet clay (#3e3427, roughness 0.47) instead of tan, caked solid round the sole with clots higher up.
+- Gates: art-check (allow shas 560fd935b1e4/81986301de0d) and art-pose `--motion` pass; game LOD 3,477 tris,
+  480,420 bytes. Close-ups (EEVEE, which renders roughness): `r3/polish-face.png`, `r3/polish-boots.png`.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
