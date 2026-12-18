@@ -21,6 +21,18 @@ export const MIN_CLIP_SECONDS: number = clips.minSeconds
 /** The frost giant's tint: about -10% red, -7% green, blue kept (plan 2026-12-08 step 12, D5). */
 export const FROST_GIANT_TINT = '#E4EEFF'
 
+/**
+ * TEMPORARY look checkpoints: a new body shown with idle + walk only so the owner judges its look before the full clip
+ * set is built. They are excused attack, hit and die (never move) by the Menagerie clip rule (menagerieClipRule.test.ts)
+ * and the asset gate (scripts/art-check.mjs LOOK_CHECKPOINTS). Each names the step that deletes it.
+ */
+export const LOOK_CHECKPOINTS: Record<string, string> = {
+  'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry',
+}
+/** fang-soldier-recast's bind-pose height (the Menagerie scales the whole bind-pose box, the 2.2 m spear's tip on top):
+ *  2.19 m keeps the man at his built 1.81 m (crown of the head; the kettle helmet tops out at 1.84 m). */
+const RECAST_HEIGHT = 2.19
+
 /** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
 const FANG_BEAST_REVIEW: Record<BeastKind, string> = {
   bear: 'dark brown, ~1.1 m at the hump, reads as mass',
@@ -160,6 +172,11 @@ export const CHARACTERS: Creature[] = [
     review: 'Of Fire and Fang villager (woman), feedback cd20dd7d: her own narrower stroll and an upright hurrying jog, arms loose, idle shifts weight, breathes and looks around', labels: FANG_WORK },
   { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
     review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
+  // F2a look checkpoint (brief docs/art/of-fire-and-fang.md F2a, feedback f589127a + 10c7f47a): the new soldier, Mixamo
+  // "Adam" sculpted broader (shoulders, chest, arms, neck) in Castle Guard 01's quilted sleeves, tunic (re-dyed an oat
+  // linen gambeson), belt and boots, with a linen coif and a forged iron kettle helmet; idle + walk only (LOOK_CHECKPOINTS)
+  { id: 'fang-soldier-recast', species: 'human', name: 'Soldier, new look (Of Fire and Fang)', model: 'fang-soldier-recast', seed: 1, height: RECAST_HEIGHT,
+    review: 'Of Fire and Fang soldier, new look (f589127a, 10c7f47a): a young, fit man with broad shoulders in an oat quilted gambeson, linen coif and dull iron kettle helmet, spear upright in his fist, bow and quiver slung; idle and walk only (look check before the full clip set)' },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },

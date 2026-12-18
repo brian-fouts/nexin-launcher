@@ -28,6 +28,10 @@ try {
     check(`CAPS has ${id} within art-check GAME caps`, !!c && c.tris <= 3500 && c.imagePx <= 256 && c.maxBytes <= 600 * 1024 && c.primitives === 1 && c.materials === 1 && c.keysPerSec <= 30, JSON.stringify(c))
   }
 
+  // F2a: the soldier look checkpoint has its line, within art-check's GAME caps, albedo + one packed texture (CA3)
+  const recast = CAPS['fang-soldier-recast']
+  check('CAPS has fang-soldier-recast within art-check GAME caps', !!recast && recast.tris <= 3500 && recast.imagePx <= 256 && recast.maxBytes <= 600 * 1024 && recast.primitives === 1 && recast.materials === 1 && recast.images <= 2 && recast.joints <= 65 && recast.influences <= 4 && recast.keysPerSec <= 30, JSON.stringify(recast))
+
   // under the caps: passes and prints the numbers
   put('ok', 'fang-hero', glb({ tris: 2700, joints: 34, clips: [['walk', 1]], images: [png(256, 256)] }))
   put('ok', 'fang-worker', glb({ tris: 2500, joints: 35 }))

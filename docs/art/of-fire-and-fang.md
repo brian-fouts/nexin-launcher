@@ -1344,6 +1344,15 @@ rule, ≤ 1024 at most) that will replace the old soldier atlas; the budget test
 10. Budget test line passes and prints tris/joints/image/bytes; art-check passes; credits line present;
     `fang-soldier-recast` carries `review:` (f589127a, 10c7f47a); game and `fang-soldier` unchanged in this step.
 
+**Built (F2a, artist, 2026-12-18), awaiting art-director review:** `fang-soldier-recast` is Adam (body sculpted
+broader before rigging; head and hands kept) in Castle Guard 01's refitted sleeves, tunic, belt and boots, re-dyed
+oat with vertical quilting; coif + lathe-made kettle helmet (100% Head); spear/bow/quiver from the old soldier on
+`prop_*` bones. Skull top 1.81 m, helmet top 1.84 m. Clips: Castle Guard `idle-breathing`, `walk-pro-forward`
+(slowed to 0.87, 1.55 m/s; lean halved; spear arm held in the idle grip, spear upright, butt clear of the ground;
+toe/foot wobble smoothed; lifted 1.6 cm). Game LOD 3478 tris (old soldier 3000), 55 joints, 2 x 256 px webp, 413 KB;
+full 13.1k tris, 1024 px. Known look points for review: quilting stripes strong; the Castle Guard walk keeps
+the left forearm across the belly (Mixamo `walk-standard` is only 1.03 m/s, below the brief's 1.3).
+
 ### Without new downloads (2026-12-18: Mixamo/Sketchfab tokens are missing, F2a blocked)
 
 Every clip and body the F-steps start from is already in the private art image (`loadstone-gaming/art-private`,

@@ -635,5 +635,19 @@
       "rate": 1.1333,
       "loop": true
     }
+  },
+  "fang-soldier-recast": {
+    "idle": {
+      "file": "fang/soldier/F2a/src/idle.glb",
+      "clip": "idle",
+      "scale": 1.0054
+    },
+    "walk": {
+      "file": "fang/soldier/F2a/src/walk.glb",
+      "clip": "walk",
+      "scale": 1.0054,
+      "lift": 0.0165,
+      "rate": 0.8718
+    }
   }
 }

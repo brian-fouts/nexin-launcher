@@ -34,6 +34,11 @@ export const MODEL_CLIPS = JSON.parse(fs.readFileSync(process.env.ART_MODEL_CLIP
  * centaurClips.ts; the dragons' breath on the fly clip, their death fall and their hit recoil in dragonPose.ts. The
  * Menagerie's own rule (menagerieClipRule.test.ts) checks all four kinds as the page plays them, with no exceptions. */
 export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
+/** TEMPORARY look checkpoints (art-director briefs): a new body shipped with idle + walk only so the owner judges its look
+ * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
+ * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
+export const LOOK_CHECKPOINTS = { 'fang-soldier-recast': 'Of Fire and Fang F2a soldier look check; TEMPORARY: F2b moves the new body onto fang-soldier and deletes this entry' }
+const LOOK_KINDS = ['attack', 'hit', 'die']
 
 const MB = 1024 * 1024
 /** F3: full models, characters/*.glb */
@@ -61,6 +66,7 @@ const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with f
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
+const LOOK = LOOK_CHECKPOINTS['fang-soldier-recast']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
@@ -90,6 +96,8 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
+  'characters/fang-soldier-recast.glb': { sha: 'cfc91fb9e37f', rules: ['attack', 'hit', 'die'], reason: LOOK },
+  'characters/game/fang-soldier-recast.glb': { sha: 'a3e37b26e9cc', rules: ['attack', 'hit', 'die'], reason: LOOK },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
@@ -135,7 +143,8 @@ export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
   for (const rel of Object.keys(allow)) if (NEVER_ALLOW.includes(modelId(rel))) errs.push(`ALLOW ${rel}: ${modelId(rel)} must pass, it may never be allowed`)
   for (const [rel, { rules }] of Object.entries(allow)) {
     const kinds = rules.filter((r) => KINDS.includes(r))
-    if (kinds.length && !CLIP_KIND_EXCEPTIONS.includes(modelId(rel))) errs.push(`ALLOW ${rel}: may not excuse ${kinds.join(', ')} (owner rule: move, attack, hit and die are required)`)
+    const look = LOOK_CHECKPOINTS[modelId(rel)] && kinds.every((k) => LOOK_KINDS.includes(k))
+    if (kinds.length && !look && !CLIP_KIND_EXCEPTIONS.includes(modelId(rel))) errs.push(`ALLOW ${rel}: may not excuse ${kinds.join(', ')} (owner rule: move, attack, hit and die are required)`)
   }
   return errs
 }

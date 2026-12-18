@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { createAnimal } from 'procedural-animals'
 import { describe, expect, it } from 'vitest'
-import { ALL, CLIP_KINDS, type Creature } from './menagerieLogic'
+import { ALL, CLIP_KINDS, LOOK_CHECKPOINTS, type Creature } from './menagerieLogic'
 import { WagonActor } from './menagerieWagon'
 import modelClips from './menagerieModelClips.json'
 
@@ -44,11 +44,23 @@ function missingKinds(gaits: string[], actions: string[]): Kind[] {
 
 const rule = (c: Creature, clips: string[]) => { const { gaits, actions } = characterClips(c, clips); return missingKinds(gaits, actions) }
 const creatures = ALL
-const expected = (c: Creature) => CLIP_RULE_EXCEPTIONS[c.id]?.missing ?? []
+/** A TEMPORARY look checkpoint (menagerieLogic LOOK_CHECKPOINTS: idle + walk only) lacks exactly attack, hit and die. */
+const LOOK_MISSING: Kind[] = ['attack', 'hit', 'die']
+const expected = (c: Creature) => CLIP_RULE_EXCEPTIONS[c.id]?.missing ?? (LOOK_CHECKPOINTS[c.id] ? LOOK_MISSING : [])
 
 describe('Menagerie animation rule: move, attack, hit and die for every creature (owner 2026-12-08)', () => {
   it('the exception list is empty (every creature passes)', () => {
     expect(CLIP_RULE_EXCEPTIONS).toEqual({})
+  })
+
+  it('look checkpoints are temporary: only fang-soldier-recast (F2a), it names the step that deletes it, and it moves', () => {
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-soldier-recast'])
+    for (const [id, why] of Object.entries(LOOK_CHECKPOINTS)) {
+      expect(why, id).toMatch(/TEMPORARY: F2b .* deletes this entry/)
+      const c = creatures.find((x) => x.id === id)!
+      expect(c, id).toBeTruthy()
+      expect(rule(c, MANIFEST[c.model!] ?? [])).not.toContain('move')
+    }
   })
 
   it('checks every entry (buildings live in the Stronghold), and the exceptions name real creatures', () => {

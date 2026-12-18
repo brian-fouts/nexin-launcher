@@ -84,6 +84,11 @@ describe('credits', () => {
     // pulled 2026-12-11 (owner): the files still ship in the art image, so the credits stay, marked parked
     for (const c of [w, d]) { expect(c.what).toMatch(/\(parked, not shown\)/); expect(c.usedIn).toMatch(/\(parked, not shown\)/) }
   })
+  it('credits the Of Fire and Fang soldier\'s new look: Adam in Castle Guard 01\'s refitted clothes (F2a)', () => {
+    const c = all.find((x) => x.what.startsWith('Adam and Castle Guard 01'))!
+    expect(c.by).toBe('Adobe Mixamo'); expect(c.url).toBe('https://www.mixamo.com'); expect(c.usedIn).toContain('Menagerie')
+    expect(c.what).toMatch(/gambeson/); expect(c.what).toMatch(/kettle helmet/); expect(c.what).toMatch(/LOD/)
+  })
   it('credits the Scarecrow\'s CC0 textures, authors and what we changed (plan 2026-12-10 step 9)', () => {
     const h = all.find((c) => c.url === 'https://polyhaven.com/a/hessian_230')!
     expect(h.by).toContain('Poly Haven'); expect(h.license).toContain('CC0')
