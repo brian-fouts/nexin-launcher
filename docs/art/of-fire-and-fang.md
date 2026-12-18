@@ -1343,3 +1343,77 @@ rule, ≤ 1024 at most) that will replace the old soldier atlas; the budget test
 9. Height 1.80-1.82 m in the Menagerie next to the hero (1.80) and under the vampire (1.90).
 10. Budget test line passes and prints tris/joints/image/bytes; art-check passes; credits line present;
     `fang-soldier-recast` carries `review:` (f589127a, 10c7f47a); game and `fang-soldier` unchanged in this step.
+
+### Without new downloads (2026-12-18: Mixamo/Sketchfab tokens are missing, F2a blocked)
+
+Every clip and body the F-steps start from is already in the private art image (`loadstone-gaming/art-private`,
+the folder `scripts/art-image.sh` packs; files listed in `matchmaker-frontend/art-sources.json`). All human bodies
+there share the Mixamo skeleton (`mixamorig:*` names), so a clip from one moves to another by bone name. Re-keying,
+retargeting and re-weighting need no token.
+
+| Step | Without a download? | How |
+|---|---|---|
+| F2a/F2b soldier | **No** | needs a new young body (Mixamo or Sketchfab). Waits for the tokens. |
+| **F3 townsfolk gait** | **Yes** | re-key the upper body of the existing `walkpro`, `runstd`, `idle--skin` (`fang/s5/src/pman/`, `pgirl/`); legs and foot sweep stay |
+| F4 chop + fill | **Yes** | chop: the existing overhead axe `chop.glb` re-keyed into a diagonal woodcutter's swing at waist height, or `bbsingle` with feet locked and knees re-keyed (baked in Blender, no runtime IK); fill: Mixamo "Pull Plant (kneeling)" (`fang/s6v/src/pullplant.glb`) and "Kneeling Down" (`kneeldown.glb`), retargeted from the vampire to the peasants, keyed into kneel, dip and lift |
+| F5 dress | **Yes** | Peasant Girl's mesh in the art image: re-weight the skirt, or add ≤ 5 baked helper bones keyed from the thighs |
+| F6 drag | **Yes** | `fang/s6v/src/drag.glb` (Crouch Walking Backwards + Pull Heavy Object, already downloaded) re-keyed: arms up and forward gripping the wrists, body leaning back into the pull; victim drag poses posed by hand in Blender from each body in the image (peasants, soldier, hero, the elk rig for deer) |
+
+If a re-key can't reach a step's Done means, the artist stops and reports which clip needs a download. No
+hand-made stand-in is shipped instead.
+
+### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
+
+**The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
+(Peasant Girl): `idle`, `walk`, `run`. `carry_*` is included only if its arms read as a fighter's. The hero keeps his
+own clips. The soldier is not touched (F2 replaces him).
+
+**What is wrong (live Menagerie, 2026-12-18, Villager):**
+- **Walk ("Walking (pro)"):** a power walk. The elbows are bent ~90 degrees with clenched fists, and the forward fist
+  swings up to head height on every step, like a boxer's guard.
+- **Jog ("Running"):** an athlete's sprint. The torso leans well forward, the fists pump high in front of the chest,
+  and the knees drive up.
+- **Idle:** close to fine (a relaxed stand). Only its hands need checking for the fist grip.
+- The baked fist grip that holds tools (5.7: one baked grip, no finger animation) is also shown when nothing is held.
+
+**Who they are:** poor village folk going about a working day: tired, practical, unhurried, not athletes or soldiers.
+
+**Fix (re-key, no download):**
+- **Walk:** keep the legs and the foot sweep (1.45 m/s planted, playback 0.85-1.15). On the upper body:
+  - elbows soft, 10-25 degrees of bend; forearms hang; hands swing no higher than the front of the belt and no
+    further back than the hip
+  - shoulders down and a little rounded, head level with the gaze ahead (not chin-down), chest neutral
+  - arm swing opposite the legs with a slight lag (follow-through), the amplitude of an everyday stroll
+  - the girl's walk keeps her own narrower step, arms closer in
+- **Jog** (3.0 m/s, the game's travel speed): a working person hurrying, not sprinting.
+  - torso lean 8-12 degrees; elbows ~70-90 degrees, swinging forward and back at waist-to-chest height, never in
+    front of the face; knee lift moderate
+  - the hips and head bob with each step
+- **Hands:** relaxed and half-curled in idle, walk and run when nothing is held: the fingers loosely bent, no tight
+  fist. Use finger keys or a second baked hand pose, within the CA5 size cap. Tool and load clips keep the grip.
+- **Idle:** weight shifting slowly from leg to leg, breathing, a small head turn. No guard, no fists, no squared
+  stance.
+- **carry_*:** check its arm pose in the before recording. If its jog reads as a fighter's, it gets the same torso
+  and lean change. The load stays held as today.
+- **Keep:**
+  - clip names; `CLIP_RATE` and the `walk 1.45`/`run 3.0`/`carry 2.1` planted speeds; no foot slide
+  - Peasant Man and Girl's look and atlas
+  - secondary motion: torso and head react to each step; arms swing loosely with lag; a still torso over moving legs
+    is a FAIL
+
+**Budgets:** CA5: resample + dedup, ≤ 30 keys/s, animation data ≤ +25%, GLB ≤ 1.5x. art-budget gets `fang-worker`
+and `fang-worker-girl` lines (art-check GAME caps). There are no new clips and no renames.
+
+**Done means (F3; art-motion recordings of both bodies, side + front + game camera, before vs after):**
+1. Walk reads as an ordinary person strolling to work: elbows soft, hands no higher than the belt front, no fists, no
+   guard. Nobody would call it a fighter's or a soldier's walk.
+2. Jog reads as a villager hurrying: moderate lean, arms at waist-to-chest height, never in front of the face. It is
+   not a sprint and not a boxer's run.
+3. Idle: relaxed weight shift and breathing; open, loose hands; no squared or guard stance.
+4. Feet planted at walk 1.3-1.6 and jog 3.0 m/s (playback 0.85-1.15); no foot slide; loop seams clean (last frame vs
+   first).
+5. Torso, hips and head react to each step; arms swing with lag; the man and the girl each keep their own gait.
+6. From the game camera, workers read as townsfolk going about their day, clearly unlike the hero and the soldier.
+7. carry_*: no fighter's pump if re-keyed; the load still held in both hands or on the shoulder as before.
+8. Clip names unchanged; art-check and art-budget pass; Menagerie Villager and Villager girl carry `review:` with
+   cd20dd7d.
