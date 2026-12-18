@@ -1697,6 +1697,23 @@ Evidence: side/front/game walk + stand-still strips, frames side f010, front f00
   chain.
 - Keep as is: the walk clip, the face, the helmet, the split hip-weighted skirt weights (only the shape changes).
 
+**Built (F2a-R round 2, artist, 2026-12-18), awaiting art-director review.** Walk clip, face, helmet and the split
+hip-weighted skirt weights are unchanged.
+- Skirt: rebuilt as straight padded panels from the belt, 8° A-line, level hem, a rounded turned-in lip, quilting
+  channels running into the hem, split front and back. No ruffle. Hem at full stride: front-back difference ≤ 3.3 cm.
+- Legs: brown wool hose tubes (#6e604f), girth +10-15% over bare, a knee bump and crease, bloused into straight
+  mid-calf boots.
+- Wear: grime gain at hem/cuffs/elbows ×1.45, boot mud ×1.6 in a light dried-road colour (#9a8463) so it reads
+  against dark leather at Menagerie distance.
+- Coif: a clean oval edge framing the face (cheek to under the chin); the head's lower edge is levelled and the
+  gambeson neck is tucked into a hood-coloured neck, so there is no bare skin; the ears are flattened under the
+  hood.
+- Idle spear hand: pinned by a two-bone arm solve; hand drift 0.134 → 0 m, slide on the shaft 0.089 → 0.001 m,
+  spear butt planted (z 0.020-0.021).
+- Gates: art-check (0 failing; allow shas a3c0e32b4c19/e29dc62a5a8f), art-prop, art-pose `--motion` pass; game LOD
+  3,477 tris, 55 joints, 480,604 bytes. Stage: `~/nexin-art-work/fang/soldier/F2a-R2/stage-matchmaker-only/art`
+  (live art.lock 8f488381 with only the two fang-soldier-recast files swapped).
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
