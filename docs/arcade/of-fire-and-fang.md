@@ -1988,19 +1988,28 @@ chopping and filling, a skirt that holds its shape), and a vampire who pulls a b
   placement change. No numbers, map or server change, so no balance/tuning pass.
 - Sources: Mixamo (private S3, owner-approved pipeline) or CC-BY/CC0 original work only, credited on /credits; no AI,
   no rips. Owner words over reference: human clips on human bodies only.
-- Every changed clip gets a motion review (`scripts/art-motion.py`, 2 views x clip strips, muted Chrome via
-  `scripts/harness.sh`); the art-director says the scope up front if a review is costly. Secondary motion: the body
-  reacts to every step and swing (a still torso over moving legs is a FAIL).
+- **Review method (art-director review 2026-12-18), every art step:** `scripts/art-motion.py <id> --base
+  http://localhost:5173` against the local build before any deploy (muted Chrome via `scripts/harness.sh`): every
+  clip, side + game-camera views, loop seams, and single frames around the fast moments (chop contact, bucket dip,
+  drag step). The art-director's verdict is at best `PASS (pending owner motion check)`; the owner checks live after
+  the deploy. The art-director says the scope up front if a review is costly. Secondary motion: torso and head react
+  to every step and swing, arms swing loosely with lag (a still torso over moving legs is a FAIL).
 - Each touched Menagerie entry gets its `review:` flag back (note: the feedback id) until the owner OKs it live, then
   unflag + deploy. Owner reviews only on the live site.
-- Every art step deploys when its review passes (art rule): `scripts/deploy.sh matchmaker-frontend arcade-frontend`
-  (art.lock is pinned in both), then `scripts/feedback.sh ship <id>` for that step's ids. What's next needs no
-  `updatesData.ts` edit (the accepted items come from the DB). No message, tip or banner is added anywhere.
+- **Deploy cadence (orchestrator decision 2026-12-18: owner rule "skip Docker until the final deploy" for pipeline
+  runs, plus the owner's look checkpoint for a new body):** every step is built and verified natively (vitest, local
+  `art-motion.py`); only **two deploys**, both `scripts/deploy.sh matchmaker-frontend arcade-frontend` (art.lock is
+  pinned in both): **Deploy A** right after F2a, the owner's soldier look checkpoint, carrying everything finished by
+  then (step 1 form, F1, F2a); **Deploy B** one batched deploy after the last step. Each deploy runs
+  `scripts/feedback.sh ship <id>` only for ids fully delivered in it (Deploy A: 86731e4c, 726ee76b; f589127a and
+  10c7f47a ship with Deploy B, after F2b). What's next needs no `updatesData.ts` edit (the accepted items come from
+  the DB). No message, tip or banner is added anywhere.
 
 ### Steps (feedback 2026-12-18)
 
 Each art step runs art-director (brief, written into docs/art/of-fire-and-fang.md "Player feedback 2026-12-18") ->
-artist -> art-director (review on the live Menagerie and a game-camera frame). Tests per step: the art tests that
+artist -> art-director (review with `art-motion.py` on the local build, method above; the owner checks live after
+the deploy that carries it). Tests per step: the art tests that
 pin models and clips (`artVersion.test.ts`, `menagerieModelClips.json` / clip-list tests, `scripts/tests/test_shared_art.sh`,
 `verify-art.sh` in deploy) updated for any new clip names or files; a game-dev code change adds its own vitest.
 Technical requirements: [tech CA1-CA9](../tech/of-fire-and-fang.md#ca-character-art-fixes-feedback-2026-12-18-steps-f1-f6-cto-modeplan-2026-12-18)
@@ -2020,51 +2029,68 @@ Technical requirements: [tech CA1-CA9](../tech/of-fire-and-fang.md#ca-character-
 F1. **Hero arms clear the body (726ee76b).** `fang-hero` (Beast Hunter on the Mixamo rig): every clip (idle, walk,
     run, attack, hit, die; and the die-pose body used for downed heroes) keeps the arms outside the coat and torso
     (shoulder/upper-arm offset per clip or re-weighting of the coat at the armpits, artist's choice). Check: no
-    hand/forearm/upper arm inside the torso in any frame, 2 views. Deploy matchmaker-frontend arcade-frontend; ship 726ee76b.
-F2. **Soldier recast young and buff, helmet fits all round (f589127a, 10c7f47a).** New `fang-soldier` body: a young
-    (20s), broad-shouldered, fit man (Mixamo or CC-BY original), clearly not Peasant Man and not the hero; gambeson
-    tailored to the bigger chest/arms, spear + bow + quiver kept (5.1 props, `SOLDIER_LOOSE`/`SOLDIER_NOCK` re-measured
-    and updated in `fangLogic`/brief if the shoot clip timing changes, with its test, CA6). Kettle helmet re-fitted
-    to the new head and **merged into the soldier mesh, skinned 100% to the head bone, in the same atlas** (CA2; not a
-    separate mesh parented to the bone): no skull through the helmet from front, side, back or above, in every clip.
-    ≤ 4k tris incl. helmet and props, one 1024 atlas that replaces the old soldier atlas (CA3); credits on /credits.
-    **Measure (CA8, ≤ 1 min):** `renderer.info` + a 10 s mixer/skinning timing at the B1 scene (night village, 12
-    actors, 4x CPU throttle): calls ≤ 120, tris ≤ 400k, textures ≤ 96 MB, mixer+skinning ≤ 4 ms, in the Built note.
-    Deploy both frontends; ship f589127a and 10c7f47a.
+    hand/forearm/upper arm inside the torso in any frame, 2 views. Ships in Deploy A (ship 726ee76b).
+F2a. **Soldier look checkpoint: new body + helmet, idle + walk (f589127a, 10c7f47a; ships in Deploy A, not yet
+    marked shipped).** New `fang-soldier` body: a young (20s), broad-shouldered, fit man (Mixamo or CC-BY original),
+    clearly not Peasant Man and not the hero; gambeson tailored to the bigger chest/arms. **Kettle helmet:** kettle
+    shape kept (round crown, wide brim), reads as dull forged iron (metallic, dark, a worn lighter edge on the brim),
+    never a cloth pith/safari helmet; re-fitted to the new head and **merged into the soldier mesh, skinned 100% to
+    the head bone, in the same atlas** (CA2; not a separate mesh parented to the bone): no skull through the helmet
+    from front, side, back or above. Only `idle` and `walk` in this sub-step, on the Menagerie entry with its
+    `review:` flag (f589127a, 10c7f47a). ≤ 4k tris incl. helmet, one 1024 atlas that replaces the old soldier atlas
+    (CA3); credits on /credits. **Deploy A** follows this step (owner look checkpoint).
+F2b. **Soldier full clip set + props (f589127a, 10c7f47a; ships in Deploy B).** Built only after F2a is live (and
+    reworked first if the owner rejects the look). run, attack (spear), shoot, hit, die on the new body; spear + bow
+    + quiver kept (5.1 props, ≤ 4k tris incl. props); helmet clear of the skull in every clip. **Shot:** the shoot
+    clip looses a visible arrow (shaft, head, fletching, ballistic arc, sticks where it lands) at the re-measured
+    `SOLDIER_LOOSE` (and `SOLDIER_NOCK`) in `fangLogic.ts` with its vitest (CA6); no flash, trail or straight line;
+    checked in a local 1 v bots match from the game camera, not only in the Menagerie. **Measure (CA8, ≤ 1 min):**
+    `renderer.info` + a 10 s mixer/skinning timing at the B1 scene (night village, 12 actors, 4x CPU throttle):
+    calls ≤ 120, tris ≤ 400k, textures ≤ 96 MB, mixer+skinning ≤ 4 ms, in the Built note.
 F3. **Villagers move like ordinary townsfolk (cd20dd7d).** `fang-worker` and `fang-worker-girl` idle, walk and run
     (and the jog under `carry_*` if it reads as a fighter's): relaxed everyday clips, upright, arms loose, no guard or
-    combat stance; walk 1.3-1.6 and jog 3.0 m/s with planted feet (playback 0.85-1.15). The hero keeps his own clips.
-    Deploy both frontends; ship cd20dd7d.
+    combat stance; torso and head react to each step, arms swing loosely with lag; no foot slide at walk 1.3-1.6,
+    jog 3.0 and carry 2.1 m/s (playback 0.85-1.15), checked against the Menagerie gait. The hero keeps his own clips.
+    Ships in Deploy B.
 F4. **Villager chop and fill legs fixed (17a6efea, 7d922f12).** `chop` (today a baseball swing) becomes a woodcutter's
     swing with feet planted shoulder-wide, knees soft, no crossed or twisted legs, the axe still meeting the trunk at
     the contact frame (re-measure the 5.7 contact time/distance; update `fangLogic` stand-off constants + test if they
-    move); `fill` (today "pickup") becomes a crouch or kneel at the water with both feet planted, knees bent naturally,
-    bucket dipped and lifted. Both bodies. Deploy both frontends; ship 17a6efea and 7d922f12.
+    move); the legs never cross, including at the follow-through, and torso, head and arms follow the swing with lag;
+    `fill` (today "pickup") becomes a crouch or kneel at the water with both feet planted, knees bent naturally,
+    bucket dipped and lifted. Both bodies. Ships in Deploy B.
 F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt re-weighting or at
     most 5 baked skirt helper bones (≤ 70 bones per skeleton), in the same mesh; no runtime cloth, spring bone or
     physics, no per-frame CPU work (CA2, CA4), so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,
-    carry_*, chop, mine, fill, pick, butcher, build, attack, hit, die), checked on the F3/F4 clips. Deploy both
-    frontends; ship cb7fcb8e.
+    carry_*, chop, mine, fill, pick, butcher, build, attack, hit, die), checked on the F3/F4 clips from the side and
+    the back. Ships in Deploy B.
 F6. **Vampire drags bodies by the arms (7602aa80).** New `hide-drag`: the vampire walks (backward or turned half
     away, leaning into the pull) with both hands gripping the victim's wrists/forearms, arms extended, the body
-    trailing behind on its back with its arms raised to his hands, head and heels on the ground; nothing of the
-    victim at his hips. Animals: hind legs in his hands. The artist bakes a **drag pose per kind** (worker man, worker
+    trailing behind him: **hips and heels on the ground, shoulders lifted, head hanging back between the raised
+    arms** (arms up to his hands); nothing of the victim at his hips. Animals: hind legs in his hands. The artist bakes a **drag pose per kind** (worker man, worker
     girl, soldier, hero, deer hind, stag; within the kind's tri budget). The game-dev draws the dragged body as that
     baked pose **instanced like the 6.3 bodies** (one InstancedMesh per kind and pose, shared material incl. the
     drained swap; no SkeletonUtils clone, no victim mixer, CA7) in `arcade-frontend/src/games/fangScene.ts`, and the
-    Menagerie victim in `menagerieLogic.ts`/page. Placement from a constant grip offset (or one hand bone's
-    `matrixWorld` into module-scope scratch vectors): zero allocations per frame; the body follows the ground height
+    Menagerie victim in `menagerieLogic.ts`/page. **Anchor = the vampire's hand bone `matrixWorld`**, read into
+    module-scope scratch vectors: zero allocations per frame; **secondary motion:** a cheap per-frame pitch + bob of
+    the instanced body's matrix driven by the hand anchor's height and step (no mixer, no vertex work, zero
+    allocations, CA7 holds); a rigid slide is a FAIL; the body follows the ground height
     via the existing heightfield sampler (≤ 1 sample per body per frame, no float, sink ≤ 3 cm). Vitests: grip offset
-    (body origin behind the vampire at arm's reach, gap ≤ 5 cm at the hands), ground-height follow, and the A1
-    allocation test extended to a vampire dragging a body. **Measure (CA8):** as F2, with one vampire dragging, plus
+    (body origin behind the vampire at arm's reach, gap ≤ 5 cm at the hands **in every frame of the drag cycle**,
+    sampled across the whole loop, not one pose), the pitch + bob following the anchor, ground-height follow, and
+    the A1 allocation test extended to a vampire dragging a body. **Measure (CA8):** as F2, with one vampire dragging, plus
     first-visit match download ≤ 15 MB, in the Built note. Server unchanged (3 m in 3 s). Order: art-director brief -> artist ->
-    game-dev -> art-director review. Deploy both frontends; ship 7602aa80.
+    game-dev -> art-director review. Last step: **Deploy B** follows (ships f589127a, 10c7f47a, cd20dd7d, 17a6efea,
+    7d922f12, cb7fcb8e, 7602aa80).
 
 **Done means (verifier, live site, one short pass; art also owner-checked in the Menagerie):**
 - Menagerie Hero (Of Fire and Fang): no arm through the coat or body in idle/walk/run/attack/hit/die.
-- Menagerie Soldier: a young, fit man, not Peasant Man; the helmet covers the head from every orbit angle in every clip.
+- Menagerie Soldier: a young, fit man, not Peasant Man; the iron kettle helmet covers the head from every orbit angle
+  in every clip; in a 1 v bots match the soldier's arrow is visible in flight (shaft, head, arc) and lands.
 - Menagerie Villager and Villager girl: walk/run/idle read as ordinary people; chop and fill have planted, natural
-  legs; the girl's dress keeps its shape in every clip button.
-- Menagerie Vampire "Drag body" and one game frame: the vampire pulls the body behind him by the arms.
+  legs (no crossing at the chop follow-through); the girl's dress stays clear of her legs from the side and the back
+  in every clip button.
+- Vampire "Drag body" watched in motion in the Menagerie and in game: he pulls the body behind him by the arms, hips
+  and heels down, head hanging back, the body pitching and bobbing with his steps (no rigid slide).
+- Every touched Menagerie entry carries its `review:` flag with the feedback id until the owner OKs it.
 - In a 1 v bots match the same looks show from the game camera; nothing new over the 3D view.
 - Of Fire and Fang's What's new lists each headline under its deploy date with the player credit; none left in What's next.

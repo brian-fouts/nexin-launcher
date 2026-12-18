@@ -591,8 +591,8 @@ dependency, bundle growth ≤ 1 KB gzip, no extra GET after a send.
    the thanks line shows the name, a second send POSTs a second time with the new text; two submits while pending
    (button click + Enter in the pitch title) = exactly one POST; fields read-only while pending; an error keeps the
    text; a 429 keeps the text and shows the retry message; game kind keeps its Cancel button and does not call
-   `onClose` on success; the hostile-name test covers the new thanks line (FA3). Deploy
-   `scripts/deploy.sh matchmaker-frontend`, then `scripts/feedback.sh ship 86731e4c` (no `updatesData.ts` edit:
+   `onClose` on success; the hostile-name test covers the new thanks line (FA3). Ships in the Of Fire and Fang feedback plan's
+   **Deploy A** (`scripts/deploy.sh matchmaker-frontend arcade-frontend`, after F2a), then `scripts/feedback.sh ship 86731e4c` (no `updatesData.ts` edit:
    the accepted item is already in Nexin's What's next from the DB).
 
 **Done means** (verifier, matchmaker.loki-console.com, one short pass): menu > Feedback, send one: the thanks line
