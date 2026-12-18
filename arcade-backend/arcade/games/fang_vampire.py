@@ -21,7 +21,7 @@ Numbers not in the N-table (flagged for the game-designer, see the plan's step 6
 NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
 import math
 
-from . import fang_maps
+from . import fang_maps, fang_sun
 from .base import Sightings, num
 
 # --- N6 blood, levels, sun ----------------------------------------------------------------------------------------
@@ -821,8 +821,40 @@ class VampireCore:
         through the light to its prey (archers see a lit vampire at range)."""
         if not self.lights_on():
             return True
+        # cto T1 (6b round 3): only the lit pools that reach the segment can light a sample (a pool is 0 past its R),
+        # so the same samples are tested against those few with the same formula; the far end (the prey) first
+        key = (self.t, len(self.lights))
+        if getattr(self, "_lit_key", None) != key:  # the lit pools, listed once a tick
+            self._lit_key, self._lit = key, [(lx, ly, r) for lx, ly, r, lit in self.lights if lit]
+        bx0, bx1, by0, by1 = min(x0, x1), max(x0, x1), min(y0, y1), max(y0, y1)
+        near = [(lx, ly, r) for lx, ly, r in self._lit
+                if bx0 - r <= lx <= bx1 + r and by0 - r <= ly <= by1 + r
+                and (fang_maps._seg_dist(lx, ly, x0, y0, x1, y1) if (x0, y0) != (x1, y1) else math.hypot(lx - x0, ly - y0)) <= r + 1e-6]
+        if not near:
+            return True
         n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 2))
-        return all(self.torch_light(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) < self.T_DETECT for i in range(n + 1))
+        pool, t = fang_sun.pool, self.T_DETECT
+        # only the samples a near pool can reach (|a + (b - a) i/n - light| <= r, solved for i, one sample of slack)
+        ex, ey = (x1 - x0) / n, (y1 - y0) / n
+        aa = ex * ex + ey * ey
+        idx = set(range(n + 1)) if aa == 0 else set()
+        for lx, ly, r in (near if aa else ()):
+            fx, fy = x0 - lx, y0 - ly
+            bb, cc = 2 * (fx * ex + fy * ey), fx * fx + fy * fy - r * r
+            disc = bb * bb - 4 * aa * cc
+            if disc < 0:
+                disc = 0.0
+            q = math.sqrt(disc)
+            lo, hi = (-bb - q) / (2 * aa), (-bb + q) / (2 * aa)
+            idx.update(range(max(0, math.floor(lo) - 1), min(n, math.ceil(hi) + 1) + 1))
+        for i in sorted(idx, reverse=True):
+            x, y = x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n
+            best = 0.0
+            for lx, ly, r in near:
+                best = max(best, pool(math.hypot(lx - x, ly - y), r))
+            if best >= t:
+                return False
+        return True
 
     def _bot_prey(self, u, mem, humans, blood):
         """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a

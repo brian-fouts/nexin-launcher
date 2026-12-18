@@ -5,6 +5,8 @@ import math
 import random
 import statistics
 
+import platform
+import time
 import pytest
 
 from arcade import catalog
@@ -415,7 +417,67 @@ def test_fang_tick_at_max_load():
           f"pair checks {g.pair_checks}")
     assert g.phase == "night" and len(g.lights) == 32 and len(g.buildings) == 200
     assert sum(1 for u in g.units.values() if u.kind in (fang.VILLAGER, fang.SOLDIER)) == 60
-    assert med <= 20.0
+    assert med <= 20.0  # CI
+    if platform.system() == "Darwin":  # the owner's Mac (cto T1, step 6b round 3: 2.47 ms median when built)
+        assert med <= 4.0
+
+
+def test_dark_way_equals_the_2_m_sampled_torch_light_and_costs_under_0_2_ms_a_think():  # cto T1, step 6b round 3
+    g = max_load()
+    rng = random.Random(5)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+
+    def ref(x0, y0, x1, y1):
+        if not g.lights_on():
+            return True
+        n = max(1, int(math.hypot(x1 - x0, y1 - y0) / 2))
+        return all(g.torch_light(x0 + (x1 - x0) * i / n, y0 + (y1 - y0) * i / n) < g.T_DETECT for i in range(n + 1))
+    assert g.lights_on()
+    for k in range(3000):
+        a = (vx + rng.uniform(-80, 80), vy + rng.uniform(-80, 80))
+        b = a if k % 50 == 0 else (vx + rng.uniform(-80, 80), vy + rng.uniform(-80, 80))
+        assert g._dark_way(*a, *b) == ref(*a, *b), (a, b)
+    thinks, spent = [], []
+    real_prey, real_dark = g._bot_prey, g._dark_way
+
+    def prey(*a, **k):
+        thinks.append(1)
+        return real_prey(*a, **k)
+
+    def dark(*a):
+        t0 = time.perf_counter()
+        out = real_dark(*a)
+        spent.append(time.perf_counter() - t0)
+        return out
+    g._bot_prey, g._dark_way = prey, dark
+    for _ in range(80):
+        g.step(1 / g.TICK)
+    per = 1000 * sum(spent) / max(1, len(thinks))
+    print(f"\nfang dark way: {per:.3f} ms a bot think ({len(thinks)} thinks)")
+    if platform.system() == "Darwin":
+        assert per <= 0.2
+
+
+@pytest.mark.parametrize("side", [fang.HUMANS, fang.VAMPIRES])
+def test_building_sight_on_the_unit_grid_equals_the_plain_loop_and_costs_under_0_3_ms(side):  # cto T1, 6b round 3
+    g = max_load()
+    for _ in range(5):
+        g.step(1 / g.TICK)
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    for k, u in enumerate([u for u in g.units.values() if u.side == fang.VAMPIRES][:6]):  # a few at the village edge
+        u.x, u.y = g._walkable(vx - 60 + 8 * k, vy - 50)
+    g._sight()
+    mem = g.vrows if side == fang.VAMPIRES else g.hrows
+    mem.clear()
+    g._side_sees_buildings(side)  # the grid
+    grid = dict(mem)
+    mem.clear()
+    g._side_sees_buildings(side, only=list(g.buildings.values()))  # every unit of the side, one by one
+    assert grid == mem and 0 < len(mem) < len(g.buildings)
+    ms = sorted(cpu_ms(lambda: g._side_sees_buildings(side)) for _ in range(15))
+    print(f"\nfang building sight side {side}: median {ms[7]:.3f} ms")
+    if platform.system() == "Darwin":
+        assert ms[7] <= 0.3
 
 
 def test_view_sizes_at_max_load():  # N1

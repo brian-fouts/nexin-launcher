@@ -751,8 +751,9 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         self.private = private
         self.ugrid = grid
         self.sight_no += 1
-        if self.sight_no % 5 == 0:
+        if self.sight_no % 5 == 0:  # cto T1: the two sides on different passes
             self._side_sees_buildings(VAMPIRES)
+        elif self.sight_no % 5 == 2:
             self._side_sees_buildings(HUMANS)
 
     def _lit_seen(self, v, t):
@@ -792,13 +793,36 @@ class Game(VampireCore, SunRules, Village, BaseGame):
         building, and once for a new one as it is placed (`only`; `force`: the placer's own site, always in sight)."""
         mem = self.vrows if side == VAMPIRES else self.hrows
         check = only if only is not None else list(self.buildings.values())
-        eyes = [u for u in self.units.values() if u.alive and u.side == side]
         r = SIGHT[side]["night" if self.night() else "day"]
+        if only is None:  # the sight pass: its unit grid (T2) folded to this side's occupied cells, so a building
+            # skips every cell out of its reach and looks only at that side's units in the rest
+            cells = []
+            for (i, j), us in self.ugrid.items():
+                pts = [(u.x, u.y) for u in us if u.side == side and u.alive]
+                if pts:
+                    cells.append((i * GRID, j * GRID, (i + 1) * GRID, (j + 1) * GRID, pts))
+
+            def eyes_near(x, y, reach):
+                r2 = reach * reach
+                for x0, y0, x1, y1, pts in cells:
+                    dx = x0 - x if x < x0 else x - x1 if x > x1 else 0.0
+                    dy = y0 - y if y < y0 else y - y1 if y > y1 else 0.0
+                    if dx * dx + dy * dy > r2:
+                        continue
+                    for ux, uy in pts:
+                        if math.hypot(ux - x, uy - y) <= reach:
+                            return True
+                return False
+        else:
+            eyes = [u for u in self.units.values() if u.alive and u.side == side]
+
+            def eyes_near(x, y, reach):
+                return any(math.hypot(u.x - x, u.y - y) <= reach for u in eyes)
         changed = False
         for b in check:
             reach = r["lit"] if b.light is not None and b.light[3] and self.phase != "day" else r["see"]
             reach += math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2
-            if force or any(math.hypot(u.x - b.cx, u.y - b.cy) <= reach for u in eyes):
+            if force or eyes_near(b.cx, b.cy, reach):
                 snap = (self._vrow(b) if side == VAMPIRES else b.row(), self._light_of(b))
                 if mem.get(b.bid) != snap:
                     mem[b.bid] = snap
@@ -808,7 +832,7 @@ class Game(VampireCore, SunRules, Village, BaseGame):
                 row = mem[bid][0]
                 cx, cy = (row[2] + row[4]) / 2, (row[3] + row[5]) / 2
                 reach = r["see"] + math.hypot(row[4] - row[2], row[5] - row[3]) / 2
-                if any(math.hypot(u.x - cx, u.y - cy) <= reach for u in eyes):
+                if eyes_near(cx, cy, reach):
                     del mem[bid]
                     changed = True
         if changed:

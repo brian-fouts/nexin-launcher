@@ -1515,6 +1515,11 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    K2 fix (cto 6b round 1): the vampire static sends each building as a snapshot of its row taken when a vampire last
    saw it (refreshed on every re-sight, every 5th sight pass), owner uid always 0; unseen progress, HP, solid or stone
    changes neither show nor trigger a resend. Torch lights stay live.
+   Tick cost (cto T1, 6b round 3): the bot's dark-way check tests only the lit pools that reach its line, only the
+   2 m samples inside each pool, far end first (same answer as before, test-checked: 0.09 ms a bot think, was ~2 ms);
+   building sight walks the unit grid folded to the side's occupied cells (0.16-0.20 ms a run, was ~4.7 ms), and
+   the two sides run on different sight passes. **T1 (Mac, max load): median 2.45 ms, max 2.77 ms** (CI <= 20 ms,
+   Mac <= 4 ms asserted).
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):
