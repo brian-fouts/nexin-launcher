@@ -1263,6 +1263,43 @@ clips settle into it by ~1.0 s and hold still. What still fails:
   - `<kind>-<lie|sleep>-head-<face|cheek|cheekB>.png` (2x)
   - `<kind>-<down|up>-strip-0.2s.png` (Lie, then Walk)
 
+**Lying round 5 ruling (art-director, 2026-12-19): FAIL fix=artist.** Local build of c33b8fa9 (vite preview, muted
+Chrome), side + game camera, Stand still -> Walk -> Lie -> Sleep -> Walk (get up) -> Die, 15 fps; plus Sleep from
+standing and get-up from Lie / from Sleep. Evidence: `/Users/bfouts/nexin-review/fang-carcass-r5/ad-review/`.
+The owner's point holds: torso, belly and hips of all three lie on the ground in Lie, Sleep and Carcass. Fixed from
+round 4: the wolf's sleep head (no twist back), closed mouths in Lie, the get-up speed (it rolls belly-down first, then
+pushes: bear about 2.0 s, boar and wolf about 1.4 s), and the lie-down speed (bear about 1.5 s, wolf about 1.1 s).
+The leak fix did not change the standing or walking poses. Boar and wolf frames match the parent build. The bear's
+stand differs only within run-to-run noise.
+1. **Sleep pressed while lying (bear, boar): FAIL.** This is what the game does: a beast lies down, then falls asleep.
+   Within ~0.7 s of Sleep the head rolls face-up: the bear shows the inside of its mouth, with the teeth in rows. The
+   boar's snout and tusks point skyward with the mouth line open, the squealing pig of round 4. It holds for the whole
+   loop, and get-up starts from it. It shows from the game camera too (boar 0.73-4.0 s). Sleep pressed while standing
+   is correct: it keeps Lie's head. The artist's renders only filmed Sleep from standing. Likely cause: during and
+   after the Lie->Sleep crossfade both wrapped defs run `dead()` + `LIE_HEAD` + `onSide`, so the head roll and pitch
+   are applied twice. Fix: the head pose must not depend on how the beast entered Sleep (apply the lying head once,
+   from the combined Lie/Sleep weight). Test: Lie, then Sleep, settled: snout pitch <= 10 deg up, roll as in Lie, jaw
+   shut.
+2. **Boar get-up from that state: FAIL** (follows from 1). At 0.6-0.8 s the head cranes up with the mouth open and
+   red, and the neck and chest swell into a balloon (`boar-getup-from-sleep-f011.png`). Re-check it after fix 1.
+3. **Boar belly-down phase, both ways (lie-down 0.6-0.9 s, get-up 0.5-0.9 s): FAIL.** The head rolls onto its cheek
+   before the body rolls, and the near foreleg folds back into the chest. The neck crumples into a lump, which reads as a
+   broken neck or a somersault (`boar-liedown-f012.png`, `boar-getup-from-lie-f012.png`). Fix: in the belly-down phase
+   the head stays upright and the chin rests forward on the ground. The head roll follows the body's roll weight,
+   not the sink weight (`dead(P, wb)` already applies the death's head roll and limp while the body is still belly
+   down). The forelegs fold under the chest and must not pass through it.
+4. **Wolf get-up, 0.67-0.8 s: FAIL (mesh).** The near hind thigh flips a pale inner-thigh flap outward for 3 frames
+   as the leg gathers (`wolf-getup-f011.png`). Fix: limit the hip twist or spread in the gathered phase so the thigh
+   does not pinch.
+5. **Wolf lying head from the belly side: polish, not blocking.** In Lie and Sleep the Menagerie side camera sees the
+   underside of the head, and the library's dark jaw/cheek hinge gaps from round 3 read as a split mouth
+   (`wolf-lying-head-underside.png`, artist `wolf-sleep-head-face.png`). This is no longer a below-the-chin-only view.
+   Shade the gaps as coat while lying, the way `patchMouth` already does.
+- OK as is: bear lie-down (sinks, then flops onto its side over ~0.3 s, believable for its weight), bear and wolf get-up
+  order and timing, wolf Lie -> Sleep (unchanged head), all three die -> carcass, game-camera reads (on the side, legs
+  out, torso flat).
+- Boar flag stays on until 1-3 pass.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
