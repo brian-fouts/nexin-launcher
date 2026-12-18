@@ -679,3 +679,18 @@ CA8 Measurement (B1, ≤ 1 min each): after F2 and after F6, one `renderer.info`
 CA9 Sources and secrets: Mixamo FBX/GLB come from the private S3 art bucket via the existing pipeline; nothing
    Mixamo-raw is committed or served unprocessed; tokens stay in `~/nexin-art-work/tokens.env` (never in git);
    every new body/clip has its /credits line (CC-BY/CC0/Mixamo) in the same deploy. No new npm/pip dependency.
+
+### Review: steps 8 + 9 (cto, mode=review 2026-12-18, at 36752bcc)
+
+Measured (lab-node-1, Python 3.13, same code): max-load night tick median 4.86 / p99 7.19 ms, day (L5 vampires)
+6.65 / 10.62 ms; tracemalloc peak 4.7 MiB; flee search 1.0 ms a call, 12 at once 11.7 ms in one tick. P1 triggers not
+hit: requests stay 250m / 128 Mi / 384 Mi. Rulings:
+- RV1 (K2) A fx event carries only what its receiver may know: `bhit` goes as `{k, b}`; the attacker id stays on the
+  server. Test: the serialized fx a human gets from a concealed or unseen attacker has no `a`.
+- RV2 (SH4, I2b) A bot's shade-window check costs O(1) a cell: non-live dynamic buckets are built once per
+  (bucket, shade_version) or kept live time-sliced, never rebuilt per `cell_shaded` call (measured 2.2 ms Mac each at
+  190 buildings). `pick_hide` worst case over the 9 nest spots at max load ≤ 1.5 ms Mac (was 30 ms).
+- RV3 One-off bot plans (`bot_ring`, 12-13 ms Mac / ~29 ms Pi) run at match start (inside SH4's ≤ 200 ms start), not
+  in a play tick.
+- RV4 (A1, A3, F1) Creatures: no `new THREE.*` per frame (scratch vectors, scratch Matrix4 for the wall shake), one
+  `.animal` fetch per kind per page (memoized promise), mixer/animal update only in frustum + 10%, 15 Hz past 60 m.
