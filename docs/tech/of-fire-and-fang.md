@@ -212,6 +212,9 @@ I2b (cto step 5 review 2026-12-17, measured on the Mac at 23347d72): a saturated
    now on the budget is time, checked in pytest:
    - a saturated `run()` ≤ 1.5 ms Mac (≈ 4 ms Pi); `BUDGET` is whatever count meets that after the inner loop is made
      cheap (target ≤ 5 µs an expansion Mac: flat index deltas, one passability bytearray per layer, inline corner check)
+   - CI ceiling (cto 2026-12-18, flaky deploy gate): the pytest asserts the median (min of 5 runs per tick) ≤ 3.0 ms
+     and prints a warning above 1.5 ms. 1.5 ms stays the budget; a printed overrun on a quiet Mac is a fix for the
+     next step, not a deploy block. The same rule applies to every Mac timing gate: assert ~2x the budget, print the budget
    - a request to an unreachable goal fails fast: per-request cap ≈ 8 × octile cell distance + 400 expansions (or
      component labels); a walled-off goal finishes (path None) within 2 ticks
    - requests share the budget round-robin (≤ 300 a request a tick), so one long search never blocks the rest

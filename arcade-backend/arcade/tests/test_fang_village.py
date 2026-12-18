@@ -565,20 +565,27 @@ def far_pairs(g, n, seed=3):
     return q, [q.request(rng.choice(walk), rng.choice(walk)) for _ in range(n)]
 
 
-def test_a_saturated_path_tick_costs_at_most_1_5_ms():  # I2b, measured on the Mac
+PATH_TICK_BUDGET_MS = 1.5  # cto I2b: the real budget, Mac (~4 ms Pi); printed, not asserted
+PATH_TICK_CI_MS = 3.0  # cto ruling 2026-12-18: the asserted ceiling, 2x budget, so a busy Mac never blocks a deploy
+#                        (measured 1.55-2.5 ms under load on clean main); a real regression (the 3 000-count era was
+#                        50-70 ms) still fails. Over budget but under the ceiling = a printed warning to fix next step.
+
+
+def test_a_saturated_path_tick_stays_in_budget():  # I2b, measured on the Mac
     g = game()
 
     def scenario():
         q, _ = far_pairs(g, 80)
         q.regions("h")
         return [cpu_ms(q.run) for _ in range(30)]
-    ticks = tickwise_min(scenario, 3)
+    ticks = tickwise_min(scenario, 5)  # the min over 5 runs per tick drops most load noise
     q, _ = far_pairs(g, 80)
     assert all(q.run() == fang_path.BUDGET for _ in range(30))  # every measured tick was saturated
     med = statistics.median(ticks)
     print(f"\nfang path tick: {fang_path.BUDGET} expansions, median {med:.2f} ms "
-          f"({1000 * med / fang_path.BUDGET:.1f} us an expansion)")
-    assert med <= 1.5
+          f"({1000 * med / fang_path.BUDGET:.1f} us an expansion)"
+          + (f"  OVER the {PATH_TICK_BUDGET_MS} ms budget (cto I2b)" if med > PATH_TICK_BUDGET_MS else ""))
+    assert med <= PATH_TICK_CI_MS
 
 
 def long_requests(g, q, n):
