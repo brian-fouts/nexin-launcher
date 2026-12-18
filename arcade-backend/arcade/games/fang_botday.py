@@ -17,6 +17,9 @@ Perception: humans it sees now (its K1 store's live set) and where it last saw t
 import math
 from collections import deque
 
+from . import fang_sun
+from .fang_shade import COVER_R, DOOR_LIP
+
 HIDE_LEVEL = 3
 HIDE_BLOOD = 0.5
 HIDE_SLICES = 6  # buckets (25 s at Normal)
@@ -39,12 +42,35 @@ class BotDay:
     """Mixin on fang.Game (step 9 round 1)."""
 
     def burnt_at(self, x, y) -> bool:
-        from .fang_shade import COVER_R, DOOR_LIP
         for (sx, sy), until in self.burnt.items():
             if until > self.t and (math.hypot(x - sx, y - sy) <= COVER_R or
                                    (abs(x - sx) <= 2.1 and sy - DOOR_LIP <= y <= sy)):
                 return True
         return False
+
+    def _burnt_cells(self) -> set:
+        """RV2: the nav cells burnt_at covers now, once per search (a few dozen cells per burnt nest)."""
+        nav = self.nav
+        out = set()
+        for (sx, sy), until in self.burnt.items():
+            if until <= self.t:
+                continue
+            r = max(COVER_R, 2.1, DOOR_LIP) + nav.cell
+            for j in range(int((sy - r - nav.y0) // nav.cell), int((sy + r - nav.y0) // nav.cell) + 1):
+                for i in range(int((sx - r - nav.x0) // nav.cell), int((sx + r - nav.x0) // nav.cell) + 1):
+                    if 0 <= i < nav.w and 0 <= j < nav.h:
+                        k = j * nav.w + i
+                        if self.burnt_at(*nav.center(k)):
+                            out.add(k)
+        return out
+
+    def _sunny(self, b, burnt=None):
+        """RV2: an O(1) test 'nav cell k is in sun in bucket b, or burnt' (the bucket's arrays read once)."""
+        burnt = self._burnt_cells() if burnt is None else burnt
+        if b is None or not 0 <= b < fang_sun.BUCKETS:
+            return burnt.__contains__  # night: only a burnt nest counts as sun
+        st, dy = self.shade.static.get(b), self.shade.dyn.get(b)
+        return lambda k: not (st[k] or dy[k] > 0) or k in burnt
 
     def bot_exposed(self, u) -> bool:
         """What the vampire knows of its own exposure: a kill of its own still lies unhidden (evidence), or its nest
@@ -161,47 +187,92 @@ class BotDay:
         bl = self.bucket_len()
         return [b for b in (self.bucket_at(self.t + j * bl) for j in range(slices)) if b is not None]
 
-    def _hide_safe(self, u, k, humans, slices=HIDE_SLICES, window=None):
+    def _blocked(self, u, humans):
+        """RV2: the cells no hide may use, marked once per search: < HIDE_CLEAR from a human it sees, < HIDE_CLEAR
+        + half a cell from a cell it saw a human walk in the last TRAIL_S, or a burnt nest's."""
         nav = self.nav
-        buckets = self._window(slices) if window is None else window
-        if any(not self.shade.cell_shaded(b, k) for b in buckets):
+        c = nav.cell
+        out = set()
+
+        def mark(x, y, r, centre_of=None):
+            n = int(math.ceil(r / c)) + 1
+            r2 = r * r
+            i0, j0 = int((x - nav.x0) // c), int((y - nav.y0) // c)
+            for dj in range(-n, n + 1):
+                j = j0 + dj
+                if not 0 <= j < nav.h:
+                    continue
+                dy = dj * c if centre_of is not None else nav.y0 + (j + 0.5) * c - y
+                for di in range(-n, n + 1):
+                    i = i0 + di
+                    if not 0 <= i < nav.w:
+                        continue
+                    dx = di * c if centre_of is not None else nav.x0 + (i + 0.5) * c - x  # trail: cell to cell
+                    if dx * dx + dy * dy < r2:
+                        out.add(j * nav.w + i)
+
+        for h in humans:
+            mark(h.x, h.y, HIDE_CLEAR)
+        for tk in (u.trail or {}):
+            x, y = nav.center(tk)
+            mark(x, y, HIDE_CLEAR + c / 2, centre_of=tk)
+        return out | self._burnt_cells()
+
+    def _hide_safe(self, u, k, humans, slices=HIDE_SLICES, window=None, blocked=None, suns=None):
+        """Shaded for the window's buckets, not burnt, away from the village walls, HIDE_CLEAR from humans it sees
+        and their trail. `blocked` / `suns`: the search's precomputed cells and per-bucket tests (RV2)."""
+        nav = self.nav
+        if k in (self._blocked(u, humans) if blocked is None else blocked):
             return False
         x, y = nav.center(k)
-        if self.burnt_at(x, y):
-            return False
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
         if math.hypot(x - vx, y - vy) <= self.enclosure_r() + VILLAGE_CLEAR:
             return False  # never at the walls: the towers' and the soldiers' ground (all-bot 1v1: shot at dusk)
-        if any(math.hypot(h.x - x, h.y - y) < HIDE_CLEAR for h in humans):
-            return False
-        reach = int(math.ceil(HIDE_CLEAR / nav.cell))
-        j0, i0 = divmod(k, nav.w)
-        for dj in range(-reach, reach + 1):
-            for di in range(-reach, reach + 1):
-                kk = (j0 + dj) * nav.w + i0 + di
-                if kk in (u.trail or {}) and math.hypot(di * nav.cell, dj * nav.cell) < HIDE_CLEAR + nav.cell / 2:
-                    return False
-        return True
+        if suns is None:
+            buckets = self._window(slices) if window is None else window
+            return all(self.shade.cell_shaded(b, k) for b in buckets)
+        return not any(sun(k) for sun in suns)
 
     def pick_hide(self, u, humans, known):
         """The safe hide nearest a human it knows of (>= HIDE_CLEAR, <= HIDE_NEAR from it), reached from where it is
         without a sun run longer than HIDE_HOP; (cell, path cells) or None."""
-        window = self._window(HIDE_SLICES)
+        burnt = self._burnt_cells()
+        suns = [self._sunny(b, burnt) for b in dict.fromkeys(self._window(HIDE_SLICES))]
+        blocked = self._blocked(u, humans)
+
+        nav = self.nav
+        w, c, x0, y0 = nav.w, nav.cell, nav.x0 + nav.cell / 2, nav.y0 + nav.cell / 2
+        bound = [HIDE_NEAR * HIDE_NEAR]  # the best hide so far (squared): a farther cell can't win (same pick)
+        lo2 = HIDE_CLEAR * HIDE_CLEAR
 
         def score(k):
-            x, y = self.nav.center(k)
-            d = min(math.hypot(hx - x, hy - y) for hx, hy in known)
-            return d if HIDE_CLEAR <= d <= HIDE_NEAR and self._hide_safe(u, k, humans, window=window) else None
-        return self.hop_search(u, score, hop=HIDE_HOP)
+            if k in blocked:
+                return None
+            j, i = divmod(k, w)
+            x, y = x0 + i * c, y0 + j * c
+            d2 = math.inf
+            for hx, hy in known:
+                dd = (hx - x) * (hx - x) + (hy - y) * (hy - y)
+                if dd < d2:
+                    d2 = dd
+            if not lo2 <= d2 <= bound[0] or (d2 == bound[0] and bound[1:]):
+                return None
+            if not self._hide_safe(u, k, humans, blocked=blocked, suns=suns):
+                return None
+            bound[:] = [d2, True]
+            return d2
+        return self.hop_search(u, score, hop=HIDE_HOP, burnt=burnt)
 
     def route_ok(self, cells, buckets, hop=None) -> bool:
         """No sun run longer than `hop` (HIDE_HOP) along these cells in any of these buckets (a burnt nest counts as sun)."""
         nav = self.nav
         hop = HIDE_HOP if hop is None else hop
-        for b in buckets:
+        burnt = self._burnt_cells()
+        for b in dict.fromkeys(buckets):
+            sunny = self._sunny(b, burnt)
             run = 0.0
             for k in cells:
-                if not self.shade.cell_shaded(b, k) or self.burnt_at(*nav.center(k)):
+                if sunny(k):
                     run += nav.cell
                     if run > hop:
                         return False
@@ -215,54 +286,63 @@ class BotDay:
         found = self.hop_search(u, lambda k: 0.0 if k == goal else None, stop=True)
         return found[1] if found else None
 
-    def hop_search(self, u, score, stop=False, hop=SAFE_HOP):
+    def hop_search(self, u, score, stop=False, hop=SAFE_HOP, burnt=None):
         """Bounded breadth-first search from the vampire's cell over (cell, sun run so far) states, each visited once (a
         tree: the path back never loops), never with a sun run longer than `hop`; a cell is a goal when it ends in
-        shade and `score` gives a number (lowest wins; `stop`: the first goal). (cell, path cells) or None."""
+        shade and `score` gives a number (lowest wins; `stop`: the first goal). (cell, path cells) or None.
+        RV2: a state is one int (cell * R + sun cells run), the bucket's sun test is read once (O(1) a cell)."""
         nav = self.nav
         start = nav.cell_of(u.x, u.y)
         if start < 0:
             return None
         b0 = self.bucket_at(self.t)
-        s0 = (start, 0.0)
+        day = b0 is not None and 0 <= b0 < fang_sun.BUCKETS  # night: no sun runs at all
+        sh_s, sh_d = (self.shade.static.get(b0), self.shade.dyn.get(b0)) if day else (None, None)
+        burnt = self._burnt_cells() if burnt is None else burnt
+        w, h, walk, gate = nav.w, nav.h, nav.walk, nav.gate
+        last = w * h
+        top = int(hop // nav.cell + 1e-9)  # the longest sun run in cells
+        R = top + 1
+        s0 = start * R
         prev = {s0: None}
-        low = {start: 0.0}  # the shortest sun run a cell was reached with: a longer one is never better
+        low = {start: 0}  # the shortest sun run a cell was reached with: a longer one is never better
         q = deque([s0])
+        push, pop, seen = q.append, q.popleft, low.get
         best = None
         n = 0
         while q and n < HIDE_EXPANSIONS:
-            st = q.popleft()
-            k, run = st
+            st = pop()
+            k, run = divmod(st, R)
             n += 1
-            if run == 0.0 and k != start:
+            if run == 0 and k != start:
                 sc = score(k)
                 if sc is not None and (best is None or sc < best[0]):
                     best = (sc, st)
                     if stop:
                         break
-            j, i = divmod(k, nav.w)
-            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-                ni, nj = i + di, j + dj
-                if not (0 <= ni < nav.w and 0 <= nj < nav.h):
+            i = k % w
+            for nk in (k + 1 if i < w - 1 else -1, k - 1 if i > 0 else -1, k + w, k - w):
+                if nk < 0 or nk >= last or not walk[nk] or gate[nk]:
                     continue
-                nk = nj * nav.w + ni
-                if not nav.walk[nk] or nav.gate[nk]:
+                if day and (not (sh_s[nk] or sh_d[nk]) or nk in burnt):
+                    r = run + 1
+                    if r > top:
+                        continue
+                else:
+                    r = 0
+                if seen(nk, R) <= r:
                     continue
-                sun = b0 is not None and (not self.shade.cell_shaded(b0, nk) or self.burnt_at(*nav.center(nk)))
-                r = run + nav.cell if sun else 0.0
-                if r > hop or low.get(nk, hop + 1.0) <= r:
-                    continue
-                ns = (nk, r)
+                ns = nk * R + r
                 low[nk] = r
                 prev[ns] = st
-                q.append(ns)
+                push(ns)
         if best is None:
             return None
         path, st = [], best[1]
         while st is not None:
-            path.append(st[0])
+            path.append(st // R)
             st = prev[st]
-        return best[1][0], path[::-1]
+        return best[1] // R, path[::-1]
 
     def _hide_strike(self, u, humans, blood):
         """From the hide: a human it sees in shade within reach, under the N12 threat cap and prey rules."""

@@ -78,10 +78,13 @@ class SunRules:
         return acc.to_bytes(n, "big")
 
     def _advance_layers(self):
-        """Keep the current bucket and the window's coming ones live in the dynamic layer; slice the next one."""
+        """Keep the current bucket and the window's coming ones live in the dynamic layer; slice the next one. RV2:
+        live far enough for the vampire bots' day-hide window too (fang_botday.HIDE_SLICES), so their checks never
+        build a bucket in a play tick (one new bucket enters per bucket length, time-sliced, as before)."""
+        from .fang_botday import HIDE_SLICES
         bl = self.bucket_len()
         live = []
-        for j in range(W_BUCKETS + 2):
+        for j in range(max(W_BUCKETS + 2, HIDE_SLICES + 1)):
             b = self.bucket_at(self.t + j * bl)
             if b is not None and b not in live:
                 live.append(b)

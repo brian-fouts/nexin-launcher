@@ -530,6 +530,9 @@ def load_file(m, src=None):
     return [raw[b * size:(b + 1) * size] for b in range(head["buckets"])]
 
 
+MEMO_BUCKETS = 12  # RV2: non-live dynamic bucket arrays kept (a bot's 6-bucket window and the next ones)
+
+
 class DynLayer:
     """The buildings' part of the bucket layers (SH4): a per-cell count array per live bucket. `add` / `remove` touch
     only that building's shadow cells in each live array; `advance` keeps the current bucket and the next ones live,
@@ -542,6 +545,7 @@ class DynLayer:
         self.n = 0  # buildings registered
         self.touched = 0  # cells written by the last add/remove (tests: = the building's shadow cells)
         self.work = 0  # buildings rastered (the per-tick counter in T1)
+        self.memo: dict = {}  # RV2: non-live bucket -> its count array, built once until a building changes
 
     def _keys(self):
         return [k for k in self.s.casters if k[0] == "b"]
@@ -557,6 +561,7 @@ class DynLayer:
 
     def add(self, key):
         self.n += 1
+        self.memo.clear()  # RV2: a building changed: non-live arrays are rebuilt on their next get
         self.touched = 0
         for b, arr in self.cnt.items():
             self.touched += self._raster(arr, key, b, 1)
@@ -565,6 +570,7 @@ class DynLayer:
 
     def remove(self, key):
         self.n -= 1
+        self.memo.clear()
         self.touched = 0
         for b, arr in self.cnt.items():
             self.touched += self._raster(arr, key, b, -1)
@@ -620,11 +626,17 @@ class DynLayer:
         if b in self.todo:
             self._finish(b)
             return self.cnt[b]
+        arr = self.memo.get(b)
+        if arr is not None:
+            return arr  # RV2: O(1) a cell for bots' window checks (was a whole rebuild per cell_shaded call)
         arr = self._fresh()
         if self.n:
             for key in self._keys():
                 for k in self.s.caster_cells(key, fang_sun.bucket_sun(b)):
                     arr[k] += 1
+        if len(self.memo) >= MEMO_BUCKETS:
+            self.memo.pop(next(iter(self.memo)))  # the oldest
+        self.memo[b] = arr
         return arr
 
     def full(self, b):

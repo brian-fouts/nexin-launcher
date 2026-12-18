@@ -268,3 +268,22 @@ def test_a_centimetre_graze_is_not_shade():
     assert not fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, tip + 0.005, 1, 0, 0)
     assert fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, tip - 0.05, 1, 0, 0)
     assert fang_crowns.ray_hits(fang_crowns.CONE, 0, 0, 0, 2, hh, -9, 0, 4.0, 1, 0, 0)
+
+
+def test_a_non_live_dynamic_bucket_is_built_once_until_a_building_changes():  # cto RV2
+    s = fang_shade.Shade(bare())
+    s.add_box(("b", 1), 300.0, 300.0, 304.0, 304.0, 6.0)
+    s.add_box(("b", 2), 320.0, 300.0, 324.0, 304.0, 6.0)
+    b = 30
+    assert b not in s.dyn.cnt and b not in s.dyn.todo
+    first = s.dyn.get(b)
+    assert s.dyn.get(b) is first  # the second read is the memo, not a rebuild
+    for k in range(0, len(first), 97):
+        s.cell_shaded(b, k)
+    assert s.dyn.get(b) is first
+    assert list(first) == list(s.dyn.full(b))
+    s.add_box(("b", 3), 340.0, 300.0, 344.0, 304.0, 6.0)  # a building changes: the memo goes
+    again = s.dyn.get(b)
+    assert again is not first and list(again) == list(s.dyn.full(b))
+    s.remove(("b", 3))
+    assert list(s.dyn.get(b)) == list(first)
