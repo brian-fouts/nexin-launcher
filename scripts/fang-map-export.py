@@ -96,6 +96,8 @@ def shade_samples():
             vals.append(round(1000 * fang_sun.light(night, depth, (torch,))))
         light.append({"night": night, "u": u, "t": t, "torches": on, "v": vals})
     return {"lift": fang_shade_mod().LIFT, "cover_r": fang_shade_mod().COVER_R, "roofed": list(fang_shade_mod().ROOFED),
+            "door": {"models": list(fang_shade.DOOR_MODELS), "lip": fang_shade.DOOR_LIP, "depth": fang_shade.DOOR_DEPTH,
+                     "lane_w": fang_maps.LANE_W, "rects": [list(d) for d in fang_shade.doors(m)]},
             "pool_edge": fang_sun.POOL_EDGE, "light": {k: getattr(fang_sun, k) for k in (
                 "SUN_LIGHT", "SHADE_LIGHT", "DEEP_LIGHT", "MOON_LIGHT", "MOON_SHADE_LIGHT", "T_DETECT")},
             "buckets": fang_sun.BUCKETS, "lights": lights, "sh7": cases, "cl1": light,

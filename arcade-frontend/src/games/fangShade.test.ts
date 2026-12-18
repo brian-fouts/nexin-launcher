@@ -3,8 +3,9 @@
 import { describe, expect, it } from "vitest";
 import map from "./fangMap.json";
 import samples from "./fangShadeSamples.json";
+import maskFx from "./fangShadeMask.json";
 import { CONE, SHADE_MARGIN, rayHits } from "./fangCrowns";
-import { ClientShade, COVER_R, LIFT, ROOFED, maskBand, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
+import { ClientShade, COVER_R, DOOR_DEPTH, DOOR_LIP, DOOR_W, LIFT, ROOFED, doorRects, maskBand, maskCompare, mulberry32, unpackBits, type Box, type ShadeMap } from "./fangShade";
 import { BUCKETS, DEEP_LIGHT, MOON_LIGHT, MOON_SHADE_LIGHT, POOL_EDGE, SHADE_LIGHT, SUN_LIGHT, T_DETECT, light, pool, sunOf } from "./fangSun";
 
 const m = map as unknown as ShadeMap & { play: number[]; village: { x: number; y: number } };
@@ -135,5 +136,32 @@ describe("SH7 mask readout samples where the server does (verifier 6a)", () => {
     const rb = 2 / Math.sqrt(Math.cos(Math.PI / 12)), hh = 5, tip = hh - (SHADE_MARGIN * Math.hypot(hh, rb)) / rb;
     expect(rayHits(CONE, 0, 0, 0, 2, hh, -9, 0, tip + 0.005, 1, 0, 0)).toBe(false);
     expect(rayHits(CONE, 0, 0, 0, 2, hh, -9, 0, tip - 0.05, 1, 0, 0)).toBe(true);
+  });
+});
+
+describe("the Hollow's roofed doorway (owner 2026-12-18)", () => {
+  it("shares the server's numbers and rects (fang_shade.DOOR_*, doors)", () => {
+    expect([samples.door.lip, samples.door.depth, samples.door.lane_w]).toEqual([DOOR_LIP, DOOR_DEPTH, DOOR_W]);
+    expect(doorRects(m).map((r) => r.map((v) => Math.round(v * 1e6) / 1e6))).toEqual(samples.door.rects.map((r) => r.map((v) => Math.round(v * 1e6) / 1e6)));
+    expect(doorRects(m).length).toBe(2);
+  });
+
+  it("is deep shade at all 72 buckets on the client too", () => {
+    const shade = new ClientShade(m);
+    for (const [x0, y0, x1, y1] of doorRects(m)) for (let x = x0; x <= x1 + 1e-9; x += 0.7) for (let y = y0; y <= y1 + 1e-9; y += 0.5)
+      for (let b = 0; b < BUCKETS; b++) expect(shade.depth(x, y, sunOf((b + 0.5) / BUCKETS)), `${x},${y} bucket ${b}`).toBe(2);
+  });
+
+  it("the SH7 harness skip mask holds every doorway cell (roofed covers stay out of the mask compare)", () => {
+    const { x0, y0, w, h, c } = maskFx.grid;
+    const skip = unpackBits(maskFx.covers, w * h);
+    let n = 0;
+    for (const [dx0, dy0, dx1, dy1] of doorRects(m)) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const px = x0 + (i + 0.5) * c, py = y0 + (j + 0.5) * c;
+      if (px < dx0 || px > dx1 || py < dy0 || py > dy1) continue;
+      n++;
+      expect(skip[j * w + i], `${px},${py}`).toBe(1);
+    }
+    expect(n).toBeGreaterThan(2);
   });
 });

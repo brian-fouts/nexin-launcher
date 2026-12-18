@@ -743,6 +743,14 @@ corridor x 209-227.
 The game-dev builds it. Check afterwards (level-designer re-runs SH10): A's worst sunlit gap stays 8-13 m and larger
 than B's 6.0 m. The doorway shade may close the 2.0 m A1/A2 midday crossing (fine); if it pulls A's worst gap below
 8 m, A becomes as safe as B and the near area loses its risk, so a FAIL.
+*As built (game-dev 2026-12-18):* each Hollow doorway,
+lane-wide (4.2 m) from the capstone's lip 3.4 m in (`fang_shade.DOOR_LIP` 5.4 m south of the spot, `DOOR_DEPTH` 3.4,
+up to where the spot's 2 m roofed disk begins), is roofed shade (deep) at every sun position, the same rule as the
+roofed spots (`fang_shade.doors`, in the static layer, the exact query and the SH7 skip mask). The numbers are shared
+with the client (`fangShade.ts` `DOOR_*` / `doorRects`, checked against `fangShadeSamples.json`) so the artist can
+paint that floor dark (in the Hollow model's frame: local z 0 back to -3.4, |x| ≤ 2.1). Why: low sun reached the
+doorway floor, so a dark doorway read as shade where the server had sun; roofing it makes "looks shaded" true at every
+bucket. Level-designer: re-check SH10 and A's day_split with the roofed doorways (layer version 4).
 
 **Nest models (round 3 ruling):** the nest side rocks and crypt walls become server occluders **now** (step 6 fix,
 not after v1): today they look solid and shaded but are walk-through and cast nothing, against the SH7 rule "what

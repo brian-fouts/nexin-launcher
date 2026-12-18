@@ -5,7 +5,9 @@ One caster model (SH2), the only thing shade comes from, the same casters the cl
   - the map's occluder boxes and the placed buildings / palisade runs (boxes standing on the ground at their centre,
     as fangScene places them)
   - roofed nest covers (cave, crypt, cellar, hollow-tree spots): a disk of COVER_R round the spot, shaded (deep) at
-    every sun position
+    every sun position; and each Hollow's doorway (owner 2026-12-18, "roofed doorway"): the lane-wide strip from the
+    capstone's lip DOOR_DEPTH m in (DOOR_LIP .. DOOR_LIP - DOOR_DEPTH m south of the spot), roofed the same way, so the
+    artist paints that floor dark and it is shade at every sun
   - terrain casts nothing on either side in v1 (the client's ground only receives; hills rise <= 4.4 m in the village
     and slopes stay under the walk limit): noted in the plan's step 6a Built note
 
@@ -41,9 +43,15 @@ GATE_M = 0.05
 GATE_DEG = 0.1
 ROOFED = ("cave", "crypt", "cellar", "hollow-tree")  # nest spot kinds with a roof (SH2): shaded at every sun
 COVER_R = 2.0  # a roofed cover's radius round its spot (one nav cell + a body)
+# The Hollow's roofed doorway (owner 2026-12-18): from the lip (local z 0 in fangLand's frame, 5.4 m south of the spot,
+# where the sleeper lies at local z -5.4) DOOR_DEPTH m in, lane-wide (fang_maps.LANE_W): it ends where the spot's
+# COVER_R disk begins, so lip to sleeper is roofed shade without a gap. Shared with the client (fangShade.ts DOOR_*).
+DOOR_MODELS = ("hollow",)
+DOOR_LIP = 5.4
+DOOR_DEPTH = 3.4
 SLICE = 10  # buildings a tick into a coming bucket's dynamic layer (SH4 cap 25; 10 keeps a slicing tick ~0.3 ms Mac)
 TILE = 16.0  # ground min/max tiles: bound a caster's shadow reach by the ground near it
-LAYER_VERSION = 3  # 2: drawn polyhedra + rock ellipsoids (6a); 3: root-hollow ellipsoids (6b); bump when the layer's maths change (the offline file goes stale)
+LAYER_VERSION = 4  # 2: drawn polyhedra + rock ellipsoids (6a); 3: root-hollow ellipsoids (6b); 4: roofed Hollow doorways; bump when the layer's maths change (the offline file goes stale)
 HERE = Path(__file__).resolve().parent
 
 
@@ -94,10 +102,22 @@ def covers(m):
     return [(s["x"], s["y"], COVER_R) for a in m.get("nest_areas", ()) for s in a["spots"] if s["kind"] in ROOFED]
 
 
+def doors(m):
+    """The roofed Hollow doorways of a map: (x0, y0, x1, y1) per spot whose nest model has one (the mouths face due
+    south: the lip is DOOR_LIP m south of the spot, the strip runs DOOR_DEPTH m north from it, lane-wide)."""
+    out = []
+    for a in m.get("nest_areas", ()):
+        for s in a["spots"]:
+            if fang_maps.NEST_MODEL.get(s["kind"]) in DOOR_MODELS:
+                y0 = s["y"] - DOOR_LIP
+                out.append((s["x"] - fang_maps.LANE_W / 2, y0, s["x"] + fang_maps.LANE_W / 2, y0 + DOOR_DEPTH))
+    return out
+
+
 def source_hash(m) -> str:
     """What the static layer depends on: the map and the sun / layer constants (a change makes the file stale)."""
     key = json.dumps([fang_maps.map_hash(m), fang_sun.EL_MIN, fang_sun.EL_MAX, fang_sun.BUCKETS, COVER_R, LIFT,
-                      LAYER_VERSION, list(ROOFED)])
+                      LAYER_VERSION, list(ROOFED), list(DOOR_MODELS), DOOR_LIP, DOOR_DEPTH, fang_maps.LANE_W])
     return hashlib.sha256(key.encode()).hexdigest()[:16]
 
 
@@ -135,6 +155,10 @@ class Shade:
         for cx, cy, r in self.covers:
             for c in self._span(cx - r, cy - r, cx + r, cy + r):
                 self.cover_at.setdefault(c, []).append((cx, cy, r))
+        self.doors = doors(m)
+        for x0, y0, x1, y1 in self.doors:
+            for c in self._span(x0, y0, x1, y1):
+                self.cover_at.setdefault(c, []).append((x0, y0, x1, y1))
         for i, ((tx, ty, _s), c) in enumerate(zip(m["trees"], m["crowns"])):
             _kind, shape, ox, oy, z, rh, rv = c
             cx, cy = tx + ox, ty + oy
@@ -220,8 +244,11 @@ class Shade:
 
     def covered(self, x, y) -> bool:
         """Under a roofed nest cover (shaded at every sun)."""
-        for cx, cy, r in self.cover_at.get((int(x // CELL), int(y // CELL)), ()):
-            if (x - cx) ** 2 + (y - cy) ** 2 <= r * r:
+        for c in self.cover_at.get((int(x // CELL), int(y // CELL)), ()):
+            if len(c) == 3:
+                if (x - c[0]) ** 2 + (y - c[1]) ** 2 <= c[2] * c[2]:
+                    return True
+            elif c[0] <= x <= c[2] and c[1] <= y <= c[3]:  # a roofed doorway
                 return True
         return False
 
@@ -370,7 +397,16 @@ class Shade:
         return mn, mx
 
     def cover_cells(self) -> list:
-        return [k for cx, cy, r in self.covers for k in self._cells_near(cx, cy, r)]
+        out = [k for cx, cy, r in self.covers for k in self._cells_near(cx, cy, r)]
+        for x0, y0, x1, y1 in self.doors:  # a cell is roofed when its centre is in the doorway (as `covered`)
+            c = self.c
+            for j in range(max(0, int((y0 - self.gy0) // c)), min(self.h - 1, int((y1 - self.gy0) // c)) + 1):
+                for i in range(max(0, int((x0 - self.gx0) // c)), min(self.w - 1, int((x1 - self.gx0) // c)) + 1):
+                    k = j * self.w + i
+                    px, py = self.cell_center(k)
+                    if x0 <= px <= x1 and y0 <= py <= y1:
+                        out.append(k)
+        return out
 
     def _cells_near(self, x, y, r):
         c = self.c

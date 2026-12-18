@@ -9,6 +9,20 @@ import { groundAt, type HeightField } from "./fangLogic";
 export const LIFT = 0.05; // fang_shade.LIFT: the ground point sits this far up (no self-hit on the terrain)
 export const COVER_R = 2.0; // fang_shade.COVER_R
 export const ROOFED = ["cave", "crypt", "cellar", "hollow-tree"]; // fang_shade.ROOFED
+/** The Hollow's roofed doorway (owner 2026-12-18; fang_shade.DOOR_*): lane-wide (fang_maps.LANE_W), from the lip
+ *  DOOR_LIP m south of the spot DOOR_DEPTH m in, shade at every sun. In the Hollow model's own frame (fangLand: the
+ *  sleeper at local z -5.4, the mouth toward +z) that is local z 0 back to -3.4, |x| <= 2.1: paint that floor dark. */
+export const DOOR_KINDS = ["cave"]; // spot kinds drawn as the Hollow (fang_maps.NEST_MODEL -> "hollow")
+export const DOOR_LIP = 5.4, DOOR_DEPTH = 3.4, DOOR_W = 4.2;
+/** The roofed doorways of a map: [x0, y0, x1, y1] map metres (fang_shade.doors). */
+export function doorRects(m: Pick<ShadeMap, "nest_areas">): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  for (const a of m.nest_areas ?? []) for (const s of a.spots) if (DOOR_KINDS.includes(s.kind)) {
+    const y0 = s.y - DOOR_LIP;
+    out.push([s.x - DOOR_W / 2, y0, s.x + DOOR_W / 2, y0 + DOOR_DEPTH]);
+  }
+  return out;
+}
 
 export interface ShadeMap {
   world: number[]; height: HeightField; trees: number[][]; crowns: Crown[];
@@ -47,6 +61,7 @@ function boxHits(lo: number[], hi: number[], p: number[], d: number[]): boolean 
 export class ClientShade {
   private casters: Caster[] = [];
   private covers: [number, number][] = [];
+  private doors: [number, number, number, number][] = [];
   constructor(private readonly m: ShadeMap, boxes: Box[] = []) {
     const g = (x: number, y: number) => groundAt(m.height, m.world[0], x, y);
     m.trees.forEach(([tx, ty], i) => {
@@ -69,6 +84,7 @@ export class ClientShade {
     });
     for (const b of boxes) box(...b);
     for (const a of m.nest_areas ?? []) for (const s of a.spots) if (ROOFED.includes(s.kind)) this.covers.push([s.x, s.y]);
+    this.doors = doorRects(m);
   }
 
   /** Casters between the ground at x, y (map axes) and the sun [az, el], counted up to `need`: 0 sun, 1 shade, 2 deep. */
@@ -76,6 +92,7 @@ export class ClientShade {
     const [az, el] = sun;
     if (el <= 0) return need;
     if (this.covers.some(([cx, cy]) => (x - cx) ** 2 + (y - cy) ** 2 <= COVER_R * COVER_R)) return need;
+    if (this.doors.some(([x0, y0, x1, y1]) => x0 <= x && x <= x1 && y0 <= y && y <= y1)) return need;
     const a = (az * Math.PI) / 180, e = (el * Math.PI) / 180;
     const d = [Math.cos(e) * Math.sin(a), Math.cos(e) * Math.cos(a), Math.sin(e)];
     const p = [x, y, groundAt(this.m.height, this.m.world[0], x, y) + LIFT];
