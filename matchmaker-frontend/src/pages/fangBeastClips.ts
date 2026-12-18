@@ -45,8 +45,25 @@ export const KICK = { at: 0.95, dur: 0.45, deg: 34 }
 /** Height of the paw bone over the ground when the paw rests on it (m: the paw's half thickness; standing value). */
 /** Seconds into the death after which the jaw is held at rest (shut). */
 export const JAW_SHUT_S = 0.2
+/** Kinds whose dead mouth is shaded shut (`patchMouth`): the wolf, whose gums (bare skin), mucosa and teeth sit right
+ *  under its lip line. Not the bear and boar: their material 5 is also claws, hooves and tusks. */
+export const MOUTH_SHUT: Readonly<Record<ClipKind, boolean>> = { bear: false, boar: false, wolf: true }
+/** Library material ids inside a mouth: 3 mucosa, 4 bare skin (gums), 5 keratin (teeth); 2 is the dark lip skin. */
+export const MOUTH_MATS = [3, 4, 5] as const, LIP_MAT = 2
+/** The library coat fragment shader with the dead mouth closed: uFangMouth 1 shades the lips (2) and the mouth's
+ *  materials (3-5) as matte coat grey, so the shut mouth reads as muzzle (no black slot, no gum or tooth). */
+export function patchMouth(src: string): string {
+  const a = 'if (painted > 0.5) mat = 2.0;', lip = 'if (painted > 0.5) { alb = eyeAlb;'
+  for (const x of [a, lip]) if (!src.includes(x)) throw new Error(`fangBeastClips: the coat shader no longer has "${x}"`)
+  return src.replace('void main() {', 'uniform float uFangMouth;\nvoid main() {\n  float fangM = 0.0;')
+    .replace(a, `${a}\n  if (uFangMouth > 0.5 && painted < 0.5 && mat > ${LIP_MAT - 0.5} && mat < ${MOUTH_MATS[2] + 0.5}) { mat = ${LIP_MAT}.0; fangM = 1.0; }`)
+    // matte coat grey, not wet black lip: the drained coat's tone (8.4), so the closed mouth reads as the muzzle
+    .replace(lip, `if (fangM > 0.5) { alb = vec3(${MOUTH_GREY.toFixed(3)}) * uFangGrade.x; gRough = 0.85; gSSS = vec3(0.0); gWrap = 0.0; gF0 = vec3(0.02); }\n      ${lip}`)
+}
+/** Linear albedo of the closed dead mouth: the wolf's grey coat. */
+export const MOUTH_GREY = 0.09
 /** Extra jaw closing past rest on the dead (radians about the jaw hinge). */
-export const JAW_SHUT: Readonly<Record<ClipKind, number>> = { bear: 0, boar: 0, wolf: 0.1 }
+export const JAW_SHUT: Readonly<Record<ClipKind, number>> = { bear: 0, boar: 0, wolf: 0.05 }
 export const PAW_H: Readonly<Record<ClipKind, number>> = { bear: 0.1, boar: 0.06, wolf: 0.036 }
 
 const smooth = (a: number, b: number, t: number) => { const x = Math.min(1, Math.max(0, (t - a) / (b - a))); return x * x * (3 - 2 * x) }
@@ -117,7 +134,7 @@ function layLeg(bones: THREE.Bone[], degs: readonly number[], w: number, f: THRE
  * same function the animal was made with). Wraps the animal's update and the render step that uploads its bones, so the
  * legs are laid once per update, after the library posed the body and before the GPU sees it.
  */
-export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0) {
+export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0, mouth?: { value: unknown }) {
   const a = animal as unknown as { update(dt: number): unknown; render: { update(): unknown } }
   const by = bonesOf(animal)
   const chains = LEG_CHAINS.map((c) => ({ fore: c.fore, bones: c.bones.map((n) => by[n]) }))
@@ -132,6 +149,8 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   a.update = (dt: number) => {
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
     st.dead = dead
+    // the dead mouth's gums, mucosa and teeth shaded as dark lip skin (round 2 ruling: the wolf's lip line showed them)
+    if (mouth) mouth.value = dead && MOUTH_SHUT[kind] && st.t + dt > JAW_SHUT_S ? 1 : 0
     if (dead) { st.t += dt; st.w = smooth(SLACK_FROM, SLACK_TO, st.t) }
     else { st.t = 0; st.w = Math.max(0, st.w - dt / 0.5) }
     st.fresh = true

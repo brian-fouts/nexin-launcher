@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import { createAnimal, type Animal } from 'procedural-animals'
 import { BODY } from './fangBodies'
-import { installAttack, installDie } from './fangBeastClips'
+import { installAttack, installDie, patchMouth } from './fangBeastClips'
 
 export type BeastKind = 'bear' | 'boar' | 'wolf'
 export type BeastLook = 'plain' | 'enchanted' | 'drained'
@@ -213,14 +213,14 @@ export class Beast {
     const animal = await createAnimal(BEASTS[kind].species, { baked: bytes, worker: false, ...rest })
     const base = animal.object.getObjectByName('base') as THREE.Mesh
     const m = base.material as THREE.ShaderMaterial
-    m.fragmentShader = patchCoat(m.fragmentShader)
+    m.fragmentShader = patchMouth(patchCoat(m.fragmentShader))
     m.vertexShader = patchCoatVertex(m.vertexShader)
-    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) } })
+    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) }, uFangMouth: { value: 0 } })
     m.needsUpdate = true
     closeJawWhenDead(animal)
     // 8.2 clips on the creature's own rig: the die ends lying on its side, legs slack, mouth shut (the carcass); the
     // attack is a 1.0 s in-place loop, one per game strike
-    installDie(animal, kind, rest.ground)
+    installDie(animal, kind, rest.ground, m.uniforms.uFangMouth)
     installAttack(animal, kind)
     const b = new Beast(kind, animal, m.uniforms as Uniforms)
     if (rest.ground) b.ground = rest.ground

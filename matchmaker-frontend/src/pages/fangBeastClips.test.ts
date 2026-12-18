@@ -3,7 +3,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, DIE_S, type BeastKind } from './fangBeasts'
-import { ATTACKS, ATTACK_S, JAW_SHUT, trackAt } from './fangBeastClips'
+import { ATTACKS, ATTACK_S, JAW_SHUT, LIP_MAT, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -155,6 +155,62 @@ describe('dead mouth shut (ruling: the dead wolf showed teeth and red gums)', ()
     expect(moved / dead.length).toBeLessThan(k === 'wolf' ? 0.3 : 1) // the shut jaw itself moves on the wolf
     b.dispose()
   }, 30000)
+})
+
+/** A close-up of the head on the CPU: the skinned base mesh rasterised (orthographic, z-buffered) along `dir`, 0.5 m
+ *  across, each pixel holding the library material id the GPU shades it with (`mouthShut`: uFangMouth's override). */
+function headCloseup(b: Beast, dir: THREE.Vector3, mouthShut: boolean, px = 220) {
+  const g = (b.animal.object.getObjectByName('base') as THREE.Mesh).geometry
+  const vs = skinned(b), T = g.attributes.aTint, idx = g.index!
+  const c = at(b, 'head').lerp(mouth(b), 0.5)
+  const f = dir.clone().normalize(), u = Math.abs(f.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)
+  const r = new THREE.Vector3().crossVectors(u, f).normalize(); u.crossVectors(f, r)
+  const P = vs.map(({ p }) => { const d = p.clone().sub(c); return [(d.dot(r) / 0.5 + 0.5) * px, (d.dot(u) / 0.5 + 0.5) * px, -d.dot(f)] })
+  const zb = new Float32Array(px * px).fill(Infinity), id = new Int8Array(px * px).fill(-1)
+  for (let t = 0; t < idx.count; t += 3) {
+    const [i0, i1, i2] = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)]
+    let m = Math.round(T.getW(i0))
+    if (mouthShut && (MOUTH_MATS as readonly number[]).includes(m)) m = LIP_MAT
+    const [a, bb, cc] = [P[i0], P[i1], P[i2]]
+    const area = (bb[0] - a[0]) * (cc[1] - a[1]) - (bb[1] - a[1]) * (cc[0] - a[0])
+    if (Math.abs(area) < 1e-9) continue
+    for (let y = Math.max(0, Math.floor(Math.min(a[1], bb[1], cc[1]))); y <= Math.min(px - 1, Math.ceil(Math.max(a[1], bb[1], cc[1]))); y++)
+      for (let x = Math.max(0, Math.floor(Math.min(a[0], bb[0], cc[0]))); x <= Math.min(px - 1, Math.ceil(Math.max(a[0], bb[0], cc[0]))); x++) {
+        const w1 = ((x - a[0]) * (cc[1] - a[1]) - (y - a[1]) * (cc[0] - a[0])) / area, w2 = ((bb[0] - a[0]) * (y - a[1]) - (bb[1] - a[1]) * (x - a[0])) / area, w0 = 1 - w1 - w2
+        if (w0 < 0 || w1 < 0 || w2 < 0) continue
+        const z = w0 * a[2] + w1 * bb[2] + w2 * cc[2], k = y * px + x
+        if (z < zb[k]) { zb[k] = z; id[k] = m }
+      }
+  }
+  return id
+}
+
+describe('dead wolf mouth: no tooth or gum shows (round 2 ruling, lips drawn back)', () => {
+  it('close-ups of the carcass head (front, both sides, top, under the chin) show no mouth, gum or tooth pixels', async () => {
+    const b = await carcass('wolf')
+    const sk = skOf(b), hm = sk.byName.head.matrixWorld
+    const f = snout(b), side = new THREE.Vector3().setFromMatrixColumn(hm, 0).normalize()
+    const down = new THREE.Vector3().crossVectors(f, side).normalize()
+    const views = { front: f.clone().negate(), sideA: side, sideB: side.clone().negate(), top: new THREE.Vector3(0, -1, 0), chin: down }
+    const bad = (shut: boolean) => Object.fromEntries(Object.entries(views).map(([n, d]) => [n, Array.from(headCloseup(b, d, shut)).filter((m) => (MOUTH_MATS as readonly number[]).includes(m)).length]))
+    const open = bad(false), shut = bad(true)
+    expect(Math.max(...Object.values(open))).toBeGreaterThan(3) // the close-up does see the mouth surfaces when not shaded shut
+    expect(shut).toEqual(Object.fromEntries(Object.keys(views).map((n) => [n, 0])))
+    const u = ((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).uniforms
+    expect(u.uFangMouth.value).toBe(1) // the GPU override is on for the carcass
+    b.animal.play('stand'); for (let i = 0; i < 30; i++) b.animal.update(1 / 30)
+    expect(u.uFangMouth.value).toBe(0) // alive again: the real mouth (bites show it)
+    b.dispose()
+  }, 30000)
+
+  it('the shader override is wired: uFangMouth turns materials 3-5 into lip skin', () => {
+    const src = 'float painted = 0.0;\nvoid main() {\n  if (painted > 0.5) mat = 2.0;\n  if (painted > 0.5) { alb = eyeAlb; }\n}'
+    const out = patchMouth(src)
+    expect(out).toContain('uniform float uFangMouth;')
+    expect(out).toContain('if (uFangMouth > 0.5 && painted < 0.5 && mat > 1.5 && mat < 5.5) { mat = 2.0; fangM = 1.0; }')
+    expect(out).toMatch(/if \(fangM > 0\.5\) \{ alb = vec3\(0\.090\) \* uFangGrade\.x;/)
+    expect(() => patchMouth('void main() {}')).toThrow()
+  })
 })
 
 describe('Of Fire and Fang attacks: one hit per 1.0 s game strike, in place (art-director die + attack ruling)', () => {

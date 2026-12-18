@@ -1184,6 +1184,13 @@ in motion from side, front and game camera. The harness gap between loops is ign
 - **Evidence gap:** `wolf-head-closeup-0..3.png` are four byte-identical renders of a *live standing* wolf, not the
   carcass head. Next round: four close-ups of the dead wolf's head (front, side, top, and below the chin), plus the
   carcass front at 2x.
+**Built: dead wolf mouth (artist, 2026-12-18, round 3).** The gums are the library's bare-skin material (4), with mucosa
+(3) and teeth (5) behind the lip line. On a dead wolf, `patchMouth` (uFangMouth, set by `installDie`) shades the lips
+and those materials as matte coat grey (linear 0.09 x the drained value), and the jaw is held 0.05 rad past rest. The
+bear and boar are unchanged: their material 5 is also claws, hooves and tusks. The thin dark gaps under the chin at the
+jaw hinge are in the library model (the living wolf shows them from below too). Test: a CPU close-up raster of the
+carcass head (front, both sides, top, under the chin) has no mouth, gum or tooth pixels. Renders:
+/Users/bfouts/nexin-review/fang-carcass-r3/.
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
