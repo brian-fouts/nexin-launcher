@@ -23,7 +23,7 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -144,10 +144,13 @@ export function axeParts(): { handle: THREE.BufferGeometry; head: THREE.BufferGe
 }
 
 const SIZE = new THREE.Vector2();
+const CHOP_OUT = { x: 0, y: 0, a: 0 }; // F4: chopStand's scratch (no allocation a frame)
 
 interface Actor {
   root: THREE.Object3D; mixer: THREE.AnimationMixer; clips: Map<string, THREE.AnimationClip>; clip: string; kind: number; seen: number;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
+  /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
+  ox: number; oy: number;
   /** vampires (art 6.2): the skin's scorch uniform on its own material copies, the smoke anchors, the burn layer */
   /** bodies (art 6.3): drained copies swapped in once compiled, the neck stain, how far it has sunk under a hide */
   body?: { u: DrainU; stain: THREE.Mesh; neck: THREE.Object3D; sunk: number; depth: number; swapped: boolean };
@@ -240,6 +243,7 @@ export class FangScene {
   torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
   private groundMat: THREE.MeshStandardMaterial | null = null;
   private models = new Map<string, Model | "loading" | "missing">();
+  private chopAt: ChopTree[] = chopTrees(MAP.trees, (MAP.crowns as Crown[]).map((c) => KINDS[c[0]]), MAP.resources); // F4
   private actors = new ActorPool<Actor>(); // R4: made once per unit, hidden out of sight, never re-cloned
   private dyeCache = new DyeCache(); // A1: one dyed material set per colour, shared
   private proxies: ReturnType<typeof buildProxies>;
@@ -646,7 +650,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0 };
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
         const one = (x: THREE.Material) => {
@@ -823,11 +827,15 @@ export class FangScene {
       const a = this.actor(u);
       if (!a) continue;
       if (this.actors.show(a, this.frameNo)) this.casters++;
-      const [sx, sz] = toScene(u.x, u.y);
+      // F4: a chopper is drawn at its stand by the nearest trunk, facing it, so the axe bit meets the bark (CA6)
+      const chop = u.state === WORKING && chopStand(u.x, u.y, a.model, this.chopAt, CHOP_OUT);
+      chopEase(a, chop ? CHOP_OUT.x - u.x : 0, chop ? CHOP_OUT.y - u.y : 0, dt);
+      const ux = u.x + a.ox, uy = u.y + a.oy;
+      const [sx, sz] = toScene(ux, uy);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
-      a.root.position.set(sx, ground(u.x, u.y), sz);
+      a.root.position.set(sx, ground(ux, uy), sz);
       const lie = u.kind === KIND.vampire && u.state === STATE.sleeping ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? u.a); // asleep at its nest: head to the back of the mouth (art 6.5)
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)); // asleep at its nest: head to the back of the mouth (art 6.5)
       const clip = clipFor(u.kind, u.state);
       this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1));
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);

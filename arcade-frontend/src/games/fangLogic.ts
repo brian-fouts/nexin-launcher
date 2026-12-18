@@ -465,6 +465,66 @@ export function modelName(kind: number, uid: number): string {
 /** Model heights (art 5.7: man 1.72 m, girl 1.64 m, soldier 1.76 m); other models stand at their kind's HEIGHT. */
 export const MODEL_HEIGHT: Record<string, number> = { "fang-worker": 1.72, "fang-worker-girl": 1.64, "fang-soldier": 1.76 };
 export const heightFor = (kind: number, model: string) => MODEL_HEIGHT[model] ?? HEIGHT[kind] ?? 1.8;
+
+/** F4 felling cut (art 2026-12-18, CA6; frame / 30 fps): the axe bit meets the trunk 0.50 s into `chop` for both
+ *  bodies, `ahead` m in front of the root on its facing line, `up` m above the ground. The chopper is drawn standing
+ *  ahead + trunk radius from the nearest map tree, facing it (chopStand), so the bit lands on the bark. The server's
+ *  work spot (a gather slot by the wood node) and its timings stay its own: this is a draw offset only. */
+export const CHOP_CONTACT_S = 0.5;
+export const CHOP_REACH: Record<string, { ahead: number; up: number }> = {
+  "fang-worker": { ahead: 1.08, up: 0.87 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 },
+};
+/** A chopper looks for a trunk within CHOP_TREE_NEAR m of its server spot (every gather slot within two rings of a
+ *  wood node has one: vitest); the draw offset eases in and out at CHOP_EASE m/s (no jump when it starts). */
+export const CHOP_TREE_NEAR = 5, CHOP_EASE = 2.5;
+/** The trunks as fangTrees builds them (instance scale 1; limb from y -0.3 up `len` m, radius r0 at the foot to r1),
+ *  and the Forest sinks each spot TREE_SINK m into the ground (fangScene). */
+export const TRUNK: Record<"spruce" | "oak" | "birch", { r0: number; r1: number; len: number }> = {
+  spruce: { r0: 17 * 0.019, r1: 17 * 0.002, len: 17 * 0.97 + 0.3 }, oak: { r0: 0.5, r1: 0.36, len: 4.3 }, birch: { r0: 0.17, r1: 0.12, len: 5.8 },
+};
+export const TREE_SINK = 0.2;
+/** A tree's trunk radius h m above the ground at instance scale `scale`. */
+export function trunkRadius(kind: keyof typeof TRUNK, scale: number, h: number): number {
+  const t = TRUNK[kind], y = (h + TREE_SINK) / scale;
+  const f = Math.min(1, Math.max(0, (y + 0.3) / t.len));
+  return (t.r0 + (t.r1 - t.r0) * f) * scale;
+}
+export type ChopTree = { x: number; y: number; kind: keyof typeof TRUNK; scale: number };
+/** The map trees a chopper can reach: within (node r + 2 slot rings + CHOP_TREE_NEAR) of a wood node. */
+export function chopTrees(trees: readonly number[][], kinds: readonly (keyof typeof TRUNK)[], resources: readonly { kind: string; x: number; y: number; r?: number }[]): ChopTree[] {
+  const woods = resources.filter((r) => r.kind === "wood");
+  const out: ChopTree[] = [];
+  trees.forEach(([x, y, scale], i) => {
+    if (woods.some((w) => Math.hypot(x - w.x, y - w.y) <= (w.r ?? 0) + 4 + CHOP_TREE_NEAR)) out.push({ x, y, kind: kinds[i], scale });
+  });
+  return out;
+}
+/** Where a chopper at x, y (server) is drawn: ahead + trunk radius from the nearest trunk within CHOP_TREE_NEAR, on the
+ *  line from the tree to x, y, facing the tree (a, degrees, the server's convention). False (out untouched) with no
+ *  tree near, or for a model without a measured reach. No allocation (per frame, per chopper). */
+export function chopStand(x: number, y: number, model: string, trees: readonly ChopTree[], out: { x: number; y: number; a: number }): boolean {
+  const reach = CHOP_REACH[model];
+  if (!reach) return false;
+  let best: ChopTree | null = null, bd = CHOP_TREE_NEAR;
+  for (const t of trees) {
+    const d = Math.hypot(t.x - x, t.y - y);
+    if (d <= bd) { bd = d; best = t; }
+  }
+  if (!best) return false;
+  const stand = reach.ahead + trunkRadius(best.kind, best.scale, reach.up);
+  let dx = x - best.x, dy = y - best.y;
+  if (bd < 1e-6) { dx = 1; dy = 0; bd = 1; } // on the trunk's centre: step out east
+  out.x = best.x + (dx / bd) * stand;
+  out.y = best.y + (dy / bd) * stand;
+  out.a = (Math.atan2(-dy, -dx) * 180) / Math.PI;
+  return true;
+}
+/** Moves a draw offset (o.ox, o.oy) toward tx, ty at CHOP_EASE m/s. */
+export function chopEase(o: { ox: number; oy: number }, tx: number, ty: number, dt: number) {
+  const dx = tx - o.ox, dy = ty - o.oy, d = Math.hypot(dx, dy), step = CHOP_EASE * dt;
+  if (d <= step) { o.ox = tx; o.oy = ty; return; }
+  o.ox += (dx / d) * step; o.oy += (dy / d) * step;
+}
 /** The village cloth (workers and soldiers on the stand-in). */
 export const VILLAGER_DYE = "#7d6a4a";
 export const FALLBACK: Record<string, string> = { "fang-worker-girl": "fang-worker", "fang-worker": "fang-hero", "fang-soldier": "fang-hero" };

@@ -1974,6 +1974,14 @@ Stand still, plus single frames f025 of the fill.
   - the place the server sets the worker at a tree (arcade-backend `fang*.py` work position), or the render offset
     in `fangActors.ts`
   - any chip/sound sync keyed to the old 0.67 s
+- **Game-dev, contact check done (2026-12-18):** the server's work spot is a gather slot by the wood node (rings 2 m
+  apart, 0.4-6 m from the nearest tree), so no axe met a trunk before. Now the client draws a chopper (state 20) at
+  `ahead + trunk radius at up` from the nearest map tree within 5 m, on the line tree -> its server spot, facing the
+  tree (`fangLogic.chopStand`, `CHOP_REACH` man 1.08 / 0.87, girl 0.90 / 0.84, `CHOP_CONTACT_S` 0.50, `TRUNK` radii
+  as `fangTrees` builds them); the offset eases in and out at 2.5 m/s (`chopEase`, no jump). Draw-only: server
+  position and timings unchanged (CA6). No chip, sound or VFX was keyed to 0.67 s (none exists). Vitests in
+  `fangChop.test.ts`: the bit lands on the bark for both bodies, trunk radii match the built kits within 2 cm, every
+  slot of rings 0-1 at each wood node has a trunk in reach.
 
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 

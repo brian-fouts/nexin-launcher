@@ -1,0 +1,122 @@
+// Of Fire and Fang F4 (CA6): the villager felling cut meets the trunk. The F4 clip's contact (0.50 s, man 1.08 m ahead
+// 0.87 m up, girl 0.90 m / 0.84 m) and the chopper's draw stand at the nearest map tree, for both bodies.
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { buildBirch, buildOak, buildSpruce } from "../art/fangTrees";
+import { KINDS } from "./fangCrowns";
+import mapData from "./fangMap.json";
+import {
+  CHOP_CONTACT_S, CHOP_EASE, CHOP_REACH, CHOP_TREE_NEAR, TREE_SINK, TRUNK, chopEase, chopStand, chopTrees, trunkRadius, type ChopTree,
+} from "./fangLogic";
+
+const MAP = mapData as any;
+const BODIES = ["fang-worker", "fang-worker-girl"] as const;
+
+/** A built trunk's radius at height y (kit units): its two lowest vertex rings (the foot and the first segment's
+ *  top, an open cylinder; vertices within 0.25 m in height are one ring), each measured from its own centre (a lean
+ *  or fork tilts the axis a few cm), interpolated linearly as the cylinder is. */
+function builtRadius(trunk: THREE.BufferGeometry, y: number): number {
+  const p = trunk.attributes.position;
+  const ids = Array.from({ length: p.count }, (_, i) => i).sort((i, j) => p.getY(i) - p.getY(j));
+  const rings: number[][] = [];
+  for (const i of ids) {
+    const last = rings[rings.length - 1];
+    if (last && p.getY(i) - p.getY(last[last.length - 1]) < 0.25) last.push(i); else rings.push([i]);
+  }
+  const ring = (all: number[]) => {
+    const seen = new Set<string>(); // the seam vertex is doubled (UVs): count each position once for the centre
+    const r = all.filter((i) => { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((v) => Math.round(v * 1e4) || 0).join(); return !seen.has(k) && !!seen.add(k); });
+    let cx = 0, cy = 0, cz = 0, m = 0;
+    for (const i of r) { cx += p.getX(i); cy += p.getY(i); cz += p.getZ(i); }
+    cx /= r.length; cy /= r.length; cz /= r.length;
+    for (const i of r) m = Math.max(m, Math.hypot(p.getX(i) - cx, p.getZ(i) - cz));
+    return { y: cy, r: m };
+  };
+  const a = ring(rings[0]), b = ring(rings[1]);
+  expect(a.y).toBeLessThan(y);
+  expect(b.y).toBeGreaterThan(y);
+  return a.r + ((b.r - a.r) * (y - a.y)) / (b.y - a.y);
+}
+
+describe("F4 chop contact (CA6)", () => {
+  it("the F4 clip's numbers: contact 0.50 s for both, man 1.08 / 0.87 m, girl 0.90 / 0.84 m", () => {
+    expect(CHOP_CONTACT_S).toBe(0.5);
+    expect(CHOP_REACH["fang-worker"]).toEqual({ ahead: 1.08, up: 0.87 });
+    expect(CHOP_REACH["fang-worker-girl"]).toEqual({ ahead: 0.9, up: 0.84 });
+  });
+
+  it("TRUNK follows the trees fangTrees builds (radius at the contact height within 2 cm)", () => {
+    const kits = { spruce: buildSpruce(7, 17), oak: buildOak(11, 14), birch: buildBirch(5, 12) };
+    for (const kind of KINDS) {
+      const trunk = kits[kind].trunk;
+      for (const h of [0.84, 0.87]) {
+        const built = builtRadius(trunk, h + TREE_SINK);
+        expect(Math.abs(trunkRadius(kind, 1, h) - built), `${kind} at ${h} m`).toBeLessThan(0.02);
+      }
+    }
+    expect(TRUNK.oak.r0).toBeGreaterThan(TRUNK.birch.r0);
+  });
+
+  it("a trunk scaled with its tree: radius x scale at the same height above the ground", () => {
+    expect(trunkRadius("birch", 1.2, 0.87)).toBeGreaterThan(trunkRadius("birch", 1, 0.87));
+    expect(trunkRadius("oak", 1, 0.87)).toBeCloseTo(0.5 + (0.36 - 0.5) * ((0.87 + 0.2 + 0.3) / 4.3), 6);
+  });
+
+  it("both bodies stand so the axe bit lands on the bark, facing the trunk", () => {
+    const tree: ChopTree = { x: 100, y: 50, kind: "oak", scale: 1.1 };
+    for (const body of BODIES) {
+      const out = { x: 0, y: 0, a: 0 };
+      expect(chopStand(102.5, 51, body, [tree], out)).toBe(true);
+      const { ahead, up } = CHOP_REACH[body];
+      const r = (out.a * Math.PI) / 180;
+      const bitX = out.x + Math.cos(r) * ahead, bitY = out.y + Math.sin(r) * ahead; // contact on the facing line
+      expect(Math.hypot(bitX - tree.x, bitY - tree.y), body).toBeCloseTo(trunkRadius("oak", 1.1, up), 3);
+      // the stand stays on the side the worker came from (the line tree -> server spot)
+      expect(Math.sign(out.x - tree.x)).toBe(1);
+      expect(Math.abs(Math.atan2(out.y - tree.y, out.x - tree.x) - Math.atan2(1, 2.5))).toBeLessThan(1e-9);
+    }
+  });
+
+  it("the man stands farther out than the girl (longer reach)", () => {
+    const tree: ChopTree = { x: 0, y: 0, kind: "spruce", scale: 1 };
+    const m = { x: 0, y: 0, a: 0 }, g = { x: 0, y: 0, a: 0 };
+    chopStand(3, 0, "fang-worker", [tree], m);
+    chopStand(3, 0, "fang-worker-girl", [tree], g);
+    expect(m.x - g.x).toBeCloseTo(0.18 + trunkRadius("spruce", 1, 0.87) - trunkRadius("spruce", 1, 0.84), 6);
+  });
+
+  it("the nearest tree wins; a worker inside a trunk is stepped out; no tree near or no reach: no stand", () => {
+    const near: ChopTree = { x: 1, y: 0, kind: "birch", scale: 1 }, far: ChopTree = { x: -3, y: 0, kind: "oak", scale: 1 };
+    const out = { x: 9, y: 9, a: 9 };
+    expect(chopStand(0, 0, "fang-worker", [far, near], out)).toBe(true);
+    expect(out.a).toBeCloseTo(0, 9); // faces east, the birch
+    expect(chopStand(1, 0, "fang-worker", [near], out)).toBe(true);
+    expect(Math.hypot(out.x - 1, out.y)).toBeGreaterThan(1.08);
+    const keep = { x: 9, y: 9, a: 9 };
+    expect(chopStand(0, CHOP_TREE_NEAR + 0.1, "fang-worker", [{ x: 0, y: 0, kind: "oak", scale: 1 }], keep)).toBe(false);
+    expect(chopStand(0, 0, "fang-hero", [near], keep)).toBe(false);
+    expect(keep).toEqual({ x: 9, y: 9, a: 9 });
+  });
+
+  it("every gather slot of the first 7 gatherers (rings 0-1) by a wood node has a trunk in reach (the server's slot layout, SLOT_M 2)", () => {
+    const trees = chopTrees(MAP.trees, (MAP.crowns as number[][]).map((c) => KINDS[c[0]]), MAP.resources);
+    const woods = MAP.resources.filter((r: any) => r.kind === "wood");
+    expect(woods.length).toBeGreaterThan(0);
+    expect(trees.length).toBeLessThan(MAP.trees.length / 4); // only the felling stands' trees, not the forest
+    for (const w of woods) for (let k = 0; k <= 1; k++) for (let j = 0; j < Math.max(1, 6 * k); j++) {
+      const a = (2 * Math.PI * (j + 0.5 * (k % 2))) / Math.max(1, 6 * k);
+      const x = w.x + 2 * k * Math.cos(a), y = w.y + 2 * k * Math.sin(a);
+      for (const body of BODIES) expect(chopStand(x, y, body, trees, { x: 0, y: 0, a: 0 }), `${w.x},${w.y} ring ${k} #${j}`).toBe(true);
+    }
+  });
+
+  it("the draw offset eases in and out at CHOP_EASE m/s (no jump when the chop starts or ends)", () => {
+    const o = { ox: 0, oy: 0 };
+    chopEase(o, 3, 4, 0.1);
+    expect(Math.hypot(o.ox, o.oy)).toBeCloseTo(CHOP_EASE * 0.1, 9);
+    for (let i = 0; i < 40; i++) chopEase(o, 3, 4, 0.1);
+    expect(o).toEqual({ ox: 3, oy: 4 });
+    chopEase(o, 0, 0, 10);
+    expect(o).toEqual({ ox: 0, oy: 0 });
+  });
+});
