@@ -349,6 +349,12 @@ class CreatureRules:
     def flee_from(self, c, ax, ay):
         """A wild creature runs off from ax, ay (a wolf that shook off a ritual, or was struck): to a reachable spot
         about FLEE_M away, pathed round rocks and trees; it gives up after FLEE_GIVEUP_S (x f)."""
+        k = self.nav.cell_of(c.x, c.y)
+        if k < 0 or not self.nav.walk[k]:  # wedged on a cell no path starts from: onto the nearest walkable one first
+            near = self.nav.cells_near(c.x, c.y, 6)
+            if near:
+                c.x, c.y = self.nav.center(min(near, key=lambda q: math.hypot(self.nav.center(q)[0] - c.x,
+                                                                               self.nav.center(q)[1] - c.y)))
         spot = self.flee_spot(c, ax, ay)
         c.flee = spot
         c.path, c.preq, c.dest = [], None, None

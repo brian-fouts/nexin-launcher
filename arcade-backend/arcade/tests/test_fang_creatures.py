@@ -756,3 +756,60 @@ def test_a_wolf_fleeing_from_beside_an_outcrop_paths_round_it_and_ends_15_m_away
     at(g, v, *FAR)  # the vampire leaves (no fight)
     run(g, 25 * g._f(), until=lambda: w.flee is None)
     assert math.hypot(w.x - x0, w.y - y0) >= 15.0
+
+
+def test_a_wolf_wedged_on_a_rock_cell_snaps_off_it_and_flees_15_m(monkeypatch):
+    """Final local check: verify8 at fast speed, the wild wolf ended day 1 at (214.5, 231.5), a boulder's cell outside
+    its ellipse where no path starts, and a failed ritual left it there 45+ s. A flee now starts from the nearest
+    walkable cell (a short hop), and the pathed run gets it >= 15 m away."""
+    monkeypatch.setenv("FANG_DEV_SCENARIOS", "1")
+    g = fang.Game({"scenario": "verify8", "speed": "fast"}, random.Random(1))
+    g.add_bot(fang.HUMANS)
+    g.add_bot(fang.VAMPIRES)
+    g.begin()
+    v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
+    w = min((c for c in g.units.values() if c.kind == fang.CREATURE and c.sub == "wolf" and c.side == fang.WILD),
+            key=lambda c: math.hypot(c.x - v.nest[0], c.y - v.nest[1]))
+    w.x, w.y = 214.5, 231.5
+    k = g.nav.cell_of(w.x, w.y)
+    assert not g.nav.walk[k] and g._free(w.x, w.y, w.side)  # the repro spot: free for _free, no path starts here
+    v.x, v.y = w.x - 3.0, w.y
+    v.act = ("ritual", w.uid)
+    g.rng.random = lambda: 0.9999  # the ritual fails
+    g.end_ritual(v, 1.0)
+    assert w.flee is not None
+    assert g.nav.walk[g.nav.cell_of(w.x, w.y)] and math.hypot(w.x - 214.5, w.y - 231.5) <= 3.0  # the nearest cell
+    v.x, v.y = v.nest[0], v.nest[1]
+    for _ in range(int(25 * g._f() * g.TICK)):
+        g.step(1 / g.TICK)
+        if w.flee is None:
+            break
+    assert math.hypot(w.x - 214.5, w.y - 231.5) >= 15.0
+
+
+@pytest.mark.parametrize("how", ["wander", "hunt"])
+def test_a_creature_near_the_hollow_outcrop_never_lands_on_an_unwalkable_cell(how):
+    """(a) a creature's every step (wander, hunt: straight steering, round rocks) ends on a nav-walkable cell."""
+    g = game()
+    clear_wild(g)
+    noon(g)
+    spots = []
+    for k in range(len(g.nav.walk)):
+        if k in g.nav.rock_cells and not g.nav.walk[k]:
+            x, y = g.nav.center(k)
+            if math.hypot(x - 214.5, y - 231.5) <= 25:
+                spots.append((x, y))
+    assert spots  # the outcrop's rock cells
+    w = beast(g, "wolf", *g._walkable(214.5, 231.5))
+    bad = 0
+    for i in range(int(40 * g.TICK)):
+        tx, ty = spots[(i // 10) % len(spots)]
+        if how == "wander":
+            w.goal = (tx, ty)
+            g._creature_steer(w, (tx, ty), 0.2)
+        else:
+            g._creature_steer(w, (tx + 0.3, ty - 0.3), 0.5)  # chasing prey standing on the rock's edge
+        g._move(w, 1 / g.TICK)
+        if not g.nav.walk[g.nav.cell_of(w.x, w.y)]:
+            bad += 1
+    assert bad == 0

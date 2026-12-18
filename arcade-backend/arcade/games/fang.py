@@ -538,11 +538,12 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             nx, ny = self._round_rocks(u.x, u.y, nx, ny)
         s = u.side
         young = self.young(u)  # SH5: a young vampire's step into the sun is refused like a wall
-        if self._free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
+        free = self._free_nav if u.kind == CREATURE else self._free
+        if free(nx, ny, s) and (not young or self.step_ok(u, nx, ny)):
             u.x, u.y = nx, ny
-        elif self._free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
+        elif free(nx, u.y, s) and (not young or self.step_ok(u, nx, u.y)):
             u.x = nx
-        elif self._free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
+        elif free(u.x, ny, s) and (not young or self.step_ok(u, u.x, ny)):
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
@@ -617,6 +618,14 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         if k in self.nav.rock_cells:  # a boulder's cell: walkable wherever outside its ellipse
             return True
         return self.nav.walk[k] == 1 and (side == HUMANS or not self.nav.gate[k])
+
+    def _free_nav(self, x, y, side=HUMANS):
+        """As _free, and on a nav-walkable cell: a creature (wild or a vampire's) never steps onto a boulder's cell
+        outside its ellipse, where no path starts, so its pathed moves (flee, home) can always leave (verify8 wolf)."""
+        if not self._free(x, y, side):
+            return False
+        k = self.nav.cell_of(x, y)
+        return self.nav.walk[k] == 1
 
     def _wander(self, u, dt):
         """Herds graze around their herd centre: amble to a spot, graze a while, amble on (stand-ins do the same)."""
