@@ -62,6 +62,7 @@ for (const [kind, b] of Object.entries(BUILDS)) {
   d.index = Uint32Array.from(idx, (v) => map[v])
   d.nV = n
   if (TUFTS[kind]) addTufts(d, kind, TUFTS[kind])
+  if (kind === 'boar') { flatBorders(d, 5); hornHooves(d, 5) }
   d.stats = { ...d.stats, nV: n, tris: d.index.length / 3 }
   d.quality = 'crowd' // drawn like the crowd tier: no shells or fins, eyes painted into the base
   const bytes = new Uint8Array(writeBake(d))
@@ -124,10 +125,20 @@ function addTufts(d, kind, budget) {
     const z0 = J.occiput[2] + 0.03, z1 = J.lumbarMid[2] - 0.04, st = 46
     for (let k = 0; k < st; k++) {
       const z = z0 + (z1 - z0) * (k / (st - 1)) + (rand() - 0.5) * 0.008
-      let best = -1, by = -1
-      for (let i = 0; i < d.nV; i++) { const p = P(i); if (Math.abs(p[0]) < 0.07 && Math.abs(p[2] - z) < 0.04 && p[1] > by && d.coat[i * 4 + 3] > 0.5) { by = p[1]; best = i } }
-      if (best < 0) continue
-      const u = k / (st - 1), len = (0.045 + 0.09 * Math.sin(Math.PI * Math.min(1, 0.2 + u * 1.25))) * (0.75 + 0.5 * rand())
+      // the top of the back at this station (the highest midline vertex within a few cm), and the blade's skin from the
+      // nearest top vertex that is not the head's over the neck (round 2: blades skinned to the head dipped into the
+      // neck with it and left a gap at the withers)
+      const top = (i) => Math.abs(P(i)[0]) < 0.07 && P(i)[1] > J.chestMid[1] && N(i)[1] > 0.3 && d.coat[i * 4 + 3] > 0.5
+      let by = -1, best = -1, bd = Infinity
+      for (let i = 0; i < d.nV; i++) {
+        if (!top(i)) continue
+        const dz = Math.abs(P(i)[2] - z)
+        if (dz < 0.045) by = Math.max(by, P(i)[1])
+        if (dz < bd && (z > J.occiput[2] - 0.05 || d.bones[d.skinIndex[i * 4]].name !== 'head')) { bd = dz; best = i }
+      }
+      if (best < 0 || by < 0) continue
+      // unbroken from crown to loins (round 2 ruling): long over the neck and withers, tapering over the back
+      const u = k / (st - 1), len = (0.1 + 0.035 * Math.exp(-(((u - 0.35) / 0.18) ** 2)) - 0.06 * Math.max(0, (u - 0.55) / 0.45)) * (0.88 + 0.24 * rand())
       const p = [0, by, z]
       for (const sp of [-0.75, 0, 0.75]) {
         const dir = norm([sp + (rand() - 0.5) * 0.3, 1, -0.6 - rand() * 0.4])
@@ -162,4 +173,55 @@ function addTufts(d, kind, budget) {
   d.index = index
   d.nV = n1
   console.log(kind, 'tufts', tris.length / 2, 'blades,', tris.length, 'triangles')
+}
+
+// ------------------------------------------------------------------------------------------------- material borders
+/** The library's material id (tint.w: 0 coat, 5 hoof, ...) is interpolated across a triangle, so a triangle from the
+ *  coat to a hoof runs through the ids between and draws a pink band (look round 2 ruling: "the boar's hooves"); the
+ *  decimated mesh made those triangles big. Each triangle on the border of material `only` (the boar's hoof, 5) gets its own copies of
+ *  those corners, all with its majority id (ties: the lower one): a clean hoof edge, no ids in between. Only vertices
+ *  are added, never triangles. */
+function flatBorders(d, only) {
+  const id = (v) => Math.round(d.tint[v * 4 + 3])
+  const add = [] // [source vertex, id]
+  let n = 0
+  for (let t = 0; t < d.index.length; t += 3) {
+    const vs = [d.index[t], d.index[t + 1], d.index[t + 2]], ids = vs.map(id)
+    if (ids[0] === ids[1] && ids[1] === ids[2]) continue
+    if (!ids.includes(only)) continue // only that material's borders (the mouth and eyes keep the library's blend)
+    const m = ids.filter((x) => x === ids[0]).length >= 2 ? ids[0] : ids.filter((x) => x === ids[1]).length >= 2 ? ids[1] : Math.min(...ids)
+    for (let k = 0; k < 3; k++) if (ids[k] !== m) { d.index[t + k] = d.nV + add.length; add.push([vs[k], m]) }
+    n++
+  }
+  const n0 = d.nV, n1 = n0 + add.length
+  for (const [k, w] of Object.entries(PER_VERTEX)) {
+    const src = d[k], out = new src.constructor(n1 * w)
+    out.set(src.subarray(0, n0 * w))
+    add.forEach(([v], j) => out.set(src.subarray(v * w, v * w + w), (n0 + j) * w))
+    d[k] = out
+  }
+  // the copy takes the triangle's material whole: its id and that material's colour and surface (from a corner of it)
+  add.forEach(([v, m], j) => {
+    const o = n0 + j
+    let like = -1
+    for (let t = 0; t < d.index.length && like < 0; t++) if (id(d.index[t]) === m && d.index[t] < n0) {
+      const u = d.index[t], dx = d.pos[u * 3] - d.pos[v * 3], dy = d.pos[u * 3 + 1] - d.pos[v * 3 + 1], dz = d.pos[u * 3 + 2] - d.pos[v * 3 + 2]
+      if (dx * dx + dy * dy + dz * dz < 0.01) like = u
+    }
+    for (const [k, w] of [['tint', 4], ['surf', 4], ['coat', 4], ['pat', 4]]) {
+      if (like >= 0) d[k].set(d[k].subarray(like * w, like * w + w), o * w)
+    }
+    d.tint[o * 4 + 3] = m
+  })
+  d.nV = n1
+  console.log('flat material borders:', n, 'triangles,', add.length, 'vertices')
+}
+
+/** The boar's hooves are dark horn #2a2420 (look round 2 ruling), not the library's hoof colour. */
+function hornHooves(d, hoof) {
+  const lin = (c) => ((c / 255) <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4)
+  const horn = [0x2a, 0x24, 0x20].map(lin)
+  let n = 0
+  for (let v = 0; v < d.nV; v++) if (Math.round(d.tint[v * 4 + 3]) === hoof) { d.tint.set(horn, v * 4); n++ }
+  console.log('horn hooves:', n, 'vertices')
 }

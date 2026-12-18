@@ -1081,6 +1081,21 @@ mane reads from above and at the game camera, drained grade and closed mouths pa
 - **Next review images add:** night (enchanted bear and wolf in a torch pool and at the unlit edge; eyes catch light,
   the lighter enchanted bear does not glow against the dark), plus a stain close-up and the game-camera zoom.
 
+**Built: look checkpoint round 3 (artist, 2026-12-18; fixes the round 2 ruling).** Same bake paths and format.
+- **Stain:** `stainDecal()` in `fangBeasts.ts`: a flat 24-point irregular outline on the ground (0 thickness, 3 mm
+  above it), solid core to 0.88 r and an alpha-feathered rim, `#3e0a0c`, roughness 0.6, specularIntensity 0, no
+  emissive (MeshPhysicalMaterial). Game camera by day, under the bear: mean luma 0.040 over the pixels it covers at
+  least half, 0.069 counting every anti-aliased rim pixel (45 px in all, so the rim weighs heavily); the bear's drained
+  coat beside it is 0.123. The boar's and wolf's stains are mostly hidden under the head.
+- **Boar hooves:** the pink band was the library's material id blending across big coat-to-hoof triangles after
+  decimation. The bake now gives every hoof-border triangle its own corners with one id, and the hoof is `#2a2420`.
+  No band in plain or enchanted.
+- **Boar mane:** stations follow the top of the back and take their skinning from the body (not the head) at the
+  withers; 138 blades, length peaking over the neck and withers and tapering to the loins. Unbroken crown to loins.
+- Tests: hoof triangles have one material and the horn colour, the stain is flat/matte/feathered/irregular, and the
+  spine profile has no dip. Renders: `~/nexin-review/fang-step8-look-r3/` (day game camera + stats + 2x, night torch pool
+  vs unlit edge, stain close-up, boar side plain/enchanted, hooves).
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

@@ -6,7 +6,7 @@
 // roughness), driven by uniforms: no emissive, no glow, nothing drawn around the body.
 import * as THREE from 'three'
 import { createAnimal, type Animal } from 'procedural-animals'
-import { BODY, neckStain } from './fangBodies'
+import { BODY } from './fangBodies'
 
 export type BeastKind = 'bear' | 'boar' | 'wolf'
 export type BeastLook = 'plain' | 'enchanted' | 'drained'
@@ -133,6 +133,38 @@ function patch(src: string, list: [string, string][]): string {
 
 type Uniforms = Record<string, { value: unknown }>
 
+/** The carcass's neck stain (8.4 and the look round 2 ruling): a flat decal on the ground, dried blood #3e0a0c, roughness
+ *  0.6, no thickness, an irregular outline with a soft (alpha-feathered) edge; `size` across (m). Seeded per creature. */
+export function stainDecal(size: number, seed = 1): THREE.Mesh {
+  let a = seed * 9301 + 49297
+  const rnd = () => { a = (a * 9301 + 49297) % 233280; return a / 233280 }
+  const n = 24, pos: number[] = [0, 0, 0], col: number[] = [1, 1, 1, 1], idx: number[] = []
+  const lobes = Array.from({ length: 3 }, () => [rnd() * Math.PI * 2, 0.12 + rnd() * 0.12])
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * Math.PI * 2
+    let r = 0.5 * (0.78 + rnd() * 0.12)
+    for (const [ph, amp] of lobes) r *= 1 + amp * Math.cos(t * 2 - ph) * 0.5 + amp * 0.3 * Math.cos(t * 3 + ph)
+    r = Math.min(0.5, r)
+    pos.push(Math.cos(t) * r * 0.88, 0, Math.sin(t) * r * 0.88); col.push(1, 1, 1, 1) // solid core
+    pos.push(Math.cos(t) * r, 0, Math.sin(t) * r); col.push(1, 1, 1, 0) // feathered edge
+  }
+  for (let i = 0; i < n; i++) {
+    const c = 1 + i * 2, o = c + 1, c2 = 1 + ((i + 1) % n) * 2, o2 = c2 + 1
+    idx.push(0, c2, c, c, c2, o2, c, o2, o)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3))
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4))
+  g.setIndex(idx)
+  g.scale(size, 1, size)
+  const m = new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: BODY.stain, roughness: 0.6, metalness: 0, specularIntensity: 0, envMapIntensity: 0,
+    vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }))
+  m.name = 'fang-neck-stain'
+  m.renderOrder = 1
+  return m
+}
+
 type Motion = { jaw: { x: number; v: number }; solveHead: (...a: unknown[]) => unknown }
 /** A carcass's mouth is closed (8.4 ruling: no open red mouth): once the creature is dead its jaw spring is held shut
  *  before the library poses the head, every frame. Throws if the library's motion no longer has a jaw (tests). */
@@ -195,10 +227,8 @@ export class Beast {
     const head = this.animal.attachments.head, back = this.animal.attachments.back
     const h = head.getWorldPosition(new THREE.Vector3()), k = back.getWorldPosition(new THREE.Vector3())
     const at = parent.worldToLocal(h.lerp(k, 0.4))
-    const s = neckStain(), size = STAIN_SIZE[this.kind] / BODY.stainSize
-    s.scale.multiplyScalar(size)
-    s.scale.y = 0.012 // a film on the ground (y is the blob's height)
-    s.position.set(at.x, this.ground(at.x, at.z) + 0.004, at.z)
+    const s = stainDecal(STAIN_SIZE[this.kind], { bear: 3, boar: 5, wolf: 7 }[this.kind])
+    s.position.set(at.x, this.ground(at.x, at.z) + 0.003, at.z)
     s.rotation.y = Math.atan2(k.x - h.x, k.z - h.z)
     s.receiveShadow = true
     parent.add(s)
