@@ -419,8 +419,9 @@ game-designer math check compares the code against this table. Step 10 retunes i
   worker-s, ~3% of day-1 labour: gathering is the cost, building is quick. Rebuilding a breached segment (4 s) next to
   a bear is still a choice (a bear kills a worker in 3 s).
 - **Followers (step 6c plan review, 2026-12-18):** one follower per action leaves labour unchanged (a closed 1v1 ring
-  is still ~140 worker-s); it costs only placing time. With 4 followers, at most 4 sites are open at once (the 5th
-  placement gets "No one is following you" until a builder returns): 22 walls at 4 s build + ~5 s walk back take ~50 s
+  is still ~140 worker-s); it costs only placing time. With 4 followers, 4 sites are worked at once; further clicks
+  queue (paid at click, owner 2026-12-18 build-mode rule wins over "No one is following you", which now means zero
+  followers) and go to the next free follower: 22 walls at 4 s build + ~5 s walk back take ~50 s
   of placing, under 1/5 of the day. The labour risk is idle followers: a Shift+F sweep pulls default gatherers off
   jobs that each give 6 a load. Rule: a villager taken from a job by F or Shift+F remembers it, and **H returns each
   released follower to that job** (hold in place only if it had none). Builders come back to follow (owner rule).
@@ -1330,8 +1331,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      right-click (Shift is no longer needed; step 5's shift-click wall run becomes the plain click). Each click is
      one `place` act = one paid site. *Default (cost):* paid at click time in the same server call (FO2), so a
      queued site never runs out of resources later; a click the stock can't cover is refused (reason in the hint
-     slot, nothing paid) and the pick stays on the cursor (ghost tinted "can't afford"). Bound: at most 8 unbuilt
-     sites per player (module constant; the 9th is refused with "Too many building sites") and the cto per-player
+     slot, nothing paid) and the pick stays on the cursor (ghost tinted "can't afford"). Bound: at most 24 unbuilt
+     sites per player (module constant, room for a 22-wall ring + gate; the 25th is refused with "Too many building
+     sites") and the cto per-player
      act rate (InputLimiter, at most 4 place acts a second). The unbuilt sites are the visible queue (site models
      already drawn); 6c gives them to followers in click order. Cancelling a queued site (refund) is not in scope.
    Rotation: *Default:* 90° steps,
@@ -1353,7 +1355,7 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    Build mode tests: vitest `buy()` on a poor tile keeps the popover open and picks nothing, shortfall text per
    kind, re-grey when stock changes; the pick and facing survive a place click, drop on Esc and right-click;
    `test_fang_village.py`: each place pays in the same call, an unaffordable place pays nothing and creates no site
-   (`refused` to that player only), the 9th unbuilt site is refused, the 5th place act in a second is dropped.
+   (`refused` to that player only), the 25th unbuilt site is refused, the 5th place act in a second is dropped.
    Updates: "Build mode: rotate, repeat, grey out" -> `new` on deploy.
    Done means: on the live game, a picked storehouse, tower and wall each turn on R and on one wheel notch (the page
    doesn't scroll or zoom), are placed as shown with the door/ladder on the shown side, and the hint slot names
@@ -1369,7 +1371,9 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      else is the same silent no-op as a missing id (S3). A villager follows at most one hero. *Default (shared
      control):* F never takes another hero's follower; that villager is skipped (by id: no-op; by nearest: the next
      free one), so teammates don't tug units back and forth. **Shift+F** = the step 5 crew rule (also skips other
-     heroes' followers). **H** hold releases only this player's followers. Per player at most 4 follow/hold acts a
+     heroes' followers). **H** hold releases only this player's followers. *game-designer (N4):* a villager taken off a job by F or
+     Shift+F remembers it, and H sends each released follower back to that job (it holds in place only if it had
+     none); builders still return to follow. Per player at most 4 follow/hold acts a
      second (InputLimiter); at most 20 followers per hero (module constant). The follower count shows in the bottom
      panel status slot.
    - **One follower per action** (*default*, "any human will do"): placing a building, E build sites, G gather,
@@ -1378,8 +1382,11 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      is free, else to the end of the worker follower with the shortest queue; a builder works its sites in click
      order, then follows again. Each site is paid at its click (6b), so the queue never stalls on resources. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then the
      upgrade happens. Q ring stays the hero's own act. Soldiers in the group keep guarding you.
+   - **Dusk warning (game-designer):** at dusk start, if any of the player's followers stand outside every lit pool,
+     the HUD hint slot reads "<n> of your followers are outside the light" (own units only, that player only).
    - **FO2 paying:** the follower is chosen and the cost paid in the same server call. **No follower:** no cost, no
-     site, nothing moves; `noorder` goes to that player only (fx `to`): "No one is following you: F near a
+     site, nothing moves. This applies only when the player has zero followers (zero worker followers for economy
+     acts); with busy followers the site queues (6b) for the next free one. `noorder` goes to that player only (fx `to`): "No one is following you: F near a
      villager", or "No worker follows you" when only soldiers do. The text never depends on enemy units (no "your
      follower was killed" from an unseen kill; CL6 decides when a loss is known).
    - **FO3 leaks:** the follower count and list cover own units only. From step 7, a follower that dies out of every
@@ -1398,13 +1405,19 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    the group; no follower -> no cost, no site, `noorder` to that player only, same text with or without enemies
    near; soldier-only group refuses economy acts; follower count/list hold own units only. FO4 load test: 6 heroes x
    10 followers walking 20 s at max load (bounded, well under 1 min): path expansions ≤ BUDGET every tick, at most
-   1 follow request per hero per think, T1 median within +0.3 ms (Mac), every follower within 8 m of its hero 3 s
-   after the hero stops. `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
+   1 follow request per hero per think, T1 median within +0.3 ms (Mac), and a hard assert: every follower within
+   8 m of its hero 3 s after the hero stops (8 m = the vampire bot threat radius, N12). F/Shift+F then H returns
+   each follower to its remembered job (none -> holds); the dusk warning fires only with an own follower outside
+   every lit pool, lands in the hint slot (`fangHud.test.ts`), and counts own units only; 4 followers + 22 wall
+   clicks: every wall paid once, sites past 4 queue and are built (no `noorder`). `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
    Updates: "Workers and soldiers follow your hero" -> `new` on deploy.
    Done means: on the live game, F on one villager makes only that one follow (count 1 in the status slot);
    Shift+F gathers everyone near; a placed wall is built by one follower, who then follows again, and the cost is
    taken once; three walls clicked in a row with one follower are built one after another; with no follower, placing does nothing, no cost is taken and the HUD message line says why;
-   followers keep within a few metres of a walking hero and around walls without stalling.
+   followers keep within 8 m of a walking hero and around walls without stalling; Shift+F then H puts every
+   gatherer back on its job; the 1v1 default village's gather rate over a day stays within 3% of step 5 (formula +
+   bounded run); a 22-wall ring placed with 4 followers takes ≤ 60 s of placing, each wall paid once; at dusk the
+   hint slot warns about followers outside the light.
    *After this step (owner, "in the future"):* choosing which follower does which action.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
