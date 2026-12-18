@@ -44,6 +44,12 @@ export function unitRows(flat: readonly number[] | undefined): UnitRow[] {
   return out;
 }
 
+/** The vampire's act keys (art 6.4, never on WASD): X strikes (both sides), F feeds, H takes a body then covers it
+ *  (N16), V drops it, N picks the nest here; step 8: E the ritual (night), C steers your creatures (day). */
+export const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts" | "drop"> = {
+  x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts", v: "drop",
+};
+
 /** Units between two views: the same uid glides (the angle the short way round); a new one stands where it appeared. */
 export function blendUnits(a: UnitRow[], b: UnitRow[], t: number): UnitRow[] {
   const prev = new Map(a.map((u) => [u.uid, u]));
@@ -599,10 +605,14 @@ export const REACH = { strike: 2, body: 2, nest: 4 } as const;
 
 /** Which vampire tiles can act now (art 6.4: a tile with nothing to do dims, never hides). The server decides; this
  *  only dims. `units` are the ones this view holds, `spots` the map's nest spots, `night` from the clock. */
-export function vampireTiles(me: { u?: number; act?: string }, units: readonly UnitRow[], night: boolean,
+export function vampireTiles(me: { u?: number; act?: string; drag?: [number, number] }, units: readonly UnitRow[], night: boolean,
   spots: readonly { x: number; y: number }[]): Record<"strike" | "feed" | "hide" | "nest", boolean> {
   const self = units.find((u) => u.uid === me.u);
   if (!self) return { strike: false, feed: false, hide: false, nest: false };
+  if (me.act === "drag" || me.act === "cover") { // N16: H covers from 3 m off the fall spot; N waits for the drop
+    const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && Math.hypot(u.x - self.x, u.y - self.y) <= REACH.strike);
+    return { strike: foe, feed: false, hide: me.act === "drag" && night && (me.drag?.[1] ?? 0) >= 30, nest: false };
+  }
   const d = (u: { x: number; y: number }) => Math.hypot(u.x - self.x, u.y - self.y);
   const foe = units.some((u) => u.kind !== KIND.vampire && !isBody(u.state) && d(u) <= REACH.strike);
   const fresh = units.some((u) => u.state === STATE.dead && d(u) <= REACH.body);

@@ -3,7 +3,8 @@
 // nothing is added to the stage over the 3D view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { FangHud, burnLine, vampireInfo, vampireRows } from "./fangHud";
+import { FangHud, burnLine, dragHint, dragKey, dragStatus, vampireInfo, vampireRows } from "./fangHud";
+import { ACT_KEYS } from "./fangLogic";
 import { bellLine, noticeLine, reportLine } from "./fangKnow";
 import { selectionHtml } from "./hudLogic";
 import { buildHint } from "./fangBuildMode";
@@ -27,6 +28,19 @@ describe("Of Fire and Fang's HUD slots", () => {
     hud.fit();
   });
   afterEach(() => { hud.destroy(); vi.unstubAllGlobals(); vi.resetModules(); });
+
+  it("N16: the drag lines go in the status box and the hint slot, never over the view", () => {
+    const ui = new FangHud(hud);
+    const v = { side: 1, hp: 80, max: 105, alive: true, act: "drag", drag: [7, 12] as [number, number] };
+    ui.status("ready", "ready", v, ["Humans", "Vampires"]);
+    expect(within(dom.hud.all("cmdbar-status")[0], "hud-bottom")).toBe(true);
+    expect((hud.bar as any).statusHtml).toContain("Dragging: H cover, V drop");
+    ui.hint(dragHint(v));
+    const hint = dom.hud.all("hud-hint")[0];
+    expect(hint.textContent).toBe("Drag it further (3 m)");
+    expect(within(hint, "hud-bottom")).toBe(true);
+    expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing over the view
+  });
 
   it("the clock and your health are top-bar counters; the night line is the top bar's message", () => {
     const ui = new FangHud(hud);
@@ -332,5 +346,30 @@ describe("the vampire's action tiles wear the Build atlas frames (art 6.4)", () 
     const src = await read("./fang.ts");
     expect(src).toContain("icon: actIcon(a.key, ui.atlas)");
     expect(src).toMatch(/ui\.atlas = a;\s*\n\s*if \(tiles && me && me\.side !== HUMANS\) \{ tiles = false; dimmed = ""; setTiles\(\); \}/);
+  });
+});
+
+describe("N16 steerable drag keys", () => {
+  it("vampire keys X F H N E C Q G V: no duplicates, none of WASD, arrows, B, R, Esc or 1-9", () => {
+    const vamp = [...Object.keys(ACT_KEYS), "q", "g"]; // Q / G: the N15 wings
+    expect(vamp.sort()).toEqual(["c", "e", "f", "g", "h", "n", "q", "v", "x"]);
+    expect(new Set(vamp).size).toBe(vamp.length);
+    const banned = ["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", "b", "r", "escape", ..."123456789"];
+    for (const k of vamp) expect(banned).not.toContain(k);
+    expect(ACT_KEYS.v).toBe("drop");
+  });
+
+  it("while dragging: E and N wait for the drop, H under 3 m says drag further, V drops; idle V sends nothing", () => {
+    const drag = { side: 1, hp: 80, max: 105, alive: true, act: "drag", drag: [7, 12] as [number, number] };
+    expect(dragKey(drag, "nest")).toEqual({ send: false, hint: "Drop the body first (V)" });
+    expect(dragKey(drag, "ritual")).toEqual({ send: false, hint: "Drop the body first (V)" });
+    expect(dragKey(drag, "hide")).toEqual({ send: true, hint: "Drag it further (3 m)" });
+    expect(dragKey({ ...drag, drag: [7, 31] as [number, number] }, "hide")).toEqual({ send: true, hint: null });
+    expect(dragKey(drag, "drop")).toEqual({ send: true, hint: null });
+    expect(dragKey(drag, "feed")).toEqual({ send: true, hint: null }); // the server drops and feeds
+    expect(dragKey({ side: 1, hp: 80, max: 105, alive: true }, "drop").send).toBe(false);
+    expect(dragKey({ side: 1, hp: 80, max: 105, alive: true }, "nest").send).toBe(true);
+    expect(dragStatus({ ...drag, act: "cover" })).toContain("a move key drags it again");
+    expect(dragHint({ ...drag, drag: [7, 30] as [number, number] })).toBeNull();
   });
 });

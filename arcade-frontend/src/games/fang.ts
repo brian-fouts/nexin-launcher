@@ -11,8 +11,8 @@ import { ORDER_ICON, VAMPIRE_ICON } from "./fangIcons";
 import { Snapshots } from "../util";
 import { Hud } from "./hud";
 import { Shop, loadGroupAtlas } from "./shop";
-import { FangHud, actIcon, vampireInfo, type FangMe } from "./fangHud";
-import { ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
+import { FangHud, actIcon, dragHint, dragKey, vampireInfo, type FangMe } from "./fangHud";
+import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
@@ -27,13 +27,10 @@ import { BuildMode, buildHint, ownSiteAt, tileAction } from "./fangBuildMode";
 
 /** The first match's hints show until the player has lived through a whole first day and night (localStorage). */
 const HINTS_DONE = "fang-hints-done";
-/** Step 6 acts (art 6.4; never on WASD): X strikes (both sides), F feeds, H hides the kill, N picks the nest here;
- *  step 8: E the ritual (night), C steers your creatures (day). */
-const ACT_KEYS: Record<string, "strike" | "feed" | "hide" | "nest" | "ritual" | "beasts"> = { x: "strike", f: "feed", h: "hide", n: "nest", e: "ritual", c: "beasts" };
 const ACTS = [
   { key: "strike", hot: "X", label: "Strike", desc: "strike the nearest foe you see in reach" },
   { key: "feed", hot: "F", label: "Feed", desc: "feed on a fresh body at your feet (night): a human +60 blood and XP, an animal +30" },
-  { key: "hide", hot: "H", label: "Hide", desc: "drag the body off and cover it (night, 6 s): no evidence left" },
+  { key: "hide", hot: "H", label: "Hide", desc: "night: take a body at your feet, drag it with WASD, H again covers it (3 m+ from where it fell, 3 s): no evidence left. V drops it" },
   { key: "nest", hot: "N", label: "Nest", desc: "make the shaded nest spot here your nest (you sleep there by day)" },
   { key: "ritual", hot: "E", label: "Enchant", desc: "night: enchant the bear, boar (25 blood) or wolf (20, level 2+) by you; stand still 3 s, moving or a hit spoils the odds" },
   { key: "beasts", hot: "C", label: "Creatures", desc: "day: steer your enchanted creatures in turn (C again: the next, then back to you); at night they follow you" },
@@ -143,7 +140,11 @@ export default function fang(c: GameCtx): GameClient {
     if (!isPlayer || !me?.alive) return;
     if (k === "strike") c.send(ctl === null ? { t: "attack" } : { t: "attack", u: ctl });
     else if (k === "beasts") steer();
-    else if (me.side !== HUMANS) c.send({ t: k });
+    else if (me.side !== HUMANS) {
+      const d = dragKey(me, k); // N16: E / N do nothing while dragging; H under 3 m says so (the hint slot)
+      if (d.hint) say(d.hint, null, 2500);
+      if (d.send) c.send({ t: k });
+    }
   };
   /** C: the next of your creatures to steer (day), then back to your vampire; the one let go stops (step 8). */
   const steer = () => {
@@ -335,7 +336,7 @@ export default function fang(c: GameCtx): GameClient {
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
         const tip = hintsOn ? dayTwoHint("vampires", day, phase, []) ?? vampireHint(day, phase, me.cr?.length ?? 0) : null;
         const odds = ritualOddsLine(seen.find((u) => u.uid === me?.u), me.level, me.act, seen, en, phaseNow === "night", me.hp, me.max); // N7 odds + the failed fight
-        ui.hint(note ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
+        ui.hint(note ?? dragHint(me) ?? odds ?? controlLine(steered) ?? tip, note ? infoLook : null);
       } else ui.hint(null, null);
       const pair = snaps.pair(now);
       if (!pair || !st) { g2.fillStyle = "#14171a"; g2.fillRect(0, 0, w, h); return; }

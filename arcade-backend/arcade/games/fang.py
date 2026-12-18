@@ -176,6 +176,8 @@ class Unit:
         self.held = 0.0  # creatures: held still by a ritual until this time
         self.ritual_cd = 0.0  # vampires: no ritual before this time (S2 cooldown)
         self.kill_day = -1  # wolves: the day of its day-hunt kill (game-designer: at most 1 a day)
+        self.drag_to = None  # vampire bots: where it drags the body (N16)
+        self.drag_v = 0.0  # vampires: actual drag speed last tick, m per game second (F6 clip rate)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
 
     def row(self):
@@ -439,7 +441,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn")
+            "ritual", "burn", "drop")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -476,7 +478,12 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         if n > 1:
             dx, dy = dx / n, dy / n
         if (dx or dy) and u.act is not None:
-            self.cancel_act(u)  # walking away breaks a feed or a hide
+            if u.act[0] == "drag":
+                pass  # N16: the move keys steer the drag (fang_vampire._drag_tick)
+            elif u.act[0] == "cover":
+                self.resume_drag(u)  # N16: a move during the cover drags again, not hidden
+            else:
+                self.cancel_act(u)  # walking away breaks a feed (or a ritual, a burn)
         u.mx, u.my = dx, dy
 
     # ------------------------------------------------------------ simulation
@@ -525,6 +532,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         self._win()
 
     def _move(self, u, dt):
+        if u.act is not None and u.act[0] == "drag":
+            return  # N16: a dragging vampire moves with its body in fang_vampire._drag_tick
         if not (u.mx or u.my):
             if u.state == 1:
                 u.state = 0
@@ -555,6 +564,9 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         at dusk and back out at dawn (fang_vampire)."""
         super().on_phase(was, now)
         if now == "dawn":
+            for v in self.units.values():
+                if v.kind == VAMPIRE and v.alive and v.act is not None and v.act[0] in ("drag", "cover"):
+                    self.drop_body(v)  # N16: hide is night only; dawn drops the body
             self.at_dawn_starve()
         self.creatures_phase(was, now)  # step 8: the day / night control switch
         if now == "dawn" and was == "night":
@@ -1014,8 +1026,12 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                     for x in (self.body_row(u, me.side) if not u.alive else u.row())]
             if me.side == HUMANS and self.ghosts:
                 rows += self.ghost_rows()
+
         out = {"map_id": self.map_id, "map_hash": self.map_hash, "phase": self.phase,
                "t_phase_left": round(self.left, 1), "speed": self.speed, "clock": round(self.t, 1), "day": self.day, "u": rows}
+        dr = self.drag_rows(set(rows[0::7]), me.side if me is not None else None)
+        if dr:
+            out["dr"] = dr  # F6: [vampire uid, body uid, drag m/s x 10]; the body row is the grip point (fang_vampire)
         if me is not None:
             out["k"] = self.markers(pid, live)  # last-known entries (greyed edge plaques), nearest first
             out["en"] = self.enchanted_seen(pid, me, live)  # step 8 (K2): the enchanted look, up close or own side's

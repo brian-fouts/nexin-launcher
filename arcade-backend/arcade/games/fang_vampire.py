@@ -28,7 +28,10 @@ from .base import Sightings, num
 DRAIN_AWAKE, DRAIN_ASLEEP = 0.05, 0.02  # blood per s at Normal
 STARVE_DMG, STARVE_SPEED = 0.5, 0.75
 FEED = {"human": (4.0, 60, 1), "animal": (3.0, 30, 0)}  # seconds, blood, XP
-HIDE_DRAG_S, HIDE_COVER_S, DRAG_SPEED = 3.0, 3.0, 1.0  # art 6.1: hide = 3 s drag at 1.0 m/s + 3 s cover (N6: 6 s)
+HIDE_COVER_S, DRAG_SPEED = 3.0, 1.0  # N16: a steered drag at 1.0 m/s, then a 3 s cover (N6 minimum: 3 m + 3 s = 6 s)
+COVER_MIN_M = 3.0  # N16: H covers only once the body lies >= 3 m from where it fell
+DRAG_TURN_DPS = 270.0  # the vampire turns (body swinging round it) at most this fast while dragging (not in the tables)
+BOT_DRAG_MIN, BOT_DRAG_MAX, BOT_DRAG_HUMAN_R, BOT_DRAG_S = 3.0, 10.0, 8.0, 10.0  # N16 bot drag rules
 XP_FOR = {4: 1, 5: 3, 6: 5, 7: 8, 8: 11}  # cumulative XP to reach each level (N6: 1, 2, 2, 3, 3)
 MAX_LEVEL = 8
 SUN_K, SUN_DOUBLE_S, SUN_RESET_S = 12.0, 1.5, 2.0
@@ -39,6 +42,8 @@ STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a sec
 MELEE_R = 2.0  # strike reach, centre to centre (flagged)
 LEASH_R = 8.0  # an engaged target further than this is let go (flagged)
 FEED_R = 2.0  # N5 melee timing: feed and hide reach 2 m
+GRIP_M = 0.9  # drag (F6 anchor): the dragged body's origin lies this far from the vampire along its facing (arm's reach)
+GRIP_TURNS = (0, 20, -20, 40, -40, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees off the ideal grip side
 NEST_PICK_R = 4.0  # pick a nest spot standing this close to it (not in the tables)
 NEST_R = 2.5  # asleep by day within this of its nest (not in the tables)
 BOT_HOME_MARGIN = 1.3  # N12: a vampire bot heads home when night left <= 1.3 x walk home + 10 s
@@ -48,7 +53,7 @@ HERO_BOT_AGGRO = 12.0  # N12: a hero bot engages a detected vampire within 12 m
 VILLAGE_BRAZIER = {"easy": False, "normal": True, "hard": True}  # N12 village night spot: a starter brazier
 RECALL_EARLY_S = {"easy": None, "normal": 0.0, "hard": 30.0}  # N12 village recall: s before dusk (None = nightfall)
 RECALL_LATE_S = 30.0  # step 6b ruling: Easy recalls at nightfall + 30 s (x the speed factor): late villagers walk home
-VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual")
+VAMPIRE_ACTS = ("feed", "hide", "nest", "ritual", "drop")
 # N12 vampire bot engage and break-off rules (step 6 review round 2)
 THREAT_R = 8.0  # humans within this of the prey count toward the threat (prey excluded)
 THREAT_S = 6.0  # threat (dps) x this many seconds (kill + feed) ...
@@ -205,6 +210,8 @@ class VampireCore:
         u = self.units.get(uid)
         if not u or not u.alive:
             return
+        if u.act is not None and u.act[0] in ("drag", "cover"):
+            self.drop_body(u)  # N16: death drops the body
         u.alive, u.hp, u.mx, u.my, u.state = False, 0, 0.0, 0.0, 4
         u.target = None
         u.act = None
@@ -237,6 +244,7 @@ class VampireCore:
         e["v"] = vampire.uid  # step 9: the killer knows it left this one (bot day plans)
         # N11: toward the nest at the time of the kill, +-20 degrees (step 8: fixed per body, never the match rng)
         e["dir"] = fang_creatures.evidence_dir(math.degrees(math.atan2(ny - body.y, nx - body.x)), body.uid)
+        e["nest"] = (nx, ny)  # N16: a dropped body's bearing is recomputed toward this (server-side only)
         e["until"] = self.t + (fang_maps.DAY_S + fang_maps.NIGHT_S) * self._f()  # N11: <= one cycle
 
     def _remove_body(self, b):
@@ -249,26 +257,33 @@ class VampireCore:
         self.carcasses.pop(b.uid, None)
         if b.pid is None:
             self.units.pop(b.uid, None)
-        if b.hrow is not None:
+        if b.hrow:
             self.ghosts[b.uid] = b.hrow  # humans saw it lying there: it leaves their view once nobody sees the spot
 
     def _mask(self, u, b):
         """CL3: a vampire the humans don't see works on a body: humans keep the row they last saw of it untouched
-        (place, state); once they see the vampire at it, the truth shows."""
+        (place, state); once they see the vampire at it, the truth shows. `hrow == []` (N16): humans found the
+        last-seen spot empty; nothing is re-captured (the new spot shows only to one who sees the body there)."""
         if u.uid in self.seen[self.HUMANS_SIDE]:
             b.hrow = None
         elif b.hrow is None:
             b.hrow = b.row()
 
     def _unmask_bodies(self):
-        """A human standing at a masked body nobody is working on sees it as it is (drained, moved)."""
+        """A human within 2 m of where humans last saw a masked body (N16: the last-seen spot, never the real body):
+        a body still lying there nobody works on shows as it is (drained); a body moved off it shows gone."""
         working = {v.act[1] for v in self.units.values() if v.kind == self.VAMPIRE and v.alive and v.act is not None}
         for uid in self.bodies:
             b = self.units.get(uid)
-            if b is None or b.hrow is None or uid in working:
+            if b is None or not b.hrow:
                 continue
-            if any(h.alive and h.side == self.HUMANS_SIDE and math.hypot(h.x - b.x, h.y - b.y) <= FEED_R
-                   for h in self.near(b.x, b.y, FEED_R)):
+            sx, sy = b.hrow[2] / 10, b.hrow[3] / 10
+            if not any(h.alive and h.side == self.HUMANS_SIDE and math.hypot(h.x - sx, h.y - sy) <= FEED_R
+                       for h in self.near(sx, sy, FEED_R)):
+                continue
+            if math.hypot(b.x - sx, b.y - sy) > 0.5:
+                b.hrow = []  # gone from where they saw it; where it went, only seeing it there tells
+            elif uid not in working:
                 b.hrow = None
 
     def _expire_evidence(self):
@@ -278,10 +293,25 @@ class VampireCore:
     # ------------------------------------------------------------------------------------------- acts (cto S2)
     def vampire_act(self, pid, u, t, msg):
         """attack (both sides), feed / hide / nest (vampires). Every bad case is a no-op, unknown ids included (S3)."""
+        dragging = u.act is not None and u.act[0] in ("drag", "cover")
         if t == "attack":
+            if dragging:
+                self.drop_body(u)  # N16: claws need the hands (X drops first)
             self.engage(u, msg.get("tg"), msg.get("b"))
             return
         if u.kind != self.VAMPIRE:
+            return
+        if dragging:
+            if t == "drop":
+                self.drop_body(u)
+            elif t == "feed":
+                b = self.drop_body(u)  # N16: F drops the dragged body and feeds on it there
+                if b is not None and not b.drained:
+                    self.start_feed(u, b)
+            elif t == "hide" and u.act[0] == "drag":
+                self.start_cover(u)
+            return  # E / N do nothing while dragging (the client's hint: "Drop the body first (V)")
+        if t == "drop":
             return
         if t == "nest":
             self.pick_nest(u)
@@ -404,18 +434,130 @@ class VampireCore:
         return True
 
     def start_hide(self, u, b):
-        """S2 hide: vampire; night; a body within reach; not hidden. Drag 3 s toward its nest, then cover 3 s."""
-        if b is None or not self.night() or b.hidden or u.act is not None:
+        """N16 start (H): vampire; night; a body within reach; not hidden; hands free. It takes the body and stands
+        facing it at the grip (GRIP_M from the body, the facing nearest its own bearing to the body whose spot is
+        nav-walkable); the body stays where it fell (a body on a cell no path leaves first moves to the nearest
+        walkable one). No walkable stand round it: no-op."""
+        if b is None or not self.night() or b.hidden or u.act is not None or b.drag is not None:
             return False
-        f = self._f()
-        nx, ny = u.nest[:2] if u.nest else (u.x, u.y)
-        a = math.atan2(ny - b.y, nx - b.x) if math.hypot(nx - b.x, ny - b.y) > 1 else math.atan2(u.y - b.y, u.x - b.x)
-        u.act = ("drag", b.uid, self.t + HIDE_DRAG_S * f, math.cos(a), math.sin(a))
+        bx, by = b.x, b.y
+        if not self._free_nav(bx, by, u.side):
+            bx, by = self._near_walk(bx, by, 4.0)
+            if not self._free_nav(bx, by, u.side):
+                return False
+        face0 = math.atan2(by - u.y, bx - u.x)
+        for turn in GRIP_TURNS:
+            a = face0 + math.radians(turn)
+            vx, vy = bx - GRIP_M * math.cos(a), by - GRIP_M * math.sin(a)
+            if self._free_nav(vx, vy, u.side) and self.step_ok(u, vx, vy):
+                break
+        else:
+            return False
+        u.act = ("drag", b.uid, self.t)
         u.target = None
         u.mx = u.my = 0.0
-        u.a = math.degrees(a) + 180.0  # backward: it faces the body
+        u.x, u.y, u.a = vx, vy, math.degrees(a) % 360.0
+        u.drag_v = 0.0
+        self._mask(u, b)  # K1/CL3 first: humans who don't see the vampire keep the body where it lay (no move shown)
+        self._grip(u, b)
         b.drag = u.uid
+        u.state = DRAGGING
         return True
+
+    def _grip(self, u, b):
+        """The F6 anchor: body at the vampire + GRIP_M along the vampire's facing, its own facing back at the hands."""
+        r = math.radians(u.a)
+        b.x, b.y = u.x + GRIP_M * math.cos(r), u.y + GRIP_M * math.sin(r)
+        b.a = (u.a + 180.0) % 360.0
+
+    def _drag_tick(self, u, b, dt, f):
+        """N16 steer: the move input (u.mx, u.my) walks the vampire backward with the body at DRAG_SPEED (x f). It
+        turns toward facing away from the move (at most DRAG_TURN_DPS, only onto a walkable grip spot), then steps,
+        sliding along a wall like _move; vampire and body both stay on nav-walkable cells (_free_nav), the young
+        vampire out of the sun. A blocked step just doesn't move: the next input can steer another way."""
+        u.drag_v = 0.0
+        if not (u.mx or u.my):
+            return
+        want = math.degrees(math.atan2(-u.my, -u.mx))
+        da = ((want - u.a + 540.0) % 360.0) - 180.0
+        lim = DRAG_TURN_DPS * dt / f
+        na = u.a + max(-lim, min(lim, da))
+        r = math.radians(na)
+        if self._free_nav(u.x + GRIP_M * math.cos(r), u.y + GRIP_M * math.sin(r), u.side):
+            u.a = na % 360.0
+            self._grip(u, b)
+        r = math.radians(u.a)
+        ox, oy = GRIP_M * math.cos(r), GRIP_M * math.sin(r)
+        step = DRAG_SPEED / f * dt
+        sx, sy = u.mx * step, u.my * step
+        for dx, dy in ((sx, sy), (sx, 0.0), (0.0, sy)):
+            if not (dx or dy):
+                continue
+            nx, ny = u.x + dx, u.y + dy
+            if self._free_nav(nx, ny, u.side) and self._free_nav(nx + ox, ny + oy, u.side) and \
+                    self.step_ok(u, nx, ny):
+                u.x, u.y = nx, ny
+                self._grip(u, b)
+                u.drag_v = math.hypot(dx, dy) / dt if dt > 0 else 0.0
+                return
+
+    def drag_dist(self, b):
+        """How far the body lies from where it fell (N16: H covers from COVER_MIN_M)."""
+        fx, fy = b.body if b.body else (b.x, b.y)
+        return math.hypot(b.x - fx, b.y - fy)
+
+    def start_cover(self, u):
+        """N16 cover (H while dragging): only with the body >= 3 m from its fall spot; 3 s standing still."""
+        if u.act is None or u.act[0] != "drag":
+            return False
+        b = self.units.get(u.act[1])
+        if b is None or self.drag_dist(b) < COVER_MIN_M - 1e-6:
+            return False
+        u.act = ("cover", b.uid, self.t + HIDE_COVER_S * self._f())
+        u.mx = u.my = 0.0
+        u.drag_v = 0.0
+        u.state = COVERING
+        b.state = SINKING_DRAINED if b.drained else SINKING
+        return True
+
+    def resume_drag(self, u):
+        """N16: a move key during the cover stops it (not hidden) and the vampire drags again."""
+        b = self.units.get(u.act[1])
+        if b is not None:
+            b.state = DRAINED if b.drained else 4
+        u.act = ("drag", u.act[1], self.t)
+        u.state = DRAGGING
+
+    def drop_body(self, u):
+        """N16 drop (V; also X, F, dawn, death, a bot's break-off): the body stays where it lies, not hidden. Moved, its
+        evidence moves with it as a new piece (a human who knew the old spot learns nothing of the new one), the
+        bearing recomputed from here to the nest at the kill, the same +-20 degree per-body offset."""
+        if u.act is None or u.act[0] not in ("drag", "cover"):
+            return None
+        b = self.units.get(u.act[1])
+        u.act = None
+        u.drag_v = 0.0
+        if u.state in (DRAGGING, COVERING):
+            u.state = 0
+        if b is None:
+            return None
+        b.drag = None
+        if b.state in (SINKING, SINKING_DRAINED):
+            b.state = DRAINED if b.drained else 4
+        old = next((e for e in self.evidence if e.get("b") == b.uid), None)
+        if old is not None and math.hypot(old["x"] - b.x, old["y"] - b.y) > 0.05:
+            self.evidence.remove(old)
+            self.add_evidence(b.x, b.y, old["k"])
+            e = self.evidence[-1]
+            for k in ("b", "v", "until", "nest"):
+                if k in old:
+                    e[k] = old[k]
+            if "nest" in old:
+                nx, ny = old["nest"]
+                e["dir"] = fang_creatures.evidence_dir(math.degrees(math.atan2(ny - b.y, nx - b.x)), b.uid)
+            elif "dir" in old:
+                e["dir"] = old["dir"]
+        return b
 
     def pick_nest(self, u):
         """S2 nest pick: a map nest spot (shaded all day: the validator) within reach, not another vampire's; one per
@@ -448,12 +590,10 @@ class VampireCore:
         if u.act is not None and u.act[0] == "burn":
             u.act = None  # step 9: walking off or a blow breaks the burn (the wood is spent)
             return
+        if u.act is not None and u.act[0] in ("drag", "cover"):
+            self.drop_body(u)  # N16: a break-off drops the body where it lies
+            return
         if u.act is not None:
-            b = self.units.get(u.act[1])
-            if b is not None:
-                b.drag = None
-                if b.state in (SINKING, SINKING_DRAINED):
-                    b.state = DRAINED if b.drained else 4
             u.act = None
 
     # ------------------------------------------------------------------------------------------- the tick
@@ -523,7 +663,8 @@ class VampireCore:
         if b is None or b.hidden or b.alive:
             u.act = None
             return
-        u.mx = u.my = 0.0
+        if kind != "drag":
+            u.mx = u.my = 0.0
         self._mask(u, b)
         if kind == "feed":
             u.state = FEEDING
@@ -547,19 +688,12 @@ class VampireCore:
                               lv=u.level)
         elif kind == "drag":
             u.state = DRAGGING
-            _, _, end, cx, cy = u.act
-            step = DRAG_SPEED / f * dt
-            nx, ny = u.x + cx * step, u.y + cy * step
-            if self._free(nx, ny, u.side) and self.step_ok(u, nx, ny):
-                u.x, u.y = nx, ny
-                b.x, b.y = b.x + cx * step, b.y + cy * step
-            if self.t >= end:
-                u.act = ("cover", buid, self.t + HIDE_COVER_S * f)
-                b.drag = None
-                b.state = SINKING_DRAINED if b.drained else SINKING
+            self._drag_tick(u, b, dt, f)  # the move input steers it (N16); _move leaves a dragging vampire alone
         elif kind == "cover":
+            u.mx = u.my = 0.0
             u.state = COVERING
             if self.t >= u.act[2]:
+                b.drag = None
                 self._remove_body(b)
                 u.act = None
                 u.state = 0
@@ -666,9 +800,22 @@ class VampireCore:
     # ------------------------------------------------------------------------------------------- view helpers
     def body_row(self, b, viewer_side):
         """A body's row; in a human view a body an unseen vampire worked on is the one they last saw (CL3, art 6.3)."""
-        if viewer_side == self.HUMANS_SIDE and b.hrow is not None:
+        if viewer_side == self.HUMANS_SIDE and b.hrow:
             return list(b.hrow)
         return b.row()
+
+    def drag_rows(self, rows_uids, viewer_side):
+        """F6 anchor: [vampire uid, body uid, actual drag speed in m per game second x 10] for every drag whose
+        vampire and true body row this view shows (K1: a masked body is not tied to a vampire the viewer can't see)."""
+        out = []
+        for v in self.units.values():
+            if v.kind != self.VAMPIRE or not v.alive or v.act is None or v.act[0] != "drag" or v.uid not in rows_uids:
+                continue
+            b = self.units.get(v.act[1])
+            if b is None or b.uid not in rows_uids or (viewer_side == self.HUMANS_SIDE and b.hrow):
+                continue
+            out.append([v.uid, b.uid, round(v.drag_v * 10)])
+        return out
 
     def ghost_rows(self):
         """Human views: bodies hidden unseen, still lying where the humans see them (CL3)."""
@@ -694,7 +841,7 @@ class VampireCore:
             if b is None or b.hidden:
                 continue
             for side in out:
-                x, y = (b.hrow[2] / 10, b.hrow[3] / 10) if side == self.HUMANS_SIDE and b.hrow is not None else (b.x, b.y)
+                x, y = (b.hrow[2] / 10, b.hrow[3] / 10) if side == self.HUMANS_SIDE and b.hrow else (b.x, b.y)
                 if b.side == side or self._side_sees_spot(grid, side, x, y):
                     out[side].add(uid)
         for uid, r in list(self.ghosts.items()):
@@ -712,6 +859,10 @@ class VampireCore:
             out["nest"] = [round(me.nest[0], 1), round(me.nest[1], 1), me.nest[2]]
         if me.act is not None:
             out["act"] = me.act[0]
+            if me.act[0] in ("drag", "cover"):
+                b = self.units.get(me.act[1])
+                if b is not None:  # N16 HUD: [body uid, metres from where it fell x 10]; H covers from 30
+                    out["drag"] = [b.uid, round(self.drag_dist(b) * 10)]
         return out
 
     def sun_rows(self, seen):
@@ -776,6 +927,48 @@ class VampireCore:
         d = math.hypot(u.x - cx, u.y - cy) or 1.0
         return self._walkable(u.x + 20 * (u.x - cx) / d, u.y + 20 * (u.y - cy) / d)
 
+    def bot_drag_spot(self, u, b, humans):
+        """N16 bot: a nav-walkable spot 3-10 m from the fall spot, unlit (torch light < T_DETECT), >= 8 m from every
+        human it sees, the farthest from them (no humans: the one toward its nest); none: 6 m toward its nest."""
+        fx, fy = b.body if b.body else (b.x, b.y)
+        nx, ny = u.nest[:2] if u.nest else u.home[:2]
+        toward = math.atan2(ny - fy, nx - fx)
+        best, best_s = None, -math.inf
+        for r in (4.0, 6.0, 8.0, BOT_DRAG_MAX):
+            for i in range(16):
+                a = toward + i * math.pi / 8
+                x, y = fx + r * math.cos(a), fy + r * math.sin(a)
+                if not self._free_nav(x, y, u.side) or self.torch_light(x, y) >= self.T_DETECT:
+                    continue
+                d = min((math.hypot(h.x - x, h.y - y) for h in humans), default=math.inf)
+                if d < BOT_DRAG_HUMAN_R:
+                    continue
+                score = (min(d, 1e6), -abs(((i * 22.5 + 180) % 360) - 180), -r)
+                if best is None or score > best_s:
+                    best, best_s = (x, y), score
+        if best is None:
+            best = self._walkable(fx + 6 * math.cos(toward), fy + 6 * math.sin(toward))
+        return best
+
+    def bot_drag(self, u, humans):
+        """N16 bot: drag along a nav path to its spot (<= 10 s), then cover; a seen human within 8 m: drop and
+        break off (N12)."""
+        b = self.units.get(u.act[1])
+        if b is None or any(math.hypot(h.x - u.x, h.y - u.y) < BOT_DRAG_HUMAN_R for h in humans):
+            self._break_off(u, humans)  # cancel_act drops it
+            return
+        if u.act[0] == "cover":
+            self._halt(u)
+            return
+        to = u.drag_to or (b.x, b.y)
+        done = math.hypot(to[0] - u.x, to[1] - u.y) <= 1.0 or self.t - u.act[2] >= BOT_DRAG_S * self._f()
+        if done:
+            self._halt(u)
+            if not self.start_cover(u):
+                self.drop_body(u)  # short of 3 m (walled in): leave it
+            return
+        self._goto(u, to[0], to[1], layer="o")
+
     def _break_off(self, u, humans):
         if u.act is not None:
             self.cancel_act(u)
@@ -803,7 +996,7 @@ class VampireCore:
         f = self._f()
         mem = self._mem(u)
         if not self.thinks(u):  # cto I3: its own slot
-            if u.path and u.dest is not None and u.act is None and u.target is None:
+            if u.path and u.dest is not None and (u.act is None or u.act[0] == "drag") and u.target is None:
                 self._goto(u, *u.dest, repath=math.inf, layer="o")  # steers every tick, never re-plans (no overshoot ping-pong)
             return  # cto I3: thinks at 4 Hz
         seen = self.bot_live(u)  # step 9 (K1): its own eyes and its creatures', not the whole coven's sight
@@ -825,6 +1018,9 @@ class VampireCore:
             u.engage_blood = blood
         elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
             self._break_off(u, humans)  # hurt, bled under half since the hunt began, or caught in a lit pool
+        if u.act is not None and u.act[0] in ("drag", "cover"):
+            self.bot_drag(u, humans)
+            return
         if u.act is not None:
             return
         if not self.night():
@@ -857,6 +1053,7 @@ class VampireCore:
             if b.drained and b.uid not in u.left_bodies:
                 u.left_bodies.add(b.uid)  # one hide-or-leave choice per body (N12: hides 0 / 50% / all)
                 if self.rng.random() < BOT_HIDE.get(self.bot_skill, 0.5) and self.start_hide(u, b):
+                    u.drag_to = self.bot_drag_spot(u, b, humans)
                     return
         if u.target is not None:
             if tg is not None and tg.alive and not self.bot_affords(u, self.bot_threat(tg, humans=humans)):

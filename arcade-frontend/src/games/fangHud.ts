@@ -21,6 +21,34 @@ export interface FangMe {
   cr?: number[]; cap?: number;
   // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
   fol?: number;
+  // own vampire only (N16, server values): the body you drag / cover, [body uid, metres from where it fell x 10]
+  drag?: [number, number];
+}
+
+/** N16: H covers only once the body lies this far (m) from where it fell. */
+export const COVER_MIN_M = 3;
+
+/** N16: the status box line while you drag or cover a body, or null. */
+export function dragStatus(me: FangMe): string | null {
+  if (me.act === "drag") return "Dragging: H cover, V drop";
+  if (me.act === "cover") return "Covering the body: a move key drags it again";
+  return null;
+}
+
+/** N16: the hint slot while dragging: under 3 m from the fall spot H can't cover yet. */
+export function dragHint(me: FangMe | null | undefined): string | null {
+  if (!me || me.act !== "drag" || !me.drag) return null;
+  return me.drag[1] < COVER_MIN_M * 10 ? `Drag it further (${COVER_MIN_M} m)` : null;
+}
+
+/** N16: what an act key does while the hands hold a body: "send", or a hint for the hint slot (sent anyway: the
+ *  server decides, every bad case a no-op). E and N do nothing while dragging. */
+export function dragKey(me: FangMe | null | undefined, act: string): { send: boolean; hint: string | null } {
+  const busy = me?.act === "drag" || me?.act === "cover";
+  if (!busy) return { send: act !== "drop", hint: null };
+  if (act === "nest" || act === "ritual") return { send: false, hint: "Drop the body first (V)" };
+  if (act === "hide" && me?.act === "drag") return { send: true, hint: dragHint(me) };
+  return { send: true, hint: null };
 }
 
 /** The vampire's sun / blood warning for the status box (art 6.4: rust text), or null: burning beats starving. */
@@ -127,7 +155,7 @@ export class FangHud {
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
-      text: (me.alive && (burnLine(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
+      text: (me.alive && (burnLine(me) ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",
       ...(village ? { rows: villageRows(village, me.fol) } : {}) };
     else s = { title: "Watching" };

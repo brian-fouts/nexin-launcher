@@ -485,6 +485,9 @@ describe("step 6: the vampire core's clips, bodies and tiles", () => {
     const spots = [{ x: 103, y: 100 }];
     expect(vampireTiles(me, [v, body], true, spots)).toEqual({ strike: false, feed: true, hide: true, nest: true });
     expect(vampireTiles(me, [v, body], false, [])).toEqual({ strike: false, feed: false, hide: false, nest: false });
+    // N16: dragging, H lights only from 3 m off the fall spot; N and F wait for the drop
+    expect(vampireTiles({ ...me, act: "drag", drag: [9, 12] as [number, number] }, [v, body], true, spots)).toEqual({ strike: false, feed: false, hide: false, nest: false });
+    expect(vampireTiles({ ...me, act: "drag", drag: [9, 30] as [number, number] }, [v, body], true, spots)).toEqual({ strike: false, feed: false, hide: true, nest: false });
     expect(vampireTiles(me, [v, { ...body, state: S.drained }], true, [])).toMatchObject({ feed: false, hide: true });
     expect(vampireTiles(me, [v, { ...body, state: 0, hp: 100 }], true, [])).toMatchObject({ strike: true });
     expect(vampireTiles(me, [], true, spots)).toEqual({ strike: false, feed: false, hide: false, nest: false });

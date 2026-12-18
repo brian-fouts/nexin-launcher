@@ -69,7 +69,7 @@ def test_formulas_equal_the_numbers_table():
     assert fvp.k_v(6, 1) == 2.0 and fvp.k_v(1, 6) == 1.0 and fvp.k_v(4, 1) == 2.0 and fvp.k_v(2, 1) == pytest.approx(2 ** 0.5)
     assert [fvp.level_for_xp(x) for x in (0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 99)] == [3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8]
     assert (fvp.DRAIN_AWAKE * 240, fvp.DRAIN_ASLEEP * 300) == pytest.approx((12, 6))  # 12 a night, 6 a day
-    assert fvp.FEED == {"human": (4.0, 60, 1), "animal": (3.0, 30, 0)} and fvp.HIDE_DRAG_S + fvp.HIDE_COVER_S == 6.0
+    assert fvp.FEED == {"human": (4.0, 60, 1), "animal": (3.0, 30, 0)} and fvp.COVER_MIN_M / fvp.DRAG_SPEED + fvp.HIDE_COVER_S == 6.0
     assert fvp.sun_dps(3, 0) == 4.0 and fvp.sun_dps(3, 1.5) == 8.0  # K / L x 2^(t / 1.5)
     # death in the sun (N6 table): damage over t = max HP
     for L, want in ((3, 5.6), (4, 6.4), (5, 7.1), (6, 7.7), (7, 8.3), (8, 8.7)):
@@ -316,7 +316,12 @@ def test_feeding_on_an_animal_gives_30_blood_no_xp_and_leaves_a_carcass():
     assert deer.drained and any(e.get("b") == deer.uid and e["k"] == "carcass" for e in g.evidence)
 
 
+def _steer(g, pid, dx, dy):
+    g.command(pid, {"t": "move", "dx": dx, "dy": dy})
+
+
 def test_hiding_a_kill_drags_it_then_covers_it_and_removes_the_evidence():
+    """N16: H takes the body; the move keys drag it; H covers it (3 s) once 3 m off; body and evidence gone."""
     g = game()
     night(g)
     v = unit(g, "v0")
@@ -325,21 +330,23 @@ def test_hiding_a_kill_drags_it_then_covers_it_and_removes_the_evidence():
     w = kill_worker_for(g, v)
     start = (w.x, w.y)
     g.command("v0", {"t": "hide"})
-    assert v.act and v.act[0] == "drag"
+    assert v.act and v.act[0] == "drag" and v.state == fvp.DRAGGING
+    grip = (w.x, w.y)  # snapped to the hands (F6 anchor)
+    _steer(g, "v0", 1, 0)
     run(g, 1.5)
-    moved = math.hypot(w.x - start[0], w.y - start[1])
-    assert moved == pytest.approx(1.5, abs=0.15) and v.state == fvp.DRAGGING
+    assert math.hypot(w.x - grip[0], w.y - grip[1]) == pytest.approx(1.5, abs=0.15) and v.state == fvp.DRAGGING
     # a human who can't see the vampire never sees the body slide (art 6.3)
-    h.x, h.y = start[0] + 6, start[1]  # 6 m: in human night sight (8 m), the vampire in the dark
+    h.x, h.y = start[0] - 6, start[1]  # 6 m: in human night sight (8 m), the vampire in the dark
     g.step(0.05)
     assert v.uid not in g.seen[fang.HUMANS]
     rows = g.view("h0")["u"]
     i = rows[0::7].index(w.uid) * 7
     assert (rows[i + 2], rows[i + 3]) == (round(start[0] * 10), round(start[1] * 10))
-    run(g, 1.6)
-    assert math.hypot(w.x - start[0], w.y - start[1]) == pytest.approx(3.0, abs=0.2)  # 3 s at 1 m/s
-    assert v.state == fvp.COVERING and w.row()[5] == fvp.SINKING
-    run(g, 3.0)
+    run(g, 2.0)
+    g.command("v0", {"t": "hide"})
+    assert v.act[0] == "cover" and v.state == fvp.COVERING and w.row()[5] == fvp.SINKING
+    _steer(g, "v0", 0, 0)
+    run(g, 3.05)
     assert w.uid not in g.units and not any(e.get("b") == w.uid for e in g.evidence)  # gone, no evidence
     rows = g.view("h0")["u"]  # CL3: the watching human still sees it lie where it fell, untouched
     i = rows[0::7].index(w.uid) * 7
@@ -614,6 +621,9 @@ def _watched_body_run(with_vampire):
     for k in range(int(12 / 0.05)):
         if with_vampire and v.act is None and w.drained and w.uid in g.units and not w.hidden:
             g.command("v0", {"t": "hide"})
+            g.command("v0", {"t": "move", "dx": 1, "dy": 0})  # N16: drags it east, away from the hero
+        if with_vampire and v.act and v.act[0] == "drag" and g.drag_dist(w) >= 3.2:
+            g.command("v0", {"t": "hide"})  # N16: H again covers
         h.mx = h.my = 0.0
         g.step(0.05)
         if with_vampire:
@@ -854,7 +864,11 @@ def test_only_a_drained_body_sinks_with_the_drained_state():
             run(g, 4.2)
             assert w.drained
         g.command("v0", {"t": "hide"})
-        run(g, 3.2)
+        _steer(g, "v0", 1, 0)
+        run(g, 4.0)
+        _steer(g, "v0", 0, 0)
+        g.command("v0", {"t": "hide"})  # N16: H again covers (3 m off)
+        run(g, 0.2)
         assert v.state == fvp.COVERING
         assert w.row()[5] == (fvp.SINKING_DRAINED if fed else fvp.SINKING)
         g.cancel_act(v)
@@ -1016,3 +1030,293 @@ def test_a_vampire_bot_does_not_strike_a_soldier_on_a_tower_it_woke_to():
     _place(s, cx, cy)
     _place(v, cx + 1.9, cy)
     assert _blows(g, v, s, 2.0) == 0 and v.target != s.uid
+
+
+# ------------------------------------------------------- the drag (owner: looks wrong, gets stuck; N16 steerable)
+def _edge_spots(g, rng, n):
+    """n random nav-walkable spots right next to an unwalkable cell (boulder, wall, building, water)."""
+    nav, out = g.nav, []
+    edges = [k for k in range(len(nav.walk)) if not nav.walk[k] and any(
+        0 <= k + d < len(nav.walk) and nav.walk[k + d] for d in (1, -1, nav.w, -nav.w))]
+    while len(out) < n:
+        x, y = nav.center(rng.choice(edges))
+        a = rng.uniform(0, 2 * math.pi)
+        px, py = x + 2.2 * math.cos(a), y + 2.2 * math.sin(a)
+        if g._free_nav(px, py, fang.VAMPIRES):
+            out.append((px, py))
+    return out
+
+
+def _drag_setup(g, x, y, rng):
+    """A fresh body at (x, y), the vampire within reach of it (on a walkable spot)."""
+    v = unit(g, "v0")
+    w = getattr(g, "_drag_w", None)
+    if w is None:
+        w = g._drag_w = lone(g, 0, 0)
+    else:  # the same worker back on its feet (lone() runs out of villagers)
+        g._remove_body(w)
+        g.ghosts.pop(w.uid, None)
+        w.alive, w.hp, w.hidden, w.drained, w.state, w.hrow, w.drag, w.body = True, w.max, False, False, 0, None, None, None
+        g.units[w.uid] = w
+    w.x, w.y = x, y
+    g.kill(w.uid)
+    for _ in range(20):
+        a, d = rng.uniform(0, 2 * math.pi), rng.uniform(0.3, 1.8)
+        v.x, v.y = x + d * math.cos(a), y + d * math.sin(a)
+        if g._free_nav(v.x, v.y, v.side):
+            break
+    else:
+        v.x, v.y = x, y
+    v.act, v.target, v.mx, v.my = None, None, 0.0, 0.0
+    return v, w
+
+
+def _grip_ok(v, w):
+    r = math.radians(v.a)
+    return math.hypot(w.x - v.x - fvp.GRIP_M * math.cos(r), w.y - v.y - fvp.GRIP_M * math.sin(r)) < 1e-6 and \
+        ((w.a - v.a) % 360) == pytest.approx(180)
+
+
+def test_steered_drags_near_rocks_and_walls_never_end_on_an_unwalkable_cell_keep_the_grip_and_never_stick():
+    """Random drags from spots next to boulders, walls and buildings, steered by random move input that changes every
+    second (into the obstacle too): vampire and body stay on nav-walkable cells every tick, the body at the grip;
+    a blocked step only stops that step (the next input moves it again), and every drag can be covered and ends."""
+    g = game(seed=3)
+    night(g)
+    rng = random.Random(7)
+    dt, ends, refused = 1 / g.TICK, 0, 0
+    h = unit(g, "h0")
+    for x, y in _edge_spots(g, rng, 40):
+        if g.left < 30 * g._f():
+            night(g)  # a night holds ~20 of these 12 s drags: back to the start of the night
+        v, w = _drag_setup(g, x, y, rng)
+        if not g.start_hide(v, w):
+            refused += 1  # no walkable stand round the body
+            continue
+        assert _grip_ok(v, w)
+        moved = 0
+        for i in range(int(8 * g._f() * g.TICK)):
+            if i % g.TICK == 0:
+                a = rng.uniform(0, 2 * math.pi)
+                _steer(g, "v0", math.cos(a), math.sin(a))
+            h.x, h.y = FAR
+            px, py = v.x, v.y
+            g.step(dt)
+            moved += (v.x, v.y) != (px, py)
+            for p in (v, w):
+                assert g.nav.walk[g.nav.cell_of(p.x, p.y)] and g._free(p.x, p.y, v.side), (x, y, p.kind)
+            assert v.act[0] == "drag" and _grip_ok(v, w)
+        assert moved > 0.3 * 8 * g._f() * g.TICK  # never frozen
+        if g.drag_dist(w) >= fvp.COVER_MIN_M:
+            _steer(g, "v0", 0, 0)
+            g.command("v0", {"t": "hide"})
+            run(g, fvp.HIDE_COVER_S * g._f() + 0.1, dt=dt)
+            assert v.act is None and w.hidden
+            ends += 1
+        else:
+            g.command("v0", {"t": "drop"})
+            assert v.act is None and w.drag is None
+    assert ends >= 8 and refused <= 2  # random steering often stays under 3 m: those are dropped
+
+
+def test_the_drag_slides_along_a_wall_like_a_walk():
+    g = game(seed=3)
+    night(g)
+    unit(g, "h0").x, unit(g, "h0").y = FAR
+    v, w = _drag_setup(g, 300.0, 300.0, random.Random(2))
+    assert g.start_hide(v, w)
+    _steer(g, "v0", 1, 0)
+    run(g, 1.0)  # turned: facing west, body west of it
+    real = g._free_nav
+    wall = max(v.y, w.y)
+    g._free_nav = lambda x, y, side=fang.HUMANS: real(x, y, side) and y <= wall + 1e-9  # a wall just north
+    x0 = v.x
+    _steer(g, "v0", math.cos(math.radians(60)), math.sin(math.radians(60)))
+    g.step(1 / g.TICK)
+    assert v.x > x0 and v.y <= wall and v.drag_v > 0  # it slid east along it
+
+
+def _drag_game(seed=1):
+    g = game(seed=seed)
+    night(g)
+    v = unit(g, "v0")
+    h = unit(g, "h0")
+    h.x, h.y = FAR
+    w = kill_worker_for(g, v)
+    return g, v, h, w
+
+
+def test_n16_1_wasd_drags_at_1_m_s_in_any_direction_and_never_cancels():
+    """N16 done 1: 5 s of input = 5 m +- 0.1 (x f), any direction, the drag never cancelled by a move key."""
+    for deg in (0, 90, 180, 270, 45):
+        g, v, h, w = _drag_game()
+        assert g.command("v0", {"t": "hide"}) is None and v.act[0] == "drag"
+        _steer(g, "v0", math.cos(math.radians(deg)), math.sin(math.radians(deg)))
+        run(g, 0.5 * g._f())  # the turn to face away (<= 180 deg at 270 deg/s)
+        x0, y0 = v.x, v.y
+        run(g, 5 * g._f())
+        assert math.hypot(v.x - x0, v.y - y0) == pytest.approx(5.0, abs=0.1), deg
+        assert v.act[0] == "drag" and _grip_ok(v, w)
+        assert g.view("v0")["dr"] == [[v.uid, w.uid, round(fvp.DRAG_SPEED / g._f() * 10)]]
+
+
+def test_n16_2_cover_needs_3_m_takes_3_s_and_a_move_drags_again():
+    g, v, h, w = _drag_game()
+    t0 = g.t
+    g.command("v0", {"t": "hide"})
+    _steer(g, "v0", 1, 0)
+    run(g, 1.0)
+    g.command("v0", {"t": "hide"})
+    assert v.act[0] == "drag"  # under 3 m: H does nothing
+    assert g.view("v0")["me"]["drag"][1] < 30
+    run(g, 3.0, until=lambda: g.drag_dist(w) >= 3.0)
+    g.command("v0", {"t": "hide"})
+    assert v.act[0] == "cover"
+    run(g, 1.0)
+    _steer(g, "v0", 1, 0)  # a move during the cover: dragging again, not hidden
+    assert v.act[0] == "drag" and not w.hidden and w.row()[5] == 4
+    _steer(g, "v0", 0, 0)
+    g.command("v0", {"t": "hide"})
+    run(g, 3.0 * g._f() + 0.05, until=lambda: w.hidden)
+    assert w.hidden and v.act is None
+    # the fastest hide: straight off at once, H at 3 m: 3 s + 3 s = 6.0 s
+    g, v, h, w = _drag_game(seed=2)
+    g.command("v0", {"t": "hide"})
+    t0 = g.t
+    r = math.radians(v.a)
+    _steer(g, "v0", -math.cos(r), -math.sin(r))  # straight away from the body: no turn
+    run(g, 4.0, until=lambda: g.drag_dist(w) >= 3.0)
+    _steer(g, "v0", 0, 0)
+    g.command("v0", {"t": "hide"})
+    run(g, 4.0, until=lambda: w.hidden)
+    fall = g.drag_dist(w)
+    assert g.t - t0 == pytest.approx(6.0 * g._f(), abs=0.15 + (0 if fall else 0))
+
+
+def test_n16_3_v_x_f_dawn_death_drop_and_e_n_do_nothing():
+    g, v, h, w = _drag_game()
+    nest = (v.nest[0], v.nest[1]) if v.nest else (v.home[0], v.home[1])
+    ev0 = next(e for e in g.evidence if e.get("b") == w.uid)
+    g.command("v0", {"t": "hide"})
+    _steer(g, "v0", 1, 0)
+    run(g, 4.0)
+    g.command("v0", {"t": "nest"})
+    g.command("v0", {"t": "ritual"})
+    assert v.act[0] == "drag"  # E and N do nothing
+    g.command("v0", {"t": "drop"})
+    assert v.act is None and w.drag is None and not w.hidden and w.uid in g.bodies
+    e = next(e for e in g.evidence if e.get("b") == w.uid)
+    assert e["id"] != ev0["id"] and (e["x"], e["y"]) == (w.x, w.y)
+    true = math.degrees(math.atan2(nest[1] - w.y, nest[0] - w.x))
+    assert abs(((e["dir"] - true + 540) % 360) - 180) <= 20.0001
+    # X drops (claws need the hands); F drops and feeds when it isn't drained
+    for t in ("attack", "feed"):
+        g, v, h, w = _drag_game()
+        g.command("v0", {"t": "hide"})
+        g.command("v0", {"t": t})
+        assert w.drag is None and (v.act is None or v.act[0] == "feed")
+        if t == "feed":
+            assert v.act[0] == "feed" and v.act[1] == w.uid
+    # dawn and death drop
+    g, v, h, w = _drag_game()
+    g.command("v0", {"t": "hide"})
+    g.on_phase("night", "dawn")
+    assert v.act is None and w.drag is None and not w.hidden
+    g, v, h, w = _drag_game()
+    g.command("v0", {"t": "hide"})
+    g.kill(v.uid)
+    assert w.drag is None and not w.hidden and w.uid in g.bodies
+
+
+def test_n16_a_hit_breaks_neither_drag_nor_cover():
+    g, v, h, w = _drag_game()
+    g.command("v0", {"t": "hide"})
+    g.hurt(v, 1.0, h)
+    assert v.act[0] == "drag"
+    _steer(g, "v0", 1, 0)
+    run(g, 3.5)
+    _steer(g, "v0", 0, 0)
+    g.command("v0", {"t": "hide"})
+    g.hurt(v, 1.0, h)
+    assert v.act[0] == "cover"
+
+
+def test_n16_4_k1_the_new_spot_never_reaches_a_human_who_doesnt_see_the_drag():
+    """K1: a human who doesn't see the vampire keeps the body as last seen (no `dr`, no snap, no slide); at the old
+    spot he sees it gone (judged at the last-seen spot, not the real body); the new spot never shows him."""
+    g, v, h, w = _drag_game()
+    start = (round(w.x * 10), round(w.y * 10))
+    h.x, h.y = w.x - 6, w.y  # in night sight of the body, the vampire in the dark
+    run(g, 0.3)
+    assert v.uid not in g.seen[fang.HUMANS] and w.uid in g.seen[fang.HUMANS]
+    g.command("v0", {"t": "hide"})
+    _steer(g, "v0", 1, 0)
+    for _ in range(int(4 / 0.05)):
+        h.mx = h.my = 0.0
+        g.step(0.05)
+        hv = g.view("h0")
+        assert "dr" not in hv
+        i = hv["u"][0::7].index(w.uid) * 7
+        assert tuple(hv["u"][i + 2:i + 4]) == start
+    assert g.drag_dist(w) >= 3.5
+    h.x, h.y = start[0] / 10 - 1.5, start[1] / 10  # at the old spot (the real body > 3 m off, out of his sight?)
+    run(g, 0.3)
+    hv = g.view("h0")
+    rows = [hv["u"][i:i + 7] for i in range(0, len(hv["u"]), 7) if hv["u"][i] == w.uid]
+    assert not rows or (v.uid in g.seen[fang.HUMANS] or w.uid in g.seen[fang.HUMANS] and rows[0][2:4] == [
+        round(w.x * 10), round(w.y * 10)])  # gone; only seeing it where it is shows it
+    assert w.hrow == [] or w.hrow is None
+    _steer(g, "v0", 1, 0)
+    h.x, h.y = FAR
+    run(g, 3.0)
+    _steer(g, "v0", 0, 0)
+    g.command("v0", {"t": "hide"})
+    run(g, 3.2)
+    assert w.hidden
+    for _ in range(10):  # a hidden body never reaches a human view again (no ghost past "seen gone")
+        h.x, h.y = start[0] / 10, start[1] / 10
+        g.step(0.05)
+        assert w.uid not in g.view("h0")["u"][0::7]
+
+
+def test_n16_the_hud_shows_drag_distance_and_the_snapshot_ties_the_body():
+    g, v, h, w = _drag_game()
+    g.command("v0", {"t": "hide"})
+    _steer(g, "v0", 1, 0)
+    run(g, 1.0)
+    out = g.view("v0")
+    assert out["me"]["act"] == "drag" and out["me"]["drag"] == [w.uid, round(g.drag_dist(w) * 10)]
+    u = out["u"]
+    i, j = u[0::7].index(w.uid) * 7, u[0::7].index(v.uid) * 7
+    assert u[j + 5] == fvp.DRAGGING
+    r = math.radians(u[j + 4])
+    assert math.hypot(u[i + 2] / 10 - u[j + 2] / 10 - fvp.GRIP_M * math.cos(r),
+                      u[i + 3] / 10 - u[j + 3] / 10 - fvp.GRIP_M * math.sin(r)) <= 0.1
+    assert (u[i + 4] - u[j + 4]) % 360 in (179, 180, 181)
+
+
+def test_n16_5_a_bot_drags_to_an_unlit_spot_away_from_seen_humans_and_drops_when_one_comes_close():
+    g = game(seed=4)
+    night(g)
+    v = unit(g, "v0")
+    g.bots.add("v0") if isinstance(g.bots, set) else None
+    h = unit(g, "h0")
+    h.x, h.y = FAR
+    w = kill_worker_for(g, v)
+    seen = [h]
+    hx, hy = w.x - 12, w.y
+    h.x, h.y = hx, hy
+    spot = g.bot_drag_spot(v, w, seen)
+    fx, fy = w.body
+    assert 3.0 <= math.hypot(spot[0] - fx, spot[1] - fy) <= 10.0 + 1e-6
+    assert g.torch_light(*spot) < g.T_DETECT and math.hypot(spot[0] - hx, spot[1] - hy) >= 8.0
+    assert spot[0] > fx  # away from him
+    unseen = g.bot_drag_spot(v, w, [])  # it never uses a human it doesn't see: with none seen, toward its nest
+    nest = v.nest[:2] if v.nest else v.home[:2]
+    assert math.hypot(unseen[0] - nest[0], unseen[1] - nest[1]) < math.hypot(fx - nest[0], fy - nest[1])
+    # drops and breaks off when a seen human comes within 8 m
+    assert g.start_hide(v, w)
+    v.drag_to = spot
+    h.x, h.y = v.x - 5, v.y
+    g.bot_drag(v, [h])
+    assert v.act is None and w.drag is None and v.flee is not None
