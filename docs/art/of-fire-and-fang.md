@@ -1047,6 +1047,25 @@ row Plain / Enchanted / Carcass; the library's own gaits and actions until the 8
 - **HUD (8.5):** `MARKER_EMBLEM.paw` (filled, moss `#6f8a4a`, kind `creature`) and `MARKER_EMBLEM.mound` (outlined and
   cross-hatched, bone, kind `evidence`) in fangIcons.ts; the HUD draws them on the 7.1 plaque.
 
+**Built: look checkpoint round 2 (artist, 2026-12-18; fixes the art-director's four round-1 fails).** Same bakes,
+paths and `.animal` format; shapes, the procedural-animals wild boar and the emblems unchanged; the wolf bake is
+byte-identical.
+- **Enchanted (8.3 ruling):** saturation 0 with a cool shift (cold ash grey, no brown left), value per creature
+  (`ENCH_VALUE`: bear x1.7, boar x1.5 lighter toward ash; wolf x0.7 darker). Measured at the game camera by day (mean
+  over each creature's pixels, sRGB): bear luma 0.137 -> 0.212 (+55%), boar 0.257 -> 0.329 (+28%), wolf 0.362 -> 0.267
+  (-26%); enchanted chroma 0.005-0.007 (plain 0.08-0.10). Still no emissive, glow, ring or particles.
+- **Fur detail (8.1):** the coat shader gets strands and clumps along the hair direction (3D noise on the bind pose
+  smeared along the library's comb, darker roots; each scale fades where it is finer than a pixel, so no shimmer at the
+  game camera), per creature in `FUR`. Geometry fur from the bake: tapered blades skinned with their body vertex
+  (both windings, shaded with its normal): the bear's shaggy belly, elbows, cheek ruff and hump (150 blades), within the
+  3k budget (bear 2,949, boar 2,927 triangles; the body is decimated to the rest).
+- **Boar mane:** 46 stations from the crown to the loins, three blades each (one upright, two splayed so the ridge has
+  width from above), longest at the withers (~0.13 m), dark with grizzled tips; it reads from above and at the game
+  camera as a dark bristly ridge, and lies flat on the carcass.
+- **Carcasses (8.4 ruling):** one drained rule for every species (value x0.85, saturation x0.5; measured: bear
+  -10%, boar -10%, wolf -12% luma, chroma about halved); the mouth is closed (the jaw spring is held shut once dead:
+  library 0.1 rad -> 0.008); the stain is smaller (bear 0.22, boar 0.18, wolf 0.16 m) and tucked further under the neck.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**

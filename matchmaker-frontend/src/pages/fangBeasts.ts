@@ -16,7 +16,7 @@ export type BeastLook = 'plain' | 'enchanted' | 'drained'
 export type Grade = { value: number; sat: number; cool: number; eye: string; pupil: number; eyeRough: number }
 
 /** The cool shift's colour gain (a grey a touch bluer: toward #2f2d2c on the bear). */
-export const COOL = [0.93, 0.97, 1.06] as const
+export const COOL = [0.88, 0.95, 1.1] as const
 
 /** Each creature's species (its motion and actions in procedural-animals), its bake and its plain coat grade (brief
  *  8.1 coat colours). The boar is the library's own wild boar (same package and licence: wedge snout with its disc,
@@ -27,24 +27,30 @@ export const BEASTS: Readonly<Record<BeastKind, { species: string; plain: Grade 
   // ~0.9 m at the shoulder, ~1.5 m long, coarse grey-brown #3d3530 (the dark morph, darkened), ivory tusks
   boar: { species: 'boar', plain: { value: 1.0, sat: 0.85, cool: 0, eye: '#1e140e', pupil: 1, eyeRough: 0.2 } },
   // 0.8 m at the shoulder, grey #6a665f with the darker saddle and paler belly and legs (the grey morph, less tawny)
-  wolf: { species: 'wolf', plain: { value: 0.8, sat: 0.55, cool: 0.3, eye: '#2a1c0e', pupil: 1, eyeRough: 0.2 } },
+  wolf: { species: 'wolf', plain: { value: 0.8, sat: 0.55, cool: 0.18, eye: '#2a1c0e', pupil: 1, eyeRough: 0.2 } },
 }
 
 /** The bake's address. */
 export const beastUrl = (kind: BeastKind) => `/models/fang/fang-${kind}.animal`
 
-/** The enchanted look on top of the plain one (brief 8.3): value -25%, saturation -40%, a slight cool shift; dull dark
- *  red eyes #5a1a14 that catch light (roughness 0.15), no emissive. The drained carcass (8.4): value -15%, saturation
- *  -50%, eyes dulled (matte, grey-brown). Enchanted then drained keeps the enchanted coat (the carcass keeps it). */
+/** The enchanted look on top of the plain one (brief 8.3 with the look ruling of 2026-12-18): the coat goes cold ash
+ *  grey (saturation 0, no brown left, a slight cool shift) and its mean luma moves at least 20% from the plain coat at
+ *  the game camera: the near-black bear and boar lighter, toward ash #4a4a4d; the grey wolf darker and colder
+ *  (ENCH_VALUE). Dull dark red eyes #5a1a14 that catch light (roughness 0.15), no emissive. The drained carcass (8.4,
+ *  one rule for every species): value -15%, saturation -50%, eyes dulled (matte, grey-brown). Enchanted then drained
+ *  keeps the enchanted coat (the carcass keeps it). */
 export const LOOKS: Readonly<Record<Exclude<BeastLook, 'plain'>, Grade>> = {
-  enchanted: { value: 0.75, sat: 0.6, cool: 0.6, eye: '#5a1a14', pupil: 0.35, eyeRough: 0.15 },
+  enchanted: { value: 1, sat: 0, cool: 1, eye: '#5a1a14', pupil: 0.35, eyeRough: 0.15 },
   drained: { value: 0.85, sat: 0.5, cool: 0, eye: '#3a3430', pupil: 0.5, eyeRough: 0.75 },
 }
+/** The enchanted coat's value against the plain one, per creature (measured at the game camera by day: see the
+ *  ruling above). */
+export const ENCH_VALUE: Readonly<Record<BeastKind, number>> = { bear: 1.7, boar: 1.5, wolf: 0.7 }
 
 /** Seconds from plain to enchanted on a successful ritual (8.3). */
 export const ENCHANT_S = 0.6
 /** The carcass's neck stain across (m): at most 0.5 m (8.4); the bear's is the largest. */
-export const STAIN_SIZE: Readonly<Record<BeastKind, number>> = { bear: 0.36, boar: 0.3, wolf: 0.26 }
+export const STAIN_SIZE: Readonly<Record<BeastKind, number>> = { bear: 0.22, boar: 0.18, wolf: 0.16 }
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const C1 = new THREE.Color(), C2 = new THREE.Color()
@@ -53,7 +59,7 @@ const C1 = new THREE.Color(), C2 = new THREE.Color()
  *  by `drain` (0..1). Pure (tests). */
 export function gradeOf(kind: BeastKind, enchant: number, drain: number): Grade {
   const p = BEASTS[kind].plain, e = LOOKS.enchanted, d = LOOKS.drained
-  const value = p.value * lerp(1, e.value, enchant) * lerp(1, d.value, drain)
+  const value = p.value * lerp(1, e.value * ENCH_VALUE[kind], enchant) * lerp(1, d.value, drain)
   const sat = p.sat * lerp(1, e.sat, enchant) * lerp(1, d.sat, drain)
   const cool = Math.min(1, p.cool + e.cool * enchant)
   C1.set(p.eye).lerp(C2.set(e.eye), enchant).lerp(C2.set(d.eye), drain)
@@ -63,21 +69,62 @@ export function gradeOf(kind: BeastKind, enchant: number, drain: number): Grade 
 
 // The coat shader patch (procedural-animals coatMaterial.js, the shell-less base the fang tier draws): anchors in the
 // library's fragment shader; patchCoat throws if one is gone, so a library update fails loudly in the tests.
+const FUR_GLSL = `
+varying vec3 vFangP; // bind-pose position and hair direction (comb): the fur pattern sticks to the body
+varying vec3 vFangC;
+varying float vFangF; // fur amount (0 on nose, hooves, claws, tusks, eyes)
+uniform vec4 uFangFur; // strand strength, clump strength, strands across per m, clumps across per m
+float fangHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float fangNoise(vec3 x) {
+  vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(fangHash(i), fangHash(i + vec3(1, 0, 0)), f.x), mix(fangHash(i + vec3(0, 1, 0)), fangHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(fangHash(i + vec3(0, 0, 1)), fangHash(i + vec3(1, 0, 1)), f.x), mix(fangHash(i + vec3(0, 1, 1)), fangHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+// Strands and clumps (locks): 3D noise on the bind-pose body smeared along the hair direction (taps along the comb), so
+// the streaks follow the hair with no seams across faces; darker roots between them. Each fades out where it gets
+// finer than a pixel (no shimmer at the game camera), so far away only the clumps' mottling stays.
+float fangFur() {
+  vec3 c = normalize(vFangC + vec3(0.0, -0.05, -0.05));
+  vec3 a = vFangP * uFangFur.z, b = vFangP * uFangFur.w;
+  float fa = 1.0 - smoothstep(0.25, 0.7, length(fwidth(a))), fb = 1.0 - smoothstep(0.25, 0.7, length(fwidth(b)));
+  float st = 0.0, cl = 0.0;
+  for (int k = 0; k < 6; k++) { float t = float(k) - 2.5; st += fangNoise(a + c * (t * 1.4)); }
+  for (int k = 0; k < 5; k++) { float t = float(k) - 2.0; cl += fangNoise(b + c * (t * 0.8) + 7.3); }
+  st = smoothstep(0.25, 0.75, st / 6.0); cl = smoothstep(0.3, 0.7, cl / 5.0);
+  float f = mix(1.0, 0.55 + 0.8 * st, uFangFur.x * fa) * mix(1.0, 0.6 + 0.75 * cl, uFangFur.y * fb);
+  return mix(1.0, f, vFangF);
+}`
 const PATCHES: [string, string][] = [
-  ['uniform vec3 uBaseTone;', 'uniform vec3 uBaseTone;\nuniform vec3 uFangGrade; // value, saturation, cool shift\nuniform vec3 uFangCool;\nuniform vec2 uFangEye; // pupil, roughness\nuniform float uFangSheen;'],
-  ['alb *= uBaseTone;', 'alb *= uBaseTone;\n      { float fl = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(vec3(fl), alb, uFangGrade.y) * uFangGrade.x;\n        alb *= mix(vec3(1.0), uFangCool, uFangGrade.z); }'],
+  ['uniform vec3 uBaseTone;', 'uniform vec3 uBaseTone;\nuniform vec3 uFangGrade; // value, saturation, cool shift\nuniform vec3 uFangCool;\nuniform vec2 uFangEye; // pupil, roughness\nuniform float uFangSheen;' + FUR_GLSL],
+  ['alb *= uBaseTone;', 'alb *= uBaseTone;\n      alb *= fangFur();\n      { float fl = dot(alb, vec3(0.2126, 0.7152, 0.0722)); alb = mix(vec3(fl), alb, uFangGrade.y) * uFangGrade.x;\n        alb *= mix(vec3(1.0), uFangCool, uFangGrade.z); }'],
   ['eyeAlb = mix(uEyeTint[i], vec3(0.004), smoothstep(0.55, 0.3, de));', 'eyeAlb = mix(uEyeTint[i], vec3(0.004), smoothstep(0.55, 0.3, de) * uFangEye.x);'],
   ['if (painted > 0.5) { alb = eyeAlb; gRough = 0.1;', 'if (painted > 0.5) { alb = eyeAlb; gRough = uFangEye.y;'],
   // dry fur (8.1: roughness 0.85-0.9, no sheen): the hair highlight lobes scaled down
   ['vec3 spec = (vec3(0.035) * s1 + gAlb * 0.4 * s2)', 'vec3 spec = uFangSheen * (vec3(0.035) * s1 + gAlb * 0.4 * s2)'],
 ]
+/** The vertex side of the fur pattern: the bind-pose position, normal, hair direction and fur amount, per vertex. */
+const VERTEX_PATCH: [string, string] = ['void main() {', 'varying vec3 vFangP;\nvarying vec3 vFangC;\nvarying float vFangF;\nvoid main() {\n  vFangP = position; vFangC = aComb; vFangF = aCoat.w;']
+/** Fur detail on the coat (8.1 "real fur", look round 2): strands and clumps in the albedo along the hair. x, y: how
+ *  strong (0..1); z, w: strand and clump cells per metre (bear coarse and shaggy, boar bristly, wolf finer). */
+export const FUR: Readonly<Record<BeastKind, readonly [number, number, number, number]>> = {
+  bear: [0.8, 0.8, 160, 30],
+  boar: [0.9, 0.65, 220, 45],
+  wolf: [0.55, 0.45, 260, 50],
+}
 /** How much of the library's hair highlight the coats keep (dry fur, no sheen). */
 export const SHEEN = 0.3
 
-/** The library's coat fragment shader with the fang grade uniforms. */
+/** The library's coat fragment shader with the fang grade uniforms and the fur pattern. */
 export function patchCoat(src: string): string {
+  return patch(src, PATCHES)
+}
+/** The library's coat vertex shader with the fur pattern's inputs. */
+export function patchCoatVertex(src: string): string {
+  return patch(src, [VERTEX_PATCH])
+}
+function patch(src: string, list: [string, string][]): string {
   let out = src
-  for (const [a, b] of PATCHES) {
+  for (const [a, b] of list) {
     if (!out.includes(a)) throw new Error(`fangBeasts: the coat shader no longer has "${a}"`)
     out = out.replace(a, b)
   }
@@ -85,6 +132,19 @@ export function patchCoat(src: string): string {
 }
 
 type Uniforms = Record<string, { value: unknown }>
+
+type Motion = { jaw: { x: number; v: number }; solveHead: (...a: unknown[]) => unknown }
+/** A carcass's mouth is closed (8.4 ruling: no open red mouth): once the creature is dead its jaw spring is held shut
+ *  before the library poses the head, every frame. Throws if the library's motion no longer has a jaw (tests). */
+export function closeJawWhenDead(animal: Animal) {
+  const mo = (animal as unknown as { motion: Motion }).motion
+  if (!mo?.jaw || typeof mo.solveHead !== 'function') throw new Error('fangBeasts: the library motion no longer has a jaw')
+  const solve = mo.solveHead.bind(mo)
+  mo.solveHead = (...a: unknown[]) => {
+    if (animal.state.posture === 'dead') { mo.jaw.x = 0; mo.jaw.v = 0 }
+    return solve(...a)
+  }
+}
 
 /** A built creature with its look: `set` picks the look, `update(dt)` eases it (0.6 s into enchanted, at once to the
  *  carcass grade), `carcass()` adds the neck stain under its head on the ground. */
@@ -103,8 +163,10 @@ export class Beast {
     const base = animal.object.getObjectByName('base') as THREE.Mesh
     const m = base.material as THREE.ShaderMaterial
     m.fragmentShader = patchCoat(m.fragmentShader)
-    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN } })
+    m.vertexShader = patchCoatVertex(m.vertexShader)
+    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) } })
     m.needsUpdate = true
+    closeJawWhenDead(animal)
     return new Beast(kind, animal, m.uniforms as Uniforms)
   }
 
@@ -132,7 +194,7 @@ export class Beast {
     this.removeStain()
     const head = this.animal.attachments.head, back = this.animal.attachments.back
     const h = head.getWorldPosition(new THREE.Vector3()), k = back.getWorldPosition(new THREE.Vector3())
-    const at = parent.worldToLocal(h.lerp(k, 0.3))
+    const at = parent.worldToLocal(h.lerp(k, 0.4))
     const s = neckStain(), size = STAIN_SIZE[this.kind] / BODY.stainSize
     s.scale.multiplyScalar(size)
     s.scale.y = 0.012 // a film on the ground (y is the blob's height)
