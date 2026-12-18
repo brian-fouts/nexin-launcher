@@ -984,13 +984,37 @@ def test_a_woodcutter_works_at_his_stand_facing_the_trunk():
 def test_a_wall_on_a_wood_stand_drops_it():
     g = game()
     n = next(n for n in g.nodes if n["kind"] == "wood")
-    tx, ty, a, d = g.wood_stands(n, 1)[0]
+    tx, ty, a, d = g.wood_stands(n)[0]
     x, y = tx + d["fang-worker"] * math.cos(a), ty + d["fang-worker"] * math.sin(a)
     k = g.nav.cell_of(x, y)
     g.nav.walk[k] = 0
     g.nav.nav_version += 1
-    for sx, sy, sa, sd in g.wood_stands(n, 4):
+    for sx, sy, sa, sd in g.wood_stands(n):
         assert all(g.nav.cell_of(sx + r * math.cos(sa), sy + r * math.sin(sa)) != k for r in sd.values())
+
+
+def test_wood_sides_are_laid_out_at_begin_and_a_nav_bump_tick_stays_cheap():
+    """cto RV6 (T1 p99): the trees' sides are map only, built at begin for every wood node (never in a play tick); the
+    pick is once per nav_version, so the tick after a nav bump with 48 woodcutters is <= 2x the steady median."""
+    g = game()
+    assert sorted(g._wood_geo) == sorted(n["i"] for n in g.nodes if n["kind"] == "wood")
+
+    def scenario():
+        g = game(humans=6, vampires=6)
+        woods = [n for n in g.nodes if n["kind"] == "wood"]
+        sx, sy = g.m["village"]["storehouse"]
+        while len(villagers(g, fang.VILLAGER)) < 48:
+            g.spawn(fang.VILLAGER, fang.HUMANS, *g._walkable(sx, sy))
+        for k, u in enumerate(villagers(g, fang.VILLAGER)[:48]):
+            u.job, u.leader = ("gather", woods[k % len(woods)]["i"]), None
+        run(g, 3.0)
+        ticks = [cpu_ms(lambda: g.step(0.05)) for _ in range(30)]
+        g.nav.nav_version += 1
+        return ticks + [cpu_ms(lambda: g.step(0.05))]
+    ticks = tickwise_min(scenario)
+    med = statistics.median(ticks[:-1])
+    print(f"wood stands: steady median {med:.2f} ms, tick after a nav bump {ticks[-1]:.2f} ms (budget 2x)")
+    assert ticks[-1] <= 2 * med
 
 
 def test_hunt_or_gather_with_nothing_to_do_says_so():  # 5-local #4

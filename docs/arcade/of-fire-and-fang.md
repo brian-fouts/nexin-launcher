@@ -2859,6 +2859,9 @@ F4. **Villager chop and fill legs fixed (17a6efea, 7d922f12).** `chop` (today a 
     So the client's chop shift stays within SLOT_NEAR (0.5 m), well under the 1.5 m K1 limit. `CHOP_REACH`, `TRUNK`,
     `TREE_SINK` are mirrored server-side, pinned on both sides (test_fang_village, fangChopStands.test.ts). Gather
     timings (LOAD_S, CARRY) unchanged; no snapshot change (the unit's facing was already sent).
+    cto RV6: the trees' sides (static checks, which sides crowd which) are built at begin for every wood node and
+    cached per process by map hash; the pick is once per nav_version for the full list, cell lookups only (~0.1 ms a
+    node), so a nav-bump tick with 48 woodcutters stays <= 2x the steady median (test).
 F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt re-weighting or at
     most 5 baked skirt helper bones (≤ 70 bones per skeleton), in the same mesh; no runtime cloth, spring bone or
     physics, no per-frame CPU work (CA2, CA4), so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,

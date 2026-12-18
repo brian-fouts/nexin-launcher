@@ -116,6 +116,9 @@ def trunk_radius(kind, scale, h):
     return (r0 + (r1 - r0) * f) * scale
 
 
+_WOOD_SIDES = {}  # (map hash, wood node x, y, walk spot) -> its trees' sides: map only, so built once per process
+
+
 def worker_model(uid):
     """The worker model the client draws for villager `uid` (fangLogic.ts modelName)."""
     return "fang-worker-girl" if uid % 2 == 1 else "fang-worker"
@@ -291,6 +294,10 @@ class Village:
                 best = (d, cx, cy)
         if best:
             self._add_node("water", best[1], best[2])
+        self._wood_geo = {}
+        for n in self.nodes:  # cto RV6: the trees' sides (map only) at begin, never in a play tick (T1 p99)
+            if n["kind"] == "wood":
+                self._wood_sides(n)
 
     def _add_node(self, kind, x, y, patch=None):
         sx, sy = self._near_walk(x, y)
@@ -1133,42 +1140,47 @@ class Village:
         g = self._groups.setdefault(u.job[:2], [])
         if u.uid not in g:
             g.append(u.uid)
-        stands = self.wood_stands(node, len(g))
+        stands = self.wood_stands(node)
         if not stands:
             return None
         tx, ty, a, d = stands[sorted(g).index(u.uid) % len(stands)]
         r = d[worker_model(u.uid)]
         return tx + r * math.cos(a), ty + r * math.sin(a), tx, ty
 
-    def wood_stands(self, node, n=WOOD_STANDS):
-        """The node's first n tree stands (at most WOOD_STANDS), nearest its walk spot first: (trunk x, trunk y,
-        angle trunk -> stand, {model: distance from the trunk centre}). The trees' sides are laid out once; the
-        walkable, CHOP_SEP-apart pick is made again when the nav changes (a wall on a stand drops it) or a bigger
-        group asks (the pick is greedy, so a longer list starts with the shorter one)."""
-        n = min(n, WOOD_STANDS)
+    def wood_stands(self, node):
+        """The node's tree stands (at most WOOD_STANDS), nearest its walk spot first: (trunk x, trunk y, angle trunk ->
+        stand, {model: distance from the trunk centre}). The trees' sides, their static checks and which sides crowd
+        which are laid out at begin (map only, cto RV6); the pick (both stand cells nav-walkable, none crowding a side
+        already taken: CHOP_SEP apart whichever model stands on each) is made once per nav_version, so a wall on a
+        stand drops it. Cell lookups only (~0.1 ms a node)."""
         hit = self._wood_stand_cache.get(node["i"])
-        if hit is not None and hit[0] == self.nav.nav_version and (len(hit[1]) >= n or hit[2]):
+        if hit is not None and hit[0] == self.nav.nav_version:
             return hit[1]
-        out, taken = [], []
-        for tx, ty, a, d, pts in self._wood_sides(node):
-            if len(out) >= n:
-                break
-            if not all(self._free_nav(px, py) for px, py in pts):
-                continue
-            if any(math.hypot(px - qx, py - qy) < CHOP_SEP for px, py in pts for qx, qy in taken):
-                continue  # whichever model stands on each, two stands keep CHOP_SEP apart
-            out.append((tx, ty, a, d))
-            taken += pts
-        self._wood_stand_cache[node["i"]] = (self.nav.nav_version, out, len(out) < n or n >= WOOD_STANDS)
+        walk = self.nav.walk
+        out, taken = [], set()
+        for i, (tx, ty, a, d, cells, crowd) in enumerate(self._wood_sides(node)):
+            if all(walk[c] == 1 for c in cells) and taken.isdisjoint(crowd):
+                out.append((tx, ty, a, d))
+                taken.add(i)
+                if len(out) >= WOOD_STANDS:
+                    break
+        self._wood_stand_cache[node["i"]] = (self.nav.nav_version, out)
         return out
 
     def _wood_sides(self, node):
-        """Every side of every tree near wood node `node` (static, built once): (trunk x, trunk y, angle, {model:
-        distance}, the stand points of both models), out of every other trunk, cheapest first (the farther model's
-        stand from the node's walk spot, then the turn from the side facing it)."""
+        """Every side of every tree near wood node `node` (static, built at begin): (trunk x, trunk y, angle, {model:
+        distance}, the nav cells of both models' stands, the earlier sides it crowds), cheapest first (the farther
+        model's stand from the node's walk spot, then the turn from the side facing it). Kept: in the play area, out
+        of the boulders and of every other trunk (the static half of _free_nav; walkability is checked at the pick)."""
         sides = self._wood_geo.get(node["i"])
         if sides is not None:
+            return sides  # built at begin for every wood node (_make_nodes, cto RV6): never in a play tick
+        key = (getattr(self, "map_hash", None), node["x"], node["y"], node["sx"], node["sy"])
+        sides = _WOOD_SIDES.get(key) if key[0] else None
+        if sides is not None:
+            self._wood_geo[node["i"]] = sides
             return sides
+        nav, (x0, y0, x1, y1) = self.nav, self.play
         near = SLOT_M * SLOT_RINGS + CHOP_TREE_NEAR + 4.0
         trees = [(x, y, s, fang_crowns.tree_kind(x, y)) for x, y, s in self.m["trees"]
                  if math.hypot(x - node["x"], y - node["y"]) <= near + 3.0]
@@ -1183,12 +1195,29 @@ class Village:
             for k in range(int(round(2 * math.pi / CHOP_TURN))):
                 a = a0 + (k + 1) // 2 * CHOP_TURN * (1 if k % 2 else -1)
                 pts = [(tx + r * math.cos(a), ty + r * math.sin(a)) for r in d.values()]
+                if not all(x0 + 1 <= px <= x1 - 1 and y0 + 1 <= py <= y1 - 1 and nav.cell_of(px, py) >= 0
+                           and nav.in_rock(px, py) is None for px, py in pts):
+                    continue
                 if any(math.hypot(px - ox, py - oy) < orr for ox, oy, orr in others for px, py in pts):
                     continue  # inside (or against) another trunk
                 cost = max(math.hypot(px - node["sx"], py - node["sy"]) for px, py in pts)
                 cands.append((cost, k, tx, ty, a, d, pts))
         cands.sort(key=lambda c: c[:2])
-        sides = self._wood_geo[node["i"]] = [c[2:] for c in cands]
+        sides, grid = [], {}
+        for i, (_, _, tx, ty, a, d, pts) in enumerate(cands):
+            crowd = set()
+            for px, py in pts:
+                gx, gy = int(px // CHOP_SEP), int(py // CHOP_SEP)
+                for cell in ((gx + di, gy + dj) for di in (-1, 0, 1) for dj in (-1, 0, 1)):
+                    for j, qx, qy in grid.get(cell, ()):
+                        if math.hypot(px - qx, py - qy) < CHOP_SEP:
+                            crowd.add(j)
+            for px, py in pts:
+                grid.setdefault((int(px // CHOP_SEP), int(py // CHOP_SEP)), []).append((i, px, py))
+            sides.append((tx, ty, a, d, tuple(nav.cell_of(px, py) for px, py in pts), frozenset(crowd)))
+        self._wood_geo[node["i"]] = sides
+        if key[0]:
+            _WOOD_SIDES[key] = sides
         return sides
 
     def _slot(self, u, x, y, ring0=True):
