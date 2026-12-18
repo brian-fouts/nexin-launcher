@@ -585,3 +585,67 @@ def test_confirmed_numbers():
     assert fc.ritual_odds("bear", 10) == pytest.approx(0.98)
     boar = fc.SPECIES["boar"]
     assert fv.UPGRADE["wall"][1] / (boar["dps"] * boar["bmult"]) == pytest.approx(75.0)
+
+
+def test_every_den_type_is_reachable_from_every_nest_area_in_one_night():
+    """Step 8 verify #3: from each nest area, the walk (nav path) to the nearest den of each species and back at L3
+    speed, plus the 3 s ritual, fits well inside one night (here <= 0.6 of it), so no area is limited to one species."""
+    from arcade.games import fang_path
+    g = game()
+    q = fang_path.PathQueue(g.nav)
+    night = fang_maps.NIGHT_S
+    worst = 0.0
+    for a in g.m["nest_areas"]:
+        s = a["spots"][0]
+        best = {}
+        for d in g.m["dens"]:
+            r = q.request(g.nav.cell_of(s["x"], s["y"]), g.nav.cell_of(*g._near_walk(d["x"], d["y"])), "o")
+            for _ in range(5000):
+                if r.done:
+                    break
+                q.run()
+            assert r.done and r.path, (a["id"], d)
+            p = r.path
+            m = sum(math.dist(g.nav.center(p[i]), g.nav.center(p[i + 1])) for i in range(len(p) - 1))
+            best[d["kind"]] = min(best.get(d["kind"], math.inf), m)
+        assert set(best) == {"bear", "boar", "wolf"}
+        for kind, m in best.items():
+            secs = 2 * m / fang.VAMPIRE_SPEED + fc.RITUAL_S
+            worst = max(worst, secs / night)
+            print(f"\n{a['id']} -> {kind}: {m:.0f} m, round trip {secs:.0f} s of a {night:.0f} s night")
+            assert secs <= 0.6 * night
+    assert worst > 0
+
+
+def test_the_verify8_scenario_is_local_only_and_sets_up_the_step_8_checks(monkeypatch):
+    """Step 8 verify #4: settings {"scenario": "verify8"} only with dev scenarios allowed (FANG_DEV_SCENARIOS=1 or
+    Django DEBUG; production runs DEBUG=false): a wolf and a boar by the vampire's nest, a manned tower, a known nest."""
+    from arcade.games import fang_dev
+
+    def make():
+        g = fang.Game({"scenario": "verify8"}, random.Random(1))
+        g.add_bot(fang.HUMANS)
+        g.add_bot(fang.VAMPIRES)
+        g.begin()
+        return g
+
+    monkeypatch.delenv("FANG_DEV_SCENARIOS", raising=False)
+    monkeypatch.setattr(fang_dev, "allowed", lambda: False)  # production
+    g = make()
+    assert g.scenario is None and not g.evidence
+    assert not any(b.kind == "tower" for b in g.buildings.values())
+    monkeypatch.undo()
+    monkeypatch.setenv("FANG_DEV_SCENARIOS", "1")
+    g = make()
+    assert g.scenario == "verify8"
+    v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
+    near = {c.sub for c in g.units.values() if c.kind == fang.CREATURE and c.side == fang.WILD
+            and math.hypot(c.x - v.nest[0], c.y - v.nest[1]) <= 10}
+    assert {"wolf", "boar"} <= near
+    tower = next(b for b in g.buildings.values() if b.kind == "tower")
+    assert tower.done and tower.post is not None and g.units[tower.post].kind == fang.SOLDIER
+    h = next(u for u in g._players() if u.side == fang.HUMANS)
+    (row,) = g.knowledge(h.pid).ev.values()
+    ex, ey, deg = row[1] / 10, row[2] / 10, row[4]
+    want = math.degrees(math.atan2(v.nest[1] - ey, v.nest[0] - ex))
+    assert abs((deg - want + 180) % 360 - 180) <= 1  # the trail points at the nest

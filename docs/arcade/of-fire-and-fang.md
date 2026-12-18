@@ -539,6 +539,13 @@ game-designer math check compares the code against this table. Step 10 retunes i
       the nest (as built).
     - Enchanted look seen within 10 m: confirmed (a bear battering a wall gives itself away anyway).
     - Nest burning (N9: 20 W, 20 s) is not built: a step 9 item, so a raid has a second answer besides storming.
+    - **Den reach (step 8 verify round 1, measured on the nav paths):** at L3 speed (4.5 m/s), the round trip from
+      each nest area to the nearest den of each species plus the 3 s ritual: A (Hollow) bear 60 s, wolf 68 s, boar
+      92 s; B (Crypt) boar 37 s, wolf 59 s, bear 135 s; C (Deep Wood) wolf 58 s, bear 79 s, boar 91 s. The worst is
+      0.56 of a 240 s night, so every species is reachable from every area in one night (test asserts <= 0.6). The
+      enchanted creature then walks home at its own speed (bear 3.3 m/s from A: ~39 s). No den move is needed.
+      Local verification: `FANG_DEV_SCENARIO=verify8` (with DEBUG on; ignored in production) starts every match with
+      a wolf and a boar by the vampire's nest, a manned tower facing it and the nest known to the humans (fang_dev.py).
   - Killing a bear: 2 archers alone 25 s; 2 archers + 2 melee soldiers 10 s.
   - Rebuilding a segment costs 10 W ≈ 70 s of one worker.
 
