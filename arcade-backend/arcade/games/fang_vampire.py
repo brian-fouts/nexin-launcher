@@ -577,6 +577,8 @@ class VampireCore:
             t.act = None  # step 9: a blow breaks a nest burn
         dmg = self.on_hurt(t, by, dmg)  # step 8: nest raids (x0.5, wake), a broken ritual, beasts answer a blow
         t.hp -= dmg
+        if self.dmg_log is not None and by is not None:  # step 10 B1 (verify8 only)
+            self.dmg_log.append((self.t, by.uid, by.kind, getattr(by, "post", None) is not None, t.uid, dmg))
         if t.hp <= 0:
             self.kill(t.uid, by=by.uid if by is not None else None)
             if t.kind == self.VAMPIRE:

@@ -6,7 +6,7 @@ only, fang_bots.SPARE):
 - Easy: bell, 1 tower, then rest (N12: the starter torches, 1 tower).
 - Normal: bell; a closed wall ring with 1 gate on the enclosure radius (r = 12 + 0.25 S0, nudged past the starter
   torches: walls are 2-cell segments on whole nav cells, so the ring is a 4-connected loop of cells near that circle);
-  ceil(P/60) + floor(V/2) towers just inside it; the brazier; torches back up to ceil(P/18) (N13). The walls go up in
+  ceil(P/60) + floor(V/2) towers just inside it (ceil(P/24) when k_V = 2, step 10 A1: 3 archers in reach); the brazier; torches back up to ceil(P/18) (N13). The walls go up in
   order round the ring from the side the known evidence or the last bell points to (else the nearest nest area).
   A broken segment is the next item again (repair).
 - Hard: Normal, then stone upgrades from day 3: the gate first, then the segments nearest the evidence it found.
@@ -22,6 +22,9 @@ import math
 from .fang_shade import DOOR_LIP
 
 TOWER_P = 60.0  # towers: ceil(P / 60) + floor(V / 2)
+TOWER_P_KV2 = 24.0  # step 10 A1: when k_V = 2 (H >= 4V), ceil(P / 24) + floor(V / 2): every ring point has >= 3 towers
+# within TOWER_R (night margin M >= 1.2 at L3 wood / L8 stone needs a >= 0.6 k_V^2 archers)
+TOWER_IN = 3.5  # towers stand this far inside the ring (the platform sees over the wall)
 RING_TRY = tuple(k / 4 for k in range(-16, 17))  # radius nudges (m): the fewest segments wins, then the nearest
 RETRY_S = 20.0  # a plan item whose spot is blocked is tried again after this (x f)
 BUSY_S = 3.0  # ... or after this when someone stands there
@@ -224,8 +227,12 @@ class BotPlans:
         return None
 
     def tower_count(self):
-        v = sum(1 for p in self._players() if p.side == self.VAMPIRES_SIDE)
-        return math.ceil(2 * math.pi * self.enclosure_r() / TOWER_P) + v // 2
+        from .fang_vampire import k_v
+        ps = list(self._players())
+        v = sum(1 for p in ps if p.side == self.VAMPIRES_SIDE)
+        h = sum(1 for p in ps if p.side == self.HUMANS_SIDE)
+        per = TOWER_P_KV2 if k_v(h, v) >= 2.0 else TOWER_P
+        return math.ceil(2 * math.pi * self.enclosure_r() / per) + v // 2
 
     def _plan_towers(self, u):
         have = sum(1 for b in self.buildings.values() if b.kind == "tower")
@@ -233,7 +240,7 @@ class BotPlans:
         if have >= n:
             return None
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        r = self.bot_ring()["R"] - 3.5  # just inside the wall: the platform sees over it
+        r = self.bot_ring()["R"] - TOWER_IN  # just inside the wall: the platform sees over it
         base = math.radians(self.threat_bearing(u) + 360.0 * have / n)
         for k in range(16):
             a = base + math.radians(11.25 * ((k + 1) // 2) * (1 if k % 2 else -1))

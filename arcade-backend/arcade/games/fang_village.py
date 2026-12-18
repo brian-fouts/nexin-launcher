@@ -181,7 +181,7 @@ class Village:
         self.paths = PathQueue(self.nav)
         self.nodes = []  # {"i", "kind", "x", "y", "amt" (bushes only), "patch"}
         self.settlers = 0
-        self.arrows = []  # in flight: [land_t, target uid, hit, dmg]
+        self.arrows = []  # in flight: [land_t, target uid, hit, dmg, shooter kind, shooter uid, from a tower post]
         self.tick_no = 0
         self.vcap = 0
         self.bot_plan_day = 0
@@ -1355,7 +1355,7 @@ class Village:
         u.shoot_end = self.t + SHOOT_S * f
         tx, ty = (t.x, t.y) if hit else (t.x + self.rng.uniform(-2, 2), t.y + self.rng.uniform(-2, 2))
         lo = LOOSE_S * f
-        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind])
+        self.arrows.append([self.t + lo + fly, t.uid, hit, BOW_DMG, u.kind, u.uid, u.post is not None])
         self.emit("arrow", a=u.uid, x0=u.x, y0=u.y, x1=tx, y1=ty, tg=t.uid, fl=fly, h=int(hit),
                   tw=int(u.post is not None), lo=round(lo * 1000))  # ms (fx floats keep 1 decimal)
 
@@ -1372,6 +1372,8 @@ class Village:
                 if t.kind == self.VAMPIRE and a[4] in (self.SOLDIER, self.HERO):
                     self.count_hit(t)  # an arrow from a soldier is one of its strikes (N12 bot break off)
                 t.hp -= a[3]
+                if self.dmg_log is not None:
+                    self.dmg_log.append((self.t, a[5], a[4], a[6], t.uid, a[3]))
                 if t.hp <= 0:
                     self.kill(t.uid)
         self.arrows = keep

@@ -210,6 +210,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         sk = self.settings.get("bot_skill")
         self.bot_skill = sk if sk in BOT_SKILLS else "normal"
         self.scenario = fang_dev.pick(self.settings)  # local-only verification setups (off in production)
+        # step 10 B1: verify8 logs every damage event (t, attacker uid, kind, posted, target uid, amount); None elsewhere
+        self.dmg_log = [] if self.scenario == "verify8" else None
         self.map_id = fang_maps.DEFAULT_MAP
         self.m = fang_maps.MAPS[self.map_id]
         self.map_hash = MAP_HASH
