@@ -161,7 +161,23 @@ describe('launcher lobby rules', () => {
 })
 
 describe('Of Fire and Fang lobby hint (step 6 round 3)', () => {
-  const F = (humans: number[][], skill?: string) => L(humans, { game_id: 'of-fire-and-fang', settings: skill ? { bot_skill: skill } : {} }, { teams: ['Humans', 'Vampires'] })
+  const F = (humans: number[][], skill?: string) => L(humans, { game_id: '14', game_name: 'Of Fire and Fang', settings: skill ? { bot_skill: skill } : {} }, { teams: ['Humans', 'Vampires'] })
+  it('fires on the live lobby payload (registry.lobby_view shape: game_id is the app id, live FAIL 2026-12-18)', () => {
+    const live = {
+      lobby_id: '6f1c2a4e-0b7d-4a43-9d55-2f0e6c1b9a11', game_id: '14', game_name: 'Of Fire and Fang', state: 'open',
+      settings: { speed: 'fast', bot_skill: 'normal' }, watchers_allowed: true,
+      layout: { teams: ['Humans', 'Vampires'], per_team: [6, 6], seats: 12, bots: 'seat', bots_max: 11, min_humans: 1,
+        even_teams: false, fill_button: false, auto_start_when_full: false, watch_bots: false },
+      watch_bots: false,
+      seats: [0, 1].map((t) => Array.from({ length: 6 }, (_, i) => ({ team: t, seat: i,
+        name: t === 0 && i === 0 ? 'Bot' : t === 1 && i === 0 ? 'brian' : null, host: t === 1 && i === 0, bot: t === 0 && i === 0,
+        you: t === 1 && i === 0 }))),
+      standing: [], bots: 1, bots_limit: 11, host: 'brian', you: { host: true, seated: true }, start_in: 0,
+      refusal: null, fill: false, full: false, message: null,
+    } as unknown as LobbyInfo
+    expect(lobbyGameHint(live)).toBe(FANG_TURTLE_HINT)
+    expect(lobbyGameHint({ ...live, settings: { speed: 'fast', bot_skill: 'easy' } })).toBe('')
+  })
   it('a vampire player against bot humans at Normal or Hard is told the bots turtle', () => {
     expect(lobbyGameHint(F([[2, 0], [1, 0]], 'normal'))).toBe(FANG_TURTLE_HINT)
     expect(lobbyGameHint(F([[0, 0], [1, 1]]))).toBe(FANG_TURTLE_HINT) // default skill is normal
