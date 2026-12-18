@@ -86,8 +86,8 @@ export const CREDITS: Section[] = [
         url: 'https://sketchfab.com/3d-models/6c821f2aae3b4e8db5d94c6f48fb568b', ...CCBY4, usedIn: 'Stronghold' },
       { what: 'Asset medieval log building (our log houses and log tower: split into pieces)', by: 'kifir (Sketchfab)',
         url: 'https://sketchfab.com/3d-models/af38c38a25c14f979e094f6477d77316', ...CCBY4, usedIn: 'Stronghold' },
-      { what: 'Procedural animals (spiders, wolves, rats, bears, snakes)', by: 'Majid Manzarpour, three.js Procedural Animals',
-        url: 'https://github.com/majidmanzarpour/threejs-procedural-animals', ...MIT, usedIn: 'Menagerie, Tower Defense' },
+      { what: 'Procedural animals (spiders, wolves, rats, bears, wild boar, snakes)', by: 'Majid Manzarpour, three.js Procedural Animals',
+        url: 'https://github.com/majidmanzarpour/threejs-procedural-animals', ...MIT, usedIn: 'Menagerie, Tower Defense, Of Fire and Fang' },
     ],
   },
   {

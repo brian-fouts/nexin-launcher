@@ -12,6 +12,7 @@ import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 import type { SkimmerStage } from './menagerieSkimmer'
+import { Beast, type BeastLook } from './fangBeasts'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -126,11 +127,14 @@ export class MenagerieScene {
     this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
     const side = this.levels && hasLevels(c)
+    let beast: Beast | null = null // an Of Fire and Fang creature (its looks)
     const make = async (lvl: number): Promise<Actor> => {
       const x: Actor = c.vehicle === 'wagon'
         ? await WagonActor.load(start, this.color, lvl)
         : c.model
         ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, dye: c.colors ? this.color : undefined, march: MARCH_LOOKS[c.model] })
+        : c.beast
+        ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
         : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)
@@ -143,11 +147,14 @@ export class MenagerieScene {
     }
     const [[a, ...row], victim] = await Promise.all([Promise.all((side ? SIDE_LEVELS : [1]).map(make)),
       c.victim && !side ? VictimRig.load(characterUrl(c.victim.model, characterDetail(quality === 'low' ? 'low' : 'high')), c.victim) : Promise.resolve(null)])
-    if (token !== this.token) { a.dispose(); row.forEach((r) => r.dispose()); victim?.dispose(); return null }
+    if (token !== this.token) { (beast ?? a).dispose(); row.forEach((r) => r.dispose()); victim?.dispose(); return null }
+
     this.victim?.dispose()
     this.victim = victim
     if (victim) this.scene.add(victim.object)
-    this.animal?.dispose()
+    this.dropActor()
+    this.beast = beast
+    this.beastLook = 'plain'
     this.row.forEach((r) => r.dispose())
     this.animal = a
     this.row = row
@@ -205,7 +212,7 @@ export class MenagerieScene {
     await st.load()
     if (token !== this.token) { st.dispose(); return null }
     this.closeSkimmer()
-    this.animal?.dispose(); this.animal = null
+    this.dropActor(); this.animal = null
     this.victim?.dispose(); this.victim = null
     this.row.forEach((r) => r.dispose()); this.row = []
     this.renderer.domElement.remove()
@@ -234,12 +241,38 @@ export class MenagerieScene {
 
   setSkimmerTeam(i: number) { this.skimmerTeam = i; this.skimmer?.setTeam(i) }
 
+  /** Of Fire and Fang's creature on show and the look picked on the page (the carcass returns to it on Stand). */
+  private beast: Beast | null = null
+  /** Disposes the actor on show (a creature with its look and stain). */
+  private dropActor() {
+    if (this.beast) this.beast.dispose(); else this.animal?.dispose()
+    this.beast = null
+  }
+  private beastLook: Exclude<BeastLook, 'drained'> = 'plain'
+
+  /** The Look row (fang-bear/boar/wolf): plain or Enchanted (eased in 0.6 s, as in the game); Carcass plays the die
+   *  clip, then the drained grade and the neck stain (the carcass the game leaves). */
+  async setLook(look: BeastLook): Promise<void> {
+    const b = this.beast
+    if (!b) return
+    if (look !== 'drained') {
+      this.beastLook = look
+      if (this.dead) this.setGait('walk')
+      b.set(look)
+      return
+    }
+    await this.act('death')
+    if (this.beast !== b || !this.dead) return
+    b.set('drained')
+    b.carcass(this.scene)
+  }
+
   setGait(gait: string) {
     if (this.skimmer) { this.skimmer.setGait(gait); return }
     const a = this.animal
     if (!a) return
     this.gaitName = gait
-    if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false }
+    if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false; this.beast?.set(this.beastLook, true) }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
     this.emit()
   }
@@ -327,6 +360,7 @@ export class MenagerieScene {
         a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
       }
       a.update(dt)
+      this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)
       // the camera keeps its offset and follows the animal
@@ -378,7 +412,7 @@ export class MenagerieScene {
     this.skimmer?.dispose()
     this.token++
     this.resizeObs.disconnect()
-    this.animal?.dispose()
+    this.dropActor()
     this.victim?.dispose(); this.victim = null
     this.row.forEach((r) => r.dispose())
     this.controls.dispose()

@@ -32,7 +32,7 @@ describe('menagerie', () => {
     // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -58,8 +58,16 @@ describe('menagerie', () => {
     expect(startDetail('?detail=low')).toBe('low')
     expect(startDetail('?detail=ultra')).toBe('high')
   })
-  it('only beasts the owner allows (each has an attack animation)', () => {
-    for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake']).toContain(c.species)
+  it('only beasts the owner allows (each has an attack animation); the boar only as Of Fire and Fang\'s creature', () => {
+    for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake', ...(c.beast ? ['boar'] : [])]).toContain(c.species)
+  })
+  it('Of Fire and Fang creatures: bear, boar and wolf flagged for the look check, each its own beast', () => {
+    for (const k of ['bear', 'boar', 'wolf'] as const) {
+      const c = ALL.find((x) => x.id === `fang-${k}`)!
+      expect(c.beast).toBe(k)
+      expect(c.species).toBe(k)
+      expect(c.review).toMatch(/Enchanted/)
+    }
   })
   it('characters: walk and run are gaits, idle is Stand still, Die last', () => {
     const b = buttons(['walk', 'run'], ['cast', 'die', 'hit'])

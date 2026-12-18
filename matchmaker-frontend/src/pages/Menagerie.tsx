@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, buildFailText, buttons, gunChoices, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
+import type { BeastLook } from './fangBeasts'
 import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
+
+const BEAST_LOOKS: [BeastLook, string][] = [['plain', 'Plain'], ['enchanted', 'Enchanted'], ['drained', 'Carcass']]
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
@@ -25,6 +28,8 @@ export default function Menagerie() {
   const [geoTeam, setGeoTeam] = useState(0)
   // the long-gun picker (OW16): which gun the shown character holds; null = its own
   const [gun, setGun] = useState<string | null>(null)
+  // Of Fire and Fang's creatures: plain, Enchanted or Carcass (fangBeasts.ts)
+  const [look, setLook] = useState<BeastLook>('plain')
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
@@ -54,6 +59,7 @@ export default function Menagerie() {
     setCreature(c)
     setNote(null)
     setGun(null)
+    setLook('plain')
     if (!s) return
     setLoading(`Building ${c.name}…`)
     try {
@@ -147,6 +153,15 @@ export default function Menagerie() {
               {PLAYER_COLORS.map((css) => (
                 <button key={css} title={css} aria-label={`colour ${css}`} className={'mng-swatch' + (color === css ? ' on' : '')}
                   style={{ background: css }} onClick={() => { setColor(css); sceneRef.current?.setColor(css) }} />
+              ))}
+            </div>
+          )}
+          {creature.beast && (
+            <div className="mng-detail" data-testid="mng-look">
+              Look:
+              {BEAST_LOOKS.map(([k, name]) => (
+                <button key={k} className={'mng-btn' + (look === k ? ' on' : '')} disabled={!!loading}
+                  onClick={() => { setLook(k); void sceneRef.current?.setLook(k) }}>{name}</button>
               ))}
             </div>
           )}

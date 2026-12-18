@@ -117,8 +117,9 @@ export const PHASE_FRAME = { day: "phase-sun", night: "phase-moon" } as const;
 
 /** Step 7 edge-marker emblems (art 7.1): canvas path data in a 14 x 14 box, drawn inside the 30 x 36 iron plaque
  *  (Path2D built once by the HUD, never per frame). Live vampire = the feed fangs without the drop, filled, rust; last
- *  known = the same fangs outlined (1.5 px), grey bone; a human last known (vampire view) = a hooded head, outlined. */
-export const MARKER_TINT = { live: "#a8443a", last: "#8a857b" } as const;
+ *  known = the same fangs outlined (1.5 px), grey bone; a human last known (vampire view) = a hooded head, outlined.
+ *  Step 8.5: evidence = a cross-hatched mound, bone on iron; the vampire's enchanted creature = a moss paw, filled. */
+export const MARKER_TINT = { live: "#a8443a", last: "#8a857b", moss: "#6f8a4a" } as const;
 export const MARKER_PLAQUE = { iron: "#3d3f42", ironLast: "#2e2f31", bevelHi: "#6b6e72", bevelLo: "#0c0c0c" } as const;
 export const MARKER_STROKE = 1.5;
 export const MARKER_EMBLEM = {
@@ -128,13 +129,19 @@ export const MARKER_EMBLEM = {
   fangs: "M0.8 3.4Q7 1 13.2 3.4L12.6 4.6Q12 4.4 11.4 4.4C11.4 7.6 10.6 10.6 9.4 12.8C9.3 10.2 9.1 7.2 9 4.3Q7 3.6 5 4.3C4.9 7.2 4.7 10.2 4.6 12.8C3.4 10.6 2.6 7.6 2.6 4.4Q2 4.4 1.4 4.6Z",
   // a hooded head: the hood's peak and drape, the face an opening in it (outline only)
   hood: "M7 0.9C9.6 2.2 11.6 4.6 12 7.6L12.8 13.2H1.2L2 7.6C2.4 4.6 4.4 2.2 7 0.9Z M7 4.6C5.4 4.6 4.6 6 4.6 7.8C4.6 9.6 5.6 10.8 7 10.8C8.4 10.8 9.4 9.6 9.4 7.8C9.4 6 8.6 4.6 7 4.6Z",
+  // step 8.5 enchanted creature (the vampire's own, off screen): a paw, the main pad and four toe pads, filled moss
+  paw: "M7 7.4C9.5 7.4 11.3 9.8 11.1 11.6C10.9 13.1 9.4 13.3 7 12.6C4.6 13.3 3.1 13.1 2.9 11.6C2.7 9.8 4.5 7.4 7 7.4Z M1 6.3A1.35 1.7 0 1 0 3.7 6.3A1.35 1.7 0 1 0 1 6.3Z M3.8 3.3A1.35 1.75 0 1 0 6.5 3.3A1.35 1.75 0 1 0 3.8 3.3Z M7.5 3.3A1.35 1.75 0 1 0 10.2 3.3A1.35 1.75 0 1 0 7.5 3.3Z M10.3 6.3A1.35 1.7 0 1 0 13 6.3A1.35 1.7 0 1 0 10.3 6.3Z",
+  // step 8.5 evidence (a known body or carcass off screen): a low earth mound, outlined, cross-hatched once each way
+  mound: "M1 12C2.5 6.5 5 4 7 4C9 4 11.5 6.5 13 12Z M4.8 5.8L10.2 11.2 M3.4 7.4L7.2 11.2 M9.2 5.8L3.8 11.2 M10.6 7.4L6.8 11.2",
 } as const;
-export type MarkerKind = "vampireLive" | "vampireLast" | "humanLast";
+export type MarkerKind = "vampireLive" | "vampireLast" | "humanLast" | "evidence" | "creature";
 /** How each marker kind draws its emblem: path, filled or outlined, tint, emblem opacity, plaque iron. */
 export const MARKER_STYLE: Readonly<Record<MarkerKind, { emblem: keyof typeof MARKER_EMBLEM; fill: boolean; tint: string; alpha: number; iron: string }>> = {
   vampireLive: { emblem: "fangs", fill: true, tint: MARKER_TINT.live, alpha: 1, iron: MARKER_PLAQUE.iron },
   vampireLast: { emblem: "fangs", fill: false, tint: MARKER_TINT.last, alpha: 0.7, iron: MARKER_PLAQUE.ironLast },
   humanLast: { emblem: "hood", fill: false, tint: MARKER_TINT.last, alpha: 1, iron: MARKER_PLAQUE.ironLast },
+  evidence: { emblem: "mound", fill: false, tint: MARKER_TINT.last, alpha: 1, iron: MARKER_PLAQUE.iron },
+  creature: { emblem: "paw", fill: true, tint: MARKER_TINT.moss, alpha: 1, iron: MARKER_PLAQUE.iron },
 };
 /** The emblem as a 14 x 14 SVG (reviews, DOM fallbacks): the canvas draws the same path data. */
 export function markerEmblemSvg(kind: MarkerKind, px = 14): string {

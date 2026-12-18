@@ -1,4 +1,5 @@
 // The Menagerie: which creatures it shows and which buttons each one gets. Pure data, no three.js (tested).
+import type { BeastKind } from './fangBeasts'
 import { SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
@@ -20,6 +21,13 @@ export const MIN_CLIP_SECONDS: number = clips.minSeconds
 /** The frost giant's tint: about -10% red, -7% green, blue kept (plan 2026-12-08 step 12, D5). */
 export const FROST_GIANT_TINT = '#E4EEFF'
 
+/** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
+const FANG_BEAST_REVIEW: Record<BeastKind, string> = {
+  bear: 'dark brown, ~1.1 m at the hump, reads as mass',
+  boar: 'wedge snout with a disc nose, shoulder hump, dark bristle ridge, tusks curving up; never a small bear',
+  wolf: 'grey with a darker saddle, paler belly and legs, long low body, bushy tail',
+}
+
 export type Creature = {
   id: string
   /** Species id in procedural-animals. */
@@ -32,6 +40,9 @@ export type Creature = {
   variant?: string
   /** procedural-animals parameter overrides (e.g. the polar bear's coat and build). */
   overrides?: Record<string, unknown>
+  /** Of Fire and Fang's bear, boar or wolf (fangBeasts.ts): built at the game LOD with the game's coat, plus the
+   *  Enchanted and Carcass looks (the page shows a Look row). */
+  beast?: BeastKind
   seed: number
   /** A Mixamo character: /art/characters/<model>.glb (private art, docs/art/README.md). */
   model?: string
@@ -154,6 +165,10 @@ export const CHARACTERS: Creature[] = [
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
   { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
     review: 'Red deer hind, round 2: bigger raised ears and a slimmer neck, idle with flicks and a head turn, rears and strikes down with the forelegs, lands bending', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+  // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
+  // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
+  ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,
+    review: `Of Fire and Fang ${k}, look check (step 8): ${FANG_BEAST_REVIEW[k]}; Enchanted: darker, greyer, dull red eyes, no glow; Carcass: drained, one small neck stain. The game clips come next` })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.

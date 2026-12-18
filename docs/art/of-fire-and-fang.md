@@ -255,7 +255,7 @@ including `public/models/trees/` (Kenney Nature Kit).
 | **Vampire (v1, on foot)** | the owner-approved human vampire (`vampire-demon`, "Eric Rigged 001" by Renderpeople, CC-BY 4.0) **without wings**: new id `fang-vampire`; wings, wing joints and `vampireWings.ts` not used; the back slits closed | its build scripts `~/nexin-art-work/vr/scripts` | 4a |
 | Bear | procedural-animals grizzly (MIT), game LOD ≤ 3k | Menagerie `brute` / `bear-black` | 8 |
 | Wolf | procedural-animals grey wolf (MIT) | Menagerie `wolf-grey` | 8 |
-| **Boar** | **fallback taken:** procedural-animals bear rig re-proportioned (shorter legs, high shoulders, long wedge snout, tusks, ridge of bristles, dark grey-brown coarse coat as its own textures), like `polarCoat.ts` overrides. Shape reference only: "Sus scrofa (Wild boar)" scan by MammalResearchInstitutePAS (Sketchfab CC-BY, uid bc940109e8f6436c8460ab44f1d7fd93) | `polarCoat.ts` pattern | 8 |
+| **Boar** | **taken (step 8): procedural-animals' own `boar` species (MIT)**, see step 8 Built. Former fallback: procedural-animals bear rig re-proportioned (shorter legs, high shoulders, long wedge snout, tusks, ridge of bristles, dark grey-brown coarse coat as its own textures), like `polarCoat.ts` overrides. Shape reference only: "Sus scrofa (Wild boar)" scan by MammalResearchInstitutePAS (Sketchfab CC-BY, uid bc940109e8f6436c8460ab44f1d7fd93) | `polarCoat.ts` pattern | 8 |
 | **Herd: red deer** | "Realistic Animated Elk 3D Model" by WildMesh_3D, Sketchfab **CC-BY 4.0**, 7,886 faces, 53 clips, 2025, https://sketchfab.com/3d-models/realistic-animated-elk-3d-model-787834f9caa2474d9f1814b807c072d7 (the author's own older version, freed; page warns of "known rigging problems": the motion review decides). Scaled to red deer (≈ 0.8), coat regraded red-brown, antlers cut for hinds, decimated to ≤ 1.5k. **Fallback:** sheep on the procedural-animals quadruped (wolf) rig, re-proportioned, wool coat from Poly Haven `poly_wool_herringbone`-like CC0 fibre texture | | 4a |
 | Carcass (drained animal), human body | the creature's die end pose baked static, drained = paler/greyer grade (shared material swap), small dark stain decal (README blood colours), no pool | | 6 / 8 |
 | Arrows | existing `arrowProp.ts` arrow (shaft, head, barred fletching), flies on an arc and sticks | Effects "arrows" | 5 |
@@ -1018,6 +1018,27 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
    edge; nothing over the play view.
 8. Budgets: ≤ 3k tris per creature at game LOD; credits list procedural-animals (MIT) and the boar reference.
 9. Result: `PASS (pending owner motion check)` until the owner OKs the Menagerie entries.
+
+**Built: look checkpoint (artist, 2026-12-18).** Menagerie `fang-bear`, `fang-boar`, `fang-wolf` (review-flagged), Look
+row Plain / Enchanted / Carcass; the library's own gaits and actions until the 8.2 clips land.
+- **Game LOD (8.1):** procedural-animals meshes on a uniform grid, and a 3k-triangle grid lost the wolf's ears and a hind
+  leg and the boar's legs. So `scripts/fang-beasts-bake.mjs` builds each at the `low` tier (~25k) and decimates it with
+  meshoptimizer's attribute-aware simplifier to 2,950 triangles (legs, ears, tail, tusks kept; only the index changes,
+  the skin weights and coat channels stay the library's). Output: the library's `.animal` bake,
+  `public/models/fang/fang-{bear,boar,wolf}.animal` in both frontends (identical, `test_shared_art.sh`), ~280 KB each.
+- **Boar source changed:** the pinned procedural-animals has its own `boar` species (wild boar: wedge snout and disc,
+  hump, dark mane on the spine, tusks), same package and MIT licence, so it replaces the bear-rig fallback. Male,
+  size 1.17 (~0.9 m shoulder, ~1.5 m long), tusks lengthened (lower 7.5 cm) to read from the game camera.
+- **Looks (8.3, 8.4):** `fangBeasts.ts` (shared copy) patches the coat shader with three uniforms: a per-species plain
+  grade (bear darkened, wolf less tawny, boar grey-brown), enchanted (value x0.75, saturation x0.6, cool shift, eyes
+  `#5a1a14` at roughness 0.15, pupil faded; 0.6 s blend) and drained (value x0.85, saturation x0.5, eyes matte); the
+  hair highlight cut to 30% (dry fur). No emissive anywhere. Carcass = die end + drained + fangBodies' matte neck
+  stain, flat on the ground under the neck (bear 0.36 m, boar 0.30, wolf 0.26).
+- **Known:** the painted eyes are ~2.5 cm: from the game camera they are a few pixels at most, so "eyes catch torch
+  light" needs the night review (image 3). The boar's spine ridge reads as colour only at this LOD (no bristle
+  geometry). The die clip ends with the mouth open (library), showing the dark mouth and teeth; no blood.
+- **HUD (8.5):** `MARKER_EMBLEM.paw` (filled, moss `#6f8a4a`, kind `creature`) and `MARKER_EMBLEM.mound` (outlined and
+  cross-hatched, bone, kind `evidence`) in fangIcons.ts; the HUD draws them on the 7.1 plaque.
 
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 

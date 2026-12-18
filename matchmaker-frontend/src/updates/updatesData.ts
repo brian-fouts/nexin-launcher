@@ -17,7 +17,7 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'More Menagerie creatures (vampire, wraith)',
+      'More Menagerie creatures (vampire, wraith, boar)',
       'New game: Of Fire and Fang',
       'Menagerie: red deer, wingless vampire',
       'Menagerie: Fang hero, faster vampire run',

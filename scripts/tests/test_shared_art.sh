@@ -11,11 +11,14 @@ for f in iceLand.ts terrainLogic.ts terrainPines.ts iceProps.ts iceRipples.ts sc
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 # Of Fire and Fang's terrain pieces (step 4a, the Terrain page) are the game's scene pieces (step 4b), copied the same way
-for f in fangLogic.ts fangBurn.ts fangBodies.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts characterDye.ts; do
+for f in fangLogic.ts fangBurn.ts fangBodies.ts fangMaterials.ts fangTrees.ts fangLand.ts fangBuildings.ts fangBeasts.ts characterDye.ts; do
   cmp -s "$ROOT/matchmaker-frontend/src/pages/$f" "$ROOT/arcade-frontend/src/art/$f"; check "arcade-frontend/src/art/$f is the shared copy" 0 $?
 done
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/fang" "$ROOT/arcade-frontend/public/art-textures/fang" > /dev/null
 check "arcade-frontend fang textures match (CREDITS.txt included)" 0 $?
+# ... and its bear, boar and wolf bakes (scripts/fang-beasts-bake.mjs writes both)
+diff -rq "$ROOT/matchmaker-frontend/public/models/fang" "$ROOT/arcade-frontend/public/models/fang" > /dev/null
+check "arcade-frontend fang creature bakes match" 0 $?
 # ... and the client's map + sun samples are the server's (cto N2, the owner's moving sun 2026-12-17)
 python3 "$ROOT/scripts/fang-map-export.py" --check > /dev/null; check "arcade-frontend fangMap.json + fangSunSamples.json + fangCrownSamples.json are current (scripts/fang-map-export.py)" 0 $?
 # the arcade's vampire and red deer are the Menagerie's files (same sha256 in both art.locks)
