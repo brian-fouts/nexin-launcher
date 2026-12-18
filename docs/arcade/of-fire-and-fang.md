@@ -1097,6 +1097,73 @@ figure changes.
    sweeps (`test_bot_perception.py`, `test_fang_bots`).
 9. Keys test above passes; the level lines land in the HUD info slot.
 
+**N16. Steerable drag** (owner 2026-12-18: "Make it steerable"; game-designer rules, math only). Replaces the fixed
+hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
+- **Start:** `H` (the Hide tile, unchanged) on a body within 2 m (FEED_R), night only, not hidden, hands free. The
+  vampire takes the body and stands facing it, ready to drag.
+- **Steer:** while dragging, WASD / arrows move the vampire backward with the body at **DRAG_SPEED 1.0 m/s** (as
+  built; the F6 `hide-drag` clip is timed to it, so no foot slide). Move keys no longer cancel. Normal collision
+  and the nav apply, gates included (a vampire never passes a gate). The body follows 1 m behind.
+  - Why 1.0: a worker walks 3.0 and the vampire 4.5, so a drag is slow and costly, never free relocation. Getting out
+    of a torch pool (R 10 m) takes up to 10 s and out of a brazier (R 18 m) 18 s, against a 240 s night.
+- **Cover (the hide):** `H` again while dragging covers the body where it lies: 3 s standing still (the sinking).
+  When it finishes, the body is **hidden**: removed, with its evidence (N11, as today).
+  - **Cover needs the body ≥ 3 m from where it fell.** Before that, H does nothing and the hint slot says "Drag it
+    further (3 m)". This keeps the N6 minimum at 3 m / 1.0 m/s + 3 s = **6 s**, so T_c (N8: 16 s, or 22 s hidden),
+    the kills per night (8.9 hidden from the near area) and the N10 V1/H2 "+6 s per kill" cell are unchanged. Longer
+    drags are the player's choice: +1 s per extra metre.
+  - A move key during cover stops the cover (the body is not hidden) and the vampire is dragging again. A hit does
+    not break a drag or a cover, as built today.
+  - Reaching shade, the nest or cover does not finish anything by itself. Only H covers, so the player picks the
+    spot: the dark, behind a building, off the paths.
+- **Drop:** **`V`** lets go, and the body stays where it lies, not hidden. Also an automatic drop: X (claws need the
+  hands), F (feeding on the dragged body starts the 4 s feed there), dawn (hide is night only), and death.
+- **While dragging:**
+  - Feed: no; F drops the body and feeds on it.
+  - Claws: no; X drops the body first.
+  - Wings: yes. Q / G strike without dropping (N15, open question 2, default kept). If the owner rules "no", Q / G
+    do nothing while dragging and the hint says "Your hands are busy (V drops)".
+  - Ritual E and nest N do nothing, and the hint says "Drop the body first (V)". C is unchanged (day only).
+  - Sun: it applies as always. At 1.0 m/s the safe hop is only 3.0-5.8 m (N6 times at L3-L8), so a drag never
+    crosses sun. A drag is night only anyway, and at dawn the body is dropped.
+- **Evidence and K1 (humans never learn a hidden position):**
+  - A body that is dropped but not hidden is evidence where it lies now. Its bearing is recomputed from that spot to
+    the nest at the time of the kill, with the same ±20° per-body offset, so dragging never gives a false bearing.
+    It is still a body, and humans find it only by seeing it there (N11 sight).
+  - While a vampire the humans don't see drags a body, humans keep the body where they last saw it (CL3 mask, as
+    built). A human who stands within 2 m of that last-seen spot, with the body not there, sees it gone (the old row
+    clears). It learns nothing of where the body went.
+  - A human sees the body's new spot only by seeing the body there. A human who sees the dragging vampire sees both
+    (the attack and light rules are unchanged).
+  - A hidden body is never sent to a human view again: not as a ghost past "seen gone", and not in the summary
+    until the match ends.
+- **Bots (vampire; N12 hide odds 0 / 0.5 / 1 unchanged):** from the fall spot, pick a cell 3-10 m away that is unlit
+  (torch light < T_DETECT) and ≥ 8 m from every human the bot sees, preferring cells away from them; if there is
+  none, use the direction of its nest. Drag along a nav path (≤ 10 s), then cover. If a human it sees comes within
+  8 m while dragging or covering: drop (V) and use the N12 break-off rules. Bots see fairly (Sightings only) and
+  never wing-strike while dragging (keeps the bot simple; players may).
+- **Feedback:** while dragging, the status slot shows "Dragging: H cover, V drop" and the hint shows "Drag it
+  further (3 m)" until 3 m. The cover shows as the sinking clip; "hidden" goes in the info slot as today. Nothing is
+  drawn over the view: no path, ring or marker.
+- **Keys:** H (start, then cover) and V (drop) are new meanings on the vampire side only. Vampire keys: X F H N E C Q
+  G V, all different, with no WASD / arrows, B, R, Esc or 1-9. V is free on both sides (human keys: F G E T H Q I B R
+  X, 1-9, Esc). Q / G keep the N15 meanings.
+
+**Done means (N16; game-dev builds, game-designer checks with numbers):**
+1. WASD while dragging moves the vampire and the body at 1.0 m/s (x f) in any direction, along the nav, and never
+   cancels the drag (pytest: 5 s of input = 5 m ± 0.1).
+2. H covers only once the body is ≥ 3 m from its fall spot. The cover takes 3 s still; then the body and its evidence
+   are gone. The fastest hide is 6.0 s (pytest). A move during cover goes back to dragging, not hidden.
+3. V drops (body stays, not hidden, evidence at its new spot with a recomputed bearing within ±20° of the true nest
+   direction). X, F, dawn and death drop too. E and N do nothing while dragging.
+4. K1 (`test_fang_knowledge`): a human who doesn't see the drag never gets the body's new position. A human at the
+   old spot sees it gone. A hidden body never reaches a human view.
+5. Bot: picks an unlit cell 3-10 m from the fall spot, away from the humans it sees. It drops and breaks off when a
+   seen human comes within 8 m. It never uses an unseen human's position (`test_bot_perception.py`).
+6. Keys test: vampire set {x, f, h, n, e, c, q, g, v} has no duplicates and none of WASD, arrows, b, r, escape, 1-9.
+   The drag lines go in the HUD slots, never over the view.
+7. N8 / N10 numbers unchanged (T_c minimum 22 s hidden): `test_fang_balance.py` passes untouched.
+
 ### Step 6b Built (level-designer, 2026-12-18): nest occluders, tuning record
 
 Map hash `367afe74b6397128` (fangMap.json, test_fang.py PINNED_MAP_HASH, fangLogic.ts FANG_MAP_HASH). Economy
