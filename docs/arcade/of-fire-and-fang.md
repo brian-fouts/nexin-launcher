@@ -1305,39 +1305,67 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      occluder boxes + an SH10 re-check); hollow-tree and cellar spots wear the nearest 4a piece.
 6b. **Rotate every building while placing** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner
    2026-12-18 (Owner answers). Today R turns only walls/gates and nothing tells the player. *Default:* 90° steps,
-   4 facings (0/90/180/270), for every kind: R or the mouse wheel (wheel is free in Fang, no zoom) turns the picked
-   piece; the ghost shows it. The place act sends facing `f` 0-3 (S2: anything else is a no-op); server keeps
-   axis-aligned boxes (`along_x = f even`), so footprint, nav cells and shade boxes stay SH7-legal with no rotated
-   boxes; the model and its door side (storehouse, gate, tower ladder) follow `f`. Free-angle rotation is not
-   planned (would need rotated shade/occluder boxes and nav footprints, a cto item); owner can ask for it.
-   While a piece is picked, the HUD hint slot shows "R / wheel: turn, Esc: drop". Tests: `fangVillage.test.ts`
-   facing cycle for every kind and wheel up/down, footprint swap for 2x1/3x2 kinds, `fangHud.test.ts` hint lands
-   in the hint slot (never over the view); `test_fang_village.py` place with f 0-3 (door side, footprint), bad f is
-   a no-op. Updates: "Rotate buildings while placing them" -> `new` on deploy.
-   Done means: on the live game, a picked storehouse/tower/wall turns on R and on the wheel, is placed as shown, and
-   the hint slot names the keys.
+   4 facings, for every kind; free-angle rotation is not planned (rotated shade/occluder boxes and nav footprints, a
+   cto item); the owner can ask for it. cto RO1-RO3 (docs/tech/of-fire-and-fang.md):
+   - **RO1** the place act sends facing `f` (int 0-3, anything else a no-op); the old `r` field is dropped, not
+     aliased. Server: `along_x = f % 2 == 0`; nav footprint, SH2 shade box and occluder all come from the swapped
+     (w, d) and stay axis-aligned (SH7). `f` picks the door/ladder side (`_door` uses it, no longer "the side facing
+     the village") and the model's yaw f·90°.
+   - **RO3** R or the mouse wheel turns the picked piece; the ghost shows it. The wheel listener is live only while
+     a piece is picked (`passive: false` + preventDefault, no page scroll), one turn per ±100 of accumulated deltaY
+     (trackpads don't spin it), no camera zoom on the wheel.
+   - While a piece is picked, the HUD hint slot shows "R / wheel: turn, Esc: drop" (never over the view).
+   Tests (**RO2**): `test_fang_village.py` for every kind and f 0-3: nav cells touched == footprint (I1), shade box
+   sits on the footprint, door side follows f; `shade_layer` incremental == full recompute after building one of
+   each facing (SH4); bad f and a leftover `r` are no-ops. Vitest: each kit model at yaw f·90° fits inside the
+   swapped box + 0.3 m (storehouse door, gate, tower ladder are asymmetric); facing cycle on R and wheel (±100
+   accumulation, no listener with nothing picked); `fangHud.test.ts` hint lands in the hint slot.
+   Updates: "Rotate buildings while placing them" -> `new` on deploy.
+   Done means: on the live game, a picked storehouse, tower and wall each turn on R and on one wheel notch (the page
+   doesn't scroll or zoom), are placed as shown with the door/ladder on the shown side, and the hint slot names
+   the keys.
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
-   (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model:
-   - **F** (never WASD): the villager under the cursor (worker or soldier, within COMMAND_R, one the hero can see,
-     fair perception) follows you; with none under the cursor, the nearest free one does. **Shift+F**: everyone
-     near you (the step 5 behaviour). **H** hold: your followers stand (and stop following). The follower count
-     shows in the bottom panel status slot.
-   - **Actions go to one follower** (*default*, "any human will do"): placing a building, E build sites, G gather,
+   (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
+   FO1-FO4 (docs/tech/of-fire-and-fang.md):
+   - **F** (never WASD) sends `follow` with the villager under the cursor, or none (then the nearest free one).
+     **FO1** checks: the id is an int, a living human-side worker or soldier, within COMMAND_R (30 m) of the
+     player's living hero, and in that player's current view (own-side rows today, the K1 rule from step 7); anything
+     else is the same silent no-op as a missing id (S3). A villager follows at most one hero. *Default (shared
+     control):* F never takes another hero's follower; that villager is skipped (by id: no-op; by nearest: the next
+     free one), so teammates don't tug units back and forth. **Shift+F** = the step 5 crew rule (also skips other
+     heroes' followers). **H** hold releases only this player's followers. Per player at most 4 follow/hold acts a
+     second (InputLimiter); at most 20 followers per hero (module constant). The follower count shows in the bottom
+     panel status slot.
+   - **One follower per action** (*default*, "any human will do"): placing a building, E build sites, G gather,
      T hunt, upgrade: the nearest suitable follower (a worker for economy acts) does it. Build: it builds, then
-     comes back to follow. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then pays.
-     Q ring stays the hero's own act. Soldiers in the group keep guarding you.
-   - **No follower:** nothing happens and nothing is paid; the reason goes to that player's HUD message line
-     (fx `noorder`): "No one is following you: F near a villager", or "No worker follows you" when only soldiers do.
-     A building is not placed (no unbuilt paid site waits).
+     comes back to follow. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then the
+     upgrade happens. Q ring stays the hero's own act. Soldiers in the group keep guarding you.
+   - **FO2 paying:** the follower is chosen and the cost paid in the same server call. **No follower:** no cost, no
+     site, nothing moves; `noorder` goes to that player only (fx `to`): "No one is following you: F near a
+     villager", or "No worker follows you" when only soldiers do. The text never depends on enemy units (no "your
+     follower was killed" from an unseen kill; CL6 decides when a loss is known).
+   - **FO3 leaks:** the follower count and list cover own units only. From step 7, a follower that dies out of every
+     human's sight stays counted until the CL6 missing-person notice reaches this player (test added in step 7).
+   - **FO4 pathing:** a follower re-requests a path only when the hero has moved ≥ 3 m since its last request AND the
+     straight line to its slot is blocked on the nav grid (DDA, ≤ 30 cells); otherwise it steers straight to its
+     formation slot. At most 1 follow path request per hero per think; the group shares the leader's path, each
+     with its slot offset.
    - Bots: human bots keep assigning jobs directly (no hero needed); untouched until step 9.
-   Tests: `test_fang_village.py`: F picks the cursor villager, else the nearest free one; Shift+F all within
-   COMMAND_R; an act with followers moves exactly one follower; build follower returns to follow; gather follower
-   leaves the group; no follower -> no-op, no cost paid, `noorder` to that player only; soldier-only group refuses
-   economy acts; S2 bad ids/out-of-range are no-ops; F on a villager the hero can't see is a no-op (K2).
-   `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
+   Tests: `test_fang_village.py`: F by id picks that villager, F with none picks the nearest free one; each FO1 bad
+   case (non-int, dead, vampire-side, beyond 30 m, dead hero, not in view) is a no-op identical to a missing id;
+   F on another hero's follower is a no-op and Shift+F skips it (shared-control default pinned); H frees only own
+   followers; the 5th follow/hold act in a second is dropped; the 21st follower is refused; an act with followers
+   moves exactly one follower and pays in the same call; build follower returns to follow; gather follower leaves
+   the group; no follower -> no cost, no site, `noorder` to that player only, same text with or without enemies
+   near; soldier-only group refuses economy acts; follower count/list hold own units only. FO4 load test: 6 heroes x
+   10 followers walking 20 s at max load (bounded, well under 1 min): path expansions ≤ BUDGET every tick, at most
+   1 follow request per hero per think, T1 median within +0.3 ms (Mac), every follower within 8 m of its hero 3 s
+   after the hero stops. `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
    Updates: "Workers and soldiers follow your hero" -> `new` on deploy.
-   Done means: on the live game, F on one villager makes only that one follow; a placed wall is built by that
-   follower, who then follows again; with no follower, placing does nothing and the HUD message line says why.
+   Done means: on the live game, F on one villager makes only that one follow (count 1 in the status slot);
+   Shift+F gathers everyone near; a placed wall is built by one follower, who then follows again, and the cost is
+   taken once; with no follower, placing does nothing, no cost is taken and the HUD message line says why;
+   followers keep within a few metres of a walking hero and around walls without stalling.
    *After this step (owner, "in the future"):* choosing which follower does which action.
 7. **Per-player knowledge** (game-dev + artist for markers via art-director brief -> artist -> art-director
    review; arcade-backend arcade-frontend matchmaker-frontend). Markers follow the arcade off-screen marker rule
