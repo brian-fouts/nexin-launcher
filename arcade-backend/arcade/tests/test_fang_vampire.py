@@ -573,9 +573,9 @@ def test_a_young_vampire_bot_walks_on_the_shade_window_layer():
     noon(g)
     v = unit(g, "v0")
     v.level = 2
-    a = next(a for a in g.m["nest_areas"] if a["id"] == "A")["spots"]
+    a = next(a for a in g.m["nest_areas"] if a["id"] == "B")["spots"]
     v.x, v.y = a[0]["x"], a[0]["y"]
-    g._goto(v, a[1]["x"], a[1]["y"], layer="o")  # A1 -> A2: shade-linked all day (level-designer SH10)
+    g._goto(v, a[1]["x"], a[1]["y"], layer="o")  # B1 -> B2: shade-linked all day (SH10; A may split at midday, 6b)
     assert v.preq is not None and v.preq.layer[0] == "y"
     v.level, v.preq, v.dest = 3, None, None
     g._goto(v, a[1]["x"], a[1]["y"], layer="o")

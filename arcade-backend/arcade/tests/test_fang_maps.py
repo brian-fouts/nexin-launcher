@@ -32,6 +32,12 @@ def test_vale_passes_sh10_at_every_bucket(report):
     for aid, a in report["areas"].items():
         tier = F.RULES["tiers"][a["tier"]]
         assert a["max_gap_m"] is not None and a["max_gap_m"] <= tier["max_gap_m"], (aid, a["max_gap_m"])
+        # 6b live round 1 ruling: only A (day_link False) may split its day-cover spots, each split within the hop
+        if tier.get("day_link", True):
+            assert a["day_split"] == [], aid
+        else:
+            assert all(g is not None and g <= min(tier["max_gap_m"], a["max_gap_m"]) for _, g in a["day_split"]), a["day_split"]
+    assert 8.0 <= report["areas"]["A"]["max_gap_m"] <= 13.0 and report["areas"]["A"]["max_gap_m"] > report["areas"]["B"]["max_gap_m"]
 
 
 def _errors(mutate, buckets=SOME):
@@ -165,19 +171,20 @@ def test_rejects_a_wider_crypt_gap():
 
 
 def test_rejects_an_unmarked_spot_without_a_shade_path():
-    def unmark(m):
-        _spot(m, "A", 2)["night_exit_only"] = False
-    assert any(e.startswith("M4/SH10 area A") for e in _errors(unmark))
+    def unmark(m):  # B keeps the day link rule (A may split since 6b live round 1)
+        _spot(m, "B", 2)["night_exit_only"] = False
+    assert any(e.startswith("M4/SH10 area B") for e in _errors(unmark))
 
 
 def test_hollow_west_shoulder_keeps_dusk_shade_whole():
     """Step 6a re-check (6b: the shoulder moved west): without the outcrop's west shoulder, A1/A2 split at dusk (low
-    sun in the west, buckets 64-69); with it they share one shade-only patch, and the map keeps every resource node
-    (economy whole)."""
-    def drop(m):
-        m["occluders"] = m["occluders"][1:]  # occluder 0 is the shoulder
-    assert any(e.startswith("M4/SH10 area A: spots without") for e in _errors(drop, buckets=(64, 66, 68)))
-    assert not any(e.startswith("M4/SH10") for e in _errors(lambda m: None, buckets=(64, 66, 68)))
+    sun in the west, buckets 66-70, a 10 m crossing at 70); with it they share one shade-only patch from bucket 65 on,
+    and the map keeps every resource node (economy whole)."""
+    def split(m):
+        return [b for b, _ in F.validate(m, (66, 68, 70))[1]["areas"]["A"]["day_split"]]
+    dropped = copy.deepcopy(VALE)
+    dropped["occluders"] = dropped["occluders"][1:]  # occluder 0 is the shoulder
+    assert split(dropped) == [66, 68, 70] and split(VALE) == []
     assert [r["kind"] for r in VALE["resources"]].count("wood") == 3
     assert sum(len(r.get("bushes", ())) for r in VALE["resources"]) == 16
 
@@ -217,10 +224,12 @@ def test_building_touches_only_its_footprint():
 @pytest.mark.parametrize("b", [0, 18, 36, 54, 66, 69, 70, 71])
 def test_shade_only_path_links_the_day_cover_spots(b):
     """A level 1-2 vampire (sun = wall) walks between the unmarked spots of an area in shade only (the morning and
-    noon buckets, and dusk 66-71 where area A split before the 6a re-check added the outcrop's west shoulder)."""
+    noon buckets, and dusk 66-71). Area A (day_link False, 6b live round 1 ruling) is checked by the split test."""
     nav = F.NavGrid(VALE)
     shade = F.shade_layers(VALE, buckets=[b])[b]
     for a in VALE["nest_areas"]:
+        if not F.RULES["tiers"][a["tier"]].get("day_link", True):
+            continue
         day = [s for s in a["spots"] if not s["night_exit_only"]]
         dist = nav.dijkstra([nav.cell_of(day[0]["x"], day[0]["y"])], limit=120, allowed=shade)
         for s in day[1:]:
@@ -248,10 +257,10 @@ def test_export_is_deterministic_and_small():
 def test_nest_walls_stand_at_every_hollow_and_crypt_spot_with_a_way_in_of_2_cells():  # step 6b, N12 round 3
     m = F.MAPS[F.DEFAULT_MAP]
     nav = F.NavGrid(m)
-    nests = [o for o in m["occluders"] if o["kind"] == "nest"]
+    nests = [o for o in m["occluders"] if o["kind"] == "nest" or o.get("model") == "hollow"]
     spots = [(a["id"], s) for a in m["nest_areas"] for s in a["spots"]
              if F.NEST_MODEL[s["kind"]] != "deepwood"]
-    assert len(nests) == sum(len(F.NEST_BOXES[F.NEST_MODEL[s["kind"]]]) for _, s in spots)
+    assert len(nests) == sum(len(F.NEST_BOXES.get(F.NEST_MODEL[s["kind"]]) or F.HOLLOW_CASTERS) for _, s in spots)
     for aid, s in spots:
         assert any(o["nest"] == f"{aid}:{s['x']:g},{s['y']:g}" for o in nests)
         assert nav.walk[nav.cell_of(s["x"], s["y"])]
@@ -278,7 +287,7 @@ def test_root_hollow_has_a_matching_server_caster_that_blocks_all_but_its_lane()
     m = F.MAPS[F.DEFAULT_MAP]
     nav = F.NavGrid(m)
     deep = [(a["id"], s) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "deepwood"]
-    roots = [o for o in m["occluders"] if o["kind"] == "root"]
+    roots = [o for o in m["occluders"] if o["kind"] == "root" and o["model"] == "deepwood"]
     assert len(roots) == len(deep) * len(F.DEEPWOOD_CASTERS)
     shade = fang_shade.Shade(m, static=False)
     for aid, s in deep:
@@ -316,3 +325,45 @@ def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
                 o["x0"] -= 4
                 o["x1"] -= 4
     assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, buckets=(0,)))
+
+
+def test_hollow_casts_and_blocks_from_one_fitted_ellipsoid_per_rock_mirrored_where_drawn():  # 6b live round 1
+    m = F.MAPS[F.DEFAULT_MAP]
+    nav = F.NavGrid(m)
+    shade = fang_shade.Shade(m, static=False)
+    assert not any(o["kind"] == "nest" and o["nest"].startswith("A:") for o in m["occluders"])  # no box walls left
+    for s in next(a for a in m["nest_areas"] if a["id"] == "A")["spots"]:
+        if F.NEST_MODEL[s["kind"]] != "hollow":
+            continue
+        sid, flip = F.spot_id("A", s), -1 if s.get("mirror") else 1
+        idx = [i for i, o in enumerate(m["occluders"]) if o.get("nest") == sid]
+        own = [m["occluders"][i] for i in idx]
+        assert [list(F.root_ellipsoid(o)) for o in own] == [
+            pytest.approx([s["x"] + flip * dx, s["y"] + dy, z, rx, ry, rz]) for dx, dy, z, rx, ry, rz in F.HOLLOW_CASTERS]
+        assert all(o["model"] == "hollow" and shade.casters[("o", i)][0][0] == "crown" for i, o in zip(idx, own))
+        # the side rocks block walking, the roof shelf (underside over HEADROOM) does not; the spot and lane are open
+        side = own[0] if flip > 0 else own[1]
+        assert not nav.walk[nav.cell_of(*F.root_ellipsoid(side)[:2])]
+        assert nav.walk[nav.cell_of(s["x"], s["y"])] and nav.walk[nav.cell_of(s["x"], s["y"] - 6)]
+    roof = F.HOLLOW_CASTERS[3]
+    assert roof[2] - roof[5] >= F.HEADROOM
+
+
+def test_outcrop_ridge_stays_under_the_camera_line_to_the_hollow_lips():  # 6b live round 1, camera rule (hard limit)
+    """From the game camera (48.6 deg) a ridge h m tall, d m south of a lip, hides up to h - 1.13 d: every rock south of
+    the Hollow mouths in the camera corridor (x 209-227) is <= 1.13 d - 0.5 m tall, or >= 8.5 m south of the lips."""
+    from arcade.games import fang_crowns
+    m = F.MAPS[F.DEFAULT_MAP]
+    lips = [s["y"] - (0 - F.NEST_SLEEP["hollow"]) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "hollow"]
+    lip = min(lips)
+    checked = 0
+    for i, o in enumerate(m["occluders"]):
+        if o["kind"] != "rock":
+            continue
+        g = F.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2)
+        cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, g)
+        if cx + rx < 209 or cx - rx > 227 or cy > lip or lip - cy >= 8.5 or lip - cy > 20:
+            continue
+        checked += 1
+        assert cz + rz - g <= 1.13 * (lip - cy) - 0.5, (i, o)
+    assert checked == 2  # the outcrop's two halves

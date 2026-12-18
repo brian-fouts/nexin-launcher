@@ -833,6 +833,27 @@ x 201 on the shoulder's west edge at buckets 68/71, server-only, within the low-
 Art-director note: restored trees may now stand close to the root hollow's fallen trunk (only 2 m round the spot
 and the lane are cleared): check the Deep Wood looks right.
 
+**Live round 1 rebuild (level-designer, 2026-12-18), map hash `25c5a7c0a819faab`.** Supersedes the outcrop and Hollow
+box rows above.
+- **Outcrop, 3 ruled candidates (one run each, no loop):** (1) sideways out of the x 209-227 corridor (x 196-207 and
+  229.5-240.5, h 9): A gap 12.8 m @37, split 8-64 with crossings up to 12.8 m. (2) **lowered in place, chosen:**
+  x 203-218.5 and 214-231.3, y 211.5-216.2, h 5.3 (east half trimmed 1.2 m to stay under the drawn-boulder faceting
+  margin). (3) 3.5 m south (y 208-212.7, h 9/8.7): split 8-69, crossings 2-6 m. (2) keeps the most linked buckets with
+  the smallest crossings. The low stone between the lanes is gone.
+- **Camera rule (test `test_outcrop_ridge_stays_under_the_camera_line_to_the_hollow_lips`):** ridge y ~214, lips
+  y 219.6: tops 5.75 / 5.74 m vs limits 1.13 d - 0.5 = 5.93 / 5.79 m.
+- **A1/A2 unlinked buckets (day_link off for tier "near", recorded as `day_split`):** 8-64, sunlit crossing 2.0 m
+  each, 2.8 m at buckets 14-15. Linked 0-7 and 65-71 (15/72). Every crossing <= the 13 m hop and <= A's worst gap.
+- **SH10:** A 10.8 m @23 (8-13, > B), B 6.0 m @29, C 0.0 m. B and C linked 72/72; all 9 spots shaded at 72/72.
+  Lanes: A1/A2 0.38 m apart (>= 0.3), every lane 2-3 cells. Walks and kills unchanged (table above).
+- **Hollow casters:** the 3 nest boxes are replaced by one fitted ellipsoid per drawn rock (`HOLLOW_CASTERS`, 6, same
+  numbers in fang_maps.py and fangNests.ts, mirrored with the model). Only these cast (the drawn rocks cast nothing).
+  Max surface error per rock: 0.46 / 0.52 / 0.74 / 0.62 m on the four big lumpy rocks, 0.22 / 0.13 m on the strays.
+  The +-0.3 m target is **not met** on the big rocks: 2 or 3 ellipsoids per rock fitted worse (0.69 / 0.57 m best of a
+  bounded descent), so the single fit stays. SH7 mask 8/8 (99.82-99.92%; off-edge specks only at x 201, low sun).
+- **Game-camera shots** at 30/50/70% of the day: the outcrop's top lies just under both mouths' lips; the doorway
+  shows as a thin dark band above it, for the artist's cave-mouth step (>= 1.6 m dark doorway).
+
 ### Map brief (step 3, level-designer)
 
 All distances are path lengths on the nav grid at 3 m/s. The validator checks them at Slow, Normal and Fast.

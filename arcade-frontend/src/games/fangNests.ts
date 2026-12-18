@@ -67,8 +67,8 @@ export const DEEPWOOD_CASTERS: [number, number, number, number, number, number][
  *  spot's frame [dx, dy, z, rx, ry, rz]: side rocks, back rock, roof shelf (overhead), two strays. fangScene casts
  *  these as hidden smooth proxies; the lumpy rocks cast nothing (one caster set, no box shadow bands). */
 export const HOLLOW_CASTERS: [number, number, number, number, number, number][] = [
-  [-4.25, -1.1, 1.94, 1.99, 4.2, 1.98], [4.24, -1.83, 1.89, 2.02, 3.95, 1.92], [-0.15, 3.93, 2.56, 5.49, 2.12, 2.65],
-  [0.35, -1.62, 3.2, 5.59, 4.96, 0.71], [-6.9, -6.26, 0.61, 1.06, 1.08, 0.69], [6.69, -6.47, 0.44, 0.9, 0.94, 0.53],
+  [-4.45, -1.1, 1.47, 2.09, 4.38, 2.03], [4.24, -1.68, 1.93, 2.12, 3.86, 1.97], [-0.15, 4.09, 1.93, 5.76, 2.12, 2.71],
+  [0.4, -1.62, 3.04, 5.87, 4.75, 0.75], [-6.9, -6.26, 0.49, 1.16, 1.2, 0.66], [6.69, -6.47, 0.28, 0.83, 0.99, 0.62],
 ];
 export const NEST_CASTERS: Partial<Record<NestModel, [number, number, number, number, number, number][]>> = { hollow: HOLLOW_CASTERS, deepwood: DEEPWOOD_CASTERS };
 /** fang_maps.HEADROOM: a root caster whose underside is higher blocks no walking (the plate, the trunk's raised end). */

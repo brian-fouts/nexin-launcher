@@ -3,9 +3,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import type { TexCache } from "../art/fangMaterials";
-import { nestParts, rand, rockPile } from "../art/fangLand";
+import { HOLLOW_ROCKS, nestParts, rand, rockPile } from "../art/fangLand";
 import mapData from "./fangMap.json";
-import { DEEPWOOD_CASTERS, LIE_TURN, MODEL_OF, MOUTH_FACE, modelYaw, nestOccluders, nestPlaces, sleepFacing } from "./fangNests";
+import { DEEPWOOD_CASTERS, HEADROOM, HOLLOW_CASTERS, LIE_TURN, NEST_CASTERS, MODEL_OF, MOUTH_FACE, modelYaw, nestOccluders, nestPlaces, sleepFacing, type NestOccluder } from "./fangNests";
 
 describe("nest models at the nest spots (art 6.5)", () => {
   const places = nestPlaces();
@@ -29,7 +29,15 @@ describe("nest models at the nest spots (art 6.5)", () => {
     // the way in, on the nav grid (a cell is blocked when its centre is inside a box): from 8 m south of the spot up
     // to it, every row of cells keeps >= 2 adjacent free cells across the mouth, counting every nest's boxes
     const cell = m.cell, [px, py] = m.play;
-    const blocked = (x: number, y: number) => m.occluders.some((o: any) => o.kind !== "rock" && x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1);
+    // boxes block by their footprint; a nest model's ellipsoid (kind "root") under HEADROOM by its plan ellipse + the
+    // walker's body (fang_maps.ROCK_BODY_R 0.3); the map's boulders are left out (they never stand in a lane)
+    const blocked = (x: number, y: number) => m.occluders.some((o: any) => {
+      if (o.kind === "rock") return false;
+      if (o.kind !== "root") return x > o.x0 && x < o.x1 && y > o.y0 && y < o.y1;
+      if (o.z0 >= HEADROOM) return false;
+      const rx = (o.x1 - o.x0) / 2 + 0.3, ry = (o.y1 - o.y0) / 2 + 0.3;
+      return ((x - (o.x0 + o.x1) / 2) / rx) ** 2 + ((y - (o.y0 + o.y1) / 2) / ry) ** 2 <= 1;
+    });
     for (const p of places.filter((q) => q.model !== "deepwood")) {
       for (let y = p.y - 8; y <= p.y; y += cell) {
         const cy = py + (Math.floor((y - py) / cell) + 0.5) * cell;
@@ -45,7 +53,8 @@ describe("nest models at the nest spots (art 6.5)", () => {
   it("step 6b ruling 3: the server's root-hollow casters (kind 'root') are exactly the client's, at every Deep Wood spot", () => {
     const server = (mapData as any).occluders.filter((o: any) => o.kind === "root");
     const client = nestOccluders(places).filter((o) => o.kind === "root");
-    expect(client.length).toBe(DEEPWOOD_CASTERS.length * places.filter((p) => p.model === "deepwood").length);
+    expect(client.length).toBe(places.reduce((n, p) => n + (NEST_CASTERS[p.model]?.length ?? 0), 0));
+    expect(client.filter((o) => o.model === "deepwood").length).toBe(DEEPWOOD_CASTERS.length * places.filter((p) => p.model === "deepwood").length);
     expect(server.length).toBe(client.length);
     client.forEach((c, i) => {
       const s = server[i];
@@ -80,19 +89,36 @@ describe("nest models at the nest spots (art 6.5)", () => {
   it("every mouth opens within 45 deg of south, toward the camera (art-director ruling 2026-12-18)", () => {
     for (const p of places) expect(Math.abs(p.face + 90)).toBeLessThanOrEqual(45);
   });
-  it("Hollow and Crypt boxes leave a way in >= 4.2 m wide from the mouth to the spot, the spot >= 1.5 m inside", () => {
-    const boxes = nestOccluders(places);
+  it("Crypt boxes and Hollow ellipsoids leave a way in >= 4.2 m wide from the mouth to the spot, the spot >= 1.5 m inside", () => {
+    const occ = nestOccluders(places);
     for (const p of places.filter((q) => q.model !== "deepwood")) {
-      const own = boxes.filter((b) => b.nest === `${p.area}:${p.x},${p.y}`);
+      const own = occ.filter((b) => b.nest === `${p.area}:${p.x},${p.y}` && (b.kind !== "root" || b.z0! < HEADROOM));
       expect(own.length).toBeGreaterThanOrEqual(3);
-      // the 4.2 m lane from 8 m south of the spot up to it crosses none of its own boxes
-      for (const b of own) expect(b.x1 <= p.x - 2.1 || b.x0 >= p.x + 2.1 || b.y0 >= p.y + 0.5 || b.y1 <= p.y - 8, JSON.stringify(b)).toBe(true);
+      // a blocking piece's plan outline: the box, or the ellipse (sampled every 2 deg)
+      const outline = (b: NestOccluder): [number, number][] => b.kind !== "root" ? [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]
+        : Array.from({ length: 180 }, (_, k) => [(b.x0 + b.x1) / 2 + ((b.x1 - b.x0) / 2) * Math.cos(k * Math.PI / 90), (b.y0 + b.y1) / 2 + ((b.y1 - b.y0) / 2) * Math.sin(k * Math.PI / 90)]);
+      // the 4.2 m lane from 8 m south of the spot up to it crosses none of its own blocking pieces
+      for (const b of own) {
+        if (b.kind !== "root") expect(b.x1 <= p.x - 2.1 || b.x0 >= p.x + 2.1 || b.y0 >= p.y + 0.5 || b.y1 <= p.y - 8, JSON.stringify(b)).toBe(true);
+        else for (const [x, y] of outline(b)) expect(Math.abs(x - p.x) >= 2.1 || y >= p.y + 0.5 || y <= p.y - 8, JSON.stringify(b)).toBe(true);
+      }
       // walls / side rocks reach >= 1.5 m south of the spot on both sides of the lane (the spot is inside)
-      const front = (side: number) => Math.min(...own.filter((b) => (side < 0 ? b.x1 <= p.x - 2.1 : b.x0 >= p.x + 2.1) && b.y1 > p.y).map((b) => b.y0));
+      const front = (side: number) => Math.min(...own.filter((b) => (side < 0 ? b.x1 <= p.x - 2.0 : b.x0 >= p.x + 2.0) && b.y1 > p.y).map((b) => b.y0));
       expect(p.y - front(-1)).toBeGreaterThanOrEqual(1.5);
       expect(p.y - front(1)).toBeGreaterThanOrEqual(1.5);
       // and something closes the back
       expect(own.some((b) => b.x0 < p.x - 2 && b.x1 > p.x + 2 && b.y0 > p.y)).toBe(true);
+    }
+  });
+  it("6b live round 1: the Hollow's casters are its drawn rocks' fits, one per rock, mirrored with the model", () => {
+    expect(HOLLOW_CASTERS.length).toBe(HOLLOW_ROCKS.length);
+    for (const p of places.filter((q) => q.model === "hollow")) {
+      const own = nestOccluders([p]);
+      own.forEach((o, i) => {
+        const [dx, dy] = HOLLOW_CASTERS[i];
+        expect((o.x0 + o.x1) / 2).toBeCloseTo(p.x + (p.mirror ? -dx : dx), 6);
+        expect((o.y0 + o.y1) / 2).toBeCloseTo(p.y + dy, 6);
+      });
     }
   });
   it("a sleeper at its nest lies facing into it (head to the back); away from a nest it keeps its own facing", () => {

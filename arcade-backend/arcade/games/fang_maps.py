@@ -57,7 +57,9 @@ RULES = {
     "bearing_sep_deg": 60.0,
     "tiers": {  # nest area tiers: walk band at Normal (s) and the longest sunlit gap between its spots (m)
         # max_kills: hidden kills a night from the area's nearest spot (N8, Done means 5); None = not gated
-        "near": {"band_s": (30.0, 40.0), "max_gap_m": 13.0, "max_kills": 9.0},  # A "Hollow": L3 hop 13 m
+        # day_link: its day-cover spots must share one shade-only patch at every bucket; False (A, 6b live round 1
+        # ruling): they may split, the sunlit gap between them then <= max_gap_m (one L3 hop), each split recorded
+        "near": {"band_s": (30.0, 40.0), "max_gap_m": 13.0, "max_kills": 9.0, "day_link": False},  # A "Hollow": L3 hop 13 m
         "mid": {"band_s": (50.0, 60.0), "max_gap_m": 10.0, "max_kills": None},  # B "Crypt"
         "far": {"band_s": (75.0, 90.0), "max_gap_m": 5.0, "max_kills": 6.0},  # C "Deep Wood": fully shaded links
     },
@@ -138,8 +140,8 @@ NEST_BOXES = {
 # above the ground at the spot): west and east side rocks, back rock, roof shelf (overhead: casts, blocks no walking),
 # two strays. The scene casts these smooth ellipsoids (hidden proxies), never the lumpy rocks: no box shadow bands.
 HOLLOW_CASTERS = [
-    [-4.25, -1.1, 1.94, 1.99, 4.2, 1.98], [4.24, -1.83, 1.89, 2.02, 3.95, 1.92], [-0.15, 3.93, 2.56, 5.49, 2.12, 2.65],
-    [0.35, -1.62, 3.2, 5.59, 4.96, 0.71], [-6.9, -6.26, 0.61, 1.06, 1.08, 0.69], [6.69, -6.47, 0.44, 0.9, 0.94, 0.53],
+    [-4.45, -1.1, 1.47, 2.09, 4.38, 2.03], [4.24, -1.68, 1.93, 2.12, 3.86, 1.97], [-0.15, 4.09, 1.93, 5.76, 2.12, 2.71],
+    [0.4, -1.62, 3.04, 5.87, 4.75, 0.75], [-6.9, -6.26, 0.49, 1.16, 1.2, 0.66], [6.69, -6.47, 0.28, 0.83, 0.99, 0.62],
 ]
 NEST_SLEEP = {"hollow": -5.4, "crypt": -4.8}
 NEST_MODEL = {"cave": "hollow", "crypt": "crypt", "cellar": "crypt", "deep-wood": "deepwood", "hollow-tree": "deepwood"}
@@ -280,12 +282,13 @@ def _build_vale():
         {"kind": "rock", "x0": 250, "y0": 360, "x1": 254, "y1": 364, "h": 2.0},
         {"kind": "rock", "x0": 404, "y0": 400, "x1": 408, "y1": 404, "h": 2.5},
         {"kind": "rock", "x0": 200, "y0": 410, "x1": 206, "y1": 414, "h": 2.0},
-        # A Hollow: the linking outcrop (step 6b ruling 1), south of the two caves' ways in
-        # (two overlapping boulders: one drawn boulder stays under 8.8 m radius, fangCrowns' faceting margin)
-        {"kind": "rock", "x0": 203, "y0": 208.0, "x1": 218.5, "y1": 212.7, "h": 9.0},
-        # and a low stone between the two caves' ways in: at dusk (sun low in the west) it shades A2's mouth row
-        {"kind": "rock", "x0": 215.8, "y0": 218.3, "x1": 220.2, "y1": 220.6, "h": 3.5},
-        {"kind": "rock", "x0": 214, "y0": 208.0, "x1": 232.5, "y1": 212.7, "h": 8.7},  # the outcrop's east half
+        # A Hollow: the linking outcrop (step 6b ruling 1), south of the two caves' ways in (two overlapping boulders: one
+        # drawn boulder stays under 8.8 m radius, fangCrowns' faceting margin). 6b live round 1 camera rule (hard limit):
+        # its ridge (y ~214) stays <= 1.13 d - 0.5 m under the line from the game camera to the lips (y 219.6): tops
+        # 5.75 / 5.74 m against 5.93 / 5.79. Of the 3 ruled candidates (sideways out of the corridor, lowered in place,
+        # 3.5 m south) this one keeps the most linked buckets with the smallest midday split (one 2 m cell)
+        {"kind": "rock", "x0": 203, "y0": 211.5, "x1": 218.5, "y1": 216.2, "h": 5.3},
+        {"kind": "rock", "x0": 214, "y0": 211.5, "x1": 231.3, "y1": 216.2, "h": 5.3},  # the outcrop's east half
     ]
 
     canopy = []
@@ -778,7 +781,8 @@ def area_shade(nav, layers, a, tier, row, err):
             worst, worst_b = (math.inf if g is None else g), b
         day = {c for s, c in zip(a["spots"], sc) if not s["night_exit_only"]}
         if len(day) > 1:
-            split.append(b)
+            dg = _bottleneck(gaps, day)
+            split.append((b, None if dg is None else round(dg, 1)))  # <= the area's worst gap, checked below
     row["max_gap_m"] = None if worst == math.inf else round(worst, 1)
     row["max_gap_bucket"] = worst_b
     row["day_cover_spots"] = sum(not s["night_exit_only"] for s in a["spots"])
@@ -788,9 +792,10 @@ def area_shade(nav, layers, a, tier, row, err):
         err.append(f"M4/SH10 area {a['id']}: {len(sunlit)} sunlit spot-buckets in all")
     if worst > tier["max_gap_m"]:
         err.append(f"SH10 area {a['id']} sunlit gap {row['max_gap_m']} m > {tier['max_gap_m']} m at bucket {worst_b}")
-    if split:
+    row["day_split"] = sorted(split)  # [(bucket, sunlit gap m between the day-cover spots)]
+    if split and tier.get("day_link", True):
         err.append(f"M4/SH10 area {a['id']}: spots without night_exit_only are not on one shade-only patch at "
-                   f"buckets {split[:6]}{'...' if len(split) > 6 else ''}")
+                   f"buckets {[b for b, _ in split][:6]}{'...' if len(split) > 6 else ''}")
 
 
 # --- client export (cto N2) ------------------------------------------------------------------------------------------
