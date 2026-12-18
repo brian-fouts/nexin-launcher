@@ -601,6 +601,9 @@ Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
   - Skirts and long tunics below the belt are split front/back and weighted mostly to the hips (thigh weight ≤ 0.5
     at the hem), so nothing rides between the legs.
   - Helmets have a deep bowl and a sloped brim (≤ 6 cm), so they never read as hats.
+  - One weapon per soldier (owner 2026-12-18): a bow, a sword, an axe or a pike, never two. A quiver (with the
+    bow) and an empty scabbard (with the sword) are kit, not a second weapon. Each weapon's attack must read
+    differently from the game camera (silhouette and timing), and match the server's numbers.
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

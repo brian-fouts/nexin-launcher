@@ -1746,6 +1746,112 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 - Gates: art-check (allow shas 560fd935b1e4/81986301de0d) and art-pose `--motion` pass; game LOD 3,477 tris,
   480,420 bytes. Close-ups (EEVEE, which renders roughness): `r3/polish-face.png`, `r3/polish-boots.png`.
 
+### F2b. Soldier full clip set, one weapon each (f589127a, 10c7f47a; on the F2a-R body; ships in Deploy B)
+
+**Owner, 2026-12-18:** "new soldier looks good" (F2a-R look OK).
+- New rule: "a soldier can have: a bow, a sword, an axe, or a pike. but never has two". This replaces the plan's
+  "spear + bow + quiver kept".
+- The weapons play differently. The player picks the weapon when making or equipping a soldier:
+  - bow: shoots from range or from towers
+  - sword: all-round melee
+  - axe: hits harder but slower
+  - pike: longer reach
+- The game-designer (other Fang session) owns the numbers and the snapshot field (proposed unit field `w`:
+  'bow' | 'sword' | 'axe' | 'pike', under K1; the final name lands in docs/arcade/of-fire-and-fang.md). The game-dev
+  picks the variant model from that field.
+
+**Variants (the same F2a-R body, helmet, coif, gambeson and wear; one weapon visible, nothing else):**
+
+| Variant | Weapon prop | Carried (idle, walk, run) | Attack, and how it must read |
+|---|---|---|---|
+| `fang-soldier-bow` | longbow ~1.7 m + quiver of ~8 arrows on the back (ammunition, not a second weapon) | bow in the left hand, string forward, arm relaxed | draw from the quiver, nock, draw, loose; a visible arrow; also reads standing on a tower platform with the legs hidden behind the parapet (the upper body carries the whole shot) |
+| `fang-soldier-sword` | arming sword ~0.95 m, single-handed + empty leather scabbard on the left hip (scabbard is kit) | sword drawn in the right hand, point down and forward, not dragging | quick one-handed slash: the all-round, middle-speed blow |
+| `fang-soldier-axe` | war axe ~0.9 m haft, heavy bearded iron head (not the woodcutter's felling axe) | in the right hand, head down by the thigh | **overhead chop, visibly slower and heavier** than the sword: a longer wind-up with the weight going back, a hard drop with the body following, a short recovery |
+| `fang-soldier-pike` | pike ~3.2 m: ash shaft, leaf-shaped iron head with langets (longer than today's spear, still fits the game camera) | upright in the right fist, butt on the ground at idle, sloped forward ~15° on the move | **two-handed thrust with long reach**: the head drives ≥ 1.5 m forward along the shaft line, rear hand at the butt third, front foot steps in |
+
+- No variant carries a second weapon: no slung bow on the melee men, no knife or sword on the bowman.
+- One GLB per variant: the body plus its prop merged into one primitive and one material, with the shared atlas.
+  The prop UVs go into the free atlas space (the spear and the second bow are gone).
+
+**Clips (each variant):** idle, walk, run, attack (per weapon), hit, die.
+- idle and walk come from the F2a-R clips: Mixamo Idle Breathing and Standard Walk at native speed. Re-key only the
+  weapon arm (wrist, fingers, elbow if the prop clips) to the carry in the table. The free arm keeps its swing.
+- Sources come from the private archive (`~/nexin-art-work/mixamo-archive/motions/`, Mixamo skeleton, retargeted by
+  bone name onto the F2a-R rig with the rest-pose difference handled; the README rule on bulky-dressed bodies
+  applies: arms clear the gambeson in every frame):
+
+| Clip | Source |
+|---|---|
+| run (all) | archived `adam/run-standard`; weapon arm re-keyed to the carry |
+| hit (all) | archived `adam/hit-stomach` (or `castle-guard-01/hit-large-gut` if the stomach hit reads too small from the game camera) |
+| die (all) | archived `adam/die-standing` (or `castle-guard-01/die-one-knee`); weapon falls with the hand, never floats or vanishes |
+| shoot (bow) | archived `castle-guard-01/bow-draw-arrow` + `bow-aim-recoil`, or `adam/bow-shooting-arrow`: one coherent clip, no splice of legs and arms from different clips |
+| attack (axe) | archived `peasant-man/axe-downward`, keyed as a fighting overhead blow (weight forward, back foot pushing), slower and heavier than the sword |
+| attack (pike) | archived `adam/spear-bayonet-stab`, extended to the long-reach thrust in the table |
+| attack (sword) | **download needed:** no one-handed sword clip in the archive. On Adam, search Mixamo "Sword And Shield Slash" (one-handed; the empty shield hand relaxed at the side), then "Great Sword Slash" only if keyed to one hand. |
+
+- **Mixamo token:** the sword clip needs a valid token (`~/nexin-art-work/tokens.env`). If it has expired, build the
+  other three variants and the sword variant's idle/walk/run/hit/die, and report `BLOCKED: sword attack needs a
+  Mixamo token`. Don't substitute an axe or pike clip for the sword.
+- **Timing must match the server (CA6):** each weapon's attack clip length and contact (or loose) frame must match
+  the game-designer's numbers (swing time, reach) in docs/arcade/of-fire-and-fang.md.
+  - If the numbers are there first, key the clips to them: retime with playback 0.85-1.15 at most, re-key beyond
+    that.
+  - If the clips come first, report clip length, contact time and reach per weapon into that doc for the
+    game-designer.
+  - The game-dev updates the constants (`SOLDIER_LOOSE`, `SOLDIER_NOCK`, `SHOOT_CLIP_S` and the per-weapon strike
+    times) in `fangLogic.ts` with their vitest.
+  - The axe's slower swing is shown by the clip itself (longer wind-up), not only by playing it slowly.
+- **Attack readability (game camera):** the weapon travels ≥ 0.8 m (pike head ≥ 1.5 m forward), feet planted during
+  the blow (no slide), the body follows through. The four attacks can be told apart by their silhouettes alone.
+- **Shot:**
+  - The bowman looses a visible arrow (shaft, head, fletching) on a ballistic arc that sticks where it lands. The
+    game already draws it from the arrow pool (`fangBuildings.ts`, DM7); no flash, trail or straight line.
+  - The arrow leaves the string on the re-measured release frame.
+  - Checked in a local 1 v bots match from the game camera, on the ground and from a tower, not only in the
+    Menagerie.
+
+**Switch and cleanup:**
+- Menagerie:
+  - four entries `fang-soldier-bow/-sword/-axe/-pike` (or one `fang-soldier` entry with a weapon picker), each
+    with all of its clips and a `review:` flag naming f589127a and 10c7f47a
+  - remove `fang-soldier-recast`, its `LOOK_CHECKPOINTS` exception and their tests (`menagerieClipRule.test.ts`,
+    `menagerieLogic.test.ts`), and its art.lock lines
+- Game:
+  - The soldier moves to the new body (`MODEL` in `fangLogic.ts`), and the variant is picked from the weapon field.
+  - Until that field ships, every soldier uses the bow variant (the only one with a shot today).
+  - The old soldier (`fang/s5/src/pman` clips on the old body) leaves the game.
+- Sources and credits: art-sources.json lists every clip source. Credits name Mixamo (Adam, Castle Guard 01, Peasant
+  Man clips) and any CC0 texture on the props.
+
+**Budgets:**
+- per variant game LOD ≤ 3,500 tris incl. the prop (art-check GAME), 1 primitive, 1 material, ≤ 65 joints, 256 px
+- ≤ 4 influences; CA5 keys ≤ 30/s; GLB ≤ 1.5x
+- **CA8 measure (≤ 1 min, in the Built note):** `renderer.info` plus a 10 s mixer/skinning timing at the B1 scene
+  (night village, 12 actors, 4x CPU throttle, a mix of all four variants): calls ≤ 120, tris ≤ 400k, textures
+  ≤ 96 MB, mixer+skinning ≤ 4 ms
+
+**Polish from F2a-R round 2 (do now, all variants):**
+- coif roughness ~0.9 with a linen weave in the normal map, no rubber-hood gloss in close-up
+- remove the ~2 px speck near the right ear
+- boot mud darker and wetter (dark brown, not tan suede)
+
+**Done means (art-director: art-motion side/front/game per variant, every clip; then the game camera in a 1 v bots
+match; then the owner live):**
+1. Each variant shows exactly one weapon in every frame of every clip. Bow + quiver count as one. No spear+bow left.
+2. Props held: the hand on its grip point ≤ 2 cm in every clip. The weapon never passes through the body, helmet
+   or legs, and never floats in die.
+3. Run (all): natural, no foot slide, the weapon carried and steady, the free arm swinging; helmet clear of the
+   skull.
+4. Attacks read from the game camera and can be told apart: a bow shot, a quick sword slash, a slow heavy overhead
+   axe chop, and a long pike thrust (≥ 1.5 m). Feet planted, follow-through. Timing matches the designer's numbers
+   (playback 0.85-1.15).
+5. Shot: a visible arrow leaves the string on the release frame in a local match, on the ground and from a tower,
+   flies an arc and sticks. No beam, flash or line.
+6. Hit and die read clearly. The die body comes to rest on the ground, and the weapon drops with it.
+7. Temp entry and exception gone; the game's soldier is the new body, variant per weapon; old soldier assets out.
+8. Budgets and art-check pass per variant; CA8 numbers in the Built note; credits complete; polish items done.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
