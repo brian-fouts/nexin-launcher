@@ -2165,6 +2165,20 @@ the power walk and guard pose. Measured over every frame (hand height above the 
   `~/nexin-art-work/fang/workers/F4-villagers-only/art`. art-check passes, and ALLOW now takes a list of shas, so
   the live soldier and its unreviewed polish both pass.
 
+**F4 fill fix round 2 + no-fists pass (art-director, 2026-12-18, main 75406898 + dafcf9be): PASS (pending owner
+motion check).**
+- Fill, both bodies (`fill-r2/dip-crops.png`, 0.87-2.53 s):
+  - The bucket sits in front of the forward knee and outside the girl's hem, with both hands wrapped on the bail
+    (not fists).
+  - It is visible from the side and the front through the whole dip, then lifted out with the hand.
+- **Ruling on the game camera:** accepted. From directly behind at 61°, the head and shoulders cover the bucket at the
+  bottom of the dip. Workers face every direction in play, and the bucket is seen going down and coming up.
+  - A one-handed side dip would trade a natural two-handed fill for one camera angle. No change.
+- Jog: forearms lowered, hands loose and open (`jog-zoom.png`, both). The raised guard fist is gone.
+- Spot-checked man carry-wood, build and axe-swing, and girl hit: hands open or gripping their prop, no fists.
+  - The full 17-clip sheets (`man-side-a.png`, `girl-front-a.png`) show no raised fist at that scale.
+- Carried to F5: the girl's jog shin through the skirt at 0.20 and 0.70 s (side).
+
 ### F5. Villager dress holds its shape in every action (cb7fcb8e; on the F4 girl rig; ships in Deploy B)
 
 **Player feedback:** the villager woman's dress "gets messed up when she swings the axe, build.. pretty much
