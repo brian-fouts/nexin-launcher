@@ -952,12 +952,19 @@ Re-check with the SH7 mask harness at the dawn/dusk buckets.
 - Both sides see it (big creatures are "easy to spot", owner). By day it must read from the game camera as "wrong,
   dark animal" next to a plain one; at night in torch light the eyes catch the light.
 - Gait is unchanged (no stagger, no zombie walk): the look alone says enchanted.
+- **Look checkpoint ruling (2026-12-18, 1e92ed18):** "-25% value" does not read on the near-black bear and boar.
+  The measure is the game camera by day: enchanted coat **chroma ≈ 0 (cold ash grey, no brown left)** and mean coat
+  luma ≥ 20% away from the plain coat, so a plain and an enchanted animal side by side differ at a glance. For dark
+  coats that means greying toward ash `#4a4a4d` (lighter, colder), not darker; for the wolf, darker and colder.
 
 **8.4 Evidence: bodies and carcasses (README: damage marks, never gore; blood colours)**
 
 - **Human body:** the 6.1 victim (die end pose, drained grade from step 6: paler, greyer skin, clothes keep their
   colour). **Animal carcass** (deer, bear, boar, wolf): the creature's die end pose baked static, drained grade =
   the shared swap: coat value -15%, saturation -50%, eyes closed or dulled.
+- **Drained grade is one rule for every species:** saturation -50%, value within ±15% of the plain coat, so the
+  species still reads (a drained grey wolf is never bleached white; a drained bear is visibly greyer, not unchanged).
+  The die end pose has the **mouth closed** or the jaw just slack (no open red mouth, no visible gums or tongue).
 - One small dark stain under the neck: decal ≤ 0.5 m, dried blood `#3e0a0c`, roughness 0.6, no pool, no splatter,
   no open wounds, no exposed flesh or bone, no flies or particles. No highlight, outline or marker in the world.
 - **Readable from the game camera:** by day a body or carcass reads as "someone/something lying dead" at default zoom
