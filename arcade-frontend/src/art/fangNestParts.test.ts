@@ -77,4 +77,19 @@ describe("nest pieces in the game (art 6.5)", () => {
         }
     });
   }
+  it("hollow: the front reads as a doorway >= 1.6 m tall at the lip, its dark floor out to under the lip (6.5 item 3)", () => {
+    const { meshes } = build("hollow", true);
+    const ss = solid(meshes);
+    ss.forEach((m) => { (m.material as THREE.Material).side = THREE.DoubleSide; m.updateMatrixWorld(); });
+    const rc = new THREE.Raycaster();
+    let lipZ = 0, lipY = 0; // the capstone's front edge: the most southern z with rock overhead in the middle
+    for (let z = 2; z > -1; z -= 0.05) { rc.set(new THREE.Vector3(0, 0.06, z), new THREE.Vector3(0, 1, 0)); const h = rc.intersectObjects(ss)[0]; if (h) { lipZ = z; lipY = h.point.y; break; } }
+    expect(lipY).toBeGreaterThanOrEqual(1.6);
+    const floor = meshes.find((m) => m.geometry.type === "ShapeGeometry")!;
+    floor.geometry.computeBoundingBox();
+    const b = floor.geometry.boundingBox!;
+    expect(b.max.z).toBeGreaterThan(lipZ - 0.5); // runs out to under the lip
+    expect(b.max.z).toBeLessThan(lipZ + 0.1); // never out on the meadow in front
+    expect(b.max.y).toBeLessThan(0.05);
+  });
 });

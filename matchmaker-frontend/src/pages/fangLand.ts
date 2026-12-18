@@ -84,9 +84,11 @@ function place(g: THREE.BufferGeometry, x: number, y: number, z: number, sx = 1,
   return g.clone().scale(sx, sy, sz).rotateY(ry).translate(x, y, z)
 }
 
-/** Rocks [x, y, z, sx, sy, sz, seed] merged into one geometry (each a lumpy rock, scaled, turned by its seed). */
-export function rockPile(list: [number, number, number, number, number, number, number][], detail = 3): THREE.BufferGeometry {
-  const geos = list.map(([x, y, z, sx, sy, sz, seed]) => place(rockGeometry(seed, detail), x, y, z, sx, sy, sz, seed))
+/** A rock [x, y, z, sx, sy, sz, seed, lumps?] (lumps: rockGeometry's, default 0.28; lower is smoother). */
+export type RockSpec = [number, number, number, number, number, number, number, number?]
+/** Rocks merged into one geometry (each a lumpy rock, scaled, turned by its seed). */
+export function rockPile(list: RockSpec[], detail = 3): THREE.BufferGeometry {
+  const geos = list.map(([x, y, z, sx, sy, sz, seed, lumps]) => place(rockGeometry(seed, detail, lumps ?? 0.28), x, y, z, sx, sy, sz, seed))
   const g = mergeGeometries(geos)!
   geos.forEach((x) => x.dispose())
   return g
@@ -96,26 +98,27 @@ export type NestKind = 'hollow' | 'crypt' | 'deepwood'
 /** Where the nest pieces' meshes go: the Terrain page's piece, or the game's nest group. */
 export type NestSink = {
   mesh(geo: THREE.BufferGeometry, mat: THREE.Material, cast?: boolean): unknown
-  rocks(list: [number, number, number, number, number, number, number][], mat?: THREE.Material, detail?: number): unknown
+  rocks(list: RockSpec[], mat?: THREE.Material, detail?: number): unknown
 }
 /** A nest's shape in its own frame: where a sleeper lies (on the ground, deepest in the mouth) and the mouth's
  *  outward direction (x, z): the game turns and places the model by these (art 6.5). */
 export type NestShape = { sleep: THREE.Vector3; mouth: THREE.Vector2; plateC: THREE.Vector3; flat: THREE.Vector3 }
 const CRYPT = { W: 6.0, D: 7.0, T: 0.5, breach: 4.3, lip: 2.2, z0: 0, floor: -1.6, top: 1.7 } // the crypt's broken front at z0, the body runs north
-/** The Hollow's rocks [x, y, z, rx, ry, rz, seed] (rockGeometry is radius 1): two side rocks 4.5 m apart, the roof
- *  shelf on them, the back rock, two strays. */
-const HOLLOW_ROCKS: [number, number, number, number, number, number, number][] = [
-  [-4.3, 1.3, -3.8, 1.9, 2.5, 4.0, 22], [4.3, 1.2, -3.6, 1.9, 2.4, 3.9, 66], [0, 1.4, -9.4, 5.6, 3.2, 2.2, 88],
-  [0, 2.95, -4.0, 5.6, 0.95, 4.8, 44], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
+/** The Hollow's rocks [x, y, z, rx, ry, rz, seed, lumps] (rockGeometry is radius 1): two side rocks 4.5 m apart, the
+ *  roof shelf on them, the back rock, two strays. The four big ones are smoother (lumps 0.12: closer to the fitted
+ *  caster ellipsoids, fangNests.HOLLOW_CASTERS, 6.5 item 3). */
+export const HOLLOW_ROCKS: RockSpec[] = [
+  [-4.3, 1.3, -3.8, 1.9, 2.5, 4.0, 22, 0.12], [4.3, 1.2, -3.6, 1.9, 2.4, 3.9, 66, 0.12], [0, 1.4, -9.4, 5.6, 3.2, 2.2, 88, 0.12],
+  [0, 2.95, -4.0, 5.6, 0.95, 4.8, 44, 0.12], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
 ]
 /** Where the sleeper lies in each piece (local z; the mouth opens toward +z): deep under the capstone / roof, its feet
  *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
 const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8
 export const NEST_SLEEP = { hollow: HOLLOW_SLEEP_Z, crypt: CRYPT_SLEEP_Z }
-/** The pieces' blocking footprints in their own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
- *  [x0, z0, x1, z1, h]. The roof shelf and the crypt roof are overhead (never boxes): the way in stays open. */
-export const NEST_BOXES: Record<'hollow' | 'crypt', [number, number, number, number, number][]> = {
-  hollow: [[-6.25, -8.5, -2.25, -0.1, 4.3], [2.25, -7.5, 6.25, 0.35, 4.3], [-5.65, -11.45, 5.35, -7.2, 5.2]],
+/** The Crypt's blocking footprints in its own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
+ *  [x0, z0, x1, z1, h]. The crypt roof is overhead (never a box): the way in stays open. The Hollow casts and blocks
+ *  from one fitted ellipsoid per rock instead (fangNests.HOLLOW_CASTERS, 6b live round 1: no box shadow bands). */
+export const NEST_BOXES: Record<'crypt', [number, number, number, number, number][]> = {
   crypt: [[-3.0, -7.0, -2.5, 0, 3.9], [2.5, -7.0, 3.0, 0, 3.6], [-3.0, -7.0, 3.0, -6.5, 3.8], [-3.0, -0.5, -2.15, 0, 2.8], [2.15, -0.5, 3.0, 0, 2.1], [3.0, -3.6, 5.0, -1.2, 1.2]],
 }
 /** The game's deep-wood lift: on the map's flat ground (no pit) the plate and trunk stand this much higher, so the
@@ -133,10 +136,19 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // two attackers fit abreast all the way to the sleeper; the roof shelf rests on both and covers the cave
   const rock = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
   sink.rocks(HOLLOW_ROCKS, rock)
-  // the inside of the cave: its walls and roof seen through the mouth, darker (no sky reaches in)
+  // the inside of the cave: its rock floor, walls and roof seen through the mouth, darker (no sky reaches in). 6.5 item
+  // 3: its floor runs out to the capstone's lip (z 0.6, 2.7 m up), so from the game camera the front reads as a dark
+  // doorway the lip's height, not capstone down to the meadow
   const cave = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#3c3836', key: 'rock-inner' })
   cave.side = THREE.BackSide
   sink.mesh(new THREE.BoxGeometry(4.6, 3.0, 7.6).translate(0, 1.4, -4.4), cave, false)
+  // the cave's floor: bare dark rock and grit out to just under the lip, its front edge ragged (no straight band)
+  const floor = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { tint: '#2a2624', key: 'rock-floor' })
+  const edge: THREE.Vector2[] = []
+  // (its sides run on under the side rocks, so the rocks themselves frame the doorway)
+  for (let i = 0; i <= 16; i++) { const x = -3.6 + (7.2 * i) / 16, out = Math.max(0, Math.abs(x) - 2.2); edge.push(new THREE.Vector2(x, -(0.45 + 0.16 * Math.sin(i * 2.3 + 0.7) - 1.4 * out))) }
+  const outline = new THREE.Shape([new THREE.Vector2(-3.6, 7.6), ...edge, new THREE.Vector2(3.6, 7.6)])
+  sink.mesh(new THREE.ShapeGeometry(outline).rotateX(-Math.PI / 2).translate(0, 0.035, 0), floor, false)
       return { sleep: v3(0, 0, HOLLOW_SLEEP_Z), mouth: new THREE.Vector2(0, 1), plateC: none, flat: none }
     }
     case 'crypt': {
@@ -303,7 +315,7 @@ export class FangLand {
     return { mesh: (g, m, c) => this.mesh(g, m, c), rocks: (l, m, d) => this.rocks(l, m, d) }
   }
 
-  private rocks(list: [number, number, number, number, number, number, number][], mat?: THREE.Material, detail = 3) {
+  private rocks(list: RockSpec[], mat?: THREE.Material, detail = 3) {
     const m = mat ?? triplanarMaterial(this.tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.6, key: 'rock' })
     this.mesh(rockPile(list, detail), m)
   }

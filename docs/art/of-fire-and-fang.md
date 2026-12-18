@@ -753,6 +753,10 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   and longer-lived (1.7-2.1 m/s, 2.6-3.2 s), bigger (0.3-1.1 m), lighter (#ebe8e3, alpha 0.6, linear fade): at 3 s in
   the noon sun it reads about twice the vampire's height from the game camera, base luma 0.79 on a 0.37 meadow. No
   emissive, light or flash. Test: the full column reads >= 2.5 m above the anchors.
+- **6.5 item 3 shipped (artist, 2026-12-18):** the Hollow front reads as a dark doorway from the game camera: the
+  capstone's lip stands 2.6-2.7 m up at local z 0.6, and a dark rock floor (#2a2624, ragged front edge, its sides under
+  the side rocks) runs out to under it (doorway luma 0.05-0.06 at 30/50/70%). The four big rocks are smoother (lumps
+  0.12, closer to the fitted ellipsoids). Casters, lanes and spots unchanged; the level-designer refits from HOLLOW_ROCKS.
 - **Step 6 leftovers (artist, 2026-12-18):** `hide-drag` is no longer grounded per key. It is lowered 22.8 cm as a
   whole, so the hips track the source (0.2-0.4 cm) and the feet stay at 0-3.7 cm. Neck stain roughness is 0.85
   (matte, dried). The Menagerie body pales over the first half of the feed. A 1-2-1 key filter (3 passes) runs over
