@@ -1578,6 +1578,50 @@ oat gambeson tone.
 7. Budget unchanged (≤ 3,500 tris game LOD, 1 material, ≤ 65 joints, 256 px), art-check passes, credits list the new
    Mixamo clip.
 
+**Built (F2a-R, artist, 2026-12-18), awaiting art-director review:**
+- Walk: Mixamo "Standard Walk" (c9ccc2e9-b96c-11e4-a802-0aaa78deedf9) on Adam at native speed: 1.53 m/s in the
+  built model, 36-frame cycle, 0.89 m per step (one stride = 1.78 m). "Walking" (c9c634c5) was measured first and
+  dropped, as its native speed is 1.06 m/s. No splice or time scaling. Edits:
+  - Spear hand: wrist re-keyed so the spear rocks ±5° with the free arm swing (pitch 0.2 x arm pitch). The arm keeps
+    its own swing; wrist turn ≤ 34°.
+  - Grip: the walking arm hangs lower than the idle grip, so in the walk the fist holds the shaft 19 cm lower (one
+    constant prop_spear offset). The butt clears the ground by 4-12 cm.
+  - Feet: source jitter only. Toe bones smoothed in 2 passes; LeftFoot stance wobble filled for frames 4-17.
+  - art-motion: walk acc 15°, 2 reversals, slide 0.011 m, floor +0.004 m, hips 0.000 m: PASS.
+- Idle: Adam "Breathing Idle" plus the 4° breath (shoulders 3°), and a held stance:
+  - chest up 6°, shoulders down 6° and back 6°, neck long 5° with the head kept level, both arms 9° closer;
+  - spear upright with the butt planted (the loose fist slides on the shaft with the breath);
+  - no weight shift onto one leg added (the source idle's own sway only).
+- Skirt:
+  - Cut to mid-thigh (hem 0.71 m rest; front 2 cm longer, since the walking pelvis tilts back) and flared A-line
+    7.5 cm at the hem.
+  - Split at centre front and back from the hem up to 10 cm below the crotch. The tabard's own side vents stay.
+  - Weights: hips, with thigh weight 0 at the belt rising to ≤ 0.5 at the hem, and hips only within 2 cm of the
+    centre. Hose under the skirt slimmed 22%, hose crotch weighted to the hips.
+  - Measured over every walk frame: hem front vs back ≤ 3.1 cm, and no thigh through the skirt from side or front.
+- Kit and face:
+  - Sleeves end at the wrist bone, 10% slimmer. Padding above the belt is 13-15% thinner. The hump behind the neck
+    is sloped away and the collar is lowered and fitted, so the neck shows. Shoulder width as in round 1.
+  - Face: jaw 7% wider and forward, cheeks flatter, brow ridge forward, bumped nose.
+  - Texture: sun-darkened skin, stubble/short beard, crow's feet, brow lines and a scar through the left brow.
+  - The coif is now dark wool: the pale linen read as a bald head.
+- Helmet: new deep kettle bowl, rim 3 cm above the eyes over the coif, low comb. The brim is 5.2 cm (+3 mm rolled
+  edge) sloping down 25°, with four dents. Texture: scratched dark patina and rust in the rivet line; roughness 0.63,
+  metallic 0.88.
+- Wear (painted from the 3D rest pose):
+  - Gambeson: faded; grime at the hem, cuffs and knees; sweat at the collar, under the belt and at the armpits; one
+    sewn patch; a frayed hem.
+  - Leather: scuffs on boots and belt. Mud on the boots to the ankle.
+  - Spear shaft darkened at the grip. Roughness: cloth 0.91, leather 0.67-0.70.
+- Budget:
+  - Game LOD: 3,479 tris, 1 prim/1 mat, 55 joints, 4 influences, 2 images at 256 px, 472,212 B.
+  - Bind height 2.186 (unchanged). art-check, art-budget, art-prop and art-pose --motion all pass.
+- Files (outside the repo, `~/nexin-art-work/fang/soldier/F2a-R`):
+  - `stage-matchmaker-only/art`: the current art image (art.lock 8f488381, including the F7 hero axe fix) with only
+    the two fang-soldier-recast files swapped. No villager files.
+  - `src/mixamo-on-rig.glb`: the unedited clips on the rig, for the W3 record.
+  - Local recordings (side/front/game, 15 fps) and the hero/worker line-up: the artist's report.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`

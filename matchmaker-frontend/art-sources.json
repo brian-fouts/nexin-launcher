@@ -638,16 +638,16 @@
   },
   "fang-soldier-recast": {
     "idle": {
-      "file": "fang/soldier/F2a/src/idle.glb",
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
       "clip": "idle",
-      "scale": 1.0288
+      "scale": 1,
+      "loop": true
     },
     "walk": {
-      "file": "fang/soldier/F2a/src/walk.glb",
+      "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
       "clip": "walk",
-      "scale": 1.0288,
-      "lift": 0.0115,
-      "rate": 0.8718
+      "scale": 1,
+      "loop": true
     }
   }
 }

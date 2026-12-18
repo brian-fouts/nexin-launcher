@@ -440,7 +440,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier')!.labels).toMatchObject({ attack: 'Spear thrust', shoot: 'Bow shot' })
     // F2a look checkpoint: the new soldier is its own temporary entry with idle + walk only; the old one keeps every clip
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-recast')).toMatchObject({ model: 'fang-soldier-recast', height: 2.19 })
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-recast')!.review).toMatch(/f589127a.*10c7f47a/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-recast')!.review).toMatch(/f589127a.*10c7f47a.*8c3d845f/)
     expect(clipsFang('fang-soldier-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-soldier-recast']).toMatch(/TEMPORARY/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal

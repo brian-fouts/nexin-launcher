@@ -172,11 +172,11 @@ export const CHARACTERS: Creature[] = [
     review: 'Of Fire and Fang villager (woman), feedback cd20dd7d: her own narrower stroll and an upright hurrying jog, arms loose, idle shifts weight, breathes and looks around', labels: FANG_WORK },
   { id: 'fang-soldier', species: 'human', name: 'Soldier (Of Fire and Fang)', model: 'fang-soldier', seed: 1, height: 1.76,
     review: 'Of Fire and Fang soldier: gambeson, kettle helmet, quiver; spear thrust, bow shot (the arrow leaves the string at 1.43 s), hit, die', labels: { run: 'Jog', attack: 'Spear thrust', shoot: 'Bow shot' } },
-  // F2a look checkpoint (brief docs/art/of-fire-and-fang.md F2a, feedback f589127a + 10c7f47a): the new soldier, Mixamo
+  // F2a look checkpoint (brief docs/art/of-fire-and-fang.md F2a + F2a-R, feedback f589127a + 10c7f47a): the new soldier, Mixamo
   // "Adam" sculpted broader (shoulders, chest, arms, neck) in Castle Guard 01's quilted sleeves, tunic (re-dyed an oat
   // linen gambeson), belt and boots, with a linen coif and a forged iron kettle helmet; idle + walk only (LOOK_CHECKPOINTS)
   { id: 'fang-soldier-recast', species: 'human', name: 'Soldier, new look (Of Fire and Fang)', model: 'fang-soldier-recast', seed: 1, height: RECAST_HEIGHT,
-    review: 'Of Fire and Fang soldier, new look (f589127a, 10c7f47a): a young, fit man with broad shoulders in an oat quilted gambeson, linen coif and dull iron kettle helmet, spear upright in his fist, bow and quiver slung; idle and walk only (look check before the full clip set)' },
+    review: 'Of Fire and Fang soldier, new look, rework F2a-R (f589127a, 10c7f47a, 8c3d845f): a seasoned soldier of about 30, stubbled and weathered, worn gambeson cut to mid-thigh, deep dented iron kettle helmet; one natural walk at its own speed, spear upright in his fist; upright breathing idle; idle and walk only (look check before the full clip set)' },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
