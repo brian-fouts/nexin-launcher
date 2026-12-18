@@ -555,6 +555,15 @@ game-designer math check compares the code against this table. Step 10 retunes i
       the attacker, or whoever has the building within their eyes' sight range now (a manned tower's +15 m for the
       humans): K1. The client shakes that building 0.1 s, 5 cm side to side, fading (art ruling: a shake only, no
       debris, no particles, no text).
+      **cto RV1-RV4 fixes (game-dev, 2026-12-18):** `bhit` reaches players as `{k, b}` (the attacker id stays on the
+      server for the K1 check). Bots' shade checks are O(1) a cell (non-live dynamic buckets memoized until a building
+      changes; the live set covers the 6-slice hide window), the hide search marks human/trail/burnt cells once:
+      `pick_hide` worst case over the 9 nest spots at max load 1.45 ms Mac (was 30 ms; pytest). The ring plan is made
+      at match start. Creatures animate only in the frustum + 10%, at 15 Hz past 60 m, with no per-frame allocations
+      (A1 source check), one `.animal` fetch per kind. B1 with creatures (`fang-bench.mjs`, `&villagers=12&beasts=12`,
+      1280x800, 4x throttle, night; local vite without the private art, so heroes/villagers are not drawn and the
+      totals sit below the 89-call art run): 0 beasts 43 calls / 216k tris, 12 beasts 51 calls / 240k tris, p95 17 ms
+      both, shadow pass 15 calls / 74k tris / 0.32 ms, 0 page errors.
   - Killing a bear: 2 archers alone 25 s; 2 archers + 2 melee soldiers 10 s.
   - Rebuilding a segment costs 10 W ≈ 70 s of one worker.
 
