@@ -746,6 +746,34 @@ margin ≥ 1.2.
     hide must be nearly free: 48 is half the N6 night income (1.5 x 60 = 90) and breaks the blood economy. 13 m stays
     only for getting home when shade moves (survival). Hides are picked at the nest, by day only, never within
     enclosure r + 8 m (1v1 r ≈ 15 m: the wood at 45 m and the herds stay in reach).
+  - **Round 3 ruling (game-designer, 2026-12-19; cto RV7, the 6v6 night-1 test): a hide's way crosses 0 m of sun.**
+    Traced (seed 1, 6v6 Normal, at 7590feee): both Hollow vampires start at L3 (0 XP, full blood), so the hide rule
+    is live from t = 0. At t = 56.5 both leave their caves for hides; one steps into full sun at (225.0, 218.9)
+    (light 1.0, 6.1 m from its spot) for one sample, a hunter 35.9 m away sees it (< 40 m day sight), and the report
+    reaches the heroes by walking. A sighting ≤ 8 m (NEST_HOLD_R) from a spot counts as 2 pieces, the Normal raid
+    threshold, so 4 hero parties leave at t = 91-93 and storm (14 x 0.5 x 15 = 105 ≥ the known L3 105). Both die at
+    0 XP. Every nest spot is shaded all day (checked every 1 s, 0 sun seconds at all 9 spots), so nothing forced them out.
+    - **K1 is fair:** the humans saw a vampire in sun inside their range and carried the news on foot. Storming a nest
+      the vampire showed you is H2 working. Day 1 is *not* a guaranteed safe day; it is safe **for a vampire that stays
+      in shade**. Without a sighting or evidence, finding a nest takes ~470 s (> 1 day, N9), and Normal bots don't scout.
+    - **The hole is the bot's hide way.** A sun step costs ~2 blood (the round 2 math), but it is also a sighting by
+      any human within 40 m. From shade the vampire sees only 30 m, so it can never know the step is unwatched. One
+      0.44 s step names its nest. So hide ways (out, the stay, and home) cross **0 m of sun**. SAFE_HOP 13 m stays for
+      survival only (stranded by moving shade). A hide is optional, so a free and invisible one is the only good one.
+    - Stands (F4) didn't cause it; they only shifted when villagers stand within 40 m of the Hollow. Over seeds 1-30
+      the death rate rose from 23 to 32 of 180 vampires, and seeds with ≥ 2 dead from 6 to 12 of 30.
+    - **Night-1 loss rate as a design number:** N12 round 2's "≤ 1 of 6 vampires dead after night 1" is a mean rate,
+      p ≤ 1/6 a vampire. At p = 1/6, P(≥ 2 of 6 dead) = 1 - (5/6)^6 - (5/6)^5 = 26.3%. So one seed's "≤ 1" fails on a
+      quarter of seeds at the target rate; a single-seed check can't test a rate.
+    - **Done means (game-dev; check with numbers):**
+      1. Hide ways: the whole way to the hide, the hide cell itself and the way home are in shade at every point the
+         vampire's centre passes. Sample the path every 0.5 m with the exact `shaded_at` for the hide's window, not
+         only cell centres. HIDE_HOP 2.0 → 0. Unit test: a hide whose only way crosses one sun cell is refused.
+      2. Default suite, seeds 1-3, 6v6 Normal, one day + night: **0 vampires die before the first dusk**, the threat
+         cap is never exceeded, and the vampires feed (total XP ≥ 1).
+      3. Slow (`@pytest.mark.slow`), seeds 1-30, same run: vampire deaths ≤ 30 of 180 (1/6), seeds with ≥ 2 dead
+         ≤ 7 of 30 (26.3%), 0 day-1 deaths, threat cap never exceeded. Run it once for this change and give the numbers.
+      4. The 1v1 3-night test still passes (seed 1, the vampire lives).
 
 **Vampire bot engage and break-off rules (step 6 review round 2, 2026-12-17; all levels; bots see humans fairly, and
 shade never hides humans from vampires):**

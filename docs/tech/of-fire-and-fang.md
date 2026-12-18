@@ -726,5 +726,8 @@ Measured (Mac, native Python 3.11, max load): night tick median 2.5-3.3 ms (nois
 - RV7 f5e4f871 breaks `test_all_bot_6v6_night_1_loses_at_most_one_vampire_...` (2 vampires die; passes at 30679348):
   a deploy blocker. game-dev finds why the new stands change the night-1 fight and fixes code or (with game-designer)
   the expectation.
+  - Ruled (game-designer 2026-12-19, design doc N12 "Round 3 ruling"): a code fix, not an expectation change. The
+    bot's L3 day hide walked through 1 sun cell in a hunter's sight. Hide ways cross 0 m of sun. The test becomes a
+    seeded rate: no deaths on day 1 in the default suite, and ≤ 1/6 of vampires dead over seeds 1-30 (slow).
 - I2b applied to three more Mac timing gates (assert ~2x, print the budget): skimmer Q7 fields 50 → 100 ms,
   fangBuildings 200-changed 4 → 8 ms and one-changed 2 → 4 ms, T1 Darwin 3 → 6 ms.
