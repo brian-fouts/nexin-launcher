@@ -1780,13 +1780,13 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 | `fang-soldier-bow` | longbow ~1.7 m + quiver of ~8 arrows on the back (ammunition, not a second weapon) | bow in the left hand, string forward, arm relaxed | draw from the quiver, nock, draw, loose; a visible arrow; also reads standing on a tower platform with the legs hidden behind the parapet (the upper body carries the whole shot) |
 | `fang-soldier-sword` | arming sword ~0.95 m, single-handed + empty leather scabbard on the left hip (scabbard is kit) | sword drawn in the right hand, point down and forward, not dragging | quick one-handed slash: the all-round, middle-speed blow |
 | `fang-soldier-axe` | war axe ~0.9 m haft, heavy bearded iron head (not the woodcutter's felling axe) | in the right hand, head down by the thigh | **overhead chop, visibly slower and heavier** than the sword: a longer wind-up with the weight going back, a hard drop with the body following, a short recovery |
-| `fang-soldier-pike` | pike ~3.2 m: ash shaft, leaf-shaped iron head with langets (longer than today's spear, still fits the game camera) | upright in the right fist, butt on the ground at idle, sloped forward ~15° on the move | **two-handed thrust with long reach**: the head drives ≥ 1.5 m forward along the shaft line, rear hand at the butt third, front foot steps in |
+| `fang-soldier-pike` | pike ~3.4 m: ash shaft, leaf-shaped iron head with langets (longer than today's spear, still fits the game camera) | upright in the right fist, butt on the ground at idle, sloped forward ~15° on the move | **two-handed thrust with long reach**: the tip reaches ≥ 2.7 m from his centre along the shaft line, rear hand at the butt third, front foot steps in |
 
 - No variant carries a second weapon: no slung bow on the melee men, no knife or sword on the bowman.
 - One GLB per variant: the body plus its prop merged into one primitive and one material, with the shared atlas.
   The prop UVs go into the free atlas space (the spear and the second bow are gone).
 
-**Clips (each variant):** idle, walk, run, attack (per weapon), hit, die.
+**Clips (each variant):** idle, walk, run, attack (per weapon), hit, die; the sword also gets `guard`.
 - idle and walk come from the F2a-R clips: Mixamo Idle Breathing and Standard Walk at native speed. Re-key only the
   weapon arm (wrist, fingers, elbow if the prop clips) to the carry in the table. The free arm keeps its swing.
 - Sources come from the private archive (`~/nexin-art-work/mixamo-archive/motions/`, Mixamo skeleton, retargeted by
@@ -1806,15 +1806,29 @@ Evidence: motion2 side/front/game strips, r2/v14-face.png, r2/v14-body.png, r2/f
 - **Mixamo token:** the sword clip needs a valid token (`~/nexin-art-work/tokens.env`). If it has expired, build the
   other three variants and the sword variant's idle/walk/run/hit/die, and report `BLOCKED: sword attack needs a
   Mixamo token`. Don't substitute an axe or pike clip for the sword.
-- **Timing must match the server (CA6):** each weapon's attack clip length and contact (or loose) frame must match
-  the game-designer's numbers (swing time, reach) in docs/arcade/of-fire-and-fang.md.
-  - If the numbers are there first, key the clips to them: retime with playback 0.85-1.15 at most, re-key beyond
-    that.
-  - If the clips come first, report clip length, contact time and reach per weapon into that doc for the
-    game-designer.
-  - The game-dev updates the constants (`SOLDIER_LOOSE`, `SOLDIER_NOCK`, `SHOOT_CLIP_S` and the per-weapon strike
-    times) in `fangLogic.ts` with their vitest.
-  - The axe's slower swing is shown by the clip itself (longer wind-up), not only by playing it slowly.
+- **Timing must match the server (CA6). The numbers are ruled: docs/arcade/of-fire-and-fang.md N16, WP4.** Key the
+  clips to them; playback 0.85-1.15 at most, re-key beyond that.
+
+| Weapon | Clip length (= interval) | Contact / loose | Tip reach from body centre at contact |
+|---|---|---|---|
+| bow | ≤ 2.0 s (one shot per 2.0 s) | loose at 1.43 s (unchanged, `SOLDIER_LOOSE`); nock before it | range 25 m, 30 m on a tower |
+| sword | 1.0 s | ≈ 0.4 s | ≥ 1.7 m (server reach 2.0 m) |
+| axe | 2.0 s, heavy overhead | 1.2-1.6 s (the wind-up fills the first second) | ≥ 1.7 m |
+| pike | 1.0 s thrust | ≈ 0.45 s | ≥ 2.7 m (server reach 3.0 m; tip + 0.3 m rule) |
+
+  - The artist reports the measured length, contact frame and reach per weapon in WP4. The game-dev sets the client
+    constants (`SOLDIER_LOOSE`, `SOLDIER_NOCK`, `SHOOT_CLIP_S`, per-weapon strike times) equal to the server's, with
+    their vitest. If a clip can't hit a number, report it there and the game-designer rules; don't change numbers in
+    art.
+- **Sword guard stance (N16 guard x0.85):** the sword variant gets a `guard` clip. It is held while a foe is in
+  reach between blows: sword up in front at chest height, point toward the foe, the left shoulder back, knees bent,
+  weight forward. It loops seamlessly into and out of the slash, and is readable as "guarding" from the game camera.
+- **Towers:** only bows man a tower. The bow's shot must read with the legs hidden behind the parapet. The other three
+  stand at the tower's foot: no tower pose needed.
+- **Snapshot:** the weapon arrives in the unit row's kind code: 6 = bow, 10 = sword, 11 = axe, 12 = pike (7-9 are
+  creatures); logical name `w`. It is K1-masked: a remembered soldier shows the last-seen weapon, so the model is
+  chosen from the remembered kind as well. The game-dev maps the code to the variant GLB; until F2b ships, every
+  code uses the bow model.
 - **Attack readability (game camera):** the weapon travels ≥ 0.8 m (pike head ≥ 1.5 m forward), feet planted during
   the blow (no slide), the body follows through. The four attacks can be told apart by their silhouettes alone.
 - **Shot:**
@@ -1856,9 +1870,9 @@ match; then the owner live):**
    or legs, and never floats in die.
 3. Run (all): natural, no foot slide, the weapon carried and steady, the free arm swinging; helmet clear of the
    skull.
-4. Attacks read from the game camera and can be told apart: a bow shot, a quick sword slash, a slow heavy overhead
-   axe chop, and a long pike thrust (≥ 1.5 m). Feet planted, follow-through. Timing matches the designer's numbers
-   (playback 0.85-1.15).
+4. Attacks read from the game camera and can be told apart: a bow shot, a quick sword slash (plus a guard stance
+   between blows), a slow heavy overhead axe chop, and a long pike thrust (tip ≥ 2.7 m). Feet planted,
+   follow-through. Lengths and contact frames match N16/WP4 (playback 0.85-1.15).
 5. Shot: a visible arrow leaves the string on the release frame in a local match, on the ground and from a tower,
    flies an arc and sticks. No beam, flash or line.
 6. Hit and die read clearly. The die body comes to rest on the ground, and the weapon drops with it.
