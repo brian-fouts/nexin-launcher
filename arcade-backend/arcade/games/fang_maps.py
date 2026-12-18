@@ -126,14 +126,21 @@ def _river_dist(river, x, y):
 
 # --- the nest models' walls (art 6.5, N12 round 3; step 6b) --------------------------------------------------------------
 # The client's fangLand NEST_BOXES / NEST_SLEEP, the same numbers (arcade-frontend fangNests.test.ts checks fangMap.json's
-# "nest" occluders equal fangNests.nestOccluders()): each piece's blocking footprints in its own frame [x0, z0, x1, z1, h]
+# "nest" occluders equal fangNests.nestOccluders()): the Crypt's blocking footprints in its own frame [x0, z0, x1, z1, h]
 # (local +z = the mouth, due south on the map: map x = spot x + lx, map y = spot y - (lz - sleep z)), true to the model
-# +- 0.3 m. The roof shelf / crypt roof are overhead, never boxes: the way in stays open (>= 2 nav cells).
+# +- 0.3 m. The crypt roof is overhead, never a box: the way in stays open (>= 2 nav cells).
 NEST_BOXES = {
-    "hollow": [[-6.25, -8.5, -2.25, -0.1, 4.3], [2.25, -7.5, 6.25, 0.35, 4.3], [-5.65, -11.45, 5.35, -7.2, 5.2]],
     "crypt": [[-3.0, -7.0, -2.5, 0, 3.9], [2.5, -7.0, 3.0, 0, 3.6], [-3.0, -7.0, 3.0, -6.5, 3.8],
               [-3.0, -0.5, -2.15, 0, 2.8], [2.15, -0.5, 3.0, 0, 2.1], [3.0, -3.6, 5.0, -1.2, 1.2]],
 }
+# The Hollow (fangLand HOLLOW_ROCKS, 6b live round 1): one fitted ellipsoid per drawn rock, the way the map's boulders
+# cast (fang_crowns.ROCK_FIT: the lumpy rock's bounding box), in the spot's frame [dx, dy, z, rx, ry, rz] (map axes, z
+# above the ground at the spot): west and east side rocks, back rock, roof shelf (overhead: casts, blocks no walking),
+# two strays. The scene casts these smooth ellipsoids (hidden proxies), never the lumpy rocks: no box shadow bands.
+HOLLOW_CASTERS = [
+    [-4.25, -1.1, 1.94, 1.99, 4.2, 1.98], [4.24, -1.83, 1.89, 2.02, 3.95, 1.92], [-0.15, 3.93, 2.56, 5.49, 2.12, 2.65],
+    [0.35, -1.62, 3.2, 5.59, 4.96, 0.71], [-6.9, -6.26, 0.61, 1.06, 1.08, 0.69], [6.69, -6.47, 0.44, 0.9, 0.94, 0.53],
+]
 NEST_SLEEP = {"hollow": -5.4, "crypt": -4.8}
 NEST_MODEL = {"cave": "hollow", "crypt": "crypt", "cellar": "crypt", "deep-wood": "deepwood", "hollow-tree": "deepwood"}
 # The Deep Wood root hollow (art 4a/6.5, fangLand nestParts "deepwood", game = true): a fallen giant's root plate stood
@@ -174,6 +181,8 @@ DEEPWOOD_CASTERS = [
     [0.03, 13.21, 1.39, 0.47, 1.5, 0.57],
     [0.03, 15.25, 0.9, 0.41, 1.5, 0.51]
 ]
+NEST_CASTERS = {"hollow": HOLLOW_CASTERS, "deepwood": DEEPWOOD_CASTERS}
+
 HEADROOM = 1.8  # a root-hollow caster whose underside is higher than this is overhead: it blocks no walking
 # The way in (N9 / step 6b Done 3): a 4.2 m lane (2 nav cells) from LANE_L m south of the spot (the mouths face due
 # south) up to the spot, and the nest's inside behind it (NEST_BACK m past the spot: the back wall / the den). No
@@ -200,24 +209,25 @@ def nest_lanes(areas):
 
 
 def nest_occluders(areas):
-    """The nest models' casters at every nest spot, map metres. The Hollow's and Crypt's walls: kind "nest" (a box on
-    the ground, blocks walking; the client draws the nest model there, not masonry). The Deep Wood root hollow: kind
-    "root", one fitted ellipsoid each (the plan box x0..y1, underside z0 and top h above the ground at `at`, the
-    spot); it blocks walking only where its underside is under HEADROOM (the trunk's far end)."""
+    """The nest models' casters at every nest spot, map metres. The Crypt's walls: kind "nest" (a box on the ground,
+    blocks walking; the client draws the nest model there, not masonry). The Hollow's rocks and the Deep Wood root
+    hollow: kind "root", one fitted ellipsoid each (the plan box x0..y1, underside z0 and top h above the ground at
+    `at`, the spot; `model` says which); it blocks walking only where its underside is under HEADROOM."""
     out = []
     for a in areas:
         for sp in a["spots"]:
             model = NEST_MODEL[sp["kind"]]
-            if model == "deepwood":
-                for dx, dy, z, rx, ry, rz in DEEPWOOD_CASTERS:
-                    cx, cy = sp["x"] + dx, sp["y"] + dy
+            flip = -1 if sp.get("mirror") else 1  # the model drawn mirrored east-west at this spot (step 6b: B1)
+            if model in NEST_CASTERS:
+                for dx, dy, z, rx, ry, rz in NEST_CASTERS[model]:
+                    cx, cy = sp["x"] + flip * dx, sp["y"] + dy
                     out.append({"kind": "root", "x0": round(cx - rx, 3), "y0": round(cy - ry, 3), "x1": round(cx + rx, 3),
                                 "y1": round(cy + ry, 3), "z0": round(z - rz, 3), "h": round(z + rz, 3),
-                                "at": [sp["x"], sp["y"]], "nest": spot_id(a["id"], sp)})
+                                "at": [sp["x"], sp["y"]], "model": model, "nest": spot_id(a["id"], sp)})
                 continue
             sz = NEST_SLEEP[model]
             for lx0, lz0, lx1, lz1, h in NEST_BOXES[model]:
-                if sp.get("mirror"):  # the model drawn mirrored east-west at this spot (step 6b: B1's slab to the west)
+                if flip < 0:
                     lx0, lx1 = -lx1, -lx0
                 out.append({"kind": "nest", "x0": round(sp["x"] + lx0, 3), "y0": round(sp["y"] - (lz1 - sz), 3),
                             "x1": round(sp["x"] + lx1, 3), "y1": round(sp["y"] - (lz0 - sz), 3), "h": h,
@@ -272,10 +282,10 @@ def _build_vale():
         {"kind": "rock", "x0": 200, "y0": 410, "x1": 206, "y1": 414, "h": 2.0},
         # A Hollow: the linking outcrop (step 6b ruling 1), south of the two caves' ways in
         # (two overlapping boulders: one drawn boulder stays under 8.8 m radius, fangCrowns' faceting margin)
-        {"kind": "rock", "x0": 203, "y0": 211.5, "x1": 218.5, "y1": 216.2, "h": 9.0},
+        {"kind": "rock", "x0": 203, "y0": 208.0, "x1": 218.5, "y1": 212.7, "h": 9.0},
         # and a low stone between the two caves' ways in: at dusk (sun low in the west) it shades A2's mouth row
         {"kind": "rock", "x0": 215.8, "y0": 218.3, "x1": 220.2, "y1": 220.6, "h": 3.5},
-        {"kind": "rock", "x0": 214, "y0": 211.5, "x1": 232.5, "y1": 216.2, "h": 9.0},  # the outcrop's east half
+        {"kind": "rock", "x0": 214, "y0": 208.0, "x1": 232.5, "y1": 212.7, "h": 8.7},  # the outcrop's east half
     ]
 
     canopy = []
@@ -311,7 +321,7 @@ def _build_vale():
     areas = [
         {"id": "A", "name": "Hollow", "tier": "near", "spots": [
             {"x": 213.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
-            {"x": 223.0, "y": 225.0, "kind": "cave", "night_exit_only": False},
+            {"x": 223.0, "y": 225.0, "kind": "cave", "mirror": True, "night_exit_only": False},  # strays clear of A1
             {"x": 217.0, "y": 244.0, "kind": "hollow-tree", "night_exit_only": True},  # across the 10 m sunlit gap
         ]},
         {"id": "B", "name": "Crypt", "tier": "mid", "spots": [
@@ -354,9 +364,9 @@ def _build_vale():
     # its trunk stands in a lane, within 2 m of a spot or in a wall (the forest is the Deep Wood's shade): the root
     # hollows' casters clear no trees
     nests = nest_occluders(areas)
-    occ += [o for o in nests if o["kind"] == "nest"]
+    occ += [o for o in nests if o.get("model") != "deepwood"]  # the Crypt's walls, the Hollow's rocks: no tree inside
     trees = _scatter_trees(canopy, river, occ, play, world, seed=1716, keep=lambda x, y: tree_kept(areas, x, y))
-    occ += [o for o in nests if o["kind"] == "root"]
+    occ += [o for o in nests if o.get("model") == "deepwood"]
     hero = [[round(vx + 6 * math.cos(2 * math.pi * k / 6), 1), round(vy + 6 * math.sin(2 * math.pi * k / 6), 1)]
             for k in range(6)]
     return {

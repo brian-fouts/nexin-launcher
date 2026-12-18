@@ -104,7 +104,7 @@ export type NestShape = { sleep: THREE.Vector3; mouth: THREE.Vector2; plateC: TH
 const CRYPT = { W: 6.0, D: 7.0, T: 0.5, breach: 4.3, lip: 2.2, z0: 0, floor: -1.6, top: 1.7 } // the crypt's broken front at z0, the body runs north
 /** The Hollow's rocks [x, y, z, rx, ry, rz, seed] (rockGeometry is radius 1): two side rocks 4.5 m apart, the roof
  *  shelf on them, the back rock, two strays. */
-const HOLLOW_ROCKS: [number, number, number, number, number, number, number][] = [
+export const HOLLOW_ROCKS: [number, number, number, number, number, number, number][] = [
   [-4.3, 1.3, -3.8, 1.9, 2.5, 4.0, 22], [4.3, 1.2, -3.6, 1.9, 2.4, 3.9, 66], [0, 1.4, -9.4, 5.6, 3.2, 2.2, 88],
   [0, 2.95, -4.0, 5.6, 0.95, 4.8, 44], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
 ]
@@ -112,10 +112,10 @@ const HOLLOW_ROCKS: [number, number, number, number, number, number, number][] =
  *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
 const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8
 export const NEST_SLEEP = { hollow: HOLLOW_SLEEP_Z, crypt: CRYPT_SLEEP_Z }
-/** The pieces' blocking footprints in their own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
- *  [x0, z0, x1, z1, h]. The roof shelf and the crypt roof are overhead (never boxes): the way in stays open. */
-export const NEST_BOXES: Record<'hollow' | 'crypt', [number, number, number, number, number][]> = {
-  hollow: [[-6.25, -8.5, -2.25, -0.1, 4.3], [2.25, -7.5, 6.25, 0.35, 4.3], [-5.65, -11.45, 5.35, -7.2, 5.2]],
+/** The Crypt's blocking footprints in its own frame (art 6.5 / N12 round 3: the server occluders, model +- 0.3 m):
+ *  [x0, z0, x1, z1, h]. The crypt roof is overhead (never a box): the way in stays open. The Hollow casts and blocks
+ *  from one fitted ellipsoid per rock instead (fangNests.HOLLOW_CASTERS, 6b live round 1: no box shadow bands). */
+export const NEST_BOXES: Record<'crypt', [number, number, number, number, number][]> = {
   crypt: [[-3.0, -7.0, -2.5, 0, 3.9], [2.5, -7.0, 3.0, 0, 3.6], [-3.0, -7.0, 3.0, -6.5, 3.8], [-3.0, -0.5, -2.15, 0, 2.8], [2.15, -0.5, 3.0, 0, 2.1], [3.0, -3.6, 5.0, -1.2, 1.2]],
 }
 /** The game's deep-wood lift: on the map's flat ground (no pit) the plate and trunk stand this much higher, so the

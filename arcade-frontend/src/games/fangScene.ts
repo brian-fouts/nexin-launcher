@@ -407,8 +407,13 @@ export class FangScene {
     // boulders cast from their fitted smooth ellipsoid (fang_crowns.rock_proxy, BOULDER), ruins from their box: the
     // same casters as the server's shade (art 1.4c, art-director 6a; live 6a: no faceted corners)
     const ball = boulderGeometry(); // non-indexed, like the boxes
-    // a root hollow's ellipsoids (kind "root") are the model's own fit: the model casts there itself (buildNests)
-    const boxes = (MAP.occluders as any[]).flatMap((o, i) => o.kind === "root" ? [] : [[o, i] as const]).map(([o, i]) => {
+    // a root hollow's ellipsoids (kind "root", model "deepwood") are the model's own fit: the model casts there itself
+    // (buildNests); the Hollow's (model "hollow") are its lumpy rocks' fitted ellipsoids: they cast here, the rocks don't
+    const boxes = (MAP.occluders as any[]).flatMap((o, i) => o.kind === "root" && o.model !== "hollow" ? [] : [[o, i] as const]).map(([o, i]) => {
+      if (o.kind === "root") {
+        const [sx, sz] = toScene((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2);
+        return ball.clone().scale((o.x1 - o.x0) / 2, (o.h - o.z0) / 2, (o.y1 - o.y0) / 2).translate(sx, ground(o.at[0], o.at[1]) + (o.z0 + o.h) / 2, sz);
+      }
       if (o.kind === "rock") {
         const [cx, cy, cz, rx, ry, rz] = rockProxy(i, o, ground((o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2));
         const [sx, sz] = toScene(cx, cy);
@@ -467,6 +472,8 @@ export class FangScene {
     // inside lies in drawn shade (the server's cover rule there); the dark inner shells (BackSide) never cast
     this.keep(root, true); // clones share geometry and materials: kept once each by Set below
     root.traverse((c) => { const m = c as THREE.Mesh; if (m.isMesh && (m.material as THREE.Material).side === THREE.BackSide) m.castShadow = false; });
+    // 6b live round 1: the Hollow's lumpy rocks cast nothing; their fitted ellipsoids do (buildRocks, one caster set)
+    for (const g of root.children) if ((g.userData.nest as NestPlace).model === "hollow") g.traverse((c) => { c.castShadow = false; });
     this.owned = [...new Set(this.owned)];
   }
 

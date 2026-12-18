@@ -46,7 +46,7 @@ describe("nest pieces in the game (art 6.5)", () => {
   for (const kind of ["hollow", "crypt"] as const) {
     it(`${kind}: a 4.2 m way in from the mouth to the sleeper (N12), and what stands low is inside its boxes + 0.3 m`, () => {
       const { meshes, shape } = build(kind, true);
-      const p = new THREE.Vector3(), boxes = NEST_BOXES[kind];
+      const p = new THREE.Vector3(), boxes = kind === "crypt" ? NEST_BOXES.crypt : null; // the Hollow: fangNests.test.ts
       for (const m of solid(meshes)) {
         const pos = m.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) {
@@ -55,7 +55,7 @@ describe("nest pieces in the game (art 6.5)", () => {
           // the lane: 2.1 m either side of the middle, from the sleeper out past the mouth
           if (p.z > shape.sleep.z - 0.5 && p.z < 3) expect(Math.abs(p.x), `${kind} vertex in the way in at ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`).toBeGreaterThanOrEqual(2.1);
           // blocking geometry near the lane sits in a box (strays farther out are decoration)
-          if (Math.abs(p.x) < 6.0 && p.z > -11.6 && p.z < 0.4 && p.y > 0.5) {
+          if (boxes && Math.abs(p.x) < 6.0 && p.z > -11.6 && p.z < 0.4 && p.y > 0.5) {
             const inBox = boxes.some(([x0, z0, x1, z1]) => p.x > x0 - 0.3 && p.x < x1 + 0.3 && p.z > z0 - 0.3 && p.z < z1 + 0.3);
             expect(inBox, `${kind} vertex ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)} outside its boxes`).toBe(true);
           }
