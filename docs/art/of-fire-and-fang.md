@@ -1096,6 +1096,19 @@ mane reads from above and at the game camera, drained grade and closed mouths pa
   spine profile has no dip. Renders: `~/nexin-review/fang-step8-look-r3/` (day game camera + stats + 2x, night torch pool
   vs unlit edge, stain close-up, boar side plain/enchanted, hooves).
 
+
+**Look checkpoint round 3 ruling (art-director, 2026-12-18, 18b6bc6c): PASS (pending owner motion check).**
+- **Stain: PASS.** The close-up reads as a dried dark-red patch on the ground, no bead or shine; at the game camera it
+  is a small dark spot by the neck, no longer the brightest colour in the frame. The ≤ 0.06 measure is taken over the
+  pixels the stain covers at least half (0.040); anti-aliased rim pixels mix in the ground and do not count. Keep the
+  size (small beats a darker mean).
+- **Hooves: PASS** (dark horn, no pink in plain or enchanted). **Mane: PASS** (unbroken crown to loins, peaks at the
+  withers).
+- **Night: PASS for the coat.** In the torch pool the enchanted bear reads pale and wrong next to the torch, the wolf
+  dark grey; at the unlit edge both read as dim shapes with no glow. **Eyes do not block:** at ~2.5 cm they are a few
+  pixels at the game camera, so "eyes catch torch light" is judged by the owner in the Menagerie close-up and in the
+  full-set night review with the 8.2 clips, not here. Enchanted reads by the coat alone, which is the requirement.
+- Still carried to the 8.2 die clip: the carcass ends on its side, legs relaxed (no wolf on its back, legs up).
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
