@@ -174,7 +174,7 @@ new follow-ups get a sensible default written into Rules (marked *default*) unle
 - **One weapon per soldier (owner, 2026-12-18):** *"a soldier can have: a bow, a sword, an axe, or a pike. but never
   has two"*. Every soldier carries exactly one of bow, sword, axe or pike. **They play differently (owner, 2026-12-18):**
   "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower, pike has longer reach.
-  The game designer sets the numbers by math. You choose a soldier's weapon when you make or equip it." Numbers: N16;
+  The game designer sets the numbers by math. You choose a soldier's weapon when you make or equip it." Numbers: N17;
   steps: "Soldier weapons" (WP).
 - **Vampire look grows with level (owner, 2026-12-18):** the owner likes the winged demon (Menagerie "Vampire",
   `vampire-demon`) as a way to show progression: the player vampire's look moves toward it as it levels, and wings
@@ -1099,7 +1099,7 @@ figure changes.
    sweeps (`test_bot_perception.py`, `test_fang_bots`).
 9. Keys test above passes; the level lines land in the HUD info slot.
 
-**N16. Soldier weapons** (game-designer, 2026-12-18; owner rule "one weapon per soldier" + owner answer "the weapons
+**N17. Soldier weapons** (game-designer, 2026-12-18; owner rule "one weapon per soldier" + owner answer "the weapons
 play differently"). Math only; every number re-derives by hand from the formulas here (whole blows, simultaneous
 blows all land, the foe takes the soldier it kills in the fewest blows first; `calc` cases below go into
 `test_fang_balance.py`). Times x f; reach, damage and costs not. **Bow = today's archer, unchanged** (the baseline:
@@ -2886,29 +2886,29 @@ W7. **Ship** (deployer; matchmaker-frontend arcade-backend arcade-frontend). Mov
 **Owner, 2026-12-18:** "a soldier can have: a bow, a sword, an axe, or a pike. but never has two" and the weapons
 **play differently**: "bow shoots from range or from towers, sword is all-round melee, axe hits harder but slower,
 pike has longer reach. The game designer sets the numbers by math. You choose a soldier's weapon when you make or
-equip it." Numbers: **N16** (Rules). Art: the other session's **F2b** variants (`docs/art/of-fire-and-fang.md`, F2b,
+equip it." Numbers: **N17** (Rules). Art: the other session's **F2b** variants (`docs/art/of-fire-and-fang.md`, F2b,
 fb2fa2e0). Until F2b ships, every soldier uses the bow model (F2b rule), whatever its weapon.
 
 ### Steps (WP)
 
-WP1. **Numbers brief** (game-designer; done 2026-12-18: N16 in Rules).
+WP1. **Numbers brief** (game-designer; done 2026-12-18: N17 in Rules).
 WP2. **Server** (game-dev; arcade-backend). Unit `w` per soldier; per-weapon blow / interval / first blow / reach /
     stop distance / guard / beast x2 in one table (`fang_village.WEAPONS`), used by `strike_dmg`, the strike timer
     and the near-foe reach in `fang_vampire` (every blow still through `reach_blocked` and `hurt`); bows only in
     `_shoot` and `_man_tower`; start kit (bows up to `tower_count()`, the rest swords); the `arm` act (follower
-    errand to the nearest storehouse door, ARM_S 5 s x f, pay at click, refunds as N16); view kind codes 6/10/11/12;
-    human bot arming per difficulty, storm rule per weapon, vampire threat weights; summary lines. Tests: N16 Done
+    errand to the nearest storehouse door, ARM_S 5 s x f, pay at click, refunds as N17); view kind codes 6/10/11/12;
+    human bot arming per difficulty, storm rule per weapon, vampire threat weights; summary lines. Tests: N17 Done
     means 1-7 and 9 (pytest, `test_fang_balance.py` tables, `test_fang_bots`, the T1 max-load tick test unchanged in
     bound).
 WP3. **Client** (game-dev; arcade-frontend). `weaponOf` / `isSoldier`; the Arm row in the Build popover (click only,
     price strips, tooltips, hint and info lines, the tower hint); variant model per `w` once F2b's GLBs are in (bow
-    model for all until then); per-weapon attack clip timing constants equal to the server's. Tests: vitest for N16
+    model for all until then); per-weapon attack clip timing constants equal to the server's. Tests: vitest for N17
     Done means 1, 7, 8.
-WP4. **Art F2b** (artist + art-director, other session): the four variants keyed to N16's clip timing (sword 1.0 s /
+WP4. **Art F2b** (artist + art-director, other session): the four variants keyed to N17's clip timing (sword 1.0 s /
     contact ≈ 0.4 s, axe 2.0 s / 1.2-1.6 s, pike 1.0 s / ≈ 0.45 s, tip reach sword/axe ≥ 1.7 m, pike ≥ 2.7 m). If the
     clips come first, the artist reports length / contact / reach here and the game-designer rules.
-WP5. **Balance review** (game-designer; math only): built constants against N16; the three tables printed by
-    `test_fang_balance.py` equal N16; N5/N8/N10/N12 updated if a number moved (with the reason).
+WP5. **Balance review** (game-designer; math only): built constants against N17; the three tables printed by
+    `test_fang_balance.py` equal N17; N5/N8/N10/N12 updated if a number moved (with the reason).
 WP6. **cto review**: view bytes unchanged, no new per-tick search, the arm errand on the existing path queue.
 WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass). Move "Of Fire and Fang soldier
     weapons" from `next` to `new` under the deploy date (`updatesData.ts`).
@@ -2925,9 +2925,9 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
    old weapon until seen again.
 5. Bots: an Easy village never arms; a Normal village re-mans a tower whose bowman died (before dusk - 60 s); a Hard
    raid party carries axes. The summary names a weapon when one decided a fight (e.g. "taken beside a bowman").
-6. All N16 Done means tests pass; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
+6. All N17 Done means tests pass; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
    under its deploy date.
 
-**Open questions only the owner can answer** (N16; defaults hold until answered): hero weapon (default: unchanged);
+**Open questions only the owner can answer** (N17; defaults hold until answered): hero weapon (default: unchanged);
 pike x2 vs beasts and sword x0.85 guard as the role edges (default yes); arm at the storehouse vs a new armoury
 (default storehouse); iron instead of stone for sword/axe once the iron mine ships (default yes).
