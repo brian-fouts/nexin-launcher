@@ -413,6 +413,16 @@ game-designer math check compares the code against this table. Step 10 retunes i
   storehouse 12; stone upgrade instant. A closed 1v1 ring (22 walls, gate, 2 towers, 5 torches, bell) is ~140
   worker-s, ~3% of day-1 labour: gathering is the cost, building is quick. Rebuilding a breached segment (4 s) next to
   a bear is still a choice (a bear kills a worker in 3 s).
+- **Followers (step 6c plan review, 2026-12-18):** one follower per action leaves labour unchanged (a closed 1v1 ring
+  is still ~140 worker-s); it costs only placing time. With 4 followers, at most 4 sites are open at once (the 5th
+  placement gets "No one is following you" until a builder returns): 22 walls at 4 s build + ~5 s walk back take ~50 s
+  of placing, under 1/5 of the day. The labour risk is idle followers: a Shift+F sweep pulls default gatherers off
+  jobs that each give 6 a load. Rule: a villager taken from a job by F or Shift+F remembers it, and **H returns each
+  released follower to that job** (hold in place only if it had none). Builders come back to follow (owner rule).
+  Night: no auto-return to the huddle for players' followers (the hero's choice; human-player villages have no
+  recall). A follower within 8 m of its hero plus one more follower has threat ≥ 8 + 3 = 11 > 8.75 (N12), so vampire
+  bots skip it; a follower more than 8 m behind is prey (FO4: every follower within 8 m of its hero 3 s after the hero
+  stops). Max 20 followers per hero is above every seat mix's workers per hero except 1v6 (21 workers, 1 hero).
 - **Hunting gap (step 5 review):** step 5 has no human hunting and no herd regrowth, and no later step names them.
   Berries alone give ceil(1.5 S0 / 5) x 5 food a day (15 at 1v1, 75 at 6v6) against a need of 2(S0 + H) (18, 108),
   so a village without hunting starts losing people at dawn 4-5 and can never afford a settler. Hunting (12 food an
@@ -675,6 +685,8 @@ takes a herd's last animal and that herd never regrows: 3 animal feeds end the h
   - For the vampire: "burned at the crypt", "starved".
 - Live HUD feedback: "wall breached" in the bell direction, sun hop time left (status slot), ritual odds before
   channelling (info slot).
+- Followers (step 6c): at dusk start the hint slot says "<n> of your followers are outside the light" when any of
+  that player's followers stand outside every lit pool (own units only, never over the view).
 - Shade and light (step 6a): vampire status slot shows in shade / in sun and hidden / visible from server values;
   `shade_ends_in` counts down from 12.5 s for L1-2. Summary lines: "burned: 3.1 s in the sun (dusk shade moved)",
   "seen in the north torch pool", "found by touch in the storehouse shadow", "<n> killed by an unseen vampire in
