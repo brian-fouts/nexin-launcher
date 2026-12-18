@@ -2364,6 +2364,51 @@ weights and at most 5 helper bones change.
   - `~/nexin-art-work/fang/workers/F5/villagers-only/art`: live + 4 worker glbs, for arcade-frontend.
   - `.../F5/stage-matchmaker-only/art`: the Deploy B stage + F5.
 
+**F5 round 1 review (art-director, 2026-12-19, recordings `scratchpad/f5/strips`, `strips-die2`, `manjog`): FAIL fix=artist.**
+Owner's words: "Villager dress holds shape in every action". The girl's skirt is still a slim column at idle but
+turns into a wide, stiff, panelled shape whenever she moves. It does not hold its shape.
+- **Ruling (a), jog: rejected.**
+  - Side 0.80, 1.60 and 2.50 s: the back hem flies out almost horizontal, like a flag.
+  - Back f008 (0.53 s): the skirt is a rigid tent with a V-notch at centre back. The hem is lifted to mid-calf, and
+    the shins and the dark inside show.
+  - Game camera: it reads as a square rug changing outline every step.
+- **Ruling (b), die: rejected.**
+  - 1.00 s: the skirt flips up as a flat dark sheet showing its underside, and the bare kicked leg sticks out.
+  - 1.30 s: an upright wedge. 1.50 s: a cone pointing up. A player reads that as a torn dress.
+- **New limits for round 2** (these replace the 46° rule):
+  - Standing and moving clips (walk, jog, carry_*, chop, build, mine, butcher, attack, hit):
+    - each panel swings ≤ 20° (walk ≤ 12°);
+    - the hem stays at or below the ankle from every view;
+    - hem width ≤ 1.3x the idle hem width;
+    - centre back stays closed (`skirt_B` follows the average of both thighs, it never splits between them).
+  - Die: the skirt follows the legs as one tube (raise thigh weight on the side columns during die, or key the
+    helpers to the leg line). It never sticks up past the knees and never shows its underside.
+  - Build back 0.40, 1.30, 1.50 and 1.70 s: a dark square hole shows on the skirt below the sash (a pouch through the
+    cloth or a flipped face). Fix it.
+- **Per clip, worst flaw:**
+  - Jog: flag/tent flare, see (a). FAIL.
+  - Walk: none visible 0-3.0 s. The boot toe peeks behind at 1.10 and 2.70 s, under the hem, not through it. PASS.
+  - Carry-water: 0.40-0.60 s the hem flares horizontal behind, with both boots out. Same fault as the jog. FAIL.
+    The other carry clips use the same gait and need the same limit.
+  - Fill: drapes over the knees 0.8-2.9 s, bucket and hands outside. PASS (Done means 2).
+  - Pick: standing, the skirt is straight, basket at the waist. PASS.
+  - Chop/mine/butcher/attack (the same swing body):
+    - 0.20-1.70 s the skirt swells to about 1.6x idle width, with a hard diagonal crease on the front panel (side
+      0.20 and 1.30 s);
+    - then it snaps back to the column 1.70-2.00 s.
+    - FAIL on "holds shape".
+  - Build: the dark hole (above), plus a hem spike at the right side at back 0.70 s. FAIL.
+  - Hit: 0.10-1.00 s, bell 1.6x idle width, then back to the column by 1.20 s. FAIL, same limit.
+  - Die: see (b). FAIL.
+  - Idle: unchanged, straight. PASS.
+- Pruning: no pops between strip frames in the walk or the jog. Single frames checked only at jog back f008 and hit
+  f013-f016. Recheck the helpers frame by frame in round 2.
+- **Man's jog: PASS (pending owner motion check).**
+  - Side 0.30-3.00 s: lean of a few degrees, head level, knees bent, elbows at the sides with the hands at chest
+    height.
+  - Front: clean arm alternation. Seam 3.00 s matches 0.30 s; 0.00 s is the blend in from idle.
+  - No foot slide visible in the strips.
+
 ### F6. Vampire drags bodies by the arms, steerable (7602aa80; N16 steerable drag; ships in Deploy B)
 
 **Owner on the live drag:** "the body dragging of the new vampire still looks like nonsense. it is standind still
