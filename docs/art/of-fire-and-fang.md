@@ -805,13 +805,89 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
 
 ### Step 7: Per-player knowledge (art parts)
 
-- Markers: bell direction, last-known vampire/creature, evidence: forged iron plaques with muted emblems (README
-  off-screen marker rule), last-known greyed; in-world last-known ghosts (if used) are greyed, translucent shared
-  material, ≤ 64 instanced (L4), never rings or particles.
-- Fog of knowledge look per README "Fog of war look" (darker + cool, never night-black, feathered at the sight radius).
-- **Done means (7):** 1. markers are iron plaques with muted emblems, no neon/team colour; 2. last-known is greyed
-  and distinct from live; 3. no rings/particles/glows; 4. the fog look is a shadow, detail still visible; 5. bell
-  direction in the HUD info slot.
+> art-director, mode=brief, 2026-12-18. Plan: [step 7](../arcade/of-fire-and-fang.md#steps). What each player knows
+> becomes visible: off-screen and last-known markers, the bell's direction, "<name> is missing", the vampire's
+> hidden/visible state. All of it is **HUD**: markers sit on the screen edge only, messages in the HUD slots, nothing
+> drawn in the world and nothing over the play view (owner 2026-12-13). No rings, particles, glows, ghosts or
+> highlights (owner: no unrequested indicators). Rendering never decides what is known: every marker comes from the
+> player's own server view (K1/K2; a concealed vampire has no marker at all, CL3).
+
+**7.1 Edge markers (canvas overlay, arcade-hud "Own-front edge marker" pattern)**
+
+- **Plaque:** the arcade forged-iron pennant plaque, **30 x 36 px** at every window size, point toward the thing,
+  iron `#3d3f42`, 2 px bevel (`#6b6e72` / `#0c0c0c`), 1 px black outline, two 3 px rivets, a **14 x 14 px emblem**
+  inside. No text, no glow, no pulse, no bob, no shadowBlur; canvas paths only, no per-frame allocation.
+- **Kinds in step 7** (emblems are hand-drawn SVG paths in `fangIcons.ts` style; step 8 adds creature = paw and
+  evidence = a small cross-hatched mound with the same plaque):
+
+  | Kind | Who sees it | Emblem | Tint |
+  |---|---|---|---|
+  | **Vampire, live** (detected now by you, a tower or a report that reached you) | humans | two fangs (the `act-feed` fangs without the drop), **filled** | dried-blood rust `#a8443a` |
+  | **Vampire, last known** (where your side last had it) | humans | the same fangs, **outline only** (1.5 px stroke) | grey bone `#8a857b`; plaque iron greyed to `#2e2f31`, emblem at 70% opacity |
+  | **Hero / villager, last known** (where you last saw a human the vampire is hunting) | vampires | a hooded head, outline only | grey bone `#8a857b`, plaque `#2e2f31` |
+
+  Live vs last-known differ by **shape (filled vs outline) and tint** (rust vs grey), so they read without colour.
+  No team colour, no neon, saturation as low as the arcade marker tints.
+- **Where:** off screen = on the screen edge toward the thing (tip 12 px in), clamped ≥ 12 px below the top bar and
+  above the bottom panel. **On screen** a live thing needs no marker (you see it); an on-screen **last-known** spot
+  gets its plaque on the **top edge** (just under the top bar) at the spot's screen x, point down, so it never covers
+  the play view. Several plaques on one edge stack along it with 4 px gaps, never overlapping; at most 6 drawn (the
+  nearest 6 by distance); the same kind within 10° merges into the nearer one.
+- **Changes:** live → last known swaps the emblem fill to outline and greys the plaque over 0.3 s; appear/disappear
+  fade 0.15 s by opacity. A last-known plaque stays as the player's memory until a newer sighting replaces it or the
+  game-designer's expiry ends it (owner 2026-12-18: what you can't see stays as you last saw it; the timing is the
+  game-designer's).
+- **Bell knowledge has no position** (the bell payload has no x/y): the bell never makes a plaque.
+
+**7.2 HUD info slot lines (bottom panel hint line, text in the system serif)**
+
+- **Bell:** `Bell: vampire seen to the north-east` with a **16 px iron compass glyph** before it whose needle points
+  that way (8 directions, hand-drawn SVG, bone needle on iron, no colour). Rust text for the first 4 s, then bone.
+- **Missing:** `<name> is missing` in rust (`--hud-danger-text`); `<name> is back` in brass when they return. Names
+  only: no place, no direction, no marker with it (K2: nothing positional leaks). No icon, no emoji.
+- **Reports** (a unit reached your hero/bell): `Report: vampire seen near the river, 40 s ago`, bone text, wording by
+  the game-designer. These lines replace one another in the one info line (newest wins, the arcade rule); none ever
+  appears over the 3D view.
+
+**7.3 Vampire hidden / visible (status box)**
+
+- No new art: the status rows stay text (`Seen: Hidden` / `Visible: in the light` / `Visible: touched or struck`)
+  with the value tinted: Hidden in moss `#6f8a4a`, Visible in rust. The model's own hidden look stays as 1.4b
+  (darkened, cooled, 0.3 s blend, own player only). If 1.4b's model darkening is not built yet, it is built here.
+
+**7.4 Fog of knowledge (README "Fog of war look", owner 2026-12-18 last-seen rule)**
+
+- Ground and buildings outside your side's sight: 25-35% darker, slightly cool and desaturated, detail visible,
+  feathered edge with the half-fog point on the sight radius; no tint, ring or glow at the edge. At night the fog
+  never takes a region below the 1.4 floor (0.04 human view, 0.08 vampire night vision).
+- Buildings and sites out of sight draw **as last seen** (the same models, in their last-seen state: unbuilt,
+  half-built, damaged, burned), under the fog look; no "stale" badge or greying beyond the fog itself.
+
+**Review images** (local build, then one short live pass; 1512x860 and 1920x1080 each):
+1. Human view: a live vampire off screen (rust filled plaque) and a last-known one (grey outline), on two edges.
+2. Human view: a last-known spot on screen (plaque on the top edge above it).
+3. Vampire view: a last-known hero plaque.
+4. Six+ plaques on one edge (stacking, no overlap, under the top bar, above the panel).
+5. Bell line with the compass glyph; a missing line and a back line; the status box Hidden and Visible.
+6. Fog look by day and at night, both sides, with a last-seen half-built wall under fog.
+7. 2x crops of each plaque kind and the compass glyph.
+
+**Done means (7):**
+1. Every marker is the 30 x 36 iron pennant plaque at the screen edge; nothing marker-like is drawn in the world or
+   over the play view; same pixel size at both window sizes.
+2. Live and last-known differ by emblem fill and tint; neither is neon or a team colour; readable in greyscale.
+3. On-screen last-known spots sit on the top edge, never over the play view; stacked plaques never overlap.
+4. Bell direction, missing/back and reports are lines in the HUD info slot (compass glyph for the bell, no
+   positions for missing); nothing over the 3D view.
+5. Status box shows Hidden/Visible tinted moss/rust; the own vampire's hidden model look matches 1.4b.
+6. Fog is a shadow with detail visible, never night-black; out-of-sight buildings show their last-seen state.
+7. No rings, particles, glows, ghosts, pulses or highlights anywhere.
+
+**Open live bug (artist fixing now, from 6.5):** the Hollow's dark cave floor reads as shade where the server says
+it is sunlit at low sun (the mouth faces south, so a low sun from the south-east/south-west reaches the lip). SH7:
+what looks shaded must be shaded. The dark floor may only cover ground that is in server shade at **every** one of the
+72 buckets; the lip strip that low sun can reach goes back to ordinary rock albedo (mid grey, reads sunlit in sun).
+Re-check with the SH7 mask harness at the dawn/dusk buckets.
 
 ### Step 8: Creatures, evidence, nest raids (art parts)
 
@@ -826,6 +902,12 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   (owner motion check pending); 6. budgets ≤ 3k tris.
 
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
+
+**Step 11 polish notes so far (art-director reviews 2026-12-18):**
+- **Sun burn smoke** (passed in 6b, reads as steam): colour toward `#c9c5bd`, base alpha ~0.45; puffs grow ~1.6x over
+  their life so the column widens with height; sideways drift/turbulence 0.2-0.4 m/s (never a rigid pillar); 2-3 extra
+  emitters at the shoulders and hands; embers bright enough to see in the game view (3-6 px), still no light/glow.
+- **Hollow cave floor:** soften the sawtooth notches of the dark floor's ragged edge (left mouth at t150).
 
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
