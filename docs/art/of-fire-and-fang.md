@@ -710,6 +710,17 @@ animated) in the Stronghold, then the full clip sets. Motion: `RESULT: PASS (pen
   from the side, so the mouth reads dark and the sleeper may show in it. No see-through roof, cutaway or outline (none
   asked; the owner decides that). Review shots: each nest at noon (the mouth dark, the sleeper hidden or in shadow)
   and at about 30% and 70% of the day (the sleeper in the dark mouth).
+- **Mouth darkness target revised (ruling 2026-12-18, 6.5 round 2):** the 1.4a "≤ 0.06 inside the mouth" cannot
+  hold at noon for any floor the camera can see, because camera and noon sun share a line (only a knee-high lip would
+  meet it). It is replaced by: (a) the sleep spot is in server shade and never drawn on lit ground (noon rays blocked
+  from 2 m before the feet to the head; test in place); (b) at noon the mouth reads as a shadow line/opening darker than
+  the lit ground beside it; (c) at about 30% and 70% of the day the darkest mouth patch is ≤ **0.5 x** the lit ground
+  beside it (≈ ≤ 0.10 on the meadow at 0.18-0.20). Deep Wood is already far below. The darkest-place rule stays a
+  goal, not a gate.
+- **Open for 6b (level-designer + artist):** remove the old map boxes (rock A, ruin B) that now hide both mouths at
+  every hour, then re-shoot each nest at noon / 30% / 70%; the Hollow's mouth must read as a cave opening from the game
+  camera (today a thin slit under the capstone) and every mouth at 30% / 70% must meet (c) (the brightest measured
+  today is 0.16).
 - **Left for 6b (round 3 review):** drag hips bob 3.3 cm (limit 1 cm): flatten; the drained neck stain reads bright red
   in sunlight (`drained-body-side.png`): darken it to dried `#3e0a0c` at roughness ≥ 0.6; the feed demo should show
   the pale blend within the loop the owner sees; check the jitter flags on attack, die, feed and cover frame by frame.
