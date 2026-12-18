@@ -700,3 +700,7 @@ hit: requests stay 250m / 128 Mi / 384 Mi. Rulings:
   `cnt`/`todo`) instead of clearing, and fill a missing window bucket time-sliced (`todo`, ≤ 25 buildings a tick), never
   whole inside a bot think. Test: after a build, the next pick_hide at max load ≤ 1.5 ms Mac, and memo == `full(b)`
   after 100 random builds/destroys.
+- RV2c (cto ruling at f787ef9e): accepted. Measured worst case over the 9 nest spots at max load with all 66 humans seen,
+  buckets ready (19 ticks to fill the 6-bucket window): Pi 1.1 ms median / 4.0 ms max, unchanged after builds (memo
+  updated in place); Mac 0.6-0.7 / 2.2 ms. Day tick on the Pi: median 7.9, p99 15.5 ms. ≤ 4 ms Pi for one search a tick
+  in the whole match is the budget; HIDE_EXPANSIONS stays 1500. The pytest ceiling (4.5 ms) guards it.
