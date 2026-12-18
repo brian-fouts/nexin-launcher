@@ -582,6 +582,10 @@ Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
 - **Rip check for animals:** a Sketchfab animal with dozens of clips from an account that also uploads game
   characters or brand items is presumed a rip (2026-12-16: a CC-BY "Wild Boar" with 84 clips was the same mesh as a
   "from COTW game" upload). Prefer an author's own freed older versions (e.g. WildMesh_3D's CC-BY elk) or procedural.
+- **Mixamo clips on a bulky-dressed body (2026-12-18, feedback 726ee76b):** Mixamo clips are authored for a slim
+  body, so a long coat or thick garment swallows the arms. The arms must clear the garment in every frame; fix it in
+  baked clip keys (a per-clip shoulder abduction with elbow/wrist counter-rotation) or skin weights, never at runtime
+  and never by thinning the arms. Reviews check every clip from the front view, not only the side.
 
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 

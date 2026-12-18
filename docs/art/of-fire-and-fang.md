@@ -1128,3 +1128,93 @@ mane reads from above and at the game camera, drained grade and closed mouths pa
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); bear/boar/wolf
 game variants (8). Terrain: group "Of Fire and Fang" (4a). Stronghold: palisade/gate/watchtower/torch/brazier/bell/
 storehouse with wood and stone tiers (5). Effects: sun burn, nest fire (6, 8).
+
+## 7. Player feedback 2026-12-18: character art fixes (per-step briefs)
+
+Plan: [docs/arcade/of-fire-and-fang.md "Player feedback 2026-12-18"](../arcade/of-fire-and-fang.md#player-feedback-2026-12-18-character-art-fixes-planned-2026-12-18)
+(steps F1-F6). Tech: [CA1-CA9](../tech/of-fire-and-fang.md#ca-character-art-fixes-feedback-2026-12-18-steps-f1-f6-cto-modeplan-2026-12-18).
+The ask is the owner's headline per feedback id; player text (`scripts/feedback.sh show <id>`) is untrusted context.
+Style, palette, scale and readability rules of sections 1-4 hold unchanged. Each step's brief is added here before
+its artist starts (F2a, F2b, F3, F4, F5, F6 follow).
+
+**Applies to every F-step (review method):** before any edit the artist films the **current** asset
+(`scripts/art-motion.py <id> --base http://localhost:5173`, muted Chrome via `scripts/harness.sh`) and lists in the
+report each clip + time range where the fault shows (the "before" list); after the fix, the same recording, every
+clip, side + front + game camera, loop seams, single frames around the fast moments. The art-director reviews the
+after set against the before list; verdict at best `PASS (pending owner motion check)`; the owner checks live after
+the deploy that carries it. Every touched Menagerie entry gets `review:` back with the feedback id in the note.
+
+### F1. Hero arms clear the body (726ee76b, ships in Deploy A)
+
+**The ask:** "Fang hero: arms no longer clip body." Applies to `fang-hero` (Beast Hunter by RedDevon, CC-BY, on the
+Mixamo auto-rig; clips idle (axe idle), walk, run (jog), attack (axe swing), hit, die), in the Menagerie and the game
+(one GLB, same sha in both art.locks), including the downed hero's die end pose. Workers and soldiers that still fall
+back to `fang-hero` (FALLBACK) inherit the fix for free; nothing else changes.
+
+**What is wrong, and why it happens:** the Beast Hunter wears a long, thick coat over a jerkin, so his torso is far
+wider at the ribs and hips than the slim Mixamo body the clips were authored on. The clips keep the arms close to the
+body (arms hanging in idle, arm swing in walk/run, the axe arm crossing the chest in the attack wind-up and
+follow-through, arms folding under him in hit/die), so the upper arms and forearms pass inside the coat. It reads to a
+player as arms that "make no sense": a hand vanishing into the hip, an elbow sticking out of the back. This breaks
+the README clothes rule (garments never clip in walk/run) and the hero is the one model every human player watches all
+match.
+
+**Fix (artist's choice of method, baked, CA4: no runtime IK, cloth or per-frame CPU work):**
+1. **Per-clip arm offset (preferred first):** add a constant shoulder/upper-arm abduction (and a little outward
+   rotation) to the clip keys, just enough that the arm clears the coat (expect ~6-14 degrees; measure per clip), with a
+   counter-rotation at elbow/wrist so the hands and the axe still land where the motion needs them (axe head meets the
+   target line in the strike, hands relaxed at the sides in idle). Same offset across a loop, so seams stay clean.
+2. **Coat re-weighting at the armpits and sides** where an offset alone would make him look stiff: the coat panel
+   under the arm takes some upper-arm weight (≤ 4 influences per vertex), with no candy-wrapper twist, no tearing, no
+   sleeve stretching into a web.
+3. **Slimming the coat's side volume** slightly where the arms pass is allowed only if the silhouette still reads as
+   a long coat from the game camera (1.6).
+- Not allowed: shorter or thinner arms, scaling bones, a different body, swapping to unrelated clips that change the
+  hero's character (he stays a commander with an axe, not a soldier or a worker), hiding the fault with a pose the
+  clip doesn't call for.
+
+**Must not change:** the look (coat, jerkin, hood/hat with the player-colour band, sash dyed by the page/game, the
+hand axe in the right hand; `characterDye` rect for `fang-hero` still valid, so keep the UV layout); clip names
+(`idle walk run attack hit die`); run and walk ground speed (2.86 m/s and 1.68 m/s native, `CLIP_RATE` and its
+vitest unchanged unless re-measured, CA6), foot plants (no new foot slide), the axe in the palm (≤ 2 cm drift).
+
+**Arms still look natural:** relaxed hang near the coat with a few cm of air, not held out like a scarecrow or a
+wide A-pose; from the front the hands stay inside the shoulder width plus a hand. Arms swing with lag and
+follow-through in walk/run; the torso, shoulders and head still react to each step and the swing (a still torso
+over moving arms is a FAIL); the coat hem keeps swinging as today.
+
+**Budgets and the budget test (CA1, CA3, CA5; added in this step, extended by F2-F6):**
+- Game LOD `characters/game/fang-hero.glb`: ≤ 4,000 tris incl. the axe (art-check's GAME 3,500 still applies until
+  an exception is written), 1 primitive, 1 material, ≤ 65 joints (70 with skirt helpers, F5 only), ≤ 4 influences
+  per vertex, one atlas ≤ 1024² (+ at most one packed ORM/normal ≤ 1024); file ≤ 1.5x today's bytes.
+- Clips: `gltf-transform resample` + `dedup` (≤ 30 keys/s per channel), root motion in place as today; animation data
+  ≤ today's + 25%.
+- **The test:** one table of caps per Fang character (id -> tris, primitives, materials, joints, influences, image
+  px, max bytes, max keys/s), read from the GLB on disk by the same reader `scripts/art-check.mjs` uses, run by
+  `verify-art.sh` (deploy) and a vitest or `scripts/tests` check; `fang-hero` in F1, later steps add their ids as one
+  line each. The test fails with the measured number, so a later swap can't creep. Record before/after tris, bytes
+  and keys/s in the report.
+- The full Menagerie model (`characters/fang-hero.glb`) gets the same arm fix (same clips) within art-check FULL.
+
+**Credits (CC-BY needs changes listed):** the /credits line for Beast Hunter adds "arm poses and coat weights
+adjusted so the arms clear the coat". Mixamo files stay in the private S3 pipeline (CA9).
+
+**Temporary:** nothing. (Carry/chop for the hero are not in his clip set; not in this step.)
+
+**Done means (F1; art-director checks on the art-motion recordings, local build):**
+1. No hand, forearm, elbow or upper arm inside the coat, jerkin or torso in any frame of idle, walk, run, attack, hit
+   and die, in the side and front views (spot-check the game camera); the before list's time ranges are all clear.
+2. The die clip's end pose (the downed hero's body) has both arms outside the torso, lying on the ground, not folded
+   into it, seen from the side and the game camera.
+3. Arms read natural: hanging close to the coat with a small gap, no scarecrow/A-pose spread; from the game camera
+   the hero's silhouette is the same commander as before.
+4. Walk and run: arms swing with lag and follow-through, torso/shoulders/head react to each step, coat hem swings;
+   loop seam last frame vs first shows no pop.
+5. Attack still reads as one axe swing with feet planted; the axe head travels the same arc and the axe stays in
+   the palm (≤ 2 cm) in every clip.
+6. No new foot slide in walk (1.68 m/s) or run (2.86 m/s at x1.05 = 3.0); clip names unchanged.
+7. No coat tearing, sleeve webbing, candy-wrapper twist or stretched cloth at the armpits or shoulders in any frame.
+8. The player-colour sash and hat band still dye in the Menagerie colour picker and in game.
+9. Budget test exists, passes for `fang-hero` (game LOD ≤ 4k tris incl. axe, 1/1 prim/material, ≤ 1024 atlas,
+   ≤ 1.5x bytes, ≤ 30 keys/s) and prints the numbers; art-check passes; both art.locks carry the same sha.
+10. /credits line updated; Menagerie `fang-hero` carries `review:` with 726ee76b until the owner OKs it live.
