@@ -1345,14 +1345,26 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      clicking it does nothing and the popover stays open; tiles re-grey live as the stock changes (existing
      `paintBuild` on each view). Settler/upgrade tiles follow the same rule.
    - **Sticky placement:** after a click places a site, the picked kind and facing stay on the cursor until Esc or
-     right-click (Shift is no longer needed; step 5's shift-click wall run becomes the plain click). Each click is
+     a right-click that isn't on one of your queued sites (Shift is no longer needed; step 5's shift-click wall run becomes the plain click). Each click is
      one `place` act = one paid site. *Default (cost):* paid at click time in the same server call (FO2), so a
      queued site never runs out of resources later; a click the stock can't cover is refused (reason in the hint
      slot, nothing paid) and the pick stays on the cursor (ghost tinted "can't afford"). Bound: at most 24 unbuilt
      sites per player (module constant, room for a 22-wall ring + gate; the 25th is refused with "Too many building
      sites") and the cto per-player
-     act rate (InputLimiter, at most 4 place acts a second). The unbuilt sites are the visible queue (site models
-     already drawn); 6c gives them to followers in click order. Cancelling a queued site (refund) is not in scope.
+     act rate (InputLimiter, at most 4 place acts a second, refused ones counted too). The unbuilt sites are the
+     visible queue (site models already drawn); 6c gives them to followers in click order.
+   - **S2 order (cto RO4):** rate limit, then f/kind/position, then the 24-site cap and the 200-building cap, then
+     the stock; only then pay and create the site. Any refusal pays nothing.
+   - **Cancel with refund (game-designer N4):** a right-click on one of your own unbuilt sites cancels it (pick or
+     no pick): 100% of its cost back before work starts, else the unbuilt share (1 − progress), rounded down per
+     good. A right-click anywhere else drops the pick. Cancelling another player's site is a no-op (S2). The
+     follower queued on it moves to its next site or back to following.
+   - **Ghost sites (game-designer N4, cto RO4):** a paid, unstarted site is a ghost: no nav block, no shade, can't
+     be hit. At its first worker-second it turns solid: nav block, SH2 shade box, SH4 dynamic shade layer update;
+     units in the footprint move to the nearest free cell. HP while building = max × (0.1 + 0.9 × progress).
+   - **Network + nav (cto RO4):** a viewer's static data is resent at most twice a second (latest wins), or
+     building rows go as changes only (game-dev picks; both meet the test). `nav_version` bumps and the
+     region-label rebuild merge to at most one per tick, however many places land in it.
    Rotation: *Default:* 90° steps,
    4 facings, for every kind; free-angle rotation is not planned (rotated shade/occluder boxes and nav footprints, a
    cto item); the owner can ask for it. cto RO1-RO3 (docs/tech/of-fire-and-fang.md):
@@ -1370,15 +1382,25 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    swapped box + 0.3 m (storehouse door, gate, tower ladder are asymmetric); facing cycle on R and wheel (±100
    accumulation, no listener with nothing picked); `fangHud.test.ts` hint lands in the hint slot.
    Build mode tests: vitest `buy()` on a poor tile keeps the popover open and picks nothing, shortfall text per
-   kind, re-grey when stock changes; the pick and facing survive a place click, drop on Esc and right-click;
+   kind, re-grey when stock changes; the pick and facing survive a place click, drop on Esc and on a right-click off your sites, and a
+   right-click on your queued site sends cancel and keeps the pick;
    `test_fang_village.py`: each place pays in the same call, an unaffordable place pays nothing and creates no site
-   (`refused` to that player only), the 25th unbuilt site is refused, the 5th place act in a second is dropped.
+   (`refused` to that player only), the 25th unbuilt site and the 201st building are refused before paying, the 5th place act in a second
+   is dropped with refused acts counted, every refused click pays nothing; cancel refunds 100% unstarted and
+   floor((1 − progress) × cost) started, another player's site is a no-op; a ghost site blocks no nav, casts no
+   shade, takes no hits, and at its first worker-second blocks nav, adds its shade box (incremental layer == full
+   recompute), moves units off its footprint to the nearest free cell; HP = max × (0.1 + 0.9 × progress); 30 places
+   in one tick bump `nav_version` and rebuild region labels once; a pytest bursting 24 places a second for 10 s
+   with 12 viewers stays ≤ 0.6 MB/s.
    Updates: "Build mode: rotate, repeat, grey out" -> `new` on deploy.
    Done means: on the live game, a picked storehouse, tower and wall each turn on R and on one wheel notch (the page
    doesn't scroll or zoom), are placed as shown with the door/ladder on the shown side, and the hint slot names
    the keys; with too little wood the wall tile is grey with the shortfall and clicking it leaves the popover open;
    a picked wall stays on the cursor after placing, three clicks make three paid sites, and a click the stock
-   can't pay is refused in the hint slot while the wall stays picked.
+   can't pay is refused in the hint slot while the wall stays picked; a right-click on a queued wall cancels it and
+   the wood comes back in the top bar; a queued, unstarted wall can be walked through and turns solid once a
+   worker starts on it.
+   *Left open after the plan reviews (owner can ask):* free-angle rotation; choosing which follower does what (6c).
 6c. **Followers do the hero's work** (game-dev; arcade-backend arcade-frontend matchmaker-frontend). Owner 2026-12-18
    (Owner answers). Replaces step 5's "orders reach every villager within COMMAND_R" with a follower model. cto
    FO1-FO4 (docs/tech/of-fire-and-fang.md):
@@ -1389,8 +1411,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      control):* F never takes another hero's follower; that villager is skipped (by id: no-op; by nearest: the next
      free one), so teammates don't tug units back and forth. **Shift+F** = the step 5 crew rule (also skips other
      heroes' followers). **H** hold releases only this player's followers. *game-designer (N4):* a villager taken off a job by F or
-     Shift+F remembers it, and H sends each released follower back to that job (it holds in place only if it had
-     none); builders still return to follow. Per player at most 4 follow/hold acts a
+     Shift+F remembers it, and H sends each released follower back to that job if it is still valid (node exists,
+     herd alive, site unfinished: cto RO4), else it holds in place; builders still return to follow. Per player at most 4 follow/hold acts a
      second (InputLimiter); at most 20 followers per hero (module constant). The follower count shows in the bottom
      panel status slot.
    - **One follower per action** (*default*, "any human will do"): placing a building, E build sites, G gather,
@@ -1399,7 +1421,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
      is free, else to the end of the worker follower with the shortest queue; a builder works its sites in click
      order, then follows again. Each site is paid at its click (6b), so the queue never stalls on resources. Gather/hunt: it takes the job and leaves your group. Upgrade: it walks there, then the
      upgrade happens. Q ring stays the hero's own act. Soldiers in the group keep guarding you.
-   - **Dusk warning (game-designer):** at dusk start, if any of the player's followers stand outside every lit pool,
+   - **Dusk warning (game-designer):** at dusk start, if any of the player's followers (including those walking to
+     or building a queued site) stand outside every lit pool,
      the HUD hint slot reads "<n> of your followers are outside the light" (own units only, that player only).
    - **FO2 paying:** the follower is chosen and the cost paid in the same server call. **No follower:** no cost, no
      site, nothing moves. This applies only when the player has zero followers (zero worker followers for economy
@@ -1424,7 +1447,8 @@ character involved (no shared fog of war in shadows). Technical requirements: ct
    10 followers walking 20 s at max load (bounded, well under 1 min): path expansions ≤ BUDGET every tick, at most
    1 follow request per hero per think, T1 median within +0.3 ms (Mac), and a hard assert: every follower within
    8 m of its hero 3 s after the hero stops (8 m = the vampire bot threat radius, N12). F/Shift+F then H returns
-   each follower to its remembered job (none -> holds); the dusk warning fires only with an own follower outside
+   each follower to its remembered job (none -> holds), but only if that job is still valid (node exists, herd
+   alive, site unfinished; else it holds: cto RO4); the dusk warning fires only with an own follower outside
    every lit pool, lands in the hint slot (`fangHud.test.ts`), and counts own units only; 4 followers + 22 wall
    clicks: every wall paid once, sites past 4 queue and are built (no `noorder`). `fangHud.test.ts`: follower count in the status slot, `noorder` text in the message line.
    Updates: "Workers and soldiers follow your hero" -> `new` on deploy.
