@@ -301,3 +301,226 @@ def test_verify8_logs_damage_per_source_and_one_tower_archer_stays_under_4_dps(m
 def test_the_damage_log_is_off_outside_verify8():
     g = fang.Game({}, random.Random(1))
     assert g.scenario is None and g.dmg_log is None
+
+
+# ------------------------------------------------------------------------------- N17: soldier weapons (WP2 / WP5)
+def test_n17_weapon_constants_equal_the_table():  # Done means 1
+    W = fv.WEAPONS
+    assert set(W) == {"bow", "sword", "axe", "pike"}
+    row = {k: (w["blow"], w["every"], w["first"], w["reach"], w["stop"], w["guard"], w["beast"], w["code"], w["cost"])
+           for k, w in W.items()}
+    assert row == {
+        "bow": (8, 2.0, 1.43, 25.0, None, 1.0, 1.0, 6, {"wood": 20}),
+        "sword": (6, 1.0, 1.0, 2.0, 2.0, 0.85, 1.0, 10, {"wood": 10, "stone": 5}),
+        "axe": (14, 2.0, 2.0, 2.0, 2.0, 1.0, 1.0, 11, {"wood": 10, "stone": 5}),
+        "pike": (5, 1.0, 1.0, 3.0, 2.8, 1.0, 2.0, 12, {"wood": 20}),
+    }
+    assert (fv.BOW_DMG, fv.BOW_CD, fv.BOW_R, fv.TOWER_R, fv.HIT_STILL) == (8, 2.0, 25.0, 30.0, 0.95)  # bow = archer
+    assert fv.ARM_S == 5.0 and (fv.WORKER_HP, fv.SOLDIER_HP) == (30, 50)
+    assert {k: w["window"] for k, w in W.items()} == {"bow": fv.SHOOT_S, "sword": 0.6, "axe": 1.2, "pike": 0.6}
+    assert {k: fv.storm_total(k) for k in W} == pytest.approx({"axe": 98, "sword": 90, "pike": 75, "bow": 53.2})
+
+
+def n17_ttk(level, w):
+    """N5 with weapons: seconds a level-L vampire (k_V 1, claws, 1 strike/s) needs for one 50 HP soldier."""
+    return math.ceil(fv.SOLDIER_HP / (vampire_damage(level) * fv.WEAPONS[w]["guard"]))
+
+
+def n17_four_kill(level, w):
+    """4 of one weapon on a vampire that does not fight back: seconds to its blood (whole blows; bows 7.6 a shot)."""
+    hp, s = vamp_hp(level, 1), fv.WEAPONS[w]
+    blow = s["blow"] * (fv.HIT_STILL if w == "bow" else 1.0)
+    first = FIRST_ARROW if w == "bow" else s["first"]
+    n = math.ceil(hp / (4 * blow) - 1e-9)
+    return first + (n - 1) * s["every"]
+
+
+def n17_fight(hp, d, squad, wings=0, beast=False, bows_from=None):
+    """N17 model (whole blows, simultaneous blows all land, the foe claws the soldier it kills in the fewest blows
+    first). One foe of `hp`, a claw / bite of `d` a second from 1 s; `wings` 1 = N15 strike (0.5 D, lands 0.5 s, every
+    4 s) on the claw target, 2 = + sweep (0.5 D every 10 s, all in 2.2 m but pikes not its target). `beast`: the pike's
+    x2. `bows_from`: the first arrow (FIRST_ARROW; 0 for posted bows already shooting at a breach).
+    Returns ("W", t, lost) or ("L", share of hp dealt)."""
+    bows_from = FIRST_ARROW if bows_from is None else bows_from
+    hps = [float(fv.SOLDIER_HP)] * len(squad)
+    ev = collections.defaultdict(list)  # t -> [("s", i) soldier blow, ("c",) claw, ("w",) strike, ("x",) sweep]
+    end = 60.0
+    for i, w in enumerate(squad):
+        s = fv.WEAPONS[w]
+        t = bows_from if w == "bow" else s["first"]
+        while t <= end:
+            ev[round(t, 3)].append(("s", i))
+            t += s["every"]
+    for k in range(1, int(end) + 1):
+        ev[float(k)].append(("c",))
+    if wings:
+        for k in range(0, int(end), 4):
+            ev[round(k + 0.5, 3)].append(("w",))
+    if wings >= 2:
+        for k in range(0, int(end), 10):
+            ev[round(k + 0.5, 3)].append(("x",))
+    dealt, target = 0.0, None
+    guard = [fv.WEAPONS[w]["guard"] for w in squad]
+
+    def pick():
+        alive = [i for i in range(len(squad)) if hps[i] > 0]
+        return min(alive, key=lambda i: (math.ceil(hps[i] / (d * guard[i]) - 1e-9), i)) if alive else None
+
+    for t in sorted(ev):
+        if target is None or hps[target] <= 0:
+            target = pick()
+        if target is None:
+            break
+        hit = [0.0] * len(squad)
+        for e in ev[t]:
+            if e[0] == "s" and hps[e[1]] > 0:
+                w = squad[e[1]]
+                s = fv.WEAPONS[w]
+                dealt += s["blow"] * (fv.HIT_STILL if w == "bow" else 1.0) * (s["beast"] if beast else 1.0)
+            elif e[0] == "c":
+                hit[target] += d * guard[target]
+            elif e[0] == "w":
+                hit[target] += 0.5 * d * guard[target]
+            elif e[0] == "x":
+                for i, w in enumerate(squad):
+                    if hps[i] > 0 and (w != "pike" or i == target):
+                        hit[i] += 0.5 * d * guard[i]
+        for i in range(len(squad)):
+            hps[i] -= hit[i]
+        if dealt >= hp - 1e-9:
+            return ("W", t, sum(1 for x in hps if x <= 0))
+        if all(x <= 0 for x in hps):
+            return ("L", dealt / hp)
+    return ("L", dealt / hp)
+
+
+SQUADS = {"4 bows": ["bow"] * 4, "4 swords": ["sword"] * 4, "4 axes": ["axe"] * 4, "4 pikes": ["pike"] * 4,
+          "2 swords + 2 axes": ["sword", "sword", "axe", "axe"], "1 of each": ["bow", "sword", "axe", "pike"]}
+
+
+def n17_fight_table():
+    rows = {}
+    for L in range(3, 9):
+        for wings in ((0, 1) if L >= 5 else (0,)):
+            rows[(L, wings)] = {k: n17_fight(vamp_hp(L, 1), vampire_damage(L), sq, wings=(2 if L >= 7 else 1) * wings)
+                                for k, sq in SQUADS.items()}
+    return rows
+
+
+def fmt(r):
+    return f"W {r[1]:g} s -{r[2]}" if r[0] == "W" else f"L {r[1]:.0%}"
+
+
+def score(r):
+    """Better result first: a win (sooner, fewer lost), else the bigger share dealt."""
+    return (1, -r[1], -r[2]) if r[0] == "W" else (0, r[1], 0)
+
+
+def best(rs):
+    return max(rs, key=lambda k: score(rs[k]))
+
+
+BEAR_SQUAD = {"pike": ["bow", "bow", "pike", "pike"], "axe": ["bow", "bow", "axe", "axe"],
+              "sword": ["bow", "bow", "sword", "sword"]}
+
+
+def n17_bear_breach():
+    """V2/H3 with weapons: 2 posted bows (already shooting) + 2 of X at the breach against the bear."""
+    from arcade.games.fang_creatures import SPECIES
+    bear = SPECIES["bear"]
+    out = {}
+    for w, sq in BEAR_SQUAD.items():
+        r = n17_fight(bear["hp"], bear["dps"], sq, beast=True, bows_from=0.0)
+        out[w] = (r, STONE / (2 * bear["dps"]) / r[1] if r[0] == "W" else 0.0)
+    return out
+
+
+def n17_viability():
+    """N17 choice viability: the best weapon in each of the 10 situations, from the model."""
+    from arcade.games.fang_creatures import SPECIES
+    ft = n17_fight_table()
+    one = {k: v for k, v in ft[(3, 0)].items() if k.startswith("4 ")}
+
+    def fours(L, wings):
+        return {k: v for k, v in ft[(L, wings)].items() if k.startswith("4 ")}
+
+    def name(k):
+        return {"4 bows": "bow", "4 swords": "sword", "4 axes": "axe", "4 pikes": "pike"}[k]
+
+    storm = {w: 0.5 * (120 + fv.storm_total(w)) / vamp_hp(3, 1) for w in fv.WEAPONS}
+    bear = n17_bear_breach()
+    wolf = {w: n17_fight(SPECIES["wolf"]["hp"], SPECIES["wolf"]["dps"], [w], beast=True) for w in ("sword", "axe", "pike")}
+    boar = {w: n17_fight(SPECIES["boar"]["hp"], SPECIES["boar"]["dps"], [w, w], beast=True) for w in ("sword", "axe", "pike")}
+    return {
+        1: "bow", 2: "bow",  # the only weapon that posts / the only one past 3 m
+        3: name(best(one)),
+        4: name(best(fours(6, 0))),
+        5: name(best(fours(5, 1))),
+        6: max(storm, key=storm.get),
+        7: max(bear, key=lambda w: bear[w][1]),
+        8: max(wolf, key=lambda w: (score(wolf[w]), score(boar[w]))),
+        9: name(best(fours(7, 1))),
+        10: name(best(fours(8, 1))),
+    }
+
+
+def test_n17_tables_ttk_four_kill_fights_and_choice_viability():  # Done means 4
+    for L, (bap, sword) in {3: (3, 4), 5: (2, 3), 8: (2, 2)}.items():
+        assert [n17_ttk(L, w) for w in ("bow", "axe", "pike")] == [bap] * 3 and n17_ttk(L, "sword") == sword
+    want4 = {"bow": (7.93, 9.93, 11.93), "sword": (5, 6, 8), "axe": (4, 6, 8), "pike": (6, 7, 9)}
+    for w, ts in want4.items():
+        assert tuple(round(n17_four_kill(L, w), 2) for L in (3, 5, 8)) == ts, w
+    ft = n17_fight_table()
+    print("\nN17 4-soldier fight (k_V 1): " + " | ".join(SQUADS))
+    for (L, wings), rs in ft.items():
+        print(f"L{L} {'wings' if wings else 'claws'}: " + " | ".join(fmt(rs[k]) for k in SQUADS))
+    # = the N17 table cell for cell, but L7 wings 4 pikes: 48% (the N15 recompute note: the claw target stands in
+    # wing reach; the table's 61% kept every pike out of the sweep)
+    want = {
+        (3, 0): "W 11.93 s -3|W 5 s -1|W 6 s -2|W 6 s -2|W 6 s -2|W 6 s -2",
+        (4, 0): "L 89%|W 6 s -2|W 6 s -2|W 8 s -2|W 6 s -2|W 7 s -2",
+        (5, 0): "L 56%|W 7 s -2|W 8 s -4|L 74%|W 9 s -3|L 89%",
+        (5, 1): "L 56%|L 98%|W 8 s -4|L 74%|L 93%|L 84%",
+        (6, 0): "L 51%|W 8 s -2|L 93%|L 67%|L 96%|L 80%",
+        (6, 1): "L 51%|L 88%|L 93%|L 67%|L 84%|L 76%",
+        (7, 0): "L 46%|L 73%|L 85%|L 61%|L 81%|L 69%",
+        (7, 1): "L 28%|L 51%|L 51%|L 48%|L 57%|L 46%",
+        (8, 0): "L 42%|L 67%|L 78%|L 56%|L 74%|L 63%",
+        (8, 1): "L 17%|L 47%|L 31%|L 39%|L 32%|L 35%",
+    }
+    assert {k: "|".join(fmt(rs[q]) for q in SQUADS) for k, rs in ft.items()} == want
+    v = n17_viability()
+    print("N17 choice viability: " + ", ".join(f"{k} {w}" for k, w in v.items()))
+    # rows 1-8 and 10 as N17; row 9 (L7 sweep) follows the 48% above: sword / axe 51% edge the pikes
+    assert {k: w for k, w in v.items() if k != 9} == {1: "bow", 2: "bow", 3: "sword", 4: "sword", 5: "axe", 6: "axe",
+                                                      7: "pike", 8: "pike", 10: "sword"}
+    counts = collections.Counter(v.values())
+    assert set(counts) == set(fv.WEAPONS) and max(counts.values()) <= 4
+
+
+def test_n17_storm_and_counter_matrix_with_weapons_keep_every_winner():  # Done means 4, N10
+    l3 = vamp_hp(3, 1)
+    storm = {w: round(0.5 * (120 + fv.storm_total(w)) / l3, 2) for w in fv.WEAPONS}
+    print(f"\nN17 V1/H2 storm margins: {storm}")
+    assert 1.04 <= storm["axe"] < 1.2 and storm["sword"] == 1.0 and storm["bow"] == 0.82
+    bear = n17_bear_breach()
+    print("N17 V2/H3 bear at a breach: " + ", ".join(f"{w} {fmt(r)} -> {m:.2f}" for w, (r, m) in bear.items()))
+    assert all(m >= 3.4 for _r, m in bear.values())
+    assert bear["pike"][1] == pytest.approx(STONE / 20 / 8)  # 5.63: bear dead in 8 s, one pike lost
+    m = counter_matrix()
+    m[("V1", "H2")] = (None, max(storm.values()))
+    m[("V2", "H3")] = ("H", min(x for _r, x in bear.values()))
+    for (vs, hs), (w, x) in m.items():
+        assert (w is None and x < 1.2) or (w is not None and x >= 1.2), (vs, hs, x)
+    assert {k: w for k, (w, _x) in m.items()} == {k: w for k, (w, _x) in counter_matrix().items()}
+
+
+@pytest.mark.parametrize("h,v", MIXES)
+def test_n17_start_kit_puts_a_bow_on_every_planned_tower_in_every_mix(h, v):  # Done means 3
+    g = seat_game(h, v)
+    soldiers = [u for u in g.units.values() if u.kind == fang.SOLDIER]
+    bows = [u for u in soldiers if u.w == "bow"]
+    assert len(bows) == min(len(soldiers), g.tower_count()) and len(bows) >= g.tower_count()
+    assert all(u.w == "sword" for u in soldiers if u not in bows)
+    if (h, v) == (1, 1):
+        assert len(bows) == 2 and len(soldiers) == 2

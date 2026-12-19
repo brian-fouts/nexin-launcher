@@ -93,6 +93,40 @@ ARROW_SPEED = 30.0  # m/s (flight time = distance / speed)
 # and the arrow flies from the loose (fx "arrow" says how long to wait: lo, in ms), so the hit lands when the drawn arrow does.
 SHOOT_S, LOOSE_S = 2.07, 1.43  # = fangLogic.ts SHOOT_CLIP_S, SOLDIER_LOOSE
 HIT_STILL, HIT_MOVING = 0.95, {"easy": 0.6, "normal": 0.8, "hard": 0.9}  # N12
+# --- N17 soldier weapons: one weapon per soldier, one table (game-designer 2026-12-18; cto WT1/WT2). Times x f; reach,
+# damage and costs not. `blow` per strike, `every` s between strikes, `first` s from engaging to the first blow,
+# `reach` centre to centre, `stop` where the AI halts short of its foe, `guard` the share of a claw / bite / wing blow
+# it takes, `beast` the factor on bears, boars and wolves, `window` the ATTACKING state after a blow (the clip plays),
+# `code` the view's unit kind code (row[1]; 6 = today's SOLDIER code), `cost` paid at a storehouse. Bow = today's
+# archer: shoots only (`_shoot`, `_man_tower`), never melees; its first arrow lands LOOSE_S + flight in.
+WEAPONS = {
+    "bow": {"blow": BOW_DMG, "every": BOW_CD, "first": LOOSE_S, "reach": BOW_R, "stop": None, "guard": 1.0,
+            "beast": 1.0, "window": SHOOT_S, "code": 6, "cost": {"wood": 20}},
+    "sword": {"blow": 6, "every": 1.0, "first": 1.0, "reach": 2.0, "stop": 2.0, "guard": 0.85, "beast": 1.0,
+              "window": 0.6, "code": 10, "cost": {"wood": 10, "stone": 5}},
+    "axe": {"blow": 14, "every": 2.0, "first": 2.0, "reach": 2.0, "stop": 2.0, "guard": 1.0, "beast": 1.0,
+            "window": 1.2, "code": 11, "cost": {"wood": 10, "stone": 5}},
+    "pike": {"blow": 5, "every": 1.0, "first": 1.0, "reach": 3.0, "stop": 2.8, "guard": 1.0, "beast": 2.0,
+             "window": 0.6, "code": 12, "cost": {"wood": 20}},
+}
+WEAPON_OF_CODE = {w["code"]: k for k, w in WEAPONS.items()}
+ARM_S = LOAD_S  # N17: taking up a weapon at the storehouse door (x f)
+NO_STOREHOUSE = "No storehouse to arm at"
+TOWER_BOW = "Only a bowman can man a tower"
+
+
+def weapon_of(u):
+    """A soldier's weapon (a stand-in soldier without one carries the bow: today's code 6); None for the rest."""
+    return (u.w or "bow") if u.kind == 6 else None
+
+
+def storm_total(w, secs=15.0):
+    """N12/N17 storm rule: what one soldier of weapon w lands at a nest door in `secs` s from engaging (whole blows;
+    the bow's arrows at HIT_STILL from LOOSE_S + 0.5 s flight): axe 98, sword 90, pike 75, bow 53.2."""
+    s = WEAPONS[w]
+    first = s["first"] + (0.5 if w == "bow" else 0.0)
+    blows = int((secs - first) // s["every"] + 1e-9) + 1 if secs >= first else 0
+    return blows * s["blow"] * (HIT_STILL if w == "bow" else 1.0)
 # formation slots (verifier 5-local #2): followers, builders and gatherers of one job stand on their own spots, rings
 # SLOT_M apart around the hero / door / stand spot (6 k spots on ring k, SLOT_RINGS rings = 60 spots), within SLOT_NEAR
 SLOT_M, SLOT_RINGS, SLOT_NEAR = 2.0, 4, 0.5
@@ -234,6 +268,14 @@ class Village:
         self._follow_lay = {}  # (("follow", hero uid), group size) -> (x, y, slots) laid out around the hero there
         self._fpaths = {}  # hero uid -> the group's shared follow path (FO4): {"at", "req", "path", "tick", "t"}
         self._upgrading = {}  # bid -> uid of the follower walking there to upgrade it (paid at the click, FO2)
+        self._arming = {}  # N17: uid -> (weapon, paying pid, then-job or None): walking to a storehouse to arm (paid)
+        self._fol_seq = 0  # N17: follow order (the Arm row arms the newest follower)
+        self._bidx = {}  # cto WT1: (i, j) 4 m bucket -> buildings touching it (fang_vampire.reach_blocked)
+        self.beast_alarm = False  # N17 Hard: a creature struck a wall or a bell rang for a bear / boar (event flag)
+        self.arm_plans = {}  # N17 bots: what a bot village planned (("axes", pid) -> day, "pikes") so it is made once
+        self._arm_next = 0.0  # N17 bots: the next second a bot village may arm
+        self.tower_crew = {}  # N17 Normal+: tower bid -> the bow sent to man it
+        self.huddle_hits = 0  # N17: blows the huddle's sword guards landed on a vampire tonight (the summary line)
 
     def _village_begin(self, h, v):
         s0 = 4 * h + 4 * v  # N2
@@ -257,6 +299,7 @@ class Village:
         # against 18 needed: N3 hunting gap). The default hunter spares each herd down to its floor (spare_floor) so the herds regrow;
         # soldiers hold by the storehouse
         soldiers = round(s0 / 4)
+        bows = self.tower_count()  # N17 start kit: a bow for every planned tower, swords for the rest
         jobs = [self._nearest_node("water", sx, sy), self._nearest_node("berries", sx, sy),
                 self._nearest_node("wood", sx, sy), "hunt"]
         for i in range(s0):
@@ -267,6 +310,7 @@ class Village:
                 break
             if u.kind == self.SOLDIER:
                 u.job = ("hold", x, y)
+                u.w = "bow" if i < bows else "sword"
             else:
                 n = jobs[i % len(jobs)]
                 u.job = ("hunt", None, True) if n == "hunt" else ("gather", n["i"]) if n else None
@@ -410,6 +454,7 @@ class Village:
         bid = self._new_bid()
         b = Building(bid, kind, x0, y0, x1, y1, f, owner, hero.uid if hero is not None else 0)
         self.buildings[bid] = b
+        self.bucket_add(b)
         b.hp = b.max * SITE_HP0
         b.door = self._door(b)
         self.static_version += 1
@@ -528,6 +573,7 @@ class Village:
         b = self.buildings.pop(bid, None)
         if b is None:
             return
+        self.bucket_remove(b)
         if self.posts.pop(bid, None) is None and bid in self.nav.buildings:
             self.nav.remove_building(bid)
         if b.box:
@@ -616,12 +662,133 @@ class Village:
                 return
             self._pay(SETTLER)
             self.settlers += 1
+        elif t == "arm":
+            self.arm_act(pid, u, msg)
         elif t == "ring":
             bell = min((b for b in self.buildings.values() if b.kind == "bell" and b.done),
                        key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y), default=None)
             if bell is None or math.hypot(bell.cx - u.x, bell.cy - u.y) > BELL_EAR:
                 return
             self.ring(bell, force=True)
+
+    # ------------------------------------------------------------------------------------------- N17 arming (cto WS1)
+    def arm_act(self, pid, hero, msg):
+        """The Arm row's click: your newest follower (no unit id from the client) walks to the nearest storehouse door
+        and takes up weapon `w` there (ARM_S x f). Checks in order, all before paying: rate, weapon, follower (a worker
+        or a soldier with another weapon), a done storehouse, stock. A second click while it walks replaces the order:
+        the first price back exactly once, the new one paid in the same call; too little stock even with that refund
+        leaves the first order standing. Every refusal pays nothing and says why in the hint slot (to=pid)."""
+        if not self._follow_rate_ok(pid):
+            return
+        w = msg.get("w")
+        if type(w) is not str or w not in WEAPONS:
+            return
+        why = self._arm_check(hero, w)
+        if isinstance(why, str):
+            self.emit("armno", side=HUMANS, to=pid, why=why)
+            return
+        v = why
+        old = self._arming.get(v.uid)
+        if old is not None and old[0] == w:
+            return  # the same weapon again: nothing changes
+        back = WEAPONS[old[0]]["cost"] if old is not None else {}
+        cost = WEAPONS[w]["cost"]
+        short = {k: n - self.res[k] - back.get(k, 0) for k, n in cost.items() if self.res[k] + back.get(k, 0) < n}
+        if short:
+            self.emit("armno", side=HUMANS, to=pid, why="Not enough " + " and ".join(f"{k} ({n} more)" for k, n in short.items()))
+            return
+        for k, n in back.items():
+            self.res[k] += n  # the replaced order's price, once
+        self._pay(cost)
+        self._start_arm(v, w, pid)
+        self.emit("arm", side=HUMANS, to=pid, n=self.name_of(v.uid), w=w, s=0)
+
+    def _arm_check(self, hero, w):
+        """The follower an Arm click arms, or the hint's reason."""
+        fol = self.followers(hero)
+        if not fol:
+            return NO_FOLLOWER
+        v = max(fol, key=lambda x: (x.fol_n, x.uid))
+        if v.kind not in (self.VILLAGER, self.SOLDIER):
+            return NO_FOLLOWER
+        if v.kind == self.SOLDIER and (v.w or "bow") == w:
+            return f"{self.name_of(v.uid)} already carries a {w}"
+        if not self.storehouses():
+            return NO_STOREHOUSE
+        return v
+
+    def _start_arm(self, v, w, pid, then=None):
+        """v walks to the nearest storehouse door to take up w (paid). A building errand it was on waits in its queue."""
+        if v.uid not in self._arming and v.errand and v.job and v.job[0] in ("build", "upgrade"):
+            v.errands.insert(0, v.job)
+        self._arming[v.uid] = (w, pid, then)
+        sh = min(self.storehouses(), key=lambda b: (math.hypot(b.cx - v.x, b.cy - v.y), b.bid))
+        v.errand, v.fsteer = True, None
+        v.job = ("arm", w, sh.bid, None)
+        v.path, v.preq, v.dest = [], None, None
+
+    def arm_unit(self, v, w, pid, then=None):
+        """A bot village arms its own villager v (N12/N17 bot rules): paid now from the stock, as the act."""
+        if v.uid in self._arming or not self.storehouses() or not self._afford(WEAPONS[w]["cost"]):
+            return False
+        self._pay(WEAPONS[w]["cost"])
+        self._start_arm(v, w, pid, then)
+        return True
+
+    def _arm_step(self, v, think):
+        """The arm errand: walk to the storehouse door, ARM_S there, then the weapon (a worker becomes a soldier,
+        max HP 30 -> 50 and hp + 20; a soldier's old weapon goes back to the rack: its full price returns)."""
+        _, w, sid, until = v.job
+        b = self.buildings.get(sid)
+        pend = self._arming.get(v.uid)
+        if pend is None or pend[0] != w:
+            self._next_errand(v)
+            return
+        if b is None or not b.done:
+            if not self.storehouses():
+                return  # waits: the refund comes when it is let go or falls (the order still stands)
+            b = min(self.storehouses(), key=lambda s: (math.hypot(s.cx - v.x, s.cy - v.y), s.bid))
+            v.job = ("arm", w, b.bid, None)
+            return
+        if until is None:
+            if self._arrive(v, *self._slot(v, *b.door), think, near=SLOT_NEAR):
+                self._halt(v)
+                v.job = ("arm", w, sid, self.t + ARM_S * fang_maps.time_factor(self.speed))
+            return
+        self._halt(v)
+        if self.t < until:
+            return
+        del self._arming[v.uid]
+        if v.kind == self.VILLAGER:
+            v.kind, v.max, v.hp = self.SOLDIER, SOLDIER_HP, v.hp + (SOLDIER_HP - WORKER_HP)
+            v.carry, v.prev = None, None
+        else:
+            for k, n in WEAPONS[v.w or "bow"]["cost"].items():
+                self.res[k] += n  # N17 ruling: the old weapon's full price back (start kits too)
+        v.w = w
+        if pend[1] is not None and pend[1] not in self.bots:
+            self.emit("arm", side=HUMANS, to=pend[1], n=self.name_of(v.uid), w=w, s=1)
+        then = pend[2]
+        if then is not None:
+            v.errands, v.leader = [], None
+            v.errand, v.fsteer = False, None
+            v.job = then
+            v.path, v.preq, v.dest = [], None, None
+        else:
+            self._next_errand(v)
+
+    def _arm_refunds(self):
+        """A paid arm order whose walker fell or was let go before arming: the price comes back once (FO3: a fallen
+        one once the paying player learns it is gone)."""
+        for uid, (w, pid, _then) in list(self._arming.items()):
+            v = self.units.get(uid)
+            if v is not None and v.alive and v.job and v.job[0] == "arm" and v.job[1] == w:
+                continue
+            if (v is None or not v.alive) and not self._refund_known(uid):
+                continue
+            del self._arming[uid]
+            for k, n in WEAPONS[w]["cost"].items():
+                self.res[k] += n
 
     def _crew(self, hero):
         """The step 5 crew rule (Shift+F): human workers and soldiers within COMMAND_R of the hero, nearest first."""
@@ -653,6 +820,8 @@ class Village:
         elif v.job and v.job[0] == "hunt":
             v.prev = v.job[:3]
         v.leader, v.errands, v.errand = hero.uid, [], False
+        self._fol_seq += 1
+        v.fol_n = self._fol_seq
         v.job = ("follow", hero.uid)
         v.path, v.preq, v.dest, v.fsteer = [], None, None, None
 
@@ -691,11 +860,28 @@ class Village:
         fol = self.followers(hero)
         if not fol:
             return NO_FOLLOWER
+        tower = False
         for v in fol:
             v.leader = None
+            if v.uid in self._arming:  # N17 (FO3): let go before arming: the order ends, its price comes back
+                v.errands = [e for e in v.errands if e[0] != "arm"]
+                v.job = ("hold", v.x, v.y)
+                self._arm_refunds()
+                if v.errands:
+                    self._next_errand(v)
+                    continue
+                v.errand = False
             if not v.errand:
                 self._unfollow(v)
+                if v.kind == self.SOLDIER and (v.w or "bow") != "bow" and self._tower_near(v):
+                    tower = True
+        if tower and hero.pid is not None:
+            self.emit("armno", side=HUMANS, to=hero.pid, why=TOWER_BOW)  # it stands at the tower's foot
         return None
+
+    def _tower_near(self, v):
+        x, y = (v.job[1], v.job[2]) if v.job and v.job[0] == "hold" else (v.x, v.y)
+        return any(b.kind == "tower" and b.done and math.hypot(b.cx - x, b.cy - y) <= POST_R for b in self.buildings.values())
 
     def _job_ok(self, job):
         """RO4: a remembered job is still valid: the node exists, the herd is alive, the site unfinished."""
@@ -944,6 +1130,8 @@ class Village:
                     del self._upgrading[bid]
                     if b is not None and not b.stone:
                         self.res["stone"] += UPGRADE[b.kind][0]
+        if self._arming:
+            self._arm_refunds()
         self._arrows()
         if self.tick_no % 5 == 0:
             self._bells()
@@ -960,8 +1148,8 @@ class Village:
             return
         if getattr(u, "target", None) is not None:
             return  # in melee (fang_vampire `_strike` closes in and strikes); the job waits
-        if u.kind == self.SOLDIER and think:
-            self._shoot(u, BOW_R)
+        if u.kind == self.SOLDIER and think and (u.w or "bow") == "bow":
+            self._shoot(u, BOW_R)  # N17: only bows shoot (they never melee)
         job = u.job
         kind = job[0] if job else None
         if kind == "follow":
@@ -988,11 +1176,13 @@ class Village:
                 del self._upgrading[b.bid]
                 self._apply_upgrade(b)  # it walked there, then the upgrade happens (6c)
                 self._next_errand(u)
+        elif kind == "arm":
+            self._arm_step(u, think)
         elif kind == "hold":
             if self._arrive(u, job[1], job[2], think):
                 self._halt(u)
-                if u.kind == self.SOLDIER and think:
-                    self._man_tower(u)
+                if u.kind == self.SOLDIER and think and (u.w or "bow") == "bow":
+                    self._man_tower(u)  # N17: only a bowman mans a tower; the rest stand at its foot
         elif kind == "gather":
             self._gather(u, dt, f, think)
         elif kind == "hunt":
@@ -1532,7 +1722,13 @@ class Village:
         if not force and self.t - b.bell_at < BELL_CD * fang_maps.time_factor(self.speed):
             return
         b.bell_at = self.t
+        if foe is not None and foe.kind == self.CREATURE and foe.sub in ("bear", "boar"):
+            self.beast_alarm = True  # N17 Hard: pikes (bot_arm reads the flag on its think)
         self.bell_heard(b, foe)
+
+    def on_beast_blow(self, u):
+        """A creature struck a wall or gate (the `bhit` event): N17 Hard bot villages make pikes."""
+        self.beast_alarm = True
 
     def _refund_known(self, uid):
         """FO3: the paying player is the fallen follower's hero's; known once seen dead or its notice reached them."""

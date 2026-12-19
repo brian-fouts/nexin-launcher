@@ -71,7 +71,7 @@ class Knowledge(Sightings):
         self.ev: dict = {}  # step 8: evidence id -> [id, x10, y10, body 0 / carcass 1, degrees, until] this player found
 
     def note(self, t, u, src):
-        self.saw(u.uid, t, u.x, u.y, kind=u.kind, src=src)
+        self.saw(u.uid, t, u.x, u.y, kind=u.kind, c=u.code(), src=src)  # N17: the weapon seen (code), K1
 
 
 class Perception:

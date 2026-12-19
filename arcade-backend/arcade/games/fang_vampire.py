@@ -21,7 +21,7 @@ Numbers not in the N-table (flagged for the game-designer, see the plan's step 6
 NEST_R, NEST_PICK_R, LEASH_R, bot go-home margin."""
 import math
 
-from . import fang_creatures, fang_maps, fang_sun
+from . import fang_creatures, fang_maps, fang_sun, fang_village
 from .base import Sightings, num
 
 # --- N6 blood, levels, sun ----------------------------------------------------------------------------------------
@@ -42,6 +42,11 @@ BUILDING_MULT = 0.25
 STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a second after engaging (flagged)
 MELEE_R = 2.0  # strike reach, centre to centre (flagged)
 LEASH_R = 8.0  # an engaged target further than this is let go (flagged)
+REACH_BUCKET = 4.0  # cto WT1: buildings bucketed on a 4 m grid; a <= 3 m blow line touches <= 2 x 2 buckets
+# N17 vampire bot threat per human within THREAT_R (bow 4, sword 6, axe 7, pike 5 by the view code it last saw; hero 8,
+# worker 3); an armed soldier it never saw with a weapon counts as the old soldier (6)
+THREAT_W = {6: 4.0, 10: 6.0, 11: 7.0, 12: 5.0}
+THREAT_SOLDIER = 6.0
 FEED_R = 2.0  # N5 melee timing: feed and hide reach 2 m
 GRIP_M = 0.9  # drag (F6 anchor): the dragged body's origin lies this far from the vampire along its facing (arm's reach)
 GRIP_TURNS = (0, 20, -20, 40, -40, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees off the ideal grip side
@@ -138,6 +143,7 @@ class VampireCore:
         # (uid -> row) until no human sees the spot
         self.ghosts: dict = {}
         self.guards: set = set()  # soldiers standing guard at a lit bot-village huddle tonight (N12)
+        self.closers: set = set()  # N17: a Hard bot village's pikes, closing in on beasts within the 8 m leash
         self.kv = 1.0
         self.vdeaths: dict = {}  # vampire uid -> cause ("burned", "starved", "slain")
         self.memory: dict = {}  # bot uid -> Sightings (fair perception: what it saw, remembered a while)
@@ -179,13 +185,36 @@ class VampireCore:
     def vampire_max(self, level):
         return round((60 + 15 * level) * self.kv)
 
+    def strike_every(self, u):
+        """Seconds between u's blows (x f): a soldier's weapon (N17), else STRIKE_S (cto WT2: one dict lookup)."""
+        return fang_village.WEAPONS[u.w or "bow"]["every"] if u.kind == self.SOLDIER else STRIKE_S
+
+    def strike_first(self, u):
+        """Seconds from engaging to u's first blow (x f): an axe winds up 2 s (N17), the rest STRIKE_S."""
+        return fang_village.WEAPONS[u.w or "bow"]["first"] if u.kind == self.SOLDIER else STRIKE_S
+
+    def strike_reach(self, u):
+        """Blow reach centre to centre: a pike 3 m (N17 per-weapon data, never a wider MELEE_R), the rest 2 m."""
+        return fang_village.WEAPONS[u.w]["reach"] if u.kind == self.SOLDIER and u.w in ("sword", "axe", "pike") else MELEE_R
+
+    def strike_stop(self, u):
+        """Where an AI striker halts short of its foe: a pike 2.8 m (outside claws and wings), the rest its reach."""
+        return fang_village.WEAPONS[u.w]["stop"] if u.kind == self.SOLDIER and u.w in ("sword", "axe", "pike") else MELEE_R
+
+    def blow_dmg(self, u, t):
+        """One blow of u on t: the strike, a pike x2 on a bear, boar or wolf (N17 "set against a charge")."""
+        dmg = self.strike_dmg(u)
+        if u.kind == self.SOLDIER and t.kind == self.CREATURE:
+            dmg *= fang_village.WEAPONS[u.w or "bow"]["beast"]
+        return dmg
+
     def strike_dmg(self, u):
+        if u.kind == self.SOLDIER:
+            return fang_village.WEAPONS[u.w or "bow"]["blow"]  # N17: per blow (sword 6 = the old 6 dps x 1 s)
         if u.kind == self.VAMPIRE:
             return vampire_damage(u.level, self.kv) * (STARVE_DMG if u.hp <= 0 else 1.0) * STRIKE_S
         if u.kind == self.HERO:
             return DPS["hero"] * STRIKE_S
-        if u.kind == self.SOLDIER:
-            return DPS["soldier"] * STRIKE_S
         if u.kind == self.VILLAGER:
             return DPS["worker"] * STRIKE_S
         if u.kind == self.CREATURE:
@@ -358,7 +387,7 @@ class VampireCore:
             if u.kind != self.VAMPIRE and not self.batters(u, b):
                 return False  # step 8: of the creatures only bears / boars, on walls / gates
             u.target, u.act = ("b", bid), None
-            u.next_strike = self.t + STRIKE_S * f
+            u.next_strike = self.t + self.strike_first(u) * f
             return True
         foes = self._foes(u)
         if tg is not None:
@@ -368,13 +397,14 @@ class VampireCore:
             if t is None or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R:
                 return False
         else:
-            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R  # N5: strike reach 2 m
+            reach = self.strike_reach(u)
+            near = [x for x in foes if math.hypot(x.x - u.x, x.y - u.y) <= reach  # N5: strike reach 2 m (pike 3, N17)
                     and not self.reach_blocked(u, x)]  # N15: not through a wall or gate
             if not near:
                 return False
             t = min(near, key=lambda x: math.hypot(x.x - u.x, x.y - u.y))
-        if u.target != t.uid:
-            u.next_strike = self.t + STRIKE_S * f
+        if u.target != t.uid:  # cto WT2: a re-pick of the same target never resets an axe's wind-up
+            u.next_strike = self.t + self.strike_first(u) * f
         u.target, u.act = t.uid, None
         return True
 
@@ -402,14 +432,46 @@ class VampireCore:
             return True
         ax, ay, bx, by = u.x, u.y, t.x, t.y
         lx, hx, ly, hy = min(ax, bx), max(ax, bx), min(ay, by), max(ay, by)
-        for b in self.buildings.values():  # called only for a blow in reach (2 m): a few a tick, bbox first
-            if b.x0 > hx or b.x1 < lx or b.y0 > hy or b.y1 < ly or not b.solid or \
-                    not _seg_hits_rect(ax, ay, bx, by, b.x0, b.y0, b.x1, b.y1):
-                continue
-            if b.kind == "gate" and self._gate_open(b):
-                continue
-            return True
+        B, idx = REACH_BUCKET, self._bidx  # cto WT1: the <= 4 buckets the blow line's box touches, never all buildings
+        for i in range(int(lx // B), int(hx // B) + 1):
+            for j in range(int(ly // B), int(hy // B) + 1):
+                for b in idx.get((i, j), ()):
+                    if b.x0 > hx or b.x1 < lx or b.y0 > hy or b.y1 < ly or not b.solid or \
+                            not _seg_hits_rect(ax, ay, bx, by, b.x0, b.y0, b.x1, b.y1):
+                        continue
+                    if b.kind == "gate" and self._gate_open(b):
+                        continue
+                    return True
         return False
+
+    # cto WT1: buildings bucketed by REACH_BUCKET cells (kept by place / destroy / add_building), so a blow's wall check
+    # reads the <= 4 buckets its <= 3 m line's box touches
+    def _bkeys(self, x0, y0, x1, y1):
+        B = REACH_BUCKET
+        return [(i, j) for i in range(int(x0 // B), int(x1 // B) + 1) for j in range(int(y0 // B), int(y1 // B) + 1)]
+
+    def bucket_add(self, b):
+        for k in self._bkeys(b.x0, b.y0, b.x1, b.y1):
+            self._bidx.setdefault(k, []).append(b)
+
+    def bucket_remove(self, b):
+        for k in self._bkeys(b.x0, b.y0, b.x1, b.y1):
+            lst = self._bidx.get(k)
+            if lst and b in lst:
+                lst.remove(b)
+                if not lst:
+                    del self._bidx[k]
+
+    def buildings_near(self, x0, y0, x1, y1):
+        B, idx = REACH_BUCKET, self._bidx
+        i0, i1, j0, j1 = int(x0 // B), int(x1 // B), int(y0 // B), int(y1 // B)
+        if i0 == i1 and j0 == j1:
+            return idx.get((i0, j0), ())
+        out = []
+        for i in range(i0, i1 + 1):
+            for j in range(j0, j1 + 1):
+                out += idx.get((i, j), ())
+        return out
 
     def _gate_open(self, b) -> bool:
         for h in self.near(b.cx, b.cy, max(b.x1 - b.x0, b.y1 - b.y0)):
@@ -712,11 +774,13 @@ class VampireCore:
             if self._rect_dist(b, u.x, u.y) > MELEE_R:
                 return
             if self.t >= u.next_strike:
-                u.next_strike = self.t + STRIKE_S * f
+                u.next_strike = self.t + self.strike_every(u) * f
                 u.strike_end = self.t + 0.6 * f
                 u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
                 b.hp -= self.strike_dmg(u) * self.building_mult(u)  # vampires x0.25, bear x1.0, boar x1.5 (N5)
                 self.emit("bhit", b=b.bid, a=u.uid)  # step 8 re-check: the wall shakes (art: a shake only), K1 in fx_visible
+                if u.kind == self.CREATURE:
+                    self.on_beast_blow(u)  # N17 Hard bots: the first creature blow on a wall calls for pikes (event)
                 if b.hp <= 0:
                     self.log_broken(b, u)  # step 9: the results story
                     self.destroy_building(b.bid)
@@ -733,33 +797,47 @@ class VampireCore:
             return
         d = math.hypot(t.x - u.x, t.y - u.y)
         ai = u.pid is None or u.pid in self.bots or u.kind == self.CREATURE  # creatures close in by themselves
-        if d > MELEE_R:
+        reach = self.strike_reach(u)
+        stop = self.strike_stop(u)
+        if d > stop:
             if ai and not (u.kind == self.VAMPIRE and self.holds_nest(u, t.x, t.y)):
-                dx, dy = t.x - u.x, t.y - u.y  # AI and bots close in; a player closes in with WASD
+                dx, dy = t.x - u.x, t.y - u.y  # AI and bots close in (a pike to 2.8 m); a player closes in with WASD
                 u.mx, u.my = dx / d, dy / d
             elif ai:
                 u.mx = u.my = 0.0  # N9: a vampire in its nest by day never follows a foe out of the shade
-            return
-        if self.reach_blocked(u, t):  # N15: a posted archer, or a wall / shut gate between: no blow lands
-            if ai:
-                u.target = None  # bots and beasts give it up and pick again (never claw at the wall)
-                if u.state == ATTACKING:
-                    u.state = 0
-            return
-        if ai:
+            if d > reach:
+                return
+        elif ai:
             u.mx = u.my = 0.0
         if self.t >= u.next_strike:
-            u.next_strike = self.t + STRIKE_S * f
-            u.strike_end = self.t + 0.6 * f
+            # cto WT1: the wall check runs only on the blow tick (a posted archer, or a wall / shut gate between: N15)
+            every = self.strike_every(u)
+            u.next_strike = self.t + every * f
+            if self.reach_blocked(u, t):
+                if ai:
+                    u.target = None  # bots and beasts give it up and pick again (never claw at the wall)
+                    u.mx = u.my = 0.0
+                    if u.state == ATTACKING:
+                        u.state = 0
+                return
+            u.strike_end = self.t + self.strike_window(u) * f
             u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
-            self.hurt(t, self.strike_dmg(u), u)
+            self.hurt(t, self.blow_dmg(u, t), u)
         if self.t < getattr(u, "strike_end", 0) and u.state < 10:
             u.state = ATTACKING
+
+    def strike_window(self, u):
+        """Seconds u shows ATTACKING after a blow: a soldier's weapon window (N17 clip), else 0.6."""
+        return fang_village.WEAPONS[u.w or "bow"]["window"] if u.kind == self.SOLDIER else 0.6
 
     def hurt(self, t, dmg, by):
         """Damage `t` by `dmg` from unit `by`: a vampire's hit reveals it to the one it hits (CL2)."""
         if by is not None and by.kind == self.VAMPIRE:
             self.on_vampire_hit(by, t)
+        if t.kind == self.SOLDIER and by is not None and by.kind in (self.VAMPIRE, self.CREATURE):
+            dmg *= fang_village.WEAPONS[t.w or "bow"]["guard"]  # N17: a sword takes x0.85 from claws and bites
+        if t.kind == self.VAMPIRE and by is not None and by.uid in self.guards and by.w == "sword":
+            self.huddle_hits += 1  # N17 summary: the swords held the huddle
         if t.kind == self.VAMPIRE and by is not None and by.kind in (self.SOLDIER, self.HERO):
             self.count_hit(t)
         if t.act is not None and t.act[0] == "burn":
@@ -782,14 +860,20 @@ class VampireCore:
     def _villager_melee(self, u):
         """An AI worker or soldier strikes a vampire it sees (or that struck it) within reach (N5 melee); a soldier
         standing guard at a lit bot-village huddle closes in on one within the 8 m leash (N12 review: 2 soldiers + hero
-        in melee, 20 dps)."""
-        r = LEASH_R if u.uid in self.guards else MELEE_R
+        in melee, 20 dps). N17: a bowman never melees (it keeps shooting); a pike strikes from 3 m; a Hard bot's pikes
+        (`closers`) close in on beasts within the 8 m leash."""
+        if u.kind == self.SOLDIER and (u.w or "bow") == "bow":
+            return
+        reach = self.strike_reach(u)
+        guard, closer = u.uid in self.guards, u.kind == self.SOLDIER and u.uid in self.closers
+        r = LEASH_R if guard or closer else reach
         for v in self.near(u.x, u.y, r):
             foe = v.kind == self.VAMPIRE or (v.kind == self.CREATURE and (v.side == self.VAMPIRES_SIDE or v.target is not None))
-            if v.alive and foe and math.hypot(v.x - u.x, v.y - u.y) <= r and \
+            lim = r if guard or (closer and v.kind == self.CREATURE) else reach
+            if v.alive and foe and math.hypot(v.x - u.x, v.y - u.y) <= lim and \
                     (self.sees(u, v) or self.revealed(u, v)):
                 u.target = v.uid
-                u.next_strike = self.t + STRIKE_S * self._f()
+                u.next_strike = self.t + self.strike_first(u) * self._f()
                 return
 
     def at_dawn_starve(self):
@@ -882,8 +966,25 @@ class VampireCore:
             m = self.memory[u.uid] = Sightings(forget=6.0)
         return m
 
-    def _dps_of(self, x):
-        return {self.SOLDIER: DPS["soldier"], self.HERO: DPS["hero"], self.VILLAGER: DPS["worker"]}.get(x.kind, 0.0)
+    def _dps_of(self, x, known=None):
+        """N12/N17 threat weight of one human: a soldier by the weapon code the bot last saw on him (cto WK1: read from
+        its own knowledge, never the live unit's weapon), hero 8, worker 3."""
+        if x.kind == self.SOLDIER:
+            e = known.get(x.uid) if known is not None else self._vampire_side_saw(x.uid)
+            return THREAT_W.get(e.get("c") if e else None, THREAT_SOLDIER)
+        return {self.HERO: DPS["hero"], self.VILLAGER: DPS["worker"]}.get(x.kind, 0.0)
+
+    def _vampire_side_saw(self, uid):
+        """The newest sighting of uid in the vampire players' own stores (no bot named: tests, the checked engage)."""
+        best = None
+        for pid, puid in self.by_pid.items():
+            p = self.units.get(puid)
+            if p is None or p.side != self.VAMPIRES_SIDE:
+                continue
+            for e in (self.knowledge(pid).seen.get(uid), self.memory.get(puid) and self.memory[puid].seen.get(uid)):
+                if e and "c" in e and (best is None or e["t"] > best["t"]):
+                    best = e
+        return best
 
     def _seen_humans(self, seen=None):
         """The living humans the vampires' side (or a bot's own K1 `seen`) sees now (fair perception)."""
@@ -894,11 +995,13 @@ class VampireCore:
                 out.append(x)
         return out
 
-    def bot_threat(self, prey, px=None, py=None, humans=None):
-        """N12: the summed dps of every human the bot's side sees within THREAT_R of the prey, the prey left out."""
+    def bot_threat(self, prey, px=None, py=None, humans=None, bot=None):
+        """N12: the summed threat of every human the bot's side sees within THREAT_R of the prey, the prey left out
+        (N17 weights from what `bot` last saw: its own memory)."""
         px = prey.x if px is None else px
         py = prey.y if py is None else py
-        return sum(self._dps_of(h) for h in (self._seen_humans() if humans is None else humans)
+        known = self._mem(bot).seen if bot is not None else None
+        return sum(self._dps_of(h, known) for h in (self._seen_humans() if humans is None else humans)
                    if h is not prey and math.hypot(h.x - px, h.y - py) <= THREAT_R)
 
     def bot_affords(self, u, threat):
@@ -1010,7 +1113,7 @@ class VampireCore:
         for uid in seen:
             x = self.units.get(uid)
             if x is not None and x.alive and (x.side == self.HUMANS_SIDE or x.kind in (self.STAG, self.HIND)):
-                mem.saw(uid, self.t, x.x, x.y, lit=x.lit)
+                mem.saw(uid, self.t, x.x, x.y, lit=x.lit, c=x.code())  # N17: the weapon it sees him carry
         mem.prune(self.t)
         if u.calm is not None and self.t >= u.calm[2]:
             u.calm = None
@@ -1063,7 +1166,7 @@ class VampireCore:
                     u.drag_to = self.bot_drag_spot(u, b, humans)
                     return
         if u.target is not None:
-            if tg is not None and tg.alive and not self.bot_affords(u, self.bot_threat(tg, humans=humans)):
+            if tg is not None and tg.alive and not self.bot_affords(u, self.bot_threat(tg, humans=humans, bot=u)):
                 u.target, u.prey = None, None  # the threat grew past what it can afford: let go
                 if u.state == ATTACKING:
                     u.state = 0
@@ -1084,7 +1187,7 @@ class VampireCore:
         if prey is not None:
             _, x, e = prey
             if x.uid in seen and math.hypot(x.x - u.x, x.y - u.y) <= MELEE_R:
-                if self.bot_affords(u, self.bot_threat(x, humans=humans)):
+                if self.bot_affords(u, self.bot_threat(x, humans=humans, bot=u)):
                     self.engage(u, x.uid)
                 self._halt(u)
             else:
@@ -1172,7 +1275,7 @@ class VampireCore:
             others = [h for h in humans if h is not x and math.hypot(h.x - px, h.y - py) <= THREAT_R]
             if x.kind in (self.SOLDIER, self.HERO) and (others or blood < BIG_PREY_BLOOD):
                 continue
-            if not self.bot_affords(u, self.bot_threat(x, px, py, humans)):
+            if not self.bot_affords(u, self.bot_threat(x, px, py, humans, bot=u)):
                 continue
             if self._claimed(u, x.uid, px, py) or not self._dark_way(u.x, u.y, px, py):
                 continue
@@ -1261,6 +1364,11 @@ class VampireCore:
                 self.guards.add(v.uid)
 
     def _release(self):
+        swords = [self.units.get(uid) for uid in self.guards]
+        swords = [v for v in swords if v is not None and v.kind == self.SOLDIER and v.w == "sword"]
+        if self.huddle_hits and swords and all(v.alive for v in swords):
+            self.log_event("huddle", f"{len(swords)} swords held the huddle")
+        self.huddle_hits = 0
         self.guards = set()
         for uid, job in self.night_jobs.items():
             v = self.units.get(uid)

@@ -22,6 +22,12 @@ BURN_S (x the speed factor, standing still; moving or being hit breaks it, no re
 is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `sunlit`), wakes and must flee."""
 import math
 
+from .fang_village import WEAPONS
+
+
+def WEAPONS_COST(w):  # noqa: N802
+    return WEAPONS[w]["cost"]
+
 from .fang_shade import COVER_R, DOOR_LIP
 
 SLOTS = 5  # cto I3: a bot thinks on tick % 5 == its slot
@@ -36,6 +42,8 @@ BURN_W = 20  # N9: wood
 BURN_S = 20.0  # N9: seconds at the entrance (x f)
 BURN_R = 4.0  # metres from the nest spot (the entrance and its lip)
 STORY_MAX = 6
+ARM_DUSK_S = 60.0  # N17 Normal: no arming this close to dusk (x f)
+ARM_PIKES = 2  # N17 Hard: pikes made after the first creature blow on a wall / a bell for a bear or boar
 
 
 class BotBrains:
@@ -121,12 +129,85 @@ class BotBrains:
         """A hero bot's day on a think tick: a missing notice it knows first, then a raid (fang_botplan), then the
         village plan. True if busy. Late in the day, or with nothing it can build now, it lets its followers go back
         to their jobs, so they gather meanwhile and the village's dusk recall (step 6 huddle) finds everyone at work."""
+        self.bot_arm(u)
         late = self.phase != "day" or self.left <= BUILD_STOP_S * self._f()
         if any(v.leader == u.uid for v in self.units.values()) and u.pid not in self.bot_raids and \
                 not any(b.owner == u.pid and not b.done for b in self.buildings.values()) and \
                 (late or not self._plan_ready(u)):
             self.hold(u)
         return self.bot_missing(u) or self.bot_raid(u) or (not late and self.bot_build(u))
+
+    # ------------------------------------------------------------------------------------------- N17 arming (WB1)
+    def bot_arm(self, u):
+        """N17 human bots, in the hero bot's think slot (at most one village decision a second): Easy never arms.
+        Normal keeps every done tower manned: a free bow walks up, else a sword re-arms to a bow (refunded), else a
+        worker arms a bow, if the stock keeps SPARE and dusk is over ARM_DUSK_S away. Hard also makes ARM_PIKES pikes
+        once a creature struck a wall or a bell rang for a bear / boar (`beast_alarm`, set by the event)."""
+        if self.bot_skill == "easy" or self.phase != "day" or self.t < self._arm_next:
+            return
+        self._arm_next = self.t + 1.0
+        if self.bot_skill == "hard" and self.beast_alarm and not self.arm_plans.get("pikes"):
+            self.arm_plans["pikes"] = True
+            for v in self._arm_workers(u.x, u.y)[:ARM_PIKES]:
+                if self._spare_ok(WEAPONS_COST("pike")) and self.arm_unit(v, "pike", None):
+                    self.closers.add(v.uid)
+        self._bot_man_towers()
+
+    def _bot_man_towers(self):
+        free_tower = None
+        for b in self.buildings.values():
+            if b.kind == "tower" and b.done and b.post is None:
+                c = self.tower_crew.get(b.bid)
+                v = self.units.get(c) if c is not None else None
+                if v is not None and v.alive and v.post is None and \
+                        ((v.w == "bow" and v.job and v.job[0] == "hold") or self._arming.get(v.uid, ("",))[0] == "bow"):
+                    continue  # on its way up
+                free_tower = b
+                break
+        if free_tower is None:
+            return
+        b = free_tower
+        dx, dy = b.door
+        mine = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.leader is None
+                and v.post is None and v.uid not in self._arming and v.uid not in self.tower_crew.values()]
+        near = lambda v: (math.hypot(v.x - dx, v.y - dy), v.uid)  # noqa: E731
+        bows = [v for v in mine if v.kind == self.SOLDIER and (v.w or "bow") == "bow" and not v.errand]
+        if bows:
+            v = min(bows, key=near)
+            v.job, v.path, v.preq, v.dest = ("hold", dx, dy), [], None, None
+            self.tower_crew[b.bid] = v.uid
+            return
+        if self.left <= ARM_DUSK_S * self._f() or not self._spare_ok(WEAPONS_COST("bow")):
+            return
+        swords = [v for v in mine if v.kind == self.SOLDIER and v.w == "sword" and not v.errand and
+                  v.uid not in self.guards]
+        pick = min(swords, key=near) if swords else next(iter(self._arm_workers(dx, dy)), None)
+        if pick is not None and self.arm_unit(pick, "bow", None, then=("hold", dx, dy)):
+            self.tower_crew[b.bid] = pick.uid
+
+    def _arm_workers(self, x, y):
+        """Free workers of the bot village (no leader, no errand, not arming), nearest to (x, y) first."""
+        ws = [v for v in self.units.values() if v.alive and v.side == self.HUMANS_SIDE and v.kind == self.VILLAGER
+              and v.leader is None and not v.errand and v.uid not in self._arming and v.job and v.job[0] != "hold"]
+        return sorted(ws, key=lambda v: (math.hypot(v.x - x, v.y - y), v.uid))
+
+    def raid_axes(self, u, free):
+        """N17 Hard: before a raid, 2 axes made from workers (the posted bows stay home); once a day. True while the
+        raid waits for them."""
+        from .fang_botplan import RAID_SOLDIERS
+        if sum(1 for v in free if v.w == "axe") >= RAID_SOLDIERS:
+            return False
+        if any(w == "axe" and pid is None for w, pid, _t in self._arming.values()):
+            return True
+        if self.arm_plans.get(("axes", u.pid)) == self.day:
+            return False
+        self.arm_plans[("axes", u.pid)] = self.day
+        need = RAID_SOLDIERS - sum(1 for v in free if v.w == "axe")
+        made = 0
+        for v in self._arm_workers(u.x, u.y)[:need]:
+            if self._spare_ok(WEAPONS_COST("axe")) and self.arm_unit(v, "axe", None):
+                made += 1
+        return made > 0
 
     def _plan_ready(self, u):
         it = self.plan_next(u)
@@ -276,8 +357,18 @@ class BotBrains:
     def log_death(self, u, killer, cause):
         """A death worth telling: someone caught outside (a human out of the light at night, a vampire in the sun)."""
         name = self.names.get(u.pid) if u.pid is not None else (self.name_of(u.uid) if u.side == self.HUMANS_SIDE else None)
+        if u.kind == self.CREATURE and u.sub == "bear" and killer is not None and killer.kind == self.SOLDIER and \
+                killer.w == "pike":
+            from .perception import SECTORS, sector
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            self.log_event("pikes", f"bear killed by pikes at the {SECTORS[sector(u.x - vx, u.y - vy)]} wall")
+            return
         if name is None:
             return
+        if u.kind != self.VAMPIRE and killer is not None and killer.kind == self.VAMPIRE and any(
+                v.alive and v is not u and v.kind == self.SOLDIER and (v.w or "bow") == "bow" and v.post is None
+                and math.hypot(v.x - u.x, v.y - u.y) <= 8.0 for v in self.near(u.x, u.y, 8.0)):
+            self.log_event("bowman", f"{name} taken beside a bowman: bows are weak up close")
         if u.kind == self.VAMPIRE:
             if cause == "burned":
                 self.log_event("caught", f"{name} was caught in the sun {self.place_name(u.x, u.y)}")

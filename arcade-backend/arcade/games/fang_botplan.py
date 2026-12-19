@@ -398,9 +398,13 @@ class BotPlans:
         return self.vampire_max(level_for_xp(feeds))
 
     def storm_ok(self, u, party):
+        """N12/N17: the 2 best at-the-door totals over STORM_S (hero 120, a soldier its weapon's: axe 98, sword 90,
+        pike 75, bow 53.2) x 0.5 in the nest beat the known max blood."""
         from .fang_vampire import DPS
-        dps = sorted((DPS["hero"] if v.kind == self.HERO else DPS["soldier"] for v in party), reverse=True)
-        return sum(dps[:STORM_ATTACKERS]) * 0.5 * STORM_S >= self.known_vampire_blood(u)
+        from .fang_village import storm_total
+        tot = sorted((DPS["hero"] * STORM_S if v.kind == self.HERO else storm_total(v.w or "bow", STORM_S) for v in party),
+                     reverse=True)
+        return sum(tot[:STORM_ATTACKERS]) * 0.5 >= self.known_vampire_blood(u)
 
     def _raid_time(self, u, spot):
         """Seconds the whole raid needs (there, 20 s burn, back) and the time left before dusk - 30 s."""
@@ -437,8 +441,11 @@ class BotPlans:
             return None  # not home by dusk - 30 s: another day
         from .fang_village import COMMAND_R
         free = sorted((v for v in self.units.values() if v.alive and v.kind == self.SOLDIER and v.side == self.HUMANS_SIDE
-                       and v.leader is None and math.hypot(v.x - u.x, v.y - u.y) <= COMMAND_R),
-                      key=lambda v: (math.hypot(v.x - u.x, v.y - u.y), v.uid))
+                       and v.leader is None and v.post is None and v.uid not in self._arming
+                       and math.hypot(v.x - u.x, v.y - u.y) <= COMMAND_R),
+                      key=lambda v: (v.w != "axe", math.hypot(v.x - u.x, v.y - u.y), v.uid))  # N17: axes first
+        if self.bot_skill == "hard" and self.raid_axes(u, free):
+            return None  # N17 Hard: 2 axes are being made from workers first (the raid decision is the event)
         if len(free) < RAID_SOLDIERS:
             return None
         if any(v.leader == u.uid for v in self.units.values()):
@@ -492,7 +499,7 @@ class BotPlans:
                     r["mode"] = "burn"
                     return True
             if self.storm_ok(u, [u] + party):
-                r["mode"], r["t"] = "storm", self.t
+                r["mode"], r["t"], r["vd"] = "storm", self.t, len(self.vdeaths)
                 return True
             self._raid_end(u, r)  # neither: home
             return False
@@ -511,6 +518,9 @@ class BotPlans:
             return False
         if mode == "storm":  # into the nest: the touch reveals the sleeper, the hero bot's own aggro strikes
             if self.t - r["t"] >= STORM_LOOK_S * f:
+                if len(self.vdeaths) == r.get("vd", len(self.vdeaths)) and party and \
+                        all((v.w or "bow") == "bow" for v in party):
+                    self.log_event("storm", "storm failed: hero + bowman at the door (an axe or sword holds an L3)")
                 self._raid_end(u, r)
                 return False
             k = int((self.t - r["t"]) / (2.0 * f)) % 4

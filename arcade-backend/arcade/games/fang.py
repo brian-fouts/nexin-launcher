@@ -180,11 +180,21 @@ class Unit:
         self.drag_to = None  # vampire bots: where it drags the body (N16)
         self.drag_v = 0.0  # vampires: actual drag speed last tick, m per game second (F6 clip rate)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
+        self.w = "bow" if kind == SOLDIER else None  # N17: a soldier's one weapon (fang_village.WEAPONS)
+        self.fol_n = 0  # N17: when it last began to follow (the Arm row arms the newest follower)
+
+    def code(self):
+        """The view's kind code (row[1]): creatures by species (7-9), soldiers by weapon (N17: 6 bow, 10 sword, 11 axe,
+        12 pike; cto WN1: the weapon rides in the code, the row stays 7 ints)."""
+        if self.kind == CREATURE:
+            return fang_creatures.VIEW_KIND.get(self.sub, self.kind)
+        if self.kind == SOLDIER:
+            return fang_village.WEAPONS[self.w or "bow"]["code"]
+        return self.kind
 
     def row(self):
         dead = self.state if self.state in (fang_vampire.DRAINED, fang_vampire.SINKING, fang_vampire.SINKING_DRAINED) else 4
-        kind = fang_creatures.VIEW_KIND.get(self.sub, self.kind) if self.kind == CREATURE else self.kind
-        return [self.uid, kind, round(self.x * 10), round(self.y * 10), round(self.a) % 360,
+        return [self.uid, self.code(), round(self.x * 10), round(self.y * 10), round(self.a) % 360,
                 dead if not self.alive else self.state, max(0, round(100 * self.hp / self.max)) if self.max else 0]
 
 
@@ -389,6 +399,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         b.done, b.solid, b.box = True, True, (x0, y0, x1, y1, h)
         b.door = (b.cx, b.y1 + 1.0)
         self.buildings[bid] = b
+        self.bucket_add(b)
         self.nav.add_building(bid, x0, y0, x1, y1, h)
         self.shade.add_box(("b", bid), x0, y0, x1, y1, h)
         self.static_version += 1
@@ -442,7 +453,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
 
     # ------------------------------------------------------------ input (never trusted: cto S1/S2)
     ACTS = ("move", "stop", "order", "place", "cancel", "upgrade", "settler", "ring", "attack", "feed", "hide", "nest",
-            "ritual", "burn", "drop")
+            "ritual", "burn", "drop", "arm")
 
     def command(self, pid, msg):
         if not isinstance(msg, dict) or self.result:
@@ -1124,6 +1135,7 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 "players": [[u.uid, self.names.get(u.pid, ""), u.side, u.kind] for u in self._players()],
                 "lights": self.lights, "buildings": [b.row() for b in self.buildings.values()], "torch_r": TORCH_R,
                 "kinds": list(fang_village.KINDS), "cost": fang_village.COST, "upgrade": fang_village.UPGRADE,
+                "arms": {k: w["cost"] for k, w in fang_village.WEAPONS.items()},  # N17: the Arm row's prices
                 "settler": fang_village.SETTLER, "nodes": [[n["kind"][0], n["x"], n["y"]] for n in self.nodes],
                 "command_r": fang_village.COMMAND_R}
 

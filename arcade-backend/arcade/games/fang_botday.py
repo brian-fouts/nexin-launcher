@@ -431,7 +431,7 @@ class BotDay:
             others = [o for o in humans if o is not h and math.hypot(o.x - h.x, o.y - h.y) <= THREAT_R]
             if h.kind in (self.SOLDIER, self.HERO) and (others or blood < BIG_PREY_BLOOD):
                 continue
-            if not self.bot_affords(u, self.bot_threat(h, humans=humans)):
+            if not self.bot_affords(u, self.bot_threat(h, humans=humans, bot=u)):
                 continue
             if best is None or d < best[0]:
                 best = (d, h)

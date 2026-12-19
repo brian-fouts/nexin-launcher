@@ -142,6 +142,7 @@ def test_four_melee_soldiers_kill_an_l3_vampire_in_about_the_table_time():
         a = i * math.pi / 2
         s.x, s.y = 300 + 1.5 * math.cos(a), 300 + 1.5 * math.sin(a)
         s.job, s.cd = ("hold", s.x, s.y), 1e9  # melee only
+        s.w = "sword"  # N17: the old melee soldier is the sword (start kits are bows here: 5 towers)
     for p in ("h0", "h1", "h2", "h3"):
         unit(g, p).x, unit(g, p).y = FAR
     v.x, v.y = 300.0, 300.0

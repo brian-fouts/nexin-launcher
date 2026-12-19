@@ -161,7 +161,8 @@ def test_a_normal_1v1_ring_closes_around_mid_day_2():
 
 
 # ------------------------------------------------------------------------------------------------ raids
-def raid_game(skill, soldiers_near=True):
+def raid_game(skill, soldiers_near=True, w=None):
+    """`w`: the two near soldiers' weapon (N17: start kits are bows; a Hard raid party carries axes, made first)."""
     g = bot_game(1, 1, skill=skill)
     g.t = g.static()["day_s"] * 0.15  # early day: time for the far areas too
     g.step(0.0)
@@ -170,6 +171,7 @@ def raid_game(skill, soldiers_near=True):
     if soldiers_near:
         for v in [v for v in g.units.values() if v.kind == fang.SOLDIER][:2]:
             v.x, v.y = g._walkable(h.x + 2, h.y)
+            v.w = w or v.w
     return g, h
 
 
@@ -191,7 +193,7 @@ def test_normal_raids_on_two_pieces_naming_one_area_not_on_one():
 
 
 def test_hard_raids_on_one_piece_and_the_party_is_the_hero_and_two_soldiers():
-    g, h = raid_game("hard")
+    g, h = raid_game("hard", w="axe")
     evidence_toward(g, h.pid, *area_spot(g, 1), 1)
     r = g._raid_start(h)
     assert r is not None and len(r["soldiers"]) == bp.RAID_SOLDIERS
@@ -216,7 +218,7 @@ def test_no_omniscience_a_bot_never_raids_a_nest_it_has_not_learned_about():
 
 
 def test_no_raid_that_cannot_be_home_by_dusk_minus_30():
-    g, h = raid_game("hard")
+    g, h = raid_game("hard", w="axe")
     evidence_toward(g, h.pid, *area_spot(g, 2), 2)
     spot = g.nest_known(h)[0]
     need, _ = g._raid_time(h, spot)
@@ -228,7 +230,7 @@ def test_no_raid_that_cannot_be_home_by_dusk_minus_30():
 
 
 def test_burn_needs_spare_plus_20_wood_storm_needs_the_dps_formula():
-    g, h = raid_game("hard")
+    g, h = raid_game("hard", w="sword")  # N17: the sword's 15 s total is the old soldier's 6 dps x 15
     soldiers = [v for v in g.units.values() if v.kind == fang.SOLDIER][:2]
     dps = sorted([8.0, 6.0, 6.0], reverse=True)
     assert g.storm_ok(h, [h] + soldiers) == ((dps[0] + dps[1]) * 0.5 * 15 >= g.known_vampire_blood(h))
@@ -263,7 +265,7 @@ def test_a_bounded_hard_run_burns_a_known_nest_with_the_soldiers_at_the_exit():
 
 
 def test_a_raid_without_wood_storms_only_when_the_formula_allows():
-    g, h = raid_game("hard")
+    g, h = raid_game("hard", w="axe")
     sx, sy = area_spot(g)
     evidence_toward(g, h.pid, sx, sy, 2, kind=1)  # carcasses: no feeds known, an L3 (105) the party out-damages
     assert g.storm_ok(h, [h] + [v for v in g.units.values() if v.kind == fang.SOLDIER][:2])
