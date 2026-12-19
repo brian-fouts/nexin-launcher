@@ -5717,3 +5717,49 @@ Done means:
   the forest.
 - For step 10: at night under the canopy the hero is near black on near-black ground (forest-night). The cut works.
   Moonlight on the floor is step 10's job.
+
+## 15. Ruling: black storehouse roof (live check, tag 6a8446239934, 2026-12-20): FAIL, fix by the game-dev
+
+What the live shots show:
+- Before its textures arrive (about the first second) the storehouse draws as a solid black box. That is a
+  placeholder shape in a deployed build (rule at the top of this brief: no grey boxes, and black is worse).
+- At dusk among the torches (`dusk-torches-dark-storehouse.jpg`) the roof reads 0.07 sRGB luma next to ground at
+  0.53. It reads as a hole in the ground, not a roof. It passes step 11's night floor (>= 0.05), but that floor was
+  set for moonlight only, never for a roof sitting beside lit ground.
+
+Causes (from the code):
+- `TexCache.get` hands out the texture before its image arrives. three.js samples an image-less texture as black, so
+  every `photoMaterial` and `triplanarMaterial` draws black until it loads: roof, bark, planks, iron, bronze, pitch
+  and stone. The unloaded normal map also samples (0,0,0), which tilts the normals and darkens the surface further.
+- The roof's albedo is too low. Oak bark's mean is 0.051 linear. After the fleck squeeze, x2.4 and the `#c9c0b4`
+  tint it ends near 0.055, half the meadow's 0.107.
+- The ground and actors get the torch pools (`addPools`, art-director 6a), but building materials don't. Inside a pool
+  the building is the only thing left unlit.
+
+Fix:
+1. **Before load, mid-tone, never black.** Each texture starts as a 1x1 image of its file's mean colour, and the
+   loader replaces it when the file arrives. Use a small table baked from the files: oak bark `#433c35`, pine bark
+   `#4b4036`, planks `#5c5248`, iron and crypt measured the same way. Normal maps start as flat `#8080ff`. Keep `map`
+   on the material from the first frame, so nothing recompiles when the file lands. The roof shader then turns the
+   oak mean into the same tone as the loaded roof, so arrival shows as texture fading in, not a jump in brightness.
+   This goes in `TexCache`, so every building, tree, rock and the ground get it at once.
+2. **Roof albedo near the meadow.** The final mean roof albedo should be 0.09-0.12 linear, a weathered grey-brown
+   bark. Raise `ROOF_LIFT` or lighten the tint. Keep the fleck squeeze so no blotch grid comes back. By day the roof
+   must still read as darker, rougher wood than the planks, never pale. The bell's small roof shares this material.
+3. **Torchlight reaches buildings.** Chain `addPools` onto the building kit's materials, the same patch actors get.
+   Above 2.6 m (flame height) fade the pool to about 50% at the ridge: a roof catches the warm wash on its near
+   slope, and walls and door take it fully. Add no glow, rim or outline.
+
+Other buildings: fixes 1 and 3 apply to all of them, because the cause is shared. The watchtower roof (same material,
+8 m up) and the stone plinths have the same black-before-load. Fix 2 is the roof material only (storehouse,
+watchtower, bell).
+
+Done means (live or local, game camera, side 0; the side-1 night-vision values from step 11 must not regress):
+1. Filmed from page load at 15 fps: no frame shows a black or near-black building box (< 0.04 luma over the
+   footprint). The placeholder tone sits within about 0.05 luma of the loaded roof.
+2. Dusk at the village, the shot above: the roof's mean luma is >= 0.40x the lit ground beside it and >= 0.18
+   absolute, and the bark texture shows.
+3. Human night: a roof or wall inside a torch pool reads >= 0.15 and shows warm. A building outside every pool keeps
+   step 11's >= 0.05, and nest mouths stay the darkest places.
+4. Noon: the roof reads as weathered bark, darker than the planks, with no blotch grid and nothing bleached.
+5. No new draw calls or lights (L1, R1 bench unchanged).
