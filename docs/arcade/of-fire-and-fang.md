@@ -4208,3 +4208,22 @@ rocks. Footprints come from the artist with each model. Props under 0.8 m cast n
 8. FM5 table, FM6 (<= 2 s, client copies match the hash), FM8 tick median <= 20 ms with the Pi number in Built.
    Rebase often: another session edits Fang rules and `fangScene`/`fangAnim`; run test_fang_balance and the Fang
    vitest suite before each push.
+
+#### Step 5 built (level-designer, 2026-12-19; map hash `22034e8447f0c5c7`)
+
+Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m (border 46 m = CAM ground reach at
+21:9, 35.4 m, + 10 m). Numbers from `fang_maps.validate` (test_fang_maps prints them):
+- FM2 crossings (Normal): S-N median 29.0 / max 30.2 s, W-E 29.7 / 31.9 s (Slow x1.5, Fast x0.6).
+- FM3 verb reach: max 4.5 s, median 0.0, p90 1.3 s; without berries / herds p90 1.9 s. Longest crossing stretch
+  with no verb within 6 m: 4.3 s (12.9 m). FM4: 0 bare 6 x 6 m windows; 328 props (fang_scenery rows), 57k tris.
+- Walks from the village centre: water 5.3 s; nearest wood 6.6 s (+ wood in the dark, 14 nodes); berries 5.0-7.0 s;
+  quarry 11.3 s (39 m out, dark), 1 small face 16.6 s; nests A 12.9-13.4 s, B 15.5-18.1 s, C 20.2-21.0 s; every spot
+  >= 33.6 m straight from the centre. Herds 9.5-10.4 s, each <= 30 m from a nest. Dens: wolf 17.0/17.7, bear 22.3,
+  boar 9.6 s. Area bearings A 281, B 47, C 347 deg.
+- Lit 6v6 village (r 17.2 + 8 m): 24.6 % of the play area (1v1 14.3 %). Enclosure r = 10 + 0.15 S0 everywhere.
+- N9: 6 of 9 spots (B, C) have a 0-sun path to another area at every bucket; A is cut at 4-27 buckets. No-clue find
+  0.56 day (221 m walk + 9 x 20 s searches, x 2/3). SH10 worst gaps A 9.7, B 0, C 0 m.
+- Radii (item 5) live in `fang_maps.RADII` and are read by fang (SIGHT), fang_creatures, fang_village, fang_bots,
+  fang_botday, perception. Bot prowl = lit radius + 16 m; report place names: village <= 25.2 m, nest <= 15 m.
+- Not in step 5: the 60 % light cap (game-dev, refusal work); FM5 sight from props / trunks is not read by perception
+  yet; regressions marked xfail with reasons (tick budgets, bot ring on the small enclosure, bot outcomes).

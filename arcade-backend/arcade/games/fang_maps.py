@@ -26,7 +26,7 @@ import json
 import math
 import random
 
-from . import fang_crowns
+from . import fang_crowns, fang_scenery
 
 # --- Rules (numbers brief "Numbers v1" N1/N2/N3 + "Map brief"; the validator's only thresholds) ---------------------
 WALK_SPEED = 3.0  # human walk speed at Normal, m/s: the map unit (N1)
@@ -155,55 +155,26 @@ RULES = {
     "max_slope": 0.6,  # rise per metre above which a cell is a cliff (not walkable)
 }
 
-# --- the scenery table (cto FM5, art 13.1): one row per kind, read by nav (blocks_walk), sight, the shade bake and
-# the client. r = footprint radius (m) round the prop's spine, len = spine length along its yaw (logs, fences, carts),
-# h = height at scale 1. Footprints are placeholders until the artist hands each model's numbers over (art 13.1); the
-# boulder and ruin_low kinds are map occluders ("rock" / "ruin": they block walking, cast shade and stand over 1.6 m),
-# the trees are the crown table's (casts_shade; canopy limits sight to perception.FOREST_SEE). Props under 0.8 m cast
-# no drawn shadow and no server shade (FS3); none of the "scenery" kinds casts (casts_shade False).
-SCENERY = {
-    "stump": {"r": 0.35, "len": 0.0, "h": 0.45, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "log": {"r": 0.3, "len": 4.0, "h": 0.5, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "rocks_small": {"r": 0.6, "len": 0.0, "h": 0.4, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 300},
-    "outcrop": {"r": 2.0, "len": 0.0, "h": 0.25, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "fence": {"r": 0.15, "len": 4.0, "h": 1.1, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 300},
-    "cart": {"r": 0.75, "len": 1.2, "h": 0.9, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "woodpile": {"r": 0.6, "len": 0.8, "h": 1.0, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "stakes": {"r": 0.5, "len": 0.0, "h": 1.1, "blocks_walk": True, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 400},
-    "bush": {"r": 0.7, "len": 0.0, "h": 1.1, "blocks_walk": False, "blocks_sight": True, "casts_shade": False, "tris_game_lod": 400},
-    "grass": {"r": 0.3, "len": 0.0, "h": 0.35, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 120},
-    "fern": {"r": 0.5, "len": 0.0, "h": 0.7, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 120},
-    "litter": {"r": 0.6, "len": 0.0, "h": 0.02, "blocks_walk": False, "blocks_sight": False, "casts_shade": False, "tris_game_lod": 60},
-}
-SCENERY_OCCLUDERS = {  # kinds the map carries as occluders (art 13.1 rows): blocks_walk / blocks_sight / casts_shade
-    "boulder": {"as": "rock", "blocks_walk": True, "blocks_sight": True, "casts_shade": True, "sight_over_m": 1.6},
-    "ruin_low": {"as": "ruin", "blocks_walk": True, "blocks_sight": True, "casts_shade": True, "sight_over_m": 1.6},
-}
-TREE_ROW = {"blocks_walk": False, "blocks_sight": True, "casts_shade": True}  # trunks are under one 2 m nav cell
-SIGHT_OVER_M = {"bush": 1.2}  # blocks_sight only above this height (bush variants 0.8-1.4 m)
+# --- scenery (cto FM5, art 13.1): the one table is fang_scenery.KINDS (walk / sight / shade flags, footprints); the
+# map lists rows [kind, x, y, variant, yaw_deg, scale] (fang_scenery.item). The boulder and ruin_low kinds stay map
+# occluders here ("rock" / "ruin": they block walking and cast the server's shade), so no scenery row casts shade.
 TALL_M = 1.2  # nothing taller within 1.5 m of a verb's use point (art 13.3)
 TALL_CLEAR_M = 1.5
+SCENERY_TRIS_MAX = 140_000  # the whole map's scenery at the game LOD (art 13.7)
 
 
-def scenery_table_json() -> dict:
-    return {"props": {k: dict(v) for k, v in SCENERY.items()}, "occluders": {k: dict(v) for k, v in SCENERY_OCCLUDERS.items()},
-            "trees": dict(TREE_ROW), "sight_over_m": dict(SIGHT_OVER_M)}
+def prop_reach(p) -> float:
+    """The footprint's farthest point from the row's x, y (m)."""
+    f = fang_scenery.footprint(p)
+    return f[3] if f[0] == "circle" else math.hypot(f[3], f[4])
 
 
 def prop_cells(nav, p):
-    """The nav cells a blocking prop covers: cell centres within its footprint r + ROCK_BODY_R of its spine."""
-    kind, x, y, yaw, s = p
-    row = SCENERY[kind]
-    half = row["len"] * s / 2
-    a = math.radians(yaw)
-    ax, ay, bx, by = x - half * math.cos(a), y - half * math.sin(a), x + half * math.cos(a), y + half * math.sin(a)
-    rr = row["r"] * s + ROCK_BODY_R
-    out = []
-    for k in nav._cells_in_rect(min(ax, bx) - rr, min(ay, by) - rr, max(ax, bx) + rr, max(ay, by) + rr):
-        cx, cy = nav.center(k)
-        if (_seg_dist(cx, cy, ax, ay, bx, by) if half > 0 else math.hypot(cx - x, cy - y)) <= rr:
-            out.append(k)
-    return out
+    """The nav cells a blocking prop covers: cell centres inside its footprint grown by a body (ROCK_BODY_R)."""
+    rr = prop_reach(p) + ROCK_BODY_R
+    x, y = p[1], p[2]
+    return [k for k in nav._cells_in_rect(x - rr, y - rr, x + rr, y + rr)
+            if fang_scenery.covers(p, *nav.center(k), pad=ROCK_BODY_R)]
 
 
 SPOT_KINDS = ("cave", "crypt", "cellar", "hollow-tree", "deep-wood")
@@ -546,7 +517,6 @@ def _build_vale():
         "nest_areas": areas,
         "zones": zones,
         "paths": paths,
-        "scenery_table": scenery_table_json(),
         "scenery": [],
     }
     m["scenery"] = _scatter_props(m, seed=2026)
@@ -711,7 +681,7 @@ class NavGrid:
         # footprint + a body covers; the rest (grass, fern, litter, small rocks, outcrops, bushes) are walked through
         self.prop_cells = set()
         for p in m.get("scenery", ()):
-            if SCENERY[p[0]]["blocks_walk"]:
+            if fang_scenery.blocks_walk(p):
                 for k in prop_cells(self, p):
                     if not self.water[k]:
                         self.walk[k] = 0
@@ -1044,14 +1014,17 @@ def density_gaps(nav, m, objects=None, verbs=None, skip=None):
     return gaps
 
 
-PROP_MIX = {  # prop groups (art 13.3): weights by ground
-    "forest": {"fern": 3, "litter": 2, "stump": 1.2, "log": 0.6, "rocks_small": 1.2, "bush": 1, "grass": 0.8},
-    "open": {"grass": 3, "rocks_small": 1.5, "bush": 1.2, "fern": 0.8, "stump": 0.6, "outcrop": 0.4, "litter": 0.5},
+PROP_MIX = {  # prop groups (art 13.3): weights by ground; (kind, variant)
+    "forest": {("fern", 0): 3, ("litter", 0): 2, ("stump", 0): 0.6, ("stump", 1): 0.6, ("log", 0): 0.4, ("log", 1): 0.2,
+               ("rocks_small", 0): 1.2, ("bush", 0): 0.5, ("bush", 1): 0.5, ("grass", 2): 0.8},
+    "open": {("grass", 0): 1.5, ("grass", 1): 1.5, ("rocks_small", 0): 1.5, ("bush", 1): 1.2, ("fern", 0): 0.8,
+             ("stump", 0): 0.6, ("outcrop", 0): 0.4, ("litter", 0): 0.5, ("woodpile", 0): 0.15, ("fence", 1): 0.15,
+             ("cart", 1): 0.08},
 }
 
 
 def _scatter_props(m, seed):
-    """Prop groups (art 13.3, FM4): clusters of 2-6 mixed kinds, seeded yaw / scale; a floor lattice (~9 m) for the
+    """Prop groups (art 13.3, FM4): clusters of 3-7 mixed kinds (fang_scenery.item), seeded yaw / scale; a floor lattice (~6 m) for the
     look, then one group in every 6 x 6 m window still bare. Nothing in a nest lane, on a path or on the village
     ground; blocking kinds keep 3 m from every verb use point; bushes stay under 1.2 m within 1.5 m of one."""
     rng = random.Random(seed)
@@ -1075,31 +1048,28 @@ def _scatter_props(m, seed):
         mix = PROP_MIX["forest" if k0 >= 0 and nav.canopy[k0] else "open"]
         kinds, weights = list(mix), list(mix.values())
         blockers = 0
-        for _ in range(rng.randint(2, 6)):
-            kind = rng.choices(kinds, weights)[0]
+        for _ in range(rng.randint(3, 7)):
+            kind, var = rng.choices(kinds, weights)[0]
             px, py = x + rng.uniform(-1.8, 1.8), y + rng.uniform(-1.8, 1.8)
-            yaw, s = rng.uniform(0, 360), rng.uniform(0.85, 1.15)
             k = nav.cell_of(px, py)
             if k < 0 or not nav.walk[k] or k in skip or in_lane(px, py, 1.0):
                 continue
-            row = SCENERY[kind]
-            if row["blocks_walk"]:
-                p = [kind, px, py, yaw, s]
+            p = fang_scenery.item(kind, px, py, var, seed=seed)
+            if fang_scenery.blocks_walk(p):
                 cells = prop_cells(nav, p)
                 if blockers or near_use(px, py, 3.0) or in_lane(px, py, 3.0) or any(
                         c in skip or c in verbs or not nav.walk[c] for c in cells):
-                    kind = "fern"
+                    p = fang_scenery.item("fern", px, py, 0, seed=seed)
                 else:
                     blockers += 1
-            if kind == "bush" and near_use(px, py, TALL_CLEAR_M + SCENERY["bush"]["r"]):
-                s = min(s, 1.0)  # 1.1 m: under the 1.2 m rule
-            p = [kind, round(px, 2), round(py, 2), int(round(yaw)) % 360, round(s, 2)]
+            if fang_scenery.height(p) > TALL_M and near_use(px, py, TALL_CLEAR_M + prop_reach(p)):
+                p = fang_scenery.item("bush", px, py, 1, seed=seed)  # the low bush: under the 1.2 m rule
             props.append(p)
             objects.add(k)
 
     x0, y0, x1, y1 = m["play"]
-    for gx in range(int(x0) + 4, int(x1), 9):
-        for gy in range(int(y0) + 4, int(y1), 9):
+    for gx in range(int(x0) + 3, int(x1), 6):  # step 5: dense (the owner: "we spend our time interacting with it")
+        for gy in range(int(y0) + 3, int(y1), 6):
             x, y = gx + rng.uniform(-2.5, 2.5), gy + rng.uniform(-2.5, 2.5)
             k = nav.cell_of(x, y)
             if k >= 0 and nav.walk[k] and k not in skip and k not in verbs and not in_lane(x, y, 1.0):
@@ -1118,7 +1088,7 @@ def _scatter_props(m, seed):
             before = len(props)
             group(cx, cy)
             if len(props) == before or not any(c in objects for c in cells):  # all skipped: one grass tuft, centred
-                props.append(["grass", cx, cy, rng.randrange(360), round(rng.uniform(0.85, 1.15), 2)])
+                props.append(fang_scenery.item("grass", cx, cy, 0, seed=seed))
                 objects.add(nav.cell_of(cx, cy))
     return props
 
@@ -1260,8 +1230,9 @@ def _schema(m, err):
             err.append(f"M1 {what} at ({x}, {y}) outside the world")
 
     for p in m.get("scenery", ()):
-        if not (isinstance(p, list) and len(p) == 5 and p[0] in SCENERY):
-            err.append(f"FM5 scenery entry {p} is not [kind, x, y, yaw, scale] of a table kind")
+        if not (isinstance(p, list) and len(p) == 6 and p[0] in fang_scenery.KINDS
+                and 0 <= p[3] < len(fang_scenery.KINDS[p[0]]["variants"])):
+            err.append(f"FM5 scenery entry {p} is not [kind, x, y, variant, yaw, scale] of a table kind")
             break
         in_play(p[1], p[2], f"{p[0]} prop")
     v = m["village"]
@@ -1515,9 +1486,10 @@ def small_map_checks(m, nav, dist, layers, err, rep):
     # art 13.3: nothing taller than 1.2 m within 1.5 m of a verb's use point (props; bushes by scale)
     uses = use_points(m)
     for p in m.get("scenery", ()):
-        row = SCENERY[p[0]]
-        if row["h"] * p[4] > TALL_M and any(math.hypot(p[1] - ux, p[2] - uy) < TALL_CLEAR_M + row["r"] * p[4] for ux, uy in uses):
-            err.append(f"art 13.3: {p[0]} {row['h'] * p[4]:.2f} m tall within {TALL_CLEAR_M} m of a verb at ({p[1]}, {p[2]})")
+        if fang_scenery.height(p) > TALL_M and any(math.hypot(p[1] - ux, p[2] - uy) < TALL_CLEAR_M + prop_reach(p)
+                                                    for ux, uy in uses):
+            err.append(f"art 13.3: {p[0]} {fang_scenery.height(p):.2f} m tall within {TALL_CLEAR_M} m of a verb at "
+                       f"({p[1]}, {p[2]})")
             break
     # brief item 4: the lit village share
     rep["lit_share_6v6"] = round(lit_share(m), 4)
@@ -1536,7 +1508,12 @@ def small_map_checks(m, nav, dist, layers, err, rep):
     lo, hi = RULES["find_day"]
     if not lo <= find_day <= hi:
         err.append(f"N9: a no-clue find takes {find_day} day (outside {lo}-{hi})")
-    rep["scenery"] = {"props": len(m.get("scenery", ())), "blocking_cells": len(nav.prop_cells)}
+    tris = sum(fang_scenery.KINDS[p[0]]["tris"] for p in m.get("scenery", ()))
+    rep["scenery"] = {"props": len(m.get("scenery", ())), "blocking_cells": len(nav.prop_cells), "tris": tris}
+    if tris > SCENERY_TRIS_MAX:
+        err.append(f"art 13.7: scenery {tris} triangles > {SCENERY_TRIS_MAX}")
+    if any(fang_scenery.casts_shade(p) for p in m.get("scenery", ())):
+        err.append("FM5: a scenery row casts shade (tall boulders / ruins are map occluders until the bake reads rows)")
 
 
 def validate(m, buckets=None):

@@ -414,15 +414,20 @@ def test_fm3_a_verb_is_never_more_than_5_s_away(report):
 
 
 def test_fm4_no_bare_6_m_window_and_the_scenery_obeys_its_table(report):
+    from arcade.games import fang_scenery as FS
     assert report["density_gaps"] == 0
     assert 0 < len(VALE["scenery"]) <= F.RULES["scenery_max"]
-    assert VALE["scenery_table"] == F.scenery_table_json()
+    assert report["scenery"]["tris"] <= F.SCENERY_TRIS_MAX
+    assert "scenery_table" not in VALE  # the client reads fangSceneryKinds.json (fang_scenery.export_json)
     uses = F.use_points(VALE)
-    for kind, x, y, yaw, scale in VALE["scenery"]:
-        row = F.SCENERY[kind]
-        assert 0 <= yaw < 360 and 0.5 <= scale <= 1.6
-        if row["h"] * scale > F.TALL_M:  # art 13.3: nothing tall over a use point
-            assert all(math.hypot(x - ux, y - uy) >= F.TALL_CLEAR_M + row["r"] * scale for ux, uy in uses)
+    for row in VALE["scenery"]:
+        kind, x, y, var, yaw, scale = row
+        assert kind in FS.KINDS and 0 <= var < len(FS.KINDS[kind]["variants"])
+        assert 0 <= yaw <= 360 and 1 - FS.SCALE_JITTER - 1e-9 <= scale <= 1 + FS.SCALE_JITTER + 1e-9
+        assert not FS.casts_shade(row)  # tall boulders / ruins are occluders (the server's shade bake)
+        if FS.height(row) > F.TALL_M:  # art 13.3: nothing tall over a use point
+            assert all(math.hypot(x - ux, y - uy) >= F.TALL_CLEAR_M + F.prop_reach(row) for ux, uy in uses)
+    print(f"\nscenery {report['scenery']}")
 
 
 def test_fm4_rejects_a_bare_map():
@@ -438,7 +443,8 @@ def test_fm1_rejects_a_bigger_play_area():
 
 def test_scenery_blocking_props_take_their_cells_off_the_nav_grid():
     nav = F.NavGrid(VALE)
-    blockers = [p for p in VALE["scenery"] if F.SCENERY[p[0]]["blocks_walk"]]
+    from arcade.games import fang_scenery as FS
+    blockers = [p for p in VALE["scenery"] if FS.blocks_walk(p)]
     assert blockers and nav.prop_cells
     for p in blockers:
         assert all(not nav.walk[k] for k in F.prop_cells(nav, p)), p
