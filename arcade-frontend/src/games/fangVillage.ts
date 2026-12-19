@@ -4,7 +4,7 @@
 // rows and footprints (the placement ghost snaps exactly where the server will put it).
 import { spriteCss, type Atlas, type ShopDef, type ShopGroup, type ShopItem } from "./shopLogic";
 import type { Resource } from "./hudLogic";
-import { KIND } from "./fangLogic";
+import { KIND, WEAPONS, type Weapon } from "./fangLogic";
 
 /** The static's kind codes (fang_village.KINDS, same order). */
 export const KINDS = ["wall", "gate", "tower", "torch", "brazier", "bell", "storehouse"] as const;
@@ -12,6 +12,7 @@ export type Kind = typeof KINDS[number];
 export const LABEL: Record<string, string> = {
   wall: "Wall", gate: "Gate", tower: "Watchtower", torch: "Torch", brazier: "Brazier", bell: "Alarm bell",
   storehouse: "Storehouse", settler: "Settler", upgrade: "Stone upgrade",
+  "arm-bow": "Bow", "arm-sword": "Sword", "arm-axe": "Axe", "arm-pike": "Pike",
 };
 const ABOUT: Record<string, string> = {
   wall: "A 4 m log wall. Blocks everyone.",
@@ -23,6 +24,11 @@ const ABOUT: Record<string, string> = {
   storehouse: "Workers deliver here: a nearer one is a shorter trip.",
   settler: "A new worker arrives at the next dawn.",
   upgrade: "The nearest wall or gate turns to stone (more HP).",
+  // N17 Arm row tooltips (game-designer's words)
+  "arm-bow": "Bow: shoots 25 m, mans towers, weak up close",
+  "arm-sword": "Sword: all-round, takes less from claws",
+  "arm-axe": "Axe: big slow blows, best in long fights",
+  "arm-pike": "Pike: reach 3 m, double damage to beasts",
 };
 /** Nav cells (2 m) a kind covers along x before turning (fang_village.FOOT). */
 export const FOOT: Record<Kind, [number, number]> = {
@@ -42,8 +48,23 @@ export const BUILD_SHOP: ShopDef = {
     { key: "torch", hot: "4", placeholder: "ı" }, { key: "brazier", hot: "5", placeholder: "ᐯ" }, { key: "bell", hot: "6", placeholder: "∩" },
     { key: "storehouse", hot: "7", placeholder: "⌂" }, { key: "settler", hot: "8", placeholder: "+" }, { key: "upgrade", hot: "9", placeholder: "▦" },
   ],
+  // N17: the Arm row, click only (no hot key: 1-9 are the buildings', WASD moves): arms your newest follower. Its
+  // pictures are frames arm-<weapon> in the Build atlas (shop.json); until the artist adds them, the glyphs.
+  groups: [{ title: "Arm (your newest follower, at a storehouse)", atlas: "shop", items: [
+    { key: "arm-bow", placeholder: ")", artPending: true }, { key: "arm-sword", placeholder: "†", artPending: true },
+    { key: "arm-axe", placeholder: "ᚠ", artPending: true }, { key: "arm-pike", placeholder: "↑", artPending: true },
+  ] }],
 };
 export const PICK_KEYS: Record<string, string> = Object.fromEntries(BUILD_SHOP.items.map((i) => [i.hot!, i.key]));
+/** N17: the Arm row's tile key per weapon ("arm-pike") and back. */
+export const armKey = (w: Weapon) => `arm-${w}`;
+export const armOf = (key: string): Weapon | null => (WEAPONS as readonly string[]).includes(key.slice(4)) && key.startsWith("arm-") ? key.slice(4) as Weapon : null;
+/** The info slot's arm lines (fx "arm", to you only): s 0 the order ("Ada walks to the storehouse for a pike (20 wood)"),
+ *  s 1 done ("Ada: pike"). `prices`: the static's "arms". */
+export function armLine(e: { n?: string; w?: string; s?: number }, prices?: Record<string, Record<string, number>>): string | null {
+  if (!e.n || !e.w) return null;
+  return e.s ? `${e.n}: ${e.w}` : `${e.n} walks to the storehouse for a ${e.w} (${costLine(prices?.[e.w])})`;
+}
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
 export const ORDERS = [
@@ -81,7 +102,16 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
   const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
   const cost = (k: string): Record<string, number> =>
     k === "settler" ? st?.settler ?? {} : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
-  return BUILD_SHOP.items.map((i) => {
+  const arms = (BUILD_SHOP.groups ?? []).flatMap((g) => g.items).map((i) => {
+    const c: Record<string, number> = st?.arms?.[armOf(i.key) ?? ""] ?? {};
+    const short = shortfall(c, s), poor = !afford(c, s);
+    return {
+      key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
+      parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
+      about: ABOUT[i.key],
+    } as ShopItem;
+  });
+  return [...BUILD_SHOP.items.map((i) => {
     const c = cost(i.key);
     const full = i.key === "settler" && !!v && v.alive + v.settlers >= v.cap;
     const short = shortfall(c, s), poor = !afford(c, s);
@@ -92,7 +122,7 @@ export function buildItems(st: any, v: Village | null): ShopItem[] {
       parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
       about: ABOUT[i.key], full, fullText: full ? "The village is full (villager cap)" : undefined,
     };
-  });
+  }), ...arms];
 }
 
 /** The top bar's stock counters, after the clock and your health (6 slots in all). Keys are the game's own so they

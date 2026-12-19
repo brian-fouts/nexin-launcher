@@ -19,7 +19,7 @@ import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidence
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
 import {
-  BUILD_SHOP, KINDS, LABEL, ORDERS, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
+  BUILD_SHOP, KINDS, LABEL, ORDERS, armLine, armOf, ORDER_KEYS, PICK_KEYS, STOCK_ATLAS, buildItems, buildingRows, firstHint, followAct, footprint, nearest, villageOf, villagerAt,
   type BuildingRow, type Kind, type Village,
 } from "./fangVillage";
 import { canvasSize, sizeCanvas, type GameClient, type GameCtx } from "./types";
@@ -99,6 +99,8 @@ export default function fang(c: GameCtx): GameClient {
     const what = tileAction(k, buildItems(st, village), KINDS);
     if (what === "none") return;
     if (k === "settler") { c.send({ t: "settler" }); return; }
+    const w = armOf(k);
+    if (w) { c.send({ t: "arm", w }); return; } // N17: the server arms your newest follower (no unit id is sent)
     if (k === "upgrade") {
       const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 30);
       if (b) c.send({ t: "upgrade", b: b.bid });
@@ -297,6 +299,8 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "report") sayLine(reportLine(e));
         else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
         else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
+        else if (e.k === "armno" && e.why) say(e.why); // N17: why an Arm click did nothing (hint slot, to you only)
+        else if (e.k === "arm") { const t = armLine(e, st?.arms); if (t) say(t); } // N17: the info lines (to you only)
         else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t); } // 6c: the HUD hint slot, never over the view
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {

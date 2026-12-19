@@ -32,14 +32,39 @@ export const CARRYING = 10, WORKING = 20;
 /** One unit row in the view: [uid, kind, x*10, y*10, angle (deg, ccw from east), state, hp%]. */
 export const ROW = 7;
 
-export interface UnitRow { uid: number; kind: number; x: number; y: number; a: number; state: number; hp: number }
+/** `kind` is the unit's kind (a soldier is KIND.soldier whatever it carries); `code` the row's raw row[1] (N17: a
+ *  soldier's weapon rides in it) and `w` the soldier's weapon. */
+export interface UnitRow { uid: number; kind: number; x: number; y: number; a: number; state: number; hp: number; code?: number; w?: Weapon }
+
+/** N17 soldier weapons: one each. On the wire the weapon is the row's kind code (6 = bow, today's soldier code,
+ *  10 sword, 11 axe, 12 pike; 7-9 are the creature species), so a row stays 7 ints (cto WN1). */
+export type Weapon = "bow" | "sword" | "axe" | "pike";
+export const WEAPONS: readonly Weapon[] = ["bow", "sword", "axe", "pike"];
+export const WEAPON_CODE: Record<Weapon, number> = { bow: 6, sword: 10, axe: 11, pike: 12 };
+const CODE_WEAPON = new Map<number, Weapon>(WEAPONS.map((w) => [WEAPON_CODE[w], w]));
+/** The weapon a row's kind code carries (null: not a soldier). */
+export const weaponOf = (code: number): Weapon | null => CODE_WEAPON.get(code) ?? null;
+/** Is this kind code a soldier (6 or 10-12)? */
+export const isSoldier = (code: number) => CODE_WEAPON.has(code);
+/** The server's blow timing per weapon (fang_village.WEAPONS; seconds x f): `every` between blows, `first` from
+ *  engaging to the first blow (the bow: its loose), `reach` in metres. The attack clip plays over `every` (F2b CA6);
+ *  vitest reads the server's table and checks these are equal. */
+export const WEAPON_TIMING: Record<Weapon, { every: number; first: number; reach: number; window: number }> = {
+  bow: { every: 2.0, first: 1.43, reach: 25.0, window: 2.07 },
+  sword: { every: 1.0, first: 1.0, reach: 2.0, window: 0.6 },
+  axe: { every: 2.0, first: 2.0, reach: 2.0, window: 1.2 },
+  pike: { every: 1.0, first: 1.0, reach: 3.0, window: 0.6 },
+};
 
 /** The view's flat rows as units (metres). */
 export function unitRows(flat: readonly number[] | undefined): UnitRow[] {
   const out: UnitRow[] = [];
   if (!flat) return out;
   for (let i = 0; i + ROW <= flat.length; i += ROW) {
-    out.push({ uid: flat[i], kind: flat[i + 1], x: flat[i + 2] / 10, y: flat[i + 3] / 10, a: flat[i + 4], state: flat[i + 5], hp: flat[i + 6] });
+    const code = flat[i + 1], w = weaponOf(code);
+    const u: UnitRow = { uid: flat[i], kind: w ? KIND.soldier : code, x: flat[i + 2] / 10, y: flat[i + 3] / 10, a: flat[i + 4], state: flat[i + 5], hp: flat[i + 6] };
+    if (w) { u.code = code; u.w = w; }
+    out.push(u);
   }
   return out;
 }
@@ -462,11 +487,23 @@ export const MODEL: Record<number, string> = {
   [KIND.stag]: "red-deer", [KIND.hind]: "red-deer-hind",
   // step 8: bear, boar and wolf are not .glb models: fangBeastView draws them from public/models/fang/*.animal
 };
-/** Every model the game loads (MODEL plus the second worker). */
-export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl"])];
-/** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7). */
-export function modelName(kind: number, uid: number): string {
+/** N17 loader hook (F2b): the model a soldier wears per weapon. Until F2b's four variants are in, every weapon wears
+ *  the one soldier model (the plan's rule: the bow model for all); F2b points each entry at its own model name and adds
+ *  a FALLBACK entry to "fang-soldier", and nothing else changes: the names load at the load gate (MODELS) and an
+ *  actor is re-made only when its row's code moves it to another model (actorSwap). */
+export const WEAPON_MODEL: Record<Weapon, string> = { bow: "fang-soldier", sword: "fang-soldier", axe: "fang-soldier", pike: "fang-soldier" };
+/** Every model the game loads (MODEL, the second worker, the soldiers' weapon variants): all before the first frame. */
+export const MODELS = [...new Set([...Object.values(MODEL), "fang-worker-girl", ...Object.values(WEAPON_MODEL)])];
+/** The model one unit wears: workers alternate man / girl by uid (a mixed village, art 5.7); a soldier its weapon's. */
+export function modelName(kind: number, uid: number, w?: Weapon): string {
+  if (kind === KIND.soldier) return WEAPON_MODEL[w ?? "bow"];
   return kind === KIND.villager && uid % 2 === 1 ? "fang-worker-girl" : MODEL[kind];
+}
+/** cto WC1: re-make an actor only when its row's code changed and that moves it to another model (a re-arm seen);
+ *  the same code, or a weapon that wears the same model, keeps the actor (no new clone, no new draw call). */
+export function actorSwap(a: { code: number; model: string }, u: UnitRow, uid = u.uid): boolean {
+  const code = u.code ?? u.kind;
+  return code !== a.code && modelName(u.kind, uid, u.w) !== a.model;
 }
 /** Model heights (art 5.7: man 1.72 m, girl 1.64 m, soldier 1.76 m); other models stand at their kind's HEIGHT. */
 export const MODEL_HEIGHT: Record<string, number> = { "fang-worker": 1.72, "fang-worker-girl": 1.64, "fang-soldier": 1.76 };

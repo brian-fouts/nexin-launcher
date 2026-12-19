@@ -39,7 +39,7 @@ export async function loadGroupAtlas(game: string, g: ShopGroup): Promise<Atlas>
     const r = await atlasFetch(url);
     if (r.ok && (r.headers.get("content-type") ?? "").includes("json")) {
       const a = await r.json();
-      const bad = atlasProblems(a, keys);
+      const bad = atlasProblems(a, keys, g.items.filter((i) => i.artPending).map((i) => i.key)); // pending: placeholder (fit)
       if (!bad.length) return { ...a, image: atlasImageUrl(url, a.image) };
       console.warn(`${g.atlas} atlas for ${game} not used:`, bad.join("; "));
     }
@@ -174,7 +174,7 @@ export class Shop {
       if (atlas && !f) { // art pending (shopLogic artPendingKeys): the placeholder glyph until the frame lands
         Object.assign(c.pic.style, { width: `${box}px`, height: `${box}px`, fontSize: `${Math.round(box * 0.8)}px`,
           lineHeight: `${box}px`, textAlign: "center", backgroundImage: "none" });
-        c.pic.textContent = this.def.items.find((i) => i.key === k)?.placeholder ?? "";
+        c.pic.textContent = (gi === undefined ? this.def.items : this.def.groups![gi].items).find((i) => i.key === k)?.placeholder ?? "";
         continue;
       }
       if (!atlas || !f) continue;

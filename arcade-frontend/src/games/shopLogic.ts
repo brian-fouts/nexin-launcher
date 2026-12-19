@@ -20,7 +20,8 @@ export interface ShopDef {
    *  scripts/fang-shop-check.mjs measures the rendered boxes in Chrome (zero overlap). */
   bigPics?: boolean;
 }
-export interface ShopGroup { title: string; atlas: string; items: { key: string; placeholder: string }[] }
+/** A group item with `artPending` shows its placeholder glyph until its frame is in the group's atlas (no warning). */
+export interface ShopGroup { title: string; atlas: string; items: { key: string; placeholder: string; artPending?: boolean }[] }
 export const DEFAULT_HINT = "Click an item to buy it";
 
 /** Every game's shop (the tests check each fits at 1280 x 720 and has a sprite per item). */
