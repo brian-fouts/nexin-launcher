@@ -916,7 +916,7 @@ def test_a_refused_placement_tells_only_that_player_why():  # 5-local #3
 # The client's numbers (arcade-frontend/src/games/fangLogic.ts CHOP_REACH, TRUNK, TREE_SINK, modelName), pinned here and
 # in fangChopStands.test.ts; on a full checkout the .ts source is read too.
 FANG_LOGIC_TS = Path(__file__).resolve().parents[3] / "arcade-frontend" / "src" / "games" / "fangLogic.ts"
-CLIENT_REACH = {"fang-worker": (1.08, 0.87), "fang-worker-girl": (0.9, 0.84)}
+CLIENT_REACH = {"fang-worker": (1.35, 0.75), "fang-worker-girl": (0.9, 0.84)}
 CLIENT_TRUNK = {"spruce": (17 * 0.019, 17 * 0.002, 17 * 0.97 + 0.3), "oak": (0.5, 0.36, 4.3), "birch": (0.17, 0.12, 5.8)}
 
 

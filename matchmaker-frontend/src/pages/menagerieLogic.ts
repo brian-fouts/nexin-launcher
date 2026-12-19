@@ -21,8 +21,8 @@ export type VictimSpec = { model: string; height: number; buttons: Record<string
  *  `lying` is the character the cover / drop leaves on the ground (its die end pose, scaled to `height`). */
 export type DragVictim = { id: string; name: string; body: string; lying: string; height: number }
 export const FANG_DRAG_VICTIMS: DragVictim[] = [
-  // TEMPORARY body: the current villager man, rebuilt from the F9 man once the owner OKs his look
-  { id: 'worker', name: 'Villager man (temporary)', body: 'fang-drag-worker', lying: 'fang-worker', height: 1.72 },
+  // F11: re-baked on the F9 body (the villager man's full set)
+  { id: 'worker', name: 'Villager man', body: 'fang-drag-worker', lying: 'fang-worker', height: 1.72 },
   { id: 'girl', name: 'Villager girl', body: 'fang-drag-girl', lying: 'fang-worker-girl', height: 1.64 },
   { id: 'soldier', name: 'Soldier', body: 'fang-drag-soldier', lying: 'fang-soldier', height: 1.86 },
   { id: 'hero', name: 'Hero', body: 'fang-drag-hero', lying: 'fang-hero', height: 1.8 },
@@ -52,7 +52,6 @@ export const FROST_GIANT_TINT = '#E4EEFF'
  * and the asset gate (scripts/art-check.mjs LOOK_CHECKPOINTS). Each names the step that deletes it.
  */
 export const LOOK_CHECKPOINTS: Record<string, string> = {
-  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
   'fang-vampire-s3': 'Of Fire and Fang W3a vampire wings look check (static, idle, walk, run); TEMPORARY: W3b adds every S1 clip and the wing attacks and deletes this entry',
 }
 
@@ -229,8 +228,10 @@ export const CHARACTERS: Creature[] = [
   // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
+  // F11 (brief docs/art/of-fire-and-fang.md "## 11. F11"): the F9 body (Mixamo "Adam", bald, white beard, homespun
+  // tunic) with the man's full clip set, working boots and a tufted beard hem.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: ['chop wood: axe comes over the shoulder into the trunk', 'fill bucket: kneels on one knee, dips, lifts and rises', 'relaxed open hands and a real grip on tools'], labels: FANG_WORK },
+    review: ['new body: older bald man, soft uneven beard, working boots', 'legs stay full and straight in axe swing, build, butcher, mine', 'chop and mine: both hands on the haft, in front', 'carries walk forward, feet planted'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
     review: ['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
@@ -240,11 +241,6 @@ export const CHARACTERS: Creature[] = [
   ...(['bow', 'sword', 'axe', 'pike'] as const).map((weapon): Creature => ({
     id: `fang-soldier-${weapon}`, species: 'human', name: `Soldier with ${weapon === 'axe' ? 'an axe' : 'a ' + weapon} (Of Fire and Fang)`, model: 'fang-soldier', seed: 1,
     weapon, height: weapon === 'pike' ? 2.36 : 1.86, ...(SOLDIER_REVIEW[weapon] ? { review: SOLDIER_REVIEW[weapon] } : {}), labels: { run: 'Jog', ...SOLDIER_LABELS[weapon] } })),
-  // F9 look checkpoint (brief docs/art/of-fire-and-fang.md F9 addendum, owner 2026-12-19): the villager man rebuilt on the
-  // soldier's Adam body (Mixamo "Adam", bald, white beard) in a plain homespun tunic, wool trousers into ankle boots and a
-  // belt, 1.72 m; idle + walk only (LOOK_CHECKPOINTS). The game keeps fang-worker until the full set moves onto it.
-  { id: 'fang-worker-recast', species: 'human', name: 'Villager man, new look (Of Fire and Fang)', model: 'fang-worker-recast', seed: 1, height: 1.72,
-    review: ['new look: older working man, bald with a white beard', 'faded blue tunic, brown wool trousers, ankle boots', 'arms hang relaxed; real hands and boots', 'only stand and walk for now (look check)'] },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     // owner OK 2026-12-19

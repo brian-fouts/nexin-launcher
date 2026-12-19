@@ -400,104 +400,59 @@
   },
   "fang-worker": {
     "attack": {
-      "file": "fang/s5/src/pman/chop.glb",
-      "clip": "chop",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, one-handed axe swing, wind-up above the shoulder"
     },
     "build": {
-      "file": "fang/s5/src/pman/chop.glb",
-      "clip": "chop",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, two mallet strikes, narrow stance"
     },
     "butcher": {
-      "file": "fang/s5/src/pman/chop.glb",
-      "clip": "chop",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, cleaver chop onto the carcass ahead"
     },
     "carry_berries": {
-      "file": "fang/s5/src/pman/boxjog.glb",
-      "clip": "boxjog",
-      "scale": 0.84882,
-      "rate": 0.92,
-      "loop": true
+      "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
     },
     "carry_meat": {
-      "file": "fang/s5/src/pman/carryrun.glb",
-      "clip": "carryrun",
-      "scale": 0.84882,
-      "rate": 0.9048,
-      "loop": true
+      "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
     },
     "carry_stone": {
-      "file": "fang/s5/src/pman/boxjog.glb",
-      "clip": "boxjog",
-      "scale": 0.84882,
-      "rate": 0.92,
-      "loop": true
+      "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
     },
     "carry_water": {
-      "file": "fang/s5/src/pman/boxjog.glb",
-      "clip": "boxjog",
-      "scale": 0.84882,
-      "rate": 0.92,
-      "loop": true
+      "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
     },
     "carry_wood": {
-      "file": "fang/s5/src/pman/boxjog.glb",
-      "clip": "boxjog",
-      "scale": 0.84882,
-      "rate": 0.92,
-      "loop": true
+      "chain": "the F9 walk (fang/workers/F9M/src/walk.glb) at 1.44x, arms re-solved onto the load (F11)"
     },
     "chop": {
-      "file": "mixamo-archive/motions/peasant-man/axe-downward/axe-downward.fbx",
-      "clip": "mixamo.com",
-      "scale": 0.84882,
-      "note": "F4: keyed in Blender on the worker rig (felling cut: planted IK legs, torso turn with lag, axe on a keyed path into the trunk, bit held in the wood). Reference only: Mixamo \"Standing Melee Attack Downward\"/\"Axe Downward\" c9ced340-b96c-11e4-a802-0aaa78deedf9; its crouched legs and lunge are not used. No Hips-Y source match expected."
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, two-handed overhead felling cut, lead hand slides down the haft"
     },
     "die": {
-      "file": "fang/s5/src/pman/die.glb",
-      "clip": "die",
-      "scale": 0.84882
+      "chain": "Mixamo Dying (Adam), hips drift scaled to 0.35 (F11)"
     },
     "fill": {
-      "file": "mixamo-archive/motions/peasant-man/kneel-down/kneel-down.fbx",
-      "clip": "mixamo.com",
-      "scale": 0.84882,
-      "note": "F4: timing and torso from Mixamo \"Kneeling Down\" c9c8ac04-b96c-11e4-a802-0aaa78deedf9 (forward to kneel, backward to rise); hips height, IK legs (rear knee on the ground), lean and arms to the bucket bail keyed in Blender."
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, dips the bucket into the water ahead"
     },
     "hit": {
-      "file": "fang/s5/src/pman/hitgut.glb",
-      "clip": "hitgut",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, struck in the stomach, doubles over, recovers"
     },
     "idle": {
-      "file": "fang/s5/src/pman/idle--skin.glb",
-      "clip": "idle--skin",
-      "scale": 0.84882
+      "file": "fang/workers/F9M/src/idle.glb",
+      "clip": "idle",
+      "scale": 0.9811
     },
     "mine": {
-      "file": "fang/s5/src/pman/chop.glb",
-      "clip": "chop",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, two-handed pickaxe strike"
     },
     "pick": {
-      "file": "fang/s5/src/pman/pickhigh.glb",
-      "clip": "pickhigh",
-      "scale": 0.84882
+      "chain": "keyed by hand 2026-12-19 (F11) on the F9 body: hip-bend IK over planted feet, picks twice into the hip basket"
     },
     "run": {
-      "file": "fang/s5/src/pman/runstd.glb",
-      "clip": "runstd",
-      "scale": 0.84882,
-      "rate": 0.88,
-      "loop": true
+      "chain": "Mixamo Run (Adam), spine leaned back 14 deg, hips raised 3.5 cm with leg IK (F11)"
     },
     "walk": {
-      "file": "fang/s5/src/pman/walkpro.glb",
-      "clip": "walkpro",
-      "scale": 0.84882,
-      "rate": 1.1333,
+      "file": "fang/workers/F9M/src/walk.glb",
+      "clip": "walk",
+      "scale": 0.9811,
       "loop": true
     }
   },
@@ -712,19 +667,6 @@
       "file": "fang/soldier/F2a-R/src/mixamo-on-rig.glb",
       "clip": "walk",
       "scale": 1,
-      "loop": true
-    }
-  },
-  "fang-worker-recast": {
-    "idle": {
-      "file": "fang/workers/F9M/src/idle.glb",
-      "clip": "idle",
-      "scale": 0.9811
-    },
-    "walk": {
-      "file": "fang/workers/F9M/src/walk.glb",
-      "clip": "walk",
-      "scale": 0.9811,
       "loop": true
     }
   }

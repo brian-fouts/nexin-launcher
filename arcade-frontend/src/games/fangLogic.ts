@@ -580,12 +580,12 @@ export const MODEL_HEIGHT: Record<string, number> = { "fang-worker": 1.72, "fang
 export const heightFor = (kind: number, model: string) => MODEL_HEIGHT[model] ?? HEIGHT[kind] ?? 1.8;
 
 /** F4 felling cut (art 2026-12-18, CA6; frame / 30 fps): the axe bit meets the trunk 0.50 s into `chop` for both
- *  bodies, `ahead` m in front of the root on its facing line, `up` m above the ground. The chopper is drawn standing
+ *  bodies (the man re-measured on his F11 body, 2026-12-19: 1.35 m ahead, 0.75 m up), `ahead` m in front of the root on its facing line, `up` m above the ground. The chopper is drawn standing
  *  ahead + trunk radius from the nearest map tree, facing it (chopStand), so the bit lands on the bark. The server's
  *  work spot (a gather slot by the wood node) and its timings stay its own: this is a draw offset only. */
 export const CHOP_CONTACT_S = 0.5;
 export const CHOP_REACH: Record<string, { ahead: number; up: number }> = {
-  "fang-worker": { ahead: 1.08, up: 0.87 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 },
+  "fang-worker": { ahead: 1.35, up: 0.75 }, "fang-worker-girl": { ahead: 0.9, up: 0.84 },
 };
 /** The chop trees are listed out to CHOP_TREE_NEAR m past a wood node's outermost gather slot (SLOT_M 2 x 4 rings,
  *  fang_village). A chopper is drawn at the nearest free trunk side within CHOP_DRAW_MAX m of its server spot (cto:
@@ -697,7 +697,8 @@ export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${c
  *  "all of the carrying animations seem to walk in place"). Clips not listed keep clipRate / the time factor. */
 const CARRIES = (v: number) => Object.fromEntries(["wood", "stone", "water", "berries"].map((l) => [`carry_${l}`, v]));
 export const CLIP_SPEED: Record<string, Record<string, number>> = {
-  "fang-worker": { walk: 1.49, run: 3.06, ...CARRIES(2.06), carry_meat: 2.27 },
+  // man F11 (2026-12-19): the F9 body's clips, planted foot measured on the game LOD
+  "fang-worker": { walk: 1.4, run: 2.67, ...CARRIES(1.97), carry_meat: 1.97 },
   // girl F8 loaded walks (2026-12-19): 0.70 m steps at 3 steps/s, planted foot measured 2.20 m/s (heel lifts at push-off)
   "fang-worker-girl": { walk: 1.69, run: 1.87, ...CARRIES(2.2), carry_meat: 2.2 },
   "fang-hero": { run: 2.86 },

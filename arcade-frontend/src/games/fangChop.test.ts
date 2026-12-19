@@ -1,5 +1,5 @@
-// Of Fire and Fang F4 (CA6): the villager felling cut meets the trunk. The F4 clip's contact (0.50 s, man 1.08 m ahead
-// 0.87 m up, girl 0.90 m / 0.84 m) and the chopper's draw stand at the nearest map tree, for both bodies.
+// Of Fire and Fang F4 (CA6): the villager felling cut meets the trunk. The F4 clip contact (0.50 s; the man 1.35 m ahead
+// 0.75 m up on his F11 body, girl 0.90 m / 0.84 m) and the chopper's draw stand at the nearest map tree, for both bodies.
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { buildBirch, buildOak, buildSpruce } from "../art/fangTrees";
@@ -39,9 +39,9 @@ function builtRadius(trunk: THREE.BufferGeometry, y: number): number {
 }
 
 describe("F4 chop contact (CA6)", () => {
-  it("the F4 clip's numbers: contact 0.50 s for both, man 1.08 / 0.87 m, girl 0.90 / 0.84 m", () => {
+  it("the F4 clip's numbers: contact 0.50 s for both, man 1.35 / 0.75 m (F11 body), girl 0.90 / 0.84 m", () => {
     expect(CHOP_CONTACT_S).toBe(0.5);
-    expect(CHOP_REACH["fang-worker"]).toEqual({ ahead: 1.08, up: 0.87 });
+    expect(CHOP_REACH["fang-worker"]).toEqual({ ahead: 1.35, up: 0.75 });
     expect(CHOP_REACH["fang-worker-girl"]).toEqual({ ahead: 0.9, up: 0.84 });
   });
 
@@ -49,7 +49,7 @@ describe("F4 chop contact (CA6)", () => {
     const kits = { spruce: buildSpruce(7, 17), oak: buildOak(11, 14), birch: buildBirch(5, 12) };
     for (const kind of KINDS) {
       const trunk = kits[kind].trunk;
-      for (const h of [0.84, 0.87]) {
+      for (const h of [0.75, 0.84]) {
         const built = builtRadius(trunk, h + TREE_SINK);
         expect(Math.abs(trunkRadius(kind, 1, h) - built), `${kind} at ${h} m`).toBeLessThan(0.02);
       }
@@ -82,7 +82,7 @@ describe("F4 chop contact (CA6)", () => {
     const m = { x: 0, y: 0, a: 0 }, g = { x: 0, y: 0, a: 0 };
     chopStand(2, 0, "fang-worker", [tree], m);
     chopStand(2, 0, "fang-worker-girl", [tree], g);
-    expect(m.x - g.x).toBeCloseTo(0.18 + trunkRadius("spruce", 1, 0.87) - trunkRadius("spruce", 1, 0.84), 6);
+    expect(m.x - g.x).toBeCloseTo(1.35 - 0.9 + trunkRadius("spruce", 1, 0.75) - trunkRadius("spruce", 1, 0.84), 6);
   });
 
   it("the nearest tree wins; a worker inside a trunk is stepped out; no tree or no reach: no stand", () => {
@@ -90,8 +90,8 @@ describe("F4 chop contact (CA6)", () => {
     const out = { x: 9, y: 9, a: 9 };
     expect(chopStand(0, 0, "fang-worker", [far, near], out)).toBe(CHOP_CONTACT);
     expect(out.a).toBeCloseTo(0, 9); // faces east, the birch
-    expect(chopStand(1, 0, "fang-worker", [near], out)).toBe(CHOP_CONTACT);
-    expect(Math.hypot(out.x - 1, out.y)).toBeGreaterThan(1.08);
+    expect(chopStand(1.2, 0, "fang-worker", [near], out)).toBe(CHOP_CONTACT); // 0.2 m off the trunk centre: stepped out within CHOP_DRAW_MAX
+    expect(Math.hypot(out.x - 1, out.y)).toBeGreaterThan(1.35);
     const keep = { x: 9, y: 9, a: 9 };
     expect(chopStand(0, 0, "fang-worker", [], keep)).toBe(CHOP_NONE);
     expect(chopStand(0, 0, "fang-hero", [near], keep)).toBe(CHOP_NONE);

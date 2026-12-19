@@ -55,8 +55,8 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     expect(CLIP_RULE_EXCEPTIONS).toEqual({})
   })
 
-  it('look checkpoints are temporary: fang-worker-recast (F9) and fang-vampire-s3 (W3a) name the step that deletes them, and they move', () => {
-    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast', 'fang-vampire-s3'])
+  it('look checkpoints are temporary: fang-vampire-s3 (W3a) names the step that deletes it, and it moves (F11 deleted fang-worker-recast)', () => {
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-vampire-s3'])
     for (const [id, why] of Object.entries(LOOK_CHECKPOINTS)) {
       expect(why, id).toMatch(/TEMPORARY: (the F9 full set|W3b) .* deletes this entry/)
       const c = creatures.find((x) => x.id === id)!
