@@ -2846,6 +2846,40 @@ drag-body/hold/cover/drop, side/front/game; A2/A3 not done): FAIL fix=artist.**
   - I review the next round from these Menagerie recordings (side, front, game), with the victim in frame. The
     victim's secondary pitch and bob (G4) is the game-dev's part and is checked in the local match.
 
+**F6 fix round 1 review (art-director, 2026-12-19, branch art/f6-drag 12b61fbb; recordings `scratchpad/f6/rec7`,
+all victims, side/front/game): FAIL fix=artist. One round left.**
+- **Fixed, keep:**
+  - cover kneels in place for 2.93 s, scraping, then the body sinks;
+  - drag pelvis raised, torso back, shoulder tug;
+  - Menagerie picker, 4 m demo, collar-grip worker gone.
+- **Deviation rulings:**
+  - **0.94 m grip height: rejected as built.** The arms only "hang vertical" because the grip sits over his own
+    pelvis. Height 0.80-0.90 m is allowed once the grip is out in front (below).
+  - **Hero 0.84 m:** fine inside that range.
+  - **Straddle and the victim passing between his feet: rejected.** It is the cause of the worst flaw.
+- **What is wrong, worst first:**
+  1. **The victim is in his crotch, not at arm's length** (all victims, Drag body and Drag hold, every frame
+     0.20-1.20 s).
+     - Side: the man's torso stands almost upright through the vampire's shins. Front: the victim's bald head sits
+       in his groin, his hands clasped round the victim's face. The girl's skirt cone and the hind/stag bodies are
+       wedged between his straddled legs (`check.png`).
+     - It reads as straddling or riding the body, not dragging it by the arms. From the game camera (4 m demo
+       0.93-4.07 s) the victim is hidden under him most of the time.
+     - Fix:
+       - Grip midpoint 0.55-0.70 m ahead of his pelvis, arms angled forward and down, elbows nearly straight.
+       - Victim's head at least 0.15 m ahead of his leading toe in every frame; no victim vertex inside his leg
+         volume. Measure and report both.
+       - Feet back to normal width (no straddle), since nothing passes between them.
+  2. **Victim poses are sitting up, not dragged** (man, girl, soldier, hero).
+     - Arms straight overhead to the wrists, the head about 0.55-0.65 m below the grip.
+     - Shoulders 35-55 cm off the ground, spine sloping 25-40° down to the hips on the ground, heels toes-up.
+     - Not a torso near vertical with the hands at the face.
+     - Deer: hocks in his hands out in front, the body sloping away from him, never under his hips.
+  3. **Drop body pops** (side 0.27 -> 0.33 s): the body folded under him swaps to a lying body about 0.8 m away.
+     Once item 1 is fixed, the swap must move the body ≤ 10 cm (G6 rule).
+- **Next review:** the same recordings (all victims, side/front/game, worker hold/cover/drop/4 m demo), plus the
+  measured gap numbers from item 1.
+
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 
 **The ask (owner, live 4b231d28b9c0):** "the hero is holding his axe upside down". Applies to `fang-hero` only (full
