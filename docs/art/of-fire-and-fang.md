@@ -5717,3 +5717,134 @@ Done means:
   the forest.
 - For step 10: at night under the canopy the hero is near black on near-black ground (forest-night). The cut works.
   Moonlight on the floor is step 10's job.
+
+## 15. Villagers grip their tools (owner feedback 2026-12-19-b, plan step 15; art-director brief 2026-12-20)
+
+**Owner, word for word** (all on the live `fang-worker`, Menagerie):
+- Butcher: "the axe is backwards"; "the hand is wrapped the wrong way"; "same feedback as building. the offhand
+  needs to be holding the work".
+- Mine stone: "the right hand isn't gripping the pick. its on the wrist".
+- Build: "building can be 1 handed but the offhand needs to be facing down like it is holding the work".
+
+**What the live man does today** (my recording, live Menagerie, side + game camera, 15 fps,
+2026-12-20; same clips on the girl, who shares the set):
+- **Butcher** (bent 80° at the hips): a long one-handed chop that lands about 1.2 m ahead at shin height, the arm
+  at full stretch. The axe head's bit points **up/back** at the bottom of the stroke (the poll leads), and the haft
+  runs out of the fist on the thumb side toward the body, so the fist is wrapped the wrong way round it. The off
+  hand hangs in front of the knee, **palm up**, under the tool hand, touching nothing.
+- **Mine stone** (upright, two-handed overhead pick): at the top of the wind-up (t ~4.9 s) the left hand is on the
+  haft above the head and the **right hand sits at the left wrist / under the chin**, not on the haft. At the
+  strike the point lands in the ground about 1.3 m ahead.
+- **Build** (bent at the hips): a one-handed mallet tapping about 1 m ahead at knee height; the off hand hangs
+  **palm up** in front of the knee, under the mallet hand.
+- Legs, boots and body volume are F11's and are fine: this step does not touch them.
+
+### Scope
+
+- Bodies: `fang-worker` (man, F11 body) and `fang-worker-girl` (owner-approved 2026-12-20). Both, same rules,
+  scaled to each. If a recast of either appears, it gets the same keys and gates.
+- Clips: `butcher`, `mine`, `build` only. Every other clip stays bit-identical (`chop`, `attack`, carries, idle,
+  gaits, hit, die, fill, pick, the drag victim). `fang-soldier*` and `fang-vampire*` are not touched (another session
+  owns them).
+- G15: pose and prop-bone keys only. No new bones, meshes, materials or textures; tris and texture memory within
+  ±2 %. If a clip's current Mixamo source cannot reach the contact point without breaking F11's leg gates, a
+  different Mixamo source clip may replace it (e.g. a kneel-and-chop or kneeling hammering clip): Mixamo only,
+  never in git, recorded in `art-sources.json`.
+
+### Contact points (per job; in the body's root frame, facing +Z; numbers for the man, girl scaled by 1.64/1.72)
+
+| Job | The work | Contact (tool's striking point at the hit frame) | Off hand |
+|---|---|---|---|
+| butcher | a kill lying on the ground in front of him (deer/boar body, top of the carcass ~0.20-0.35 m high) | 0.55-0.75 m ahead, 0.15-0.35 m up, within 0.15 m of the centre line | palm-down on the carcass, 0.15-0.30 m to the left of and 0.05-0.20 m behind the blade's landing point, 0.15-0.35 m up, still (moves <= 3 cm) through the stroke |
+| build | a wall/building site: a plank or post at site height | 0.50-0.70 m ahead, **0.45-0.75 m up** (bent over or on one knee), the mallet face square to the work | palm-down on the work, 0.15-0.30 m left of the strike, same height ±5 cm, still (<= 3 cm) through the stroke |
+| mine | the rock face of a stone node | 0.90-1.20 m ahead, 0.30-0.80 m up (the point goes into a face, not into flat ground at the feet) | both hands on the haft (no off hand) |
+
+The game-dev may use these to stand the worker at the kill / site / rock as `chopStand` does for trees; if no
+stand exists for a job, the clip still reads right on its own in the Menagerie (the hand pressing an unseen
+carcass/plank at the right height, as a mime would).
+
+### Look and motion
+
+**Butcher (one-handed hand axe / cleaver, as today).** Bent at the hips or down on one knee over the kill (F11
+leg rules hold; kneeling is welcome: a real butcher kneels at a carcass). Short, controlled chops from about
+shoulder height down to the carcass, not a full-arm swing to the far ground:
+- Right hand closes round the haft near its butt: fingers wrap the haft and the haft leaves the fist **toward the
+  head of the axe on the thumb side and the butt on the little-finger side** (the "hammer grip"); no haft passes
+  through the back of the hand or the wrist.
+- The **bit faces the work**: at contact the edge points down into the carcass (edge normal within 30° of straight
+  down / toward the contact point), the poll up. Through the whole stroke the bit leads the swing, never the poll.
+- Left hand palm-down on the carcass at the contact table spot, fingers spread a little, wrist low; it stays there
+  through every stroke (the "holding the work" read). It may shift a few cm between strokes, never lift to the
+  chest or hang.
+- Head looks at the work; shoulders follow the chop (secondary motion: the torso dips into each blow, the off
+  shoulder carries a little of it).
+
+**Build (one-handed mallet, as today).** Bent over the site or on one knee:
+- Right hand: the same hammer grip on the mallet haft; the striking face square to the work at contact.
+- Left hand palm-down on the plank/post at the table spot, holding it; still through the taps.
+- Short taps from about head height down, wrist and elbow working, not a full-arm swing.
+
+**Mine stone (two-handed pick, as today, upright, feet about shoulder width).**
+- Both hands close on the haft every frame: left (lead) hand near the head at the top of the wind-up, right hand
+  on the haft below it (>= 8 cm apart on the haft at the top, never hand on wrist), the lead hand sliding down to
+  the right at the strike (F10 G8 as written).
+- Haft and hands stay in front of the face/shoulder (F10 G6/G7; F11 L8: hands >= 2 cm off the head mesh).
+- The point goes into the rock face at the contact table height, point first (pick point leads, not the flat).
+
+**Everything else** as F10/F11: no limb through body or head, no loop-seam pop, planted feet do not slide,
+blends into and out of Stand still clean. Palette, materials, lighting unchanged. Credits unchanged (no new
+source unless a Mixamo clip is swapped: then add it to `art-sources.json`).
+
+### Measured gates (numbers gate the PASS; the recordings confirm: F10 rule)
+
+Measured as F10/F11 measure (the exported GLB the page loads, three.js skinning, ground snap, every 30 fps frame,
+loop wrap, blends into and out of Stand still from the end and from every 1/15 s point). Per body and clip, worst
+value and its frame. Each gate also gets a vitest in `fangWeapons.test.ts` / `fangChop.test.ts` (plan step 15),
+checked on fixed sampled frames (not per frame in the game: CTO G15).
+
+| Gate | Clips | Pass |
+|---|---|---|
+| GR1 hand on haft | all three | each gripping hand's palm centre within 2 cm of the haft axis and between butt and head, every frame |
+| GR2 wrap direction | all three | the vector from the palm to the tool head points from the hand's little-finger side to its thumb side (dot with the hand's thumb axis >= +0.5) every frame; today's butcher must fail |
+| GR3 two separate hands | `mine` | both hands on the haft (GR1), palm centres >= 8 cm apart along the haft every frame from wind-up to recover; no hand within 4 cm of the other's wrist; today's mine must fail |
+| GR4 edge faces the work | `butcher` (bit), `build` (mallet face), `mine` (point) | at contact the edge/face/point direction is within 30° of the direction to the contact point; the bit leads the swing in every frame of the downstroke (never the poll); today's butcher must fail |
+| GR5 contact | all three | striking point at the hit frame inside the contact table box for that job and body |
+| GR6 off hand holds the work | `butcher`, `build` | off-hand palm normal points down (world y <= -0.7) and the palm centre is inside the table box, every frame of the loop; it moves <= 3 cm across the loop; today's butcher and build must fail |
+| F10 G6-G8, G10; F11 L1-L9 | all three | as written (legs, feet, limbs clear, tool present); unchanged clips bit-identical |
+| Budget | both GLBs | tris and texture memory within ±2 % (G15), no new bones/meshes/materials, <= 30 keys/s, art-check and art-budget pass |
+
+If a gate passes today's file where this table says it must fail, fix the gate before the clip.
+
+### Recordings (artist sends them with the gate table; I record my own for the review)
+
+Local build (`--base http://localhost:4173`, muted, via `scripts/harness.sh`):
+`art-motion.py fang-worker <out> --views side,front,game --only "Butcher,Mine stone,Build"` and the same for
+`fang-worker-girl`, plus `--views game --headings 8` for the three clips on both bodies. Single frames at each
+contact and at the top of each wind-up, close (hands filling the frame), for the owner's notes.
+
+### Menagerie
+
+- `fang-worker`: review flags stay until the owner OKs; add "butcher: axe edge faces the work, off hand holds the
+  carcass", "mine stone: both hands on the pick haft", "build: off hand holds the work, palm down".
+- `fang-worker-girl` (owner OK 2026-12-20): re-flagged for these three clips only, with the same three plain notes.
+
+### What stays temporary
+
+Nothing new. There is no carcass, plank or rock in the Menagerie for the hands to rest on (G15: no new meshes);
+the clip mimes it at the table spot. A prop to work on in the Menagerie is a later wish, not this step.
+
+### Done means (art-director: gate table + side/front/game recordings of both bodies; then the owner live)
+
+1. GR1-GR6 PASS on both shipped GLBs; each "today must fail" fixture fails; F10/F11 gates still pass; budgets hold.
+2. Butcher, every heading: the edge of the axe chops down into the spot in front of his knees, bit first; the
+   fingers wrap the haft the right way (no haft out of the back of the fist); the off hand rests palm-down on the
+   carcass spot and stays there. A player reads "he is cutting up a carcass", not "he chops the air".
+3. Build, every heading: one-handed mallet taps square onto the work at site height; the off hand palm-down
+   holding the work, still.
+4. Mine stone, every heading: both hands close on the pick haft, every frame; the right hand is never on the left
+   wrist; the point goes into a rock face ahead at knee-to-waist height.
+5. Both bodies the same way (girl scaled), no body/head clipping, no loop-seam pop, no foot slide, clean blends
+   into and out of Stand still.
+6. Nothing else changed: other clips bit-identical; soldier and vampire files untouched.
+7. Verdict at best `RESULT: PASS (pending owner motion check)`; the owner checks the three clips live in the
+   Menagerie.
