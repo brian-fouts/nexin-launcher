@@ -83,7 +83,6 @@ const FANG_BEAST_REVIEW: Record<BeastKind, string[]> = {
 }
 /** What every Of Fire and Fang creature shows besides its look and attack. */
 // AS5 transitions (owner: "stand up on hind legs to gallop.. this isn't how bears walk")
-const DEER_GRAZE_UP_REVIEW = 'Graze, head up: lifts the head from grazing in 0.6 s'
 const FANG_DROP_REVIEW = 'Stand up (hind legs), then Drop to all fours: forepaws land one by one'
 const FANG_GETUP_REVIEW = 'Lie or Sleep, then Get up (roll): belly down, front up first, then hind legs'
 const FANG_BEAST_COMMON = ['Enchanted: darker and greyer, dull red eyes', 'dies and lies down on its side, flat on the ground', 'gets up by rolling upright, then pushing up']
@@ -192,7 +191,7 @@ export const CHARACTERS: Creature[] = [
   // Flintlock directional legs (brief AD5): run_back / run_left / run_right / walk_back / walk_left / walk_right are gaits
   // that move her backwards or sideways along the path while she faces ahead (menagerieGait.ts DIRECTIONAL_GAITS).
   // `walk` is the same rifle pack's Walk Forward (AD5 ruling 2), so the four walks are one stride family.
-  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: ['hip strings swing in the fall and settle on the thigh', 'hip strings hang and trail when walking or running'], prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
+  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
     labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land',
       run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right', walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' } },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
@@ -232,7 +231,8 @@ export const CHARACTERS: Creature[] = [
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
-    review: ['arms no longer clip through the coat', 'axe held the right way up, edge first in the swing', 'sash and hat band in the player colour'], labels: { run: 'Jog', attack: 'Axe swing' } },
+    // owner OK 2026-12-19 (look, axe, colours); more moves likely needed later
+    labels: { run: 'Jog', attack: 'Axe swing' } },
   // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
@@ -254,9 +254,11 @@ export const CHARACTERS: Creature[] = [
     review: ['new look: older working man, bald with a white beard', 'faded blue tunic, brown wool trousers, ankle boots', 'arms hang relaxed; real hands and boots', 'only stand and walk for now (look check)'] },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
-    review: ['idle flicks ears and tail and turns the head', 'attacks with an antler butt: head down, lunge, toss', 'antlers rest on the ground when he dies', DEER_GRAZE_UP_REVIEW], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
+    // owner OK 2026-12-19
+    labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
   { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
-    review: ['bigger raised ears and a slimmer neck', 'idle flicks ears and turns the head', 'rears and strikes down with the forelegs', DEER_GRAZE_UP_REVIEW], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+    // owner OK 2026-12-19
+    labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
   // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
   // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
   ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,

@@ -33,9 +33,10 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
-    expect(ALL.find((c) => c.id === 'gunner')!.review!.join(' ')).toMatch(/hip strings/)
-    expect(search(ALL, 'hip strings').map((c) => c.id)).toEqual(['gunner']) // the bullets are searched too
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast'])
+    // gunner: owner OK 2026-12-19 (hip strings), flag removed
+    expect(ALL.find((c) => c.id === 'gunner')!.review).toBeUndefined()
+    expect(search(ALL, 'no red on the arrow').map((c) => c.id)).toEqual(['archer']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
@@ -425,7 +426,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     for (const id of ['fang-hero', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-worker-girl']) {
       const c = CHARACTERS.find((x) => x.id === id)!
       expect(c, id).toMatchObject({ model: id })
-      if (id === 'fang-vampire') expect(c.review, id).toBeUndefined() // owner OK 2026-12-19
+      if (['fang-vampire', 'fang-hero', 'red-deer', 'red-deer-hind'].includes(id)) expect(c.review, id).toBeUndefined() // owner OK 2026-12-19
       else expect(c.review, id).toBeTruthy()
       const have = clips[id]
       expect(have.some((n) => ['walk', 'run', 'gallop'].includes(n)), id).toBe(true) // move
