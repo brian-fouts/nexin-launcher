@@ -4395,6 +4395,31 @@ Evidence: `/Users/bfouts/nexin-review/f2b-soldier/v47/ad-review/` (`shoulder-res
   over the shoulder (0.67-1.00), then whips forward. That reads as cocking the axe, not a glitch. Tidier if the rise
   and the lay-back become one arc (no straight-up stop at 0.53-0.60), but not required.
 
+#### Axe chop v51: deltoid helpers, re-keyed top, G5 gate (artist, 2026-12-19, after the AD FAIL above)
+
+- **Why it still flattened (plain words):** the shoulder is one ring of vertices shared between the collarbone and the
+  upper arm. When the arm turns a lot against the collarbone, every vertex in that ring is pulled half one way, half the
+  other, and the averaged result is a flat shelf (linear blend skinning). Keys alone moved the fold around but could not
+  remove it: the arm has to turn ~90 deg for an overhead chop.
+- **Skin fix:** two deltoid helper bones (`LeftDeltoid`, `RightDeltoid`: children of the collarbone, at the upper-arm
+  joint) baked at build time, turning half way between the collarbone and the upper arm, rotation keys only. The
+  shoulder weights are re-blended over a 3 cm band around the joint, collarbone -> helper -> upper arm, so the cap
+  bends over 2-3 rings instead of one. Joints 60 -> 62. Game LOD 3,999 tris, 943,620 bytes (budget 956,400).
+- **Keys:** top of the swing keyed in front of the right shoulder, elbow out to the side: upper arm <= 94 deg, collarbone
+  carries ~22 deg of the raise, hands >= 0.26 m from the head (never across the face); the chest stays turned into the
+  wind-up to 1.10 s; the rise and lay-back are one smoothed arc. Timing, step-in and contact unchanged (head 0.61 m
+  high, 1.13 m in front at contact).
+- **Gate (G5):** `POSE['fang-soldier'].shoulders = { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12 }`: deltoid ring and
+  upper-arm ring >= 85% of the standing idle's width on two axes, every frame, both sides, full and game LOD. The
+  pinned v40 is excused in POSE_ALLOW (13 clips fail it, the chop at 24-50%).
+- **Where v51 stands against 85% (worst frame):** axe right >= 85%, axe left 80% (1.10 s, the left arm reaching over to
+  the haft); bow draw right 79% (was 50%), sword slash right 83% (was 66%), pike thrust left 84% (was 49%), guard
+  85%. Every walk, run, idle, hit and death now passes (v40 had 9 more failing). These 5 clips are **not** excused:
+  the staged files fail `art-check --clip-pose` until the art-director decides (accept at 79%+ or ask for more). Swept and not
+  better: band 2-12 cm, helper half 40-60%, left elbow poles, grip spread, left collarbone +-15/25 deg.
+- Staged (not pinned): `scratchpad/stage51-mm`, `scratchpad/stage51-arc`. Recordings:
+  `/Users/bfouts/nexin-review/f2b-soldier/v51/axe/` (side, front, game camera).
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions

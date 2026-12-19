@@ -1,8 +1,9 @@
 // Tests for the shoulders rule in scripts/art-pose.mjs (Of Fire and Fang owner 2026-12-19, live Menagerie: "soldier axe
 // swing is terrible. the shoulder still collapses"). Builds a tiny skinned torso GLB: Hips -> Spine2 -> Neck and, per
 // side, Shoulder (clavicle) -> Arm -> ForeArm, with a shoulder cap weighted half clavicle, half upper arm (as the soldier's
-// skin is) and an upper-arm ring on the arm. Raising the arm overhead on the upper-arm joint alone folds the cap (fails);
-// raising it 80 deg with the clavicle turning along keeps the shoulder (passes); a hunched clavicle fails on the height drop.
+// skin was before its deltoid helpers) and an upper-arm ring on the arm. Widths are measured against the standing rest (the
+// idle clip's first frame). Raising the arm overhead on the upper-arm joint alone folds the cap (fails); raising it 80 deg
+// with the clavicle turning along keeps the shoulder (passes); a hunched clavicle fails on the height drop.
 // Run: node scripts/tests/test_art_shoulders.mjs   (plain Node, nothing committed)
 import fs from 'fs'
 import os from 'os'
@@ -62,10 +63,10 @@ function torsoGlb(clips) {
 }
 
 const T = fs.mkdtempSync(path.join(os.tmpdir(), 'art-shoulders-'))
-const run = (name, clips) => { const f = path.join(T, `${name}.glb`); fs.writeFileSync(f, torsoGlb(clips)); return checkShoulders(loadModel(f), POSE['fang-soldier'].shoulders) }
+const run = (name, clips, rest = 'idle') => { const f = path.join(T, `${name}.glb`); fs.writeFileSync(f, torsoGlb(clips)); return checkShoulders(loadModel(f), POSE['fang-soldier'].shoulders, rest) }
 try {
   const r = POSE['fang-soldier']?.shoulders
-  check('the soldier is gated on its shoulders', r && r.cap > 0 && r.arm > 0 && r.neck > 0 && r.drop > 0, JSON.stringify(r))
+  check('the soldier is gated on its shoulders', r && r.width >= 0.85 && r.arm > 0 && r.neck > 0 && r.drop > 0, JSON.stringify(r))
   let f = run('still', { idle: {} })
   check('a still pose passes', f.length === 0, JSON.stringify(f))
   // right arm raised 80 deg (-Z raises the right arm), 20 of it on the clavicle: the cap bends but keeps its shape
@@ -74,10 +75,13 @@ try {
   // right arm overhead on the upper-arm joint alone: the half-and-half cap folds onto the joint
   f = run('fold', { idle: {}, attack_axe: { RightArm: [0, -170] } })
   check('arm overhead on the upper-arm joint alone fails', f.length > 0 && f.every((x) => x.clip === 'attack_axe'), JSON.stringify(f))
-  check('...named with the side, the measure and the time', f.some((x) => /^right the shoulder cap caves onto the joint \(radius \d+% of bind at t 1\.00 s\)/.test(x.msg)), JSON.stringify(f))
+  check('...named with the side, the measure and the time', f.some((x) => /^right deltoid flattens to \d+% of its rest width \((across|deep), t 1\.00 s\), want >= 85%$/.test(x.msg)), JSON.stringify(f))
   // the clavicle pulled down 40 deg: the whole shoulder drops
   f = run('hunch', { idle: {}, hit: { LeftShoulder: [0, -40] } })
-  check('a dropped shoulder fails on its height', f.some((x) => x.clip === 'hit' && /^left shoulder drops 0\.\d\d m below its bind height/.test(x.msg)), JSON.stringify(f))
+  check('a dropped shoulder fails on its height', f.some((x) => x.clip === 'hit' && /^left shoulder drops 0\.\d\d m below its rest height/.test(x.msg)), JSON.stringify(f))
+  // the reference is the standing idle, not the bind: a character that idles with its arm down is not failed for that
+  f = run('rest', { idle: { RightArm: [-60, -60] }, attack_axe: { RightArm: [-60, -60] } })
+  check('a pose held from the idle passes (measured against the idle)', f.length === 0, JSON.stringify(f))
 } finally { fs.rmSync(T, { recursive: true, force: true }) }
 console.log(fails ? `${fails} failing` : 'all pass')
 process.exit(fails ? 1 : 0)

@@ -44,13 +44,12 @@ export const PLANT_HEIGHT = 0.03
  * out along its prop node's +Y (the grip axis), measured in model space (+Z forward): it travels at least minTravel m
  * from its rearmost point before the contact to the contact (its foremost point), the foremost (the contact) lies in reach [min, max] m at a time in
  * contact [t0, t1] s, and it stays at or below maxY m (shoulder height) on every frame.
- * shoulders (owner 2026-12-19, live: "soldier axe swing is terrible. the shoulder still collapses"; model-wide, every
- * clip, both sides): the skinned mesh (linear blend skinning, as three.js) keeps its shoulders. Measured against the
- * bind pose on the shoulder cap (vertices within 13 cm of the upper-arm joint, not past 5 cm down the arm, at or above
- * the joint, weighted >= 50% to the clavicle + upper arm) and the upper-arm ring (vertices >= 80% on the upper arm, 25-40%
- * down it): cap radius around the joint >= cap (the deltoid does not cave onto the joint), cap-to-ring spacing >= arm
- * (the upper arm does not sink into the shoulder), neck-to-cap spacing >= neck, ring width >= ring, and the cap's height
- * along the chest (Spine2 -> Neck) drops at most drop m below its bind height.
+ * shoulders (owner 2026-12-19, live: "soldier axe swing is terrible. the shoulder still collapses"; AD brief F10 G5;
+ * model-wide, every clip, both sides, full and game LOD): the skinned mesh (linear blend skinning, as three.js) keeps its
+ * shoulders against the character standing at rest (first frame of its idle clip): the deltoid ring (the loop around
+ * the shoulder joint) and the upper-arm ring (20-45% down it) keep >= width of their rest width on two axes across the
+ * bone, the shoulder top stays >= neck of its rest spacing from the neck and >= arm from the upper-arm ring, and drops
+ * at most drop m along the chest.
  */
 export const POSE = {
   mummy: {
@@ -95,7 +94,7 @@ export const POSE = {
   'fang-soldier': {
     floor: -1,
     idle: 'idle_pike',
-    shoulders: { cap: 0.55, arm: 0.4, neck: 0.85, ring: 0.8, drop: 0.12 },
+    shoulders: { width: 0.85, arm: 0.6, neck: 0.85, drop: 0.12 },
     clips: {
       attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
     },
@@ -120,11 +119,13 @@ export const POSE = {
 /** Pose rules excused for one exact file (sha256 -> [rule, clip] pairs), like art-check's ALLOW: a new rule must not
  *  block an art build that still carries the file it was written against (main keeps working with today's art). Each
  *  entry names the step that deletes it; a replaced file must pass. */
+const SOLDIER_V40_SHOULDERS = [['pose-shoulders', 'attack_axe'], ['pose-shoulders', 'attack_bow'], ['pose-shoulders', 'attack_pike'], ['pose-shoulders', 'attack_sword'], ['pose-shoulders', 'die'], ['pose-shoulders', 'die_pike'], ['pose-shoulders', 'guard_sword'], ['pose-shoulders', 'hit'], ['pose-shoulders', 'hit_pike'], ['pose-shoulders', 'run_axe'], ['pose-shoulders', 'run_bow'], ['pose-shoulders', 'run_melee'], ['pose-shoulders', 'run_pike']]
 export const POSE_ALLOW = {
-  // the pinned v40 soldier (full, game): its one-handed axe chop folds the right shoulder (owner 2026-12-19, "the shoulder
-  // still collapses"); excused until the re-keyed two-handed chop is pinned, then delete both entries
-  f1803fd08aa8b85784b34b840c5286f98179534c7269d9b3a6c730b83e4a00a5: [['pose-shoulders', 'attack_axe']],
-  f36ab6dad6d2b0a2083a2ee2bf22bbe8b185e2f319acf185c031f416740fec65: [['pose-shoulders', 'attack_axe']],
+  // the pinned v40 soldier (full, game): skinned without the deltoid helpers, its shoulders fold in the axe chop (owner
+  // 2026-12-19, "the shoulder still collapses") and flatten below the G5 85% in 12 more clips; excused until the
+  // re-keyed, re-skinned soldier is pinned, then delete both entries
+  f1803fd08aa8b85784b34b840c5286f98179534c7269d9b3a6c730b83e4a00a5: SOLDIER_V40_SHOULDERS,
+  f36ab6dad6d2b0a2083a2ee2bf22bbe8b185e2f319acf185c031f416740fec65: SOLDIER_V40_SHOULDERS,
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45
@@ -291,54 +292,85 @@ function skinned(S, world, vs) {
 }
 const vsub = (a, b) => a.map((x, i) => x - b[i]), vlen = (a) => Math.hypot(...a), vdot = (a, b) => a.reduce((t, x, i) => t + x * b[i], 0)
 const mean = (ps) => [0, 1, 2].map((c) => ps.reduce((t, p) => t + p[c], 0) / ps.length)
-/** Shoulder shape per side at one pose: { cap, arm, neck, ring, h } (m), or null if a side has no cap/ring vertices. */
-function shoulderShape(S, model, world, sets) {
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+/** Rotate v by the rotation part of the 4x4 column-major matrix m. */
+const rot = (m, v) => [0, 1, 2].map((r) => m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2])
+/** The width of a ring of points on two axes across its bone (max - min along each). */
+const extents = (ps, e1, e2) => [e1, e2].map((e) => { const d = ps.map((p) => vdot(p, e)); return Math.max(...d) - Math.min(...d) })
+/** Shoulder shape per side at one pose: the deltoid ring's width on two axes across the joint (the bind frame carried
+ *  halfway between the clavicle and the upper arm), the upper-arm ring's width on two axes across the upper arm, the
+ *  neck-to-shoulder-top and shoulder-top-to-upper-arm spacing, and the shoulder top's height along the chest (m). */
+function shoulderShape(S, world, rest, sets) {
   const J = (b) => pos(world[S.joints[S.slot[b]]]), out = {}
   for (const s of ['Left', 'Right']) {
-    const sh = J(s + 'Arm'), el = J(s + 'ForeArm'), nk = J('Neck'), sp = J('Spine2'), ax = unit(vsub(el, sh)), up = unit(vsub(nk, sp))
-    const cap = skinned(S, world, sets[s].cap), ring = skinned(S, world, sets[s].ring), cc = mean(cap), rc = mean(ring)
-    out[s] = {
-      cap: cap.reduce((t, p) => t + vlen(vsub(p, sh)), 0) / cap.length, arm: vlen(vsub(rc, cc)), neck: vlen(vsub(cc, nk)),
-      ring: ring.reduce((t, p) => { const d = vsub(p, rc); return t + vlen(vsub(d, ax.map((x) => x * vdot(d, ax)))) }, 0) / ring.length,
-      h: vdot(vsub(cc, nk), up),
-    }
+    const f = sets[s].frame
+    // a bind direction carried by a bone's rotation from bind to this pose (rest has no scale)
+    const carry = (b, v) => { const m = world[S.joints[S.slot[b]]], m0 = rest[S.joints[S.slot[b]]]; return unit(rot(m, [0, 1, 2].map((c) => vdot(v, [m0[c * 4], m0[c * 4 + 1], m0[c * 4 + 2]])))) }
+    const half = (v) => unit(carry(s + 'Arm', v).map((x, i) => x + carry(s + 'Shoulder', v)[i])) // halfway between clavicle and upper arm
+    const at = (u, v) => { const a = unit(u), b = unit(vsub(v, a.map((x) => x * vdot(v, a)))); return [b, cross(a, b)] }
+    const [d1, d2] = at(half(f.ax), half(f.e1)), [r1, r2] = at(carry(s + 'Arm', f.ax), carry(s + 'Arm', f.e1))
+    const nk = J('Neck'), up = unit(vsub(nk, J('Spine2')))
+    const top = skinned(S, world, sets[s].top), cap = skinned(S, world, sets[s].cap), ring = skinned(S, world, sets[s].ring), tc = mean(top), rc = mean(ring)
+    out[s] = { cap: extents(cap, d1, d2), ring: extents(ring, r1, r2), neck: vlen(vsub(tc, nk)), arm: vlen(vsub(rc, tc)), h: vdot(vsub(tc, nk), up) }
   }
   return out
 }
-/** The shoulders rule over every clip: failures [{ clip, msg }] (worst frame per side and measure). */
-export function checkShoulders(model, r) {
+/** Per clip and side, the worst frame of each shoulder measure as a fraction of the standing rest (h: metres from it). */
+export function shoulderReport(model, restClip = null) {
   const S = skinData(model), need = ['Spine2', 'Neck', 'LeftArm', 'RightArm', 'LeftForeArm', 'RightForeArm', 'LeftShoulder', 'RightShoulder']
-  if (!S) return [] // the gate fixtures carry bones only; a real character's mesh is checked by art-check
+  if (!S) return null // the gate fixtures carry bones only; a real character's mesh is checked by art-check
   const miss = need.filter((b) => S.slot[b] === undefined)
-  if (miss.length) return [{ clip: '-', msg: `no ${miss.join(', ')} joint in the skin` }]
+  if (miss.length) return { error: `no ${miss.join(', ')} joint in the skin` }
   const rest = pose(model, null, 0), sets = {}, w = (v, b) => { let t = 0; for (let k = 0; k < 4; k++) if (S.jn[v * 4 + k] === S.slot[b]) t += S.wt[v * 4 + k]; return t }
   const nv = S.pos.length / 3, all = Array.from({ length: nv }, (_, i) => i), R = skinned(S, rest, all), J = (b) => pos(rest[S.joints[S.slot[b]]])
   for (const s of ['Left', 'Right']) {
     const sh = J(s + 'Arm'), el = J(s + 'ForeArm'), L = vlen(vsub(el, sh)), ax = unit(vsub(el, sh))
-    sets[s] = { cap: [], ring: [] }
+    // the shoulder's own weight: clavicle + upper arm + a deltoid helper bone at the joint, if the rig has one
+    const ws = (v) => w(v, s + 'Arm') + w(v, s + 'Shoulder') + (S.slot[s + 'Deltoid'] === undefined ? 0 : w(v, s + 'Deltoid'))
+    const e1 = unit(vsub([0, 1, 0], ax.map((x) => x * ax[1]))) // 'across' = up in the bind, 'deep' = front-back
+    sets[s] = { top: [], cap: [], ring: [], frame: { ax, e1 } }
     for (const v of all) {
-      const d = vsub(R[v], sh), a = vdot(d, ax)
-      if (w(v, s + 'Arm') + w(v, s + 'Shoulder') >= 0.5 && vlen(d) < 0.13 && a < 0.05 && d[1] > -0.01) sets[s].cap.push(v)
-      if (w(v, s + 'Arm') >= 0.8 && a > 0.25 * L && a < 0.4 * L) sets[s].ring.push(v)
+      const d = vsub(R[v], sh), a = vdot(d, ax), rr = vlen(vsub(d, ax.map((x) => x * a)))
+      // top of the shoulder (spacing to the neck and the arm, height): over the joint, skinned to the clavicle + upper arm
+      if (ws(v) >= 0.5 && vlen(d) < 0.13 && a < 0.05 && d[1] > -0.01) sets[s].top.push(v)
+      // deltoid ring: the loop around the shoulder joint, skinned to the clavicle + upper arm
+      if (ws(v) >= 0.5 && Math.abs(a) <= 0.05 && rr < 0.25) sets[s].cap.push(v)
+      // upper-arm ring around 1/3 of its length (20-45%: the game LOD keeps few vertices there)
+      if (w(v, s + 'Arm') >= 0.8 && a > 0.2 * L && a < 0.45 * L) sets[s].ring.push(v)
     }
-    if (sets[s].cap.length < 3 || sets[s].ring.length < 3) return [{ clip: '-', msg: `${s.toLowerCase()} shoulder: ${sets[s].cap.length} cap / ${sets[s].ring.length} ring vertices, want >= 3 each` }]
+    if (sets[s].top.length < 3 || sets[s].cap.length < 3 || sets[s].ring.length < 3) return { error: `${s.toLowerCase()} shoulder: ${sets[s].top.length} top / ${sets[s].cap.length} deltoid / ${sets[s].ring.length} upper-arm ring vertices, want >= 3 each` }
   }
-  const base = shoulderShape(S, model, rest, sets), fails = []
-  const NAMES = { cap: 'the shoulder cap caves onto the joint (radius', arm: 'the upper arm sinks into the shoulder (cap to arm', neck: 'the shoulder closes on the neck (neck to cap', ring: 'the upper arm flattens (width' }
+  // the reference shape: the character standing at rest (first frame of its idle clip), else the bind pose
+  const idle = model.clips.find((c) => c.name === restClip), base = shoulderShape(S, idle ? pose(model, idle, 0) : rest, rest, sets), clips = {}
   for (const clip of model.clips) {
-    const worst = {}
+    const worst = {}, keep = (k, v, t) => { if (!worst[k] || v < worst[k].v) worst[k] = { v, t } }
     for (const t of frameTimes(clip.seconds)) {
-      const q = shoulderShape(S, model, pose(model, clip, t), sets)
+      const q = shoulderShape(S, pose(model, clip, t), rest, sets)
       for (const s of ['Left', 'Right']) {
-        for (const k of ['cap', 'arm', 'neck', 'ring']) { const v = q[s][k] / base[s][k], key = s + k; if (!worst[key] || v < worst[key].v) worst[key] = { v, t } }
-        const d = q[s].h - base[s].h; if (!worst[s + 'h'] || d < worst[s + 'h'].v) worst[s + 'h'] = { v: d, t }
+        for (const k of ['cap', 'ring']) for (const i of [0, 1]) keep(`${s} ${k}${i}`, q[s][k][i] / base[s][k][i], t)
+        for (const k of ['neck', 'arm']) keep(`${s} ${k}`, q[s][k] / base[s][k], t)
+        keep(`${s} h`, q[s].h - base[s].h, t)
       }
     }
-    for (const s of ['Left', 'Right']) {
-      const side = s.toLowerCase()
-      for (const k of ['cap', 'arm', 'neck', 'ring']) { const x = worst[s + k]; if (x.v < r[k]) fails.push({ clip: clip.name, msg: `${side} ${NAMES[k]} ${Math.round(x.v * 100)}% of bind at t ${f2(x.t)} s), want >= ${Math.round(r[k] * 100)}%` }) }
-      const x = worst[s + 'h']; if (x.v < -r.drop) fails.push({ clip: clip.name, msg: `${side} shoulder drops ${f2(-x.v)} m below its bind height at t ${f2(x.t)} s, want <= ${r.drop}` })
+    clips[clip.name] = worst
+  }
+  return { clips }
+}
+/** The shoulders rule over every clip: failures [{ clip, msg }] (worst frame per side and measure). */
+export function checkShoulders(model, r, restClip = null) {
+  const rep = shoulderReport(model, restClip)
+  if (!rep) return []
+  if (rep.error) return [{ clip: '-', msg: rep.error }]
+  const fails = [], AX = ['across', 'deep']
+  for (const [clip, worst] of Object.entries(rep.clips)) for (const s of ['Left', 'Right']) {
+    const side = s.toLowerCase()
+    for (const [k, what] of [['cap', 'deltoid'], ['ring', 'upper arm']]) for (const i of [0, 1]) {
+      const x = worst[`${s} ${k}${i}`]
+      if (x.v < r.width) fails.push({ clip, msg: `${side} ${what} flattens to ${Math.floor(x.v * 100)}% of its rest width (${AX[i]}, t ${f2(x.t)} s), want >= ${Math.round(r.width * 100)}%` })
     }
+    let x = worst[`${s} neck`]; if (x.v < r.neck) fails.push({ clip, msg: `${side} shoulder closes on the neck: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.neck * 100)}%` })
+    x = worst[`${s} arm`]; if (x.v < r.arm) fails.push({ clip, msg: `${side} upper arm sinks into the shoulder: ${Math.floor(x.v * 100)}% of its rest spacing at t ${f2(x.t)} s, want >= ${Math.round(r.arm * 100)}%` })
+    x = worst[`${s} h`]; if (x.v < -r.drop) fails.push({ clip, msg: `${side} shoulder drops ${f2(-x.v)} m below its rest height at t ${f2(x.t)} s, want <= ${r.drop}` })
   }
   return fails
 }
@@ -514,7 +546,7 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
       }
     }
   }
-  if (rules.shoulders) for (const f of checkShoulders(model, rules.shoulders)) fail('pose-shoulders', f.clip, f.msg)
+  if (rules.shoulders) for (const f of checkShoulders(model, rules.shoulders, rules.idle)) fail('pose-shoulders', f.clip, f.msg)
   if (kind === 'full') for (const name of Object.keys(rules.clips)) if (!model.clips.some((c) => c.name === name)) fail('pose-clip-missing', name, `no ${name} clip`)
   if (kind === 'game' && rules.clips.attack && !model.clips.some((c) => c.name === 'attack')) fail('pose-clip-missing', 'attack', 'no attack clip in the game LOD')
   return fails
