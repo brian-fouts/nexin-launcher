@@ -13,6 +13,7 @@
 | **Stronghold** `/stronghold` | towers and buildings, one at a time (Tower Defense models, copied under matchmaker-frontend/src/stronghold/td) | live: castle (damage stages, burning), 13 towers at levels 1-10 (incl. the arrow tower: a ballista built in tower-defense-frontend models.ts + themes.ts, ready to drop into the game via game.json), "Firing" shoots each tower's real attack at a practice dummy (strongholdFire.ts). The castle is also Castle Squabble's (owner) |
 | **Terrain** `/terrain` | a catalogue of single pieces (owner: trees, rocks, ice, snow; not whole levels), each a small patch built by the level code (`terrainLogic.ts` PIECES) | live: snowy pine, fallen log, snow-capped boulder, rock shapes (round, slab, spire, split), snow drift, packed snow, snowman, lake/mirror/fast ice, frozen puddles, frozen waterfall, polar sea with floes, fog. Levels scatter the logs, rocks, snowmen and puddles deep in the drifts (propSpots) |
 | **Effects** `/effects` | special effects, each looping on a stone court at dusk (`effectsLogic.ts`, `effectsScene.ts`) | live: arrows, fire, frost, water, oil, poison, plague, magic missile, laser, light beam, smoke, explosion, lightning |
+| **Sounds** `/sounds` | every game sound, by game, with a play button, what it is used for, its source and licence (`matchmaker-frontend/src/pages/sounds.json`) | live: Review flag and "To be replaced" tag in the side list |
 | **Credits** `/credits` | where every asset came from, with licenses (`matchmaker-frontend/src/pages/creditsData.ts`) | live |
 
 ## Game UI (HUD, shops, popovers)
@@ -115,7 +116,16 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 - **Sources are checked, not assumed:** "recorded" in [sounds.md](sounds.md) means the source page names a
   microphone or real recording; where it does not, the inventory says "unverified" and the artist confirms before
   the next sound step.
-- Review flow (Sounds page /sounds): follows in plan §16 step 6.
+- **Review flow (Sounds page `/sounds`, 2026-12-19, plan §16 step 6):**
+  1. Every new or changed sound gets a `review:` flag in `matchmaker-frontend/src/pages/sounds.json`: short plain
+     bullets a player would understand ("wolf snarl", "real recording, CC0", "not played in the game yet"). No
+     commit hashes, file names, script paths or internal names in anything the page shows; don't repeat the caption.
+  2. A sound to be replaced keeps a one-sentence plain reason ("sounds like a musical note, not a laser").
+  3. The owner listens on the live `/sounds` page (never local files) and OKs it. An OK removes the flag right away
+     and deploys (same as Menagerie art, "unflag on OK").
+  4. The catalogue check `scripts/tests/test_sounds_catalog.mjs` (run by `deploy.sh`, stops the deploy on failure)
+     requires every game sfx file listed in sounds.json, its hash current, and a credit line that is CC0 or
+     `Epidemic Sound (subscription)`. Add or change a sound = update sounds.json and CREDITS.txt in the same commit.
 
 ## Buildings and ground (2026-12-09)
 
