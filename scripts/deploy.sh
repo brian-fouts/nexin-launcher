@@ -100,6 +100,24 @@ pin_tag() { # kustomization service tag: set newTag of the image named <service>
 
 run() { if [[ "${DRY_RUN:-0}" == 1 ]]; then echo "+ $*"; else "$@"; fi; }
 
+# cto AG5: the shared copies (animGraph.ts, the Fang art, ...) must be byte-identical before a frontend that holds one
+# ships: test_shared_art.sh (no Docker, < 2 s) runs before the lock for matchmaker-frontend / arcade-frontend; a FAIL
+# stops the deploy (a drifted copy never ships).
+shared_art_gate() {
+  local s log
+  for s in "$@"; do
+    case "$s" in
+      matchmaker-frontend|arcade-frontend)
+        echo "== shared copies (scripts/tests/test_shared_art.sh)"
+        log=$(mktemp)
+        "${SHARED_ART_TEST:-scripts/tests/test_shared_art.sh}" > "$log" 2>&1 && { rm -f "$log"; return 0; }
+        grep '^FAIL' "$log" >&2; rm -f "$log"
+        echo "shared copies differ: deploy stopped (edit the original, copy it, re-run scripts/tests/test_shared_art.sh)" >&2
+        return 1 ;;
+    esac
+  done
+}
+
 # ------------------------------------------------------------------------------------- release-based services
 release_template() { echo "infra/k8s/$(namespace_for "$1")/$1.release.yaml"; }  # relative to the deploy tree
 release_file() { echo "infra/k8s/$(namespace_for "$1")/$1-releases.yaml"; }
@@ -514,6 +532,7 @@ main() {
   cd "$ROOT"
   TESTED_SHA=$(git rev-parse --short=12 HEAD)
   echo "== deploying origin/main $TESTED_SHA from a clean worktree ($ROOT)"
+  shared_art_gate "$@" || exit 1
   if [[ "${SKIP_TESTS:-0}" != 1 ]]; then
     phase tests
     for s in "$@"; do echo "== test $s"; run $(tests_for "$s"); done

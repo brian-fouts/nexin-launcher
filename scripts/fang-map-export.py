@@ -55,12 +55,18 @@ def points(seed, n, play):
     return [(x0 + (x1 - x0) * r(), y0 + (y1 - y0) * r()) for _ in range(n)]
 
 
+def seeded_match():
+    """A seeded 1v1 match, as arcade/tests/test_fang.game() but without pytest (deploy.sh runs --check on the host)."""
+    g = fang.Game({}, random.Random(1))
+    assert g.seat("h0", "Hero 0", fang.HUMANS) and g.seat("v0", "Vamp 0", fang.VAMPIRES)
+    g.begin()
+    return g
+
+
 def shade_samples():
     """SH7: 500 points x 6 cases, the exact `shaded()` depth (0 sun, 1 shade, 2 deep); CL1: 2 000 points x 6 shares,
     the server's light level (x 1000) with the lit pools of a 1v1 match's starter torches."""
-    from arcade.tests.test_fang import game  # the test helper: a seeded 1v1 match
-
-    g = game()
+    g = seeded_match()
     m, s = g.m, g.shade
     play = m["play"]
     vx, vy = m["village"]["x"], m["village"]["y"]
@@ -143,9 +149,7 @@ def pack_bits(cells) -> str:
 def shade_mask():
     """SH7 harness: shade_layer (static + buildings) at the 5 shares, dawn's/dusk's edge (0.01, 0.99) and one with 20
     real walls / towers."""
-    from arcade.tests.test_fang import game
-
-    g = game()
+    g = seeded_match()
     s = g.shade
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     rng = mulberry32(7)

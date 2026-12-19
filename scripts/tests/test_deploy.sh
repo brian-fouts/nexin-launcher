@@ -264,4 +264,15 @@ unset -f ssh verify_art
 check "main: a failed art step exits before stable moves" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/verify_art_step/ { v = NR } /move_stable/ { m = NR } END { print (v && m && v < m) }')"
 grep -q 'verify_art_step .* || exit 1' "$DIR/deploy.sh"; check "main: a failed art step exits non-zero" 0 $?
 
+# cto AG5: the shared-copy check gates a frontend deploy that holds shared copies, before the lock
+printf '#!/usr/bin/env bash\necho "FAIL arcade-frontend/src/art/animGraph.ts is the shared copy"; exit 1\n' > "$T/sa-fail.sh"
+printf '#!/usr/bin/env bash\necho ok; echo ran >> "%s"\n' "$T/sa.ran" > "$T/sa-ok.sh"; chmod +x "$T/sa-fail.sh" "$T/sa-ok.sh"
+out=$(SHARED_ART_TEST="$T/sa-fail.sh" shared_art_gate arcade-backend arcade-frontend 2>&1); check "shared copies: a FAIL stops an arcade-frontend deploy" 1 $?
+check "shared copies: the failing copy is named" 1 "$(grep -c 'animGraph.ts is the shared copy' <<< "$out")"
+SHARED_ART_TEST="$T/sa-fail.sh" shared_art_gate matchmaker-frontend > /dev/null 2>&1; check "shared copies: a FAIL stops a matchmaker-frontend deploy" 1 $?
+SHARED_ART_TEST="$T/sa-fail.sh" shared_art_gate arcade-backend game-frontend > /dev/null 2>&1; check "shared copies: not run for other services" 0 $?
+rm -f "$T/sa.ran"; SHARED_ART_TEST="$T/sa-ok.sh" shared_art_gate matchmaker-frontend arcade-frontend > /dev/null 2>&1; check "shared copies: a pass goes on" 0 $?
+check "shared copies: run once per deploy" 1 "$(wc -l < "$T/sa.ran" | tr -d ' ')"
+check "main: the shared-copy gate runs before the tests and the lock, and exits" 1 "$(sed -n '/^main()/,/^}/p' "$DIR/deploy.sh" | awk '/shared_art_gate "\$@" \|\| exit 1/ { g = NR } /phase tests/ { t = NR } /acquire_lock/ && !l { l = NR } END { print (g && t && l && g < t && g < l) }')"
+
 (( fails == 0 )) && echo "all ok" || { echo "$fails failed"; exit 1; }
