@@ -5458,6 +5458,21 @@ material, so terrain draw calls are unchanged. Roughness: dry 0.92, wet mud 0.55
   meadow-heavy mix. The merged kit is drawn whole, so FS2's 140k is the map's total: about 2,000 rows (a test checks
   the map's rows).
 - The cart is code-built (allowed as temporary in 13.6).
+### 13.8 Fix round 1 (artist, 2026-12-19, branch art/fang-scenery, not pinned)
+
+- Path: albedo regraded darker and less red (mean 0.315 / 0.31 / 0.25, was 0.44 / 0.39 / 0.32), so torchlight keeps it
+  a brown dirt: under the torch it measures lightness 0.26 (was 0.39), no longer the pale salmon.
+- Boulders: `facetRock` replaces the smooth blob: an icosphere sheared by 7 seeded planes into broken flat faces, the
+  base cut flat (sunk 3-8 cm as before), flat-shaded, faces turned up mossy (vertex tint + the rock material's moss,
+  0.85). 320 triangles (round), 160 (split).
+- Gravel: darker than the meadow (0.30 / 0.29 / 0.26). Round an outcrop it follows the slab's own footprint, its edge
+  torn by two noise octaves and at most 75% strong, so grass shows through: a scree skirt, not a ring.
+- Scenery triangles on screen, measured per frame (scenery meshes in the view frustum): 17,550-20,298 at every spot and
+  heading with the 297-row demo, against FS2's 140k. No LOD cut needed.
+- Forest re-shot with every crown hidden (and once more with the sun's shadows off so the floor can be judged); the
+  river spot shot from the unmodified follow camera, day and night: no world edge (the black areas were the review
+  camera turned to headings the game never uses).
+
 ### F11 artist's measurements (2026-12-19, branch art/f11-man, not pinned)
 
 Gates measured on the exported full model (`fang-worker.glb`, three.js-style skinning, blends into and out of idle at

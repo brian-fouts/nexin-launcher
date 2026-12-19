@@ -140,7 +140,11 @@ describe('ground variety (brief 13.2)', () => {
   })
   it('gravel on the quarry side and round an outcrop, none on the open meadow or flat ground', () => {
     expect(at(32, 32)[1]).toBeGreaterThan(0.9)
-    expect(at(10, 30)[1]).toBeGreaterThan(0.9)
+    expect(at(10, 30)[1]).toBeGreaterThan(0.6)
+    // no ring: round the outcrop the edge is torn (gravel at one bearing, grass at another, same distance)
+    const ring = Array.from({ length: 48 }, (_, i) => { const a = (i / 48) * Math.PI * 2; return at(10 + Math.cos(a) * 1.1, 30 + Math.sin(a) * 1.6)[1] })
+    expect(Math.max(...ring) - Math.min(...ring)).toBeGreaterThan(0.4)
+    expect(at(12.2, 30)[1]).toBeLessThan(0.1) // 2.2 m out across the slab's 1.4 m half-width: meadow
     expect(at(20, 22)[1]).toBeLessThan(0.05)
   })
   it('gravel shows on steep slopes only', () => {

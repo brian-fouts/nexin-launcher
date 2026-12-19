@@ -18,7 +18,7 @@ birch_leaves.png: ambientCG LeafSet007 (leaves scattered into a cluster card), h
 spruce_branch.png: ambientCG LeafSet019 (sprays fanned along a twig), https://ambientcg.com/view?id=LeafSet019
 birch_bark_diff.jpg: ambientCG Bark005, regraded near white, lenticels painted on, https://ambientcg.com/view?id=Bark005
 iron_*: Rusty Metal 02, Rob Tuytel, https://polyhaven.com/a/rusty_metal_02 (regraded to dull dark iron, 512)
-path_*: Brown Mud Dry, Poly Haven, https://polyhaven.com/a/brown_mud_dry (the trodden-dirt path layer: desaturated, lightened to a dry grey-brown, low-frequency brightness flattened; the same photo set as Tower Defense's road, 1024)
-gravel_*: Rocks Ground 01, Rob Tuytel, https://polyhaven.com/a/rocks_ground_01 (the gravel and rocky-ground layer on the quarry side, outcrops and steep slopes: regraded dull grey-brown, 1024)
+path_*: Brown Mud Dry, Poly Haven, https://polyhaven.com/a/brown_mud_dry (the trodden-dirt path layer: desaturated and darkened to a dull yellow-brown that stays brown under torchlight, low-frequency brightness flattened; the same photo set as Tower Defense's road, 1024)
+gravel_*: Rocks Ground 01, Rob Tuytel, https://polyhaven.com/a/rocks_ground_01 (the gravel and rocky-ground layer on the quarry side, outcrops and steep slopes: regraded dark dull grey-brown, darker than the meadow, 1024)
 scenery_cards.png: one 1024 x 512 card atlas for the scenery kit: bush_leaves.png (ambientCG LeafSet030, above) without berries, fern_frond.png (Poly Haven Fern 02, above), and grass blades cut from the meadow photo (Poly Haven Leafy Grass, Charlotte Baglioni, above), blurred into smooth blades, darker at the root
 Scenery kit (stumps, logs, small rocks, boulders, outcrops, split-rail fences, handcarts, woodpiles and stakes, low ruins, bushes, grass tufts, ferns, twigs): built in code (arcade-frontend/src/art/fangScenery.ts) from the textures above; no Kenney pieces.
