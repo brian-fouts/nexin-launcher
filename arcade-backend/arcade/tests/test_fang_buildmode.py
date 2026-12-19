@@ -12,7 +12,7 @@ from arcade.games import fang, fang_sun
 from arcade.games import fang_village as fv
 
 from .conftest import BOT, Clock, Sock, lineup, make_room, seat
-from .test_fang_village import at, game, lead, open_spot, run, unit, villagers
+from .test_fang_village import at, game, lead, open_spot, run, unit, vil, villagers
 
 
 def place(g, pid="h0", k="wall", x=None, y=None, f=0, **kw):
@@ -26,7 +26,7 @@ def place(g, pid="h0", k="wall", x=None, y=None, f=0, **kw):
 def spot(g, k="wall", f=0, near=None):
     """A free spot for `kind` at facing f near the hero, the hero moved beside it."""
     hero = unit(g, "h0")
-    near = near or (300.0, 215.0)
+    near = near or vil(g, -14.0, 6.0)
     res, g.res = g.res, {k: 99999 for k in g.res}  # the spot, whatever the stock (restored below)
     try:
         return _spot(g, hero, k, f, near)
@@ -43,6 +43,12 @@ def _spot(g, hero, k, f, near):
                 if g.can_place(k, x, y, along_x=f % 2 == 0, hero=hero) is None:
                     return x, y
     raise AssertionError("no spot")
+
+
+def _grid(g, lo, hi, step, axis=0):
+    """Whole-metre coordinates lo..hi metres (step) from the village centre along x (axis 0) or y (axis 1)."""
+    c = int(round(g.m["village"]["xy"[axis]]))
+    return range(c + lo, c + hi + 1, step)
 
 
 def refused(g, pid="h0"):
@@ -85,7 +91,7 @@ def test_shade_layer_stays_equal_to_a_full_recompute_after_one_of_each_facing():
     for _ in range(20):
         s.dyn.step()
     for f in range(4):
-        x, y = spot(g, "tower", f, near=(290.0 + 12 * f, 225.0))
+        x, y = spot(g, "tower", f, near=vil(g, -18.0 + 9 * f, 8.0))
         b = place(g, k="tower", x=x, y=y, f=f)
         g._solidify(b)
     for _ in range(40):
@@ -127,10 +133,10 @@ def test_the_25th_unbuilt_site_and_the_201st_building_are_refused_before_paying(
     g = game(humans=2)
     g.res.update(wood=9999)
     hero = unit(g, "h0")
-    hero.x, hero.y = 300.0, 230.0
+    hero.x, hero.y = vil(g, -6.0, 10.0)
     made = 0
-    for gx in range(270, 340, 6):
-        for gy in range(215, 250, 4):
+    for gx in _grid(g, -22, 22, 6):  # the clearing round the hero (COMMAND_R)
+        for gy in _grid(g, 0, 22, 4, axis=1):
             if made == fv.MAX_SITES:
                 break
             if g.can_place("torch", gx, gy, hero=hero) is None:
@@ -138,7 +144,7 @@ def test_the_25th_unbuilt_site_and_the_201st_building_are_refused_before_paying(
                 if place(g, k="torch", x=gx, y=gy) is not None:
                     made += 1
     assert made == fv.MAX_SITES
-    x, y = spot(g, "torch", near=(300.0, 200.0))
+    x, y = spot(g, "torch", near=vil(g, -14.0, -4.0))
     hero.x, hero.y = x, y - 6
     g._place_t.clear()
     wood = g.res["wood"]
@@ -149,9 +155,11 @@ def test_the_25th_unbuilt_site_and_the_201st_building_are_refused_before_paying(
     h1.x, h1.y = hero.x, hero.y
     assert place(g, "h1", k="torch", x=x, y=y) is not None
     x, y = spot(g, near=(x + 6, y))  # found before the cap (which refuses every spot)
+    px0, py0, px1, py1 = g.m["play"]
     while len(g.buildings) < fang.MAX_BUILDINGS:
-        g.add_building(130 + (len(g.buildings) % 40) * 3, 470 + (len(g.buildings) // 40) * 3,
-                       131 + (len(g.buildings) % 40) * 3, 471 + (len(g.buildings) // 40) * 3, 2)
+        n = len(g.buildings)  # 1 m blocks in rows along the play rectangle's north edge, away from the spot
+        bx, by = px0 + 4 + (n % 40) * 2, py1 - 4 - (n // 40) * 2
+        g.add_building(bx, by, bx + 1, by + 1, 2)
     h1.x, h1.y = x, y - 6
     g._place_t.clear()
     wood = g.res["wood"]
@@ -259,8 +267,8 @@ def test_30_sites_turning_solid_in_one_tick_bump_nav_version_and_rebuild_regions
     g.res.update(wood=9999)
     hero = unit(g, "h0")
     sites = []
-    for gx in range(270, 360, 6):
-        for gy in range(212, 250, 4):
+    for gx in _grid(g, -22, 22, 6):
+        for gy in _grid(g, -20, 22, 4, axis=1):
             if len(sites) == 30:
                 break
             hero.x, hero.y = gx, gy - 8
@@ -313,7 +321,9 @@ async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
     humans = [p for p in g.by_pid if g.units[g.by_pid[p]].side == fang.HUMANS and p not in g.bots]
     for pid in humans:
         lead(g, pid)  # 6c: each placer has a worker follower (FO2)
-    spots = [(gx, gy) for gx in range(140, 510, 4) for gy in range(380, 500, 4)]
+    px0, py0, px1, py1 = g.m["play"]
+    spots = [(gx, gy) for gx in range(int(px0) + 4, int(px1) - 3, 4) for gy in range(int(py0) + 10, int(py1) - 3, 4)]
+    spots = [p for p in spots if g.can_place("wall", *p) is None]  # step 5: the dense map's trees and props block some
     k = 0
     for tick in range(200):  # 10 s at 20 Hz, 24 places a second (6 a tick-second per player at the cap: 4)
         if tick % 5 == 0:
@@ -322,7 +332,8 @@ async def test_a_placement_burst_with_12_viewers_stays_under_0_6_mb_a_second():
                 x, y = spots[k % len(spots)]
                 hero = g.units[g.by_pid[pid]]
                 hero.x, hero.y = x, y - 8
-                g.command(pid, {"t": "place", "k": "torch", "f": 0, "x": x, "y": y})
+                kind = "torch" if k % 4 == 0 else "wall"  # step 5: the 60% light cap stops a torch-only burst ~85
+                g.command(pid, {"t": "place", "k": kind, "f": 0, "x": x, "y": y})
                 k += 1
         r.tick(0.05)
         clock.t += 0.05

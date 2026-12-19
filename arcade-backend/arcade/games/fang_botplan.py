@@ -4,7 +4,7 @@ per difficulty and their nest raids.
 Village plan (one shared plan for every human bot; each hero bot works one own site at a time, paid from spare stock
 only, fang_bots.SPARE):
 - Easy: bell, 1 tower, then rest (N12: the starter torches, 1 tower).
-- Normal: bell; a closed wall ring with 1 gate on the enclosure radius (r = 12 + 0.25 S0, nudged past the starter
+- Normal: bell; a closed wall ring with 1 gate on the enclosure radius (r = 10 + 0.15 S0 since step 5, nudged past the starter
   torches: walls are 2-cell segments on whole nav cells, so the ring is a 4-connected loop of cells near that circle);
   ceil(P/60) + floor(V/2) towers just inside it (ceil(P/24) when k_V = 2, step 10 A1: 3 archers in reach); the brazier; torches back up to ceil(P/18) (N13). The walls go up in
   order round the ring from the side the known evidence or the last bell points to (else the nearest nest area).
@@ -17,15 +17,18 @@ nest spots (public: the map is the same for everyone). Party: the hero + 2 soldi
 dusk - 30 s. At the entrance: burn when wood >= SPARE + 20 (the soldiers wait within bow range of the shade exit),
 else storm when (2 best dps) x 0.5 x 15 s >= the known vampire's max blood (levels from the feeds the hero knows of),
 else go home."""
+import collections
 import math
 
+from . import fang_maps
 from .fang_shade import DOOR_LIP
 
 TOWER_P = 60.0  # towers: ceil(P / 60) + floor(V / 2)
 TOWER_P_KV2 = 24.0  # step 10 A1: when k_V = 2 (H >= 4V), ceil(P / 24) + floor(V / 2): every ring point has >= 3 towers
 # within TOWER_R (night margin M >= 1.2 at L3 wood / L8 stone needs a >= 0.6 k_V^2 archers)
+KV2_MIN_TOWERS = 4  # step 5 review: 4v1-6v1 build at least 4 towers (>= 3 in reach of every ring segment)
 TOWER_IN = 3.5  # towers stand this far inside the ring (the platform sees over the wall)
-RING_TRY = tuple(k / 4 for k in range(-16, 17))  # radius nudges (m): the fewest segments wins, then the nearest
+RING_TRY = tuple(k / 4 for k in range(-16, 17))  # radius nudges (m): the nearest at or past r wins (bot_ring)
 RETRY_S = 20.0  # a plan item whose spot is blocked is tried again after this (x f)
 BUSY_S = 3.0  # ... or after this when someone stands there
 EV_CONE = 25.0  # an evidence piece names the nest area whose spots lie within this of its direction (N11 +-20 deg)
@@ -55,7 +58,7 @@ class BotPlans:
 
     # ------------------------------------------------------------------------------------------- the ring
     def enclosure_r(self):
-        return 12 + 0.25 * self.s0
+        return fang_maps.enclosure_r(self.s0)
 
     def bot_ring(self):
         """{"R", "items": [{"k", "x", "y", "ax", "a", "fp"}]}: the wall ring (with its gate) nearest the enclosure
@@ -66,11 +69,60 @@ class BotPlans:
             best = None
             for d in RING_TRY:
                 items = self._ring_at(r + d)
-                if items and (best is None or (len(items), abs(d)) < best[0]):
-                    best = ((len(items), abs(d)), r + d, items)
+                # step 5: the nearest radius at or past the enclosure (the starter torches stand on it); inward only
+                # when nothing outside fits (fewest segments first shrank the 5v1 / 6v1 ring to ~11 m, onto the
+                # storehouse, with no room for the towers)
+                if items and (best is None or (d < 0, abs(d), len(items)) < best[0]):
+                    best = ((d < 0, abs(d), len(items)), r + d, items)
             if best is not None:
                 self._ring = {"R": best[1], "items": best[2]}
         return self._ring
+
+    @staticmethod
+    def _ring_round(cells, posts, R, off):
+        """Step 5: the starter torches stand on the enclosure radius. Each run of ring cells on a torch post is
+        replaced by the shortest 4-connected way round the post's outside (cells no nearer the centre than the circle
+        less one cell, none on the ring already), so the ring keeps the brief's radius. None if no way round."""
+        bad = [k in posts for k in cells]
+        if not any(bad):
+            return cells
+        if all(bad):
+            return None
+        m = len(cells)
+        start = next(i for i in range(m) if not bad[i] and bad[(i + 1) % m])
+        order = [(start + q) % m for q in range(m)]
+        out, q = [], 0
+        while q < m:
+            i = order[q]
+            if not bad[i]:
+                out.append(cells[i])
+                q += 1
+                continue
+            e = q
+            while e < m and bad[order[e]]:
+                e += 1
+            a, b = out[-1], cells[order[e % m]]
+            taken = set(cells) | set(out)
+            prev = {a: None}
+            frontier = collections.deque([a])
+            while frontier and b not in prev:
+                k = frontier.popleft()
+                for dk in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nk = (k[0] + dk[0], k[1] + dk[1])
+                    if nk in prev or nk in posts or (nk in taken and nk != b) or off(nk) > 3.0 or \
+                            off(nk) > 1.0 and off.inside(nk):
+                        continue
+                    prev[nk] = k
+                    frontier.append(nk)
+            if b not in prev:
+                return None
+            way, k = [], prev[b]
+            while k != a:
+                way.append(k)
+                k = prev[k]
+            out.extend(reversed(way))
+            q = e
+        return out
 
     def _ring_at(self, R):
         nav, c = self.nav, self.nav.cell
@@ -81,6 +133,8 @@ class BotPlans:
 
         def off(k):
             return abs(math.hypot(nav.x0 + (k[0] + 0.5) * c - vx, nav.y0 + (k[1] + 0.5) * c - vy) - R)
+
+        off.inside = lambda k: math.hypot(nav.x0 + (k[0] + 0.5) * c - vx, nav.y0 + (k[1] + 0.5) * c - vy) < R
 
         cells = []
         n = int(2 * math.pi * R / (c / 4)) + 1
@@ -101,6 +155,9 @@ class BotPlans:
         for b in self.buildings.values():
             if b.kind == "torch":
                 torch.update(nav._cells_in_rect(b.x0, b.y0, b.x1, b.y1))
+        cells = self._ring_round(cells, {(k % nav.w, k // nav.w) for k in torch}, R, off)
+        if cells is None:
+            return None
         idx = [j * nav.w + i for i, j in cells]
         if any(k < 0 or k >= len(nav.walk) or k in torch for k in idx):
             return None  # a torch post stands on it (a gap a body passes): another radius
@@ -231,8 +288,10 @@ class BotPlans:
         ps = list(self._players())
         v = sum(1 for p in ps if p.side == self.VAMPIRES_SIDE)
         h = sum(1 for p in ps if p.side == self.HUMANS_SIDE)
-        per = TOWER_P_KV2 if k_v(h, v) >= 2.0 else TOWER_P
-        return math.ceil(2 * math.pi * self.enclosure_r() / per) + v // 2
+        kv2 = k_v(h, v) >= 2.0
+        per = TOWER_P_KV2 if kv2 else TOWER_P
+        n = math.ceil(2 * math.pi * self.enclosure_r() / per) + v // 2
+        return max(KV2_MIN_TOWERS, n) if kv2 else n
 
     def _plan_towers(self, u):
         have = sum(1 for b in self.buildings.values() if b.kind == "tower")

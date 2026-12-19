@@ -38,7 +38,7 @@ MAX_RAYS = 1500  # K5: LOS walks a tick at max load (asserted in T1)
 TOWN_RAYS = 60  # LOS walks a tick for townspeople's memories (the rest wait for the next slice)
 TOWN_EVERY = 1.0  # a townsperson re-checks a foe it already remembers at most once a second
 NOTICE_S = 60.0  # CL6: unseen this long while expected home (dusk / night) = missing (x the speed factor)
-NOTICE_DAY_S = 120.0  # by day: past a gather trip's time (x the speed factor)
+NOTICE_DAY_S = fang_maps.RADII["notice_day_s"]  # step 5; by day: past a gather trip's time (x the speed factor)
 STORE_R = 10.0  # standing this close to the storehouse counts as checking in with the village
 MARKERS = 12  # last-known entries in a view (the nearest; the client draws 6)
 SECTORS = ("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
@@ -89,7 +89,9 @@ class Perception:
         self._pt = 0  # perception ticks
         self._hgrid = None  # nav-cell ground heights (H1), built once
         self._forest = None  # nav cells under canopy
-        self._tops = (None, {})  # (key, cell -> top height) of solid buildings
+        self._blockers = {}  # nav cell -> trunks, tall props and kit rocks that stop a ray (FM5)
+        self._tops = (None, None)  # (key, cell -> top height) of solid buildings
+        self.los_ver = 0  # bumps when a box top changes: the LOS cache's version (was the nav version)
         self.vseen: dict = {}  # townsperson uid -> when the village last saw it (CL6)
         self.vseen_at: dict = {}  # townsperson uid -> where the village last saw it (the missing notice's place)
         self.tnames: dict = {}  # townsperson uid -> its name, unique in the match (nth_name, in the order first named)
@@ -125,6 +127,7 @@ class Perception:
                         if math.hypot(nav.x0 + (i + 0.5) * nav.cell - cx, nav.y0 + (j + 0.5) * nav.cell - cy) <= r:
                             forest.add(j * nav.w + i)
             self._forest = forest
+            self._blockers = self._sight_blockers()
         key = (nav.nav_version, self.static_version)
         if self._tops[0] != key:
             from .fang_village import BOX
@@ -141,9 +144,97 @@ class Perception:
                         top = self._hgrid[k] + box[2]
                         if tops.get(k, -1e9) < top:
                             tops[k] = top
+            if tops != self._tops[1]:  # step 5: a nav bump that moved no box keeps the cached answers (RV6 p99)
+                self.los_ver += 1
+                self.los_cache.clear()
             self._tops = (key, tops)
-            self.los_cache.clear()
         return self._hgrid, self._tops[1], self._forest
+
+    def _sight_blockers(self):
+        """FM5: nav cell -> the solid things in it that stop a ray, from the scenery table (fang_scenery.blocks_sight:
+        boulder / ruin stub over 1.6 m, round bush over 1.2 m), the code-built trees' trunks (full height, the
+        foot radius fang_village.trunk_radius) and the kit rocks / ruin (the map's rock / ruin occluders, the fitted
+        ellipse up to their h). Entries: ("c", x, y, r, top) a circle, ("p", row, top) a prop's footprint,
+        ("e", x, y, rx, ry, top) an ellipse; top = metres above the ground there."""
+        from . import fang_crowns, fang_scenery
+        from .fang_village import TRUNK, TREE_SINK, trunk_radius
+        nav = self.nav
+        out: dict = {}
+
+        def add(x0, y0, x1, y1, entry):
+            i0, i1 = int((x0 - nav.x0) // nav.cell), int((x1 - nav.x0) // nav.cell)
+            j0, j1 = int((y0 - nav.y0) // nav.cell), int((y1 - nav.y0) // nav.cell)
+            for j in range(max(0, j0), min(nav.h, j1 + 1)):
+                for i in range(max(0, i0), min(nav.w, i1 + 1)):
+                    out.setdefault(j * nav.w + i, []).append(entry)
+
+        for x, y, sc in self.m.get("trees", ()):
+            kind = fang_crowns.tree_kind(x, y)
+            r = trunk_radius(kind, sc, 0.0)
+            top = TRUNK[kind][2] * sc - TREE_SINK
+            add(x - r, y - r, x + r, y + r, ("c", x, y, r, top))
+        for row in self.m.get("scenery", ()):
+            if not fang_scenery.blocks_sight(row):
+                continue
+            f = fang_scenery.footprint(row)
+            top = fang_scenery.height(row)
+            if f[0] == "circle":
+                add(f[1] - f[3], f[2] - f[3], f[1] + f[3], f[2] + f[3], ("c", f[1], f[2], f[3], top))
+            else:
+                rr = math.hypot(f[3], f[4])
+                add(f[1] - rr, f[2] - rr, f[1] + rr, f[2] + rr, ("p", row, top))
+        for i, o in enumerate(self.m.get("occluders", ())):
+            if o["kind"] in ("rock", "ruin"):
+                if o["kind"] == "rock":
+                    ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
+                else:
+                    ex, ey = (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2
+                    rx, ry = (o["x1"] - o["x0"]) / 2, (o["y1"] - o["y0"]) / 2
+                add(ex - rx, ey - ry, ex + rx, ey + ry, ("e", ex, ey, rx, ry, o["h"]))
+        return {k: tuple(v) for k, v in out.items()}
+
+    @staticmethod
+    def _blocker_hits(b, ax, ay, az, dx, dy, dz, d, skip_a, skip_b, ground):
+        """Does the ray (a + t (dx, dy, dz), t in 0..1, length d in plan) pass through blocker `b` below its top?"""
+        if b[0] == "c":
+            _, cx, cy, r, top = b
+            # the plan segment's closest approach to the circle's centre; the chord's z range against ground + top
+            dd = dx * dx + dy * dy
+            t = max(0.0, min(1.0, ((cx - ax) * dx + (cy - ay) * dy) / dd)) if dd else 0.0
+            px, py = ax + dx * t, ay + dy * t
+            miss2 = (px - cx) ** 2 + (py - cy) ** 2
+            if miss2 > r * r:
+                return False
+            half = math.sqrt(max(0.0, r * r - miss2)) / d if d else 0.0
+            lo, hi = max(t - half, skip_a / d), min(t + half, 1.0 - skip_b / d)
+            if lo > hi:
+                return False
+            zt = ground(cx, cy) + top
+            return min(az + dz * lo, az + dz * hi) < zt
+        # a prop box or a rock ellipse: samples every 0.25 m across its extent
+        if b[0] == "p":
+            from . import fang_scenery
+            row, top = b[1], b[2]
+            f = fang_scenery.footprint(row)
+            cx, cy, rr = f[1], f[2], math.hypot(f[3], f[4])
+            inside = lambda x, y: fang_scenery.covers(row, x, y)
+        else:
+            _, cx, cy, rx, ry, top = b
+            rr = max(rx, ry)
+            inside = lambda x, y: ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1.0
+        dd = dx * dx + dy * dy
+        t = max(0.0, min(1.0, ((cx - ax) * dx + (cy - ay) * dy) / dd)) if dd else 0.0
+        span = rr / d if d else 0.0
+        lo, hi = max(t - span, skip_a / d), min(t + span, 1.0 - skip_b / d)
+        if lo > hi:
+            return False
+        n = max(1, int((hi - lo) * d / 0.25))
+        zt = ground(cx, cy) + top
+        for s in range(n + 1):
+            f = lo + (hi - lo) * s / n
+            if inside(ax + dx * f, ay + dy * f) and az + dz * f < zt:
+                return True
+        return False
 
     def ground_at(self, x, y):
         return fang_maps.ground(self.m, x, y)
@@ -166,27 +257,52 @@ class Perception:
         x0, y0, c, w, h = nav.x0, nav.y0, nav.cell, nav.w, nav.h
         wood = 0.0
         seg = d * inv
-        for s in range(1, n):
-            f = s * inv
-            along = f * d
-            if along < skip_a or d - along < skip_b:
-                continue
-            i = int((ax + dx * f - x0) // c)
-            j = int((ay + dy * f - y0) // c)
+        blockers = self._blockers
+        tested = None
+        # step 5: the samples between the skips only, positions stepped, and a sample in the same nav cell as the one
+        # before reuses that cell's ground / top / canopy (every test is per nav cell; same answers, fewer lookups)
+        s0 = max(1, math.ceil(skip_a / seg - 1e-9))
+        s1 = min(n - 1, math.floor((d - skip_b) / seg + 1e-9))
+        ddx, ddy, ddz = dx * inv, dy * inv, (bz - az) * inv
+        px, py, z = ax - x0 + ddx * (s0 - 1), ay - y0 + ddy * (s0 - 1), az + ddz * (s0 - 1)
+        last = -2
+        hk = topk = None
+        fk = False
+        for _s in range(s0, s1 + 1):
+            px += ddx
+            py += ddy
+            z += ddz
+            i = int(px // c)
+            j = int(py // c)
             if i < 0 or j < 0 or i >= w or j >= h:
+                last = -2
                 continue
             k = j * w + i
-            z = az + (bz - az) * f
-            if hg[k] > z:
+            if k != last:
+                last = k
+                hk = hg[k]
+                topk = tops.get(k)
+                fk = k in forest
+                bl = blockers.get(k)
+                if bl is not None:
+                    if tested is None:
+                        tested = set()
+                    for b in bl:
+                        if id(b) in tested:
+                            continue
+                        tested.add(id(b))
+                        if self._blocker_hits(b, ax, ay, az, dx, dy, bz - az, d, skip_a, skip_b, self._ground_fn):
+                            return False
+            if hk > z or (topk is not None and topk > z):
                 return False
-            top = tops.get(k)
-            if top is not None and top > z:
-                return False
-            if k in forest:
+            if fk:
                 wood += seg
                 if wood > FOREST_SEE:
                     return False
         return True
+
+    def _ground_fn(self, x, y):
+        return self._hgrid_at(x, y)
 
     def eye_z(self, u):
         return self._hgrid_at(u.x, u.y) + EYE.get(u.kind, 1.6)
@@ -210,12 +326,14 @@ class Perception:
 
     def unit_los(self, eye, t):
         nav = self.nav
-        key = (nav.cell_of(eye.x, eye.y), nav.cell_of(t.x, t.y), nav.nav_version, eye.kind == self.VAMPIRE)
+        self._los_model()  # los_ver up to date
+        key = (nav.cell_of(eye.x, eye.y), nav.cell_of(t.x, t.y), self.los_ver, eye.kind == self.VAMPIRE)
         bz = self._hgrid_at(t.x, t.y) + EYE.get(t.kind, 1.6) / 2  # eye to the target's centre (H2)
         return self._los_cached(key, eye.x, eye.y, self.eye_z(eye), t.x, t.y, bz)
 
     def tower_los(self, b, t):
-        key = (("tower", b.bid), self.nav.cell_of(t.x, t.y), self.nav.nav_version)
+        self._los_model()
+        key = (("tower", b.bid), self.nav.cell_of(t.x, t.y), self.los_ver)
         from .fang_village import BOX
         az = self._hgrid_at(b.cx, b.cy) + BOX["tower"][2] + TOWER_EYE
         bz = self._hgrid_at(t.x, t.y) + EYE.get(t.kind, 1.6) / 2
@@ -260,10 +378,11 @@ class Perception:
                 reach = max(self.sight_range(side), self.sight_range(side, True))
                 if eye.kind == self.CREATURE:
                     reach = max(reach, self.creature_sight(eye))
-                if side == self.HUMANS_SIDE:
+                if side == self.HUMANS_SIDE and self.reveals.get(eye.uid):  # CL2: only while it holds a reveal
                     reach = max(reach, self.REVEAL_RANGE)
-                for t in self.near(eye.x, eye.y, reach):
-                    if t.side == side or not t.alive or t.uid in live:
+                ex, ey, r2 = eye.x, eye.y, reach * reach
+                for t in self.near(ex, ey, reach):
+                    if t.side == side or not t.alive or t.uid in live or (t.x - ex) ** 2 + (t.y - ey) ** 2 > r2:
                         continue
                     if self._eye_sees(eye, t) and self.unit_los(eye, t):
                         live.add(t.uid)
@@ -402,16 +521,17 @@ class Perception:
     def place_name(self, x, y):
         """A report's place words (game-designer wording): near a nest area, in the village, or a bearing from it."""
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        # step 5 (90 m map): the lit village (fang_maps.LIT_R_MAX) first, then 15 m round a nest spot (were 45 / 40 m)
+        if math.hypot(x - vx, y - vy) <= fang_maps.LIT_R_MAX:
+            return "in the village"
         best = None
         for a in self.m.get("nest_areas", ()):
             for s in a["spots"]:
                 d = math.hypot(s["x"] - x, s["y"] - y)
-                if d <= 40 and (best is None or d < best[0]):
+                if d <= 15 and (best is None or d < best[0]):
                     best = (d, a["name"])
         if best is not None:
             return f"near the {best[1]}"
-        if math.hypot(x - vx, y - vy) <= 45:
-            return "in the village"
         return f"{SECTORS[sector(x - vx, y - vy)]} of the village"
 
     def _tell(self, pid, news):

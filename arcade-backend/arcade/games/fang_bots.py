@@ -22,6 +22,7 @@ BURN_S (x the speed factor, standing still; moving or being hit breaks it, no re
 is gone until dusk: a vampire sleeping there is in the sun (the one sun test, `sunlit`), wakes and must flee."""
 import math
 
+from . import fang_maps
 from .fang_village import WEAPONS
 
 
@@ -34,9 +35,11 @@ SLOTS = 5  # cto I3: a bot thinks on tick % 5 == its slot
 SPARE = {"wood": 25, "stone": 5}  # the stock a bot keeps back after paying (torch wood at dusk, repairs)
 BUILD_STOP_S = 60.0  # no new site this close to dusk (x f): the Hard recall is 30 s before it
 SEARCH_R = 6.0  # a search ends this close to the place the notice names
-SEARCH_S = 40.0  # or after this long (x f)
+SEARCH_S = fang_maps.RADII["search_s"]  # step 5; or after this long (x f)
 ENCHANT_LOOK = 30.0  # a vampire bot walks to a wild creature it sees this close
 ENCHANT_BLOOD = 0.7  # ... with at least this share of its blood
+FIGHTS_BACK = ("bear", "boar")  # step 5: a failed ritual on these is a fight (N7) ...
+FIGHT_BACK_BLOOD = 0.75  # ... so a bot tries one only with this share of its blood left after the cost
 BATTER_LOOK = 80.0  # a bot's bear / boar goes for a known wall or gate this close
 BURN_W = 20  # N9: wood
 BURN_S = 20.0  # N9: seconds at the entrance (x f)
@@ -88,6 +91,8 @@ class BotBrains:
             sp = SPECIES.get(c.sub)
             if sp is None or sp["tier"] > u.level or u.hp - sp["cost"] < ENCHANT_BLOOD * u.max * 0.5:
                 continue
+            if c.sub in FIGHTS_BACK and u.hp - sp["cost"] < FIGHT_BACK_BLOOD * u.max:
+                continue  # step 5: a failed bear / boar ritual is a fight it can't strike back in: only with blood to spare
             d = math.hypot(c.x - u.x, c.y - u.y)
             if d <= ENCHANT_LOOK and (best is None or d < best[0]) and self._dark_way(u.x, u.y, c.x, c.y):
                 best = (d, c)

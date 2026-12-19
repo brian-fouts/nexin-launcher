@@ -37,6 +37,9 @@ HIT_REVEAL_S = 5.0
 REVEAL_RANGE = 40.0  # a revealed vampire is seen this far (the day range): a survivor sees which way it went
 RETREAT_EXPANSIONS = 3000  # the retreat search's bound (cto I2 budget)
 RECHECK_S = 0.25  # a moving young vampire's look-ahead is recomputed at most this often
+RETREAT_FAR_M = 13.0  # step 5 review (game-designer): a survival retreat walks at most this far for longer shade
+RETREAT_STUCK_S = 1.5  # step 5: a retreat that gains nothing on its waypoint this long ends (x f)
+LOOKS_A_TICK = 2  # step 5: ... and at most this many of them in one tick (the rest wait a tick: no p99 spike)
 
 
 class SunRules:
@@ -112,7 +115,8 @@ class SunRules:
         horizon, step = W_BUCKETS * self.bucket_len(), SAMPLE_S * f
         m = u.sunmemo
         moved = m is None or abs(m[0] - u.x) >= 0.05 or abs(m[1] - u.y) >= 0.05 or m[2] != self.shade.version
-        if moved and m is not None and m[2] == self.shade.version and self.t - m[5] < RECHECK_S:
+        if moved and m is not None and m[2] == self.shade.version and \
+                (self.t - m[5] < RECHECK_S or not self._look_slot()):
             end = m[4]  # moving: keep the last look-ahead a moment (cost), it is re-taken within RECHECK_S
             return None if end is None else max(0.0, end - self.t)
         if moved:
@@ -137,6 +141,16 @@ class SunRules:
         if end is None:
             return None
         return max(0.0, end - self.t) if end - self.t <= horizon else None
+
+    def _look_slot(self) -> bool:
+        """Step 5 (shade work p99 on the denser map): at most LOOKS_A_TICK moving vampires re-take their look-ahead in
+        one tick; the rest keep theirs a tick longer (their sun test, `sunlit`, is the sight pass's, never delayed)."""
+        if getattr(self, "_looks", (None,))[0] != self.tick_no:
+            self._looks = (self.tick_no, 0)
+        if self._looks[1] >= LOOKS_A_TICK:
+            return False
+        self._looks = (self.tick_no, self._looks[1] + 1)
+        return True
 
     def young_layer(self):
         """The young vampires' path layer now (SH5): its key carries the window's buckets and the shade version, so a
@@ -166,11 +180,18 @@ class SunRules:
             return None
         b_now = self.bucket_at(self.t)
         win = self.window_buckets()
-        for strict in (True, False):
+        # step 5: first a cell that stays shaded a bucket past the window, within RETREAT_FAR_M (a hop that buys one
+        # window only lands on the moving edge again); then the window's, as before
+        ext = [b for b in dict.fromkeys(win + self.window_buckets(self.t + self.bucket_len())) if self.shade.dyn.ready(b)]
+        far = RETREAT_FAR_M / nav.cell
+        for strict, win in ((True, ext), (True, win), (False, win)):
             prev = {start: None}
             frontier = [start]
-            n = 0
+            n, level = 0, 0
             while frontier and n < RETREAT_EXPANSIONS:
+                if win is ext and level > far:
+                    break  # the longer-lasting shade is too far: the window's nearest instead
+                level += 1
                 nxt = []
                 for k in frontier:
                     n += 1
@@ -208,6 +229,15 @@ class SunRules:
             return
         wx, wy = u.retreat[0]
         d = math.hypot(wx - u.x, wy - u.y)
+        # step 5: no progress on the waypoint for RETREAT_STUCK_S (a wall or post the small map put on the way): the
+        # retreat ends, so a bot thinks again and a player has the keys back
+        prog = getattr(u, "rprog", None)
+        if prog is None or prog[0] != (wx, wy) or d < prog[1] - 0.2:
+            u.rprog = ((wx, wy), d, self.t)
+        elif self.t - prog[2] >= RETREAT_STUCK_S * fang_maps.time_factor(self.speed):
+            u.retreat, u.rprog = None, None
+            u.mx = u.my = 0.0
+            return
         u.mx, u.my = (wx - u.x) / d, (wy - u.y) / d
 
     def _sun_units(self, dt):

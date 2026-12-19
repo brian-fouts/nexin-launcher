@@ -8,7 +8,7 @@
 // --pools (with --shot, a bench URL with &torches=1): torch 0's ground pool measured on the screenshot against the
 // art-director's firelight targets (6a): sRGB luma per ring (median over 24 bearings, 3x3 px) and the saturation inside.
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
-//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms]] [--json] [--day] (noon instead of night: SH9 by day)
+//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms [--half]]] [--json] [--day] (noon instead of night: SH9 by day)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -139,9 +139,11 @@ async function main() {
   if (shot) writeFileSync(shot, png);
   // --frames n (with --shot): n more shots every --every ms (default 500) after it, out-01.png ... (art-motion strips of
   // the burn smoke, step 11 task 4; unthrottled, so the motion is the game's own)
+  // --half: the frames at half size, encoded for speed (walk-through GIFs, art 13.10 round 2: about 10 a second)
+  const fopt = flag("half") ? { format: "png", optimizeForSpeed: true, clip: { x: 0, y: 0, width: 1280, height: 800, scale: 0.5 } } : { format: "png" };
   for (let f = 1; shot && f <= Number(arg("frames", 0)); f++) {
     await sleep(Number(arg("every", 500)));
-    writeFileSync(shot.replace(/\.png$/, "") + `-${String(f).padStart(2, "0")}.png`, Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    writeFileSync(shot.replace(/\.png$/, "") + `-${String(f).padStart(Number(arg("frames", 0)) > 99 ? 3 : 2, "0")}.png`, Buffer.from((await s("Page.captureScreenshot", fopt)).data, "base64"));
   }
   const probe = pools ? await evalJs("window.__fangPoolProbe ? window.__fangPoolProbe() : null") : null;
   // --marks out.json: every torch pool's centre and rim point on the canvas (the review's side-by-side overlay, never in the game)

@@ -52,10 +52,50 @@ def sunny(g, near, r=15.0, avoid=()):
     raise AssertionError("no sunny spot")
 
 
+def _corners(g, inset=4.0):
+    x0, y0, x1, y1 = g.play
+    return [(x0 + inset, y0 + inset), (x1 - inset, y0 + inset), (x0 + inset, y1 - inset), (x1 - inset, y1 - inset)]
+
+
+def _quiet_corner(g):
+    """The play corner farthest from the village: where `quiet` parks the townspeople."""
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    return max(_corners(g), key=lambda c: math.hypot(c[0] - vx, c[1] - vy))
+
+
+def far(g, x, y):
+    """The play corner farthest from (x, y), never the townspeople's (out of every sight and hearing on the 90 m map)."""
+    q = _quiet_corner(g)
+    return max((c for c in _corners(g) if c != q), key=lambda c: math.hypot(c[0] - x, c[1] - y))
+
+
+def _walk_to(g, start, avoid, beyond):
+    """The nearest walkable cell centre past twice REPORT_R from `start` with a clear straight walk from it, more than
+    `beyond` from `avoid`: a hero spot a townsperson at `start` walks straight to."""
+    nav, best = g.nav, None
+    for k in range(nav.w * nav.h):
+        if not nav.walk[k]:
+            continue
+        x, y = nav.x0 + (k % nav.w + 0.5) * nav.cell, nav.y0 + (k // nav.w + 0.5) * nav.cell
+        d = math.hypot(x - start[0], y - start[1])
+        if d <= 2 * perception.REPORT_R or math.hypot(x - avoid[0], y - avoid[1]) <= beyond or (best and d >= best[0]):
+            continue
+        if g._dda_clear(start[0], start[1], x, y) and g._free(x, y, fang.HUMANS):
+            best = (d, x, y)
+    assert best, "no spot to walk to"
+    return best[1:]
+
+
 def quiet(g):
-    """Townspeople far off (they never see, report or huddle unless a test brings one back)."""
+    """Townspeople far off in one play corner (they never see, report or huddle unless a test brings one back), and the
+    starter torches out: on the 90 m map the open ground the tests use is the village clearing, which they light."""
+    for b in [b for b in g.buildings.values() if b.light is not None]:
+        g.destroy_building(b.bid)
+    qx, qy = _quiet_corner(g)
+    sx = 1 if qx < g.m["village"]["x"] else -1
+    sy = 1 if qy < g.m["village"]["y"] else -1
     for i, v in enumerate(villagers(g)):
-        put(v, 120 + (i % 10) * 3, 520 + (i // 10) * 3)
+        put(v, qx + sx * (i % 10) * 3, qy + sy * (i // 10) * 3)
         v.job, v.path, v.dest = None, [], None
 
 
@@ -72,8 +112,8 @@ def test_a_player_sees_through_their_own_hero_only_never_a_teammates():
     x, y = _flat(g)
     h0, h1, vamp = unit(g, "h0"), unit(g, "h1"), unit(g, "v0")
     put(h0, x, y)
-    put(h1, x + 150, y + 150)
-    put(vamp, x + 20, y)
+    put(h1, *far(g, x, y))
+    put(vamp, x + 20, y)  # inside the human day sight
     ticks(g, 8)
     assert vamp.light >= fang.T_DETECT and vamp.uid in g.seen[fang.HUMANS]
     assert vamp.uid in foe_rows(g, "h0")
@@ -84,18 +124,17 @@ def test_a_townspersons_sighting_reaches_a_player_only_as_a_report_after_its_wal
     g = game(vampires=2)  # the one in the noon sun may burn; the match goes on
     quiet(g)
     noon(g)
-    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     hero, vamp = unit(g, "h0"), unit(g, "v0")
-    put(hero, vx, vy)
     w = villagers(g, fang.VILLAGER)[0]
     x, y = _flat(g)
     spot = (x + 20, y)
     put(w, x - 5, y)
+    put(hero, *_walk_to(g, (w.x, w.y), spot, fang.SIGHT[fang.HUMANS]["day"]["see"] + 5))  # out of sight of the spot
     put(vamp, *spot)
     ticks(g, 12)
     assert vamp.uid in g.tmem.get(w.uid).seen  # the townsperson saw it
     assert vamp.uid not in foe_rows(g, "h0") and not g.view("h0")["k"]  # nothing reached the player
-    put(vamp, 600, 600)  # gone: what's left is the memory
+    put(vamp, *far(g, hero.x, hero.y))  # gone: what's left is the memory
     g._take(hero, w)  # it walks to the hero (a follower)
     first_in = got = None
     for k in range(2000):
@@ -118,8 +157,9 @@ def test_a_report_reaching_a_bell_tells_every_human_player():
     g = game(humans=2)
     quiet(g)
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    put(unit(g, "h0"), vx - 100, vy - 100)
-    put(unit(g, "h1"), vx + 100, vy + 100)
+    c0, c1 = [c for c in _corners(g) if c != _quiet_corner(g)][:2]  # far from the bell, apart
+    put(unit(g, "h0"), *c0)
+    put(unit(g, "h1"), *c1)
     w = villagers(g, fang.VILLAGER)[0]
     g.tmem[w.uid] = perception.Sightings(1e9)
     g.tmem[w.uid].saw(unit(g, "v0").uid, g.t, 50.0, 50.0, kind=fang.VAMPIRE, src="report")
@@ -138,8 +178,10 @@ def test_the_bell_gives_a_direction_only_to_heroes_in_earshot():
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
     x, y = _flat(g)
     b = g.place_building("bell", x - 10, y, done=True)
-    put(unit(g, "h0"), b.cx - 60, b.cy)
-    put(unit(g, "h1"), b.cx + 200, b.cy + 200)  # past BELL_HEAR
+    hear = fv.BELL_HEAR - 5  # in earshot, far past the human day sight from the vampire
+    put(unit(g, "h0"), b.cx - hear, b.cy)
+    put(unit(g, "h1"), *far(g, b.cx, b.cy))  # past BELL_HEAR
+    assert math.hypot(unit(g, "h1").x - b.cx, unit(g, "h1").y - b.cy) > fv.BELL_HEAR
     w = villagers(g, fang.VILLAGER)[0]
     put(w, b.cx + 1, b.cy + 1)
     vamp = unit(g, "v0")
@@ -154,7 +196,8 @@ def test_the_bell_gives_a_direction_only_to_heroes_in_earshot():
     assert set(e) == {"k", "to", "b", "d"}  # no x / y, no picture
     assert e["d"] == perception.sector(vamp.x - b.cx, vamp.y - b.cy)
     assert g.knowledge("h0").bell[1] == e["d"] and g.knowledge("h1").bell is None
-    assert vamp.uid not in foe_rows(g, "h0")  # 60 m off: heard, not seen
+    assert hear + 20 > fang.SIGHT[fang.HUMANS]["day"]["see"]
+    assert vamp.uid not in foe_rows(g, "h0")  # heard, not seen
 
 
 def test_sectors_point_the_huds_way():
@@ -163,34 +206,39 @@ def test_sectors_point_the_huds_way():
 
 # ------------------------------------------------------------------------------------------------ H2 line of sight
 _FLAT = {}
+# The open line `_flat` finds runs from x - BACK to x + AHEAD: the farthest offsets the tests below use (the tower 11 m
+# back, a vampire 30 m out: past a 10 m torch pool 15 m out and up to the human day sight). On the 90 m map only the
+# village clearing holds a line this long.
+BACK, AHEAD = 11.0, 30.0
 
 
 def _flat(g):
-    """An open spot with a clear, gentle 60 m line both ways along x: no canopy, no building, walkable, ground within
-    0.6 m, all in sun at noon (LOS and sight-range cases measure distances along it)."""
+    """An open spot with a clear, gentle line along x from x - BACK to x + AHEAD: no canopy, no building, walkable,
+    ground within 0.6 m, all in sun at noon (LOS and sight-range cases measure distances along it)."""
     key = g.map_id
     if key not in _FLAT:
+        g = game()  # the map as a match starts (the starter torches standing), whatever the test did to its own game
         hg, tops, forest = g._los_model()
         nav = g.nav
         vx, vy = g.m["village"]["x"], g.m["village"]["y"]
         sun = fang.fang_sun.sun_at(fang.fang_maps.DAY_S * fang.fang_maps.time_factor(g.speed) / 2, g.speed)
+        back, ahead = math.ceil(BACK / nav.cell), math.ceil(AHEAD / nav.cell)
         best = None
-        for j in range(10, nav.h - 10, 3):
+        for j in range(nav.h):
             y = nav.y0 + (j + 0.5) * nav.cell
-            for i in range(40, nav.w - 40, 3):
+            for i in range(back, nav.w - ahead):
                 x = nav.x0 + (i + 0.5) * nav.cell
-                ks = [j * nav.w + i + d for d in range(-32, 33)]
+                ks = [j * nav.w + i + d for d in range(-back, ahead + 1)]
                 if any(k in forest or k in tops or not nav.walk[k] for k in ks):
                     continue
                 hs = [hg[k] for k in ks]
                 if max(hs) - min(hs) > 0.6:
                     continue
-                d = math.hypot(x - vx, y - vy)
-                if d <= 60 or (best is not None and d >= best[0]):
-                    continue
-                if any(g.shade.depth(x + k, y, sun, 1) for k in range(-62, 63, 4)):
+                if any(g.shade.depth(x + k, y, sun, 1) for k in range(-back * 2, ahead * 2 + 1, 2)):
                     continue  # all in sun at noon
-                best = (d, x, y)
+                d = math.hypot(x - vx, y - vy)  # the farthest from the village centre: clear of its buildings
+                if best is None or d > best[0]:
+                    best = (d, x, y)
         assert best, "no open line on the map"
         _FLAT[key] = best[1:]
     return _FLAT[key]
@@ -215,11 +263,78 @@ def test_los_a_hill_blocks_and_canopy_past_its_depth_blocks():
     for j in range(nav.h):  # a 4 m ridge across the line, 10 m out
         hg[j * nav.w + int((x + 10 - nav.x0) // nav.cell)] = z + 4.0
     assert not g.los(x, y, z + 1.7, x + 20, y, z + 0.9)
+    # the 90 m map's wood is many small crowns (r 4.5 m), so its depth is a run of forest cells, not one crown
     g2 = game()
-    cx, cy, r = max(g2.m["canopy"], key=lambda c: c[2])
-    zc = g2._hgrid_at(cx, cy)
-    assert 2 * r > perception.FOREST_SEE or pytest.skip("no canopy deeper than the forest sight")
-    assert not g2.los(cx - r - 1, cy, zc + 30, cx + r + 1, cy, zc + 30)  # high above the ground, through the wood
+    hg2, _, forest = g2._los_model()
+    nav = g2.nav
+    best = []  # the longest straight run of forest cells along a row
+    for j in range(nav.h):
+        run = []
+        for i in range(nav.w):
+            k = j * nav.w + i
+            run = run + [k] if k in forest else []
+            best = run if len(run) > len(best) else best
+    deep = perception.FOREST_SEE + 2 * nav.cell
+    assert best and (len(best) - 1) * nav.cell > deep, "no wood deeper than the forest sight"
+    j = best[0] // nav.w
+    y2 = nav.y0 + (j + 0.5) * nav.cell
+    xa = nav.x0 + (best[0] % nav.w + 0.5) * nav.cell
+    zc = max(hg2[k] for k in best) + 30  # high above the ground and every crown: only the canopy rule can block
+    assert not g2.los(xa, y2, zc, xa + deep, y2, zc)  # through the wood, past its depth
+    assert g2.los(xa, y2, zc, xa + perception.FOREST_SEE - 2 * nav.cell, y2, zc)  # within its depth: seen through
+
+
+def test_fm5_props_trunks_and_kit_rocks_block_sight_as_the_scenery_table_says():
+    """FM5 (step 5): a ray through a sight-blocking prop (fang_scenery.blocks_sight), a tree trunk or a kit rock is cut
+    below its top; a prop the table lets sight pass (a fence, a low bush) never cuts it; a ray over the top passes."""
+    from arcade.games import fang_scenery as fs
+    g = game()
+    g._los_model()
+    blockers = g._blockers
+    kinds = {}
+    for v in blockers.values():
+        for b in v:
+            kinds.setdefault(b[0], b)
+    # a trunk
+    tr = next(b for v in blockers.values() for b in v if b[0] == "c" and b[3] < 0.6 and b[4] > 4)
+    _, x, y, r, top = tr
+    z = g._hgrid_at(x, y)
+    assert not g.los(x - 6, y, z + 1.7, x + 6, y, z + 0.9), "a trunk lets sight through"
+    # every scenery row the table marks blocks sight is a blocker; no other row is
+    rows = [p for p in g.m["scenery"] if fs.blocks_sight(p)]
+    assert rows, "the map has no sight-blocking prop"
+    want = {(round(p[1], 2), round(p[2], 2)) for p in rows}
+    got = {(round(b[1], 2), round(b[2], 2)) for v in blockers.values() for b in v if b[0] == "c" and
+           any(abs(b[1] - p[1]) < 1e-6 and abs(b[2] - p[2]) < 1e-6 for p in rows)}
+    got |= {(round(b[1][1], 2), round(b[1][2], 2)) for v in blockers.values() for b in v if b[0] == "p"}
+    assert want <= got
+    p = rows[0]
+    h = fs.height(p)
+    gz = g._hgrid_at(p[1], p[2])
+    g.los_cache.clear()
+    blocked = g.los(p[1] - 6, p[2], gz + min(0.9, h - 0.2), p[1] + 6, p[2], gz + min(0.9, h - 0.2), skip_a=0.0, skip_b=0.0)
+    assert not blocked, f"{p[0]} lets sight through"
+    # a prop the table lets sight pass is no blocker
+    for q in g.m["scenery"]:
+        if not fs.blocks_sight(q):
+            assert all(not (b[0] == "p" and b[1] is q) for v in blockers.values() for b in v)
+    # a kit rock
+    assert "e" in kinds, "no kit rock blocker"
+
+
+def test_fm5_a_blocker_on_open_ground_cuts_a_ray_only_below_its_top():
+    g = game()
+    x, y = _flat(g)
+    z = g._hgrid_at(x, y)
+    g._los_model()
+    assert g.los(x, y, z + 1.7, x + 20, y, z + 0.9)
+    k = g.nav.cell_of(x + 10, y)
+    g._blockers = dict(g._blockers)
+    g._blockers[k] = (("c", x + 10, y, 0.75, 1.3),)  # a round bush, 1.3 m (over the table's 1.2 m)
+    g.los_cache.clear()
+    assert not g.los(x, y, z + 1.0, x + 20, y, z + 1.0)
+    assert g.los(x, y, z + 1.7, x + 20, y, z + 1.7)  # over its top
+    assert g.los(x, y + 1.0, z + 1.0, x + 20, y + 1.0, z + 1.0)  # beside it
 
 
 def test_a_wall_hides_a_lit_vampire_from_the_hero_and_a_manned_tower_sees_it():
@@ -251,14 +366,15 @@ def test_a_manned_tower_adds_15_m():
     quiet(g)
     noon(g)
     hero, vamp = unit(g, "h0"), unit(g, "v0")
-    put(hero, 600, 40)
     fx, fy = _flat(g)
-    x, y = fx - 30, fy
+    put(hero, *far(g, fx, fy))
+    reach = fang.SIGHT[fang.HUMANS]["day"]["see"] + perception.TOWER_ADD
+    x, y = fx + AHEAD - (reach + 1), fy  # the far end of the open line is 1 m past the tower's reach
     tb = g.add_building(x - 1.5, y - 1.5, x + 1.5, y + 1.5, 8.2, kind="tower")
     s = villagers(g, fang.SOLDIER)[0]
     put(s, x, y)
     g.buildings[tb].post, s.post = s.uid, tb
-    for d, want in ((54.0, True), (56.0, False)):
+    for d, want in ((reach - 1, True), (reach + 1, False)):
         put(vamp, x + d, y)
         g._sight()
         vamp.light, vamp.lit = 1.0, False
@@ -274,11 +390,33 @@ def test_at_night_a_vampire_at_a_lights_edge_is_seen_only_inside_it():  # H3
     hero, vamp = unit(g, "h0"), unit(g, "v0")
     x, y = _flat(g)
     put(hero, x, y)
-    g.add_light(x + 20, y, 10.0)
-    for d, want in ((9.5, True), (10.5, False)):
-        put(vamp, x + 20 + d, y)
+    g.add_light(x + 15, y, fang.TORCH_R)
+    assert 15 + fang.TORCH_R + 0.5 < fang.SIGHT[fang.HUMANS]["night"]["lit"]  # the pool's edge decides, not the range
+    for d, want in ((fang.TORCH_R - 0.5, True), (fang.TORCH_R + 0.5, False)):
+        put(vamp, x + 15 + d, y)
         ticks(g, 8)
         assert (vamp.uid in foe_rows(g, "h0")) is want, d
+
+
+def _lit_ray(g):
+    """NV2 needs a 66 m clear night line (a vampire LIT + 1 m behind a hero who then walks 15 m on), longer than the
+    90 m map's open clearing: a walkable start and a direction (16 headings) along which every vampire eye -> hero
+    pair the test uses is in the play rectangle with a clear LOS (thin canopy, up to FOREST_SEE, is see-through)."""
+    nav, (x0, y0, x1, y1) = g.nav, g.play
+    lit = fang.SIGHT[fang.VAMPIRES]["night"]["lit"]
+    pairs = [(-lit - 1, 0)] + [(o - lit, o) for o in (0, 1, 2, 3, 4, 15)]
+    for k in range(nav.w * nav.h):
+        if not nav.walk[k]:
+            continue
+        px, py = nav.x0 + (k % nav.w + 0.5) * nav.cell, nav.y0 + (k // nav.w + 0.5) * nav.cell
+        for a in range(16):
+            dx, dy = math.cos(a * math.pi / 8), math.sin(a * math.pi / 8)
+            pts = [(px + vo * dx, py + vo * dy, px + ho * dx, py + ho * dy) for vo, ho in pairs]
+            if all(x0 <= p <= x1 and y0 <= q <= y1 for vx, vy, hx, hy in pts for p, q in ((vx, hx), (vy, hy))) and all(
+                    g.los(vx, vy, g._hgrid_at(vx, vy) + perception.EYE[1], hx, hy,
+                          g._hgrid_at(hx, hy) + perception.EYE[0] / 2) for vx, vy, hx, hy in pts):
+                return px, py, dx, dy
+    raise AssertionError("no clear night line")
 
 
 def test_a_human_in_light_is_seen_by_a_vampire_at_50_m_not_51_and_a_carried_torch_counts():  # NV2
@@ -286,25 +424,28 @@ def test_a_human_in_light_is_seen_by_a_vampire_at_50_m_not_51_and_a_carried_torc
     quiet(g)
     night(g)
     hero, vamp = unit(g, "h0"), unit(g, "v0")
-    x, y = _flat(g)
+    lit = fang.SIGHT[fang.VAMPIRES]["night"]["lit"]  # 50 m: light is seen from afar (FV1)
+    x, y, dx, dy = _lit_ray(g)
+
+    def along(o):
+        return x + o * dx, y + o * dy
     put(hero, x, y)
-    g.add_light(x, y, 10.0)
+    g.add_light(x, y, fang.TORCH_R)
     torch = g.lights[-1]
-    for d, want in ((50.0, True), (51.0, False)):
-        put(vamp, x - d, y)
+    for d, want in ((lit, True), (lit + 1, False)):
+        put(vamp, *along(-d))
         ticks(g, 8)
         assert (hero.uid in foe_rows(g, "v0")) is want, d
-    put(vamp, x - 50, y)
     for k in range(5):  # carried: the pool walks with the hero
-        put(hero, x + k, y)
-        torch[0] = hero.x
-        put(vamp, hero.x - 50, y)
+        put(hero, *along(k))
+        torch[0], torch[1] = hero.x, hero.y
+        put(vamp, *along(k - lit))
         ticks(g, 4)
     ticks(g, 4)
     assert hero.uid in foe_rows(g, "v0")
-    torch[0] = x  # dropped: the hero walks on into the dark, 50 m from the vampire
-    put(hero, x + 15, y)
-    put(vamp, x + 15 - 50, y)
+    torch[0], torch[1] = x, y  # dropped: the hero walks on into the dark, LIT m from the vampire
+    put(hero, *along(15))
+    put(vamp, *along(15 - lit))
     ticks(g, 8)
     assert hero.uid not in foe_rows(g, "v0")
 
@@ -328,10 +469,11 @@ def test_shade_and_darkness_never_hide_a_human_from_a_vampire():
     hero, vamp = unit(g, "h0"), unit(g, "v0")
     x, y = _flat(g)
     put(hero, x, y)
-    put(vamp, x - 25, y)
+    d = fang.SIGHT[fang.VAMPIRES]["night"]["see"] - 5  # in the vampire's night sight, far past a human's
+    put(vamp, x + d, y)
     night(g)
     put(hero, x, y)
-    put(vamp, x - 35, y)
+    put(vamp, x + d, y)
     ticks(g, 8)
     assert hero.light < fang.T_DETECT and hero.uid in foe_rows(g, "v0")
 
@@ -346,7 +488,7 @@ def _dark_pair(humans=2, with_vampire=True):
     if humans > 1:
         put(unit(g, "h1"), x + 2.6, y)
     vamp = unit(g, "v0")
-    put(vamp, x - 1.0, y if with_vampire else y + 300)
+    put(vamp, *((x - 1.0, y) if with_vampire else far(g, x, y)))
     return g, vamp
 
 
@@ -418,7 +560,7 @@ def test_an_unknown_id_gets_the_same_reply_as_a_missing_id(act):  # S3
         quiet(g)
         w = villagers(g, fang.VILLAGER)[0]
         vamp = unit(g, "v0")
-        put(vamp, w.x + 60, w.y)  # w exists but is out of the vampire's sight
+        put(vamp, *far(g, w.x, w.y))  # w exists but is out of the vampire's sight
         ticks(g, 8)
         assert w.uid not in foe_rows(g, "v0")
         tgt = w.uid if tg == "unknown" else 99999
@@ -429,12 +571,17 @@ def test_an_unknown_id_gets_the_same_reply_as_a_missing_id(act):  # S3
 
 
 # ------------------------------------------------------------------------------------------------ CL6 missing notice
+def _away(g):
+    """Out of every human's sight: the play corner farthest from the storehouse."""
+    return far(g, *g._store())
+
+
 def _lost_one(g, follower=False):
     hero = unit(g, "h0")
     w = villagers(g, fang.VILLAGER)[0]
     if follower:
         g._take(hero, w)
-    put(w, 600, 600)
+    put(w, *_away(g))
     w.job, w.path, w.dest = (w.job if follower else None), [], None
     return w
 
@@ -442,7 +589,7 @@ def _lost_one(g, follower=False):
 def _hold(g, w, seconds):
     for _ in range(int(seconds * g.TICK)):
         if w.alive:
-            put(w, 600, 600)
+            put(w, *_away(g))
         g.step(1 / g.TICK)
 
 
@@ -455,7 +602,7 @@ def test_a_notice_fires_after_the_delay_not_before_once_with_a_name_and_where_th
     w = _lost_one(g)
     put(w, sx + 3, sy + 3)  # checks in at the storehouse ...
     ticks(g, 8)
-    put(w, 600, 600)  # ... then walks off, out of every human's sight, and is killed there
+    put(w, *_away(g))  # ... then walks off, out of every human's sight, and is killed there
     t0 = g.vseen[w.uid]
     g.kill(w.uid, by=unit(g, "v0").uid)
     delay = perception.NOTICE_S * g._f()
@@ -468,7 +615,7 @@ def test_a_notice_fires_after_the_delay_not_before_once_with_a_name_and_where_th
         notes += [e for e in g.fx if e.get("k") == "missing"]
     assert w.uid in g.missing and len(notes) == 1  # the hero at the storehouse reads the board
     assert notes[0] == {"k": "missing", "to": "h0", "n": g.name_of(w.uid), "at": g.place_name(sx + 3, sy + 3)}
-    assert notes[0]["at"] == "in the village" != g.place_name(600, 600)  # never where it really is (K2)
+    assert notes[0]["at"] == "in the village" != g.place_name(*_away(g))  # never where it really is (K2)
     assert "x" not in notes[0] and "y" not in notes[0]
     _hold(g, w, 3)
     assert [k for k in g.board if k[1] == w.uid] == [("missing", w.uid)]
@@ -511,7 +658,7 @@ def test_a_notice_reaches_a_far_hero_only_by_a_walk_or_a_bell():  # CL6 + K4
     sx, sy = g._store()
     far = unit(g, "h1")
     put(unit(g, "h0"), sx + 2, sy)
-    put(far, sx + 150, sy + 100)
+    put(far, *next(c for c in _corners(g) if c not in (_quiet_corner(g), _away(g))))  # nowhere near the lost one
     w = _lost_one(g)
     g.kill(w.uid)
     _hold(g, w, perception.NOTICE_S * g._f() + 2)
@@ -537,7 +684,7 @@ def test_a_fallen_followers_count_and_upgrade_refund_wait_for_the_notice():  # F
     g.command("h0", {"t": "upgrade", "b": bid})
     assert g._upgrading.get(bid) == w.uid
     paid = g.res["stone"]
-    put(w, 600, 600)
+    put(w, *_away(g))
     ticks(g, 4)
     g.kill(w.uid)
     assert w.uid not in g.dead_known
@@ -584,8 +731,9 @@ def test_a_report_names_the_townsperson_and_a_place_never_coordinates():  # game
     g = game(humans=2)
     quiet(g)
     vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    put(unit(g, "h0"), vx - 100, vy - 100)
-    put(unit(g, "h1"), vx + 100, vy + 100)
+    c0, c1 = [c for c in _corners(g) if c != _quiet_corner(g)][:2]  # far from the bell, apart
+    put(unit(g, "h0"), *c0)
+    put(unit(g, "h1"), *c1)
     w = villagers(g, fang.VILLAGER)[0]
     g.tmem[w.uid] = perception.Sightings(1e9)
     g.tmem[w.uid].saw(unit(g, "v0").uid, g.t, vx + 120.0, vy, kind=fang.VAMPIRE, src="report")

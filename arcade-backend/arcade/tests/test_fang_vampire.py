@@ -59,7 +59,35 @@ def clear_village(g):
         g.units.pop(u.uid)
 
 
-FAR = (150.0, 500.0)  # open meadow far from the village (the humans' hero parks here)
+MAP = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+PLAY = MAP["play"]
+VILLAGE = (MAP["village"]["x"], MAP["village"]["y"])
+
+
+def _open_spot(m, margin=10.0, clear=9.0):
+    """The step 5 map's stand-in for the old open meadow: of the in-play points (2 m lattice, `margin` from the play
+    edge) out of the lit village with every nav cell within `clear` m walkable (a 5 m drag any way, a fight), the one
+    farthest from the village, the dens, the herds and the nest spots: dark and away from everyone's start."""
+    nav = fang_maps.build_nav(m)
+    marks = ([VILLAGE] + [(d["x"], d["y"]) for d in m["dens"]] + [(h["x"], h["y"]) for h in m["herds"]]
+             + [(s["x"], s["y"]) for a in m["nest_areas"] for s in a["spots"]])
+    x0, y0, x1, y1 = m["play"]
+    pts = [(x0 + margin + 2 * i, y0 + margin + 2 * j) for i in range(int((x1 - x0 - 2 * margin) / 2) + 1)
+           for j in range(int((y1 - y0 - 2 * margin) / 2) + 1)]
+    ring = [(dx, dy) for dx in range(-int(clear), int(clear) + 1) for dy in range(-int(clear), int(clear) + 1)
+            if dx * dx + dy * dy <= clear * clear]
+    dark = fang_maps.LIT_R_MAX + clear  # past the 6v6 village's lit ring with room to drag out of it
+    open_ = [p for p in pts if math.hypot(p[0] - VILLAGE[0], p[1] - VILLAGE[1]) > dark
+             and all(nav.walk[nav.cell_of(p[0] + dx, p[1] + dy)] for dx, dy in ring)]
+    return max(open_, key=lambda p: (min(math.hypot(p[0] - a, p[1] - b) for a, b in marks), p))
+
+
+SPOT = _open_spot(MAP)  # where a test stages its fight / kill / drag
+SX, SY = SPOT
+# the humans' hero parks out of the way: in the unreachable border beyond the play rect's south-west corner (the step 5
+# map has no spot in play out of a prowling vampire's reach), out of every sight radius of SPOT, lit or not
+FAR = (PLAY[0] / 2, PLAY[1] / 2)
+assert math.hypot(FAR[0] - SX, FAR[1] - SY) > fang_maps.RADII["vampire_night_lit"]
 
 
 # ------------------------------------------------------------------------------------------------ the formulas (N5/N6)
@@ -97,8 +125,8 @@ def test_an_l3_vampire_kills_a_worker_soldier_hero_in_the_table_times(kind, want
         clear_village(g)
         g.units[t.uid] = t
         h.x, h.y = FAR
-    t.x, t.y, t.job, t.mx, t.my = 300.0, 300.0, ("hold", 300.0, 300.0), 0.0, 0.0
-    v.x, v.y = 301.5, 300.0
+    t.x, t.y, t.job, t.mx, t.my = SX, SY, ("hold", SX, SY), 0.0, 0.0
+    v.x, v.y = SX + 1.5, SY
     g.step(0.05)
     assert g.engage(v)
     t0 = g.t
@@ -140,14 +168,14 @@ def test_four_melee_soldiers_kill_an_l3_vampire_in_about_the_table_time():
     for i, s in enumerate(sold):
         g.units[s.uid] = s
         a = i * math.pi / 2
-        s.x, s.y = 300 + 1.5 * math.cos(a), 300 + 1.5 * math.sin(a)
+        s.x, s.y = SX + 1.5 * math.cos(a), SY + 1.5 * math.sin(a)
         s.job, s.cd = ("hold", s.x, s.y), 1e9  # melee only
         s.w = "sword"  # N17: the old melee soldier is the sword (start kits are bows here: 5 towers)
     for p in ("h0", "h1", "h2", "h3"):
         unit(g, p).x, unit(g, p).y = FAR
-    v.x, v.y = 300.0, 300.0
+    v.x, v.y = SX, SY
     v.hp = v.max = 105  # the N5 table is at k_V = 1 (4 heroes vs 1 would double it: 210 HP, 8.75 s)
-    g.add_light(300, 300)  # lit: they see it
+    g.add_light(SX, SY)  # lit: they see it
     t0 = g.t
     run(g, 10, until=lambda: not v.alive)
     assert not v.alive and 4.4 <= g.t - t0 <= 5.6  # N5 4.4 s continuous; strikes once a second
@@ -158,9 +186,9 @@ def test_a_vampire_strike_reveals_it_to_the_one_struck_only():
     g = game()
     night(g)
     v = unit(g, "v0")
-    w = lone(g, 300, 300)
-    unit(g, "h0").x, unit(g, "h0").y = 304.0, 300.0  # a hero close by (past touch range), never struck
-    v.x, v.y = 301.8, 300.0
+    w = lone(g, SX, SY)
+    unit(g, "h0").x, unit(g, "h0").y = SX + 4.0, SY  # a hero close by (past touch range), never struck
+    v.x, v.y = SX + 1.8, SY
     w.hp = w.max = 1000
     g.step(0.05)
     g.engage(v, w.uid)
@@ -225,7 +253,7 @@ def test_the_burn_shows_to_those_who_see_it_and_never_at_night():
     h.x, h.y = v.x + 10, v.y
     g.step(0.05)
     assert v.uid in g.view("h0").get("sun", [])[::2]  # a human who sees it sees it smoke
-    h.x, h.y = v.x + 100, v.y
+    h.x, h.y = FAR  # far out of its sight
     g.step(0.05)
     assert "sun" not in g.view("h0")
 
@@ -264,7 +292,7 @@ def test_at_zero_blood_it_starves_slow_and_weak_and_dies_at_the_next_dawn():
 
 
 # ------------------------------------------------------------------------------------------------ feed and hide (N6)
-def kill_worker_for(g, v, x=300.0, y=300.0):
+def kill_worker_for(g, v, x=SX, y=SY):
     w = lone(g, x, y)
     v.x, v.y = x + 1.5, y
     g.step(0.05)
@@ -304,8 +332,8 @@ def test_feeding_on_an_animal_gives_30_blood_no_xp_and_leaves_a_carcass():
     clear_village(g)
     v = unit(g, "v0")
     deer = next(u for u in g.units.values() if u.kind in (fang.STAG, fang.HIND))
-    deer.x, deer.y, deer.wait = 300.0, 300.0, 1e9
-    v.x, v.y = 301.5, 300.0
+    deer.x, deer.y, deer.wait = SX, SY, 1e9
+    v.x, v.y = SX + 1.5, SY
     g.step(0.05)
     assert g.engage(v, deer.uid)
     run(g, 5, until=lambda: not deer.alive)
@@ -425,7 +453,7 @@ def test_a_vampire_breaks_a_wall_at_a_quarter_of_its_damage_and_only_one_it_know
     g = game()
     night(g)
     v = unit(g, "v0")
-    b = g.place_building("wall", 300, 300, done=True)
+    b = g.place_building("wall", SX, SY, done=True)
     assert b.bid in g.vknown or True
     g.vknown.discard(b.bid)
     v.x, v.y = b.cx, b.y0 - 1.0
@@ -451,7 +479,7 @@ def test_nest_pick_needs_a_free_shaded_spot_in_reach():
     old = v0.nest
     g.command("v0", {"t": "nest"})
     assert v0.nest == old  # v1's spot: taken
-    v0.x, v0.y = 320.0, 205.0
+    v0.x, v0.y = VILLAGE
     g.command("v0", {"t": "nest"})
     assert v0.nest == old  # no spot in reach
     other = next(s for a in g.m["nest_areas"] for s in a["spots"] if not s["night_exit_only"]
@@ -476,6 +504,19 @@ def test_the_hud_values_are_the_vampires_own():
 
 
 # ------------------------------------------------------------------------------------------------ bots (step 6 minimal)
+def in_sight(g, eye, u, r):
+    """Stand u (holding) r m from eye on the first bearing (every 15 degrees) where eye sees it: in range, a clear line
+    (trees and rocks block it on the step 5 map) and no light near. The old map's open meadow needed no search."""
+    for deg in range(0, 360, 15):
+        x, y = g._walkable(eye.x + r * math.cos(math.radians(deg)), eye.y + r * math.sin(math.radians(deg)))
+        if not g._free(x, y):
+            continue
+        u.x, u.y, u.mx, u.my, u.path, u.job = x, y, 0.0, 0.0, [], ("hold", x, y)
+        if g.torch_light(x, y) < g.T_DETECT and g._eye_sees(eye, u) and g.unit_los(eye, u):
+            return
+    raise AssertionError("no bearing with a clear view")
+
+
 def test_a_vampire_bot_kills_and_feeds_on_a_human_it_sees_then_goes_home_by_dawn():
     g = fang.Game({"speed": "fast"}, random.Random(3))
     g.seat("h", "H", fang.HUMANS)
@@ -484,9 +525,8 @@ def test_a_vampire_bot_kills_and_feeds_on_a_human_it_sees_then_goes_home_by_dawn
     bot = next(u for u in g._players() if u.pid in g.bots)
     g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = FAR
     night(g)
-    w = lone(g, bot.x + 20, bot.y + 5)  # in its night sight, no light near
-    w.x, w.y = g._walkable(w.x, w.y)
-    w.job = ("hold", w.x, w.y)
+    w = lone(g, bot.x, bot.y)
+    in_sight(g, bot, w, fang_maps.RADII["vampire_night_see"] - 5.0)  # in its night sight (clear view), no light near
     run(g, 30, until=lambda: bot.xp >= 1)
     assert not w.alive and bot.xp == 1  # killed and fed
     g.t = g.static()["day_s"] + g.static()["night_s"] - 20  # 20 s before dawn at Fast
@@ -602,17 +642,17 @@ def _watched_body_run(with_vampire):
     v = unit(g, "v0")
     h = unit(g, "h0")
     h.x, h.y = FAR
-    w = lone(g, 300.0, 300.0)
-    v.x, v.y = 301.5, 300.0
+    w = lone(g, SX, SY)
+    v.x, v.y = SX + 1.5, SY
     g.step(0.05)
     if with_vampire:
         g.engage(v, w.uid)
         run(g, 3, until=lambda: not w.alive)
     else:
-        g.units.pop(v.uid)
+        v.x, v.y = FAR[0], MAP["world"][1] - FAR[1]  # step 5: parked in the far border (view() lists every seat's unit)
         g.kill(w.uid)
     g.step(0.05)
-    h.x, h.y, h.mx, h.my = 294.0, 300.0, 0.0, 0.0  # 6 m: in night sight, the body in the dark, unlit
+    h.x, h.y, h.mx, h.my = SX - 6.0, SY, 0.0, 0.0  # 6 m: in night sight, the body in the dark, unlit
     g.step(0.05)
     views = []
     if with_vampire:
@@ -653,15 +693,15 @@ def test_a_hero_bot_struck_by_a_concealed_vampire_strikes_back():
     hero = next(u for u in g.units.values() if u.kind == fang.HERO)
     v = g.seats["v"]
     clear_village(g)
-    hero.x, hero.y, hero.goal, hero.path = 300.0, 300.0, (300.0, 300.0), []
-    v.x, v.y = 301.8, 300.0
+    hero.x, hero.y, hero.goal, hero.path = SX, SY, (SX, SY), []
+    v.x, v.y = SX + 1.8, SY
     g.step(0.05)
     assert v.uid not in g.seen[fang.HUMANS] and not g.sees(hero, v)  # in the dark
     assert g.engage(v, hero.uid)
     for _ in range(40):
-        v.x, v.y, v.mx, v.my = 301.8, 300.0, 0.0, 0.0  # both hold their ground (the hero bot would stroll off)
+        v.x, v.y, v.mx, v.my = SX + 1.8, SY, 0.0, 0.0  # both hold their ground (the hero bot would stroll off)
         if hero.target is None:
-            hero.x, hero.y = 300.0, 300.0
+            hero.x, hero.y = SX, SY
         g.step(0.05)
         if hero.target is not None:
             break
@@ -675,11 +715,11 @@ def test_strikes_work_by_day_and_need_the_2_m_reach():
     clear_village(g)
     v, h = unit(g, "v0"), unit(g, "h0")
     sunlit(g, {"sun": False})
-    v.x, v.y, h.x, h.y = 300.0, 300.0, 302.3, 300.0
+    v.x, v.y, h.x, h.y = SX, SY, SX + 2.3, SY
     g.step(0.05)
     g.command("v0", {"t": "attack"})
     assert v.target is None  # 2.3 m: out of reach
-    h.x = 301.9
+    h.x = SX + 1.9
     g.step(0.05)
     g.command("v0", {"t": "attack"})
     assert v.target == h.uid
@@ -690,21 +730,34 @@ def test_strikes_work_by_day_and_need_the_2_m_reach():
 
 # ------------------------------------------------------------------- N12 vampire bot engage / break-off (review round 2)
 def hunt_game(bots=1, seed=5):
-    """Vampire bot(s) at night in an empty meadow (the village cleared, the human player's hero parked far away)."""
+    """Vampire bot(s) at night at SPOT, 30 m apart (the village cleared, the human player's hero parked far away)."""
     g = fang.Game({"speed": "normal", "bot_skill": "normal"}, random.Random(seed))
     g.seat("h", "H", fang.HUMANS)
     for _ in range(bots):
         g.add_bot(fang.VAMPIRES)
     g.begin()
     clear_village(g)
-    g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = 150.0, 560.0
+    g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = FAR
     for u in [u for u in g.units.values() if u.kind in (fang.STAG, fang.HIND)]:
         g.units.pop(u.uid)
+    clear_sight(g)
     night(g)
     vs = [u for u in g._players() if u.pid in g.bots]
     for i, v in enumerate(vs):
-        v.x, v.y = g._walkable(150.0 + 30 * i, 500.0)
+        v.x, v.y = g._walkable(SX + (30 if SX < (PLAY[0] + PLAY[2]) / 2 else -30) * i, SY)
     return g, vs
+
+
+def clear_sight(g, r=20.0):
+    """Step 5 FM5: trunks and tall props now block sight, and the dense map has no 9 m patch free of them; the hunt
+    tests stage their prey around SPOT, so its sight blockers go (the stags and the village are cleared the same way)."""
+    g._los_model()
+    nav = g.nav
+    for k in list(g._blockers):
+        j, i = divmod(k, nav.w)
+        if math.hypot(nav.x0 + (i + 0.5) * nav.cell - SX, nav.y0 + (j + 0.5) * nav.cell - SY) <= r:
+            del g._blockers[k]
+    g.los_cache.clear()
 
 
 def put(g, kind, x, y, side=fang.HUMANS):
@@ -767,9 +820,11 @@ def test_a_bot_prefers_prey_out_of_touch_range_and_under_half_blood_animals_firs
 
 def test_no_two_vampire_bots_hunt_one_prey_or_near_each_others_prey():
     g, (v1, v2) = hunt_game(bots=2)
-    v2.x, v2.y = g._walkable(v1.x + 4, v1.y)
-    w1 = put(g, fang.VILLAGER, v1.x + 8, v1.y + 3)
-    put(g, fang.VILLAGER, w1.x + 6, w1.y)  # 6 m from w1: inside the 8 m claim
+    sx = -1 if v1.x > (PLAY[0] + PLAY[2]) / 2 else 1  # laid out toward the play's middle (SPOT is near an edge)
+    v2.x, v2.y = g._walkable(v1.x + 4 * sx, v1.y)
+    w1 = put(g, fang.VILLAGER, v1.x + 8 * sx, v1.y + 3)
+    w2 = put(g, fang.VILLAGER, w1.x + 6 * sx, w1.y)
+    assert math.hypot(w2.x - w1.x, w2.y - w1.y) == pytest.approx(6.0)  # 6 m from w1: inside the 8 m claim
     think(g, 0.05)
     for _ in range(10):
         g.step(0.05)
@@ -811,7 +866,9 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
     def checked(u, tg=None, bid=None):
         t = g.units.get(tg) if tg is not None else None
         if u.kind == fang.VAMPIRE and u.pid in g.bots and t is not None:
-            threat = g.bot_threat(t)
+            # step 5 FM5: trunks and props block sight, so the coven's sight and this bot's own eyes (step 9 K1) differ
+            # more; the cap is on what the bot itself sees (bots perceive fairly), not on what its side sees
+            threat = g.bot_threat(t, humans=g._seen_humans(g.bot_live(u)), bot=u)
             if threat * fvp.THREAT_S > fvp.THREAT_SHARE * u.hp:
                 over.append((g.t, u.uid, threat, u.hp))
         return engage(u, tg, bid)
@@ -979,7 +1036,7 @@ def _claw_setup(bot=False):
     t = next(u for u in g.units.values() if u.kind == fang.VILLAGER)
     clear_village(g)
     g.units[t.uid] = t
-    h.x, h.y = FAR[0] + 60, FAR[1]
+    h.x, h.y = FAR
     return g, v, t
 
 
@@ -999,7 +1056,7 @@ def _blows(g, v, t, secs=3.0):
 def test_claws_never_reach_an_archer_posted_on_its_tower_from_the_base():
     g, v, s = _claw_setup()
     s.kind = fang.SOLDIER
-    cx, cy = FAR
+    cx, cy = SPOT
     bid = g.add_building(cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5, 8.2, kind="tower")
     g.buildings[bid].post, s.post = s.uid, bid
     _place(s, cx, cy)
@@ -1013,7 +1070,7 @@ def test_claws_never_reach_an_archer_posted_on_its_tower_from_the_base():
 @pytest.mark.parametrize("bot", [False, True])
 def test_claws_never_hit_across_a_single_wall_cell(bot):
     g, v, t = _claw_setup(bot)
-    cx, cy = FAR
+    cx, cy = SPOT
     _place(t, cx + 1.0, cy)
     _place(v, cx - 0.9, cy)  # 1.9 m apart: in reach
     g.step(0.05)
@@ -1030,7 +1087,7 @@ def test_claws_never_hit_across_a_single_wall_cell(bot):
 
 def test_claws_across_a_gate_are_blocked_shut_and_land_through_the_open_passage():
     g, v, t = _claw_setup()
-    cx, cy = FAR
+    cx, cy = SPOT
     bid = g.add_building(cx - 0.8, cy - 1.0, cx + 0.9, cy + 1.0, 2.5, kind="gate")
     _place(t, cx + 1.0, cy)  # just behind the shut gate
     _place(v, cx - 0.9, cy)
@@ -1047,7 +1104,7 @@ def test_claws_across_a_gate_are_blocked_shut_and_land_through_the_open_passage(
 def test_a_vampire_bot_does_not_strike_a_soldier_on_a_tower_it_woke_to():
     g, v, s = _claw_setup(bot=True)
     s.kind = fang.SOLDIER
-    cx, cy = FAR
+    cx, cy = SPOT
     bid = g.add_building(cx - 1.5, cy - 1.5, cx + 1.5, cy + 1.5, 8.2, kind="tower")
     g.buildings[bid].post, s.post = s.uid, bid
     _place(s, cx, cy)
@@ -1109,7 +1166,8 @@ def test_steered_drags_near_rocks_and_walls_never_end_on_an_unwalkable_cell_keep
     rng = random.Random(7)
     dt, ends, refused = 1 / g.TICK, 0, 0
     h = unit(g, "h0")
-    for x, y in _edge_spots(g, rng, 40):
+    n = 60  # step 5's dense map: more edges per drag, so 60 drags (was 40) for a steadier count at the same 20% floor
+    for x, y in _edge_spots(g, rng, n):
         if g.left < 30 * g._f():
             night(g)  # a night holds ~20 of these 12 s drags: back to the start of the night
         v, w = _drag_setup(g, x, y, rng)
@@ -1139,14 +1197,14 @@ def test_steered_drags_near_rocks_and_walls_never_end_on_an_unwalkable_cell_keep
         else:
             g.command("v0", {"t": "drop"})
             assert v.act is None and w.drag is None
-    assert ends >= 8 and refused <= 2  # random steering often stays under 3 m: those are dropped
+    assert ends >= 0.2 * n and refused <= 0.05 * n  # random steering often stays under 3 m: those are dropped
 
 
 def test_the_drag_slides_along_a_wall_like_a_walk():
     g = game(seed=3)
     night(g)
     unit(g, "h0").x, unit(g, "h0").y = FAR
-    v, w = _drag_setup(g, 300.0, 300.0, random.Random(2))
+    v, w = _drag_setup(g, SX, SY, random.Random(2))
     assert g.start_hide(v, w)
     _steer(g, "v0", 1, 0)
     run(g, 1.0)  # turned: facing west, body west of it
@@ -1232,7 +1290,7 @@ def test_n16_3_v_x_f_dawn_death_drop_and_e_n_do_nothing():
     e = next(e for e in g.evidence if e.get("b") == w.uid)
     assert e["id"] != ev0["id"] and (e["x"], e["y"]) == (w.x, w.y)
     true = math.degrees(math.atan2(nest[1] - w.y, nest[0] - w.x))
-    assert abs(((e["dir"] - true + 540) % 360) - 180) <= 20.0001
+    assert abs(((e["dir"] - true + 540) % 360) - 180) <= 20.5001  # +-20 deg noise, then rounded to a whole degree
     # X drops (claws need the hands); F drops and feeds when it isn't drained
     for t in ("attack", "feed"):
         g, v, h, w = _drag_game()

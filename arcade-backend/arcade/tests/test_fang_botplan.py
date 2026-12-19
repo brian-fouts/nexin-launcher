@@ -1,9 +1,11 @@
+import pytest
 """Of Fire and Fang step 9, game-designer review round 1 ("Step 9 bot numbers", N12): the human bots' village plan per
 difficulty, their nest raids, and the vampire bots' day (shade moves, the day hide). Bounded runs only."""
 import math
 import random
 
-from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_path, fang_village as fv
+from arcade.games import fang, fang_botday as bd, fang_botplan as bp, fang_bots as fb, fang_maps, fang_path
+from arcade.games import fang_village as fv
 from arcade.games.fang_shade import DOOR_LIP
 
 
@@ -75,7 +77,8 @@ def test_the_normal_ring_is_closed_with_one_gate_on_the_enclosure_radius():
         for it in items:
             g.place_building(it["k"], it["x"], it["y"], along_x=it["ax"], done=True)
         sx, sy = g.m["village"]["storehouse"]
-        inside, out = g._near_walk(sx, sy + 4), (sx + 45.0, sy)
+        inside = g._near_walk(sx, sy + 4)
+        out = g._near_walk(sx + ring["R"] + fang_maps.LIT_PAD_M, sy)  # past the ring and its torches' light
         assert not path_exists(g, out, inside, "o")  # closed to vampires (the gate shuts them out)
         assert path_exists(g, out, inside, "h")  # the humans pass through the gate
 
@@ -152,7 +155,7 @@ def test_a_normal_1v1_ring_closes_around_mid_day_2():
     ring = g.bot_ring()["items"]
     done = None
     cyc = g.static()["day_s"] + g.static()["night_s"]
-    while g.t < 2 * cyc and done is None:
+    while g.t < 2 * cyc and done is None and not g.result:  # step 5: a match that ends never hangs the loop
         g.step(1 / g.TICK)
         if g.tick_no % 40 == 0 and all(g.ring_built(it) for it in ring) and \
                 all(b.done for b in g.buildings.values() if b.kind in ("wall", "gate")):
@@ -598,3 +601,17 @@ def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3
     g2.add_bot(fang.VAMPIRES)
     g2.begin()
     assert g2._ring is None
+
+
+def test_the_ring_steps_round_the_starter_torches_and_keeps_the_enclosure_radius():
+    """Step 5: the starter torches stand on the enclosure (10 + 0.15 S0); the bot ring walks round each post instead of
+    moving out to the next free radius (1v1 was 14.7 m, 29 segments, and never closed on day 2)."""
+    for h, v in ((1, 1), (6, 1), (6, 6)):
+        g = bot_game(h, v)
+        ring = g.bot_ring()
+        assert ring["items"] and ring["R"] <= g.enclosure_r() + 1.25, (h, v, ring["R"])
+        torches = [b for b in g.buildings.values() if b.kind == "torch"]
+        for it in ring["items"]:
+            x0, y0, x1, y1 = it["fp"]
+            assert not any(x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1 for b in torches)
+    assert len(bot_game(1, 1).bot_ring()["items"]) <= 24

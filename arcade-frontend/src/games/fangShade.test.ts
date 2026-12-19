@@ -148,8 +148,12 @@ describe("the Hollow's roofed doorway (owner 2026-12-18)", () => {
 
   it("is deep shade at all 72 buckets on the client too", () => {
     const shade = new ClientShade(m);
+    // sample points clamped into the rect (a summed 0.7 step can overshoot its edge by a float ulp)
     for (const [x0, y0, x1, y1] of doorRects(m)) for (let x = x0; x <= x1 + 1e-9; x += 0.7) for (let y = y0; y <= y1 + 1e-9; y += 0.5)
-      for (let b = 0; b < BUCKETS; b++) expect(shade.depth(x, y, sunOf((b + 0.5) / BUCKETS)), `${x},${y} bucket ${b}`).toBe(2);
+      for (let b = 0; b < BUCKETS; b++) {
+        const px = Math.min(x, x1), py = Math.min(y, y1);
+        expect(shade.depth(px, py, sunOf((b + 0.5) / BUCKETS)), `${px},${py} bucket ${b}`).toBe(2);
+      }
   });
 
   it("the SH7 harness skip mask holds every doorway cell (roofed covers stay out of the mask compare)", () => {

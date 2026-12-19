@@ -5426,6 +5426,53 @@ crossing; each by day and at night. Plus one top-down map shot (whole 90 x 90 m)
 **Temporary:** the cart may stay code-built if no CC0/CC-BY original fits; the litter decal may be cards. Nothing
 else stays temporary. No `review:` Menagerie entries are needed (static scenery); the art-director reviews the
 recordings above before deploy.
+
+### 13.7 Artist's notes: the kit as built (2026-12-19, branch art/fang-scenery, not pinned)
+
+**For the level-designer (step 5).** The map dict takes two new keys; the client draws exactly these, nothing else:
+- `scenery`: rows `[kind, x, y, variant, yaw_deg, scale]` from `fang_scenery.item(kind, x, y, variant, seed=...)`
+  (map metres; yaw = the prop's length axis as a bearing, 0 = +y; omit yaw / scale and the seed picks them: any yaw,
+  scale within +-15%). Kinds, variants, footprints, heights and the walk / sight / shade rules are the one table,
+  `arcade-backend/arcade/games/fang_scenery.py` (`KINDS`; nav: `blocks_walk` / `footprint` / `covers`; sight:
+  `blocks_sight`; shade bake: `shade_caster(row)`, the exact shape the client casts from). `scripts/fang-map-export.py`
+  writes the client copy `fangSceneryKinds.json`.
+- `paths`: `[{"pts": [[x, y], ...], "w": metres}]`, the trodden-dirt paths (1.5-2.5 m wide). Gravel comes by itself from
+  quarry zones, outcrop rows and slopes steeper than 0.42 (full at 0.7).
+- Placement the client does itself (13.3): base on the lowest ground under the footprint, sunk 3-8 cm (never more than
+  a third of the height); logs, outcrops, litter and small rocks lie along the slope, upright props lean <= 6 degrees.
+  Each kind / variant has 3 shape seeds picked from the position, so neighbours rarely match.
+
+**How it is drawn (FS1-FS3).** All props are built in code (`src/art/fangScenery.ts`) from the kit textures: bark, planks,
+mossy rock, crypt stone, and one card atlas `scenery_cards.png` (bush leaves, fern frond, grass blades). The rows merge
+into one static mesh per material (bark, planks, rock, crypt, cards) plus one hidden caster mesh: at most 6 draw calls
+for the whole kit, whatever its size. This replaces the brief's per-kind instancing: merged static meshes cost the same
+per frame and let every variant and shape seed be free. No drawn prop casts a shadow; boulders and wall stubs taller
+than their row's `shade_over` cast from the hidden ellipsoid / box, the same shapes as the server bake (FM5). Ground:
+the path and gravel layers come from a mask texture (0.5 m a texel) over the play area, read by the same ground
+material, so terrain draw calls are unchanged. Roughness: dry 0.92, wet mud 0.55.
+- Sources: path = Poly Haven Brown Mud Dry (as Tower Defense's road), gravel = Poly Haven Rocks Ground 01 (as Capture
+  the Flag's quarry), both regraded to the vale's palette (saturation 0.29 / 0.16); cards from LeafSet030, Fern 02,
+  Leafy Grass. Nothing downloaded, no Kenney.
+- Triangles (game LOD, one shape seed): stump 72, log 84 / 116, small rocks 120, boulder 180 / 160, outcrop 160, fence
+  132, cart 384, woodpile 256 / 204, ruin 132 / 128, bush 106, grass 28, fern 72, litter 32: about 66 a row at a
+  meadow-heavy mix. The merged kit is drawn whole, so FS2's 140k is the map's total: about 2,000 rows (a test checks
+  the map's rows).
+- The cart is code-built (allowed as temporary in 13.6).
+### 13.8 Fix round 1 (artist, 2026-12-19, branch art/fang-scenery, not pinned)
+
+- Path: albedo regraded darker and less red (mean 0.315 / 0.31 / 0.25, was 0.44 / 0.39 / 0.32), so torchlight keeps it
+  a brown dirt: under the torch it measures lightness 0.26 (was 0.39), no longer the pale salmon.
+- Boulders: `facetRock` replaces the smooth blob: an icosphere sheared by 7 seeded planes into broken flat faces, the
+  base cut flat (sunk 3-8 cm as before), flat-shaded, faces turned up mossy (vertex tint + the rock material's moss,
+  0.85). 320 triangles (round), 160 (split).
+- Gravel: darker than the meadow (0.30 / 0.29 / 0.26). Round an outcrop it follows the slab's own footprint, its edge
+  torn by two noise octaves and at most 75% strong, so grass shows through: a scree skirt, not a ring.
+- Scenery triangles on screen, measured per frame (scenery meshes in the view frustum): 17,550-20,298 at every spot and
+  heading with the 297-row demo, against FS2's 140k. No LOD cut needed.
+- Forest re-shot with every crown hidden (and once more with the sun's shadows off so the floor can be judged); the
+  river spot shot from the unmodified follow camera, day and night: no world edge (the black areas were the review
+  camera turned to headings the game never uses).
+
 ### F11 artist's measurements (2026-12-19, branch art/f11-man, not pinned)
 
 Gates measured on the exported full model (`fang-worker.glb`, three.js-style skinning, blends into and out of idle at

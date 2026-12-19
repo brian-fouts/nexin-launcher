@@ -11,6 +11,7 @@ art brief 5.3, cto SH7). Each has a nav footprint (whole cells) and, for the tal
 (wall/gate 4.0 x 0.6 x 2.8, watchtower 3 x 3 x 8.2, storehouse 6 x 4 x 3.5) registered with `fang_shade` on completion.
 Torches, braziers and bells are not shade casters (art 5.3)."""
 import math
+import operator
 
 from . import fang_crowns, fang_maps
 from .fang_path import PathQueue, simplify
@@ -35,6 +36,9 @@ FOOD_OF = {"wood": "wood", "stone": "stone", "water": "water", "berries": "food"
 ANIMAL_FOOD = 12
 HERD_REGROW = 0.25
 SPARE_BIG, SPARE_SMALL = 5, 1  # default hunters' floor: a herd that started with 5+ is spared down to 5, else to 1
+# step 5 review (game-designer): a default (unordered) hunter never takes prey within HUNT_NEST_M of a nest spot (the
+# 90 m map's herds graze 30 m from the nests: it walked into the Hollow), and is home by dusk - HUNT_HOME_S (x f)
+HUNT_NEST_M, HUNT_HOME_S = 8.0, 30.0
 HUNT_R = 20.0  # a hunt order names the herd whose centre is this close to where the hero points (herd r 10 + slack)
 
 
@@ -62,11 +66,15 @@ FOOT = {"wall": (2, 1), "gate": (2, 1), "tower": (2, 2), "torch": (1, 1), "brazi
 BOX = {"wall": (4.0, 0.6, 2.8), "gate": (4.0, 0.6, 2.8), "tower": (3.0, 3.0, 8.2), "storehouse": (6.0, 4.0, 3.5),
        "torch": None, "brazier": None, "bell": None}
 LIGHT_R = {"torch": 10.0, "brazier": 18.0}
+# step 5 "Dark >= 40% always" (owner OK 2026-12-19: "Yes, cap at 60%"): a light (finished or a site) that would make
+# the union of the lit pools cover more than LIT_CAP of the play area is refused ("lit_cap"), so the night stays.
+LIT_CAP = 0.60
+LIT_CELL = 1.0  # m: the lit-share raster over the play area (90 x 90 cells on the step 5 map)
 # a post, not a block (verifier 5-local #5): the nav cell stays walkable and walkers slide round TORCH_POST_R
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
 BURN = {"torch": 2, "brazier": 4}  # wood each night, paid at dusk; unpaid = unlit tonight
-COMMAND_R = 30.0  # orders reach villagers this close to your hero; you build this close to your hero (S2)
+COMMAND_R = fang_maps.RADII["command_r"]  # step 5: 25 m on the 90 m map; orders reach villagers this close to your hero; you build this close to your hero (S2)
 NEST_CLEAR = 4.0  # nobody builds on a nest spot
 # --- step 6b build mode (owner 2026-12-18; cto RO1-RO4, game-designer N4) -----------------------------------------------
 MAX_SITES = 24  # unbuilt (paid) sites per player: a 22-wall ring + a gate
@@ -103,6 +111,7 @@ REFUSALS = {
     "sites": "Too many building sites",
     "buildings": "Building limit reached (200)",
     "lights": "Light limit reached (32)",
+    "lit_cap": "Too much light: at least 40% of the land stays dark at night",
     "short": "Not enough {what}",
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
@@ -236,7 +245,7 @@ POST_R = 6.0  # a holding soldier this close to a free watchtower mans it
 
 # --- N11 alarm bell ---------------------------------------------------------------------------------------------------
 BELL_SEE = 20.0  # a villager this close to the bell who sees a vampire or creature rings it
-BELL_HEAR = 120.0
+BELL_HEAR = fang_maps.RADII["bell_hear"]  # step 5: half the 90 m map
 BELL_EAR = 20.0  # a hero this close rings it by hand
 BELL_CD = 10.0
 
@@ -322,6 +331,7 @@ class Village:
     def _village_init(self):
         self._groups, self._slot_cache = {}, {}
         self._wood_geo, self._wood_stand_cache = {}, {}  # wood node i -> its trees' sides (static) / (nav_version, stands)
+        self._wood_cells = {}  # wood node i -> reads its stand cells' walk bytes (step 5: a bump elsewhere keeps the pick)
         self._groves = {}  # step 7: grove cell -> its wood node's index (made on a G)
         self._fast_said = {}  # step 7: pid -> when "too fast" was last said
         self._site_list = None  # step 8 (FC4): (tick, unfinished sites)
@@ -366,7 +376,7 @@ class Village:
         sx, sy = self.m["village"]["storehouse"]
         self.place_building("storehouse", sx, sy, along_x=True, done=True)
         # the starter ring of torches on the enclosure radius (4b look), as torch buildings (they burn wood at dusk)
-        r = 12 + 0.25 * s0
+        r = fang_maps.enclosure_r(s0)
         n = self.starter_torches(s0)  # ceil(P / 18): no dark metres on the wall face (N13)
         for k in range(n):
             a = 2 * math.pi * (k + 0.5) / n
@@ -514,9 +524,58 @@ class Village:
             return why_("buildings")
         if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
             return why_("lights")
+        if kind in LIGHT_R and self.lit_share((x0 + x1) / 2, (y0 + y1) / 2, LIGHT_R[kind]) > LIT_CAP + 1e-9:
+            return why_("lit_cap")
         if not self._afford(COST[kind]):
             return why_("short", what=" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
+
+    def _lit_pools(self):
+        """(x, y, r) of every light, built or a site (a site will burn once built: the cap counts it now)."""
+        out = [(lx, ly, r) for lx, ly, r, _lit in self.lights]
+        out += [(b.cx, b.cy, LIGHT_R[b.kind]) for b in self.buildings.values() if b.kind in LIGHT_R and b.light is None]
+        return out
+
+    def lit_share(self, x=None, y=None, r=None):
+        """The share of the play area inside the union of the lit pools (LIT_CELL raster, cell centres), with one more
+        pool at x, y of radius r when given. The mask of today's pools is cached until they change."""
+        px0, py0, px1, py1 = self.play
+        w, h = int(round((px1 - px0) / LIT_CELL)), int(round((py1 - py0) / LIT_CELL))
+        pools = self._lit_pools()
+        key = tuple(sorted(pools))
+        cache = getattr(self, "_lit_mask", None)
+        if cache is None or cache[0] != key:
+            mask = bytearray(w * h)
+            for lx, ly, lr in pools:
+                self._lit_disc(mask, w, h, lx, ly, lr, True)
+            cache = self._lit_mask = (key, mask, sum(mask))
+        lit = cache[2]
+        if r is not None:
+            lit += self._lit_disc(cache[1], w, h, x, y, r, False)
+        return lit / (w * h)
+
+    def _lit_disc(self, mask, w, h, x, y, r, mark):
+        """Cells of the disc not yet lit in `mask` (set them when `mark`)."""
+        px0, py0 = self.play[0], self.play[1]
+        c = LIT_CELL
+        n = 0
+        j0, j1 = max(0, int((y - r - py0) / c)), min(h - 1, int((y + r - py0) / c))
+        r2 = r * r
+        for j in range(j0, j1 + 1):
+            dy = py0 + (j + 0.5) * c - y
+            rest = r2 - dy * dy
+            if rest < 0:
+                continue
+            half = math.sqrt(rest)
+            i0 = max(0, math.ceil((x - half - px0) / c - 0.5))
+            i1 = min(w - 1, math.floor((x + half - px0) / c - 0.5))
+            row = j * w
+            for i in range(i0, i1 + 1):
+                if not mask[row + i]:
+                    n += 1
+                    if mark:
+                        mask[row + i] = 1
+        return n
 
     def _afford(self, cost):
         return all(self.res[k] >= n for k, n in cost.items())
@@ -1613,6 +1672,18 @@ class Village:
             return
         herd, spare = u.job[1], u.job[2]
         prey = self.units.get(u.job[3]) if len(u.job) > 3 else None
+        if spare and self._hunt_home(u, f):  # step 5: home by dusk - 30 s, back out at dawn
+            if prey is not None and self.carcasses.get(prey.uid) == u.uid:
+                self.carcasses.pop(prey.uid, None)
+            u.job = ("hunt", herd, spare)
+            homes = self.storehouses()
+            if homes and think:
+                home = min(homes, key=lambda b: math.hypot(b.cx - u.x, b.cy - u.y))
+                if self._arrive(u, *self._slot(u, *home.door), think, near=SLOT_NEAR):
+                    self._halt(u)
+            return
+        if spare and prey is not None and prey.alive and self._near_nest(prey.x, prey.y):
+            prey = None  # it grazed up to a nest: leave it (step 5)
         if prey is None or not ((prey.alive and prey.herd == herd) or self.carcasses.get(prey.uid) == u.uid):
             if not think:
                 return
@@ -1620,7 +1691,8 @@ class Village:
             herds = self.herds()
             if spare:
                 ok = [i for i in range(len(herds))
-                      if sum(1 for a in herds[i] if a.alive and a.uid not in taken) > self.herd_floor[i]]
+                      if sum(1 for a in herds[i] if a.alive and a.uid not in taken) > self.herd_floor[i]
+                      and any(a.alive and a.uid not in taken and not self._near_nest(a.x, a.y) for a in herds[i])]
                 herd = min(ok, key=lambda i: math.hypot(self.m["herds"][i]["x"] - u.x, self.m["herds"][i]["y"] - u.y),
                            default=None)
                 if herd is None:
@@ -1629,8 +1701,11 @@ class Village:
             elif herd is None or not self.herd_alive(herd):
                 u.job = ("hold", u.x, u.y)  # the herd is gone
                 return
-            prey = min((a for a in herds[herd] if a.alive),
-                       key=lambda a: (a.uid in taken, math.hypot(a.x - u.x, a.y - u.y)))  # an untaken one first
+            pool = [a for a in herds[herd] if a.alive and not (spare and self._near_nest(a.x, a.y))]
+            if not pool:
+                self._halt(u)
+                return
+            prey = min(pool, key=lambda a: (a.uid in taken, math.hypot(a.x - u.x, a.y - u.y)))  # an untaken one first
             u.job = ("hunt", herd, spare, prey.uid)
         if prey.drained or prey.hidden:  # step 6: a vampire drained (or hid) it: no food left in it
             self.carcasses.pop(prey.uid, None)
@@ -1653,6 +1728,23 @@ class Village:
             u.carry = ("meat", ANIMAL_FOOD)
             self.carcasses.pop(prey.uid, None)  # the carcass is used up
             u.job = ("hunt", herd, spare)
+
+    def _near_nest(self, x, y):
+        """Within HUNT_NEST_M of a nest spot (step 5: a default hunter leaves that prey)."""
+        r2 = HUNT_NEST_M * HUNT_NEST_M
+        return any((s["x"] - x) ** 2 + (s["y"] - y) ** 2 <= r2 for a in self.m["nest_areas"] for s in a["spots"])
+
+    def _hunt_home(self, u, f):
+        """Step 5: a default hunter is home (at the storehouse) by dusk - HUNT_HOME_S x f: from then on until dawn it
+        starts no trip. The walk home counts, so it turns back in time."""
+        if self.phase in ("dusk", "night"):
+            return True
+        if self.phase != "day":
+            return False
+        homes = self.storehouses()
+        speed = fang_maps.unit_speed(u.base, self.speed)
+        walk = min((math.hypot(b.cx - u.x, b.cy - u.y) for b in homes), default=0.0) / max(0.1, speed)
+        return self.left <= HUNT_HOME_S * f + walk + LOAD_S * f
 
     def _prey_taken(self, u):
         """Prey uids other hunters have picked (T2: the hunters are listed once per tick)."""
@@ -1681,18 +1773,30 @@ class Village:
         which are laid out at begin (map only, cto RV6); the pick (both stand cells nav-walkable, none crowding a side
         already taken: CHOP_SEP apart whichever model stands on each) is made once per nav_version, so a wall on a
         stand drops it. Cell lookups only (~0.1 ms a node)."""
+        nav = self.nav
         hit = self._wood_stand_cache.get(node["i"])
-        if hit is not None and hit[0] == self.nav.nav_version:
+        if hit is not None and hit[0] == nav.nav_version:
             return hit[1]
-        walk = self.nav.walk
+        # step 5 (RV6 p99, the denser map's many sides): a nav bump that changed none of this node's stand cells
+        # keeps its pick (the cells' walk bytes read in one C call and compared)
+        mine = self._wood_cells.get(node["i"])
+        if mine is None:
+            cells = sorted({c for side in self._wood_sides(node) for c in side[4]})
+            mine = self._wood_cells[node["i"]] = (operator.itemgetter(*cells) if len(cells) > 1 else
+                                                  (lambda w, c=cells: tuple(w[k] for k in c)))
+        used = mine(nav.walk)
+        if hit is not None and hit[2] == used:
+            self._wood_stand_cache[node["i"]] = (nav.nav_version, hit[1], used)
+            return hit[1]
+        at = self.nav.walk.__getitem__
         out, taken = [], set()
         for i, (tx, ty, a, d, cells, crowd) in enumerate(self._wood_sides(node)):
-            if all(walk[c] == 1 for c in cells) and taken.isdisjoint(crowd):
+            if all(map(at, cells)) and taken.isdisjoint(crowd):  # walk is 0 / 1 (step 5: map, not a genexpr)
                 out.append((tx, ty, a, d))
                 taken.add(i)
                 if len(out) >= WOOD_STANDS:
                     break
-        self._wood_stand_cache[node["i"]] = (self.nav.nav_version, out)
+        self._wood_stand_cache[node["i"]] = (self.nav.nav_version, out, used)
         return out
 
     def _wood_sides(self, node):
@@ -1968,16 +2072,19 @@ class Village:
         short of its end: the target itself (a door, a bush) may stand in a blocked cell next to the walk cell."""
         nav = self.nav
         pts = [(u.x, u.y)] + u.path
-        step = nav.cell / 2
+        c = nav.cell
+        step = c / 2
+        x0, y0, w, h, walk = nav.x0, nav.y0, nav.w, nav.h, nav.walk
         for n, ((ax, ay), (bx, by)) in enumerate(zip(pts, pts[1:])):
-            d = math.hypot(bx - ax, by - ay)
-            if n == len(pts) - 2:
-                d -= nav.cell * 0.75
+            full = math.hypot(bx - ax, by - ay)
+            d = full - c * 0.75 if n == len(pts) - 2 else full
             m = int(d / step)
-            for i in range(1, m + 1):
-                t = i * step / max(1e-9, math.hypot(bx - ax, by - ay))
-                k = nav.cell_of(ax + (bx - ax) * t, ay + (by - ay) * t)
-                if k >= 0 and not nav.walk[k]:
+            if m < 1:
+                continue
+            sx, sy = (bx - ax) * step / max(1e-9, full), (by - ay) * step / max(1e-9, full)
+            for i in range(1, m + 1):  # nav.cell_of inlined (step 5: the tick after a nav bump, RV6)
+                ci, cj = int((ax + sx * i - x0) // c), int((ay + sy * i - y0) // c)
+                if 0 <= ci < w and 0 <= cj < h and not walk[cj * w + ci]:
                     return False
         return True
 

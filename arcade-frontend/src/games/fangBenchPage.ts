@@ -28,6 +28,11 @@ export function benchPage(app: HTMLElement) {
   const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
+  const heading = Number(q.get("heading") ?? 90), turn = Number(q.get("turn") ?? 0); // &heading=deg, &turn=s: +45 deg every s (canopy-cut review, art 13.10)
+  // &walk=dx,dy: you walk from `at` to at + (dx, dy) at 1.4 m/s and back, facing the way you go (canopy-cut motion
+  // review, art 13.10 round 2)
+  const [wx, wy] = (q.get("walk") ?? "0,0").split(",").map(Number);
+  const walkLen = Math.hypot(wx, wy);
   let t = Number(q.get("t") ?? DAY_S + 60);
   const canvas = document.createElement("canvas");
   const hud = document.createElement("div"); hud.className = "hud";
@@ -97,8 +102,10 @@ export function benchPage(app: HTMLElement) {
   };
   let k = 0;
   const push = () => {
-    const mx = vx + ox, my = vy + oy;
-    const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), 90, 1, 100];
+    const w = walkPos(k / 10, walkLen);
+    const mx = vx + ox + (walkLen ? (wx * w.f) : 0), my = vy + oy + (walkLen ? (wy * w.f) : 0);
+    const face = walkLen ? (Math.atan2(wy * w.dir, wx * w.dir) * 180) / Math.PI + 360 : heading + (turn > 0 ? 45 * Math.floor(k / (turn * 10)) : 0);
+    const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), Math.round(face) % 360, 1, 100];
     for (let i = 0; i < vamps; i++) {
       const a = k / 30 + i, near = i < burnN, b = (i / Math.max(1, burnN)) * 6.283 + 0.6;
       const x = near ? mx + Math.cos(b) * 6 : vx + Math.cos(a) * 18, y = near ? my + Math.sin(b) * 6 : vy + Math.sin(a) * 18;
@@ -150,4 +157,12 @@ export function sfxRound(k: number, mx: number, my: number, u: number[]): any[] 
   if (c === 60) fx.push({ k: "bell", b: 63 });
   if (k === 5) fx.push({ k: "bell", b: 63 }); // in the first 2 s: must not play
   return fx;
+}
+
+/** The bench's &walk: at `sec` seconds, how far along the leg (0 .. 1) you are and which way you go (1 out, -1 back),
+ *  walking `len` m at 1.4 m/s there and back. */
+export function walkPos(sec: number, len: number): { f: number; dir: 1 | -1 } {
+  if (!len) return { f: 0, dir: 1 };
+  const leg = len / 1.4, c = sec % (2 * leg);
+  return c < leg ? { f: c / leg, dir: 1 } : { f: 2 - c / leg, dir: -1 };
 }

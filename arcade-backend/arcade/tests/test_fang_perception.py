@@ -116,12 +116,15 @@ def test_vampires_learn_a_new_building_only_by_seeing_it_and_hidden_changes_neve
     starter = set(g.buildings)
     assert {r[0] for r in g.static("v")["buildings"]} == starter  # the starter village counts as seen
     v = g.units[g.by_pid["v"]]
-    v.x, v.y = g._walkable(150, 450)  # far off
+    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
+    x0, y0, x1, y1 = g.play
+    v.x, v.y = g._walkable(*max(((x0, y0), (x1, y0), (x0, y1), (x1, y1)),
+                                key=lambda c: math.hypot(c[0] - vx, c[1] - vy)))  # far off: the farthest play corner
     for _ in range(10):
         g.step(1 / g.TICK)
     key = g.static_key("v")
-    vx, vy = g.m["village"]["x"], g.m["village"]["y"]
-    b = g.place_building("wall", *g._walkable(vx + 25, vy + 25))
+    d = fang.SIGHT[fang.HUMANS]["day"]["see"] * 0.6  # off the village centre, in the hero's sight (90 m map)
+    b = g.place_building("wall", *g._walkable(vx + d, vy + d))
     assert b is not None and b.bid not in {r[0] for r in g.static("v")["buildings"]}
     assert b.bid in {r[0] for r in g.static("h")["buildings"]}
     for _ in range(10):

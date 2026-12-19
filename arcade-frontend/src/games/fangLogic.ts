@@ -6,7 +6,7 @@ import { LIGHT_KEYS, type LightKey } from "../art/fangLogic";
 import { EDGE_S, EL_MIN, clockAt, factor, moonAt, sunAt, sunScene, type Phase } from "./fangSun";
 
 /** sha256(fangMap.json)[:16]: the view's map_hash must equal it (N2; fangMap.test.ts hashes the file, test_fang.py pins it). */
-export const FANG_MAP_HASH = "fc0be7b2e570add5";
+export const FANG_MAP_HASH = "22034e8447f0c5c7";
 
 export const HUMANS = 0, VAMPIRES = 1;
 export const KIND = { hero: 0, vampire: 1, villager: 2, creature: 3, stag: 4, hind: 5, soldier: 6, bear: 7, boar: 8, wolf: 9 } as const;

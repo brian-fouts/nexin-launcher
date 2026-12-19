@@ -9,7 +9,13 @@ from arcade.games import fang, fang_creatures as fc, fang_maps, perception
 from arcade.games import fang_vampire as fvp
 from arcade.games import fang_village as fv
 
-FAR = (150.0, 500.0)  # open meadow far from the village
+MAP = fang_maps.MAPS[fang_maps.DEFAULT_MAP]
+VILLAGE = (MAP["village"]["x"], MAP["village"]["y"])
+PLAY = MAP["play"]
+# open ground with room on every side: on the 90 m map that is the village clearing (tests clear its people first;
+# the old open meadow far from the village no longer exists)
+FAR = VILLAGE
+AWAY = (PLAY[2] - 4.0, PLAY[1] + 4.0)  # the play rect's far (south-east) corner: out of every sight of FAR
 
 
 def game(humans=1, vampires=1, seed=1):
@@ -76,7 +82,7 @@ def ritual_setup(sub="bear", level=3):
     v.level, v.max = level, fang.vampire_hp(level, 1, 1)
     v.hp = v.max
     h = unit(g, "h0")
-    at(g, h, 450.0, 150.0)
+    at(g, h, *AWAY)
     c = beast(g, sub, v.x + 2.0, v.y)
     g.step(0.0)  # the sight pass: the vampire sees it
     return g, v, c
@@ -100,7 +106,9 @@ def test_ritual_odds_follow_n7():
     assert round(fc.SPECIES["wolf"]["cost"] / fc.ritual_odds("wolf", 7)) == 23
     assert {k: (s["cost"], s["hp"], s["dps"], s["bmult"]) for k, s in fc.SPECIES.items()} == {
         "bear": (25, 200, 10, 1.0), "boar": (25, 120, 8, 1.5), "wolf": (20, 60, 7, 0.0)}
-    assert {k: s["sight"] for k, s in fc.SPECIES.items()} == {"bear": 25, "boar": 20, "wolf": 35}  # N11
+    # N11, step 5 scale (x 0.625 of 25 / 20 / 35): the radii table
+    assert {k: s["sight"] for k, s in fc.SPECIES.items()} == {"bear": 16.0, "boar": 12.0, "wolf": 22.0}
+    assert {k: s["sight"] for k, s in fc.SPECIES.items()} == {k: fang_maps.RADII["eye_" + k] for k in fc.SPECIES}
 
 
 @pytest.mark.parametrize("h,v,want", [(1, 1, 4), (3, 3, 8), (2, 1, 4), (5, 5, 11), (6, 6, 8)])
@@ -364,12 +372,13 @@ def test_evidence_direction_points_to_the_nest_within_20_degrees():
     g = game()
     night(g)
     v = unit(g, "v0")
-    for i in range(30):
-        w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(200 + 7 * i, 300 + 3 * i), fv.WORKER_HP, 3.0)
+    for i in range(30):  # bodies on a diagonal across the play rect
+        x, y = PLAY[0] + (PLAY[2] - PLAY[0]) * (i + 0.5) / 30, PLAY[1] + (PLAY[3] - PLAY[1]) * (i * 7 % 30 + 0.5) / 30
+        w = g._unit(fang.VILLAGER, fang.HUMANS, *g._walkable(x, y), fv.WORKER_HP, 3.0)
         g.kill(w.uid, by=v.uid)
         e = next(e for e in g.evidence if e.get("b") == w.uid)
         true = math.degrees(math.atan2(v.nest[1] - w.y, v.nest[0] - w.x))
-        assert abs((e["dir"] - true + 180) % 360 - 180) <= fc.EVIDENCE_ERR
+        assert abs((e["dir"] - true + 180) % 360 - 180) <= fc.EVIDENCE_ERR + 0.5  # the noise, then a whole degree
     errs = {round(fc.evidence_dir(0, uid)) for uid in range(50)}
     assert len(errs) > 10  # it varies body to body ...
     assert fc.evidence_dir(0, 7) == fc.evidence_dir(0, 7)  # ... and is fixed per body
@@ -684,12 +693,20 @@ def test_a_battered_wall_sends_a_hit_only_to_those_who_see_it():
     a shake only). K1: it reaches the beast's owner, whoever sees the beast, or whoever has the wall in sight range
     now; a hero far off in the village gets nothing."""
     g, v, c = owned_setup("bear")
-    bid = g.add_building(FAR[0] - 1, FAR[1] + 1.2, FAR[0] + 1, FAR[1] + 2.2, 2.5)
+    h, v1 = unit(g, "h0"), unit(g, "v1")
+    # step 5 scale: the wall stands at the herd ground farthest from both (was > 60 m off on the 640 m map); out of
+    # every day sight of the hero (in the village) and the other vampire (at its nest)
+    see = max(fang_maps.RADII["human_day_see"], fang_maps.RADII["vampire_day_see"])
+    sx, sy = max(((hd["x"], hd["y"]) for hd in g.m["herds"]),
+                 key=lambda p: min(math.hypot(p[0] - h.x, p[1] - h.y), math.hypot(p[0] - v1.x, p[1] - v1.y)))
+    assert math.hypot(h.x - sx, h.y - sy) > see and math.hypot(v1.x - sx, v1.y - sy) > see
+    at(g, c, sx, sy)
+    sx, sy = c.x, c.y
+    bid = g.add_building(sx - 1, sy + 1.2, sx + 1, sy + 2.2, 2.5)
     b = g.buildings[bid]
     b.hp = b.max = fv.HP["wall"]
     g.vknown.add(bid)
-    h, v1 = unit(g, "h0"), unit(g, "v1")
-    assert math.hypot(h.x - FAR[0], h.y - FAR[1]) > 60 and math.hypot(v1.x - FAR[0], v1.y - FAR[1]) > 60
+    g.step(0.0)
     g.command("v0", {"t": "attack", "u": c.uid})
     g.fx = []
     run(g, 2.5)
@@ -698,7 +715,10 @@ def test_a_battered_wall_sends_a_hit_only_to_those_who_see_it():
     e = hits[0]
     assert g.fx_visible("v0", e)  # its own bear
     assert not g.fx_visible("h0", e) and not g.fx_visible("v1", e)  # nobody else sees that wall
-    at(g, h, FAR[0] + 30, FAR[1] + 20)  # the hero walks up: the wall is in its sight, the bear (behind it) is not
+    # the hero walks up from the village side: the wall is in its day sight range now
+    d = math.hypot(h.x - sx, h.y - sy)
+    k = (fang_maps.RADII["human_day_see"] - 5.0) / d
+    at(g, h, sx + (h.x - sx) * k, sy + (h.y - sy) * k)
     g.step(0.0)
     assert g.fx_visible("h0", e)
     # RV1 (K2): what each receiver gets carries no attacker id (the room sends fx_strip's dict)
@@ -758,8 +778,26 @@ def test_a_wolf_fleeing_from_beside_an_outcrop_paths_round_it_and_ends_15_m_away
     assert math.hypot(w.x - x0, w.y - y0) >= 15.0
 
 
+def _wedge(g, near):
+    """A boulder's cell outside its ellipse (free for _free, not nav-walkable: no path starts there), the one nearest
+    `near` (the verify8 wolf's repro spot, found on the current map)."""
+    best = None
+    for k in g.nav.rock_cells:
+        if g.nav.walk[k]:
+            continue
+        cx, cy = g.nav.center(k)
+        for dx in (-0.75, -0.25, 0.25, 0.75):
+            for dy in (-0.75, -0.25, 0.25, 0.75):
+                x, y = cx + dx, cy + dy
+                d = math.hypot(x - near[0], y - near[1])
+                if g._free(x, y, fang.WILD) and (best is None or d < best[0]):
+                    best = (d, x, y)
+    assert best is not None
+    return best[1:]
+
+
 def test_a_wolf_wedged_on_a_rock_cell_snaps_off_it_and_flees_15_m(monkeypatch):
-    """Final local check: verify8 at fast speed, the wild wolf ended day 1 at (214.5, 231.5), a boulder's cell outside
+    """Final local check: verify8 at fast speed, the wild wolf ended day 1 at (214.5, 231.5) on the 640 m map, a boulder's cell outside
     its ellipse where no path starts, and a failed ritual left it there 45+ s. A flee now starts from the nearest
     walkable cell (a short hop), and the pathed run gets it >= 15 m away."""
     monkeypatch.setenv("FANG_DEV_SCENARIOS", "1")
@@ -770,7 +808,8 @@ def test_a_wolf_wedged_on_a_rock_cell_snaps_off_it_and_flees_15_m(monkeypatch):
     v = next(u for u in g._players() if u.kind == fang.VAMPIRE)
     w = min((c for c in g.units.values() if c.kind == fang.CREATURE and c.sub == "wolf" and c.side == fang.WILD),
             key=lambda c: math.hypot(c.x - v.nest[0], c.y - v.nest[1]))
-    w.x, w.y = 214.5, 231.5
+    wx, wy = _wedge(g, v.nest[:2])
+    w.x, w.y = wx, wy
     k = g.nav.cell_of(w.x, w.y)
     assert not g.nav.walk[k] and g._free(w.x, w.y, w.side)  # the repro spot: free for _free, no path starts here
     v.x, v.y = w.x - 3.0, w.y
@@ -778,13 +817,13 @@ def test_a_wolf_wedged_on_a_rock_cell_snaps_off_it_and_flees_15_m(monkeypatch):
     g.rng.random = lambda: 0.9999  # the ritual fails
     g.end_ritual(v, 1.0)
     assert w.flee is not None
-    assert g.nav.walk[g.nav.cell_of(w.x, w.y)] and math.hypot(w.x - 214.5, w.y - 231.5) <= 3.0  # the nearest cell
+    assert g.nav.walk[g.nav.cell_of(w.x, w.y)] and math.hypot(w.x - wx, w.y - wy) <= 3.0  # the nearest cell
     v.x, v.y = v.nest[0], v.nest[1]
     for _ in range(int(25 * g._f() * g.TICK)):
         g.step(1 / g.TICK)
         if w.flee is None:
             break
-    assert math.hypot(w.x - 214.5, w.y - 231.5) >= 15.0
+    assert math.hypot(w.x - wx, w.y - wy) >= 15.0
 
 
 @pytest.mark.parametrize("how", ["wander", "hunt"])
@@ -793,14 +832,15 @@ def test_a_creature_near_the_hollow_outcrop_never_lands_on_an_unwalkable_cell(ho
     g = game()
     clear_wild(g)
     noon(g)
+    hollow = next(a for a in g.m["nest_areas"] if a["name"] == "Hollow")["spots"][0]
     spots = []
     for k in range(len(g.nav.walk)):
         if k in g.nav.rock_cells and not g.nav.walk[k]:
             x, y = g.nav.center(k)
-            if math.hypot(x - 214.5, y - 231.5) <= 25:
+            if math.hypot(x - hollow["x"], y - hollow["y"]) <= 25:
                 spots.append((x, y))
     assert spots  # the outcrop's rock cells
-    w = beast(g, "wolf", *g._walkable(214.5, 231.5))
+    w = beast(g, "wolf", *g._walkable(*_wedge(g, (hollow["x"], hollow["y"]))))
     bad = 0
     for i in range(int(40 * g.TICK)):
         tx, ty = spots[(i // 10) % len(spots)]

@@ -19,7 +19,7 @@ Perception: humans it sees now (its K1 store's live set) and where it last saw t
 import math
 from collections import deque
 
-from . import fang_sun
+from . import fang_maps, fang_sun
 from .fang_shade import COVER_R, DOOR_LIP
 
 HIDE_LEVEL = 3
@@ -32,7 +32,7 @@ HIDE_HOP = 0.0  # the most sun on a hide's way there and back. N12 round 3: none
 #                 human within 40 m sees it and a sighting <= 8 m from a nest spot names the nest (seed 1 6v6: both
 #                 Hollow vampires stormed on day 1 after one 0.44 s step); a hide is optional, so only a free one
 WAY_STEP = 0.5  # m between two exact shade samples along a hide's way (N12 round 3)
-HIDE_NEAR = 30.0  # a hide is "near" a human it knows of: within its day sight from shade
+HIDE_NEAR = fang_maps.RADII["vampire_day_see"]  # a hide is "near" a human it knows of: within its day sight from shade
 HIDE_EXPANSIONS = 1500  # the hide search's bound (cto I2 budget; one search a tick in the whole match)
 HIDE_EVERY = 5.0  # s between two searches of one bot (x f)
 HOME_EARLY_S = 30.0  # x f
@@ -155,12 +155,13 @@ class BotDay:
         if u.level < HIDE_LEVEL or blood < HIDE_BLOOD or self.phase != "day" or not u.nest:  # dusk: home / shade
             u.hide = u.hide_plan = None
             return False
-        if self.bot_exposed(u):
-            nx, ny = u.nest[:2]
-            walk = 1.3 * math.hypot(nx - u.x, ny - u.y) / self.speed_of(u)
-            if self.phase != "day" or self.left <= walk + HOME_EARLY_S * f:
-                u.hide = u.hide_plan = None
-                return False  # home by dusk - 30 s
+        nx, ny = u.nest[:2]  # step 5: every hider (was: only an exposed one) is home by dusk - 30 s; the small
+        walk = 1.3 * math.hypot(nx - u.x, ny - u.y) / self.speed_of(u)  # map's hides lie by the village lights
+        if self.left <= walk + HOME_EARLY_S * f:
+            if u.hide is not None:
+                u.retreat = None  # off the hide's route: home from here
+            u.hide = u.hide_plan = None
+            return False
         if u.hide is not None:
             route = u.hide_route
             if route and not self.route_ok(route, self._window(ROUTE_SLICES)):
@@ -209,6 +210,9 @@ class BotDay:
         cell, path = pick
         if not self.route_ok(path, self._window(HIDE_SLICES)):
             return False  # its way back would not hold for the hide's window
+        there = 1.3 * len(path) * self.nav.cell / self.speed_of(u)  # step 5: out and back home by dusk - 30 s
+        if self.left <= 2 * there + HOME_EARLY_S * f:
+            return False
         bl = self.bucket_len()  # the exact check follows, one window time a tick (cto T1: <= 4 ms Pi a think slot)
         u.hide_plan = (cell, path, [self.t + j * bl for j in range(HIDE_SLICES + 1)])
         return False

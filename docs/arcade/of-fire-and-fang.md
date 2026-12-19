@@ -4208,3 +4208,81 @@ rocks. Footprints come from the artist with each model. Props under 0.8 m cast n
 8. FM5 table, FM6 (<= 2 s, client copies match the hash), FM8 tick median <= 20 ms with the Pi number in Built.
    Rebase often: another session edits Fang rules and `fangScene`/`fangAnim`; run test_fang_balance and the Fang
    vitest suite before each push.
+
+#### Step 5 built (level-designer, 2026-12-19; map hash `22034e8447f0c5c7`)
+
+Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m (border 46 m = CAM ground reach at
+21:9, 35.4 m, + 10 m). Numbers from `fang_maps.validate` (test_fang_maps prints them):
+- FM2 crossings (Normal): S-N median 29.0 / max 30.2 s, W-E 29.7 / 31.9 s (Slow x1.5, Fast x0.6).
+- FM3 verb reach: max 4.5 s, median 0.0, p90 1.3 s; without berries / herds p90 1.9 s. Longest crossing stretch
+  with no verb within 6 m: 4.3 s (12.9 m). FM4: 0 bare 6 x 6 m windows; 328 props (fang_scenery rows), 57k tris.
+- Walks from the village centre: water 5.3 s; nearest wood 6.6 s (+ wood in the dark, 14 nodes); berries 5.0-7.0 s;
+  quarry 11.3 s (39 m out, dark), 1 small face 16.6 s; nests A 12.9-13.4 s, B 15.5-18.1 s, C 20.2-21.0 s; every spot
+  >= 33.6 m straight from the centre. Herds 9.5-10.4 s, each <= 30 m from a nest. Dens: wolf 17.0/17.7, bear 22.3,
+  boar 9.6 s. Area bearings A 281, B 47, C 347 deg.
+- Lit 6v6 village (r 17.2 + 8 m): 24.6 % of the play area (1v1 14.3 %). Enclosure r = 10 + 0.15 S0 everywhere.
+- N9: 6 of 9 spots (B, C) have a 0-sun path to another area at every bucket; A is cut at 4-27 buckets. No-clue find
+  0.56 day (221 m walk + 9 x 20 s searches, x 2/3). SH10 worst gaps A 9.7, B 0, C 0 m.
+- Radii (item 5) live in `fang_maps.RADII` and are read by fang (SIGHT), fang_creatures, fang_village, fang_bots,
+  fang_botday, perception. Bot prowl = lit radius + 16 m; report place names: village <= 25.2 m, nest <= 15 m.
+- Not in step 5: the 60 % light cap (game-dev, refusal work); FM5 sight from props / trunks is not read by perception
+  yet; regressions marked xfail with reasons (tick budgets, bot ring on the small enclosure, bot outcomes).
+
+#### Step 5 finished (game-dev, 2026-12-19; branch `fang/step5-map`)
+
+- **Light cap (owner: "cap at 60%"):** a torch or brazier whose pool would push the lit share of the play area (union
+  of every light's pool, built or a site, 1 m raster) over 60 % is refused with code `lit_cap`, "Too much light: at
+  least 40% of the land stays dark at night", in the HUD hint slot (fangRefusals fixture + its vitest).
+- **FM5 sight:** props marked `blocks_sight` in the scenery table, tree trunks and kit rocks / ruins now cut a line of
+  sight below their top (perception `_sight_blockers`, per nav cell; exact circle chord, 0.25 m sampling for boxes and
+  ellipses). Hiding behind a rock or trunk works for both sides.
+- **Bot ring:** the ring goes on the nearest radius at or past the enclosure (inward only as a fallback) and steps
+  round each starter torch post instead of moving out past them (they stand on the enclosure: 1v1 was 14.7 m and 29
+  segments, never closed on day 2; now 12 m and 24, closed mid day 2). K v 1 rings get at least 4 towers
+  (ceil(P / 24) + v/2 otherwise), so >= 3 towers reach every segment in 4v1-6v1.
+- **Food (game-designer):** default hunters never chase a herd within 8 m of a nest spot and head home so they are in
+  by dusk - 30 s. That alone lifted 6v6 day-2 food past 1.3 x the need, so berry refill stays 1.5 x villagers (the
+  1.6 fallback was not needed). The 1v1 default day gathers 309 (was 297): more income, nothing cut.
+- **Vampire bots:** prowl the whole dark ring from the village's lit radius to lit radius + 16 m (was: one point toward
+  the nest), each goal on round the ring with a dark way there; any day hide is given up so the bot is home by dusk -
+  30 s (was: exposed bots only), and a hide is only picked when out and back fits before then; a survival retreat
+  first looks within 13 m for shade that outlasts the window by a bucket; a retreat that gains nothing for 1.5 s ends.
+  Prowl goals are walkable cells (a goal in a trunk had a bot push into it all night). Hungry (< 60 % blood), it walks
+  to a herd's grazing ground it hasn't looked over in 60 s. At dawn, when the straight way home crosses the lit
+  village, it goes round the lit radius + 6 m, 40 deg a leg, the way round whose legs are all dark (where the light reaches the play edge it takes the other side). Shot at while prowling, it moves straight out past the
+  prowl ring. A bot tries a bear or boar ritual (a failed one is a fight it can't strike back in) only with >= 75 %
+  blood left after the cost. Seeds 1-3 6v6 night 1: XP 6 / 5 / 4, 0 / 0 / 1 dead; 1v1 Easy lives three nights and
+  feeds; 1v1 Normal seeds 1-2 alive every dawn, no herd emptied.
+- **Hero bot:** keeps its target until that vampire dies or it can't see it (no 8 m leash); a wall between them is
+  walked round, not a reason to let go.
+- **Tick cost:** sight pass on 5 m light cells and per-side prefilters, LOS walked cell by cell with cached heights,
+  rock lookups bucketed, wood stand picks kept across nav bumps that touch none of their cells, shade slicing 10 -> 4
+  buildings a tick and at most 2 look-aheads re-taken a tick. Max-load tick ~12.4 -> ~6.5 ms on a loaded Mac.
+- **Canopy cut (art 13.10, art-director FAIL on the hero lost under the canopy):** the cut now tests a capsule, not one
+  line: your hero's feet to 0.5 m above the head (2.4 m), swept toward the camera, 1.5 m thick, exact (fangCutaway
+  `capsuleHits`). A tree in it fades everything above 2.2 m, branches too (the trunk stays); a rock, ruin or scenery
+  prop over 2 m tall in it fades whole. The fade runs 0.25 s both ways down to 15 % of the pixels, a 4x4 Bayer screen
+  door (no blending, so no draw-order flicker; nothing is dropped, so nothing pops). The drawn trees, props and rocks
+  cast nothing (their hidden proxies do), so the shade is unchanged. Own character only (hero or vampire), every
+  heading. Bench at 4x CPU throttle in the densest stand: 60 fps, p95 17 ms.
+- **Canopy cut round 2 (art review round 1 FAIL: stipple haze at rest, hole too big):** a cut piece is fully gone
+  at rest (CUT_MAX 1: every pixel discarded); the Bayer screen door shows only during the 0.25 s fade in or out, and
+  the 2.2 m line on a tree is hard (a soft band would stay dithered). Trees fade piece by piece: every leaf cluster,
+  spruce needle branch and limb is a piece (`aPiece`, 50-110 per kit), and only the pieces whose own box reaches
+  into the capsule fade; the capsule is 1.5 m thick (0.75 m radius, was 1.5). The cut lives in one R8 texture per
+  kind and forest (a row per tree, a texel per piece, read with texelFetch), so no draw calls are added and the shade
+  stays (the proxies cast). Dense-stand test (oaks every 3 m): every leaf or limb triangle a camera-hero ray hits
+  above 2.2 m is gone, under 5 % of the stand's pieces fade (round 1: a third), a touched tree loses under 30 % of
+  its pieces, and every gone piece's centre is within 5 m of the line (a window about 10 m across). The bench has
+  `&walk=dx,dy` (out and back at 1.4 m/s) for the review GIFs.
+- **Tests that can't go red under load (CTO):** the map validator runs only the section a broken-map test targets
+  (`validate(..., only=)`), the full run is shared and timed once, the vale's heightfield skips river segments out of
+  reach: test_fang_maps.py 19 s -> under 2 s. Building sight and the weapons tick (WT1, WT3, WB1) assert counted work
+  (distance tests, blows, wall scans, path budget); their times are reported, not asserted.
+  Map validator: steepest_slope row-wise and memoised per heightfield, clearance skips far ellipses.
+- **Test expectations changed by the new numbers:** 1v1 default day gathers 309 (was 297); the placement burst mixes
+  walls with torches (the 60 % cap stops a torch-only burst); the hunt tests clear sight blockers round their stage
+  spot (no 9 m patch on the dense map is free of trunks); the grove tests take a tree 16 m from any node (none is 25 m
+  out); the body-watch test parks the vampire in the border instead of deleting its unit; the ring test ends when the
+  match does; the threat-cap check reads the bot's own eyes (step 9 K1), not its side's sight, since trunks now make
+  them differ.

@@ -49,7 +49,8 @@ COVER_R = 2.0  # a roofed cover's radius round its spot (one nav cell + a body)
 DOOR_MODELS = ("hollow",)
 DOOR_LIP = 5.4
 DOOR_DEPTH = 3.4
-SLICE = 10  # buildings a tick into a coming bucket's dynamic layer (SH4 cap 25; 10 keeps a slicing tick ~0.3 ms Mac)
+SLICE = 4  # buildings a tick into a coming bucket's dynamic layer (SH4 cap 25; step 5: 10 -> 4, the low sun's long
+# shadows on the denser map cost ~0.1 ms a building; 200 buildings still take 50 ticks < a bucket's 83)
 TILE = 16.0  # ground min/max tiles: bound a caster's shadow reach by the ground near it
 LAYER_VERSION = 4  # 2: drawn polyhedra + rock ellipsoids (6a); 3: root-hollow ellipsoids (6b); 4: roofed Hollow doorways; bump when the layer's maths change (the offline file goes stale)
 HERE = Path(__file__).resolve().parent

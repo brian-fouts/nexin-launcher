@@ -141,8 +141,9 @@ def test_a_soldiers_only_group_is_named_as_soldiers_in_the_reason_and_the_count(
 
 
 # ------------------------------------------------------------------------------ gathering by any tree (5015f617)
-def far_tree(g, away=25.0):
-    """A drawn tree in the play area at least `away` m from every map resource node."""
+def far_tree(g, away=16.0):
+    """A drawn tree in the play area at least `away` m from every map resource node (step 5: the dense 90 m map has
+    none 25 m out; 16 m is past node_at's 14 m reach, so G there still makes a grove)."""
     x0, y0, x1, y1 = g.play
     for tx, ty, _ in g.m["trees"]:
         if x0 + 10 <= tx <= x1 - 10 and y0 + 10 <= ty <= y1 - 10 and \

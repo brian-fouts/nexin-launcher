@@ -1,5 +1,5 @@
-"""Of Fire and Fang map validator (plan v1 step 3 + step 6a SH10; tech doc M1-M5, I1, SH10, N2). Math only: path
-lengths, shade layer lookups (all 72 day buckets) and formulas, no simulation."""
+"""Of Fire and Fang map validator (plan v1 step 3 + step 6a SH10 + step 5 small dense map; tech doc M1-M5, I1, SH10,
+N2, FM1-FM6). Math only: path lengths, shade layer lookups (all 72 day buckets) and formulas, no simulation."""
 import copy
 import gzip
 import math
@@ -8,15 +8,20 @@ import pytest
 
 from arcade.games import fang_maps as F
 from arcade.games import fang_shade
-from arcade.tests.timing import best_of
+from arcade.tests.timing import cpu_ms
 
 VALE = F.MAPS[F.DEFAULT_MAP]
 SOME = (0, 18, 36, 54, 71)  # a modified map's shade checks run on these buckets (no offline layer file for it)
 
 
+_BASE_MS = []  # the module's one full validate (all 72 buckets), timed for FM6
+
+
 @pytest.fixture(scope="module")
 def all_errors():
-    return F.validate(VALE)
+    out = []
+    _BASE_MS.append(cpu_ms(lambda: out.append(F.validate(VALE))))
+    return out[0]
 
 
 @pytest.fixture(scope="module")
@@ -40,10 +45,11 @@ def test_vale_passes_sh10_at_every_bucket(report):
     assert 8.0 <= report["areas"]["A"]["max_gap_m"] <= 13.0 and report["areas"]["A"]["max_gap_m"] > report["areas"]["B"]["max_gap_m"]
 
 
-def _errors(mutate, buckets=SOME):
+def _errors(mutate, buckets=SOME, only=()):
+    """FM6: a broken copy runs only the validator section its test targets (`only`, on top of the cheap core)."""
     m = copy.deepcopy(VALE)
     mutate(m)
-    return F.validate(m, buckets)[0]
+    return F.validate(m, buckets, only=only)[0]
 
 
 def test_vale_passes_and_prints_the_review_table(report):
@@ -59,9 +65,9 @@ def test_vale_passes_and_prints_the_review_table(report):
     print(f"budgets {report['budgets']} forest edge {report['forest_edge_m']}")
 
 
-def test_validator_runs_within_2s():
+def test_validator_runs_within_2s(all_errors):
     # Budget 2 s; CI ceiling 2x (CTO rule I2b): the Docker queue shares the Mac with other jobs.
-    ms = best_of(lambda: F.validate(VALE), n=2)
+    ms = _BASE_MS[0]  # the module's shared full run (FM6: the file reruns nothing)
     if ms > 2000:
         print(f"\nWARNING: map validator {ms:.0f} ms is over its 2000 ms budget")
     assert ms <= 4000
@@ -76,19 +82,18 @@ def test_speed_scales_unit_speeds_with_the_clock(speed):
     assert F.unit_speed(F.WALK_SPEED, speed) * F.day_s(speed) == pytest.approx(F.WALK_SPEED * F.DAY_S)
 
 
-def test_walk_shares_hold_at_slow_normal_fast(report):
-    """Owner Q11: village -> each nest area = 10-30% of the day, at every speed; bands per tier from the brief."""
+def test_walk_bands_hold_at_slow_normal_fast(report):
+    """Step 5 brief item 3: village -> each nest spot inside its tier band (near 11-14, mid 14-19, far 19-25 s) and
+    water 3-6 s, at every speed (x f). The 10-30% day share (owner Q11) is retired with the small map."""
     for aid, a in report["areas"].items():
         lo, hi = F.RULES["tiers"][a["tier"]]["band_s"]
         for spot in a["spots"]:
-            shares = {sp: spot["s"][sp] / F.day_s(sp) for sp in F.SPEEDS}
-            assert max(shares.values()) - min(shares.values()) < 1e-3, (aid, shares)
-            assert 0.10 <= shares["normal"] <= 0.30
             for sp, f in F.SPEEDS.items():
                 assert lo * f <= spot["s"][sp] <= hi * f, (aid, sp, spot)
     w = report["water"]["s"]
+    lo, hi = F.RULES["water_s"]
     for sp, f in F.SPEEDS.items():
-        assert 7 * f <= w[sp] <= 13 * f
+        assert lo * f <= w[sp] <= hi * f
 
 
 def test_three_nest_areas_tiers_gaps_and_bearings(report):
@@ -100,8 +105,7 @@ def test_three_nest_areas_tiers_gaps_and_bearings(report):
         assert a["day_cover_spots"] >= 1
     by_tier = {a["tier"]: a for a in areas.values()}
     assert by_tier["near"]["max_gap_m"] > by_tier["far"]["max_gap_m"]  # close but exposed vs far but safe
-    # N8 / Done means 5: the far area costs kills, the near one does not hand out more than 9
-    assert by_tier["far"]["kills_per_night"] <= 6 < by_tier["near"]["kills_per_night"] <= 9
+    assert "max_kills" not in F.RULES["tiers"]["far"]  # step 5: N8 kills are reported, not a map rule
     b = [a["bearing"] for a in areas.values()]
     for i in range(3):
         for j in range(i + 1, 3):
@@ -121,17 +125,29 @@ def test_every_nest_spot_is_shaded_at_every_bucket():
 
 def test_herds_near_a_nest_and_berries_present(report):
     assert len(report["herds"]) >= 3
-    assert all(h["to_nest_m"] <= 90 for h in report["herds"])
+    assert all(h["to_nest_m"] <= F.RULES["herd_to_nest_m"] for h in report["herds"])
     assert report["bushes"] >= F.RULES["bushes_min"]
     assert {r["kind"] for r in report["resources"]} == {"wood", "stone", "berries"}
 
 
-def test_gather_distances_match_the_numbers_brief(report):
-    """N3/N4 assume wood at 45 m and water at 30 m from the storehouse; the built map stays close so the day-1
-    preparation shares (30-80%) carry over: the nearest wood is within 10% of 45 m."""
-    wood = min(r["from_store_m"] for r in report["resources"] if r["kind"] == "wood")
-    assert abs(F.gather_rate(wood) / F.gather_rate(45.0) - 1) <= 0.10
-    assert abs(F.gather_rate(report["water"]["path_m"]) / F.gather_rate(30.0) - 1) <= 0.10
+def test_gather_distances_sit_in_the_step_5_bands(report):
+    """Brief item 3: the nearest wood 3-8 s, berries 5-10 s, the quarry 10-15 s and in the dark (>= 33.2 m from the
+    village centre) with a wood node there too; <= 3 stone faces, none under 10 s."""
+    res = report["resources"]
+    wood = [r for r in res if r["kind"] == "wood"]
+    near = min(wood, key=lambda r: r["path_m"])
+    lo, hi = F.RULES["wood_s"]
+    assert lo <= near["s"]["normal"] <= hi
+    assert any(r["centre_m"] >= F.RULES["dark_m"] for r in wood)
+    stone = [r for r in res if r["kind"] == "stone"]
+    assert 1 <= len(stone) <= F.RULES["stone_faces_max"]
+    assert all(r["path_m"] >= F.RULES["stone_min_s"] * F.WALK_SPEED for r in stone)
+    quarry = [r for r in stone if not r["face"]]
+    assert len(quarry) == 1 and quarry[0]["centre_m"] >= F.RULES["dark_m"]
+    assert F.RULES["quarry_s"][0] <= quarry[0]["s"]["normal"] <= F.RULES["quarry_s"][1]
+    for r in res:
+        if r["kind"] == "berries":
+            assert F.RULES["berry_s"][0] <= r["s"]["normal"] <= F.RULES["berry_s"][1]
 
 
 def test_kills_per_night_formula():
@@ -146,50 +162,51 @@ def _spot(m, aid, i):
 
 
 def test_rejects_a_sunlit_nest_spot():
-    def move(m):
-        _spot(m, "C", 0).update(x=300.0, y=380.0)  # open meadow
-    assert any(e.startswith("M4/SH10") and "sunlit at bucket" in e for e in _errors(move))
+    def move(m):  # into the open village clearing
+        _spot(m, "C", 0).update(x=m["village"]["x"] + 10.0, y=m["village"]["y"] + 10.0)
+    assert any(e.startswith("M4/SH10") and "sunlit at bucket" in e for e in _errors(move, buckets=(36,), only=("shade",)))
 
 
 def test_rejects_a_spawn_in_water():
     def move(m):
-        m["spawns"]["heroes"][0] = [320.0, 158.0]
+        p = m["water"][0]["pts"][len(m["water"][0]["pts"]) // 2]
+        m["spawns"]["heroes"][0] = [p[0], p[1] + m["water"][0]["width"] / 2 - 1]  # the river's in-play edge
     assert any("hero spawns" in e for e in _errors(move))
 
 
-def test_rejects_a_far_area_beyond_its_band():
-    def push(m):
+def test_rejects_a_far_area_outside_its_band_and_a_nest_in_the_light():
+    def pull(m):
         for s in next(a for a in m["nest_areas"] if a["id"] == "C")["spots"]:
-            s["y"] += 50
-    assert any(e.startswith("M3 village -> nest C") for e in _errors(push))
+            s["y"] -= 32
+    errs = _errors(pull)
+    assert any(e.startswith("M3 village -> nest C") for e in errs)
+    assert any(e.startswith("brief: nest spot C") and "lit radius" in e for e in errs)
 
 
-def test_rejects_a_wider_crypt_gap():
-    def widen(m):
-        for o in m["occluders"]:
-            if o.get("nest", "").startswith("B:481"):  # the cellar's crypt walls (step 6b nest boxes)
-                o["x0"] += 6
-                o["x1"] += 6
-        _spot(m, "B", 2)["x"] += 6
-    assert any("area B sunlit gap" in e for e in _errors(widen))
+def test_rejects_a_wider_sunlit_gap(monkeypatch):
+    """Clear the forest round B (the crypts' own walls still shade): the crossing between its spots opens up a few
+    metres of sun; with the mid tier's hop cut below that, the validator flags it."""
+    def clear(m):
+        b = next(a for a in m["nest_areas"] if a["id"] == "B")
+        keep = [i for i, t in enumerate(m["trees"]) if all(math.hypot(t[0] - s["x"], t[1] - s["y"]) > 14 for s in b["spots"])]
+        m["trees"] = [m["trees"][i] for i in keep]
+        m["crowns"] = [m["crowns"][i] for i in keep]
+    tiers = copy.deepcopy(F.RULES["tiers"])
+    tiers["mid"]["max_gap_m"] = 2.0
+    monkeypatch.setitem(F.RULES, "tiers", tiers)
+    assert any("area B sunlit gap" in e for e in _errors(clear, buckets=(36,), only=("shade",)))  # noon opens it
 
 
-def test_rejects_an_unmarked_spot_without_a_shade_path():
-    def unmark(m):  # B keeps the day link rule (A may split since 6b live round 1)
-        _spot(m, "B", 2)["night_exit_only"] = False
-    assert any(e.startswith("M4/SH10 area B") for e in _errors(unmark))
+def test_rejects_split_day_cover_spots_where_the_tier_links_them(monkeypatch):
+    """A (near) may split its day-cover spots (6b live round 1); with the link rule on, the split is an error."""
+    tiers = copy.deepcopy(F.RULES["tiers"])
+    tiers["near"]["day_link"] = True
+    monkeypatch.setitem(F.RULES, "tiers", tiers)
+    assert any(e.startswith("M4/SH10 area A") for e in _errors(lambda m: None, buckets=(9, 27), only=("shade",)))
 
 
-def test_hollow_west_shoulder_keeps_dusk_shade_whole():
-    """Step 6a re-check (6b: the shoulder moved west): without the outcrop's west shoulder, A1/A2 split at dusk (low
-    sun in the west, buckets 66-70, a 10 m crossing at 70); with it they share one shade-only patch from bucket 65 on,
-    and the map keeps every resource node (economy whole)."""
-    def split(m):
-        return [b for b, _ in F.validate(m, (66, 68, 70))[1]["areas"]["A"]["day_split"]]
-    dropped = copy.deepcopy(VALE)
-    dropped["occluders"] = dropped["occluders"][1:]  # occluder 0 is the shoulder
-    assert split(dropped) == [66, 68, 70] and split(VALE) == []
-    assert [r["kind"] for r in VALE["resources"]].count("wood") == 3
+def test_resource_counts_of_the_small_map():
+    assert [r["kind"] for r in VALE["resources"]].count("wood") >= 3
     assert sum(len(r.get("bushes", ())) for r in VALE["resources"]) == 16
 
 
@@ -202,7 +219,7 @@ def test_rejects_missing_water_and_berries():
 
 def test_rejects_a_bad_schema_and_budget():
     assert any("schema" in e for e in _errors(lambda m: m.pop("nest_areas")))
-    assert any("trees" in e for e in _errors(lambda m: m.update(trees=m["trees"] * 4)))
+    assert any("trees" in e for e in _errors(lambda m: m.update(trees=m["trees"] * 4), only=("budgets",)))
 
 
 # --- nav grid (cto I1); shade lives in fang_shade (step 6a retired the H4 bitmap) -----------------------------------
@@ -214,7 +231,7 @@ def test_nav_grid_size_within_i1():
 def test_building_touches_only_its_footprint():
     nav = F.NavGrid(VALE)
     walk0, v0 = bytes(nav.walk), nav.nav_version
-    x, y = 330.0, 210.0  # open clearing
+    x, y = VALE["village"]["x"] + 8.0, VALE["village"]["y"] + 6.0  # open clearing
     foot = nav.add_building("w1", x, y, x + 4, y + 2, 3.0)  # one 4 m wall segment, 3 m high
     assert len(foot) == 2 * 1
     assert nav.nav_version == v0 + 1
@@ -247,6 +264,7 @@ def test_ground_is_bilinear_on_the_heightfield():
         assert F.ground(VALE, i * sp, j * sp) == pytest.approx(hf["data"][j * hf["n"] + i] * hf["step"])
     v = VALE["village"]
     assert F.ground(VALE, v["x"], v["y"]) == pytest.approx(4.0, abs=0.05)
+    assert F.ground(VALE, v["x"] + 6, v["y"] + 6) == pytest.approx(4.0, abs=0.3)  # the build ground is flat
 
 
 # --- client export (cto N2) -----------------------------------------------------------------------------------------
@@ -319,7 +337,7 @@ def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
     def rock(m):
         s = _spot(m, "A", 0)
         m["occluders"].append({"kind": "ruin", "x0": s["x"] - 1, "y0": s["y"] - 5, "x1": s["x"] + 2.5, "y1": s["y"] - 3, "h": 1})
-    errs = _errors(rock, buckets=(0,))
+    errs = _errors(rock, only=("lanes",))
     assert any(e.startswith("M2 lane A:") and "free cells" in e for e in errs)
     assert any(e.startswith("M2 lane A:") and "within" in e for e in errs)
 
@@ -328,7 +346,7 @@ def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
             if o.get("nest", "").startswith(F.spot_id("B", _spot(m, "B", 1))):
                 o["x0"] -= 4
                 o["x1"] -= 4
-    assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, buckets=(0,)))
+    assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, only=("lanes",)))
 
 
 def test_hollow_casts_and_blocks_from_one_fitted_ellipsoid_per_rock_mirrored_where_drawn():  # 6b live round 1
@@ -353,21 +371,111 @@ def test_hollow_casts_and_blocks_from_one_fitted_ellipsoid_per_rock_mirrored_whe
     assert roof[2] - roof[5] >= F.HEADROOM
 
 
-def test_outcrop_ridge_stays_under_the_camera_line_to_the_hollow_lips():  # 6b live round 1, camera rule (hard limit)
+def test_rocks_stay_under_the_camera_line_to_the_hollow_lips():  # 6b live round 1, camera rule (hard limit)
     """From the game camera (48.6 deg) a ridge h m tall, d m south of a lip, hides up to h - 1.13 d: every rock south of
-    the Hollow mouths in the camera corridor (x 209-227) is <= 1.13 d - 0.5 m tall, or >= 8.5 m south of the lips."""
+    a Hollow mouth in its camera corridor (spot x +- 9 m) is <= 1.13 d - 0.5 m tall, or >= 8.5 m south of the lip."""
     from arcade.games import fang_crowns
     m = F.MAPS[F.DEFAULT_MAP]
-    lips = [s["y"] - (0 - F.NEST_SLEEP["hollow"]) for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "hollow"]
-    lip = min(lips)
-    checked = 0
-    for i, o in enumerate(m["occluders"]):
-        if o["kind"] != "rock":
-            continue
-        g = F.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2)
-        cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, g)
-        if cx + rx < 209 or cx - rx > 227 or cy > lip or lip - cy >= 8.5 or lip - cy > 20:
-            continue
-        checked += 1
-        assert cz + rz - g <= 1.13 * (lip - cy) - 0.5, (i, o)
-    assert checked == 2  # the outcrop's two halves
+    hollows = [s for a in m["nest_areas"] for s in a["spots"] if F.NEST_MODEL[s["kind"]] == "hollow"]
+    assert hollows
+    for s in hollows:
+        lip = s["y"] - (0 - F.NEST_SLEEP["hollow"])
+        for i, o in enumerate(m["occluders"]):
+            if o["kind"] != "rock":
+                continue
+            g = F.ground(m, (o["x0"] + o["x1"]) / 2, (o["y0"] + o["y1"]) / 2)
+            cx, cy, cz, rx, ry, rz = fang_crowns.rock_proxy(i, o, g)
+            if cx + rx < s["x"] - 9 or cx - rx > s["x"] + 9 or cy > lip or lip - cy >= 8.5:
+                continue
+            assert cz + rz - g <= 1.13 * (lip - cy) - 0.5, (i, o)
+
+
+# --- step 5: the small dense map (brief items 1-6, cto FM1-FM5) -------------------------------------------------------
+def test_fm1_play_is_90_m_and_the_border_hides_the_world_edge():
+    x0, y0, x1, y1 = VALE["play"]
+    assert x1 - x0 == y1 - y0
+    assert F.RULES["play_m"][0] <= x1 - x0 <= F.RULES["play_m"][1]
+    reach = F.cam_reach(VALE["cam"])
+    assert reach == pytest.approx(35.37, abs=0.05)  # fangScene CAM up 17 back 15 fov 42 at 21:9
+    for border in (x0, y0, VALE["world"][0] - x1, VALE["world"][1] - y1):
+        assert border >= reach + F.RULES["border_pad_m"]
+    hf = VALE["height"]
+    assert VALE["world"][0] / (hf["n"] - 1) <= F.RULES["height_spacing_max"]
+
+
+def test_fm2_crossings_take_about_30_s_at_every_speed(report):
+    for d, row in report["crossings"].items():
+        print(f"\ncrossing {d}: {row}")
+        assert row["n"] >= 40
+        assert row["median_s"] <= F.RULES["cross_median_s"] and row["max_s"] <= F.RULES["cross_max_s"]
+        for sp, f in F.SPEEDS.items():
+            assert row["speeds"][sp]["median_s"] == pytest.approx(row["median_s"] * f, abs=0.02)
+
+
+def test_fm3_a_verb_is_never_more_than_5_s_away(report):
+    for name, row in report["verb_reach"].items():
+        print(f"\nverb reach ({name}): {row}")
+        assert row["max_s"] <= F.RULES["verb_max_s"] and row["median_s"] <= F.RULES["verb_median_s"]
+    assert report["path_gap_s"] <= F.RULES["path_gap_s"]  # never 15 m of a crossing without a verb within 6 m
+
+
+def test_fm4_no_bare_6_m_window_and_the_scenery_obeys_its_table(report):
+    from arcade.games import fang_scenery as FS
+    assert report["density_gaps"] == 0
+    assert 0 < len(VALE["scenery"]) <= F.RULES["scenery_max"]
+    assert report["scenery"]["tris"] <= F.SCENERY_TRIS_MAX
+    assert "scenery_table" not in VALE  # the client reads fangSceneryKinds.json (fang_scenery.export_json)
+    uses = F.use_points(VALE)
+    for row in VALE["scenery"]:
+        kind, x, y, var, yaw, scale = row
+        assert kind in FS.KINDS and 0 <= var < len(FS.KINDS[kind]["variants"])
+        assert 0 <= yaw <= 360 and 1 - FS.SCALE_JITTER - 1e-9 <= scale <= 1 + FS.SCALE_JITTER + 1e-9
+        assert not FS.casts_shade(row)  # tall boulders / ruins are occluders (the server's shade bake)
+        if FS.height(row) > F.TALL_M:  # art 13.3: nothing tall over a use point
+            assert all(math.hypot(x - ux, y - uy) >= F.TALL_CLEAR_M + F.prop_reach(row) for ux, uy in uses)
+    print(f"\nscenery {report['scenery']}")
+
+
+def test_fm4_rejects_a_bare_map():
+    errs = _errors(lambda m: m.update(scenery=[]), only=("small",))
+    assert any(e.startswith("FM4") for e in errs)
+
+
+def test_fm1_rejects_a_bigger_play_area():
+    def grow(m):
+        m["play"] = [m["play"][0] - 10, m["play"][1] - 10, m["play"][2] + 10, m["play"][3] + 10]
+    assert any(e.startswith("FM1 play") or e.startswith("FM1 border") for e in _errors(grow))
+
+
+def test_scenery_blocking_props_take_their_cells_off_the_nav_grid():
+    nav = F.NavGrid(VALE)
+    from arcade.games import fang_scenery as FS
+    blockers = [p for p in VALE["scenery"] if FS.blocks_walk(p)]
+    assert blockers and nav.prop_cells
+    for p in blockers:
+        assert all(not nav.walk[k] for k in F.prop_cells(nav, p)), p
+
+
+def test_nest_spots_sit_in_the_dark_and_the_lit_village_stays_small(report):
+    v = VALE["village"]
+    for a in VALE["nest_areas"]:
+        for s in a["spots"]:
+            assert math.hypot(s["x"] - v["x"], s["y"] - v["y"]) >= F.LIT_R_MAX + F.LIT_PAD_M
+    assert F.enclosure_r(48) == pytest.approx(17.2) and F.LIT_R_MAX == pytest.approx(F.enclosure_r(48) + 8)
+    assert report["lit_share_6v6"] <= F.RULES["lit_share_max"]
+    print(f"\nlit share 6v6 {report['lit_share_6v6']:.1%} 1v1 {report['lit_share_1v1']:.1%}")
+
+
+def test_n9_shade_links_and_the_no_clue_find(report):
+    links = report["shade_links"]
+    print(f"\nshade links {links} find {report['find']}")
+    assert len(links["linked"]) >= F.RULES["shade_link_spots"]
+    lo, hi = F.RULES["find_day"]
+    assert lo <= report["find"]["find_day"] <= hi
+
+
+def test_radii_follow_the_step_5_table():
+    r = F.RADII
+    assert (r["human_day_see"], r["vampire_day_see"], r["vampire_night_see"], r["vampire_night_lit"]) == (25, 20, 25, 50)
+    assert (r["eye_bear"], r["eye_boar"], r["eye_wolf"], r["sight_wild"]) == (16, 12, 22, 12)
+    assert (r["command_r"], r["bell_hear"], r["search_s"], r["notice_day_s"]) == (25, 45, 20, 60)

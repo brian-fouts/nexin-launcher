@@ -50,11 +50,15 @@ START_LEVEL = 3
 # Sight per side and phase (N11 + owner 2026-12-17: "vampires have night vision ... basically as good as day light.
 # humans must create light sources to see at night"): `see` = range on open ground, `lit` = range to a unit standing in a
 # lit pool. One table, read by `sight_range`; the knowledge store (step 7) takes it over unchanged.
+# Step 5 (small map): the radii come from the map brief's item 5 table (fang_maps.RADII), scaled to a 90 m map.
+_R = fang_maps.RADII
 SIGHT = {
-    0: {"day": {"see": 40.0, "lit": 40.0}, "night": {"see": 8.0, "lit": 30.0}},  # humans: torches or nothing
-    1: {"day": {"see": 30.0, "lit": 30.0}, "night": {"see": 40.0, "lit": 50.0}},  # vampires: night vision
+    0: {"day": {"see": _R["human_day_see"], "lit": _R["human_day_see"]},  # humans: torches or nothing
+        "night": {"see": _R["human_night_see"], "lit": _R["human_night_lit"]}},
+    1: {"day": {"see": _R["vampire_day_see"], "lit": _R["vampire_day_see"]},  # vampires: night vision
+        "night": {"see": _R["vampire_night_see"], "lit": _R["vampire_night_lit"]}},
 }
-SIGHT_WILD = 20.0
+SIGHT_WILD = _R["sight_wild"]
 TORCH_R = 10.0  # a torch's lit pool (fangLogic TORCH.range)
 # Light and concealment (owner 2026-12-17: "if the vampire makes it into your town, it should be able to hide in a
 # shadow and go undetected ... the ai characters should not see it"). `light_level(x, y)` in 0..1 (cto CL1, N13; the
@@ -68,12 +72,13 @@ DEEP_LIGHT = fang_sun.DEEP_LIGHT
 MOON_LIGHT = fang_sun.MOON_LIGHT
 T_DETECT = CONCEAL_LIGHT = fang_sun.T_DETECT
 GRID = max(r for side in SIGHT.values() for ph in side.values() for r in ph.values()) / 2  # T2: one uniform grid, cell = the largest sight radius / 2
+LCELL = 5.0  # step 5: the light lookup's cell (m): a pool is listed in every cell its disc's box touches
 TORCH_SPACING = 18.0  # N4/N13: plan ceil(P / 18) torches for a ring of perimeter P (full cover of the wall face)
 
 
 def starter_torches(s0: int) -> int:
-    """The starter ring's torch count: ceil(P / 18) on the enclosure ring r = 12 + 0.25 S0 (1v1 5, 6v6 9)."""
-    return math.ceil(2 * math.pi * (12 + 0.25 * s0) / TORCH_SPACING)
+    """The starter ring's torch count: ceil(P / 18) on the enclosure ring r = 10 + 0.15 S0 (step 5; 1v1 4, 6v6 7)."""
+    return math.ceil(2 * math.pi * fang_maps.enclosure_r(s0) / TORCH_SPACING)
 
 
 TORCH_POST_R = fang_village.TORCH_POST_R
@@ -816,23 +821,29 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
         grid: dict = {}
         on = self.lights_on()
         lgrid: dict = {}
-        if on:
+        if on:  # step 5: each pool listed in every LCELL cell its disc's box touches, so a unit reads one cell
             for lx, ly, lr, lit in self.lights:
                 if lit:
-                    lgrid.setdefault((int(lx // GRID), int(ly // GRID)), []).append((lx, ly, lr * lr))
+                    e = (lx, ly, lr * lr)
+                    for i in range(int((lx - lr) // LCELL), int((lx + lr) // LCELL) + 1):
+                        for j in range(int((ly - lr) // LCELL), int((ly + lr) // LCELL) + 1):
+                            lgrid.setdefault((i, j), []).append(e)
+        # per viewing side: (x, y, u) of the units it could see, out of every pool / in one (the pair filter below;
+        # the step 5 play area is under 2 GRID cells across, so one list per side beats any cell walk)
+        dark = {HUMANS: [], VAMPIRES: []}
+        litg = {HUMANS: [], VAMPIRES: []}
         for u in self.units.values():
             if not u.alive:
                 continue
-            cx, cy = int(u.x // GRID), int(u.y // GRID)
+            ux, uy = u.x, u.y
+            cx, cy = int(ux // GRID), int(uy // GRID)
             grid.setdefault((cx, cy), []).append(u)
             torch = 0.0
             if on:
-                for i in (cx - 1, cx, cx + 1):
-                    for j in (cy - 1, cy, cy + 1):
-                        for lx, ly, r2 in lgrid.get((i, j), ()):
-                            d2 = (lx - u.x) ** 2 + (ly - u.y) ** 2
-                            if d2 <= r2:
-                                torch = max(torch, 1.0 - fang_sun.POOL_EDGE * d2 / r2)
+                for lx, ly, r2 in lgrid.get((int(ux // LCELL), int(uy // LCELL)), ()):
+                    d2 = (lx - ux) ** 2 + (ly - uy) ** 2
+                    if d2 <= r2:
+                        torch = max(torch, 1.0 - fang_sun.POOL_EDGE * d2 / r2)
             u.lit = torch >= T_DETECT  # inside a drawn pool (its edge is exactly T_DETECT)
             if u.kind == VAMPIRE:  # shade rays for vampires only (SH7)
                 depth = 0 if self.night() else self.shade_depth(u.x, u.y, u.uid)
@@ -840,31 +851,51 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 u.light = fang_sun.light(self.night(), depth, (torch,))
             else:
                 u.light = fang_sun.light(self.night(), 0, (torch,))
+            e = (ux, uy, u)
+            to = litg if u.lit else dark
+            if u.side != HUMANS:
+                to[HUMANS].append(e)
+            if u.side != VAMPIRES:
+                to[VAMPIRES].append(e)
         self.ugrid = grid
         self._touch_reveals()  # CL2: a touch this tick reveals in this tick's sight (on this pass's grid)
         checks = 0
         seen = {HUMANS: set(), VAMPIRES: set()}
         private: dict = {}  # observer uid -> vampires it sees by a reveal only (never the side's, CL2)
-        reach = 2  # cells: the largest radius is 2 cells
+        # step 5 (90 m map: every unit was in a viewer's 5 x 5 GRID reach): pairs come from two lists per side, units
+        # out of every pool and units in one, each read out to the farthest the viewer could see that kind of target
+        # (`sees` / `detects` decide the rest, unchanged): unlit to the side's open-ground range, lit to its lit
+        # range, a vampire-side creature to its eyes, a human holding a reveal to REVEAL_RANGE (CL2).
+        rng = {side: (self.sight_range(side), max(self.sight_range(side), self.sight_range(side, True)))
+               for side in (HUMANS, VAMPIRES)}
+        reveals = self.reveals
         for v in self.units.values():
             if not v.alive or v.side not in (HUMANS, VAMPIRES):
                 continue
             out = seen[v.side]
-            cx, cy = int(v.x // GRID), int(v.y // GRID)
-            for i in range(cx - reach, cx + reach + 1):
-                for j in range(cy - reach, cy + reach + 1):
-                    for t in grid.get((i, j), ()):
-                        if t.side == v.side or t.uid in out:
-                            continue
-                        checks += 1
-                        if v.side == HUMANS and t.kind == VAMPIRE:
-                            if self.detects(v, t):
-                                if t.light >= T_DETECT and self._lit_seen(v, t):
-                                    out.add(t.uid)
-                                else:
-                                    private.setdefault(v.uid, set()).add(t.uid)
-                        elif self.sees(v, t):
+            vx, vy, vs = v.x, v.y, v.side
+            if v.kind == CREATURE:
+                rs = rl = self.creature_sight(v)
+            elif vs == HUMANS and reveals.get(v.uid):
+                rs = rl = max(rng[vs][1], REVEAL_RANGE)
+            else:
+                rs, rl = rng[vs]
+            rs2, rl2 = rs * rs, rl * rl
+            cand = [t for x, y, t in dark[vs] if (vx - x) ** 2 + (vy - y) ** 2 <= rs2]
+            if litg[vs]:
+                cand += [t for x, y, t in litg[vs] if (vx - x) ** 2 + (vy - y) ** 2 <= rl2]
+            for t in cand:
+                if t.uid in out:
+                    continue
+                checks += 1
+                if v.side == HUMANS and t.kind == VAMPIRE:
+                    if self.detects(v, t):
+                        if t.light >= T_DETECT and self._lit_seen(v, t):
                             out.add(t.uid)
+                        else:
+                            private.setdefault(v.uid, set()).add(t.uid)
+                elif self.sees(v, t):
+                    out.add(t.uid)
         self.pair_checks = checks
         if self.bodies or self.ghosts:
             for side, ids in self.bodies_seen(grid).items():

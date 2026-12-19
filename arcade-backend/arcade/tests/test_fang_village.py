@@ -59,8 +59,16 @@ def lead(g, pid="h0", n=1):
     return [v for v in g.followers(hero) if v.kind == fang.VILLAGER]
 
 
-def open_spot(g, near=(300.0, 215.0)):
-    """A free build spot on open ground in the village clearing, nobody standing on it."""
+def vil(g, dx=0.0, dy=0.0):
+    """A point (dx, dy) metres from the village centre (step 5: the 90 m map's clearing, r RULES clear_r)."""
+    v = g.m["village"]
+    return v["x"] + dx, v["y"] + dy
+
+
+def open_spot(g, near=None):
+    """A free build spot on open ground in the village clearing, nobody standing on it. The default search starts
+    west-north of the centre, the 30 x 20 m grid mostly inside the clearing."""
+    near = near or vil(g, -14.0, 6.0)
     for dx in range(0, 30, 2):
         for dy in range(0, 20, 2):
             x, y = near[0] + dx, near[1] + dy
@@ -389,8 +397,10 @@ def test_bad_builds_are_no_ops(case):  # S2 build
     elif case == "far":
         at(g, "h0", x + fv.COMMAND_R + 10, y)
     elif case == "water":
-        msg.update(x=320, y=158)
-        at(g, "h0", 320, 175)
+        wx, wy = g.m["village"]["x"], g.m["play"][1] + 1  # the river's bank row (90 m map: only at the play edge)
+        assert g.nav.water[g.nav.cell_of(wx, wy)]
+        msg.update(x=wx, y=wy)
+        at(g, "h0", wx, wy + 17)
     elif case == "unit":
         w = villagers(g)[0]
         w.x, w.y, w.job = x, y, None
@@ -406,9 +416,11 @@ def test_bad_builds_are_no_ops(case):  # S2 build
     elif case == "garbage":
         msg.update(x="a lot", y=None)
     elif case == "cap":
-        while len(g.buildings) < fang.MAX_BUILDINGS:
-            g.add_building(130 + (len(g.buildings) % 40) * 3, 470 + (len(g.buildings) // 40) * 3,
-                           131 + (len(g.buildings) % 40) * 3, 471 + (len(g.buildings) // 40) * 3, 2)
+        px0, _, _, py1 = g.m["play"]
+        while len(g.buildings) < fang.MAX_BUILDINGS:  # 1 m blocks along the play rectangle's north edge
+            n = len(g.buildings)
+            bx, by = px0 + 4 + (n % 40) * 2, py1 - 4 - (n // 40) * 2
+            g.add_building(bx, by, bx + 1, by + 1, 2)
     n, res, ver = len(g.buildings), dict(g.res), g.static_version
     g.command(pid, msg)
     assert len(g.buildings) == n and g.res == res and g.static_version == ver
@@ -437,7 +449,7 @@ def test_a_hidden_vampire_on_the_spot_gets_the_same_answer_as_empty_ground_and_i
 def test_light_cap_stops_torches_and_the_hint_says_why():
     g = game()
     while len(g.lights) < fang.MAX_LIGHTS:
-        g.add_light(300, 300)
+        g.add_light(*vil(g, 0.0, 40.0))
     x, y = open_spot(g)
     assert g.can_place("torch", x, y) == "Light limit reached (32)"
     assert g.can_place("wall", x, y) is None
@@ -478,7 +490,7 @@ def test_a_torch_lights_when_built_and_a_brazier_lights_farther():
     n = len(g.lights)
     x, y = open_spot(g)
     t = g.place_building("torch", x, y, done=True)
-    x, y = open_spot(g, (330, 225))
+    x, y = open_spot(g, vil(g, 4.0, 6.0))  # east of the torch's search start
     br = g.place_building("brazier", x, y, done=True)
     assert len(g.lights) == n + 2 and t.light[2] == 10.0 and br.light[2] == 18.0
     g.destroy_building(t.bid)
@@ -544,10 +556,11 @@ def test_a_gate_passes_humans_only():  # S2 gate
 def test_paths_go_around_walls_and_never_through_them():
     g = game()
     nav = g.nav
-    y = 300.0
-    for x in range(260, 340, 4):  # a wall line with no gap
+    cx, y = vil(g, 0.0, 14.0)  # north of the starter ring, across the clearing
+    half = 20  # a 40 m line (the 90 m map; was 80 m)
+    for x in range(int(cx) - half, int(cx) + half, 4):  # a wall line with no gap
         g.place_building("wall", x + 2, y, done=True)
-    s, t = nav.cell_of(300, 290), nav.cell_of(300, 310)
+    s, t = nav.cell_of(cx, y - 10), nav.cell_of(cx, y + 10)
     r = g.paths.request(s, t)
     for _ in range(20):
         g.paths.run()
@@ -555,7 +568,7 @@ def test_paths_go_around_walls_and_never_through_them():
     assert all(nav.walk[k] for k in r.path)
     pts = [nav.center(k) for k in r.path]
     length = sum(math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(pts, pts[1:]))
-    assert length > 60  # around the end of the 80 m line, not across it
+    assert length > 2 * half  # around the end of the line (>= 2 x hypot(20, 10) = 44.7), not across it (20)
 
 
 def test_sixty_requests_share_the_budget_round_robin_and_a_cache_hit_is_free():  # I2, I2b
@@ -586,6 +599,7 @@ def far_pairs(g, n, seed=3):
     return q, [q.request(rng.choice(walk), rng.choice(walk)) for _ in range(n)]
 
 
+FAR_N = 240  # requests that keep 30 ticks saturated on the 90 m map (its searches are short: 80 ran dry at tick 20)
 PATH_TICK_BUDGET_MS = 1.5  # cto I2b: the real budget, Mac (~4 ms Pi); printed, not asserted
 PATH_TICK_CI_MS = 3.0  # cto ruling 2026-12-18: the asserted ceiling, 2x budget, so a busy Mac never blocks a deploy
 #                        (measured 1.55-2.5 ms under load on clean main); a real regression (the 3 000-count era was
@@ -596,11 +610,11 @@ def test_a_saturated_path_tick_stays_in_budget():  # I2b, measured on the Mac
     g = game()
 
     def scenario():
-        q, _ = far_pairs(g, 80)
+        q, _ = far_pairs(g, FAR_N)
         q.regions("h")
         return [cpu_ms(q.run) for _ in range(30)]
     ticks = tickwise_min(scenario, 5)  # the min over 5 runs per tick drops most load noise
-    q, _ = far_pairs(g, 80)
+    q, _ = far_pairs(g, FAR_N)
     assert all(q.run() == fang_path.BUDGET for _ in range(30))  # every measured tick was saturated
     med = statistics.median(ticks)
     print(f"\nfang path tick: {fang_path.BUDGET} expansions, median {med:.2f} ms "
@@ -609,12 +623,24 @@ def test_a_saturated_path_tick_stays_in_budget():  # I2b, measured on the Mac
     assert med <= PATH_TICK_CI_MS
 
 
-def long_requests(g, q, n):
-    """n live requests between far corners of the same region (each needs many ticks)."""
+def long_requests(g, q, n, seed=3):
+    """n live requests in the village's region that each need more than one tick (a probe queue can't finish them in
+    PER_REQUEST expansions). The 90 m map's far corners are a straight walk A* finishes in ~45, so the pairs are
+    picked by that probe, not by distance."""
     home = q.region(g.nav.cell_of(*g._near_walk(g.m["village"]["x"], g.m["village"]["y"])))
-    walk = sorted((k for k in range(len(g.nav.walk)) if q.region(k) == home), key=lambda k: sum(g.nav.center(k)))
-    out = [q.request(walk[i], walk[-1 - i]) for i in range(n)]
-    assert not any(r.done for r in out)
+    walk = [k for k in range(len(g.nav.walk)) if q.region(k) == home]
+    rng = random.Random(seed)
+    out = []
+    for _ in range(5000):
+        a, b = rng.choice(walk), rng.choice(walk)
+        probe = fang_path.PathQueue(g.nav)
+        r = probe.request(a, b)
+        probe.run()
+        if not r.done:
+            out.append(q.request(a, b))
+            if len(out) == n:
+                break
+    assert len(out) == n and not any(r.done for r in out)
     return out
 
 
@@ -641,7 +667,7 @@ def ring(g, cx, cy, half=8):
 
 def test_a_walled_off_goal_fails_at_once_without_searching():  # I2b
     g = game()
-    cx, cy = open_spot(g, (330.0, 240.0))
+    cx, cy = open_spot(g, vil(g, -24.0, 0.0))  # west, so 30 / 40 m east stay in the play rectangle
     ring(g, cx, cy)
     q = fang_path.PathQueue(g.nav)
     inside, outside = g.nav.cell_of(cx, cy), g.nav.cell_of(cx + 30, cy)
@@ -687,16 +713,21 @@ def test_a_path_built_over_is_repaired_lazily():
 
 
 def walker_across_a_new_wall(g):
-    """A worker walking a long straight leg north to south; then an 80 m wall goes up across the leg's middle."""
+    """A worker walking a long straight leg south to north; then a 40 m wall (the 90 m map; was 80 m) goes up across
+    the leg's middle, north of the starter ring."""
     for u in villagers(g):
         g.kill(u.uid)
-    w = g.spawn(fang.VILLAGER, fang.HUMANS, 300.0, 288.0)
-    w.job = ("hold", 300.0, 312.0)
+    cx, wy = vil(g, 0.0, WALL_DY)
+    w = g.spawn(fang.VILLAGER, fang.HUMANS, cx, wy - 12.0)
+    w.job = ("hold", cx, wy + 12.0)
     run(g, 0.3)
-    assert w.path and w.path[0][1] > 305  # one straight leg across y = 300 (the next waypoint is the far end)
-    for x in range(260, 340, 4):
-        g.place_building("wall", x + 2, 300.0, done=True)
+    assert w.path and w.path[0][1] > wy + 5  # one straight leg across the wall's line (the next waypoint: the far end)
+    for x in range(int(cx) - 20, int(cx) + 20, 4):
+        g.place_building("wall", x + 2, wy, done=True)
     return w
+
+
+WALL_DY = 14.0  # the wall line's offset north of the village centre
 
 
 def arrived(w):
@@ -707,7 +738,7 @@ def test_a_wall_built_across_a_long_leg_is_seen_and_walked_around():  # I2b lazy
     g = game()
     w = walker_across_a_new_wall(g)
     g.step(0.05)
-    assert not w.path or w.path[0][1] < 300  # the leg was checked and dropped (only the waypoint cell is free)
+    assert not w.path or w.path[0][1] < vil(g, 0.0, WALL_DY)[1]  # the leg was checked and dropped (only the waypoint cell is free)
     assert run(g, 60, dt=0.1, until=lambda: arrived(w))
 
 
@@ -716,7 +747,7 @@ def test_a_walker_that_makes_no_progress_for_a_second_asks_for_a_new_path():  # 
     w = walker_across_a_new_wall(g)
     w.navv = g.nav.nav_version  # as if the leg check missed the wall: only the stuck check can save it
     run(g, 3, dt=0.1)
-    assert w.y < 300  # pushed against the wall, never through it
+    assert w.y < vil(g, 0.0, WALL_DY)[1]  # pushed against the wall, never through it
     assert run(g, 60, dt=0.1, until=lambda: arrived(w))
 
 
@@ -747,7 +778,11 @@ def test_bad_orders_are_no_ops():  # S2 order
                      ("nobody", {"t": "order", "o": "follow"}), ("h0", "follow")):
         g.command(pid, msg)
     assert {u.uid: u.job for u in villagers(g)} == jobs
-    far = at(g, "h0", 450, 400)
+    px0, py0, px1, py1 = g.m["play"]
+    corner = max(((x, y) for x in (px0 + 2, px1 - 2) for y in (py0 + 2, py1 - 2)),
+                 key=lambda p: min(math.hypot(u.x - p[0], u.y - p[1]) for u in villagers(g)))
+    far = at(g, "h0", *corner)  # the play corner farthest from every villager
+    assert min(math.hypot(u.x - far.x, u.y - far.y) for u in villagers(g)) > fv.COMMAND_R
     g.command("h0", {"t": "order", "o": "follow"})  # nobody within reach
     assert not any(u.job and u.job[0] == "follow" for u in villagers(g)) and far.alive
 
@@ -804,8 +839,10 @@ def test_soldiers_never_shoot_a_vampire_hidden_in_the_dark():  # bots perceive f
     g = game()
     night(g)
     s = villagers(g, fang.SOLDIER)[0]
-    v = at(g, "v0", 300, 300)
-    s.x, s.y, s.job = 300.0, 295.0, ("hold", 300.0, 295.0)
+    vx, vy = vil(g, 0.0, 40.0)  # in the forest, well past the 1v1 lit village (enclosure r + 8 m)
+    assert vy - g.m["village"]["y"] > fang_maps.enclosure_r(g.s0) + fang_maps.LIT_PAD_M + 10
+    v = at(g, "v0", vx, vy)
+    s.x, s.y, s.job = vx, vy - 5.0, ("hold", vx, vy - 5.0)
     g.fx = []
     run(g, 3.0)
     assert v.light < fang.CONCEAL_LIGHT and v.hp > v.max - 1  # only the blood drain (step 6), no arrow
@@ -906,7 +943,10 @@ def test_a_refused_placement_tells_only_that_player_why():  # 5-local #3
     g = game(humans=2)
     hero = unit(g, "h0")
     g.fx = []
-    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": hero.x + 60, "y": hero.y})
+    px0, _, px1, _ = g.m["play"]
+    dx = fv.COMMAND_R + 5  # out of command reach, toward the farther play edge (inside the play rectangle)
+    x = hero.x + dx if px1 - hero.x > hero.x - px0 else hero.x - dx
+    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": hero.y})
     e = [e for e in g.fx if e["k"] == "refused"]
     assert e and e[0]["why"] == "Too far from your hero" and e[0]["to"] == "h0"
     assert g.fx_visible("h0", e[0]) and not g.fx_visible("h1", e[0]) and not g.fx_visible("v0", e[0])
@@ -948,9 +988,10 @@ def test_wood_stand_numbers_mirror_the_client():
 
 
 def _wood_crew(g, per_node=6):
-    """per_node workers on each wood node (the starting crews, topped up from the other jobs)."""
-    woods = [n for n in g.nodes if n["kind"] == "wood"]
+    """per_node workers on each of the first wood nodes the workers fill (the starting crews, topped up from the other
+    jobs; the 90 m map has more wood nodes than a small village has crews of per_node)."""
     free = [u for u in villagers(g, fang.VILLAGER)]
+    woods = [n for n in g.nodes if n["kind"] == "wood"][:max(1, len(free) // per_node)]
     crews = {n["i"]: [] for n in woods}
     for k, u in enumerate(free[:per_node * len(woods)]):
         n = woods[k % len(woods)]
@@ -1038,10 +1079,12 @@ def test_wood_sides_are_laid_out_at_begin_and_a_nav_bump_tick_stays_cheap():
 
 def test_hunt_or_gather_with_nothing_to_do_says_so():  # 5-local #4
     g = game()
-    at(g, "h0", 450, 400)  # out in the open, nobody near
+    x, y = vil(g)  # the village centre: no node and no herd there (the 90 m map's forest is wood nearly everywhere)
+    assert g.node_at(x, y) is None and g.herd_at(x, y) is None
+    at(g, "h0", x, y)
     g.fx = []
-    g.command("h0", {"t": "order", "o": "gather", "x": 450, "y": 400})
-    g.command("h0", {"t": "order", "o": "hunt", "x": 450, "y": 400})
+    g.command("h0", {"t": "order", "o": "gather", "x": x, "y": y})
+    g.command("h0", {"t": "order", "o": "hunt", "x": x, "y": y})
     whys = [e["why"] for e in g.fx if e["k"] == "noorder"]
     assert len(whys) == 2 and "gather" in whys[0] and "herd" in whys[1]
     assert all(g.fx_visible("h0", e) and not g.fx_visible("v0", e) for e in g.fx if e["k"] == "noorder")
