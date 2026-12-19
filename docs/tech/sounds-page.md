@@ -52,8 +52,9 @@ matchmaker 1 / 9 KB), largest file 48 KB, ~2.0 MB in all. Game hosts serve `/sfx
 - M3. Deploy order: matchmaker-backend (step 2) is live before matchmaker-frontend (step 4); a `sounds` feedback before
   that would 400. Migration runs in the existing init/entry migrate, no manual step; pg_dump backup exists from the
   last 24 h before deploy (deployer confirms).
-- M4. Art feedback for `sounds` keeps the existing auth, rate limit and length caps; `art_view` (sound id) is validated by
-  the existing max length; the 400 for an unknown page does not echo internal detail.
+- M4. Art feedback for `sounds` keeps the existing auth, rate limit and length caps; the sound id goes in `art_item`
+  (validated by `ART_ITEM` regex `[a-z0-9][a-z0-9._:-]{0,63}`, no `..`, so it is URL-safe in `/sounds?sound=<id>`);
+  `art_view` stays free for the view, capped at 160; the 400 for an unknown page does not echo internal detail.
 - M5. Tests: `sounds` accepted, unknown page 400, unauthenticated 401/403, `feedback` command link `/sounds?sound=<id>`.
 
 ## Security (X1-X3)
