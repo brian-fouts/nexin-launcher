@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { clearShift, heldAt, LEG_CLEAR, trailDir, VictimShow } from './menagerieVictimLogic'
+import { clearShift, heldAt, holdsStill, LEG_CLEAR, pushTrail, trailDir, VictimShow } from './menagerieVictimLogic'
 import { contactOf, handAnchor, VictimRig } from './menagerieVictim'
 import { DEMO, FANG_DRAG_VICTIMS, RELEASE_S, demoAt } from './menagerieLogic'
 
@@ -172,6 +172,38 @@ describe('F6 A3: the dragged body at the hand anchor', () => {
       v.hide()
       expect(v.shown, k).toBe(false)
     }
+  })
+  it('the let-go swap: the lying body takes the dragged pose\'s place (centre moves <= 10 cm, G6), feet the same way', () => {
+    for (const [b, k] of [['hide-cover', 'cover'], ['hide-release', 'drop']] as const) {
+      const actor = figure(false), v = makeRig(true)
+      v.start(b, 2.9, actor)
+      v.update(RELEASE_S[k] - 0.05, actor)
+      const before = new THREE.Box3().setFromObject(dragged(v)).getCenter(new THREE.Vector3())
+      v.update(0.1, actor)
+      v.object.updateMatrixWorld(true)
+      let shape!: THREE.Object3D // the lying figure's shape (the 1.7 m box), not the dragged pose
+      v.object.traverse((o) => { if ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).geometry as THREE.BoxGeometry).parameters?.width === 1.7) shape = o })
+      expect(shape.visible && dragged(v).visible === false, k).toBe(true)
+      const after = new THREE.Box3().setFromObject(shape).getCenter(new THREE.Vector3())
+      expect(Math.hypot(after.x - before.x, after.z - before.z), k).toBeLessThanOrEqual(0.10)
+      const s = new THREE.Box3().setFromObject(shape).getSize(new THREE.Vector3())
+      expect(s.z, k).toBeGreaterThan(s.x) // lies along the drag (+z), as the dragged pose did
+    }
+  })
+  it('holdsStill: he stands for drag / cover / drop (the clips are in place), walks on for the rest', () => {
+    for (const k of ['drag', 'cover', 'drop'] as const) expect(holdsStill(k), k).toBe(true)
+    expect(holdsStill('feed')).toBe(false)
+    expect(holdsStill(undefined)).toBe(false)
+  })
+  it('pushTrail: the blend into the clip (hands moving ahead) starts afresh, so the feet stay ahead of him', () => {
+    const t: [number, number][] = []
+    for (let z = 0.2; z <= 0.9; z += 0.05) pushTrail(t, [0, z], [0, 1]) // hands blend 0.7 m forward (round 2 bug)
+    expect(t.length).toBe(1)
+    expect(trailDir(t, [0, 1])).toEqual([0, 1])
+    for (let z = 0.9; z >= -0.5; z -= 0.016) pushTrail(t, [0, z], [0, 1]) // then he walks back
+    expect(trailDir(t, [0, 1])[1]).toBeCloseTo(1, 6)
+    pushTrail(t, [0, -0.505], [0, 1]) // under 2 cm: no point
+    expect(t[t.length - 1][1]).toBeGreaterThan(-0.51)
   })
   it('heldAt: drag always, cover / drop until the let-go, feed never', () => {
     expect(heldAt('drag', 99)).toBe(true)

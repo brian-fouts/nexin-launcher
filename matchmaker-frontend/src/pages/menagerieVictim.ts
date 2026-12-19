@@ -13,7 +13,7 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies'
 import type { VictimSpec } from './menagerieLogic'
-import { clearShift, heldAt, trailDir, VictimShow } from './menagerieVictimLogic'
+import { clearShift, heldAt, pushTrail, trailDir, VictimShow } from './menagerieVictimLogic'
 
 const V = () => new THREE.Vector3()
 /** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover, drop). */
@@ -112,6 +112,9 @@ export class VictimRig {
   private dragGrip = 0
   private trail: [number, number][] = []
   private held = false
+  /** Where the dragged pose lay when last held (its footprint's centre on the ground, and its feet direction): the
+   *  lying body takes its place there when the hands let go (G6: the swap moves the body at most 10 cm). */
+  private letGo: { x: number; z: number; dx: number; dz: number } | null = null
 
   private constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[], private spec: VictimSpec, drag?: THREE.Object3D) {
     // the height of its own Menagerie entry, measured standing
@@ -165,6 +168,7 @@ export class VictimRig {
     const k = this.show.start(button)
     this.object.visible = !!k
     this.placed = false
+    this.letGo = null
     this.trail.length = 0
     this.contact = k === 'feed' || k === 'cover' ? (actor && clip ? contactOf(actor, clip, k) : null) : null
   }
@@ -213,18 +217,31 @@ export class VictimRig {
     if (this.held) {
       // the grip at the hand anchor; the feet trail back along the hands' path (the creature's facing at first)
       const at = handAnchor(actor, g) ?? hands
-      const last = this.trail[this.trail.length - 1]
-      if (!last || Math.hypot(at.x - last[0], at.z - last[1]) > 0.02) this.trail.push([at.x, at.z])
-      if (this.trail.length > 200) this.trail.splice(0, this.trail.length - 200)
+      pushTrail(this.trail, [at.x, at.z], [fwd.x, fwd.z])
       const [dx, dz] = trailDir(this.trail, [fwd.x, fwd.z])
       this.dragBody.position.set(at.x, ground + this.dragGrip, at.z) // on the ground: the grip within a few cm of the hands (A4)
       this.dragBody.rotation.set(0, Math.atan2(-dz, dx), 0) // +X onto (dx, dz)
       this.dragBody.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(this.dragBody), mid = box.getCenter(n)
+      this.letGo = { x: mid.x, z: mid.z, dx, dz }
       this.stain.visible = false
       return
     }
     if (kind === 'drag') return
-    if (!this.placed) { // once: lies still from here on (only the cover's sink moves it)
+    // once: lies still from here on (only the cover's sink moves it)
+    const lg = !this.placed && kind !== 'feed' ? this.letGo : null
+    if (lg) { // the dragged pose's place: same footprint centre, feet the same way, no jump at the swap
+      this.placed = true
+      this.body.rotation.y = Math.atan2(lg.dx, lg.dz) - this.yaw0
+      this.body.position.set(0, ground, 0)
+      this.pose()
+      this.armsAlong(n.set(lg.dx, 0, lg.dz))
+      this.body.updateMatrixWorld(true)
+      const mid = new THREE.Box3().setFromObject(this.body).getCenter(g)
+      this.body.position.set(lg.x - mid.x, ground, lg.z - mid.z)
+      this.base.copy(this.body.position)
+    }
+    if (!this.placed) {
       this.placed = true
       this.body.rotation.y = Math.atan2(fwd.x, fwd.z) - this.yaw0
       this.body.position.set(0, ground, 0)

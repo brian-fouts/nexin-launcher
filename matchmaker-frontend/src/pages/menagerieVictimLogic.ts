@@ -73,3 +73,21 @@ export function trailDir(trail: readonly [number, number][], facing: [number, nu
   const d = Math.hypot(x, z) || 1
   return [x / d, z / d]
 }
+
+/** The creature stands still for a body clip (they are in place; only the drag demo walks its own path): round 2,
+ *  the Menagerie kept walking him forward during Drag body, so the dragged body trailed back under him. */
+export function holdsStill(kind: VictimKind | undefined): boolean { return kind === 'drag' || kind === 'drop' || kind === 'cover' }
+
+/** Adds the hand anchor (x, z) to the drag trail (a point every 2 cm, at most 200). Hands that move toward the body's
+ *  feet (ahead along `facing`: the blend into the clip, a re-grip) start the trail afresh: a dragger only walks
+ *  backwards, and that blend once laid the feet back under him (round 2). */
+export function pushTrail(trail: [number, number][], at: [number, number], facing: [number, number]) {
+  const last = trail[trail.length - 1]
+  if (last) {
+    const dx = at[0] - last[0], dz = at[1] - last[1]
+    if (Math.hypot(dx, dz) <= 0.02) return
+    if (dx * facing[0] + dz * facing[1] > 0.01) trail.length = 0
+  }
+  trail.push(at)
+  if (trail.length > 200) trail.splice(0, trail.length - 200)
+}
