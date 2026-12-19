@@ -2436,11 +2436,13 @@ Owner (same day, folded in): "the soldier's axe chop does weird stuff on the arm
 nothing at the shoulder"
 Owner (same day, folded in): "the villager wood chop's offhand seems to disappear through its body and re-emerge
 behind its body after the chopping completes"
+Owner (same day, folded in): "the woman villager grips the axe for chopping wood behind the back. that is not how
+chopping works"
 
 **Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, the Menagerie archer's
 arrow (flagged for review since the Shroom World step 8 arrow) can be seen and judged, the Fang pike soldier
 thrusts underhand from the hip and gains a swing that hits an area in front, and the axe soldier's shoulder keeps
-its volume through the chop, and the villager's off hand never passes through the body in or after Chop wood.
+its volume through the chop, and the villager's off hand never passes through the body in or after Chop wood; the villager woman grips the axe in front of her.
 
 **Owner answers so far:** none needed (defaults below; the owner judges live). Tech requirements:
 `docs/tech/menagerie-lie-sleep-arrows.md` (cto, A1-A5, B1-B3, T1, S1).
@@ -2507,6 +2509,9 @@ its volume through the chop, and the villager's off hand never passes through th
      the off hand stays in front of / beside the torso, never inside it (hand-to-torso clearance >= 3 cm every
      frame); the clip ends in (or recovers to) a pose that blends to idle without crossing the body (valid
      state transitions). Same for every body that has Chop wood (man, girl; carried to the F9 recast).
+   - Villager woman's chop grip: both hands on the haft in front of her body (lead hand near the head end at the
+     top, rear hand at the butt), the axe raised over the shoulder and brought down into the trunk; neither hand nor
+     the haft ever goes behind her back (hands stay ahead of the torso's frontal plane every frame).
 6. **game-designer: pike swing in the game (brief).** The game needs an area blow: hits every foe in a frontal arc
    (default 120 deg, reach 3.0 m) for less than a thrust each; the soldier AI picks the swing when 2+ foes are in the
    arc, else the thrust. Numbers from the N17 table math only (no simulation), written in
@@ -2518,10 +2523,13 @@ its volume through the chop, and the villager's off hand never passes through th
    rewritten (pike: underhand from the hip, swing sweeps the front; axe: shoulder keeps its shape in the chop).
    Flags stay until the owner OKs.
 8. **artist, matchmaker-frontend + arcade-frontend: villager Chop wood off hand** (`fang-worker`, `fang-worker-girl`,
-   and the recast's set when F9 moves it): re-key the chop's end/recover so the off arm returns in front of the body.
+   and the recast's set when F9 moves it): re-key the chop's end/recover so the off arm returns in front of the body;
+   re-key the woman's chop so both hands grip the axe in front of her, over the shoulder into the trunk.
    Tests/gates: a hand-in-torso gate (off-hand bone vs torso capsule, every frame of chop, the loop wrap and a 0.15 s
    blend to idle) with pass/fail fixtures in test_art_image.sh; art-check and motion gate; game LOD budgets; flag on
-   `fang-worker` "chop wood: off hand stays in front of the body". Flag stays until the owner OKs.
+   `fang-worker` "chop wood: off hand stays in front of the body"; a hands-in-front gate for the woman's chop (both
+   hand bones and the haft ahead of the torso plane every frame); flag on `fang-worker-girl` "chop wood: both hands
+   grip the axe in front, over the shoulder into the trunk". Flags stay until the owner OKs.
 9. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6: `fang_village.WEAPONS.pike`
    gains the swing (arc, damage), AI choice, view state so the client plays `attack_pike_swing`. Tests: pytest arc
    hit (in/out of arc, reach), AI picks swing for 2+ foes; vitest timing table matches server; clip choice.
@@ -2539,4 +2547,5 @@ its volume through the chop, and the villager's off hand never passes through th
   front; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them all.
 - `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
 - `fang-worker`, `fang-worker-girl`: "Chop wood" then "Stand still": the off hand never goes through or behind the
-  body, in the chop or after it; still flagged. Same in Of Fire and Fang.
+  body, in the chop or after it; the woman grips the axe in front with both hands and chops over the shoulder
+  into the trunk; still flagged. Same in Of Fire and Fang.
