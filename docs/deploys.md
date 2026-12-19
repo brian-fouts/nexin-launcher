@@ -54,6 +54,16 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
 - **Break-glass**: `DEPLOY_LOCAL=1 scripts/deploy.sh <service>` on the Mac runs the old local flow (queue + lock).
   Only when CircleCI or the runner is down.
 
+## Simulation tests run before merge, not in CI
+
+Owner 2026-12-19: "lets do the simulations before we merge. then we'll know when we need to run them". CI can't
+tell which change could affect balance; the session that made it can. arcade-backend tests that play whole matches
+(bot nights, 6v6 matches, load and balance runs: every test that took 0.3 s or more) are tagged `sim` from
+`arcade-backend/arcade/tests/sim_tests.txt`. The CI build runs `-m "not slow and not sim"` (about 1 minute on the Mac;
+the full suite took 17 minutes on a Pi). Before merging a change to game logic, bots or balance, run
+`scripts/test-sims.sh arcade-backend`; art, sound, UI and launcher changes skip it. A slow test that plays no match
+(a validator, a parser) should be made fast, not listed: `test_fang_maps` is the main one today (222 s).
+
 ## Build capacity
 
 Every Pi worker is one build engine. Adding a Pi to the cluster (workload-type=pi) adds a slot; nothing else changes.

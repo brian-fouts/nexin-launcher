@@ -34,7 +34,7 @@ case "$svc" in
     TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc" ;;
   *)
     TAGS_FILE="$tags" scripts/build-push.sh --no-push "$svc"
-    TEST_IMAGE=$(awk '{ print $2 }' "$tags") scripts/test-backend.sh "$svc" -q ;;
+    TEST_IMAGE=$(awk '{ print $2 }' "$tags") scripts/test-backend.sh "$svc" -q -m "not slow and not sim" ;;  # sims run before merge (scripts/test-sims.sh)
 esac
 image=$(awk '{ print $2 }' "$tags")
 [[ "${image##*:}" == "$(git rev-parse --short=12 HEAD)" ]] || { echo "built $image, not this commit's clean tag: refusing" >&2; exit 1; }

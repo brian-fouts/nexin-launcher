@@ -116,6 +116,10 @@ g checkout -q "$f4"; g -c user.email=ci@x -c user.name=ci commit -q --allow-empt
 check "superseded: the deploy job's [skip ci] commits don't count" 1 "$(sup "$f4")"
 check "superseded: a commit not on main (unknown) is not" 1 "$(sup deadbeef)"
 
+check "build: CI runs backend tests without the simulations (scripts/test-sims.sh runs them before merge)" 1 \
+  "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
+check "test-sims.sh runs only the sim set" 1 "$(grep -c -- '-q -m sim' "$DIR/test-sims.sh")"
+
 # --- the setup config
 yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"
 check "setup config: a setup pipeline" true "$(jq .setup "$T/setup.json")"

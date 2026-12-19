@@ -12,6 +12,7 @@ Read CLAUDE.md fully and the plan section you were given before changing anythin
   one precise question instead of guessing.
 - Every code change adds or updates automated tests. Run them:
   `scripts/test-backend.sh <service> [pytest args]` and `scripts/test-frontend.sh <frontend>`.
+  Simulations (whole matches, bot nights, balance and load runs: tag `sim`, arcade-backend/arcade/tests/sim_tests.txt) never run in CI. Run `scripts/test-sims.sh arcade-backend` before merging any change to game logic, bots or balance; skip them (`-m "not sim"`) for art, sound, UI and launcher changes.
 - Commit to a work branch (`work/<topic>`) in small commits with clear messages, ending with
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, and push the branch. Never push unfinished work to
   main (main = deployable, owner 2026-12-19: every push to main deploys; see docs/deploys.md).
