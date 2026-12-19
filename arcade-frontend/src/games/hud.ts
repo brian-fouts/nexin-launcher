@@ -11,7 +11,7 @@ import "./hud.css";
 import { CommandBar, type Tile } from "./commandBar";
 import { ROW_H, type SplitBar, type TileGrid } from "./commandBarLogic";
 import {
-  AffordTip, LOG_ROWS, TEAM_HEAD_H, TEAM_ROW_H, teamColumn, teamsKey, type TeamCol, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
+  AffordTip, LOG_ROWS, TEAM_HEAD_H, TEAM_ROW_H, teamColumn, teamsKey, type TeamCol, LogRing, MessageQueue, logKind, stripOverflow, TipSlot, boardKey, boardRows, unitCapacity, unitsKey, LABEL_CELL, type UnitCell, cameraKeyOf, cameraLabel, fmtAmount, msgKind, nextCameraMode,
   resourceSlots, safeColor, selectionHtml, stopKeyOf,
   type Buyable, type CameraMode, type Resource, type ScoreRow, type Selection,
 } from "./hudLogic";
@@ -69,6 +69,13 @@ export class Hud {
   private strip = { cue: "", hint: "" }; // instructions the 2-line status strip clipped (log games): the hint row shows them
   private boardKey = "";
   private unitsKeyShown = "";
+  private readonly unitPool: HTMLElement[] = []; // Fang step 9 (FC7): unit cells, made once
+  private readonly morePool = (() => { const m = document.createElement("div"); m.className = "hud-unit more"; return m; })();
+  private unitEl(): HTMLElement {
+    const d = document.createElement("div");
+    d.append(document.createElement("span"), document.createElement("i"), document.createElement("b"));
+    return d;
+  }
   private onPick: ((id: number) => void) | null = null;
   private boardRows: readonly ScoreRow[] | null = null;
   private boardFitShown: object | null = null;
@@ -389,7 +396,8 @@ export class Hud {
   units(cells: readonly UnitCell[] | null, onPick?: (id: number) => void) {
     this.onPick = onPick ?? null;
     const fit = this.bar.boardFit;
-    const cap = unitCapacity(fit, ROW_H);
+    const big = !!cells?.some((u) => u.label); // Fang's Ready tiles: portrait + word
+    const cap = big ? unitCapacity(fit, ROW_H, LABEL_CELL.w, LABEL_CELL.h) : unitCapacity(fit, ROW_H);
     const key = cells ? unitsKey(cells, cap) : "";
     if (key === this.unitsKeyShown) return;
     this.unitsKeyShown = key;
@@ -404,18 +412,22 @@ export class Hud {
     this.boardKey = ""; this.boardRows = null; // a later board() call redraws its rows
     const more = cells.length > cap ? cells.length - (cap - 1) : 0;
     const shown = more ? cells.slice(0, Math.max(0, cap - 1)) : cells;
-    const els: HTMLElement[] = shown.map((u) => {
-      const d = document.createElement("div");
-      d.className = `hud-unit${u.gold ? " gold" : ""}`;
+    // Fang step 9 (cto FC7): the cells are made once and reused; a change rewrites their text, class and style only
+    const els: HTMLElement[] = shown.map((u, i) => {
+      const d = this.unitPool[i] ?? (this.unitPool[i] = this.unitEl());
+      const [ic, hp, lab] = d.children as unknown as HTMLElement[];
+      d.className = `hud-unit${u.gold ? " gold" : ""}${u.label ? " labelled" : ""}${u.sprite ? " portrait" : ""}`;
       d.setAttribute("data-id", String(u.id));
-      const ic = document.createElement("span"); ic.textContent = u.icon;
-      const hp = document.createElement("i");
+      ic.textContent = u.sprite ? "" : u.icon;
+      ic.style.backgroundImage = u.sprite ? `url('${u.sprite.image}')` : "";
+      ic.style.backgroundSize = u.sprite?.size ?? "";
+      ic.style.backgroundPosition = u.sprite?.pos ?? "";
       hp.style.width = `${Math.round(Math.max(0, Math.min(1, u.hp)) * 10) * 10}%`;
       hp.className = u.hp > 0.5 ? "" : u.hp > 0.25 ? "mid" : "low";
-      d.append(ic, hp);
+      lab.textContent = u.label ?? "";
       return d;
     });
-    if (more) { const m = document.createElement("div"); m.className = "hud-unit more"; m.textContent = `+${more}`; els.push(m); }
+    if (more) { this.morePool.textContent = `+${more}`; els.push(this.morePool); }
     this.fillBoard(...els);
   }
 

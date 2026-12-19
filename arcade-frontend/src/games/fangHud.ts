@@ -22,6 +22,7 @@ export interface FangMe {
   // own hero only (step 6c, server value, own units only: FO3): how many villagers follow you
   fol?: number;
   fw?: number; // step 7: the worker followers among them (server value)
+  fl?: number[][]; // step 9: own followers in joining order, [uid, 1 = on a building errand] (the Ready tiles)
   // own vampire only (N16, server values): the body you drag / cover, [body uid, metres from where it fell x 10]
   drag?: [number, number];
   // own vampire only (N15 W4, wings on): seconds until the wing strike and sweep are ready, the guard up (1) or not
@@ -132,6 +133,9 @@ export function shadeLine(me: FangMe): string | null {
   return me.retreat ? `The sun is coming: moving you to shade (${s} s)` : `Shade ends in ${s} s`;
 }
 
+/** Step 9: the status box's line while villagers are selected (the keys of the command row). */
+export const SELECTED_TEXT = "F follow, H unfollow, G gather, T hunt, E build, Y guard, then click the target. Esc clears.";
+
 /** The fx kinds that carry a refused act's reason (step 7, FC5). */
 export const REFUSAL_KINDS = ["refused", "noorder", "armno", "wingno"];
 
@@ -194,11 +198,13 @@ export class FangHud {
   }
 
   /** The bottom panel's status box: the world loading, then the hero model wait (the `fang-hero` hook), else you. */
-  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null) {
+  status(world: "loading" | "ready", hero: "loading" | "ready" | "missing", me: FangMe | null | undefined, teams: string[], village?: Village | null, picking?: string | null, selected?: string | null) {
     let s: { title: string; text?: string } | null;
     if (world === "loading") s = { title: "Loading Fang Vale", text: "Trees, river and torches are on their way" };
     else if (hero !== "ready" && me?.side === HUMANS) s = { title: "Your hero is on the way", text: hero === "missing" ? "The hero model isn't in this build yet: you are there, unseen" : "Loading the hero model" };
     else if (picking) s = { title: `Placing: ${picking}`, text: "Click the ground near your hero. R turns it, Esc cancels." };
+    else if (selected && me?.side === HUMANS && me.alive) s = { title: `Selected: ${selected}`, text: SELECTED_TEXT,
+      ...(village ? { rows: villageRows(village, me.fol, me.fw) } : {}) }; // step 9: what you selected (52e4abcd)
     else if (me && me.side !== HUMANS) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen",
       text: (me.alive && (burnLine(me) ?? dragStatus(me) ?? shadeLine(me))) || "WASD to move. X strike, F feed, H hide, N nest.", ...(me.alive ? { rows: vampireRows(me) } : {}) };
     else if (me) s = { title: me.alive ? `You: ${teams[me.side] ?? ""}` : "Fallen", text: "WASD to walk. Stay in the light at night.",

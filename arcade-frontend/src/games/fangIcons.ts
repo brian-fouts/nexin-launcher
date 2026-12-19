@@ -88,6 +88,7 @@ export const FANG_ICON: Readonly<Record<FangIcon, string>> =
 /** The order tiles' icons (fang.ts command bar). */
 export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
+  guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer
 

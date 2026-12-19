@@ -1,0 +1,169 @@
+// Of Fire and Fang feedback 2026-12-19 step 9: select villagers and command them, Bling-style (owner 722856d7,
+// 52e4abcd, 8acc6e9c, 18f97712; cto FC6-FC7). DOM-free so vitest checks it: the selection, the command that waits for
+// its target, the one batched act a click sends, and the Ready tiles' cells. fang.ts wires it to input and the HUD.
+
+import type { Atlas } from "./shopLogic";
+import { spriteCss } from "./shopLogic";
+import { KIND, isSoldier, weaponOf, type UnitRow } from "./fangLogic";
+import type { UnitCell } from "./hudLogic";
+
+/** The server's limit on ids per act (fang_village.MAX_PICK, FC1): a selection holds at most this many. */
+export const MAX_PICK = 20;
+/** A press that moves less than this (px) is a click; more is a box. */
+export const DRAG_PX = 6;
+
+/** Step 9 (FC7): the command tiles as a fixed 6 x 2 grid of 70 px (Chonk's size; both sides have 11 tiles), so the
+ *  board slot beside them holds the Ready tiles at every width from 1024 px; the panel's height never changes. */
+export const FANG_GRID = { cols: 6, rows: 2, tile: 70 };
+
+/** Step 8/9 (planner call 3): a site placed with no worker following waits for one (the hint slot). */
+export const SITE_WAITS = "The site waits for a builder: select a worker, E (Build), then click the site";
+
+export type Cmd = "gather" | "hunt" | "build" | "guard";
+
+/** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc. */
+export const CMD_KEYS: Record<string, "follow" | "unfollow" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard" };
+
+/** What a picked command asks you to click (the hint slot while it waits). */
+export const CMD_TARGET: Record<Cmd, string> = {
+  gather: "Gather: click a tree, rock, the water or berry bushes",
+  hunt: "Hunt: click a deer herd",
+  build: "Build: click a building site",
+  guard: "Guard: click the spot to guard",
+};
+
+const own = (u: { kind: number }) => u.kind === KIND.villager || u.kind === KIND.soldier || isSoldier(u.kind);
+
+/** The selection: your side's workers and soldiers (a vampire never sees one selected, the server checks again). */
+export class FangSelection {
+  readonly ids = new Set<number>();
+  /** The command waiting for its target click, or null. */
+  pending: Cmd | null = null;
+  /** Bumped on every change (the HUD and the markers rewrite only on a new version). */
+  version = 0;
+
+  /** A click: a villager under the cursor is selected (shift adds or drops it); a click on nothing with no shift clears.
+   *  Returns true when the click was a selection click (fang.ts then sends nothing else). */
+  click(hit: number | null, shift: boolean): boolean {
+    if (hit === null) {
+      if (shift || !this.ids.size) return false;
+      this.clear();
+      return true;
+    }
+    if (shift && this.ids.has(hit)) this.ids.delete(hit);
+    else {
+      if (!shift) this.ids.clear();
+      if (this.ids.size < MAX_PICK) this.ids.add(hit);
+    }
+    this.pending = null;
+    this.version++;
+    return true;
+  }
+
+  /** A box (canvas px) drawn and released: the villagers whose projected feet are inside, projected once now (FC6:
+   *  on release, never per frame). Shift adds to the selection. */
+  box(units: readonly UnitRow[], project: (x: number, y: number) => [number, number], x0: number, y0: number, x1: number, y1: number, shift: boolean) {
+    const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+    if (!shift) this.ids.clear();
+    for (const u of units) {
+      if (!own(u) || this.ids.size >= MAX_PICK) continue;
+      const [sx, sy] = project(u.x, u.y);
+      if (sx >= lx && sx <= hx && sy >= ly && sy <= hy) this.ids.add(u.uid);
+    }
+    this.pending = null;
+    this.version++;
+  }
+
+  /** Only this one (a Ready tile's click). */
+  only(id: number) { this.ids.clear(); this.ids.add(id); this.pending = null; this.version++; }
+
+  clear() {
+    if (!this.ids.size && !this.pending) return;
+    this.ids.clear();
+    this.pending = null;
+    this.version++;
+  }
+
+  /** Drops the selected ones no longer in your view (fallen, gone): per server view, not per frame. */
+  prune(units: readonly UnitRow[]) {
+    if (!this.ids.size) return;
+    let n = 0;
+    for (const u of units) if (this.ids.has(u.uid) && own(u)) n++;
+    if (n === this.ids.size) return;
+    const keep = new Set<number>();
+    for (const u of units) if (this.ids.has(u.uid) && own(u)) keep.add(u.uid);
+    this.ids.clear();
+    for (const id of keep) this.ids.add(id);
+    if (!this.ids.size) this.pending = null;
+    this.version++;
+  }
+
+  /** {t:"follow"|"unfollow", v:[ids]}: one act for the whole selection (FC1). */
+  act(t: "follow" | "unfollow"): { t: string; v: number[] } | null {
+    return this.ids.size ? { t, v: [...this.ids].slice(0, MAX_PICK) } : null;
+  }
+
+  /** The waiting command's act for a click at map point p (FC1): build names the site there, the rest a point (the
+   *  server names the node, grove or herd there). null: nothing to send (build: no site under the click). */
+  target(p: [number, number], siteAt: (x: number, y: number) => number | null): { t: "cmd"; v: number[]; c: Cmd; tgt: Record<string, number> } | null {
+    const c = this.pending;
+    if (!c || !this.ids.size) return null;
+    let tgt: Record<string, number>;
+    if (c === "build") {
+      const bid = siteAt(p[0], p[1]);
+      if (bid === null) return null;
+      tgt = { id: bid };
+    } else tgt = { x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10 };
+    this.pending = null;
+    this.version++;
+    return { t: "cmd", v: [...this.ids].slice(0, MAX_PICK), c, tgt };
+  }
+
+  /** "3 selected: 2 workers, 1 soldier" (the bottom panel's status row), from the rows in view. */
+  line(units: readonly UnitRow[]): string | null {
+    if (!this.ids.size) return null;
+    let w = 0, s = 0;
+    for (const u of units) if (this.ids.has(u.uid)) { if (u.kind === KIND.villager) w++; else if (own(u)) s++; }
+    const part = (k: number, one: string) => `${k} ${one}${k === 1 ? "" : "s"}`;
+    return [w ? part(w, "worker") : "", s ? part(s, "soldier") : ""].filter(Boolean).join(", ") || `${this.ids.size}`;
+  }
+}
+
+/** The atlas frame of a follower's portrait: the artist's `portrait-*` frame once baked, else the closest frame the
+ *  Build atlas has today (a worker: the settler; a soldier: his weapon's Arm tile). Never a dev graphic. */
+export function portraitFrame(u: { uid: number; kind: number; w?: string } | undefined, atlas: Atlas | null): string | null {
+  if (!atlas || !u) return null;
+  const w = u.w ?? weaponOf(u.kind);
+  const soldier = u.kind === KIND.soldier || w !== null && w !== undefined;
+  const want = soldier ? `portrait-soldier-${w ?? "bow"}` : `portrait-worker${u.uid % 2 === 1 ? "-girl" : ""}`;
+  if (atlas.frames[want]) return want;
+  const fall = soldier ? `arm-${w ?? "bow"}` : "settler";
+  return atlas.frames[fall] ? fall : null;
+}
+
+export const TILE_ICON = 24;
+
+/** The Ready tiles (owner 18f97712: "the villager pops into an icon at the bottom of the ui and says 'ready'"): one
+ *  cell per own follower in joining order (me.fl: [uid, on a building errand]), its portrait, health and Ready /
+ *  Building; a selected one is brass-edged. */
+export function readyCells(fl: readonly (readonly number[])[] | undefined, units: readonly UnitRow[], sel: ReadonlySet<number>, atlas: Atlas | null): UnitCell[] {
+  if (!fl?.length) return [];
+  const at = new Map<number, UnitRow>();
+  for (const u of units) at.set(u.uid, u);
+  return fl.map(([id, busy]) => {
+    const u = at.get(id);
+    const f = portraitFrame(u ?? { uid: id, kind: KIND.villager }, atlas);
+    const c = f && atlas ? spriteCss(atlas, atlas.frames[f], TILE_ICON) : null;
+    return {
+      id, icon: f ?? "", hp: u ? Math.max(0, Math.min(1, u.hp / 100)) : 1, gold: sel.has(id),
+      label: busy ? "Building" : "Ready",
+      ...(c && atlas ? { sprite: { image: atlas.image, size: c.size, pos: c.pos } } : {}),
+    };
+  });
+}
+
+/** The unfinished building site (anyone's on your side: every site is the village's) under a map point, 0.5 m slack. */
+export function siteAt(rows: readonly { bid: number; stage: number; x0: number; y0: number; x1: number; y1: number }[], x: number, y: number): number | null {
+  for (const r of rows) if (r.stage < 3 && x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && y >= r.y0 - 0.5 && y <= r.y1 + 0.5) return r.bid;
+  return null;
+}

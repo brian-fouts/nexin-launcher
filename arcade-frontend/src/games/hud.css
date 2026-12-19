@@ -316,6 +316,11 @@
 .hud-unit i { position: absolute; left: 3px; bottom: 2px; height: 2px; background: #51cf66; max-width: 22px; }
 .hud-unit i.mid { background: #fcc419; }
 .hud-unit i.low { background: var(--hud-danger); }
+.hud-unit.labelled { height: 40px; width: 36px; flex-direction: column; justify-content: flex-start; padding-top: 2px; }
+.hud-unit.portrait span { width: 24px; height: 24px; background-repeat: no-repeat; }
+.hud-unit b { font: 9px/10px var(--hud-serif); color: var(--hud-dim); font-weight: normal; }
+.hud-unit b:empty { display: none; }
+.hud-unit.labelled i { bottom: 12px; }
 .hud-unit.more { color: var(--hud-dim); font: italic 11px var(--hud-serif); cursor: default; }
 
 /* verbs (commandBar update ready/cool): green when ready, grey + a draining sweep while recharging */

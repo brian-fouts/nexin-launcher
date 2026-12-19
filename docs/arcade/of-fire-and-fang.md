@@ -3985,6 +3985,17 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
    - FC4: "next node of the same kind" / "next unfinished site" via the spatial grid (T2), and villagers stagger
      their re-pick when a node depletes.
    Tests per command and target kind, each check above, the same reply for bad ids.
+   - **Built (game-dev 2026-12-19).** Reproduced first: F x4 took two soldiers and two workers in fixed order, Place
+     handed the build to whoever followed, H let all of them go (the errand builder too): no way to name who. Now
+     `fang_village.follow_act / unfollow_act / cmd_act` take exact ids (1-20, deduped, bools refused); one
+     `none_ok` reply for ids that are bad, foreign or out of view; `workers_only` before the target check (seen live:
+     soldiers told to gather heard "nothing here"); guard clamps to the play area; a commanded villager leaves its
+     hero and any errand queue and repeats the job. Sites need no follower now (a worker-follower still takes it).
+     FC3 on the follow limiter; FC4 a per-kind node index and a per-tick site list, re-pick on the think tick;
+     forty pickers re-pick over >= 3 ticks, a cmd costs ~0.02 ms. Bots use `follow_act` (FC8). New view field
+     `me.fl` = own followers `[uid, on errand]` in join order (unit rows unchanged). Reach is `COMMAND_R`, which the
+     small-map step's `RADII` table sets (25 m); bell and search likewise come from that table. Teardown waits for
+     step 12. Tests: `test_fang_commands.py` (15).
 9. **Villager commands, client** (game-dev; arcade-frontend). Bling selection + marker, Follow/Unfollow, Ready tiles
    in the bottom panel, command row, target pick. CTO (FC6-FC7): pick by raycast on click only, box select projects
    once on release; Ready tiles' DOM built once and reused, updated on change only; no per-frame allocation or
@@ -3992,6 +4003,15 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
    sent, HUD never resizes, messages land in the HUD. Art-director (reviews before deploy): Ready tiles are portraits
    rendered from the real models (man, girl, soldier per weapon), no dev graphics; command icons bone-on-iron like
    `fangIcons.ts`; the Bling selection marker in the Fang palette, no neon.
+   - **Built (game-dev 2026-12-19).** `fangSelect.ts`: the selection model (click, Shift+click, box drag from 6 px,
+     prune per view, max 20), one batched act per command, F/H/G/T/E/Y act on the selection (Esc clears; with none
+     selected the old shortcuts stay), the waiting command's line and "The site waits for a builder" in the hint slot,
+     the selection in the status box. `fangSelectMarks.ts`: a bone ring and a brass head per selected unit, two
+     InstancedMeshes, reused matrices. Ready tiles: the shared `hud.units` grid with labelled portrait cells, pooled
+     DOM, "+N"; to give the board room the command tiles are a fixed 6 x 2 grid of 70 px (Chonk's size; both sides
+     have 11 tiles), panel height unchanged. Portraits fall back to the `settler` / `arm-<w>` atlas frames until the
+     artist bakes `portrait-worker`, `portrait-worker-girl`, `portrait-soldier-<w>`. Checked live on a local stack
+     (box select, follow, guard, gather, place, build). Tests: `fangSelect.test.ts`.
 10. **Villagers stay in lit town at night** (game-designer night brief -> game-dev; arcade-backend). One night
     brief covers steps 10 and 11. Outside the light the night stays moonlit, never pitch black (art-director). Huddling must not starve the economy: raise gather rates or storehouse output so
     income per day/night cycle >= today's at the same village size (test, by formula). Planner call 4; FN1-FN2 (lit spots from one list recomputed

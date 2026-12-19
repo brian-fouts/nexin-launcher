@@ -195,20 +195,26 @@ export function boardLayout(free: number, innerH: number): { cols: number; rows:
  *  "+N more" row; your own row always shows (it takes the place of the last one that would). rows + the "+N more" row
  *  (shown when more > 0) never exceed capacity. */
 /** A unit in the board slot's icon grid (Bling's selected grunts): health 0..1, gold = has its own orders. */
-export interface UnitCell { id: number; icon: string; hp: number; gold?: boolean }
+export interface UnitCell {
+  id: number; icon: string; hp: number; gold?: boolean;
+  /** Fang step 9: an atlas portrait instead of the text icon, and a word under it ("Ready"). */
+  sprite?: { image: string; size: string; pos: string }; label?: string;
+}
 export const UNIT_CELL = 28, UNIT_GAP = 2;
+/** Fang step 9: a labelled cell (portrait + "Ready"), as hud.css .hud-unit.labelled draws it. */
+export const LABEL_CELL = { w: 36, h: 40 } as const;
 
 /** How many unit cells the board slot holds (cols x rows of UNIT_CELL), from the board's own fit; one is kept for "+N"
  *  when they don't all fit. */
-export function unitCapacity(fit: { cols: number }, innerH: number): number {
+export function unitCapacity(fit: { cols: number }, innerH: number, cw: number = UNIT_CELL, ch: number = UNIT_CELL): number {
   const w = Math.max(0, fit.cols * (BOARD_W + BOARD_GAP) - BOARD_GAP);
-  return Math.floor((w + UNIT_GAP) / (UNIT_CELL + UNIT_GAP)) * Math.floor((innerH + UNIT_GAP) / (UNIT_CELL + UNIT_GAP));
+  return Math.floor((w + UNIT_GAP) / (cw + UNIT_GAP)) * Math.floor((innerH + UNIT_GAP) / (ch + UNIT_GAP));
 }
 
 /** The unit grid's write key: hp in 10 % steps (a bar 22 px wide shows no finer), so a frame with the same picture
  *  writes nothing. */
 export const unitsKey = (cells: readonly UnitCell[], cap: number) =>
-  `${cap}|${cells.length}|${cells.slice(0, cap).map((u) => `${u.id}${u.icon}${Math.round(u.hp * 10)}${u.gold ? "g" : ""}`).join(",")}`;
+  `${cap}|${cells.length}|${cells.slice(0, cap).map((u) => `${u.id}${u.icon}${Math.round(u.hp * 10)}${u.gold ? "g" : ""}${u.label ?? ""}`).join(",")}`;
 
 export function boardRows(rows: readonly ScoreRow[], capacity: number): { rows: ScoreRow[]; more: number } {
   if (capacity <= 0) return { rows: [], more: rows.length };

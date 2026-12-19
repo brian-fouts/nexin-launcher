@@ -14,7 +14,9 @@ import { Shop, loadGroupAtlas } from "./shop";
 import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragKey, parryLine, vampireInfo, wingInfo, wingTiles, type FangMe } from "./fangHud";
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
-import { FangScene, MAP } from "./fangScene";
+import { FangScene, MAP, ground } from "./fangScene";
+import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
+import { SelectMarks } from "./fangSelectMarks";
 import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
@@ -46,7 +48,7 @@ export default function fang(c: GameCtx): GameClient {
   if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
   const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
   const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
-  const shell = new Hud(c, { game: "of-fire-and-fang" });
+  const shell = new Hud(c, { game: "of-fire-and-fang", grid: FANG_GRID }); // step 9: a fixed 6 x 2 grid leaves the board room for the Ready tiles
   const ui = new FangHud(shell);
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
     ui.atlas = a;
@@ -87,6 +89,23 @@ export default function fang(c: GameCtx): GameClient {
   const fades = new PlaqueFades();
   let hintsOn = (() => { try { return !window.localStorage?.getItem(HINTS_DONE); } catch { return true; } })();
   const human = () => isPlayer && me?.side === HUMANS && !!me?.alive;
+  // ---------------------------------------------------------------- step 9: select villagers and command them (Bling)
+  const sel = new FangSelection();
+  const marks = new SelectMarks(); // FC6: 2 draw calls, added beside the scene's own groups (fangScene untouched)
+  scene.scene.add(marks.group);
+  const drawnOf = (uid: number) => scene.drawnOffset(uid); // made once (no closure a frame)
+  let drag: { x: number; y: number; shift: boolean } | null = null;
+  let readyKey = "";
+  const boxEl = document.createElement("div"); // the selection box while dragging (an input outline, not a message)
+  boxEl.className = "fang-select-box";
+  boxEl.style.cssText = "position:absolute;display:none;pointer-events:none;border:1px solid rgba(216,203,168,.9);background:rgba(216,203,168,.08)";
+  c.canvas.parentElement?.appendChild(boxEl);
+  /** A selection command: F / H on the selected, or G / T / E / Y waiting for its target click (the hint slot asks). */
+  const selCmd = (k: "follow" | "unfollow" | Cmd) => {
+    if (k === "follow" || k === "unfollow") { const m = sel.act(k); if (m) c.send(m); return; }
+    sel.pending = k;
+    sel.version++;
+  };
 
   const send = (now: number) => {
     if (!isPlayer || !me?.alive) return;
@@ -139,6 +158,12 @@ export default function fang(c: GameCtx): GameClient {
   const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village, pendingArm()), 0); };
   const order = (o: string, shift = false) => {
     if (!human()) return;
+    const sk = o === "hold" ? "unfollow" : o;
+    if (sel.ids.size && (sk === "follow" || sk === "unfollow" || sk === "gather" || sk === "hunt" || sk === "build" || sk === "guard")) {
+      selCmd(sk as "follow" | "unfollow" | Cmd); // step 9: the tile or key acts on the selected villagers
+      return;
+    }
+    if (o === "guard") { say("Select villagers first: click one or drag a box round them"); return; }
     if (o === "ring") c.send({ t: "ring" });
     else if (o === "burn") c.send({ t: "burn" }); // step 9 (N9): the server checks day, reach, wood
     else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
@@ -228,9 +253,10 @@ export default function fang(c: GameCtx): GameClient {
     if (k.startsWith("arrow")) e.preventDefault();
     if (!e.repeat && human()) {
       if (k === BUILD_SHOP.key) { toggleShop(); return; }
-      if (k === "escape") { drop(); build?.close(); return; }
+      if (k === "escape") { drop(); build?.close(); sel.clear(); return; }
       if (k === "r" && bm.turn()) return;
       if (build?.isOpen && PICK_KEYS[k]) { buy(PICK_KEYS[k]); return; }
+      if (sel.ids.size && CMD_KEYS[k]) { selCmd(CMD_KEYS[k]); return; } // step 9: keys act on the selection
       if (ORDER_KEYS[k]) { order(ORDER_KEYS[k], e.shiftKey); return; }
     }
     if (!e.repeat && isPlayer && me?.alive && ACT_KEYS[k] && (me.side !== HUMANS || ACT_KEYS[k] === "strike")) { act(ACT_KEYS[k]); return; }
@@ -241,11 +267,43 @@ export default function fang(c: GameCtx): GameClient {
   const ku = (e: KeyboardEvent) => { keys.delete(key(e)); send(performance.now()); };
   const blur = () => { keys.clear(); send(performance.now()); };
   const local = (e: PointerEvent) => { const r = c.canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
-  const mm = (e: PointerEvent) => { mouse = local(e); };
+  const mm = (e: PointerEvent) => {
+    mouse = local(e);
+    if (drag && (Math.abs(mouse.x - drag.x) > DRAG_PX || Math.abs(mouse.y - drag.y) > DRAG_PX)) {
+      const r = c.canvas.getBoundingClientRect(), pr = c.canvas.parentElement?.getBoundingClientRect() ?? r;
+      boxEl.style.left = `${r.left - pr.left + Math.min(drag.x, mouse.x)}px`; boxEl.style.top = `${r.top - pr.top + Math.min(drag.y, mouse.y)}px`;
+      boxEl.style.width = `${Math.abs(mouse.x - drag.x)}px`; boxEl.style.height = `${Math.abs(mouse.y - drag.y)}px`;
+      boxEl.style.display = "block";
+    }
+  };
+  /** Step 9: a release ends a press: a click selects the villager under it (or clears), a box selects those inside. */
+  const mu = (e: PointerEvent) => {
+    if (!drag || e.button !== 0) return;
+    const d = drag;
+    drag = null;
+    boxEl.style.display = "none";
+    if (!human()) return;
+    const p = local(e);
+    const [w, h] = canvasSize(c.canvas);
+    if (Math.abs(p.x - d.x) <= DRAG_PX && Math.abs(p.y - d.y) <= DRAG_PX) {
+      const at = scene.pick(p.x, p.y, w, h);
+      sel.click(at ? villagerAt(seen, at[0], at[1], 1.5, drawnOf) : null, d.shift);
+    } else sel.box(seen, (x, y) => scene.screenOf(x, y, w, h), d.x, d.y, p.x, p.y, d.shift); // FC6: projected once
+  };
   const md = (e: PointerEvent) => {
     if (build?.covers(e.clientX, e.clientY)) return; // the popover's click (tech F2)
     if (!human()) return;
     mouse = local(e);
+    if (e.button === 2 && sel.pending) { sel.pending = null; sel.version++; return; } // step 9: the waiting command ends
+    if (e.button === 0 && sel.pending && !bm.picked) { // step 9: the waiting command's target
+      const [w, h] = canvasSize(c.canvas);
+      const p = scene.pick(mouse.x, mouse.y, w, h);
+      if (!p) { say(NO_GROUND); return; }
+      const m = sel.target(p, (x, y) => siteAt(rows, x, y));
+      if (m) c.send(m);
+      else say("Click a building site (place one with B first)");
+      return;
+    }
     if (e.button === 2) { // a right-click on your own queued site cancels it (pick or no pick); elsewhere drops the pick
       const [w, h] = canvasSize(c.canvas);
       const p = scene.pick(mouse.x, mouse.y, w, h);
@@ -255,13 +313,16 @@ export default function fang(c: GameCtx): GameClient {
       syncWheel();
       return;
     }
-    if (!bm.picked) return;
+    if (!bm.picked) { if (e.button === 0) drag = { x: mouse.x, y: mouse.y, shift: e.shiftKey }; return; } // step 9
     const s = site();
     if (!s) { say(NO_GROUND); return; } // step 7: a click off the ground says why
     const cx = (s.f.x0 + s.f.x1) / 2, cy = (s.f.y0 + s.f.y1) / 2;
     if (hero && Math.hypot(cx - hero.x, cy - hero.y) > (st?.command_r ?? 30)) { say("Too far from your hero: build within 30 m"); return; }
     const m = bm.place(cx, cy);
-    if (m) c.send(m); // the pick and facing stay on the cursor (sticky placement, one paid site per click)
+    if (m) {
+      c.send(m); // the pick and facing stay on the cursor (sticky placement, one paid site per click)
+      if (!me?.fw) say(SITE_WAITS); // step 8/9 (planner call 3): no worker follows you, so the site waits for a builder
+    }
   };
   const cm = (e: Event) => { if (bm.picked || (human() && rows.some((r) => r.owner === me?.u && r.stage < 3))) e.preventDefault(); };
   if (isPlayer) {
@@ -270,6 +331,7 @@ export default function fang(c: GameCtx): GameClient {
     window.addEventListener("blur", blur);
     c.canvas.addEventListener("pointermove", mm);
     c.canvas.addEventListener("pointerdown", md);
+    window.addEventListener("pointerup", mu);
     c.canvas.addEventListener("contextmenu", cm);
   }
   const timer = setInterval(() => send(performance.now()), 100);
@@ -316,7 +378,14 @@ export default function fang(c: GameCtx): GameClient {
       found = evidenceRows(g.ev).map((r) => dirWord(r.dir));
       village = villageOf(g.r);
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
-      snaps.push({ u: unitRows(g.u), me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
+      const ur = unitRows(g.u);
+      snaps.push({ u: ur, me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
+      sel.prune(ur); // step 9: fallen or out of view, per server view (never per frame)
+      if (human()) { // step 9 (FC7): the Ready tiles, rewritten only when the followers, the selection or a health step change
+        const cells = readyCells(me?.fl, ur, sel.ids, ui.atlas);
+        const k = `${sel.version}|${JSON.stringify(me?.fl ?? [])}|${cells.map((x) => Math.round(x.hp * 10)).join(",")}|${ui.atlas ? 1 : 0}`;
+        if (k !== readyKey) { readyKey = k; shell.units(cells.length ? cells : null, (id) => sel.only(id)); }
+      } else if (readyKey) { readyKey = ""; shell.units(null); }
       sun = g.sun;
       setTiles();
       dimWings();
@@ -376,7 +445,7 @@ export default function fang(c: GameCtx): GameClient {
       const teams: string[] = st?.teams ?? ["Humans", "Vampires"];
       ui.top(t, speed, me, teams, village);
       if (bm.picked && !human()) drop(); // the hero died: nothing to place
-      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null);
+      ui.status(scene.status, scene.heroModel(), me, teams, village, bm.picked ? LABEL[bm.picked] : null, sel.line(seen));
       const [phase, , day] = clockAt(t, speed);
       if (hintsOn && day >= 3 && phase === "day") { hintsOn = false; try { window.localStorage?.setItem(HINTS_DONE, "1"); } catch { /* private mode */ } }
       if (note && now - noteAt > noteHold) { note = null; noteLook = null; } // a placement note stays 4 s, an info line 8 s
@@ -386,7 +455,7 @@ export default function fang(c: GameCtx): GameClient {
         for (const r of rows) if (r.stage >= 3) built[r.kind] = (built[r.kind] ?? 0) + 1;
         const lit = lights.filter((l) => l[3] !== 0).length;
         const first = hintsOn ? firstHint({ day, phase, v: village, built, litTorches: lit }) ?? dayTwoHint("humans", day, phase, found) : null;
-        const text = buildHint(note, bm.picked, first);
+        const text = buildHint(note ?? (sel.pending ? CMD_TARGET[sel.pending] : null), bm.picked, first);
         ui.hint(text, text === note ? infoLook : null);
       } else if (isPlayer && me && me.side !== HUMANS) { // the vampire's info slot: news, then the creature you steer, then hints
         const steered = ctl === null ? undefined : seen.find((u) => u.uid === ctl)?.kind;
@@ -412,6 +481,7 @@ export default function fang(c: GameCtx): GameClient {
       const s = bm.picked ? site() : null;
       const poor = !!s && !!buildItems(st, village).find((i) => i.key === bm.picked)?.poor;
       scene.village.setGhost(s ? bm.picked : null, s?.f ?? null, bm.f, poor);
+      marks.update(units, sel.ids, now / 1000, ground, drawnOf); // step 9: before the draw, where they are drawn
       scene.draw(now, dt, units, look, fangViewer(me, factor(speed), sun, HUMANS));
       g2.drawImage(scene.renderer.domElement, 0, 0, w, h);
       if (isPlayer && me && hero) { // step 7 edge plaques: canvas edge only, from this player's own view (K1)
@@ -439,6 +509,9 @@ export default function fang(c: GameCtx): GameClient {
       window.removeEventListener("blur", blur);
       c.canvas.removeEventListener("pointermove", mm);
       c.canvas.removeEventListener("pointerdown", md);
+      window.removeEventListener("pointerup", mu);
+      boxEl.remove();
+      marks.dispose();
       c.canvas.removeEventListener("contextmenu", cm);
       c.canvas.removeEventListener("wheel", wheel);
       build?.destroy();

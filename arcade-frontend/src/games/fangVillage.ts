@@ -70,11 +70,12 @@ export function armLine(e: { n?: string; w?: string; s?: number }, prices?: Reco
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
 export const ORDERS = [
-  { key: "follow", hot: "F", label: "Follow", desc: "the villager under the cursor follows you (or the nearest free one); Shift+F: everyone near you" },
-  { key: "gather", hot: "G", label: "Gather", desc: "a worker who follows you gathers what you stand by (trees, quarry, river, bushes)" },
-  { key: "build", hot: "E", label: "Build sites", desc: "a worker who follows you builds the nearest building site" },
-  { key: "hunt", hot: "T", label: "Hunt", desc: "a worker who follows you hunts the deer herd you point at (12 food an animal; a herd hunted out never comes back)" },
-  { key: "hold", hot: "H", label: "Hold", desc: "your followers go back to their work, or stand here (soldiers by a watchtower climb it)" },
+  { key: "follow", hot: "F", label: "Follow", desc: "the selected villagers follow you (click one or drag a box to select); none selected: the one under the cursor, or the nearest free one; Shift+F: everyone near you" },
+  { key: "gather", hot: "G", label: "Gather", desc: "the selected workers gather what you click next (trees, quarry, river, bushes) until told otherwise; none selected: a worker who follows you gathers what you stand by" },
+  { key: "build", hot: "E", label: "Build sites", desc: "the selected workers build the site you click next, then the next one near it; none selected: a worker who follows you builds the nearest site" },
+  { key: "hunt", hot: "T", label: "Hunt", desc: "the selected workers hunt the deer herd you click next (12 food an animal; a herd hunted out never comes back)" },
+  { key: "guard", hot: "Y", label: "Guard", desc: "the selected villagers guard the spot you click next (a bowman by a watchtower climbs it)" },
+  { key: "hold", hot: "H", label: "Unfollow", desc: "the selected followers leave you (none selected: all of them), back to their work or standing where they are" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
   { key: "burn", hot: "I", label: "Burn nest", desc: "by day at a nest's entrance: 20 wood and 20 s standing still; a vampire inside is in the sun" },
 ] as const;
