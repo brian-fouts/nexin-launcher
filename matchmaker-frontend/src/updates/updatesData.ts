@@ -96,7 +96,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['New flag-taken sound, no gong', 'New power-up sound', 'New flag-returned sound'],
+    next: ['New flag-taken sound, no gong', 'New power-up sound', 'New flag-returned sound', 'Deeper block clang'],
     new: [
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
@@ -170,7 +170,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: [],
+    next: ['Deeper anvil clang'],
     new: [
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
@@ -220,7 +220,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: ['New wave-start sound, no gong', 'New tesla zap sound'],
+    next: ['New wave-start sound, no gong', 'New tesla zap sound', 'Deeper build clang'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },
