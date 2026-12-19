@@ -70,10 +70,11 @@ export const RECIPES: Record<string, Layer[]> = {
 /** Continuous sounds while towers fire: layers that loop, faded by how many towers are at it. */
 export const LOOPS: Record<"laser" | "flame", Layer[]> = {
   laser: [
-    // pass B (owner: replace anything high-pitched): a low recorded electric hum, two takes of it layered (the second
-    // three semitones lower), instead of the saucer warble and the thin beam shimmer
-    { clips: ["saucer"], gain: 0.5, rate: [1, 1] },
-    { clips: ["beam"], gain: 0.25, rate: [1, 1] },
+    // pass B (owner: replace anything high-pitched): a sci-fi laser beam over a pulsing force field, the second take a
+    // little lower, instead of the saucer warble and the thin beam shimmer. Not an electric hum (owner: no transformer
+    // buzz); the 60 Hz high-pass keeps out low rumble, the files already drop the drone note under 90 Hz.
+    { clips: ["saucer"], gain: 0.5, rate: [1, 1], highpass: 60 },
+    { clips: ["beam"], gain: 0.25, rate: [1, 1], highpass: 60 },
   ],
   flame: [
     { clips: ["roar"], gain: 0.6, rate: [0.8, 0.8] },

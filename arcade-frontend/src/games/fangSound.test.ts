@@ -38,7 +38,10 @@ describe("Fang sound mapping (brief step 11 task 3)", () => {
       expect(FF_CLIPS).toContain(d.clip);
       expect(d.clip).not.toMatch(/thud|boom|groan|whoosh|zap|^e_/);
     }
-    for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url))).toBe(true);
+    // pass B: ff_stone and ff_wall_break are Epidemic files (never in git; deploy.sh copies them in), credited as such
+    const credits = readFileSync(new URL("../../public/sfx/CREDITS.txt", import.meta.url), "utf8");
+    const epidemic = (c: string) => credits.includes(`\n  ${c}.mp3: Epidemic Sound (subscription)\n`);
+    for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url)) || epidemic(c), c).toBe(true);
     expect(new Set(FF_CLIPS).size).toBe(30);
     // every one-shot clip of the brief has an event; the rest are the loops
     const used = new Set<string>(Object.values(SFX).map((d) => d.clip));

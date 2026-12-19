@@ -27,7 +27,7 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   arc4.mp3: Epidemic Sound (subscription)
     "Lasers, Gun, Laser, Small", Epidemic Sound track 535cbc9b-66b8-4ce7-82d6-a7e12f59bf6c: shot 4 of 4 (3.55-4.30 s; the track's short buzz and its last, cut-off hit are left out), 3 ms fade-in, 0.12 s fade-out, -21 LUFS, mono 96 kbps (owner's tesla arc laser pick)
   beam.mp3: Epidemic Sound (subscription)
-    "Electricity, Buzz & Hum, Electric, Sparks, Interference, Loop" (82401c82-25eb-467e-847e-658eb48c29df): 0.00-3.30 s, pitched down 3 semitones, low-passed at 2000 Hz, low shelf +6 dB at 150 Hz; mixed (seamless loop, 0.4 s crossfade), -14 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+    "Scifi, Weapon, Laser Beam, Long, Loop" (36adf2c3-9f56-45a8-84f7-6d9f251fa71f): 0.00-2.00 s, pitched down 2 semitones, high-passed at 90 Hz; "Scifi, Energy, Dome, Force Field, Loop, Pulsing 01" (b2a7432f-4e64-4d3f-a163-656cd5cab609): 4.00-6.40 s, pitched down 2 semitones, high-passed at 90 Hz, -6 dB; mixed (seamless loop, 0.3 s crossfade), -14 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   boom1.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_002, CC0
   boom2.mp3: OpenGameArt "150 Combat Sound Effects" explosion_crunch_000, CC0
   boom3.mp3: BigSoundBank #1023, CC0 (distant explosion)
@@ -55,7 +55,7 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
     "Mechanical, Lever, Mechanical Lever, Pull Huge, Powerful, Metallic Impact 02" (504ce80c-3e53-4f4f-8011-67cfd7fecb44): 0.05-1.25 s; mixed, -24 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   roar.mp3: BigSoundBank #0930, CC0 (blowtorch, loop)
   saucer.mp3: Epidemic Sound (subscription)
-    "Electricity, Buzz & Hum, Electric, Sparks, Interference, Loop" (82401c82-25eb-467e-847e-658eb48c29df): 0.00-3.30 s, low-passed at 2500 Hz, low shelf +6 dB at 150 Hz; mixed (seamless loop, 0.4 s crossfade), -15 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
+    "Scifi, Weapon, Laser Beam, Long, Loop" (36adf2c3-9f56-45a8-84f7-6d9f251fa71f): 0.00-2.00 s, high-passed at 90 Hz; "Scifi, Energy, Dome, Force Field, Loop, Pulsing 01" (b2a7432f-4e64-4d3f-a163-656cd5cab609): 0.00-2.00 s, high-passed at 90 Hz; mixed (seamless loop, 0.3 s crossfade), -15 LUFS, mono 96 kbps (pass B, owner: replace anything high-pitched)
   scream.mp3: BigSoundBank #0477, CC0 (Wilhelm scream)
   sigh.mp3: BigSoundBank #1405, CC0 (sigh)
   slime1.mp3: Epidemic Sound (subscription)

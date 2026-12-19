@@ -71,8 +71,10 @@ describe("recorded sounds", () => {
     }
     const v = voicesFor("cannon", () => 0);
     expect(v.map((x) => x.clip)).toEqual(["cannon1", "lowboom1"]);
-    expect(v[0].rate).toBeCloseTo(0.55); // pitched down: a shotgun becomes a cannon
-    expect(soundLength(v)).toBeGreaterThan(1.5); // a slowed clip lasts longer
+    // pass B: cannon1 is now a recorded low cannon (Epidemic), played near its own pitch, not a slowed shotgun
+    expect(v[0].rate).toBeGreaterThanOrEqual(0.9);
+    expect(v[0].rate).toBeLessThanOrEqual(1.05);
+    expect(soundLength(v)).toBeGreaterThan(1); // the boom has its tail
   });
 
   it("monsters die with a gasp, not water; the laser sounds sci-fi, not like a buzzing transformer (owner)", async () => {

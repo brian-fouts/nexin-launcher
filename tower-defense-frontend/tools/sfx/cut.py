@@ -52,7 +52,7 @@ CLIPS = {
 EPIDEMIC = {"arc1": 0.56, "arc2": 0.68, "arc3": 0.62, "arc4": 0.7,
             # pass B (docs/art/sounds-game-start.md): the high, thin clips replaced by Epidemic recordings
             "cannon1": 1.29, "cannon2": 1.29, "torch": 1.25, "ice1": 1.2, "ice2": 1.3, "glass": 0.92, "slime1": 0.75,
-            "slime2": 1.42, "bubbles": 1.01, "splash1": 1.05, "splash2": 1.32, "beam": 3.52, "saucer": 2.9,
+            "slime2": 1.42, "bubbles": 1.01, "splash1": 1.05, "splash2": 1.32, "beam": 2.39, "saucer": 1.7,
             "wrench": 0.77, "ratchet": 1.16, "tick": 0.39}
 
 # Arcade-only clips (python3 cut.py SRC OUT --arcade): written to arcade-frontend/public/sfx, no clips.json.
