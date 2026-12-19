@@ -3985,3 +3985,137 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
 - You can tear down your own wall. A cave roof fades in about 0.25 s when you walk in (no pop or flicker; you and
   the sleeper fully visible, inside moonlit). Edge arrows (bone-on-iron chevrons, home its own shape, allies in their
   colours) point home and to allies and stay inside the play view.
+
+### Step 5 brief: small dense map (game-designer, 2026-12-19; math only)
+
+For the level-designer (map data, `RULES`, validator) and, where marked **[game-dev]**, a small code change in the
+same step. Owner rule: a very small map you interact with, never traverse; no walk of 15 s without a verb. Inputs: the
+art brief section 13 (prop kinds, footprints), cto FM1-FM8. Units: m and s at Normal; 1 s of walk = 3 m.
+
+**1. Size and border (FM1, FM2).**
+- Play rectangle **84-90 m** a side (the level-designer picks the largest that meets FM2): straight crossing 28-30 s,
+  so dense scenery may add at most ~7% of detour to the median. FM2: every row/column crossing, median <= 30 s,
+  max <= 36 s, W-E and S-N, at Slow/Normal/Fast.
+- Border: buffer = the farthest ground the game camera shows from a hero on the play edge + 10 m, computed in a test
+  from `CAM` (up 17, back 15, fov 42) at 21:9: today 17.6 m ahead and 32.9 m to the side, corner **37.3 m**, so
+  buffer ~47 m and world ~180-186 m (heightfield 256^2 = 0.73 m spacing). `world_min_m` retired. Rotating the camera
+  makes every heading need the corner distance, so use it on all four sides.
+
+**2. Verbs everywhere (FM3, FM4).**
+- A verb = a cell where you can act: wood node, stone face, water edge, berry patch, herd zone, den, nest spot,
+  storehouse, village build ground. Wood and stone nodes never run out (no amount in code); berries refill at dawn;
+  herds can be hunted out. So the **permanent set** (FM3's "depleting removed" run) is wood, stone, water, dens, nests,
+  village. The density comes from many small wood nodes: one at every tree group (r 3-4 m), not three big stands.
+- Verb reach (Dijkstra over the nav grid, every walkable cell to its nearest verb cell): **max <= 5 s (15 m), median
+  <= 3 s (9 m)**, both with and without berries and herds. Print the 90th percentile.
+- Path rule: on every FM2 crossing path, a verb within 6 m (2 s) of the walker; the longest stretch without one
+  is **<= 5 s (15 m)**.
+- Density (FM4): no walkable 6 x 6 m window outside the village ground and paths without a scenery object or a verb;
+  props in mixed groups of 2-6 (art 13.3), nothing taller than 1.2 m within 1.5 m of a verb's use point.
+- Stone stays scarce on purpose: one quarry 10-15 s from the storehouse plus at most 2 small faces, none under 10 s
+  (cheap stone everywhere would give the turtle stone walls on day 1 and kill the creature siege, N10 V2).
+
+**3. Distances (`RULES`, walk time from the storehouse spot, Normal).** `settlement_share` retired.
+
+| Rule | Old | New |
+|---|---|---|
+| water_s | 7-13 | 3-6 |
+| wood_s (nearest wood node) | 10-20 | 3-8 |
+| berry_s | 15-25 | 5-10 |
+| quarry_s | 30-40 | 10-15 |
+| herd_s | 30-40 | 8-15 |
+| den_s wolf / bear | 40-60 / 50-70 | 12-20 / 15-25 |
+| forest_edge_s (16 bearings) | 10-20 | 8-11 (just past the clearing, item 4) |
+| nest bands near / mid / far | 30-40 / 50-60 / 75-90 | **11-14 / 14-19 / 19-25** |
+| herd_to_nest_m | 90 | 30 |
+
+Near starts at 11 s (33 m) so every nest spot lies outside the 6v6 lit village (radius ~25 m, item 4) plus 8 m:
+the vampire wakes in the dark. Far ends at 25 s (75 m): a south-centre village reaches the north corners. Nest areas,
+spots, the 60° bearing split, max_gap_m and day_link stay. `max_kills` goes; item 6 explains why.
+
+**4. Village and light (village + lit pools <= 25%, >= 40% dark at night).**
+- **Enclosure r = 10 + 0.15 S0** (was 12 + 0.25 S0): 1v1 11.2 m, 6v6 17.2 m. `clear_r` = 6v6 r + 6 m build margin =
+  **23 m**. `tower_ring` stays a factor of clear_r. The ring torches light out to about r + 8 m, so the lit village
+  radius is 19.2 m at 1v1 (1158 m², 14% of 8100) and 25.2 m at 6v6 (1995 m², **24.6%**). The validator checks the
+  6v6 bot plan with `brazier + ceil(P/18)` torches is <= 25%.
+- **Dark >= 40% always [game-dev]:** placing a light that would make the lit share of the play area exceed 60%
+  (union of pools, from the FN1 lit-spot list) is refused; the HUD hint says why. Without this cap 32 torches
+  (96 W, 64 W a night, under a worker-day of wood) light more than the whole map, and the night (V1, the step 10/11
+  brief) is gone. Night is moonlit (0.15), never black (art 13.4).
+- N8 still holds, with margin: the 1v1 ring is 70 m (18 segments, was 22), 6v6 108 m (27, was 38). The diameter
+  (22 / 34 m) is inside the 30 m tower bow range, so every ring point is in reach of more archers than before;
+  M >= today's (1v1 L3 wood >= 4.02, L8 wood >= 1.39, L8 stone >= 4.09). The ring costs 205 W at 1v1 (was 245).
+
+**5. Radii by formula (FM7).** Screen at 16:9: 25 m to each side, 17.6 m ahead. Rule: you see and command about what
+your screen shows; combat ranges stay (they work locally and N8 depends on them).
+
+| Number | Old | New | Formula |
+|---|---|---|---|
+| Human day sight | 40 | **25** (cap) | screen half-width; 40 m saw half the map |
+| Human night unlit / lit pool / tower | 8 / 30 / +15 | same | combat (N8, N13) |
+| Vampire day (from shade) / night / lit seen from | 30 / 40 / 50 | **20 / 25** / 50 | x 0.625 like human day; light is seen from afar (FV1), so lit 50 stays |
+| Creature eyes bear / boar / wolf | 25 / 20 / 35 | 16 / 12 / 22 | x 0.625 |
+| SIGHT_WILD | 20 | 12 | x 0.625 |
+| COMMAND_R | 30 | **25** | = human day sight: you command what you see |
+| BELL_HEAR | 120 | **45** | half the map: the village and its nearest work sites |
+| BELL_SEE, report 10 m, POST_R, torch 10 / brazier 18 | | same | local |
+| Search (end radius / time) | 6 m / 40 s | 6 m / **20 s** | item 6 |
+| Missing notice day / night | 120 / 60 s | **60** / 60 s | day: > longest trip (stone 34 s) x 1.5 |
+| Bot hide: not within enclosure r + 8 m | | same | follows r |
+
+The T1 grid cell = largest sight / 2 = 25 m (automatic). K5 sight cost falls with the radii.
+
+**6. N8-N11 redone for the small map.**
+- **N3 economy (never starved):** rate = 6 / (d/3 + 5 + d/2.1) at the band middles: water 113 a day (was 61), wood 98
+  (43), berries 78 (34, capped by the dawn refill 1.5 S0), stone 51 (20). Day-only work at these rates is 1.6-2.5x
+  today's whole-cycle work, so the step 10 dusk huddle costs no income (income per cycle >= today's, the plan's test).
+  Upkeep falls to ~8% of labour.
+- **N8 night survival:** kills per vampire-night <= min(exposed, (240 - 2 d / 4.5) / 22) = 10.1 (near) to 9.6 (far):
+  the distance no longer limits kills; exposure does. Unprepared: wiped in 1 night (unchanged, PASS). Prepared: 0
+  exposed, M >= today's (item 4). Exposure now comes from orders: dark work sites (quarry, far wood, herds, dens) are
+  where night work is a risk. `max_kills` tier gate retired.
+- **N9 match length (3-6 cycles):** finding a nest with no clues: one hero's tour of the 3 areas is ~70 s of walking plus
+  9 spots x (20 s search + ~3 s between) = ~277 s. The expected find is 2/3 of the tour, **~185 s = 0.62 day** (inside
+  1/2-1 day); 2 heroes take 0.31 day per vampire. Too quick finds would end matches on day 1, so the raid must evict
+  rather than kill: **at least 6 of the 9 spots have a 0-sun shade path (every bucket) to a spot in another area**
+  (dense canopy makes this easy). The chance a burn kills is then <= 1/3, so a careful vampire survives ~2-3 raids:
+  it dies around days 2-4. The vampire win (sieges and breaches, nights 3-6) is local and unchanged. The estimate is
+  3-4 cycles; the review fails a map where most spots dead-end (sure kill).
+- **N10 counter matrix (1v1, >= 1.2 = win):**
+  - V2/H1 is local, V 1.86 unchanged.
+  - V2/H2 stays V while the raid is away longer than the siege: bear 15-25 s to the wall + 15 s breach (30-40 s)
+    against a far-nest raid of 2 x 25 + 20 s burn (70 s). Near-nest raids (2 x 12 + 20 = 44 s) make it about even,
+    so V2 still wins one cell.
+  - V2/H3: H, larger than before (stone 51 a day).
+  - V3/H1: V 1.20 unchanged (berry refill sets it).
+  - V3/H2 and V3/H3: H (nests found faster).
+  - V1 (lone villagers at night): with the huddle, H1 and H2 win. V1/H3 holds only if H3 works at night: put the
+    quarry and at least 1 wood node in the dark (>= 8 m outside the 6v6 lit radius), so night income has a price.
+    The step 10/11 night brief owns V1's winning cell; this map must supply the dark work sites.
+  - Each strategy keeps >= 1 winning cell (V1's set by the night brief).
+- **N11 sight and evidence:** human day sight is 25 m (a vampire one 13 m hop inside canopy stays hidden; forest ray
+  15 m unchanged). Evidence direction ±20° at <= 75 m names one area. A sighting walks home in <= 25 s (was <= 32 s)
+  or rings the bell (45 m).
+
+**7. Scenery table (FM5).** One row per kind, read by nav, sight, shade bake and client. Rows come from art 13.1
+(stump, log, rocks_small, boulder, outcrop, fence, cart, woodpile/stakes, ruin_low, bush, grass, fern, litter), plus
+the code-built trees (spruce/oak/birch: trunk blocks walk, canopy limits sight to 15 m, casts shade) and the kit
+rocks. Footprints come from the artist with each model. Props under 0.8 m cast no drawn shadow and no server shade.
+`blocks_sight` over 1.6 m only (boulder, ruin_low) or 1.2 m (bush). Vampire sun damage matches the drawn shade
+(per-kind test).
+
+**Done means (level-designer runs, I review with the numbers):**
+1. Play 84-90 m; FM2 median <= 30 s, max <= 36 s at all speeds; buffer from `CAM` in a test; world edge never shown.
+2. Verb reach max <= 5 s, median <= 3 s, with and without berries and herds; crossing-path stretch <= 5 s; FM4
+   density passes.
+3. `RULES` = the item 3 table; nest spots >= lit radius + 8 m; quarry + >= 1 wood node in the dark; stone <= 3 faces,
+   none under 10 s.
+4. Village + lit pools <= 25% (6v6 bot plan) and lit share cap 60% [game-dev] with a HUD reason; enclosure
+   r = 10 + 0.15 S0; N8 margins printed >= the values in item 4.
+5. Item 5 radii in code; tests read them from one table.
+6. >= 6 of 9 spots have a 0-sun path to another area; no-clue find estimate 0.5-1 day printed by the validator.
+7. Counter-matrix table rebuilt (`test_fang_balance`) with each strategy >= 1 winning cell (V1 after the night
+   brief); the economy-per-cycle test passes.
+8. FM5 table, FM6 (<= 2 s, client copies match the hash), FM8 tick median <= 20 ms with the Pi number in Built.
+   Rebase often: another session edits Fang rules and `fangScene`/`fangAnim`; run test_fang_balance and the Fang
+   vitest suite before each push.
