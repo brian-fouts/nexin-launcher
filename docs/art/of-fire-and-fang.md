@@ -5412,6 +5412,89 @@ fault that shows from any one heading is a FAIL.
 13. Budgets: axe <= 320 tris, soldier <= 4,000 tris. Vampire game LOD <= 5,000 tris and the S3 caps; clips <= 30
     keys/s. Both `art.lock` files are updated together. Credits are present for any CC0 piece.
 
+### 12.7 Owner feedback e0169739: the vampire feeds by biting the neck (art-director brief, 2026-12-20)
+
+Owner: "feeding should involve the vampire biting the human and drinking their blood. this is just pushing hands into
+the skull". From the side today, his face is in the top of the victim's head and one hand is on the skull. From the
+game camera his head merges with the victim's head: no neck, no bite, no blood. The 12.6 Feed items stay (30 s hold, slow
+uneven pulse, seamless loop, exact kneel and rise joins). This step changes **where** he drinks and **what the
+player sees**.
+
+Never gore still holds (1.2, README "Blood"). Allowed: a thin trickle and a small stain, in the two README blood colours
+only. Not allowed: spray, pools, open wounds, flesh, particles, glow, or cartoon red.
+
+**Scale and look (from the game camera, default zoom, every heading).** The two heads must read as **apart**, not as one blob.
+The vampire's head is on the victim's neck, beside the victim's head and below its jaw line. The victim's face is turned away from
+him, toward the ground. His shoulders and the bend of his back frame the bite. The red-black stain on the pale neck
+and collar is the one colour accent in the scene. At 1 m the stain is about 6-10 cm across, growing to
+12-18 cm, so it covers 4-8 px at default zoom: visible, never a splash.
+
+#### Artist (fang-vampire `feed-kneel`, `feed`, `feed-rise`; the victims' fed-on pose; blood source)
+
+1. **Victim head roll** (every human victim: worker, girl, soldier, hero). Add a lying "fed-on" pose on the
+   die end pose, or a 1-frame clip `fed-on`. Head and neck rolled 50-70 deg away from the vampire's side, chin toward the far
+   shoulder, the near side of the neck bare from jaw to collarbone (collar pulled open 3-5 cm if the clothing
+   covers it). Shoulders stay on the ground; only neck and head turn. Animals (hind, stag) keep today's pose: he bites
+   the throat from above. The roll eases in over the kneel (about 0.6 s, matched to his hand pushing the head)
+   and back out over the rise (or the body keeps it as the drained pose; the artist picks one, say which).
+2. **Mouth clamped on the side of the neck.** The snout sits on the bared side of the neck, midway between the jaw
+   and the collarbone, never on the skull, face or chest. Jaw visibly open about 10-15 deg and clamped (lips on skin,
+   the fangs hidden in the bite). His head is turned 30-45 deg to match the neck, so from above you see his cheek
+   and ear on the victim's neck, not the crown of his head on the victim's face.
+3. **Hands.** The near hand pins the victim's near shoulder (palm flat, fingers spread over the collarbone). The far hand
+   pushes the victim's head aside (palm on the temple or jaw, fingers in the hair), holding the roll open. Neither
+   hand touches the top of the skull. Hands stay planted through the loop (<= 1 cm slide). The pushing hand tightens
+   on each pull.
+4. **Gulping pulls (readable at heading 90 and 270).** Keep fix round 2's rhythm: two slow, deep pulls per loop, of
+   uneven depth (2.2-3.3 s loop). Per pull: shoulders and upper back lift 8-13 cm, the head pulls back 2-4 cm
+   with the mouth still latched (the neck stretches, the jaw stays on), and the throat swallows (a small jaw or
+   neck pump, 1-2 cm, timed just after the lift). A slower ease back follows. The mouth leaves the neck by no more than 1 cm.
+5. **Joins and rise (same constraints as before):** `feed-kneel`'s last frame = `feed`'s first, and `feed`'s last
+   = `feed-rise`'s first (per joint <= 5 deg, root <= 3 cm). The loop seam per joint <= 2 deg, root <= 1 cm. The
+   kneel stays at about 1.1 s and the rise at about 1.05 s, from the crouch to idle's first frame, with no spring. Toes stay at or above
+   0 cm in every frame. Knees stay planted (<= 2 cm).
+6. **Blood source (art, not code):** a small stain texture for the neck, in two stages or an alpha ramp: fresh
+   `#6e0f12` at the bite and dried `#3e0a0c` at the edges, roughness 0.35 wet and 0.6 dried, no emission. It has a thin
+   trickle (5-8 mm wide, 6-12 cm long) running down the neck toward the collar and ground, plus a collar
+   stain. Use either a decal mesh (<= 40 tris, a quad strip on the neck, skinned to the neck bone) or a mask channel on the
+   victims' texture. The artist picks one and says which, so game-dev knows what to drive. CC0 only (painted, or
+   ambientCG / Poly Haven), with credits.
+7. Also fix the leftover side-only lifts from the round-3 review. These are visible only from the side, so they rank lowest:
+   - the villager man's boots rise about 30 cm for one frame of the let-go (12.3 s in my take);
+   - the girl's skirt end lifts about 30 cm with her head down at let-go and re-grab (about 0.2 s).
+   If the cause is code (the blend), hand it to game-dev in the report.
+
+#### Game-dev (Menagerie + game)
+
+1. **Menagerie:** while `feed` plays, the lying victim takes the fed-on pose (eases in with the kneel, out with
+   the rise or kept). The blood grows from nothing at the bite to full over 8-12 s of feeding (a trickle that lengthens,
+   a stain that spreads). It holds at full while he keeps feeding. On the rise it stays, and dries to `#3e0a0c` over
+   about 5 s. Drag body / cover from a fed body keeps the stain.
+2. The feed contact (`contactOf`, `AHEAD.feed`) targets the **side of the neck** of the rolled pose. It no longer targets the
+   head. Re-measure per victim so the snout lands within 2 cm of the neck point at every pull.
+3. **In the game:** the same fed-on pose and growing stain play when a vampire feeds on a body. Growth is tied to the
+   feed's progress (full at the end of one feed), and it is the same stain the drained body keeps afterwards
+   (8.4: one small dark stain under the neck, <= 0.5 m, no pool). A hidden body still leaves nothing.
+4. Tests: per victim, the snout-to-neck distance over the loop; stain scale 0 at feed start and full at the growth time;
+   colours from the README pair only.
+
+#### Done means (I check these on my recordings: side + game camera at headings 0/90/180/270, man and girl)
+
+1. From the game camera at every heading, his mouth is on a bared side of the neck, and the victim's head is turned away.
+   The two heads read as separate shapes. It never looks like hands or a face pressed into the skull.
+2. From the game camera the blood is visible: a dark red trickle and stain on the neck and collar, starting from
+   nothing and growing during the feed. It is never a pool, spray, bright red or glowing.
+3. One hand pins the shoulder and the other holds the head aside, in every frame. Neither is on the top of the head.
+4. The pulls read as drinking from headings 90 and 270: the back lifts, the head tugs back latched, the throat
+   swallows. Two uneven pulls per loop, a 30 s hold with no visible seam.
+5. Kneel -> feed -> rise joins: no pop, no spring, the rise is about 1 s, toes at or above the ground, knees planted.
+6. Drag -> feed, feed -> rake and feed -> Stand still still work. The fed body keeps the stain when dragged or covered.
+7. Side view: no boot or skirt lift at let-go or re-grab (man and girl).
+8. Credits for the stain texture. Budgets as 12.6 item 13.
+
+Review: same method as 12.5 (local build, side + game camera at 4 headings, feed held 30 s, joins as A-then-B takes,
+both man and girl). The owner sees it in the Menagerie after the deploy.
+
 ## 13. Scenery kit and ground variety (plan "Feedback 2026-12-19" step 6; art-director brief 2026-12-19)
 
 Owner: the map shrinks to ~90 x 90 m and must be dense: "we spend our time interacting with it - not traversing
