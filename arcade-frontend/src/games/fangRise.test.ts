@@ -1,15 +1,16 @@
 // AS6 second re-review (art-director 04a0f2bc): in-game, standing still after a drain, kneel -> upright took ~0.2 s; it
 // must take >= 0.6 s from the game camera. Reproduced with the bench (&feedUntil, the FSM logged a frame): the route is
 // right (feed -> feed~idle -> idle, feed-rise at rate 1, never urgent, no gap), but the bake's feed-rise holds the kneel
-// 0.23 s and then stands up (hips 10% -> 90%) in 0.215 s: the ~0.2 s the review saw. The game now skips the hold and
-// plays the stand-up at RISE_RATE. This test runs the scene's per-unit animation path (fangScene draw: trackSpeed,
+// 0.23 s and then stands up (hips 10% -> 90%) in 0.215 s: the ~0.2 s the review saw. Round 3 skipped the hold and
+// slowed the clip; since 2026-12-19 the clip itself is re-timed (1.05 s, hips 10% -> 90% in 0.65 s) and plays from 0 at 1x.
+// This test runs the scene's per-unit animation path (fangScene draw: trackSpeed,
 // clipFor, isUrgent, animStep, clipRate / clipTf x the FSM rate, a once-clip clamped) on the server's real rows
 // (arcade-backend, a human feed: state 30 for 4.0 s at one spot, then 0 at the same spot, sent at 10 Hz) and the real
 // bake (fangRiseBake.json: the pinned fang-vampire.glb's hips height and clip lengths), and measures kneel -> upright.
 import { describe, expect, it } from "vitest";
 import { AnimFsm } from "../art/animGraph";
 import { animStep, graphOf, isUrgent, playsOnce, viaGaps, wantOf } from "./fangAnim";
-import { CLIP_FROM, KIND, RISE_FROM, RISE_RATE, clipFor, clipRate, clipTf, trackSpeed } from "./fangLogic";
+import { CLIP_FROM, KIND, clipFor, clipRate, clipTf, trackSpeed } from "./fangLogic";
 import BAKE from "./fangRiseBake.json";
 // @ts-ignore node:fs (vitest only; the app has no @types/node)
 import { readFileSync } from "node:fs";
@@ -66,11 +67,12 @@ function riseSeconds(frames: [number, number][]) {
 }
 
 describe("AS6 round 3: the in-game rise after a drain, standing still (real rows, real bake)", () => {
-  it("the bake: feed-rise stands up (10% -> 90%) in ~0.2 s at rate 1 (why the game slows it)", () => {
+  it("the bake: the re-timed feed-rise (1.05 s) goes kneel -> upright (2% -> 98%) in >= 0.6 s at rate 1", () => {
     const r = CLIPS["feed-rise"].hips, kneel = r[0][1], up = r[r.length - 1][1];
     const at = (p: number) => r.find(([, y]) => y >= kneel + p * (up - kneel))![0];
-    expect(at(0.9) - at(0.1)).toBeLessThan(0.6);
-    expect(at(0.9) - at(0.1)).toBeGreaterThan(0.2);
+    expect(CLIPS["feed-rise"].duration).toBeCloseTo(1.05, 2);
+    expect(at(0.98) - at(0.02)).toBeGreaterThanOrEqual(0.6);
+    expect(at(0.9) - at(0.1)).toBeGreaterThan(0.5); // was 0.215 s (the snap); keys only: the in-game check below interpolates
   });
 
   for (const [speed, tf] of [["normal", 1], ["fast", 0.6], ["slow", 1.5]] as const) {
@@ -83,10 +85,9 @@ describe("AS6 round 3: the in-game rise after a drain, standing still (real rows
     });
   }
 
-  it("the rise rate and start are CLIP_RATE / CLIP_FROM's, never scaled by the time factor", () => {
-    expect(clipRate("fang-vampire", "feed-rise")).toBe(RISE_RATE);
-    expect(CLIP_FROM["fang-vampire:feed-rise"]).toBe(RISE_FROM);
-    expect(CLIPS["feed-rise"].hips.filter(([t]) => t <= RISE_FROM).every(([, y]) => y === CLIPS["feed-rise"].hips[0][1])).toBe(true); // only the hold skipped
+  it("the rise plays from 0 at 1x (no workaround), never scaled by the time factor", () => {
+    expect(clipRate("fang-vampire", "feed-rise")).toBe(1);
+    expect(CLIP_FROM["fang-vampire:feed-rise"]).toBeUndefined();
     expect(clipTf("feed-rise", 0.6)).toBe(1);
     expect(clipTf("feed", 0.6)).toBe(0.6);
   });

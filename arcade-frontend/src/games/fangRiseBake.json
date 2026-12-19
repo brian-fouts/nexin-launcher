@@ -1,12 +1,12 @@
 {
- "source": "characters/game/fang-vampire.glb as pinned in arcade-frontend/art.lock (cf5aeae9): mixamorigHips height (model units) per clip key, and clip lengths (s)",
+ "source": "characters/game/fang-vampire.glb as pinned in arcade-frontend/art.lock (step 5 vampire + feed-rise re-timed 1.05 s, 2026-12-19): mixamorigHips height (model units) per clip key, and clip lengths (s)",
  "clips": {
   "feed": {
-   "duration": 1.0667,
+   "duration": 3,
    "hips": [
     [
      0,
-     -0.0893
+     -0.0885
     ]
    ]
   },
@@ -14,8 +14,8 @@
    "duration": 9.9667,
    "hips": [
     [
-     0,
-     0.0276
+     0.0333,
+     0.0318
     ]
    ]
   },
@@ -23,7 +23,7 @@
    "duration": 0.7,
    "hips": [
     [
-     0.0,
+     0,
      0.0318
     ],
     [
@@ -93,66 +93,50 @@
    ]
   },
   "feed-rise": {
-   "duration": 0.8,
+   "duration": 1.05,
    "hips": [
     [
-     0.0,
+     0,
      -0.0885
     ],
     [
-     0.2333,
+     0.0984,
      -0.0885
     ],
     [
-     0.2667,
-     -0.0879
+     0.1969,
+     -0.078
     ],
     [
-     0.3,
-     -0.0833
+     0.3281,
+     -0.0615
     ],
     [
-     0.3333,
-     -0.075
+     0.525,
+     -0.0335
     ],
     [
-     0.3667,
-     -0.0637
+     0.7547,
+     -0.0003
     ],
     [
-     0.4,
-     -0.0504
+     0.8859,
+     0.0169
     ],
     [
-     0.5,
-     -0.0063
+     0.9187,
+     0.0208
     ],
     [
-     0.5333,
-     0.007
+     0.9844,
+     0.0281
     ],
     [
-     0.5667,
-     0.0183
+     1.0172,
+     0.0315
     ],
     [
-     0.6,
-     0.0266
-    ],
-    [
-     0.6333,
-     0.0311
-    ],
-    [
-     0.7,
-     0.0318
-    ],
-    [
-     0.7667,
-     0.0318
-    ],
-    [
-     0.8,
+     1.05,
      0.0318
     ]
    ]

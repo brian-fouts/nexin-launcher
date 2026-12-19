@@ -5502,7 +5502,7 @@ pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve
   must show the floor and props readable by moonlight there, never black. The two village boulders come to a point
   on top; use the flatter variants or tilt them when step 5 places them.
 
-#### Vampire feed-rise re-timed (artist 2026-12-19; staged, not pinned, waiting for the art-director)
+#### Vampire feed-rise re-timed (artist 2026-12-19; superseded by the 1.05 s pin below)
 
 The game measured the pinned 0.8 s `feed-rise` (cf5aeae9) holding the kneel to 0.23 s and raising the hips 10->90% in
 0.215 s: a snap from the game camera. Now **0.95 s**: hands leave the neck 0-0.3 s; the front foot steps 0.05-0.3 s and
@@ -5515,6 +5515,20 @@ For the game-dev, after the pin: drop CLIP_FROM 0.23 / RISE_RATE 0.33 (aa7a87cf)
 Stage (today's pinned art + the two vampire files; verify-art lists only those): `art-work/fang/vampire/rise/stage-
 {matchmaker,arcade}/art`. Review: `art-work/fang/vampire/rise/review/` (side and 8-heading game camera, Kneel to feed
 then Rise from feed in one take; `compass/rise-from-feed.png`).
+
+#### Vampire feed-rise pinned, game workaround removed (artist 2026-12-19)
+
+With CLIP_FROM / RISE_RATE gone, the game's own check (fangRise.test.ts: the scene's per-unit path on the server's rows,
+hips 10->90%, blended with the cross-fade) measured the passed 0.95 s cut at 0.47 s at 1x, under its 0.6 s gate. Same
+motion, stretched: **1.05 s**, hips rise 0.1-1.02 s on a near-linear curve (3/4 linear, 1/4 smoothstep), back leg
+0.15-1.0 s, foot release and the 1 cm settle moved to the end. Hips 2% 0.12, 10% 0.21, 50% 0.56, 90% 0.91, 98% 1.02 s
+(clip 10->90% 0.70 s); in game kneel -> upright 0.63 s at every match speed. Front foot 0.1 cm (full) / 0.4 cm (game);
+Built on top of step 5's vampire (21f3f00f: claw rake, 3.0 s feed loop, drag): only feed-rise is re-keyed (ONLY=feed-rise
+in trans.mjs), from THEIR feed's loop pose to THEIR idle: feed end -> rise start 0.04 deg, rise start vs feed frame 0
+0.0 deg / 0.0 cm, end vs idle 0.0 deg (0.1 deg game) / 0.0 cm. Every other clip of theirs is value-identical (1237 channels
+full, 878 game). Files 2,091,356 / 790,376 B. Pinned with the workaround removed (CLIP_FROM empty, no feed-rise rate)
+and fangRiseBake.json re-baked from the pinned game file. Stage `art-work/fang/vampire/rise3/stage-{matchmaker,arcade}/art`;
+review `art-work/fang/vampire/rise3/review/{side,game}/`; tools `art-work/fang/vampire/rise3/tools/`.
 
 ## 14. HUD look for steps 9, 12 and 14 (art-director review 2026-12-19)
 
