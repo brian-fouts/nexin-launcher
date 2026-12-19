@@ -875,7 +875,7 @@ class Village:
                 self._unfollow(v)
                 if v.kind == self.SOLDIER and (v.w or "bow") != "bow" and self._tower_near(v):
                     tower = True
-        if tower and hero.pid is not None:
+        if tower and hero.pid is not None and hero.pid not in self.bots:
             self.emit("armno", side=HUMANS, to=hero.pid, why=TOWER_BOW)  # it stands at the tower's foot
         return None
 

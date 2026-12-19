@@ -732,3 +732,9 @@ def test_max_load_tick_with_12_pikes_and_12_axes_in_melee_within_0_3_ms_of_sword
     print(f"\nWT3: max-load tick 24 swords {swords:.2f} ms, 12 pikes + 12 axes {mixed:.2f} ms")
     if platform.system() == "Darwin":
         assert mixed <= swords + 0.6 and mixed <= 6.0
+
+
+def test_static_carries_the_arm_prices():  # the client's Arm row reads its price strips from here (cto WC2)
+    g = game()
+    assert g.static()["arms"] == {"bow": {"wood": 20}, "sword": {"wood": 10, "stone": 5},
+                                  "axe": {"wood": 10, "stone": 5}, "pike": {"wood": 20}}
