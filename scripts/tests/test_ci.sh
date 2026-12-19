@@ -50,6 +50,8 @@ check "config: one build job (services one after another), then the deploy; both
 check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
 check "config: build and deploy skip when a newer push superseded them" 2 "$(grep -c 'if scripts/ci/superseded.sh; then exit 0; fi' "$T/c.yaml")"
+check "config: the build loop's \$s reaches CircleCI unexpanded" 1 "$(grep -c 'do scripts/ci/build.sh "\$s"; done' "$T/c.yaml")"
+check "config: plan.sh runs under set -u with no s in the environment" 0 "$(cd "$W" && env -u s PLAN_NO_FETCH=1 bash scripts/ci/plan.sh "$h1" "$h2" > /dev/null 2>&1; echo $?)"
 check "config: the deploy job runs scripts/ci/deploy.sh" 1 "$(q '.jobs.deploy.steps' | grep -c 'scripts/ci/deploy.sh << parameters.services >>')"
 b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
 check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":""}}]' "$(q .workflows.deploy.jobs)"

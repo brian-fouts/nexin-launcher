@@ -62,7 +62,7 @@ jobs:
           name: test, build and push << parameters.services >> (one after another)
           command: |
             if scripts/ci/superseded.sh; then exit 0; fi
-            for s in << parameters.services >>; do scripts/ci/build.sh "$s"; done
+            for s in << parameters.services >>; do scripts/ci/build.sh "\$s"; done
   deploy:
     parameters:
       services:
