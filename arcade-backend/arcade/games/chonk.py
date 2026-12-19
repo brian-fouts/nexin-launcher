@@ -210,7 +210,7 @@ ITEMS = {
         "name": "Land mines", "kind": "permanent", "price": 400, "charges": 3, "cap": 3, "cd": 1.0, "effect": "mines",
         "text": "Up to 3 hidden mines within 250 on your side: 15 damage to enemies within 70. Each comes back in 20 s.",
         "params": {"range": 250, "sides": ("own", "river"), "body_r": 8, "live": 3, "apart": 44, "arm": 1.5, "trigger": 40,
-                   "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": False, "hooked": "disarmed",
+                   "blast": 70, "dmg": 15, "refill": 20.0, "body_r": 14, "drags_trigger": True, "hooked": "disarmed",
                    "own_hook": "replant", "seen_within": 100, "tip_reveals": False},
     },
 }
@@ -1225,22 +1225,38 @@ class Game(BaseGame):
         return self._add_fx({"k": "totem", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["body_r"],
                              "t": p["secs"]})
 
-    def _use_mine(self, c, p, msg):
-        tx, ty = self._target(c, msg, p["range"])
+    def mine_refusal(self, c, p, tx, ty):
+        """Why a mine can't go at (tx, ty), or None (feedback 2026-12-19 step 16, owner 9f9e2e5c "bombs didn't get put in
+        the right place"; CK2): the spot is the click itself, never moved. Only what `c` may know decides: its own
+        team's mines and chonks, and enemy ones it sees (a fogged enemy mine or chonk never gives a distinct reply)."""
         br = p["body_r"]
+        if dist(c.x, c.y, tx, ty) > p["range"]:
+            return f"Too far: mines go within {p['range']} of you."
         if not self._spot_free(tx, ty, br, p["sides"], c.team):
-            return False
+            return "Mines go on your bank or the river, clear of the fountain, walls and stalls."
         if sum(1 for e in self.effects if e["k"] == "mine" and e["o"] == c.pid) >= p["live"]:
-            return False  # the 4th is refused (never happens: 3 charges)
-        if stall_gap(tx, ty, SHOPS[c.team]) < br + SHOP_REACH:  # not in the stall band
+            return "All your mines are out."  # (never happens: 3 charges)
+        if stall_gap(tx, ty, SHOPS[c.team]) < br + SHOP_REACH:
+            return "Not next to your shop."
+        if any(dist(tx, ty, sx, sy) < BASE_R + br for sx, sy in spawn_slots(c.team, BASE_R)):
+            return "Not on a spawn point."
+        if any(e["k"] == "mine" and dist(tx, ty, e["x"], e["y"]) < p["apart"] and self.sees_fx(c, e) for e in self.effects):
+            return "Too close to another mine."
+        if any(o.alive and dist(tx, ty, o.x, o.y) < o.r + br and (o.team == c.team or self.sees(c, o.x, o.y, o.r))
+               for o in self.chonks.values()):
+            return "Not under a chonk."
+        return None
+
+    def _use_mine(self, c, p, msg):
+        """A mine exactly where the cursor is, or nothing (no charge spent) and the reason in the user's HUD (fx
+        `nouse`, to that player only)."""
+        tx, ty = num(msg.get("tx"), c.ax, -1.0, W + 1.0), num(msg.get("ty"), c.ay, -1.0, H + 1.0)
+        why = self.mine_refusal(c, p, tx, ty)
+        if why is not None:
+            if c.pid not in self.bots:
+                self.emit("nouse", to=c.pid, why=why)
             return False
-        if any(dist(tx, ty, sx, sy) < BASE_R + br for sx, sy in spawn_slots(c.team, BASE_R)):  # nor on a spawn
-            return False
-        if any(e["k"] == "mine" and dist(tx, ty, e["x"], e["y"]) < p["apart"] for e in self.effects):
-            return False
-        if any(o.alive and dist(tx, ty, o.x, o.y) < o.r + br for o in self.chonks.values()):
-            return False
-        return self._add_fx({"k": "mine", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": br, "arm": p["arm"]})
+        return self._add_fx({"k": "mine", "tm": c.team, "o": c.pid, "x": tx, "y": ty, "r": p["body_r"], "arm": p["arm"]})
 
     def _use_grapple(self, c, p, msg):
         if c.grapple is not None:
@@ -1564,13 +1580,30 @@ class Game(BaseGame):
                     continue
                 p = ITEMS["mines"]["params"]
                 for c in self.chonks.values():
-                    if (c.team != e["tm"] and c.alive and c.dragged_by is None and c.thrown is None
-                            and dist(c.x, c.y, e["x"], e["y"]) <= p["trigger"] + c.r):
+                    # step 16 (owner 9f9e2e5c "when a hooked enemy crosses a mine, it explodes"): an enemy the mine's
+                    # team drags sets it off too, at most one mine a drag (35 + 15 + 30 = 80 < 100: never a sure kill)
+                    if (c.team != e["tm"] and c.alive and c.thrown is None
+                            and dist(c.x, c.y, e["x"], e["y"]) <= p["trigger"] + c.r
+                            and (c.dragged_by is None or self._drag_may_mine(c, e["tm"], p))):
                         self._blast(e, p)
                         break
         hps = ITEMS["totem"]["params"]["hps"]
         for c in heal.values():
             c.hp = min(c.max_hp, c.hp + hps * dt)
+
+    def _drag_may_mine(self, c, team, p) -> bool:
+        """Dragged c sets off a `team` mine when `team` drags it (not a rescue) and this drag hasn't set one off yet:
+        marks the drag (the hook carrying c). Only called for a dragged chonk already inside a mine's trigger."""
+        if not p["drags_trigger"]:
+            return False
+        dr = self.chonks.get(c.dragged_by)
+        if dr is None or dr.team != team:
+            return False
+        h = next((h for h in self.hooks if h.get("cargo") == c.pid), None)
+        if h is None or h.get("mined"):
+            return False
+        h["mined"] = True
+        return True
 
     def _blast(self, e, p):
         """A mine goes off: damage to every enemy whose body is within the blast (never allies or the owner; the spawn
@@ -2416,7 +2449,12 @@ class Game(BaseGame):
                 return
         if "mines" in slots:
             lo, hi = strip(c.team)
-            use("mines", self.rng.uniform(lo, hi), self.rng.uniform(c.y - 200, c.y + 200))
+            mx, my = self.rng.uniform(lo, hi), self.rng.uniform(c.y - 200, c.y + 200)
+            reach = ITEMS["mines"]["params"]["range"] - 1  # mines land at the click (step 16): the bot aims in range
+            d = dist(c.x, c.y, mx, my)
+            if d > reach:
+                mx, my = c.x + (mx - c.x) / d * reach, c.y + (my - c.y) / d * reach
+            use("mines", clamp(mx, 0, W), clamp(my, 0, H))
 
     def _bot(self, c, dt):
         if not c.alive:  # owner 2026-12-11: "can shop while dead"; bots too, one buy loop per tick (C9)

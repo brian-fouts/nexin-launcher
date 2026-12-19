@@ -2847,3 +2847,13 @@ and the game info carry no trace of it (CK1). Economy model (game-designer rulin
 changes, no gold cut): without instant kills, base TTK is 37.8 / 43.6 s (was 34.5 / 39.8). Bands updated: single stat
 at cap 1.30-1.65 (health 1.62; ratio still <= 1.25, so no uber stat), big runner (chonk 6 + run 20) 0.70-1.0 (0.74,
 the leader's size is a catch-up cost), kill pace >= 0.60 / 0.55 at even 0 / 6.
+
+**Built (game-dev, 2026-12-19): step 16, mines.** A mine lands exactly at the click. If the spot is out of range or
+not allowed, no mine is placed, no charge is spent, and the reason shows in that player's HUD message line (fx
+`nouse`, sent only to them). The refusal only counts what the player could know: their own team's mines and chonks,
+and enemy ones they can see. A fogged enemy mine gives the same reply as an empty spot. When your team drags an
+enemy over your armed mine, it goes off: at most one mine per drag, never on a rescue drag (the enemy's own team
+pulling them), never on a thrown chonk. Mines are still hookable. Bots aim their mines inside the range. Game-designer
+ruling: hook + drag-mine + chomp may kill at high damage, because the player set that play up (120 at damage 20 vs a
+base chonk; printed, not asserted). A hook alone still never kills: hook + chomp = 97.5 at damage 20, and at base
+damage hook + mine + chomp = 80 < 100. CK3: with 10 chonks and all 30 mines out, step() median is about +0.1 ms.

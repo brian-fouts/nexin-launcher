@@ -74,6 +74,7 @@ describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
 
   it.each([
     ["maxed", { k: "buy", pid: "x", who: "Bo", slot: SHOP.items[0].key, lv: 20 }, /Bo maxed/],
+    ["mine refusal (step 16)", { k: "nouse", why: "Too far: mines go within 250 of you." }, /Too far/],
     ["Wall-cut save", { k: "save", x: 1, y: 1, v: "Cy", by: "Bo", cut: 1 }, /SAVED.*Bo's Wall.*Cy/],
   ])("a %s line lands in the top bar's message line, never ctx.toast", (_k, e, text) => {
     state(view(), [e]);

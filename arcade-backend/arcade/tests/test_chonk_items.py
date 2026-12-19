@@ -396,19 +396,22 @@ def test_no_item_vs_35_percent_items(e):
 
 
 # ==== Done means 5: no one-hook kill ====
-def test_no_one_hook_kill():
+def test_no_hook_kill_without_a_mine():
+    """Game-designer ruling (step 16, owner 9f9e2e5c): a hook alone never kills; dragging an enemy over your own mine
+    is a set-up play, so hook + drag-mine + chomp may kill at high damage (printed), but never at base damage."""
     top = ec.build(damage=ch.SHOP_MAX_LEVEL)
     base = ec.hit(ch.HOOK_DMG, top, ec.BASE) + ec.hit(ch.CHOMP_DMG, top, ec.BASE)
-    # what else can land inside the same hook + drag + chomp: Backhook adds no hook damage and is a separate throw,
-    # mines don't trigger on drags, the Arm is its own action on a cooldown
-    same_drag = {"backhook": ITEMS["backhook"]["params"]["hook_dmg"], "mines": 0.0 if not
-                 ITEMS["mines"]["params"]["drags_trigger"] else ITEMS["mines"]["params"]["dmg"], "arm": 0.0}
+    # Backhook adds no hook damage and is a separate throw, the Arm is its own action on a cooldown
+    same_drag = {"backhook": ITEMS["backhook"]["params"]["hook_dmg"], "arm": 0.0}
     worst = base + sum(same_drag.values())
     arm = ec.hit(ITEMS["arm"]["params"]["dmg_thrown"] + ITEMS["arm"]["params"]["dmg_landed"], top, ec.BASE)
     mine = ec.hit(ITEMS["mines"]["params"]["dmg"] * ITEMS["mines"]["params"]["live"], top, ec.BASE)
+    combo = base + ec.hit(ITEMS["mines"]["params"]["dmg"], top, ec.BASE)
     note(f"5  max hook + chomp {base:.1f} + same-drag item damage {sum(same_drag.values()):.0f} = {worst:.1f} "
-         f"(< {ch.HP}); Arm at damage 20 {arm:.0f}, all 3 mines at once {mine:.1f}")
-    assert worst < ch.HP and arm < ch.HP and mine < ch.HP
+         f"(< {ch.HP}); Arm at damage 20 {arm:.0f}, all 3 mines at once {mine:.1f}; drag-mine combo at damage 20 "
+         f"{combo:.1f} (printed only)")
+    assert base < ch.HP and arm < ch.HP and mine < ch.HP and worst < ch.HP
+    assert ch.HOOK_DMG + ITEMS["mines"]["params"]["dmg"] + ch.CHOMP_DMG < ch.HP
 
 
 # ==== Done means 6: item gold share for the bot buy policy ====

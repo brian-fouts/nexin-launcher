@@ -327,6 +327,7 @@ export default function chonk(c: GameCtx): GameClient {
         else if (e.k === "boing") { play("e_boing", { vol: 0.35, gap: 0.2 }); wallFx.struck(e.x, e.y, now + snaps.delay); }
         else if (e.k === "grapple") wallFx.struck(e.x, e.y, now + snaps.delay); // bit a Wall: it shudders (lodged: from g.grapples)
         else if (e.k === "wall_down") wallFx.down(e.x, e.y, now + snaps.delay);
+        else if (e.k === "nouse") { if (typeof e.why === "string") shell.message(e.why.slice(0, 120), "#ffd43b", "slot"); } // step 16: why no mine (sent to me only), HUD line
         else if (e.k === "flare") { if (e.tm === myTm && typeof e.n === "number") shell.message(flareText(e.n), "#ffd8a8", "flare"); } // G6: HUD line only
         else if (e.k === "mine") itemFx.blast(e.x, e.y, now + snaps.delay, river); // step 7: a burst (a water column in the river)
         else if (e.k === "totem_down") itemFx.down(e.x, e.y, now + snaps.delay); // snaps and falls the way it was hit

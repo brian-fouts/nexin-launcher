@@ -999,13 +999,21 @@ def test_mine_arms_then_blasts_enemies_only():
     assert a.refills == [P["mines"]["refill"]]
 
 
-def test_dragged_and_thrown_enemies_dont_trigger_mines():
-    g, a, b, c = mine_game()
+def test_thrown_enemies_and_rescue_drags_dont_trigger_mines():
+    """Step 16 (owner 9f9e2e5c): an enemy MY team drags sets my mine off (test_chonk_1219); one its own team pulls
+    to safety, or one in flight, doesn't."""
+    g = game(4)
+    a, b, c, d = (g.chonks[k] for k in "abcd")
+    park(b, c, d)
+    a.x, a.y = 300, 306
+    give(g, a, "mines")
     assert use(g, a, "mines", 480, 306)
     steps(g, P["mines"]["arm"] + DT)
-    b.x, b.y, b.dragged_by = 480, 306, "a"
+    b.x, b.y, b.dragged_by = 480, 306, "d"  # d is b's teammate: a rescue
     g.step(DT)
     assert fx(g, "mine") and b.hp == ch.HP
+    b.dragged_by, b.thrown = None, {"t": 1.0, "T": 1.0, "fx": 480, "fy": 306, "tx": 480, "ty": 306, "onto": None}
+    assert g._drag_may_mine(b, 0, P["mines"]) is False
 
 
 def test_hooked_mines_enemy_disarms_own_replants():
