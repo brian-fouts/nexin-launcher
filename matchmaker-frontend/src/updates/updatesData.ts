@@ -85,7 +85,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: [],
+    next: ['New heal sound'],
     new: [
       { date: '2026-12-17', items: ['Starts from the lobby; join anytime'] },
       { date: '2026-12-14', items: ['Backstab and shield notes off the arena'] },
@@ -96,7 +96,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['New flag-taken sound, no gong', 'New power-up sound'],
+    next: ['New flag-taken sound, no gong', 'New power-up sound', 'New flag-returned sound'],
     new: [
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
@@ -212,7 +212,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   "Texas Hold'em": {
-    next: [],
+    next: ['New blinds level-up sound', ],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the table'] },
       { date: '2026-12-02', items: ['Disconnected players auto check/fold'] },
