@@ -310,7 +310,7 @@
       "file": "fang/vampire/trans/trans.mjs"
     },
     "feed-rise": {
-      "chain": "keyed by hand 2026-12-19 (AS5 T4) from feed frame 0 to idle frame 0, the front foot steps and is held by IK",
+      "chain": "keyed by hand 2026-12-19 (AS5 T4, re-timed to 0.95 s: hips rise 0.23-0.88 s) from feed frame 0 to idle frame 0, the front foot steps and is held by IK",
       "file": "fang/vampire/trans/trans.mjs"
     }
   },

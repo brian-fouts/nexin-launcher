@@ -5440,3 +5440,17 @@ pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve
 - For step 5 and step 10: the forest floor at night is very dark navy even with crowns hidden. Step 10's review
   must show the floor and props readable by moonlight there, never black. The two village boulders come to a point
   on top; use the flatter variants or tilt them when step 5 places them.
+
+#### Vampire feed-rise re-timed (artist 2026-12-19; staged, not pinned, waiting for the art-director)
+
+The game measured the pinned 0.8 s `feed-rise` (cf5aeae9) holding the kneel to 0.23 s and raising the hips 10->90% in
+0.215 s: a snap from the game camera. Now **0.95 s**: hands leave the neck 0-0.3 s; the front foot steps 0.05-0.3 s and
+stays planted (0.1 cm full, 0.5 cm game); the weight goes over the front knee, then the hips rise on a soft curve
+(half linear, half smoothstep). Hips 0.51 -> 1.06 m: 2% 0.23 s, 10% 0.30, 50% 0.54, 90% 0.78, 98% 0.88 s (kneel ->
+upright 0.65 s; 10->90% 0.48 s). The back leg follows 0.25-0.86 s; 1 cm settle 0.8-0.95 s. The first frame equals feed
+frame 0 and the last equals idle frame 0 exactly. Every other clip in both LODs is byte-identical to the pinned S1, and S3
+is unaffected (it has no feed-rise). Game file 631,028 B.
+For the game-dev, after the pin: drop CLIP_FROM 0.23 / RISE_RATE 0.33 (aa7a87cf) and play the clip from 0 at 1.0x.
+Stage (today's pinned art + the two vampire files; verify-art lists only those): `art-work/fang/vampire/rise/stage-
+{matchmaker,arcade}/art`. Review: `art-work/fang/vampire/rise/review/` (side and 8-heading game camera, Kneel to feed
+then Rise from feed in one take; `compass/rise-from-feed.png`).
