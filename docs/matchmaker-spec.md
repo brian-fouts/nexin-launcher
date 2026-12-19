@@ -600,6 +600,73 @@ shows and the empty form is still on the page; send a second one from it without
 "Give feedback". Both test items `hide`-den afterwards. Nexin's What's new lists "Feedback form stays open for more
 (suggested by ...)" under the deploy date.
 
+### 12b. Feedback on every piece of art (owner 2026-12-19, planned)
+
+Owner (verbatim): "all art should have a feedback form so i can easily associate feedback on the website."
+
+**Goal:** every item on the art pages (Menagerie, Crowd, Terrain incl. game-frame entries, Stronghold, Effects) has a
+feedback form beside it; what is sent is tied to that exact item and what was showing (clip/button, detail, look...),
+so `scripts/feedback.sh list|show` says which art it is about without the owner naming it.
+
+**Owner answers so far:** none needed. Defaults *(design choice)*:
+- **New kind `art`** (not a free-text prefix): `Feedback.kind` gains `art`; new columns `art_page` (enum `menagerie|crowd|
+  terrain|stronghold|effects`), `art_item` (<= 64, slug `[a-z0-9][a-z0-9._:-]*`, the page's item id, e.g.
+  `fang-soldier-pike`; Crowd: the "Who" id or `everyone`), `art_view` (<= 160, one line, `key=value` pairs separated by
+  spaces, cleaned like title, e.g. `clip=thrust detail=game look=plain`). Server checks the shape only (it doesn't know the
+  art lists); `art_*` keys on any other kind -> 400. Migration `0016_feedback_art` (makemigrations, reversible; CHECK on
+  the new kind/page choices and lengths).
+- **Who may send:** same as the other forms (named alias or Discord, signed cookie, Origin + JSON rules F1-F5).
+  Rate: art has its own identity scope `v2_feedback_art_identity` 60/h (an art review sends many short notes);
+  the IP scope (120/h) and the 50-pending cap are shared and unchanged.
+- **Where on the page (play area stays clear):** nothing over the 3D view or the Terrain frame. Menagerie, Terrain,
+  Stronghold, Effects: a "Feedback on this" block pinned to the **bottom of the side list column** (the list above it
+  scrolls/shrinks; the view never resizes). Closed it is one button line; open it shows the shared `FeedbackForm`
+  (kind `art`, compact: 4-row textarea) headed "Feedback on <item name>" plus a muted line with what is showing
+  ("Showing: thrust · Game detail"). Crowd (no side list, page scrolls): the same block below its control row.
+  Switching item keeps the form open, clears nothing typed, and re-tags to the new item (the header updates; sending
+  always uses what is showing at the moment of Send). Form stays open after a send (12a).
+- **What is "showing":** one pure function per page, `artRef(page state) -> {page, item, view}`, in each page's logic
+  file (`menagerieLogic.ts`, `crowdLogic.ts`, `terrainLogic.ts`/`terrainFrames.ts`, `strongholdLogic.ts`,
+  `effectsLogic.ts`). Menagerie: last pressed button (`clip=<verb>`), gait, detail, colour, look, gun, victim, levels.
+  Terrain: piece/frame id, time of day, frame toggles. Stronghold: tier/state/light/level/stage/cam/fire. Effects: id.
+  Crowd: who, count, detail, moves, shadows. Only keys that differ from the page's defaults, capped at 160 chars.
+- **Review output:** `feedback.sh list` shows `art  menagerie/fang-soldier-pike  clip=thrust ...`; `show` adds
+  `art       menagerie/fang-soldier-pike` and `showing   clip=thrust ...` lines plus a **review link**
+  (`https://matchmaker.loki-console.com/menagerie/fang-soldier-pike`, built from page + item only, never from player
+  text). New filter `feedback.sh list --kind art` (and `--page menagerie`). All through `safe()` (F9).
+- **What's next / new:** art feedback is mostly the owner's own review notes, so it is accepted only when it is an ask
+  players would notice: `accept` gains `--target <Nexin|game name>` (default `Nexin`). Art items that are simply
+  fixed are closed with `decline --note "done <sha>"` or `hide`; the art planner quotes `show` output as context (F10).
+- Text stays untrusted (F10); rendered as JSX text only (F8).
+
+**Steps** (tests run natively; one batched deploy in step 3)
+1. **game-dev · matchmaker-backend: `art` kind.** `api/models.py` (kind `art`, `art_page`, `art_item`, `art_view`,
+   constraints), `0016_feedback_art`, `api/v2/feedback.py` serializer (shape rules above, art_* only on art),
+   `api/v2/throttles.py` + settings (`v2_feedback_art_identity` 60/h, art requests use it instead of the 30/h scope),
+   `api/management/commands/feedback.py` (list/show lines, review link, `list --kind/--page`, `accept --target`).
+   Tests: `test_v2_feedback.py` (art 201 stores page/item/view; bad page/slug/too-long view -> 400 fixed text; art_*
+   on game kind -> 400; control/bidi stripped from art_view; identity keys in body ignored; 31st art send in an hour
+   still 201, 61st -> 429; game kind still 30/h), `test_feedback_command.py` (list/show art lines, review link uses
+   page+item only, ESC in art_view prints `?`, `--kind art`, `accept --target`), migration applies on 0015 data.
+   `scripts/tests/test_feedback_sh.sh` for the new flags.
+2. **game-dev · matchmaker-frontend: form beside every art item.** `src/v2/api.ts` (`FeedbackKind` + art fields),
+   `src/feedback/feedbackLogic.ts` (`feedbackInput` for art), `FeedbackForm.tsx` (art copy, compact, "Showing:" line),
+   new `src/feedback/ArtFeedback.tsx` (the collapsible block), the five pages + `menagerie.css` (side column bottom
+   slot), `artRef` in each page logic file. Tests: `artRef` per page (pike entry after pressing Thrust ->
+   `{menagerie, fang-soldier-pike, clip=thrust ...}`; defaults omitted; 160-char cap); `ArtFeedback.test.tsx` (POST
+   body carries page/item/view of what shows at Send, re-tags on item change without clearing text, stays open after
+   send, hostile item name as text); layout test per page that the block is inside `.mng-side`/`.mng-list` column
+   (Crowd: after the control row) and never inside `.mng-view`, and the view's size is unchanged when it opens.
+3. **deployer · matchmaker-backend matchmaker-frontend: ship.** `scripts/deploy.sh matchmaker-backend
+   matchmaker-frontend` (backend first: migration). Move 'Feedback button on every piece of art' from Nexin `next`
+   to `new` under the deploy date in `updatesData.ts` (same deploy).
+
+**Done means** (verifier, matchmaker.loki-console.com, one short pass): on /menagerie/fang-soldier-pike press Thrust,
+open "Feedback on this" in the side column (view size unchanged, nothing over it), send one: thanks line, form still
+open. Same once on /terrain, /stronghold, /effects and /crowd. `scripts/feedback.sh list --kind art` shows each with
+page/item and the showing line (`clip=thrust` for the pike); `show` prints the review link. Test items `hide`-den
+afterwards. Nexin's What's new lists "Feedback button on every piece of art" under the deploy date.
+
 ## 13. Rosters fill in the launcher lobby (owner 2026-12-13, planned)
 
 Owner (verbatim): "every game that has a multiplayer aspect will be resolved in the lobby. no game is launched without
