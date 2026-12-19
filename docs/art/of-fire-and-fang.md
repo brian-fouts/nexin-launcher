@@ -2139,6 +2139,45 @@ art-motion on `fang-soldier-bow/-sword/-axe/-pike`, every button, side/front/gam
 - Review images (the real Menagerie page, local build, `scripts/art-motion.py`, one weapon per figure):
   `/Users/bfouts/nexin-review/f2b-soldier/v24/<bow|sword|axe|pike>/<side|front|game>/`.
 
+**F2b round 3 ruling (art-director, 2026-12-19, 933e388b, stage v24): FAIL fix=artist on axe chop, bow and axe
+run, and sword guard; the rest passes.** Local build of origin/main with the staged art, muted Chrome, art-motion on
+all four entries, every button, side/front/game. Evidence: `/Users/bfouts/nexin-review/f2b-soldier/ad-review-r3/`
+(stacked side/front/game strips per clip, GIFs, `axe-*-zoom.png`).
+- **Pass:**
+  - One weapon per figure in every clip (no prop scale keys left).
+  - Walk (all four), idle, hit, die. Die lands flat with the weapon beside him; the legs kick high at 1.3-1.7 s,
+    which is dramatic but reads.
+  - Sword slash: over-the-shoulder wind-up, diagonal cut at about 0.45 s, upright recovery.
+  - Pike thrust: two-handed, long and level, reads at the game camera.
+  - Bow shot: draws from the quiver, nocks, full draw, looses. The arrow leaving the string at the loose does not
+    read badly; it is gone in the same frame as the game's own arrow appears.
+  - The weapons read apart at the game camera.
+  - Owner's note: no wedgie (the skirt hangs straight at every stride), and the stance reads as a soldier, not a
+    costume.
+  - The inherited Mixamo lines are not visible, except the axe hand below.
+- **Axe chop: FAIL.**
+  - 0.67-1.0 s: the axe hangs head-down from the raised fist while the free arm is flung out sideways.
+  - 1.2-1.4 s: the "chop" is a level sweep at shoulder height.
+  - 1.33-1.6 s: the haft spins about 180 deg in the hand (the RightHand reversal line, visible).
+  - It reads as a throw or sidearm swing, not a heavy overhead chop.
+  - Fix:
+    - Through the wind-up, the axe head stays above and behind the fist, edge forward.
+    - The blow comes down in front, ending waist to knee high at contact (1.3 s).
+    - After contact, the wrist turns no more than 90 deg.
+    - The free arm braces forward or joins the haft; it is never flung out to the side.
+- **Run, bow and axe: FAIL** (Done means 3: "weapon carried and steady").
+  - The weapon arm keeps the full sprint pump. The 1.7 m bow swings through about 90 deg every stride (level
+    behind at 0.27/1.07/1.67 s, upright at 0.80/2.20 s) and sweeps at the game camera.
+  - The axe flies out level behind him at 0.80 and 2.20 s.
+  - Fix: re-key the weapon arm to the carry, as the brief says. Bow near upright, string forward; axe head down by
+    the thigh. Weapon-arm swing at most about 25 deg; the free arm keeps its pump. The sword run passes as is.
+- **Sword guard: FAIL** (brief: "sword up in front at chest height, point toward the foe", readable from the
+  game camera).
+  - The breathing is there, but the sword hand sits at the belt, and from the game camera it reads as standing.
+  - Fix: raise the hand to chest height with the point toward the foe, and keep the 2.0 s breathing loop.
+- Pike carry: on the run the pike slopes back about 10 deg instead of forward 15 deg. It reads as shouldered and
+  is acceptable; it is not a fix item.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
