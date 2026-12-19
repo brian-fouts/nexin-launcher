@@ -19,6 +19,10 @@ export function spriteCss(a: Pick<Atlas, "width" | "height">, r: Rect, px: numbe
   return { size: `${Math.round(a.width * k)}px ${Math.round(a.height * k)}px`, pos: `-${Math.round(r.x * k)}px -${Math.round(r.y * k)}px` };
 }
 
+/** Top-bar readouts with a fixed width (hud.css .hud-res-een-*), so a longer word (Amethyst, Counter-clockwise) never
+ *  moves the slots after it (art-director 2026-12-19). */
+export const EEN_FIXED_SLOTS = ["een-dir", "een-colour", "een-stack"] as const;
+
 export class EenHud {
   readonly hud: Hud;
   private atlas: Atlas | null = null;
@@ -89,10 +93,10 @@ export class EenHud {
 
   private top(m: HudModel) {
     const res: Resource[] = [
-      { key: "dir", icon: m.dir === "Clockwise" ? "↻" : "↺", value: m.dir, title: "Direction of play" },
-      { key: "colour", icon: "◆", value: m.colour ? cap(COLOUR_NAMES[m.colour]) : "-", title: "The colour to match",
+      { key: "een-dir", icon: m.dir === "Clockwise" ? "↻" : "↺", value: m.dir, title: "Direction of play" },
+      { key: "een-colour", icon: "◆", value: m.colour ? cap(COLOUR_NAMES[m.colour]) : "-", title: "The colour to match",
         ...(m.colour && this.atlas?.emblems?.[m.colour] ? { sprite: { image: this.image, ...spriteCss(this.atlas, this.atlas.emblems[m.colour], 18) } } : {}) },
-      { key: "stack", icon: "+", value: m.stack ? String(m.stack) : "0", title: "Draw Two stack: the next player answers with a Draw Two or draws it all" },
+      { key: "een-stack", icon: "+", value: m.stack ? String(m.stack) : "0", title: "Draw Two stack: the next player answers with a Draw Two or draws it all" },
     ];
     this.hud.resources(res);
   }

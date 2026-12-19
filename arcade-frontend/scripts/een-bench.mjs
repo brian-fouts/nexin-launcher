@@ -80,6 +80,28 @@ async function open(url, sessionCb) {
   return { s, evalJs, sessionId, targetId };
 }
 
+/** Screencasts a page from its first paint (frames `<prefix>-NNNN.jpg`) for `ms`; `shot` also saves `<prefix>.png`. */
+async function clip(url, ms, prefix, metrics, shot = false) {
+  const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+  const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+  const s = (m, p) => send(m, p, sessionId);
+  let n = 0;
+  listeners.push((ev) => {
+    if (ev.sessionId !== sessionId || ev.method !== "Page.screencastFrame") return;
+    writeFileSync(join(out, `${prefix}-${String(n++).padStart(4, "0")}.jpg`), Buffer.from(ev.params.data, "base64"));
+    void send("Page.screencastFrameAck", { sessionId: ev.params.sessionId }, sessionId);
+  });
+  await s("Page.enable"); await s("Runtime.enable");
+  await s("Emulation.setDeviceMetricsOverride", metrics);
+  await s("Page.startScreencast", { format: "jpeg", quality: 80, maxWidth: metrics.width * 2, maxHeight: metrics.height * 2, everyNthFrame: 1 });
+  await s("Page.navigate", { url });
+  await sleep(ms);
+  await s("Page.stopScreencast");
+  if (shot) writeFileSync(join(out, `${prefix}.png`), Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  await send("Target.closeTarget", { targetId });
+  return n;
+}
+
 async function trace(s, sessionId) {
   const events = [];
   let done;
@@ -156,6 +178,12 @@ async function main() {
       const u = new Uint8Array(await b.arrayBuffer()); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); ok(btoa(s)); }; window.__rec.rec.stop(); })`);
     writeFileSync(join(out, "een-motion.webm"), Buffer.from(webm, "base64"));
     r.motionFrames = n;
+  }
+
+  // 4: review clips (art-director round 1): the opening deal from a blank page, and a phone (390 x 844, four seats)
+  if (out) {
+    r.dealFrames = await clip(base.replace("bench", "bench&every=600000"), 3500, "deal", { width: 1280, height: 800, deviceScaleFactor: 2, mobile: false });
+    r.phoneFrames = await clip(base.replace("bench", "bench&every=1200"), 15_000, "phone", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }, true);
   }
 
   const checks = LIMITS.map(([p, label, f, lim]) => ({ p, label, value: f(r), lim, ok: f(r) <= lim }));

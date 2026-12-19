@@ -140,6 +140,20 @@ export function sceneLayout(v: EenView, meId: string, w: number, h: number, play
   return { cards, placards, hand, pile, bottom, seatAt, handH: H };
 }
 
+/** A brightness factor as seen on screen -> the factor for the linear-light shader (it multiplies before the sRGB
+ *  encode): 0.6 on screen is 0.6^2.2 ~ 0.32 in linear light (art-director 2026-12-19: 79% was measured). */
+export const linearDim = (d: number) => (d >= 1 ? 1 : Math.pow(Math.max(0, d), 2.2));
+
+/** Fills `out` with instance slots in draw order: every resting card in its own order, then the moving cards, so a
+ *  card in flight always draws above every resting card (instances draw in slot order; z does not sort them).
+ *  Returns the count. No allocation (F4). */
+export function drawOrder(cards: readonly Card[], moving: (c: Card) => boolean, out: Int32Array): number {
+  let n = 0;
+  for (let i = 0; i < cards.length && n < out.length; i++) if (!moving(cards[i])) out[n++] = i;
+  for (let i = 0; i < cards.length && n < out.length; i++) if (moving(cards[i])) out[n++] = i;
+  return n;
+}
+
 /** The top-most hand card under (x, y), or null. Cards are turned by `rot` (y down, clockwise). */
 export function hitCard(hand: readonly Card[], x: number, y: number): Card | null {
   for (let i = hand.length - 1; i >= 0; i--) {

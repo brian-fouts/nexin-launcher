@@ -452,3 +452,8 @@
 .hud-board-row.dead { opacity: .5; }
 /* the flag carrier's mark: a small brass pennant (CSS, no emoji) */
 .hud-flagmark { flex: none; width: 7px; height: 9px; background: var(--hud-brass-hi); clip-path: polygon(0 0, 100% 30%, 0 60%); }
+
+/* Een: fixed-width top-bar readouts (direction, colour, stack) so a longer word never shifts the next slot */
+.hud-res-slot.hud-res-een-dir { flex: none; width: 190px; }
+.hud-res-slot.hud-res-een-colour { flex: none; width: 150px; }
+.hud-res-slot.hud-res-een-stack { flex: none; width: 64px; }

@@ -123,3 +123,8 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
   every card on screen, hand / piles / opponents never overlap, placards clear of every card (`eenLogic.test.ts`).
 - The table's WebGLRenderer has no `preserveDrawingBuffer` (CTO, F5): each rendered frame is copied onto the page
   canvas in the same task, and the page canvas keeps the last frame while nothing renders (test in `eenTable.test.ts`).
+- Art review round 1 fixes (2026-12-19): a card in flight takes the last instance slots (`drawOrder`), so it draws
+  over every resting card (instances draw in slot order; the z lift alone did nothing). Dimmed hand cards multiply
+  by `linearDim(0.6)` = 0.6^2.2 in linear light, 60% on screen after the sRGB encode (79% before). The top-bar
+  direction, colour and stack readouts have fixed widths (hud.css `.hud-res-een-*`), so the stack never shifts.
+  The bench also records the opening deal (`deal-*.jpg`) and a 390 x 844 phone run (`phone-*.jpg`, `phone.png`).

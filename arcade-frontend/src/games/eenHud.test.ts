@@ -61,6 +61,18 @@ describe("Een's HUD (eenHud.ts)", () => {
     expect(dom.hud.children.map((c) => c.className.split(" ")[0])).toEqual(["hud-top", "cmdbar"]); // nothing else over the table
   });
 
+  it("direction, colour and stack readouts have fixed widths: a longer colour never moves the stack slot", async () => {
+    const { EEN_FIXED_SLOTS } = await import("./eenHud");
+    for (const c of ["a", "m"]) {
+      ui.update(view({ color: c }), "p1", "");
+      for (const k of EEN_FIXED_SLOTS) expect(dom.hud.all(`hud-res-${k}`), k).toHaveLength(1);
+    }
+    // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
+    const fs: any = await import("node:fs");
+    const css = fs.readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
+    for (const k of EEN_FIXED_SLOTS) expect(css, k).toMatch(new RegExp(`\\.hud-res-${k} \\{ flex: none; width: \\d+px; \\}`));
+  });
+
   it("server notices (main.ts toasts) go to the top bar's message line", () => {
     expect(ui.hud.notice("Reconnecting")).toBe(true);
     expect(within(dom.hud.all("hud-msg")[0], "hud-top")).toBe(true);
