@@ -16,7 +16,8 @@ export function benchSteps(big = true): BenchStep[] {
   const seats: Seat[] = [
     { id: "p1", n: "You", c: n0, een: false, bot: false }, { id: "p2", n: "Rusty", c: n0, een: false, bot: true },
     { id: "p3", n: "Mira", c: n0, een: false, bot: true }, { id: "p4", n: "Bram", c: n0, een: false, bot: true }];
-  let hist = ["a3"], pile = 104 - 4 * n0 - 1, turn = "p1", color = "a", stack = 0, pick = false;
+  let hist = ["a3"], pile = 40, // big hands use most of the deck: as after a reshuffle, so the pile shows
+    turn = "p1", color = "a", stack = 0, pick = false;
   const out: BenchStep[] = [];
   const snap = (fx: any[], can: string[] = []) => {
     seats[0].c = hand.length;

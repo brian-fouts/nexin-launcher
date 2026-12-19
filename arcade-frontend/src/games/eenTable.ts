@@ -88,7 +88,7 @@ export class EenTable {
   private s = new THREE.Vector3(); private z = new THREE.Vector3(0, 0, 1); private tmp = [0, 0, 0, 0];
 
   constructor(private atlas: Atlas, cardsTex: THREE.Texture, private tableTex: THREE.Texture) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); // copied onto the page canvas
+    this.renderer = new THREE.WebGLRenderer({ antialias: true }); // copied onto the page canvas right after each render, in the same task: no preserveDrawingBuffer (F5, CTO)
     this.renderer.setClearColor("#120e0b");
     cardsTex.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
     this.table = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tableTex }));

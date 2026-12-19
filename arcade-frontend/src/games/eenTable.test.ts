@@ -10,4 +10,11 @@ describe("Een card shader", () => {
     const table = src("./eenTable.ts");
     for (const line of table.split("\n").filter((l) => l.includes("#include"))) expect(line.trimStart().startsWith("#include"), line).toBe(true);
   });
+
+  it("the game table keeps no drawing buffer (F5: the gallery may, the game must not)", async () => {
+    // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
+    const fs: any = await import("node:fs");
+    const src = fs.readFileSync(new URL("./eenTable.ts", import.meta.url), "utf8") as string;
+    expect(src).not.toMatch(/preserveDrawingBuffer:\s*true/);
+  });
 });

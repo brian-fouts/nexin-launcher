@@ -80,22 +80,36 @@ export function sceneLayout(v: EenView, meId: string, w: number, h: number, play
   const P = Math.round(H0 * 1.05), pw = (P * CARD_W) / CARD_H;
   const plScale = Math.max(0.7, H0 / 140), PW = 168 * plScale, PH = 48 * plScale;
 
+  const opp = Math.min(H, Math.max(56, Math.round(H0 * 0.62)));
+  // phones (portrait or narrow): side fans would run into the piles, so the others sit in rows at the top, each a
+  // row of backs with its placard at the right edge, and the piles go below the rows (as the gallery's phone layout)
+  const rows = w < h || opp * 1.5 + 24 > cx - pw * 1.15;
+  const rowTop = 8, rowH = opp + 8, nOpp = Math.max(0, v.seats.length - 1);
+  const pileY = rows ? Math.max(cy, rowTop + nOpp * rowH + P / 2 + 12) : cy;
   // the draw pile: up to 4 stacked backs offset 1 px (looks like a deck)
-  const pile = { x: cx - pw * 0.65, y: cy, w: pw, h: P };
+  const pile = { x: cx - pw * 0.65, y: pileY, w: pw, h: P };
   const backs = v.pile > 0 ? Math.min(4, Math.ceil(v.pile / 8)) : 0;
   for (let i = backs - 1; i >= 0; i--) cards.push({ id: `p${i}`, key: "back", x: pile.x - i, y: pile.y - i, rot: 0, h: P, dim: 1, layer: 0 });
   // the discard: the last 5 played, each at its own fixed small turn
   const hist = v.hist.slice(-5);
   hist.forEach((key, i) => {
     const seq = plays - (hist.length - 1 - i);
-    cards.push({ id: `d${seq}`, key, x: cx + pw * 0.65, y: cy, rot: DISCARD_TURNS[((seq % 5) + 5) % 5], h: P, dim: 1, layer: 1 });
+    cards.push({ id: `d${seq}`, key, x: cx + pw * 0.65, y: pileY, rot: DISCARD_TURNS[((seq % 5) + 5) % 5], h: P, dim: 1, layer: 1 });
   });
 
   // the others' fans, each with a placard lying on the table beside it
-  const opp = Math.min(H, Math.max(56, Math.round(H0 * 0.62)));
   const sides = seatSides(v.seats.length);
   for (let k = 1; k < v.seats.length; k++) {
     const s = v.seats[(bottomIdx + k) % v.seats.length], side = sides[k - 1];
+    if (rows) {
+      const ow = (opp * CARD_W) / CARD_H, areaW = w - 24 - PW, y = rowTop + (k - 1) * rowH + opp / 2;
+      const step = s.c > 1 ? Math.min(ow * 0.62, (areaW - ow) / (s.c - 1)) : 0;
+      const x0 = 8 + (areaW - ow - step * Math.max(0, s.c - 1)) / 2 + ow / 2;
+      for (let i = 0; i < s.c; i++) cards.push({ id: `o${s.id}:${i}`, key: "back", x: x0 + i * step, y, rot: Math.PI, h: opp, dim: 1, layer: 2 });
+      seatAt[s.id] = { x: x0 + (step * Math.max(0, s.c - 1)) / 2, y, rot: Math.PI, h: opp };
+      placards.push({ id: s.id, name: s.n, n: s.c, x: w - 8 - PW / 2, y, scale: plScale });
+      continue;
+    }
     const [x, y, rot] = side === "top" ? [cx, opp * 0.7, Math.PI] : side === "left" ? [opp * 0.7, cy, Math.PI / 2] : [w - opp * 0.7, cy, -Math.PI / 2];
     const fan = fanLayout(Array(s.c).fill("back"), 0, opp / 2, opp, Math.min(w, h) * 0.5, () => false);
     const c = Math.cos(rot), sn = Math.sin(rot);

@@ -107,13 +107,19 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
   Chrome under scripts/harness.sh, ~40 s: trace, screenshots, screencast frames, a WebM of the table canvas).
 - **F6 measured (2026-12-19, local production build, headless Chrome 1280 x 800 at dpr 2, heaviest scene: four
   25-card hands, pile, discard; 10 s trace at 4x CPU throttle after a 6 s warm-up):** `renderer.info` calls 7,
-  triangles 422, textures 6 (F2 ok). FireAnimationFrame p50 0.05 ms, p95 0.7-1.4 ms, max ~18 ms (a step that
+  triangles 434 (four pile backs; 422 without), textures 6 (F2 ok). FireAnimationFrame p50 0.05 ms, p95 0.7-1.4 ms, max ~18 ms (a step that
   re-lays 100 cards); WebGL render p95 1.4-1.9 ms; 115 renders, ~530 skipped frames in 10 s of non-stop scripted play
   (F1 ok). Held step: 0 renders in 2 s (F5 ok), heap +32 KB in 2 s (the HUD clock text; frames allocate nothing
   else). No console errors or warnings; the `/een?cards` table view draws its 38 cards (V2 ok).
   **F4 open:** scavenges are 1.5-1.9 ms, but each 10 s of non-stop play (a move every 1.5 s) ends one incremental
-  major GC whose finalize pause is 4-8 ms at 4x (1-2 ms unthrottled): it marks the whole ~5.5 MB heap (three.js,
+  major GC whose finalize pause is 4-11 ms at 4x across 8 runs, worse while other Docker jobs load the Mac (1-3 ms unthrottled): it marks the whole ~5.5 MB heap (three.js,
   DOM), not new garbage (it frees ~0.2 MB). Fewer allocations only space these out; for the CTO to accept or
   tighten (real games move every few seconds, not every 1.5 s).
 - Shader: every `#include` in `CARD_FRAG` starts its own line (a mid-line directive fails to compile and no card
   draws; test in `eenTable.test.ts`, console check in the bench).
+- Phones (portrait, or too narrow for side fans beside the piles): the others sit in rows of backs at the top, each
+  with its placard at the right edge, and the piles move below the rows (as the gallery's phone layout); your hand
+  tightens to fit the width down to the index strips. Tested at 360 x 480 to 1920 x 880 with four 25-card hands:
+  every card on screen, hand / piles / opponents never overlap, placards clear of every card (`eenLogic.test.ts`).
+- The table's WebGLRenderer has no `preserveDrawingBuffer` (CTO, F5): each rendered frame is copied onto the page
+  canvas in the same task, and the page canvas keeps the last frame while nothing renders (test in `eenTable.test.ts`).

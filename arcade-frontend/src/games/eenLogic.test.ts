@@ -89,6 +89,32 @@ describe("the table", () => {
     expect(four.seatAt.p4.x).toBeGreaterThan(880); // then right
   });
 
+  // phones (artist 2026-12-19: a 25-card hand ran off a phone): the hand tightens to fit; the others sit in rows at the
+  // top with their placards at the right edge; nothing overlaps another group or leaves the play area
+  it.each([[360, 480], [375, 520], [390, 560], [768, 760], [1280, 620], [1920, 880]])(
+    "%i x %i play area, 25-card hands for all four: on screen, groups never overlap, placards clear of every card", (w, h) => {
+      const hand = Array.from({ length: 25 }, (_, i) => FACES[i % FACES.length]);
+      const s = sceneLayout(view({ hist: ["a1", "a2", "a3", "a4", "a5"] }, { hand, can: hand }, 3, 25), "p1", w, h, 5);
+      const bbox = (c: Parameters<typeof corners>[0]) => {
+        const p = corners(c); const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]);
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      };
+      const hit = (a: number[], b: number[]) => a[0] < b[2] - 0.5 && b[0] < a[2] - 0.5 && a[1] < b[3] - 0.5 && b[1] < a[3] - 0.5;
+      const groups = { hand: s.hand, mid: s.cards.filter((c) => c.layer <= 1), opp: s.cards.filter((c) => c.layer === 2) };
+      expect(groups.opp).toHaveLength(75);
+      for (const c of s.cards) {
+        const b = bbox(c);
+        expect(b[0] >= -1 && b[1] >= -1 && b[2] <= w + 1 && b[3] <= h + 1, `${c.id} off screen ${b.map(Math.round)}`).toBe(true);
+      }
+      const pairs: [keyof typeof groups, keyof typeof groups][] = [["hand", "mid"], ["hand", "opp"], ["mid", "opp"]];
+      for (const [a, b] of pairs) for (const x of groups[a]) for (const y of groups[b]) expect(hit(bbox(x), bbox(y)), `${x.id} on ${y.id}`).toBe(false);
+      for (const p of s.placards) {
+        const hw = (168 * p.scale) / 2, hh = (48 * p.scale) / 2, pb = [p.x - hw, p.y - hh, p.x + hw, p.y + hh];
+        expect(pb[0] >= 0 && pb[1] >= 0 && pb[2] <= w && pb[3] <= h, `${p.name} placard off screen`).toBe(true);
+        for (const c of s.cards) expect(hit(pb, bbox(c)), `${p.name} placard on ${c.id}`).toBe(false);
+      }
+    });
+
   it("heaviest scene (25-card hand + 3 x 25 backs + discard + pile) is 109 cards: one instanced mesh", () => {
     const hand = Array.from({ length: 25 }, (_, i) => FACES[i % FACES.length]);
     const s = sceneLayout(view({ hist: ["a1", "a2", "a3", "a4", "a5", "a6"] }, { hand }, 3, 25), "p1", 1920, 880, 6);
@@ -217,5 +243,6 @@ describe("bench script (F6 scene, step 6 motion review)", () => {
     expect(s[0].view.seats.map((x) => x.c)).toEqual([25, 25, 25, 25]);
     expect(s.some((x) => x.view.stack === 4)).toBe(true);
     expect(s.some((x) => x.view.top === "w_m")).toBe(true);
+    for (const x of s) expect(x.view.pile).toBeGreaterThan(8); // the draw pile always shows (review images)
   });
 });
