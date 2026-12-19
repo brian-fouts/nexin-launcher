@@ -34,21 +34,40 @@ arcade service (no new pod, host, DNS or CloudFront change: `arcade.loki-console
 - On your turn: play a card matching the top card's colour or number/symbol, or a Wild (pick a colour); or **draw
   one**. A drawn card that fits may be played right away; otherwise the turn passes. No draw-until-playable, no jump-in.
 - Skip: next player loses their turn. Reverse: direction flips (with 2 players it acts as Skip). Draw Two: see stacking.
-- **Stacking (owner):** a pending Draw Two may be answered with any Draw Two; the stack grows by 2. The first player who
-  can't or won't answer draws the whole stack and loses their turn.
-- **"Een!" call (owner):** an Een! button is live while you hold 2 cards on your turn and while you hold 1 uncalled card.
-  If you drop to 1 card without calling, any other player can press **Catch** until the next player plays or draws;
-  caught = draw 2. Card counts are public, so catching needs no hidden information.
+- **Stacking (owner):** a pending Draw Two may be answered only with a Draw Two (any colour; not a Wild, Skip or
+  Reverse); the stack grows by 2. The first player who can't or won't answer draws the whole stack and loses their turn.
+- **"Een!" call (owner):** the Een! tile is live while you hold 2 cards on your turn and while you hold 1 uncalled
+  card. If you drop to 1 card without calling, a **catch window of 3 s** opens (server clock, independent of the next
+  player's moves). Inside it, the first press wins: your own Een! closes it safely; another player's **Catch** makes you
+  draw 2. Card counts are public, so catching needs no hidden information.
+- Edge rules (for tests and bots): you may finish on an action card or a Wild; a winning Draw Two ends the game and
+  nobody draws; pressing Een! at the wrong time costs nothing (ignored); calling Een! and then drawing keeps the call.
+- Een! teaching (kid-friendly): the Een! HUD tile looks active while you hold 2 cards (tile state only, nothing on the
+  table); when you are caught, the HUD status line says "Press Een! (E) before you play your second-to-last card."
 - Draw pile empty: shuffle the discards (all but the top card) into a new draw pile.
-- **End (owner):** one round; first empty hand wins; results panel with finishing hand sizes, Rematch through the SDK.
-- **Turn timer (default):** 25 s per human turn, 10 s for the colour pick; on timeout the bot logic plays that turn.
-  Disconnected humans are played by the bot logic until they return.
+- **End (owner):** one round; first empty hand wins; results panel with, per player, the hand size left plus cards
+  drawn from stacks and from catches; Rematch through the SDK.
+- **Turn timer (default, owner can override):** 60 s per turn when only one human is seated (solo vs bots), 25 s with
+  two or more humans; 10 s for the colour pick. On timeout the bot logic plays that turn and the HUD status line says
+  "Time's up: played for you". Disconnected humans are played by the bot logic until they return.
 - **Seats:** launcher lobby `_list(4, "Players")` with a bots count (default 3); Start needs 2+ seats filled (humans +
   bots). Roster locked: late arrivals watch (up to 10 watchers). No share/invite in the game.
 - **Bots (fair perception, owner):** a bot decides from exactly the per-player view a human gets (own hand, top card,
   current colour, direction, pending stack, public card counts, the discard history). Think time 0.8-1.6 s; plays a
   matching colour before a matching symbol, saves Wilds, answers a stack when it can, picks its most-held colour;
-  calls Een! 90% of the time; catches an uncalled Een after a 1-2.5 s reaction.
+  calls Een! 90% of the time. Catching is kid-friendly: each bot tries a catch only by chance and reacts after
+  1.5-2.5 s, so a player who forgot can still call Een! right after playing.
+
+### Numbers (formulas, fixed in step 4; step 8 only confirms them)
+
+- Round length 2-6 min: about 0.67 cards shed per turn from a 7-card hand, so about 12 turns each; at 4 seats with
+  ~4 s per turn (bot think time + human play) that is about 3 min.
+- Bot Een! call rate 90%.
+- Catch rate for a missed call 40-60%, whoever sits next: with n other bots each trying with chance p and reacting
+  inside the 3 s window, P(caught) = 1 - (1 - p)^n; p is set per bot count (about 0.5 with 1 bot, 0.29 with 2,
+  0.21 with 3) so P(caught) stays near 50% (formula test).
+- A simple-strategy human vs 3 bots wins >= 25%: bots use the same simple strategy with no extra information, so by
+  symmetry each seat wins ~25%; the human's own Een! (taught, rarely missed) only adds to that.
 
 ### Screen (HUD rules: fixed HUD, play area stays clear)
 
@@ -95,8 +114,14 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
 4. **Rules engine and bots** (game-dev). `arcade-backend/arcade/games/een.py`, catalog entry
    `GameSpec("een", "Een", "een", (1, 4), [_bots(3, 3)], lobby=_list(4))`, `"EEN:Een"` in `ARCADE_GAMES` in
    `infra/k8s/apply.sh` (S5). Requirements and tests in `arcade/tests/test_een.py`:
-   - Rules: deck = 104; every play rule; reverse = skip with 2; stack 2+2+2 then draw 6; Een!/Catch window opens
-     and closes; reshuffle keeps the top card; a seeded bot-only game ends with one winner.
+   - Rules: deck = 104; every play rule; reverse = skip with 2; stack 2+2+2 then draw 6; only a Draw Two answers a
+     stack; finishing on an action card or Wild; a winning Draw Two ends the game with no draw; the 3 s catch window
+     (own Een! closes it, first Catch wins, closes on time regardless of the next player); wrong-time Een! costs
+     nothing; Een! then draw keeps the call; reshuffle keeps the top card; timer 60 s solo / 25 s with 2+ humans and
+     the "Time's up" status; caught message text; results carry stack and catch draws; a seeded bot-only game ends
+     with one winner.
+   - **Numbers (formula tests, no simulation):** round-length estimate in 2-6 min from the constants; call rate 0.9;
+     P(caught) in 0.40-0.60 for 1-3 other bots; bots and the timeout autoplay share one strategy function.
    - **Hidden info (H1-H5):** card ids are face codes (`r7`, `bD2`, `w`), never deck positions; drawn faces only in
      fx with `"to": pid`, others get `{who, n}` (also stack and Catch penalties); a seeded 4-seat game played to the
      end asserts no send to seat B or a watcher (view, fx, static) holds A's non-public card codes and no key
@@ -131,15 +156,16 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
    `arcade-backend arcade-frontend matchmaker-frontend`, moving the Een and Nexin bullets from `next` to `new`
    (deploy date) in `updatesData.ts`. **After deploy (R1):** `kubectl top pods -n arcade` during a 4-seat game;
    every arcade pod < 150 Mi; note the number in `docs/tech/een.md`. No manifest change.
-8. **Bot and pacing review** (game-designer brief -> level-designer tweaks the numbers at the top of een.py ->
-   game-designer review): think time, timer, Een!/catch odds, from formulas and the step-4 test games only (no long
-   simulation). Deploy: `arcade-backend` if numbers change.
+8. **Bot and pacing check** (game-designer review; level-designer only if a number is off): confirms the step-4
+   numbers (round length, call rate, catch rate, win share, timers) from the formulas and the live play-through, no
+   simulation. Deploy: `arcade-backend` only if a number changes (expected: none).
 
 ### Done means (verifier, live site)
 
 - Launcher lists Een; a solo player starts with 1-3 bots and a full round plays to a winner and results panel.
 - Two browsers (two accounts) + bots in one room: each sees only their own hand; turns, Skip, Reverse, Draw Two
-  stacking and the Een!/Catch penalty all work; Rematch works.
+  stacking and the Een!/Catch penalty all work (3 s window, teaching message in the HUD status line); the results
+  panel lists stack and catch draws; Rematch works.
 - **V1:** a WebSocket frame captured on player B's socket contains none of player A's hand card codes.
 - Art: the Nexin logo on every back and on the Wild, readable at hand size; the 4 colours distinct by hue and emblem;
   a played Wild shows its picked colour; nothing UNO-like (no tilted white oval, italic red logo, UNO
