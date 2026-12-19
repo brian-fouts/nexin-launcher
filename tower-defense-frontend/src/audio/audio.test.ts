@@ -84,9 +84,12 @@ describe("recorded sounds", () => {
     expect(RECIPES.trumpet.flatMap((l) => l.clips)).toEqual(["wardrum"]); // one drum hit, not a bugle call, never a gong
     expect(new Set(RECIPES.zap.flatMap((l) => l.clips))).toEqual(new Set(["crackle1", "crackle2", "weld"])); // never zap1
     const anvil = RECIPES.build.find((l) => l.clips.includes("anvil"))!;
-    // the anvil file is ~4 semitones deeper now; played a little slowed it still rings lower than the old 0.7-0.8
-    expect(anvil.rate[0]).toBeGreaterThanOrEqual(0.85);
-    expect(anvil.rate[1]).toBeLessThanOrEqual(0.95);
+    // owner: the anvil was too high. The new file rings at 2.0 kHz (old 2.56); played at 0.7-0.8 it is heard at
+    // ~1.4-1.6 kHz, ~4 semitones below the old build clang (2.56 kHz x 0.7-0.8)
+    const RING = 2004, OLD_HEARD = [2560 * 0.7, 2560 * 0.8];
+    expect(anvil.rate[1]).toBeLessThanOrEqual(0.8);
+    expect(anvil.rate[0]).toBeGreaterThanOrEqual(0.7);
+    for (const i of [0, 1]) expect(12 * Math.log2(OLD_HEARD[i] / (RING * anvil.rate[i]))).toBeGreaterThanOrEqual(4);
   });
 
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {

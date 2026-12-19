@@ -48,7 +48,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
      `tower-defense-frontend/tools/sfx/cut.py` `CLIPS` (copied into the table below).
    - Arcade: 34 of 68 (`whoosh1-3`, `thud1-2`, `groan1-2`, `splash1-2`, `anvil`, `bubbles`, `beam`, `boom1-3`,
      `lowboom1-2`, `wrench`, `roar`, `glass`, `ice1`, `slime1`, `ratchet`, `e_boing`, `e_cheer`,
-     `e_gasp`, `e_moneyrain`, `e_kiss`, `level`, `turn`, `e_rimshot`) are covered only by "copied from the Tower
+     `e_gasp`, `e_moneyrain`, `e_kiss`, `turn`, `e_rimshot`) are covered only by "copied from the Tower
      Defense and Hold'em sound sets". Named: `chips1`, `chips2`, `e_trombone`, `headshot`, `harpy_shriek`, all
      `sk2_*`, all `ice_*`.
    - Hold'em and matchmaker: every file named.
@@ -66,7 +66,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
    shared escape sounds and need their own groups; the §16 Done-means list omits them. Of Fire and Fang is **not**
    silent: `arcade.clapper` plays at the start of every arcade game (main.ts), Fang included.
 6. **Single recorded tonal notes kept:** `turn` (Hold'em your-turn, Polar/Shroom checkpoint) and `t_musicbox` are
-   one recorded music-box note (BigSoundBank 1867), `level` is one bell ring. Not sets, so they pass the rule; the
+   one recorded music-box note (BigSoundBank 1867); the `level` bell ring was replaced on 2026-12-19. Not sets, so they pass the rule; the
    owner hears them on /sounds and can mark them.
 
 ## Arcade (`arcade-frontend/public/sfx`, played via `FILES` in `src/audio.ts`)
@@ -150,7 +150,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 
 | id | file | games | used for | source, licence | recorded? | keep / replace |
 |---|---|---|---|---|---|---|
-| `towerdefense.anvil` | `tower-defense-frontend/public/sfx/anvil.mp3` | Tower Defense | `build` layer (rate 0.85-0.95) | "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0, 1.5 semitones lower (ring 2.0 kHz; old file 2.56 kHz) | recorded | keep (2026-12-19 deeper replacement, awaiting owner OK on /sounds) |
+| `towerdefense.anvil` | `tower-defense-frontend/public/sfx/anvil.mp3` | Tower Defense | `build` layer (rate 0.7-0.8, heard ring ~1.4-1.6 kHz) | "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0, 1.5 semitones lower (ring 2.0 kHz; old file 2.56 kHz) | recorded | keep (2026-12-19 deeper replacement, awaiting owner OK on /sounds) |
 | `towerdefense.beam` | `tower-defense-frontend/public/sfx/beam.mp3` | Tower Defense | laser loop, top layer (rate 1.25, high-passed 2.5 kHz) | OpenGameArt "150 Combat Sound Effects" `02_combat_ranged/Laser Beam 4`, CC0 | synthesized (designed laser) | To be replaced: a designed sci-fi laser, not a recording of a real thing |
 | `towerdefense.boom1` | `tower-defense-frontend/public/sfx/boom1.mp3` | Tower Defense | `boom` (shell explodes) | OpenGameArt "150 Combat Sound Effects" `explosion_crunch_002`, CC0 | unverified (pack page not readable) | keep (artist confirms the pack file is a recording before the next sound step) |
 | `towerdefense.boom2` | `tower-defense-frontend/public/sfx/boom2.mp3` | Tower Defense | `boom` | OpenGameArt "150 Combat Sound Effects" `explosion_crunch_000`, CC0 | unverified (pack page not readable) | keep (artist confirms the pack file is a recording before the next sound step) |
