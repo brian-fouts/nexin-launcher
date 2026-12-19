@@ -92,9 +92,10 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
     expect(weaponClipChain("walk", "axe")).toBe(weaponClipChain("walk", "axe")); // cached: no allocation on a re-pick
     const has = (set: string[]) => (n: string) => set.includes(n);
     const f2b = has(["idle_bow", "walk_bow", "run_bow", "attack_bow", "idle_sword", "attack_sword", "guard_sword", "walk_melee",
-      "run_melee", "idle_axe", "attack_axe", "idle_pike", "walk_pike", "run_pike", "attack_pike", "hit", "die"]);
+      "run_melee", "run_axe", "idle_axe", "attack_axe", "idle_pike", "walk_pike", "run_pike", "attack_pike", "hit", "die"]);
     expect(soldierClip(f2b, "walk", "axe")).toBe("walk_melee");
     expect(soldierClip(f2b, "run", "sword")).toBe("run_melee");
+    expect(soldierClip(f2b, "run", "axe")).toBe("run_axe"); // AD round 3: the axe has its own carried run
     expect(soldierClip(f2b, "walk", "pike")).toBe("walk_pike");
     expect(soldierClip(f2b, "attack", "axe")).toBe("attack_axe");
     expect(soldierClip(f2b, "shoot", "bow")).toBe("attack_bow"); // 2.07 s, loosed at 1.43 s (WEAPON_TIMING)

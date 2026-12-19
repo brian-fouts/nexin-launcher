@@ -2178,6 +2178,23 @@ all four entries, every button, side/front/game. Evidence: `/Users/bfouts/nexin-
 - Pike carry: on the run the pike slopes back about 10 deg instead of forward 15 deg. It reads as shouldered and
   is acceptable; it is not a fix item.
 
+**Built (F2b round 4, artist, 2026-12-19, stage v32; not pinned).** Renders from the local page (art-motion.py):
+`/Users/bfouts/nexin-review/f2b-soldier/v32/{bow,sword,axe}/{side,front,game}/`.
+- Axe chop: re-keyed on one overhead arc.
+  - The axe rises in front; by 0.85 s the head is above and behind the fist with the edge forward.
+  - The blow comes down in front: contact at 1.3 s with the head 0.67 m high (thigh) and 1.6 m ahead of the feet.
+  - The wrist turns 88 deg after contact (was ~180), then the axe returns to the carry.
+  - The free arm is braced forward across the body for the whole blow.
+  - The arm is solved frame by frame from the previous frame, with the elbow on its hinge, so no twist flip.
+- Runs: the weapon arm is keyed to the carry, with 22% of the sprint pump kept; the free arm keeps its full pump.
+  - Bow: held near upright, string forward.
+  - Axe: has its own `run_axe` clip, head down by the thigh. The game and the Menagerie pick it over `run_melee`.
+  - The sword keeps `run_melee`.
+- Sword guard: the hand is at chest height in front, the point toward the foe, and the 2.0 s breathing loop is kept.
+- Gates: the motion gate shows only inherited Mixamo leg/foot lines. `attack_axe` RightLeg (3 reversals at 1.17 s)
+  comes from the source legs, and `run_axe` has the shared run LeftUpLeg line. Art-check passes except the
+  TEMP F2b line. Budget: 897,540 bytes.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`

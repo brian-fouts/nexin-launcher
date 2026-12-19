@@ -599,7 +599,7 @@
   },
   "fang-soldier": {
     "attack_axe": {
-      "chain": "Mixamo Peasant Man Axe Downward retimed: wind-up to 1.0 s, blow 1.35 s, 2.0 s; arm blended from and back to the carry; torso lean capped at ~26 deg (Spine, Spine1), 6 cm hip lunge"
+      "chain": "Mixamo Peasant Man Axe Downward body (legs, retimed: wind-up to 1.0 s, blow 1.3 s, 2.0 s; torso lean capped at ~26 deg, 6 cm hip lunge); both arms keyed: the axe on one overhead arc (raised in front, head above and behind the fist by 0.85 s, down in front to the contact at 1.3 s, back to the carry), the free arm braced forward"
     },
     "attack_bow": {
       "chain": "Mixamo Castle Guard 01 Bow Draw Arrow (0-1.1 s) + held + Bow Aim Recoil (loose 1.43 s, 2.07 s); bow held upright, string and arrow keyed (no scale): the arrow comes out of the quiver and is back in it from the loose"
@@ -623,7 +623,7 @@
       "start": 0.03333
     },
     "guard_sword": {
-      "chain": "Mixamo Adam Sword And Shield Slash (downward) first frame held as a 2.0 s loop: breath (chest, head, sword arm) and a weight shift (hips sway 2 cm, settle 8 mm), feet planted"
+      "chain": "Mixamo Adam Sword And Shield Slash (downward) first frame held as a 2.0 s loop: breath (chest, head, sword arm) and a weight shift (hips sway 2 cm, settle 8 mm), feet planted; sword hand raised to chest height in front, point toward the foe"
     },
     "hit": {
       "file": "fang/soldier/F2b/src/hit-stomach.glb",
@@ -662,6 +662,13 @@
       "loop": true
     },
     "run_bow": {
+      "file": "fang/soldier/F2b/src/run-standard.glb",
+      "clip": "run",
+      "scale": 1.02506,
+      "start": 0.03333,
+      "loop": true
+    },
+    "run_axe": {
       "file": "fang/soldier/F2b/src/run-standard.glb",
       "clip": "run",
       "scale": 1.02506,

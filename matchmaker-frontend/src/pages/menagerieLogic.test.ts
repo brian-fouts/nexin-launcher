@@ -444,9 +444,9 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
       ['fang-soldier-axe', 'axe', 1.86], ['fang-soldier-pike', 'pike', 2.36]])
     for (const c of soldiers) {
       expect(c.review, c.id).toMatch(/f589127a.*10c7f47a/)
-      // sword and axe share walk/run (walk_melee, run_melee: WC1 size)
+      // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
       const melee = c.weapon === 'sword' || c.weapon === 'axe'
-      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${melee && (k === 'walk' || k === 'run') ? 'melee' : c.weapon}`)
+      for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${(melee && k === 'walk') || (c.weapon === 'sword' && k === 'run') ? 'melee' : c.weapon}`)
     }
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
