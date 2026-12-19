@@ -28,6 +28,8 @@ for f in characters/game/fang-hero.glb characters/game/fang-vampire.glb characte
   a=$(lock_sha arcade-frontend "$f"); m=$(lock_sha matchmaker-frontend "$f")
   [[ -n "$a" && "$a" == "$m" ]]; check "arcade-frontend art.lock $f is the matchmaker's file" 0 $?
 done
+# the animation state graphs (plan "Animation state graphs", cto AG5): the Menagerie's original, the games' copy
+cmp -s "$ROOT/matchmaker-frontend/src/pages/animGraph.ts" "$ROOT/arcade-frontend/src/art/animGraph.ts"; check "arcade-frontend/src/art/animGraph.ts is the shared copy" 0 $?
 # the Effects-page arrow, stuck in Shroom World's ground (docs/art/shroom-world.md step 10)
 cmp -s "$ROOT/matchmaker-frontend/src/pages/arrowProp.ts" "$ROOT/arcade-frontend/src/art/arrowProp.ts"; check "arcade-frontend/src/art/arrowProp.ts is the shared copy" 0 $?
 diff -rq "$ROOT/matchmaker-frontend/public/art-textures/ice" "$ROOT/arcade-frontend/public/art-textures/ice" > /dev/null

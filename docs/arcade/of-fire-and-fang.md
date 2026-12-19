@@ -3492,6 +3492,13 @@ AS1. **Shared module** (game-dev; matchmaker-frontend + arcade-frontend; deploy 
     copy + `test_shared_art.sh`. Tests `animGraph.test.ts`: compile rejects an edge out of a terminal and an
     unreachable state; next-hop gives the shortest legal path; exit windows and once-clips hold then hop; `snap`;
     zero-alloc and timing tests (budgets).
+    **Built (2026-12-19, game-dev):** `matchmaker-frontend/src/pages/animGraph.ts` (copy `arcade-frontend/src/art/`,
+    `test_shared_art.sh`; `deploy.sh` runs that check before the lock for either frontend, a FAIL stops it).
+    `compile()` (via edges = hidden once-states `<from>~<to>`, `from: "*"` = every alive state, Floyd-Warshall next
+    hop), `route()`, `resolveClips()`, `AnimFsm` (`request` / `step(now, clipT, clipDone)` / `snap` / `observe` (K1) /
+    `forget`). A `ret` state (hit) interrupts at once and hands back to the state it interrupted, then the old goal's
+    route goes on. Mac: 100k steps 1.5-2.6 ms (60 actors 0.002 ms a frame), compile of 3 graphs incl. 64 states
+    0.4-0.6 ms, heap over 10k steps at the loop's own floor. No graph data or wiring yet (AS3, AS4).
 AS2. **Transition audit + brief** (art-director; -). For each graph above, per body: which states' clips end where the
     next one starts (exit windows measured, frame / 30), which transitions need a clip. Known now: beast
     drop-to-fours (out of `standup`) and get-up out of lie / sleep for the game (today a posture fade). To check:
