@@ -439,7 +439,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
         } else if (e.k === "shot") {
           fx.push({ kind: "line", x: e.x, y: e.y, x2: e.x2, y2: e.y2, t0: now, life: 160, color: SHOT[e.a] || "#fff" });
           if (e.a === "siege") play("thud1|thud2", { vol: 0.25, gap: 0.2 });
-          else if (e.a === "magic") play("zap1|zap2", { vol: 0.12, gap: 0.15 });
+          else if (e.a === "magic") play("magic", { vol: 0.12, gap: 0.15 });
         } else if (e.k === "swing") {
           play("ratchet", { vol: 0.05, gap: 0.25 });
           // the Troll's club sweeps through the crowd round its target (castle.py sends the splash r): a dust arc

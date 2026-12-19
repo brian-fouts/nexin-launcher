@@ -20,7 +20,7 @@
 - **Credit types** step 3's check accepts in CREDITS.txt: a CC0 source line or exactly
   `Epidemic Sound (subscription)` for Epidemic Sound files (owner 2026-12-19; none ship yet).
 - Tower Defense files are judged by what the player hears after `src/audio/recipes.ts` (layers, rate, filters):
-  no recipe tunes a clip to a note; the only pitched tonal sound is the wave gong (a recorded gong slowed, kept).
+  no recipe tunes a clip to a note; the wave start is a recorded bass tom, slowed a little (the gong was banned by the owner 2026-12-19).
 
 ## Totals
 
@@ -47,7 +47,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
    - Tower Defense: all 41. CREDITS lists the three libraries only; the per-file source is in
      `tower-defense-frontend/tools/sfx/cut.py` `CLIPS` (copied into the table below).
    - Arcade: 34 of 68 (`whoosh1-3`, `thud1-2`, `groan1-2`, `splash1-2`, `anvil`, `bubbles`, `beam`, `boom1-3`,
-     `lowboom1-2`, `wrench`, `zap1-2`, `roar`, `glass`, `ice1`, `slime1`, `gong`, `ratchet`, `e_boing`, `e_cheer`,
+     `lowboom1-2`, `wrench`, `roar`, `glass`, `ice1`, `slime1`, `ratchet`, `e_boing`, `e_cheer`,
      `e_gasp`, `e_moneyrain`, `e_kiss`, `level`, `turn`, `e_rimshot`) are covered only by "copied from the Tower
      Defense and Hold'em sound sets". Named: `chips1`, `chips2`, `e_trombone`, `headshot`, `harpy_shriek`, all
      `sk2_*`, all `ice_*`.
@@ -64,7 +64,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
    game-dev's call in the overhaul.
 5. **Game list for the page:** Polar Pickup and Shroom World (catalog slugs `polar-pickup`, `sugar-rush`) play the
    shared escape sounds and need their own groups; the §16 Done-means list omits them. Of Fire and Fang is **not**
-   silent: `arcade.gong` plays at the start of every arcade game (main.ts), Fang included.
+   silent: `arcade.clapper` plays at the start of every arcade game (main.ts), Fang included.
 6. **Single recorded tonal notes kept:** `turn` (Hold'em your-turn, Polar/Shroom checkpoint) and `t_musicbox` are
    one recorded music-box note (BigSoundBank 1867), `level` is one bell ring. Not sets, so they pass the rule; the
    owner hears them on /sounds and can mark them.
@@ -89,7 +89,9 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `arcade.e_rimshot` | `arcade-frontend/public/sfx/e_rimshot.mp3` | - | not played (in FILES, loaded at start, no event uses it) | BigSoundBank #0433, CC0 (drum fill for a joke) (copy of the Hold'em file) | recorded (page names no mic) | keep (artist confirms a recorded kit: same author as the virtual drum roll) |
 | `arcade.e_trombone` | `arcade-frontend/public/sfx/e_trombone.mp3` | Polar Pickup, Shroom World | game over | "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0 (copy of the Hold'em file) | recorded (Commons file) | To be replaced: CC BY 3.0, not an allowed sound licence (only CC0 or Epidemic Sound) |
 | `arcade.glass` | `arcade-frontend/public/sfx/glass.mp3` | - | not played (in FILES, loaded at start, no event uses it) | BigSoundBank #0148, CC0 (glass burst) (copy of the TD file) | recorded (page names no mic) | keep |
-| `arcade.gong` | `arcade-frontend/public/sfx/gong.mp3` | every arcade game (incl. Of Fire and Fang) | game starts (main.ts); flag taken (CtF) | BigSoundBank #1482, CC0 (gong, soft mallet) (copy of the TD file) | recorded | keep (a recorded gong slowed for weight; not a tuned set) |
+| `arcade.clapper` | `arcade-frontend/public/sfx/clapper.mp3` | every arcade game (incl. Of Fire and Fang) | game starts (main.ts) | BigSoundBank #1011, CC0 (film clapperboard, one clap) | recorded | new 2026-12-19, replaces the banned gong |
+| `arcade.cork` | `arcade-frontend/public/sfx/cork.mp3` | Capture the Flag | power-up | BigSoundBank #0211, CC0 (champagne cork pop) | recorded | new 2026-12-19, replaces the banned zap1 |
+| `arcade.flag` | `arcade-frontend/public/sfx/flag.mp3` | Capture the Flag | flag taken | BigSoundBank #1789, CC0 (shaken nylon flag) | recorded | new 2026-12-19, replaces the banned gong |
 | `arcade.groan1` | `arcade-frontend/public/sfx/groan1.mp3` | Bling My Grunt, Castle Squabble, Chonk Sticks, Bounty Hunters, Capture the Flag | a unit or player dies | BigSoundBank #2111, CC0 (zombie growl) (copy of the TD file) | recorded | keep |
 | `arcade.groan2` | `arcade-frontend/public/sfx/groan2.mp3` | Bling My Grunt, Castle Squabble, Chonk Sticks, Bounty Hunters, Capture the Flag | as groan1 | BigSoundBank #2112, CC0 (zombie growl) (copy of the TD file) | recorded | keep |
 | `arcade.harpy_shriek` | `arcade-frontend/public/sfx/harpy_shriek.mp3` | Castle Squabble, Menagerie | Harpy shriek (Castle); Harpy page (Menagerie) | Freesound 397690 "Owl Screeches" by Yacob_l, CC0 (barn owl, cut, pitched down) | recorded | keep |
@@ -139,8 +141,9 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `arcade.whoosh2` | `arcade-frontend/public/sfx/whoosh2.mp3` | Castle Squabble, Chonk Sticks, Bounty Hunters, Capture the Flag, Polar Pickup, Shroom World | as whoosh1 | BigSoundBank #1801, CC0 (metal tube whoosh) (copy of the TD file) | recorded | keep |
 | `arcade.whoosh3` | `arcade-frontend/public/sfx/whoosh3.mp3` | Castle Squabble, Bounty Hunters, Polar Pickup, Shroom World | dragon breath (Castle); stab, dash (Bounty); boost (Polar, Shroom) | BigSoundBank #0573, CC0 (sword/arrow whoosh) (copy of the TD file) | recorded | keep |
 | `arcade.wrench` | `arcade-frontend/public/sfx/wrench.mp3` | Bling My Grunt, Castle Squabble, Capture the Flag, Polar Pickup | build, upgrade (Bling, Castle); splinter (CtF); skates/boots pickup (Polar) | BigSoundBank #0964, CC0 (impact wrench) (copy of the TD file) | recorded | keep |
-| `arcade.zap1` | `arcade-frontend/public/sfx/zap1.mp3` | Bling My Grunt, Castle Squabble, Capture the Flag, Polar Pickup, Shroom World | shot (Bling); magic shot (Castle); power-up (CtF); teleport (Polar, Shroom) | BigSoundBank #0134, CC0 (electric shock from a speaker) (copy of the TD file) | recorded (page names no mic) | keep |
-| `arcade.zap2` | `arcade-frontend/public/sfx/zap2.mp3` | Bling My Grunt, Castle Squabble, Polar Pickup, Shroom World | shot (Bling); magic shot (Castle); teleport (Polar, Shroom) | BigSoundBank #0134, CC0 (electric shock from a speaker) (copy of the TD file) | recorded (page names no mic) | keep |
+| `arcade.magic` | `arcade-frontend/public/sfx/magic.mp3` | Castle Squabble | magic shot | BigSoundBank #2087, CC0 (small chime cluster) | recorded | new 2026-12-19, replaces the banned zap1 |
+| `arcade.teleport` | `arcade-frontend/public/sfx/teleport.mp3` | Polar Pickup, Shroom World | teleport | BigSoundBank #1797 + #2079, CC0 (stick whoosh + dream-catcher chimes, layered) | recorded | new 2026-12-19, replaces the banned zap1 |
+| `arcade.turret` | `arcade-frontend/public/sfx/turret.mp3` | Bling My Grunt | tower shot | BigSoundBank #2853, CC0 (shotgun shot outdoors, echo trimmed) | recorded | new 2026-12-19, replaces the banned zap1 |
 
 ## Tower Defense (`tower-defense-frontend/public/sfx`, sounds = `src/audio/recipes.ts`)
 
@@ -156,7 +159,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `towerdefense.cannon2` | `tower-defense-frontend/public/sfx/cannon2.mp3` | Tower Defense | `cannon` launch (as cannon1) | "The Free Firearm Sound Library" (OpenGameArt) `CD/H_21P`, CC0 | unverified (pack page not readable) | keep (artist confirms the pack file is a recording before the next sound step) |
 | `towerdefense.fire` | `tower-defense-frontend/public/sfx/fire.mp3` | Tower Defense | flame loop | BigSoundBank #1340, CC0 (gasoline fire, loop) | recorded | keep |
 | `towerdefense.glass` | `tower-defense-frontend/public/sfx/glass.mp3` | Tower Defense | `shatter` (frozen enemy breaks) | BigSoundBank #0148, CC0 (glass burst) | recorded (page names no mic) | keep |
-| `towerdefense.gong` | `tower-defense-frontend/public/sfx/gong.mp3` | Tower Defense | `trumpet` (wave starts): two copies at rate 0.5 and 0.33, low-passed | BigSoundBank #1482, CC0 (gong, soft mallet) | recorded | keep (a recorded gong slowed for weight; not a tuned set) |
+| `towerdefense.wardrum` | `tower-defense-frontend/public/sfx/wardrum.mp3` | Tower Defense | `trumpet` (wave starts): one hit at rate 0.8 | BigSoundBank #2338, CC0 (bass tom) | recorded | new 2026-12-19, replaces the banned gong |
 | `towerdefense.groan1` | `tower-defense-frontend/public/sfx/groan1.mp3` | Tower Defense | `die` (enemy killed) | BigSoundBank #2111, CC0 (zombie growl) | recorded | keep |
 | `towerdefense.groan2` | `tower-defense-frontend/public/sfx/groan2.mp3` | Tower Defense | `die` | BigSoundBank #2112, CC0 (zombie growl) | recorded | keep |
 | `towerdefense.gun1` | `tower-defense-frontend/public/sfx/gun1.mp3` | Tower Defense | `gun` (gun tower shot) | "The Free Firearm Sound Library" (OpenGameArt) `AK-47/C_28P`, CC0 | unverified (pack page not readable) | keep (artist confirms the pack file is a recording before the next sound step) |
@@ -185,8 +188,8 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `towerdefense.whoosh2` | `tower-defense-frontend/public/sfx/whoosh2.mp3` | Tower Defense | `rocket` launch (rate 0.6-0.75) | BigSoundBank #1801, CC0 (metal tube whoosh) | recorded | keep |
 | `towerdefense.whoosh3` | `tower-defense-frontend/public/sfx/whoosh3.mp3` | Tower Defense | `ice` launch | BigSoundBank #0573, CC0 (sword/arrow whoosh) | recorded | keep |
 | `towerdefense.wrench` | `tower-defense-frontend/public/sfx/wrench.mp3` | Tower Defense | `build` | BigSoundBank #0964, CC0 (impact wrench) | recorded | keep |
-| `towerdefense.zap1` | `tower-defense-frontend/public/sfx/zap1.mp3` | Tower Defense | `zap` (tesla chain) | BigSoundBank #0134, CC0 (electric shock from a speaker) | recorded (page names no mic) | keep |
-| `towerdefense.zap2` | `tower-defense-frontend/public/sfx/zap2.mp3` | Tower Defense | `zap` | BigSoundBank #0134, CC0 (electric shock from a speaker) | recorded (page names no mic) | keep |
+| `towerdefense.crackle1` | `tower-defense-frontend/public/sfx/crackle1.mp3` | Tower Defense | `zap` (tesla chain) | BigSoundBank #1252, CC0 (electric fence shock) | recorded | new 2026-12-19, replaces the banned zap1 |
+| `towerdefense.crackle2` | `tower-defense-frontend/public/sfx/crackle2.mp3` | Tower Defense | `zap` (tesla chain) | BigSoundBank #1252, CC0 (electric fence shock) | recorded | new 2026-12-19, replaces the banned zap1 |
 
 ## Hold'em (`holdem-frontend/public/sfx`, `src/audio/sounds.ts`, emotes/teases by id)
 
@@ -235,5 +238,9 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 
 ## Checkers, Of Fire and Fang
 
-Checkers: no sounds. Of Fire and Fang: none of its own yet (only the shared start `arcade.gong`); its `ff_*` set is
+Checkers: no sounds. Of Fire and Fang: none of its own yet (only the shared start `arcade.clapper`); its `ff_*` set is
 planned in [of-fire-and-fang.md](of-fire-and-fang.md) and follows "Sounds: real recordings only".
+
+
+Banned for good (owner 2026-12-19): the gong (BigSoundBank #1482) and zap1 (BigSoundBank #0134, with its twin zap2,
+which was not a zap). Tests in both frontends (`bannedSounds.test.ts`) fail if a file or clip id by those names returns.

@@ -44,7 +44,7 @@ export const RECIPES: Record<string, Layer[]> = {
     { clips: ["slime1"], gain: 0.4, rate: [0.5, 0.6] },
   ],
   zap: [
-    { clips: ["zap1", "zap2"], gain: 0.55, rate: [0.9, 1.15] },
+    { clips: ["crackle1", "crackle2"], gain: 0.55, rate: [0.9, 1.15] }, // electric fence shocks
     { clips: ["weld"], gain: 0.3, rate: [1.0, 1.2] },
   ],
   die: [
@@ -61,10 +61,9 @@ export const RECIPES: Record<string, Layer[]> = {
   scream: [{ clips: ["scream"], gain: 1.0, rate: [0.9, 1.3] }],
   tick: [{ clips: ["tick"], gain: 0.7, rate: [1, 1] }],
   trumpet: [
-    // a wave starts: one deep gong strike (owner: the bugle call was too busy), with a lower copy for weight
-    // slowed to half speed (an octave down) and more for a big temple gong (owner: much lower)
-    { clips: ["gong"], gain: 0.8, rate: [0.5, 0.5], lowpass: 1800 },
-    { clips: ["gong"], gain: 0.45, rate: [0.33, 0.33], lowpass: 500 },
+    // a wave starts: one war drum hit (a recorded bass tom, a little slowed for weight). Owner: the bugle call was
+    // too busy; the gong is gone for good (2026-12-19).
+    { clips: ["wardrum"], gain: 0.9, rate: [0.8, 0.8] },
   ],
 };
 

@@ -351,7 +351,7 @@ export default function escape(c: GameCtx): GameClient {
           c.toast(e.brought?.length ? `Milestone! ${e.who} brought ${e.brought.join(", ")} along` : `Milestone! (${e.who})`, "#ffd8a8");
         }
         else if (e.k === "teleport") {
-          play("zap1|zap2", { vol: 0.45 });
+          play("teleport", { vol: 0.45 });
           fx.push({ kind: "ring", x: e.fx, y: e.fy, r: 26, t0: now, life: 400, color: "#b197fc" });
           fx.push({ kind: "ring", x: e.x, y: e.y, r: 26, t0: now, life: 500, color: "#b197fc" });
         }

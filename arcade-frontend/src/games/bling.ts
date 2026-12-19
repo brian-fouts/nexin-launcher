@@ -378,7 +378,7 @@ export default function bling(c: GameCtx): GameClient {
       }
       refresh(g);
       for (const e of events) {
-        if (e.k === "shot") { fx.push({ kind: "line", x: e.x, y: e.y - 30, x2: e.x2, y2: e.y2, t0: now, life: 150, color: "#ffe066" }); play("zap1|zap2", { vol: 0.08, gap: 0.2 }); }
+        if (e.k === "shot") { fx.push({ kind: "line", x: e.x, y: e.y - 30, x2: e.x2, y2: e.y2, t0: now, life: 150, color: "#ffe066" }); play("turret", { vol: 0.08, gap: 0.2 }); }
         else if (e.k === "die") { grunts?.died(e.id); play("groan1|groan2", { vol: 0.08, gap: 0.15 }); }
         else if (e.k === "swing") play("ratchet", { vol: 0.03, gap: 0.2 });
         else if (e.k === "splash") fx.push({ kind: "ring", x: e.x, y: e.y, r: e.r * 0.5, t0: now, life: 180, color: "rgba(255,146,43,.45)" });

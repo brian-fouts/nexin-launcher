@@ -14,9 +14,10 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   bubbles.mp3: BigSoundBank #1074, CC0 (bubbles, mouth)
   cannon1.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
   cannon2.mp3: "The Free Firearm Sound Library" (OpenGameArt) CD/H_21P, CC0
+  crackle1.mp3: BigSoundBank #1252 Electrical fence (https://bigsoundbank.com/electrical-fence-s1252.html), Joseph Sardin, CC0 (one shock)
+  crackle2.mp3: BigSoundBank #1252 Electrical fence (https://bigsoundbank.com/electrical-fence-s1252.html), Joseph Sardin, CC0 (another shock)
   fire.mp3: BigSoundBank #1340, CC0 (gasoline fire, loop)
   glass.mp3: BigSoundBank #0148, CC0 (glass burst)
-  gong.mp3: BigSoundBank #1482, CC0 (gong, soft mallet)
   groan1.mp3: BigSoundBank #2111, CC0 (zombie growl)
   groan2.mp3: BigSoundBank #2112, CC0 (zombie growl)
   gun1.mp3: "The Free Firearm Sound Library" (OpenGameArt) AK-47/C_28P, CC0
@@ -39,11 +40,10 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   thud2.mp3: OpenGameArt "150 Combat Sound Effects" impact_punch_heavy_000, CC0
   tick.mp3: BigSoundBank #0007, CC0 (clock tick)
   torch.mp3: BigSoundBank #0930, CC0 (blowtorch)
+  wardrum.mp3: BigSoundBank #2338 Bass Tom, #1 (https://bigsoundbank.com/bass-tom-1-s2338.html), Joseph Sardin, CC0 (one hit)
   weld.mp3: BigSoundBank #0952, CC0 (MIG welder)
   whoomp.mp3: BigSoundBank #1340, CC0 (gasoline fire catching)
   whoosh1.mp3: BigSoundBank #1796, CC0 (rope whoosh)
   whoosh2.mp3: BigSoundBank #1801, CC0 (metal tube whoosh)
   whoosh3.mp3: BigSoundBank #0573, CC0 (sword/arrow whoosh)
   wrench.mp3: BigSoundBank #0964, CC0 (impact wrench)
-  zap1.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)
-  zap2.mp3: BigSoundBank #0134, CC0 (electric shock from a speaker)

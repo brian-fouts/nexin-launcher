@@ -104,7 +104,7 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   including recorded instrument notes cut and pitched to a scale (the 2026-12-17 VCSL `sk2_*` / `ice_*` sets).
   A sci-fi sound (laser, beam, saucer) is built from recordings (electric arcs, welders, motors, air), not a synth.
 - **Allowed editing:** trim, fade, filter, normalise, layer several recordings, and pitch or speed a recording to
-  change its weight (a gong slowed an octave, a shotgun pitched down for a cannon). Never re-tune clips to a musical
+  change its weight (a bass tom slowed for a war drum, a shotgun pitched down for a cannon). Never re-tune clips to a musical
   scale so a set plays as notes.
 - **Credits:** every file has a line in its folder's `public/sfx/CREDITS.txt` naming the file, the source page URL,
   author and licence, and the edits. A file with no named line is a finding, even when its source is CC0.

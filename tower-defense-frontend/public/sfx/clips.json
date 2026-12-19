@@ -21,8 +21,8 @@
  "bubbles": 1.0,
  "splash1": 0.75,
  "splash2": 0.9,
- "zap1": 0.45,
- "zap2": 0.45,
+ "crackle1": 0.45,
+ "crackle2": 0.45,
  "weld": 0.5,
  "beam": 2.0,
  "saucer": 3.0,
@@ -39,5 +39,5 @@
  "ratchet": 0.8,
  "anvil": 1.0,
  "tick": 0.22,
- "gong": 3.5
+ "wardrum": 1.6
 }

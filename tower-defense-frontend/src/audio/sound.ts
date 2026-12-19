@@ -173,7 +173,7 @@ export class Sound {
     if (ctx) this.voices(ctx, v, 0, this.loud);
   }
 
-  /** A wave starts: a single gong strike. */
+  /** A wave starts: a single war drum hit. */
   trumpet() {
     const v = voicesFor("trumpet");
     const ctx = this.ok("trumpet", soundLength(v));

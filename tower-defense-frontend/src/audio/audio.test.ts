@@ -81,8 +81,8 @@ describe("recorded sounds", () => {
     expect(laser).toContain("saucer");
     for (const c of ["hum", "drone"]) expect(laser).not.toContain(c); // buzzing, vacuum-cleaner rumble
     for (const l of LOOPS.laser) expect(l.highpass).toBeGreaterThan(0); // no low rumble
-    expect(new Set(RECIPES.trumpet.flatMap((l) => l.clips))).toEqual(new Set(["gong"])); // one note, not a bugle call
-    for (const l of RECIPES.trumpet) expect(l.rate[1]).toBeLessThanOrEqual(0.5); // a deep gong (owner: much lower)
+    expect(RECIPES.trumpet.flatMap((l) => l.clips)).toEqual(["wardrum"]); // one drum hit, not a bugle call, never a gong
+    expect(new Set(RECIPES.zap.flatMap((l) => l.clips))).toEqual(new Set(["crackle1", "crackle2", "weld"])); // never zap1
   });
 
   it("nothing is synthesized any more (owner: real sounds, not 8-bit)", async () => {

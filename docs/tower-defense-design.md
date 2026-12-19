@@ -211,7 +211,7 @@ doubling every 5 levels) stay.
   Monsters die with a last gasp (a dying groan or an exhale over a soft thud, not a squelch); the laser loop is
   a flying-saucer warble with a thin, high energy-beam shimmer (the transformer hum sounded like hair clippers, a
   drone + noisy beam like a vacuum cleaner). A wave starts with
-  one deep gong strike (the bugle call was too busy), played at half speed or slower so it sounds big and low.
+  one war drum hit (a recorded bass tom; the bugle call was too busy, the gong is banned, owner 2026-12-19).
 - **Upgrades look upgraded:** towers grow 6% per level (max +60%) and every level adds a piece: 2 glow ring,
   3 studded base, 4 pillars with glowing caps, 5 gold crown + energy ring, 6 orbiting crystals, 7 iron base + glowing
   seams, 8 tall pillars, 9 halo + light beam (render/tiers.ts).

@@ -146,7 +146,7 @@ reaches captures within the first minute.
   `/art/characters/guns/game/blunderbuss.glb`, with the clips idle/aim/run/attack/roll/die, the gun in the right hand,
   and the placeholders swapped out once loaded. But that art is only in the matchmaker-frontend art image, not the
   arcade-frontend one, so the arcade falls back to the placeholders today.
-- Sounds come from the existing arcade set: a different boom per gun, groans, a gong for a taken flag, a cheer for a
+- Sounds come from the existing arcade set: a different boom per gun, groans, a flag snap for a taken flag, a cheer for a
   capture, and chips for a purchase.
 
 ## Local play-through (2026-12-11)

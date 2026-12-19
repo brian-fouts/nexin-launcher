@@ -1,9 +1,11 @@
 // CC0 sound clips (public/sfx, see CREDITS.txt), played with Web Audio. Rate-limited per sound so a big
 // fight doesn't turn into noise. Browsers block audio until the first click; mute is remembered.
 export const FILES = ["whoosh1", "whoosh2", "whoosh3", "thud1", "thud2", "groan1", "groan2", "splash1", "splash2", "anvil",
-  "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "wrench", "zap1", "zap2", "roar", "glass",
-  "ice1", "slime1", "gong", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_moneyrain", "e_trombone", "e_kiss",
+  "bubbles", "beam", "boom1", "boom2", "boom3", "lowboom1", "lowboom2", "wrench", "roar", "glass",
+  "ice1", "slime1", "ratchet", "e_boing", "e_cheer", "e_gasp", "e_moneyrain", "e_trombone", "e_kiss",
   "chips1", "chips2", "level", "turn", "e_rimshot", "headshot",
+  // owner 2026-12-19: the gong and zap1 are gone for good (start, flag taken, shots, teleport, power-up)
+  "clapper", "flag", "cork", "turret", "magic", "teleport",
   // Skimmer Skirmish: soft harmonic clips in D minor pentatonic (docs/art/arcade-sounds.md, CC0 VCSL)
   "sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric", "sk2_seeker", "sk2_seeker_hit", "sk2_toss", "sk2_burst", "sk2_hit1",
   "sk2_hit2", "sk2_kill", "sk2_capture", "sk2_taken", "sk2_return", "sk2_portal", "sk2_pen", "sk2_belt", "sk2_obelisk",
