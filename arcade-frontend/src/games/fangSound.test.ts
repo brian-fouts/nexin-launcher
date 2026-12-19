@@ -1,0 +1,250 @@
+// Of Fire and Fang's sounds (art brief step 11 task 3): the event -> clip mapping and levels, the K1 rule (a sound only
+// for what this view holds and shows on the canvas), distance and pan, the rate limits, the lazy ff_* loader, and no
+// allocation on the frame path (A1).
+// @ts-ignore: Node builtins (vitest runs in Node; the app has no @types/node)
+import { existsSync, readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { KIND, STATE, WORKING } from "./fangLogic";
+import { BELL_FLOOR, FF_CLIPS, FangSound, LOOP_DB, QUIET_S, RateGate, SFX, distDb, panOf, rowSound, volOf, workSound, type SfxKey } from "./fangSound";
+
+const W = 1000, H = 600;
+/** A flat camera: map x 0..100 -> canvas x 0..W, map y 0..60 -> canvas y H..0; off that box = off screen. */
+const flatScreen = (x: number, y: number, w: number, h: number, out: Float64Array) => {
+  out[0] = (x / 100) * w; out[1] = h - (y / 60) * h;
+  return x >= 0 && x <= 100 && y >= 0 && y <= 60;
+};
+type Call = { clip: string; vol: number; pan: number; delay: number; exact?: boolean };
+function rig() {
+  const calls: Call[] = [];
+  const loops: { clip: string; vol: number; pan: number }[] = [];
+  const s = new FangSound({
+    onScreen: flatScreen,
+    play: ((clip: string, o: any) => { calls.push({ clip, vol: o.vol, pan: o.pan ?? 0, delay: o.delay ?? 0, exact: o.exact }); }) as any,
+    loop: (clip) => { const l = { clip, vol: 0, pan: 0 }; loops.push(l); return { get vol() { return l.vol; }, set(v: number, p = 0) { l.vol = v; l.pan = p; }, stop() { l.vol = -1; } }; },
+    load: () => Promise.resolve(),
+    ready: () => true,
+  });
+  s.log = [];
+  return { s, calls, loops };
+}
+const loaded = async (s: FangSound) => { s.ensureLoaded(); await Promise.resolve(); await Promise.resolve(); };
+/** One unit row: [uid, kind, x*10, y*10, angle, state, hp]. */
+const row = (uid: number, kind: number, x: number, y: number, state: number, hp = 100) => [uid, kind, x * 10, y * 10, 0, state, hp];
+const T0 = 100; // the match's first frame (s); events from T0 + QUIET_S on
+
+describe("Fang sound mapping (brief step 11 task 3)", () => {
+  it("every event plays one of the brief's ff_* clips, which exist; never thud, boom, groan, whoosh, zap or e_*", () => {
+    for (const d of Object.values(SFX)) {
+      expect(FF_CLIPS).toContain(d.clip);
+      expect(d.clip).not.toMatch(/thud|boom|groan|whoosh|zap|^e_/);
+    }
+    for (const c of FF_CLIPS) expect(existsSync(new URL(`../../public/sfx/${c}.mp3`, import.meta.url))).toBe(true);
+    expect(new Set(FF_CLIPS).size).toBe(30);
+    // every one-shot clip of the brief has an event; the rest are the loops
+    const used = new Set<string>(Object.values(SFX).map((d) => d.clip));
+    expect(FF_CLIPS.filter((c) => !used.has(c)).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_fire_loop", "ff_torch"]);
+  });
+  it("arrows sound like bows and arrows: loose + a land sound, never an explosion", () => {
+    expect([SFX.loose.clip, SFX.arrowBody.clip, SFX.arrowWood.clip, SFX.arrowGround.clip]).toEqual(["ff_bow_loose", "ff_arrow_body", "ff_arrow_wood", "ff_arrow_ground"]);
+  });
+  it("the brief's heard levels, own / others', never above -22 dB", () => {
+    const want: Partial<Record<SfxKey, [number, number]>> = { bell: [-24, -24], loose: [-32, -38], arrowBody: [-32, -38], swing: [-32, -38],
+      claw: [-32, -38], chop: [-36, -36], stone: [-36, -36], build: [-36, -36], water: [-36, -36], bear: [-30, -30], wolf: [-30, -30],
+      fireCatch: [-30, -30], dawn: [-30, -30], dusk: [-30, -30] };
+    for (const [k, [o, x]] of Object.entries(want)) expect([SFX[k as SfxKey].own, SFX[k as SfxKey].other]).toEqual([o, x]);
+    for (const d of Object.values(SFX)) expect(Math.max(d.own, d.other)).toBeLessThanOrEqual(-22);
+    expect(LOOP_DB).toEqual({ burn: -30, fire: -30, amb: -40, torch: -42 });
+    expect(volOf(-24)).toBeCloseTo(0.631, 3); // vol = 10^((heard + 20) / 20)
+    expect(volOf(-40)).toBeCloseTo(0.1, 5);
+  });
+  it("unit-row changes -> events (first sight never sounds)", () => {
+    const p = (s: number, hp = 100) => ({ s, hp });
+    expect(rowSound(KIND.villager, null, STATE.attacking, 100)).toBeNull();
+    expect(rowSound(KIND.hero, p(STATE.idle), STATE.attacking, 100)).toBe("swing");
+    expect(rowSound(KIND.soldier, p(STATE.moving), STATE.attacking, 100)).toBe("swing");
+    expect(rowSound(KIND.vampire, p(STATE.moving), STATE.attacking, 100)).toBe("claw");
+    expect(rowSound(KIND.bear, p(STATE.moving), STATE.attacking, 100)).toBe("bear");
+    expect(rowSound(KIND.boar, p(STATE.moving), STATE.attacking, 100)).toBe("boar");
+    expect(rowSound(KIND.wolf, p(STATE.moving), STATE.attacking, 100)).toBe("wolf");
+    expect(rowSound(KIND.villager, p(STATE.idle, 100), STATE.idle, 80)).toBe("hit");
+    expect(rowSound(KIND.villager, p(STATE.idle, 100), STATE.dead, 0)).toBe("fall");
+    expect(rowSound(KIND.villager, p(STATE.dead, 0), STATE.drained, 0)).toBeNull(); // a body stays a body
+    expect(rowSound(KIND.stag, p(STATE.grazing, 100), STATE.grazing, 60)).toBe("deer"); // the herd's alarm
+    expect(rowSound(KIND.vampire, p(STATE.idle), STATE.feeding, 100)).toBe("feed");
+    expect(rowSound(KIND.vampire, p(STATE.attacking), STATE.attacking, 100)).toBeNull(); // one swing, one sound
+    expect([workSound(WORKING), workSound(WORKING + 1), workSound(WORKING + 2), workSound(WORKING + 3), workSound(STATE.building)])
+      .toEqual(["chop", "stone", "water", null, "build"]);
+  });
+});
+
+describe("Fang sound K1: only what this view holds, on the canvas", () => {
+  it("an off-screen swing makes no sound; the same swing on screen does", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(5, KIND.villager, 150, 30, 0), ...row(6, KIND.villager, 55, 30, 0)], t);
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(5, KIND.villager, 150, 30, STATE.attacking), ...row(6, KIND.villager, 55, 30, STATE.attacking)], t + 0.1);
+    expect(calls.map((c) => c.clip)).toEqual(["ff_swing"]);
+    expect(s.log!.find((l) => l.x === 150)).toMatchObject({ key: "swing", played: false, why: "off screen" });
+  });
+  it("a hidden unit (not in the rows) never sounds: its arrow's loose is skipped, only the land you see plays", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 1, 50, 30, W, H); // a vampire
+    s.frame(T0, 1, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.rows(row(1, KIND.vampire, 50, 30, 0), t);
+    s.fx({ k: "arrow", a: 77, x0: 60, y0: 30, x1: 50, y1: 30, tg: 1, h: 1, fl: 0.4, lo: 1430, tw: 0 }, t, () => null, () => false);
+    expect(calls.map((c) => c.clip)).toEqual(["ff_arrow_body"]);
+    expect(calls[0].delay).toBeCloseTo(1.83, 5); // lands with the drawn arrow
+    // the same shot from an archer you see: loose at the loose, then the land
+    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 0.1);
+    s.rows([...row(1, KIND.vampire, 50, 30, 0), ...row(78, KIND.soldier, 60, 30, STATE.shooting)], t + 0.2);
+    s.fx({ k: "arrow", a: 78, x0: 60, y0: 30, x1: 52, y1: 31, tg: 1, h: 0, fl: 0.3, lo: 1430, tw: 0 }, t + 0.3, () => null, () => false);
+    expect(calls.slice(1).map((c) => [c.clip, Math.round(c.delay * 100) / 100])).toEqual([["ff_bow_loose", 1.43], ["ff_arrow_ground", 1.73]]);
+  });
+  it("an arrow hit is one land sound (no extra body hit when the HP drops); a miss into a wall thunks into wood", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 54, 30, 1)], t);
+    s.fx({ k: "arrow", a: 1, x0: 50, y0: 30, x1: 54, y1: 30, tg: 9, h: 1, fl: 0.2, lo: 0, tw: 0 }, t, () => null, () => false);
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 54, 30, 1, 70)], t + 0.2);
+    s.fx({ k: "arrow", a: 1, x0: 50, y0: 30, x1: 56, y1: 32, tg: 9, h: 0, fl: 0.2, lo: 0, tw: 0 }, t + 1, () => null, () => true);
+    expect(calls.map((c) => c.clip)).toEqual(["ff_bow_loose", "ff_arrow_body", "ff_bow_loose", "ff_arrow_wood"]);
+    expect(calls[0].vol).toBeCloseTo(volOf(-32), 5); // your own shot
+  });
+  it("nothing in the first 2 s after load but the ambience", async () => {
+    const { s, calls, loops } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.frame(T0, 0, undefined, [[52, 30, 10, 1]], true);
+    s.rows(row(6, KIND.villager, 55, 30, 0), T0 + 0.5);
+    s.rows(row(6, KIND.villager, 55, 30, STATE.attacking), T0 + 0.6);
+    s.fx({ k: "bell", b: 3 }, T0 + 1, () => [50, 30], () => false);
+    expect(calls).toEqual([]);
+    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBeCloseTo(volOf(-40), 5);
+    expect(loops.find((l) => l.clip === "ff_torch")?.vol ?? 0).toBe(0);
+  });
+  it("level by distance from your character (full to 8 m, -6 dB per doubling, silent past 45 m) and pan by screen x", async () => {
+    expect(distDb(5)).toBe(0); expect(distDb(16)).toBeCloseTo(-6, 9); expect(distDb(32)).toBeCloseTo(-12, 9); expect(distDb(46)).toBe(-Infinity);
+    expect(panOf(0, W)).toBe(-0.6); expect(panOf(W, W)).toBe(0.6); expect(panOf(W / 2, W)).toBe(0);
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 0, 4, 30, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    const units = (st: number) => [...row(1, KIND.hero, 4, 30, 0), ...row(6, KIND.villager, 20, 30, st), ...row(7, KIND.villager, 60, 30, st)];
+    s.rows(units(0), t); s.rows(units(STATE.attacking), t + 0.1);
+    expect(calls).toHaveLength(1); // the one at 56 m is on screen but too far
+    expect(calls[0].vol).toBeCloseTo(volOf(-38 - 6), 5); // others' swing at 16 m
+    expect(calls[0].pan).toBeCloseTo(panOf(200, W), 5);
+  });
+  it("the bell is heard by the side it tells at any distance, never below -30", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 0, 5, 5, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    s.fx({ k: "bell", b: 3 }, T0 + 3, () => [400, 400], () => false);
+    expect(calls.map((c) => [c.clip, c.exact])).toEqual([["ff_bell", true]]);
+    expect(calls[0].vol).toBeCloseTo(volOf(BELL_FLOOR), 5);
+  });
+  it("burn loops only for a burning vampire this view shows on screen; torches on the 4 lit lights nearest you", async () => {
+    const { s, loops } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    const t = T0 + QUIET_S + 1;
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 52, 30, 0)], t);
+    s.frame(t, 0, [9, 30, 44, 50], [], false); // 44: not in the rows (hidden from you)
+    const burn = loops.find((l) => l.clip === "ff_burn")!;
+    expect(burn.vol).toBeCloseTo(volOf(-30), 5);
+    s.frame(t + 0.1, 0, [44, 50], [], false);
+    expect(burn.vol).toBe(0);
+    const lights = [[51, 30, 10, 1], [70, 30, 10, 1], [52, 31, 10, 0], [53, 30, 10, 1], [55, 30, 10, 1], [60, 30, 10, 1], [90, 59, 10, 1]];
+    s.frame(t + 0.2, 1, undefined, lights, true);
+    const torch = loops.filter((l) => l.clip === "ff_torch");
+    expect(torch).toHaveLength(4);
+    expect(torch.map((l) => l.pan).sort((a, b) => a - b).map((p) => Math.round(p * 1000) / 1000))
+      .toEqual([51, 53, 55, 60].map((x) => Math.round(panOf((x / 100) * W, W) * 1000) / 1000).sort((a, b) => a - b));
+    expect(loops.find((l) => l.clip === "ff_amb_night")!.vol).toBeCloseTo(volOf(-40), 5); // full night
+    expect(loops.find((l) => l.clip === "ff_amb_day")!.vol).toBe(0);
+  });
+});
+
+describe("Fang sound rate limits", () => {
+  it("the hiss at most once per 4 s per vampire; two vampires each hiss", () => {
+    const g = new RateGate();
+    expect(g.ok("hiss", 10, 1)).toBe(true);
+    expect(g.ok("hiss", 12, 1)).toBe(false);
+    expect(g.ok("hiss", 12, 2)).toBe(true);
+    expect(g.ok("hiss", 14.01, 1)).toBe(true);
+  });
+  it("a whole-event gap: the deer alarm once per 6 s whichever deer", () => {
+    const g = new RateGate();
+    expect(g.ok("deer", 0, 4)).toBe(true);
+    expect(g.ok("deer", 3, 5)).toBe(false);
+    expect(g.ok("deer", 6, 5)).toBe(true);
+  });
+  it("a chopping worker repeats ff_chop at its gap, not every view", async () => {
+    const { s, calls } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    s.frame(T0, 0, undefined, [], false);
+    for (let i = 0; i < 30; i++) s.rows(row(6, KIND.villager, 52, 30, WORKING), T0 + QUIET_S + i * 0.1); // 3 s of views
+    expect(calls.filter((c) => c.clip === "ff_chop")).toHaveLength(3); // at 0.1, 1.2, 2.3 s (first sight is silent)
+  });
+});
+
+describe("Fang sound loader (lazy, Fang only)", () => {
+  it("unlock fetches no ff_*; the match fetches all 30 once, only after unlock", async () => {
+    const fetched: string[] = [];
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
+    vi.stubGlobal("AudioContext", class {
+      currentTime = 0; state = "running"; destination = {};
+      createGain() { return { gain: { value: 1 }, connect: (x: any) => x }; }
+      decodeAudioData(b: any) { return Promise.resolve(b); }
+      resume() {}
+    });
+    vi.stubGlobal("fetch", (u: string) => { fetched.push(u); return Promise.resolve({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) }); });
+    vi.resetModules();
+    const audio = await import("../audio");
+    const { FangSound: Fresh, FF_CLIPS: clips } = await import("./fangSound");
+    const s = new Fresh({ onScreen: flatScreen });
+    s.ensureLoaded(); // before any click: nothing
+    expect(fetched).toEqual([]);
+    audio.unlock();
+    expect(fetched.some((u) => u.includes("/ff_"))).toBe(false); // not in the global FILES
+    const n = fetched.length;
+    s.ensureLoaded(); s.ensureLoaded();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(fetched.slice(n).sort()).toEqual(clips.map((c) => `/sfx/${c}.mp3`).sort());
+    await new Promise((r) => setTimeout(r, 0));
+    expect(s.loaded).toBe(true);
+    expect(audio.hasClip("ff_bell")).toBe(true);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("Fang sound: no allocation a frame (A1)", () => {
+  it("1000 frames make each loop once; the frame path holds no new, spread, map/filter/slice or closure", async () => {
+    const { s, loops } = rig();
+    await loaded(s);
+    s.listen(1, 0, 50, 30, W, H);
+    const lights = [[51, 30, 10, 1], [70, 30, 10, 1], [53, 30, 10, 1], [55, 30, 10, 1], [60, 30, 10, 1]];
+    s.rows([...row(1, KIND.hero, 50, 30, 0), ...row(9, KIND.vampire, 52, 30, 0)], T0);
+    for (let i = 0; i < 1000; i++) s.frame(T0 + i / 60, (i % 100) / 100, [9, 30], lights, true);
+    expect(loops.map((l) => l.clip).sort()).toEqual(["ff_amb_day", "ff_amb_night", "ff_burn", "ff_torch", "ff_torch", "ff_torch", "ff_torch"]);
+    const src = readFileSync(new URL("./fangSound.ts", import.meta.url), "utf8") as string;
+    const body = (name: string) => { const i = src.indexOf(`\n  ${name}(`); const j = src.indexOf("\n  }\n", i); return src.slice(i, j); };
+    for (const f of ["frame", "private nearestTorches", "private place"]) {
+      const b = body(f);
+      expect(b.length).toBeGreaterThan(50);
+      expect(b).not.toMatch(/\bnew |\.\.\.|\.map\(|\.filter\(|\.slice\(|=>|\[[^\]]*,[^\]]*\] ?[;)]/);
+    }
+  });
+});

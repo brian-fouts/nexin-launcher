@@ -22,9 +22,14 @@ const lastPlayed = new Map<string, number>();
 export const MIN_GAP = 0.06;
 export const MAX_VOICES = 8;
 let voices = 0;
+/** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
+let loopsOn = 0;
 /** Sounds playing now (tests). */
 export const playing = () => voices;
-let muted = localStorage.getItem("arcade-muted") === "1";
+/** The audio context once a click or key unlocked it (null before): a game's own loader waits for it. */
+export const audioCtx = () => ctx;
+const loading = new Set<string>();
+let muted = typeof localStorage !== "undefined" && localStorage.getItem("arcade-muted") === "1"; // (Node tests: none)
 
 export function isMuted() { return muted; }
 export function setMuted(m: boolean) {
@@ -39,18 +44,30 @@ export function unlock() {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : 0.6;
     master.connect(ctx.destination);
-    for (const f of FILES) {
-      fetch(`/sfx/${f}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx!.decodeAudioData(b))
-        .then((buf) => buffers.set(f, buf)).catch(() => {});
-    }
+    void loadClips(FILES);
   }
   if (ctx.state === "suspended") ctx.resume();
 }
 
+/** Fetches and decodes clips not yet in (each once per page, even when asked again while in flight). FILES load at
+ *  unlock for every game; a game's own set (Of Fire and Fang's ff_*) loads only when that game asks, after unlock. */
+export function loadClips(names: readonly string[]): Promise<void> {
+  if (!ctx) return Promise.resolve();
+  const c = ctx;
+  return Promise.all(names.filter((f) => !buffers.has(f) && !loading.has(f)).map((f) => {
+    loading.add(f);
+    return fetch(`/sfx/${f}.mp3`).then((r) => r.arrayBuffer()).then((b) => c.decodeAudioData(b))
+      .then((buf) => { buffers.set(f, buf); }).catch(() => {}).finally(() => loading.delete(f));
+  })).then(() => {});
+}
+
+/** Whether a clip is decoded and ready. */
+export const hasClip = (name: string) => buffers.has(name);
+
 /** Play a clip; `name` may be "a|b|c" to pick one at random. `delay` (s) starts it later (one decoded buffer, no fetch);
  *  `exact` plays it at `rate` without the random +-6% (a creature voice is never pitched up; a tonal clip stays on its
  *  game's scale). `gap` (s, at least MIN_GAP) is the least time between two plays of `name`. */
-export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean } = {}) {
+export function play(name: string, opts: { vol?: number; rate?: number; gap?: number; delay?: number; exact?: boolean; pan?: number } = {}) {
   if (!ctx || !master || muted) return;
   const pick = name.split("|");
   const n = pick[Math.floor(Math.random() * pick.length)];
@@ -59,15 +76,52 @@ export function play(name: string, opts: { vol?: number; rate?: number; gap?: nu
   const now = ctx.currentTime;
   const gap = Math.max(MIN_GAP, opts.gap ?? MIN_GAP);
   if ((lastPlayed.get(name) ?? -1) > now - gap || (lastPlayed.get(n) ?? -1) > now - MIN_GAP) return;
-  if (voices >= MAX_VOICES) return;
+  if (voices + (loopsOn > 0 ? 1 : 0) >= MAX_VOICES) return;
   lastPlayed.set(name, now); lastPlayed.set(n, now);
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.playbackRate.value = (opts.rate ?? 1) * (opts.exact ? 1 : 0.94 + Math.random() * 0.12);
   const g = ctx.createGain();
   g.gain.value = opts.vol ?? 0.7;
-  src.connect(g).connect(master);
+  const pan = opts.pan && ctx.createStereoPanner ? ctx.createStereoPanner() : null; // stereo position (Fang: screen x)
+  if (pan) { pan.pan.value = Math.max(-1, Math.min(1, opts.pan!)); src.connect(g).connect(pan).connect(master); }
+  else src.connect(g).connect(master);
   voices++;
   src.onended = () => { voices = Math.max(0, voices - 1); };
   src.start(now + Math.max(0, opts.delay ?? 0));
+}
+
+/** A seamless loop (the whole buffer, its seam cross-faded by the artist) at volume 0 until `set`: made once, then
+ *  only its gain and pan move (no allocation a frame). Every loop goes through the master gain, so mute silences it.
+ *  All loops that are audible together take one voice slot of MAX_VOICES. null until the clip is decoded. */
+export interface LoopVoice { set(vol: number, pan?: number): void; stop(): void; readonly vol: number }
+export function loopVoice(name: string): LoopVoice | null {
+  const buf = buffers.get(name);
+  if (!ctx || !master || !buf) return null;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  const g = ctx.createGain();
+  g.gain.value = 0;
+  const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+  if (p) src.connect(g).connect(p).connect(master); else src.connect(g).connect(master);
+  src.start(ctx.currentTime, Math.random() * buf.duration); // loops of one clip never run in step
+  let on = false, stopped = false;
+  return {
+    get vol() { return g.gain.value; },
+    set(vol: number, pan = 0) {
+      if (stopped) return;
+      g.gain.value = vol;
+      if (p) p.pan.value = pan;
+      const now = vol > 0.0005;
+      if (now !== on) { on = now; loopsOn += on ? 1 : -1; }
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      if (on) { on = false; loopsOn--; }
+      try { src.stop(); } catch { /* never started */ }
+      src.disconnect();
+    },
+  };
 }

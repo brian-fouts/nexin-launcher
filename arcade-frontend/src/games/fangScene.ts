@@ -44,6 +44,8 @@ const at = (x: number, y: number, up = 0) => { const [sx, sz] = toScene(x, y); r
 
 /** The ground chunks are also on this layer: the SH7 shadow-mask camera sees only them in its colour pass. */
 export const MASK_LAYER = 5;
+/** onScreen's scratch (A1: no allocation a sound). */
+const SND = new THREE.Vector3();
 /** SH7 mask: pixels per grid cell in the readout, odd so a pixel centre sits on each cell centre (the server samples there). */
 export const MASK_PX = 5;
 /** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
@@ -610,6 +612,14 @@ export class FangScene {
   screenOf(x: number, y: number, w: number, h: number, up = 0): [number, number] {
     const v = at(x, y, up).project(this.camera);
     return [((v.x + 1) / 2) * w, ((1 - v.y) / 2) * h];
+  }
+
+  /** Sounds (step 11 task 3): where a map point (1.2 m up: a body's middle) is on a w x h canvas, into out[0], out[1],
+   *  without allocating; false when it is behind the camera or off the canvas (a sound never plays off screen). */
+  onScreen(x: number, y: number, w: number, h: number, out: Float64Array): boolean {
+    const v = SND.set(x, ground(x, y) + 1.2, -y).project(this.camera);
+    out[0] = ((v.x + 1) / 2) * w; out[1] = ((1 - v.y) / 2) * h;
+    return v.z < 1 && v.x >= -1 && v.x <= 1 && v.y >= -1 && v.y <= 1;
   }
 
   /** A map point (x, y) under a client pixel (canvas-relative px), or null: the ray marched to the height field. */

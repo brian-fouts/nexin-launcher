@@ -15,6 +15,7 @@ import { FangHud, actIcon, dragHint, dragKey, vampireInfo, type FangMe } from ".
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP } from "./fangScene";
+import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
 const NEST_SPOTS: { x: number; y: number }[] = (MAP.nest_areas ?? []).flatMap((a: any) => a.spots);
@@ -40,6 +41,11 @@ export default function fang(c: GameCtx): GameClient {
   const snaps = new Snapshots<any>(110);
   const clock = new ClientClock();
   const scene = new FangScene();
+  // step 11 task 3: the ff_* sounds, loaded by this match only; a sound only for what this view shows, on screen (K1)
+  const sound = new FangSound({ onScreen: (x, y, w, h, out) => scene.onScreen(x, y, w, h, out) });
+  if (Array.isArray((window as any).__fangSfx)) sound.log = (window as any).__fangSfx; // the bench's harness log
+  const bldAt = (bid: number): [number, number] | null => { const r = rows.find((b) => b.bid === bid); return r ? [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2] : null; };
+  const inWall = (x: number, y: number) => rows.some((r) => (r.kind === "wall" || r.kind === "gate") && x >= r.x0 - 0.3 && x <= r.x1 + 0.3 && y >= r.y0 - 0.3 && y <= r.y1 + 0.3);
   const shell = new Hud(c, { game: "of-fire-and-fang" });
   const ui = new FangHud(shell);
   void loadGroupAtlas("of-fire-and-fang-build", STOCK_ATLAS).then((a) => { // the top bar's stock icons, the vampire's tiles
@@ -269,6 +275,7 @@ export default function fang(c: GameCtx): GameClient {
         speed = stat.speed ?? speed;
         lights = stat.lights ?? [];
         rows = buildingRows(stat.buildings);
+        sound.buildings(rows, now / 1000); // a wall seen falling to rubble breaks
         scene.setLights(lights);
         scene.setBuildings(stat.buildings ?? []);
         scene.setNodes(stat.nodes ?? []);
@@ -299,7 +306,10 @@ export default function fang(c: GameCtx): GameClient {
       const side = me?.side ?? HUMANS;
       const prevLevel = levelSeen;
       levelSeen = me?.level ?? levelSeen;
+      sound.rows(g.u, now / 1000); // hits, swings, falls, work: from the rows this player sees (K2)
       for (const e of fx ?? []) {
+        sound.fx(e, now / 1000, bldAt, inWall); // arrow, bell, wall blow, phase cues
+        if (e.k === "nestburn" || (e.k === "raid" && e.burn)) sound.nestFire(NEST_SPOTS, now / 1000);
         const info = side !== HUMANS ? vampireInfo(e, me, prevLevel, hero?.x, hero?.y) : null;
         if (info) { say(info); continue; } // the info slot (bottom panel), held 4 s
         if (e.k === "enchant") { sayLine(enchantLine(e)); continue; } // step 8: the vampire's own lines
@@ -388,6 +398,10 @@ export default function fang(c: GameCtx): GameClient {
         fades.update(placePlaques(wants, (x, y) => scene.screenOf(x, y, w, h), w, h), now / 1000, dt);
         for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
       }
+      sound.ensureLoaded(); // the first frame after a click unlocked audio
+      const ear = mine ?? steered ?? null; // your own hero / vampire (else the creature you steer, else the camera's point)
+      sound.listen(me?.u, me?.side ?? HUMANS, ear ? ear.x : NaN, ear ? ear.y : NaN, w, h);
+      sound.frame(now / 1000, look.night, sun, lights, look.torches);
       (window as any).__fangInfo = scene.info(); // B1: renderer.info of the real frame (harness reads it)
       viewW = w; viewH = h; // the harness hooks below (set once at mount) read the last frame's size
     },
@@ -406,6 +420,7 @@ export default function fang(c: GameCtx): GameClient {
       c.canvas.removeEventListener("wheel", wheel);
       build?.destroy();
       shell.destroy();
+      sound.destroy();
       scene.destroy();
     },
   };
