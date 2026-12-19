@@ -68,19 +68,7 @@ github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still 
   like real animals pushed darker (a Harpy screeches like a raptor/owl, not a human or a cartoon); cut, mono,
   normalized, credited in that game's `public/sfx/CREDITS.txt` with author, URL and edits. Brief:
   [castle-squabble.md](castle-squabble.md#step-11-brief-2026-12-14-harpy-shriek-sound-game--menagerie-shriek-button).
-- **Sounds made for Nexin (2026-12-17):** besides CC0 clips, we may make our own sounds: synthesized with sox,
-  Web Audio rendered offline, or a script in `tools/sfx/`. They must be original work: no samples from non-CC0
-  sources. Credit each in `public/sfx/CREDITS.txt` as "made for Nexin (CC0)" with the generating script or the
-  recipe. All game sounds are soft and harmonic: no clicks or pops (attack >= 15 ms), little energy above 4 kHz, and
-  tonal clips tuned to one pentatonic scale per game, so overlapping sounds never clash. Files are mastered to one
-  level, and loudness is set per event in code. Brief, targets and measurement: [arcade-sounds.md](arcade-sounds.md)
-  (owner tps 2026-12-16: "less loud, and more.. harmonic? they feel sharp on my ears").
-- **Recorded-world sounds (2026-12-19, Of Fire and Fang step 11):** owner 2026-12-18: "too pure like a hearing
-  test. dont use a midi. use open source sound effects"; "sound effects need to be localized". Games set in a
-  realistic world use real CC0 recordings, not synthesized tones; each game gets its own clip set (never the shared
-  `thud1|thud2` death sound, which the owner never wants again); sounds play only for events on screen, attenuated by
-  distance from the player's character. The edge, level and brightness targets of arcade-sounds.md apply; its scale and
-  flatness rules apply to tonal clips only. Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+- **Sounds:** real recordings only, see "Sounds: real recordings only" below (owner hard rule 2026-12-19).
 - **Body fits its animation (2026-12-11, werewolf redo):** a creature's body must suit the clips that drive it:
   either its own authored clips on its own rig, or an upright human-proportioned body for Mixamo clips. Never
   straighten a crouched or quadruped sculpt onto Mixamo, never lift hips per frame to fix floor contact, and judge
@@ -93,6 +81,41 @@ github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still 
   **Timber exception (2026-12-16):** games set in a timber village (Of Fire and Fang) build their wood-tier walls,
   gates, towers and houses from CC0 photo textures of logs, planks and thatch; their stone tier stays castle-style grey
   stone. See "Low-poly, timber and night (2026-12-16)".
+
+## Sounds: real recordings only (owner hard rule 2026-12-19)
+
+Supersedes "Sounds made for Nexin" (2026-12-17), which allowed sox, offline Web Audio and scripted synthesis.
+Owner 2026-12-18: "too pure like a hearing test. dont use a midi. use open source sound effects" (c36e6b25);
+Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/replace list: [sounds.md](sounds.md).
+
+- **Only real recorded sounds:** every game sound is a microphone recording of a real thing (foley, nature,
+  voices, real instruments played as instruments), from a CC0 source (BigSoundBank, Freesound "Creative Commons 0",
+  Kenney audio packs, OpenGameArt CC0) or a clearly compatible licence (CC-BY with the credit line).
+  Nothing whose licence page we have not read.
+- **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's
+  Creator plan; non-monetized game use). Credit every Epidemic file in CREDITS.txt as exactly
+  `Epidemic Sound (subscription)` (file name, then that text, then the Epidemic track title/id and our edits), so
+  they can be found and swapped later. The same "real recordings only" bar applies: no synthesized or tonal
+  Epidemic effects.
+- **Never:** synthesized, oscillator or code-generated tones (no `createOscillator`, sox `synth`, offline Web Audio
+  renders); sound-design or "Computer" entries in a library (BigSoundBank "Conditions: Computer" / "Realism: Sound
+  design"); virtual instruments (HALion, General MIDI, any sampler played from notes); MIDI-like or tuned-note sets,
+  including recorded instrument notes cut and pitched to a scale (the 2026-12-17 VCSL `sk2_*` / `ice_*` sets).
+  A sci-fi sound (laser, beam, saucer) is built from recordings (electric arcs, welders, motors, air), not a synth.
+- **Allowed editing:** trim, fade, filter, normalise, layer several recordings, and pitch or speed a recording to
+  change its weight (a gong slowed an octave, a shotgun pitched down for a cannon). Never re-tune clips to a musical
+  scale so a set plays as notes.
+- **Credits:** every file has a line in its folder's `public/sfx/CREDITS.txt` naming the file, the source page URL,
+  author and licence, and the edits. A file with no named line is a finding, even when its source is CC0.
+- **Loudness and edges** (from arcade-sounds.md, still in force): soft starts (no click), clean ends, one mastering
+  level per folder, loudness set per event in code. Its pentatonic, tonality and timbre rules are void.
+- **Localized and on screen** (2026-12-19, Of Fire and Fang step 11): each game gets its own clip set; sounds play
+  only for events on screen, attenuated by distance from the player's character. `thud1`/`thud2` (the death sound)
+  is never used again (owner 9826b80d). Brief: [of-fire-and-fang.md](of-fire-and-fang.md#step-11-art-polish-art-director-brief-2026-12-19-live-arcade-frontend-16dfb1f7b646).
+- **Sources are checked, not assumed:** "recorded" in [sounds.md](sounds.md) means the source page names a
+  microphone or real recording; where it does not, the inventory says "unverified" and the artist confirms before
+  the next sound step.
+- Review flow (Sounds page /sounds): follows in plan §16 step 6.
 
 ## Buildings and ground (2026-12-09)
 

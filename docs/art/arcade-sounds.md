@@ -1,8 +1,15 @@
 # Art brief: soft, harmonic sounds for Skimmer Skirmish and Ice Shenanigans (2026-12-17)
 
+> **SUPERSEDED (owner hard rule 2026-12-19):** the tonal rules below (one pentatonic scale per game, "Tonal and
+> soft", the synth/sox source preference, the T-clip tonality and scale targets, `exact` playback for tuned clips)
+> no longer apply. Only real recorded sounds, no synthesized, MIDI-like or tuned-note sets: see
+> [README.md](README.md) "Sounds: real recordings only". The `sk2_*` and `ice_*` files made from this brief are
+> marked "To be replaced" in [sounds.md](sounds.md). Still in force: soft edges, peak, brightness, one mastering
+> level, loudness per event in code. Kept below as history.
+
 > Plan: [docs/feedback-2026-12-17.md](../feedback-2026-12-17.md#steps) steps 11 (this brief), 12 (artist),
 > 13 (art-director review), 18 (game-dev wiring), 19 (live). Tech: [docs/tech/feedback-2026-12-17.md](../tech/feedback-2026-12-17.md)
-> A1-A3. Rule: [README.md](README.md) "Sounds made for Nexin".
+> A1-A3. Rule (superseded): [README.md](README.md) "Sounds: real recordings only".
 > Feedback from tps (the owner):
 > - Skimmer, 1846f526: "none of the sounds are pleasurable to listen to. the popping noise of the lasers are actually
 >   annoying and the special weapons dont seem to make any sounds at all".
