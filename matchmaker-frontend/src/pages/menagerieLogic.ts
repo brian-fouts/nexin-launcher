@@ -213,7 +213,8 @@ export const CHARACTERS: Creature[] = [
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
     review: ['claw rake: open claws', 'feeds steadily', 'drags smoothly, feet don\'t slide'],
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
-      buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
+      buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop',
+        'hide-grab': 'drag' } }, // the grab (menagerieVictimLogic GRAB): the scene's, not a page button
     moves: { burn: { clip: 'burn', layer: true } },
     labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
@@ -471,6 +472,22 @@ export function bodyFocus<V extends { x: number; y: number; z: number }>(spot: V
   out.x = spot.x; out.y = spot.y; out.z = spot.z
   if (hips && head) { out.x = (hips.x + head.x) / 2; out.z = (hips.z + head.z) / 2 }
   return out
+}
+
+/** Of Fire and Fang step 6 review (the body ran off the bottom of the view as the vampire backed toward the camera,
+ *  and in the feed from the front): with a body out the camera frames the middle of him and it. `share` of the way
+ *  from `focus` to `body` (x / z; the height stays the focus'), in place. */
+export const BODY_SHARE = 0.5
+export function towardBody<V extends { x: number; z: number }>(focus: V, body: { x: number; z: number }, share: number): V {
+  focus.x += (body.x - focus.x) * share
+  focus.z += (body.z - focus.z) * share
+  return focus
+}
+/** The camera's share of the body `dt` s on: toward BODY_SHARE while a body is out, back to 0 after, at `rate` shares
+ *  a second (no jump when it shows or goes). */
+export function easeShare(cur: number, out: boolean, dt: number, rate = 3 * BODY_SHARE): number {
+  const want = out ? BODY_SHARE : 0
+  return cur + Math.sign(want - cur) * Math.min(Math.abs(want - cur), rate * dt)
 }
 
 /** Metres a clip may carry the hips away from the character's spot before the camera follows (17e framing). */

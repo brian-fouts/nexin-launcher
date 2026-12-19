@@ -6,11 +6,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
 import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
-import { CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, bodyFocus, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
+import { RELEASE_S, easeShare, towardBody, CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, bodyFocus, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
-import { VictimRig } from './menagerieVictim'
-import { holdsStill } from './menagerieVictimLogic'
+import { VictimRig, handsOf } from './menagerieVictim'
+import { GRAB, holdsStill } from './menagerieVictimLogic'
+import { BodyMoves } from './menagerieBodyMoves'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
@@ -31,13 +32,23 @@ const installDropOn = (a: Animal) => { installDrop(a); installRear(a); return a 
 const headingOf = (a: Actor) => (a as { headingNow?: number }).headingNow ?? 0
 
 const CIRCLE = 9 // metres: the path the animal walks around
+/** where the body the camera frames is (menagerieLogic towardBody), kept while the camera eases off it */
+const BODY = new THREE.Vector3(), MID = new THREE.Vector3()
+/** The let-go crouch straight into the drink (step 6 review): the cut's window into hide-release (s), its fade, and
+ *  how long his hips take from the crouch to where the drink reaches the neck. */
+export const FEED_CUT = { at: RELEASE_S.drop + 0.05, until: 0.7, blend: 0.5, pin: 0.6 }
+/** How far ahead of his root the let-go crouch has his hands (m; per creature, sampled once). */
+const crouchHands = new WeakMap<object, { ahead: number; side: number } | null>()
+const GRAB_SPOT = { x: 0, z: 0, fx: 0, fz: 1 }, HIPS_TO = { x: 0, z: 0 }
 // per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
 const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
 const SPOT = new THREE.Vector3()
 const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), HIPS = new THREE.Vector3(), HEAD = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ROW_SHIFT = new THREE.Vector3()
-/** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
-function aim(a: Actor, dt: number): THREE.Vector3 {
+/** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone; with a body
+ *  out (drag, feed, lying), `share` of the way to it (BODY_SHARE: the middle of the two). */
+function aim(a: Actor, dt: number, body?: THREE.Vector3, share = 0): THREE.Vector3 {
   FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
+  if (body && share > 0) towardBody(FOCUS, body, share)
   if (!isCharacter(a)) return FOCUS
   const d = a.drift(SHIFT)
   const k = driftShare(d.x, d.z)
@@ -198,7 +209,18 @@ export class MenagerieScene {
         // Drag body travels from where he stands (the path anchored there: no jump); any other state stops it there
         this.dragging = name === 'hide-drag' && isCharacter(a)
         if (this.dragging && isCharacter(a)) this.travel.anchor(a.position.x, a.position.z, a.headingNow)
+        this.bodyMoves.entered(name)
+        const cut = this.cutInto === name
+        this.cutInto = null
+        // kneeling to a body lying there (let go, or fed on): his hips go to where the drink reaches its neck
+        if (isCharacter(a) && (cut || name === 'idle~feed')) this.pinFeed(a, cut ? FEED_CUT.pin : a.clipSeconds('feed-kneel'))
         this.dead = d.dead; this.emit()
+      }
+      if (kind === 'vampire' && isCharacter(a) && c.victim?.drag) {
+        d.cuts = [{ from: 'hide-release', to: 'feed', at: FEED_CUT.at, until: FEED_CUT.until }]
+        d.onCut = (_from, to) => { this.cutInto = to; this.nextBlend = FEED_CUT.blend }
+        const rel = a.clipSeconds('hide-release')
+        if (rel > 0) a.defineMove(GRAB, { clip: 'hide-release', copy: true, start: rel, warp: [[Infinity, -1]] })
       }
       this.graph = d
     }
@@ -294,6 +316,13 @@ export class MenagerieScene {
   /** Drag body (feedback 2026-12-19 step 3): the vampire walks backward round a closed loop at DRAG_SPEED x his rate
    *  until another button, from where he stood when it began. */
   private travel = new DragTravel()
+  /** The vampire's moves to and with a lying body (the cut into the drink, the grab): menagerieBodyMoves.ts. */
+  private bodyMoves = new BodyMoves()
+  private nextBlend: number | undefined = undefined
+  private cutInto: string | null = null
+  private grabToken = 0
+  /** How far the camera has eased toward the body (0..BODY_SHARE, menagerieLogic easeShare). */
+  private bodyShare = 0
   private dragging = false
   private travelAt: PathAt = { x: 0, z: 0, facing: 0 }
 
@@ -358,6 +387,7 @@ export class MenagerieScene {
     if (this.skimmer) { this.skimmer.setGait(gait); return 'done' }
     const a = this.animal
     if (!a) return 'refused'
+    this.interrupt()
     this.hideVictim() // the body shows only during its own button's clip
     if (this.graph?.routes(gait)) {
       if (this.graph.dead) return 'refused'
@@ -399,18 +429,66 @@ export class MenagerieScene {
       play: (clip) => {
         halt()
         a.stop()
-        if (isCharacter(a)) return a.play(clip, false, true) // AS6: held to the next clip's fade, never idle between
+        if (isCharacter(a)) return a.play(clip, false, true, this.takeBlend()) // AS6: held to the next clip's fade, never idle between
         posed = !PENDING_VIA.includes(clip) // a drop / getup ends on the stand frame: no stand reset after it
         // the rear (standup) is held until another button (feedback 2026-12-19): breathing and swaying, menagerieRear.ts
         return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : clip === 'standup' ? { duration: HELD_S } : {})
       },
       // a held loop state (feed, sleep, the drag, a work loop): round and round, seamlessly, until another button
-      loop: isCharacter(a) ? (clip) => { halt(); a.stop(); return a.play(clip, true) } : undefined,
+      loop: isCharacter(a) ? (clip) => { halt(); a.stop(); return a.play(clip, true, false, this.takeBlend()) } : undefined,
       fallback: () => { // a T1 drop / T2 getup this species lacks: the library's posture fade stands in
         halt()
         if (!isCharacter(a)) { a.stop(); posed = false; void a.play('stand') }
       },
     }
+  }
+
+  /** Any button: a grab or a kneel's move under way stops where it is. */
+  private interrupt() { this.grabToken++; this.bodyMoves.stop() }
+
+  /** A cut's fade, once (the next clip the graph starts). */
+  private takeBlend(): number | undefined { const b = this.nextBlend; this.nextBlend = undefined; return b }
+
+  /** Kneel to feed on a body lying there: his hips from where they are to where the drink puts his mouth on its neck,
+   *  over `dur` s (the kneel, or the cut from the let-go crouch). Nothing when no body lies there or it is far. */
+  private pinFeed(a: CharacterActor, dur: number) {
+    const clip = a.clipOf('feed')
+    if (!clip || !this.victim?.feedHips(a.object, clip, HIPS_TO)) return
+    const now = this.bodyMoves.hipsAt(a, { x: 0, z: 0 })
+    if (!now || Math.hypot(HIPS_TO.x - now.x, HIPS_TO.z - now.z) > 1.5) return
+    this.bodyMoves.pinHips(a, HIPS_TO, dur, ['idle~feed', 'feed'])
+  }
+
+  /**
+   * Drag body on a body lying where he let it go or fed (step 6 review: it jumped 1.5 m into his hands): he turns and
+   * shuffles onto the spot where the let-go crouch puts his hands on its wrists, stoops (the release backward), his
+   * hands held there as they close, then drags it from there. Resolves as the graph's request; null when there is no
+   * body to grab (the plain drag).
+   */
+  private async grab(a: CharacterActor, g: GraphDriver): Promise<string | null> {
+    const v = this.victim, rel = a.clipOf('hide-release')
+    if (!v || !rel || g.dead || !v.grabSpot(GRAB_SPOT)) return null
+    if (!crouchHands.has(a)) crouchHands.set(a, handsOf(a.object, rel, RELEASE_S.drop))
+    const h = crouchHands.get(a)
+    if (!h) return null
+    const { x: gx, z: gz, fx, fz } = GRAB_SPOT
+    const x = gx - fx * h.ahead - fz * h.side, z = gz - fz * h.ahead + fx * h.side // his right is (fz, -fx)
+    if (Math.hypot(x - a.position.x, z - a.position.z) > 1) return null
+    const token = ++this.grabToken
+    if (g.state !== g.g.names[g.rest]) { // feeding: he rises first
+      const r = await g.request('still', this.clock.sec())
+      if (token !== this.grabToken) return 'interrupted'
+      if (r !== 'done') return r
+    }
+    if (!(await this.bodyMoves.shuffle(a, x, z, Math.atan2(fx, fz))) || token !== this.grabToken) return 'interrupted'
+    g.quiet(g.g.names[g.rest], this.clock.sec())
+    const len = a.clipSeconds(GRAB)
+    this.bodyMoves.pinHands(a, { x: gx, z: gz }, RELEASE_S.drop, len - RELEASE_S.drop, 0.1)
+    const r = await a.play(GRAB, false, true)
+    if (token !== this.grabToken || r !== 'done') return 'interrupted'
+    const d = await g.request('hide-drag', this.clock.sec())
+    this.emit()
+    return d
   }
 
   private color = PLAYER_COLORS[0]
@@ -424,6 +502,7 @@ export class MenagerieScene {
 
   standStill() {
     if (this.skimmer) { this.skimmer.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
+    this.interrupt()
     if (this.graph) {
       this.hideVictim()
       if (this.graph.dead) this.reviveGraph()
@@ -442,8 +521,13 @@ export class MenagerieScene {
     if (this.skimmer) return this.skimmer.act(verb)
     const a = this.animal
     if (!a) return 'refused'
+    this.interrupt()
     if (!this.victim?.owns(verb)) this.hideVictim(false) // another button: a lying body stays, any other goes at once
     const g = this.graph
+    if (verb === 'hide-drag' && g && isCharacter(a) && this.victim?.lying) {
+      const r = await this.grab(a, g)
+      if (r !== null) return r
+    }
     if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
       if (g.dead) {
         if (g.g.terminal[g.stateOf(verb)]) return 'done' // Die on the dead: stays dead, never refused
@@ -558,18 +642,20 @@ export class MenagerieScene {
       const drag = this.dragging && isCharacter(a) ? this.dragStep(a, dt) : null
       a.update(dt)
       if (drag !== null) a.object.quaternion.setFromAxisAngle(UP, drag) // exactly on the path's heading, no turn lag
+      if (isCharacter(a) && this.bodyMoves.busy) this.bodyMoves.step(a, dt)
       this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)
       // the camera keeps its offset and follows the animal
       PREV.copy(this.follow)
-      this.follow.lerp(aim(a, dt).add(this.rowShift(a, ROW_SHIFT)), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
+      const body = this.bodyFocus(dt)
+      this.follow.lerp(aim(a, dt, BODY, body).add(this.rowShift(a, ROW_SHIFT)), 1 - Math.exp(-dt * 6)) // includes a flyer's altitude and a clip's root drift
       PREV.subVectors(this.follow, PREV)
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
       // an archer's arrow landed: the view glides to it and back, whatever way she faces (owner 2026-12-19)
       if (isCharacter(a)) this.shotFrame.step(dt, a.shotsLoosed, a.shotSpot(SPOT), this.camera, this.controls.target)
-      if (this.review) this.reviewCamera(a)
+      if (this.review) this.reviewCamera(a, body)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)
     }
@@ -606,9 +692,16 @@ export class MenagerieScene {
     return out.set(dx, 0, dz)
   }
 
-  private reviewCamera(a: Actor) {
+  /** Eases the camera's share of the body (BODY: where it is, kept while it eases out) and returns it. */
+  private bodyFocus(dt: number): number {
+    const at = this.victim?.focus(SPOT) ?? null
+    if (at) BODY.copy(at)
+    return (this.bodyShare = easeShare(this.bodyShare, !!at, dt))
+  }
+
+  private reviewCamera(a: Actor, body = 0) {
     // locked on, no smoothing: the follow lerp trails a fast flyer off the frame
-    const spot = focusOf(a, isCharacter(a)) as THREE.Vector3
+    const spot = body > 0 ? towardBody(MID.copy(focusOf(a, isCharacter(a)) as THREE.Vector3), BODY, body) : focusOf(a, isCharacter(a)) as THREE.Vector3
     // a beast: its body (hips to head), not its spot (lying on its side it sits up to 1 m beside it)
     const by = isCharacter(a) ? undefined : (a as unknown as { motion?: { sk?: { byName?: Record<string, THREE.Bone> } } }).motion?.sk?.byName
     const hips = by?.pelvis ? HIPS.setFromMatrixPosition(by.pelvis.matrixWorld) : undefined

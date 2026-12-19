@@ -55,6 +55,11 @@ export const DIRECT_VERBS: readonly string[] = ['burn']
  *  loop states, which play once and go back to rest). */
 export const ONE_SHOT_LOOPS: readonly string[] = ['hide-cover']
 
+/** A route cut short (step 6 review: Drag body -> Kneel to feed let go, stood up out of the crouch and knelt again):
+ *  in state `from`, `at` to `until` s into it, a request headed for `to` (or for its kneel, `x~to`) goes straight
+ *  there, the body fading from where it is into `to`'s clip. The shared graph (animGraph.ts) is left as it is. */
+export type Cut = { from: string; to: string; at: number; until: number }
+
 export class GraphDriver {
   readonly fsm: AnimFsm
   readonly g: AnimGraph
@@ -69,6 +74,9 @@ export class GraphDriver {
   private pending: { target: number; resolve: (r: string) => void } | null = null
   /** called with each state entered (the scene emits; tests record the route) */
   onEnter: (name: string) => void = () => {}
+  /** Routes cut short (Cut); onCut is called just before the cut's state is entered. */
+  cuts: Cut[] = []
+  onCut: (from: string, to: string) => void = () => {}
 
   constructor(g: AnimGraph, private readonly actor: GraphActor, gaits: readonly string[], has: (clip: string) => boolean,
     private readonly fallbackS: Readonly<Record<string, number>> = VIA_FALLBACK_S) {
@@ -147,10 +155,27 @@ export class GraphDriver {
         else if (this.backsOff(s)) f.request(this.rest, now)
       }
     }
+    if (this.cuts.length && this.cutShort(now)) return
     const e1 = g.ex1[f.s]
     const clipT = this.done && e1 === e1 ? e1 : now - this.enteredAt
     f.step(now, clipT, this.done)
     if (f.changed) this.enter(f.s, now)
+  }
+
+  /** A cut whose window is open now: the FSM snaps to its state (no route in between). */
+  private cutShort(now: number): boolean {
+    const g = this.g, f = this.fsm, from = g.names[f.s], into = now - this.enteredAt, aim = g.names[f.target]
+    for (const c of this.cuts) {
+      if (c.from !== from || into < c.at || into > c.until || (aim !== c.to && !aim.endsWith('~' + c.to))) continue
+      const id = g.ids[c.to], p = this.pending
+      if (id === undefined) continue
+      f.snap(id, now)
+      this.onCut(from, c.to)
+      this.enter(id, now)
+      if (p && (p.target === id || g.names[p.target].endsWith('~' + c.to))) this.settle('done')
+      return true
+    }
+    return false
   }
 
   /** A held loop state: stays until another button (feedback 2026-12-19). */

@@ -246,6 +246,36 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     expect(checked).toBeGreaterThan(20)
   })
 
+  it('step 6 review: Drag body -> Kneel to feed cuts from the let-go crouch straight into the drink (no stand, no second kneel)', async () => {
+    for (const verb of ['feed-kneel', 'feed']) {
+      const r = rig(byId('fang-vampire')), cuts: string[] = []
+      // the Fake's clips last 3 frames (0.15 s): the window sits inside the release as FEED_CUT sits in the real one
+      r.d.cuts = [{ from: 'hide-release', to: 'feed', at: 0.05, until: 0.12 }]
+      r.d.onCut = (from, to) => cuts.push(`${from}>${to}`)
+      const play = r.body.play.bind(r.body)
+      r.body.play = (c) => (c === 'feed' ? new Promise<string>(() => {}) : play(c)) // drinking until another button
+      await r.press('hide-drag')
+      r.trace.length = 0
+      const res = await r.press(verb)
+      expect(r.trace.map((x) => x.name), verb).toEqual(['hide-release', 'feed'])
+      expect(cuts, verb).toEqual(['hide-release>feed'])
+      expect(res, verb).toBe('done') // the button asked for is reached (lit)
+      expect(r.d.state, verb).toBe('feed')
+      expect(r.body.log, verb).not.toContain('play:feed-kneel')
+    }
+  })
+  it('step 6 review: the cut only from inside its window; Drop body, then Kneel to feed later kneels from standing', async () => {
+    const r = rig(byId('fang-vampire'))
+    r.d.cuts = [{ from: 'hide-release', to: 'feed', at: 0.05, until: 0.12 }]
+    await r.press('hide-drag')
+    await r.press('hide-release')
+    r.trace.length = 0
+    const play = r.body.play.bind(r.body)
+    r.body.play = (c) => (c === 'feed' ? new Promise<string>(() => {}) : play(c))
+    await r.press('feed-kneel')
+    expect(r.trace.map((x) => x.name)).toEqual(['idle~feed', 'feed'])
+  })
+
   it('vampire: Sleep from standing lies down first; Sleep -> Run gets up first; Feed kneels and rises; Drag hold -> Run lets go', async () => {
     const r = rig(byId('fang-vampire'))
     await r.press('sleep')

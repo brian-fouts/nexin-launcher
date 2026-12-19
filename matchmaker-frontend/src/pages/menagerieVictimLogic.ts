@@ -4,6 +4,11 @@ import { RELEASE_S } from './menagerieLogic'
 
 export type VictimKind = 'feed' | 'drag' | 'cover' | 'drop'
 
+/** The grab (step 6 review: Drag body again on a body lying where it fell jumped it 1.5 m into his hands): the release
+ *  played backward, he stoops to the body and takes it by the wrists. Not a page button: the scene plays it before the
+ *  drag. Its body is a drag's, and stays in the hands when it ends (the drag takes it on). */
+export const GRAB = 'hide-grab'
+
 /**
  * Which body (if any) is on show. Only a feed / drag / cover button's clip shows it: the clip's end, any other button,
  * a gait or Stand still, a look change or a new creature hides it at once.
@@ -27,7 +32,7 @@ export class VictimShow {
   /** A button's clip ended (a late end from a replaced clip changes nothing): a fed or dropped body stays lying where
    *  it is (step 4 review: no pop out after the rise); a drag's or a cover's goes with its clip. */
   end(button: string): VictimKind | null {
-    if (button === this.button && this.kind !== 'drop' && this.kind !== 'feed') this.hide()
+    if (button === this.button && this.kind !== 'drop' && this.kind !== 'feed' && button !== GRAB) this.hide()
     else if (button === this.button) this.button = null
     return this.kind
   }

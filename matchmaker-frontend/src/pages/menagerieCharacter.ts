@@ -149,7 +149,10 @@ export type Move = { clip: string; times?: number; start?: number; warp?: [numbe
   blendIn?: number
   /** An upper-body layer (Of Fire and Fang's sun burn): the button plays the clip once over whatever loops (the run
    *  keeps its legs), weighted so its channels win over the loop's; it never stops the walk or run. */
-  layer?: boolean }
+  layer?: boolean
+  /** Plays on its own copy of the clip (the Vampire's grab: the release played backward), so a fade-out of the same
+   *  clip still under way is never reset under it. */
+  copy?: boolean }
 
 /** One-shots that end in a resting pose (owner 2026-12-19, the Vampire's Lie down popping upright at 3 s): they hold
  *  their last frame until the next button (Get up plays from lying) or a gait. */
@@ -400,7 +403,7 @@ export class CharacterActor {
 
   /** Every clip with its length (seconds), for frame strips (?frames=, scripts/art-frames.mjs). */
   clipList(): { name: string; seconds: number }[] {
-    return [...this.clips.entries()].filter(([k]) => !k.endsWith('#once')).map(([name, a]) => ({ name, seconds: a.getClip().duration }))
+    return [...this.clips.entries()].filter(([k]) => !k.includes('#')).map(([name, a]) => ({ name, seconds: a.getClip().duration }))
   }
 
   /** The clip showing most right now and its clip time (s): what a paused frame report names (menageriePause.ts).
@@ -409,7 +412,7 @@ export class CharacterActor {
     let best: { name: string; t: number } | null = null, w = 0
     for (const [key, a] of this.clips) {
       const ew = a.isScheduled() ? a.getEffectiveWeight() : 0 // stopped actions keep a stale weight
-      if (ew > w) { w = ew; best = { name: key.replace(/#once$/, ''), t: a.time } }
+      if (ew > w) { w = ew; best = { name: key.replace(/#.*$/, ''), t: a.time } }
     }
     return best
   }
@@ -549,6 +552,15 @@ export class CharacterActor {
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
 
+  /** A move the scene plays itself, not a button (the Vampire's grab, step 6 review): not in `actions`. */
+  defineMove(name: string, move: Move) { this.moves[name] = move }
+
+  /** The weight a button's clip has now (0 when it isn't playing): the scene keeps the hips still through a cut. */
+  weightOf(button: string): number {
+    const move = this.moves[button] ?? { clip: button }, a = this.clips.get(move.copy ? `${move.clip}#${button}` : move.clip)
+    return a ? weightNow(a) : 0
+  }
+
   /** A clip's seconds (0 if it has none): the Menagerie victim times its sink by it. */
   clipSeconds(name: string): number { return this.clips.get((this.moves[name] ?? { clip: name }).clip)?.getClip().duration ?? 0 }
   /** A button's clip (null if it has none): the Menagerie victim samples its contact frame. */
@@ -565,9 +577,11 @@ export class CharacterActor {
    *  feed, sleep, the drag; feedback 2026-12-19): the clip plays round and round, seamlessly, until the next button;
    *  it resolves 'done' when the first round ends and stays the one-shot (the body stands for it) until replaced.
    *  `hold` (the animation graph's clips, AS6): it ends on its last frame, held until the next clip fades in from it
-   *  (or rest() / a gait), so no frame of idle ever shows between two clips of a route (the kneel -> feed -> rise joins). */
-  play(button: string, loop = false, hold = false): Promise<string> {
+   *  (or rest() / a gait), so no frame of idle ever shows between two clips of a route (the kneel -> feed -> rise joins).
+   *  `blendIn` overrides the move's fade (in, and out of what it replaces): a cut from the let-go crouch to the drink. */
+  play(button: string, loop = false, hold = false, blendIn?: number): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }
+    const blend = blendIn ?? move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     const name = move.clip
     let action = this.clips.get(name)
     if (action && move.layer) { // once through over the loop, never stopping the walk or run
@@ -584,6 +598,11 @@ export class CharacterActor {
       return Promise.resolve('done')
     }
     if (!action) return Promise.resolve('refused')
+    if (move.copy) {
+      const key = `${name}#${button}`
+      if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(action.getClip().clone()))
+      action = this.clips.get(key)!
+    }
     if (button === 'hit' && this.pose) this.recoil = 0 // a dragon: knocked back over its fly loop (dragonPose RECOIL)
     const prev = this.oneShot
     if (prev && !this.dead && prev.name === name && prev.action.loop === THREE.LoopRepeat) {
@@ -603,12 +622,16 @@ export class CharacterActor {
       if (!this.clips.has(key)) this.clips.set(key, this.mixer.clipAction(action.getClip().clone()))
       action = this.clips.get(key)!
     }
-    if (this.oneShot) { fadeOutFrom(this.oneShot.action, FADE); this.oneShot.resolve('interrupted') }
+    if (this.oneShot) {
+      // a cut (blendIn given: the let-go crouch into the drink) holds the clip it leaves where it is as it fades,
+      // or it carries on (the release rose 35 cm under the kneel)
+      if (blendIn !== undefined) this.oneShot.action.paused = true
+      fadeOutFrom(this.oneShot.action, blendIn ?? FADE); this.oneShot.resolve('interrupted')
+    }
     const fromSelf = !!this.held && this.held === action // the same clip again (a feed loop's next pass): no fade from nothing
-    if (this.held) { if (this.held !== action) fadeOutFrom(this.held, move.blendIn ?? 0.15); this.held = null } // Get up from lying
+    if (this.held) { if (this.held !== action) fadeOutFrom(this.held, blend); this.held = null } // Get up from lying
     // after die (held by clampWhenFinished) the next clip (a rise, an attack) takes over at full weight
     if (this.dead && name !== 'die') { this.dead = false; this.dying = null; fadeOutFrom(this.clips.get('die'), 0.15) }
-    const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
     const repeat = sameAsLoop || loop
     action.reset().setLoop(repeat ? THREE.LoopRepeat : THREE.LoopOnce, repeat ? Infinity : 1)

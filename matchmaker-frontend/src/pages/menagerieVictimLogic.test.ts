@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { clearShift, heldAt, holdsStill, LEG_CLEAR, VictimShow } from './menagerieVictimLogic'
-import { contactOf, handAnchor, VictimRig } from './menagerieVictim'
+import { contactOf, handAnchor, SWAP_S, VictimRig } from './menagerieVictim'
 import { DRAG, dragQuat, solvePitch } from './fangDragMath'
 import { BUTTONS, figure, handsAt, makeRig, realDrag } from './menagerieVictim.testkit'
 import LETGO from './menagerieLetGo.json'
@@ -199,17 +199,20 @@ describe('step 4 review round 2: the reviewer\'s paths', () => {
       expect(highest).toBeLessThanOrEqual(0.02)
     })
   }
-  it('Drag -> Feed: the body lets go, then he kneels and drinks; once it shows it never moves, its pose neither', () => {
+  it('Drag -> Feed: the body lets go, then he kneels and drinks; once it shows it never moves, its pose holds once its arms are down', () => {
     const actor = figure(false), v = makeRig(realDrag(LETGO.drag.underside), { 'feed-kneel': 'feed', 'feed-rise': 'feed' })
     const neck = actor.getObjectByName('mixamorigNeck')!
     const feed = new THREE.AnimationClip('feed', 1, [new THREE.VectorKeyframeTrack('mixamorigNeck.position', [0, 1], [0, 0, 1.5, 0, 0, 1.5])])
     v.start('hide-drag', 1.3, actor)
     for (const at of LETGO.grip['hide-drag']) { handsAt(actor, at); v.update(1 / 60, actor) }
     v.start('hide-release', 0.367, actor) // the graph's route to Feed: let go, stand, kneel, drink
-    let first: number[] | null = null
+    let first: number[] | null = null, neck0: THREE.Vector3 | null = null
     const watch = () => {
-      if (dragged(v).visible || !v.shown) return
-      const now = [...neckOf(v).toArray(), ...bonesOf(v)]
+      if (!v.shown || v.swapShare === 1) return
+      const n = neckOf(v)
+      if (!neck0) neck0 = n; else expect(n.distanceTo(neck0)).toBeLessThan(1e-6) // its place: from the first frame
+      if (v.armsUp > 0 || v.swapShare > 0) return // step 6 review: the arms come down from over its head (ARMS_S)
+      const now = bonesOf(v)
       if (!first) first = now
       else now.forEach((x, i) => expect(Math.abs(x - first![i])).toBeLessThan(1e-6))
     }
@@ -366,8 +369,10 @@ describe('F6 A3: the dragged body at the hand anchor', () => {
       v.update(RELEASE_S[k] - 0.05, actor)
       expect(dragged(v).visible, k).toBe(true)
       v.update(0.1, actor)
-      expect(dragged(v).visible, k).toBe(false)
       expect(v.gripGap(actor), k).toBe(Infinity)
+      expect(dragged(v).visible, k).toBe(true) // step 6 review: cross-faded into the lying body over SWAP_S
+      v.update(SWAP_S, actor)
+      expect(dragged(v).visible, k).toBe(false)
       v.end(b)
       expect(v.shown, k).toBe(k === 'drop')
       v.hide()
@@ -381,6 +386,7 @@ describe('F6 A3: the dragged body at the hand anchor', () => {
       v.update(RELEASE_S[k] - 0.05, actor)
       const before = new THREE.Box3().setFromObject(dragged(v)).getCenter(new THREE.Vector3())
       v.update(0.1, actor)
+      v.update(SWAP_S, actor) // the cross-fade over (step 6 review)
       v.object.updateMatrixWorld(true)
       let shape!: THREE.Object3D // the lying figure's shape (the 1.7 m box), not the dragged pose
       v.object.traverse((o) => { if ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).geometry as THREE.BoxGeometry).parameters?.width === 1.7) shape = o })

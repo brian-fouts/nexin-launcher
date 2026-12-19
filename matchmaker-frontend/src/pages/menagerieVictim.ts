@@ -16,7 +16,8 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { drainAt, drainBody, neckStain, sinkAt, type DrainU } from './fangBodies'
 import { RELEASE_S, type VictimSpec } from './menagerieLogic'
-import { clearShift, heldAt, VictimShow } from './menagerieVictimLogic'
+import { clearShift, GRAB, heldAt, VictimShow } from './menagerieVictimLogic'
+import { smooth, type XZ } from './menagerieRootPin'
 import { DRAG, dragPose, dragQuat, easeAngle, handAnchor as gripAt, handBones, solvePitch, stepLift, yawOfDir, type DragPose, type Hands } from './fangDragMath'
 
 /** What VictimRig.load reads models with (GLTFLoader; a stub in tests). */
@@ -25,6 +26,12 @@ const V = () => new THREE.Vector3()
 /** How far ahead of the creature the body lies (m): its shins / knees clear the body (feed) and its legs (cover, drop). */
 const AHEAD = { feed: 0.12, cover: 0.32, drop: 0.32 }
 const STAIN_UP = 0.1 // the stain sits on top of the neck, seen from the side and from above
+/** Step 6 review (the let-go popped from the dragged pose, arms overhead, to the lying one in a frame): the two
+ *  cross-fade over SWAP_S, and the lying body's arms come down from over its head to its sides over ARMS_S. */
+export const SWAP_S = 0.3
+export const ARMS_S = 0.6
+/** The grab: the arms go up over the head this long before the hands close on the wrists. */
+const ARMS_UP_S = 0.35
 
 type Bones = Partial<Record<'hips' | 'spine' | 'spine2' | 'neck' | 'head' | 'la' | 'ra' | 'lh' | 'rh' | 'lul' | 'rul' | 'll' | 'rl' | 'lf' | 'rf', THREE.Object3D>>
 const NAMES: [keyof Bones, RegExp][] = [ // Mixamo, or the red deer's rig (WildMesh_3D elk: its neck, head and hind hooves)
@@ -59,7 +66,7 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, dir: THREE.Vector3, k = 
 
 /** A feed / cover clip's contact, in the creature's frame (m): where its mouth (feed) or hands (cover) are lowest,
  *  ahead / to the side of its root, and how far ahead its legs reach at any point of the clip. */
-export type Contact = { ahead: number; side: number; legs: number }
+export type Contact = { ahead: number; side: number; legs: number; hips: number; hipsSide: number }
 const SAMPLES = 24
 
 /** The dragged pose's underside: the lower convex hull of its outline seen from the side (local x, y pairs, by x).
@@ -92,9 +99,10 @@ export function lowest(hull: Float32Array, pitch: number): number {
 
 /** Samples `clip` on the creature off its own mixer (a throwaway mixer, its bones restored after). */
 export function contactOf(actor: THREE.Object3D, clip: THREE.AnimationClip, kind: 'feed' | 'cover'): Contact | null {
-  let head: THREE.Object3D | undefined, lh: THREE.Object3D | undefined, rh: THREE.Object3D | undefined
+  let head: THREE.Object3D | undefined, lh: THREE.Object3D | undefined, rh: THREE.Object3D | undefined, hips: THREE.Object3D | undefined
   const legs: THREE.Object3D[] = []
   actor.traverse((o) => {
+    if (/Hips$/.test(o.name)) hips = o
     if (/Head$/.test(o.name)) head = o; else if (/LeftHand$/.test(o.name)) lh = o; else if (/RightHand$/.test(o.name)) rh = o
     else if (/(UpLeg|Leg|Foot|ToeBase|Toe_End)$/.test(o.name)) legs.push(o)
   })
@@ -110,7 +118,11 @@ export function contactOf(actor: THREE.Object3D, clip: THREE.AnimationClip, kind
     mx.setTime(clip.duration * i / SAMPLES)
     actor.updateMatrixWorld(true)
     const at = kind === 'feed' ? head.getWorldPosition(p) : lh.getWorldPosition(p).add(rh.getWorldPosition(q)).multiplyScalar(0.5)
-    if (at.y < low) { low = at.y; at.sub(root); best = { ahead: at.dot(fwd), side: at.dot(right), legs: 0 } }
+    if (at.y < low) {
+      low = at.y; at.sub(root)
+      const h = hips ? hips.getWorldPosition(q).sub(root) : null // the hips at the contact frame: the cut into it holds them
+      best = { ahead: at.dot(fwd), side: at.dot(right), legs: 0, hips: h ? h.dot(fwd) : 0, hipsSide: h ? h.dot(right) : 0 }
+    }
     for (const l of legs) reach = Math.max(reach, l.getWorldPosition(q).sub(root).dot(fwd))
   }
   act.stop()
@@ -118,6 +130,24 @@ export function contactOf(actor: THREE.Object3D, clip: THREE.AnimationClip, kind
   actor.updateMatrixWorld(true)
   if (best) best.legs = reach
   return best
+}
+
+/** Where the creature's hand anchor is `t` s into `clip` (its frame: ahead of and to the right of its root, m), off its
+ *  own mixer like contactOf: the grab stands him where the let-go's crouch puts his hands on the body's wrists. */
+export function handsOf(actor: THREE.Object3D, clip: THREE.AnimationClip, t: number): { ahead: number; side: number } | null {
+  const hands = handBones(actor)
+  if (!hands) return null
+  const mx = new THREE.AnimationMixer(actor), act = mx.clipAction(clip)
+  act.play()
+  mx.setTime(Math.min(t, clip.duration))
+  actor.updateMatrixWorld(true)
+  const root = actor.getWorldPosition(V())
+  const fwd = V().set(0, 0, 1).applyQuaternion(actor.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize()
+  const at = gripAt(hands, V()).sub(root)
+  act.stop()
+  mx.uncacheRoot(actor)
+  actor.updateMatrixWorld(true)
+  return { ahead: at.dot(fwd), side: at.dot(V().set(fwd.z, 0, -fwd.x)) }
 }
 
 /** The rise out of a feed (the vampire's graph): it ends a drink, never starts one. */
@@ -159,7 +189,7 @@ export class VictimRig {
   private held = false
   /** Where the dragged pose lay when last held (its footprint's centre on the ground, and its feet direction): the
    *  lying body takes its place there when the hands let go (G6: the swap moves the body at most 10 cm). */
-  private letGo = { x: 0, z: 0, dx: 0, dz: 1 }
+  private letGo = { x: 0, z: 0, dx: 0, dz: 1, gx: 0, gz: 0 }
   private hasLetGo = false
   /** The creature's bones this rig reads each frame (found once per creature: no traverse per frame). */
   private bonesOf: THREE.Object3D | null = null
@@ -167,6 +197,17 @@ export class VictimRig {
   private lh: THREE.Object3D | null = null
   private rh: THREE.Object3D | null = null
   private hands: Hands | null = null
+  /** The grab under way (GRAB): the lying body until `grabAt` s in, then the dragged pose in the hands. */
+  private grabbing = false
+  private grabAt = 0
+  /** The dragged pose <-> lying body cross-fade (SWAP_S): `t` s in, toward the hands or toward the ground. */
+  private swap = { t: Infinity, toHeld: false }
+  private mats: { lying: THREE.Material[]; drag: THREE.Material[] } = { lying: [], drag: [] }
+  /** The lying body's upper arms: along its sides (`a`) and over its head as the drag holds them (`o`), and the ease
+   *  between (u 0 = along, 1 = over the head). */
+  private arms = { a: [new THREE.Quaternion(), new THREE.Quaternion()], o: [new THREE.Quaternion(), new THREE.Quaternion()], t: Infinity, dur: 1, delay: 0, from: 0, to: 0, ok: false }
+  /** The lying body's middle on the ground (the camera frames it with the creature). */
+  private centre = V()
 
   private constructor(scene: THREE.Object3D, clips: THREE.AnimationClip[], private spec: VictimSpec, drag?: THREE.Object3D) {
     // the height of its own Menagerie entry, measured standing
@@ -200,6 +241,13 @@ export class VictimRig {
     this.show = new VictimShow(spec.buttons)
     this.drain = drainBody(scene)
     this.body.add(scene, this.stain) // the stain is the body's: it moves and sinks with it
+    // both blend (opacity 1 but for the SWAP_S cross-fade): drawn after the opaque scene, depth still written
+    const mats = (root: THREE.Object3D, out: THREE.Material[]) => root.traverse((o) => {
+      const m = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material : null
+      for (const x of m ? (Array.isArray(m) ? m : [m]) : []) if (!out.includes(x)) { x.transparent = true; out.push(x) }
+    })
+    mats(scene, this.mats.lying)
+    mats(this.dragBody, this.mats.drag)
     this.object.add(this.body)
     this.object.visible = false
     // lay it on the ground, then find which way its feet lie from its neck
@@ -227,6 +275,16 @@ export class VictimRig {
     const was = this.show.kind, wasHeld = this.held && was !== null, wasActive = this.show.active
     const k = this.show.start(button)
     this.object.visible = !!k
+    this.grabbing = false
+    // the grab: the body lies where it is until his hands close on its wrists, then it is in the hands (step 6 review)
+    if (button === GRAB && k === 'drag' && (was === 'drop' || was === 'feed') && this.placed && !this.held && this.lyingGrip()) {
+      this.grabbing = true
+      this.t = 0; this.len = len; this.grabAt = Math.max(0, len - RELEASE_S.drop)
+      this.follow.yaw = NaN; this.follow.phase = 0; this.follow.moving = false
+      this.armsEase(0, 1, ARMS_UP_S, Math.max(0, this.grabAt - ARMS_UP_S))
+      this.stain.visible = false
+      return
+    }
     if (k && !this.owns(button)) { // another clip: a drag lets go at once, a lying body stays as it is
       if (was === 'drag') { this.t = RELEASE_S.drop; this.placed = false; this.held = false }
       return
@@ -273,7 +331,7 @@ export class VictimRig {
   end(button: string) { this.object.visible = !!this.show.end(button) }
 
   /** Any other control (a gait, Stand still, a look): the body is gone at once. */
-  hide() { this.show.hide(); this.object.visible = false }
+  hide() { this.show.hide(); this.object.visible = false; this.grabbing = false; this.endSwap() }
   /** Out through other controls (step 4 review: no pop out): in the hands, or lying after a drop or a feed. */
   get stays() { return this.show.stays }
   /** How drained the body looks (0 fresh .. 1): tests. */
@@ -282,6 +340,65 @@ export class VictimRig {
   keepsOn(control: boolean) { return this.show.keepsOn(control) }
   /** In the hands of a drag (Drag body / Drag hold): leaving it goes through Drop body, so no control hides it. */
   get dragging() { return this.show.kind === 'drag' }
+
+  /** A body lying where it fell or was fed on (not in the hands, not being buried): the grab and a kneel go to it. */
+  get lying(): boolean {
+    const k = this.show.kind
+    return this.object.visible && this.placed && !this.held && !this.grabbing && (k === 'drop' || k === 'feed')
+  }
+
+  /** Where the lying body's wrists are, over its head as the drag holds them (the grip, x / z) and which way its feet
+   *  lie (`fx`, `fz`): from the let-go that laid it, or from the body itself (a fed one). Kept as the let-go for the
+   *  grab, so a grab cut short lays it back exactly there. False with no lying body. */
+  private lyingGrip(): boolean {
+    if (!this.placed || !this.dragMeasure) return false
+    if (!this.hasLetGo) {
+      const a = this.body.rotation.y + this.yaw0, fx = Math.sin(a), fz = Math.cos(a)
+      this.body.updateMatrixWorld(true)
+      const mid = new THREE.Box3().setFromObject(this.body).getCenter(V())
+      const off = V().copy(this.dragMid).applyQuaternion(dragQuat(new THREE.Quaternion(), Math.atan2(-fz, fx), 0))
+      this.letGo.x = mid.x; this.letGo.z = mid.z; this.letGo.dx = fx; this.letGo.dz = fz
+      this.letGo.gx = mid.x - off.x; this.letGo.gz = mid.z - off.z
+      this.hasLetGo = true
+    }
+    return true
+  }
+
+  /** The grab's spot: the lying body's grip (x / z) and its feet direction (fx / fz). False with no body to grab. */
+  grabSpot(out: { x: number; z: number; fx: number; fz: number }): boolean {
+    if (!this.lying || !this.lyingGrip()) return false
+    out.x = this.letGo.gx; out.z = this.letGo.gz; out.fx = this.letGo.dx; out.fz = this.letGo.dz
+    return true
+  }
+
+  /**
+   * Feeding on the lying body (step 6 review: after a drag he knelt where he stood, 50 cm short of it): where his hips
+   * go (x / z, into `out`) for the drink's mouth to come down on its neck, facing as he faces; `clip` is the drink.
+   * The feed's own placement (AHEAD, the clip's contact frame) in reverse. False with no lying body.
+   */
+  feedHips(actor: THREE.Object3D, clip: THREE.AnimationClip, out: XZ): boolean {
+    if (!this.lying || !this.b.neck) return false
+    const ct = contactOf(actor, clip, 'feed')
+    if (!ct) return false
+    actor.updateMatrixWorld(true)
+    const fwd = V().setFromMatrixColumn(actor.matrixWorld, 2).setY(0).normalize(), right = V().set(fwd.z, 0, -fwd.x)
+    this.body.updateMatrixWorld(true)
+    const neck = this.b.neck.getWorldPosition(V())
+    const root = neck.addScaledVector(fwd, -(ct.ahead + AHEAD.feed)).addScaledVector(right, -ct.side)
+    this.placedAt.x = root.x; this.placedAt.z = root.z // Feed again from there: the same body
+    out.x = root.x + fwd.x * ct.hips + right.x * ct.hipsSide
+    out.z = root.z + fwd.z * ct.hips + right.z * ct.hipsSide
+    return true
+  }
+
+  /** The body's middle on the ground (world, `out`) while it is out: in the hands or lying; null otherwise. The camera
+   *  frames it with the creature (step 6 review: it ran off the bottom of the view). */
+  focus(out: THREE.Vector3): THREE.Vector3 | null {
+    const k = this.show.kind
+    if (!this.object.visible || !k || k === 'cover') return null
+    if (this.held) return out.set(this.letGo.x, this.dragBody.position.y, this.letGo.z)
+    return this.placed ? out.copy(this.centre) : null
+  }
 
   /** The body's kind for `button` (undefined: not one of its own). */
   kindOf(button: string) { return this.spec.buttons[button] }
@@ -320,14 +437,20 @@ export class VictimRig {
     const hands = a.setFromMatrixPosition(lh.matrixWorld).add(b.setFromMatrixPosition(rh.matrixWorld)).multiplyScalar(0.5)
     const fwd = c.setFromMatrixColumn(actor.matrixWorld, 2).setY(0).normalize()
     const ground = b.setFromMatrixPosition(actor.matrixWorld).y
-    this.held = heldAt(kind, this.t) && this.dragMeasure !== null
+    const wasHeld = this.held, lyingShown = this.body.visible && this.placed
+    this.held = (this.grabbing ? this.t >= this.grabAt : heldAt(kind, this.t)) && this.dragMeasure !== null
+    // the hands close on a lying body (the grab) or let it go: the two poses cross-fade, never swap in a frame
+    if (this.held && !wasHeld && lyingShown) this.swap = { t: 0, toHeld: true }
+    else if (!this.held && wasHeld && kind !== 'drag') this.swap = { t: 0, toHeld: false }
     this.dragBody.visible = this.held
-    this.body.visible = !this.held && kind !== 'drag' // no dragged pose: nothing in the hands
+    this.body.visible = !this.held && (kind !== 'drag' || this.grabbing) // no dragged pose: nothing in the hands
+    this.swapStep(dt)
     if (this.held) {
       this.dragAt(this.hands ? gripAt(this.hands, g) : g.copy(hands), fwd, ground, dt)
       this.stain.visible = false
       return
     }
+    if (this.grabbing) { this.armsStep(dt); return } // lying where it is, its arms going up for his hands
     if (kind === 'drag') return
     // once: lies still from here on (only the cover's sink moves it)
     const lg = !this.placed && kind !== 'feed' && this.hasLetGo ? this.letGo : null
@@ -335,20 +458,20 @@ export class VictimRig {
       this.placed = true
       this.body.rotation.y = Math.atan2(lg.dx, lg.dz) - this.yaw0
       this.body.position.set(0, ground, 0)
-      this.pose()
-      this.armsAlong(n.set(lg.dx, 0, lg.dz))
+      this.armPoses(n.set(lg.dx, 0, lg.dz))
       this.body.updateMatrixWorld(true)
       const mid = new THREE.Box3().setFromObject(this.body).getCenter(g)
       this.body.position.set(lg.x - mid.x, ground, lg.z - mid.z)
       this.base.copy(this.body.position)
+      this.centre.set(lg.x, ground, lg.z)
+      this.armsEase(1, 0, ARMS_S) // from over its head, as the hands held it, down to its sides
     }
     if (!this.placed) {
       this.placed = true
       this.placedAt.x = actor.position.x; this.placedAt.z = actor.position.z
       this.body.rotation.y = Math.atan2(fwd.x, fwd.z) - this.yaw0
       this.body.position.set(0, ground, 0)
-      this.pose()
-      this.armsAlong(fwd)
+      this.armPoses(fwd)
       this.body.updateMatrixWorld(true)
       const neck0 = (this.b.neck ?? this.body).getWorldPosition(n)
       const root = actor.getWorldPosition(this.s.c2), right = this.s.r.set(fwd.z, 0, -fwd.x)
@@ -358,7 +481,9 @@ export class VictimRig {
       this.body.position.set(at.x - neck0.x + fwd.x * ahead, ground, at.z - neck0.z + fwd.z * ahead)
       this.clearLegs(actor, fwd, ct?.legs)
       this.base.copy(this.body.position)
+      new THREE.Box3().setFromObject(this.body).getCenter(this.centre).setY(ground)
     }
+    this.armsStep(dt)
     if (kind === 'feed' && this.show.active && !this.kneeling && !this.rising) this.fed += dt
     if (kind === 'cover') this.body.position.y = this.base.y - sinkAt(this.t, this.len, this.depth)
     // the drained look over the first half of the feed (fresh at its start, fully drained, hands too, for the second
@@ -389,6 +514,7 @@ export class VictimRig {
     // its footprint's centre on the ground and its feet direction: where the lying body goes at the let-go
     const mid = this.s.n.copy(this.dragMid).applyQuaternion(this.dragBody.quaternion)
     this.letGo.x = at.x + mid.x; this.letGo.z = at.z + mid.z; this.letGo.dx = Math.cos(f.yaw); this.letGo.dz = -Math.sin(f.yaw)
+    this.letGo.gx = at.x; this.letGo.gz = at.z
     this.hasLetGo = true
   }
 
@@ -415,10 +541,78 @@ export class VictimRig {
     if (push > 0) { this.body.position.addScaledVector(fwd, push); this.body.updateMatrixWorld(true) }
   }
 
+  /** The rest pose with both arm poses kept (along its sides, `feet` the feet direction; over its head), left along. */
+  private armPoses(feet: THREE.Vector3) {
+    const b = this.b, q = this.arms
+    this.pose()
+    this.armsAlong(V().copy(feet).negate().setY(0.05).normalize(), 1) // over the head, toward the grip
+    q.o[0].copy(b.la?.quaternion ?? q.o[0]); q.o[1].copy(b.ra?.quaternion ?? q.o[1])
+    this.pose()
+    this.armsAlong(feet)
+    q.a[0].copy(b.la?.quaternion ?? q.a[0]); q.a[1].copy(b.ra?.quaternion ?? q.a[1])
+    q.ok = !!(b.la && b.ra)
+    q.t = Infinity
+  }
+
+  /** Eases the arms from `from` to `to` (0 along, 1 over the head) over `dur` s, `delay` s from now. */
+  private armsEase(from: number, to: number, dur: number, delay = 0) {
+    const q = this.arms
+    if (!q.ok) return
+    q.from = from; q.to = to; q.dur = dur; q.delay = delay; q.t = 0
+    this.armsAt(from)
+  }
+
+  private armsAt(u: number) {
+    const b = this.b, q = this.arms
+    b.la!.quaternion.slerpQuaternions(q.a[0], q.o[0], u)
+    b.ra!.quaternion.slerpQuaternions(q.a[1], q.o[1], u)
+  }
+
+  private armsStep(dt: number) {
+    const q = this.arms
+    if (!q.ok || q.t > q.delay + q.dur) return
+    q.t += dt
+    this.armsAt(q.from + (q.to - q.from) * smooth((q.t - q.delay) / q.dur))
+  }
+
+  /** The cross-fade between the dragged pose and the lying body (SWAP_S): the one going fades out as the other comes. */
+  private swapStep(dt: number) {
+    const w = this.swap
+    if (w.t === Infinity) return
+    w.t += dt
+    if (w.t >= SWAP_S) { this.endSwap(); return }
+    const k = smooth(w.t / SWAP_S), held = w.toHeld ? k : 1 - k
+    for (const m of this.mats.drag) m.opacity = held
+    for (const m of this.mats.lying) m.opacity = 1 - held
+    this.dragBody.visible = true
+    this.body.visible = true
+  }
+
+  private endSwap() {
+    this.swap.t = Infinity
+    for (const m of this.mats.drag) m.opacity = 1
+    for (const m of this.mats.lying) m.opacity = 1
+  }
+
+  /** The cross-fade's share of the dragged pose (0..1; 1 with none under way): tests. */
+  get swapShare(): number {
+    const w = this.swap
+    if (w.t === Infinity) return this.held ? 1 : 0
+    const k = smooth(w.t / SWAP_S)
+    return w.toHeld ? k : 1 - k
+  }
+
+  /** How far the lying body's arms are up over its head (0 along its sides .. 1): tests. */
+  get armsUp(): number {
+    const q = this.arms
+    if (!q.ok || q.t === Infinity) return 0
+    return q.from + (q.to - q.from) * smooth((q.t - q.delay) / q.dur)
+  }
+
   /** Feed and cover: the arms laid along the body toward the feet, so the creature's knees and legs stay clear. */
-  private armsAlong(fwd: THREE.Vector3) {
+  private armsAlong(fwd: THREE.Vector3, k = 0.7) {
     const b = this.b
-    for (const [arm, hand] of [[b.la, b.lh], [b.ra, b.rh]] as const) if (arm && hand) aim(arm, hand, V().copy(fwd).setY(-0.15).normalize(), 0.7)
+    for (const [arm, hand] of [[b.la, b.lh], [b.ra, b.rh]] as const) if (arm && hand) aim(arm, hand, V().copy(fwd).setY(k < 1 ? -0.15 : fwd.y).normalize(), k)
   }
 
   /** The dragged body's grip to the creature's hand anchor (m; Infinity when no dragged body is in the hands): the
