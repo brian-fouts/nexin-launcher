@@ -25,8 +25,9 @@ from .fang_shade import DOOR_LIP
 TOWER_P = 60.0  # towers: ceil(P / 60) + floor(V / 2)
 TOWER_P_KV2 = 24.0  # step 10 A1: when k_V = 2 (H >= 4V), ceil(P / 24) + floor(V / 2): every ring point has >= 3 towers
 # within TOWER_R (night margin M >= 1.2 at L3 wood / L8 stone needs a >= 0.6 k_V^2 archers)
+KV2_MIN_TOWERS = 4  # step 5 review: 4v1-6v1 build at least 4 towers (>= 3 in reach of every ring segment)
 TOWER_IN = 3.5  # towers stand this far inside the ring (the platform sees over the wall)
-RING_TRY = tuple(k / 4 for k in range(-16, 17))  # radius nudges (m): the fewest segments wins, then the nearest
+RING_TRY = tuple(k / 4 for k in range(-16, 17))  # radius nudges (m): the nearest at or past r wins (bot_ring)
 RETRY_S = 20.0  # a plan item whose spot is blocked is tried again after this (x f)
 BUSY_S = 3.0  # ... or after this when someone stands there
 EV_CONE = 25.0  # an evidence piece names the nest area whose spots lie within this of its direction (N11 +-20 deg)
@@ -67,8 +68,11 @@ class BotPlans:
             best = None
             for d in RING_TRY:
                 items = self._ring_at(r + d)
-                if items and (best is None or (len(items), abs(d)) < best[0]):
-                    best = ((len(items), abs(d)), r + d, items)
+                # step 5: the nearest radius at or past the enclosure (the starter torches stand on it); inward only
+                # when nothing outside fits (fewest segments first shrank the 5v1 / 6v1 ring to ~11 m, onto the
+                # storehouse, with no room for the towers)
+                if items and (best is None or (d < 0, abs(d), len(items)) < best[0]):
+                    best = ((d < 0, abs(d), len(items)), r + d, items)
             if best is not None:
                 self._ring = {"R": best[1], "items": best[2]}
         return self._ring
@@ -232,8 +236,10 @@ class BotPlans:
         ps = list(self._players())
         v = sum(1 for p in ps if p.side == self.VAMPIRES_SIDE)
         h = sum(1 for p in ps if p.side == self.HUMANS_SIDE)
-        per = TOWER_P_KV2 if k_v(h, v) >= 2.0 else TOWER_P
-        return math.ceil(2 * math.pi * self.enclosure_r() / per) + v // 2
+        kv2 = k_v(h, v) >= 2.0
+        per = TOWER_P_KV2 if kv2 else TOWER_P
+        n = math.ceil(2 * math.pi * self.enclosure_r() / per) + v // 2
+        return max(KV2_MIN_TOWERS, n) if kv2 else n
 
     def _plan_towers(self, u):
         have = sum(1 for b in self.buildings.values() if b.kind == "tower")

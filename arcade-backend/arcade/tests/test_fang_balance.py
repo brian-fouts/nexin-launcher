@@ -105,7 +105,6 @@ def test_every_seat_mix_has_enough_archers_on_every_ring_point_and_m_at_least_1_
 
 
 @pytest.mark.parametrize("h", [4, 5, 6])
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: bot ring R shrinks to ~11 m at 5v1/6v1 and plan_next places 1 tower", strict=False)
 def test_the_built_k_v_2_plan_puts_3_towers_in_reach_of_every_ring_segment(h):
     """The plan as the bots run it (ring first, then the towers it places), not the even-spacing idealisation."""
     g = seat_game(h, 1)
