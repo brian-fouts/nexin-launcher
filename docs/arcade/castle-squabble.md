@@ -2162,3 +2162,57 @@ otherwise the lobby says why.
 - Balance finding for the game-designer: the seeded bot-only 2 v 2 (600 gold, seed 3) now runs to the 15 min draw
   with both castles at 4000 (fronts reach ~200 from a castle at 3-4 min, then grind; areas full and gold piling up
   after ~5 min). test_castle_troll's gold bound now covers 60-300 s. Not tuned here (one seed, one run).
+
+### Step 2 finding: the walking-pace trench (game-designer, 2026-12-19; math only, at 81f16e21)
+
+Seen: a seeded all-bot 2 v 2 (600 gold, seed 3) draws at 15 min with both castles at 4000. Each front reaches ~200 from
+a castle by minute 3-4 and grinds there; gold piles up after ~5 min. My step 1 brief predicted ~8.4 min. Its item 4 was
+wrong: it kept the castle gun because the gate fights already ran at walking pace. It missed that the march, not the
+gun, had been bringing the attacker's units to the gate together.
+
+**Cause, from the code's numbers.**
+1. **Nothing gathers the attacker any more; everything gathers the defender.** The march's rule (b) made every unit
+   behind its engaged front catch up to it, so a push arrived as one clump. Walking pace spreads a wave out by speed:
+   over the 2920 u gap a Raider arrives at 25 s, a Grunt at 47 s and a Catapult at 65 s, so each kind reaches the gate
+   alone. The defender is gathered by `DEFEND_R` 520 and `RECALL_R` 1000 (every unit on its half closes on the
+   threat) and is 12.7 s from the fight against the attacker's 55.4 s. In steady fighting the units present = flow x
+   time to the fight. At equal flow k a side, the gate holds N - 12.7 k defenders against N - 55.4 k attackers
+   (N <= `UNIT_CAP` 200): at k = 2 units/s, **174 against 89**. Under the square law that is ~3.8x the fighting
+   strength before the gun and towers even shoot.
+2. **The castle gun was sized for the march.** Balance round 1 raised it from 30 dmg / 1.2 s (25 dps) to 120 / 1.0 s
+   plus splash 60 (~360 hp/s on a clump). That was to stop a march push that arrived as one block 11 s after its
+   front broke. Against walking pace, with the defender already 2x up at the gate, it makes the gate hold for good.
+   The front-column towers (230 range from x 937 = 162 in front of the castle, + 40 notice) hold the attacker at
+   ~200 from the castle. **That is the observed line.** The castle is never reached, so both stay at 4000: the HP is
+   not the cause.
+3. **The bounty then flows backwards.** Kills happen at the defender's gate, where the defender wins the trade. So the
+   leader's kills pay the trailer, plus `GUN_BOUNTY`. A lead now shrinks (round 3's 2nβ > 1 snowball reverses), so
+   the fronts swap sides and grind until the time limit.
+4. **Bots do spend.** Above `BOT_RICH` 800 gold a bot decides every 0.25 s, and a full area upgrades its
+   lowest-level spawner (~40-96 gold) each decision. Two bots fill the 180 slots in ~4.5 min, about when the gold
+   started to show. The gold goes into levels, but at `UNIT_CAP` levels can't add units, and a level-up at the
+   wrong gate doesn't break it. Gold that "piles up" is the trench, not a spending bug (test below to be sure).
+
+The only number that changed between the walking-pace W 5050 game that ended in ~6 min (the 2026-12-13 baseline,
+HP 4000, gun 25 dps) and today is the castle gun. Round 3's rule: each doubling of gun capacity adds ~1 min.
+
+**Fix (one number, no speed change, no gold cut):** `CASTLE_GUN = dict(dmg=60, range=300, cd=1.0, atk="normal",
+splash=0)`. That is 60 dps single target, 2.4x the baseline (~1.3 doublings), so **expected median ~7.5 min**, inside
+6-10. The splash goes because splash on a clump was the march-era answer; at walking pace the attacker never clumps.
+`GUN_BOUNTY`, `BOUNTY_SCALE`, income and `CASTLE_HP` 4000 stay (never starve the economy).
+
+**Game-dev (step 3 or 4, same deploy):**
+- castle.py `CASTLE_GUN` as above; the castle panel text and the shot fx read it from `static`; no splash circle in
+  the fx (r 0).
+- pytest: gun dps = 60, splash 0 (a unit 30 from the target takes nothing). The castle panel text is built from `static`.
+- pytest (the spending check): a bot with 1000 gold, a full area and spawners below `MAX_LEVEL` upgrades on every
+  decision, so its gold falls. A bot never holds > 1500 gold for 30 s while it owns a building below `MAX_LEVEL`
+  (a seeded 2 min run, bots only, 20 Hz).
+
+**Done means:**
+1. `CASTLE_GUN` 60 / 1.0 s / no splash ships with the tests above; nothing else changes.
+2. Verifier, Watch-bots at defaults, 10 matches 1 v 1 plus 3 matches 2 v 2 (MATCHLOG):
+   - median 6-10 min, draws <= 20%;
+   - in every match a castle is below 4000 by minute 8.
+3. If the median is > 10 min or draws > 20%: `CASTLE_GUN` dmg 30 (the baseline). If < 6 min: dmg 90. One change,
+   re-check once, then report the numbers to the owner. No speed, W or gold change is ever the fix.
