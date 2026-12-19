@@ -212,7 +212,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   "Texas Hold'em": {
-    next: ['New blinds level-up sound', ],
+    next: ['New blinds level-up sound'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the table'] },
       { date: '2026-12-02', items: ['Disconnected players auto check/fold'] },
