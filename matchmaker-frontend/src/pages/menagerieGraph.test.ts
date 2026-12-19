@@ -194,6 +194,21 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     expect([...r.body.log, ...f.body.log]).not.toContain('gait:walk') // a bolt from standing, no gait while up
   })
 
+  it('art review 9314d451: bear Stand up while walking stops first; wolf Lie -> Gallop gets up (getup) before the gait', async () => {
+    const r = rig(byId('fang-bear'))
+    await r.press('walk')
+    r.trace.length = 0; r.body.log.length = 0
+    await r.press('standup')
+    expect(r.trace.map((x) => x.name)).toEqual(['stand', 'standup'])
+    expect(r.body.log.slice(0, 2)).toEqual(['rest', 'play:standup']) // the walk ends before the rear
+    const w = rig(byId('fang-wolf'))
+    await w.press('lie')
+    w.trace.length = 0; w.body.log.length = 0
+    await w.press('gallop')
+    expect(w.trace.map((x) => x.name)).toEqual(['lie~stand', 'stand', 'gallop'])
+    expect(w.body.log.slice(0, 3)).toEqual(['play:getup', 'rest', 'gait:gallop']) // the gait only once the getup ended
+  })
+
   it('a transition clip\'s own button (AS5 review) plays it the legal way: rear, drop, stand', async () => {
     const r = rig(byId('fang-bear'))
     await r.press('drop')
