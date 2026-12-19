@@ -4654,6 +4654,42 @@ full a129ce4e0d9e, game 1d6780d2a64f, fang-vampire-s3; verify-art listed only th
 Same commit: `feed-kneel` / `feed-rise` in the clip list, fang-vampire-s3 listed again right after fang-vampire,
 POSE_ALLOW's rake entries deleted, fang-vampire and fang-vampire-s3 flagged for the owner.
 
+#### AS6 live review (art-director, 2026-12-19, arcade-frontend e596ccf4): FAIL, the vampire's feed joins pop
+
+How it was checked: one short live pass (muted Chrome, game camera, a seat in a Fang match, two days and two
+nights), then the same routes in a local build of origin/main (Menagerie side + game camera at 15 fps, and a local
+Fang match where the vampire hunts, kills and feeds on a hind).
+
+- Bear Stand up -> Gallop: PASS. Rears for about 1.3 s, forepaws come down in about 0.3 s with the hind feet planted,
+  stands still for a moment, then gallops. No walking on the hind legs. Worst flaw: none seen in the whole take.
+- Bear, boar and wolf Lie -> Gallop and Sleep -> Walk: PASS. The roll is gradual (bear about 0.5 s, wolf 0.6-1.1 s),
+  the body pushes up off the forelegs, and the gait starts only once the animal stands. The old wolf posture fade is gone.
+- Deer Graze -> Flee: PASS. The head lifts over about 0.7 s, then the deer bolts. In the match the hind grazes and
+  walks again with no snap.
+- Vampire Lie down / Sleep -> Get up: PASS. The get-up is one continuous movement (1.5 s), settles, then blends into
+  the run. Worst flaw: about 1 s of standing idle before the run starts in the Menagerie, which is fine.
+- Deaths from moving (vampire, wolf, worker): PASS in the Menagerie; each slows, then falls, with no pop. The vampire's
+  in-game death (burning at dawn) could not be judged: the view went dark at the moment he died.
+- Villager walk -> stop -> build (live): PASS. A smooth walk in and turn, then the hammer comes up.
+- **Vampire Run -> Feed -> Run: FAIL.**
+  - Menagerie, both cameras: one frame pops at each join. When the kneel ends, he snaps back up to an upright kneel
+    for one frame (t=0.93 s), then eases back down over 3 frames. When the feed ends and the rise starts, the same
+    upright flash appears for one frame (t=2.07 s). Likely cause, code: when the via clip finishes, the character
+    fades it out and drops back to rest/idle for a frame before the next clip's fade starts. Fix: the via clip holds
+    its last frame (like a held pose) and the next clip fades in from it. No idle frame between a via and its target.
+  - In the match, the kneel reads fine (he lowers over about 0.3 s, no pop). The rise does not: after the hind is
+    drained he is upright again about 0.1 s later, which reads as a snap. Feed-rise is 0.8 s; it must play at full
+    length when the vampire is standing still. Only cut it short when he is already moving away.
+  - Menagerie only: the victim body vanishes for one frame when the feed ends and again when the demo ends. It must
+    stay put until the demo resets.
+- Not seen (no soldier fired and no butcher worked near the camera in either match; judge in the next review): the
+  soldier's Jog -> Bow, and the butcher's feet spreading in 0.2 s.
+- Seen, not a problem: moving heroes and vampires flicker between idle and move on the server every ~0.3 s, but
+  the run cycle on screen stays continuous.
+
+Next review: the two feed joins in the Menagerie, frame by frame on both cameras, plus one in-game feed where the
+rise is visibly at least 0.6 s.
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
