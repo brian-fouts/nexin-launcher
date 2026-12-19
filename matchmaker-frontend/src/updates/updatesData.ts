@@ -17,14 +17,14 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'Real recorded sounds; no gong or zap1',
+      'Real sounds; better game-start sound',
       'New game: Of Fire and Fang',
       'New card game: Een',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review', 'Menagerie: pause, report the exact frame', 'Sounds page: a menu per game'] },
+      { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review', 'Menagerie: pause, report the exact frame', 'Sounds page: a menu per game', 'Gong and zap1 gone: new sounds'] },
       { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
