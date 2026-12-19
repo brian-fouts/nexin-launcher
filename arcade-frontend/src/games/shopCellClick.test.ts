@@ -91,7 +91,8 @@ const games: { f: string; src: string }[] = (readdirSync(dir) as string[])
   .filter((f: string) => f.endsWith(".ts") && !f.includes(".test.") && !f.includes(".fixture."))
   .map((f: string) => ({ f, src: readFileSync(new URL(f, dir), "utf8") as string }))
   .filter(({ src }: { src: string }) => src.includes("new Shop("));
-const COVERED: Record<string, string[]> = { "flintlock.ts": ["window pointerup"], "castle.ts": ["window pointerup"] };
+const COVERED: Record<string, string[]> = { "flintlock.ts": ["window pointerup"], "castle.ts": ["window pointerup"],
+  "fang.ts": ["window pointerup"] }; // fang: the step 9 box select (fangShopClick.test.ts)
 
 describe("shop games' window / document pointer listeners are all covered by a cell-click test (F2)", () => {
   it("finds the shop games", () => {

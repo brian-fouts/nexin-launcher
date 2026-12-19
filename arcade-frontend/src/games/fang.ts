@@ -103,7 +103,7 @@ export default function fang(c: GameCtx): GameClient {
   const boxEl = document.createElement("div"); // the selection box while dragging (an input outline, not a message)
   boxEl.className = "fang-select-box";
   boxEl.style.cssText = "position:absolute;display:none;pointer-events:none;border:1px solid rgba(216,203,168,.9);background:rgba(216,203,168,.08)";
-  c.canvas.parentElement?.appendChild(boxEl);
+  c.canvas.parentElement?.append(boxEl);
   /** A selection command: F / H on the selected, or G / T / E / Y waiting for its target click (the hint slot asks). */
   const selCmd = (k: "follow" | "unfollow" | Cmd) => {
     if (k === "follow" || k === "unfollow") { const m = sel.act(k); if (m) c.send(m); return; }

@@ -30,3 +30,9 @@ def test_a_fallen_ally_drops_out():
     h1.alive = False
     assert g.view("h0")["al"] == []
     assert unit(g, "h0").kind == fang.HERO
+
+
+def test_a_player_whose_unit_is_gone_is_skipped():
+    g = game(humans=3, vampires=1)
+    del g.units[unit(g, "h2").uid]
+    assert [r[0] for r in g.view("h0")["al"]] == [unit(g, "h1").uid]
