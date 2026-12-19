@@ -67,15 +67,16 @@ export default function Crowd() {
           The goal is {TARGET.count} on screen at {TARGET.fps} fps or more.</p>
       </div>
       <section className="mng-stage">
+        {/* the stats line sits above the view, always one line high (owner rule: nothing over the view) */}
+        <div className="mng-title" data-testid="crowd-stats">
+          {stats && (<>
+            <b className={ok ? 'crowd-ok' : 'crowd-bad'}>{stats.fps.toFixed(0)} fps</b>
+            <span> · {stats.count} {only ? only.name : 'characters'} · {stats.calls} draw calls · {Math.round(stats.triangles / 1000)}k triangles
+              · animate {stats.updateMs.toFixed(1)} ms · draw {stats.renderMs.toFixed(1)} ms</span>
+          </>)}
+        </div>
         <div className="mng-view crowd-view" ref={host}>
           {loading && <div className="mng-loading">{loading}</div>}
-          {stats && (
-            <div className="mng-caption" data-testid="crowd-stats">
-              <b className={ok ? 'crowd-ok' : 'crowd-bad'}>{stats.fps.toFixed(0)} fps</b>
-              <span> · {stats.count} {only ? only.name : 'characters'} · {stats.calls} draw calls · {Math.round(stats.triangles / 1000)}k triangles
-                · animate {stats.updateMs.toFixed(1)} ms · draw {stats.renderMs.toFixed(1)} ms</span>
-            </div>
-          )}
         </div>
         <div className="mng-detail">
           Characters:

@@ -81,6 +81,7 @@ export default function Terrain() {
               {FRAMES.filter((f) => f.group === g).map((f) => (
                 <button key={f.id} className={'mng-pick' + (f.id === frame?.id ? ' on' : '')} onClick={() => pickFrame(f)}>
                   <span>{f.name}{f.review && <em className="mng-flag">Review</em>}</span>
+                  {f.review && <small className="mng-review">{f.review}</small>}
                 </button>
               ))}
             </div>
@@ -91,15 +92,20 @@ export default function Terrain() {
               {PIECES.filter((p) => p.group === g).map((p) => (
                 <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
                   <span>{p.name}{p.review && <em className="mng-flag">Review</em>}</span>
+                  {p.review && <small className="mng-review">{p.review}</small>}
                 </button>
               ))}
             </div>
           ))}
         </aside>
         <section className="mng-stage">
+          {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
+          {(() => { const t = frame ?? piece; return (
+            <div className="mng-title" data-testid="mng-title" title={t.review ? `Review: ${t.review}` : undefined}>
+              <b>{t.name}</b> · <span>{t.blurb}</span>{t.review && <em className="mng-flag">Review</em>}
+            </div>) })()}
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption"><b>{piece.name}</b> · {piece.blurb}{piece.review && <><br /><span className="mng-review">Review: {piece.review}</span></>}</div>
             {/* with the bottom panel (light bar or sliders) the hint is its last line: never side by side, so they can't overlap */}
             {piece.fang && !frame ? (
               <div className="mng-sliders mng-light" role="group" aria-label="Light">
@@ -122,7 +128,6 @@ export default function Terrain() {
             ) : null}
             {frame && (
               <div className="mng-frame">
-                <div className="mng-frame-caption"><b>{frame.name}</b> · {frame.blurb}{frame.review && <><br /><span className="mng-review">Review: {frame.review}</span></>}</div>
                 <iframe title={frame.name} src={frameUrl(frame, toggles, window.location)} />
                 <div className="mng-frame-toggles">
                   {frame.toggles.map((t) => (

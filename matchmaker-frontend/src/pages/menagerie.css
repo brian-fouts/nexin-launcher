@@ -8,7 +8,7 @@
 .mng-search:focus { outline: none; border-color: var(--accent); }
 .mng-list { flex: 1; overflow-y: auto; max-height: calc(100vh - 14rem); padding-right: 4px; }
 .mng-flag { margin-left: 0.4rem; padding: 0 0.3rem; border-radius: 2px; background: var(--warning); color: #000; font-style: normal; font-size: 0.65rem; font-weight: 600; vertical-align: 1px; }
-.mng-pick small.mng-review, .mng-caption .mng-review { color: var(--warning); }
+.mng-pick small.mng-review { color: var(--warning); }
 .mng-none { color: var(--text-dim); font-size: 0.85rem; padding: 0 0.7rem; }
 .mng-pick { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 0.5rem 0.7rem; margin-bottom: 2px;
   background: transparent; border: 0; border-left: 2px solid transparent; color: var(--text); cursor: pointer; border-radius: 2px; font: inherit; }
@@ -20,8 +20,6 @@
 .mng-view canvas { display: block; width: 100% !important; height: 100% !important; }
 .mng-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45);
   color: #fff; font-size: 1rem; z-index: 2; pointer-events: none; }
-.mng-caption { position: absolute; left: 12px; top: 10px; padding: 0.3rem 0.6rem; background: rgba(0, 0, 0, 0.55); border-radius: 3px; font-size: 0.85rem; z-index: 1; }
-.mng-caption span { color: var(--text-muted); }
 /* the Menagerie's name line: one fixed line above the view (never over it), the review note is in the side list */
 .mng-title { flex: none; height: 1.4rem; line-height: 1.4rem; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mng-title span { color: var(--text-muted); }
@@ -84,6 +82,5 @@
 /* a game-drawn (2D) Terrain entry: the game's own preview page in a frame over the 3D view (terrainFrames.ts) */
 .mng-frame { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: #10151c; }
 .mng-frame iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
-.mng-frame-caption { padding: 0.35rem 0.7rem; font-size: 0.85rem; background: rgba(0, 0, 0, 0.55); }
 .mng-frame-toggles { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.4rem 0.7rem; font-size: 0.8rem; background: rgba(0, 0, 0, 0.55); }
 .mng-frame-toggles label { display: flex; align-items: center; gap: 0.35rem; }

@@ -38,14 +38,18 @@ export default function Effects() {
               <button key={e.id} className={'mng-pick' + (e.id === effect.id ? ' on' : '')} onClick={() => pick(e)}>
                 <span>{e.name}{e.review && <em className="mng-flag">Review</em>}</span>
                 {e.usedIn && <small>{e.usedIn}</small>}
+                {e.review && <small className="mng-review">{e.review}</small>}
               </button>
             ))}
           </div>
         </aside>
         <section className="mng-stage">
+          {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
+          <div className="mng-title" data-testid="mng-title" title={effect.review ? `Review: ${effect.review}` : undefined}>
+            <b>{effect.name}</b> · <span>{effect.blurb}</span>{effect.review && <em className="mng-flag">Review</em>}
+          </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption"><b>{effect.name}</b> · {effect.blurb}</div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
           </div>
         </section>

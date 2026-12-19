@@ -108,9 +108,12 @@ export default function Stronghold() {
           ))}
         </aside>
         <section className="mng-stage">
+          {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
+          <div className="mng-title" data-testid="mng-title" title={b.review ? `For review: ${b.review}` : undefined}>
+            <b>{b.name}</b> · <span>{b.blurb}</span>{b.review && <em className="mng-flag">Review</em>}
+          </div>
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
-            <div className="mng-caption"><b>{b.name}</b> · {b.blurb}{b.review && <div className="mng-review">For review: {b.review}</div>}</div>
             <div className="mng-hint">drag to orbit · scroll to zoom</div>
             {live && gameCam && <div className="mng-gamecam" ref={camHost} aria-label="baked sprite at the game camera" />}
           </div>
