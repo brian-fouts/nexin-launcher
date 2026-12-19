@@ -8,6 +8,13 @@ describe('credits', () => {
     const c = all.find((x) => x.what.startsWith('Eric Rigged 001 (Of Fire and Fang'))!
     expect(c.what).toMatch(/Crouch Walking Backwards/); expect(c.what).toMatch(/drag hold/)
   })
+  it('credits every Freesound recording of the Of Fire and Fang ff_* sounds (CC0, step 11 task 3)', () => {
+    const ff = all.filter((c) => c.usedIn === 'Of Fire and Fang' && c.url.startsWith('https://freesound.org/'))
+    expect(ff.length).toBe(32)
+    for (const c of ff) { expect(c.license).toContain('CC0'); expect(c.what).toMatch(/ff_[a-z_]+/) }
+    const clips = new Set(ff.flatMap((c) => c.what.match(/ff_[a-z_]+/g) ?? []))
+    for (const n of ['ff_bell', 'ff_bow_loose', 'ff_hiss', 'ff_burn', 'ff_amb_night', 'ff_dusk', 'ff_torch', 'ff_wolf']) expect(clips).toContain(n)
+  })
   it('every entry says what, who, where from, license and where it is used', () => {
     for (const c of all) {
       expect(c.what && c.by && c.license && c.usedIn).toBeTruthy()

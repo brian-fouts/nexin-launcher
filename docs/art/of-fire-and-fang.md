@@ -1590,6 +1590,23 @@ side 0, night side 1, day, and `torches=1 --pools` on both sides. Shots are in
   2.5 limit, while calls (78-79) and triangles (329k frame, 112k shadow) match the live numbers. Task 8 re-runs on a
   quiet machine, and a shadow pass over 2.5 ms there is a FAIL.
 
+**Built (step 11, task 3 sounds: the clips, artist, 2026-12-19; not wired, not deployed).** The 30 `ff_*` clips are in
+`arcade-frontend/public/sfx/`, cut from 32 CC0 Freesound recordings (licence checked on each sound page) by
+`tools/sfx/ff_set.py` (recipe per clip; `RAW_DIR=<HQ previews> tools/sfx/run.sh ff-build public/sfx`) and measured by
+`tools/sfx/check_ff.py` (`tools/sfx/run.sh ff-check`): all 30 PASS, 548 KB of 700 KB. Rulings the check makes:
+- Loops (`ff_burn` 8 s, `ff_fire_loop` 9 s, `ff_torch` 4 s, `ff_amb_day`/`ff_amb_night` 14 s) wrap with a 0.5 s
+  equal-power cross-fade, so they have no fade-in/out: instead of attack, first sample and tail they pass a seam test
+  (last-to-first jump <= 1.25x the 99.5th-percentile sample step). The wiring loops the whole buffer.
+- `ff_bell` is the one tonal clip: one low tower-bell strike struck 3 times, the mix tuned to A minor pentatonic
+  (strongest partial E3, 0.3 cents; flatness 0.000).
+- Impacts (bow, arrows) get a 70 ms fade-in to meet attack >= 15 ms; everything else 40 ms, after 12 ms of zeros.
+- Creatures pitched darker: bear -1, boar -1.5, wolf -2 (a real dog snarl), hiss -4 semitones (a real cat).
+- `ff_amb_night`: night forest with two distant owl calls (crickets low-passed away, -10 dB) over the day recording's
+  wind (+6 dB, birds cut at 650 Hz).
+Credits: a row per file in `public/sfx/CREDITS.txt`, one entry per recording on /credits. Waveform sheet and check
+table: scratchpad `snd/ff_waveforms.png`, `snd/check_table.txt`. Still open (game-dev, per the brief): the Fang-only
+lazy loader, distance/pan, loops, levels and the muted harness log (Done means 2).
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf

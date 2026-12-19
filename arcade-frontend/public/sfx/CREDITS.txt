@@ -53,3 +53,40 @@ mono 44.1 kHz mp3 96 kbps. Sources (VCSL folder / file):
   ice_level: Vibraphone Soft Vibes_soft_C3, E3, G3, B3 (C-E-G-C chord, slow bloom)
   ice_out: Vibraphone Soft Vibes_soft_B3 then E3
   ice_gameover: Vibraphone Soft Vibes_soft_B3, G3, E3, C3 (falling A-G-E-C)
+
+Of Fire and Fang (ff_*, art step 11 task 3, 2026-12-19; brief docs/art/of-fire-and-fang.md): real field and foley
+recordings from Freesound, every one CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/, checked on each sound
+page). No synthesized sound. Cut from the HQ previews and mastered by arcade-frontend/tools/sfx/ff_set.py (recipe per
+clip in its CLIPS table; re-render: tools/sfx/run.sh ff-build; measured by tools/sfx/check_ff.py). Edits on every
+file: cut, 60 Hz high-pass, low-passed (1.8-3.6 kHz), mono 44.1 kHz, mastered to -20 LUFS (peak <= -3.5 dBFS), mp3
+64 kbps (loops 48 kbps); one-shots get a 12 ms lead-in, a 40 ms fade-in (bow and arrows 70 ms) and a fade-out, loops a 0.5 s seamless end-to-start cross-fade.
+  ff_bell.mp3 (3.40 s, one strike struck 3 times, the mix tuned to A minor pentatonic): "bec low bell solo.wav" by HMTSCCSound, https://freesound.org/people/HMTSCCSound/sounds/554655/ (from 0.00 s); "bec low bell solo.wav" by HMTSCCSound, https://freesound.org/people/HMTSCCSound/sounds/554655/ (from 0.00 s, placed at 0.85 s, -1 dB); "bec low bell solo.wav" by HMTSCCSound, https://freesound.org/people/HMTSCCSound/sounds/554655/ (from 0.00 s, tuned to A minor pentatonic, placed at 1.70 s, -2 dB)
+  ff_bow_loose.mp3 (0.55 s): "Arrow Loose and Flyby" by saturdaysoundguy, https://freesound.org/people/saturdaysoundguy/sounds/394180/ (from 0.00 s)
+  ff_arrow_wood.mp3 (0.45 s): "ARROW_WOOD_IMPACT_SINGLE_ARCHERY_01" by JoeDinesSound, https://freesound.org/people/JoeDinesSound/sounds/534956/ (from 0.05 s)
+  ff_arrow_body.mp3 (0.40 s): "body_hit.wav" by insanity54, https://freesound.org/people/insanity54/sounds/276600/ (from 0.15 s)
+  ff_arrow_ground.mp3 (0.40 s): "Stick into soft dirt.wav" by worthahep88, https://freesound.org/people/worthahep88/sounds/319216/ (from 1.10 s)
+  ff_swing.mp3 (0.35 s): "Swinging staff whoosh (strong) 04.wav" by Nightflame, https://freesound.org/people/Nightflame/sounds/422513/ (from 0.00 s)
+  ff_hit_body.mp3 (0.40 s): "Punch" by danlucaz, https://freesound.org/people/danlucaz/sounds/517744/ (from 0.38 s)
+  ff_claw.mp3 (0.55 s): "Cloth Rips Multiple Fast" by Rudmer_Rotteveel, https://freesound.org/people/Rudmer_Rotteveel/sounds/591526/ (from 3.70 s); "Swinging staff whoosh (strong) 04.wav" by Nightflame, https://freesound.org/people/Nightflame/sounds/422513/ (from 0.00 s, -6 dB)
+  ff_hiss.mp3 (0.80 s): "cat hiss.wav" by patchytherat, https://freesound.org/people/patchytherat/sounds/532225/ (from 2.20 s, pitched -4 semitones)
+  ff_feed.mp3 (1.10 s): "Clothes Rustling 1" by WasabiWielder, https://freesound.org/people/WasabiWielder/sounds/334219/ (from 0.00 s); "Male Gasp 2.wav" by jawbutch, https://freesound.org/people/jawbutch/sounds/344417/ (from 0.00 s, placed at 0.30 s, -2 dB)
+  ff_hurt.mp3 (0.35 s): "Voice_AdultMale_PainGrunts_09.wav" by MrFossy, https://freesound.org/people/MrFossy/sounds/547209/ (from 0.00 s)
+  ff_fall.mp3 (0.90 s): "A body falling to the ground, with leaf crush" by Wigglesworth, https://freesound.org/people/Wigglesworth/sounds/853591/ (from 1.80 s)
+  ff_burn.mp3 (loop, 8.00 s): "In woodfire stove - Sizzling wood 5" by Sadiquecat, https://freesound.org/people/Sadiquecat/sounds/852985/ (from 0.50 s)
+  ff_fire_catch.mp3 (1.20 s): "Waving Torch.wav" by spookymodem, https://freesound.org/people/spookymodem/sounds/249809/ (from 1.60 s)
+  ff_fire_loop.mp3 (loop, 9.00 s): "Fire Crackle and Flames 002" by TheWoodlandNomad, https://freesound.org/people/TheWoodlandNomad/sounds/363092/ (from 11.00 s)
+  ff_torch.mp3 (loop, 4.00 s): "fire crackling loop.wav" by soundofsong, https://freesound.org/people/soundofsong/sounds/650574/ (from 0.20 s)
+  ff_chop.mp3 (0.55 s): "Axe chopping wood" by xkeril, https://freesound.org/people/xkeril/sounds/753925/ (from 1.70 s)
+  ff_stone.mp3 (0.45 s): "Pickaxe #2.wav" by abstraktgeneriert, https://freesound.org/people/abstraktgeneriert/sounds/233630/ (from 0.20 s)
+  ff_water.mp3 (0.60 s): "bucket_splash.mp3" by minian89, https://freesound.org/people/minian89/sounds/195955/ (from 0.00 s)
+  ff_build.mp3 (0.75 s): "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/173941/ (from 0.10 s); "wood hammer, gavel, knock, pound, jury, court.mp3" by JohnsonBrandEditing, https://freesound.org/people/JohnsonBrandEditing/sounds/173941/ (from 1.00 s, placed at 0.33 s, -2 dB)
+  ff_batter.mp3 (1.30 s): "door wood old heavy kick open good impact 1 with rattle 1 without.wav" by kyles, https://freesound.org/people/kyles/sounds/452609/ (from 0.00 s, pitched -2 semitones); "Wood Creak Single V10" by Rudmer_Rotteveel, https://freesound.org/people/Rudmer_Rotteveel/sounds/506665/ (from 0.00 s, placed at 0.25 s, -5 dB)
+  ff_wall_break.mp3 (2.40 s): "SFX_wood_cracking.wav" by EricsSoundschmiede, https://freesound.org/people/EricsSoundschmiede/sounds/669457/ (from 0.60 s)
+  ff_bear.mp3 (2.20 s): "Bear Angry Growl" by celldroid, https://freesound.org/people/celldroid/sounds/763026/ (from 2.50 s, pitched -1 semitones)
+  ff_boar.mp3 (1.40 s): "Pig_Grunts_Snorts_Breathing_Hackney_City_Farm.wav" by tompallant, https://freesound.org/people/tompallant/sounds/257858/ (from 3.10 s, pitched -1.5 semitones)
+  ff_wolf.mp3 (1.20 s): "Dog Growling Snarling Grumbling" by qubodup, https://freesound.org/people/qubodup/sounds/122183/ (from 6.60 s, pitched -2 semitones)
+  ff_deer.mp3 (0.80 s): "Deer barking.m4a" by Spamanator, https://freesound.org/people/Spamanator/sounds/569926/ (from 2.90 s)
+  ff_amb_day.mp3 (loop, 14.00 s): "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s)
+  ff_amb_night.mp3 (loop, 14.00 s): "Forest At Night Ambience" by fribergmusic2024, https://freesound.org/people/fribergmusic2024/sounds/719558/ (from 2.00 s, -10 dB); "Forest Wind Birds Tree Mastered" by szegvari, https://freesound.org/people/szegvari/sounds/520537/ (from 0.30 s, +6 dB, low-passed at 650 Hz: wind only, the birds cut)
+  ff_dawn.mp3 (3.00 s): "Rooster crow" by jsbarrett, https://freesound.org/people/jsbarrett/sounds/200339/ (from 1.25 s)
+  ff_dusk.mp3 (6.00 s): "Cooper Creek 20160313_014852 solitary wolf howl very clear.wav" by betchkal, https://freesound.org/people/betchkal/sounds/500646/ (from 0.80 s)

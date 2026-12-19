@@ -1,0 +1,110 @@
+"""Measure the Of Fire and Fang (ff_*) clips against the step 11 sound targets (docs/art/of-fire-and-fang.md task 3,
+arcade-sounds.md targets 1-5 and 7; the scale/flatness rule 6 only for the tonal ff_bell).
+
+Run: tools/sfx/run.sh ff-check [DIR]   (python3 check_ff.py DIR; default public/sfx)
+Prints one row per ff_* clip and the total size, then RESULT: PASS / FAIL (exit code 1 on FAIL).
+
+Loops (ff_set.CLIPS loop flag) play end-to-start without a gap, so instead of attack / first sample / tail they must
+wrap without a seam: the jump from the last sample to the first is no bigger than 1.25x the clip's 99.5th-percentile
+sample-to-sample step.
+"""
+import os
+import sys
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_soft as cs  # noqa: E402
+from ff_set import A_MINOR_PENTA, CLIPS  # noqa: E402
+
+TONAL = {"ff_bell"}
+LIMITS = {
+    "lufs": (-22.0, -18.0), "peak_max": -3.0, "peak_min": -12.0, "attack_min_ms": 15.0, "tail_max": -60.0,
+    "hf_max": 0.05, "flat_T": 0.15, "cents": 25.0, "size_max": 128 * 1024, "total_max": 700 * 1024,
+    "len_max": 6.5, "loop_len_max": 20.0, "kbps_max": 64.0, "loop_kbps_max": 48.0,
+}
+
+
+def seam_ok(x):
+    step = np.abs(np.diff(x))
+    return abs(x[-1] - x[0]) <= 1.25 * np.percentile(step, 99.5)
+
+
+def measure(x, name):
+    m = cs.measure(x, "skimmer", "N")  # game/kind only pick the scale for the note column; re-done below for the bell
+    m["note"], m["cents"] = cs.scale_cents(m["freq"], A_MINOR_PENTA)
+    m["seam"] = seam_ok(x)
+    return m
+
+
+def problems(m, name, fmt=None, size=None):
+    L = LIMITS
+    length, loop = CLIPS[name][0], CLIPS[name][1]
+    bad = []
+    if fmt is not None:
+        if fmt["codec"] != "mp3" or fmt["channels"] != 1 or fmt["rate"] != cs.SR:
+            bad.append("format")
+        if fmt["kbps"] > (L["loop_kbps_max"] if loop else L["kbps_max"]) + 1:
+            bad.append("bitrate")
+    if size is not None and size > L["size_max"]:
+        bad.append("size")
+    if m["len"] > min(L["loop_len_max"] if loop else L["len_max"], length + 0.05):
+        bad.append("length")
+    if not L["lufs"][0] <= m["lufs"] <= L["lufs"][1]:
+        bad.append("lufs")
+    if m["peak"] > L["peak_max"] or m["peak"] < L["peak_min"]:
+        bad.append("peak")
+    if loop:
+        if not m["seam"]:
+            bad.append("seam")
+    else:
+        if m["attack"] < L["attack_min_ms"]:
+            bad.append("attack")
+        if m["first"] >= 1 / 32768:
+            bad.append("first")
+        if m["tail"] > L["tail_max"]:
+            bad.append("tail")
+    if m["hf"] > L["hf_max"]:
+        bad.append("hf")
+    if name in TONAL:
+        if m["flat"] > L["flat_T"]:
+            bad.append("flat")
+        if abs(m["cents"]) > L["cents"]:
+            bad.append("scale")
+    return bad
+
+
+def main(sfx_dir):
+    cpath = os.path.join(sfx_dir, "CREDITS.txt")
+    credits = open(cpath).read() if os.path.exists(cpath) else ""
+    print(f"{'file':16} {'loop':4} {'kB':>5} {'kbps':>4} {'len s':>5} {'LUFS':>6} {'peak':>6} {'atk ms':>6} "
+          f"{'tail':>6} {'HF %':>5} {'flat':>5} {'partial':>14} {'cents':>6}  result")
+    total, failed = 0, 0
+    for name in CLIPS:
+        path = os.path.join(sfx_dir, name + ".mp3")
+        if not os.path.exists(path):
+            print(f"{name:16} MISSING")
+            failed += 1
+            continue
+        size = os.path.getsize(path)
+        total += size
+        fmt = cs.probe(path)
+        m = measure(cs.decode(path), name)
+        bad = problems(m, name, fmt, size)
+        if name + ".mp3" not in credits:
+            bad.append("credits")
+        failed += bool(bad)
+        loop = CLIPS[name][1]
+        tail = "seam" if loop and m["seam"] else f"{m['tail']:6.0f}"
+        print(f"{name:16} {'loop' if loop else '':4} {size / 1024:5.1f} {fmt['kbps']:4.0f} {m['len']:5.2f} "
+              f"{m['lufs']:6.1f} {m['peak']:6.1f} {m['attack']:6.1f} {tail:>6} {m['hf'] * 100:5.2f} {m['flat']:5.3f} "
+              f"{m['freq']:9.1f}Hz {m['note']:>3} {m['cents'] if name in TONAL else float('nan'):6.1f}  "
+              f"{'PASS' if not bad else 'FAIL ' + ','.join(bad)}")
+    ok_total = total <= LIMITS["total_max"]
+    print(f"total {total / 1024:.1f} KB of {LIMITS['total_max'] // 1024} KB: {'PASS' if ok_total else 'FAIL'}")
+    print("RESULT: " + ("PASS" if not failed and ok_total else f"FAIL ({failed} clips)"))
+    return 0 if not failed and ok_total else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "public/sfx"))

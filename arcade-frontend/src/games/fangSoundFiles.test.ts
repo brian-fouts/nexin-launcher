@@ -1,0 +1,33 @@
+// Of Fire and Fang's own recorded sound set (ff_*, step 11 task 3): every clip of the brief is in public/sfx, credited,
+// within the 700 KB budget, and none is in the global FILES list every game fetches on unlock (Fang loads its own).
+// @ts-ignore: Node builtins (vitest runs in Node; the app has no @types/node)
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const audioSrc = readFileSync(new URL("../audio.ts", import.meta.url), "utf8");
+const filesList = audioSrc.slice(audioSrc.indexOf("export const FILES"), audioSrc.indexOf("];", audioSrc.indexOf("export const FILES")) + 2);
+
+const DIR = new URL("../../public/sfx/", import.meta.url);
+const CLIPS = ("ff_bell ff_bow_loose ff_arrow_wood ff_arrow_body ff_arrow_ground ff_swing ff_hit_body ff_claw ff_hiss ff_feed "
+  + "ff_hurt ff_fall ff_burn ff_fire_catch ff_fire_loop ff_chop ff_stone ff_water ff_build ff_batter ff_wall_break "
+  + "ff_bear ff_boar ff_wolf ff_deer ff_amb_day ff_amb_night ff_dawn ff_dusk ff_torch").split(" ");
+
+describe("Fang sound files", () => {
+  const files = readdirSync(DIR).filter((f) => f.startsWith("ff_"));
+  it("has exactly the brief's clips as mono mp3 files", () => {
+    expect(files.sort()).toEqual(CLIPS.map((c) => c + ".mp3").sort());
+  });
+  it("stays within 700 KB together", () => {
+    const total = files.reduce((s, f) => s + statSync(new URL(f, DIR)).size, 0);
+    expect(total).toBeLessThanOrEqual(700 * 1024);
+  });
+  it("credits every clip with its Freesound CC0 source", () => {
+    const credits = readFileSync(new URL("CREDITS.txt", DIR), "utf8");
+    for (const c of CLIPS) expect(credits).toMatch(new RegExp(`\\b${c}\\.mp3 \\([^)]*\\): "[^"]+" by \\S+, https://freesound\\.org/people/`));
+    expect(credits).toMatch(/Of Fire and Fang \(ff_\*[\s\S]*CC0 1\.0/);
+  });
+  it("is not fetched by every game (not in the global FILES)", () => {
+    expect(filesList).toMatch(/"whoosh1"/);
+    expect(filesList).not.toMatch(/"ff_/);
+  });
+});
