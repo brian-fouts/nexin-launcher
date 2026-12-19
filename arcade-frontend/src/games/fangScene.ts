@@ -22,7 +22,7 @@ import { HEMI_UNITS, POOLED_LIGHTS, SUN_UNITS, TORCH, poolLights } from "../art/
 import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
-  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, SLEEP_ONCE, guardClip, sleepTurn, propBones, setWeapon, soldierClip, type Weapon, NV, ONE_SHOT, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
+  CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, MODELS, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
   STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
@@ -32,6 +32,8 @@ import { sunScene } from "./fangSun";
 import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { AnimFsm } from "../art/animGraph";
+import { animStep, deerGait, graphOf, isMoving, playsOnce, viaGaps, wantOf, STEP } from "./fangAnim";
 import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
 
 export const MAP = mapData as any;
@@ -167,8 +169,9 @@ interface Actor {
   code: number; w?: Weapon; props: ReturnType<typeof propBones>;
   /** frame time (ms) of his last ATTACKING row (the sword guard between slashes: guardClip) */
   atk: number;
-  /** the vampire's sleep turn (lie-down / get-up: sleepTurn) */
-  sp: number; spEnd: number;
+  /** AS4: the unit's animation state machine (its kind's graph), the via states its model lacks (a plain fade), the
+   *  deer's gait by speed */
+  fsm: AnimFsm; gaps: Uint8Array; gait: string;
   model: string; x: number; z: number; mats: THREE.Material[]; hide: number; uHide: HideU | null; dye: string;
   /** F4: the chopper's draw offset from its server spot to its stand at a trunk (game metres, eased) */
   ox: number; oy: number;
@@ -702,7 +705,7 @@ export class FangScene {
       if (dye) this.dyeCache.apply(root, dye); // heroes: player colour; villagers: the village cloth (art 5.1)
       const pools = this.groundMat?.userData.pools as GroundPools | undefined;
       if (pools) root.traverse((o) => { const me = o as THREE.Mesh; if (me.isMesh) (Array.isArray(me.material) ? me.material : [me.material]).forEach((x) => addPools(x, pools)); }); // lit by the pools like the ground (art-director 6a)
-      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, sp: 0, spEnd: 0, seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
+      const a: Actor = { root, mixer: new THREE.AnimationMixer(root), clips: m.clips, clip: "", kind: u.kind, code: u.code ?? u.kind, w: u.w, props: u.kind === KIND.soldier ? propBones(root) : null, atk: -Infinity, fsm: new AnimFsm(graphOf(u.kind)), gaps: viaGaps(graphOf(u.kind), (c) => m.clips.has(c)), gait: "walk", seen: 0, model: name, x: NaN, z: NaN, mats: [], hide: 0, uHide: null, dye, ox: 0, oy: 0, have: "", px: NaN, py: NaN, spd: 0 };
       setWeapon(a.props, u.w); // F2b: only his weapon's prop bone at scale 1 (a no-op on a GLB without prop bones)
       if (u.kind === KIND.vampire) { // its own material copies with the scorch uniform (made with the actor: compiled before any burn, R4)
         const bu: ScorchU = { uScorch: { value: 0 } }, done = new Map<THREE.Material, THREE.Material>(), anchors: THREE.Object3D[] = [];
@@ -816,8 +819,8 @@ export class FangScene {
 
   /** Plays `name` (or its fallback) on a; `rate` is the fixed rate, `speed` the unit's drawn speed (m/s): a moving clip
    *  with a native speed plays at strideRate instead (feet planted, no stride on the spot). */
-  private play(a: Actor, name: string, rate = 1, speed = -1, fade = 0.25) {
-    if (a.clip !== name) {
+  private play(a: Actor, name: string, rate = 1, speed = -1, fade = 0.25, once = false, restart = false, atEnd = false) {
+    if (a.clip !== name || restart) {
       const has = (n: string) => a.clips.has(n);
       const have = a.kind === KIND.soldier ? soldierClip(has, name, a.w) : clipOrFallback(has, name); // F2b: <clip>_<w> first
       const clip = have ? a.clips.get(have) : undefined;
@@ -825,9 +828,11 @@ export class FangScene {
       const prev = a.have ? a.mixer.existingAction(a.clips.get(a.have) ?? clip) : null;
       const act = a.mixer.clipAction(clip);
       act.reset();
-      if (ONE_SHOT.has(name) || SLEEP_ONCE.has(name)) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // attack, shoot, hit, die: once
+      if (once) { act.setLoop(THREE.LoopOnce, 1); act.clampWhenFinished = true; } // the graph's once states (attack, hit, die, get-up ...)
+      else { act.setLoop(THREE.LoopRepeat, Infinity); act.clampWhenFinished = false; }
       act.play();
-      if (prev && prev !== act) prev.crossFadeTo(act, fade, false);
+      if (atEnd) act.time = clip.duration; // K1: a body first seen lies in its end pose (no fall it never saw)
+      if (prev && prev !== act) { if (fade > 0) prev.crossFadeTo(act, fade, false); else prev.stop(); }
       a.clip = name;
       a.have = have!;
     }
@@ -942,18 +947,26 @@ export class FangScene {
       const [sx, sz] = toScene(ux, uy);
       if (!(Math.abs(sx - a.x) < 0.05 && Math.abs(sz - a.z) < 0.05)) { a.x = sx; a.z = sz; this.casters++; } // actors cast (SH8)
       a.root.position.set(sx, ground(ux, uy), sz);
-      let clip = clipFor(u.kind, u.state);
-      if (u.kind === KIND.vampire) clip = sleepTurn(a, clip, a.clips, now, 1000 * (viewer.timeFactor ?? 1)); // lie-down / get-up, once
-      const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up") ? sleepFacing(u.x, u.y, this.nests) : null;
-      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
+      const tf = viewer.timeFactor ?? 1;
+      const spd = trackSpeed(a, ux, uy, dt);
+      let want = clipFor(u.kind, u.state);
+      if ((u.kind === KIND.stag || u.kind === KIND.hind) && want === "walk") want = a.gait = deerGait(a.gait, spd / tf); // AS4: deer gait by speed
       if (u.kind === KIND.soldier) { // F2b: a sword soldier in a fight holds guard_sword between slashes
         if (u.state === STATE.attacking) a.atk = now;
-        clip = guardClip(clip, u.w, (now - a.atk) / 1000, viewer.timeFactor ?? 1);
+        want = guardClip(want, u.w, (now - a.atk) / 1000, tf);
       }
       const dr = u.kind === KIND.vampire ? this.drag.vampire(u, dt) : null; // F6 G3: drag / hold / turn, or the let-go
-      const spd = trackSpeed(a, ux, uy, dt);
-      if (dr) this.play(a, dr.clip, dr.rate, -1, DRAG_FADE);
-      else this.play(a, clip, clipRate(a.model, clip) / (viewer.timeFactor ?? 1), spd); // stride follows the drawn speed
+      if (dr) want = dr.clip;
+      // AS4: the row is the goal; the graph picks the legal way there (get up before running, a death at once, K1 snap)
+      const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
+      const g = a.fsm.g, dur = cur ? cur.getClip().duration : 0;
+      const s = animStep(a.fsm, a.gaps, this.frameNo, wantOf(g, want), now / 1000, tf, isMoving(want), cur ? cur.time : 0, !cur || cur.time >= dur - 1e-3);
+      const clip = g.clips[g.clip[s]], fsmRate = a.fsm.rate, changed = a.fsm.changed;
+      const fade = changed ? a.fsm.fade : dr ? DRAG_FADE : 0.25;
+      const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;
+      a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
+      if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
+      else this.play(a, clip, clipRate(a.model, clip) / tf * fsmRate, spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
       if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);

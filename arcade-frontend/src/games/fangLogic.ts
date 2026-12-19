@@ -662,39 +662,7 @@ export function dyeFor(kind: number, model: string, playerColour: string | undef
 /** Clip playback rates so feet match the ground at game speed (no foot slide): clip speed -> unit speed.
  *  fang-hero run 2.86 m/s at 3.0 (x1.05); fang-vampire run 4.94 m/s at 4.5 (x0.91). */
 export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94 };
-/** The vampire's sleep turns (art 6.1: lie-down ~2.7 s once, ends in the sleep pose; get-up ~2.7 s once, ends in
- *  idle): played once each, so entering and leaving sleep never snaps through a 0.25 s blend from idle. */
-export const SLEEP_ONCE = new Set(["lie-down", "get-up"]);
-/** Clips that cut a get-up short (a normal crossfade): the body must go where the server moves it, never lag it. */
-const SLEEP_CUTS = new Set(["walk", "run", "hide-drag", "die"]);
-/** Per-actor sleep turn: sp 0 awake, 1 lying down, 2 asleep, 3 getting up; spEnd the turn's end (ms). */
-export interface SleepTurn { sp: number; spEnd: number }
-/** The clip a vampire plays for `clip` (clipFor), with the sleep turns between: entering `sleep` plays lie-down once
- *  then loops sleep, leaving it plays get-up once then the next clip; a move (SLEEP_CUTS) cuts get-up short. A turn the
- *  model lacks is skipped (today's blend). `msPerS`: frame ms per clip second (1000 x the time factor). Mutates `s`
- *  only; no allocation. */
-export function sleepTurn(s: SleepTurn, clip: string, clips: ReadonlyMap<string, { duration: number }>, now: number, msPerS = 1000): string {
-  if (clip === "sleep") {
-    if (s.sp === 0 || s.sp === 3) {
-      const c = clips.get("lie-down");
-      if (!c) { s.sp = 2; return clip; }
-      s.sp = 1; s.spEnd = now + c.duration * msPerS;
-    }
-    if (s.sp === 1 && now < s.spEnd) return "lie-down";
-    s.sp = 2;
-    return clip;
-  }
-  if (s.sp === 1 || s.sp === 2) {
-    const c = clips.get("get-up");
-    if (!c || SLEEP_CUTS.has(clip)) { s.sp = 0; return clip; }
-    s.sp = 3; s.spEnd = now + c.duration * msPerS;
-  }
-  if (s.sp === 3) {
-    if (now < s.spEnd && !SLEEP_CUTS.has(clip)) return "get-up";
-    s.sp = 0;
-  }
-  return clip;
-}
+/** The vampire's sleep turns (lie-down / get-up, art 6.1) and every other transition: the unit's AnimFsm (fangAnim.ts, AS4). */
 export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${clip}`] ?? 1;
 
 /** Native ground speed (m/s at playback 1) of each moving clip, per body: the planted foot's median speed, measured

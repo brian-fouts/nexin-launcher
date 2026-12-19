@@ -3626,6 +3626,16 @@ AS4. **Game client** (game-dev; arcade-frontend). `fangScene.play()` asks the ac
     kind for a row sequence (sleeping -> moving plays get-up compressed, never sleep -> run; attacking bear -> moving
     plays no rear; dead row never leaves die), K1 test (a unit first seen moving starts in run, no get-up), alloc
     test extended, the existing fangSleepTurn / fangStride / fangDrag tests updated.
+    **Built (2026-12-19, game-dev):** `fangAnim.ts` compiles the human / vampire / deer / game-beast graphs once
+    (AG3); every frame `animStep` gives the actor's FSM its row (clipFor, then the deer gait by drawn speed with 10%
+    hysteresis, `guardClip`, the drag's clip) via `observe` (K1: first sight, fog re-entry and an off-screen return
+    snap, a body seen first lies in its end pose), and `play()` plays the state's clip with the FSM's fade and rate
+    (2.5x while the unit already moves, cut after 0.4 s x the time factor; a death never waits). A via clip a model
+    lacks is passed as a plain fade. `sleepTurn` / `SLEEP_ONCE` / `fangSleepTurn.test.ts` retired (the turns are graph
+    edges). Graph data: soldier `shoot` is a once state from idle, `hide-cover` a loop, the ritual plays its own name
+    (clipOrFallback stands in feed). `FangBeastView` steps the beast graph (stand / walk / attack / death; the library
+    still picks the gait from the velocity); a creature alive after dead is re-made (no dead -> stand edge). Tests
+    `fangAnim.test.ts` (row sequences per kind, K1, alloc scan, AG1 bench 60 units x 1000 frames, I2b).
 AS5. **Transition art** (artist; matchmaker-frontend + arcade-frontend, deploy after each piece). The AS2 list:
     beast drop-to-fours (and a get-up if AS2 rules the fade too soft) as code-made curves on the procedural rig in
     `fangBeastClips.ts` (shared copy); any GLB transition clip (e.g. `feed-rise`) via the Mixamo / art pipeline,

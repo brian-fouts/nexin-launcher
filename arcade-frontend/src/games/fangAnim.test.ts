@@ -1,0 +1,162 @@
+// AS4 (plan "Animation state graphs", docs/arcade/of-fire-and-fang.md; cto AG1-AG7): the game's rows through each
+// kind's AnimFsm, frame by frame as fangScene.draw runs them (replaces fangSleepTurn.test.ts: the sleep turns are
+// graph edges now). Clip clocks are simulated: a once-clip ends after its length / the rate the FSM asks for.
+import { describe, expect, it } from "vitest";
+import { AnimFsm, COMPRESS, CUT_S } from "../art/animGraph";
+import { GRAPHS, STEP, animStep, beastWant, deerGait, graphOf, isMoving, playsOnce, viaGaps, wantOf } from "./fangAnim";
+import { KIND } from "./fangLogic";
+
+/** fang-vampire's clip lengths (s, menagerie art audit) and the others the runs touch. */
+const DUR: Record<string, number> = { "lie-down": 2.73, "get-up": 2.73, sleep: 6.9, idle: 5, run: 1, walk: 1.3, feed: 1.07, attack: 2.43, die: 2, "hide-release": 0.37, graze: 10.67, "graze-up": 0.6, shoot: 2.07 };
+
+type Frame = { s: string; rate: number; snapped: boolean };
+/** Runs one unit: `wants` one clipFor name a frame (dt apart), `gone` frames it is out of the view (not drawn). */
+function sim(kind: number, wants: string[], o: { dt?: number; tf?: number; has?: (c: string) => boolean; gone?: Set<number> } = {}): Frame[] {
+  const g = graphOf(kind), f = new AnimFsm(g), gaps = viaGaps(g, o.has ?? ((c) => c in DUR));
+  const dt = o.dt ?? 0.1, tf = o.tf ?? 1;
+  let t = 0, ct = 0, done = false;
+  const out: Frame[] = [];
+  wants.forEach((want, i) => {
+    t += dt;
+    if (o.gone?.has(i)) return;
+    const s = animStep(f, gaps, i, wantOf(g, want), t, tf, isMoving(want), ct, done);
+    if (f.changed) { ct = 0; done = false; }
+    out.push({ s: g.names[s], rate: f.rate, snapped: STEP.snapped });
+    ct += (dt * f.rate) / tf;
+    const len = DUR[g.clips[g.clip[s]]] ?? 1;
+    if (playsOnce(g, s)) done = ct >= len; else ct %= len;
+  });
+  return out;
+}
+const rep = (c: string, n: number) => Array<string>(n).fill(c);
+const runs = (xs: Frame[]) => xs.reduce<[string, number][]>((r, x) => (r.length && r[r.length - 1][0] === x.s ? r[r.length - 1][1]++ : r.push([x.s, 1]), r), []);
+const names = (xs: Frame[]) => runs(xs).map((r) => r[0]);
+
+describe("vampire: sleep turns are graph edges (was sleepTurn)", () => {
+  it("idle -> sleep: lie-down once (its 2.73 s), then the sleep loop", () => {
+    expect(runs(sim(KIND.vampire, [...rep("idle", 3), ...rep("sleep", 40)]))).toEqual([["idle", 3], ["lie-down", 28], ["sleep", 12]]);
+  });
+
+  it("sleep -> idle: get-up once, then idle; a ritual waits for the get-up too", () => {
+    expect(names(sim(KIND.vampire, [...rep("sleep", 40), ...rep("idle", 35)]))).toEqual(["sleep", "get-up", "idle"]);
+    expect(runs(sim(KIND.vampire, [...rep("sleep", 30), ...rep("ritual", 35)])).slice(-3)).toEqual([["get-up", 28], ["idle", 1], ["ritual", 6]]);
+  });
+
+  it("sleeping -> moving (AG7): the get-up plays compressed (2.5x), cut after 0.4 s x the time factor; never sleep -> run", () => {
+    for (const tf of [1, 2]) {
+      const fr = sim(KIND.vampire, [...rep("sleep", 20), ...rep("run", 20)], { tf, dt: 0.05 });
+      expect(names(fr)).toEqual(["sleep", "get-up", "run"]);
+      const up = fr.filter((x) => x.s === "get-up");
+      expect(up.every((x) => x.rate === COMPRESS)).toBe(true);
+      expect(up.length * 0.05).toBeLessThanOrEqual(CUT_S * tf + 0.05 + 1e-9);
+    }
+  });
+
+  it("a death never waits (mid get-up) and a dead row never leaves die", () => {
+    const fr = sim(KIND.vampire, [...rep("sleep", 20), ...rep("idle", 3), ...rep("die", 30)]);
+    expect(names(fr)).toEqual(["sleep", "get-up", "die"]);
+    expect(fr.findIndex((x) => x.s === "die")).toBe(23);
+  });
+
+  it("feed kneel / rise: a model without the AS5 clips fades straight in and out (no stand-in clip)", () => {
+    const fr = sim(KIND.vampire, [...rep("idle", 2), ...rep("feed", 10), ...rep("idle", 3)], { has: (c) => c in DUR && c !== "feed-kneel" && c !== "feed-rise" });
+    expect(names(fr)).toEqual(["idle", "feed", "idle"]);
+    const withClips = sim(KIND.vampire, [...rep("idle", 2), ...rep("feed", 20), ...rep("idle", 20)], { has: () => true });
+    expect(names(withClips)).toEqual(["idle", "idle~feed", "feed", "feed~idle", "idle"]);
+  });
+
+  it("drag: hold -> run lets go first (hide-release), never drag -> run", () => {
+    expect(names(sim(KIND.vampire, [...rep("hide-drag", 5), ...rep("hide-drag-hold", 5), ...rep("hide-release", 10), ...rep("run", 5)])))
+      .toEqual(["hide-drag", "hide-drag-hold", "hide-release", "idle", "run"]);
+    expect(names(sim(KIND.vampire, [...rep("hide-drag", 5), ...rep("run", 10)], { dt: 0.05 }))).toEqual(["hide-drag", "hide-release", "idle", "run"]);
+  });
+});
+
+describe("K1 (AG4): only what this viewer saw", () => {
+  it("a unit first seen moving starts in run (no get-up), with no fade", () => {
+    const fr = sim(KIND.vampire, rep("run", 5));
+    expect(names(fr)).toEqual(["run"]);
+    expect(fr[0].snapped).toBe(true);
+  });
+
+  it("seen again after fog: it snaps to its row (asleep when it left, running now: no get-up it never saw)", () => {
+    const fr = sim(KIND.vampire, [...rep("idle", 2), ...rep("sleep", 38), ...rep("run", 10)], { gone: new Set([40, 41, 42]) });
+    expect(names(fr)).toEqual(["idle", "lie-down", "sleep", "run"]);
+    expect(names(sim(KIND.vampire, rep("sleep", 3)))).toEqual(["sleep"]); // first seen asleep: asleep (no lie-down it never saw)
+    expect(fr[40].snapped).toBe(true);
+  });
+
+  it("a body first seen lies dead at once (snap into die, the scene shows its end pose)", () => {
+    const fr = sim(KIND.villager, rep("die", 3));
+    expect(fr[0]).toEqual({ s: "die", rate: 1, snapped: true });
+  });
+});
+
+describe("humans, deer and beasts", () => {
+  it("soldier: shoot and attack from idle; a moving soldier stops first", () => {
+    expect(names(sim(KIND.soldier, [...rep("run", 3), ...rep("shoot", 30)]))).toEqual(["run", "idle", "shoot"]);
+    expect(names(sim(KIND.soldier, [...rep("idle", 3), ...rep("guard", 3), ...rep("attack", 3)]))).toEqual(["idle", "guard", "attack"]);
+  });
+
+  it("deer: gait by speed with 10% hysteresis; Flee from Graze lifts the head first", () => {
+    expect(deerGait("walk", 1.9)).toBe("walk");
+    expect(deerGait("walk", 2.3)).toBe("run");
+    expect(deerGait("run", 1.9)).toBe("run"); // inside the band: no flicker
+    expect(deerGait("run", 1.7)).toBe("walk");
+    expect(deerGait("run", 5.2)).toBe("gallop");
+    expect(deerGait("gallop", 4.2)).toBe("gallop");
+    expect(deerGait("gallop", 3.9)).toBe("run");
+    expect(names(sim(KIND.stag, [...rep("graze", 20), ...rep("gallop", 20)], { dt: 0.05 }))).toEqual(["graze", "graze~idle", "idle", "gallop"]);
+  });
+
+  it("beasts: attacking -> moving plays no rear (the game graph has none); a dead row stays dead", () => {
+    const g = GRAPHS.beast, f = new AnimFsm(g), gaps = viaGaps(g, () => true);
+    const seen: string[] = [];
+    const rows = [...rep("attack", 5), ...rep("walk", 5), ...rep("death", 5), ...rep("death", 5)];
+    rows.forEach((r, i) => {
+      const want = beastWant(r === "death", r === "attack", r === "walk");
+      animStep(f, gaps, i, want, i * 0.1, 1, r === "walk", 0, true);
+      if (seen[seen.length - 1] !== g.names[f.s]) seen.push(g.names[f.s]);
+    });
+    expect(seen).toEqual(["attack", "stand", "walk", "death"]);
+    expect(Object.keys(g.ids).sort()).toEqual(["attack", "death", "stand", "walk"]);
+  });
+});
+
+describe("budgets (cto AG1, AG2; I2b)", () => {
+  it("AG2: animStep, deerGait and the scene's per-frame block allocate nothing (source scan)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const src: string = readFileSync(new URL("./fangAnim.ts", import.meta.url), "utf8");
+    for (const fn of ["export function animStep", "export function deerGait", "export function wantOf", "export function isMoving"]) {
+      const body = src.slice(src.indexOf(fn), src.indexOf("\n}\n", src.indexOf(fn)));
+      expect(body.length, fn).toBeGreaterThan(40);
+      expect(body.replace(/^export function[^\n]*\n/, ""), fn).not.toMatch(/new |=>|`|\{ *\w+:|\.map\(|\.filter\(/);
+    }
+    const scene: string = readFileSync(new URL("./fangScene.ts", import.meta.url), "utf8");
+    const block = scene.slice(scene.indexOf("      const tf = viewer.timeFactor ?? 1;"), scene.indexOf("      if (u.uid === viewer.uid && viewer.side === VAMPIRES)"));
+    expect(block).toContain("animStep(a.fsm, a.gaps, this.frameNo");
+    expect(block).not.toMatch(/new |`|=> |\.map\(|\.filter\(|\[\]/);
+  });
+
+  it("AG1: 60 units x 1000 frames of mixed rows <= 20 ms (prints; asserts 40 ms, I2b), best of 5", () => {
+    const kinds = [KIND.vampire, KIND.villager, KIND.soldier, KIND.stag, KIND.hero];
+    const units = Array.from({ length: 60 }, (_, i) => { const g = graphOf(kinds[i % 5]); return { g, f: new AnimFsm(g), gaps: viaGaps(g, () => false) }; });
+    const cycle = ["sleep", "run", "idle", "feed", "walk", "die", "attack", "graze"];
+    const ids = units.map((u) => cycle.map((c) => wantOf(u.g, c)));
+    const moving = cycle.map(isMoving);
+    let best = Infinity;
+    for (let round = 0; round < 5; round++) {
+      units.forEach((u) => u.f.snap(u.g.entry, 0));
+      const t0 = performance.now();
+      for (let fr = 0; fr < 1000; fr++) {
+        const k = (fr >> 6) % cycle.length;
+        for (let i = 0; i < 60; i++) animStep(units[i].f, units[i].gaps, fr, ids[i][(k + i) % cycle.length], fr / 60, 1, moving[(k + i) % cycle.length], (fr % 30) / 30, (fr & 15) === 0);
+      }
+      best = Math.min(best, performance.now() - t0);
+    }
+    console.log(`AG1 (game): 60 units x 1000 frames ${best.toFixed(2)} ms (budget 20 ms; ${(best / 1000).toFixed(4)} ms a frame, budget 0.05)`);
+    if (best > 20) console.warn(`AG1 (game): over the 20 ms budget (${best.toFixed(2)} ms)`);
+    expect(best).toBeLessThanOrEqual(40);
+  });
+});

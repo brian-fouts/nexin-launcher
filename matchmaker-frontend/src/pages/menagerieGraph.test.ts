@@ -84,7 +84,7 @@ describe('graph per character kind (AS3)', () => {
 
   it('each kind keeps the states its design needs', () => {
     const has = (id: string, ...names: string[]) => expect(Object.keys(graphOf(byId(id)).ids)).toEqual(expect.arrayContaining(names))
-    has('fang-vampire', 'idle', 'walk', 'run', 'lie-down', 'sleep', 'get-up', 'feed', 'ritual', 'idle~feed', 'feed~idle',
+    has('fang-vampire', 'idle', 'walk', 'run', 'lie-down', 'sleep', 'get-up', 'feed', 'idle~feed', 'feed~idle',
       'hide-drag', 'hide-drag-hold', 'hide-release', 'hide-cover', 'attack', 'hit', 'die')
     has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
     has('fang-soldier-sword', 'guard', 'attack')

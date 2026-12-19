@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { bakeOf, beastUrl, resetBakes } from "../art/fangBeasts";
-import { FAR_M, FangBeastView, VIEW_MARGIN, animateNow, beastClip, beastLook, beastOf } from "./fangBeastView";
+import { FAR_M, FangBeastView, VIEW_MARGIN, animateNow, beastCall, beastLook, beastOf } from "./fangBeastView";
 import { KIND, MODELS, STATE } from "./fangLogic";
 
 const pub = (url: string) => new URL("../../public" + url, import.meta.url);
@@ -32,18 +32,28 @@ describe("Of Fire and Fang creatures' assets", () => {
   });
 });
 
-describe("Of Fire and Fang creatures' clips in the game (art 8.2)", () => {
-  it("a body plays die once (its end pose at once when first drawn as a body), stands again if revived", () => {
-    expect(beastClip(STATE.dead, false, null, false)).toBe("die");
-    expect(beastClip(STATE.drained, false, null, true)).toBe("die-now");
-    expect(beastClip(STATE.sinkingDrained, true, "death", false)).toBeNull();
-    expect(beastClip(STATE.idle, true, null, false)).toBe("stand");
+describe("Of Fire and Fang creatures' clips in the game (art 8.2, AS4 via the beast graph)", () => {
+  it("a body plays die once (its end pose at once when it snapped there: first seen as a body), then nothing", () => {
+    expect(beastCall("death", true, false, false, null)).toBe("die");
+    expect(beastCall("death", true, true, false, null)).toBe("die-now");
+    expect(beastCall("death", false, false, true, "death")).toBeNull();
+    expect(beastCall("stand", true, true, false, null)).toBeNull(); // no stand call: the dead -> stand edge is gone (a new life is re-made)
   });
 
   it("an attacking creature attacks again each time the last attack ends (melee range, in place)", () => {
-    expect(beastClip(STATE.attacking, false, null, false)).toBe("attack");
-    expect(beastClip(STATE.attacking, false, "attack", false)).toBeNull();
-    expect(beastClip(STATE.moving, false, null, false)).toBeNull();
+    expect(beastCall("attack", true, false, false, "attack")).toBe("attack");
+    expect(beastCall("attack", false, false, false, null)).toBe("attack");
+    expect(beastCall("attack", false, false, false, "attack")).toBeNull();
+    expect(beastCall("walk", true, false, false, null)).toBeNull();
+  });
+
+  it("the view routes through the FSM and re-makes a creature alive after dead (source)", async () => {
+    // @ts-ignore: a Node builtin (vitest runs in Node; the app has no @types/node)
+    const { readFileSync } = await import("node:fs");
+    const src: string = readFileSync(new URL("./fangBeastView.ts", import.meta.url), "utf8");
+    expect(src).toContain("(o.dead && !isBody(u.state))");
+    expect(src).not.toMatch(/play\("stand"\)/);
+    expect(src).toContain("o.fsm.forget(); continue;");
   });
 });
 

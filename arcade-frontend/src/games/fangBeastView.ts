@@ -3,7 +3,11 @@
 // files (those don't exist): `beastUrl` is the only address a creature asks for.
 import * as THREE from "three";
 import { Beast, type BeastKind, type BeastLook } from "../art/fangBeasts";
+import { AnimFsm } from "../art/animGraph";
+import { GRAPHS, STEP, animStep, beastWant } from "./fangAnim";
 import { STATE, isBody, isDrained, toScene, yawOf, type UnitRow } from "./fangLogic";
+
+const NO_GAPS = new Uint8Array(GRAPHS.beast.n);
 
 const KIND_BEAST: Record<number, BeastKind> = { 7: "bear", 8: "boar", 9: "wolf" };
 /** The bake a creature row wears (null: not a creature). */
@@ -11,14 +15,13 @@ export const beastOf = (kind: number): BeastKind | null => KIND_BEAST[kind] ?? n
 /** The look a creature row shows: a drained carcass, enchanted (the view's "en", K2) or plain. */
 export const beastLook = (u: UnitRow, en: ReadonlySet<number>): BeastLook => isDrained(u.state) ? "drained" : en.has(u.uid) ? "enchanted" : "plain";
 
-/** The clip a creature row asks for this frame (art 8.2), given whether it already lies dead (`dead`) and what it is
- *  playing (`action`): a body plays die once (at once to the end pose when it was a body before it was ever drawn:
- *  `fresh`), a body that is no longer one stands up, and an attacking creature hooks/swipes again each time the last
- *  attack ends (melee range: the clips stay in place). Pure (tests). */
-export function beastClip(state: number, dead: boolean, action: string | null, fresh: boolean): "die" | "die-now" | "stand" | "attack" | null {
-  if (isBody(state)) return dead ? null : fresh ? "die-now" : "die";
-  if (dead) return "stand";
-  return state === STATE.attacking && !action ? "attack" : null;
+/** AS4: what a creature's FSM state asks of its Beast this frame (art 8.2): die once (at once to the end pose when it
+ *  snapped there: first seen as a body), hook / swipe again each time the last attack ends (melee range: the clips stay
+ *  in place), else nothing (the library picks stand / the gait from the velocity). A body never stands up again: a row
+ *  alive after dead is a new life (the view re-makes the creature, a snap). Pure (tests). */
+export function beastCall(state: string, changed: boolean, snapped: boolean, dead: boolean, action: string | null): "die" | "die-now" | "attack" | null {
+  if (state === "death") return dead ? null : snapped ? "die-now" : "die";
+  return state === "attack" && (changed || !action) ? "attack" : null;
 }
 
 /** cto RV4 (F1): a creature is animated only inside the camera frustum + this margin (NDC), ... */
@@ -35,7 +38,7 @@ export function animateNow(ndc: THREE.Vector3, far2: number, acc: number): "off"
 }
 
 /** A creature's own vectors (made once with it, never per frame: cto RV4 / A1). */
-type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fresh: boolean };
+type One = { kind: BeastKind; beast: Beast | null; last: THREE.Vector3; at: THREE.Vector3; v: THREE.Vector3; acc: number; seen: boolean; dead: boolean; fsm: AnimFsm; n: number };
 const NDC = new THREE.Vector3();
 const ZERO = new THREE.Vector3();
 
@@ -54,7 +57,7 @@ export class FangBeastView {
       const kind = beastOf(u.kind);
       if (!kind) continue;
       let o = this.ones.get(u.uid);
-      if (!o || o.kind !== kind) { if (o) this.drop(u.uid); o = this.make(u, kind); }
+      if (!o || o.kind !== kind || (o.dead && !isBody(u.state))) { if (o) this.drop(u.uid); o = this.make(u, kind); } // AS4: no dead -> stand edge
       o.seen = true;
       const b = o.beast;
       if (!b) continue;
@@ -62,18 +65,20 @@ export class FangBeastView {
       const at = o.at.set(sx, this.ground(u.x, u.y), sz);
       const look = beastLook(u, en);
       if (b.look !== look) b.set(look);
-      const clip = beastClip(u.state, o.dead, b.animal.state.action, o.fresh);
-      o.fresh = false;
-      if (clip === "die" || clip === "die-now") { o.dead = true; b.die(clip === "die-now"); }
-      else if (clip === "stand") { o.dead = false; void b.animal.play("stand"); }
-      else if (clip === "attack") void b.animal.play("attack");
       o.acc += dt;
       if (camera) {
         const when = animateNow(NDC.copy(at).project(camera), focus ? at.distanceToSquared(focus) : 0, o.acc);
         b.animal.object.visible = when !== "off";
-        if (when === "off") { o.last.copy(at); o.acc = 0; continue; } // out of view: no mixer, no animal update
+        if (when === "off") { o.last.copy(at); o.acc = 0; o.fsm.forget(); continue; } // out of view: no mixer, no FSM (F1: snaps on re-entry)
         if (when === "wait") continue;
       }
+      // AS4: the row is the goal on the beast graph (a death never waits; first sight snaps: K1)
+      const action = b.animal.state.action;
+      const s = animStep(o.fsm, NO_GAPS, o.n++, beastWant(isBody(u.state), u.state === STATE.attacking, u.state === STATE.moving),
+        performance.now() / 1000, 1, u.state === STATE.moving, 0, !action);
+      const call = beastCall(GRAPHS.beast.names[s], o.fsm.changed, STEP.snapped, o.dead, action);
+      if (call === "die" || call === "die-now") { o.dead = true; b.die(call === "die-now"); }
+      else if (call === "attack") void b.animal.play("attack");
       const step = o.acc;
       o.acc = 0;
       const v = isBody(u.state) ? o.v.copy(ZERO) : o.v.copy(at).sub(o.last).divideScalar(Math.max(step, 1e-3));
@@ -87,7 +92,7 @@ export class FangBeastView {
 
   private make(u: UnitRow, kind: BeastKind): One {
     const [sx, sz] = toScene(u.x, u.y);
-    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), at: new THREE.Vector3(), v: new THREE.Vector3(), acc: 0, seen: true, dead: false, fresh: true };
+    const o: One = { kind, beast: null, last: new THREE.Vector3(sx, this.ground(u.x, u.y), sz), at: new THREE.Vector3(), v: new THREE.Vector3(), acc: 0, seen: true, dead: false, fsm: new AnimFsm(GRAPHS.beast), n: 0 };
     this.ones.set(u.uid, o);
     Beast.create(kind, { position: o.last.clone(), heading: yawOf(u.a), ground: (x, z) => this.ground(x, -z) }).then((b) => {
       if (this.dead || this.ones.get(u.uid) !== o) { b.dispose(); return; }
