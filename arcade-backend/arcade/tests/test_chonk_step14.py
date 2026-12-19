@@ -1,6 +1,6 @@
 """Chonk Sticks feedback 2026-12-17 step 14 (docs/feedback-2026-12-17.md; balance brief in docs/arcade/chonk-sticks.md
 "Balance brief: tps feedback 2026-12-17"; CTO K5/K6): Bouncy's capped reach and per-bounce falloff, the Bloodletter's
-bleed, the bullseye table. Live checks on the engine (the math and prices are in test_chonk_items.py)."""
+bleed. Live checks on the engine (the math and prices are in test_chonk_items.py)."""
 import math
 import random
 import time
@@ -59,7 +59,7 @@ def a_hook_after(g, a, nb):
 
 
 @pytest.mark.parametrize("nb", range(7))
-def test_bouncy_hook_damage_and_bullseye_window_fall_per_bounce(nb):
+def test_bouncy_hook_damage_falls_per_bounce(nb):
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
     give(g, a, "bouncy")
@@ -67,30 +67,23 @@ def test_bouncy_hook_damage_and_bullseye_window_fall_per_bounce(nb):
     soft = 0.75 ** nb
     assert ch.bouncy_falloff(BZ, nb) == pytest.approx(soft)
     b.hp = ch.HP
-    g._plain_hit(h, a, b, close=99.0)  # a plain hit: 35 x 0.75^b (damages before armor, none here)
+    g._plain_hit(h, a, b)  # a plain hit: 35 x 0.75^b (damages before armor, none here)
     assert ch.HP - b.hp == pytest.approx(ch.HOOK_DMG * soft)
     print(f"after {nb} bounces: {ch.HP - b.hp:.1f} damage")  # 35, 26, 20, 15, 11, 8, 6
-    w = g.bullseye_window(a, b) * soft
-    b.hp = ch.HP
-    g._plain_hit(h, a, b, close=w * 1.02)  # just outside the shrunk window: a hit, not a bullseye
-    assert b.alive and b.hp < ch.HP
-    b.hp = ch.HP
-    g._plain_hit(h, a, b, close=w * 0.98)
-    assert not b.alive  # inside it: a bullseye
 
 
 def test_plain_hooks_keep_full_damage_after_bounces():
     g = game()
     a, b = g.chonks["a"], g.chonks["b"]
     h = a_hook_after(g, a, 3)
-    g._plain_hit(h, a, b, close=99.0)
+    g._plain_hit(h, a, b)
     assert ch.HP - b.hp == pytest.approx(ch.HOOK_DMG)
 
 
 # ---- Bloodletter (D5, K6) ----
 def drag(g, a, v, until_home=True, each=None):
     """a hooks v (straight across), then the drag runs (each(h) every tick while v is the cargo)."""
-    h = throw(g, a, v.x, v.y + 15)  # (15 off its centre: a plain hit, not a bullseye)
+    h = throw(g, a, v.x, v.y + 15)
     for _ in range(300):
         if h["cargo"] == v.pid or h not in g.hooks:
             break
@@ -167,20 +160,6 @@ def test_no_bleed_on_a_teammates_rescue_or_a_shielded_chonk():
     b.shield, hp = 5.0, b.hp
     g.step(DT)
     assert b.hp == hp
-
-
-# ---- bullseye (D4): BULLSEYE stays 7; the table ----
-def test_bullseye_table():
-    assert ch.BULLSEYE == 7
-    rows = [("chonk 0 vs chonk 0, no upgrades", ec.BASE, ec.BASE, 0, 0, 0.175),
-            ("chonk 0, hitbox 10, vs chonk 0", ec.build(hitbox=10), ec.BASE, 0, 0, 0.133),
-            ("chonk 3 vs chonk 3", ec.BASE, ec.BASE, 3, 3, 0.265),
-            ("chonk 0 vs armor 20", ec.BASE, ec.build(armor=20), 0, 0, 0.088)]
-    for name, att, tgt, ac, tc, want in rows:
-        p = ec.p_bullseye(att, tgt, ac, tc)
-        print(f"D4 P(bullseye | hit) {name}: {100 * p:.1f}%")
-        assert p == pytest.approx(want, abs=0.001), name
-    assert 0.15 <= ec.p_bullseye(ec.BASE, ec.BASE) <= 0.20  # the band at chonk 0 vs chonk 0
 
 
 def test_bots_may_carry_the_bloodletter():

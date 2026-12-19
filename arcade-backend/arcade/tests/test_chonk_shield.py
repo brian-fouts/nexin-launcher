@@ -102,7 +102,7 @@ def test_being_dragged_by_a_teammate_keeps_it():
 
 
 def hook_at(g, o, v):
-    """o throws straight through v's center (a bullseye line); returns after the hook reaches v."""
+    """o throws straight through v's center (dead centre); returns after the hook reaches v."""
     o.shield = 0
     o.x, o.y = ch.RIVER_R + o.r + 5, v.y
     o.ax, o.ay = v.x, v.y
@@ -111,28 +111,31 @@ def hook_at(g, o, v):
     g._throw(o)
     for _ in range(90):
         g._hooks(DT)
-        if any(f["k"] in ("block", "bullseye", "hit") for f in g.fx):
+        if any(f["k"] in ("block", "hit") for f in g.fx):
             break
 
 
-def test_a_shielded_chonk_takes_no_hook_bullseye_or_drag():
+def test_a_shielded_chonk_takes_no_hook_or_drag():
     g = game()
     a, b = left_right(g)
     a.x, a.y = ch.RIVER_L - a.r - 5, 150  # (a lane clear of the fountain)
     hp = a.hp
     hook_at(g, b, a)
     kinds = [f["k"] for f in g.fx]
-    assert "block" in kinds and "bullseye" not in kinds and "hit" not in kinds
+    assert "block" in kinds and "hit" not in kinds
     assert a.alive and a.hp == hp and a.dragged_by is None and g.score == [0, 0]
 
 
-def test_unshielded_the_same_hook_is_a_bullseye():
+def test_unshielded_a_dead_centre_hook_deals_plain_hook_damage():
+    # feedback 2026-12-19 step 15 (owner 9f9e2e5c): no instant kill for a centre hit, just the hook's damage
     g = game()
     a, b = left_right(g)
     a.shield = 0
     a.x, a.y = ch.RIVER_L - a.r - 5, 150
+    hp = a.hp
     hook_at(g, b, a)
-    assert not a.alive and any(f["k"] == "bullseye" for f in g.fx)
+    assert a.alive and a.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, b, a))
+    assert [f["k"] for f in g.fx].count("hit") == 1
 
 
 def test_no_chomp_and_no_damage_of_any_kind_while_shielded():
@@ -142,7 +145,7 @@ def test_no_chomp_and_no_damage_of_any_kind_while_shielded():
     h = {"cargo": a.pid, "o": b.pid}
     g._land(h, b)
     assert a.hp == a.max_hp and not any(f["k"] == "chomp" for f in g.fx)
-    for how in ("hook", "far", "chomp", "bullseye"):
+    for how in ("hook", "far", "chomp", "headshot"):
         g._damage(b, a, 999, how=how)
     assert a.alive and a.hp == a.max_hp and b.kills == 0
 
@@ -235,7 +238,7 @@ def test_an_order_from_before_dying_does_not_walk_you_on_respawn():
     a.shield = 0
     g.command(a.pid, {"mx": 0, "my": 0, "ax": 0, "ay": 0, "gx": 20, "gy": 100, "queue": False})
     assert a.route
-    g._damage(b, a, 0, how="bullseye")
+    g._damage(b, a, 0, how="headshot")
     assert not a.alive and a.route == []
     a.respawn = 0.01
     run(g, 0.2)

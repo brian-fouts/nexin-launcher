@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_TEXT, HEADSHOT_TIP, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast,
+  HEADSHOT_COLOR, HEADSHOT_TEXT, HEADSHOT_TIP, HEADSHOT_TIP_ID, HeadshotTip, SERIF, headshotToast,
   headshotTextY, killToast, teammateDragsEnemy, victimToast,
 } from "./chonkHeadshotLogic";
 import { SHIELD_COLOR } from "./chonkShieldLogic";
@@ -26,13 +26,20 @@ describe("Chonk Sticks headshot text (step 7 Done means 4)", () => {
     expect(headshotToast({ by: "Ann", with: "Bo", v: "Cy" })).toBe("Ann + Bo HEADSHOT Cy");
     expect(headshotToast({ by: "Ann", v: "Cy" })).toBe("Ann HEADSHOT Cy");
   });
-  it("no emoji in HEADSHOT or BULLSEYE, in the fx text, the toasts or anywhere in chonk.ts", async () => {
-    for (const t of [HEADSHOT_TEXT, BULLSEYE_TEXT, headshotToast({ by: "a", v: "b", with: "c" }), bullseyeToast({ by: "a", v: "b" })]) {
+  it("no emoji in HEADSHOT, in the fx text, the toasts or anywhere in chonk.ts", async () => {
+    for (const t of [HEADSHOT_TEXT, headshotToast({ by: "a", v: "b", with: "c" })]) {
       expect(EMOJI.test(t)).toBe(false);
     }
     const src = await source("chonk.ts");
     expect(src).not.toContain("🎯");
-    for (const line of src.split("\n").filter((l) => /BULLSEYE|HEADSHOT|bullseye|headshot/.test(l))) expect(EMOJI.test(line), line).toBe(false);
+    for (const line of src.split("\n").filter((l) => /HEADSHOT|headshot/.test(l))) expect(EMOJI.test(line), line).toBe(false);
+  });
+  // feedback 2026-12-19 step 15 (owner 9f9e2e5c; CK1): the centre-hit instant kill is gone from the client too
+  it("no centre-hit kill anywhere in the Chonk client or the arcade's game info", async () => {
+    const word = new RegExp("bull" + "seye", "i");
+    for (const f of ["chonk.ts", "chonkHeadshotLogic.ts"]) expect(word.test(await source(f)), f).toBe(false);
+    const { GAMES } = await import("../info");
+    expect(word.test(JSON.stringify(GAMES.find((g) => g.slug === "chonk-sticks")))).toBe(false);
   });
   it("is system serif in a colour of its own", () => {
     expect(SERIF).toMatch(/serif$/);

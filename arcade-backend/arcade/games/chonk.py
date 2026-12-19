@@ -1,7 +1,6 @@
 """Chonk Sticks: team hook-shot arena (docs/arcade/chonk-sticks.md).
 Two teams of chonks on either bank of a river. Throw your hook-on-a-stick (click) to drag an enemy over to your
-side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Bullseye (center hit) =
-instant kill. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
+side and chomp them. Every kill makes you chonkier: bigger, longer hook, but slower. Hook a teammate to rescue them, hook the river snacks for power-ups, and hooks that collide clang."""
 import json
 import math
 import zlib
@@ -64,7 +63,6 @@ FIGHT_RANGE = RIVER_W + BANK // 2
 # HOOK_R 13 -> 18 (3b): a slow hook is easier to dodge; the bigger hook pays some of that back
 HOOK_SPEED, HOOK_RANGE, HOOK_R, HOOK_CD = HOOK_SPEED_BASE, HOOK_LENGTH[0], 18, 2.6
 HOOK_DMG, CHOMP_DMG = 35, 30
-BULLSEYE = 7  # hit within this of the center = instant kill
 MAX_CHONK = 6
 # owner 2026-12-11: "invincible for 5 seconds after spawning or until taking a non-shop action"
 RESPAWN, SHIELD = 3.0, 5.0
@@ -115,7 +113,6 @@ BOT_GUESS_TRIP = 4.0
 ARMOR_FLOOR = 0.4  # a hit never drops below this share of its raw damage
 HOOK_R_CAP = 43  # hook radius incl. the big snack (3b: HOOK_R 18 + hitbox 20 = 43; was 38)
 BIG_SNACK_R = 13  # big snack adds this to the hook radius (was x2)
-BULLSEYE_ARMOR = 0.025  # bullseye window x (1 - this x armor level)
 # the shop (plan 2026-12-08 step 5): one stall per bank in the middle of its outer edge (Left team: left edge, Right
 # team: right edge). Solid to walk into (hooks fly over it); usable only very close: your body within SHOP_REACH of it.
 # Round 2 step 5 review 3: the solid rect is the stall's whole drawn footprint (the model's 36 u counter plus the
@@ -178,7 +175,7 @@ ITEMS = {
     "backhook": {
         "name": "Backhook", "kind": "permanent", "price": 400, "charges": 1, "cap": 1, "cd": 0.0, "effect": "backhook",
         "text": "Your empty returning hook catches the first chonk it touches: drag + chomp, no hook damage.",
-        "params": {"hook_dmg": 0.0, "bullseye": False, "headshot": False, "rescues": True, "per_throw": 1},
+        "params": {"hook_dmg": 0.0, "headshot": False, "rescues": True, "per_throw": 1},
     },
     "bouncy": {
         "name": "Bouncy hook", "kind": "permanent", "price": 350, "charges": 1, "cap": 1, "cd": 0.0, "effect": "bouncy",
@@ -186,7 +183,7 @@ ITEMS = {
         # balance brief 2026-12-17 (D7, f810388e "max length and lose effectiveness after each bounce"): bounce b adds
         # adds[b-1] x the throw's own range R (bounces 4-6 add nothing), the whole path <= cap_x x R (the 2800 floor is
         # gone: L0 1568, L20 16144 >= the plain L20 reach 10090), home after max_bounces; after b bounces the hook's
-        # damage and bullseye window are x falloff^b (chomp unchanged). Plain hooks still bounce with no extra length.
+        # damage is x falloff^b (chomp unchanged). Plain hooks still bounce with no extra length.
         # owner 2026-12-13: every hook bounces off every wall; only Bouncy makes the bounces go further
         "params": {"adds": (0.3, 0.2, 0.1), "cap_x": 1.6, "max_bounces": 6, "falloff": 0.75},
     },
@@ -332,7 +329,7 @@ def bouncy_range(bz, rng, nb):
 
 
 def bouncy_falloff(bz, nb):
-    """Bouncy: the hook damage and bullseye window factor after nb bounces (falloff^nb); 1 without Bouncy."""
+    """Bouncy: the hook damage factor after nb bounces (falloff^nb); 1 without Bouncy."""
     return bz["falloff"] ** nb if bz else 1.0
 
 
@@ -357,7 +354,7 @@ def stat_text(stat, lv):
         m = 1 + DAMAGE_GAIN * lv
         return f"hook {HOOK_DMG * m:g}, chomp {CHOMP_DMG * m:g} damage"
     if stat == "armor":
-        return f"-{round(ARMOR_GAIN * lv, 2):g} per hit, bullseyes {round(100 * BULLSEYE_ARMOR * lv, 1):g}% narrower"
+        return f"-{round(ARMOR_GAIN * lv, 2):g} per hit"  # owner 9f9e2e5c: no centre-hit kill, so armor is just this
     if stat == "hook_length":
         rng = hook_range_at(lv)  # the tooltip adds the round trip: "23020 (14 map widths), 8.0 s out and back"
         return f"{rng} ({rng / W:.{0 if rng >= 10 * W else 1}f} map widths)"
@@ -1291,11 +1288,6 @@ class Game(BaseGame):
         return max(raw - ARMOR_GAIN * v.up["armor"], ARMOR_FLOOR * raw)
 
     @staticmethod
-    def bullseye_window(att, v):
-        """Instant-kill window (px from the target's center): armor narrows it, the hook's size never widens it."""
-        return (BULLSEYE + 2 * att.level) * (1 - BULLSEYE_ARMOR * v.up["armor"])
-
-    @staticmethod
     def _on_bank(bank, x, r):
         """x kept on that bank, out of the river."""
         return min(x, RIVER_L - r) if bank == 0 else max(x, RIVER_R + r)
@@ -1758,7 +1750,7 @@ class Game(BaseGame):
         return (-vx / d, -vy / d) if d > 1e-9 else (0.0, 0.0)
 
     def _backhook_take(self, h, o, hit):
-        """Enemy = drag + chomp on landing, no hook damage, no bullseye or headshot; teammate = rescue drag."""
+        """Enemy = drag + chomp on landing, no hook damage, no headshot; teammate = rescue drag."""
         h["cargo"], h["caught"] = hit.pid, True
         hit.dragged_by, hit.grapple = o.pid, None
         self._start_drag(h, o)
@@ -1999,9 +1991,9 @@ class Game(BaseGame):
             return
 
     def _hook_hits(self, h, o, x1, y1, x2, y2):
-        """What the outgoing segment meets first: a chonk (hit / bullseye / block / save / headshot), a totem or mine
+        """What the outgoing segment meets first: a chonk (hit / block / save / headshot), a totem or mine
         (C: hooked like a chonk circle), the snack, an enemy hook (clang). True if the hook's tick ends here."""
-        hit, best, close, hfx = None, 2.0, 99.0, None
+        hit, best, hfx = None, 2.0, None
         up = self.draggers(o)  # K1: o's own dragger(s), when o threw while being dragged
         for c in self.chonks.values():
             if c is o or not c.alive or c.thrown is not None:  # step 7: outgoing hooks hit dragged chonks too
@@ -2014,10 +2006,6 @@ class Game(BaseGame):
             t = seg_circle_hit(x1, y1, x2, y2, c.x, c.y, c.r + h["r"])
             if t is not None and t < best:
                 best, hit = t, c
-                px, py = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
-                # how close the line passes to the center = bullseye check
-                ux, uy = h["vx"], h["vy"]
-                close = abs((c.x - px) * uy - (c.y - py) * ux)
         for e in self.effects:
             if e["k"] == "mine" and e.get("carry") is None or e["k"] == "totem" and e["tm"] != o.team:
                 t = seg_circle_hit(x1, y1, x2, y2, e["x"], e["y"], e["r"] + h["r"])
@@ -2060,7 +2048,7 @@ class Game(BaseGame):
         h["back"], h["caught"] = True, True
         hit.grapple = None  # being hooked cancels a grapple
         if hit.pid in up:  # K1: my hook hits the enemy dragging me: a normal hit, no second drag (C28 holds)
-            self._plain_hit(h, o, hit, close)
+            self._plain_hit(h, o, hit)
             return True
         if hit.dragged_by is not None:
             self._second_hook(h, o, hit)
@@ -2071,29 +2059,26 @@ class Game(BaseGame):
         if hit.team != o.team:
             if hit.shield > 0:
                 hit.dragged_by, h["cargo"] = None, None
-            self._plain_hit(h, o, hit, close)
+            self._plain_hit(h, o, hit)
         else:
             self.emit("save", x=hit.x, y=hit.y)
         return True
 
-    def _plain_hit(self, h, o, hit, close):
-        """An outgoing hook's hit on enemy `hit`: blocked by a shield, else a bullseye (instant kill) or hook damage. The
-        drag (if any) is the caller's; K1 calls this alone for a hit on the thrower's own dragger."""
+    def _plain_hit(self, h, o, hit):
+        """An outgoing hook's hit on enemy `hit`: blocked by a shield, else hook damage, wherever it lands on the body
+        (owner 9f9e2e5c: no instant kill for a centre hit; deleted). The drag (if any) is the caller's; K1 calls
+        this alone for a hit on the thrower's own dragger."""
         if hit.shield > 0:
             self.emit("block", x=hit.x, y=hit.y)
             return
         hit.hit_t, hit.hit_by, hit.hit_dir = self.t, o.pid, self._came_from(h)
-        soft = bouncy_falloff(h.get("bz"), h.get("nb", 0))  # Bouncy: x0.75 per bounce (window and damage)
-        if close <= self.bullseye_window(o, hit) * soft:
-            self.emit("bullseye", x=hit.x, y=hit.y, by=o.name, v=hit.name)
-            self._damage(o, hit, 0, how="bullseye")
-        else:
-            hit.life_hits += 1
-            hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
-            hit.last_out = h["out"]
-            hit.last_d = dist(o.x, o.y, hit.x, hit.y)
-            self._damage(o, hit, HOOK_DMG * soft * (2 if h["dbl"] else 1), how=hit.last_hook)
-            self.emit("hit", x=hit.x, y=hit.y)
+        soft = bouncy_falloff(h.get("bz"), h.get("nb", 0))  # Bouncy: x0.75 per bounce
+        hit.life_hits += 1
+        hit.last_hook = "far" if h["out"] > FAR_HOOK else "hook"
+        hit.last_out = h["out"]
+        hit.last_d = dist(o.x, o.y, hit.x, hit.y)
+        self._damage(o, hit, HOOK_DMG * soft * (2 if h["dbl"] else 1), how=hit.last_hook)
+        self.emit("hit", x=hit.x, y=hit.y)
 
     def draggers(self, c):
         """K1: the chonks up c's drag chain (c's dragger, its dragger, ...), as pids. A drag of any of them by c would
@@ -2196,15 +2181,15 @@ class Game(BaseGame):
         return True
 
     def _damage(self, att, v, raw, how="hook", assist=None):
-        """`raw` before upgrades and armor; a bullseye kills outright (ignores health and armor, Decision 4)."""
+        """`raw` before upgrades and armor; a headshot kills outright (ignores health and armor)."""
         if not v.alive or v.shield > 0:  # C12: one guard, so every damage source respects the spawn shield
             return
-        v.hp = 0 if how in ("bullseye", "headshot") else v.hp - self.hit_damage(raw, att, v)
+        v.hp = 0 if how == "headshot" else v.hp - self.hit_damage(raw, att, v)
         if v.hp <= 1e-9:
             self._credit(att, v, how, assist)
 
     def _credit(self, att, v, how, assist=None):
-        """K2: the one place a death is counted, for every death path (hook, far hook, bullseye, chomp, headshot incl. an
+        """K2: the one place a death is counted, for every death path (hook, far hook, chomp, headshot incl. an
         enemy dragged by the killer's teammate, mine, Giant's Arm, and later the Bloodletter's bleed): the victim's death,
         then the killer's kill, level, team score, gold and the feed line. D3: a team-kill (att is v's teammate) is the
         victim's death and a feed line (`tk`: 1) but no kill, level, score or gold for anyone."""
@@ -2258,9 +2243,7 @@ class Game(BaseGame):
             how = v.last_hook
         top = sorted((s for s in SHOP_STATS if att.up[s]), key=lambda s: -att.up[s])[:2]
         line = f"{att.name}: " + (", ".join(f"{STAT_LABELS[s]} {att.up[s]}" for s in top) if top else "no upgrades")
-        if how == "bullseye":
-            counter = "Armor narrows bullseyes"
-        elif v.last_d > v.hook_range:
+        if v.last_d > v.hook_range:
             counter = "Out-ranged: Hook length reaches them, Run speed closes the gap"
         elif how == "far" and att.up["hook_speed"] > 0:
             counter = "Run speed dodges, hook speed catches"
@@ -2695,7 +2678,7 @@ class Game(BaseGame):
     # ---------------------------------------------------------------- vision (C37: one function for players and bots)
     # C47: per-tick events obey the fog like the view. Kill feed lines stay public but lose a hidden spot; the Flare's
     # flame is seen by both teams (enemy_sees); buys and items go to the buyer's team only.
-    FX_PUBLIC_FEED = ("kill", "save", "headshot", "bullseye")
+    FX_PUBLIC_FEED = ("kill", "save", "headshot")
     FX_TEAM_ONLY = ("buy", "item")
     FX_BOTH_SEE = ("flare",)
     # every position-like key a public feed line may carry (headshot: the two hook tips x1,y1,x2,y2): all dropped in fog

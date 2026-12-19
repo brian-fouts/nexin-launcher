@@ -191,7 +191,7 @@ def test_a_catch_after_a_bounce_is_dragged_back_along_the_path():
     a.up["hook_length"] = 3
     a.x, a.y = ch.REF_X, 150
     b.x, b.y = ch.RIVER_R + 200, 400  # behind the top-edge bounce: only the bounced hook reaches it
-    h = throw(g, a, b.x + 25, -b.y)  # toward b's mirror image in the top edge (off centre: no bullseye)
+    h = throw(g, a, b.x + 25, -b.y)  # toward b's mirror image in the top edge (off centre)
     pos, at = [], None
     for _ in range(300):
         g.step(DT)
@@ -219,7 +219,7 @@ def test_a_dragged_chonk_wider_than_a_gap_is_put_down_out_of_the_walls():
     wall(g, a.team, 500, 200, 60, 96)
     wall(g, a.team, 500, 326, 60, 96)  # a 30 u gap at y 296-326
     b.x, b.y = 700, 311
-    h = throw(g, a, 700, 323)  # off centre (no bullseye), through the gap
+    h = throw(g, a, 700, 323)  # through the gap
     t = 0
     while b.dragged_by != a.pid and t < 60:
         g.step(DT)
@@ -272,7 +272,7 @@ def test_an_enemy_wall_across_a_drag_releases_the_victim_where_it_stands():
     b.x, b.y = ch.RIVER_R + 300, 150
     c.team = b.team
     park(c)
-    h = throw(g, a, b.x, 170)  # off centre: no bullseye
+    h = throw(g, a, b.x, 170)
     t = 0
     while b.dragged_by != a.pid and t < 90:
         g.step(DT)
@@ -326,7 +326,7 @@ def test_a_thrower_dragged_by_an_enemy_keeps_paying_out_and_its_hook_still_comes
     a.x, a.y = ch.RIVER_L - 60, 80
     b.x, b.y = ch.RIVER_R + 120, 200  # (clear of the fountain)
     ha = throw(g, a, ch.RIVER_L, ch.H)  # a long miss, bouncing round its own side
-    hb = throw(g, b, a.x, a.y + 25)  # off centre: no bullseye
+    hb = throw(g, b, a.x, a.y + 25)
     t = 0
     while a.dragged_by != b.pid and t < 60:
         g.step(DT)

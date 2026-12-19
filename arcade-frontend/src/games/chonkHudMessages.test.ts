@@ -1,6 +1,6 @@
 // Feedback 3b0742a7 (plan docs/arcade/chonk-sticks.md step 1; CTO CH1-CH3 + hud-messages.md V1-V3; art-director
 // AD2-AD3): "the messages about who is getting hooked live in the hud". The real chonk client with the real shared Hud
-// in a tiny DOM: every maxed/walk-to-stall line lands in the top bar's message line (never ctx.toast); kill, bullseye,
+// in a tiny DOM: every maxed/walk-to-stall line lands in the top bar's message line (never ctx.toast); kill,
 // headshot and snack lines (things that happened) land in the bottom panel's log (feedback 2026-12-17 step 2), never
 // on the top line; hostile names stay text, the Hook tile is 🪝 and cools with <= 21 style writes per cooldown.
 // (Score, board, respawn status and the V3 label grep: hudOverlays.test.ts.)
@@ -59,7 +59,6 @@ afterEach(() => { client.destroy(); vi.useRealTimers(); vi.unstubAllGlobals(); }
 describe("Chonk: hook messages in the HUD (feedback 3b0742a7)", () => {
   it.each([
     ["kill", kill, /got you/, "warn"],
-    ["bullseye", { k: "bullseye", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/, "good"],
     ["headshot", { k: "headshot", x: 1, y: 1, by: "Bo", v: "Cy" }, /Bo/, ""],
     ["snack", { k: "snack", who: "Bo", kind: "speed" }, /Bo grabbed speed/, ""],
   ])("a %s line lands in the bottom panel's log, never on the top line or ctx.toast", (_k, e, text, kind) => {

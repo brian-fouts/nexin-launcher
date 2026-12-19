@@ -97,21 +97,9 @@ def test_hook_on_own_dragger_is_a_normal_hit_no_second_drag():
     hp = a.hp
     g._hooks(DT)
     assert a.alive and a.hp == pytest.approx(hp - g.hit_damage(ch.HOOK_DMG, c, a))
-    assert "hit" in kinds(g) and "bullseye" not in kinds(g)
+    assert "hit" in kinds(g)
     assert a.dragged_by is None and h2["cargo"] is None and h2["back"]
     assert h1["cargo"] == c.pid and c.dragged_by == a.pid  # the first drag goes on
-    carriers_ok(g)
-
-
-def test_bullseye_on_own_dragger_kills_it_and_drops_me():
-    g = game()
-    (a, _), (c, _) = teams(g)
-    h1, h2 = dragged_with_hook_at_dragger(g, a, c, lateral=0.0)
-    g._hooks(DT)
-    assert not a.alive and "bullseye" in kinds(g)
-    assert c.kills == 1 and g.score[c.team] == 1
-    g._hooks(DT)  # the dead dragger's hook lets go
-    assert c.dragged_by is None and not any(h["cargo"] == c.pid for h in g.hooks)
     carriers_ok(g)
 
 
@@ -133,7 +121,7 @@ def test_three_chonk_chain_a_drags_b_b_hooks_c():
     c.x, c.y = LANE - 300, 300.0
     e.x, e.y = 40.0, 40.0
     g.hooks = [hook(a, b.x, b.y, back=True, cargo=b.pid, hid=1),
-               hook(b, c.x + c.r + b.hook_r + 6, c.y + 20, vx=-1.0, vy=0.0, hid=2)]  # 20 u off centre: no bullseye
+               hook(b, c.x + c.r + b.hook_r + 6, c.y + 20, vx=-1.0, vy=0.0, hid=2)]
     b.dragged_by = a.pid
     g._hooks(DT)
     assert c.dragged_by == b.pid and b.dragged_by == a.pid
@@ -215,37 +203,18 @@ def test_headshot_on_an_enemy_dragged_by_my_teammate_is_a_full_kill():
     assert row["k"] == 1 and row["hs"] == 1
 
 
-@pytest.mark.parametrize("how", ["hook", "far", "bullseye", "chomp", "headshot", "mine", "arm"])
+@pytest.mark.parametrize("how", ["hook", "far", "chomp", "headshot", "mine", "arm"])
 def test_every_path_credits_once(how):
     g = game()
     (a, _), (c, _) = teams(g)
     c.hp = 1.0
     g.fx.clear()
-    g._damage(a, c, 0 if how in ("bullseye", "headshot") else 50, how=how)
+    g._damage(a, c, 0 if how == "headshot" else 50, how=how)
     assert not c.alive and c.deaths == 1 and a.kills == 1 and g.score[a.team] == 1 and g.score[c.team] == 0
     assert [e["k"] for e in g.fx].count("kill") == 1
     g._damage(a, c, 50, how=how)  # a dead chonk can't die twice
     assert c.deaths == 1 and a.kills == 1
 
-
-# ================================================================== K3: bullseye in every feed
-def test_bullseye_reaches_every_clients_feed():
-    g = game()
-    (a, b), (c, d) = teams(g)
-    a.x, a.y = 60.0, 300.0
-    c.x, c.y = ch.W - 60.0, 300.0  # deep in the left team's fog
-    b.x, b.y, d.x, d.y = 60.0, 60.0, ch.W - 60.0, 60.0
-    h = hook(c, a.x + a.r + c.hook_r + 6, a.y, vx=-1.0, vy=0.0)
-    g.hooks = [h]
-    g.fx.clear()
-    g._hooks(DT)
-    be = next(e for e in g.fx if e["k"] == "bullseye")
-    for pid in list(g.chonks) + [None]:
-        assert g.fx_visible(pid, be)
-        s = g.fx_strip(pid, be)
-        assert s["by"] == c.name and s["v"] == a.name
-    b.level = d.level = 0
-    assert ch.BULLSEYE == 7 and g.bullseye_window(d, b) / (b.r + d.hook_r) == pytest.approx(7 / 40)  # 17.5% at chonk 0
 
 
 # ================================================================== D2 [GD6]: the one-time HUD log line

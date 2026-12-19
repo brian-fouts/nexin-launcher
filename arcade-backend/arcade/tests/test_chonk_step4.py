@@ -156,7 +156,7 @@ def test_a_drag_by_a_river_hooker_leaves_the_victim_in_the_river():
     b.x, b.y = ch.RIVER_R + 200, 150
     b.up["health"] = 99  # (survives the chomp)
     b.hp = b.max_hp
-    hook(g, a, b.x, b.y + 15)  # off-centre: a drag, not a bullseye
+    hook(g, a, b.x, b.y + 15)  # off-centre
     assert until(g, lambda: b.dragged_by is not None, 2)
     assert until(g, lambda: b.dragged_by is None, 4)
     assert b.surface == ch.RIVER
@@ -169,7 +169,7 @@ def test_a_dropped_drag_mid_river_stays_in_the_water():
     b.x, b.y = ch.RIVER_R + 100, 150
     b.up["health"] = 99  # (survives the chomp)
     b.hp = b.max_hp
-    h = hook(g, a, b.x, b.y + 15)  # off-centre: a drag, not a bullseye
+    h = hook(g, a, b.x, b.y + 15)  # off-centre
     assert until(g, lambda: b.dragged_by is not None and ch.RIVER_L + 100 < b.x < ch.RIVER_R - 100, 3)
     x = b.x
     del g.chonks["a"]  # the hooker leaves mid-drag: the hook lets go

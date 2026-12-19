@@ -1,8 +1,8 @@
 import { BASE_R, headAbove } from "./chonkOrcsLogic";
 
 // Chonk Sticks round 2 step 7: headshot (docs/arcade/chonk-sticks.md "Headshot brief"). A dragged chonk hit by an
-// enemy's outgoing hook dies at once. The fx text is big system serif in its own colour (distinct from BULLSEYE yellow,
-// BLOCKED cyan, SAVED green; no emoji on HEADSHOT or BULLSEYE), the toast names both throwers when the first hook was
+// enemy's outgoing hook dies at once. The fx text is big system serif in its own colour (distinct from
+// BLOCKED cyan, SAVED green; no emoji on HEADSHOT), the toast names both throwers when the first hook was
 // a teammate's, and a one-time tip teaches the classic move the first time it's possible.
 
 /** HEADSHOT's colour: a pale violet, readable over blood with the fx text's black outline. */
@@ -11,7 +11,6 @@ export const HEADSHOT_COLOR = "#e599f7";
 export const SERIF = "Georgia, 'Times New Roman', serif";
 export const HEADSHOT_TEXT = "HEADSHOT";
 export const HEADSHOT_PX = 30;
-export const BULLSEYE_TEXT = "BULLSEYE!";
 
 /** Where HEADSHOT's fx sits (fix round 2: centred on the victim it hid the body and its die clip): over the orc's head
  *  (headAbove: one orc-height on the tilted screen), so drawFx's text, drawn 20 above that and drifting up, never
@@ -23,10 +22,6 @@ export function headshotTextY(y: number, r: number | undefined): number {
 /** "O2 + O1 HEADSHOT V" (O1 = the teammate who was dragging V), or "O2 HEADSHOT V". */
 export function headshotToast(e: { by: string; v: string; with?: string }): string {
   return `${e.with ? `${e.by} + ${e.with}` : e.by} HEADSHOT ${e.v}`;
-}
-
-export function bullseyeToast(e: { by: string; v: string }): string {
-  return `${e.by} BULLSEYED ${e.v}!`;
 }
 
 /** The victim's kill toast: the server's headshot tip already names the thrower ("Headshot by O2: ..."). */

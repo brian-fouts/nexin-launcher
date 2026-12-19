@@ -304,7 +304,7 @@ def test_out_ranged_only_when_the_killer_stood_beyond_my_range():
 def test_a_hit_records_the_throwers_distance():
     g = game()
     a, b = left_right(g)
-    b.x, b.y = ch.RIVER_R + 60, 120  # clear of the fountain, 20 off the line (no bullseye)
+    b.x, b.y = ch.RIVER_R + 60, 120  # clear of the fountain
     a.x, a.y = ch.RIVER_L - 30, 100
     g.command(a.pid, {"ax": b.x, "ay": 100, "act": "hook"})
     want = math.hypot(b.x - a.x, b.y - a.y)

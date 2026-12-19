@@ -609,7 +609,7 @@ def test_backhook_needs_an_empty_hook_and_selling_turns_it_off():
     a.x, a.y = 300, 150
     park(c)
     give(g, a, "backhook")
-    b.x, b.y = 900, 150 + 20  # off centre: no bullseye
+    b.x, b.y = 900, 150 + 20
     h = throw(g, a, 1500, 150)
     while h["cargo"] != "b":
         g.step(DT)

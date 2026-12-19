@@ -71,11 +71,6 @@ def hit(raw, b_att, b_tgt):
     return max(raw - ch.ARMOR_GAIN * b_tgt["armor"], ch.ARMOR_FLOOR * raw)
 
 
-def window(att_chonk, b_tgt):
-    """Bullseye window (px from center). Hook radius never enters it."""
-    return (ch.BULLSEYE + 2 * att_chonk) * (1 - ch.BULLSEYE_ARMOR * b_tgt["armor"])
-
-
 def corridor(b_att, b_tgt, tgt_chonk=0):
     return body_radius(tgt_chonk) + hook_radius(b_att)
 
@@ -101,10 +96,6 @@ def rate(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
     q, k = c + e, run_speed(b_tgt, tgt_chonk) / hook_speed(b_att)
     rw = ch.RIVER_W
     return (c / k) * math.log((q + k * (rw + a)) / (q + k * rw)) / max(a, b)
-
-
-def p_bullseye(b_att, b_tgt, att_chonk=0, tgt_chonk=0):
-    return min(1.0, window(att_chonk, b_tgt) / corridor(b_att, b_tgt, tgt_chonk))
 
 
 def hits_discrete(b_att, b_tgt):
@@ -136,10 +127,8 @@ def throw_cycle(b_att, b_tgt, e, tgt_chonk=0):
 
 
 def ttk(b_att, b_tgt, e, att_chonk=0, tgt_chonk=0):
-    pb = p_bullseye(b_att, b_tgt, att_chonk, tgt_chonk)
-    n = hits_continuous(b_att, b_tgt)
-    expected_hits = (1 - (1 - pb) ** n) / pb if pb > 0 else n
-    return expected_hits * throw_cycle(b_att, b_tgt, e, tgt_chonk) / rate(b_att, b_tgt, e, att_chonk, tgt_chonk)
+    # feedback 2026-12-19 (owner 9f9e2e5c): no centre-hit kill, so a kill always takes every hit
+    return hits_continuous(b_att, b_tgt) * throw_cycle(b_att, b_tgt, e, tgt_chonk) / rate(b_att, b_tgt, e, att_chonk, tgt_chonk)
 
 
 def kd(a, b, e, a_chonk=0, b_chonk=0):
@@ -183,7 +172,7 @@ def test_constants():
     assert ch.SHOP_MAX_LEVEL == 20 and len(STATS) == 7 and STATS[-1] == "hook_length" and ch.SHOP_PRICE > 0
     for name in ("START_GOLD", "PASSIVE_GOLD", "TEAM_SHARE", "BOUNTY_BASE", "BOUNTY_PER_LEVEL", "COMEBACK_STEP",
                  "COMEBACK_CAP", "COMEBACK_FROM", "HOOK_SPEED_GROWTH", "HITBOX_GAIN", "RUN_SPEED_GAIN", "HEALTH_GAIN", "DAMAGE_GAIN",
-                 "ARMOR_GAIN", "HOOK_R_CAP", "BIG_SNACK_R", "BULLSEYE_ARMOR"):
+                 "ARMOR_GAIN", "HOOK_R_CAP", "BIG_SNACK_R"):
         assert getattr(ch, name) > 0, name
 
 
@@ -225,7 +214,9 @@ def test_single_stat_at_cap(e):
     lo, hi = min(kds.values()), max(kds.values())
     note(f"3  e={e}: single stat 20 vs base KD {lo:.2f}-{hi:.2f} ratio {hi / lo:.2f} "
          + " ".join(f"{s}={v:.2f}" for s, v in kds.items()))
-    assert all(1.15 <= v <= 1.50 for v in kds.values()), kds
+    # feedback 2026-12-19 step 15 (game-designer ruling, formula): without centre-hit kills damage never skips HP, so
+    # every stat at cap reads higher (health 1.62); the spread (ratio) is what keeps no stat uber
+    assert all(1.30 <= v <= 1.65 for v in kds.values()), kds
     assert hi / lo <= 1.25
 
 
@@ -257,21 +248,16 @@ def test_damage_vs_tank(e):
     assert hit(ch.HOOK_DMG, dmg, BASE) + hit(ch.CHOMP_DMG, dmg, BASE) < ch.HP
 
 
-# ---- Done means 6 ----
-def test_bullseye():
-    armored = build(armor=ch.SHOP_MAX_LEVEL)
-    base, vs_armor = p_bullseye(BASE, BASE), p_bullseye(BASE, armored)
-    big_vs_armor = p_bullseye(BASE, armored, att_chonk=ch.MAX_CHONK)
-    note(f"6  P(bullseye|hit) base {base:.2f}, vs armor 20 {vs_armor:.2f}, chonk-6 vs armor 20 {big_vs_armor:.2f}")
-    assert base == pytest.approx(0.175)  # HOOK_R 18 (speed and length brief): 7 / (22 + 18)
-    assert vs_armor <= 0.10 + 1e-9 and big_vs_armor <= 0.30
-    assert window(0, BASE) == window(0, BASE)  # window takes no hitbox input
-    assert window(3, armored) == (ch.BULLSEYE + 6) * (1 - ch.BULLSEYE_ARMOR * ch.SHOP_MAX_LEVEL)
+# ---- Done means 6 (feedback 2026-12-19 step 15: the KD row without centre-hit kills) ----
+def test_the_big_runner_row_without_instant_kills():
+    assert not hasattr(ch, "BULL" + "SEYE")  # gone (CK1)
     for e in AIMS:
         v = kd(build(run_speed=ch.SHOP_MAX_LEVEL), BASE, e, a_chonk=ch.MAX_CHONK)
         note(f"6  e={e}: chonk 6 + 20 run speed vs chonk 0 KD {v:.3f} (kill-level slow -{ch.LEVEL_SLOW} u/s)")
         # hook length brief Done means 3: the real band is back (the reach term: the big body is easier to reach)
-        assert 0.8 <= v <= 1.0
+        # step 15 ruling: 0.74 / 0.73 without centre-hit kills; the leader's size is a deliberate catch-up cost (no
+        # LEVEL_R change: it would shrink the visible growth)
+        assert 0.70 <= v <= 1.0
 
 
 # ---- Done means 7 ----
@@ -319,7 +305,8 @@ def test_hook_radius_and_heal():
 def test_reach_model_keeps_base_ttk_and_spawns_stay_out_of_the_old_reach():
     # base hook speed halved (owner 2026-12-12): 16.7/22.3 -> 22.3/27.9; hook length curve brief (base range 818 ->
     # 980): 23.5/29.1; speed and length brief (S0 600, HOOK_R 18, the chain cycle): 34.5/39.8
-    for e, was in ((35, 34.5), (70, 39.8)):
+    # step 15 (no centre-hit kills): 37.8 / 43.6, the +10% is only the lost instant kills
+    for e, was in ((35, 37.8), (70, 43.6)):
         t = ttk(BASE, BASE, e)
         note(f"R  e={e}: base vs base TTK {t:.1f} s (brief {was} s)")
         assert t == pytest.approx(was, abs=0.3)
@@ -341,7 +328,8 @@ def test_zz_print_table():
 @pytest.mark.parametrize("e", AIMS)
 def test_kill_pace_against_today(e):
     """Brief G4 (revised): kills a minute vs before the slow start, >= 0.65 at even 0 and >= 0.60 at even 6."""
-    for spend, band in ((0, 0.65), (6, 0.60), (12, None)):
+    # step 15 ruling: removing the centre-hit kill costs ~5% kill pace (owner's choice); gold untouched
+    for spend, band in ((0, 0.60), (6, 0.55), (12, None)):
         b = even(spend)
         new = ttk(b, b, e)
         pace = TODAY[e][spend] / new

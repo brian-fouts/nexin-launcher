@@ -138,7 +138,7 @@ def test_ally_hook_passes_through_an_ally_dragged_ally_and_hits_the_enemy_behind
         carriers_ok(g)
         if h2["back"]:
             break
-    assert h2["back"] and (h2["cargo"] == e.pid or not e.alive or {"hit", "bullseye"} & set(kinds(g)))
+    assert h2["back"] and (h2["cargo"] == e.pid or not e.alive or "hit" in kinds(g))
     assert h2["cargo"] != v.pid and v.dragged_by in (o1.pid, None)
     assert not {"save", "headshot", "block"} & set(kinds(g))
 
@@ -185,14 +185,14 @@ def test_shielded_victim_blocks_and_first_hook_keeps_dragging():
     carriers_ok(g)
 
 
-def test_headshot_ignores_health_and_armor_and_skips_bullseye():
+def test_headshot_ignores_health_and_armor():
     g = game()
     (a, b), (c, d) = teams(g)
     c.up["health"], c.up["armor"] = 20, 20
     c.hp = 180.0
     h1, h2 = drag(g, a, b, c, others=(d,))
     g._hooks(DT)
-    assert not c.alive and "bullseye" not in kinds(g) and "hit" not in kinds(g)
+    assert not c.alive and "hit" not in kinds(g)
 
 
 def test_returning_hooks_hit_nothing():

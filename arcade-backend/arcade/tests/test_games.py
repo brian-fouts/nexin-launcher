@@ -162,14 +162,15 @@ def test_chonk_teams_and_a_hook_drags_and_damages():
     assert a.team != b.team
     a.shield = b.shield = 0
     a.x, a.y = chonk.RIVER_L - 30, 600  # clear of rocks (hooks stop at rocks now, step 5)
-    b.x, b.y = chonk.RIVER_R + 60, 620  # not dead center: no bullseye
+    b.x, b.y = chonk.RIVER_R + 60, 620
     g.command("a", {"mx": 0, "my": 0, "ax": b.x, "ay": 600, "act": "hook"})
     run(g, 4)  # the L0 hook flies 600/s (speed and length brief)
     assert b.hp < chonk.HP
     assert b.x < chonk.RIVER_L  # dragged over to a's bank
 
 
-def test_chonk_bullseye_is_instant_kill():
+def test_chonk_dead_centre_hit_is_plain_hook_damage():
+    # feedback 2026-12-19 step 15 (owner 9f9e2e5c): the centre-hit instant kill is gone
     g = chonk.Game({}, random.Random(2))
     g.add_player("a", "A")
     g.add_player("b", "B")
@@ -177,8 +178,12 @@ def test_chonk_bullseye_is_instant_kill():
     a.shield = b.shield = 0
     a.x, a.y, b.x, b.y = chonk.RIVER_L - 30, 600, chonk.RIVER_R + 60, 600
     g.command("a", {"ax": b.x, "ay": 600, "act": "hook"})
-    run(g, 1)
-    assert g.score[a.team] == 1 and a.level == 1
+    for _ in range(40):
+        g.step(1 / 30)
+        if any(e["k"] == "hit" for e in g.fx):
+            break
+    assert b.alive and b.hp == chonk.HP - chonk.HOOK_DMG and g.score[a.team] == 0
+    assert not any("bull" + "seye" in json.dumps(e) for e in g.fx)
 
 
 def test_chonk_bots_finish_a_game():

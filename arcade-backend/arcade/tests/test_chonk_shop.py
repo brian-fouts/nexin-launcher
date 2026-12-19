@@ -114,7 +114,7 @@ def test_each_upgrade_changes_its_stat():
     g = game()
     a, b = left_right(g)
     base = dict(speed=a.speed, hook_speed=a.hook_speed, hook_r=a.hook_r, max_hp=a.max_hp,
-                dmg=g.hit_damage(ch.HOOK_DMG, a, b), taken=g.hit_damage(ch.HOOK_DMG, b, a), win=g.bullseye_window(b, a))
+                dmg=g.hit_damage(ch.HOOK_DMG, a, b), taken=g.hit_damage(ch.HOOK_DMG, b, a))
     a.up = {s: 10 for s in ch.SHOP_STATS}
     assert a.hook_speed == pytest.approx(ch.hook_speed_at(10)) and base["hook_speed"] == pytest.approx(ch.HOOK_SPEED)
     assert a.hook_r == pytest.approx(ch.HOOK_R + 10 * ch.HITBOX_GAIN)
@@ -122,7 +122,6 @@ def test_each_upgrade_changes_its_stat():
     assert a.max_hp == ch.HP + 10 * ch.HEALTH_GAIN
     assert g.hit_damage(ch.HOOK_DMG, a, b) == pytest.approx(base["dmg"] * (1 + 10 * ch.DAMAGE_GAIN))
     assert g.hit_damage(ch.HOOK_DMG, b, a) == pytest.approx(base["taken"] - 10 * ch.ARMOR_GAIN)
-    assert g.bullseye_window(b, a) == pytest.approx(base["win"] * (1 - 10 * ch.BULLSEYE_ARMOR))
     # run speed multiplies the chonk-level speed; the big snack is additive and capped
     a.level = 6
     assert a.speed == pytest.approx((ch.BASE_SPEED - 6 * ch.LEVEL_SLOW) * (1 + 10 * ch.RUN_SPEED_GAIN))
@@ -160,16 +159,6 @@ def test_health_upgrade_heals_the_gain_and_respawns_full():
     assert a.hp == a.max_hp
 
 
-def test_bullseye_ignores_health_and_armor():
-    g = game()
-    a, b = left_right(g)
-    b.up["armor"] = b.up["health"] = 20
-    g._spawn(b)
-    b.shield = 0  # the 5 s spawn shield blocks every hit (owner 2026-12-11 step 3)
-    g._damage(a, b, 0, how="bullseye")
-    assert not b.alive and g.score[a.team] == 1
-
-
 # ------------------------------------------------------------------------------------------------ gold
 def test_kill_pays_team_share_and_bounty():
     g = game(4)
@@ -177,7 +166,7 @@ def test_kill_pays_team_share_and_bounty():
     mates = [c for c in g.chonks.values() if c.team == a.team and c is not a]
     b.up["armor"], b.up["health"] = 3, 2  # 5 bought levels
     gold0 = {c.pid: c.gold for c in g.chonks.values()}
-    g._damage(a, b, 0, how="bullseye")
+    g._damage(a, b, 0, how="headshot")
     assert a.gold - gold0[a.pid] == ch.TEAM_SHARE + ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL
     assert a.earned["bounty"] == ch.BOUNTY_BASE + 5 * ch.BOUNTY_PER_LEVEL
     for m in mates:
@@ -195,7 +184,7 @@ def test_catch_up_rule(deficit, mult):
     g = game()
     a, b = left_right(g)
     g.score = [0, deficit]  # a (Left) trails
-    g._damage(a, b, 0, how="bullseye")
+    g._damage(a, b, 0, how="headshot")
     assert a.earned["team"] == ch.TEAM_SHARE
     assert a.earned["comeback"] == pytest.approx(ch.TEAM_SHARE * (mult - 1))
     assert g.score == [1, deficit]
@@ -214,7 +203,7 @@ def test_death_tip_names_top_stats_and_a_counter():
     g = game()
     a, b = left_right(g)
     a.up.update(damage=5, hook_speed=3, armor=1)
-    assert g.death_tip(a, b, "bullseye") == "A: Damage 5, Hook speed 3. Armor narrows bullseyes"
+    assert g.death_tip(a, b, "hook") == "A: Damage 5, Hook speed 3"  # no counter applies (no centre-hit kill since 2026-12-19)
     assert g.death_tip(a, b, "far").endswith("Run speed dodges, hook speed catches")
     b.life_hits, b.last_hook = 2, "hook"
     assert g.death_tip(a, b, "chomp").endswith("Health soaks chip damage")
@@ -408,7 +397,7 @@ def test_view_static_and_summary():
     assert g.view(None).get("me") is None
     json.dumps(g.view(a.pid)); json.dumps(st)
     g.score = [g.limit - 1, 0]
-    g._damage(a, b, 0, how="bullseye")
+    g._damage(a, b, 0, how="headshot")
     g.step(DT)
     sm = g.summary()
     assert sm["teams"][0]["won"] and sm["teams"][0]["name"] == "Left bank"
@@ -426,7 +415,7 @@ def test_match_log_has_what_step_5b_needs():
     a = g.chonks["h"]
     v = next(c for c in g.chonks.values() if c.team != a.team)
     v.alive, v.shield = True, 0
-    g._damage(a, v, 0, how="bullseye")
+    g._damage(a, v, 0, how="headshot")
     g.step(DT)
     rec = g.match_log()
     assert rec["score"] == g.score and rec["duration"] > 0 and rec["result"]
@@ -451,7 +440,7 @@ async def test_room_logs_one_matchlog_line_when_chonk_ends(caplog):
     v = next(c for c in r.game.chonks.values() if c.team != a.team)
     v.shield = 0
     with caplog.at_level(logging.INFO, logger="arcade.matchlog"):
-        r.game._damage(a, v, 0, how="bullseye")
+        r.game._damage(a, v, 0, how="headshot")
         r.tick(DT)
         r.tick(DT)
     lines = [x.getMessage() for x in caplog.records if x.getMessage().startswith("MATCHLOG ")]

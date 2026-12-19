@@ -36,7 +36,7 @@ import { SHIELD_COLOR, Wards } from "./chonkShieldLogic";
 import { keepBlocks, rulesNotice } from "./chonkStateLogic";
 import { SAVE_COLOR, chonkBoard, chonkHook, chonkStatus, wallSaveText } from "./chonkHudLogic";
 import type { ScoreRow } from "./hudLogic";
-import { BULLSEYE_TEXT, HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, bullseyeToast, headshotToast, headshotTextY,
+import { HEADSHOT_COLOR, HEADSHOT_PX, HEADSHOT_TEXT, HEADSHOT_TIP_ID, HeadshotTip, SERIF, headshotToast, headshotTextY,
   teammateDragsEnemy, killToast } from "./chonkHeadshotLogic";
 import { bar, canvasSize, drawFx, label, sizeCanvas, type Fx, type GameCtx, type GameClient } from "./types";
 
@@ -299,13 +299,9 @@ export default function chonk(c: GameCtx): GameClient {
         }
         else if (e.k === "hit") { play("thud1|thud2", { vol: 0.7 }); gore(g, e, now, 30); }
         else if (e.k === "chomp") { play("slime1", { vol: 0.8 }); gore(g, e, now, 18); fx.push({ kind: "text", text: "CHOMP", x: e.x, y: e.y, t0: now, life: 800, color: "#ffa94d" }); }
-        // C47: a kill feed line (bullseye, headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
+        // C47: a kill feed line (headshot, kill, save) whose spot is in my fog comes without x, y: the HUD
         // message only, nothing drawn on the map
-        else if (e.k === "bullseye") {
-          if (hasSpot(e)) { gore(g, e, now, 60); fx.push({ kind: "text", text: BULLSEYE_TEXT, x: e.x, y: e.y, t0: now, life: 1400, color: "#ffd43b" }); }
-          play("e_cheer", { vol: 0.6 });
-          shell.log(bullseyeToast(e), "good"); // the bottom panel's log: things that happened
-        } else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
+        else if (e.k === "headshot") { // step 7: two hooks in one chonk, the second an enemy's: instant kill
           play("headshot", { vol: 0.8 });
           if (hasSpot(e)) gore(g, e, now, 60);
           if (hasSpot(e)) fx.push({ kind: "text", text: HEADSHOT_TEXT, x: e.x, y: headshotTextY(e.y, radiusOf.get(e.v)), t0: now, life: 1600, color: HEADSHOT_COLOR, size: HEADSHOT_PX, font: SERIF });

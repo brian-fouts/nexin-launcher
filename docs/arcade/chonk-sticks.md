@@ -2839,3 +2839,11 @@ Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arca
 - No bullseye anywhere (hits, shop, feed).
 - A mine appears where clicked; a refused one says why in the HUD (never betraying a hidden enemy mine); dragging
   an enemy over your mine blows it up. The chain hugs the hook's real path.
+
+**Built (game-dev, 2026-12-19): step 15, no centre-hit kill.** Every rule, constant, window, shop line, feed line,
+death tip and client text for it is gone; a dead-centre hit is a plain hook hit (35 damage plus the drag). Armor's
+shop line is now just "-N per hit". Guards check that chonk.py, the view, static, events, shop text, the Chonk client
+and the game info carry no trace of it (CK1). Economy model (game-designer ruling, formula only, no constant
+changes, no gold cut): without instant kills, base TTK is 37.8 / 43.6 s (was 34.5 / 39.8). Bands updated: single stat
+at cap 1.30-1.65 (health 1.62; ratio still <= 1.25, so no uber stat), big runner (chonk 6 + run 20) 0.70-1.0 (0.74,
+the leader's size is a catch-up cost), kill pace >= 0.60 / 0.55 at even 0 / 6.
