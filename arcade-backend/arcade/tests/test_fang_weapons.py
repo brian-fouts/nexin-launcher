@@ -738,3 +738,41 @@ def test_static_carries_the_arm_prices():  # the client's Arm row reads its pric
     g = game()
     assert g.static()["arms"] == {"bow": {"wood": 20}, "sword": {"wood": 10, "stone": 5},
                                   "axe": {"wood": 10, "stone": 5}, "pike": {"wood": 20}}
+
+
+# The client's armShortfall table (fangWeapons.test.ts ARM_CASES): the same cases through the real act.
+ARM_CASES = [
+    (20, 0, "sword", "axe", []),
+    (0, 0, None, "pike", [("wood", 20)]),
+    (5, 0, "bow", "sword", [("stone", 5)]),
+    (10, 5, None, "axe", []),
+    (3, 2, "sword", "pike", [("wood", 7)]),
+    (0, 0, "pike", "bow", []),
+]
+
+
+@pytest.mark.parametrize("wood,stone,pending,w,short", ARM_CASES)
+def test_arm_shortfall_mirrors_the_client(wood, stone, pending, w, short):  # verifier WP item 2
+    g = game()
+    v = take(g, worker(g))
+    if pending:
+        g.res["wood"], g.res["stone"] = 100, 100
+        arm(g, pending)
+        assert g._arming[v.uid][0] == pending
+    g.res["wood"], g.res["stone"] = wood, stone
+    fresh_fx(g)
+    arm(g, w)
+    if short:
+        assert hints(g) == ["Not enough " + " and ".join(f"{k} ({n} more)" for k, n in short)]
+        assert g._arming.get(v.uid, (pending,))[0] == pending and stock(g) == (wood, stone)
+    else:
+        assert hints(g) == [] and g._arming[v.uid][0] == w
+
+
+def test_the_article_in_the_hints():
+    assert [fv.article(x) for x in ("axe", "pike", "sword", "bow", "arrow")] == ["an", "a", "a", "a", "an"]
+    g = game()
+    s = take(g, soldier(g, "axe"))
+    fresh_fx(g)
+    arm(g, "axe")
+    assert hints(g) == [f"{g.name_of(s.uid)} already carries an axe"]

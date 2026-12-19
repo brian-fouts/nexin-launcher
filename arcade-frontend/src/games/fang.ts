@@ -96,11 +96,13 @@ export default function fang(c: GameCtx): GameClient {
    *  a stone upgrade is bought at once; a greyed tile (the stock can't pay) does nothing and the popover stays (6b). */
   function buy(k: string) {
     if (!human()) return;
+    const w = armOf(k);
+    // N17: the server arms your newest follower (no unit id is sent). A greyed Arm tile still asks: the server is the
+    // judge, and its "Not enough ..." (or the order) lands in the hint slot, so a click is never silently dropped.
+    if (w) { c.send({ t: "arm", w }); return; }
     const what = tileAction(k, buildItems(st, village), KINDS);
     if (what === "none") return;
     if (k === "settler") { c.send({ t: "settler" }); return; }
-    const w = armOf(k);
-    if (w) { c.send({ t: "arm", w }); return; } // N17: the server arms your newest follower (no unit id is sent)
     if (k === "upgrade") {
       const b = hero && nearest(rows.filter((r) => r.stage >= 3 && !r.stone), hero.x, hero.y, ["wall", "gate"], st?.command_r ?? 30);
       if (b) c.send({ t: "upgrade", b: b.bid });
@@ -122,7 +124,11 @@ export default function fang(c: GameCtx): GameClient {
   const drop = () => { bm.drop(); syncWheel(); };
   /** B or the Build tile: opens/shuts the Build popover (key and click handlers only, never state/frame: tech C5). */
   const toggleShop = () => { if (!build || !human()) return; drop(); build.toggle(); paintBuild(); };
-  const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village), 0); };
+  /** N17: your newest follower's pending arm order, from the fx "arm" lines (to you only): its price comes back on a
+   *  second click, so the Arm row counts it (armShortfall). Forgotten when your follower count changes (a newer one). */
+  let armPend: { n: string; w: string; fol: number | undefined } | null = null;
+  const pendingArm = () => (armPend && armPend.fol === me?.fol ? armPend.w : null);
+  const paintBuild = () => { if (build?.isOpen && st) build.update(buildItems(st, village, pendingArm()), 0); };
   const order = (o: string, shift = false) => {
     if (!human()) return;
     if (o === "ring") c.send({ t: "ring" });
@@ -300,7 +306,12 @@ export default function fang(c: GameCtx): GameClient {
         else if (e.k === "missing" || e.k === "back") { const l = noticeLine(e); if (l) sayLine(l); }
         else if (e.k === "refused" || e.k === "noorder") { const t = ui.answer(e); if (t) say(t); }
         else if (e.k === "armno" && e.why) say(e.why); // N17: why an Arm click did nothing (hint slot, to you only)
-        else if (e.k === "arm") { const t = armLine(e, st?.arms); if (t) say(t); } // N17: the info lines (to you only)
+        else if (e.k === "arm") { // N17: the info lines (to you only); s 0 a pending order, s 1 done
+          const t = armLine(e, st?.arms);
+          if (t) say(t);
+          if (!e.s && e.n && e.w) armPend = { n: e.n, w: e.w, fol: me?.fol };
+          else if (e.s && armPend?.n === e.n) armPend = null;
+        }
         else if (e.k === "dark") { const t = ui.dark(e); if (t) say(t); } // 6c: the HUD hint slot, never over the view
         else if (e.k === "burn" && e.dark) ui.note(`${e.dark} light${e.dark === 1 ? "" : "s"} dark tonight: not enough wood`, "warn", "burn");
         else if (e.k === "dawn") {

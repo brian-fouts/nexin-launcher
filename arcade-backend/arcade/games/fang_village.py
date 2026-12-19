@@ -115,6 +115,11 @@ NO_STOREHOUSE = "No storehouse to arm at"
 TOWER_BOW = "Only a bowman can man a tower"
 
 
+def article(word):
+    """"a" or "an" before a word ("an axe", "a pike"): mirrored by the client's fangVillage.article."""
+    return "an" if word[:1].lower() in "aeiou" else "a"
+
+
 def weapon_of(u):
     """A soldier's weapon (a stand-in soldier without one carries the bow: today's code 6); None for the rest."""
     return (u.w or "bow") if u.kind == 6 else None
@@ -712,7 +717,7 @@ class Village:
         if v.kind not in (self.VILLAGER, self.SOLDIER):
             return NO_FOLLOWER
         if v.kind == self.SOLDIER and (v.w or "bow") == w:
-            return f"{self.name_of(v.uid)} already carries a {w}"
+            return f"{self.name_of(v.uid)} already carries {article(w)} {w}"
         if not self.storehouses():
             return NO_STOREHOUSE
         return v

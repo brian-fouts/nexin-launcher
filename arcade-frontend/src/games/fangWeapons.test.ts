@@ -6,7 +6,7 @@ import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
   GUARD_HOLD_S, KIND, MODELS, PROP_BONES, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
 } from "./fangLogic";
-import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, buildItems, villageOf } from "./fangVillage";
+import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, armShortfall, article, buildItems, villageOf } from "./fangVillage";
 import { FangHud } from "./fangHud";
 
 describe("N17: the weapon rides in the row's kind code (cto WN1)", () => {
@@ -139,6 +139,36 @@ describe("N17 / cto WC2: the Arm row in the Build popover, click only", () => {
     expect(armLine({ n: "Ada", w: "pike", s: 1 }, st.arms)).toBe("Ada: pike");
     expect(armLine({ n: "Ada", w: "sword", s: 0 }, st.arms)).toBe("Ada walks to the storehouse for a sword (10 wood + 5 stone)");
     expect(armLine({}, st.arms)).toBe(null);
+  });
+
+  it("the article: an axe, a pike, a sword, a bow", () => {
+    expect(["axe", "pike", "sword", "bow", "arrow", ""].map(article)).toEqual(["an", "a", "a", "a", "an", "a"]);
+    expect(armLine({ n: "Ada", w: "axe", s: 0 }, st.arms)).toBe("Ada walks to the storehouse for an axe (10 wood + 5 stone)");
+  });
+
+  // The server's arm_act rule, case by case: test_fang_weapons.test_arm_shortfall_mirrors_the_client holds the same table.
+  const ARM_CASES: [wood: number, stone: number, pending: string | null, w: string, short: [string, number][]][] = [
+    [20, 0, "sword", "axe", []], // verifier s10: stone 0, a sword pending, Axe: the sword's 5 stone comes back
+    [0, 0, null, "pike", [["wood", 20]]],
+    [5, 0, "bow", "sword", [["stone", 5]]],
+    [10, 5, null, "axe", []],
+    [3, 2, "sword", "pike", [["wood", 7]]],
+    [0, 0, "pike", "bow", []],
+  ];
+  it("armShortfall counts the pending order's refund (the server's rule, mirrored)", () => {
+    for (const [wood, stone, pending, w, short] of ARM_CASES) {
+      const s = { food: 0, water: 0, wood, stone };
+      expect(armShortfall(st.arms[w as keyof typeof st.arms], s, pending ? st.arms[pending as keyof typeof st.arms] : null), `${wood}/${stone} ${pending}->${w}`).toEqual(short);
+    }
+  });
+
+  it("verifier s10: stone 0 with a Sword order pending, the Axe tile is not greyed; with no order it is, with the shortfall", () => {
+    const v = villageOf([20, 20, 20, 0, 10, 20, 0, 0, 11])!;
+    const axe = (p: string | null) => buildItems(st, v, p).find((i) => i.key === "arm-axe")!;
+    expect(axe("sword").poor).toBe(false);
+    expect(axe("sword").parts).toEqual([{ n: 10, key: "fang-wood" }, { n: 5, key: "fang-stone" }]);
+    expect(axe(null).poor).toBe(true);
+    expect(axe(null).parts).toEqual([{ n: -5, key: "fang-stone" }]);
   });
 });
 

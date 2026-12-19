@@ -59,11 +59,13 @@ export const PICK_KEYS: Record<string, string> = Object.fromEntries(BUILD_SHOP.i
 /** N17: the Arm row's tile key per weapon ("arm-pike") and back. */
 export const armKey = (w: Weapon) => `arm-${w}`;
 export const armOf = (key: string): Weapon | null => (WEAPONS as readonly string[]).includes(key.slice(4)) && key.startsWith("arm-") ? key.slice(4) as Weapon : null;
+/** "a" or "an" before a word ("an axe", "a pike"); the server's fang_village.article. */
+export const article = (word: string) => ("aeiou".includes(word.charAt(0).toLowerCase()) && word ? "an" : "a");
 /** The info slot's arm lines (fx "arm", to you only): s 0 the order ("Ada walks to the storehouse for a pike (20 wood)"),
  *  s 1 done ("Ada: pike"). `prices`: the static's "arms". */
 export function armLine(e: { n?: string; w?: string; s?: number }, prices?: Record<string, Record<string, number>>): string | null {
   if (!e.n || !e.w) return null;
-  return e.s ? `${e.n}: ${e.w}` : `${e.n} walks to the storehouse for a ${e.w} (${costLine(prices?.[e.w])})`;
+  return e.s ? `${e.n}: ${e.w}` : `${e.n} walks to the storehouse for ${article(e.w)} ${e.w} (${costLine(prices?.[e.w])})`;
 }
 
 /** The command bar's orders (key, label, what it does). Never W/A/S/D (movement), B (Build), R (turn), Esc. */
@@ -94,17 +96,26 @@ export function shortfall(c: Record<string, number> | undefined, s: Stock): [str
   return Object.entries(c ?? {}).filter(([k, v]) => ((s as any)[k] ?? 0) < v).map(([k, v]) => [k, v - ((s as any)[k] ?? 0)]);
 }
 
+/** N17 / WS1: what an Arm click for `cost` is short of, counting the refund `back` of your newest follower's pending
+ *  order (a second click replaces it: its price comes back in the same act). The server's arm_act rule exactly
+ *  (mirrored case by case in test_fang_weapons.test_arm_shortfall_mirrors_the_client); the old weapon of a soldier
+ *  who swaps is refunded at the storehouse, not at the click, so it does not count here. */
+export function armShortfall(cost: Record<string, number> | undefined, s: Stock, back?: Record<string, number> | null): [string, number][] {
+  const have = (k: string) => ((s as any)[k] ?? 0) + (back?.[k] ?? 0);
+  return Object.entries(cost ?? {}).filter(([k, n]) => have(k) < n).map(([k, n]) => [k, n - have(k)]);
+}
+
 /** A good's frame in the Build atlas (its tile price and the top bar's counters use the same icons). */
 const STOCK_FRAME: Record<string, string> = { food: "food", water: "water", wood: "fang-wood", stone: "fang-stone" };
 
 /** The Build popover's cells: each one's cost as text (shop.cost is a single number, so `unit` carries the rest). */
-export function buildItems(st: any, v: Village | null): ShopItem[] {
+export function buildItems(st: any, v: Village | null, pending?: string | null): ShopItem[] {
   const s = v?.stock ?? { food: 0, water: 0, wood: 0, stone: 0 };
   const cost = (k: string): Record<string, number> =>
     k === "settler" ? st?.settler ?? {} : k === "upgrade" ? { stone: st?.upgrade?.wall?.[0] ?? 15 } : st?.cost?.[k] ?? {};
   const arms = (BUILD_SHOP.groups ?? []).flatMap((g) => g.items).map((i) => {
     const c: Record<string, number> = st?.arms?.[armOf(i.key) ?? ""] ?? {};
-    const short = shortfall(c, s), poor = !afford(c, s);
+    const short = armShortfall(c, s, pending ? st?.arms?.[pending] : null), poor = short.length > 0; // the pending order's refund counts
     return {
       key: i.key, label: LABEL[i.key], level: 0, max: 1, badge: "", cost: 0, price: costLine(c), poor,
       parts: poor ? short.map(([k, n]) => ({ n: -n, key: STOCK_FRAME[k] ?? k })) : Object.entries(c).map(([k, n]) => ({ n, key: STOCK_FRAME[k] ?? k })),
