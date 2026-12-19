@@ -89,6 +89,6 @@
 /* a game-drawn (2D) Terrain entry: the game's own preview page in a frame over the 3D view (terrainFrames.ts) */
 .mng-frame { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; background: #10151c; }
 .mng-frame iframe { flex: 1; min-height: 0; width: 100%; border: 0; display: block; }
-.mng-frame-toggles { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0.4rem 0.7rem; font-size: 0.8rem; background: rgba(0, 0, 0, 0.55); }
-.mng-frame-toggles label { display: flex; flex: none; align-items: center; gap: 0.35rem; }
-.mng-frame-toggles input { width: auto; }
+.mng-frame-toggle { display: flex; flex: none; align-items: center; gap: 0.35rem; color: var(--text-muted); }
+.mng-frame-toggle input { width: auto; }
+.mng-fps { margin-left: auto; font: 600 11px/1 ui-monospace, Menlo, Consolas, monospace; color: var(--text-muted); }

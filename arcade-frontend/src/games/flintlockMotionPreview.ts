@@ -9,6 +9,7 @@
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import type { Static } from "./flintlockLogic";
 import { FlintScene, GUN_Z, type PlayerDraw } from "./flintlockScene";
+import { previewButtons, previewCaption } from "../previewEmbed";
 import { JUMP, MOVES, cycleAt, flatYard, moveAt, moveLength, previewShot, type Move } from "./flintlockMotionLogic";
 
 export function motionPreviewPage(app: HTMLElement) {
@@ -27,24 +28,14 @@ export function motionPreviewPage(app: HTMLElement) {
   const fs = new FlintScene();
   const canvas = fs.renderer.domElement;
   Object.assign(canvas.style, { display: "block", width: "100vw", height: "100vh" });
-  const cap = document.createElement("div");
-  Object.assign(cap.style, { position: "fixed", left: "12px", top: "10px", color: "#fff", font: "14px system-ui, sans-serif",
-    textShadow: "0 1px 3px #000", pointerEvents: "none" });
-  const bar = document.createElement("div");
-  bar.className = "ff-motion-buttons";
-  Object.assign(bar.style, { position: "fixed", left: "0", right: "0", bottom: "8px", display: "flex", flexWrap: "wrap", gap: "6px",
-    justifyContent: "center", font: "13px system-ui, sans-serif" });
-  let t0 = performance.now();
-  const pickMove = (m: Move | null) => { pinned = m; t0 = performance.now(); fs.spawned("gunner"); };
-  for (const m of [null, ...MOVES]) {
-    const b = document.createElement("button");
-    b.textContent = m ? m.label : "Cycle all";
-    b.dataset.move = m?.id ?? "";
-    b.onclick = () => pickMove(m);
-    bar.append(b);
-  }
   document.body.style.margin = "0";
-  app.append(canvas, cap, bar);
+  app.append(canvas);
+  // the caption and the move buttons: over the canvas on its own, in the Terrain page around the frame (previewEmbed)
+  const cap = previewCaption(app);
+  let t0 = performance.now();
+  const bar = previewButtons(app, [{ id: "", label: "Cycle all" }, ...MOVES.map((m) => ({ id: m.id, label: m.label }))],
+    (id) => { pinned = MOVES.find((m) => m.id === id) ?? null; t0 = performance.now(); fs.spawned("gunner"); bar.on(id); }, "ff-motion-buttons");
+  bar.on(pinned?.id ?? "");
   const size = () => fs.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
   size();
   addEventListener("resize", size);
@@ -61,7 +52,7 @@ export function motionPreviewPage(app: HTMLElement) {
     const now = performance.now();
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"; fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
+    if (fs.arenaStatus !== "ready") { cap.set(fs.arenaStatus === "error" ? "The art failed to load" : "Loading…"); fs.follow(cx, cy); fs.draw(now, dt, [], g); return; }
     const t = (now - t0) / 1000;
     const c = pinned ? { m: pinned, t: pinned.die ? t % moveLength(pinned) : t } : cycleAt(t), m = c.m;
     const fresh = m !== cur || t0 !== started;
@@ -88,7 +79,7 @@ export function motionPreviewPage(app: HTMLElement) {
     if (close) { const gz = fs.ground(f.x, f.y); fs.camera.position.set(f.x - 120, gz + 170, f.y + 230); fs.camera.lookAt(f.x, gz + 40, f.y); }
     fs.draw(now, dt, [p], g);
     canvas.dataset.frames = String(++frames);
-    cap.textContent = `Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : fixed !== null ? `, camera fixed on the ground${zoom > 1 ? `, ${zoom}x closer` : ""}` : zoom > 1 ? ` (game camera, ${zoom}x closer)` : " (game camera)"}`;
+    cap.set(`Gunner motion: ${m.label}${fire ? ", firing" : ""}${close ? " (close-up)" : fixed !== null ? `, camera fixed on the ground${zoom > 1 ? `, ${zoom}x closer` : ""}` : zoom > 1 ? ` (game camera, ${zoom}x closer)` : " (game camera)"}`);
   };
   requestAnimationFrame(frame);
 }
