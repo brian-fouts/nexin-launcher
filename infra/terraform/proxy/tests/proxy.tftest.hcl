@@ -228,6 +228,14 @@ run "arcade_has_its_host_and_ecr_repos" {
   }
 }
 
+run "grafana_has_its_host" {
+  command = plan
+  assert {
+    condition     = contains(aws_cloudfront_distribution.main.aliases, "grafana.loki-console.com") && aws_route53_record.grafana.records == toset(["d2jajvd16pq1p2.cloudfront.net"])
+    error_message = "grafana.loki-console.com must be a CNAME to + alias of the apps distribution"
+  }
+}
+
 run "ecr_pull_user_can_pull_nexin_repos_too" {
   command = plan
   assert {

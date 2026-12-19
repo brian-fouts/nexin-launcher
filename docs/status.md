@@ -427,3 +427,12 @@ Moved out of CLAUDE.md to keep per-session context small. Newest entries are kep
   (docs/deploys.md "CircleCI pipeline"), container runner in k3s (`infra/k8s/circleci`), IAM user `nexin-ecr-ci` and
   ECR `nexin/private-sfx` (terraform), agents commit to `work/<topic>` branches; main = deployable. Not live yet:
   needs the owner's OK for the runner token, the CI access key and a GitHub deploy key.
+- 2026-12-11: **Docker job queue.** `scripts/queue.sh run [--name L] -- <cmd>` / `status`: one Docker job at a time,
+  FIFO, across all sessions and worktrees (tickets in `<git common dir>/nexin-queue`; dead jobs dropped, jobs over
+  NEXIN_QUEUE_TTL=7200 s skipped). deploy.sh, build-push.sh, test-backend.sh, test-frontend.sh, art-image.sh queue
+  themselves; nested calls (deploy -> tests -> build) run inside the parent's turn via NEXIN_QUEUE_HELD. Fixes
+  parallel builds/tests/prunes breaking Docker and deploys. Tests: scripts/tests/test_queue.sh.
+- 2026-12-19: **Monitoring live** (docs/monitoring.md): Prometheus + node-exporter + kube-state-metrics + Grafana in
+  namespace `monitoring`; dashboard "Nexin load" at https://grafana.loki-console.com (admin password in
+  infra/secrets/monitoring.env). Shows per-pod CPU (1.0 = a Python backend saturated), CFS throttling, Traefik
+  latency, node CPU/temperature/clock. Only checkers game-backend has a CPU limit.

@@ -8,3 +8,4 @@ resources:
   - holdem
   - arcade
   - circleci
+  - monitoring

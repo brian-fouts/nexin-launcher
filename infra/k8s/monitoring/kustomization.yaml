@@ -1,0 +1,21 @@
+# Cluster monitoring (docs/monitoring.md): Prometheus scrapes node-exporter (host CPU/memory/load), the kubelets'
+# cAdvisor (per-pod CPU, CFS throttling, memory), kube-state-metrics (limits, restarts) and Traefik (HTTP latency).
+# Grafana shows it at https://grafana.loki-console.com (login; password in infra/secrets/monitoring.env).
+namespace: monitoring
+resources:
+  - namespace.yaml
+  - prometheus.yaml
+  - node-exporter.yaml
+  - kube-state-metrics.yaml
+  - grafana.yaml
+configMapGenerator:
+  - name: prometheus-config
+    files:
+      - prometheus.yml
+  - name: grafana-provisioning
+    files:
+      - grafana/datasources.yaml
+      - grafana/dashboards.yaml
+  - name: grafana-dashboards
+    files:
+      - grafana/nexin-load.json

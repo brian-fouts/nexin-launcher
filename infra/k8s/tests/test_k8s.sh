@@ -92,6 +92,24 @@ check "ecr-refresh may only touch ecr-registry (besides create)" "ecr-registry|e
 }
 manifest_checks
 
+# --- monitoring (docs/monitoring.md)
+check "monitoring: Grafana only at grafana.loki-console.com, whole host to grafana" "/=grafana" \
+  "$(q '.[] | select(.kind == "Ingress") | .spec.rules[] | select(.host == "grafana.loki-console.com") | [.http.paths[] | "\(.path)=\(.backend.service.name)"] | join(" ")')"
+check "monitoring: Grafana needs a login (no anonymous, no sign-up), password from a Secret" "false false grafana-admin" \
+  "$(q '.[] | select(.kind == "Deployment" and .metadata.name == "grafana") | .spec.template.spec.containers[0].env | (map(select(.name == "GF_AUTH_ANONYMOUS_ENABLED"))[0].value) + " " + (map(select(.name == "GF_USERS_ALLOW_SIGN_UP"))[0].value) + " " + (map(select(.name == "GF_SECURITY_ADMIN_PASSWORD"))[0].valueFrom.secretKeyRef.name)')"
+check "monitoring: Prometheus and kube-state-metrics may not read Secrets" "" \
+  "$(q '.[] | select(.kind == "ClusterRole" and (.metadata.name | startswith("monitoring-"))) | .rules[] | select(.resources // [] | index("secrets")) | .resources | join(",")')"
+check "monitoring: node-exporter listens on the node IP (WireGuard), not on every interface" '--web.listen-address=$(HOST_IP):9100 status.hostIP' \
+  "$(q '.[] | select(.kind == "DaemonSet" and .metadata.name == "node-exporter") | .spec.template.spec.containers[0] | (.args[] | select(startswith("--web.listen"))) + " " + (.env[] | select(.name == "HOST_IP") | .valueFrom.fieldRef.fieldPath)')"
+check "monitoring: Prometheus scrapes cadvisor, node, kube-state-metrics, traefik, opted-in pods" "prometheus cadvisor node kube-state-metrics traefik pods" \
+  "$(ruby -ryaml -e 'puts YAML.load_file(ARGV[0])["scrape_configs"].map { |c| c["job_name"] }.join(" ")' "$K/monitoring/prometheus.yml")"
+check "monitoring: Prometheus keeps CFS throttling metrics" "yes" \
+  "$(ruby -ryaml -e 'r = YAML.load_file(ARGV[0])["scrape_configs"].find { |c| c["job_name"] == "cadvisor" }["metric_relabel_configs"][0]["regex"]; puts(Regexp.new("^(?:#{r})$").match?("container_cpu_cfs_throttled_periods_total") ? "yes" : "no")' "$K/monitoring/prometheus.yml")"
+python3 "$K/monitoring/grafana/make_dashboard.py" --check > "$T/dash" 2>&1
+check "monitoring: dashboard JSON matches make_dashboard.py" "" "$(cat "$T/dash")"
+check "monitoring: every dashboard query uses the provisioned datasource" "prometheus" \
+  "$(jq -r '[.panels[] | select(.type != "row") | .datasource.uid] | unique | join(" ")' "$K/monitoring/grafana/nexin-load.json")"
+
 # --- refresh.sh with fake aws/curl: creates the Secret when missing, updates it otherwise
 mkdir -p "$T/bin" "$T/sa"; echo tok > "$T/sa/token"; : > "$T/sa/ca.crt"
 printf '#!/bin/sh\necho PW123\n' > "$T/bin/aws"
@@ -128,14 +146,16 @@ TD_ENV="$T/td.env"; printf 'DJANGO_SECRET_KEY=d3\nMATCHMAKING_APP_ID=td-app\nMAT
 HE_ENV="$T/he.env"; printf 'DJANGO_SECRET_KEY=d4\nMATCHMAKING_APP_ID=he-app\nMATCHMAKING_SECRET=he-secret\n' > "$HE_ENV"
 printf 'HOLDEM_DB_PASSWORD=h1\n' >> "$MM_ENV"
 ARC_ENV="$T/arc.env"; ensure_arcade_env "$ARC_ENV"
+MON_ENV="$T/mon.env"; printf 'GRAFANA_ADMIN_PASSWORD=g1\n' > "$MON_ENV"
 render_secrets > "$T/sec.yaml"
 ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/sec.yaml" > "$T/sec.json"
 dec() { jq -r ".[] | select(.metadata.name == \"$1\") | .data.$2" "$T/sec.json" | base64 -d; }
 check "secrets: checkers DB password shared with game-backend" "c1 c1" "$(dec db-secret CHECKERS_DB_PASSWORD) $(dec game-backend-secret POSTGRES_PASSWORD)"
+check "secrets: Grafana admin password from monitoring.env" "g1" "$(dec grafana-admin GF_SECURITY_ADMIN_PASSWORD)"
 check "secrets: values with '=' survive" "s=x" "$(dec game-backend-secret MATCHMAKING_SECRET)"
 check "secrets: tower defense credentials" "td-app td-secret" "$(dec tower-defense-backend-secret MATCHMAKING_APP_ID) $(dec tower-defense-backend-secret MATCHMAKING_SECRET)"
 check "game_app_json: id, secret, name for ensure_game_app" '{"app_id":"td-app","secret":"td-secret","name":"Tower Defense"}' "$(game_app_json "$TD_ENV" "Tower Defense" | jq -c .)"
-check "secrets: names and namespaces" "matchmaker/db-secret matchmaker/matchmaker-backend-secret checkers/game-backend-secret towerdefense/tower-defense-backend-secret holdem/holdem-backend-secret arcade/arcade-backend-secret ecr-refresh/aws-ecr-credentials" \
+check "secrets: names and namespaces" "matchmaker/db-secret matchmaker/matchmaker-backend-secret checkers/game-backend-secret towerdefense/tower-defense-backend-secret holdem/holdem-backend-secret arcade/arcade-backend-secret ecr-refresh/aws-ecr-credentials monitoring/grafana-admin" \
   "$(jq -r '[.[] | "\(.metadata.namespace)/\(.metadata.name)"] | join(" ")' "$T/sec.json")"
 check "tower defense: analytics DB password shared with Postgres' towerdefense user" "t1 t1" \
   "$(env_get "$MM_ENV" TOWERDEFENSE_DB_PASSWORD) $(dec tower-defense-backend-secret POSTGRES_PASSWORD)"
@@ -183,14 +203,14 @@ ensure_id "$f" APP_ID; check "Mac: ensure_id makes a uuid" 36 "$(env_get "$f" AP
 id1=$(env_get "$f" APP_ID); ensure_id "$f" APP_ID; check "Mac: ensure_id keeps an existing id" "$id1" "$(env_get "$f" APP_ID)"
 check "no circleci.env: no CI secrets rendered" 0 "$(jq '[.[] | select(.metadata.namespace == "circleci")] | length' "$T/sec.json")"
 printf 'RUNNER_TOKEN=rt\nCI_AWS_ACCESS_KEY_ID=AKCI\nCI_AWS_SECRET_ACCESS_KEY=sk\n' > "$SECRETS_DIR/circleci.env"
-printf 'KEY\n' > "$SECRETS_DIR/github-deploy-key"; cp "$MM_ENV" "$SECRETS_DIR/matchmaker.env"
+printf 'KEY\n' > "$SECRETS_DIR/github-deploy-key"; cp "$MM_ENV" "$SECRETS_DIR/matchmaker.env"; cp "$MON_ENV" "$SECRETS_DIR/monitoring.env"
 render_secrets > "$T/sec2.yaml"
 ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/sec2.yaml" > "$T/sec2.json"
 dec2() { jq -r ".[] | select(.metadata.name == \"$1\") | .data[\"$2\"]" "$T/sec2.json" | base64 -d; }
 check "CI: the circleci namespace comes before its Secrets (first apply)" "Namespace/circleci" "$(jq -r '[.[] | select(.metadata.name == "circleci" or .metadata.namespace == "circleci")][0] | "\(.kind)/\(.metadata.name)"' "$T/sec2.json")"
 check "CI: runner token keyed by resource class ('/' -> '.')" rt "$(dec2 circleci-runner-token brian-fouts.nexin-deploy)"
 check "CI: deploy secret carries the env files, key and ECR pull key" \
-  "circleci.env ecr-pull.env github-deploy-key matchmaker.env" "$(jq -r '.[] | select(.metadata.name == "nexin-deploy") | .data | keys | join(" ")' "$T/sec2.json")"
+  "circleci.env ecr-pull.env github-deploy-key matchmaker.env monitoring.env" "$(jq -r '.[] | select(.metadata.name == "nexin-deploy") | .data | keys | join(" ")' "$T/sec2.json")"
 check "CI: ECR pull key as an env file apply.sh reads back" "ECR_PULL_ACCESS_KEY_ID=AKIA ECR_PULL_SECRET_ACCESS_KEY=k" "$(dec2 nexin-deploy ecr-pull.env | xargs)"
 check "CI: files copied byte for byte" "$(cat "$MM_ENV")" "$(dec2 nexin-deploy matchmaker.env)"
 

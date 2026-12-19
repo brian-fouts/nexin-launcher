@@ -7,6 +7,7 @@
 #                                 created in the matchmaker by `manage.py ensure_game_app`, spec D7)
 #   infra/secrets/holdem.env     DJANGO_SECRET_KEY, MATCHMAKING_APP_ID + MATCHMAKING_SECRET (generated if missing)
 #   infra/secrets/arcade.env     DJANGO_SECRET_KEY + <GAME>_APP_ID/<GAME>_SECRET for each arcade game (generated if missing)
+#   infra/secrets/monitoring.env GRAFANA_ADMIN_PASSWORD (generated if missing; Grafana user admin, docs/monitoring.md)
 #   ECR pull key                  terraform output of infra/terraform/proxy (IAM user nexin-ecr-pull)
 # Manifests are rendered here (kubectl kustomize) and applied on the server over ssh. Prints no secret values.
 #
@@ -70,7 +71,7 @@ arcade_secret_args() { # KEY=VALUE lines for the arcade-backend Secret
   done
 }
 
-render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
+render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV MON_ENV ECR_ID ECR_KEY
   local pg ck
   pg=$(env_get "$MM_ENV" POSTGRES_PASSWORD); ck=$(env_get "$MM_ENV" CHECKERS_DB_PASSWORD)
   secret_yaml matchmaker db-secret POSTGRES_DB=nexin POSTGRES_USER=nexin "POSTGRES_PASSWORD=$pg" "CHECKERS_DB_PASSWORD=$ck"
@@ -87,6 +88,7 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
   while IFS= read -r line; do arc+=("$line"); done < <(arcade_secret_args)
   secret_yaml arcade arcade-backend-secret "${arc[@]}"
   secret_yaml ecr-refresh aws-ecr-credentials "AWS_ACCESS_KEY_ID=$ECR_ID" "AWS_SECRET_ACCESS_KEY=$ECR_KEY"
+  secret_yaml monitoring grafana-admin "GF_SECURITY_ADMIN_PASSWORD=$(env_get "$MON_ENV" GRAFANA_ADMIN_PASSWORD)"
   [[ -f "$SECRETS_DIR/$CI_ENV" ]] && ci_secrets
   return 0
 }
@@ -101,7 +103,7 @@ ci_secrets() {
   # the namespace first: these Secrets are applied before the kustomization that also defines it
   printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: circleci\n---\n'
   secret_yaml circleci circleci-runner-token "${CI_RESOURCE_CLASS//\//.}=$(env_get "$SECRETS_DIR/$CI_ENV" RUNNER_TOKEN)"
-  for f in matchmaker.env checkers.env towerdefense.env holdem.env arcade.env "$CI_ENV" github-deploy-key; do
+  for f in matchmaker.env checkers.env towerdefense.env holdem.env arcade.env monitoring.env "$CI_ENV" github-deploy-key; do
     [[ -f "$SECRETS_DIR/$f" ]] && args+=("--from-file=$f=$SECRETS_DIR/$f")
   done
   kubectl create secret generic nexin-deploy -n circleci --dry-run=client -o yaml "${args[@]}" \
@@ -153,6 +155,8 @@ main() {
   ensure_id "$HE_ENV" MATCHMAKING_APP_ID
   ARC_ENV="$SECRETS_DIR/arcade.env"
   ensure_arcade_env "$ARC_ENV"
+  MON_ENV="$SECRETS_DIR/monitoring.env"
+  ensure_env "$MON_ENV" GRAFANA_ADMIN_PASSWORD
   if [[ -f "$SECRETS_DIR/ecr-pull.env" ]]; then  # CI: no terraform state there (scripts/ci/deploy.sh writes this file)
     ECR_ID=$(env_get "$SECRETS_DIR/ecr-pull.env" ECR_PULL_ACCESS_KEY_ID); ECR_KEY=$(env_get "$SECRETS_DIR/ecr-pull.env" ECR_PULL_SECRET_ACCESS_KEY)
   else

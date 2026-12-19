@@ -204,3 +204,13 @@ resource "aws_route53_record" "arcade" {
   # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
   records = ["d2jajvd16pq1p2.cloudfront.net"]
 }
+
+# Grafana (docs/monitoring.md): cluster load dashboards, login required. Same distribution as the app hosts.
+resource "aws_route53_record" "grafana" {
+  zone_id = var.hosted_zone_id
+  name    = "grafana.loki-console.com"
+  type    = "CNAME"
+  ttl     = 300
+  # Literal for the same reason as towerdefense: DNS must point at the distribution before it accepts the alias.
+  records = ["d2jajvd16pq1p2.cloudfront.net"]
+}
