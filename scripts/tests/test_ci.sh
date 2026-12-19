@@ -32,6 +32,23 @@ check "plan: no base (first push): the parent commit" "holdem-backend" "$(plan_o
 check "plan: an all-zero or unknown base: the parent commit" "holdem-backend holdem-backend" \
   "$(plan_of 0000000000000000000000000000000000000000 "$h2") $(plan_of deadbeefdeadbeef "$h2")"
 
+b=$(g rev-parse HEAD); h=$(commit sdk/python/tests/test_x.py arcade-frontend/src/a.test.ts holdem-backend/README.md game-backend/x/tests/t.py)
+check "plan: tests and docs alone rebuild nothing" "" "$(plan_of "$b" "$h")"
+
+# Each service diffs from the commit its running image was built from (its pinned newTag), not from the push base
+pin() { # ns service tag
+  mkdir -p "$W/infra/k8s/$1"; printf 'images:\n  - name: %s\n    newName: x/%s\n    newTag: "%s"\n' "$2" "$2" "$3" >> "$W/infra/k8s/$1/kustomization.yaml"
+}
+p0=$(commit holdem-frontend/old); p1=$(commit holdem-backend/old)   # holdem-backend's image is built from p1
+rm -rf "$W/infra/k8s/pins"; pin pins holdem-backend "${p1:0:12}"; pin pins holdem-frontend "${p0:0:12}"; pin pins game-frontend nosuchtag
+p2=$(commit game-frontend/n)
+check "plan: unchanged since its pinned image's commit: not rebuilt, though the push base is older" "game-frontend apply" \
+  "$(plan_of "$(g rev-parse "$p0^")" "$p2")"
+p3=$(commit holdem-frontend/new)
+check "plan: changed since its pin: rebuilt" "holdem-frontend" "$(plan_of "$p2" "$p3")"
+check "plan: a pin unknown to git falls back to the push base" "game-frontend holdem-frontend apply" "$(plan_of "$p1" "$p3")"
+rm -rf "$W/infra/k8s/pins"; g add -A; g commit -q -m unpin
+
 cfg() { (cd "$W" && PLAN_NO_FETCH=1 scripts/ci/plan.sh "$1" "$2"); }
 svcs_of() { cfg "$1" "$2" | sed -n 's/^# Generated .*: services \(.*\), apply .*/\1/p'; }
 # ci-deployed: a failed pipeline's services go out with the next push

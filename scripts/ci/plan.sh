@@ -20,19 +20,43 @@ changed_files() { # base head
   if [[ -z "$base" ]]; then git ls-tree -r --name-only "$head"; else git diff --name-only "$base" "$head"; fi
 }
 
-plan() { # base head -> "apply" and/or service names, one per line, services in SERVICES order
-  local f top s want=" " apply=0
-  while IFS= read -r f; do
-    top=${f%%/*}
-    case "$f" in
-      sdk/python/*) want+="$SDK_USERS " ;;
-      private-sfx.lock) want+="$SFX_USERS " ;;
-      infra/k8s/*) apply=1 ;;
-    esac
-    [[ " $SERVICES " == *" $top "* && "$f" == */* ]] && want+="$top "
-  done < <(changed_files "$1" "$2")
-  for s in $SERVICES; do [[ "$want" == *" $s "* ]] && echo "$s"; done
-  (( apply )) && echo apply
+pinned_tag() { # service head -> the image tag (a commit, 12 hex) the cluster runs for it, from the kustomization at head
+  git grep -h -A2 -e "^  - name: $1\$" "$2" -- 'infra/k8s/*/kustomization.yaml' 2> /dev/null |
+    awk '$1 == "newTag:" { gsub(/"/, "", $2); print $2; exit }'
+}
+
+service_base() { # service head fallback -> the commit to diff this service from: what the cluster runs, when known
+  local t
+  t=$(pinned_tag "$1" "$2")
+  if [[ "$t" =~ ^[0-9a-f]{7,40}$ ]] && t=$(git rev-parse -q --verify "$t^{commit}" 2> /dev/null) &&
+    git merge-base --is-ancestor "$t" "$2" 2> /dev/null; then
+    echo "$t"
+  else
+    echo "$3"
+  fi
+}
+
+uses() { # service file -> 0 if the file is an input of that service's image (tests and docs change no image's behaviour)
+  case "$2" in */tests/*|*.test.ts|*.test.tsx|*.md) return 1 ;; esac
+  [[ "$2" == "$1/"* ]] && return 0
+  [[ "$2" == sdk/python/* && " $SDK_USERS " == *" $1 "* ]] && return 0
+  [[ "$2" == private-sfx.lock && " $SFX_USERS " == *" $1 "* ]] && return 0
+  return 1
+}
+
+# base head -> "apply" and/or service names, one per line, services in SERVICES order.
+# Each service is diffed from the commit its running image was built from (its pinned newTag; owner 2026-12-19:
+# "only rebuild services that actually change"), so a service rebuilds only when its own inputs changed since.
+# A service whose pin is unknown falls back to base. infra/k8s changes (an apply) are diffed from base.
+plan() {
+  local f s b
+  for s in $SERVICES; do
+    b=$(service_base "$s" "$2" "$1")
+    while IFS= read -r f; do
+      if uses "$s" "$f"; then echo "$s"; break; fi
+    done < <(changed_files "$b" "$2")
+  done
+  changed_files "$1" "$2" | grep -q '^infra/k8s/' && echo apply
   return 0
 }
 

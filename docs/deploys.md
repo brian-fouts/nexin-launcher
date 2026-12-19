@@ -11,6 +11,10 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   changed since the last full deploy (tag `ci-deployed`, moved forward by each successful deploy job; so a failed
   pipeline's services go out with the next push) to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
   `infra/k8s` alone → an apply) and continues with the generated pipeline. Nothing deployable: a no-op.
+  Each service is diffed from the commit its running image was built from (its `newTag` in the kustomization;
+  owner 2026-12-19: "only rebuild services that actually change"), so it rebuilds only when its own inputs changed
+  since. Test files (`*/tests/*`, `*.test.ts(x)`) and `*.md` count as no change. A pin unknown to git falls back to
+  the base above.
 - **One at a time** (owner 2026-12-19: "only 1 deploy at a time", "block a second build"): every build and deploy job
   is in one CircleCI `serial-group`, so a second pipeline waits until the one in front has finished. A job whose
   commit a newer push (not a `[skip ci]` Deploy commit) has replaced skips (`scripts/ci/superseded.sh`): the newer
