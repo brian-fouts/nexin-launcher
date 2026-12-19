@@ -739,3 +739,83 @@ Measured (Mac, native Python 3.11, max load): night tick median 2.5-3.3 ms (nois
 - RV8 Default-suite cost: a single test ≤ ~15 s Mac native is fine (deploy tests run before the lock). The N16
   bot-hide test is 15 s native (~35 s under Docker load) and the three 6v6 seeds 12-13 s each. Next time those files
   are touched: default = seeds 1-4 of the N16 test (≥ 4 hides, same 80% / 8 m rules), seeds 1-8 under @slow.
+
+### WP: soldier weapons, N17 / WP1-WP7 (cto, mode=plan 2026-12-19)
+
+Plan: [Soldier weapons](../arcade/of-fire-and-fang.md#soldier-weapons-one-weapon-each-four-roles-planned-2026-12-18),
+numbers N17. **Ownership:** this session (game-dev) does WP2 server + game rules and the WP3 HUD/loader code; the
+soldier art, the four props and their clips (F2b, WP4) belong to the other session ("New feedback"): WP3 only reads
+its GLBs and never edits `src/art/` soldier files or `docs/art/`. Until F2b lands every soldier shows the bow model.
+Evidence read: `fang_vampire.reach_blocked` scans every building (bbox first) and `_strike` calls it **every tick**
+for every unit in reach, not only on the blow tick; a synthetic copy of the scan costs ~9 µs Mac a call at 200
+buildings (~27 µs Pi). With 3 m pikes more pairs are in reach, so this is the item to fix.
+
+WT1 (T1, T2) Reach checks cost:
+   - `reach_blocked(u, t)` runs only when a blow is due (`t >= next_strike`) and in `engage()`'s candidate list; a
+     unit standing in reach between blows does no wall scan. Bots that lose a target to a wall find out on the blow tick.
+   - the building lookup goes through the nav grid (the ≤ 3 m segment crosses ≤ 3 cells of 2 m: DDA over the cells, a
+     cell→building id map maintained by the I1 footprint update) or a building bucket grid; never all buildings
+   - pytest timing: `reach_blocked` ≤ 3 µs Mac a call at 200 buildings (assert 6 µs, print 3, I2b rule); a counting
+     monkeypatch: 40 soldiers standing in reach of a vampire for 20 ticks at STRIKE 1 s make ≤ 40 x 2 scans, not 40 x 20
+   - pike reach is per-weapon data (`WEAPONS[w].reach`), not a wider MELEE_R: the vampire's, creatures' and other
+     weapons' 2.0 m stay; every near query keeps its radius ≤ LEASH_R 8 m (no new radius, no new grid pass)
+WT2 (T1) Strike timers: one `next_strike` per unit as today; interval, first blow and the ATTACKING window
+   (`strike_end`) come from `WEAPONS[w]` (dict lookup, no new per-tick list or timer object). Axe: first blow 2.0 s x f
+   after engaging, re-target does not reset an axe already mid wind-up on the same target. Pike AI stops at 2.8 m and
+   strikes ≤ 3.0 m with no stop/go oscillation (pytest: pike vs still bear, 10 s, mx/my stay 0 after first contact).
+WT3 (T1) Max-load tick: `test_fang_tick_at_max_load` with the start kit (bows + swords) plus 12 pikes and 12 axes in
+   melee at night: Mac median within +0.3 ms of the pre-WP2 run on the same machine; the Pi day median is recorded in
+   WP2's Built note. No per-tick loop over all soldiers to find "who is armed with what".
+WN1 (N1) Snapshot bytes: the weapon rides in row[1] (6 bow, 10 sword, 11 axe, 12 pike); the row stays 7 ints, no
+   `w` key in any row, static or `me`. pytest: max-load steady view size is the same as before ± 2% (only digit width).
+   A re-arm changes one row once (the delta sends that row, nothing else). The arm info/hint lines are fx events
+   `to=pid`; any "arming" state for own followers in `me` is ≤ 1 small int per follower, own followers only (FO3).
+   Client constants (prices, tooltips) are never sent.
+WK1 (K1, K2) Weapon masking:
+   - the vampire side gets the code only in rows of units it sees this send; a ghost/body keeps the code from its
+     last sighting (re-armed out of sight shows the old weapon); K2 leak test extended: re-arm a soldier while no
+     vampire sees him, assert every vampire view keeps the old code until a sighting, then the new one
+   - arm fx, "walks to the storehouse" lines and refunds go to the human player (`to=pid`) or human side only, never
+     to vampires; a refund for a follower that died unseen lands only with the CL6 notice (FO3)
+   - vampire bots' threat weights (bow 4 / sword 6 / axe 7 / pike 5) read the weapon from the bot's knowledge store
+     (last-seen code), never `unit.w` (`bot_threat` today keys on `x.kind` of the live unit: change it); test in
+     `test_bot_perception.py` style: re-arm unseen does not change the bot's threat sum
+WS1 (S1, S2, S3) The `arm` act:
+   - `t == "arm"` on the allowlist; `w` must be a `str` in {"bow","sword","axe","pike"} (exact, no coercion), else no-op
+   - **no unit id from the client**: the server arms the hero's newest living follower (`followers(hero)`, own side).
+     If the plan keeps an id, it is an int, own-side, following this hero, else the S3 no-op (same reply as missing)
+   - order of checks, all before paying: rate (shares `_follow_rate_ok`, ≤ 4 acts/s; refused acts count) → hero alive
+     and human → follower exists, worker or soldier with another weapon, not already arming → a done storehouse exists
+     → stock ≥ cost → pay and assign the errand in the same call (FO2). Any refusal pays nothing; the hint goes `to=pid`
+   - one pending arm per unit: a second arm on it while walking is a no-op (or replaces it with the first price refunded
+     exactly once; the plan picks one and a test pins it); death/release before arming refunds once; re-arm refunds the
+     old weapon once. pytest: 20 rapid arm/re-arm/release cycles leave stock ≥ start and never above start + refunds due
+   - planner check (economy, game-designer): the start-kit swords refund 10 W + 5 St on a swap though nobody paid
+     for them; confirm that is intended (no repeatable loop exists since there is no disarm)
+WB1 (I3) Bot planning cost: arming decisions run in the bot's think slot (tick % 5), never per tick:
+   - Normal: per think, one pass over own done ring towers (≤ 12) and own soldiers to find an unmanned tower; pick the
+     unposted sword by straight-line distance, then one arm errand = one path request on the existing PathQueue
+     (the upgrade errand route, I2b budget unchanged); dusk-60 s and SPARE checks first (cheap exits)
+   - Hard: the 2 axes are planned once per raid decision, the 2 pikes once per `bhit`/bell event (event flag, no polling)
+   - storm rule: best soldier's 15 s total is a table lookup
+   - pytest: one bot think with arming ≤ 0.3 ms Mac at 6v6 (assert 0.6); `test_fang_bots` 6v6 night: path
+     expansions ≤ BUDGET every tick while bots re-arm
+WC1 (R1, R2, R3, R4, A1, A3, F) Client cost of the four F2b variants (artist's deliverable; WP3 loader must keep it):
+   - triangles: a soldier with its weapon ≤ 4k at game LOD (R2 villager cap includes the prop); each prop ≤ 400
+     tris (pike shaft can be 6-sided)
+   - draw calls: the weapon adds no per-soldier draw call: either merged into the soldier's skinned mesh per variant
+     (same skeleton, same material/atlas) or one InstancedMesh per weapon kind (≤ 4 calls total); actors stay ≤ 40
+   - textures: props live in the soldier atlas or one shared ≤ 512 props texture; no new texture per variant;
+     first-visit download grows ≤ 0.5 MB for all four (skeleton and shared clips not duplicated per variant: one GLB
+     with four props toggled, or prop-only GLBs + the shared rig)
+   - new attack clips (sword 1.0 s, axe 2.0 s, pike 1.0 s): shared AnimationClips, one mixer per soldier as today;
+     animation budget F ≤ 4 ms with 40 soldiers on screen at 4x throttle unchanged
+   - all four variants loaded and `renderer.compile`d at the load gate (R4): the first pike seen causes no hitch
+   - a re-arm swaps the variant only when row[1] changes (prop visibility toggle or pooled clone), no `clone()` per
+     frame (A1 vitest covers a code change 6→12→10)
+   - WP3 timing constants (interval, first blow, contact frame) equal the server's (vitest against a shared table)
+WC2 (F2) Arm row in the Build popover: DOM built once when the popover opens; price strips and greyed state update
+   only on stock change (cached strings); click only, no key binding (WASD untouched; vitest asserts no keydown handler
+   maps to arm).
+WR1 WP6 review checks WT1-WT3, WN1, WK1, WS1, WB1 against the build candidate; WC1 is checked against F2b when its
+   GLBs land (other session's art review carries the numbers; this session's review only the loader/A1/R4 side).
