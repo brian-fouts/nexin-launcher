@@ -328,33 +328,40 @@ form.v2-card { flex-direction: column; align-items: flex-start; }
 .v2-updates-list { margin: 0.15rem 0 0.4rem; padding-left: 1.2rem; line-height: 1.5; }
 
 /* Launcher shell (§14 step 3). Moved out of inline styles in App.tsx so the phone query below can win (tech L3).
-   Desktop values are the former inline ones, unchanged. */
-.nexin-header { display: flex; align-items: center; justify-content: space-between; padding: 1rem 2rem;
-  border-bottom: 1px solid rgba(255,255,255,0.1); }
+   Navigation is a row of dropdown menus in the top bar (owner 2026-12-19); there is no left sidebar. */
+.nexin-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 2rem;
+  border-bottom: 1px solid rgba(255,255,255,0.1); position: relative; z-index: 60; }
+.nexin-header-left { display: flex; align-items: center; gap: 2rem; min-width: 0; }
+.nexin-brand { display: flex; align-items: center; gap: 0.75rem; text-decoration: none; }
+.nexin-topnav { display: flex; align-items: center; gap: 0.25rem; }
+.nexin-menu { position: relative; }
+.nexin-menu-button { display: flex; align-items: center; gap: 0.4rem; min-height: 40px; padding: 0.5rem 0.9rem;
+  background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+  color: rgba(255,255,255,0.65); font: inherit; font-size: 0.875rem; letter-spacing: 0.02em; cursor: pointer; }
+.nexin-menu-button:hover, .nexin-menu-button[aria-expanded="true"] { color: #fff; background: rgba(255,255,255,0.05); }
+.nexin-menu-button.is-active { color: #fff; border-bottom-color: #E8000E; }
+.nexin-menu-caret { font-size: 0.6rem; color: rgba(255,255,255,0.35); }
+.nexin-dropdown { position: absolute; left: 0; top: 100%; margin-top: 6px; min-width: 180px; padding: 0.25rem 0;
+  background: #111; border: 1px solid rgba(255,255,255,0.1); border-radius: 2px; z-index: 70;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.6); }
+.nexin-dropdown-link { display: block; padding: 0.6rem 1rem; font-size: 0.875rem; color: rgba(255,255,255,0.7);
+  text-decoration: none; border-left: 2px solid transparent; }
+.nexin-dropdown-link:hover { background: rgba(255,255,255,0.06); color: #fff; }
+.nexin-dropdown-link.is-active { color: #fff; background: rgba(232,0,14,0.12); border-left-color: #E8000E; }
+.nexin-version { margin: 0.25rem 0 0; padding: 0.5rem 1rem 0.35rem; border-top: 1px solid rgba(255,255,255,0.1);
+  font-size: 0.7rem; color: rgba(255,255,255,0.35); }
+.nexin-status { display: flex; align-items: center; gap: 0.5rem; }
+.nexin-preload { font-size: 0.7rem; color: rgba(255,255,255,0.4); white-space: nowrap; }
 .nexin-shell { display: flex; flex: 1; }
-.nexin-sidebar { width: 256px; border-right: 1px solid rgba(255,255,255,0.1); display: flex; flex-direction: column;
-  padding: 2rem 1rem; gap: 4px; position: relative; }
-.nexin-sidebar-edge { position: absolute; top: 0; right: 0; bottom: 0; width: 1px;
-  background: linear-gradient(to bottom, transparent, #E8000E, transparent); }
-.nexin-menu-label { font-size: 0.75rem; color: rgba(255,255,255,0.3); text-transform: uppercase; letter-spacing: 0.1em;
-  margin-bottom: 1rem; padding-left: 12px; }
-.nexin-nav-link { position: relative; display: flex; align-items: center; gap: 12px; padding: 0.75rem 12px;
-  border-radius: 2px; text-align: left; width: 100%; text-decoration: none; transition: background 0.2s; }
-.nexin-nav-icon { font-size: 1rem; width: 20px; text-align: center; }
-.nexin-nav-label { font-size: 0.875rem; letter-spacing: 0.02em; }
-.nexin-nav-mark { margin-left: auto; font-size: 0.75rem; color: #E8000E; }
-.nexin-version { margin-top: auto; padding-top: 2rem; padding-left: 12px; }
-.nexin-main { flex: 1; display: flex; flex-direction: column; padding: 2.5rem; }
+.nexin-main { flex: 1; display: flex; flex-direction: column; padding: 2.5rem; min-width: 0; }
 
-/* Phone: the menu becomes a wrapping row of the same links above the content (<= 3 rows at 360 px, links >= 40 px
-   tall via padding); no fixed widths, no side border, tighter padding. */
+/* Phone: the menus go on their own row under the logo; dropdowns stay inside the screen; tighter padding. */
 @media (max-width: 640px) {
-  .nexin-header { padding: 0.75rem 1rem; }
-  .nexin-shell { flex-direction: column; }
-  .nexin-sidebar { width: auto; flex-direction: row; flex-wrap: wrap; padding: 0.5rem 1rem; gap: 2px;
-    border-right: none; border-bottom: 1px solid rgba(255,255,255,0.1); }
-  .nexin-sidebar-edge, .nexin-menu-label, .nexin-version, .nexin-nav-icon, .nexin-nav-mark { display: none; }
-  .nexin-nav-link { width: auto; min-height: 40px; padding: 0.75rem 7px; gap: 0; }
-  .nexin-nav-label { font-size: 0.8rem; letter-spacing: 0; }
-  .nexin-main { padding: 1rem; min-width: 0; }
+  .nexin-header { padding: 0.75rem 1rem; flex-wrap: wrap; row-gap: 0.25rem; }
+  .nexin-header-left { flex-wrap: wrap; gap: 0.25rem 1rem; }
+  .nexin-topnav { order: 3; width: 100%; margin-left: -0.9rem; }
+  .nexin-menu-button { padding: 0.5rem 0.9rem; font-size: 0.8rem; }
+  .nexin-menu:last-child .nexin-dropdown { left: auto; right: 0; }
+  .nexin-preload, .nexin-status { display: none; }
+  .nexin-main { padding: 1rem; }
 }

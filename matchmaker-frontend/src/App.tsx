@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { Link, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './contexts/AuthContext'
 import Health from './pages/Health'
 import GamesPage from './v2/GamesPage'
@@ -16,6 +16,7 @@ import MyAccount from './pages/MyAccount'
 import LauncherUpdatesPage from './updates/Updates'
 import FeedbackPage from './feedback/FeedbackPage'
 import { startPreloading, type Progress } from './preload'
+import TopNav from './TopNav'
 
 // 3D (three.js) only downloads when the page is opened
 const Menagerie = lazy(() => import('./pages/Menagerie'))
@@ -26,25 +27,9 @@ const Stronghold = lazy(() => import('./pages/Stronghold'))
 const Effects = lazy(() => import('./pages/Effects'))
 const Sounds = lazy(() => import('./pages/Sounds'))
 
-const navItems: { id: string; path: string; label: string; icon: string }[] = [
-  { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
-  { id: 'health', path: '/health', label: 'API Health', icon: '◎' },
-  { id: 'menagerie', path: '/menagerie', label: 'Menagerie', icon: '❦' },
-  { id: 'stronghold', path: '/stronghold', label: 'Stronghold', icon: '♜' },
-  { id: 'terrain', path: '/terrain', label: 'Terrain', icon: '⛰' },
-  { id: 'effects', path: '/effects', label: 'Effects', icon: '✺' },
-  { id: 'sounds', path: '/sounds', label: 'Sounds', icon: '♫' },
-  { id: 'credits', path: '/credits', label: 'Credits', icon: '✦' },
-  { id: 'lfg', path: '/lfg', label: 'LFG', icon: '⚡' },
-  { id: 'rsvps', path: '/lfg/my-rsvps', label: 'My RSVPs', icon: '◈' },
-  { id: 'updates', path: '/updates', label: "What's next", icon: '➜' },
-  { id: 'feedback', path: '/feedback', label: 'Feedback', icon: '✉' },
-]
-
 function App() {
   const { user, logout } = useAuth()
   const navigate = useNavigate()
-  const location = useLocation()
   const [showProfileMenu, setShowProfileMenu] = useState(false)
   const [preload, setPreload] = useState<Progress | null>(null)
   useEffect(() => startPreloading(setPreload), [])
@@ -55,11 +40,20 @@ function App() {
     navigate('/')
   }
 
+  const preloadText = preload && preload.total > 0 && (
+    <span data-testid="preload" className="nexin-preload" title="Game files are fetched ahead of time so games start instantly">
+      {preload.finished ? 'Games ready to play ✓'
+        : `Preparing games… ${Math.round((100 * preload.bytesDone) / Math.max(1, preload.bytesTotal))}%`}
+    </span>
+  )
+  const version = <p className="nexin-version">Nexin v2.4.1</p>
+
   return (
     <div className="nexin-app" style={{ minHeight: '100vh', background: '#000', color: '#fff', fontFamily: "'Inter', sans-serif", display: 'flex', flexDirection: 'column' }}>
       {/* Top bar – Figma design */}
       <header className="nexin-header">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+        <div className="nexin-header-left">
+        <Link to="/" className="nexin-brand" aria-label="Nexin home">
           <div
             style={{
               width: 32,
@@ -76,10 +70,12 @@ function App() {
           <span style={{ letterSpacing: '0.1em', fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)', textTransform: 'uppercase' }}>
             Nexin OS
           </span>
+        </Link>
+        <TopNav signedIn={!!user} footer={version} />
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <div className="nexin-status">
             <div
               style={{
                 width: 8,
@@ -91,29 +87,9 @@ function App() {
             />
             <span style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.4)' }}>System Online</span>
           </div>
+          {preloadText}
 
-          {!user ? (
-            <Link
-              to="/"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                padding: '0.5rem 1rem',
-                borderRadius: 2,
-                fontSize: '0.75rem',
-                letterSpacing: '0.02em',
-                background: '#E8000E',
-                color: '#fff',
-                border: '1px solid rgba(255,255,255,0.1)',
-                textDecoration: 'none',
-                transition: 'filter 0.2s',
-              }}
-            >
-              <span>⎋</span>
-              Play
-            </Link>
-          ) : (
+          {user && (
             <div style={{ position: 'relative' }}>
               <button
                 type="button"
@@ -222,65 +198,6 @@ function App() {
 
       {/* Layout lives in index.css (.nexin-*) so the phone media query can win over it (§14 step 3). */}
       <div className="nexin-shell">
-        {/* Sidebar – Figma design; a wrapping row of links above the content on phones */}
-        <aside className="nexin-sidebar">
-          <div className="nexin-sidebar-edge" />
-          <p className="nexin-menu-label">Menu</p>
-
-          {navItems.map((item) => {
-            const isRsvps = item.id === 'rsvps'
-            const isApps = item.id === 'apps'
-            if (isRsvps && !user) return null
-            if (isApps && !user) return null
-            const pathMatches = location.pathname === item.path || location.pathname.startsWith(item.path + '/')
-            const longerMatch = navItems.some(
-              (o) => o.path !== item.path && o.path.length > item.path.length && (location.pathname === o.path || location.pathname.startsWith(o.path + '/'))
-            )
-            const isActive = pathMatches && !longerMatch
-            return (
-              <NavLink
-                key={item.id}
-                to={item.path}
-                end={item.path === '/'}
-                className="nexin-nav-link"
-                style={{
-                  background: isActive ? 'rgba(232,0,14,0.12)' : 'transparent',
-                  borderLeft: `2px solid ${isActive ? '#E8000E' : 'transparent'}`,
-                }}
-              >
-                <span className="nexin-nav-icon" style={{ color: isActive ? '#E8000E' : 'rgba(255,255,255,0.4)' }}>
-                  {item.icon}
-                </span>
-                <span className="nexin-nav-label" style={{ color: isActive ? '#ffffff' : 'rgba(255,255,255,0.55)' }}>
-                  {item.label}
-                </span>
-                {isActive && <span className="nexin-nav-mark">›</span>}
-              </NavLink>
-            )
-          })}
-
-          <div className="nexin-version">
-            <div
-              style={{
-                border: '1px solid rgba(255,255,255,0.1)',
-                borderRadius: 2,
-                padding: 12,
-                background: 'rgba(232,0,14,0.05)',
-              }}
-            >
-              <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.3)', margin: '0 0 4px' }}>Version</p>
-              <p style={{ fontSize: '0.75rem', color: 'rgba(255,255,255,0.6)', margin: 0 }}>Nexin v2.4.1</p>
-              {preload && preload.total > 0 && (
-                <p data-testid="preload" title="Game files are fetched ahead of time so games start instantly"
-                  style={{ fontSize: '0.7rem', color: 'rgba(255,255,255,0.4)', margin: '6px 0 0' }}>
-                  {preload.finished ? 'Games ready to play ✓'
-                    : `Preparing games… ${Math.round((100 * preload.bytesDone) / Math.max(1, preload.bytesTotal))}%`}
-                </p>
-              )}
-            </div>
-          </div>
-        </aside>
-
         {/* Main content */}
         <main className="nexin-main">
           <Routes>

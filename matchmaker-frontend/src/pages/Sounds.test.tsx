@@ -458,12 +458,13 @@ describe('deep links and hosts (X1, X2)', () => {
 })
 
 describe('route (B1)', () => {
-  it('Sounds is a lazy route right after Effects in the nav', () => {
+  it('Sounds is a lazy route right after Effects in the Art menu', () => {
     const app = src('App.tsx')
+    const nav = src('navMenus.ts')
     expect(app).toMatch(/const Sounds = lazy\(\(\) => import\('\.\/pages\/Sounds'\)\)/)
     expect(app).not.toMatch(/import Sounds from/)
     expect(app).toMatch(/path="\/sounds"/)
-    expect(app.indexOf("label: 'Sounds'")).toBeGreaterThan(app.indexOf("label: 'Effects'"))
-    expect(app.indexOf("label: 'Sounds'")).toBeLessThan(app.indexOf("label: 'Credits'"))
+    expect(nav.indexOf("label: 'Sounds'")).toBeGreaterThan(nav.indexOf("label: 'Effects'"))
+    expect(nav.indexOf("label: 'Sounds'")).toBeLessThan(nav.indexOf("label: 'Credits'"))
   })
 })

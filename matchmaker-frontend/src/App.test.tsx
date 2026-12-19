@@ -2,7 +2,7 @@
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
@@ -14,7 +14,12 @@ vi.mock('./preload', () => ({ startPreloading: () => () => {} }))
 // vitest runs from matchmaker-frontend/ (import.meta.url isn't a file path under jsdom; CSS imports are stubbed)
 // @ts-ignore: Node global
 const css: string = readFileSync(`${process.cwd()}/src/index.css`, 'utf8')
-const LABELS = ['Games', 'API Health', 'Menagerie', 'Stronghold', 'Terrain', 'Effects', 'Sounds', 'Credits', 'LFG', "What's next", 'Feedback']
+const MENUS = ['Games', 'Art', 'Nexin']
+const ITEMS: Record<string, string[]> = {
+  Games: ['All games', 'LFG'],
+  Art: ['Menagerie', 'Stronghold', 'Terrain', 'Effects', 'Sounds', 'Credits'],
+  Nexin: ["What's next", 'Feedback', 'API Health'],
+}
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
@@ -25,55 +30,74 @@ afterEach(() => {
   user = null
 })
 
-function renderApp() {
+function renderApp(at = '/nowhere') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={['/nowhere']}><App /></MemoryRouter></QueryClientProvider>)
+  return render(<QueryClientProvider client={qc}><MemoryRouter initialEntries={[at]}><App /></MemoryRouter></QueryClientProvider>)
 }
 
-describe('App shell layout (matchmaker-spec §14 step 3)', () => {
-  it('styles the shell, sidebar, main and header by class, not inline (a media query can win)', () => {
+describe('App shell: top menu bar, no sidebar (owner 2026-12-19)', () => {
+  it('has no left sidebar and no Play button', () => {
     const { container } = renderApp()
-    const els = {
-      shell: container.querySelector('.nexin-shell') as HTMLElement,
-      sidebar: container.querySelector('aside.nexin-sidebar') as HTMLElement,
-      main: container.querySelector('main.nexin-main') as HTMLElement,
-      header: container.querySelector('header.nexin-header') as HTMLElement,
-    }
-    for (const [name, el] of Object.entries(els)) {
-      expect(el, name).not.toBeNull()
-      for (const key of ['width', 'padding', 'flexDirection', 'display', 'flex'] as const) expect(el.style[key], `${name}.${key}`).toBe('')
-    }
-    expect(els.shell.contains(els.sidebar) && els.shell.contains(els.main)).toBe(true)
-    for (const a of container.querySelectorAll('a.nexin-nav-link')) {
-      const s = (a as HTMLElement).style
-      expect([s.width, s.padding]).toEqual(['', ''])
-    }
+    expect(container.querySelector('aside')).toBeNull()
+    expect(container.querySelector('.nexin-sidebar')).toBeNull()
+    expect(screen.queryByRole('link', { name: /^\W*Play$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^\W*Play$/ })).toBeNull()
   })
 
-  it('still renders every nav link (My RSVPs only when signed in)', () => {
+  it('puts the menus inside the header, styled by class (a media query can win)', () => {
+    const { container } = renderApp()
+    const header = container.querySelector('header.nexin-header') as HTMLElement
+    const nav = header.querySelector('nav.nexin-topnav') as HTMLElement
+    expect(nav).not.toBeNull()
+    const buttons = [...nav.querySelectorAll('button.nexin-menu-button')].map((b) => b.textContent?.replace(/[▲▼]/g, '').trim())
+    expect(buttons).toEqual(MENUS)
+    const main = container.querySelector('main.nexin-main') as HTMLElement
+    for (const el of [header, main, container.querySelector('.nexin-shell') as HTMLElement])
+      for (const key of ['width', 'padding', 'flexDirection', 'display', 'flex'] as const) expect(el.style[key]).toBe('')
+    expect(container.querySelector('.nexin-status')?.getAttribute('style')).toBeNull()
+  })
+
+  it('each menu opens a dropdown with its pages; one open at a time; Escape and picking a page close it', () => {
     renderApp()
-    for (const l of LABELS) expect(screen.getByRole('link', { name: new RegExp(l) })).toBeTruthy()
-    expect(screen.queryByRole('link', { name: /My RSVPs/ })).toBeNull()
-    cleanup()
+    for (const m of MENUS) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${m}`) }))
+      const menus = screen.getAllByRole('menu')
+      expect(menus).toHaveLength(1)
+      const labels = screen.getAllByRole('menuitem').map((a) => a.textContent)
+      expect(labels).toEqual(ITEMS[m])
+    }
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Art/ }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Credits' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('My RSVPs only when signed in; the version sits in the Nexin menu', () => {
     user = { username: 'ann' }
     renderApp()
-    for (const l of [...LABELS, 'My RSVPs']) expect(screen.getByRole('link', { name: new RegExp(l) })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Games/ }))
+    expect(screen.getAllByRole('menuitem').map((a) => a.textContent)).toEqual([...ITEMS.Games, 'My RSVPs'])
+    fireEvent.click(screen.getByRole('button', { name: /^Nexin/ }))
+    expect(screen.getByRole('menu').textContent).toMatch(/Nexin v/)
   })
 
-  it('index.css keeps desktop values and stacks the shell at <= 640 px', () => {
+  it('highlights the menu of the current page', () => {
+    renderApp('/stronghold/bank')
+    expect(screen.getByRole('button', { name: /^Art/ }).className).toMatch(/is-active/)
+    expect(screen.getByRole('button', { name: /^Games/ }).className).not.toMatch(/is-active/)
+  })
+
+  it('index.css: desktop header padding, phone puts the menus on their own row', () => {
     const rule = (sel: string, src = css) => (src.match(new RegExp(`\\${sel} \\{([^}]*)\\}`)) ?? [])[1] ?? ''
-    expect(rule('.nexin-sidebar')).toMatch(/width: 256px/)
-    expect(rule('.nexin-sidebar')).toMatch(/padding: 2rem 1rem/)
+    expect(css).not.toMatch(/nexin-sidebar/)
     expect(rule('.nexin-main')).toMatch(/padding: 2.5rem/)
     expect(rule('.nexin-header')).toMatch(/padding: 1rem 2rem/)
+    expect(rule('.nexin-dropdown')).toMatch(/position: absolute/)
+    expect(rule('.nexin-menu-button')).toMatch(/min-height: 40px/)
     const phone = css.slice(css.indexOf('@media (max-width: 640px)'))
-    expect(phone.length).toBeGreaterThan(30)
-    expect(rule('.nexin-shell', phone)).toMatch(/flex-direction: column/)
-    expect(rule('.nexin-sidebar', phone)).toMatch(/width: auto/)
-    expect(rule('.nexin-sidebar', phone)).toMatch(/flex-wrap: wrap/)
-    expect(rule('.nexin-sidebar', phone)).toMatch(/border-right: none/)
-    expect(rule('.nexin-nav-link', phone)).toMatch(/min-height: 40px/)
+    expect(rule('.nexin-header', phone)).toMatch(/flex-wrap: wrap/)
+    expect(rule('.nexin-topnav', phone)).toMatch(/width: 100%/)
     expect(rule('.nexin-main', phone)).toMatch(/padding: 1rem/)
-    expect(rule('.nexin-header', phone)).toMatch(/padding: 0.75rem 1rem/)
   })
 })
