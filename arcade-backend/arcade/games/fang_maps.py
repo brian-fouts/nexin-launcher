@@ -24,6 +24,7 @@ import heapq
 import itertools
 import json
 import math
+import operator
 import random
 
 from . import fang_crowns, fang_scenery
@@ -1304,27 +1305,46 @@ def steepest_slope(m, span=20.0):
     hf = m["height"]
     n, step, data = hf["n"], hf["step"], hf["data"]
     sp = m["world"][0] / (n - 1)
+    key = (n, step, sp, span, tuple(data))  # step 5: a test's map changes rarely touch the heightfield (memo)
+    hit = _SLOPE_MEMO.get(key)
+    if hit is not None:
+        return dict(hit, at=list(hit["at"]))
     best = (0.0, 0.0, 0, 0)
+    sub = operator.sub
     for di, dj in ((1, 0), (0, 1), (1, 1), (1, -1)):
         k = max(1, round(span / (sp * math.hypot(di, dj))))
         over = k * sp * math.hypot(di, dj)
+        w = n - di * k
+        if w <= 0:
+            continue
         for j in range(n):
             j2 = j + dj * k
             if not 0 <= j2 < n:
                 continue
-            for i in range(n - di * k):
-                rise = abs(data[j2 * n + i + di * k] - data[j * n + i]) * step
-                if rise / over > best[0] / max(best[1], 1e-9):
-                    lo = (i, j) if data[j * n + i] <= data[j2 * n + i + di * k] else (i + di * k, j2)
-                    best = (rise, over, *lo)
+            a = data[j * n:j * n + w]
+            b = data[j2 * n + di * k:j2 * n + di * k + w]
+            diffs = list(map(abs, map(sub, b, a)))  # the same rises as the plain loop, row by row (C speed)
+            top = max(diffs)
+            if top * step / over > best[0] / max(best[1], 1e-9):
+                i = diffs.index(top)  # the first one, as the plain loop's strict > kept it
+                lo = (i, j) if data[j * n + i] <= data[j2 * n + i + di * k] else (i + di * k, j2)
+                best = (top * step, over, *lo)
     rise, over, i, j = best
-    return {"rise_m": round(rise, 2), "over_m": round(over, 1), "deg": round(math.degrees(math.atan2(rise, over)), 1),
-            "at": [round(i * sp, 1), round(j * sp, 1)]}
+    out = {"rise_m": round(rise, 2), "over_m": round(over, 1), "deg": round(math.degrees(math.atan2(rise, over)), 1),
+           "at": [round(i * sp, 1), round(j * sp, 1)]}
+    if len(_SLOPE_MEMO) > 16:
+        _SLOPE_MEMO.clear()
+    _SLOPE_MEMO[key] = out
+    return dict(out, at=list(out["at"]))
 
 
-def _clearance(i, o, rect):
+_SLOPE_MEMO: dict = {}
+
+
+def _clearance(i, o, rect, cap=math.inf):
     """Plan distance (m) from occluder i's footprint (a box; a boulder's or root caster's ellipse) to the rectangle,
-    0 when they overlap."""
+    0 when they overlap. `cap` (step 5, validator speed): an ellipse whose box is already >= cap away returns that box
+    distance (a lower bound, so a running minimum below cap is unchanged)."""
     x0, y0, x1, y1 = rect
 
     def to_rect(x, y):
@@ -1336,6 +1356,9 @@ def _clearance(i, o, rect):
         ex, ey, rx, ry = fang_crowns.rock_footprint(i, o)
     else:
         ex, ey, _z, rx, ry, _rz = root_ellipsoid(o)
+    lb = math.hypot(max(x0 - (ex + abs(rx)), 0.0, (ex - abs(rx)) - x1), max(y0 - (ey + abs(ry)), 0.0, (ey - abs(ry)) - y1))
+    if lb >= cap:
+        return lb
     if any(((px - ex) / rx) ** 2 + ((py - ey) / ry) ** 2 <= 1.0 for px, py in ((x0, y0), (x0, y1), (x1, y0), (x1, y1))):
         return 0.0
     return min(to_rect(ex + rx * math.cos(a), ey + ry * math.sin(a)) for a in (k * math.pi / 90 for k in range(180)))
@@ -1744,7 +1767,7 @@ def validate(m, buckets=None):
         for i, o in enumerate(m["occluders"]):
             if o.get("nest") == sid or (o["kind"] == "root" and o["z0"] >= HEADROOM):
                 continue
-            c = _clearance(i, o, rect)
+            c = _clearance(i, o, rect, clear)
             if c < clear:
                 clear, by = c, o.get("nest") or f"{o['kind']} {i}"
         rep["lanes"][sid] = {"cells": min(runs, default=0), "clear_m": round(clear, 2), "by": by}
