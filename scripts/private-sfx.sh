@@ -21,7 +21,7 @@ sfx_hash() { # dir: hash of every packed file's path + bytes
 }
 
 push() {
-  local src="$ROOT/private-sfx" ctx tag ref h
+  local src="${PRIVATE_SFX_SRC:-$ROOT/private-sfx}" ctx tag ref h  # PRIVATE_SFX_SRC: from a worktree, the main checkout's copy
   ctx=$(mktemp -d); trap 'rm -rf "$ctx"' RETURN
   for h in $HOSTS; do
     [[ -d "$src/$h" ]] || continue
