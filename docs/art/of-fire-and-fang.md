@@ -4216,6 +4216,30 @@ front and game): PASS (pending owner motion check).**
   the man's rebuild) as gates: toe ≥ -1 cm and ankle ≥ 85%. They do not block this fix.
 - The art.lock may be pinned once this review lands. Ship it.
 
+#### AS5 beast part review (art-director, 2026-12-19, f0e87d37): T1, T2, T6 PASS (pending owner motion check); one Menagerie fix
+
+Local build of origin/main, muted Chrome, side + front, paused clock (the art-motion loop fix: beasts animate now),
+15 fps, A-then-B takes with frames checked one by one. Evidence: `/private/tmp/claude-501/s/339000945652/scratchpad/as5review/{side,front}/`.
+- **T1 drop (bear): PASS.** Stand still -> Stand up -> Drop (side f42-f55): head and chest lead forward, forepaws reach
+  at ~0.3 s and land one after the other by ~0.47 s, the chest settles, and it stands by ~0.8 s. The spine curves; it is
+  not a rigid tip-over. The 3 cm hind-paw drift does not show: the hind paws stay within ~1% of the frame width in
+  every frame, so accepted (brief 2 cm, waived). Front view: no leg through the body. Worst flaw: none visible (2.8-3.7 s).
+- **T2 getup: PASS for all three.** Per-frame motion: the roll spreads over 0.33-0.6 s (bear f46-f55 = 37%, boar
+  f46-f52 = 33%, wolf f46-f51 = 33%), with intermediate frames and no single-frame jump (the old fade popped in one).
+  Then the forelegs push (sphinx, then front up), then the hind legs. No leg through the ground. Sleep -> Get up
+  holds still before the roll (eyes first). Worst flaw: the roll sits at the low edge of 35% on the boar and wolf.
+  It reads as a brisk roll, not a pop, so it is accepted.
+- **T6 graze-up (stag, hind): PASS.** Routed from Graze (stag f45-f54): the head lifts over ~0.6 s with the legs
+  planted, then he walks. No snap.
+- **FAIL, Menagerie only: the "Graze, head up" button pressed on its own** dips the head for ~0.15 s, then lifts it
+  (up-alone take 0.33-0.6 s). The owner presses buttons one at a time and would see a nod. Fix (artist, until AS3
+  routes buttons): that button plays `graze` for 1.0 s, then `graze-up`. No clip change.
+- **Not AS5 (AS3 Menagerie routing, still open):** Lie -> Gallop still uses the old posture fade on the wolf. At
+  f63-f66 it rises with all four legs at once, straight into the gait. Stand up still layers over the default walk
+  (the bear steps on its hind legs while reared, f38-f41). Both go away when `setGait` / `act` go through `AnimFsm`.
+- Owner check (live Menagerie after deploy): Bear "Stand up (hind legs)" then "Drop to all fours"; bear, boar, wolf
+  "Lie" then "Get up (roll)"; stag and hind "Graze" then "Graze, head up".
+
 #### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
 
 Keyed by hand from the clips' own poses (no new source). Tool: `~/nexin-art-work/fang/vampire/trans/trans.mjs`
