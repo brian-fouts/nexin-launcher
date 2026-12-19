@@ -3857,3 +3857,31 @@ Owner: "the male villager still has messed up legs for the axe swing, build, but
 still the old body; these clips were never rebuilt on the F9 body. When the F9 man's full clip set is built (after the
 owner OKs the fang-worker-recast look), the art-director review MUST check legs (volume, no beads-on-a-string, no
 knee/thigh collapse, feet planted) in exactly: axe swing, build, butcher, mine stone; side, front and game views.
+
+### F8-H. Girl's skirt never goes through the ground (owner 2026-12-19; `fang-worker-girl`)
+
+Owner: her dress clips through the ground when she kneels to fill the bucket. The rest of her was judged "looks good
+overall", so this fix is narrow.
+
+- **Scope:** `fill` first. Then check every clip where she kneels, squats or lies, and fix any that clip:
+  `build`, `butcher`, `mine`, `pick`, `die` (and its held last frame), `hit`, and any lie or rest pose.
+- **Fix:**
+  - The skirt and hem rest on the ground or fold above it. Where she kneels, the hem bunches and spreads over the
+    ground or tucks under her knees; it never disappears into the ground.
+  - Fix it with the skirt's weights, its helper bones or a per-clip key on the skirt bones only.
+  - The F5 rules still hold: the dress never goes through her legs, with no flag or tent flare and no wedges.
+- **Unchanged, bit-identical:** body, head, hair, props, the other clips' body and limb keys, materials, textures
+  and budgets. The GLB stays ≤ 614,400 B.
+- **Measured gates, reported per clip:**
+  - min Y of the skirt and hem vertices ≥ the ground (≥ 0.000 m, with a 5 mm tolerance) in every frame of every clip;
+  - the F5 skirt-through-legs check: no leg vertex outside the skirt;
+  - the F8/F9 gates still pass: integrity, leg volume ≥ 85%, bucket clearance ≥ 2 cm.
+- **Motion review:** `art-motion.py fang-worker-girl`, side, front and game camera. Every changed clip, plus `fill`,
+  even if it is unchanged. Then frames around the lowest point of each kneel.
+- **Done means:**
+  1. `fill`: the hem rests on or above the ground through the crouch, dip and stand (side and front), with no edge
+     cut by the ground plane.
+  2. Every other kneel, squat, lie or die clip: the same, by the measured gate and the strips.
+  3. The skirt never goes through her legs, and there is no flare (F5).
+  4. Nothing else changed: the per-clip diff of unchanged clips is zero.
+- **Lock rule:** the artist does **not** pin `art.lock` on main before the art-director review passes. Work on a branch.
