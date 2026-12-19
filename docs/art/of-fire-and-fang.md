@@ -3129,6 +3129,24 @@ side/front/game + stills `f8/rev2`): PASS (pending owner motion check).**
   (sleeve caps and beard mesh within 3,500 tris).
 - **Re-record:** idle and walk, side/front/game, plus a front close frame of the face and shoulders.
 
+**F9 man look checkpoint round 2 (art-director, 2026-12-19, branch art/f9-man-look 2c9cd209; `f9m/motion3` idle +
+walk side/front/game + close front): PASS (pending owner motion check).**
+- He now reads as an ordinary older villager:
+  - bald, grey brows, lined face, full white beard and moustache;
+  - a faded-blue linen tunic with a belt, brown trousers into ankle boots, sloped shoulders with the neck showing;
+  - no gym frame.
+- **Idle (front 0-3.0 s):** the arms hang at the thighs with a small breathing sway; no flared elbows. Worst flaw: the
+  hands sit a little forward of the thigh at 0.27-1.07 s. Fine.
+- **Walk (side and game 0-3.0 s):** upright, heel to toe, arms swinging opposite, legs continuous. The seam matches.
+  Worst flaw: none visible.
+- **Close front:** the beard has painted vertical strands that are a little regular, and a hard square bottom edge.
+  Acceptable for the checkpoint. Soften the bottom edge (an alpha taper) when the full clip set is baked.
+- Shoulders: on the front idle strip, about 2.6-2.8 head-widths by my eye, sloped. Accepted (the brief's 2.3 was a
+  target, and the read is right).
+- From the game camera the beard is hidden by the top-down view; he reads as a bald head over a blue tunic, which is
+  the same cue as before.
+- **Owner:** Menagerie `fang-worker` static + idle + walk (temp review entry), then the full clip set.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
