@@ -217,9 +217,9 @@ export const CHARACTERS: Creature[] = [
   // back slits closed (the game's vampire is a land hunter); the red deer (WildMesh_3D's elk, CC-BY), stag and hind
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
-      buttons: { feed: 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
+      buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
     moves: { burn: { clip: 'burn', layer: true }, 'drag-demo': { clip: 'hide-drag', times: 4, length: DEMO.length / DEMO.speed + 0.3 } },
-    labels: { attack: 'Claw rake', feed: 'Feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
   // the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b
   { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,

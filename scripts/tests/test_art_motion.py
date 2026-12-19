@@ -66,5 +66,18 @@ class Url(unittest.TestCase):
         a = m.parse_args(["fang-vampire", "/tmp/o", "--victim", "stag"])
         self.assertTrue(m.menagerie_url(a, "game").endswith("&review=game&detail=high&victim=stag"))
 
+class Lead(unittest.TestCase):
+    def test_none_by_default(self):
+        a = m.parse_args(["fang-vampire", "/tmp/o"])
+        self.assertEqual((a.lead_label, a.lead_seconds), (None, 0.0))
+    def test_label_and_seconds(self):
+        a = m.parse_args(["fang-vampire", "/tmp/o", "--lead", "Sleep:2.5"])
+        self.assertEqual((a.lead_label, a.lead_seconds), ("sleep", 2.5))
+    def test_label_may_hold_a_colon(self):
+        self.assertEqual(m.parse_lead("A: b:1"), ("a: b", 1.0))
+    def test_needs_seconds(self):
+        with self.assertRaises(SystemExit):
+            m.parse_lead("Sleep")
+
 if __name__ == "__main__":
     unittest.main()

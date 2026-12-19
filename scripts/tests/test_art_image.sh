@@ -152,15 +152,16 @@ out=$(node --input-type=module -e "
   console.log(k.move.clip, k.attack.clip, k.hit.clip, k.die.clip, !!none.move.error, !!none.attack.error)")
 check "clip kinds: F2b per-weapon clips (walk_pike, attack_sword, die_pike) count as their plain kind; other suffixes do not" "walk_pike attack_sword hit die_pike true true" "$out"
 # F2b (cto WC1): fang-soldier's game LOD carries all four weapons: 4,000 tris, the 432,112-byte soldier + 0.5 MB;
-# W3 (cto R2/CA): fang-vampire-s3, S1 + wings, 4,400 tris and <= 1.5x S1's 608,832 bytes; nobody else
+# W3 (cto R2/CA): fang-vampire-s3, S1 + wings, 4,400 tris and <= 1.5x S1's 608,832 bytes; fang-vampire (AS5 T3-T5
+# clips) the same 1.5x file, GAME's tris; nobody else
 out=$(node --input-type=module -e "
   import { check, GAME, GAME_OVER } from '$CHECK'
   const m = (tris, bytes) => ({ tris, bytes, joints: 60, primitives: 1, materials: 1, images: [], required: [], used: [], clips: [] })
   const rules = (r) => r.fails.map((f) => f.rule).filter((x) => x === 'triangles' || x === 'file-size').join('+') || 'ok'
-  console.log(Object.keys(GAME_OVER).join(','), GAME_OVER['fang-soldier'].tris, GAME_OVER['fang-soldier'].fileBytes, GAME_OVER['fang-vampire-s3'].tris, GAME_OVER['fang-vampire-s3'].fileBytes,
+  console.log(Object.keys(GAME_OVER).join(','), GAME_OVER['fang-soldier'].tris, GAME_OVER['fang-soldier'].fileBytes, GAME_OVER['fang-vampire-s3'].tris, GAME_OVER['fang-vampire-s3'].fileBytes, GAME_OVER['fang-vampire'].fileBytes, GAME_OVER['fang-vampire'].tris,
     rules(check(m(3999, 904348), 'game', null, 'fang-soldier')), rules(check(m(4001, 960000), 'game', null, 'fang-soldier')),
     rules(check(m(3999, 904348), 'game', null, 'fang-worker')), GAME.tris)")
-check "game caps: only fang-soldier (WC1) and fang-vampire-s3 (W3) get more; others keep GAME" "fang-soldier,fang-vampire-s3 4000 956400 4400 913248 ok triangles+file-size triangles+file-size 3500" "$out"
+check "game caps: only fang-soldier (WC1), fang-vampire-s3 (W3) and fang-vampire (file, AS5) get more; others keep GAME" "fang-soldier,fang-vampire-s3,fang-vampire 4000 956400 4400 913248 913248 undefined ok triangles+file-size triangles+file-size 3500" "$out"
 node "$FX" "$T/fx/cl" pass
 out=$(node --input-type=module -e "
   import { checkFolder } from '$CHECK'

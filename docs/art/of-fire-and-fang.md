@@ -4196,3 +4196,31 @@ front and game): PASS (pending owner motion check).**
   the man's rebuild) as gates: toe ≥ -1 cm and ankle ≥ 85%. They do not block this fix.
 - The art.lock may be pinned once this review lands. Ship it.
 
+#### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
+
+Keyed by hand from the clips' own poses (no new source). Tool: `~/nexin-art-work/fang/vampire/trans/trans.mjs`
+(eased per-group slerps; the planted foot held by two-bone IK, knees poled forward; every foot kept above the floor);
+input = the claw-rake S1 (both LODs). Stages (not pinned): `~/nexin-art-work/fang/vampire/trans/stage-matchmaker/art`
+(full c4e22fecfe77, 1,958,640 B) and `stage-arcade/art` (game a4a0af511300, 630,676 B). Reviews:
+`~/nexin-art-work/fang/vampire/trans/review/t-r1/{side,game}/*-strip.png` (each clip from idle) and
+`t-r1-ab/{side,game}/get-up-strip.png` (A-then-B: Sleep 2 s, then Get up; `art-motion.py --lead 'Sleep:2'`, new).
+
+- **T3 `feed-kneel` 0.70 s.** Right (back) knee goes down 0-0.5 (knee 0.12 m at 0.5), the left (front) foot stays
+  planted (slide 0.2 cm) until 0.45, then folds into the feed pose by 0.7; spine 0.05-0.65, hands reach 0.3-0.7.
+- **T4 `feed-rise` 0.80 s.** Hands leave the neck 0-0.3; the left foot steps forward in a 6 cm arc 0.05-0.35 and stays
+  planted (0.3 cm) while he pushes up 0.25-0.65 (hips 1.05 m at 0.65, idle 1.06); 1.2 cm settle dip 0.6-0.8.
+- **T5 `get-up` 2.56 s (was 2.73).** 0.5 s uncurl from the sleep pose onto his back and elbows, then the old cut's
+  Mixamo Getting Up from 0.67 s (where it lies back), the last 0.3 s eased onto idle frame 0; standing by ~1.47 s.
+  The old cut's side -> sit -> fall back pop is gone.
+- Joins (all three, per joint / hips): 0.0 deg / 0.0 cm against idle 0, feed 0 and sleep 0. Note: `lie-down`'s last
+  frame sits 8.9 cm higher than `sleep` frame 0 (same rotations), so lie-down -> get-up directly would pop 9 cm; the
+  graph goes lie-down -> sleep -> get-up.
+- Every other clip (hide-* included) byte-identical: full 1,131 / game 432 channels compared. Clip pose gate (hands,
+  get-up window [-1.0, null] >= 0.8) passes; art-check passes both stages. Game file 630,676 B > GAME 600 KB:
+  `GAME_OVER['fang-vampire'] = { fileBytes: 913248 }` (the W3 cto R2/CA 1.5x ceiling); clip data 179.7 -> 192.2 KB (+7%).
+- Menagerie: buttons "Kneel to feed" / "Rise from feed" (the victim lies at the feed spot) are in the code now.
+
+**At the pin** (after the art-director's PASS, with the rake): pin art.locks to the stages, add `feed-kneel` and
+`feed-rise` to `menagerieModelClips.json` fang-vampire (today's art fails clip-list with them, so not before), and
+flag fang-vampire with review `['claw rake: head steady on the target', 'claw rake: feet stay planted',
+'kneels into the feed and rises out of it', 'gets up from where he sleeps, on his side']`. W3b rebuilds S3 on this S1.

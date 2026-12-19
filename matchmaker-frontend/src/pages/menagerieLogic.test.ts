@@ -442,6 +442,10 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     // F6: the drag hold and the drop (release) clips are listed and labelled
     expect(clipsFang('fang-vampire')).toEqual(expect.arrayContaining(['hide-drag', 'hide-drag-hold', 'hide-cover', 'hide-release']))
     expect(CHARACTERS.find((c) => c.id === 'fang-vampire')!.labels).toMatchObject({ 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body' })
+    // AS5 T3/T4: the kneel into and the rise out of the feed get their own buttons, the victim lying at the feed spot
+    const v = CHARACTERS.find((c) => c.id === 'fang-vampire')!
+    expect(v.labels).toMatchObject({ 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed' })
+    expect(v.victim!.buttons).toMatchObject({ 'feed-kneel': 'feed', 'feed-rise': 'feed' })
     // the villagers (step 5): every work clip of brief 5.7; the soldier thrusts a spear and shoots a bow
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(clipsFang(id), id).toEqual(expect.arrayContaining(['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat', 'chop', 'mine', 'fill', 'pick', 'build', 'butcher']))
     // F2b: one fang-soldier model, one flagged entry per weapon (feedback f589127a + 10c7f47a), its own clips and the shared hit/die

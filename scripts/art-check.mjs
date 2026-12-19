@@ -57,6 +57,9 @@ export const GAME_OVER = {
   // Of Fire and Fang W3 (docs/art/of-fire-and-fang.md 8.4; cto R2/CA plan caps): the vampire at levels 7-8 = S1's game
   // body as is (3,398 tris) + the grafted wings <= 1,000 tris; <= 1.5x S1's 608,832-byte file
   'fang-vampire-s3': { tris: 4400, fileBytes: 913248 },
+  // AS5 T3-T5 (docs/art/of-fire-and-fang.md 9): feed-kneel, feed-rise and the re-cut get-up add ~30 KB of keys to S1's
+  // game file (630,676 B > 600 KB); the same cto R2/CA ceiling as W3: <= 1.5x S1's 608,832-byte file
+  'fang-vampire': { fileBytes: 913248 },
 }
 /** G1: full guns, characters/guns/*.glb (no skin, joints or clips: G3) */
 export const GUN_FULL = { tris: 3000, imagePx: 1024, textureBytes: 6 * MB, primitives: 2, materials: 2, fileBytes: 512 * 1024 }

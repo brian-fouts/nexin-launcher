@@ -17,6 +17,8 @@ Usage: art-motion.py <creature id> <out dir> [--base URL | --live] [--views side
        [--gait-seconds 3]          how long each gait (walk, run, Stand still) is filmed: an idle with a slow weight
                                    shift needs a whole sway cycle (heroes: 8 s)
        [--victim stag]             the body a feed / drag / cover acts on (the page's Victim row, ?victim=)
+       [--lead 'Sleep:2']          an A-then-B take: play button A for N s first, then film each button from A's pose
+                                   (a transition clip such as Get up, which starts where Sleep leaves him)
 """
 import os as _hos, sys as _hsys
 if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
@@ -139,11 +141,23 @@ def parse_args(argv=None):
     ap.add_argument("--only", default="", help="comma-separated button labels to film (default: every button)")
     ap.add_argument("--gait-seconds", type=float, default=GAIT_SECONDS, help="seconds to film each gait (idle included)")
     ap.add_argument("--victim", default="", help="the victim a feed / drag / cover acts on (Of Fire and Fang drag victims)")
+    ap.add_argument("--lead", default="", help="LABEL:SECONDS, a button played before each filmed one (A-then-B takes)")
     a = ap.parse_args(argv)
+    a.lead_label, a.lead_seconds = parse_lead(a.lead)
     if a.live and a.base:
         ap.error("--live and --base: pick one")
     a.base = (LIVE if a.live else a.base or LOCAL).rstrip("/")
     return a
+
+
+def parse_lead(lead):
+    """'Sleep:2' -> ('sleep', 2.0); '' -> (None, 0.0). Labels match case-blind, as --only does."""
+    if not lead:
+        return None, 0.0
+    label, _, secs = lead.rpartition(":")
+    if not label:
+        raise SystemExit(f"--lead {lead!r}: want LABEL:SECONDS")
+    return label.strip().lower(), float(secs)
 
 
 def main(argv=None):
@@ -173,6 +187,12 @@ def main(argv=None):
             for i, btn in enumerate(buttons):
                 if only and btn["label"].lower() not in only:
                     continue
+                if a.lead_label:
+                    lead = [j for j, x in enumerate(buttons) if x["label"].lower() == a.lead_label]
+                    if not lead:
+                        raise SystemExit(f"--lead: no button {a.lead_label!r}")
+                    page.locator(".mng-buttons button").nth(lead[0]).click()
+                    page.clock.run_for(int(a.lead_seconds * 1000))
                 page.locator(".mng-buttons button").nth(i).click()
                 page.clock.run_for(50)
                 slug = btn["label"].lower().replace(" ", "-").replace("(", "").replace(")", "")

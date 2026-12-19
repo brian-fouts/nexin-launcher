@@ -302,8 +302,16 @@
       "file": "fang/s6v/src/kneeldown.glb"
     },
     "get-up": {
-      "chain": "Sleeping Idle end, 0.5 s blend, Mixamo Getting Up 0-2.7 s at 1.5x, 0.4 s blend into idle",
-      "file": "fang/s6v/src/upknock.glb"
+      "chain": "keyed by hand 2026-12-19 (AS5 T5): 0.5 s roll from the Sleeping Idle pose onto his back, then Mixamo Getting Up from 0.67 s of the old cut (0-2.7 s at 1.5x), 0.3 s blend into idle",
+      "file": "fang/vampire/trans/trans.mjs"
+    },
+    "feed-kneel": {
+      "chain": "keyed by hand 2026-12-19 (AS5 T3) from idle frame 0 to feed frame 0, the front foot held by IK",
+      "file": "fang/vampire/trans/trans.mjs"
+    },
+    "feed-rise": {
+      "chain": "keyed by hand 2026-12-19 (AS5 T4) from feed frame 0 to idle frame 0, the front foot steps and is held by IK",
+      "file": "fang/vampire/trans/trans.mjs"
     }
   },
   "red-deer": {
