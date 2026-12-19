@@ -82,7 +82,8 @@ FOLLOW_RATE = 4  # follow / hold acts per player per second (refused ones counte
 # and command them, Bling-style. Three acts, one per click for the whole selection: {t:"follow", v:[ids]},
 # {t:"unfollow", v:[ids]}, {t:"cmd", v:[ids], c, tgt}. A commanded villager leaves the followers and repeats the
 # command on that target until told otherwise. F / H / G / T / E stay as shortcuts.
-CMDS = ("gather", "hunt", "build", "guard")  # FC1 allowlist (teardown arrives with step 12)
+CMDS = ("gather", "hunt", "build", "guard", "teardown")  # FC1 allowlist (teardown: step 12, FT1)
+TEAR_SHARE = 0.5  # step 12 (owner): taken down in half its build time, half its materials back (floored, FT1)
 MAX_PICK = 20  # FC1: ids per act
 FOLLOW_REPATH_M = 3.0  # FO4: the group's shared path is asked again only once the hero moved this far since the last ask
 FOLLOW_DDA_CELLS = 30  # FO4: the straight-line check walks at most this many nav cells (longer = blocked: use the path)
@@ -129,6 +130,9 @@ REFUSALS = {
     "none_ok": "None of those can take that order: pick your own villagers near you",  # FC2: one reply for every bad id
     "workers_only": "Only workers gather, hunt and build: soldiers guard",
     "no_site": "That building site is finished or gone",
+    "not_yours": "Only what you placed comes down (or what a player who left placed)",
+    "last_storehouse": "The village's last storehouse stays standing",
+    "no_building": "Click one of your buildings to tear down",
 }
 
 
@@ -254,7 +258,7 @@ class _Shooter:
 
 class Building:
     __slots__ = ("bid", "kind", "x0", "y0", "x1", "y1", "cx", "cy", "along_x", "stone", "hp", "max", "work", "done",
-                 "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid")
+                 "light", "bell_at", "post", "door", "box", "f", "owner", "owner_uid", "solid", "tear")
 
     def __init__(self, bid, kind, x0, y0, x1, y1, f=0, owner=None, owner_uid=0):
         self.bid, self.kind = bid, kind
@@ -264,6 +268,7 @@ class Building:
         self.along_x = f % 2 == 0  # RO1: the footprint, shade box and occluder come from the swapped (w, d)
         self.owner, self.owner_uid = owner, owner_uid  # the player who paid for it (cap, cancel)
         self.solid = False  # a ghost until its first worker-second (N4): no nav block, no shade, can't be hit
+        self.tear = 0.0  # step 12: worker-seconds of teardown so far (kept if the workers are called off)
         self.stone = False
         self.hp = self.max = HP.get(kind, 300)
         self.work = 0.0
@@ -1073,6 +1078,9 @@ class Village:
         if c == "build":
             b = self.buildings.get(tid) if tid is not None else None
             return ("build", b.bid) if b is not None and not b.done else why_("no_site")
+        if c == "teardown":
+            b = self.buildings.get(tid) if tid is not None else None
+            return ("teardown", b.bid) if b is not None else why_("no_building")
         if c == "guard" and at:
             x0, y0, x1, y1 = self.play
             return ("hold", min(max(x, x0), x1), min(max(y, y0), y1))
@@ -1098,9 +1106,35 @@ class Village:
                 return why_("workers_only")
         if isinstance(job, Why):
             return job
+        if c == "teardown":
+            b = self.buildings[job[1]]
+            why = self.tear_refusal(hero.pid, b)
+            if why:
+                return why
+            if not b.done:  # an unfinished site of yours: the N4 cancel, at once (its refund rule)
+                self.cancel_site(hero.pid, b.bid)
+                return None
         for v in vs:
             self._command(v, job)
         return None
+
+    def tear_refusal(self, pid, b):
+        """FT1: why player pid may not tear building b down, else None. Only what pid placed, or what a player who
+        has left placed (disconnected, or a bot stands in); never the village's last storehouse."""
+        owner = b.owner
+        left = owner is not None and owner != pid and (self.connected.get(owner) is False or owner in self.standins)
+        if owner != pid and not left or owner is None:
+            return why_("not_yours")
+        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+            return why_("last_storehouse")
+        return None
+
+    def tear_refund(self, b):
+        """FT1: floor(half of what was paid): its cost, plus the stone of a stone upgrade."""
+        paid = dict(COST[b.kind])
+        if b.stone and b.kind in UPGRADE:
+            paid["stone"] = paid.get("stone", 0) + UPGRADE[b.kind][0]
+        return {k: math.floor(n * TEAR_SHARE + 1e-9) for k, n in paid.items()}
 
     def _command(self, v, job):
         """v leaves its hero (and any errand queue) and takes the job until told otherwise."""
@@ -1127,6 +1161,8 @@ class Village:
         if job[0] == "build":
             b = self.buildings.get(job[1])
             return b is not None and not b.done
+        if job[0] == "teardown":
+            return job[1] in self.buildings
         return False
 
     def _unfollow(self, v):
@@ -1446,6 +1482,8 @@ class Village:
                 self._next_errand(u)
         elif kind == "arm":
             self._arm_step(u, think)
+        elif kind == "teardown":
+            self._tear_step(u, dt, f, think)
         elif kind == "hold":
             if self._arrive(u, job[1], job[2], think):
                 self._halt(u)
@@ -1486,6 +1524,28 @@ class Village:
                     self.static_version += 1  # the next of the 3 visible stages (art 5.3)
         else:
             self._halt(u)
+
+    def _tear_step(self, u, dt, f, think):
+        """Step 12: workers take a building down in TEAR_SHARE of its build time, together; the refund is paid when
+        it comes down (FT1), then they stand there (a teardown never moves on to the next building)."""
+        b = self.buildings.get(u.job[1])
+        if b is None:
+            u.job = ("hold", u.x, u.y)
+            return
+        if b.kind == "storehouse" and b.done and len(self.storehouses()) <= 1:
+            u.job = ("hold", u.x, u.y)  # FT1: two storehouses torn at once never leave the village with none
+            return
+        if self._arrive(u, *self._slot(u, *b.door), think, near=SLOT_NEAR):
+            self._halt(u)
+            u.state = BUILDING  # the build clip, unchanged
+            u.a = math.degrees(math.atan2(b.cy - u.y, b.cx - u.x))
+            b.tear += dt / f * (HUNGRY_MULT if u.hungry else 1.0)
+            if b.tear >= BUILD_S[b.kind] * TEAR_SHARE:
+                for k, n in self.tear_refund(b).items():
+                    self.res[k] += n
+                self.destroy_building(b.bid)  # nav: the footprint cells only (Nav.remove_building)
+                self.emit("razed", b=b.bid, kd=b.kind, side=HUMANS)
+                u.job = ("hold", u.x, u.y)
 
     def _sites(self):
         """FC4: the unfinished sites, listed once per tick (<= 200 buildings) for every builder that needs a next one."""

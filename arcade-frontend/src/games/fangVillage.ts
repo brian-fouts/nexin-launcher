@@ -75,6 +75,7 @@ export const ORDERS = [
   { key: "build", hot: "E", label: "Build sites", desc: "the selected workers build the site you click next, then the next one near it; none selected: a worker who follows you builds the nearest site" },
   { key: "hunt", hot: "T", label: "Hunt", desc: "the selected workers hunt the deer herd you click next (12 food an animal; a herd hunted out never comes back)" },
   { key: "guard", hot: "Y", label: "Guard", desc: "the selected villagers guard the spot you click next (a bowman by a watchtower climbs it)" },
+  { key: "teardown", hot: "K", label: "Tear down", desc: "the selected workers take down the building you click next: one you placed (or a player who left placed), never the last storehouse; half its build time, half its materials back" },
   { key: "hold", hot: "H", label: "Unfollow", desc: "the selected followers leave you (none selected: all of them), back to their work or standing where they are" },
   { key: "ring", hot: "Q", label: "Ring bell", desc: "ring the alarm bell you stand by: every villager hears it" },
   { key: "burn", hot: "I", label: "Burn nest", desc: "by day at a nest's entrance: 20 wood and 20 s standing still; a vampire inside is in the sun" },

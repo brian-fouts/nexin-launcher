@@ -33,5 +33,8 @@
  "busy_hero": "Finish what you are doing first",
  "none_ok": "None of those can take that order: pick your own villagers near you",
  "workers_only": "Only workers gather, hunt and build: soldiers guard",
- "no_site": "That building site is finished or gone"
+ "no_site": "That building site is finished or gone",
+ "not_yours": "Only what you placed comes down (or what a player who left placed)",
+ "last_storehouse": "The village's last storehouse stays standing",
+ "no_building": "Click one of your buildings to tear down"
 }

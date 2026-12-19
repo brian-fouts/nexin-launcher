@@ -4029,6 +4029,16 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
     the last storehouse; refund = floor(half the materials paid), paid when the teardown completes; a cancelled
     teardown refunds nothing extra. Tests: someone else's building refused with a HUD reason, build-then-teardown
     never raises stock (per kind), nav updates footprint cells only.
+    - **Built (game-dev 2026-12-19).** Reproduced first: only an unfinished site could go (the N4 cancel); a built
+      wall, tower or torch stood for good. Now select workers, K (Tear down, a command-row tile), click the building:
+      `cmd teardown {id}`. FT1 in `tear_refusal`: only what you placed, or what a player who left placed
+      (disconnected or a bot stands in); map buildings (no placer) and the last storehouse stay (checked again when
+      it comes down, so two torn at once leave one). Workers take it down in half its build time (`TEAR_SHARE`),
+      together, with the build clip; floor(half) of what was paid (a stone upgrade's stone included) is paid when it
+      comes down; called off, the progress stays and nothing is paid. An unfinished site of yours is cancelled at
+      once with the cancel refund. Nav: `Nav.remove_building` (footprint cells, one bump). Soldiers refused
+      (`workers_only`). Not done: a per-building popover (Fang has none; the only popover is the Build shop).
+      Tests: `test_fang_teardown.py` (16).
 13. **Cave roofs turn see-through** (game-dev -> art-director review; arcade-frontend). Planner call 7. Tests: inside a
     nest footprint the roof meshes' opacity drops for the local player only; shadows still cast. CTO (FR1-FR2): one
     box test per nest per frame; the faded roof material is compiled at the load gate and swapped in, never

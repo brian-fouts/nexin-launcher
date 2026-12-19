@@ -4,7 +4,7 @@
 // frame) and every line in a HUD slot, never over the view.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
-import { CMD_KEYS, CMD_TARGET, FangSelection, MAX_PICK, SITE_WAITS, portraitFrame, readyCells, siteAt } from "./fangSelect";
+import { CMD_KEYS, CMD_TARGET, FangSelection, MAX_PICK, SITE_WAITS, portraitFrame, readyCells, siteAt, buildingAt } from "./fangSelect";
 import { SelectMarks } from "./fangSelectMarks";
 import { KIND, type UnitRow } from "./fangLogic";
 import { ORDERS, ORDER_KEYS, PICK_KEYS } from "./fangVillage";
@@ -62,6 +62,10 @@ describe("step 9: the selection model (DOM-free)", () => {
     expect(s.target([1, 1], () => null)).toBe(null); // no site under the click: nothing sent, still waiting
     expect(s.pending).toBe("build");
     expect(s.target([1, 1], () => 77)).toEqual({ t: "cmd", v: [2, 3, 4], c: "build", tgt: { id: 77 } });
+    s.pending = "teardown"; // step 12: names the building under the click, built or not
+    expect(s.target([1, 1], () => null, () => null)).toBe(null);
+    expect(s.pending).toBe("teardown");
+    expect(s.target([1, 1], () => null, () => 9)).toEqual({ t: "cmd", v: [2, 3, 4], c: "teardown", tgt: { id: 9 } });
     s.pending = "guard";
     expect(s.target([5, 6], () => null)?.tgt).toEqual({ x: 5, y: 6 });
     expect(new FangSelection().target([1, 1], () => 1)).toBe(null);
@@ -70,6 +74,8 @@ describe("step 9: the selection model (DOM-free)", () => {
     const rows = [{ bid: 7, stage: 1, x0: 0, y0: 0, x1: 4, y1: 1 }, { bid: 8, stage: 3, x0: 10, y0: 0, x1: 14, y1: 1 }];
     expect(siteAt(rows, 2, 1.3)).toBe(7);
     expect(siteAt(rows, 12, 0.5)).toBe(null);
+    expect(buildingAt(rows, 12, 0.5)).toBe(8); // step 12: tear down takes built ones too
+    expect(buildingAt(rows, 30, 30)).toBe(null);
   });
   it("the selection line names workers and soldiers", () => {
     const s = new FangSelection();
@@ -79,7 +85,8 @@ describe("step 9: the selection model (DOM-free)", () => {
   });
   it("command keys: never W/A/S/D, B, R, C, Esc; F/H/G/T/E keep their old meaning, Y guards", () => {
     for (const k of ["w", "a", "s", "d", "b", "r", "c", "escape", "q", "i", "x", ...Object.keys(PICK_KEYS)]) expect(CMD_KEYS[k]).toBeUndefined();
-    expect(CMD_KEYS).toMatchObject({ f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard" });
+    expect(CMD_KEYS).toMatchObject({ f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown" });
+    expect(ORDER_KEYS.k).toBe("teardown");
     expect(ORDER_KEYS.y).toBe("guard");
     expect(ORDERS.find((o) => o.key === "hold")!.label).toBe("Unfollow"); // the owner's word (8acc6e9c)
   });

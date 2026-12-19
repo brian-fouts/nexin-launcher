@@ -21,6 +21,9 @@ const SHAPES = {
   // two footprints, left one lower: a sole and three toes each
   follow: oval(5.6, 11.6, 2.1, 3.4, -12) + disc(4.3, 7, 0.8) + disc(5.9, 6.6, 0.8) + disc(7.3, 7.1, 0.7)
     + oval(12.2, 7.4, 2.1, 3.4, 12) + disc(10.8, 2.9, 0.7) + disc(12.2, 2.4, 0.8) + disc(13.8, 2.8, 0.8),
+  // step 12, tear down: a wall split in two, its top block tumbling off, a chip flying
+  teardown: path("M1 11H7.4L8.6 13.2L7.6 17H1Z") + path("M10.4 11H17V17H10.2L11.4 14Z")
+    + path("M5.2 3.6L10.6 1.8L11.9 6.2L6.5 8Z") + disc(14, 7.6, 1),
   // a basket: woven bowl and a handle
   gather: path("M2 8.5H16L14.2 16H3.8Z") + path("M4.4 8.5A4.6 5.6 0 0 1 13.6 8.5H12.2A3.2 4.2 0 0 0 5.8 8.5Z"),
   // a hammer: a slanted handle and a heavy head
@@ -89,6 +92,7 @@ export const FANG_ICON: Readonly<Record<FangIcon, string>> =
 export const ORDER_ICON: Readonly<Record<string, string>> = {
   build: FANG_ICON.build, follow: FANG_ICON.follow, gather: FANG_ICON.gather, hunt: FANG_ICON.hunt, hold: FANG_ICON.hold, ring: FANG_ICON.ring, burn: FANG_ICON.burn,
   guard: FANG_ICON.guard, // step 9: the shield the wing guard uses (bone on iron)
+  teardown: FANG_ICON.teardown, // step 12
 };
 // the "Build sites" order (key "build" in ORDERS) and the Build popover tile (key "build" too) share the hammer
 

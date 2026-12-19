@@ -19,10 +19,10 @@ export const FANG_GRID = { cols: 6, rows: 2, tile: 70 };
 /** Step 8/9 (planner call 3): a site placed with no worker following waits for one (the hint slot). */
 export const SITE_WAITS = "The site waits for a builder: select a worker, E (Build), then click the site";
 
-export type Cmd = "gather" | "hunt" | "build" | "guard";
+export type Cmd = "gather" | "hunt" | "build" | "guard" | "teardown";
 
 /** The command keys while villagers are selected. Never W/A/S/D (movement), B (Build), R (turn), Q / I / X, Esc. */
-export const CMD_KEYS: Record<string, "follow" | "unfollow" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard" };
+export const CMD_KEYS: Record<string, "follow" | "unfollow" | Cmd> = { f: "follow", h: "unfollow", g: "gather", t: "hunt", e: "build", y: "guard", k: "teardown" };
 
 /** What a picked command asks you to click (the hint slot while it waits). */
 export const CMD_TARGET: Record<Cmd, string> = {
@@ -30,6 +30,7 @@ export const CMD_TARGET: Record<Cmd, string> = {
   hunt: "Hunt: click a deer herd",
   build: "Build: click a building site",
   guard: "Guard: click the spot to guard",
+  teardown: "Tear down: click one of your buildings",
 };
 
 const own = (u: { kind: number }) => u.kind === KIND.villager || u.kind === KIND.soldier || isSoldier(u.kind);
@@ -104,13 +105,15 @@ export class FangSelection {
   }
 
   /** The waiting command's act for a click at map point p (FC1): build names the site there, the rest a point (the
-   *  server names the node, grove or herd there). null: nothing to send (build: no site under the click). */
-  target(p: [number, number], siteAt: (x: number, y: number) => number | null): { t: "cmd"; v: number[]; c: Cmd; tgt: Record<string, number> } | null {
+   *  server names the node, grove or herd there); teardown names the building there (step 12). null: nothing to send
+   *  (no site / building under the click). */
+  target(p: [number, number], siteAt: (x: number, y: number) => number | null,
+    buildingAt: (x: number, y: number) => number | null = () => null): { t: "cmd"; v: number[]; c: Cmd; tgt: Record<string, number> } | null {
     const c = this.pending;
     if (!c || !this.ids.size) return null;
     let tgt: Record<string, number>;
-    if (c === "build") {
-      const bid = siteAt(p[0], p[1]);
+    if (c === "build" || c === "teardown") {
+      const bid = (c === "build" ? siteAt : buildingAt)(p[0], p[1]);
       if (bid === null) return null;
       tgt = { id: bid };
     } else tgt = { x: Math.round(p[0] * 10) / 10, y: Math.round(p[1] * 10) / 10 };
@@ -163,6 +166,12 @@ export function readyCells(fl: readonly (readonly number[])[] | undefined, units
 }
 
 /** The unfinished building site (anyone's on your side: every site is the village's) under a map point, 0.5 m slack. */
+/** Step 12: the building (built or not) under a map point, 0.5 m slack; the server judges whose it is (FT1). */
+export function buildingAt(rows: readonly { bid: number; x0: number; y0: number; x1: number; y1: number }[], x: number, y: number): number | null {
+  for (const r of rows) if (x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && y >= r.y0 - 0.5 && y <= r.y1 + 0.5) return r.bid;
+  return null;
+}
+
 export function siteAt(rows: readonly { bid: number; stage: number; x0: number; y0: number; x1: number; y1: number }[], x: number, y: number): number | null {
   for (const r of rows) if (r.stage < 3 && x >= r.x0 - 0.5 && x <= r.x1 + 0.5 && y >= r.y0 - 0.5 && y <= r.y1 + 0.5) return r.bid;
   return null;

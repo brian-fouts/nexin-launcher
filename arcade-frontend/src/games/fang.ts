@@ -15,7 +15,7 @@ import { FangHud, PARRIED_HINT, WING_REACH, WING_TILES, actIcon, dragHint, dragK
 import { ACT_KEYS, ClientClock, FANG_MAP_HASH, HUMANS, KIND, blendUnits, fangViewer, isBody, lookAt, moveIntent, unitRows, vampireTiles, type UnitRow } from "./fangLogic";
 import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
-import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
+import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { SelectMarks } from "./fangSelectMarks";
 import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
@@ -159,11 +159,11 @@ export default function fang(c: GameCtx): GameClient {
   const order = (o: string, shift = false) => {
     if (!human()) return;
     const sk = o === "hold" ? "unfollow" : o;
-    if (sel.ids.size && (sk === "follow" || sk === "unfollow" || sk === "gather" || sk === "hunt" || sk === "build" || sk === "guard")) {
+    if (sel.ids.size && (sk === "follow" || sk === "unfollow" || sk === "gather" || sk === "hunt" || sk === "build" || sk === "guard" || sk === "teardown")) {
       selCmd(sk as "follow" | "unfollow" | Cmd); // step 9: the tile or key acts on the selected villagers
       return;
     }
-    if (o === "guard") { say("Select villagers first: click one or drag a box round them"); return; }
+    if (o === "guard" || o === "teardown") { say("Select villagers first: click one or drag a box round them"); return; }
     if (o === "ring") c.send({ t: "ring" });
     else if (o === "burn") c.send({ t: "burn" }); // step 9 (N9): the server checks day, reach, wood
     else if (o === "follow") { // 6c (FO1): the villager under the cursor, or none (the nearest free one); Shift+F: all near you
@@ -299,9 +299,9 @@ export default function fang(c: GameCtx): GameClient {
       const [w, h] = canvasSize(c.canvas);
       const p = scene.pick(mouse.x, mouse.y, w, h);
       if (!p) { say(NO_GROUND); return; }
-      const m = sel.target(p, (x, y) => siteAt(rows, x, y));
+      const m = sel.target(p, (x, y) => siteAt(rows, x, y), (x, y) => buildingAt(rows, x, y));
       if (m) c.send(m);
-      else say("Click a building site (place one with B first)");
+      else say(sel.pending === "teardown" ? "Click one of your buildings to tear down" : "Click a building site (place one with B first)");
       return;
     }
     if (e.button === 2) { // a right-click on your own queued site cancels it (pick or no pick); elsewhere drops the pick

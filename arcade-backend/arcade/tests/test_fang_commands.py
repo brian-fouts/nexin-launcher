@@ -60,7 +60,7 @@ def test_bad_ids_are_one_reply_and_malformed_acts_are_silent():
     for bad in ({"t": "follow"}, {"t": "follow", "v": []}, {"t": "follow", "v": [True]}, {"t": "follow", "v": "3"},
                 {"t": "follow", "v": list(range(21))}, {"t": "follow", "v": [1.0]}):
         assert act(g, bad) == []
-    assert act(g, {"t": "cmd", "v": [v.uid], "c": "teardown", "tgt": {"id": 1}}) == []
+    assert act(g, {"t": "cmd", "v": [v.uid], "c": "burn", "tgt": {"id": 1}}) == []  # not a command
     assert act(g, {"t": "cmd", "v": [v.uid], "c": "gather", "tgt": 7}) == []
 
 
