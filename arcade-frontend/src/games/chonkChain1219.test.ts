@@ -4,7 +4,7 @@
 // cut path; links evenly spaced, alternating 90 deg, none stretched, none through each other.
 import { describe, expect, it } from "vitest";
 import { CHAIN_PITCH } from "./chonkChain";
-import { CHAIN_ROUND_PTS, ChainPath, cutLoops, segProper } from "./chonkChainPath";
+import { CHAIN_ROUND_PTS, ChainPath, EYE_STEPS, cutLoops, segProper } from "./chonkChainPath";
 import { HookMotion } from "./chonkHookMotion";
 import fixture from "./chonkChainCut.fixture.json";
 
@@ -145,5 +145,101 @@ describe("step 18 (CK4): the cut and the curve run only when the path changes", 
       m.update(snaps[1] as any, snaps[2] as any, 0, 1 / 60);
       expect(n).toBeGreaterThan(after);
     } finally { proto.set = set; }
+  });
+});
+
+// ---- step 18 fix round 1 (art director): attached to the hook, no bulge past a corner, even U-turns, inside budget
+import { ChainBatch, LINK_HALF } from "./chonkChain";
+import { hookEye } from "./chonkArtLogic";
+import { outsideCorners } from "./chonkChainCorners.testutil";
+
+/** Link directions (rad) as ChainBatch draws them: a flat link is two parallel strokes, an edge-on one a single stroke,
+ *  in turn from the thrower. */
+function linkAngles(c: ChainPath, p: number[]): number[] {
+  const b = new ChainBatch(), n = p.length >> 1, pairs: number[] = [];
+  let mx = 0, my = 0;
+  const g = { beginPath() {}, moveTo(x: number, y: number) { mx = x; my = y; }, lineTo(x: number, y: number) { pairs.push(Math.atan2(y - my, x - mx)); },
+    stroke() {}, strokeStyle: "", lineWidth: 1, lineCap: "butt" as CanvasLineCap, globalAlpha: 1 };
+  b.reset(); c.emit(b, c.len, p[0], p[1], p[2 * n - 2], p[2 * n - 1]); b.draw(g, [-1e4, -1e4, 1e4, 1e4]);
+  const out: number[] = [];
+  for (let k = 0, j = 0; k < pairs.length; j++) { out.push(pairs[k]); k += j % 2 ? 1 : 2; }
+  return out;
+}
+const turn = (a: number, b: number) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
+
+describe("step 18 fix round 1: loop cuts follow the chord, never bulging out past a corner", () => {
+  it("600 random paths: every walk corner's curve lies inside its corner (between its two links)", () => {
+    for (const p of CASES) for (const hr of [18, 43]) expect(outsideCorners(build(p, hr)), `${p} hr ${hr}`).toEqual([]);
+  });
+  it("a tangled loop (the review's cases 02, 03): the drawn chain stays within one hook radius of the path the server sent", () => {
+    const loops = [
+      [250, 350, 500, 350, 750, 350, 750, 130, 500, 130, 500, 570, 900, 570, 1250, 350], // 02: out round a box, back across
+      [850, 350, 1050, 350, 1150, 430, 1130, 545, 1000, 605, 870, 570, 810, 470, 860, 330, 1300, 370], // 03: walked round in a ring
+    ];
+    for (const p of loops) for (const hr of [18, 43]) {
+      const c = build(p, hr), e = emitted(c, p), P = new Float64Array(p);
+      for (let k = 0; k + 1 < e.length >> 1; k++) for (let f = 0; f <= 4; f++) {
+        const x = e[2 * k] + ((e[2 * k + 2] - e[2 * k]) * f) / 4, y = e[2 * k + 1] + ((e[2 * k + 3] - e[2 * k + 1]) * f) / 4;
+        expect(gap(P, p.length >> 1, x, y), `${p} hr ${hr}`).toBeLessThanOrEqual(hr + 0.01);
+      }
+      expect(outsideCorners(c)).toEqual([]);
+    }
+  });
+});
+
+describe("step 18 fix round 1: a U-turn (two bends a short link apart) is one smooth, even bend", () => {
+  // the review's case 05: three strands 40 u apart, turned round at each end
+  const p = [150, 300, 1050, 300, 1050, 340, 350, 340, 350, 380, 1350, 380];
+  it("its drawn points lie on one half circle (radius ~ half the gap) and turn the same way, evenly", () => {
+    const c = build(p);
+    for (const [ux, uy, sx] of [[1050, 320, 1], [350, 360, -1]]) { // the U's middle, the side it bulges to
+      const pts: number[][] = [];
+      for (let k = 0; k < c.dn; k++) { const x = c.dp[2 * k], y = c.dp[2 * k + 1]; if ((x - ux) * sx > -20 && Math.abs(y - uy) <= 20 + 1e-3) pts.push([x, y]); }
+      // two arcs of radius 19.6 (just under half the 40 u gap: CK4's clearance), centres 0.8 u apart on the U's middle
+      // line: every point of the U within 0.5 u of one half circle round (bend - 19.6, middle), no kink
+      const cx = ux - sx * 19.6;
+      for (const [x, y] of pts) if ((x - cx) * sx >= 0) expect(Math.abs(Math.hypot(x - cx, y - uy) - 19.8), `${x},${y}`).toBeLessThanOrEqual(0.5);
+      expect(pts.length).toBeGreaterThanOrEqual(2 * 8);
+    }
+  });
+  it("the links round it turn one way, by even steps (no link tipped at an odd angle)", () => {
+    const a = linkAngles(build(p), p);
+    let inU = 0;
+    for (let j = 1; j < a.length; j++) {
+      const d = turn(a[j - 1], a[j]);
+      if (Math.abs(d) < 1e-6) continue; // (on a straight strand)
+      inU++;
+      expect(Math.abs(d), `link ${j}`).toBeLessThanOrEqual((40 * Math.PI) / 180); // a 9 u pitch on a 20 u radius: ~26 deg
+    }
+    expect(inU).toBeGreaterThanOrEqual(8);
+    // each U turns 180 deg one way: the links' turns within it all share its sign
+    const signs = a.slice(1).map((x, j) => Math.sign(Math.round(turn(a[j], x) * 1e6))).filter((s) => s !== 0);
+    const flips = signs.slice(1).filter((s, j) => s !== signs[j]).length;
+    expect(flips).toBe(1); // (the first U turns right, the second left: one change of hand, none within a U)
+    expect(LINK_HALF).toBe(4.5);
+  });
+});
+
+describe("step 18 fix round 1: the chain is attached to the hook", () => {
+  it("its last point is the drawn hook's eye (where drawMeatHook puts the ring), every frame", () => {
+    for (const r of [18, 43]) {
+      const chonks = [{ id: "me", x: 100, y: 300, r: 20, a: 0 }];
+      const snaps = [0, 1, 2, 3].map((s) => ({ chonks, hooks: [{ o: "me", r, x: 700 + 40 * s, y: 380 - 10 * s, b: [400, 0] }] }));
+      const m = new HookMotion(), pos = new Map<any, any>([["me", chonks[0]]]);
+      for (let f = 0; f < 6; f++) {
+        m.update(snaps[f >> 1] as any, snaps[(f >> 1) + 1] as any, (f % 2) / 2, 1 / 60);
+        const out: number[] = [];
+        const rec = { start(x: number, y: number) { out.push(x, y); }, add(x: number, y: number) { out.push(x, y); }, fadeEnd() {} };
+        m.emit(rec as any, pos);
+        const row = m.list[0], eye = hookEye(row.x, row.y, m.angles.get("me")!, row.r);
+        expect(out[out.length - 2]).toBeCloseTo(eye[0], 9);
+        expect(out[out.length - 1]).toBeCloseTo(eye[1], 9);
+        // and eased onto it: no sideways jog at the end (the last segments turn <= 35 deg each)
+        for (let k = out.length - 2 * EYE_STEPS - 2; k + 5 < out.length; k += 2) {
+          const a0 = Math.atan2(out[k + 3] - out[k + 1], out[k + 2] - out[k]), a1 = Math.atan2(out[k + 5] - out[k + 3], out[k + 4] - out[k + 2]);
+          expect(Math.abs(turn(a0, a1)), `r ${r} frame ${f}`).toBeLessThanOrEqual((35 * Math.PI) / 180);
+        }
+      }
+    }
   });
 });

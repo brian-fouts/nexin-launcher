@@ -2879,3 +2879,21 @@ other link, so no two corners or links can meet; a corner with no room is a plai
 (99.65% at least 0.85 pitch apart in a straight line; the rest sit astride a kink) and the line from link to link never
 crosses. Known limit: two strands that the server path runs side by side can lie within a link's width. Perf (K7):
 10 L20 Bouncy chains rounded, 0.29-0.37 ms (x4) against the 0.3 ms budget, under the 0.6 fail line; was 0.19.
+
+**Fix round 1 (game-dev, 2026-12-19, art director's four fails).**
+- *Attached to the hook:* the chain always ended at the drawn hook's eye in the game; the review renders drew a dot,
+  not the hook. The last stretch now eases sideways onto the eye over 2.5x the eye's offset (4 points), so there is no
+  jog at the end. Test: the last point equals `hookEye()` every frame, no last segment turns over 35 deg.
+- *Loop cuts bulged:* a walk bend (a loop-cut corner or a walked turn) was an S-curve through its bend, which pushed it
+  out past the far side. It is now a circular arc tangent to both links, inside the corner; bounces still pass through
+  their bend (touching the Wall). Two neighbouring walk bends split the link between them by how sharp each is, so
+  both get the same radius. Test: on the 600 random paths no drawn point of a walk corner lies outside its corner, and
+  two tangled loops stay within one hook radius of the path as sent.
+- *Kinked U-turns:* two 90 deg bends 40 u apart now draw one even half circle, and a link sitting across a joint lies
+  along the chain there (the chord over its own length), so links round a U-turn step evenly. Test: the U's points lie
+  on one circle (within 0.5 u), every link turns one way by at most 40 deg.
+- *Perf:* `Math.hypot` swapped for `Math.sqrt` in the hot paths and the clearance scan skips blocks of 8 links by
+  their bounding box. K7 on an idle Mac: 0.058-0.063 ms (x4 = 0.23-0.25 ms, budget 0.3); side by side under load the
+  new code takes 0.55-0.65x the step 18 time.
+- Known limit: a walk bend's reach still keeps under half the distance to the next link but one, so a sharp turn right
+  after a short walked step (the throw point after a few 30 u steps) is a tight arc (about one link).

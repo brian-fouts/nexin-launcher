@@ -2,8 +2,9 @@
 // the server's polyline. HC9 (tip along the chain), HC10 (rounded corners), AD-A1..A5, and the meat-hook fix (HL5).
 import { describe, expect, it } from "vitest";
 import { CHAIN_FADE, CHAIN_FADE_STEPS, CHAIN_MAX_LINKS, ChainBatch, chainFade, type ChainCtx, type Rect } from "./chonkChain";
-import { BOUNCE_FRAC, BOUNCE_R, CHAIN_ROUND_PTS, CORNER_R, CORNER_SUBS, ChainPath, angleDiff, setChainReflector } from "./chonkChainPath";
+import { BOUNCE_FRAC, BOUNCE_R, CHAIN_ROUND_PTS, CORNER_R, CORNER_SUBS, ChainPath, EYE_JOIN, EYE_STEPS, angleDiff, setChainReflector } from "./chonkChainPath";
 import { EASE_S, EASE_STEP, Ease, HookMotion, RESHAPE_S, TURN_MAX } from "./chonkHookMotion";
+import { outsideCorners } from "./chonkChainCorners.testutil";
 
 /** A batch that records what a path emits: pieces of points with their fade flags. */
 class Rec {
@@ -80,12 +81,14 @@ function bounce(turn: number) {
 }
 
 describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
-  it("every bend is drawn through: the chain touches the Wall at a bounce and runs through the walked spot", () => {
+  it("a bounce is drawn through (touching the Wall); a walk bend (step 18 fix round 1) rounds inside its corner", () => {
     const p = new ChainPath();
-    p.set({}, 0, 0, [300, 0, 300, 300, 340, 300, 340, 320], 600, 320);
+    p.set({}, 0, 0, [300, 0, 300, 300, 340, 300, 340, 320], 600, 320); // four walk bends
     const pts = drawn(p);
-    for (const [vx, vy] of [[300, 0], [300, 300], [340, 300], [340, 320]]) expect(pts.some(([x, y]) => x === vx && y === vy)).toBe(true);
+    for (const [vx, vy] of [[300, 0], [300, 300], [340, 300], [340, 320]]) expect(pts.some(([x, y]) => x === vx && y === vy)).toBe(false);
+    expect(outsideCorners(p)).toEqual([]); // each corner's curve inside its corner: never out past a bend
     expect(pts.length).toBeGreaterThan(p.n + 8); // (rounded, not a plain polyline)
+    expect(drawn(bounce(90)).some(([x, y]) => x === 500 && y === 300)).toBe(true);
   });
   it("never into what it bends on: at every turn the curve stays on the open side of the Wall face", () => {
     for (let turn = 20; turn <= 180; turn += 10) {
@@ -169,14 +172,35 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
       }
     }
   });
-  it("AD fix round 2: a walk bend keeps round 1's soft S-bend (100 u along each leg); a bend on the fountain's rim is a bounce", () => {
+  it("step 18 fix round 1: two walk bends split the link between them by need (same arc radius), never more than the link", () => {
+    const p = new ChainPath(), a = (30 * Math.PI) / 180;
+    // a 30 deg bend, 60 u on, a 90 deg one (the other way): a gentle bend no longer takes half a short link from a sharp one
+    const x1 = 200 + 60 * Math.cos(a), y1 = 60 * Math.sin(a);
+    p.set({ r: 43 }, 0, 0, [200, 0, x1, y1], x1 + 300 * Math.sin(a), y1 - 300 * Math.cos(a));
+    const share = (i: number, j: number) => (p as any).share(i, j) as number;
+    expect(p.bnc[1] + p.bnc[2]).toBe(0);
+    expect(share(1, 2) + share(2, 1)).toBeCloseTo(60, 9);
+    expect(share(2, 1) / share(1, 2)).toBeCloseTo(Math.tan(Math.PI / 4) / Math.tan(a / 2), 9); // equal radii
+    expect(share(2, 1)).toBeGreaterThan(45);
+    expect(share(1, 0)).toBe(200); // (the thrower needs none of its link)
+    // next to a bounce (or a plain kink's mirror look-alike) a walk bend keeps half
+    const q = new ChainPath();
+    q.set({}, 0, 300, [300, 300, 500, 0, 700, 300], 1000, 600);
+    expect(q.bnc[2]).toBe(1);
+    expect((q as any).share(1, 2)).toBeCloseTo(0.5 * Math.hypot(200, 300), 9);
+  });
+  it("step 18 fix round 1: a walk bend is a circular arc tangent to both links, inside the corner; a bend on the fountain's rim is a bounce", () => {
     const p = new ChainPath();
     p.set({}, 0, 0, [300, 0], 300, 300); // a 90 deg walk bend (no mirror: the thrower turned)
     expect(p.bnc[1]).toBe(0);
-    // step 18 (CK4): at most one hook radius off the path, so a sharp walk bend reaches a little less (93 u at 90 deg)
-    const reach = Math.min(CORNER_R, p.rcap[1]);
-    expect(reach).toBeGreaterThan(90);
-    expect(drawn(p).filter(([x, y]) => Math.abs(Math.hypot(x - 300, y) - reach) < 1e-3)).toHaveLength(2);
+    // CK4: its middle at most one hook radius (18) off the path: tangent length t, radius t, off by t (1 - cos 45)
+    const reach = Math.min(CORNER_R, p.rcap[1]), pts = drawn(p);
+    expect(reach).toBeGreaterThan(50);
+    expect(reach * (1 - Math.SQRT1_2)).toBeLessThanOrEqual(18);
+    const arc = pts.filter(([x, y]) => x > 300 - reach - 1e-6 && y < reach + 1e-6); // the arc: centre (300 - t, t), radius t
+    expect(arc.length).toBe(2 * CORNER_SUBS + 1);
+    for (const [x, y] of arc) expect(Math.hypot(x - (300 - reach), y - reach)).toBeCloseTo(reach, 3);
+    expect(pts.every(([x, y]) => x <= 300 && y >= 0)).toBe(true); // never out past the bend
     expect(CORNER_R).toBeGreaterThanOrEqual(100);
     setChainReflector(1000, 600, 41);
     const q = new ChainPath(); // the same turn, its bend on the rim (41 + hook 18 + 0.5 off the centre)
@@ -218,17 +242,24 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
       }
     }
   });
-  it("the tip stays on the drawn chain at every running length, and the chain ends at it", () => {
-    const p = new ChainPath(), at = new Float64Array(2);
+  it("the tip stays on the drawn chain at every running length, and the chain ends exactly at the eye, eased onto it", () => {
+    const p = new ChainPath(), at = new Float64Array(2), j = new Float64Array(2);
     p.set({}, 0, 0, [300, 0, 300, 300, 340, 300, 340, 320], 600, 320);
     const pts = drawn(p);
     for (let s = 0; s <= p.len; s += 3) {
       p.at(s, at);
       expect(distTo(pts, at[0], at[1])).toBeLessThan(1e-3);
-      const r = new Rec();
-      p.emit(asBatch(r), s, 0, 0, at[0] + 5, at[1]);
-      const end = r.all[r.all.length - 2];
-      expect(Math.hypot(end[0] - at[0], end[1] - at[1])).toBeLessThan(1e-3);
+      for (const [ox, oy] of [[0, 0], [0, 12], [-9, -30]]) { // the eye on the chain's line, beside it (a hook's shank)
+        const r = new Rec(), off = Math.hypot(ox, oy);
+        p.emit(asBatch(r), s, 0, 0, at[0] + ox, at[1] + oy);
+        const all = r.all, end = all[all.length - 1];
+        expect(end).toEqual([at[0] + ox, at[1] + oy]); // attached: the last point is the eye
+        if (off === 0 || s === 0) { expect(Math.hypot(all[all.length - 2][0] - at[0], all[all.length - 2][1] - at[1])).toBeLessThan(1e-3); continue; }
+        const s0 = Math.max(0, s - EYE_JOIN * off), k = all.length - 1 - EYE_STEPS; // the join starts on the drawn chain at s0
+        p.at(s0, j);
+        expect(Math.hypot(all[k][0] - j[0], all[k][1] - j[1]), `s ${s}`).toBeLessThan(1e-3);
+        for (let m = k + 1; m < all.length; m++) expect(distTo(pts, all[m][0], all[m][1])).toBeLessThanOrEqual(off + 1e-6); // no detour
+      }
     }
   });
   it("the drawn tangent turns smoothly through a corner (no step over 10 deg per 2 u)", () => {
@@ -424,7 +455,8 @@ describe("art-director 3f motion fix round 1: a Wall cut never snaps the chain",
   });
   it(`the bent chain is pulled straight over at least ${RESHAPE_S} s (>= 0.1 s), then it is the straight line home`, () => {
     const fr = run();
-    const bent = (pts: number[][]) => Math.max(...pts.slice(0, -1).map(([x, y]) => Math.abs(x * 500 - y * 300) / Math.hypot(300, 500)));
+    // (the last EYE_STEPS points ease onto the hook's eye, beside the line: not the chain's bend)
+    const bent = (pts: number[][]) => Math.max(...pts.slice(0, -EYE_STEPS).map(([x, y]) => Math.abs(x * 500 - y * 300) / Math.hypot(300, 500)));
     const cutFrame = 30; // snapshot 15 -> 16 (the first without b)
     let f = cutFrame;
     while (f < fr.length && bent(fr[f]) > 2) f++;

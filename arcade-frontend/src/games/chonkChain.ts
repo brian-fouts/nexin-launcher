@@ -8,6 +8,8 @@
 // - at most CHAIN_MAX_LINKS links: past that the pitch grows and a plain iron line runs under the links.
 
 export const CHAIN_PITCH = 9, CHAIN_MAX_LINKS = 1500, CHAIN_PAD = 24;
+/** Half a flat link's length (ChainBatch.link): a link this near a joint lies along the chord it spans. */
+export const LINK_HALF = 4.5;
 export const CHAIN_IRON = { body: "#403c37", lit: "#5f5a53" };
 
 /** The visible world rect (x0, y0, x1, y1). */
@@ -124,6 +126,17 @@ export class ChainBatch {
     return len;
   }
 
+  private pa = new Float64Array(2); private pb = new Float64Array(2);
+  /** The point d along the chain from the start of its segment i (d < 0: back into earlier segments, past the
+   *  segment's end: on into later ones), within the chain's points [from, to), clamped at its ends. */
+  private pointOn(i: number, from: number, to: number, d: number, out: Float64Array) {
+    const seg = this.seg;
+    while (d < 0 && i > from) { i--; d += seg[3 * i]; }
+    while (d > seg[3 * i] && i + 2 < to) { d -= seg[3 * i]; i++; }
+    const sl = seg[3 * i], u = sl > 0 ? Math.max(0, Math.min(1, d / sl)) : 0, P = this.pts;
+    out[0] = P[2 * i] + (P[2 * i + 2] - P[2 * i]) * u; out[1] = P[2 * i + 1] + (P[2 * i + 3] - P[2 * i + 1]) * u;
+  }
+
   /** One link at (x, y) along (cs, sn): seen edge-on (odd) or flat (its two long sides; round caps close the ring;
    *  ellipse() cost 10x, HL5 budget). */
   private static link(g2: ChainCtx, x: number, y: number, cs: number, sn: number, odd: boolean) {
@@ -169,14 +182,20 @@ export class ChainBatch {
           }
           for (let j = Math.max(0, Math.ceil((D + a) / pitch - 0.5)); (j + 0.5) * pitch <= D + b && this.links < CHAIN_MAX_LINKS; j++) {
             const dc = (j + 0.5) * pitch, d = dc - D, x = x0 + cs * d, y = y0 + sn * d;
+            let lc = cs, ls = sn;
+            if (d < LINK_HALF || d > sl - LINK_HALF) { // step 18 fix round 1: astride a joint, along the chord over the link's own length (a curve reads as one even bend)
+              this.pointOn(i, from, to, d - LINK_HALF, this.pa); this.pointOn(i, from, to, d + LINK_HALF, this.pb);
+              const cx = this.pb[0] - this.pa[0], cy = this.pb[1] - this.pa[1], cl = Math.sqrt(cx * cx + cy * cy);
+              if (cl > 1e-6) { lc = cx / cl; ls = cy / cl; }
+            }
             const al = Math.min(fin ? chainFade(dc) : 1, fout ? chainFade(whole - dc) : 1) * ca;
             if (al < 1) { // near a cut: drawn after, in its alpha step (or not at all at the cut)
               if (al * CHAIN_FADE_STEPS >= 1 && this.nf < this.fl.length / 6) {
                 const o = 6 * this.nf++;
-                this.fl[o] = x; this.fl[o + 1] = y; this.fl[o + 2] = cs; this.fl[o + 3] = sn; this.fl[o + 4] = j % 2; this.fl[o + 5] = al;
+                this.fl[o] = x; this.fl[o + 1] = y; this.fl[o + 2] = lc; this.fl[o + 3] = ls; this.fl[o + 4] = j % 2; this.fl[o + 5] = al;
               }
               this.faded++;
-            } else ChainBatch.link(g2, x, y, cs, sn, j % 2 === 1);
+            } else ChainBatch.link(g2, x, y, lc, ls, j % 2 === 1);
             this.links++;
           }
         } else pen = false;
