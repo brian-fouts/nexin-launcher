@@ -329,3 +329,24 @@ def test_accept_rejects_a_target_that_is_not_a_game(checkers_app, target):
         run("accept", short(f), "--headline", "Better pike", "--target", target)
     f.refresh_from_db()
     assert (f.status, f.target) == ("pending", "Nexin")
+
+
+@pytest.mark.django_db
+def test_show_links_a_reported_paused_frame():
+    f = art_item(item_id="werewolf", view="frame=run:0.533 cam=1.23,0.9,-2.11,0,0.8,0 gait=run")
+    out = run("show", short(f))
+    assert ("frame     https://matchmaker.loki-console.com/menagerie/werewolf?frame=run%3A0.533"
+            "&cam=1.23%2C0.9%2C-2.11%2C0%2C0.8%2C0  (the paused frame and camera it reports)\n") in out
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("view", ["clip=thrust", "frame=run:0.5", "cam=1,2,3,4,5,6", "frame=run:0.5 cam=1,2,3,4,5",
+                                  "frame=r<x:0.5 cam=1,2,3,4,5,6", "frame=run:0.5 cam=1,2,3,4,5,6x",
+                                  "xframe=run:0.5 cam=1,2,3,4,5,6"])
+def test_show_no_frame_line_unless_the_frame_is_well_formed(view):
+    assert "frame     " not in run("show", short(art_item(view=view)))
+
+
+@pytest.mark.django_db
+def test_show_no_frame_line_off_the_menagerie():
+    assert "frame     " not in run("show", short(art_item(page="crowd", item_id="gunner", view="frame=run:0.5 cam=1,2,3,4,5,6")))

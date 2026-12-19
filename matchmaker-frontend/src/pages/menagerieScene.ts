@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
-import { PauseClock } from './menageriePause'
+import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
 import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, demoAt, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
@@ -90,6 +90,8 @@ export class MenagerieScene {
   private gap = 0
   /** ?frames= (framesHook): the clock is stopped; only seeks move the character, only the hook moves the camera. */
   private frozen = false
+  /** A reported frame's link (showFrame): frozen like ?frames=, but the drag still orbits. */
+  private orbitFrozen = false
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true })
@@ -137,6 +139,7 @@ export class MenagerieScene {
   /** Builds and shows a creature (replacing the current one). Resolves once it's on screen. */
   async show(c: Creature, quality: Quality = 'high', onProgress?: (m: string) => void): Promise<Actor | ReturnType<SkimmerStage['actor']> | null> {
     const token = ++this.token
+    if (this.orbitFrozen) this.frozen = this.orbitFrozen = false // leaving a reported frame: the next pick plays
     if (c.vehicle === 'skimmer') return this.showSkimmer(token, c.skimmer ?? 'eye')
     this.closeSkimmer()
     const start = new THREE.Vector3(CIRCLE, 0, 0)
@@ -483,6 +486,33 @@ export class MenagerieScene {
   /** Pause or play every animation (the Menagerie's toggle); returns whether it is now paused. */
   togglePause(): boolean { return this.clock.toggle() }
 
+  /** "Report this frame": the clip and clip time showing, and the camera relative to the character in its own frame
+   *  (it faces +z), so `showFrame` rebuilds the same view. null with no creature on show. */
+  pausedFrame(): PausedFrame | null {
+    const a = this.animal
+    if (!a) return null
+    const o = a.object, inv = o.quaternion.clone().invert()
+    const rel = (v: THREE.Vector3) => v.clone().sub(o.position).applyQuaternion(inv).toArray()
+    const now = isCharacter(a) ? a.nowPlaying() : null
+    return { clip: now?.name ?? null, t: now?.t ?? 0, cam: [...rel(this.camera.position), ...rel(this.controls.target)] }
+  }
+
+  /** A reported frame's link (?frame=&cam=): the character frozen on that clip time, the camera where it was; the
+   *  camera still orbits. false (nothing frozen) when the character has no such clip. */
+  showFrame(clip: string, t: number, cam: number[]): boolean {
+    const hook = this.framesHook()
+    const a = this.animal
+    if (!hook || !a || !isCharacter(a)) { this.frozen = false; return false }
+    const c = hook.clips.find((x) => clipKey(x.name) === clip)
+    if (!c || !a.seek(c.name, Math.min(t, c.seconds))) { this.frozen = false; return false }
+    const p = a.object.position
+    this.camera.position.set(p.x + cam[0], p.y + cam[1], p.z + cam[2])
+    this.controls.target.set(p.x + cam[3], p.y + cam[4], p.z + cam[5])
+    this.camera.lookAt(this.controls.target)
+    this.orbitFrozen = true
+    return true
+  }
+
   private emit() { this.onState(this.state) }
 
   private loop = () => {
@@ -491,7 +521,7 @@ export class MenagerieScene {
     const dt = frameDt(now, this.last)
     this.last = now
     const a = this.animal
-    if (this.frozen) { this.renderer.render(this.scene, this.camera); return }
+    if (this.frozen) { if (this.orbitFrozen) this.controls.update(); this.renderer.render(this.scene, this.camera); return }
     if (a && !this.clock.paused) { // paused: nothing moves but the orbiting camera
       this.graph?.step(now / 1000)
       if (this.speed > 0 && !this.dead) {

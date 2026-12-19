@@ -49,6 +49,21 @@ def review_link(f) -> str | None:
     return REVIEW_BASE + path.format(item=urllib.parse.quote(f.art_item, safe=""))
 
 
+# "Report this frame" on a paused Menagerie (owner 2026-12-19): the view line starts frame=<clip>:<t> cam=<6 numbers>.
+# Player-supplied, so only an exact match of this shape becomes a link (anything else: no frame line).
+FRAME_RE = re.compile(r"(?:^| )frame=([A-Za-z0-9._+-]{1,32}):(\d{1,4}(?:\.\d{1,3})?)(?= |$)")
+CAM_RE = re.compile(r"(?:^| )cam=((?:-?\d{1,4}(?:\.\d{1,2})?,){5}-?\d{1,4}(?:\.\d{1,2})?)(?= |$)")
+
+
+def frame_link(f) -> str | None:
+    """The live Menagerie frozen on a reported frame, from the same camera; None unless the view has a valid one."""
+    base = review_link(f) if f.art_page == "menagerie" else None
+    fm, cm = FRAME_RE.search(f.art_view or ""), CAM_RE.search(f.art_view or "")
+    if not base or not fm or not cm:
+        return None
+    return base + "?" + urllib.parse.urlencode({"frame": f"{fm.group(1)}:{fm.group(2)}", "cam": cm.group(1)})
+
+
 def check_target(target: str) -> str:
     """`target` is public in /api/v2/updates: only Nexin or a known game's name (AF7). Games are known from the live
     registry when this process has one, else from their App rows (ensure_game_app names them as in the launcher)."""
@@ -167,6 +182,9 @@ class Command(BaseCommand):
                 self._out(f"showing   {_one_line(f.art_view)}  (player-supplied: check it against the link)")
             link = review_link(f)
             self._out(f"review    {_one_line(link)}" if link else "review    (no link: the item id is not valid)")
+            frame = frame_link(f)
+            if frame:
+                self._out(f"frame     {_one_line(frame)}  (the paused frame and camera it reports)")
         self._out(f"from      {_one_line(f.name)} ({f.identity_kind})")
         self._out(f"sent      {f.created_at:%Y-%m-%d %H:%M} UTC")
         if f.decided_at:

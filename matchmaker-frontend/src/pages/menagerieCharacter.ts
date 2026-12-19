@@ -383,6 +383,17 @@ export class CharacterActor {
     return [...this.clips.entries()].filter(([k]) => !k.endsWith('#once')).map(([name, a]) => ({ name, seconds: a.getClip().duration }))
   }
 
+  /** The clip showing most right now and its clip time (s): what a paused frame report names (menageriePause.ts).
+   *  In a cross-fade only the heavier clip is named. null when nothing plays. */
+  nowPlaying(): { name: string; t: number } | null {
+    let best: { name: string; t: number } | null = null, w = 0
+    for (const [key, a] of this.clips) {
+      const ew = a.isScheduled() ? a.getEffectiveWeight() : 0 // stopped actions keep a stale weight
+      if (ew > w) { w = ew; best = { name: key.replace(/#once$/, ''), t: a.time } }
+    }
+    return best
+  }
+
   /**
    * Frame strips (?frames=, CTO W6/W9): the clip alone at clip time t, by seeking the mixer (no fades, no wall clock).
    * Loops wrap, one-shots hold their last frame at t = duration. Returns false for an unknown clip.

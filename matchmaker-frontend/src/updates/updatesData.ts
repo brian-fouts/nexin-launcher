@@ -19,11 +19,11 @@ export const UPDATES: Record<string, Updates> = {
     next: [
       'Real recorded sounds in every game',
       'New game: Of Fire and Fang',
-      'Menagerie: pause/report frames, vampire, wraith, boar, arrows',
+      'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review'] },
+      { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review', 'Menagerie: pause, report the exact frame'] },
       { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',

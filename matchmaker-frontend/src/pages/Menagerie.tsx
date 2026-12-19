@@ -7,7 +7,7 @@ import { framesRequest, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
-import { pauseLabel } from './menageriePause'
+import { parseFrameLink, pauseLabel, type PausedFrame } from './menageriePause'
 import './menagerie.css'
 import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
@@ -42,6 +42,9 @@ export default function Menagerie() {
   // Castle Squabble's units at L1/L4/L7/L10 side by side (menagerieLevels.ts); ?levels=1 opens with it on
   // the pause/play toggle (owner 2026-12-19): freeze a problem frame to screenshot it; the camera still orbits
   const [paused, setPaused] = useState(false)
+  // "Report this frame" (owner 2026-12-19): the paused frame goes with the feedback, so it can be rebuilt exactly
+  const reported = useRef<PausedFrame | null>(null)
+  const [reportKey, setReportKey] = useState(0)
   const [levels, setLevels] = useState(() => new URLSearchParams(window.location.search).get('levels') === '1')
 
   useEffect(() => {
@@ -57,6 +60,11 @@ export default function Menagerie() {
       if (victimPick) void s.setVictim(victimPick) // before the first load: picks which body it loads
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py
       void load(startCreature(window.location.search, window.location.pathname), detail).then(() => {
+        // a reported frame's link (?frame=&cam=): that clip time, from that camera, frozen; the drag still orbits
+        const fl = parseFrameLink(window.location.search)
+        if (!disposed && fl) setNote(s.showFrame(fl.clip, fl.t, fl.cam)
+          ? `Reported frame: ${fl.clip} at ${fl.t} s. Drag to orbit; pick a creature to play again.`
+          : `That frame's clip (${fl.clip}) isn't on this creature now.`)
         // frame strips for motion reviews (scripts/art-frames.mjs): only for ?frames=1&pick=<a character's id>
         if (disposed || !framesRequest(window.location.search, ALL)) return
         const hook = s.framesHook()
@@ -72,6 +80,7 @@ export default function Menagerie() {
     setCreature(c)
     setNote(null)
     lastPress.current = null
+    reported.current = null
     setGun(null)
     setLook('plain')
     if (!s) return
@@ -140,7 +149,8 @@ export default function Menagerie() {
           <ArtFeedback item={creature.id} name={creature.name} artRef={() => artRef({
             creature, clip: lastPress.current, gait: state.gait, detail, color: creature.colors ? color : null,
             look: creature.beast ? look : null, gun, victim: creature.victim?.drag ? victimPick : null, levels: hasLevels(creature) && levels,
-          })} />
+            frame: reported.current,
+          })} openKey={reportKey} onSent={() => { reported.current = null }} />
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view and the review note in the side list (owner rule: nothing over the view) */}
@@ -218,6 +228,10 @@ export default function Menagerie() {
             <button className={'mng-btn mng-pause' + (paused ? ' on' : '')} data-testid="mng-pause" aria-pressed={paused}
               title="Freeze every animation (drag still orbits)" onClick={() => { const s = sceneRef.current; if (s) setPaused(s.togglePause()) }}>
               {pauseLabel(paused)}</button>
+            {paused && <button className="mng-btn mng-report" data-testid="mng-report" disabled={!!loading}
+              title="Send this exact frame and camera angle with a note (the form opens on the left)"
+              onClick={() => { const f = sceneRef.current?.pausedFrame(); if (f) { reported.current = f; setReportKey((k) => k + 1) } }}>
+              Report this frame</button>}
             {btns.map((b) => (
               <button key={b.kind + b.verb} disabled={!!loading}
                 className={'mng-btn ' + b.kind + (active(b) ? ' on' : '') + (b.verb === 'death' ? ' die' : '')}

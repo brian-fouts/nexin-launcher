@@ -8,6 +8,7 @@ import { GAME_TILT } from './menagerieFrames'
 import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
 import { artItem, artView, type ArtRef } from '../feedback/artRef'
+import { framePairs, type PausedFrame } from './menageriePause'
 
 /** A body for a creature's feed / drag / cover buttons (Of Fire and Fang 6.1, 6.3): `model` in its die end pose, `height`
  *  as its own Menagerie entry; per button how it lies (menagerieVictim.ts). `drag`: the victims the page offers (the
@@ -642,12 +643,14 @@ export const GAME_REVIEW_DISTANCE = Math.hypot(1.1, 0.6)
 export type MenagerieShowing = {
   creature: Pick<Creature, 'id'>; clip: string | null; gait: string | null; detail: Detail
   color: string | null; look: string | null; gun: string | null; victim: string | null; levels: boolean
+  /** "Report this frame": the paused frame, first in the line so the 160-character cut never drops it. */
+  frame?: PausedFrame | null
 }
 /** The item and what is showing (`clip` is the last pressed button's label: "Pike thrust" -> clip=pike-thrust). */
 export function artRef(s: MenagerieShowing): ArtRef {
   return {
     page: 'menagerie', item: artItem(s.creature.id),
-    view: artView([['clip', s.clip?.toLowerCase().replace(/\s+/g, '-')], ['gait', s.gait, 'walk'], ['detail', s.detail, 'high'],
+    view: artView([...(s.frame ? framePairs(s.frame) : []), ['clip', s.clip?.toLowerCase().replace(/\s+/g, '-')], ['gait', s.gait, 'walk'], ['detail', s.detail, 'high'],
       ['colour', s.color, PLAYER_COLORS[0]], ['look', s.look, 'plain'], ['gun', s.gun], ['victim', s.victim], ['levels', s.levels, false]]),
   }
 }

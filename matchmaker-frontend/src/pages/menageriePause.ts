@@ -31,3 +31,37 @@ export class PauseClock {
 export function pauseLabel(paused: boolean): string {
   return paused ? '▶ Play' : '⏸ Pause'
 }
+
+/**
+ * A paused frame for "Report this frame" (owner 2026-12-19): the clip showing and its clip time, and the camera's
+ * position and aim relative to the character, in the character's own frame (it faces +z), so the frame can be
+ * rebuilt wherever the character stood. `clip` is null for creatures without clips (the procedural animals).
+ */
+export type PausedFrame = { clip: string | null; t: number; cam: number[] }
+
+const CLIP_CHARS = /[^A-Za-z0-9._+-]/g // the feedback line's charset less ':' and ',', which separate fields here
+/** A clip name as it travels in a report or link (both sides compare names this way). */
+export const clipKey = (name: string) => name.replace(CLIP_CHARS, '').slice(0, 32)
+const num = (v: number, d: number) => (Math.round(v * 10 ** d) / 10 ** d).toString()
+
+/** The report's leading key=value pairs (before the page's own, so the 160-character line never cuts them). */
+export function framePairs(f: PausedFrame): [string, string][] {
+  const out: [string, string][] = []
+  if (f.clip) out.push(['frame', `${clipKey(f.clip)}:${num(f.t, 3)}`])
+  out.push(['cam', f.cam.map((v) => num(v, 2)).join(',')])
+  return out
+}
+
+/** ?frame=<clip>:<t>&cam=<6 numbers>: the frame a report names, or null when the address has none or a bad one. */
+export function parseFrameLink(search: string): { clip: string; t: number; cam: number[] } | null {
+  const q = new URLSearchParams(search)
+  const f = q.get('frame'), c = q.get('cam')
+  if (!f || !c) return null
+  const i = f.lastIndexOf(':')
+  if (i <= 0) return null
+  const clip = clipKey(f.slice(0, i)), t = Number(f.slice(i + 1))
+  const cam = c.split(',').map(Number)
+  if (!clip || !Number.isFinite(t) || t < 0 || cam.length !== 6 || !cam.every(Number.isFinite)) return null
+  if (cam.some((v) => Math.abs(v) > 1000)) return null
+  return { clip, t, cam }
+}

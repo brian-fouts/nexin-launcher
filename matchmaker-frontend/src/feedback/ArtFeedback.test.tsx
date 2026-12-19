@@ -129,4 +129,26 @@ describe('ArtFeedback', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(screen.getByRole('button', { name: 'Feedback on this' })).toBeTruthy()
   })
+
+  it('a page report button (openKey) opens the form with the frame, and hears back after the send', async () => {
+    let frame: string | null = null
+    let sent = 0
+    let bump: () => void = () => {}
+    function Reporter() {
+      const [k, setK] = useState(0)
+      bump = () => { frame = 'frame=run:0.5 cam=1,2,3,0,1,0'; setK((n) => n + 1) }
+      return <ArtFeedback item="werewolf" name="Werewolf" openKey={k} onSent={() => { sent++; frame = null }}
+        artRef={() => ({ page: 'menagerie', item: 'werewolf', view: frame ?? '' })} />
+    }
+    renderPage(<Reporter />)
+    expect(screen.getByRole('button', { name: 'Feedback on this' })).toBeTruthy()
+    act(() => bump())
+    const box = (await screen.findByLabelText('Feedback')) as HTMLTextAreaElement
+    expect(screen.getByText('Showing: frame=run:0.5 cam=1,2,3,0,1,0')).toBeTruthy()
+    fireEvent.change(box, { target: { value: 'elbow bends backwards' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }))
+    await screen.findByText(/Thanks, Ann/)
+    expect(posts).toEqual([{ kind: 'art', body: 'elbow bends backwards', art_page: 'menagerie', art_item: 'werewolf', art_view: 'frame=run:0.5 cam=1,2,3,0,1,0' }])
+    expect(sent).toBe(1)
+  })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { PauseClock, pauseLabel } from './menageriePause'
+import { PauseClock, framePairs, parseFrameLink, pauseLabel } from './menageriePause'
+import { ART_VIEW_MAX, artView } from '../feedback/artRef'
 import { frameDt } from './menagerieLogic'
 
 describe('menagerie pause/play (owner 2026-12-19)', () => {
@@ -40,5 +41,32 @@ describe('menagerie pause/play (owner 2026-12-19)', () => {
   it('the button says what it will do', () => {
     expect(pauseLabel(false)).toContain('Pause')
     expect(pauseLabel(true)).toContain('Play')
+  })
+})
+
+describe('report a paused frame (owner 2026-12-19)', () => {
+  const f = { clip: 'Run Fast', t: 0.53349, cam: [1.234, 0.9, -2.106, 0, 0.8, 0.0001] }
+  it('names the clip, its time and the camera, rounded', () => {
+    expect(framePairs(f)).toEqual([['frame', 'RunFast:0.533'], ['cam', '1.23,0.9,-2.11,0,0.8,0']])
+  })
+  it('fits the feedback line ahead of the page pairs', () => {
+    const line = artView([...framePairs({ clip: 'x'.repeat(60), t: 12.3456, cam: [-123.45, -123.45, -123.45, -123.45, -123.45, -123.45] }), ['gait', 'run']])
+    expect(line.length).toBeLessThanOrEqual(ART_VIEW_MAX)
+    expect(line).toMatch(/^frame=x{32}:12\.346 cam=(-123\.45,){5}-123\.45 gait=run$/)
+  })
+  it('a creature without clips reports only the camera', () => {
+    expect(framePairs({ clip: null, t: 0, cam: [1, 2, 3, 0, 1, 0] })).toEqual([['cam', '1,2,3,0,1,0']])
+  })
+  it('a link built from the report reopens the same frame (feedback.sh show builds it)', () => {
+    const q = new URLSearchParams(framePairs(f))
+    expect(parseFrameLink('?' + q.toString())).toEqual({ clip: 'RunFast', t: 0.533, cam: [1.23, 0.9, -2.11, 0, 0.8, 0] })
+  })
+  it('a clip name with a colon still parses (last colon splits)', () => {
+    expect(parseFrameLink('?frame=a:b:1.5&cam=1,2,3,4,5,6')?.clip).toBe('ab')
+  })
+  it('rejects bad links', () => {
+    for (const s of ['?frame=run:1', '?cam=1,2,3,4,5,6', '?frame=run&cam=1,2,3,4,5,6', '?frame=run:-1&cam=1,2,3,4,5,6',
+      '?frame=run:x&cam=1,2,3,4,5,6', '?frame=run:1&cam=1,2,3', '?frame=run:1&cam=1,2,3,4,5,NaN', '?frame=run:1&cam=1,2,3,4,5,9999',
+      '?frame=%3C%3E:1&cam=1,2,3,4,5,6']) expect(parseFrameLink(s), s).toBeNull()
   })
 })

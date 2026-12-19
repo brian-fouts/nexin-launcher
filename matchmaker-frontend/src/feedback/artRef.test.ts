@@ -58,6 +58,11 @@ describe('artRef per page', () => {
     expect(r.view).toBe('clip=jog gait=run detail=low colour=2f6fdf look=drained gun=musket victim=man levels=on')
     ok(r)
   })
+  it('Menagerie: a reported paused frame leads the line (owner 2026-12-19)', () => {
+    const r = menagerieRef({ ...menagerieStart, clip: 'Pike thrust', frame: { clip: 'thrust', t: 0.4, cam: [2, 1.5, 3, 0, 1, 0] } })
+    expect(r.view).toBe('frame=thrust:0.4 cam=2,1.5,3,0,1,0 clip=pike-thrust')
+    ok(r)
+  })
   it('Crowd: who (or everyone) and the changed controls', () => {
     expect(crowdRef({ only: null, count: 100, detail: 'game', fire: false, shadows: false })).toEqual({ page: 'crowd', item: 'everyone', view: '' })
     expect(crowdRef({ only: { id: 'gunner' }, count: 200, detail: 'hero', fire: true, shadows: true }))
