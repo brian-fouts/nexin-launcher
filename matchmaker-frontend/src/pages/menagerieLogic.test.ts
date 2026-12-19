@@ -462,8 +462,9 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
-    for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/chop wood.*fill bucket/)
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toContain('dress keeps its shape, never goes through the legs')
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker')!.review!.join(' ')).toMatch(/chop wood.*fill bucket/)
+    // F8-H (owner 2026-12-19): the girl's review note names what changed, in plain bullets
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toEqual(['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'])
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast', 'fang-vampire-s3'])
     // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })

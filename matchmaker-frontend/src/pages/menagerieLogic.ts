@@ -230,7 +230,7 @@ export const CHARACTERS: Creature[] = [
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
     review: ['chop wood: axe comes over the shoulder into the trunk', 'fill bucket: kneels on one knee, dips, lifts and rises', 'relaxed open hands and a real grip on tools'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
-    review: ['chop wood: axe comes over the shoulder into the trunk', 'fill bucket: deep squat, dip, lift and rise', 'relaxed open hands and a real grip on tools', 'dress keeps its shape, never goes through the legs'], labels: FANG_WORK },
+    review: ['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
   // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
   // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).
