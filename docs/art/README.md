@@ -55,6 +55,11 @@ ability tiles sit centred in the bottom panel when a game has them.
 game, the owner's noun exactly, realistic lit renders of the games' own models under one light rig (key upper-left,
 cool rim, dark game-tinted backdrop or a vignetted scene). **Baked caption font: Cinzel** (SIL OFL 1.1,
 github.com/NDISCOVER/Cinzel), approved for text baked into pictures only; still no web fonts.
+**Playing cards (2026-12-19, Een, brief [een.md](een.md)):** Cinzel is also the font for every glyph baked into a
+card atlas (numerals, +2, captions); dynamic text (names, counts) stays system serif. Card games use Nexin's own
+gem colours (garnet, amber, jade, amethyst; each with its own emblem shape: flame, sun, oak leaf, crescent), never a
+licensed game's look. The Nexin logo (`holdem-frontend/public/nexin-logo.png`) is set on card backs as an enamel inlay
+in an aged-brass bezel: drawing and colours kept (it is the brand), at most 15% less saturation, never redrawn.
 
 ## Asset sources
 
