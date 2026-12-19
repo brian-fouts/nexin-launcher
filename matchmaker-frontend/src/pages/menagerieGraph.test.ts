@@ -11,7 +11,7 @@ import modelClips from './menagerieModelClips.json'
 import feet from './menagerieDragFeet.json'
 import { CHARACTERS, CREATURES, MONSTERS, buttons } from './menagerieLogic'
 import { Beast, type BeastKind } from './fangBeasts'
-import { CUT_CLIPS, installDrop } from './fangBeastClips'
+import { CURL, CUT_CLIPS, LIE_HIP, installDrop } from './fangBeastClips'
 import { weaponClips, type SoldierWeapon } from './soldierWeapon'
 import { PENDING_VIA, VIA_FALLBACK_S, route, type AnimGraph, type GraphKind } from './animGraph'
 import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
@@ -369,7 +369,10 @@ describe('Sleep -> Walk on the real bodies (AD d3f64cb0)', () => {
       for (let i = 0; i < 30; i++) b.animal.update(1 / 30)
       void b.animal.play('sleep')
       for (let i = 0; i < 150; i++) b.animal.update(1 / 30)
-      expect(sideY(b), `${k} asleep on its side`).toBeGreaterThan(0.9)
+      // (the wolf sleeps curled on its flank, owner 2026-12-19: it rolls from there to Lie's hip; the others from the side)
+      const s0 = sideY(b), C = CURL[k], hip = Math.sin(LIE_HIP[k]?.roll ?? 0)
+      const [hi, lo, half] = C ? [s0 - 0.1 * (s0 - hip), s0 - 0.9 * (s0 - hip), (s0 + hip) / 2] : [0.9, 0.1, 0.5]
+      expect(s0, `${k} asleep on its side (curled: on its flank)`).toBeGreaterThan(C ? Math.sin(0.8 * C.roll) : 0.9)
       b.animal.stop(); void b.animal.play('lie'); b.animal.update(1 / 60) // the graph's lie hop, one frame
       b.animal.stop(); void b.animal.play('getup')
       const shots = () => (b.animal as unknown as { motion: { actionsLayer: { oneshots: { name: string }[] } } }).motion.actionsLayer.oneshots
@@ -377,9 +380,9 @@ describe('Sleep -> Walk on the real bodies (AD d3f64cb0)', () => {
       for (let t = 0; t < 2; t += 1 / 60) {
         b.animal.update(1 / 60)
         const y = sideY(b)
-        if (from < 0 && y < 0.9) from = t
-        if (!mid && y < 0.5) mid = shots().map((x) => x.name).join(',')
-        if (to < 0 && y < 0.1) to = t
+        if (from < 0 && y < hi) from = t
+        if (!mid && y < half) mid = shots().map((x) => x.name).join(',')
+        if (to < 0 && y < lo) to = t
       }
       expect(mid, `${k}: what rolls it onto its belly`).toContain('getup')
       expect(to, `${k} ends belly down`).toBeGreaterThan(0)

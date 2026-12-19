@@ -3,7 +3,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, DIE_S, type BeastKind } from './fangBeasts'
-import { ATTACKS, ATTACK_S, JAW_SHUT, LIP_MAT, MARK_DECL, MARK_NOSE_Z, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
+import { ATTACKS, ATTACK_S, CURL, JAW_SHUT, LIE_HIP, LIP_MAT, MARK_DECL, MARK_NOSE_Z, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -158,8 +158,9 @@ describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "th
     if (how === 'sleep') for (let i = 0; i < 60; i++) b.animal.update(1 / 30) // (sinks belly down, then rolls)
     ;(b.animal as unknown as { render: { update(): void } }).render.update()
     const { out, min } = torsoGaps(b, 0.4)
-    // Lie rests belly down on the library's folded legs (brief 10; the hips' gap is the art-director's open item)
-    if (how === 'lie') { expect(Math.min(...Object.values(out))).toBeLessThan(0.045); for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.14) }
+    // Lie rests belly down on the library's folded legs (brief 10; the hips' gap is the art-director's open item); so does
+    // a curled Sleep (the wolf: on its flank, the legs folded under it, owner 2026-12-19)
+    if (how === 'lie' || (how === 'sleep' && CURL[k])) { expect(Math.min(...Object.values(out))).toBeLessThan(0.045); for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.14) }
     else for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.025)
     expect(min).toBeGreaterThan(-0.03)
     if (how !== 'die') {
@@ -198,14 +199,14 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
     for (let i = 0; i < 180; i++) { b.animal.update(1 / 30); if (!down && sideAxisY(b) > 0.9) down = (i + 1) / 30 }
     return { b, nose, stand, down }
   }
-  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: the head lies along the body, snout at most 10 deg up, at most 45 deg from the spine`, async (k) => {
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: the head lies along the body, snout at most 10 deg up, at most 45 deg from the spine (curled: 60, turned onto the forepaws)`, async (k) => {
     const { b, nose } = await lieDown(k, how)
     for (let i = 0; i < 90; i++) { // the whole loop
       b.animal.update(1 / 30)
       if (i % 15) continue
       const a = snoutAngles(b, nose)
       expect(a.pitch).toBeLessThan(10)
-      expect(a.yaw).toBeLessThan(45)
+      expect(a.yaw).toBeLessThan(how === 'sleep' && CURL[k] ? 60 : 45)
     }
     b.dispose()
   }, 30000)
@@ -271,8 +272,10 @@ describe('lying transitions in the game\'s order (round 5 ruling: Lie then Sleep
     expect(Math.abs(b.roll - c.roll)).toBeLessThan(3)
     for (const x of [a, b, c]) expect(x.pitch).toBeLessThan(10)
     // Lie: belly down, head upright; Sleep: on its side with the head
-    expect(bodyRollDeg(lie.b)).toBeLessThan(10); expect(a.roll).toBeLessThan(10)
-    expect(bodyRollDeg(ls.b)).toBeGreaterThan(70); expect(b.roll).toBeGreaterThan(65)
+    expect(bodyRollDeg(lie.b)).toBeLessThan(LIE_HIP[k] ? 15 : 10); expect(a.roll).toBeLessThan(10)
+    // (curled on its flank, the wolf: rolled a little past Lie's hip, the head with it)
+    if (CURL[k]) { expect(bodyRollDeg(ls.b)).toBeGreaterThan(bodyRollDeg(lie.b) + 3); expect(b.roll).toBeGreaterThan(15) }
+    else { expect(bodyRollDeg(ls.b)).toBeGreaterThan(70); expect(b.roll).toBeGreaterThan(65) }
     expect(at(lie.b, 'head').y - at(ls.b, 'head').y).toBeGreaterThan(0.08)
     const sk = skOf(ls.b), hi = sk.bones.indexOf(sk.byName.head)
     const rest = sk.inverses[hi].clone().multiply(sk.inverses[sk.bones.indexOf(sk.byName.jaw)].clone().invert()).multiply(new THREE.Matrix4().makeRotationX(JAW_SHUT[k]))

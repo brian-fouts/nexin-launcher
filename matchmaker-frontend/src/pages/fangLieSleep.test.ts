@@ -7,7 +7,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { BREATH, LOOK, SLEEP_HEAD, SLEEP_ROLL_S, lookAround, lyingPath } from './fangBeastClips'
+import { BREATH, CURL, LIE_HIP, LOOK, SLEEP_HEAD, SLEEP_ROLL_S, lookAround, lyingPath } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -76,6 +76,20 @@ function headPose(b: Beast, nose: Set<number>) {
   }
 }
 
+/** How far the belly faces down (1 belly flat on the ground, 0 on its side, -1 belly up): the mid-spine bone's back
+ *  axis (its -z on these rigs; +y runs along the spine) against world up. */
+function bellyDown(b: Beast) {
+  const back = new THREE.Vector3(); skOf(b).byName.spine2.matrixWorld.extractBasis(new THREE.Vector3(), new THREE.Vector3(), back)
+  return -back.normalize().y
+}
+/** The paws: the highest (m) and the furthest out to either side of the spine line (m). */
+function paws(b: Beast) {
+  const pel = at(b, 'pelvis'), f = at(b, 'chest').sub(pel).setY(0).normalize(), lat = new THREE.Vector3(-f.z, 0, f.x)
+  let high = 0, out = 0
+  for (const n of ['fpawL', 'fpawR', 'hpawL', 'hpawR']) { const p = at(b, n); high = Math.max(high, p.y); out = Math.max(out, Math.abs(p.clone().sub(pel).dot(lat))) }
+  return { high, out }
+}
+
 /** Chin height bands (m) while lying awake, per kind (brief 10). */
 const CHIN: Record<BeastKind, [number, number]> = { boar: [0.10, 0.20], wolf: [0.15, 0.25], bear: [0.15, 0.30] }
 
@@ -100,7 +114,9 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     step(b, 240, (i) => {
       if (i % 6) return
       const h = headPose(b, nose)
-      expect(h.bodyRoll, 'body').toBeLessThan(10)
+      // (on one hip, the hind legs tucked to one side: the wolf, owner 2026-12-19)
+      expect(h.bodyRoll, 'body').toBeLessThan(LIE_HIP[k] ? 15 : 10)
+      if (LIE_HIP[k]) expect(h.bodyRoll, 'on one hip').toBeGreaterThan(5)
       expect(h.headRollWorld, 'head roll').toBeLessThan(10)
       expect(h.pitch, 'snout').toBeLessThan(3); expect(h.pitch, 'snout').toBeGreaterThan(-15)
       expect(h.low, 'chin').toBeGreaterThan(CHIN[k][0]); expect(h.low, 'chin').toBeLessThan(CHIN[k][1])
@@ -112,7 +128,7 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     b.dispose()
   }, 60000)
 
-  it.each(KINDS)('%s Sleep: on its side, head down along the spine, cheek on the ground, roll with the body, eyes shut, slower deeper breathing', async (k) => {
+  it.each(KINDS.filter((k) => !CURL[k]))('%s Sleep: on its side, head down along the spine, cheek on the ground, roll with the body, eyes shut, slower deeper breathing', async (k) => {
     const { b, nose } = await make(k)
     void b.animal.play('sleep')
     step(b, 150)
@@ -132,16 +148,52 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     b.dispose()
   }, 60000)
 
+  // owner 2026-12-19: "the wolf looks dead when lying": from the game camera its flat side-lying sleep showed the whole
+  // pale belly, legs splayed. It sleeps curled on its flank: grey back up, legs folded, tail round, head on the forepaws.
+  it.each(KINDS.filter((k) => CURL[k]))('%s Sleep: curled on its flank (back up, belly down, legs folded under), tail round the hind feet, chin on the forepaws, eyes shut, slower deeper breathing, ears twitch', async (k) => {
+    const { b, nose } = await make(k)
+    void b.animal.play('lie')
+    step(b, 150)
+    const lie = { belly: bellyDown(b), ...paws(b) }
+    void b.animal.play('sleep')
+    step(b, 150)
+    const pel = at(b, 'pelvis'), f = at(b, 'chest').sub(pel).setY(0).normalize(), lat = new THREE.Vector3(-f.z, 0, f.x)
+    step(b, 90, (i) => {
+      if (i % 10) return
+      const h = headPose(b, nose)
+      expect(h.bodyRoll, 'body').toBeGreaterThan(12); expect(h.bodyRoll, 'body').toBeLessThan(30)
+      expect(bellyDown(b), 'belly faces down').toBeGreaterThan(0.85)
+      const p = paws(b)
+      expect(p.high, 'paws on the ground, folded').toBeLessThan(lie.high + 0.05)
+      expect(p.out, 'paws under the body, not splayed').toBeLessThan(0.35)
+      expect(h.low, 'chin on the forepaws').toBeGreaterThan(0); expect(h.low, 'chin on the forepaws').toBeLessThan(0.06)
+      expect(P(b).eyelid).toBeGreaterThan(0.8)
+    })
+    // the curl: the tail's tip round the hind feet on the inside (the forepaws' side), the head turned that way
+    const side = (n: string) => at(b, n).sub(pel).dot(lat)
+    const inside = Math.sign(side('fpawL') + side('fpawR'))
+    expect(side('tail7') * inside).toBeGreaterThan(0.2)
+    expect(side('head') * inside).toBeGreaterThan(0.05)
+    expect(P(b).breathRate).toBeLessThanOrEqual(0.6 * BREATH.lie.rate)
+    expect(P(b).breathAmp).toBeGreaterThanOrEqual(1.5 * BREATH.lie.amp)
+    expect(P(b).earTwitch, 'the ears twitch now and then').toBeGreaterThan(0.2)
+    expect(lie.belly, 'Lie: belly down').toBeGreaterThan(0.95)
+    b.dispose()
+  }, 60000)
+
   it.each(KINDS)('%s Lie -> Sleep: rolls from belly down over 1.0-1.5 s, eyes close as the cheek nears the ground', async (k) => {
     const { b, nose } = await make(k)
     void b.animal.play('lie')
     step(b, 120)
+    const from = headPose(b, nose).bodyRoll, C = CURL[k]
+    // (flat on the side: past 75 deg, half way at 40; curled: 90 % of the way from the hip to its roll, half way between)
+    const full = C ? from + 0.9 * (C.roll / RAD - from) : 75, half = C ? (from + full) / 2 : 40
     void b.animal.play('sleep')
     let side = 0, lidHalf = -1
     step(b, 90, (i) => {
       const h = headPose(b, nose)
-      if (lidHalf < 0 && h.bodyRoll > 40) lidHalf = P(b).eyelid
-      if (!side && h.bodyRoll > 75) side = (i + 1) * DT
+      if (lidHalf < 0 && h.bodyRoll > half) lidHalf = P(b).eyelid
+      if (!side && h.bodyRoll > full) side = (i + 1) * DT
     })
     expect(side).toBeGreaterThan(0.7 * SLEEP_ROLL_S[k]); expect(side).toBeLessThanOrEqual(SLEEP_ROLL_S[k] + 0.05)
     expect(SLEEP_ROLL_S[k]).toBeGreaterThanOrEqual(1.0); expect(SLEEP_ROLL_S[k]).toBeLessThanOrEqual(1.5)

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 // @ts-ignore: Node builtins (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY_S, GETUP_PUSH_SPLIT, GETUP_ROLL_S, GETUP_S, getupRoll, LEG_CLEAR, VIA, getupAt, withCutClips } from './fangBeastClips'
+import { CURL, CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY_S, GETUP_PUSH_SPLIT, GETUP_ROLL_S, GETUP_S, getupRoll, LEG_CLEAR, LIE_HIP, VIA, getupAt, withCutClips } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -135,7 +135,10 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
     for (let i = 0; i < 150; i++) b.animal.update(1 / 30)
     render(b)
     // Sleep on its side; Lie belly down (brief 10): it pushes straight up, no roll, in GETUP_BELLY_S
-    if (how === 'sleep') expect(sideY(b)).toBeGreaterThan(0.9); else expect(sideY(b)).toBeLessThan(0.3)
+    // (the wolf sleeps curled on its flank, owner 2026-12-19: its roll runs from there to Lie's hip, 10 % to 90 % of the way)
+    const C = CURL[k], hip = Math.sin(LIE_HIP[k]?.roll ?? 0), s0 = sideY(b)
+    if (how === 'sleep') expect(s0).toBeGreaterThan(C ? Math.sin(0.8 * C.roll) : 0.9); else expect(s0).toBeLessThan(0.3)
+    const [turnY, rolledY] = C && how === 'sleep' ? [s0 - 0.1 * (s0 - hip), s0 - 0.9 * (s0 - hip)] : [0.9, 0.1]
     void b.animal.play(VIA.getup)
     const S = how === 'lie' ? GETUP_BELLY_S[k] : GETUP_S[k]
     let t = 0, prevSide = sideY(b), maxFlip = 0, rolledAt = NaN, turnAt = NaN, prevChest = at(b, 'chest').y, maxRise = 0, frontAt = NaN, hindAt = NaN, lowest = Infinity, f = 0
@@ -143,14 +146,14 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
       b.animal.update(DT); t += DT; render(b)
       if (++f % 4 === 0) { const s = sideY(b); maxFlip = Math.max(maxFlip, prevSide - s); prevSide = s } // 1/15 s frames
       if (f % 3 === 0) { const c = at(b, 'chest').y; maxRise = Math.max(maxRise, c - prevChest); prevChest = c } // 1/20 s frames
-      if (Number.isNaN(turnAt) && sideY(b) < 0.9) turnAt = t
-      if (Number.isNaN(rolledAt) && sideY(b) < 0.1) rolledAt = t
+      if (Number.isNaN(turnAt) && sideY(b) < turnY) turnAt = t
+      if (Number.isNaN(rolledAt) && sideY(b) < rolledY) rolledAt = t
       if (Number.isNaN(frontAt) && at(b, 'chest').y > 0.8 * stand.chest) frontAt = t
       if (Number.isNaN(hindAt) && at(b, 'pelvis').y > 0.8 * stand.pelvis) hindAt = t
       for (const n of LEG_JOINTS) lowest = Math.min(lowest, at(b, n).y)
     }
     if (how === 'sleep') {
-      // side (0.9) to belly (0.1) over >= 0.4 s (art-director d3f64cb0: faster read as a flip), done in the roll's time
+      // side (0.9) to belly (0.1; curled: flank to hip) over >= 0.4 s (art-director d3f64cb0: faster read as a flip), done in the roll's time
       expect(rolledAt - turnAt).toBeGreaterThan(0.4)
       expect(rolledAt).toBeLessThan(GETUP_ROLL_S + 0.1)
       console.log(`${k} roll side 0.9 -> 0.1: ${(rolledAt - turnAt).toFixed(2)} s (${turnAt.toFixed(2)}-${rolledAt.toFixed(2)})`)

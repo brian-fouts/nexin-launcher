@@ -208,7 +208,7 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const render = a.render.update.bind(a.render)
   a.render.update = () => {
     if (st.fresh && st.w > 0) {
-      settle(animal, torso, st.w, ground)
+      settle(animal, torso, CURL[kind] && !st.dead ? 0 : st.w, ground)
       if (!st.dead) restHead(animal, kind, head, st.hw, ground)
       liftHead(animal, head, ground)
       if (st.legW > 0) layLegs(animal, kind, chains, st.dead ? st.t : 0, st.legW, ground)
@@ -271,12 +271,24 @@ function stepSleep(L: FullLayer, G: GetupState, S: SleepState, w: number, dt: nu
 const GATHER: Record<ClipKind, number> = { bear: 0, boar: 0, wolf: 0.5 }
 /** Per-kind head pose while lying (round 4 ruling: the head lies along the spine, snout level, cheek on the ground;
  *  measured: the bear's head arched back 68 deg from the spine, the wolf's snout 11 deg up). */
-export const LIE_HEAD: Readonly<Record<ClipKind, Readonly<Record<string, number>>>> = { bear: { headPitch: -0.3 }, boar: {}, wolf: { headW: 0 } }
+export const LIE_HEAD: Readonly<Record<ClipKind, Readonly<Record<string, number>>>> = { bear: { headPitch: -0.3 }, boar: {}, wolf: { headW: 0, headRaise: -0.2 } }
 /** Lie (belly down, awake) head per kind, added at the belly-down weight: raise (the library's headRaise) and pitch
- *  (+ snout down), for the chin's height band (brief 10: boar 10-20 cm, wolf 15-25, bear 15-30). */
-export const LIE_UP: Readonly<Record<ClipKind, { headRaise: number; headPitch: number }>> = {
-  bear: { headRaise: 0, headPitch: -0.2 }, boar: { headRaise: 0.15, headPitch: -0.45 }, wolf: { headRaise: -0.1, headPitch: 0 },
+ *  (+ snout down), for the chin's height band; `chest` lifts the front a little (owner 2026-12-19: a resting sphinx,
+ *  not a flat body) (brief 10: boar 10-20 cm, wolf 15-25, bear 15-30). */
+export const LIE_UP: Readonly<Record<ClipKind, { headRaise: number; headPitch: number; chest?: number }>> = {
+  bear: { headRaise: 0, headPitch: -0.2 }, boar: { headRaise: 0.15, headPitch: -0.45 }, wolf: { headRaise: -0.07, headPitch: 0, chest: 0.08 },
 }
+/** Kinds that sleep curled on the flank, not flat on the side (owner 2026-12-19: "the wolf looks dead when lying"; from the
+ *  game camera the side-lying wolf showed its whole pale belly, legs splayed): Sleep rolls on only `roll` rad, the legs
+ *  stay folded under it, the spine curls (`bend`, the library's bend) and the brush sweeps round the hind feet (tailCurl holds the root back,
+ *  tailSide curves it forward: the wolf's own curled1 values); the
+ *  head rolls `headRoll` with it and rests on the forepaws. */
+export const CURL: Readonly<Partial<Record<ClipKind, { roll: number; headRoll: number; bend: number; tailCurl: number; tailSide: number }>>> = {
+  wolf: { roll: 0.3, headRoll: 0.3, bend: 1.3, tailCurl: -0.5, tailSide: 3.4 },
+}
+/** Lie on one hip (sphinx, the hind legs tucked to one side; the wolf's own lying1): body roll (rad) and the hind legs'
+ *  side (the library's leg side). */
+export const LIE_HIP: Readonly<Partial<Record<ClipKind, { roll: number; hind: number }>>> = { wolf: { roll: 0.2, hind: 0.5 } }
 /** Lie's look-around (rad of headYaw): two slow incommensurate swings, about +-20 deg, eased, no fixed rhythm. */
 export const LOOK = { amp: 0.36, periods: [7.3, 4.1] as const }
 export const lookAround = (t: number) => LOOK.amp * (0.62 * Math.sin((2 * Math.PI * t) / LOOK.periods[0]) + 0.38 * Math.sin((2 * Math.PI * t) / LOOK.periods[1] + 1.3))
@@ -315,17 +327,22 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState)
   const onSide = (P: LiePose, w: number) => {
     const base = BASES.get(P)
     if (!base) return
-    const r = rollWeight(w), sgn = Math.sign(base.roll) || 1, rh = G.on ? rollWeight(G.headW) : r
-    P.roll = base.roll * (1 - r) + sgn * LIE_ROLL * r
+    const r = rollWeight(w), sgn = Math.sign(base.roll) || 1, rh = G.on ? rollWeight(G.headW) : r, C = CURL[kind]
+    P.roll = base.roll * (1 - r) + sgn * (C ? C.roll : LIE_ROLL) * r
     // (getting up, the head rolls upright ahead of the body: T2 "the head lifts first")
-    P.headRoll = base.headRoll * (1 - rh) + sgn * HEAD_ROLL * rh
-    ;(P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (1 - base.side[i]) * r; l.spread = base.spread[i] + (1 - base.spread[i]) * r })
+    P.headRoll = base.headRoll * (1 - rh) + sgn * (C ? C.headRoll : HEAD_ROLL) * rh
+    // flat on the side the legs lie out sideways; curled they stay folded under the body
+    if (!C) (P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (1 - base.side[i]) * r; l.spread = base.spread[i] + (1 - base.spread[i]) * r })
+    else (P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i]; l.spread = base.spread[i] })
     // belly down the legs stay gathered under the body (round 5 ruling: getting up, the wolf's near hind leg straightened
     // under its hips and flipped the pale inner thigh out)
-    const g = GATHER[kind] * (1 - r) * smooth(0.15, 0.5, w)
+    const g = GATHER[kind] * (C ? 1 : 1 - r) * smooth(0.15, 0.5, w)
     if (g > 0) (P.legs as Record<string, number>[]).forEach((l) => { l.fold = Math.max(l.fold ?? 0, g) })
-    // no curl (the wolf's curl lifted its chest and hips and pushed the tail and hind legs into the ground)
-    P.bend = (P.bend as number) * (1 - w); P.flex = (P.flex as number) * (1 - w); P.tailCurl = (P.tailCurl as number) * (1 - w)
+    // flat on the side no curl (the wolf's curl lifted its chest and hips and pushed the tail and hind legs into the
+    // ground); curled, the kind's own curl and tail wrap come with the roll
+    P.bend = (P.bend as number) * (1 - w) + (C ? sgn * C.bend * r : 0); P.flex = (P.flex as number) * (1 - w)
+    P.tailCurl = (P.tailCurl as number) * (1 - w) + (C ? sgn * C.tailCurl * r : 0)
+    if (C) P.tailSide = (P.tailSide as number) * (1 - r) + sgn * C.tailSide * r
   }
   /** The side-lying body and head, once a frame from the combined Lie + Sleep weight (round 5 ruling: Lie then Sleep
    *  applied the head roll and pitch twice and turned the face up). */
@@ -364,6 +381,13 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState)
     else if (Object.prototype.hasOwnProperty.call(tune, 'up')) tune.up = Object.getPrototypeOf(tune).up
     lieOwn(P, wb, ...r)
     const legs = P.legs as Record<string, number>[]
+    // on one hip (the hinds tucked to the posture's side)
+    const hip = LIE_HIP[kind]
+    if (hip) {
+      const sd = Math.sign((sh.side as number) ?? 1) || 1
+      P.roll = (P.roll as number) + sd * hip.roll * wb
+      for (let i = 2; i < legs.length; i++) legs[i].side = (legs[i].side ?? 0) + (hip.hind - (legs[i].side ?? 0)) * wb
+    }
     BASES.set(P, { roll: P.roll as number, headRoll: P.headRoll as number, side: legs.map((l) => l.side ?? 0), spread: legs.map((l) => l.spread ?? 0) })
     const head = clonePose(P)
     dead(P, wb, ...r)
@@ -385,6 +409,8 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState)
     if (up > 0) {
       P.headRaise = (P.headRaise as number) + B.headRaise * up
       P.headPitch = (P.headPitch as number) + B.headPitch * up
+      // (chest: the share of the front's drop given back, a sphinx's chest up on the forearms)
+      if (B.chest) P.dropF = (P.dropF as number) * (1 - B.chest * up)
       if (!G.on) P.headYaw = (P.headYaw as number) + lookAround(sh.t as number) * up
     }
     onSide(P, w)
@@ -495,7 +521,7 @@ function liftHead(animal: Animal, head: ReturnType<typeof torsoPoints>, ground: 
  *  the snout toward the belly (-) or the back (+) from the spine line, `turn` toward the ground (+). The head's roll is
  *  the body's. */
 export const SLEEP_HEAD: Readonly<Record<ClipKind, { nod: number; turn: number }>> = {
-  bear: { nod: -10, turn: 4 }, boar: { nod: -14, turn: 4 }, wolf: { nod: -10, turn: 4 },
+  bear: { nod: -10, turn: 4 }, boar: { nod: -14, turn: 4 }, wolf: { nod: -28, turn: -40 },
 }
 /** Share of the sleeping head's turn taken at the base of the neck. */
 const NECK_SHARE = 0.5
