@@ -149,14 +149,13 @@ def test_the_plan_waits_for_spare_stock():
     assert not g._spare_ok(g.plan_cost(it))
 
 
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: bot ring plan on the 10 + 0.15 S0 enclosure", strict=False)
 def test_a_normal_1v1_ring_closes_around_mid_day_2():
     """Bounded all-bot run (fast speed, <= 2 days of ticks): the ring stands done during day 2."""
     g = bot_game(1, 1, speed="fast")
     ring = g.bot_ring()["items"]
     done = None
     cyc = g.static()["day_s"] + g.static()["night_s"]
-    while g.t < 2 * cyc and done is None:
+    while g.t < 2 * cyc and done is None and not g.result:  # step 5: a match that ends never hangs the loop
         g.step(1 / g.TICK)
         if g.tick_no % 40 == 0 and all(g.ring_built(it) for it in ring) and \
                 all(b.done for b in g.buildings.values() if b.kind in ("wall", "gate")):
@@ -602,3 +601,17 @@ def test_the_ring_plan_is_made_at_match_start_not_in_a_play_tick():  # cto RV3
     g2.add_bot(fang.VAMPIRES)
     g2.begin()
     assert g2._ring is None
+
+
+def test_the_ring_steps_round_the_starter_torches_and_keeps_the_enclosure_radius():
+    """Step 5: the starter torches stand on the enclosure (10 + 0.15 S0); the bot ring walks round each post instead of
+    moving out to the next free radius (1v1 was 14.7 m, 29 segments, and never closed on day 2)."""
+    for h, v in ((1, 1), (6, 1), (6, 6)):
+        g = bot_game(h, v)
+        ring = g.bot_ring()
+        assert ring["items"] and ring["R"] <= g.enclosure_r() + 1.25, (h, v, ring["R"])
+        torches = [b for b in g.buildings.values() if b.kind == "torch"]
+        for it in ring["items"]:
+            x0, y0, x1, y1 = it["fp"]
+            assert not any(x0 < b.x1 and b.x0 < x1 and y0 < b.y1 and b.y0 < y1 for b in torches)
+    assert len(bot_game(1, 1).bot_ring()["items"]) <= 24

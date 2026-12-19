@@ -17,6 +17,7 @@ nest spots (public: the map is the same for everyone). Party: the hero + 2 soldi
 dusk - 30 s. At the entrance: burn when wood >= SPARE + 20 (the soldiers wait within bow range of the shade exit),
 else storm when (2 best dps) x 0.5 x 15 s >= the known vampire's max blood (levels from the feeds the hero knows of),
 else go home."""
+import collections
 import math
 
 from . import fang_maps
@@ -77,6 +78,52 @@ class BotPlans:
                 self._ring = {"R": best[1], "items": best[2]}
         return self._ring
 
+    @staticmethod
+    def _ring_round(cells, posts, R, off):
+        """Step 5: the starter torches stand on the enclosure radius. Each run of ring cells on a torch post is
+        replaced by the shortest 4-connected way round the post's outside (cells no nearer the centre than the circle
+        less one cell, none on the ring already), so the ring keeps the brief's radius. None if no way round."""
+        bad = [k in posts for k in cells]
+        if not any(bad):
+            return cells
+        if all(bad):
+            return None
+        m = len(cells)
+        start = next(i for i in range(m) if not bad[i] and bad[(i + 1) % m])
+        order = [(start + q) % m for q in range(m)]
+        out, q = [], 0
+        while q < m:
+            i = order[q]
+            if not bad[i]:
+                out.append(cells[i])
+                q += 1
+                continue
+            e = q
+            while e < m and bad[order[e]]:
+                e += 1
+            a, b = out[-1], cells[order[e % m]]
+            taken = set(cells) | set(out)
+            prev = {a: None}
+            frontier = collections.deque([a])
+            while frontier and b not in prev:
+                k = frontier.popleft()
+                for dk in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    nk = (k[0] + dk[0], k[1] + dk[1])
+                    if nk in prev or nk in posts or (nk in taken and nk != b) or off(nk) > 3.0 or \
+                            off(nk) > 1.0 and off.inside(nk):
+                        continue
+                    prev[nk] = k
+                    frontier.append(nk)
+            if b not in prev:
+                return None
+            way, k = [], prev[b]
+            while k != a:
+                way.append(k)
+                k = prev[k]
+            out.extend(reversed(way))
+            q = e
+        return out
+
     def _ring_at(self, R):
         nav, c = self.nav, self.nav.cell
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
@@ -86,6 +133,8 @@ class BotPlans:
 
         def off(k):
             return abs(math.hypot(nav.x0 + (k[0] + 0.5) * c - vx, nav.y0 + (k[1] + 0.5) * c - vy) - R)
+
+        off.inside = lambda k: math.hypot(nav.x0 + (k[0] + 0.5) * c - vx, nav.y0 + (k[1] + 0.5) * c - vy) < R
 
         cells = []
         n = int(2 * math.pi * R / (c / 4)) + 1
@@ -106,6 +155,9 @@ class BotPlans:
         for b in self.buildings.values():
             if b.kind == "torch":
                 torch.update(nav._cells_in_rect(b.x0, b.y0, b.x1, b.y1))
+        cells = self._ring_round(cells, {(k % nav.w, k // nav.w) for k in torch}, R, off)
+        if cells is None:
+            return None
         idx = [j * nav.w + i for i, j in cells]
         if any(k < 0 or k >= len(nav.walk) or k in torch for k in idx):
             return None  # a torch post stands on it (a gap a body passes): another radius
