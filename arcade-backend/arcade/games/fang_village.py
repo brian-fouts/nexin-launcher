@@ -62,6 +62,10 @@ FOOT = {"wall": (2, 1), "gate": (2, 1), "tower": (2, 2), "torch": (1, 1), "brazi
 BOX = {"wall": (4.0, 0.6, 2.8), "gate": (4.0, 0.6, 2.8), "tower": (3.0, 3.0, 8.2), "storehouse": (6.0, 4.0, 3.5),
        "torch": None, "brazier": None, "bell": None}
 LIGHT_R = {"torch": 10.0, "brazier": 18.0}
+# step 5 "Dark >= 40% always" (owner OK 2026-12-19: "Yes, cap at 60%"): a light (finished or a site) that would make
+# the union of the lit pools cover more than LIT_CAP of the play area is refused ("lit_cap"), so the night stays.
+LIT_CAP = 0.60
+LIT_CELL = 1.0  # m: the lit-share raster over the play area (90 x 90 cells on the step 5 map)
 # a post, not a block (verifier 5-local #5): the nav cell stays walkable and walkers slide round TORCH_POST_R
 NAV_FREE = ("torch",)
 TORCH_POST_R = 0.5  # a torch's post (0.15 m) + a body (0.35 m)
@@ -103,6 +107,7 @@ REFUSALS = {
     "sites": "Too many building sites",
     "buildings": "Building limit reached (200)",
     "lights": "Light limit reached (32)",
+    "lit_cap": "Too much light: at least 40% of the land stays dark at night",
     "short": "Not enough {what}",
     "too_fast": "Too fast: one click at a time",
     "no_follower": NO_FOLLOWER,
@@ -514,9 +519,58 @@ class Village:
             return why_("buildings")
         if kind in LIGHT_R and len(self.lights) >= self.MAX_LIGHTS:
             return why_("lights")
+        if kind in LIGHT_R and self.lit_share((x0 + x1) / 2, (y0 + y1) / 2, LIGHT_R[kind]) > LIT_CAP + 1e-9:
+            return why_("lit_cap")
         if not self._afford(COST[kind]):
             return why_("short", what=" and ".join(k for k, n in COST[kind].items() if self.res[k] < n))
         return None
+
+    def _lit_pools(self):
+        """(x, y, r) of every light, built or a site (a site will burn once built: the cap counts it now)."""
+        out = [(lx, ly, r) for lx, ly, r, _lit in self.lights]
+        out += [(b.cx, b.cy, LIGHT_R[b.kind]) for b in self.buildings.values() if b.kind in LIGHT_R and b.light is None]
+        return out
+
+    def lit_share(self, x=None, y=None, r=None):
+        """The share of the play area inside the union of the lit pools (LIT_CELL raster, cell centres), with one more
+        pool at x, y of radius r when given. The mask of today's pools is cached until they change."""
+        px0, py0, px1, py1 = self.play
+        w, h = int(round((px1 - px0) / LIT_CELL)), int(round((py1 - py0) / LIT_CELL))
+        pools = self._lit_pools()
+        key = tuple(sorted(pools))
+        cache = getattr(self, "_lit_mask", None)
+        if cache is None or cache[0] != key:
+            mask = bytearray(w * h)
+            for lx, ly, lr in pools:
+                self._lit_disc(mask, w, h, lx, ly, lr, True)
+            cache = self._lit_mask = (key, mask, sum(mask))
+        lit = cache[2]
+        if r is not None:
+            lit += self._lit_disc(cache[1], w, h, x, y, r, False)
+        return lit / (w * h)
+
+    def _lit_disc(self, mask, w, h, x, y, r, mark):
+        """Cells of the disc not yet lit in `mask` (set them when `mark`)."""
+        px0, py0 = self.play[0], self.play[1]
+        c = LIT_CELL
+        n = 0
+        j0, j1 = max(0, int((y - r - py0) / c)), min(h - 1, int((y + r - py0) / c))
+        r2 = r * r
+        for j in range(j0, j1 + 1):
+            dy = py0 + (j + 0.5) * c - y
+            rest = r2 - dy * dy
+            if rest < 0:
+                continue
+            half = math.sqrt(rest)
+            i0 = max(0, math.ceil((x - half - px0) / c - 0.5))
+            i1 = min(w - 1, math.floor((x + half - px0) / c - 0.5))
+            row = j * w
+            for i in range(i0, i1 + 1):
+                if not mask[row + i]:
+                    n += 1
+                    if mark:
+                        mask[row + i] = 1
+        return n
 
     def _afford(self, cost):
         return all(self.res[k] >= n for k, n in cost.items())
