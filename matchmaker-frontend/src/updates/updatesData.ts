@@ -18,9 +18,9 @@ export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
       'Real recorded sounds in every game',
-      'More Menagerie creatures (vampire, wraith, boar)',
       'New game: Of Fire and Fang',
-      'Menagerie: deer, Fang hero, vampire run',
+      'Menagerie: vampire, wraith, boar, deer, Fang hero',
+      'Sounds page to hear and review',
       'Terrain: Fang woods, day to night',
     ],
     new: [
@@ -118,7 +118,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: ['Sci-fi war sound effects'],
+    next: [],
     new: [
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
       {
@@ -202,13 +202,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: [
-      'Real checkpoint and arrow sounds',
-      'Old death sound gone',
-      "Only hear what's near you",
-      'Softer, natural maze edges',
-      'Archers stand still when idle',
-    ],
+    next: [],
     new: [
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
