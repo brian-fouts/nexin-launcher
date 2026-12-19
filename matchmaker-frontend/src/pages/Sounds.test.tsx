@@ -55,9 +55,9 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
     const groups = groupByGame()
     const rows = [...container.querySelectorAll('.mng-side .snd-game')]
     expect(rows.map((r) => r.querySelector('.snd-game-name')!.textContent)).toEqual(groups.map((g) => g.game))
-    for (const g of groups) expect(gameRow(g.game).querySelector('.snd-count')!.textContent, g.game).toBe(String(g.sounds.length))
+    for (const g of groups.filter((x) => x.sounds.length)) expect(gameRow(g.game).querySelector('.snd-count')!.textContent, g.game).toBe(String(g.sounds.length))
     const first = groups.find((g) => g.sounds.length)!
-    const open = rows.filter((r) => r.querySelector('button')!.getAttribute('aria-expanded') === 'true')
+    const open = rows.filter((r) => r.querySelector('button')?.getAttribute('aria-expanded') === 'true')
     expect(open.length).toBe(1)
     expect(open[0].getAttribute('data-testid')).toBe(`snd-group-${first.game}`)
     expect(container.querySelectorAll('.mng-side .mng-pick').length).toBe(first.sounds.length)
@@ -67,22 +67,53 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
   it('a click opens a game (closing the other), a second click closes it; every sound is reachable', () => {
     const { container } = show()
     const seen = new Set<string>()
-    for (const g of groupByGame()) {
+    for (const g of groupByGame().filter((x) => x.sounds.length)) {
       fireEvent.click(gameRow(g.game))
       if (gameRow(g.game).getAttribute('aria-expanded') !== 'true') fireEvent.click(gameRow(g.game)) // it was already open
       expect(gameRow(g.game).getAttribute('aria-expanded')).toBe('true')
       expect(container.querySelectorAll('.snd-game.open').length).toBe(1)
       const picks = [...screen.getByTestId(`snd-group-${g.game}`).querySelectorAll('.mng-pick')]
       expect(picks.length, g.game).toBe(g.sounds.length)
-      expect(!!within(screen.getByTestId(`snd-group-${g.game}`)).queryByText('No sounds yet'), g.game).toBe(g.sounds.length === 0)
       for (const b of picks) seen.add(b.getAttribute('data-sound')!)
     }
     expect(seen.size).toBe(SOUNDS.length)
-    fireEvent.click(gameRow('Checkers'))
-    fireEvent.click(gameRow('Checkers'))
-    expect(gameRow('Checkers').getAttribute('aria-expanded')).toBe('false')
+    const last = [...container.querySelectorAll('.snd-game.open button.snd-game-row')][0] as HTMLButtonElement
+    fireEvent.click(last)
+    expect(last.getAttribute('aria-expanded')).toBe('false')
     expect(container.querySelectorAll('.snd-game.open').length).toBe(0)
     expect(container.querySelectorAll('.mng-side .mng-pick').length).toBe(0)
+  })
+
+  it('a game with no sounds (Checkers) is a plain row with "no sounds yet" inline: nothing to open', () => {
+    const { container } = show()
+    const el = screen.getByTestId('snd-group-Checkers')
+    expect(el.classList.contains('empty')).toBe(true)
+    expect(el.querySelector('button, [aria-expanded]')).toBeNull()
+    expect(el.querySelector('.snd-game-meta')!.textContent).toBe('no sounds yet')
+    expect(el.querySelector('.snd-count')).toBeNull()
+    const before = container.querySelectorAll('.snd-game.open').length
+    fireEvent.click(el.querySelector('.snd-game-row')!)
+    expect(container.querySelectorAll('.snd-game.open').length).toBe(before)
+    expect(el.querySelector('.snd-game-sounds, .mng-pick')).toBeNull()
+  })
+
+  it('game names never break mid-word: the name is its own element, styled to wrap only at spaces', () => {
+    show()
+    const longest = groupByGame().map((g) => g.game).sort((a, b) => b.length - a.length)[0]
+    const name = screen.getByTestId(`snd-group-${longest}`).querySelector('.snd-game-name')!
+    expect(name.textContent).toBe(longest)
+    expect(name.childNodes.length).toBe(1)
+    expect(name.textContent).not.toMatch(/[\u00ad\u200b]/)
+    // the markers and count are siblings of the title, so they never squeeze the name
+    expect(name.closest('.snd-game-meta')).toBeNull()
+    const css = src('pages/menagerie.css')
+    const rule = (sel: string) => (css.match(new RegExp(`\\n\\${sel} \\{([^}]*)\\}`)) ?? [])[1] ?? ''
+    expect(rule('.snd-game-name')).toMatch(/word-break: normal/)
+    expect(rule('.snd-game-name')).toMatch(/overflow-wrap: normal/)
+    expect(rule('.snd-game-name')).toMatch(/hyphens: manual/)
+    expect(rule('.snd-game-row')).toMatch(/flex-wrap: wrap/)
+    expect(rule('.snd-game-meta')).toMatch(/margin-left: auto/)
+    for (const r of css.match(/\n\.snd-game[^{]*\{[^}]*\}/g) ?? []) expect(r).not.toMatch(/overflow-wrap: (anywhere|break-word)|word-break: break-all|hyphens: auto/)
   })
 
   it('?sound= opens that sound\'s game, with its row on', () => {
@@ -96,13 +127,13 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
   it('game rows carry a Review flag / To be replaced tag when any of their sounds do', () => {
     show()
     for (const g of groupByGame()) {
-      const r = gameRow(g.game)
+      const r = screen.getByTestId(`snd-group-${g.game}`).querySelector('.snd-game-row')!
       expect(!!r.querySelector('.mng-flag'), g.game).toBe(g.sounds.some((s) => s.review?.length))
       expect(!!r.querySelector('.mng-replace'), g.game).toBe(g.sounds.some((s) => s.replace))
     }
     const flagGame = flagged.games[0]
     expect(gameRow(flagGame).querySelector('.mng-flag')!.textContent).toBe('Review')
-    expect(gameRow('Checkers').querySelector('.mng-flag, .mng-replace')).toBeNull()
+    expect(screen.getByTestId('snd-group-Checkers').querySelector('.mng-flag, .mng-replace')).toBeNull()
     cleanup()
     show('/sounds', { sounds: SOUNDS.map((x) => ({ ...x, review: undefined, replace: undefined })) })
     expect(document.querySelectorAll('.snd-game-row .mng-flag, .snd-game-row .mng-replace').length).toBe(0)
@@ -261,6 +292,7 @@ describe('shown text is plain words for a human (art review 2026-12-19)', () => 
       expect(t, x.id).not.toContain('/')
       expect(t, x.id).not.toMatch(/\b[0-9a-f]{7,8}\b/)
       expect(t, x.id).not.toMatch(/copy of the|soft_set|\bFILES\b/)
+      expect(t, x.id).not.toMatch(/\blayer|\bCtF\b|\(pitched/)
     }
   })
   it('review bullets do not repeat the caption; replace reasons are one short sentence, not owner quotes', () => {

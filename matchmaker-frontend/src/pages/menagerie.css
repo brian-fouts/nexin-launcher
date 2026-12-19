@@ -121,11 +121,17 @@
 .snd-mini.failed { border-color: rgba(239, 68, 68, 0.5); color: #f87171; }
 /* Sounds side list = a nested menu (owner 2026-12-19): a row per game, its sounds indented under it when open */
 .snd-game { margin-bottom: 2px; }
-.snd-game-row { display: flex; align-items: center; gap: 0.35rem; width: 100%; padding: 0.5rem 0.6rem; border: none; border-left: 3px solid transparent; border-radius: 2px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; text-align: left; cursor: pointer; }
+.snd-game-row { display: flex; flex-wrap: wrap; align-items: center; column-gap: 0.5rem; row-gap: 0.2rem; width: 100%; box-sizing: border-box; padding: 0.5rem 0.6rem; border: none; border-left: 3px solid transparent; border-radius: 2px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.85rem; font-weight: 600; text-align: left; cursor: pointer; }
 .snd-game-row:hover { background: var(--surface-hover); }
 .snd-game.open > .snd-game-row { border-left-color: var(--accent); }
-.snd-game-row .mng-flag, .snd-game-row .mng-replace { margin-left: 0; }
-.snd-caret { width: 0.8rem; color: var(--text-dim); }
-.snd-game-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.snd-count { color: var(--text-dim); font-weight: 400; font-size: 0.75rem; }
+.snd-game.empty > .snd-game-row { cursor: default; color: var(--text-muted); }
+.snd-game.empty > .snd-game-row:hover { background: var(--surface); }
+/* the name never breaks mid-word (art review): it keeps its own width, wraps only at spaces; the markers + count wrap
+   to a second line when they don't fit beside it */
+.snd-game-title { display: flex; align-items: baseline; flex: 0 1 auto; max-width: 100%; }
+.snd-game-name { word-break: normal; overflow-wrap: normal; hyphens: manual; white-space: normal; }
+.snd-game-meta { display: flex; align-items: center; gap: 0.3rem; margin-left: auto; white-space: nowrap; }
+.snd-game-meta .mng-flag, .snd-game-meta .mng-replace { margin-left: 0; }
+.snd-caret { flex: none; width: 0.9rem; color: var(--text-dim); }
+.snd-count, .snd-none-inline { color: var(--text-dim); font-weight: 400; font-size: 0.75rem; }
 .snd-game-sounds { padding: 2px 0 6px 0.8rem; }

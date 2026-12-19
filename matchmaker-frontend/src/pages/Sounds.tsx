@@ -90,17 +90,27 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
               const isOpen = open === g.game
               const flags = g.sounds.some((s) => s.review?.length)
               const repl = g.sounds.some((s) => s.replace)
+              // a game with no sounds is a plain row, not something to open (no dead end)
+              if (!g.sounds.length) return (
+                <div key={g.game} className="snd-game empty" data-testid={`snd-group-${g.game}`}>
+                  <div className="snd-game-row">
+                    <span className="snd-game-title"><span className="snd-caret" aria-hidden /><span className="snd-game-name">{g.game}</span></span>
+                    <span className="snd-game-meta"><small className="snd-none-inline">no sounds yet</small></span>
+                  </div>
+                </div>
+              )
               return (
               <div key={g.game} className={'snd-game' + (isOpen ? ' open' : '')} data-testid={`snd-group-${g.game}`}>
+                {/* name first at full width; the markers + count follow on the same line where they fit, else wrap below */}
                 <button type="button" className="snd-game-row" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : g.game)}>
-                  <span className="snd-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span>
-                  <span className="snd-game-name">{g.game}</span>
-                  {flags && <em className="mng-flag">Review</em>}
-                  {repl && <em className="mng-replace">To be replaced</em>}
-                  <small className="snd-count">{g.sounds.length}</small>
+                  <span className="snd-game-title"><span className="snd-caret" aria-hidden>{isOpen ? '▾' : '▸'}</span><span className="snd-game-name">{g.game}</span></span>
+                  <span className="snd-game-meta">
+                    {flags && <em className="mng-flag">Review</em>}
+                    {repl && <em className="mng-replace">To be replaced</em>}
+                    <small className="snd-count">{g.sounds.length}</small>
+                  </span>
                 </button>
                 {isOpen && <div className="snd-game-sounds">
-                {g.sounds.length === 0 && <p className="snd-none">No sounds yet</p>}
                 {g.sounds.map((s) => (
                   <button key={s.id} className={'mng-pick' + (s.id === sound.id ? ' on' : '')} data-sound={s.id} onClick={() => pick(s, g.game)}>
                     <span>{s.name}{s.review?.length ? <em className="mng-flag">Review</em> : null}{s.replace && <em className="mng-replace">To be replaced</em>}</span>
