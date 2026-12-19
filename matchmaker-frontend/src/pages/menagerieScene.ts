@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
 import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
-import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, demoAt, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
+import { CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { VictimRig } from './menagerieVictim'
@@ -20,12 +20,14 @@ import { Beast, type BeastLook } from './fangBeasts'
 import { LIE_FADE } from './fangBeastClips'
 import { PENDING_VIA, VIA_FALLBACK_S } from './animGraph'
 import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
+import { DragTravel, type PathAt } from './menagerieDragPath'
+import { HELD_S, installRear } from './menagerieRear'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 /** Where an actor is headed (radians; 0 faces +z). */
 /** A library creature with the graph's `drop` (AS5 T1) when its species rears. */
-const installDropOn = (a: Animal) => { installDrop(a); return a }
+const installDropOn = (a: Animal) => { installDrop(a); installRear(a); return a }
 const headingOf = (a: Actor) => (a as { headingNow?: number }).headingNow ?? 0
 
 const CIRCLE = 9 // metres: the path the animal walks around
@@ -155,7 +157,7 @@ export class MenagerieScene {
         : c.model
         ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, weapon: c.weapon, dye: c.colors ? this.color : undefined, march: MARCH_LOOKS[c.model] })
         : c.beast
-        ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
+        ? (beast = await Beast.create(c.beast, { position: start, heading: 0 }), installRear(beast.animal), beast.animal) // the rear held, alive (step 3)
         : installDropOn(await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 }))
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)
@@ -186,21 +188,26 @@ export class MenagerieScene {
     this.dead = false
     this.scene.add(a.object)
     this.graph = null
+    this.dragging = false
     const kind = graphKind(c)
     if (kind && !(a instanceof WagonActor)) {
       const known = new Set([...a.gaits, ...a.actions])
       const fallback = c.beast ? { ...VIA_FALLBACK_S, getup: LIE_FADE[c.beast].up } : VIA_FALLBACK_S
       const d = new GraphDriver(graphFor(kind, a.gaits, a.actions), this.graphActor(a), a.gaits, (clip) => known.has(clip), fallback)
-      d.onEnter = () => { this.dead = d.dead; this.emit() }
+      d.onEnter = (name) => {
+        // Drag body travels from where he stands (the path anchored there: no jump); any other state stops it there
+        this.dragging = name === 'hide-drag' && isCharacter(a)
+        if (this.dragging && isCharacter(a)) this.travel.anchor(a.position.x, a.position.z, a.headingNow)
+        this.dead = d.dead; this.emit()
+      }
       this.graph = d
     }
     a.on('actionStart', (e) => {
       this.acting = (e as { name: string }).name
       if (this.victim && isCharacter(a)) this.victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting))
-      this.demo = this.acting === 'drag-demo' && isCharacter(a) ? { t: 0, at: a.position.clone(), heading: a.headingNow } : null
       this.emit()
     })
-    a.on('actionEnd', (e) => { const n = (e as { name: string }).name; this.acting = null; if (n === 'drag-demo') this.demo = null; this.victim?.end(n); this.emit() })
+    a.on('actionEnd', (e) => { const n = (e as { name: string }).name; this.acting = null; this.victim?.end(n); this.emit() })
     a.on('death', () => { this.dead = true; this.emit() })
     // frame it: the camera distance from the animal's size (body length ~ size)
     // (the meshes carry a huge bounding sphere on purpose, so measure the built vertices instead)
@@ -280,8 +287,18 @@ export class MenagerieScene {
   private victimOf: Creature | null = null
   private victimQuality: Quality = 'high'
   private victimId: string | null = null
-  /** The drag demo under way (F6 A3): seconds in, where and which way the vampire started. */
-  private demo: { t: number; at: THREE.Vector3; heading: number } | null = null
+  /** Drag body (feedback 2026-12-19 step 3): the vampire walks backward round a closed loop at DRAG_SPEED x his rate
+   *  until another button, from where he stood when it began. */
+  private travel = new DragTravel()
+  private dragging = false
+  private travelAt: PathAt = { x: 0, z: 0, facing: 0 }
+
+  /** Another control: the victim body goes, unless it is in a drag's hands (the graph lets go through Drop body, and
+   *  the body stays lying where it fell: FB12). */
+  private hideVictim() {
+    if (this.graph && this.victim?.dragging) return
+    this.victim?.hide()
+  }
 
   /** The victim for `c` (the picked one of its drag victims, else its own model). */
   private loadVictim(c: Creature, quality: Quality): Promise<VictimRig> {
@@ -318,7 +335,7 @@ export class MenagerieScene {
   async setLook(look: BeastLook): Promise<void> {
     const b = this.beast
     if (!b) return
-    this.victim?.hide()
+    this.hideVictim()
     if (look !== 'drained') {
       this.beastLook = look
       if (this.dead) { this.reviveGraph(); this.setGait('walk') }
@@ -336,8 +353,7 @@ export class MenagerieScene {
     if (this.skimmer) { this.skimmer.setGait(gait); return 'done' }
     const a = this.animal
     if (!a) return 'refused'
-    this.victim?.hide() // the body shows only during its own button's clip
-    this.demo = null
+    this.hideVictim() // the body shows only during its own button's clip
     if (this.graph?.routes(gait)) {
       if (this.graph.dead) return 'refused'
       void this.graph.request(gait, this.clock.sec())
@@ -380,8 +396,11 @@ export class MenagerieScene {
         a.stop()
         if (isCharacter(a)) return a.play(clip)
         posed = !PENDING_VIA.includes(clip) // a drop / getup ends on the stand frame: no stand reset after it
-        return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : {})
+        // the rear (standup) is held until another button (feedback 2026-12-19): breathing and swaying, menagerieRear.ts
+        return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : clip === 'standup' ? { duration: HELD_S } : {})
       },
+      // a held loop state (feed, sleep, the drag, a work loop): round and round, seamlessly, until another button
+      loop: isCharacter(a) ? (clip) => { halt(); a.stop(); return a.play(clip, true) } : undefined,
       fallback: () => { // a T1 drop / T2 getup this species lacks: the library's posture fade stands in
         halt()
         if (!isCharacter(a)) { a.stop(); posed = false; void a.play('stand') }
@@ -401,8 +420,7 @@ export class MenagerieScene {
   standStill() {
     if (this.skimmer) { this.skimmer.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
     if (this.graph) {
-      this.victim?.hide()
-      this.demo = null
+      this.hideVictim()
       if (this.graph.dead) this.reviveGraph()
       else void this.graph.request('still', this.clock.sec())
       return
@@ -410,7 +428,6 @@ export class MenagerieScene {
     this.speed = 0
     this.gaitName = 'still'
     this.victim?.hide()
-    this.demo = null
     this.animal?.stop()
     this.emit()
   }
@@ -420,8 +437,7 @@ export class MenagerieScene {
     if (this.skimmer) return this.skimmer.act(verb)
     const a = this.animal
     if (!a) return 'refused'
-    if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
-    this.demo = null
+    if (!this.victim?.owns(verb)) this.hideVictim() // another button: the body goes at once (its clip shows it again)
     const g = this.graph
     if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
       if (g.dead) {
@@ -435,7 +451,7 @@ export class MenagerieScene {
       return r
     }
     if (g?.dead) return 'refused'
-    // a body clip in place: he stands (the demo walks its own path)
+    // a body clip in place: he stands
     if (holdsStill(this.victim?.kindOf(verb))) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || holdsPose(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
@@ -534,9 +550,9 @@ export class MenagerieScene {
         const tx = Math.cos(ahead) * CIRCLE, tz = Math.sin(ahead) * CIRCLE
         a.move({ speed: this.speed, heading: Math.atan2(tx - p.x, tz - p.z), gait: this.gaitName })
       }
-      const demo = this.demo && isCharacter(a) ? this.demoStep(a, dt) : null
+      const drag = this.dragging && isCharacter(a) ? this.dragStep(a, dt) : null
       a.update(dt)
-      if (demo !== null) a.object.quaternion.setFromAxisAngle(UP, demo) // exactly on the path's heading, no turn lag
+      if (drag !== null) a.object.quaternion.setFromAxisAngle(UP, drag) // exactly on the path's heading, no turn lag
       this.beast?.update(dt)
       this.victim?.update(dt, a.object)
       this.driveRow(a, dt)
@@ -557,14 +573,12 @@ export class MenagerieScene {
     this.renderer.render(this.scene, this.camera)
   }
 
-  /** The drag demo: puts the vampire `t` s along the path (backwards at DEMO.speed); returns his heading. */
-  private demoStep(a: CharacterActor, dt: number): number {
-    const d = this.demo!
-    d.t += dt
-    const p = demoAt(d.t * DEMO.speed), h = d.heading, cs = Math.cos(h), sn = Math.sin(h)
-    a.position.set(d.at.x + p.x * cs + p.z * sn, d.at.y, d.at.z + p.z * cs - p.x * sn)
-    a.move({ speed: 0, heading: h + p.facing })
-    return h + p.facing
+  /** Drag body: the vampire `dt` further round the loop (backward at DRAG_SPEED x his rate); returns his heading. */
+  private dragStep(a: CharacterActor, dt: number): number {
+    const p = this.travel.step(dt, a.rate, this.travelAt)
+    a.position.x = p.x; a.position.z = p.z
+    a.move({ speed: 0, heading: p.facing })
+    return p.facing
   }
 
   /** The levels row walks beside the first actor: same gait, speed and heading, one gap apart behind it. */

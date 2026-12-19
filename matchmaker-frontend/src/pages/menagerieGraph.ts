@@ -18,6 +18,9 @@ export interface GraphActor {
   play(clip: string): Promise<string>
   /** a via clip this body lacks (AS5 not landed): its stand-in (a beast: the library's posture fade) */
   fallback(clip: string): void
+  /** a held loop state (feed, sleep, the drag ...): plays its clip round and round until the next request; resolves
+   *  'done' when the first round ends. Absent: the driver plays it again each time it ends. */
+  loop?(clip: string): Promise<string>
 }
 
 /** Which graph a Menagerie creature walks on: Of Fire and Fang's GLB people, vampire and deer, and every procedural
@@ -44,8 +47,13 @@ export function graphFor(kind: GraphKind, gaits: readonly string[], actions: rea
   return g
 }
 
-/** Verbs a graph body still plays directly (layers and demos: not states). */
-export const DIRECT_VERBS: readonly string[] = ['burn', 'drag-demo']
+/** Verbs a graph body still plays directly (layers: not states). */
+export const DIRECT_VERBS: readonly string[] = ['burn']
+
+/** Feedback 2026-12-19 (c11f1f2e, ce5f1713): a state the owner asks for by button stays until another button. Every
+ *  loop and posture state holds; only the one-shots end on their own (attack, hit, drop, die: once-states; and these
+ *  loop states, which play once and go back to rest). */
+export const ONE_SHOT_LOOPS: readonly string[] = ['hide-cover']
 
 export class GraphDriver {
   readonly fsm: AnimFsm
@@ -116,7 +124,7 @@ export class GraphDriver {
     this.enter(this.rest, now)
   }
 
-  /** The body was moved off the graph (a direct verb such as the drag demo): the FSM takes `state` with no clip. */
+  /** The body was moved off the graph (a direct verb): the FSM takes `state` with no clip. */
   quiet(state: string, now: number) {
     this.settle('interrupted')
     this.fsm.snap(this.g.ids[state] ?? this.rest, now)
@@ -131,18 +139,24 @@ export class GraphDriver {
     const s = f.s
     if (s === f.target && this.done) {
       if (this.pending?.target === s) this.settle('done')
-      // the Menagerie plays an action once: back to rest when that is one legal step (a via in between is fine),
-      // a loop with no way straight back keeps playing (the drag goes on until Drop body or another button)
+      // a one-shot plays once and goes back to rest when that is one legal step (a via in between is fine); a loop
+      // state holds until another button (feed, sleep, the drag: never cycling back to rest and in again)
       if (!g.ret[s] && !g.terminal[s] && g.mode[s] !== MODE_HOLD && s !== this.rest && !this.gaits.has(g.names[s])) {
         if (g.names[s].includes('~')) f.request(g.ids[g.names[s].split('~')[1]], now) // a transition's button: on to where it leads
+        else if (this.holds(s)) { if (!this.actor.loop) this.enter(s, now, true) } // the body loops it itself
         else if (this.backsOff(s)) f.request(this.rest, now)
-        else if (g.mode[s] === MODE_LOOP) this.enter(s, now, true)
       }
     }
     const e1 = g.ex1[f.s]
     const clipT = this.done && e1 === e1 ? e1 : now - this.enteredAt
     f.step(now, clipT, this.done)
     if (f.changed) this.enter(f.s, now)
+  }
+
+  /** A held loop state: stays until another button (feedback 2026-12-19). */
+  holds(s: number): boolean {
+    const g = this.g
+    return g.mode[s] === MODE_LOOP && s !== this.rest && !this.gaits.has(g.names[s]) && !g.names[s].includes('~') && !ONE_SHOT_LOOPS.includes(g.names[s])
   }
 
   /** True when the route from s to rest passes only via states (s returns to rest by itself). */
@@ -176,6 +190,7 @@ export class GraphDriver {
     } else if (this.gaits.has(name)) { this.actor.gait(name); this.done = true }
     else if (s === this.rest) { this.actor.rest(); this.done = true }
     else if (g.mode[s] === MODE_HOLD) { void this.actor.play(clip); this.done = true }
+    else if (this.actor.loop && this.holds(s)) void this.actor.loop(clip).then(finish)
     else void this.actor.play(clip).then(finish)
     if (!again) this.onEnter(name)
   }

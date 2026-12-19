@@ -162,7 +162,7 @@ export class CharacterActor {
   private mixer: THREE.AnimationMixer
   private clips = new Map<string, THREE.AnimationAction>()
   private loop: THREE.AnimationAction | null = null
-  private oneShot: { name: string; button: string; left: number; elapsed: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void } | null = null
+  private oneShot: { name: string; button: string; left: number; elapsed: number; move: Move; action: THREE.AnimationAction; resolve: (r: string) => void; loops?: boolean } | null = null
   private moves: Record<string, Move> = {}
   private heading = 0
   private speed = 0
@@ -311,6 +311,7 @@ export class CharacterActor {
     body.traverse((o) => { if (!this.hips && /Hips(_\d+)?$/.test(o.name)) this.hips = o })
     if (hasWings(body) && this.hips) this.reach = this.measureReach(body, animations, this.hips)
     this.mixer.addEventListener('finished', (e) => this.finished(e.action as THREE.AnimationAction))
+    this.mixer.addEventListener('loop', (e) => this.looped(e.action as THREE.AnimationAction))
     this.position.copy(at)
     this.object.position.copy(at)
     this.setLoop(this.flies ? 'fly' : 'idle')
@@ -541,8 +542,10 @@ export class CharacterActor {
   /** Clip rate multiplier (Castle Squabble levels: a bigger unit walks at 1/scale so its feet stay planted). */
   rate = 1
 
-  /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). */
-  play(button: string): Promise<string> {
+  /** Plays a clip once; resolves 'done' when it ends ('interrupted' if another replaces it). `loop` (a held state:
+   *  feed, sleep, the drag; feedback 2026-12-19): the clip plays round and round, seamlessly, until the next button;
+   *  it resolves 'done' when the first round ends and stays the one-shot (the body stands for it) until replaced. */
+  play(button: string, loop = false): Promise<string> {
     const move: Move = this.moves[button] ?? { clip: button }
     const name = move.clip
     let action = this.clips.get(name)
@@ -568,7 +571,7 @@ export class CharacterActor {
       prev.resolve('interrupted')
       this.emit('actionStart', { name: button })
       this.runs++
-      return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action: prev.action, resolve } })
+      return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action: prev.action, resolve, loops: loop } })
     }
     // an attack over the loop that's playing (a dragon breathing while it flies): its own copy of the clip,
     // picked up at the same point in the wingbeat, so the loop isn't faded out from under itself
@@ -585,7 +588,8 @@ export class CharacterActor {
     if (this.dead && name !== 'die') { this.dead = false; this.dying = null; this.clips.get('die')?.fadeOut(0.15) }
     const blend = move.blendIn ?? 0.15 // the loop fades out over the same time, so the weights always sum to 1
     if (name === 'die') { this.speed = 0; this.dead = true; this.emit('death'); if (this.flies) { this.dying = 0; this.fallSpeed = 0 } } // falls to the ground
-    action.reset().setLoop(sameAsLoop ? THREE.LoopRepeat : THREE.LoopOnce, sameAsLoop ? Infinity : 1).fadeIn(blend).play()
+    const repeat = sameAsLoop || loop
+    action.reset().setLoop(repeat ? THREE.LoopRepeat : THREE.LoopOnce, repeat ? Infinity : 1).fadeIn(blend).play()
     action.time = sameAsLoop ? loopTime : move.start ?? 0
     action.timeScale = warpRate(move.warp, action.time)
     // every one-shot holds its last frame when it ends (owner 2026-12-11, the Harpy popping upright after its rake): an
@@ -596,7 +600,13 @@ export class CharacterActor {
     this.loop = null
     this.emit('actionStart', { name: button })
     this.runs++
-    return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve } })
+    return new Promise((resolve) => { this.oneShot = { name, button, elapsed: 0, left: (move.times ?? 1) - 1, move, action, resolve, loops: loop && !sameAsLoop } })
+  }
+
+  /** A held loop wrapped round: its first round ends the request ('done'); it plays on. */
+  private looped(action: THREE.AnimationAction) {
+    const s = this.oneShot
+    if (s?.loops && s.action === action) s.resolve('done')
   }
 
   private finished(action: THREE.AnimationAction) {
@@ -691,7 +701,11 @@ export class CharacterActor {
     if (a.loop === THREE.LoopOnce) {
       a.time = Math.min(d, a.time + dt * k * a.timeScale)
       if (a.time >= d - 1e-6) this.finished(a) // float sums of dt land a hair short
-    } else if (d > 0) a.time = (a.time + dt * k * a.timeScale) % d
+    } else if (d > 0) {
+      const t = a.time + dt * k * a.timeScale
+      a.time = t % d
+      if (t >= d) this.looped(a)
+    }
     if (this.oneShot === os && os.move.length !== undefined && os.elapsed >= os.move.length) this.finished(os.action)
   }
 

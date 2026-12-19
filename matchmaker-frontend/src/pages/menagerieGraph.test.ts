@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { createAnimal } from 'procedural-animals'
 import * as THREE from 'three'
 import modelClips from './menagerieModelClips.json'
+import feet from './menagerieDragFeet.json'
 import { CHARACTERS, CREATURES, MONSTERS, buttons } from './menagerieLogic'
 import { Beast, type BeastKind } from './fangBeasts'
 import { CUT_CLIPS, installDrop } from './fangBeastClips'
@@ -217,7 +218,7 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     expect(r.trace.map((x) => x.name)).toEqual(['standup', 'standup~stand', 'stand'])
     const v = rig(byId('fang-vampire'))
     await v.press('feed-kneel')
-    expect(v.trace.map((x) => x.name)).toEqual(['idle~feed', 'feed', 'feed~idle', 'idle'])
+    expect(v.trace.map((x) => x.name)).toEqual(['idle~feed', 'feed']) // kneels, then feeds until another button (feedback 2026-12-19)
   })
 
   it('every beast: Lie / Sleep -> Walk / Run / Gallop (every gait) plays the getup (T2) first, the gait only once it ended (AD d3f64cb0)', async () => {
@@ -386,4 +387,106 @@ describe('Sleep -> Walk on the real bodies (AD d3f64cb0)', () => {
       b.dispose()
     }
   }, 60000)
+})
+
+/** A body that plays clips for their real lengths (the vampire's from the fixture; a beast's 1 s) on a 60 fps clock;
+ *  `loops`: it has the held-loop play (CharacterActor.play(clip, true)), else the driver replays the loop itself. */
+const SECONDS = (feet as unknown as { clips: Record<string, number> }).clips
+class Timed implements GraphActor {
+  log: string[] = []
+  t = 0
+  private open: { resolve: (r: string) => void; at: number }[] = []
+  loop?: (clip: string) => Promise<string>
+  constructor(loops: boolean) { if (loops) this.loop = (clip) => { this.log.push(`loop:${clip}`); return this.after(clip) } }
+  private after(clip: string) { return new Promise<string>((resolve) => this.open.push({ resolve, at: this.t + (SECONDS[clip] ?? 1) })) }
+  gait(name: string) { this.log.push(`gait:${name}`) }
+  rest() { this.log.push('rest') }
+  play(clip: string) { this.log.push(`play:${clip}`); return this.after(clip) }
+  fallback(clip: string) { this.log.push(`fallback:${clip}`) }
+  tick(dt: number) { this.t += dt; for (const o of this.open) if (o.at <= this.t) o.resolve('done'); this.open = this.open.filter((o) => o.at > this.t) }
+}
+function timed(b: Body, loops: boolean) {
+  const body = new Timed(loops), own = new Set([...b.gaits, ...b.actions])
+  const d = new GraphDriver(graphOf(b), body, b.gaits, (c) => own.has(c))
+  const trace: string[] = []
+  d.onEnter = (name) => trace.push(name)
+  const run = async (s: number) => {
+    for (let i = 0; i < Math.round(s * 60); i++) { body.tick(1 / 60); await Promise.resolve(); await Promise.resolve(); d.step(body.t) }
+  }
+  const press = async (verb: string, s = 5) => { void d.request(verb, body.t); await run(s) }
+  return { d, body, trace, run, press }
+}
+
+describe('held states (feedback 2026-12-19 c11f1f2e / ce5f1713, cto FB6 / FB7)', () => {
+  it('the fixture\'s clip lengths are the vampire\'s clips (feed ~1.07 s)', () => {
+    expect(Object.keys(SECONDS)).toEqual(expect.arrayContaining(CLIPS['fang-vampire']))
+    expect(SECONDS.feed).toBeGreaterThan(0.5)
+  })
+  for (const loops of [true, false]) {
+    const how = loops ? 'a body that loops' : 'a body that replays'
+    it(`${how}: Feed, Kneel to feed, Sleep, Drag body, Drag hold are still on 30 s later, with no via`, async () => {
+      for (const [verb, state] of [['feed', 'feed'], ['feed-kneel', 'feed'], ['sleep', 'sleep'], ['hide-drag', 'hide-drag'], ['hide-drag-hold', 'hide-drag-hold']]) {
+        const r = timed(byId('fang-vampire'), loops)
+        await r.press(verb)
+        expect(r.d.state, verb).toBe(state)
+        const n = r.trace.length
+        await r.run(30)
+        expect(r.d.state, verb).toBe(state)
+        expect(r.trace.slice(n).filter((x) => x !== state), verb).toEqual([]) // never rest, never feed-rise
+      }
+    })
+    it(`${how}: 30 s at 60 fps after Feed -> enters and plays <= ceil(30 / feed) + 2, never feed-rise / rest`, async () => {
+      const r = timed(byId('fang-vampire'), loops)
+      await r.press('feed', 0)
+      await r.run(30)
+      const plays = r.body.log.filter((x) => x === 'play:feed' || x === 'loop:feed').length
+      const cap = Math.ceil(30 / SECONDS.feed) + 2
+      expect(r.trace.filter((x) => x === 'feed').length).toBeLessThanOrEqual(cap)
+      expect(plays).toBeLessThanOrEqual(cap)
+      if (loops) expect([r.trace.filter((x) => x === 'feed').length, plays]).toEqual([1, 1]) // entered once (FB6 HOLD)
+      expect(r.body.log.join(' ')).not.toMatch(/feed-rise|rest/)
+    })
+  }
+  it('the bear\'s Stand up holds: 0 calls after its entry for 30 s, no drop', async () => {
+    const r = timed(byId('fang-bear'), true)
+    await r.press('standup')
+    expect(r.d.state).toBe('standup')
+    const calls = r.body.log.length, n = r.trace.length
+    await r.run(30)
+    expect(r.d.state).toBe('standup')
+    expect([r.body.log.length - calls, r.trace.length - n]).toEqual([0, 0])
+  })
+  it('Stand still from feed plays feed-rise; Drag body -> Stand still lets go (hide-release); one-shots back at rest within clip + 0.5 s', async () => {
+    const r = timed(byId('fang-vampire'), true)
+    await r.press('feed')
+    r.trace.length = 0
+    await r.press('still')
+    expect(r.trace).toEqual(['feed~idle', 'idle'])
+    expect(r.body.log).toContain('play:feed-rise')
+    await r.press('hide-drag')
+    r.trace.length = 0
+    await r.press('still')
+    expect(r.trace).toEqual(['hide-release', 'idle'])
+    for (const [verb, clip] of [['attack', 'attack'], ['hit', 'hit'], ['hide-cover', 'hide-cover'], ['hide-release', 'hide-release']]) {
+      const q = timed(byId('fang-vampire'), true)
+      if (verb === 'hide-release') await q.press('hide-drag')
+      await q.press(verb, SECONDS[clip] + 0.5)
+      expect(q.d.state, verb).toBe('idle')
+    }
+  })
+  it('Drag body, Drag hold, Drag body again: each Drag body is entered anew (the scene re-anchors his path there)', async () => {
+    const r = timed(byId('fang-vampire'), true)
+    await r.press('hide-drag')
+    await r.press('hide-drag-hold')
+    await r.press('hide-drag')
+    expect(r.trace).toEqual(['hide-drag', 'hide-drag-hold', 'hide-drag'])
+  })
+  it('a dead body refuses all but Stand still', async () => {
+    const r = timed(byId('fang-vampire'), true)
+    await r.press('hide-drag')
+    await r.press('die')
+    expect(r.d.dead).toBe(true)
+    expect(await r.d.request('feed', r.body.t)).toBe('refused')
+    expect(await r.d.request('still', r.body.t)).toBe('done')
+  })
 })

@@ -34,21 +34,6 @@ export const bodyUrl = (body: string) => `/art/characters/bodies/${body}.glb`
 /** Seconds into the cover / drop clip when the hands let go and the dragged body becomes the lying one (A4). */
 export const RELEASE_S = { cover: 0.35, drop: 0.35 }
 
-/** The drag demo (F6 A3): the vampire drags the body backwards along a 4 m path with one 90-degree turn,
- *  at the drag's native 1.0 m/s. Straight, a quarter circle of DEMO.r m, straight. */
-export const DEMO = { length: 4, speed: 1.0, r: 0.6 }
-/** Where the demo is `s` m along (clamped to the path): x/z in the vampire's start frame (+z = where he faces at the
- *  start, he walks toward -z), and `facing`, his heading (radians, 0 = +z: he faces back along the path, toward the body). */
-export function demoAt(s: number): { x: number; z: number; facing: number } {
-  const arc = Math.PI / 2 * DEMO.r, a = (DEMO.length - arc) / 2
-  const u = Math.min(DEMO.length, Math.max(0, s))
-  if (u <= a) return { x: 0, z: -u, facing: 0 }
-  if (u <= a + arc) {
-    const th = (u - a) / DEMO.r // turning about (-r, -a): from heading -z toward -x
-    return { x: -DEMO.r + DEMO.r * Math.cos(th), z: -a - DEMO.r * Math.sin(th), facing: th }
-  }
-  return { x: -DEMO.r - (u - a - arc), z: -a - DEMO.r, facing: Math.PI / 2 }
-}
 import { fromAddress } from './shareLink'
 
 /**
@@ -226,9 +211,9 @@ export const CHARACTERS: Creature[] = [
   { id: 'fang-vampire', species: 'human', name: 'Vampire (Of Fire and Fang)', model: 'fang-vampire', seed: 1, height: 1.9,
     review: ['claw rake: head steady on the target, feet planted', 'kneels into the feed and rises out of it', 'lies down straight into his sleeping pose', 'gets up from where he sleeps, on his side'],
     victim: { model: 'fang-worker', height: 1.72, drag: FANG_DRAG_VICTIMS,
-      buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'drag-demo': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
-    moves: { burn: { clip: 'burn', layer: true }, 'drag-demo': { clip: 'hide-drag', times: 4, length: DEMO.length / DEMO.speed + 0.3 } },
-    labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', 'drag-demo': 'Drag 4 m demo', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
+      buttons: { feed: 'feed', 'feed-kneel': 'feed', 'feed-rise': 'feed', 'hide-drag': 'drag', 'hide-drag-hold': 'drag', 'hide-cover': 'cover', 'hide-release': 'drop' } },
+    moves: { burn: { clip: 'burn', layer: true } },
+    labels: { attack: 'Claw rake', feed: 'Feed', 'feed-kneel': 'Kneel to feed', 'feed-rise': 'Rise from feed', 'hide-drag': 'Drag body', 'hide-cover': 'Cover body', 'hide-drag-hold': 'Drag hold', 'hide-release': 'Drop body', burn: 'Sun burn over run', 'lie-down': 'Lie down', sleep: 'Sleep', 'get-up': 'Get up' } },
   // W3a (docs/art/of-fire-and-fang.md 8): the vampire at levels 7-8, S1 with vampire-demon's wings grafted on and folded;
   // the wing tracks are baked into the file; static, idle, walk and run only (LOOK_CHECKPOINTS) until W3b
   { id: 'fang-vampire-s3', species: 'human', name: 'Vampire, level 7-8 (Of Fire and Fang)', model: 'fang-vampire-s3', seed: 1, height: 1.9,
