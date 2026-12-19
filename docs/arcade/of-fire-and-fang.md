@@ -3791,8 +3791,8 @@ the map to another is NOT WHAT YOU BUILT".
 5. **Vampire bots at night** must find and press an attack on a lit, huddled village with fair perception (light is
    visible from afar, so a lit village is seen): game-designer briefs the plan (e.g. stalk the light's rim, strike a
    human at the edge, send enchanted beasts at a wall or torch, pick off anyone outside), game-dev builds it.
-6. **Tear down:** your own walls and buildings (any human player's, shared village; never the storehouse if it is the
-   last one): a worker takes it down in half its build time and half its materials return to the stock.
+6. **Tear down:** your own walls and buildings (ones you placed, or whose placer left: cto FT1; never the last
+   storehouse): a worker takes it down in half its build time and half its materials return to the stock.
 7. **Cave roofs:** when your own character stands under a nest model's roof or overhang, those meshes fade to about
    25% for you only; they keep casting shadows, and server shade is unchanged.
 8. **Edge arrows (human players only):** one arrow on the edge of the play view toward the village centre while it is
@@ -3802,7 +3802,7 @@ the map to another is NOT WHAT YOU BUILT".
 
 ### Steps
 
-Each step: tests natively, cto requirements in docs/tech/of-fire-and-fang.md before build. Deploys
+Each step: tests natively. CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (FM, FS, FC, FN, FV, FT, FR, FE), folded in below. Deploys
 (`scripts/deploy.sh arcade-backend arcade-frontend`) after step 5, after step 6 (art: deploy right away), after step 9
 and after step 14, each followed by `scripts/feedback.sh ship` for the ids it delivers.
 
@@ -3811,37 +3811,67 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
    `verb_reach_s` 15, density rule), rebuild Fang Vale inside ~90 x 90 m with the existing kit densely placed,
    re-bake shade and client copies, refit nest occluders. Validator (`test_fang_maps.py`, <= 2 s) asserts edge walk
    <= 30 s, verb reach <= 15 s, density, all old checks on the new bands; spot ratings/tuning record in the Built
-   note. Math only.
+   note. Math only. CTO:
+   - FM1: play <= 92 x 92 m; the world shrinks too: buffer = the farthest ground the game camera can show from a hero
+     on the play edge (widest aspect 21:9) + 10 m, computed in a test from `CAM`; `world_min_m` retired;
+     heightfield points <= 1 m apart in play.
+   - FM2: edge walk tested on every row and column crossing: median <= 30 s, max <= 36 s.
+   - FM3: verb reach <= 15 s by one multi-source Dijkstra, and it still holds with depletable resources removed.
+   - FM4: scenery placed from map data only (the client draws what the data says, no client-side scatter).
+   - FM5: one scenery table per kind (`blocks_walk`, `blocks_sight`, `casts_shade`, `tris_game_lod`); drawn shade =
+     server shade.
+   - FM6-FM8: validator file <= 2 s; radii rescaled by formula from the brief (COMMAND_R 30 m is a third of the
+     map; sight, torch, bell, post, burn radii likewise); tick benchmark re-run, median <= 20 ms, Pi number in Built.
 6. **Scenery kit for density** (art-director brief -> artist -> art-director review; arcade-frontend). Planner call 2.
-   CC0 with credits, instanced within R1/R2, placed by the map's scatter so the validator's density rule counts them.
+   CC0 with credits (+ /credits), placed through the map data so the validator's density rule counts them (FM4).
+   CTO budgets (FS1-FS5): terrain <= 8 draw calls, trees + rocks + props <= 18; each prop <= 400 triangles at game
+   LOD (grass/fern <= 120); scenery on screen <= 140k triangles; props under 0.8 m cast no shadow; one renderer.info
+   read at the densest spot by day and night (<= 1 min); never touches fang-soldier*, fang-vampire*, fang-worker.
 7. **Build refusal says why; gathering works; follower count right** (game-dev; arcade-backend arcade-frontend).
    Reproduce the owner's three reports first (place with 4 worker followers, G beside trees). Every refusal, client
-   side or server side, shows its reason in the HUD hint slot; the worker count reads own worker followers. Tests: a
+   side or server side, shows its reason in the HUD hint slot (FC5: a reason code to that player only; one test
+   checks every refusal code has HUD text); the worker count reads own worker followers. Tests: a
    refused placement and a refused order each land in the HUD element; 4 worker followers -> no "No worker" line; G
    next to a tree starts gather trips.
 8. **Villager commands, server** (game-dev; arcade-backend). Planner call 3: `select`-free acts `follow {v}`,
-   `unfollow {v}`, `cmd {v, c, target}` with ownership/range/rate checks (S, FO1 rules); repeat-until-told jobs;
-   sites without followers. Tests per command and target kind; bad ids no-op; human hero bots use the same acts.
+   `unfollow {v}`, `cmd {v, c, target}`; repeat-until-told jobs; sites without followers. CTO:
+   - FC1: one batched act per click, `v` up to 20 ids; typed `c` and `tgt` fields (allowlist).
+   - FC2/FC8: per villager human side, alive, worker/soldier, seen by this player; another hero's followers refused;
+     unknown and missing ids get the same empty reply; bots use the same three acts.
+   - FC3: follow/unfollow/cmd share the InputLimiter, <= 4 acts/s per player, refused acts count.
+   - FC4: "next node of the same kind" / "next unfinished site" via the spatial grid (T2), and villagers stagger
+     their re-pick when a node depletes.
+   Tests per command and target kind, each check above, the same reply for bad ids.
 9. **Villager commands, client** (game-dev; arcade-frontend). Bling selection + marker, Follow/Unfollow, Ready tiles
-   in the bottom panel, command row, target pick. Tests: selection model (DOM-free), tiles fixed grid with overflow,
-   command -> target -> act sent, HUD never resizes, messages land in the HUD.
-10. **Villagers stay in lit town at night** (game-dev; arcade-backend). Planner call 4. Tests: at dusk an unordered
+   in the bottom panel, command row, target pick. CTO (FC6-FC7): pick by raycast on click only, box select projects
+   once on release; Ready tiles' DOM built once and reused, updated on change only; no per-frame allocation or
+   rebuild. Tests: selection model (DOM-free), tiles fixed grid with overflow, command -> target -> one batched act
+   sent, HUD never resizes, messages land in the HUD.
+10. **Villagers stay in lit town at night** (game-dev; arcade-backend). Planner call 4; FN1-FN2 (lit spots from one list recomputed
+    only when a light changes; "ordered after dusk" = per-villager timestamp). Tests: at dusk an unordered
     worker outside the light gets a path into a lit pool; an order given at night is kept; dawn resumes the job.
 11. **Vampire bots attack at night** (game-designer brief -> game-dev; arcade-backend). Planner call 5, fair
-    perception and last-seen memory. Tests: seeded short night (well under 1 min of sim time) where a vampire bot
+    perception and last-seen memory; FV1 (light seen from afar = one K1 rule `light_visible`, for players and bots
+    alike). Tests: seeded short night (well under 1 min of sim time) where a vampire bot
     that sees the lit village closes in and attacks; it never uses positions it hasn't seen.
-12. **Tear down your own walls and buildings** (game-dev; arcade-backend arcade-frontend). Planner call 6, via the
-    step 9 command row and the building's popover. Tests: own building only, half refund, last storehouse refused
-    with a HUD reason, nav updates.
+12. **Tear down your own walls and buildings** (game-dev; arcade-backend arcade-frontend). Via the step 9 command row
+    and the building's popover. CTO (FT1): only buildings this player placed, or ones whose placer has left; never
+    the last storehouse; refund = floor(half the materials paid), paid when the teardown completes; a cancelled
+    teardown refunds nothing extra. Tests: someone else's building refused with a HUD reason, build-then-teardown
+    never raises stock (per kind), nav updates footprint cells only.
 13. **Cave roofs turn see-through** (game-dev -> art-director review; arcade-frontend). Planner call 7. Tests: inside a
-    nest footprint the roof meshes' opacity drops for the local player only; shadows still cast.
+    nest footprint the roof meshes' opacity drops for the local player only; shadows still cast. CTO (FR1-FR2): one
+    box test per nest per frame; the faded roof material is compiled at the load gate and swapped in, never
+    compiled at runtime (test: no new program after the swap).
 14. **Edge arrows to the fort and allies** (game-dev; arcade-frontend). Planner call 8. Tests: arrow only when the
-    target is off screen, clamped to the rim, one per ally, none for vampire players.
+    target is off screen, clamped to the rim, one per ally, none for vampire players. CTO (FE1-FE2): <= 1 + 5
+    pooled elements, no per-frame allocation; ally positions travel in a new view field sent only to human viewers
+    on the same side (ids + x, y); leak test: vampire views never carry it.
 
 ### Done means (verifier, live arcade, one short pass)
 
 - Crossing the map edge to edge takes about 30 s; everywhere you walk there is something within a few seconds;
-  no bare ground stretches.
+  no bare ground stretches; the world edge never shows. Frame rate holds at the densest spot, day and night.
 - Select a villager (marker as in Bling), Follow -> a Ready tile; tile -> Gather -> tree: it leaves the followers
   and keeps gathering. Unfollow works on workers and soldiers. Building works or says why in the HUD.
 - At dusk villagers walk into the light and stay; a bot vampire attacks the village that night.

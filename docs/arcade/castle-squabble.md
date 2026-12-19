@@ -2018,6 +2018,8 @@ was spent on it. banks cannot be sold"; 1c56ae03 "upgrading all similar towers .
 
 ### Steps
 
+CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (CQ1-CQ8, folded in below).
+
 Pipeline: test natively per step; one batched deploy for Castle after step 4 (`scripts/deploy.sh arcade-backend
 arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
 
@@ -2030,22 +2032,29 @@ arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
    brief constants. Client: march gait/pitch tables go (`castleUnitsLogic.ts`), grid overlay and build ghost cover
    the new area, camera jumps on the new W. Tests: every unit's step <= `speed x dt` in every state (march, brake,
    push, escort, recall); `W == 5050`; `in_zone`/`slot_at` accept the back-edge and top/bottom slots and refuse the
-   castle's cells; the bench still meets P1.
+   castle's cells (all four corners, both castle-adjacent columns, CQ4). CTO: the constant-speed test covers the
+   separation push, Harpy escort and recall explicitly (CQ1); client interpolation never shows a unit faster than
+   1.05 x its speed (CQ2); the bench is re-run at W 5050 with both teams at 200 units (UNIT_CAP) and meets P1 (CQ3).
 3. **Bot seats like other games, no cap** (game-dev; arcade-backend). Catalog lobby -> `_grid` (planner call 5), drop
    the `seats` setting; `castle.py` takes bots from the lineup's seats (team per seat), fill_on_start code removed.
    Tests: catalog lobby type `seat`, 10 seats; 3 humans on West + 2 seated bots start with exactly those; all-bot
-   watch still starts; matchmaker lobby tests (`test_v2_lobby.py`) pass unchanged.
+   watch still starts; matchmaker lobby tests (`test_v2_lobby.py`) pass unchanged. CTO (CQ5): an old room whose
+   settings still carry the `seats` key starts (key ignored); an all-bot start test.
 4. **Sell for half (no Banks), no red circles** (game-dev; arcade-backend arcade-frontend). Server: `sell()` refuses
    Banks (bots already never sell them). Client: "Sell (+N gold)" entry in the building's upgrade popover (memory
    "shop is a popover"; not for Banks), shift+click stays; a refused sell's reason goes to the HUD hint slot. Remove
    the monster ground ellipse, add nothing in its place (memory "no unrequested indicators"). Tests: Bank sell
    refused, others refund `paid // 2`; popover lists Sell except for Banks; draw code has no ellipse under monsters;
-   guard test that the upgrade popover keeps its "all" entry (1c56ae03).
+   guard test that the upgrade popover keeps its "all" entry (1c56ae03). CTO (CQ6-CQ8): seller's own team only;
+   two sells of one building in one tick refund once; build then sell never raises gold (per kind); popover DOM built
+   on open, text updated on change only; the ellipse code and its geometry/material are deleted, not hidden.
 
 ### Done means (verifier, live arcade, one short pass)
 
-- Units walk castle to castle at one steady pace; nothing speeds up mid-map. The map is about 2 screens long.
+- Units walk castle to castle at one steady pace; nothing speeds up mid-map, not even pushed, escorting or recalled.
+  The map is about 2 screens long; frame rate holds with both armies full.
 - Every slot behind the castle, back edge and full height, takes a building.
 - The launcher lobby is a West/East seat grid; the host seats bots in chosen seats; 3+ humans can join.
-- A building's popover shows Sell with the half amount; a Bank's does not. Upgrade "all" still there.
+- A building's popover shows Sell with the half amount; a Bank's does not; a double click sells once. Upgrade "all"
+  still there. Old lobbies and all-bot watch games start.
 - No circles under units. Messages stay in the HUD.

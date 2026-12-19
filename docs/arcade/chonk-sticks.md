@@ -2803,6 +2803,8 @@ mines are hookable
 
 ### Steps
 
+CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (CK1-CK5, folded in below).
+
 Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arcade-backend arcade-frontend`), then
 `scripts/feedback.sh ship 9f9e2e5c`. Step numbers continue the batch index.
 
@@ -2813,15 +2815,21 @@ Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arca
 16. **Mines land where aimed; a dragged enemy sets them off** (game-dev; arcade-backend arcade-frontend). Place at the
     cursor or refuse with a reason (HUD hint slot); trigger includes enemies being dragged (planner call 1); hooks
     keep catching mines. Tests: placed position == click; out-of-range click refused with a hint; dragged enemy over
-    an armed mine takes `dmg`; the refusal message lands in the HUD element.
+    an armed mine takes `dmg`; the refusal message lands in the HUD element. CTO (CK2-CK3): the spacing refusal
+    counts only own-team mines and mines the player can see (test: same reply with and without a fogged enemy mine
+    there); the dragged trigger reuses the mine proximity check, `step()` median within +0.2 ms at 10 chonks.
 17. **Return hook never too fast** (game-dev; arcade-backend). Planner call 3. Tests: for every hook speed level and
     catch distance, return speed <= outgoing speed; bot drag reference recalculated by formula.
 18. **Smooth chain, never crosses itself** (game-dev; arcade-frontend arcade-backend). Loop cut + spline (planner
     call 4). Tests: random bent paths give a curve with zero self-intersections, endpoints at hand and tip; the
-    server's cut path matches the client's on a fixture.
+    server's cut path matches the client's on a shared JSON fixture (identical points). CTO (CK4): cut + spline
+    only when the path changes, path <= 64 points, no per-frame allocation, <= 0.3 ms a frame for 10 chains; the
+    drawn curve stays within one hook radius of the server path; self-intersection test on >= 500 random bent
+    paths, falling back to the cut polyline for a segment that would cross.
 
 ### Done means (verifier, live, 1280x720, one short pass)
 
 - A bent throw draws a smooth arc with no crossings; the hook comes back no faster than it went out.
 - No bullseye anywhere (hits, shop, feed).
-- A mine appears where clicked; a refused one says why in the HUD; dragging an enemy over your mine blows it up.
+- A mine appears where clicked; a refused one says why in the HUD (never betraying a hidden enemy mine); dragging
+  an enemy over your mine blows it up. The chain hugs the hook's real path.

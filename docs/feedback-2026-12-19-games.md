@@ -24,6 +24,10 @@ villager man (`fang-worker`) F11 rebuild is being pinned. No step here edits tho
 
 ## Steps
 
+CTO plan review (CHANGES, 3d9a1627): [tech/feedback-2026-12-19-games.md](tech/feedback-2026-12-19-games.md)
+CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN/FV/FT, FR/FE, CK1-CK5, all folded into the per-game step texts and Done means.
+
+
 1. Castle: numbers brief: walking pace only, W 5050, full build area (game-designer -> level-designer -> game-designer)
 2. Castle: one pace, normal map, build anywhere behind the castle (game-dev)
 3. Castle: bot seats like other games, no cap (game-dev)
