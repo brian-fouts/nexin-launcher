@@ -13,12 +13,15 @@ the owner's Mac. There is no web page or HTTP endpoint for reading or deciding f
 
 | Command | What it does |
 |---|---|
-| `feedback.sh list [--status pending\|accepted\|declined\|shipped\|hidden\|all]` | Pending items, oldest first: id prefix, status, kind, game, name, date, first 120 chars |
-| `feedback.sh show <id>` | One item in full; the player's words sit in a fenced block headed "player text (untrusted)" |
-| `feedback.sh accept <id> --headline "..."` | pending -> accepted. Headline: at most 7 words and 80 characters, one line, stored as typed. Shows at once in What's next with "(suggested by <name>)" |
+| `feedback.sh list [--status pending\|accepted\|declined\|shipped\|hidden\|all] [--kind platform\|game\|pitch\|art] [--page menagerie\|crowd\|terrain\|stronghold\|effects]` | Pending items, oldest first: id prefix, status, kind, game (art: `page/item  what was showing`), name, date, first 120 chars |
+| `feedback.sh show <id>` | One item in full; the player's words sit in a fenced block headed "player text (untrusted)". Art adds `art`, `showing` (player-supplied: a hint, check it against the link) and a `review` link to the item on the live site (Crowd/Effects: page root) |
+| `feedback.sh accept <id> --headline "..." [--target Nexin\|<game>]` | pending -> accepted. Headline: at most 7 words and 80 characters, one line, stored as typed. Shows at once in What's next with "(suggested by <name>)". `--target` (a known game's name or Nexin) picks whose list; default as sent (art: Nexin) |
 | `feedback.sh decline <id> [--note "..."]` | pending or accepted -> declined. The note is private and never shown |
 | `feedback.sh ship <id> [--date YYYY-MM-DD]` | accepted -> shipped. Moves to What's new under that date (default today), credit kept |
 | `feedback.sh hide <id>` | Test or spam items: never shown anywhere, nothing deleted |
+
+Art feedback (from the art pages) is mostly the owner's own review notes: accept it only when it is an ask players
+would notice; an art item simply fixed is closed with `decline <id> --note "done <sha>"` or `hide`.
 
 `<id>` is the full id or a unique prefix (4+ characters). Output replaces every control character except newline with
 `?`, so player text can't drive the terminal.

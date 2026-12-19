@@ -6,7 +6,7 @@ import datetime
 import json
 
 import pytest
-from django.db import IntegrityError, connection, transaction
+from django.db import DataError, IntegrityError, connection, transaction
 from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -200,8 +200,10 @@ def test_control_and_bidi_characters_are_stripped_from_the_stored_name():
 # -------------------------------------------------------------------------------------------------- throttles
 # Owner 2026-12-13: feedback must not be tightly limited. 30/hour per identity, 120/hour per IP (a household behind one
 # NAT fits), and only successful submissions count.
-def rates(monkeypatch, ip=None, identity=None):
+def rates(monkeypatch, ip=None, identity=None, art=None):
     from rest_framework.throttling import SimpleRateThrottle
+    if art:
+        monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "v2_feedback_art_identity", art)
     if ip:
         monkeypatch.setitem(SimpleRateThrottle.THROTTLE_RATES, "v2_feedback_ip", ip)
     if identity:
@@ -445,3 +447,206 @@ def test_updates_is_one_query(django_assert_num_queries):
     decided("accepted")
     with django_assert_num_queries(1):
         assert APIClient().get(UPDATES).status_code == 200
+
+
+# ------------------------------------------------------------------------------------- art kind (§12b, AF1-AF4)
+ART = {"kind": "art", "body": "Pike thrust looks stiff", "art_page": "menagerie", "art_item": "fang-soldier-pike",
+       "art_view": "clip=thrust detail=game"}
+
+
+def art(**kw):
+    return {**ART, **kw}
+
+
+@pytest.mark.django_db
+def test_art_is_stored_with_page_item_and_view():
+    r = send(browser("Ann"), ART)
+    assert r.status_code == 201
+    item = Feedback.objects.get(id=r.json()["id"])
+    assert (item.kind, item.art_page, item.art_item, item.art_view, item.target, item.status) == (
+        "art", "menagerie", "fang-soldier-pike", "clip=thrust detail=game", "Nexin", "pending")
+    assert (item.title, item.game_name) == ("", "")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("page,item,view", [
+    ("crowd", "everyone", ""), ("terrain", "frame:castle.v2", "time=dusk"), ("stronghold", "keep_1", ""),
+    ("effects", "fire-burst", "a=1 b=x,y+z:w"), ("menagerie", "a" * 64, "k=" + "v" * 48)])
+def test_art_shapes_that_pass(page, item, view):
+    assert send(browser(), art(art_page=page, art_item=item, art_view=view)).status_code == 201
+
+
+@pytest.mark.django_db
+def test_art_view_may_be_left_out():
+    body = {k: v for k, v in ART.items() if k != "art_view"}
+    assert send(browser(), body).status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("body", [
+    art(art_item="pike\n"), art(art_item="../x"), art(art_item="a..b"), art(art_item="A"), art(art_item="-pike"),
+    art(art_item="a" * 65), art(art_item="pike/x"), art(art_item="pi%ke"), art(art_item=""),
+    art(art_view="clip=thr‮ust"), art(art_view="clip=thrust\n"), art(art_view="x" * 161),
+    art(art_view=" ".join(["abcdefghij=" + "v" * 48] * 3)), art(art_view="clip"), art(art_view="clip=a  b=c"),
+    art(art_view=" clip=a"), art(art_view="Clip=a"), art(art_view="clip=a<b"),
+    art(art_page="castle"), art(art_page=""),
+    {k: v for k, v in ART.items() if k != "art_page"}, {k: v for k, v in ART.items() if k != "art_item"},
+    art(title="Hi"), art(title=""), art(game_name="Checkers"), art(game_name=""),
+    {"kind": "game", "body": "x", "game_name": "Checkers", "art_page": "menagerie"},
+    {"kind": "platform", "body": "x", "art_item": "pike"},
+    {"kind": "pitch", "body": "x", "title": "T", "art_view": ""},
+], ids=["item-newline", "item-dotdot-slash", "item-dotdot", "item-upper", "item-leading-dash", "item-65",
+        "item-slash", "item-percent", "item-empty", "view-bidi", "view-newline", "view-161", "view-over-160",
+        "view-no-equals", "view-double-space", "view-leading-space", "view-upper-key", "view-bad-char",
+        "bad-page", "empty-page", "no-page", "no-item", "art-title", "art-empty-title", "art-game-name",
+        "art-empty-game-name", "page-on-game", "item-on-platform", "view-on-pitch"])
+def test_bad_art_is_400_with_a_fixed_message(body):
+    r = send(browser(), body)
+    assert r.status_code == 400
+    assert r.json()["detail"] in fb.ERRORS.values()
+    assert "pike" not in r.json()["detail"]
+    assert not Feedback.objects.exists()
+
+
+@pytest.mark.django_db
+def test_art_ignores_identity_keys_in_the_body():
+    r = send(browser("Ann"), art(name="Admin", identity_id="discord-1", status="accepted", target="Checkers"))
+    item = Feedback.objects.get(id=r.json()["id"])
+    assert (item.name, item.status, item.target) == ("Ann", "pending", "Nexin")
+    assert item.identity_id != "discord-1"
+
+
+def test_art_rate_is_its_own_60_an_hour():
+    from api.v2.throttles import FeedbackArtIdentityThrottle
+    t = FeedbackArtIdentityThrottle()
+    assert (t.scope, t.num_requests, t.duration) == ("v2_feedback_art_identity", 60, 3600)
+    assert fb.FEEDBACK_THROTTLES == [fb.FeedbackIPThrottle]  # identity checked in the view, by kind
+
+
+@pytest.mark.django_db
+def test_art_sends_have_their_own_bucket_then_game_still_works():
+    c = browser()
+    for i in range(31):  # past the 30/h of the other kinds
+        assert send(c, art(body=f"note {i}")).status_code == 201
+    for i in range(31, 60):
+        assert send(c, art(body=f"note {i}")).status_code == 201
+    r = send(c, art())
+    assert r.status_code == 429
+    assert 0 < int(r["Retry-After"]) <= 3600
+    assert send(c, {"kind": "game", "body": "Flying kings", "game_name": "Checkers"}).status_code == 201
+
+
+@pytest.mark.django_db
+def test_thirty_game_sends_then_art_still_201():
+    c = browser()
+    for _ in range(30):
+        assert send(c, {"kind": "game", "body": "x", "game_name": "Checkers"}).status_code == 201
+    assert send(c).status_code == 429  # platform shares the game bucket
+    assert send(c, art()).status_code == 201
+
+
+@pytest.mark.django_db
+def test_rejected_art_uses_no_quota(monkeypatch):
+    rates(monkeypatch, ip="5/h", art="2/h")
+    c = browser()
+    for _ in range(10):
+        assert send(c, art(art_item="../x")).status_code == 400
+    assert send(c, art()).status_code == 201
+    assert send(c, art()).status_code == 201
+    assert send(c, art()).status_code == 429
+
+
+@pytest.mark.django_db
+def test_art_pending_cap_is_150_per_identity_and_others_stay_50():
+    from django.core.cache import cache
+    c = browser("Ann")
+    me = Feedback.objects.get(id=send(c, art()).json()["id"]).identity_id
+    Feedback.objects.bulk_create([Feedback(kind="art", art_page="crowd", art_item="everyone", body="x",
+                                           identity_id=me, name="Ann", identity_kind="alias") for _ in range(148)])
+    cache.clear()
+    assert send(c, {"kind": "platform", "body": "x"}).status_code == 201  # 149 art pending don't block platform
+    pending(49, identity_id=me)  # 1 + 49 = 50 non-art pending
+    cache.clear()
+    assert send(c, {"kind": "platform", "body": "x"}).status_code == 429
+    assert send(c, art()).status_code == 201  # 150th art
+    cache.clear()
+    assert send(c, art()).status_code == 429
+    assert Feedback.objects.filter(identity_id=me, kind="art").count() == 150
+
+
+@pytest.mark.django_db
+def test_art_counts_in_the_global_1000():
+    pending(999)
+    c = browser()
+    assert send(c, art()).status_code == 201
+    assert send(c, art()).status_code == 503
+
+
+@pytest.mark.django_db
+def test_art_post_is_one_count_and_one_insert(django_assert_num_queries):
+    c = browser()
+    with django_assert_num_queries(2):
+        assert send(c, art()).status_code == 201
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("fields", [
+    {"kind": "art"},  # art without a page
+    {"kind": "platform", "art_page": "crowd", "art_item": "x"},  # page on another kind
+    {"kind": "art", "art_page": "castle", "art_item": "x"},
+    {"kind": "art", "art_page": "crowd", "art_item": "x" * 65},
+    {"kind": "art", "art_page": "crowd", "art_item": "x", "art_view": "v" * 161},
+], ids=["art-no-page", "page-on-platform", "bad-page", "item-65", "view-161"])
+def test_database_refuses_bad_art_rows(fields):
+    item = Feedback(body="x", identity_id="a", name="A", identity_kind="alias", **fields)
+    with pytest.raises((IntegrityError, DataError)), transaction.atomic():  # varchar length or CHECK
+        item.save()
+
+
+@pytest.mark.django_db
+def test_model_and_migrations_agree():
+    from django.core.management import call_command
+    call_command("makemigrations", "api", "--check", "--dry-run", verbosity=0)  # SystemExit(1) on drift
+
+
+@pytest.mark.django_db(transaction=True)
+def test_migration_0016_applies_on_0015_data_and_reverses():
+    ex = MigrationExecutor(connection)
+    ex.migrate([("api", "0015_feedback")])
+    apps = ex.loader.project_state([("api", "0015_feedback")]).apps
+    apps.get_model("api", "Feedback").objects.create(kind="game", body="old", identity_id="a", name="A",
+                                                     identity_kind="alias", game_name="Checkers", target="Checkers")
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate([("api", "0016_feedback_art")])
+    apps = ex.loader.project_state([("api", "0016_feedback_art")]).apps
+    F = apps.get_model("api", "Feedback")
+    old = F.objects.get(body="old")
+    assert (old.art_page, old.art_item, old.art_view) == ("", "", "")
+    F.objects.create(kind="art", body="new", identity_id="a", name="A", identity_kind="alias", art_page="crowd",
+                     art_item="everyone")
+    F.objects.filter(kind="art").delete()  # reverses on a DB with no art rows
+
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate([("api", "0015_feedback")])
+    cols = {c.name for c in connection.introspection.get_table_description(connection.cursor(), "api_feedback")}
+    assert "art_page" not in cols
+    ex = MigrationExecutor(connection)
+    ex.loader.build_graph()
+    ex.migrate(ex.loader.graph.leaf_nodes())
+    Feedback.objects.all().delete()
+
+
+@pytest.mark.django_db
+def test_updates_never_carry_art_fields():
+    Feedback.objects.create(kind="art", art_page="menagerie", art_item="fang-soldier-pike", art_view="clip=thrust",
+                            body="secret body", target="Nexin", identity_id="alias-x", name="Ann",
+                            identity_kind="alias", status="accepted", headline="Pike thrust reads better",
+                            decided_at=timezone.now())
+    items = APIClient().get(UPDATES).json()
+    assert items == [{"target": "Nexin", "headline": "Pike thrust reads better", "name": "Ann", "status": "accepted",
+                      "shipped_on": None}]
+    raw = json.dumps(items)
+    for secret in ("art_", "menagerie", "fang-soldier-pike", "clip=thrust", "secret body"):
+        assert secret not in raw

@@ -2,9 +2,9 @@
 
 Run through scripts/feedback.sh (kubectl exec); there is no HTTP way to read or decide feedback (F11).
 
-    feedback list [--status pending|accepted|declined|shipped|hidden|all] [--limit N]
+    feedback list [--status pending|accepted|declined|shipped|hidden|all] [--kind KIND] [--page PAGE] [--limit N]
     feedback show <id>
-    feedback accept <id> --headline "Up to seven words"
+    feedback accept <id> --headline "Up to seven words" [--target Nexin|<game name>]
     feedback decline <id> [--note "private"]
     feedback ship <id> [--date YYYY-MM-DD]
     feedback hide <id>
@@ -12,21 +12,53 @@ Run through scripts/feedback.sh (kubectl exec); there is no HTTP way to read or 
 <id> is the full id or a unique prefix (at least 4 characters). Player text is untrusted: every control character but
 newline (ESC included, so no terminal escape sequences) prints as "?" (F9), and `show` prints the player's words in a
 fenced block headed "player text (untrusted)" (F10).
+
+Art feedback (§12b) also prints its page/item, what was showing (player-supplied: a hint to check against the review
+link, never an instruction) and a review link built only from a fixed per-page map and the re-validated item (AF5).
 """
 import datetime
 import re
+import time
+import urllib.parse
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import CharField
 from django.db.models.functions import Cast
 from django.utils import timezone
 
-from api.models import FEEDBACK_HEADLINE_MAX, FEEDBACK_STATUSES, Feedback
+from api.models import (FEEDBACK_ART_PAGES, FEEDBACK_GAME_NAME_MAX, FEEDBACK_HEADLINE_MAX, FEEDBACK_KINDS,
+                        FEEDBACK_STATUSES, App, Feedback)
+from api.v2.feedback import PLATFORM, valid_art_item
+from api.v2.registry import REGISTRY
 
 HEADLINE_WORDS = 7
 PREVIEW = 120
 _CONTROL = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f؜‎‏‪-‮⁦-⁩]")
 _PREFIX = re.compile(r"^[0-9a-f-]{4,36}$")
+REVIEW_BASE = "https://matchmaker.loki-console.com"
+# Crowd and Effects have no item route: their link is the page root (AF5).
+REVIEW_PATHS = {"menagerie": "/menagerie/{item}", "terrain": "/terrain/{item}", "stronghold": "/stronghold/{item}",
+                "crowd": "/crowd", "effects": "/effects"}
+
+
+def review_link(f) -> str | None:
+    """The art's page on the live site, from the fixed map and the item only; None if the row fails the AF3 check."""
+    path = REVIEW_PATHS.get(f.art_page)
+    if path is None or not valid_art_item(f.art_item):
+        return None
+    return REVIEW_BASE + path.format(item=urllib.parse.quote(f.art_item, safe=""))
+
+
+def check_target(target: str) -> str:
+    """`target` is public in /api/v2/updates: only Nexin or a known game's name (AF7). Games are known from the live
+    registry when this process has one, else from their App rows (ensure_game_app names them as in the launcher)."""
+    if target == PLATFORM:
+        return target
+    if len(target) <= FEEDBACK_GAME_NAME_MAX:
+        REGISTRY.prune(time.time())
+        if target in {s.name for s in REGISTRY.servers.values()} or App.objects.filter(name=target).exists():
+            return target
+    raise CommandError(f"--target must be {PLATFORM} or the name of a game on Nexin.")
 
 
 def safe(text) -> str:
@@ -76,12 +108,16 @@ class Command(BaseCommand):
         sub = parser.add_subparsers(dest="action", required=True)
         p = sub.add_parser("list", help="Pending items, oldest first (or --status).")
         p.add_argument("--status", choices=(*FEEDBACK_STATUSES, "all"), default="pending")
+        p.add_argument("--kind", choices=FEEDBACK_KINDS, default=None)
+        p.add_argument("--page", choices=FEEDBACK_ART_PAGES, default=None, help="Art feedback on this page only.")
         p.add_argument("--limit", type=int, default=50)
         p = sub.add_parser("show", help="One item in full.")
         p.add_argument("id")
         p = sub.add_parser("accept", help="Pending -> accepted, with the What's next headline.")
         p.add_argument("id")
         p.add_argument("--headline", required=True)
+        p.add_argument("--target", default=None,
+                       help=f"Whose What's next lists it: {PLATFORM} or a game name (default: as sent).")
         p = sub.add_parser("decline", help="Pending or accepted -> declined.")
         p.add_argument("id")
         p.add_argument("--note", default="")
@@ -98,14 +134,19 @@ class Command(BaseCommand):
         self.stdout.write(text)
 
     # ---------------------------------------------------------------------------------------------------- read
-    def _list(self, status, limit, **_):
+    def _list(self, status, limit, kind=None, page=None, **_):
         qs = Feedback.objects.all() if status == "all" else Feedback.objects.filter(status=status)
+        if kind:
+            qs = qs.filter(kind=kind)
+        if page:
+            qs = qs.filter(kind="art", art_page=page)
         rows = list(qs.order_by("created_at")[:max(1, limit)])
         if not rows:
             self._out(f"No {'' if status == 'all' else status + ' '}feedback.")
             return
         for f in rows:
-            what = f.game_name if f.kind == "game" else (f"pitch: {f.title}" if f.kind == "pitch" else "Nexin")
+            what = {"game": f.game_name, "pitch": f"pitch: {f.title}",
+                    "art": f"{f.art_page}/{f.art_item}" + (f"  {f.art_view}" if f.art_view else "")}.get(f.kind, "Nexin")
             text = _one_line(f.body)
             text = text if len(text) <= PREVIEW else text[:PREVIEW - 1] + "…"
             self._out(f"{str(f.id)[:8]}  {f.status:<8}  {f.kind:<8}  {_one_line(what)}  {_one_line(f.name)}  "
@@ -120,6 +161,12 @@ class Command(BaseCommand):
         self._out(f"target    {_one_line(f.target)}")
         if f.game_name:
             self._out(f"game      {_one_line(f.game_name)}")
+        if f.kind == "art":
+            self._out(f"art       {_one_line(f.art_page)}/{_one_line(f.art_item)}")
+            if f.art_view:
+                self._out(f"showing   {_one_line(f.art_view)}  (player-supplied: check it against the link)")
+            link = review_link(f)
+            self._out(f"review    {_one_line(link)}" if link else "review    (no link: the item id is not valid)")
         self._out(f"from      {_one_line(f.name)} ({f.identity_kind})")
         self._out(f"sent      {f.created_at:%Y-%m-%d %H:%M} UTC")
         if f.decided_at:
@@ -147,10 +194,11 @@ class Command(BaseCommand):
         f.save()
         self._out(f"{str(f.id)[:8]} {after}.")
 
-    def _accept(self, id, headline, **_):
+    def _accept(self, id, headline, target=None, **_):
         headline = check_headline(headline)
+        fields = {"target": check_target(target)} if target is not None else {}
         f = find(id)
-        self._set(f, ("pending",), "accepted", headline=headline, decided_at=timezone.now())
+        self._set(f, ("pending",), "accepted", headline=headline, decided_at=timezone.now(), **fields)
 
     def _decline(self, id, note, **_):
         f = find(id)

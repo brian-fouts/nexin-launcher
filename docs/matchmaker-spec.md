@@ -668,6 +668,11 @@ AF1-AF8, AP1-AP4 (cto 2026-12-19, folded in below). Defaults *(design choice)*:
    item, no link for a row failing the regex, ESC/OSC in art_view prints `?`, `--kind art`/`--page`, `accept --target`
    rejects a non-live name. Migration test: applies on 0015 data, reverses with no art rows.
    `scripts/tests/test_feedback_sh.sh` for the new flags.
+   *Done 2026-12-19 (not deployed):* as planned, plus: art_* keys present on another kind (even empty) and
+   `title`/`game_name` keys on art -> 400; `art_view` is checked raw (a stripped control/bidi char is refused, not
+   cleaned). `accept --target` knows games from the live registry or, since `manage.py` runs in its own process
+   with an empty registry, the game's App row (ensure_game_app names it as in the launcher); without `--target` the
+   stored target stays (art: Nexin).
 2. **game-dev · matchmaker-frontend: form beside every art item.** `src/v2/api.ts` (`FeedbackKind` + art fields),
    `src/feedback/feedbackLogic.ts` (`feedbackInput` for art), `FeedbackForm.tsx` (art copy, compact, "Showing:" line),
    new `src/feedback/ArtFeedback.tsx` (collapsible block, owns its state), the five pages + `menagerie.css` (bounded

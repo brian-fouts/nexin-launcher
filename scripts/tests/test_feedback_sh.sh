@@ -21,6 +21,11 @@ check "headline with spaces and shell syntax passed as one argument" \
 check "substitutions, globs and variables stay literal" \
   'exec|-n|matchmaker|deploy/matchmaker-backend|--|python|manage.py|feedback|decline|ab12|--note|$(touch pwned) `touch pwned2` * $HOME|' \
   "$(args decline ab12 --note '$(touch pwned) `touch pwned2` * $HOME')"
+check "art filters passed through" "exec|-n|matchmaker|deploy/matchmaker-backend|--|python|manage.py|feedback|list|--kind|art|--page|menagerie|" \
+  "$(args list --kind art --page menagerie)"
+check "accept --target with a space stays one argument" \
+  'exec|-n|matchmaker|deploy/matchmaker-backend|--|python|manage.py|feedback|accept|ab12|--headline|Pike reads better|--target|Of Fire and Fang|' \
+  "$(args accept ab12 --headline 'Pike reads better' --target 'Of Fire and Fang')"
 check "nothing ran" "" "$(ls "$T" | grep pwned)"
 check "empty argument kept" 'exec|-n|matchmaker|deploy/matchmaker-backend|--|python|manage.py|feedback|show||' "$(args show '')"
 grep -v '^#' "$DIR/feedback.sh" | grep -qE 'sh -c|\beval\b'; check "no shell wrapper in the script" 1 $?

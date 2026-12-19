@@ -108,7 +108,11 @@ class FeedbackIPThrottle(_CountOnSuccess, _PerIP):
 
 
 class FeedbackIdentityThrottle(_CountOnSuccess, _PerIdentity):
-    scope = "v2_feedback_identity"  # POST feedback
+    scope = "v2_feedback_identity"  # POST feedback: platform, game and pitch (checked in the view, by kind)
+
+
+class FeedbackArtIdentityThrottle(_CountOnSuccess, _PerIdentity):
+    scope = "v2_feedback_art_identity"  # POST feedback, art kind: its own bucket, never shared (§12b AF1)
 
 
 class UpdatesThrottle(_PerIP):

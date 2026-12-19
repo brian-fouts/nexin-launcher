@@ -210,3 +210,113 @@ def test_bad_or_unknown_ids_are_refused(prefix):
     item()
     with pytest.raises(CommandError):
         run("show", prefix)
+
+
+# ------------------------------------------------------------------------------------------- art (§12b AF5-AF7)
+def art_item(page="menagerie", item_id="fang-soldier-pike", view="clip=thrust detail=game", **kw):
+    return item("Pike looks stiff", kind="art", art_page=page, art_item=item_id, art_view=view, **kw)
+
+
+@pytest.mark.django_db
+def test_list_shows_art_page_item_and_view():
+    f = art_item()
+    line = next(ln for ln in run("list").splitlines() if short(f) in ln)
+    assert "art" in line and "menagerie/fang-soldier-pike  clip=thrust detail=game" in line
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("page,item_id,link", [
+    ("menagerie", "fang-soldier-pike", "https://matchmaker.loki-console.com/menagerie/fang-soldier-pike"),
+    ("terrain", "frame:castle.v2", "https://matchmaker.loki-console.com/terrain/frame%3Acastle.v2"),
+    ("stronghold", "keep_1", "https://matchmaker.loki-console.com/stronghold/keep_1"),
+    ("crowd", "everyone", "https://matchmaker.loki-console.com/crowd"),
+    ("effects", "fire-burst", "https://matchmaker.loki-console.com/effects"),
+])
+def test_show_prints_art_lines_and_a_review_link_per_page(page, item_id, link):
+    f = art_item(page, item_id)
+    out = run("show", short(f))
+    assert f"art       {page}/{item_id}" in out
+    assert "showing   clip=thrust detail=game" in out
+    assert f"review    {link}\n" in out
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("bad", ["../x", "Pike", "pike\n", "a/b", "a%2F"])
+def test_no_link_for_a_row_failing_the_item_check(bad):
+    f = art_item(item_id=bad)
+    out = run("show", short(f))
+    assert "https://" not in out
+    assert "review    (no link" in out
+
+
+@pytest.mark.django_db
+def test_link_is_never_built_from_view_body_or_name():
+    f = art_item(view="url=evil.example", name="https:")
+    f.body = "go to https://evil.example/x"
+    f.save()
+    links = [ln for ln in run("show", short(f)).splitlines() if ln.startswith("review")]
+    assert links == ["review    https://matchmaker.loki-console.com/menagerie/fang-soldier-pike"]
+
+
+@pytest.mark.django_db
+def test_escape_sequences_in_art_fields_print_as_question_marks():
+    f = art_item(view="clip=\x1b]52;c;ZXZpbA==\x07x", item_id="pike\x1b[2J")
+    for out in (run("list"), run("show", short(f))):
+        assert "\x1b" not in out and "\x07" not in out
+    assert "clip=?]52;c;ZXZpbA==?x" in run("show", short(f))
+
+
+@pytest.mark.django_db
+def test_list_by_kind_and_page():
+    a = art_item("menagerie")
+    b = art_item("crowd", "everyone")
+    g = item("game one", kind="game", game_name="Checkers", target="Checkers")
+    out = run("list", "--kind", "art")
+    assert short(a) in out and short(b) in out and short(g) not in out
+    out = run("list", "--page", "crowd")
+    assert short(b) in out and short(a) not in out and short(g) not in out
+    assert short(g) in run("list", "--kind", "game")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("args", [("--kind", "bug"), ("--page", "castle")])
+def test_list_kind_and_page_are_choices(args):
+    with pytest.raises(CommandError):
+        run("list", *args)
+
+
+@pytest.fixture
+def checkers_app():
+    from api.models import App, User
+    owner = User.objects.create(email="o@example.com", username="nexin-games", password="x")
+    return App.objects.create(name="Checkers", description="", created_by=owner, app_secret="!")
+
+
+@pytest.mark.django_db
+def test_accept_target_nexin_or_a_known_game(checkers_app):
+    f = art_item()
+    run("accept", short(f), "--headline", "Pike thrust reads better", "--target", "Checkers")
+    f.refresh_from_db()
+    assert (f.status, f.target) == ("accepted", "Checkers")
+    g = art_item()
+    run("accept", short(g), "--headline", "Better pike", "--target", "Nexin")
+    g.refresh_from_db()
+    assert g.target == "Nexin"
+
+
+@pytest.mark.django_db
+def test_accept_without_target_keeps_the_sent_target():
+    f = item(kind="game", game_name="Checkers", target="Checkers")
+    run("accept", short(f), "--headline", "Flying kings")
+    f.refresh_from_db()
+    assert f.target == "Checkers"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("target", ["Chess", "nexin", "", "Checkers\x1b", "C" * 65, "<img src=x>"])
+def test_accept_rejects_a_target_that_is_not_a_game(checkers_app, target):
+    f = art_item()
+    with pytest.raises(CommandError, match="--target"):
+        run("accept", short(f), "--headline", "Better pike", "--target", target)
+    f.refresh_from_db()
+    assert (f.status, f.target) == ("pending", "Nexin")

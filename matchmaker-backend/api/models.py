@@ -247,7 +247,10 @@ class OneTimeToken(models.Model):
         ]
 
 
-FEEDBACK_KINDS = ("platform", "game", "pitch")
+FEEDBACK_KINDS = ("platform", "game", "pitch", "art")
+FEEDBACK_ART_PAGES = ("menagerie", "crowd", "terrain", "stronghold", "effects")  # §12b: the art pages
+FEEDBACK_ART_ITEM_MAX = 64
+FEEDBACK_ART_VIEW_MAX = 160
 FEEDBACK_STATUSES = ("pending", "accepted", "declined", "shipped", "hidden")
 FEEDBACK_BODY_MAX = 2000
 FEEDBACK_TITLE_MAX = 80
@@ -281,6 +284,10 @@ class Feedback(models.Model):
     decided_at = models.DateTimeField(null=True, blank=True)
     shipped_on = models.DateField(null=True, blank=True)
     note = models.TextField(blank=True, default="")  # private, never shown to players
+    # Art kind only (§12b, docs/tech/player-feedback.md AF3/AF4): which page and item, and what was showing on it.
+    art_page = models.CharField(max_length=10, blank=True, default="")
+    art_item = models.CharField(max_length=FEEDBACK_ART_ITEM_MAX, blank=True, default="")
+    art_view = models.CharField(max_length=FEEDBACK_ART_VIEW_MAX, blank=True, default="")
 
     class Meta:
         db_table = "api_feedback"
@@ -299,6 +306,16 @@ class Feedback(models.Model):
                                    name="api_feedback_headline_len"),
             models.CheckConstraint(condition=LessThanOrEqual(Length("name"), FEEDBACK_NAME_MAX),
                                    name="api_feedback_name_len"),
+            models.CheckConstraint(condition=models.Q(art_page__in=(*FEEDBACK_ART_PAGES, "")),
+                                   name="api_feedback_art_page_valid"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("art_item"), FEEDBACK_ART_ITEM_MAX),
+                                   name="api_feedback_art_item_len"),
+            models.CheckConstraint(condition=LessThanOrEqual(Length("art_view"), FEEDBACK_ART_VIEW_MAX),
+                                   name="api_feedback_art_view_len"),
+            # (kind = 'art') = (art_page <> ''): art rows name a page, other kinds never do.
+            models.CheckConstraint(condition=(models.Q(kind="art") & ~models.Q(art_page=""))
+                                   | (~models.Q(kind="art") & models.Q(art_page="")),
+                                   name="api_feedback_art_page_iff_art"),
         ]
 
     def __str__(self):
