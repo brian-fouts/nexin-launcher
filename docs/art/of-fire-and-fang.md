@@ -2496,6 +2496,9 @@ art-director review).**
   - axe unchanged; motion gate: no `attack_pike` line (the 11 inherited lines only); game LOD 3,999 tris, 60 joints,
     904,576 bytes; full 1,998,064 bytes. Both stages re-staged.
   - Review images (real local Menagerie page, muted Chrome): `/Users/bfouts/nexin-review/f2b-soldier/v40/pike/{side,front,game}/`.
+  - **Pinned (AD PASS becb076a):** both art.locks = the art pinned before plus only the v40 soldier files
+    (matchmaker-frontend-d34c78d73437, arcade-frontend-7660c104d890); the POSE_ALLOW excuse for the v32 files is gone.
+    Menagerie review flags stay until the owner OKs the motion.
 
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 

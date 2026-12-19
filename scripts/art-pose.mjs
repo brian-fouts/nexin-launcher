@@ -116,9 +116,6 @@ export const POSE_ALLOW = {
   // TEMPORARY: today's fang-vampire (F6, art.lock 16dfb1f7) and its old claw rake; deleted when the re-keyed rake is pinned
   '71cd06e0468e6510809e54911613a040bff744e61feebfa188121814bea436f3': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
   '5b705c94619c73d3807760b816ed44bfeac6181f0007aa7d6a4205fd86b93143': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
-  // TEMPORARY: today's fang-soldier (F2b v32, full + game) and its short pike thrust; deleted when the re-keyed thrust is pinned
-  '51d1804cc06a7cf9b9c3b747020b0a313dcd7e4695a167ae103999fcc86e3071': [['pose-prop-travel', 'attack_pike']],
-  '86c9ff3f77c8f62784e51b20a815ee803ff470f427afd8360bca17ba76dea94a': [['pose-prop-travel', 'attack_pike']],
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45
