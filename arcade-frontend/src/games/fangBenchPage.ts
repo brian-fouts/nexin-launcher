@@ -44,6 +44,8 @@ export function benchPage(app: HTMLElement) {
     }
     return { dpr: devicePixelRatio, pts: out };
   };
+  // step 11 task 1 review: every pool's centre and its rim points R east and R north on the canvas (fang-bench.mjs --marks)
+  (window as any).__fangPoolMarks = () => lights.map(([x, y, r]) => [(window as any).__fangScreen?.(x, y), (window as any).__fangScreen?.(x + r, y), (window as any).__fangScreen?.(x, y + r)]);
   const buildings: number[][] = lights.map(([x, y], i) => [100 + i, 3, x - 1, y - 1, x + 1, y + 1, 0, 3, 100]);
   for (let i = 0; i < 42; i++) {
     const a = i / 42 * 6.283, x = Math.round((vx + Math.cos(a) * 26) / 2) * 2, y = Math.round((vy + Math.sin(a) * 26) / 2) * 2;

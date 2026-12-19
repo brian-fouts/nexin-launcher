@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { POOLED_LIGHTS } from "../art/fangLogic";
-import { GRADE_FRAG, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
+import { FangScene, GRADE_FRAG, POOL_VIEW, aimPool, axeParts, chiselBlock, lightCounts, makeRig } from "./fangScene";
+import { GROUND_POOLS, makePools } from "../art/fangMaterials";
 import { HUMANS, NV, POOL, VAMPIRES } from "./fangLogic";
 import { TORCH } from "../art/fangLogic";
 
@@ -69,5 +70,34 @@ describe("night vision in the scene (art 1.4b)", () => {
     expect(GRADE_FRAG.indexOf("uSat")).toBeGreaterThan(cs - 2000);
     for (const u of ["uSat", "uTint", "uVig", "uWarmLum", "uWarmHue", "keep"]) expect(GRADE_FRAG).toContain(u);
     expect(NV.saturation).toBe(0.4);
+  });
+});
+
+// Step 11 task 1 (art-director 2026-12-19): the human view lit 24 ground pools, night vision only the 4 point lights
+// nearest the camera's focus, so the two views showed pools in different places. Both now draw the same ground pools.
+describe("torch pools: the same pools in both views", () => {
+  const run = (side: number, n: number) => {
+    const pools = makePools();
+    const self = { groundMat: { userData: { pools } }, torches: Array.from({ length: n }, (_, i) => new THREE.Vector3(i * 3, 2, 0)),
+      torchR: Array.from({ length: n }, (_, i) => (i % 2 ? 18 : 10)), look: new THREE.Vector3(0, 0, 0) };
+    (FangScene.prototype as any).groundPools.call(self, true, side, 0);
+    return pools;
+  };
+  it("every lit pool (up to GROUND_POOLS) at the same place and R in both views; point lights off the ground in both", () => {
+    for (const n of [1, 6, 32]) {
+      const h = run(HUMANS, n), v = run(VAMPIRES, n);
+      const lit = (p: ReturnType<typeof makePools>) => p.gPoolPos.value.filter((q) => q.w > 0).map((q) => [q.x, q.y, q.z, q.w]);
+      expect(lit(h)).toHaveLength(Math.min(n, GROUND_POOLS));
+      expect(lit(v)).toEqual(lit(h));
+      expect(h.gPointScale.value).toBe(0);
+      expect(v.gPointScale.value).toBe(0);
+    }
+  });
+  it("night vision: the firm edge, brighter, less white (the only saturated warm colour); human: the soft pool", () => {
+    const h = run(HUMANS, 1), v = run(VAMPIRES, 1);
+    expect([h.gPoolFirm.value, v.gPoolFirm.value]).toEqual([0, 1]);
+    expect(v.gPoolScale.value).toBeGreaterThan(h.gPoolScale.value);
+    expect(h.gPoolWhite.value).toBe(POOL_VIEW[HUMANS].white);
+    expect(v.gPoolWhite.value).toBeLessThan(h.gPoolWhite.value);
   });
 });

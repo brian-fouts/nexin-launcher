@@ -581,14 +581,17 @@ export function buildingMaterials(tex: TexCache): BuildingMaterials {
 
 /** The bark roof without a visible repeat (live review: a grid of light blotches on the storehouse from the game
  *  camera): the bark is sampled twice, at its own scale and at 0.43x turned 37 degrees, and averaged (macro variation,
- *  no tile grid), and its brightest flecks are compressed so no spot stands out of the roof. */
+ *  no tile grid), and its brightest flecks are compressed so no spot stands out of the roof. The compressed bark is then
+ *  lifted by ROOF_LIFT (step 11 task 2: at 1x the storehouse roof read 0.022 on screen at night, a black slab; the
+ *  lift is uniform, so the flecks stay compressed and the day roof stays an even weathered bark). */
+export const ROOF_LIFT = 2.4
 export function roofMaterial(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
   m.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+    shader.fragmentShader = `#define ROOF_LIFT ${ROOF_LIFT.toFixed(2)}\n` + shader.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
   vec4 fangA = texture2D( map, vMapUv );
   vec4 fangB = texture2D( map, mat2( 0.8, -0.6, 0.6, 0.8 ) * vMapUv * 0.43 + vec2( 0.37, 0.71 ) );
   vec4 sampledDiffuseColor = mix( fangA, fangB, 0.5 );
-  sampledDiffuseColor.rgb = min( sampledDiffuseColor.rgb, vec3( 0.07 ) + 0.25 * max( sampledDiffuseColor.rgb - vec3( 0.07 ), vec3( 0.0 ) ) );
+  sampledDiffuseColor.rgb = ROOF_LIFT * min( sampledDiffuseColor.rgb, vec3( 0.07 ) + 0.25 * max( sampledDiffuseColor.rgb - vec3( 0.07 ), vec3( 0.0 ) ) );
   diffuseColor *= sampledDiffuseColor;
 #endif`)
   }

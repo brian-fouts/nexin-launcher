@@ -11,7 +11,7 @@ import * as THREE from "three";
 import * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import mapData from "./fangMap.json";
-import { GROUND_POOLS, TexCache, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
+import { GROUND_POOLS, TexCache, addNvFloor, addPools, flameMaterial, groundMaterial, photoMaterial, poolPhase, triplanarMaterial, waterMaterial, type GroundPools } from "../art/fangMaterials";
 import { Forest, limb, treeKits, type TreeSpot } from "../art/fangTrees";
 import { ActorPool, DyeCache } from "./fangActors";
 import { color } from "../util";
@@ -47,7 +47,14 @@ export const MASK_LAYER = 5;
 /** SH7 mask: pixels per grid cell in the readout, odd so a pixel centre sits on each cell centre (the server samples there). */
 export const MASK_PX = 5;
 /** Ground pool brightness vs the point light at its foot (human view): centre within the art brief's 0.40-0.65. */
-export const GROUND_POOL_GAIN = 0.55;
+export const GROUND_POOL_GAIN = 0.52;
+/** The ground pools per view (step 11 task 1): gain (brightness 1 = GROUND_POOL_GAIN x a torch's foot), edge (firm 1 =
+ *  night vision's poolBrightnessFirm) and white share in the tint. Night vision's gain lands its pools at 0.60-0.80 on
+ *  screen through the grade (bench --pools --side 1). */
+export const POOL_VIEW: Record<number, { gain: number; firm: number; white: number }> = {
+  [HUMANS]: { gain: GROUND_POOL_GAIN, firm: 0, white: 0.3 },
+  [VAMPIRES]: { gain: 0.9, firm: 1, white: 0.05 },
+};
 
 /** Follow camera: metres up and back (south) of the player, field of view. */
 export const CAM = { up: 17, back: 15, fov: 42 };
@@ -224,7 +231,8 @@ function hideMaterial(m: THREE.Material, u: HideU): THREE.Material {
     Object.assign(sh.uniforms, u);
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nuniform float uHide; uniform float uDark; uniform float uRim;")
-      .replace("#include <map_fragment>", `#include <map_fragment>
+      // after the colour patches (scorch, night vision's albedo floor), so the hidden look darkens the lifted cloth too
+      .replace("#include <color_fragment>", `#include <color_fragment>
   { float hl = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
     diffuseColor.rgb = (vec3(hl) + (diffuseColor.rgb - vec3(hl)) * (1.0 - ${(1 - HIDE.sat).toFixed(2)} * uHide)) * (1.0 - (1.0 - uDark) * uHide);
     diffuseColor.rgb *= vec3(1.0 - 0.08 * uHide, 1.0, 1.0 + 0.08 * uHide); }`)
@@ -259,6 +267,8 @@ export class FangScene {
   private buildGroup = new THREE.Group();
   readonly village: VillageView;
   private kit: FangBuildingKit;
+  /** Night vision's albedo floor on every vampire's materials (fangMaterials.addNvFloor): the grade's strength. */
+  readonly nvLift = { uNvLift: { value: 0 } };
   torches: THREE.Vector3[] = [];
   torchR: number[] = []; // each lit light's server radius R (torch 10, brazier 18): the ground pool ends there
   private groundMat: THREE.MeshStandardMaterial | null = null;
@@ -690,7 +700,7 @@ export class FangScene {
           let c = done.get(x);
           if (!c) { // clone() drops the patches (pools, dye): carried over, then the scorch chained on
             const k = x.clone(); k.onBeforeCompile = x.onBeforeCompile; k.customProgramCacheKey = x.customProgramCacheKey;
-            c = addScorch(k, bu); done.set(x, c); a.mats.push(c);
+            c = addNvFloor(addScorch(k, bu), this.nvLift); done.set(x, c); a.mats.push(c); // + night vision's albedo floor (step 11)
           }
           return c;
         };
@@ -949,6 +959,7 @@ export class FangScene {
       (uid) => { const u = units.find((w) => w.uid === uid); return u ? { x: u.x, y: u.y, z: ground(u.x, u.y) - (this.actors.all.get(uid)?.body?.sunk ?? 0), a: u.a } : null; }); // DM7: arrows stay in the bodies they hit (and sink with them)
     this.applyLook(look);
     this.forest?.update(this.camera, this.look); // crowns between the camera and your hero are cut (5-local #6)
+    this.nvLift.uNvLift.value = look.grade;
     if (look.grade <= 0.01) { this.renderer.render(this.scene, this.camera); return; }
     // night vision (art 1.4b): the frame into a linear target, then graded after tone mapping, onto the canvas
     const size = this.renderer.getDrawingBufferSize(SIZE); // A2: a module scratch, no allocation a frame
@@ -964,15 +975,19 @@ export class FangScene {
     this.renderer.render(this.gradeScene, this.gradeCam);
   }
 
-  /** Human view (verifier 6a): torch pools drawn on the ground in the server's shape out to each light's R (the
-   *  detection edge), the nearest GROUND_POOLS lit ones; the point lights then skip the ground. Vampire view: the
-   *  point-light pools as approved (art 1.4b), no ground term. */
+  /** Both views (step 11 task 1): the torch pools drawn on the ground in the server's shape out to each light's R (the
+   *  detection edge), the nearest GROUND_POOLS lit ones, at the same places in the human view and in night vision; the
+   *  point lights then skip the ground and the actors (gPointScale 0). Human view: the soft firelight pool (verifier
+   *  6a). Night vision: the firmer edge (art 1.4b, poolBrightnessFirm), brighter, the only saturated warm colour.
+   *  Before, night vision drew only the POOLED_LIGHTS point lights nearest the camera's focus: pools the humans had
+   *  were missing from the vampire's view. */
   groundPools(on: boolean, side: number, now: number) {
     const u = this.groundMat?.userData.pools as GroundPools | undefined;
     if (!u) return;
-    const human = side !== VAMPIRES;
-    u.gPointScale.value = human ? 0 : 1;
-    const n = human && on ? Math.min(GROUND_POOLS, this.torches.length) : 0;
+    const v = POOL_VIEW[side === VAMPIRES ? VAMPIRES : HUMANS];
+    u.gPointScale.value = 0;
+    u.gPoolFirm.value = v.firm; u.gPoolWhite.value = v.white;
+    const n = on ? Math.min(GROUND_POOLS, this.torches.length) : 0;
     let order: number[] | null = null;
     if (n && this.torches.length > GROUND_POOLS) {
       const f = this.look;
@@ -986,7 +1001,7 @@ export class FangScene {
       c.set((TORCH.flame * TORCH.flame) / Math.max(1, fh * fh), poolPhase(k)); // a brazier's higher flame: a dimmer foot
     }
     u.gPoolTime.value = now / 1000; // the flames' clock (same flicker, flameMaterial)
-    u.gPoolScale.value = GROUND_POOL_GAIN * (TORCH.intensity / (TORCH.flame * TORCH.flame)); // a torch's foot, brightness 1
+    u.gPoolScale.value = v.gain * (TORCH.intensity / (TORCH.flame * TORCH.flame)); // a torch's foot, brightness 1
   }
 
   /** renderer.info of the last frame (B1: draw calls and triangles in the real frame, shadow pass included when it ran). */

@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import {
-  GROUND_POOLS, POOL_CAP, POOL_COLORS, POOL_FADE, addPools, groundMaterial, makePools, poolBrightness, poolColor, poolCombine,
+  GROUND_POOLS, POOL_CAP, POOL_COLORS, POOL_FADE, POOL_FIRM, addPools, groundMaterial, makePools, poolBrightness, poolBrightnessFirm, poolColor, poolCombine,
   poolFlicker, poolFlickerAt, poolLight, poolPhase, type GroundPools,
 } from "./fangMaterials";
 
@@ -79,7 +79,7 @@ describe("torch pools as firelight (human view)", () => {
     expect(sh.fragmentShader).toContain("if (x >= 1.0) continue;");
     expect(sh.fragmentShader).toContain("if (v > best)"); // max, not a sum
     expect(sh.fragmentShader).toContain("min(best, 1.030)");
-    expect(sh.fragmentShader).toContain("col = mix(col, vec3(1.0), 0.120)"); // saturation <= 0.50 inside
+    expect(sh.fragmentShader).toContain("col = mix(col, vec3(1.0), gPoolWhite)"); // saturation <= 0.50 inside (white share per view)
     expect(sh.fragmentShader).toContain("(best * best * best * best + 0.4 * best) / 1.4"); // poolLight
     expect(sh.fragmentShader).toContain("mix(fl, 1.0, smoothstep(0.8, 0.9, x))"); // flicker inside 0.9 R only
     expect(sh.fragmentShader).toContain("vec3 fangPl = fangPoolLight(vFangWp);");
@@ -106,5 +106,27 @@ describe("torch pools as firelight (human view)", () => {
     expect(sh.uniforms.gPoolK).toBe(pools.gPoolK);
     expect(mat.customProgramCacheKey()).toBe("dye-x|pools");
     expect(addPools(new THREE.MeshBasicMaterial(), pools).userData.fangPools).toBeUndefined(); // unlit: left alone
+  });
+});
+
+// Step 11 task 1: one truth in both views. Night vision draws the same ground pools (same places, same R) with the
+// firmer edge of art 1.4b; before, it showed only the 4 point lights nearest the camera's focus.
+describe("torch pools: night vision's firm edge on the same pools", () => {
+  it("flat to POOL_FIRM[0], down to 0 at R, monotone (no ring)", () => {
+    expect(POOL_FIRM).toEqual([0.68, 1.0]);
+    for (const x of [0, 0.3, 0.6, 0.68]) expect(poolBrightnessFirm(x)).toBe(1);
+    expect(poolBrightnessFirm(0.78)).toBeGreaterThan(0.75);
+    expect(poolBrightnessFirm(0.92)).toBeLessThan(0.2);
+    expect(poolBrightnessFirm(1)).toBe(0);
+    let prev = 1;
+    for (let i = 0; i <= 1100; i++) { const v = poolBrightnessFirm(i / 1000); expect(v).toBeLessThanOrEqual(prev + 1e-12); prev = v; }
+  });
+  it("the shader mixes the soft and the firm pool by gPoolFirm; both views share the pool uniforms", () => {
+    const { m, sh } = compiled();
+    expect(sh.fragmentShader).toContain("1.0 - smoothstep(0.680, 1.000, x), gPoolFirm);");
+    const u = m.userData.pools as GroundPools;
+    expect(u.gPoolFirm.value).toBe(0);
+    expect(sh.uniforms.gPoolFirm).toBe(u.gPoolFirm);
+    expect(sh.uniforms.gPoolWhite).toBe(u.gPoolWhite);
   });
 });

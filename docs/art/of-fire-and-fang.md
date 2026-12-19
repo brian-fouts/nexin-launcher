@@ -1530,6 +1530,38 @@ table and harness log. FAIL on any Done means; PASS is "pending owner look and l
 
 **Ruling (coordinator, 2026-12-18): no batter debris.** No splinters or dust when a creature batters a wall; the hit shows as a wall shake only (owner rule: no unrequested indicators).
 
+**Built (step 11, tasks 1-2, artist, 2026-12-19; not deployed).** Review files are in
+`/private/tmp/claude-501/s/339000945652/scratchpad/s11/`.
+- **1. Torch pools: one truth.**
+  - Cause (code): the human view drew up to 24 ground pools in the ground shader (`groundPools`). Night vision
+    switched that term off and showed only the 4 pooled PointLights nearest the camera's focus. With 32 bench torches,
+    night vision lit 4 pools and the human view 24.
+  - Fix: both views draw the same ground pools (same place, same R), and the point lights skip the ground and actors
+    in both (`gPointScale` 0).
+  - Night vision keeps its own pool shape through `POOL_VIEW`: a firmer edge (`poolBrightnessFirm`: flat to 0.68 R,
+    0 at R), gain 0.9, white 0.05.
+  - Human view: gain 0.52, white share 0.30 (was 0.12).
+  - Bench `--pools`, single torch:
+    - Human: hot spot 0.672, 0.5 R 0.440, 0.9 R 0.174, outside 0.099; saturation 0.407. The 6a check passes. The hot
+      spot is above the brief's 0.40-0.65 "centre" but inside the 6a 0.62-0.70 band, which the brief's Done means names.
+    - Night vision: 0.70 flat to 0.7 R, 0.9 R 0.287, outside 0.205; saturation 0.38.
+  - 32-torch band, human view: saturation 0.475-0.494, luma 0.56-0.58 (was 0.54-0.56 saturation).
+  - Moonlit gap: a twin torch 22 m away (> 2R) leaves luma 0.10 at the midpoint.
+  - Side-by-side with the map's pool rings: `pool-side-by-side.png` (`fang-bench.mjs --marks`, review only).
+- **2. Night silhouettes.**
+  - Storehouse roof: the compressed bark is lifted uniformly x2.4 (`ROOF_LIFT`). Human night 0.022 -> 0.062, night
+    vision 0.07 -> 0.143; the day roof reads as weathered bark.
+  - Vampires in night vision: a dark-albedo floor on vampire materials only, scaled by the night-vision grade
+    (`addNvFloor`: d -> max(d, 0.5 d + 0.03)). Cloth goes 0.006 -> 0.033 and skin is unchanged. Albedo only: no glow,
+    rim or fresnel. The hidden look now applies after the floor, so it still darkens by HIDE.lum (40%).
+  - Night vision in moonlight: figure 0.12 (was 0.06).
+  - Human night: vampire figure 0.03 against ground 0.11, a separation of 0.08.
+  - **Open (needs the GLB):** "head >= 0.22" cannot be met by lighting. From the game camera the vampire shows the
+    top of his head, which is dark hair (albedo ~0.006, like the cloth): 0.12 on screen. Only a hair albedo change in
+    `fang-vampire.glb` can meet it. Flagged to the coordinator; the GLB is not touched. Hands and forearms read pale.
+- **Bench:** 78 calls and ~327k tris in every look (unchanged). The p95 and shadow ms on this run are load-bound
+  (Mac load average 16 from other sessions), so they need a quiet re-run for task 8.
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf

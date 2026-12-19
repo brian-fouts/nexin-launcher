@@ -88,6 +88,13 @@ export function poolBrightness(x: number): number {
   if (x >= 1) return 0
   return Math.max(0, 1 - 0.6 * x * x) ** POOL_GAMMA * (1 - smooth(POOL_FADE, 1, x))
 }
+/** The night-vision pool (art 1.4b, step 11 task 1): the same pools at the same places and R as the human view, with
+ *  the firmer edge: flat to 0.68 R, then down to 0 at R (80% near 0.78 R, 20% near 0.92 R), no ring. */
+export const POOL_FIRM = [0.68, 1.0] as const
+export function poolBrightnessFirm(x: number): number {
+  if (x >= 1) return 0
+  return 1 - smooth(POOL_FIRM[0], POOL_FIRM[1], x)
+}
 /** The flicker factor at time t (s) for a torch of phase phi: brightness only (1 +- 6.5%). */
 export function poolFlicker(t: number, phi: number): number {
   const w = 2 * Math.PI
@@ -119,19 +126,21 @@ export interface GroundPools {
   gPoolTime: { value: number } // seconds
   gPoolScale: { value: number } // irradiance (linear) of brightness 1
   gPointScale: { value: number }
+  gPoolFirm: { value: number } // 0 the human view's soft pool, 1 the night vision's firm edge (poolBrightnessFirm)
+  gPoolWhite: { value: number } // share of white in the tint (keeps the lit meadow's saturation <= 0.50)
 }
 export function makePools(): GroundPools {
   return {
     gPoolPos: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector4(0, 0, 0, 0)) },
     gPoolK: { value: Array.from({ length: GROUND_POOLS }, () => new THREE.Vector2(0, 0)) },
-    gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 },
+    gPoolTime: { value: 0 }, gPoolScale: { value: 0 }, gPointScale: { value: 1 }, gPoolFirm: { value: 0 }, gPoolWhite: { value: POOL_WHITE },
   }
 }
 const glv = (css: string) => { const c = new THREE.Color(css), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return `(vec3(${c.r.toFixed(5)}, ${c.g.toFixed(5)}, ${c.b.toFixed(5)}) / ${l.toFixed(5)})` }
 const f2 = (v: number) => v.toFixed(3)
 /** GLSL: the uniforms and fangPoolLight(world position) -> linear irradiance; the same maths as the TS above. */
 export const POOL_GLSL = `uniform vec4 gPoolPos[${GROUND_POOLS}]; uniform vec2 gPoolK[${GROUND_POOLS}];
-uniform float gPoolTime, gPoolScale, gPointScale;
+uniform float gPoolTime, gPoolScale, gPointScale, gPoolFirm, gPoolWhite;
 vec3 fangPoolLight(vec3 wp) {
   float best = 0.0, bx = 0.0;
   float slow = 0.03 * sin(6.28319 * 0.7 * gPoolTime);
@@ -140,7 +149,8 @@ vec3 fangPoolLight(vec3 wp) {
     if (pp.w <= 0.0) continue;
     float x = length(wp.xz - pp.xz) / pp.w;
     if (x >= 1.0) continue;
-    float f = pow(max(0.0, 1.0 - 0.6 * x * x), ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x));
+    float f = mix(pow(max(0.0, 1.0 - 0.6 * x * x), ${f2(POOL_GAMMA)}) * (1.0 - smoothstep(${f2(POOL_FADE)}, 1.0, x)),
+      1.0 - smoothstep(${f2(POOL_FIRM[0])}, ${f2(POOL_FIRM[1])}, x), gPoolFirm);
     float ph = gPoolK[i].y;
     float fl = 1.0 + slow + 0.02 * sin(6.28319 * 7.3 * gPoolTime + ph) + 0.015 * sin(6.28319 * 11.1 * gPoolTime + 2.0 * ph);
     float v = gPoolK[i].x * f * mix(fl, 1.0, smoothstep(0.8, 0.9, x));
@@ -149,7 +159,7 @@ vec3 fangPoolLight(vec3 wp) {
   best = min(best, ${f2(POOL_CAP)});
   vec3 col = bx <= 0.5 ? mix(${glv(POOL_COLORS.centre)}, ${glv(POOL_COLORS.mid)}, bx / 0.5) : mix(${glv(POOL_COLORS.mid)}, ${glv(POOL_COLORS.rim)}, min(1.0, (bx - 0.5) / 0.4));
   col /= dot(col, vec3(0.2126, 0.7152, 0.0722)); // unit luminance: the tint never changes the brightness
-  col = mix(col, vec3(1.0), ${f2(POOL_WHITE)}); // on green grass the amber alone reads past saturation 0.50
+  col = mix(col, vec3(1.0), gPoolWhite); // on green grass the amber alone reads past saturation 0.50
   return gPoolScale * (best * best * best * best + 0.4 * best) / 1.4 * col; // poolLight
 }
 `
@@ -339,4 +349,29 @@ export function flameMaterial(): THREE.ShaderMaterial {
         gl_FragColor = vec4(col * body * 1.6 * fl * fOn, 1.0);
       }`,
   })
+}
+
+/** Night vision's albedo floor for vampires (step 11 task 2, art 1.4b/1.3 "never a black blob"): their cloth is near
+ *  black (linear albedo ~0.006), so in the vampire's own night vision a vampire in moonlight read as a black figure
+ *  (0.06 on screen). With uNvLift 1 (the night-vision grade's strength) dark albedo is lifted to d x NV_FLOOR.keep +
+ *  NV_FLOOR.add, never above what it was for light albedo: skin (~0.15) is untouched, cloth goes to ~0.03, so the
+ *  cloth stays darker than the pale head and hands. Albedo only: no emissive, no glow, no rim, no fresnel. */
+export const NV_FLOOR = { keep: 0.5, add: 0.03 }
+export type NvLiftU = { uNvLift: { value: number } }
+export const nvLifted = (d: number, k: number) => Math.max(d, d + (d * NV_FLOOR.keep + NV_FLOOR.add - d) * k)
+export function addNvFloor(m: THREE.Material, u: NvLiftU): THREE.Material {
+  if (m.userData.fangNvFloor) return m
+  m.userData.fangNvFloor = true
+  const prev = m.onBeforeCompile.bind(m), key = m.customProgramCacheKey.bind(m)
+  m.onBeforeCompile = (sh, r) => {
+    prev(sh, r)
+    Object.assign(sh.uniforms, u)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNvLift;')
+      .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb = max(diffuseColor.rgb, mix(diffuseColor.rgb, diffuseColor.rgb * ${NV_FLOOR.keep.toFixed(3)} + vec3(${NV_FLOOR.add.toFixed(4)}), uNvLift));`)
+  }
+  m.customProgramCacheKey = () => key() + '|fang-nvfloor'
+  m.needsUpdate = true
+  return m
 }

@@ -4,6 +4,7 @@
 // CDP, and prints the real frame's renderer.info (draw calls, triangles, programs) and frame times. Exits non-zero
 // when a limit fails. No dependencies: CDP over --remote-debugging-pipe, under scripts/harness.sh.
 //
+// --marks out.json: every torch pool's centre and rim point on the canvas (step 11 review overlay).
 // --pools (with --shot, a bench URL with &torches=1): torch 0's ground pool measured on the screenshot against the
 // art-director's firelight targets (6a): sRGB luma per ring (median over 24 bearings, 3x3 px) and the saturation inside.
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
@@ -30,6 +31,9 @@ const dpr = Number(arg("dpr", 1)), shot = arg("shot", null), pools = flag("pools
 export const POOL_TARGETS = [["hot spot (d <= 1.5 m)", [0.1, 0.15], 0.62, 0.70], ["0.5 R", [0.5], 0.40, 0.46], ["0.9 R", [0.9], 0.17, 0.21],
   ["just outside R", [1.03, 1.08], 0.08, 0.12]];
 export const POOL_MAX_SAT = 0.5;
+/** Night vision's pools (step 11 task 1, art 1.4b): warm and bright, flat to ~0.6 R, the firmer edge, moonlit past R. */
+export const POOL_TARGETS_NV = [["hot spot (d <= 1.5 m)", [0.1, 0.15], 0.60, 0.80], ["0.5 R", [0.5], 0.60, 0.80], ["0.9 R", [0.9], 0.24, 0.5],
+  ["just outside R", [1.03, 1.08], 0.17, 0.26]];
 
 /** A PNG (8-bit RGB/RGBA, non-interlaced, as Chrome's screenshots) to { w, h, px(x, y) -> [r, g, b] 0..1 }. */
 export function decodePng(buf) {
@@ -55,13 +59,13 @@ export function decodePng(buf) {
 }
 
 /** The pool checks from a decoded screenshot and the page's probe points ([d / R, bearing, css x, css y]). */
-export function poolChecks(png, probe) {
+export function poolChecks(png, probe, side = 0) {
   const luma = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b;
   const sat = ([r, g, b]) => { const mx = Math.max(r, g, b); return mx > 0 ? (mx - Math.min(r, g, b)) / mx : 0; };
   const at = (cx, cy) => { const c = [0, 0, 0]; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) png.px(Math.round(cx * probe.dpr) + dx, Math.round(cy * probe.dpr) + dy).forEach((v, j) => (c[j] += v / 9)); return c; };
   const inView = probe.pts.filter(([, , x, y]) => x >= 2 && y >= 2 && x * probe.dpr < png.w - 2 && y * probe.dpr < png.h - 2);
   const med = (v) => { const o = [...v].sort((a, b) => a - b); return o.length ? o[Math.floor(o.length / 2)] : NaN; };
-  const checks = POOL_TARGETS.map(([label, rings, min, max]) => {
+  const checks = (side === 1 ? POOL_TARGETS_NV : POOL_TARGETS).map(([label, rings, min, max]) => {
     const v = med(inView.filter(([x]) => rings.includes(x)).map(([, , x, y]) => luma(at(x, y))));
     return { p: "6a", label: `pool luma ${label}`, value: Math.round(v * 1000) / 1000, max: `${min}-${max}`, ok: v >= min && v <= max };
   });
@@ -70,7 +74,8 @@ export function poolChecks(png, probe) {
   if (process.env.POOL_RINGS) for (const r of [0.5, 0.9, 1.08]) console.log(`ring ${r}: ` + inView.filter(([x]) => x === r).map(([, a, x, y]) => `${a}:${luma(at(x, y)).toFixed(2)}`).join(" "));
   const inside = inView.filter(([x]) => x < 1).map(([, , x, y]) => sat(at(x, y)));
   const s = inside.reduce((a, x) => a + x, 0) / Math.max(1, inside.length);
-  checks.push({ p: "6a", label: "pool mean saturation inside R", value: Math.round(s * 1000) / 1000, max: POOL_MAX_SAT, ok: s <= POOL_MAX_SAT });
+  if (side !== 1) checks.push({ p: "6a", label: "pool mean saturation inside R", value: Math.round(s * 1000) / 1000, max: POOL_MAX_SAT, ok: s <= POOL_MAX_SAT });
+  else checks.push({ p: "1.4b", label: "pool mean saturation inside R (night vision: warm, the only saturated colour)", value: Math.round(s * 1000) / 1000, max: ">= 0.25", ok: s >= 0.25 });
   return checks;
 }
 
@@ -133,6 +138,8 @@ async function main() {
   const png = shot || pools ? Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64") : null;
   if (shot) writeFileSync(shot, png);
   const probe = pools ? await evalJs("window.__fangPoolProbe ? window.__fangPoolProbe() : null") : null;
+  // --marks out.json: every torch pool's centre and rim point on the canvas (the review's side-by-side overlay, never in the game)
+  if (arg("marks", null)) writeFileSync(arg("marks"), JSON.stringify(await evalJs("window.__fangPoolMarks ? window.__fangPoolMarks() : null")));
   if (probe && shot) writeFileSync(shot.replace(/\.png$/, "") + "-probe.json", JSON.stringify(probe)); // the measured points (review overlays)
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
@@ -140,7 +147,7 @@ async function main() {
     calls: mean((x) => x.calls), triangles: mean((x) => x.triangles), programs: samples.at(-1)?.programs ?? 0, shadow };
   const checks = LIMITS.map(([p, label, f, max]) => ({ p, label, value: f(r), max, ok: f(r) <= max }));
   checks.push({ p: "B1", label: "page errors (console.error, exceptions)", value: errors.length, max: 0, ok: errors.length === 0 });
-  if (pools) checks.push(...(probe ? poolChecks(decodePng(png), probe) : [{ p: "6a", label: "pool probe (bench page)", value: "missing", max: "-", ok: false }]));
+  if (pools) checks.push(...(probe ? poolChecks(decodePng(png), probe, Number(arg("side", 0))) : [{ p: "6a", label: "pool probe (bench page)", value: "missing", max: "-", ok: false }]));
   for (const e of errors.slice(0, 5)) console.error(`page error: ${e}`);
   if (flag("json")) console.log(JSON.stringify({ result: r, checks }));
   else { console.log(r); for (const c of checks) console.log(`${c.ok ? "ok  " : "FAIL"} ${c.p} ${c.label}: ${c.value} (max ${c.max})`); }
