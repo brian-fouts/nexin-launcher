@@ -2985,6 +2985,54 @@ whenever he does actions".
      shows an upright walk.
   9. The axe reads as a thick wedge with a curved edge from side, front and game camera, in walk, chop and attack.
 
+**F8/F9 girl review (art-director, 2026-12-19, main ef10c2ec + 5784b83c, not deployed; stills `scratchpad/f8/rev/*.png`,
+4 frames x side/front per clip): FAIL fix=artist.**
+- **Missing loads (blockers):**
+  - `carry_berries`: no basket in any frame (1, 6, 11, 16; side or front). The left hand hangs open at the hip. The
+    owner's ask was literally "walking with a basket". Show the basket on the hip or held in front (brief step 2).
+  - `carry_meat`: no carcass in any frame. Both hands are held empty in front of the chest. Show the carcass across
+    both shoulders, hands on its legs.
+  - Check that both props exist in the girl's GLB, and that their `prop_*` bones are keyed to scale 1 in these clips.
+- **carry_wood:** reads as carried on the shoulder. But the load is three pale square-section beams with flat grey
+  ends, like sawn timber, not a bark log (brief 5: one log, 0.25 m thick, bark texture). Fix it with the loads.
+- **carry_stone:** the block is held out at arm's length in front of the chest (side 1, 6, 11, 16), not hugged at the
+  chest with the elbows out. Move it in against the chest. No weight shows otherwise.
+- **carry_water:** bucket hangs on a straight right arm and clears the skirt in all 8 frames. PASS on the stills; the
+  measured 2.1-2.6 cm is accepted.
+- **fill:** bucket outside the skirt in every frame; measured 2.3 cm. PASS.
+- **hit:** both boots stay on the feet in all 8 frames, so the shoe left behind is fixed (≤ 3.1 cm past the hem).
+  - Front frames 12 and 20 show a small dark notch at the lower left of the hem. Confirm it is the boot toe, not a
+    hole.
+- **attack:** the axe head is still a flat dark plate with a notch (36-front, 45-side). That is the F9 axe-head rule
+  (a thick wedge with a curved edge); the girl's axe is included.
+- **Gait:**
+  - The stills show a walk stride. The trailing boot lies flat behind with the toe pointing back (side 1 and 11):
+    roll it onto the toe at push-off.
+  - The numbers (0.70 m x 3 steps/s, 2.20 m/s planted, no flight, bob 4.8 cm) fit the brief.
+  - **Motion is not reviewed yet.** These are stills. Next round, record with `scripts/art-motion.py --base
+    http://localhost:5173` (or the artist's own art-motion run), every carry_* side/front/game. I can FAIL from
+    stills but cannot PASS motion from them.
+- **Ruling on the girl's leg numbers (F9):**
+  - Acceptable for this ship, on two conditions:
+    - no clip is worse than live (attack 22% → 36% game is better);
+    - the integrity check stays at zero.
+  - Reason: the owner's "beads on a string" was the man's bare trouser legs. Hers are mostly under the ankle-length
+    skirt.
+  - Follow-up step **F9-G**, after the man's new-body look checkpoint:
+    - measure her again from the game camera;
+    - if run, fill or attack show visible bead legs or ankles below the hem, she moves to the same realistic female
+      base the man's rebuild sets up;
+    - until then, re-posing the feet in run/fill/attack is allowed if it lifts those rows to ≥ 75%.
+  - Not a blocker for F8.
+- **To ship F8 now:**
+  1. basket in carry_berries;
+  2. carcass in carry_meat;
+  3. one bark log in carry_wood;
+  4. stone hugged at the chest;
+  5. axe head as a wedge;
+  6. the hit hem notch explained;
+  7. a motion recording of every carry_*.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
