@@ -55,6 +55,14 @@ describe('sound catalogue', () => {
     for (const s of SOUNDS.filter((x) => /^(sk2|ice)_/.test(x.file) && !/Epidemic/.test(x.source))) expect(ids).toContain(s.id)
   })
 
+  it('Een has shipped: its 7 een_* sounds show under the Een group, none says "coming soon" (live check 2026-12-20)', () => {
+    const een = SOUNDS.filter((s) => s.file.startsWith('een_'))
+    expect(een.length).toBe(7)
+    const group = groupByGame().find((g) => g.game === 'Een')!
+    expect(group.sounds.map((s) => s.id).sort()).toEqual(een.map((s) => s.id).sort())
+    for (const s of SOUNDS) expect(s.usedFor).not.toMatch(/coming soon/i)
+  })
+
   it('CC BY sounds are only ever ones marked "To be replaced"', () => {
     for (const s of SOUNDS.filter((x) => /\bCC BY\b/.test(x.source))) expect(s.replace).toBeTruthy()
   })

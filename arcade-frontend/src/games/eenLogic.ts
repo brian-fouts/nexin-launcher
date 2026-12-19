@@ -341,3 +341,23 @@ export class RenderGate {
     return go;
   }
 }
+
+/** Fits one line of placard text into `maxW` px: the largest size of `sizes` (biggest first) that fits whole, else the
+ *  smallest size with the text cut and an ellipsis. `measure(text, px)` is the text's width at that font size.
+ *  (Live check 2026-12-20: "Rusty (bot) 6 cards" on one line was cut off; the placard now has two lines.) */
+export function fitPlacardLine(text: string, maxW: number, sizes: readonly number[], measure: (t: string, px: number) => number): { text: string; px: number } {
+  for (const px of sizes) if (measure(text, px) <= maxW) return { text, px };
+  const px = sizes[sizes.length - 1];
+  let shown = text;
+  while (shown.length > 1 && measure(shown + "…", px) > maxW) shown = shown.slice(0, -1);
+  return { text: shown.trimEnd() + "…", px };
+}
+
+/** A placard's two lines: the name on top, the card count below, each fitted to the placard's inner width. */
+export const PLACARD_NAME_SIZES = [17, 16, 15, 14, 13, 12] as const, PLACARD_COUNT_SIZES = [14, 13, 12] as const;
+export function placardLines(name: string, n: number, maxW: number, measure: (t: string, px: number) => number) {
+  return {
+    name: fitPlacardLine(name, maxW, PLACARD_NAME_SIZES, measure),
+    count: fitPlacardLine(n === 1 ? "1 card" : `${n} cards`, maxW, PLACARD_COUNT_SIZES, measure),
+  };
+}

@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { spriteJsonUrl } from "../spriteVersion";
 import { ATLAS_JSON, CARD_H, CARD_W, cardUv, type Atlas } from "./eenAtlas";
-import { drawOrder, linearDim, type Card, type Placard, type Pose, type Tweens } from "./eenLogic";
+import { drawOrder, linearDim, placardLines, type Card, type Placard, type Pose, type Tweens } from "./eenLogic";
 
 export const CARD_VERT = `
 attribute vec4 iUv; attribute vec2 iFx; varying vec2 vUv; varying vec2 vFx;
@@ -36,12 +36,14 @@ export function paintPlacard(c: HTMLCanvasElement, name: string, n: number) {
   const g = c.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, W, H);
   g.fillStyle = "#26221f"; g.beginPath(); g.roundRect(1, 1, W - 2, H - 2, 6); g.fill();
   g.strokeStyle = "#b08a4a"; g.lineWidth = 2; g.stroke();
-  g.fillStyle = "#efe4cc"; g.font = "600 17px Georgia, 'Times New Roman', serif"; g.textBaseline = "middle";
-  g.textAlign = "left";
-  let shown = name;
-  while (shown.length > 1 && g.measureText(shown).width > W - 100) shown = shown.slice(0, -1);
-  g.fillText(shown === name ? name : shown + "…", 12, H / 2);
-  g.textAlign = "right"; g.fillText(n === 1 ? "1 card" : `${n} cards`, W - 12, H / 2);
+  g.fillStyle = "#efe4cc"; g.textBaseline = "middle"; g.textAlign = "center";
+  const font = (px: number, w: number) => `${w} ${px}px Georgia, 'Times New Roman', serif`;
+  const measure = (w: number) => (t: string, px: number) => { g.font = font(px, w); return g.measureText(t).width; };
+  // two lines (name, then card count) so a bot's name and its count both fit (live check 2026-12-20)
+  const lines = placardLines(name, n, W - 16, (t, px) => measure(600)(t, px));
+  const count = placardLines(name, n, W - 16, (t, px) => measure(400)(t, px)).count;
+  g.font = font(lines.name.px, 600); g.fillText(lines.name.text, W / 2, H * 0.34);
+  g.fillStyle = "#cdbf9f"; g.font = font(count.px, 400); g.fillText(count.text, W / 2, H * 0.72);
 }
 /** A placard mesh lying on the table (never a DOM box over it). */
 export function placardMesh(name: string, n: number, scale: number) {

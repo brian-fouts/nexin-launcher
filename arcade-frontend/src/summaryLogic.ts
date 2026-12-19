@@ -13,7 +13,8 @@ export interface SummaryTeam { name: string; won: boolean; draw?: boolean; castl
 /** A team's heading and its class: winners, defeated, or a draw for both teams (owner 2026-12-10, Castle Squabble:
  *  at the time limit "the game ends in a draw"). */
 export function teamHeading(t: SummaryTeam): { text: string; cls: string } {
-  const what = `${t.name} (${t.note ?? `castle ${t.castle}`})`;
+  const detail = t.note ?? (t.castle != null ? `castle ${t.castle}` : "");
+  const what = detail ? `${t.name} (${detail})` : t.name; // no empty brackets (Een's "The rest", live check 2026-12-20)
   if (t.draw) return { text: `🤝 Draw: ${what}`, cls: "draw" };
   return t.won ? { text: `🏆 Winners: ${what}`, cls: "won" } : { text: `Defeated: ${what}`, cls: "lost" };
 }

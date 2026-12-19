@@ -61,7 +61,10 @@ export const UPDATES: Record<string, Updates> = {
   },
   Een: {
     next: [],
-    new: [{ date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] }],
+    new: [
+      { date: '2026-12-20', items: ['Bots play slower, easier to follow', 'Name plates show name and cards'] },
+      { date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] },
+    ],
   },
   'Of Fire and Fang': {
     next: ['Vampire wings by level', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],

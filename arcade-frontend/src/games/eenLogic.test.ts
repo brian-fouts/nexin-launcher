@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { CARD_H, CARD_W, INDEX_STRIP } from "./eenAtlas";
 import {
+  fitPlacardLine, placardLines, PLACARD_NAME_SIZES,
   RenderGate, TWEEN_MS, Tweens, cardName, drawOrder, linearDim, clickInput, corners, fxSound, fxText, hudModel, keyInput, sceneLayout,
   secondsLeft, sortHand, viewKey, type EenView,
 } from "./eenLogic";
@@ -263,5 +264,31 @@ describe("bench script (F6 scene, step 6 motion review)", () => {
     expect(s.some((x) => x.view.stack === 4)).toBe(true);
     expect(s.some((x) => x.view.top === "w_m")).toBe(true);
     for (const x of s) expect(x.view.pile).toBeGreaterThan(8); // the draw pile always shows (review images)
+  });
+});
+
+describe("Een placard text fits (live check 2026-12-20: 'Rusty (… 6 cards' was cut off)", () => {
+  // a serif-ish width: 0.55 em per character
+  const measure = (t: string, px: number) => t.length * px * 0.55;
+  const inner = 168 - 16; // PLACARD_W (eenTable.ts) less the 8 px margins
+  it("a bot's full name and its card count both fit, on two lines", () => {
+    const l = placardLines("Rusty (bot)", 6, inner, measure);
+    expect(l.name.text).toBe("Rusty (bot)");
+    expect(l.count.text).toBe("6 cards");
+    expect(measure(l.name.text, l.name.px)).toBeLessThanOrEqual(inner);
+    expect(measure(l.count.text, l.count.px)).toBeLessThanOrEqual(inner);
+  });
+  it("a longer name shrinks the font before cutting it", () => {
+    const name = "Sprocket (bot) Jr"; // too wide at 17 px, fits smaller
+    const l = placardLines(name, 25, inner, measure);
+    expect(l.name.text).toBe(name);
+    expect(l.name.px).toBeLessThan(17);
+    expect(measure(l.name.text, l.name.px)).toBeLessThanOrEqual(inner);
+  });
+  it("a name too long for the smallest size is cut with an ellipsis and still fits", () => {
+    const l = fitPlacardLine("A very long player name indeed", inner, PLACARD_NAME_SIZES, measure);
+    expect(l.text.endsWith("…")).toBe(true);
+    expect(l.px).toBe(12);
+    expect(measure(l.text, l.px)).toBeLessThanOrEqual(inner);
   });
 });
