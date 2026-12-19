@@ -542,15 +542,16 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
     def _move(self, u, dt):
         if u.act is not None and u.act[0] == "drag":
             return  # N16: a dragging vampire moves with its body in fang_vampire._drag_tick
+        carrying = fang_village.CARRYING <= u.state < fang_village.WORKING
         if not (u.mx or u.my):
-            if u.state == 1:
-                u.state = 0
+            if u.state == 1 or carrying:
+                u.state = 0  # standing (a path request's wait too): idle, never a carry walk in place
             return
         v = fang_maps.unit_speed(u.base, self.speed) * u.mult * dt
         nx, ny = u.x + u.mx * v, u.y + u.my * v
         u.a = math.degrees(math.atan2(u.my, u.mx))
-        if u.state not in (3,) and u.state < fang_village.CARRYING:
-            u.state = 1
+        if (u.state not in (3,) and u.state < fang_village.CARRYING) or (carrying and not u.carry):
+            u.state = 1  # a carry state always has a load (an empty walker walks)
         if self.posts:
             nx, ny = self._round_posts(u.x, u.y, nx, ny)
         if self.nav.rocks:
@@ -566,6 +567,8 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
             u.y = ny
         else:
             u.goal = None  # blocked: a wanderer picks a new goal
+            if carrying:
+                u.state = 0  # stuck in place: idle, not a carry walk
 
     def on_phase(self, was, now):
         """Torches at dusk, upkeep at dawn (fang_village); a starving vampire dies at dawn, a bot-run village goes in

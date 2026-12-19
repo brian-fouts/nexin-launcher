@@ -1072,6 +1072,7 @@ class Village:
             self.res[FOOD_OF[k]] += n
             u.carry = None
             u.work = 0.0
+            u.state = 1  # the load is down: it walks back to work empty (a carry state always has a load)
         else:
             u.state = CARRYING + LOADS.index(u.carry[0])
 

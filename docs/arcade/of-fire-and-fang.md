@@ -2957,6 +2957,10 @@ F4. **Villager chop and fill legs fixed (17a6efea, 7d922f12).** `chop` (today a 
     cto RV6: the trees' sides (static checks, which sides crowd which) are built at begin for every wood node and
     cached per process by map hash; the pick is once per nav_version for the full list, cell lookups only (~0.1 ms a
     node), so a nav-bump tick with 48 woodcutters stays <= 2x the steady median (test).
+    *Server fix (owner 2026-12-19, "the carrying animations walk in place"):* a delivered load set no state, so 35-40%
+    of carry-state walking was empty workers walking back at full speed. Now a dropped load resets to the walk (1),
+    `_move` keeps a carry state (10-14) only with a load and turns a standing or blocked carrier idle (0). Seeded 4 min
+    of day 1: 0 empty and 0 standing carry ticks (was 6210 and 28 of 17726); the stock is identical.
 F5. **Villager dress holds its shape in every action (cb7fcb8e).** `fang-worker-girl`: skirt re-weighting or at
     most 5 baked skirt helper bones (≤ 70 bones per skeleton), in the same mesh; no runtime cloth, spring bone or
     physics, no per-frame CPU work (CA2, CA4), so the dress never folds through the legs, splits, or spikes in any clip (idle, walk, run,

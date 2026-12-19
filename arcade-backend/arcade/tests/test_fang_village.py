@@ -92,6 +92,24 @@ def test_villagers_soldiers_stock_and_cap_scale_with_the_seats(h, v):
     assert g.storehouses() and sum(1 for b in g.buildings.values() if b.kind == "torch") == fang.starter_torches(g.s0)
 
 
+def test_a_carry_state_always_has_a_load_and_never_walks_in_place():
+    """Owner 2026-12-19 ("the carrying animations walk in place"): a delivered load resets the walker to the plain walk,
+    a carry state (10-14) always has a load, and a carrier standing still (a path request's wait, a blocked step) is
+    idle. Seeded 4 min of day 1: no carry-state tick without a load or without a step; the stock is unchanged."""
+    g = game()
+    carry = empty = still = 0
+    for _ in range(int(240 / 0.05)):
+        was = {u.uid: (u.x, u.y) for u in g.units.values()}
+        g.step(0.05)
+        for u in g.units.values():
+            if u.alive and fv.CARRYING <= u.state < fv.WORKING:
+                carry += 1
+                empty += not u.carry
+                still += was.get(u.uid) == (u.x, u.y)
+    assert carry > 1000 and empty == 0 and still == 0, (carry, empty, still)
+    assert g.res["wood"] > 200 and g.res["water"] > 2 * fv.UPKEEP["water"]  # they still gather and deliver
+
+
 def test_gather_trip_math_against_the_numbers_table():
     """N3 rates: a load of 6, 5 s at the node, out at 3 m/s, home at x0.7 (2.1 m/s); within 3% of the table."""
     assert fv.CARRY == 6 and fv.CARRY_MULT == 0.7
@@ -189,8 +207,9 @@ def test_a_hunter_kills_an_animal_butchers_it_and_carries_12_food_home_at_carry_
     before, food = len(herd_units(g, 0)), g.res["food"]
     assert run(g, 120, dt=0.1, until=lambda: w.carry is not None)
     assert w.carry == ("meat", fv.ANIMAL_FOOD) and len(herd_units(g, 0)) == before - 1
-    g.step(0.05)
-    assert w.mult == pytest.approx(fv.CARRY_MULT) and w.state == fv.CARRYING + fv.LOADS.index("meat")
+    # its path home comes within a tick or two (it stands idle while it waits, never a carry walk in place)
+    assert run(g, 1.0, dt=0.05, until=lambda: w.state == fv.CARRYING + fv.LOADS.index("meat"))
+    assert w.mult == pytest.approx(fv.CARRY_MULT)
     assert run(g, 120, dt=0.1, until=lambda: g.res["food"] > food)
     assert g.res["food"] == food + fv.ANIMAL_FOOD == food + 12 and w.carry is None
     assert w.job[0] == "hunt"  # and goes back for the next one
