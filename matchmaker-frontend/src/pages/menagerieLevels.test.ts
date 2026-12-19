@@ -17,8 +17,7 @@ describe('Menagerie: Castle Squabble units at L1/L4/L7/L10', () => {
       expect(c, id).toBeTruthy()
       expect(hasLevels(c), id).toBe(true)
       // levels approved; the archer waits only for her new arrow (Shroom World step 8, 2026-12-14)
-      if (id === 'archer') expect(c.review?.[0] ?? '', id).toMatch(/^new arrow/)
-      else expect(c.review, id).toBeUndefined()
+      expect(c.review, id).toBeUndefined() // archer: owner OK 2026-12-19 (e939819f)
     }
   })
 

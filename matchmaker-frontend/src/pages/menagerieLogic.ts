@@ -55,23 +55,6 @@ export const LOOK_CHECKPOINTS: Record<string, string> = {
   'fang-vampire-s3': 'Of Fire and Fang W3a vampire wings look check (static, idle, walk, run); TEMPORARY: W3b adds every S1 clip and the wing attacks and deletes this entry',
 }
 
-/** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
-/** What each 1.0 s attack loop shows (art-director die + attack ruling, 2026-12-18). */
-const FANG_ATTACK_REVIEW: Record<BeastKind, string> = {
-  bear: 'attack: rakes forward and down with a forepaw',
-  boar: 'attack: tusks sweep up and across, side to side',
-  wolf: 'attack: rears up and bites at the throat',
-}
-const FANG_BEAST_REVIEW: Record<BeastKind, string[]> = {
-  bear: ['big dark brown bear that looks heavy'],
-  boar: ['wedge snout, shoulder hump and tusks curving up', 'never looks like a small bear'],
-  wolf: ['grey with a darker back, paler belly and legs', 'long low body and a bushy tail'],
-}
-/** What every Of Fire and Fang creature shows besides its look and attack. */
-const FANG_GETUP_REVIEW = 'Get up (roll): from Lie pushes straight up; from Sleep rolls belly down first'
-// (owner 2026-12-19: "the wolf looks dead when lying")
-const WOLF_LIE_SLEEP_REVIEW = 'Lie: sphinx, looks round / Sleep: curled in a ring, nose to tail'
-const FANG_BEAST_COMMON = ['Enchanted: darker and greyer, dull red eyes', 'dies and lies down on its side, flat on the ground', 'gets up by rolling upright, then pushing up']
 
 export type Creature = {
   id: string
@@ -163,7 +146,7 @@ const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
 
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: ['new arrow: small barred grey-brown feathers', 'no red on the arrow'], moves: { shoot: { clip: 'shoot', start: 0.9, warp: ARCHER_WARP }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: ARCHER_WARP } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, /* owner OK 2026-12-19 (e939819f) */ moves: { shoot: { clip: 'shoot', start: 0.9, warp: ARCHER_WARP }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: ARCHER_WARP } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
@@ -231,7 +214,8 @@ export const CHARACTERS: Creature[] = [
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
     review: ['legs keep their shape when building, butchering, mining and swinging the axe', 'walks forward while carrying, no stepping in place', 'axe stays in hand, arm clear of head'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
-    review: ['dress no longer clips through ground when filling bucket', 'dress stays above ground when kneeling or lying'], labels: FANG_WORK },
+    // owner OK 2026-12-19 (29cf3f5d)
+    labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
   // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
   // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).
@@ -249,8 +233,8 @@ export const CHARACTERS: Creature[] = [
   // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
   // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
   ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,
-    // boar and bear: owner OK 2026-12-19 (Lie / Sleep / get-up included), no longer flagged
-    ...(k === 'wolf' ? { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k], WOLF_LIE_SLEEP_REVIEW, FANG_GETUP_REVIEW] } : {}) })),
+    // boar, bear and wolf: owner OK 2026-12-19 (wolf: 1d84f9b0), no longer flagged
+  })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
