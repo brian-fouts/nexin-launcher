@@ -4420,6 +4420,23 @@ Evidence: `/Users/bfouts/nexin-review/f2b-soldier/v47/ad-review/` (`shoulder-res
 - Staged (not pinned): `scratchpad/stage51-mm`, `scratchpad/stage51-arc`. Recordings:
   `/Users/bfouts/nexin-review/f2b-soldier/v51/axe/` (side, front, game camera).
 
+**Art-director review of v51 (2026-12-19, own local build, muted Chrome; v51 filmed against the pinned v40 on a second
+local server): PASS (pending owner).** Evidence: `/Users/bfouts/nexin-review/f2b-soldier/v51/ad-review/`.
+- Axe chop shoulder, 0.87-1.13 s: solid now. Front: the right upper arm stays out to the side with a round deltoid
+  over it; the flat square shelf of v47 is gone. Game camera from behind (0.80-1.27 s): both shoulders full and round
+  through the top and the downswing. The left shoulder at 80% (1.10 s, left arm reaching over to the haft) shows
+  only as the gambeson's padded corner, the same corner it has at rest; nothing an owner would call collapsed.
+  **80% accepted for this frame.** The chop still reads heavy and committed (lunge, coil, laid back over the
+  shoulder, fast downswing to shin height in front, low follow-through), and the rise and lay-back are one arc now.
+- Bow, sword, pike against v40 (attack and walk; front and game cameras, same frames side by side): bow shot and
+  walk the same, the drawing shoulder a little fuller; sword slash and guard the same; pike thrust better (the left
+  shoulder at the chamber is round where v40 flattened it), pike walk the same. Nothing worse, nothing the owner
+  would notice apart from slightly fuller shoulders.
+- Right-hand jitter in `attack_axe` from 0.97 s: not visible. Frames 0.93-1.20 s show the hands going steadily down
+  in front, side and game views. Smooth it at the next re-key if convenient; don't hold the pin for it.
+- Gate: excuse exactly these clips at their measured worst values, nothing lower: axe chop left 80%, bow shot right
+  79%, sword slash right 83%, pike thrust left 84%, guard 84.9%. Every other clip stays at 85%.
+
 ## 9. Animation state graphs: transition audit and AS5 brief
 
 ### AS transitions
