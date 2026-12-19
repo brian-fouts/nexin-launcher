@@ -1,6 +1,6 @@
 {
- "image": "shop-745cb047.png",
- "width": 640,
+ "image": "shop-e64d247a.png",
+ "width": 768,
  "height": 960,
  "frames": {
   "wall": {
@@ -140,6 +140,42 @@
    "y": 800,
    "w": 160,
    "h": 160
+  },
+  "portrait-worker": {
+   "x": 640,
+   "y": 0,
+   "w": 128,
+   "h": 128
+  },
+  "portrait-worker-girl": {
+   "x": 640,
+   "y": 128,
+   "w": 128,
+   "h": 128
+  },
+  "portrait-soldier-bow": {
+   "x": 640,
+   "y": 256,
+   "w": 128,
+   "h": 128
+  },
+  "portrait-soldier-sword": {
+   "x": 640,
+   "y": 384,
+   "w": 128,
+   "h": 128
+  },
+  "portrait-soldier-axe": {
+   "x": 640,
+   "y": 512,
+   "w": 128,
+   "h": 128
+  },
+  "portrait-soldier-pike": {
+   "x": 640,
+   "y": 640,
+   "w": 128,
+   "h": 128
   }
  }
 }
