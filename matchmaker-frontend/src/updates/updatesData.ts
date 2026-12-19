@@ -20,6 +20,7 @@ export const UPDATES: Record<string, Updates> = {
       'New game: Een',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
+      'Deeper, fuller sounds in every game',
     ],
     new: [
       { date: '2026-12-19', items: ['Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum', 'Menagerie: archer volley, boar and bear rest'] },
@@ -73,7 +74,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: [],
+    next: ['Fuller build, swing and coin sounds'],
     new: [
       { date: '2026-12-19', items: ['Gunshot tower sound'] },
       { date: '2026-12-14', items: ['Nicer ground around the bases', 'Map fills the whole screen'] },
@@ -88,7 +89,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bounty Hunters': {
-    next: [],
+    next: ['Fuller coin, cloak and decoy sounds'],
     new: [
       { date: '2026-12-19', items: ['New heal sound', 'Heal sound: no more pop'] },
       { date: '2026-12-17', items: ['Starts from the lobby; join anytime'] },
@@ -100,7 +101,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['Fuller swap, splinter and coin sounds'],
     new: [
       { date: '2026-12-19', items: ['New flag-taken sound', 'New flag-returned sound', 'Cork sound gone: fiery power-up', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
@@ -123,7 +124,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Skimmer Skirmish': {
-    next: [],
+    next: ['Deeper laser pews and ship sounds'],
     new: [
       { date: '2026-12-19', items: ['New missile, grenade and bouncy laser sounds', 'New hit, score and respawn sounds'] },
       { date: '2026-12-17', items: ['Softer sounds; every special weapon heard'] },
@@ -150,7 +151,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: ['Stronger single-shot castle gun'],
+    next: ['Stronger single-shot castle gun', 'Fuller build, coin, swing, harpy sounds'],
     new: [
       { date: '2026-12-19', items: ['Seat bots yourself, up to 10 players', 'Sell buildings for half (not Banks)', 'No circles under units', 'Deeper magic sound, no zap'] },
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
@@ -177,7 +178,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: [],
+    next: ['Fuller chomp, snag and headshot sounds'],
     new: [
       { date: '2026-12-19', items: ['New throw, death, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
@@ -201,7 +202,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: [],
+    next: ['Fuller checkpoint, revive and pickup sounds'],
     new: [
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'] },
@@ -211,7 +212,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: [],
+    next: ['Fuller checkpoint, revive and treasure sounds'],
     new: [
       { date: '2026-12-19', items: ['Deeper teleport sound'] },
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
@@ -222,7 +223,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   "Texas Hold'em": {
-    next: [],
+    next: ['Heavy clay chips, fuller card sounds'],
     new: [
       { date: '2026-12-19', items: ['New blinds level-up sound'] },
       { date: '2026-12-13', items: ['Messages moved off the table'] },
@@ -231,7 +232,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: [],
+    next: ['Fuller build, frost, oil, countdown sounds'],
     new: [
       { date: '2026-12-19', items: ['War drum waves', 'Tesla tower fires laser pews', 'Even deeper anvil clang'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
