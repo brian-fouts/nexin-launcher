@@ -3467,7 +3467,10 @@ W5. **Wing attacks** (game-dev; arcade-backend arcade-frontend). `fang_vampire.p
     - cto WC2 (Pi 5, lab-node-1, Python 3.13, the same code): T1 max load with the wings on and 3 L7 vampires kept on
       villagers pressing strike and sweep every tick: tick median 6.35 ms (the same harness with the wings off 6.18 ms;
       plain T1 4.77 ms), budget 10 ms. Test: `test_fang_wings.py` max-load tick (2x the Pi budget; wings vs off).
-    - cto WC3: renderer.info with 3 S3 vampires: see the next note (bench `&vamps=3&s3=3&villagers=12`).
+    - cto WC3 (local, art.lock's pinned art, muted headless Chrome, 1280x800, 4x throttle, night village, 12
+      villagers, `fang-bench.mjs` `&vamps=3&s3=3&villagers=12`; fang-vampire-s3 loaded: `ready`): 82 draw calls,
+      336k triangles; shadow pass 29 calls / 113k triangles / 2.0 ms (budgets 120 / 400k; 60 / 150k / 2.5 ms). Same
+      scene with S1 vampires: 82 / 332k, shadow 29 / 110k. Two of the three on the 18 m ring were on screen.
     - Server (N15): strike = foe nearest within 2.2 m, sweep = every foe within 2.2 m and ±90° of facing; each 0.5 D
       (x0.5 starving, x0.85 on a sword via `hurt`), lands 0.5 s x f after the press; cooldowns 4 / 10 s x f from the
       press; no building damage; a reach-blocked foe is out of reach. Refusals (level, channelling, busy claws, no
@@ -3759,7 +3762,9 @@ AS6. **Art review** (art-director; -). Live in the Menagerie, motion not stills,
     on the frame of the swap. Now `drainProbe` (fangBodies) compiles a skinned copy wearing the drained copies, once
     per body kind (model, dyed or not, pool-lit or not) when its first actor is made (`warmDrain`, match load), the
     neck stain's program with it; the swap at the drain then finds every program built. Bench: `fang-bench.mjs` with
-    `&villagers=12&drainAt=300` prints programs per second and the longest frame across the drain (numbers below).
+    `&villagers=12&drainAt=300` prints programs per second and the longest frame across the drain: 12 villagers
+    drained at once, programs 41 every second before and after (no compile), longest frame 67 ms at 4x throttle
+    (one frame; ~17 ms unthrottled) against 17 ms without a drain. Was a 0.5-0.7 s freeze.
     (2) Menagerie victim snap at the rise: when the drink's end came before the rise and he stood > 0.3 m off, the
     rise placed a fresh body (full colour, a few cm over). `feed-rise` now always continues the fed body, its drain
     held (no more, no less) through the rise and after it.
