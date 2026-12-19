@@ -101,21 +101,40 @@ export function makeStaff(variant: 'wizard' | 'necro' = 'wizard'): THREE.Group {
  * When the arrow shows and how it's held, in clip seconds of Mixamo's "Shooting Arrow" (5 s), measured on Erika's
  * hand bones (owner 2026-12-19: the arrow was never seen). `fullDraw`: the string is back (the hand gap holds at
  * ~90-100% of its full-draw width until the release); `release`: the drawing hand flies back off the string (the gap
- * grows again and the hands start down). The old gap rule loosed at ~4.45 s, after the hands had dropped: a level shot
- * that landed ~20 m away, out of view. `flight` (m/s) and gravity 9.8 are unchanged (tech A4).
+ * grows again and the hands start down). The old gap rule loosed at ~4.45 s, after the hands had dropped.
  */
-export const ARROW_TIMING = { appear: 0.95, nocked: 1.45, fullDraw: 2.8, release: 3.95, flight: 42 }
+export const ARROW_TIMING = { appear: 0.95, nocked: 1.45, fullDraw: 2.8, release: 3.95 }
 /** Gravity on a loosed arrow (m/s^2). */
 export const ARROW_GRAVITY = 9.8
 /** Arrows one archer leaves in the ground (tech A2): a volley's four; the next Shoot or Volley clears them. */
 export const MAX_ARROWS = 4
+/**
+ * Where the arrow goes in (owner 2026-12-19, "stick in steeper": a real-size arrow lying nearly flat 8 m off was a
+ * 3-pixel speck): lofted on an upward arc so it drops in `angle` degrees from the ground, entering `dist` m ahead of
+ * her feet (along her bow's aim), `pen` m of its 0.77 m (nock to point, arrowProp) in the ground; the shaft and
+ * fletching stand out of it. A volley's arrows go in a little apart (`spread`: [ahead, to the side] m, by arrow).
+ */
+export const ARROW_STICK = { dist: 5, angle: 38, pen: 0.12, length: 0.77,
+  spread: [[0, 0], [0.35, 0.25], [-0.3, -0.2], [0.15, -0.35]] as const }
+/** Nock to where the shaft enters the ground (m): the part that shows. */
+export const ARROW_SHOWS = ARROW_STICK.length - ARROW_STICK.pen
 
-/** Where an arrow loosed at `from` along unit `dir` sticks in the ground (y = `floor` + 0.02), with the flight's
- * speed and gravity; writes into `out`. */
-export function arrowLanding(from: THREE.Vector3, dir: THREE.Vector3, out = new THREE.Vector3(), floor = 0): THREE.Vector3 {
-  const v = ARROW_TIMING.flight, vy = dir.y * v, h = from.y - (floor + 0.02), g = ARROW_GRAVITY
-  const t = (vy + Math.sqrt(Math.max(0, vy * vy + 2 * g * h))) / g
-  return out.set(from.x + dir.x * v * t, floor + 0.02, from.z + dir.z * v * t)
+/**
+ * The velocity that carries the nock from `nock` on an arc so the arrow (its nose along its flight) goes into the
+ * ground (y = `floor`) at ARROW_STICK.angle, entering `dist` ahead of `feet` along unit horizontal `aim` and `side` m
+ * across it. Into `out`. Pure ballistics: x = vx t, y = h + vy t - g t^2 / 2, landing slope
+ * vy - g t = -vx tan(angle).
+ */
+export function loftVelocity(nock: THREE.Vector3, aim: THREE.Vector3, feet: THREE.Vector3, floor: number, out: THREE.Vector3,
+  dist: number = ARROW_STICK.dist, side = 0): THREE.Vector3 {
+  const th = THREE.MathUtils.degToRad(ARROW_STICK.angle), c = Math.cos(th), sn = Math.sin(th), tn = Math.tan(th)
+  // the nock's end point: the entry point backed off along the shaft
+  const ex = feet.x + aim.x * (dist - ARROW_SHOWS * c) - aim.z * side, ez = feet.z + aim.z * (dist - ARROW_SHOWS * c) + aim.x * side
+  const dx = ex - nock.x, dz = ez - nock.z, D = Math.max(0.5, Math.hypot(dx, dz))
+  const h = nock.y - (floor + ARROW_SHOWS * sn), g = ARROW_GRAVITY
+  const t = Math.sqrt(Math.max(0.02, 2 * (D * tn - h) / g))
+  const vx = D / t, vy = g * t - (D * tn) / t
+  return out.set((dx / D) * vx, vy, (dz / D) * vx)
 }
 
 type Flying = { obj: THREE.Object3D; vel: THREE.Vector3; age: number; stuck: boolean }
@@ -214,7 +233,7 @@ export class PropRig {
   private spot = new THREE.Vector3()
   private hasSpot = false
   private landed = 0
-  private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
+  private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
   private static readonly KICK_AXIS = new THREE.Vector3(1, 0, 0)
   private fx: Fx[] = []
   private released = new Map<string, number>() // per staff spell: when the casting hand reaches furthest forward
@@ -325,7 +344,13 @@ export class PropRig {
         f.vel.y -= ARROW_GRAVITY * dt
         f.obj.position.addScaledVector(f.vel, dt)
         f.obj.lookAt(a.copy(f.obj.position).add(f.vel))
-        if (f.obj.position.y <= 0.02) { f.obj.position.y = 0.02; f.stuck = true; this.landed++; this.spotFromArrows() } // sticks in the ground
+        // sticks once the shaft is in up to ARROW_SHOWS from the nock: backed off along its line to exactly there
+        const dir = b.copy(f.vel).normalize(), floor = this.ground()
+        const entry = f.obj.position.y + dir.y * ARROW_SHOWS
+        if (entry <= floor && dir.y < -1e-3) {
+          f.obj.position.addScaledVector(dir, -(floor - entry) / -dir.y)
+          f.stuck = true; this.landed++; this.spotFromArrows()
+        }
       }
     }
     // ticks may push new fx (a bolt's trail): those wait for the next frame; then compact in place (A3: no new arrays)
@@ -461,7 +486,7 @@ export class PropRig {
   }
 
   private updateArrow(clip: { name: string; time: number; run?: number } | null, w: THREE.Object3D) {
-    const { a, b, c, q } = this.tmp
+    const { a, b, c, d, q } = this.tmp
     const shooting = clip?.name === 'shoot'
     const t = clip?.time ?? 0
     // a new Shoot or Volley (a new button press) clears the arrows the last one left in the ground (A2)
@@ -491,8 +516,14 @@ export class PropRig {
     this.arrow.lookAt(grip)
     if (t >= ARROW_TIMING.release) {
       this.loosed = true
-      const dir = new THREE.Vector3().subVectors(grip, nock).normalize() // one per shot: the arrow's own velocity
-      this.flying.push({ obj: this.arrow, vel: dir.multiplyScalar(ARROW_TIMING.flight), age: 0, stuck: false })
+      // lofted along the bow's aim (flattened) so it drops in steeply ARROW_STICK.dist ahead of her feet
+      const aim = c.subVectors(grip, nock).setY(0)
+      if (aim.lengthSq() < 1e-8) aim.copy(this.facing()).setY(0)
+      aim.normalize()
+      const feet = (this.bone('Hips') ?? lh).getWorldPosition(d)
+      const k = this.flying.length % ARROW_STICK.spread.length, [ahead, side] = ARROW_STICK.spread[k]
+      const vel = loftVelocity(nock, aim, feet, this.ground(), new THREE.Vector3(), ARROW_STICK.dist + ahead, side) // one per shot
+      this.flying.push({ obj: this.arrow, vel, age: 0, stuck: false })
       this.arrow = null
       // a volley leaves its four; never more (the oldest goes)
       while (this.flying.length > MAX_ARROWS) this.flying.shift()!.obj.removeFromParent()

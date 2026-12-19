@@ -2668,3 +2668,10 @@ its volume through the chop, and the villager's off hand never passes through th
   no new traversals or per-frame allocations (scratch vectors). B3: both fangBeastClips.ts copies identical.
 - Tests: `fangLieSleep.test.ts` (Lie and Sleep bands, Lie->Sleep timing, B1), updated lie tests in
   `fangBeastClips.test.ts`, `fangTransitions.test.ts`. Review flags on bear, boar and wolf.
+- Owner 2026-12-19, "stick in steeper": real size kept; the arrow is lofted on an upward arc (`loftVelocity`,
+  `ARROW_STICK`: 38 deg into the ground, entering 5 m ahead of her feet along the bow's aim, 12 cm of its point
+  buried; a volley's four go in up to 0.35 m apart). Flight is now ~0.7 s at ~7-8 m/s (was 42 m/s, ~0.2 s).
+  Tests at the 8 yaws: 30-45 deg, 4-6 m, nock above 0.3 m; visible shaft + fletching 91-252 px at 1280x900 after the
+  glide. Games: no flight or stuck-pose code is shared (only arrowProp's model, unchanged): Shroom World has its own
+  arc (`arrowFlightLogic.ts`, stuck at 60-75 deg, already steep), Castle Squabble draws 2D arrows (`arrowFx.ts`),
+  Of Fire and Fang its own arrow mesh; their tests green, not changed.

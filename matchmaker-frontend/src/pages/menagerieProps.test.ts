@@ -16,7 +16,7 @@ describe('life drain wisps (owner: Bloodreaver glows green while life draining)'
 })
 
 describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn on the menagerie)", async () => {
-  const { ARROW_TIMING, MAX_ARROWS, arrowLanding, makeArrow } = await import('./menagerieProps')
+  const { ARROW_TIMING, ARROW_SHOWS, ARROW_STICK, MAX_ARROWS, makeArrow } = await import('./menagerieProps')
   const { ARCHER_WARP, CAMERA_DIR } = await import('./menagerieLogic')
   const { ShotFrame, SHOT_EASE, SHOT_HOLD } = await import('./menagerieShotFrame')
   const { HEIGHT, warpRate } = await import('./menagerieCharacter')
@@ -71,18 +71,49 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     expect(now).toBeGreaterThan(before)
   })
 
-  it('lands 6-10 m ahead (speed and gravity unchanged)', () => {
-    const r = archerRig(0)
-    playShot(r, 1, 1, 1.5)
-    const [a] = arrowsIn(r.world)
-    expect(a.position.y).toBeCloseTo(0.02, 5) // stuck in the ground
-    expect(a.position.z).toBeGreaterThanOrEqual(6)
-    expect(a.position.z).toBeLessThanOrEqual(10)
-    expect(Math.abs(a.position.x)).toBeLessThan(1.5)
-    // the flight maths agree (within a 60 fps step's error)
-    const land = arrowLanding(FULL, GRIP.clone().sub(FULL).normalize())
-    expect(land.distanceTo(a.position)).toBeLessThan(0.6)
-    expect(ARROW_TIMING.flight).toBe(42)
+  /** A stuck arrow: where its shaft enters the ground, how far that is from her feet, its angle from the ground (deg). */
+  const stuck = (a: THREE.Object3D, feet: THREE.Vector3) => {
+    a.updateMatrixWorld(true)
+    const entry = a.localToWorld(new THREE.Vector3(0, 0, ARROW_SHOWS)), nose = new THREE.Vector3(0, 0, 1).transformDirection(a.matrixWorld)
+    return { entry, dist: Math.hypot(entry.x - feet.x, entry.z - feet.z), angle: THREE.MathUtils.radToDeg(Math.asin(-nose.y)),
+      nockUp: a.position.y }
+  }
+
+  // owner 2026-12-19 ("stick in steeper"): real size, lofted on an upward arc, drops in at 30-45 deg about 5 m ahead
+  for (const deg of [0, 45, 90, 135, 180, 225, 270, 315]) {
+    it(`drops in at 30-45 deg, 4-6 m ahead, shaft and fletching standing out (Shoot and Volley, facing ${deg} deg)`, () => {
+      const yaw = THREE.MathUtils.degToRad(deg), at = new THREE.Vector3(3, 0, -2)
+      for (const cycles of [1, 4]) {
+        const r = archerRig(yaw, at)
+        let rising = false
+        playShot(r, cycles, cycles, 1.5, () => {
+          for (const a of arrowsIn(r.world)) if (a.position.y > 1.75) rising = true // nock above the full-draw height: it arcs up
+        })
+        expect(rising).toBe(true)
+        const arrows = arrowsIn(r.world)
+        expect(arrows).toHaveLength(cycles)
+        for (const a of arrows) {
+          const g = stuck(a, at)
+          expect(g.entry.y).toBeCloseTo(0, 6) // in the ground exactly where the shaft meets it
+          expect(g.angle).toBeGreaterThanOrEqual(30); expect(g.angle).toBeLessThanOrEqual(45)
+          expect(g.dist).toBeGreaterThanOrEqual(4); expect(g.dist).toBeLessThanOrEqual(6)
+          expect(g.nockUp).toBeGreaterThan(0.3) // the fletching well clear of the ground
+          // ahead of her, the way she faces
+          expect(Math.cos(yaw) * (g.entry.z - at.z) + Math.sin(yaw) * (g.entry.x - at.x)).toBeGreaterThan(3.5)
+        }
+        if (cycles === 4) { // a volley's four are not one on top of another
+          const e = arrows.map((a) => stuck(a, at).entry)
+          for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) expect(e[i].distanceTo(e[j])).toBeGreaterThan(0.15)
+        }
+      }
+    })
+  }
+
+  it('keeps the arrow real size (77 cm, 9 mm feathers) and buries only its point', () => {
+    expect(ARROW_STICK.length).toBe(0.77)
+    expect(ARROW_STICK.pen).toBeLessThanOrEqual(0.15)
+    const box = new THREE.Box3().setFromObject(makeArrow())
+    expect(box.max.z - box.min.z).toBeCloseTo(0.77, 2)
   })
 
   // owner: "the camera perspective is overhead and offset. the direction the character is facing can be any
@@ -108,7 +139,8 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
   /** Each stuck arrow on a W x H screen: its length in pixels and whether all of it is in the frame. */
   const onScreen = (v: View, r: ReturnType<typeof archerRig>) => arrowsIn(r.world).map((a) => {
     a.updateMatrixWorld(true)
-    const n = a.localToWorld(new THREE.Vector3()).project(v.cam), h = a.localToWorld(new THREE.Vector3(0, 0, 0.77)).project(v.cam)
+    // the part above the ground: nock (fletching end) to where the shaft goes in
+    const n = a.localToWorld(new THREE.Vector3()).project(v.cam), h = a.localToWorld(new THREE.Vector3(0, 0, ARROW_SHOWS)).project(v.cam)
     const inside = [n, h].every((p) => Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.95 && p.z < 1)
     return { px: Math.hypot((h.x - n.x) * W / 2, (h.y - n.y) * H / 2), inside }
   })
@@ -142,7 +174,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
             expect(a.inside, label).toBe(true)
             expect(a.px, label).toBeGreaterThanOrEqual(40) // an arrow, not a dot (1280 x 900)
           }
-          for (const a of arrowsIn(r.world)) expect(Math.hypot(a.position.x - at.x, a.position.z - at.z)).toBeGreaterThanOrEqual(6)
+          for (const a of arrowsIn(r.world)) { const d = stuck(a, at).dist; expect(d).toBeGreaterThanOrEqual(4); expect(d).toBeLessThanOrEqual(6) }
           // the distance is the user's throughout (no zoom out), and no frame jumps
           for (const d of v.dist) expect(Math.abs(d - base)).toBeLessThan(1e-6)
           expect(Math.max(...v.steps), label).toBeLessThan(0.3) // m per 60 fps frame
@@ -200,7 +232,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     const { yaw, at } = walkTo(0), r = archerRig(yaw, at), v = view(at)
     playShot(r, ++runs, 1, 0, (_t, dt) => tick(v, r, dt))
     for (let i = 0; i < 60 * 2.6; i++) { r.rig.update(1 / 60, null); tick(v, r, 1 / 60) }
-    expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeGreaterThan(5) // looking at the arrows
+    expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeGreaterThan(3.5) // looking at the arrows
     // one wheel step (OrbitControls: dolly in along the view, then its 'start' event cancels)
     const zoomed = v.cam.position.distanceTo(v.target) * 0.85
     v.cam.position.sub(v.target).setLength(zoomed).add(v.target)
