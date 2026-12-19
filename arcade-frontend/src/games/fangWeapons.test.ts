@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { miniDom, type MiniDom, type MiniEl } from "./miniDom.fixture";
 import {
-  KIND, MODELS, PROP_BONES, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
+  GUARD_HOLD_S, KIND, MODELS, PROP_BONES, guardClip, WEAPONS, WEAPON_CODE, WEAPON_TIMING, isSoldier, modelName, propBones, setWeapon, soldierClip, unitRows, weaponClipChain, weaponOf,
 } from "./fangLogic";
 import { BUILD_SHOP, ORDER_KEYS, PICK_KEYS, armLine, armOf, buildItems, villageOf } from "./fangVillage";
 import { FangHud } from "./fangHud";
@@ -88,6 +88,22 @@ describe("F2b / cto WC1: one soldier model, the weapon a prop bone, clips per we
     const today = has(["idle", "walk", "run", "shoot", "attack"]); // the GLB before F2b: plain names, as before
     expect(soldierClip(today, "run", "axe")).toBe("run");
     expect(soldierClip(today, "shoot", "bow")).toBe("shoot");
+  });
+
+  it("guard_sword: an idle sword soldier within the beat of his last blow holds his guard; fallback guard_sword -> idle_sword -> idle", () => {
+    expect(GUARD_HOLD_S).toBeCloseTo(0.65); // sword: 1 s a blow, 0.6 s of it ATTACKING, + 0.25 s jitter
+    expect(guardClip("idle", "sword", 0.3)).toBe("guard"); // between slashes
+    expect(guardClip("idle", "sword", 1.0)).toBe("idle"); // the fight is over
+    expect(guardClip("idle", "sword", 1.0, 2)).toBe("guard"); // half speed: the beat is 2 s
+    expect(guardClip("attack", "sword", 0)).toBe("attack"); // the slash itself
+    expect(guardClip("run", "sword", 0.1)).toBe("run"); // closing in
+    for (const w of ["bow", "axe", "pike"] as const) expect(guardClip("idle", w, 0.1)).toBe("idle");
+    expect(weaponClipChain("guard", "sword")).toEqual(["guard_sword", "idle_sword"]);
+    expect(weaponClipChain("guard", "sword")).toBe(weaponClipChain("guard", "sword")); // cached
+    const has = (set: string[]) => (n: string) => set.includes(n);
+    expect(soldierClip(has(["guard_sword", "idle_sword", "idle"]), "guard", "sword")).toBe("guard_sword");
+    expect(soldierClip(has(["idle_sword", "idle"]), "guard", "sword")).toBe("idle_sword");
+    expect(soldierClip(has(["idle", "walk"]), "guard", "sword")).toBe("idle");
   });
 });
 

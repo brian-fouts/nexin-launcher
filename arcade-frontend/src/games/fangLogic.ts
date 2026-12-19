@@ -465,7 +465,7 @@ export function clipFor(kind: number, state: number): string {
 export const CLIP_FALLBACK: Record<string, string[]> = {
   graze: ["idle"], run: ["walk", "idle"], chop: ["strike", "attack", "idle"], mine: ["strike", "attack", "idle"],
   build: ["strike", "attack", "idle"], butcher: ["chop", "strike", "attack", "idle"], fill: ["idle"], pick: ["idle"], shoot: ["strike", "attack", "idle"],
-  attack: ["strike", "idle"], hit: ["idle"],
+  attack: ["strike", "idle"], hit: ["idle"], guard: ["idle"],
   // step 6 vampire clips (art 6.1), wired by name: until the files land the existing fang-vampire clips stand in
   feed: ["idle"], "hide-drag": ["walk", "idle"], "hide-cover": ["idle"], sleep: ["idle"], burn: [],
   ritual: ["feed", "idle"], // step 8: until the artist's clip lands the vampire stands still (no stand-in glow, ever)
@@ -520,10 +520,19 @@ export function weaponClipChain(clip: string, w: Weapon): string[] {
   let c = WEAPON_CHAINS.get(key);
   if (!c) {
     const base = clip === "shoot" ? "attack" : clip;
-    c = [`${base}_${w}`, ...(w === "sword" || w === "axe" ? [`${base}_melee`] : []), `${base}_bow`];
+    c = clip === "guard" ? [`guard_${w}`, `idle_${w}`] // guard_sword -> idle_sword -> idle (CLIP_FALLBACK)
+      : [`${base}_${w}`, ...(w === "sword" || w === "axe" ? [`${base}_melee`] : []), `${base}_bow`];
     WEAPON_CHAINS.set(key, c);
   }
   return c;
+}
+/** F2b guard_sword: a sword soldier holds his guard between slashes. The wire has no target, but a fighting soldier
+ *  shows ATTACKING for the blow's window and idle for the rest of the beat (sword: 0.6 s of every 1 s, x the time
+ *  factor), so an idle row within that gap (+0.25 s for snapshot jitter) of his last ATTACKING row is engaged. Past
+ *  it (target dead, gone, out of reach) he is back to idle. No wire change. */
+export const GUARD_HOLD_S = WEAPON_TIMING.sword.every - WEAPON_TIMING.sword.window + 0.25;
+export function guardClip(clip: string, w: Weapon | undefined, sinceAttackS: number, timeFactor = 1): string {
+  return clip === "idle" && w === "sword" && sinceAttackS <= GUARD_HOLD_S * timeFactor ? "guard" : clip;
 }
 /** The clip a soldier plays for `clip`: the first of weaponClipChain the model has, else clipOrFallback. */
 export function soldierClip(has: (name: string) => boolean, clip: string, w: Weapon | undefined): string | null {

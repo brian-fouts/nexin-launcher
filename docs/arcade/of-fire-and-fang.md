@@ -3207,7 +3207,9 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
   (= the server's table, vitest). F2b (one `fang-soldier` GLB, four prop bones): `propBones` looks the
   four `prop_*` bones up once per actor, `setWeapon` scales his weapon's to 1 and the rest to 0 at spawn and when
   row[1] changes (no clone, no re-make; a no-op on a GLB without them); clips go `<clip>_<w>` -> `<clip>_melee`
-  (sword, axe) -> `<clip>_bow` -> the plain clip (`soldierClip`, chains cached). Arm row = a `BUILD_SHOP.groups` entry
+  (sword, axe) -> `<clip>_bow` -> the plain clip (`soldierClip`, chains cached). A sword soldier idle within
+  `GUARD_HOLD_S` (0.65 s x f) of his last ATTACKING row holds `guard_sword` (-> `idle_sword` -> `idle`): client-only,
+  read from the row's state timing (`guardClip`), no wire change. Arm row = a `BUILD_SHOP.groups` entry
   (click only, `artPending` glyphs until frames `arm-bow/-sword/-axe/-pike` are in the Build atlas `shop.json`).
 - Balance (WP5 input, `test_fang_balance.py` prints them): the TTK and 4-of-one tables equal N17; the 4-soldier
   fight table equals N17 in every cell but L7 wings 4 pikes (48%, the N15 recompute note), so viability row 9
