@@ -17,12 +17,11 @@ export const LAUNCHER = 'Nexin'
 export const UPDATES: Record<string, Updates> = {
   [LAUNCHER]: {
     next: [
-      'New game: Een',
       'Menagerie: vampire, wraith',
       'Terrain: Fang woods, day to night',
     ],
     new: [
-      { date: '2026-12-19', items: ['Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds: no gong, deep start drum', 'Menagerie: archer volley, boar and bear rest'] },
+      { date: '2026-12-19', items: ['New game: Een', 'Menu bar, art feedback, Menagerie pause', 'Sounds page to hear and review', 'Sounds page: a menu per game', 'Real sounds; Menagerie archer volley, beasts rest'] },
       { date: '2026-12-17', items: ['New game: Of Fire and Fang', 'Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
@@ -61,8 +60,8 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   Een: {
-    next: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'],
-    new: [],
+    next: [],
+    new: [{ date: '2026-12-19', items: ['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'] }],
   },
   'Of Fire and Fang': {
     next: ['Vampire wings by level', 'Night lighting, sounds and wolf polish', 'Natural motion; lying wolf looks alive', 'Soldiers: low pike thrust, swing, axe fix', 'Vampire claws, feeding, drag; bear paws hang'],

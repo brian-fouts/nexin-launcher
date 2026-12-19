@@ -60,6 +60,13 @@ describe('update data (for humans: a few words per bullet)', () => {
     expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('Sounds page: a menu per game')
   })
 
+  it('ships Een for the launcher and the game (een-design plan v1 step 7, 2026-12-19)', () => {
+    expect(UPDATES[LAUNCHER].next).not.toContain('New game: Een')
+    expect(UPDATES[LAUNCHER].new.find((e) => e.date === '2026-12-19')?.items).toContain('New game: Een')
+    expect(UPDATES.Een.next).toEqual([])
+    expect(UPDATES.Een.new.find((e) => e.date === '2026-12-19')?.items).toEqual(['Colour-matching cards, 2-4 players', 'Stack draw-twos, shout Een!'])
+  })
+
   it('keeps the Of Fire and Fang step 7 lines in the 2026-12-18 entry (lost in the 7-word merge)', () => {
     const items = UPDATES['Of Fire and Fang'].new.find((e) => e.date === '2026-12-18')?.items
     expect(items).toContain('Fog: last seen, towers, bells, reports')
