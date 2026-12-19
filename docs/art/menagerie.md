@@ -2698,5 +2698,7 @@ its volume through the chop, and the villager's off hand never passes through th
 - Get up from Sleep: rolls to belly down (side to belly 0.72 s), rests 0.25 s belly down, then pushes up; no pop
   (one-frame jump at the start of the getup found and fixed). Get up from Lie: straight push, a little slower.
 - Review camera frames a beast's body (hips-to-head middle), not its spot, so the sleeping beast stays in frame.
-- Boar tusk "blade": the tusks are rigid (no stretch); the upper tusk is a thin flat plate, seen edge-on from the
-  front when the head lies on its side. Left as is (model), noted for the AD.
+- Open: boar tusk "blade". The tusk vertices are rigid (no stretch). In Sleep the jaw is locked shut and the boar's
+  material 5 (teeth and tusks together) shows as a thin white line along the shut lip; hiding it needs the tusks split
+  from the teeth (by position) before shading the teeth as lip. Not done this round.
+- Open: mid-roll (Lie -> Sleep, ~1.8-2.6 s) the neck creases behind the ears as the head goes down ahead of the body.
