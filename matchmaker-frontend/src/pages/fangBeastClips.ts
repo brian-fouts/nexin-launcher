@@ -561,6 +561,9 @@ const _T = new THREE.Matrix4(), _R = new THREE.Matrix4(), _w = new THREE.Vector3
 /** Lays the whole torso on the ground (owner 2026-12-18: "the torso needs to be on the ground"): the library's lying and
  *  dead poses keep the hips and belly 2-13 cm up. Tilts the skeleton about the front contact so the hips come down to the
  *  same height, then lowers it so the lowest torso skin touches the ground; weight `w` (0..1). Writes every bone. */
+/** settle's soft contact (m): torso points this much above the lowest still carry ~1/e of the contact. */
+const SETTLE_SOFT = 0.03
+const _Rm = new THREE.Matrix4(), _Tm = new THREE.Matrix4()
 function settle(animal: Animal, torso: ReturnType<typeof torsoPoints>, w: number, ground: (x: number, z: number) => number) {
   const by = bonesOf(animal), bones = (animal as unknown as { motion: { sk: { bones: THREE.Bone[] } } }).motion.sk.bones
   const lowest = (hind: boolean | null, at: THREE.Vector3) => {
@@ -568,9 +571,23 @@ function settle(animal: Animal, torso: ReturnType<typeof torsoPoints>, w: number
     for (const t of torso) if (hind === null || t.hind === hind) for (const p of t.pts) { _w.copy(p).applyMatrix4(t.bone.matrixWorld); if (_w.y < m) { m = _w.y; at.copy(_w) } }
     return m
   }
+  // the contact as a soft minimum (points within a few cm share it): the hardest lowest point jumped from one torso point
+  // to another as the body rolled, and the tilt with it (AS5 T2: the getting-up roll popped in one frame, d3f64cb0)
+  const contact = (hind: boolean, at: THREE.Vector3) => {
+    const m = lowest(hind, at)
+    let ws = 0, ys = 0
+    at.set(0, 0, 0)
+    for (const t of torso) if (t.hind === hind) for (const p of t.pts) {
+      _w.copy(p).applyMatrix4(t.bone.matrixWorld)
+      const k = Math.exp((m - _w.y) / SETTLE_SOFT)
+      ws += k; ys += k * _w.y; at.addScaledVector(_w, k)
+    }
+    at.multiplyScalar(1 / ws)
+    return ys / ws
+  }
   const mid = _mid.addVectors(by.pelvis.getWorldPosition(_a), by.chest.getWorldPosition(_b)).multiplyScalar(0.5)
   const gy = ground(mid.x, mid.z) + SETTLE_GAP
-  const hy = lowest(true, _hp), fy = lowest(false, _fp)
+  const hy = contact(true, _hp), fy = contact(false, _fp)
   // tilt: the hind contact down (or up) to the front contact's height, about the horizontal axis across the body
   _d.subVectors(_hp, _fp).setY(0)
   const run = _d.length()
@@ -578,7 +595,7 @@ function settle(animal: Animal, torso: ReturnType<typeof torsoPoints>, w: number
   if (run > 0.05) {
     const ang = Math.max(-0.3, Math.min(0.3, Math.atan2(hy - fy, run))) * w
     _axis.crossVectors(UP, _d).normalize() // rotating by +ang about it lowers the hind end
-    _R.makeTranslation(_fp.x, _fp.y, _fp.z).multiply(new THREE.Matrix4().makeRotationAxis(_axis, ang)).multiply(new THREE.Matrix4().makeTranslation(-_fp.x, -_fp.y, -_fp.z))
+    _R.makeTranslation(_fp.x, _fp.y, _fp.z).multiply(_Rm.makeRotationAxis(_axis, ang)).multiply(_Tm.makeTranslation(-_fp.x, -_fp.y, -_fp.z))
     _T.copy(_R)
   }
   for (const b of bones) b.matrixWorld.premultiply(_T)
@@ -763,12 +780,18 @@ export const DROP_BODY_OMEGA = 3
 /** T1: how far the head leads the body down (headPitch +, nose down), peaking as the paws land. */
 export const DROP_HEAD: Track = [[0, 0], [0.4, 0.3], [0.65, 0.2], [DROP_S, 0]]
 
-/** T2 `getup`: seconds per kind (the bear is heavy and slow; the wolf springs up). */
-export const GETUP_S: Readonly<Record<ClipKind, number>> = { bear: 1.6, boar: 1.2, wolf: 1.0 }
-/** T2 phases (share of the clip): roll to belly down until the first, forelegs push until the second, then the hinds. */
-export const GETUP_PHASE = [0.35, 0.65] as const
-/** T2 from Lie (belly down, no roll): its length, a share of GETUP_S. */
-export const GETUP_BELLY = 0.8
+/** T2 `getup` from its side (Sleep): seconds per kind, the roll (GETUP_ROLL_S) and then the push (the bear is heavy and
+ *  slow; the wolf springs up). */
+export const GETUP_S: Readonly<Record<ClipKind, number>> = { bear: 1.95, boar: 1.7, wolf: 1.55 }
+/** T2: seconds the roll from the side to belly down takes, every kind (art-director d3f64cb0: under 0.4 s side to belly
+ *  it read as a flip; at 35% of the clip the wolf's took 0.18 s; the turn shows over the roll's middle half). */
+export const GETUP_ROLL_S = 0.9
+/** T2: the push's share where the forelegs are up and the hinds start (forelegs first, then the hind legs). */
+export const GETUP_PUSH_SPLIT = 0.46
+/** T2's roll share of the clip for a kind: the forelegs push from there. */
+export const getupRoll = (kind: ClipKind) => GETUP_ROLL_S / GETUP_S[kind]
+/** T2 from Lie (belly down, no roll): seconds per kind (the push alone, a little slower than after a roll). */
+export const GETUP_BELLY_S: Readonly<Record<ClipKind, number>> = { bear: 1.28, boar: 0.96, wolf: 0.8 }
 /** T2: sleeping eyes open over this many seconds first. */
 export const GETUP_EYES_S = 0.3
 
@@ -809,18 +832,28 @@ const fullLayer = (animal: Animal) => (animal as unknown as { motion: { actionsL
 /** Lists a via clip with the creature's actions (the Menagerie's buttons; the game plays them by name, AS3/AS4). */
 const listAction = (L: FullLayer, name: string) => { if (!L.names.includes(name)) L.names.push(name) }
 
-/** T2's curve at share `u` (0..1) from a lying weight `w0`: the lying posture's weight (1 on its side, 0.5 belly down,
- *  0 standing), the fronts' and hinds' rise and the head's weight (it leads the roll). Pure (tests). */
-export function getupAt(u: number, w0 = 1, out: GetupState = getupState()): GetupState {
-  const a = GETUP_PHASE[0], b = GETUP_PHASE[1] // (no destructuring: its iterator allocates)
+// the inverse of smooth(0, 1, x) on 0..1
+const unSmooth = (y: number) => 0.5 - Math.sin(Math.asin(1 - 2 * Math.min(1, Math.max(0, y))) / 3)
+// the lying weight whose roll (rollWeight) is `r` of the way from w0's to belly down; the roll eases in and out half as
+// hard as a smoothstep (a smoothstep packed the turn into the middle 40% of the roll)
+function rolled(w0: number, x: number) {
+  const r = 0.5 * x + 0.5 * x * x * (3 - 2 * x)
+  return 1 - ROLL_SHARE + ROLL_SHARE * unSmooth(rollWeight(w0) * (1 - r))
+}
+
+/** T2's curve at share `u` (0..1) from a lying weight `w0`, the roll ending at share `a` (getupRoll): the lying
+ *  posture's weight (1 on its side, 0.5 belly down, 0 standing), the fronts' and hinds' rise and the head's weight (it
+ *  leads the roll). Pure (tests). */
+export function getupAt(u: number, w0 = 1, out: GetupState = getupState(), a = 0.4): GetupState {
+  const b = a + (1 - a) * GETUP_PUSH_SPLIT
   const belly = Math.min(w0, 1 - ROLL_SHARE)
   out.kF = 1 - smooth(a, b, u)
   out.kH = 1 - smooth(b - 0.05, 1, u)
-  // 0..a: roll to belly down (linear); then the posture holds belly down while the hinds are still down, its weight
-  // leaving with them (the fronts' push comes from kF)
-  out.headW = u < a ? w0 + (belly - w0) * Math.min(1, u / (a * 0.75)) : belly * out.kH
-  // (linear: the roll's own ease (rollWeight) shapes it; eased twice it flipped over in a few frames)
-  out.w = u < a ? w0 + (belly - w0) * Math.min(1, u / a) : belly * out.kH
+  // 0..a: roll to belly down; then the posture holds belly down while the hinds are still down, its weight leaving with
+  // them (the fronts' push comes from kF)
+  const roll = w0 > belly && u < a
+  out.headW = roll ? rolled(w0, Math.min(1, u / (a * 0.75))) : belly * out.kH
+  out.w = roll ? rolled(w0, u / a) : belly * out.kH
   out.on = true
   return out
 }
@@ -833,7 +866,7 @@ function driveGetup(L: FullLayer, G: GetupState, dt: number) {
   if (!g) { G.on = false; return }
   const u0 = (g.u0 as number) || 0
   const u = u0 + (1 - u0) * Math.min(1, (g.t + dt * g.speed) / g.dur)
-  getupAt(u, g.w0 as number, G)
+  getupAt(u, g.w0 as number, G, g.roll as number)
   let first = true
   for (const p of L.postures) {
     if (!LYING.includes(p.name)) continue
@@ -857,8 +890,9 @@ function installGetup(animal: Animal, kind: ClipKind, S: SleepState) {
       inst.w0 = w0
       inst.sleeping = layer.postures.some((p) => p.name === 'sleep' && p.w > 0)
       const belly = w0 <= 1 - ROLL_SHARE + 0.01
-      inst.u0 = belly ? GETUP_PHASE[0] : 0
-      inst.dur = w0 > 0.02 ? GETUP_S[kind] * (belly ? GETUP_BELLY : 1) : 0
+      inst.roll = getupRoll(kind)
+      inst.u0 = belly ? inst.roll : 0
+      inst.dur = w0 > 0.02 ? (belly ? GETUP_BELLY_S[kind] : GETUP_S[kind]) : 0
       // the library's stand: the lying postures let go (their weight now follows the clip), its promise resolves when
       // they are gone
       if (inst.dur > 0) void layer.play('stand')

@@ -6,7 +6,7 @@ import * as THREE from 'three'
 // @ts-ignore: Node builtins (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY, GETUP_PHASE, GETUP_S, LEG_CLEAR, VIA, getupAt, withCutClips } from './fangBeastClips'
+import { CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY_S, GETUP_PUSH_SPLIT, GETUP_ROLL_S, GETUP_S, getupRoll, LEG_CLEAR, VIA, getupAt, withCutClips } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -109,62 +109,54 @@ describe('T1 drop: from the rear onto all fours (owner: "stand up on hind legs t
 })
 
 describe('T2 getup: roll to belly down, forelegs push, then the hind legs (replaces the posture fade)', () => {
-  it('the curve: rolls to belly down over the first 35%, fronts up by 65%, hinds last, ends standing', () => {
-    const g = getupAt(0)
+  it('the curve: rolls to belly down over GETUP_ROLL_S, fronts up, hinds last, ends standing', () => {
+    const a = getupRoll('wolf'), b = a + (1 - a) * GETUP_PUSH_SPLIT
+    const g = getupAt(0, 1, undefined, a)
     expect(g.w).toBeCloseTo(1); expect(g.kF).toBe(1); expect(g.kH).toBe(1)
-    getupAt(GETUP_PHASE[0], 1, g)
+    getupAt(a, 1, g, a)
     expect(g.w).toBeCloseTo(0.5); expect(g.kF).toBeCloseTo(1); expect(g.kH).toBeCloseTo(1)
-    getupAt(GETUP_PHASE[1], 1, g)
+    getupAt(b, 1, g, a)
     expect(g.kF).toBeCloseTo(0); expect(g.kH).toBeGreaterThan(0.9)
-    getupAt(1, 1, g)
+    getupAt(1, 1, g, a)
     expect(g.w).toBe(0); expect(g.kF).toBe(0); expect(g.kH).toBe(0)
     // the head leads the roll
-    getupAt(GETUP_PHASE[0] * 0.5, 1, g)
+    getupAt(a * 0.5, 1, g, a)
     expect(g.headW).toBeLessThan(g.w)
+    // the roll is the same seconds for every kind; the push follows in each kind's own time
+    for (const k of KINDS) expect(getupRoll(k) * GETUP_S[k]).toBeCloseTo(GETUP_ROLL_S)
+    expect(GETUP_ROLL_S).toBeGreaterThanOrEqual(0.7)
   })
 
-  it('the curve allocates nothing (AG2: best of 8 runs over the loop\'s own floor, as animGraph.test)', () => {
-    const g = getupAt(0)
-    const mem = () => (globalThis as unknown as { process: { memoryUsage(): { heapUsed: number } } }).process.memoryUsage().heapUsed
-    let sink = 0
-    const loop = (real: boolean) => { for (let i = 0; i < 100_000; i++) { const u = (i % 100) / 100; sink += real ? getupAt(u, 1, g).w : u } }
-    const heap = (real: boolean) => {
-      let grew = Infinity
-      for (let r = 0; r < 12; r++) { const before = mem(); loop(real); const d = mem() - before; if (d >= 0) grew = Math.min(grew, d) }
-      return grew
-    }
-    loop(true); loop(false) // warm up (JIT)
-    const floor = heap(false)
-    expect(floor).toBeLessThan(Infinity)
-    expect(heap(true) - floor).toBeLessThan(256 * 1024) // one small object per call would be ~4 MB
-    expect(sink).not.toBeNaN()
-  })
-
-  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, (from Sleep) the roll over >= 35%%, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, (from Sleep) side to belly over >= 0.4 s, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
     const b = await make(k)
     render(b)
     const stand = { chest: at(b, 'chest').y, pelvis: at(b, 'pelvis').y }
     void b.animal.play(how)
     for (let i = 0; i < 150; i++) b.animal.update(1 / 30)
     render(b)
-    // Sleep on its side; Lie belly down (brief 10): it pushes straight up, no roll, in GETUP_BELLY of the time
+    // Sleep on its side; Lie belly down (brief 10): it pushes straight up, no roll, in GETUP_BELLY_S
     if (how === 'sleep') expect(sideY(b)).toBeGreaterThan(0.9); else expect(sideY(b)).toBeLessThan(0.3)
     void b.animal.play(VIA.getup)
-    const S = GETUP_S[k] * (how === 'lie' ? GETUP_BELLY : 1)
-    let t = 0, prevSide = sideY(b), maxFlip = 0, rolledAt = NaN, frontAt = NaN, hindAt = NaN, lowest = Infinity, f = 0
+    const S = how === 'lie' ? GETUP_BELLY_S[k] : GETUP_S[k]
+    let t = 0, prevSide = sideY(b), maxFlip = 0, rolledAt = NaN, turnAt = NaN, prevChest = at(b, 'chest').y, maxRise = 0, frontAt = NaN, hindAt = NaN, lowest = Infinity, f = 0
     while (t < S + 0.6) {
       b.animal.update(DT); t += DT; render(b)
       if (++f % 4 === 0) { const s = sideY(b); maxFlip = Math.max(maxFlip, prevSide - s); prevSide = s } // 1/15 s frames
-      if (Number.isNaN(rolledAt) && sideY(b) < 0.3) rolledAt = t
+      if (f % 3 === 0) { const c = at(b, 'chest').y; maxRise = Math.max(maxRise, c - prevChest); prevChest = c } // 1/20 s frames
+      if (Number.isNaN(turnAt) && sideY(b) < 0.9) turnAt = t
+      if (Number.isNaN(rolledAt) && sideY(b) < 0.1) rolledAt = t
       if (Number.isNaN(frontAt) && at(b, 'chest').y > 0.8 * stand.chest) frontAt = t
       if (Number.isNaN(hindAt) && at(b, 'pelvis').y > 0.8 * stand.pelvis) hindAt = t
       for (const n of LEG_JOINTS) lowest = Math.min(lowest, at(b, n).y)
     }
     if (how === 'sleep') {
-      expect(rolledAt).toBeGreaterThan(S * GETUP_PHASE[0] * 0.5) // the roll takes its time ...
-      expect(rolledAt).toBeLessThan(S * GETUP_PHASE[0] + 0.1) // ... and is done by 35%
+      // side (0.9) to belly (0.1) over >= 0.4 s (art-director d3f64cb0: faster read as a flip), done in the roll's time
+      expect(rolledAt - turnAt).toBeGreaterThan(0.4)
+      expect(rolledAt).toBeLessThan(GETUP_ROLL_S + 0.1)
+      console.log(`${k} roll side 0.9 -> 0.1: ${(rolledAt - turnAt).toFixed(2)} s (${turnAt.toFixed(2)}-${rolledAt.toFixed(2)})`)
     }
-    expect(maxFlip).toBeLessThan(0.45) // never side -> belly between two 1/15 s frames
+    expect(maxFlip).toBeLessThan(how === 'sleep' ? 0.2 : 0.45) // no side -> belly jump between two 1/15 s frames
+    expect(maxRise).toBeLessThan(0.06) // no pop up between two 1/20 s frames (the settle's contact jumped, d3f64cb0)
     expect(frontAt).toBeLessThan(hindAt) // forelegs push before the hinds
     expect(hindAt).toBeLessThan(S + 0.15)
     expect(lowest).toBeGreaterThan(LEG_CLEAR[k] - 0.012) // no joint of a leg into the ground

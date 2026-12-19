@@ -177,7 +177,7 @@ LOOP_SYNC_JS = """() => {
   const m = window.menagerie
   if (!m || typeof m.loop !== 'function') return -1
   if (m.raf) cancelAnimationFrame(m.raf)
-  m.last = performance.now()
+  m.last = m.clock && m.clock.ms ? m.clock.ms() : performance.now() // (the loop's own time base: its pause clock)
   m.raf = requestAnimationFrame(m.loop)
   return m.last
 }"""

@@ -27,7 +27,7 @@ class LoopSync(unittest.TestCase):
         js = m.LOOP_SYNC_JS
         self.assertIn("cancelAnimationFrame(m.raf)", js)
         self.assertIn("requestAnimationFrame(m.loop)", js)
-        self.assertIn("m.last = performance.now()", js)
+        self.assertIn("m.last = m.clock && m.clock.ms ? m.clock.ms() : performance.now()", js)
     def test_a_frame_moves_last_on(self):
         self.assertTrue(m.loop_moved(1000.0, 1100.0))
     def test_a_stalled_loop_is_caught(self):
