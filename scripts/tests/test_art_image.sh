@@ -109,14 +109,14 @@ out=$(node --input-type=module -e "
   const r = checkFolder('$T/fx/wj', { 'characters/wraith.glb': { sha, rules: ['joints'], reason: 'test' } })
   console.log(r.rows[0].fails.map((x) => x.rule).join(','), r.rows[0].allowed.length, r.config.length)")
 check "horror five: a wraith ALLOW entry is ignored (still fails) and is itself an error" "joints 0 1" "$out"
-# owner rule 2026-12-08 (plan step 13): only the named temporary exceptions may be excused a move/attack/hit/die, and
+# owner rule 2026-12-08 (plan step 13): only the named temporary exceptions (and the hash-pinned TEMP F2b files) may be excused a move/attack/hit/die, and
 # a model listed in menagerieModelClips.json must carry exactly those clips (rule clip-list)
 out=$(node --input-type=module -e "
-  import { configErrors, CLIP_KIND_EXCEPTIONS, LOOK_CHECKPOINTS, ALLOW, KINDS } from '$CHECK'
+  import { configErrors, CLIP_KIND_EXCEPTIONS, LOOK_CHECKPOINTS, ALLOW, KINDS, isTempF2b } from '$CHECK'
   const allow = (id, rules) => ({ ['characters/' + id + '.glb']: { sha: 'x', rules, reason: 't' } })
   console.log(CLIP_KIND_EXCEPTIONS.join(','), configErrors(allow('zombie', ['hit']), {}).length, configErrors(allow('zombie', ['joints']), {}).length,
     configErrors(allow('centaur', ['hit']), {}).length, configErrors().length,
-    Object.entries(ALLOW).every(([rel, a]) => !a.rules.some((r) => KINDS.includes(r)) || [...CLIP_KIND_EXCEPTIONS, ...Object.keys(LOOK_CHECKPOINTS)].some((id) => rel.endsWith('/' + id + '.glb'))))
+    Object.entries(ALLOW).every(([rel, a]) => !a.rules.some((r) => KINDS.includes(r)) || isTempF2b(rel, a) || [...CLIP_KIND_EXCEPTIONS, ...Object.keys(LOOK_CHECKPOINTS)].some((id) => rel.endsWith('/' + id + '.glb'))))
   console.log(configErrors(allow('beast', ['die', 'joints']), {})[0])")
 check "clip rule: only centaur and the dragons may be excused a clip kind, and ALLOW keeps to that" "centaur,fire-dragon,ice-dragon 1 0 0 0 true" "$(sed -n 1p <<< "$out")"
 check "clip rule: the error names the model and the kinds" "ALLOW characters/beast.glb: may not excuse die (owner rule: move, attack, hit and die are required)" "$(sed -n 2p <<< "$out")"
@@ -127,6 +127,19 @@ out=$(node --input-type=module -e "
   console.log(Object.keys(LOOK_CHECKPOINTS).length, configErrors(allow('fang-soldier-recast', ['attack', 'hit', 'die']), {}).length,
     configErrors(allow('fang-soldier', ['hit']), {}).length)")
 check "look checkpoint: none left after F2b; fang-soldier(-recast) may not be excused a clip kind" "0 1 1" "$out"
+# TEMP F2b: exactly the three files served before the F2b pin, at their pinned hashes, are excused; nothing else is.
+# Once a folder carries the F2b fang-soldier.glb (the pin), art-check fails until TEMP_F2B is deleted, with this test.
+out=$(node --input-type=module -e "
+  import { configErrors, ALLOW, TEMP_F2B, KINDS, isTempF2b } from '$CHECK'
+  const kindRels = Object.entries(ALLOW).filter(([, a]) => a.rules.some((r) => KINDS.includes(r))).map(([rel]) => rel)
+  console.log(Object.keys(TEMP_F2B).sort().join(','), Object.values(TEMP_F2B).every((t) => /TEMP F2b/.test(t.reason)), configErrors().length,
+    isTempF2b('characters/fang-soldier-recast.glb', { sha: 'ffffffffffff' }), kindRels.filter((r) => r.includes('fang-soldier')).sort().join(','))")
+check "TEMP F2b: three hash-pinned files, marked, no config error, another hash is not excused" "characters/fang-soldier-recast.glb,characters/fang-soldier.glb,characters/game/fang-soldier-recast.glb true 0 false characters/fang-soldier-recast.glb,characters/game/fang-soldier-recast.glb" "$out"
+mkdir -p "$T/fx/f2b"; node --input-type=module -e "import { write } from '$FX'; write('$T/fx/f2b', 'pass', 'fang-soldier')"
+out=$(node --input-type=module -e "
+  import { checkFolder } from '$CHECK'
+  const r = checkFolder('$T/fx/f2b'); console.log(r.config.filter((c) => c.startsWith('TEMP F2b: this folder carries the F2b soldier')).length)")
+check "TEMP F2b: a folder with the F2b fang-soldier.glb (the pin) fails until TEMP_F2B is deleted" "1" "$out"
 out=$(node --input-type=module -e "
   import { clipKinds } from '$CHECK'
   const k = clipKinds(['idle_pike', 'walk_pike', 'attack_sword', 'hit', 'die_pike'].map((name) => ({ name, seconds: 1 })))
