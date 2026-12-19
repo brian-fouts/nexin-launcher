@@ -9,6 +9,7 @@ import { createAnimal } from 'procedural-animals'
 import modelClips from './menagerieModelClips.json'
 import { CHARACTERS, CREATURES, MONSTERS, buttons } from './menagerieLogic'
 import { Beast, type BeastKind } from './fangBeasts'
+import { CUT_CLIPS, installDrop } from './fangBeastClips'
 import { weaponClips, type SoldierWeapon } from './soldierWeapon'
 import { PENDING_VIA, VIA_FALLBACK_S, route, type AnimGraph, type GraphKind } from './animGraph'
 import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
@@ -25,7 +26,7 @@ function glbBody(id: string, kind: GraphKind, clips: string[], labels?: Record<s
 }
 
 const glbBodies: Body[] = CHARACTERS.filter((c) => c.model && graphKind(c)).map((c) => {
-  const names = CLIPS[c.model!]
+  const names = [...CLIPS[c.model!], ...(CUT_CLIPS[c.model!] ?? []).filter((k) => CLIPS[c.model!].includes(k.from)).map((k) => k.name)] // + the cut graze-up
   const clips = c.weapon ? weaponClips(names.map((name) => ({ name })), c.weapon as SoldierWeapon, (_, name) => ({ name })).map((x) => x.name) : names
   return glbBody(c.id, graphKind(c)!, clips, c.labels)
 })
@@ -34,6 +35,7 @@ const beastBodies: Body[] = []
 beforeAll(async () => {
   for (const c of [...MONSTERS, ...CREATURES]) {
     const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality: 'crowd' })
+    installDrop(a) // as the Menagerie shows it (AS5 T1 on a species that rears)
     beastBodies.push({ id: c.id, kind: 'beast', gaits: [...a.gaits], actions: [...a.actions] })
   }
   for (const k of ['bear', 'boar', 'wolf'] as BeastKind[]) {
@@ -63,8 +65,8 @@ function checkGraph(b: Body, g: AnimGraph) {
     else expect(own.has(clip), `${b.id}: ${g.names[s]} plays ${clip}`).toBe(true)
   }
   // every button routes through the graph (or is a layer / demo, played as before)
-  const verbs = buttons(b.gaits, b.actions, b.labels).map((x) => x.verb)
-  for (const v of verbs) expect(v === 'still' || v in g.ids || DIRECT_VERBS.includes(v), `${b.id}: button ${v} is no state`).toBe(true)
+  const d = new GraphDriver(g, new Fake(), b.gaits, () => true)
+  for (const x of buttons(b.gaits, b.actions, b.labels)) expect(d.routes(x.verb) || DIRECT_VERBS.includes(x.verb), `${b.id}: button ${x.verb} is no state`).toBe(true)
 }
 
 describe('graph per character kind (AS3)', () => {
@@ -147,7 +149,7 @@ describe('Menagerie buttons through the graph (AS3)', () => {
       const b = byId(id)
       const probe = rig(b)
       const verbs = buttons(b.gaits, b.actions, b.labels).map((x) => x.verb).filter((v) => probe.d.routes(v) && !DIRECT_VERBS.includes(v))
-      const state = (v: string) => (v === 'still' ? probe.g.names[probe.g.entry] : v)
+      const state = (v: string) => probe.g.names[probe.d.stateOf(v)]
       for (const va of verbs) for (const vb of verbs) {
         const r = rig(b)
         await r.press(va)
@@ -170,16 +172,35 @@ describe('Menagerie buttons through the graph (AS3)', () => {
     }
   }, 120000)
 
-  it('bear Stand up -> Gallop: stand up, drop (the posture fade stands in), stand, gallop; the gait waits for the drop', async () => {
-    const r = rig(byId('fang-bear'))
+  it('bear Stand up -> Gallop: stand up, drop, stand, gallop; the gait waits for the drop (or its stand-in)', async () => {
+    const bear = byId('fang-bear')
+    expect(bear.actions).toContain('drop') // AS5 T1 landed
+    const r = rig(bear)
     await r.press('standup')
     r.trace.length = 0; r.body.log.length = 0
-    const t0 = r.clock.t
     await r.press('gallop')
     expect(r.trace.map((x) => x.name)).toEqual(['standup~stand', 'stand', 'gallop'])
-    expect(r.body.log[0]).toBe('fallback:drop')
-    expect(r.trace[2].t - t0).toBeGreaterThanOrEqual(VIA_FALLBACK_S.drop - 1e-9)
-    expect(r.body.log).not.toContain('gait:walk') // a bolt from standing, no gait while up
+    expect(r.body.log.slice(0, 3)).toEqual(['play:drop', 'rest', 'gait:gallop']) // the gait only once the drop ended
+    expect(r.trace[2].t - r.trace[0].t).toBeGreaterThanOrEqual(3 * DT - 1e-9)
+    // a species that rears but has no drop clip: the posture fade stands in for VIA_FALLBACK_S.drop
+    const f = rig({ ...bear, id: 'bear-no-drop', actions: bear.actions.filter((a) => a !== 'drop') })
+    await f.press('standup')
+    f.trace.length = 0; f.body.log.length = 0
+    const t0 = f.clock.t
+    await f.press('gallop')
+    expect(f.trace.map((x) => x.name)).toEqual(['standup~stand', 'stand', 'gallop'])
+    expect(f.body.log[0]).toBe('fallback:drop')
+    expect(f.trace[2].t - t0).toBeGreaterThanOrEqual(VIA_FALLBACK_S.drop - 1e-9)
+    expect([...r.body.log, ...f.body.log]).not.toContain('gait:walk') // a bolt from standing, no gait while up
+  })
+
+  it('a transition clip\'s own button (AS5 review) plays it the legal way: rear, drop, stand', async () => {
+    const r = rig(byId('fang-bear'))
+    await r.press('drop')
+    expect(r.trace.map((x) => x.name)).toEqual(['standup', 'standup~stand', 'stand'])
+    const v = rig(byId('fang-vampire'))
+    await v.press('feed-kneel')
+    expect(v.trace.map((x) => x.name)).toEqual(['idle~feed', 'feed', 'feed~idle', 'idle'])
   })
 
   it('beasts: Lie -> a gait passes get-up first; Sleep -> Walk wakes to lie, gets up, then walks', async () => {
@@ -223,14 +244,16 @@ describe('Menagerie buttons through the graph (AS3)', () => {
 
   it('deer: Flee during Graze lifts the head (graze-up) at once, not after the graze', async () => {
     const r = rig(byId('red-deer'))
-    r.body.play = () => new Promise<string>(() => {}) // a graze that would run 10.67 s
+    const play = r.body.play.bind(r.body)
+    r.body.play = (c) => (c === 'graze' ? new Promise<string>(() => {}) : play(c)) // a graze that would run 10.67 s
     r.d.request('graze', r.clock.t)
     await r.run(10)
     expect(r.d.state).toBe('graze')
     r.trace.length = 0
     r.d.request('gallop', r.clock.t)
-    await r.run(3)
+    await r.run(6)
     expect(r.trace.map((x) => x.name)).toEqual(['graze~idle', 'idle', 'gallop'])
+    expect(r.body.log).toContain('play:graze-up') // AS5 T6, cut from the deer's own graze
   })
 
   it('a one-shot button ends back at rest; a dead body takes only Stand still / Stand', async () => {

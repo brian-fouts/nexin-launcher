@@ -346,7 +346,7 @@ function deerDef(): AnimGraphDef {
 export function beastGraphDef(gaits: readonly string[], actions: readonly string[]): AnimGraphDef {
   const has = new Set(actions)
   const postures = BEAST_POSTURES.filter((p) => has.has(p))
-  const shots = actions.filter((a) => !['idle', 'stand', 'hit', 'death', ...BEAST_POSTURES].includes(a))
+  const shots = actions.filter((a) => !['idle', 'stand', 'hit', 'death', ...BEAST_POSTURES, ...PENDING_VIA].includes(a)) // a transition is no state
   const states: AnimStateDef[] = [{ name: 'stand' }, ...gaits.map((g) => ({ name: g })), ...postures.map((p) => ({ name: p, mode: 'hold' as const })),
     ...shots.map((s) => ({ name: s, mode: 'once' as const })), ...(has.has('hit') ? [{ name: 'hit', ret: true }] : []), { name: 'death', mode: 'once' }]
   const edges: AnimEdgeDef[] = []

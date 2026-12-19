@@ -6,7 +6,7 @@
 // The driver is the only thing that talks to the body, through GraphActor (menagerieScene.ts adapts the procedural
 // beasts and the GLB characters; the tests use a recording fake).
 
-import { AnimFsm, MODE_HOLD, MODE_LOOP, VIA_FALLBACK_S, bodyGraphDef, compile, type AnimGraph, type GraphKind } from './animGraph'
+import { AnimFsm, MODE_HOLD, MODE_LOOP, PENDING_VIA, VIA_FALLBACK_S, bodyGraphDef, compile, type AnimGraph, type GraphKind } from './animGraph'
 
 /** What the driver asks of a body. */
 export interface GraphActor {
@@ -71,8 +71,18 @@ export class GraphDriver {
     this.has = has
   }
 
-  /** Whether a button verb is a state of this graph ('still' is the rest state). */
-  routes(verb: string): boolean { return verb === 'still' || (verb in this.g.ids && !verb.includes('~')) }
+  /** The state a button asks for: 'still' is the rest state; a transition clip's button (AS5 review: Drop to all
+   *  fours, Get up (roll), Graze head up ...) is its via state, reached through the state it leaves (-1: none). */
+  stateOf(verb: string): number {
+    const g = this.g
+    if (verb === 'still') return this.rest
+    if (verb in g.ids && !verb.includes('~')) return g.ids[verb]
+    if (PENDING_VIA.includes(verb)) for (let s = 0; s < g.n; s++) if (g.names[s].includes('~') && g.clips[g.clip[s]] === verb) return s
+    return -1
+  }
+
+  /** Whether a button verb goes through this graph. */
+  routes(verb: string): boolean { return this.stateOf(verb) >= 0 }
 
   get dead(): boolean { return !!(this.g.terminal[this.fsm.s] || this.g.terminal[this.fsm.target]) }
   /** The state asked for (the lit button). */
@@ -83,8 +93,8 @@ export class GraphDriver {
   /** A button: the graph routes there. Resolves 'done' once the state is reached (an action: its clip ended),
    *  'interrupted' when another button comes first, 'refused' when dead (only Stand / Stand still brings it back). */
   request(verb: string, now: number): Promise<string> {
-    const id = verb === 'still' ? this.rest : this.g.ids[verb]
-    if (id === undefined) return Promise.resolve('refused')
+    const id = this.stateOf(verb)
+    if (id < 0) return Promise.resolve('refused')
     if (this.dead) {
       if (id !== this.rest) return Promise.resolve('refused')
       this.revive(now)
@@ -122,7 +132,8 @@ export class GraphDriver {
       // the Menagerie plays an action once: back to rest when that is one legal step (a via in between is fine),
       // a loop with no way straight back keeps playing (the drag goes on until Drop body or another button)
       if (!g.ret[s] && !g.terminal[s] && g.mode[s] !== MODE_HOLD && s !== this.rest && !this.gaits.has(g.names[s])) {
-        if (this.backsOff(s)) f.request(this.rest, now)
+        if (g.names[s].includes('~')) f.request(g.ids[g.names[s].split('~')[1]], now) // a transition's button: on to where it leads
+        else if (this.backsOff(s)) f.request(this.rest, now)
         else if (g.mode[s] === MODE_LOOP) this.enter(s, now, true)
       }
     }

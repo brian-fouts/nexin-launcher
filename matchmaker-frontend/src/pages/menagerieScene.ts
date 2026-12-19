@@ -16,7 +16,7 @@ import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './men
 import type { SkimmerStage } from './menagerieSkimmer'
 import { Beast, type BeastLook } from './fangBeasts'
 import { LIE_FADE } from './fangBeastClips'
-import { VIA_FALLBACK_S } from './animGraph'
+import { PENDING_VIA, VIA_FALLBACK_S } from './animGraph'
 import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
 
 type Actor = Animal | CharacterActor | WagonActor
@@ -366,10 +366,10 @@ export class MenagerieScene {
         halt()
         a.stop()
         if (isCharacter(a)) return a.play(clip)
-        posed = true
+        posed = !PENDING_VIA.includes(clip) // a drop / getup ends on the stand frame: no stand reset after it
         return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : {})
       },
-      fallback: () => { // T1 drop / T2 getup not made yet: the library's posture fade stands in
+      fallback: () => { // a T1 drop / T2 getup this species lacks: the library's posture fade stands in
         halt()
         if (!isCharacter(a)) { a.stop(); posed = false; void a.play('stand') }
       },
@@ -412,7 +412,7 @@ export class MenagerieScene {
     const g = this.graph
     if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
       if (g.dead) {
-        if ((verb === 'still' ? g.rest : g.g.ids[verb]) !== g.rest) return 'refused'
+        if (g.stateOf(verb) !== g.rest) return 'refused'
         this.reviveGraph()
         return 'done'
       }
