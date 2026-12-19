@@ -156,6 +156,9 @@ Technical requirements: [docs/tech/een.md](tech/een.md) (CTO, 748fae14); IDs bel
    `arcade-backend arcade-frontend matchmaker-frontend`, moving the Een and Nexin bullets from `next` to `new`
    (deploy date) in `updatesData.ts`. **After deploy (R1):** `kubectl top pods -n arcade` during a 4-seat game;
    every arcade pod < 150 Mi; note the number in `docs/tech/een.md`. No manifest change.
+   **Done 2026-12-19:** Een credentials were already in the cluster (arcade-backend-secret, App "Een" in the
+   matchmaker); arcade-backend + arcade-frontend live (c64460c38e30, then 0a6671d16ea2); What's new moved; R1 PASS
+   (63-80 Mi). CI fix on the way: verify-art used `shasum`, absent from the CI deploy image, and rolled frontends back.
 8. **Bot and pacing check** (game-designer review; level-designer only if a number is off): confirms the step-4
    numbers (round length, call rate, catch rate, win share, timers) from the formulas and the live play-through, no
    simulation. Deploy: `arcade-backend` only if a number changes (expected: none).
