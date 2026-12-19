@@ -183,6 +183,7 @@ def test_armor_20_catch_is_todays_hook_plus_chomp_and_the_drop_deals_nothing(dmg
     assert after_catch == pytest.approx(ch.HP - hook - chomp)
     nums = [e for e in g.fx if e["k"] == "chomp"]
     while h in g.hooks:
+        g.fx.clear()
         g.step(DT)
         assert b.hp == after_catch  # nothing per tick
         nums += [e for e in g.fx if e["k"] == "chomp"]
