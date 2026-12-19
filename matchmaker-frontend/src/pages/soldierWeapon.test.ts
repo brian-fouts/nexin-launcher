@@ -2,14 +2,14 @@
 import { describe, expect, it } from 'vitest'
 import { SOLDIER_WEAPONS, hiddenBones, showWeapon, weaponBones, weaponClips } from './soldierWeapon'
 
-const FILE = ['attack_axe', 'attack_bow', 'attack_pike', 'attack_sword', 'die', 'die_pike', 'guard_sword', 'hit', 'hit_pike', 'idle_axe', 'idle_bow',
+const FILE = ['attack_axe', 'attack_bow', 'attack_pike', 'attack_pike_swing', 'attack_sword', 'die', 'die_pike', 'guard_sword', 'hit', 'hit_pike', 'idle_axe', 'idle_bow',
   'idle_pike', 'idle_sword', 'run_axe', 'run_bow', 'run_melee', 'run_pike', 'walk_bow', 'walk_melee', 'walk_pike']
 const play = (names: string[], w: (typeof SOLDIER_WEAPONS)[number]) =>
   weaponClips(names.map((name) => ({ name, from: name })), w, (c, name) => ({ ...c, name })).map((c) => `${c.name}<${c.from}`).sort()
 
 describe('F2b: the soldier plays one weapon under plain clip names', () => {
   it('each weapon: its own idle, walk, run, attack; shared hit and die unless it has its own; nobody else\'s', () => {
-    expect(play(FILE, 'pike')).toEqual(['attack<attack_pike', 'die<die_pike', 'hit<hit_pike', 'idle<idle_pike', 'run<run_pike', 'walk<walk_pike'])
+    expect(play(FILE, 'pike')).toEqual(['attack<attack_pike', 'attack_swing<attack_pike_swing', 'die<die_pike', 'hit<hit_pike', 'idle<idle_pike', 'run<run_pike', 'walk<walk_pike'])
     expect(play(FILE, 'sword')).toEqual(['attack<attack_sword', 'die<die', 'guard<guard_sword', 'hit<hit', 'idle<idle_sword', 'run<run_melee', 'walk<walk_melee'])
     expect(play(FILE, 'bow')).toEqual(['attack<attack_bow', 'die<die', 'hit<hit', 'idle<idle_bow', 'run<run_bow', 'walk<walk_bow'])
     expect(play(FILE, 'axe')).toEqual(['attack<attack_axe', 'die<die', 'hit<hit', 'idle<idle_axe', 'run<run_axe', 'walk<walk_melee']) // AD round 3: the axe is carried on the run

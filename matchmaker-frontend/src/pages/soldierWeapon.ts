@@ -14,8 +14,12 @@ export const weaponBones = (w: SoldierWeapon): string[] => [`prop_${w}`, ...(KIT
 export const hiddenBones = (w: SoldierWeapon): string[] => SOLDIER_WEAPONS.filter((x) => x !== w).flatMap(weaponBones)
 
 const SUFFIX = /^(.*)_(bow|sword|axe|pike|melee)$/
+// a weapon's second move: <clip>_<w>_<move> (attack_pike_swing, F10) plays as <clip>_<move> (attack_swing)
+const MOVE = /^([a-z]+)_(bow|sword|axe|pike|melee)_([a-z]+)$/
 /** How well a file clip fits weapon `w` under its plain name: 2 its own, 1 shared melee, 0 a plain clip, -1 another's. */
 function fit(name: string, w: SoldierWeapon): { base: string; rank: number } {
+  const v = MOVE.exec(name)
+  if (v) return { base: `${v[1]}_${v[3]}`, rank: v[2] === w ? 2 : v[2] === 'melee' && MELEE.includes(w) ? 1 : -1 }
   const m = SUFFIX.exec(name)
   if (!m) return { base: name, rank: 0 }
   if (m[2] === w) return { base: m[1], rank: 2 }

@@ -500,7 +500,10 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(clipsFang('fang-soldier')).toEqual(expect.arrayContaining(['hit', 'die', 'guard_sword']))
     // owner 2026-12-19: a battle axe, not a wood axe; the pike thrust level from the hip (what the owner checks)
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-axe')!.review![0]).toBe('two-handed chop: wind-up over the shoulder, step in')
-    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toBeUndefined() // owner OK 2026-12-19
+    // owner 2026-12-19: thrust OK; F10: a swing over the area in front (its own button) is up for review
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.review).toEqual(['pike swing: sweeps the area in front'])
+    expect(CHARACTERS.find((c) => c.id === 'fang-soldier-pike')!.labels).toMatchObject({ attack: 'Pike thrust', attack_swing: 'Pike swing' })
+    expect(clipsFang('fang-soldier')).toContain('attack_pike_swing')
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted

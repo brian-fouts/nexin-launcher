@@ -31,7 +31,7 @@
   "zombie": ["attack","die","hit","idle","run","walk"],
   "wraith": ["attack","die","hit","idle","walk"],
   "fang-hero": ["attack","die","hit","idle","run","walk"],
-  "fang-soldier": ["attack_axe","attack_bow","attack_pike","attack_sword","die","die_pike","guard_sword","hit","hit_pike","idle_axe","idle_bow","idle_pike","idle_sword","run_axe","run_bow","run_melee","run_pike","walk_bow","walk_melee","walk_pike"],
+  "fang-soldier": ["attack_axe","attack_bow","attack_pike","attack_pike_swing","attack_sword","die","die_pike","guard_sword","hit","hit_pike","idle_axe","idle_bow","idle_pike","idle_sword","run_axe","run_bow","run_melee","run_pike","walk_bow","walk_melee","walk_pike"],
   "fang-worker": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
   "fang-worker-girl": ["attack","build","butcher","carry_berries","carry_meat","carry_stone","carry_water","carry_wood","chop","die","fill","hit","idle","mine","pick","run","walk"],
   "fang-vampire-s3": ["idle","run","walk"],

@@ -559,6 +559,8 @@ export function weaponClipChain(clip: string, w: Weapon): string[] {
   if (!c) {
     const base = clip === "shoot" ? "attack" : clip;
     c = clip === "guard" ? [`guard_${w}`, `idle_${w}`] // guard_sword -> idle_sword -> idle (CLIP_FALLBACK)
+      // F10/N17b: the pike's swing (attack_pike_swing); a weapon or file without one plays its attack
+      : clip === "swing" ? [`attack_${w}_swing`, `attack_${w}`, ...(w === "sword" || w === "axe" ? ["attack_melee"] : []), "attack_bow"]
       : [`${base}_${w}`, ...(w === "sword" || w === "axe" ? [`${base}_melee`] : []), `${base}_bow`];
     WEAPON_CHAINS.set(key, c);
   }

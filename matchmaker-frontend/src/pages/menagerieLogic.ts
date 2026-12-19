@@ -158,10 +158,11 @@ const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
   // sword: owner OK 2026-12-19
   // owner 2026-12-19 "soldier axe swing is terrible. the shoulder still collapses": re-keyed as a two-handed chop
   axe: ['two-handed chop: wind-up over the shoulder, step in', 'shoulder keeps its shape all through the swing', 'carries a battle axe, not a wood axe'],
-  // pike: owner OK 2026-12-19 ("pike thrust is really good now")
+  // thrust: owner OK 2026-12-19 ("pike thrust is really good now"); owner 2026-12-19 (F10): a swing that attacks the area in front
+  pike: ['pike swing: sweeps the area in front'],
 }
 const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
-  bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },
+  bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust', attack_swing: 'Pike swing' },
 }
 
 export const CHARACTERS: Creature[] = [
