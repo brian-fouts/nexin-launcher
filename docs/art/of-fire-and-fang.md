@@ -5617,3 +5617,32 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
     head sits in the top right corner (a 3.4 m pike never fits a bust in any clip).
 - Girl: cropped at the collarbone, face centred.
 - Re-run the portrait bake after any Build atlas re-bake: the Build bake writes only its own cells.
+
+### 13.10 Ruling: the hero is lost under the canopy (step 5 local check, 2026-12-19): FAIL, fix by the game-dev
+
+What the shots show:
+- In the oak stand by the outcrop (s3) the hero cannot be seen at all: crowns and the tall slab fill the centre of the
+  screen.
+- In path2 the leaves are cut, but the bare branches stay as huge spikes across the hero.
+- The open ground (shot-1, after-night) is fine.
+- The step 5 Done means is "canopy never hides your own hero for more than a step", so this blocks landing.
+
+Fix: widen the existing canopy cut, not the forest.
+- Don't thin the trees. Crowns are the shade you hide in, and the drawn shade must equal the server's.
+- Add no ring, outline or silhouette: those would be unrequested indicators. A cutaway is fine.
+1. The cut tests a capsule, not one line: from the hero's feet to 0.5 m above the head, radius 1.5 m, toward the
+   camera. Practical form: test rays from the feet, the head and ±0.8 m to the sides, or grow each crown's radius by
+   1.5 m in the test.
+2. Everything of that tree above 2.2 m fades with it: leaves and branches. The trunk below the crown stays.
+3. Any rock, ruin or other prop over 2 m tall that is inside the capsule fades too.
+4. A fade goes to about 15 % over 0.25 s, both ways, with no pop. Use dithered or alpha-hashed fading so draw order
+   never flickers. Shadows stay: faded objects keep casting, so the shade is unchanged.
+5. It applies to your own character only (hero or vampire), on every heading.
+
+Done means:
+- The densest forest spot and the outcrop in s3, from the game camera at 8 headings, walking through: the own hero is
+  fully readable in every frame.
+- No branch spikes are left across the hero.
+- No pop or flicker in the GIF.
+- The shade under the trees looks the same with the cut on and off.
+- FPS ≥ 30 at 4x throttle.
