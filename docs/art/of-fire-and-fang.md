@@ -4636,6 +4636,21 @@ camera at 0, 90, 180 and 270 degrees.
 - Get up from the curl: PASS. It rolls from flank to hip in about 0.8 s, then pushes up (side, frames 76-97). No
   pop, and the feet stay on the ground.
 
+#### Lying wolf re-review (art-director, 2026-12-19): PASS (pending owner motion check)
+
+Filmed on a local build (muted): Stand still then Sleep, Lie, Die, and Sleep then Get up. The wolf from the side and
+the game camera at 0, 90, 180 and 270 degrees; the bear and boar from the side and the game camera at 90.
+
+- Sleep: PASS. One round ring from every side, grey back up, nose at the hind end, tail by the nose. From the right
+  it is now a compact curled dog, not an S. Breathing shows.
+- Lie: PASS. Belly down, head up, and the head now turns left and right with pauses, easy to see from the game camera.
+- Die: PASS. Pale side up with stiff legs, clearly different from Sleep and Lie from every side.
+- Get up from Sleep: PASS. It uncurls onto its belly over about 1.1 s, settles for a moment, then pushes up. No pop,
+  the feet stay on the ground.
+- Bear and boar after the merge: PASS. Sleep on the side, Lie belly down, and the get-up rolls smoothly with no pops.
+- Worst flaw left: from the right while asleep the face is hidden inside the ring. That is how a curled dog looks,
+  so it is not a fail.
+
 #### AS5 T3-T5 built (artist 2026-12-19; fang-vampire S1, waiting for the art-director)
 
 Keyed by hand from the clips' own poses (no new source). Tool: `art-work/fang/vampire/trans/trans.mjs`
