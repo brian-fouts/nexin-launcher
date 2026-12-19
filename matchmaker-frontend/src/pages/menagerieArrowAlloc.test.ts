@@ -45,4 +45,14 @@ describe('archer arrows: no allocation per frame (tech A3)', () => {
     expect(made.n).toBe(0)
     expect(far).toBeGreaterThan(4) // it did glide to the arrows (and back)
   })
+
+  it('the archer pose layer (aim, follow-through, fade) constructs nothing per frame either', async () => {
+    const { archerRig, playShot } = await import('./archerRig.testkit')
+    const r = archerRig(1.1)
+    const apply = r.layer.apply.bind(r.layer)
+    let frames = 0
+    r.layer.apply = (dt, clip, facing) => { made.counting = true; made.n = 0; apply(dt, clip, facing); made.counting = false; frames++; expect(made.n).toBe(0) }
+    playShot(r, 1, 2, 1) // two volley arrows: aim, follow-through, the hand back over the next draw, the fade to idle
+    expect(frames).toBeGreaterThan(200)
+  })
 })

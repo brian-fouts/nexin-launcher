@@ -568,7 +568,7 @@ export class MenagerieScene {
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
       // an archer's arrow landed: the view glides to it and back, whatever way she faces (owner 2026-12-19)
-      if (isCharacter(a)) this.shotFrame.step(dt, a.shotLandings, a.shotSpot(SPOT), this.camera, this.controls.target)
+      if (isCharacter(a)) this.shotFrame.step(dt, a.shotsLoosed, a.shotSpot(SPOT), this.camera, this.controls.target)
       if (this.review) this.reviewCamera(a)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)

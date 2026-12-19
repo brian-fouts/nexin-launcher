@@ -125,9 +125,10 @@ export type Creature = {
 }
 
 /** The archer's shot ('Shooting Arrow', 5 s, from the reach for the quiver at 0.9 s): [until clip time, playback rate].
- *  Quick to the string, then the full draw (2.8-3.95 s, menagerieProps ARROW_TIMING) held ~0.9 s real time so the
- *  arrow can be seen (owner 2026-12-19; it used to pass at 9x), then the follow-through: ~1.9 s a shot (was ~1.0 s). */
-export const ARCHER_WARP: [number, number][] = [[2.5, 3.2], [2.8, 3], [3.95, 1.3], [5.1, 2.6]]
+ *  Quick to the string, then the full draw (2.8-3.95 s, menagerieProps ARROW_TIMING) held ~0.8 s real time so the
+ *  arrow can be seen (owner 2026-12-19; it used to pass at 9x), then the follow-through (~0.68 s: the bow arm holds up,
+ *  then lowers, menagerieArcherPose ARCHER_FOLLOW): ~1.95 s a shot (was ~0.97 s; tech A5: at most 1 s longer). */
+export const ARCHER_WARP: [number, number][] = [[2.5, 4.4], [2.8, 3], [3.95, 1.43], [5.1, 1.55]]
 
 /** The procedural beasts Tower Defense used before its monsters became the art package's characters (horde.ts: orc,
  *  centaur, minotaur, goblin); no game uses them now (Ice Shenanigans only falls back to look-alikes if a model can't load). */

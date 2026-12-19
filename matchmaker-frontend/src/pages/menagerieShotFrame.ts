@@ -1,15 +1,16 @@
 // The Menagerie camera shows an archer's arrows where they land (owner 2026-12-19: arrows not drawn; "the camera
 // perspective is overhead and offset. the direction the character is facing can be any direction"). While she draws
-// the camera stays on her (the arrow on the string reads up close). When an arrow sticks, the look-at glides (ease in
-// and out, never a jump) to the arrows in the ground at the same distance, so they fill a good part of the frame,
-// holds there, then glides back to her. Only a landing arms it (never Stand still or old arrows); any wheel or drag
+// the camera stays on her (the arrow on the string reads up close). When she looses (art-director 2026-12-19: the glide
+// starts at the release), the look-at glides (ease in and out, never a jump) at the same distance to where the arrows
+// come down, arriving as they go in, so they fill a good part of the frame; it holds there, then glides back to her.
+// Only a loosed arrow arms it (never Stand still or old arrows); any wheel or drag
 // by the user cancels it at once: the look-at glides back to her (same ease), keeping the user's new zoom and angle.
 // It never changes the camera's distance or angle.
 import * as THREE from 'three'
 
 /** Seconds of each glide (to the arrows, back to her). */
 export const SHOT_EASE = 1
-/** Seconds the view stays on the arrows after the last landing. */
+/** Seconds the view stays on the arrows after it gets there (the last loosed arrow's glide). */
 export const SHOT_HOLD = 2.2
 /** Look this high above the arrows (m): they sit just below the middle of the frame. */
 export const SHOT_LOOK_Y = 0.25
@@ -27,17 +28,17 @@ export class ShotFrame {
   private u = 1 // glide progress, 1 = arrived
   private hold = 0
   private onArrows = false
-  private seen = -1 // the archer's landing count already handled (-1: not yet read, old arrows never arm it)
+  private seen = -1 // the archer's loosed-arrow count already handled (-1: not yet read, old arrows never arm it)
 
   /**
-   * Per frame, after the camera follow. `landings`: arrows stuck so far (PropRig.landings); `spot`: the middle of the
-   * arrows in the ground (null: none). Moves `target` and `camera` by the same amount (no allocation).
+   * Per frame, after the camera follow. `shots`: arrows loosed so far (PropRig.loosedCount); `spot`: the middle of where
+   * this shot's arrows go in (null: none). Moves `target` and `camera` by the same amount (no allocation).
    */
-  step(dt: number, landings: number, spot: THREE.Vector3 | null, camera: THREE.Camera, target: THREE.Vector3) {
+  step(dt: number, shots: number, spot: THREE.Vector3 | null, camera: THREE.Camera, target: THREE.Vector3) {
     dt = Math.min(Math.max(dt, 0), MAX_DT)
-    if (this.seen < 0) this.seen = landings
-    if (landings !== this.seen) {
-      this.seen = landings
+    if (this.seen < 0) this.seen = shots
+    if (shots !== this.seen) {
+      this.seen = shots
       if (spot) { // glide from wherever it is now to look at the arrows
         this.from.copy(this.shift)
         this.to.set(spot.x, spot.y + SHOT_LOOK_Y, spot.z).sub(target).add(this.shift) // target minus shift: her own look-at
@@ -73,7 +74,7 @@ export class ShotFrame {
     this.u = 0
   }
 
-  /** A new creature (fresh camera): nothing shifted, its landings read afresh. */
+  /** A new creature (fresh camera): nothing shifted, its loosed arrows read afresh. */
   reset() { this.shift.set(0, 0, 0); this.u = 1; this.hold = 0; this.onArrows = false; this.seen = -1 }
 
   /** Gliding to or from the arrows, or holding on them. */

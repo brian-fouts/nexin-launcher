@@ -10,6 +10,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { BreathRig, type Breath } from './menagerieBreath'
 import { PropRig, type PropKind, type Spells } from './menagerieProps'
+import { ArcherPose } from './menagerieArcherPose'
 import { LongGun, loadGun, type GunDetail, type GunTemplate } from './longGuns'
 import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
@@ -323,6 +324,8 @@ export class CharacterActor {
         () => new THREE.Vector3(0, 0, 1).applyQuaternion(this.object.quaternion), () => this.object.position.y - this.altitude)
       this.props.spells = prop.spells ?? {}
       this.props.shots = prop.shots ?? {}
+      // the archer's aim and follow-through over her shoot clip (menagerieArcherPose.ts): only a rig with the bow bone
+      if (prop.kind === 'arrows' && bone('Left_arch1')) this.archerPose = new ArcherPose(bone)
       if (prop.kind === 'longgun' && gun) {
         const names = new Map<string, THREE.Object3D>() // hand bones resolved once, never searched per frame (P1)
         body.traverse((o) => { if (o.name.startsWith('mixamorig')) names.set(o.name.replace(/^mixamorig:?/, ''), o) })
@@ -632,6 +635,10 @@ export class CharacterActor {
     }
   }
 
+  /** The archer's pose layer (aim, follow-through), and her facing for it (scratch, no allocation per frame). */
+  private archerPose: ArcherPose | null = null
+  private facing = new THREE.Vector3()
+
   /** Seconds of animation deferred by `update(dt, 'defer')`, played on the actor's next animated frame. */
   private animDebt = 0
 
@@ -678,14 +685,15 @@ export class CharacterActor {
       if (lg && this.longGunTemplate && lg.template !== this.longGunTemplate && this.object.parent) lg.setGun(this.longGunTemplate) // once in a scene
       this.object.updateMatrixWorld(true)
       const s = this.oneShot
+      this.archerPose?.apply(dt, s ? { name: s.name, time: s.action.time } : null, this.facing.set(0, 0, 1).applyQuaternion(this.object.quaternion))
       this.props.update(dt, s ? { name: s.name, button: s.button, time: s.action.time, duration: s.action.getClip().duration, run: this.runs } : null, this.dead)
     }
   }
 
   /** Where an archer's arrows land or lie (ground), or null (no arrows, or not an archer). */
   shotSpot(out: THREE.Vector3): THREE.Vector3 | null { return this.props?.shotSpot(out) ?? null }
-  /** Arrows stuck so far (a new one = a shot just landed). */
-  get shotLandings(): number { return this.props?.landings ?? 0 }
+  /** Arrows loosed so far (a new one = a shot just left the bow). */
+  get shotsLoosed(): number { return this.props?.loosedCount ?? 0 }
 
   /** Off screen: clip time moves on with no track evaluated (the cost of `mixer.update`); a one-shot that runs out ends
    *  as it would have (volleys repeat, the promise resolves), and cross-fades stay on schedule (mixer.time). */

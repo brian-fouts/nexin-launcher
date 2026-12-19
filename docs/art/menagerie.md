@@ -2675,3 +2675,12 @@ its volume through the chop, and the villager's off hand never passes through th
   glide. Games: no flight or stuck-pose code is shared (only arrowProp's model, unchanged): Shroom World has its own
   arc (`arrowFlightLogic.ts`, stuck at 60-75 deg, already steep), Castle Squabble draws 2D arrows (`arrowFx.ts`),
   Of Fire and Fang its own arrow mesh; their tests green, not changed.
+- Art-director review of ce361ab4 (stuck arrows PASS; draw and flight FAIL) -> volley lob, done as a code layer
+  over the shoot clip (`menagerieArcherPose.ts`, no new art): side-bend at the waist + straight bow arm ~43 deg up,
+  bow upright (cant 0, square to the arrow), nock anchored at the jaw (draw ~0.68 m), arrow ~40 deg along the arm.
+  Follow-through: arm holds 0.3 s, string hand flicks back past the ear, bow lowers over 0.4 s staying upright, then
+  fades to the clip. Flight (`ARROW_FLIGHT`): 45 m/s off the rest, seen 0.1 s, 1.0 s off screen, down at 38 deg and
+  32 m/s seen the last 0.1 s, 0.15 s damped shaft quiver; volley spread ~1.5 m. Camera glide starts at the release.
+  Warp retuned (hold 0.8 s, follow-through 0.68 s, shot ~1.95 s; A4/A5 kept). Tests on the real skeleton
+  (`archerShoot.fixture.json`, made by `scripts/art-archer-fixture.mjs`) at the 8 yaws. Games: Castle Squabble
+  ~56 m/s shallow 2D arc; Of Fire and Fang 30 m/s, peak dist/6; Shroom World 0.3-0.5 s lob (~7-12 m/s): not changed.

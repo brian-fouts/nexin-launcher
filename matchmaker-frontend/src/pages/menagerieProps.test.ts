@@ -20,7 +20,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
   const { ARCHER_WARP, CAMERA_DIR } = await import('./menagerieLogic')
   const { ShotFrame, SHOT_EASE, SHOT_HOLD } = await import('./menagerieShotFrame')
   const { HEIGHT, warpRate } = await import('./menagerieCharacter')
-  const { archerRig, arrowsIn, playShot, nockAt, FULL, GRIP } = await import('./archerRig.testkit')
+  const { archerRig, arrowsIn, playShot } = await import('./archerRig.testkit')
   const OLD_WARP: [number, number][] = [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] // before 2026-12-19
   /** Real seconds from clip time a to b under a warp (the Menagerie's per-frame rate, 240 fps). */
   const real = (warp: [number, number][] | undefined, a: number, b: number) => {
@@ -37,7 +37,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     playShot(r, 1, 1, 0, (t) => {
       if (t < 0) return
       const arrows = arrowsIn(r.world)
-      const held = arrows.find((a) => a.position.distanceTo(r.body.localToWorld(nockAt(t, hand))) < 1e-6)
+      const held = arrows.find((a) => a.position.distanceTo(r.nock(hand)) < 1e-6)
       seen.push({ t, n: arrows.length, onString: !!held })
     })
     expect(seen.filter((s) => s.t < ARROW_TIMING.appear).every((s) => s.n === 0)).toBe(true)
@@ -49,14 +49,17 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     expect(r.rig.arrowCount).toBe(1)
   })
 
-  it('points from the nock along the shaft to the bow hand at full draw', () => {
+  it('points from the nock along the shaft to the rest on the bow at full draw', () => {
     const r = archerRig(0)
+    let n = 0
     playShot(r, 1, 1, 0, (t) => {
       if (t < 3 || t >= ARROW_TIMING.release) return
       const a = arrowsIn(r.world)[0]
       const along = new THREE.Vector3(0, 0, 1).applyQuaternion(a.quaternion)
-      expect(along.angleTo(GRIP.clone().sub(FULL))).toBeLessThan(1e-3)
+      expect(along.angleTo(r.rest().sub(r.nock()))).toBeLessThan(1e-3)
+      n++
     })
+    expect(n).toBeGreaterThan(30)
   })
 
   it('holds the full draw at least 0.8 s real time; the warp only runs forward and a shot is at most 1 s longer', () => {
@@ -131,7 +134,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
   /** One frame of the scene's camera: the ShotFrame step, then lookAt (OrbitControls.update). */
   const tick = (v: View, r: ReturnType<typeof archerRig>, dt: number) => {
     was.copy(v.cam.position)
-    v.frame.step(dt, r.rig.landings, r.rig.shotSpot(spot), v.cam, v.target)
+    v.frame.step(dt, r.rig.loosedCount, r.rig.shotSpot(spot), v.cam, v.target)
     v.steps.push(v.cam.position.distanceTo(was))
     v.dist.push(v.cam.position.distanceTo(v.target))
     v.cam.lookAt(v.target); v.cam.updateMatrixWorld(); v.cam.updateProjectionMatrix()
@@ -161,7 +164,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
           // while she draws the camera stays on her
           playShot(r, ++runs, cycles, 1.6, (t, dt) => {
             tick(v, r, dt)
-            if (t > ARROW_TIMING.fullDraw && t < ARROW_TIMING.release && r.rig.landings === 0) {
+            if (t > ARROW_TIMING.fullDraw && t < ARROW_TIMING.release && r.rig.loosedCount === 0) {
               drawn++
               expect(v.target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(1e-6)
             }
@@ -198,7 +201,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     expect(v.cam.position.distanceTo(before)).toBeLessThan(0.6)
   })
 
-  it('Stand still by old arrows never moves the camera (only a landing arms it)', () => {
+  it('Stand still by old arrows never moves the camera (only a loosed arrow arms it)', () => {
     const { yaw, at } = walkTo(0), r = archerRig(yaw, at)
     const v0 = view(at)
     playShot(r, ++runs, 4, 1.5, (_t, dt) => tick(v0, r, dt))
