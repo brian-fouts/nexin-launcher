@@ -97,6 +97,17 @@ describe('lists every game as a nested menu (owner 2026-12-19)', () => {
     expect(el.querySelector('.snd-game-sounds, .mng-pick')).toBeNull()
   })
 
+  it('badges never split over two lines: Review and To be replaced are nowrap chips', () => {
+    const css = src('pages/menagerie.css')
+    const rules = css.match(/\n[^{}\n]*\.mng-(flag|replace)\b[^{]*\{[^}]*\}/g) ?? []
+    for (const cls of ['.mng-flag', '.mng-replace']) {
+      const own = rules.filter((r) => new RegExp(`\\${cls}\\b`).test(r.split('{')[0]))
+      expect(own.some((r) => /white-space: nowrap/.test(r)), cls).toBe(true)
+      expect(own.some((r) => /display: inline-block/.test(r)), cls).toBe(true)
+      for (const r of own) expect(r, cls).not.toMatch(/white-space: (normal|pre-wrap)|overflow-wrap: anywhere/)
+    }
+  })
+
   it('game names never break mid-word: the name is its own element, styled to wrap only at spaces', () => {
     show()
     const longest = groupByGame().map((g) => g.game).sort((a, b) => b.length - a.length)[0]

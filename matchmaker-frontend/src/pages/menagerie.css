@@ -135,3 +135,6 @@
 .snd-caret { flex: none; width: 0.9rem; color: var(--text-dim); }
 .snd-count, .snd-none-inline { color: var(--text-dim); font-weight: 400; font-size: 0.75rem; }
 .snd-game-sounds { padding: 2px 0 6px 0.8rem; }
+/* badges never split ("To be / replaced", art review): each is one unbreakable chip that drops under the name as a
+   whole when the line is full */
+.mng-flag, .mng-replace { white-space: nowrap; display: inline-block; }
