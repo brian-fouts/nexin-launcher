@@ -344,6 +344,18 @@ has "pose: ...named with the angle" "x pose-head-steady: attack: the head turns 
 node "$FX" "$T/fx/pose-rake-feet" pose-rake-feet fang-vampire; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-rake-feet"); code=$?
 check "pose gate: a rake that hops a foot 20 cm fails" 1 "$code"
 has "pose: ...named with the distance" "x pose-feet-fixed: attack: left foot moves 0.22 m from where it stands" "$out"
+# owner 2026-12-19 + AD aa02d8b6, the soldier's pike thrust: a level drive from a deep chamber (propTravel, gated)
+node "$FX" "$T/fx/pose-pike-pass" pose-pike-pass fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-pike-pass"); code=$?
+check "pose gate: a pike drawn 1.1 m back and driven to 2.93 m at 0.43 s passes" 0 "$code"
+node "$FX" "$T/fx/pose-pike-short" pose-pike-short fang-soldier; out=$(node "$CHECK" --clip-pose --all "$T/fx/pose-pike-short"); code=$?
+check "pose gate: a pike nudged forward fails" 1 "$code"
+has "pose: ...named with the travel" "x pose-prop-travel: attack_pike: the head travels 0.79 m (rearmost t 0.17 s, foremost t 0.43 s), want >= 1.5" "$out"
+node "$FX" "$T/fx/pose-pike-high" pose-pike-high fang-soldier; out=$(node "$CHECK" --clip-pose fang-soldier "$T/fx/pose-pike-high"); code=$?
+check "pose: a pike head above the shoulder fails" 1 "$code"
+has "pose: ...named with the height" "x pose-prop-travel: attack_pike: the head rises to 1.60 m" "$out"
+node "$FX" "$T/fx/pose-pike-late" pose-pike-late fang-soldier; out=$(node "$CHECK" --clip-pose fang-soldier "$T/fx/pose-pike-late"); code=$?
+check "pose: a late pike contact fails" 1 "$code"
+has "pose: ...named with the time" "x pose-prop-travel: attack_pike: contact at t 0.80 s, want 0.38-0.48 s" "$out"
 node "$CHECK" --clip-pose --all "$T/fx/pose-pass" > /dev/null; check "pose gate: the mummy is not gated (by-hand check)" 0 $?
 has "pose gate: art-image.sh runs it" 'art-check.mjs" --clip-pose --all' "$(cat "$DIR/art-image.sh")"
 node "$CHECK" --clip-pose nobody "$T/fx/pose-pass" > /dev/null; check "pose: a model with no rules is a usage error" 2 $?

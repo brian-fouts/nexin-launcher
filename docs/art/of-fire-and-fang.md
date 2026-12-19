@@ -2467,6 +2467,21 @@ art-director review).**
 - Review images (the real local Menagerie page, `scripts/art-motion.py`, muted Chrome, staged art):
   `/Users/bfouts/nexin-review/f2b-soldier/v35/axe/{side,front,game}/` (stand still, walk, axe chop) and
   `/Users/bfouts/nexin-review/f2b-soldier/v35/pike/{side,front,game}/pike-thrust*`.
+- **Round 5 (AD aa02d8b6: axe PASS; pike FAIL, the head moved only ~0.65 m and read as a pole nudged forward).
+  Built (artist, stage v40; not pinned):**
+  - deep chamber at 0.17 s: hips rock back 0.32 m, the torso turns 50 deg away (right shoulder back), the rear hand
+    goes behind the hip; the head comes back to 1.38 m ahead of the Hips, the shaft level at 1.0-1.3 m;
+  - drive on the step: the hips go 0.42 m forward, the torso turns into it, the rear arm extends, the front foot
+    lands (0.30 m step in) at contact; contact 0.43 s at reach 2.94 m (2.95 peak at 0.47 s); head travel 1.56 m;
+  - recover to the lowered guard by 1.0 s; the head stays 1.02-1.28 m high (shoulder ~1.45 m); the front wrist eases
+    guard -> contact -> guard so it rides the shaft without wobble;
+  - **gate `propTravel`** (scripts/art-pose.mjs, POSE `fang-soldier` `attack_pike`, now in POSE_GATE): the
+    `prop_pike` head (2.432 m along the grip axis) travels >= 1.5 m from its rearmost point before the contact to the
+    contact, reaches 2.7-3.1 m at 0.38-0.48 s and stays <= 1.4 m high; the pinned v32 files are excused by sha256
+    (POSE_ALLOW, remove at the pin); fixtures pose-pike-{pass,short,high,late} in test_art_image.sh;
+  - axe unchanged; motion gate: no `attack_pike` line (the 11 inherited lines only); game LOD 3,999 tris, 60 joints,
+    904,576 bytes; full 1,998,064 bytes. Both stages re-staged.
+  - Review images (real local Menagerie page, muted Chrome): `/Users/bfouts/nexin-review/f2b-soldier/v40/pike/{side,front,game}/`.
 
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 

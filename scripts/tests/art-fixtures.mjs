@@ -158,7 +158,7 @@ export function fixture(name) {
 // ---------- clip pose fixtures (scripts/art-pose.mjs; plan feedback-2026-12-11 step 2a, CTO M2/M3, A1) ----------
 // A 7-joint stick rig under a root scaled 0.01 (Mixamo-style centimetres): Hips (1 m up) -> Spine -> Head (1.65 m),
 // hands on the Spine, feet on the Hips (0.1 m up). The model faces +Z. Clips are keyed tracks: [node, path, times, values].
-const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7, CLOAK1 = 9, CLOAK2 = 10, STRING1 = 11, STRING2 = 12, RUPLEG = 13, RLEG = 14, LARM = 15, RARM = 16
+const HIPS = 1, SPINE = 2, HEAD = 3, LHAND = 4, RHAND = 5, LFOOT = 6, RFOOT = 7, CLOAK1 = 9, CLOAK2 = 10, STRING1 = 11, STRING2 = 12, RUPLEG = 13, RLEG = 14, LARM = 15, RARM = 16, PIKE = 17
 const qz = (deg) => [0, 0, Math.sin((deg * Math.PI) / 360), Math.cos((deg * Math.PI) / 360)]
 /** The cloak swung `deg` about Z (the hem hangs 60 cm down: + swings it to +X, the Gunner's left), swaying 10 deg. */
 const swing = (s, deg) => [[CLOAK1, 'rotation', keys(3, s), [deg - 5, deg + 5, deg - 5].flatMap(qz)]]
@@ -171,6 +171,9 @@ const still = (s, hips = [0, 100, 0]) => [[HIPS, 'translation', [0, s], [...hips
 /** Hands moving through [t, x] keys (x as in handsAt). */
 const handsKeys = (s, k) => [...still(s), [LHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [x, 10, 0])], [RHAND, 'translation', k.map((p) => p[0]), k.flatMap(([, x]) => [-x, 10, 0])]]
 const handsAt = (s, x) => [...still(s), [LHAND, 'translation', [0, s], [x, 10, 0, x, 10, 0]], [RHAND, 'translation', [0, s], [-x, 10, 0, -x, 10, 0]]]
+/** The soldier's pike (prop_pike on the Hips, its +Y turned forward): the grip at [t, z cm, y cm] keys; its head sits
+ *  2.432 m ahead of the grip, so a grip at z 0 puts the head 2.43 m in front of the Hips. */
+const pikeKeys = (k) => [...still(1), [PIKE, 'translation', k.map((p) => p[0]), k.flatMap(([, z, y = 0]) => [-20, y, z])], [PIKE, 'rotation', [0, 1], [...qx(90), ...qx(90)]]]
 /** Board-stiff rise: the body pivots up from the heels, `from` -> `to` degrees about X (-90 = lying face up). */
 function rise(s, { from = -90, to = 0, slide = 0, n = 13 } = {}) {
   const t = keys(n, s), th = t.map((x) => from + ((to - from) * x) / s)
@@ -228,13 +231,21 @@ export function poseClips(name) {
       if (name === 'pose-apart-liedown-start') c['lie-down'] = handsKeys(2.5, [[0, -5], [0.5, 25], [2.5, 25]])
       if (name === 'pose-apart-liedown-crouch') c['lie-down'] = handsKeys(2.5, [[0, 25], [0.9, 25], [1.3, -5], [1.7, -5], [2.0, 25], [2.5, 25]])
       break
+    // the soldier's pike thrust (AD aa02d8b6): chamber 1.1 m back at 0.17 s, contact 2.93 m at 0.43 s (1.6 m of travel);
+    // short: 0.3 m back (0.8 m); high: the head lifted 60 cm (1.6 m up); late: the contact at 0.8 s
+    case 'pose-pike-pass': case 'pose-pike-short': case 'pose-pike-high': case 'pose-pike-late': {
+      const k = { 'pose-pike-pass': [[0, 0], [0.17, -110], [0.43, 50], [1, 0]], 'pose-pike-short': [[0, 0], [0.17, -30], [0.43, 50], [1, 0]],
+        'pose-pike-high': [[0, 0], [0.17, -110, 60], [0.43, 50, 60], [1, 0, 60]], 'pose-pike-late': [[0, 0], [0.17, -110], [0.8, 50], [1, 40]] }[name]
+      Object.assign(c, { idle_pike: still(2), attack_pike: pikeKeys(k) })
+      break
+    }
     case 'pose-hem-into': Object.assign(c, { run: still(0.5), run_right: swing(0.5, 30), walk_right: swing(1, 30), run_left: swing(0.5, 30), walk_left: swing(1, -30) }); break
     default: throw new Error(`unknown pose case ${name}`)
   }
   return c
 }
 /** A rig-only GLB with these clips (no mesh: the pose check reads only nodes, the skin's joints and the animations). */
-export function poseGlb(clips, { cloak = false, strings = false, thigh = false, arms = false } = {}) {
+export function poseGlb(clips, { cloak = false, strings = false, thigh = false, arms = false, pike = false } = {}) {
   const parts = [], bufferViews = [], accessors = []
   let at = 0
   const acc = (arr, type) => {
@@ -251,15 +262,17 @@ export function poseGlb(clips, { cloak = false, strings = false, thigh = false, 
   const n = (name, translation, children) => ({ name: `mixamorig:${name}`, translation, ...(children ? { children } : {}) })
   const json = {
     asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0, 8] }],
-    nodes: [{ name: 'rig', scale: [0.01, 0.01, 0.01], children: [HIPS] }, n('Hips', [0, 100, 0], [SPINE, LFOOT, RFOOT, ...(strings ? [STRING1] : []), ...(thigh ? [RUPLEG] : [])]), n('Spine', [0, 30, 0], [HEAD, LHAND, RHAND, ...(cloak ? [CLOAK1] : []), ...(arms ? [LARM, RARM] : [])]),
+    nodes: [{ name: 'rig', scale: [0.01, 0.01, 0.01], children: [HIPS] }, n('Hips', [0, 100, 0], [SPINE, LFOOT, RFOOT, ...(strings ? [STRING1] : []), ...(thigh ? [RUPLEG] : []), ...(pike ? [PIKE] : [])]), n('Spine', [0, 30, 0], [HEAD, LHAND, RHAND, ...(cloak ? [CLOAK1] : []), ...(arms ? [LARM, RARM] : [])]),
       n('Head', [0, 35, 0]), n('LeftHand', [25, 10, 0]), n('RightHand', [-25, 10, 0]), n('LeftFoot', [10, -90, 0]), n('RightFoot', [-10, -90, 0]), { name: 'body', skin: 0 },
       ...(cloak || strings ? [n('Cloak1', [0, 25, -12], [CLOAK2]), n('Cloak2', [0, -60, 0])] : []),
       ...(strings ? [n('StringR1', [-10, -10, 15], [STRING2]), n('StringR2', [0, -20, 0])] : []),
       ...(thigh ? [n('RightUpLeg', [-10, -5, 8], [RLEG]), n('RightLeg', [0, -40, 0])] : []),
       // the shoulders sit at fixed indices LARM/RARM: absent optional joints before them become unreachable pads
       ...(arms ? [...Array(LARM - 9 - (cloak || strings ? 2 : 0) - (strings ? 2 : 0) - (thigh ? 2 : 0)).fill({ name: 'pad' }), n('LeftArm', [18, 25, 0]), n('RightArm', [-18, 25, 0])] : [])],
-    skins: [{ joints: [HIPS, SPINE, HEAD, LHAND, RHAND, LFOOT, RFOOT, ...(cloak || strings ? [CLOAK1, CLOAK2] : []), ...(strings ? [STRING1, STRING2] : []), ...(thigh ? [RUPLEG, RLEG] : []), ...(arms ? [LARM, RARM] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
+    skins: [{ joints: [HIPS, SPINE, HEAD, LHAND, RHAND, LFOOT, RFOOT, ...(cloak || strings ? [CLOAK1, CLOAK2] : []), ...(strings ? [STRING1, STRING2] : []), ...(thigh ? [RUPLEG, RLEG] : []), ...(arms ? [LARM, RARM] : []), ...(pike ? [PIKE] : [])] }], animations, accessors, bufferViews, buffers: [{ byteLength: at }],
   }
+  // the pike sits at fixed index PIKE, after pads
+  if (pike) json.nodes.push(...Array(PIKE - json.nodes.length).fill({ name: 'pad' }), { name: 'prop_pike', translation: [-20, 0, 0] })
   let j = Buffer.from(JSON.stringify(json)); j = Buffer.concat([j, Buffer.alloc((4 - (j.length % 4)) % 4, 0x20)])
   const bin = Buffer.concat(parts), chunk = (type, body) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]) }
   const out = Buffer.concat([Buffer.alloc(12), chunk(0x4e4f534a, j), chunk(0x004e4942, bin)])
@@ -274,8 +287,9 @@ export function writePose(dir, name, id = 'mummy') {
   const strings = name.startsWith('pose-strings') && name !== 'pose-strings-none'
   const thigh = ['pose-strings-near', 'pose-strings-far', 'pose-strings-fwd'].includes(name)
   const arms = (name.startsWith('pose-apart') && name !== 'pose-apart-no-arms') || name.startsWith('pose-rake')
-  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings, thigh, arms }))
-  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings, thigh, arms }))
+  const pike = name.startsWith('pose-pike')
+  fs.writeFileSync(path.join(dir, `characters/${id}.glb`), poseGlb(c, { cloak, strings, thigh, arms, pike }))
+  fs.writeFileSync(path.join(dir, `characters/game/${id}.glb`), poseGlb(game, { cloak, strings, thigh, arms, pike }))
 }
 
 // ---------- motion fixtures (scripts/art-motion.mjs; plan feedback-2026-12-11 "Werewolf redo" step 2, CTO W1-W5) ----------

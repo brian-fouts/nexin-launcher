@@ -40,6 +40,10 @@ export const PLANT_HEIGHT = 0.03
  * joke"): on every frame the face (the head's rest forward) stays within maxDeg of its frame-0 direction (no whip, no
  * comic bob). feetFixed: each foot stays within this many metres (3D) of its frame-0 position on every frame: no hop,
  * no step, no slide (stricter than feetPlanted, which forgives a lifted foot).
+ * propTravel (AD ruling aa02d8b6, the pike thrust read as "a pole nudged forward"): a held weapon's head, `along` metres
+ * out along its prop node's +Y (the grip axis), measured in model space (+Z forward): it travels at least minTravel m
+ * from its rearmost point before the contact to the contact (its foremost point), the foremost (the contact) lies in reach [min, max] m at a time in
+ * contact [t0, t1] s, and it stays at or below maxY m (shoulder height) on every frame.
  */
 export const POSE = {
   mummy: {
@@ -79,6 +83,15 @@ export const POSE = {
       attack: { handsApart: { minSep: 0.5 }, headSteady: { maxDeg: 12 }, feetFixed: 0.02 },
     },
   },
+  // owner 2026-12-19 (the pike thrust looked overhead) + AD aa02d8b6 (too little travel): a level thrust from a deep
+  // chamber. along = the pike head from the grip (3.4 m pike, grip 0.968 m above the butt).
+  'fang-soldier': {
+    floor: -1,
+    idle: 'idle_pike',
+    clips: {
+      attack_pike: { seconds: [0.95, 1.05], propTravel: { node: 'prop_pike', along: 2.432, minTravel: 1.5, reach: [2.7, 3.1], contact: [0.38, 0.48], maxY: 1.4 } },
+    },
+  },
   gunner: {
     floor: -1,
     idle: 'idle',
@@ -103,6 +116,9 @@ export const POSE_ALLOW = {
   // TEMPORARY: today's fang-vampire (F6, art.lock 16dfb1f7) and its old claw rake; deleted when the re-keyed rake is pinned
   '71cd06e0468e6510809e54911613a040bff744e61feebfa188121814bea436f3': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
   '5b705c94619c73d3807760b816ed44bfeac6181f0007aa7d6a4205fd86b93143': [['pose-head-steady', 'attack'], ['pose-feet-fixed', 'attack'], ['pose-hands-apart', 'attack']],
+  // TEMPORARY: today's fang-soldier (F2b v32, full + game) and its short pike thrust; deleted when the re-keyed thrust is pinned
+  '51d1804cc06a7cf9b9c3b747020b0a313dcd7e4695a167ae103999fcc86e3071': [['pose-prop-travel', 'attack_pike']],
+  '86c9ff3f77c8f62784e51b20a815ee803ff470f427afd8360bca17ba76dea94a': [['pose-prop-travel', 'attack_pike']],
 }
 /** Face up: the head's forward axis (+Z in the rest pose) at most this many degrees from straight up. */
 export const FACE_UP_DEG = 45
@@ -311,6 +327,27 @@ export function checkPose(model, rules, { idleFrames = null, kind = 'full' } = {
         if (worst.d > r.feetFixed) fail('pose-feet-fixed', clip.name, `${side} foot moves ${f2(worst.d)} m from where it stands (t ${f2(worst.t)} s), want <= ${r.feetFixed} (no hop, step or slide)`)
       }
     }
+    // a held weapon's head travels far enough, reaches its contact in time and stays below the shoulder (propTravel)
+    if (r.propTravel) {
+      const P = r.propTravel, node = model.nodes.findIndex((n) => bone(n.name) === P.node)
+      if (node < 0) fail('pose-prop-travel', clip.name, `no ${P.node} node`)
+      else {
+        let back = { z: Infinity }, front = { z: -Infinity }, high = { y: -Infinity }
+        const tips = frameTimes(clip.seconds).map((t) => { const w = pose(model, clip, t)[node], a = unit(dir(w, [0, 1, 0])); return { t, p: pos(w).map((x, i) => x + a[i] * P.along) } })
+        for (const { t, p } of tips) {
+          if (p[2] > front.z) front = { z: p[2], t }
+          if (p[1] > high.y) high = { y: p[1], t }
+        }
+        // travel = the drive: from the rearmost point before the contact to the contact
+        for (const { t, p } of tips) if (t <= front.t && p[2] < back.z) back = { z: p[2], t }
+        const travel = front.z - back.z, why = []
+        if (travel < P.minTravel) why.push(`the head travels ${f2(travel)} m (rearmost t ${f2(back.t)} s, foremost t ${f2(front.t)} s), want >= ${P.minTravel}`)
+        if (front.z < P.reach[0] || front.z > P.reach[1]) why.push(`reaches ${f2(front.z)} m, want ${P.reach[0]}-${P.reach[1]}`)
+        if (front.t < P.contact[0] - 1e-6 || front.t > P.contact[1] + 1e-6) why.push(`contact at t ${f2(front.t)} s, want ${P.contact[0]}-${P.contact[1]} s`)
+        if (P.maxY !== undefined && high.y > P.maxY) why.push(`the head rises to ${f2(high.y)} m (t ${f2(high.t)} s), want <= ${P.maxY} (below the shoulder)`)
+        for (const w of why) fail('pose-prop-travel', clip.name, w)
+      }
+    }
     // the cloak's hem trails the move (hemTrails)
     if (r.hemTrails) {
       const top = model.byBone.Cloak1, hems = Object.keys(model.byBone).filter((b) => /^Cloak\d+$/.test(b)).sort((a, b) => +a.slice(5) - +b.slice(5))
@@ -427,9 +464,9 @@ export function checkModelPose(dir, id, rules = POSE[id], { present = false } = 
 }
 
 /** Models whose POSE rules gate the art build (scripts/art-image.sh): the Gunner (89006b01 round 3: the strafe hem),
- *  the Vampire (hands apart in idle and the gaits, owner 2026-12-19).
+ *  the Vampire (hands apart in idle and the gaits, owner 2026-12-19), the soldier (the pike thrust's travel, AD aa02d8b6).
  *  The mummy stays a by-hand check (see the 2a note in scripts/tests/test_art_image.sh). */
-export const POSE_GATE = ['gunner', 'fang-vampire', 'fang-vampire-s3']
+export const POSE_GATE = ['gunner', 'fang-vampire', 'fang-vampire-s3', 'fang-soldier']
 /** The art build's pose gate: each POSE_GATE model that has a file in the folder (full or game LOD) is checked on the
  *  files present, so a regression blocks the image. */
 export function checkFolderPoses(dir, ids = POSE_GATE) {
