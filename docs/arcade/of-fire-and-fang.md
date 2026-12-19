@@ -1432,8 +1432,22 @@ seen again (fog shows last-seen). Bots read it from their own knowledge store, n
 price strip (greyed with the shortfall, as built) and a one-line tooltip: "Bow: shoots 25 m, mans towers, weak up
 close" / "Sword: all-round, takes less from claws" / "Axe: big slow blows, best in long fights" / "Pike: reach 3 m,
 double damage to beasts". A click arms **your newest follower** (the last one you pressed F on) if it is a worker or
-a soldier with another weapon. Hint slot: "No one is following you: F near a villager" / "Ada already carries a
-pike". Info slot: "Ada walks to the storehouse for a pike (20 wood)", then "Ada: pike". The weapon shows only as
+a soldier with another weapon (no unit id from the client: the server picks that follower, cto WS1). Hint slot:
+"No one is following you: F near a villager" / "Ada already carries a pike".
+- **A second Arm click while the follower is still walking to the storehouse replaces the order** (game-designer
+  ruling 2026-12-19, cto WS1): the first price is refunded exactly once and the new one is paid in the same act;
+  if the stock with that refund still can't pay the new one, nothing changes (the first order stands, hint shows the
+  shortfall); the same weapon again is a no-op. Why replace, not ignore: the Arm row has no undo and the click goes to
+  the newest follower, so a misclick (Sword for Axe) is the common case; ignoring it would make the player wait 5 s +
+  the walk and pay a second swap. Refund-then-pay is cost-neutral (the stock ends at start - new price, never above
+  start), so it can't be farmed.
+- **Start-kit weapons refund like bought ones (ruling 2026-12-19, cto planner check):** a swap refunds the held
+  weapon's price, start kit included. Math: with no disarm every soldier always holds one weapon, so stock + the
+  refund value of the weapons held is conserved by every swap; the only resources a start kit can ever release is
+  the price *difference* between two weapons, i.e. a trade. Sword -> bow: pay 20 W, get 10 W + 5 St back = 5 St for
+  10 W net (2 W a stone; labour rate 2.15, N17 prices), bow -> pike: 0. Worst case 6v6 (6 start swords): +30 St for
+  -60 W, once, at a fair rate: not a leak. Refunding 0 for start kits would instead tax the most common 1v1 move
+  (re-arming a start bow to melee, 20 W lost) and break "never starve the economy". Kept. Info slot: "Ada walks to the storehouse for a pike (20 wood)", then "Ada: pike". The weapon shows only as
 the model (F2b variants); no badge, ring or icon over the view.
 
 **Feedback (N14 additions):** summary lines from the event log: "<name> taken beside a bowman: bows are weak up
@@ -1461,18 +1475,28 @@ ships, do sword, axe (and pike heads) cost iron instead of stone? Default yes, s
 4. `test_fang_balance.py` prints the three tables above (TTK, 4-soldier fight L3-L8 with and without wings, choice
    viability) and asserts: each weapon best in ≥ 1 of the 10 situations, none in > 4; V1/H2 storm with an axe ≥ 1.04
    and < 1.2; V2/H3 ≥ 3.4 for every melee pick; no N10 cell changes winner.
-5. Arm / re-arm: paid at click, refunded on death or release before arming, old weapon refunded on a swap, worker
-   HP +20 on becoming a soldier; spoofed ids, other heroes' followers, out-of-range and dead units are no-ops
-   (pytest).
+5. Arm / re-arm (cto WS1): paid at click, refunded once on death or release before arming, old weapon refunded once
+   on a swap, worker HP +20 on becoming a soldier; `w` exact str in the four, else no-op; no unit id from the client;
+   refusals pay nothing. **Second click while walking:** the first price comes back once and the new one is paid
+   (pytest: Sword then Axe before arrival leaves stock = start - axe; Sword then Sword: no change; Sword then Axe
+   with too little stock: Sword order stands). **Start kit:** a start sword swapped to a bow changes stock by
+   exactly -20 W +10 W +5 St (pytest), and 20 rapid arm/re-arm/release cycles leave stock ≥ start - prices held and
+   never above start + the start kit's price (pytest).
 6. Bots: Easy never arms; Normal re-arms an unmanned tower's bow (sword first) only with stock ≥ cost + SPARE and not
    within 60 s of dusk; Hard makes 2 axes before a raid and 2 pikes after a creature blow; vampire threat weights
-   bow 4 / sword 6 / axe 7 / pike 5 asserted in the bot test.
-7. View: kind codes 6/10/11/12; a vampire's view carries a soldier's weapon only while it sees him; a ghost keeps the
-   last-seen code; view bytes per row unchanged (pytest + vitest `weaponOf`).
+   bow 4 / sword 6 / axe 7 / pike 5 asserted in the bot test, read from the bot's last sighting, never the live unit
+   (cto WK1: re-arm unseen does not change the bot's threat sum); one think with arming ≤ 0.3 ms Mac at 6v6, path
+   expansions ≤ BUDGET every tick while bots re-arm (cto WB1).
+7. View: kind codes 6/10/11/12 in row[1], rows stay 7 ints, max-load view size ± 2% (cto WN1); a vampire's view
+   carries a soldier's weapon only while it sees him, a ghost keeps the last-seen code, arm lines and refunds go
+   only to the human player (cto WK1, K2 leak test extended); pytest + vitest `weaponOf`.
 8. UX: the Arm row is in the Build popover, click only, no new key in the vampire or human key sets (the N15 key test
    extended), lines land in the hint / info slots and never over the canvas (vitest).
 9. Tick: no count or bound the tick scales with went up (diff of the step 10 list), or one Pi T1 day median ≤ 8 ms
-   recorded.
+   recorded. **cto WT1:** `reach_blocked` runs only when a blow is due (and in `engage()`'s candidates), through a
+   grid-cell building lookup, ≤ 3 µs Mac a call at 200 buildings (assert 6 µs); 40 soldiers in reach for 20 ticks make
+   ≤ 80 scans. **WT2:** strike timing from `WEAPONS[w]`, no new timer objects; pike vs a still bear 10 s: no stop/go.
+   **WT3:** max-load tick with 12 pikes + 12 axes in melee within +0.3 ms Mac of pre-WP2.
 
 **N16. Steerable drag** (owner 2026-12-18: "Make it steerable"; game-designer rules, math only). Replaces the fixed
 hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
@@ -3114,17 +3138,24 @@ WP2. **Server** (game-dev; arcade-backend). Unit `w` per soldier; per-weapon blo
     errand to the nearest storehouse door, ARM_S 5 s x f, pay at click, refunds as N17); view kind codes 6/10/11/12;
     human bot arming per difficulty, storm rule per weapon, vampire threat weights; summary lines. Tests: N17 Done
     means 1-7 and 9 (pytest, `test_fang_balance.py` tables, `test_fang_bots`, the T1 max-load tick test unchanged in
-    bound).
+    bound). **Includes cto WT1** (`reach_blocked` only on a due blow and in `engage()`'s candidate list, building
+    lookup by grid cell over the ≤ 3 cells the segment crosses, never all buildings; ≤ 3 µs Mac at 200 buildings,
+    pytest timing + scan-count monkeypatch), **WT2-WT3**, **WN1**, **WK1** (vampire bot threat weights from the bot's
+    knowledge store, last-seen code, never `unit.w`; `bot_threat` stops keying on the live unit's kind; test: re-arm
+    unseen leaves the threat sum unchanged), **WS1** (arm act checks and order; second click replaces, refund once)
+    and **WB1** (arming in the think slot, events not polling), each with the tests named in
+    docs/tech/of-fire-and-fang.md "WP: soldier weapons".
 WP3. **Client** (game-dev; arcade-frontend). `weaponOf` / `isSoldier`; the Arm row in the Build popover (click only,
     price strips, tooltips, hint and info lines, the tower hint); variant model per `w` once F2b's GLBs are in (bow
     model for all until then); per-weapon attack clip timing constants equal to the server's. Tests: vitest for N17
-    Done means 1, 7, 8.
+    Done means 1, 7, 8; **cto WC1** (loader: no per-soldier draw call, variants compiled at the load gate, swap only
+    when row[1] changes) and **WC2** (Arm row DOM built once, click only).
 WP4. **Art F2b** (artist + art-director, other session): the four variants keyed to N17's clip timing (sword 1.0 s /
     contact ≈ 0.4 s, axe 2.0 s / 1.2-1.6 s, pike 1.0 s / ≈ 0.45 s, tip reach sword/axe ≥ 1.7 m, pike ≥ 2.7 m). If the
     clips come first, the artist reports length / contact / reach here and the game-designer rules.
 WP5. **Balance review** (game-designer; math only): built constants against N17; the three tables printed by
     `test_fang_balance.py` equal N17; N5/N8/N10/N12 updated if a number moved (with the reason).
-WP6. **cto review**: view bytes unchanged, no new per-tick search, the arm errand on the existing path queue.
+WP6. **cto review** (WR1): WT1-WT3, WN1, WK1, WS1, WB1 on the build candidate; WC1 when F2b's GLBs land.
 WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass). Move "Of Fire and Fang soldier
     weapons" from `next` to `new` under the deploy date (`updatesData.ts`).
 
@@ -3132,15 +3163,16 @@ WP7. **Verify and ship** (verifier local -> deployer -> verifier live, one short
 1. A new match's soldiers carry bows on every planned tower and swords for the rest (1v1: 2 bows); the bows man the
    towers at dusk; a sword told to hold by a tower stands at its foot and the hint slot says why.
 2. F on a worker, B, click Axe: the price leaves the stock, the worker walks to the storehouse and comes out an axeman
-   (info slot lines); clicking Bow on him gives the axe's price back and makes him a bowman. Greyed tiles show the
+   (info slot lines); clicking Bow on him gives the axe's price back and makes him a bowman. Clicking Sword then Axe
+   before he arrives: the sword's price comes back, he arms an axe (WS1). Greyed tiles show the
    shortfall; nothing is bound to a key; WASD still only moves.
 3. In a fight the four read apart by model and attack (F2b): a quick sword slash every second, a slow heavy axe chop
    every 2 s, a long pike thrust from ~3 m, bow shots only; no pike blow lands through a wall or a shut gate.
 4. A vampire browser sees a soldier's weapon only while it sees him; a soldier re-armed out of its sight shows the
-   old weapon until seen again.
+   old weapon until seen again, and no arm line or refund reaches it (WK1, WN1).
 5. Bots: an Easy village never arms; a Normal village re-mans a tower whose bowman died (before dusk - 60 s); a Hard
    raid party carries axes. The summary names a weapon when one decided a fight (e.g. "taken beside a bowman").
-6. All N17 Done means tests pass; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
+6. All N17 Done means tests pass, including the cto WT1-WT3, WN1, WK1, WS1, WB1, WC1-WC2 tests; Built notes record the Pi T1 day median if a bound moved; What's new lists the item
    under its deploy date.
 
 **Open questions only the owner can answer** (N17; defaults hold until answered): hero weapon (default: unchanged);
