@@ -4773,6 +4773,28 @@ Fang match where the vampire hunts, kills and feeds on a hind).
 Next review: the two feed joins in the Menagerie, frame by frame on both cameras, plus one in-game feed where the
 rise is visibly at least 0.6 s.
 
+#### AS6 feed-join re-review (art-director, 2026-12-19, 851acb10 + 36963507): FAIL, two small pops left
+
+How it was checked: locally only, art matching art.lock. The Menagerie Run -> Feed -> Run and Run -> Feed -> Stand
+still from the side and the game camera at 15 fps, frame by frame at every join. Then a local Fang match: the vampire
+kills a stag and feeds until it is drained, standing still, then runs off; and he kneels to feed on a villager.
+
+- Menagerie kneel -> feed: PASS. He lowers onto his knees and goes straight into the drink. No upright flash
+  (t=0.8-1.1 s checked on both cameras).
+- Menagerie feed -> rise -> run or stand: PASS for the vampire. He rises in one smooth movement over about 0.6 s,
+  stands, then runs or stays put. No upright flash.
+- **Menagerie victim: FAIL.** It no longer vanishes, but on the first frame of the rise (t=3.27 s, both routes,
+  clearest from the side) the drained body snaps from ashen grey back to full colour and shifts a few cm, all in one
+  frame. A drained body stays drained: keep its colour and position through the rise and after it.
+- In-game kneel: PASS. He reaches the stag and lowers over about 0.5 s, with no pop.
+- **In-game rise after a drain, standing still: FAIL.** The picture freezes for about 0.7 s at the moment the body
+  turns drained, and when it moves again he is upright within about 40 ms. A player sees a freeze, then a snap upright,
+  so the 0.8 s rise cannot be seen. The same freeze (0.5 s) shows at the drain in the earlier AS6 recording, so it is
+  not new with 851acb10. Likely cause: the drained-body material is compiled on the frame instead of ahead of time
+  (fangScene.ts, "drained copies"). Fix (game-dev): no stall when a body drains. Warm the drained copies at match
+  load. Then show the rise visibly at least 0.6 s from the game camera.
+- Not seen: leaving a feed early (he kept feeding through the move order and was killed while feeding).
+
 ## 10. Lie vs Sleep, boar's lying head (art-director brief, 2026-12-19; Menagerie plan step 2)
 
 Plan: `docs/art/menagerie.md` "Boar lying head, Lie vs Sleep, ..." steps 2-4. Tech: `docs/tech/menagerie-lie-sleep-arrows.md`
