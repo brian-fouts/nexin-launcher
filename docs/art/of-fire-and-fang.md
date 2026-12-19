@@ -1341,6 +1341,21 @@ claw lies outside the sphere. Wolf lying mouth colour now a little darker than t
 along the lower jaw are coat fur in its own shadow (neither mouth materials nor back faces), not changed. Review:
 `nexin-review/fang-carcass-r7/` (`*-head.png` head crops of the transitions).
 
+**Lying round 7 ruling (art-director, 2026-12-19): PASS (pending owner motion check).** Local build of 1050c7d5, muted
+Chrome. Bear side + game camera: Stand still -> Walk -> Lie -> Sleep -> Walk (get up) -> Die. Boar and wolf: side,
+same sequence.
+- Bear mouth: in Lie, Sleep and the first frames of getting up, the side view shows a closed muzzle. There are no teeth,
+  no red lip corner and no peeled lips (`fang-carcass-r7/ad-review/bear-head-lie-sleep-getup-side.png`). The lip line
+  stays as a faint coat-toned seam, so the muzzle does not read as mouthless. From the game camera the head is a few
+  pixels with nothing odd. At 2x the outline of the old lip gap still shows in coat grey (`heads/bear-lie-head-cheekB.png`).
+  No player sees that. The neck lock blends in with the roll, and getting up shows no snap (rolls by 0.7 s, stands by about 1.8 s).
+- Bear torso flat, die -> carcass unchanged. Boar and wolf show no regression: Lie -> Sleep heads hold, getting up is
+  clean, and Sleep holds still.
+- The wolf jaw slots can wait for Step 11 polish. They show only from the wolf's belly side in the Menagerie at close range,
+  not from the game camera, and they are fur in shadow, not mouth.
+- Owner check: `fang-bear`, `fang-boar` (flag "Lie, Sleep, Get up: re-posed on its side") and `fang-wolf` in the
+  Menagerie: Lie, Sleep, then Walk to get up, and Die.
+
 ### Step 9: no art. Step 11: polish from playtest notes only (lighting, night silhouettes, CC0 sound per README).
 
 **Step 11 polish notes so far (art-director reviews 2026-12-18):**
