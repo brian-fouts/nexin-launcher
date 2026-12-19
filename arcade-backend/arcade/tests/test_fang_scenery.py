@@ -1,11 +1,9 @@
 """The scenery kit table (cto FM5, FS2, FS3; art brief 13.1)."""
 import json
 import math
-from pathlib import Path
 
 from arcade.games import fang_scenery as S
 
-ROOT = Path(__file__).resolve().parents[3]
 
 
 def test_every_kind_has_one_value_per_variant():
@@ -88,11 +86,10 @@ def test_sight_rules():
     assert not any(S.blocks_sight(S.item(k, 0, 0)) for k in ("stump", "log", "grass", "fern", "fence", "cart", "outcrop"))
 
 
-def test_client_copy_is_current():
-    """scripts/fang-map-export.py writes it; the client reads the same table."""
-    path = ROOT / "arcade-frontend" / "src" / "games" / "fangSceneryKinds.json"
-    assert path.read_bytes() == S.export_json() + b"\n"
-    data = json.loads(path.read_bytes())
+def test_client_export():
+    """The client's copy (fangSceneryKinds.json) is written by scripts/fang-map-export.py, whose --check
+    (scripts/tests/test_shared_art.sh) keeps it current; here: the export carries the whole table."""
+    data = json.loads(S.export_json())
     assert set(data["kinds"]) == set(S.KIND_NAMES)
     assert math.isclose(data["scale_jitter"], 0.15)
 
