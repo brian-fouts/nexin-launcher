@@ -5784,3 +5784,25 @@ Done means (live or local, game camera, side 0; the side-1 night-vision values f
    step 11's >= 0.05, and nest mouths stay the darkest places.
 4. Noon: the roof reads as weathered bark, darker than the planks, with no blotch grid and nothing bleached.
 5. No new draw calls or lights (L1, R1 bench unchanged).
+
+## 16. Ruling: see-through cave roofs (step 13, owner note 6517f251; branch work/fang-cave-roofs bf70eefc, 2026-12-20): FAIL, fix by the game-dev
+
+Filmed locally from the game camera: the hero walking into and out of a Hollow, a Crypt and a Deep Wood root hollow,
+and turning in place inside each (45 degrees a second), day and night.
+
+- Roof fade: PASS. All three roofs fade smoothly as the hero goes in and come back after he leaves; nothing blinks.
+- Margin (the 0.4 m hold): PASS. No tree, bush or rock pops on the way in or out; trees fade over about half a
+  second and the roofs come back about 1.5 s after the hero walks out.
+- Dark inside (open point 1): FAIL. The owner asked to see what his character is doing, and he can't. The Hollow's
+  inside is a flat black hole with no floor. The Crypt and the root hollow floors are nearly black, and at night all
+  three are black. The hero is a few red pixels.
+  Fix: while the hero is inside, lift the floor shade to at least the brightness of the shaded ground just outside the
+  mouth, day and night. It can stay a little darker than outside, but the floor texture and the hero must read. The
+  Hollow must show its floor, not black.
+- Crypt floor: FAIL. The kept shade draws hard black stair-step bars across the floor. Soft edges, matching the roof's
+  shape.
+- Deep Wood dark crescent (open point 2): FAIL. With the roof gone the whole den vanishes. What is left is a dark arc
+  floating over the hero on bare ground, and nothing says "den". Remove the arc. Keep the den's footprint readable, the
+  way the Hollow and Crypt keep their walls: the root stubs and trunk base cut low.
+- Done means for the fix: from the game camera, inside each of the three nests, day and night, the floor texture and
+  the hero's body and limbs read; no black hole; no floating arc; still no popping.
