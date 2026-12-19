@@ -7,6 +7,7 @@ import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { VictimRig } from './menagerieVictim'
+import { holdsStill } from './menagerieVictimLogic'
 import { WAGON_RIG } from '../castle/catapultWagonLogic'
 import { MARCH_LOOKS } from '../castle/marchClips'
 import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
@@ -338,8 +339,8 @@ export class MenagerieScene {
     if (!a) return 'refused'
     if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
     this.demo = null
-    // the demo walks its own path; after a drop he stands by the body it leaves lying (never walks through it)
-    if (verb === 'drag-demo' || this.victim?.kindOf(verb) === 'drop') { this.speed = 0; this.gaitName = 'still'; a.stop() }
+    // a body clip in place: he stands (the demo walks its own path)
+    if (holdsStill(this.victim?.kindOf(verb))) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || holdsPose(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
