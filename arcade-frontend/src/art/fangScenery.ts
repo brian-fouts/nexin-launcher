@@ -150,14 +150,11 @@ export function sceneryParts(kind: string, v: number, seed = 1): Partial<Record<
     }
     case 'boulder': {
       const rad = K.r![v]
-      if (v === 0) {
-        // rockGeometry spans y -0.2..~1.1 at radius 1: scale so its top sits at H once lifted onto the ground
-        const g = rockGeometry(seed * 7 + 3, 2, 0.22).scale(rad, H / 1.25, rad * 0.9).translate(0, 0.2 * H / 1.25, 0)
-        return { rock: solid(paint(g, TINT.rock, 0.3, 0.6)) }
-      }
-      const a = rockGeometry(seed * 7 + 5, 1, 0.2).scale(rad * 0.62, H / 1.2, rad * 0.9).translate(-rad * 0.42, 0.2 * H / 1.2, 0)
-      const b = rockGeometry(seed * 7 + 6, 1, 0.2).scale(rad * 0.55, H * 0.78 / 1.2, rad * 0.8).translate(rad * 0.45, 0.2 * H * 0.78 / 1.2, 0.05)
-      return { rock: merge([a, b].map((g) => solid(paint(g, TINT.rock, 0.3, 0.6)))) }
+      if (v === 0) return { rock: facetRock(seed * 7 + 3, 2, rad, H, rad * 0.88) }
+      // split: two halves of one stone, the crack between them
+      const a = facetRock(seed * 7 + 5, 1, rad * 0.6, H, rad * 0.85).translate(-rad * 0.4, 0, 0)
+      const b = facetRock(seed * 7 + 6, 1, rad * 0.52, H * 0.78, rad * 0.78).translate(rad * 0.47, 0, 0.05)
+      return { rock: merge([a, b]) }
     }
     case 'outcrop': {
       const [hl, hw] = K.half![v]
@@ -308,6 +305,45 @@ export function sceneryParts(kind: string, v: number, seed = 1): Partial<Record<
   throw new Error(`no scenery kind ${kind}`)
 }
 
+const MOSS = C('#8f9a62')
+/** A broken boulder (review round 1: no smooth potatoes): an icosphere, lumped, then sheared by seeded planes into
+ *  flat broken faces, its base cut flat (it sits sunk, sceneryMatrix), flat-shaded so each facet catches the light
+ *  its own way; faces turned up carry moss (vertex tint here, the rock material's moss texture on top). Foot at y 0,
+ *  top at `h`, half-widths `rx` / `rz`. */
+export function facetRock(seed: number, detail: number, rx: number, h: number, rz: number): THREE.BufferGeometry {
+  const r = rand(seed)
+  const g = new THREE.IcosahedronGeometry(1, detail)
+  const p = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3()
+  const lump = Array.from({ length: 4 }, () => [new THREE.Vector3(r() - 0.5, r() - 0.3, r() - 0.5).normalize(), 0.08 + r() * 0.1] as const)
+  const cuts = Array.from({ length: 7 }, (_, i) => {
+    const n = i === 0 ? new THREE.Vector3((r() - 0.5) * 0.4, 1, (r() - 0.5) * 0.4) : new THREE.Vector3(r() - 0.5, (r() - 0.25) * 0.9, r() - 0.5)
+    return [n.normalize(), i === 0 ? 0.62 + r() * 0.12 : 0.66 + r() * 0.2] as const
+  })
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i)
+    let k = 1
+    for (const [d, a] of lump) k += a * Math.max(0, v.dot(d))
+    v.multiplyScalar(k)
+    for (const [n, d] of cuts) { const o = v.dot(n) - d; if (o > 0) v.addScaledVector(n, -o) } // a broken face
+    v.y = Math.max(v.y, -0.35) // the flat base
+    p.setXYZ(i, v.x, v.y, v.z)
+  }
+  g.computeBoundingBox()
+  const bb = g.boundingBox!
+  g.translate(0, -bb.min.y, 0).scale(rx / Math.max(-bb.min.x, bb.max.x), h / (bb.max.y - bb.min.y), rz / Math.max(-bb.min.z, bb.max.z))
+  const out = g.toNonIndexed()
+  g.dispose()
+  out.deleteAttribute('uv')
+  out.computeVertexNormals() // non-indexed: one normal a face, the facets read
+  paint(out, TINT.rock, h * 0.25, 0.6)
+  const n = out.attributes.normal as THREE.BufferAttribute, c = out.attributes.color as THREE.BufferAttribute
+  for (let i = 0; i < n.count; i++) {
+    const m = THREE.MathUtils.smoothstep(n.getY(i), 0.5, 0.85) * 0.8
+    c.setXYZ(i, c.getX(i) + (MOSS.r - c.getX(i)) * m, c.getY(i) + (MOSS.g - c.getY(i)) * m, c.getZ(i) + (MOSS.b - c.getZ(i)) * m)
+  }
+  return out
+}
+
 export const trisOf = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3
 export function sceneryTris(kind: string, v: number, seed = 1): number {
   const p = sceneryParts(kind, v, seed)
@@ -375,7 +411,7 @@ export function sceneryMaterials(tex: TexCache): Record<SceneryMat, THREE.Materi
   return {
     bark: tri('oak_bark_diff.jpg', 'oak_bark_nor.jpg', 1.1, 'scn-bark', { roughness: 0.92 }),
     planks: tri('planks_diff.jpg', 'planks_nor.jpg', 1.4, 'scn-planks', { roughness: 0.9 }),
-    rock: tri('rock_diff.jpg', 'rock_nor.jpg', 2.4, 'scn-rock', { topMoss: 0.6 }),
+    rock: tri('rock_diff.jpg', 'rock_nor.jpg', 2.4, 'scn-rock', { topMoss: 0.85 }),
     crypt: tri('crypt_diff.jpg', 'crypt_nor.jpg', 2.0, 'scn-crypt'),
     cards,
   }

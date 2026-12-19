@@ -15,6 +15,8 @@ export const LAYER_RES = 0.5 // metres a texel
 export const LAYER_MAX_PX = 1024
 /** A slope steeper than this (rise over run) starts to show gravel, fully by GRAVEL_SLOPE[1]. */
 export const GRAVEL_SLOPE = [0.42, 0.7] as const
+/** Gravel round an outcrop at most this strong: the meadow shows through it. */
+export const OUTCROP_GRAVEL = 0.75
 export const PATH_EDGE = 0.55 // m of ragged edge each side of a path
 export type GroundLayers = { tex: THREE.DataTexture; rect: [number, number, number, number]; path: Float32Array; gravel: Float32Array; w: number; h: number }
 
@@ -53,9 +55,14 @@ export function groundLayers(map: any, ground: (x: number, y: number) => number)
     let g = 0
     for (const z of quarries) g = Math.max(g, 1 - smoothstep(z.r * 0.55, z.r * 0.95, Math.hypot(x - z.x, y - z.y) + (n - 0.5) * 6))
     for (const o of outcrops) {
-      const [, ox, oy, v, , s] = o
+      const [, ox, oy, v, yaw, s] = o
       const [hl, hw] = SCENERY_KINDS.outcrop.half![v]
-      g = Math.max(g, 1 - smoothstep(0.6, 1.25, Math.hypot(x - ox, y - oy) / (Math.max(hl, hw) * s) + (n - 0.5) * 0.3))
+      // round an outcrop: its own footprint (yaw = the length's bearing), the edge torn by two octaves of noise and
+      // grass left in it: no ring past the slab's narrow sides
+      const ya = (yaw * Math.PI) / 180, dx = x - ox, dy = y - oy
+      const d = Math.hypot((dx * Math.sin(ya) + dy * Math.cos(ya)) / (hl * s), (dx * Math.cos(ya) - dy * Math.sin(ya)) / (hw * s))
+      const n2 = noise2(x * 1.3, y * 1.3, 47)
+      g = Math.max(g, OUTCROP_GRAVEL * (1 - smoothstep(0.45, 1.15, d + (n - 0.5) * 0.7 + (n2 - 0.5) * 0.55)))
     }
     const e = 0.6
     const slope = Math.hypot(ground(x + e, y) - ground(x - e, y), ground(x, y + e) - ground(x, y - e)) / (2 * e)
