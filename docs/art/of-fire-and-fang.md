@@ -5227,7 +5227,7 @@ artist re-key of both LODs; idle/walk/run untouched, so `fang-vampire-s3` is unc
 - Reared (`standup` and its held pose): the forepaws **hang from bent wrists**.
   - Wrist (metacarpus vs forearm) flexed 40-70 deg, paw and claws pointing down and slightly inward, toes a little
     curled.
-  - Elbows soft (20-40 deg), forearms in front of the chest, paws about chest height and shoulder width apart.
+  - Elbows as the library rears them (forearm roughly level; art-director 2026-12-19), forearms in front of the chest, paws about chest height and shoulder width apart.
   - Never level, never flat like a shelf.
 - Same wrist flex in `drop`'s first frame, so the join stays within 2 deg.
 - Secondary motion with the sway: the paws swing +-3-5 deg at `BEAR_SWAY_S`, lagging the body by 0.3-0.5 s (they
