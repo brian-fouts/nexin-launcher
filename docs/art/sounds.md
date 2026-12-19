@@ -17,7 +17,7 @@
   (tuned-note set)` = breaks the rule.
 - **keep / replace**: `keep`, or `To be replaced: <reason>` (the `replace` text for sounds.json; step 3 may shorten
   the reason, but keep its meaning).
-- **Credit types** step 3's check accepts in CREDITS.txt: a CC0 source line, a CC BY line with author, or exactly
+- **Credit types** step 3's check accepts in CREDITS.txt: a CC0 source line or exactly
   `Epidemic Sound (subscription)` for Epidemic Sound files (owner 2026-12-19; none ship yet).
 - Tower Defense files are judged by what the player hears after `src/audio/recipes.ts` (layers, rate, filters):
   no recipe tunes a clip to a note; the only pitched tonal sound is the wave gong (a recorded gong slowed, kept).
@@ -26,9 +26,10 @@
 
 143 files: arcade 68, Tower Defense 41, Hold'em 34, plus `matchmaker-frontend/public/sfx/harpy_shriek.mp3`, a
 byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the bytes match).
-**To be replaced: 37** = 18 `sk2_*` + 11 `ice_*` (tuned-note sets), `thud1`/`thud2` on arcade and Tower Defense
+**To be replaced: 40** = 18 `sk2_*` + 11 `ice_*` (tuned-note sets), `thud1`/`thud2` on arcade and Tower Defense
 (owner's death sound), `beam` on arcade and Tower Defense (designed laser), `towerdefense.saucer` (synthesized),
-`holdem.t_drumroll` (virtual instrument).
+`holdem.t_drumroll` (virtual instrument), `e_trombone` on arcade and Hold'em and `holdem.t_kazoo`
+(CC BY 3.0: sounds may only be CC0 or Epidemic Sound).
 
 ## Findings
 
@@ -47,6 +48,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
      Defense and Hold'em sound sets". Named: `chips1`, `chips2`, `e_trombone`, `headshot`, `harpy_shriek`, all
      `sk2_*`, all `ice_*`.
    - Hold'em and matchmaker: every file named.
+   CC BY files (`e_trombone` x2, `t_kazoo`) are not an allowed sound licence and are in the replace set.
    Step 3 (game-dev) adds one line per file from the source columns below.
 3. **Unverified sources (keep for now):** 13 Tower Defense files (and their arcade copies) cut from OpenGameArt packs ("150 Combat Sound Effects":
    `lowboom1-2`, `boom1-2`, `slime1-2`, `thud2`, `beam`; "Free Firearm Sound Library": `gun1-3`, `cannon1-2`, and
@@ -81,7 +83,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `arcade.e_kiss` | `arcade-frontend/public/sfx/e_kiss.mp3` | - | not played (in FILES, loaded at start, no event uses it) | BigSoundBank #2196, CC0 (kiss) (copy of the Hold'em file) | recorded | keep |
 | `arcade.e_moneyrain` | `arcade-frontend/public/sfx/e_moneyrain.mp3` | Shroom World | golden shroom found | BigSoundBank #0193, CC0 (coins falling) (copy of the Hold'em file) | recorded | keep |
 | `arcade.e_rimshot` | `arcade-frontend/public/sfx/e_rimshot.mp3` | - | not played (in FILES, loaded at start, no event uses it) | BigSoundBank #0433, CC0 (drum fill for a joke) (copy of the Hold'em file) | recorded (page names no mic) | keep (artist confirms a recorded kit: same author as the virtual drum roll) |
-| `arcade.e_trombone` | `arcade-frontend/public/sfx/e_trombone.mp3` | Polar Pickup, Shroom World | game over | "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0 (copy of the Hold'em file) | recorded (Commons file) | keep |
+| `arcade.e_trombone` | `arcade-frontend/public/sfx/e_trombone.mp3` | Polar Pickup, Shroom World | game over | "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0 (copy of the Hold'em file) | recorded (Commons file) | To be replaced: CC BY 3.0, not an allowed sound licence (only CC0 or Epidemic Sound) |
 | `arcade.glass` | `arcade-frontend/public/sfx/glass.mp3` | - | not played (in FILES, loaded at start, no event uses it) | BigSoundBank #0148, CC0 (glass burst) (copy of the TD file) | recorded (page names no mic) | keep |
 | `arcade.gong` | `arcade-frontend/public/sfx/gong.mp3` | every arcade game (incl. Of Fire and Fang) | game starts (main.ts); flag taken (CtF) | BigSoundBank #1482, CC0 (gong, soft mallet) (copy of the TD file) | recorded | keep (a recorded gong slowed for weight; not a tuned set) |
 | `arcade.groan1` | `arcade-frontend/public/sfx/groan1.mp3` | Bling My Grunt, Castle Squabble, Chonk Sticks, Bounty Hunters, Capture the Flag | a unit or player dies | BigSoundBank #2111, CC0 (zombie growl) (copy of the TD file) | recorded | keep |
@@ -204,7 +206,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `holdem.e_laugh` | `holdem-frontend/public/sfx/e_laugh.mp3` | Hold'em | emote "laugh" | BigSoundBank #2100, CC0 (delirious laughter) | recorded | keep |
 | `holdem.e_moneyrain` | `holdem-frontend/public/sfx/e_moneyrain.mp3` | Hold'em | emote "moneyrain" | BigSoundBank #0193, CC0 (coins falling) | recorded | keep |
 | `holdem.e_rimshot` | `holdem-frontend/public/sfx/e_rimshot.mp3` | Hold'em | emote "rimshot" | BigSoundBank #0433, CC0 (drum fill for a joke) | recorded (page names no mic) | keep (artist confirms a recorded kit: same author as the virtual drum roll) |
-| `holdem.e_trombone` | `holdem-frontend/public/sfx/e_trombone.mp3` | Hold'em | emote "trombone" | "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0 | recorded (Commons file) | keep |
+| `holdem.e_trombone` | `holdem-frontend/public/sfx/e_trombone.mp3` | Hold'em | emote "trombone" | "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0 | recorded (Commons file) | To be replaced: CC BY 3.0, not an allowed sound licence (only CC0 or Epidemic Sound) |
 | `holdem.flip` | `holdem-frontend/public/sfx/flip.mp3` | Hold'em | a street is dealt (flop/turn/river) | Kenney "Casino Audio" `card-place-1`, CC0 | recorded (Kenney tags it foley) | keep |
 | `holdem.fold` | `holdem-frontend/public/sfx/fold.mp3` | Hold'em | a player folds | Kenney "Casino Audio" `card-shove-2`, CC0 | recorded (Kenney tags it foley) | keep |
 | `holdem.level` | `holdem-frontend/public/sfx/level.mp3` | Hold'em | blinds level up | BigSoundBank #2115, CC0 (one bell ring) | recorded | keep |
@@ -213,7 +215,7 @@ byte copy of `arcade.harpy_shriek` (no own entry; step 3's check asserts the byt
 | `holdem.t_crickets` | `holdem-frontend/public/sfx/t_crickets.mp3` | Hold'em | tease "crickets" (hurry-up sound a player sends) | BigSoundBank #1020, CC0 (field cricket) | recorded | keep |
 | `holdem.t_drumroll` | `holdem-frontend/public/sfx/t_drumroll.mp3` | Hold'em | tease "drumroll" (hurry-up sound a player sends) | BigSoundBank #2401, CC0 (snare drum roll) | synthesized (virtual instrument) | To be replaced: a virtual instrument (source page: made with HALion Sonic SE in Cubase) |
 | `holdem.t_foghorn` | `holdem-frontend/public/sfx/t_foghorn.mp3` | Hold'em | tease "foghorn" (hurry-up sound a player sends) | BigSoundBank #1048, CC0 (gas fog horn) | recorded | keep |
-| `holdem.t_kazoo` | `holdem-frontend/public/sfx/t_kazoo.mp3` | Hold'em | tease "kazoo" (hurry-up sound a player sends) | "KazooA" by NoiseCollector, Wikimedia Commons, CC BY 3.0 | recorded (Commons file) | keep |
+| `holdem.t_kazoo` | `holdem-frontend/public/sfx/t_kazoo.mp3` | Hold'em | tease "kazoo" (hurry-up sound a player sends) | "KazooA" by NoiseCollector, Wikimedia Commons, CC BY 3.0 | recorded (Commons file) | To be replaced: CC BY 3.0, not an allowed sound licence (only CC0 or Epidemic Sound) |
 | `holdem.t_musicbox` | `holdem-frontend/public/sfx/t_musicbox.mp3` | Hold'em | tease "musicbox" (hurry-up sound a player sends) | BigSoundBank #1867, CC0 (music box) | recorded, one tonal note | keep |
 | `holdem.t_oogah` | `holdem-frontend/public/sfx/t_oogah.mp3` | Hold'em | tease "oogah" (hurry-up sound a player sends) | BigSoundBank #2541, CC0 (oogah horn) | recorded | keep |
 | `holdem.t_rooster` | `holdem-frontend/public/sfx/t_rooster.mp3` | Hold'em | tease "rooster" (hurry-up sound a player sends) | BigSoundBank #0104, CC0 (rooster) | recorded (page names no mic) | keep |

@@ -90,8 +90,8 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
 
 - **Only real recorded sounds:** every game sound is a microphone recording of a real thing (foley, nature,
   voices, real instruments played as instruments), from a CC0 source (BigSoundBank, Freesound "Creative Commons 0",
-  Kenney audio packs, OpenGameArt CC0) or a clearly compatible licence (CC-BY with the credit line).
-  Nothing whose licence page we have not read.
+  Kenney audio packs, OpenGameArt CC0) or Epidemic Sound (below). Nothing else: no CC BY or other licences for
+  sounds (CC BY stays allowed for models only). Nothing whose licence page we have not read.
 - **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's
   Creator plan; non-monetized game use). Credit every Epidemic file in CREDITS.txt as exactly
   `Epidemic Sound (subscription)` (file name, then that text, then the Epidemic track title/id and our edits), so
