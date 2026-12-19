@@ -1161,7 +1161,9 @@ sounds, no synthesized/MIDI/oscillator SFX); the replacement sounds will be revi
 which are marked for replacement, and gives feedback on a sound right beside it.
 
 **Owner answers so far:** none needed. **CTO requirements:** [tech/sounds-page.md](tech/sounds-page.md) S1-S6,
-B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below). What's next bullet (Nexin) "Sounds page to hear and review" is already in
+B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below; round 2 OK).
+**Art-director plan review** (2026-12-19, folded in below): layout, tag style, sound rule rewrite, inventory
+columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "Sounds page to hear and review" is already in
 `updatesData.ts`; the deploy that ships the page moves it to `new`.
 
 ### How sounds are made today (checked on origin/main 2026-12-19)
@@ -1195,24 +1197,39 @@ B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below). What's nex
   id is in `SOUNDS`, X1), `artRef` (page `sounds`, item = id). ~144 entries <= 12 KB gzip; no mp3 imported or
   copied into matchmaker-frontend (B2, B4).
 - **Page:** `pages/Sounds.tsx`, a `lazy()` route `/sounds` like Menagerie (main bundle +< 1 KB gzip, B1; DOM only,
-  no render loop, B3), nav item "Sounds" right after Effects. Same `mng` layout and CSS:
-  side list grouped by game (Checkers and Of Fire and Fang show "No sounds yet"), each row a play/stop button, name,
-  what it is for, source/licence line, `Review` flag + `ReviewNote` bullets (reused from `ReviewNote.tsx`), a
-  "To be replaced" tag with its reason. Playback (S1-S4): one shared `<audio preload="none">`, no `crossorigin`
-  attribute, no Web Audio, no `fetch()` (Tower Defense and Hold'em send no CORS headers); zero `/sfx/` requests on
-  page load; play sets `src` and calls `play()`; on end, a second play or unmount it pauses and clears `src`. An
-  `error` event or rejected `play()` shows "Could not load" in that row only, never an unhandled rejection. "Feedback on this" (`ArtFeedback`) at the bottom of the side column.
+  no render loop, B3), nav item "Sounds" right after Effects. Same `mng` layout and CSS as Effects/Menagerie, no
+  unused screen space:
+  - **Header:** `mng-head` with h1 "Sounds" and a next-page link like Effects' "Terrain →", one line of intro.
+  - **Side (`mng-side`) = picker:** grouped by game (Checkers and Of Fire and Fang show "No sounds yet"); each row is
+    the name + `Review` flag (yellow `.mng-flag`) + "To be replaced" tag + `ReviewNote` bullets (reused from
+    `ReviewNote.tsx`). The "To be replaced" tag has its own muted red style (`.mng-replace`), distinct from Review.
+    "Feedback on this" (`ArtFeedback`) at the bottom of the side column.
+  - **Stage (`mng-stage`):** the `mng-title` line (flag first, name, what it is for), then a panel with a big
+    play/stop button (state readable: "Play" / "Stop" + playing look), the games it is in, what it is for, source +
+    licence, and the replace reason if any. Below it, the picked sound's game's other sounds as small play buttons,
+    so the stage is never empty. "Could not load" shows in the stage panel or the row, never as an overlay.
+  - **Playback (S1-S4):** one shared `<audio preload="none">`, no `crossorigin` attribute, no Web Audio, no
+    `fetch()` (Tower Defense and Hold'em send no CORS headers); zero `/sfx/` requests on page load; play sets `src`
+    and calls `play()`; on end, a second play or unmount it pauses and clears `src`. An `error` event or rejected
+    `play()` marks that sound only, never an unhandled rejection.
 - **OK flow (reused):** the owner listens live and OKs (in chat or by "Feedback on this" -> `scripts/feedback.sh`);
-  the agent deletes the entry's `review:` in `soundsLogic.ts`, updates the pinned list in the test, deploys
+  the agent deletes the entry's `review:` in `sounds.json`, updates the pinned list in the test, deploys
   matchmaker-frontend. Every new or changed sound file gets a `review:` entry in the same commit that adds it.
 - **Backend (M1-M5, X3):** art feedback accepts page `sounds` (`FEEDBACK_ART_PAGES`, check-constraint migration,
   `feedback` command link `/sounds?sound=<id>`). Same auth, rate limits and caps; no new endpoint, CORS or dependency.
 
 ### Steps
 
-1. **art-director, -: sound inventory.** For every file in the four `public/sfx/` folders: game(s) and event it is
-   used for (from the code), source + licence (from `CREDITS.txt`), keep / to be replaced (reason in plain words).
-   Writes the table into docs/art/sounds.md (new). Files missing from CREDITS are listed as a finding. No code.
+1. **art-director, -: sound rule + sound inventory.** First the rule, so it is in force before anything else:
+   rewrite docs/art/README.md "Sounds made for Nexin" (2026-12-17, allows sox/Web Audio/scripted synthesis) under a
+   new heading, "Sounds: real recordings only": only real recorded CC0 (or clearly compatible) sounds with credits;
+   no synthesized, MIDI-like or tuned-note sets. Mark the tonal/pentatonic rules in docs/art/arcade-sounds.md as
+   superseded (owner 2026-12-19). Then the inventory in docs/art/sounds.md (new): for every file in the four
+   `public/sfx/` folders: game(s) and event (from the code), source + licence (from `CREDITS.txt`), a
+   **recorded / synthesized-or-tonal** column, keep / to be replaced (reason in plain words). Every clip cut by
+   `tools/sfx/soft_set.py` (tuned recorded notes) gets keep/replace; Kenney-sourced files are checked for
+   synthesized origin; Tower Defense files are judged by what the player hears after `recipes.ts` layering and
+   pitching (a recipe that makes a sound tonal flags it). Files missing from CREDITS are listed as a finding. No code.
 2. **game-dev, matchmaker-backend: art page `sounds`.** `api/models.py` `FEEDBACK_ART_PAGES`, migration widening
    `api_feedback_art_page_valid`, `feedback.py` page link. Tests: `test_v2_feedback.py` (a `sounds` art feedback is
    accepted, an unknown page still 400, unauthenticated 401/403, M4/M5), `test_feedback_command.py` (link
@@ -1235,10 +1252,16 @@ B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below). What's nex
    S1 no `/sfx/` request and no `src` on load; S2 one `<audio preload="none">`, no `crossorigin`, `src` cleared on
    end/second play/unmount; S4 error event and rejected `play()` mark only that row, no unhandled rejection; X1
    `?sound=` with an unknown id opens the default; X2 every URL's host is one of the three), `artRef.test.ts`,
-   App route test (Sounds is lazy, B1). Check B1/B2 sizes in the build output. Move "Sounds page to hear and review" to Nexin `new` under the deploy date in `updatesData.ts`
+   App route test (Sounds is lazy, B1); layout: header h1 + next-page link, stage panel and the game's other sounds
+   render for the picked sound (stage never empty), Review flag and `.mng-replace` tag sit in the side list with
+   distinct classes, "Could not load" lands in the stage panel/row and nothing is positioned over the stage,
+   play/stop button label and state switch. Check B1/B2 sizes in the build output. Move "Sounds page to hear and review" to Nexin `new` under the deploy date in `updatesData.ts`
    (+ its test). Deploy matchmaker-frontend (after step 2).
-5. **art-director, -: review flow docs.** docs/art/README.md "Sounds made for Nexin": every new sound is added to
-   `soundsLogic.ts` with `review:` and deployed for the owner to hear on /sounds; OK -> remove flag + deploy. The
+5. **art-director, -: live review of /sounds.** On the verifier's live screenshots of /sounds next to Effects and
+   Menagerie: same `mng` header (h1 + next-page link), stage filled, Review flag and "To be replaced" tag in the side
+   list and distinct, nothing over the stage, play/stop state readable. Fixes go back to game-dev (step 4 again).
+6. **art-director, -: review flow docs.** docs/art/README.md, in the new sound rule section: every new sound is
+   added to `sounds.json` with `review:` and deployed for the owner to hear on /sounds; OK -> remove flag + deploy. The
    sound overhaul (Fang `ff_*`, replacements for the "To be replaced" set) follows this.
 
 ### Done means (verifier, live, headless Chrome with `--mute-audio`, one short pass)
@@ -1248,8 +1271,12 @@ B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below). What's nex
   Skirmish, Tower Defense, Hold'em) and "No sounds yet" for Checkers and Of Fire and Fang.
 - Pressing play on one sound per host (arcade, towerdefense, holdem) loads and plays it (`<audio>` has no error,
   `currentTime` advances); the count of listed files equals the mp3 count on origin/main.
-- `sk2_*`, `ice_*`, `thud1`, `thud2` show "To be replaced" with a reason. Any entry with `review:` shows the Review
+- Layout: `mng` header with h1 "Sounds" and a next-page link; the stage shows the picked sound's panel (big
+  play/stop, games, use, source + licence, replace reason) and its game's other sounds, never blank; play/stop state
+  is readable; nothing is drawn over the stage; "To be replaced" has its own muted red tag, distinct from Review.
+- The sounds marked "To be replaced" in docs/art/sounds.md (at least `sk2_*`, `ice_*`, `thud1`, `thud2`) show "To be replaced" with a reason. Any entry with `review:` shows the Review
   flag and its bullets in the side list (unit tests cover the flag and its removal; the first live flagged sound is
   checked when the sound overhaul delivers it).
 - "Feedback on this" sends an art feedback for page `sounds`; `scripts/feedback.sh list` shows it with the sound id.
+- docs/art/README.md has the "real recordings only" rule; arcade-sounds.md tonal rules marked superseded.
 - What's new (Nexin) lists "Sounds page to hear and review" under the deploy date; it is gone from What's next.
