@@ -605,6 +605,16 @@ Brief: [of-fire-and-fang.md](of-fire-and-fang.md). General rules from it:
     bow) and an empty scabbard (with the sword) are kit, not a second weapon. Each weapon's attack must read
     differently from the game camera (silhouette and timing), and match the server's numbers.
 
+- **Human bodies have real proportions and measured joints (owner 2026-12-19, villager legs "beads on a string").**
+  - About 7-7.5 heads tall. Hands ≤ 11% of height. Boots about 16-17% of height long, with a heel and instep (no
+    slabs).
+  - Caricature bases (Mixamo Peasant Man/Girl style) are replaced, not patched.
+  - Every clip passes measured gates before an eye review:
+    - leg sections ≥ 85% of rest, no pinched ring;
+    - every vertex group stays near its bones (boots ≤ 6 cm from the foot);
+    - walking mid-stance knee ≤ 20°.
+  - Held tools have real thickness (an axe head is a wedge, never a flat plane).
+
 ## Flintlock Flags arena textures (2026-12-11, level art step 2)
 
 Poly Haven, all **CC0** (https://polyhaven.com/license), 1k JPG, in the private art image under
