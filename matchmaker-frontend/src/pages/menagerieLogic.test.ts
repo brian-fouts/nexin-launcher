@@ -153,6 +153,13 @@ describe('camera focus', () => {
     expect(focusOf(beast, true)).toBe('origin')
   })
 
+  it('the review camera frames a beast by its body, not its spot (a sleeping beast lies up to 1 m beside it)', async () => {
+    const { bodyFocus } = await import('./menagerieLogic')
+    const out = { x: 0, y: 0, z: 0 }
+    expect(bodyFocus({ x: 1, y: 0.2, z: 2 }, { x: 1.4, y: 0.3, z: 2.6 }, { x: 2, y: 0.35, z: 3 }, out)).toEqual({ x: 1.7, y: 0.2, z: 2.8 })
+    expect(bodyFocus({ x: 1, y: 0.2, z: 2 }, undefined, undefined, out)).toEqual({ x: 1, y: 0.2, z: 2 })
+  })
+
   it('follows a clip that carries the hips away, but not the sway inside the dead zone (17e framing)', async () => {
     const { driftShare, DRIFT_DEADZONE } = await import('./menagerieLogic')
     expect(DRIFT_DEADZONE).toBe(0.3)

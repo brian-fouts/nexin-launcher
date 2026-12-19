@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
 import { PauseClock, clipKey, type PausedFrame } from './menageriePause'
-import { CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
+import { CAMERA_DIR, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, driftShare, frameDt, easeDrift, focusOf, bodyFocus, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
 import { VictimRig } from './menagerieVictim'
@@ -34,7 +34,7 @@ const CIRCLE = 9 // metres: the path the animal walks around
 // per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
 const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
 const SPOT = new THREE.Vector3()
-const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ROW_SHIFT = new THREE.Vector3()
+const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), HIPS = new THREE.Vector3(), HEAD = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ROW_SHIFT = new THREE.Vector3()
 /** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
 function aim(a: Actor, dt: number): THREE.Vector3 {
   FOCUS.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)
@@ -608,7 +608,12 @@ export class MenagerieScene {
 
   private reviewCamera(a: Actor) {
     // locked on, no smoothing: the follow lerp trails a fast flyer off the frame
-    this.controls.target.copy(REVIEW_AT.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)).add(REVIEW_OFFSET.set(0, this.lift, 0)).add(this.rowShift(a, ROW_SHIFT))
+    const spot = focusOf(a, isCharacter(a)) as THREE.Vector3
+    // a beast: its body (hips to head), not its spot (lying on its side it sits up to 1 m beside it)
+    const by = isCharacter(a) ? undefined : (a as unknown as { motion?: { sk?: { byName?: Record<string, THREE.Bone> } } }).motion?.sk?.byName
+    const hips = by?.pelvis ? HIPS.setFromMatrixPosition(by.pelvis.matrixWorld) : undefined
+    const head = by?.head ? HEAD.setFromMatrixPosition(by.head.matrixWorld) : undefined
+    this.controls.target.copy(bodyFocus(spot, hips, head, REVIEW_AT)).add(REVIEW_OFFSET.set(0, this.lift, 0)).add(this.rowShift(a, ROW_SHIFT))
     const [x, y, z] = reviewOffset(this.review!, this.span, this.reviewYaw)
     const yaw = new THREE.Euler().setFromQuaternion(a.object.quaternion, 'YXZ').y
     REVIEW_OFFSET.set(x, y, z).applyAxisAngle(UP, yaw)

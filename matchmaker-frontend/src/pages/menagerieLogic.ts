@@ -466,6 +466,17 @@ export function focusOf<V>(a: { position: V; object: { position: V } }, characte
   return character ? a.object.position : a.position
 }
 
+/**
+ * Where the review camera looks for a procedural beast: the middle of its body (between the hips and the head, x/z;
+ * standing, about the spot) at its spot's height. A beast lying on its side or dead sits 0.5-1 m beside its spot: framing the spot cut its head
+ * off at some headings (art-director, 2026-12-19). No body bones: the spot.
+ */
+export function bodyFocus<V extends { x: number; y: number; z: number }>(spot: V, hips: V | undefined, head: V | undefined, out: V): V {
+  out.x = spot.x; out.y = spot.y; out.z = spot.z
+  if (hips && head) { out.x = (hips.x + head.x) / 2; out.z = (hips.z + head.z) / 2 }
+  return out
+}
+
 /** Metres a clip may carry the hips away from the character's spot before the camera follows (17e framing). */
 export const DRIFT_DEADZONE = 0.3
 /**

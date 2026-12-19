@@ -6,7 +6,7 @@ import * as THREE from 'three'
 // @ts-ignore: Node builtins (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { CURL, CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY_S, GETUP_PUSH_SPLIT, GETUP_ROLL_S, GETUP_S, getupRoll, LEG_CLEAR, LIE_HIP, VIA, getupAt, withCutClips } from './fangBeastClips'
+import { CURL, CUT_CLIPS, DROP_S, DROP_TOUCH, GETUP_BELLY_S, GETUP_PAUSE_S, GETUP_PUSH_SPLIT, GETUP_ROLL_S, GETUP_S, getupPause, getupRoll, LEG_CLEAR, LIE_HIP, VIA, getupAt, withCutClips } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -127,7 +127,21 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
     expect(GETUP_ROLL_S).toBeGreaterThanOrEqual(0.7)
   })
 
-  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, (from Sleep) side to belly over >= 0.4 s, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
+  it('from its side: rolls to belly down, rests there GETUP_PAUSE_S, then pushes up (art-director round 1, 2026-12-19)', () => {
+    for (const k of KINDS) {
+      const a = getupRoll(k), p = getupPause(k), g = getupAt(0, 1, undefined, a, p)
+      expect(p * GETUP_S[k]).toBeCloseTo(GETUP_PAUSE_S)
+      expect(GETUP_PAUSE_S).toBeGreaterThanOrEqual(0.2)
+      for (const u of [a, a + p * 0.5, a + p]) {
+        getupAt(u, 1, g, a, p)
+        expect(g.w).toBeCloseTo(0.5); expect(g.kF).toBeCloseTo(1); expect(g.kH).toBeCloseTo(1)
+      }
+      getupAt(a + p + 0.05, 1, g, a, p)
+      expect(g.kF).toBeLessThan(1)
+    }
+  })
+
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how} -> getup: its length, (from Sleep) side to belly over >= 0.6 s, no flip between 1/15 s frames, fronts before hinds, no leg in the ground, ends standing`, async (k) => {
     const b = await make(k)
     render(b)
     const stand = { chest: at(b, 'chest').y, pelvis: at(b, 'pelvis').y }
@@ -153,8 +167,9 @@ describe('T2 getup: roll to belly down, forelegs push, then the hind legs (repla
       for (const n of LEG_JOINTS) lowest = Math.min(lowest, at(b, n).y)
     }
     if (how === 'sleep') {
-      // side (0.9) to belly (0.1; curled: flank to hip) over >= 0.4 s (art-director d3f64cb0: faster read as a flip), done in the roll's time
-      expect(rolledAt - turnAt).toBeGreaterThan(0.4)
+      // side (0.9) to belly (0.1; curled: flank to hip) over >= 0.6 s (art-director d3f64cb0: faster read as a flip; round 1
+      // 2026-12-19: 0.6 s or more), done in the roll's time
+      expect(rolledAt - turnAt).toBeGreaterThan(0.6)
       expect(rolledAt).toBeLessThan(GETUP_ROLL_S + 0.1)
       console.log(`${k} roll side 0.9 -> 0.1: ${(rolledAt - turnAt).toFixed(2)} s (${turnAt.toFixed(2)}-${rolledAt.toFixed(2)})`)
     }

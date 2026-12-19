@@ -7,7 +7,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, type BeastKind } from './fangBeasts'
-import { BREATH, CURL, LIE_HIP, LOOK, SLEEP_HEAD, SLEEP_ROLL_S, lookAround, lyingPath } from './fangBeastClips'
+import { BREATH, BREATH_SWELL, CURL, LIE_HIP, LOOK, SLEEP_HEAD, SLEEP_ROLL_S, lookAround, lyingPath } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -181,24 +181,65 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     b.dispose()
   }, 60000)
 
-  it.each(KINDS)('%s Lie -> Sleep: rolls from belly down over 1.0-1.5 s, eyes close as the cheek nears the ground', async (k) => {
+  it.each(KINDS)('%s Lie -> Sleep: the roll from belly down takes 1.0-1.5 s to see (curled: rolls on in time), eyes close as the cheek nears the ground', async (k) => {
     const { b, nose } = await make(k)
     void b.animal.play('lie')
     step(b, 120)
     const from = headPose(b, nose).bodyRoll, C = CURL[k]
     // (flat on the side: past 75 deg, half way at 40; curled: 90 % of the way from the hip to its roll, half way between)
     const full = C ? from + 0.9 * (C.roll / RAD - from) : 75, half = C ? (from + full) / 2 : 40
+    const begin = C ? from + 0.1 * (C.roll / RAD - from) : 8
     void b.animal.play('sleep')
-    let side = 0, lidHalf = -1
+    let side = 0, start = 0, lidHalf = -1
     step(b, 90, (i) => {
       const h = headPose(b, nose)
+      if (!start && h.bodyRoll > begin) start = (i + 1) * DT
       if (lidHalf < 0 && h.bodyRoll > half) lidHalf = P(b).eyelid
       if (!side && h.bodyRoll > full) side = (i + 1) * DT
     })
-    expect(side).toBeGreaterThan(0.7 * SLEEP_ROLL_S[k]); expect(side).toBeLessThanOrEqual(SLEEP_ROLL_S[k] + 0.05)
-    expect(SLEEP_ROLL_S[k]).toBeGreaterThanOrEqual(1.0); expect(SLEEP_ROLL_S[k]).toBeLessThanOrEqual(1.5)
+    // the roll you see (art-director round 1, 2026-12-19: ~0.8 s was too quick; 1.0-1.5 s; the wolf's curl rolls 17 deg)
+    if (!C) { expect(side - start).toBeGreaterThanOrEqual(1.0); expect(side - start).toBeLessThanOrEqual(1.5) }
+    else expect(side - start).toBeGreaterThan(0.5)
+    expect(side).toBeLessThanOrEqual(SLEEP_ROLL_S[k] + 0.05)
     expect(lidHalf).toBeLessThan(0.3) // still open halfway over
     b.dispose()
+  }, 60000)
+
+  // art-director round 1 (2026-12-19): Sleep's breath showed about 1/6 of Lie's from the game camera. The top of the
+  // ribcage (what the overhead camera sees rise and fall) over 12 s: asleep slower and at least 1.5x as deep, and seen
+  it.each(KINDS)('%s breathing you can see: the ribcage rises and falls, asleep slower and deeper than lying', async (k) => {
+    const rib = async (how: 'lie' | 'sleep') => {
+      const { b } = await make(k)
+      void b.animal.play(how)
+      step(b, 150)
+      const sk = skOf(b), g = (b.animal.object.getObjectByName('base') as THREE.Mesh).geometry
+      const Pp = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight
+      const ids = new Set(['chest', 'spine3'].map((n) => sk.bones.indexOf(sk.byName[n])))
+      const vs: number[] = []
+      for (let i = 0; i < Pp.count; i++) for (let q = 0; q < 4; q++) if (ids.has(SI.getComponent(i, q)) && SW.getComponent(i, q) > 0.9) vs.push(i)
+      const v = new THREE.Vector3(), t = new THREE.Vector3(), ys: number[] = []
+      step(b, 360, () => {
+        const mats = sk.bones.map((x, i) => new THREE.Matrix4().multiplyMatrices(x.matrixWorld, sk.inverses[i]))
+        let top = -Infinity
+        for (const i of vs) {
+          v.fromBufferAttribute(Pp, i); const p = new THREE.Vector3()
+          for (let q = 0; q < 4; q++) { const w = SW.getComponent(i, q); if (w) p.addScaledVector(t.copy(v).applyMatrix4(mats[SI.getComponent(i, q)]), w) }
+          top = Math.max(top, p.y)
+        }
+        ys.push(top)
+      })
+      // breaths: upward crossings of the mean
+      const mean = ys.reduce((a, c) => a + c, 0) / ys.length
+      let n = 0
+      for (let i = 1; i < ys.length; i++) if (ys[i - 1] < mean && ys[i] >= mean) n++
+      b.dispose()
+      return { range: Math.max(...ys) - Math.min(...ys), breaths: n }
+    }
+    const lie = await rib('lie'), sleep = await rib('sleep')
+    expect(lie.range).toBeGreaterThan(0.005)
+    expect(sleep.range).toBeGreaterThan(Math.max(0.015, 1.5 * lie.range))
+    expect(sleep.breaths).toBeLessThan(lie.breaths)
+    expect(BREATH_SWELL.sleep.period).toBeGreaterThan(BREATH_SWELL.lie.period)
   }, 60000)
 
   // cto B1: the split costs nothing that matters per frame. Before (origin/main 66ac7db7's lieOnSide, the same 30 x 300

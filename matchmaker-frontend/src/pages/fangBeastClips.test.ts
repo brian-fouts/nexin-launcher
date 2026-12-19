@@ -144,6 +144,12 @@ function torsoGaps(b: Beast, g: number) {
   return { out, min: minY(vs) - g }
 }
 
+/** Lie's most gap (m) under the chest, the belly (its lowest) and the hips. */
+const LIE_GAP: Partial<Record<BeastKind, { chest: number; belly: number; hips: number }>> = {
+  boar: { chest: 0.02, belly: 0.02, hips: 0.02 },
+  bear: { chest: 0.025, belly: 0.025, hips: 0.025 },
+}
+
 describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "the torso needs to be on the ground")', () => {
   const lying = async (k: BeastKind, how: 'die' | 'lie' | 'sleep', g: number) => {
     if (how === 'die') return carcass(k, g)
@@ -153,14 +159,21 @@ describe('lying down: the whole torso rests on the ground (owner 2026-12-18: "th
     for (let i = 0; i < 120; i++) b.animal.update(1 / 30)
     return b
   }
-  for (const how of ['die', 'lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: ${how === 'lie' ? 'belly down on its folded legs: the belly touches, chest and hips at most 14 cm up' : 'chest, belly and hips within 2.5 cm of the ground'}, nothing sinks over 3 cm`, async (k) => {
+  for (const how of ['die', 'lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: ${how === 'lie' ? 'belly down: chest, belly and hips on the ground (boar 2 cm; the wolf on one hip)' : 'chest, belly and hips within 2.5 cm of the ground'}, nothing sinks over 3 cm`, async (k) => {
     const b = await lying(k, how, 0.4)
     if (how === 'sleep') for (let i = 0; i < 60; i++) b.animal.update(1 / 30) // (sinks belly down, then rolls)
     ;(b.animal as unknown as { render: { update(): void } }).render.update()
     const { out, min } = torsoGaps(b, 0.4)
-    // Lie rests belly down on the library's folded legs (brief 10; the hips' gap is the art-director's open item); so does
-    // a curled Sleep (the wolf: on its flank, the legs folded under it, owner 2026-12-19)
-    if (how === 'lie' || (how === 'sleep' && CURL[k])) { expect(Math.min(...Object.values(out))).toBeLessThan(0.045); for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.14) }
+    // Lie: belly down with chest, belly and hips on the ground (art-director round 1, 2026-12-19: boar within 2 cm; the bear
+    // not crouched on folded legs). Hips: the rump or the thighs under it
+    const lim = LIE_GAP[k]
+    if (how === 'lie' && lim) {
+      const vs = skinned(b), hips = Math.min(out.pelvis, out.spine1, minY(vs.filter((v) => v.bone.startsWith('femur'))) - 0.4)
+      const belly = Math.min(out.spine2, out.spine3)
+      expect(out.chest, 'chest').toBeLessThan(lim.chest); expect(belly, 'belly').toBeLessThan(lim.belly); expect(hips, 'hips').toBeLessThan(lim.hips)
+    }
+    // the wolf's Lie (sphinx on one hip) and its curled Sleep rest on the folded legs (owner 2026-12-19)
+    else if (how === 'lie' || (how === 'sleep' && CURL[k])) { expect(Math.min(...Object.values(out))).toBeLessThan(0.045); for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.14) }
     else for (const [n, gap] of Object.entries(out)) expect(gap, n).toBeLessThan(0.025)
     expect(min).toBeGreaterThan(-0.03)
     if (how !== 'die') {

@@ -2684,3 +2684,19 @@ its volume through the chop, and the villager's off hand never passes through th
   Warp retuned (hold 0.8 s, follow-through 0.68 s, shot ~1.95 s; A4/A5 kept). Tests on the real skeleton
   (`archerShoot.fixture.json`, made by `scripts/art-archer-fixture.mjs`) at the 8 yaws. Games: Castle Squabble
   ~56 m/s shallow 2D arc; Of Fire and Fang 30 m/s, peak dist/6; Shroom World 0.3-0.5 s lob (~7-12 m/s): not changed.
+
+### Built: step 3 fix round 1 (artist, 2026-12-19)
+- Lie, belly down: chest and hips come down onto the ground (each end of the back lowered until its skin touches,
+  the shoulders' and thighs' bulk pressing in at most 2 cm). Boar: chest, belly within 2 cm, thighs ~1 cm, forelegs
+  folded back under the chest (out of sight). Bear and wolf: sphinx pose, forelegs out in front on the ground, hind
+  legs folded along the flank; the bear no longer crouches on folded legs. Tests: boar 2 cm, bear 2.5. The wolf keeps
+  its own new Lie (sphinx on one hip) and curled Sleep (401e4804, owner): no belly-down layer on it.
+- Breathing you can see: the ribcage swells off the ground (rises, never sinks); Lie 3 s / 1.5%, Sleep 5.2 s / 9%.
+  Sleep's rise and fall of the top of the ribs is now at least 1.5x Lie's (test).
+- Lie -> Sleep roll eased over `SLEEP_ROLL_S` (bear 1.8, boar/wolf 1.5): the visible roll (8 to 72 deg) takes
+  1.0-1.5 s (test).
+- Get up from Sleep: rolls to belly down (side to belly 0.72 s), rests 0.25 s belly down, then pushes up; no pop
+  (one-frame jump at the start of the getup found and fixed). Get up from Lie: straight push, a little slower.
+- Review camera frames a beast's body (hips-to-head middle), not its spot, so the sleeping beast stays in frame.
+- Boar tusk "blade": the tusks are rigid (no stretch); the upper tusk is a thin flat plate, seen edge-on from the
+  front when the head lies on its side. Left as is (model), noted for the AD.
