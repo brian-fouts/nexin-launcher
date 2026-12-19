@@ -73,7 +73,7 @@ const FANG_DROP_REVIEW = 'Stand up (hind legs), then Drop to all fours: forepaws
 const FANG_GETUP_REVIEW = 'Get up (roll): from Lie pushes straight up; from Sleep rolls belly down first'
 const FANG_LIE_SLEEP_REVIEW = 'Lie: belly down, head up / Sleep: on its side, head down'
 // (owner 2026-12-19: "the wolf looks dead when lying")
-const WOLF_LIE_SLEEP_REVIEW = 'Lie: sphinx, head up / Sleep: curled up, grey back up, head on paws'
+const WOLF_LIE_SLEEP_REVIEW = 'Lie: sphinx, looks round / Sleep: curled in a ring, nose to tail'
 const FANG_BEAST_COMMON = ['Enchanted: darker and greyer, dull red eyes', 'dies and lies down on its side, flat on the ground', 'gets up by rolling upright, then pushing up']
 
 export type Creature = {

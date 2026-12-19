@@ -212,14 +212,15 @@ describe('lying alive (round 4 ruling: sleeping heads, open mouths, popping up)'
     for (let i = 0; i < 180; i++) { b.animal.update(1 / 30); if (!down && sideAxisY(b) > 0.9) down = (i + 1) / 30 }
     return { b, nose, stand, down }
   }
-  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: the head lies along the body, snout at most 10 deg up, at most 45 deg from the spine (curled: 60, turned onto the forepaws)`, async (k) => {
+  for (const how of ['lie', 'sleep'] as const) it.each(KINDS)(`%s ${how}: the head lies along the body, snout at most 10 deg up, at most 45 deg from the spine (curled in a ring: the snout round toward the hind feet)`, async (k) => {
     const { b, nose } = await lieDown(k, how)
     for (let i = 0; i < 90; i++) { // the whole loop
       b.animal.update(1 / 30)
       if (i % 15) continue
       const a = snoutAngles(b, nose)
       expect(a.pitch).toBeLessThan(10)
-      expect(a.yaw).toBeLessThan(how === 'sleep' && CURL[k] ? 60 : 45)
+      if (how === 'sleep' && CURL[k]) expect(a.yaw).toBeGreaterThan(100) // (art-director d04d50f2: a ring, not an S)
+      else expect(a.yaw).toBeLessThan(45)
     }
     b.dispose()
   }, 30000)
@@ -286,8 +287,8 @@ describe('lying transitions in the game\'s order (round 5 ruling: Lie then Sleep
     for (const x of [a, b, c]) expect(x.pitch).toBeLessThan(10)
     // Lie: belly down, head upright; Sleep: on its side with the head
     expect(bodyRollDeg(lie.b)).toBeLessThan(LIE_HIP[k] ? 15 : 10); expect(a.roll).toBeLessThan(10)
-    // (curled on its flank, the wolf: rolled a little past Lie's hip, the head with it)
-    if (CURL[k]) { expect(bodyRollDeg(ls.b)).toBeGreaterThan(bodyRollDeg(lie.b) + 3); expect(b.roll).toBeGreaterThan(15) }
+    // (curled on its flank, the wolf: rolled a little past Lie's hip, the head resting on its chin, not on its cheek)
+    if (CURL[k]) { expect(bodyRollDeg(ls.b)).toBeGreaterThan(bodyRollDeg(lie.b) + 3); expect(b.roll).toBeLessThan(30) }
     else { expect(bodyRollDeg(ls.b)).toBeGreaterThan(70); expect(b.roll).toBeGreaterThan(65) }
     expect(at(lie.b, 'head').y - at(ls.b, 'head').y).toBeGreaterThan(0.08)
     const sk = skOf(ls.b), hi = sk.bones.indexOf(sk.byName.head)
@@ -404,7 +405,7 @@ describe('lying bear mouth: lips over the teeth (round 6 ruling 78d073fa: the li
       const f = snout(b), down = new THREE.Vector3().crossVectors(f, side).normalize()
       const views = [side, side.clone().negate(), f.clone().negate(), down, down.clone().negate()]
       const count = (shut: boolean) => views.map((d) => Array.from(headCloseup(b, d, shut, 220, keep)).filter((m) => (MOUTH_MATS as readonly number[]).includes(m)).length)
-      expect(Math.max(...count(false))).toBeGreaterThan(3) // unshaded, the close-ups do see the lip line's teeth
+      expect(Math.max(...count(false))).toBeGreaterThan(0) // unshaded, the close-ups do see the lip line's teeth (fewer with Lie's head turned 30 deg)
       expect(count(true)).toEqual([0, 0, 0, 0, 0])
       // the shading stays on the head: every claw (material 5 off the head) lies outside its sphere
       const g = (b.animal.object.getObjectByName('base') as THREE.Mesh).geometry, P = g.attributes.position, T = g.attributes.aTint

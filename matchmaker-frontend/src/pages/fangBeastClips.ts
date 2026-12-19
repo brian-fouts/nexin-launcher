@@ -297,7 +297,7 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
     if (st.fresh && st.bw > 0 && st.w <= 0) unsink(animal, torso, bulk, st.bw, ground)
     if (st.fresh && st.w > 0) {
       settle(animal, torso, CURL[kind] && !st.dead ? 0 : Math.min(1, st.w + st.bw), ground)
-      if (!st.dead) restHead(animal, kind, head, st.hw, ground)
+      if (!st.dead && !CURL[kind]) restHead(animal, kind, head, st.hw, ground)
       liftHead(animal, head, ground)
       if (st.legW > 0) layLegs(animal, kind, chains, st.dead ? st.t : 0, st.legW, ground)
     }
@@ -364,7 +364,7 @@ function stepSleep(L: FullLayer, G: GetupState, S: SleepState, w: number, dt: nu
 const GATHER: Record<ClipKind, number> = { bear: 0, boar: 0, wolf: 0.5 }
 /** Per-kind head pose while lying (round 4 ruling: the head lies along the spine, snout level, cheek on the ground;
  *  measured: the bear's head arched back 68 deg from the spine, the wolf's snout 11 deg up). */
-export const LIE_HEAD: Readonly<Record<ClipKind, Readonly<Record<string, number>>>> = { bear: { headPitch: -0.3 }, boar: {}, wolf: { headW: 0, headRaise: -0.2 } }
+export const LIE_HEAD: Readonly<Record<ClipKind, Readonly<Record<string, number>>>> = { bear: { headPitch: -0.3 }, boar: {}, wolf: { headW: 0, headRaise: -0.26 } }
 /** Lie (belly down, awake) head per kind, added at the belly-down weight: raise (the library's headRaise) and pitch
  *  (+ snout down), for the chin's height band; `chest` lifts the front a little (owner 2026-12-19: a resting sphinx,
  *  not a flat body) (brief 10: boar 10-20 cm, wolf 15-25, bear 15-30). */
@@ -372,19 +372,31 @@ export const LIE_UP: Readonly<Record<ClipKind, { headRaise: number; headPitch: n
   bear: { headRaise: 0, headPitch: -0.2 }, boar: { headRaise: 0.15, headPitch: -0.45 }, wolf: { headRaise: -0.07, headPitch: 0, chest: 0.08 },
 }
 /** Kinds that sleep curled on the flank, not flat on the side (owner 2026-12-19: "the wolf looks dead when lying"; from the
- *  game camera the side-lying wolf showed its whole pale belly, legs splayed): Sleep rolls on only `roll` rad, the legs
- *  stay folded under it, the spine curls (`bend`, the library's bend) and the brush sweeps round the hind feet (tailCurl holds the root back,
- *  tailSide curves it forward: the wolf's own curled1 values); the
- *  head rolls `headRoll` with it and rests on the forepaws. */
-export const CURL: Readonly<Partial<Record<ClipKind, { roll: number; headRoll: number; bend: number; tailCurl: number; tailSide: number }>>> = {
-  wolf: { roll: 0.3, headRoll: 0.3, bend: 1.3, tailCurl: -0.5, tailSide: 3.4 },
+ *  game camera the side-lying wolf showed its whole pale belly, legs splayed). A ring, like a sleeping dog (art-director
+ *  d04d50f2: a mild curl read as a long grey S from the wolf's right): Sleep rolls on only `roll` rad, the legs stay
+ *  folded under it (`foreSide`: the forelegs drawn to the inside, they stuck out of the ring), the spine curls (`bend`,
+ *  the library's bend), the head turns round to the hind feet (`headYaw`, rad; low on the ground by LIE_HEAD) and rolls
+ *  `headRoll`, and the brush sweeps round the hind feet toward the nose (tailCurl holds the root back, tailSide curves it
+ *  forward: the wolf's own curled1 values). The sleeping head is the library's here (no restHead: it laid it along the
+ *  spine, out of the ring). */
+export const CURL: Readonly<Partial<Record<ClipKind, { roll: number; headRoll: number; bend: number; headYaw: number; foreSide: number; tailCurl: number; tailSide: number }>>> = {
+  wolf: { roll: 0.3, headRoll: 0.3, bend: 2.6, headYaw: 2.8, foreSide: -0.5, tailCurl: -0.5, tailSide: 3.4 },
 }
 /** Lie on one hip (sphinx, the hind legs tucked to one side; the wolf's own lying1): body roll (rad) and the hind legs'
  *  side (the library's leg side). */
 export const LIE_HIP: Readonly<Partial<Record<ClipKind, { roll: number; hind: number }>>> = { wolf: { roll: 0.2, hind: 0.5 } }
-/** Lie's look-around (rad of headYaw): two slow incommensurate swings, about +-20 deg, eased, no fixed rhythm. */
-export const LOOK = { amp: 0.36, periods: [7.3, 4.1] as const }
-export const lookAround = (t: number) => LOOK.amp * (0.62 * Math.sin((2 * Math.PI * t) / LOOK.periods[0]) + 0.38 * Math.sin((2 * Math.PI * t) / LOOK.periods[1] + 1.3))
+/** Lie's look-around (rad of headYaw; art-director d04d50f2: the old +-20 deg sway did not show from the game camera):
+ *  the head turns about 30 deg each way and holds between turns. `keys`: [seconds into the cycle, target share of `amp`];
+ *  each turn takes `turn` s, eased, from the previous target (the cycle's last one before the first), then holds. Uneven
+ *  holds and targets, so no fixed rhythm. */
+export const LOOK = { amp: 0.52, turn: 0.8, period: 16.5, keys: [[0, 0], [2.2, 1], [5.0, 0.2], [6.6, -1], [9.8, -0.3], [11.4, 0.7], [13.9, -0.85]] as const }
+export const lookAround = (t: number) => {
+  const K = LOOK.keys, u = ((t % LOOK.period) + LOOK.period) % LOOK.period
+  let i = K.length - 1
+  while (i > 0 && K[i][0] > u) i--
+  const from = K[(i + K.length - 1) % K.length][1], to = K[i][1]
+  return LOOK.amp * (from + (to - from) * smooth(0, LOOK.turn, u - K[i][0]))
+}
 /** Breathing (the library's rate / amplitude): Sleep slower and deeper than Lie (brief 10: rate <= 0.6x, amp >= 1.5x). */
 export const BREATH = { lie: { rate: 0.8, amp: 1.0 }, sleep: { rate: 0.45, amp: 1.6 } } as const
 /** The visible breath (art-director round 1, 2026-12-19): seconds per breath and how far the ribs and belly swell
@@ -463,7 +475,7 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState)
     P.headRoll = base.headRoll * (1 - rh) + sgn * (C ? C.headRoll : HEAD_ROLL) * rh
     // flat on the side the legs lie out sideways; curled they stay folded under the body
     if (!C) (P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (1 - base.side[i]) * r; l.spread = base.spread[i] + (1 - base.spread[i]) * r })
-    else (P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i]; l.spread = base.spread[i] })
+    else (P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (i < 2 ? (C.foreSide - base.side[i]) * r : 0); l.spread = base.spread[i] })
     // belly down the legs stay gathered under the body (round 5 ruling: getting up, the wolf's near hind leg straightened
     // under its hips and flipped the pale inner thigh out)
     const g = GATHER[kind] * (C ? 1 : 1 - r) * smooth(0.15, 0.5, w)
@@ -473,6 +485,7 @@ function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState, S: SleepState)
     P.bend = (P.bend as number) * (1 - w) + (C ? sgn * C.bend * r : 0); P.flex = (P.flex as number) * (1 - w)
     P.tailCurl = (P.tailCurl as number) * (1 - w) + (C ? sgn * C.tailCurl * r : 0)
     if (C) P.tailSide = (P.tailSide as number) * (1 - r) + sgn * C.tailSide * r
+    if (C) P.headYaw = (P.headYaw as number) * (1 - rh) + sgn * C.headYaw * rh
   }
   /** The side-lying body and head, once a frame from the combined Lie + Sleep weight (round 5 ruling: Lie then Sleep
    *  applied the head roll and pitch twice and turned the face up). */

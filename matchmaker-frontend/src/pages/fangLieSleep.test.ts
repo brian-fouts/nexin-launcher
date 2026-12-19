@@ -99,11 +99,19 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     expect(lyingPath(1, 0)).toBeCloseTo(0.5)
     expect(lyingPath(1, 1)).toBe(1)
     expect(lyingPath(0.5, 1)).toBeCloseTo(0.5)
-    // the look-around stays within about +-20 deg and never sits still
-    let lo = 0, hi = 0
-    for (let t = 0; t < 30; t += 0.1) { const y = lookAround(t); lo = Math.min(lo, y); hi = Math.max(hi, y) }
-    expect(hi / RAD).toBeLessThan(22); expect(lo / RAD).toBeGreaterThan(-22); expect((hi - lo) / RAD).toBeGreaterThan(25)
-    expect(LOOK.periods[0] / LOOK.periods[1] % 1).not.toBe(0) // two periods that do not line up: no fixed rhythm
+    // the look-around (art-director d04d50f2: big enough to see from the game camera): about 30 deg each way, turns with
+    // holds between (most of the time the head is still), continuous, uneven holds
+    let lo = 0, hi = 0, still = 0, n = 0, jump = 0, prev = lookAround(0)
+    for (let t = 0.05; t < 40; t += 0.05) {
+      const y = lookAround(t); lo = Math.min(lo, y); hi = Math.max(hi, y)
+      if (Math.abs(y - prev) / 0.05 < 0.05) still++
+      jump = Math.max(jump, Math.abs(y - prev)); prev = y; n++
+    }
+    expect(hi / RAD).toBeGreaterThan(27); expect(hi / RAD).toBeLessThan(33); expect(lo / RAD).toBeLessThan(-27); expect(lo / RAD).toBeGreaterThan(-33)
+    expect(still / n, 'holds').toBeGreaterThan(0.6)
+    expect(jump / RAD, 'a turn, not a snap: at most 6 deg per 1/20 s').toBeLessThan(6)
+    const holds = LOOK.keys.map((k, i) => (i + 1 < LOOK.keys.length ? LOOK.keys[i + 1][0] : LOOK.period) - k[0])
+    expect(new Set(holds.map((h) => h.toFixed(1))).size).toBeGreaterThan(3) // no fixed rhythm
   })
 
   it.each(KINDS)('%s Lie: belly down, head up and upright, chin in its band, snout level to 15 deg down, eyes open, looks around, breathes', async (k) => {
@@ -123,7 +131,7 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
       expect(P(b).eyelid).toBeLessThan(0.2)
       lo = Math.min(lo, h.heading); hi = Math.max(hi, h.heading)
     })
-    expect(hi - lo, 'look-around').toBeGreaterThan(20)
+    expect(hi - lo, 'look-around').toBeGreaterThan(45) // (the head bone follows it, d04d50f2)
     expect(P(b).breathRate).toBeCloseTo(BREATH.lie.rate, 2)
     b.dispose()
   }, 60000)
@@ -150,7 +158,7 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
 
   // owner 2026-12-19: "the wolf looks dead when lying": from the game camera its flat side-lying sleep showed the whole
   // pale belly, legs splayed. It sleeps curled on its flank: grey back up, legs folded, tail round, head on the forepaws.
-  it.each(KINDS.filter((k) => CURL[k]))('%s Sleep: curled on its flank (back up, belly down, legs folded under), tail round the hind feet, chin on the forepaws, eyes shut, slower deeper breathing, ears twitch', async (k) => {
+  it.each(KINDS.filter((k) => CURL[k]))('%s Sleep: curled on its flank (back up, belly down, legs folded under), in a ring, nose round to the hind end, tail tip by the nose, eyes shut, slower deeper breathing, ears twitch', async (k) => {
     const { b, nose } = await make(k)
     void b.animal.play('lie')
     step(b, 150)
@@ -174,6 +182,12 @@ describe('Lie vs Sleep: two rests told apart at a glance (owner 2026-12-19; brie
     const inside = Math.sign(side('fpawL') + side('fpawR'))
     expect(side('tail7') * inside).toBeGreaterThan(0.2)
     expect(side('head') * inside).toBeGreaterThan(0.05)
+    // a ring (art-director d04d50f2: a mild curl read as a long S): the nose round by the hind end, the brush's tip by the nose
+    const n = new THREE.Vector3(); let c = 0
+    for (const x of headSkin(b)) if (nose.has(x.i)) { n.add(x.p); c++ }
+    n.divideScalar(c)
+    expect(n.clone().sub(pel).dot(f), 'nose back toward the hind end').toBeLessThan(0.4)
+    expect(n.distanceTo(at(b, 'tail7')), 'tail tip by the nose').toBeLessThan(0.25)
     expect(P(b).breathRate).toBeLessThanOrEqual(0.6 * BREATH.lie.rate)
     expect(P(b).breathAmp).toBeGreaterThanOrEqual(1.5 * BREATH.lie.amp)
     expect(P(b).earTwitch, 'the ears twitch now and then').toBeGreaterThan(0.2)
