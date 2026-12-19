@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { PIECES, type Piece } from './terrainLogic'
 import { RIPPLE_SLIDERS, withSliders } from './iceRipples'
 import type { TerrainScene } from './terrainScene'
-import { FRAMES, TERRAIN_ENTRIES, frameUrl, initialTerrain, toggleState, type FrameEntry } from './terrainFrames'
+import { EMPTY_VIEW, FRAMES, TERRAIN_ENTRIES, TO_PREVIEW, frameUrl, gameOrigin, initialTerrain, readPreview, toggleState, type FrameEntry, type FrameView } from './terrainFrames'
 import { showInAddress } from './shareLink'
 import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import './menagerie.css'
@@ -30,6 +30,22 @@ export default function Terrain() {
   const [frame, setFrame] = useState<FrameEntry | null>(start.frame)
   const [toggles, setToggles] = useState<Record<string, boolean>>(() => (frame ? toggleState(frame) : {}))
   const [time, setTime] = useState<FangTime>(() => startTime(window.location.search))
+  // a game-drawn entry's caption, buttons and framerate, sent by the preview in the frame (shown around the view)
+  const frameEl = useRef<HTMLIFrameElement>(null)
+  const [view, setView] = useState<FrameView>(EMPTY_VIEW)
+  const src = frame ? frameUrl(frame, toggles, window.location) : null
+  useEffect(() => { setView(EMPTY_VIEW) }, [src]) // a new page in the frame sends its own
+  useEffect(() => {
+    const on = (e: MessageEvent) => {
+      if (!frameEl.current || e.source !== frameEl.current.contentWindow) return
+      setView((v) => readPreview(v, e.data) ?? v)
+    }
+    window.addEventListener('message', on)
+    return () => window.removeEventListener('message', on)
+  }, [])
+  function press(id: string) {
+    if (frame) frameEl.current?.contentWindow?.postMessage({ source: TO_PREVIEW, press: id }, gameOrigin(frame.game, window.location))
+  }
 
   useEffect(() => {
     let disposed = false
@@ -102,7 +118,7 @@ export default function Terrain() {
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           {(() => { const t = frame ?? piece; return (
             <div className="mng-title" data-testid="mng-title" title={t.review ? `Review: ${t.review}` : undefined}>
-              {t.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{t.name}</b> · <span>{t.blurb}</span>
+              {t.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{t.name}</b> · <span>{frame && view.caption ? view.caption : t.blurb}</span>
             </div>) })()}
           <div className="mng-view" ref={host}>
             {loading && <div className="mng-loading">{loading}</div>}
@@ -128,16 +144,22 @@ export default function Terrain() {
             ) : null}
             {frame && (
               <div className="mng-frame">
-                <iframe title={frame.name} src={frameUrl(frame, toggles, window.location)} />
-                <div className="mng-frame-toggles">
-                  {frame.toggles.map((t) => (
-                    <label key={t.key}><input type="checkbox" aria-label={t.label} checked={toggles[t.key] ?? t.on}
-                      onChange={(e) => setToggles({ ...toggles, [t.key]: e.target.checked })} /> {t.label}</label>
-                  ))}
-                </div>
+                <iframe ref={frameEl} title={frame.name} src={src!} />
               </div>
             )}
           </div>
+          {frame && (
+            <div className="mng-detail mng-frame-panel" data-testid="frame-panel">
+              {view.buttons.map((b) => (
+                <button key={b.id} className={'mng-btn' + (view.on === b.id ? ' on' : '')} onClick={() => press(b.id)}>{b.label}</button>
+              ))}
+              {frame.toggles.map((t) => (
+                <label key={t.key} className="mng-frame-toggle"><input type="checkbox" aria-label={t.label} checked={toggles[t.key] ?? t.on}
+                  onChange={(e) => setToggles({ ...toggles, [t.key]: e.target.checked })} /> {t.label}</label>
+              ))}
+              {view.fps !== null && <span className="mng-fps" data-testid="frame-fps">{view.fps} FPS</span>}
+            </div>
+          )}
         </section>
       </div>
     </div>

@@ -700,5 +700,18 @@
       "scale": 1,
       "loop": true
     }
+  },
+  "fang-worker-recast": {
+    "idle": {
+      "file": "fang/workers/F9M/src/idle.glb",
+      "clip": "idle",
+      "scale": 0.9811
+    },
+    "walk": {
+      "file": "fang/workers/F9M/src/walk.glb",
+      "clip": "walk",
+      "scale": 0.9811,
+      "loop": true
+    }
   }
 }

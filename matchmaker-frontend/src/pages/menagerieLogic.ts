@@ -27,7 +27,9 @@ export const FROST_GIANT_TINT = '#E4EEFF'
  * set is built. They are excused attack, hit and die (never move) by the Menagerie clip rule (menagerieClipRule.test.ts)
  * and the asset gate (scripts/art-check.mjs LOOK_CHECKPOINTS). Each names the step that deletes it.
  */
-export const LOOK_CHECKPOINTS: Record<string, string> = {}
+export const LOOK_CHECKPOINTS: Record<string, string> = {
+  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+}
 
 /** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
 /** What each 1.0 s attack loop shows (art-director die + attack ruling, 2026-12-18). */
@@ -192,6 +194,11 @@ export const CHARACTERS: Creature[] = [
   ...(['bow', 'sword', 'axe', 'pike'] as const).map((weapon): Creature => ({
     id: `fang-soldier-${weapon}`, species: 'human', name: `Soldier with ${weapon === 'axe' ? 'an axe' : 'a ' + weapon} (Of Fire and Fang)`, model: 'fang-soldier', seed: 1,
     weapon, height: weapon === 'pike' ? 2.36 : 1.86, review: SOLDIER_REVIEW[weapon], labels: { run: 'Jog', ...SOLDIER_LABELS[weapon] } })),
+  // F9 look checkpoint (brief docs/art/of-fire-and-fang.md F9 addendum, owner 2026-12-19): the villager man rebuilt on the
+  // soldier's Adam body (Mixamo "Adam", bald, white beard) in a plain homespun tunic, wool trousers into ankle boots and a
+  // belt, 1.72 m; idle + walk only (LOOK_CHECKPOINTS). The game keeps fang-worker until the full set moves onto it.
+  { id: 'fang-worker-recast', species: 'human', name: 'Villager man, new look (Of Fire and Fang)', model: 'fang-worker-recast', seed: 1, height: 1.72,
+    review: 'Of Fire and Fang villager man, new look (F9): a realistic older working man, 1.72 m, about 7.5 heads tall, bald with a full white beard (strand texture, clean edge), grey brows and wrinkles; a working man\'s shoulders, arms hanging relaxed at the thigh; faded blue linen tunic and brown wool trousers with a visible weave, darker hem and wear, into ankle boots, belt; legs keep their volume, real hands and boots (no slabs); upright walk; idle and walk only (look check before the full clip set and the axe)' },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
     review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },

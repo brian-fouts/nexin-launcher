@@ -8,6 +8,7 @@
 import { ARENA_FIXTURES } from "./flintlockArena.fixture";
 import { arenaLayout } from "./flintlockArena";
 import type { Static } from "./flintlockLogic";
+import { previewCaption } from "../previewEmbed";
 import { FlintScene, type PlayerDraw } from "./flintlockScene";
 import { tourStops, type TourStop } from "./flintlockArenaPreviewLogic";
 
@@ -27,11 +28,9 @@ export function arenaPreviewPage(app: HTMLElement) {
   const fs = new FlintScene();
   const canvas = fs.renderer.domElement;
   Object.assign(canvas.style, { display: "block", width: "100vw", height: "100vh" });
-  const cap = document.createElement("div");
-  Object.assign(cap.style, { position: "fixed", left: "12px", top: "10px", color: "#fff", font: "14px system-ui, sans-serif",
-    textShadow: "0 1px 3px #000", pointerEvents: "none" });
   document.body.style.margin = "0";
-  app.append(canvas, cap);
+  app.append(canvas);
+  const cap = previewCaption(app); // over the canvas on its own, in the Terrain page around the frame (previewEmbed)
   const size = () => fs.resize(innerWidth, innerHeight, Math.min(devicePixelRatio || 1, 2));
   size();
   addEventListener("resize", size);
@@ -42,7 +41,7 @@ export function arenaPreviewPage(app: HTMLElement) {
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
-    if (fs.arenaStatus !== "ready") { cap.textContent = fs.arenaStatus === "error" ? "The arena art failed to load" : "Loading the arena…"; fs.follow(st.w / 2, st.h / 2, true); fs.draw(now, dt, [], g); return; }
+    if (fs.arenaStatus !== "ready") { cap.set(fs.arenaStatus === "error" ? "The arena art failed to load" : "Loading the arena…"); fs.follow(st.w / 2, st.h / 2, true); fs.draw(now, dt, [], g); return; }
     const t = (now - t0) / 1000, k = hold ?? Math.floor(t / STOP_S) % stops.length, s = stops[Math.max(0, Math.min(stops.length - 1, k))];
     const u = (t % STOP_S) / STOP_S, w = 0.5 - 0.5 * Math.cos(u * 2 * Math.PI * 2); // there and back twice per stop
     const players: PlayerDraw[] = [];
@@ -58,7 +57,7 @@ export function arenaPreviewPage(app: HTMLElement) {
       else if (s.close) { const gz = fs.ground(s.x, s.y); fs.camera.position.set(s.x, gz + 200, s.y + 300); fs.camera.lookAt(s.x, gz + 40, s.y); }
     }
     fs.draw(now, dt, players, g);
-    cap.textContent = `${arena}: ${s.name}${watcher ? " (whole map)" : close && !s.name.endsWith("(close)") ? " (close-up)" : ""}`;
+    cap.set(`${arena}: ${s.name}${watcher ? " (whole map)" : close && !s.name.endsWith("(close)") ? " (close-up)" : ""}`);
   };
   requestAnimationFrame(frame);
 }

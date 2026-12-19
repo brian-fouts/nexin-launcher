@@ -2,8 +2,11 @@ import "./style.css";
 import { DefaultLoadingManager } from "three";
 import { PING_EVERY, PingMeter, mountFps, setPing } from "./fpsMeter";
 import { artUrl } from "./artVersion";
+import { embedded, postFps } from "./previewEmbed";
 
-mountFps(); // owner: every game shows its framerate at all times, its ping next to it (no lag messages)
+// owner: every game shows its framerate at all times, its ping next to it (no lag messages); a preview framed in the
+// Terrain page sends it to the page, which shows it under its view (nothing over the view)
+if (embedded()) postFps(); else mountFps();
 // every three.js load (textures, models and the textures inside them) of /art/ or /art-textures/ goes to its
 // art-versioned URL, so changed art is never served stale (artVersion.ts)
 DefaultLoadingManager.setURLModifier((u) => artUrl(u));

@@ -49,6 +49,18 @@ describe('nothing over the view on the art pages', () => {
     expect(rule('.mng-head p')).toMatch(/overflow-wrap: anywhere/)
     expect(rule('.mng-detail')).toMatch(/flex-wrap: wrap/)
   })
+  it('Terrain game-frame entries: the frame holds only the iframe; caption above, buttons, toggles and FPS below', () => {
+    const f = terrain.indexOf('<div className="mng-frame">'), fEnd = terrain.indexOf('</div>', f)
+    expect(terrain.slice(f, fEnd)).toMatch(/^<div className="mng-frame">\s*<iframe [^>]*\/>\s*$/)
+    const view = terrain.indexOf('<div className="mng-view'), panel = terrain.indexOf('data-testid="frame-panel"')
+    expect(panel).toBeGreaterThan(view)
+    expect(terrain.slice(view, panel)).not.toMatch(/toggles\.map|view\.buttons|view\.fps/)
+    expect(terrain.slice(panel)).toMatch(/view\.buttons\.map/)
+    expect(terrain.slice(panel)).toMatch(/frame\.toggles\.map/)
+    expect(terrain.slice(panel)).toMatch(/view\.fps/)
+    const title = terrain.indexOf('className="mng-title"')
+    expect(terrain.slice(title, view)).toContain('view.caption')
+  })
   it('the title line is one fixed line (the view never resizes with the text) and no caption style is left', () => {
     const i = css.indexOf('.mng-title {')
     const rule = css.slice(i, css.indexOf('}', i))

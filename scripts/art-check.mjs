@@ -37,7 +37,9 @@ export const CLIP_KIND_EXCEPTIONS = ['centaur', 'fire-dragon', 'ice-dragon']
 /** TEMPORARY look checkpoints (art-director briefs): a new body shipped with idle + walk only so the owner judges its look
  * in the Menagerie before the full clip set is built. ALLOW may excuse them attack, hit and die (never move); each names
  * the step that deletes it (matchmaker-frontend menagerieLogic.ts LOOK_CHECKPOINTS holds the same ids). */
-export const LOOK_CHECKPOINTS = {}
+export const LOOK_CHECKPOINTS = {
+  'fang-worker-recast': 'Of Fire and Fang F9 villager man look check; TEMPORARY: the F9 full set moves the new body onto fang-worker and deletes this entry',
+}
 const LOOK_KINDS = ['attack', 'hit', 'die']
 
 const MB = 1024 * 1024
@@ -69,7 +71,21 @@ const MIXAMO = 'in the Menagerie before the gate (2026-12-10): Mixamo rig with f
 const DRAGON = 'in the Menagerie before the gate: breath is a move on its fly clip, death is posed in code (dragonPose), no hit clip; 169-joint wing rig'
 const CENTAUR = 'in the Menagerie before the gate: the source has only an idle; its gaits and actions are made in code (centaurClips.ts)'
 const IDLE_LAYER = 'the 2026-12-10 Mixamo file with only its idle rebuilt (2026-12-14, shroom-world.md "Hero idle breathing": breath + weight shift layered at build time): mesh, rig and textures unchanged, so the same rules as before; re-export to the D5 budget before changing anything else'
+const LOOK_F9 = LOOK_CHECKPOINTS['fang-worker-recast']
 const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (feathers take the owner colour); reduce with art-lod.mjs before changing it'
+/** TEMP F2b (Of Fire and Fang soldier weapons): the soldier files served before the F2b art.lock pin, hash-pinned so
+ * other sessions can rebuild the art image meanwhile: the F2a-R look-check body (idle + walk only) and the old soldier
+ * (its clips, not F2b's menagerieModelClips.json list). Any other version of these files gets no allowance. Once a
+ * folder carries the F2b fang-soldier.glb, checkFolder reports a config error until this block is deleted (the F2b
+ * pin cannot land with it in place). Test: test_art_image.sh "TEMP F2b". */
+const TEMP_F2B_WHY = 'TEMP F2b: served before the F2b soldier pin; delete TEMP_F2B when F2b is pinned'
+export const TEMP_F2B = {
+  'characters/fang-soldier-recast.glb': { sha: ['a3c0e32b4c19', '560fd935b1e4'], rules: ['attack', 'hit', 'die'], reason: TEMP_F2B_WHY },
+  'characters/game/fang-soldier-recast.glb': { sha: ['e29dc62a5a8f', '81986301de0d'], rules: ['attack', 'hit', 'die'], reason: TEMP_F2B_WHY },
+  'characters/fang-soldier.glb': { sha: 'f74109a70302', rules: ['clip-list'], reason: TEMP_F2B_WHY },
+}
+/** Is this ALLOW entry one of the TEMP F2b ones (same file, only its pinned hashes)? */
+export const isTempF2b = (rel, entry) => !!TEMP_F2B[rel] && !!entry && [].concat(entry.sha).every((x) => [].concat(TEMP_F2B[rel].sha).includes(x))
 /**
  * Existing files that fail a rule, each with the reason (F5: never a silent skip). Path under the art folder ->
  * the sha256 (first 12 hex) of the exact file allowed and the rules it may fail. A changed file must pass (the entry
@@ -77,6 +93,7 @@ const HARPY = 'landed in 826a4d4 just before the gate: source materials kept (fe
  * matchmaker art folder on 2026-12-10 (table in the commit message); arcade/TD folders hold the same game LODs.
  */
 export const ALLOW = {
+  ...TEMP_F2B,
   'characters/archer.glb': { sha: '3ccab35bdf92', rules: ['triangles', 'joints', 'primitives', 'materials', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/centaur.glb': { sha: '7ddbe72fcd76', rules: ['move', 'attack', 'hit', 'die', 'joints', 'primitives', 'materials', 'file-size', 'texture-memory'], reason: CENTAUR },
   'characters/fire-dragon.glb': { sha: '66822bc38b2c', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'file-size', 'texture-memory'], reason: DRAGON },
@@ -98,6 +115,8 @@ export const ALLOW = {
   'characters/warrok.glb': { sha: '94f2ca2a58d7', rules: ['joints', 'file-size'], reason: MIXAMO },
   'characters/wendigo.glb': { sha: '0f3e0bcb4335', rules: ['triangles', 'joints', 'file-size', 'texture-memory'], reason: MIXAMO },
   'characters/zombie.glb': { sha: 'f29c2be8844c', rules: ['primitives', 'file-size'], reason: MIXAMO },
+  'characters/fang-worker-recast.glb': { sha: 'df5a6481eb35', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
+  'characters/game/fang-worker-recast.glb': { sha: '03629eba772a', rules: ['attack', 'hit', 'die'], reason: LOOK_F9 },
   'characters/game/archer.glb': { sha: 'a9b09e9df7d9', rules: ['joints', 'primitives', 'materials', 'file-size'], reason: MIXAMO },
   'characters/game/centaur.glb': { sha: 'af34e4c1bec3', rules: ['move', 'attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials'], reason: CENTAUR },
   'characters/game/fire-dragon.glb': { sha: 'e005d4d97cd0', rules: ['attack', 'hit', 'die', 'triangles', 'joints', 'primitives', 'materials', 'file-size', 'image-size'], reason: DRAGON },
@@ -148,7 +167,7 @@ export function configErrors(allow = ALLOW, allClips = ALL_CLIPS) {
   for (const rel of Object.keys(allow)) if (NEVER_ALLOW.includes(modelId(rel))) errs.push(`ALLOW ${rel}: ${modelId(rel)} must pass, it may never be allowed`)
   for (const [rel, { rules }] of Object.entries(allow)) {
     const kinds = rules.filter((r) => KINDS.includes(r))
-    const look = LOOK_CHECKPOINTS[modelId(rel)] && kinds.every((k) => LOOK_KINDS.includes(k))
+    const look = (LOOK_CHECKPOINTS[modelId(rel)] || isTempF2b(rel, allow[rel])) && kinds.every((k) => LOOK_KINDS.includes(k))
     if (kinds.length && !look && !CLIP_KIND_EXCEPTIONS.includes(modelId(rel))) errs.push(`ALLOW ${rel}: may not excuse ${kinds.join(', ')} (owner rule: move, attack, hit and die are required)`)
   }
   return errs
@@ -418,6 +437,9 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS, modelClips
   for (const f of gunNames) addGun('characters/guns/' + f, 'gun', gunGames.includes(f) ? [] : [{ rule: 'gun-game-missing', msg: `no game gun characters/guns/game/${f}` }])
   for (const f of gunGames) addGun('characters/guns/game/' + f, 'gun-game')
   const stale = [], config = configErrors(allow, allClips)
+  const soldier = 'characters/fang-soldier.glb'
+  if (isTempF2b(soldier, allow[soldier]) && fullNames.includes('fang-soldier.glb') && !allowsSha(TEMP_F2B[soldier], sha12(path.join(dir, soldier))))
+    config.push(`TEMP F2b: this folder carries the F2b soldier (${soldier} ${sha12(path.join(dir, soldier))}): delete TEMP_F2B in scripts/art-check.mjs (and its test) with the F2b pin`)
   for (const [rel, { rules }] of Object.entries(allow)) {
     if (NEVER_ALLOW.includes(modelId(rel))) continue // a config error, never applied
     const row = rows.find((r) => r.file === rel)

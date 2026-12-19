@@ -2096,6 +2096,30 @@ the sword); no clip keys a `prop_*` bone; no spear.
   (Castle Guard 01 draw + recoil), axe chop (Peasant Man), pike thrust (bayonet stab); props made in Blender.
 - Review images: /Users/bfouts/nexin-review/f2b-soldier/.
 
+**F2b ruling (art-director, 2026-12-19, 9811c567 + e42da3c2 + 59461680): FAIL fix=artist. Blocker: every
+variant shows all four weapons.** Local build of origin/main with the staged `sold/stage-mm` art, muted Chrome,
+art-motion on `fang-soldier-bow/-sword/-axe/-pike`, every button, side/front/game. Evidence:
+`/Users/bfouts/nexin-review/f2b-soldier/ad-review/`.
+1. **Done means 1 FAIL.** In the real Menagerie page each soldier carries the bow and quiver, the sword and scabbard,
+   the axe and the pike at once, in every clip and view (`bow-side-walk-strip.png`, `axe-side-axe-chop-strip.png`).
+   Cause, in the GLB (full and game): **all 19 clips key `scale` on all six `prop_*` bones** (114 channels). The
+   mixer writes those every frame over `showWeapon`'s scale 0. The brief says "No clip keys a `prop_*` bone". The
+   game's `propBones` hides weapons the same way, so it would show all four too. Your renders in `f2b-soldier/`
+   show one weapon, so they were not made through the page.
+   Fix: drop every animation channel that targets a `prop_*`, `bow_string` or `bow_arrow` node's scale. If the
+   string and arrow need translation or rotation keys, keep those; never keep scale. Do it in both files and both
+   stages. Add an art-check gate that fails on any `scale` channel on a `prop_*` node. Make the review images with
+   `scripts/art-motion.py` against the local build, the page the owner sees.
+2. **Motion not judged this round.** With four weapons swinging on every figure, I can't judge the hand on the
+   grip, the weapons reading apart at the game camera, the wedgie/costume note, or whether the 12 inherited
+   motion-gate lines show. The full motion review is the next round, on the fixed file. Seen in passing, for the
+   artist to check before then:
+   - **Sword guard** (0.13-1.0 s): one frozen pose, with no breathing or weight shift. A held guard still needs life
+     (Motion review rule 3).
+   - **Sword slash** (0.47-0.6 s): he folds far forward over the front knee, head below the hips' line. It reads as a
+     low stab or stumble more than a quick slash.
+   - **Axe chop** (1.2-1.4 s): the lunge drops the head to waist height. Check that it reads as a chop and not a dive.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
@@ -2773,6 +2797,49 @@ a steered drag in a local match, side and game camera) -> Deploy B.
 6. The steered drag never shows the body stuck while the vampire moves, or the vampire walking through the body (the
    owner's "stuck" complaint), over a 60 s steered drag around buildings in a local match.
 7. Wings never cross the arms or the victim at S2/S3. CA7 zero allocations, CA8 in budget, credits present.
+
+**F6 review, A1/A4 (art-director, 2026-12-19, branch art/f6-drag 79addb81; strips `scratchpad/f6/motion`
+drag-body/hold/cover/drop, side/front/game; A2/A3 not done): FAIL fix=artist.**
+- **Grip ruling:**
+  - **Accept a grip height of 0.80 m (0.75-0.85) with the lean back.** A wrist drag with the victim's shoulders well
+    off the ground is how a body is dragged by the arms. The 0.45-0.65 m in A1 is withdrawn: on Eric it puts the
+    hands in his lap.
+  - **Forward distance: 0.70-0.95 m is allowed.** G1 draws the body at the hand anchor, so the art sets it. The
+    server's 0.9 m stays nominal.
+  - The game-dev reads the real anchor from the A4 numbers.
+- **What is wrong, worst first:**
+  1. **`hide-cover` loses the vampire for 2.2 s.**
+     - Side and front, 0.33 s: kneeling over the spot. Then 0.67-2.87 s: no vampire in frame, in either view.
+       He comes back standing at 3.20 s.
+     - Cause: root motion or a translation key in the spliced cover clip (or the mesh drops below the ground).
+     - Fix: in place, the root at the origin in every frame. He stays kneeling over the body, hands scraping earth or
+       leaves over it, for the full ≤ 3.0 s, then rises.
+  2. **`hide-drag` is a deep sit-squat duck walk.**
+     - Side 0.33-1.20 s: thighs level, torso upright, arms straight out like sitting on an invisible chair while
+       stepping backward. From the game camera it reads acceptably as bent over the body. From the side it reads
+       odd, not a heavy pull.
+     - Fix:
+       - Raise the pelvis by ≥ 10 cm (knees interior ≥ 100° at the deepest step), using the allowed forward range.
+       - The torso leans back 10-20° from the hips, arms straight to the 0.80 m grip, the head up.
+       - Each step pushes off the front foot with a visible shoulder tug.
+       - Keep 1.0 m/s native and the steady anchor (±2 cm).
+  3. **`hide-drag-hold` and `hide-release`:** same pose fix as the drag (hold uses the same lean and grip).
+- **A2 (victim poses), updated for the 0.80 m grip (human kinds):**
+  - arms straight up to the wrists at the grip;
+  - shoulders and upper back lifted about 40-55 cm off the ground, the head hanging back between the arms;
+  - the spine slopes down to the hips on the ground, legs limp and slightly apart, heels dragging toes-up;
+  - origin at the wrists' midpoint, +X toward the feet.
+  - Deer: hind legs held at the hocks at 0.80 m, body sloping down, head and neck flat, antlers on their side.
+  - Drained variant via the material swap. Within each kind's budget, 1 primitive, no skeleton.
+  - Kinds: worker man (**the F9 new body** once its look is OK'd; until then the current one, flagged temp), worker
+    girl, soldier (F2a-R, no weapon), hero, hind, stag.
+- **A3 (Menagerie), required before the next review:**
+  - Drag body loops `hide-drag` with the victim attached at the hand anchor (G1 rule), with a picker for each A2
+    victim. The old collar-grip worker is removed.
+  - Drag hold and Cover body play with the victim. Cover swaps to the lying body at `COVER_RELEASE_S`.
+  - One demo walks a 4 m path with a 90° turn, so the steering and the foot plant are visible.
+  - I review the next round from these Menagerie recordings (side, front, game), with the victim in frame. The
+    victim's secondary pitch and bob (G4) is the game-dev's part and is checked in the local match.
 
 ### F7. Hero holds his axe the right way up (owner 2026-12-18, 46801e0c)
 

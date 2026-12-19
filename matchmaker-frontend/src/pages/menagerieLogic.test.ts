@@ -33,7 +33,7 @@ describe('menagerie', () => {
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-bow', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'gunner', 'red-deer', 'red-deer-hind'])
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-bow', 'fang-soldier-pike', 'fang-soldier-sword', 'fang-vampire', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
@@ -457,7 +457,12 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
     for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review, id).toMatch(/17a6efea.*7d922f12.*cd20dd7d/)
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toMatch(/cb7fcb8e.*dress/) // F5, her dress
-    expect(LOOK_CHECKPOINTS).toEqual({})
+    expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast'])
+    // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review).toMatch(/bald with a full white beard/)
+    expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
+    expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal
     expect(CHARACTERS.find((c) => c.id === 'red-deer')!.height!).toBeGreaterThan(CHARACTERS.find((c) => c.id === 'red-deer-hind')!.height!)
   })

@@ -151,7 +151,29 @@ export function frameUrl(e: FrameEntry, state: Record<string, boolean>, loc: { p
     const on = state[t.key] ?? t.on
     if (t.key === 'old') { if (on) q.set('old', '1') } else q.set(t.key, on ? '1' : '0')
   }
+  q.set('embed', '1') // the preview sends its caption, buttons and framerate here: nothing drawn over the view
   return `${gameOrigin(e.game, loc)}${e.path}?${q}`
+}
+
+/** What a framed preview shows around the view (arcade previewEmbed.ts): its caption above, its buttons and
+ *  framerate below (owner rule: nothing over the view). */
+export type FrameView = { caption: string | null; buttons: { id: string; label: string }[]; on: string | null; fps: number | null }
+export const EMPTY_VIEW: FrameView = { caption: null, buttons: [], on: null, fps: null }
+export const FROM_PREVIEW = 'nexin-preview', TO_PREVIEW = 'nexin-terrain'
+const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max
+
+/** A preview's message folded into what the page shows; null if it isn't one (or isn't well formed). Only strings
+ *  and numbers are taken; React draws them as text. */
+export function readPreview(prev: FrameView, data: unknown): FrameView | null {
+  if (!data || typeof data !== 'object' || (data as { source?: unknown }).source !== FROM_PREVIEW) return null
+  const d = data as { caption?: unknown; buttons?: unknown; on?: unknown; fps?: unknown }
+  const next = { ...prev }
+  if (text(d.caption, 300)) next.caption = d.caption
+  if (Array.isArray(d.buttons) && d.buttons.length <= 40 && d.buttons.every((b) => b && text(b.id, 64) && text(b.label, 80)))
+    next.buttons = d.buttons.map((b: { id: string; label: string }) => ({ id: b.id, label: b.label }))
+  if (text(d.on, 64)) next.on = d.on
+  if (typeof d.fps === 'number' && Number.isFinite(d.fps) && d.fps >= 0 && d.fps < 1000) next.fps = Math.round(d.fps)
+  return next
 }
 
 /** The toggles' starting state. */
