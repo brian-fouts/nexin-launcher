@@ -401,6 +401,40 @@ PAYOUT_TURN = math.radians(10)  # HC1: while the walk heading stays within this,
 PAYOUT_STEP = 2.0  # u: a new paid-out point needs the thrower this far from the last one (no points for jitter)
 WALK_POINTS = 96  # HC1: paid-out points per hook (+ BOUNCE_LIMIT 64 bounce points = 160); past it two merge
 RETRACE_VERTS = 8  # HC2: a returning tip crosses at most this many chain points a tick
+
+
+def seg_cross(ax, ay, bx, by, cx, cy, dx, dy):
+    """Where segment ab meets segment cd (touching counts), or None (parallel: None). Step 18 (owner 9f9e2e5c): the
+    same arithmetic as chonkChainPath.ts segCross, so server and client cut loops at identical points."""
+    rx, ry, sx, sy = bx - ax, by - ay, dx - cx, dy - cy
+    den = rx * sy - ry * sx
+    if den == 0:
+        return None
+    qx, qy = cx - ax, cy - ay
+    tn, un = qx * sy - qy * sx, qx * ry - qy * rx
+    if (tn < 0 or tn > den or un < 0 or un > den) if den > 0 else (tn > 0 or tn < den or un > 0 or un < den):
+        return None
+    t = tn / den
+    return (ax + rx * t, ay + ry * t)
+
+
+def cut_loops(pts):
+    """Step 18 (owner 9f9e2e5c "hook chains look tangled. they should never cross over itself"): the polyline `pts`
+    (thrower .. tip) with every loop cut out: walking from the thrower, a link that meets a later, non-adjacent link
+    jumps straight to the farthest such meeting point. The result never crosses itself; its ends stay. Shared with
+    chonkChainPath.ts cutLoops (chonkChainCut.fixture.json: identical points)."""
+    out = list(pts)
+    i = 0
+    while i < len(out) - 1:
+        (ax, ay), (bx, by) = out[i], out[i + 1]
+        for j in range(len(out) - 2, i + 1, -1):
+            x = seg_cross(ax, ay, bx, by, *out[j], *out[j + 1])
+            if x is not None:
+                mid = [] if x == out[i] or x == out[j + 1] else [x]
+                out[i + 1:j + 1] = mid
+                break
+        i += 1
+    return out
 BOT_ITEM_EVERY = 0.5  # s between a bot's item decisions, staggered by join order (C35)
 BOT_FLARE_EVERY = 10.0  # a bot lights at most one Flare per this many s (G7)
 BOT_BOUNCY_AIM = 0.2  # share of a Bouncy bot's blind throws aimed off the top/bottom edge (G7)
@@ -1728,6 +1762,49 @@ class Game(BaseGame):
                     o.shown_until = self.t + secs
             keep.append(h)
         self.hooks = keep
+        for h in keep:
+            o = self.chonks.get(h["o"])
+            if o is not None:
+                self._uncross(h, o)
+
+    def _uncross(self, h, o):
+        """Step 18 (CK4): the laid chain never crosses itself. Each tick only the links that moved are checked (the
+        thrower's two, the tip's; all after a walk merge): O(points). On a crossing the whole chain goes through
+        cut_loops and is stored again as the thrown path with nothing paid out, so the tip comes home, a drag runs and
+        an enemy Wall cuts along exactly what is drawn."""
+        if h.get("st"):
+            return
+        self.ensure_chain(h, o)
+        pts = [(o.x, o.y)] + self.chain_pts(h) + [(h["x"], h["y"])]
+        n = len(pts)
+        if n < 4:
+            h.pop("_merged", None)
+            return
+        moved = range(n - 1) if h.pop("_merged", False) else (0, 1, n - 2)
+        hit = False
+        for a in moved:
+            (ax, ay), (bx, by) = pts[a], pts[a + 1]
+            lo, hi = min(ax, bx), max(ax, bx)
+            lo2, hi2 = min(ay, by), max(ay, by)
+            for b in range(n - 1):
+                if abs(a - b) < 2:
+                    continue
+                (cx, cy), (dx, dy) = pts[b], pts[b + 1]
+                if max(cx, dx) < lo or min(cx, dx) > hi or max(cy, dy) < lo2 or min(cy, dy) > hi2:
+                    continue
+                if seg_cross(ax, ay, bx, by, cx, cy, dx, dy) is not None:
+                    hit = True
+                    break
+            if hit:
+                break
+        if not hit:
+            return
+        mid = cut_loops(pts)[1:-1] or [(o.x, o.y)]
+        lp = [0.0]
+        for (px, py), (qx, qy) in zip(mid, mid[1:]):
+            lp.append(lp[-1] + dist(px, py, qx, qy))
+        h.update({"path": mid, "lp": lp, "walk": [mid[0]], "lw": [0.0], "ri": 0})
+        h.pop("_cv", None)
 
     def team_size(self):
         """The larger bank's seat count (bots included), at least 1."""
@@ -1871,6 +1948,7 @@ class Game(BaseGame):
             if first >= len(walk) - 1:
                 return
             j = first
+        h["_merged"] = True  # step 18: the shortcut may cross the chain (_uncross checks it all)
         del walk[j]
         del lw[j]
         for k in range(j, len(walk)):

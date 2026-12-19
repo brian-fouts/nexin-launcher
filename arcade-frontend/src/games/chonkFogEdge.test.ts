@@ -134,7 +134,7 @@ describe("3f round 2: an enemy head at the fog's edge", () => {
 describe("3f round 2: an enemy hook coming back out of the fog (msg 114: its row returns)", () => {
   it("its chain over the river fades in over LINGER_S instead of appearing whole in one frame", () => {
     const m = new HookMotion(), chain: number[] = [];
-    const b = [540, 227, 1628, 38, 1411, 0, 540, 151, 540, 340];
+    const b = [540, 227, 1628, 38, 1411, 0, 530, 151, 530, 340]; // (step 18: back beside the throw point, not through it: that would be a loop, cut)
     const s = [snap(null, [bo]), ...[559.6, 594.6, 629.6, 664.6, 699.6, 734.6].map((x, i) => snap({ o: "a", x, y: 342.5 + 3 * i, r: 18, b, bg: [0, 4] }, [bo]))];
     for (let k = 0; k + 1 < s.length; k++) for (let i = 0; i < 3; i++) {
       m.update(s[k], s[k + 1], i / 3, 1 / 60, enemy);

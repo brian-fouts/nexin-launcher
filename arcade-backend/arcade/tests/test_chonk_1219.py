@@ -1,6 +1,7 @@
 """Chonk Sticks feedback 2026-12-19 (owner 9f9e2e5c; docs/arcade/chonk-sticks.md "Feedback 2026-12-19: smooth hook
 chains, mine fixes, no bullseye"; CTO CK1-CK5): steps 15-18."""
 import json
+import math
 import pytest
 import random
 from pathlib import Path
@@ -184,3 +185,105 @@ def test_a_max_level_full_hook_still_takes_about_8_s_there_and_back():
         t += DT
     print(f"max-level empty round trip {t:.2f} s (formula {trip:.2f} s)")
     assert t == pytest.approx(8.0, abs=0.5)
+
+
+# ---------------------------------------------------------------- step 18: a chain that never crosses itself (CK4)
+import os  # noqa: E402
+
+CUT_FIXTURE = Path(__file__).resolve().parents[3] / "arcade-frontend/src/games/chonkChainCut.fixture.json"
+
+
+def crossings(pts):
+    """Pairs of non-adjacent links that meet (touching counts)."""
+    return [(i, j) for i in range(len(pts) - 1) for j in range(i + 2, len(pts) - 1)
+            if ch.seg_cross(*pts[i], *pts[i + 1], *pts[j], *pts[j + 1]) is not None]
+
+
+def bent_path(rng, n):
+    """A thrower, n - 2 bends and a tip: int points on the map, each leg turning hard (loops galore)."""
+    pts = [(rng.randrange(ch.W), rng.randrange(ch.H))]
+    a = rng.uniform(0, 6.3)
+    while len(pts) < n:
+        a += rng.uniform(1.2, 3.0) * rng.choice((-1, 1))
+        d = rng.uniform(40, 500)
+        x, y = round(pts[-1][0] + d * math.cos(a)), round(pts[-1][1] + d * math.sin(a))
+        if 0 <= x <= ch.W and 0 <= y <= ch.H and (x, y) != pts[-1]:
+            pts.append((x, y))
+    return pts
+
+
+def cut_cases():
+    rng = random.Random(1219)
+    return [bent_path(rng, rng.randrange(3, 40)) for _ in range(600)]
+
+
+def test_cut_loops_leaves_no_crossing_on_600_random_bent_paths_and_keeps_both_ends():
+    looped = 0
+    for pts in cut_cases():
+        out = ch.cut_loops(pts)
+        looped += bool(crossings(pts))
+        assert crossings(out) == [], pts
+        assert out[0] == pts[0] and out[-1] == pts[-1]
+        assert ch.cut_loops(out) == out  # nothing left to cut
+        assert all(p != q for p, q in zip(out, out[1:]))  # no zero-length links
+    assert looped > 300  # (the cases really are tangled)
+
+
+def test_server_and_client_cut_loops_share_a_fixture():
+    """chonkChainCut.fixture.json = cut_loops on the first 150 cases (CHONK_WRITE_FIXTURES=1 writes it); vitest runs
+    chonkChainPath.ts cutLoops on the same input and wants identical points."""
+    want = [{"in": [list(p) for p in pts], "out": [list(p) for p in ch.cut_loops(pts)]} for pts in cut_cases()[:150]]
+    if os.environ.get("CHONK_WRITE_FIXTURES"):
+        CUT_FIXTURE.write_text(json.dumps(want, separators=(",", ":")) + "\n")
+    if not CUT_FIXTURE.parent.is_dir():
+        pytest.skip("arcade-frontend not mounted (container): vitest checks the fixture there")
+    assert json.loads(CUT_FIXTURE.read_text()) == want
+
+
+def _sent_chain(g, h, o):
+    row = g._hook_row(h)
+    b = row.get("b", [])
+    return [(o.x, o.y)] + [(b[i], b[i + 1]) for i in range(0, len(b), 2)] + [(h["x"], h["y"])]
+
+
+def test_a_bent_throw_and_a_circling_thrower_never_send_a_crossed_chain():
+    from arcade.tests.test_chonk_chain import game as cgame, left_right, park, throw as cthrow, walk_to
+    for seed, (ax, ay) in enumerate(((ch.W, 20), (ch.W, 590), (900, 0), (ch.W, 300))):
+        g = cgame()
+        a, b = left_right(g)
+        park(b)
+        a.up["hook_length"] = 6
+        a.x, a.y = 250, 300
+        h = cthrow(g, a, ax, ay)
+        k = 0
+        while h in g.hooks and k < 600:
+            ang = k * 0.2
+            walk_to(a, 250 + 120 * math.cos(ang), 300 + 120 * math.sin(ang))
+            g.step(DT)
+            k += 1
+            if h in g.hooks and not h.get("st"):
+                pts = [(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])]
+                assert crossings(pts) == [], (seed, k)
+
+
+def test_the_uncross_check_costs_little_per_tick():
+    """CK4: each tick only the links that moved are checked: 10 hooks with 64-point chains cost well under 1 ms."""
+    import time
+    g = game(10)
+    hooks = []
+    for i, c in enumerate(g.chonks.values()):
+        c.x, c.y = 100 + 140 * i, 300
+        pts = [(c.x + 4 * k, 300 + 120 * math.sin(k / 6) + i) for k in range(64)]
+        lp = [0.0]
+        for p, q in zip(pts, pts[1:]):
+            lp.append(lp[-1] + math.dist(p, q))
+        h = {"o": c.pid, "x": pts[-1][0] + 5, "y": pts[-1][1], "path": pts, "lp": lp, "walk": [pts[0]], "lw": [0.0],
+             "ri": 0}
+        hooks.append((h, c))
+    t0 = time.perf_counter()
+    for _ in range(30):
+        for h, c in hooks:
+            g._uncross(h, c)
+    per_tick = (time.perf_counter() - t0) / 30 * 1000
+    print(f"uncross: {per_tick:.3f} ms a tick for 10 hooks of 64 points")
+    assert per_tick < 1.0 and all(len(h["path"]) == 64 for h, _ in hooks)

@@ -78,7 +78,7 @@ def test_a_wall_and_fountain_bounce_is_retraced_in_reverse():
     g = game()
     a, b = left_right(g)
     park(b)
-    a.up["hook_length"] = 3
+    a.up["hook_length"] = 0  # step 18: longer flies on into a loop, which is cut (test_chonk_1219)
     a.x, a.y = ch.REF_X, 150
     fx, fy, fr = ch.FOUNTAIN
     h = throw(g, a, fx + 40, -fy)  # off the top edge (the fountain's mirror image), then into the fountain
@@ -140,8 +140,11 @@ def test_walking_an_l_pays_out_chain_the_tip_follows_to_the_thrower():
         t += 1
     walk = h["walk"]
     assert h not in g.hooks and tips, "home along the paid-out chain"
-    assert 2 <= len(walk) - 1 <= 4, walk  # a straight walk is one point: an L is two (or three round the corner)
-    assert any(dist(x, y, *corner) < 6 for x, y in walk[1:]), walk
+    # step 18 (owner 9f9e2e5c): walking out along the chain folded it back over itself; the fold is cut, so the chain
+    # runs thrower -> the corner -> the tip and nothing is left back at the throw point
+    chain = h["path"] + walk
+    assert any(dist(x, y, *corner) < 6 for x, y in chain), chain
+    assert all(dist(x, y, 100, 150) > 50 for x, y in chain), chain
     assert max(on_poly(x, y, walk + [(a.x, a.y)])[0] for x, y in tips) < 0.01  # the tip follows the paid-out chain
     assert dist(*tips[-1], a.x, a.y) <= a.r + h["sp"] * DT + 1  # ... to wherever the thrower is now
 
@@ -357,7 +360,8 @@ def test_death_and_respawn_release_the_hook():
 
 
 # ---- HC1 / HC2: the caps ----
-def test_walking_circles_keeps_the_paid_out_points_under_the_cap_and_off_the_walls():
+def test_walking_circles_never_crosses_the_chain_and_stays_under_the_cap():
+    """Step 18: circling over the laid chain cuts each loop as it forms (the paid-out chain never crosses itself)."""
     g = game()
     a, b = left_right(g)
     park(b)
@@ -372,6 +376,23 @@ def test_walking_circles_keeps_the_paid_out_points_under_the_cap_and_off_the_wal
         g.step(DT)
         k += 1
         assert len(h["walk"]) - 1 <= ch.WALK_POINTS and len(h["path"]) - 1 <= ch.BOUNCE_LIMIT
+        pts = [(a.x, a.y)] + g.chain_pts(h) + [(h["x"], h["y"])]
+        assert ch.cut_loops(pts) == pts, k
+
+
+def test_a_zigzag_walk_reaches_the_paid_out_cap_and_holds_it_by_merging():
+    g = game()
+    a, b = left_right(g)
+    park(b)
+    a.up["hook_length"] = 20
+    a.x, a.y = 250, 60
+    h = throw(g, a, ch.W, 60)
+    k = 0
+    while not h["back"] and k < 120:  # (96 points in 96 ticks; before the bottom edge)
+        walk_to(a, a.x + (30 if k % 2 else -30), a.y + 30)  # down and away from the chain, turning 90 deg a tick
+        g.step(DT)
+        k += 1
+        assert len(h["walk"]) - 1 <= ch.WALK_POINTS
     assert len(h["walk"]) - 1 == ch.WALK_POINTS  # the cap was reached and held by merging
     assert all(h["lw"][i] == pytest.approx(h["lw"][i - 1] + dist(*h["walk"][i - 1], *h["walk"][i]))
                for i in range(1, len(h["walk"])))  # running lengths stay right after merges

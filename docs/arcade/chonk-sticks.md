@@ -2866,3 +2866,16 @@ drags of 650-938 u take 1.55-2.23 s at S0, 0.76-1.09 s at S10 and 0.37-0.53 s at
 bot tries per drag stay 0.35 (headshot) / 0.81 (save). Economy rows move by at most 0.01 (in band). A max-level empty
 hook still makes the round trip in 8.0 s (2 x 10090 / 2520.5; the test measures 8.03 s). Watch item for the owner: a
 length 20 + speed 0 hook that catches at the far end of its path drags for 24 s.
+
+**Built (game-dev, 2026-12-19): step 18, chains never cross.** Server: after each tick a hook whose chain crosses
+itself (thrower, chain points, tip) has the loop cut at the crossing (`cut_loops`), and the stored path is rewritten to
+the cut line, so the return, the drag and the Wall cut follow what is drawn. Only the links that moved are checked
+(all of them after a walk merge); 10 hooks x 64 points cost 0.6 ms a tick. Client: the same cut on the received
+points plus the drawn hand and tip, then the smooth curve, rebuilt only when a snapshot changes the path, with at most
+64 added points. Each corner keeps its curve within one hook radius of the path and under half the distance to any
+other link, so no two corners or links can meet; a corner with no room is a plain kink. Server and client share
+`arcade-frontend/src/games/chonkChainCut.fixture.json` (150 tangled paths; the client gives the same points).
+600 random bent paths: the drawn chain never crosses, stays within one hook radius, links one pitch apart along it
+(99.65% at least 0.85 pitch apart in a straight line; the rest sit astride a kink) and the line from link to link never
+crosses. Known limit: two strands that the server path runs side by side can lie within a link's width. Perf (K7):
+10 L20 Bouncy chains rounded, 0.29-0.37 ms (x4) against the 0.3 ms budget, under the 0.6 fail line; was 0.19.

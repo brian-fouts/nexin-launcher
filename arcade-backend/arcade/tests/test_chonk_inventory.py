@@ -1191,8 +1191,11 @@ def test_bots_carry_items_in_live_play():
     g.begin()
     for c in g.chonks.values():
         c.gold = 200  # enough for the first shop's two Flares
-    steps(g, 20)
-    assert any(any(c.inv) for c in g.chonks.values())
+    carried = False
+    for _ in range(round(20 / DT)):  # (any time in 20 s: by the end the Flares may all be thrown)
+        g.step(DT)
+        carried = carried or any(any(c.inv) for c in g.chonks.values())
+    assert carried
 
 
 def test_bots_buy_two_flares_then_their_permanent(bot_items):

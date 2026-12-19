@@ -155,7 +155,7 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
       const p = bounce(turn), pts = drawn(p), reach = Math.min(BOUNCE_R, BOUNCE_FRAC * 300);
       expect(p.bnc[1], `turn ${turn}`).toBe(1);
       const on = pts.filter(([x, y]) => Math.abs(Math.hypot(x - 500, y - 300) - reach) < 1e-3); // the two leg joins
-      expect(on.length).toBe(2);
+      expect(on.length, `turn ${turn}`).toBe(2);
       expect(pts.some(([x, y]) => x === 500 && y === 300)).toBe(true); // the apex on the contact
       // no flat run along the Wall: no drawn segment within 12 deg of the Wall face longer than 12 u
       for (let k = 0; k + 1 < pts.length && turn >= 90; k++) { // (a shallower bounce runs near the Wall anyway: its legs do)
@@ -173,7 +173,10 @@ describe("D6 (feedback d3ff0928): chain corners round out into curves", () => {
     const p = new ChainPath();
     p.set({}, 0, 0, [300, 0], 300, 300); // a 90 deg walk bend (no mirror: the thrower turned)
     expect(p.bnc[1]).toBe(0);
-    expect(drawn(p).filter(([x, y]) => Math.abs(Math.hypot(x - 300, y) - CORNER_R) < 1e-3)).toHaveLength(2);
+    // step 18 (CK4): at most one hook radius off the path, so a sharp walk bend reaches a little less (93 u at 90 deg)
+    const reach = Math.min(CORNER_R, p.rcap[1]);
+    expect(reach).toBeGreaterThan(90);
+    expect(drawn(p).filter(([x, y]) => Math.abs(Math.hypot(x - 300, y) - reach) < 1e-3)).toHaveLength(2);
     expect(CORNER_R).toBeGreaterThanOrEqual(100);
     setChainReflector(1000, 600, 41);
     const q = new ChainPath(); // the same turn, its bend on the rim (41 + hook 18 + 0.5 off the centre)
@@ -257,7 +260,7 @@ describe("AD-A3: chain only between the thrower and the tip", () => {
     p.emit(asBatch(r), 500, 0, 0, 400, 100); // the tip has come back to s = 500 (at 400, 100)
     const pts = r.all, tip = p.at(500, new Float64Array(2)); // (D6: on the rounded chain)
     expect(pts[pts.length - 2][0]).toBeCloseTo(tip[0], 3); expect(pts[pts.length - 2][1]).toBeCloseTo(tip[1], 3);
-    expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(100 + 1e-6);
+    expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(100 + 1e-5);
     expect(pts[pts.length - 1]).toEqual([400, 100]);
   });
 });

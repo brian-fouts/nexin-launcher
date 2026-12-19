@@ -38,6 +38,59 @@ export const CORNER_KMIN = 0.22;
 /** Fine samples per half corner (SHAPES, at load): the drawn points are picked at equal turning (no joint over ~40 deg). */
 const FINE = 32;
 
+/** Step 18 (owner 9f9e2e5c, CK4): where segment ab meets segment cd (touching counts; parallel: no), written into
+ *  out[0], out[1]. The same arithmetic as chonk.py seg_cross (chonkChainCut.fixture.json: identical points). */
+export function segCross(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, out: Float64Array): boolean {
+  const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+  const den = rx * sy - ry * sx;
+  if (den === 0) return false;
+  const qx = cx - ax, qy = cy - ay, tn = qx * sy - qy * sx, un = qx * ry - qy * rx;
+  if (den > 0 ? tn < 0 || tn > den || un < 0 || un > den : tn > 0 || tn < den || un > 0 || un < den) return false;
+  const t = tn / den;
+  out[0] = ax + rx * t; out[1] = ay + ry * t;
+  return true;
+}
+
+/** Segments ab and cd cross (strictly inside both: a touch at an end, or two legs lying on one line, is no crossing). */
+export function segProper(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number): boolean {
+  const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+  const den = rx * sy - ry * sx;
+  if (den === 0) return false;
+  const qx = cx - ax, qy = cy - ay;
+  const t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
+  return 1e-9 < t && t < 1 - 1e-9 && 1e-9 < u && u < 1 - 1e-9;
+}
+
+const CX = new Float64Array(2);
+/** Step 18 (owner "hook chains look tangled. they should never cross over itself"): cuts every loop out of the
+ *  polyline P (n x, y pairs, thrower .. tip) in place, as chonk.py cut_loops does: walking from the thrower, a link
+ *  that meets a later, non-adjacent link jumps straight to the farthest such meeting point. hid (per link) follows the
+ *  links kept. Returns the new point count; both ends stay. O(n^2), run only when the path changes (CK4). */
+export function cutLoops(P: Float64Array, n: number, hid?: Uint8Array): number {
+  for (let i = 0; i < n - 1; i++) {
+    const ax = P[2 * i], ay = P[2 * i + 1], bx = P[2 * i + 2], by = P[2 * i + 3];
+    const x0 = ax < bx ? ax : bx, x1 = ax < bx ? bx : ax, y0 = ay < by ? ay : by, y1 = ay < by ? by : ay;
+    for (let j = n - 2; j > i + 1; j--) {
+      const cx = P[2 * j], cy = P[2 * j + 1], dx = P[2 * j + 2], dy = P[2 * j + 3]; // (a box apart: can't meet)
+      if ((cx < x0 && dx < x0) || (cx > x1 && dx > x1) || (cy < y0 && dy < y0) || (cy > y1 && dy > y1)) continue;
+      if (!segCross(ax, ay, bx, by, P[2 * j], P[2 * j + 1], P[2 * j + 2], P[2 * j + 3], CX)) continue;
+      const x = CX[0], y = CX[1];
+      const atI = x === ax && y === ay, atJ = x === P[2 * j + 2] && y === P[2 * j + 3];
+      const keep = atI || atJ ? 0 : 1, shift = j - i - keep;
+      const hi = hid ? hid[i] : 0, hj = hid ? hid[j] : 0;
+      if (keep) { P[2 * i + 2] = x; P[2 * i + 3] = y; }
+      for (let k = j + 1; k < n; k++) { P[2 * (k - shift)] = P[2 * k]; P[2 * (k - shift) + 1] = P[2 * k + 1]; }
+      if (hid) {
+        for (let k = j + 1; k < n - 1; k++) hid[k - shift] = hid[k];
+        if (keep) { hid[i] = hi; hid[i + 1] = hj; } else hid[i] = atI ? hj : hi;
+      }
+      n -= shift;
+      break;
+    }
+  }
+  return n;
+}
+
 /** The shortest signed turn from angle a to angle b (radians, -pi..pi). */
 export function angleDiff(a: number, b: number): number {
   let d = (b - a) % (2 * Math.PI);
@@ -87,6 +140,33 @@ function table(S: number): Float64Array {
 }
 const SHAPE_FULL = table(CORNER_SUBS), SHAPE_HALF = table(CORNER_SUBS >> 1);
 
+/** Step 18 (CK4: the drawn chain stays within one hook radius of the server's path): per table entry (walk bends,
+ *  then bounces), the farthest a drawn half corner of reach 1 gets from its two legs (its points and the middles of
+ *  its drawn segments, either segment count). A corner's reach is at most hook radius / this. */
+const DEV = (() => {
+  const out = new Float64Array(2 * (TABLE_N + 1));
+  const legGap = (x: number, y: number, c: number, s: number) => {
+    const din = x <= 0 ? Math.abs(y) : Math.hypot(x, y); // the in leg: y = 0, x <= 0
+    const t = Math.max(0, x * c + y * s), dout = Math.hypot(x - c * t, y - s * t); // the out leg from the bend along phi
+    return Math.min(din, dout);
+  };
+  for (let b = 0; b < 2; b++) for (let i = 0; i <= TABLE_N; i++) {
+    const phi = (Math.PI * i) / TABLE_N, c = Math.cos(phi), s = Math.sin(phi);
+    let m = 0;
+    for (const [T, S] of [[SHAPE_FULL, CORNER_SUBS], [SHAPE_HALF, CORNER_SUBS >> 1]] as [Float64Array, number][]) {
+      const w = 3 * (S - 1), o = (b * (TABLE_N + 1) + i) * w;
+      let px = -1, py = 0;
+      for (let k = 0; k <= S - 1; k++) {
+        const x = k < S - 1 ? T[o + 3 * k] : 0, y = k < S - 1 ? T[o + 3 * k + 1] : 0;
+        m = Math.max(m, legGap(x, y, c, s), legGap((x + px) / 2, (y + py) / 2, c, s));
+        px = x; py = y;
+      }
+    }
+    out[b * (TABLE_N + 1) + i] = m;
+  }
+  return out;
+})();
+
 /** The fountain's circle (map u) and the hook radius a bounce off it sits at (set by the game each frame it draws
  *  the fountain): a bend there is a bounce. */
 let RX = 0, RY = 0, RR = -1e9; // (plain numbers: no property access in the per-bend check)
@@ -120,6 +200,9 @@ export class ChainPath {
   subs = new Uint8Array(128);
   /** Per bend: 1 a bounce (a Wall, a map edge, the fountain), 0 a walk bend. */
   bnc = new Uint8Array(128);
+  /** Per bend (step 18): its reach at most: the curve within one hook radius of the path and clear of every other
+   *  part of the chain (under CORNER_MIN_R: a plain kink). */
+  rcap = new Float64Array(128);
   /** The hook's radius (its row's r): a bounce off the fountain sits this far off the rim. */
   hr = 18;
   /** 1: the server hid link 0 (thrower -> first point), so the drawn chain starts at a cut (art-director 3f round 2:
@@ -137,7 +220,7 @@ export class ChainPath {
     const p = new Float64Array(2 * m); p.set(this.pts); this.pts = p;
     const c = new Float64Array(m); c.set(this.cum); this.cum = c;
     const h = new Uint8Array(m); h.set(this.hid); this.hid = h;
-    this.subs = new Uint8Array(m); this.bnc = new Uint8Array(m);
+    this.subs = new Uint8Array(m); this.bnc = new Uint8Array(m); this.rcap = new Float64Array(m);
     const dm = m + CHAIN_ROUND_PTS + 2;
     this.dp = new Float32Array(2 * dm); this.ds = new Float64Array(dm); this.dh = new Uint8Array(dm);
   }
@@ -184,6 +267,9 @@ export class ChainPath {
     this.pendingHid = hid;
   }
   end() {
+    const n0 = this.n;
+    this.n = cutLoops(this.pts, this.n, this.hid); // step 18: no loops (the server cut its own the same way)
+    if (this.n !== n0) for (let i = 1; i < this.n; i++) this.cum[i] = this.cum[i - 1] + Math.hypot(this.pts[2 * i] - this.pts[2 * i - 2], this.pts[2 * i + 1] - this.pts[2 * i - 1]);
     if (this.n === 1) { this.grow(2); this.pts[2] = this.pts[0]; this.pts[3] = this.pts[1]; this.cum[1] = 0; this.hid[1] = 0; this.n = 2; }
     this.len = this.cum[this.n - 1];
     this.round();
@@ -249,7 +335,7 @@ export class ChainPath {
   private reach(i: number): number {
     if (this.hid[i - 1] || this.hid[i]) return 0; // (a corner at a fog cut stays as the server cut it)
     const lin = this.linkLen(i - 1), lout = this.linkLen(i), f = this.bnc[i] ? BOUNCE_FRAC : 0.5;
-    return Math.min(this.bnc[i] ? BOUNCE_R : CORNER_R, f * lin, i === this.n - 2 ? Infinity : f * lout);
+    return Math.min(this.bnc[i] ? BOUNCE_R : CORNER_R, f * lin, i === this.n - 2 ? Infinity : f * lout, this.rcap[i]);
   }
 
   /** The half-corner segments bend i asks for: 0, CORNER_SUBS / 2 (a gentle corner) or CORNER_SUBS. */
@@ -294,13 +380,49 @@ export class ChainPath {
     const n = this.n, P = this.pts;
     // art-director fix round 1: every corner is rounded first (CORNER_SUBS / 2 a half: 4 points), then the corners
     // nearest the tip and the thrower get their full CORNER_SUBS while the budget lasts (no middle corner left sharp
-    // while the ends take 8 each); past 16 corners the middle ones stay kinks
-    const H = CORNER_SUBS >> 1, hr = this.hr;
+    // while the ends take 8 each); past 16 corners the middle ones stay kinks (draw())
+    const hr = this.hr;
     for (let i = 1; i < n - 1; i++) {
       const lin = this.linkLen(i - 1), lout = this.linkLen(i);
       this.bnc[i] = lin > 0 && lout > 0 && isBounce((P[2 * i] - P[2 * i - 2]) / lin, (P[2 * i + 1] - P[2 * i - 1]) / lin,
         (P[2 * i + 2] - P[2 * i]) / lout, (P[2 * i + 3] - P[2 * i + 1]) / lout, P[2 * i], P[2 * i + 1], hr) ? 1 : 0;
     }
+    for (let i = 1; i < n - 1; i++) { // step 18 (CK4): every corner within one hook radius of the path
+      const lin = this.linkLen(i - 1), lout = this.linkLen(i);
+      if (lin <= 0 || lout <= 0) { this.rcap[i] = 0; continue; }
+      const c = ((P[2 * i] - P[2 * i - 2]) * (P[2 * i + 2] - P[2 * i]) + (P[2 * i + 1] - P[2 * i - 1]) * (P[2 * i + 3] - P[2 * i + 1])) / (lin * lout);
+      const f = (Math.acos(Math.max(-1, Math.min(1, c))) / Math.PI) * TABLE_N, i0 = Math.min(TABLE_N - 1, Math.floor(f)), o = this.bnc[i] * (TABLE_N + 1);
+      const dev = Math.max(DEV[o + i0], DEV[o + i0 + 1]);
+      this.rcap[i] = dev > 1e-9 ? (0.98 * hr) / dev : Infinity;
+    }
+    // CK4: a curve never crosses the chain. A corner lies within its reach of its bend, so with every reach under half
+    // the distance from its bend to the nearest link not its own, each corner keeps to a disk no other link enters and
+    // no other corner's disk overlaps (two neighbours share their link: <= half of it each). Where that leaves under
+    // CORNER_MIN_R the corner falls back to the cut path's plain kink. O(n^2) once per rebuild, nearest links first.
+    for (let i = 1; i < n - 1; i++) {
+      const vx = P[2 * i], vy = P[2 * i + 1];
+      let lim = 2 * Math.min(this.rcap[i], this.bnc[i] ? BOUNCE_R : CORNER_R) + 1; // (only links nearer than this matter)
+      for (let d = 1; d < n; d++) { // nearest along the chain first: lim shrinks early, the box drops the rest
+        if (i + d <= n - 2) lim = this.linkGap(i + d, vx, vy, lim);
+        if (i - 1 - d >= 0) lim = this.linkGap(i - 1 - d, vx, vy, lim);
+      }
+      this.rcap[i] = Math.min(this.rcap[i], 0.49 * lim);
+    }
+    this.draw();
+  }
+
+  /** The distance from (vx, vy) to link L if under lim, else lim. */
+  private linkGap(L: number, vx: number, vy: number, lim: number): number {
+    const P = this.pts, cx = P[2 * L], cy = P[2 * L + 1], dx = P[2 * L + 2], dy = P[2 * L + 3];
+    if ((cx < vx - lim && dx < vx - lim) || (cx > vx + lim && dx > vx + lim) || (cy < vy - lim && dy < vy - lim) || (cy > vy + lim && dy > vy + lim)) return lim;
+    const ux = dx - cx, uy = dy - cy, l2 = ux * ux + uy * uy;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((vx - cx) * ux + (vy - cy) * uy) / l2)) : 0;
+    const gx = cx + ux * t - vx, gy = cy + uy * t - vy, g2 = gx * gx + gy * gy;
+    return g2 < lim * lim ? Math.sqrt(g2) : lim;
+  }
+
+  private draw() {
+    const n = this.n, P = this.pts, H = CORNER_SUBS >> 1;
     let budget = CHAIN_ROUND_PTS;
     for (let lo = 1, hi = n - 2, k = 0; lo <= hi; k++) {
       const i = k % 2 === 0 ? hi-- : lo++;
