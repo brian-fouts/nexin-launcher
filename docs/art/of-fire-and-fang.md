@@ -4894,3 +4894,21 @@ right; the gait recordings are broken.**
     in run, the carries or die, it gets fixed before shipping. If it only shows in the numbers, it ships, because the
     old man had the same jitter.
 
+
+**F11 review round 2 (art-director, 2026-12-19, branch art/f11-man 15bb98c6, new recordings): PASS (pending owner
+motion check). Ship it.**
+- **Walk and jog:** real strides. The knees bend, the heels strike and the arms swing. The legs keep their shape from
+  every side and from the game camera, with no beads. Jog's toe flick and wrist pop are gone.
+- **Carries:** he walks while carrying, with no stepping in place, and the load stays in his hands. Stone, from the
+  game camera at 4 headings, is held in front with both hands.
+- **Hit:** a short flinch forward that recovers, feet planted.
+- **Die:** he staggers, falls back and lies flat, with no head whip.
+- **Work clips, victim, owner angles:** as in round 1, good.
+- **Rulings:**
+  - The toe dip during the 0.15 s blend into idle is accepted.
+  - The jitter left in the carries (21° per frame) can't be seen from the game camera, so it ships.
+- **Worst things left** (later, not blocking):
+  - In die, his knees tuck up in the air for a moment before the fall (side 0.80 s).
+  - The stone load looks like a plain grey box.
+  - The first frame of each carry take shows the previous clip's load. That is the recorder, not the game.
+
