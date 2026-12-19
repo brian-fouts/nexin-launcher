@@ -36,6 +36,15 @@ limiting** anywhere (no DRF throttles, nothing in Traefik/nginx). Identity cooki
   `og:url`/`og:image` as absolute `https://matchmaker.loki-console.com/...`, `og:type=website`, `twitter:card`.
   No templating, no server rendering, no user text. `og:image` a committed static file (1200x630, <= 300 KB).
   Test: built `index.html` contains the tags and no `{{`, `${` or `%VITE`.
+  **Amended 2026-12-20 (cto, feedback a454b089, plan docs/feedback-2026-12-19-b.md step 5):** per-game pages are
+  allowed as more static files, generated at build time: `dist/g/<slug>/index.html` = the built `index.html` with
+  only the OG/twitter tags and `<title>` replaced. Text comes only from the committed catalog (game name, synopsis),
+  HTML-attribute-escaped at build time; never user text (host names, lobby names, settings), never the session id;
+  no server rendering, no runtime templating, no per-invite page. `og:url` = `https://matchmaker.loki-console.com/g/<slug>`
+  (also on invite links); `og:image` a committed 1200x630 file per game, <= 300 KB, absolute URL. Slugs match
+  `^[a-z0-9-]{1,64}$` (build fails otherwise). Tests: one page per catalog game with its tags; every page has no
+  `{{`, `${`, `%VITE`, `<script` other than the bundle's own; a name with `"<>&'` is escaped; details in
+  `docs/tech/feedback-2026-12-19-b.md` L5.
 - **S8 User text is text.** Host names, game names and settings render as text only: JSX children / `textContent`
   / `el()` text nodes; no `dangerouslySetInnerHTML`, no `innerHTML`, `document.title` set from text. Share titles
   passed to `navigator.share` are plain strings. Test with a name like `<img src=x onerror=alert(1)>`.
