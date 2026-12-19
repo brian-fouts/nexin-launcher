@@ -3,7 +3,7 @@
 // server has sun (a dark floor in sun read as shade and a vampire burned).
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { HOLLOW_DARK_FLOOR, HOLLOW_FLOOR_MIN_LUMA, HOLLOW_FLOOR_TINT, HOLLOW_LIT_FLOOR, NEST_SLEEP } from "../art/fangLand";
+import { HOLLOW_DARK_FLOOR, HOLLOW_FLOOR_MIN_LUMA, HOLLOW_FLOOR_TINT, HOLLOW_LIP_LUMPS, HOLLOW_LIT_FLOOR, HOLLOW_ROCKS, NEST_SLEEP } from "../art/fangLand";
 import map from "./fangMap.json";
 import { nestPlaces } from "./fangNests";
 import { ClientShade, doorRects, type ShadeMap } from "./fangShade";
@@ -52,5 +52,19 @@ describe("Hollow cave floor vs the server's shade (live rounds 1-2)", () => {
     expect(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b).toBeGreaterThanOrEqual(HOLLOW_FLOOR_MIN_LUMA);
     const litBack = Math.min(...HOLLOW_LIT_FLOOR.map(([, z]) => z)), darkFront = Math.max(...HOLLOW_DARK_FLOOR.map(([, z]) => z));
     expect(litBack).toBeLessThan(darkFront); // no gap of meadow between them
+  });
+  it("step 11 task 6: the lip lumps hang at the doorway's front, keep 2 m headroom and are not casters", () => {
+    expect(HOLLOW_LIP_LUMPS.length).toBeGreaterThanOrEqual(1);
+    expect(HOLLOW_LIP_LUMPS.length).toBeLessThanOrEqual(2);
+    for (const [x, y, z, , ry] of HOLLOW_LIP_LUMPS) {
+      expect(y - ry).toBeGreaterThanOrEqual(2.0); // walkers pass under
+      expect(Math.abs(x)).toBeLessThanOrEqual(2.3); // on the doorway's lip, not beside it
+      expect(z).toBeGreaterThan(0); // at the front edge
+    }
+    expect(HOLLOW_ROCKS.length).toBe(6); // the server's casters (HOLLOW_CASTERS) are fits of these six only
+  });
+  it("the dark floor's sides are smooth: no outline step longer than 0.15 m along them", () => {
+    const sides = HOLLOW_DARK_FLOOR.filter(([x, z]) => Math.abs(x) > 1.7 && Math.abs(x) < 2.1 && z < -0.6 && z > -3.4);
+    for (let i = 1; i < sides.length; i++) if (Math.sign(sides[i][0]) === Math.sign(sides[i - 1][0])) expect(Math.hypot(sides[i][0] - sides[i - 1][0], sides[i][1] - sides[i - 1][1])).toBeLessThanOrEqual(0.15);
   });
 });

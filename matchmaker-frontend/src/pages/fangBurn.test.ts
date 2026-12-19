@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { describe, expect, it } from 'vitest'
-import { BURN, SunBurnFx, burnStrength, emitCount, scorchStep } from './fangBurn'
+import { BURN, BURN_ANCHOR, SunBurnFx, burnStrength, emitCount, scorchStep } from './fangBurn'
 import { BODY, drainAt, sinkAt } from './fangBodies'
 
 describe('sun burn (art 6.2)', () => {
@@ -33,6 +33,47 @@ describe('sun burn (art 6.2)', () => {
     let top = 0
     for (let i = 0; i < pos.count; i++) if (al.getX(i) >= 0.15) top = Math.max(top, pos.getY(i) - 1.5)
     expect(top).toBeGreaterThanOrEqual(2.5)
+  })
+  it('reads as smoke, not steam: grey-white #c9c5bd at alpha 0.45, not blue-white (step 11 task 4)', () => {
+    const c = new THREE.Color(BURN.smokeColor)
+    expect(BURN.smokeColor).toBe('#c9c5bd'); expect(BURN.smokeAlpha).toBeCloseTo(0.45)
+    expect(c.b).toBeLessThanOrEqual(c.r) // warm grey: blue never above red
+  })
+  it('puffs grow 1.6x over life and drift 0.2-0.4 m/s sideways, so the column widens and leans (task 4)', () => {
+    expect(BURN.size[1] / BURN.size[0]).toBeCloseTo(1.6, 2)
+    const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
+    fx.emit(1, at, 3, 1); // 46 puffs at once (+ embers)
+    const pos = fx.points.geometry.getAttribute('position'), kind = fx.points.geometry.getAttribute('aKind')
+    const x0: number[] = []
+    for (let i = 0; i < pos.count; i++) x0.push(pos.getX(i))
+    for (let f = 0; f < 120; f++) fx.update(1 / 60) // 2 s
+    const v: number[] = []
+    for (let i = 0; i < pos.count; i++) if (kind.getX(i) < 0.5 && pos.getY(i) > 1.5) v.push((pos.getX(i) - x0[i]) / 2)
+    expect(v.length).toBeGreaterThan(30)
+    const mean = v.reduce((a, b) => a + b, 0) / v.length
+    expect(mean).toBeGreaterThanOrEqual(0.2); expect(mean).toBeLessThanOrEqual(0.4)
+  })
+  it('embers are 3-6 px at 1280x720 from the game camera (CAM up 17, back 15, fov 42), no light (task 4)', () => {
+    const scale = 720 / (2 * Math.tan((42 * Math.PI) / 360)), dist = Math.hypot(17 - 1.5, 15)
+    expect((BURN.emberSize[0] * (1 - BURN.emberShrink) * scale) / dist).toBeGreaterThanOrEqual(3)
+    expect((BURN.emberSize[1] * scale) / dist).toBeLessThanOrEqual(6)
+  })
+  it('rises from 8 bones: head, chest, shoulders, forearms and hands (task 4: more emitters)', () => {
+    const rig = ['mixamorigHead', 'mixamorigSpine2', 'mixamorigLeftShoulder', 'mixamorigRightShoulder', 'mixamorigLeftForeArm',
+      'mixamorigRightForeArm', 'mixamorigLeftHand', 'mixamorigRightHand', 'mixamorigLeftArm', 'mixamorigSpine', 'mixamorigNeck', 'mixamorigLeftHandIndex1']
+    expect(rig.filter((n) => BURN_ANCHOR.test(n)).length).toBe(8)
+  })
+  it('the column widens with height: puffs 2 m up spread wider than those 0.5 m up (task 4)', () => {
+    const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
+    for (let i = 0; i < 240; i++) { fx.emit(1, at, 3 + i / 60, 1 / 60); fx.update(1 / 60) }
+    const pos = fx.points.geometry.getAttribute('position'), kind = fx.points.geometry.getAttribute('aKind'), al = fx.points.geometry.getAttribute('aAlpha')
+    const band = (lo: number, hi: number) => {
+      const z: number[] = []
+      for (let i = 0; i < pos.count; i++) { const h = pos.getY(i) - 1.5; if (kind.getX(i) < 0.5 && al.getX(i) > 0.05 && h >= lo && h < hi) z.push(pos.getZ(i)) }
+      const m = z.reduce((a, b) => a + b, 0) / z.length
+      return Math.sqrt(z.reduce((a, b) => a + (b - m) ** 2, 0) / z.length)
+    }
+    expect(band(2, 3)).toBeGreaterThan(1.5 * band(0, 1))
   })
   it('never more than the pool live, and shade stops it within ~1 s', () => {
     const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]

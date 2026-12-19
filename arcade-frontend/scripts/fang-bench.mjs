@@ -8,7 +8,7 @@
 // --pools (with --shot, a bench URL with &torches=1): torch 0's ground pool measured on the screenshot against the
 // art-director's firelight targets (6a): sRGB luma per ring (median over 24 bearings, 3x3 px) and the saturation inside.
 // Usage: node scripts/fang-bench.mjs [--url http://localhost:5300/of-fire-and-fang?bench=1] [--secs 10] [--warm 25]
-//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png] [--json] [--day] (noon instead of night: SH9 by day)
+//        [--throttle 4] [--dpr 1] [--side 0|1] [--shot out.png [--frames n --every ms]] [--json] [--day] (noon instead of night: SH9 by day)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,6 +137,12 @@ async function main() {
   await s("Emulation.setCPUThrottlingRate", { rate: 1 });
   const png = shot || pools ? Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64") : null;
   if (shot) writeFileSync(shot, png);
+  // --frames n (with --shot): n more shots every --every ms (default 500) after it, out-01.png ... (art-motion strips of
+  // the burn smoke, step 11 task 4; unthrottled, so the motion is the game's own)
+  for (let f = 1; shot && f <= Number(arg("frames", 0)); f++) {
+    await sleep(Number(arg("every", 500)));
+    writeFileSync(shot.replace(/\.png$/, "") + `-${String(f).padStart(2, "0")}.png`, Buffer.from((await s("Page.captureScreenshot", { format: "png" })).data, "base64"));
+  }
   const probe = pools ? await evalJs("window.__fangPoolProbe ? window.__fangPoolProbe() : null") : null;
   // --marks out.json: every torch pool's centre and rim point on the canvas (the review's side-by-side overlay, never in the game)
   if (arg("marks", null)) writeFileSync(arg("marks"), JSON.stringify(await evalJs("window.__fangPoolMarks ? window.__fangPoolMarks() : null")));

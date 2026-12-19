@@ -6,7 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { KICK, RAMPS, arc, bolt, phase, rampAt, recoil, type EffectId, type Ramp } from './effectsLogic'
 import { loadGun, muzzleFx, type GunTemplate, type MuzzleFx } from './longGuns'
 import { makeArrow } from './menagerieProps'
-import { SunBurnFx, addScorch, scorchStep, type ScorchU } from './fangBurn'
+import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from './fangBurn'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 /** Of Fire and Fang sun burn (art 6.2): the vampire runs in place in daylight for SUN_S of the loop, then in shade. */
@@ -441,7 +441,7 @@ export class EffectsScene {
       root.traverse((o) => {
         const m = o as THREE.Mesh
         if (m.isMesh) { m.castShadow = true; m.frustumCulled = false; (Array.isArray(m.material) ? m.material : [m.material]).forEach((x) => addScorch(x, u)) }
-        if (/(Head|LeftShoulder|RightShoulder|LeftHand|RightHand)$/.test(o.name)) anchors.push(o)
+        if (BURN_ANCHOR.test(o.name)) anchors.push(o)
       })
       const mixer = new THREE.AnimationMixer(root), clip = (n: string) => g.animations.find((c) => c.name === n)
       const run = clip('run'), burn = clip('burn')

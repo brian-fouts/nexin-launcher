@@ -1632,6 +1632,23 @@ lazy loader, distance/pan, loops, levels and the muted harness log (Done means 2
 - Done means 2: `arcade-frontend/scripts/fang-sound-log.mjs` (bench `&sfx=1`, muted headless Chrome under
   scripts/harness.sh) logs each event with vol, pan, delay or why it was skipped, and checks it; all 9 checks pass.
 
+**Built (step 11, tasks 4-6 effects, artist, 2026-12-19; not deployed).**
+- 4 burn smoke: pale grey `#c9c5bd` at alpha 0.45; puffs grow 1.6x and drift 0.2-0.4 m/s; the column widens with
+  height (new test). Embers are 3-6 px at the game camera and shrink as they die. Smoke rises from 8 bones (head, chest,
+  shoulders, forearms, hands: `BURN_ANCHOR`). The bench has a new `&burn=n` (n vampires burning on a 6 m ring round
+  you) and `--frames n --every ms`.
+- 5 ground stripes: the bands (about 0.7 m apart, row std 0.008) were in the meadow texture itself: row and column means
+  drifted, and the texture is drawn at 2 m per repeat. Both meadow maps were flattened per row and per column. Bench
+  noon row std is now 0.0015-0.0018, the same as the columns. The CREDITS note records the edit.
+- 6 Hollow mouth: two rock lumps (`HOLLOW_LIP_LUMPS`) hang off the shelf's front edge. They break the straight lip, and
+  the west one covers the black corner notch. Their undersides are at least 2 m up. They are drawn only, so SH7 shade
+  is unchanged (the Hollow casts nothing in the game). The dark floor's sides are now sampled every 0.1 m, with no zigzag.
+- Review files (scratchpad `s11/`):
+  - `burn/strip_b.png` (game, day, 2 vampires burning);
+  - `burn/strip_fx.png` (Effects page);
+  - `burn/day2.png` (ground);
+  - `cave0_3x.png` -> `cave2_3x.png` (mouth before -> after).
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf

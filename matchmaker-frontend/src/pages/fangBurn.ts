@@ -12,14 +12,25 @@ export const BURN = {
   smoke: [8, 46], ember: [0.6, 7],
   /** smoke: rise speed (m/s), life (s), size (m) at birth and at death; the column still reads >= 2.5 m above the
    *  shoulders (6b live review: a column taller than the vampire, lighter than the meadow at its base) */
-  rise: [1.7, 2.1], life: [2.6, 3.2], size: [0.3, 1.1], drift: 0.2,
-  /** embers: life 0.5-1 s, rising a little, ~4 px at 1280x720 from the game camera */
-  emberLife: [0.5, 1.0], emberSize: 0.05, emberCore: '#ffb062', emberEdge: '#c8702e',
-  smokeColor: '#ebe8e3', smokeAlpha: 0.6,
+  rise: [1.7, 2.1], life: [2.6, 3.2],
+  /** step 11 task 4 (reads as smoke, not steam): puffs grow 1.6x over life so the column widens with height, and
+   *  each drifts sideways (downwind, +x) at 0.2-0.4 m/s, held over its life */
+  size: [0.55, 0.88], drift: [0.2, 0.4],
+  /** sideways spread at birth (m/s, full range, settling at 0.3/s): with the growth it widens the column with height */
+  spread: 0.5,
+  /** embers: life 0.5-1 s, rising a little, 3-6 px at 1280x720 from the game camera (CAM up 17 / back 15, fov 42:
+   *  ~42 px per metre at the vampire); each keeps 85% of its birth size at death */
+  emberLife: [0.5, 1.0], emberSize: [0.085, 0.135], emberShrink: 0.15, emberCore: '#ffb062', emberEdge: '#c8702e',
+  /** grey-white wood smoke, not blue-white steam */
+  smokeColor: '#c9c5bd', smokeAlpha: 0.45,
   fadeS: 1,
   /** skin: toward scorched SCORCH, BURN.darkMax at t >= fullS, back to normal over recoverS in shade */
   scorch: '#4a3a32', darkMax: 0.5, recoverS: 5,
 } as const
+
+/** The bones the smoke and embers rise from: head, chest, shoulders, forearms and hands (8; step 11 task 4 added
+ *  the chest and forearms so the column starts wide, not as one plume per shoulder). */
+export const BURN_ANCHOR = /(Head|Spine2|LeftShoulder|RightShoulder|LeftForeArm|RightForeArm|LeftHand|RightHand)$/
 
 /** Emission strength 0..1 after `t` s in the sun: a wisp floor, then up to the full column by BURN.fullS. */
 export const burnStrength = (t: number) => (t < 0 ? 0 : 0.12 + 0.88 * Math.min(1, t / BURN.fullS))
@@ -96,7 +107,7 @@ export class SunBurnFx {
   private n = BURN.pool
   private pos: Float32Array; private vel: Float32Array; private age: Float32Array; private life: Float32Array
   private size: Float32Array; private alpha: Float32Array; private color: Float32Array; private kind: Float32Array
-  private owner: Int32Array
+  private owner: Int32Array; private base: Float32Array
   private next = 0
   private carry = new Map<number, { s: { v: number }; e: { v: number }; shade: boolean }>()
   private smoke = new THREE.Color(BURN.smokeColor); private core = new THREE.Color(BURN.emberCore)
@@ -106,7 +117,7 @@ export class SunBurnFx {
     const n = this.n, g = new THREE.BufferGeometry()
     this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3); this.age = new Float32Array(n).fill(1e9)
     this.life = new Float32Array(n).fill(1); this.size = new Float32Array(n); this.alpha = new Float32Array(n)
-    this.color = new Float32Array(n * 3); this.kind = new Float32Array(n); this.owner = new Int32Array(n).fill(-1)
+    this.color = new Float32Array(n * 3); this.kind = new Float32Array(n); this.owner = new Int32Array(n).fill(-1); this.base = new Float32Array(n)
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage))
     g.setAttribute('aSize', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage))
     g.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage))
@@ -147,7 +158,9 @@ export class SunBurnFx {
       const a = anchors[(Math.random() * anchors.length) | 0], ember = j >= ns
       this.pos.set([a.x + (Math.random() - 0.5) * 0.15, a.y + Math.random() * 0.1, a.z + (Math.random() - 0.5) * 0.15], i * 3)
       const up = ember ? 0.6 + Math.random() * 0.8 : BURN.rise[0] + Math.random() * (BURN.rise[1] - BURN.rise[0])
-      this.vel.set([(Math.random() - 0.5) * (ember ? 0.6 : 0.15) + BURN.drift, up * (0.6 + 0.4 * k), (Math.random() - 0.5) * (ember ? 0.6 : 0.15)], i * 3)
+      const drift = ember ? 0 : BURN.drift[0] + Math.random() * (BURN.drift[1] - BURN.drift[0])
+      this.vel.set([(Math.random() - 0.5) * (ember ? 0.6 : BURN.spread) + drift, up * (0.6 + 0.4 * k), (Math.random() - 0.5) * (ember ? 0.6 : BURN.spread)], i * 3)
+      this.base[i] = ember ? BURN.emberSize[0] + Math.random() * (BURN.emberSize[1] - BURN.emberSize[0]) : drift
       this.age[i] = 0
       this.life[i] = ember ? BURN.emberLife[0] + Math.random() * (BURN.emberLife[1] - BURN.emberLife[0]) : (BURN.life[0] + Math.random() * (BURN.life[1] - BURN.life[0])) * (0.55 + 0.45 * k)
       this.kind[i] = ember ? 1 : 0
@@ -167,12 +180,13 @@ export class SunBurnFx {
       const x = Math.min(1, this.age[i] / this.life[i]), i3 = i * 3
       if (this.kind[i] > 0.5) {
         this.vel[i3 + 1] -= 0.4 * dt
-        this.size[i] = BURN.emberSize * (1 - 0.5 * x)
+        this.size[i] = this.base[i] * (1 - BURN.emberShrink * x)
         this.alpha[i] = 1 - x * x
         this.color.set([co.r, co.g, co.b], i3) // no glow: drawn opaque at its own colour, small
       } else {
-        this.vel[i3] *= 1 - 0.3 * dt; this.vel[i3 + 2] *= 1 - 0.3 * dt; this.vel[i3 + 1] *= 1 - 0.15 * dt
-        this.size[i] = BURN.size[0] + (BURN.size[1] - BURN.size[0]) * Math.sqrt(x)
+        const d = this.base[i], damp = 1 - 0.3 * dt // the spread settles, the drift holds
+        this.vel[i3] = d + (this.vel[i3] - d) * damp; this.vel[i3 + 2] *= damp; this.vel[i3 + 1] *= 1 - 0.15 * dt
+        this.size[i] = BURN.size[0] + (BURN.size[1] - BURN.size[0]) * x
         this.alpha[i] = BURN.smokeAlpha * Math.min(1, x * 6) * (1 - x) // linear fade: the top of the column still reads
         this.color.set([sm.r * L, sm.g * L, sm.b * L], i3)
       }

@@ -29,7 +29,7 @@ import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
-import { SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
+import { BURN_ANCHOR, SunBurnFx, addScorch, scorchStep, type ScorchU } from "../art/fangBurn";
 import { BODY, drainedMaterial, neckStain, type DrainU } from "../art/fangBodies";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DragView, handAnchor, handBones, lieOffset, yawOfDir, type DragRec, type Hands } from "./fangDrag";
@@ -717,7 +717,7 @@ export class FangScene {
         root.traverse((o) => {
           const me = o as THREE.Mesh;
           if (me.isMesh) me.material = Array.isArray(me.material) ? me.material.map(one) : one(me.material);
-          if (/(Head|LeftShoulder|RightShoulder|LeftHand|RightHand)$/.test(o.name)) anchors.push(o);
+          if (BURN_ANCHOR.test(o.name)) anchors.push(o);
         });
         const burn = m.clips.get("burn");
         a.burn = { u: bu, anchors, pts: anchors.map(() => new THREE.Vector3()), layer: burn ? a.mixer.clipAction(burn) : null, on: false };

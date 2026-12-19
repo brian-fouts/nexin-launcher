@@ -111,6 +111,12 @@ export const HOLLOW_ROCKS: RockSpec[] = [
   [-4.3, 1.3, -3.8, 1.9, 2.5, 4.0, 22, 0.12], [4.3, 1.2, -3.6, 1.9, 2.4, 3.9, 66, 0.12], [0, 1.4, -9.4, 5.6, 3.2, 2.2, 88, 0.12],
   [0, 2.95, -4.0, 5.6, 0.95, 4.8, 44, 0.12], [-6.9, 0.4, 0.8, 1.2, 0.9, 1.1, 29], [6.7, 0.3, 1.1, 0.9, 0.7, 0.9, 31],
 ]
+/** Two rock lumps hanging from the roof shelf's front edge (step 11 task 6, 6c reviews): they break the straight top
+ *  lip, and the west one covers the dark corner between the shelf and the west side rock (seen as a black notch from
+ *  the game camera). Same [x, y, z, rx, ry, rz, seed, lumps] as HOLLOW_ROCKS; undersides >= 2.0 m (the doorway's
+ *  headroom). Drawn only: in the game the Hollow casts nothing (its HOLLOW_CASTERS proxies do), so the shade is
+ *  unchanged (SH7). */
+export const HOLLOW_LIP_LUMPS: RockSpec[] = [[-2.0, 2.45, 0.45, 0.85, 0.45, 0.65, 71, 0.22], [1.05, 2.55, 0.5, 0.6, 0.45, 0.5, 73, 0.22]]
 /** Where the sleeper lies in each piece (local z; the mouth opens toward +z): deep under the capstone / roof, its feet
  *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
 const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8
@@ -136,9 +142,9 @@ export const HOLLOW_DARK_FLOOR: [number, number][] = (() => {
   const W = 2.06, back = -3.6, side = (z: number) => W - 0.1 * (1 + Math.sin(z * 2.3 + 0.4)) - 0.05 * (1 + Math.sin(z * 5.7)) // a soft, never-straight side
   const pts: [number, number][] = [[-3.6, -7.0], [-3.6, back - 0.1]]
   for (let k = 0; k <= 4; k++) { const a = (k / 4) * (Math.PI / 2); pts.push([-W - (3.6 - W) * Math.cos(a), back + 0.12 * Math.sin(a)]) } // round inner corner
-  for (let z = back + 0.3; z < -0.15; z += 0.3) pts.push([-side(z), z])
+  for (let z = back + 0.3; z < -0.15; z += 0.1) pts.push([-side(z), z]) // 0.1 m steps: a smooth wavy side, no zigzag
   for (let i = 0; i <= 16; i++) { const x = -W + (2 * W * i) / 16; pts.push([x * 0.97, -0.06 - 0.06 * (1 + Math.sin(x * 2.6 + 0.9)) - 0.4 * (Math.abs(x) / W) ** 6]) }
-  for (let z = -0.3; z > back + 0.15; z -= 0.3) pts.push([side(z), z])
+  for (let z = -0.3; z > back + 0.15; z -= 0.1) pts.push([side(z), z])
   for (let k = 4; k >= 0; k--) { const a = (k / 4) * (Math.PI / 2); pts.push([W + (3.6 - W) * Math.cos(a), back + 0.12 * Math.sin(a)]) }
   pts.push([3.6, back - 0.1], [3.6, -7.0])
   return pts
@@ -164,6 +170,7 @@ export function nestParts(kind: NestKind, tex: TexCache, sink: NestSink, r: () =
   // two attackers fit abreast all the way to the sleeper; the roof shelf rests on both and covers the cave
   const rock = triplanarMaterial(tex, 'rock_diff.jpg', 'rock_nor.jpg', 3.0, { topMoss: 0.7, key: 'rock' })
   sink.rocks(HOLLOW_ROCKS, rock)
+  sink.rocks(HOLLOW_LIP_LUMPS, rock)
   // the inside of the cave: its rock floor, walls and roof seen through the mouth, darker (no sky reaches in). 6.5 item
   // 3: its floor runs out to the capstone's lip (z 0.6, 2.7 m up), so from the game camera the front reads as a dark
   // doorway the lip's height, not capstone down to the meadow

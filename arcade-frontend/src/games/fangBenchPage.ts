@@ -13,7 +13,10 @@ export function benchPage(app: HTMLElement) {
   const side = Number(q.get("side") ?? 0);
   const hidden = q.get("hidden") === "1"; // &hidden=1: the own vampire's hidden look (art 1.4b)
   const villagers = Number(q.get("villagers") ?? 0); // &villagers=n: n villagers round you (art review shots)
-  const vamps = Number(q.get("vamps") ?? 6); // &vamps=0: no enemy vampires sent (a hidden one is never in a human's view)
+  const vamps = Number(q.get("vamps") ?? 6);
+  // &burn=n (step 11 tasks 4 and 8): the first n vampires stand in the sun on a 6 m ring round you, burning (s grows
+  // from 0, so the column builds to full in BURN.fullS), the rest keep the 18 m ring
+  const burnN = Number(q.get("burn") ?? 0); // &vamps=0: no enemy vampires sent (a hidden one is never in a human's view)
   const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
@@ -88,7 +91,13 @@ export function benchPage(app: HTMLElement) {
   const push = () => {
     const mx = vx + ox, my = vy + oy;
     const u: number[] = [1, side === 0 ? 0 : 1, Math.round(mx * 10), Math.round(my * 10), 90, 1, 100];
-    for (let i = 0; i < vamps; i++) { const a = k / 30 + i; u.push(10 + i, 1, Math.round((vx + Math.cos(a) * 18) * 10), Math.round((vy + Math.sin(a) * 18) * 10), (a * 57) % 360 | 0, 1, 100); }
+    for (let i = 0; i < vamps; i++) {
+      const a = k / 30 + i, near = i < burnN, b = (i / Math.max(1, burnN)) * 6.283 + 0.6;
+      const x = near ? mx + Math.cos(b) * 6 : vx + Math.cos(a) * 18, y = near ? my + Math.sin(b) * 6 : vy + Math.sin(a) * 18;
+      u.push(10 + i, 1, Math.round(x * 10), Math.round(y * 10), near ? 270 : (a * 57) % 360 | 0, 1, 100);
+    }
+    const sun: number[] = [];
+    for (let i = 0; i < Math.min(burnN, vamps); i++) sun.push(10 + i, k);
     for (let i = 0; i < 2; i++) u.push(20 + i, 0, Math.round((mx + 3 + i * 2) * 10), Math.round((my + 2) * 10), 90, i, 100); // two more heroes (player colours)
     if (poolActors) {
       u.push(30, 2, Math.round((lights[0][0] - 0.9) * 10), Math.round((lights[0][1] - 0.4) * 10), 0, 1, 100); // a villager at the post
@@ -100,7 +109,7 @@ export function benchPage(app: HTMLElement) {
     const dragged = dragKind >= 0 ? dragRows(k / 10, mx, my) : null;
     if (dragged) u.push(...dragged.u);
     const fx = sfx ? sfxRound(k, mx, my, u) : [];
-    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, fx, k === 0 ? stat : undefined, performance.now());
+    client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, fx, k === 0 ? stat : undefined, performance.now());
     k++; t += 0.1;
   };
   push();

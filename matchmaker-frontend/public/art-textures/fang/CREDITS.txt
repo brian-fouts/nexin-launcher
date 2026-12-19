@@ -2,7 +2,7 @@ Of Fire and Fang terrain textures (Terrain page, docs/art/of-fire-and-fang.md st
 Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/). Credited anyway.
 Diffuse maps regraded (colour share, mean value, hue: the brief's autumn palette); props downscaled to 512.
 
-meadow_*: Leafy Grass, Charlotte Baglioni, https://polyhaven.com/a/leafy_grass
+meadow_*: Leafy Grass, Charlotte Baglioni, https://polyhaven.com/a/leafy_grass (step 11 task 5: the per-row and per-column mean of meadow_diff and meadow_nor flattened, which removed faint bands about 0.7 m apart across the meadow; re-saved as JPEG at quality 76 and 86)
 forest_*: Dry Decay Leaves, Amal Kumar, https://polyhaven.com/a/dry_decay_leaves
 mud_*: Mud Forest, eye-candy.xyz, https://polyhaven.com/a/mud_forest
 pine_bark_*: Pine Bark, Dimitrios Savva, https://polyhaven.com/a/pine_bark
