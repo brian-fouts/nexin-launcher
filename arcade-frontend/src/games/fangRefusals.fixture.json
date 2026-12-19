@@ -30,5 +30,8 @@
  "burn_night": "Burn nests by day",
  "no_nest": "No nest near you to burn: stand at its entrance",
  "burnt": "That nest is burning already",
- "busy_hero": "Finish what you are doing first"
+ "busy_hero": "Finish what you are doing first",
+ "none_ok": "None of those can take that order: pick your own villagers near you",
+ "workers_only": "Only workers gather, hunt and build: soldiers guard",
+ "no_site": "That building site is finished or gone"
 }

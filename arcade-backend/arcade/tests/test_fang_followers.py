@@ -148,19 +148,20 @@ def test_a_place_moves_exactly_one_follower_and_pays_in_the_same_call():
 
 
 @pytest.mark.parametrize("enemies", [False, True])
-def test_no_follower_no_cost_no_site_and_the_same_message_to_that_player_only(enemies):
+def test_no_follower_still_places_a_paid_site_that_waits_with_no_message(enemies):
+    """Step 8 (planner call 3, owner 18f97712): a site needs no follower; it waits until a worker is commanded to it."""
     g = game(humans=2)
     x, y = open_spot(g)
     at(g, "h0", x, y - 8)
     if enemies:
         at(g, "v0", x + 4, y - 4)
         g.step(0.05)
-    n, res, g.fx = len(g.buildings), dict(g.res), []
+    n, wood, g.fx = len(g.buildings), g.res["wood"], []
     g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
-    assert len(g.buildings) == n and g.res == res
-    e = [e for e in g.fx if e["k"] == "noorder"]
-    assert [x["why"] for x in e] == [fv.NO_FOLLOWER] and e[0]["to"] == "h0"
-    assert g.fx_visible("h0", e[0]) and not g.fx_visible("h1", e[0]) and not g.fx_visible("v0", e[0])
+    assert len(g.buildings) == n + 1 and g.res["wood"] == wood - 10
+    b = [b for b in g.buildings.values() if not b.done][-1]
+    assert [e for e in g.fx if e["k"] == "noorder"] == []
+    assert not any(v.job == ("build", b.bid) for v in g.units.values() if v.kind == fang.VILLAGER)
 
 
 def test_a_soldier_only_group_refuses_economy_acts():
@@ -175,7 +176,7 @@ def test_a_soldier_only_group_refuses_economy_acts():
     wood = next(nd for nd in g.nodes if nd["kind"] == "wood")
     g.command("h0", {"t": "order", "o": "gather", "x": wood["x"], "y": wood["y"]})
     only = "No worker follows you, only 1 soldier: F near a worker to build or gather"  # step 7 (5da1c411): says why
-    assert len(g.buildings) == n and noorders(g) == [only, only]
+    assert len(g.buildings) == n + 1 and noorders(g) == [only]  # step 8: the site is placed and waits
     assert s.job == ("follow", hero.uid)
 
 

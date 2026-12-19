@@ -100,7 +100,7 @@ def test_each_refused_order_says_why_with_a_known_code(case):
     assert e, case
     for x in e:
         assert x["c"] in fv.REFUSALS and x["why"], x
-    want = {"gather_nothing": ["nothing_here"], "no_follower": ["no_sites", "no_follower"], "settler_full": ["full"],
+    want = {"gather_nothing": ["nothing_here"], "no_follower": ["no_sites"], "settler_full": ["full"],  # step 8: a site no longer needs one
             "settler_short": ["short"], "ring": ["no_bell"], "upgrade": ["no_wall"], "burn_far": ["no_nest"]}
     if case == "too_fast":
         assert e[-1]["c"] == "too_fast"
@@ -132,8 +132,10 @@ def test_a_soldiers_only_group_is_named_as_soldiers_in_the_reason_and_the_count(
     assert me["fol"] == 2 and me["fw"] == 0
     x, y = open_spot(g)
     at(g, "h0", x, y - 8)
-    g.fx = []
-    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})
+    n, g.fx = len(g.buildings), []
+    g.command("h0", {"t": "place", "k": "wall", "f": 0, "x": x, "y": y})  # step 8: the site waits for a builder
+    assert len(g.buildings) == n + 1 and to(g) == []
+    g.command("h0", {"t": "order", "o": "build"})
     assert [(e["c"], e["why"]) for e in to(g)] == [
         ("soldiers_only", "No worker follows you, only 2 soldiers: F near a worker to build or gather")]
 
