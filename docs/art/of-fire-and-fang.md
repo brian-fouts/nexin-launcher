@@ -5428,3 +5428,15 @@ pick           PASS  L1 0.98 | L2 0.02 | L3 2cm | L4 0.87 | L5 0/-0cm | L6 curve
   scenery alone. If that is over 140k, cut the prop LOD; FPS 60 at 4x is not a waiver.
 - Passed: fences (hip-high), bushes, ferns, grass tufts, logs, path read as paths, damp autumn palette by day,
   moonlit night with readable silhouettes, no Kenney, cart code-built (allowed as temporary).
+
+### 13.9 Review round 2 (art/fang-scenery 3371d6c2): PASS
+
+- Path: under the torch it now reads warm grey-brown dirt, no pink (village night h000/h090); by day it reads as a
+  trodden path. Ruling: the 22° hue (a red-brown earth) against the meadow's 34° is right for dirt; don't push it
+  toward olive.
+- Boulders: faceted, flat sunk bases, moss on top (river h000). Gravel: a dark torn skirt, no halo.
+- Forest floor (crowns hidden, sun shadows off): rocks and bushes sit on the leaf litter, nothing floating.
+- River from the real follow camera: no black areas. Scenery triangles are 17.5-20.3k on screen against 140k.
+- For step 5 and step 10: the forest floor at night is very dark navy even with crowns hidden. Step 10's review
+  must show the floor and props readable by moonlight there, never black. The two village boulders come to a point
+  on top; use the flatter variants or tilt them when step 5 places them.
