@@ -100,6 +100,16 @@ filtered and peak-limited from the recordings below; nothing synthesized.
   heal.mp3 (0.51 s): "Small Bottle Pop.wav" by -GeorgeDiamond-, https://freesound.org/people/-GeorgeDiamond-/sounds/578640/ (from 0.08 s, a vial cork pop); "Swallow Gulp Sound" by haus.the.child, https://freesound.org/people/haus.the.child/sounds/829847/ (from 0.20 s, placed at 0.16 s); both CC0; 90 Hz high-pass, 7 kHz low-pass, -16 LUFS
   flag_return.mp3 (1.03 s): "flag_flap_2.wav" by RichieMcMullen, https://freesound.org/people/RichieMcMullen/sounds/386797/ (CC0, from 0.44 s, one cloth crack); "Maple Wood Snare Drum hits" by binkusthetrinkus, https://freesound.org/people/binkusthetrinkus/sounds/661681/ (CC0, the first full snare hit, from 0.30 s, placed at 0.22 s, tail faded); 60 Hz high-pass, 9 kHz low-pass, -16 LUFS
 
+Een (docs/art/een.md, 2026-12-19). The card sounds are byte copies of Hold'em's clips (holdem-frontend/public/sfx, Kenney
+"Casino Audio", CC0, https://kenney.nl/assets/casino-audio, cut by its tools/sfx/cut.py); the two voices are Epidemic
+Sound effects (owner's subscription), cut by tools/sfx/een_set.py (mono, silence trimmed, 6 ms fade in, 60 ms fade out,
+-20 LUFS momentary max, soft limit at -3 dBFS, 64 kbps; no pitch or speed change):
+  een_shuffle.mp3: Hold'em shuffle (Kenney card-shuffle). een_deal1.mp3 / een_deal2.mp3: Hold'em deal1 / deal2 (Kenney
+    card-slide-1 / card-slide-3). een_play.mp3: Hold'em flip (Kenney card-place-1). een_turn.mp3: Hold'em chat (Kenney chip-lay-1).
+  een_call.mp3: Epidemic Sound (subscription), "Voices, Male, 35 Years Old, Says One" (5f0f4213-27fc-4269-942f-29088b5e9aa7), 0.40 s.
+  een_catch.mp3: Epidemic Sound (subscription), "Voices, Female, Asian Game Character, A, Aha, Surprised"
+    (32b077e0-b3c3-4f51-8017-28a7c6ed49d5), 0.72 s.
+
 Per-file credits (one line per file in this folder, checked by scripts/tests/test_sounds_catalog.mjs; a sound may
 only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To be replaced" on /sounds):
   anvil.mp3: "Anvil - Lokomo 125 kg - Hammer on 6mm steel 1 time" by ldezem (Freesound), CC0
@@ -119,6 +129,13 @@ only be CC0 or "Epidemic Sound (subscription)"; a CC BY file must be marked "To 
   e_moneyrain.mp3: BigSoundBank #0193, CC0 (coins falling)
   e_rimshot.mp3: BigSoundBank #0433, CC0 (drum fill for a joke)
   e_trombone.mp3: "Sad Trombone" by Joe Lamb, Wikimedia Commons, CC BY 3.0
+  een_call.mp3: Epidemic Sound (subscription)
+  een_catch.mp3: Epidemic Sound (subscription)
+  een_deal1.mp3: Kenney "Casino Audio" card-slide-1, CC0 (copy of Hold'em deal1)
+  een_deal2.mp3: Kenney "Casino Audio" card-slide-3, CC0 (copy of Hold'em deal2)
+  een_play.mp3: Kenney "Casino Audio" card-place-1, CC0 (copy of Hold'em flip)
+  een_shuffle.mp3: Kenney "Casino Audio" card-shuffle, CC0 (copy of Hold'em shuffle)
+  een_turn.mp3: Kenney "Casino Audio" chip-lay-1, CC0 (copy of Hold'em chat)
   ff_amb_day.mp3: "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
   ff_amb_night.mp3: "Forest At Night Ambience" by fribergmusic2024; "Forest Wind Birds Tree Mastered" by szegvari (Freesound), CC0
   ff_arrow_body.mp3: "body_hit.wav" by insanity54 (Freesound), CC0

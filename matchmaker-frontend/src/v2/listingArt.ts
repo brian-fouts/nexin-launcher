@@ -23,6 +23,7 @@ export const LISTING: Record<string, ListingEntry> = {
   'Capture the Flag': { file: 'capture-the-flag', alt: 'Gunner with a winky smile' },
   'Castle Squabble': { file: 'castle-squabble', alt: 'Castle on fire' },
   Checkers: { file: 'checkers', alt: 'Checkers pieces on a 3x3 board' },
+  Een: { file: 'een', alt: 'Three Een cards on an oak table: EEN!' },
   'Chonk Sticks': { file: 'chonk-sticks', alt: 'Chonk hit by a hook: HEADSHOT' },
   'Ice Shenanigans': { file: 'ice-shenanigans', alt: 'Goblin face-down in a snowbank' },
   'Of Fire and Fang': { file: 'of-fire-and-fang', alt: 'Hero in torchlight, a vampire at the treeline' },

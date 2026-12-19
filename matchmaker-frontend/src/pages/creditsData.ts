@@ -165,6 +165,10 @@ export const CREDITS: Section[] = [
     title: 'Cards and chips',
     items: [
       { what: 'Boardgame Pack (cards, chips)', by: 'Kenney', url: 'https://kenney.nl/assets/boardgame-pack', ...CC0, usedIn: "Texas Hold'em" },
+      { what: 'Een cards (faces, Wilds, back; emblems, gauntlet and arrows drawn in code by arcade-frontend/tools/een-cards; the Nexin logo set as an enamel inlay)', by: 'Nexin',
+        url: 'https://arcade.loki-console.com/een?cards', license: 'Nexin\'s own', usedIn: 'Een, launcher game listing picture' },
+      { what: 'Dark Wooden Planks (Een\'s table: darkened, warmed and softened to an oiled oak, 1024 px tile)', by: 'Amal Kumar, Poly Haven',
+        url: 'https://polyhaven.com/a/dark_wooden_planks', ...CC0, usedIn: 'Een, launcher game listing picture' },
     ],
   },
   {
@@ -172,6 +176,8 @@ export const CREDITS: Section[] = [
     items: [
       { what: 'Cinzel Black (the HEADSHOT and ALL IN captions and the card indices, baked into the Chonk Sticks and Texas Hold\'em listing pictures)', by: 'Natanael Gama, The Cinzel Project Authors',
         url: 'https://github.com/NDISCOVER/Cinzel', ...OFL, usedIn: 'Launcher game listing pictures', note: 'Baked into the picture; the font file is not shipped.' },
+      { what: 'Cinzel Black and Cinzel Bold (every numeral, +2 and caption on the Een cards, and EEN! on its listing picture)', by: 'Natanael Gama, The Cinzel Project Authors',
+        url: 'https://github.com/NDISCOVER/Cinzel', ...OFL, usedIn: 'Een, launcher game listing picture', note: 'Baked into the card atlas; the font file is not shipped.' },
     ],
   },
   {
@@ -250,7 +256,11 @@ export const CREDITS: Section[] = [
         url: 'https://freesound.org/people/betchkal/sounds/500646/', ...CC0, usedIn: 'Of Fire and Fang' },
       { what: '"fire crackling loop.wav" (Of Fire and Fang sound ff_torch: cut, filtered, levelled by arcade-frontend/tools/sfx/ff_set.py)', by: 'soundofsong (Freesound)',
         url: 'https://freesound.org/people/soundofsong/sounds/650574/', ...CC0, usedIn: 'Of Fire and Fang' },
-      { what: 'Casino Audio', by: 'Kenney', url: 'https://kenney.nl/assets/casino-audio', ...CC0, usedIn: "Texas Hold'em, Arcade" },
+      { what: 'Casino Audio', by: 'Kenney', url: 'https://kenney.nl/assets/casino-audio', ...CC0, usedIn: "Texas Hold'em, Arcade, Een" },
+      { what: '"Voices, Male, 35 Years Old, Says One" (Een sound een_call: trimmed, faded, levelled by arcade-frontend/tools/sfx/een_set.py)', by: 'Epidemic Sound',
+        url: 'https://www.epidemicsound.com/sound-effects/', license: 'Epidemic Sound (subscription)', usedIn: 'Een' },
+      { what: '"Voices, Female, Asian Game Character, A, Aha, Surprised" (Een sound een_catch: trimmed, faded, levelled by arcade-frontend/tools/sfx/een_set.py)', by: 'Epidemic Sound',
+        url: 'https://www.epidemicsound.com/sound-effects/', license: 'Epidemic Sound (subscription)', usedIn: 'Een' },
       { what: '"Sad Trombone"', by: 'Joe Lamb (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:Sad_Trombone-Joe_Lamb-665429450.ogg',
         ...CCBY3, usedIn: "Texas Hold'em, Arcade", note: 'Trimmed and normalized.' },
       { what: '"KazooA"', by: 'NoiseCollector (Wikimedia Commons)', url: 'https://commons.wikimedia.org/wiki/File:NoiseCollector_KazooA.wav',

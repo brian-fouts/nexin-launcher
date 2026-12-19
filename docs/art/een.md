@@ -150,3 +150,18 @@ greyscale. Nothing in the gallery animates (tweens are reviewed at step 6).
 12. Budgets: Een art download <= 2 MB, atlas 2048 x 1024, table <= 1024 x 1024.
 
 Temporary: none. Motion (deal/draw/play tweens) is judged in step 6 from recordings, not here.
+
+## Step 2 built (artist, 2026-12-19)
+
+- Bake: `arcade-frontend/tools/een-cards/run.sh` (bake.mjs, @napi-rs/canvas at 4x then filtered down; fixed seeds).
+  Atlas `public/sprites/een/cards-<hash>.webp` (WebP q92, ~300 KB; the name carries a content hash like every other
+  sprite atlas, `cards.json` names it), table `table-<hash>.webp` (Poly Haven Dark Wooden Planks 1k, graded to L* 21,
+  warmer, grain contrast x0.72), launcher picture `matchmaker-frontend/src/v2/listing/een.webp`.
+- `cards.json`: `frames` (58), `card` {w, h, pad, radius}, `emblems` (26 px squares round the four colour emblems on
+  `w`), `table`, `colors`. Shared client module `arcade-frontend/src/games/eenAtlas.ts` (keys, UVs, fan layout).
+- A played Wild (`w_<c>`) shows the chosen emblem in bone at 1.5x (its own colour would vanish on its own field); the
+  other three are greyed.
+- Sounds: Hold'em clips copied byte for byte; `een_call` / `een_catch` (Epidemic: kept in the gitignored `private-sfx/arcade/`, never in git) cut by `tools/sfx/een_set.py` (the brief's first
+  pick "Aha" measures a 322 Hz median pitch, inside a natural adult range; the "Ohhh" fallback is ready if the owner
+  hears it as cartoonish). Sounds page: flagged for review, listed under no game until the catalogue has Een.
+- Gallery: `/een?cards` (`&view=table | hand25 | sheet | colours`), `src/games/eenCardsPage.ts`.

@@ -250,7 +250,10 @@ function playPage(gi: GameInfo) {
   void lastRoom;
 }
 
-if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
+if (launch.slug === "een" && new URLSearchParams(location.search).has("cards")) {
+  // Een's card gallery (no server: eenCardsPage.ts), the art review page for the card atlas (docs/art/een.md)
+  import("./games/eenCardsPage").then(({ cardsPage }) => cardsPage(app));
+} else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("shademask")) {
   // Of Fire and Fang's SH7 shadow-mask check (no server: fangShadeMaskPage.ts), for scripts/fang-shade-mask.mjs
   import("./games/fangShadeMaskPage").then(({ shadeMaskPage }) => shadeMaskPage(app));
 } else if (launch.slug === "of-fire-and-fang" && new URLSearchParams(location.search).has("bench")) {

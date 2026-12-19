@@ -77,3 +77,9 @@ of-fire-and-fang.webp (Of Fire and Fang: hero in torchlight, a vampire at the tr
   Vampire: the game's fang-vampire, "Eric Rigged 001" by Renderpeople (CC BY 4.0), Mixamo idle
   Palisade, torch, flame and trees: the game's own code (Nexin); bark, plank, meadow and leaf textures from Poly Haven
     and ambientCG, CC0 (see public/art-textures/fang/CREDITS.txt)
+
+een.webp (Een: three Een cards fanned on the oak table, EEN!; baked by arcade-frontend/tools/een-cards, not listing-bake)
+  Cards: the game's own card atlas (Nexin), with the Nexin logo
+  Table: Dark Wooden Planks, Amal Kumar, Poly Haven, CC0 1.0, https://polyhaven.com/a/dark_wooden_planks (graded)
+  Caption and card glyphs: Cinzel Black / Bold, Natanael Gama / The Cinzel Project Authors, SIL Open Font License 1.1,
+    https://github.com/NDISCOVER/Cinzel (baked into the picture; the font file is not shipped)
