@@ -3764,7 +3764,7 @@ the map to another is NOT WHAT YOU BUILT".
 ### Planner calls (owner can overrule)
 
 1. **Map:** reachable ~90 x 90 m; edge-to-edge walk (W-E and S-N, shortest open path between opposite edges) <= 30 s
-   at Normal; every walkable cell within 15 s (45 m path) of a verb (resource node, herd, den, nest spot, building
+   at Normal; every walkable cell within 5 s (15 m path) of a verb (game-designer cap; owner ceiling 15 s) (resource node, herd, den, nest spot, building
    site ground, landmark with a verb); density: no walkable 6 x 6 m block outside the village ground and paths without
    scenery or a verb object (the brief may tune the 6 m). `settlement_share` and the old tier bands are retired.
    Starting numbers for the brief (game-designer sets the final ones): nest bands near 8-12 s, mid 12-18 s, far 18-25
@@ -3802,7 +3802,8 @@ the map to another is NOT WHAT YOU BUILT".
 
 ### Steps
 
-Each step: tests natively. CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (FM, FS, FC, FN, FV, FT, FR, FE), folded in below. Deploys
+Each step: tests natively. Game-designer plan review (CHANGES, 2026-12-19) folded in below (its one-time HUD hint idea is skipped: the owner
+didn't ask for it). CTO requirements: [docs/tech/feedback-2026-12-19-games.md](../tech/feedback-2026-12-19-games.md) (FM, FS, FC, FN, FV, FT, FR, FE), folded in below. Deploys
 (`scripts/deploy.sh arcade-backend arcade-frontend`) after step 5, after step 6 (art: deploy right away), after step 9
 and after step 14, each followed by `scripts/feedback.sh ship` for the ids it delivers.
 
@@ -3822,6 +3823,15 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
      server shade.
    - FM6-FM8: validator file <= 2 s; radii rescaled by formula from the brief (COMMAND_R 30 m is a third of the
      map; sight, torch, bell, post, burn radii likewise); tick benchmark re-run, median <= 20 ms, Pi number in Built.
+   Game-designer:
+   - Verb reach hard cap: a verb within **5 s (15 m path)** of every walkable cell, median <= 3 s (tighter than the
+     owner's 15 s ceiling; the FM3 Dijkstra checks 5 s, with depletable resources removed too).
+   - Validator: along every edge-to-edge path, no stretch goes more than 5 s without a verb in reach.
+   - Village plus lit pools cover <= 25% of the play area; >= 40% of the map is dark at night (validator).
+   - The review redoes the N8-N11 balance by formula for the 90 m map: night survival, match length 3-6
+     day/night cycles, the counter matrix, sight and evidence, finding a nest with no clues takes 1/2-1 day (the
+     challenge comes from dense scenery, canopy and caves, not distance), and a cap on human day sight (40 m sees
+     half the map).
 6. **Scenery kit for density** (art-director brief -> artist -> art-director review; arcade-frontend). Planner call 2.
    CC0 with credits (+ /credits), placed through the map data so the validator's density rule counts them (FM4).
    CTO budgets (FS1-FS5): terrain <= 8 draw calls, trees + rocks + props <= 18; each prop <= 400 triangles at game
@@ -3847,10 +3857,15 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
    once on release; Ready tiles' DOM built once and reused, updated on change only; no per-frame allocation or
    rebuild. Tests: selection model (DOM-free), tiles fixed grid with overflow, command -> target -> one batched act
    sent, HUD never resizes, messages land in the HUD.
-10. **Villagers stay in lit town at night** (game-dev; arcade-backend). Planner call 4; FN1-FN2 (lit spots from one list recomputed
+10. **Villagers stay in lit town at night** (game-designer night brief -> game-dev; arcade-backend). One night
+    brief covers steps 10 and 11. Huddling must not starve the economy: raise gather rates or storehouse output so
+    income per day/night cycle >= today's at the same village size (test, by formula). Planner call 4; FN1-FN2 (lit spots from one list recomputed
     only when a light changes; "ordered after dusk" = per-villager timestamp). Tests: at dusk an unordered
     worker outside the light gets a path into a lit pool; an order given at night is kept; dawn resumes the job.
-11. **Vampire bots attack at night** (game-designer brief -> game-dev; arcade-backend). Planner call 5, fair
+11. **Vampire bots attack at night** (game-dev -> game-designer review; arcade-backend). From the step 10 night
+    brief: bots get a winning night plan from what they perceive (beasts sent at walls and torches, rim torches put
+    out, villagers caught outside on orders). At Normal a bot vampire is in contact before mid-night every night;
+    human win rate 55-70% by formula. Planner call 5, fair
     perception and last-seen memory; FV1 (light seen from afar = one K1 rule `light_visible`, for players and bots
     alike). Tests: seeded short night (well under 1 min of sim time) where a vampire bot
     that sees the lit village closes in and attacks; it never uses positions it hasn't seen.
@@ -3870,9 +3885,10 @@ and after step 14, each followed by `scripts/feedback.sh ship` for the ids it de
 
 ### Done means (verifier, live arcade, one short pass)
 
-- Crossing the map edge to edge takes about 30 s; everywhere you walk there is something within a few seconds;
-  no bare ground stretches; the world edge never shows. Frame rate holds at the densest spot, day and night.
+- Crossing the map edge to edge takes about 30 s; a verb within 5 s anywhere; no bare ground stretches; much of
+  the map is dark at night; the world edge never shows. Frame rate holds at the densest spot, day and night.
 - Select a villager (marker as in Bling), Follow -> a Ready tile; tile -> Gather -> tree: it leaves the followers
   and keeps gathering. Unfollow works on workers and soldiers. Building works or says why in the HUD.
-- At dusk villagers walk into the light and stay; a bot vampire attacks the village that night.
+- At dusk villagers walk into the light and stay; a bot vampire reaches the village before mid-night, every night.
+  Gathering still pays (income per cycle not below today's).
 - You can tear down your own wall. A cave roof fades when you walk in. Edge arrows point home and to allies.

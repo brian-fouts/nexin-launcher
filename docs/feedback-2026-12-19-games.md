@@ -25,7 +25,8 @@ villager man (`fang-worker`) F11 rebuild is being pinned. No step here edits tho
 ## Steps
 
 CTO plan review (CHANGES, 3d9a1627): [tech/feedback-2026-12-19-games.md](tech/feedback-2026-12-19-games.md)
-CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN/FV/FT, FR/FE, CK1-CK5, all folded into the per-game step texts and Done means.
+CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN/FV/FT, FR/FE, CK1-CK5, all folded into the per-game step texts and Done means. Game-designer plan review (CHANGES) folded in the same way;
+its one-time HUD hint idea is skipped (the owner didn't ask for it).
 
 
 1. Castle: numbers brief: walking pace only, W 5050, full build area (game-designer -> level-designer -> game-designer)
@@ -37,8 +38,8 @@ CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN/FV/FT, FR/FE, CK1-CK5, all folded into th
 7. Fang: build refusal says why, gathering works, follower count right (game-dev)
 8. Fang: villager commands, server (game-dev)
 9. Fang: villager commands, client (game-dev). Deploy + ship.
-10. Fang: villagers stay in lit town at night (game-dev)
-11. Fang: vampire bots attack at night (game-designer brief -> game-dev)
+10. Fang: villagers stay in lit town at night, economy kept (game-designer night brief for 10+11 -> game-dev)
+11. Fang: vampire bots attack at night (game-dev -> game-designer review)
 12. Fang: tear down your own walls and buildings (game-dev)
 13. Fang: cave roofs turn see-through (game-dev -> art-director review)
 14. Fang: edge arrows to the fort and allies (game-dev). Deploy + ship.

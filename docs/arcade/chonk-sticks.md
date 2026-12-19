@@ -2818,8 +2818,12 @@ Pipeline: test natively; one Chonk deploy after step 18 (`scripts/deploy.sh arca
     an armed mine takes `dmg`; the refusal message lands in the HUD element. CTO (CK2-CK3): the spacing refusal
     counts only own-team mines and mines the player can see (test: same reply with and without a fogged enemy mine
     there); the dragged trigger reuses the mine proximity check, `step()` median within +0.2 ms at 10 chonks.
+    Game-designer: one drag sets off at most one mine (35 hook + 15 mine + 30 chomp = 80 < 100 HP: never a sure
+    kill); test it.
 17. **Return hook never too fast** (game-dev; arcade-backend). Planner call 3. Tests: for every hook speed level and
-    catch distance, return speed <= outgoing speed; bot drag reference recalculated by formula.
+    catch distance, return speed <= outgoing speed; bot drag reference recalculated by formula. Game-designer check
+    in the step (formula only): save window, headshot window and KD rows at 0.7x drag speed; a max-level full hook
+    round trip stays about 8 s (owner rule, memory "Chonk extreme hooks"), test it.
 18. **Smooth chain, never crosses itself** (game-dev; arcade-frontend arcade-backend). Loop cut + spline (planner
     call 4). Tests: random bent paths give a curve with zero self-intersections, endpoints at hand and tip; the
     server's cut path matches the client's on a shared JSON fixture (identical points). CTO (CK4): cut + spline

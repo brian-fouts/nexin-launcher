@@ -2026,7 +2026,10 @@ arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
 1. **Numbers brief** (game-designer brief -> level-designer -> game-designer review; -). Math only. Retire `MARCH`
    and the march brake; W 5050; build area 13 x 14 at the back edge; recheck by formula: first contact time, castle
    gun and tower kill capacity at walking pace, `RECALL_R`, `DEFEND_R`, escort, `CASTLE_HP`, match length median 6-10
-   min with <= 20% draws, bot look rule on the shorter map. Constants table + test list for step 2.
+   min with <= 20% draws, bot look rule on the shorter map. Constants table + test list for step 2. Game-designer
+   review: the brief rates the sell-under-fire swing (a building at risk sold for half = 75% of paid kept vs a
+   kill bounty of a quarter) by formula; it proposes a lock (e.g. no selling while damaged) only if selling under
+   fire is always the right play, and a lock needs the owner's OK first.
 2. **One pace, normal map, build anywhere behind the castle** (game-dev; arcade-backend arcade-frontend). Server:
    delete `MARCH`/`MAX_MARCH` and every branch that uses them, W 5050, new `COLS/ROWS/zone_x0`, U2 slot index size,
    brief constants. Client: march gait/pitch tables go (`castleUnitsLogic.ts`), grid overlay and build ghost cover
@@ -2039,7 +2042,8 @@ arcade-frontend`), then `scripts/feedback.sh ship` for every id above.
    the `seats` setting; `castle.py` takes bots from the lineup's seats (team per seat), fill_on_start code removed.
    Tests: catalog lobby type `seat`, 10 seats; 3 humans on West + 2 seated bots start with exactly those; all-bot
    watch still starts; matchmaker lobby tests (`test_v2_lobby.py`) pass unchanged. CTO (CQ5): an old room whose
-   settings still carry the `seats` key starts (key ignored); an all-bot start test.
+   settings still carry the `seats` key starts (key ignored); an all-bot start test. Uneven sides (e.g. 3 v 1) are
+   the host's choice: no compensation (no extra gold or castle HP for the smaller side).
 4. **Sell for half (no Banks), no red circles** (game-dev; arcade-backend arcade-frontend). Server: `sell()` refuses
    Banks (bots already never sell them). Client: "Sell (+N gold)" entry in the building's upgrade popover (memory
    "shop is a popover"; not for Banks), shift+click stays; a refused sell's reason goes to the HUD hint slot. Remove
