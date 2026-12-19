@@ -4057,7 +4057,7 @@ spots, the 60° bearing split, max_gap_m and day_link stay. `max_kills` goes; it
   **23 m**. `tower_ring` stays a factor of clear_r. The ring torches light out to about r + 8 m, so the lit village
   radius is 19.2 m at 1v1 (1158 m², 14% of 8100) and 25.2 m at 6v6 (1995 m², **24.6%**). The validator checks the
   6v6 bot plan with `brazier + ceil(P/18)` torches is <= 25%.
-- **Dark >= 40% always [game-dev]:** placing a light that would make the lit share of the play area exceed 60%
+- **Dark >= 40% always [game-dev] (owner OK 2026-12-19: "Yes, cap at 60%"):** placing a light that would make the lit share of the play area exceed 60%
   (union of pools, from the FN1 lit-spot list) is refused; the HUD hint says why. Without this cap 32 torches
   (96 W, 64 W a night, under a worker-day of wood) light more than the whole map, and the night (V1, the step 10/11
   brief) is gone. Night is moonlit (0.15), never black (art 13.4).
