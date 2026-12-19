@@ -177,7 +177,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: [],
+    next: ['No more bullseye', 'Mines land where you aim', 'Dragged foes set off your mines', 'Return hook never too fast', 'Smooth, untangled hook chains'],
     new: [
       { date: '2026-12-19', items: ['Deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
