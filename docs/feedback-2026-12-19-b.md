@@ -104,19 +104,26 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
    `scripts/feedback.sh ship ec8f6c14`.
 3. **Games page: 3-5 columns** (game-dev; matchmaker-frontend). Card grid `repeat(auto-fill, minmax(…))` capped
    at 5, min 3 from 1100 px wide, page max-width widened; phones stay 1 column. L3: pure CSS, no resize listener,
-   lazy images in a fixed aspect box. Tests: computed columns at 1280,
-   1920, 2560 and 390 px widths (jsdom style check on the grid rule + a logic helper for the count). Ship c1d71611.
+   lazy images in a fixed aspect box. Art-director: listing pictures stay at their 256 px spec
+   (`docs/art/game-listing.md`), never stretched; the card's text area takes the extra width. Tests: computed
+   columns at 1280, 1920, 2560 and 390 px widths (jsdom style check on the grid rule + a logic helper for the
+   count); the picture box is fixed at its spec size. Done: screenshots at 1280, 1920 and 390 px, pictures sharp,
+   >= 3 columns at 1920. Ship c1d71611.
 4. **Games page: joinable sessions on top** (game-dev; matchmaker-backend matchmaker-frontend). Backend `GET
    /api/v2/sessions/open` (L4): rows from `_session_row` / `REGISTRY.lobby_row` (S2 key set) + `game_id,
    game_name, slug, kind`; only joinable (complete, full, draining, roster-locked live excluded); newest first, at
    most 20 rows, no `?limit`; `no-store`; throttle scope `sessions_open` 30/min per IP. Frontend: "Join a game"
-   strip above "Your games", one card per session (game, host, seats left, Join), polled >= 5 s, one request in
+   strip above "Your games": one row of cards (sideways scroll, or "show more"), so 20 sessions never push the
+   game list off screen; each card shows the game's listing picture at 96 px, game, host, seats left, Join; polled >= 5 s, one request in
    flight, stopped while `document.hidden`, 30 s back-off on 429, names as text. Tests: key sets anonymous and
    signed-in, each exclusion, 20-row cap, <= 5 ms at 200 sessions, 429 + spoofed XFF; strip renders first, hides
-   when empty, Join goes to `/join/<id>`, polling pauses when hidden, S8 injection name. Ship 2fc052ee.
+   when empty, stays one row with 20 sessions, 96 px picture per card, Join goes to `/join/<id>`, polling pauses
+   when hidden, S8 injection name. Ship 2fc052ee.
 5. **Link previews show the game** (game-dev; matchmaker-frontend). Build step writes static
    `dist/g/<slug>/index.html` per catalog game (og:title "<Game> on Nexin", og:description = synopsis,
-   og:image = the listing picture 1200x630); share/invite links become `/g/<slug>/join/<uuid>` and `/g/<slug>`
+   og:image = a composed 1200x630 card: the listing picture at native size or smaller on the launcher card colour
+   plus the game name in the game-listing lettering, never an upscaled 256 px square; the art-director checks one
+   per game before it ships); share/invite links become `/g/<slug>/join/<uuid>` and `/g/<slug>`
    (old `/join/<uuid>` keeps working); nginx serves the per-game file, the app routes them. Tests: every catalog
    game has a page with its tags and no `{{`/`${`/`%VITE`; share.ts builds the new link; nginx test for the
    route; old links still route. L5 / S7 as amended: catalog read at build (no network), slug
@@ -150,13 +157,15 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
    matchmaker-frontend (sounds.json). Tests: the guards (G9: built audio names and source
    literals); every played clip id resolves; holdem emote list has no gasp. Ship e762df8a.
 10. **Chonk sounds that fit** (art-director brief -> artist -> art-director review; arcade-frontend
-    matchmaker-frontend). Keep the owner's picks and `anvil` on hook-hits (clang/spark/block). Replace chomp,
+    matchmaker-frontend). Runs after steps 9, 12 and 13 (the catch now carries all damage, and the deny is new).
+    The brief defines one layered catch sound (hooked + chomp + bleed + clang on the same frame) and a table of
+    what plays when (catch, deny, save, wall hit, death, ...). Keep the owner's picks and `anvil` on hook-hits (clang/spark/block). Replace chomp,
     headshot, bite, thunk, save, snack, buy, snag with real recorded Epidemic/CC0 sounds in the heavy-chain/gore
     style (no synth, nothing high-pitched, no gong/zap1/e_gasp); credits, `sounds.json` rows, `CHONK_SFX` entries.
     G10: each file mono, <= 128 kbps, <= 120 KB, <= 2.5 s; Chonk SFX total <= 1.5 MB; decoded once and cached; at
     most 8 Chonk voices at once (oldest dropped); tests for sizes and the voice cap.
     Tests: every Chonk event's sound is in `CHONK_SFX` or the keep list; credit per file; banned guard. Deploy,
-    owner reviews on /sounds. After step 9 (both touch the save line). Ship 2cc61e20.
+    owner reviews on /sounds. Ship 2cc61e20.
 11. **Chonk power-ups once a minute** (game-designer brief -> game-dev -> game-designer review; arcade-backend).
     `SNACK_EVERY` 60 s, first at 30 s, `SNACK_MAX` 1. Formula check of buff uptime and KD rows (no simulation);
     update `test_chonk_feedback_1217` timings. Ship fe4fb26a.
@@ -174,12 +183,25 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
     neighbouring links, no crossings, shared fixture identical server/client. G14: smoothing once per throw/path
     change (never per tick per link), <= 64 points (cap tested), server tick with 12 hooks p99 <= 3 ms Mac, view
     payload per chain <= today + 10 %, 0 allocations per frame in the chain draw (vitest counter), chain draw
-    <= 1 ms/frame at 4x throttle with 12 chains. Ship f4232132.
-15. **Fang villager grips his tools** (art-director brief -> artist -> art-director review; arcade-frontend
-    matchmaker-frontend). Butcher: axe blade faces the work, fingers wrap the haft the right way, offhand palm-down
-    on the carcass; mine-stone: right hand closed on the pick haft; build: one-handed, offhand palm-down on the
-    work. fang-worker only. Tests: grip tests in `fangWeapons/fangChop` (hand-to-haft distance, blade facing,
-    offhand palm normal down). G15: pose/attachment only, no new bones or meshes, tris and texture memory +-2 %. Deploy; the Menagerie review flag stays until the owner OKs. Ship the 5 ids.
+    <= 1 ms/frame at 4x throttle with 12 chains. Art-director review from a recorded throw-and-drag (frames every
+    1/15 s, game camera, 1280x720), not stills: a hook thrown around a wall is a smooth curve with no visible kink,
+    links evenly spaced on arcs, the hook head turns with the curve, no pop when the path re-smooths mid-drag, the
+    drawn chain matches where a Wall cuts it. Ship f4232132.
+15. **Fang villagers grip their tools** (art-director brief -> artist -> art-director review; arcade-frontend
+    matchmaker-frontend). Every body sharing these work clips: fang-worker and fang-worker-girl (no recast exists
+    today; include it if one appears). The brief sets a contact point per job: butcher = the kill on the ground,
+    build = build-site height, mine-stone = the rock face. Butcher: axe blade faces the work, fingers wrap the haft
+    the right way, offhand palm-down holding the carcass. Build: one-handed, offhand palm-down on the work.
+    Chop wood and mine-stone stay two-handed; mine-stone: the right hand closes on the pick haft, the left stays on
+    it. G15: pose/attachment only, no new bones or meshes, tris and texture memory +-2 %; swapping in a different
+    Mixamo source clip (e.g. kneel-and-chop) is allowed when the current one can't reach the contact point. Tests:
+    grip tests in `fangWeapons`/`fangChop` per body and clip (hand-to-haft distance every frame, blade facing the
+    contact point, offhand palm normal down, contact height). Art-director motion review with
+    `scripts/art-motion.py` (side, front, game camera) of butcher, mine-stone and build on worker and girl: hand
+    on the haft every frame, blade faces the work, no body clipping, no loop-seam pop, no foot slide; result at best
+    "PASS (pending owner motion check)" in the Menagerie. Deploy. fang-worker's review flag stays until the owner
+    OKs; the girl (owner-approved 2026-12-20) is re-flagged only for the clips that change (butcher, mine-stone,
+    build) with plain review notes. Ship d01a1f0b, 21c60562, c46f1e1b, e3bd6e8c, eef60ab9.
 
 ## Done means (verifier, live, 1280x720 unless said, one short pass)
 
@@ -192,4 +214,7 @@ CTO requirements: [docs/tech/feedback-2026-12-19-b.md](tech/feedback-2026-12-19-
 - No e_gasp anywhere (/sounds, Hold'em emotes, arcade games). Chonk plays only the kept and new sounds.
 - Chonk: one river snack a minute; no damage when a drag lands; a Backhook kills a low teammate as a deny;
   chains show no right angles.
-- Menagerie fang-worker: butcher, mine-stone, build grips look right from the game camera, every heading.
+- Games page at 1920: >= 3 columns, listing pictures sharp at their spec size; open sessions in one row on top.
+- Chonk chain (recorded throw-and-drag, game camera): smooth around a wall, no kink or pop, head turns with it.
+- Menagerie fang-worker and fang-worker-girl: butcher, mine-stone and build grips look right from the game camera,
+  every heading; both flagged for the owner's motion check.
