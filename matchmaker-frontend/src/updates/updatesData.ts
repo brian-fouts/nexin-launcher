@@ -202,7 +202,13 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: ['Real checkpoint sound', 'Old death sound gone'],
+    next: [
+      'Real checkpoint and arrow sounds',
+      'Old death sound gone',
+      "Only hear what's near you",
+      'Softer, natural maze edges',
+      'Archers stand still when idle',
+    ],
     new: [
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
