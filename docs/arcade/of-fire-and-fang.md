@@ -3512,6 +3512,17 @@ AS3. **Graphs + Menagerie** (game-dev; matchmaker-frontend). Graph data for huma
     test with a recording fake animal: for every button pair (a, b), pressing a then b plays only legal edges and
     ends in b (bear standup -> gallop = standup, drop, stand, gallop; lie -> run passes get-up); dead refuses all
     but Stand.
+    **Built (2026-12-19, game-dev):** graph data in the shared `animGraph.ts` (`beastGraphDef(gaits, actions)` for any
+    procedural species, human base / vampire / deer, `bodyGraphDef` cuts a kind to the clips a body has; `PENDING_VIA`
+    drop, getup, graze-up, feed-kneel, feed-rise stay via edges: a body without the clip plays its stand-in for
+    `VIA_FALLBACK_S` (drop 0.9 s / getup the beast's `LIE_FADE` up: the library's posture fade via its `stand`;
+    T3-T6 a plain fade)). `menagerieGraph.ts` `GraphDriver` drives the Fang GLB people, vampire, deer and every
+    procedural beast (other Menagerie creatures play their buttons as before; `burn` and `drag-demo` stay direct):
+    a button is a request, the lit button is the target, an action played once returns to rest when that is one
+    legal step (feed / graze through their via), a loop with no way straight back replays (drag until Drop body);
+    `CharacterActor.cancel()` lets a gait leave a clip mid-way (Graze -> Flee lifts the head at once). Dead: every
+    button but Stand still / Stand is refused (note in the panel). Tests `menagerieGraph.test.ts` (12 bodies x all
+    button pairs, the named routes, clip lists from `menagerieModelClips.json` / the library / the Fang bakes).
 AS4. **Game client** (game-dev; arcade-frontend). `fangScene.play()` asks the actor's `AnimFsm` (replaces
     `sleepTurn` / `SLEEP_CUTS` and the vampire's ad-hoc turns; `guardClip` and `fangDrag` feed requests);
     `FangBeastView` requests stand / gait / attack / death and drops the dead -> stand edge (new uid life = `snap`);

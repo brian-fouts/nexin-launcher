@@ -88,6 +88,11 @@ describe('compile (AS1, cto AG3)', () => {
     expect(route(vamp, 'sleep', 'run')).toEqual(['sleep', 'get-up', 'idle', 'run'])
     // the cheaper of two legal routes: lie -> sit -> stand (0.5 s of fades) over lie -> get-up -> stand (2 s)
     expect(route(quad, 'lie', 'stand')).toEqual(['lie', 'sit', 'stand'])
+    // a hit with a way back (hit -> stand, AS3's graphs) is never a shortcut: rear -> hit -> stand would skip the drop
+    const hitBack = compile({ ...QUAD, edges: [...QUAD.edges, { from: 'hit', to: 'stand', fade: 0.05 }] })
+    expect(route(hitBack, 'standup', 'gallop')).toEqual(['standup', 'standup~stand', 'stand', 'gallop'])
+    for (const a of hitBack.names) for (const b of hitBack.names) expect(route(hitBack, a, b).slice(1, -1)).not.toContain('hit')
+    expect(route(hitBack, 'hit', 'gallop')).toEqual(['hit', 'stand', 'gallop'])
     expect(quad.cost[quad.ids.lie * quad.n + quad.ids.stand]).toBeCloseTo(0.5)
   })
 

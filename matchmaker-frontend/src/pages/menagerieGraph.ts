@@ -1,0 +1,169 @@
+// AS3 (plan "Animation state graphs", docs/arcade/of-fire-and-fang.md): the Menagerie's buttons go through the shared
+// animation graph (animGraph.ts). A button is a request for a state; the body plays only legal edges on the way there
+// (bear Stand up -> Gallop: stand up, drop, stand, gallop; Lie -> Run: get up first; Feed / Graze -> a gait: rise /
+// head up first; dead stays dead until Stand). The page lights the button of the state asked for (the target).
+//
+// The driver is the only thing that talks to the body, through GraphActor (menagerieScene.ts adapts the procedural
+// beasts and the GLB characters; the tests use a recording fake).
+
+import { AnimFsm, MODE_HOLD, MODE_LOOP, VIA_FALLBACK_S, bodyGraphDef, compile, type AnimGraph, type GraphKind } from './animGraph'
+
+/** What the driver asks of a body. */
+export interface GraphActor {
+  /** move on this gait (a loop) */
+  gait(name: string): void
+  /** stand still on the rest pose (idle / stand) */
+  rest(): void
+  /** play a clip / action; resolves when it ends ('done', 'interrupted', 'refused') */
+  play(clip: string): Promise<string>
+  /** a via clip this body lacks (AS5 not landed): its stand-in (a beast: the library's posture fade) */
+  fallback(clip: string): void
+}
+
+/** Which graph a Menagerie creature walks on: Of Fire and Fang's GLB people, vampire and deer, and every procedural
+ *  beast; null for the rest (they keep playing their buttons directly). */
+export function graphKind(c: { model?: string; vehicle?: string; species?: string }): GraphKind | null {
+  if (c.vehicle) return null
+  if (!c.model) return c.species === 'human' ? null : 'beast'
+  if (c.model === 'fang-vampire') return 'vampire'
+  if (c.model === 'red-deer' || c.model === 'red-deer-hind') return 'deer'
+  if (c.model.startsWith('fang-')) return 'human'
+  return null
+}
+
+const compiled = new Map<string, AnimGraph>()
+/** The graph for one body (compiled once per kind and clip set). */
+export function graphFor(kind: GraphKind, gaits: readonly string[], actions: readonly string[]): AnimGraph {
+  const key = `${kind}|${gaits.join(',')}|${actions.join(',')}`
+  let g = compiled.get(key)
+  if (!g) {
+    const has = new Set([...gaits, ...actions, 'idle', 'stand'])
+    g = compile(bodyGraphDef(kind, (c) => has.has(c), gaits, actions))
+    compiled.set(key, g)
+  }
+  return g
+}
+
+/** Verbs a graph body still plays directly (layers and demos: not states). */
+export const DIRECT_VERBS: readonly string[] = ['burn', 'drag-demo']
+
+export class GraphDriver {
+  readonly fsm: AnimFsm
+  readonly g: AnimGraph
+  /** the rest state (idle / stand): the Stand still button, and Stand after death */
+  readonly rest: number
+  private readonly gaits: Set<string>
+  private readonly has: (clip: string) => boolean
+  private enteredAt = 0
+  private done = true // at rest from the start
+  private doneAt = Infinity
+  private token = 0
+  private pending: { target: number; resolve: (r: string) => void } | null = null
+  /** called with each state entered (the scene emits; tests record the route) */
+  onEnter: (name: string) => void = () => {}
+
+  constructor(g: AnimGraph, private readonly actor: GraphActor, gaits: readonly string[], has: (clip: string) => boolean,
+    private readonly fallbackS: Readonly<Record<string, number>> = VIA_FALLBACK_S) {
+    this.g = g
+    this.fsm = new AnimFsm(g)
+    this.rest = g.entry
+    this.gaits = new Set(gaits)
+    this.has = has
+  }
+
+  /** Whether a button verb is a state of this graph ('still' is the rest state). */
+  routes(verb: string): boolean { return verb === 'still' || (verb in this.g.ids && !verb.includes('~')) }
+
+  get dead(): boolean { return !!(this.g.terminal[this.fsm.s] || this.g.terminal[this.fsm.target]) }
+  /** The state asked for (the lit button). */
+  get target(): string { return this.g.names[this.fsm.target] }
+  get state(): string { return this.g.names[this.fsm.s] }
+  isGait(name: string): boolean { return this.gaits.has(name) }
+
+  /** A button: the graph routes there. Resolves 'done' once the state is reached (an action: its clip ended),
+   *  'interrupted' when another button comes first, 'refused' when dead (only Stand / Stand still brings it back). */
+  request(verb: string, now: number): Promise<string> {
+    const id = verb === 'still' ? this.rest : this.g.ids[verb]
+    if (id === undefined) return Promise.resolve('refused')
+    if (this.dead) {
+      if (id !== this.rest) return Promise.resolve('refused')
+      this.revive(now)
+      return Promise.resolve('done')
+    }
+    this.settle('interrupted')
+    this.fsm.request(id, now)
+    const p = new Promise<string>((resolve) => { this.pending = { target: id, resolve } })
+    this.step(now)
+    return p
+  }
+
+  /** A new life at rest (Stand after death): no transition. */
+  revive(now: number) {
+    this.settle('interrupted')
+    this.fsm.snap(this.rest, now)
+    this.enter(this.rest, now)
+  }
+
+  /** The body was moved off the graph (a direct verb such as the drag demo): the FSM takes `state` with no clip. */
+  quiet(state: string, now: number) {
+    this.settle('interrupted')
+    this.fsm.snap(this.g.ids[state] ?? this.rest, now)
+    this.token++
+    this.done = true
+  }
+
+  /** Per frame (seconds, any clock). */
+  step(now: number) {
+    const g = this.g, f = this.fsm
+    if (!this.done && now >= this.doneAt) this.done = true
+    const s = f.s
+    if (s === f.target && this.done) {
+      if (this.pending?.target === s) this.settle('done')
+      // the Menagerie plays an action once: back to rest when that is one legal step (a via in between is fine),
+      // a loop with no way straight back keeps playing (the drag goes on until Drop body or another button)
+      if (!g.ret[s] && !g.terminal[s] && g.mode[s] !== MODE_HOLD && s !== this.rest && !this.gaits.has(g.names[s])) {
+        if (this.backsOff(s)) f.request(this.rest, now)
+        else if (g.mode[s] === MODE_LOOP) this.enter(s, now, true)
+      }
+    }
+    const e1 = g.ex1[f.s]
+    const clipT = this.done && e1 === e1 ? e1 : now - this.enteredAt
+    f.step(now, clipT, this.done)
+    if (f.changed) this.enter(f.s, now)
+  }
+
+  /** True when the route from s to rest passes only via states (s returns to rest by itself). */
+  private backsOff(s: number): boolean {
+    const g = this.g, n = g.n
+    let k = g.next[s * n + this.rest]
+    for (let i = 0; k >= 0 && k !== this.rest && i < n; i++) {
+      if (!g.names[k].includes('~')) return false
+      k = g.next[k * n + this.rest]
+    }
+    return k === this.rest
+  }
+
+  private settle(r: string) {
+    const p = this.pending
+    this.pending = null
+    p?.resolve(r)
+  }
+
+  private enter(s: number, now: number, again = false) {
+    const g = this.g
+    const name = g.names[s], clip = g.clips[g.clip[s]]
+    const token = ++this.token
+    this.enteredAt = now
+    this.done = false
+    this.doneAt = Infinity
+    const finish = () => { if (token === this.token) this.done = true }
+    if (name.includes('~') && !this.has(clip)) { // a transition clip not made yet: its stand-in for its time
+      this.actor.fallback(clip)
+      this.doneAt = now + (this.fallbackS[clip] ?? 0)
+    } else if (this.gaits.has(name)) { this.actor.gait(name); this.done = true }
+    else if (s === this.rest) { this.actor.rest(); this.done = true }
+    else if (g.mode[s] === MODE_HOLD) { void this.actor.play(clip); this.done = true }
+    else void this.actor.play(clip).then(finish)
+    if (!again) this.onEnter(name)
+  }
+}

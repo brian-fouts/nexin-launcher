@@ -111,13 +111,14 @@ export function compile(def: AnimGraphDef): AnimGraph {
     term[i] = terminal.has(i) ? 1 : 0
     if (s.exit) { ex0[i] = s.exit[0]; ex1[i] = s.exit[1] }
   })
-  // all pairs, shortest by summed edge time (Floyd-Warshall: n <= 64)
+  // all pairs, shortest by summed edge time (Floyd-Warshall: n <= 64); a `ret` state (hit) is no stop on a route
   const cost = new Float64Array(n * n).fill(Infinity), next = new Int8Array(n * n).fill(-1), fade = new Float32Array(n * n).fill(NaN)
   for (let i = 0; i < n; i++) { cost[i * n + i] = 0; next[i * n + i] = i }
   for (const e of plain) {
     if (e.cost < cost[e.from * n + e.to]) { cost[e.from * n + e.to] = e.cost; next[e.from * n + e.to] = e.to; fade[e.from * n + e.to] = e.fade }
   }
   for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) {
+    if (mode[k] === MODE_ONCE && ret[k]) break // a hit is never a way through (it is no shortcut out of a rear)
     const ik = cost[i * n + k]
     if (ik === Infinity) continue
     for (let j = 0; j < n; j++) {
@@ -272,4 +273,107 @@ export class AnimFsm {
     this.changed = true
     if (state === this.target) this.urgent = false
   }
+}
+
+// ---- Graph data per character kind (AS3; plan Design 2, art brief docs/art/of-fire-and-fang.md "### AS transitions").
+// Names are clip / library action names. A body keeps the states whose clip it has (`has`): the hero has no work clips,
+// a spider no standup. Transition clips still being made (AS5) stay `via` edges: where a body lacks the clip, the caller
+// plays its stand-in (a beast: the library's posture fade; T3-T6: a 0.3 s fade) for VIA_FALLBACK_S seconds.
+
+/** The AS5 transition clips (T1-T6): via names a body may not have yet. */
+export const PENDING_VIA: readonly string[] = ['drop', 'getup', 'graze-up', 'feed-kneel', 'feed-rise']
+/** A missing via clip's stand-in time (s): T1 drop and T2 getup hold the library's posture fade (the gait waits for
+ *  it); T3-T6 are a plain fade into the next state. */
+export const VIA_FALLBACK_S: Readonly<Record<string, number>> = { drop: 0.9, getup: 1.4, 'graze-up': 0, 'feed-kneel': 0, 'feed-rise': 0 }
+
+/** Villager work loops (from and back to idle; fill / butcher leave at their rise, brief exit windows). */
+export const WORK_CLIPS: readonly string[] = ['chop', 'mine', 'pick', 'build', 'fill', 'butcher']
+export const CARRY_CLIPS: readonly string[] = ['carry_wood', 'carry_stone', 'carry_water', 'carry_berries', 'carry_meat']
+const WORK_EXIT: Record<string, [number, number]> = { fill: [3.6, 3.9], butcher: [1.6, 1.83] }
+/** The procedural beasts' resting postures (held until left). */
+export const BEAST_POSTURES: readonly string[] = ['sit', 'lie', 'sleep', 'standup']
+
+const two = (a: string, b: string, fade?: number): AnimEdgeDef[] => [{ from: a, to: b, fade }, { from: b, to: a, fade }]
+
+/** Human base (hero, villagers, soldier per weapon under plain clip names): idle <-> walk <-> run, idle <-> run; work
+ *  and carry from / back to idle (carry also <-> walk); attack from idle; sword guard <-> idle, guard -> attack; hit
+ *  hands back; any alive -> die (terminal). */
+function humanBase(): AnimGraphDef {
+  const states: AnimStateDef[] = [{ name: 'idle' }, { name: 'walk' }, { name: 'run' },
+    ...WORK_CLIPS.map((w) => ({ name: w, exit: WORK_EXIT[w] })), ...CARRY_CLIPS.map((c) => ({ name: c })),
+    { name: 'attack', mode: 'once' as const }, { name: 'guard' }, { name: 'hit', ret: true }, { name: 'die', mode: 'once' as const }]
+  const edges: AnimEdgeDef[] = [...two('idle', 'walk'), ...two('walk', 'run'), ...two('idle', 'run'),
+    ...WORK_CLIPS.flatMap((w) => two('idle', w, w === 'butcher' ? 0.35 : undefined)),
+    ...CARRY_CLIPS.flatMap((c) => [...two('idle', c), ...two('walk', c)]),
+    { from: 'idle', to: 'attack', fade: 0.3 }, { from: 'attack', to: 'idle' },
+    ...two('idle', 'guard'), { from: 'guard', to: 'attack', fade: 0.15 },
+    { from: '*', to: 'hit', fade: 0.1 }, { from: 'hit', to: 'idle' }, { from: '*', to: 'die', fade: 0.15 }]
+  return { name: 'human', entry: 'idle', states, edges, terminal: ['die'] }
+}
+
+/** Vampire = human base plus: idle -> lie-down -> sleep -> get-up -> idle (lie-down cut short -> get-up); feed (and the
+ *  ritual, on the feed clip until its own lands) kneel / rise through T3 / T4; drag -> hold -> release -> idle (never
+ *  drag -> run: let go first); cover from / to idle. */
+function vampireDef(): AnimGraphDef {
+  const b = humanBase()
+  return { name: 'vampire', entry: 'idle', terminal: ['die'],
+    states: [...b.states, { name: 'lie-down', mode: 'once' }, { name: 'sleep' }, { name: 'get-up', mode: 'once' },
+      { name: 'feed' }, { name: 'ritual', clip: 'feed' }, { name: 'hide-drag' }, { name: 'hide-drag-hold' },
+      { name: 'hide-release', mode: 'once' }, { name: 'hide-cover', mode: 'once' }],
+    edges: [...b.edges, { from: 'idle', to: 'lie-down' }, { from: 'lie-down', to: 'sleep' }, { from: 'lie-down', to: 'get-up' },
+      { from: 'sleep', to: 'get-up' }, { from: 'get-up', to: 'idle' },
+      ...['feed', 'ritual'].flatMap((f) => [{ from: 'idle', to: f, via: 'feed-kneel', t: 0.7, fade: 0.3 }, { from: f, to: 'idle', via: 'feed-rise', t: 0.8, fade: 0.3 }]),
+      { from: 'idle', to: 'hide-drag' }, ...two('hide-drag', 'hide-drag-hold'), { from: 'hide-drag', to: 'hide-release' },
+      { from: 'hide-drag-hold', to: 'hide-release' }, { from: 'hide-release', to: 'idle' }, ...two('idle', 'hide-cover')] }
+}
+
+/** Red deer (stag, hind): idle <-> walk <-> run <-> gallop, idle -> gallop (a bolt); graze <-> idle, the head comes up
+ *  (T6 graze-up) before any gait; attack from / to idle; hit; die terminal. */
+function deerDef(): AnimGraphDef {
+  return { name: 'deer', entry: 'idle', terminal: ['die'],
+    states: [{ name: 'idle' }, { name: 'walk' }, { name: 'run' }, { name: 'gallop' }, { name: 'graze' },
+      { name: 'attack', mode: 'once' }, { name: 'hit', ret: true }, { name: 'die', mode: 'once' }],
+    edges: [...two('idle', 'walk'), ...two('walk', 'run'), ...two('run', 'gallop'), { from: 'idle', to: 'gallop', fade: 0.2 },
+      { from: 'idle', to: 'graze', fade: 0.4 }, { from: 'graze', to: 'idle', via: 'graze-up', t: 0.6, fade: 0.15 },
+      { from: 'idle', to: 'attack', fade: 0.2 }, { from: 'attack', to: 'idle' },
+      { from: '*', to: 'hit', fade: 0.1 }, { from: 'hit', to: 'idle' }, { from: '*', to: 'die', fade: 0.15 }] }
+}
+
+/** A procedural-animals beast (any species, keyed on the library's names): stand <-> first gait, up and down the gait
+ *  ladder in the library's order, stand -> fastest gait (a bolt); sit <-> stand, stand -> lie (the library's lie-down
+ *  fade), sit -> lie, lie <-> sleep, lie -> T2 getup -> stand (every way up from lying: never lie -> sit or a gait); standup (rear) only from stand and
+ *  back through T1 drop; every other action from / to stand; hit hands back; any alive -> death (terminal). */
+export function beastGraphDef(gaits: readonly string[], actions: readonly string[]): AnimGraphDef {
+  const has = new Set(actions)
+  const postures = BEAST_POSTURES.filter((p) => has.has(p))
+  const shots = actions.filter((a) => !['idle', 'stand', 'hit', 'death', ...BEAST_POSTURES].includes(a))
+  const states: AnimStateDef[] = [{ name: 'stand' }, ...gaits.map((g) => ({ name: g })), ...postures.map((p) => ({ name: p, mode: 'hold' as const })),
+    ...shots.map((s) => ({ name: s, mode: 'once' as const })), ...(has.has('hit') ? [{ name: 'hit', ret: true }] : []), { name: 'death', mode: 'once' }]
+  const edges: AnimEdgeDef[] = []
+  gaits.forEach((g, i) => edges.push(...two(i ? gaits[i - 1] : 'stand', g)))
+  if (gaits.length > 1) edges.push({ from: 'stand', to: gaits[gaits.length - 1], fade: 0.2 })
+  if (has.has('sit')) edges.push(...two('stand', 'sit', 0.6))
+  if (has.has('lie')) {
+    edges.push({ from: 'stand', to: 'lie' }, { from: 'lie', to: 'stand', via: 'getup', t: VIA_FALLBACK_S.getup, fade: 0.3 })
+    if (has.has('sit')) edges.push({ from: 'sit', to: 'lie' }) // never lie -> sit: every way up from lying is T2 getup
+    if (has.has('sleep')) edges.push(...two('lie', 'sleep', 0.3))
+  }
+  if (has.has('standup')) edges.push({ from: 'stand', to: 'standup' }, { from: 'standup', to: 'stand', via: 'drop', t: VIA_FALLBACK_S.drop, fade: 0.2 })
+  for (const s of shots) edges.push(...two('stand', s))
+  if (has.has('hit')) edges.push({ from: '*', to: 'hit', fade: 0.1 }, { from: 'hit', to: 'stand' })
+  edges.push({ from: '*', to: 'death', fade: 0.15 })
+  return { name: 'beast', entry: 'stand', states, edges, terminal: ['death'] }
+}
+
+export type GraphKind = 'human' | 'vampire' | 'deer' | 'beast'
+const KIND_DEFS: Record<Exclude<GraphKind, 'beast'>, AnimGraphDef> = { human: humanBase(), vampire: vampireDef(), deer: deerDef() }
+
+/** A kind's graph cut to what one body has: states whose clip it lacks go with their edges (the entry always stays; a
+ *  via clip it lacks stays: the caller's stand-in plays). */
+export function bodyGraphDef(kind: GraphKind, has: (clip: string) => boolean, gaits: readonly string[] = [], actions: readonly string[] = []): AnimGraphDef {
+  const def = kind === 'beast' ? beastGraphDef(gaits, actions) : KIND_DEFS[kind]
+  const keep = new Set(def.states.filter((s) => s.name === def.entry || has(s.clip ?? s.name)).map((s) => s.name))
+  return { ...def, name: `${def.name}`, states: def.states.filter((s) => keep.has(s.name)),
+    edges: def.edges.filter((e) => (e.from === '*' || keep.has(e.from)) && keep.has(e.to)),
+    terminal: (def.terminal ?? []).filter((t) => keep.has(t)) }
 }

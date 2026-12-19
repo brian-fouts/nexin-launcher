@@ -500,6 +500,21 @@ export class CharacterActor {
   }
   stop() { this.move({ speed: 0 }) }
 
+  /** Ends the one-shot or the held pose now (the Menagerie's animation graph left its state, AS3): it fades out over
+   *  `fade`, its promise resolves 'interrupted' and the loop for the current speed takes over. Layers play on. */
+  cancel(fade = FADE) {
+    const s = this.oneShot
+    if (s) {
+      this.oneShot = null
+      s.action.fadeOut(fade)
+      this.emit('actionEnd', { name: s.button })
+      s.resolve('interrupted')
+    }
+    const held = this.held
+    if (held) { held.fadeOut(fade); this.held = null }
+    if ((s || held) && !this.dead) this.move({ speed: this.speed })
+  }
+
   /** Where it is headed (radians; 0 faces +z). */
   get headingNow() { return this.heading }
 

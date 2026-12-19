@@ -1,0 +1,252 @@
+// AS3 (plan "Animation state graphs", docs/arcade/of-fire-and-fang.md): the graph data per character kind, checked
+// against the real clip lists (menagerieModelClips.json for the GLBs, the library's actions / gaits for the beasts,
+// the Fang beasts loaded from their bakes as fangBeastClips.test.ts does), and the Menagerie's buttons driven through
+// GraphDriver on a recording fake body: every button pair plays only legal edges and ends in the second button.
+import { beforeAll, describe, expect, it } from 'vitest'
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from 'node:fs'
+import { createAnimal } from 'procedural-animals'
+import modelClips from './menagerieModelClips.json'
+import { CHARACTERS, CREATURES, MONSTERS, buttons } from './menagerieLogic'
+import { Beast, type BeastKind } from './fangBeasts'
+import { weaponClips, type SoldierWeapon } from './soldierWeapon'
+import { PENDING_VIA, VIA_FALLBACK_S, route, type AnimGraph, type GraphKind } from './animGraph'
+import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
+
+const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
+const CLIPS = modelClips as unknown as Record<string, string[]>
+
+type Body = { id: string; kind: GraphKind; gaits: string[]; actions: string[]; labels?: Record<string, string> }
+
+/** A GLB's lists as CharacterActor makes them: gaits = walk / run / gallop and carry loops, actions = the rest. */
+function glbBody(id: string, kind: GraphKind, clips: string[], labels?: Record<string, string>): Body {
+  const gaits = [...['walk', 'run', 'march', 'gallop'].filter((g) => clips.includes(g)), ...clips.filter((c) => c.startsWith('carry_'))]
+  return { id, kind, gaits, actions: clips.filter((c) => !gaits.includes(c) && c !== 'idle'), labels }
+}
+
+const glbBodies: Body[] = CHARACTERS.filter((c) => c.model && graphKind(c)).map((c) => {
+  const names = CLIPS[c.model!]
+  const clips = c.weapon ? weaponClips(names.map((name) => ({ name })), c.weapon as SoldierWeapon, (_, name) => ({ name })).map((x) => x.name) : names
+  return glbBody(c.id, graphKind(c)!, clips, c.labels)
+})
+const beastBodies: Body[] = []
+
+beforeAll(async () => {
+  for (const c of [...MONSTERS, ...CREATURES]) {
+    const a = await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality: 'crowd' })
+    beastBodies.push({ id: c.id, kind: 'beast', gaits: [...a.gaits], actions: [...a.actions] })
+  }
+  for (const k of ['bear', 'boar', 'wolf'] as BeastKind[]) {
+    const b = await Beast.create(k, { baked: bake(k), heading: 0 })
+    beastBodies.push({ id: `fang-${k}`, kind: 'beast', gaits: [...b.animal.gaits], actions: [...b.animal.actions] })
+    b.dispose()
+  }
+}, 120000)
+
+const graphOf = (b: Body) => graphFor(b.kind, b.gaits, b.actions)
+const byId = (id: string) => [...glbBodies, ...beastBodies].find((b) => b.id === id)!
+
+/** Every graph rule that does not depend on the button order. */
+function checkGraph(b: Body, g: AnimGraph) {
+  const n = g.n, own = new Set([...b.gaits, ...b.actions, 'idle'])
+  // every state reachable from the entry
+  for (let j = 0; j < n; j++) expect(g.cost[g.entry * n + j], `${b.id}: ${g.names[j]} unreachable`).toBeLessThan(Infinity)
+  // no edge out of die
+  for (let t = 0; t < n; t++) if (g.terminal[t]) for (let j = 0; j < n; j++) if (j !== t) {
+    expect(g.next[t * n + j], `${b.id}: a way out of ${g.names[t]}`).toBe(-1)
+    expect(g.fade[t * n + j]).toBeNaN()
+  }
+  // every state's clip is the body's own; a via clip is its own or an AS5 clip still being made
+  for (let s = 0; s < n; s++) {
+    const clip = g.clips[g.clip[s]]
+    if (g.names[s].includes('~')) expect(own.has(clip) || PENDING_VIA.includes(clip), `${b.id}: via ${clip}`).toBe(true)
+    else expect(own.has(clip), `${b.id}: ${g.names[s]} plays ${clip}`).toBe(true)
+  }
+  // every button routes through the graph (or is a layer / demo, played as before)
+  const verbs = buttons(b.gaits, b.actions, b.labels).map((x) => x.verb)
+  for (const v of verbs) expect(v === 'still' || v in g.ids || DIRECT_VERBS.includes(v), `${b.id}: button ${v} is no state`).toBe(true)
+}
+
+describe('graph per character kind (AS3)', () => {
+  it('every Of Fire and Fang GLB body: reachable, die terminal, own clips, every button a state', () => {
+    expect(glbBodies.map((b) => b.id)).toEqual(expect.arrayContaining(['fang-vampire', 'fang-hero', 'fang-worker', 'fang-worker-girl',
+      'fang-soldier-bow', 'fang-soldier-sword', 'fang-soldier-axe', 'fang-soldier-pike', 'red-deer', 'red-deer-hind']))
+    for (const b of glbBodies) checkGraph(b, graphOf(b))
+  })
+
+  it('every procedural beast (the Fang bear, boar, wolf from their bakes too): the same rules', () => {
+    expect(beastBodies.length).toBeGreaterThanOrEqual(15)
+    for (const b of beastBodies) checkGraph(b, graphOf(b))
+  })
+
+  it('each kind keeps the states its design needs', () => {
+    const has = (id: string, ...names: string[]) => expect(Object.keys(graphOf(byId(id)).ids)).toEqual(expect.arrayContaining(names))
+    has('fang-vampire', 'idle', 'walk', 'run', 'lie-down', 'sleep', 'get-up', 'feed', 'ritual', 'idle~feed', 'feed~idle',
+      'hide-drag', 'hide-drag-hold', 'hide-release', 'hide-cover', 'attack', 'hit', 'die')
+    has('fang-worker', ...['chop', 'mine', 'pick', 'build', 'fill', 'butcher', 'carry_wood', 'carry_meat'])
+    has('fang-soldier-sword', 'guard', 'attack')
+    has('red-deer', 'graze', 'graze~idle', 'gallop', 'run')
+    has('fang-bear', 'stand', 'standup', 'standup~stand', 'lie~stand', 'sleep', 'sit', 'gallop', 'death')
+    has('fang-wolf', 'lie~stand', 'trot', 'canter')
+    for (const b of beastBodies) { // every way up from lying is the get-up (T2), never lying -> sit or a gait
+      const g = graphOf(b)
+      if ('lie' in g.ids) for (const to of g.names) if (to !== 'lie' && to !== 'sleep' && !g.ret[g.ids[to]] && !g.terminal[g.ids[to]]) expect(route(g, 'lie', to)[1], `${b.id} lie -> ${to}`).toBe('lie~stand')
+    }
+    // the via edges wait for AS5's clips: drop, getup, graze-up, feed-kneel, feed-rise
+    const viaClips = new Set([...glbBodies, ...beastBodies].flatMap((b) => { const g = graphOf(b); return g.names.filter((x) => x.includes('~')).map((x) => g.clips[g.clip[g.ids[x]]]) }))
+    expect([...viaClips].sort()).toEqual([...PENDING_VIA].sort())
+  })
+})
+
+/** The fake body: records what it is asked; a clip "plays" for 3 frames. */
+class Fake implements GraphActor {
+  log: string[] = []
+  private open: { resolve: (r: string) => void; left: number }[] = []
+  gait(name: string) { this.log.push(`gait:${name}`) }
+  rest() { this.log.push('rest') }
+  play(clip: string) { this.log.push(`play:${clip}`); return new Promise<string>((resolve) => this.open.push({ resolve, left: 3 })) }
+  fallback(clip: string) { this.log.push(`fallback:${clip}`) }
+  tick() { for (const o of this.open) if (--o.left === 0) o.resolve('done'); this.open = this.open.filter((o) => o.left > 0) }
+}
+
+const DT = 0.05
+function rig(b: Body) {
+  const g = graphOf(b), body = new Fake(), own = new Set([...b.gaits, ...b.actions])
+  const d = new GraphDriver(g, body, b.gaits, (c) => own.has(c))
+  const clock = { t: 0 }
+  const trace: { name: string; t: number }[] = []
+  d.onEnter = (name) => trace.push({ name, t: clock.t })
+  const run = async (steps = 140) => {
+    for (let i = 0; i < steps; i++) {
+      clock.t += DT
+      body.tick()
+      await Promise.resolve(); await Promise.resolve()
+      d.step(clock.t)
+    }
+  }
+  const press = async (verb: string) => { let res = 'pending'; void d.request(verb, clock.t).then((x) => { res = x }); await run(); return res }
+  return { g, d, body, trace, clock, run, press }
+}
+
+/** Every hop in the trace is a direct edge of the graph (a hit hands back to where it came from; a replayed loop). */
+function legal(g: AnimGraph, from: string, trace: string[]): string | null {
+  let a = g.ids[from]
+  for (const name of trace) {
+    const b = g.ids[name]
+    if (a !== b && !g.ret[a] && Number.isNaN(g.fade[a * g.n + b])) return `${g.names[a]} -> ${name}`
+    a = b
+  }
+  return null
+}
+
+const PAIR_BODIES = ['fang-bear', 'fang-boar', 'fang-wolf', 'grunt', 'snake-corn', 'rat-hooded', 'fang-vampire', 'red-deer', 'red-deer-hind', 'fang-worker', 'fang-soldier-sword', 'fang-hero']
+
+describe('Menagerie buttons through the graph (AS3)', () => {
+  it('every button pair (a, b): only legal edges, ends in b; dead refuses all but Stand', async () => {
+    for (const id of PAIR_BODIES) {
+      const b = byId(id)
+      const probe = rig(b)
+      const verbs = buttons(b.gaits, b.actions, b.labels).map((x) => x.verb).filter((v) => probe.d.routes(v) && !DIRECT_VERBS.includes(v))
+      const state = (v: string) => (v === 'still' ? probe.g.names[probe.g.entry] : v)
+      for (const va of verbs) for (const vb of verbs) {
+        const r = rig(b)
+        await r.press(va)
+        const from = r.d.state
+        r.trace.length = 0
+        const wasDead = r.d.dead
+        const res = await r.press(vb)
+        const names = r.trace.map((x) => x.name)
+        const tag = `${id}: ${va} then ${vb} (${[from, ...names].join(' > ')})`
+        if (wasDead) {
+          if (state(vb) === state('still')) { expect(res, tag).toBe('done'); expect(r.d.state, tag).toBe(state('still')); expect(r.d.dead).toBe(false) }
+          else { expect(res, tag).toBe('refused'); expect(names, tag).toEqual([]) }
+          continue
+        }
+        expect(legal(r.g, from, names), tag).toBeNull()
+        if (from !== state(vb)) expect(names, tag).toContain(state(vb))
+        expect(res, tag).toBe('done')
+        expect(r.d.state, tag).toBe(r.d.target) // settled
+      }
+    }
+  }, 120000)
+
+  it('bear Stand up -> Gallop: stand up, drop (the posture fade stands in), stand, gallop; the gait waits for the drop', async () => {
+    const r = rig(byId('fang-bear'))
+    await r.press('standup')
+    r.trace.length = 0; r.body.log.length = 0
+    const t0 = r.clock.t
+    await r.press('gallop')
+    expect(r.trace.map((x) => x.name)).toEqual(['standup~stand', 'stand', 'gallop'])
+    expect(r.body.log[0]).toBe('fallback:drop')
+    expect(r.trace[2].t - t0).toBeGreaterThanOrEqual(VIA_FALLBACK_S.drop - 1e-9)
+    expect(r.body.log).not.toContain('gait:walk') // a bolt from standing, no gait while up
+  })
+
+  it('beasts: Lie -> a gait passes get-up first; Sleep -> Walk wakes to lie, gets up, then walks', async () => {
+    for (const id of ['fang-bear', 'fang-boar', 'fang-wolf']) {
+      const r = rig(byId(id))
+      await r.press('lie')
+      r.trace.length = 0
+      await r.press('gallop')
+      const names = r.trace.map((x) => x.name)
+      expect(names.indexOf('lie~stand'), id).toBe(0)
+      expect(names[names.length - 1]).toBe('gallop')
+      await r.press('sleep')
+      r.trace.length = 0
+      await r.press('walk')
+      expect(r.trace.map((x) => x.name), id).toEqual(['lie', 'lie~stand', 'stand', 'walk'])
+    }
+  })
+
+  it('vampire: Sleep from standing lies down first; Sleep -> Run gets up first; Feed kneels and rises; Drag hold -> Run lets go', async () => {
+    const r = rig(byId('fang-vampire'))
+    await r.press('sleep')
+    expect(r.trace.map((x) => x.name)).toEqual(['lie-down', 'sleep'])
+    r.trace.length = 0
+    await r.press('run')
+    expect(r.trace.map((x) => x.name)).toEqual(['get-up', 'idle', 'run'])
+    r.trace.length = 0
+    const play = r.body.play.bind(r.body)
+    r.body.play = (c) => (c === 'feed' ? new Promise<string>(() => {}) : play(c)) // kneeling over the body until Run
+    await r.press('feed')
+    expect(r.trace.map((x) => x.name)).toEqual(['idle', 'idle~feed', 'feed'])
+    expect(r.body.log).toContain('fallback:feed-kneel')
+    r.trace.length = 0
+    await r.press('run')
+    r.body.play = play
+    expect(r.trace.map((x) => x.name)).toEqual(['feed~idle', 'idle', 'run'])
+    await r.press('hide-drag-hold')
+    r.trace.length = 0
+    await r.press('run')
+    expect(r.trace.map((x) => x.name)).toEqual(['hide-release', 'idle', 'run'])
+  })
+
+  it('deer: Flee during Graze lifts the head (graze-up) at once, not after the graze', async () => {
+    const r = rig(byId('red-deer'))
+    r.body.play = () => new Promise<string>(() => {}) // a graze that would run 10.67 s
+    r.d.request('graze', r.clock.t)
+    await r.run(10)
+    expect(r.d.state).toBe('graze')
+    r.trace.length = 0
+    r.d.request('gallop', r.clock.t)
+    await r.run(3)
+    expect(r.trace.map((x) => x.name)).toEqual(['graze~idle', 'idle', 'gallop'])
+  })
+
+  it('a one-shot button ends back at rest; a dead body takes only Stand still / Stand', async () => {
+    const r = rig(byId('fang-hero'))
+    await r.press('attack')
+    expect(r.d.state).toBe('idle')
+    expect(await r.press('die')).toBe('done')
+    expect(r.d.dead).toBe(true)
+    for (const v of ['walk', 'run', 'attack', 'hit']) expect(await r.press(v)).toBe('refused')
+    expect(r.d.state).toBe('die')
+    expect(await r.press('still')).toBe('done')
+    expect(r.d.state).toBe('idle')
+    const w = rig(byId('fang-wolf'))
+    await w.press('death')
+    expect(await w.press('gallop')).toBe('refused')
+    expect(await w.press('stand')).toBe('done')
+    expect(w.d.dead).toBe(false)
+  })
+})

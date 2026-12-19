@@ -15,6 +15,9 @@ import { frameCamera, validSeek, type FramesHook } from './menagerieFrames'
 import { SIDE_LEVELS, dressLevel, hasLevels, levelLook, sideOffset } from './menagerieLevels'
 import type { SkimmerStage } from './menagerieSkimmer'
 import { Beast, type BeastLook } from './fangBeasts'
+import { LIE_FADE } from './fangBeastClips'
+import { VIA_FALLBACK_S } from './animGraph'
+import { DIRECT_VERBS, GraphDriver, graphFor, graphKind, type GraphActor } from './menagerieGraph'
 
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
@@ -70,6 +73,8 @@ export class MenagerieScene {
   onState: (s: SceneState) => void = () => {}
   private acting: string | null = null
   private dead = false
+  /** AS3: the creature's animation graph (null: its buttons play directly) */
+  private graph: GraphDriver | null = null
   private span = 2
   private lift = 0
   /** Motion review (?review): the camera keeps this view of the creature's own heading; null = free orbit. */
@@ -168,6 +173,15 @@ export class MenagerieScene {
     this.acting = null
     this.dead = false
     this.scene.add(a.object)
+    this.graph = null
+    const kind = graphKind(c)
+    if (kind && !(a instanceof WagonActor)) {
+      const known = new Set([...a.gaits, ...a.actions])
+      const fallback = c.beast ? { ...VIA_FALLBACK_S, getup: LIE_FADE[c.beast].up } : VIA_FALLBACK_S
+      const d = new GraphDriver(graphFor(kind, a.gaits, a.actions), this.graphActor(a), a.gaits, (clip) => known.has(clip), fallback)
+      d.onEnter = () => { this.dead = d.dead; this.emit() }
+      this.graph = d
+    }
     a.on('actionStart', (e) => {
       this.acting = (e as { name: string }).name
       if (this.victim && isCharacter(a)) this.victim.start(this.acting, a.clipSeconds(this.acting), a.object, a.clipOf(this.acting))
@@ -294,7 +308,7 @@ export class MenagerieScene {
     this.victim?.hide()
     if (look !== 'drained') {
       this.beastLook = look
-      if (this.dead) this.setGait('walk')
+      if (this.dead) { this.reviveGraph(); this.setGait('walk') }
       b.set(look)
       return
     }
@@ -304,16 +318,62 @@ export class MenagerieScene {
     b.carcass(this.scene)
   }
 
-  setGait(gait: string) {
-    if (this.skimmer) { this.skimmer.setGait(gait); return }
+  /** A gait button; 'refused' when the graph's body is dead (only Stand brings it back). */
+  setGait(gait: string): string {
+    if (this.skimmer) { this.skimmer.setGait(gait); return 'done' }
     const a = this.animal
-    if (!a) return
+    if (!a) return 'refused'
     this.victim?.hide() // the body shows only during its own button's clip
     this.demo = null
+    if (this.graph?.routes(gait)) {
+      if (this.graph.dead) return 'refused'
+      void this.graph.request(gait, performance.now() / 1000)
+      return 'done'
+    }
     this.gaitName = gait
     if (this.dead) { if (!isCharacter(a)) a.play('stand'); this.dead = false; this.beast?.set(this.beastLook, true) }
     this.speed = a.gears[gait] ?? a.gears.walk ?? 1
     this.emit()
+    return 'done'
+  }
+
+  /** The graph's body from dead to a new life at rest (Stand): no transition, the plain look back. */
+  private reviveGraph() {
+    if (!this.graph?.dead) return
+    this.graph.revive(performance.now() / 1000)
+    this.dead = false
+    this.beast?.set(this.beastLook, true)
+    this.emit()
+  }
+
+  /** The graph's hands on the body: gaits move it round the circle, actions play from a standstill. */
+  private graphActor(a: Animal | CharacterActor): GraphActor {
+    let posed = false // a beast left standing (a posture, an action, death): the library's stand clears it
+    const halt = () => { this.speed = 0; this.gaitName = 'still' }
+    return {
+      gait: (g) => {
+        if (isCharacter(a)) a.cancel()
+        this.speed = a.gears[g] ?? a.gears.walk ?? 1
+        this.gaitName = g
+      },
+      rest: () => {
+        halt()
+        if (isCharacter(a)) { a.cancel(); a.stop(); return }
+        a.stop()
+        if (posed) { posed = false; void a.play('stand') }
+      },
+      play: (clip) => {
+        halt()
+        a.stop()
+        if (isCharacter(a)) return a.play(clip)
+        posed = true
+        return a.play(clip, clip === 'eat' || clip === 'drink' ? { duration: 4 } : {})
+      },
+      fallback: () => { // T1 drop / T2 getup not made yet: the library's posture fade stands in
+        halt()
+        if (!isCharacter(a)) { a.stop(); posed = false; void a.play('stand') }
+      },
+    }
   }
 
   private color = PLAYER_COLORS[0]
@@ -327,6 +387,13 @@ export class MenagerieScene {
 
   standStill() {
     if (this.skimmer) { this.skimmer.setGait('idle'); this.gaitName = 'still'; this.emit(); return }
+    if (this.graph) {
+      this.victim?.hide()
+      this.demo = null
+      if (this.graph.dead) this.reviveGraph()
+      else void this.graph.request('still', performance.now() / 1000)
+      return
+    }
     this.speed = 0
     this.gaitName = 'still'
     this.victim?.hide()
@@ -342,12 +409,25 @@ export class MenagerieScene {
     if (!a) return 'refused'
     if (!this.victim?.owns(verb)) this.victim?.hide() // another button: the body goes at once (its clip shows it again)
     this.demo = null
+    const g = this.graph
+    if (g?.routes(verb) && !DIRECT_VERBS.includes(verb)) {
+      if (g.dead) {
+        if ((verb === 'still' ? g.rest : g.g.ids[verb]) !== g.rest) return 'refused'
+        this.reviveGraph()
+        return 'done'
+      }
+      const r = await g.request(verb, performance.now() / 1000)
+      this.emit()
+      return r
+    }
+    if (g?.dead) return 'refused'
     // a body clip in place: he stands (the demo walks its own path)
     if (holdsStill(this.victim?.kindOf(verb))) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || holdsPose(verb)) { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'stand') this.dead = false
     if (verb === 'die') { this.speed = 0; this.gaitName = 'still'; a.stop() }
     if (verb === 'death' || verb === 'die') { this.dead = true; this.emit() }
+    if (g && this.speed === 0) g.quiet(g.g.names[g.rest], performance.now() / 1000) // a direct verb from a standstill
     const looping = verb === 'eat' || verb === 'drink'
     const r = isCharacter(a) ? await a.play(verb) : await a.play(verb, looping ? { duration: 4 } : {})
     this.emit()
@@ -383,6 +463,11 @@ export class MenagerieScene {
 
   get state(): SceneState {
     if (this.skimmer) { const k = this.skimmer.state; return { gait: k.gait === 'idle' ? 'still' : k.gait, acting: k.acting, dead: k.dead } }
+    const g = this.graph
+    if (g) { // the lit button is the state asked for: the body may still be on its way there
+      const t = g.target, rest = t === g.g.names[g.rest]
+      return { gait: g.dead ? '' : rest ? 'still' : g.isGait(t) ? t : '', acting: rest || g.isGait(t) ? (DIRECT_VERBS.includes(this.acting ?? '') ? this.acting : null) : t, dead: g.dead }
+    }
     return { gait: this.gaitName, acting: this.acting, dead: this.dead }
   }
 
@@ -396,6 +481,7 @@ export class MenagerieScene {
     const a = this.animal
     if (this.frozen) { this.renderer.render(this.scene, this.camera); return }
     if (a) {
+      this.graph?.step(now / 1000)
       if (this.speed > 0 && !this.dead) {
         // round the circle: heading is the tangent (heading 0 faces +z; forward = (sin h, 0, cos h))
         const p = a.position

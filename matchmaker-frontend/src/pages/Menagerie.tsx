@@ -12,6 +12,8 @@ import { ReviewNote, reviewTip } from './ReviewNote'
 import ArtFeedback from '../feedback/ArtFeedback'
 
 const BEAST_LOOKS: [BeastLook, string][] = [['plain', 'Plain'], ['enchanted', 'Enchanted'], ['drained', 'Carcass']]
+/** A dead body takes only Stand (AS3: the graph refuses every other button). */
+const DEAD_NOTE = 'It\'s dead: press Stand still to bring it back.'
 
 export default function Menagerie() {
   const host = useRef<HTMLDivElement>(null)
@@ -90,12 +92,12 @@ export default function Menagerie() {
     if (!s) return
     setNote(null)
     lastPress.current = b.label
-    if (b.kind === 'gait') s.setGait(b.verb)
+    if (b.kind === 'gait') { if (s.setGait(b.verb) === 'refused') setNote(DEAD_NOTE) }
     else if (b.kind === 'still') s.standStill()
     else {
       if (hasShriekSound(creature.id, b.verb)) void (shriek.current ??= new ShriekSound()).press() // with the clip's start
       const r = await s.act(b.verb)
-      if (r === 'refused') setNote(state.dead ? 'It\'s dead: press Stand to bring it back.' : `${b.label} isn't possible right now.`)
+      if (r === 'refused') setNote(state.dead || s.state.dead ? DEAD_NOTE : `${b.label} isn't possible right now.`)
     }
   }
 
