@@ -2,15 +2,15 @@ import { describe, expect, it } from "vitest";
 import { CASTLE_GUN, GUN_BOUNTY, castleGunText, gunShotFx, textLines } from "./castleInfo";
 
 // Balance fix round 1 (docs/arcade/castle-squabble.md "Balance fix brief, round 1: match length", item 4), and the
-// walking-pace trench fix (feedback 2026-12-19, 920d762a): 60 dmg a second, no splash.
+// walking-pace trench fix (feedback 2026-12-19, 920d762a): 60 dmg a second, no splash; verifier round 1 (matches too short) -> 90.
 describe("castle gun HUD bits", () => {
   it("mirrors castle.py CASTLE_GUN and GUN_BOUNTY", () => {
-    expect(CASTLE_GUN).toEqual({ dmg: 60, splash: 0 });
+    expect(CASTLE_GUN).toEqual({ dmg: 90, splash: 0 });
     expect(GUN_BOUNTY).toBe(0.5);
   });
 
   it("the castle panel's text, from the server's numbers", () => {
-    expect(castleGunText()).toBe("Castle gun: 60 dmg, pays half bounty to your team");
+    expect(castleGunText()).toBe("Castle gun: 90 dmg, pays half bounty to your team");
     expect(castleGunText({ dmg: 60, splash: 0 }, 0.5, 1)).toBe("Castle gun: 60 dmg, pays half bounty to your team");
     expect(castleGunText({ dmg: 120, splash: 60 }, 0.5, 0.5)).toBe("Castle gun: 120 dmg, splash, pays bounty to your team");
     expect(castleGunText({ dmg: 30 }, 0)).toBe("Castle gun: 30 dmg");

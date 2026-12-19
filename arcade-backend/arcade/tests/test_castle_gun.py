@@ -22,13 +22,13 @@ def shots_to_clear(g, team=0):
 
 def test_the_gun_table():
     # feedback 2026-12-19 "Step 2 finding: the walking-pace trench" (920d762a): 60 dmg / 1.0 s, no splash
-    assert C.CASTLE_GUN == dict(dmg=60, range=300, cd=1.0, atk="normal", splash=0)
+    assert C.CASTLE_GUN == dict(dmg=90, range=300, cd=1.0, atk="normal", splash=0)
     assert C.GUN_BOUNTY == 0.5
     assert C.CASTLE_HP == 4000  # brief "Step 1 brief: numbers" (2026-12-19) item 5
     assert C.Game({}).static()["gun"] == C.CASTLE_GUN  # the castle panel text and the shot fx read it from static
 
 
-def test_the_gun_deals_60_dps_to_one_target():
+def test_the_gun_deals_90_dps_to_one_target():
     """A footman (heavy armour: normal x1.0) held at the gate for 20 s of gun: 60 a second on average, one shot a
     second, +-20% a roll."""
     g = game()
@@ -44,15 +44,15 @@ def test_the_gun_deals_60_dps_to_one_target():
         shots += sum(1 for e in g.fx if e["k"] == "shot")
     taken = 10 ** 6 - g.units[1]["hp"]
     assert shots == 20
-    assert 0.9 * 60 * 20 <= taken <= 1.1 * 60 * 20
+    assert 0.9 * 90 * 20 <= taken <= 1.1 * 90 * 20
 
 
-def test_a_lone_raider_falls_in_three_or_four_shots():
-    for seed in range(20):  # 160 hp: 60 +-20% a shot
+def test_a_lone_raider_falls_in_two_or_three_shots():
+    for seed in range(20):  # 160 hp: 90 +-20% a shot
         g = game()
         g.rng = random.Random(seed)
         g.units = {1: unit(1, "raider", 1, C.CASTLE_X[0] + 150, C.CASTLE_Y)}
-        assert shots_to_clear(g) in (3, 4)
+        assert shots_to_clear(g) in (2, 3)
 
 
 def test_no_splash_a_unit_30_from_the_target_takes_nothing():

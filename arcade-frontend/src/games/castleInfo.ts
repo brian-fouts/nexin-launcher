@@ -91,7 +91,7 @@ export function buildingText(k: string, b: BuildingSpec, u: UnitSpec | null, ctx
 /** castle.py CASTLE_GUN (the server sends it as `gun`, its bounty share as `gun_bounty`, a unit kill's share as
  *  `bounty_scale`; these mirror it). */
 export interface GunSpec { dmg: number; splash?: number }
-export const CASTLE_GUN: GunSpec = { dmg: 60, splash: 0 }; // feedback 2026-12-19 trench fix (920d762a): no splash
+export const CASTLE_GUN: GunSpec = { dmg: 90, splash: 0 }; // feedback 2026-12-19 trench fix (920d762a): no splash
 export const GUN_BOUNTY = 0.5;
 export const BOUNTY_SCALE = 1.0;
 

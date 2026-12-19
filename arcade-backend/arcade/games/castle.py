@@ -276,9 +276,9 @@ SHRINE = dict(range=150, heal=10)
 # capacity at its gate is what stops a small surplus from snowballing into a 45 s siege. 30 dmg / 1.2 s single target
 # (25 dps, 0.08 Grunts/s) -> 120 dmg / 1.0 s with a 60 splash on the target's domain (~360 hp/s at a 3-unit clump)
 # feedback 2026-12-19 "Step 2 finding: the walking-pace trench" (game-designer, 920d762a): at walking pace the attacker
-# never clumps, so the splash goes and the single-target damage rises: 60 dmg / 1.0 s, no splash (2.4x the 25 dps
+# never clumps, so the splash goes and the single-target damage rises: 60 dmg / 1.0 s, no splash (2.4x the 25 dps Verifier round 1 (2026-12-19): median 5.5 min < 6 -> 90 dmg per the brief rule.
 # baseline; expected median ~7.5 min)
-CASTLE_GUN = dict(dmg=60, range=300, cd=1.0, atk="normal", splash=0)
+CASTLE_GUN = dict(dmg=90, range=300, cd=1.0, atk="normal", splash=0)
 # its kills pay this share of the bounty (x level_mult) to the castle's team, split evenly (remainder to the first
 # seat): the side being pushed earns from failed pushes (the comeback lever)
 GUN_BOUNTY = 0.5
