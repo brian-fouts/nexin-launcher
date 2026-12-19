@@ -1160,7 +1160,8 @@ sounds, no synthesized/MIDI/oscillator SFX); the replacement sounds will be revi
 **Goal:** the owner hears every sound a game can make on one live page, sees which ones are waiting for his OK and
 which are marked for replacement, and gives feedback on a sound right beside it.
 
-**Owner answers so far:** none needed. What's next bullet (Nexin) "Sounds page to hear and review" is already in
+**Owner answers so far:** none needed. **CTO requirements:** [tech/sounds-page.md](tech/sounds-page.md) S1-S6,
+B1-B4, C1-C4, M1-M5, X1-X3 (cto 2026-12-19, round 1 folded in below). What's next bullet (Nexin) "Sounds page to hear and review" is already in
 `updatesData.ts`; the deploy that ships the page moves it to `new`.
 
 ### How sounds are made today (checked on origin/main 2026-12-19)
@@ -1183,21 +1184,29 @@ which are marked for replacement, and gives feedback on a sound right beside it.
 
 ### Design *(design choice)*
 
-- **Data:** `matchmaker-frontend/src/pages/soundsLogic.ts`: `SOUNDS: { id, file, host: 'arcade'|'towerdefense'|
-  'holdem', games: string[], name, usedFor, source, review?: string[], replace?: string }[]`, pure helpers
+- **Data (C4, B2):** `matchmaker-frontend/src/pages/sounds.json` holds `SOUNDS: { id, file, host: 'arcade'|
+  'towerdefense'|'holdem', games: string[], name, usedFor, source, hash, review?: string[], replace?: string }[]`
+  (`hash` = first 8 hex of the file's sha256, S6), so node reads it with no build; `soundsLogic.ts` imports it,
+  adds types and pure helpers
   `groupByGame` (every game a sound is used in lists it; flagged first, then to-be-replaced, then by name),
-  `soundUrl` (reuses `gameOrigin` from terrainFrames.ts: `https://<host>.loki-console.com/sfx/<file>.mp3`, local
-  dev ports otherwise), `soundFromQuery` (`?sound=<id>` deep link), `artRef` (page `sounds`, item = id).
-- **Page:** `pages/Sounds.tsx`, route `/sounds`, nav item "Sounds" right after Effects. Same `mng` layout and CSS:
+  `soundUrl` (live `https://<host>.loki-console.com/sfx/<file>.mp3?v=<hash>`; local dev from a fixed per-host
+  port map, because `gameOrigin` falls back to 5300 for every game, S5, S6; the host comes only from the fixed
+  three-host table, never from the query or data at runtime, X2), `soundFromQuery` (`?sound=<id>` used only if the
+  id is in `SOUNDS`, X1), `artRef` (page `sounds`, item = id). ~144 entries <= 12 KB gzip; no mp3 imported or
+  copied into matchmaker-frontend (B2, B4).
+- **Page:** `pages/Sounds.tsx`, a `lazy()` route `/sounds` like Menagerie (main bundle +< 1 KB gzip, B1; DOM only,
+  no render loop, B3), nav item "Sounds" right after Effects. Same `mng` layout and CSS:
   side list grouped by game (Checkers and Of Fire and Fang show "No sounds yet"), each row a play/stop button, name,
   what it is for, source/licence line, `Review` flag + `ReviewNote` bullets (reused from `ReviewNote.tsx`), a
-  "To be replaced" tag with its reason. One sound plays at a time (a plain `<audio>` element, no CORS needed); a
-  failed load shows "Could not load" in the row. "Feedback on this" (`ArtFeedback`) at the bottom of the side column.
+  "To be replaced" tag with its reason. Playback (S1-S4): one shared `<audio preload="none">`, no `crossorigin`
+  attribute, no Web Audio, no `fetch()` (Tower Defense and Hold'em send no CORS headers); zero `/sfx/` requests on
+  page load; play sets `src` and calls `play()`; on end, a second play or unmount it pauses and clears `src`. An
+  `error` event or rejected `play()` shows "Could not load" in that row only, never an unhandled rejection. "Feedback on this" (`ArtFeedback`) at the bottom of the side column.
 - **OK flow (reused):** the owner listens live and OKs (in chat or by "Feedback on this" -> `scripts/feedback.sh`);
   the agent deletes the entry's `review:` in `soundsLogic.ts`, updates the pinned list in the test, deploys
   matchmaker-frontend. Every new or changed sound file gets a `review:` entry in the same commit that adds it.
-- **Backend:** art feedback accepts page `sounds` (`FEEDBACK_ART_PAGES`, check-constraint migration, `feedback`
-  command link `/sounds`).
+- **Backend (M1-M5, X3):** art feedback accepts page `sounds` (`FEEDBACK_ART_PAGES`, check-constraint migration,
+  `feedback` command link `/sounds?sound=<id>`). Same auth, rate limits and caps; no new endpoint, CORS or dependency.
 
 ### Steps
 
@@ -1206,18 +1215,27 @@ which are marked for replacement, and gives feedback on a sound right beside it.
    Writes the table into docs/art/sounds.md (new). Files missing from CREDITS are listed as a finding. No code.
 2. **game-dev, matchmaker-backend: art page `sounds`.** `api/models.py` `FEEDBACK_ART_PAGES`, migration widening
    `api_feedback_art_page_valid`, `feedback.py` page link. Tests: `test_v2_feedback.py` (a `sounds` art feedback is
-   accepted, an unknown page still 400), `test_feedback_command.py` (link `/sounds`). Deploy matchmaker-backend.
-3. **game-dev, -: sound catalogue + consistency check.** `soundsLogic.ts` filled from step 1, `soundsLogic.test.ts`
-   (grouping, order, URLs per host, deep link, artRef, pinned list of flagged ids, every `replace` has a reason).
-   New `scripts/tests/test_sounds_catalog.mjs` (node, no Docker, < 2 s): every mp3 in every frontend's `public/sfx`
-   is in `SOUNDS` and every entry's file exists; every arcade `FILES` name is listed; each entry's file is named in
-   its folder's `CREDITS.txt`; the launcher's `harpy_shriek` stays byte-identical. Run it in `deploy.sh` before the
-   lock for the four frontends, like `test_shared_art.sh` (+ case in `test_deploy.sh`). Nothing to deploy yet.
+   accepted, an unknown page still 400, unauthenticated 401/403, M4/M5), `test_feedback_command.py` (link
+   `/sounds?sound=<id>`, M5). Migration (M1, M2): next number, widen-only (drop + re-add the constraint with
+   `sounds`), reversible; `makemigrations --check --dry-run` clean; a test that the migration's choices equal
+   `FEEDBACK_ART_PAGES`. Before deploying, confirm a Postgres backup from the last 24 h (M3). Deploy
+   matchmaker-backend; it must be live before step 4 (M3).
+3. **game-dev, -: sound catalogue + consistency check (C1-C4, S6).** `sounds.json` filled from step 1 (with `hash`),
+   `soundsLogic.ts` + `soundsLogic.test.ts` (grouping, order, URLs per host live and local, `?v=<hash>`, deep link
+   ignores unknown ids, artRef, pinned list of flagged ids, every `replace` has a reason). New
+   `scripts/tests/test_sounds_catalog.mjs` (node, no Docker/network/npm deps, < 2 s, C1): every mp3 in every
+   frontend's `public/sfx` is in `SOUNDS` and every entry's file exists; every arcade `FILES` name is listed; each
+   file named in its folder's `CREDITS.txt`; `harpy_shriek` byte-identical; ids unique; game names from a known
+   list; hash matches the file; reports every mismatch, not just the first (C2). Run in `deploy.sh` before the lock
+   for the four frontends, like `test_shared_art.sh`, + case in `test_deploy.sh` (C3). Nothing to deploy yet.
 4. **game-dev, matchmaker-frontend: Sounds page live.** `Sounds.tsx`, route + nav in `App.tsx`, `artRef.ts`
    `ART_PAGES` += `sounds`. Tests: `Sounds.test.tsx` (every game group renders; play sets the `<audio>` src to the
    right URL and a second play stops the first; flagged rows show `Review` + bullets in the side list; a
-   to-be-replaced row shows its reason; removing `review` removes the flag; feedback block sits in the side column),
-   `artRef.test.ts`. Move "Sounds page to hear and review" to Nexin `new` under the deploy date in `updatesData.ts`
+   to-be-replaced row shows its reason; removing `review` removes the flag; feedback block sits in the side column;
+   S1 no `/sfx/` request and no `src` on load; S2 one `<audio preload="none">`, no `crossorigin`, `src` cleared on
+   end/second play/unmount; S4 error event and rejected `play()` mark only that row, no unhandled rejection; X1
+   `?sound=` with an unknown id opens the default; X2 every URL's host is one of the three), `artRef.test.ts`,
+   App route test (Sounds is lazy, B1). Check B1/B2 sizes in the build output. Move "Sounds page to hear and review" to Nexin `new` under the deploy date in `updatesData.ts`
    (+ its test). Deploy matchmaker-frontend (after step 2).
 5. **art-director, -: review flow docs.** docs/art/README.md "Sounds made for Nexin": every new sound is added to
    `soundsLogic.ts` with `review:` and deployed for the owner to hear on /sounds; OK -> remove flag + deploy. The
