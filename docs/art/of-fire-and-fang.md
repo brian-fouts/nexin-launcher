@@ -3239,6 +3239,15 @@ Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r2/`.
 - **arm-bow icon: PASS.** At 52 px (`/Users/bfouts/nexin-review/fang-arm-icons/ad-review/hud-52px-2x-r2.png`) the
   limbs read as light ash wood, the string is a clear pale line and the arrow crosses it; it now matches the axe haft
   and sits with sword, axe and pike as one set.
+
+**Vampire lie-down round 3 ruling (art-director, 2026-12-19, c0ffeabf): PASS (pending owner motion check).** Local
+build, staged `arms/r3-stage-matchmaker` (hash matches art.lock), muted Chrome, front/side/game, frames 0.53-2.47 s
+one by one. Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r3/`.
+- He stands with relaxed arms, bends, and settles into the crouch with each clawed hand over its own knee. Then the
+  near hand reaches for the ground as he tips onto his side. The hands never meet or interlace in any view.
+- Both blends (0.9-1.2 s into the knees, about 2.0-2.2 s back to the clip) are continuous, with no pop.
+- Worst flaw: the crouch holds almost still for ~0.7 s (1.2-1.9 s). That comes from the source clip's timing; it is
+  acceptable, not polish to chase now.
 - **Round 3 (AD ccbcea66 lie-down fail, built):** `lie-down` only, the same four rotation tracks (`LeftArm`,
   `RightArm`, `LeftForeArm`, `RightForeArm`) in both files; get-up and every other clip unchanged.
   - 0-0.9 s: the idle aim at weight 1 (mean over 0-0.4 s).
