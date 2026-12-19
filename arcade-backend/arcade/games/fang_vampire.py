@@ -81,6 +81,8 @@ FEEDING, DRAGGING, COVERING, SLEEPING = 30, 31, 32, 33
 DRAINED, SINKING = 35, 36  # a body: drained (the pale look), sinking under the cover
 SINKING_DRAINED = 37  # a drained body sinking (verifier round 3: only a drained body wears the pale look)
 ATTACKING = 9
+SWINGING = 5  # N17b: a pike's swing over the area in front (attack_pike_swing); < 10, so it moves / idles like ATTACKING
+STRIKING = (ATTACKING, SWINGING)
 
 # --- N15 wings (one stage, owner 2026-12-19: S1 L3-6 `fang-vampire`, S3 L7-8 `fang-vampire-s3` with strike, sweep, guard)
 WINGS_LIVE = False  # W4: real matches keep the wings off until the W3b clips land; the `wings` dev scenario turns them on
@@ -443,18 +445,18 @@ class VampireCore:
     def _foes(self, u):
         """Living enemies u may strike: ones it sees (humans: by `detects`, so never a concealed vampire), plus herd
         animals for a vampire (its food)."""
-        out = []
-        for x in self.near(u.x, u.y, LEASH_R):
-            if not x.alive or x.side == u.side or x is u:
-                continue
-            if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)) and \
-                    not (u.side == self.HUMANS_SIDE and x.kind == self.CREATURE):  # humans fight wild beasts too
-                continue
-            if x.post is not None:
-                continue  # N15 (claws too): a posted archer stands 8 m up its tower, out of any blow's reach
-            if self.sees(u, x) or self.revealed(u, x):
-                out.append(x)
-        return out
+        return [x for x in self.near(u.x, u.y, LEASH_R) if self.is_foe(u, x)]
+
+    def is_foe(self, u, x):
+        """x is a living enemy u may strike (the `_foes` rule, one unit)."""
+        if not x.alive or x.side == u.side or x is u:
+            return False
+        if x.side == self.WILD_SIDE and not (u.kind == self.VAMPIRE and x.kind in (self.STAG, self.HIND)) and \
+                not (u.side == self.HUMANS_SIDE and x.kind == self.CREATURE):  # humans fight wild beasts too
+            return False
+        if x.post is not None:
+            return False  # N15 (claws too): a posted archer stands 8 m up its tower, out of any blow's reach
+        return self.sees(u, x) or self.revealed(u, x)
 
     def reach_blocked(self, u, t) -> bool:
         """N15 (wings and claws, no number changes): a blow never reaches a posted archer (or comes from one), nor
@@ -1011,7 +1013,7 @@ class VampireCore:
         if t is None or not t.alive or math.hypot(t.x - u.x, t.y - u.y) > LEASH_R or \
                 not (self.sees(u, t) or self.revealed(u, t)):
             u.target = None
-            if u.state == ATTACKING:
+            if u.state in STRIKING:
                 u.state = 0
             return
         d = math.hypot(t.x - u.x, t.y - u.y)
@@ -1036,14 +1038,62 @@ class VampireCore:
                 if ai:
                     u.target = None  # bots and beasts give it up and pick again (never claw at the wall)
                     u.mx = u.my = 0.0
-                    if u.state == ATTACKING:
+                    if u.state in STRIKING:
                         u.state = 0
                 return
             u.strike_end = self.t + self.strike_window(u) * f
             u.a = math.degrees(math.atan2(t.y - u.y, t.x - u.x))
-            self.hurt(t, self.blow_dmg(u, t), u)
+            hits = self.swing_targets(u, t) if u.kind == self.SOLDIER and u.w == "pike" else None
+            u.swing = hits is not None
+            if hits is None:
+                self.hurt(t, self.blow_dmg(u, t), u)
+            else:  # N17b: one blow event, every foe in the arc hit on this tick, once each
+                u.next_strike = self.t + fang_village.WEAPONS["pike"]["swing_every"] * f
+                for x in hits:
+                    if x.alive:
+                        self.hurt(x, self.swing_dmg(u, x), u)
         if self.t < getattr(u, "strike_end", 0) and u.state < 10:
-            u.state = ATTACKING
+            u.state = SWINGING if u.swing else ATTACKING
+
+    def swing_targets(self, u, t):
+        """N17b (cto C1, C2): on a pike's blow tick, the foes its swing hits, or None to thrust. The arc (120 deg) is
+        centred on the target t (in reach, not walled off: checked by the caller); candidates are the foes a thrust
+        may hit (`is_foe`), from one grid query of the pike's reach, tested by a dot product against cos(arc / 2). The swing is
+        chosen when >= SWING_MIN of them stand in the arc; `reach_blocked` runs only for in-arc ones, nearest first,
+        until SWING_MAX (t first: a player's chosen target is always among the hit)."""
+        reach = fang_village.WEAPONS["pike"]["reach"]
+        fx, fy = t.x - u.x, t.y - u.y
+        d = math.hypot(fx, fy)
+        if d > 1e-9:
+            fx, fy = fx / d, fy / d
+        else:
+            a = math.radians(u.a)
+            fx, fy = math.cos(a), math.sin(a)
+        r2, cos = reach * reach, fang_village.SWING_COS
+        arc = []
+        side, ux, uy, sqrt = u.side, u.x, u.y, math.sqrt
+        for x in self.near(ux, uy, reach):  # the grid cells the reach touches; geometry first, then the foe rule
+            ex, ey = x.x - ux, x.y - uy
+            dd = ex * ex + ey * ey
+            if dd > r2 or x.side == side or x is t:
+                continue
+            if ex * fx + ey * fy >= cos * sqrt(dd) and self.is_foe(u, x):
+                arc.append((dd, x.uid, x))
+        if len(arc) + 1 < fang_village.SWING_MIN:
+            return None
+        arc.sort(key=lambda e: (e[0], e[1]))
+        hits = [t]
+        for _dd, _uid, x in arc:
+            if not self.reach_blocked(u, x):
+                hits.append(x)
+                if len(hits) == fang_village.SWING_MAX:
+                    break
+        return hits if len(hits) >= fang_village.SWING_MIN else None
+
+    def swing_dmg(self, u, t):
+        """One swing's hit on t: `swing_blow` (4), x `beast` (2) on a bear, boar or wolf as the thrust (N17b rule 1)."""
+        p = fang_village.WEAPONS["pike"]
+        return p["swing_blow"] * (p["beast"] if t.kind == self.CREATURE else 1.0)
 
     def strike_window(self, u):
         """Seconds u shows ATTACKING after a blow: a soldier's weapon window (N17 clip), else 0.6."""

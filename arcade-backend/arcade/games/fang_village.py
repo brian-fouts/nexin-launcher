@@ -168,8 +168,16 @@ WEAPONS = {
     "axe": {"blow": 14, "every": 2.0, "first": 2.0, "reach": 2.0, "stop": 2.0, "guard": 1.0, "beast": 1.0,
             "window": 1.2, "code": 11, "cost": {"wood": 10, "stone": 5}},
     "pike": {"blow": 5, "every": 1.0, "first": 1.0, "reach": 3.0, "stop": 2.8, "guard": 1.0, "beast": 2.0,
-             "window": 0.6, "code": 12, "cost": {"wood": 20}},
+             "window": 0.6, "code": 12, "cost": {"wood": 20},
+             # N17b pike swing (game-designer 2026-12-19; cto C3): `swing_blow` per foe hit (x `beast` as the thrust),
+             # `swing_every` s to the next blow (= every: one next_strike), `arc` deg centred on the target, the clip's
+             # contact `swing_contact` s in (attack_pike_swing, 1.0 s; the client's WEAPON_TIMING mirrors these)
+             "swing_blow": 4, "swing_every": 1.0, "arc": 120.0, "swing_contact": 0.45},
 }
+# N17b: a pike swings (instead of a thrust) when at least SWING_MIN foes stand in its arc on the blow tick, and hits at
+# most SWING_MAX of them, nearest first (cto C1 tick bound); SWING_COS = cos(arc / 2), so the arc test is a dot product
+SWING_MIN, SWING_MAX = 2, 6
+SWING_COS = math.cos(math.radians(WEAPONS["pike"]["arc"] / 2))
 WEAPON_OF_CODE = {w["code"]: k for k, w in WEAPONS.items()}
 ARM_S = LOAD_S  # N17: taking up a weapon at the storehouse door (x f)
 NO_STOREHOUSE = REFUSALS["no_storehouse"]

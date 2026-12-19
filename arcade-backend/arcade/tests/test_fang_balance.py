@@ -514,6 +514,161 @@ def test_n17_storm_and_counter_matrix_with_weapons_keep_every_winner():  # Done 
     assert {k: w for k, (w, _x) in m.items()} == {k: w for k, (w, _x) in counter_matrix().items()}
 
 
+# ------------------------------------------------------------------------------- N17b: the pike swing (multi-foe)
+def n17b_fight(foes, squad, swing=True, bows_from=None, order=None, immortal=False):
+    """N17b model (docs/arcade/of-fire-and-fang.md N17b): the N17 model with several foes. `foes` [(hp, d, beast)];
+    every foe bites / claws from 1 s each second, keeps the soldier it kills in the fewest blows (ties: lowest index)
+    until it dies; bows and thrusters focus foes in `order`; a pike with `swing` hits every living foe (at most
+    SWING_MAX) for swing_blow (x beast) when >= SWING_MIN are alive (all foes in reach), else thrusts. Simultaneous
+    blows all land. `immortal`: the soldiers never die (the n = 1..4 table counts damage taken).
+    Returns (("W", t, lost) or ("L", share of all foe hp dealt), damage taken, first kill t)."""
+    bows_from = FIRST_ARROW if bows_from is None else bows_from
+    order = list(range(len(foes))) if order is None else list(order)
+    P = fv.WEAPONS["pike"]
+    hps = [float(fv.SOLDIER_HP)] * len(squad)
+    fh = [float(h) for h, _d, _b in foes]
+    guard = [fv.WEAPONS[w]["guard"] for w in squad]
+    ev = collections.defaultdict(list)
+    end = 60.0
+    for i, w in enumerate(squad):
+        s = fv.WEAPONS[w]
+        t = bows_from if w == "bow" else s["first"]
+        while t <= end:
+            ev[round(t, 3)].append(i)
+            t += s["every"]
+    for k in range(1, int(end) + 1):
+        ev.setdefault(float(k), [])
+    tg = [None] * len(foes)
+    taken, first_kill = 0.0, None
+
+    def pick(j):
+        alive = [i for i in range(len(squad)) if hps[i] > 0 or immortal]
+        return min(alive, key=lambda i: (math.ceil(hps[i] / (foes[j][1] * guard[i]) - 1e-9), i)) if alive else None
+
+    for t in sorted(ev):
+        live = [j for j in range(len(foes)) if fh[j] > 0]
+        focus = next((j for j in order if fh[j] > 0), None)
+        dmg, hit = [0.0] * len(foes), [0.0] * len(squad)
+        for i in ev[t]:
+            if hps[i] <= 0 and not immortal:
+                continue
+            w = squad[i]
+            s = fv.WEAPONS[w]
+            if w == "pike" and swing and len(live) >= fv.SWING_MIN:
+                for j in live[:fv.SWING_MAX]:
+                    dmg[j] += P["swing_blow"] * (s["beast"] if foes[j][2] else 1.0)
+            elif focus is not None:
+                dmg[focus] += s["blow"] * (fv.HIT_STILL if w == "bow" else 1.0) * (s["beast"] if foes[focus][2] else 1.0)
+        if t == int(t) and t >= 1:
+            for j in live:
+                if tg[j] is None or (hps[tg[j]] <= 0 and not immortal):
+                    tg[j] = pick(j)
+                if tg[j] is not None:
+                    hit[tg[j]] += foes[j][1] * guard[tg[j]]
+        for i in range(len(squad)):
+            hps[i] -= hit[i]
+            taken += hit[i]
+        for j in range(len(foes)):
+            fh[j] -= dmg[j]
+            if fh[j] <= 0 < fh[j] + dmg[j] and first_kill is None:
+                first_kill = t
+        if all(x <= 0 for x in fh):
+            return ("W", t, 0 if immortal else sum(1 for x in hps if x <= 0)), taken, first_kill
+        if not immortal and all(x <= 0 for x in hps):
+            break
+    dealt = sum(min(h, h - max(x, 0.0)) for (h, _d, _b), x in zip(foes, fh))
+    return ("L", dealt / sum(h for h, _d, _b in foes)), taken, first_kill
+
+
+def n17b_best(foes, squad, swing=True, bows_from=None):
+    """Best focus order per weapon (every order of the foes tried, the best result kept)."""
+    import itertools
+    return max((n17b_fight(foes, squad, swing, bows_from, order)[0] for order in itertools.permutations(range(len(foes)))),
+               key=score)
+
+
+def n17b_rows():
+    """N17b rows 11-12 and the two check rows: per weapon (2 of X), the pike with and without its swing."""
+    from arcade.games.fang_creatures import SPECIES
+    wolf = (SPECIES["wolf"]["hp"], SPECIES["wolf"]["dps"], True)
+    boar = (SPECIES["boar"]["hp"], SPECIES["boar"]["dps"], True)
+
+    def vamp(L):
+        return (vamp_hp(L, 1), vampire_damage(L), False)
+
+    situations = {11: ([wolf, wolf], [], None), 12: ([vamp(3), wolf, wolf], ["bow", "bow"], 0.0),
+                  "L3 boar": ([vamp(3), boar, wolf], ["bow", "bow"], 0.0), "L5": ([vamp(5), wolf, wolf], ["bow", "bow"], 0.0)}
+    out = {}
+    for k, (foes, bows, bf) in situations.items():
+        r = {w: n17b_best(foes, bows + [w, w], swing=False, bows_from=bf) for w in ("sword", "axe", "pike")}
+        r["pike swing"] = n17b_best(foes, bows + ["pike", "pike"], swing=True, bows_from=bf)
+        if k == 12:
+            r["4 bows"] = n17b_best(foes, ["bow"] * 4, bows_from=bf)
+        out[k] = r
+    return out
+
+
+def test_n17b_swing_constants_and_the_threshold_math():  # Done means 1; N17b table
+    P = fv.WEAPONS["pike"]
+    assert (P["swing_blow"], P["swing_every"], P["arc"], P["swing_contact"]) == (4, 1.0, 120.0, 0.45)
+    assert "swing_first" not in P and P["swing_every"] == P["every"]  # one cadence, one next_strike (C3)
+    assert (fv.SWING_MIN, fv.SWING_MAX) == (2, 6) and fv.SWING_COS == pytest.approx(0.5)
+    # b / e >= 2p / (n + 1): the swing is no worse than a focused thrust from n = 2 (4 >= 3.33), never at n = 1 (4 < 5)
+    b, e, p = P["swing_blow"], P["swing_every"], P["blow"]
+    ratio = {n: round((n * e / b) / (n * (n + 1) / 2 / p), 2) for n in (1, 2, 3, 4)}
+    print(f"\nN17b swing / thrust foe-seconds: {ratio}")
+    assert ratio == {1: 1.25, 2: 0.83, 3: 0.62, 4: 0.5}
+
+
+def test_n17b_one_pike_vs_n_wolves_table():  # Done means 3: thrust vs swing, n = 1..4
+    from arcade.games.fang_creatures import SPECIES
+    wolf = (SPECIES["wolf"]["hp"], SPECIES["wolf"]["dps"], True)
+    rows = {}
+    for n in (1, 2, 3, 4):
+        th, th_taken, th_first = n17b_fight([wolf] * n, ["pike"], swing=False, immortal=True)
+        sw, sw_taken, sw_first = n17b_fight([wolf] * n, ["pike"], swing=True, immortal=True)
+        rows[n] = ((th_first, th[1], th_taken), (sw_first, sw[1], sw_taken))
+    print("\nN17b one pike vs n wolves (first kill s / all dead s / damage taken), thrust | swing:")
+    for n, (th, sw) in rows.items():
+        print(f"  n={n}: {th[0]:g} / {th[1]:g} / {th[2]:g} | {sw[0]:g} / {sw[1]:g} / {sw[2]:g}")
+    assert rows == {1: ((6, 6, 42), (6, 6, 42)),  # one foe: the swing is never chosen (threshold 2)
+                    2: ((6, 12, 126), (8, 8, 112)), 3: ((6, 18, 252), (8, 8, 168)), 4: ((6, 24, 420), (8, 8, 224))}
+    # a swing forced at n = 1 (8 blows of 8) would take more than the thrust: one foe always gets the thrust
+    one = 1 + (math.ceil(wolf[0] / (2 * fv.WEAPONS["pike"]["swing_blow"])) - 1) * 1.0
+    assert one * wolf[1] == 56 > rows[1][0][2]
+    for n in (2, 3, 4):
+        assert rows[n][1][2] < rows[n][0][2]
+
+
+def test_n17b_rows_11_12_and_the_checks():  # Done means 3
+    r = n17b_rows()
+    print("\nN17b rows (sword | axe | pike thrust | pike swing):")
+    for k, rs in r.items():
+        print(f"  {k}: " + " | ".join(f"{w} {fmt(x)}" for w, x in rs.items()))
+    got = {k: {w: fmt(x) for w, x in rs.items()} for k, rs in r.items()}
+    assert got[11] == {"sword": "L 95%", "axe": "L 73%", "pike": "W 7 s -1", "pike swing": "W 4 s -1"}
+    assert got[12] == {"sword": "L 60%", "axe": "L 59%", "pike": "L 69%", "pike swing": "W 8 s -3", "4 bows": "L 47%"}
+    assert got["L5"] == {"sword": "L 48%", "axe": "L 53%", "pike": "L 55%", "pike swing": "L 86%"}
+    # check row L3 vampire + boar + wolf: the design table (sword 45%, pike thrust 56%) used one focus order per cell;
+    # best order per weapon gives sword 47%, pike thrust 59%. Its point holds either way: every weapon loses, the
+    # swinging pikes deal the most (93%)
+    assert got["L3 boar"]["pike swing"] == "L 93%" and got["L3 boar"]["axe"] == "L 47%"
+    assert all(x[0] == "L" for x in r["L3 boar"].values())
+    assert max(r["L3 boar"], key=lambda w: score(r["L3 boar"][w])) == "pike swing"
+
+
+def test_n17b_choice_viability_12_rows_each_weapon_best_somewhere_pike_at_most_4():  # Done means 3
+    v = n17_viability()  # rows 1-10, unchanged by the swing (one foe in the arc = the thrust)
+    r = n17b_rows()
+    for k in (11, 12):
+        v[k] = "pike" if score(r[k]["pike swing"]) > max(score(r[k][w]) for w in ("sword", "axe")) else \
+            max(("sword", "axe"), key=lambda w: score(r[k][w]))
+    print(f"\nN17b choice viability: {v}")
+    assert v[11] == v[12] == "pike"
+    counts = collections.Counter(v.values())
+    assert set(counts) == set(fv.WEAPONS) and counts["pike"] <= 4 and max(counts.values()) <= 4
+
+
 @pytest.mark.parametrize("h,v", MIXES)
 def test_n17_start_kit_puts_a_bow_on_every_planned_tower_in_every_mix(h, v):  # Done means 3
     g = seat_game(h, v)

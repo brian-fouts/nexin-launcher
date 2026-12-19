@@ -108,7 +108,7 @@ class Unit:
         self.hp = self.max = hp
         self.pid = pid
         self.mx = self.my = 0.0
-        self.state = 0  # 0 idle, 1 moving, 3 grazing, 4 dead (the view's codes)
+        self.state = 0  # 0 idle, 1 moving, 3 grazing, 4 dead, 5 a pike swing (N17b), 9 attacking (the view's codes)
         self.alive = True
         self.home = (float(x), float(y), 0.0)  # wander centre and radius (herds, bots, stand-ins)
         self.goal = None
@@ -181,6 +181,7 @@ class Unit:
         self.drag_v = 0.0  # vampires: actual drag speed last tick, m per game second (F6 clip rate)
         self.hrow = None  # CL3: the row humans last saw of this body untouched (a concealed vampire works on it)
         self.w = "bow" if kind == SOLDIER else None  # N17: a soldier's one weapon (fang_village.WEAPONS)
+        self.swing = False  # N17b: its last blow was a pike swing (the row shows SWINGING over the window, not ATTACKING)
         self.fol_n = 0  # N17: when it last began to follow (the Arm row arms the newest follower)
         # N15 wings (vampires, W4): look stage (1 = S1, 3 = S3 at L7+), the strike / sweep cooldown ends, the hits due
         # [(land t, "wing" | "sweep", target uid)], the wing clip shown until wing_end, the guard's rest end, counts

@@ -1730,6 +1730,27 @@ sweeps when 2+ foes are in front". No new summary or coach line (not asked); "be
 4. Bot test: pike threat weight 5 and ARM_PIKES 2 unchanged.
 5. vitest: the pike tooltip carries the swing line and renders in the Build popover only.
 
+**N17b built (game-dev, 2026-12-19, branch `work/soldier-f10`, waiting on the soldier art pack; not deployed).**
+- Server: `WEAPONS.pike` gains `swing_blow` 4, `swing_every` 1.0, `arc` 120, `swing_contact` 0.45 (no `swing_first`);
+  `SWING_MIN` 2, `SWING_MAX` 6, `SWING_COS` = cos 60. `_strike` asks `swing_targets` only on a pike's blow tick (C2):
+  one grid query of the 3 m reach, distance and dot product first, then the foe rule (`is_foe`, the `_foes` rule for one
+  unit), `reach_blocked` only for in-arc foes, nearest first, the target always among the hit (rule 3). Each hit through
+  `hurt` once (x2 vs beasts, 4 on the vampire). One `next_strike` / `strike_end`; `Unit.swing` says which clip the
+  window shows.
+- Wire: row state 5 = `SWINGING` (below 10, so it moves and idles like ATTACKING 9); no new key, rows stay 7 ints.
+  Client: state 5 -> `attack_swing` (graph state in the shared animGraph, once from idle like attack) -> the soldier's
+  `attack_pike_swing`, falling back to `attack_pike` until the art is packed; the thrust's own blow sound; the Arm row
+  tooltip "Pike: reach 3 m, double damage to beasts; sweeps when 2+ foes are in front" (the shop tip strip only;
+  "double damage" kept from the live tooltip instead of "x2"). `WEAPON_TIMING.pike` carries the swing fields and
+  vitest reads them from `fang_village.py` (C6).
+- Numbers (Mac, load average ~20 during the runs): C1 one swing choice into 10 foes at 200 buildings 51-57 us
+  (budget 40, assert 80); C2 12 pikes x 20 ticks = 12 choices; C4 max-load tick, 12 pikes thrusting 5.90 ms vs
+  swinging 5.77 ms; C5 view bytes +0.00%. Pi day median: not measured (no deploy).
+- Balance (`test_fang_balance.py` n17b_*): the n = 1..4 table and rows 11-12 match the tables above exactly; the L5
+  check row matches; the L3 vampire + boar + wolf check row gives sword 47% and pike thrust 59% with the best focus
+  order per weapon (the table's 45% / 56% are other orders); every weapon still loses there and the swing still deals
+  the most (93%). Viability: pike best in 4 of 12 (rows 7, 8, 11, 12).
+
 **N16. Steerable drag** (owner 2026-12-18: "Make it steerable"; game-designer rules, math only). Replaces the fixed
 hide script (3 s straight drag toward the nest + 3 s cover). Times x f.
 - **Start:** `H` (the Hide tile, unchanged) on a body within 2 m (FEED_R), night only, not hidden, hands free. The
