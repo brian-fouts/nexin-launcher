@@ -12,10 +12,14 @@ class FakeCtx {
   state = "running";
   destination = {};
   constructor() { fake = this; }
-  createGain() { return { gain: { value: 1 }, connect: (x: any) => x }; }
+  gains: any[] = [];
+  /** a node whose connect() records where it goes (a chain to master is followed with `reaches`) */
+  node(extra: any) { const n: any = { ...extra, to: null, connect: (x: any) => { n.to = x; return x; }, disconnect: () => { n.to = null; } }; return n; }
+  createGain() { const g = this.node({ gain: { value: 1 } }); this.gains.push(g); return g; }
+  createStereoPanner() { return this.node({ pan: { value: 0 } }); }
   createBufferSource() {
-    const s: any = { buffer: null, playbackRate: { value: 1 }, connect: (x: any) => x, onended: null,
-      start: (when = 0) => started.push({ when, rate: s.playbackRate.value, buf: s.buffer.name }) };
+    const s: any = this.node({ buffer: null, loop: false, playbackRate: { value: 1 }, onended: null, stopped: 0,
+      start: (when = 0) => started.push({ when, rate: s.playbackRate.value, buf: s.buffer.name }), stop: () => { s.stopped++; } });
     sources.push(s);
     return s;
   }
@@ -101,5 +105,62 @@ describe("the throttle and the voice cap (CTO A2)", () => {
     expect(started[0].rate).toBe(1);
     expect(started[1].rate).toBeGreaterThanOrEqual(0.94);
     expect(started[1].rate).toBeLessThanOrEqual(1.06);
+  });
+});
+
+describe("loops and pan (CTO SW8, Of Fire and Fang step 11 task 3)", () => {
+  const reaches = (n: any, to: any) => { for (let i = 0; n && i < 6; i++, n = n.to) if (n === to) return true; return false; };
+  const shots = ["sk2_laser1", "sk2_laser2", "sk2_laser3", "sk2_ric", "sk2_seeker", "sk2_toss", "sk2_burst", "sk2_kill"];
+  const oneShots = () => started.filter((s) => s.buf !== "sk2_obelisk").length;
+  const endAll = () => { for (const s of sources.splice(0)) if (!s.loop) s.onended?.(); };
+
+  it("(a) with one audible loop 7 one-shots play and the 8th is dropped; after set(0) or stop() 8 play again", async () => {
+    const a = await ready();
+    const loop = a.loopVoice("sk2_obelisk")!;
+    loop.set(0.1);
+    for (const n of shots) a.play(n, { exact: true });
+    expect(oneShots()).toBe(7);
+    endAll(); started.length = 0; fake.currentTime += 1;
+    loop.set(0);
+    for (const n of shots) a.play(n, { exact: true });
+    expect(oneShots()).toBe(8);
+    endAll(); started.length = 0; fake.currentTime += 1;
+    loop.set(0.1);
+    loop.stop();
+    for (const n of shots) a.play(n, { exact: true });
+    expect(oneShots()).toBe(8);
+    endAll();
+  });
+
+  it("(b) a loop and a panned play reach master, which is gain 0 when muted; pan is clamped to +-1", async () => {
+    const a = await ready();
+    const master = fake.gains[0];
+    const loop = a.loopVoice("sk2_obelisk")!;
+    loop.set(0.2, 0.5);
+    const loopSrc = sources.find((s) => s.loop);
+    expect(reaches(loopSrc, master)).toBe(true);
+    a.play("sk2_toss", { exact: true, pan: 3 });
+    a.play("sk2_ric", { exact: true, pan: -3 });
+    const [p1, p2] = sources.filter((s) => !s.loop).map((s) => s.to.to); // source -> gain -> panner
+    expect([p1.pan.value, p2.pan.value]).toEqual([1, -1]);
+    expect(reaches(p1, master) && reaches(p2, master)).toBe(true);
+    a.setMuted(true);
+    expect(master.gain.value).toBe(0);
+    a.setMuted(false);
+    expect(master.gain.value).toBeGreaterThan(0);
+    loop.stop();
+    endAll();
+  });
+
+  it("(c) stop() twice leaves the loop slot count at 0", async () => {
+    const a = await ready();
+    const loop = a.loopVoice("sk2_obelisk")!;
+    loop.set(0.3);
+    expect(a.loopSlots()).toBe(1);
+    loop.stop(); loop.stop();
+    expect(a.loopSlots()).toBe(0);
+    loop.set(0.3); // a stopped loop stays silent and holds no slot
+    expect(a.loopSlots()).toBe(0);
+    endAll();
   });
 });

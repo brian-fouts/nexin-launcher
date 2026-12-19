@@ -24,6 +24,8 @@ export const MAX_VOICES = 8;
 let voices = 0;
 /** Loops sounding now (Fang's ambience, torches, burn, fire): together they take one voice slot (A2 "loops count once"). */
 let loopsOn = 0;
+/** Loops audible now, each counted (tests: together they hold one voice slot). */
+export const loopSlots = () => loopsOn;
 /** Sounds playing now (tests). */
 export const playing = () => voices;
 /** The audio context once a click or key unlocked it (null before): a game's own loader waits for it. */
