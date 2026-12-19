@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { CUT_FADE_S, CUT_MAX, TREE_KEEP_M, TREE_PIECES } from "../art/fangCutaway";
 import { Forest, buildBirch, buildOak, buildSpruce, pieceCyl, treePieces, type TreeSpot } from "../art/fangTrees";
@@ -117,7 +117,11 @@ describe("crowns never hide your hero", () => {
     const over = { kind: "oak" as const, x: 0, y: 0, z: 0, scale: 1, rot: 0 }; // the hero stands under it
     const between = { kind: "oak" as const, x: 0, y: 0, z: 6, scale: 1, rot: 0.7 };
     const aside = { kind: "oak" as const, x: 25, y: 0, z: 0, scale: 1, rot: 0 };
+    // built 100 ms of clock before the first frame (a young test worker: performance.now() under 1 s): the first
+    // frame must not count that as fade time (it did, and the 0.1 s check saw 0.8 on a fast machine)
+    const clock = vi.spyOn(performance, "now").mockReturnValue(900);
     const forest = new Forest(kits, [over, between, aside]);
+    clock.mockRestore();
     const [trunk, leaves] = forest.group.children as THREE.InstancedMesh[];
     expect(leaves.count).toBe(3); // no focus: every crown drawn, solid
     expect([0, 1, 2].every((n) => forest.cutOf("oak", n).every((v) => v === 0))).toBe(true);

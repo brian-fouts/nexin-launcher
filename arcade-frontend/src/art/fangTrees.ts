@@ -390,7 +390,7 @@ export class Forest {
       // (the far version's crossed quads would shadow themselves black: its baked crown already carries the shade)
       this.sets.push({ kind, trunk, leaves, far, spots: mine, pieces, hull: hullOf(pieces), fades: new Fades(TREE_PIECES * mine.length), data, tex, row, active: new Set(), mats })
     }
-    this.update(null, null, true)
+    this.relayout(null, null, 0) // not update(): its clock starts at the first frame (a fade never jumps a step)
   }
 
   /** The cut (0 solid .. 1 gone) of every piece of the `n`-th spot of `kind` (tests). */
