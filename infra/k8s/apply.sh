@@ -98,6 +98,8 @@ render_secrets() { # needs MM_ENV CK_ENV TD_ENV HE_ENV ARC_ENV ECR_ID ECR_KEY
 CI_ENV=circleci.env CI_RESOURCE_CLASS=brian-fouts/nexin-deploy
 ci_secrets() {
   local f args=()
+  # the namespace first: these Secrets are applied before the kustomization that also defines it
+  printf 'apiVersion: v1\nkind: Namespace\nmetadata:\n  name: circleci\n---\n'
   secret_yaml circleci circleci-runner-token "${CI_RESOURCE_CLASS//\//.}=$(env_get "$SECRETS_DIR/$CI_ENV" RUNNER_TOKEN)"
   for f in matchmaker.env checkers.env towerdefense.env holdem.env arcade.env "$CI_ENV" github-deploy-key; do
     [[ -f "$SECRETS_DIR/$f" ]] && args+=("--from-file=$f=$SECRETS_DIR/$f")

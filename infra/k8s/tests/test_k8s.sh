@@ -187,6 +187,7 @@ printf 'KEY\n' > "$SECRETS_DIR/github-deploy-key"; cp "$MM_ENV" "$SECRETS_DIR/ma
 render_secrets > "$T/sec2.yaml"
 ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(File.read(ARGV[0])).compact)' "$T/sec2.yaml" > "$T/sec2.json"
 dec2() { jq -r ".[] | select(.metadata.name == \"$1\") | .data[\"$2\"]" "$T/sec2.json" | base64 -d; }
+check "CI: the circleci namespace comes before its Secrets (first apply)" "Namespace/circleci" "$(jq -r '[.[] | select(.metadata.name == "circleci" or .metadata.namespace == "circleci")][0] | "\(.kind)/\(.metadata.name)"' "$T/sec2.json")"
 check "CI: runner token keyed by resource class ('/' -> '.')" rt "$(dec2 circleci-runner-token brian-fouts.nexin-deploy)"
 check "CI: deploy secret carries the env files, key and ECR pull key" \
   "circleci.env ecr-pull.env github-deploy-key matchmaker.env" "$(jq -r '.[] | select(.metadata.name == "nexin-deploy") | .data | keys | join(" ")' "$T/sec2.json")"
