@@ -530,6 +530,12 @@ def _vale_heights(world, n, village, towers, river, play):
     sp = world / (n - 1)
     out = []
     vx, vy = village
+    # the river only matters within `lim` of it: a segment counts only where its box grown by lim holds the point (a
+    # point outside every such box is >= lim away, so the result is the same as the full min; FM6 speed)
+    lim = river["width"] / 2 + 4
+    pts = river["pts"]
+    segs = [(*pts[i], *pts[i + 1]) for i in range(len(pts) - 1)]
+    boxes = [(min(a, c) - lim, min(b, d) - lim, max(a, c) + lim, max(b, d) + lim) for a, b, c, d in segs]
     for j in range(n):
         y = j * sp
         for i in range(n):
@@ -541,8 +547,9 @@ def _vale_heights(world, n, village, towers, river, play):
                 h = 4.0 * (1 - w) + h * w
             for tx, ty in towers:
                 h += 4.5 * math.exp(-((x - tx) ** 2 + (y - ty) ** 2) / (2 * 6.0 ** 2))
-            dr = _river_dist(river, x, y)
-            if dr < river["width"] / 2 + 4:
+            near = [g for g, (x0, y0, x1, y1) in zip(segs, boxes) if x0 <= x <= x1 and y0 <= y <= y1]
+            dr = min(_seg_dist(x, y, *g) for g in near) if near else math.inf
+            if dr < lim:
                 h -= 1.6 * (1 - max(0.0, dr - river["width"] / 2) / 4)
             edge = min(x, world - x, y, world - y)
             if edge < 12:  # far hills frame the border
@@ -1551,18 +1558,25 @@ def small_map_checks(m, nav, dist, layers, err, rep):
         err.append("FM5: a scenery row casts shade (tall boulders / ruins are map occluders until the bake reads rows)")
 
 
-def validate(m, buckets=None):
+VALIDATE_SECTIONS = ("shade", "lanes", "herds", "small", "budgets")
+
+
+def validate(m, buckets=None, only=None):
     """Check a map against M1-M5, the step 3 brief and SH10 (nest shade at every day bucket). Returns (errors,
     report): errors is a list of strings (empty = pass); report holds every measured number (walk times per speed,
     gaps and their buckets, bearings, budgets) for the review. `buckets` limits the shade checks to some buckets (a
-    test's modified map has no offline layer file, and computing all 72 takes ~10 s); None = all 72."""
+    test's modified map has no offline layer file, and computing all 72 takes ~10 s); None = all 72. `only` (tests,
+    FM6) runs just those of VALIDATE_SECTIONS on top of the cheap core (schema, nav, spawns, bands, resources, nest
+    spots): "shade" (SH10 layers and nest shade), "lanes", "herds", "small" (step 5 FM2-FM5), "budgets" (M5)."""
+    want = (lambda _s: True) if only is None else (lambda s_: s_ in only)
+    assert only is None or set(only) <= set(VALIDATE_SECTIONS), only
     err = []
     rep = {"map_id": m.get("id")}
     if not _schema(m, err):
         return err, rep
     nav = NavGrid(m)
     rep["nav"] = {"cell_m": nav.cell, "cells": nav.w * nav.h}
-    layers = shade_layers(m, err, buckets)
+    layers = shade_layers(m, err, buckets) if want("shade") else {}
     if nav.cell > RULES["nav_cell_max_m"] or nav.w * nav.h > RULES["nav_cells_max"]:
         err.append(f"I1/M5 nav grid {nav.w}x{nav.h} at {nav.cell} m over the cap")
     vil = m["village"]
@@ -1731,7 +1745,8 @@ def validate(m, buckets=None):
         cx = sum(s["x"] for s in a["spots"]) / len(a["spots"])
         cy = sum(s["y"] for s in a["spots"]) / len(a["spots"])
         bearings[a["id"]] = row["bearing"] = round(_bearing(vx, vy, cx, cy), 1)
-        area_shade(nav, layers, a, tier, row, err)  # SH10: nest shade, gaps and L1-2 cover at all 72 buckets
+        if want("shade"):
+            area_shade(nav, layers, a, tier, row, err)  # SH10: nest shade, gaps and L1-2 cover at all 72 buckets
         near_m = min((p["path_m"] for p in row["spots"]), default=math.inf)
         row["kills_per_night"] = round(kills_per_night(near_m), 2)  # N8: exposure limits kills now, not distance
         rep["areas"][a["id"]] = row
@@ -1750,7 +1765,7 @@ def validate(m, buckets=None):
     # of its spot up to the spot, its mouth row is reachable, and no occluder but the nest's own comes within
     # NEST_CLEAR of a lane or a nest's inside (a neighbour's wall, rubble or a linking rock in the way)
     rep["lanes"] = {}
-    for sid, rect in nest_lanes(areas).items():
+    for sid, rect in (nest_lanes(areas).items() if want("lanes") else ()):
         x0, y0, x1, y1 = rect
         sx = (x0 + x1) / 2
         runs = []
@@ -1781,7 +1796,7 @@ def validate(m, buckets=None):
         err.append(f"brief: {len(m['herds'])} herd zones < {RULES['herd_zones']}")
     spot_cells = {nav.cell_of(s["x"], s["y"]): a["id"] for a in areas for s in a["spots"]}
     rep["herds"] = []
-    for hd in m["herds"]:
+    for hd in (m["herds"] if want("herds") else ()):
         pm = reach(hd["x"], hd["y"], hd.get("r", 0))
         if pm == math.inf:
             err.append(f"M2 herd at ({hd['x']}, {hd['y']}) unreachable")
@@ -1807,7 +1822,10 @@ def validate(m, buckets=None):
                                 "s": band(f"{kind} den", pm, RULES["den_s"][kind])})
 
     # --- step 5: crossings, verbs, density, light, shade links (brief items 1-6, cto FM2-FM4) -------------------------
-    small_map_checks(m, nav, dist, layers, err, rep)
+    if want("small"):
+        small_map_checks(m, nav, dist, layers, err, rep)
+    if not want("budgets"):
+        return err, rep
 
     # M5 static budgets
     raw = export_json(m)

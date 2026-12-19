@@ -7,6 +7,7 @@ import statistics
 
 import platform
 import time
+import types
 import pytest
 
 from arcade import catalog
@@ -521,12 +522,31 @@ def test_building_sight_on_the_unit_grid_equals_the_plain_loop_and_costs_under_0
     mem.clear()
     g._side_sees_buildings(side, only=list(g.buildings.values()))  # every unit of the side, one by one
     assert grid == mem and 0 < len(mem) < len(g.buildings)
+    # the budget as work, not wall time (a loaded CI box can't turn it red): distance tests the grid pass runs
+    grid_n, plain_n = _hypot_count(lambda: g._side_sees_buildings(side)), \
+        _hypot_count(lambda: g._side_sees_buildings(side, only=list(g.buildings.values())))
+    print(f"\nfang building sight side {side}: {grid_n} distance tests (unit by unit: {plain_n})")
+    assert grid_n <= plain_n / 2 and grid_n <= 6 * len(g.buildings)
     ms = sorted(cpu_ms(lambda: g._side_sees_buildings(side)) for _ in range(15))
-    print(f"\nfang building sight side {side}: median {ms[7]:.3f} ms")
-    if platform.system() == "Darwin":
-        if ms[7] > 0.3:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
-            print(f"\nWARNING: building sight median ms {ms[7]} over its 0.3 budget (cto I2b)")
-        assert ms[7] <= 0.6
+    if ms[7] > 0.3:  # cto I2b: the time budget, reported only (the work bound above is the gate)
+        print(f"\nWARNING: building sight median ms {ms[7]:.3f} over its 0.3 budget (cto I2b)")
+
+
+def _hypot_count(fn):
+    """How many math.hypot calls fang's own code makes in fn() (its distance tests): a load-proof work measure."""
+    real, n = math.hypot, [0]
+
+    def hyp(*a):
+        n[0] += 1
+        return real(*a)
+    shim = types.SimpleNamespace(**{k: getattr(math, k) for k in dir(math) if not k.startswith("_")})
+    shim.hypot = hyp
+    fang.math = shim
+    try:
+        fn()
+    finally:
+        fang.math = math
+    return n[0]
 
 
 def test_view_sizes_at_max_load():  # N1

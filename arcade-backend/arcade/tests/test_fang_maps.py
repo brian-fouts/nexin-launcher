@@ -8,15 +8,20 @@ import pytest
 
 from arcade.games import fang_maps as F
 from arcade.games import fang_shade
-from arcade.tests.timing import best_of
+from arcade.tests.timing import cpu_ms
 
 VALE = F.MAPS[F.DEFAULT_MAP]
 SOME = (0, 18, 36, 54, 71)  # a modified map's shade checks run on these buckets (no offline layer file for it)
 
 
+_BASE_MS = []  # the module's one full validate (all 72 buckets), timed for FM6
+
+
 @pytest.fixture(scope="module")
 def all_errors():
-    return F.validate(VALE)
+    out = []
+    _BASE_MS.append(cpu_ms(lambda: out.append(F.validate(VALE))))
+    return out[0]
 
 
 @pytest.fixture(scope="module")
@@ -40,10 +45,11 @@ def test_vale_passes_sh10_at_every_bucket(report):
     assert 8.0 <= report["areas"]["A"]["max_gap_m"] <= 13.0 and report["areas"]["A"]["max_gap_m"] > report["areas"]["B"]["max_gap_m"]
 
 
-def _errors(mutate, buckets=SOME):
+def _errors(mutate, buckets=SOME, only=()):
+    """FM6: a broken copy runs only the validator section its test targets (`only`, on top of the cheap core)."""
     m = copy.deepcopy(VALE)
     mutate(m)
-    return F.validate(m, buckets)[0]
+    return F.validate(m, buckets, only=only)[0]
 
 
 def test_vale_passes_and_prints_the_review_table(report):
@@ -59,9 +65,9 @@ def test_vale_passes_and_prints_the_review_table(report):
     print(f"budgets {report['budgets']} forest edge {report['forest_edge_m']}")
 
 
-def test_validator_runs_within_2s():
+def test_validator_runs_within_2s(all_errors):
     # Budget 2 s; CI ceiling 2x (CTO rule I2b): the Docker queue shares the Mac with other jobs.
-    ms = best_of(lambda: F.validate(VALE), n=2)
+    ms = _BASE_MS[0]  # the module's shared full run (FM6: the file reruns nothing)
     if ms > 2000:
         print(f"\nWARNING: map validator {ms:.0f} ms is over its 2000 ms budget")
     assert ms <= 4000
@@ -158,7 +164,7 @@ def _spot(m, aid, i):
 def test_rejects_a_sunlit_nest_spot():
     def move(m):  # into the open village clearing
         _spot(m, "C", 0).update(x=m["village"]["x"] + 10.0, y=m["village"]["y"] + 10.0)
-    assert any(e.startswith("M4/SH10") and "sunlit at bucket" in e for e in _errors(move))
+    assert any(e.startswith("M4/SH10") and "sunlit at bucket" in e for e in _errors(move, buckets=(36,), only=("shade",)))
 
 
 def test_rejects_a_spawn_in_water():
@@ -188,7 +194,7 @@ def test_rejects_a_wider_sunlit_gap(monkeypatch):
     tiers = copy.deepcopy(F.RULES["tiers"])
     tiers["mid"]["max_gap_m"] = 2.0
     monkeypatch.setitem(F.RULES, "tiers", tiers)
-    assert any("area B sunlit gap" in e for e in _errors(clear))
+    assert any("area B sunlit gap" in e for e in _errors(clear, buckets=(36,), only=("shade",)))  # noon opens it
 
 
 def test_rejects_split_day_cover_spots_where_the_tier_links_them(monkeypatch):
@@ -196,7 +202,7 @@ def test_rejects_split_day_cover_spots_where_the_tier_links_them(monkeypatch):
     tiers = copy.deepcopy(F.RULES["tiers"])
     tiers["near"]["day_link"] = True
     monkeypatch.setitem(F.RULES, "tiers", tiers)
-    assert any(e.startswith("M4/SH10 area A") for e in _errors(lambda m: None, buckets=(9, 27)))
+    assert any(e.startswith("M4/SH10 area A") for e in _errors(lambda m: None, buckets=(9, 27), only=("shade",)))
 
 
 def test_resource_counts_of_the_small_map():
@@ -213,7 +219,7 @@ def test_rejects_missing_water_and_berries():
 
 def test_rejects_a_bad_schema_and_budget():
     assert any("schema" in e for e in _errors(lambda m: m.pop("nest_areas")))
-    assert any("trees" in e for e in _errors(lambda m: m.update(trees=m["trees"] * 4)))
+    assert any("trees" in e for e in _errors(lambda m: m.update(trees=m["trees"] * 4), only=("budgets",)))
 
 
 # --- nav grid (cto I1); shade lives in fang_shade (step 6a retired the H4 bitmap) -----------------------------------
@@ -331,7 +337,7 @@ def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
     def rock(m):
         s = _spot(m, "A", 0)
         m["occluders"].append({"kind": "ruin", "x0": s["x"] - 1, "y0": s["y"] - 5, "x1": s["x"] + 2.5, "y1": s["y"] - 3, "h": 1})
-    errs = _errors(rock, buckets=(0,))
+    errs = _errors(rock, only=("lanes",))
     assert any(e.startswith("M2 lane A:") and "free cells" in e for e in errs)
     assert any(e.startswith("M2 lane A:") and "within" in e for e in errs)
 
@@ -340,7 +346,7 @@ def test_rejects_a_rock_in_a_lane_and_a_neighbours_wall_in_a_footprint():
             if o.get("nest", "").startswith(F.spot_id("B", _spot(m, "B", 1))):
                 o["x0"] -= 4
                 o["x1"] -= 4
-    assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, buckets=(0,)))
+    assert any(e.startswith("M2 lane B:") and "within" in e for e in _errors(crowd, only=("lanes",)))
 
 
 def test_hollow_casts_and_blocks_from_one_fitted_ellipsoid_per_rock_mirrored_where_drawn():  # 6b live round 1
@@ -431,14 +437,14 @@ def test_fm4_no_bare_6_m_window_and_the_scenery_obeys_its_table(report):
 
 
 def test_fm4_rejects_a_bare_map():
-    errs = _errors(lambda m: m.update(scenery=[]), buckets=(0,))
+    errs = _errors(lambda m: m.update(scenery=[]), only=("small",))
     assert any(e.startswith("FM4") for e in errs)
 
 
 def test_fm1_rejects_a_bigger_play_area():
     def grow(m):
         m["play"] = [m["play"][0] - 10, m["play"][1] - 10, m["play"][2] + 10, m["play"][3] + 10]
-    assert any(e.startswith("FM1 play") or e.startswith("FM1 border") for e in _errors(grow, buckets=(0,)))
+    assert any(e.startswith("FM1 play") or e.startswith("FM1 border") for e in _errors(grow))
 
 
 def test_scenery_blocking_props_take_their_cells_off_the_nav_grid():

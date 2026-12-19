@@ -4258,6 +4258,17 @@ Map `fang-vale` (fang_maps `_build_vale`, format 2): play 90 x 90 m, world 182 m
 - **Tick cost:** sight pass on 5 m light cells and per-side prefilters, LOS walked cell by cell with cached heights,
   rock lookups bucketed, wood stand picks kept across nav bumps that touch none of their cells, shade slicing 10 -> 4
   buildings a tick and at most 2 look-aheads re-taken a tick. Max-load tick ~12.4 -> ~6.5 ms on a loaded Mac.
+- **Canopy cut (art 13.10, art-director FAIL on the hero lost under the canopy):** the cut now tests a capsule, not one
+  line: your hero's feet to 0.5 m above the head (2.4 m), swept toward the camera, 1.5 m thick, exact (fangCutaway
+  `capsuleHits`). A tree in it fades everything above 2.2 m, branches too (the trunk stays); a rock, ruin or scenery
+  prop over 2 m tall in it fades whole. The fade runs 0.25 s both ways down to 15 % of the pixels, a 4x4 Bayer screen
+  door (no blending, so no draw-order flicker; nothing is dropped, so nothing pops). The drawn trees, props and rocks
+  cast nothing (their hidden proxies do), so the shade is unchanged. Own character only (hero or vampire), every
+  heading. Bench at 4x CPU throttle in the densest stand: 60 fps, p95 17 ms.
+- **Tests that can't go red under load (CTO):** the map validator runs only the section a broken-map test targets
+  (`validate(..., only=)`), the full run is shared and timed once, the vale's heightfield skips river segments out of
+  reach: test_fang_maps.py 19 s -> under 2 s. Building sight and the weapons tick (WT1, WT3, WB1) assert counted work
+  (distance tests, blows, wall scans, path budget); their times are reported, not asserted.
   Map validator: steepest_slope row-wise and memoised per heightfield, clearance skips far ellipses.
 - **Test expectations changed by the new numbers:** 1v1 default day gathers 309 (was 297); the placement burst mixes
   walls with torches (the 60 % cap stops a torch-only burst); the hunt tests clear sight blockers round their stage
