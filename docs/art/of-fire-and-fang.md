@@ -2096,6 +2096,30 @@ the sword); no clip keys a `prop_*` bone; no spear.
   (Castle Guard 01 draw + recoil), axe chop (Peasant Man), pike thrust (bayonet stab); props made in Blender.
 - Review images: /Users/bfouts/nexin-review/f2b-soldier/.
 
+**F2b ruling (art-director, 2026-12-19, 9811c567 + e42da3c2 + 59461680): FAIL fix=artist. Blocker: every
+variant shows all four weapons.** Local build of origin/main with the staged `sold/stage-mm` art, muted Chrome,
+art-motion on `fang-soldier-bow/-sword/-axe/-pike`, every button, side/front/game. Evidence:
+`/Users/bfouts/nexin-review/f2b-soldier/ad-review/`.
+1. **Done means 1 FAIL.** In the real Menagerie page each soldier carries the bow and quiver, the sword and scabbard,
+   the axe and the pike at once, in every clip and view (`bow-side-walk-strip.png`, `axe-side-axe-chop-strip.png`).
+   Cause, in the GLB (full and game): **all 19 clips key `scale` on all six `prop_*` bones** (114 channels). The
+   mixer writes those every frame over `showWeapon`'s scale 0. The brief says "No clip keys a `prop_*` bone". The
+   game's `propBones` hides weapons the same way, so it would show all four too. Your renders in `f2b-soldier/`
+   show one weapon, so they were not made through the page.
+   Fix: drop every animation channel that targets a `prop_*`, `bow_string` or `bow_arrow` node's scale. If the
+   string and arrow need translation or rotation keys, keep those; never keep scale. Do it in both files and both
+   stages. Add an art-check gate that fails on any `scale` channel on a `prop_*` node. Make the review images with
+   `scripts/art-motion.py` against the local build, the page the owner sees.
+2. **Motion not judged this round.** With four weapons swinging on every figure, I can't judge the hand on the
+   grip, the weapons reading apart at the game camera, the wedgie/costume note, or whether the 12 inherited
+   motion-gate lines show. The full motion review is the next round, on the fixed file. Seen in passing, for the
+   artist to check before then:
+   - **Sword guard** (0.13-1.0 s): one frozen pose, with no breathing or weight shift. A held guard still needs life
+     (Motion review rule 3).
+   - **Sword slash** (0.47-0.6 s): he folds far forward over the front knee, head below the hips' line. It reads as a
+     low stab or stumble more than a quick slash.
+   - **Axe chop** (1.2-1.4 s): the lunge drops the head to waist height. Check that it reads as a chop and not a dive.
+
 ### F3. Villagers move like ordinary townsfolk (cd20dd7d, ships in Deploy B)
 
 **The ask:** "Villagers walk like ordinary townsfolk." Applies to `fang-worker` (Peasant Man) and `fang-worker-girl`
