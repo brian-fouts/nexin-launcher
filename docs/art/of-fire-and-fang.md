@@ -3175,3 +3175,19 @@ Menagerie button from the side, front and game cameras. Evidence: `/Users/bfouts
   - Unchanged: Cover body (hide-cover), Die, Hit, Claw rake (attack), and every other clip and track.
   - Gate: handsApart `window` (seconds; negative = before the end, null = the end): get-up [-1.0, null] >= 0.8,
     lie-down [0, 0.8] >= 0.75.
+
+**Vampire arms re-review (art-director, 2026-12-19, a3901229): get-up PASS, lie-down FAIL fix=artist.** Local build,
+staged `arms/r2-stage-matchmaker` (fang-vampire.glb hash matches art.lock), muted Chrome, side/front/game cameras.
+Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r2/`.
+- **Get up: PASS (pending owner motion check).** From 1.8 s the clawed half-crouch eases into the relaxed idle by
+  ~2.7 s; the hands stay apart every frame (front f027-f044) and there is no pop in any view. Worst: none visible (1.8-3.3 s).
+- **Lie down: FAIL.** 0-0.6 s fine (hands at the sides). At 0.8-0.93 s (f012-f014), still nearly upright, the hands
+  meet in front of the crotch and the claws interlace; they stay wrung together through the crouch to ~1.8 s
+  (`liedown-hands-clasp-f011-f017.png`). From the front that is the owner's "hands crossed" again, only 0.2 s later.
+  The fade (0.6-1.1 s) hands back to the source clip exactly where it clasps. Fix: hands apart from 0 until the
+  first hand reaches for the ground (~2.0 s): weight 1 to 0.9 s, then each hand goes to its own knee/thigh
+  (>= 0.5 shoulder widths, claws never touching) through the crouch; no step between the two. Gate: lie-down
+  [0, 2.0] >= 0.5. Game camera hides the hands; the fix is for the Menagerie/close views.
+- **arm-bow icon: PASS.** At 52 px (`/Users/bfouts/nexin-review/fang-arm-icons/ad-review/hud-52px-2x-r2.png`) the
+  limbs read as light ash wood, the string is a clear pale line and the arrow crosses it; it now matches the axe haft
+  and sits with sword, axe and pike as one set.
