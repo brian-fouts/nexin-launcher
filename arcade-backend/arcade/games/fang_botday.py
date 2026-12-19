@@ -155,12 +155,13 @@ class BotDay:
         if u.level < HIDE_LEVEL or blood < HIDE_BLOOD or self.phase != "day" or not u.nest:  # dusk: home / shade
             u.hide = u.hide_plan = None
             return False
-        if self.bot_exposed(u):
-            nx, ny = u.nest[:2]
-            walk = 1.3 * math.hypot(nx - u.x, ny - u.y) / self.speed_of(u)
-            if self.phase != "day" or self.left <= walk + HOME_EARLY_S * f:
-                u.hide = u.hide_plan = None
-                return False  # home by dusk - 30 s
+        nx, ny = u.nest[:2]  # step 5: every hider (was: only an exposed one) is home by dusk - 30 s; the small
+        walk = 1.3 * math.hypot(nx - u.x, ny - u.y) / self.speed_of(u)  # map's hides lie by the village lights
+        if self.left <= walk + HOME_EARLY_S * f:
+            if u.hide is not None:
+                u.retreat = None  # off the hide's route: home from here
+            u.hide = u.hide_plan = None
+            return False
         if u.hide is not None:
             route = u.hide_route
             if route and not self.route_ok(route, self._window(ROUTE_SLICES)):
@@ -209,6 +210,9 @@ class BotDay:
         cell, path = pick
         if not self.route_ok(path, self._window(HIDE_SLICES)):
             return False  # its way back would not hold for the hide's window
+        there = 1.3 * len(path) * self.nav.cell / self.speed_of(u)  # step 5: out and back home by dusk - 30 s
+        if self.left <= 2 * there + HOME_EARLY_S * f:
+            return False
         bl = self.bucket_len()  # the exact check follows, one window time a tick (cto T1: <= 4 ms Pi a think slot)
         u.hide_plan = (cell, path, [self.t + j * bl for j in range(HIDE_SLICES + 1)])
         return False

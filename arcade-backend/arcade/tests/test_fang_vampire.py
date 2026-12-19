@@ -649,7 +649,7 @@ def _watched_body_run(with_vampire):
         g.engage(v, w.uid)
         run(g, 3, until=lambda: not w.alive)
     else:
-        g.units.pop(v.uid)
+        v.x, v.y = FAR[0], MAP["world"][1] - FAR[1]  # step 5: parked in the far border (view() lists every seat's unit)
         g.kill(w.uid)
     g.step(0.05)
     h.x, h.y, h.mx, h.my = SX - 6.0, SY, 0.0, 0.0  # 6 m: in night sight, the body in the dark, unlit
@@ -740,11 +740,24 @@ def hunt_game(bots=1, seed=5):
     g.units[g.by_pid["h"]].x, g.units[g.by_pid["h"]].y = FAR
     for u in [u for u in g.units.values() if u.kind in (fang.STAG, fang.HIND)]:
         g.units.pop(u.uid)
+    clear_sight(g)
     night(g)
     vs = [u for u in g._players() if u.pid in g.bots]
     for i, v in enumerate(vs):
         v.x, v.y = g._walkable(SX + (30 if SX < (PLAY[0] + PLAY[2]) / 2 else -30) * i, SY)
     return g, vs
+
+
+def clear_sight(g, r=20.0):
+    """Step 5 FM5: trunks and tall props now block sight, and the dense map has no 9 m patch free of them; the hunt
+    tests stage their prey around SPOT, so its sight blockers go (the stags and the village are cleared the same way)."""
+    g._los_model()
+    nav = g.nav
+    for k in list(g._blockers):
+        j, i = divmod(k, nav.w)
+        if math.hypot(nav.x0 + (i + 0.5) * nav.cell - SX, nav.y0 + (j + 0.5) * nav.cell - SY) <= r:
+            del g._blockers[k]
+    g.los_cache.clear()
 
 
 def put(g, kind, x, y, side=fang.HUMANS):
@@ -853,7 +866,9 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
     def checked(u, tg=None, bid=None):
         t = g.units.get(tg) if tg is not None else None
         if u.kind == fang.VAMPIRE and u.pid in g.bots and t is not None:
-            threat = g.bot_threat(t)
+            # step 5 FM5: trunks and props block sight, so the coven's sight and this bot's own eyes (step 9 K1) differ
+            # more; the cap is on what the bot itself sees (bots perceive fairly), not on what its side sees
+            threat = g.bot_threat(t, humans=g._seen_humans(g.bot_live(u)), bot=u)
             if threat * fvp.THREAT_S > fvp.THREAT_SHARE * u.hp:
                 over.append((g.t, u.uid, threat, u.hp))
         return engage(u, tg, bid)
@@ -885,7 +900,6 @@ def _bot_match(n, nights, seed, skill="normal", watch=False):
 
 
 @pytest.mark.parametrize("seed", [1, 2, 3])
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: 6v6 night 1 ends with XP 0 (bot prowl/hunt on the small map)", strict=False)
 def test_all_bot_6v6_day_1_loses_no_vampire_and_never_engages_over_the_threat_cap(seed):
     """N12 round 3 Done means 2 (seeds 1-3, 6v6 Normal, one day + night): no vampire dies before the first dusk (a
     hide's way crosses no sun, so day 1 names no nest), the threat cap holds, and they feed (total XP >= 1). The
@@ -973,7 +987,6 @@ def _done_means_run(n, nights, skill, seed):
     return g, vs, over, dawns, emptied
 
 
-@pytest.mark.xfail(reason="step 5 (90 m map) regression handed to game-dev: 1v1 easy vampire slain after first dawn", strict=False)
 def test_done_means_1v1_easy_three_nights_the_vampire_lives():
     g, (v,), over, dawns, _ = _done_means_run(1, 3, "easy", 1)
     assert v.alive and len(dawns) == 3 and all(dawns) and not over

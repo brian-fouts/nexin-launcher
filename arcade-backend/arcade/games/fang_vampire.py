@@ -42,6 +42,12 @@ BUILDING_MULT = 0.25
 STRIKE_S = 1.0  # not in N5 (it gives dps): one strike a second, the first a second after engaging (flagged)
 MELEE_R = 2.0  # strike reach, centre to centre (flagged)
 LEASH_R = 8.0  # an engaged target further than this is let go (flagged); a hero bot only lets go when it can't see it
+PROWL_STEP = (math.radians(20), math.radians(45))  # step 5: a prowling bot's next goal this far on round the ring
+PROWL_TRIES = 8  # ... tries for a goal with a dark way there
+PROWL_OUT_M = 16.0  # step 5 review (game-designer): it prowls from the village's lit radius out to lit radius + 16 m
+HERD_REVISIT_S = 60.0  # step 5: a hungry prowling bot looks a herd's ground over again after this (x f)
+HOME_OUT_M = 6.0  # step 5: the way home round the village keeps this far past its lit radius
+HOME_STEP = math.radians(40)  # ... one leg of bearing at a time
 DETOUR_S = 0.25  # step 5: a hero bot with a wall between it and its target walks round it, looking again this often (x f)
 REACH_BUCKET = 4.0  # cto WT1: buildings bucketed on a 4 m grid; a <= 3 m blow line touches <= 2 x 2 buckets
 # N17 vampire bot threat per human within THREAT_R (bow 4, sword 6, axe 7, pike 5 by the view code it last saw; hero 8,
@@ -1365,6 +1371,15 @@ class VampireCore:
             u.engage_blood = blood
         elif u.hits_taken >= BREAK_HITS or blood < BREAK_BLOOD <= u.engage_blood or (u.lit and self.lights_on()):
             self._break_off(u, humans)  # hurt, bled under half since the hunt began, or caught in a lit pool
+        if not hunting and u.hits_taken and self.night() and u.act is None:
+            # step 5: shot at while prowling (an archer it can't see): straight out past the prowl ring, then on
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            a = math.atan2(u.y - vy, u.x - vx)
+            d = self.village_lit_r() + PROWL_OUT_M
+            x0, y0, x1, y1 = self.m["play"]
+            u.flee = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
+                                    min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))
+            u.hits_taken, u.goal = 0, None
         if u.act is not None and u.act[0] in ("drag", "cover"):
             self.bot_drag(u, humans)
             return
@@ -1374,12 +1389,14 @@ class VampireCore:
             self.vampire_bot_day(u, humans, blood)  # step 9 round 1 (fang_botday): shade moves, the day hide
             return
         nx, ny = u.nest[:2] if u.nest else u.home[:2]
-        home_d = math.hypot(nx - u.x, ny - u.y)
         speed = fang_maps.unit_speed(u.base, self.speed)
+        far = math.hypot(nx - u.x, ny - u.y) + (math.pi + 2) * (self.village_lit_r() + HOME_OUT_M)  # >= any way home
+        wx, wy, home_d = self._home_way(u, nx, ny) if self.left <= far / speed * BOT_HOME_MARGIN + 10 * f else \
+            (nx, ny, far)  # cto: the way round is only worked out once dawn is near
         if self.left <= home_d / speed * BOT_HOME_MARGIN + 10 * f:
             u.target, u.prey, u.flee = None, None, None
             if home_d > 1.0:
-                self._goto(u, nx, ny, layer="o")
+                self._goto(u, wx, wy, layer="o")
             else:
                 self._halt(u)
             return
@@ -1432,21 +1449,82 @@ class VampireCore:
                 self._goto(u, e["x"], e["y"], layer="o", repath=2.0)
             return
         u.prey = None
-        # nothing to hunt: prowl the dark just past the lit village (step 4b; step 5: the 90 m map's dark ring, lit
-        # radius + 8 m + 8 m, was 60 m) toward its nest, the goal kept inside the play area
+        # nothing to hunt: prowl the dark ring round the lit village (step 4b; step 5 review, game-designer: from the
+        # lit radius out to lit radius + 16 m, all the way round, so it reaches the humans left out in the dark, not
+        # only the side toward its nest); each goal walks on round the ring (one way per bot), never into a lit pool
         vx, vy = self.m["village"]["x"], self.m["village"]["y"]
-        a = math.atan2(ny - vy, nx - vx)
-        out = fang_maps.LIT_R_MAX + 2 * fang_maps.LIT_PAD_M
-        cx, cy = vx + out * math.cos(a), vy + out * math.sin(a)
-        if u.goal is None or math.hypot(u.goal[0] - cx, u.goal[1] - cy) > 16:
-            r, d = self.rng.uniform(0, 2 * math.pi), self.rng.uniform(0, 15)
+        if u.goal is None or getattr(u, "prowl_goal", None) != u.goal:  # a goal from something else: pick a ring one
+            lo = self.village_lit_r()
+            hi = lo + PROWL_OUT_M
             x0, y0, x1, y1 = self.m["play"]
-            u.goal = (min(max(cx + d * math.cos(r), x0 + 3), x1 - 3), min(max(cy + d * math.sin(r), y0 + 3), y1 - 3))
+            a0 = math.atan2(u.y - vy, u.x - vx)
+            way = 1 if u.uid % 2 else -1
+            g = None
+            for k in range(PROWL_TRIES):
+                a = a0 + way * self.rng.uniform(*PROWL_STEP)
+                d = self.rng.uniform(lo + 1, hi)
+                c = self._walkable(min(max(vx + d * math.cos(a), x0 + 3), x1 - 3),
+                                   min(max(vy + d * math.sin(a), y0 + 3), y1 - 3))  # never a goal in a rock or trunk
+                if self._dark_way(u.x, u.y, *c):  # the way there stays out of every lit pool
+                    g = c
+                    break
+                way = -way  # blocked one way round: try the other
+            if g is None:  # boxed in by light: straight out from the village
+                d = hi
+                g = self._walkable(min(max(vx + d * math.cos(a0), x0 + 3), x1 - 3),
+                                   min(max(vy + d * math.sin(a0), y0 + 3), y1 - 3))
+            if blood < ANIMAL_BLOOD:  # step 5: hungry, it walks to a herd's grazing ground (the map's, public) it
+                # hasn't looked over for a while, the nearest with a dark way there, instead of the next ring point
+                been = getattr(u, "herds_seen", None)
+                if been is None:
+                    been = u.herds_seen = {}
+                herds = [(math.hypot(h["x"] - u.x, h["y"] - u.y), i, h) for i, h in enumerate(self.m["herds"])
+                         if self.t - been.get(i, -1e9) > HERD_REVISIT_S * f]
+                for _d, i, h in sorted(herds, key=lambda e: e[0]):
+                    if self._dark_way(u.x, u.y, h["x"], h["y"]):
+                        g = self._walkable(h["x"], h["y"])
+                        been[i] = self.t
+                        break
+            u.goal = u.prowl_goal = g
         if math.hypot(u.goal[0] - u.x, u.goal[1] - u.y) < 1.5:
             u.goal = None
             self._halt(u)
         else:
             self._goto(u, *u.goal, layer="o", repath=2.0)
+
+    def _home_way(self, u, nx, ny):
+        """Step 5: (x, y, metres) of the way home at dawn. The prowl ring reaches the far side of the village, and the
+        straight way home from there crosses its lit pools (archers): it goes round the lit radius + HOME_OUT_M
+        instead, HOME_STEP of bearing a leg, the way round whose legs (and last leg home) are all dark, the shorter
+        first (a side where the light reaches the play edge has no dark way round)."""
+        d = math.hypot(nx - u.x, ny - u.y)
+        if self._dark_way(u.x, u.y, nx, ny):
+            return nx, ny, d
+        vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+        r = self.village_lit_r() + HOME_OUT_M
+        x0, y0, x1, y1 = self.m["play"]
+        a0 = math.atan2(u.y - vy, u.x - vx)
+        turn = math.remainder(math.atan2(ny - vy, nx - vx) - a0, 2 * math.pi)
+        best = None
+        for way in sorted((turn, turn - math.copysign(2 * math.pi, turn)), key=abs):
+            n = max(1, math.ceil(abs(way) / HOME_STEP))
+            px, py, total, first, ok = u.x, u.y, 0.0, None, True
+            for k in range(1, n + 1):
+                a = a0 + way * k / n
+                wx, wy = self._walkable(min(max(vx + r * math.cos(a), x0 + 2), x1 - 2),
+                                        min(max(vy + r * math.sin(a), y0 + 2), y1 - 2))
+                if not self._dark_way(px, py, wx, wy):
+                    ok = False
+                    break
+                total += math.hypot(wx - px, wy - py)
+                first = first or (wx, wy)
+                px, py = wx, wy
+            if ok and self._dark_way(px, py, nx, ny):
+                return first[0], first[1], total + math.hypot(nx - px, ny - py)
+            if best is None:
+                best = (first or (nx, ny), r * abs(way))
+        (fx, fy), arc = best  # no dark way round either side: the shorter way, as far as it is dark
+        return fx, fy, max(d, arc)
 
     def _bot_may_take_animal(self, x, blood, seen=None):
         """N12 round 3: below 60% blood, from a herd the bot's side sees >= 2 of (its last one only below 25%)."""
@@ -1498,6 +1576,17 @@ class VampireCore:
             if best >= t:
                 return False
         return True
+
+    def village_lit_r(self):
+        """The village's lit radius now: the farthest edge of a lit pool within LIT_R_MAX + its radius of the village
+        centre (LIT_R_MAX when nothing is lit), once a tick."""
+        key = (self.t, len(self.lights))
+        if getattr(self, "_vlit_key", None) != key:
+            vx, vy = self.m["village"]["x"], self.m["village"]["y"]
+            far = [math.hypot(lx - vx, ly - vy) + r for lx, ly, r, lit in self.lights if lit]
+            far = [d for d in far if d <= 2 * fang_maps.LIT_R_MAX]
+            self._vlit_key, self._vlit = key, (max(far) if far else fang_maps.LIT_R_MAX)
+        return self._vlit
 
     def _bot_prey(self, u, mem, humans, blood):
         """N12 prey choice from what it sees or remembers: never lit prey (a kill in a pool is seen at once), never a
