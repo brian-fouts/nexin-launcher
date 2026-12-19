@@ -77,7 +77,7 @@ describe('Capture the Flag Gunner motion frame (flintlock-flags.md step 3, art A
     const live = { protocol: 'https:', hostname: 'matchmaker.loki-console.com' }
     const m = FRAMES.find((f) => f.id === 'ctf-gunner-motion')!
     expect(frameUrl(m, toggleState(m), live)).toBe('https://arcade.loki-console.com/capture-the-flag?preview=motion&fire=1&close=0&embed=1')
-    expect(m.review).toMatch(/walk and shoot/)
+    expect(m.review!.join(' ')).toMatch(/legs stride/)
   })
 })
 

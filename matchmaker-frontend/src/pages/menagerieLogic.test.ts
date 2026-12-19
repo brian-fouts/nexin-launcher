@@ -17,7 +17,7 @@ describe('menagerie', () => {
     expect(az(rest)).toEqual([...az(rest)].sort((a, b) => a.localeCompare(b)))
     if (flagged.length) expect(FIRST).toBe(flagged[0])
     else expect(FIRST).toBe(ALL[0])
-    const c = (name: string, review?: string) => ({ id: name, species: 'x', name, seed: 1, review } as Creature)
+    const c = (name: string, review?: string) => ({ id: name, species: 'x', name, seed: 1, review: review && [review] } as Creature)
     expect(ordered([c('Ant'), c('Zebra', 'new'), c('Bee'), c('Yak', 'fix')]).map((x) => x.name)).toEqual(['Yak', 'Zebra', 'Ant', 'Bee'])
     expect(ordered([c('Bee'), c('Ant')])[0].name).toBe('Ant')
   })
@@ -34,7 +34,8 @@ describe('menagerie', () => {
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
     // side-lying poses (art-director round 4, 2026-12-18)
     expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
-    expect(ALL.find((c) => c.id === 'gunner')!.review).toMatch(/strings/)
+    expect(ALL.find((c) => c.id === 'gunner')!.review!.join(' ')).toMatch(/hip strings/)
+    expect(search(ALL, 'hip strings').map((c) => c.id)).toEqual(['gunner']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
   })
   it('has unique ids', () => {
@@ -67,9 +68,9 @@ describe('menagerie', () => {
       const c = ALL.find((x) => x.id === `fang-${k}`)!
       expect(c.beast).toBe(k)
       expect(c.species).toBe(k)
-      if (k === 'boar') expect(c.review).toBe('Of Fire and Fang boar: Lie, Sleep, Get up: re-posed on its side') // owner OK 2026-12-18 but for these
+      if (k === 'boar') expect(c.review).toEqual(['Lie, Sleep and Get up now on its side']) // owner OK 2026-12-18 but for these
       else if (k === 'bear') expect(c.review).toBeUndefined() // owner OK 2026-12-19
-      else expect(c.review).toMatch(/Enchanted/)
+      else expect(c.review!.join(' ')).toMatch(/Enchanted/)
     }
   })
   it('characters: walk and run are gaits, idle is Stand still, Die last', () => {
@@ -449,7 +450,7 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
       ['fang-soldier-axe', 'axe', 1.86], ['fang-soldier-pike', 'pike', 2.36]])
     for (const c of soldiers) {
       if (c.weapon === 'bow' || c.weapon === 'sword') expect(c.review, c.id).toBeUndefined() // owner OK 2026-12-19
-      else expect(c.review, c.id).toMatch(/f589127a.*10c7f47a/)
+      else expect(c.review!.length, c.id).toBeGreaterThan(0)
       // sword and axe share walk (walk_melee: WC1 size); the sword runs on run_melee, the axe on its own carried run_axe (AD round 3)
       const melee = c.weapon === 'sword' || c.weapon === 'axe'
       for (const k of ['idle', 'walk', 'run', 'attack']) expect(clipsFang('fang-soldier'), c.id).toContain(`${k}_${(melee && k === 'walk') || (c.weapon === 'sword' && k === 'run') ? 'melee' : c.weapon}`)
@@ -458,12 +459,12 @@ describe('Of Fire and Fang creatures are in the Menagerie for review', () => {
     expect(soldiers.map((c) => c.labels!.attack)).toEqual(['Bow shot', 'Sword slash', 'Axe chop', 'Pike thrust'])
     expect(CHARACTERS.find((c) => c.id === 'fang-soldier-sword')!.labels).toMatchObject({ guard: 'Guard' })
     expect(CHARACTERS.some((c) => c.id === 'fang-soldier-recast' || c.model === 'fang-soldier-recast')).toBe(false) // F2a checkpoint deleted
-    for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review, id).toMatch(/17a6efea.*7d922f12.*cd20dd7d/)
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toMatch(/cb7fcb8e.*dress/) // F5, her dress
+    for (const id of ['fang-worker', 'fang-worker-girl']) expect(CHARACTERS.find((c) => c.id === id)!.review!.join(' '), id).toMatch(/chop wood.*fill bucket/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-girl')!.review).toContain('dress keeps its shape, never goes through the legs')
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast'])
     // F9 look checkpoint: the villager man's new body is its own temporary entry (idle + walk), the game keeps fang-worker
     expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')).toMatchObject({ model: 'fang-worker-recast', height: 1.72 })
-    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review).toMatch(/bald with a full white beard/)
+    expect(CHARACTERS.find((c) => c.id === 'fang-worker-recast')!.review![0]).toMatch(/bald with a white beard/)
     expect(clipsFang('fang-worker-recast')).toEqual(['idle', 'walk'])
     expect(LOOK_CHECKPOINTS['fang-worker-recast']).toMatch(/TEMPORARY: the F9 full set .* deletes this entry/)
     // stag shoulder 1.3 m with antlers on top: the taller; the hind is the smaller animal

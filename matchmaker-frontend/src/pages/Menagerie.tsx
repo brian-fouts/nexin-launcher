@@ -8,6 +8,7 @@ import { SIDE_LEVELS, hasLevels } from './menagerieLevels'
 import { ShriekSound, hasShriekSound } from './menagerieShriek'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
+import { ReviewNote, reviewTip } from './ReviewNote'
 
 const BEAST_LOOKS: [BeastLook, string][] = [['plain', 'Plain'], ['enchanted', 'Enchanted'], ['drained', 'Carcass']]
 
@@ -103,7 +104,7 @@ export default function Menagerie() {
         <button key={c.id} className={'mng-pick' + (c.id === creature.id ? ' on' : '')} onClick={() => { showInAddress('menagerie', ALL, c); void load(c) }}>
           <span>{c.name}{c.review && <em className="mng-flag">Review</em>}</span>
           {c.role && <small>{c.role}</small>}
-          {c.review && <small className="mng-review">{c.review}</small>}
+          <ReviewNote review={c.review} />
         </button>
       ))}
     </div>
@@ -126,7 +127,7 @@ export default function Menagerie() {
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view and the review note in the side list (owner rule: nothing over the view) */}
-          <div className="mng-title" data-testid="mng-title" title={creature.review ? `For review: ${creature.review}` : undefined}>
+          <div className="mng-title" data-testid="mng-title" title={reviewTip(creature.review)}>
             {creature.review && <em className="mng-flag mng-flag-first">Review</em>}
             <b>{creature.name}</b>{creature.role ? ` · ${creature.role}` : ''}
             {stats && <span> · {stats}</span>}

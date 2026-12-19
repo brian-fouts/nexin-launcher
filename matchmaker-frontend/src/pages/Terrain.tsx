@@ -8,6 +8,7 @@ import { EMPTY_VIEW, FRAMES, TERRAIN_ENTRIES, TO_PREVIEW, frameUrl, gameOrigin, 
 import { showInAddress } from './shareLink'
 import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import './menagerie.css'
+import { ReviewNote, reviewTip } from './ReviewNote'
 
 /** Groups with pieces waiting for the owner's review come first (like the flagged frames). */
 const GROUPS = [...new Set([...PIECES.filter((p) => p.review), ...PIECES].map((p) => p.group))]
@@ -97,7 +98,7 @@ export default function Terrain() {
               {FRAMES.filter((f) => f.group === g).map((f) => (
                 <button key={f.id} className={'mng-pick' + (f.id === frame?.id ? ' on' : '')} onClick={() => pickFrame(f)}>
                   <span>{f.name}{f.review && <em className="mng-flag">Review</em>}</span>
-                  {f.review && <small className="mng-review">{f.review}</small>}
+                  <ReviewNote review={f.review} />
                 </button>
               ))}
             </div>
@@ -108,7 +109,7 @@ export default function Terrain() {
               {PIECES.filter((p) => p.group === g).map((p) => (
                 <button key={p.id} className={'mng-pick' + (!frame && p.id === piece.id ? ' on' : '')} onClick={() => pick(p)}>
                   <span>{p.name}{p.review && <em className="mng-flag">Review</em>}</span>
-                  {p.review && <small className="mng-review">{p.review}</small>}
+                  <ReviewNote review={p.review} />
                 </button>
               ))}
             </div>
@@ -117,7 +118,7 @@ export default function Terrain() {
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
           {(() => { const t = frame ?? piece; return (
-            <div className="mng-title" data-testid="mng-title" title={t.review ? `Review: ${t.review}` : undefined}>
+            <div className="mng-title" data-testid="mng-title" title={reviewTip(t.review, 'Review: ')}>
               {t.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{t.name}</b> · <span>{frame && view.caption ? view.caption : t.blurb}</span>
             </div>) })()}
           <div className="mng-view" ref={host}>

@@ -70,15 +70,17 @@ export const LOOK_CHECKPOINTS: Record<string, string> = {
 /** What the owner looks at on each Of Fire and Fang creature (look checkpoint). */
 /** What each 1.0 s attack loop shows (art-director die + attack ruling, 2026-12-18). */
 const FANG_ATTACK_REVIEW: Record<BeastKind, string> = {
-  bear: 'shoulders rise, one forepaw rakes forward and down, the other paw next time',
-  boar: 'head low and turned, then the tusks sweep up and across, to the other side next time',
-  wolf: 'rears with the forelegs off the ground and bites at throat height',
+  bear: 'attack: rakes forward and down with a forepaw',
+  boar: 'attack: tusks sweep up and across, side to side',
+  wolf: 'attack: rears up and bites at the throat',
 }
-const FANG_BEAST_REVIEW: Record<BeastKind, string> = {
-  bear: 'dark brown, ~1.1 m at the hump, reads as mass',
-  boar: 'wedge snout with a disc nose, shoulder hump, dark bristle ridge, tusks curving up; never a small bear',
-  wolf: 'grey with a darker saddle, paler belly and legs, long low body, bushy tail',
+const FANG_BEAST_REVIEW: Record<BeastKind, string[]> = {
+  bear: ['big dark brown bear that looks heavy'],
+  boar: ['wedge snout, shoulder hump and tusks curving up', 'never looks like a small bear'],
+  wolf: ['grey with a darker back, paler belly and legs', 'long low body and a bushy tail'],
 }
+/** What every Of Fire and Fang creature shows besides its look and attack. */
+const FANG_BEAST_COMMON = ['Enchanted: darker and greyer, dull red eyes', 'dies and lies down on its side, flat on the ground', 'gets up by rolling upright, then pushing up']
 
 export type Creature = {
   id: string
@@ -88,7 +90,7 @@ export type Creature = {
   /** Where it appears in our games, if anywhere: set from gameRoles.json (roleFor), never by hand. */
   role?: string
   /** Waiting for the owner's review: what to look at. Flagged creatures go to the top and the page opens on one. */
-  review?: string
+  review?: string[]
   variant?: string
   /** procedural-animals parameter overrides (e.g. the polar bear's coat and build). */
   overrides?: Record<string, unknown>
@@ -151,11 +153,11 @@ const FANG_WORK: Record<string, string> = { run: 'Jog', carry_wood: 'Carry wood'
   chop: 'Chop wood', mine: 'Mine stone', fill: 'Fill bucket', pick: 'Pick berries', build: 'Build', butcher: 'Butcher', attack: 'Axe swing' }
 
 /** F2b soldier: what the owner checks per weapon (feedback f589127a, 10c7f47a). */
-const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string>> = {
+const SOLDIER_REVIEW: Partial<Record<SoldierWeapon, string[]>> = {
   // bow: owner OK 2026-12-19
   // sword: owner OK 2026-12-19
-  axe: 'Of Fire and Fang soldier, axe (F2b, feedback f589127a + 10c7f47a): axe in the right hand, head down; slower, heavier overhead chop, the blow lands about 1.3 s into a 2 s swing',
-  pike: 'Of Fire and Fang soldier, pike (F2b, feedback f589127a + 10c7f47a): long pike upright, butt on the ground at rest, sloped forward on the move; two-handed thrust, front foot steps in; the pike falls with him',
+  axe: ['axe in the right hand, head down', 'slower, heavier overhead chop'],
+  pike: ['pike stands upright at rest, sloped forward on the move', 'two-handed thrust with a step in', 'the pike falls with him when he dies'],
 }
 const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
   bow: { attack: 'Bow shot' }, sword: { attack: 'Sword slash', guard: 'Guard' }, axe: { attack: 'Axe chop' }, pike: { attack: 'Pike thrust' },
@@ -163,7 +165,7 @@ const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
 
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: 'new arrow: small barred grey-brown feathers, no red (Shroom World)', moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: ['new arrow: small barred grey-brown feathers', 'no red on the arrow'], moves: { shoot: { clip: 'shoot', start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },
@@ -175,7 +177,7 @@ export const CHARACTERS: Creature[] = [
   // Flintlock directional legs (brief AD5): run_back / run_left / run_right / walk_back / walk_left / walk_right are gaits
   // that move her backwards or sideways along the path while she faces ahead (menagerieGait.ts DIRECTIONAL_GAITS).
   // `walk` is the same rifle pack's Walk Forward (AD5 ruling 2), so the four walks are one stride family.
-  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: 'Hip strings: swing with the fall and settle on the thigh in die; hang and trail in walk/run', prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
+  { id: 'gunner', species: 'human', name: 'Gunner', model: 'gunner', seed: 1, review: ['hip strings swing in the fall and settle on the thigh', 'hip strings hang and trail when walking or running'], prop: { kind: 'longgun', gun: 'blunderbuss', shots: { attack: [0.22], kneel: [0.75] }, drop: 1.9 }, moves: { jump_air: { clip: 'jump_air', times: 3 } },
     labels: { attack: 'Fire blunderbuss', aim: 'Aim', kneel: 'Kneel and fire', jump_up: 'Jump up', jump_air: 'In the air', jump_land: 'Land',
       run_back: 'Run back', run_left: 'Strafe left', run_right: 'Strafe right', walk_back: 'Walk back', walk_left: 'Walk left', walk_right: 'Walk right' } },
   { id: 'knight', species: 'human', name: 'Armored knight', model: 'knight', seed: 1, prop: { kind: 'greatsword' }, labels: { attack: 'Slash', slash: 'Power slash' } },
@@ -215,14 +217,14 @@ export const CHARACTERS: Creature[] = [
   // the hero (4a): "Beast Hunter" (RedDevon, CC-BY) in a long coat and wide hat, a player-colour wool sash and hat band
   // (characterDye.ts), a hand axe in the right hand, Mixamo axe clips
   { id: 'fang-hero', species: 'human', name: 'Hero (Of Fire and Fang)', model: 'fang-hero', seed: 1, height: 1.8, colors: true,
-    review: 'Of Fire and Fang hero (feedback 726ee76b, 46801e0c): arms no longer clip the coat in walk, jog, axe swing, hit and die (each hand on its own side); axe the right way up (hand at the end of the haft, head above the fist, edge forward, the cut leads with the edge); long coat, sash and hat band in the player colour', labels: { run: 'Jog', attack: 'Axe swing' } },
+    review: ['arms no longer clip through the coat', 'axe held the right way up, edge first in the swing', 'sash and hat band in the player colour'], labels: { run: 'Jog', attack: 'Axe swing' } },
   // the villagers (plan v1 step 5, brief 5.1-5.2): Mixamo Peasant Man / Girl in plain undyed wool and linen; tools and
   // loads ride their own bones, each clip shows its own (axe, pick, mallet, buckets, basket, firewood, a stone block).
   // The soldier is the Peasant Man in a quilted gambeson and kettle helmet, quiver at the hip, spear and bow slung.
   { id: 'fang-worker', species: 'human', name: 'Villager (Of Fire and Fang)', model: 'fang-worker', seed: 1, height: 1.72,
-    review: 'Of Fire and Fang villager (man), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket kneels on one knee, dips, lifts with weight and rises; open relaxed hands, a real grip on tools; walk, jog and idle as F3', labels: FANG_WORK },
+    review: ['chop wood: axe comes over the shoulder into the trunk', 'fill bucket: kneels on one knee, dips, lifts and rises', 'relaxed open hands and a real grip on tools'], labels: FANG_WORK },
   { id: 'fang-worker-girl', species: 'human', name: 'Villager girl (Of Fire and Fang)', model: 'fang-worker-girl', seed: 1, height: 1.64,
-    review: 'Of Fire and Fang villager (woman), feedback 17a6efea + 7d922f12 (F4) and cd20dd7d (F3), cb7fcb8e (F5): Chop wood is a planted felling cut, the axe from over the shoulder into the trunk at waist height and held in the wood; Fill bucket is a deep balanced squat, dip, lift with weight and rise; open relaxed hands, a real grip on tools; walk, jog and idle as F3; the dress holds its shape in every action, never through the legs', labels: FANG_WORK },
+    review: ['chop wood: axe comes over the shoulder into the trunk', 'fill bucket: deep squat, dip, lift and rise', 'relaxed open hands and a real grip on tools', 'dress keeps its shape, never goes through the legs'], labels: FANG_WORK },
   // F2b (brief docs/art/of-fire-and-fang.md "### F2b", feedback f589127a + 10c7f47a): the owner-approved F2a-R body (Mixamo
   // "Adam" broadened, in Castle Guard 01's gambeson, coif and kettle helmet) with bow, sword, axe and pike on prop bones
   // in one fang-soldier.glb; one entry per weapon (soldierWeapon.ts shows its prop and plays its clips by plain name).
@@ -234,18 +236,18 @@ export const CHARACTERS: Creature[] = [
   // soldier's Adam body (Mixamo "Adam", bald, white beard) in a plain homespun tunic, wool trousers into ankle boots and a
   // belt, 1.72 m; idle + walk only (LOOK_CHECKPOINTS). The game keeps fang-worker until the full set moves onto it.
   { id: 'fang-worker-recast', species: 'human', name: 'Villager man, new look (Of Fire and Fang)', model: 'fang-worker-recast', seed: 1, height: 1.72,
-    review: 'Of Fire and Fang villager man, new look (F9): a realistic older working man, 1.72 m, about 7.5 heads tall, bald with a full white beard (strand texture, clean edge), grey brows and wrinkles; a working man\'s shoulders, arms hanging relaxed at the thigh; faded blue linen tunic and brown wool trousers with a visible weave, darker hem and wear, into ankle boots, belt; legs keep their volume, real hands and boots (no slabs); upright walk; idle and walk only (look check before the full clip set and the axe)' },
+    review: ['new look: older working man, bald with a white beard', 'faded blue tunic, brown wool trousers, ankle boots', 'arms hang relaxed; real hands and boots', 'only stand and walk for now (look check)'] },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
-    review: 'Red deer stag, round 2: idle with ear/tail flicks and a head turn, antler butt (head down, lunge, toss), antlers rest on the ground in die', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
+    review: ['idle flicks ears and tail and turns the head', 'attacks with an antler butt: head down, lunge, toss', 'antlers rest on the ground when he dies'], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
   { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
-    review: 'Red deer hind, round 2: bigger raised ears and a slimmer neck, idle with flicks and a head turn, rears and strikes down with the forelegs, lands bending', labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+    review: ['bigger raised ears and a slimmer neck', 'idle flicks ears and turns the head', 'rears and strikes down with the forelegs'], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
   // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
   // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
   ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,
     // boar: owner OK 2026-12-18 (look, die, attack); flagged again only for its new side-lying Lie / Sleep / get-up
     // (art-director round 4: a pose the owner has not seen)
-    ...(k === 'boar' ? { review: 'Of Fire and Fang boar: Lie, Sleep, Get up: re-posed on its side' } : k === 'bear' ? {} /* owner OK 2026-12-19 */ : { review: `Of Fire and Fang ${k}, look check (step 8): ${FANG_BEAST_REVIEW[k]}; Enchanted: darker, greyer, dull red eyes, no glow; Carcass: drained, one small neck stain; Die ends lying on its side, legs slack and resting on the ground, mouth shut; Carcass, Lie and Sleep: on its side, chest, belly and hips on the ground, no gap; Lie and Sleep: head along the body, mouth shut; Get up: rolls upright, then pushes up; Attack: one 1.0 s hit per game strike, in place: ${FANG_ATTACK_REVIEW[k]}` }) })),
+    ...(k === 'boar' ? { review: ['Lie, Sleep and Get up now on its side'] } : k === 'bear' ? {} /* owner OK 2026-12-19 */ : { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k]] }) })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
@@ -349,7 +351,7 @@ export function search(list: Creature[], query: string): Creature[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return list
   return list.filter((c) => {
-    const text = [c.name, c.role, c.species, c.review && 'review ' + c.review].filter(Boolean).join(' ').toLowerCase()
+    const text = [c.name, c.role, c.species, c.review && 'review ' + c.review.join(' ')].filter(Boolean).join(' ').toLowerCase()
     return words.every((w) => text.includes(w))
   })
 }

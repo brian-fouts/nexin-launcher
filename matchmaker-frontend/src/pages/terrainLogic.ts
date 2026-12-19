@@ -196,17 +196,17 @@ export type Piece = {
   /** Of Fire and Fang: built by fangLand (its own ground, trees and light rig, with the Dawn ... Dusk sun clock and Night). */
   fang?: FangKind
   /** Waiting for the owner's review: what to look at (flagged in the list). */
-  review?: string
+  review?: string[]
 }
 
 /** The Of Fire and Fang pieces (art brief docs/art/of-fire-and-fang.md, step 4a, deliverable 4). */
 export type FangKind = 'ground' | 'trees' | 'forest' | 'deadwood' | 'river' | 'palisade' | 'hollow' | 'crypt' | 'deepwood' | 'resources'
 /** Art 6.5 / N12 (2026-12-18): the nests widened for two attackers abreast, mouths toward the game camera. */
-const NEST_REVIEW: Partial<Record<FangKind, string>> = {
-  hollow: 'live round 2: the roofed doorway (owner) reads as a dark cave mouth, its dark floor only on ground the server shades at every sun; the plate under the lip an irregular rock outline',
-  crypt: 'art 6.5 round 2 (shade wins): the wall still stands over the 4.3 m breach (2.2 m head room) and the sleeper lies 4.8 m in, 2.3 m past the noon sun; darker inside',
+const NEST_REVIEW: Partial<Record<FangKind, string[]>> = {
+  hollow: ['doorway reads as a dark cave mouth', 'dark floor only where the shade really is', 'rock rim under the lip looks natural'],
+  crypt: ['wide gap, but the wall still stands over it', 'sleeper lies deep inside, out of the noon sun', 'darker inside'],
 }
-const FANG_REVIEW = 'shadows you can hide in (1.4a): step Dawn to Dusk, tree and wall shade must read at every sun angle; then Night'
+const FANG_REVIEW = ['shadows you can hide in', 'tree and wall shade show at every time of day', 'then check Night']
 
 /** Snow scenery (owner: 'extra snow environment flare'). Rocks come in shapes; positions in tiles, rot in radians. */
 export type PropKind = 'log' | 'snowman' | 'rock-round' | 'rock-slab' | 'rock-spire' | 'rock-split' | 'puddle' | 'waterfall'

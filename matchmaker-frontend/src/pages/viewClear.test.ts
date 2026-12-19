@@ -25,7 +25,7 @@ describe('nothing over the view on the art pages', () => {
     })
   }
   it('the review notes are in the side lists', () => {
-    for (const tsx of [menagerie, terrain, stronghold, effects]) expect(tsx).toMatch(/<small className="mng-review">/)
+    for (const tsx of [menagerie, terrain, stronghold, effects]) expect(tsx).toMatch(/<ReviewNote review=\{\w+\.review\} \/>/)
   })
   it('the Review flag comes first in the title line (the ellipsis cuts the stats, never the flag)', () => {
     for (const tsx of [menagerie, terrain, stronghold, effects]) {

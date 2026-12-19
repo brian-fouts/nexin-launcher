@@ -11,7 +11,7 @@ export type FrameEntry = {
   game: string; path: string; query: Record<string, string>
   toggles: Toggle[]
   /** Waiting for the owner's review: what to look at (the entry goes to the top and the page opens on it). */
-  review?: string
+  review?: string[]
 }
 
 export const FRAMES: FrameEntry[] = [
@@ -36,7 +36,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'ctf-gunner-motion', name: 'Capture the Flag: Gunner motion', group: 'Capture the Flag', game: 'arcade', path: '/capture-the-flag', query: { preview: 'motion' },
     blurb: 'One Gunner as the game draws it, on a flat yard at the game camera: the buttons pick run, strafe right or left, backpedal, the 45 and 135 degree diagonals, turning through every angle, the volley gun cranking while walking or strafing, and die -> body on the ground -> respawn. The legs step the way she moves while she faces the aim; firing plays on the upper body only.',
-    review: 'walk and shoot: legs stride the way she moves while aiming or firing (no slide, no moonwalk); bodies lie until respawn',
+    review: ['legs stride the way she moves while shooting', 'no sliding or moonwalking', 'bodies stay down until respawn'],
     toggles: [
       { key: 'fire', label: 'Firing while moving', on: true },
       { key: 'close', label: 'Close-up camera', on: false },
@@ -78,7 +78,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-flare', name: 'Chonk flare', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'flare' },
     blurb: 'Two Flares thrown from the left bank: one lands on the enemy bank\'s grass, one floats on the river. Each burns 10 seconds with the fog cleared round it, gutters out, then 2 seconds dark and again. Game camera; Close-up follows one at twice the size; As the enemy shows the same flare from the other side.',
-    review: 'a flare stick with a burning tip and one thin smoke wisp; tumbles in flight, lies still on grass, bobs on the river; no glow, ring or tint',
+    review: ['flare stick with a burning tip and a thin smoke wisp', 'tumbles in flight, lies still, bobs on the river', 'no glow, ring or tint'],
     toggles: [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'follow', label: 'Close-up on the river one', on: false },
@@ -88,7 +88,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-wall', name: 'Chonk wall', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'wall' },
     blurb: 'Two Walls planted at once, one on the grass and one in the river. A grapple bites the bank one and pulls an ally to it, then enemy hooks hit it until it breaks; the river one is left to time out (its minute run short). A chonk 0 and a chonk 6 stand beside them. Game camera; Close-up shows one at twice the size.',
-    review: 'a war-camp wall of barked stakes, rope and rusted bands; rises out of the ground, wears down in 4 stages, shudders on hits, leans in its last 3 s, topples into a heap along its line and fades; nothing else drawn',
+    review: ['wall of stakes, rope and rusted bands', 'rises out of the ground, wears down in stages', 'shudders on hits, leans before it falls', 'topples into a heap and fades'],
     toggles: [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'follow', label: 'Close-up on the river one', on: false },
@@ -97,7 +97,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-totem', name: 'Chonk totem', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items' },
     blurb: 'Two totems driven in on the grass: one is left until its time runs out (run short), an enemy hook kills the other. The scene also has the mines. A chonk 0 and a chonk 6 stand nearby. Game camera; Close-up shows them at twice the size.',
-    review: 'a carved weathered post (crude face, herbs, bones, rope and leather wraps, ochre smears); driven in from above with a small shudder, topples and fades at the end, snaps and falls away from the hook when killed; no timer, radius, ring or glow',
+    review: ['carved weathered post with a crude face', 'driven in from above with a small shudder', 'topples at the end, snaps off when killed', 'no timer, ring or glow'],
     toggles: [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
     ],
@@ -105,7 +105,7 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-mines', name: 'Chonk mines', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', follow: 'mines' },
     blurb: 'Three mines dropped: an enemy hooks one and drags it across to his feet, one goes off on the grass, one in the river. The scene also has the totems. Game camera; Close-up shows them at twice the size, or the river one.',
-    review: 'a tarred clay powder pot with rusty spikes and a fuse, sunk to its shoulder; settles in when dropped; no armed tell; a fireball-and-dirt burst and a short dark smoke puff (a white water column in the river); on a hook it hangs by a spike and swings',
+    review: ['clay powder pot with rusty spikes and a fuse', 'fiery burst with dirt and a short smoke puff', 'white water splash in the river', 'hangs by a spike and swings on a hook'],
     toggles: [
       { key: 'zoom', label: 'Close-up (2x)', on: false },
       { key: 'river', label: 'Close-up on the river one', on: false },
@@ -114,25 +114,25 @@ export const FRAMES: FrameEntry[] = [
   {
     id: 'chonk-giants-arm', name: 'Chonk giant\'s arm', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'arm' },
     blurb: 'Giant\'s Arm: you grab your ally and lob it onto an enemy, then grab an enemy and lob it onto your big ally. The scene also has the grapples and a Backhook. Game camera; Close-up shows it at twice the size.',
-    review: 'the thrower heaves (slow two-handed swing); the thrown chonk leaves the hand, arcs high and tumbles head over heels once, then lands and staggers; nothing drawn round it (no ring, trail or dust)',
+    review: ['thrower heaves with a slow two-handed swing', 'thrown chonk arcs high and tumbles once', 'lands and staggers; nothing drawn around it'],
     toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
   },
   {
     id: 'chonk-grapple', name: 'Chonk grapple', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'grapple' },
     blurb: 'Grappling hook: one bites a Wall and pulls its caster in, one bites the fountain\'s rim, one misses and is dragged back. Game camera; Close-up shows the Wall one at twice the size.',
-    review: 'a small dark iron grapnel on a pale hemp rope (not a chain); the rope sags in flight, goes taut on the bite and pulls; a miss comes back low with the rope slack',
+    review: ['small iron grapnel on a pale rope, not a chain', 'rope sags in flight, goes tight when it bites', 'a miss comes back low with the rope slack'],
     toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
   },
   {
     id: 'chonk-backhook', name: 'Chonk backhook', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'items', set: 'moves', follow: 'backhook' },
     blurb: 'Backhook: its owner\'s meat hook carries a second barb on the shank, raking back toward the chain, so an empty hook can catch on the way home. Game camera; Close-up shows it at twice the size.',
-    review: 'the same dark worn iron meat hook with a reverse barb on the shank, clear while it flies; other players\' hooks unchanged',
+    review: ['hook has a reverse barb you can see in flight', 'other players\' hooks unchanged'],
     toggles: [{ key: 'zoom', label: 'Close-up (2x)', on: false }],
   },
   {
     id: 'chonk-item-icons', name: 'Chonk item icons', group: 'Chonk Sticks', game: 'arcade', path: '/chonk-sticks', query: { preview: 'itemicons' },
     blurb: 'The nine item icons (flare, wall, totem, backhook, bouncy, grapple, giant\'s arm, mines, Bloodletter) at the 84 px bar tile size and at full 160 px, on the HUD stone.',
-    review: 'new: the Bloodletter (last): a jagged hook that makes them bleed: no chain, saw teeth on the inside curve, dark drips and a trail of drops; same rig and iron as the other eight',
+    review: ['new Bloodletter icon: a jagged hook that bleeds', 'saw teeth inside the curve, dark drips', 'same style as the other eight icons'],
     toggles: [],
   },
 ]

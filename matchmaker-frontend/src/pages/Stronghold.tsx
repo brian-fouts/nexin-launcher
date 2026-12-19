@@ -7,6 +7,7 @@ import { FANG_TIMES, startTime, type FangTime } from './fangLogic'
 import { BERRY_STEPS, FANG_STATES, STONE_TIER, type FangState, type FangTier } from './fangBuildings'
 import { showInAddress } from './shareLink'
 import './menagerie.css'
+import { ReviewNote, reviewTip } from './ReviewNote'
 
 const TIME_NAMES: Record<FangTime, string> = { dawn: 'Dawn', morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', dusk: 'Dusk', night: 'Night' }
 const STATE_NAMES: Record<FangState, string> = { site1: 'Site', site2: 'Half built', built: 'Built', damaged: 'Damaged', rubble: 'Rubble' }
@@ -101,7 +102,7 @@ export default function Stronghold() {
                 <button key={x.id} className={'mng-pick' + (x.id === b.id ? ' on' : '')} onClick={() => pick(x)}>
                   <span>{x.name}{x.review && <em className="mng-flag">Review</em>}</span>
                   <small>{x.usedIn}</small>
-                  {x.review && <small className="mng-review">{x.review}</small>}
+                  <ReviewNote review={x.review} />
                 </button>
               ))}
             </div>
@@ -109,7 +110,7 @@ export default function Stronghold() {
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
-          <div className="mng-title" data-testid="mng-title" title={b.review ? `For review: ${b.review}` : undefined}>
+          <div className="mng-title" data-testid="mng-title" title={reviewTip(b.review)}>
             {b.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{b.name}</b> · <span>{b.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { EFFECTS, effectFromQuery, type Effect } from './effectsLogic'
 import type { EffectsScene } from './effectsScene'
 import './menagerie.css'
+import { ReviewNote, reviewTip } from './ReviewNote'
 
 export default function Effects() {
   const host = useRef<HTMLDivElement>(null)
@@ -38,14 +39,14 @@ export default function Effects() {
               <button key={e.id} className={'mng-pick' + (e.id === effect.id ? ' on' : '')} onClick={() => pick(e)}>
                 <span>{e.name}{e.review && <em className="mng-flag">Review</em>}</span>
                 {e.usedIn && <small>{e.usedIn}</small>}
-                {e.review && <small className="mng-review">{e.review}</small>}
+                <ReviewNote review={e.review} />
               </button>
             ))}
           </div>
         </aside>
         <section className="mng-stage">
           {/* the name line sits above the view, the review note in the side list (owner rule: nothing over the view) */}
-          <div className="mng-title" data-testid="mng-title" title={effect.review ? `Review: ${effect.review}` : undefined}>
+          <div className="mng-title" data-testid="mng-title" title={reviewTip(effect.review, 'Review: ')}>
             {effect.review && <em className="mng-flag mng-flag-first">Review</em>}<b>{effect.name}</b> · <span>{effect.blurb}</span>
           </div>
           <div className="mng-view" ref={host}>
