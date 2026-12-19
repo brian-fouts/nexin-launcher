@@ -123,9 +123,6 @@ export type Creature = {
   flies?: boolean
   /** Buttons that replay a clip differently (menagerieCharacter Move): faster, from a later start, in a row. */
   moves?: Record<string, { clip: string; times?: number; start?: number; warp?: [number, number][]; length?: number; blendIn?: number; layer?: boolean }>
-  /** Which way a character stands when shown (radians, 0 faces +z, the default): the archer turns her back three
-   *  quarters to the camera so her arrows land in view (owner 2026-12-19). */
-  heading?: number
   /** A victim body for some buttons (Of Fire and Fang 6.1/6.3): menagerieVictim.ts */
   victim?: VictimSpec
   /** A code-animated vehicle instead of a model or a beast (Castle Squabble's Catapult Wagon: menagerieWagon.ts). */
@@ -143,9 +140,6 @@ export type Creature = {
  *  Quick to the string, then the full draw (2.8-3.95 s, menagerieProps ARROW_TIMING) held ~0.9 s real time so the
  *  arrow can be seen (owner 2026-12-19; it used to pass at 9x), then the follow-through: ~1.9 s a shot (was ~1.0 s). */
 export const ARCHER_WARP: [number, number][] = [[2.5, 3.2], [2.8, 3], [3.95, 1.3], [5.1, 2.6]]
-/** The archer stands facing away and to the left of the Menagerie camera (CAMERA_DIR): her arrows stick 6-10 m ahead,
- *  inside the view at any page shape (menagerieProps.test.ts). */
-export const ARCHER_HEADING = -2.4
 
 /** The procedural beasts Tower Defense used before its monsters became the art package's characters (horde.ts: orc,
  *  centaur, minotaur, goblin); no game uses them now (Ice Shenanigans only falls back to look-alikes if a model can't load). */
@@ -183,7 +177,7 @@ const SOLDIER_LABELS: Record<SoldierWeapon, Record<string, string>> = {
 
 export const CHARACTERS: Creature[] = [
   { id: 'ganfaul', species: 'human', name: 'Ganfaul the wizard', model: 'ganfaul', seed: 1, prop: { kind: 'staff', hand: 'RightHand', spells: { cast: 'bolt' } } },
-  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: ['new arrow: small barred grey-brown feathers', 'no red on the arrow'], heading: ARCHER_HEADING, moves: { shoot: { clip: 'shoot', start: 0.9, warp: ARCHER_WARP }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: ARCHER_WARP } }, labels: { volley: 'Volley' } },
+  { id: 'archer', species: 'human', name: 'Erika the archer', model: 'archer', seed: 1, prop: { kind: 'arrows' }, review: ['new arrow: small barred grey-brown feathers', 'no red on the arrow'], moves: { shoot: { clip: 'shoot', start: 0.9, warp: ARCHER_WARP }, volley: { clip: 'shoot', times: 4, start: 0.9, warp: ARCHER_WARP } }, labels: { volley: 'Volley' } },
   { id: 'swordsman', species: 'human', name: 'Paladin swordsman', model: 'swordsman', seed: 1 },
   { id: 'mutant', species: 'human', name: 'The Mutant', model: 'mutant', seed: 1, labels: { attack: 'Claw swipe' } },
   { id: 'pirate', species: 'human', name: 'Gunslinger', model: 'pirate', seed: 1, moves: { rapid: { clip: 'shoot', times: 2 } }, prop: { kind: 'pistol', shots: { shoot: [0.3], rapid: [0.1, 0.32, 0.54, 0.76, 0.98] } }, labels: { shoot: 'Fire pistol', rapid: 'Rapid fire' } },

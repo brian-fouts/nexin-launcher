@@ -109,6 +109,9 @@ export const ARROW_TIMING = { appear: 0.95, nocked: 1.45, fullDraw: 2.8, release
 export const ARROW_GRAVITY = 9.8
 /** Arrows one archer leaves in the ground (tech A2): a volley's four; the next Shoot or Volley clears them. */
 export const MAX_ARROWS = 4
+/** How far ahead of her feet the arrows stick (m, from arrowLanding of her measured full draw): where the Menagerie
+ *  camera frames the shot before the first arrow lands (menagerieShotFrame.ts). */
+export const ARROW_REACH = 8.5
 
 /** Where an arrow loosed at `from` along unit `dir` sticks in the ground (y = `floor` + 0.02), with the flight's
  * speed and gravity; writes into `out`. */
@@ -209,6 +212,9 @@ export class PropRig {
   private flying: Flying[] = []
   /** The button press (`run`) the arrows in the ground belong to: a new Shoot or Volley clears them (A2). */
   private shotRun = -1
+  /** Where this shot's arrows go (ground): predicted at the press, then the middle of the arrows in the ground. */
+  private spot = new THREE.Vector3()
+  private hasSpot = false
   private tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), q: new THREE.Quaternion(), s: new THREE.Vector3() }
   private static readonly KICK_AXIS = new THREE.Vector3(1, 0, 0)
   private fx: Fx[] = []
@@ -320,7 +326,7 @@ export class PropRig {
         f.vel.y -= ARROW_GRAVITY * dt
         f.obj.position.addScaledVector(f.vel, dt)
         f.obj.lookAt(a.copy(f.obj.position).add(f.vel))
-        if (f.obj.position.y <= 0.02) { f.obj.position.y = 0.02; f.stuck = true } // sticks in the ground
+        if (f.obj.position.y <= 0.02) { f.obj.position.y = 0.02; f.stuck = true; this.spotFromArrows() } // sticks in the ground
       }
     }
     // ticks may push new fx (a bolt's trail): those wait for the next frame; then compact in place (A3: no new arrays)
@@ -460,7 +466,7 @@ export class PropRig {
     const shooting = clip?.name === 'shoot'
     const t = clip?.time ?? 0
     // a new Shoot or Volley (a new button press) clears the arrows the last one left in the ground (A2)
-    if (shooting && clip.run !== undefined && clip.run !== this.shotRun) { this.shotRun = clip.run; this.clearArrows() }
+    if (shooting && clip.run !== undefined && clip.run !== this.shotRun) { this.shotRun = clip.run; this.clearArrows(); this.predictSpot() }
     if (!shooting || t < ARROW_TIMING.appear) {
       this.arrow?.removeFromParent()
       this.arrow = null
@@ -498,7 +504,31 @@ export class PropRig {
   private clearArrows() {
     for (const f of this.flying) f.obj.removeFromParent()
     this.flying.length = 0
+    this.hasSpot = false
   }
+
+  /** At the press: ARROW_REACH ahead of her feet, the way she faces (once per shot). */
+  private predictSpot() {
+    const feet = this.bone('Hips') ?? this.bone('LeftHand')
+    if (!feet) return
+    feet.getWorldPosition(this.spot)
+    const f = this.facing()
+    f.y = 0
+    if (f.lengthSq() < 1e-8) f.set(0, 0, 1)
+    this.spot.addScaledVector(f.normalize(), ARROW_REACH).setY(0)
+    this.hasSpot = true
+  }
+
+  /** An arrow stuck: the spot is the middle of the arrows in the ground. */
+  private spotFromArrows() {
+    let n = 0
+    this.spot.set(0, 0, 0)
+    for (const f of this.flying) if (f.stuck) { this.spot.add(f.obj.position); n++ }
+    if (n) { this.spot.divideScalar(n).setY(0); this.hasSpot = true }
+  }
+
+  /** Where this archer's arrows land or lie (ground), or null with no shot (the Menagerie camera frames it). */
+  shotSpot(out: THREE.Vector3): THREE.Vector3 | null { return this.hasSpot ? out.copy(this.spot) : null }
 
   /** Live arrows of this archer: the one on the string plus those flying or stuck (tests, A2). */
   get arrowCount(): number { return this.flying.length + (this.arrow ? 1 : 0) }

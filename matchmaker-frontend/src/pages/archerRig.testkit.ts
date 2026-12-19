@@ -27,12 +27,15 @@ export function archerRig(heading: number, at = new THREE.Vector3()): ArcherRig 
   const world = new THREE.Group(), body = new THREE.Group()
   body.position.copy(at)
   body.quaternion.setFromAxisAngle(new THREE.Vector3(0, 1, 0), heading)
-  const rh = new THREE.Object3D(), lh = new THREE.Object3D()
-  rh.name = 'mixamorigRightHand'; lh.name = 'mixamorigLeftHand'
-  body.add(rh, lh)
+  const rh = new THREE.Object3D(), lh = new THREE.Object3D(), hips = new THREE.Object3D()
+  rh.name = 'mixamorigRightHand'; lh.name = 'mixamorigLeftHand'; hips.name = 'mixamorigHips'
+  hips.position.set(0, 1, 0)
+  body.add(rh, lh, hips)
   world.add(body)
-  const bones: Record<string, THREE.Object3D> = { RightHand: rh, LeftHand: lh }
-  const rig = new PropRig('arrows', (n) => bones[n] ?? null, () => world)
+  const bones: Record<string, THREE.Object3D> = { RightHand: rh, LeftHand: lh, Hips: hips }
+  // facing as the Menagerie's actor gives it: +z turned by the body
+  const rig = new PropRig('arrows', (n) => bones[n] ?? null, () => world, 'RightHand',
+    () => new THREE.Vector3(0, 0, 1).applyQuaternion(body.quaternion))
   const pose = (t: number) => {
     nockAt(t, rh.position)
     lh.position.copy(GRIP)

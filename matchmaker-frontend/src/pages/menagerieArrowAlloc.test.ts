@@ -15,9 +15,8 @@ vi.mock('three', async (importOriginal) => {
 describe('archer arrows: no allocation per frame (tech A3)', () => {
   it('constructs no vector, quaternion, matrix or euler in PropRig.update while drawing, holding or with arrows stuck', async () => {
     const { ARROW_TIMING } = await import('./menagerieProps')
-    const { ARCHER_HEADING } = await import('./menagerieLogic')
     const { archerRig, playShot } = await import('./archerRig.testkit')
-    const r = archerRig(ARCHER_HEADING)
+    const r = archerRig(2.4)
     playShot(r, 1, 4, 1.5) // a volley: four arrows in the ground
     // the same press again (they stay): count inside update only, on the string and after landing
     const update = r.rig.update.bind(r.rig)

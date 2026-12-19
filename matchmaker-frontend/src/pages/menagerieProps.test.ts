@@ -17,7 +17,8 @@ describe('life drain wisps (owner: Bloodreaver glows green while life draining)'
 
 describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn on the menagerie)", async () => {
   const { ARROW_TIMING, MAX_ARROWS, arrowLanding, makeArrow } = await import('./menagerieProps')
-  const { ARCHER_HEADING, ARCHER_WARP, CAMERA_DIR } = await import('./menagerieLogic')
+  const { ARCHER_WARP, CAMERA_DIR } = await import('./menagerieLogic')
+  const { ShotFrame, SHOT_HOLD } = await import('./menagerieShotFrame')
   const { HEIGHT, warpRate } = await import('./menagerieCharacter')
   const { archerRig, arrowsIn, playShot, nockAt, FULL, GRIP } = await import('./archerRig.testkit')
   const OLD_WARP: [number, number][] = [[2.5, 3.2], [4.3, 9], [5.1, 2.6]] // before 2026-12-19
@@ -84,27 +85,61 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
     expect(ARROW_TIMING.flight).toBe(42)
   })
 
-  it('sticks inside the Menagerie camera view at any page shape, with her heading', () => {
-    const at = new THREE.Vector3(6, 0, 0) // the Menagerie's start spot (any spot: the camera keeps its offset)
-    const r = archerRig(ARCHER_HEADING, at)
-    playShot(r, 1, 1, 1.5)
-    const [a] = arrowsIn(r.world)
-    a.updateMatrixWorld(true)
-    const nock = a.localToWorld(new THREE.Vector3()), head = a.localToWorld(new THREE.Vector3(0, 0, 0.77))
-    expect(Math.hypot(a.position.x - at.x, a.position.z - at.z)).toBeGreaterThanOrEqual(6)
-    // the framing of MenagerieScene.show for a 1.8 m character: span = size x 1.2, looking at mid-height
-    const span = HEIGHT * 1.2, target = at.clone().setY(HEIGHT / 2)
-    for (const aspect of [0.55, 1, 1.6, 2.2]) {
-      const cam = new THREE.PerspectiveCamera(35, aspect, 0.05, 400)
-      cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))
-      cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix()
-      for (const p of [nock, head]) {
-        const ndc = p.clone().project(cam)
-        expect(Math.abs(ndc.x), `aspect ${aspect}`).toBeLessThan(0.95)
-        expect(Math.abs(ndc.y), `aspect ${aspect}`).toBeLessThan(0.95)
-        expect(ndc.z).toBeLessThan(1) // in front of the camera
-      }
+  // owner: "the camera perspective is overhead and offset. the direction the character is facing can be any
+  // direction". After Walk she stops anywhere on the circle facing along it (the 8 compass yaws), the camera may be
+  // orbited round; Shoot and Volley: the camera frames her and her arrows, every arrow stuck in view.
+  const CIRCLE = 6
+  for (const deg of [0, 45, 90, 135, 180, 225, 270, 315]) {
+    for (const [move, cycles] of [['Shoot', 1], ['Volley', 4]] as const) {
+      it(`${move} after Walk, facing ${deg} deg: her arrows stick inside the Menagerie camera view`, () => {
+        const yaw = THREE.MathUtils.degToRad(deg)
+        // walking round the circle: at angle th her heading is the tangent; pick th so the heading is `yaw`
+        const th = yaw + Math.PI, at = new THREE.Vector3(Math.cos(th) * CIRCLE, 0, Math.sin(th) * CIRCLE)
+        const r = archerRig(yaw, at)
+        for (const orbit of [0, deg * 0.7 + 30]) { // the page's camera, and orbited round her
+          for (const aspect of [0.55, 1, 1.6, 2.2]) {
+            const frame = new ShotFrame()
+            const span = HEIGHT * 1.2, target = at.clone().setY(HEIGHT / 2)
+            const cam = new THREE.PerspectiveCamera(35, aspect, 0.05, 400)
+            cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(orbit)).multiplyScalar(span))
+            const spot = new THREE.Vector3()
+            playShot(r, ++runs, cycles, 1.5, (_t, dt) => {
+              frame.step(dt, at, r.rig.shotSpot(spot), true, cam, target)
+            })
+            cam.lookAt(target); cam.updateMatrixWorld(); cam.updateProjectionMatrix()
+            const arrows = arrowsIn(r.world)
+            expect(arrows).toHaveLength(cycles)
+            const label = `${move} ${deg} deg, orbit ${orbit}, aspect ${aspect}`
+            const pts = [at.clone(), at.clone().setY(HEIGHT)] // her feet and head stay in view too
+            for (const a of arrows) {
+              a.updateMatrixWorld(true)
+              expect(Math.hypot(a.position.x - at.x, a.position.z - at.z), label).toBeGreaterThanOrEqual(6)
+              pts.push(a.localToWorld(new THREE.Vector3()), a.localToWorld(new THREE.Vector3(0, 0, 0.77)))
+            }
+            for (const p of pts) {
+              const ndc = p.clone().project(cam)
+              expect(Math.abs(ndc.x), label).toBeLessThan(0.95)
+              expect(Math.abs(ndc.y), label).toBeLessThan(0.95)
+              expect(ndc.z, label).toBeLessThan(1) // in front of the camera
+            }
+          }
+        }
+      })
     }
+  }
+  let runs = 100
+
+  it('eases back to her own framing once she walks on', () => {
+    const at = new THREE.Vector3(6, 0, 0), r = archerRig(0, at)
+    const frame = new ShotFrame(), target = at.clone().setY(HEIGHT / 2)
+    const cam = new THREE.PerspectiveCamera(35, 1.6, 0.05, 400)
+    cam.position.copy(target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(HEIGHT * 1.2))
+    const start = cam.position.clone(), spot = new THREE.Vector3()
+    playShot(r, 1, 1, 1, (_t, dt) => frame.step(dt, at, r.rig.shotSpot(spot), true, cam, target))
+    expect(cam.position.distanceTo(start)).toBeGreaterThan(2) // it framed the shot
+    for (let i = 0; i < 60 * (SHOT_HOLD + 4); i++) frame.step(1 / 60, at, r.rig.shotSpot(spot), false, cam, target) // walking
+    expect(cam.position.distanceTo(start)).toBeLessThan(0.05)
+    expect(target.distanceTo(at.clone().setY(HEIGHT / 2))).toBeLessThan(0.05)
   })
 
   it('shares one geometry and material set between arrows (tech A1)', () => {
@@ -115,7 +150,7 @@ describe("the archer's arrow can be seen (owner 2026-12-19: arrows are not drawn
   })
 
   it('leaves at most four arrows; the next Shoot or Volley clears the last (tech A2), geometry count flat', () => {
-    const r = archerRig(ARCHER_HEADING)
+    const r = archerRig(2.4)
     const geometries = () => {
       const s = new Set<THREE.BufferGeometry>()
       r.world.traverse((o) => { if ((o as THREE.Mesh).isMesh) s.add((o as THREE.Mesh).geometry) })

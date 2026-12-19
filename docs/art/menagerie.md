@@ -2638,3 +2638,9 @@ its volume through the chop, and the villager's off hand never passes through th
   (no timed removal); A3 in-place fx compaction and scratch vectors, zero constructor calls per steady frame
   (counted test `menagerieArrowAlloc.test.ts`). Feathers checked in a close shot: grey-brown, barred, no red,
   ~9 mm tall, unchanged size.
+- Fix round 1 (verifier: the page opens in Walk, so she shot from any heading and the arrows fell out of view): no
+  fixed facing any more (`ARCHER_HEADING` removed). `menagerieShotFrame.ts`: while she shoots or stands, and 2.5 s
+  after, the camera eases to look between her and where her arrows land (predicted 8.5 m ahead at the press, then
+  the middle of the stuck arrows) and backs off just enough to fit both, keeping the camera's direction and the
+  user's zoom; it eases back when she walks on. Tests: Shoot and Volley after Walk at the 8 compass yaws, the
+  page's camera and an orbited one, aspect 0.55-2.2: every stuck arrow, her feet and head inside the view.

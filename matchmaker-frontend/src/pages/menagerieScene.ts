@@ -1,6 +1,7 @@
 // The Menagerie's 3D view: one animal from procedural-animals (MIT) on a meadow, walking a wide circle while the
 // camera follows; drag to orbit, scroll to zoom. Loaded only on the Menagerie page (three.js stays out of the rest).
 import * as THREE from 'three'
+import { ShotFrame } from './menagerieShotFrame'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
 import { installDrop } from './fangBeastClips'
@@ -30,6 +31,7 @@ const headingOf = (a: Actor) => (a as { headingNow?: number }).headingNow ?? 0
 const CIRCLE = 9 // metres: the path the animal walks around
 // per-frame scratch (no allocation per frame); EASED is the drift the camera follows, eased on its way back
 const FOCUS = new THREE.Vector3(), SHIFT = new THREE.Vector3(), EASED = new THREE.Vector3(), PREV = new THREE.Vector3()
+const SPOT = new THREE.Vector3()
 const REVIEW_OFFSET = new THREE.Vector3(), REVIEW_AT = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), ROW_SHIFT = new THREE.Vector3()
 /** Where the camera looks this frame: the focus plus the part of a clip's hips drift past the dead zone. */
 function aim(a: Actor, dt: number): THREE.Vector3 {
@@ -72,6 +74,7 @@ export class MenagerieScene {
   private raf = 0
   private token = 0
   private follow = new THREE.Vector3()
+  private shotFrame = new ShotFrame()
   private resizeObs: ResizeObserver
   onState: (s: SceneState) => void = () => {}
   private acting: string | null = null
@@ -153,10 +156,6 @@ export class MenagerieScene {
         : c.beast
         ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
         : installDropOn(await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 }))
-      if (c.heading !== undefined && isCharacter(x)) { // stands this way round from the start (no turn on show)
-        x.move({ speed: 0, heading: c.heading })
-        x.object.quaternion.setFromAxisAngle(UP, c.heading)
-      }
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)
         const look = levelLook(c.model, lvl, c.flies)
@@ -229,6 +228,7 @@ export class MenagerieScene {
     const foot = new THREE.Box3().setFromObject(a.object).getSize(new THREE.Vector3())
     this.gap = Math.max((isCharacter(a) || wagon ? a.size : 2) * 0.75, Math.max(foot.x, foot.z) * 0.85) * 1.3
     if (row.length) span = Math.max(span, this.gap * (row.length + 1) * 1.25)
+    this.shotFrame.reset()
     this.controls.target.copy(this.follow).add(new THREE.Vector3(0, lift, 0))
     this.camera.position.copy(this.controls.target).add(new THREE.Vector3(...CAMERA_DIR).multiplyScalar(span))
     this.span = span
@@ -544,6 +544,8 @@ export class MenagerieScene {
       PREV.subVectors(this.follow, PREV)
       this.controls.target.add(PREV)
       this.camera.position.add(PREV)
+      // an archer's shot: frame her and where her arrows land, whatever way she faces (owner 2026-12-19)
+      if (isCharacter(a)) this.shotFrame.step(dt, a.position, a.shotSpot(SPOT), this.acting !== null || this.speed === 0, this.camera, this.controls.target)
       if (this.review) this.reviewCamera(a)
       this.sun.position.set(this.follow.x + 6, 12, this.follow.z + 5)
       this.sun.target.position.copy(this.follow)
