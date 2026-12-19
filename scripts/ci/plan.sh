@@ -10,7 +10,10 @@ SDK_USERS="game-backend tower-defense-backend holdem-backend arcade-backend"   #
 SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             # private-sfx.lock (Epidemic files)
 DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.31.4}"
-SERIAL_GROUP="<< pipeline.project.slug >>/build-and-deploy"
+# Two serial groups (one key per workflow; CircleCI skips an older pipeline's waiting job once a newer one joins, so
+# only the newest waiting pipeline builds next, and a pipeline's deploy starts as soon as its build is done)
+BUILD_GROUP="<< pipeline.project.slug >>/build"
+DEPLOY_GROUP="<< pipeline.project.slug >>/deploy"
 
 changed_files() { # base head
   local base=$1 head=$2
@@ -110,12 +113,11 @@ workflows:
     jobs:
 YAML
   if (( ${#svcs[@]} == 0 && apply == 0 )); then echo "      - noop"; return 0; fi
-  # One serial group for every build and deploy job (owner 2026-12-19: one at a time): a second pipeline waits
-  # until the one in front has built and deployed; if a newer push replaced it meanwhile, its jobs skip.
+  # One build and one deploy at a time across pipelines (owner 2026-12-19); a superseded pipeline's jobs skip.
   if (( ${#svcs[@]} )); then
-    printf '      - build:\n          serial-group: %s\n          services: "%s"\n' "$SERIAL_GROUP" "${svcs[*]}"
+    printf '      - build:\n          serial-group: %s\n          services: "%s"\n' "$BUILD_GROUP" "${svcs[*]}"
   fi
-  printf '      - deploy:\n          serial-group: %s\n          services: "%s"\n' "$SERIAL_GROUP" "${svcs[*]-}"
+  printf '      - deploy:\n          serial-group: %s\n          services: "%s"\n' "$DEPLOY_GROUP" "${svcs[*]-}"
   (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - build\n'
 }
 

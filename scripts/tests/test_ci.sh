@@ -61,8 +61,8 @@ check "plan: head already deployed (a re-run): nothing" "none" "$(svcs_of "$f3" 
 g tag -d ci-deployed > /dev/null
 cfg "$h1" "$h2" > "$T/c.yaml"; yaml2json < "$T/c.yaml" > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
 q() { jq -c "$@" "$T/c.json"; }
-check "config: one build job (services one after another), then the deploy; both in the one serial group" \
-  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":"holdem-backend","requires":["build"]}}]' \
+check "config: one build job (services one after another) in the build group, then the deploy in its own group" \
+  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":"holdem-backend","requires":["build"]}}]' \
   "$(q .workflows.deploy.jobs)"
 check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
@@ -71,7 +71,7 @@ check "config: the build loop's \$s reaches CircleCI unexpanded" 1 "$(grep -c 'd
 check "config: plan.sh runs under set -u with no s in the environment" 0 "$(cd "$W" && env -u s PLAN_NO_FETCH=1 bash scripts/ci/plan.sh "$h1" "$h2" > /dev/null 2>&1; echo $?)"
 check "config: the deploy job runs scripts/ci/deploy.sh" 1 "$(q '.jobs.deploy.steps' | grep -c 'scripts/ci/deploy.sh << parameters.services >>')"
 b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
-check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":""}}]' "$(q .workflows.deploy.jobs)"
+check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":""}}]' "$(q .workflows.deploy.jobs)"
 cfg "$(g rev-parse HEAD)" "$(commit docs/y.md)" | yaml2json > "$T/c.json"
 check "config: nothing to deploy: a no-op workflow (a continuation needs one job)" '["noop"]' "$(q .workflows.deploy.jobs)"
 

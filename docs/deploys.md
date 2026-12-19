@@ -15,10 +15,12 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   owner 2026-12-19: "only rebuild services that actually change"), so it rebuilds only when its own inputs changed
   since. Test files (`*/tests/*`, `*.test.ts(x)`) and `*.md` count as no change. A pin unknown to git falls back to
   the base above.
-- **One at a time** (owner 2026-12-19: "only 1 deploy at a time", "block a second build"): every build and deploy job
-  is in one CircleCI `serial-group`, so a second pipeline waits until the one in front has finished. A job whose
-  commit a newer push (not a `[skip ci]` Deploy commit) has replaced skips (`scripts/ci/superseded.sh`): the newer
-  pipeline plans from `ci-deployed`, so it ships those changes too.
+- **One at a time** (owner 2026-12-19: "only 1 deploy at a time", "block a second build"): build jobs share one
+  CircleCI `serial-group` and deploy jobs another, so only one build and one deploy run at once. CircleCI skips an
+  older pipeline's waiting job once a newer one joins the group (by design, not configurable), and jobs whose commit
+  a newer push (not a `[skip ci]` Deploy commit) replaced skip themselves (`scripts/ci/superseded.sh`): the newest
+  pipeline plans from each service's running image, so it ships those changes too. (One shared group for build and
+  deploy starved deploys: each finished build's deploy was skipped for the next pipeline's build.)
 - **build** (one job per pipeline, CircleCI cloud `arm.medium`, native linux/arm64, services one after another): `scripts/ci/build.sh <service>`:
   shared-art and sound-catalogue gates, the service's tests (backends in the image just built), push
   `<repo>:<12-char SHA>` to ECR as IAM user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).
