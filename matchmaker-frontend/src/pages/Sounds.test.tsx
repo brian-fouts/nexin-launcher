@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Sounds from './Sounds'
-import { GAMES, groupByGame, SOUND_HOSTS, SOUNDS, soundUrl, type Sound } from './soundsLogic'
+import { groupByGame, SOUND_HOSTS, SOUNDS, soundUrl, type Sound } from './soundsLogic'
 
 // @ts-ignore: Node global (vitest runs from matchmaker-frontend/)
 const src = (p: string): string => readFileSync(`${process.cwd()}/src/${p}`, 'utf8')
