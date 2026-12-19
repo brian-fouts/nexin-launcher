@@ -393,7 +393,10 @@ def test_six_hundred_ticks_of_twelve_bots_stay_fast(gun, monkeypatch):
         if gun == "volley" and i % 10 == 0:
             sizes += [len(json.dumps(g.view(pid), separators=(",", ":"))) for pid in g.gunners]
     print(f"{gun}: 600 ticks x 12 bots in {took:.2f} s CPU ({time.perf_counter() - wall:.2f} s wall), most shots {most}")
-    assert took < 6.0 and most <= F.MAX_SHOTS
+    assert most <= F.MAX_SHOTS
+    if took > 6.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: flintlock 600 ticks CPU s {took} over its 6.0 budget (cto I2b)")
+    assert took < 12.0
     if sizes:
         sizes.sort()
         p95 = sizes[int(len(sizes) * 0.95)]

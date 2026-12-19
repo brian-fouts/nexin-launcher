@@ -210,4 +210,7 @@ def test_all_ice_levels_build_in_under_a_second():
     t0 = time.perf_counter()  # tech I8: they are built at import
     for seed, name, hint, hard, first, kn in ICE_LEVELS:
         icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)
-    assert time.perf_counter() - t0 < 1.0
+    took_s = time.perf_counter() - t0
+    if took_s > 1.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: ice levels import build s {took_s} over its 1.0 budget (cto I2b)")
+    assert took_s < 2.0

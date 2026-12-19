@@ -1336,7 +1336,10 @@ def test_damage_per_alive_minute_within_fifteen_percent():
         assert all(abs(v / mean - 1) <= 0.15 for v in d.values()), (life, d)
     # what the specials add per defender in the captures formula: 11.17 DPS (was 11.25)
     assert sum(sk.special_dps().values()) == pytest.approx(11.17, abs=0.02)
-    assert time.perf_counter() - t0 <= 5.0
+    took_s = time.perf_counter() - t0
+    if took_s > 5.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: specials sweep s {took_s} over its 5.0 budget (cto I2b)")
+    assert took_s <= 10.0
 
 
 def test_grenade_on_a_still_target_stays_within_forty_percent_of_the_ricochet():
@@ -2086,7 +2089,9 @@ def test_tick_budget(settings):
     med, mx = statistics.median(times), max(times)
     print(f"\nT1 skimmer tick ({g.arena.name}, 12 skiffs, {sk.MAX_PROJECTILES} bolts): median {med:.2f} ms, "
           f"max {mx:.2f} ms")
-    assert med <= 5.0
+    if med > 5.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: T1 skimmer tick median ms {med} over its 5.0 budget (cto I2b)")
+    assert med <= 10.0
 
 
 @pytest.mark.parametrize("aspect", [3.0, 2.8])
@@ -2729,7 +2734,12 @@ def test_bot_match_builds_only_the_fixed_fields(settings):
     caps = sum(1 for _i, _t, e, _to in g.events if e.get("k") == "flag" and e.get("e") == "captured")
     print(f"\nT3b {ar.name} {settings}: {len(ar._fields)} fields ({len(ar.goals)} goals), tick p99 {p99:.2f} ms, "
           f"max {mx:.2f} ms, median {statistics.median(ts):.2f} ms, {len(ts)} ticks")
-    assert p99 <= 5.0 and mx <= 15.0
+    if p99 > 5.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: T3b tick p99 ms {p99} over its 5.0 budget (cto I2b)")
+    assert p99 <= 10.0
+    if mx > 15.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: T3b tick max ms {mx} over its 15.0 budget (cto I2b)")
+    assert mx <= 30.0
 
 
 def test_moving_targets_never_get_a_field():
@@ -2878,7 +2888,10 @@ def test_v2_arena_gates(name, v2_metrics):
     assert not m["on_route"]
     # 10: the fixed goal set (T3b) and the fields built at map load (the 4 stand fields; the rest resumably)
     assert m["goals"] <= sk.MAX_FIELDS
-    assert best_of(lambda: load_with_stand_fields(name)) <= 50  # m's load_ms + stand_fields_ms, best of 5 (load)
+    best = best_of(lambda: load_with_stand_fields(name))  # m's load_ms + stand_fields_ms, best of 5 (load)
+    if best > 50:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: Q7 load + stand fields ms {best} over its 50 budget (cto I2b)")
+    assert best <= 100
 
 
 def load_with_stand_fields(name):

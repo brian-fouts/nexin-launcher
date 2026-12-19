@@ -471,7 +471,10 @@ def test_following_costs_at_most_0_3_ms_on_the_t1_median():  # FO4 / T1
     print(f"\nfang 6c follow: T1 median {fol:.2f} ms with 6 x 10 followers, {base:.2f} ms with them at work")
     assert fol <= 20.0
     if platform.system() == "Darwin":
-        assert fol - base <= 0.3  # the absolute T1 limit is test_fang_tick_at_max_load
+        extra = fol - base  # the absolute T1 limit is test_fang_tick_at_max_load
+        if extra > 0.3:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+            print(f"\nWARNING: follow extra ms {extra} over its 0.3 budget (cto I2b)")
+        assert extra <= 0.6
 
 
 # ------------------------------------------------------------------------------------------------ gather rate

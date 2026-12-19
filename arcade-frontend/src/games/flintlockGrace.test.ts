@@ -52,7 +52,9 @@ describe("spawn grace rings (F8)", () => {
     const t0 = performance.now();
     const N = 2000;
     for (let k = 0; k < N; k++) frame(k);
-    expect((performance.now() - t0) / N).toBeLessThan(0.2);
+    const perMs = (performance.now() - t0) / N;
+    if ((perMs) > 0.2) console.warn(`WARNING: grace frame ms ${(perMs).toFixed(3)} over its 0.2 budget (cto I2b)`);
+    expect(perMs).toBeLessThan(0.4); // cto I2b: budget 0.2, CI ceiling 2x (a loaded Mac never blocks a deploy)
     r.dispose();
   });
   it("Protected markers reuse a fixed pool and fade out", () => {

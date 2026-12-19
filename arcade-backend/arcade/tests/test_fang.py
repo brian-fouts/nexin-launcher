@@ -468,7 +468,9 @@ def test_dark_way_equals_the_2_m_sampled_torch_light_and_costs_under_0_2_ms_a_th
     per = 1000 * sum(spent) / max(1, len(thinks))
     print(f"\nfang dark way: {per:.3f} ms a bot think ({len(thinks)} thinks)")
     if platform.system() == "Darwin":
-        assert per <= 0.2
+        if per > 0.2:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+            print(f"\nWARNING: dark way ms a think {per} over its 0.2 budget (cto I2b)")
+        assert per <= 0.4
 
 
 @pytest.mark.parametrize("side", [fang.HUMANS, fang.VAMPIRES])
@@ -490,7 +492,9 @@ def test_building_sight_on_the_unit_grid_equals_the_plain_loop_and_costs_under_0
     ms = sorted(cpu_ms(lambda: g._side_sees_buildings(side)) for _ in range(15))
     print(f"\nfang building sight side {side}: median {ms[7]:.3f} ms")
     if platform.system() == "Darwin":
-        assert ms[7] <= 0.3
+        if ms[7] > 0.3:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+            print(f"\nWARNING: building sight median ms {ms[7]} over its 0.3 budget (cto I2b)")
+        assert ms[7] <= 0.6
 
 
 def test_view_sizes_at_max_load():  # N1

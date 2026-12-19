@@ -107,7 +107,10 @@ def test_no_two_monster_bodies_ever_meet_on_any_level():
             for b in boxes:
                 assert min(_to_box(x, y, b) for x, y in pa) >= lim, (module.__name__, li, ea, b)
     assert seen_packs >= 10  # Ice has goblin packs on most levels
-    assert time.perf_counter() - t0 < 2.0  # tech I5
+    took_s = time.perf_counter() - t0  # tech I5
+    if took_s > 2.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: escape packs s {took_s} over its 2.0 budget (cto I2b)")
+    assert took_s < 4.0
 
 
 def _pack(path, n=3, gap=0.9, speed=1.0):

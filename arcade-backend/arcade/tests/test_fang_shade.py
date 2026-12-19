@@ -139,7 +139,10 @@ def test_shade_rays_cost_at_most_a_third_of_a_millisecond_a_tick_at_max_load():
             best = min(best, (time.process_time() - t0) * 1000 / 20)
         per.append(best)
     print(f"\nfang shade ms/tick (6 vampires) at el 8/30/50: {[round(p, 3) for p in per]}")
-    assert max(per) <= 0.3
+    worst = max(per)
+    if worst > 0.3:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: fang shade ms/tick {worst} over its 0.3 budget (cto I2b)")
+    assert worst <= 0.6
 
 
 # ------------------------------------------------------------------ K2 / CL3: watchers

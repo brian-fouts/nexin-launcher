@@ -52,7 +52,10 @@ def test_nav_reaches_every_base_fast(name):
     lay = L.layout(name)
     t = time.perf_counter()
     wm = L.walk_matrix(lay)
-    assert time.perf_counter() - t < 0.2  # tech B9: import-time nav build <= 200 ms
+    took_s = time.perf_counter() - t  # tech B9: import-time nav build <= 200 ms
+    if took_s > 0.2:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: bling nav build s {took_s} over its 0.2 budget (cto I2b)")
+    assert took_s < 0.4
     for i, row in enumerate(wm):
         for j, d in enumerate(row):
             assert math.isfinite(d)

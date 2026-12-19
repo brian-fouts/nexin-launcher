@@ -504,7 +504,9 @@ describe("own-skiff prediction: reconcile (C6)", () => {
     const { p, grid } = lockstep(300, zigzag, 60);
     const t0 = performance.now();
     for (let i = 0; i < 1000; i++) p.reconcile({ x: 400 + (i % 7), y: 300, vx: 120, vy: -40, seq: 0 }, 0, 0, grid, PHYS.speed);
-    expect((performance.now() - t0) / 1000).toBeLessThan(0.3);
+    const perMs = (performance.now() - t0) / 1000;
+    if ((perMs) > 0.3) console.warn(`WARNING: reconcile ms ${(perMs).toFixed(3)} over its 0.3 budget (cto I2b)`);
+    expect(perMs).toBeLessThan(0.6); // cto I2b: budget 0.3, CI ceiling 2x (a loaded Mac never blocks a deploy)
   });
   it("the drawn ship stops on the frame the key is released (V2) and stays there while still", () => {
     const grid = new TileGrid(trace.grid);

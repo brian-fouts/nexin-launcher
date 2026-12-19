@@ -243,7 +243,12 @@ def test_edges_build_in_20_ms_and_a_field_in_5_ms_J6(name, capsys):
     one = _best(fields) / len(goals)
     with capsys.disabled():
         print(f"\nJ6 {name}: edge build {built * 1000:.2f} ms, one field with jumps {one * 1000:.2f} ms")
-    assert built <= 0.020 and one <= 0.005
+    if built > 0.02:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: J6 edge build s {built} over its 0.02 budget (cto I2b)")
+    assert built <= 0.04
+    if one > 0.005:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: J6 one field s {one} over its 0.005 budget (cto I2b)")
+    assert one <= 0.01
 
 
 def test_edges_are_built_once_per_arena_and_reused_by_every_game_and_field_J6(monkeypatch):
@@ -300,7 +305,10 @@ def test_600_ticks_of_12_bots_with_jump_edges_stay_within_ten_percent(monkeypatc
         print(f"\nstep 2: 3 x 600 ticks x 12 bots: step-1 {base * 1000:.0f} ms, with jump edges {withj * 1000:.0f} ms "
               f"({100 * (withj / base - 1):+.1f}%); steering {steer0 * 1000:.1f} -> {steer1 * 1000:.1f} ms "
               f"= {100 * (steer1 - steer0) / base:+.1f}% of the step-1 time")
-    assert steer1 - steer0 <= 0.10 * base
+    extra = (steer1 - steer0) / base
+    if extra > 0.1:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: jump steering share {extra} over its 0.1 budget (cto I2b)")
+    assert extra <= 0.2
 
 
 # ------------------------------------------------------------------------------------------------ determinism

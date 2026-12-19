@@ -319,7 +319,10 @@ def test_generation_time_once_per_session(monkeypatch):
         t = time.perf_counter()
         L = make()
         L["par"] = pm.par(L)
-        assert time.perf_counter() - t <= 0.2, make.__name__
+        took_s = time.perf_counter() - t
+        if took_s > 0.2:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+            print(f"\nWARNING: polar level build s {took_s} over its 0.2 budget (cto I2b)")
+        assert took_s <= 0.4
     assert levels.POLAR is polar.PRESET.levels  # built once, when levels.py is imported
     monkeypatch.setattr(polarmaps, "build", lambda: (_ for _ in ()).throw(AssertionError("rebuilt")))
     monkeypatch.setattr(pm, "path", lambda *a, **k: (_ for _ in ()).throw(AssertionError("measured in play")))

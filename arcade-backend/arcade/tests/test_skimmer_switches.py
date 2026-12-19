@@ -344,7 +344,9 @@ def test_tick_budget_in_switches(name):
         times.append((time.thread_time() - t0) * 1000)
     med = statistics.median(times)
     print(f"\nT1 Switches ({name}, 12 ships, cap full): median {med:.2f} ms CPU")
-    assert med <= 3.0
+    if med > 3.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: T1 Switches median ms {med} over its 3.0 budget (cto I2b)")
+    assert med <= 6.0
 
 
 def test_switch_check_uses_the_hit_grid():

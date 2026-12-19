@@ -102,6 +102,8 @@ describe("Chonk Sticks spawn ward (step 8, art brief A)", () => {
     w.update(ids, 0);
     const t = performance.now();
     for (let f = 0; f < 1000; f++) { c.draws.length = 0; for (const o of ids) w.draw(c.g, o.id, 10, 0, 60, 26, 2, f * 4); }
-    expect((performance.now() - t) / 1000).toBeLessThan(0.2);
+    const perMs = (performance.now() - t) / 1000;
+    if ((perMs) > 0.2) console.warn(`WARNING: wards frame ms ${(perMs).toFixed(3)} over its 0.2 budget (cto I2b)`);
+    expect(perMs).toBeLessThan(0.4); // cto I2b: budget 0.2, CI ceiling 2x (a loaded Mac never blocks a deploy)
   });
 });

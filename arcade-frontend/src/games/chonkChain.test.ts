@@ -81,7 +81,8 @@ describe("chonk chain batch (HL5)", () => {
         ms = Math.min(ms, (performance.now() - t0) / 20);
       }
       console.log(`chain batch, view ${view[2]}: ${ms.toFixed(3)} ms/frame (x4 = ${(4 * ms).toFixed(2)} ms), ${b.links} links`);
-      expect(4 * ms).toBeLessThan(2);
+      if ((4 * ms) > 2) console.warn(`WARNING: chain batch x4 ms ${(4 * ms).toFixed(3)} over its 2 budget (cto I2b)`);
+      expect(4 * ms).toBeLessThan(4); // cto I2b: budget 2, CI ceiling 2x (a loaded Mac never blocks a deploy)
     }
   });
 });

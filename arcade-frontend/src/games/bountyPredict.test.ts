@@ -191,6 +191,7 @@ describe("frame cost (BH9)", () => {
     for (let i = 0; i < n; i++) expect(p.display(1400 + (i % 600))).toBe(first);
     const per = (performance.now() - t0) / n;
     expect(p.steps).toBe(PREDICT.maxSteps);
-    expect(per).toBeLessThan(0.3);
+    if ((per) > 0.3) console.warn(`WARNING: predict display ms ${(per).toFixed(3)} over its 0.3 budget (cto I2b)`);
+    expect(per).toBeLessThan(0.6); // cto I2b: budget 0.3, CI ceiling 2x (a loaded Mac never blocks a deploy)
   });
 });

@@ -270,7 +270,10 @@ def test_s7_level_one_hint_and_every_level_builds_on_its_first_try():
 
 def test_sweep_generation_stays_fast():
     assert len(SWEEP) == 5 * len(SEEDS) and len(SEEDS) >= 20
-    assert statistics.mean(SWEEP_CPU) <= 0.2, statistics.mean(SWEEP_CPU)  # CPU s per level (shipped: test_shroom_levels)
+    mean_s = statistics.mean(SWEEP_CPU)  # CPU s per level (shipped: test_shroom_levels)
+    if mean_s > 0.2:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: shroom sweep CPU s a level {mean_s} over its 0.2 budget (cto I2b)")
+    assert mean_s <= 0.4
 
 
 def test_margin_solvers_hit_their_target():

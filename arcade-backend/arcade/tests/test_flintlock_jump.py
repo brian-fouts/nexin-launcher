@@ -341,7 +341,10 @@ def test_600_ticks_with_12_bots_jumping_on_cooldown_cost_within_ten_percent_J5(m
         print(f"\nJ5: 3 x 600 ticks x 12 bots: walking {base * 1000:.0f} ms; jumping on cooldown {jumped * 1000:.0f} ms "
               f"(whole step {100 * (jumped / base - 1):+.1f}%), of which the jump's own step {spent * 1000:.1f} ms "
               f"= {100 * spent / base:.1f}% of the walking time")
-    assert spent <= 0.10 * base
+    share = spent / base
+    if share > 0.1:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: jump step share {share} over its 0.1 budget (cto I2b)")
+    assert share <= 0.2
 
 
 def test_the_dodge_window_stays_short_so_jumping_never_hard_counters_the_musket_G3():

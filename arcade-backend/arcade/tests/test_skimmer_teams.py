@@ -543,7 +543,12 @@ def test_tick_and_view_budget_at_24_ships(mode):
     print(f"\n24 ships {mode}, {sk.MAX_PROJECTILES} projectiles: tick median {med:.2f} ms, max {mx:.1f} ms; view median "
           f"{statistics.median(sizes)} B in a fight, max {max(capped)} B at the cap")
     assert len(g.skiffs) == 24
-    assert med <= 6 and mx <= 20
+    if med > 6:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: 24-ship tick median ms {med} over its 6 budget (cto I2b)")
+    assert med <= 12
+    if mx > 20:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: 24-ship tick max ms {mx} over its 20 budget (cto I2b)")
+    assert mx <= 40
     assert statistics.median(sizes) <= 4096 and max(capped) <= 8192
 
 

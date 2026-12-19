@@ -233,7 +233,9 @@ def test_the_bot_look_adds_almost_nothing_to_a_tick():
         times.append(time.perf_counter() - t0)
     med = statistics.median(times)
     print(f"bot look, 10 bots, 400 units: median {med * 1000:.3f} ms, max {max(times) * 1000:.3f} ms")
-    assert med <= 0.0003
+    if med > 0.0003:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: castle bot look median s {med} over its 0.0003 budget (cto I2b)")
+    assert med <= 0.0006
 
 
 def test_sightings_prune_drops_faded_and_gone():

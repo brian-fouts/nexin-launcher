@@ -76,7 +76,10 @@ def test_map_caps_and_nav_build_time(name):
     """B9: SIZE <= 8000, nav NODES <= 200, the nav build (NODES / NEXT / wall grid) <= 200 ms."""
     t = time.perf_counter()
     m = bling.Map(name)
-    assert time.perf_counter() - t <= 0.2
+    took_s = time.perf_counter() - t
+    if took_s > 0.2:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: bling map build s {took_s} over its 0.2 budget (cto I2b)")
+    assert took_s <= 0.4
     assert m.size <= 8000 and len(m.nodes) <= 200 and len(m.next) == len(m.nodes)
     # nav reaches every base from every waypoint, and every hop is wall-free
     for a in range(len(m.nodes)):

@@ -105,7 +105,10 @@ def test_the_offline_layer_file_is_fresh_small_and_loads_fast():
     t = time.perf_counter()
     packed = fang_shade.load_file(m)
     fang_shade.unpack(packed[36], head["n"])
-    assert (time.perf_counter() - t) * 1000 <= 200  # match start adds <= 200 ms (once per process in fact)
+    took = (time.perf_counter() - t) * 1000  # match start adds <= 200 ms (once per process in fact)
+    if took > 200:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: shade load ms {took} over its 200 budget (cto I2b)")
+    assert took <= 400
     s = fang_shade.Shade(m)
     assert s.static.packed is not None  # the game reads the file, never recomputes
 
@@ -188,7 +191,12 @@ def test_shade_work_a_tick_at_max_load_with_young_vampires(share):
     ms.sort()
     med, p99 = statistics.median(ms), ms[int(0.99 * len(ms))]
     print(f"\nshare {share}: shade work median {med:.3f} ms, p99 {p99:.3f} ms (Mac)")
-    assert med <= 0.33 and p99 <= 1.0
+    if med > 0.33:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: shade work median ms {med} over its 0.33 budget (cto I2b)")
+    assert med <= 0.66
+    if p99 > 1.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: shade work p99 ms {p99} over its 1.0 budget (cto I2b)")
+    assert p99 <= 2.0
 
 
 # --- SH5: young vampires ---------------------------------------------------------------------------------------------

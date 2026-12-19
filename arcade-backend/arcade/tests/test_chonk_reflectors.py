@@ -149,7 +149,10 @@ def test_1000_seeded_river_throws_reflect_only_off_the_reflectors():
             if axis in kinds:
                 kinds[axis] += 1
     assert all(n > 20 for n in kinds.values()), kinds
-    assert time.perf_counter() - t0 < 5
+    took_s = time.perf_counter() - t0
+    if took_s > 5:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: chonk reflectors s {took_s} over its 5 budget (cto I2b)")
+    assert took_s < 10
 
 
 # ---------------------------------------------------------------- HC12: rules_v

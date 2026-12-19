@@ -196,7 +196,10 @@ def test_every_level_builds_on_its_first_try_and_all_levels_build_within_a_secon
         icegen.generate(seed, name, hint, hard, first=first, tries=1, knobs=kn)
     for seed, name, hint, lv, first in levels.SHROOM_LEVELS:
         shroomgen.generate(seed, name, hint, lv, first=first, tries=1)
-    assert time.process_time() - t0 <= 1.0
+    took_s = time.process_time() - t0
+    if took_s > 1.0:  # cto I2b: the budget; CI asserts ~2x so a loaded Mac never blocks a deploy
+        print(f"\nWARNING: Ice + Shroom levels build s {took_s} over its 1.0 budget (cto I2b)")
+    assert took_s <= 2.0
 
 
 def test_review_table(capsys):
