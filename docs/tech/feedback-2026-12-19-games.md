@@ -157,3 +157,27 @@ CK5 Return speed <= outgoing speed for every hook-speed level and catch distance
 All 12 changes landed in the step texts and Done means (CQ1-CQ8, FM1-FM8, FS1-FS5, FC1-FC8, FN1-FN2, FV1, FT1,
 FR1-FR2, FE1-FE2, CK1-CK5). Where a step text is shorter than a line here (FC2 COMMAND_R, FN1 staggered dusk
 re-route), this doc is the bar the review checks.
+
+## Review: Castle steps 2-4 (cto mode=review, 2026-12-19; 77399463, 81f16e21, c9fe9fe8, 3255bb12, 9f758448): FAIL (CQ3 client number missing)
+
+- CQ1 PASS: `MARCH`/`brake` gone (test_castle_pace grep test); seeded 5v5 3 min: 902 667 moving unit-ticks <= speed x
+  dt + 1e-6, escorts 21 400, recalls 4 549; crowd push and shriek tests.
+- CQ2 PASS: `PaceLimiter` (PACE_SLACK 1.05) with late / early / dropped snapshot vitests; march gait and VAT row removed.
+- CQ3 server PASS: 200 units a side + 360 buildings, median 2.20 ms Mac (assert <= 20 ms); Pi number at deploy
+  (deployer, from the live pod). CQ3 client FAIL: no 4x-throttle fps / draw-call number for the updated bench scene.
+  With W 5050 one screen shows about half the map, so more of the 400 units are on screen than on the 5-screen map.
+  Fix (game-dev, <= 1 min): run the P1 bench page (castleBench, 360 buildings, 400 units) with the M2 harness, 4x
+  throttle, 1280x720, dpr 2: >= 30 fps, draw calls <= the step-5 review figure; record both in the Built note. Only
+  if under 30 fps: cap the units drawn per frame (frustum + LOD per PERF-1), not the sim.
+- CQ4 PASS: 13 x 14 from the edge, castle cells refused, corners and castle-side columns tested, 180 slots, bot
+  lattice = slots, bench 360 buildings.
+- CQ5 PASS: `_grid` seat lineup; test_room starts with settings {}, seats 2/10/"junk"; all-bot watch test;
+  test_v2_lobby extended. No `fill_button` (documented: Start's auto-fill would undo an uneven split): accepted.
+  Deploy order: matchmaker-backend before arcade-backend (old matchmaker refuses the `every_team` layout).
+- CQ6 PASS: test_castle_sell: Bank refused with `nosell` to the seller only, half of paid per kind and level, three
+  sells never raise gold, double sell pays once, owner only, sell values only in own rows.
+- CQ7 PASS: guard vitest "popover keeps 'Upgrade all' for every kind, at every level"; Sell chip via the popover.
+- CQ8 PASS: the team ring ellipse deleted from castle.ts (vitest asserts absent); the remaining `drawUnit` ellipse
+  is the grey drop shadow of the pre-sprite fallback, not a team circle.
+- Gun 90 dmg (9f758448): balance, no perf impact (single target, splash 0). Nit: castle.py line 18 comment still says
+  "12 x 13". Unrelated: test_fang_botplan timing 5.29 ms is a Fang item, not a Castle gate.
