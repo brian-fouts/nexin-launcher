@@ -856,6 +856,26 @@ AG6 (R2/R3/CA5) Transition clips: GLB clip data ≤ +25% per body, each file ≤
 AG7 (server) No server change: no new field, state or rule. The cut rule (compressed ≤ 2.5x, cut by a 0.15 s fade past
    0.4 s x time factor; a death never waits) keeps the drawn position on the server's; vitest pins both numbers.
 
+### AS7 review: animation graph in the game client (CTO, 2026-12-19, AS4 e84b4b5b + Menagerie 8389d535): PASS
+- AG1 PASS: animStep is observe + step + at most 4 gap hops, numbers only; bench 60 units x 1000 frames 4.99 ms (CTO rerun, Node 22 Docker: 7.25 ms;
+  0.007 ms a frame, budget 0.05). Vitest: fangAnim/fangBeastView/fangLogic 78/78, menagerieGraph 14/14. Beasts are stepped only inside the frustum (`forget()` off screen, snap on return).
+  Advisory: human/deer actors are stepped for every row in view, not only on screen; cost is well under budget, so not
+  a gate. Gate it with the same frustum test if the actor count grows past 60.
+- AG2 PASS: fangAnim.ts frame functions and the scene's per-frame block (source scan) make nothing; the shared module's
+  heap test covers sleep -> run, standup -> gallop, dead row. `play()` builds its `has` closure only on a clip change.
+  Advisory (from before AS4, not this step): `toScene` returns a new `[x, y]` per actor per frame in `draw`; give it a scratch out-param.
+- AG3 PASS: the four graphs are compiled once at module load (GRAPHS); viaGaps runs once per actor at spawn.
+- AG4/K1 PASS: `seq` = the draw frame number. A uid missing from one frame's rows (fog, held in a drag), a new actor, or
+  dead -> alive snaps with fade 0 (`prev.stop()`); a body first seen is set to its end pose (`atEnd`, beast `die-now`).
+  Last-seen markers are not actor rows, so no hidden state animates. Beasts: unseen -> dropped -> re-made -> snap.
+- Death never waits PASS: a terminal target leaves any state, mid-via and mid-once, with fade <= CUT_FADE; a terminal state
+  ignores requests; 8389d535 makes Die from a dead body a no-op, and tests cover Die from every state for every body.
+- sleepTurn retirement PASS: no references left; lie-down/get-up are graph edges (tests ported); moving out of sleep
+  plays get-up compressed 2.5x, cut at 0.4 s x tf (AG7, same rule as before); lie-down now also faces the nest.
+- AG5 PASS: the two animGraph.ts copies are byte-identical (cmp); test_shared_art.sh lists them and reports "all passed";
+  deploy.sh runs it before the lock for both frontends.
+- AG7 PASS: client-only; no server file changed.
+
 ### Step 11 task 3 sound wiring review (CTO, 2026-12-19, commits 80b4d42d + 5546d4a1): FAIL (tests only)
 - SW1 K1 PASS: sounds come only from live `u` rows (last-known markers are `k`, separate), fx the server sent, and
   on-canvas spots (`FangScene.onScreen`); a loose needs the archer in the rows; row sounds need the unit in two views
