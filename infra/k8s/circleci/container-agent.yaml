@@ -25,8 +25,9 @@ spec:
           spec:
             containers:
               - resources:
-                  # the work runs in build-docker on the same Pi; this request spreads build pods over the Pis
-                  requests: { cpu: 1000m, memory: 256Mi }
+                  # The work runs in build-docker on the same Pi (capped at 3 CPUs). A small request: 1000m left the
+                  # deploy pod waiting 6 minutes for room behind a pipeline's 8 build pods (2026-12-19).
+                  requests: { cpu: 250m, memory: 256Mi }
                   limits: { memory: 1Gi }
                 env:
                   - { name: DOCKER_HOST, value: "unix:///var/lib/nexin-build/run/docker.sock" }

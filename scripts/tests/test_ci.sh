@@ -163,6 +163,7 @@ check "sfx push: the lock names the content-hash tag" "1" "$(grep -c "nexin/priv
 kubectl kustomize "$TOP/infra/k8s/circleci" | ruby -ryaml -rjson -e 'puts JSON.generate(YAML.load_stream(STDIN.read).compact)' > "$T/k.json"
 vals=$(jq -r '.[] | select(.kind == "HelmChart") | .spec.valuesContent' "$T/k.json" | yaml2json)
 check "runner: room for a pipeline's builds and its deploy (one deploy at a time comes from the serial group)" 12 "$(jq .agent.maxConcurrentTasks <<< "$vals")"
+check "runner: job pods ask for little CPU, so the deploy never waits behind build pods" '"250m"' "$(jq '.agent.resourceClasses[].spec.containers[0].resources.requests.cpu' <<< "$vals")"
 check "runner: job pods reach their Pi's build engine" '"unix:///var/lib/nexin-build/run/docker.sock" "/var/lib/nexin-build"' \
   "$(jq '.agent.resourceClasses[].spec.containers[0].env[] | select(.name == "DOCKER_HOST") | .value' <<< "$vals") $(jq '.agent.resourceClasses[].spec.volumes[0].hostPath.path' <<< "$vals")"
 BD=$(jq -c '.[] | select(.kind == "DaemonSet" and .metadata.name == "build-docker")' "$T/k.json")
