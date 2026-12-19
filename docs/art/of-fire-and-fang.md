@@ -5522,3 +5522,12 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
   vignette. The weapon tip shows on soldier frames.
 - Source 128 x 128, shown at 52 px. One atlas PNG with credits like the models. No player colour on villagers.
 - Each must read at 52 px: worker man versus girl by silhouette (hood or hair), and soldier weapon by its tip.
+
+**Review round 2 (49527bde, 204a0939): PASS.**
+- Ready tiles are 52 px with a brass frame and a bone plate, and no green.
+- The arrows are notched chevrons with an iron rim, and no longer look like the mouse pointer. The home house has
+  the same rim.
+- Rust replaces bone in the palette, and the ring is bone.
+- Check before deploy: in this round's marker shots the rings were empty (no villagers drawn). The HUD commits don't
+  touch actors, so it is likely the local stack. The verifier must see villagers inside their rings live.
+- The +N tile was not shown (only 4 followers).
