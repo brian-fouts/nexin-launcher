@@ -2726,6 +2726,93 @@ lead with the back of the head); the man's chop leads with the edge (0.88).
 close-up from the front, game camera, 8 frames per clip; *-closeup-*: tighter on the hand; motion-before/,
 motion-after/: art-motion GIFs + strips, side/front/game, every clip). Menagerie `fang-hero` `review:` names 46801e0c.
 
+### F8. Villagers walk while they carry (owner 2026-12-19; both workers; ships on its own once it passes)
+
+**Owner, word for word:**
+- "for the woman villager, carying berries looks like skipping in place. i think it should be more like walking with
+  a basket"
+- "same with water"
+- "all of the carrying animations seem to walk in place"
+- "the bucket is clipping through her clothes"
+
+**Cause on the art side:**
+- Every `carry_*` on `fang-worker` and `fang-worker-girl` is built on Mixamo Box Jog (carry_meat on Carry Run).
+  Section 5 asked for a loaded walk.
+- A jog has a flight phase and a bounce, and the cycle is short (about 0.8 s). In place in the Menagerie, and at
+  2.1 m/s in the game, that reads as skipping or jogging on the spot.
+- The F5 round-2 strips show it: the girl's carry_berries and carry_water kick the heel up behind the hem at
+  0.50-0.60 s.
+- The game-dev is checking in parallel whether the game also plays carry while the villager stands, or at a rate
+  that does not match travel. Their findings go to the game-dev, not here.
+
+**Fix (artist): one loaded walk per worker, re-used by every carry_* with a per-load upper body.**
+1. **Base gait:**
+   - Use each worker's own F3/F5 walk (Mixamo Walking, already in the archive), sped up into a brisk loaded walk that
+     plants at the carry travel speed.
+   - Carry speed is **2.1 m/s** (server `CARRY_MULT` 0.7 in `fang_village.py`; do not change it, economy rule).
+   - Stride length x cadence = 2.1 m/s ± 0.1. Guide numbers:
+     - man: about 0.88 m per step at about 2.4 steps/s (cycle about 0.84 s);
+     - girl: about 0.85 m per step at about 2.5 steps/s.
+   - Shorten the step and raise the cadence rather than lengthening the stride past the leg.
+   - **No flight phase:** one foot on the ground in every frame, with double support at each step.
+   - Vertical bob 2-5 cm (pelvis lowest at mid-stance), a slight forward lean under the load, and the hips turn with
+     the step. No rigid torso.
+   - If a Mixamo walking-carry clip in the private archive fits better (search "carry walk", "walking with box"), it
+     may replace the sped-up walk for the legs. Same rules.
+2. **Upper body per load.** The weight must show in the arm and the shoulder:
+   - **carry_berries:**
+     - wicker basket on the hip, the left forearm under it and the hand on the rim, the left shoulder a little
+       raised;
+     - or the basket held in front at the waist with both hands;
+     - the free arm swings opposite the leg, small.
+   - **carry_water:**
+     - wooden bucket(s) hanging from straight arms, the shoulder on the bucket side dropped, and the body leaning away
+       from the load;
+     - with one bucket, the free arm out a little for balance;
+     - the bucket swings as a small pendulum (≤ 10°) that lags the step (baked keys).
+   - **carry_wood:** log on the right shoulder, the right hand up holding it, a slight lean to the left, the left arm
+     swinging.
+   - **carry_stone:** block hugged at the chest with both arms and the elbows out, the upper back leaning slightly
+     back.
+   - **carry_meat:** carcass across both shoulders, both hands holding its legs at the chest, a forward lean.
+   - No jog-pumping arms on any load.
+3. **Bucket clearance (girl and man; carry_water and fill):**
+   - The bucket never enters the skirt, the legs or the body in any frame.
+   - Hold it out from the hip/thigh (about 12-15 cm of air at the closest point) and below the skirt's widest swing.
+   - **Measure it, don't eyeball it:** a per-frame check of bucket mesh vertices against the skinned skirt/body mesh
+     (distance, or a ray inside test).
+     - Every frame of carry_water and fill, both workers.
+     - Clearance ≥ 2 cm everywhere, zero penetrating vertices.
+     - Print the minimum per clip in the report.
+   - In fill, the bucket may touch the ground and the hand. It must not sink into the skirt pool or the thigh.
+4. **Girl's skirt:** the F5 walk limits apply (panel swing ≤ 12°, hem at the ankle, centre back closed, no shin or
+   boot through). The basket and bucket stay outside the skirt (same measured check, ≥ 2 cm).
+5. **Props:** the basket and buckets already ride `prop_*` bones. Add one only if a clip lacks its load. Grip drift
+   ≤ 2 cm from the palm in every frame.
+6. **Budgets:**
+   - Girl game GLB cap 614,400 B (602,328 B after F5): five clips are replaced, not added. Report the bytes.
+   - ≤ 30 keys/s; joints and influences as in F5; art-check and art-budget pass.
+   - Clip names unchanged (`carry_wood carry_stone carry_water carry_berries carry_meat`).
+
+**Done means (art-director, art-motion recordings, side + front + game camera, every carry_* on both workers; fill
+for the bucket):**
+1. Each carry_* reads as a walk: a foot on the ground in every frame, no airborne frame, no hop or skip, bob 2-5 cm.
+   Name the frame range checked.
+2. Speed: stride x cadence = 2.1 ± 0.1 m/s from the artist's numbers. Planted-foot slide ≤ 2 cm per stance at
+   2.1 m/s (measured, printed). Loop seam last frame vs first: no pop.
+3. The load reads from the game camera, and its weight shows:
+   - berries: basket on the hip or held in front;
+   - water: arm straight and shoulder dropped, bucket swinging slightly;
+   - wood: log on the shoulder;
+   - stone: hugged at the chest;
+   - meat: across the shoulders.
+4. Bucket clearance: the artist's measured minimum is ≥ 2 cm, with zero penetration in every frame of carry_water and
+   fill (both workers). No bucket through the skirt or body in any strip frame, from any view.
+5. Free arm swings opposite the stepping leg; no jog pumping. Body and hips react to each step (no rigid torso).
+6. Girl: F5 skirt limits hold in every carry_* frame; no shin or boot through the hem.
+7. Budgets as in step 6 pass; the GLB bytes are printed.
+8. The owner checks live in the Menagerie (carry_berries, carry_water first).
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
