@@ -5588,3 +5588,13 @@ home house has the same rim. The palette swaps bone for rust `#8a5a3a`. The sele
 - Axe: the blade reads pale and see-through, like cloth or paper. It must read as dark iron with a bright edge,
   like the atlas axe icon. Check the blade material and its back faces in the render.
 - Girl: crop at the collarbone with the face centred. The bodice should not fill the lower half of the frame.
+
+**Portraits review round 2 (eb169752): PASS.**
+- Pike: head and shoulders, the shaft runs diagonally and the leaf head sits in the top corner.
+- Bow and sword: three-quarter front, faces showing.
+- Girl: cropped at the collarbone with her face centred.
+- At 52 px all six tell apart: man by his beard, girl by her headband, and the soldiers by their weapons (quiver and
+  bow, cross-guard, axe blade, leaf head).
+- New art step (small): the in-game axe soldier's blade is still grey and cloth-like. Give the axe head the
+  portrait's look: dark iron, roughness about 0.45, metalness about 0.8, and a thin bright edge on the bit. Change
+  nothing else on the soldier. Then do a motion check on attack and idle from the game camera.
