@@ -5,6 +5,7 @@ import { rowLevel } from "./castleLevel";
 import { ORDER } from "./castleBar";
 import { castleBurning, castleStage } from "./castleLook";
 import { percentile, Rolling } from "./castlePerf";
+import benchScript from "../../scripts/castle-bench.mjs?raw";
 
 describe("castle bench scene (P1)", () => {
   const sc = benchScene(7);
@@ -131,5 +132,16 @@ describe("perf counters", () => {
     const xs = Array.from({ length: 100 }, (_, i) => i + 1);
     expect(percentile(xs, 95)).toBe(95);
     expect(percentile([], 95)).toBe(0);
+  });
+});
+
+describe("castle-bench.mjs viewport (CTO CQ3: 1280x720)", () => {
+  it("--height sizes both the Chrome window and the emulated viewport, and the result names it", () => {
+    const src = benchScript;
+    expect(src).toContain('height = Number(arg("height", 800))');
+    expect(src).toContain("`--window-size=1280,${height}`");
+    expect(src).toContain("{ width: 1280, height, deviceScaleFactor: dpr");
+    expect(src).toContain("viewport: `1280x${height}`");
+    expect(src).not.toMatch(/1280,800|height: 800/);
   });
 });

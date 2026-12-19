@@ -2238,3 +2238,11 @@ Guard test: the upgrade popover keeps "all" for every kind at every level (1c56a
 the client draws the shell and a ring only if static `gun.splash` > 0. Tests: 60 dps over 20 s, a unit 30 from the
 target untouched, a rich full bot upgrading on every decision, and no bot holding > 1500 gold for 30 s while it can
 upgrade (seeded 2 min 1 v 1).
+
+**Built (game-dev, 2026-12-19): CQ3 client bench on W 5050.** castleBench (360 buildings, 400 units, full private
+art), castle-bench.mjs via scripts/harness.sh (muted), headless Chrome, Apple M2, 1280x720 (new `--height 720`), dpr 2,
+CPU 4x, vite dev server: **game zoom 59.9 fps** (p95 20.4 ms, frame 11.4 ms), **18.0 draw calls** (units+fx 15.3);
+map zoom (all 400 units on screen) 57.3 fps (p95 21.6 ms), 18.1 calls. Both under the step-5 review's 46 units+fx
+calls and over 30 fps, so no drawing change. Still over their P2/P8 limits as before this step (not CQ3 gates):
+triangles 0.89 M game / 1.52 M map (PERF-1 noted the map row), map units 4.62 ms (max 4), heap 1.4-1.6 MB/s (noisy,
+step-5 review). castle.py's comment now gives the 13 x 14 area (CTO nit).

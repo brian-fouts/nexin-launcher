@@ -71,6 +71,14 @@ def test_no_march_code_left_in_castle_or_its_tests():
     assert "march" not in json.loads(json.dumps(roster_game().static()))
 
 
+def test_castle_comments_state_the_current_build_area():
+    """CTO nit (2026-12-19 review): castle.py's comments give the build area as COLS x ROWS (13 x 14), not the old
+    12 x 13 (spelled in pieces so this file does not match itself)."""
+    src = pathlib.Path(C.__file__).read_text()
+    assert ("12 x " + "13 slots") not in src and ("12 x " + "13 cells") not in src
+    assert f"{C.COLS} x {C.ROWS} slots" in src and f"{C.COLS} x {C.ROWS} cells" in src
+
+
 # ---------------------------------------------------------------- one pace: free units walk exactly speed x dt
 @pytest.mark.parametrize("kind", [k for k in C.UNITS if C.hits_structures(C.UNITS[k])])
 def test_a_free_unit_walks_exactly_its_speed_every_tick(kind):

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 // Castle Squabble's frame bench (docs/arcade/castle-squabble.md "Performance", P1): opens the bench scene (?bench=1:
 // 400 units, 120 buildings, both castles burning) in the Mac's headless Chrome (always muted), CPU throttled 4x over
-// CDP, 1280x800, and prints window.__castlePerf averaged over 10 s. Exits non-zero when a P2-P8 limit fails.
+// CDP, 1280x800 (--height 720: the CTO's 1280x720), and prints window.__castlePerf averaged over 10 s. Exits non-zero when a P2-P8 limit fails.
 // No dependencies (runs on Node 16): CDP over --remote-debugging-pipe.
 //
 // Usage: node scripts/castle-bench.mjs [--url http://localhost:5300/castle-squabble?bench=1] [--secs 10] [--warm 45]
-//        [--throttle 4] [--dpr 2] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js] [--switch]
+//        [--throttle 4] [--dpr 2] [--height 800] [--zoom map|game] [--castle 0..1] [--shot out.png] [--only P2,P3] [--swiftshader] [--json] [--probe expr.js] [--switch]
 //        [--bake]: throttled from the first frame, measures the units' VAT bake instead (OW13d: no frame > 33 ms from it)
 import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const flag = (k) => process.argv.includes(`--${k}`);
 const zoom = arg("zoom", "map");
 const url = arg("url", "http://localhost:5300/castle-squabble?bench=1") + (zoom === "game" ? "&zoom=game" : "") + (arg("castle", null) ? `&castle=${arg("castle")}` : "");
 const secs = Number(arg("secs", 10)), warm = Number(arg("warm", 45)), throttle = Number(arg("throttle", 4));
-const dpr = Number(arg("dpr", 2)), shot = arg("shot", null), only = arg("only", null)?.split(",") ?? null;
+const dpr = Number(arg("dpr", 2)), height = Number(arg("height", 800)), shot = arg("shot", null), only = arg("only", null)?.split(",") ?? null;
 
 // ---------------------------------------------------------------------------------------------------- the limits
 /** [requirement, label, value from the result, max] (docs "Performance" P2-P8). */
@@ -51,7 +51,7 @@ export const LIMITS = [
 // ---------------------------------------------------------------------------------------------------- CDP over a pipe
 const prof = mkdtempSync(join(tmpdir(), "castle-bench-"));
 const chromeArgs = ["--headless=new", "--mute-audio", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
-  `--user-data-dir=${prof}`, "--window-size=1280,800", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required",
+  `--user-data-dir=${prof}`, `--window-size=1280,${height}`, "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required",
   ...(flag("swiftshader") ? ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : []), "about:blank"];
 const chrome = spawn(CHROME, chromeArgs, { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
 chrome.stderr.on("data", () => {});
@@ -79,7 +79,7 @@ async function main() {
   const s = (m, p) => send(m, p, sessionId);
   const evalJs = async (expr, awaitPromise = false) => (await s("Runtime.evaluate", { expression: expr, returnByValue: true, awaitPromise })).result.value;
   await s("Page.enable");
-  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: dpr, mobile: false });
+  await s("Emulation.setDeviceMetricsOverride", { width: 1280, height, deviceScaleFactor: dpr, mobile: false });
   if (flag("bake")) return bakeRun(s, evalJs);
   await s("Page.navigate", { url });
   // warm-up, unthrottled (45 s: one bake a frame fills 130 levels x 2 team layers past the 13-bake cache, ~30 s): models
@@ -125,7 +125,7 @@ async function main() {
   const last = samples[samples.length - 1];
   const sorted = [...ivs].sort((a, b) => a - b);
   const r = {
-    url, gl, throttle, dpr, secs: r2(dur), frames: ivs.length, fps: r2(ivs.length / dur),
+    url, gl, throttle, dpr, viewport: `1280x${height}`, secs: r2(dur), frames: ivs.length, fps: r2(ivs.length / dur),
     p95: r2(sorted[Math.min(sorted.length - 1, Math.ceil(0.95 * sorted.length) - 1)] ?? 0),
     ms: Object.fromEntries(Object.keys(last.ms).map((k) => [k, r2(mean((x) => x.ms[k]))])),
     calls: r2(mean((x) => x.calls)), tris: Math.round(mean((x) => x.tris)),

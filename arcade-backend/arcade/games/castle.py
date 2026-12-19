@@ -15,15 +15,16 @@ TICK = 20
 # full height H, so H = 840 keeps the widest common view (aspect 3.08) under one castle; the castle gap stays 3040
 # owner 2026-12-11 (plan "Feedback 2026-12-11" step 1): "add 2x as much space behind the castle, zoom out by 20% and then
 # expand the buildable area vertically": the view shows H 1050 (was 840: 1.25x the world, units 20% smaller on screen),
-# 12 x 13 slots a team (was 6 x 10), the castle gap stays 3040 (march times unchanged), so W = 5050
+# 13 x 14 slots a team (COLS x ROWS; was 6 x 10, then 12 x 13), the castle gap stays 3040 (march times unchanged),
+# so W = 5050
 # owner 2026-12-12 (plan "Feedback 2026-12-12: a map five screens long, crossed in ~10 s", step 2): "it should be about 5
 # screens long": the castle gap 3040 -> 10000, build areas and castles unchanged by the same formula, so W = 12010
 # owner 2026-12-19 (86cdb030 "the map is way too long", 2723296f; plan "Feedback 2026-12-19" step 2): back to W 5050,
 # castle gap 3040, ~2 screens
 W, H = 5050, 1050
 # buildings drawn 1.25x (owner 2026-12-09: "the buildings should be about 25% larger"; art brief castle-buildings.md
-# "Size"): the footprint grows with them, 60 -> 75. 12 x 13 cells = 900 x 975 behind each castle (West x 30-930,
-# y 37.5-1012.5), each castle one cell in front of its area
+# "Size"): the footprint grows with them, 60 -> 75. 13 x 14 cells = 975 x 1050 behind each castle (West x 0-975,
+# y 0-1050), the castle's own cells refused (castle_cell)
 CELL = 75
 # owner 2026-12-19 (06eabe1b "all space behind castle should be buildable ... all the way to the end"): every slot from
 # the map's back edge to the castle's back, full height: 13 x 14 slots (975 x 1050), the castle's own cells refused
