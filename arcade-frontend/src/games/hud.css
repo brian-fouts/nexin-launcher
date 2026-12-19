@@ -162,6 +162,7 @@
    newest at the bottom, older rows dimmer) on top, the status as a 2-line strip under it (48 px). 5 reused row nodes:
    one age class each sets the row's place (transform), its opacity and the newest row's 150 ms fade-in. */
 .cmdbar.has-log > .cmdbar-left { width: var(--hud-left-w, 340px); position: relative; }
+.cmdbar.narrow > .cmdbar-left { width: var(--hud-left-w, 260px); } /* a narrow tile grid (TileGrid.narrow, phones) */
 .hud-log { flex: none; position: relative; height: 92px; box-sizing: border-box; overflow: hidden; contain: strict; border-radius: 2px;
   background: var(--hud-recess); box-shadow: var(--hud-recess-shadow); }
 .hud-log-row { position: absolute; left: 0; right: 0; top: 6px; height: 16px; box-sizing: border-box; padding: 0 10px; display: flex; gap: 6px;
@@ -457,3 +458,24 @@
 .hud-res-slot.hud-res-een-dir { flex: none; width: 190px; }
 .hud-res-slot.hud-res-een-colour { flex: none; width: 150px; }
 .hud-res-slot.hud-res-een-stack { flex: none; width: 64px; }
+@media (max-width: 560px) { /* Een on phones: the clock without its label, the readouts as icons (fixed), no FPS box,
+  the message line takes the rest of the bar */
+  .een-hud .hud-fps, .een-hud .hud-box.fps { display: none; }
+  .een-hud .hud-goal { --hud-goal-w: 64px; }
+  .een-hud .hud-goal-l { display: none; }
+  .een-hud .hud-box.res { flex: none; }
+  .een-hud .hud-res { gap: 4px; }
+  .een-hud .hud-res-slot { padding: 3px 6px; gap: 4px; }
+  .een-hud .hud-res-slot.hud-res-een-dir { width: 30px; }
+  .een-hud .hud-res-slot.hud-res-een-dir b, .een-hud .hud-res-slot.hud-res-een-colour b { display: none; }
+  .een-hud .hud-res-slot.hud-res-een-colour { width: 38px; }
+  .een-hud .hud-res-slot.hud-res-een-stack { width: 46px; }
+  .een-hud .hud-box.msg { flex: 1 1 0; min-width: 0; }
+  .een-hud .hud-msg { --hud-msg-w: 100%; }
+}
+
+/* narrow tiles (phones, no keyboard): no hotkey label, a smaller icon and name, the cost alone in the top corner */
+.cmdbar.narrow .cmdtile .hot { display: none; }
+.cmdbar.narrow .cmdtile .ic { font-size: 18px; }
+.cmdbar.narrow .cmdtile .nm { font-size: 10px; white-space: normal; } /* after the base .cmdtile .nm rule */
+.cmdbar.narrow .cmdtile .cost { right: 3px; top: 1px; font-size: 10px; }

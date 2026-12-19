@@ -73,6 +73,28 @@ describe("Een's HUD (eenHud.ts)", () => {
     for (const k of EEN_FIXED_SLOTS) expect(css, k).toMatch(new RegExp(`\\.hud-res-${k} \\{ flex: none; width: \\d+px; \\}`));
   });
 
+  it.each([360, 390])("phone %i px: all 8 tiles fit beside a status column; the readouts stay, as fixed icons", async (w) => {
+    const { EEN_GRID, EEN_FIXED_SLOTS } = await import("./eenHud");
+    const { narrowGrid, BAR_H } = await import("./commandBarLogic");
+    const n = narrowGrid(EEN_GRID, w)!;
+    expect(n.tile).toBeGreaterThanOrEqual(44); // a touch target
+    expect(n.left).toBeGreaterThanOrEqual(130);
+    expect(10 + n.left + 10 + 4 * n.tile + 3 * 6 + 10).toBeLessThanOrEqual(w); // nothing off the right edge
+    expect(2 * n.tile + 6).toBeLessThanOrEqual(BAR_H - 20); // the bar's height never changes
+    expect(narrowGrid(EEN_GRID, 1280)).toBeNull(); // desktop keeps 70 px tiles
+    expect(dom.hud.classList.contains("een-hud")).toBe(true);
+    // @ts-ignore: @types/node isn't in every frontend; vitest runs in node
+    const fs: any = await import("node:fs");
+    const css = fs.readFileSync(new URL("./hud.css", import.meta.url), "utf8") as string;
+    const phone = css.slice(css.indexOf("@media (max-width: 560px) { /* Een on phones"));
+    expect(phone).toContain(".een-hud .hud-fps"); // the FPS box gives its room to the readouts
+    expect(css).toMatch(/\.cmdbar\.narrow \.cmdtile \.hot \{ display: none; \}/); // no hotkey label on narrow tiles: no overlap with the cost
+    for (const k of EEN_FIXED_SLOTS) expect(phone, k).toMatch(new RegExp(`\\.een-hud \\.hud-res-slot\\.hud-res-${k} \\{ width: \\d+px; \\}`));
+    expect(phone).not.toMatch(/hud-res-een-[a-z]+ \{[^}]*display: none/); // a readout is never hidden, only its word
+    // width budget at this phone: clock 64 + readouts (30 + 38 + 46 + gaps) + message line >= 100 px
+    expect(w - 18 - 64 - 10 - (30 + 38 + 46 + 8) - 10 - 8).toBeGreaterThanOrEqual(100);
+  });
+
   it("server notices (main.ts toasts) go to the top bar's message line", () => {
     expect(ui.hud.notice("Reconnecting")).toBe(true);
     expect(within(dom.hud.all("hud-msg")[0], "hud-top")).toBe(true);

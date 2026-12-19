@@ -128,3 +128,9 @@ limit); live use 5-6m CPU, 69-90 Mi. Room forwards `input` only from seated play
   by `linearDim(0.6)` = 0.6^2.2 in linear light, 60% on screen after the sRGB encode (79% before). The top-bar
   direction, colour and stack readouts have fixed widths (hud.css `.hud-res-een-*`), so the stack never shifts.
   The bench also records the opening deal (`deal-*.jpg`) and a 390 x 844 phone run (`phone-*.jpg`, `phone.png`).
+- Phone HUD (round 1, 360-390 px): the readouts vanished because the top bar's fixed boxes (clock plaque 190, message
+  line ≥ 200, FPS 136) left the readout box 0 px (the fixed widths only made it certain). Below 560 px Een's top bar
+  shows the clock without its label, the three readouts as fixed icon slots (30 / 38 / 46 px), no FPS box, and the
+  message line takes the rest. The bottom grid (`TileGrid.narrow`, opt-in, shared CommandBar) shrinks its tiles below
+  560 px so all 8 fit beside a status column of ≥ 130 px (45 px tiles at 360, 53 at 390); the bar's height is
+  unchanged. Tests in `eenHud.test.ts`; the bench measures both widths in the browser (`--phone-hud`, V2 check).

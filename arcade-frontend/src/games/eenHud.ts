@@ -10,7 +10,7 @@ import { COLOURS, type Atlas, type Colour, type Rect } from "./eenAtlas";
 import { COLOUR_NAMES, hudModel, keyInput, secondsLeft, type EenView, type HudModel, type Input } from "./eenLogic";
 import type { GameCtx } from "./types";
 
-export const EEN_GRID = { cols: 4, rows: 2, tile: 70 };
+export const EEN_GRID = { cols: 4, rows: 2, tile: 70, narrow: { below: 560, minLeft: 130 } };
 const BLANK = (key: string): Tile => ({ key, hot: "", label: "", icon: "", desc: "", onClick: () => {}, blank: true });
 
 /** CSS for one atlas rect drawn at `px` (an emblem in a tile or counter): background size and position. */
@@ -36,6 +36,7 @@ export class EenHud {
 
   constructor(private readonly c: GameCtx, private readonly send: (i: Input) => void) {
     this.hud = new Hud(c, { game: "een", grid: EEN_GRID });
+    c.hud.classList.toggle("een-hud", true); // hud.css: Een's phone top bar
     this.tiles(false);
     window.addEventListener("keydown", this.kd);
   }
