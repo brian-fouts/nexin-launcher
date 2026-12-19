@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BakeSlicer, FADE_S, GAIT_FADE_S, GAIT_FPS, MARCH_FPS, VAT_BUDGET, vatBytes, vatPacked, SlotTable, gaitPhase, switchGait, timeAtPhase, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
+import { BakeSlicer, FADE_S, GAIT_FADE_S, GAIT_FPS, VAT_BUDGET, vatBytes, vatPacked, SlotTable, gaitPhase, switchGait, timeAtPhase, UnitRoster, bakeTime, layoutClips, newAnim, onRect, resetAnim, startClip, stepAnim, vatFrame, vatRows, vatShape, vatTexel } from "./castleVatLogic";
 import { CULL_PAD, PAD, UNIT_CAP } from "./castleUnitsLogic";
 
 describe("VAT clip layout (P5)", () => {
@@ -164,16 +164,12 @@ describe("UnitRoster: every instance has one owner", () => {
 // art step 3 (docs/art/castle-squabble.md "Step 3 brief: march gait"): two gait clips, switched with a phase-matched
 // 0.2 s crossfade. OW13c (CTO 2026-12-14): gait and march baked at 12 fps (was 30 for the march), the shader blends frames
 describe("march gait: phase-matched switch, 0.2 s fade, per-clip bake rate", () => {
-  it("a clip can ask for its own frames a second (the march clip at MARCH_FPS = GAIT_FPS = 12)", () => {
-    const l = layoutClips([{ duration: 1, loop: true }, { duration: 0.8, loop: true, fps: MARCH_FPS }]);
+  it("a clip can ask for its own frames a second (the gait at GAIT_FPS = 12)", () => {
+    const l = layoutClips([{ duration: 1, loop: true }, { duration: 0.8, loop: true, fps: GAIT_FPS }]);
     expect(GAIT_FPS).toBe(12);
-    expect(MARCH_FPS).toBe(GAIT_FPS);
     expect(l[0].frames).toBe(15);
     expect(l[1].frames).toBe(10);
     expect(l[1].start).toBe(16);
-  });
-  it("a >= 0.7 s march cycle still gets >= 8 baked frames (both contacts and both passing poses on a row or between two)", () => {
-    expect(0.7 * MARCH_FPS).toBeGreaterThanOrEqual(8);
   });
   it("gaitPhase / timeAtPhase: phase 0 is the left contact, round trip within a loop", () => {
     expect(gaitPhase(0.3, 1, 0.3)).toBeCloseTo(0);

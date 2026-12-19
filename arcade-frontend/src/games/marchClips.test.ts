@@ -85,7 +85,7 @@ describe("march clips (art step 3: the run reshaped so its planted feet sweep th
 
   it("the source run plants its feet (sanity)", () => {
     expect(base.strideH).toBeGreaterThan(0.3);
-    expect(base.driftH).toBeLessThan(0.1); // this stand-in run slides a little; the real models' are measured by tools/march-review/analyze.ts
+    expect(base.driftH).toBeLessThan(0.1); // this stand-in run slides a little (the real models were measured by the march-review tool, removed with the march 2026-12-19)
   });
 
   it("stride = the look's within 5%, feet as planted as the run's (no slide added), legs spread wider", () => {
@@ -138,7 +138,7 @@ describe("march clips (art step 3: the run reshaped so its planted feet sweep th
 });
 
 // Live review r1: the Orc Grunt's loincloth hung straight down under legs swung wide (strands to the ground) and the
-// Archer's spare arrow lay on the ground under her. tools/march-review/stretch-check.ts runs marchStretch and the
+// Archer's spare arrow lay on the ground under her. tools/march-review/stretch-check.ts (removed 2026-12-19) ran marchStretch and the
 // airborne check on the real models (all PASS 2026-12-13); these pin the mechanics on the synthetic rig.
 describe("march clips: what hangs from the hips, the spare arrow, the mesh check", () => {
   const withCloth = () => {

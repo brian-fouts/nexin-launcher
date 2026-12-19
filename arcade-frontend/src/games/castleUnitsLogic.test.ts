@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, FLIER_BEATS, FLIER_BEATS_PER_CLIP, FLIER_BOB, FLIER_MARCH_BEATS, FLIER_PITCH, MARCH,
-  FLIER_CRUISE, MARCH_CADENCE_OFF, MARCH_CADENCE_ON, MARCH_OFF, MARCH_ON, MARCH_STRIDE, MAX_CADENCE, PITCH_EASE_S, TROLL_SMASH_S, TURN, UNIT_SPEED, VEHICLES, cadenceAt, castleGaitRate,
-  easePitch, flierBob, flierPitchTarget, flierRate, headingFrom, marchShare, marchSpeed, marching, setGait, strideAt, unitSpeed,
+import * as Logic from "./castleUnitsLogic";
+import { AIM_NEAR, Aims, CASTLE_ROSTER, CONE, FLIER_CRUISE, MAX_CADENCE, PACE_SLACK, PITCH_EASE_S, PaceLimiter, TROLL_SMASH_S, TURN, UNIT_SPEED, VEHICLES,
+  WALKERS, cadenceAt, castleGaitRate, easePitch, flierPitchTarget, headingFrom, paceStep, setGait, unitSpeed,
   SWEEP_LIFE, sweepArc, sweepStyle } from "./castleUnitsLogic";
-import { MARCH_LOOKS } from "./marchClips";
+import { RowBlender, Snapshots } from "../util";
+import logicSrc from "./castleUnitsLogic.ts?raw";
+import vatSrc from "./castleVat.ts?raw";
+import castleSrc from "./castle.ts?raw";
 import { ATTACK_S, CONTACT_S } from "../td/render/airborne";
 
 describe("Castle Squabble's monsters (owner: real monsters)", () => {
@@ -160,161 +163,112 @@ describe("Aims: whom a fighting unit faces, from what the client already gets", 
   });
 });
 
-describe("Castle Squabble march gait (brief \"Step 1 brief: march numbers\", Done means 4)", () => {
-  it("every walking kind plants its feet at march: <= MAX_CADENCE cycles a second", () => {
-    expect(MAX_CADENCE).toBe(5);
+describe("Castle Squabble one pace (owner 2026-12-19, aafd4caa: \"the normal walking pace is the ONLY pace\")", () => {
+  it("no march table, march clip choice, march beat or march pitch is left (grep)", () => {
+    for (const name of ["MARCH", "MARCH_STRIDE", "marching", "marchSpeed", "marchShare", "flierBob", "FLIER_PITCH", "FLIER_MARCH_BEATS", "strideAt"])
+      expect(name in Logic, name).toBe(false);
+    expect(logicSrc).not.toMatch(/\bMARCH\b|MAX_MARCH|marchSpeed|marchShare/);
+    expect(vatSrc).not.toMatch(/marchClip\(|MARCH_LOOKS|hasMarch|marching\(|flierBob/);
+  });
+  it("walking kinds: every unit that is not a flier or a vehicle; each plants its feet at its walking pace", () => {
     const walkers = Object.keys(CASTLE_ROSTER).filter((k) => CASTLE_ROSTER[k].gait !== "fly" && !VEHICLES.has(k));
-    expect(Object.keys(MARCH_STRIDE).sort()).toEqual(walkers.sort());
-    for (const k of walkers) expect(MARCH[k] / MARCH_STRIDE[k], k).toBeLessThanOrEqual(MAX_CADENCE);
+    expect([...WALKERS].sort()).toEqual(walkers.sort());
+    expect(MAX_CADENCE).toBe(5);
+    for (const k of walkers) expect(cadenceAt(unitSpeed(k), 1.3 * CASTLE_ROSTER[k].height), k).toBeLessThanOrEqual(MAX_CADENCE);
   });
-  it("the flagged strides are the brief's fixes; fliers and the wagon are excluded", () => {
-    expect(MARCH_STRIDE.raider).toBe(372);
-    expect(MARCH_STRIDE.archer).toBe(300); // art step 3: the Centaur's body measured 53 u, 300 = 5.7 body lengths at 4.5 c/s
-    for (const k of ["drake", "wyrm", "catapult"]) expect(MARCH_STRIDE[k], k).toBeUndefined();
+  it("the clip rate is cadence x the clip's length, frozen 0, a standing unit idles at 0.25", () => {
+    const clipS = 0.72, stride = 1.3 * 80;
+    expect(castleGaitRate(62, stride, clipS, true)).toBe(0);
+    expect(castleGaitRate(0, stride, clipS, false)).toBe(0.25);
+    expect(castleGaitRate(62, stride, clipS, false)).toBeCloseTo(Math.max(0.25, (62 / stride) * clipS), 9);
+    for (const scale of [1, 1.4, 1.63]) expect(castleGaitRate(1, stride * scale, clipS, false)).toBeGreaterThanOrEqual(0.25);
   });
-  it("MARCH has every unit, fastest/slowest >= 2, within 1740 u/s", () => {
-    expect(Object.keys(MARCH).sort()).toEqual(Object.keys(CASTLE_ROSTER).sort());
-    const v = Object.values(MARCH);
-    expect(Math.max(...v)).toBeLessThanOrEqual(1740);
-    expect(Math.max(...v) / Math.min(...v)).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe("Castle Squabble gait (art step 3: two gait clips, each with one stride; cadence = speed / stride)", () => {
-  const walkers = Object.keys(MARCH_STRIDE);
-  // the fight gait clip covers ~1.3 heights a cycle (a walk's own stride, feet planted); the march clip MARCH_STRIDE
-  const clipStride = (k: string) => 1.3 * CASTLE_ROSTER[k].height;
-
-  it("each walking kind's march look is built to its MARCH_STRIDE (heights a cycle x drawn height), the Centaur's in code", () => {
-    for (const k of walkers) {
-      const look = MARCH_LOOKS[CASTLE_ROSTER[k].model];
-      if (k === "archer") { expect(look, "the Centaur gallops (centaurClips GALLOP)").toBeUndefined(); continue; }
-      expect(look, k).toBeDefined();
-      expect(look.strideH * CASTLE_ROSTER[k].height, k).toBeCloseTo(MARCH_STRIDE[k], 6);
-    }
-  });
-
-  it("clip choice and hysteresis: march above max(0.45 x march, 2.8 cycles/s), back below max(0.30 x, 2.5 cycles/s)", () => {
-    expect([MARCH_ON, MARCH_OFF, MARCH_CADENCE_ON, MARCH_CADENCE_OFF]).toEqual([0.45, 0.3, 2.8, 2.5]);
-    for (const k of walkers) {
-      const m = marchSpeed(k), st = MARCH_STRIDE[k];
-      const on = Math.max(MARCH_ON * m, MARCH_CADENCE_ON * st), off = Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * st);
-      expect(on, `${k} marches at its march speed`).toBeLessThan(m);
-      expect(marching(k, unitSpeed(k), false), `${k} at unit speed`).toBe(false);
-      expect(marching(k, on - 1, false), k).toBe(false);
-      expect(marching(k, on + 1, false), k).toBe(true);
-      expect(marching(k, (on + off) / 2, true), `${k} holds the march between the two`).toBe(true);
-      expect(marching(k, (on + off) / 2, false), `${k} holds the walk between the two`).toBe(false);
-      expect(marching(k, off - 1, true), k).toBe(false);
-      expect(marching(k, m, true), k).toBe(true);
-      // review r1: the run clip never plays slower than 2.5 cycles a second (a wide stride held reads as a freeze)
-      expect(off / st, k).toBeGreaterThanOrEqual(2.5 - 1e-9);
-    }
-    for (const k of ["drake", "wyrm", "catapult"]) expect(marching(k, 5000, false), k).toBe(false);
-  });
-
-  it("cadence x clip stride == speed within 5% for each walking kind and both clips, up to MAX_CADENCE", () => {
-    for (const k of walkers) {
-      const m = marchSpeed(k);
-      for (const march of [false, true]) {
-        const st = strideAt(k, march, clipStride(k));
-        expect(st, `${k} ${march}`).toBeCloseTo(march ? MARCH_STRIDE[k] : clipStride(k), 9);
-        // the speeds each clip shows at: the fight gait up to MARCH_ON x march, the march clip from MARCH_OFF x march
-        const lo = march ? Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * MARCH_STRIDE[k]) : 0, hi = march ? m : Math.max(MARCH_ON * m, MARCH_CADENCE_ON * MARCH_STRIDE[k]);
-        for (let v = lo; v <= hi; v += 10) {
-          const c = cadenceAt(v, st);
-          expect(c, `${k} ${v}`).toBeLessThanOrEqual(MAX_CADENCE + 1e-9);
-          if (c < MAX_CADENCE) expect(Math.abs(c * st - v), `${k} ${march} ${v}`).toBeLessThanOrEqual(0.05 * Math.max(v, 1e-9));
-        }
-      }
-      // at march the march clip plants its feet under the cap (comfortable: <= 4.5 for all but the Raider's 4.4 and Grunt's 3.9)
-      expect(cadenceAt(m, strideAt(k, true, clipStride(k))), k).toBeLessThanOrEqual(4.5 + 1e-9);
-      expect(strideAt(k, true, clipStride(k), 1.5)).toBeCloseTo(1.5 * MARCH_STRIDE[k], 9); // a levelled unit: longer
-    }
-  });
-
-  it("the clip rate is cadence x the clip's length, frozen 0, a standing unit idles at 0.25; no 3x cap", () => {
-    const k = "footman", clipS = 0.72;
-    expect(castleGaitRate(600, MARCH_STRIDE[k], clipS, true)).toBe(0);
-    expect(castleGaitRate(0, MARCH_STRIDE[k], clipS, false)).toBe(0.25);
-    const r = castleGaitRate(MARCH[k], MARCH_STRIDE[k], clipS, false);
-    expect(r).toBeCloseTo((MARCH[k] / MARCH_STRIDE[k]) * clipS, 6);
-    const walk = castleGaitRate(MARCH_ON * MARCH[k], 1.3 * 80, 1.03, false);
-    expect(walk).toBeGreaterThan(3); // td/render/horde.ts gaitRate stops at 3: the walk would slide before the switch
-  });
-
-  it("a level-10 unit's clip runs from its first frame like a level 1's (verifier 2026-12-12: L10 stood still in the Menagerie)", () => {
-    for (const k of walkers) {
-      const h = CASTLE_ROSTER[k].height, clipS = 1.1, strideH = 1.3; // the clip covers 1.3 heights a cycle
-      for (const scale of [1, 1.4, 1.63]) {
-        const stride = strideH * h * scale; // a levelled unit is drawn bigger: its stride grows with it
-        expect(castleGaitRate(0, stride, clipS, false), `${k} x${scale} standing`).toBeGreaterThanOrEqual(0.25);
-        expect(castleGaitRate(1, stride, clipS, false), `${k} x${scale} just moving`).toBeGreaterThanOrEqual(0.25);
-        expect(castleGaitRate(MARCH[k], stride, clipS, false), `${k} x${scale} marching`).toBeGreaterThan(0.25);
-      }
-    }
-  });
-
-  it("the server's static replaces the stand-in tables (no copy to drift: castle.py sends `march`)", () => {
-    expect([unitSpeed("raider"), marchSpeed("raider")]).toEqual([UNIT_SPEED.raider, MARCH.raider]);
-    setGait({ march: { raider: 1500 }, units: { raider: { speed: 100 } } });
-    expect([unitSpeed("raider"), marchSpeed("raider")]).toEqual([100, 1500]);
-    setGait({ march: MARCH, units: Object.fromEntries(Object.entries(UNIT_SPEED).map(([k, v]) => [k, { speed: v }])) });
-    expect([unitSpeed("raider"), marchSpeed("raider")]).toEqual([UNIT_SPEED.raider, MARCH.raider]);
+  it("the server's static sets the walking speeds; an old static's `march` key is ignored (no crash)", () => {
+    expect(unitSpeed("raider")).toBe(UNIT_SPEED.raider);
+    setGait({ march: { raider: 1500 }, units: { raider: { speed: 100 } } } as any);
+    expect(unitSpeed("raider")).toBe(100);
+    setGait({ units: Object.fromEntries(Object.entries(UNIT_SPEED).map(([k, v]) => [k, { speed: v }])) });
+    expect(unitSpeed("raider")).toBe(UNIT_SPEED.raider);
     setGait(null); // no static yet: nothing changes
-    expect(Object.keys(UNIT_SPEED).sort()).toEqual(Object.keys(MARCH).sort());
+    expect(Object.keys(UNIT_SPEED).sort()).toEqual(Object.keys(CASTLE_ROSTER).sort());
   });
-
-  it("the gait reads its tables without allocating (no object per call, CTO M8)", () => {
-    const src = (castleGaitRate.toString() + strideAt.toString() + marching.toString() + cadenceAt.toString() + marchShare.toString());
-    expect(src).not.toMatch(/\{\s*speed:|new |\[\s*\.\.\./);
+  it("the Dragon leans 45 deg whenever it travels (head where it flies), eased over 0.3 s; the Harpy stays level", () => {
+    expect(PITCH_EASE_S).toBe(0.3);
+    expect(FLIER_CRUISE.drake).toBeCloseTo((45 * Math.PI) / 180, 9);
+    expect(FLIER_CRUISE.wyrm).toBeUndefined();
+    expect(flierPitchTarget("drake", 0)).toBe(0);
+    expect(flierPitchTarget("drake", unitSpeed("drake"))).toBeCloseTo(FLIER_CRUISE.drake, 9);
+    expect(flierPitchTarget("drake", 10 * unitSpeed("drake"))).toBeCloseTo(FLIER_CRUISE.drake, 9); // no extra pitch for speed
+    let p = 0, frames = 0;
+    while (p < FLIER_CRUISE.drake - 1e-9 && frames < 1000) { p = easePitch("drake", p, FLIER_CRUISE.drake, 1 / 60); frames++; }
+    expect(frames / 60).toBeCloseTo(0.3, 1);
+    expect(flierPitchTarget("wyrm", unitSpeed("wyrm"))).toBe(0);
   });
 });
 
-describe("Castle Squabble fliers at march (art step 3: beat 4.5-5 a second, pitched forward, never below hover height)", () => {
-  it("the wingbeat: the clip's own rate at unit speed, 4.5-5 beats a second at march, rising with speed", () => {
-    for (const k of ["wyrm", "drake"]) {
-      expect(flierRate(k, unitSpeed(k), false), k).toBeCloseTo(1, 9);
-      expect(flierRate(k, 0, false), k).toBeCloseTo(1, 9);
-      const beats = flierRate(k, marchSpeed(k), false) * FLIER_BEATS[k];
-      expect(beats, k).toBeGreaterThanOrEqual(4.5);
-      expect(beats, k).toBeLessThanOrEqual(5);
-      expect(FLIER_MARCH_BEATS).toBeCloseTo(beats, 9);
-      let last = 0;
-      for (let v = 0; v <= marchSpeed(k); v += 25) { const r = flierRate(k, v, false); expect(r).toBeGreaterThanOrEqual(last - 1e-9); last = r; }
-      expect(flierRate(k, marchSpeed(k), true)).toBe(0);
-      expect(FLIER_BEATS_PER_CLIP[k] > 0).toBe(true);
-    }
-    expect(FLIER_BEATS.wyrm).toBeCloseTo(6 / 2.63, 6); // airborne.ts: 6 beats of BEAT_S fitted to the 2.63 s hover loop
+describe("Castle Squabble drawn pace (CTO CQ2): never faster than 1.05 x walking speed", () => {
+  it("paceStep: within reach it lands on the spot; beyond, it walks 1.05 x speed x dt; a stall snaps", () => {
+    const o = { x: 0, y: 0 };
+    expect(paceStep(0, 0, 5, 0, 100, 0.1, o)).toEqual({ x: 5, y: 0 });
+    paceStep(0, 0, 30, 0, 100, 0.1, o);
+    expect(o.x).toBeCloseTo(PACE_SLACK * 100 * 0.1, 9);
+    paceStep(0, 0, 0, 30, 100, 0.1, o);
+    expect(o.y).toBeCloseTo(10.5, 9);
+    paceStep(0, 0, 500, 0, 100, 0.1, o); // > PACE_SNAP_S of walking behind: a jump, not a sprint
+    expect(o).toEqual({ x: 500, y: 0 });
+    expect(PACE_SLACK).toBe(1.05);
   });
-  it("pitch: Harpy 0 at unit speed, 20 deg nose-down at march; the upright-hovering Dragon leans 45 deg whenever it travels (head where it flies, review r1) plus 15 at march; eased over 0.3 s", () => {
-    expect(PITCH_EASE_S).toBe(0.3);
-    expect(FLIER_PITCH.wyrm).toBeCloseTo((20 * Math.PI) / 180, 9);
-    expect(FLIER_PITCH.drake).toBeCloseTo((15 * Math.PI) / 180, 9);
-    expect(FLIER_CRUISE.drake).toBeCloseTo((45 * Math.PI) / 180, 9);
-    expect(FLIER_CRUISE.wyrm).toBeUndefined(); // the Harpy's fly clip is already level
-    for (const k of ["wyrm", "drake"]) {
-      const cruise = FLIER_CRUISE[k] ?? 0, full = cruise + FLIER_PITCH[k];
-      expect(flierPitchTarget(k, 0), `${k} hovers upright when still`).toBe(0);
-      expect(flierPitchTarget(k, unitSpeed(k))).toBeCloseTo(cruise, 9);
-      expect(flierPitchTarget(k, marchSpeed(k))).toBeCloseTo(full, 9);
-      let p = 0, frames = 0;
-      while (p < full - 1e-9 && frames < 1000) { p = easePitch(k, p, full, 1 / 60); frames++; }
-      expect(frames / 60, k).toBeCloseTo(0.3, 1);
-      const back = easePitch(k, full, 0, 1 / 60);
-      expect(back).toBeLessThan(full);
-      expect(back).toBeGreaterThan(full * 0.9);
+
+  // a unit walking at `speed` on the server, sent at 10 Hz, received with jitter: on time, one late, one early and one
+  // dropped; drawn at 60 fps through Snapshots (110 ms behind), RowBlender and PaceLimiter
+  function drawnSpeeds(arrivals: (number | null)[], speed: number): number[] {
+    const snaps = new Snapshots<any>(110), blend = new RowBlender(), pace = new PaceLimiter();
+    const out: number[] = [];
+    let last: { x: number; y: number } | null = null, k = 0;
+    for (let ms = 0; ms <= 3000; ms += 1000 / 60) {
+      while (k < arrivals.length && (arrivals[k] === null || (arrivals[k] as number) <= ms)) {
+        if (arrivals[k] !== null) snaps.push({ u: [[7, "raider", 0, speed * k * 0.1, 500]] }, arrivals[k] as number);
+        k++;
+      }
+      const pr = snaps.pair(ms);
+      if (!pr) continue;
+      const rows = blend.blend(pr[0].u, pr[1].u, pr[2], 3, 4);
+      pace.begin();
+      const p = pace.step(rows[0][0], rows[0][3], rows[0][4], speed, 1 / 60);
+      pace.sweep();
+      if (last) out.push(Math.hypot(p.x - last.x, p.y - last.y) * 60);
+      last = { x: p.x, y: p.y };
     }
-    expect(FLIER_PITCH.footman).toBeUndefined();
+    return out;
+  }
+  const even = Array.from({ length: 28 }, (_, i) => i * 100);
+
+  it("a late, an early and a dropped snapshot never show the unit faster than 1.05 x its speed (a late one waits)", () => {
+    const speed = 115;
+    const jitter = even.map((t, i) => (i === 8 ? t + 70 : i === 14 ? t - 45 : i === 20 ? null : t)); // late, early, dropped
+    for (const arr of [even, jitter]) {
+      const v = drawnSpeeds(arr, speed);
+      expect(v.length).toBeGreaterThan(100);
+      expect(Math.max(...v)).toBeLessThanOrEqual(1.05 * speed + 1e-6);
+    }
+    // without the limiter the early snapshot makes it sprint (what CQ2 rules out)
+    const snaps = new Snapshots<any>(110);
+    let k = 0, lastX = NaN, top = 0;
+    for (let ms = 0; ms <= 3000; ms += 1000 / 60) {
+      while (k < jitter.length && (jitter[k] === null || (jitter[k] as number) <= ms)) {
+        if (jitter[k] !== null) snaps.push({ x: speed * k * 0.1 }, jitter[k] as number);
+        k++;
+      }
+      const pr = snaps.pair(ms);
+      if (!pr) continue;
+      const x = pr[0].x + (pr[1].x - pr[0].x) * pr[2];
+      if (lastX === lastX) top = Math.max(top, (x - lastX) * 60);
+      lastX = x;
+    }
+    expect(top).toBeGreaterThan(1.05 * speed);
   });
-  it("the body rises with each downstroke at march (>= 0.03 h), never below hover height, none at unit speed", () => {
-    for (const k of ["wyrm", "drake"]) {
-      const n = FLIER_BEATS_PER_CLIP[k], ys = Array.from({ length: 400 }, (_, i) => flierBob(k, i / 400, 1));
-      expect(Math.max(...ys) - Math.min(...ys), k).toBeGreaterThanOrEqual(FLIER_BOB - 1e-9);
-      expect(Math.min(...ys), k).toBeGreaterThanOrEqual(0);
-      expect(flierBob(k, 0, 1), "top at the bottom of the downstroke (clip time 0)").toBeCloseTo(FLIER_BOB, 9);
-      expect(flierBob(k, 0.5 / n, 1)).toBeCloseTo(0, 9);
-      expect(flierBob(k, 0.3, 0)).toBe(0);
-    }
+
+  it("castle.ts draws every unit through the PaceLimiter at its walking speed", () => {
+    expect(castleSrc).toMatch(/paceLimit\.step\(r\[0\], r\[3\], r\[4\], unitSpeed\(r\[1\]\), dt\)/);
   });
 });

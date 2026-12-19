@@ -10,7 +10,7 @@ import {
   ALL_LANDMARKS, BORDER, BORDER_GAP, borderLandmarks, footprint, LANDMARKS, MAP_H, MAP_W, MAX_W, SPRITES, visibleRange,
 } from "./castleLandmarksLogic";
 
-const W = MAP_W, H = MAP_H, CX = [1005, 11005], CY = 525, CR = 60;
+const W = MAP_W, H = MAP_H, CX = [1005, 4045], CY = 525, CR = 60;
 const game = (tm?: number) => ({ w: W, h: H, cx: CX, cyy: CY, cr: CR, me: tm == null ? undefined : { tm } });
 
 function shot(ww: number, wh: number, tm: number, x: number) {

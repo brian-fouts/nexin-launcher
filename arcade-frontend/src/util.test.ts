@@ -120,6 +120,9 @@ describe("interpolation", () => {
     expect(two[0]).toBe(rows[0]); // the same row objects
     expect(two).toEqual(blendRows(a, b, 0.25, 2, 3));
     expect(b[0]).toEqual([1, "k", 10, 10]); // the snapshot is never changed
+    expect(two[1]).not.toBe(b[1]); // a row new in b is a copy too: moving it (Castle's PaceLimiter) leaves b alone
+    two[1][2] = 99;
+    expect(b[1]).toEqual([3, "k", 7, 7]);
     const c = [[1, "k", 20, 20]];
     expect(r.blend(b, c, 0.5, 2, 3)).toEqual([[1, "k", 15, 15]]); // a new snapshot pair
   });

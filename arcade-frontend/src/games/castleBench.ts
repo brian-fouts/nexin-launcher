@@ -1,22 +1,24 @@
 // Castle Squabble's bench scene (docs/arcade/castle-squabble.md "Performance", P1): the heaviest late game, staged
 // without a server. A fixed, seeded state in the server's view format (castle.py `view`/`static`): 10 players (5v5),
 // 400 units (40 of each kind, Catapult Wagons included; half fighting, the rest marching), units dying and replaced at
-// 6 a second so ~30 corpses lie on the field, 312 buildings (every slot of both 12 x 13 areas, 13 kinds, 10 colours;
-// plan "Feedback 2026-12-11" step 1, U14), both castles at 20% (burning),
+// 6 a second so ~30 corpses lie on the field, 360 buildings (every slot of both 13 x 14 areas but the castles' own
+// cells, 13 kinds, 10 colours; plan "Feedback 2026-12-19" step 2, CQ3), both castles at 20% (burning),
 // ~5 dragon breaths and ~4 boulders in the air. Levels (plan "Feedback 2026-12-12" step 3, CTO L5): every building
 // kind at levels 1-10 (each at L1, L4, L7 and L10 on both sides), units at L1/L4/L7/L10 per kind (both sides, fighting
 // and marching), and 2 level-up events ("upgrade", the puff) a second. Pure (tested): castle.ts's bench page feeds it
 // at 10 Hz.
 import { ORDER } from "./castleBar";
-import { MARCH } from "./castleUnitsLogic";
+import { castleCell } from "./castlePlace";
+import { UNIT_SPEED } from "./castleUnitsLogic";
 
-// the map (castle.py; plan "Feedback 2026-12-12: a map five screens long" step 2: W 12010, CASTLE_HP 6000)
-export const W = 12010, H = 1050, CELL = 75, COLS = 12, ROWS = 13, CASTLE_R = 60, CASTLE_HP = 6000;
+// the map (castle.py; plan "Feedback 2026-12-19" step 2: W 5050, castles at 1005 / 4045, 13 x 14 build slots from the
+// back edge, full height, CASTLE_HP 4000)
+export const W = 5050, H = 1050, CELL = 75, COLS = 13, ROWS = 14, CASTLE_R = 60, CASTLE_HP = 4000;
 /** castle.py SCREEN_W: the reference screen the server sends as `vw`. */
 export const SCREEN_W = 2457;
-export const CASTLE_X = [30 + COLS * CELL + CELL, W - 30 - COLS * CELL - CELL];
-export const CASTLE_Y = H / 2, ZONE_Y = CASTLE_Y - (ROWS * CELL) / 2;
-export const ZONE_X = [30, W - 30 - COLS * CELL];
+export const CASTLE_X = [1005, W - 1005];
+export const CASTLE_Y = H / 2, ZONE_Y = 0;
+export const ZONE_X = [0, W - COLS * CELL];
 /** Snapshots a second (castle.py: TICK 20, SEND_EVERY 2). */
 export const BENCH_HZ = 10;
 
@@ -24,7 +26,11 @@ export const BENCH_HZ = 10;
 export const BENCH_KINDS = ["footman", "raider", "knight", "archer", "bowman", "wizard", "catapult", "drake", "wyrm", "troll"];
 export const PER_KIND = 40;
 export const UNITS = BENCH_KINDS.length * PER_KIND;
-export const BUILDINGS = 2 * COLS * ROWS; // 312
+/** Every slot of a team's area but its castle's cells (castle.py SLOTS_PER_TEAM: 180). */
+export const SLOTS: [number, number][] = [];
+for (let c = 0; c < COLS; c++) for (let r = 0; r < ROWS; r++)
+  if (!castleCell({ x0: ZONE_X[0], y0: ZONE_Y, w: COLS * CELL, h: ROWS * CELL, cell: CELL, castle: { x: CASTLE_X[0], y: CASTLE_Y, r: CASTLE_R } }, c, r)) SLOTS.push([c, r]);
+export const BUILDINGS = 2 * SLOTS.length; // 360
 /** Deaths (and new units) a second: corpses lie 5 s (td/render/horde.ts CORPSE), so ~30 lie at once. */
 export const DEATHS_PER_S = 6;
 /** Each slot's unit lives this long before it dies and a new one takes its slot. */
@@ -56,8 +62,8 @@ export function rng(seed: number): () => number {
 type Slot = { kind: string; tm: number; fight: boolean; x0: number; y: number; speed: number; phase: number; hp: number; lvl: number };
 export type Bench = { seed: number; slots: Slot[]; b: any[][]; board: any[] };
 
-/** The marchers walk the road at their march speed (castle.py MARCH, step 2): ~100 u a snapshot. */
-const SPEED: Record<string, number> = MARCH;
+/** The walkers walk the road at their one pace (castle.py UNITS speed; owner 2026-12-19: no march speed). */
+const SPEED: Record<string, number> = UNIT_SPEED;
 
 /** The fixed scene for `seed`. */
 export function benchScene(seed = 1): Bench {
@@ -72,10 +78,10 @@ export function benchScene(seed = 1): Bench {
     slots.push({ kind, tm, fight, x0, y: CASTLE_Y - 240 + r() * 480, speed: SPEED[kind], phase: r() * LIFE,
       hp: Math.round((0.3 + r() * 0.7) * 100) / 100, lvl: UNIT_LEVELS[Math.floor(i / (4 * BENCH_KINDS.length)) % UNIT_LEVELS.length] });
   }
-  // 156 buildings a side: every slot of both build areas, 13 kinds round, each side's 5 players' colours
+  // 180 buildings a side: every slot of both build areas (East mirrors West), 13 kinds round, each side's 5 players' colours
   const b: any[][] = [];
   for (let i = 0; i < BUILDINGS; i++) {
-    const tm = i < BUILDINGS / 2 ? 0 : 1, k = i % (BUILDINGS / 2), c = k % COLS, row = Math.floor(k / COLS);
+    const tm = i < BUILDINGS / 2 ? 0 : 1, [c0, row] = SLOTS[i % (BUILDINGS / 2)], c = tm === 0 ? c0 : COLS - 1 - c0;
     const x = ZONE_X[tm] + (c + 0.5) * CELL, y = ZONE_Y + (row + 0.5) * CELL;
     const col = tm * 5 + (i % 5);
     const lvl = benchLevel(i); // castle.py view: the level only past 1 (r[8])

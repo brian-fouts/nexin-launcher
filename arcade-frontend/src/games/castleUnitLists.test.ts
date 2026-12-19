@@ -121,9 +121,9 @@ describe("pace: a walker's speed with ~2 frames of smoothing", () => {
   });
 });
 describe("castleVat picks and times the gait on pace (review r1)", () => {
-  it("marching() and the gait rate read pace, not the smoothed speed", () => {
+  it("the gait rate reads pace, not the smoothed speed (one pace: no march clip to pick)", () => {
     expect(vatSrc).toMatch(/const pace = d\.pace \?\? d\.speed;/);
-    expect(vatSrc).toMatch(/marching\(this\.kind, pace, u\.marching\)/);
+    expect(vatSrc).not.toMatch(/marching\(/);
     expect(vatSrc).toMatch(/castleGaitRate\(pace, /);
   });
 });

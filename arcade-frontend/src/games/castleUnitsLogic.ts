@@ -53,59 +53,62 @@ export function sweepStyle(p: number): { color: string; width: number } {
   return { color: `rgba(74,52,30,${(0.95 * (1 - q)).toFixed(3)})`, width: 14 - 4 * q };
 }
 
-/** March speeds, u/s (castle.py MARCH; plan "Feedback 2026-12-12: a map five screens long", step 1, brief "Step 1 brief:
- *  march numbers"): a unit with no goal near moves at this, not its unit speed. The server sends its table in `static`
- *  (setGait), so this copy is only the stand-in until it arrives and the stride tests' table. */
-export const MARCH: Record<string, number> = {
-  raider: 1650, wyrm: 1450, knight: 1400, archer: 1350, drake: 1300, footman: 1250, troll: 1250, bowman: 1200, wizard: 1150, catapult: 800,
-};
-/** Game units one gait cycle (a left + a right step, or one gallop) covers at march, per walking kind (brief table 2,
- *  "cycle length at march"; bipeds 4 heights a cycle). Flagged fixes: the Raider runs bounding (3 h a step, 372), the
- *  Centaur gallops with long suspension (art step 3: its body measured 53 u, 300 = 5.7 body lengths at 4.5 c/s). Each
- *  kind's `march` clip is built to this stride (marchClips.ts, centaurClips.ts GALLOP). Fliers and the wagon have none. */
-export const MARCH_STRIDE: Record<string, number> = {
-  raider: 372, knight: 368, archer: 300, footman: 320, troll: 400, bowman: 288, wizard: 336,
-};
+/** Walking kinds: their gait clip plants its feet, so its cadence follows its own measured stride (castleVat gaits).
+ *  Fliers and the wagon have none. One pace (owner 2026-12-19, aafd4caa: "the normal walking pace is the ONLY pace"):
+ *  no march clip, no march speed table, no march pitch. */
+export const WALKERS: ReadonlySet<string> = new Set(["raider", "knight", "archer", "footman", "troll", "bowman", "wizard"]);
 /** The most gait cycles a second that still read as feet planting (art convention; comfortable <= 4.5). */
 export const MAX_CADENCE = 5;
-/** Unit (fight) speeds, u/s (castle.py UNITS speed): the stand-in until the server's static arrives (setGait). */
+/** Unit speeds, u/s (castle.py UNITS speed): the stand-in until the server's static arrives (setGait). */
 export const UNIT_SPEED: Record<string, number> = {
   footman: 62, raider: 115, knight: 92, archer: 85, bowman: 60, wizard: 58, catapult: 45, drake: 70, wyrm: 95, troll: 62,
 };
 
-/** The speeds the gait reads: the server's tables once `static` came (castle.py `march`, units' `speed`). */
-const GAIT = { march: { ...MARCH } as Record<string, number>, speed: { ...UNIT_SPEED } as Record<string, number> };
-export function setGait(stat: { march?: Record<string, number>; units?: Record<string, { speed?: number }> } | null | undefined) {
+/** The speeds the client reads: the server's once `static` came (units' `speed`). An old static's `march` key is
+ *  ignored. */
+const GAIT = { speed: { ...UNIT_SPEED } as Record<string, number> };
+export function setGait(stat: { units?: Record<string, { speed?: number }> } | null | undefined) {
   if (!stat) return;
-  if (stat.march) Object.assign(GAIT.march, stat.march);
   for (const [k, u] of Object.entries(stat.units ?? {})) if (typeof u?.speed === "number") GAIT.speed[k] = u.speed;
 }
-/** A kind's march speed (u/s), read straight from the table (no object per call: per frame per unit, CTO M8). */
-export const marchSpeed = (kind: string) => GAIT.march[kind] ?? 0;
-/** A kind's unit (fight) speed (u/s). */
+/** A kind's walking speed (u/s). */
 export const unitSpeed = (kind: string) => GAIT.speed[kind] ?? 0;
 
-/** The march clip shows above MARCH_ON x march speed, the fight gait below MARCH_OFF x march speed (between: as before),
- *  on the blended speed (art step 3 rule 4, M8). */
-export const MARCH_ON = 0.45, MARCH_OFF = 0.3;
-/** Does a walking unit moving at `speed` (blended) show its march clip? `was`: it showed it last frame (hysteresis).
- *  Kinds without a march stride (fliers, the wagon) never do. */
-export function marching(kind: string, speed: number, was: boolean): boolean {
-  const m = GAIT.march[kind], st = MARCH_STRIDE[kind];
-  if (!m || st == null) return false;
-  // and never a slow run: the march clip only while it cycles >= MARCH_CADENCE_OFF a second (review r1: below ~2.5 its
-  // wide mid-stride reads as a held pose)
-  return was ? speed >= Math.max(MARCH_OFF * m, MARCH_CADENCE_OFF * st) : speed > Math.max(MARCH_ON * m, MARCH_CADENCE_ON * st);
-}
-/** Cycles a second (at the base stride) the march clip needs to start (ON) and to keep playing (OFF). */
-export const MARCH_CADENCE_ON = 2.8, MARCH_CADENCE_OFF = 2.5;
+/** The most a drawn unit may move a frame, as a share of its walking speed (CTO CQ2): smoothing never shows a sprint. */
+export const PACE_SLACK = 1.05;
+/** A drawn unit more than this many seconds of walking behind its blended spot jumps there (a stall, a reconnect): it
+ *  never catches up by running. */
+export const PACE_SNAP_S = 0.6;
 
-/** The stride (u a cycle) the gait shows: a gait clip has one stride (its planted feet's, measured), so this is that
- *  clip's: the march clip's (MARCH_STRIDE, built to it) when marching, else the fight gait clip's own `clipStride`. A
- *  levelled unit is drawn bigger (`scale`): its stride with it. */
-export function strideAt(kind: string, march: boolean, clipStride: number, scale = 1): number {
-  const far = MARCH_STRIDE[kind];
-  return march && far != null ? far * scale : clipStride;
+/** Where a unit is drawn this frame (CQ2): it walks from where it was drawn (`px`, `py`) toward its blended snapshot
+ *  spot (`x`, `y`) at most PACE_SLACK x its `speed` x `dt`: a late snapshot makes it wait (it lags), an early one never
+ *  makes it sprint; a lag over PACE_SNAP_S of walking snaps it to the spot. Writes into `out`. */
+export function paceStep(px: number, py: number, x: number, y: number, speed: number, dt: number,
+  out: { x: number; y: number }): { x: number; y: number } {
+  const dx = x - px, dy = y - py, d = Math.hypot(dx, dy), max = PACE_SLACK * speed * Math.max(0, dt);
+  if (d <= max || d > PACE_SNAP_S * speed + max || !(speed > 0)) { out.x = x; out.y = y; return out; }
+  out.x = px + (dx / d) * max; out.y = py + (dy / d) * max;
+  return out;
+}
+
+/** The drawn spot of every unit (CQ2): paceStep from last frame's drawn spot; a unit not drawn last frame starts at
+ *  its blended spot. Entries are reused (no garbage per frame); units not drawn this frame are dropped by `sweep`. */
+export class PaceLimiter {
+  private at = new Map<number, { x: number; y: number; seen: number }>();
+  private frame = 0;
+  /** Call once a frame before `step`. */
+  begin() { this.frame++; }
+  step(id: number, x: number, y: number, speed: number, dt: number): { x: number; y: number } {
+    let p = this.at.get(id);
+    if (!p) this.at.set(id, (p = { x, y, seen: this.frame }));
+    else if (p.seen !== this.frame - 1) { p.x = x; p.y = y; }
+    else paceStep(p.x, p.y, x, y, speed, dt, p);
+    p.seen = this.frame;
+    return p;
+  }
+  /** Forget units not drawn this frame. */
+  sweep() { for (const [id, p] of this.at) if (p.seen !== this.frame) this.at.delete(id); }
+  get size() { return this.at.size; }
 }
 
 /** Gait cycles a second at `speed` on a clip that covers `stride` a cycle: speed / stride (feet keep pace with the
@@ -122,50 +125,18 @@ export function castleGaitRate(speed: number, stride: number, clipS: number, fro
   return Math.max(0.25, cadenceAt(speed, stride) * clipS);
 }
 
-/** A flier's wingbeat follows its speed (art step 3, README "Fast travel gaits"): its fly clip's rate 1 at unit speed and
- *  below, rising linearly to FLIER_MARCH_BEATS beats a second at march. `beats1` = the fly clip's beats a second at rate
- *  1 (FLIER_BEATS). Frozen 0. */
-export const FLIER_MARCH_BEATS = 4.75;
-/** The fly clips' wingbeats a second at rate 1, measured on the game LODs (tools/march-review/analyze.ts): the Harpy's
- *  code-made beat (airborne.ts: 6 beats in 2.63 s), the Fire Dragon's fly clip (4 beats in 3.29 s). */
-export const FLIER_BEATS: Record<string, number> = { wyrm: 6 / 2.63, drake: 4 / 3.29 };
-/** Wingbeats in one loop of each flier's fly clip (the bottom of a downstroke at every whole beat from clip time 0). */
-export const FLIER_BEATS_PER_CLIP: Record<string, number> = { wyrm: 6, drake: 4 };
-/** A flier's extra rise with each downstroke at march (heights): top at the bottom of the stroke, never below its
- *  hover height (brief: the body bobs >= 0.03 h at march). */
-export const FLIER_BOB = 0.03;
-/** The bob (heights, >= 0) at fly-clip phase `clipP` (0..1 through the loop) and march share `k`. */
-export function flierBob(kind: string, clipP: number, k: number): number {
-  const n = FLIER_BEATS_PER_CLIP[kind];
-  if (!n) return 0;
-  return FLIER_BOB * k * 0.5 * (1 + Math.cos(2 * Math.PI * n * clipP));
-}
-/** How far toward march a speed is (0 at or below unit speed, 1 at or above march). */
-export function marchShare(kind: string, speed: number): number {
-  const walk = GAIT.speed[kind] ?? 0, m = GAIT.march[kind] ?? 0;
-  return m > walk ? Math.min(1, Math.max(0, (speed - walk) / (m - walk))) : 0;
-}
-export function flierRate(kind: string, speed: number, frozen: boolean, base = 1): number {
-  if (frozen) return 0;
-  const b1 = FLIER_BEATS[kind];
-  if (!b1) return base;
-  return base + (FLIER_MARCH_BEATS / b1 - base) * marchShare(kind, speed);
-}
-/** A flier's nose-down pitch at march (radians: Harpy 20 deg, Dragon 15 deg), 0 at unit speed. */
-export const FLIER_PITCH: Record<string, number> = { wyrm: (20 * Math.PI) / 180, drake: (15 * Math.PI) / 180 };
-/** Seconds the pitch eases in and out over (brief: 0.3 s). */
+/** Seconds a flier's cruise lean eases in and out over (brief: 0.3 s). */
 export const PITCH_EASE_S = 0.3;
-/** The pitch a flier eases toward at `speed`. */
-export const flierPitchTarget = (kind: string, speed: number) =>
-  (FLIER_CRUISE[kind] ?? 0) * Math.min(1, Math.max(0, speed) / Math.max(1, GAIT.speed[kind] ?? 1)) + (FLIER_PITCH[kind] ?? 0) * marchShare(kind, speed);
 /** A flier whose fly clip is an upright hover (the Fire Dragon: spine ~53 deg above level, head over its hips) leans
- *  this far forward whenever it travels (radians, full at its unit speed), so its head points where it flies (review
- *  r1: seen from above an upright dragon's head points up the screen); FLIER_PITCH adds the march pitch on top. Still
- *  or fighting it hovers upright (its breath). */
+ *  this far forward whenever it travels (radians, full at its walking speed), so its head points where it flies (review
+ *  r1: seen from above an upright dragon's head points up the screen). Still or fighting it hovers upright (its breath). */
 export const FLIER_CRUISE: Record<string, number> = { drake: (45 * Math.PI) / 180 };
+/** The lean a flier eases toward at `speed`. */
+export const flierPitchTarget = (kind: string, speed: number) =>
+  (FLIER_CRUISE[kind] ?? 0) * Math.min(1, Math.max(0, speed) / Math.max(1, GAIT.speed[kind] ?? 1));
 /** One frame of the ease: `cur` moves toward `target` at the full range per PITCH_EASE_S. */
 export function easePitch(kind: string, cur: number, target: number, dt: number): number {
-  const step = (((FLIER_PITCH[kind] ?? 0) + (FLIER_CRUISE[kind] ?? 0)) / PITCH_EASE_S) * Math.max(0, dt);
+  const step = ((FLIER_CRUISE[kind] ?? 0) / PITCH_EASE_S) * Math.max(0, dt);
   return target > cur ? Math.min(target, cur + step) : Math.max(target, cur - step);
 }
 

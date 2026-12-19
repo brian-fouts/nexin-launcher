@@ -1,13 +1,24 @@
 // Castle Squabble placement (owner 2026-12-11: "snap all towers to a grid so they are easier to place efficiently";
 // docs/arcade/castle-squabble.md "Feedback 2026-12-11" step 1): a building stands on the centre of one CELL slot of your
 // team's build area, one building a slot (the server, arcade-backend castle.py build(), snaps the same way). Pure.
-export interface Zone { x0: number; y0: number; w: number; h: number; cell: number }
+// Owner 2026-12-19 (06eabe1b): the whole area behind the castle, back edge and full height, minus the castle's own
+// cells (`castle`: its centre and radius; castle.py castle_cell, the same formula).
+export interface Zone { x0: number; y0: number; w: number; h: number; cell: number; castle?: { x: number; y: number; r: number } }
 
-/** The slot (column, row) under (x, y), or null outside the area. */
+/** Is slot (c, r) the castle's ground: its square comes closer than the castle's radius to the castle centre. */
+export function castleCell(z: Zone, c: number, r: number): boolean {
+  const k = z.castle;
+  if (!k) return false;
+  const x0 = z.x0 + c * z.cell, y0 = z.y0 + r * z.cell;
+  const dx = Math.max(x0 - k.x, 0, k.x - (x0 + z.cell)), dy = Math.max(y0 - k.y, 0, k.y - (y0 + z.cell));
+  return Math.hypot(dx, dy) < k.r;
+}
+
+/** The slot (column, row) under (x, y), or null outside the area or on the castle. */
 export function slotAt(z: Zone, x: number, y: number): [number, number] | null {
   const c = Math.floor((x - z.x0) / z.cell), r = Math.floor((y - z.y0) / z.cell);
   const cols = Math.round(z.w / z.cell), rows = Math.round(z.h / z.cell);
-  return c >= 0 && c < cols && r >= 0 && r < rows ? [c, r] : null;
+  return c >= 0 && c < cols && r >= 0 && r < rows && !castleCell(z, c, r) ? [c, r] : null;
 }
 
 /** The centre of slot (c, r). */

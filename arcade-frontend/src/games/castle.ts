@@ -32,7 +32,7 @@ import { buildingInfo, buildingText, castleGunText, gunShotFx, priceOf, type Inf
 import { grassFill, grassRect, PAVE_SHADOW, pavingFill, pavingRect, pavingTone } from "./castleGround";
 import { spriteSize } from "./castleLook";
 import { STEPS, bakeStep } from "./castleSpriteLogic";
-import { Aims, CASTLE_ROSTER, PAD as MONSTER_PAD, SWEEP_LIFE, setGait, sweepArc, sweepStyle } from "./castleUnitsLogic";
+import { Aims, CASTLE_ROSTER, PAD as MONSTER_PAD, PaceLimiter, SWEEP_LIFE, setGait, sweepArc, sweepStyle, unitSpeed } from "./castleUnitsLogic";
 import { perfAdd, perfFrame, pnow } from "./castlePerf";
 import { BuildingList, decodeUnits } from "./castleSnap";
 import { CUE_COLOR, HARPY_HEAD, SHRIEK_SCREAM_MS, ShriekClips, ShriekRipples, drawSlowedCue, slowedRows } from "./castleShriek";
@@ -88,6 +88,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
   const drawPool = new Pool<UnitDraw>(() => ({ id: 0, kind: "", tm: 0, x: 0, y: 0, fight: false })); // reused (P8)
   const aims = new Aims(); // whom each fighting unit faces (forward only, plan "Feedback 2026-12-12" step 1)
   const rowBlend = new RowBlender(); // the units blended between snapshots, rows reused (heap)
+  const paceLimit = new PaceLimiter(); // CQ2: never drawn faster than 1.05 x walking speed
   let teamFor: any = null, TEAM: string[] = [], boardFor: any = null, board: { name: string; color: string; me: boolean }[] = [];
   const health = [1, 1]; // the castles' health 0..1 this frame (reused)
   let f: Fit | null = null;
@@ -310,7 +311,8 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     else refresh();
   };
   const ml = () => { mouse.x = mouse.y = -1; };
-  const zoneOf = (g: any): Zone => ({ x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell });
+  const zoneOf = (g: any): Zone => ({ x0: g.zx[g.me.tm], y0: g.zy, w: g.cols * g.cell, h: g.rows * g.cell, cell: g.cell,
+    castle: { x: g.cx[g.me.tm], y: g.cyy, r: g.cr } });
   const spotAt = (g: any, wx: number, wy: number) => placeAt(zoneOf(g),
     g.b.filter((b: any) => b[2] === g.me.tm).map((b: any) => [b[4], b[5]] as [number, number]), wx, wy);
   /** My colour index (the board's), for the ghost. */
@@ -419,7 +421,7 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
     notice: hud.notice, // every toast and arcade notice goes to the HUD message line, never over the field
     state(g, events, s, now) {
       const t0 = pnow();
-      if (s) { stat = s; setGait(s); buildPanel(); } // the march table for the stride rule (castle.py static)
+      if (s) { stat = s; setGait(s); buildPanel(); } // the units' walking speeds (castle.py static)
       g.b = blist.merge(g); // U5: the list comes only when it changed, hp as `bh`
       g.u = decodeUnits(g.u, stat?.ukinds); // U5: units as a flat int list
       aims.update(g.u, events);
@@ -623,6 +625,14 @@ export default function castle(c: GameCtx, opts: CastleOpts = {}): GameClient {
       const units = rowBlend.blend(a.u, b.u, t, 3, 4); // (reused rows: no per-frame garbage)
       const dt = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
       lastFrame = now;
+      // one pace on screen too (owner 2026-12-19, aafd4caa; CTO CQ2): a unit is drawn at most 1.05 x its walking speed
+      // from where it was drawn last frame; a late snapshot makes it wait, a stall snaps it (never a sprint)
+      paceLimit.begin();
+      for (const r of units) {
+        const p = paceLimit.step(r[0], r[3], r[4], unitSpeed(r[1]), dt);
+        r[3] = p.x; r[4] = p.y;
+      }
+      paceLimit.sweep();
       drawPool.reset();
       for (const [id, kind, tm, x, y, hp, fight, lvl] of units) {
         if (!monsters?.has(kind)) continue;

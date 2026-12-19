@@ -113,14 +113,18 @@ describe("castle landmarks: culling", () => {
   }));
   const rects = drawRects(atlas);
 
-  it("a view of the middle screen draws the middle set and nothing past the screen", () => {
+  it("a view of the middle (the map is ~2 screens since 2026-12-19) draws the middle set and nothing past the view", () => {
     const out: number[] = [];
-    visibleRange(rects, MID_X - 1228, MID_X + 1228, 0, MAP_H, out);
+    visibleRange(rects, MID_X - 500, MID_X + 500, 0, MAP_H, out);
     const got = out.map((i) => LANDMARKS[i]);
     expect(got.filter((l) => l.id === "banner").length).toBe(6);
     expect(got.filter((l) => SPRITES[l.id].kind === "slab").length).toBe(7);
-    for (const l of got) expect(Math.abs(l.x - MID_X)).toBeLessThan(1228 + MAX_W);
+    for (const l of got) expect(Math.abs(l.x - MID_X)).toBeLessThan(500 + MAX_W);
     expect(got.some((l) => SPRITES[l.id].kind === "ruin" || SPRITES[l.id].kind === "tree")).toBe(false);
+    // the whole game screen (SCREEN_W 2457) round the middle shows both fields' set pieces: the map is that short
+    visibleRange(rects, MID_X - 1228, MID_X + 1228, 0, MAP_H, out);
+    const kinds = new Set(out.map((i) => SPRITES[LANDMARKS[i].id].kind));
+    expect(kinds.has("ruin") && kinds.has("tree")).toBe(true);
   });
 
   it("matches a brute-force overlap test anywhere; reuses its output array (no allocation)", () => {

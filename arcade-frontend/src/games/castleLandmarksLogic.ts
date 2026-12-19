@@ -1,23 +1,24 @@
 // Castle Squabble's landmarks beside the long lane (art step 6, docs/art/castle-squabble.md "Step 6 brief"; CTO M7,
-// PERF-2): a fixed table of stones, a ruin, banners, standing stones and a dead tree on the grass strips, so each of the
-// ~5 screens is recognisable and the middle obvious. Baked offline to one sprite atlas with the buildings' bake rig
+// PERF-2): a fixed table of stones, a ruin, banners, standing stones and a dead tree on the grass strips, so each side
+// of the field is recognisable and the middle obvious (owner 2026-12-19: the map is back to ~2 screens, W 5050; the
+// same set pieces, closer together). Baked offline to one sprite atlas with the buildings' bake rig
 // (tools/landmark-bake), drawn on the 2D ground layer after the ground and before the castles, buildings and units
 // (castleLandmarks.ts). Pure: the table, the sizes and the culling walk (tested in castleLandmarksLogic.test.ts).
 
 /** The map (castle.py W, H), the castles' line and the middle. */
-export const MAP_W = 12010, MAP_H = 1050, CASTLE_Y = 525, MID_X = 6005;
+export const MAP_W = 5050, MAP_H = 1050, CASTLE_Y = 525, MID_X = 2525;
 /** The paving (castleGround.ts PAVE_PAD round the castle line) and the band units walk in (LANE 90 + unit radius 30). */
 export const PAVE = { y0: 355, y1: 695 }, LANE_BAND = { y0: 405, y1: 645 };
 /** The grass strips landmarks stand on (20 u clear of the paving) and their x span (clear of the castle pads and both
  *  build areas). */
-export const NORTH = { y0: 0, y1: 335 }, SOUTH = { y0: 715, y1: 1050 }, SPAN = { x0: 1300, x1: 10710 };
+export const NORTH = { y0: 0, y1: 335 }, SOUTH = { y0: 715, y1: 1050 }, SPAN = { x0: 1300, x1: 3750 };
 /** The game camera's tilt: something h tall at ground y covers the ground up to TILT_COVER x h nearer the top of the
  *  screen (a south-side piece must keep y - TILT_COVER h >= SOUTH_TOP_CLEAR: 20 u clear of the lane band). */
 export const TILT_COVER = 0.6, SOUTH_TOP_CLEAR = 665;
 /** Nothing but the middle set within this of MID_X (the middle reads clean). */
 export const MID_CLEAR = 600;
-/** Build areas and castle pads (castle.py: zones x 30-930 and 11080-11980; castles at 1005 / 11005, pad PAVE_PAD 170). */
-export const KEEP_OUT_X: readonly [number, number][] = [[0, 1175], [10835, MAP_W]];
+/** Build areas and castle pads (castle.py: zones x 0-975 and 4075-5050; castles at 1005 / 4045, pad PAVE_PAD 170). */
+export const KEEP_OUT_X: readonly [number, number][] = [[0, 1175], [3875, MAP_W]];
 
 /** A landmark sprite: its kind (<= 6 kinds, one atlas) and its size in game units (width across, depth along y,
  *  height) as baked (tools/landmark-bake fits each model inside its box and logs the result: these are those logs). */
@@ -79,21 +80,17 @@ const ring: Landmark[] = (["slab-a", "slab-c", "slab-b", "slab-fallen", "slab-a"
 /** The middle banners: three per lane edge, the same sprite, at MID_X and MID_X +- BANNER_STEP. */
 export const BANNER_STEP = 160, BANNER_Y = [300, 762] as const;
 
-/** The table (x order). Roadside stones every ~650 u alternating north/south, jittered +-80 u from a fixed seed (baked
- *  in here: no rng at runtime); none within MID_CLEAR of the middle. */
+/** The table (x order). Roadside stones on both sides of the field, none within MID_CLEAR of the middle; the ruined fort
+ *  west and the dead trees with their outcrop east, each between the castle pad and the middle's clear zone. */
 export const LANDMARKS: readonly Landmark[] = ([
-  stone(1325, "N", 0), stone(1979, "S", 1), stone(2644, "N", 2), stone(3322, "S", 0),
-  // screen 2, west field: the ruined fort (deep north), mossy boulders (south, low)
-  at("fort-wall", 3470, 215), at("fort-tower", 3700, 190), at("fort-wall-low", 3895, 222), at("rubble", 3700, 275),
-  stone(3980, "S", 1), at("moss-cluster", 4200, 760), stone(4607, "S", 2),
-  stone(5219, "N", 0),
-  // screen 3, the middle: three banners along each lane edge and the ring of standing stones
+  // west field: the ruined fort (deep north), mossy boulders (south, low)
+  stone(1340, "S", 1), at("fort-wall", 1450, 215), at("moss-cluster", 1600, 760), at("rubble", 1660, 275),
+  at("fort-tower", 1660, 190), at("fort-wall-low", 1860, 222), stone(1880, "N", 0),
+  // the middle: three banners along each lane edge and the ring of standing stones
   ...ring, ...[-1, 0, 1].flatMap((k) => BANNER_Y.map((y) => at("banner", MID_X + k * BANNER_STEP, y))),
-  stone(7174, "S", 0), stone(7739, "N", 1), at("moss-flat", 7900, 770),
-  // screen 4, east field: a stand of four dead trees and a rock outcrop (deep north)
-  at("tree-c", 8230, 235), at("tree-a", 8380, 190), at("tree-b", 8560, 140), at("tree-c", 8680, 230),
-  at("moss-outcrop", 8860, 215),
-  stone(8479, "S", 2), stone(9330, "S", 0), stone(9900, "N", 1), stone(10341, "S", 2),
+  // east field: a stand of dead trees and a rock outcrop (deep north)
+  at("tree-c", 3160, 235), stone(3170, "S", 2), at("tree-a", 3310, 190), at("tree-b", 3440, 140),
+  at("moss-flat", 3450, 770), at("moss-outcrop", 3620, 215), stone(3700, "N", 2),
 ] as Landmark[]).sort((a, b) => a.x - b.x);
 
 /** The widest drawn sprite and the farthest a foot sits from its image's left edge (world units): the cull's margin. */
