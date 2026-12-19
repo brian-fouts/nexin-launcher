@@ -2425,15 +2425,23 @@ shoulder), so hiding it is right; the painted chest strap stays and reads as a b
 6. PASS: credits read "walk, gallop, rear and kick, hit and fall made in code; bow and quiver removed".
 Motion is unchanged from earlier reviews (no clip math changed), so no owner motion check is needed for this step.
 
-## Boar lying head, Lie vs Sleep, archer's arrows visible (owner 2026-12-19)
+## Boar lying head, Lie vs Sleep, archer's arrows visible, soldier pike and axe (owner 2026-12-19)
 
 Owner: "boar laying down tilts its head in a weird direction. lie and sleep look identical. the archer is in review
 because of arrows.. but arrows are not drawn on the menagerie"
+Owner (same day, folded in): "the pike thrust from the soldier is still overhand. it should be an underhand grip
+starting from hip height. there should also be a pike swing action that attacks an area in front iinstead of just a
+thrust"
+Owner (same day, folded in): "the soldier's axe chop does weird stuff on the arm. the joint flattens into basically
+nothing at the shoulder"
 
-**Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, and the Menagerie archer's
-arrow (flagged for review since the Shroom World step 8 arrow) can actually be seen and judged.
+**Goal.** The boar lies with a natural head, Lie and Sleep read as two different rests, the Menagerie archer's
+arrow (flagged for review since the Shroom World step 8 arrow) can be seen and judged, the Fang pike soldier
+thrusts underhand from the hip and gains a swing that hits an area in front, and the axe soldier's shoulder keeps
+its volume through the chop.
 
-**Owner answers so far:** none needed (defaults below; the owner judges live).
+**Owner answers so far:** none needed (defaults below; the owner judges live). Tech requirements:
+`docs/tech/menagerie-lie-sleep-arrows.md` (cto, A1-A5, B1-B3, T1, S1).
 
 ### What the code does today (origin/main b3107f82)
 - Lie and Sleep share one body (`fangBeastClips.ts` `lieOnSide`: both re-posed on the side, roll 1.42, head roll
@@ -2442,32 +2450,77 @@ arrow (flagged for review since the Shroom World step 8 arrow) can actually be s
 - The archer's arrow (`menagerieProps.ts` `updateArrow`, shared `arrowProp.ts`, identical to arcade's copy) exists
   only during the Shoot clip from 0.95 s, never at idle. The `shoot`/`volley` warp runs 2.5-4.3 s at 9x, so the
   arrow is in her hands about 0.6 s real time, then leaves at 42 m/s and lands ~20 m away, out of view. Feathers are
-  9 mm tall. No test covers the Menagerie arrow (menagerieProps.test.ts has none).
+  9 mm tall. No test covers the Menagerie arrow. `makeArrow` builds new geometry and materials per shot, never
+  disposed (cto).
+- Pike (`fang-soldier-pike`, `attack_pike` v40, pinned): rear hand by the right hip, but the shaft is held level at
+  1.0-1.3 m with an overhand read; the game has one pike blow (`fang_village.WEAPONS.pike`: 5 dmg, every 1.0 s,
+  reach 3.0 m, one target).
+- Axe (`fang-soldier-axe`, `attack_axe` clip unchanged since F2b; head 0.65 m high at contact): the shoulder
+  collapses during the chop, likely the upper arm over-rotating (twist on the arm bone) and/or shoulder skin
+  weights split between clavicle and arm, the same skinning family as F9's villager legs.
 
 ### Steps
-1. **game-dev, matchmaker-frontend: the archer's arrow can be seen.** One short local harness run (muted, side
-   camera, Shoot and Volley) to confirm the cause above or find a real one (arrow never created, hand bones missing
-   in the LOD the Menagerie loads); fix it. Then: hold at full draw at least 0.8 s real time (retune the 9x warp
-   segment); a loosed arrow lands and sticks in the ground in camera view (about 8 m ahead), stays until the next
-   Shoot or Volley (Volley: its four arrows). No new markers or effects. `arrowProp.ts` unchanged.
-   Tests: PropRig with a fake two-hand rig: arrow exists from `appear` to release at the nock, is loosed once, and
-   sticks within the view radius; full-draw hold >= 0.8 s from the warp; stuck arrows cleared on the next shot.
+1. **game-dev, matchmaker-frontend + arcade-frontend: the archer's arrow can be seen.** One short local harness run
+   (T1: muted, `scripts/harness.sh`, <= 1 min) to confirm the cause above or find a real one (arrow never created,
+   hand bones missing in the LOD the Menagerie loads); fix it. Then:
+   - hold at full draw >= 0.8 s real time (retune the 9x warp segment; A5: warp stays monotonic, Shoot/Volley cycle
+     at most +1 s);
+   - a loosed arrow lands 6-10 m ahead, inside the Menagerie camera view, and sticks (A4; if flight speed/gravity
+     change, note the new values here);
+   - A1: one shared arrow geometry and material set that `makeArrow` reuses; `arrowProp.ts` changes in both copies
+     together and stays identical (test_shared_art.sh);
+   - A2: at most 4 arrows per archer; the next Shoot or Volley removes the previous ones;
+   - A3: no allocations per frame in `PropRig.update` (in-place compaction of `fx`/`flying`, scratch
+     Quaternion/Vector3 for the pistol kick). No new markers or effects.
+   Tests (menagerieProps.test.ts, arrowProp tests): fake two-hand rig, arrow from `appear` to release at the nock,
+   loosed once; landing 6-10 m ahead and inside the Menagerie camera frustum; full draw >= 0.8 s; warp monotonic and
+   cycle <= +1 s; two `makeArrow()` share geometry and materials; arrows <= 4 and geometry count flat over 3 Shoot +
+   2 Volley (5 cycles); zero constructor calls per steady-state frame (spy).
 2. **art-director: brief for the boar's head and Lie vs Sleep.** Measure today's settled boar head (roll, pitch vs
    spine) from side and game camera. Default target: Lie = resting belly down, torso on the ground (owner's bear
    rule), head up, eyes open, ears moving; Sleep = flat on its side, head down along the spine, cheek on the
    ground, snout level, eyes shut, slower deeper breathing. Applies to bear, boar and wolf (shared code); boar head
    numbers in `LIE_HEAD.boar`. Getup from both stays valid (state machine).
 3. **artist, matchmaker-frontend + arcade-frontend: build step 2** in `fangBeastClips.ts` (both copies identical,
-   test_shared_art.sh). Tests: settled Lie and Sleep differ (torso roll, head height), boar head roll/pitch within
-   the brief's band, Sleep -> Get up and Lie -> Get up keep no ground penetration; update review flags in
-   `menagerieLogic.ts` to the new Lie / Sleep lines.
+   B3). Tests: settled Lie and Sleep differ (torso roll, head height), boar head roll/pitch within the brief's band,
+   Sleep -> Get up and Lie -> Get up keep no ground penetration; B1 timing: 30 beasts x 300 frames before vs after,
+   after <= 1.1x before and <= 0.1 ms per beast per frame (B2: Fang's 4 ms animation budget holds); no new bone
+   traversals or per-frame allocations. Update review flags in `menagerieLogic.ts` to the new Lie / Sleep lines.
 4. **art-director: review** step 3 motion strips (2 views x Lie, Sleep, Lie -> Sleep, Get up; real time) and
    step 1 archer frames. Fix rounds go back to the artist / game-dev.
-5. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend`; move the two `next` items in
-   `updatesData.ts` to `new` under the deploy date. Review flags stay until the owner OKs.
+5. **art-director: soldier brief (pike thrust + swing, axe shoulder).**
+   - Thrust: underhand grip (both palms up under the shaft, rear hand at the butt by the right hip), the shaft starts
+     at hip height and drives forward and slightly up, never raised over the shoulder.
+   - Swing (new clip `attack_pike_swing`, ~1.2 s): from the same hip guard a flat horizontal sweep across the front,
+     about a 120 deg arc at 2-3 m, recover to guard. Both loop cleanly from and to the guard.
+   - Gate numbers for `propTravel` (thrust: head height <= 1.2 m at start, rising <= 0.2 m to contact; swing: arc
+     and height band).
+   - Axe chop: measure the shoulder per frame (upper-arm twist, clavicle/arm angle, deltoid cross-section vs rest);
+     target: shoulder width/volume stays >= 85% of rest in every frame, no twist past the joint's natural range.
+     Fix in the clip (arm twist) and/or skin weights (clavicle/upper-arm blend), as F9 did for the legs.
+6. **game-designer: pike swing in the game (brief).** The game needs an area blow: hits every foe in a frontal arc
+   (default 120 deg, reach 3.0 m) for less than a thrust each; the soldier AI picks the swing when 2+ foes are in the
+   arc, else the thrust. Numbers from the N17 table math only (no simulation), written in
+   `docs/arcade/of-fire-and-fang.md` with the tuning record; never cuts income.
+7. **artist, matchmaker-frontend + arcade-frontend: soldier GLB: rebuild `attack_pike`, add `attack_pike_swing`,
+   fix the axe shoulder** (own Blender code, no new assets). Tests/gates: art-check, motion gate, `propTravel` thrust +
+   new swing gate, and a shoulder-volume gate on `attack_axe` (F9-style cross-section), each with pass/fail fixtures
+   in test_art_image.sh; game LOD within budget; Menagerie button "Pike swing" on `fang-soldier-pike`; review flags
+   rewritten (pike: underhand from the hip, swing sweeps the front; axe: shoulder keeps its shape in the chop).
+   Flags stay until the owner OKs.
+8. **game-dev, arcade-backend + arcade-frontend: pike swing in the game** per step 6: `fang_village.WEAPONS.pike`
+   gains the swing (arc, damage), AI choice, view state so the client plays `attack_pike_swing`. Tests: pytest arc
+   hit (in/out of arc, reach), AI picks swing for 2+ foes; vitest timing table matches server; clip choice.
+9. **art-director: review** pike thrust, pike swing and axe chop (side, front, game camera; real time) and the
+   in-game read. Fix rounds go back to the artist / game-dev.
+10. **game-dev: deploy** `scripts/deploy.sh matchmaker-frontend arcade-frontend arcade-backend`; move the `next`
+   items in `updatesData.ts` to `new` under the deploy date. Review flags stay until the owner OKs.
 
-### Done means (live Menagerie)
+### Done means (live Menagerie and game)
 - `archer`: Shoot shows the arrow pulled, nocked, held at full draw about a second, loosed, and stuck in the ground
-  in view; Volley leaves four in view. Close up, feathers are grey-brown and barred, no red.
+  6-10 m ahead in view; Volley leaves four in view, the next shot clears them. Feathers grey-brown, barred, no red.
 - `fang-boar`: Lie and Sleep are clearly different at a glance; head lies naturally, no odd tilt; Get up from both.
 - `fang-bear`, `fang-wolf`: same Lie / Sleep split, no regression in Get up; Of Fire and Fang uses the same clips.
+- `fang-soldier-pike`: "Pike thrust" starts at hip height with an underhand grip; "Pike swing" sweeps the area in
+  front; still flagged. In Of Fire and Fang, a pikeman facing 2+ foes swings and hits them all.
+- `fang-soldier-axe`: "Axe chop" keeps a round shoulder in every frame (side and front); still flagged.
