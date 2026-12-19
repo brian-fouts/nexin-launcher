@@ -336,7 +336,8 @@ switch_releases() { # service: point the shared Service + drain ConfigMap at the
 
 deploy_name() { # service -> the Deployment a rollout waits for (the newest release of a release-based service)
   local t
-  if releases_enabled "$1" && t=$(live_releases "$(release_file "$1")" | head -1) && [[ -n "$t" ]]; then
+  # no `| head -1`: under pipefail, awk killed by SIGPIPE fails the pipe (busybox awk in CI), giving the bare name
+  if releases_enabled "$1" && t=$(live_releases "$(release_file "$1")") && t=${t%%$'\n'*} && [[ -n "$t" ]]; then
     echo "$1-$t"
   else
     echo "$1"

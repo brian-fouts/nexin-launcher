@@ -10,6 +10,7 @@ SDK_USERS="game-backend tower-defense-backend holdem-backend arcade-backend"   #
 SFX_USERS="arcade-frontend tower-defense-frontend holdem-frontend"             # private-sfx.lock (Epidemic files)
 DEPLOY_CLASS="${DEPLOY_CLASS:-brian-fouts/nexin-deploy}"
 DEPLOY_IMAGE="${DEPLOY_IMAGE:-alpine/k8s:1.31.4}"
+SERIAL_GROUP="<< pipeline.project.slug >>/build-and-deploy"
 
 changed_files() { # base head
   local base=$1 head=$2
@@ -50,7 +51,7 @@ jobs:
       - run: echo "nothing to deploy in this push"
   build:
     parameters:
-      service:
+      services:
         type: string
     machine:
       image: ubuntu-2204:current
@@ -58,8 +59,10 @@ jobs:
     steps:
       - checkout
       - run:
-          name: test, build and push << parameters.service >>
-          command: scripts/ci/build.sh << parameters.service >>
+          name: test, build and push << parameters.services >> (one after another)
+          command: |
+            if scripts/ci/superseded.sh; then exit 0; fi
+            for s in << parameters.services >>; do scripts/ci/build.sh "$s"; done
   deploy:
     parameters:
       services:
@@ -75,20 +78,21 @@ jobs:
       - checkout
       - run:
           name: deploy << parameters.services >>
-          command: scripts/ci/deploy.sh << parameters.services >>
+          command: |
+            if scripts/ci/superseded.sh; then exit 0; fi
+            scripts/ci/deploy.sh << parameters.services >>
 workflows:
   deploy:
     jobs:
 YAML
   if (( ${#svcs[@]} == 0 && apply == 0 )); then echo "      - noop"; return 0; fi
-  for s in ${svcs[@]+"${svcs[@]}"}; do
-    printf '      - build:\n          name: build-%s\n          service: %s\n' "$s" "$s"
-  done
-  printf '      - deploy:\n          services: "%s"\n' "${svcs[*]-}"
+  # One serial group for every build and deploy job (owner 2026-12-19: one at a time): a second pipeline waits
+  # until the one in front has built and deployed; if a newer push replaced it meanwhile, its jobs skip.
   if (( ${#svcs[@]} )); then
-    echo "          requires:"
-    for s in "${svcs[@]}"; do echo "            - build-$s"; done
+    printf '      - build:\n          serial-group: %s\n          services: "%s"\n' "$SERIAL_GROUP" "${svcs[*]}"
   fi
+  printf '      - deploy:\n          serial-group: %s\n          services: "%s"\n' "$SERIAL_GROUP" "${svcs[*]-}"
+  (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - build\n'
 }
 
 # Diff from the last full deploy (tag ci-deployed, moved by scripts/deploy.sh) when it is behind head, so a failed

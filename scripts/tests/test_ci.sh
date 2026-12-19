@@ -42,16 +42,17 @@ f3=$(commit game-frontend/z); f4=$(commit holdem-backend/w); g tag -f ci-deploye
 check "plan: ci-deployed ahead of head (an older pipeline): the pipeline's own base" "game-frontend" "$(svcs_of "$f2" "$f3")"
 check "plan: head already deployed (a re-run): nothing" "none" "$(svcs_of "$f3" "$f4")"
 g tag -d ci-deployed > /dev/null
-cfg "$h1" "$h2" | yaml2json > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
+cfg "$h1" "$h2" > "$T/c.yaml"; yaml2json < "$T/c.yaml" > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
 q() { jq -c "$@" "$T/c.json"; }
-check "config: a build per service, then the deploy needing them" \
-  '[{"build":{"name":"build-holdem-backend","service":"holdem-backend"}},{"deploy":{"services":"holdem-backend","requires":["build-holdem-backend"]}}]' \
+check "config: one build job (services one after another), then the deploy; both in the one serial group" \
+  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":"holdem-backend","requires":["build"]}}]' \
   "$(q .workflows.deploy.jobs)"
 check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
+check "config: build and deploy skip when a newer push superseded them" 2 "$(grep -c 'if scripts/ci/superseded.sh; then exit 0; fi' "$T/c.yaml")"
 check "config: the deploy job runs scripts/ci/deploy.sh" 1 "$(q '.jobs.deploy.steps' | grep -c 'scripts/ci/deploy.sh << parameters.services >>')"
 b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
-check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"services":""}}]' "$(q .workflows.deploy.jobs)"
+check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"serial-group":"<< pipeline.project.slug >>/build-and-deploy","services":""}}]' "$(q .workflows.deploy.jobs)"
 cfg "$(g rev-parse HEAD)" "$(commit docs/y.md)" | yaml2json > "$T/c.json"
 check "config: nothing to deploy: a no-op workflow (a continuation needs one job)" '["noop"]' "$(q .workflows.deploy.jobs)"
 
@@ -61,6 +62,16 @@ md() { (cd "$W" && DEPLOY_LIB_ONLY=1 . "$DIR/deploy.sh" > /dev/null 2>&1; set +e
 check "mark_deployed: first deploy sets the tag" "$f3" "$(md "$f3")"
 check "mark_deployed: a newer deploy moves it" "$f4" "$(md "$f4")"
 check "mark_deployed: an older deploy finishing late leaves it" "$f4" "$(md "$f2")"
+
+# --- superseded.sh: skip when a newer (non-[skip ci]) push is on main
+SP="$DIR/ci/superseded.sh"
+sup() { (cd "$W" && git fetch -q origin && SUPERSEDED_NO_FETCH=1 "$SP" "$1" > /dev/null); echo $?; }
+g push -q -f origin "$f4:refs/heads/main"
+check "superseded: the newest commit on main is not" 1 "$(sup "$f4")"
+check "superseded: an older commit is" 0 "$(sup "$f3")"
+g checkout -q "$f4"; g -c user.email=ci@x -c user.name=ci commit -q --allow-empty -m "Deploy x 1234 [skip ci]"; g push -q -f origin HEAD:refs/heads/main
+check "superseded: the deploy job's [skip ci] commits don't count" 1 "$(sup "$f4")"
+check "superseded: a commit not on main (unknown) is not" 1 "$(sup deadbeef)"
 
 # --- the setup config
 yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"

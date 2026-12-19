@@ -11,7 +11,11 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   changed since the last full deploy (tag `ci-deployed`, moved forward by each successful deploy job; so a failed
   pipeline's services go out with the next push) to services (service folders; `sdk/python` → the SDK backends; `private-sfx.lock` → the sfx frontends;
   `infra/k8s` alone → an apply) and continues with the generated pipeline. Nothing deployable: a no-op.
-- **build** (one per service, CircleCI cloud `arm.medium`, native linux/arm64): `scripts/ci/build.sh <service>`:
+- **One at a time** (owner 2026-12-19: "only 1 deploy at a time", "block a second build"): every build and deploy job
+  is in one CircleCI `serial-group`, so a second pipeline waits until the one in front has finished. A job whose
+  commit a newer push (not a `[skip ci]` Deploy commit) has replaced skips (`scripts/ci/superseded.sh`): the newer
+  pipeline plans from `ci-deployed`, so it ships those changes too.
+- **build** (one job per pipeline, CircleCI cloud `arm.medium`, native linux/arm64, services one after another): `scripts/ci/build.sh <service>`:
   shared-art and sound-catalogue gates, the service's tests (backends in the image just built), push
   `<repo>:<12-char SHA>` to ECR as IAM user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).
 - **deploy** (one job, CircleCI container runner inside k3s, resource class `brian-fouts/nexin-deploy`,

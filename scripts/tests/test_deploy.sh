@@ -183,6 +183,9 @@ check "releases: the old Deployment's config generator is removed, others stay (
   "$(grep -E '^[a-zA-Z]|name: .*-config' infra/k8s/arcade/kustomization.yaml | grep -A2 configMapGenerator | paste -sd'|' -)"
 grep -qx "  - backend.yaml" infra/k8s/arcade/kustomization.yaml; check "releases: old Deployment file no longer applied" 1 $?
 check "releases: deploy_name is the newest release" arcade-backend-aaaaaaaaaaa1 "$(deploy_name arcade-backend)"
+# CI (busybox awk) once lost the race with `| head -1`: SIGPIPE under pipefail gave the bare name, rollout of a missing Deployment
+check "releases: deploy_name with many live lines under pipefail" arcade-backend-aaaaaaaaaaa1 \
+  "$(set -o pipefail; live_releases() { echo aaaaaaaaaaa1; seq 1 200000; }; deploy_name arcade-backend)"
 check "releases: rendered from the template" "image: reg/arcade-backend:aaaaaaaaaaa1" "$(grep image: infra/k8s/arcade/arcade-backend-releases.yaml)"
 check "releases: redeploying the newest changes nothing" "aaaaaaaaaaa1" "$(rel aaaaaaaaaaa1)"
 check "releases: kustomization edited once" 1 "$(grep -c 'arcade-backend-releases.yaml' infra/k8s/arcade/kustomization.yaml)"
