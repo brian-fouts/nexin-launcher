@@ -21,7 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'New game: Of Fire and Fang',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
-      'Gong gone: new start and wave sounds',
+      'Gong and zap1 gone: new sounds',
     ],
     new: [
       { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review', 'Menagerie: pause, report the exact frame'] },
@@ -71,7 +71,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Bling My Grunt': {
-    next: [],
+    next: ['New shot sound'],
     new: [
       { date: '2026-12-14', items: ['Nicer ground around the bases', 'Map fills the whole screen'] },
       { date: '2026-12-13', items: ['Home grunts defend their yard', 'Grunts pick fights from farther', 'Messages moved off the play area'] },
@@ -96,7 +96,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: ['New flag-taken sound, no gong'],
+    next: ['New flag-taken sound, no gong', 'New power-up sound'],
     new: [
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
@@ -144,7 +144,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Castle Squabble': {
-    next: [],
+    next: ['New magic shot sound'],
     new: [
       { date: '2026-12-14', items: ['Harpies get a scary shriek', 'Ruins, stones and banners along the field', 'Smoother play with big armies'] },
       { date: '2026-12-13', items: ['Fairer, shorter matches', 'Castle gun hits a crowd, pays gold', 'Bots only see one screen', 'Jump keys, front-line marker, watch bots', 'Messages moved off the play area'] },
@@ -193,7 +193,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Polar Pickup': {
-    next: [],
+    next: ['New teleport sound'],
     new: [
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
@@ -202,7 +202,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Shroom World': {
-    next: [],
+    next: ['New teleport sound'],
     new: [
       { date: '2026-12-17', items: ['Message log in the bottom panel', 'Starts from the lobby; join anytime', 'Still camera until you eat a shroom', 'One risky side path, one shroom'] },
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
@@ -220,7 +220,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: ['New wave-start sound, no gong'],
+    next: ['New wave-start sound, no gong', 'New tesla zap sound'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },
