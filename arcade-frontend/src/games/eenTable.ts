@@ -1,7 +1,7 @@
 // Een's table in three.js (docs/een-design.md "Screen", tech F2-F5): an orthographic top-down view, the oak table tiled
 // (never stretched), every card one instance of ONE InstancedMesh on the card atlas (one material), one instanced
 // contact-shadow mesh, a placard tile per opponent lying on the table, and one screen-space vignette. About 7 draw
-// calls whatever the hand sizes. The card gallery (/een?cards, eenCardsPage.ts) draws with the same pieces.
+// calls whatever the hand sizes. The card gallery (/een?cards, eenCardsPage.ts) draws the same way with its own copy.
 import * as THREE from "three";
 import { spriteJsonUrl } from "../spriteVersion";
 import { ATLAS_JSON, CARD_H, CARD_W, cardUv, type Atlas } from "./eenAtlas";
