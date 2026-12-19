@@ -3239,3 +3239,11 @@ Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r2/`.
 - **arm-bow icon: PASS.** At 52 px (`/Users/bfouts/nexin-review/fang-arm-icons/ad-review/hud-52px-2x-r2.png`) the
   limbs read as light ash wood, the string is a clear pale line and the arrow crosses it; it now matches the axe haft
   and sits with sword, axe and pike as one set.
+- **Round 3 (AD ccbcea66 lie-down fail, built):** `lie-down` only, the same four rotation tracks (`LeftArm`,
+  `RightArm`, `LeftForeArm`, `RightForeArm`) in both files; get-up and every other clip unchanged.
+  - 0-0.9 s: the idle aim at weight 1 (mean over 0-0.4 s).
+  - 0.9-1.2 s: smooth blend into a per-key two-bone reach: each wrist to its own knee (`LeftLeg`/`RightLeg` + 10 cm
+    up, 7 cm forward, 3 cm out), elbow bent outward; held through the crouch to 1.95 s.
+  - 1.95-2.2 s: smooth blend back to the source clip as the first hand reaches for the ground.
+  - Closest over 0-2.0 s: 1.01 shoulder widths (game LOD 0.86), never crossed; the nearest claw joints 25 cm apart
+    (round 2: 1 cm). Gate: lie-down [0, 2.0] >= 0.5. Renders: `/Users/bfouts/nexin-review/fang-vampire-arms/r3/`.

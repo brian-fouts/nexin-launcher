@@ -60,9 +60,10 @@ export const POSE = {
       idle: { handsApart: { minSep: 0.8 } },
       walk: { handsApart: { minSep: 0.8 } },
       run: { handsApart: { minSep: 0.25 } },
-      // AD c88aa0c8: get-up's last second (upright, blending to idle) and lie-down while still standing
+      // AD c88aa0c8: get-up's last second (upright, blending to idle); lie-down until the first hand reaches for the
+      // ground (2.0 s; AD ccbcea66: hands on their own knees through the crouch, never clasped)
       'get-up': { handsApart: { minSep: 0.8, window: [-1.0, null] } },
-      'lie-down': { handsApart: { minSep: 0.75, window: [0, 0.8] } },
+      'lie-down': { handsApart: { minSep: 0.5, window: [0, 2.0] } },
     },
   },
   gunner: {
