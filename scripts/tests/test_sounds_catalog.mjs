@@ -18,7 +18,7 @@
 //     `private-sfx/<host>/` at the repo root (NEXIN_PRIVATE_SFX overrides; deploy.sh copies it into the build tree's
 //     public/sfx). It must exist there (a catalogued Epidemic sound that is missing stops the deploy), match its
 //     hash, and never be tracked by git; nothing under private-sfx/ may be tracked; private-sfx holds only Epidemic
-//     files (CC0 files stay committed in public/sfx).
+//     files (CC0 files stay committed in public/sfx). private-sfx/_staging/ (work in progress) is never checked.
 // Usage: node scripts/tests/test_sounds_catalog.mjs [--root <repo>]   (no --root: self-tests on fixtures, then the repo)
 //   NEXIN_PRIVATE_SFX=<dir>: the private Epidemic folder (default <root>/private-sfx; deploy.sh passes the shared
 //   checkout's, never a folder outside the repo)
@@ -258,6 +258,7 @@ function selfTest() {
     sounds: edit('arcade.a1', (s) => ({ ...s, source: 'Epidemic Sound: Laser 3' })), tracked: ['arcade-frontend/public/sfx/a1.mp3'] },
     ['a1.mp3 is an Epidemic Sound file tracked by git'])
   expect('anything under private-sfx tracked by git fails', { tracked: ['private-sfx/holdem/e1.mp3'] }, ['private-sfx/holdem/e1.mp3 is tracked by git'])
+  expect('work in progress under private-sfx/_staging is not checked', { files: { 'private-sfx/_staging/holdem/wip.mp3': 'W', 'private-sfx/_staging/wip2.mp3': 'W2' } }, [])
   expect('a CC0 file in private-sfx fails (CC0 stays committed)', { files: { 'private-sfx/towerdefense/t1.mp3': 'T1' } },
     ['private-sfx/towerdefense/t1.mp3 is not credited'])
   expect('CC0 files tracked by git pass as before',

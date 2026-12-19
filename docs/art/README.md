@@ -106,7 +106,9 @@ Skimmer: "like someone has run my doorbell" (339dd736). Inventory and keep/repla
   deploy tree's `<frontend>/public/sfx/` (arcade-frontend, tower-defense-frontend, holdem-frontend) before the
   catalogue check; `NEXIN_PRIVATE_SFX` overrides the folder. The check stops a deploy if a catalogued Epidemic file
   is missing there or its hash is stale, if git tracks an Epidemic file or anything under private-sfx/, or if
-  private-sfx holds a non-Epidemic file (CC0 files stay committed in `public/sfx/`). Never copy an Epidemic file
+  private-sfx holds a non-Epidemic file (CC0 files stay committed in `public/sfx/`). Work in progress goes in
+  `private-sfx/_staging/` (never copied or checked); a file moves to its host folder only once its sounds.json entry
+  and CREDITS line are on origin/main, since any file in a host folder is checked by every frontend deploy. Never copy an Epidemic file
   into `public/sfx/` of a checkout (a `git add -A` would commit it). The files are not backed up by git: keep the
   Epidemic originals in the owner's Epidemic account (track id in CREDITS.txt) and the cut files in `art-work/`.
 - **Epidemic Sound (owner 2026-12-19):** sound effects from Epidemic Sound are allowed alongside CC0 (owner's

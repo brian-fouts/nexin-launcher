@@ -142,7 +142,8 @@ sounds_catalog_gate() {
 # that ships sounds copies <src>/<host>/*.mp3 into this tree's <host frontend>/public/sfx before the catalogue gate
 # (which then checks them: a catalogued Epidemic sound that is missing stops the deploy). The copies are hidden from
 # git status (an exclude file for this process's git) so the image tag stays the plain SHA, not "-dirty".
-# No private files (or another service): nothing changes.
+# No private files (or another service): nothing changes. Only the host folders are copied: private-sfx/_staging/
+# (work in progress, not registered on origin/main) never is.
 private_sfx_dir() { case "$1" in arcade) echo arcade-frontend ;; towerdefense) echo tower-defense-frontend ;; holdem) echo holdem-frontend ;; *) return 1 ;; esac; }
 private_sfx_copy() { # src service...: run in the deploy tree
   local src=$1 s want=0 host dir f n=0 excl; shift

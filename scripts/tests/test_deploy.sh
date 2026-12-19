@@ -293,13 +293,15 @@ check "main: the sound catalogue gate runs before the tests and the lock, and ex
 P="$T/psfx"; git init -q "$P/tree" && for d in arcade-frontend tower-defense-frontend holdem-frontend; do
   mkdir -p "$P/tree/$d/public/sfx"; echo cc0 > "$P/tree/$d/public/sfx/c.mp3"; done
 git -C "$P/tree" add . && git -C "$P/tree" -c user.email=t@t -c user.name=t commit -q -m init
-mkdir -p "$P/src/arcade" "$P/src/holdem" && echo A > "$P/src/arcade/laser.mp3" && echo H > "$P/src/holdem/boom.mp3"
+mkdir -p "$P/src/arcade" "$P/src/holdem" "$P/src/_staging/arcade" && echo A > "$P/src/arcade/laser.mp3" && echo H > "$P/src/holdem/boom.mp3"
+echo W > "$P/src/_staging/arcade/wip.mp3" && echo W > "$P/src/_staging/wip.mp3"
 pcopy() { (cd "$P/tree" && unset GIT_CONFIG_COUNT; private_sfx_copy "$@" > /dev/null && echo "${GIT_CONFIG_COUNT:-none} $(git status --porcelain --untracked-files=all | wc -l | tr -d ' ')"); }
 check "private sfx: a backend-only deploy copies nothing and sets no git config" "none 0" "$(pcopy "$P/src" arcade-backend game-frontend)"
 check "private sfx: nothing copied for a backend deploy" "" "$(ls "$P/tree/arcade-frontend/public/sfx" | grep -v c.mp3)"
 check "private sfx: no private folder -> nothing changes" "none 0" "$(pcopy "$P/nope" arcade-frontend)"
 check "private sfx: copied, and git status stays clean (the tag stays the plain SHA)" "1 0" "$(pcopy "$P/src" holdem-frontend)"
 check "private sfx: every host's files land in its frontend's public/sfx" "A H" "$(cat "$P/tree/arcade-frontend/public/sfx/laser.mp3" "$P/tree/holdem-frontend/public/sfx/boom.mp3" | tr '\n' ' ' | sed 's/ $//')"
+check "private sfx: work in progress in _staging is never copied" "" "$(cd "$P/tree" && ls */public/sfx | grep wip)"
 check "private sfx: CC0 files untouched" "cc0" "$(cat "$P/tree/tower-defense-frontend/public/sfx/c.mp3")"
 check "private sfx: the copies are never staged by git add -A" "" "$(cd "$P/tree" && x="$(git rev-parse --absolute-git-dir)/private-sfx.exclude" && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.excludesFile GIT_CONFIG_VALUE_0="$x" git add -A && git diff --cached --name-only)"
 check "private sfx: without the exclude they would show (the check is real)" 2 "$(git -C "$P/tree" status --porcelain --untracked-files=all | wc -l | tr -d ' ')"
