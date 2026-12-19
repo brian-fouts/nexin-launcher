@@ -31,9 +31,8 @@ BOT_SAVE = 0.03
 # A returning hook with a chonk on it flies at this x its speed (empty and snack returns: full speed): drags last
 # 0.75-1.09 s and a teammate within 0.43 x the remaining drag behind the victim can save them (headshot tuning brief).
 DRAG_SPEED = 0.7
-# Speed and length brief (G2): no drag lasts longer than this (s): at the catch the drag speed is
-# max(DRAG_SPEED x hook speed, path left / DRAG_MAX_S). A long catch becomes a 2 s whip across the map.
-DRAG_MAX_S = 2.0
+# Feedback 2026-12-19 step 17 (owner 9f9e2e5c "sometimes the return hook was too fast"): the 2 s drag cap is gone, a
+# drag is always DRAG_SPEED x the hook's speed, never faster than the throw (game-designer formula check, CK5).
 # ... and the bots' per-tick headshot / save chance scales by BOT_DRAG_REF / this drag's planned seconds, so the
 # expected bot tries per drag stay at the calibrated 30 x 0.013 x 0.9 = 0.35 whatever the speed (headshot share ~11%).
 BOT_DRAG_REF = 0.9
@@ -308,9 +307,10 @@ def round_trip(rng, sp, paid=0.0):
     return (2 * rng + paid) / sp
 
 
-def drag_speed(sp, left):
-    """G2: a drag's speed for a hook of speed sp with `left` u still to go at the catch: never longer than DRAG_MAX_S."""
-    return max(DRAG_SPEED * sp, left / DRAG_MAX_S)
+def drag_speed(sp, left=None):
+    """A drag's speed for a hook of speed sp (step 17): DRAG_SPEED x sp whatever is `left` to go, never faster than
+    the hook flew out; empty and snack returns fly at sp."""
+    return DRAG_SPEED * sp
 
 
 def bot_drag_chance(base, t_drag):
@@ -1792,7 +1792,7 @@ class Game(BaseGame):
         self.emit("backhook", x=r1(hit.x), y=r1(hit.y), by=o.name, v=hit.name)
 
     def _start_drag(self, h, o):
-        """G2: at a catch, the drag's speed (drag_speed: never longer than DRAG_MAX_S) and its planned seconds, which
+        """G2: at a catch, the drag's speed (drag_speed: DRAG_SPEED x the hook's speed) and its planned seconds, which
         scale the bots' headshot and save chances (bot_drag_chance). The path left is the chain back to the thrower
         (step 3d); chain the thrower pays out after the catch adds its own length at that speed."""
         self.ensure_chain(h, o)

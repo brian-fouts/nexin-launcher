@@ -152,3 +152,35 @@ def test_step_time_with_ten_chonks_and_every_mine_out():
     none, full = min(median(False) for _ in range(3)), min(median(True) for _ in range(3))
     print(f"step median {none:.3f} ms, with 30 mines {full:.3f} ms")
     assert full - none < 0.2
+
+
+# ---------------------------------------------------------------- step 17: the return is never too fast (CK5)
+def test_return_never_faster_than_the_throw_at_every_speed_level_and_catch_distance():
+    rows = []
+    for lv in range(ch.SHOP_MAX_LEVEL + 1):
+        s = ch.hook_speed_at(lv)
+        for d in (100, 400, 818, ch.W, ch.HOOK_LENGTH[-1]):
+            back = ch.drag_speed(s, d)
+            assert back <= s and d / back >= d / s
+        rows.append(f"S{lv} {s:.0f} u/s: drag {ch.drag_speed(s):.0f} u/s, 818 u in {818 / ch.drag_speed(s):.2f} s")
+    print("\n".join(rows))
+
+
+def test_a_max_level_full_hook_still_takes_about_8_s_there_and_back():
+    """Owner 'chonk extreme hooks': length 20 + speed 20, nothing caught: out to the end and home in ~8 s."""
+    g = game(2)
+    a, b = g.chonks["p0"], g.chonks["p1"]
+    a.up["hook_length"] = a.up["hook_speed"] = ch.SHOP_MAX_LEVEL
+    a.shield = b.shield = 0
+    b.x, b.y = ch.W - 30, 20  # out of the way
+    a.x, a.y, a.cd = 200, 306, 0
+    trip = ch.round_trip(a.hook_range, a.hook_speed)
+    assert trip == pytest.approx(8.0, abs=0.1)
+    g.command(a.pid, {"ax": 200, "ay": 0, "act": "hook"})  # straight up: bounces top/bottom, clear of the fountain
+    t = 0.0
+    g.step(DT)
+    while any(h["o"] == a.pid for h in g.hooks) and t < 20:
+        g.step(DT)
+        t += DT
+    print(f"max-level empty round trip {t:.2f} s (formula {trip:.2f} s)")
+    assert t == pytest.approx(8.0, abs=0.5)

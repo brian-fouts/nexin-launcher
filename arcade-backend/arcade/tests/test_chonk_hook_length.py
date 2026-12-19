@@ -1,7 +1,7 @@
 """Chonk Sticks hook length and speed (docs/arcade/chonk-sticks.md "Speed and length brief (step 3b)", feedback
 a3cf3d67 + 2da98ab9, which replaces the step 2 curve; CTO HL1-HL7): the speed curve and the 21-entry range table, their
 geometry points, the chain-model round trip (2 x range / speed), Bouncy's cap, the bounce limit and the trapped-hook
-guard, DRAG_MAX_S and the bots' per-drag headshot chance, the chain's bounce points in the snapshot, the "Out-ranged"
+guard, the drag speed and the bots' per-drag headshot chance, the chain's bounce points in the snapshot, the "Out-ranged"
 tip, bots' guess throws, the tooltip text, and the tick budget with every hook at level 20. The retraced return itself
 (the tip comes home along its path) is step 3d: the round trip is tested by formula here, the live throw by its
 outgoing leg (range / speed)."""
@@ -433,18 +433,18 @@ def test_spawn_points_stay_out_of_the_old_reach(team, r):
         assert abs(x - edge) - r > ch.MAX_REACH_DEPTH  # 406
 
 
-# ---- Done means 4-5 (G2): DRAG_MAX_S and the bots' per-drag chance ----
+# ---- Done means 4-5 (G2): the drag speed and the bots' per-drag chance ----
 def test_hook_radius_and_drag_cap_constants():
-    assert ch.HOOK_R == 18 and ch.HOOK_R_CAP == 43 and ch.DRAG_MAX_S == 2.0
+    assert ch.HOOK_R == 18 and ch.HOOK_R_CAP == 43 and not hasattr(ch, "DRAG_MAX_S")  # step 17: no drag cap
     assert ch.HOOK_R + ch.HITBOX_GAIN * ch.SHOP_MAX_LEVEL == ch.HOOK_R_CAP
     for sp in (SPEED[0], SPEED[10], SPEED[20]):
         for left in (100, 818, 1700, TOP, ch.bouncy_cap(BOUNCY, TOP)):
-            assert left / ch.drag_speed(sp, left) <= ch.DRAG_MAX_S + 1e-9
-            assert ch.drag_speed(sp, left) >= ch.DRAG_SPEED * sp
+            assert ch.drag_speed(sp, left) == ch.DRAG_SPEED * sp
 
 
-def test_a_catch_across_the_map_at_speed_0_drags_home_in_2_s():
-    """Uncapped, a slow hook's drag across the map takes ~4 s (0.7 x 600 = 420 u/s); the cap makes it a 2 s whip."""
+def test_a_catch_across_the_map_at_speed_0_drags_home_at_drag_speed():
+    """Step 17 (owner 9f9e2e5c "the return hook was too fast"): a slow hook's drag across the map takes its ~4 s at
+    0.7 x the hook speed; no whip."""
     g = game()
     a, b = left_right(g)
     a.up["hook_length"] = 20
@@ -459,11 +459,11 @@ def test_a_catch_across_the_map_at_speed_0_drags_home_in_2_s():
         if caught is None and b.dragged_by == a.pid:
             caught = t
             left = math.hypot(h["x"] - a.x, h["y"] - a.y) - a.r
-            assert left / (ch.DRAG_SPEED * a.hook_speed) > 3.3  # it would have taken that long
-            assert h["tdrag"] == pytest.approx(2.0, abs=0.01)
+            planned = left / (ch.DRAG_SPEED * a.hook_speed)
+            assert planned > 3.3 and h["tdrag"] == pytest.approx(planned, abs=0.01)
     assert caught is not None and b.dragged_by is None
     print(f"S0 cross-map drag {t - caught:.2f} s")
-    assert t - caught <= ch.DRAG_MAX_S + 2 * DT
+    assert t - caught == pytest.approx(planned, abs=3 * DT)
 
 
 @pytest.mark.parametrize("sp_lv", (0, 10, 20))

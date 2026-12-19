@@ -2857,3 +2857,12 @@ pulling them), never on a thrown chonk. Mines are still hookable. Bots aim their
 ruling: hook + drag-mine + chomp may kill at high damage, because the player set that play up (120 at damage 20 vs a
 base chonk; printed, not asserted). A hook alone still never kills: hook + chomp = 97.5 at damage 20, and at base
 damage hook + mine + chomp = 80 < 100. CK3: with 10 chonks and all 30 mines out, step() median is about +0.1 ms.
+
+**Built (game-dev, 2026-12-19): step 17, the return is never too fast.** DRAG_MAX_S (the 2 s whip) is gone: a drag
+always flies at DRAG_SPEED x the hook's speed (0.7x), and empty or snack returns fly at full speed, so no return is
+ever faster than the throw. CK5 table test covers every speed level and catch distance. Game-designer formula check:
+drags of 650-938 u take 1.55-2.23 s at S0, 0.76-1.09 s at S10 and 0.37-0.53 s at S20; a cross-map drag (1628 u) takes
+3.88 / 1.89 / 0.92 s. The headshot window at S10 is unchanged, the save window g/D < 0.43 holds for every drag, and
+bot tries per drag stay 0.35 (headshot) / 0.81 (save). Economy rows move by at most 0.01 (in band). A max-level empty
+hook still makes the round trip in 8.0 s (2 x 10090 / 2520.5; the test measures 8.03 s). Watch item for the owner: a
+length 20 + speed 0 hook that catches at the far end of its path drags for 24 s.

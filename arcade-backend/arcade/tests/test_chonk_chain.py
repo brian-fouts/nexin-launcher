@@ -205,7 +205,7 @@ def test_a_catch_after_a_bounce_is_dragged_back_along_the_path():
     assert pos, "caught"
     assert h["nb"] >= 1 and h["path"][1][1] < 1  # caught after the top-edge bounce
     assert max(on_poly(x, y, h["path"] + [at])[0] for x, y in pos[:-1]) < 0.01  # dragged along the path, not straight
-    assert len(pos) * DT <= ch.DRAG_MAX_S + 2 * DT
+    assert len(pos) * DT <= h["tdrag"] + 2 * DT  # (step 17: at DRAG_SPEED x the hook's speed, no cap)
     assert g._spot_free(b.x, b.y, b.r)
 
 

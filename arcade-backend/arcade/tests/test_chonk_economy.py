@@ -118,7 +118,7 @@ def hits_continuous(b_att, b_tgt):
 
 def throw_cycle(b_att, b_tgt, e, tgt_chonk=0):
     """Speed and length brief: max(HOOK_CD, (1 - p) x 2R/S + p x (d/S + drag)), d = RIVER_W + reach / 2; a miss flies
-    its whole range out and back along the chain, a hit drags home (never longer than DRAG_MAX_S)."""
+    its whole range out and back along the chain, a hit drags home at DRAG_SPEED x S (step 17: no cap)."""
     s, rng = hook_speed(b_att), hook_range(b_att)
     d = ch.RIVER_W + reach(b_att, tgt_chonk) / 2
     p = p_hit(b_att, b_tgt, e, d, tgt_chonk)
@@ -339,11 +339,13 @@ def test_kill_pace_against_today(e):
             assert pace >= band, (spend, new, pace)
 
 
-def test_drags_are_capped_at_drag_max_s():
-    """G2: the drag of a hit at D_TYP, across the map and at an L20 path's end, at S0 / S10 / S20."""
+def test_drags_are_never_faster_than_the_throw():
+    """Step 17 (designer ruling 5): the drag of a hit at D_TYP, across the map and at an L20 path's end, at S0 / S10 /
+    S20 flies at DRAG_SPEED x S, so it takes at least as long as the hook took to fly out."""
     for lv in (0, 10, 20):
         s = ch.hook_speed_at(lv)
         for d in (ch.D_TYP, ch.W, ch.HOOK_LENGTH[-1]):
-            assert d / ch.drag_speed(s, d) <= ch.DRAG_MAX_S + 1e-9
-    note(f"D  cross-map drag at S0 {ch.W / ch.drag_speed(ch.HOOK_SPEED, ch.W):.2f} s (uncapped "
-         f"{ch.W / (ch.DRAG_SPEED * ch.HOOK_SPEED):.2f} s)")
+            assert ch.drag_speed(s, d) == ch.DRAG_SPEED * s
+            assert d / ch.drag_speed(s, d) >= d / s
+        note(f"D  S{lv}: drag {ch.D_TYP:.0f} u {ch.D_TYP / ch.drag_speed(s):.2f} s, cross-map "
+             f"{ch.W / ch.drag_speed(s):.2f} s, L20 end {ch.HOOK_LENGTH[-1] / ch.drag_speed(s):.1f} s")
