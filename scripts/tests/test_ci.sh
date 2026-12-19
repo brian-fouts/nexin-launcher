@@ -61,17 +61,32 @@ check "plan: head already deployed (a re-run): nothing" "none" "$(svcs_of "$f3" 
 g tag -d ci-deployed > /dev/null
 cfg "$h1" "$h2" > "$T/c.yaml"; yaml2json < "$T/c.yaml" > "$T/c.json" 2> "$T/err"; check "config: valid YAML" "" "$(cat "$T/err")"
 q() { jq -c "$@" "$T/c.json"; }
-check "config: one build job (services one after another) in the build group, then the deploy in its own group" \
-  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":"holdem-backend","requires":["build"]}}]' \
+check "config: one build job in the build group; the deploy in its own group, after the build passed or failed" \
+  '[{"build":{"serial-group":"<< pipeline.project.slug >>/build","services":"holdem-backend"}},{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":"holdem-backend","requires":[{"build":["success","failed"]}]}}]' \
   "$(q .workflows.deploy.jobs)"
 check "config: builds on cloud arm64 machines" '"arm.medium"' "$(q .jobs.build.resource_class)"
 check "config: deploy runs on the cluster's runner" '"brian-fouts/nexin-deploy"' "$(q .jobs.deploy.resource_class)"
-check "config: build and deploy skip when a newer push superseded them" 2 "$(grep -c 'if scripts/ci/superseded.sh; then exit 0; fi' "$T/c.yaml")"
-check "config: the build loop's \$s reaches CircleCI unexpanded" 1 "$(grep -c 'do scripts/ci/build.sh "\$s"; done' "$T/c.yaml")"
+check "config: the build skips when a newer push superseded it; the deploy never does" "1 0" \
+  "$(q -r '.jobs.build.steps[1].run.command' | grep -c 'if scripts/ci/superseded.sh; then exit 0; fi') $(q -r '.jobs.deploy.steps[3].run.command' | grep -c superseded.sh)"
+check "config: the build loop's \$s reaches CircleCI unexpanded" 1 "$(grep -c 'if scripts/ci/build.sh "\$s"; then' "$T/c.yaml")"
+check "config: the build saves what built even when it fails" '"always"' "$(q '.jobs.build.steps[2].persist_to_workspace.when')"
+# run the generated build and deploy commands with stand-ins: one failing service doesn't hold back the others
+R="$T/run"; mkdir -p "$R/scripts/ci"; WS="$T/ws"
+printf '#!/bin/sh\n[ "$1" != holdem-backend ]\n' > "$R/scripts/ci/build.sh"; printf '#!/bin/sh\nexit 1\n' > "$R/scripts/ci/superseded.sh"
+printf '#!/bin/sh\necho "deploy:$*"\n' > "$R/scripts/ci/deploy.sh"; chmod +x "$R"/scripts/ci/*.sh
+gen() { q -r ".jobs.$1.steps[$2].run.command" | sed -e "s|<< parameters.services >>|game-backend holdem-backend arcade-frontend|" -e "s|/tmp/ws|$WS|g"; }
+check "build: tries every service, fails if one failed" 1 "$(cd "$R" && bash -c "$(gen build 1)" > /dev/null; echo $?)"
+check "build: records the services that built" "game-backend arcade-frontend" "$(xargs < "$WS/built")"
+check "deploy: ships what built" "deploy:game-backend arcade-frontend" "$(cd "$R" && bash -c "$(gen deploy 3)")"
+: > "$WS/built"
+check "deploy: nothing built (failed or superseded): deploys nothing, passes" "0 nothing" \
+  "$(cd "$R" && out=$(bash -c "$(gen deploy 3)"); echo "$? $(echo "$out" | cut -d' ' -f1)")"
 check "config: plan.sh runs under set -u with no s in the environment" 0 "$(cd "$W" && env -u s PLAN_NO_FETCH=1 bash scripts/ci/plan.sh "$h1" "$h2" > /dev/null 2>&1; echo $?)"
-check "config: the deploy job runs scripts/ci/deploy.sh" 1 "$(q '.jobs.deploy.steps' | grep -c 'scripts/ci/deploy.sh << parameters.services >>')"
+check "config: the deploy job attaches the build's workspace" '"/tmp/ws"' "$(q '.jobs.deploy.steps[2].attach_workspace.at')"
 b=$(g rev-parse HEAD); cfg "$b" "$(commit infra/k8s/a.yaml)" | yaml2json > "$T/c.json"
 check "config: apply only: a deploy with no services and no builds" '[{"deploy":{"serial-group":"<< pipeline.project.slug >>/deploy","services":""}}]' "$(q .workflows.deploy.jobs)"
+check "config: apply only: runs deploy.sh with no services, no workspace" '"scripts/ci/deploy.sh" 0' \
+  "$(q '.jobs.deploy.steps[-1].run.command') $(q '[.jobs.deploy.steps[] | objects | select(.attach_workspace)] | length')"
 cfg "$(g rev-parse HEAD)" "$(commit docs/y.md)" | yaml2json > "$T/c.json"
 check "config: nothing to deploy: a no-op workflow (a continuation needs one job)" '["noop"]' "$(q .workflows.deploy.jobs)"
 

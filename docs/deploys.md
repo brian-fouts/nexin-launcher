@@ -21,6 +21,10 @@ access to the kube cluster and push from there". Local deploys from the Mac (Doc
   a newer push (not a `[skip ci]` Deploy commit) replaced skip themselves (`scripts/ci/superseded.sh`): the newest
   pipeline plans from each service's running image, so it ships those changes too. (One shared group for build and
   deploy starved deploys: each finished build's deploy was skipped for the next pipeline's build.)
+- **A failing service doesn't hold back the rest**: the build job tries every service and records the ones that
+  passed (workspace file `built`); the deploy runs after the build passed *or* failed and ships what built. The failed
+  one keeps its old pin, so the next push retries it; the pipeline still shows red. The deploy job never skips as
+  superseded (that starved deploys while pushes kept coming); only builds do.
 - **build** (one job per pipeline, CircleCI cloud `arm.medium`, native linux/arm64, services one after another): `scripts/ci/build.sh <service>`:
   shared-art and sound-catalogue gates, the service's tests (backends in the image just built), push
   `<repo>:<12-char SHA>` to ECR as IAM user `nexin-ecr-ci` (CircleCI project env AWS_ACCESS_KEY_ID/SECRET).

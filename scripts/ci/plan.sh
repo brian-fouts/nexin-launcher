@@ -63,6 +63,21 @@ plan() {
   return 0
 }
 
+deploy_steps() { # number of services -> the deploy job's last steps
+  # A deploy never skips as superseded: its images are built, and deploy.sh never moves a pin back. (Skipping it
+  # starved deploys while pushes kept coming.) CircleCI itself skips it if a newer deploy is already waiting.
+  if (( $1 == 0 )); then
+    printf '          command: scripts/ci/deploy.sh\n'
+    return
+  fi
+  cat <<'STEPS'
+          command: |
+            built=$(xargs < /tmp/ws/built)
+            if [ -z "$built" ]; then echo "nothing was built (failed, or superseded by a newer push); nothing to deploy"; exit 0; fi
+            scripts/ci/deploy.sh $built
+STEPS
+}
+
 emit() { # plan lines on stdin -> config on stdout
   local line svcs=() apply=0 s
   while IFS= read -r line; do [[ "$line" == apply ]] && apply=1 || svcs+=("$line"); done
@@ -87,9 +102,20 @@ jobs:
       - checkout
       - run:
           name: test, build and push << parameters.services >> (one after another)
+          # every service is tried; the ones that pass go out (one failing test doesn't hold back the rest)
           command: |
+            mkdir -p /tmp/ws && : > /tmp/ws/built
             if scripts/ci/superseded.sh; then exit 0; fi
-            for s in << parameters.services >>; do scripts/ci/build.sh "\$s"; done
+            fail=0
+            for s in << parameters.services >>; do
+              if scripts/ci/build.sh "\$s"; then echo "\$s" >> /tmp/ws/built; else fail=1; echo "FAILED: \$s (not deployed)"; fi
+            done
+            exit \$fail
+      - persist_to_workspace:
+          when: always
+          root: /tmp/ws
+          paths:
+            - built
   deploy:
     parameters:
       services:
@@ -103,11 +129,10 @@ jobs:
           name: tools
           command: apk add --no-cache bash git openssh-client jq ruby perl curl coreutils aws-cli
       - checkout
+$( (( ${#svcs[@]} )) && printf '      - attach_workspace:\n          at: /tmp/ws\n')
       - run:
-          name: deploy << parameters.services >>
-          command: |
-            if scripts/ci/superseded.sh; then exit 0; fi
-            scripts/ci/deploy.sh << parameters.services >>
+          name: deploy << parameters.services >> (what built)
+$(deploy_steps "${#svcs[@]}")
 workflows:
   deploy:
     jobs:
@@ -118,7 +143,8 @@ YAML
     printf '      - build:\n          serial-group: %s\n          services: "%s"\n' "$BUILD_GROUP" "${svcs[*]}"
   fi
   printf '      - deploy:\n          serial-group: %s\n          services: "%s"\n' "$DEPLOY_GROUP" "${svcs[*]-}"
-  (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - build\n'
+  # runs after a failed build too, with the services that did build
+  (( ${#svcs[@]} == 0 )) || printf '          requires:\n            - build:\n                - success\n                - failed\n'
 }
 
 # Diff from the last full deploy (tag ci-deployed, moved by scripts/deploy.sh) when it is behind head, so a failed
