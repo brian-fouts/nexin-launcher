@@ -828,3 +828,30 @@ WR1 WP6 review checks WT1-WT3, WN1, WK1, WS1, WB1 against the build candidate; W
   (`blendUnits` keeps code/w). Ruling: the static's `arms` prices follow the existing `cost`/`upgrade` pattern
   (one source of truth, ~100 B per static): accepted, WN1's "never sent" means per-view. The L7 and bear-at-breach
   balance numbers are the game-designer's call, not a cto item.
+
+### AG: animation state graphs (cto plan review 2026-12-19, plan "Animation state graphs" at 4eef9108)
+
+Plan accepted with these requirements (AS7 checks them):
+AG1 (F) `AnimFsm.step` + `request`: ≤ 0.05 ms a frame for 60 actors. Vitest: 100k steps of a mixed route set, best of
+   5; prints the budget (20 ms) and asserts 40 ms (I2b). Only on-screen actors are stepped (F1); off-screen and fogged
+   actors are not stepped and `snap` on re-entry.
+AG2 (A1) Zero allocation in `request` / `step` / `snap`: no arrays, objects, closures or strings made per call; clip
+   ids are small ints resolved per model at load. The alloc vitest (source check + heap delta over 10k steps) covers
+   vampire sleep -> run, bear standup -> gallop and a dead row.
+AG3 (load) `compile()` runs once per graph at module load: ≤ 64 states a graph (Int8Array next-hop), all graphs
+   together ≤ 2 ms Mac (vitest, I2b ceiling 4 ms). Clip-name -> id maps are built once per model on load, never per
+   actor or per frame.
+AG4 (K1) The FSM reads only this viewer's rows. "Re-sight" = a uid absent from at least one received view (or a
+   ghost/last-seen row replaced by a live one); first sight and re-sight `snap` with no transition, so nothing shows
+   a turn the viewer did not see. A masked or ghost row (CL3, last-seen) freezes its FSM; a dead -> alive row is a new
+   actor (`snap`). Test: a unit first seen moving draws `run` on its first frame; one that slept behind fog and walks
+   out draws `walk`, never get-up.
+AG5 (shared copy) The copy pattern stays (each Docker build sees only its own folder; a workspace package would change
+   both images' build contexts for one ~300-line file). `animGraph.ts` goes into `test_shared_art.sh` (byte-identical
+   `cmp`). Gap found: `deploy.sh` does not run `test_shared_art.sh`, so a drifted copy ships. Fix in AS1: deploy.sh runs
+   `scripts/tests/test_shared_art.sh` before the lock whenever it deploys matchmaker-frontend or arcade-frontend
+   (no Docker, < 2 s); a FAIL stops the deploy.
+AG6 (R2/R3/CA5) Transition clips: GLB clip data ≤ +25% per body, each file ≤ 1.5x its current size, first-visit match
+   download ≤ 15 MB; the clip-list test asserts the sizes. Procedural beast transitions are code-made curves (no file).
+AG7 (server) No server change: no new field, state or rule. The cut rule (compressed ≤ 2.5x, cut by a 0.15 s fade past
+   0.4 s x time factor; a death never waits) keeps the drawn position on the server's; vitest pins both numbers.
