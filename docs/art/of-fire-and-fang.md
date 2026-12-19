@@ -3851,3 +3851,9 @@ one by one. Evidence: `/Users/bfouts/nexin-review/fang-vampire-arms/ad-review-r3
   - 1.95-2.2 s: smooth blend back to the source clip as the first hand reaches for the ground.
   - Closest over 0-2.0 s: 1.01 shoulder widths (game LOD 0.86), never crossed; the nearest claw joints 25 cm apart
     (round 2: 1 cm). Gate: lie-down [0, 2.0] >= 0.5. Renders: `/Users/bfouts/nexin-review/fang-vampire-arms/r3/`.
+
+### F9 owner note (2026-12-19): man's legs in four actions
+Owner: "the male villager still has messed up legs for the axe swing, build, butcher, mine stone". Cause: the live man is
+still the old body; these clips were never rebuilt on the F9 body. When the F9 man's full clip set is built (after the
+owner OKs the fang-worker-recast look), the art-director review MUST check legs (volume, no beads-on-a-string, no
+knee/thigh collapse, feet planted) in exactly: axe swing, build, butcher, mine stone; side, front and game views.
