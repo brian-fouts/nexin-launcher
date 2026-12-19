@@ -47,12 +47,16 @@ wanted() { # service since -> "sha  path" lines to check
   fi
 }
 
+# sha256sum (coreutils: the CI deploy image, alpine) or shasum (macOS); the CI image has no shasum, so every file read
+# as "not served" and each CI deploy rolled the frontends back (pipeline 2454, 2026-12-19).
+sha256() { if command -v sha256sum > /dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+
 served() { # url -> sha256 of the body, or "missing (<http code>)"
   local body code t
   t=$(left); (( t < 30 )) || t=30; (( t > 1 )) || t=1
   body=$(mktemp)
   code=$(curl -sS -o "$body" -w '%{http_code}' --connect-timeout 10 --max-time "$t" "$1" 2>/dev/null) || code=000
-  if [[ "$1" == file://* && -s "$body" ]] || [[ "$code" == 200 ]]; then shasum -a 256 < "$body" | cut -d' ' -f1
+  if [[ "$1" == file://* && -s "$body" ]] || [[ "$code" == 200 ]]; then sha256 < "$body"
   else echo "missing ($code)"; fi
   rm -f "$body"
 }
