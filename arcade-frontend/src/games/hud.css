@@ -331,7 +331,9 @@
 .hud-unit.more { color: var(--hud-dim); font: italic 11px var(--hud-serif); cursor: default; }
 .hud-unit.more.labelled { justify-content: center; font-size: 14px; color: #c9c0a8; }
 /* art 14: a fixed grid of 52 px cells (UNIT_GAP apart, as unitCapacity counts them); the slot never resizes */
-.hud-board.units.tiles52 { display: grid; grid-template-columns: repeat(auto-fill, 52px); grid-auto-rows: 52px; gap: 2px; }
+/* (!important: commandBar.ts writes the scoreboard's column widths inline) */
+.hud-board.units.tiles52 { display: grid; grid-template-columns: repeat(auto-fill, 52px) !important; grid-auto-rows: 52px;
+  gap: 2px; justify-content: start; }
 
 /* verbs (commandBar update ready/cool): green when ready, grey + a draining sweep while recharging */
 .cmdtile.ready { border-color: #69db7c !important; box-shadow: 0 0 0 1px #69db7c, 0 0 14px rgba(105, 219, 124, .55), inset 0 0 18px rgba(105, 219, 124, .25); }

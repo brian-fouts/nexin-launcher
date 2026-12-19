@@ -219,6 +219,8 @@ describe("art 14: the HUD look fixes", () => {
     expect(rules.some((l: string) => /\.labelled\.ready b \{[^}]*background: #c9c0a8/.test(l))).toBe(true);
     expect(rules.some((l: string) => /\.labelled i \{[^}]*background: var\(--hud-brass\)/.test(l))).toBe(true); // health bar: brass, not green
     expect(rules.join(" ")).not.toMatch(/#51cf66|green/i);
+    // the grid packs 52 px columns from the left, over commandBar's inline scoreboard columns
+    expect(css).toMatch(/\.hud-board\.units\.tiles52 \{[^}]*grid-template-columns: repeat\(auto-fill, 52px\) !important;[^}]*justify-content: start/);
   });
   it("the selection ring is bone #c9c0a8, not white", async () => {
     const { MARK_BONE } = await import("./fangSelectMarks");
