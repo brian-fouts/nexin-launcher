@@ -4,6 +4,7 @@ import type { SoldierWeapon } from './soldierWeapon'
 import { SKIMMER_LABELS } from './menagerieSkimmerLogic'
 import { POLAR_BEAR } from '../build/polarCoat'
 import { RECOIL } from './dragonPose'
+import { GAME_TILT } from './menagerieFrames'
 import clips from './menagerieClips.json'
 import gameRoles from './gameRoles.json'
 import { artItem, artView, type ArtRef } from '../feedback/artRef'
@@ -597,7 +598,8 @@ export function easeDrift(eased: { x: number; z: number }, x: number, z: number,
 /**
  * Motion review (art-director, scripts/art-motion.py): ?review=<view> pins the camera to the creature's own heading so
  * a recorded clip reads the same from start to end. side = from its left, front, back, top = straight down,
- * game = the games' steep three-quarter camera from above and behind.
+ * game = the games' tilted camera (GAME_TILT from vertical, as the arcade's), by default from behind; &yaw=<deg> walks
+ * it round the creature (owner 2026-12-19: the game camera is overhead and offset, and a character can face any way).
  */
 export const REVIEW_VIEWS = ['side', 'front', 'back', 'top', 'game'] as const
 export type ReviewView = (typeof REVIEW_VIEWS)[number]
@@ -610,17 +612,35 @@ export function reviewView(search: string): ReviewView | null {
   return REVIEW_VIEWS.find((k) => k === v) ?? 'side'
 }
 
-/** Camera offset from the look-at point in the creature's own frame (+z = forward, +x = its left), for a framing span. */
-export function reviewOffset(view: ReviewView, span: number): [number, number, number] {
+/**
+ * The game camera's heading round the creature (&yaw=<deg>), relative to its facing: 0 = behind, 90 = its right,
+ * 180 = in front, 270 = its left. Normalised to [0, 360); 0 when missing or not a number.
+ */
+export function reviewYaw(search: string): number {
+  const raw = new URLSearchParams(search).get('yaw')
+  const v = raw === null || raw.trim() === '' ? NaN : Number(raw)
+  return Number.isFinite(v) ? ((v % 360) + 360) % 360 : 0
+}
+
+/**
+ * Camera offset from the look-at point in the creature's own frame (+z = forward, +x = its left), for a framing span.
+ * yaw (degrees, game view only): where round the creature the game camera stands, as reviewYaw.
+ */
+export function reviewOffset(view: ReviewView, span: number, yaw = 0): [number, number, number] {
   const d = span * 1.7
   switch (view) {
     case 'side': return [d, span * 0.1, 0]
     case 'front': return [0, span * 0.1, d]
     case 'back': return [0, span * 0.1, -d]
     case 'top': return [0, d * 1.2, 0.001]
-    case 'game': return [0, d * 1.1, -d * 0.6]
+    case 'game': {
+      const r = d * GAME_REVIEW_DISTANCE, h = r * Math.sin(GAME_TILT), a = (yaw * Math.PI) / 180
+      return [-h * Math.sin(a), r * Math.cos(GAME_TILT), -h * Math.cos(a)]
+    }
   }
 }
+/** Game review distance per side-view distance: as far as the old fixed game view ([0, 1.1, -0.6] x d). */
+export const GAME_REVIEW_DISTANCE = Math.hypot(1.1, 0.6)
 
 /** What the Menagerie shows, for art feedback (§12b): only what differs from how the page opens. */
 export type MenagerieShowing = {

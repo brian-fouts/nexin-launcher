@@ -1,6 +1,6 @@
 // Menagerie: see every monster and creature our games use, and make it walk, run, attack, die...
 import { useEffect, useRef, useState } from 'react'
-import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, artRef, buildFailText, buttons, gunChoices, pressAction, reviewView, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
+import { ALL, DETAIL, GEO_TEAMS, PLAYER_COLORS, artRef, buildFailText, buttons, gunChoices, pressAction, reviewView, reviewYaw, search, startCreature, startDetail, type Button, type Creature, type Detail } from './menagerieLogic'
 import type { MenagerieScene, SceneState } from './menagerieScene'
 import type { BeastLook } from './fangBeasts'
 import { framesRequest, type FramesHook } from './menagerieFrames'
@@ -52,6 +52,7 @@ export default function Menagerie() {
       s.onState = setState
       sceneRef.current = s
       s.review = reviewView(window.location.search)
+      s.reviewYaw = reviewYaw(window.location.search)
       s.levels = levels
       if (victimPick) void s.setVictim(victimPick) // before the first load: picks which body it loads
       if (s.review) (window as unknown as { menagerie: MenagerieScene }).menagerie = s // scripts/art-motion.py

@@ -392,6 +392,34 @@ describe('motion review camera (?review, scripts/art-motion.py)', () => {
     expect(z).toBeLessThan(0)
     for (const v of REVIEW_VIEWS) expect(Math.hypot(...reviewOffset(v, 4))).toBeCloseTo(2 * Math.hypot(...reviewOffset(v, 2)))
   })
+  it('reads the game camera heading from &yaw, in degrees, normalised (owner 2026-12-19: any facing)', async () => {
+    const { reviewYaw } = await import('./menagerieLogic')
+    expect(reviewYaw('?review=game')).toBe(0)
+    expect(reviewYaw('?review=game&yaw=90')).toBe(90)
+    expect(reviewYaw('?review=game&yaw=-45')).toBe(315)
+    expect(reviewYaw('?review=game&yaw=720')).toBe(0)
+    expect(reviewYaw('?review=game&yaw=abc')).toBe(0)
+    expect(reviewYaw('?review=game&yaw=')).toBe(0)
+  })
+  it('walks the game camera round the creature at the arcade tilt: 0 behind, 90 its right, 180 in front', async () => {
+    const { reviewOffset } = await import('./menagerieLogic')
+    const { GAME_TILT } = await import('./menagerieFrames')
+    const tilt = ([x, y, z]: number[]) => Math.atan2(Math.hypot(x, z), y)
+    const [bx, , bz] = reviewOffset('game', 2, 0)
+    expect(bz).toBeLessThan(0); expect(bx).toBeCloseTo(0) // behind (+z = forward)
+    const [rx, , rz] = reviewOffset('game', 2, 90)
+    expect(rx).toBeLessThan(0); expect(rz).toBeCloseTo(0) // its right (+x = its left)
+    const [fx, , fz] = reviewOffset('game', 2, 180)
+    expect(fz).toBeGreaterThan(0); expect(fx).toBeCloseTo(0) // in front
+    expect(reviewOffset('game', 2, 270)[0]).toBeGreaterThan(0) // its left
+    const base = Math.hypot(...reviewOffset('game', 2, 0))
+    for (const yaw of [0, 45, 90, 135, 180, 225, 270, 315]) {
+      const o = reviewOffset('game', 2, yaw)
+      expect(tilt(o)).toBeCloseTo(GAME_TILT) // the games' real tilt from vertical at every heading
+      expect(Math.hypot(...o)).toBeCloseTo(base) // same distance all round
+    }
+    expect(reviewOffset('game', 2)).toEqual(reviewOffset('game', 2, 0))
+  })
 })
 
 // Castle Squabble art step 3: each walking kind's march is a Menagerie gait button ('March'; the Centaur's 'Gallop')

@@ -82,6 +82,8 @@ export class MenagerieScene {
   private lift = 0
   /** Motion review (?review): the camera keeps this view of the creature's own heading; null = free orbit. */
   review: ReviewView | null = null
+  /** The game review camera's heading round the creature (?yaw, degrees: 0 = behind, 90 = its right, 180 = in front). */
+  reviewYaw = 0
   /** Castle Squabble levels side by side (menagerieLevels.ts): the first actor is L1, these walk beside it at L4/L7/L10. */
   levels = false
   private row: Actor[] = []
@@ -554,7 +556,7 @@ export class MenagerieScene {
   private reviewCamera(a: Actor) {
     // locked on, no smoothing: the follow lerp trails a fast flyer off the frame
     this.controls.target.copy(REVIEW_AT.copy(focusOf(a, isCharacter(a)) as THREE.Vector3)).add(REVIEW_OFFSET.set(0, this.lift, 0)).add(this.rowShift(a, ROW_SHIFT))
-    const [x, y, z] = reviewOffset(this.review!, this.span)
+    const [x, y, z] = reviewOffset(this.review!, this.span, this.reviewYaw)
     const yaw = new THREE.Euler().setFromQuaternion(a.object.quaternion, 'YXZ').y
     REVIEW_OFFSET.set(x, y, z).applyAxisAngle(UP, yaw)
     this.camera.position.copy(this.controls.target).add(REVIEW_OFFSET)
