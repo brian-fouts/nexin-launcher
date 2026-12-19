@@ -3235,6 +3235,12 @@ F6. **Vampire drags bodies by the arms (7602aa80).** New `hide-drag`: the vampir
 
 ## Vampire grows wings: look stages and wing attacks (planned 2026-12-18)
 
+> **SHELVED 2026-12-20 (owner: "skip the wings, make a note that we need to revisit that"). Revisit later.**
+> State when shelved: W4 gameplay (wing strike, sweep, guard at L7) is on main behind `fang_vampire.WINGS_LIVE = False`
+> (CTO PASS with WC1-3; W6 balance PASS, fallback: move the sweep to L8). S3 winged look `fang-vampire-s3` is pinned with
+> idle/walk/run only. Not done: W3b (wing clips, plus every S1 clip retargeted onto S3, built on the latest fang-vampire),
+> W7 (turn WINGS_LIVE on), W8 (wing attacks while dragging, bot wing use). Any W3b work in progress: art-work/fang/vampire/wings/README.txt.
+
 **Owner rule (2026-12-18, "Decided so far"):** the player vampire's look moves toward the winged demon (Menagerie
 `vampire-demon`, "Vampire") as it levels; wings come at later levels. *Owner:* "the wings basically function as two
 extra arms that can perform additional attacks. i don't know how flying vampires will get balanced." So **wings =
