@@ -686,9 +686,20 @@ export function dyeFor(kind: number, model: string, playerColour: string | undef
   if ((kind === KIND.soldier || kind === KIND.villager) && model === "fang-hero") return VILLAGER_DYE;
   return "";
 }
+/** AS6 round 3 (art-director 04a0f2bc: kneel -> upright >= 0.6 s from the game camera): the bake's feed-rise holds the
+ *  kneel to 0.23 s, then its hips go 10% -> 90% of the way up in 0.215 s (fangRiseBake.json). The game starts it at
+ *  RISE_FROM (no wait on the knees) and plays it at RISE_RATE: the stand-up takes 0.65 s, the clip 1.7 s in all. */
+export const RISE_RATE = 0.33;
+export const RISE_FROM = 0.23;
+/** Where a clip starts (s, clip time) when the graph enters it; 0 for all but these. */
+export const CLIP_FROM: Record<string, number> = { "fang-vampire:feed-rise": RISE_FROM };
 /** Clip playback rates so feet match the ground at game speed (no foot slide): clip speed -> unit speed.
  *  fang-hero run 2.86 m/s at 3.0 (x1.05); fang-vampire run 4.94 m/s at 4.5 (x0.91). */
-export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94 };
+export const CLIP_RATE: Record<string, number> = { "fang-hero:run": 3.0 / 2.86, "fang-vampire:run": 4.5 / 4.94,
+  "fang-vampire:feed-rise": RISE_RATE }; // AS6 round 3 (RISE_RATE)
+/** Client-only transitions (no server timer behind them: the server already has the unit standing) play at their own
+ *  pace at every match speed, never scaled by the time factor (a fast match would rush the rise back under 0.6 s). */
+export const clipTf = (clip: string, tf: number) => (clip === "feed-rise" ? 1 : tf);
 /** The vampire's sleep turns (lie-down / get-up, art 6.1) and every other transition: the unit's AnimFsm (fangAnim.ts, AS4). */
 export const clipRate = (model: string, clip: string) => CLIP_RATE[`${model}:${clip}`] ?? 1;
 

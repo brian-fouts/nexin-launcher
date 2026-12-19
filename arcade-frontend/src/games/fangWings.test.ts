@@ -41,7 +41,7 @@ describe("N15 W4: the S3 look", () => {
     expect(game).toContain("if (stat.wings) scene.loadModels(true);");
     const bench = await read("./fangBenchPage.ts"); // WC3's renderer.info scene: &s3=n S3 vampires, the wings on
     expect(bench).toContain("i < s3 ? VAMPIRE_S3_CODE : 1");
-    expect(bench).toContain("...(s3 > 0 ? { wings: 1 } : {})");
+    expect(bench).toContain("...(s3 > 0 || feedCode === 13 ? { wings: 1 } : {})");
     expect(bench).toContain("k >= drainAt ? 35 : 1"); // AS6: &drainAt=k, the villagers drained from view k on
   });
 });

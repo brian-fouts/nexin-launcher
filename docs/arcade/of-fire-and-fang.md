@@ -3768,6 +3768,15 @@ AS6. **Art review** (art-director; -). Live in the Menagerie, motion not stills,
     (2) Menagerie victim snap at the rise: when the drink's end came before the rise and he stood > 0.3 m off, the
     rise placed a fresh body (full colour, a few cm over). `feed-rise` now always continues the fed body, its drain
     held (no more, no less) through the rise and after it.
+    **AS6 second re-review fix (game-dev, 2026-12-19, review 04a0f2bc):** reproduced with the bench (`fang-bench.mjs`
+    `&vamps=0&feedUntil=280`, the real client fed the server's rows: state 30 for 4.0 s at one spot, then 0 there; the
+    FSM logged a frame by `scene.logAnim`). The route was right: feed -> feed~idle (feed-rise, rate 1, not urgent, no
+    gap) -> idle 0.8 s later. The cause is the bake: feed-rise holds the kneel to 0.23 s, then the hips go 10% -> 90% of
+    the way up in 0.215 s (the ~0.2 s seen). Fix: the game starts feed-rise at 0.23 s (`CLIP_FROM`) and plays it at 0.33
+    (`RISE_RATE`), never scaled by the time factor (`clipTf`): kneel -> upright 0.65 s, upright ~1.0 s after the idle
+    row, 1.7 s in all. Test `fangRise.test.ts` runs the scene's per-unit path on those rows and the pinned bake's hips
+    (`fangRiseBake.json`). Re-timing the clip itself (artist) would let the game play it at 1 again; the Menagerie
+    still plays it at 1 (it passed there).
 AS7. **cto review** (cto; -): budgets above on the build candidate (alloc and timing tests, CA8 numbers recorded).
 AS8. **Verify and ship** (verifier local -> deployer -> verifier live, one short pass; matchmaker-frontend,
     arcade-frontend). Move "Characters only move in natural ways" from `next` to `new` under the deploy date.

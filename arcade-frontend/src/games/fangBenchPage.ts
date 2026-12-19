@@ -22,6 +22,9 @@ export function benchPage(app: HTMLElement) {
   const s3 = Number(q.get("s3") ?? 0);
   // &drainAt=k (AS6 re-review): the villagers lie drained from view k on (10 a second): programs must not grow there
   const drainAt = Number(q.get("drainAt") ?? Infinity);
+  // &feedUntil=k (AS6 round 3): vampire 70 feeds on body 71 until view k, then stands idle; its FSM is logged
+  // (window.__fangAnimLog: [ms, state, clip, have, clip time, timeScale, weight] a frame); &feedCode=13: in the S3 look
+  const feedUntil = Number(q.get("feedUntil") ?? 0), feedCode = Number(q.get("feedCode") ?? 1);
   const beasts = Number(q.get("beasts") ?? 0); // &beasts=n: n creatures (bear, boar, wolf) roaming 8-40 m round you (RV4 B1)
   const phase = q.get("phase") ?? "night";
   const [ox, oy] = (q.get("at") ?? "0,-6").split(",").map(Number); // &at=dx,dy: you, from the village centre (m)
@@ -72,7 +75,7 @@ export function benchPage(app: HTMLElement) {
   const cost = { wall: { wood: 10 }, gate: { wood: 25 }, tower: { wood: 30, stone: 10 }, torch: { wood: 3 }, brazier: { wood: 8, stone: 4 },
     bell: { wood: 15, stone: 5 }, storehouse: { wood: 20 } };
   const stat = { map_id: MAP.id, teams: ["Humans", "Vampires"], speed: "normal", lights, buildings, torch_r: 10,
-    cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]], ...(s3 > 0 ? { wings: 1 } : {}) };
+    cost, upgrade: { wall: [15, 900], gate: [30, 1200] }, settler: { food: 20, water: 10 }, players: [[1, "p0", side, side === 0 ? 0 : 1], [20, "p1", 0, 0], [21, "p2", 0, 0]], ...(s3 > 0 || feedCode === 13 ? { wings: 1 } : {}) };
   // &drag=<kind>: F6, a vampire ~10 m from you dragging a body of that kind (&dragUid=<uid>: the worker man / girl by
   // uid parity) round a 14 s script: 5 s backward at 1.0 m/s turning 90 degrees, 2 s hold, 1.5 s turning on the spot,
   // then the let-go (cover, or a drop on odd cycles) and 3.5 s lying before it starts again (G8 CA8 + the review).
@@ -104,6 +107,11 @@ export function benchPage(app: HTMLElement) {
     const sun: number[] = [];
     for (let i = 0; i < Math.min(burnN, vamps); i++) sun.push(10 + i, k);
     for (let i = 0; i < 2; i++) u.push(20 + i, 0, Math.round((mx + 3 + i * 2) * 10), Math.round((my + 2) * 10), 90, i, 100); // two more heroes (player colours)
+    if (feedUntil > 0) { // AS6 round 3: a vampire feeding 2.5 m from you, still, then idle at view feedUntil (the server's rows)
+      const fed = k >= feedUntil;
+      u.push(70, feedCode, Math.round((mx + 2.5) * 10), Math.round((my + 3) * 10), 90, fed ? 0 : 30, 100);
+      u.push(71, 2, Math.round((mx + 3.6) * 10), Math.round((my + 3) * 10), 0, fed ? 35 : 4, 100);
+    }
     if (poolActors) {
       u.push(30, 2, Math.round((lights[0][0] - 0.9) * 10), Math.round((lights[0][1] - 0.4) * 10), 0, 1, 100); // a villager at the post
       u.push(31, 1, Math.round((lights[0][0] - 9.6) * 10), Math.round(lights[0][1] * 10), 90, 1, 100); // a vampire at 9.6 m
@@ -117,6 +125,7 @@ export function benchPage(app: HTMLElement) {
     client.state({ map_hash: undefined, ...(dragged ? { dr: dragged.dr } : {}), ...(sun.length ? { sun } : {}), phase, t_phase_left: 100, speed: "normal", clock: t, day: 1, u, me: { id: "p0", u: 1, side, hp: 80, max: 80, alive: true, ...(side === 1 ? { hidden } : {}) } }, fx, k === 0 ? stat : undefined, performance.now());
     k++; t += 0.1;
   };
+  if (feedUntil > 0) (window as any).__fangLogAnim?.(70);
   push();
   setInterval(push, 100);
   const frames: number[] = ((window as any).__fangFrames = []);

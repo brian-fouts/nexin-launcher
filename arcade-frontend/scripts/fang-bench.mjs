@@ -147,6 +147,8 @@ async function main() {
   // --marks out.json: every torch pool's centre and rim point on the canvas (the review's side-by-side overlay, never in the game)
   if (arg("marks", null)) writeFileSync(arg("marks"), JSON.stringify(await evalJs("window.__fangPoolMarks ? window.__fangPoolMarks() : null")));
   if (probe && shot) writeFileSync(shot.replace(/\.png$/, "") + "-probe.json", JSON.stringify(probe)); // the measured points (review overlays)
+  // --dump file expr (AS6 round 3): a page value (e.g. window.__fangAnimLog) written as JSON for the review
+  if (arg("dump", null)) writeFileSync(arg("dump"), JSON.stringify(await evalJs(process.argv[process.argv.indexOf("--dump") + 2])));
   const mean = (f) => Math.round(samples.reduce((a, x) => a + (f(x) ?? 0), 0) / samples.length);
   const o = [...fr].sort((a, b) => a - b);
   const r = { url, throttle, frames: fr.length, fps: Math.round(fr.length / secs * 10) / 10, p95: Math.round(o[Math.min(o.length - 1, Math.ceil(0.95 * o.length) - 1)] ?? 0),

@@ -23,7 +23,7 @@ import { loadCharacter } from "../td/render/horde";
 import { FangBeastView, beastOf } from "./fangBeastView";
 import {
   CHUNKS, FALLBACK, HIDE, HUMANS, KIND, MODEL, modelsFor, guardClip, propBones, setWeapon, soldierClip, type Weapon, NV, POOL, SHADOW_HALF, SHADOW_MAP, ShadowGate, VAMPIRES, VAMP_FLOOR, chunkRanges, clipFor, heightFor, modelName,
-  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
+  STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, clipTf, CLIP_FROM, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
@@ -347,6 +347,17 @@ export class FangScene {
   /** The match's models (modelsFor): the base set at start; the S3 vampire once the static says the wings are on (cto
    *  WC1). Loads each name once. */
   loadModels(wings: boolean) { for (const name of modelsFor(wings)) this.loadModel(name); }
+  /** AS6 round 3 (bench harness): one unit's FSM state, clip, action time, rate and weight every frame. */
+  private logUid = -1;
+  private animLog: (string | number)[][] = [];
+  logAnim(uid: number) { this.logUid = uid; this.animLog = []; return this.animLog; }
+  private logFrame(a: Actor, now: number) {
+    const cur = a.have ? a.mixer.existingAction(a.clips.get(a.have)!) : null;
+    this.animLog.push([Math.round(now), a.fsm.g.names[a.fsm.s], a.clip, a.have, cur ? +cur.time.toFixed(3) : -1,
+      cur ? +cur.timeScale.toFixed(3) : -1, cur ? +cur.getEffectiveWeight().toFixed(2) : -1, a.model, a.gaps[a.fsm.s]]);
+    if (this.animLog.length > 3000) this.animLog.shift();
+  }
+
   /** Each requested model's state (the bench harness, WC3: did the S3 vampire load?). */
   modelStates(): Record<string, "loading" | "missing" | "ready"> {
     return Object.fromEntries([...this.models].map(([k, m]) => [k, typeof m === "string" ? m : "ready"]));
@@ -865,6 +876,7 @@ export class FangScene {
       else { act.setLoop(THREE.LoopRepeat, Infinity); act.clampWhenFinished = false; }
       act.play();
       if (atEnd) act.time = clip.duration; // K1: a body first seen lies in its end pose (no fall it never saw)
+      else act.time = Math.min(clip.duration, CLIP_FROM[`${a.model}:${have}`] ?? 0); // AS6 round 3: the rise skips its kneel hold
       if (prev && prev !== act) { if (fade > 0) prev.crossFadeTo(act, fade, false); else prev.stop(); }
       a.clip = name;
       a.have = have!;
@@ -999,7 +1011,8 @@ export class FangScene {
       const lie = u.kind === KIND.vampire && (u.state === STATE.sleeping || clip === "get-up" || clip === "lie-down") ? sleepFacing(u.x, u.y, this.nests) : null;
       a.root.rotation.y = yawOf(lie ?? (chop ? CHOP_OUT.a : u.a)) + (a.lie?.dyaw ?? 0); // asleep at its nest: head to the back of the mouth (art 6.5)
       if (dr && clip === dr.clip) this.play(a, clip, dr.rate * fsmRate, -1, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1);
-      else this.play(a, clip, clipRate(a.model, clip) / tf * fsmRate, spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
+      else this.play(a, clip, clipRate(a.model, clip) / clipTf(clip, tf) * fsmRate, spd, fade, playsOnce(g, s), changed, STEP.snapped && g.terminal[s] === 1); // stride follows the drawn speed
+      if (u.uid === this.logUid) this.logFrame(a, now);
       if (u.uid === viewer.uid && viewer.side === VAMPIRES) this.hideLook(a, !!viewer.hidden, dt, look);
       if (a.burn) this.sunBurn(a, u.uid, viewer.burn?.get(u.uid) ?? null, dt);
       if (isDrained(u.state) || isSinking(u.state) || a.body) this.bodyLook(a, u.state, dt);

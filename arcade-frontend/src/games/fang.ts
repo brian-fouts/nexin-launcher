@@ -278,6 +278,7 @@ export default function fang(c: GameCtx): GameClient {
   (window as any).__fangShadowProbe = (n?: number) => scene.shadowProbe(n); // B1/SH9: the shadow pass alone
   (window as any).__fangDrag = () => scene.drag.probe(); // F6: the drags in hand (review harness)
   (window as any).__fangModels = () => scene.modelStates(); // WC3: the models' load states (bench harness)
+  (window as any).__fangLogAnim = (uid: number) => { (window as any).__fangAnimLog = scene.logAnim(uid); }; // AS6: one unit's FSM a frame
   (window as any).__fangScreen = (x: number, y: number, up = 0) => { // pool bench: map -> page px (the screenshot's)
     const [sx, sy] = scene.screenOf(x, y, viewW, viewH, up), b = c.g2.canvas.getBoundingClientRect();
     return [b.left + (sx * b.width) / viewW, b.top + (sy * b.height) / viewH];
