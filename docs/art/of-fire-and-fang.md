@@ -2840,6 +2840,56 @@ for the bucket):**
   explained or fixed.
 
 
+### F9. Legs keep their volume in every bend (owner 2026-12-19; ships together with F8)
+
+**Owner, word for word:** "you never fixed the villager's legs. they lose volume and turn into beads on a string
+whenever he does actions".
+- This is what F4's feedback was really about ("the villager chop wood legs are really messed up", "villager fill
+  bucket legs are bad too").
+- F4 changed the clips; the fault is the skinning. Two reviews (mine) passed it by eye.
+
+**Fault:**
+- On `fang-worker`, knees, hips/thighs and ankles collapse when they bend: candy-wrapper pinches and thin rings
+  between fat segments.
+- Check the same on `fang-worker-girl` (legs under the skirt, ankles, the F5 boot fold), and on the hero, soldier and
+  vampire.
+
+**Fix (artist; no runtime cost, CA4):**
+1. **Weights:** blend smoothly across each joint, over 2-3 edge rings each side.
+   - Knee: about 0.5/0.5 at the crease ring, then thigh/shin about 0.75/0.25 one ring out.
+   - Hip: thigh/pelvis across the groin and buttock, so the buttock does not fold into the thigh.
+   - Ankle: shin/foot.
+   - ≤ 4 influences; normalise.
+2. **Geometry:** where a joint has one ring, add 1-2 edge loops at the knee, hip and ankle, inside the tri budget
+   (worker game LOD ≤ 3,500 tris; report the count).
+3. **Helper/twist bones:** baked into the clips like the F5 skirt helpers (keyed from joint angles at bake time):
+   - a knee volume helper that pushes the back of the knee out at deep bends;
+   - a thigh twist on hip rotation.
+   - Joints ≤ 70 per character.
+4. Corrective blend shapes are not allowed (file size, single primitive rule). Use weights, loops and helpers.
+
+**Measured check (gates the PASS; my eye missed this twice):**
+- Every clip, every frame, both workers. Hero, soldier and vampire: every clip, report only.
+- Measure the leg cross-section width (two axes, front-back and side) at **mid-thigh, knee, mid-calf and ankle**,
+  each against the rest pose.
+- **Pass:** every section ≥ 85% of rest on both axes. No pinched ring: no edge ring narrower than 80% of the mean of
+  its two neighbours.
+- Print per clip: the worst section, its % of rest and its frame.
+- Named clips that must be in the table: `fill`, `chop`, `build`, `mine`, `butcher`, `attack`, `hit`, `die`, every
+  `carry_*` (the F8 walks), `walk`, `run`, `idle`, `pick`. The girl's measurement includes the legs under the skirt.
+- Run it together with the F8 mesh-integrity check (vertex groups vs their bones). One report.
+
+**Done means (art-director; the numbers decide, the recordings confirm):**
+1. The measurement table covers every clip of both workers, and every row is ≥ 85% with no pinched ring. Hero,
+   soldier and vampire rows are reported; any that fail are fixed here or listed with a step to fix them.
+2. Side + front strips of fill, chop, build, mine, butcher, attack, hit, die and one carry: thighs, knees and calves
+   stay round through the deepest bend. No bead-on-a-string or candy-wrapper silhouette, checked at the deepest-bend
+   frames that I open one by one.
+3. Joints ≤ 70, influences ≤ 4, tris within the game LOD budget, GLB within cap (girl 614,400 B together with F8);
+   art-check and art-budget pass.
+4. The girl's F5 skirt limits and the girl's OK'd `pick` look unchanged.
+5. The owner checks live in the Menagerie: the man's chop and fill first.
+
 ## 8. Vampire grows wings (plan W): look stages and wing clips (W2 brief)
 
 > art-director, mode=brief, 2026-12-18. Plan: [docs/arcade/of-fire-and-fang.md "Vampire grows wings"](../arcade/of-fire-and-fang.md#vampire-grows-wings-look-stages-and-wing-attacks-planned-2026-12-18)
