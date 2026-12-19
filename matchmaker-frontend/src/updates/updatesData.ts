@@ -21,6 +21,7 @@ export const UPDATES: Record<string, Updates> = {
       'New game: Of Fire and Fang',
       'Menagerie: vampire, wraith, boar, archer arrows',
       'Terrain: Fang woods, day to night',
+      'Gong gone: new start and wave sounds',
     ],
     new: [
       { date: '2026-12-19', items: ['Feedback button on every art page', 'Sounds page to hear and review', 'Menagerie: pause, report the exact frame'] },
@@ -95,7 +96,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Capture the Flag': {
-    next: [],
+    next: ['New flag-taken sound, no gong'],
     new: [
       { date: '2026-12-17', items: ['Kill log, team board, 6 gadget slots'] },
       { date: '2026-12-14', items: ['B opens Supplies at every spawn', 'Switch guns freely, no wait', 'Flag rooms: banners and fires', 'Carried flags easy to see', 'Land beyond the arena walls'] },
@@ -219,7 +220,7 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Tower Defense': {
-    next: [],
+    next: ['New wave-start sound, no gong'],
     new: [
       { date: '2026-12-13', items: ['Messages moved off the play area'] },
       { date: '2026-12-08', items: ['Laser tracks its target'] },
