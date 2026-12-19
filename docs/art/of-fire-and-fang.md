@@ -5806,3 +5806,85 @@ and turning in place inside each (45 degrees a second), day and night.
   way the Hollow and Crypt keep their walls: the root stubs and trunk base cut low.
 - Done means for the fix: from the game camera, inside each of the three nests, day and night, the floor texture and
   the hero's body and limbs read; no black hole; no floating arc; still no popping.
+
+## 17. First 10 minutes: see your own unit, closer camera, soldier read (art-director brief, 2026-12-20)
+
+From the game-designer's "First 10 minutes audit (2026-12-20)" in docs/arcade/of-fire-and-fang.md, items 3, 13 and 8.
+Owner: "the first 10 minutes of the game need to be awesome". Owner rules that bind this brief:
+- no added rings, particles or markers;
+- game views fill the screen, and the HUD never resizes;
+- the camera keeps the character centred, and the world edge never shows.
+
+Run the steps in this order. Step A changes the scale that everything else is judged at. Every step goes brief (this
+section), then build, then art-director review.
+
+### Step A (game-dev): camera closer (audit 13)
+
+Today the camera sits at `CAM = { up: 17, back: 15, fov: 42 }`: 22.7 m from the target, pitched 48.6 degrees down. In
+the 435 px play view (1280 x 720) a person is about 25 px tall and the hero can't be told from a villager.
+- Target: a standing adult is **38-42 px tall** at 1280 x 720. Keep the pitch (48.6 degrees) and the fov (42): every
+  cut, shade and review so far was tuned at that angle. Move the camera in along the same line to about **14 m**:
+  `up 10.5, back 9.3`. Measure the px height in a render and adjust the distance, not the angle.
+- That shows about 32 m across and 14-15 m of ground deep. The game-designer checks this against the 15 s verb rule
+  and the bots' fair perception (bots see the screen size, so they see less too).
+- The camera stays centred on your unit. The out-of-reach landscape buffer must still fill every frame at the new
+  distance.
+- Nothing in the HUD moves or resizes. The empty right half of the bottom panel is not this step's business.
+- Done means:
+  1. In a render at 1280 x 720, hero, villager and vampire stand 38-42 px tall.
+  2. The pitch is unchanged: shots look like today's, only closer.
+  3. No world edge, black or void shows anywhere, with your unit at each map corner.
+  4. The canopy, prop and nest cuts still clear the unit at the new distance (fewer trees sit between camera and
+     unit; nothing should pop).
+
+### Step B (game-dev): the world gets out of the way of your own unit (audit 3)
+
+The answer is the world getting out of the way. Your unit gets no outline and no glow.
+- The cut set covers everything between the camera and your own unit:
+  - tree canopies (in place);
+  - tall rocks, ruins and props (`propCut`, in place);
+  - nest roofs (step 13, round 2 in flight, with the fixes in section 16).
+- Add any boulder, rock pile or nest lump whose screen footprint covers your unit and isn't in the set yet, at any
+  height. The vampire resting under the Hollow's boulder is the audit case.
+- Only your own unit opens the cut. Other units hidden by rock stay hidden (fog and fair-perception rules).
+- **Own-unit light floor**, a lighting rule, not an indicator:
+  - Your own unit's materials never render darker than the shaded ground around it plus a small step, the same
+    mechanism as the vampire's `VAMP_FLOOR` (ground 0.12, shade 0.06, sep 0.05).
+  - Allowed: a faint rim of the light that is really there (warm by torches, cool `#c9d6ff` by moonlight), at most
+    0.08 on screen, inside the mesh only.
+  - Nothing may extend past the silhouette: no halo, ring, outline stroke or particles.
+  - This applies to your unit only, and never makes a hidden vampire easier for the human to see.
+- Done means:
+  1. At the new camera, your unit is visible in every audit spot: vampire resting in the Hollow, hero in the north
+     forest and the north-west herd, hero in the village crowd, day and night.
+  2. Nothing is drawn outside your unit's mesh.
+  3. Another player's view of your vampire is unchanged.
+
+### Step C (artist): hero and soldier read at the game camera (audit 3 and 8)
+
+Seen from 48 degrees above, the top of the head, the shoulders and the back carry the read. Faces and belts don't.
+Keep the palette rule below for every human-side model from now on.
+- **Hero:** the only crimson on the human side.
+  - A deep crimson cloak or mantle over the shoulders and down the back (about `#7a1e1e`, roughness 0.8, worn wool,
+    darker at the hem). It must read from above, not only the small scarf of today.
+  - Bare or hooded head, no helmet, so the hero never reads as a soldier.
+- **Soldier:** steel and blue.
+  - An open steel helmet (kettle hat or nasal helm), dull grey metal, roughness 0.45, light wear at the rim. From above
+    it is the brightest small shape on the body.
+  - A woad-blue tabard over mail (tabard about `#34506e`, worn wool, roughness 0.85). Mail shows at the shoulders and
+    arms as grey.
+  - Broader shoulders than the worker, the same height.
+  - No crimson, and no worker tools on the body.
+  - Keep to body, helmet and tabard. The axe head is being redone on its own branch (work/fb-soldier-axe), so don't
+    touch the weapon.
+- **Workers:** stay in earth tones (browns, tans, undyed linen), bare-headed or a cloth cap, never metal or blue on
+  the head.
+- Animation: same clips and rig. The cloak and tabard skin to the body with no stretching. A cloak hem that follows
+  the walk is welcome; no cloth sim is needed. Review in motion as always (walk, idle, guard).
+- Sources: the current bodies, CC0 Poly Haven / ambientCG fabric and metal textures. Credits updated.
+- Done means:
+  1. In a village crowd at the new camera, a player can name hero, soldier and worker at a glance, day and dusk.
+  2. The hero's crimson shows from above at every heading.
+  3. The soldier's helmet top and blue tabard read at 40 px. Its silhouette is broader-shouldered than a worker's.
+  4. Nothing looks cartoony: dyed wool and dull steel, not saturated plastic.
+  5. Walk and idle show no cloth tearing or stretching at the shoulders.
