@@ -6,7 +6,7 @@
 import * as THREE from 'three'
 import { createAnimal } from 'procedural-animals'
 import { describe, expect, it } from 'vitest'
-import { ALL, CLIP_KINDS, LOOK_CHECKPOINTS, type Creature } from './menagerieLogic'
+import { ALL, CLIP_KINDS, LOOK_CHECKPOINTS, PENDING_PIN, type Creature } from './menagerieLogic'
 import { WagonActor } from './menagerieWagon'
 import modelClips from './menagerieModelClips.json'
 import { weaponClips } from './soldierWeapon'
@@ -59,7 +59,7 @@ describe('Menagerie animation rule: move, attack, hit and die for every creature
     expect(Object.keys(LOOK_CHECKPOINTS)).toEqual(['fang-worker-recast', 'fang-vampire-s3'])
     for (const [id, why] of Object.entries(LOOK_CHECKPOINTS)) {
       expect(why, id).toMatch(/TEMPORARY: (the F9 full set|W3b) .* deletes this entry/)
-      const c = creatures.find((x) => x.id === id)!
+      const c = [...creatures, ...PENDING_PIN].find((x) => x.id === id)! // fang-vampire-s3: listed at its pin
       expect(c, id).toBeTruthy()
       expect(rule(c, MANIFEST[c.model!] ?? [])).not.toContain('move')
     }
