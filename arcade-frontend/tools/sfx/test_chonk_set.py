@@ -41,3 +41,11 @@ def test_too_few_hits_raises():
 
 def test_every_clip_names_an_epidemic_download():
     assert all(src.startswith("ES_") and src.endswith(" - Epidemic Sound.wav") for src in [*cs.CLIPS.values(), cs.BOUNCE])
+
+
+def test_wanted_builds_everything_by_default_and_only_named_clips_otherwise():
+    assert cs.wanted([])[:3] == ["chonk_throw", "chonk_hooked", "chonk_death"]
+    assert len(cs.wanted([])) == len(cs.CLIPS) + cs.BOUNCES
+    assert cs.wanted(["chonk_death", "chonk_hooked"]) == ["chonk_hooked", "chonk_death"]
+    with pytest.raises(ValueError):
+        cs.wanted(["chonk_nope"])

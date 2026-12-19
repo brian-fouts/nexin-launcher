@@ -176,9 +176,9 @@ export const UPDATES: Record<string, Updates> = {
     ],
   },
   'Chonk Sticks': {
-    next: ['New hooked and death sounds'],
+    next: [],
     new: [
-      { date: '2026-12-19', items: ['New throw, death, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
+      { date: '2026-12-19', items: ['New hooked, death, throw, bounce, revive sounds', 'No more bullseye', 'Mines land where aimed; drags trigger them', 'Smoother hook return and chains', 'Even deeper anvil clang'] },
       { date: '2026-12-17', items: ['Bloodletter: dragged foes bleed', 'Message log in the bottom panel', 'Throw your hook while hooked', 'River powerups; team-kills in kill feed', 'Bouncy cap; chains curve at bends'] },
       { date: '2026-12-14', items: ["Clearer Giant's Arm shop icon", 'River to wade, open banks under fog', 'Hidden throwers flash when hooking',
         'Chains bend and come home along bounces', '6 item slots: Flares, Walls, mines, more'] },

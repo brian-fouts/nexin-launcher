@@ -1,11 +1,14 @@
-"""Builds Chonk Sticks' owner-picked Epidemic sounds (owner 2026-12-19): hook throw, death, bounce (x3), revive.
+"""Builds Chonk Sticks' owner-picked Epidemic sounds (owner 2026-12-19): hook throw, hooked, death, bounce (x3), revive.
 
-Run: RAW_DIR=<folder with the Epidemic WAVs> tools/sfx/run.sh chonk-build OUT_DIR
+Run: RAW_DIR=<folder with the Epidemic WAVs> tools/sfx/run.sh chonk-build OUT_DIR [clip...]
+(clips named: only those are built, so a swapped pick needs only its own WAV)
 OUT_DIR is a scratch folder, never public/sfx: Epidemic files are never in git (public repo). Move the results to
 private-sfx/arcade/ at the main checkout's root (docs/art/README.md "Epidemic files: private-sfx").
 Sources (Epidemic Sound (subscription); raw downloads stay out of git):
   chonk_throw        "Chains, Handle, Heavy Chain, Lay Down On Ground" (fa72c200-eb8a-49f8-a700-da28879ad2a5)
-  chonk_death        "Creatures, Monster, Monster Vocal, Screams 07" (2e31624d-a16a-477b-8896-7f27b0488123)
+  chonk_hooked       "Gore, Splat, Horror, Guts, Flesh, Blood, Squelch, Splat" (6a1d0802-48ae-4ad2-9778-906da9f3fb6e)
+  chonk_death        "Creatures, Monster, Deep Close Breath" (7b5178f8-0b50-483d-b26b-7011b98a19be; owner 2026-12-19,
+                     replaced "Monster Vocal, Screams 07")
   chonk_bounce1..3   "Metal, Impact, Impact, Metal, Ladder, New" (833dd209-f9e3-4f06-9ab6-f4f0fcc5b92b): the file holds
                      three impacts; split at the silences between them, one clip each
   chonk_revive       "Magic, Angelic, Healing Spell, Buff, Positive, Cast 03" (9cbefa67-43a8-4f01-bbd5-d05d0c6932c6)
@@ -24,7 +27,8 @@ from ff_set import encode  # noqa: E402
 
 CLIPS = {
     "chonk_throw": "ES_Chains, Handle, Heavy Chain, Lay Down On Ground - Epidemic Sound.wav",
-    "chonk_death": "ES_Creatures, Monster, Monster Vocal, Screams 07 - Epidemic Sound.wav",
+    "chonk_hooked": "ES_Gore, Splat, Horror, Guts, Flesh, Blood, Squelch, Splat - Epidemic Sound.wav",
+    "chonk_death": "ES_Creatures, Monster, Deep Close Breath - Epidemic Sound.wav",
     "chonk_revive": "ES_Magic, Angelic, Healing Spell, Buff, Positive, Cast 03 - Epidemic Sound.wav",
 }
 BOUNCE = "ES_Metal, Impact, Impact, Metal, Ladder, New - Epidemic Sound.wav"
@@ -59,11 +63,23 @@ def split(x, n, gap=GAP_S, gate_db=SPLIT_GATE_DB, fs=SR):
     return out
 
 
-def main(raw, out):
+def wanted(only):
+    """The clip names to build: all of them, or just `only` (unknown names raise)."""
+    every = list(CLIPS) + [f"chonk_bounce{i}" for i in range(1, BOUNCES + 1)]
+    bad = [n for n in only if n not in every]
+    if bad:
+        raise ValueError(f"unknown clips: {bad}")
+    return [n for n in every if not only or n in only]
+
+
+def main(raw, out, only=()):
     os.makedirs(out, exist_ok=True)
-    clips = {name: decode(os.path.join(raw, src)) for name, src in CLIPS.items()}
-    for i, part in enumerate(split(decode(os.path.join(raw, BOUNCE)), BOUNCES), 1):
-        clips[f"chonk_bounce{i}"] = part
+    names = wanted(only)
+    clips = {name: decode(os.path.join(raw, src)) for name, src in CLIPS.items() if name in names}
+    if any(n.startswith("chonk_bounce") for n in names):
+        for i, part in enumerate(split(decode(os.path.join(raw, BOUNCE)), BOUNCES), 1):
+            if f"chonk_bounce{i}" in names:
+                clips[f"chonk_bounce{i}"] = part
     for name, x in clips.items():
         x = shape(trim(x))
         encode(x, os.path.join(out, name + ".mp3"), 64)
@@ -71,4 +87,4 @@ def main(raw, out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], sys.argv[3:])
