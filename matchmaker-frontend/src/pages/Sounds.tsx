@@ -19,6 +19,15 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
   const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
   const audio = useRef<HTMLAudioElement>(null)
   const current = useRef<string | null>(null)
+  const side = useRef<HTMLDivElement>(null)
+
+  // opened by a ?sound= link: bring the picked row into view in the side list
+  useEffect(() => {
+    if (!soundFromQuery(window.location.search, sounds)) return
+    const el = [...(side.current?.querySelectorAll<HTMLElement>('.mng-pick') ?? [])].find((r) => r.dataset.sound === sound.id)
+    el?.scrollIntoView?.({ block: 'nearest' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function clear(a = audio.current) {
     current.current = null
@@ -73,7 +82,7 @@ export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: So
       </div>
       <div className="mng-body">
         <aside className="mng-side">
-          <div className="mng-list">
+          <div className="mng-list" ref={side}>
             {groups.map((g) => (
               <div key={g.game} className="mng-group" data-testid={`snd-group-${g.game}`}>
                 <h2>{g.game}</h2>

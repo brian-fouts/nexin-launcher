@@ -261,6 +261,24 @@ describe('layout', () => {
 })
 
 describe('deep links and hosts (X1, X2)', () => {
+  it('?sound= scrolls the picked row into view; a plain open does not scroll', () => {
+    const scroll = vi.fn()
+    // @ts-ignore: jsdom has no scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    try {
+      show()
+      expect(scroll).not.toHaveBeenCalled()
+      cleanup()
+      const { container } = show(`/sounds?sound=${replaced.id}`)
+      expect(scroll).toHaveBeenCalledTimes(1)
+      expect(scroll.mock.contexts[0]).toBe(container.querySelector(`.mng-side .mng-pick[data-sound="${replaced.id}"]`))
+      expect(scroll.mock.calls[0][0]).toEqual({ block: 'nearest' })
+    } finally {
+      // @ts-ignore
+      delete HTMLElement.prototype.scrollIntoView
+    }
+  })
+
   it('?sound= opens a catalogue id; an unknown or hostile id opens the default', () => {
     show(`/sounds?sound=${replaced.id}`)
     expect(screen.getByTestId('mng-title').textContent).toContain(replaced.name)

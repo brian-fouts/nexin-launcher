@@ -19,6 +19,7 @@ import Terrain from './Terrain'
 import Stronghold from './Stronghold'
 import Effects from './Effects'
 import Sounds from './Sounds'
+import { SOUNDS } from './soundsLogic'
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/identity/me')
@@ -40,7 +41,8 @@ const SIDE_PAGES: [string, () => React.ReactElement, string][] = [
   ['Terrain', Terrain, '/terrain'],
   ['Stronghold', Stronghold, '/stronghold'],
   ['Effects', Effects, '/effects'],
-  ['Sounds', () => <Sounds />, '/sounds'],
+  // a small fixture: the full catalogue (~170 rows) is slow in jsdom and covered by Sounds.test.tsx
+  ['Sounds', () => <Sounds sounds={SOUNDS.slice(0, 6)} />, '/sounds'],
 ]
 
 describe('Feedback on this: where it sits', () => {
