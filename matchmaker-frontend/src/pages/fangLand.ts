@@ -116,7 +116,7 @@ export const HOLLOW_ROCKS: RockSpec[] = [
  *  the game camera). Same [x, y, z, rx, ry, rz, seed, lumps] as HOLLOW_ROCKS; undersides >= 2.0 m (the doorway's
  *  headroom). Drawn only: in the game the Hollow casts nothing (its HOLLOW_CASTERS proxies do), so the shade is
  *  unchanged (SH7). */
-export const HOLLOW_LIP_LUMPS: RockSpec[] = [[-2.0, 2.45, 0.45, 0.85, 0.45, 0.65, 71, 0.22], [1.05, 2.55, 0.5, 0.6, 0.45, 0.5, 73, 0.22]]
+export const HOLLOW_LIP_LUMPS: RockSpec[] = [[-2.05, 2.42, 0.6, 0.95, 0.42, 0.75, 71, 0.22], [1.05, 2.55, 0.5, 0.6, 0.45, 0.5, 73, 0.22]]
 /** Where the sleeper lies in each piece (local z; the mouth opens toward +z): deep under the capstone / roof, its feet
  *  >= 2 m past the noon sun's edge (art 6.5 ruling 2026-12-18: shade beats seeing the sleeper). */
 const HOLLOW_SLEEP_Z = -5.4, CRYPT_SLEEP_Z = -4.8

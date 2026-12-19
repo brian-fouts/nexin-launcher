@@ -75,6 +75,21 @@ describe('sun burn (art 6.2)', () => {
     }
     expect(band(2, 3)).toBeGreaterThan(1.5 * band(0, 1))
   })
+  it('a few embers ride up with the smoke: 0.5-1 m above where they started (art review of task 4)', () => {
+    const rise = (v: number, life: number) => { let y = 0, u = v; for (let t = 0; t < life; t += 1 / 120) { u -= 0.4 / 120; y += u / 120 } return y }
+    expect(BURN.emberLoft).toBeGreaterThan(0); expect(BURN.emberLoft).toBeLessThanOrEqual(0.35) // a few, not all
+    expect(rise(BURN.loftRise[0], BURN.loftLife[0])).toBeGreaterThanOrEqual(0.45)
+    expect(rise(BURN.loftRise[1], BURN.loftLife[1])).toBeLessThanOrEqual(1.0)
+    const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
+    let top = 0
+    for (let i = 0; i < 300; i++) {
+      fx.emit(1, at, 3 + i / 60, 1 / 60); fx.update(1 / 60)
+      const pos = fx.points.geometry.getAttribute('position'), kind = fx.points.geometry.getAttribute('aKind'), al = fx.points.geometry.getAttribute('aAlpha')
+      for (let j = 0; j < pos.count; j++) if (kind.getX(j) > 0.5 && al.getX(j) > 0) top = Math.max(top, pos.getY(j) - 1.5)
+    }
+    expect(top).toBeGreaterThan(0.5)
+    expect(top).toBeLessThan(1.25)
+  })
   it('never more than the pool live, and shade stops it within ~1 s', () => {
     const fx = new SunBurnFx(), at = [new THREE.Vector3(0, 1.5, 0)]
     for (let i = 0; i < 600; i++) { fx.emit(1, at, 3 + i / 60, 1 / 60); fx.emit(2, at, 3 + i / 60, 1 / 60); fx.emit(3, at, 3, 1 / 60); fx.update(1 / 60) }

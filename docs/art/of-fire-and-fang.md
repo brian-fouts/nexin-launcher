@@ -1664,6 +1664,27 @@ by day and at night (both views for the Hollow). My shots are in `/private/tmp/c
   - Worst flaw: a thin black sliver still shows beside the outer lump of each mouth, about 3 px. Not blocking. If cheap,
     move the outer lump 0.1-0.2 m outwards to cover it.
 
+**Built (step 11, task 7 wolf jaw + review fold-ins, artist, 2026-12-19; not deployed).**
+- Cause: the slots were not holes and not shadow. They were the coat shader's dark muzzle marks (`uMarkColor`), which
+  run along the lip line and into the jaw hinge folds. Seen from the belly side with the jaw shut, they read as two black slots.
+- Fix (wolf only, `patchMouth(src, liftMarks)`): while the wolf lies alive, the marks inside the head's sphere and behind
+  the nose (rest z < 0.785) take the lying mouth colour x 1.32.
+  - It fades in with the lying weight (0.2-0.8) and fades out as the wolf gets up, so there is no pop.
+  - A wolf killed while lying gets its marks back over 0.6 s.
+  - The nose, standing wolf, carcass, bear and boar are unchanged.
+- Measured in the Menagerie light (same frame, mask render), muzzle minus slot luma for settled Lie and Lie -> Sleep, from
+  the belly side, at plus and minus 35 degrees, and from below: upper slot -0.014 to +0.026, lower slot -0.007 to -0.076 (lighter
+  than its neighbour, no light streak seen). Before the fix, the slots measured 0.02-0.03 luma.
+- The carcass mouth tests pass. The new tests cover the shader patch, wolf only, and the fade (no jump of 0.35 or more in one frame).
+- Fold-ins:
+  - 30% of embers ride up with the smoke and climb 0.5-1 m (test).
+  - The Hollow's outer lip lump moved 0.15 m toward the mouth front and was made a little bigger. The black sliver is gone
+    (`cave5_3x.png`). Moving it 0.15 m sideways (`cave3_3x.png`) made the sliver larger.
+- Review files (scratchpad `s11/`):
+  - `wolf/wolf_jaw_before_after.png`;
+  - `wolf/k3_table.txt`;
+  - strips `wolf/stand-strip-lie.png`, `wolf/lie-strip-stand.png`, `wolf/lie-strip-sleep.png`.
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf

@@ -20,7 +20,11 @@ export const BURN = {
   spread: 0.5,
   /** embers: life 0.5-1 s, rising a little, 3-6 px at 1280x720 from the game camera (CAM up 17 / back 15, fov 42:
    *  ~42 px per metre at the vampire); each keeps 85% of its birth size at death */
-  emberLife: [0.5, 1.0], emberSize: [0.085, 0.135], emberShrink: 0.15, emberCore: '#ffb062', emberEdge: '#c8702e',
+  emberLife: [0.5, 1.0],
+  /** a few embers (this share) ride up with the smoke instead: rise speed (m/s) and life (s) so each climbs 0.5-1 m
+   *  under the 0.4 m/s^2 slow-down (art review of task 4, 2026-12-19) */
+  emberLoft: 0.3, loftRise: [0.9, 1.1], loftLife: [0.6, 0.9],
+  emberSize: [0.085, 0.135], emberShrink: 0.15, emberCore: '#ffb062', emberEdge: '#c8702e',
   /** grey-white wood smoke, not blue-white steam */
   smokeColor: '#c9c5bd', smokeAlpha: 0.45,
   fadeS: 1,
@@ -157,12 +161,13 @@ export class SunBurnFx {
       const i = this.next; this.next = (this.next + 1) % this.n // the oldest slot is reused: never more than the pool
       const a = anchors[(Math.random() * anchors.length) | 0], ember = j >= ns
       this.pos.set([a.x + (Math.random() - 0.5) * 0.15, a.y + Math.random() * 0.1, a.z + (Math.random() - 0.5) * 0.15], i * 3)
-      const up = ember ? 0.6 + Math.random() * 0.8 : BURN.rise[0] + Math.random() * (BURN.rise[1] - BURN.rise[0])
+      const loft = ember && Math.random() < BURN.emberLoft
+      const up = loft ? BURN.loftRise[0] + Math.random() * (BURN.loftRise[1] - BURN.loftRise[0]) : ember ? 0.6 + Math.random() * 0.8 : BURN.rise[0] + Math.random() * (BURN.rise[1] - BURN.rise[0])
       const drift = ember ? 0 : BURN.drift[0] + Math.random() * (BURN.drift[1] - BURN.drift[0])
-      this.vel.set([(Math.random() - 0.5) * (ember ? 0.6 : BURN.spread) + drift, up * (0.6 + 0.4 * k), (Math.random() - 0.5) * (ember ? 0.6 : BURN.spread)], i * 3)
+      this.vel.set([(Math.random() - 0.5) * (ember ? 0.6 : BURN.spread) + drift, loft ? up : up * (0.6 + 0.4 * k), (Math.random() - 0.5) * (ember ? 0.6 : BURN.spread)], i * 3)
       this.base[i] = ember ? BURN.emberSize[0] + Math.random() * (BURN.emberSize[1] - BURN.emberSize[0]) : drift
       this.age[i] = 0
-      this.life[i] = ember ? BURN.emberLife[0] + Math.random() * (BURN.emberLife[1] - BURN.emberLife[0]) : (BURN.life[0] + Math.random() * (BURN.life[1] - BURN.life[0])) * (0.55 + 0.45 * k)
+      this.life[i] = loft ? BURN.loftLife[0] + Math.random() * (BURN.loftLife[1] - BURN.loftLife[0]) : ember ? BURN.emberLife[0] + Math.random() * (BURN.emberLife[1] - BURN.emberLife[0]) : (BURN.life[0] + Math.random() * (BURN.life[1] - BURN.life[0])) * (0.55 + 0.45 * k)
       this.kind[i] = ember ? 1 : 0
       this.owner[i] = key
     }

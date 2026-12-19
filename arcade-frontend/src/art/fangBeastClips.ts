@@ -55,14 +55,30 @@ export const JAW_SHUT_S = 0.2
 export const MOUTH_SHUT: Readonly<Record<ClipKind, boolean>> = { bear: false, boar: false, wolf: true }
 /** Library material ids inside a mouth: 3 mucosa, 4 bare skin (gums), 5 keratin (teeth); 2 is the dark lip skin. */
 export const MOUTH_MATS = [3, 4, 5] as const, LIP_MAT = 2
+/** The coat shader's mark colour (patchMouth liftMarks). */
+export const MARK_DECL = 'uniform vec3 uMarkColor;'
+/** Rest-pose z where the wolf's nose leather starts (its 14 nose vertices are at z >= 0.797): marks in front keep their colour. */
+export const MARK_NOSE_Z = 0.785
+/** The lifted marks' colour: the lying mouth colour times this (they sit in the jaw's folds, so a little lighter than
+ *  the mouth to read level with the muzzle fur, step 11 task 7: within 0.03 luma). */
+export const MARK_LIFT = 1.32
+/** Lying weight over which the lifted marks fade in (installDie: uFangMarks). */
+export const MARK_FADE = [0.2, 0.8] as const
+/** Seconds over which a wolf killed lying gets its dark marks back (the carcass keeps the standing look, no pop). */
+export const MARK_FADE_DEAD_S = 0.6
 /** The library coat fragment shader with the mouth closed: uFangMouth 1 (dead) shades the lips (2) and the mouth's
  *  materials (3-5) as matte coat grey, so the shut mouth reads as muzzle (no black slot, no gum or tooth); 2 (alive, lying)
  *  in the kind's lying mouth colour (uFangMouthC), wrap-lit. Only inside the head's rest-pose sphere (uFangHead: centre,
  *  radius; radius 0: anywhere), so a bear's claws (material 5 too) keep their own colour. */
-export function patchMouth(src: string): string {
+export function patchMouth(src: string, liftMarks = false): string {
   const a = 'if (painted > 0.5) mat = 2.0;', lip = 'if (painted > 0.5) { alb = eyeAlb;', bare = '  } else if (mat < 2.5) {'
-  for (const x of [a, lip, bare]) if (!src.includes(x)) throw new Error(`fangBeastClips: the coat shader no longer has "${x}"`)
-  return src.replace('void main() {', 'uniform float uFangMouth;\nuniform vec4 uFangHead;\nuniform vec3 uFangMouthC;\nvoid main() {\n  float fangM = 0.0;')
+  for (const x of [a, lip, bare, ...(liftMarks ? [MARK_DECL] : [])]) if (!src.includes(x)) throw new Error(`fangBeastClips: the coat shader no longer has "${x}"`)
+  // liftMarks (the wolf, step 11 task 7): lying alive, the dark muzzle marks inside the head's sphere take the lying
+  // mouth colour. They run along the lip line and the jaw hinge, and from the belly side they read as two black slots
+  // along the lower jaw. The coat shader reads the mark colour before it knows the material, so the nose is kept by
+  // position (rest z >= MARK_NOSE_Z).
+  if (liftMarks) src = src.replace(MARK_DECL, `${MARK_DECL}\nuniform float uFangMarks;\nvec3 fangMarkU() { return uMarkColor; }\nvec3 fangMark;\n#define uMarkColor fangMark`)
+  return src.replace('void main() {', `uniform float uFangMouth;\nuniform vec4 uFangHead;\nuniform vec3 uFangMouthC;\nvoid main() {\n  float fangM = 0.0;${liftMarks ? `\n  fangMark = uFangMarks > 0.0 && vRest.z < ${MARK_NOSE_Z.toFixed(3)} && length(vRest - uFangHead.xyz) < uFangHead.w ? mix(fangMarkU(), uFangMouthC * (uFangGrade.x * ${MARK_LIFT.toFixed(3)}), uFangMarks) : fangMarkU();` : ''}`)
     .replace(a, `${a}\n  if (uFangMouth > 0.5 && painted < 0.5 && mat > ${LIP_MAT - 0.5} && mat < ${MOUTH_MATS[2] + 0.5} && (uFangHead.w <= 0.0 || length(vRest - uFangHead.xyz) < uFangHead.w)) { mat = ${LIP_MAT}.0; fangM = 1.0; }\n  if (uFangMouth > 1.5 && painted < 0.5 && mat > 0.5 && mat < 1.5 && length(vRest - uFangHead.xyz) < uFangHead.w) fangM = -1.0;`)
     // (lying alive, the nose and lip leather dull: their wet glints along the lip line read as teeth)
     .replace(bare, `    if (fangM < -0.5) { gRough = 0.85; gF0 = vec3(0.02); gCoat = 0.0; }\n${bare}`)
@@ -148,7 +164,7 @@ function layLeg(bones: THREE.Bone[], degs: readonly number[], w: number, f: THRE
  * same function the animal was made with). Wraps the animal's update and the render step that uploads its bones, so the
  * legs are laid once per update, after the library posed the body and before the GPU sees it.
  */
-export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0, mouth?: { value: unknown }, lie?: { head: { value: THREE.Vector4 }; colour: { value: THREE.Vector3 } }) {
+export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z: number) => number = () => 0, mouth?: { value: unknown }, lie?: { head: { value: THREE.Vector4 }; colour: { value: THREE.Vector3 }; marks?: { value: number } }) {
   const a = animal as unknown as { update(dt: number): unknown; render: { update(): unknown } }
   const by = bonesOf(animal)
   const chains = LEG_CHAINS.map((c) => ({ fore: c.fore, bones: c.bones.map((n) => by[n]) }))
@@ -179,6 +195,8 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
     // the shut mouth's gums, mucosa and teeth shaded as coat (round 2 ruling: the wolf's lip line showed them; round 4:
     // the lying wolf too)
     if (mouth) mouth.value = !st.shut ? 0 : dead ? (MOUTH_SHUT[kind] ? 1 : 0) : (MOUTH_ALIVE[kind] && lie ? 2 : 0)
+    // the wolf's lifted muzzle marks (patchMouth liftMarks) fade in with the roll onto its side and out as it gets up (no pop)
+    if (lie?.marks) lie.marks.value = dead ? Math.max(0, lie.marks.value - dt / MARK_FADE_DEAD_S) : smooth(MARK_FADE[0], MARK_FADE[1], lw)
     st.fresh = true
     return update(dt)
   }

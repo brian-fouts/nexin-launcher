@@ -3,7 +3,7 @@ import * as THREE from 'three'
 // @ts-ignore: a Node builtin (vitest runs in Node)
 import { readFileSync } from 'node:fs'
 import { Beast, DIE_S, type BeastKind } from './fangBeasts'
-import { ATTACKS, ATTACK_S, JAW_SHUT, LIP_MAT, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
+import { ATTACKS, ATTACK_S, JAW_SHUT, LIP_MAT, MARK_DECL, MARK_NOSE_Z, MOUTH_MATS, patchMouth, trackAt } from './fangBeastClips'
 
 const bake = (k: BeastKind) => { const b = readFileSync(new URL(`../../public/models/fang/fang-${k}.animal`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }
 const KINDS: BeastKind[] = ['bear', 'boar', 'wolf']
@@ -469,4 +469,40 @@ describe('Of Fire and Fang attacks: one hit per 1.0 s game strike, in place (art
       expect(near(fr, l, 0.9).mouth.y - rest.mouth.y).toBeLessThan(0.1) // dropped back
     }
   }, 60000)
+})
+
+describe('lying wolf jaw slots (step 11 task 7: the dark muzzle marks along the jaw hinge read as two black slots)', () => {
+  it('patchMouth liftMarks: the mark colour becomes a per-fragment value, lifted in the head sphere behind the nose', () => {
+    const src = `${MARK_DECL}\nfloat painted = 0.0;\nvoid main() {\n  vec3 m = uMarkColor;\n  if (painted > 0.5) mat = 2.0;\n  if (mat < 1.5) {\n  } else if (mat < 2.5) {\n  if (painted > 0.5) { alb = eyeAlb; }\n  }\n}`
+    const out = patchMouth(src, true)
+    expect(out).toContain('uniform float uFangMarks;')
+    expect(out).toContain('#define uMarkColor fangMark')
+    expect(out).toContain(`fangMark = uFangMarks > 0.0 && vRest.z < ${MARK_NOSE_Z.toFixed(3)}`)
+    expect(out.indexOf('fangMark = uFangMarks')).toBeLessThan(out.indexOf('vec3 m = uMarkColor')) // set before the coat reads it
+    expect(patchMouth(src)).not.toContain('fangMark') // other kinds: unchanged
+    expect(() => patchMouth(src.replace(MARK_DECL, ''), true)).toThrow()
+  })
+  it('only the wolf gets it; its marks fade in as it lies down, stay lifted asleep, fade out as it gets up (no pop)', async () => {
+    for (const k of ['bear', 'boar'] as const) {
+      const b = await Beast.create(k, { baked: bake(k), position: new THREE.Vector3(), heading: 0, ground: () => 0 })
+      expect(((b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial).fragmentShader).not.toContain('fangMark')
+      b.dispose()
+    }
+    const b = await Beast.create('wolf', { baked: bake('wolf'), position: new THREE.Vector3(2, 0, -1), heading: 0.7, ground: () => 0 })
+    const m = (b.animal.object.getObjectByName('base') as THREE.Mesh).material as THREE.ShaderMaterial
+    expect(m.fragmentShader).toContain('#define uMarkColor fangMark')
+    const u = m.uniforms.uFangMarks
+    for (let i = 0; i < 20; i++) b.animal.update(1 / 30)
+    expect(u.value).toBe(0) // standing: its own marks
+    let prev = 0, jump = 0
+    const run = (n: number) => { for (let i = 0; i < n; i++) { b.animal.update(1 / 30); jump = Math.max(jump, Math.abs(u.value - prev)); prev = u.value } }
+    void b.animal.play('lie'); run(180)
+    expect(u.value).toBeCloseTo(1, 5)
+    void b.animal.play('sleep'); run(90)
+    expect(u.value).toBeCloseTo(1, 5)
+    ;(b.animal as unknown as { move(o: object): void }).move({ speed: 1.3, heading: 0.7, gait: 'walk' }); run(120)
+    expect(u.value).toBe(0)
+    expect(jump).toBeLessThan(0.35) // spread over frames, never a switch
+    b.dispose()
+  }, 30000)
 })

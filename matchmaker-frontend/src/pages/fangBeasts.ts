@@ -213,14 +213,14 @@ export class Beast {
     const animal = await createAnimal(BEASTS[kind].species, { baked: bytes, worker: false, ...rest })
     const base = animal.object.getObjectByName('base') as THREE.Mesh
     const m = base.material as THREE.ShaderMaterial
-    m.fragmentShader = patchMouth(patchCoat(m.fragmentShader))
+    m.fragmentShader = patchMouth(patchCoat(m.fragmentShader), kind === 'wolf') // the wolf's lying muzzle marks lifted (step 11 task 7)
     m.vertexShader = patchCoatVertex(m.vertexShader)
-    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) }, uFangMouth: { value: 0 }, uFangHead: { value: new THREE.Vector4() }, uFangMouthC: { value: new THREE.Vector3() } })
+    Object.assign(m.uniforms, { uFangGrade: { value: new THREE.Vector3(1, 1, 0) }, uFangCool: { value: new THREE.Vector3(...COOL) }, uFangEye: { value: new THREE.Vector2(1, 0.1) }, uFangSheen: { value: SHEEN }, uFangFur: { value: new THREE.Vector4(...FUR[kind]) }, uFangMouth: { value: 0 }, uFangHead: { value: new THREE.Vector4() }, uFangMouthC: { value: new THREE.Vector3() }, uFangMarks: { value: 0 } })
     m.needsUpdate = true
     closeJawWhenDead(animal)
     // 8.2 clips on the creature's own rig: the die ends lying on its side, legs slack, mouth shut (the carcass); the
     // attack is a 1.0 s in-place loop, one per game strike
-    installDie(animal, kind, rest.ground, m.uniforms.uFangMouth, { head: m.uniforms.uFangHead, colour: m.uniforms.uFangMouthC })
+    installDie(animal, kind, rest.ground, m.uniforms.uFangMouth, { head: m.uniforms.uFangHead, colour: m.uniforms.uFangMouthC, marks: m.uniforms.uFangMarks })
     installAttack(animal, kind)
     // AS5 transitions: `getup` (installDie, from lying), `drop` (from the rear, species that rear)
     installDrop(animal)
