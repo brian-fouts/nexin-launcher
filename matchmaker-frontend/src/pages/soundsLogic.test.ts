@@ -39,6 +39,11 @@ describe('sound catalogue', () => {
     }
   })
 
+  it('Chonk has no bullseye any more, so no sound claims one (owner 2026-12-19)', () => {
+    expect(SOUNDS.filter((s) => /bullseye/i.test(s.usedFor))).toEqual([])
+    expect(SOUNDS.find((s) => s.id === 'arcade.e_cheer')?.games).not.toContain('Chonk Sticks')
+  })
+
   it('every "To be replaced" has a reason; the planned set is marked', () => {
     const replaced = SOUNDS.filter((s) => 'replace' in s)
     for (const s of replaced) expect(s.replace!.trim()).not.toBe('')
