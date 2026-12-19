@@ -6,6 +6,7 @@ import { settingsSummary, ShareButton } from './GamePage'
 import { AliasPrompt, IdentityBadge, useIdentity } from './Identity'
 import InvitePage, { settingsText } from './InvitePage'
 import { botsStepper, lobbyGameHint, lobbyNextPollMs, lobbyStartButton, lobbyTeamHint } from './logic'
+import { blockRightButton } from './gestures'
 import { UUID_RE } from './returnTo'
 import { gamePath, inviteUrl } from './share'
 
@@ -131,7 +132,7 @@ function LobbyOrInvite({ id }: { id: string }) {
   }, [memo?.session_id, navigate])
   if (!valid || poll.kind === 'not-lobby') return <InvitePage />
   return (
-    <div className="v2-page">
+    <div className="v2-page" data-testid="lobby-view" onContextMenu={blockRightButton} onMouseDown={blockRightButton}>
       <div className="v2-row">
         <Link to="/" className="v2-link">← All games</Link>
         <IdentityBadge />

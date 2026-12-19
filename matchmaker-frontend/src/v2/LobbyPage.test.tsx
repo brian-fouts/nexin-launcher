@@ -570,3 +570,21 @@ describe('LobbyPage', () => {
     expect(screen.getByTestId('lobby-settings').textContent).toBe('max players: 3 · tease after seconds: 5')
   })
 })
+
+describe('LobbyPage: no gesture navigation (feedback ec8f6c14, CTO L1)', () => {
+  it('right-button mousedown and the context menu are default-prevented on the lobby view', async () => {
+    renderPage()
+    await tick()
+    const view = screen.getByTestId('lobby-view')
+    const title = screen.getByTestId('lobby-title')
+    expect(fireEvent.contextMenu(title)).toBe(false)
+    expect(fireEvent.mouseDown(title, { button: 2 })).toBe(false)
+    // the left button still clicks
+    expect(fireEvent.mouseDown(title, { button: 0 })).toBe(true)
+    // a text field keeps its own menu (paste)
+    const input = document.createElement('input')
+    view.appendChild(input)
+    expect(fireEvent.contextMenu(input)).toBe(true)
+    expect(fireEvent.mouseDown(input, { button: 2 })).toBe(true)
+  })
+})
