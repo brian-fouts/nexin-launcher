@@ -17,6 +17,7 @@ import { clockAt, factor } from "./fangSun";
 import { FangScene, MAP, ground } from "./fangScene";
 import { CMD_KEYS, CMD_TARGET, DRAG_PX, FangSelection, buildingAt, readyCells, siteAt, SITE_WAITS, FANG_GRID, type Cmd } from "./fangSelect";
 import { SelectMarks } from "./fangSelectMarks";
+import { EdgeArrows, drawArrow } from "./fangArrows";
 import { FangSound } from "./fangSound";
 import { controlLine, ritualOddsLine, dayTwoHint, dirWord, enchantLine, evidenceLine, evidenceRows, keepControl, moveMsg, nestBurnLine, nextControl, raidLine, ritualReady, vampireHint } from "./fangCreatures";
 /** The map's nest spots (the Nest tile dims away from them). */
@@ -87,6 +88,9 @@ export default function fang(c: GameCtx): GameClient {
   let en = new Set<number>(); // step 8: enchanted creatures this view may show as such (K2)
   let found: string[] = []; // step 8: the directions of the evidence you found (the day 2 hint)
   const fades = new PlaqueFades();
+  const arrows = new EdgeArrows(); // step 14: home + ally edge arrows (human players)
+  let allies: number[][] = []; // step 14 (FE2): the view's "al", other human heroes [uid, x*10, y*10]
+  const onScreen = (x: number, y: number, w: number, h: number, out: Float64Array) => scene.onScreen(x, y, w, h, out);
   let hintsOn = (() => { try { return !window.localStorage?.getItem(HINTS_DONE); } catch { return true; } })();
   const human = () => isPlayer && me?.side === HUMANS && !!me?.alive;
   // ---------------------------------------------------------------- step 9: select villagers and command them (Bling)
@@ -380,6 +384,7 @@ export default function fang(c: GameCtx): GameClient {
       if (g.bush) { const k = g.bush.join(","); if (k !== bushKey) { bushKey = k; scene.village.setBerries(g.bush); } }
       const ur = unitRows(g.u);
       snaps.push({ u: ur, me: g.me, dr: Array.isArray(g.dr) ? g.dr : [] }, now); // F6 dr: with the rows it names
+      allies = Array.isArray(g.al) ? g.al : [];
       sel.prune(ur); // step 9: fallen or out of view, per server view (never per frame)
       if (human()) { // step 9 (FC7): the Ready tiles, rewritten only when the followers, the selection or a health step change
         const cells = readyCells(me?.fl, ur, sel.ids, ui.atlas);
@@ -491,6 +496,8 @@ export default function fang(c: GameCtx): GameClient {
         fades.update(placePlaques(wants, (x, y) => scene.screenOf(x, y, w, h), w, h), now / 1000, dt);
         for (const it of fades.items(now / 1000)) drawPlaque(g2, it);
       }
+      arrows.update(isPlayer && me?.side === HUMANS, MAP.village, allies, st?.players, onScreen, w, h); // step 14
+      for (let i = 0; i < arrows.arrows.length; i++) drawArrow(g2, arrows.arrows[i], i === 0);
       sound.ensureLoaded(); // the first frame after a click unlocked audio
       const ear = mine ?? steered ?? null; // your own hero / vampire (else the creature you steer, else the camera's point)
       sound.listen(me?.u, me?.side ?? HUMANS, ear ? ear.x : NaN, ear ? ear.y : NaN, w, h);

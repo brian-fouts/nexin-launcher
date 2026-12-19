@@ -1084,6 +1084,10 @@ class Game(BotPlans, BotDay, BotBrains, CreatureRules, Perception, VampireCore, 
                 # step 9 (18f97712): the Ready tiles: own followers in the order they joined, 1 = on a building errand
                 out["me"]["fl"] = [[v.uid, 1 if v.errand else 0] for v in sorted(fol, key=lambda v: v.fol_n)]
                 out["ev"] = self.evidence_rows(self.knowledge(pid))  # step 8 (K2): only the evidence this player found
+                # step 14 (FE2, owner-asked exception to K1): where the other human heroes are, for the edge arrows:
+                # ids + x, y only, to human players only (vampire views never carry it)
+                out["al"] = [[u.uid, round(u.x * 10), round(u.y * 10)] for u in self._players()
+                             if u.side == HUMANS and u.kind == HERO and u.alive and u.uid != me.uid]
             if me.kind == VAMPIRE:  # own vampire only (CL4, SH7): the HUD's status slot reads these server values
                 revealed = any(me.uid in r for r in self.private.values())
                 out["me"]["hidden"] = me.alive and me.light < T_DETECT and not revealed  # art 1.4b draws it darker

@@ -1,0 +1,95 @@
+// Of Fire and Fang feedback 2026-12-19 step 14: edge arrows to the village and allies (planner call 8; cto FE1).
+import { describe, expect, it } from "vitest";
+import { ALLY_COLOURS, ALLY_MAX, ARROW_PX, EdgeArrows, RIM_PX, allyColour, drawArrow, rimArrow, type Arrow } from "./fangArrows";
+import { HUMANS, KIND } from "./fangLogic";
+
+const W = 1280, H = 440;
+const fresh = (): Arrow => ({ on: true, x: 0, y: 0, a: 0, colour: "" });
+/** A flat projection: map metres x 10 = px, the view's centre at map (64, 22); on screen inside the canvas. */
+const proj = (x: number, y: number, w: number, h: number, out: Float64Array) => {
+  out[0] = (x - 64) * 10 + w / 2; out[1] = (y - 22) * 10 + h / 2;
+  return out[0] >= 0 && out[0] <= w && out[1] >= 0 && out[1] <= h;
+};
+const players = [[11, "Ann", HUMANS, KIND.hero], [12, "Vlad", 1, KIND.vampire], [13, "Bo", HUMANS, KIND.hero], [14, "Cy", HUMANS, KIND.hero]];
+
+describe("step 14: arrow placement", () => {
+  it("no arrow while the target is on screen", () => {
+    const a = fresh();
+    expect(rimArrow(640, 200, false, W, H, a)).toBe(false);
+    expect(a.on).toBe(false);
+  });
+  it("off screen: on the rim along the ray from the centre, clamped inside the play view, pointing at it", () => {
+    for (const [sx, sy] of [[5000, 220], [-900, 10], [640, -3000], [2000, 2000], [-1, -1]]) {
+      const a = fresh();
+      expect(rimArrow(sx, sy, false, W, H, a)).toBe(true);
+      expect(a.x).toBeGreaterThanOrEqual(RIM_PX - 1e-6);
+      expect(a.x).toBeLessThanOrEqual(W - RIM_PX + 1e-6);
+      expect(a.y).toBeGreaterThanOrEqual(RIM_PX - 1e-6);
+      expect(a.y).toBeLessThanOrEqual(H - RIM_PX + 1e-6);
+      expect(Math.abs(Math.atan2(sy - H / 2, sx - W / 2) - a.a)).toBeLessThan(1e-9);
+      const onRim = Math.abs(a.x - RIM_PX) < 1e-6 || Math.abs(a.x - (W - RIM_PX)) < 1e-6 || Math.abs(a.y - RIM_PX) < 1e-6 || Math.abs(a.y - (H - RIM_PX)) < 1e-6;
+      expect(onRim).toBe(true);
+    }
+  });
+  it("a point behind the camera points the mirrored way", () => {
+    const a = fresh();
+    rimArrow(W / 2 + 100, H / 2, true, W, H, a);
+    expect(a.x).toBeCloseTo(RIM_PX);
+  });
+});
+
+describe("step 14: the pool (FE1)", () => {
+  it("home + one per ally (max 5) for human players, in the ally's seat colour; none for vampires", () => {
+    const e = new EdgeArrows();
+    const pool = [...e.arrows];
+    expect(pool.length).toBe(1 + ALLY_MAX);
+    const allies = [[13, 3000, 220], [14, 640, 220]]; // Bo far east, Cy on screen
+    e.update(true, { x: 64, y: 300 }, allies, players, proj, W, H);
+    expect(e.arrows[0].on).toBe(true); // the village, far south
+    expect(e.arrows[0].y).toBeCloseTo(H - RIM_PX);
+    expect(e.arrows[1].on).toBe(true);
+    expect(e.arrows[1].colour).toBe(ALLY_COLOURS[1]); // Bo: the second human hero
+    expect(e.arrows[2].on).toBe(false); // Cy is on screen
+    expect(e.arrows.slice(3).every((a) => !a.on)).toBe(true);
+    e.update(true, { x: 64, y: 22 }, allies, players, proj, W, H);
+    expect(e.arrows[0].on).toBe(false); // the village in view
+    expect(e.arrows.every((a, i) => a === pool[i])).toBe(true); // pooled: the same records every frame
+    e.update(false, { x: 64, y: 300 }, allies, players, proj, W, H);
+    expect(e.arrows.every((a) => !a.on)).toBe(true);
+  });
+  it("at most 5 allies are drawn", () => {
+    const e = new EdgeArrows();
+    const many = Array.from({ length: 8 }, (_, i) => [20 + i, 9000, 220]);
+    e.update(true, { x: 64, y: 22 }, many, players, proj, W, H);
+    expect(e.arrows.filter((a) => a.on).length).toBe(ALLY_MAX);
+  });
+  it("seat colours skip vampires and fall back by id", () => {
+    expect(allyColour(11, players)).toBe(ALLY_COLOURS[0]);
+    expect(allyColour(14, players)).toBe(ALLY_COLOURS[2]);
+    expect(allyColour(99, undefined)).toBe(ALLY_COLOURS[99 % ALLY_COLOURS.length]);
+  });
+});
+
+describe("step 14: drawing", () => {
+  const ctx = () => {
+    const calls: string[] = [];
+    const g: any = { lineWidth: 0, globalAlpha: 1, fillStyle: "", strokeStyle: "" };
+    for (const k of ["save", "restore", "translate", "rotate", "beginPath", "moveTo", "lineTo", "closePath", "fill", "stroke"]) g[k] = (...a: number[]) => calls.push(`${k}${a.length ? `(${a.map((n) => Math.round(n)).join(",")})` : ""}`);
+    g.fillText = () => calls.push("TEXT");
+    return { g, calls };
+  };
+  it("no text; home and ally shapes differ; an ally is filled in its colour; nothing drawn when off", () => {
+    const a: Arrow = { on: true, x: RIM_PX, y: 100, a: Math.PI, colour: ALLY_COLOURS[3] };
+    const h = ctx(), y = ctx();
+    drawArrow(h.g, a, true);
+    drawArrow(y.g, a, false);
+    expect(h.calls).not.toContain("TEXT");
+    expect(h.calls.filter((c) => c.startsWith("lineTo")).length).not.toBe(y.calls.filter((c) => c.startsWith("lineTo")).length);
+    expect(y.g.fillStyle).toBe(ALLY_COLOURS[3]);
+    // the shape stays within ARROW_PX of its rim point: never past the play view's edge
+    expect(RIM_PX).toBeGreaterThanOrEqual(ARROW_PX / 2);
+    const off = ctx();
+    drawArrow(off.g, { ...a, on: false }, false);
+    expect(off.calls).toEqual([]);
+  });
+});

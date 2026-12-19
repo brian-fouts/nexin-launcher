@@ -4051,6 +4051,15 @@ footprints and FM5 scenery-table rows are set once; the artist then works on ste
     on the same side (ids + x, y); leak test: vampire views never carry it. Art-director (reviews before deploy):
     bone-on-iron chevrons, 24-32 px, no text; the home arrow has its own shape; ally arrows in that ally's colour;
     arrows clamp to the play-view rectangle, never over the top bar or bottom panel.
+    - **Built (game-dev 2026-12-19).** Reproduced first: a human player had nothing pointing to the fort or to an
+      ally out of sight (allies out of sight are not in the view at all, K1). Server: the view's new `al` field,
+      other living human heroes `[uid, x*10, y*10]`, to human players only (vampires and watchers never carry it).
+      Client `fangArrows.ts`: drawn on the game's own 2D canvas (that canvas is the play view between the top bar and
+      the bottom panel, like the step 7 edge plaques), so no DOM elements; a pool of 1 + 5 records written in place
+      through `scene.onScreen` (no allocation a frame). The home arrow is a bone house shape, an ally's a chevron in
+      a muted seat colour (`ALLY_COLOURS`, by seat among the human heroes in the static `players`; Fang had no
+      player colours before, so the art-director rules on these). 26 px, 24 px in from the edge, no text. Tests:
+      `test_fang_arrows.py` (3), `fangArrows.test.ts`.
 
 ### Done means (verifier, live arcade, one short pass)
 
