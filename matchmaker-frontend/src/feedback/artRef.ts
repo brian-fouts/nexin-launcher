@@ -3,7 +3,7 @@
 // these helpers keep the shape the server accepts. Pure (tested). The result is only ever sent, never rendered as
 // HTML or put in a link (AF8).
 
-export const ART_PAGES = ['menagerie', 'crowd', 'terrain', 'stronghold', 'effects'] as const
+export const ART_PAGES = ['menagerie', 'crowd', 'terrain', 'stronghold', 'effects', 'sounds'] as const
 export type ArtPage = (typeof ART_PAGES)[number]
 export type ArtRef = { page: ArtPage; item: string; view: string }
 

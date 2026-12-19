@@ -72,5 +72,5 @@ export function soundFromQuery(search: string, sounds: Sound[] = SOUNDS): Sound 
 /** The sounds waiting for the owner's OK. */
 export const flaggedSounds = (sounds: Sound[] = SOUNDS): Sound[] => sounds.filter((s) => s.review?.length)
 
-/** What an art feedback on a sound is about. The page id `sounds` joins ART_PAGES in step 4 (the backend accepts it). */
-export const artRef = (s: Pick<Sound, 'id'>): Omit<ArtRef, 'page'> & { page: 'sounds' } => ({ page: 'sounds', item: artItem(s.id), view: '' })
+/** What an art feedback on a sound is about: page `sounds`, the sound id as the item (M4). */
+export const artRef = (s: Pick<Sound, 'id'>): ArtRef & { page: 'sounds' } => ({ page: 'sounds', item: artItem(s.id), view: '' })

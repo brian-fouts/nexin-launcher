@@ -1,0 +1,296 @@
+// @vitest-environment jsdom
+// Sounds page (docs/matchmaker-spec.md §16 step 4, docs/tech/sounds-page.md S1-S4, B1, X1, X2): every game's sounds by
+// game, one shared <audio> that loads nothing until a play, review flags + "To be replaced" tags in the side list,
+// "Could not load" in the row and the stage panel (never over the page).
+// @ts-ignore: a Node builtin (vitest runs in Node)
+import { readFileSync } from 'node:fs'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Sounds from './Sounds'
+import { GAMES, groupByGame, SOUND_HOSTS, SOUNDS, soundUrl, type Sound } from './soundsLogic'
+
+// @ts-ignore: Node global (vitest runs from matchmaker-frontend/)
+const src = (p: string): string => readFileSync(`${process.cwd()}/src/${p}`, 'utf8')
+
+let playResult: () => Promise<void> | undefined
+let play: ReturnType<typeof vi.fn>
+let pause: ReturnType<typeof vi.fn>
+let fetchSpy: ReturnType<typeof vi.fn>
+
+beforeEach(() => {
+  playResult = () => Promise.resolve()
+  play = vi.fn(() => playResult())
+  pause = vi.fn()
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (this: HTMLMediaElement) { return play() as Promise<void> })
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => pause())
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {})
+  fetchSpy = vi.fn(async () => new Response('{}', { status: 404 }))
+  vi.stubGlobal('fetch', fetchSpy)
+  window.history.replaceState(null, '', '/sounds')
+})
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+
+function show(path = '/sounds', props: { sounds?: Sound[] } = {}) {
+  window.history.replaceState(null, '', path)
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(<QueryClientProvider client={qc}><MemoryRouter><Sounds {...props} /></MemoryRouter></QueryClientProvider>)
+}
+const audioEl = (c: HTMLElement) => c.querySelector('audio') as HTMLAudioElement
+const row = (c: HTMLElement, id: string) => c.querySelector(`.mng-side .mng-pick[data-sound="${id}"]`) as HTMLElement
+const bigButton = () => within(screen.getByTestId('snd-panel')).getAllByRole('button')[0]
+const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+
+const flagged = SOUNDS.find((s) => s.review?.length)!
+const replaced = SOUNDS.find((s) => s.replace && !s.review)!
+// a sound whose game has other sounds, so the stage shows them
+const pickable = SOUNDS.find((s) => s.games.length && groupByGame().find((g) => g.game === s.games[0])!.sounds.length > 2)!
+
+describe('lists every game', () => {
+  it('one group per game in order; Checkers says "No sounds yet"; every sound is listed', () => {
+    const { container } = show()
+    const groups = groupByGame()
+    for (const g of groups) {
+      const el = screen.getByTestId(`snd-group-${g.game}`)
+      expect(el.querySelector('h2')!.textContent).toBe(g.game)
+      expect(el.querySelectorAll('.mng-pick').length, g.game).toBe(g.sounds.length)
+      expect(!!within(el).queryByText('No sounds yet'), g.game).toBe(g.sounds.length === 0)
+    }
+    expect(GAMES.every((g) => screen.getByTestId(`snd-group-${g}`))).toBe(true)
+    expect(within(screen.getByTestId('snd-group-Checkers')).getByText('No sounds yet')).toBeTruthy()
+    const ids = new Set([...container.querySelectorAll('.mng-pick')].map((b) => b.getAttribute('data-sound')))
+    expect(ids.size).toBe(SOUNDS.length)
+  })
+})
+
+describe('playback (S1-S4)', () => {
+  it('S1/S2/S3: one <audio preload="none">, no crossorigin, no src and no /sfx/ request on load', () => {
+    const { container } = show()
+    expect(container.querySelectorAll('audio').length).toBe(1)
+    const a = audioEl(container)
+    expect(a.getAttribute('preload')).toBe('none')
+    expect(a.hasAttribute('crossorigin')).toBe(false)
+    expect(a.hasAttribute('src')).toBe(false)
+    expect(container.querySelectorAll('source').length).toBe(0)
+    expect(play).not.toHaveBeenCalled()
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/sfx/'))).toBe(false)
+    expect(src('pages/Sounds.tsx')).not.toMatch(/AudioContext|new Audio\(|fetch\(|crossOrigin|crossorigin=/)
+  })
+
+  it('play sets the src to the sound URL; the button reads Stop; Stop pauses and clears the src', async () => {
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    expect(bigButton().textContent).toContain('Play')
+    expect(bigButton().getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(bigButton())
+    const a = audioEl(container)
+    expect(a.getAttribute('src')).toBe(soundUrl(pickable, window.location))
+    expect(play).toHaveBeenCalledTimes(1)
+    expect(bigButton().textContent).toContain('Stop')
+    expect(bigButton().getAttribute('aria-pressed')).toBe('true')
+    expect(bigButton().classList.contains('on')).toBe(true)
+    fireEvent.click(bigButton())
+    expect(pause).toHaveBeenCalled()
+    expect(a.hasAttribute('src')).toBe(false)
+    expect(bigButton().textContent).toContain('Play')
+    await flush()
+  })
+
+  it('a second play stops the first and plays the new one', async () => {
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    fireEvent.click(bigButton())
+    const other = container.querySelector('.snd-others button') as HTMLButtonElement
+    const otherId = other.getAttribute('data-sound')!
+    pause.mockClear()
+    fireEvent.click(other)
+    const a = audioEl(container)
+    expect(pause).toHaveBeenCalled()
+    expect(a.getAttribute('src')).toBe(soundUrl(SOUNDS.find((s) => s.id === otherId)!, window.location))
+    expect(bigButton().textContent).toContain('Play')
+    expect(other.getAttribute('aria-pressed')).toBe('true')
+    await flush()
+  })
+
+  it('the end of the sound clears the src; leaving the page too', async () => {
+    const { container, unmount } = show(`/sounds?sound=${pickable.id}`)
+    const a = audioEl(container)
+    fireEvent.click(bigButton())
+    fireEvent(a, new Event('ended'))
+    expect(a.hasAttribute('src')).toBe(false)
+    expect(bigButton().textContent).toContain('Play')
+    fireEvent.click(bigButton())
+    expect(a.hasAttribute('src')).toBe(true)
+    pause.mockClear()
+    unmount()
+    expect(pause).toHaveBeenCalled()
+    expect(a.hasAttribute('src')).toBe(false)
+    await flush()
+  })
+
+  it('S4: an error event says "Could not load" in that row and the stage panel only, never over the page', async () => {
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    fireEvent.click(bigButton())
+    fireEvent(audioEl(container), new Event('error'))
+    const msgs = screen.getAllByText('Could not load')
+    for (const m of msgs) expect(m.closest('.snd-panel, .mng-pick')).toBeTruthy()
+    expect(within(screen.getByTestId('snd-panel')).getByText('Could not load')).toBeTruthy()
+    expect(within(row(container, pickable.id)).getByText('Could not load')).toBeTruthy()
+    const otherRows = [...container.querySelectorAll('.mng-side .mng-pick')].filter((b) => b.getAttribute('data-sound') !== pickable.id)
+    expect(otherRows.some((b) => b.textContent!.includes('Could not load'))).toBe(false)
+    expect(audioEl(container).hasAttribute('src')).toBe(false)
+    expect(bigButton().textContent).toContain('Play')
+    // a new play clears the mark
+    fireEvent.click(bigButton())
+    expect(screen.queryAllByText('Could not load').length).toBe(0)
+    await flush()
+  })
+
+  it('S4: a rejected play() (autoplay blocked) marks only that sound, no unhandled rejection', async () => {
+    const unhandled = vi.fn()
+    // @ts-ignore: Node global
+    process.on('unhandledRejection', unhandled)
+    playResult = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    fireEvent.click(bigButton())
+    await flush()
+    expect(within(row(container, pickable.id)).getByText('Could not load')).toBeTruthy()
+    expect(within(screen.getByTestId('snd-panel')).getByText('Could not load')).toBeTruthy()
+    await flush()
+    // @ts-ignore: Node global
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it('a play cut short by a second play (its promise rejects) does not mark it', async () => {
+    let reject!: (e: unknown) => void
+    playResult = () => new Promise((_, r) => { reject = r })
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    fireEvent.click(bigButton())
+    const first = reject
+    playResult = () => Promise.resolve()
+    fireEvent.click(container.querySelector('.snd-others button')!)
+    first(new DOMException('interrupted', 'AbortError'))
+    await flush()
+    expect(screen.queryAllByText('Could not load').length).toBe(0)
+  })
+})
+
+describe('review flags and "To be replaced"', () => {
+  it('a flagged row shows Review + its bullets in the side list; the title line has the flag first', () => {
+    const { container } = show(`/sounds?sound=${flagged.id}`)
+    const r = row(container, flagged.id)
+    expect(r.querySelector('em.mng-flag')!.textContent).toBe('Review')
+    expect([...r.querySelectorAll('ul.mng-review li')].map((li) => li.textContent)).toEqual(flagged.review)
+    const title = screen.getByTestId('mng-title')
+    expect(title.firstElementChild!.classList.contains('mng-flag')).toBe(true)
+    expect(title.textContent).toContain(flagged.name)
+    expect(title.textContent).toContain(flagged.usedFor)
+  })
+
+  it('removing review removes the flag and the bullets', () => {
+    const { container } = show(`/sounds?sound=${flagged.id}`, { sounds: SOUNDS.map((s) => ({ ...s, review: undefined })) })
+    expect(container.querySelectorAll('.mng-flag').length).toBe(0)
+    expect(container.querySelectorAll('ul.mng-review').length).toBe(0)
+  })
+
+  it('a to-be-replaced row has its own .mng-replace tag (not the Review flag); the stage shows the reason', () => {
+    const { container } = show(`/sounds?sound=${replaced.id}`)
+    const tag = row(container, replaced.id).querySelector('.mng-replace')!
+    expect(tag.textContent).toBe('To be replaced')
+    expect(tag.classList.contains('mng-flag')).toBe(false)
+    expect(row(container, replaced.id).querySelector('.mng-flag')).toBeNull()
+    expect(within(screen.getByTestId('snd-panel')).getByText(replaced.replace!)).toBeTruthy()
+    const css = src('pages/menagerie.css')
+    const rule = (sel: string) => (css.match(new RegExp(`\\n\\${sel} \\{([^}]*)\\}`)) ?? [])[1] ?? ''
+    expect(rule('.mng-replace')).toMatch(/background/)
+    expect(rule('.mng-replace')).not.toBe(rule('.mng-flag'))
+    expect(rule('.mng-replace')).not.toMatch(/var\(--warning\)/)
+  })
+})
+
+describe('layout', () => {
+  it('mng header with h1 "Sounds" and a next-page link; stage = title line, then the panel', () => {
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    const h1 = container.querySelector('.mng-head h1')!
+    expect(h1.firstChild!.textContent!.trim()).toBe('Sounds')
+    expect(h1.querySelector('a.mng-link')!.textContent).toMatch(/→$/)
+    const stage = container.querySelector('.mng-body > section.mng-stage')!
+    expect(stage.children[0].getAttribute('data-testid')).toBe('mng-title')
+    expect(stage.children[1].getAttribute('data-testid')).toBe('snd-panel')
+  })
+
+  it('the panel: big play button, games, use, source; then the game\'s other sounds (never empty)', () => {
+    const { container } = show(`/sounds?sound=${pickable.id}`)
+    const panel = screen.getByTestId('snd-panel')
+    expect(bigButton().classList.contains('snd-play')).toBe(true)
+    const text = panel.textContent!
+    for (const t of [pickable.games.join(', '), pickable.usedFor, pickable.source]) expect(text).toContain(t)
+    const game = pickable.games[0]
+    const others = groupByGame().find((g) => g.game === game)!.sounds.filter((s) => s.id !== pickable.id)
+    const minis = [...container.querySelectorAll('.snd-others button')].map((b) => b.getAttribute('data-sound'))
+    expect(minis).toEqual(others.map((s) => s.id))
+    expect(within(panel).getByText(`More from ${game}`)).toBeTruthy()
+  })
+
+  it('picking a row in another game shows that game\'s other sounds and puts ?sound= in the address', () => {
+    const { container } = show()
+    const g = groupByGame().find((x) => x.sounds.length > 1 && x.game !== groupByGame()[0].game)!
+    const s = g.sounds[1]
+    fireEvent.click(screen.getByTestId(`snd-group-${g.game}`).querySelector(`.mng-pick[data-sound="${s.id}"]`)!)
+    expect(screen.getByTestId('mng-title').textContent).toContain(s.name)
+    expect(within(screen.getByTestId('snd-panel')).getByText(`More from ${g.game}`)).toBeTruthy()
+    expect(container.querySelectorAll('.snd-others button').length).toBe(g.sounds.length - 1)
+    expect(window.location.search).toBe(`?sound=${encodeURIComponent(s.id)}`)
+  })
+
+  it('nothing is drawn over the stage: no overlay elements, no absolute/fixed Sounds styles', () => {
+    const { container } = show()
+    expect(container.querySelector('.mng-loading, .mng-hint, .mng-view')).toBeNull()
+    const css = src('pages/menagerie.css')
+    const rules = css.match(/\n\.(snd-[\w-]+|mng-replace)[^{]*\{[^}]*\}/g) ?? []
+    expect(rules.length).toBeGreaterThan(3)
+    for (const r of rules) expect(r).not.toMatch(/position:\s*(absolute|fixed)/)
+  })
+
+  it('"Feedback on this" sits at the bottom of the side column and is about the picked sound', () => {
+    show(`/sounds?sound=${flagged.id}`)
+    const block = screen.getByTestId('art-feedback')
+    expect(block.parentElement!.matches('.mng-body > aside.mng-side')).toBe(true)
+    expect(block.parentElement!.lastElementChild).toBe(block)
+  })
+})
+
+describe('deep links and hosts (X1, X2)', () => {
+  it('?sound= opens a catalogue id; an unknown or hostile id opens the default', () => {
+    show(`/sounds?sound=${replaced.id}`)
+    expect(screen.getByTestId('mng-title').textContent).toContain(replaced.name)
+    cleanup()
+    const first = groupByGame().find((g) => g.sounds.length)!.sounds[0]
+    for (const q of ['nope', '<img src=x onerror=alert(1)>', 'arcade.anvil.mp3']) {
+      const { container } = show(`/sounds?sound=${encodeURIComponent(q)}`)
+      expect(screen.getByTestId('mng-title').textContent).toContain(first.name)
+      expect(container.querySelector('img')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('every sound URL points at one of the three game hosts, live and local', () => {
+    const live = new Set(Object.values(SOUND_HOSTS).map((h) => `${h.sub}.loki-console.com`))
+    const local = new Set(Object.values(SOUND_HOSTS).map((h) => `localhost:${h.devPort}`))
+    for (const s of SOUNDS) {
+      expect(live.has(new URL(soundUrl(s, { protocol: 'https:', hostname: 'matchmaker.loki-console.com' })).host), s.id).toBe(true)
+      expect(local.has(new URL(soundUrl(s, { protocol: 'http:', hostname: 'localhost' })).host), s.id).toBe(true)
+    }
+  })
+})
+
+describe('route (B1)', () => {
+  it('Sounds is a lazy route right after Effects in the nav', () => {
+    const app = src('App.tsx')
+    expect(app).toMatch(/const Sounds = lazy\(\(\) => import\('\.\/pages\/Sounds'\)\)/)
+    expect(app).not.toMatch(/import Sounds from/)
+    expect(app).toMatch(/path="\/sounds"/)
+    expect(app.indexOf("label: 'Sounds'")).toBeGreaterThan(app.indexOf("label: 'Effects'"))
+    expect(app.indexOf("label: 'Sounds'")).toBeLessThan(app.indexOf("label: 'Credits'"))
+  })
+})

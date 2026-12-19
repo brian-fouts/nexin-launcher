@@ -12,8 +12,9 @@ import { PIECES } from './terrainLogic'
 import { FRAMES } from './terrainFrames'
 import { BUILDINGS } from './strongholdLogic'
 import { EFFECTS } from './effectsLogic'
+import { SOUNDS } from './soundsLogic'
 
-const NOTES: [string, string[] | undefined][] = [...ALL, ...PIECES, ...FRAMES, ...BUILDINGS, ...EFFECTS].map((x) => [x.id, x.review])
+const NOTES: [string, string[] | undefined][] = [...ALL, ...PIECES, ...FRAMES, ...BUILDINGS, ...EFFECTS, ...SOUNDS].map((x) => [x.id, x.review])
 
 describe('review notes are plain bullets for a human', () => {
   it('every flagged item has a list of short bullets', () => {

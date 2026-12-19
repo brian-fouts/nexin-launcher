@@ -1,6 +1,6 @@
 // What an art feedback says it is about (§12b, AF3): the server's shapes, defaults left out, one artRef per page.
 import { describe, expect, it } from 'vitest'
-import { ART_VIEW_MAX, artItem, artView } from './artRef'
+import { ART_PAGES, ART_VIEW_MAX, artItem, artView } from './artRef'
 import { feedbackInput } from './feedbackLogic'
 import { ALL, PLAYER_COLORS, artRef as menagerieRef } from '../pages/menagerieLogic'
 import { CHARACTERS } from '../pages/menagerieLogic'
@@ -9,6 +9,7 @@ import { PIECES } from '../pages/terrainLogic'
 import { FRAMES, artRef as terrainRef } from '../pages/terrainFrames'
 import { BUILDINGS, artRef as strongholdRef } from '../pages/strongholdLogic'
 import { EFFECTS, artRef as effectsRef } from '../pages/effectsLogic'
+import { SOUNDS, artRef as soundsRef } from '../pages/soundsLogic'
 
 // the server's checks (tech/player-feedback.md AF3)
 const ITEM = /^[a-z0-9][a-z0-9._:-]{0,63}$/
@@ -86,8 +87,14 @@ describe('artRef per page', () => {
   it('Effects: the effect id', () => {
     expect(effectsRef(EFFECTS[0])).toEqual({ page: 'effects', item: EFFECTS[0].id, view: '' })
   })
+  it('Sounds: page sounds (an accepted art page), the sound id as the item (M4)', () => {
+    expect(ART_PAGES).toContain('sounds')
+    expect(soundsRef(SOUNDS[0])).toEqual({ page: 'sounds', item: SOUNDS[0].id, view: '' })
+    const r = soundsRef(SOUNDS[0])
+    expect(feedbackInput('art', 'too loud', 'T', 'G', r)).toMatchObject({ kind: 'art', art_page: 'sounds', art_item: SOUNDS[0].id })
+  })
   it('every item id on the art pages is sent as is (already in the server charset)', () => {
-    for (const x of [...ALL, ...crowdRoster(CHARACTERS), ...PIECES, ...FRAMES, ...BUILDINGS, ...EFFECTS]) {
+    for (const x of [...ALL, ...crowdRoster(CHARACTERS), ...PIECES, ...FRAMES, ...BUILDINGS, ...EFFECTS, ...SOUNDS]) {
       expect(artItem(x.id), x.id).toBe(x.id)
     }
   })

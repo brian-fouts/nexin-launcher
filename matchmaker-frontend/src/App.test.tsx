@@ -14,7 +14,7 @@ vi.mock('./preload', () => ({ startPreloading: () => () => {} }))
 // vitest runs from matchmaker-frontend/ (import.meta.url isn't a file path under jsdom; CSS imports are stubbed)
 // @ts-ignore: Node global
 const css: string = readFileSync(`${process.cwd()}/src/index.css`, 'utf8')
-const LABELS = ['Games', 'API Health', 'Menagerie', 'Stronghold', 'Terrain', 'Effects', 'Credits', 'LFG', "What's next", 'Feedback']
+const LABELS = ['Games', 'API Health', 'Menagerie', 'Stronghold', 'Terrain', 'Effects', 'Sounds', 'Credits', 'LFG', "What's next", 'Feedback']
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))

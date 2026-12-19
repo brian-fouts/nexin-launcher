@@ -1,0 +1,128 @@
+// Sounds: every sound our games can make, grouped by game, to hear and review (docs/matchmaker-spec.md §16,
+// docs/tech/sounds-page.md). DOM only, no render loop (B3). Playback (S1-S4): one shared <audio preload="none">, no
+// crossorigin, no Web Audio, no fetch; nothing is requested until a play; end, a second play or leaving the page pauses
+// and clears src. A failed load says "Could not load" in that row and the stage panel, never over the page.
+import { useEffect, useRef, useState } from 'react'
+import { artRef, GAMES, groupByGame, soundFromQuery, SOUNDS, soundUrl, UNUSED_GROUP, type Sound } from './soundsLogic'
+import './menagerie.css'
+import { ReviewNote, reviewTip } from './ReviewNote'
+import ArtFeedback from '../feedback/ArtFeedback'
+
+const NOT_LOADED = 'Could not load'
+
+/** The page's sounds, as props so tests can pass their own (flag on/off). */
+export default function Sounds({ sounds = SOUNDS, games = GAMES }: { sounds?: Sound[]; games?: string[] }) {
+  const groups = groupByGame(sounds, games)
+  const [sound, setSound] = useState<Sound>(() => soundFromQuery(window.location.search, sounds) ?? groups.find((g) => g.sounds.length)!.sounds[0])
+  const [game, setGame] = useState<string>(() => sound.games[0] ?? UNUSED_GROUP)
+  const [playing, setPlaying] = useState<string | null>(null)
+  const [failed, setFailed] = useState<ReadonlySet<string>>(() => new Set())
+  const audio = useRef<HTMLAudioElement>(null)
+  const current = useRef<string | null>(null)
+
+  function clear(a = audio.current) {
+    current.current = null
+    if (!a) return
+    a.pause()
+    if (a.hasAttribute('src')) { a.removeAttribute('src'); a.load() }
+  }
+  function stop() { clear(); setPlaying(null) }
+  function fail(id: string) {
+    if (current.current !== id) return // an old play: its stop already cleared it
+    stop()
+    setFailed((f) => new Set(f).add(id))
+  }
+
+  function play(s: Sound) {
+    const a = audio.current
+    if (!a) return
+    const again = current.current === s.id
+    clear()
+    if (again) { setPlaying(null); return }
+    current.current = s.id
+    setPlaying(s.id)
+    setFailed((f) => { if (!f.has(s.id)) return f; const n = new Set(f); n.delete(s.id); return n })
+    a.src = soundUrl(s, window.location)
+    try {
+      const p = a.play()
+      if (p && typeof p.catch === 'function') p.catch(() => fail(s.id))
+    } catch { fail(s.id) }
+  }
+
+  // leaving the page stops the sound and its download (the ref is already detached when this runs: keep the element)
+  useEffect(() => {
+    const a = audio.current
+    return () => clear(a)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  function pick(s: Sound, g: string) {
+    setSound(s)
+    setGame(g)
+    window.history.replaceState(null, '', `${window.location.pathname}?sound=${encodeURIComponent(s.id)}`)
+  }
+
+  const others = (groups.find((g) => g.game === game)?.sounds ?? []).filter((s) => s.id !== sound.id)
+  const on = playing === sound.id
+
+  return (
+    <div className="mng">
+      <div className="mng-head">
+        <h1>Sounds <a className="mng-link" href="/menagerie">Menagerie →</a></h1>
+        <p>Every sound our games can make, by game. Pick one and press play.</p>
+      </div>
+      <div className="mng-body">
+        <aside className="mng-side">
+          <div className="mng-list">
+            {groups.map((g) => (
+              <div key={g.game} className="mng-group" data-testid={`snd-group-${g.game}`}>
+                <h2>{g.game}</h2>
+                {g.sounds.length === 0 && <p className="snd-none">No sounds yet</p>}
+                {g.sounds.map((s) => (
+                  <button key={s.id} className={'mng-pick' + (s.id === sound.id ? ' on' : '')} data-sound={s.id} onClick={() => pick(s, g.game)}>
+                    <span>{s.name}{s.review?.length ? <em className="mng-flag">Review</em> : null}{s.replace && <em className="mng-replace">To be replaced</em>}</span>
+                    <small>{s.usedFor}</small>
+                    {failed.has(s.id) && <small className="snd-err">{NOT_LOADED}</small>}
+                    <ReviewNote review={s.review} />
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+          <ArtFeedback item={sound.id} name={sound.name} artRef={() => artRef(sound)} />
+        </aside>
+        <section className="mng-stage">
+          <div className="mng-title" data-testid="mng-title" title={reviewTip(sound.review, 'Review: ')}>
+            {sound.review?.length ? <em className="mng-flag mng-flag-first">Review</em> : null}<b>{sound.name}</b> · <span>{sound.usedFor}</span>
+          </div>
+          <div className="snd-panel" data-testid="snd-panel">
+            <button type="button" className={'snd-play' + (on ? ' on' : '')} aria-pressed={on} onClick={() => play(sound)}>
+              {on ? '■ Stop' : '▶ Play'}
+            </button>
+            {failed.has(sound.id) && <p className="snd-err" role="status">{NOT_LOADED}</p>}
+            <dl className="snd-facts">
+              <dt>Games</dt><dd>{sound.games.length ? sound.games.join(', ') : UNUSED_GROUP}</dd>
+              <dt>Used for</dt><dd>{sound.usedFor}</dd>
+              <dt>Source</dt><dd>{sound.source}</dd>
+              {sound.replace && <><dt>To be replaced</dt><dd className="snd-reason">{sound.replace}</dd></>}
+            </dl>
+            <div className="snd-others">
+              <h2>More from {game}</h2>
+              {others.length === 0 && <p className="snd-none">No other sounds here</p>}
+              <div className="mng-buttons">
+                {others.map((s) => (
+                  <button key={s.id} type="button" data-sound={s.id} aria-pressed={playing === s.id}
+                    className={'mng-btn snd-mini' + (playing === s.id ? ' on' : '') + (failed.has(s.id) ? ' failed' : '')}
+                    title={failed.has(s.id) ? NOT_LOADED : s.usedFor} onClick={() => play(s)}>
+                    {playing === s.id ? '■' : '▶'} {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <audio ref={audio} preload="none" onEnded={stop} onError={() => { if (current.current) fail(current.current) }} />
+    </div>
+  )
+}

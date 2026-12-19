@@ -18,6 +18,7 @@ import Crowd from './Crowd'
 import Terrain from './Terrain'
 import Stronghold from './Stronghold'
 import Effects from './Effects'
+import Sounds from './Sounds'
 
 beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('/identity/me')
@@ -39,6 +40,7 @@ const SIDE_PAGES: [string, () => React.ReactElement, string][] = [
   ['Terrain', Terrain, '/terrain'],
   ['Stronghold', Stronghold, '/stronghold'],
   ['Effects', Effects, '/effects'],
+  ['Sounds', () => <Sounds />, '/sounds'],
 ]
 
 describe('Feedback on this: where it sits', () => {

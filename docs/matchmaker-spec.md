@@ -1265,6 +1265,9 @@ columns, Tower Defense recipes, final live review. What's next bullet (Nexin) "S
    distinct classes, "Could not load" lands in the stage panel/row and nothing is positioned over the stage,
    play/stop button label and state switch. Check B1/B2 sizes in the build output. Move "Sounds page to hear and review" to Nexin `new` under the deploy date in `updatesData.ts`
    (+ its test). Deploy matchmaker-frontend (after step 2).
+   *Done 2026-12-19 (game-dev): `pages/Sounds.tsx` (lazy `/sounds`, nav after Effects, next-page link "Menagerie →"),
+   `.mng-replace` + `.snd-*` styles in menagerie.css, `ART_PAGES` += `sounds`, `Sounds.test.tsx`. The 30 Fang `ff_*`
+   sounds keep their `review:` flags (live check sees a real flag). What's new moved. Deploy pending (deployer).*
 5. **art-director, -: live review of /sounds.** On the verifier's live screenshots of /sounds next to Effects and
    Menagerie: same `mng` header (h1 + next-page link), stage filled, Review flag and "To be replaced" tag in the side
    list and distinct, nothing over the stage, play/stop state readable. Fixes go back to game-dev (step 4 again).

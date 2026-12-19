@@ -24,6 +24,7 @@ const Crowd = lazy(() => import('./pages/Crowd'))
 const Terrain = lazy(() => import('./pages/Terrain'))
 const Stronghold = lazy(() => import('./pages/Stronghold'))
 const Effects = lazy(() => import('./pages/Effects'))
+const Sounds = lazy(() => import('./pages/Sounds'))
 
 const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'launcher', path: '/', label: 'Games', icon: '⬡' },
@@ -32,6 +33,7 @@ const navItems: { id: string; path: string; label: string; icon: string }[] = [
   { id: 'stronghold', path: '/stronghold', label: 'Stronghold', icon: '♜' },
   { id: 'terrain', path: '/terrain', label: 'Terrain', icon: '⛰' },
   { id: 'effects', path: '/effects', label: 'Effects', icon: '✺' },
+  { id: 'sounds', path: '/sounds', label: 'Sounds', icon: '♫' },
   { id: 'credits', path: '/credits', label: 'Credits', icon: '✦' },
   { id: 'lfg', path: '/lfg', label: 'LFG', icon: '⚡' },
   { id: 'rsvps', path: '/lfg/my-rsvps', label: 'My RSVPs', icon: '◈' },
@@ -292,6 +294,7 @@ function App() {
             <Route path="/credits" element={<Suspense fallback={<p>Loading…</p>}><Credits /></Suspense>} />
             <Route path="/crowd" element={<Suspense fallback={<p>Loading…</p>}><Crowd /></Suspense>} />
             <Route path="/effects" element={<Suspense fallback={<p>Loading…</p>}><Effects /></Suspense>} />
+            <Route path="/sounds" element={<Suspense fallback={<p>Loading…</p>}><Sounds /></Suspense>} />
             <Route path="/terrain/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Terrain /></Suspense>} />
             <Route path="/stronghold/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Stronghold /></Suspense>} />
             <Route path="/menagerie/:pick?" element={<Suspense fallback={<p>Loading…</p>}><Menagerie /></Suspense>} />
