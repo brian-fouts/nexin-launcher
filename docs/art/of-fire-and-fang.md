@@ -2400,6 +2400,28 @@ side/front/game. Evidence: `/Users/bfouts/nexin-review/f2b-soldier/ad-review-r4/
 - Note for the owner check, not a fix: in the walk, the axe swings out about 45 deg ahead of the thigh at 0.80 and
   1.93 s. If the owner calls it loose, cap it like the run.
 
+**F2b owner-fix ruling (art-director, 2026-12-19, 30f23233, stage v35): axe PASS (pending owner motion check), pike
+thrust FAIL fix=artist.** Local build of origin/main with `stage33-mm`, muted Chrome, art-motion on
+`fang-soldier-axe` and `fang-soldier-pike`, every button, side/front/game. Evidence:
+`/Users/bfouts/nexin-review/f2b-soldier/ad-review-r5/` (`zoom-axe-head.png`, `pike-full.png`, `zoom-pike-side.png`).
+- **Battle axe: PASS.** A slim bearded head with a curved edge on a long war haft: a weapon, not a felling axe
+  (`zoom-axe-head.png`). It reads at idle, walk and chop. The chop is unchanged from round 4 and still passes;
+  the new head never clips the body. Flag text: "slower, heavier overhead chop" is true of the round-4 clip, so it
+  stays.
+- **Pike thrust: FAIL on travel.** The overhead look is gone: the shaft stays level at hip height, the rear hand is
+  at the hip, the front hand along the shaft, and the front foot steps in a little. But from the lowered guard
+  (0.13 s) to contact (0.43 s) the head moves only about 0.65 m (shaft butt measured against his 1.8 m height,
+  `pike-full.png`), then back.
+  - The brief asks for pike head travel of at least 1.5 m. At the game camera it reads as a nudge of a pole held
+    still, not a thrust.
+  - Fix:
+    - Chamber at 0.15-0.2 s: rear hand drawn back behind the hip, the head about 1.5 m behind its contact
+      position, the shaft level (1.0-1.2 m high) as now.
+    - Then drive forward on the step to contact at 0.43 s, keeping the 2.94 m reach. The rear arm extends
+      forward, the torso turns into the thrust, and the front foot lands at contact.
+    - Recover to the guard by 1.0 s. Keep the tip below shoulder height throughout.
+  - The pike flag lines ("level from the hip", "rear hand by the hip", "front foot steps in") are true and stay.
+
 **Built (F2b round 4, artist, 2026-12-19, stage v32; not pinned).** Renders from the local page (art-motion.py):
 `/Users/bfouts/nexin-review/f2b-soldier/v32/{bow,sword,axe}/{side,front,game}/`.
 - Axe chop: re-keyed on one overhead arc.
