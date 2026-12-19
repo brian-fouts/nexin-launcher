@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { createAnimal, type Animal, type Quality } from 'procedural-animals'
+import { installDrop } from './fangBeastClips'
 import { CAMERA_DIR, DEMO, PLAYER_COLORS, bodyUrl, characterDetail, characterUrl, defaultGait, demoAt, driftShare, frameDt, easeDrift, focusOf, reachFit, reviewOffset, type Creature, type ReviewView } from './menagerieLogic'
 import { CharacterActor, holdsPose } from './menagerieCharacter'
 import { WagonActor } from './menagerieWagon'
@@ -18,6 +19,8 @@ import { Beast, type BeastLook } from './fangBeasts'
 type Actor = Animal | CharacterActor | WagonActor
 const isCharacter = (a: Actor): a is CharacterActor => a instanceof CharacterActor
 /** Where an actor is headed (radians; 0 faces +z). */
+/** A library creature with the graph's `drop` (AS5 T1) when its species rears. */
+const installDropOn = (a: Animal) => { installDrop(a); return a }
 const headingOf = (a: Actor) => (a as { headingNow?: number }).headingNow ?? 0
 
 const CIRCLE = 9 // metres: the path the animal walks around
@@ -136,7 +139,7 @@ export class MenagerieScene {
         ? await CharacterActor.load(characterUrl(c.model, characterDetail(side || quality === 'low' ? 'low' : 'high')), start, c.prop, c.moves, { height: c.height, breath: c.breath, flies: c.flies, tint: c.tint, weapon: c.weapon, dye: c.colors ? this.color : undefined, march: MARCH_LOOKS[c.model] })
         : c.beast
         ? (beast = await Beast.create(c.beast, { position: start, heading: 0 })).animal
-        : await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 })
+        : installDropOn(await createAnimal(c.species, { seed: c.seed, variant: c.variant, overrides: c.overrides, quality, onProgress, position: start, heading: 0 }))
       if (side && c.model && isCharacter(x)) {
         dressLevel(x.object, c.model, lvl)
         const look = levelLook(c.model, lvl, c.flies)

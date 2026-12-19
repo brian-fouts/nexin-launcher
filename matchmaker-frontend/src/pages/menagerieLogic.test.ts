@@ -32,8 +32,8 @@ describe('menagerie', () => {
     // owner 2026-12-13: everything approved; since 2026-12-14 the archer's new arrow waits (heroes' idle OK'd 2026-12-14),
     // and the Gunner's die hip strings (open-work 2026-12-14 step 12)
     // and Of Fire and Fang's look checkpoint (plan v1 step 4a, 2026-12-16): its vampire and the red deer; the boar's new
-    // side-lying poses (art-director round 4, 2026-12-18)
-    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
+    // side-lying poses (art-director round 4, 2026-12-18); the bear's drop and get-up (AS5, 2026-12-19)
+    expect(ALL.filter((c) => c.review).map((c) => c.id).sort()).toEqual(['archer', 'fang-bear', 'fang-boar', 'fang-hero', 'fang-soldier-axe', 'fang-soldier-pike', 'fang-vampire-s3', 'fang-wolf', 'fang-worker', 'fang-worker-girl', 'fang-worker-recast', 'gunner', 'red-deer', 'red-deer-hind'])
     expect(ALL.find((c) => c.id === 'gunner')!.review!.join(' ')).toMatch(/hip strings/)
     expect(search(ALL, 'hip strings').map((c) => c.id)).toEqual(['gunner']) // the bullets are searched too
     expect(search(ALL, 'qwertyzz')).toEqual([])
@@ -63,13 +63,13 @@ describe('menagerie', () => {
   it('only beasts the owner allows (each has an attack animation); the boar only as Of Fire and Fang\'s creature', () => {
     for (const c of ALL) if (!c.model && !c.vehicle) expect(['rat', 'spider', 'wolf', 'bear', 'snake', ...(c.beast ? ['boar'] : [])]).toContain(c.species)
   })
-  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear owner-OK, wolf flagged, boar owner-OK but for its new lying poses', () => {
+  it('Of Fire and Fang creatures: bear, boar and wolf each its own beast; bear and boar owner-OK but for their new transitions, wolf flagged', () => {
     for (const k of ['bear', 'boar', 'wolf'] as const) {
       const c = ALL.find((x) => x.id === `fang-${k}`)!
       expect(c.beast).toBe(k)
       expect(c.species).toBe(k)
-      if (k === 'boar') expect(c.review).toEqual(['Lie, Sleep and Get up now on its side']) // owner OK 2026-12-18 but for these
-      else if (k === 'bear') expect(c.review).toBeUndefined() // owner OK 2026-12-19
+      if (k === 'boar') expect(c.review).toEqual(['Lie, Sleep and Get up now on its side', expect.stringMatching(/Get up \(roll\)/)]) // owner OK 2026-12-18 but for these
+      else if (k === 'bear') expect(c.review).toEqual([expect.stringMatching(/Drop to all fours/), expect.stringMatching(/Get up \(roll\)/)]) // owner OK 2026-12-19 but for AS5
       else expect(c.review!.join(' ')).toMatch(/Enchanted/)
     }
   })

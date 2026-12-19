@@ -15,6 +15,11 @@
 //   and across to alternating sides, the wolf rears and bites at a human's throat height. Nothing travels.
 // - the jaw is held shut on the dead (the wolf's death left its lips drawn back over the teeth): `installDie` sets the
 //   jaw bone to its rest place on the head once the creature is dead.
+// - transitions (AS5, art brief "### AS transitions"; owner 2026-12-19: "stand up on hind legs to gallop.. this isn't how
+//   bears walk"): the animation graph's `via` clips, as library one-shots on the creature's own rig (`VIA`): `drop`
+//   (T1: from the rear on its hind legs down onto all fours, any species with the library's `standup`) and `getup`
+//   (T2: from lying on its side: roll to belly down, forelegs push, then the hind legs; replaces the posture fade). The
+//   deer's `graze-up` (T6) is cut from its own GLB graze clip (`CUT_CLIPS`, `withCutClips`): no new file.
 import * as THREE from 'three'
 import type { Animal } from 'procedural-animals'
 
@@ -156,9 +161,13 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const jawShut = JAW_SHUT[kind] ? new THREE.Matrix4().makeRotationX(JAW_SHUT[kind]) : null
   const torso = torsoPoints(animal), head = torsoPoints(animal, HEAD_BONES)
   const update = a.update.bind(a)
-  lieOnSide(animal, kind)
+  const L = fullLayer(animal)
+  const G = getupState()
+  lieOnSide(animal, kind, G)
+  installGetup(animal, kind)
   if (lie) { lie.head.value.copy(headSphere(animal)); const c = MOUTH_ALIVE[kind]; if (c) lie.colour.value.set(...c) }
   a.update = (dt: number) => {
+    driveGetup(L, G, dt)
     const dead = animal.state.action === 'death' || animal.state.posture === 'dead'
     st.dead = dead
     // dead: the slack timer; alive: the roll's weight (settled on the ground and legs laid as it rolls onto its side; belly
@@ -176,6 +185,8 @@ export function installDie(animal: Animal, kind: ClipKind, ground: (x: number, z
   const render = a.render.update.bind(a.render)
   a.render.update = () => {
     if (st.fresh && st.w > 0) { settle(animal, torso, st.w, ground); liftHead(animal, head, ground); if (st.legW > 0) layLegs(animal, kind, chains, st.dead ? st.t : 0, st.legW, ground) }
+    // getting up, no leg goes through the ground (the ground-side legs swing under the rolling body)
+    if (st.fresh && G.on) groundLegs(animal, kind, chains, ground)
     // mouth shut, lips over the teeth (ruling: the dead wolf showed teeth and red gums): the jaw sits at rest on the head
     // (a little past it on the wolf, whose lips part at rest), and the upper neck follows the head so the limp neck bend
     // no longer stretches the cheeks back off the gums
@@ -235,7 +246,7 @@ type LiePose = Record<string, unknown>
 /** The lying posture's own fold springs (front / hind fold progress, their speeds, its clock). */
 const FOLD_STATE = ['kF', 'kH', 'vF', 'vH', 'tk', 'reached'] as const
 const clonePose = (P: LiePose): LiePose => ({ ...P, legs: (P.legs as object[]).map((l) => ({ ...l })) })
-function lieOnSide(animal: Animal, kind: ClipKind) {
+function lieOnSide(animal: Animal, kind: ClipKind, G: GetupState) {
   const L = layerOf(animal)
   const death = L?.postureDefs?.death
   if (!death || LYING.some((n) => !L.postureDefs[n])) throw new Error('fangBeastClips: the library has no lie / sleep / death posture')
@@ -246,9 +257,10 @@ function lieOnSide(animal: Animal, kind: ClipKind) {
   const onSide = (P: LiePose, w: number) => {
     const base = BASES.get(P)
     if (!base) return
-    const r = rollWeight(w), sgn = Math.sign(base.roll) || 1
+    const r = rollWeight(w), sgn = Math.sign(base.roll) || 1, rh = G.on ? rollWeight(G.headW) : r
     P.roll = base.roll * (1 - r) + sgn * LIE_ROLL * r
-    P.headRoll = base.headRoll * (1 - r) + sgn * 1.3 * r
+    // (getting up, the head rolls upright ahead of the body: T2 "the head lifts first")
+    P.headRoll = base.headRoll * (1 - rh) + sgn * 1.3 * rh
     ;(P.legs as Record<string, number>[]).forEach((l, i) => { l.side = base.side[i] + (1 - base.side[i]) * r; l.spread = base.spread[i] + (1 - base.spread[i]) * r })
     // belly down the legs stay gathered under the body (round 5 ruling: getting up, the wolf's near hind leg straightened
     // under its hips and flipped the pale inner thigh out)
@@ -272,6 +284,8 @@ function lieOnSide(animal: Animal, kind: ClipKind) {
       sh.name = 'lie'
       sh.tune = (L as unknown as { tuning?: Record<string, object> }).tuning?.lie ?? { ...(inst.tune as object), style: undefined }
       sh.tOff = 0
+      // (its own tune object, so `getup` can switch the library's staged rise on and off: see body())
+      sh.tune = Object.create(sh.tune as object)
       if (last && lastW > 0.5) { for (const k of FOLD_STATE) if (k in last) sh[k] = last[k]; sh.tOff = last.t }
       shadows.set(inst, sh)
     }
@@ -285,13 +299,24 @@ function lieOnSide(animal: Animal, kind: ClipKind) {
     r = [sh, ...r.slice(1)]
     // belly down first (sink, legs gathered), the roll onto the side last
     const wb = Math.min(1, w / (1 - ROLL_SHARE)), wr = rollWeight(w)
+    // getting up (`getup`): the library's staged rise with the fronts' and hinds' progress set by the clip, not its
+    // springs (a zero spring step: tk = t). Off again, the boar's own staged tune comes back.
+    const tune = sh.tune as Record<string, unknown>
+    if (G.on) { tune.up = 'front'; sh.kF = G.kF; sh.kH = G.kH; sh.vF = 0; sh.vH = 0; sh.tk = sh.t }
+    else if (Object.prototype.hasOwnProperty.call(tune, 'up')) tune.up = Object.getPrototypeOf(tune).up
     lieOwn(P, wb, ...r)
     const legs = P.legs as Record<string, number>[]
     BASES.set(P, { roll: P.roll as number, headRoll: P.headRoll as number, side: legs.map((l) => l.side ?? 0), spread: legs.map((l) => l.spread ?? 0) })
     const head = clonePose(P)
     dead(P, wb, ...r)
+    // getting up, the front rises ahead of the hinds: the forelegs push (sphinx to sitting-front) while the hind end is
+    // still down (the posture's own weight follows the hinds)
+    if (G.on) P.dropF = (P.dropF as number) * Math.min(1, G.kF / Math.max(1e-3, G.kH))
+    // (and no leg folds up on the way: the side-lying legs are straight like the stand, the death's sink held them so; as
+    // its weight left, the library lie's folded hind legs lifted the hind paws 6 cm off the ground)
+    if (G.on) for (const l of P.legs as Record<string, number>[]) l.fold = 0
     // the head follows the roll: upright, chin forward while belly down
-    dead(head, wr, ...r)
+    dead(head, G.on ? rollWeight(G.headW) : wr, ...r)
     for (const k of DEATH_HEAD) P[k] = head[k]
     // alive: the head rests on its cheek but is not limp, the mouth shut
     P.headLimp = (P.headLimp as number) * LIE_LIMP
@@ -575,4 +600,232 @@ export function installAttack(animal: Animal, kind: ClipKind) {
   const L = (animal as unknown as { motion: { actionsLayer: { oneshotDefs: Record<string, unknown> } } }).motion.actionsLayer
   if (!L?.oneshotDefs?.attack) throw new Error('fangBeastClips: the library has no attack to replace')
   L.oneshotDefs.attack = attackDef(kind)
+}
+
+// ------------------------------------------------------------------------------------------------------------------
+// AS5 transitions (art brief "### AS transitions", plan "Animation state graphs"): the graph's `via` clips. Code-made
+// curves on the creature's own rig, played as library one-shots (`animal.play(VIA.drop)`), at up to 2.5x through the
+// library's `speed` option (the graph's compression). Zero allocation per frame (cto AG2): scratch objects only.
+
+/** The graph's `via` names (animGraph edges): beasts' library actions and the deer's cut clip. */
+export const VIA = { drop: 'drop', getup: 'getup', grazeUp: 'graze-up' } as const
+
+/** T1 `drop`: seconds from the rear on the hind legs to the stand. */
+export const DROP_S = 0.9
+/** T1: the forepaws touch down (s): the lead paw, then the other. */
+export const DROP_TOUCH = [0.55, 0.65] as const
+/** T1: the forepaws reach out from 0.3 s: their path's forward and upward arc at its peak (bear metres). */
+export const DROP_REACH = { fwd: 0.1, up: 0.07 }
+/** T1: the chest dips on landing (dropF, a share of the girdle height: ~6 cm on the bear) and is back up by DROP_S. */
+export const DROP_DIP = { at: 0.66, amount: 0.4 }
+/** T1: the body's rear weight (the library's `standup` rise, 1 upright .. 0 on all fours; its `dur` finite: Infinity poisons its envelope with NaN) over the drop: [s, weight]
+ *  keys. Near level (rear weight 0.3: the library's torso pitch is 0 there) before the lead paw lands, all fours by 0.78 s. */
+export const DROP_BODY: Track = [[0, 1], [0.08, 0.97], [0.4, 0.4], [0.55, 0.16], [0.65, 0.07], [0.78, 0], [DROP_S, 0]]
+/** T1: body spring stiffness during the drop (x the library's idle 1). */
+export const DROP_BODY_OMEGA = 3
+/** T1: how far the head leads the body down (headPitch +, nose down), peaking as the paws land. */
+export const DROP_HEAD: Track = [[0, 0], [0.4, 0.3], [0.65, 0.2], [DROP_S, 0]]
+
+/** T2 `getup`: seconds per kind (the bear is heavy and slow; the wolf springs up). */
+export const GETUP_S: Readonly<Record<ClipKind, number>> = { bear: 1.6, boar: 1.2, wolf: 1.0 }
+/** T2 phases (share of the clip): roll to belly down until the first, forelegs push until the second, then the hinds. */
+export const GETUP_PHASE = [0.35, 0.65] as const
+/** T2: sleeping eyes open over this many seconds first. */
+export const GETUP_EYES_S = 0.3
+
+/** T6 `graze-up`: cut from each deer's own graze (its head lift, clip seconds): no new source, no file growth. */
+export const CUT_CLIPS: Readonly<Record<string, readonly { name: string; from: string; t0: number; t1: number }[]>> = {
+  'red-deer': [{ name: VIA.grazeUp, from: 'graze', t0: 6.4, t1: 7.0 }],
+  'red-deer-hind': [{ name: VIA.grazeUp, from: 'graze', t0: 6.4, t1: 7.0 }],
+}
+
+/** The model's clips with its cut transition clips added (`CUT_CLIPS`; once per model at load, never per frame). Clips
+ *  whose source is missing are skipped; the source clips are not changed. */
+export function withCutClips(model: string, clips: THREE.AnimationClip[], fps = 30): THREE.AnimationClip[] {
+  const cuts = CUT_CLIPS[model]
+  if (!cuts) return clips
+  const out = clips.slice()
+  for (const c of cuts) {
+    if (out.some((k) => k.name === c.name)) continue
+    const src = clips.find((k) => k.name === c.from)
+    if (!src || src.duration < c.t1 - 1e-3) continue
+    // (half a frame either side: the keys' float times land a hair off whole frames, and its end is exclusive)
+    const cut = THREE.AnimationUtils.subclip(src, c.name, c.t0 * fps - 0.5, c.t1 * fps + 0.5, fps)
+    out.push(cut)
+  }
+  return out
+}
+
+/** Getting up, for the lying re-pose (lieOnSide): on, the fronts' and hinds' rise (1 down .. 0 up) and the head's lying
+ *  weight (ahead of the body's). */
+export type GetupState = { on: boolean; w: number; kF: number; kH: number; headW: number }
+const getupState = (): GetupState => ({ on: false, w: 1, kF: 1, kH: 1, headW: 1 })
+
+type Oneshot = { name: string; t: number; dur: number; w: number; speed: number; stopping: boolean; opts: Record<string, unknown>; [k: string]: unknown }
+type Posture = { name: string; t: number; w: number; target: number; fadeOut: number }
+type FullLayer = { oneshots: Oneshot[]; postures: Posture[]; oneshotDefs: Record<string, unknown>; names: string[]; play(name: string, opts?: object): Promise<string>; engine: Engine }
+type Engine = { cfg: { s: number }; heading: number; fr: { shC: THREE.Vector3 }; legs: { plant: THREE.Vector3; def: { s: number } }[]
+  forward(h: number, out: THREE.Vector3): THREE.Vector3; left(h: number, out: THREE.Vector3): THREE.Vector3 }
+const fullLayer = (animal: Animal) => (animal as unknown as { motion: { actionsLayer: FullLayer } }).motion.actionsLayer
+/** Lists a via clip with the creature's actions (the Menagerie's buttons; the game plays them by name, AS3/AS4). */
+const listAction = (L: FullLayer, name: string) => { if (!L.names.includes(name)) L.names.push(name) }
+
+/** T2's curve at share `u` (0..1) from a lying weight `w0`: the lying posture's weight (1 on its side, 0.5 belly down,
+ *  0 standing), the fronts' and hinds' rise and the head's weight (it leads the roll). Pure (tests). */
+export function getupAt(u: number, w0 = 1, out: GetupState = getupState()): GetupState {
+  const a = GETUP_PHASE[0], b = GETUP_PHASE[1] // (no destructuring: its iterator allocates)
+  const belly = Math.min(w0, 1 - ROLL_SHARE)
+  out.kF = 1 - smooth(a, b, u)
+  out.kH = 1 - smooth(b - 0.05, 1, u)
+  // 0..a: roll to belly down (linear); then the posture holds belly down while the hinds are still down, its weight
+  // leaving with them (the fronts' push comes from kF)
+  out.headW = u < a ? w0 + (belly - w0) * Math.min(1, u / (a * 0.75)) : belly * out.kH
+  // (linear: the roll's own ease (rollWeight) shapes it; eased twice it flipped over in a few frames)
+  out.w = u < a ? w0 + (belly - w0) * Math.min(1, u / a) : belly * out.kH
+  out.on = true
+  return out
+}
+
+/** Each frame before the library update: while a `getup` runs, the lying posture's weight follows the clip's curve
+ *  (pre-compensated for the library's own fade step this frame), the rise is staged for lieOnSide. */
+function driveGetup(L: FullLayer, G: GetupState, dt: number) {
+  let g: Oneshot | null = null
+  for (const a of L.oneshots) if (a.name === VIA.getup && !a.stopping && a.dur > 0) g = a
+  if (!g) { G.on = false; return }
+  const u = Math.min(1, (g.t + dt * g.speed) / g.dur)
+  getupAt(u, g.w0 as number, G)
+  let first = true
+  for (const p of L.postures) {
+    if (!LYING.includes(p.name)) continue
+    p.target = 0
+    p.w = first ? Math.min(1, G.w + (G.w > 0 ? dt / p.fadeOut : 0)) : 0
+    first = false
+  }
+}
+
+/** Registers `getup` (T2) on the creature: a one-shot that stands a lying (or sleeping) creature up along getupAt. Not
+ *  lying: it ends at once. */
+function installGetup(animal: Animal, kind: ClipKind) {
+  const L = fullLayer(animal)
+  L.oneshotDefs[VIA.getup] = {
+    kind: 'oneshot', fade: 0.05,
+    start(inst: Oneshot, layer: FullLayer) {
+      let w0 = 0
+      for (const p of layer.postures) if (LYING.includes(p.name)) w0 += p.w
+      inst.w0 = Math.min(1, w0)
+      inst.sleeping = layer.postures.some((p) => p.name === 'sleep' && p.w > 0)
+      inst.dur = w0 > 0.02 ? GETUP_S[kind] : 0
+      // the library's stand: the lying postures let go (their weight now follows the clip), its promise resolves when
+      // they are gone
+      if (inst.dur > 0) void layer.play('stand')
+    },
+    update(inst: Oneshot) { return inst.t >= inst.dur },
+    apply(P: Pose, w: number, inst: Oneshot) {
+      // waking: the eyes open first
+      if (inst.sleeping) P.eyelid = (P.eyelid as number) * (1 - smooth(0, GETUP_EYES_S, inst.t) * w)
+    },
+  }
+  listAction(L, VIA.getup)
+}
+
+// drop scratch
+const _df = new THREE.Vector3(), _dl = new THREE.Vector3(), _dt = new THREE.Vector3()
+
+/** The library oneshot for T1 `drop` (`standup`: the species' own rear, whose pose it plays back down). */
+export function dropDef(standup: { apply(P: Pose, w: number, inst: unknown, L: unknown): void }) {
+  return {
+    kind: 'oneshot', fade: 0.001,
+    start(inst: Oneshot, L: FullLayer) {
+      // the rear it starts from: the running standup's rise (its own envelope), which stops showing at once
+      let u0 = 0, look: unknown = null
+      for (const a of L.oneshots) {
+        if (a.name !== 'standup') continue
+        const s = a.w * a.w * (3 - 2 * a.w), dur = a.dur
+        const up = s * smooth(0, 1.1, a.t) * (Number.isFinite(dur) ? 1 - smooth(dur - 0.9, dur, a.t) : 1)
+        if (up > u0) { u0 = up; look = a.look }
+        a.w = 0; a.stopping = true
+      }
+      inst.u0 = u0
+      inst.dur = u0 > 0.02 ? DROP_S : 0
+      // the standup's pose at a held rise: its clock past the rise and in a sniff's pause (no nose-up sniff)
+      inst.pose = { t: 1.7, dur: 1e9, look, opts: {}, tune: {} }
+    },
+    update(inst: Oneshot) { return inst.t >= inst.dur },
+    apply(P: Pose, w: number, inst: Oneshot, L: FullLayer) {
+      if (!(inst.dur > 0)) return
+      const t = inst.t, u = (inst.u0 as number) * trackAt(DROP_BODY, t) * w
+      standup.apply(P, u, inst.pose, L)
+      const e = L.engine, s = e.cfg.s
+      // the forepaws: from hanging at the chest out and down onto their plants, the lead first (no slide: they end on
+      // the plants the gait takes them from)
+      const fwd = e.forward(e.heading, _df), lat = e.left(e.heading, _dl)
+      for (let i = 0; i < 2; i++) {
+        const p = smooth(0.12, DROP_TOUCH[i], t), arc = Math.sin(Math.PI * p)
+        const Ld = e.legs[i].def
+        _dt.copy(e.fr.shC).addScaledVector(fwd, 0.26 * s).addScaledVector(lat, Ld.s * 0.1 * s)
+        _dt.y -= 0.34 * s
+        _dt.lerp(e.legs[i].plant, p).addScaledVector(fwd, DROP_REACH.fwd * s * arc)
+        _dt.y += DROP_REACH.up * s * arc
+        const k = smooth(0, 0.3, Math.max(u, 1 - smooth(DROP_TOUCH[i], DROP_S, t))) * w
+        if (k <= 0) continue
+        const leg = P.legs[i] as unknown as { target: THREE.Vector3; reach: number }
+        leg.target.lerp(_dt, k / Math.max(1e-3, leg.reach * (1 - k) + k))
+        leg.reach = leg.reach * (1 - k) + k
+      }
+      // weight: the head and chest lead down, the chest dips on landing and comes back up
+      P.headPitch = (P.headPitch as number) + trackAt(DROP_HEAD, t) * w
+      const dip = Math.sin(Math.PI * smooth(DROP_TOUCH[0], DROP_S, t)) * smooth(DROP_TOUCH[0], DROP_DIP.at, t)
+      P.dropF = (P.dropF as number) + DROP_DIP.amount * dip * w
+      // (the body follows the drop without the library's lazy spring: it falls, it does not float down)
+      P.bodyOmega = Math.max(P.bodyOmega as number, DROP_BODY_OMEGA * w)
+      // the hind paws stay planted the whole time
+      P.holdFeet = Math.max(P.holdFeet as number, w)
+      P.gaitW = (P.gaitW as number) * (1 - w * (1 - smooth(0.8, DROP_S, t)))
+    },
+  }
+}
+
+/** Registers `drop` (T1) on a creature whose species can rear (`standup`); others are left as they are. */
+export function installDrop(animal: Animal): boolean {
+  const L = fullLayer(animal)
+  const standup = L?.oneshotDefs?.standup as Parameters<typeof dropDef>[0] | undefined
+  if (!standup) return false
+  L.oneshotDefs[VIA.drop] = dropDef(standup)
+  listAction(L, VIA.drop)
+  return true
+}
+
+/** The paw bone's height over the ground standing (m): no joint of a leg below it while getting up. */
+export const LEG_CLEAR: Readonly<Record<ClipKind, number>> = { bear: 0.04, boar: 0.06, wolf: 0.036 }
+const _gp = new THREE.Vector3(), _gq = new THREE.Quaternion(), _gax = new THREE.Vector3()
+/** Swings each leg about its shoulder / hip (about the body's long axis) just far enough that its elbow / knee, wrist /
+ *  hock and paw clear the ground (LEG_CLEAR): a leg already clear is left as it is. Writes the bones' world matrices. */
+function groundLegs(animal: Animal, kind: ClipKind, chains: { fore: boolean; bones: THREE.Bone[] }[], ground: (x: number, z: number) => number) {
+  const by = bonesOf(animal)
+  _gax.subVectors(by.chest.getWorldPosition(_a), by.pelvis.getWorldPosition(_b)).normalize()
+  const gy = ground(_a.x, _a.z) + LEG_CLEAR[kind]
+  for (const c of chains) {
+    for (let k = 0; k < 4; k++) c.bones[k].matrixWorld.decompose(J[k], ROT[k], SC[k])
+    const low = (al: number) => {
+      _gq.setFromAxisAngle(_gax, al)
+      let m = Infinity
+      for (let k = 1; k < 4; k++) m = Math.min(m, _gp.subVectors(J[k], J[0]).applyQuaternion(_gq).add(J[0]).y)
+      return m - gy
+    }
+    if (low(0) >= 0) continue
+    // the way that lifts it (toward under the body), then bisect to the touch
+    const sg = low(0.3) > low(-0.3) ? 1 : -1
+    let lo = 0, hi = 1.6
+    if (low(sg * hi) < 0) lo = hi
+    else for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (low(sg * mid) < 0) lo = mid; else hi = mid }
+    _gq.setFromAxisAngle(_gax, sg * hi)
+    for (let k = 1; k < 4; k++) {
+      _gp.subVectors(J[k], J[0]).applyQuaternion(_gq).add(J[0])
+      NQ[k].copy(_gq).multiply(ROT[k])
+      c.bones[k].matrixWorld.compose(_gp, NQ[k], SC[k])
+    }
+    // (the shoulder / hip bone itself turns too: its segment leads to the elbow / knee)
+    NQ[0].copy(_gq).multiply(ROT[0])
+    c.bones[0].matrixWorld.compose(J[0], NQ[0], SC[0])
+  }
 }

@@ -13,6 +13,7 @@ import { PropRig, type PropKind, type Spells } from './menagerieProps'
 import { LongGun, loadGun, type GunDetail, type GunTemplate } from './longGuns'
 import { DIRECTIONAL_GAITS, clipSpeed, gaitAxis, slip, type FootSample } from './menagerieGait'
 import { centaurClips, hideCentaurGear, isCentaurRig } from './centaurClips'
+import { withCutClips } from './fangBeastClips' // the deer's graze-up (AS5 T6), cut once per model at load
 import { floatsUpright, wraithFloat } from './wraithFloat'
 import { marchClip, stowSpareArrow, type MarchLook } from '../castle/marchClips'
 import { bakedWings, hasWings, vampireWings } from './vampireWings'
@@ -24,10 +25,12 @@ const SPEED: Record<string, number> = { walk: 1.3, run: 3.6, fly: 7 }
 const FADE = 0.25
 
 const cache = new Map<string, Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[] }>>()
+/** The model id of a character url (`…/characters/high/red-deer.glb?v=…` -> `red-deer`). */
+export const modelOf = (url: string) => (url.split('?')[0].split('/').pop() ?? '').replace(/\.glb$/, '')
 function loadGlb(url: string) {
   let p = cache.get(url)
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: undress(g.scene, g.parser?.json ?? {}), animations: g.animations }))
+    p = new GLTFLoader().loadAsync(url).then((g) => ({ scene: undress(g.scene, g.parser?.json ?? {}), animations: withCutClips(modelOf(url), g.animations) }))
     p.catch(() => cache.delete(url))
     cache.set(url, p)
   }

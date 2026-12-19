@@ -7,7 +7,7 @@
 import * as THREE from 'three'
 import { createAnimal, type Animal } from 'procedural-animals'
 import { BODY } from './fangBodies'
-import { installAttack, installDie, patchMouth } from './fangBeastClips'
+import { installAttack, installDie, installDrop, patchMouth } from './fangBeastClips'
 
 export type BeastKind = 'bear' | 'boar' | 'wolf'
 export type BeastLook = 'plain' | 'enchanted' | 'drained'
@@ -222,6 +222,8 @@ export class Beast {
     // attack is a 1.0 s in-place loop, one per game strike
     installDie(animal, kind, rest.ground, m.uniforms.uFangMouth, { head: m.uniforms.uFangHead, colour: m.uniforms.uFangMouthC })
     installAttack(animal, kind)
+    // AS5 transitions: `getup` (installDie, from lying), `drop` (from the rear, species that rear)
+    installDrop(animal)
     const b = new Beast(kind, animal, m.uniforms as Uniforms)
     if (rest.ground) b.ground = rest.ground
     return b

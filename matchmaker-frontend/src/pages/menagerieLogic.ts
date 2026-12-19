@@ -82,6 +82,10 @@ const FANG_BEAST_REVIEW: Record<BeastKind, string[]> = {
   wolf: ['grey with a darker back, paler belly and legs', 'long low body and a bushy tail'],
 }
 /** What every Of Fire and Fang creature shows besides its look and attack. */
+// AS5 transitions (owner: "stand up on hind legs to gallop.. this isn't how bears walk")
+const DEER_GRAZE_UP_REVIEW = 'Graze, head up: lifts the head from grazing in 0.6 s'
+const FANG_DROP_REVIEW = 'Stand up (hind legs), then Drop to all fours: forepaws land one by one'
+const FANG_GETUP_REVIEW = 'Lie or Sleep, then Get up (roll): belly down, front up first, then hind legs'
 const FANG_BEAST_COMMON = ['Enchanted: darker and greyer, dull red eyes', 'dies and lies down on its side, flat on the ground', 'gets up by rolling upright, then pushing up']
 
 export type Creature = {
@@ -245,15 +249,16 @@ export const CHARACTERS: Creature[] = [
     review: ['new look: older working man, bald with a white beard', 'faded blue tunic, brown wool trousers, ankle boots', 'arms hang relaxed; real hands and boots', 'only stand and walk for now (look check)'] },
   // heights: the rest pose's full height (antler tips / ears) with the shoulder at 1.3 m (stag) and 1.15 m (hind)
   { id: 'red-deer', species: 'human', name: 'Red deer stag', model: 'red-deer', seed: 1, height: 2.12,
-    review: ['idle flicks ears and tail and turns the head', 'attacks with an antler butt: head down, lunge, toss', 'antlers rest on the ground when he dies'], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
+    review: ['idle flicks ears and tail and turns the head', 'attacks with an antler butt: head down, lunge, toss', 'antlers rest on the ground when he dies', DEER_GRAZE_UP_REVIEW], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Antler butt' } },
   { id: 'red-deer-hind', species: 'human', name: 'Red deer hind', model: 'red-deer-hind', seed: 1, height: 1.33,
-    review: ['bigger raised ears and a slimmer neck', 'idle flicks ears and turns the head', 'rears and strikes down with the forelegs'], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
+    review: ['bigger raised ears and a slimmer neck', 'idle flicks ears and turns the head', 'rears and strikes down with the forelegs', DEER_GRAZE_UP_REVIEW], labels: { run: 'Trot', gallop: 'Flee (gallop)', graze: 'Graze', attack: 'Rear and strike' } },
   // Of Fire and Fang's creatures (art 8.1, 8.3, 8.4): procedural-animals bear, wild boar and grey wolf at the game LOD
   // (fangBeasts.ts), Look row: plain, Enchanted (the ritual's look), Carcass (the die end, drained, a small neck stain)
   ...(['bear', 'boar', 'wolf'] as const).map((k): Creature => ({ id: `fang-${k}`, species: k, name: `${k[0].toUpperCase()}${k.slice(1)} (Of Fire and Fang)`, beast: k, seed: 1,
     // boar: owner OK 2026-12-18 (look, die, attack); flagged again only for its new side-lying Lie / Sleep / get-up
     // (art-director round 4: a pose the owner has not seen)
-    ...(k === 'boar' ? { review: ['Lie, Sleep and Get up now on its side'] } : k === 'bear' ? {} /* owner OK 2026-12-19 */ : { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k]] }) })),
+    // bear: owner OK 2026-12-19, flagged again only for the AS5 transitions (drop, getup)
+    ...(k === 'boar' ? { review: ['Lie, Sleep and Get up now on its side', FANG_GETUP_REVIEW] } : k === 'bear' ? { review: [FANG_DROP_REVIEW, FANG_GETUP_REVIEW] } : { review: [...FANG_BEAST_REVIEW[k], ...FANG_BEAST_COMMON, FANG_ATTACK_REVIEW[k], FANG_GETUP_REVIEW] }) })),
   // the Skeleton (owner 2026-12-10: "a new asset: skeleton ... all of the normal animations"): bare bones, no flesh,
   // no weapon; "Skeleton animated" (danielmclogan, CC-BY) auto-rigged on Mixamo (via an inflated proxy, weights copied
   // back), Mixamo clips idle, walk, run, attack (right hook), hit, die (falls onto its back). Skeleton zombie stays.
@@ -377,7 +382,7 @@ export function startCreature(search: string, pathname = ''): Creature {
   return fromAddress(ALL, 'menagerie', pathname, search) ?? FIRST
 }
 
-const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', playbow: 'Play bow', slowblink: 'Slow blink' }
+const LABELS: Record<string, string> = { death: 'Die', die: 'Die', cast: 'Cast spell', attack: 'Attack', slash: 'Slash', shoot: 'Shoot arrow', standup: 'Stand up (hind legs)', drop: 'Drop to all fours', getup: 'Get up (roll)', 'graze-up': 'Graze, head up', playbow: 'Play bow', slowblink: 'Slow blink' }
 
 export function label(verb: string, own?: Record<string, string>): string {
   return own?.[verb] ?? LABELS[verb] ?? verb.charAt(0).toUpperCase() + verb.slice(1)

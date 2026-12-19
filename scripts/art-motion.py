@@ -87,6 +87,34 @@ def record(page, view_dir, label, fps, until_done, gait_seconds=GAIT_SECONDS):
     return paths, times
 
 
+# The Menagerie's frame loop was scheduled on the real requestAnimationFrame before the clock was installed, and its last
+# frame time is on the real performance.now: a cold page then sat with no frame on the fake clock (or dt clamped to 0)
+# and procedural beasts filmed as one frozen pose (2026-12-19: 121 identical frames of the bear). Re-schedule the loop on
+# the installed clock and restart its frame time there.
+LOOP_SYNC_JS = """() => {
+  const m = window.menagerie
+  if (!m || typeof m.loop !== 'function') return -1
+  if (m.raf) cancelAnimationFrame(m.raf)
+  m.last = performance.now()
+  m.raf = requestAnimationFrame(m.loop)
+  return m.last
+}"""
+
+
+def loop_moved(before, after):
+    """Whether the page loop ran a frame between two reads of window.menagerie.last (-1: no Menagerie loop)."""
+    return before == -1 or (after is not None and after > before)
+
+
+def sync_loop(page, tries=3):
+    for _ in range(tries):
+        before = page.evaluate(LOOP_SYNC_JS)
+        page.clock.run_for(100)
+        if loop_moved(before, page.evaluate("window.menagerie && window.menagerie.last")):
+            return
+    raise RuntimeError("the Menagerie frame loop does not run on the paused clock: filming would show one frozen pose")
+
+
 LOCAL = "http://localhost:4173"  # vite preview of matchmaker-frontend with the art at /art (as scripts/art-frames.mjs)
 LIVE = "https://matchmaker.loki-console.com"
 
@@ -138,6 +166,7 @@ def main(argv=None):
             # paused: only run_for moves the page's time. An installed clock still runs on real time too, so each slow
             # screenshot let clips run ~3x fast (2026-12-11: the Harpy's 1.2 s rake filmed as 0.45 s)
             page.clock.pause_at(page.evaluate("Date.now()") + 1)
+            sync_loop(page)
             buttons = page.eval_on_selector_all(".mng-buttons button", "bs => bs.map(b => ({label: b.textContent, kind: b.className.split(' ')[1]}))")
             view_dir = os.path.join(a.out, v)
             only = {x.strip().lower() for x in a.only.split(",") if x.strip()}

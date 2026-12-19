@@ -21,6 +21,31 @@ class FilmSeconds(unittest.TestCase):
     def test_actions_keep_their_cap(self):
         self.assertEqual(m.film_seconds(True, 8.5), m.MAX_ACTION_SECONDS)
 
+class LoopSync(unittest.TestCase):
+    """The paused clock froze procedural beasts (the loop stayed on the real clock): the loop is moved onto it."""
+    def test_reschedules_the_loop_on_the_installed_clock(self):
+        js = m.LOOP_SYNC_JS
+        self.assertIn("cancelAnimationFrame(m.raf)", js)
+        self.assertIn("requestAnimationFrame(m.loop)", js)
+        self.assertIn("m.last = performance.now()", js)
+    def test_a_frame_moves_last_on(self):
+        self.assertTrue(m.loop_moved(1000.0, 1100.0))
+    def test_a_stalled_loop_is_caught(self):
+        self.assertFalse(m.loop_moved(1000.0, 1000.0))
+        self.assertFalse(m.loop_moved(1000.0, None))
+    def test_pages_without_the_loop_pass(self):
+        self.assertTrue(m.loop_moved(-1, None))
+    def test_sync_retries_then_fails_loudly(self):
+        class Clock:
+            def run_for(self, ms): pass
+        class Page:
+            clock = Clock()
+            def __init__(self, lasts): self.lasts = list(lasts)
+            def evaluate(self, js): return self.lasts.pop(0)
+        m.sync_loop(Page([5.0, 5.0, 6.0, 7.0]))  # stalled once, then runs
+        with self.assertRaises(RuntimeError):
+            m.sync_loop(Page([5.0, 5.0] * 3))
+
 class Base(unittest.TestCase):
     """Local by default: live runs spend the CloudFront free allowance (owner 2026-12-16)."""
     def test_default_is_the_local_preview(self):
