@@ -2839,19 +2839,30 @@ a steered drag in a local match, side and game camera) -> Deploy B.
   total (CA8)
 - Credits: Mixamo clips listed.
 
-#### F6 artist numbers (A4, artist 2026-12-19; branch art/f6-drag, not pinned)
+#### F6 artist numbers (A4, artist 2026-12-19, fix round 1; branch art/f6-drag, not pinned)
 
-- `hide-drag`: in-place loop 1.267 s spliced (1.30 s clip), native speed 1.0 m/s backward (rate = speed / 1.0).
-- `hide-drag-hold`: 2.43 s seamless loop (breathing + one re-grip tug). `hide-cover`: 2.93 s. `hide-release`: 0.37 s.
-- **COVER_RELEASE_S = 0.35**, **DROP_RELEASE_S = 0.35** (hands meet the ground; `hide-release` is the cover's first 0.37 s).
-- Anchor: the midpoint of the two palms (Hand head to HandMiddle1 head, mean). Offset from each hand bone, in its
-  local frame (metres, bone axes, mean over the loop): `mixamorig:LeftHand` (-0.061, 0.055, 0.058),
-  `mixamorig:RightHand` (0.040, 0.089, 0.067). Palms 0.14-0.18 m apart.
-- Grip in the root frame: 0.913-0.946 m in front, height **0.79-0.80 m** (hold 0.80), steady within ±2 cm.
-- **Grip height conflict:** the brief asks 0.45-0.65 m. With Eric's 0.53 m arm, a 15-25 deg lean back and a crouch
-  (shoulders at 1.015 m), a 0.63 m grip puts the hands on his thighs (tested: armang 40 -> 0.634-0.657 m, hands in
-  the lap, arms through the legs). A lower grip needs a forward bend at the hips instead of a lean back. Art-director
-  ruling needed; the shipped candidate keeps 0.80 m with the hands clear of the body.
+- `hide-drag`: in-place loop 1.267 s (1.30 s clip), native speed 1.0 m/s backward (rate = speed / 1.0). Invisible-chair
+  squat, straddling the body: stance knee >= 104 deg (mean 122), torso 11-17 deg back from the hips, pelvis 0.85-0.92 m
+  (+30 cm), feet 0.30 m out from the midline with the knees out so the victim's head and shoulders pass between them
+  (his front foot reaches 0.28 m past the hands: without the straddle it stepped through the victim's head).
+- `hide-drag-hold`: 2.40 s loop. `hide-cover`: 2.93 s, kneels in place (no root travel), rises in the last 0.5 s.
+  `hide-release`: 0.33 s.
+- **COVER_RELEASE_S = 0.35**, **DROP_RELEASE_S = 0.35** (Menagerie `RELEASE_S`).
+- Anchor: the midpoint of the two palms (Hand head to HandMiddle1 head). Offset from each hand bone, its local frame
+  (metres, mean over the loop): drag `mixamorig:LeftHand` (-0.059, 0.057, 0.052), `mixamorig:RightHand` (0.055, 0.100,
+  0.037); hold (-0.056, 0.060, 0.045) / (0.042, 0.109, 0.029). Palms 0.13-0.17 m apart.
+- Anchor in the root frame: 0.89-0.93 m in front, **0.93-0.95 m** high (hold 0.93), within +-2 cm over the loop.
+- **Grip height 0.94, not 0.75-0.85:** with straight arms (0.53 m), a 10-20 deg lean back and knees >= 100 deg the
+  shoulders sit at 1.31 m; a 0.80 m grip needs the arms vertical, with the hands beside the hips (tried: gripz 0.80-0.83,
+  it reads as standing, not pulling). Kept 0.94 m with the arms 42 deg forward. The victims are built to match.
+- Victims (A2), `characters/bodies/fang-drag-<id>.glb` (art-check rule B1): one static mesh, origin at the wrist
+  midpoint (deer: just above the hocks), +X toward the feet / nose, the ground below the origin. Grip height / shoulders
+  off the ground / length: worker (temporary, current body) 0.92 / 0.55 / 1.19 m; girl 0.94 / 0.50 / 1.16; soldier (no
+  weapon) 0.94 / 0.52 / 1.50; hero 0.84 / 0.51 / 1.27 (short arms: his wrists sit 10 cm under the anchor); hind 0.94
+  (nose 1.85 m); stag 0.94 (nose 2.21 m, head on its side). Limp hands, head hanging back, heels toes-up; deer cannons
+  stand up out of the hands. 1,066-3,207 tris, 1 primitive, no skeleton. Drained: the existing material swap.
+- The body lies on the ground with its grip under the anchor: the game places it at (anchor x/z, ground + its own
+  grip height), +X along where the hands were 0.6 m back (Menagerie `trailDir`), so it swings behind on a turn.
 
 #### F6 game-dev part (G1-G8; `arcade-frontend/src/games/fangScene.ts`, the Menagerie page)
 

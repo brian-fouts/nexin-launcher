@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { clearShift, LEG_CLEAR, VictimShow } from './menagerieVictimLogic'
-import { contactOf, VictimRig } from './menagerieVictim'
+import { clearShift, heldAt, LEG_CLEAR, trailDir, VictimShow } from './menagerieVictimLogic'
+import { contactOf, handAnchor, VictimRig } from './menagerieVictim'
+import { DEMO, FANG_DRAG_VICTIMS, RELEASE_S, demoAt } from './menagerieLogic'
 
 const BUTTONS = { feed: 'feed', 'hide-drag': 'drag', 'hide-cover': 'cover' } as const
 
@@ -71,10 +72,13 @@ function figure(lying: boolean) {
   root.updateMatrixWorld(true)
   return root
 }
-const makeRig = () => {
-  const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown) => VictimRig
-  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS } })
+/** A rig; `drag`: with a dragged pose (a 1.2 m box from the grip toward +X, the ground 0.94 m below). */
+const makeRig = (drag = false) => {
+  const Rig = VictimRig as unknown as new (s: THREE.Object3D, c: THREE.AnimationClip[], spec: unknown, d?: THREE.Object3D) => VictimRig
+  const d = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.3, 0.4).translate(0.6, -0.6, 0), new THREE.MeshStandardMaterial())
+  return new Rig(figure(true), [], { model: 'fang-worker', height: 1.72, buttons: { ...BUTTONS, 'hide-release': 'drop' } }, drag ? d : undefined)
 }
+const dragged = (v: VictimRig) => v.dragged
 const ahead = (root: THREE.Object3D, re: RegExp) => {
   const d: number[] = []
   root.updateMatrixWorld(true)
@@ -83,9 +87,9 @@ const ahead = (root: THREE.Object3D, re: RegExp) => {
 }
 
 describe('VictimRig (Stand still after a drag, owner screenshot 2026-12-19)', () => {
-  it('drag / feed / cover show it, never inside the legs; Stand still hides it at once', () => {
+  it('feed / cover show it, never inside the legs; Stand still hides it at once', () => {
     const actor = figure(false), v = makeRig()
-    for (const [b, k] of [['hide-drag', 'drag'], ['feed', 'feed'], ['hide-cover', 'cover']] as const) {
+    for (const [b, k] of [['feed', 'feed'], ['hide-cover', 'cover']] as const) {
       v.start(b, 3)
       v.update(1 / 60, actor)
       expect(v.shown, k).toBe(true)
@@ -139,4 +143,73 @@ describe('feed and cover: the body lies still (owner 2026-12-19, "it like yanks 
       }
     })
   }
+})
+
+describe('F6 A3: the dragged body at the hand anchor', () => {
+  it('drag and hold: the grip on the palms\' midpoint, feet away from the dragger; nothing lying', () => {
+    const actor = figure(false), v = makeRig(true)
+    v.start('hide-drag', 1.27, actor)
+    v.update(1 / 60, actor)
+    expect(v.shown).toBe(true)
+    const d = dragged(v), feet = new THREE.Vector3(1, 0, 0).applyQuaternion(d.quaternion)
+    expect(feet.z).toBeGreaterThan(0.999) // the figure faces +z: the body lies ahead of it
+    const at = handAnchor(actor, new THREE.Vector3())!
+    expect(Math.hypot(at.x - d.position.x, at.z - d.position.z)).toBeLessThan(1e-6) // the grip under the hands
+    expect(d.position.y).toBeCloseTo(0.75, 6) // on the ground: the box reaches 0.75 m below its grip
+    expect(v.gripGap(actor)).toBeCloseTo(Math.abs(at.y - 0.75), 6)
+  })
+  it('cover and drop: in the hands until RELEASE_S, then the lying body; the drop stays lying after its clip', () => {
+    for (const [b, k] of [['hide-cover', 'cover'], ['hide-release', 'drop']] as const) {
+      const actor = figure(false), v = makeRig(true)
+      v.start(b, 2.9, actor)
+      v.update(RELEASE_S[k] - 0.05, actor)
+      expect(dragged(v).visible, k).toBe(true)
+      v.update(0.1, actor)
+      expect(dragged(v).visible, k).toBe(false)
+      expect(v.gripGap(actor), k).toBe(Infinity)
+      v.end(b)
+      expect(v.shown, k).toBe(k === 'drop')
+      v.hide()
+      expect(v.shown, k).toBe(false)
+    }
+  })
+  it('heldAt: drag always, cover / drop until the let-go, feed never', () => {
+    expect(heldAt('drag', 99)).toBe(true)
+    expect(heldAt('cover', RELEASE_S.cover - 0.01)).toBe(true)
+    expect(heldAt('cover', RELEASE_S.cover)).toBe(false)
+    expect(heldAt('drop', RELEASE_S.drop + 0.01)).toBe(false)
+    expect(heldAt('feed', 0)).toBe(false)
+  })
+  it('trailDir: the facing until the hands move, then back along their path (a turn swings the feet)', () => {
+    expect(trailDir([], [0, 1])).toEqual([0, 1])
+    const back = trailDir([[0, 2], [0, 1.5], [0, 1], [0, 0.5], [0, 0]], [0, 1])
+    expect(back[1]).toBeCloseTo(1, 6)
+    const turned = trailDir([[0, 1], [0, 0.5], [0, 0], [-0.5, 0], [-1, 0]], [1, 0]) // the hands went -z, then turned to -x
+    expect(turned[0]).toBeGreaterThan(0.99)
+  })
+  it('the drag victims: six, each a body file and a lying character', () => {
+    expect(FANG_DRAG_VICTIMS.map((v) => v.id)).toEqual(['worker', 'girl', 'soldier', 'hero', 'hind', 'stag'])
+    for (const v of FANG_DRAG_VICTIMS) expect(v.body).toBe('fang-drag-' + v.id)
+  })
+})
+
+describe('F6 A3: the drag demo path', () => {
+  it('4 m backwards at 1.0 m/s: straight, a 90-degree turn, straight; no jumps', () => {
+    expect(DEMO).toMatchObject({ length: 4, speed: 1.0 })
+    expect(demoAt(0)).toMatchObject({ x: 0, facing: 0 }); expect(demoAt(0).z).toBeCloseTo(0, 9)
+    let walked = 0, prev = demoAt(0)
+    for (let i = 1; i <= 400; i++) {
+      const p = demoAt(i * 0.01)
+      const step = Math.hypot(p.x - prev.x, p.z - prev.z)
+      expect(step).toBeLessThan(0.0101)
+      walked += step
+      prev = p
+    }
+    expect(walked).toBeCloseTo(4, 2)
+    expect(prev.facing).toBeCloseTo(Math.PI / 2, 6)
+    // he walks backwards: the step is opposite his facing
+    const a = demoAt(3), b = demoAt(3.01)
+    expect((b.x - a.x) * Math.sin(a.facing) + (b.z - a.z) * Math.cos(a.facing)).toBeLessThan(0)
+    expect(demoAt(9)).toEqual(demoAt(4))
+  })
 })

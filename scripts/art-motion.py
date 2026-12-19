@@ -16,6 +16,7 @@ Usage: art-motion.py <creature id> <out dir> [--base URL | --live] [--views side
        [--only 'Talon rake,Hit']   film only these buttons
        [--gait-seconds 3]          how long each gait (walk, run, Stand still) is filmed: an idle with a slow weight
                                    shift needs a whole sway cycle (heroes: 8 s)
+       [--victim stag]             the body a feed / drag / cover acts on (the page's Victim row, ?victim=)
 """
 import os as _hos, sys as _hsys
 if __name__ == "__main__" and not _hos.environ.get("NEXIN_HARNESS"):  # under scripts/harness.sh: no Chrome, profile or temp file outlives this script
@@ -25,6 +26,7 @@ import argparse
 import json
 import os
 import sys
+from urllib.parse import quote
 
 STRIP_FRAMES = 12
 GAIT_SECONDS = 3.0
@@ -89,6 +91,12 @@ LOCAL = "http://localhost:4173"  # vite preview of matchmaker-frontend with the 
 LIVE = "https://matchmaker.loki-console.com"
 
 
+def menagerie_url(a, view):
+    """The page one view films: the creature, the review camera, the detail and (optional) the victim."""
+    q = f"pick={quote(a.pick)}&review={quote(view)}&detail={quote(a.detail)}"
+    return f"{a.base}/menagerie?{q}" + (f"&victim={quote(a.victim)}" if a.victim else "")
+
+
 def parse_args(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("pick")
@@ -102,6 +110,7 @@ def parse_args(argv=None):
     ap.add_argument("--detail", default="high")
     ap.add_argument("--only", default="", help="comma-separated button labels to film (default: every button)")
     ap.add_argument("--gait-seconds", type=float, default=GAIT_SECONDS, help="seconds to film each gait (idle included)")
+    ap.add_argument("--victim", default="", help="the victim a feed / drag / cover acts on (Of Fire and Fang drag victims)")
     a = ap.parse_args(argv)
     if a.live and a.base:
         ap.error("--live and --base: pick one")
@@ -121,7 +130,7 @@ def main(argv=None):
         for v in a.views.split(","):
             page = ctx.new_page()
             page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:300], file=sys.stderr))
-            page.goto(f"{a.base}/menagerie?pick={a.pick}&review={v}&detail={a.detail}")
+            page.goto(menagerie_url(a, v))
             page.wait_for_function("window.menagerie && !document.querySelector('.mng-loading')", timeout=120000)
             page.add_style_tag(content=".mng-caption,.mng-hint,.mng-loading{display:none!important}")
             page.clock.install()

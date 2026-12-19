@@ -5,7 +5,8 @@
 //
 // Usage: node scripts/art-check.mjs [--report] <folder>
 //   Checks characters/*.glb (full models), characters/game/*.glb (game LODs) and the swappable long guns
-//   characters/guns/*.glb + characters/guns/game/*.glb (plan 18, docs/tech/gunner.md G1-G4); nothing else.
+//   characters/guns/*.glb + characters/guns/game/*.glb (plan 18, docs/tech/gunner.md G1-G4) and the dragged bodies
+//   characters/bodies/*.glb (Of Fire and Fang F6 A2: BODY); nothing else.
 //   --report prints the same table but always exits 0 (rollout, F5).
 // Usage: node scripts/art-check.mjs --clip-pose <model id> <folder>
 //        node scripts/art-check.mjs --clip-pose --all <folder>
@@ -59,6 +60,11 @@ export const GUN_GAME = { tris: 400, imagePx: 128, primitives: 1, materials: 1, 
 export const GUN_TRIS = {}
 /** G4: anchor nodes (metres, grip at the origin, barrel along +Z), each exactly once. */
 export const GUN_ANCHORS = { names: ['grip', 'support', 'muzzle', 'butt'], origin: 0.01, muzzleOffAxis: 0.02, supportOffAxis: 0.03, butt: [0.3, 0.35], length: [0.6, 1.6] }
+
+/** B1 (Of Fire and Fang F6 A2): a dragged victim, characters/bodies/*.glb: one static mesh in game-LOD budget (no skin,
+ *  joints or clips), its origin at the grip, +X toward the feet and the ground below the origin: `length` m from the grip
+ *  to the far end (feet or nose), the lowest point `grip` m under it. */
+export const BODY = { tris: 3500, imagePx: 256, primitives: 1, materials: 1, fileBytes: 256 * 1024, length: [0.9, 2.6], grip: [0.75, 1.0] }
 
 /** F6: what the Menagerie's GLTFLoader decodes today (no Draco, meshopt or KTX2 decoder is wired up). */
 const DECODED = (ext) => ext === 'EXT_texture_webp' || ext === 'KHR_texture_transform' || ext.startsWith('KHR_materials_')
@@ -355,6 +361,43 @@ export function checkGun(m, kind, id = null) {
   return { fails, warns, kinds: {} }
 }
 
+/** B1 failures for one dragged body: [{ rule, msg }] (`m` from measureGun, `box` its mesh's bounds). */
+export function checkBody(m, box) {
+  const L = BODY, fails = []
+  const fail = (rule, msg) => fails.push({ rule, msg })
+  if (m.tris > L.tris) fail('triangles', `${m.tris} triangles > ${L.tris}`)
+  if (m.primitives > L.primitives) fail('primitives', `${m.primitives} primitives > ${L.primitives}`)
+  if (m.materials > L.materials) fail('materials', `${m.materials} materials > ${L.materials}`)
+  if (m.bytes > L.fileBytes) fail('file-size', `${fmtMB(m.bytes)} > ${fmtMB(L.fileBytes)}`)
+  for (const img of m.images) {
+    if (img.error) fail('image-format', `image ${img.i}: ${img.error}`)
+    else if (Math.max(img.w, img.h) > L.imagePx) fail('image-size', `image ${img.i} is ${img.w}x${img.h} > ${L.imagePx}`)
+  }
+  if (m.skins || m.joints) fail('body-skin', `a dragged body is one static mesh: ${m.skins} skin(s), ${m.joints} joints`)
+  if (m.animations) fail('body-animations', `${m.animations} animation(s); a dragged body has none`)
+  if (m.cameras || m.lights) fail('body-camera-light', `${m.cameras} camera(s), ${m.lights} light(s)`)
+  if (!box) fail('body-bounds', 'no position bounds')
+  else {
+    const len = box.max[0], grip = -box.min[1]
+    if (len < L.length[0] || len > L.length[1]) fail('body-origin', `grip to far end along +X ${len.toFixed(2)} m, want ${L.length[0]}-${L.length[1]} (origin at the grip, metres?)`)
+    if (grip < L.grip[0] || grip > L.grip[1]) fail('body-origin', `lowest point ${grip.toFixed(2)} m under the grip, want ${L.grip[0]}-${L.grip[1]}`)
+  }
+  return { fails, warns: [], kinds: {} }
+}
+
+/** The bounds of every POSITION accessor (min / max as stored: the bodies carry no node transforms). */
+export function bodyBounds(file) {
+  const { json } = parseGlb(fs.readFileSync(file))
+  if ((json.nodes ?? []).some((n) => n.matrix || n.rotation || n.scale || n.translation)) return null
+  let box = null
+  for (const me of json.meshes ?? []) for (const p of me.primitives) {
+    const a = json.accessors[p.attributes.POSITION]
+    if (!a?.min) continue
+    box = box ? { min: box.min.map((v, i) => Math.min(v, a.min[i])), max: box.max.map((v, i) => Math.max(v, a.max[i])) } : { min: a.min, max: a.max }
+  }
+  return box
+}
+
 const fmtMB = (n) => (n < MB ? (n / 1024).toFixed(0) + ' KB' : (n / MB).toFixed(2) + ' MB')
 const sha12 = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex').slice(0, 12)
 
@@ -435,6 +478,12 @@ export function checkFolder(dir, allow = ALLOW, allClips = ALL_CLIPS, modelClips
   }
   for (const f of gunNames) addGun('characters/guns/' + f, 'gun', gunGames.includes(f) ? [] : [{ rule: 'gun-game-missing', msg: `no game gun characters/guns/game/${f}` }])
   for (const f of gunGames) addGun('characters/guns/game/' + f, 'gun-game')
+  for (const f of list(path.join(dir, 'characters/bodies'))) {
+    const rel = 'characters/bodies/' + f
+    let m, r
+    try { m = measureGun(path.join(dir, rel)); r = checkBody(m, bodyBounds(path.join(dir, rel))) } catch (e) { m = { error: e.message }; r = { fails: [{ rule: 'glb', msg: e.message }], warns: [], kinds: {} } }
+    rows.push({ file: rel, kind: 'body', m, warns: r.warns, kinds: r.kinds, fails: r.fails, allowed: [] }) // no allowance
+  }
   const stale = [], config = configErrors(allow, allClips)
   for (const [rel, { rules }] of Object.entries(allow)) {
     if (NEVER_ALLOW.includes(modelId(rel))) continue // a config error, never applied
