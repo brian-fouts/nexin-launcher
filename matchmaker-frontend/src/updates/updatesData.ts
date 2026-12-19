@@ -20,10 +20,10 @@ export const UPDATES: Record<string, Updates> = {
       'More Menagerie creatures (vampire, wraith, boar)',
       'New game: Of Fire and Fang',
       'Menagerie: deer, Fang hero, vampire run',
-      'Feedback button on every piece of art',
       'Terrain: Fang woods, day to night',
     ],
     new: [
+      { date: '2026-12-19', items: ['Feedback button on every art page'] },
       { date: '2026-12-17', items: ['Menagerie: vampire feeds, hides bodies, sleeps', 'Effects: vampire sun burn'] },
       {
         date: '2026-12-15',
