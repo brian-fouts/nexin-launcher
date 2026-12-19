@@ -120,6 +120,12 @@ check "build: CI runs backend tests without the simulations (scripts/test-sims.s
   "$(grep -c 'test-backend.sh "\$svc" -q -m "not slow and not sim"' "$DIR/ci/build.sh")"
 check "test-sims.sh runs only the sim set" 1 "$(grep -c -- '-q -m sim' "$DIR/test-sims.sh")"
 
+check "build: frame budgets scaled for the Pis" 1 "$(grep -c '^export NEXIN_PERF_SCALE=4' "$DIR/ci/build.sh")"
+check "test-frontend passes NEXIN_PERF_SCALE into the test container" 1 "$(grep -c -- '-e NEXIN_PERF_SCALE=' "$DIR/test-frontend.sh")"
+for fe in arcade-frontend matchmaker-frontend; do
+  check "$fe: vitest loads src/perfScale.ts" 1 "$(grep -c 'setupFiles: \[.src/perfScale.ts.\]' "$DIR/../$fe/vite.config.ts")"
+done
+
 # --- the setup config
 yaml2json < "$TOP/.circleci/config.yml" > "$T/setup.json" 2> "$T/err"; check "setup config: valid YAML" "" "$(cat "$T/err")"
 check "setup config: a setup pipeline" true "$(jq .setup "$T/setup.json")"
