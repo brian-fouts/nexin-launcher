@@ -46,7 +46,7 @@ until docker exec "$db" pg_isready -U nexin -q 2> /dev/null; do
   sleep 1
 done
 suite() {
-  docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
+  docker run --rm --network "$net" -v "$ROOT/$svc:/app:ro" -v "$ROOT/sdk/python:/sdk:ro" -e PYTHONPATH=/sdk -e NEXIN_PERF_SCALE="${NEXIN_PERF_SCALE:-1}" -e POSTGRES_HOST="$db" -e POSTGRES_USER=nexin -e POSTGRES_PASSWORD=nexin -e POSTGRES_DB=nexin -e PYTHONDONTWRITEBYTECODE=1 \
     -e DJANGO_SECRET_KEY=test-only-secret-key-0123456789abcdef0123 --entrypoint python "$image" -m pytest -p no:cacheprovider -q "$@"
 }
 # A few failures get one rerun on their own: the tick/time budget tests fail when other sessions' Docker jobs load the

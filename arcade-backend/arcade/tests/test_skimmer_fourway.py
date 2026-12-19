@@ -192,7 +192,8 @@ def test_fourway_stand_fields_load_fast(teams):
     best = min(once() for _ in range(5))
     if best > 50:  # cto I2b: the budget is 50 ms; CI asserts ~2x so a loaded Mac doesn't block deploys
         print(f"\nWARNING Q7 fields {best:.1f} ms > 50 ms budget")
-    assert best <= 100
+    from arcade.tests.timing import perf_scale
+    assert best <= 100 * perf_scale()  # the Pis (CI) run ~3-4x slower per core
 
 
 def test_captures_gate_numbers_match_the_brief():

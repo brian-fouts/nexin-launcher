@@ -9,7 +9,16 @@ Noise only ever makes a run slower, never faster, so the budgets are checked aga
   happens on every replay) still counts while a spike from load (on one replay) does not.
 A real slowdown in our code is in every run, so the best run still shows it: the budgets are unchanged.
 """
+import os
 import time
+
+
+def perf_scale() -> float:
+    """CI on the Pis exports NEXIN_PERF_SCALE (~3-4x slower per core than the Mac the budgets were set on)."""
+    try:
+        return max(1.0, float(os.environ.get("NEXIN_PERF_SCALE", "1")))
+    except ValueError:
+        return 1.0
 
 
 def cpu_ms(fn) -> float:
