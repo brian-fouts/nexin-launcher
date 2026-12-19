@@ -1685,6 +1685,26 @@ by day and at night (both views for the Hollow). My shots are in `/private/tmp/c
   - `wolf/k3_table.txt`;
   - strips `wolf/stand-strip-lie.png`, `wolf/lie-strip-stand.png`, `wolf/lie-strip-sleep.png`.
 
+**Task 7 review (art-director, 2026-12-19): PASS (pending owner motion check).** I filmed the wolf in the Menagerie on a
+local build in muted Chrome: Lie, Sleep and Die, then Walk after 3 s of Sleep (getting up). I used the belly-side close
+camera and the game camera from four sides. Recordings are in `/private/tmp/claude-501/s/339000945652/scratchpad/rv5wolf/`.
+- Jaw: the dark slots along the lower jaw are gone in every lying frame, from the belly side and from below. The lip
+  line stays a faint seam, and the nose stays dark.
+- Muzzle: the lying head still reads as a wolf's: a long pale wedge with a dark nose tip. The muzzle doesn't look
+  mouthless or flat.
+- Pops: none at lying down or at getting up. The jaw tone changes with the roll, frame by frame, and the dark muzzle
+  marks come back as the head turns upright in the first 0.2 s of getting up. They never flash.
+- Bear and boar: not changed (only the wolf's material moved).
+- Optional fixes: the Hollow's outer lumps now hide the black slivers (`cave5_3x.png`). The lofted embers are taken from
+  the artist's strips; I did not film them.
+- Worst flaw (not this task, for the owner's check): the getting-up roll flips the body from its side onto its belly
+  in about 2 frames (0.13 s, `b/side/walk/f000-f002`). Also, from the game camera the lying wolf shows its whole pale
+  belly upward, legs splayed, so it can read as dead rather than asleep. Both come from the lying pose that was
+  already passed, pending the owner. If the owner agrees, the fix is to slow the roll to at least 0.4 s and to lie
+  the wolf more on its flank, so the grey back shows from above.
+- For the owner: Menagerie `fang-wolf`: Lie, Sleep, then Walk to get up, and Die.
+
+
 ## 6. Showcase entries (all `review:` until the owner OKs, then unflag + deploy)
 
 Menagerie: `fang-hero`, `fang-vampire`, `red-deer` (4a); workers/soldiers (5); vampire's step 6 clips (feed and hide show the victim body, fresh to drained); `fang-vampire-s2`, `fang-vampire-s3` (W3, section 8); bear/boar/wolf
