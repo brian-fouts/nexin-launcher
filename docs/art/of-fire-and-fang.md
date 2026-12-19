@@ -5492,3 +5492,28 @@ For the game-dev, after the pin: drop CLIP_FROM 0.23 / RISE_RATE 0.33 (aa7a87cf)
 Stage (today's pinned art + the two vampire files; verify-art lists only those): `art-work/fang/vampire/rise/stage-
 {matchmaker,arcade}/art`. Review: `art-work/fang/vampire/rise/review/` (side and 8-heading game camera, Kneel to feed
 then Rise from feed in one take; `compass/rise-from-feed.png`).
+
+## 14. HUD look for steps 9, 12 and 14 (art-director review 2026-12-19)
+
+**Review round 1: FAIL (fix by the game-dev, small).**
+- Selection: the bone ring and brass head marker read by day and by night. Keep them. Tint the ring bone
+  (`#c9c0a8`), not pure white.
+- Command grid: the fixed 6 x 2 grid of 70 px tiles is right. The Tear down icon (K) reads well enough. A cracked
+  wall stub would read better when icons are next redrawn.
+- Ready tiles are too small: about 34 px against 70 px commands, and the "Ready" label is about 8 px and green. Make
+  them 52 px in a fixed grid in the empty right half of the bottom panel (overflow "+N"). Show Ready as a brass frame
+  plus a bone "Ready" plate, no green. The HUD size never changes.
+- Ally arrows are flat filled darts that look like the mouse pointer. Make them real chevrons (a V with a notch),
+  24-32 px, filled with the ally colour and outlined in a dark iron rim of 2 px. Give the home house shape the same
+  rim. Both stay clamped inside the play view.
+- Ally palette: keep madder `#b4573e`, woad `#5a7f9c`, ochre `#c4a052`, moss `#6b8f55` and heather `#8d6492`.
+  Drop bone `#c9c0a8`: it is the home marker's colour. Use rust brown `#8a5a3a` instead. These are Fang's player
+  colours: an ally's arrow colour must equal that ally's hero sash (1.6) when the hero model lands.
+
+**Portrait frames for the artist (replace the fallback icons; no dev graphics):**
+- A head-and-shoulders bust, three-quarter front, rendered from the real game models: worker man, worker girl, and
+  a soldier per weapon (bow, pike, axe). That makes five frames.
+- Light: a warm key from the upper left plus a cool moon rim, on a dark iron background `#1d1b19` with a faint
+  vignette. The weapon tip shows on soldier frames.
+- Source 128 x 128, shown at 52 px. One atlas PNG with credits like the models. No player colour on villagers.
+- Each must read at 52 px: worker man versus girl by silhouette (hood or hair), and soldier weapon by its tip.
