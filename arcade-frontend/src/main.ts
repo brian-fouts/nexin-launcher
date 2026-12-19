@@ -1,4 +1,6 @@
 import "./style.css";
+import { trackLoads, pendingLoads, LoadGate } from "./loadWatch";
+trackLoads(); // first: every download from here on counts toward "loaded" (loadWatch.ts)
 import { DefaultLoadingManager } from "three";
 import { PING_EVERY, PingMeter, mountFps, setPing } from "./fpsMeter";
 import { artUrl } from "./artVersion";
@@ -14,7 +16,7 @@ import { isMuted, play, setMuted, unlock } from "./audio";
 import { GAMES, infoFor, type GameInfo } from "./info";
 import { parseLaunch, wsUrl, color } from "./util";
 import { canvasSize, watchCanvasSize, type GameClient, type GameFactory } from "./games/types";
-import { STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, overlayFor } from "./roomState";
+import { LOADING_TEXT, STARTING_NOTE, STARTING_TEXT, keptRoom, launcherUrl, loadingNote, overlayFor } from "./roomState";
 import { cellClass, rowClass, teamHeading, type SummaryTeam } from "./summaryLogic";
 import { upgradesBlock } from "./summaryUpgrades";
 import { storyBlock } from "./summaryStory";
@@ -134,6 +136,9 @@ function playPage(gi: GameInfo) {
   let lastRoom: any = null;
   let phase = "connecting";
   let fatal = false;
+  const gate = new LoadGate(); // when this page has loaded the game: tells the room `loaded` (room.py loading phase)
+  let loadedSent = false;
+  let loadingCard: { note: HTMLElement; last: string } | null = null;
 
   // every notice (the game's toasts, server errors) goes to the game's HUD message line (Hud.notice), which holds
   // still while the game loads; one sent before the game is up waits (at most a few) and goes there once it is
@@ -190,12 +195,13 @@ function playPage(gi: GameInfo) {
     if (!client && m.g) {
       client = FACTORIES[gi.slug]({ canvas, g2, hud, send: (x) => sendRaw({ type: "input", ...x }), meId: me.id,
         role: me.role, toast });
-      if (prevPhase === "starting") play("start_drum", { vol: 0.35 });
       notices.flush(client);
     }
+    if (shows === "none" && (prevPhase === "loading" || prevPhase === "starting")) play("start_drum", { vol: 0.35 });
     if (client && m.g) client.state(m.g, m.fx || [], m.static, now);
     if (shows === "ended") renderEnd(m.room);
-    else overlay.classList.add("hidden");
+    else if (shows === "loading") renderLoading(m.room);
+    else { overlay.classList.add("hidden"); loadingCard = null; }
   }
 
   /** The server refused the ticket (used, expired, ended...): one hop to the launcher's rejoin page, else a notice in
@@ -212,6 +218,22 @@ function playPage(gi: GameInfo) {
     overlay.replaceChildren(el("div", { class: "card" },
       el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, STARTING_TEXT),
       el("p", { style: "color:#9aa0b8" }, STARTING_NOTE),
+      el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
+      el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
+  }
+
+  /** The game is built and drawing under this card, its clock frozen, until every player's page has loaded it. */
+  function renderLoading(room: any) {
+    const text = loadingNote(room, loadedSent);
+    if (loadingCard) {
+      if (loadingCard.last !== text) loadingCard.note.textContent = loadingCard.last = text;
+      return;
+    }
+    const note = el("p", { style: "color:#9aa0b8" }, text);
+    loadingCard = { note, last: text };
+    overlay.classList.remove("hidden");
+    overlay.replaceChildren(el("div", { class: "card" },
+      el("h1", {}, gi.name), el("p", { style: "font-size:20px" }, LOADING_TEXT), note,
       el("h2", {}, "How to play"), el("ul", {}, ...gi.controls.map((c) => el("li", {}, c))),
       el("h2", {}, "Why it's fun"), el("p", { class: "fun" }, gi.fun)));
   }
@@ -240,6 +262,11 @@ function playPage(gi: GameInfo) {
 
   function frame(now: number) {
     if (client) client.frame(now);
+    if (client && phase === "loading" && !loadedSent && gate.frame(now, pendingLoads(), !!client.busy?.())) {
+      loadedSent = true;
+      sendRaw({ type: "loaded" });
+      if (lastRoom) renderLoading(lastRoom);
+    }
     if (!client) {
       const [w, h] = canvasSize(canvas);
       canvas.width = w; canvas.height = h;

@@ -83,7 +83,7 @@ export type Snapshot = {
   t: number;
   phase: "countdown" | "wave" | "over";
   paused: boolean;
-  pausedBy: "player" | "disconnect" | null;
+  pausedBy: "player" | "disconnect" | "loading" | null;
   level: number;
   /** Fast forward: game steps per tick (1, 2 or 4); the game itself is the same. */
   speed?: number;

@@ -13,6 +13,7 @@ import { boostText, buildBlocker, formatClock, formatNumber, levelPower, levelRa
 const orderGhost = (s: Snapshot | null | undefined): Ghost =>
   s?.buildOrder ? { type: s.buildOrder[0], x: s.buildOrder[1], z: s.buildOrder[2], ok: true } : null;
 import { World, type Ghost, type Selection } from "./render/world";
+import { LoadGate, pendingLoads } from "./loadWatch";
 import { soundCues } from "./audio/cues";
 import { SummaryView } from "./ui/Summary";
 import { Sound } from "./audio/sound";
@@ -205,11 +206,16 @@ export default function App({ notice = "" }: { notice?: string }) {
     const latest = bufferRef.current.latest();
     if (latest) world.onSnapshot(latest);
     let last = now();
+    const gate = new LoadGate(); // a new game's clock waits until this page has loaded it (owner 2026-12-20)
     world.start(() => {
       const t = now();
       const dt = Math.min(0.1, t - last);
       last = t;
       const latestSnap = bufferRef.current.latest();
+      if (hello.role === "player" && latestSnap?.pausedBy === "loading" && gate.frame(t * 1000, pendingLoads(), false)) {
+        const ws = wsRef.current;
+        if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "loaded" }));
+      }
       const dir = moveDirection(keysRef.current);
       let local: [number, number] | null = null;
       if (hello.role === "player" && latestSnap && predictedRef.current) {
@@ -440,9 +446,11 @@ export default function App({ notice = "" }: { notice?: string }) {
       {snap?.paused && snap.phase !== "over" && (
         <div className="scrim">
           <div className="card center">
-            <div className="card-title">Paused</div>
+            <div className="card-title">{snap.pausedBy === "loading" ? "Loading..." : "Paused"}</div>
             <p className="muted">
-              {snap.pausedBy === "disconnect"
+              {snap.pausedBy === "loading"
+                ? (isPlayer ? "The game starts as soon as it has loaded." : `Waiting for ${hello.player ?? "the player"} to finish loading.`)
+                : snap.pausedBy === "disconnect"
                 ? `${hello.player ?? "The player"} disconnected. The game waits for them to come back.`
                 : isPlayer ? "Take a breather." : `${hello.player ?? "The player"} paused the game.`}
             </p>
