@@ -26,6 +26,8 @@ import {
   STATE, WORKING, CHOP_NONE, ChopClaims, chopEase, chopStand, chopTrees, clipOrFallback, isDrained, isSinking, clipRate, strideRate, trackSpeed, dyeFor, groundAt, hideDarken, hideStep, modelUrl, shadowFrame, toScene, yawOf, type ChopTree, type HeightField, type Look, type UnitRow,
 } from "./fangLogic";
 import { VillageView } from "./fangBuildings";
+import { buildScenery, sceneryMaterials, type SceneryRow } from "../art/fangScenery";
+import { groundLayers } from "../art/fangGroundLayers";
 import { FangBuildingKit, berryMaterials } from "../art/fangBuildings";
 import { buildingRows } from "./fangVillage";
 import { sunScene } from "./fangSun";
@@ -318,6 +320,7 @@ export class FangScene {
     this.buildGround();
     this.buildRiver();
     this.buildRocks();
+    this.buildScenery();
     this.buildNests();
     this.buildResources();
     this.kit = new FangBuildingKit(this.tex);
@@ -359,7 +362,9 @@ export class FangScene {
   // ------------------------------------------------------------------------------------------------ the land
   /** The heightfield in CHUNKS x CHUNKS meshes; meadow / forest floor / mud weights from the map's zones and water. */
   private buildGround() {
-    const mat = groundMaterial(this.tex);
+    const layers = groundLayers(MAP, ground); // brief 13.2: the path and gravel layers from the map's data
+    this.owned.push(layers.tex);
+    const mat = groundMaterial(this.tex, layers);
     this.groundMat = mat;
     const n = HF.n, sp = WORLD / (n - 1);
     const river = (MAP.water as any[])[0];
@@ -479,6 +484,17 @@ export class FangScene {
       px.receiveShadow = false;
       boxes.forEach((g) => g.dispose());
     }
+  }
+
+  /** The map's scenery rows (art brief 13, cto FS1-FS3): one merged mesh per kit material, none casting; the tall
+   *  boulders and wall stubs cast from hidden casters (the server's shade shapes, FM5). Nothing is scattered here. */
+  sceneryTris = 0;
+  private buildScenery() {
+    const rows = (MAP.scenery ?? []) as SceneryRow[];
+    if (!rows.length) return;
+    const s = buildScenery(rows, ground, sceneryMaterials(this.tex), proxyMaterial());
+    this.sceneryTris = s.tris;
+    for (const m of s.meshes) { const cast = m.castShadow; this.keep(m, cast); m.receiveShadow = !cast; }
   }
 
   /** The nest models (art 6.5: the Terrain page's 4a pieces, fangLand nestParts on flat ground) at the map's nest
